@@ -2,6 +2,8 @@
 
 
 
+逐模块审阅顺序、进度清单与报告模板见 [后端 Review 计划](docs/backend-review-plan.md)。
+
 ## 技术栈
 
 - Kotlin 2.2 (JDK 21)
