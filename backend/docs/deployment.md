@@ -3,7 +3,7 @@
 本目录是 Monorepo 的普通跟踪目录；部署仍独立，Git/分支/tag 由根仓管理。当前入口见 [Monorepo 运维手册](../../docs/monorepo-operations.md)。
 
 - CI：根 `.github/workflows/backend-ci.yml`，构建工作目录 `backend/`。
-- Release：根 `.github/workflows/backend-release.yml`，仅手动 dispatch，集中检查通过后使用标签 `backend/vX.Y.Z`，独立环境 `backend-production`；启用须检查仓库发布开关。
+
 - 版本及精确 SHA 分别记录到组件产物元数据。发布预览从根运行 `./release.sh --dry-run --backend NEW_VERSION`。
 - CI 构建 JAR，Release 从同 SHA、同 attempt 的成功集中检查 run 下载产物，经 `scripts/deploy/transfer-release.sh` 上传并校验归档摘要。服务器只安装预构建 JAR，产物缺失时直接失败，不执行编译。
 - `prepare` 要求 CI 成功，只上传和安装候选目录，不改变槽位或服务。日志与 Actions Summary 记录归档字节数和上传秒数，上传上限 4 MiB/s。

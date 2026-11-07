@@ -18,6 +18,20 @@
 
 
 
+
+
+
+
+| 环节 | 版本 / 证据 |
+| --- | --- |
+
+
+
+
+
+
+
+
 ## 五阶段顺序与失败恢复
 
 
@@ -38,7 +52,7 @@ gh api --method PUT repos/MrSnake0208/YuanHub/branches/main/protection \
   --input docs/release-settings/main-protection.json
 ```
 
-以下均**未授权、未执行**，只供后续逐项审阅；Environment 策略须先按第 4 步核对，不可整段直接执行：
+
 
 ```bash
 gh api --method POST repos/MrSnake0208/YuanHub/rulesets \
@@ -46,7 +60,7 @@ gh api --method POST repos/MrSnake0208/YuanHub/rulesets \
 # 仅在第 5 步另经授权且新通道发布/回滚均验证后考虑停用。
 
   --input docs/release-settings/legacy-backend-actions.json
-# 对 frontend-production、backend-production、production 分别执行，并逐次读取验证。
+# 本次仅对 frontend-production、backend-production 执行并逐次回读；production 未改。
 gh api --method PUT repos/MrSnake0208/YuanHub/environments/frontend-production \
   --input docs/release-settings/production-environment.json
 gh api --method POST repos/MrSnake0208/YuanHub/environments/frontend-production/deployment-branch-policies \
