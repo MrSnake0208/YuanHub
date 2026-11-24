@@ -91,7 +91,7 @@ details[open] .account-chevron { transform: rotate(180deg); }
   bottom: calc(100% + 8px);
   left: 0;
   width: 260px;
-  max-height: calc(100dvh - 100px - var(--version-update-banner-height, 0px));
+  max-height: calc(100vh - 100px - var(--version-update-banner-height, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px;
@@ -100,6 +100,9 @@ details[open] .account-chevron { transform: rotate(180deg); }
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 8px 28px rgba(var(--theme-shadow-rgb, 73, 59, 44), .12);
+}
+@supports (height: 100dvh) {
+  .sidebar-account-panel { max-height: calc(100dvh - 100px - var(--version-update-banner-height, 0px)); }
 }
 .island-foot .sidebar-account-panel > a, .sidebar-account-panel .foot-logout {
   display: flex;

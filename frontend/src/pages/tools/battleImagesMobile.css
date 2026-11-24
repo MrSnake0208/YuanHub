@@ -113,14 +113,14 @@
   .battle-target-field:not(:has(.battle-target-presence))::after { content: ''; width: 112px; }
   .battle-tool .battle-target-presence { min-height: var(--control-h); }
   .battle-tool.battle-dialog-mask { place-items: end stretch; padding: 0; }
-  .battle-dialog { width: 100%; max-height: 92dvh; border-radius: 14px 14px 0 0; border-bottom: 0; }
+  .battle-dialog { width: 100%; max-height: 92vh; max-height: 92dvh; border-radius: 14px 14px 0 0; border-bottom: 0; }
   .battle-dialog-header { padding: 14px 16px 10px; gap: 10px; }
   .battle-dialog-header h3 { font-size: 16px; }
   .battle-dialog > .battle-config-tools { padding: 0 16px 10px; }
   .battle-dialog-body { padding: 14px 16px; }
   .battle-dialog-footer { padding: 10px 16px max(10px, env(safe-area-inset-bottom)); }
   .battle-tool .battle-dialog-footer .battle-primary { min-height: var(--control-h-lg); }
-  .battle-dialog.battle-export-dialog { height: 92dvh; }
+  .battle-dialog.battle-export-dialog { height: 92vh; height: 92dvh; }
   .battle-note-heading { color: var(--tea); }
   .battle-note-heading span { flex-basis: 100%; margin-left: 0; }
   .battle-stat-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: none; }
@@ -167,7 +167,7 @@
   .battle-tool .battle-step-tools { margin-top: 4px; }
   .battle-tool .battle-undo-note .battle-link-button { min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
   .battle-tool .battle-round-note { grid-column: 1 / -1; order: 4; margin-top: 0; }
-  .battle-tool .battle-round-note textarea { min-height: 100px; max-height: 35dvh; }
+  .battle-tool .battle-round-note textarea { min-height: 100px; max-height: 35vh; max-height: 35dvh; }
   .battle-tool .battle-round-note textarea:focus-visible { outline-offset: -2px; }
   .battle-tool .battle-note-done { grid-column: 1 / -1; order: 4; min-width: 64px; min-height: var(--control-h-lg); margin-top: 8px; }
   .battle-tool .battle-round-note + .battle-note-done { justify-self: start; }
@@ -208,7 +208,7 @@
   /* 固定底栏的生成图按钮保留拇指触控区。 */
   .battle-tool .battle-mobile-dock .battle-primary { flex-shrink: 0; min-height: 44px; padding-inline: 16px; font-size: 14px; }
   .battle-draft-scrim { position: fixed; inset: 0; z-index: var(--z-overlay); background: rgba(var(--theme-shadow-rgb, 73,59,44), .38); }
-  .battle-draft-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-overlay-panel); max-height: 72dvh; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 14px rgba(var(--theme-shadow-rgb, 73,59,44), .08); }
+  .battle-draft-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-overlay-panel); max-height: 72vh; max-height: 72dvh; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 14px rgba(var(--theme-shadow-rgb, 73,59,44), .08); }
   .battle-draft-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 8px; }
   .battle-draft-sheet-header { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin-bottom: 6px; }
   .battle-draft-sheet-header h2 { font-size: 16px; font-weight: 700; color: var(--ink); }
@@ -230,9 +230,12 @@
   .battle-tool .battle-draft-roster > button { flex-shrink: 0; margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--battle-accent); font: 500 13px/1 var(--font-b); }
   .battle-undo-toast { left: 16px; right: 16px; bottom: calc(73px + env(safe-area-inset-bottom)); }
   /* 面板高度随内容变化，页面末行始终能滚到面板上方；收起后恢复生成栏。 */
-  .battle-tool.is-recording { padding-bottom: calc(var(--battle-panel-height, 72dvh) + 16px); }
+  .battle-tool.is-recording { padding-bottom: calc(var(--battle-panel-height, 72vh) + 16px); }
+  @supports (height: 100dvh) {
+    .battle-tool.is-recording { padding-bottom: calc(var(--battle-panel-height, 72dvh) + 16px); }
+  }
   .battle-tool.is-recording :is(.compact-tool-header, .battle-meta, .battle-common-note, .battle-mode-bar, .battle-local-note, .battle-round-toolbar, .battle-scroll-hint, .battle-action-legend, .battle-mobile-dock, .battle-undo-toast) { display: none; }
-  .battle-tool .battle-mobile-panel { position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-sticky, 40); display: flex; flex-direction: column; box-sizing: border-box; max-height: 72dvh; padding: 6px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -4px 14px rgba(var(--theme-shadow-rgb, 73,59,44), .08); }
+  .battle-tool .battle-mobile-panel { position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-sticky, 40); display: flex; flex-direction: column; box-sizing: border-box; max-height: 72vh; max-height: 72dvh; padding: 6px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -4px 14px rgba(var(--theme-shadow-rgb, 73,59,44), .08); }
   .battle-mobile-panel > #battle-mobile-panel-body { min-height: 0; overflow-y: auto; }
   .battle-tool .battle-round-dock { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 2px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
   .battle-tool .battle-round-dock > button { flex-shrink: 0; width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; border: 0; background: transparent; font-size: 12px; }

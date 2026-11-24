@@ -1,6 +1,6 @@
 @media (max-width: 640px) {
   .milestone-mask { display: grid; place-items: center; padding: 12px; }
-  .milestone-panel { box-sizing: border-box; width: min(100%, 720px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 20px; }
+  .milestone-panel { box-sizing: border-box; width: min(100%, 720px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 20px; }
   header { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
   .intro { margin: 10px 0 2px; }
   .date-help { margin: 0; }

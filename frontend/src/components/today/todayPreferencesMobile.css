@@ -1,6 +1,6 @@
 @media not all and (min-width: 768px) {
   .today-preferences-mask { display: flex; align-items: flex-end; padding: 0; }
-  .today-preferences { display: grid; gap: 12px; width: 100%; max-height: calc(100dvh - 16px); overflow-y: auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .today-preferences { display: grid; gap: 12px; width: 100%; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
   .preferences-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .preferences-heading button { display: grid; place-items: center; width: var(--control-h-lg); height: var(--control-h-lg); flex: none; }
   .preferences-modes, .preferences-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }

@@ -1,5 +1,5 @@
 @media (max-width: 767px) {
-  .achievement-main { min-width: 0; min-height: 100dvh; margin-left: 0; }
+  .achievement-main { min-width: 0; min-height: 100vh; min-height: 100dvh; margin-left: 0; }
   .achievement-page .wrap, .achievement-page main.achievement-main .compact-tool-header > .wrap { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: 16px; }
   /* 页头仍用同一组件；窄屏只重排，账号与辅助操作持续可见。 */
   .achievement-page .compact-tool-actions { justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
@@ -66,7 +66,7 @@
   .achievement-empty { padding: 20px 4px; font-size: 13px; line-height: 1.8; }
   .achievement-file-label { display: grid; gap: 6px; margin-block: 6px; }
   .achievement-hint { font-size: 12px; line-height: 1.6; }
-  .achievement-import-items { max-height: 40dvh; overflow: auto; padding-left: 20px; font-size: 12px; }
+  .achievement-import-items { max-height: 40vh; max-height: 40dvh; overflow: auto; padding-left: 20px; font-size: 12px; }
   .achievement-group { margin-top: 10px; }
   .achievement-row { padding: 8px 12px; }
   .achievement-row:first-child { border-top-left-radius: 7px; border-top-right-radius: 7px; }

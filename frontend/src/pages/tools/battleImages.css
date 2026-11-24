@@ -99,7 +99,7 @@
 .battle-cell-error { display: block; color: var(--theme-danger-text, var(--rouge)); font-size: 11px; margin: 0 6px 7px; }
 .battle-scroll-hint { color: var(--ink-60); font-size: 12px; margin: 9px 0; }
 .battle-tool.battle-dialog-mask { position: fixed; inset: 0; z-index: var(--z-overlay-panel, 60); display: grid; place-items: center; padding: 24px; background: var(--theme-overlay, rgba(73, 59, 44, .38)); }
-.battle-dialog { box-sizing: border-box; display: flex; flex-direction: column; width: min(760px, 100%); max-height: min(86dvh, 820px); min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 40px rgba(var(--theme-shadow-rgb, 73,59,44), .18); }
+.battle-dialog { box-sizing: border-box; display: flex; flex-direction: column; width: min(760px, 100%); max-height: min(86vh, 820px); max-height: min(86dvh, 820px); min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 40px rgba(var(--theme-shadow-rgb, 73,59,44), .18); }
 .battle-dialog:focus { outline: none; }
 .battle-dialog-header { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; }
 .battle-dialog-art { display: grid; place-items: center; width: 48px; height: 60px; flex-shrink: 0; border-radius: 6px; background: var(--cream); color: var(--ink-60); overflow: hidden; }
@@ -324,7 +324,7 @@
 .battle-note-heading h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
 .battle-note-heading span { margin-left: auto; font-size: 12px; color: var(--ink-60); }
 .battle-tool .battle-common-note textarea { min-height: 72px; background: var(--surface); }
-.battle-dialog.battle-export-dialog { width: min(680px, 100%); height: min(90dvh, 960px); max-height: none; overflow: hidden; }
+.battle-dialog.battle-export-dialog { width: min(680px, 100%); height: min(90vh, 960px); height: min(90dvh, 960px); max-height: none; overflow: hidden; }
 .battle-export-dialog > .battle-dialog-header { border-bottom: 1px solid var(--line); }
 .battle-local-note { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.7; color: var(--ink-60); margin-top: 22px; }
 .battle-local-note svg { flex-shrink: 0; margin-top: 3px; }

@@ -107,7 +107,7 @@ div.calendar-public .calendar-event-foot { margin-top: 8px; gap: 4px 12px; }
 .calendar-public .calendar-timeline-help { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; }
 .calendar-public .calendar-timeline-help > p { min-width: 0; margin: 0; font-size: 13px; line-height: 1.7; }
 .calendar-public .calendar-timeline-help > button { padding: 8px 14px; font-size: 13px; white-space: nowrap; }
-.calendar-public .calendar-timeline-scroll { overflow: auto; max-height: min(620px, 70dvh); max-width: 100%; min-width: 0; margin-top: 12px; scroll-padding: 88px 12px 12px; scroll-margin-top: calc(var(--mobile-shell-follow-top, 0px) + 16px); }
+.calendar-public .calendar-timeline-scroll { overflow: auto; max-height: min(620px, 70vh); max-height: min(620px, 70dvh); max-width: 100%; min-width: 0; margin-top: 12px; scroll-padding: 88px 12px 12px; scroll-margin-top: calc(var(--mobile-shell-follow-top, 0px) + 16px); }
 .calendar-public .calendar-timeline-canvas { position: relative; isolation: isolate; width: calc(var(--calendar-days) * var(--calendar-day-width)); min-height: 180px; padding-bottom: 16px; }
 .calendar-public .calendar-timeline-axis { display: grid; grid-template-columns: repeat(var(--calendar-days), var(--calendar-day-width)); position: sticky; top: 0; z-index: 3; }
 .calendar-public .calendar-axis-day { text-align: center; padding: 6px 0 8px; display: grid; gap: 3px; font-family: var(--font-d); }

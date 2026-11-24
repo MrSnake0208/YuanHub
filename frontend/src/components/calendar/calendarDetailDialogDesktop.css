@@ -1,8 +1,14 @@
 @media (min-width: 768px) {
   .calendar-detail-mask { position: fixed; inset: 0; z-index: var(--z-overlay-panel); display: flex; justify-content: center; align-items: center; padding: 24px; min-height: 0; }
-  .calendar-detail-dialog { display: flex; flex-direction: column; width: min(100%, 640px); max-height: min(90dvh, calc(var(--calendar-detail-viewport-height, 100dvh) - 48px)); min-width: 0; border-radius: 20px; }
+  .calendar-detail-dialog { display: flex; flex-direction: column; width: min(100%, 640px); max-height: min(90vh, calc(var(--calendar-detail-viewport-height, 100vh) - 48px)); min-width: 0; border-radius: 20px; }
+  @supports (height: 100dvh) {
+    .calendar-detail-dialog { max-height: min(90dvh, calc(var(--calendar-detail-viewport-height, 100dvh) - 48px)); }
+  }
   .calendar-detail-mask.is-editing-todo { padding: 8px; }
-  .calendar-detail-mask.is-editing-todo .calendar-detail-dialog { max-height: calc(var(--calendar-detail-viewport-height, 100dvh) - 16px); }
+  .calendar-detail-mask.is-editing-todo .calendar-detail-dialog { max-height: calc(var(--calendar-detail-viewport-height, 100vh) - 16px); }
+  @supports (height: 100dvh) {
+    .calendar-detail-mask.is-editing-todo .calendar-detail-dialog { max-height: calc(var(--calendar-detail-viewport-height, 100dvh) - 16px); }
+  }
   .calendar-detail-dialog.is-single { width: min(100%, 560px); }
   .calendar-detail-dialog header, .calendar-detail-dialog footer { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px; }
   .calendar-detail-dialog header > div { min-width: 0; }

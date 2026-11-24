@@ -24,7 +24,7 @@
   .lobby-portrait { position: absolute; z-index: 0; right: 0; bottom: 0; width: 252px; height: 122px; overflow: hidden; }
   .lobby-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 0; transform: scale(1.15); transform-origin: center top; }
   .lobby-art-error { padding: 20px 4px; font-size: 12px; text-align: center; }
-.duty-picker { display: flex; flex-direction: column; width: min(100%, 560px); max-height: min(640px, 85dvh); padding: 20px; border-radius: 20px; }
+.duty-picker { display: flex; flex-direction: column; width: min(100%, 560px); max-height: min(640px, 85vh); max-height: min(640px, 85dvh); padding: 20px; border-radius: 20px; }
 .duty-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .duty-picker-heading button { display: grid; flex: none; width: var(--control-h-lg); height: var(--control-h-lg); border-radius: 9px; }
 #duty-picker-note, .duty-result-count { font-size: 12px; }

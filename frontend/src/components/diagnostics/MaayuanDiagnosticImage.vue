@@ -51,7 +51,7 @@ onBeforeUnmount(() => observer?.disconnect())
 <style scoped>
 .diagnostic-annotated-image { position: relative; display: block; width: 100%; }
 .diagnostic-annotated-image-primary { height: min(60vh, 560px); }
-.diagnostic-annotated-image-expanded { height: calc(100dvh - 160px); }
+.diagnostic-annotated-image-expanded { height: calc(100vh - 160px); height: calc(100dvh - 160px); }
 .diagnostic-annotated-image img { display: block; width: 100%; height: 100%; max-height: none; object-fit: contain; object-position: center; }
 .diagnostic-annotated-image-crop:not(.diagnostic-annotated-image-expanded) img { height: auto; max-height: 280px; }
 @media (max-width: 767px) {

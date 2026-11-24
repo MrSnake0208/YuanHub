@@ -24,6 +24,7 @@ details[open] > summary .more-chevron { transform: rotate(180deg); }
   left: -12px;
   right: -12px;
   display: grid;
+  max-height: min(420px, calc(100vh - 180px));
   max-height: min(420px, calc(100dvh - 180px));
   overflow-y: auto;
   overscroll-behavior: contain;

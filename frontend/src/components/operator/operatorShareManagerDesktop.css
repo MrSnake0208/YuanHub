@@ -1,5 +1,8 @@
 @media (min-width: 641px) {
-  .operator-share-dialog { width: min(780px, 100%); max-height: 85dvh; max-height: min(85dvh, calc(var(--modal-viewport-height, 100dvh) * .85)); }
+  .operator-share-dialog { width: min(780px, 100%); max-height: 85vh; max-height: 85dvh; max-height: min(85vh, calc(var(--modal-viewport-height, 100vh) * .85)); }
+  @supports (height: 100dvh) {
+    .operator-share-dialog { max-height: min(85dvh, calc(var(--modal-viewport-height, 100dvh) * .85)); }
+  }
   .operator-share-header { padding: 16px 24px; }
   .operator-share-header h2 { font-size: 22px; }
 }

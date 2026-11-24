@@ -6,11 +6,14 @@
 @media(min-width:768px){.ledger-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ledger-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px}.ledger-reward{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}}
 .ledger-workspace-tools { display: flow-root; }
 .ledger-catalog-workspace {
-  --ledger-panel-height: max(320px, calc(100dvh - var(--ledger-top-height)));
+  --ledger-panel-height: max(320px, calc(100vh - var(--ledger-top-height)));
   display: grid;
   grid-template-columns: clamp(300px, 28vw, 380px) minmax(0, 1fr);
   align-items: start;
   gap: 16px;
+}
+@supports (height: 100dvh) {
+  .ledger-catalog-workspace { --ledger-panel-height: max(320px, calc(100dvh - var(--ledger-top-height))); }
 }
 .ledger-catalog-workspace > * {
   position: sticky;

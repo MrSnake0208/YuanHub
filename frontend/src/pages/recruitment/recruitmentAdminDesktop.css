@@ -12,11 +12,14 @@ main{min-width:0}.catalog-content{padding-top:12px;padding-bottom:40px}.card{pad
 .identity-hint,.conflict-panel{overflow-wrap:anywhere}.conflict-panel{margin-bottom:18px}.conflict-panel p{margin-bottom:10px}
 
 .catalog-workspace {
-  --catalog-panel-height: max(320px, calc(100dvh - 310px));
+  --catalog-panel-height: max(320px, calc(100vh - 310px));
   display: grid;
   grid-template-columns: clamp(300px, 28vw, 380px) minmax(0, 1fr);
   align-items: start;
   gap: 16px;
+}
+@supports (height: 100dvh) {
+  .catalog-workspace { --catalog-panel-height: max(320px, calc(100dvh - 310px)); }
 }
 .catalog-workspace > * {
   position: sticky;

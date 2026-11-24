@@ -1,6 +1,6 @@
 /* compact 共用列表，进入编辑时只保留编辑器视图。 */
 @media (max-width: 1199px) {
-  .operator-main { margin-left: 0; min-height: 100dvh; min-width: 0 }
+  .operator-main { margin-left: 0; min-height: 100vh; min-height: 100dvh; min-width: 0 }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; min-width: 0 }
   .catalog-content { padding-top: 12px }
   .admin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 0 }
@@ -22,7 +22,7 @@
   .cell-tag-flow, .catalog-row-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
   .catalog-row-status { font-size: 12px }
   .tag-prof, .tag-subprof, .tag-station, .tag-sp { font-size: 12px; padding: 2px 7px }
-  :deep(.editor-panel) { display: flex; flex-direction: column; min-width: 0; height: calc(100dvh - 72px - env(safe-area-inset-top)); scroll-margin-top: 64px; overflow: hidden }
+  :deep(.editor-panel) { display: flex; flex-direction: column; min-width: 0; height: calc(100vh - 72px - env(safe-area-inset-top)); height: calc(100dvh - 72px - env(safe-area-inset-top)); scroll-margin-top: 64px; overflow: hidden }
   :deep(.editor-head) { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; flex: none; padding: 8px 12px }
   :deep(.editor-back) { grid-column: 1 / -1; grid-row: 1; width: auto; justify-self: start; justify-content: flex-start !important }
   :deep(.editor-head-avatar) { grid-column: 1; grid-row: 2 / span 2; width: 56px; height: 56px; object-fit: cover; flex: none }

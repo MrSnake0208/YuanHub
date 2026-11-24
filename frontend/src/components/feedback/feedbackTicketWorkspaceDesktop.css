@@ -57,7 +57,10 @@
   place-items: center;
   padding: 28px;
 }
-.ticket-detail-dialog { width: min(920px, 100%); max-height: min(820px, calc(var(--modal-viewport-height, 100dvh) - 56px)); display: flex; flex-direction: column; overflow: hidden; }
+.ticket-detail-dialog { width: min(920px, 100%); max-height: min(820px, calc(var(--modal-viewport-height, 100vh) - 56px)); display: flex; flex-direction: column; overflow: hidden; }
+@supports (height: 100dvh) {
+  .ticket-detail-dialog { max-height: min(820px, calc(var(--modal-viewport-height, 100dvh) - 56px)); }
+}
 .ticket-detail-head { flex: none; min-height: 112px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 26px; }
 .ticket-detail-head h2 { font-family: var(--font-s); font-size: 25px; font-weight: 900; letter-spacing: .04em; }
 .ticket-detail-head > button { width: var(--control-h-lg); height: var(--control-h-lg); flex: none; display: grid; place-items: center; }
@@ -126,8 +129,11 @@
   }
   .is-split .ticket-detail-pane { position: sticky; top: 16px; }
   .is-split .ticket-detail-inline {
-    --ticket-detail-height: max(min(240px, calc(100dvh - 32px)), calc(100dvh - var(--ticket-detail-top, 16px) - 16px));
+    --ticket-detail-height: max(min(240px, calc(100vh - 32px)), calc(100vh - var(--ticket-detail-top, 16px) - 16px));
     max-height: var(--ticket-detail-height);
+  }
+  @supports (height: 100dvh) {
+    .is-split .ticket-detail-inline { --ticket-detail-height: max(min(240px, calc(100dvh - 32px)), calc(100dvh - var(--ticket-detail-top, 16px) - 16px)); }
   }
   .is-split .ticket-detail-inline .ticket-detail-head { padding: 10px 16px; }
   .is-split .ticket-detail-inline .ticket-detail-head > button { width: var(--control-h-sm); height: var(--control-h-sm); }
@@ -182,6 +188,9 @@
 }
 
 @media (max-width: 1199px) {
-  .ticket-detail-inline { min-height: calc(100dvh - var(--mobile-header-offset, 60px)); }
+  .ticket-detail-inline { min-height: calc(100vh - var(--mobile-header-offset, 60px)); }
+  @supports (height: 100dvh) {
+    .ticket-detail-inline { min-height: calc(100dvh - var(--mobile-header-offset, 60px)); }
+  }
   .ticket-detail-inline .ticket-detail-scroll { overflow: visible; }
 }

@@ -1,4 +1,7 @@
 @media (max-width: 640px) {
   .relationship-mask { padding: 8px; }
-  .relationship-editor { max-height: calc(var(--modal-viewport-height, 100dvh) - 16px); }
+  .relationship-editor { max-height: calc(var(--modal-viewport-height, 100vh) - 16px); }
+  @supports (height: 100dvh) {
+    .relationship-editor { max-height: calc(var(--modal-viewport-height, 100dvh) - 16px); }
+  }
 }
