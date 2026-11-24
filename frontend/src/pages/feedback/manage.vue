@@ -209,7 +209,7 @@
       @confirm="confirmMerge"
     />
     <Teleport to="body">
-      <div v-if="workflowHistoryOpen" class="modal-mask is-raised" role="presentation">
+      <div v-if="workflowHistoryOpen" class="modal-mask is-raised" role="presentation" v-on="backdropClose">
         <section ref="historyPanel" class="modal feedback-modal feedback-history-dialog" role="dialog" aria-modal="true" aria-labelledby="feedback-history-title" tabindex="-1">
           <header class="modal-head"><div><h2 id="feedback-history-title">处理记录</h2><small>工单 {{ selectedId }}</small></div><button ref="workflowHistoryCloseButton" type="button" aria-label="关闭处理记录" title="关闭" @click="closeWorkflowHistory"><X :size="20" aria-hidden="true" /></button></header>
           <div class="feedback-history-body">
@@ -225,6 +225,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { subscribeFeedbackNotificationRefresh } from '../../store/notificationRealtime.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteUpdate } from 'vue-router'
@@ -958,6 +959,7 @@ onBeforeUnmount(() => {
   }
   if (stopFeedbackUnread) stopFeedbackUnread()
 })
+const backdropClose = useBackdropClose(closeWorkflowHistory)
 </script>
 
 <style src="../../styles/feedback-workspace.css"></style>

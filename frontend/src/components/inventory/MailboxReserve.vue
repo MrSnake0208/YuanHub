@@ -10,7 +10,7 @@
     <p v-if="error && !panel" class="mail-feedback" role="alert">{{ error }}</p>
     <button v-if="!loaded && !loading || conflict" type="button" class="mail-manage" :disabled="locked || disabled" @click="reload">重新读取</button>
     <p v-if="loading" class="mail-feedback" role="status">正在读取邮件…</p>
-    <InventoryQuickDialog :open="!!panel" :title="panel === 'claim' ? '记录邮件领取' : '待领邮件'" :locked="locked" @close="closePanel">
+    <InventoryQuickDialog :open="!!panel" :title="panel === 'claim' ? '记录邮件领取' : '待领邮件'" :locked="locked" :backdrop-dirty="claimDraftDirty" @close="closePanel">
       <template #default>
         <p v-if="loading" class="panel-note" role="status">正在读取邮件…</p>
         <div v-else-if="!loaded && error"><p role="alert">{{ error }}</p><button type="button" class="mail-manage" @click="reload">重新读取</button></div>
@@ -163,6 +163,8 @@ async function closePanel() {
 let sequence = 0
 let loadPromise = null
 const dirty = computed(() => loaded.value && (JSON.stringify(draft.value) !== baseline.value || Object.values(scheduleStatus.value).some(value => value.dirty)))
+const claimDraftDirty = computed(() => panel.value === 'claim' && !dirty.value && !!selection.value &&
+  (selection.value.white_coin_mail_counts.some(count => Number(count) > 0) || Number(selection.value.fu_chuan_mail_count) > 0))
 const canSave = computed(() => loaded.value && (dirty.value || !updatedAt.value))
 const amountValid = value => Number.isInteger(value) && value >= 0 && value <= LIMIT
 const amountsValid = computed(() => amountValid(draft.value.fu_chuan_mail_count) && draft.value.white_coin_mails.length <= 20 && draft.value.white_coin_mails.every(row => amountValid(row.count) && amountValid(row.coins_per_mail)))

@@ -107,14 +107,17 @@ it('游客保存成功和本地存储失败均有页内反馈', async () => {
   expect(wrapper.get('.cart-operation-message[role="alert"]').text()).toContain('保存失败')
 })
 
-it('保存方案误点遮罩保留名称，随后仍能提交保存', async () => {
+it('保存方案点遮罩询问是否放弃名称，继续编辑后仍能提交保存', async () => {
   const wrapper = render()
   await wrapper.get('.cart-plan-save').trigger('click')
   const input = document.querySelector('[aria-label="方案名称"]')
   input.value = '未保存方案名称'
   input.dispatchEvent(new Event('input', { bubbles: true }))
-  document.querySelector('.modal-mask').click()
+  dialog.confirm.mockResolvedValueOnce(false)
+  const mask = document.querySelector('.modal-mask')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
   await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: '放弃修改', cancelText: '继续编辑' }))
   expect(wrapper.findComponent(PlanSaveDialog).exists()).toBe(true)
   expect(input.value).toBe('未保存方案名称')
   document.querySelector('.modal-mask form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))

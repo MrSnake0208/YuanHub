@@ -42,7 +42,7 @@
     </template>
     <Teleport to="body">
       <div v-if="mode" class="modal-mask account-panel-mask" :class="{ 'is-more': mode === 'more' && presentation === 'page', 'is-manager-dialog': presentation === 'dialog' }"
-        :style="viewportStyle">
+        :style="viewportStyle" v-on="backdropClose">
         <section :id="panelId" ref="panel" class="modal account-panel" :class="{ 'more-panel': mode === 'more' && presentation === 'page' }"
           :style="mode === 'more' && desktop && presentation === 'page' ? menuPosition : undefined" role="dialog" aria-modal="true"
           :aria-labelledby="panelId + '-title'" :aria-busy="busy" tabindex="-1">
@@ -116,6 +116,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { copyText } from '../utils/copyText.js'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ArrowLeft, Hash, MoreHorizontal, Pencil, Plus, Trash2, Users, X, ArrowRight } from '@lucide/vue'
@@ -318,6 +319,7 @@ watch(() => auth.userInfo?.id, () => {
 }, { flush: 'sync' })
 watch(() => [props.loading, props.loadError], () => { if (props.presentation === 'page' && (props.loading || props.loadError) && !busy.value) void closePanel() })
 onBeforeUnmount(() => { alive = false; cleanup?.() })
+const backdropClose = useBackdropClose(closePanel, { busy })
 </script>
 
 <style scoped>

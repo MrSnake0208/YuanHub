@@ -10,11 +10,15 @@ function render(overrides = {}) {
   return mount(Picker, { attachTo: document.body, props: { accountId: 'a', plans: [plan], activePlan: plan, catalogEntries: [a, b], memberIds: new Set([a.id]), ...overrides } })
 }
 async function open(wrapper) { await wrapper.get('[aria-label="管理清单"]').trigger('click'); await flushPromises() }
-it('原生弹窗忽略外部点击并保留名称和成员草稿，明确关闭仍生效', async () => {
+it('原生弹窗点击遮罩后询问是否放弃名称和成员草稿', async () => {
   const wrapper = render(); await open(wrapper)
   await wrapper.get('#plan-name-input').setValue('未保存名称')
   await wrapper.get('input[type="checkbox"]').setValue(true)
-  await wrapper.get('dialog').trigger('click', { clientX: -100, clientY: -100 })
+  const mask = wrapper.get('dialog')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: -100, clientY: -100, detail: 1 }))
+  expect(wrapper.get('.plan-discard-dialog').element.open).toBe(true)
+  await wrapper.get('.plan-discard-dialog .plan-cancel').trigger('click')
+  await flushPromises()
   expect(wrapper.get('dialog').element.open).toBe(true)
   expect(wrapper.get('#plan-name-input').element.value).toBe('未保存名称')
   expect(wrapper.get('input[type="checkbox"]').element.checked).toBe(true)

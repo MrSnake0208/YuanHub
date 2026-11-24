@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="modal-mask today-preferences-mask">
+    <div v-if="open" class="modal-mask today-preferences-mask" v-on="backdropClose">
       <section ref="panel" class="today-preferences" role="dialog" aria-modal="true" aria-labelledby="today-preferences-title" aria-describedby="today-preferences-note" tabindex="-1" :aria-busy="state.loading || state.saving">
         <header class="preferences-heading">
           <h2 id="today-preferences-title">自定义今日一览</h2>
@@ -40,6 +40,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, inject, ref, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { BellRing, CalendarDays, ListChecks, NotebookPen, UsersRound, X } from '@lucide/vue'
@@ -88,6 +89,7 @@ async function reloadLatest() {
   confirming.value = false
   if (discard) await props.preferences.load(mode, { replaceDraft: true })
 }
+const backdropClose = useBackdropClose(close, { busy: () => props.preferences.anySaving.value || confirming.value })
 </script>
 
 <style scoped>

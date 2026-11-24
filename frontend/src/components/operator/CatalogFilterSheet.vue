@@ -10,7 +10,7 @@
       </button>
     </div>
     <Teleport to="body">
-      <div v-if="open" class="catalog-filter-mask" :style="viewportStyle">
+      <div v-if="open" class="catalog-filter-mask" :style="viewportStyle" v-on="backdropClose">
         <section ref="panel" class="catalog-filter-sheet" :class="{ 'is-short': shortViewport }" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1" @focusin="revealFocusedControl">
           <header>
             <h2 :id="titleId">筛选密探</h2>
@@ -35,6 +35,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { SlidersHorizontal, X } from '@lucide/vue'
 import OperatorFilterDossier from './OperatorFilterDossier.vue'
@@ -136,6 +137,7 @@ watch(open, (visible, _, onCleanup) => {
     body.style.overflow = bodyOverflow; root.style.overflow = rootOverflow
   })
 }, { flush: 'sync' })
+const backdropClose = useBackdropClose(() => { open.value = false })
 </script>
 
 <style scoped src="./catalogFilterSheetMobile.css"></style>

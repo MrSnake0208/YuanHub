@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="show" class="modal-mask">
+    <div v-if="show" class="modal-mask" v-on="backdropClose">
       <div ref="panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="cart-custom-title" tabindex="-1">
         <div class="modal-head">
           <h3 id="cart-custom-title">{{ editing ? '编辑自定义礼包' : '录入自定义礼包' }}</h3>
@@ -63,6 +63,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { X } from '@lucide/vue'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { ledgerCurrencies, currencyNames, packagePrice, finiteNumber } from '../../utils/ledgerPricing.js'
 
@@ -89,6 +90,8 @@ const form = reactive({
   category: '自定义',
   sortId: '', currency: 'CNY', discountEligible: true
 })
+let initialForm = ''
+const backdropClose = useBackdropClose(() => emit('close'), { dirty: () => JSON.stringify(form) !== initialForm })
 
 watch(() => props.show, (v) => {
   if (v) {
@@ -97,6 +100,7 @@ watch(() => props.show, (v) => {
     Object.assign(form, { name: pkg?.name || '', price: price.amount, currency: price.currency,
       points: pkg?.points ?? '', draws: pkg?.draws ?? '', limit: pkg?.limit ?? '', extra: pkg?.extra || '',
       category: pkg?.category || '自定义', sortId: pkg?.sortId ?? '', discountEligible: pkg?.discountEligible !== false })
+    initialForm = JSON.stringify(form)
     error.value = ''
   }
 }, { immediate: true })

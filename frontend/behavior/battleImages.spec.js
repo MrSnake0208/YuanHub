@@ -492,7 +492,7 @@ it('编辑内容是可用方向键切换的标签页，账号带入不混在标�
   wrapper.unmount()
 })
 
-it('点击密探打开编辑弹窗：直接填写练度，可切换槽位；点遮罩不关闭，Esc 关闭并恢复焦点与页面滚动', async () => {
+it('密探编辑可填写练度和切换槽位；点击遮罩或按 Esc 关闭并恢复焦点与页面滚动', async () => {
   const wrapper = page()
   await chooseBattleMember(wrapper, '杨修', 1)
   const dialogEl = wrapper.get('#battle-member-detail')
@@ -504,8 +504,6 @@ it('点击密探打开编辑弹窗：直接填写练度，可切换槽位；点�
   await hp.setValue('31415')
   expect(wrapper.get('[aria-label="1号位生命"]').element.value).toBe('31415')
   expect(decodeBattleDraft(localStorage.getItem(battleDraftKey('', ''))).operators[0].hp).toBe('31415')
-  await wrapper.get('.battle-dialog-mask').trigger('click')
-  expect(wrapper.find('#battle-member-detail').exists()).toBe(true)
   await wrapper.get('[aria-label="下一位：2号位"]').trigger('click'); await flushPromises()
   expect(wrapper.get('#battle-member-detail h3').text()).toBe('2号位 · 选择密探')
   expect(wrapper.find('[aria-label="2号位密探"]').exists()).toBe(true)
@@ -514,6 +512,13 @@ it('点击密探打开编辑弹窗：直接填写练度，可切换槽位；点�
   await button(wrapper, '完成').trigger('click'); await flushPromises()
   const trigger = wrapper.get('[aria-label="编辑1号位"]')
   trigger.element.focus()
+  await trigger.trigger('click'); await flushPromises()
+  const mask = wrapper.get('.battle-dialog-mask')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
+  await flushPromises()
+  expect(wrapper.find('#battle-member-detail').exists()).toBe(false)
+  expect(document.activeElement).toBe(trigger.element)
+  expect(document.body.style.overflow).toBe('')
   await trigger.trigger('click'); await flushPromises()
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushPromises()
   expect(wrapper.find('#battle-member-detail').exists()).toBe(false)

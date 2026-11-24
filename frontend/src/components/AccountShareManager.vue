@@ -86,7 +86,7 @@ watch(status, value => emit('status-change', value), { immediate: true, flush: '
 watch([status, () => share.value, () => props.accountId], () => {
   emit('share-change', { accountId: props.accountId, status: status.value, link: status.value === '已开启' ? link('operator') : '', scopes: scopes.value })
 }, { immediate: true })
-defineExpose({ copyCurrentShare: () => status.value === '已开启' ? copy(link('operator'), '分享链接') : false })
+defineExpose({ busy, copyCurrentShare: () => status.value === '已开启' ? copy(link('operator'), '分享链接') : false })
 const humanErr = err => err?.message && !/Failed to fetch|NetworkError|fetch/i.test(err.message) ? err.message : '网络异常，请稍后重试'
 
 async function loadShare() {

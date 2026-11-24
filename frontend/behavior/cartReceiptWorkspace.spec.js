@@ -56,7 +56,7 @@ it('one receipt is shared by drawer and desktop while resizing without reload', 
   expect(wrapper.get('.cart-mbar .mbtn.primary').attributes('aria-expanded')).toBe('false')
 })
 
-it('backdrop keeps the drawer open; explicit close and Escape restore focus and scroll lock', async () => {
+it('backdrop, explicit close and Escape restore focus and scroll lock', async () => {
   document.body.style.overflow = 'auto'
   const wrapper = render()
   const opener = await openReceipt(wrapper)
@@ -70,10 +70,13 @@ it('backdrop keeps the drawer open; explicit close and Escape restore focus and 
   expect(document.body.style.overflow).toBe('auto')
   expect(opener.attributes('aria-expanded')).toBe('false')
   await openReceipt(wrapper)
-  await bodyElement('.cart-receipt-mask').trigger('click')
+  const mask = bodyElement('.cart-receipt-mask')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
   await flushPromises()
-  expect(opener.attributes('aria-expanded')).toBe('true')
-  expect(document.body.style.overflow).toBe('hidden')
+  expect(opener.attributes('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(opener.element)
+  expect(document.body.style.overflow).toBe('auto')
+  await openReceipt(wrapper)
   await bodyElement('[aria-label="关闭购物清单"]').trigger('click')
   await flushPromises()
   expect(opener.attributes('aria-expanded')).toBe('false')

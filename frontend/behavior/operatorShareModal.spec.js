@@ -87,7 +87,7 @@ it('关闭后迟到状态照常更新，重新打开保持实例、链接及读�
   expect(api.setAccountShareScope).not.toHaveBeenCalled()
 })
 
-it('遮罩保持打开，Escape 和右上角关闭归还焦点与滚动锁，Tab 留在弹窗中', async () => {
+it('遮罩、Escape 和右上角关闭归还焦点与滚动锁，Tab 留在弹窗中', async () => {
   document.body.style.overflow = 'auto'
   document.documentElement.style.overflow = 'scroll'
   vi.spyOn(window, 'scrollY', 'get').mockReturnValue(320)
@@ -111,13 +111,14 @@ it('遮罩保持打开，Escape 和右上角关闭归还焦点与滚动锁，Tab
   expect(panel().isVisible()).toBe(false)
   await open()
   await panel().get('input[readonly]').trigger('pointerdown')
-  await node('.operator-share-mask').trigger('click')
+  await node('.operator-share-mask').trigger('pointerup')
+  node('.operator-share-mask').element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
   expect(panel().isVisible()).toBe(true)
-  await node('.operator-share-mask').trigger('pointerdown')
-  await node('.operator-share-mask').trigger('click'); await flushPromises()
-  expect(panel().isVisible()).toBe(true)
-  await panel().get('[aria-label="关闭分享弹窗"]').trigger('click'); await flushPromises()
+  const mask = node('.operator-share-mask')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
+  await flushPromises()
   expect(panel().isVisible()).toBe(false)
+  expect(document.activeElement).toBe(wrapper.get('.opener').element)
   expect(api.setAccountShareScope).not.toHaveBeenCalled()
   document.body.style.overflow = ''
   document.documentElement.style.overflow = ''
@@ -217,8 +218,8 @@ it.each([
   await button(label).trigger('click'); await flushPromises()
   expect(dialog._state.visible).toBe(true)
   expect(document.querySelector('.dialog').contains(document.activeElement)).toBe(true)
-  await node('.operator-share-mask').trigger('pointerdown')
-  await node('.operator-share-mask').trigger('click')
+  const mask = node('.operator-share-mask')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
   expect(panel().isVisible()).toBe(true)
   escape(); await flushPromises()
   expect(dialog._state.visible).toBe(false)

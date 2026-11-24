@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="planner-settings-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle">
+    <div v-if="open" class="planner-settings-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle" v-on="backdropClose">
       <section ref="panel" class="planner-settings-panel" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="description ? descriptionId : undefined" tabindex="-1" @focusin="revealFocusedControl">
         <header class="settings-panel-heading">
           <div><h3 :id="titleId" ref="heading" tabindex="-1">{{ title }}</h3><p v-if="description" :id="descriptionId">{{ description }}</p></div>
@@ -20,6 +20,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { X } from '@lucide/vue'
@@ -68,6 +69,7 @@ async function requestClose() {
   return true
 }
 function save() { if (!props.busy && !props.saveDisabled && !confirming.value && form.value?.reportValidity()) emit('save') }
+const backdropClose = useBackdropClose(requestClose, { busy: () => props.busy || confirming.value })
 </script>
 
 <style scoped>

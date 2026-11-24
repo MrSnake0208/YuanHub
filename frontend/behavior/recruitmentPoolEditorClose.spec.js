@@ -13,7 +13,10 @@ const render = props => mount(PoolEditor, { attachTo: document.body, props: {
 const button = (wrapper, text) => wrapper.findAll('button').find(item => item.text() === text)
 async function attemptClose(wrapper, via) {
   if (via === 'escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  else await wrapper.get(via === 'mask' ? '.modal-mask' : '.close-button').trigger('click')
+  else if (via === 'mask') {
+    const mask = wrapper.get('.modal-mask')
+    for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
+  } else await wrapper.get('.close-button').trigger('click')
   await flushPromises()
 }
 afterEach(() => dialog._cancel())
@@ -32,14 +35,16 @@ it.each(['button', 'escape'])('%s关闭有修改时确认，取消保留输入�
   expect(wrapper.emitted('save')).toBeUndefined()
 })
 
-it('点击遮罩不关闭，也不弹出放弃草稿确认', async () => {
-  const confirm = vi.spyOn(dialog, 'confirm')
+it('点击遮罩时，未修改可直接关闭，有草稿则先确认', async () => {
+  const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(false)
   const wrapper = render()
   await attemptClose(wrapper, 'mask')
+  expect(confirm).not.toHaveBeenCalled()
+  expect(wrapper.emitted('close')).toHaveLength(1)
   await wrapper.get('.remaining-field input').setValue('33')
   await attemptClose(wrapper, 'mask')
-  expect(confirm).not.toHaveBeenCalled()
-  expect(wrapper.emitted('close')).toBeUndefined()
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ cancelText: '继续编辑' }))
+  expect(wrapper.emitted('close')).toHaveLength(1)
   expect(wrapper.get('.remaining-field input').element.value).toBe('33')
 })
 

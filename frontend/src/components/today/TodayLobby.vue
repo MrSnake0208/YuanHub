@@ -29,7 +29,7 @@
   </header>
 
   <Teleport to="body">
-    <div v-if="pickerOpen" class="modal-mask">
+    <div v-if="pickerOpen" class="modal-mask" v-on="backdropClose">
       <section ref="panel" class="duty-picker" role="dialog" aria-modal="true" aria-labelledby="duty-picker-title" aria-describedby="duty-picker-note" tabindex="-1">
         <header class="duty-picker-heading">
           <h2 id="duty-picker-title">更换值守密探</h2>
@@ -56,6 +56,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Search, X } from '@lucide/vue'
 import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
@@ -136,6 +137,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible)
   window.removeEventListener('pageshow', updateTime)
 })
+const backdropClose = useBackdropClose(() => { pickerOpen.value = false })
 </script>
 
 <style scoped>

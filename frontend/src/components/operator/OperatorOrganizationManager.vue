@@ -8,7 +8,7 @@
       <button type="button" :disabled="!ready || !batchTag" @click="applyBatch(false)">移除标签</button>
     </div>
     <Teleport to="body" :disabled="!sheetOpen">
-    <div :class="{ 'organization-sheet-mask': sheetOpen }" :style="sheetOpen ? viewportStyle : undefined">
+    <div :class="{ 'organization-sheet-mask': sheetOpen }" :style="sheetOpen ? viewportStyle : undefined" v-on="backdropClose">
     <details :id="panelId" ref="panel" class="organization-settings" :class="{ 'organization-sheet': sheetOpen, 'is-short': sheetOpen && shortViewport }" :role="sheetOpen ? 'dialog' : undefined" :aria-modal="sheetOpen ? true : undefined" :aria-label="sheetOpen ? '分类设置' : undefined" :tabindex="sheetOpen ? -1 : undefined" @focusin="revealFocusedControl" @toggle="onToggle">
       <summary hidden>分类设置</summary>
       <header v-if="sheetOpen" class="organization-sheet-header">
@@ -94,6 +94,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ArrowDown, ArrowUp, Pin, Plus, SlidersHorizontal, Tags, X } from '@lucide/vue'
 import { operatorAnnotationStatusLabel } from '../../utils/operatorAnnotations.js'
@@ -193,6 +194,7 @@ async function applyBatch(add) {
   try { await props.save(updateOperatorTag(props.value, batchTag.value, [...props.selectedIds], add)) }
   catch (err) { notice.value = err.message; noticeError.value = true }
 }
+const backdropClose = useBackdropClose(requestClose, { busy: () => !sheetOpen.value || props.saving || confirmingClose.value })
 </script>
 
 <style scoped>

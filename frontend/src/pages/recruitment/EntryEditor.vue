@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="modal-mask">
+    <div v-if="open" class="modal-mask" v-on="backdropClose">
       <section ref="panel" class="recruitment-editor" role="dialog" aria-modal="true" aria-labelledby="entry-title" tabindex="-1">
         <header><h2 id="entry-title">{{ event ? '修改这条记录' : '记录密探' }}</h2><button type="button" aria-label="关闭记录编辑" :disabled="busy" @click="$emit('close')"><X :size="16" aria-hidden="true" /></button></header>
         <form @submit.prevent="submit">
@@ -53,6 +53,7 @@ import { createRecruitmentId } from './createRecruitmentId.js'
 import { X } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useModalFocus } from '../../composables/useModalFocus.js'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { blankEntry, entryInput, fromWindowPositions, integer } from './rules.js'
 import { dateInZone } from '../../utils/businessDay.js'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
@@ -85,6 +86,13 @@ watch([() => rows.value.map(row => row.agent_id).join('|'), selectedPool, select
 const today = () => dateInZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
 function addRow() { const id = createRecruitmentId(); rows.value.push({ ...blankEntry(), key: id, event_id: id, position: '', acquired_date: mode.value === 'current' ? today() : '', auto_date: mode.value === 'current', date_touched: false }) }
 function changed() { requestId = '' }
+const draftFields = () => JSON.stringify([rows.value, mode.value, poolId.value, countMode.value, extract.value,
+  totalPulls.value, tail.value, windowLength.value, previousKnown.value, precedingPulls.value, countWindow.value])
+let initialDraft = ''
+const backdropClose = useBackdropClose(() => emit('close'), {
+  dirty: () => draftFields() !== initialDraft,
+  busy: () => props.busy,
+})
 watch([rows, mode, poolId, countMode, extract, totalPulls, tail, windowLength, previousKnown, precedingPulls, countWindow], changed, { deep: true, flush: 'sync' })
 watch(() => props.requestVersion, changed)
 watch(() => props.open, open => {
@@ -92,6 +100,7 @@ watch(() => props.open, open => {
   error.value = ''; batchId = createRecruitmentId(); mode.value = props.initialMode; poolId.value = props.event?.pool_id || props.currentPoolId || ''; countMode.value = 'spans'; extract.value = false; totalPulls.value = ''; tail.value = '0'; countWindow.value = false
   rows.value = props.event ? [{ key: props.event.event_id, agent_id: props.event.agent_snapshot.agent_id, pull_span: props.event.pull_span ?? '', up_status: props.event.up_status, acquired_date: props.event.acquired_date || '', note: props.event.note || '' }] : []
   if (!props.event) addRow()
+  initialDraft = draftFields()
 }, { immediate: true })
 watch(mode, value => {
   if (value === 'current' && countMode.value === 'window') countMode.value = 'spans'

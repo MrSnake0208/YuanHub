@@ -265,7 +265,7 @@ it.each(['success', 'failure'])('关闭后迟到%s不污染重新打开的新实
   expect(fetch).not.toHaveBeenCalled()
 })
 
-it('遮罩和拖出内容保持打开，关闭、Escape 与卸载恢复滚动和焦点', async () => {
+it('拖出内容时保持打开，遮罩、关闭、Escape 与卸载恢复滚动和焦点', async () => {
   vi.spyOn(window, 'scrollY', 'get').mockReturnValue(420)
   document.body.style.overflow = 'auto'
   document.documentElement.style.overflow = 'scroll'
@@ -278,7 +278,8 @@ it('遮罩和拖出内容保持打开，关闭、Escape 与卸载恢复滚动和
   last.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
   expect(document.activeElement).toBe(close.element)
   await panel().get('input').trigger('pointerdown')
-  await node('.box-viewer-mask').trigger('click')
+  await node('.box-viewer-mask').trigger('pointerup')
+  node('.box-viewer-mask').element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
   expect(document.querySelector('#operator-box-viewer')).not.toBeNull()
   escape(); await flushPromises()
   expect(document.querySelector('#operator-box-viewer')).toBeNull()
@@ -287,9 +288,12 @@ it('遮罩和拖出内容保持打开，关闭、Escape 与卸载恢复滚动和
   expect(document.documentElement.style.overflow).toBe('scroll')
   expect(window.scrollTo).toHaveBeenLastCalledWith(0, 420)
   await open()
-  await node('.box-viewer-mask').trigger('pointerdown')
-  await node('.box-viewer-mask').trigger('click'); await flushPromises()
-  expect(document.querySelector('#operator-box-viewer')).not.toBeNull()
+  const mask = node('.box-viewer-mask')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
+  await flushPromises()
+  expect(document.querySelector('#operator-box-viewer')).toBeNull()
+  expect(document.activeElement).toBe(wrapper.get('.opener').element)
+  await open()
   await panel().get('.box-viewer-close').trigger('click'); await flushPromises()
   expect(document.querySelector('#operator-box-viewer')).toBeNull()
   await open(); wrapper.unmount()

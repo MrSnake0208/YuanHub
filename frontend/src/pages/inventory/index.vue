@@ -67,7 +67,7 @@
             </template>
           </RewardEntryWorkspace>
 
-          <DataExchangeDialog v-model:open="showArchive" v-model:tab="inventoryExchangeTab" :account-name="currentAccountName" :game="agentGameFilter" :busy="importing || exporting" :before-close="beforeCloseInventoryExchange" @close="discardInventoryImport">
+          <DataExchangeDialog v-model:open="showArchive" v-model:tab="inventoryExchangeTab" :account-name="currentAccountName" :game="agentGameFilter" :busy="importing || exporting" :backdrop-busy="readingImportFile" :before-close="beforeCloseInventoryExchange" @close="discardInventoryImport">
             <template #import>
               <input ref="inventoryImportFile" type="file" hidden accept=".json,application/json" :disabled="inventoryImportInputDisabled" @change="onFilePick" />
               <BackupImportPanel feature="库存" :account-name="currentAccountName" :filename="importFilename || (inventoryFileSummary ? '粘贴的备份内容' : '')"

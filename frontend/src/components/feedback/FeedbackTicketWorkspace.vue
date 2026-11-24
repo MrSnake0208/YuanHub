@@ -107,6 +107,7 @@
         :class="workflow ? 'ticket-detail-pane' : ['ticket-detail-mask', { 'is-short-viewport': shortViewport }]"
         :style="workflow ? undefined : viewportStyle"
         :role="workflow ? undefined : 'presentation'"
+        v-on="backdropClose"
       >
         <section
           v-if="selectedItem"
@@ -176,6 +177,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
 import { useModalViewport } from '@/composables/useModalViewport.js'
 import {
@@ -203,6 +205,9 @@ const props = defineProps({
   totalPages: { type: Number, default: 1 },
   showReporter: { type: Boolean, default: false },
   workflow: { type: Boolean, default: false },
+  backdropBusy: Boolean,
+  backdropDirty: Boolean,
+  confirmBackdropDiscard: Function,
   activeQueue: { type: String, default: '' },
   unreadFeedbackIds: { type: Array, default: () => [] },
   categoryLabel: { type: Function, required: true },
@@ -224,6 +229,11 @@ const detailCopyMessage = ref('')
 const selectedItem = computed(() => props.selectedItem || props.items.find(item => item.id === props.selectedId) || (props.selectedId ? { id: props.selectedId } : null))
 const scrollBody = ref(null)
 const modalOpen = () => !props.workflow && Boolean(selectedItem.value)
+const backdropClose = useBackdropClose(() => emit('close'), {
+  busy: () => !modalOpen() || props.backdropBusy,
+  dirty: () => props.backdropDirty,
+  confirmDiscard: props.confirmBackdropDiscard,
+})
 const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(modalOpen, scrollBody, detailPanel)
 useModalFocus(modalOpen, detailPanel, {
   preventScroll: true,

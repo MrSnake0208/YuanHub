@@ -31,7 +31,7 @@
         :shared-name="owner(editing) !== editing ? operatorMap[owner(editing)]?.name || owner(editing) : ''"
         :conflict="trustState(editing).conflict" :conflict-sources="trustSourcesText(editing)" :resolve-trust="resolveTrust"
         @trust="draft.trust = $event" @rumors="draft.rumors = $event" @resolve="resolveTrust = $event" @save="saveDraft" @close="cancel" @reload="refresh" />
-      <DataExchangeDialog v-model:open="backupOpen" v-model:tab="backupTab" title="信赖与传闻备份" :account-name="accountName" :game="game" :busy="saving" :before-close="cancel">
+      <DataExchangeDialog v-model:open="backupOpen" v-model:tab="backupTab" title="信赖与传闻备份" :account-name="accountName" :game="game" :busy="saving" :backdrop-busy="readingFile !== null" :before-close="cancel">
         <template #import>
           <input ref="backupFileInput" type="file" hidden accept="application/json,.json" :disabled="!ready || dirty" @change="readFile" />
           <BackupImportPanel feature="信赖与传闻" :account-name="accountName" :filename="importFilename || (preview ? '粘贴的备份内容' : '')"
@@ -168,7 +168,9 @@ function download() {
   } catch (err) { localError.value = err.message }
 }
 let fileSequence = 0
+const readingFile = ref(null)
 function clearImport() {
+  readingFile.value = null
   fileSequence++; importText.value = ''; importFilename.value = ''; importFromFile.value = false
   preview.value = null; localError.value = ''; notice.value = ''; overwrite.value = false
 }
@@ -182,6 +184,7 @@ async function readBackupFile(input) {
   clearImport()
   const key = scope.value.key, sequence = fileSequence
   importFilename.value = input.name
+  readingFile.value = sequence
   try {
     const file = await unwrapFullBackup(input, 'relationships')
     if (key !== scope.value.key || sequence !== fileSequence) return
@@ -193,6 +196,7 @@ async function readBackupFile(input) {
     if (!text.trim()) throw new Error('备份文件没有内容，请重新选择。')
     prepareImport()
   } catch (err) { if (key === scope.value.key && sequence === fileSequence) localError.value = err.message }
+  finally { if (readingFile.value === sequence) readingFile.value = null }
 }
 function prepareImport() {
   if (!ready.value || dirty.value || !importText.value.trim()) return

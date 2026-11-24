@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <!-- 保持管理器常驻，关闭弹窗不重置状态、引用或重复请求。 -->
-    <div v-show="open" class="operator-share-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle">
+    <div v-show="open" class="operator-share-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle" v-on="backdropClose">
       <section id="operator-share-dialog" ref="panel" class="operator-share-dialog" role="dialog" aria-modal="true" aria-labelledby="operator-share-title" aria-describedby="operator-share-account" tabindex="-1" @focusin="revealFocusedControl">
         <header class="operator-share-header">
           <div><h2 id="operator-share-title">分享当前账号</h2><p id="operator-share-account">{{ accountName }}</p></div>
@@ -46,6 +46,7 @@
   </Teleport>
 </template>
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { ref, watch } from 'vue'
 import { ChevronDown, ShieldCheck, X } from '@lucide/vue'
 import AccountShareManager from '../AccountShareManager.vue'
@@ -88,6 +89,9 @@ watch(open, (visible, _, onCleanup) => {
   })
 }, { immediate: true, flush: 'post' })
 defineExpose({ copyCurrentShare: () => manager.value?.copyCurrentShare() ?? false })
+const backdropClose = useBackdropClose(close, {
+  busy: () => manager.value?.busy || !!scrollBody.value?.querySelector('.box-image-share[aria-busy="true"]'),
+})
 </script>
 <style scoped>
 .operator-share-mask { position: fixed; inset: 0; z-index: var(--z-overlay-panel); display: grid; place-items: center; box-sizing: border-box; padding: 24px; background: var(--theme-overlay, rgba(73, 59, 44, .5)); }

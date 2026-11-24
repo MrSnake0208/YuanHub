@@ -68,7 +68,7 @@
             <BattleRecorder :key="revision" v-show="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
           </div>
           <Teleport to="body">
-            <div v-if="exportOpen" class="page-battle-images battle-tool battle-dialog-mask">
+            <div v-if="exportOpen" class="page-battle-images battle-tool battle-dialog-mask" v-on="exportBackdropClose">
               <section ref="exportPanel" class="battle-dialog battle-export-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-export-title" tabindex="-1">
                 <header class="battle-dialog-header">
                   <h3 id="battle-export-title" ref="exportHeading" tabindex="-1">{{ kind === 'team' ? '配队图' : '操作图' }}</h3>
@@ -96,7 +96,7 @@
         </button>
       </div>
       <template v-if="isPhone && draftSheetOpen">
-        <div class="battle-draft-scrim" aria-hidden="true" @click="closeDraftMenu()"></div>
+        <div class="battle-draft-scrim" aria-hidden="true" v-on="draftBackdropClose"></div>
         <section id="battle-draft-sheet" ref="draftSheet" class="battle-draft-sheet" role="dialog" aria-modal="true" aria-labelledby="battle-draft-sheet-title" tabindex="-1">
           <div class="battle-draft-handle" aria-hidden="true"></div>
           <header class="battle-draft-sheet-header">
@@ -120,6 +120,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { downloadBlob } from '../../utils/downloadFile.js'
 import './battleImages.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -386,6 +387,8 @@ onBeforeUnmount(() => {
   alive = false; void flush()
   window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('pointerdown', closeDraftMenuOutside); document.removeEventListener('visibilitychange', flushWhenHidden)
 })
+const exportBackdropClose = useBackdropClose(closeExport, { busy: exportBusy })
+const draftBackdropClose = useBackdropClose(() => closeDraftMenu(), { busy: () => importing.value || cloudLoading.value || syncing.value })
 </script>
 
 <style src="./battleImagesMobile.css"></style>

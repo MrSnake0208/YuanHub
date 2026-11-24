@@ -184,7 +184,7 @@
       </section>
 
       <Teleport to="body">
-        <div v-if="editing" class="editor-mask" role="presentation">
+        <div v-if="editing" class="editor-mask" role="presentation" v-on="backdropClose">
           <section class="editor-panel" role="dialog" aria-modal="true" aria-labelledby="level-editor-title">
             <header class="editor-head">
               <div><span class="eyebrow">LEVEL CATALOG</span><h2 id="level-editor-title">{{ isNew ? '新建关卡' : '编辑关卡' }}</h2><p>{{ isNew ? '新关卡将自动分配编号。' : '保存前会检查是否有他人更新；冲突时请先核对最新内容。' }}</p></div>
@@ -222,6 +222,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { downloadBlob } from '../../utils/downloadFile.js'
 import { computed, reactive, ref } from 'vue'
 import { Download, LoaderCircle, Pencil, Plus, RefreshCw, Search, Upload, X, ArrowLeft } from '@lucide/vue'
@@ -258,6 +259,8 @@ const editing = ref(false)
 const editingMode = ref('new')
 const form = ref(blankForm())
 const saving = ref(false)
+let initialForm = ''
+const backdropClose = useBackdropClose(closeEditor, { dirty: () => JSON.stringify(form.value) !== initialForm, busy: saving })
 const editorError = ref('')
 const revisionConflict = ref(false)
 
@@ -396,6 +399,7 @@ async function load() {
 function openNew() {
   editingMode.value = 'new'
   form.value = blankForm()
+  initialForm = JSON.stringify(form.value)
   editorError.value = ''
   revisionConflict.value = false
   editing.value = true
@@ -404,6 +408,7 @@ function openNew() {
 function openEdit(row) {
   editingMode.value = 'edit'
   form.value = { ...blankForm(), ...normalizeLevel(row), endTime: row.endTime || '' }
+  initialForm = JSON.stringify(form.value)
   editorError.value = ''
   revisionConflict.value = false
   editing.value = true

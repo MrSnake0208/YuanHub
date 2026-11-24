@@ -15,7 +15,7 @@
     <small v-if="failure" class="switch-error" role="alert">{{ failure }}</small>
     <Teleport to="body">
       <p v-if="showSavingState" class="switch-saving-notice" role="status">{{ notice }}</p>
-      <div v-if="open" class="account-switch-mask" :class="{ 'is-desktop': desktop }" :style="desktop ? undefined : sheetViewport">
+      <div v-if="open" class="account-switch-mask" :class="{ 'is-desktop': desktop }" :style="desktop ? undefined : sheetViewport" v-on="backdropClose">
         <section :id="panelId" ref="panel" class="account-switch-panel" :style="desktop ? position : sheetSize"
           role="dialog" aria-modal="true" :aria-labelledby="panelId + '-title'" tabindex="-1">
           <header><h2 :id="panelId + '-title'">{{ desktop ? (accounts.length > 1 ? '切换游戏账号' : '游戏账号') : '切换 BOX' }}</h2><button type="button" class="switch-close" aria-label="关闭游戏账号切换器" @click="close"><X :size="18" aria-hidden="true" /></button></header>
@@ -42,6 +42,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { Check, ChevronDown, LoaderCircle, Plus, Settings, X } from '@lucide/vue'
 import { activeAccount, normalizeAccountGame } from '../store/activeAccount.js'
@@ -174,6 +175,7 @@ function moveFocus(event) {
   options[next]?.focus()
 }
 onBeforeUnmount(() => { alive = false; cleanup?.(); clearTimeout(noticeTimer) })
+const backdropClose = useBackdropClose(close, { busy: pending })
 </script>
 
 <style scoped>

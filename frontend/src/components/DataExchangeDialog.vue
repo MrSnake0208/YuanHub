@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="modal-mask data-exchange-mask" :style="viewportStyle">
+    <div v-if="open" class="modal-mask data-exchange-mask" :style="viewportStyle" v-on="backdropClose">
       <section ref="panel" class="data-exchange-dialog" :class="{ 'is-short': shortViewport }" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-busy="busy || closing" tabindex="-1" @focusin="revealFocusedControl">
         <header class="data-exchange-header">
           <div><h2 :id="titleId">{{ title }}</h2><p v-if="accountName || game">{{ [accountName, game].filter(Boolean).join(' · ') }}</p></div>
@@ -22,12 +22,13 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { X } from '@lucide/vue'
 import { useModalFocus } from '../composables/useModalFocus.js'
 import { useModalViewport } from '../composables/useModalViewport.js'
 
-const props = defineProps({ open: Boolean, title: { type: String, default: '导入/导出' }, accountName: String, game: String, busy: Boolean, beforeClose: Function, hideExport: Boolean, hideImport: Boolean })
+const props = defineProps({ open: Boolean, title: { type: String, default: '导入/导出' }, accountName: String, game: String, busy: Boolean, beforeClose: Function, hideExport: Boolean, hideImport: Boolean, backdropDirty: Boolean, backdropBusy: Boolean, confirmBackdropDiscard: Function })
 const tab = defineModel('tab', { type: String, default: 'import' })
 const emit = defineEmits(['update:open', 'close'])
 const id = useId(), titleId = `${id}-title`
@@ -35,6 +36,11 @@ const panel = ref(null), scrollBody = ref(null), closing = ref(false)
 const visible = computed(() => props.open)
 const tabs = computed(() => ['import', 'export'].filter(name => name === 'import' ? !props.hideImport : !props.hideExport))
 const activeTab = computed(() => tabs.value.includes(tab.value) ? tab.value : tabs.value[0])
+const backdropClose = useBackdropClose(requestClose, {
+  dirty: () => props.backdropDirty,
+  busy: () => !props.open || props.busy || props.backdropBusy || closing.value,
+  confirmDiscard: props.confirmBackdropDiscard,
+})
 // 极矮视口也只滚动主体，保持头部、页签和底栏可见。
 const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(visible, scrollBody, scrollBody)
 useModalFocus(visible, panel, { initialFocus: () => panel.value, onEscape: requestClose, preventScroll: true, preventRestoreScroll: true })

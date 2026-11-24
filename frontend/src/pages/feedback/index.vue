@@ -64,6 +64,9 @@
             :empty-message="hasFilters ? '没有找到符合条件的反馈' : '还没有提交过反馈'"
             @select="selectTicket"
             @close="closeDetail"
+            :backdrop-dirty="replyDirty"
+            :backdrop-busy="replying || updatingStatus || replyMedia.uploading || replyMedia.optimizing"
+            :confirm-backdrop-discard="confirmReplyDiscard"
             @retry="loadFeedback"
             @page="changePage"
           >
@@ -131,7 +134,7 @@
     </main>
 
     <Teleport to="body">
-      <div v-if="showNewForm" class="modal-mask feedback-new-mask" :style="newFormViewportStyle" role="presentation">
+      <div v-if="showNewForm" class="modal-mask feedback-new-mask" :style="newFormViewportStyle" role="presentation" v-on="backdropClose">
         <div ref="newFormPanel" class="modal feedback-modal" role="dialog" aria-modal="true" aria-labelledby="feedback-modal-title" tabindex="-1" @keydown.esc.prevent="closeNewFeedback">
           <div class="modal-head">
             <div>
@@ -181,6 +184,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { subscribeFeedbackNotificationRefresh } from '../../store/notificationRealtime.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, onBeforeRouteUpdate } from 'vue-router'
@@ -284,7 +288,8 @@ const newFeedbackDirty = computed(() => showNewForm.value && (
 ))
 onBeforeRouteUpdate(() => !(submitting.value || replying.value || updatingStatus.value))
 const confirmNewFeedbackDiscard = useUnsavedChanges(newFeedbackDirty, '反馈草稿')
-useUnsavedChanges(computed(() => Boolean(replyTarget.value && (replyContent.value.trim() || replyMedia.items.length))), '补充消息草稿')
+const replyDirty = computed(() => Boolean(replyTarget.value && (replyContent.value.trim() || replyMedia.items.length)))
+const confirmReplyDiscard = useUnsavedChanges(replyDirty, '补充消息草稿')
 const publicNotice = ref('')
 const replyMedia = useFeedbackMedia()
 const unreadFeedbackIds = computed(() => notificationUnreadState.feedbackRefIds)
@@ -626,6 +631,7 @@ onBeforeUnmount(() => {
   if (stopFeedbackUnread) stopFeedbackUnread()
   window.removeEventListener('keydown', handleWindowKeydown)
 })
+const backdropClose = useBackdropClose(closeNewFeedback, { busy: () => submitting.value || newMedia.uploading || newMedia.optimizing })
 </script>
 
 <style src="../../styles/feedback-workspace.css"></style>

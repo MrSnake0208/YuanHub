@@ -1,5 +1,5 @@
 <template>
-  <section v-if="context?.permitted.value" class="calendar-subscription" :class="{ 'is-dialog': detail }" aria-label="私人活动待办">
+  <section v-if="context?.permitted.value" class="calendar-subscription" :class="{ 'is-dialog': detail }" aria-label="私人活动待办" :aria-busy="busy">
     <p v-if="!context.account.value" class="calendar-hint">选择游戏账号后可订阅本期活动。</p>
     <p v-else-if="item && item.game !== context.account.value.game" class="calendar-hint">请切换到{{ item.game }}账号后订阅。</p>
     <template v-else>
