@@ -2387,7 +2387,7 @@
       <div
         v-if="editing"
         class="editor-mask" v-on="backdropClose"
-        :class="{ 'is-short-viewport': editorShortViewport && !editorColumns }"
+        :class="{ 'is-short-viewport': editorShortViewport && !editorColumns && !editorLandscape, 'is-landscape-editor': editorLandscape }"
         :style="editorViewportStyle"
         @keydown.esc="closeEditor"
       >
@@ -2402,7 +2402,8 @@
           :aria-describedby="'operator-editor-context-' + editingId"
           tabindex="-1"
         >
-          <div class="editor-head">
+          <div ref="editorScrollEl" class="editor-scroll">
+          <div ref="editorHeadEl" class="editor-head">
             <div class="editor-identity">
               <span class="editor-kicker">
                 <span>正在编辑 {{ currentAccountName }} 的密探</span>
@@ -2984,6 +2985,7 @@
                 <StarBreakthroughEditor :account-id="accountId" :state="starStateSnapshot" :loadout="starLoadoutDrafts[editingOp?.id]" @saved="acceptStarBreakthroughState" />
               </div>
             </section>
+          </div>
           </div>
 
           <div class="editor-actions">
@@ -3630,7 +3632,15 @@ let starLoadoutLoadSeq = 0;
 let starLoadoutSaveSeq = 0;
 const editorPanelEl = ref(null);
 const editorBodyEl = ref(null);
-const { viewportStyle: editorViewportStyle, shortViewport: editorShortViewport, revealFocusedControl: revealEditorControl } = useModalViewport(editing, editorBodyEl, editorPanelEl);
+const editorScrollEl = ref(null);
+const editorHeadEl = ref(null);
+const editorFocusBody = computed(() => editorLandscape.value ? editorScrollEl.value : editorBodyEl.value);
+const editorFocusPanel = computed(() => editorLandscape.value ? editorScrollEl.value : editorPanelEl.value);
+const { viewportStyle: editorViewportStyle, shortViewport: editorShortViewport, revealFocusedControl: revealEditorControl } = useModalViewport(editing, editorFocusBody, editorFocusPanel);
+const editorLandscape = computed(() => {
+  const height = Number.parseFloat(editorViewportStyle.value.height);
+  return height <= 500 && !editorColumns.value && window.matchMedia('(orientation: landscape)').matches;
+});
 let bodyOverflowBeforeEditor = "";
 let bodyLockedByEditor = false;
 let editorTriggerEl = null;
@@ -4615,12 +4625,25 @@ function selectEditorSection(section, targetSelector) {
   });
 }
 
+function resetEditorScroll() {
+  if (editorLandscape.value && editorScrollEl.value) {
+    // 矮横屏先露出表单，向上滚动仍可查看页头。
+    editorScrollEl.value.scrollTop = editorHeadEl.value.offsetHeight;
+  } else if (editorBodyEl.value) {
+    editorBodyEl.value.scrollTop = 0;
+  }
+}
+
 watch(editorSection, async function () {
   if (editorColumns.value) return;
   hideDiscTooltip();
   await nextTick();
-  if (!editorColumns.value && editorBodyEl.value) editorBodyEl.value.scrollTop = 0;
+  if (!editorColumns.value) resetEditorScroll();
 });
+
+watch(editorLandscape, (landscape) => {
+  if (landscape) resetEditorScroll();
+}, { flush: 'post' });
 
 watch(editing, async function (isOpen) {
   if (isOpen) {
@@ -4628,7 +4651,7 @@ watch(editing, async function (isOpen) {
     document.body.style.overflow = "hidden";
     bodyLockedByEditor = true;
     await nextTick();
-    if (editorPanelEl.value) editorPanelEl.value.focus();
+    editorPanelEl.value?.focus({ preventScroll: editorLandscape.value });
     return;
   }
   if (bodyLockedByEditor) {

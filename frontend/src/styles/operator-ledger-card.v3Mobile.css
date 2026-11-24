@@ -505,6 +505,8 @@
     --ledger-growth-data-width: 136px;
   }
 
+  .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-node-label { display: none; }
+
   :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-destiny-row em {
     padding-inline: 3px;
   }

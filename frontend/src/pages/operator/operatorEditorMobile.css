@@ -133,6 +133,59 @@
   .is-short-viewport .editor-panel.editor-workspace { scroll-padding-block: 56px 90px; }
 }
 
+@media (max-width: 359px) {
+  .editor-workspace .editor-growth-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .editor-workspace .editor-growth-actions .btn { font-size: var(--fs-secondary); white-space: nowrap; }
+  .editor-workspace .editor-growth-actions .editor-fill-max { grid-column: 1 / -1; }
+}
+
+.editor-scroll { display: contents; }
+
+.editor-mask.is-landscape-editor { padding: 0; }
+.is-landscape-editor .editor-panel.editor-workspace {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+}
+.is-landscape-editor .editor-scroll {
+  --editor-section-nav-height: 49px;
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: var(--editor-section-nav-height);
+}
+.is-landscape-editor .editor-section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--editor-section-nav-height);
+}
+.is-landscape-editor .editor-workspace .editor-body {
+  min-height: calc(100% - var(--editor-section-nav-height));
+  overflow: visible;
+}
+.is-landscape-editor .editor-workspace .editor-actions {
+  height: 52px;
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+}
+.is-landscape-editor .editor-action-buttons { display: flex; width: auto; }
+.is-landscape-editor .editor-action-buttons .btn { padding-block: 6px; }
+.is-landscape-editor :is(.editor-action-status, .editor-conflict) {
+  min-width: 0;
+  max-height: 100%;
+  flex: 1;
+  overflow: auto;
+}
+
 @media (max-width: 767px) {
   .editor-workspace .editor-head {
     grid-template-columns: minmax(0, 1fr) 28px;
