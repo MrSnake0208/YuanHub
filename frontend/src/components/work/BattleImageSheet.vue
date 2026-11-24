@@ -13,9 +13,9 @@
         <ExportCardFrame class="team-card-frame" />
       </article>
       <header v-for="(operator, index) in model.operators" :key="'head-' + index" class="team-card-head" :class="{ 'is-empty': !operator.name, 'is-idle': idleSlots[index] }" :style="{ gridColumn: index + 2 }" :data-prof="operator.prof" :data-slot="index">
-        <div v-if="!simple" class="box-image-portrait" aria-hidden="true">
-          <img v-if="portraits[operator.id]" :src="portraits[operator.id]" alt="" width="391" height="285" />
-          <span v-else class="team-card-initial">{{ operator.name ? Array.from(operator.name)[0] : '空' }}</span>
+        <div v-if="!simple" class="box-image-portrait" data-battle-portrait aria-hidden="true">
+          <img v-if="portraitUrls.has(operator.id)" :src="portraitUrls.get(operator.id)" data-battle-optional alt="" width="391" height="285" />
+          <span class="team-card-initial">{{ operator.name ? Array.from(operator.name)[0] : '空' }}</span>
         </div>
         <img v-if="kind === 'team' && profIcon(operator.prof)" class="team-card-prof" :src="profIcon(operator.prof)" :alt="operator.prof + '属性'" width="26" height="26" />
         <h3 v-if="simple" class="action-card-name">{{ operator.name || '未指定' }}</h3>
@@ -65,9 +65,8 @@
 import { computed, onMounted, ref } from 'vue'
 import ExportCardFrame from '../ExportCardFrame.vue'
 import ExportStar from '../ExportStar.vue'
-import portraits from '../../data/operatorPortraits.json'
 import { BATTLE_ACTIONS, BATTLE_INTERACTION, TARGET_ACCENTS, TARGET_COLORS, battleTargetUsage } from '../../utils/battleImages.js'
-const props = defineProps({ model: { type: Object, required: true }, kind: { type: String, required: true }, rows: { type: Array, default: () => [] }, variant: { type: String, default: 'full' }, remarkPosition: { type: String, default: 'below', validator: value => ['below', 'right'].includes(value) }, partial: { type: Boolean, default: false } })
+const props = defineProps({ model: { type: Object, required: true }, kind: { type: String, required: true }, rows: { type: Array, default: () => [] }, variant: { type: String, default: 'full' }, remarkPosition: { type: String, default: 'below', validator: value => ['below', 'right'].includes(value) }, partial: { type: Boolean, default: false }, portraitUrls: { type: Map, default: () => new Map() } })
 // 操作图两种样式：完整款卡头与配队图一致（立绘 + 竖排名），简化款只放横排名字。配队图不受影响。
 // 属性图标只在配队图显示；操作图两种样式都不画。
 const simple = computed(() => props.kind === 'actions' && props.variant === 'simple')
@@ -179,6 +178,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .box-image-portrait { position: absolute; inset: 3px 3px 0; overflow: hidden; border-radius: 5px 5px 0 0; background: var(--portrait-tone); }
 /* 立绘中心右移到 61%：按 125 张立绘估算，这个裁切下右上角名字区明显偏暗的只有 9 张；回正到 52% 时文丑等人的深色饰物会落到名字后面。 */
 .box-image-portrait img { position: absolute; top: 0; left: 61%; display: block; width: auto; max-width: none; height: 100%; transform: translateX(-50%); }
+.box-image-portrait img[hidden], .box-image-portrait img:not([hidden]) + .team-card-initial { display: none; }
 .box-image-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 250, 240, 0) 76%, #fffaf0 98%); }
 .team-card-initial { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 900 72px var(--font-s, serif); color: #cdb894; }
 /* 卡头只留属性图标和竖排名：号位由列序表达，职业不上图，免得左右两侧都压着立绘。图标自带圆底，不另加框。 */
