@@ -1,5 +1,5 @@
 <template>
-  <section class="planner-next-step" aria-label="下一步">
+  <section class="planner-next-step" :class="{ 'is-onboarding': action.onboarding }" aria-label="下一步">
     <div class="next-step-action">
       <div class="next-step-copy">
         <p :id="action.descriptionId" class="next-step-message" role="status">{{ action.message }}</p>
@@ -28,5 +28,21 @@ defineEmits(['action'])
 @media (max-width: 760px) {
   .planner-next-step { padding: 12px; }
   .next-step-copy { flex-basis: 100%; }
+}
+@media (max-width: 767px) {
+  .planner-next-step.is-onboarding { display: flex; flex-direction: column; padding: 14px; }
+  .is-onboarding .next-step-action { display: contents; }
+  .is-onboarding .next-step-copy { flex-basis: auto; }
+  .is-onboarding .next-step-message { font-weight: 700; }
+  .is-onboarding .next-step-help { margin-top: 4px; font-size: 12.5px; }
+  .is-onboarding .next-step-action button {
+    order: 1;
+    box-sizing: border-box;
+    min-height: 40px;
+    margin-top: 14px;
+    color: var(--cream);
+    font-size: 14px;
+  }
+  :root[data-theme="dark"] .is-onboarding .next-step-action button { color: var(--on-strong); }
 }
 </style>

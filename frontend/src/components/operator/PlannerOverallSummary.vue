@@ -91,4 +91,32 @@ tbody tr + tr { border-top: 1px solid var(--line); }
 td { font-size: 13px; }
 td b { font-size: 19px; font-variant-numeric: tabular-nums; }
 .overall-stage { color: var(--group-color); }
+@media (max-width: 767px) {
+  .overall-summary { padding: 14px; border-radius: 12px; }
+  .overall-range { gap: 4px; }
+  .overall-range button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    height: 28px;
+    min-height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    font: 400 13px/1 var(--font-b);
+  }
+  .overall-range button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--yellow) 55%, var(--surface));
+    color: var(--accent-strong);
+    font-weight: 700;
+  }
+  .overall-range button:focus-visible { outline-offset: 0; }
+  .overall-groups { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .overall-group { padding: 10px 0; border: 0; border-radius: 0; }
+  .overall-group + .overall-group { border-top: 1px solid var(--line); }
+  caption { padding-bottom: 4px; }
+  thead { background: transparent; }
+}
 </style>
