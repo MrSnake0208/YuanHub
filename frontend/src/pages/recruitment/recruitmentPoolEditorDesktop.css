@@ -59,9 +59,11 @@ h2 { margin-top: 4px; font: 900 23px/1.4 var(--font-s); letter-spacing: .04em; }
 .progress-rail { height: 3px; max-width: 180px; margin-top: 6px; overflow: hidden; }
 .progress-rail > span { display: block; height: 100%; }
 .remaining-guide { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.pool-editor:not([data-practice]) .remaining-guide { position: relative; }
 .remaining-guide > .guide-hint { flex-basis: 100%; }
-.remaining-input { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.remaining-input { position: static; display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .remaining-input input { width: 66px; margin: 0; padding-inline: 6px; text-align: center; font-family: var(--font-d); }
+.progress-saved { inset-inline-end: calc(100% + 12px); top: 50%; transform: translateY(-50%); font-size: 12px; line-height: 1.2; white-space: nowrap; pointer-events: none; }
 .remaining-field { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
 .progress-error { flex-basis: 100%; font-size: 12px; line-height: 1.6; }
 .cumulative-choice-strip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; margin-bottom: 16px; }
@@ -128,6 +130,7 @@ h2 { margin-top: 4px; font: 900 23px/1.4 var(--font-s); letter-spacing: .04em; }
 .record-handle :deep(img) { -webkit-user-drag: none; }
 .drag-grip { flex: none; }
 .record-avatar { width: 40px; height: 40px; flex: none; }
+.record-avatar > .record-saved-check { right: 0; bottom: 0; }
 .record-detail { display: flex; align-items: center; width: 100%; min-width: 0; min-height: var(--control-h); padding: 0; text-align: left; }
 .record-track { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; width: 100%; min-width: 0; min-height: 36px; }
 .record-bar { display: flex; flex: none; align-items: center; min-width: 72px; max-width: calc(100% - 48px); height: 36px; padding: 0 10px; }
@@ -138,12 +141,12 @@ h2 { margin-top: 4px; font: 900 23px/1.4 var(--font-s); letter-spacing: .04em; }
 .pull-result small { font-size: 12px; font-weight: 700; }
 .pending-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 24px; padding: 1px 6px; font-size: 10px; font-weight: 800; line-height: 1; }
 .non-up-stamp { display: grid; flex: none; width: 30px; height: 30px; place-items: center; font: 800 17px/1 var(--font-s); transform: rotate(-12deg); }
-.saved-mark { font-size: 11px; }
 .gacha-record.is-sortable, .gacha-record.is-sortable .record-detail { -webkit-touch-callout: none; }
 .agent-record-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr)); gap: 16px 12px; list-style: none; margin: 0; padding: 16px 0; }
 .agent-record-card { display: grid; justify-items: center; align-content: start; min-width: 0; padding-top: 6px; }
-.agent-record-portrait { display: block; position: relative; width: min(100%, 78px); aspect-ratio: 1; }
+.agent-record-portrait { display: block; width: min(100%, 78px); aspect-ratio: 1; }
 .agent-record-avatar { width: 100%; height: 100%; }
+.agent-record-portrait > .record-saved-check { right: -6px; bottom: -6px; z-index: 2; }
 .agent-order-badge { position: absolute; top: -6px; left: -6px; z-index: 2; min-width: 22px; padding: 3px; font: 700 11px/1.2 var(--font-d); text-align: center; white-space: nowrap; }
 .agent-pull-badge { padding: 4px 8px; font: 700 13px/1.2 var(--font-d); white-space: nowrap; }
 .agent-non-up { position: absolute; top: -6px; right: -6px; z-index: 2; }

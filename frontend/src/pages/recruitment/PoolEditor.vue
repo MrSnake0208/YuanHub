@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="open && pool" class="modal-mask" v-on="backdropClose">
-      <section ref="panel" class="pool-editor" :class="{ 'is-dragging': dragging, 'is-header-compact': headerScrolled && !progressExpanded && !screenshotMode, 'is-progress-expanded': progressExpanded, 'is-screenshot': screenshotMode, 'is-choosing-agent': choosingAgent }" :data-practice="practice || undefined" role="dialog" aria-modal="true" :aria-labelledby="editorId + '-title'" tabindex="-1">
+      <section ref="panel" class="pool-editor" :class="{ 'is-dragging': dragging, 'is-header-compact': headerScrolled && !progressExpanded && !screenshotMode, 'is-progress-expanded': progressExpanded, 'is-screenshot': screenshotMode, 'is-choosing-agent': choosingAgent, 'is-autosaving': autosaving }" :data-practice="practice || undefined" role="dialog" aria-modal="true" :aria-labelledby="editorId + '-title'" tabindex="-1">
         <header class="editor-header">
           <div class="editor-title">
             <span class="editor-eyebrow">{{ practice ? '练习 · 不会保存到你的账号' : '招募档案' }}</span>
@@ -20,7 +20,7 @@
         </header>
 
         <RecruitmentGuideChoice v-if="guidePicker" @record="startGuide" @practice="openPractice" @close="guidePicker = false" />
-        <form @submit.prevent="submit" @focusin="scheduleEntryVisibility" @pointerdown.capture="holdGuideHint">
+        <form @submit.prevent="practice && submit()" @focusin="scheduleEntryVisibility" @pointerdown.capture="holdGuideHint">
           <section class="progress-card" :class="{ 'is-saved': !screenshotMode && receiptVerified && Number(remaining) === saveReceipt.remaining_pulls }" :aria-labelledby="editorId + '-progress'">
             <h3 :id="editorId + '-progress'">当前保底（选填）</h3>
             <div class="progress-overview">
@@ -38,16 +38,26 @@
               <div class="record-view-switch progress-label-switch" role="group" aria-label="保底进度填写方式">
                 <button v-for="label in ['已抽', '已垫']" :key="label" type="button" :class="{ 'is-selected': progressLabel === label }" :aria-pressed="progressLabel === label" :disabled="busy || readOnly || recordsLoading" @click="progressLabel = label">{{ label === '已抽' ? '距保底' : '已垫' }}</button>
               </div>
-              <label data-guide-target="progress" class="remaining-field">
-                <span class="remaining-label">{{ progressLabel === '已抽' ? '距保底还差' : '已经垫了' }}</span>
-                <span class="sr-only">（选填，留空保留原进度）</span>
+              <div data-guide-target="progress" class="remaining-field">
+                <label :for="editorId + '-remaining'">
+                  <span class="remaining-label">{{ progressLabel === '已抽' ? '距保底还差' : '已经垫了' }}</span>
+                  <span class="sr-only">（选填，留空保留原进度）</span>
+                </label>
                 <span class="remaining-input">
-                  <input ref="remainingInput" v-model="progressInput" type="number" inputmode="numeric" :min="progressLabel === '已抽' ? 1 : 0" :max="progressLabel === '已抽' ? 40 : 39" placeholder="未知" :disabled="busy || readOnly || recordsLoading" :aria-invalid="!!progressError || undefined" :aria-describedby="progressError ? editorId + '-progress-error' : undefined" @input="progressReviewed = false; progressError = ''" @blur="reviewProgress" @invalid="revealProgress">
+                  <input :id="editorId + '-remaining'" ref="remainingInput" v-model="progressInput" type="number" inputmode="numeric" :min="progressLabel === '已抽' ? 1 : 0" :max="progressLabel === '已抽' ? 40 : 39" placeholder="未知" :disabled="busy || readOnly || recordsLoading" :aria-invalid="!!progressError || undefined" :aria-describedby="progressError ? editorId + '-progress-error' : undefined" @input="progressReviewed = false; progressError = ''" @blur="onProgressBlur" @keydown.enter="onProgressEnter" @invalid="revealProgress">
                   <span>抽</span>
+                  <span v-if="!practice" class="progress-saved" role="status">
+                    <Transition name="progress-saved">
+                      <span v-if="progressSaved && remaining === initialRemaining">✓ 已保存</span>
+                    </Transition>
+                  </span>
                 </span>
-              </label>
+              </div>
             </div>
-            <p v-if="progressError" :id="editorId + '-progress-error'" class="progress-error" role="alert">{{ progressError }}</p>
+            <p v-if="progressError" :id="editorId + '-progress-error'" class="progress-error" role="alert">
+              {{ progressError }}
+              <button v-if="showSaveRetry && !serverError && !error" type="button" data-guide-target="save-changes" class="inline-action save-retry" :disabled="saveRetryDisabled" @click="submit()">重试</button>
+            </p>
           </section>
           <div ref="editorBody" class="editor-body" @scroll.passive="onEditorScroll">
             <p v-show="!screenshotMode" v-if="readOnly && !practiceResult" data-guide-target="read-only" class="state-note">当前档案只可查看，暂不能修改。</p>
@@ -56,14 +66,20 @@
 
             <RecruitmentGuideHint v-if="guideVisible && guideStep === 'read-state'" target="read-state" :message="guideMessage"><button type="button" :disabled="busy" @click="openPractice">先练习一下</button></RecruitmentGuideHint>
             <div data-guide-target="read-state">
-            <p v-if="error" ref="errorSummary" class="form-error" role="alert" tabindex="-1">{{ error }}</p>
-            <p v-if="serverError" class="form-error" role="alert">{{ serverError }}</p>
+            <p v-if="error" ref="errorSummary" class="form-error" role="alert" tabindex="-1">
+              {{ error }}
+              <button v-if="showSaveRetry && !serverError" type="button" data-guide-target="save-changes" class="inline-action save-retry" :disabled="saveRetryDisabled" @click="submit()">重试</button>
+            </p>
+            <p v-if="serverError" class="form-error" role="alert">
+              {{ showSaveRetry ? '没保存上：' + serverError : serverError }}
+              <button v-if="showSaveRetry" type="button" data-guide-target="save-changes" class="inline-action save-retry" :disabled="saveRetryDisabled" @click="submit()">重试</button>
+            </p>
             <div v-if="missingRecordIds.length" class="form-error" role="alert">
               有 {{ missingRecordIds.length }} 笔旧记录已在其他设备移除。其余草稿仍保留，请核对后移除失效草稿，再重新调整顺序。
               <button type="button" :disabled="busy" @click="discardMissingRecords">核对失效草稿</button>
             </div>
-            <p v-if="busy" class="state-note" role="status">正在处理保存或刷新请求…</p>
-            <p v-if="recordsLoading" class="state-note" role="status">正在读取本池出货记录…</p>
+            <p v-if="busy" :class="practice ? 'state-note' : 'sr-only'" role="status">正在处理保存或刷新请求…</p>
+            <p v-if="recordsLoading" :class="!practice && initialized ? 'sr-only' : 'state-note'" role="status">正在读取本池出货记录…</p>
             <div v-if="recordsError" class="form-error" role="alert">
               {{ recordsError }}
               <button type="button" class="inline-action" :disabled="busy || recordsLoading" @click="$emit('retry')">重新读取</button>
@@ -74,7 +90,7 @@
             <RecruitmentGuideHint v-if="guideVisible && guideStep === 'practice-result'" target="practice-result" :message="guideMessage" />
             <section v-if="practiceResult" data-guide-target="practice-result" class="save-result" role="status"><strong>练习结果 · 仅示例</strong><p>已经熟悉怎么记录；需要时到自己的卡池里记一笔。</p><p>下方记录与保底都是临时示例，没有保存到账号。</p></section>
             <RecruitmentGuideHint v-if="guideVisible && guideStep === 'readback'" target="readback" :message="guideMessage" />
-            <section v-if="unverifiedSave" data-guide-target="readback" class="save-result" aria-live="polite" role="status">
+            <section v-if="unverifiedSave && (practice || (!busy && !recordsLoading))" data-guide-target="readback" class="save-result" aria-live="polite" role="status">
                 <strong>{{ busy ? '正在保存这笔…' : '保存请求已接收，结果尚未确认' }}</strong>
                 <p>请重新核对保存结果，无需再新建一条。若其它设备更新了档案，可关闭并重新打开本池查看最新记录。</p>
                 <button type="button" :disabled="busy || recordsLoading" @click="$emit('retry')">重新核对本笔</button>
@@ -259,7 +275,7 @@
                       </div>
                       <button type="button" class="unknown-pulls" :aria-pressed="!isFourStar(activeRow) && activeRow.pull_span === ''" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || isFourStar(activeRow)" @click="markPullsUnknown"><span class="desktop-copy">未知</span><span class="mobile-copy">抽数未知 <span aria-hidden="true">{{ activeRow.pull_span === '' ? '●' : '○' }}</span></span></button>
                     </div>
-                    <button data-guide-target="save-record" type="button" class="primary" :aria-label="originals.has(activeRow.event_id) ? '完成编辑当前记录' : practice ? '查看练习结果' : '加入当前记录'" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || ((!!recordsError || !!unverifiedSave) && !originals.has(activeRow.event_id))" @click="practice && !originals.has(activeRow.event_id) ? submit() : confirmRecord()">{{ busy ? '处理中…' : originals.has(activeRow.event_id) ? '完成' : practice ? '查看练习结果' : '加入' }}</button>
+                    <button data-guide-target="save-record" type="button" class="primary" :aria-label="composerAction.label" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || ((!!recordsError || !!unverifiedSave) && !originals.has(activeRow.event_id))" @click="saveRecord">{{ composerAction.text }}</button>
                     <button type="button" class="entry-cancel" title="取消当前录入" :disabled="busy" @click="cancelEntry"><X class="desktop-copy" :size="16" aria-hidden="true" /><span class="sr-only">取消</span><span class="mobile-copy" aria-hidden="true">重置</span></button>
                   </div>
                 </div>
@@ -279,7 +295,7 @@
                   </div>
                   <button type="button" class="unknown-pulls" disabled><span class="desktop-copy">未知</span><span class="mobile-copy">抽数未知 ○</span></button>
                 </div>
-                  <button type="button" class="primary" disabled>加入</button>
+                  <button type="button" class="primary" :aria-label="practice ? undefined : composerAction.label" disabled>{{ composerAction.text }}</button>
                   <button type="button" class="entry-cancel" aria-label="取消当前录入" title="取消当前录入" disabled><X class="desktop-copy" :size="16" aria-hidden="true" /><span class="mobile-copy" aria-hidden="true">重置</span></button>
                 </div>
               </div>
@@ -293,7 +309,7 @@
               <RecruitmentGuideHint v-if="guideVisible && guideStep === 'views'" target="views" :message="guideMessage" />
               <div data-guide-target="views" class="records-toolbar">
                 <div class="records-heading">
-                  <h3 :id="editorId + '-records'">抽卡档案 <span>{{ rows.length }} 条{{ hasMore ? ' · 尚未读完' : '' }}</span></h3>
+                  <h3 :id="editorId + '-records'">抽卡档案 <span>{{ rows.length }} 条{{ visibleHasMore ? ' · 尚未读完' : '' }}</span></h3>
                   <button v-if="!practice && !guideVisible" v-show="!screenshotMode" ref="screenshotEntry" type="button" class="screenshot-entry" :disabled="busy || !recordsReady || !!unverifiedSave || dragging" @click="enterScreenshot"><Camera :size="15" aria-hidden="true" />截图</button>
                 </div>
                 <label v-if="rows.length" v-show="!screenshotMode" class="record-search"><span class="sr-only">查找已有记录</span><Search :size="16" aria-hidden="true" /><input v-model="recordSearch" :disabled="dragging" type="search" placeholder="查找密探" autocomplete="off"></label>
@@ -302,8 +318,8 @@
                   <button type="button" :class="{ 'is-selected': recordView === 'agents' }" :aria-pressed="recordView === 'agents'" @click="switchRecordView('agents')" aria-label="密探视图">密探<span class="desktop-copy">视图</span></button>
                 </div>
               </div>
-              <p v-if="rows.length" v-show="!screenshotMode" :id="editorId + '-sort-help'" class="sort-help" role="status"><template v-if="sortBlocked">{{ sortBlocked }}</template><template v-else><span class="desktop-copy">拖动排序 · 点击编辑 · 触屏长按拖动 · 聚焦头像后用上下键移动</span><span class="mobile-copy">点击编辑 · 长按排序<span class="sr-only"> · 聚焦头像后用上下键移动</span></span></template>
-                <button v-if="hasMore" type="button" :disabled="busy || readOnly || recordsLoading" @click="$emit('load-all')">{{ recordsLoading ? '正在读取…' : recordsError ? '重试读取全部记录' : '读取全部后排序' }}</button>
+              <p v-if="rows.length" v-show="!screenshotMode" :id="editorId + '-sort-help'" class="sort-help" role="status"><template v-if="visibleSortHelp">{{ visibleSortHelp }}</template><template v-else><span class="desktop-copy">拖动排序 · 点击编辑 · 触屏长按拖动 · 聚焦头像后用上下键移动</span><span class="mobile-copy">点击编辑 · 长按排序<span class="sr-only"> · 聚焦头像后用上下键移动</span></span></template>
+                <button v-if="visibleHasMore" type="button" :disabled="busy || readOnly || recordsLoading" @click="$emit('load-all')">{{ recordsLoading && !autosaving ? '正在读取…' : recordsError ? '重试读取全部记录' : '读取全部后排序' }}</button>
                 <button v-if="orderChanged" type="button" :disabled="busy || !!unverifiedSave || dragging" @click="resetOrder">恢复保存前顺序</button>
               </p>
               <p class="sort-announcement" aria-live="polite" aria-atomic="true">{{ sortAnnouncement }}</p>
@@ -319,7 +335,9 @@
                       :name="selectedAgent(row)?.name || row.agent_id"
                       :rarity="Number(selectedAgent(row)?.rarity) || 5"
                       aria-hidden="true"
-                    />
+                    >
+                      <Check v-if="isSavedRow(row) && !screenshotMode" class="record-saved-check" :size="12" aria-hidden="true" />
+                    </OperatorAvatar>
                   </button>
                   <button
                     type="button"
@@ -333,8 +351,7 @@
                         <span class="pull-result"><b>{{ isFourStar(row) ? '计次' : row.pull_span === '' ? '未知' : row.pull_span }}</b><small>{{ isFourStar(row) ? '4星' : row.pull_span === '' ? '抽数' : '抽' }}</small></span>
                       </span>
                       <span v-if="row.up_status === 'non_up'" class="non-up-stamp" aria-hidden="true">歪</span>
-                      <span v-if="isChanged(row)" class="pending-mark">待保存</span>
-                      <span v-else-if="isSavedRow(row) && !screenshotMode" class="saved-mark">本笔已保存</span>
+                      <span v-if="isChanged(row)" class="pending-mark">{{ pendingRecordLabel }}</span>
                     </span>
                   </button>
                 </li>
@@ -353,6 +370,7 @@
                     />
                     <span v-if="!isFourStar(row)" class="agent-order-badge" :title="goldOrder.get(row.event_id) ? '本池已记录第' + goldOrder.get(row.event_id) + '个金' : '读取完整记录后显示序号'" aria-hidden="true">{{ goldOrder.get(row.event_id) ?? '…' }}</span>
                     <span v-if="row.up_status === 'non_up'" class="agent-non-up non-up-stamp" aria-hidden="true">歪</span>
+                    <Check v-if="isSavedRow(row) && !screenshotMode" class="record-saved-check" :size="12" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -362,31 +380,30 @@
                     @click="edit(row, $event)"
                   >
                     <span class="agent-pull-badge" :class="barClass(row)" aria-hidden="true">{{ isFourStar(row) ? '4星计次' : row.pull_span === '' ? '未知' : row.pull_span + '抽' }}</span>
-                    <span v-if="isChanged(row)" class="agent-record-flag is-pending" aria-hidden="true">待保存</span>
-                    <span v-else-if="isSavedRow(row) && !screenshotMode" class="agent-record-flag" aria-hidden="true">本笔已保存</span>
+                    <span v-if="isChanged(row)" class="agent-record-flag is-pending" aria-hidden="true">{{ pendingRecordLabel }}</span>
                   </button>
                 </li>
               </ol>
 
-              <div v-else-if="initialized && !recordsLoading && !recordsError" data-guide-target="empty-records" class="records-empty">
+              <div v-else-if="initialized && (!recordsLoading || autosaving) && !recordsError" data-guide-target="empty-records" class="records-empty">
                 <RecruitmentGuideHint v-if="guideVisible && guideStep === 'empty-records'" target="empty-records" :message="guideMessage" />
                 <strong>{{ !screenshotMode && recordSearch ? '没有找到这位密探的记录' : '还没有抽卡记录' }}</strong>
-                <p v-if="!screenshotMode">{{ recordSearch ? '换个名字，或继续加载记录；不需要重复登记。' : '点击上方 UP 密探头像或「其他密探」登记出货；仅更新保底可以直接修改上方进度并保存。' }}</p>
+                <p v-if="!screenshotMode">{{ recordSearch ? '换个名字，或继续加载记录；不需要重复登记。' : practice ? '点击上方 UP 密探头像或「其他密探」登记出货；仅更新保底可以直接修改上方进度并保存。' : '点击上方 UP 密探头像或「其他密探」登记出货；仅更新保底可以直接修改上方进度，离开输入框即保存。' }}</p>
               </div>
 
-              <div v-if="hasMore || (rows.length && recordView === 'agents' && !screenshotMode)" class="records-tail">
+              <div v-if="visibleHasMore || (rows.length && recordView === 'agents' && !screenshotMode)" class="records-tail">
                 <p v-if="rows.length && recordView === 'agents' && !screenshotMode" class="bar-legend">每个头像代表一次出货。</p>
-                <button v-if="hasMore" type="button" class="load-more" :disabled="busy || recordsLoading" @click="$emit('load-more')">继续加载记录</button>
+                <button v-if="visibleHasMore" type="button" class="load-more" :disabled="busy || recordsLoading" @click="$emit('load-more')">继续加载记录</button>
               </div>
             </section>
 
-            <p v-if="orderChanged" class="change-note" role="status">历史顺序待保存；两种视图使用同一顺序，抽数与保底不随移动变化。</p>
-            <p v-if="deletedIds.length" class="change-note">保存后将移除 {{ deletedIds.length }} 条已有出货，并从总抽数中扣除这些记录的已知抽数。相邻记录与当前垫抽不变。</p>
+            <p v-if="orderChanged && (practice || saveFailed)" class="change-note" role="status">{{ practice ? '历史顺序待保存；两种视图使用同一顺序，抽数与保底不随移动变化。' : '历史顺序还没保存上，点上方「重试」。' }}</p>
+            <p v-if="deletedIds.length && (practice || saveFailed)" class="change-note">{{ practice ? `保存后将移除 ${deletedIds.length} 条已有出货，并从总抽数中扣除这些记录的已知抽数。相邻记录与当前垫抽不变。` : `还有 ${deletedIds.length} 条删除没保存上，点上方「重试」完成删除。` }}</p>
 
           </div>
 
           <RecruitmentGuideHint v-if="guideVisible && guideStep === 'save-changes'" target="save-changes" :message="guideMessage" />
-          <footer data-guide-target="save-changes" v-show="!screenshotMode && ((!guideVisible && !practice) || ((!dailyMode || pendingCount || readOnly) && (dailyMode !== 'progress' || recordPendingCount > 0) && (!guideVisible || !['views', 'guide-record', 'empty-records'].includes(guideStep) || pendingCount || activeRow)))" :class="{ 'is-entry-active': !!activeRow }">
+          <footer v-if="practice" data-guide-target="save-changes" v-show="!screenshotMode && (!dailyMode || pendingCount || readOnly) && (dailyMode !== 'progress' || recordPendingCount > 0) && (!guideVisible || !['views', 'guide-record', 'empty-records'].includes(guideStep) || pendingCount || activeRow)">
             <p class="footer-state" aria-live="polite">
               <strong v-if="pendingCount">{{ pendingCount }} 项未保存</strong>
               <span v-if="activeRow">{{ originals.has(activeRow.event_id) ? '完成单条编辑后统一保存' : '本条加入后可统一保存' }}</span>
@@ -410,7 +427,7 @@
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { recordBarClass, recordSpanWidth } from './recruitmentRecordPresentation.js'
 import { TUTORIALS_ENABLED } from "../../config/features.js";
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { Camera, Check, GripVertical, Minus, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
 import RecruitmentGuideChoice from './RecruitmentGuideChoice.vue'
 import RecruitmentGuideHint from './RecruitmentGuideHint.vue'
@@ -444,6 +461,8 @@ let wishReturn = null
 const orderIds = ref(null), orderRevision = ref(null)
 const entryError = ref(''), progressError = ref('')
 const progressEditing = ref(false), headerScrolled = ref(false)
+const progressSaved = ref(false)
+let progressSavedTimer
 const screenshotMode = ref(false), screenshotEntry = ref(null), screenshotExit = ref(null)
 let screenshotScrollTop = 0
 const progressExpanded = computed(() => progressEditing.value || !!progressError.value || guideVisible.value || props.practice)
@@ -536,9 +555,11 @@ const guideMessage = computed(() => {
     case 'agent-results': return '点搜索结果中实际抽到的那位密探。'
     case 'pulls': return props.practice ? '练习：示例这次是上次绝密之后第20抽出货，请自己填20；也可以选择记不清。' : '填两次绝密之间的抽数，例如上次出货后20抽又出就填20。首条只填能确认的间隔，记不清就保留未知。'
     case 'progress': return props.practice ? `练习：示例游戏已垫7抽，还差33抽保底；当前选择「${progressLabel.value === '已抽' ? '距保底' : '已垫'}」，请填${progressLabel.value === '已垫' ? 7 : 33}。` : `当前保底选填，留空保留原进度；${progressLabel.value === '已垫' ? '填写时填已经抽了几次，例如7' : '填写时填还差几抽保底，例如33'}，不是本次出货间隔。`
-    case 'save-record': return activeRow.value && originals.has(activeRow.value.event_id) ? '点「完成」只更新这条草稿，之后仍要保存修改。' : props.practice ? '点「查看练习结果」，只展示临时示例。' : '点「加入」把这次出货加入待保存记录，再点底部「保存修改」才会写入档案。'
+    case 'save-record': return props.practice
+      ? editingStoredRecord.value ? '点「完成」只更新这条草稿，之后仍要保存修改。' : '点「查看练习结果」，只展示临时示例。'
+      : editingStoredRecord.value ? '点「保存」直接更新这条记录。' : '点「记录」直接保存到档案。'
     case 'save-progress': return props.practice ? '点「查看练习结果」，不会写入账号。' : '点「保存保底进度」，不会新增密探记录。'
-    case 'save-changes': return '核对后点底部保存修改；完成单条编辑还没有保存到服务器。'
+    case 'save-changes': return props.practice ? '核对后点底部保存修改；完成单条编辑还没有保存到服务器。' : '还有修改没保存上，点上方「重试」。'
     case 'saved-progress': return '新的保底进度在这里。以后抽了没出绝密，就回来这个池更新。'
     case 'guide-record': return receiptVerified.value ? '刚才这笔记在这里。头像旁是本次出货抽数，未知仍是未知；下次抽完再来这个池继续记。' : '这是你已有的记录：头像旁数字是这次出货的间隔，未知不等于0。切换视图不会改动或保存资料。'
     case 'views': return '可以亲自切换这两种视图看已有记录，不需要为了学习再记一笔。'
@@ -586,23 +607,45 @@ function reviewProgress() {
   if (guideVisible.value && dailyMode.value === 'record' && !pullsReviewed.value) return
   try { progressFromRemaining(remaining.value); progressReviewed.value = true } catch { progressReviewed.value = false }
 }
+function onProgressBlur() {
+  reviewProgress()
+  if (remaining.value !== initialRemaining.value && !autosaving.value) scheduleAutosave(300)
+}
+function onProgressEnter(event) {
+  if (props.practice) return
+  event.preventDefault()
+  scheduleAutosave(0)
+}
 function isGuideRow(row) { return receiptVerified.value ? row.event_id === props.saveReceipt.entries[0]?.event_id : row.event_id === displayRows.value[0]?.event_id }
 if (TUTORIALS_ENABLED) watch(() => props.guided, active => { guideVisible.value = active }, { immediate: true })
 function entryMatches(event, entry) {
   return event && !event.deleted_at && event.pool_id === props.pool?.pool_id && event.event_id === entry.event_id && event.agent_snapshot.agent_id === entry.agent_id && event.pull_span === entry.pull_span && (entry.up_status === 'unknown' || event.up_status === entry.up_status) && (event.acquired_date || null) === entry.acquired_date && (event.note || null) === entry.note
 }
+const rebasedReceipt = shallowRef(null)
 const receiptVerified = computed(() => {
   const receipt = props.saveReceipt
+  if (receipt && receipt === rebasedReceipt.value) return true
   if (receipt?.wish_agent_ids && JSON.stringify(props.pool?.wish_agent_ids) !== JSON.stringify(receipt.wish_agent_ids)) return false
   if (receipt?.cumulative_choice_agent_ids !== undefined && JSON.stringify(cumulativeChoices(props.pool)) !== JSON.stringify(receipt.cumulative_choice_agent_ids)) return false
   return !!receipt && recordsReady.value && !props.busy && !props.serverError && Number.isInteger(receipt.revision) && props.recordsRevision >= receipt.revision && receipt.pool_id === props.pool?.pool_id && props.pool.progress === (receipt.remaining_pulls == null ? preservedProgress.value : 40 - receipt.remaining_pulls) && receipt.entries.every(entry => props.records.some(event => entryMatches(event, entry))) && (!receipt.deleted_event_ids.length || !props.hasMore) && receipt.deleted_event_ids.every(id => !props.records.some(event => event.event_id === id && !event.deleted_at)) && (!receipt.ordered_event_ids || !props.hasMore && JSON.stringify(props.records.filter(event => !event.deleted_at).map(event => event.event_id)) === JSON.stringify(receipt.ordered_event_ids))
 })
 const unverifiedSave = computed(() => props.saveReceipt && !receiptVerified.value)
+const autosaving = computed(() => !props.practice && (props.busy || props.recordsLoading && !!unverifiedSave.value))
+const visibleHasMore = computed(previous => autosaving.value ? previous ?? props.hasMore : props.hasMore)
+const editingStoredRecord = computed(() => !!activeRow.value && originals.has(activeRow.value.event_id))
+const composerAction = computed(() => {
+  if (props.practice) {
+    if (editingStoredRecord.value) return { label: '完成编辑当前记录', text: props.busy ? '处理中…' : '完成' }
+    return { label: '查看练习结果', text: !activeRow.value ? '加入' : props.busy ? '处理中…' : '查看练习结果' }
+  }
+  const label = editingStoredRecord.value ? '保存这条记录的修改' : '记录这次出货'
+  return { label, text: autosaving.value ? '保存中…' : editingStoredRecord.value ? '保存' : '记录' }
+})
+const pendingRecordLabel = computed(() => props.practice ? '待保存' : autosaving.value ? '保存中' : '未保存')
 const isSavedRow = row => receiptVerified.value && !isChanged(row) && props.saveReceipt.entries.some(entry => entry.event_id === row.event_id)
-let rebasedReceipt = null
-watch(receiptVerified, verified => {
-  if (!verified || props.saveReceipt === rebasedReceipt) return
-  rebasedReceipt = props.saveReceipt
+watch([() => props.saveReceipt, receiptVerified], ([receipt, verified]) => {
+  if (!verified || receipt === rebasedReceipt.value) return
+  rebasedReceipt.value = receipt
   if (props.saveReceipt.wish_agent_ids) initialWishes.value = [...props.saveReceipt.wish_agent_ids]
   if (props.saveReceipt.cumulative_choice_agent_ids !== undefined) initialCumulativeChoices.value = [...props.saveReceipt.cumulative_choice_agent_ids]
   for (const entry of props.saveReceipt.entries) {
@@ -621,6 +664,11 @@ watch(receiptVerified, verified => {
     orderIds.value = null; orderRevision.value = null
   }
   const savedRemaining = props.saveReceipt.remaining_pulls ?? (Number.isInteger(preservedProgress.value) && preservedProgress.value >= 0 && preservedProgress.value < 40 ? 40 - preservedProgress.value : null)
+  if (!props.practice && receipt.remaining_pulls != null && String(savedRemaining) !== String(initialRemaining.value)) {
+    clearTimeout(progressSavedTimer)
+    progressSaved.value = true
+    progressSavedTimer = setTimeout(() => { progressSaved.value = false }, 2000)
+  }
   if (props.saveReceipt.remaining_pulls == null && remaining.value === '' && savedRemaining != null) remaining.value = String(savedRemaining)
   initialRemaining.value = savedRemaining == null ? '' : typeof remaining.value === 'number' ? savedRemaining : String(savedRemaining)
 })
@@ -658,8 +706,9 @@ const cumulativeChoiceSlots = computed(() => {
 })
 const pickerAgents = computed(() => cumulativeChoicePicker.value !== null || wishPickerIndex.value !== null ? wishOptions.value : options.value)
 const selectedOtherAgent = computed(() => activeRow.value?.agent_id && !quickUpAgents.value.some(agent => agent.id === activeRow.value.agent_id) ? selectedAgent(activeRow.value) : null)
-const goldOrder = computed(() => {
+const goldOrder = computed(previous => {
   const ranks = new Map()
+  if (autosaving.value && previous) return previous
   if (!recordsReady.value) return ranks
   const loadedIds = new Set(props.records.map(event => event.event_id))
   let rank = 0
@@ -696,9 +745,12 @@ function profIcon(prof) {
 function resetAgentFilters() { agentSearch.value = ''; agentProfFilter.value = 'all'; agentSubProfFilter.value = 'all' }
 const newCount = computed(() => rows.value.filter(row => !originals.has(row.event_id)).length)
 async function enterScreenshot() {
-  if (props.busy || !recordsReady.value || unverifiedSave.value || dragging.value || props.practice || guideVisible.value) return
+  if (props.busy || !recordsReady.value || unverifiedSave.value || dragging.value || props.practice || guideVisible.value || confirmPending.value) return
   if (hasDraft() || activeRow.value) {
-    dialog.alert({ title: '请先处理未保存修改', message: '请先完成或取消当前录入，并保存已有修改，再进入截图模式。不会自动保存或丢弃草稿。', confirmText: '返回编辑' })
+    confirmPending.value = true
+    try {
+      await dialog.alert({ title: '请先处理未保存修改', message: '请完成或取消当前录入，处理未保存修改后再进入截图模式。', confirmText: '返回编辑' })
+    } finally { confirmPending.value = false }
     return
   }
   screenshotScrollTop = editorBody.value?.scrollTop || 0
@@ -713,17 +765,21 @@ async function exitScreenshot() {
   if (editorBody.value) editorBody.value.scrollTop = screenshotScrollTop
   screenshotEntry.value?.focus({ preventScroll: true })
 }
-let closePending = false, editorSession = 0
+const confirmPending = ref(false)
+let editorSession = 0
 async function close() {
   if (screenshotMode.value) { exitScreenshot(); return }
-  if (!props.open || props.busy || closePending) return
-  if (!hasDraft()) { emit('close'); return }
+  if (!props.open || props.busy || confirmPending.value) return
+  if (!hasDraft()) { clearAutosave(); emit('close'); return }
   const session = editorSession, pool = props.pool
-  closePending = true
+  confirmPending.value = true
   try {
     const discard = await dialog.confirm({ title: '放弃未保存修改？', message: '还有修改未保存，关闭后将丢弃。', type: 'danger', confirmText: '放弃并关闭', cancelText: '继续编辑' })
-    if (discard && props.open && !props.busy && editorSession === session && props.pool === pool) emit('close')
-  } finally { closePending = false }
+    if (discard && props.open && !props.busy && editorSession === session && props.pool === pool) {
+      clearAutosave()
+      emit('close')
+    }
+  } finally { confirmPending.value = false }
 }
 defineExpose({ startGuide, openGuide, hasDraft })
 const displayRows = computed(() => orderedRows.value.slice().reverse().filter(row => matchesOperatorSearch(selectedAgent(row) || { name: row.agent_id }, screenshotMode.value ? '' : recordSearch.value)))
@@ -732,7 +788,7 @@ const sortBlocked = computed(() => {
   if (screenshotMode.value) return '截图模式下不能调整顺序。'
   if (props.readOnly) return '当前仅可查看记录，不能调整顺序。'
   if (props.busy) return '正在处理请求，请稍后调整顺序。'
-  if (activeRow.value) return '先加入或完成当前记录，再拖动记录调整位置。'
+  if (activeRow.value) return props.practice ? '先加入或完成当前记录，再拖动记录调整位置。' : '先记录或保存当前这条，再拖动调整位置。'
   if (unverifiedSave.value) return '保存结果尚未确认，请先重新核对。'
   if (props.recordsLoading) return '正在读取本池记录，请稍后调整顺序。'
   if (!recordsReady.value) return '本池记录读取失败或尚未就绪，请重新读取后排序。'
@@ -744,6 +800,7 @@ const sortBlocked = computed(() => {
   if (rows.value.length < 2) return '至少两条记录才能调整顺序。'
   return ''
 })
+const visibleSortHelp = computed(previous => autosaving.value ? previous ?? '' : sortBlocked.value)
 function announceOrder(message) { sortAnnouncement.value = message }
 function applyDisplayOrder(ids) {
   if (sortBlocked.value) return
@@ -753,11 +810,15 @@ function applyDisplayOrder(ids) {
   if (ids.every((id, index) => id === current[index])) return
   orderIds.value = ids.slice().reverse()
   orderRevision.value = props.recordsRevision
-  announceOrder('记录位置已调整，历史顺序待保存')
+  return true
 }
 const { dragging, cancelDrag, isDragClick } = useRecordDrag(recordList, sortBlocked,
   () => `${editorSession}:${props.pool?.pool_id}:${props.recordsRevision}:${props.requestVersion}`,
-  applyDisplayOrder, announceOrder)
+  ids => {
+    if (!applyDisplayOrder(ids)) return
+    announceOrder(props.practice ? '记录位置已调整，历史顺序待保存' : '记录位置已调整')
+    scheduleAutosave(0)
+  }, announceOrder)
 function handleLabel(row) { return `${recordLabel(row)}；拖动调整位置，上下键移动` }
 function moveByKey(event, row) {
   if (!['ArrowUp', 'ArrowDown'].includes(event.key) || sortBlocked.value || dragging.value) return
@@ -767,9 +828,10 @@ function moveByKey(event, row) {
   const target = index + (event.key === 'ArrowUp' ? -1 : 1)
   if (target < 0 || target >= ids.length) return
   ids.splice(index, 1); ids.splice(target, 0, row.event_id)
-  applyDisplayOrder(ids)
-  announceOrder(`${selectedAgent(row)?.name || row.agent_id}已移到第${target + 1}条，共${ids.length}条，待保存`)
+  if (!applyDisplayOrder(ids)) return
+  announceOrder(`${selectedAgent(row)?.name || row.agent_id}已移到第${target + 1}条，共${ids.length}条${props.practice ? '，待保存' : ''}`)
   nextTick(() => focusInBody(handle))
+  scheduleAutosave(1000)
 }
 function resetOrder() {
   orderIds.value = null; orderRevision.value = null
@@ -791,10 +853,37 @@ function recordLabel(row) {
   const pulls = isFourStar(row) ? '4星计次，不影响保底' : row.pull_span === '' ? '抽数未知' : row.pull_span + '抽出货'
   const status = row.up_status === 'non_up' ? '，非UP' : (row.up_status === 'up' || agent?.poolSlot && (!poolDefinition.value.allow_custom_up || !originals.has(row.event_id))) ? '，UP' : ''
   const rank = goldOrder.value.get(row.event_id)
-  return (screenshotMode.value ? '' : '编辑') + (agent?.name || row.agent_id) + '，' + pulls + status + (rank ? `，本池已记录第${rank}个金` : '')
+  const pending = !props.practice && isChanged(row) ? '，' + pendingRecordLabel.value : ''
+  const saved = isSavedRow(row) && !screenshotMode.value ? '，本笔已保存' : ''
+  return (screenshotMode.value ? '' : '编辑') + (agent?.name || row.agent_id) + '，' + pulls + status + (rank ? `，本池已记录第${rank}个金` : '') + pending + saved
 }
 const recordPendingCount = computed(() => rows.value.filter(row => isChanged(row)).length + deletedIds.value.length + (orderChanged.value ? 1 : 0))
 const pendingCount = computed(() => recordPendingCount.value + (remaining.value !== initialRemaining.value ? 1 : 0) + (wishesChanged.value ? 1 : 0) + (cumulativeChoiceChanged.value ? 1 : 0))
+const showSaveRetry = computed(() => !props.practice && pendingCount.value > 0 && !autosaving.value)
+const saveRetryDisabled = computed(() => props.readOnly || !recordsReady.value || !!unverifiedSave.value || !!activeRow.value || choosingAgent.value || dragging.value)
+const saveFailed = computed(() => showSaveRetry.value && !unverifiedSave.value && !!(props.serverError || error.value || progressError.value))
+const autosaveBlocked = computed(() => props.busy || !recordsReady.value || !!unverifiedSave.value || !!activeRow.value || choosingAgent.value || dragging.value || confirmPending.value)
+let autosaveTimer, autosavePending = false
+function clearAutosave() {
+  clearTimeout(autosaveTimer)
+  autosavePending = false
+}
+function scheduleAutosave(delayMs) {
+  if (props.practice || !props.open) return
+  clearAutosave()
+  const session = editorSession
+  autosaveTimer = setTimeout(() => {
+    if (!props.open || session !== editorSession) return
+    if (autosaveBlocked.value) { autosavePending = true; return }
+    submit({ automatic: true })
+  }, delayMs)
+}
+watch([autosaveBlocked, () => props.serverError], ([blocked, serverError]) => {
+  if (serverError) autosavePending = false
+  if (blocked || !autosavePending) return
+  autosavePending = false
+  if (pendingCount.value) submit({ automatic: true })
+}, { flush: 'post' })
 function hasDraft() {
   if (!props.open || props.practiceResult) return false
   if (pendingCount.value) return true
@@ -899,14 +988,22 @@ function focusInBody(target) {
   const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0
   if (Math.abs(delta) > 1) body.scrollBy?.({ top: delta, behavior: 'auto' })
 }
-let entryReturn = null
+let entryReturn = null, focusAfterSave = null
+watch(autosaving, saving => {
+  if (saving || !focusAfterSave) return
+  const restore = focusAfterSave
+  focusAfterSave = null
+  nextTick(() => {
+    if (document.activeElement === document.body || document.activeElement === panel.value) restore()
+  })
+})
 function rememberEntry(target, id = null) {
   entryReturn = { target, id, top: target?.getBoundingClientRect().top, scrollTop: editorBody.value?.scrollTop || 0, handle: target?.matches('.record-handle') }
 }
 function restoreEntry(id = entryReturn?.id) {
   const anchor = entryReturn, session = editorSession
   entryReturn = null
-  nextTick(() => {
+  const restore = () => {
     if (!props.open || session !== editorSession || activeRow.value) return
     const row = Array.from(recordList.value?.children || []).find(node => node.dataset.eventId === id)
     const opener = anchor?.target?.isConnected && !anchor.target.disabled ? anchor.target : null
@@ -916,6 +1013,10 @@ function restoreEntry(id = entryReturn?.id) {
       if (row && anchor.id && anchor.top != null) editorBody.value.scrollTop += target.getBoundingClientRect().top - anchor.top
     }
     focusInBody(target)
+  }
+  nextTick(() => {
+    if (autosaving.value) focusAfterSave = restore
+    else restore()
   })
 }
 function add(agentId = '', event) {
@@ -955,12 +1056,14 @@ function chooseOtherAgent(agentId) {
     if (cumulativeChoiceEntryDisabled.value || !poolDefinition.value.allow_cumulative_choice || !wishOptions.value.some(agent => agent.id === agentId)) return
     cumulativeChoiceAgentIds.value[cumulativeChoicePicker.value] = agentId
     cancelAgentPicker()
+    scheduleAutosave(0)
     return
   }
   if (wishPickerIndex.value !== null) {
     if (wishEntryDisabled.value || !wishOptions.value.some(agent => agent.id === agentId) || wishAgentIds.value[1 - wishPickerIndex.value] === agentId) return
     wishAgentIds.value[wishPickerIndex.value] = agentId
     cancelAgentPicker()
+    if (wishAgentIds.value[0] && wishAgentIds.value[1]) scheduleAutosave(0)
     return
   }
   if (!activeRow.value) return
@@ -987,6 +1090,7 @@ function clearCumulativeChoice() {
   if (cumulativeChoiceEntryDisabled.value || cumulativeChoicePicker.value === null) return
   cumulativeChoiceAgentIds.value.splice(cumulativeChoicePicker.value, 1)
   cancelAgentPicker()
+  scheduleAutosave(0)
 }
 function edit(row, event) { if (screenshotMode.value || isDragClick() || props.busy || props.readOnly || props.recordsLoading || activeRow.value) return; rememberEntry(event?.currentTarget, row.event_id); pullsReviewed.value = false; progressReviewed.value = false; viewedRecords.value = false; error.value = ''; entryError.value = ''; activeRow.value = { ...row }; choosingAgent.value = false; wishPickerIndex.value = null; cumulativeChoicePicker.value = null; wishReturn = null; focusEntry(true) }
 function isStoredRow(row) { return !!row && rows.value.some(item => item.event_id === row.event_id) }
@@ -1001,6 +1105,10 @@ function limitPullSpan(event) {
   activeRow.value.pull_span = String(limited)
 }
 function cancelEntry() { entryError.value = ''; activeRow.value = null; choosingAgent.value = false; wishPickerIndex.value = null; cumulativeChoicePicker.value = null; wishReturn = null; resetAgentFilters(); restoreEntry() }
+function saveRecord() {
+  if (props.practice && !editingStoredRecord.value) { submit(); return }
+  if (confirmRecord() && !props.practice) submit()
+}
 function confirmRecord() {
   if (!activeRow.value || props.busy || props.readOnly || props.recordsLoading) return false
   error.value = ''; entryError.value = ''
@@ -1019,7 +1127,17 @@ function confirmRecord() {
     return true
   } catch (err) { entryError.value = err.message; nextTick(() => { focusInBody(pullSpanInput.value || agentSearchInput.value); scheduleEntryVisibility() }); return false }
 }
-function remove(row) {
+async function remove(row) {
+  const stored = originals.has(row.event_id)
+  if (!props.practice && stored) {
+    if (confirmPending.value) return
+    const session = editorSession, poolId = props.pool?.pool_id
+    confirmPending.value = true
+    try {
+      const confirmed = await dialog.confirm({ title: '删除这条出货？', message: '删除后会从本池记录和已知总抽数中移除，不能恢复。', type: 'danger', confirmText: '删除', cancelText: '保留' })
+      if (!confirmed || !props.open || session !== editorSession || poolId !== props.pool?.pool_id || activeRow.value !== row || props.busy || props.readOnly || props.recordsLoading) return
+    } finally { confirmPending.value = false }
+  }
   const index = displayRows.value.findIndex(item => item.event_id === row.event_id)
   const neighbor = displayRows.value[index + 1] || displayRows.value[index - 1]
   if (orderIds.value) orderIds.value = orderIds.value.filter(id => id !== row.event_id)
@@ -1028,12 +1146,18 @@ function remove(row) {
     choosingAgent.value = false
     resetAgentFilters()
   }
-  if (originals.has(row.event_id) && !deletedIds.value.includes(row.event_id)) deletedIds.value.push(row.event_id)
+  if (stored && !deletedIds.value.includes(row.event_id)) deletedIds.value.push(row.event_id)
   rows.value = rows.value.filter(item => item.event_id !== row.event_id)
   restoreEntry(neighbor?.event_id)
+  if (!props.practice && stored) submit({ automatic: true })
 }
 watch(() => props.open, open => {
   editorSession++
+  clearAutosave()
+  clearTimeout(progressSavedTimer)
+  progressSaved.value = false
+  rebasedReceipt.value = null
+  focusAfterSave = null
   screenshotMode.value = false
   progressEditing.value = false; headerScrolled.value = false
   entryReturn = null
@@ -1060,8 +1184,9 @@ watch(() => props.open, open => {
 }, { immediate: true })
 watch([() => props.records, () => props.recordsRevision, () => props.open, () => props.recordsLoading], () => {
   if (!props.open || props.recordsLoading || props.recordsRevision == null) return
+  const unverifiedEntries = new Set(unverifiedSave.value ? props.saveReceipt.entries.map(entry => entry.event_id) : [])
   for (const event of props.records) {
-    if (originals.has(event.event_id)) continue
+    if (originals.has(event.event_id) || unverifiedEntries.has(event.event_id)) continue
     const row = { event_id: event.event_id, agent_id: event.agent_snapshot.agent_id, pull_span: event.pull_span ?? '', up_status: event.up_status, acquired_date: event.acquired_date, note: event.note, batch_id: event.batch_id }
     originals.set(event.event_id, row)
     if (!rows.value.some(item => item.event_id === row.event_id)) rows.value.push(row)
@@ -1092,6 +1217,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   editorSession++
+  clearAutosave()
+  clearTimeout(progressSavedTimer)
   const viewport = window.visualViewport
   viewport?.removeEventListener('resize', onViewportChange)
   viewport?.removeEventListener('scroll', onViewportChange)
@@ -1103,8 +1230,9 @@ onBeforeUnmount(() => {
 })
 useBodyScrollLock(() => props.open && !!props.pool)
 useModalFocus(computed(() => props.open), panel, { preventScroll: true, preventRestoreScroll: true, initialFocus: () => panel.value?.querySelector('.remaining-field input:not(:disabled), .record-view-switch button'), onEscape: () => { if (!cancelDrag()) choosingAgent.value ? cancelAgentPicker() : guideVisible.value || guidePicker.value ? dismissGuide() : close() } })
-async function submit() {
-  if (screenshotMode.value || dragging.value || props.busy || props.readOnly || props.recordsLoading || props.recordsError || !initialized.value || !props.pool || unverifiedSave.value) return
+async function submit({ automatic = false } = {}) {
+  clearAutosave()
+  if (!props.open || screenshotMode.value || dragging.value || props.busy || props.readOnly || props.recordsLoading || props.recordsError || !initialized.value || !props.pool || unverifiedSave.value) return
   if (activeRow.value) {
     if (!props.practice || !confirmRecord()) return
   }
@@ -1133,6 +1261,7 @@ async function submit() {
       if (orderRevision.value !== props.recordsRevision || expected.length !== orderIds.value.length || expected.some(id => !intended.has(id))) throw new Error('档案已变化，顺序草稿已保留；请恢复保存前顺序，重新调整并核对完整记录后保存')
     }
     try {
+      if (!props.practice && remainingInput.value?.validity.badInput) throw new Error(progressLabel.value === '已垫' ? '已垫次数须为 0–39 的整数' : '距保底须为 1–40 的整数')
       if (remaining.value !== '' && progressLabel.value === '已垫' && tailProgress.value == null) throw new Error('已垫次数须为 0–39 的整数')
       if (remaining.value !== '') progressFromRemaining(remaining.value)
     } catch (err) {
@@ -1153,8 +1282,16 @@ async function submit() {
     if (entries.length > 120 || deletedIds.value.length > 120) throw new Error('每次最多维护120条出货，请分次保存')
     preservedProgress.value = props.pool.progress
     if (!requestId) requestId = createRecruitmentId()
+    const focused = document.activeElement
+    if (!props.practice && focused?.matches('.record-handle, .remaining-input input, .quick-up-button, .wish-edit, .cumulative-choice-tag') && panel.value?.contains(focused)) {
+      const session = editorSession
+      focusAfterSave = () => { if (editorSession === session) focusInBody(focused) }
+    }
     emit('save', { requestId, revision: props.recordsRevision, operation: 'pool_records_save', data: { pool_id: props.pool.pool_id, entries, deleted_event_ids: deletedIds.value.slice(), remaining_pulls: remaining.value === '' ? null : Number(remaining.value), ...(wishesChanged.value ? { wish_agent_ids: wishAgentIds.value.slice() } : {}), ...(cumulativeChoiceChanged.value ? { cumulative_choice_agent_ids: cumulativeChoiceAgentIds.value.slice() } : {}), ...(orderChanged.value ? { ordered_event_ids: orderIds.value.slice() } : {}) } })
-  } catch (err) { error.value = err.message; await nextTick(); focusInBody(errorSummary.value) }
+  } catch (err) {
+    error.value = err.message
+    if (!automatic) { await nextTick(); focusInBody(errorSummary.value) }
+  }
 }
 const backdropClose = useBackdropClose(close, { busy: () => props.busy || screenshotMode.value || guideVisible.value || guidePicker.value })
 </script>
@@ -1188,6 +1325,10 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .progress-rail { background: var(--line); border-radius: 2px; }
 .progress-rail > span { background: var(--editor-green); }
 .progress-error { color: var(--theme-danger-text, var(--rouge)); }
+.remaining-field > label { font: inherit; }
+.progress-saved { position: absolute; inset-inline-end: 0; color: var(--editor-green); font-size: 12px; white-space: nowrap; }
+.progress-saved-leave-active { transition: opacity .2s var(--ease); }
+.progress-saved-leave-to { opacity: 0; }
 .entry-section { border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--cream) 35%, var(--surface)); }
 .quick-up-button, .add-record {
   border-color: transparent;
@@ -1197,7 +1338,8 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .cumulative-choice-tag.is-empty { border-style: dashed; }
 .other-agent-placeholder { border: 1px dashed var(--line); border-radius: 8px; }
 .quick-up-mark { border-radius: 3px; background: var(--tea); color: var(--on-strong); }
-.quick-up-check { border-radius: 50%; background: var(--theme-success-control, var(--editor-green)); color: var(--on-surface); }
+.quick-up-check, .record-saved-check { border-radius: 50%; background: var(--theme-success-control, var(--editor-green)); color: var(--on-surface); }
+.record-saved-check { position: absolute; padding: 2px; box-sizing: content-box; pointer-events: none; }
 .quick-up-button.is-selected, .add-record.is-selected, .cumulative-choice-tag.is-selected { border-color: var(--editor-green); background: color-mix(in srgb, var(--theme-success-control, var(--editor-green)) 7%, var(--surface)); }
 .pull-stepper { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .pull-stepper button { border: 0; background: transparent; }
@@ -1221,7 +1363,7 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .sort-help button { background: transparent; }
 .record-feed { border-top: 1px solid var(--line); }
 .gacha-record { border-bottom: 1px solid var(--line); }
-.record-handle { border: 0; background: transparent; cursor: grab; user-select: none; }
+.record-handle { position: relative; border: 0; background: transparent; cursor: grab; user-select: none; }
 .record-handle[data-sort-disabled="true"] { cursor: default; }
 .record-handle :deep(img) { pointer-events: none; }
 .drag-grip { color: var(--ink-60); }
@@ -1229,15 +1371,16 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .record-detail:not(:disabled):hover { background: transparent; }
 .pull-result small { color: color-mix(in srgb, var(--on-surface) 88%, transparent); }
 .pending-mark { border-radius: 999px; }
-.pending-mark { background: var(--yellow); color: var(--theme-strong-text, var(--tea)); }
-.saved-mark { color: var(--editor-green); }
+.pool-editor[data-practice] :is(.pending-mark, .agent-record-flag.is-pending) { background: var(--yellow); color: var(--theme-strong-text, var(--tea)); }
+.pool-editor:not([data-practice]) :is(.pending-mark, .agent-record-flag.is-pending) { border: 1px solid currentColor; background: transparent; color: var(--theme-danger-text, var(--rouge)); }
+.pool-editor.is-autosaving :is(.pending-mark, .agent-record-flag.is-pending) { border-color: transparent; color: var(--ink-60); }
 .gacha-record.is-sortable, .gacha-record.is-sortable .record-detail { cursor: grab; user-select: none; }
 .gacha-record:hover { background: var(--cream); }
 .agent-record-grid { border-top: 1px solid var(--line); }
 .agent-non-up { background: var(--surface); }
 .agent-record-detail { border-color: transparent; background: transparent; }
 .agent-record-flag { color: var(--ink-60); }
-.agent-record-flag.is-pending { color: var(--theme-strong-text, var(--tea)); background: var(--yellow); border-radius: 3px; }
+.agent-record-flag.is-pending { border-radius: 3px; }
 .records-empty { border-block: 1px dashed var(--line); }
 .records-empty p { color: var(--ink-60); }
 .bar-legend { color: var(--ink-60); }
@@ -1251,8 +1394,11 @@ button:not(:disabled):hover { border-color: var(--ink-35); background: var(--cre
 input { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 input[aria-invalid="true"] { border-color: var(--rouge); }
 button:disabled, input:disabled { cursor: not-allowed; opacity: .55; }
+.is-autosaving :is(button, input):disabled:not(.primary, .entry-placeholder *) { opacity: 1; cursor: progress; }
+.is-autosaving .composer-actions > .primary:disabled { padding-inline: 0; font-size: 12px; cursor: progress; }
 button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .form-error { color: var(--theme-danger-text, var(--rouge)); }
+.pool-editor .save-retry { border-color: transparent; background: transparent; color: inherit; font-size: inherit; text-decoration: underline; }
 .state-note, .change-note, .save-result { border: 1px solid var(--line); border-radius: 8px; background: var(--cream); }
 .save-result p, .daily-entry p { color: var(--ink-60); }
 .is-saved { background: color-mix(in srgb, var(--yellow) 16%, var(--surface)); }
