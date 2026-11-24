@@ -11,7 +11,7 @@
           <ul><li v-for="entry in errors" :key="entry.control + entry.message"><a :href="'#' + entry.control" @click.prevent="focusField(entry.control)">{{ entry.message }}</a></li></ul>
         </div>
         <div class="reserve-toolbar reserve-plan-toolbar">
-          <div v-if="workspace.plans.length" class="reserve-plan-picker">
+          <div v-if="workspace.plans.length" ref="planPickerRow" class="reserve-plan-picker">
             <label :for="prefix + '-plan'">当前方案</label>
             <PlannerSelect :id="prefix + '-plan'" v-model="workspace.active_plan_id" :options="planOptions" label="当前储备方案" :disabled="saving" />
             <button v-if="activePlan" :id="prefix + '-manage'" type="button" class="reserve-rename" aria-label="管理方案" title="修改方案名称" :aria-expanded="managementOpen" :aria-controls="prefix + '-management'" :disabled="saving" @click="managementOpen = !managementOpen"><Pencil :size="16" aria-hidden="true" /></button>
@@ -21,9 +21,11 @@
             <button type="submit" class="reserve-primary" :disabled="saving || conflict || workspace.read_only"><Save :size="16" aria-hidden="true" />{{ saving ? '正在保存…' : '保存方案' }}</button>
             <span role="status" :class="{ 'reserve-dirty': dirty }">{{ saving ? '正在同步到云端…' : workspace.read_only ? '只读云端方案' : dirty ? '有未保存的修改' : notice }}</span>
           </div>
-          <button v-if="activePlan" :id="prefix + '-delete'" type="button" class="reserve-delete" aria-label="删除方案" title="删除方案" :disabled="saving || workspace.read_only" @click="confirmDelete = activePlan.id">
-            <Trash2 :size="16" aria-hidden="true" /><span class="reserve-delete-label">删除方案</span>
-          </button>
+          <Teleport :to="planPickerRow" :disabled="!isPhone || !planPickerRow">
+            <button v-if="activePlan" :id="prefix + '-delete'" type="button" class="reserve-delete" aria-label="删除方案" title="删除方案" :disabled="saving || workspace.read_only" @click="confirmDelete = activePlan.id">
+              <Trash2 :size="16" aria-hidden="true" /><span class="reserve-delete-label">删除方案</span>
+            </button>
+          </Teleport>
         </div>
         <p v-if="workspace.plans.length >= 50" class="reserve-hint">已达到 50 个方案上限，删除不需要的方案后可新建。</p>
         <p v-if="error" ref="saveError" class="reserve-error" role="alert" tabindex="-1">{{ error }}</p>
@@ -210,6 +212,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { ChevronDown, Layers, Pencil, Plus, Save, Sparkles, Trash2 } from '@lucide/vue'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import PlannerSelect from './PlannerSelect.vue'
 import { getOperatorReserveWorkspace, putOperatorReserveWorkspace } from '../../api/operator.js'
 import { reservePlanRequirements, validateReserveDemand } from '../../data/operatorReservePlans.js'
@@ -219,6 +222,9 @@ import { strongholdMaterialCities } from '../../data/strongholdMaterialSources.j
 import { getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 import { createUuid } from '../../utils/createUuid.js'
 import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
+
+const { isPhone } = useViewportTier()
+const planPickerRow = ref(null)
 
 const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, required: true }, stock: { type: Object, default: null }, trainingLevels: { type: Object, default: null } })
 const emit = defineEmits(['plan-count'])
@@ -560,6 +566,73 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   .reserve-sources-table tbody .reserve-table-number { grid-area: 1 / 3; }
   .reserve-bottom-save { flex-direction: column; align-items: stretch; }
   .reserve-bottom-save > span { text-align: center; }
+}
+@media (max-width: 767px) {
+  .reserve-plan-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .reserve-plan-picker { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .reserve-plan-picker > label, .reserve-delete-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .reserve-plan-picker :deep(.planner-select) { flex: 1; min-width: 0; }
+  .reserve-plan-picker :deep(.planner-select-trigger) { box-sizing: border-box; height: 36px; min-height: 36px; padding-block: 0; }
+  .reserve-workspace .reserve-plan-picker :is(.reserve-rename, .reserve-delete) {
+    flex: none;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .reserve-plan-toolbar > .reserve-save { display: contents; }
+  .reserve-plan-toolbar .reserve-save > span { grid-column: 1 / -1; }
+  .reserve-plan-toolbar .reserve-save > span:empty { position: absolute; }
+  .reserve-workspace .reserve-plan-toolbar > button, .reserve-workspace .reserve-plan-toolbar .reserve-primary {
+    box-sizing: border-box;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .reserve-plan-toolbar > button { justify-self: start; }
+  .reserve-workspace .reserve-plan-toolbar .reserve-primary { justify-self: end; background: var(--tea); color: var(--cream); }
+  :root[data-theme="dark"] .reserve-workspace .reserve-plan-toolbar .reserve-primary { color: var(--on-strong); }
+
+  .reserve-targets { padding: 0; border: 0; background: transparent; }
+  .reserve-targets .reserve-section-heading h4 { font: 700 17px/1.4 var(--font-s); }
+  .reserve-targets .reserve-section-heading h4 > svg { display: none; }
+  .reserve-targets .reserve-section-heading > span { margin-inline-start: auto; }
+  .reserve-workspace :is(.reserve-section-description, .reserve-plan-note, .reserve-targets .reserve-section-heading > span) {
+    color: var(--ink-60);
+    font-size: 12.5px;
+  }
+  .reserve-demand { padding: 14px; border-color: var(--line); border-radius: 12px; background: var(--surface); }
+  .reserve-fields { padding: 0; background: transparent; }
+  .reserve-field :deep(.planner-select-trigger), .reserve-field input { min-height: 36px; }
+  .reserve-workspace .reserve-add-target {
+    width: auto;
+    height: 36px;
+    margin-top: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--theme-accent-text, var(--accent-strong));
+    font-size: 14px;
+  }
 }
 @media (hover: hover) { .reserve-workspace button:hover:not(:disabled) { border-color: var(--accent); } }
 </style>

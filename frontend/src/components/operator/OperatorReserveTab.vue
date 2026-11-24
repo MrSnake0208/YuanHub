@@ -1,7 +1,7 @@
 <template>
   <div class="reserve-tab">
     <template v-if="visited">
-      <div class="reserve-views" role="group" aria-label="培养储备视图">
+      <div class="reserve-views operator-subtabs" role="group" aria-label="培养储备视图">
         <button type="button" :aria-pressed="view !== 'plans'" aria-controls="reserve-capacity-view" @click="view = 'capacity'">库存可养人数</button>
         <button ref="plansButton" type="button" :aria-pressed="view === 'plans'" aria-controls="reserve-plans-view" @click="view = 'plans'">储备方案</button>
       </div>
@@ -120,5 +120,5 @@ onBeforeUnmount(() => {
 .reserve-views button[aria-pressed="true"] { background: var(--theme-control-bg, var(--tea)); color: var(--on-strong); }
 .reserve-views button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .reserve-levels-hint { margin: 0 0 12px; color: var(--ink-60); font-size: 13px; }
-@media (max-width: 767px) { .reserve-views { display: grid; } }
 </style>
+<style scoped src="./operatorSubtabsMobile.css"></style>
