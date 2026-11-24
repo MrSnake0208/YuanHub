@@ -16,6 +16,7 @@
       <div class="growth-filter-fields">
         <fieldset v-for="range in ranges" :key="range.key" class="growth-filter-range" :class="{ 'is-enabled': modelValue[range.key + 'Enabled'] }">
           <legend>{{ range.label }}</legend>
+          <span v-if="isPhone" class="growth-filter-range-name" aria-hidden="true">{{ range.label }}</span>
           <label class="growth-filter-enable">
             <input type="checkbox" :checked="modelValue[range.key + 'Enabled']" :aria-label="`启用${range.label}筛选`" @change="toggleRange(range.key, $event)" />
             启用
@@ -24,37 +25,57 @@
             <label>
               <span>至少</span>
               <select v-if="range.options" :value="modelValue[range.key + 'Min'] ?? ''" :aria-label="`${range.label}至少`" @change="updateChoice(range.key + 'Min', $event)">
-                <option value="">不限</option>
-                <option v-for="option in range.options" :key="option.value" :value="option.value">{{ option.label }}</option>
+                <option value="">{{ isPhone ? '≥ 不限' : '不限' }}</option>
+                <option v-for="option in range.options" :key="option.value" :value="option.value">{{ isPhone ? '≥ ' + option.label : option.label }}</option>
               </select>
-              <input v-else :value="modelValue[range.key + 'Min']" type="number" inputmode="numeric" :min="range.min" :max="range.max" step="1" :aria-label="`${range.label}至少`" placeholder="不限" @input="updateBound(range.key + 'Min', range, $event)" />
+              <input v-else :value="modelValue[range.key + 'Min']" type="number" inputmode="numeric" :min="range.min" :max="range.max" step="1" :aria-label="`${range.label}至少`" :placeholder="isPhone ? '至少' : '不限'" @input="updateBound(range.key + 'Min', range, $event)" />
             </label>
             <span aria-hidden="true">—</span>
             <label>
               <span>至多</span>
               <select v-if="range.options" :value="modelValue[range.key + 'Max'] ?? ''" :aria-label="`${range.label}至多`" @change="updateChoice(range.key + 'Max', $event)">
-                <option value="">不限</option>
-                <option v-for="option in range.options" :key="option.value" :value="option.value">{{ option.label }}</option>
+                <option value="">{{ isPhone ? '≤ 不限' : '不限' }}</option>
+                <option v-for="option in range.options" :key="option.value" :value="option.value">{{ isPhone ? '≤ ' + option.label : option.label }}</option>
               </select>
-              <input v-else :value="modelValue[range.key + 'Max']" type="number" inputmode="numeric" :min="range.min" :max="range.max" step="1" :aria-label="`${range.label}至多`" placeholder="不限" @input="updateBound(range.key + 'Max', range, $event)" />
+              <input v-else :value="modelValue[range.key + 'Max']" type="number" inputmode="numeric" :min="range.min" :max="range.max" step="1" :aria-label="`${range.label}至多`" :placeholder="isPhone ? '至多' : '不限'" @input="updateBound(range.key + 'Max', range, $event)" />
             </label>
           </div>
+          <p v-if="isPhone && rangeErrors[range.key]" class="growth-filter-error" role="alert">{{ rangeErrors[range.key] }}</p>
         </fieldset>
       </div>
-      <label>觉醒确认 <select :value="modelValue.awakened || ''" aria-label="觉醒确认筛选" @change="$emit('update:modelValue', { ...modelValue, awakened: $event.target.value })"><option value="">不限</option><option value="true">已觉醒</option><option value="false">未觉醒</option><option value="unknown">待确认</option></select></label>
-      <p v-if="growthFilterError" class="growth-filter-error" role="alert">{{ growthFilterError }}</p>
+      <div v-if="isPhone" class="growth-filter-awakened">
+        <span class="growth-filter-range-name" aria-hidden="true">觉醒</span>
+        <div class="growth-filter-awakened-options" role="group" aria-label="觉醒确认">
+          <button v-for="option in awakenedOptions" :key="option.value" type="button"
+            :class="{ on: (modelValue.awakened || '') === option.value }"
+            :aria-pressed="(modelValue.awakened || '') === option.value"
+            @click="$emit('update:modelValue', { ...modelValue, awakened: option.value })">{{ option.label }}</button>
+        </div>
+      </div>
+      <label v-else>觉醒确认 <select class="growth-filter-awakened-select" :value="modelValue.awakened || ''" aria-label="觉醒确认筛选" @change="updateChoice('awakened', $event)">
+        <option v-for="option in awakenedOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+      </select></label>
+      <p v-if="!isPhone && growthFilterError" class="growth-filter-error" role="alert">{{ growthFilterError }}</p>
     </details>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import { useViewportTier } from '@/composables/useViewportTier.js'
 import { OPERATOR_LEVEL_MAX, OPERATOR_ELITE_MAX } from '../../utils/operatorGrowthRules.js'
 import { hasActiveOperatorGrowthFilters } from '../../utils/operatorFilters.js'
 
 const props = defineProps({ modelValue: { type: Object, required: true }, showPresets: { type: Boolean, default: true } })
 const emit = defineEmits(['update:modelValue'])
+const { isPhone } = useViewportTier()
 
+const awakenedOptions = [
+  { value: '', label: '不限' },
+  { value: 'true', label: '已觉醒' },
+  { value: 'false', label: '未觉醒' },
+  { value: 'unknown', label: '待确认' },
+]
 const ranges = [
   { key: 'level', label: '等级', min: 0, max: OPERATOR_LEVEL_MAX },
   { key: 'elite', label: '修为', min: 0, max: OPERATOR_ELITE_MAX },
@@ -77,17 +98,19 @@ const presets = [
 
 const growthFilterActive = computed(() => hasActiveOperatorGrowthFilters(props.modelValue))
 const growthFilterConfigured = computed(() => Object.values(props.modelValue).some(Boolean))
-const growthFilterError = computed(function () {
+const rangeErrors = computed(() => {
+  const errors = {}
   for (const range of ranges) {
     if (!props.modelValue[range.key + 'Enabled']) continue
     const min = props.modelValue[range.key + 'Min']
     const max = props.modelValue[range.key + 'Max']
     if (min !== '' && min != null && max !== '' && max != null && Number(min) > Number(max)) {
-      return `${range.label}下限不能大于上限`
+      errors[range.key] = `${range.label}下限不能大于上限`
     }
   }
-  return ''
+  return errors
 })
+const growthFilterError = computed(() => Object.values(rangeErrors.value)[0] || '')
 
 function isActive(preset) {
   if (preset.key === 'awakened') return props.modelValue.awakened === preset.value
@@ -143,8 +166,8 @@ function toggleRange(key, event) {
 .growth-filter-enable { color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
 .growth-filter-enable input { accent-color: var(--accent); }
 .growth-filter-bounds label { color: var(--ink-60); }
-.growth-filter-bounds input, .growth-filter-bounds select { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
-.growth-filter-range input:focus-visible, .growth-filter-bounds select:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 1px; }
+.growth-filter-bounds input, .growth-filter-bounds select, .growth-filter-awakened-select { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
+.growth-filter-range input:focus-visible, .growth-filter-bounds select:focus-visible, .growth-filter-awakened-select:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 1px; }
 .growth-filter-error { color: var(--theme-danger-text, var(--rouge)); }
 </style>
 <style scoped src="./operatorGrowthFiltersDesktop.css"></style>

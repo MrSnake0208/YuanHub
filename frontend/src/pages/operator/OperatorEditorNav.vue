@@ -28,8 +28,9 @@ button:hover { color: var(--theme-strong-text, var(--tea)); background: var(--cr
 button[aria-selected="true"] { color: var(--theme-strong-text, var(--tea)); border-bottom-color: var(--accent); background: var(--cream); }
 button[aria-selected="true"] svg { color: var(--theme-accent-text, var(--accent-strong)); }
 button:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: -3px; }
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .editor-section-nav { padding-inline: 12px; }
-  button { gap: 6px; min-height: 42px; padding-inline: 4px; font-size: 14px; }
+  button { position: relative; gap: 6px; min-height: var(--control-h); padding: 0 4px; font-size: var(--fs-secondary); }
+  button::after { position: absolute; inset: -2px 0 -8px; content: ''; }
 }
 </style>

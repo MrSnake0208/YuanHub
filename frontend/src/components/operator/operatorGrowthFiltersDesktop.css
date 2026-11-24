@@ -1,5 +1,13 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media not all and (max-width: 640px) {
+@media (min-width: 768px) {
+.current-growth-filter > label:has(> .growth-filter-awakened-select) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--theme-strong-text, var(--tea));
+  font: 800 var(--fs-secondary) var(--font-b);
+}
+.growth-filter-awakened-select { box-sizing: border-box; height: var(--control-h); padding: 4px 6px; font: var(--fs-secondary) var(--font-b); }
 .growth-filter-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; }
 .growth-filter-presets > span { margin-right: 2px; font: 800 11px var(--font-b); }
 .growth-filter-presets button { min-height: 28px; padding: 3px 8px; font: 800 11.5px var(--font-b); white-space: nowrap; }
@@ -13,7 +21,8 @@
 .growth-filter-enable { display: inline-flex; width: fit-content; min-height: 30px; align-items: center; gap: 5px; font: 800 11px var(--font-b); }
 .growth-filter-enable input { width: 16px; height: 16px; }
 .growth-filter-bounds { display: flex; align-items: center; gap: 5px; }
-.growth-filter-bounds label { display: inline-flex; align-items: center; gap: 4px; font: 700 11px var(--font-b); }
-.growth-filter-bounds input, .growth-filter-bounds select { width: 63px; min-height: 34px; box-sizing: border-box; padding: 4px 6px; font: 700 12px var(--font-d); }
+.growth-filter-bounds label { display: inline-flex; min-width: 0; align-items: center; gap: 4px; font: 700 11px var(--font-b); }
+.growth-filter-bounds label > span { flex: none; white-space: nowrap; }
+.growth-filter-bounds input, .growth-filter-bounds select { width: 63px; min-width: 0; min-height: 34px; box-sizing: border-box; padding: 4px 6px; font: 700 12px var(--font-d); }
 .growth-filter-error { margin: 6px 0 0; font: 700 11px var(--font-b); }
 }
