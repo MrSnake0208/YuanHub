@@ -214,6 +214,7 @@
       :logged-in="auth.isLoggedIn"
       :account-id="accountId"
       :loading="planLoading"
+      :writing="planListWrites > 0"
       @close="showPlanList = false"
       @load="loadPlan"
       @load-guest="loadGuestPlan"
@@ -322,6 +323,7 @@ const showPlanList = ref(false); // 方案列表抽屉/弹层开关
 const myPlans = ref([]); // 云端方案列表（PlanListItemDto[]）
 const planLoading = ref(false);
 const planSaving = ref(false);
+const planListWrites = ref(0);
 const currentBuiltins = computed(() => mergePackageSnapshots(
   publicCatalog.value.packages[version.value],
   builtinSnapshots.value[version.value],
@@ -1096,6 +1098,7 @@ function loadGuestPlan(rec) {
 async function renamePlan(plan, newName) {
   if (!newName || !newName.trim()) return;
   const identity = cloudContext();
+  planListWrites.value++;
   try {
     const full = await getPlan(plan.id);
     if (!alive || identity !== cloudContext()) return;
@@ -1110,6 +1113,8 @@ async function renamePlan(plan, newName) {
     if (!state.isLocal && state.id === full.id) state.name = newName.trim();
   } catch (err) {
     if (alive && identity === cloudContext()) showResult(humanErr(err, "重命名失败"), true);
+  } finally {
+    planListWrites.value--;
   }
 }
 
@@ -1117,6 +1122,7 @@ async function removePlan(plan) {
   const identity = cloudContext();
   if (!confirm("删除方案「" + plan.name + "」？此操作不可恢复")) return;
   if (identity !== cloudContext()) return;
+  planListWrites.value++;
   try {
     await deletePlan(plan.id);
     if (!alive || identity !== cloudContext()) return;
@@ -1127,6 +1133,8 @@ async function removePlan(plan) {
     if (!state.isLocal && state.id === plan.id) Object.assign(state, { id: null, name: "", isLocal: false });
   } catch (err) {
     if (alive && identity === cloudContext()) showResult(humanErr(err, "删除失败"), true);
+  } finally {
+    planListWrites.value--;
   }
 }
 

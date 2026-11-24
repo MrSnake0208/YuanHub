@@ -35,7 +35,7 @@
     </div>
     <p v-if="overflowing" class="battle-scroll-hint">左右滑动查看五位密探；点击数值直接修改。</p>
     <Teleport to="body">
-      <div v-if="detail" class="page-battle-images battle-tool battle-dialog-mask">
+      <div v-if="detail" class="page-battle-images battle-tool battle-dialog-mask" v-on="backdropClose">
         <section id="battle-member-detail" ref="panel" class="battle-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-member-dialog-title" tabindex="-1">
           <header class="battle-dialog-header">
             <!-- 更换密探是对整位密探的操作，不与“练度/命盘/星石”并列成页签：点击头像进入选人，角标常驻以便触屏发现。 -->
@@ -88,6 +88,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, Pencil, Repeat2, UserRound, X } from '@lucide/vue'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
@@ -293,4 +294,5 @@ function revealDiscError() {
   if (index >= 0) open(index, 'discs')
 }
 defineExpose({ revealDiscError, pickMember })
+const backdropClose = useBackdropClose(close, { busy })
 </script>

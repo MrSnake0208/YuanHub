@@ -1096,7 +1096,7 @@ it('完成反馈须确认，成功后切到已完成列表并告知去向', asyn
   expect(wrapper.findAll('[role="tab"]').find(tab => tab.text() === '已完成').attributes('aria-selected')).toBe('true')
 })
 
-it('遮罩不触发关闭，关闭按钮和 Esc 对文字与附件草稿使用放弃确认', async () => {
+it('遮罩、关闭按钮和 Esc 对文字与附件草稿使用放弃确认', async () => {
   const wrapper = render(MyFeedback); await flushPromises()
   await wrapper.get('.page-header-action').trigger('click')
   await wrapper.get('.feedback-modal textarea').setValue('草稿正文')
@@ -1105,9 +1105,12 @@ it('遮罩不触发关闭，关闭按钮和 Esc 对文字与附件草稿使用�
   await wrapper.get('[aria-label="关闭提交反馈弹窗"]').trigger('click'); await flushPromises()
   expect(wrapper.get('.feedback-modal .feedback-attachment-item').exists()).toBe(true)
   dialog.confirm.mockResolvedValueOnce(false)
-  await wrapper.get('.modal-mask').trigger('click'); await flushPromises()
-  expect(dialog.confirm).toHaveBeenCalledTimes(1)
+  const mask = wrapper.get('.modal-mask')
+  for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
+  await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledTimes(2)
   expect(wrapper.get('.feedback-modal textarea').element.value).toBe('草稿正文')
+  dialog.confirm.mockResolvedValueOnce(false)
   await wrapper.get('.feedback-modal').trigger('keydown', { key: 'Escape' }); await flushPromises()
   expect(wrapper.find('.feedback-modal').exists()).toBe(true)
   expect(wrapper.get('.feedback-modal .feedback-attachment-item').exists()).toBe(true)

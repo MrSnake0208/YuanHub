@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="draft" class="calendar-private-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle">
+    <div v-if="draft" class="calendar-private-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle" v-on="backdropClose">
       <section ref="panel" @focusin="revealFocusedControl" class="calendar-private-dialog" role="dialog" aria-modal="true" aria-labelledby="private-item-title" tabindex="-1" :aria-busy="draft.busy">
         <header>
           <h2 id="private-item-title">{{ draft.record ? '编辑私人事项' : '添加私人事项' }}</h2>
@@ -75,6 +75,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { X, Repeat2 } from '@lucide/vue'
 import { CALENDAR_PRIVATE_ITEMS, validatePrivateItem } from '@/data/calendarPrivateItems.js'
@@ -115,6 +116,7 @@ watch(() => !!draft.value, open => {
   restoreScroll = () => { body.style.overflow = bodyOverflow; root.style.overflow = rootOverflow }
 }, { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => restoreScroll?.())
+const backdropClose = useBackdropClose(state.close, { busy: () => draft.value?.busy })
 </script>
 
 <style scoped>

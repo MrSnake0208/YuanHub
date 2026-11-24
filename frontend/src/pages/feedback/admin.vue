@@ -81,7 +81,7 @@
     </main>
 
     <Teleport to="body">
-      <div v-if="editing" class="modal-mask">
+      <div v-if="editing" class="modal-mask" v-on="backdropClose">
         <div ref="editorPanel" class="modal access-modal" role="dialog" aria-modal="true" aria-labelledby="access-editor-title" tabindex="-1">
           <div class="modal-head">
             <h2 id="access-editor-title">{{ form.userName || '新增反馈授权' }}</h2>
@@ -175,6 +175,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useModalFocus } from '@/composables/useModalFocus.js'
 import { Pencil, Plus, Save, Search, Trash2, X } from '@lucide/vue'
@@ -221,6 +222,8 @@ let searchRequestId = 0
 let loadRequestId = 0
 let isMounted = false
 const form = reactive({ userId: '', userName: '', receiveAreas: [], manageAreas: [], feedbackRoles: [], operatorAreas: [] })
+let initialGrant = ''
+const backdropClose = useBackdropClose(closeEditor, { dirty: () => JSON.stringify(form) !== initialGrant, busy: saving })
 const router = useRouter()
 useModalFocus(() => editing.value, editorPanel, {
   initialFocus: () => editorPanel.value?.querySelector('input:not(:disabled), button'),
@@ -379,7 +382,12 @@ function resetForm() {
   editorError.value = ''
 }
 
-function openCreate() { if (!saving.value) { resetForm(); editing.value = true } }
+function openCreate() {
+  if (saving.value) return
+  resetForm()
+  initialGrant = JSON.stringify(form)
+  editing.value = true
+}
 function openEdit(grant) {
   if (saving.value) return
   resetForm()
@@ -390,6 +398,7 @@ function openEdit(grant) {
   form.manageAreas = [...grant.manageAreas]
   form.feedbackRoles = [...grant.feedbackRoles]
   form.operatorAreas = [...grant.operatorAreas]
+  initialGrant = JSON.stringify(form)
   editing.value = true
 }
 function closeEditor() {

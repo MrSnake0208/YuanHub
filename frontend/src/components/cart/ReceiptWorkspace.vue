@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body" :disabled="!drawer">
-    <div v-show="!drawer || open" :class="drawer ? 'cart-receipt-mask' : 'cart-receipt-column'">
+    <div v-show="!drawer || open" :class="drawer ? 'cart-receipt-mask' : 'cart-receipt-column'" v-on="backdropClose">
       <div ref="panel" :class="drawer ? 'cart-receipt-drawer' : 'cart-receipt-desktop'"
         :role="drawer ? 'dialog' : undefined" :aria-modal="drawer ? 'true' : undefined"
         :aria-label="drawer ? '购物清单' : undefined" tabindex="-1">
@@ -15,6 +15,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue'
 import { X } from '@lucide/vue'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -54,6 +55,7 @@ watch(modalOpen, open => {
 onBeforeUnmount(() => {
   releaseScroll?.()
 })
+const backdropClose = useBackdropClose(close, { busy: () => !props.drawer || !props.open })
 </script>
 
 <style scoped>

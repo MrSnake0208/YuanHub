@@ -61,7 +61,7 @@
               @change="setStarDisplayMode"
             />
           </div>
-          <DataExchangeDialog v-model:open="showArchive" v-model:tab="starExchangeTab" :account-name="selectedHostAccount()?.displayName" :game="accountGame" :busy="starExchangeBusy">
+          <DataExchangeDialog v-model:open="showArchive" v-model:tab="starExchangeTab" :account-name="selectedHostAccount()?.displayName" :game="accountGame" :busy="starExchangeBusy" :backdrop-dirty="!!starSelectedFile && !starImportSuccess">
             <template #import>
               <input ref="starImportFile" type="file" hidden accept=".json,application/json" :disabled="!productReady || starExchangeBusy" @change="onStarImportFile" />
               <BackupImportPanel feature="星石" :account-name="selectedHostAccount()?.displayName" :filename="starSelectedFile?.name" :source-name="starImportSourceName"

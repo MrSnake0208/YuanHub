@@ -24,7 +24,7 @@
       <slot name="actions" />
     </div>
   </div>
-  <dialog ref="dialog" class="plan-dialog" aria-labelledby="plan-editor-title" @close="resetTransientState">
+  <dialog ref="dialog" class="plan-dialog" aria-labelledby="plan-editor-title" @close="resetTransientState" v-on="backdropClose">
     <form class="plan-dialog-shell" :class="{ 'is-adding': addingMembers }" @submit.prevent="save">
       <header class="plan-dialog-head">
         <div class="plan-dialog-identity">
@@ -107,11 +107,20 @@
       </footer>
     </form>
   </dialog>
+  <dialog ref="discardDialog" class="plan-dialog plan-discard-dialog" :aria-labelledby="discardTitleId">
+    <h3 :id="discardTitleId">放弃未保存修改？</h3>
+    <p>关闭后，本次未保存的修改将丢失。</p>
+    <div class="plan-discard-actions">
+      <button type="button" class="plan-cancel" autofocus @click="discardDialog.close()">继续编辑</button>
+      <button type="button" class="plan-discard-confirm" @click="discardDialog.close('discard')">放弃修改</button>
+    </div>
+  </dialog>
 </template>
 
 <script setup>
 import { matchesOperatorQuality } from "../../utils/operatorForms.js";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { Check, ChevronDown, Pencil, PenLine, Plus, Search, SlidersHorizontal, Star, Trash2, Users, X } from '@lucide/vue'
 import OperatorAvatar from './OperatorAvatar.vue'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
@@ -146,6 +155,16 @@ const planSourceMode = ref('custom')
 const favoriteSourceOffered = ref(false)
 const confirmingDelete = ref(false)
 const filtersOpen = ref(false)
+const discardDialog = ref(null)
+const discardTitleId = useId()
+let editorSession = 0
+const draftFields = () => JSON.stringify([name.value, planSourceMode.value, [...selected.value].sort()])
+let initialDraft = ''
+const backdropClose = useBackdropClose(() => dialog.value.close(), {
+  dirty: () => draftFields() !== initialDraft,
+  busy: () => !dialog.value?.open || props.disabled || confirmingDelete.value,
+  confirmDiscard: confirmPlanDiscard,
+})
 const switcherOpen = ref(false)
 const selectionOptions = [{ value: 'all', label: '全部' }, { value: 'growing', label: '养成中' }, { value: 'selected', label: '已选' }, { value: 'unselected', label: '未选' }]
 const rarityOptions = OPERATOR_RARITY_OPTIONS
@@ -249,6 +268,8 @@ async function openEditor(isNew, { selectNewMembers = false, manageMembers = fal
   filtersOpen.value = false
   await nextTick()
   if (!dialog.value || props.accountId !== openingAccountId || props.disabled) return
+  editorSession++
+  initialDraft = draftFields()
   dialog.value.showModal()
   if (selectNewMembers && (isCompactNav.value || window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches)) dialogTitle.value?.focus()
   else if (favoriteSourceOffered.value) sourceFirstInput.value?.focus()
@@ -286,10 +307,24 @@ function save() {
 }
 async function requestDelete() { confirmingDelete.value = true; await nextTick(); deleteConfirm.value?.focus() }
 function confirmDelete() { emit('remove', () => dialog.value.close()) }
-function resetTransientState() { confirmingDelete.value = false; filtersOpen.value = false }
-watch(() => props.accountId, () => { closeSwitcher(); dialog.value?.close() })
+function confirmPlanDiscard() {
+  // The confirmation also needs to be in the native dialog top layer.
+  const confirmation = discardDialog.value, session = editorSession, account = props.accountId
+  confirmation.returnValue = ''
+  confirmation.showModal()
+  return new Promise(resolve => {
+    confirmation.addEventListener('close', () => {
+      resolve(confirmation.returnValue === 'discard' && session === editorSession && account === props.accountId)
+    }, { once: true })
+  })
+}
+function resetTransientState() { discardDialog.value?.close(); confirmingDelete.value = false; filtersOpen.value = false }
+watch(() => props.accountId, () => { closeSwitcher(); discardDialog.value?.close(); dialog.value?.close() })
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
+onBeforeUnmount(() => {
+  if (discardDialog.value?.open) discardDialog.value.close()
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
+})
 </script>
 
 <style scoped>
@@ -320,6 +355,12 @@ button:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-ac
 
 .plan-dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.28); }
 .plan-dialog::backdrop { background: var(--theme-wash-strong, rgba(73,59,44,.38)); backdrop-filter: blur(2px); }
+.plan-dialog.plan-discard-dialog { width: min(380px, calc(100vw - 32px)); padding: 16px; }
+.plan-discard-dialog h3 { margin: 0; font: 900 19px/1.25 var(--font-s); }
+.plan-discard-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.plan-discard-actions button { min-height: var(--control-h-lg); padding: 0 12px; border-radius: 8px; cursor: pointer; }
+.plan-discard-actions .plan-cancel { border: 1px solid var(--line); background: var(--cream); color: var(--ink); }
+.plan-discard-confirm { border: 1px solid var(--rouge); background: var(--rouge); color: var(--on-strong); }
 .plan-dialog-head { border-bottom: 1px solid var(--line); background: linear-gradient(105deg, color-mix(in srgb, var(--yellow) 18%, var(--surface)), var(--surface) 58%); border-radius: 18px 18px 0 0; }
 .plan-dialog-mark { border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 10px; background: var(--cream); color: var(--theme-accent-text, var(--accent-strong)); }
 .plan-dialog-kicker { color: var(--ink-60); }

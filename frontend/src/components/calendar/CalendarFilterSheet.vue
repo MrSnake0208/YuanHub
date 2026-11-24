@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="calendar-page calendar-public calendar-filter-mask" :class="{ 'calendar-personal-filter': personal }">
+    <div v-if="open" class="calendar-page calendar-public calendar-filter-mask" :class="{ 'calendar-personal-filter': personal }" v-on="backdropClose">
       <section id="calendar-filter-sheet" ref="panel" class="calendar-filter-sheet" :style="position" role="dialog" aria-modal="true" aria-labelledby="calendar-filter-sheet-title" tabindex="-1">
         <header class="calendar-filter-sheet-header">
           <h2 id="calendar-filter-sheet-title" ref="heading" tabindex="-1">筛选</h2>
@@ -32,6 +32,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { onBeforeUnmount, ref, toRef, watch } from 'vue'
 import CalendarFilterControls from './CalendarFilterControls.vue'
 import { useModalFocus } from '@/composables/useModalFocus.js'
@@ -101,6 +102,7 @@ watch(() => props.open, open => {
   window.addEventListener('scroll', place, true)
 }, { immediate: true, flush: 'sync' })
 onBeforeUnmount(cleanup)
+const backdropClose = useBackdropClose(() => emit('close'))
 </script>
 
 <style scoped>

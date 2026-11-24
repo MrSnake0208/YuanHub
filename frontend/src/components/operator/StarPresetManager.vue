@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="preset-overlay" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle" @keydown.esc.prevent="cancel">
+    <div v-if="open" class="preset-overlay" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle" v-on="backdropClose" @keydown.esc.prevent="cancel">
       <section ref="panel" @focusin="revealFocusedControl" class="preset-modal" role="dialog" aria-modal="true" aria-label="管理星石预设">
         <header class="preset-header"><div><p>星石装配</p><h2>管理预设</h2><span>每套 1–3 颗；主星、辅星各最多 20 套。</span></div><button type="button" :disabled="saving" aria-label="关闭预设管理" @click="cancel"><X :size="16" aria-hidden="true" /></button></header>
         <div ref="scrollBody" class="preset-columns">
@@ -22,6 +22,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { Plus, Trash2, X } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { useModalViewport } from '../../composables/useModalViewport.js'
@@ -37,6 +38,11 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 const kinds = [{ id: 'main', label: '主星预设', example: '天府 武曲 天机' }, { id: 'support', label: '辅星预设', example: '解神 文曲 天魁' }]
 const draft = ref({ main: [], support: [] })
+let initialDraft = ''
+const backdropClose = useBackdropClose(cancel, {
+  dirty: () => JSON.stringify(draft.value) !== initialDraft,
+  busy: () => props.saving,
+})
 const localError = ref('')
 const panel = ref(null)
 const scrollBody = ref(null)
@@ -49,9 +55,10 @@ watch(function () { return props.open }, function (open) {
       main: cloneGroup(props.presets.main),
       support: cloneGroup(props.presets.support),
     }
+    initialDraft = JSON.stringify(draft.value)
     localError.value = ''
   }
-})
+}, { immediate: true })
 
 function cloneGroup(source) {
   return (source || []).map(function (item) { return { id: item.id, name: item.name, namesText: (item.names || []).join(' ') } })

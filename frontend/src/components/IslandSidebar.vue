@@ -40,7 +40,7 @@
       class="mobile-drawer-layer"
       @keydown.esc.stop.prevent="closeMenu"
     >
-      <div class="mobile-drawer-scrim" aria-hidden="true" @click="closeMenu"></div>
+      <div class="mobile-drawer-scrim" aria-hidden="true" v-on="navBackdropClose"></div>
       <aside
         id="mobile-main-nav"
         ref="menuPanel"
@@ -304,6 +304,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MobileHeader from "./MobileHeader.vue";
 import ThemeSelector from "./ThemeSelector.vue";
@@ -536,6 +537,7 @@ onBeforeUnmount(function () {
   document.removeEventListener("touchcancel", cancelSwipe);
   document.body.classList.remove("mobile-nav-open");
 });
+const navBackdropClose = useBackdropClose(closeMenu);
 </script>
 
 <style scoped>

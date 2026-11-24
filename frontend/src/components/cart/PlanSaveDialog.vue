@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="modal-mask is-raised">
+    <div class="modal-mask is-raised" v-on="backdropClose">
       <div ref="panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="cart-save-title" tabindex="-1">
         <div class="modal-head">
           <h3 id="cart-save-title">保存方案</h3>
@@ -46,6 +46,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { X, Cloud, HardDrive } from '@lucide/vue'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 
 const props = defineProps({
@@ -63,6 +64,10 @@ useModalFocus(ref(true), panel, { initialFocus: () => nameInput.value, onEscape:
 
 const draftName = ref(props.name)
 watch(() => props.name, (v) => { draftName.value = v })
+const backdropClose = useBackdropClose(() => emit('close'), {
+  dirty: () => draftName.value !== props.name,
+  busy: () => props.saving,
+})
 
 // overwrite：true=覆盖当前方案（PUT）；false=另存为新方案（POST）
 function submitSave(overwrite) {

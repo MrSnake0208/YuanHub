@@ -60,7 +60,7 @@
       <pre tabindex="0">{{ manifestText }}</pre>
     </details>
     <Teleport to="body">
-      <div v-if="zoom" class="diagnostic-mask diagnostic-zoom-mask">
+      <div v-if="zoom" class="diagnostic-mask diagnostic-zoom-mask" v-on="backdropClose">
         <section ref="zoomPanel" class="diagnostic-zoom" role="dialog" aria-modal="true" :aria-label="zoom.label" tabindex="-1" @keydown="onZoomArrow">
           <header><h3>{{ zoom.label }}</h3><button ref="zoomClose" type="button" @click="zoom = null">关闭大图</button></header>
           <p v-if="zoomImages.length > 1 && zoomIndex >= 0" class="diagnostic-muted" role="status">{{ zoomIndex + 1 }} / {{ zoomImages.length }} · ← / → 切换图片</p>
@@ -73,6 +73,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { copyText } from '../../utils/copyText.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getDiagnosticEvent, getDiagnosticMedia } from '@/api/maayuanDiagnostics.js'
@@ -209,6 +210,7 @@ async function copyManifest() {
 watch(() => props.eventId, load, { immediate: true })
 watch(() => [props.issue.subjectKind, props.issue.subject], () => { showOtherImages.value = false; zoom.value = null })
 onBeforeUnmount(() => { generation++; revokeUrls() })
+const backdropClose = useBackdropClose(() => { zoom.value = null })
 </script>
 
 <style scoped>

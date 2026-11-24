@@ -3,7 +3,7 @@
     <Transition name="beta-community">
       <div
         v-if="betaCommunity.visible"
-        class="community-mask"
+        class="community-mask" v-on="backdropClose"
         role="presentation"
       >
         <section
@@ -80,6 +80,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, ref, watch } from 'vue'
 import { Copy, MessageSquareText, UsersRound, X } from '@lucide/vue'
 import { BETA_COMMUNITY, betaCommunity } from '@/store/betaCommunity.js'
@@ -126,6 +127,7 @@ useModalFocus(() => betaCommunity.visible, dialogEl, {
   initialFocus: () => primaryButton.value,
   onEscape: close
 })
+const backdropClose = useBackdropClose(close)
 </script>
 
 <style scoped>

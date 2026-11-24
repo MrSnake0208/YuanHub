@@ -1905,18 +1905,15 @@ describe('奖励补录工作台弹层', () => {
     expect(document.activeElement).toBe(trigger.element)
   })
 
-  it('点击遮罩保持普通状态工作台，关闭按钮仍可退出', async () => {
+  it('未修改时点击遮罩退出工作台', async () => {
     const wrapper = mountWorkspace()
     await button(wrapper, '导入本地报告').trigger('click')
     await flushPromises()
 
     const mask = document.body.querySelector('.reward-dialog-mask')
-    mask.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    for (const type of ['pointerdown', 'pointerup', 'click']) mask.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
     await flushPromises()
 
-    expect(document.body.querySelector('#reward-entry-panel')).not.toBeNull()
-    document.body.querySelector('.close-button').click()
-    await flushPromises()
     expect(document.body.querySelector('#reward-entry-panel')).toBeNull()
   })
 
@@ -1937,7 +1934,8 @@ describe('奖励补录工作台弹层', () => {
     expect(document.body.querySelector('#reward-entry-panel')).not.toBeNull()
     expect(document.activeElement?.id).toBe('reward-dialog-lock-status')
 
-    document.body.querySelector('.reward-dialog-mask').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    const mask = document.body.querySelector('.reward-dialog-mask')
+    for (const type of ['pointerdown', 'pointerup', 'click']) mask.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
     await flushPromises()
     expect(document.body.querySelector('#reward-entry-panel')).not.toBeNull()
 

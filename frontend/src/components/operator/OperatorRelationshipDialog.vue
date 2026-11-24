@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="relationship-mask" :style="viewportStyle">
+    <div class="relationship-mask" :style="viewportStyle" v-on="backdropClose">
       <form ref="panel" class="relationship-editor" :class="{ 'is-short': shortViewport }" role="dialog" aria-modal="true" aria-labelledby="relationship-title" :aria-busy="saving" tabindex="-1" @submit.prevent="$emit('save')" @focusin="revealFocusedControl">
         <header><h2 id="relationship-title">{{ name }} · 编辑进度</h2><button ref="closeButton" type="button" :disabled="saving" aria-label="关闭进度编辑" @click="close"><X :size="20" aria-hidden="true" /></button></header>
         <div class="relationship-tabs" role="group" aria-label="编辑项目">
@@ -49,6 +49,7 @@
   </Teleport>
 </template>
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { X } from '@lucide/vue'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -79,6 +80,7 @@ const previousOverflow = document.body.style.overflow
 document.body.style.overflow = 'hidden'
 onScopeDispose(() => { document.body.style.overflow = previousOverflow })
 watch(() => props.error, async message => { if (message) { await nextTick(); errorEl.value?.focus() } })
+const backdropClose = useBackdropClose(close, { busy: () => props.saving })
 </script>
 <style scoped src="./operatorRelationshipDialogShared.css"></style>
 <style scoped src="./operatorRelationshipDialogMobile.css"></style>

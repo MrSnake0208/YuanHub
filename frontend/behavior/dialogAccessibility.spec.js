@@ -173,7 +173,7 @@ describe('公共 Dialog 键盘行为', () => {
     }
   })
 
-  it('内测弹窗忽略遮罩点击，关闭按钮归还焦点', async () => {
+  it('内测弹窗点击遮罩或关闭按钮均归还焦点', async () => {
     const opener = document.createElement('button')
     document.body.append(opener)
     opener.focus()
@@ -186,10 +186,8 @@ describe('公共 Dialog 键盘行为', () => {
 
     betaCommunity.open()
     await flushPromises()
-    document.body.querySelector('.community-mask').click()
-    await flushPromises()
-    expect(betaCommunity.visible).toBe(true)
-    document.body.querySelector('.community-close').click()
+    const mask = document.body.querySelector('.community-mask')
+    for (const type of ['pointerdown', 'pointerup', 'click']) mask.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
     await flushPromises()
     expect(betaCommunity.visible).toBe(false)
     expect(document.activeElement).toBe(opener)
@@ -212,16 +210,23 @@ describe('公共 Dialog 键盘行为', () => {
     expect(await result).toEqual(mode === 'prompt' ? '未保存名称' : mode === 'choose' ? { value: 'continue', checked: false } : true)
   })
 
-  it.each([false, true])('库存快捷弹窗忽略遮罩，保留输入与处理中关闭限制：locked=%s', async locked => {
+  it.each([false, true])('库存快捷弹窗点遮罩保留草稿，处理中不弹确认：locked=%s', async locked => {
     const wrapper = mount(InventoryQuickDialog, {
-      attachTo: document.body, props: { open: true, title: '编辑奖励', locked }, slots: { default: '<input aria-label="奖励数量" />' }
+      attachTo: document.body, props: { open: true, title: '编辑奖励', locked, backdropDirty: true }, slots: { default: '<input aria-label="奖励数量" />' }
     })
     mounted.push(wrapper)
     await flushPromises()
     const input = new DOMWrapper(document.body.querySelector('[aria-label="奖励数量"]'))
     await input.setValue('123')
-    document.body.querySelector('.quick-dialog-mask').click()
+    const mask = document.body.querySelector('.quick-dialog-mask')
+    for (const type of ['pointerdown', 'pointerup', 'click']) mask.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 }))
     await flushPromises()
+    expect(dialog._state.visible).toBe(!locked)
+    if (!locked) {
+      dialog._cancel()
+      await flushPromises()
+      input.element.focus()
+    }
     expect(wrapper.emitted('close')).toBeUndefined()
     expect(input.element.value).toBe('123')
     trigger('Escape')

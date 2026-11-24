@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="!selected" class="modal-mask is-raised">
+    <div v-if="!selected" class="modal-mask is-raised" v-on="backdropClose">
       <section ref="panel" class="practice-panel" role="dialog" aria-modal="true" aria-labelledby="practice-title" tabindex="-1">
         <header><div><h2 id="practice-title">练习 · 不会保存到你的账号</h2><p>这是临时示例。先点下面示例卡池的「记一笔」，再按提示操作。</p></div><button type="button" @click="$emit('close')">关闭练习</button></header>
         <RecruitmentTimeline :pools="[pool]" :catalog="catalog" :agents="agents" :pool-summaries="summaries" guide-active @select="selected = true" />
@@ -10,6 +10,7 @@
   <PoolEditor :open="selected" :pool="pool" :catalog="catalog" :agents="agents" :pool-summary="summaries[pool.pool_id]" :records="records" :records-revision="revision" can-record guided practice :practice-result="result" :read-only="result" @save="showResult" @close="$emit('close')" />
 </template>
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, ref } from 'vue'
 import RecruitmentTimeline from './RecruitmentTimeline.vue'
 import PoolEditor from './PoolEditor.vue'
@@ -28,6 +29,7 @@ function showResult(payload) {
   result.value = true
 }
 useModalFocus(computed(() => !selected.value), panel, { initialFocus: () => panel.value?.querySelector('.entry-label'), onEscape: () => emit('close') })
+const backdropClose = useBackdropClose(() => emit('close'))
 </script>
 <style scoped>
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */

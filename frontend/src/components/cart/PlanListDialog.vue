@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="modal-mask is-raised">
+    <div class="modal-mask is-raised" v-on="backdropClose">
       <div ref="panel" class="modal plan-modal" role="dialog" aria-modal="true" aria-labelledby="cart-plans-title" tabindex="-1">
         <div class="modal-head">
           <h3 id="cart-plans-title">我的方案</h3>
@@ -85,6 +85,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { X, Cloud, HardDrive, LogIn, Loader2, Pencil, Trash2, Check } from '@lucide/vue'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { formatMoney } from '../../utils/ledgerPricing.js'
 
@@ -93,6 +94,7 @@ const props = defineProps({
   guestPlans: { type: Array, default: () => [] },
   loggedIn: { type: Boolean, default: false },
   loading: { type: Boolean, default: false },
+  writing: Boolean,
   accountId: { type: String, default: '' }
 })
 
@@ -115,10 +117,15 @@ useModalFocus(ref(true), panel, { initialFocus: () => closeButton.value, onEscap
 // ---- 行内重命名 ----
 const renamingId = ref(null)
 const renameDraft = ref('')
+let initialName = ''
+const backdropClose = useBackdropClose(() => emit('close'), {
+  dirty: () => renamingId.value !== null && renameDraft.value !== initialName,
+  busy: () => props.writing,
+})
 
 function startRename(p) {
   renamingId.value = p.id
-  renameDraft.value = p.name
+  renameDraft.value = initialName = p.name
 }
 function cancelRename() {
   renamingId.value = null

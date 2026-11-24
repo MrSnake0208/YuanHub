@@ -1,5 +1,5 @@
 <template>
-  <DataExchangeDialog :open="open" v-model:tab="tab" :account-name="accountName" :game="game" :busy="busy" @update:open="emit('update:open', $event)">
+  <DataExchangeDialog :open="open" v-model:tab="tab" :account-name="accountName" :game="game" :busy="busy" :backdrop-dirty="!!filename && !success" @update:open="emit('update:open', $event)">
     <template #import>
       <input ref="fileInput" type="file" hidden accept=".json,application/json" :disabled="busy" @change="readFile">
       <BackupImportPanel feature="羁绊" :account-name="accountName" :filename="filename"

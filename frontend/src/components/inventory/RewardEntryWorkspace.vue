@@ -86,7 +86,7 @@
 
     <Teleport v-if="!compactDaily" to="body">
       <Transition name="reward-dialog">
-        <div v-if="mode" class="reward-dialog-mask" :class="{ 'is-short-viewport': shortViewport, 'compact-manual': ledgerMode }" :style="viewportStyle" role="presentation">
+        <div v-if="mode" class="reward-dialog-mask" :class="{ 'is-short-viewport': shortViewport, 'compact-manual': ledgerMode }" :style="viewportStyle" role="presentation" v-on="backdropClose">
           <section
             id="reward-entry-panel"
             ref="dialogEl"
@@ -360,6 +360,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { createUuid } from '../../utils/createUuid.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
@@ -974,12 +975,27 @@ async function requestClose() {
   if (!locked.value) {
     const account = props.accountId
     if (props.beforeClose && !(await props.beforeClose())) return
-    if (!locked.value && props.accountId === account) close()
+    if (!locked.value && props.accountId === account) {
+      close()
+      return true
+    }
     return
   }
   await nextTick()
   lockNotice.value?.focus({ preventScroll: true })
 }
+const backdropDraft = computed(() => {
+  if (result.value) return false
+  if (mode.value === 'report') return !!reportText.value
+  return mode.value === 'manual' && JSON.stringify(manual.value) !== (dailyMode.value ? dailyDraftBaseline : switchDraftBaseline)
+})
+const backdropClose = useBackdropClose(async () => {
+  const currentMode = mode.value
+  const discard = backdropDraft.value
+  if (!await requestClose() || !discard || mode.value) return
+  if (currentMode === 'manual') resetManual()
+  else { reportText.value = ''; fileName.value = ''; showPaste.value = false }
+}, { dirty: backdropDraft, busy: () => locked.value || readingFile.value || ledgerConfirmation.value })
 function clearPreview() {
   ++previewSeq
   rows.value = []; previewed.value = false; result.value = null; error.value = ''; expandedRows.value.clear()

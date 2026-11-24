@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="box-viewer-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle">
+    <div v-if="open" class="box-viewer-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle" v-on="backdropClose">
       <section id="operator-box-viewer" ref="panel" class="box-viewer-dialog" :class="{ 'has-results': status !== 'input' }"
         role="dialog" aria-modal="true" aria-labelledby="box-viewer-title" tabindex="-1" @focusin="revealFocusedControl">
         <header class="box-viewer-header">
@@ -15,6 +15,7 @@
   </Teleport>
 </template>
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { ref, watch } from 'vue'
 import { X } from '@lucide/vue'
 import OperatorShareContent from './OperatorShareContent.vue'
@@ -53,6 +54,7 @@ watch(open, (visible, _, onCleanup) => {
     window.scrollTo(x, y)
   })
 }, { immediate: true, flush: 'post' })
+const backdropClose = useBackdropClose(close)
 </script>
 <style scoped>
 .box-viewer-mask { position: fixed; inset: 0; z-index: var(--z-overlay-panel); display: grid; place-items: center; box-sizing: border-box; padding: 0; background: var(--theme-overlay, rgba(73, 59, 44, .5)); }

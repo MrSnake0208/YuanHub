@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="items.length || info" class="modal-mask is-raised recognition-example-mask">
+    <div v-if="items.length || info" class="modal-mask is-raised recognition-example-mask" v-on="backdropClose">
       <section ref="panel" class="recognition-example-panel" :class="{ 'is-info': info }" role="dialog" aria-modal="true" aria-labelledby="recognition-example-title" tabindex="-1">
         <header>
           <h2 id="recognition-example-title">{{ info?.title || current.title }}</h2>
@@ -26,6 +26,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { X } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -36,6 +37,7 @@ const current = computed(() => props.items[index.value] || {})
 watch(() => props.items, () => { index.value = 0 })
 watch(() => current.value.src, () => { failed.value = false })
 useModalFocus(computed(() => props.items.length > 0 || Boolean(props.info)), panel, { initialFocus: () => closeButton.value, onEscape: () => emit('close') })
+const backdropClose = useBackdropClose(() => emit('close'))
 </script>
 
 <style scoped>

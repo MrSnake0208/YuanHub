@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="entry" class="disc-target-mask">
+    <div v-if="entry" class="disc-target-mask" v-on="backdropClose">
       <section ref="panel" class="disc-target-modal" role="dialog" aria-modal="true" aria-labelledby="disc-target-title" tabindex="-1">
         <header>
           <h3 id="disc-target-title">{{ entry.name }} · 命盘目标</h3>
@@ -27,6 +27,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, ref, watch } from 'vue'
 import { ChevronRight, CircleCheck, RefreshCw, X } from '@lucide/vue'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -47,6 +48,7 @@ watch(visible, (open, _, onCleanup) => {
   document.body.style.overflow = 'hidden'
   onCleanup(() => { document.body.style.overflow = previousOverflow })
 }, { immediate: true })
+const backdropClose = useBackdropClose(() => emit('close'))
 </script>
 
 <style scoped>

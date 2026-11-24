@@ -191,7 +191,7 @@
             @share-change="operatorShare = $event"
           />
 
-          <DataExchangeDialog v-model:open="showArchive" v-model:tab="operatorExchangeTab" :account-name="currentAccountName" :game="gameFilter" :busy="importing || exporting" :before-close="beforeCloseOperatorExchange" @close="discardOperatorImport">
+          <DataExchangeDialog v-model:open="showArchive" v-model:tab="operatorExchangeTab" :account-name="currentAccountName" :game="gameFilter" :busy="importing || exporting" :backdrop-busy="!!backupImportRetry && !importError" :before-close="beforeCloseOperatorExchange" @close="discardOperatorImport">
             <template #import><div ref="backupImportTarget"></div></template>
             <template #import-footer>
               <button v-if="organizationImportPreview && !organizationImportMessage" class="btn primary" type="button" :disabled="importing || !organizationReady || organizationData.revision !== organizationImportPreview.revision" @click="commitOrganizationImport">{{ importing ? '恢复中…' : '确认导入' }}</button>
@@ -2386,7 +2386,7 @@
       <!-- 单个密探编辑弹窗 -->
       <div
         v-if="editing"
-        class="editor-mask"
+        class="editor-mask" v-on="backdropClose"
         :class="{ 'is-short-viewport': editorShortViewport && !editorColumns }"
         :style="editorViewportStyle"
         @keydown.esc="closeEditor"
@@ -3082,6 +3082,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js';
 import { downloadJson } from '../../utils/downloadFile.js';
 import { hasPendingBackupRestore, usePendingBackupRestore } from '../../utils/pendingBackupRestore.js';
 import { backupDownloadNotice, backupFilename, FULL_BACKUP_MAX_BYTES, unwrapFullBackup } from '../../utils/backupFile.js';
@@ -9970,6 +9971,7 @@ onBeforeUnmount(function () {
   if (bodyLockedByEditor)
     document.body.style.overflow = bodyOverflowBeforeEditor;
 });
+const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 </script>
 
 <style scoped>

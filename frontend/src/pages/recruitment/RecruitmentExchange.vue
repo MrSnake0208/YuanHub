@@ -1,5 +1,6 @@
 <template>
-  <DataExchangeDialog :open="open" v-model:tab="tab" :account-name="accountName" :game="game" :busy="loading || committing || exporting" :before-close="closeDialog" @update:open="emit('update:open', $event)">
+  <DataExchangeDialog :open="open" v-model:tab="tab" :account-name="accountName" :game="game" :busy="loading || committing || exporting" :before-close="closeDialog"
+    :backdrop-dirty="!!(pastedText || filename)" :backdrop-busy="readingFile !== null || !!submittedIntent" :confirm-backdrop-discard="confirmBackdropDiscard" @update:open="emit('update:open', $event)">
     <template #import>
       <input ref="fileInput" class="file-input" type="file" aria-label="选择招募记录 JSON" accept=".json,application/json"
         :disabled="!canImport || loading || committing || !!submittedIntent" @change="selectFile">
@@ -82,6 +83,7 @@ import { commitRecruitmentImport, exportRecruitment, previewRecruitmentImport, g
 import { getOperatorCatalog } from '../../api/operator.js'
 import { RECORD_IMPORT_SCHEMA, recruitmentImportGuide } from './recruitmentImportGuide.js'
 import { usePendingBackupRestore } from '../../utils/pendingBackupRestore.js'
+import { dialog } from '../../utils/dialog.js'
 import { downloadFile, MAX_IMPORT_BYTES, recruitmentCsv } from './rules.js'
 import { backupDownloadNotice, backupFilename, unwrapFullBackup } from '../../utils/backupFile.js'
 import BackupExportPanel from '../../components/BackupExportPanel.vue'
@@ -91,6 +93,7 @@ import BackupImportDetails from '../../components/BackupImportDetails.vue'
 const props = defineProps({ open: Boolean, accountId: String, accountName: String, identity: String, revision: Number, game: String, readOnly: Boolean, busy: Boolean, contextVersion: Number, requestVersion: Number })
 const emit = defineEmits(['committed', 'busy', 'update:open'])
 const documentData = ref(null), filename = ref(''), preview = ref(null), previewPage = ref(0), loading = ref(false), exporting = ref(false), committing = ref(false), error = ref(''), notice = ref(''), fileInput = ref(null), errorPanel = ref(null), expired = ref(false)
+const readingFile = ref(null)
 const pasteMode = ref(false), pastedText = ref(''), pasteInput = ref(null)
 const tab = ref('import'), exportNotice = ref(''), importContent = ref(null), importButton = ref(null), success = ref(null)
 const importSources = [
@@ -106,6 +109,24 @@ watch(() => props.open, open => {
 function closeDialog() {
   if (loading.value || committing.value || exporting.value) return false
   if (!submittedIntent.value) { clearPreview(); loading.value = false }
+  return true
+}
+async function confirmBackdropDiscard() {
+  const token = capture()
+  const discard = await dialog.confirm({
+    title: '放弃未保存修改？',
+    message: '关闭后需要重新选择文件或粘贴内容。',
+    type: 'danger',
+    confirmText: '放弃修改',
+    cancelText: '继续编辑',
+  })
+  if (!discard || !matches(token) || !props.open || readingFile.value !== null || loading.value || committing.value || exporting.value || submittedIntent.value) return false
+  pasteMode.value = false
+  pastedText.value = ''
+  documentData.value = null
+  filename.value = ''
+  error.value = ''
+  notice.value = ''
   return true
 }
 function openPaste() {
@@ -169,6 +190,7 @@ const matches = token => sameOwner(token) && token.generation === generation
 function clearPreview() { generation++; preview.value = null; binding = null; requestId = ''; expired.value = false; previewPage.value = 0; clearTimeout(expiryTimer) }
 watch([() => props.identity, () => props.accountId, () => props.contextVersion, () => props.game], () => {
   exportNotice.value = ''
+  readingFile.value = null
   emit('update:open', false); success.value = null; pasteMode.value = false; pastedText.value = ''; clearPreview(); submittedIntent.value = null; documentData.value = null; filename.value = ''; error.value = ''; notice.value = ''; loading.value = false; committing.value = false; exporting.value = false; options.state_strategy = 'keep_current'; options.confirm_count_change = false
   if (fileInput.value) fileInput.value.value = ''
 })
@@ -191,6 +213,7 @@ async function readBackupFile(input) {
   const token = capture()
   if (!input || !canImport.value) return
   filename.value = input.name
+  readingFile.value = token.generation
   try {
     const file = await unwrapFullBackup(input, 'recruitment')
     if (!matches(token)) return
@@ -200,6 +223,7 @@ async function readBackupFile(input) {
     pastedText.value = ''; pasteMode.value = false
     await readImport(text, file.name, token)
   } catch (failure) { if (matches(token)) await showError(failure.message || '无法读取此备份') }
+  finally { if (readingFile.value === token.generation) readingFile.value = null }
 }
 usePendingBackupRestore(['recruitment'], () => canImport.value && !loading.value && !exporting.value && !committing.value && !submittedIntent.value, async ({ file }, confirmOpened) => {
   await openImport()

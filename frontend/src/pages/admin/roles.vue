@@ -47,7 +47,7 @@
       </section>
 
       <Teleport to="body">
-        <div v-if="editor" class="modal-layer" role="presentation">
+        <div v-if="editor" class="modal-layer" role="presentation" v-on="backdropClose">
           <section class="role-modal" role="dialog" aria-modal="true" aria-labelledby="role-editor-title">
             <header class="modal-head">
               <div><span class="eyebrow">ROLE BINDING</span><h2 id="role-editor-title">{{ editor.isNew ? '新增角色绑定' : '编辑管理员角色' }}</h2></div>
@@ -91,6 +91,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Pencil, Plus, RefreshCw, Save, Search, X, ArrowLeft } from '@lucide/vue'
 import { useRouter } from 'vue-router'
@@ -110,6 +111,15 @@ const filter = ref('')
 const editor = ref(null)
 const editorError = ref('')
 const saving = ref(false)
+const backdropClose = useBackdropClose(closeEditor, {
+  dirty: () => {
+    const current = editor.value
+    return !!current && (current.isNew && !!current.userId ||
+      current.roles.length !== current.originalRoles.length ||
+      current.roles.some(role => !current.originalRoles.includes(role)))
+  },
+  busy: saving,
+})
 const candidateQuery = ref('')
 const candidates = ref([])
 const candidateLoading = ref(false)

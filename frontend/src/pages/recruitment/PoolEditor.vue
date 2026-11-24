@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open && pool" class="modal-mask">
+    <div v-if="open && pool" class="modal-mask" v-on="backdropClose">
       <section ref="panel" class="pool-editor" :class="{ 'is-dragging': dragging, 'is-header-compact': headerScrolled && !progressExpanded && !screenshotMode, 'is-progress-expanded': progressExpanded, 'is-screenshot': screenshotMode, 'is-choosing-agent': choosingAgent }" :data-practice="practice || undefined" role="dialog" aria-modal="true" :aria-labelledby="editorId + '-title'" tabindex="-1">
         <header class="editor-header">
           <div class="editor-title">
@@ -407,6 +407,7 @@
 </template>
 
 <script setup>
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { recordBarClass, recordSpanWidth } from './recruitmentRecordPresentation.js'
 import { TUTORIALS_ENABLED } from "../../config/features.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
@@ -1155,6 +1156,7 @@ async function submit() {
     emit('save', { requestId, revision: props.recordsRevision, operation: 'pool_records_save', data: { pool_id: props.pool.pool_id, entries, deleted_event_ids: deletedIds.value.slice(), remaining_pulls: remaining.value === '' ? null : Number(remaining.value), ...(wishesChanged.value ? { wish_agent_ids: wishAgentIds.value.slice() } : {}), ...(cumulativeChoiceChanged.value ? { cumulative_choice_agent_ids: cumulativeChoiceAgentIds.value.slice() } : {}), ...(orderChanged.value ? { ordered_event_ids: orderIds.value.slice() } : {}) } })
   } catch (err) { error.value = err.message; await nextTick(); focusInBody(errorSummary.value) }
 }
+const backdropClose = useBackdropClose(close, { busy: () => props.busy || screenshotMode.value || guideVisible.value || guidePicker.value })
 </script>
 
 <style scoped src="./recruitmentRecordColors.css"></style>
