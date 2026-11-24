@@ -61,6 +61,10 @@ body::before{
   background-image:url(/maayuan/maayuan-pattern.webp);opacity:.12;
   background-position:0 0;background-repeat:repeat;background-size:2400px 2400px;
 }
+/* 手机屏幕较窄，隐藏鸟纹以免从 Tab 栏和筛选栏之间透出，干扰阅读。 */
+@media (max-width: 767px){
+  body::before{display:none}
+}
 ::selection{background:var(--yellow);color:var(--ink)}
 
 /* iOS WebKit 小字号输入会触发聚焦缩放；important 防止 scoped/font 简写覆盖安全下限。 */
@@ -379,7 +383,6 @@ main,.wrap,.hero-stats>div,.work>*{min-width:0}
 }
 
 @media (max-width:767px){
-  body::before{background-size:1600px 1600px}
   .wrap{width:100%;max-width:none;padding-inline:16px}
   .hero{padding-top:28px;border-radius:0 0 24px 24px}
   .hero::after{right:-24px;top:-64px;font-size:180px}
