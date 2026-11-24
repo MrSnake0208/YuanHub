@@ -263,6 +263,7 @@
 @media (min-width: 768px) { .backpack.catalog-portrait-grid { margin-inline: -17px; padding: 16px; } }
 @media (max-width: 767px) {
   .backpack.catalog-portrait-grid { margin-top: 10px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .catalog-portrait-grid .slot.is-missing .slot-ic { border: 1px solid var(--line); }
   .catalog-portrait-grid .slot-name { margin-top: 6px; min-height: 1.45em; }
   .catalog-portrait-grid .slot-count { left: 3px; bottom: 3px; padding: 3px 4px; font-size: 11px; }
   /* 手机端点整张头像进入编辑：按钮本身铺满头像，铅笔只作提示。不要改回零尺寸按钮加伪元素，部分手机浏览器点不到。 */

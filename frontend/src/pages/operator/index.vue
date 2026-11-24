@@ -1032,6 +1032,17 @@
                             aria-hidden="true"
                           />
                         </button>
+                        <button
+                          v-if="ledgerCardIsV3 && auth.isLoggedIn"
+                          class="ledger-mobile-pin touch-target"
+                          type="button"
+                          :aria-label="organizationRanks.pins.has(e.id) ? '取消置顶' : '置顶'"
+                          :aria-pressed="organizationRanks.pins.has(e.id)"
+                          :disabled="!organizationReady"
+                          @click="toggleOperatorPin(e.id)"
+                        >
+                          <Pin :size="18" aria-hidden="true" />
+                        </button>
                       </OperatorAvatar>
                       <h3
                         :class="{
@@ -3062,6 +3073,7 @@ import {
   ListChecks,
   Image as ImageIcon,
   Pencil,
+  Pin,
   RotateCcw,
   Save,
   Share2,
