@@ -1,3 +1,12 @@
+@media (max-width: 767px) {
+  .date-tab { border: 0; border-radius: 8px; }
+  .date-tab:hover:not(:disabled):not(.selected) { background: transparent; }
+  .date-tab.selected, .date-tab.selected:hover {
+    background: color-mix(in srgb, var(--yellow) 55%, var(--surface));
+    box-shadow: none;
+  }
+}
+
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (max-width: 640px) {
 .date-caption { margin: 4px 0 8px; font-size: 12px; line-height: 1.6; }

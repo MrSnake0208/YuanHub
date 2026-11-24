@@ -609,8 +609,9 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
     font-weight: 600;
   }
   .reserve-plan-toolbar > button { justify-self: start; }
-  .reserve-workspace .reserve-plan-toolbar .reserve-primary { justify-self: end; background: var(--tea); color: var(--cream); }
-  :root[data-theme="dark"] .reserve-workspace .reserve-plan-toolbar .reserve-primary { color: var(--on-strong); }
+  .reserve-workspace .reserve-plan-toolbar .reserve-primary { justify-self: end; }
+  .reserve-workspace .reserve-save .reserve-primary { background: var(--tea); color: var(--cream); }
+  :root[data-theme="dark"] .reserve-workspace .reserve-save .reserve-primary { color: var(--on-strong); }
 
   .reserve-targets { padding: 0; border: 0; background: transparent; }
   .reserve-targets .reserve-section-heading h4 { font: 700 17px/1.4 var(--font-s); }
@@ -623,6 +624,11 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   .reserve-demand { padding: 14px; border-color: var(--line); border-radius: 12px; background: var(--surface); }
   .reserve-fields { padding: 0; background: transparent; }
   .reserve-field :deep(.planner-select-trigger), .reserve-field input { min-height: 36px; }
+  .reserve-totals { --reserve-line: var(--line); padding: 14px; gap: 12px; }
+  .reserve-training-summary > div { padding: 8px 4px; text-align: center; }
+  .reserve-training-summary dd:not(.reserve-stats-note) { font-size: 20px; }
+  .reserve-training-table .reserve-tag { padding: 0; border-radius: 0; background: transparent; }
+  .reserve-training-table .reserve-tags { column-gap: 8px; }
   .reserve-workspace .reserve-add-target {
     width: auto;
     height: 36px;

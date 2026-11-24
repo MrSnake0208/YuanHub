@@ -271,22 +271,24 @@
                   <span v-if="!currentDay.planned.spends.length" class="flow-empty">暂无体力支出</span>
                 </div>
               </div>
-              <div class="flow-section gain-flow">
+              <div class="flow-section gain-flow" :class="{ 'has-gains': currentDay.planned.gains.length }">
                 <div class="flow-heading"><span>体力来源</span></div>
-                <div v-if="actionDayGains.length" class="channel-chips action-gains">
-                  <span v-for="gain in actionDayGains" :key="gain.id" class="channel-chip" :class="gain.colorKey" :style="channelStyle(gain.colorKey)">
-                    <span class="channel-dot" aria-hidden="true"></span><span>{{ gain.label }}</span>
-                    <small v-if="gain.kind === 'count'">×{{ formatStamina(gain.value) }}</small><strong>+{{ formatStamina(energyFromGain(gain)) }}</strong>
-                  </span>
-                </div>
-                <button v-if="routineDayGains.length" class="routine-gains-toggle" type="button" :aria-expanded="routineGainsOpen" aria-controls="planner-routine-gains" @click="routineGainsOpen = !routineGainsOpen">
-                  <span>固定来源 · {{ routineDayGains.length }} 项</span><strong>+{{ formatStamina(routineDayGains.reduce((total, gain) => total + energyFromGain(gain), 0)) }}</strong>
+                <button v-if="currentDay.planned.gains.length" class="routine-gains-toggle" type="button" :aria-expanded="routineGainsOpen" aria-controls="planner-day-gains" @click="routineGainsOpen = !routineGainsOpen">
+                  <span>体力来源</span><strong>+{{ formatStamina(todayTotals.gains) }}</strong>
                   <ChevronDown :size="16" :class="{ expanded: routineGainsOpen }" aria-hidden="true" />
                 </button>
-                <div v-if="routineDayGains.length" id="planner-routine-gains" class="channel-chips routine-gains" :class="{ expanded: routineGainsOpen }">
-                  <span v-for="gain in routineDayGains" :key="gain.id" class="channel-chip" :class="gain.colorKey" :style="channelStyle(gain.colorKey)">
-                    <span class="channel-dot" aria-hidden="true"></span><span>{{ gain.label }}</span><strong>+{{ formatStamina(energyFromGain(gain)) }}</strong>
-                  </span>
+                <div id="planner-day-gains" class="day-gains" :class="{ expanded: routineGainsOpen }">
+                  <div v-if="actionDayGains.length" class="channel-chips action-gains">
+                    <span v-for="gain in actionDayGains" :key="gain.id" class="channel-chip" :class="gain.colorKey" :style="channelStyle(gain.colorKey)">
+                      <span class="channel-dot" aria-hidden="true"></span><span>{{ gain.label }}</span>
+                      <small v-if="gain.kind === 'count'">×{{ formatStamina(gain.value) }}</small><strong>+{{ formatStamina(energyFromGain(gain)) }}</strong>
+                    </span>
+                  </div>
+                  <div v-if="routineDayGains.length" class="channel-chips routine-gains">
+                    <span v-for="gain in routineDayGains" :key="gain.id" class="channel-chip" :class="gain.colorKey" :style="channelStyle(gain.colorKey)">
+                      <span class="channel-dot" aria-hidden="true"></span><span>{{ gain.label }}</span><strong>+{{ formatStamina(energyFromGain(gain)) }}</strong>
+                    </span>
+                  </div>
                 </div>
                 <span v-if="!currentDay.planned.gains.length" class="flow-empty">暂无体力来源</span>
               </div>
@@ -2463,15 +2465,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .edit-roster-item > :deep(.operator-avatar) { border-radius: 8px; }
   .planner-sidebar .target-fields .progress-values input { border: 1px solid var(--planner-line); border-radius: 6px; background: var(--surface); }
 }
-@media (max-width: 640px) {
-  .day-plan .flow-heading { color: var(--theme-strong-text, var(--tea)); }
-  .day-plan .spend-chips .channel-chip { border: 1px solid var(--planner-line); border-left: 3px solid var(--channel); border-radius: 7px; background: var(--surface); }
-  .day-plan .spend-chips .spend-name b { color: var(--ink); }
-  .day-plan .spend-chips .spend-stage { background: color-mix(in srgb, var(--channel) 10%, var(--surface)); }
-  .routine-gains-toggle { border: 0; background: transparent; color: var(--ink-60); cursor: pointer; }
-  .routine-gains-toggle strong { color: var(--theme-strong-text, var(--tea)); }
-
-}
+.day-gains { display: contents; }
 
 </style>
 <style scoped src="./operatorGrowthTrackerDesktop.css"></style>
