@@ -65,6 +65,12 @@
 @media (min-width: 768px) {
   .battle-tool .battle-clear-draft { font-size: 14px; }
   .battle-undo-toast { left: 50%; transform: translateX(-50%); bottom: 24px; width: min(360px, calc(100vw - 48px)); }
+  .battle-huaji-part + .battle-huaji-part::before { content: ' · '; }
+}
+@media (min-width: 1200px) {
+  /* 横向静态位置由主内容区的 flex 容器居中，纵向仍固定在窗口底部。 */
+  .battle-undo-anchor { display: flex; justify-content: center; }
+  .battle-undo-toast { left: auto; transform: none; }
 }
 .battle-workspace, .battle-team-editor, .battle-recorder { min-width: 0; }
 .battle-table-scroll { max-width: 100%; overflow: auto; border: 1px solid var(--battle-border); border-radius: 8px; }
@@ -376,6 +382,10 @@
 .battle-external-round .battle-step-tools { flex-wrap: wrap; }
 
 @media (min-width: 768px) and (max-width: 1199px) {
+  .battle-document { display: flex; flex-direction: column; }
+  .battle-meta { order: 1; margin-top: 20px; padding-top: 0; }
+  .battle-common-note { order: 1; margin-bottom: 0; }
+  .battle-local-note { order: 2; }
   .battle-team-matrix, .battle-action-matrix { min-width: 0; }
   .battle-tool .battle-team-matrix .battle-member-button { flex-direction: column; gap: 6px; text-align: center; }
   .battle-team-matrix input:not([type=checkbox]):not([type=radio]) { min-height: var(--control-h); font-weight: 400; }

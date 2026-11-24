@@ -175,6 +175,7 @@ import { dialog } from '../../utils/dialog.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { useHorizontalOverflow } from '../../composables/useHorizontalOverflow.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
+import { modalFocusState } from '../../composables/useModalFocus.js'
 const props = defineProps({ operators: { type: Array, required: true }, catalog: { type: Array, default: () => [] }, rounds: { type: Array, required: true }, targets: { type: Array, required: true }, absentTargets: { type: Array, required: true }, exportDisabled: Boolean })
 // recording：编辑区是否展开，页面据此在手机端用回合栏替换底部生成栏。
 const emit = defineEmits(['recording', 'pick-member', 'export'])
@@ -286,15 +287,22 @@ let alive = true, opener, viewObserver, panelObserver, panelOwner, recordingScro
 function onMenuPointerdown(event) {
   if (!roundMenu.value?.contains(event.target) && !roundMenuButton.value?.contains(event.target)) roundMenuOpen.value = false
 }
-function onMenuKeydown(event) {
-  if (event.key !== 'Escape' || !roundMenuOpen.value) return
+function onRecorderKeydown(event) {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || modalFocusState.active) return
+  if (!expanded.value || !recorder.value || recorder.value.style.display === 'none') return
+  if (roundMenuOpen.value) {
+    event.preventDefault()
+    roundMenuOpen.value = false
+    roundMenuButton.value?.focus({ preventScroll: true })
+    return
+  }
+  if (event.repeat) return
   event.preventDefault()
-  roundMenuOpen.value = false
-  roundMenuButton.value?.focus({ preventScroll: true })
+  close()
 }
 onMounted(() => {
   document.addEventListener('pointerdown', onMenuPointerdown)
-  document.addEventListener('keydown', onMenuKeydown)
+  document.addEventListener('keydown', onRecorderKeydown)
   // 桌面编辑区随可见宽度贴左，不跟表格一起滑出视口。
   const el = scroller.value
   if (!el || typeof ResizeObserver !== 'function') return
@@ -302,7 +310,7 @@ onMounted(() => {
   viewObserver.observe(el)
 })
 // 草稿替换会按 revision 重建本组件，卸载时撤销录入状态，避免页面生成栏一直隐藏。
-onBeforeUnmount(() => { alive = false; clearNoteViewportListener(); document.removeEventListener('pointerdown', onMenuPointerdown); document.removeEventListener('keydown', onMenuKeydown); viewObserver?.disconnect(); panelObserver?.disconnect(); panelOwner?.style.removeProperty('--battle-panel-height'); if (expanded.value) emit('recording', false) })
+onBeforeUnmount(() => { alive = false; clearNoteViewportListener(); document.removeEventListener('pointerdown', onMenuPointerdown); document.removeEventListener('keydown', onRecorderKeydown); viewObserver?.disconnect(); panelObserver?.disconnect(); panelOwner?.style.removeProperty('--battle-panel-height'); if (expanded.value) emit('recording', false) })
 
 const targetName = index => props.targets[index] || `目标${index + 1}`
 const actorName = index => props.operators[index]?.name || `${index + 1}号位`

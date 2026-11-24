@@ -68,6 +68,7 @@
   .battle-tool .battle-matrix input:not([type=checkbox]):not([type=radio]) { padding: 8px 1px; font-size: 16px; }
   .battle-tool .battle-matrix .battle-cell-button { min-height: 40px; padding: 8px 2px; font-size: 12px; line-height: 1.5; }
   .battle-tool .battle-matrix .battle-cell-button > svg { display: none; }
+  .battle-huaji-part { display: block; text-align: center; }
   .battle-tool .battle-disc-full { display: none; }
   .battle-tool .battle-disc-short { display: block; }
   .battle-tool .battle-cell-error { margin: 0 2px 6px; font-size: 10px; }
