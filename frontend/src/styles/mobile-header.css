@@ -3,9 +3,10 @@
 @import './mobile-headerMobile.css';
 
 @media (max-width: 1199px){
+  :root{--mobile-shell-transition:.18s cubic-bezier(.25,1,.5,1)}
   .mobile-shell{
     background:var(--theme-surface, var(--cream));border-bottom:1px solid var(--line);
-    box-shadow:0 8px 24px -20px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.45);transition:transform .18s cubic-bezier(.25,1,.5,1);
+    box-shadow:0 8px 24px -20px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.45);transition:transform var(--mobile-shell-transition);
   }
 }
 

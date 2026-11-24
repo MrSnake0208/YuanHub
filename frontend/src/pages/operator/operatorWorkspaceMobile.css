@@ -4161,15 +4161,31 @@
   .roster-mobile-manage { display: grid; padding-inline-start: 18px; }
   .roster-more-divider { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 
-  .page-operator .operator-tabs.tool-workspace-tabs {
-    width: calc(100% + 32px);
-    max-width: none;
+  .operator-tabs-bar {
+    display: block;
+    position: sticky;
+    top: calc(var(--mobile-shell-follow-top, calc(72px + env(safe-area-inset-top))) - 8px);
+    z-index: var(--z-sticky);
     height: 40px;
-    gap: 22px;
     margin-inline: -16px;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    transition: top var(--mobile-shell-transition);
+  }
+  .operator-tabs-bar.is-stuck {
+    background: var(--theme-surface, var(--cream));
+    transition: top var(--mobile-shell-transition), background-color var(--mobile-shell-transition);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .operator-tabs-bar,
+    .operator-tabs-bar.is-stuck { transition: none; }
+  }
+  .page-operator .operator-tabs.tool-workspace-tabs {
+    width: 100%;
+    height: 39px;
+    gap: 22px;
     padding: 0 16px;
     border: 0;
-    border-bottom: 1px solid var(--line);
     border-radius: 0;
     background: transparent;
     overflow-x: auto;
