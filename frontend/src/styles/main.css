@@ -26,6 +26,10 @@
   --font-d:'Archivo','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
   --font-s:'Noto Serif SC','YuanHub Serif Ext','Songti SC','STSong','SimSun',serif;
   --font-b:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+  --fs-badge: 11px;
+  --fs-caption: 12px;
+  --fs-secondary: 13px;
+  --fs-body: 15px;
   --control-h-sm:32px;
   --control-h:36px;
   --control-h-lg:40px;

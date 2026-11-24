@@ -619,7 +619,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   .reserve-targets .reserve-section-heading > span { margin-inline-start: auto; }
   .reserve-workspace :is(.reserve-section-description, .reserve-plan-note, .reserve-targets .reserve-section-heading > span) {
     color: var(--ink-60);
-    font-size: 12.5px;
+    font-size: var(--fs-secondary);
   }
   .reserve-demand { padding: 14px; border-color: var(--line); border-radius: 12px; background: var(--surface); }
   .reserve-fields { padding: 0; background: transparent; }

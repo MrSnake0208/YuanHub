@@ -34,7 +34,7 @@ defineEmits(['action'])
   .is-onboarding .next-step-action { display: contents; }
   .is-onboarding .next-step-copy { flex-basis: auto; }
   .is-onboarding .next-step-message { font-weight: 700; }
-  .is-onboarding .next-step-help { margin-top: 4px; font-size: 12.5px; }
+  .is-onboarding .next-step-help { margin-top: 4px; font-size: var(--fs-secondary); }
   .is-onboarding .next-step-action button {
     order: 1;
     box-sizing: border-box;
