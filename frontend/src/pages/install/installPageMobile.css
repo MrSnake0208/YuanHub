@@ -35,7 +35,7 @@
   .hero::after{right:-26px;top:-68px;font-size:300px}
   .hero h1{font-size:64px}
 }
-.page-install { min-height: 100dvh; }
+.page-install { min-height: 100vh; min-height: 100dvh; }
 .install-hero { --wm: '桌'; }
 .install-content { display: grid; gap: 20px; padding-block: 24px calc(24px + env(safe-area-inset-bottom)); }
 .guide-card { min-width: 0; padding: clamp(18px, 4vw, 36px); }

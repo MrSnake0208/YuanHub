@@ -329,7 +329,10 @@ load(); loadHistory()
 
 <style scoped>
 .reset-mask { display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
-.reset-panel { display: flex; flex-direction: column; box-sizing: border-box; width: min(100%, 820px); max-height: calc(var(--modal-viewport-height, 100dvh) - 32px); min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px #493b2c29; }
+.reset-panel { display: flex; flex-direction: column; box-sizing: border-box; width: min(100%, 820px); max-height: calc(var(--modal-viewport-height, 100vh) - 32px); min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px #493b2c29; }
+@supports (height: 100dvh) {
+  .reset-panel { max-height: calc(var(--modal-viewport-height, 100dvh) - 32px); }
+}
 .reset-header { display: flex; align-items: flex-start; gap: 10px; padding: 20px 24px 8px; flex-shrink: 0; }
 .identity { flex: 1; min-width: 0; }
 h2 { margin: 0; font: 800 23px/1.5 var(--font-s); overflow-wrap: anywhere; }
@@ -414,7 +417,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .is-short .reset-footer { bottom: 0; }
 @media (max-width: 640px) {
   .reset-mask { padding: 0; }
-  .reset-panel { width: 100%; height: var(--modal-viewport-height, 100dvh); max-height: var(--modal-viewport-height, 100dvh); border-radius: 0; }
+  .reset-panel { width: 100%; height: var(--modal-viewport-height, 100vh); max-height: var(--modal-viewport-height, 100vh); border-radius: 0; }
+  @supports (height: 100dvh) {
+    .reset-panel { height: var(--modal-viewport-height, 100dvh); max-height: var(--modal-viewport-height, 100dvh); }
+  }
   .reset-header { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); gap: 4px; flex-wrap: wrap; }
   h2 { font-size: 19px; }
   .identity { flex-basis: calc(100% - 90px); }

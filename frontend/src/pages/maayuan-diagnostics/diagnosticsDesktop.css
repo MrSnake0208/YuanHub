@@ -3,7 +3,7 @@
   .diagnostic-content { padding-top: 24px; }
   .diagnostic-workspace { grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); }
   .diagnostic-detail-region { position: sticky; top: 16px; }
-  :global(.diagnostic-detail) { max-height: calc(100dvh - 32px); }
+  :global(.diagnostic-detail) { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
   :global(.diagnostic-detail-body) { overflow-y: auto; overscroll-behavior: contain; }
-  :global(.diagnostic-detail-footer) { max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; }
+  :global(.diagnostic-detail-footer) { max-height: 50vh; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; }
 }

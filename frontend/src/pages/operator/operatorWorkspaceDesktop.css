@@ -1994,12 +1994,14 @@
   height: min(92vh, 900px);
   height: min(92dvh, 900px);
   max-height: calc(100vh - 48px);
-  max-height: calc(var(--modal-viewport-height, 100dvh) - 48px);
   min-width: 0;
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
+}
+@supports (height: 100dvh) {
+  .editor-panel { max-height: calc(var(--modal-viewport-height, 100dvh) - 48px); }
 }
 .editor-head {
   display: grid;

@@ -2,7 +2,7 @@
   .bonds-page .wrap { padding-inline: 32px; }
   .bond-toolbar input[type=search] { min-width: 210px; }
   .bond-admin-workspace { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 20px; }
-  .bond-admin-list { max-height: 65dvh; overflow-y: auto; }
+  .bond-admin-list { max-height: 65vh; max-height: 65dvh; overflow-y: auto; }
 }
 @media (min-width: 768px) {
   .bonds-codex .compact-tool-header > .wrap { padding-inline: 32px; }

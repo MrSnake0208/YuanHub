@@ -74,7 +74,7 @@ const backdropClose = useBackdropClose(requestClose, { busy: () => props.busy ||
 
 <style scoped>
 .planner-settings-mask { position: fixed; inset: 0; z-index: var(--z-overlay-panel); display: flex; justify-content: flex-end; background: var(--theme-overlay, rgba(73, 59, 44, .38)); }
-.planner-settings-panel { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; max-height: 100dvh; background: var(--surface); color: var(--ink); box-shadow: -8px 0 32px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.12); }
+.planner-settings-panel { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; max-height: 100vh; max-height: 100dvh; background: var(--surface); color: var(--ink); box-shadow: -8px 0 32px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.12); }
 .settings-panel-heading { display: flex; align-items: flex-start; gap: 12px; padding: calc(18px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
 .settings-panel-heading > div { flex: 1; min-width: 0; }
 h3 { margin: 0; font: 800 20px/1.4 var(--font-s); }

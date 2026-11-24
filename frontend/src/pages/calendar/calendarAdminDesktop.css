@@ -10,11 +10,14 @@
 .calendar-directory-controls .calendar-fields { display: contents; }
 .calendar-directory-controls .calendar-form > .calendar-actions { align-self: end; }
 .calendar-catalog-workspace {
-  --calendar-catalog-height: max(320px, calc(100dvh - 400px));
+  --calendar-catalog-height: max(320px, calc(100vh - 400px));
   display: grid;
   grid-template-columns: clamp(300px, 28vw, 380px) minmax(0, 1fr);
   align-items: start;
   gap: 16px;
+}
+@supports (height: 100dvh) {
+  .calendar-catalog-workspace { --calendar-catalog-height: max(320px, calc(100dvh - 400px)); }
 }
 .calendar-catalog-workspace > :is(.calendar-catalog-list, .calendar-catalog-editor, .calendar-catalog-empty) {
   position: sticky;

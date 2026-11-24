@@ -1,6 +1,6 @@
 /* 宽屏列表与编辑器各自滚动，操作栏留在面板内。 */
 @media (min-width: 1200px) {
-  .operator-main { margin-left: 292px; min-height: 100dvh; min-width: 0 }
+  .operator-main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0 }
   .wrap { max-width: 1640px; margin: 0 auto; padding: 0 24px; min-width: 0 }
   .catalog-content { padding-top: 12px }
   .admin-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 12px 0 }
@@ -9,7 +9,10 @@
   .adm-search { min-width: 0; flex: 1; padding: 9px 0; font: 14px var(--font-b) }
   .result-count, .catalog-summary { font-size: 12px }
   .catalog-summary { margin: 10px 0; line-height: 1.7 }
-  .catalog-workspace { --catalog-panel-height: max(320px, calc(100dvh - 300px)); display: grid; grid-template-columns: clamp(280px, 26vw, 340px) minmax(0, 1fr); align-items: start; gap: 16px; margin-top: 12px }
+  .catalog-workspace { --catalog-panel-height: max(320px, calc(100vh - 300px)); display: grid; grid-template-columns: clamp(280px, 26vw, 340px) minmax(0, 1fr); align-items: start; gap: 16px; margin-top: 12px }
+  @supports (height: 100dvh) {
+    .catalog-workspace { --catalog-panel-height: max(320px, calc(100dvh - 300px)); }
+  }
   .catalog-list, :deep(.editor-panel) { position: sticky; top: 16px; max-height: var(--catalog-panel-height); min-width: 0 }
   .catalog-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable }
   .catalog-row { width: 100%; padding: 14px; display: flex; flex-direction: column; gap: 8px; text-align: left }

@@ -8,7 +8,7 @@
   .bonds-page:not(.bonds-codex) :is(button, select, input:not([type=checkbox])) { min-height: var(--control-h); }
   .bonds-page:not(.bonds-codex) :is(select, input:not([type=checkbox],[type=file])) { font-size: 16px; font-weight: 400; }
   .bond-exchange select, .bond-exchange input[type=file] { width: 100%; }
-  .bond-admin-list { max-height: 32dvh; overflow-y: auto; margin-bottom: 16px; }
+  .bond-admin-list { max-height: 32vh; max-height: 32dvh; overflow-y: auto; margin-bottom: 16px; }
 }
 
 @media (max-width: 767px) {

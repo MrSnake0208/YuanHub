@@ -14,7 +14,7 @@
   .todo-empty svg { flex: none; color: var(--theme-strong-text, var(--tea)); }
   .todo-empty small { display: block; color: var(--ink-60); font-size: 11px; }
   ul { list-style: none; margin: 10px 0 4px; padding: 0; }
-  .todo-list.is-expanded { max-height: min(300px, 50dvh); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+  .todo-list.is-expanded { max-height: min(300px, 50vh); max-height: min(300px, 50dvh); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
   .todo-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding-block: 8px; border-bottom: 1px solid var(--line); }
   .todo-row:last-child { border-bottom: 0; }
   .todo-check { display: flex; align-items: center; justify-content: center; min-height: 36px; }

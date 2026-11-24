@@ -2,11 +2,14 @@
   .bonds-admin .wrap { max-width: 1640px; padding-inline: 24px; }
 
   .bond-admin-workspace {
-    --bond-admin-panel-height: max(320px, calc(100dvh - 300px));
+    --bond-admin-panel-height: max(320px, calc(100vh - 300px));
     display: grid;
     grid-template-columns: clamp(300px, 28vw, 380px) minmax(0, 1fr);
     align-items: start;
     gap: 16px;
+  }
+  @supports (height: 100dvh) {
+    .bond-admin-workspace { --bond-admin-panel-height: max(320px, calc(100dvh - 300px)); }
   }
 
   .bond-admin-panel {

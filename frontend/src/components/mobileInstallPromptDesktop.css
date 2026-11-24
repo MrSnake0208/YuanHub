@@ -11,6 +11,7 @@
   position: relative;
   width: min(520px, 100%);
   margin: 0 auto;
+  max-height: calc(60vh - env(safe-area-inset-bottom));
   max-height: calc(60dvh - env(safe-area-inset-bottom));
   overflow: auto;
 }

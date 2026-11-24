@@ -2,6 +2,7 @@
   .bond-admin-workspace { display: block; }
 
   .bond-admin-rows {
+    max-height: max(240px, 60vh);
     max-height: max(240px, 60dvh);
     overflow-y: auto;
   }

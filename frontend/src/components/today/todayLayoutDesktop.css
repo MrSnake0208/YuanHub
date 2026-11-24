@@ -1,6 +1,6 @@
 /* 桌面：两列独立流动，短卡后直接衔接辅助内容。 */
 @media (min-width: 768px) {
-  .today-page, .today-main { min-height: 100dvh; }
+  .today-page, .today-main { min-height: 100vh; min-height: 100dvh; }
   .today-main { margin-left: 0; }
   .today-wrap { max-width: 1400px; padding-inline: clamp(20px, 2.2vw, 32px); }
   .today-content { padding: 18px 0 28px; }

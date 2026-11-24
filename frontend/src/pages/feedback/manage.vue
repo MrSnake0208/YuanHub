@@ -1063,7 +1063,7 @@ const backdropClose = useBackdropClose(closeWorkflowHistory)
   z-index: var(--z-sticky-low);
   bottom: 0;
   flex: none;
-  max-height: calc(var(--ticket-detail-height, 100dvh) * .55);
+  max-height: calc(var(--ticket-detail-height, 100vh) * .55);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   display: grid;
@@ -1072,6 +1072,9 @@ const backdropClose = useBackdropClose(closeWorkflowHistory)
   border-top: 1px solid var(--line);
   border-radius: 0 0 7px 7px;
   background: var(--surface);
+}
+@supports (height: 100dvh) {
+  .detail-action-area { max-height: calc(var(--ticket-detail-height, 100dvh) * .55); }
 }
 .detail-action-area > :empty { display: none; }
 .detail-action-area:not(:has(button, [role="status"], .feedback-workflow-error)) { display: none; }

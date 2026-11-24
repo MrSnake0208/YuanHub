@@ -1,3 +1,3 @@
 @media (max-width: 767px) {
-  .paste-input { min-height: 180px; max-height: 50dvh; font-size: 16px; }
+  .paste-input { min-height: 180px; max-height: 50vh; max-height: 50dvh; font-size: 16px; }
 }

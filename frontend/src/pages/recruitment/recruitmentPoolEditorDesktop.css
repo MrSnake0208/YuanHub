@@ -15,10 +15,13 @@
   flex-direction: column;
   min-width: 0;
   width: 100%;
-  height: calc(100dvh - var(--keyboard-inset));
-  max-height: calc(100dvh - var(--keyboard-inset));
+  height: calc(100vh - var(--keyboard-inset));
+  max-height: calc(100vh - var(--keyboard-inset));
   padding-top: env(safe-area-inset-top);
   overflow: hidden;
+}
+@supports (height: 100dvh) {
+  .pool-editor { height: calc(100dvh - var(--keyboard-inset)); max-height: calc(100dvh - var(--keyboard-inset)); }
 }
 h2, h3, p { margin: 0; }
 h3 { font: 900 20px/1.5 var(--font-s); }
@@ -277,6 +280,10 @@ input { min-width: 0; min-height: var(--control-h); width: 100%; padding: 5px 10
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(64px, 100%), 1fr));
   gap: 8px;
+  max-height: min(42vh, 340px);
+  max-height: min(42dvh, 340px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-top: 7px;
   padding: 2px 3px 4px 2px;
 }
@@ -321,7 +328,10 @@ input { min-width: 0; min-height: var(--control-h); width: 100%; padding: 5px 10
 
 @media (min-width: 431px) {
   .modal-mask { padding: 16px; }
-  .pool-editor { width: min(780px, 100%); height: auto; max-height: min(860px, calc(100dvh - 32px - var(--keyboard-inset))); }
+  .pool-editor { width: min(780px, 100%); height: auto; max-height: min(860px, calc(100vh - 32px - var(--keyboard-inset))); }
+  @supports (height: 100dvh) {
+    .pool-editor { max-height: min(860px, calc(100dvh - 32px - var(--keyboard-inset))); }
+  }
   .pool-editor form, .editor-body { flex: 1 1 auto; }
 }
 @media (min-width: 700px) {

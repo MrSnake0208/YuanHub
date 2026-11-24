@@ -1,6 +1,9 @@
 @media (min-width: 641px) {
   .relationship-mask { padding: 24px; }
-  .relationship-editor { max-height: calc(var(--modal-viewport-height, 100dvh) - 48px); }
+  .relationship-editor { max-height: calc(var(--modal-viewport-height, 100vh) - 48px); }
+  @supports (height: 100dvh) {
+    .relationship-editor { max-height: calc(var(--modal-viewport-height, 100dvh) - 48px); }
+  }
   .relationship-editor header { padding: 20px 24px; }
   .relationship-tabs { margin-inline: 24px; }
   .relationship-dialog-body { padding-inline: 24px; }

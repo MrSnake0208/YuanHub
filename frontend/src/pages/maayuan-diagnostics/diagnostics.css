@@ -57,7 +57,7 @@
 .diagnostic-detail-footer p { margin: 8px 0 0; font-size: 13px; }
 .diagnostic-action-link { color: var(--theme-strong-text, var(--tea)); font-size: 13px; }
 .diagnostic-note { display: grid; gap: 6px; margin: 0 0 8px; font-size: 13px; }
-.diagnostic-note textarea { resize: vertical; min-height: 52px; max-height: 20dvh; font-size: 16px; }
+.diagnostic-note textarea { resize: vertical; min-height: 52px; max-height: 20vh; max-height: 20dvh; font-size: 16px; }
 .diagnostic-note textarea:focus { min-height: 96px; }
 .diagnostic-key-info { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; font-size: 12px; line-height: 1.7; }
 .diagnostic-key-info div { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -89,6 +89,6 @@
 .diagnostic-raw summary { cursor: pointer; margin-bottom: 12px; }
 .diagnostic-raw pre { margin: 12px 0 0; max-height: 420px; overflow: auto; padding: 12px; background: var(--paper); color: var(--ink-60); font: 12px/1.65 var(--font-d); white-space: pre; }
 .diagnostic-zoom-mask { z-index: var(--z-overlay-raised); align-items: center; justify-content: center; }
-.diagnostic-zoom { display: flex; flex-direction: column; width: min(1200px, 100%); max-width: 100%; max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: var(--surface); color: var(--ink); }
+.diagnostic-zoom { display: flex; flex-direction: column; width: min(1200px, 100%); max-width: 100%; max-height: 100vh; max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding: 16px; background: var(--surface); color: var(--ink); }
 .diagnostic-zoom header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 12px; }
-.diagnostic-zoom img { min-height: 0; max-width: 100%; max-height: calc(100dvh - 100px); object-fit: contain; }
+.diagnostic-zoom img { min-height: 0; max-width: 100%; max-height: calc(100vh - 100px); max-height: calc(100dvh - 100px); object-fit: contain; }

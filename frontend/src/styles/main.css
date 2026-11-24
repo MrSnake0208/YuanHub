@@ -449,7 +449,7 @@ main,.wrap,.hero-stats>div,.work>*{min-width:0}
   .btn.primary,.mbtn.primary{min-height:var(--control-h-lg)}
   .mbtn.icon{min-height:var(--control-h-sm);padding-block:6px}
   .modal-mask{align-items:flex-end;padding:0}
-  .modal{max-width:none;max-height:min(92dvh,760px);border-radius:20px 20px 0 0}
+  .modal{max-width:none;max-height:min(92vh,760px);max-height:min(92dvh,760px);border-radius:20px 20px 0 0}
   .modal-head button{width:var(--control-h-lg);height:var(--control-h-lg)}
   .modal form{padding:16px}
   .modal .fgrid{grid-template-columns:1fr;gap:12px}

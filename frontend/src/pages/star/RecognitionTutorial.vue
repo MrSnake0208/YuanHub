@@ -61,6 +61,7 @@ const step = computed(() => {
   return props.mode === 'plan' && current.editorView && current.editorView !== planActualView.value ? { ...current, target: '', relatedTargets: '' } : current
 })
 const exampleItems = computed(() => recognitionTutorialExamples[exampleKind.value] || [])
+const viewportHeightUnit = typeof CSS !== 'undefined' && CSS.supports?.('height', '100dvh') ? 'dvh' : 'vh'
 const cardStyle = computed(() => {
   const visibility = ready.value ? 'visible' : 'hidden'
   if (mobile.value) {
@@ -68,7 +69,7 @@ const cardStyle = computed(() => {
     return {
       visibility,
       bottom: `${(bounds?.bottom ?? 12) + lift.value}px`,
-      maxHeight: bounds ? `min(62dvh, calc(100dvh - 96px), ${bounds.maxHeight}px)` : undefined,
+      maxHeight: bounds ? `min(62${viewportHeightUnit}, calc(100${viewportHeightUnit} - 96px), ${bounds.maxHeight}px)` : undefined,
     }
   }
   const { left, top, maxHeight, maxWidth } = position.value

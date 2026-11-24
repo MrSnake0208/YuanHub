@@ -17,10 +17,13 @@
 .dialog {
   width: 100%;
   max-width: 400px;
-  max-height: calc(var(--modal-viewport-height, 100dvh) - 40px);
+  max-height: calc(var(--modal-viewport-height, 100vh) - 40px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+@supports (height: 100dvh) {
+  .dialog { max-height: calc(var(--modal-viewport-height, 100dvh) - 40px); }
 }
 .dialog-head {
   flex: none;

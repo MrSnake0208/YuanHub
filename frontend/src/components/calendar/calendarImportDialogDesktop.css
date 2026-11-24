@@ -1,7 +1,7 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media not all and (max-width: 767px) {
 .calendar-import-mask { position: fixed; inset: 0; z-index: var(--z-overlay-panel); display: grid; place-items: center; padding: 8px; }
-.calendar-import-dialog { width: min(760px, 100%); max-height: calc(100dvh - 16px); min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.calendar-import-dialog { width: min(760px, 100%); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .calendar-import-head, .calendar-import-footer { flex: 0 0 auto; padding: 12px; }
 .calendar-import-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .calendar-import-head h2 { margin: 0; font: 900 22px/1.4 var(--font-s); }
@@ -10,7 +10,7 @@
 .calendar-import-body p { margin: 0; }
 .calendar-import-file, .calendar-import-input, .calendar-import-filter { display: grid; gap: 8px; font-weight: 700; }
 .calendar-import-file input, .calendar-import-input textarea { width: 100%; min-width: 0; box-sizing: border-box; }
-.calendar-import-input textarea { resize: vertical; max-height: 35dvh; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; }
+.calendar-import-input textarea { resize: vertical; max-height: 35vh; max-height: 35dvh; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; }
 .calendar-import-rows { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .calendar-import-rows h3 { margin: 8px 0; font-size: 18px; }
 .calendar-import-issues { padding-left: 20px; overflow-wrap: anywhere; }

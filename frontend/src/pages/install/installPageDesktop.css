@@ -11,7 +11,7 @@
 .hero h1{margin-top:26px;font-family:var(--font-s);font-weight:900;font-size:clamp(56px,7.2vw,100px);line-height:1.02;letter-spacing:.04em;display:flex;align-items:flex-end;flex-wrap:wrap;gap:0 28px}
 .hero h1 .small{font-family:var(--font-s);font-weight:700;font-size:clamp(18px,1.8vw,26px);padding:10px 18px 12px;margin-bottom:14px;letter-spacing:.14em}
 .hero-sub{width:min(100%,660px);margin-top:20px;max-width:660px;font-size:15px;line-height:1.9;font-weight:500;overflow-wrap:anywhere}
-.page-install { min-height: 100dvh; }
+.page-install { min-height: 100vh; min-height: 100dvh; }
 .install-hero { --wm: '桌'; }
 .install-content { display: grid; gap: 20px; padding-block: 24px calc(24px + env(safe-area-inset-bottom)); }
 .guide-card { min-width: 0; padding: clamp(18px, 4vw, 36px); }

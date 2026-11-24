@@ -1,5 +1,5 @@
 @media (min-width: 768px) {
-  .roadmap-main { min-height: 100dvh; margin-left: 0; min-width: 0; }
+  .roadmap-main { min-height: 100vh; min-height: 100dvh; margin-left: 0; min-width: 0; }
   .roadmap-wrap { max-width: 1400px; padding: 18px clamp(20px, 2.2vw, 32px) 40px; }
   .roadmap-home { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; }
   .roadmap-sheet { padding: 26px 24px 20px; }
