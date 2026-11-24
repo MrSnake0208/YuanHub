@@ -475,3 +475,13 @@ async function removeRound() {
   await nextTick(); revealHeading()
 }
 </script>
+
+<style scoped>
+@media (hover: none), (pointer: coarse) {
+  /* 避免热区覆盖表内的撤回按钮或换行的回合导航。 */
+  .battle-record-tools-row .touch-target::after,
+  .battle-round-nav .touch-target::after {
+    height: max(100%, var(--control-h));
+  }
+}
+</style>

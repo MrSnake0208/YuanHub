@@ -1,7 +1,16 @@
 @media (hover: none), (pointer: coarse) {
-  /* Apply directly to a primary control. Component sizing can override this default. */
+  /* Component positioning rules take precedence over this default. */
   :where(.touch-target) {
-    min-inline-size: 44px;
-    min-block-size: 44px;
+    position: relative;
+  }
+
+  :where(.touch-target)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
   }
 }

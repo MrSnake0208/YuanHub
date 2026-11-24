@@ -438,9 +438,9 @@ main,.wrap,.hero-stats>div,.work>*{min-width:0}
   .credit{padding:14px;border-radius:16px}
   .stepper{gap:4px;padding:3px}
   .stepper .qty{width:42px;font-size:15px}
-  .btn,.mbtn:where(:not(.touch-target)){min-height:var(--control-h);padding-block:8px}
-  .btn.primary,.mbtn.primary:where(:not(.touch-target)){min-height:var(--control-h-lg)}
-  .mbtn.icon:where(:not(.touch-target)){min-height:var(--control-h-sm);padding-block:6px}
+  .btn,.mbtn{min-height:var(--control-h);padding-block:8px}
+  .btn.primary,.mbtn.primary{min-height:var(--control-h-lg)}
+  .mbtn.icon{min-height:var(--control-h-sm);padding-block:6px}
   .modal-mask{align-items:flex-end;padding:0}
   .modal{max-width:none;max-height:min(92dvh,760px);border-radius:20px 20px 0 0}
   .modal-head button{width:var(--control-h-lg);height:var(--control-h-lg)}
