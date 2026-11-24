@@ -40,6 +40,7 @@ import { Download, ImageOff, LoaderCircle } from '@lucide/vue'
 import BattleImageSheet from './BattleImageSheet.vue'
 import { battleFileName, battleImageError, buildBattleImageModel } from '../../utils/battleImages.js'
 import { renderBattleImage } from '../../utils/battleImageCapture.js'
+import { preloadBattlePortraits } from '../../utils/battleImagePortraits.js'
 const props = defineProps({ draft: { type: Object, required: true }, kind: { type: String, required: true }, catalog: { type: Array, default: () => [] } })
 const emit = defineEmits(['busy'])
 // 完整款：卡头与配队图一致；简化款：卡头只写名字，图更矮。切换后已生成的图片按新样式重新生成。
@@ -51,8 +52,11 @@ const hasRemarks = computed(() => props.draft.rounds.some(round => String(round.
 const busy = ref(false), error = ref(''), images = shallowRef([]), sheetData = shallowRef(null), sheet = ref(null)
 watch(busy, value => emit('busy', value), { flush: 'sync' })
 let generation = 0
+let releasePortraits
 function reset() {
   generation++
+  releasePortraits?.()
+  releasePortraits = null
   images.value.forEach(image => URL.revokeObjectURL(image.url))
   images.value = []; sheetData.value = null; busy.value = false; error.value = ''
 }
@@ -66,6 +70,7 @@ async function generate() {
   error.value = battleImageError(props.draft, props.kind)
   if (error.value) return
   const seq = generation, kind = props.kind
+  const imageVariant = variant.value, imageRemarkPosition = remarkPosition.value
   const model = buildBattleImageModel(props.draft, props.catalog)
   const title = props.draft.title
   // 末尾没有动作也没有备注的回合不出图；中间的空回合保留，回合编号不断开。
@@ -73,11 +78,24 @@ async function generate() {
   const rounds = model.rows.slice(0, lastUsed + 1)
   // 操作图默认一张出完全部回合；只有超出单张像素上限时才对半拆分。
   const queue = kind === 'team' ? [[]] : [rounds]
-  busy.value = true
+  const portraitUrls = new Map()
+  let cleanupPortraits
   try {
+    busy.value = true
+    if (seq !== generation) return
+    if (kind !== 'actions' || imageVariant !== 'simple') {
+      const controller = new AbortController()
+      cleanupPortraits = () => {
+        controller.abort()
+        for (const url of portraitUrls.values()) URL.revokeObjectURL(url)
+        portraitUrls.clear()
+      }
+      releasePortraits = cleanupPortraits
+      await preloadBattlePortraits(model.operators, props.catalog, portraitUrls, controller.signal)
+    }
     while (queue.length && seq === generation) {
       const rows = queue.shift()
-      sheetData.value = { model, kind, rows, variant: variant.value, remarkPosition: remarkPosition.value, partial: rows.length !== rounds.length }
+      sheetData.value = { model, kind, rows, variant: imageVariant, remarkPosition: imageRemarkPosition, partial: rows.length !== rounds.length, portraitUrls }
       await nextTick()
       if (seq !== generation) return
       let blob
@@ -99,7 +117,12 @@ async function generate() {
   } catch (reason) {
     if (seq === generation) error.value = (reason.message || '图片生成失败，请重试。') + (images.value.length ? ' 已生成的图片仍可保存。' : '')
   } finally {
-    if (seq === generation) { busy.value = false; sheetData.value = null }
+    cleanupPortraits?.()
+    if (seq === generation) {
+      releasePortraits = null
+      sheetData.value = null
+      busy.value = false
+    }
   }
 }
 // 多张操作图依次触发下载；间隔避免浏览器合并或丢弃连续下载。
