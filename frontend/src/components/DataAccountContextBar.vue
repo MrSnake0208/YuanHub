@@ -7,7 +7,7 @@
   >
     <template v-if="compact">
       <AccountSwitcher v-if="isLoggedIn" ref="switcher" :accounts="accounts" :account-id="accountId" :game="game" :loading="loading" :load-error="error"
-        :disabled="switchDisabled" :disabled-reason="switchDisabledReason" :before-switch="beforeSwitch" :manage-to="manageTo" />
+        :disabled="switchDisabled" :disabled-reason="switchDisabledReason" show-saving-state :before-switch="beforeSwitch" :manage-to="manageTo" />
       <router-link v-else class="context-selector" :to="{ path: '/login', query: { redirect: currentPath } }">未登录</router-link>
       <small v-if="error" class="context-error" role="alert">{{ error }}</small>
       <slot name="actions" />
@@ -20,7 +20,7 @@
         <strong v-if="loading">正在读取游戏账号…</strong>
         <strong v-else-if="!isLoggedIn">未登录</strong>
         <AccountSwitcher v-else ref="switcher" :accounts="accounts" :account-id="accountId" :game="game" :loading="loading" :load-error="error"
-          :disabled="switchDisabled" :disabled-reason="switchDisabledReason" :before-switch="beforeSwitch" :manage-to="manageTo" />
+          :disabled="switchDisabled" :disabled-reason="switchDisabledReason" show-saving-state :before-switch="beforeSwitch" :manage-to="manageTo" />
         <small v-if="!compact">
           <template v-if="loading">账号加载完成后会在这里显示数据归属。</template>
           <template v-else-if="!isLoggedIn">登录后会显示你的真实游戏账号与数据归属。</template>

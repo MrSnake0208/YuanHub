@@ -2,15 +2,19 @@
   <span class="account-switcher">
     <button ref="trigger" type="button" class="context-selector" aria-haspopup="dialog"
       :aria-expanded="open" :aria-controls="panelId" :aria-label="label" :title="selected ? gameFor(selected) + ' · ' + selected.name : label"
-      :disabled="loading || disabled" :aria-busy="pending" @click="show" @keydown.down.prevent="show">
+      :disabled="loading || (disabled && !saving)" :aria-disabled="saving || undefined"
+      :aria-describedby="saving ? reasonId : undefined" :aria-busy="pending" @click="show" @keydown.down.prevent="show">
       <span v-if="loading">正在读取账号…</span>
       <template v-else-if="selected"><span class="selector-game">{{ gameFor(selected) }}</span><span aria-hidden="true">·</span><span class="account-name">{{ selected.name }}</span></template>
       <span v-else>选择游戏账号</span>
-      <ChevronDown :size="14" aria-hidden="true" />
+      <ChevronDown :size="14" class="selector-arrow" aria-hidden="true" />
+      <span v-if="saving" class="selector-saving" aria-hidden="true"><LoaderCircle :size="13" />保存中</span>
     </button>
-    <small v-if="disabled && disabledReason" class="switch-status" role="status">{{ disabledReason }}</small>
+    <span v-if="saving" :id="reasonId" hidden>{{ disabledReason }}</span>
+    <small v-else-if="!showSavingState && disabled && disabledReason" class="switch-status" role="status">{{ disabledReason }}</small>
     <small v-if="failure" class="switch-error" role="alert">{{ failure }}</small>
     <Teleport to="body">
+      <p v-if="showSavingState" class="switch-saving-notice" role="status">{{ notice }}</p>
       <div v-if="open" class="account-switch-mask" :class="{ 'is-desktop': desktop }" :style="desktop ? undefined : sheetViewport">
         <section :id="panelId" ref="panel" class="account-switch-panel" :style="desktop ? position : sheetSize"
           role="dialog" aria-modal="true" :aria-labelledby="panelId + '-title'" tabindex="-1">
@@ -39,7 +43,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { Check, ChevronDown, Plus, Settings, X } from '@lucide/vue'
+import { Check, ChevronDown, LoaderCircle, Plus, Settings, X } from '@lucide/vue'
 import { activeAccount, normalizeAccountGame } from '../store/activeAccount.js'
 import { auth } from '../store/auth.js'
 import { useModalFocus } from '../composables/useModalFocus.js'
@@ -47,11 +51,15 @@ import GameAccountManager from './GameAccountManager.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] }, accountId: { type: String, default: '' }, game: { type: String, default: '' },
-  loading: Boolean, disabled: Boolean, disabledReason: { type: String, default: '' }, beforeSwitch: Function,
+  loading: Boolean, disabled: Boolean, disabledReason: { type: String, default: '' }, showSavingState: Boolean, beforeSwitch: Function,
   loadError: { type: String, default: '' },
   manageTo: { type: [String, Object], default: '/user/profile#game-accounts' },
 })
 const panelId = 'account-switch-' + useId()
+const reasonId = panelId + '-reason'
+const saving = computed(() => props.showSavingState && props.disabled && !props.loading && !!props.disabledReason)
+const notice = ref('')
+let noticeTimer
 const open = ref(false), panel = ref(null), trigger = ref(null), searchInput = ref(null), query = ref(''), pending = ref(false), failure = ref('')
 const desktop = ref(false), position = ref({}), sheetViewport = ref({}), sheetSize = ref({})
 const managerOpen = ref(false), managerView = ref('list'), managerRows = ref(null)
@@ -102,7 +110,16 @@ function place() {
   }
 }
 function show() {
-  if (props.disabled || props.loading || pending.value) return
+  if (props.loading) return
+  if (props.disabled) {
+    if (saving.value) {
+      notice.value = props.disabledReason
+      clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => { notice.value = '' }, 2800)
+    }
+    return
+  }
+  if (pending.value) return
   query.value = ''; failure.value = ''; trigger.value?.focus(); open.value = true
 }
 watch(open, value => {
@@ -128,6 +145,10 @@ watch(open, value => {
   }
 }, { flush: 'sync' })
 watch(() => [props.accountId, props.disabled, props.loading], close)
+watch(() => [props.accountId, saving.value], () => {
+  clearTimeout(noticeTimer)
+  notice.value = ''
+})
 watch(() => [activeAccount.id, activeAccount.gameFor(), auth.accessToken, auth.userInfo?.id], () => { contextVersion++; close() }, { flush: 'sync' })
 async function select(id) {
   if (pending.value || props.disabled || props.loading || !accounts.value.some(account => account.id === id)) return
@@ -152,13 +173,35 @@ function moveFocus(event) {
   const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
   options[next]?.focus()
 }
-onBeforeUnmount(() => { alive = false; cleanup?.() })
+onBeforeUnmount(() => { alive = false; cleanup?.(); clearTimeout(noticeTimer) })
 </script>
 
 <style scoped>
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .context-selector { border: 0; border-radius: 6px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
 .context-selector:disabled { cursor: wait; opacity: .65; }
+.context-selector[aria-disabled="true"] { color: var(--ink-35); cursor: wait; }
+.selector-arrow { flex: none; }
+.selector-saving { display: inline-flex; flex: none; align-items: center; gap: 4px; padding-inline-start: 2px; color: var(--accent-strong); font: 500 12px/1 var(--font-b); white-space: nowrap; }
+.selector-saving svg { animation: account-saving-spin 1s linear infinite; }
+@keyframes account-saving-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .selector-saving svg { animation: none; } }
+.switch-saving-notice {
+  position: fixed;
+  z-index: var(--z-toast);
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--tea);
+  color: var(--cream);
+  font: 500 13px/1.5 var(--font-b);
+  pointer-events: none;
+}
+.switch-saving-notice:empty { padding: 0; }
 .switch-error { color: var(--theme-danger-text, var(--rouge)); }
 .account-switch-mask { background: var(--theme-overlay, color-mix(in srgb, var(--ink) 35%, transparent)); }
 .account-switch-panel { border: 1px solid var(--line); border-radius: 18px 18px 0 0; background: var(--surface); color: var(--ink); }
