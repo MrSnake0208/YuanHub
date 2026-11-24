@@ -113,8 +113,6 @@ h2 { margin-top: 4px; font: 900 23px/1.4 var(--font-s); letter-spacing: .04em; }
 .entry-cancel, .entry-delete { display: grid; flex: none; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm); padding: 6px 9px; }
 .entry-delete { position: absolute; top: 10px; right: 10px; }
 .entry-placeholder { min-width: 0; }
-/* 保留灰色占位行原有的操作位置。 */
-.pool-editor:not([data-practice]) .entry-placeholder .pull-controls { padding-inline-end: 50px; }
 .records-section { min-width: 0; }
 .records-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
 .screenshot-entry, .screenshot-exit { flex: none; min-width: 0; min-height: 32px; padding: 6px 8px; font-size: 12px; }

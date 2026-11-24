@@ -297,7 +297,9 @@
                 <div class="composer-actions">
                 <div class="pull-controls">
                   <div class="pull-count-field">
-                    <label :for="editorId + '-pull-span'">本次出货抽数</label>
+                    <div class="pull-count-heading">
+                      <label :for="editorId + '-pull-span'">本次出货抽数</label>
+                    </div>
                     <span class="pull-stepper">
                       <button type="button" aria-label="减少本次出货抽数" disabled><Minus :size="16" aria-hidden="true" /></button>
                       <input :id="editorId + '-pull-span'" type="number" placeholder="未知" disabled>
@@ -330,7 +332,12 @@
                   <button type="button" :class="{ 'is-selected': recordView === 'agents' }" :aria-pressed="recordView === 'agents'" @click="switchRecordView('agents')" aria-label="密探视图">密探<span class="desktop-copy">视图</span></button>
                 </div>
               </div>
-              <p v-if="rows.length" v-show="!screenshotMode" :id="editorId + '-sort-help'" class="sort-help" :class="{ 'sr-only': !practice && !visibleSortHelp && !orderChanged && !visibleHasMore }" role="status"><template v-if="visibleSortHelp">{{ visibleSortHelp }}</template><template v-else><span class="desktop-copy">拖动排序 · 点击编辑 · 触屏长按拖动 · 聚焦头像后用上下键移动</span><span class="mobile-copy">点击编辑 · 长按排序<span class="sr-only"> · 聚焦头像后用上下键移动</span></span></template>
+              <p v-if="rows.length" v-show="!screenshotMode" :id="editorId + '-sort-help'" class="sort-help" :class="{ 'sr-only': mobileEditor && !visibleSortHelp && !orderChanged && !visibleHasMore }" role="status">
+                <template v-if="visibleSortHelp">{{ visibleSortHelp }}</template>
+                <template v-else>
+                  <span class="desktop-copy">拖动排序 · 点击编辑<span :class="{ 'sr-only': !practice }"> · 触屏长按拖动 · 聚焦头像后用上下键移动</span></span>
+                  <span class="mobile-copy">点击编辑 · 长按排序<span class="sr-only"> · 聚焦头像后用上下键移动</span></span>
+                </template>
                 <button v-if="visibleHasMore" type="button" :disabled="busy || readOnly || recordsLoading" @click="$emit('load-all')">{{ recordsLoading && !autosaving ? '正在读取…' : recordsError ? '重试读取全部记录' : '读取全部后排序' }}</button>
                 <button v-if="orderChanged" type="button" :disabled="busy || !!unverifiedSave || dragging" @click="resetOrder">恢复保存前顺序</button>
               </p>
