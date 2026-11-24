@@ -2439,10 +2439,11 @@
                     >{{ firstSubProf(editingOp) }}</span
                   >
                 </div>
+                <span v-if="isPhone" class="editor-kicker-account" aria-hidden="true">{{ currentAccountName }}</span>
               </div>
             </div>
             <div class="editor-head-stats">
-              <Teleport defer to="#operator-editor-panel-slot" :disabled="!compactStats">
+              <Teleport defer to="#operator-editor-panel-slot" :disabled="!isPhone">
                 <div class="editor-panel-controls">
                   <div v-if="canUseAutomaticPanel && compactStats" class="editor-source-field">
                     <span id="editor-source-title" class="editor-source-title">面板来源</span>
@@ -2702,7 +2703,7 @@
                     <span class="star-groups" :class="{ 'star-groups--awakening': operatorAwakeningSupported(editingOp) }" role="group" aria-label="化极星级">
                       <button
                         type="button"
-                        class="star-pill"
+                        class="star-pill star-pill-unowned"
                         :class="{ on: starGroupName === 'none' }"
                         :aria-pressed="starGroupName === 'none'"
                         @click="pickStarGroup('none')"
@@ -2737,7 +2738,7 @@
                     "
                     class="star-row"
                   >
-                    <span class="star-caption">{{ compactStats ? '节点' : '化极节点' }}</span>
+                    <span class="star-caption">{{ isPhone ? '节点' : '化极节点' }}</span>
                     <span class="star-nodes">
                       <button
                         v-for="n in NODE_RANGE"
@@ -2811,7 +2812,7 @@
                   <small v-if="editOddityErrorKey" id="operator-oddity-error" class="oddity-hint oddity-error" role="alert">{{ editNotice }}</small>
                 </div>
               </div>
-              <div v-show="compactStats" class="editor-growth-other">
+              <div v-show="isPhone" class="editor-growth-other">
                 <div v-show="canUseAutomaticPanel || editorPanelDifference || editorPanelHint" id="operator-editor-panel-slot"></div>
                 <div id="operator-editor-reset-slot"></div>
               </div>
@@ -12552,6 +12553,13 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 .star-caption {
   color: var(--ink);
 }
+@media (min-width: 768px), (hover: hover) {
+  .star-pill:hover,
+  .node-chip:hover {
+    border-color: var(--accent);
+    color: var(--theme-accent-text, var(--accent-strong));
+  }
+}
 .star-pill {
   border: 1.5px solid var(--line);
   background: var(--surface);
@@ -12559,10 +12567,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   border-radius: 999px;
   cursor: pointer;
   transition: all 0.25s;
-}
-.star-pill:hover {
-  border-color: var(--accent);
-  color: var(--theme-accent-text, var(--accent-strong));
 }
 .star-pill.on {
   background: var(--yellow);
@@ -12576,10 +12580,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.25s;
-}
-.node-chip:hover {
-  border-color: var(--accent);
-  color: var(--theme-accent-text, var(--accent-strong));
 }
 .node-chip.on {
   background: var(--yellow);

@@ -28,7 +28,6 @@ footer .apply { min-height: 44px; }
 .catalog-filter-body :deep(.mf-filter) { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; background: transparent; }
 .catalog-filter-body :deep(.mf-filter button) { flex: 0 0 auto; width: auto; max-width: 100%; min-height: 40px; padding: 7px 11px; font-size: 13px; border: 1px solid var(--line); }
 .catalog-filter-body :deep(.mf-filter button.on) { border-color: currentColor; background: color-mix(in srgb, var(--yellow) 60%, var(--surface)); box-shadow: inset 0 0 0 1px currentColor; }
-.catalog-filter-body :deep(.growth-filter-presets button) { min-height: 40px; font-size: 13px; }
 .catalog-filter-body :deep(.current-growth-filter summary) { min-height: var(--control-h); width: 100%; }
 .catalog-filter-body :deep(.current-growth-filter summary::after) { content: ''; width: 7px; height: 7px; margin-left: auto; margin-right: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
 .catalog-filter-body :deep(.current-growth-filter[open] summary::after) { transform: rotate(225deg); }
@@ -43,6 +42,69 @@ footer .apply { min-height: 44px; }
 .catalog-filter-body :deep(.operator-growth-filters) { order: 3; }
 
 @media (max-width: 767px) {
+  .catalog-filter-mask { overflow: hidden; }
+  .catalog-filter-sheet {
+    transform: translateY(var(--filter-drag-offset, 0px));
+    transition: transform 180ms ease-out;
+  }
+  .catalog-filter-sheet.is-dragging { transition: none; }
+  header {
+    position: relative;
+    padding: 18px 16px 8px;
+    touch-action: none;
+    user-select: none;
+  }
+  header::before {
+    position: absolute;
+    inset: 8px 0 auto;
+    width: 36px;
+    height: 4px;
+    margin-inline: auto;
+    border-radius: 999px;
+    background: var(--line);
+    content: '';
+  }
+  header button {
+    position: relative;
+    height: var(--control-h);
+    min-height: var(--control-h);
+    padding-block: 0;
+  }
+  header button::after {
+    position: absolute;
+    inset: -4px -2px;
+    content: '';
+  }
+  .catalog-filter-body :deep(.pf-prof-row .mf-filter),
+  .catalog-filter-body :deep(.pf-subprof-row .mf-filter),
+  .catalog-filter-body :deep(.pf-rarity-row .mf-filter),
+  .catalog-filter-body :deep(.pf-disc-row .mf-filter) {
+    display: grid;
+    grid-template-columns: repeat(var(--filter-columns), minmax(0, 1fr));
+    gap: 8px;
+  }
+  .catalog-filter-body :deep(.pf-prof-row) { --filter-columns: 4; }
+  .catalog-filter-body :deep(.pf-subprof-row) { --filter-columns: 6; }
+  .catalog-filter-body :deep(.pf-rarity-row) { --filter-columns: 5; }
+  .catalog-filter-body :deep(.pf-disc-row) { --filter-columns: 3; }
+  .catalog-filter-body :deep(.pf-row:not(.pf-tag-row) .mf-filter button) {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    height: var(--control-h);
+    min-height: var(--control-h);
+    padding: 0 2px;
+    font-size: var(--fs-secondary);
+    line-height: 1.2;
+  }
+  .catalog-filter-body :deep(.pf-row:not(.pf-tag-row) .mf-filter button::after) {
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 44px;
+    transform: translateY(-50%);
+    content: '';
+  }
+  .catalog-filter-body :deep(.pf-prof-row .mf-filter button img) { display: none; }
   .catalog-filter-body :deep(.pf-row:has(> .pf-multiple-label)) { gap: 8px; }
   .catalog-filter-body :deep(.pf-label.pf-multiple-label) {
     display: flex;
@@ -57,12 +119,15 @@ footer .apply { min-height: 44px; }
     font-weight: 500;
   }
   .catalog-filter-body :deep(.growth-filter-presets > span),
-  .catalog-filter-body :deep(.current-growth-filter summary),
-  .catalog-filter-body :deep(.growth-filter-range legend),
-  .catalog-filter-body :deep(.growth-filter-enable) {
+  .catalog-filter-body :deep(.current-growth-filter summary) {
     font-size: var(--fs-secondary);
   }
-  .catalog-filter-body :deep(.growth-filter-bounds label > span) {
-    font-size: var(--fs-caption);
-  }
+}
+
+@media (min-width: 768px) {
+  .catalog-filter-body :deep(.growth-filter-presets button) { min-height: 40px; font-size: 13px; }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .catalog-filter-sheet { transition: none; }
 }

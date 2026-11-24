@@ -11,10 +11,12 @@
     </div>
     <Teleport to="body">
       <div v-if="open" class="catalog-filter-mask" :style="viewportStyle" v-on="backdropClose">
-        <section ref="panel" class="catalog-filter-sheet" :class="{ 'is-short': shortViewport }" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1" @focusin="revealFocusedControl">
-          <header>
+        <section ref="panel" class="catalog-filter-sheet" :class="{ 'is-short': shortViewport, 'is-dragging': dragging }"
+          :style="{ '--filter-drag-offset': dragOffset + 'px' }" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1" @focusin="revealFocusedControl">
+          <header @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="endDrag"
+            @pointercancel="resetDrag" @lostpointercapture="resetDrag">
             <h2 :id="titleId">筛选密探</h2>
-            <button type="button" aria-label="关闭筛选，不应用修改" @click="open = false"><X :size="20" aria-hidden="true" /></button>
+            <button type="button" aria-label="关闭筛选，不应用修改" @click="close"><X :size="20" aria-hidden="true" /></button>
           </header>
           <div ref="scrollBody" class="catalog-filter-body">
             <OperatorFilterDossier compact force-expanded show-growth-filters :context-label="contextLabel" :show-growth-presets="showGrowthPresets"
@@ -25,7 +27,7 @@
               v-model:rarity-filter="draft.rarityFilter" v-model:growth-filters="draft.growthFilters" />
           </div>
           <footer>
-            <button type="button" @click="resetDraft">重置筛选</button>
+            <button type="button" @click="resetDraft">{{ isPhone ? '重置' : '重置筛选' }}</button>
             <button class="apply" type="button" :disabled="invalidRange" @click="apply">查看 {{ countResults(draft) }} 位密探</button>
           </footer>
         </section>
@@ -63,6 +65,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue'])
 const open = ref(false), draft = ref(null), panel = ref(null), scrollBody = ref(null)
+const dragOffset = ref(0)
+const dragging = ref(false)
+let drag = null
 const titleId = useId()
 const copy = value => ({ ...value, growthFilters: { ...value.growthFilters } })
 const choiceFilters = [['profFilter', '属性'], ['subProfFilter', '职业'], ['rarityFilter', '品质']]
@@ -94,6 +99,30 @@ const invalidRange = computed(() => ranges.some(([key]) => {
   return f[key + 'Enabled'] && min !== '' && min != null && max !== '' && max != null && Number(min) > Number(max)
 }))
 function begin() { draft.value = copy(props.modelValue); open.value = true }
+function close() { open.value = false }
+function startDrag(event) {
+  if (!isPhone.value || drag || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return
+  event.currentTarget.setPointerCapture(event.pointerId)
+  drag = { id: event.pointerId, startY: event.clientY, startTime: event.timeStamp }
+  dragging.value = true
+}
+function moveDrag(event) {
+  if (drag?.id !== event.pointerId) return
+  dragOffset.value = Math.max(0, event.clientY - drag.startY)
+}
+function endDrag(event) {
+  if (drag?.id !== event.pointerId) return
+  const distance = event.clientY - drag.startY
+  const elapsed = Math.max(1, event.timeStamp - drag.startTime)
+  if (distance > 80 || (distance >= 24 && distance / elapsed >= 0.6)) return close()
+  resetDrag(event)
+}
+function resetDrag(event) {
+  if (event && drag?.id !== event.pointerId) return
+  drag = null
+  dragOffset.value = 0
+  dragging.value = false
+}
 function apply() { if (invalidRange.value) return; emit('update:modelValue', copy(draft.value)); open.value = false }
 function resetDraft() {
   if (props.resetFilters) { draft.value = copy(props.resetFilters()); return }
@@ -114,11 +143,13 @@ function remove(chip) {
   }
   emit('update:modelValue', value)
 }
-watch(() => props.contextKey, () => { open.value = false })
-useModalFocus(open, panel, { preventScroll: true, initialFocus: () => panel.value, onEscape: () => { open.value = false }, blocking: true, preventRestoreScroll: true })
+watch(() => props.contextKey, close)
+watch(isPhone, () => resetDrag())
+useModalFocus(open, panel, { preventScroll: true, initialFocus: () => panel.value, onEscape: close, blocking: true, preventRestoreScroll: true })
 const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(open, scrollBody, panel)
 watch(open, (visible, _, onCleanup) => {
   if (!visible) {
+    resetDrag()
     if (!isPhone.value) nextTick(() => {
       if (open.value || isPhone.value) return
       const focused = document.activeElement
@@ -137,7 +168,7 @@ watch(open, (visible, _, onCleanup) => {
     body.style.overflow = bodyOverflow; root.style.overflow = rootOverflow
   })
 }, { flush: 'sync' })
-const backdropClose = useBackdropClose(() => { open.value = false })
+const backdropClose = useBackdropClose(close)
 </script>
 
 <style scoped src="./catalogFilterSheetMobile.css"></style>
