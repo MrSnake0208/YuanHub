@@ -2,19 +2,20 @@
   .capacity-panel { font: 13px/1.5 var(--font-b); }
   .capacity-icon-button { display: inline-grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; }
   .capacity-source, .capacity-source > div { display: flex; align-items: center; gap: 7px; }
-  .capacity-source { justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; font-size: 11px; }
+  .capacity-source { justify-content: flex-start; flex-wrap: wrap; margin-bottom: 10px; font-size: var(--fs-caption); line-height: 1.5; }
+  .capacity-source > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .capacity-sync { display: inline-flex; align-items: center; gap: 5px; }
   .capacity-sync::before { width: 5px; height: 5px; }
   .capacity-interval { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); align-items: end; gap: 8px; padding: 11px; }
   .capacity-field { display: grid; gap: 5px; min-width: 0; }
-  .capacity-field label { font-size: 12px; font-weight: 650; }
+  .capacity-field label { font-size: var(--fs-secondary); font-weight: 650; }
   .capacity-field :deep(.planner-select) { width: 100%; }
   .capacity-field :deep(.planner-select-trigger) { width: 100%; min-height: 38px; font-size: 15px; }
   .capacity-arrow { width: 20px; margin-bottom: 8px; }
-  .capacity-auto { grid-column: 1 / -1; font-size: 11px; }
+  .capacity-auto { grid-column: 1 / -1; font-size: var(--fs-caption); line-height: 1.5; }
   .capacity-result-heading { display: grid; gap: 4px; margin: 16px 0 10px; }
   .capacity-result-heading h3 { margin: 0; font-size: 16px; font-weight: 750; }
-  .capacity-result-heading p { margin: 0; font-size: 11px; }
+  .capacity-result-heading p { margin: 0; font-size: var(--fs-caption); line-height: 1.5; }
   .capacity-results { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   .capacity-group { display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; align-items: center; gap: 8px; min-width: 0; padding: 12px; border: 0; border-radius: 0; background: transparent; text-align: left; }
   .capacity-group.selected { background: transparent; }
@@ -31,27 +32,28 @@
   .capacity-detail { min-width: 0; padding: 0 12px 12px; border: 0; border-radius: 0; }
   .capacity-detail h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 16px; font-weight: 750; }
   .capacity-detail h3::before { width: 3px; height: 17px; flex: none; }
-  .capacity-mobile-context { margin: 6px 0 10px; font-size: 11px; }
+  .capacity-mobile-context { margin: 6px 0 10px; font-size: var(--fs-caption); line-height: 1.5; }
   table, tbody { display: block; width: 100%; }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .85fr); align-items: center; gap: 3px 5px; padding: 10px 0; font-size: 11px; }
+  tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .85fr); align-items: center; gap: 3px 5px; padding: 10px 0; font-size: var(--fs-caption); }
   tbody th { grid-column: 1; grid-row: 1 / 3; min-width: 0; padding: 0; text-align: left; font-weight: 500; }
   .capacity-material { display: flex; align-items: center; gap: 5px; }
   .capacity-material img { flex: none; width: 25px; height: 25px; object-fit: contain; }
-  .capacity-material > span { overflow-wrap: anywhere; }
+  .capacity-material > span { font-size: var(--fs-secondary); overflow-wrap: anywhere; }
   td { min-width: 0; padding: 0; overflow-wrap: anywhere; }
   .capacity-required { grid-column: 2; grid-row: 1; }
   .capacity-required::before { content: '单人 '; color: var(--ink-60); font-family: var(--font-b); }
   .capacity-owned { grid-column: 2; grid-row: 2; }
   .capacity-owned::before { content: '库存 '; color: var(--ink-60); font-family: var(--font-b); }
-  .capacity-remaining { grid-column: 1 / -1; grid-row: 3; color: var(--ink-60); font-size: 10px; }
+  .capacity-remaining { grid-column: 1 / -1; grid-row: 3; color: var(--ink-60); font-size: var(--fs-caption); line-height: 1.5; }
   .capacity-remaining::before { content: '培养后剩余 '; font-family: var(--font-b); }
-  .capacity-gap { grid-column: 3; grid-row: 1 / 3; text-align: right; font-size: 12px; }
-  .capacity-mobile-label { font-family: var(--font-b); }
+  .capacity-gap { grid-column: 3; grid-row: 1 / 3; text-align: right; }
+  .capacity-gap.shortage > span:not(.capacity-mobile-label) { font-size: var(--fs-body); font-weight: 700; }
+  .capacity-mobile-label { font-family: var(--font-b); font-size: var(--fs-caption); }
   .capacity-desktop-dash { display: none; }
-  .capacity-next, .capacity-training { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0; padding: 0; border-radius: 0; background: transparent; font-size: 11px; overflow-wrap: anywhere; }
+  .capacity-next, .capacity-training { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0; padding: 0; border-radius: 0; background: transparent; font-size: var(--fs-secondary); line-height: 1.5; overflow-wrap: anywhere; }
   .capacity-next svg, .capacity-training svg { flex: none; width: 15px; margin-top: 1px; }
-  .capacity-footer { margin-top: 12px; font-size: 10px; }
+  .capacity-footer { margin-top: 12px; font-size: var(--fs-caption); line-height: 1.5; }
   .capacity-footer p { display: flex; align-items: baseline; gap: 4px; margin: 3px 0; }
   .capacity-footer svg { flex: none; width: 11px; align-self: center; }
   .capacity-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 12px 0; }

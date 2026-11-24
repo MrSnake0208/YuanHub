@@ -41,3 +41,28 @@ footer .apply { min-height: 44px; }
 .catalog-filter-body :deep(.pf-tag-row) { order: 2; display: flex; }
 .catalog-filter-body :deep(.pf-tag-row > .pf-label) { display: inline-flex; }
 .catalog-filter-body :deep(.operator-growth-filters) { order: 3; }
+
+@media (max-width: 767px) {
+  .catalog-filter-body :deep(.pf-row:has(> .pf-multiple-label)) { gap: 8px; }
+  .catalog-filter-body :deep(.pf-label.pf-multiple-label) {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 0;
+    padding-block: 0;
+    font-size: var(--fs-secondary);
+  }
+  .catalog-filter-body :deep(.pf-label.pf-multiple-label > small) {
+    font-size: var(--fs-caption);
+    font-weight: 500;
+  }
+  .catalog-filter-body :deep(.growth-filter-presets > span),
+  .catalog-filter-body :deep(.current-growth-filter summary),
+  .catalog-filter-body :deep(.growth-filter-range legend),
+  .catalog-filter-body :deep(.growth-filter-enable) {
+    font-size: var(--fs-secondary);
+  }
+  .catalog-filter-body :deep(.growth-filter-bounds label > span) {
+    font-size: var(--fs-caption);
+  }
+}
