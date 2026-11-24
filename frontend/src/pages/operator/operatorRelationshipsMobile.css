@@ -17,3 +17,10 @@
 .relationships-preview { border: 1px solid var(--theme-line, #cdbfa9); padding: 12px; }
 .relationships-preview button { margin: 4px; }
 
+@media (max-width: 767px) {
+  .relationship-card:not(:has(.relationship-conflict)) .relationship-badge.zero,
+  .relationship-favorite:not(.on) {
+    display: none;
+  }
+}
+
