@@ -13,7 +13,10 @@
         <tbody>
           <tr v-for="[key, label] in BATTLE_STATS" :key="key"><th scope="row">{{ label }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail && slot === index }">
             <!-- 化极按星级/节点/觉醒选择，表格中只展示，点击进入练度页选择。 -->
-            <button v-if="key === 'huaji'" type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位化极`" @click="open(index, 'stats', $event)"><span>{{ battleHuajiLabel(member.huaji) || (member.name ? '选择' : '—') }}</span><Pencil v-if="member.name" :size="13" aria-hidden="true" /></button>
+            <button v-if="key === 'huaji'" type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位化极`" @click="open(index, 'stats', $event)">
+              <span><span v-for="(part, partIndex) in huajiParts(member)" :key="partIndex" class="battle-huaji-part">{{ part }}</span></span>
+              <Pencil v-if="member.name" :size="13" aria-hidden="true" />
+            </button>
             <template v-else>
               <input v-model="member[key]" :disabled="!member.name" :aria-label="`${index + 1}号位${label}`" :aria-describedby="key === 'elite' && eliteOver(member) ? `battle-elite-over-${index}` : undefined" inputmode="numeric" maxlength="30" :placeholder="member.name ? '填写' : '—'" @focus="statBefore = member[key]" @change="commitStat(member, key)">
               <span v-if="key === 'elite' && eliteOver(member)" :id="`battle-elite-over-${index}`" class="battle-cell-error">超出等级上限 {{ eliteOver(member) }}</span>
@@ -75,7 +78,7 @@
             </template>
           </div>
           <footer class="battle-dialog-footer">
-            <span>修改即时生效，并自动保存到本机</span>
+            <span>{{ cloud ? '修改即时生效，并自动同步到云端' : '修改即时生效，并自动保存到本机' }}</span>
             <button type="button" class="battle-primary" @click="close">完成</button>
           </footer>
         </section>
@@ -102,8 +105,9 @@ import BattleDiscEditor from './BattleDiscEditor.vue'
 import BattleStarEditor from './BattleStarEditor.vue'
 import BattleStatFields from './BattleStatFields.vue'
 import { OPERATOR_ELITE_MAX, OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
-const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => AGENT_CATALOG }, accountEntries: { type: Array, default: () => [] } })
+const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => AGENT_CATALOG }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false } })
 const emit = defineEmits(['replace', 'pending-name'])
+const huajiParts = member => (battleHuajiLabel(member.huaji) || (member.name ? '选择' : '—')).split(/\s*·\s*/)
 const sortedAgents = computed(() => {
   const owned = new Set(props.accountEntries.map(entry => entry.id))
   return props.catalog

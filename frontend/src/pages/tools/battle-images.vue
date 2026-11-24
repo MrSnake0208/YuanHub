@@ -64,7 +64,7 @@
           </div>
           <p v-if="catalogError" role="alert" class="battle-hint">{{ catalogError }} <button type="button" @click="loadCatalog">重试图鉴</button></p>
           <div id="battle-editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
-            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" :operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" @pending-name="pendingName = $event" @replace="(slot, operator) => draft.operators[slot] = operator" />
+            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" :operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" :cloud="cloud" @pending-name="pendingName = $event" @replace="(slot, operator) => draft.operators[slot] = operator" />
             <BattleRecorder :key="revision" v-show="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
           </div>
           <Teleport to="body">
@@ -109,9 +109,11 @@
           <BattleDraftMenu v-bind="draftMenuBindings" mobile />
         </section>
       </template>
-      <div v-if="clearSnapshot && !modalFocusState.active" class="battle-undo-toast" role="status">
-        <span>已清空当前草稿</span>
-        <button ref="undoClearButton" type="button" class="touch-target" @click="undoClearDraft">撤销</button>
+      <div v-if="clearSnapshot && !modalFocusState.active" class="battle-undo-anchor">
+        <div class="battle-undo-toast" role="status">
+          <span>已清空当前草稿</span>
+          <button ref="undoClearButton" type="button" class="touch-target" @click="undoClearDraft">撤销</button>
+        </div>
       </div>
     </main>
   </div>
