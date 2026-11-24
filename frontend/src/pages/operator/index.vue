@@ -102,70 +102,72 @@
             <button v-else-if="operatorEntryState.endsWith('error')" class="btn primary" type="button" :disabled="accountsLoading || loading" @click="retryEntryData">重试</button>
             <button v-if="['logged-out', 'no-account'].includes(operatorEntryState)" class="link" type="button" @click="focusCatalogEntry">先浏览密探图鉴</button>
           </ToolTaskPrompt>
-          <div
-            ref="operatorTabsEl"
-            v-show="showOperatorTabs"
-            class="operator-tabs tool-workspace-tabs"
-            :class="{ 'has-more-tabs': isPhone && tabsOverflowRight }"
-            role="group"
-            aria-label="密探工作区"
-            data-tour="operator-workspace"
-            @scroll.passive="updateTabsOverflow"
-            @focusin="isPhone && revealOperatorTab($event.target)"
-            v-reveal
-          >
-            <div class="workspace-tab-list" role="tablist" aria-label="密探视图" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
-              <button
-                type="button"
-                class="operator-tab-button"
-                role="tab"
-                id="operator-tab-catalog"
-                aria-controls="operator-panel-catalog"
-                :tabindex="activeTab === 'catalog' ? 0 : -1"
-                :aria-selected="activeTab === 'catalog'"
-                :class="{ on: activeTab === 'catalog' }"
-                @click="setTab('catalog')"
-              >
-                密探图鉴
-              </button>
-              <button
-                type="button"
-                class="operator-tab-button"
-                role="tab"
-                id="operator-tab-current"
-                aria-controls="operator-panel-current"
-                :tabindex="activeTab === 'current' ? 0 : -1"
-                :aria-selected="activeTab === 'current'"
-                :class="{ on: activeTab === 'current' }"
-                @click="setTab('current')"
-              >
-                养成总览
-              </button>
-              <button v-if="canUseRelationships" class="operator-tab-button" type="button" role="tab" id="operator-tab-relationships" aria-controls="operator-panel-relationships"
-                :tabindex="activeTab === 'relationships' ? 0 : -1" :aria-selected="activeTab === 'relationships'"
-                :class="{ on: activeTab === 'relationships' }" @click="setTab('relationships')">信赖与传闻</button>
-              <button
-                v-if="growthTrackingEnabled"
-                type="button"
-                class="operator-tab-button"
-                role="tab"
-                id="operator-tab-tracking"
-                aria-controls="operator-panel-tracking"
-                :tabindex="activeTab === 'tracking' ? 0 : -1"
-                :aria-selected="activeTab === 'tracking'"
-                :class="{ on: activeTab === 'tracking' }"
-                @click="openGrowthPlanningPreview"
-              >
-                养成规划
-              </button>
-              <button v-if="canUseReserve" class="operator-tab-button" type="button" role="tab"
-                id="operator-tab-reserve" aria-controls="operator-panel-reserve"
-                :tabindex="activeTab === 'reserve' ? 0 : -1" :aria-selected="activeTab === 'reserve'"
-                :class="{ on: activeTab === 'reserve' }" @click="setTab('reserve')">培养储备</button>
+          <div v-if="isPhone && showOperatorTabs" ref="operatorTabsAnchor" aria-hidden="true"></div>
+          <div ref="operatorTabsBar" v-show="showOperatorTabs" class="operator-tabs-bar" :class="{ 'is-stuck': operatorTabsStuck }">
+            <div
+              ref="operatorTabsEl"
+              class="operator-tabs tool-workspace-tabs"
+              :class="{ 'has-more-tabs': isPhone && tabsOverflowRight }"
+              role="group"
+              aria-label="密探工作区"
+              data-tour="operator-workspace"
+              @scroll.passive="updateTabsOverflow"
+              @focusin="isPhone && revealOperatorTab($event.target)"
+              v-reveal
+            >
+              <div class="workspace-tab-list" role="tablist" aria-label="密探视图" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
+                <button
+                  type="button"
+                  class="operator-tab-button"
+                  role="tab"
+                  id="operator-tab-catalog"
+                  aria-controls="operator-panel-catalog"
+                  :tabindex="activeTab === 'catalog' ? 0 : -1"
+                  :aria-selected="activeTab === 'catalog'"
+                  :class="{ on: activeTab === 'catalog' }"
+                  @click="setTab('catalog')"
+                >
+                  密探图鉴
+                </button>
+                <button
+                  type="button"
+                  class="operator-tab-button"
+                  role="tab"
+                  id="operator-tab-current"
+                  aria-controls="operator-panel-current"
+                  :tabindex="activeTab === 'current' ? 0 : -1"
+                  :aria-selected="activeTab === 'current'"
+                  :class="{ on: activeTab === 'current' }"
+                  @click="setTab('current')"
+                >
+                  养成总览
+                </button>
+                <button v-if="canUseRelationships" class="operator-tab-button" type="button" role="tab" id="operator-tab-relationships" aria-controls="operator-panel-relationships"
+                  :tabindex="activeTab === 'relationships' ? 0 : -1" :aria-selected="activeTab === 'relationships'"
+                  :class="{ on: activeTab === 'relationships' }" @click="setTab('relationships')">信赖与传闻</button>
+                <button
+                  v-if="growthTrackingEnabled"
+                  type="button"
+                  class="operator-tab-button"
+                  role="tab"
+                  id="operator-tab-tracking"
+                  aria-controls="operator-panel-tracking"
+                  :tabindex="activeTab === 'tracking' ? 0 : -1"
+                  :aria-selected="activeTab === 'tracking'"
+                  :class="{ on: activeTab === 'tracking' }"
+                  @click="openGrowthPlanningPreview"
+                >
+                  养成规划
+                </button>
+                <button v-if="canUseReserve" class="operator-tab-button" type="button" role="tab"
+                  id="operator-tab-reserve" aria-controls="operator-panel-reserve"
+                  :tabindex="activeTab === 'reserve' ? 0 : -1" :aria-selected="activeTab === 'reserve'"
+                  :class="{ on: activeTab === 'reserve' }" @click="setTab('reserve')">培养储备</button>
+              </div>
+              <button v-if="!growthTrackingEnabled" type="button" class="operator-tab-button" aria-haspopup="dialog"
+                @focus="$event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })"
+                @click="openGrowthPlanningPreview">养成规划 · 即将上线</button>
             </div>
-            <button v-if="!growthTrackingEnabled" type="button" class="operator-tab-button" aria-haspopup="dialog"
-              @focus="$event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })"
-              @click="openGrowthPlanningPreview">养成规划 · 即将上线</button>
           </div>
 
           <OperatorBoxViewer v-model:open="boxViewerOpen" />
@@ -5294,8 +5296,39 @@ const showMobileEntry = computed(() => {
   if (activeTab.value === 'catalog') return !operatorEntryState.value;
   return activeTab.value === 'current' && showCurrentFilters.value && (!operatorEntryState.value || catalogEntryExpanded.value);
 });
+const operatorTabsAnchor = ref(null);
+const operatorTabsBar = ref(null);
 const operatorTabsEl = ref(null);
+const operatorTabsStuck = ref(false);
 const tabsOverflowRight = ref(false);
+watch([operatorTabsAnchor, operatorTabsBar], ([anchor, bar], _, onCleanup) => {
+  if (!anchor || !bar) {
+    operatorTabsStuck.value = false;
+    return;
+  }
+  let frame = null;
+  function scheduleUpdate() {
+    if (frame === null) frame = window.requestAnimationFrame(updateStuck);
+  }
+  function updateStuck() {
+    frame = null;
+    const top = Number.parseFloat(getComputedStyle(bar).top);
+    operatorTabsStuck.value = anchor.getBoundingClientRect().top <= top;
+    // 顶栏偏移过渡期间，即使页面停滚，吸顶状态也可能变化。
+    if (bar.getAnimations().some(animation => animation.transitionProperty === 'top')) scheduleUpdate();
+  }
+  const observer = new MutationObserver(scheduleUpdate);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+  window.addEventListener('scroll', scheduleUpdate, { passive: true });
+  window.addEventListener('resize', scheduleUpdate);
+  scheduleUpdate();
+  onCleanup(() => {
+    observer.disconnect();
+    window.removeEventListener('scroll', scheduleUpdate);
+    window.removeEventListener('resize', scheduleUpdate);
+    if (frame !== null) window.cancelAnimationFrame(frame);
+  });
+}, { flush: 'post' });
 function updateTabsOverflow() {
   const tabs = operatorTabsEl.value;
   tabsOverflowRight.value = isPhone.value && !!tabs?.clientWidth && tabs.scrollWidth - tabs.clientWidth - tabs.scrollLeft > 1;
@@ -8696,6 +8729,19 @@ function activateTab(t, expand = true) {
   if (t === "tracking" && !growthTrackingEnabled) return;
   if (t === "relationships" && !canUseRelationships.value) return;
   if (t === "reserve" && !canUseReserve.value) return;
+  const anchor = operatorTabsAnchor.value;
+  const tabBar = operatorTabsBar.value;
+  if (t !== activeTab.value && anchor && tabBar) {
+    // 吸顶后栏本身的坐标不再代表它在文档流中的起点。
+    const stickyTop = Number.parseFloat(getComputedStyle(tabBar).top);
+    if (anchor.getBoundingClientRect().top < stickyTop) {
+      nextTick(() => {
+        if (!anchor.isConnected) return;
+        const currentTop = Number.parseFloat(getComputedStyle(tabBar).top);
+        window.scrollBy({ top: anchor.getBoundingClientRect().top - currentTop, behavior: 'instant' });
+      });
+    }
+  }
   if (expand && t !== "reserve" && canUseReserve.value && operatorEntryState.value)
     catalogEntryExpanded.value = true;
   if (!visitedTabs.value.has(t))
@@ -9934,6 +9980,7 @@ onBeforeUnmount(function () {
 .editor-panel-comparison p { margin: 0.35rem 0; }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* Page-owned workspaces only; other segmented controls keep their own hierarchy. */
+.operator-tabs-bar { display: contents; }
 .page-operator .operator-tabs.tool-workspace-tabs {
   border: 1px solid var(--line);
   border-radius: 16px;
