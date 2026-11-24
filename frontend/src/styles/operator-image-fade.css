@@ -1,0 +1,15 @@
+@media (max-width: 767px) {
+  :is(.slot-ic, .operator-avatar, .ledger-portrait):has(> img.operator-image-fade.is-pending) {
+    background: color-mix(in srgb, var(--paper) 78%, var(--surface));
+  }
+  :is(.slot-ic, .operator-avatar, .ledger-portrait) > img.operator-image-fade.is-pending {
+    /* The catalog also sets opacity on unowned portraits and their hover state. */
+    opacity: 0 !important;
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  img.operator-image-fade.is-loaded.is-fading-in {
+    transition: opacity .22s ease;
+  }
+}

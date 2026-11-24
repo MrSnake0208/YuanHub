@@ -1,6 +1,6 @@
 <template>
   <div class="ledger-avatar operator-avatar" :class="'rarity-r' + rarity">
-    <img v-if="avatar" :src="avatarUrl(avatar)" :alt="name" loading="lazy" />
+    <img v-if="avatar" v-fade-in="fadeIn && avatar" :src="avatarUrl(avatar)" :alt="name" loading="lazy" />
     <span v-else>{{ Array.from(name || '?')[0] }}</span>
     <slot />
   </div>
@@ -8,7 +8,8 @@
 
 <script setup>
 import { avatarUrl } from '../../api/request.js'
-defineProps({ avatar: { type: String, default: '' }, name: { type: String, default: '' }, rarity: { type: Number, default: 3 } })
+import { operatorImageFade as vFadeIn } from '../../utils/operatorImageFade.js'
+defineProps({ avatar: { type: String, default: '' }, name: { type: String, default: '' }, rarity: { type: Number, default: 3 }, fadeIn: Boolean })
 </script>
 
 <style scoped>

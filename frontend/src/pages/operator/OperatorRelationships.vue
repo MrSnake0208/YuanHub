@@ -1,17 +1,18 @@
 <template>
   <section class="relationships" aria-label="信赖与传闻">
-    <p v-if="loading" role="status">正在读取信赖与传闻…</p>
+    <p v-if="loading" :class="{ 'sr-only': showLoadingSkeleton }" role="status">正在读取信赖与传闻…</p>
+    <OperatorSkeleton v-if="showLoadingSkeleton" />
     <p v-if="error || localError" role="alert">{{ localError || error }} <button type="button" :disabled="saving || loading" @click="refresh">重新读取</button></p>
     <p v-if="favoriteError" role="alert">{{ favoriteError }}</p>
     <p v-if="!scope.enabled">请登录并选择游戏账号。</p>
     <template v-if="data && catalog">
-      <p v-if="(ownedCount ?? operators.length) === 0">当前账号没有已拥有密探，<router-link :to="entryHref">去录入密探</router-link>。</p>
-      <p v-else-if="!operators.length">没有符合筛选的密探。</p>
-      <div class="backpack catalog-portrait-grid">
+      <p v-if="(ownedCount ?? operators.length) === 0" v-show="!showLoadingSkeleton">当前账号没有已拥有密探，<router-link :to="entryHref">去录入密探</router-link>。</p>
+      <p v-else-if="!operators.length" v-show="!showLoadingSkeleton">没有符合筛选的密探。</p>
+      <div v-show="!showLoadingSkeleton" class="backpack catalog-portrait-grid">
         <ul class="slot-grid relationships-list">
           <li v-for="operator in operators" :key="operator.id" class="slot relationship-card" :class="['rarity-r' + (operator.rarity || 3), { 'is-favorite': favoriteIds.has(operator.id) }]">
             <div class="slot-ic is-agent">
-              <img v-if="operator.avatar" class="slot-avatar" :src="avatarUrl(operator.avatar)" :alt="operator.name" loading="lazy" />
+              <img v-if="operator.avatar" v-fade-in="operator.avatar" class="slot-avatar" :src="avatarUrl(operator.avatar)" :alt="operator.name" loading="lazy" />
               <div v-else class="slot-ph"><span class="ph-mono">{{ operator.name?.slice(0, 1) }}</span></div>
               <span v-if="profIcon(operator.prof)" class="prof-badge" role="img" :aria-label="'属性：' + operator.prof"><img :src="profIcon(operator.prof)" alt="" aria-hidden="true" /></span>
               <button type="button" class="favorite-btn relationship-favorite" :class="{ on: favoriteIds.has(operator.id), busy: favoriteBusyIds.has(operator.id) }" :aria-busy="favoriteBusyIds.has(operator.id)" :aria-label="(favoriteIds.has(operator.id) ? '取消特别关注' : '特别关注') + operator.name" :aria-pressed="favoriteIds.has(operator.id)" :disabled="favoriteLoading || favoriteBusyIds.has(operator.id)" @click="$emit('favorite', operator)"><Star :size="16" :fill="favoriteIds.has(operator.id) ? 'currentColor' : 'none'" aria-hidden="true" /></button>
@@ -74,6 +75,9 @@ import { computed, ref, watch } from 'vue'
 import { Pencil, Star } from '@lucide/vue'
 import { avatarUrl } from '../../api/request.js'
 import OperatorRelationshipDialog from '../../components/operator/OperatorRelationshipDialog.vue'
+import OperatorSkeleton from '../../components/operator/OperatorSkeleton.vue'
+import { operatorImageFade as vFadeIn } from '../../utils/operatorImageFade.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import DataExchangeDialog from '../../components/DataExchangeDialog.vue'
 import ImportGuide from '../../components/ImportGuide.vue'
 import ImportMoreOptions from '../../components/ImportMoreOptions.vue'
@@ -88,8 +92,10 @@ import { useUnsavedChanges } from '../../utils/useUnsavedChanges.js'
 import { RELATIONSHIP_KINDS, RELATIONSHIP_BACKUP_LIMIT, relationshipOwner, relationshipTrustState, relationshipValue, parseRelationshipValue, makeRelationshipBackup, readRelationshipBackup, previewRelationshipImport } from '../../utils/operatorRelationships.js'
 const props = defineProps({ accountId: String, accountName: String, game: String, userId: String, loggedIn: Boolean, entryHref: { type: [String, Object], default: '/operator/quick' }, profIcon: { type: Function, default: () => '' }, favoriteIds: { type: Set, default: () => new Set() }, favoriteBusyIds: { type: Set, default: () => new Set() }, favoriteLoading: Boolean, favoriteError: String, ownedCount: { type: Number, default: null }, operators: { type: Array, default: () => [] }, allOperators: { type: Array, default: () => [] } })
 defineEmits(['favorite'])
+const { isPhone } = useViewportTier()
 const scope = computed(() => ({ key: JSON.stringify([props.userId, props.loggedIn, props.accountId, props.game]), accountId: props.accountId, game: props.game, enabled: !!props.loggedIn && !!props.accountId }))
 const { data, catalog, loading, saving, error, ready, reload, save } = useOperatorRelationships(scope)
+const showLoadingSkeleton = computed(() => isPhone.value && loading.value && !error.value && !localError.value)
 const rules = computed(() => catalog.value?.operators || {}), records = computed(() => data.value?.entries || {})
 const operatorMap = computed(() => Object.fromEntries(props.allOperators.map(item => [item.id, item])))
 const labels = { trust: '信赖值', rumors: '传闻数量' }
