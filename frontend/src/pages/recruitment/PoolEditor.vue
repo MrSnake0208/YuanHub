@@ -1,14 +1,14 @@
 <template>
   <Teleport to="body">
     <div v-if="open && pool" class="modal-mask" v-on="backdropClose">
-      <section ref="panel" class="pool-editor" :class="{ 'is-dragging': dragging, 'is-header-compact': headerScrolled && !progressExpanded && !screenshotMode, 'is-progress-expanded': progressExpanded, 'is-screenshot': screenshotMode, 'is-choosing-agent': choosingAgent, 'is-autosaving': autosaving }" :data-practice="practice || undefined" role="dialog" aria-modal="true" :aria-labelledby="editorId + '-title'" tabindex="-1">
+      <section ref="panel" class="pool-editor" :class="{ 'is-dragging': dragging, 'is-header-compact': mobileEditor && headerScrolled && !guideVisible && !screenshotMode, 'is-progress-expanded': progressExpanded, 'is-screenshot': screenshotMode, 'is-choosing-agent': choosingAgent, 'is-autosaving': autosaving }" :data-practice="practice || undefined" role="dialog" aria-modal="true" :aria-labelledby="editorId + '-title'" tabindex="-1">
         <header class="editor-header">
           <div class="editor-title">
-            <span class="editor-eyebrow">{{ practice ? '练习 · 不会保存到你的账号' : '招募档案' }}</span>
+            <span v-if="practice" class="editor-eyebrow">练习 · 不会保存到你的账号</span>
             <h2 :id="editorId + '-title'">{{ poolName }}</h2>
             <p class="pool-confirmation"><span>{{ recruitmentPoolDateLabel(poolDefinition) }}</span><span v-show="!screenshotMode" class="confirmation-separator"> · </span><span v-show="!screenshotMode" class="confirmation-hint">{{ practice ? '这是临时示例卡池' : '请确认是实际抽取的池' }}</span></p>
           </div>
-          <button v-show="!screenshotMode" type="button" class="compact-progress" :aria-controls="editorId + '-progress-fields'" :aria-expanded="progressExpanded" @click="toggleProgress">
+          <button v-if="mobileEditor" v-show="!screenshotMode" type="button" class="compact-progress" :aria-controls="editorId + '-progress-fields'" :aria-expanded="progressExpanded" @click="revealCompactProgress">
             {{ tailProgress == null ? '保底未知' : `距保底 ${40 - tailProgress} 抽` }}
           </button>
           <button v-if="TUTORIALS_ENABLED && !guideVisible && !screenshotMode" type="button" class="guide-entry" @click="practice ? startGuide() : openGuide()">使用教程</button>
@@ -21,45 +21,53 @@
 
         <RecruitmentGuideChoice v-if="guidePicker" @record="startGuide" @practice="openPractice" @close="guidePicker = false" />
         <form @submit.prevent="practice && submit()" @focusin="scheduleEntryVisibility" @pointerdown.capture="holdGuideHint">
-          <section class="progress-card" :class="{ 'is-saved': !screenshotMode && receiptVerified && Number(remaining) === saveReceipt.remaining_pulls }" :aria-labelledby="editorId + '-progress'">
-            <h3 :id="editorId + '-progress'">当前保底（选填）</h3>
-            <div class="progress-overview">
-              <RecruitmentGuideHint v-if="guideVisible && guideStep === 'saved-progress'" target="saved-progress" :message="guideMessage" />
-              <div data-guide-target="saved-progress" class="progress-number" aria-live="polite">
-                <span>{{ progressLabel === '已抽' ? '距保底' : '已垫' }}</span>
-                <strong>{{ displayedProgress == null ? '—' : displayedProgress }}</strong><span>抽</span>
-                <small>{{ tailProgress == null ? '进度未知' : progressLabel === '已抽' ? `已垫 ${tailProgress} 抽` : `距保底 ${40 - tailProgress} 抽` }}</small>
+          <Teleport defer :to="'#' + editorId + '-mobile-progress'" :disabled="!mobileEditor || screenshotMode">
+            <section ref="progressCard" class="progress-card" :class="{ 'is-saved': !screenshotMode && receiptVerified && Number(remaining) === saveReceipt.remaining_pulls }" :aria-labelledby="editorId + '-progress'">
+              <h3 :id="editorId + '-progress'">当前保底（选填）</h3>
+              <div class="progress-overview">
+                <RecruitmentGuideHint v-if="guideVisible && guideStep === 'saved-progress'" target="saved-progress" :message="guideMessage" />
+                <div data-guide-target="saved-progress" class="progress-number" aria-live="polite">
+                  <span>{{ progressLabel === '已抽' ? '距保底' : '已垫' }}</span>
+                  <strong>{{ displayedProgress == null ? '—' : displayedProgress }}</strong><span>抽</span>
+                  <small>{{ tailProgress == null ? '进度未知' : progressLabel === '已抽' ? `已垫 ${tailProgress} 抽` : `距保底 ${40 - tailProgress} 抽` }}</small>
+                </div>
+                <div class="progress-rail" aria-hidden="true"><span :style="{ width: tailProgress == null ? '0%' : tailProgress / 40 * 100 + '%' }"></span></div>
               </div>
-              <div class="progress-rail" aria-hidden="true"><span :style="{ width: tailProgress == null ? '0%' : tailProgress / 40 * 100 + '%' }"></span></div>
-            </div>
-            <button v-if="!guideVisible && !practice" v-show="!screenshotMode" type="button" class="progress-edit" :aria-controls="editorId + '-progress-fields'" :aria-expanded="progressExpanded" :disabled="busy || !!progressError" @click="toggleProgress">{{ progressExpanded ? '收起' : readOnly ? '查看' : '编辑' }}</button>
-            <div v-show="!screenshotMode" :id="editorId + '-progress-fields'" class="remaining-guide">
-              <RecruitmentGuideHint v-if="guideVisible && guideStep === 'progress'" target="progress" :message="guideMessage" />
-              <div class="record-view-switch progress-label-switch" role="group" aria-label="保底进度填写方式">
-                <button v-for="label in ['已抽', '已垫']" :key="label" type="button" :class="{ 'is-selected': progressLabel === label }" :aria-pressed="progressLabel === label" :disabled="busy || readOnly || recordsLoading" @click="progressLabel = label">{{ label === '已抽' ? '距保底' : '已垫' }}</button>
-              </div>
-              <div data-guide-target="progress" class="remaining-field">
-                <label :for="editorId + '-remaining'">
-                  <span class="remaining-label">{{ progressLabel === '已抽' ? '距保底还差' : '已经垫了' }}</span>
-                  <span class="sr-only">（选填，留空保留原进度）</span>
-                </label>
-                <span class="remaining-input">
-                  <input :id="editorId + '-remaining'" ref="remainingInput" v-model="progressInput" type="number" inputmode="numeric" :min="progressLabel === '已抽' ? 1 : 0" :max="progressLabel === '已抽' ? 40 : 39" placeholder="未知" :disabled="busy || readOnly || recordsLoading" :aria-invalid="!!progressError || undefined" :aria-describedby="progressError ? editorId + '-progress-error' : undefined" @input="progressReviewed = false; progressError = ''" @blur="onProgressBlur" @keydown.enter="onProgressEnter" @invalid="revealProgress">
-                  <span>抽</span>
-                  <span v-if="!practice" class="progress-saved" role="status">
-                    <Transition name="progress-saved">
-                      <span v-if="progressSaved && remaining === initialRemaining">✓ 已保存</span>
-                    </Transition>
+              <span v-if="mobileEditor" v-show="!screenshotMode" class="progress-saved" role="status">
+                <Transition name="progress-saved">
+                  <span v-if="progressSaved && remaining === initialRemaining">✓ 已保存</span>
+                </Transition>
+              </span>
+              <button v-if="!guideVisible && !practice" v-show="!screenshotMode" type="button" class="progress-edit" :aria-controls="editorId + '-progress-fields'" :aria-expanded="progressExpanded" :disabled="busy || !!progressError" @click="toggleProgress">{{ progressExpanded ? '收起' : readOnly ? '查看' : '编辑' }}</button>
+              <div v-show="!screenshotMode" :id="editorId + '-progress-fields'" class="remaining-guide">
+                <RecruitmentGuideHint v-if="guideVisible && guideStep === 'progress'" target="progress" :message="guideMessage" />
+                <div class="record-view-switch progress-label-switch" role="group" aria-label="保底进度填写方式">
+                  <button v-for="label in ['已抽', '已垫']" :key="label" type="button" :class="{ 'is-selected': progressLabel === label }" :aria-pressed="progressLabel === label" :disabled="busy || readOnly || recordsLoading" @click="progressLabel = label">{{ label === '已抽' ? '距保底' : '已垫' }}</button>
+                </div>
+                <div data-guide-target="progress" class="remaining-field">
+                  <label :for="editorId + '-remaining'">
+                    <span class="remaining-label">{{ progressLabel === '已抽' ? '距保底还差' : '已经垫了' }}</span>
+                    <span class="sr-only">（选填，留空保留原进度）</span>
+                  </label>
+                  <span class="remaining-input">
+                    <input :id="editorId + '-remaining'" ref="remainingInput" v-model="progressInput" type="number" inputmode="numeric" :min="progressLabel === '已抽' ? 1 : 0" :max="progressLabel === '已抽' ? 40 : 39" placeholder="未知" :disabled="busy || readOnly || recordsLoading" :aria-invalid="!!progressError || undefined" :aria-describedby="progressError ? editorId + '-progress-error' : undefined" @input="progressReviewed = false; progressError = ''" @blur="onProgressBlur" @keydown.enter="onProgressEnter" @invalid="revealProgress">
+                    <span>抽</span>
+                    <span v-if="!practice && !mobileEditor" class="progress-saved" role="status">
+                      <Transition name="progress-saved">
+                        <span v-if="progressSaved && remaining === initialRemaining">✓ 已保存</span>
+                      </Transition>
+                    </span>
                   </span>
-                </span>
+                </div>
               </div>
-            </div>
-            <p v-if="progressError" :id="editorId + '-progress-error'" class="progress-error" role="alert">
-              {{ progressError }}
-              <button v-if="showSaveRetry && !serverError && !error" type="button" data-guide-target="save-changes" class="inline-action save-retry" :disabled="saveRetryDisabled" @click="submit()">重试</button>
-            </p>
-          </section>
-          <div ref="editorBody" class="editor-body" @scroll.passive="onEditorScroll">
+              <p v-if="progressError" :id="editorId + '-progress-error'" class="progress-error" role="alert">
+                {{ progressError }}
+                <button v-if="showSaveRetry && !serverError && !error" type="button" data-guide-target="save-changes" class="inline-action save-retry" :disabled="saveRetryDisabled" @click="submit()">重试</button>
+              </p>
+            </section>
+          </Teleport>
+          <div ref="editorBody" class="editor-body" @scroll.passive="onEditorScroll" @scrollend="revealProgressOnTop = false">
+            <div v-show="mobileEditor && !screenshotMode" :id="editorId + '-mobile-progress'" class="mobile-progress-slot"></div>
             <p v-show="!screenshotMode" v-if="readOnly && !practiceResult" data-guide-target="read-only" class="state-note">当前档案只可查看，暂不能修改。</p>
             <p v-show="!screenshotMode" v-else-if="pool?.catalog_state === 'hidden'" data-guide-target="read-only" class="state-note">此卡池已隐藏。已有记录、统计与保底保留，可维护和导出；不能新增出货。</p>
             <p v-show="!screenshotMode" v-else-if="!canRecord" data-guide-target="read-only" class="state-note">此卡池已停用或目录暂不可用。可以修改已有记录与保底，暂不能新增出货。</p>
@@ -136,8 +144,8 @@
             </section>
 
             <section v-show="!screenshotMode" class="entry-section" :aria-labelledby="editorId + '-entry'">
-              <div class="entry-heading">
-                <h3 :id="editorId + '-entry'">{{ activeRow && originals.has(activeRow.event_id) ? '编辑这条出货' : '记录本次出货' }}</h3>
+              <div class="entry-heading" :class="{ 'sr-only': mobileEditor && !editingStoredRecord }">
+                <h3 :id="editorId + '-entry'">{{ editingStoredRecord ? '编辑这条出货' : '记录本次出货' }}</h3>
               </div>
               <div class="entry-workflow" :class="{ 'is-choosing': choosingAgent }">
                 <RecruitmentGuideHint v-if="guideVisible && guideStep === 'agents'" target="agents" :message="guideMessage" />
@@ -160,7 +168,7 @@
                     <span v-else class="other-agent-placeholder"><Plus :size="22" aria-hidden="true" /></span>
                     <span v-if="agent" class="quick-up-mark" aria-hidden="true">UP</span>
                     <span class="quick-up-name">{{ agent?.name || '心愿 ' + (index + 1) }}</span>
-                    <Check v-if="agent && activeRow?.agent_id === agent.id" class="quick-up-check" :size="14" aria-hidden="true" />
+                    <Check v-if="practice && agent && activeRow?.agent_id === agent.id" class="quick-up-check" :size="14" aria-hidden="true" />
                   </button>
                   <button v-if="poolDefinition.allow_custom_up && agent" type="button" class="wish-edit" :aria-label="'修改心愿密探 ' + (index + 1) + '：' + agent.name" :title="'修改心愿密探 ' + (index + 1)" :aria-expanded="wishPickerIndex === index" :aria-controls="editorId + '-agent-picker'" :disabled="wishEntryDisabled" @click="openWishPicker(index, $event)"><Pencil :size="10" aria-hidden="true" /></button>
                   </div>
@@ -178,7 +186,7 @@
                     <OperatorAvatar v-if="selectedOtherAgent" class="quick-up-avatar" :avatar="agentAvatar(selectedOtherAgent)" :name="selectedOtherAgent.name" :rarity="Number(selectedOtherAgent.rarity) || 5" aria-hidden="true" />
                     <span v-else class="other-agent-placeholder"><Plus :size="22" aria-hidden="true" /></span>
                     <span class="quick-up-name">{{ selectedOtherAgent?.name || (shortcutAgents.length ? '其他密探' : '新增记录') }}</span>
-                    <Check v-if="selectedOtherAgent" class="quick-up-check" :size="14" aria-hidden="true" />
+                    <Check v-if="practice && selectedOtherAgent" class="quick-up-check" :size="14" aria-hidden="true" />
                   </button>
                 </div>
 
@@ -265,7 +273,10 @@
                   <div class="composer-actions">
                     <div class="pull-controls">
                       <div data-guide-target="pulls" class="pull-count-field">
-                        <label :for="editorId + '-pull-span'">本次出货抽数</label>
+                        <div class="pull-count-heading">
+                          <label :for="editorId + '-pull-span'">本次出货抽数</label>
+                          <button v-if="!practice && !isFourStar(activeRow) && activeRow.pull_span !== ''" type="button" class="set-unknown" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id" @click="markPullsUnknown">设为未知</button>
+                        </div>
                         <span class="pull-stepper">
                           <button type="button" aria-label="减少本次出货抽数" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || isFourStar(activeRow) || (activeRow.pull_span !== '' && Number(activeRow.pull_span) <= 1)" @click="stepPullSpan(-1)"><Minus :size="16" aria-hidden="true" /></button>
                           <input v-if="isFourStar(activeRow)" :id="editorId + '-pull-span'" type="text" value="计次" aria-label="4星只计次，不影响保底" disabled>
@@ -273,16 +284,16 @@
                           <button type="button" aria-label="增加本次出货抽数" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || isFourStar(activeRow) || Number(activeRow.pull_span) >= MAX_EVENT_PULLS" @click="stepPullSpan(1)"><Plus :size="16" aria-hidden="true" /></button>
                         </span>
                       </div>
-                      <button type="button" class="unknown-pulls" :aria-pressed="!isFourStar(activeRow) && activeRow.pull_span === ''" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || isFourStar(activeRow)" @click="markPullsUnknown"><span class="desktop-copy">未知</span><span class="mobile-copy">抽数未知 <span aria-hidden="true">{{ activeRow.pull_span === '' ? '●' : '○' }}</span></span></button>
+                      <button v-if="practice" type="button" class="unknown-pulls" :aria-pressed="!isFourStar(activeRow) && activeRow.pull_span === ''" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || isFourStar(activeRow)" @click="markPullsUnknown"><span class="desktop-copy">未知</span><span class="mobile-copy">抽数未知 <span aria-hidden="true">{{ activeRow.pull_span === '' ? '●' : '○' }}</span></span></button>
                     </div>
                     <button data-guide-target="save-record" type="button" class="primary" :aria-label="composerAction.label" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || ((!!recordsError || !!unverifiedSave) && !originals.has(activeRow.event_id))" @click="saveRecord">{{ composerAction.text }}</button>
-                    <button type="button" class="entry-cancel" title="取消当前录入" :disabled="busy" @click="cancelEntry"><X class="desktop-copy" :size="16" aria-hidden="true" /><span class="sr-only">取消</span><span class="mobile-copy" aria-hidden="true">重置</span></button>
+                    <button type="button" class="entry-cancel" :aria-label="practice ? undefined : '取消当前录入'" title="取消当前录入" :disabled="busy" @click="cancelEntry"><X class="desktop-copy" :size="16" aria-hidden="true" /><span v-if="practice" class="sr-only">取消</span><span class="mobile-copy" aria-hidden="true">{{ practice ? '重置' : '取消' }}</span></button>
                   </div>
                 </div>
                 <button v-if="isStoredRow(activeRow)" type="button" class="entry-delete" title="删除记录" :disabled="busy || readOnly || recordsLoading" @click="remove(activeRow)"><Trash2 :size="16" aria-hidden="true" /><span class="sr-only">删除记录</span></button>
               </div>
 
-              <div v-if="!activeRow && !choosingAgent" class="entry-placeholder" aria-label="请先选择出货密探">
+              <div v-if="!mobileEditor && !activeRow && !choosingAgent" class="entry-placeholder" aria-label="请先选择出货密探">
                 <div class="composer-actions">
                 <div class="pull-controls">
                   <div class="pull-count-field">
@@ -293,7 +304,7 @@
                       <button type="button" aria-label="增加本次出货抽数" disabled><Plus :size="16" aria-hidden="true" /></button>
                     </span>
                   </div>
-                  <button type="button" class="unknown-pulls" disabled><span class="desktop-copy">未知</span><span class="mobile-copy">抽数未知 ○</span></button>
+                  <button v-if="practice" type="button" class="unknown-pulls" disabled><span class="desktop-copy">未知</span><span class="mobile-copy">抽数未知 ○</span></button>
                 </div>
                   <button type="button" class="primary" :aria-label="practice ? undefined : composerAction.label" disabled>{{ composerAction.text }}</button>
                   <button type="button" class="entry-cancel" aria-label="取消当前录入" title="取消当前录入" disabled><X class="desktop-copy" :size="16" aria-hidden="true" /><span class="mobile-copy" aria-hidden="true">重置</span></button>
@@ -302,7 +313,7 @@
               </div>
               <p v-if="entryError" :id="editorId + '-entry-error'" class="form-error" role="alert">{{ entryError }}</p>
               <p v-if="activeRow?.batch_id" class="composer-note">修改这条记录的出货间隔不会改变总抽数。</p>
-              <p v-if="tailProgress == null" class="unknown-progress-note">保底选填，留空保留原进度。</p>
+              <p v-if="tailProgress == null && (!mobileEditor || activeRow || choosingAgent)" class="unknown-progress-note">保底选填，留空保留原进度。</p>
             </section>
 
             <section class="records-section" :aria-labelledby="editorId + '-records'">
@@ -310,22 +321,23 @@
               <div data-guide-target="views" class="records-toolbar">
                 <div class="records-heading">
                   <h3 :id="editorId + '-records'">抽卡档案 <span>{{ rows.length }} 条{{ visibleHasMore ? ' · 尚未读完' : '' }}</span></h3>
+                  <button v-if="rows.length && canCollapseRecordSearch" v-show="!screenshotMode" type="button" class="record-search-toggle" aria-label="查找密探" :aria-controls="editorId + '-record-search'" :aria-expanded="recordSearchExpanded" :disabled="dragging" @click="openRecordSearch"><Search :size="16" aria-hidden="true" /></button>
                   <button v-if="!practice && !guideVisible" v-show="!screenshotMode" ref="screenshotEntry" type="button" class="screenshot-entry" :disabled="busy || !recordsReady || !!unverifiedSave || dragging" @click="enterScreenshot"><Camera :size="15" aria-hidden="true" />截图</button>
                 </div>
-                <label v-if="rows.length" v-show="!screenshotMode" class="record-search"><span class="sr-only">查找已有记录</span><Search :size="16" aria-hidden="true" /><input v-model="recordSearch" :disabled="dragging" type="search" placeholder="查找密探" autocomplete="off"></label>
+                <label v-if="rows.length" v-show="!screenshotMode && (!canCollapseRecordSearch || recordSearchExpanded)" :id="editorId + '-record-search'" class="record-search"><span class="sr-only">查找已有记录</span><Search :size="16" aria-hidden="true" /><input ref="recordSearchInput" v-model="recordSearch" :disabled="dragging" type="search" placeholder="查找密探" autocomplete="off" @focus="recordSearchExpanded = true" @blur="recordSearchExpanded = false"></label>
                 <div v-show="!screenshotMode" class="record-view-switch" role="group" aria-label="本池抽卡记录视图">
                   <button type="button" :class="{ 'is-selected': recordView === 'progress' }" :aria-pressed="recordView === 'progress'" @click="switchRecordView('progress')" aria-label="进度条视图">进度条<span class="desktop-copy">视图</span></button>
                   <button type="button" :class="{ 'is-selected': recordView === 'agents' }" :aria-pressed="recordView === 'agents'" @click="switchRecordView('agents')" aria-label="密探视图">密探<span class="desktop-copy">视图</span></button>
                 </div>
               </div>
-              <p v-if="rows.length" v-show="!screenshotMode" :id="editorId + '-sort-help'" class="sort-help" role="status"><template v-if="visibleSortHelp">{{ visibleSortHelp }}</template><template v-else><span class="desktop-copy">拖动排序 · 点击编辑 · 触屏长按拖动 · 聚焦头像后用上下键移动</span><span class="mobile-copy">点击编辑 · 长按排序<span class="sr-only"> · 聚焦头像后用上下键移动</span></span></template>
+              <p v-if="rows.length" v-show="!screenshotMode" :id="editorId + '-sort-help'" class="sort-help" :class="{ 'sr-only': !practice && !visibleSortHelp && !orderChanged && !visibleHasMore }" role="status"><template v-if="visibleSortHelp">{{ visibleSortHelp }}</template><template v-else><span class="desktop-copy">拖动排序 · 点击编辑 · 触屏长按拖动 · 聚焦头像后用上下键移动</span><span class="mobile-copy">点击编辑 · 长按排序<span class="sr-only"> · 聚焦头像后用上下键移动</span></span></template>
                 <button v-if="visibleHasMore" type="button" :disabled="busy || readOnly || recordsLoading" @click="$emit('load-all')">{{ recordsLoading && !autosaving ? '正在读取…' : recordsError ? '重试读取全部记录' : '读取全部后排序' }}</button>
                 <button v-if="orderChanged" type="button" :disabled="busy || !!unverifiedSave || dragging" @click="resetOrder">恢复保存前顺序</button>
               </p>
               <p class="sort-announcement" aria-live="polite" aria-atomic="true">{{ sortAnnouncement }}</p>
 
               <ol key="progress-records" ref="recordList" v-if="displayRows.length && recordView === 'progress'" class="record-feed">
-                <li v-for="row in displayRows" :key="row.event_id" :data-event-id="row.event_id" :data-guide-target="isGuideRow(row) ? 'guide-record' : undefined" class="gacha-record" :class="{ 'is-saved': isSavedRow(row) && !screenshotMode, 'is-sortable': !sortBlocked }" @contextmenu="!sortBlocked && $event.preventDefault()">
+                <li v-for="row in displayRows" :key="row.event_id" :data-event-id="row.event_id" :data-guide-target="isGuideRow(row) ? 'guide-record' : undefined" class="gacha-record" :class="{ 'is-saved': isSavedRow(row) && !screenshotMode, 'is-sortable': !sortBlocked, 'is-editing': row.event_id === editingRecordId }" @contextmenu="!sortBlocked && $event.preventDefault()">
                   <RecruitmentGuideHint v-if="guideVisible && guideStep === 'guide-record' && isGuideRow(row)" target="guide-record" :message="guideMessage" />
                   <button type="button" class="record-handle" :disabled="screenshotMode || busy || readOnly || recordsLoading || !!activeRow" :data-sort-disabled="!!sortBlocked" :aria-label="screenshotMode ? recordLabel(row) : handleLabel(row)" :aria-describedby="screenshotMode ? undefined : editorId + '-sort-help'" @keydown="moveByKey($event, row)" @click="edit(row, $event)" @contextmenu.prevent>
                     <GripVertical v-show="!screenshotMode" class="drag-grip" :size="14" aria-hidden="true" />
@@ -358,7 +370,7 @@
               </ol>
 
               <ol key="agent-records" ref="recordList" v-else-if="displayRows.length" class="agent-record-grid" aria-label="密探视图">
-                <li v-for="row in displayRows" :key="row.event_id" :data-event-id="row.event_id" :data-guide-target="isGuideRow(row) ? 'guide-record' : undefined" class="agent-record-card" :class="{ 'is-saved': isSavedRow(row) && !screenshotMode }">
+                <li v-for="row in displayRows" :key="row.event_id" :data-event-id="row.event_id" :data-guide-target="isGuideRow(row) ? 'guide-record' : undefined" class="agent-record-card" :class="{ 'is-saved': isSavedRow(row) && !screenshotMode, 'is-editing': row.event_id === editingRecordId }">
                   <RecruitmentGuideHint v-if="guideVisible && guideStep === 'guide-record' && isGuideRow(row)" target="guide-record" :message="guideMessage" />
                   <button type="button" class="agent-record-portrait record-handle" :disabled="screenshotMode || busy || readOnly || recordsLoading || !!activeRow" :data-sort-disabled="!!sortBlocked" :aria-label="screenshotMode ? recordLabel(row) : handleLabel(row)" :aria-describedby="screenshotMode ? undefined : editorId + '-sort-help'" @keydown="moveByKey($event, row)" @click="edit(row, $event)" @contextmenu.prevent>
                     <OperatorAvatar
@@ -391,8 +403,8 @@
                 <p v-if="!screenshotMode">{{ recordSearch ? '换个名字，或继续加载记录；不需要重复登记。' : practice ? '点击上方 UP 密探头像或「其他密探」登记出货；仅更新保底可以直接修改上方进度并保存。' : '点击上方 UP 密探头像或「其他密探」登记出货；仅更新保底可以直接修改上方进度，离开输入框即保存。' }}</p>
               </div>
 
-              <div v-if="visibleHasMore || (rows.length && recordView === 'agents' && !screenshotMode)" class="records-tail">
-                <p v-if="rows.length && recordView === 'agents' && !screenshotMode" class="bar-legend">每个头像代表一次出货。</p>
+              <div v-if="visibleHasMore || showPracticeBarLegend" class="records-tail">
+                <p v-if="showPracticeBarLegend" class="bar-legend">每个头像代表一次出货。</p>
                 <button v-if="visibleHasMore" type="button" class="load-more" :disabled="busy || recordsLoading" @click="$emit('load-more')">继续加载记录</button>
               </div>
             </section>
@@ -460,13 +472,21 @@ const wishPickerIndex = ref(null)
 let wishReturn = null
 const orderIds = ref(null), orderRevision = ref(null)
 const entryError = ref(''), progressError = ref('')
-const progressEditing = ref(false), headerScrolled = ref(false)
+const mobileMedia = typeof window === 'undefined' ? null : window.matchMedia?.('(max-width: 699px)')
+const mobileViewport = ref(mobileMedia?.matches ?? false)
+const mobileEditor = computed(() => mobileViewport.value && !props.practice)
+const progressCard = ref(null), progressEditing = ref(false), headerScrolled = ref(false)
 const progressSaved = ref(false)
 let progressSavedTimer
+let revealProgressOnTop = false
 const screenshotMode = ref(false), screenshotEntry = ref(null), screenshotExit = ref(null)
 let screenshotScrollTop = 0
 const progressExpanded = computed(() => progressEditing.value || !!progressError.value || guideVisible.value || props.practice)
 async function revealProgress() {
+  if (mobileEditor.value && !screenshotMode.value && editorBody.value) {
+    editorBody.value.scrollTop = 0
+    headerScrolled.value = false
+  }
   progressEditing.value = true
   await nextTick()
   remainingInput.value?.focus({ preventScroll: true })
@@ -475,16 +495,30 @@ function toggleProgress() {
   if (progressEditing.value) progressEditing.value = false
   else revealProgress()
 }
+function revealCompactProgress() {
+  const body = editorBody.value
+  if (!body) return
+  if (body.scrollTop <= 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+    revealProgress()
+    return
+  }
+  revealProgressOnTop = true
+  body.scrollTo({ top: 0, behavior: 'smooth' })
+}
 function onEditorScroll(event) {
-  if (viewportChanging || panel.value?.contains(document.activeElement) && document.activeElement.matches('input, select, textarea')) return
-  const top = event.target.scrollTop
-  if (top <= 0) headerScrolled.value = false
-  else if (!headerScrolled.value) {
-    // 留足收起高度，避免短列表在底部因滚动位置被压回零而反复展开。
-    const headingHeight = (panel.value?.querySelector('.editor-header')?.offsetHeight || 0) + (panel.value?.querySelector('.progress-card')?.offsetHeight || 0)
-    if (top > Math.max(120, headingHeight)) headerScrolled.value = true
+  if (!mobileEditor.value || screenshotMode.value) return
+  const body = event.currentTarget
+  if (body.scrollTop <= 0) {
+    headerScrolled.value = false
+    if (revealProgressOnTop) {
+      revealProgressOnTop = false
+      revealProgress()
+    }
+  } else if (!headerScrolled.value && !viewportChanging && progressCard.value && progressCard.value.getBoundingClientRect().bottom <= body.getBoundingClientRect().top) {
+    headerScrolled.value = true
   }
 }
+watch(mobileEditor, () => { headerScrolled.value = false; revealProgressOnTop = false })
 
 const preservedProgress = ref(null)
 const naturalRows = computed(() => {
@@ -520,6 +554,14 @@ async function discardMissingRecords() {
 const orderChanged = computed(() => !!orderIds.value && JSON.stringify(orderIds.value) !== JSON.stringify(naturalRows.value.map(row => row.event_id)))
 
 const dailyMode = ref('record'), recordSearch = ref('')
+const recordSearchExpanded = ref(false), recordSearchInput = ref(null)
+const canCollapseRecordSearch = computed(() => mobileEditor.value && rows.value.length <= 12 && !props.hasMore && !recordSearch.value)
+const showPracticeBarLegend = computed(() => props.practice && rows.value.length > 0 && recordView.value === 'agents' && !screenshotMode.value)
+async function openRecordSearch() {
+  recordSearchExpanded.value = true
+  await nextTick()
+  focusInBody(recordSearchInput.value)
+}
 const progressLabel = props.practice ? ref('已抽') : usePersistedTab('yh_recruitment_progress_input_mode', '已抽', ['已抽', '已垫'])
 const progressInput = computed({
   get: () => remaining.value === '' ? '' : progressLabel.value === '已垫' ? 40 - Number(remaining.value) : remaining.value,
@@ -600,7 +642,14 @@ function stepPullSpan(delta) {
   activeRow.value.pull_span = String(Math.min(MAX_EVENT_PULLS, Math.max(1, (Number(activeRow.value.pull_span) || 0) + delta)))
   entryError.value = ''; pullsReviewed.value = false
 }
-function markPullsUnknown() { if (activeRow.value && !props.busy && !props.readOnly) { activeRow.value.pull_span = ''; entryError.value = ''; pullsReviewed.value = true } }
+function markPullsUnknown() {
+  if (!activeRow.value || props.busy || props.readOnly) return
+  activeRow.value.pull_span = ''; entryError.value = ''; pullsReviewed.value = true
+  if (!props.practice) {
+    const target = entryComposer.value?.querySelector('.composer-actions > .primary:not(:disabled)') || pullSpanInput.value
+    target?.focus({ preventScroll: true })
+  }
+}
 function reviewProgress() {
   // When an already-focused progress field loses focus before the player has
   // finished selecting an agent, that incidental blur is not tutorial review.
@@ -633,6 +682,7 @@ const unverifiedSave = computed(() => props.saveReceipt && !receiptVerified.valu
 const autosaving = computed(() => !props.practice && (props.busy || props.recordsLoading && !!unverifiedSave.value))
 const visibleHasMore = computed(previous => autosaving.value ? previous ?? props.hasMore : props.hasMore)
 const editingStoredRecord = computed(() => !!activeRow.value && originals.has(activeRow.value.event_id))
+const editingRecordId = computed(() => !props.practice && !screenshotMode.value && editingStoredRecord.value ? activeRow.value.event_id : null)
 const composerAction = computed(() => {
   if (props.practice) {
     if (editingStoredRecord.value) return { label: '完成编辑当前记录', text: props.busy ? '处理中…' : '完成' }
@@ -965,6 +1015,7 @@ function resetKeyboardAvoidance() {
   viewportChanging = false
 }
 function onViewportChange() {
+  mobileViewport.value = mobileMedia?.matches ?? false
   if (props.open) { viewportChanging = true; scheduleEntryVisibility() }
 }
 function focusEntry(preferPulls = false) {
@@ -1159,6 +1210,7 @@ watch(() => props.open, open => {
   rebasedReceipt.value = null
   focusAfterSave = null
   screenshotMode.value = false
+  revealProgressOnTop = false; recordSearchExpanded.value = false
   progressEditing.value = false; headerScrolled.value = false
   entryReturn = null
   sortAnnouncement.value = ''
@@ -1326,9 +1378,12 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .progress-rail > span { background: var(--editor-green); }
 .progress-error { color: var(--theme-danger-text, var(--rouge)); }
 .remaining-field > label { font: inherit; }
-.progress-saved { position: absolute; inset-inline-end: 0; color: var(--editor-green); font-size: 12px; white-space: nowrap; }
+.progress-saved { color: var(--editor-green); font-size: 12px; white-space: nowrap; }
 .progress-saved-leave-active { transition: opacity .2s var(--ease); }
 .progress-saved-leave-to { opacity: 0; }
+.pool-editor:not([data-practice]) .remaining-input input { appearance: textfield; }
+.pool-editor:not([data-practice]) .remaining-input input::-webkit-inner-spin-button,
+.pool-editor:not([data-practice]) .remaining-input input::-webkit-outer-spin-button { -webkit-appearance: none; }
 .entry-section { border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--cream) 35%, var(--surface)); }
 .quick-up-button, .add-record {
   border-color: transparent;
@@ -1340,13 +1395,34 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .quick-up-mark { border-radius: 3px; background: var(--tea); color: var(--on-strong); }
 .quick-up-check, .record-saved-check { border-radius: 50%; background: var(--theme-success-control, var(--editor-green)); color: var(--on-surface); }
 .record-saved-check { position: absolute; padding: 2px; box-sizing: content-box; pointer-events: none; }
-.quick-up-button.is-selected, .add-record.is-selected, .cumulative-choice-tag.is-selected { border-color: var(--editor-green); background: color-mix(in srgb, var(--theme-success-control, var(--editor-green)) 7%, var(--surface)); }
+:where(.pool-editor[data-practice]) :is(.quick-up-button, .add-record, .cumulative-choice-tag).is-selected { border-color: var(--editor-green); background: color-mix(in srgb, var(--theme-success-control, var(--editor-green)) 7%, var(--surface)); }
+.pool-editor:not([data-practice]) :is(.quick-up-button, .add-record, .cumulative-choice-tag).is-selected { border-color: var(--theme-focus, var(--tea)); background: var(--theme-highlight, var(--cream)); }
 .pull-stepper { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .pull-stepper button { border: 0; background: transparent; }
 .pull-stepper input { border: 0; border-radius: 0; appearance: textfield; }
 .pull-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.pool-editor:not([data-practice]) .pull-stepper:focus-within {
+  border-color: var(--theme-focus, var(--tea));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-focus, var(--tea)) 22%, transparent);
+}
+.pool-editor:not([data-practice]) .pull-stepper input:focus { outline: none; }
 .unknown-pulls { color: var(--ink-60); }
 .unknown-pulls[aria-pressed="true"] { border-color: var(--tea); background: var(--cream); color: var(--theme-strong-text, var(--tea)); }
+.pool-editor .pull-count-heading .set-unknown {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-60);
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.set-unknown::after { content: ''; position: absolute; inset: -16px 0 -6px; }
 .composer-note, .unknown-progress-note { color: var(--ink-60); }
 .entry-cancel, .entry-delete { background: transparent; }
 .entry-delete { border-color: transparent; color: var(--theme-danger-text, var(--rouge)); }
@@ -1375,7 +1451,11 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .pool-editor:not([data-practice]) :is(.pending-mark, .agent-record-flag.is-pending) { border: 1px solid currentColor; background: transparent; color: var(--theme-danger-text, var(--rouge)); }
 .pool-editor.is-autosaving :is(.pending-mark, .agent-record-flag.is-pending) { border-color: transparent; color: var(--ink-60); }
 .gacha-record.is-sortable, .gacha-record.is-sortable .record-detail { cursor: grab; user-select: none; }
-.gacha-record:hover { background: var(--cream); }
+@media (hover: hover) and (pointer: fine) {
+  .gacha-record:hover { background: var(--cream); }
+}
+.gacha-record.is-editing, .agent-record-card.is-editing { background: var(--theme-highlight, var(--cream)); box-shadow: inset 3px 0 var(--theme-focus, var(--tea)); }
+.is-editing > button:disabled { opacity: 1; }
 .agent-record-grid { border-top: 1px solid var(--line); }
 .agent-non-up { background: var(--surface); }
 .agent-record-detail { border-color: transparent; background: transparent; }

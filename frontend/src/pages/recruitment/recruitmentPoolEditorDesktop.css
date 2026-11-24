@@ -63,7 +63,7 @@ h2 { margin-top: 4px; font: 900 23px/1.4 var(--font-s); letter-spacing: .04em; }
 .remaining-guide > .guide-hint { flex-basis: 100%; }
 .remaining-input { position: static; display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .remaining-input input { width: 66px; margin: 0; padding-inline: 6px; text-align: center; font-family: var(--font-d); }
-.progress-saved { inset-inline-end: calc(100% + 12px); top: 50%; transform: translateY(-50%); font-size: 12px; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.progress-saved { position: absolute; inset-inline-end: calc(100% + 12px); top: 50%; transform: translateY(-50%); line-height: 1.2; pointer-events: none; }
 .remaining-field { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
 .progress-error { flex-basis: 100%; font-size: 12px; line-height: 1.6; }
 .cumulative-choice-strip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; margin-bottom: 16px; }
@@ -100,6 +100,7 @@ h2 { margin-top: 4px; font: 900 23px/1.4 var(--font-s); letter-spacing: .04em; }
 .compact-entry-row { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
 .pull-controls { display: flex; align-items: end; gap: 8px; min-width: 0; }
 .pull-count-field { display: grid; gap: 6px; min-width: 0; font-size: 12px; }
+.pool-editor:not([data-practice]) .pull-count-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .pull-count-field input { --input-font-size: 20px; width: 52px; margin: 0; padding: 8px 4px; text-align: center; font: 700 var(--input-font-size)/1.2 var(--font-d); }
 .pull-stepper { display: flex; align-items: center; min-width: 0; }
 .pull-stepper button { display: grid; place-items: center; padding: 9px; }
@@ -112,6 +113,8 @@ h2 { margin-top: 4px; font: 900 23px/1.4 var(--font-s); letter-spacing: .04em; }
 .entry-cancel, .entry-delete { display: grid; flex: none; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm); padding: 6px 9px; }
 .entry-delete { position: absolute; top: 10px; right: 10px; }
 .entry-placeholder { min-width: 0; }
+/* 保留灰色占位行原有的操作位置。 */
+.pool-editor:not([data-practice]) .entry-placeholder .pull-controls { padding-inline-end: 50px; }
 .records-section { min-width: 0; }
 .records-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
 .screenshot-entry, .screenshot-exit { flex: none; min-width: 0; min-height: 32px; padding: 6px 8px; font-size: 12px; }
