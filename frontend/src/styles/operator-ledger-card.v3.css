@@ -399,6 +399,11 @@
     fill: color-mix(in srgb, var(--on-surface) 88%, transparent);
   }
 
+  :root[data-theme="dark"] .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-favorite:not(.on) svg {
+    fill: none;
+    stroke: var(--ink-60);
+  }
+
   .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-favorite:not(.on):hover:not(:disabled) {
     color: var(--theme-accent-text, var(--accent-strong));
   }

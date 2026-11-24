@@ -4091,8 +4091,8 @@
     padding-inline: 12px;
     border-radius: 8px;
     background: var(--tea);
-    color: var(--cream);
-    font: 600 13.5px var(--font-b);
+    color: var(--on-strong);
+    font: 600 var(--fs-secondary) var(--font-b);
     text-decoration: none;
     white-space: nowrap;
   }
