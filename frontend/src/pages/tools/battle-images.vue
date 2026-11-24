@@ -12,7 +12,7 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个账号可保存 5 份云草稿，在“草稿”菜单中切换或新建；未登录时草稿只保存在本机。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。</template>
+        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个账号可保存 5 份云草稿，在“草稿”中切换或新建（手机端在底栏）。“清空草稿”会清空当前草稿并保留署名，可立即撤销。未登录时草稿只保存在本机。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。</template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
@@ -20,30 +20,9 @@
           </button>
         </template>
         <template #actions>
-          <details ref="draftMenu" class="battle-draft-menu" @keydown.esc.stop="closeDraftMenu(true)">
+          <details v-if="!isPhone" ref="draftMenu" class="battle-draft-menu" @keydown.esc.stop="closeDraftMenu(true)">
             <summary><template v-if="cloud"><span class="battle-draft-prefix">草稿</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>草稿管理</template><ChevronDown :size="14" aria-hidden="true" /></summary>
-            <div class="battle-draft-tools">
-              <template v-if="cloud">
-                <p class="battle-draft-caption">云草稿 {{ drafts.length }}/{{ BATTLE_CLOUD_DRAFT_LIMIT }} · 当前游戏账号</p>
-                <ul class="battle-draft-list" aria-label="云草稿">
-                  <li v-for="item in drafts" :key="item.id" :class="{ 'is-current': item.id === currentId }">
-                    <button type="button" class="battle-draft-open" :aria-current="item.id === currentId ? 'true' : undefined" :disabled="draftBusy" @click="openDraft(item.id)">
-                      <Check v-if="item.id === currentId" :size="14" aria-hidden="true" /><span>{{ draftTitle(item) }}</span>
-                    </button>
-                    <button type="button" class="battle-draft-delete" :aria-label="`删除草稿：${draftTitle(item)}`" title="删除草稿" :disabled="draftBusy" @click="removeDraft(item)"><Trash2 :size="14" aria-hidden="true" /></button>
-                  </li>
-                </ul>
-                <hr>
-              </template>
-              <button type="button" :disabled="accountsLoading || draftBusy || draftsFull" :title="draftsFull ? `每个账号最多 ${BATTLE_CLOUD_DRAFT_LIMIT} 份云草稿，请先删除不需要的草稿` : undefined" @click="closeDraftMenu(); newDraft()"><Plus :size="14" aria-hidden="true" />新建草稿</button>
-              <button type="button" :disabled="importing || accountsLoading || draftBusy || draftsFull" @click="closeDraftMenu(); fileInput.click()">{{ cloud ? '导入为新草稿' : '导入草稿' }}</button>
-              <button type="button" :disabled="draftBusy" @click="closeDraftMenu(); exportDraft()">导出草稿</button>
-              <template v-if="account && !accountsLoading && (loaded || error)">
-                <hr>
-                <p v-if="!error" class="battle-draft-caption">{{ entries.length ? `已读取 ${entries.length} 位我的密探，选人时自动带入配置` : '当前账号暂无已拥有的密探，可手动填写' }}</p>
-                <button type="button" :disabled="loading" :title="loaded ? '密探名册有改动时重新读取；不会覆盖已编辑的阵容' : undefined" @click="closeDraftMenu(); readAccount()">{{ error ? '重试读取' : '重新读取我的密探' }}</button>
-              </template>
-            </div>
+            <BattleDraftMenu v-bind="draftMenuBindings" />
           </details>
         </template>
       </CompactToolHeader>
@@ -75,10 +54,13 @@
             <div class="battle-note-heading"><FileText :size="16" aria-hidden="true" /><h2 id="battle-note-title">打法说明</h2><span>配队图与操作图共用，显示在图片底部</span></div>
             <textarea v-model="draft.note" aria-labelledby="battle-note-title" maxlength="2000" rows="3" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
           </section>
-          <div class="battle-modes" role="tablist" aria-label="编辑内容" @keydown="moveTab">
-            <button v-for="mode in MODES" :id="`battle-tab-${mode.value}`" :key="mode.value" type="button" role="tab" :aria-selected="kind === mode.value" :tabindex="kind === mode.value ? 0 : -1" aria-controls="battle-editor" @click="kind = mode.value">
-              <component :is="mode.icon" :size="17" aria-hidden="true" />{{ mode.label }}
-            </button>
+          <div class="battle-mode-bar">
+            <div class="battle-modes" role="tablist" aria-label="编辑内容" @keydown="moveTab">
+              <button v-for="mode in MODES" :id="`battle-tab-${mode.value}`" :key="mode.value" type="button" role="tab" :aria-selected="kind === mode.value" :tabindex="kind === mode.value ? 0 : -1" aria-controls="battle-editor" @click="kind = mode.value">
+                <component :is="mode.icon" :size="17" aria-hidden="true" />{{ mode.label }}
+              </button>
+            </div>
+            <button ref="clearDraftButton" type="button" class="battle-clear-draft touch-target" :disabled="!canClearDraft" @click="clearDraft"><Eraser :size="16" aria-hidden="true" />清空草稿</button>
           </div>
           <p v-if="catalogError" role="alert" class="battle-hint">{{ catalogError }} <button type="button" @click="loadCatalog">重试图鉴</button></p>
           <div id="battle-editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
@@ -100,12 +82,36 @@
         <p v-if="cloud" class="battle-local-note"><Info :size="14" aria-hidden="true" />草稿随站点账号同步到云端，仅本人可见；换设备登录同一账号即可继续编辑。图片不会自动上传。</p>
         <p v-else class="battle-local-note"><Info :size="14" aria-hidden="true" />草稿仅保存在当前浏览器，清理浏览器数据会丢失。登录并选择游戏账号后可使用云草稿；图片与草稿均不会自动上传。</p>
       </div>
-      <!-- 手机端页头随页面滚走，底部常驻生成入口；桌面端仍用页头按钮。 -->
+      <!-- 手机端页头随页面滚走，底部常驻草稿和生成入口。 -->
       <div class="battle-mobile-dock">
-        <span class="battle-save-status" role="status">{{ saveStatus }}</span>
+        <button ref="draftChip" type="button" class="battle-draft-chip" aria-haspopup="dialog" :aria-expanded="draftSheetOpen" :aria-controls="draftSheetOpen ? 'battle-draft-sheet' : undefined" @click="openDraftSheet">
+          <span class="battle-draft-chip-copy">
+            <b>{{ currentTitle }}</b>
+            <span>{{ cloud ? `草稿 ${drafts.length}/${BATTLE_CLOUD_DRAFT_LIMIT}` : '本机草稿' }} · <span role="status">{{ saveStatus }}</span></span>
+          </span>
+          <ChevronUp :size="16" aria-hidden="true" />
+        </button>
         <button ref="dockExportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
           <Download :size="16" aria-hidden="true" />{{ exportBusy ? '正在生成…' : kind === 'team' ? '生成配队图' : '生成操作图' }}
         </button>
+      </div>
+      <template v-if="isPhone && draftSheetOpen">
+        <div class="battle-draft-scrim" aria-hidden="true" @click="closeDraftMenu()"></div>
+        <section id="battle-draft-sheet" ref="draftSheet" class="battle-draft-sheet" role="dialog" aria-modal="true" aria-labelledby="battle-draft-sheet-title" tabindex="-1">
+          <div class="battle-draft-handle" aria-hidden="true"></div>
+          <header class="battle-draft-sheet-header">
+            <div>
+              <h2 id="battle-draft-sheet-title">草稿</h2>
+              <p>{{ cloudDraftCaption || '草稿保存在当前浏览器' }}</p>
+            </div>
+            <button type="button" class="battle-draft-sheet-close touch-target" aria-label="关闭草稿面板" @click="closeDraftMenu()"><X :size="18" aria-hidden="true" /></button>
+          </header>
+          <BattleDraftMenu v-bind="draftMenuBindings" mobile />
+        </section>
+      </template>
+      <div v-if="clearSnapshot && !modalFocusState.active" class="battle-undo-toast" role="status">
+        <span>已清空当前草稿</span>
+        <button ref="undoClearButton" type="button" class="touch-target" @click="undoClearDraft">撤销</button>
       </div>
     </main>
   </div>
@@ -114,16 +120,17 @@
 <script setup>
 import { downloadBlob } from '../../utils/downloadFile.js'
 import './battleImages.css'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { auth } from '../../store/auth.js'
 import { beta } from '../../store/beta.js'
 import { betaLandingFor } from '../../utils/betaAccess.js'
 import { FEATURE_KEYS } from '../../config/features.js'
 import { isFeatureAccessible } from '../../utils/featureAccess.js'
-import { Check, ChevronDown, Download, FileText, Info, ListOrdered, Plus, Trash2, UsersRound, X } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Download, Eraser, FileText, Info, ListOrdered, UsersRound, X } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
+import BattleDraftMenu from '../../components/work/BattleDraftMenu.vue'
 import BattleTeamEditor from '../../components/work/BattleTeamEditor.vue'
 import BattleRecorder from '../../components/work/BattleRecorder.vue'
 import BattleImageExport from '../../components/work/BattleImageExport.vue'
@@ -132,11 +139,14 @@ import { battleFileName, battleImageError, createBattleDraft } from '../../utils
 import { BATTLE_DRAFT_MAX_BYTES, decodeBattleDraft, encodeBattleDraft } from '../../utils/battleDraft.js'
 import { BATTLE_CLOUD_DRAFT_LIMIT, useBattleDraft } from '../../composables/useBattleDraft.js'
 import { useBattleAccountSource } from '../../composables/useBattleAccountSource.js'
-import { useModalFocus } from '../../composables/useModalFocus.js'
+import { useBodyScrollLock } from '../../composables/useBodyScrollLock.js'
+import { modalFocusState, useModalFocus } from '../../composables/useModalFocus.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import { activeAccount } from '../../store/activeAccount.js'
 import { dialog } from '../../utils/dialog.js'
 
 const router = useRouter()
+const { isPhone } = useViewportTier()
 const canUseBattleImages = computed(() => isFeatureAccessible(FEATURE_KEYS.BATTLE_IMAGES, auth) && (
   auth.accessToken && auth.userInfo?.id
     ? beta.userId === String(auth.userInfo.id) && beta.canUseBetaFeatures
@@ -153,9 +163,28 @@ const {
   cloud, drafts, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing, flush, switchTo, create, remove, resolveConflict, retryCloud,
 } = useBattleDraft(userId, sourceAccountId, accountGame)
 const draftTitle = item => item.title?.trim() || '未命名攻略'
-const currentTitle = computed(() => draft.value.title?.trim() || '未命名攻略')
+const currentTitle = computed(() => draftTitle(draft.value))
 const draftsFull = computed(() => cloud.value && drafts.value.length >= BATTLE_CLOUD_DRAFT_LIMIT)
 const draftBusy = computed(() => cloud.value && (cloudLoading.value || cloudUnavailable.value))
+const cloudDraftCaption = computed(() => cloud.value ? `云草稿 ${drafts.value.length}/${BATTLE_CLOUD_DRAFT_LIMIT} · 当前游戏账号` : '')
+const draftMenuBindings = computed(() => ({
+  cloudCaption: cloudDraftCaption.value,
+  drafts: drafts.value.map(item => ({ id: item.id, title: draftTitle(item) })),
+  currentId: currentId.value,
+  busy: draftBusy.value,
+  createDisabled: accountsLoading.value || draftBusy.value || draftsFull.value,
+  importDisabled: importing.value || accountsLoading.value || draftBusy.value || draftsFull.value,
+  fullTitle: draftsFull.value ? `每个账号最多 ${BATTLE_CLOUD_DRAFT_LIMIT} 份云草稿，请先删除不需要的草稿` : undefined,
+  roster: account.value && !accountsLoading.value && (loaded.value || error.value)
+    ? { count: entries.value.length, loaded: loaded.value, loading: loading.value, error: error.value }
+    : null,
+  onOpen: openDraft,
+  onRemove: removeDraft,
+  onCreate: newDraft,
+  onImport: () => { closeDraftMenu(); fileInput.value?.click() },
+  onExport: exportDraft,
+  onReadAccount: () => { closeDraftMenu(); readAccount() },
+}))
 const saveStatus = computed(() => {
   if (pendingName.value) return '密探名称尚未确认'
   if (cloud.value && syncing.value) return '正在同步到云端…'
@@ -166,6 +195,13 @@ const recording = ref(false)
 const kind = ref('team'), fileInput = ref(null), fileError = ref(''), importing = ref(false)
 const pendingName = ref(false), exportOpen = ref(false), exporter = ref(null), exportPanel = ref(null), exportHeading = ref(null), teamEditor = ref(null), exportButton = ref(null), dockExportButton = ref(null), fileErrorEl = ref(null)
 const exportBusy = ref(false), draftMenu = ref(null)
+const draftChip = ref(null), draftSheet = ref(null), draftSheetOpen = ref(false)
+const clearDraftButton = ref(null), undoClearButton = ref(null)
+const clearSnapshot = shallowRef(null)
+const draftText = computed(() => JSON.stringify(draft.value))
+const blankDraft = computed(() => ({ ...createBattleDraft(), game: draft.value.game, author: draft.value.author }))
+const canClearDraft = computed(() => !accountsLoading.value && !draftBusy.value && stringifyDraftFields(draft.value) !== stringifyDraftFields(blankDraft.value))
+let clearUndoTimer
 let exportOpener = null
 const MODES = [{ value: 'team', label: '配队表', icon: UsersRound }, { value: 'actions', label: '操作表', icon: ListOrdered }]
 async function moveTab(event) {
@@ -177,12 +213,66 @@ async function moveTab(event) {
   await nextTick()
   document.getElementById(`battle-tab-${kind.value}`)?.focus()
 }
+useBodyScrollLock(draftSheetOpen)
+useModalFocus(draftSheetOpen, draftSheet, {
+  initialFocus: () => draftSheet.value?.querySelector('button:not(:disabled)'),
+  onEscape: () => closeDraftMenu(),
+  preventRestoreScroll: true,
+  preventScroll: true,
+})
+watch(isPhone, phone => { if (!phone) draftSheetOpen.value = false })
+function openDraftSheet() {
+  draftChip.value?.focus({ preventScroll: true })
+  draftSheetOpen.value = true
+}
 function closeDraftMenu(restoreFocus = false) {
+  if (draftSheetOpen.value) {
+    draftSheetOpen.value = false
+    draftChip.value?.focus({ preventScroll: true })
+    return
+  }
   if (!draftMenu.value?.open) return
   draftMenu.value.open = false
   if (restoreFocus) draftMenu.value.querySelector('summary')?.focus()
 }
 function closeDraftMenuOutside(event) { if (draftMenu.value?.open && !draftMenu.value.contains(event.target)) closeDraftMenu() }
+
+// 载入草稿时校验会重排字段，空白比较不依赖字段顺序。
+function stringifyDraftFields(value) {
+  return JSON.stringify(value, (_, item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+    return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+  })
+}
+function dismissClearUndo() {
+  if (!clearSnapshot.value) return
+  clearTimeout(clearUndoTimer)
+  clearSnapshot.value = null
+  if (undoClearButton.value && document.activeElement === undoClearButton.value) {
+    nextTick(() => {
+      if (!alive || modalFocusState.active) return
+      const target = canClearDraft.value ? clearDraftButton.value : document.getElementById(`battle-tab-${kind.value}`)
+      target?.focus({ preventScroll: true })
+    })
+  }
+}
+watch([currentId, key, revision, draftText, pendingName], dismissClearUndo, { flush: 'sync' })
+function clearDraft(event) {
+  if (!canClearDraft.value) return
+  const previous = JSON.parse(draftText.value)
+  replace(blankDraft.value)
+  pendingName.value = false
+  clearSnapshot.value = previous
+  clearUndoTimer = setTimeout(dismissClearUndo, 6000)
+  if (event.detail === 0) nextTick(() => undoClearButton.value?.focus({ preventScroll: true }))
+}
+function undoClearDraft() {
+  const previous = clearSnapshot.value
+  if (!previous) return
+  dismissClearUndo()
+  replace(previous)
+}
+
 function openExportFrom(el) { exportOpener = el; return openExport() }
 async function openExport() {
   fileError.value = pendingName.value ? '请先确认密探名称，再生成图片。' : battleImageError(draft.value, kind.value)
@@ -230,10 +320,10 @@ async function openDraft(id) {
   fileError.value = ''
   if (!await switchTo(id) && !cloudError.value) fileError.value = '当前草稿尚未同步到云端，请处理同步问题后再切换。'
 }
-async function removeDraft(item) {
+async function removeDraft({ id, title }) {
   closeDraftMenu()
-  if (!await dialog.confirm({ type: 'danger', title: '删除云草稿？', message: `“${draftTitle(item)}”将从云端删除，所有设备都无法恢复。如需保留，请先打开它并导出草稿文件。`, confirmText: '删除草稿' })) return
-  await remove(item.id)
+  if (!await dialog.confirm({ type: 'danger', title: '删除云草稿？', message: `“${title}”将从云端删除，所有设备都无法恢复。如需保留，请先打开它并导出草稿文件。`, confirmText: '删除草稿' })) return
+  await remove(id)
 }
 async function useCloudVersion() {
   if (await dialog.confirm({ type: 'danger', title: '载入云端版本？', message: '本机尚未同步的修改将被丢弃。如需保留，请先导出草稿文件。', confirmText: '载入云端版本' })) await resolveConflict(false)
@@ -244,6 +334,7 @@ async function retrySave() {
   if (alive && scope === key.value) overwrite()
 }
 async function newDraft() {
+  closeDraftMenu()
   if (cloud.value) {
     if (await confirmPendingName()) { fileError.value = ''; await create() }
     return
@@ -254,6 +345,7 @@ async function newDraft() {
   replace({ ...createBattleDraft(), game: account.value?.game || draft.value.game })
 }
 function exportDraft() {
+  closeDraftMenu()
   fileError.value = ''
   if (pendingName.value) { fileError.value = '请先确认密探名称，再导出草稿。'; return }
   if (discError.value) { fileError.value = `草稿未导出：${discError.value}`; return }
@@ -288,6 +380,7 @@ function beforeUnload(event) { if (unsaved.value) { event.preventDefault(); even
 function flushWhenHidden() { if (document.visibilityState === 'hidden') void flush() }
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); document.addEventListener('pointerdown', closeDraftMenuOutside); document.addEventListener('visibilitychange', flushWhenHidden) })
 onBeforeUnmount(() => {
+  dismissClearUndo()
   alive = false; void flush()
   window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('pointerdown', closeDraftMenuOutside); document.removeEventListener('visibilitychange', flushWhenHidden)
 })
