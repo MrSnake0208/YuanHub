@@ -5,7 +5,7 @@
       <CompactToolHeader mobile-context title="招募档案">
         <template v-if="enabled" #account>
           <div class="account-controls">
-          <DataAccountContextBar data-guide-target="account" compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :before-switch="beforeAccountSwitch" :switch-disabled="state.busy || !!exchangePanel?.isBusy?.()" switch-disabled-reason="正在保存招募档案，请等待完成后再切换账号。" description="本页记录、进度与备份均归属此账号。" />
+          <DataAccountContextBar data-guide-target="account" compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :before-switch="beforeAccountSwitch" :switch-disabled="state.busy || !!savingPool || !!exchangePanel?.isBusy?.()" switch-disabled-reason="正在保存招募档案，请等待完成后再切换账号。" description="本页记录、进度与备份均归属此账号。" />
           </div>
         </template>
         <template v-if="enabled" #actions>
@@ -58,12 +58,12 @@
       <RecruitmentExchange v-if="enabled && state.archive" ref="exchangePanel" v-model:open="showArchive" :account-id="accountId" :account-name="state.accounts.find(account => account.id === accountId)?.name" :identity="identity" :revision="state.archive.archive_revision" :game="state.archive.game_snapshot" :read-only="state.archive.game_mismatch" :busy="state.busy" :context-version="state.contextVersion" :request-version="state.requestVersion" @busy="state.busy = $event" @committed="refresh" />
     </main>
     <RecruitmentPractice v-if="TUTORIALS_ENABLED && practiceOpen" @close="practiceOpen = false" />
-    <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool" :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading" :read-only="!available || !!state.archive?.game_mismatch" :server-error="state.error" :request-version="state.requestVersion" :guided="TUTORIALS_ENABLED && guideActive" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" @guide-dismiss="guideActive = false" @guide-start="guideActive = true" @practice="openPractice" />
+    <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool" :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading || !!savingPool" :read-only="!available || !!state.archive?.game_mismatch" :server-error="poolSaveError || state.error" :request-version="state.requestVersion" :guided="TUTORIALS_ENABLED && guideActive" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" @guide-dismiss="guideActive = false" @guide-start="guideActive = true" @practice="openPractice" />
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { Archive, BookOpen, ChartNoAxesColumn, CircleHelp, Crown, Gem, Layers3, Shuffle } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
@@ -89,7 +89,7 @@ const editorOpen = ref(false), selectedPoolId = ref(''), showArchive = ref(false
 const expandedGoldHighlights = ref({}), highlightsOpen = ref(false)
 const saveReceipt = ref(null), guideActive = ref(false), practiceOpen = ref(false), guidePicker = ref(false), guideEntry = ref(null)
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
-let savingPool = null
+const savingPool = shallowRef(null), poolSaveError = ref('')
 const selectedPool = computed(() => state.archive?.pools.find(pool => pool.pool_id === selectedPoolId.value))
 const archiveEmpty = computed(() => state.archive?.summary.event_count === 0 && state.archive.summary.known_total_pulls === 0)
 const goldAgentHighlights = computed(() => [
@@ -137,18 +137,19 @@ function dismissPageGuide() {
   guidePicker.value = false; guideActive.value = false
   nextTick(() => guideEntry.value?.focus({ preventScroll: true }))
 }
-watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; saveReceipt.value = null; guidePicker.value = false; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
+watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; saveReceipt.value = null; poolSaveError.value = ''; guidePicker.value = false; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
 async function beforeAccountSwitch() {
-  if (state.busy || exchangePanel.value?.isBusy?.()) return false;
+  if (state.busy || savingPool.value || exchangePanel.value?.isBusy?.()) return false;
   if (poolEditor.value?.hasDraft?.() || exchangePanel.value?.hasDraft?.()) {
-    return dialog.confirm({ title: '放弃当前账号的招募草稿？', message: '切换账号会关闭卡池编辑与备份预览。已保存的记录不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' });
+    const discard = await dialog.confirm({ title: '放弃当前账号的招募草稿？', message: '切换账号会关闭卡池编辑与备份预览。已保存的记录不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' });
+    return discard && !state.busy && !savingPool.value && !exchangePanel.value?.isBusy?.();
   }
   return true;
 }
 function openPool(poolId) {
-  if (state.loading || state.busy || !state.archive?.pools.some(pool => pool.pool_id === poolId)) return
+  if (state.loading || state.busy || savingPool.value || !state.archive?.pools.some(pool => pool.pool_id === poolId)) return
   timeline.value?.focusPool(poolId)
-  selectedPoolId.value = poolId; saveReceipt.value = null; state.error = ''; editorOpen.value = true; loadPoolRecords(poolId)
+  selectedPoolId.value = poolId; saveReceipt.value = null; poolSaveError.value = ''; state.error = ''; editorOpen.value = true; loadPoolRecords(poolId)
 }
 let loadingAllRecords = null
 async function loadAllPoolRecords() {
@@ -178,9 +179,10 @@ async function retryPoolReadback(refreshArchive = true) {
   }
 }
 async function savePool(payload) {
-  if (!writable.value || payload.data.pool_id !== selectedPoolId.value || savingPool && matches(savingPool)) return
+  if (!writable.value || payload.data.pool_id !== selectedPoolId.value || savingPool.value && matches(savingPool.value)) return
   const token = capture()
-  savingPool = token
+  savingPool.value = token
+  poolSaveError.value = ''
   try {
     const beforeSummary = state.archive?.pool_summaries?.[selectedPoolId.value] ? { ...state.archive.pool_summaries[selectedPoolId.value] } : null
     const result = await command(payload.operation, payload.data, { requestId: payload.requestId, expectedRevision: payload.revision })
@@ -190,8 +192,11 @@ async function savePool(payload) {
       await retryPoolReadback(false)
     }
   } catch (error) {
-    if (error.status === 409 && matches(token) && payload.data.pool_id === selectedPoolId.value) await loadPoolRecords(selectedPoolId.value)
-  } finally { if (savingPool === token) savingPool = null }
+    if (matches(token) && payload.data.pool_id === selectedPoolId.value) {
+      poolSaveError.value = state.error || error.message || '保存失败，草稿已保留'
+      if (error.status === 409) await loadPoolRecords(selectedPoolId.value)
+    }
+  } finally { if (savingPool.value === token) savingPool.value = null }
 }
 </script>
 
