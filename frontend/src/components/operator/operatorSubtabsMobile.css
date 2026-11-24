@@ -1,0 +1,39 @@
+@media (max-width: 767px) {
+  .operator-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    width: auto;
+    gap: 4px;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .operator-subtabs > button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    height: 28px;
+    min-height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--ink-60);
+    box-shadow: none;
+    font: 400 13px/1 var(--font-b);
+  }
+
+  .operator-subtabs > button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--yellow) 55%, var(--surface));
+    color: var(--theme-accent-text, var(--accent-strong));
+    font-weight: 700;
+  }
+
+  .operator-subtabs > button > span { color: var(--ink-35); font: 500 11.5px/1 var(--font-d); }
+  .operator-subtabs > button[aria-pressed="true"] > span { color: inherit; }
+  .operator-subtabs > button:focus-visible { outline-offset: 0; }
+}

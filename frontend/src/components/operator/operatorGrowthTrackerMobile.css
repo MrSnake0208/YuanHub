@@ -440,10 +440,6 @@ button { touch-action: manipulation; }
 
 @media (max-width: 640px) {
   .growth-tracker { margin-top: 10px; padding: 12px; }
-  .planner-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding-bottom: 12px; }
-  .planner-heading > div { display: contents; }
-  .planner-heading h2 { grid-column: 1; margin-top: 0; font-size: 20px; }
-  .planner-heading p { grid-column: 1 / -1; grid-row: 2; margin-top: 0; line-height: 1.5; }
   .status-metric strong { margin-top: 6px; line-height: 1.2; }
   .metric-explanation { margin-top: 4px; }
 }
@@ -512,8 +508,6 @@ button { touch-action: manipulation; }
 .roster-count { color: var(--ink-60); font-size: 12px; }
 .roster-heading .roster-help { flex-basis: 100%; margin: 0; }
 .material-readiness-track { height: 6px; margin-top: 10px; }
-.planner-heading > .planner-heading-actions { gap: 6px; }
-.planner-heading-actions > button { min-height: 34px; padding: 6px 8px; font-size: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 
 .status-metric:nth-child(2) { background: var(--cream); }
 .growth-card-head { padding-bottom: 4px; }
@@ -534,18 +528,12 @@ button { touch-action: manipulation; }
 .planner-display :deep(.progress-heading) { margin-bottom: 6px; gap: 6px 12px; }
 .planner-display :deep(.progress-heading h3) { font-size: 18px; }
 .planner-display :deep(.resource) { padding-block: 8px; }
-@media (max-width: 640px) {
-  .planner-heading h2 { font-size: 22px; }
-  .planner-heading > .planner-heading-actions { display: grid; grid-template-columns: auto auto auto; justify-content: start; }
-  
-}
 @container growth-roster (max-width: 300px) {
   .growth-progress-label { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .growth-track, .growth-progress-row > small { margin-left: 0; }
   .growth-level-meta, .growth-xiuwei-materials { margin-left: 0; }
 }
 @media (max-width: 360px) {
-  .planner-heading > .planner-heading-actions { display: flex; flex-wrap: wrap; }
   .day-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .growth-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; padding: 14px 0; }
@@ -573,11 +561,23 @@ button { touch-action: manipulation; }
 .growth-row-detail .growth-progress-list, .growth-row-detail .growth-row-actions { margin-top: 0; }
 
 /* 三个视图共用信息架构，手机只调整内容密度。 */
-.growth-tracker { border: 0; border-radius: 14px; padding: 18px 16px; }
-.planner-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; border: 0; padding-bottom: 12px; }
-.planner-heading > div:first-child { display: contents; }
-.planner-heading h2 { grid-column: 1; margin: 0; font: 650 25px/1.4 var(--font-s); }
-.planner-heading > .planner-heading-actions { display: flex; grid-column: 2; grid-row: 1; justify-content: flex-end; }
+.growth-tracker { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.planner-heading { display: contents; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.planner-list-row { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.planner-list-picker { flex: 1; }
+.planner-list-picker :deep(.plan-heading.external-actions .plan-title) { font: 700 18px/1.4 var(--font-s); }
+.planner-list-picker :deep(.plan-title-trigger) { min-height: 40px; gap: 4px; padding: 0; }
+.planner-list-picker :deep(.plan-title-trigger > svg) { width: 15px; height: 15px; }
+.planner-list-picker :deep(.plan-heading.external-actions .plan-first-create) {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--theme-accent-text, var(--accent-strong));
+  font-size: 13.5px;
+  font-weight: 600;
+}
 
 .planner-status { display: block; margin-top: 12px; }
 .status-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
@@ -591,14 +591,13 @@ button { touch-action: manipulation; }
 .roster-heading .roster-help { flex-basis: auto; font-size: 11px; }
 .status-metric-heart strong { margin: 0; font-size: 23px; }
 @media (max-width: 360px) {
-  .growth-tracker { padding-inline: 12px; }
   .growth-card { column-gap: 12px; }
   .growth-identity :deep(.operator-avatar) { width: 36px; height: 36px; }
   .growth-identity { gap: 7px; }
 }
 
-.planner-heading > .planner-heading-actions { position: relative; }
-.planner-heading-actions > .planner-tools-trigger { display: inline-flex; align-items: center; gap: 5px; min-height: var(--control-h-sm); padding: 4px 8px; border: 0; background: transparent; color: var(--ink); font: 13px/1.5 var(--font-b); }
+.planner-heading-actions { position: relative; display: flex; justify-content: flex-end; }
+.planner-heading-actions > .planner-tools-trigger { display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--ink-60); }
 .planner-tools-actions { display: none; }
 .planner-tools-actions.is-open { position: absolute; z-index: var(--z-popover); top: 100%; right: 0; display: grid; gap: 4px; width: 180px; max-width: calc(100vw - 48px); padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 18px rgba(var(--theme-shadow-rgb, 70, 50, 32), .12); }
 .planner-tools-actions > button { justify-content: flex-start; min-height: var(--control-h); padding: 6px 10px; border: 0; background: transparent; color: var(--ink); font-size: 13px; text-align: left; }

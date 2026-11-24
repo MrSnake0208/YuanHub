@@ -2,18 +2,23 @@
   <section class="growth-tracker" :class="{ 'planner-expanded': plannerOpen }" aria-labelledby="growth-tracker-title">
     <header class="planner-heading">
       <div>
-        <h2 id="growth-tracker-title">养成规划</h2>
+        <h2 id="growth-tracker-title" class="sr-only">养成规划</h2>
       </div>
-      <div class="planner-heading-actions" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (plannerToolsOpen = false)" @keydown.esc="closePlannerTools">
-        <button ref="plannerToolsTrigger" type="button" class="planner-tools-trigger" :aria-expanded="plannerToolsOpen" aria-controls="planner-tools-actions" @click="plannerToolsOpen = !plannerToolsOpen">更多<ChevronDown :size="15" aria-hidden="true" /></button>
-        <div id="planner-tools-actions" class="planner-tools-actions" :class="{ 'is-open': plannerToolsOpen }" @click="plannerToolsOpen = false">
-        <button v-if="activePlan" type="button" class="status-action secondary" :disabled="cloudBlocked" @click="toggleSettings"><SlidersHorizontal :size="15" aria-hidden="true" />规划设置</button>
-        <button class="planner-refresh" type="button" :disabled="loading || !accountId" title="刷新当前库存快照" @click="refreshSnapshot()">
-          <RefreshCw :size="16" :class="{ spin: loading }" aria-hidden="true" />
-          <span>{{ loading ? '同步中' : '刷新库存' }}</span>
-        </button>
+      <Teleport :to="plannerToolsRow" :disabled="!isPhone || !plannerToolsRow">
+        <div class="planner-heading-actions" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (plannerToolsOpen = false)" @keydown.esc="closePlannerTools">
+          <button ref="plannerToolsTrigger" type="button" class="planner-tools-trigger" aria-label="更多" :aria-expanded="plannerToolsOpen" aria-controls="planner-tools-actions" @click="plannerToolsOpen = !plannerToolsOpen">
+            <Ellipsis v-if="isPhone" :size="18" aria-hidden="true" />
+            <template v-else>更多<ChevronDown :size="15" aria-hidden="true" /></template>
+          </button>
+          <div id="planner-tools-actions" class="planner-tools-actions" :class="{ 'is-open': plannerToolsOpen }" @click="plannerToolsOpen = false">
+            <button v-if="activePlan" type="button" class="status-action secondary" :disabled="cloudBlocked" @click="toggleSettings"><SlidersHorizontal :size="15" aria-hidden="true" />规划设置</button>
+            <button class="planner-refresh" type="button" :disabled="loading || !accountId" title="刷新当前库存快照" @click="refreshSnapshot()">
+              <RefreshCw :size="16" :class="{ spin: loading }" aria-hidden="true" />
+              <span>{{ loading ? '同步中' : '刷新库存' }}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </Teleport>
     </header>
 
     <div>
@@ -48,8 +53,8 @@
         </template>
         <div class="cloud-actions"><button v-if="!migration.request && !migration.localError" type="button" :disabled="targetLoading || migrationBusy" @click="prepareMigration">预览导入结果</button><button v-else-if="migration.request" type="button" :disabled="migrationBusy" @click="importLocal">{{ migrationBusy ? '正在导入…' : migration.resume ? '重试本次导入' : '确认导入' }}</button><button v-if="migration.conflict" type="button" :disabled="migrationBusy" @click="compareMigrationAgain">重新比较本机与云端</button><button type="button" :disabled="migrationBusy" @click="keepCloud">使用云端，保留本机备份</button></div>
       </section>
-      <fieldset class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
-        <div class="planner-list-picker" :class="{ 'is-editing': viewMode === 'edit' }">
+      <div class="planner-list-row">
+        <fieldset class="planner-cloud-fields planner-list-picker" :class="{ 'is-editing': viewMode === 'edit' }" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
             <OperatorTrainingPlanPicker
               ref="trainingPlanPickerRef"
               :plans="workspace.plans"
@@ -67,7 +72,10 @@
               @remove="removePlan"
               external-actions
             />
-        </div>
+        </fieldset>
+        <div v-if="isPhone" ref="plannerToolsRow" class="planner-tools-row"></div>
+      </div>
+      <fieldset class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
         <PlannerNextStep v-if="viewMode === 'display'" :action="plannerNextAction" @action="plannerNextAction.run()">
           <div v-if="activePlan && planRows.length && plannerSimulation.status !== 'invalid'" class="status-metrics" role="group" aria-label="养成进度概览">
           <div class="status-metric status-metric-primary"><span>预计还需</span><strong :class="{ 'metric-state': loading || Boolean(error) || hasUnknownRequirements || scheduleDifferences.goalsChanged || scheduleTiming.remainingDays == null || scheduleTiming.remainingDays === 0 }">{{ plannerEtaLabel }}</strong><p class="metric-explanation">{{ plannerEtaExplanation }}</p></div>
@@ -76,9 +84,9 @@
           <details v-if="scheduleNeedsUpdate && scheduleDifferenceLabel" class="schedule-difference-details"><summary>查看库存差异</summary><p>{{ scheduleDifferenceLabel }}</p></details>
         </PlannerNextStep>
         <p v-if="loading && viewMode === 'display'" class="status-sync-note" role="status"><RefreshCw :size="13" class="spin" aria-hidden="true" />正在同步当前库存；已保存的日程会保留，存在差异时可选择更新。</p>
-        <div v-show="viewMode === 'display' && (planRows.length || fixedSchedule)" class="planner-display-switch" role="group" aria-label="规划展示方式">
+        <div v-show="viewMode === 'display' && (planRows.length || fixedSchedule)" class="planner-display-switch operator-subtabs" role="group" aria-label="规划展示方式">
           <button type="button" :aria-pressed="plannerView === 'today'" aria-controls="planner-daily-view" @click="plannerView = 'today'">今日安排</button>
-          <button type="button" :aria-pressed="plannerView === 'roster'" aria-controls="planner-roster-view" @click="plannerView = 'roster'">密探进度 {{ planRows.length }}</button>
+          <button type="button" :aria-pressed="plannerView === 'roster'" aria-controls="planner-roster-view" @click="plannerView = 'roster'">密探进度 <span>{{ planRows.length }}</span></button>
           <button type="button" :aria-pressed="plannerView === 'overall'" aria-controls="planner-overall-view" @click="plannerView = 'overall'">总体规划</button>
         </div>
       <section v-show="viewMode === 'display' && plannerView === 'roster'" id="planner-roster-view" class="planner-status" aria-label="密探进度">
@@ -544,7 +552,8 @@ import { normalizeGrowthTarget, sharedPlanCalculations, growthHuajiProgress } fr
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Sortable from 'sortablejs'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Info, ListOrdered, Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Users, Target, X } from '@lucide/vue'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Ellipsis, Info, ListOrdered, Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Users, Target, X } from '@lucide/vue'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import OperatorAvatar from './OperatorAvatar.vue'
 import OperatorGrowthActionPopover from './OperatorGrowthActionPopover.vue'
 import { useOperatorPlannerCloud } from '../../composables/useOperatorPlannerCloud.js'
@@ -690,6 +699,8 @@ const plannerView = ref('today')
 const plannerOpen = ref(true)
 const plannerToolsOpen = ref(false)
 const plannerToolsTrigger = ref(null)
+const plannerToolsRow = ref(null)
+const { isPhone } = useViewportTier()
 function closePlannerTools(event) {
   if (!plannerToolsOpen.value) return
   event.preventDefault()
@@ -2465,4 +2476,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 </style>
 <style scoped src="./operatorGrowthTrackerDesktop.css"></style>
 <style scoped src="./operatorGrowthTrackerMobile.css"></style>
+<style scoped src="./operatorSubtabsMobile.css"></style>
 <style scoped src="./plannerConditionCards.css"></style>

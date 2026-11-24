@@ -13,7 +13,7 @@
         </div>
       </div>
       <h2 v-else-if="!externalActions" class="plan-title plan-title-empty">尚未建立培养清单</h2>
-      <button v-if="externalActions && activePlan && plans.length === 1" type="button" class="plan-text-action plan-first-create" :disabled="disabled" aria-haspopup="dialog" @click="openEditorFromHeading(true)"><Plus :size="15" aria-hidden="true" />新建清单</button>
+      <button v-if="externalActions && activePlan && (isPhone || plans.length === 1)" type="button" class="plan-text-action plan-first-create" :disabled="disabled" aria-haspopup="dialog" @click="openEditorFromHeading(true)"><Plus :size="15" aria-hidden="true" />新建清单</button>
       <div v-if="!externalActions" class="plan-heading-actions plan-management-actions">
         <button type="button" class="plan-text-action" :disabled="disabled" aria-haspopup="dialog" @click="openEditor(true)"><Plus :size="16" aria-hidden="true" />新建清单</button>
         <button v-if="activePlan" type="button" class="plan-text-action" :disabled="disabled" aria-label="管理清单" aria-haspopup="dialog" @click="openEditor(false)"><Pencil :size="15" aria-hidden="true" />管理清单</button>
@@ -120,7 +120,7 @@ import { operatorAnnotationStatus, operatorAnnotationStatusLabel } from '../../u
 import { compareOperatorIdDesc } from '../../utils/operatorAdmin.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 
-const { isCompactNav } = useViewportTier()
+const { isCompactNav, isPhone } = useViewportTier()
 const props = defineProps({ externalActions: { type: Boolean, default: false }, plans: { type: Array, default: () => [] }, activePlan: { type: Object, default: null }, memberIds: { type: Object, default: () => new Set() }, favoriteIds: { type: Object, default: () => new Set() }, catalogEntries: { type: Array, default: () => [] }, currentEntries: { type: Array, default: () => [] }, growthStates: { type: Object, default: () => ({}) }, accountId: String, disabled: Boolean, error: String })
 const emit = defineEmits(['select', 'save', 'remove'])
 const dialog = ref(null)
