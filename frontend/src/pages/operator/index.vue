@@ -90,7 +90,11 @@
             </ul>
           </section>
 
-          <ToolTaskPrompt v-if="operatorEntryState" class="operator-entry-guide" :title="operatorEntryTitle"
+          <template v-if="showEntrySkeleton">
+            <p class="sr-only" role="status">{{ operatorEntryMessage }}</p>
+            <OperatorSkeleton :variant="activeTab === 'current' ? 'ledger' : 'grid'" />
+          </template>
+          <ToolTaskPrompt v-else-if="operatorEntryState && !currentPanelOwnsLoading" class="operator-entry-guide" :title="operatorEntryTitle"
             :description="operatorEntryMessage" :error="operatorEntryState.endsWith('error')">
             <router-link v-if="operatorEntryState === 'logged-out'" class="btn primary" :to="{ path: '/login', query: { redirect: '/operator' } }">登录</router-link>
             <router-link v-else-if="operatorEntryState === 'no-account'" class="btn primary" to="/user/profile#game-accounts">创建或选择账号</router-link>
@@ -455,7 +459,10 @@
               </OperatorFilterDossier>
             </div>
 
-            <div v-if="catalogLoading" class="state">正在加载密探图鉴…</div>
+            <template v-if="catalogLoading">
+              <div :class="isPhone ? 'sr-only' : 'state'" role="status">正在加载密探图鉴…</div>
+              <OperatorSkeleton v-if="isPhone && !catalogError" />
+            </template>
             <div
               v-else-if="catalogError"
               class="state err"
@@ -517,6 +524,7 @@
                   <div class="slot-ic is-agent">
                     <img
                       v-if="e.avatar"
+                      v-fade-in="e.avatar"
                       class="slot-avatar"
                       :src="avatarUrl(e.avatar)"
                       :alt="e.name"
@@ -963,7 +971,12 @@
               自动面板暂未加载。
               <button type="button" class="link" @click="panelBatchRequest.retry()">重试计算</button>
             </div>
-            <div v-if="currentDataPending" class="state">正在加载养成状态…</div>
+            <template v-if="currentDataPending">
+              <div :class="showCurrentSkeleton ? 'sr-only' : 'state'" role="status">
+                {{ currentPanelOwnsLoading ? operatorEntryMessage : '正在加载养成状态…' }}
+              </div>
+              <OperatorSkeleton v-if="showCurrentSkeleton" variant="ledger" />
+            </template>
             <div v-else-if="error" class="state err">
               {{ error }}
               <button v-if="!auth.isLoggedIn" class="link" @click="goLogin">
@@ -1025,7 +1038,9 @@
                     aria-hidden="true"
                   >
                     <img
+                      :key="resolveOperatorPortrait(e.id, catalogMap[e.id])"
                       v-batch-image.eager="resolveOperatorPortrait(e.id, catalogMap[e.id])"
+                      v-fade-in="true"
                       alt=""
                       width="480"
                       height="350"
@@ -1050,7 +1065,7 @@
                       />
                     </label>
                     <div class="ledger-name-tab">
-                      <OperatorAvatar :avatar="avOf(e.id)" :name="e.name || e.id" :rarity="Number(e.rarity) || 3">
+                      <OperatorAvatar fade-in :avatar="avOf(e.id)" :name="e.name || e.id" :rarity="Number(e.rarity) || 3">
                         <button
                           class="ledger-favorite"
                           :class="{ on: favoriteAgentIds.has(e.id) }"
@@ -3151,6 +3166,8 @@ import OperatorBoxViewer from "../../components/operator/OperatorBoxViewer.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import { operatorBoxImageEntry } from "../../utils/operatorBoxImage.js";
 import OperatorAvatar from "../../components/operator/OperatorAvatar.vue";
+import OperatorSkeleton from "../../components/operator/OperatorSkeleton.vue";
+import { operatorImageFade as vFadeIn } from "../../utils/operatorImageFade.js";
 import StarLoadoutEditor from "../../components/operator/StarLoadoutEditor.vue";
 import OperatorEditorNav from "./OperatorEditorNav.vue";
 import OperatorDiscComparison from "../../components/operator/OperatorDiscComparison.vue";
@@ -3463,6 +3480,7 @@ let catalogLoadSeq = 0;
 let accountsLoadSeq = 0;
 let currentLoadSeq = 0;
 const currentLoadedKey = ref("");
+const currentQuietReadFailed = ref(false);
 let currentContextSeq = 0;
 let favoriteLoadedAccount = "";
 let accountEventRefreshTimer = null;
@@ -3710,6 +3728,7 @@ watch(
     currentContextSeq += 1;
     currentLoadSeq += 1;
     currentLoadedKey.value = "";
+    currentQuietReadFailed.value = false;
     currentSnapshots.value = [];
     clearAgentFavorites();
     discTargetEntryId.value = "";
@@ -5291,6 +5310,11 @@ const operatorEntryState = computed(() => {
   return '';
 });
 const catalogEntryExpanded = ref(false);
+const showCurrentSkeleton = computed(() => isPhone.value && !error.value && !accountError.value && !currentQuietReadFailed.value);
+const showEntrySkeleton = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
+  !catalogEntryExpanded.value && ['catalog', 'current', 'relationships'].includes(activeTab.value));
+const currentPanelOwnsLoading = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
+  activeTab.value === 'current' && catalogEntryExpanded.value);
 const showOperatorTabs = computed(() => canUseReserve.value || !operatorEntryState.value || catalogEntryExpanded.value);
 const showMobileEntry = computed(() => {
   if (activeTab.value === 'catalog') return !operatorEntryState.value;
@@ -8862,6 +8886,7 @@ async function reloadCurrent(quiet) {
   const isCurrent = () => !operatorPageDisposed && seq === currentLoadSeq &&
     auth.isLoggedIn && ownerId === auth.userInfo?.id &&
     accountId.value === targetAccount && gameFilter.value === targetGame;
+  currentQuietReadFailed.value = false;
   if (!quiet || currentLoadedKey.value !== targetKey) loading.value = true;
   if (!quiet) error.value = "";
   try {
@@ -8898,7 +8923,8 @@ async function reloadCurrent(quiet) {
   } catch (err) {
     if (!isCurrent()) return;
     currentLoadedKey.value = "";
-    if (!quiet) error.value = humanErr(err, "加载失败，请稍后重试");
+    if (quiet) currentQuietReadFailed.value = true;
+    else error.value = humanErr(err, "加载失败，请稍后重试");
   } finally {
     if (isCurrent()) loading.value = false;
   }
