@@ -2,8 +2,10 @@
   <section ref="recorder" class="battle-recorder" aria-label="战斗操作记录">
     <div class="battle-action-legend">
       <span class="battle-legend-symbols"><span class="battle-legend-prefix">操作符号：</span><b>{{ mobile ? '数字=出手顺序' : '数字 本回合全队出手顺序' }}</b><b v-for="item in legendActions" :key="item.type">{{ item.symbol }} {{ item.label }}</b><b>{{ BATTLE_INTERACTION.symbol }} {{ BATTLE_INTERACTION.label }}</b></span>
-      <!-- is-unused 供手机端只列出表中实际用到的非主位目标；只打主位时不列目标。 -->
-      <span class="battle-legend-targets" :class="{ 'is-single': !usage.multi }"><template v-if="mobile"> · 未标注={{ targetName(usage.main) }} · </template><template v-else>目标：</template><span v-for="(name, index) in targets" v-show="!absentTargets.includes(index)" :key="index" :class="{ 'is-unused': !usage.used.includes(index) || (mobile && index === usage.main) }"><i :class="{ 'is-plain': legendPlain(index) }" :style="legendPlain(index) ? null : { background: TARGET_COLORS[index] }" aria-hidden="true"></i>{{ targetName(index) }}<small v-if="!mobile && index === usage.main">（表中未标注即此目标）</small></span>
+      <span class="battle-legend-targets">
+        <template v-if="mobile"> · 未标注={{ targetName(usage.main) }}<template v-if="legendTargets.length"> · </template></template>
+        <template v-else>目标：</template>
+        <span v-for="index in legendTargets" :key="index"><i :class="{ 'is-plain': legendPlain(index) }" :style="legendPlain(index) ? null : { background: TARGET_COLORS[index] }" aria-hidden="true"></i>{{ targetName(index) }}<small v-if="!mobile && index === usage.main">（表中未标注即此目标）</small></span>
         <button v-if="!mobile" type="button" class="battle-target-rename" :aria-expanded="renaming" aria-controls="battle-target-fields" @click="renaming = !renaming"><Pencil :size="13" aria-hidden="true" />{{ renaming ? '完成设置' : '敌方设置' }}</button>
       </span>
     </div>
@@ -29,7 +31,7 @@
     <div ref="scroller" class="battle-table-scroll" role="region" :aria-label="overflowing ? '回合操作表，左右滑动查看' : '回合操作表'" tabindex="0">
       <table class="battle-matrix battle-action-matrix">
         <caption class="sr-only">回合行动表，数字为全队出手顺序，背景色与文字为目标</caption>
-        <thead><tr><th scope="col">回合</th><th v-for="(member, index) in operators" :key="index" scope="col" :class="{ 'is-active-column': expanded && (mobile || editingAction) && activeSlot === index }"><span class="battle-slot-number">{{ index + 1 }}号位</span><button type="button" class="battle-record-identity" :aria-label="member.name ? `更换${index + 1}号位密探（当前：${member.name}）` : `选择${index + 1}号位密探`" aria-haspopup="dialog" @click="emit('pick-member', index, $event.currentTarget)"><img v-if="portraits[member.id || battleOperatorId(member.name)]" :src="portraits[member.id || battleOperatorId(member.name)]" alt=""><strong>{{ member.name || '选择密探' }}</strong></button></th><th scope="col">备注</th></tr></thead>
+        <thead><tr><th scope="col">回合</th><th v-for="(member, index) in operators" :key="index" scope="col" :class="{ 'is-active-column': expanded && (mobile || editingAction) && activeSlot === index }"><span class="battle-slot-number">{{ index + 1 }}号位</span><button type="button" class="battle-record-identity" :aria-label="member.name ? `更换${index + 1}号位密探（当前：${member.name}）` : `选择${index + 1}号位密探`" aria-haspopup="dialog" @click="emit('pick-member', index, $event.currentTarget)"><img v-if="portraits[index]" :src="portraits[index]" alt=""><strong>{{ member.name || '选择密探' }}</strong></button></th><th scope="col">备注</th></tr></thead>
         <tbody>
           <template v-for="(row, rowIndex) in rows" :key="rowIndex">
             <!-- 桌面端将回合标题与出手顺序放在当前回合行上方。 -->
@@ -114,7 +116,7 @@
                 </div>
                 <div v-if="mobile" class="battle-composer-row battle-composer-grid" role="group" :aria-label="editingAction ? `修改第${editing + 1}步动作` : '记录动作'">
                   <span class="battle-composer-label" aria-hidden="true"></span>
-                  <span v-for="(member, index) in operators" :key="index" class="battle-grid-heading"><img v-if="portraits[member.id || battleOperatorId(member.name)]" :src="portraits[member.id || battleOperatorId(member.name)]" alt=""><span>{{ member.name || `${index + 1}号位` }}</span></span>
+                  <span v-for="(member, index) in operators" :key="index" class="battle-grid-heading"><img v-if="portraits[index]" :src="portraits[index]" alt=""><span>{{ member.name || `${index + 1}号位` }}</span></span>
                   <template v-for="item in matrixActions" :key="item.type">
                     <span class="battle-composer-label">{{ item.label.slice(0, 2) }}</span>
                     <template v-for="(_, index) in operators" :key="index">
@@ -166,14 +168,14 @@
 <script setup>
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, NotebookPen, Pencil, Plus, Trash2, Undo2 } from '@lucide/vue'
-import portraits from '../../data/operatorPortraits.json'
 import BattleTargetRing from './BattleTargetRing.vue'
 import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, TARGET_COLORS, battleOperatorHasSpecial, battleOperatorId, battleRoundRows, battleTargetUsage, isBattleInteraction } from '../../utils/battleImages.js'
 import { moveBattleAction } from '../../utils/battleEditor.js'
 import { dialog } from '../../utils/dialog.js'
+import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { useHorizontalOverflow } from '../../composables/useHorizontalOverflow.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
-const props = defineProps({ operators: { type: Array, required: true }, rounds: { type: Array, required: true }, targets: { type: Array, required: true }, absentTargets: { type: Array, required: true }, exportDisabled: Boolean })
+const props = defineProps({ operators: { type: Array, required: true }, catalog: { type: Array, default: () => [] }, rounds: { type: Array, required: true }, targets: { type: Array, required: true }, absentTargets: { type: Array, required: true }, exportDisabled: Boolean })
 // recording：编辑区是否展开，页面据此在手机端用回合栏替换底部生成栏。
 const emit = defineEmits(['recording', 'pick-member', 'export'])
 // BOX 仅表示修改箱步骤时的 activeSlot，不是可选的出手位。
@@ -186,6 +188,10 @@ const enemyHeading = ref(null)
 const roundMenuOpen = ref(false), roundMenu = ref(null), roundMenuButton = ref(null)
 const EditorRow = (_, { slots }) => mobile.value ? slots.default() : h('tr', { class: 'battle-editor-row', hidden: outsideMatrix.value }, [h('td', { colspan: props.operators.length + 2 }, slots.default())])
 const TARGET_POSITIONS = ['左二', '左一', '主位', '右一', '右二']
+const portraits = computed(() => props.operators.map(member => {
+  const id = member.id || battleOperatorId(member.name)
+  return resolveOperatorPortrait(id, props.catalog.find(agent => agent.id === id))
+}))
 const presentTargets = computed(() => props.targets.map((_, index) => index).filter(index => !props.absentTargets.includes(index)))
 const targetCounts = computed(() => {
   const counts = [0, 0, 0, 0, 0]
@@ -223,6 +229,9 @@ const outsideMatrix = computed(() => !mobile.value && (isTablet.value || overflo
 const rows = computed(() => battleRoundRows(props.rounds, props.operators))
 // 与出图一致：主位动作无色，其余目标按位置上色。
 const usage = computed(() => battleTargetUsage(rows.value))
+const legendTargets = computed(() => mobile.value
+  ? presentTargets.value.filter(index => index !== usage.value.main && usage.value.used.includes(index))
+  : presentTargets.value)
 const targetPlain = index => index === usage.value.main
 const legendPlain = index => index === usage.value.main
 const round = computed(() => props.rounds[current.value])
