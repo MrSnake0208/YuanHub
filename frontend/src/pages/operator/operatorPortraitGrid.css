@@ -272,8 +272,8 @@
   .catalog-portrait-grid .edit-icon-btn:active:not(:disabled) { background: rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.14); }
   .catalog-portrait-grid .edit-icon-btn:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: -2px; border-radius: 6px; }
   .catalog-portrait-grid .prof-badge { pointer-events: none; }
-  /* 未关注的星标减弱，已关注保持完整样式。 */
   .catalog-portrait-grid .favorite-btn:not(.on) { color: var(--ink-60); }
   .catalog-portrait-grid .favorite-btn:not(.on)::before { inset: 10px; border-color: transparent; background: color-mix(in srgb, var(--surface) 72%, transparent); box-shadow: none; }
+  #operator-panel-catalog .catalog-portrait-grid .favorite-btn:not(.on) { display: none; }
 }
 @media (max-width: 640px) { .catalog-portrait-grid .slot-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; } }

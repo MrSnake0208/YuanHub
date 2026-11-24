@@ -10,7 +10,7 @@
             switch-disabled-reason="正在保存或导入，请等待完成后再切换账号。" />
         </template>
         <template #primary-actions>
-          <div class="roster-box-actions">
+          <div v-if="!isPhone" class="roster-box-actions">
             <button type="button" class="btn ghost roster-share" :aria-expanded="shareModalOpen" aria-controls="operator-share-dialog" aria-haspopup="dialog"
               :title="currentAccountName + ' · ' + ledgerShareStatus" @click="openOperatorShare(false)">
               <Share2 :size="16" aria-hidden="true" />分享<span class="roster-share-suffix"> BOX</span> <small :class="{ 'is-sharing': isOperatorSharing }">{{ ledgerShareStatus }}</small>
@@ -18,12 +18,40 @@
           </div>
         </template>
         <template #actions>
-          <button type="button" class="act-btn archive-toggle" :disabled="!auth.isLoggedIn || importing || exporting" aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="toggleImportPanel">
+          <router-link v-if="isPhone && showMobileEntry" class="roster-mobile-entry touch-target" :to="quickSupplementHref" @click="hideBackupImport">
+            <Plus :size="15" aria-hidden="true" />录入
+          </router-link>
+          <button v-if="!isPhone" type="button" class="act-btn archive-toggle" :disabled="!auth.isLoggedIn || importing || exporting" aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="toggleImportPanel">
             <Archive :size="15" aria-hidden="true" /><span class="archive-toggle-label">导入/导出</span>
           </button>
-          <details class="tool-more">
-            <summary aria-label="更多页面操作">更多</summary>
-            <div class="tool-more-content" @click.capture="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
+          <details ref="rosterMore" class="tool-more" @toggle="onRosterMoreToggle" @keydown.esc="onRosterMoreEscape" @focusout="onRosterMoreFocusout">
+            <summary aria-label="更多页面操作" :class="{ 'touch-target': isPhone }">
+              <span v-if="!isPhone">更多</span><span v-else-if="isOperatorSharing" class="roster-sharing-dot" aria-hidden="true"></span>
+            </summary>
+            <div class="tool-more-content" @click.capture="onRosterMoreAction">
+              <template v-if="isPhone">
+                <button type="button" class="act-btn" :aria-expanded="shareModalOpen" aria-controls="operator-share-dialog" aria-haspopup="dialog" @click="openOperatorShare(false)">
+                  <Share2 :size="15" aria-hidden="true" />分享名册 <small class="roster-mobile-share-status">{{ ledgerShareStatus }}</small>
+                </button>
+                <button type="button" class="act-btn" :disabled="!auth.isLoggedIn || importing || exporting" aria-haspopup="dialog" @click="toggleImportPanel">
+                  <Archive :size="15" aria-hidden="true" />导入 / 导出
+                </button>
+                <template v-if="activeTab === 'current' && auth.isLoggedIn && showCurrentFilters && (!operatorEntryState || catalogEntryExpanded)">
+                  <button type="button" class="act-btn roster-manage-toggle" :aria-expanded="currentManageOpen" aria-controls="roster-mobile-manage"
+                    @click="currentManageOpen = !currentManageOpen">
+                    <Layers :size="15" aria-hidden="true" />分组与置顶管理
+                    <ChevronDown :size="14" class="roster-manage-arrow" aria-hidden="true" />
+                  </button>
+                  <div v-show="currentManageOpen" id="roster-mobile-manage" class="roster-mobile-manage">
+                    <button type="button" class="act-btn current-organization-toggle" :aria-expanded="Boolean(organizationManager?.open)" :aria-controls="organizationManager?.panelId"
+                      @click="organizationManager?.toggle()"><SlidersHorizontal :size="15" aria-hidden="true" />分类设置<span v-if="organizationSaving" role="status"> · 保存中</span><span v-else-if="organizationDirty" role="status"> · 未保存</span></button>
+                    <button type="button" class="act-btn" :aria-pressed="batchSelectMode" @click="toggleBatchSelectMode">
+                      <ListChecks :size="15" aria-hidden="true" />{{ batchSelectMode ? '退出批量' : '批量选择' }}
+                    </button>
+                  </div>
+                </template>
+                <hr class="roster-more-divider" />
+              </template>
               <button type="button" class="act-btn roster-view-box" :aria-expanded="boxViewerOpen" aria-controls="operator-box-viewer" aria-haspopup="dialog" @click="boxViewerOpen = true"><Users :size="15" aria-hidden="true" />查看他人 BOX</button>
               <button v-if="canUseRelationships && activeTab === 'relationships'" type="button" class="act-btn" aria-haspopup="dialog"
                 :disabled="!relationshipWorkspace?.ready" @click="relationshipWorkspace?.openBackup()">
@@ -78,9 +106,12 @@
             ref="operatorTabsEl"
             v-show="showOperatorTabs"
             class="operator-tabs tool-workspace-tabs"
+            :class="{ 'has-more-tabs': isPhone && tabsOverflowRight }"
             role="group"
             aria-label="密探工作区"
             data-tour="operator-workspace"
+            @scroll.passive="updateTabsOverflow"
+            @focusin="isPhone && revealOperatorTab($event.target)"
             v-reveal
           >
             <div class="workspace-tab-list" role="tablist" aria-label="密探视图" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
@@ -400,7 +431,7 @@
                 @reset="focusCatalogEntry"
               >
                 <template #primary-tool>
-                  <router-link v-if="!operatorEntryState" class="btn primary catalog-entry" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
+                  <router-link v-if="!isPhone && !operatorEntryState" class="btn primary catalog-entry" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
                 </template>
                 <template #mobile-filters>
                   <CatalogFilterSheet v-model="catalogFilterState" :context-key="`${accountId}:${gameFilter}:${activeTab}`"
@@ -410,6 +441,8 @@
                 <template #secondary-tool>
                   <div class="current-sort-controls catalog-sort-controls">
                     <div class="current-sort-field">
+                      <ArrowUpDown v-if="isPhone" :size="15" aria-hidden="true" />
+                      <span v-if="isPhone" aria-hidden="true">{{ catalogSort === 'level' ? '等级' : '品质' }}</span>
                       <select v-model="catalogSort" aria-label="图鉴排序">
                         <option value="rarity">按品质</option>
                         <option value="level">按等级</option>
@@ -582,7 +615,7 @@
                       :title="
                         favoriteAgentIds.has(e.id) ? '取消特别关注' : '特别关注'
                       "
-                      @click.stop="toggleAgentFavorite(e)"
+                      @click.stop="toggleCatalogFavorite(e, $event)"
                     >
                       <Star
                         :size="16"
@@ -660,7 +693,7 @@
                 :class="{ 'is-filtering': upgradeReadyFilter === 'growth' }"
               >
                 <span class="current-upgrade-reminder-icon" aria-hidden="true"
-                  ><ChevronUp :size="18" stroke-width="2.4"
+                  ><ChevronUp :size="isPhone ? 15 : 18" stroke-width="2.4"
                 /></span>
                 <span class="current-upgrade-reminder-copy">
                   <strong v-if="growthReadyCount > 0"
@@ -668,7 +701,7 @@
                     {{ growthReadyCount }} 位养成中密探可提升等级或修为</strong
                   >
                   <strong v-else>当前没有养成中密探可提升等级或修为</strong>
-                  <small>{{
+                  <small id="operator-growth-reminder-detail">{{
                     growthReadyCount > 0
                       ? growthReadySummary
                       : "库存或养成状态已经变化，可以返回查看全部卡片。"
@@ -678,12 +711,13 @@
                   type="button"
                   :class="{ on: upgradeReadyFilter === 'growth' }"
                   :aria-pressed="upgradeReadyFilter === 'growth'"
-                  :aria-label="upgradeReadyFilter === 'growth' ? '显示全部' : '只看可提升等级/修为'"
+                  :aria-label="upgradeReadyFilter === 'growth' ? '显示全部' : isPhone ? '查看可提升等级或修为的密探' : '只看可提升等级/修为'"
                   :title="upgradeReadyFilter === 'growth' ? '显示全部' : '只看可提升等级/修为'"
+                  :aria-describedby="isPhone ? 'operator-growth-reminder-detail' : undefined"
                   @click="toggleUpgradeReadyFilter('growth')"
                 >
-                  <Eye class="upgrade-filter-icon" :size="18" aria-hidden="true" />
-                  <span class="upgrade-filter-label">{{
+                  <span v-if="isPhone">{{ upgradeReadyFilter === 'growth' ? '显示全部' : '查看' }} ›</span>
+                  <span v-else>{{
                     upgradeReadyFilter === "growth"
                       ? "显示全部"
                       : "只看可提升等级/修为"
@@ -696,14 +730,14 @@
                 :class="{ 'is-filtering': upgradeReadyFilter === 'huaji' }"
               >
                 <span class="current-upgrade-reminder-icon" aria-hidden="true"
-                  ><Target :size="18" stroke-width="2.2"
+                  ><Target :size="isPhone ? 15 : 18" stroke-width="2.2"
                 /></span>
                 <span class="current-upgrade-reminder-copy">
                   <strong v-if="huajiReadyCount > 0"
-                    >有 {{ huajiReadyCount }} 位密探可提升化极</strong
+                    >{{ isPhone ? '' : '有 ' }}{{ huajiReadyCount }} 位密探可提升化极</strong
                   >
                   <strong v-else>当前没有密探可提升化极</strong>
-                  <small v-if="huajiReadyCount > 0"
+                  <small v-if="huajiReadyCount > 0" id="operator-huaji-reminder-detail"
                     >点击卡片「化极」右侧的「提升」，确认后扣除库存；手动编辑不扣库存。<template
                       v-if="favoriteHuajiNames.length"
                       ><br /><b
@@ -713,7 +747,7 @@
                       ></template
                     ></small
                   >
-                  <small v-else
+                  <small v-else id="operator-huaji-reminder-detail"
                     >库存或密探状态已经变化，可以返回查看全部卡片。</small
                   >
                 </span>
@@ -721,12 +755,13 @@
                   type="button"
                   :class="{ on: upgradeReadyFilter === 'huaji' }"
                   :aria-pressed="upgradeReadyFilter === 'huaji'"
-                  :aria-label="upgradeReadyFilter === 'huaji' ? '显示全部' : '只看可化极'"
+                  :aria-label="upgradeReadyFilter === 'huaji' ? '显示全部' : isPhone ? '查看可提升化极的密探' : '只看可化极'"
                   :title="upgradeReadyFilter === 'huaji' ? '显示全部' : '只看可化极'"
+                  :aria-describedby="isPhone ? 'operator-huaji-reminder-detail' : undefined"
                   @click="toggleUpgradeReadyFilter('huaji')"
                 >
-                  <Eye class="upgrade-filter-icon" :size="18" aria-hidden="true" />
-                  <span class="upgrade-filter-label">{{
+                  <span v-if="isPhone">{{ upgradeReadyFilter === 'huaji' ? '显示全部' : '查看' }} ›</span>
+                  <span v-else>{{
                     upgradeReadyFilter === "huaji" ? "显示全部" : "只看可化极"
                   }}</span>
                 </button>
@@ -751,7 +786,7 @@
               searchable
               v-model:search-query="currentSearch"
               :force-expanded="batchSelectMode"
-              v-if="ownedCurrentEntries.length > 0 || (auth.isLoggedIn && accountId)"
+              v-if="showCurrentFilters"
               v-reveal
               :result-count="filteredCurrent.length"
               :total-count="ownedCurrentEntries.length"
@@ -777,7 +812,7 @@
               @reset="resetCurrentFilters"
             >
               <template #primary-tool>
-                <router-link class="btn primary" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
+                <router-link v-if="!isPhone" class="btn primary" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
               </template>
               <template #mobile-filters>
                 <CatalogFilterSheet v-model="currentFilterState" context-label="养成总览" show-disc-filter
@@ -786,7 +821,13 @@
                   :total-count="ownedCurrentEntries.length" :count-results="countCurrentResults" :reset-filters="emptyCurrentFilterState" />
               </template>
               <template #secondary-tool>
-                <div class="current-sort-controls" role="group" aria-label="当前名册排序">
+                <label v-if="isPhone" class="current-sort-field">
+                  <ArrowUpDown :size="15" aria-hidden="true" />
+                  <select :value="mobileCurrentSort" aria-label="养成总览排序" @change="setMobileCurrentSort($event.target.value)">
+                    <option v-for="option in mobileCurrentSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                  </select>
+                </label>
+                <div v-else class="current-sort-controls" role="group" aria-label="当前名册排序">
                   <label class="current-sort-field">
                     <span>排序</span>
                     <select :value="currentSort.mode" @change="setCurrentSort($event.target.value)">
@@ -801,24 +842,21 @@
                 </div>
                 <button
                   class="current-favorite-sort"
-                  :class="{ on: favoriteFirst && currentSort.mode === 'default' }"
+                  :class="{ on: favoriteFirst && currentSort.mode === 'default', 'touch-target': isPhone }"
                   type="button"
                   :disabled="currentSort.mode !== 'default'"
                   :aria-pressed="favoriteFirst && currentSort.mode === 'default'"
+                  :aria-label="isPhone ? '特别关注优先' : undefined"
                   :title="currentSort.mode === 'default' ? '同一分组内特别关注优先' : '切回默认排序后恢复特别关注优先'"
                   @click="setFavoriteFirst(!favoriteFirst)"
                 >
                   <Star
-                    :size="13"
-                    :fill="favoriteFirst ? 'currentColor' : 'none'"
+                    :size="isPhone ? 15 : 13"
+                    :fill="favoriteFirst && (!isPhone || currentSort.mode === 'default') ? 'currentColor' : 'none'"
                     aria-hidden="true"
-                  /><span class="current-favorite-prefix">特别</span>关注<span class="current-favorite-suffix">优先</span>
+                  /><template v-if="!isPhone"><span class="current-favorite-prefix">特别</span>关注<span class="current-favorite-suffix">优先</span></template>
                 </button>
-                <button v-if="auth.isLoggedIn" type="button" class="current-manage-trigger" :class="{ on: currentManageExpanded }"
-                  :aria-expanded="currentManageExpanded" aria-controls="current-manage-items" :disabled="currentManageActive"
-                  @click="currentManageOpen = !currentManageOpen">管理</button>
-                <div v-if="auth.isLoggedIn" id="current-manage-items" class="current-manage-items" :class="{ 'is-open': currentManageExpanded }"
-                  @click.capture="currentManageOpen = false">
+                <div v-if="!isPhone && auth.isLoggedIn" id="current-manage-items" class="current-manage-items">
                 <button v-if="auth.isLoggedIn" type="button" class="current-batch-toggle current-organization-toggle"
                   :class="{ on: organizationManager?.open }" :aria-expanded="Boolean(organizationManager?.open)" :aria-controls="organizationManager?.panelId"
                   @click="organizationManager?.toggle()"><SlidersHorizontal :size="13" aria-hidden="true" />分类设置<span v-if="organizationSaving" role="status"> · 保存中</span><span v-else-if="organizationDirty" role="status"> · 未保存</span></button>
@@ -2195,6 +2233,14 @@
                   :sub-prof-options="subProfOptions" :rarity-options="rarityOptions" :tag-options="organizationTagOptions"
                   :total-count="ownedCurrentEntries.length" :count-results="countCurrentResults" :reset-filters="emptyCurrentFilterState" />
               </template>
+              <template v-if="isPhone" #secondary-tool>
+                <label class="current-sort-field">
+                  <ArrowUpDown :size="15" aria-hidden="true" />
+                  <select :value="mobileCurrentSort" aria-label="信赖与传闻排序" @change="setMobileCurrentSort($event.target.value)">
+                    <option v-for="option in mobileCurrentSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                  </select>
+                </label>
+              </template>
             </OperatorFilterDossier>
             <OperatorRelationships ref="relationshipWorkspace" :entry-href="quickHref" :account-id="accountId" :account-name="currentAccount?.name" :game="gameFilter"
               :user-id="auth.userInfo?.id || ''" :logged-in="auth.isLoggedIn" :all-operators="catalogOperators.filter(op => op.games?.includes(gameFilter))"
@@ -2348,6 +2394,12 @@
                 <h3 :id="'operator-editor-title-' + editingId">
                   {{ editingOp.name || editingOp.id }}
                 </h3>
+                <button v-if="isPhone" class="editor-favorite touch-target" type="button"
+                  :aria-label="(favoriteAgentIds.has(editingId) ? '取消特别关注' : '特别关注') + (editingOp.name || editingId)"
+                  :aria-pressed="favoriteAgentIds.has(editingId)" :aria-busy="favoriteBusyIds.has(editingId)"
+                  :disabled="favoriteLoading || favoriteBusyIds.has(editingId)" @click="toggleAgentFavorite({ id: editingId })">
+                  <Star :size="16" :fill="favoriteAgentIds.has(editingId) ? 'currentColor' : 'none'" aria-hidden="true" />
+                </button>
                 <div
                   :id="'operator-editor-context-' + editingId"
                   class="editor-identity-tags"
@@ -3048,6 +3100,7 @@ import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import { buildOperatorV2BrowserPreview } from "../../utils/operatorV2ImportPreview.js";
 import {
   Archive,
+  ArrowUpDown,
   BookOpen,
   Calculator,
   Check,
@@ -3058,7 +3111,7 @@ import {
   CircleAlert,
   CircleCheck,
   Heart,
-  Eye,
+  Layers,
   ListChecks,
   Image as ImageIcon,
   Pencil,
@@ -3249,7 +3302,7 @@ const ledgerCardIsV2 =
   ACTIVE_OPERATOR_LEDGER_CARD_VERSION === OPERATOR_LEDGER_CARD_VERSIONS.V2 || ledgerCardIsV3;
 const failedPortraitIds = ref(new Set());
 const operatorPage = ref(null);
-const { isCompactNav } = useViewportTier();
+const { isCompactNav, isPhone } = useViewportTier();
 const compactStats = ref(false);
 const editorColumns = ref(false);
 
@@ -3315,6 +3368,10 @@ const currentSortOptions = [
   { value: 'elite', label: '阶级' },
   { value: 'star', label: '星级' },
 ];
+const mobileCurrentSortOptions = currentSortOptions.flatMap(({ value, label }) => value === 'default'
+  ? [{ value, label }]
+  : [{ value: `${value}:desc`, label: `${label} · 从高到低` }, { value: `${value}:asc`, label: `${label} · 从低到高` }]);
+const mobileCurrentSort = computed(() => currentSort.value.mode === 'default' ? 'default' : `${currentSort.value.mode}:${currentSort.value.direction}`);
 const rarityOptions = OPERATOR_RARITY_OPTIONS;
 const rarityFilterLabels = computed(() => rarityOptions
   .filter(option => rarityFilter.value.includes(option.value))
@@ -3592,9 +3649,34 @@ const gameFilter = computed({
 
 const organizationTagFilter = ref("");
 const organizationManager = ref(null);
+const rosterMore = ref(null);
 const currentManageOpen = ref(false);
-const currentManageActive = computed(() => batchSelectMode.value || Boolean(organizationManager.value?.open));
-const currentManageExpanded = computed(() => currentManageOpen.value || currentManageActive.value);
+function closeRosterMore(restoreFocus = false) {
+  const menu = rosterMore.value;
+  if (!menu?.open) return;
+  menu.open = false;
+  currentManageOpen.value = false;
+  if (restoreFocus) menu.querySelector('summary')?.focus();
+}
+function onRosterMoreToggle(event) {
+  if (!event.currentTarget.open) currentManageOpen.value = false;
+}
+function onRosterMoreAction(event) {
+  if (isPhone.value && (!event.target.closest('button, a') || event.target.closest('.roster-manage-toggle'))) return;
+  closeRosterMore(true);
+}
+function onRosterMoreEscape(event) {
+  if (!isPhone.value || !rosterMore.value?.open) return;
+  event.stopPropagation();
+  closeRosterMore(true);
+}
+function onRosterMoreFocusout(event) {
+  if (isPhone.value && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) closeRosterMore();
+}
+function onRosterMoreOutside(event) {
+  if (isPhone.value && !rosterMore.value?.contains(event.target)) closeRosterMore();
+}
+watch(isPhone, () => closeRosterMore());
 const organizationDirty = computed(() => Boolean(organizationManager.value?.changed));
 const confirmOrganizationDiscard = useUnsavedChanges(organizationDirty, "分类设置", { title: "放弃未保存的分类设置？" });
 const { data: organizationData, loading: organizationLoading, saving: organizationSaving, error: organizationError,
@@ -4122,6 +4204,14 @@ async function loadAgentFavorites() {
   } finally {
     if (isCurrent()) favoriteLoading.value = false;
   }
+}
+
+function toggleCatalogFavorite(entry, event) {
+  const trigger = event.currentTarget;
+  if (isPhone.value && favoriteAgentIds.value.has(entry.id) && document.activeElement === trigger) {
+    trigger.parentElement.querySelector('.edit-icon-btn')?.focus({ preventScroll: true });
+  }
+  return toggleAgentFavorite(entry);
 }
 
 async function toggleAgentFavorite(entry) {
@@ -5182,6 +5272,7 @@ const hasManifestFilters = computed(function () {
 const ownedCurrentEntries = computed(function () {
   return currentEntries.value.filter(entry => (!catalogReady.value || catalogMap.value[entry.id]) && isOperatorOwned(entry));
 });
+const showCurrentFilters = computed(() => ownedCurrentEntries.value.length > 0 || Boolean(auth.isLoggedIn && accountId.value));
 const currentDataPending = computed(() => accountsLoading.value || loading.value ||
   (!!currentAccount.value && !accountError.value && !error.value && !manifestOwnershipKnown.value));
 
@@ -5199,18 +5290,37 @@ const operatorEntryState = computed(() => {
 });
 const catalogEntryExpanded = ref(false);
 const showOperatorTabs = computed(() => canUseReserve.value || !operatorEntryState.value || catalogEntryExpanded.value);
+const showMobileEntry = computed(() => {
+  if (activeTab.value === 'catalog') return !operatorEntryState.value;
+  return activeTab.value === 'current' && showCurrentFilters.value && (!operatorEntryState.value || catalogEntryExpanded.value);
+});
 const operatorTabsEl = ref(null);
-watch([operatorTabsEl, activeTab, showOperatorTabs, canUseReserve, canUseRelationships], async () => {
-  await nextTick();
+const tabsOverflowRight = ref(false);
+function updateTabsOverflow() {
   const tabs = operatorTabsEl.value;
-  if (!tabs || tabs.scrollWidth <= tabs.clientWidth) return;
-  const selected = tabs.querySelector('[role="tab"][aria-selected="true"]');
-  if (!selected) return;
-  const { left, right } = selected.getBoundingClientRect();
+  tabsOverflowRight.value = isPhone.value && !!tabs?.clientWidth && tabs.scrollWidth - tabs.clientWidth - tabs.scrollLeft > 1;
+}
+function revealOperatorTab(tab) {
+  const tabs = operatorTabsEl.value;
+  if (!tab?.matches('.operator-tab-button') || !tabs?.clientWidth || tabs.scrollWidth <= tabs.clientWidth) return;
+  const { left, right } = tab.getBoundingClientRect();
   const visibleLeft = tabs.getBoundingClientRect().left + tabs.clientLeft;
-  const visibleRight = visibleLeft + tabs.clientWidth;
+  const visibleRight = visibleLeft + tabs.clientWidth - (isPhone.value ? 22 : 0);
   if (left < visibleLeft) tabs.scrollLeft -= visibleLeft - left;
   else if (right > visibleRight) tabs.scrollLeft += right - visibleRight;
+}
+watch(operatorTabsEl, (tabs, _, onCleanup) => {
+  if (!tabs) return;
+  const observer = new ResizeObserver(updateTabsOverflow);
+  observer.observe(tabs);
+  const list = tabs.querySelector('.workspace-tab-list');
+  if (list) observer.observe(list);
+  onCleanup(() => observer.disconnect());
+});
+watch([operatorTabsEl, activeTab, showOperatorTabs, canUseReserve, canUseRelationships, isPhone], async () => {
+  await nextTick();
+  revealOperatorTab(operatorTabsEl.value?.querySelector('[role="tab"][aria-selected="true"]'));
+  updateTabsOverflow();
 });
 const operatorEntryTitle = computed(() => ({
   'logged-out': '登录后管理密探',
@@ -5826,6 +5936,11 @@ function setCurrentSort(mode, direction = currentSort.value.direction) {
   try {
     localStorage.setItem(workbenchStorageKey('sort'), JSON.stringify(currentSort.value));
   } catch (_) {}
+}
+
+function setMobileCurrentSort(value) {
+  const [mode, direction] = value.split(':');
+  setCurrentSort(mode, direction);
 }
 
 function readFavoriteFirstPreference() {
@@ -9735,6 +9850,7 @@ onMounted(async function () {
   syncOperatorLayout();
   window.addEventListener("resize", syncOperatorLayout);
   document.addEventListener("pointerdown", handleCardPopoverOutside);
+  document.addEventListener("pointerdown", onRosterMoreOutside);
   window.addEventListener("scroll", hideDiscTooltip, true);
   window.addEventListener("resize", hideDiscTooltip);
   const catalogLoad = loadCatalog();
@@ -9775,6 +9891,7 @@ onBeforeUnmount(function () {
   cardSubmitTimers.clear();
   window.removeEventListener("resize", syncOperatorLayout);
   document.removeEventListener("pointerdown", handleCardPopoverOutside);
+  document.removeEventListener("pointerdown", onRosterMoreOutside);
   window.removeEventListener("scroll", hideDiscTooltip, true);
   window.removeEventListener("resize", hideDiscTooltip);
   stopAccountEventSubscription();
@@ -12961,7 +13078,6 @@ onBeforeUnmount(function () {
 .roster-header .roster-share small { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; }
 .roster-share small::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-60); }
 .roster-share small.is-sharing::before { background: var(--theme-success-bg, #6f9f76); box-shadow: 0 0 0 3px rgba(111, 159, 118, .14); }
-.current-manage-trigger { display: none; }
 .current-manage-items { display: contents; }
 .ledger-lack-label { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; writing-mode: horizontal-tb; }
 .current-workbench-summary { border-bottom: 1px solid var(--line); }

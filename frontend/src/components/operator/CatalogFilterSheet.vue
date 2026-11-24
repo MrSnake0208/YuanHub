@@ -1,7 +1,8 @@
 <template>
   <div ref="triggerGroup" class="catalog-mobile-filter">
-    <button class="catalog-filter-trigger" type="button" aria-haspopup="dialog" :aria-expanded="open" @click="begin">
-      <SlidersHorizontal :size="14" aria-hidden="true" />筛选<span v-if="chips.length"> · {{ chips.length }}</span>
+    <button class="catalog-filter-trigger touch-target" type="button" aria-haspopup="dialog" :aria-expanded="open"
+      :aria-label="chips.length ? `筛选，已选 ${chips.length} 项` : '筛选'" @click="begin">
+      <SlidersHorizontal :size="15" aria-hidden="true" /><span v-if="chips.length" class="catalog-filter-count" aria-hidden="true">{{ chips.length }}</span>
     </button>
     <div v-if="chips.length" class="catalog-filter-chips" aria-label="已选筛选条件">
       <button v-for="chip in chips" :key="chip.key" type="button" :aria-label="`取消${chip.label}筛选`" @click="remove(chip)">
