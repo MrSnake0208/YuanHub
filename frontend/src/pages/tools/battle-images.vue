@@ -12,7 +12,7 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个账号可保存 5 份云草稿，在“草稿”中切换或新建（手机端在底栏）。“清空草稿”会清空当前草稿并保留署名，可立即撤销。未登录时草稿只保存在本机。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。</template>
+        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个账号可保存 5 份云草稿，在“草稿”中切换或新建（手机端在底栏）。“清空草稿”会清空当前草稿并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。云草稿仅本人可见，换设备登录同一账号即可继续编辑；未登录时草稿只保存在当前浏览器，清理浏览器数据会丢失。图片与草稿均不会自动上传。</template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
@@ -65,7 +65,7 @@
           <p v-if="catalogError" role="alert" class="battle-hint">{{ catalogError }} <button type="button" @click="loadCatalog">重试图鉴</button></p>
           <div id="battle-editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
             <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" :operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" @pending-name="pendingName = $event" @replace="(slot, operator) => draft.operators[slot] = operator" />
-            <BattleRecorder :key="revision" v-show="kind === 'actions'" :operators="draft.operators" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
+            <BattleRecorder :key="revision" v-show="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
           </div>
           <Teleport to="body">
             <div v-if="exportOpen" class="page-battle-images battle-tool battle-dialog-mask">
