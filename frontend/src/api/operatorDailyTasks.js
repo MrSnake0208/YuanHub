@@ -6,4 +6,5 @@ const path = (account, plan, date, entry = '') => '/v1/operator/training-plans/'
 const options = user => ({ auth: true, expectedUserId: user ?? auth.userInfo?.id ?? '' })
 export const getOperatorDailyTasks = (account, plan, date, user) => request(path(account, plan, date), options(user))
 export const adoptOperatorDailyTasks = (account, plan, date, body, user) => request(path(account, plan, date), { ...options(user), method: 'PUT', body })
+export const replaceOperatorReserveTasks = (account, plan, date, body, user) => request(path(account, plan, date, 'reserve'), { ...options(user), method: 'PUT', body })
 export const completeOperatorDailyTask = (account, plan, date, entry, body, user) => request(path(account, plan, date, entry), { ...options(user), method: 'PUT', body })

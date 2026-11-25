@@ -215,10 +215,9 @@ import { ChevronDown, Layers, Pencil, Plus, Save, Sparkles, Trash2 } from '@luci
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import PlannerSelect from './PlannerSelect.vue'
 import { getOperatorReserveWorkspace, putOperatorReserveWorkspace } from '../../api/operator.js'
-import { reservePlanRequirements, validateReserveDemand } from '../../data/operatorReservePlans.js'
+import { reservePlanRequirements, reserveTrainingPlan, validateReserveDemand } from '../../data/operatorReservePlans.js'
 import { PLANNER_RULES } from '../../data/cultivationPlanner.js'
-import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS, bookExperience, normalizeTrainingLevels, trainingSchedule } from '../../data/operatorTraining.js'
-import { strongholdMaterialCities } from '../../data/strongholdMaterialSources.js'
+import { TRAINING_DAILY_LIMIT } from '../../data/operatorTraining.js'
 import { getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 import { createUuid } from '../../utils/createUuid.js'
 import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
@@ -243,45 +242,7 @@ const planOptions = computed(() => workspace.value?.plans.map(plan => ({ value: 
 const calculation = computed(() => activePlan.value?.demands.length ? reservePlanRequirements(activePlan.value, props.stock) : null)
 const format = value => Number(value).toLocaleString('zh-CN')
 const materialName = id => ITEM_CATALOG.find(item => item.id === id)?.name || id
-const trainingItemIds = new Set(TRAINING_GROUPS.flatMap(group => group.items))
-const trainingPlan = computed(() => {
-  const shortage = calculation.value?.shortage
-  if (!shortage) return null
-  const gaps = Object.entries(shortage.items).filter(([, gap]) => gap > 0).map(([id, gap]) => ({ id, gap }))
-  const levels = props.trainingLevels ?? undefined
-  const schedules = new Map(trainingSchedule(gaps, levels).map(schedule => [schedule.id, schedule]))
-  if (shortage.experience > 0) {
-    const group = TRAINING_GROUPS.find(group => group.id === 'experience')
-    const stage = group.stages[normalizeTrainingLevels(levels).experience - 1]
-    const runs = Math.ceil(shortage.experience / bookExperience(stage.rewards))
-    schedules.set(group.id, { id: group.id, name: group.name, runs, stages: [{ ...stage, runs }], blocked: [] })
-  }
-  const rows = Array.from(schedules.values(), ({ id, name, stages, runs, blocked }) => ({
-    id, name, runs,
-    stages: [...stages].sort((a, b) => b.level - a.level),
-    days: Math.ceil(runs / TRAINING_DAILY_LIMIT),
-    stamina: runs * PLANNER_RULES.trialStamina,
-    blockedMessage: blocked.length ? `${blocked.map(materialName).join('、')} 所需历练层数未开放，可在养成计划的历练设置中调整。` : ''
-  }))
-  const groups = rows.filter(group => group.runs > 0)
-  const slowest = groups.reduce((current, group) => !current || group.days > current.days ? group : current, null)
-  const runs = groups.reduce((total, group) => total + group.runs, 0)
-  const stamina = runs * PLANNER_RULES.trialStamina
-  const runDays = slowest?.days ?? 0
-  const staminaDays = Math.ceil(stamina / PLANNER_RULES.baseDailyStamina)
-  const staminaLimited = staminaDays > runDays
-  const otherGaps = gaps.filter(gap => !trainingItemIds.has(gap.id))
-    .map(gap => ({ ...gap, cities: strongholdMaterialCities(gap.id) }))
-    .sort((a, b) => Number(b.cities.length > 0) - Number(a.cities.length > 0) || b.gap - a.gap)
-  return {
-    groups, runs, stamina, days: Math.max(runDays, staminaDays), staminaLimited,
-    bottleneck: staminaLimited ? { id: 'stamina', name: '体力' } : slowest && { id: slowest.id, name: slowest.name },
-    blocked: rows.some(group => group.blockedMessage),
-    blockedGroups: rows.filter(group => !group.runs && group.blockedMessage),
-    gapCount: gaps.length + Number(shortage.experience > 0),
-    otherGaps
-  }
-})
+const trainingPlan = computed(() => reserveTrainingPlan(calculation.value?.shortage, props.trainingLevels ?? undefined))
 const nameId = plan => `${prefix}-${plan.id}-name`
 const controlId = (demand, field) => `${prefix}-${demand.id}-${field.replaceAll('.', '-')}`
 const fieldError = id => errors.value.find(entry => entry.control === id)?.message || ''

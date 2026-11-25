@@ -1,5 +1,5 @@
 <template>
-  <section v-if="visible && (!hideEmpty || !snapshot || error || plans.length || otherNotes.length)" class="today-training" aria-labelledby="today-training-title" :aria-busy="loading">
+  <section v-if="visible && (!hideEmpty || !snapshot || error || activePlan || plans.length || otherNotes.length)" class="today-training" aria-labelledby="today-training-title" :aria-busy="loading">
     <header class="training-heading">
       <div class="training-heading-copy">
         <h2 id="today-training-title"><UsersRound :size="19" aria-hidden="true" /> 我的养成计划</h2>
@@ -16,7 +16,7 @@
         <button v-if="!denied" type="button" :disabled="loading" @click="load">重试读取</button>
       </div>
       <template v-if="snapshot">
-        <div v-if="activePlan && (plans.length || otherNotes.length)" ref="dailyPreview"></div>
+        <div v-if="activePlan" ref="dailyPreview"></div>
         <div v-if="showTrainingSetup" class="training-empty">
           <p>还没有培养成员。</p>
           <router-link class="training-cta" :to="{ path: '/operator', query: { tab: activePlan ? 'tracking' : 'current' } }">去设置养成计划<ArrowRight :size="14" aria-hidden="true" /></router-link>
@@ -45,7 +45,7 @@
       </template>
     </template>
   </section>
-  <TodayTrainingDaily v-if="activePlan" :account-id="accountId" :game="game" :plan-id="activePlan.id" :plan-name="activePlan.name" :context-ready="!loading && !error" :refresh-version="refreshVersion" :context-error="error" :preview-target="dailyPreview" :todos-target="todosTarget" :show-todos="showTodos" @retry-context="load" />
+  <TodayTrainingDaily v-if="activePlan" :account-id="accountId" :game="game" :plan-id="activePlan.id" :plan-name="activePlan.name" :training-levels="snapshot.trainingLevels" :context-ready="!loading && !error" :refresh-version="refreshVersion" :context-error="error" :preview-target="dailyPreview" :todos-target="todosTarget" :show-todos="showTodos" @retry-context="load" />
 </template>
 
 <script setup>
@@ -122,7 +122,7 @@ async function load() {
         resolvedCatalog.set(entry.id, { ...catalog.get(entry.id), ...entry, name: entry.name.trim() })
       }
     }
-    snapshot.value = { catalog: resolvedCatalog, workspace: workspaceFromRemote(workspace, account), favorites: new Set(favorites.agent_ids),
+    snapshot.value = { catalog: resolvedCatalog, workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: new Set(favorites.agent_ids),
       notes: Object.fromEntries(notes.map(item => [item.operator_id, item.note || ''])),
       targets: Object.fromEntries(itemsFrom(targets, account).map(item => [item.operator_id, item])) }
     refreshVersion.value++

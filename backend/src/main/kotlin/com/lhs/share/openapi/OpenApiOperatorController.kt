@@ -302,7 +302,7 @@ class OpenApiOperatorController(
             planId = plan.path("id").asText(),
             planName = plan.path("name").takeIf { it.isTextual }?.asText(),
             date = date,
-            version = daily.version,
+            version = if (daily.scheduleAdopted) daily.version else 0L,
             needsUpdate = daily.needsUpdate,
             sourceStatus = daily.source.status,
             tasks = daily.tasks.map { OpenApiDailyTask.of(it) },

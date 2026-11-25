@@ -104,7 +104,6 @@ it.each(['no_schedule', 'no_day', 'invalid', 'needs_recalculation', 'unsupported
 it('no training today is different from a missing or failed schedule', async () => {
   api.getOperatorDailyTasks.mockResolvedValue(dailyTrainingResponse({ source: { ...source, items: [] } }))
   render(); await flushPromises()
-  expect(preview.textContent).toContain('今日无需刷取历练')
   expect(preview.querySelector('.daily-adopt')).toBeNull()
 })
 

@@ -10,6 +10,8 @@ data class OperatorDailyTasksResponse(
     val source: OperatorDailyTaskSource,
     val tasks: List<OperatorTrainingTask>,
     val needsUpdate: Boolean,
+    val reserveTasks: List<OperatorTrainingTask> = emptyList(),
+    val scheduleAdopted: Boolean = version > 0,
 )
 
 data class OperatorDailyTaskSource(val status: String, val revision: Long, val items: List<OperatorTrainingTask> = emptyList())

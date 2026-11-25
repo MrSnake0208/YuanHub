@@ -9326,7 +9326,13 @@ async function consumeOperatorNavigation() {
   const reviewOperatorId = routeQueryValue(route.query.review_operator);
   const reviewAccountId = routeQueryValue(route.query.account_id);
   const effect = routeQueryValue(route.query.effect) === "new" ? "new" : "updated";
-  const targetTab = requestedTab === "current" || requestedTab === "catalog" || requestedTab === "tracking" && growthTrackingEnabled ? requestedTab : "";
+  const targetTab =
+    requestedTab === "current" ||
+    requestedTab === "catalog" ||
+    (requestedTab === "tracking" && growthTrackingEnabled) ||
+    (requestedTab === "reserve" && canUseReserve.value)
+      ? requestedTab
+      : "";
   if (!targetTab && !operatorId && !reviewRecordId) return;
   if (reviewRecordId && reviewAccountId && accounts.value.some(account => account.id === reviewAccountId)) accountId.value = reviewAccountId;
   const contextSeq = currentContextSeq;
@@ -9357,7 +9363,11 @@ async function consumeOperatorNavigation() {
 }
 
 watch(
-  function () { return [route.query.tab, route.query.focus, route.query.effect, route.query.review_record, route.query.review_operator, route.query.account_id]; },
+  function () {
+    const tab = route.query.tab;
+    return [tab, route.query.focus, route.query.effect, route.query.review_record, route.query.review_operator, route.query.account_id,
+      routeQueryValue(tab) === "reserve" && canUseReserve.value];
+  },
   function () {
     if (operatorNavigationReady) void consumeOperatorNavigation();
   },
