@@ -340,18 +340,12 @@ fieldset { margin: 0; padding: 0; min-width: 0; }
 .compact-manual .reward-dialog-scroll { padding-bottom: 0; }
 .compact-manual :deep(.ledger-input) { min-width: 0; padding: 16px; }
 .compact-manual :deep(:is(.ledger-slip-body, .ledger-footer)) { padding-inline: 16px; }
-.compact-manual .channel-choices {
-  display: flex;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: 4px;
-  padding: 4px;
-}
-.compact-manual .channel-choices label { flex: 0 0 132px; scroll-snap-align: start; }
+.compact-manual .channel-choices label { min-width: 0; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 4px; }
+.compact-manual .channel-choices label > svg { width: 16px; height: 16px; }
 .compact-manual .ledger-channel-extra input,
 .compact-manual .ledger-dispatch-purpose select,
 .compact-manual .ledger-picker-controls .search-field input,
+.official-cost-field input,
 .compact-manual .ledger-slip .quantity-control input { font-size: 16px; }
 .history-rewards { display: grid; gap: 6px; }
 .history-rewards > label { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); }

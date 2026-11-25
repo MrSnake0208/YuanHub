@@ -101,10 +101,10 @@ class DrawResourceService(
                             recordId = recordId(request), userId = userId, accountId = request.accountId,
                             recordType = if (request.action == "gain") "reward_delta" else "resource_delta", entityType = "item",
                             acquisitionChannel = when (request.action) {
-                                "use" -> if (request.ticketId == "baijinbi") {
-                                    "白金币使用 · ${request.channel.trim()}"
-                                } else {
-                                    "符传使用"
+                                "use" -> when (request.ticketId) {
+                                    "baijinbi" -> "白金币使用 · ${request.channel.trim()}"
+                                    "jizhi" -> if (request.channel == "待办公务") "鸡炙使用 · 待办公务" else "鸡炙使用"
+                                    else -> "符传使用"
                                 }
                                 "exchange" -> if (request.ticketId ==
                                     "zhuyu"
@@ -142,9 +142,10 @@ class DrawResourceService(
     }
 
     private fun changes(request: DrawResourceRequest): List<RecordEntry> {
-        if (request.ticketId !in setOf("fuchuan", "tianjifuchuan", "zhuyu", "baijinbi") ||
+        if (request.ticketId !in RESOURCE_NAMES ||
             request.quantity !in 1..Int.MAX_VALUE.toLong() ||
             (request.ticketId == "baijinbi" && request.action != "use") ||
+            (request.ticketId == "jizhi" && (request.action != "use" || request.channel !in setOf("use", "待办公务"))) ||
             (request.ticketId == "zhuyu" && (request.action != "exchange" || request.channel != "standard"))
         ) {
             invalid("请选择适用于该操作的资源，数量必须为有效正整数")
@@ -159,7 +160,7 @@ class DrawResourceService(
             "use" -> {
                 if (request.ticketId == "baijinbi") {
                     if (request.channel.isBlank() || request.channel.length > 64) invalid("请填写 1–64 字的白金币用途")
-                } else if (request.channel != "use") {
+                } else if (request.ticketId != "jizhi" && request.channel != "use") {
                     invalid("符传使用渠道无效")
                 }
                 listOf(ticket.copy(count = -amount))
@@ -217,6 +218,7 @@ class DrawResourceService(
         throw InventoryApiException(HttpStatus.UNPROCESSABLE_ENTITY, "draw_resource_invalid_request", message)
 
     companion object {
-        private val RESOURCE_NAMES = linkedMapOf("baijinbi" to "白金币", "fuchuan" to "符传", "tianjifuchuan" to "天机符传", "zhuyu" to "茱萸")
+        private val RESOURCE_NAMES =
+            linkedMapOf("baijinbi" to "白金币", "fuchuan" to "符传", "tianjifuchuan" to "天机符传", "zhuyu" to "茱萸", "jizhi" to "鸡炙")
     }
 }

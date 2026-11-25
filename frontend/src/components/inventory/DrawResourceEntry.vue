@@ -144,7 +144,7 @@ import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, useId, watc
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { Check, CircleAlert, Minus, Plus } from '@lucide/vue'
 import { getDrawResources, recordDrawResources } from '../../api/drawResources.js'
-import { DRAW_TICKETS, drawBackfillCutoff, drawResourcePreview, resourceEntrySummary } from '../../data/inventory/drawResources.js'
+import { DRAW_TICKETS, drawBackfillCutoff, drawResourceName, drawResourcePreview, resourceEntrySummary } from '../../data/inventory/drawResources.js'
 import { manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
 import { dialog } from '../../utils/dialog.js'
@@ -158,7 +158,7 @@ const forms = reactive({ gain: freshFields(), use: freshFields(), exchange: fres
 const fields = computed(() => forms[action.value])
 const resourceLabel = computed(() => action.value === 'exchange' ? '兑换项目' : action.value === 'use' ? '资源类型' : '符传类型')
 const resourceOptions = computed(() => {
-  if (action.value === 'use') return [...DRAW_TICKETS, { id: 'baijinbi', name: '白金币' }]
+  if (action.value === 'use') return [...DRAW_TICKETS, { id: 'baijinbi', name: '白金币' }, { id: 'jizhi', name: '鸡炙' }]
   if (action.value === 'exchange') return [...DRAW_TICKETS, { id: 'zhuyu', name: '茱萸兑换白金币' }]
   return DRAW_TICKETS
 })
@@ -172,11 +172,8 @@ const error = ref(''), notice = ref('')
 let sequence = 0, opened = props.embedded
 const locked = computed(() => saving.value || confirming.value || !!pending.value)
 const coinUse = computed(() => action.value === 'use' && fields.value.ticketId === 'baijinbi')
-const quantityUnit = computed(() => coinUse.value || fields.value.ticketId === 'zhuyu' ? '个' : '张')
-const resourceName = computed(() => {
-  const { ticketId } = fields.value
-  return ticketId === 'baijinbi' ? '白金币' : ticketId === 'zhuyu' ? '茱萸' : DRAW_TICKETS.find(ticket => ticket.id === ticketId).name
-})
+const quantityUnit = computed(() => ['baijinbi', 'zhuyu', 'jizhi'].includes(fields.value.ticketId) ? '个' : '张')
+const resourceName = computed(() => drawResourceName(fields.value.ticketId))
 const step = computed(() => action.value === 'exchange' && fields.value.exchangeChannel === 'monthly-shop' ? 10 : 1)
 function draftFor(operation) {
   const { ticketId, quantity, coinPurpose, customPurpose, exchangeChannel, source } = forms[operation]
@@ -337,9 +334,13 @@ async function confirmDiscard() {
   const confirmed = await dialog.confirm({ title: '放弃符传记账草稿？', message: '本次尚未提交的内容将清空。', confirmText: '放弃草稿', cancelText: '继续填写' })
   return confirmed && seq === sequence
 }
-watch(() => props.operation, value => {
-  if (!props.embedded) return
-  if (['use', 'exchange'].includes(value)) action.value = value
+watch(() => props.operation, (value, previous) => {
+  if (!props.embedded || !['use', 'exchange'].includes(value)) return
+  action.value = value
+  if (previous === 'gain') {
+    context.value = null
+    void load()
+  }
 })
 watch(() => [props.accountId, props.userId, props.game], () => {
   ++sequence; context.value = null; pending.value = null; loading.value = false; saving.value = false; confirming.value = false; conflict.value = false
