@@ -12,7 +12,7 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个账号可保存 5 份云草稿，在“草稿”中切换或新建（手机端在底栏）。“清空草稿”会清空当前草稿并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。云草稿仅本人可见，换设备登录同一账号即可继续编辑；未登录时草稿只保存在当前浏览器，清理浏览器数据会丢失。图片与草稿均不会自动上传。</template>
+        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个账号可保存 5 份云草稿，在“草稿”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空草稿”' : '草稿菜单里的“清空当前草稿”' }}会清空当前草稿并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。云草稿仅本人可见，换设备登录同一账号即可继续编辑；未登录时草稿只保存在当前浏览器，清理浏览器数据会丢失。图片与草稿均不会自动上传。</template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
@@ -22,7 +22,7 @@
         <template #actions>
           <details v-if="!isPhone" ref="draftMenu" class="battle-draft-menu" @keydown.esc.stop="closeDraftMenu(true)">
             <summary><template v-if="cloud"><span class="battle-draft-prefix">草稿</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>草稿管理</template><ChevronDown :size="14" aria-hidden="true" /></summary>
-            <BattleDraftMenu v-bind="draftMenuBindings" />
+            <BattleDraftMenu v-bind="draftMenuBindings" :clear-disabled="!canClearDraft" @clear="clearDraftFromMenu" />
           </details>
         </template>
       </CompactToolHeader>
@@ -50,10 +50,12 @@
             <label class="battle-author-field"><span>署名</span><input v-model="draft.author" aria-label="署名" maxlength="60" placeholder="可选"></label>
           </section>
           <!-- 两种出图共用这份选填说明。 -->
-          <section class="battle-common-note" aria-labelledby="battle-note-title">
-            <div class="battle-note-heading"><FileText :size="16" aria-hidden="true" /><h2 id="battle-note-title">打法说明</h2><span>配队图与操作图共用，显示在图片底部</span></div>
-            <textarea v-model="draft.note" aria-labelledby="battle-note-title" maxlength="2000" rows="2" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
-          </section>
+          <Teleport defer to="#battle-note-after-workspace" :disabled="isPhone">
+            <section class="battle-common-note" aria-labelledby="battle-note-title">
+              <div class="battle-note-heading"><FileText :size="16" aria-hidden="true" /><h2 id="battle-note-title">打法说明</h2><span>配队图与操作图共用，显示在图片底部</span></div>
+              <textarea v-model="draft.note" aria-labelledby="battle-note-title" maxlength="2000" rows="2" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
+            </section>
+          </Teleport>
           <div class="battle-mode-bar">
             <div class="battle-modes" role="tablist" aria-label="编辑内容" @keydown="moveTab">
               <button v-for="mode in MODES" :id="`battle-tab-${mode.value}`" :key="mode.value" type="button" role="tab" :aria-selected="kind === mode.value" :tabindex="kind === mode.value ? 0 : -1" aria-controls="battle-editor" @click="kind = mode.value">
@@ -61,12 +63,15 @@
               </button>
             </div>
             <button ref="clearDraftButton" type="button" class="battle-clear-draft touch-target" :disabled="!canClearDraft" @click="clearDraft"><Eraser :size="16" aria-hidden="true" />清空草稿</button>
+            <div v-show="!isPhone && kind === 'team'" id="battle-tab-tools-team" class="battle-tab-tools"></div>
+            <div v-show="!isPhone && kind === 'actions'" id="battle-tab-tools-actions" class="battle-tab-tools"></div>
           </div>
           <p v-if="catalogError" role="alert" class="battle-hint">{{ catalogError }} <button type="button" @click="loadCatalog">重试图鉴</button></p>
           <div id="battle-editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
-            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" v-model:operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" :cloud="cloud" @pending-name="pendingName = $event" />
-            <BattleRecorder :key="revision" v-show="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
+            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" v-model:operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" :cloud="cloud" tab-tools="#battle-tab-tools-team" @pending-name="pendingName = $event" />
+            <BattleRecorder :key="revision" v-show="kind === 'actions'" :active="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" tab-tools="#battle-tab-tools-actions" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
           </div>
+          <div v-show="!isPhone" id="battle-note-after-workspace" class="battle-note-placement"></div>
           <Teleport to="body">
             <div v-if="exportOpen" class="page-battle-images battle-tool battle-dialog-mask" v-on="exportBackdropClose">
               <section ref="exportPanel" class="battle-dialog battle-export-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-export-title" tabindex="-1">
@@ -79,7 +84,7 @@
             </div>
           </Teleport>
         </template>
-        <p v-if="cloud" class="battle-local-note"><Info :size="14" aria-hidden="true" />草稿随站点账号同步到云端，仅本人可见；换设备登录同一账号即可继续编辑。图片不会自动上传。</p>
+        <p v-if="cloud" class="battle-local-note battle-cloud-note"><Info :size="14" aria-hidden="true" />草稿随站点账号同步到云端，仅本人可见；换设备登录同一账号即可继续编辑。图片不会自动上传。</p>
         <p v-else class="battle-local-note"><Info :size="14" aria-hidden="true" />草稿仅保存在当前浏览器，清理浏览器数据会丢失。登录并选择游戏账号后可使用云草稿；图片与草稿均不会自动上传。</p>
       </div>
       <!-- 手机端页头随页面滚走，底部常驻草稿和生成入口。 -->
@@ -254,12 +259,19 @@ function dismissClearUndo() {
   if (undoClearButton.value && document.activeElement === undoClearButton.value) {
     nextTick(() => {
       if (!alive || modalFocusState.active) return
-      const target = canClearDraft.value ? clearDraftButton.value : document.getElementById(`battle-tab-${kind.value}`)
+      const clearTrigger = isPhone.value
+        ? (canClearDraft.value ? clearDraftButton.value : null)
+        : draftMenu.value?.querySelector('summary')
+      const target = clearTrigger?.getClientRects().length ? clearTrigger : document.getElementById(`battle-tab-${kind.value}`)
       target?.focus({ preventScroll: true })
     })
   }
 }
 watch([currentId, key, revision, draftText, pendingName], dismissClearUndo, { flush: 'sync' })
+function clearDraftFromMenu(event) {
+  closeDraftMenu(true)
+  clearDraft(event)
+}
 function clearDraft(event) {
   if (!canClearDraft.value) return
   const previous = JSON.parse(draftText.value)

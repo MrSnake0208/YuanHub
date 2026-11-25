@@ -2,19 +2,24 @@
   <section class="battle-team-editor" aria-label="配队编辑">
     <div ref="scroller" class="battle-table-scroll" :class="{ 'has-extended-team': extended }" :style="extended ? { '--slot-count': operators.length } : null" role="region" :aria-label="(extended ? `${operators.length} 位配队表` : '五人配队表') + (overflowing ? '，左右滑动查看' : '')" tabindex="0">
       <table class="battle-matrix battle-team-matrix">
-        <caption class="sr-only">出战阵容，已选 {{ operators.filter(item => item.name).length }} / {{ operators.length }} 位。点击练度直接编辑，点击命盘或星石展开配置。</caption>
-        <thead><tr><th scope="col">出战阵容</th><th v-for="(member, index) in operators" :key="index" scope="col" :class="{ selected: detail && slot === index }">
+        <caption class="sr-only">出战阵容，已选 {{ selectedCount }} / {{ operators.length }} 位。点击练度直接编辑，点击命盘或星石展开配置。</caption>
+        <colgroup v-if="!isPhone && !extended" :style="{ '--battle-slot-count': operators.length, '--battle-filled-count': selectedCount }">
+          <col class="battle-leading-column">
+          <col v-for="(member, index) in operators" :key="index" class="battle-slot-column" :class="{ 'is-filled-slot': member.name }">
+        </colgroup>
+        <thead><tr><th scope="col">出战阵容</th><th v-for="(member, index) in operators" :key="index" scope="col" :class="{ selected: detail && slot === index, 'is-empty-slot': !member.name }">
           <span class="battle-slot-number">{{ index + 1 }} 号位</span>
           <button type="button" class="battle-member-button" :aria-label="`编辑${index + 1}号位`" :aria-expanded="Boolean(detail) && slot === index" aria-haspopup="dialog" aria-controls="battle-member-detail" @click="open(index, member.name ? 'stats' : 'picker', $event)">
+            <Plus v-if="!isPhone && !member.name" :size="18" class="battle-slot-plus" aria-hidden="true" />
             <span class="battle-slot-art"><img v-if="portrait(member)" :src="portrait(member)" alt=""><UserRound v-else :size="28" aria-hidden="true" /></span>
             <span><strong :title="extended ? member.name : undefined">{{ member.name || '选择密探' }}</strong><small>{{ member.name ? '编辑' : '点击选择' }}</small></span>
           </button>
         </th></tr></thead>
         <tbody>
-          <tr v-for="[key, label] in BATTLE_STATS" :key="key"><th scope="row">{{ label }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail && slot === index }">
+          <tr v-for="[key, label] in BATTLE_STATS" :key="key"><th scope="row">{{ label }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail && slot === index, 'is-empty-slot': !member.name }">
             <!-- 化极按星级/节点/觉醒选择，表格中只展示，点击进入练度页选择。 -->
             <button v-if="key === 'huaji'" type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位化极`" @click="open(index, 'stats', $event)">
-              <span><span v-for="(part, partIndex) in huajiParts(member)" :key="partIndex" class="battle-huaji-part">{{ part }}</span></span>
+              <span :class="{ 'battle-cell-placeholder': !battleHuajiLabel(member.huaji) }"><span v-for="(part, partIndex) in huajiParts(member)" :key="partIndex" class="battle-huaji-part">{{ part }}</span></span>
               <Pencil v-if="member.name" :size="13" aria-hidden="true" />
             </button>
             <template v-else>
@@ -22,19 +27,37 @@
               <span v-if="key === 'elite' && eliteOver(member)" :id="`battle-elite-over-${index}`" class="battle-cell-error">超出等级上限 {{ eliteOver(member) }}</span>
             </template>
           </td></tr>
-          <tr><th scope="row">携带命盘</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail === 'discs' && slot === index }">
-            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位携带命盘`" :aria-expanded="detail === 'discs' && slot === index" aria-controls="battle-member-detail" @click="open(index, 'discs', $event)"><span class="battle-disc-full">{{ member.discs || (member.name ? '选择命盘' : '—') }}</span><span class="battle-disc-short" aria-hidden="true">{{ discShort(member) || (member.name ? '选择' : '—') }}</span><Pencil v-if="member.name" :size="13" aria-hidden="true" /></button>
+          <tr><th scope="row">携带命盘</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail === 'discs' && slot === index, 'is-empty-slot': !member.name }">
+            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位携带命盘`" :aria-expanded="detail === 'discs' && slot === index" aria-controls="battle-member-detail" @click="open(index, 'discs', $event)">
+              <span class="battle-disc-full" :class="{ 'battle-cell-placeholder': !member.discs }">{{ member.discs || (member.name ? '选择命盘' : '—') }}</span>
+              <span class="battle-disc-short" aria-hidden="true">{{ discShort(member) || (member.name ? '选择' : '—') }}</span>
+              <Pencil v-if="member.name" :size="13" aria-hidden="true" />
+            </button>
             <span v-if="battleDiscError(member.discs)" class="battle-cell-error">命盘待修正</span>
           </td></tr>
-          <tr v-for="kind in ['主星', '辅星']" :key="kind"><th scope="row">{{ kind }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail === 'stars' && slot === index }">
-            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位${kind}`" :aria-expanded="detail === 'stars' && slot === index" aria-controls="battle-member-detail" @click="open(index, 'stars', $event)"><span :title="battleStarSummary(member.stars, kind) || undefined">{{ starLabels(member.stars, kind) || (member.name ? '选择' : '—') }}</span><Pencil v-if="member.name" :size="13" aria-hidden="true" /></button>
+          <tr v-for="kind in ['主星', '辅星']" :key="kind"><th scope="row">{{ kind }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail === 'stars' && slot === index, 'is-empty-slot': !member.name }">
+            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位${kind}`" :aria-expanded="detail === 'stars' && slot === index" aria-controls="battle-member-detail" @click="open(index, 'stars', $event)">
+              <span v-if="starLabels(member.stars, kind)" :title="battleStarSummary(member.stars, kind) || undefined">{{ starLabels(member.stars, kind) }}</span>
+              <span v-else class="battle-cell-placeholder" :title="battleStarSummary(member.stars, kind) || undefined">{{ member.name ? '选择' : '—' }}</span>
+              <Pencil v-if="member.name" :size="13" aria-hidden="true" />
+            </button>
           </td></tr>
-          <tr v-if="operators.some(member => otherStars(member.stars))"><th scope="row">星石其他说明</th><td v-for="(member, index) in operators" :key="index"><button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位星石说明`" @click="open(index, 'stars', $event)">{{ otherStars(member.stars) || '—' }}</button></td></tr>
+          <tr v-if="operators.some(member => otherStars(member.stars))"><th scope="row">星石其他说明</th><td v-for="(member, index) in operators" :key="index" :class="{ 'is-empty-slot': !member.name }">
+            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位星石说明`" @click="open(index, 'stars', $event)">
+              <template v-if="otherStars(member.stars)">{{ otherStars(member.stars) }}</template><span v-else class="battle-empty-value">—</span>
+            </button>
+          </td></tr>
         </tbody>
       </table>
     </div>
     <p v-if="overflowing" class="battle-scroll-hint">左右滑动查看{{ extended ? `全部 ${operators.length} 位` : '五位' }}密探；点击数值直接修改。</p>
-    <div class="battle-round-toolbar"><button ref="addSlotButton" type="button" :disabled="operators.length >= BATTLE_MAX_TEAM_SLOTS" @click="addMemberSlot"><Plus :size="16" aria-hidden="true" />添加密探位</button><span v-if="extended">操作表只记录前 5 位</span></div>
+    <div v-show="isPhone || !tabTools || extended" class="battle-round-toolbar">
+      <Teleport defer :to="tabTools" :disabled="isPhone || !tabTools">
+        <span v-if="!isPhone && tabTools">{{ selectedCount }}/{{ operators.length }} 已选</span>
+        <button ref="addSlotButton" type="button" class="battle-add-slot" :disabled="operators.length >= BATTLE_MAX_TEAM_SLOTS" @click="addMemberSlot"><Plus :size="16" aria-hidden="true" />添加密探位</button>
+      </Teleport>
+      <span v-if="extended">操作表只记录前 5 位</span>
+    </div>
     <Teleport to="body">
       <div v-if="detail" class="page-battle-images battle-tool battle-dialog-mask" v-on="backdropClose">
         <section id="battle-member-detail" ref="panel" class="battle-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-member-dialog-title" tabindex="-1">
@@ -104,13 +127,15 @@ import { battleStarSummary } from '../../utils/battleEditor.js'
 import { dialog } from '../../utils/dialog.js'
 import { useHorizontalOverflow } from '../../composables/useHorizontalOverflow.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import BattleMemberPicker from './BattleMemberPicker.vue'
 import BattleDiscEditor from './BattleDiscEditor.vue'
 import BattleStarEditor from './BattleStarEditor.vue'
 import BattleStatFields from './BattleStatFields.vue'
 import { OPERATOR_ELITE_MAX, OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
-const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => AGENT_CATALOG }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false } })
+const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => AGENT_CATALOG }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false }, tabTools: String })
 const emit = defineEmits(['update:operators', 'pending-name'])
+const { isPhone } = useViewportTier()
 const huajiParts = member => (battleHuajiLabel(member.huaji) || (member.name ? '选择' : '—')).split(/\s*·\s*/)
 const sortedAgents = computed(() => {
   const owned = new Set(props.accountEntries.map(entry => entry.id))
@@ -123,6 +148,7 @@ const defaultPickerFilters = () => ({ recruit: 'all', rarity: 'all', prof: 'all'
 const pickerFilters = ref(defaultPickerFilters())
 const scroller = ref(null), addSlotButton = ref(null), overflowing = useHorizontalOverflow(scroller)
 const operator = computed(() => props.operators[slot.value])
+const selectedCount = computed(() => props.operators.filter(member => member.name).length)
 const extended = computed(() => props.operators.length > BATTLE_STARTER_SLOTS)
 const isExtraSlot = computed(() => slot.value >= BATTLE_STARTER_SLOTS)
 // 携带、必须、禁用是同一批命盘的不同状态，合并在“命盘”分区按词条标记；必须／禁用不在页面表格常驻。
