@@ -1,6 +1,24 @@
 <template>
-  <div v-if="props.open" class="ledger-popover ledger-upgrade-popover growth-action-popover" aria-live="polite">
-    <p><CircleAlert :size="13" aria-hidden="true" />{{ props.targetLabel }}</p>
+  <div v-if="props.open" class="ledger-popover ledger-upgrade-popover growth-action-popover" aria-live="polite" @keydown.esc="props.targetInput && emit('close')">
+    <p v-if="props.targetInput" class="growth-action-heading" tabindex="-1">
+      <label>
+        升至
+        <input
+          v-bind="props.targetInput"
+          class="growth-action-target"
+          type="number"
+          inputmode="numeric"
+          step="1"
+          :aria-label="props.targetField === 'level' ? '游戏里的实际等级' : '游戏里的实际修为'"
+          :disabled="props.executeBusy"
+          @input="emit('target-change', $event)"
+          @change="emit('target-change', $event)"
+          @keydown.enter.prevent="$event.target.blur()"
+        />{{ props.targetField === 'level' ? '级' : '' }}
+      </label>
+      <button type="button" class="growth-action-cancel" :disabled="props.executeBusy" @click="emit('close')">取消</button>
+    </p>
+    <p v-else><CircleAlert :size="13" aria-hidden="true" />{{ props.targetLabel }}</p>
     <label v-if="props.showBreakthrough" class="ledger-breakthrough-toggle">
       <input type="checkbox" :checked="props.breakthrough" :disabled="props.breakthroughDisabled" @change="emit('breakthrough-change', $event)" />
       <span>已突破？<small>不计突破材料</small></span>
@@ -19,7 +37,7 @@
       </div>
       <em v-for="reason in props.blockingReasons" :key="reason.code + ':' + reason.message" class="ledger-popover-blocked">{{ props.reasonMessage(reason) }}</em>
       <div v-if="props.available" class="ledger-popover-actions">
-        <button type="button" :disabled="props.executeBusy" @click="emit('execute')">{{ props.executeBusy ? '正在提升…' : '确认提升并扣除库存' }}</button>
+        <button type="button" :disabled="props.executeBusy || (props.targetInput && Number(props.targetInput.value) !== Number(props.preview.to))" @click="emit('execute')">{{ props.executeBusy ? '正在提升…' : '确认提升并扣除库存' }}</button>
       </div>
       <em v-else-if="!props.blockingReasons.length && !props.hasMaterialGap" class="ledger-popover-blocked">当前状态无法提升</em>
     </template>
@@ -32,6 +50,8 @@ import { CircleAlert } from '@lucide/vue'
 const props = defineProps({
   open: { type: Boolean, default: false },
   targetLabel: { type: String, default: '' },
+  targetField: { type: String, default: '' },
+  targetInput: { type: Object, default: null },
   showBreakthrough: { type: Boolean, default: false },
   breakthrough: { type: Boolean, default: false },
   breakthroughDisabled: { type: Boolean, default: false },
@@ -49,7 +69,7 @@ const props = defineProps({
   reasonMessage: { type: Function, required: true },
 })
 
-const emit = defineEmits(['retry', 'execute', 'breakthrough-change'])
+const emit = defineEmits(['retry', 'execute', 'breakthrough-change', 'target-change', 'close'])
 </script>
 
 <style scoped>
@@ -57,6 +77,8 @@ const emit = defineEmits(['retry', 'execute', 'breakthrough-change'])
 .growth-action-popover { border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); box-shadow: 0 10px 25px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.22); }
 .growth-action-popover::before { border-top: 1px solid var(--accent); border-left: 1px solid var(--accent); background: var(--surface); content: ''; }
 .growth-action-popover p { color: var(--theme-info-text, var(--brand-blue)); }
+.growth-action-target { border: 1px solid var(--line); border-radius: 4px; background: var(--cream); color: var(--ink); }
+.growth-action-popover .growth-action-cancel { border: 1px solid var(--line); background: var(--surface); color: var(--ink-60); }
 .ledger-breakthrough-toggle { border: 1px solid var(--line); border-radius: 6px; background: var(--cream); color: var(--ink-60); cursor: pointer; }
 .ledger-breakthrough-toggle small { color: var(--ink-35); }
 .ledger-breakthrough-toggle input { accent-color: var(--accent); }

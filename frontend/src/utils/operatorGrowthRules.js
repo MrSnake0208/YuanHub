@@ -39,6 +39,15 @@ export function getMaxEliteForLevel(level) {
   return Math.min(OPERATOR_ELITE_MAX, maxElite)
 }
 
+export function defaultOperatorUpgradeTarget(entry, field, goal) {
+  const current = Number(entry[field]) || 0
+  const max = field === 'level' ? OPERATOR_LEVEL_MAX : getMaxEliteForLevel(entry.level)
+  const defaultTarget = field === 'level'
+    ? Math.min(goal?.level ?? max, current + 5)
+    : goal?.elite ?? current + 1
+  return Math.min(max, Math.max(current + 1, defaultTarget))
+}
+
 // 整十级可在突破前后停留，不能仅凭等级替用户确认。
 export function isLevelBreakthroughBoundary(level) {
   return Number.isInteger(Number(level)) && Number(level) >= 10 && Number(level) <= 90 && Number(level) % 10 === 0

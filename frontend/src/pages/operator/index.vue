@@ -1353,43 +1353,19 @@
                           :disabled="cardSubmitStates[e.id] === 'submitting'"
                           aria-label="等级"
                           @input="setGrowthInput(e, 'level', $event)"
+                          @change="clampCardEliteForLevel(e)"
                       /></label>
                       <div class="ledger-step-actions">
                         <button
                           v-if="cardGrowthValue(e, 'level') < 100"
                           type="button"
-                          class="ledger-popover-trigger"
-                          :class="growthActionClass(e, 'level', 5)"
-                          :disabled="!catalogReady || cardSubmitStates[e.id] === 'submitting'"
-                          :aria-label="
-                            ledgerCardIsV2
-                              ? '等级：' +
-                                growthActionLabel(e, 'level', 5, '提升 5 级')
-                              : undefined
-                          "
-                          :title="
-                            ledgerCardIsV2
-                              ? '等级：' +
-                                growthActionLabel(e, 'level', 5, '提升 5 级')
-                              : undefined
-                          "
-                          @click="openGrowthAction(e, 'level', 5)"
-                        >
-                          <template v-if="ledgerCardIsV2"
-                            ><span
-                              v-if="!growthMaterialsReady(e, 'level', 5)"
-                              class="ledger-lack-label"
-                              aria-hidden="true"
-                            >缺料</span><ChevronUp
-                              v-else
-                              :size="15"
-                              aria-hidden="true"
-                            /><span class="sr-only">{{
-                              growthActionLabel(e, "level", 5, "提升 5 级")
-                            }}</span></template
-                          ><template v-else>{{
-                            growthActionLabel(e, "level", 5, "可 +5")
-                          }}</template></button
+                          class="ledger-popover-trigger ledger-sync-growth"
+                          :class="growthActionClass(e, 'level')"
+                          :disabled="!catalogReady || cardSubmitStates[e.id] === 'submitting' || isGrowthExecuteBusy(e, 'level')"
+                          :aria-label="e.name + '等级：已升级，扣材料'"
+                          :title="growthSyncTitle('level')"
+                          @click="openGrowthAction(e, 'level')"
+                        ><span>已升级，<wbr />扣材料</span></button
                         ><button
                           v-else
                           type="button"
@@ -1410,15 +1386,29 @@
                         v-if="cardPopoverKey === e.id + ':level'"
                         class="ledger-popover ledger-upgrade-popover"
                         aria-live="polite"
+                        @keydown.esc.stop="closeGrowthAction(e, 'level')"
                       >
-                        <p>
-                          <CircleAlert :size="13" aria-hidden="true" />{{
-                            growthTargetLabel(e, "level")
-                          }}
+                        <p class="ledger-upgrade-heading" tabindex="-1">
+                          <label>
+                            升至
+                            <input
+                              v-bind="growthTargetInput(e, 'level')"
+                              class="ledger-upgrade-target"
+                              type="number"
+                              inputmode="numeric"
+                              step="1"
+                              aria-label="游戏里的实际等级"
+                              :disabled="isGrowthExecuteBusy(e, 'level')"
+                              @input="changeGrowthTarget(e, 'level', $event)"
+                              @change="changeGrowthTarget(e, 'level', $event)"
+                              @keydown.enter.prevent="$event.target.blur()"
+                            />级
+                          </label>
+                          <button type="button" class="ledger-upgrade-cancel" :disabled="isGrowthExecuteBusy(e, 'level')" @click="closeGrowthAction(e, 'level')">取消</button>
                         </p>
                         <OperatorLevelBreakthroughSelect assume-not-broken v-model="ensureCardDraft(e).levelBreakthroughStage" :level="Number(cardGrowthValue(e, 'level')) || 0" :disabled="isGrowthPreviewBusy(e, 'level') || isGrowthExecuteBusy(e, 'level')" />
                         <label
-                          v-if="showLevelBreakthroughOption(e, 5)"
+                          v-if="showLevelBreakthroughOption(e)"
                           class="ledger-breakthrough-toggle"
                           ><input
                             type="checkbox"
@@ -1446,7 +1436,7 @@
                           {{ growthPreviewError(e, "level")
                           }}<button
                             type="button"
-                            @click="openGrowthAction(e, 'level', 5)"
+                            @click="refreshGrowthAction(e, 'level')"
                           >
                             重试
                           </button>
@@ -1498,7 +1488,7 @@
                           >
                             <button
                               type="button"
-                              :disabled="isGrowthExecuteBusy(e, 'level')"
+                              :disabled="isGrowthExecuteBusy(e, 'level') || growthTargetEdit !== null"
                               @click="executeGrowthAction(e, 'level')"
                             >
                               {{
@@ -1539,102 +1529,50 @@
                       /></label>
                       <button
                         class="ledger-smart-action ledger-popover-trigger"
-                        :class="growthActionClass(e, 'elite', 1)"
+                        :class="[
+                          growthActionClass(e, 'elite'),
+                          { 'ledger-sync-growth': cardGrowthValue(e, 'elite') < getMaxEliteForLevel(cardGrowthValue(e, 'level')) },
+                        ]"
                         type="button"
                         :disabled="
-                          !catalogReady || cardSubmitStates[e.id] === 'submitting' ||
-                          cardGrowthValue(e, 'elite') >=
-                            getMaxEliteForLevel(cardGrowthValue(e, 'level'))
+                          !catalogReady || cardSubmitStates[e.id] === 'submitting' || isGrowthExecuteBusy(e, 'elite') ||
+                          cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
                         "
-                        :aria-label="
-                          ledgerCardIsV2
-                            ? cardGrowthValue(e, 'elite') >=
-                              getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                              ? '修为已满级'
-                              : '修为：' +
-                                growthActionLabel(
-                                  e,
-                                  'elite',
-                                  1,
-                                  '升至 ' + growthTarget(e, 'elite'),
-                                )
-                            : undefined
-                        "
-                        :title="
-                          ledgerCardIsV2
-                            ? cardGrowthValue(e, 'elite') >=
-                              getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                              ? '修为已满级'
-                              : '修为：' +
-                                growthActionLabel(
-                                  e,
-                                  'elite',
-                                  1,
-                                  '升至 ' + growthTarget(e, 'elite'),
-                                )
-                            : undefined
-                        "
-                        @click="openGrowthAction(e, 'elite', 1)"
+                        :aria-label="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
+                          ? '修为已满级' : e.name + '修为：已升级，扣材料'"
+                        :title="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
+                          ? '修为已满级' : growthSyncTitle('elite')"
+                        @click="openGrowthAction(e, 'elite')"
                       >
-                        <template v-if="ledgerCardIsV2"
-                          ><Check
-                            v-if="
-                              cardGrowthValue(e, 'elite') >=
-                              getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                            "
-                            :size="14"
-                            aria-hidden="true"
-                          /><span
-                            v-else-if="!growthMaterialsReady(e, 'elite', 1)"
-                            class="ledger-lack-label"
-                            aria-hidden="true"
-                          >缺料</span><ChevronUp
-                            v-else
-                            :size="15"
-                            aria-hidden="true"
-                          /><span class="sr-only">{{
-                            cardGrowthValue(e, "elite") >=
-                            getMaxEliteForLevel(cardGrowthValue(e, "level"))
-                              ? "已满级"
-                              : growthActionLabel(
-                                  e,
-                                  "elite",
-                                  1,
-                                  "升至 " + growthTarget(e, "elite"),
-                                )
-                          }}</span></template
-                        ><template v-else
-                          ><ChevronUp
-                            v-if="
-                              cardGrowthValue(e, 'elite') <
-                                getMaxEliteForLevel(
-                                  cardGrowthValue(e, 'level'),
-                                ) && growthMaterialsReady(e, 'elite', 1)
-                            "
-                            :size="13"
-                            aria-hidden="true"
-                          />{{
-                            cardGrowthValue(e, "elite") >=
-                            getMaxEliteForLevel(cardGrowthValue(e, "level"))
-                              ? "已满级"
-                              : growthActionLabel(
-                                  e,
-                                  "elite",
-                                  1,
-                                  "升至 " + growthTarget(e, "elite"),
-                                )
-                          }}</template
-                        >
+                        <template v-if="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))">
+                          <template v-if="ledgerCardIsV2"><Check :size="14" aria-hidden="true" /><span class="sr-only">已满级</span></template>
+                          <template v-else>已满级</template>
+                        </template>
+                        <span v-else>已升级，<wbr />扣材料</span>
                       </button>
                       <div
                         v-if="cardPopoverKey === e.id + ':elite'"
                         class="ledger-popover ledger-upgrade-popover"
                         aria-live="polite"
+                        @keydown.esc.stop="closeGrowthAction(e, 'elite')"
                       >
-                        <p>
-                          <CircleAlert :size="13" aria-hidden="true" />{{
-                            growthTargetLabel(e, "elite")
-                          }}
+                        <p class="ledger-upgrade-heading" tabindex="-1">
+                          <label>
+                            升至
+                            <input
+                              v-bind="growthTargetInput(e, 'elite')"
+                              class="ledger-upgrade-target"
+                              type="number"
+                              inputmode="numeric"
+                              step="1"
+                              aria-label="游戏里的实际修为"
+                              :disabled="isGrowthExecuteBusy(e, 'elite')"
+                              @input="changeGrowthTarget(e, 'elite', $event)"
+                              @change="changeGrowthTarget(e, 'elite', $event)"
+                              @keydown.enter.prevent="$event.target.blur()"
+                            />
+                          </label>
+                          <button type="button" class="ledger-upgrade-cancel" :disabled="isGrowthExecuteBusy(e, 'elite')" @click="closeGrowthAction(e, 'elite')">取消</button>
                         </p>
                         <div
                           v-if="isGrowthPreviewBusy(e, 'elite')"
@@ -1649,7 +1587,7 @@
                           {{ growthPreviewError(e, "elite")
                           }}<button
                             type="button"
-                            @click="openGrowthAction(e, 'elite', 1)"
+                            @click="refreshGrowthAction(e, 'elite')"
                           >
                             重试
                           </button>
@@ -1701,7 +1639,7 @@
                           >
                             <button
                               type="button"
-                              :disabled="isGrowthExecuteBusy(e, 'elite')"
+                              :disabled="isGrowthExecuteBusy(e, 'elite') || growthTargetEdit !== null"
                               @click="executeGrowthAction(e, 'elite')"
                             >
                               {{
@@ -2144,6 +2082,7 @@
                       @input="setOperatorRemarkDraft(e, $event.target.value)"
                     ></textarea>
                     <small v-if="cardHasDraft(e)" class="ledger-card-save-hint">仅修改养成记录，不扣除库存</small>
+                    <small v-if="cardHasDraft(e) && cardDraftUpgradeBlock(e)" class="ledger-card-save-hint">{{ cardDraftUpgradeBlock(e) }}</small>
                     <div class="ledger-card-actions">
                       <template v-if="cardHasDraft(e)"
                         ><button
@@ -2153,6 +2092,13 @@
                           @click="cancelCardDraft(e)"
                         >
                           取消</button
+                        ><button
+                          class="ledger-card-cancel ledger-popover-trigger"
+                          type="button"
+                          :disabled="Boolean(cardDraftUpgradeBlock(e))"
+                          @click="previewCardDraftUpgrade(e)"
+                        >
+                          保存并扣除库存</button
                         ><button
                           class="ledger-card-save"
                           type="button"
@@ -2291,6 +2237,10 @@
               :growth-action-popover-key="cardPopoverKey"
               :growth-action-entry="trackerRemarkEntry"
               :growth-action-target-label="growthTargetLabel"
+              :growth-action-target-input="growthTargetInput"
+              :growth-action-target-change="changeGrowthTarget"
+              :growth-action-close="closeGrowthAction"
+              :growth-action-refresh="refreshGrowthAction"
               :growth-action-show-breakthrough="showLevelBreakthroughOption"
               :growth-action-breakthrough="cardLevelBreakthrough"
               :growth-action-preview-busy="isGrowthPreviewBusy"
@@ -3204,6 +3154,7 @@ import {
   removeOrphanOperatorCurrent,
   patchOperatorCurrent,
   getOperatorAnnotations,
+  getOperatorGrowthTargets,
   putOperatorAnnotation,
   previewOperatorUpgrade,
   executeOperatorUpgrade,
@@ -3237,6 +3188,7 @@ import { operatorUpdateFromEvent, publishOperatorCurrentRead } from "../../utils
 import {
   OPERATOR_LEVEL_MAX,
   OPERATOR_ELITE_MAX,
+  defaultOperatorUpgradeTarget,
   getMaxEliteForLevel,
   inferredLevelBreakthroughStage,
   isLevelBreakthroughBoundary,
@@ -3537,6 +3489,20 @@ const cardCombatEditedKeys = ref(new Set());
 const cardCombatSavingIds = ref(new Set());
 const cardGrowthDrafts = ref({});
 const cardPopoverKey = ref("");
+const activeGrowthAction = ref(null);
+const growthTargetEdit = ref(null);
+let growthTargetTimer;
+watch(cardPopoverKey, key => {
+  if (activeGrowthAction.value?.key !== key) {
+    activeGrowthAction.value = null;
+    clearGrowthTargetEdit();
+  }
+}, { flush: "sync" });
+watch(activeTab, () => {
+  if (activeGrowthAction.value) cardPopoverKey.value = "";
+});
+const cardGrowthGoals = ref({});
+let cardGrowthGoalsSeq = 0;
 const cardMaterialStock = ref({});
 const cardMaterialLoading = ref(false);
 let cardMaterialLoadSeq = 0;
@@ -3544,7 +3510,6 @@ const cardMaterialLoadedAccount = ref("");
 const cardSubmitStates = ref({});
 const cardSubmitTimers = new Map();
 const cardDraftBaselines = ref({});
-const cardPopoverStep = ref(0);
 const cardHeartStock = ref({});
 const cardLevelBreakthroughs = ref({});
 const growthPreviews = ref({});
@@ -5518,8 +5483,8 @@ const upgradeReadyGroups = computed(function () {
     const status = operatorStatus(entry);
     if (status === "discarded") return;
     if (status === "growing") {
-      const levelReady = quickGrowthActionAvailable(entry, "level", 5);
-      const eliteReady = quickGrowthActionAvailable(entry, "elite", 1);
+      const levelReady = quickGrowthActionAvailable(entry, "level");
+      const eliteReady = quickGrowthActionAvailable(entry, "elite");
       if (levelReady) groups.level.push(entry);
       if (eliteReady) groups.elite.push(entry);
       if (levelReady || eliteReady) groups.growth.push(entry);
@@ -5599,9 +5564,14 @@ const relationshipFilterState = computed({
   get: () => ({ ...currentFilterState.value, discStatusFilter: 'all' }),
   set: value => { currentFilterState.value = { ...value, discStatusFilter: discStatusFilter.value }; },
 });
-const filteredCurrent = computed(() => currentResults(currentFilterState.value)
-  .sort(currentSort.value.mode === 'default' ? compareCurrentEntries
-    : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction)));
+const filteredCurrent = computed(() => {
+  const results = currentResults(currentFilterState.value);
+  const draftUpgradeId = activeGrowthAction.value?.draftUpgradeId;
+  const upgrading = draftUpgradeId && ownedCurrentEntries.value.find(entry => entry.id === draftUpgradeId);
+  if (upgrading && !results.includes(upgrading)) results.push(upgrading);
+  return results.sort(currentSort.value.mode === 'default' ? compareCurrentEntries
+    : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction));
+});
 const filteredRelationships = computed(() => currentResults({ ...currentFilterState.value, discStatusFilter: 'all' })
   .sort(currentSort.value.mode === 'default' ? compareCurrentEntries
     : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction)));
@@ -6082,6 +6052,30 @@ async function readReserveStock(account) {
   return flattenInventoryCurrent(await getInventoryCurrent({ accountId: account, entityType: "item" }));
 }
 
+async function loadCardGrowthGoals() {
+  const account = accountId.value;
+  const seq = ++cardGrowthGoalsSeq;
+  if (!auth.isLoggedIn || !account) return;
+  try {
+    const data = await getOperatorGrowthTargets(account);
+    if (operatorPageDisposed || seq !== cardGrowthGoalsSeq || account !== accountId.value) return;
+    cardGrowthGoals.value = Object.fromEntries((data?.items || [])
+      .map(item => [item.operator_id || item.operatorId, item]));
+  } catch (_) {
+    // 快捷扣料可用通用预填值，实际材料仍以预览为准。
+  }
+}
+
+watch([accountId, gameFilter, () => auth.userInfo?.id, () => auth.isLoggedIn], () => {
+  cardGrowthGoalsSeq += 1;
+  cardGrowthGoals.value = {};
+  if (activeTab.value === "current") void loadCardGrowthGoals();
+}, { immediate: true, flush: "sync" });
+
+watch(activeTab, tab => {
+  if (tab === "current") void loadCardGrowthGoals();
+});
+
 async function loadCardMaterialStock() {
   if (!auth.isLoggedIn || !accountId.value) {
     cardMaterialLoadSeq += 1;
@@ -6260,6 +6254,47 @@ function cardDraftChanges(entry) {
   };
 }
 
+function cardDraftUpgradeBlock(entry) {
+  if (!catalogReady.value || !accountId.value) return "请等待养成数据同步";
+  if (cardSubmitStates.value[entry.id] === "submitting" || annotationBusyIds.value.has(entry.id) ||
+      ["level", "elite", "star"].some(field => isGrowthExecuteBusy(entry, field))) {
+    return "正在保存，请稍候";
+  }
+  if (cardGrowthDrafts.value[entry.id]?.revision !== (Number(entry.revision) || 0)) {
+    return "养成记录已更新，请取消后重新填写";
+  }
+  const { level, elite, levelBreakthroughStage, ...other } = parsedCardDraftSnapshot(entry);
+  const { level: savedLevel, elite: savedElite, levelBreakthroughStage: savedStage, ...savedOther } = parsedCardDraftBaseline(entry);
+  const expectedStage = level === savedLevel ? savedStage : inferredLevelBreakthroughStage(level);
+  if (level < savedLevel || elite < savedElite ||
+      levelBreakthroughStage !== expectedStage || JSON.stringify(other) !== JSON.stringify(savedOther) ||
+      (level === savedLevel && elite === savedElite)) {
+    return "仅提高等级或修为时可扣除库存";
+  }
+  if (elite > getMaxEliteForLevel(level)) return "修为超过当前等级上限";
+  return "";
+}
+
+function previewCardDraftUpgrade(entry) {
+  if (!cardHasDraft(entry) || cardDraftUpgradeBlock(entry)) return;
+  const { level, elite } = cardGrowthDrafts.value[entry.id];
+  cancelCardDraft(entry);
+  if (level > entry.level) {
+    openCardDraftGrowthAction(entry, "level", level, elite > entry.elite ? elite : undefined);
+  } else {
+    openCardDraftGrowthAction(entry, "elite", elite);
+  }
+}
+
+function openCardDraftGrowthAction(entry, field, target, nextElite) {
+  void openGrowthAction(entry, field, target, { nextElite, draftUpgradeId: entry.id });
+  const action = activeGrowthAction.value;
+  nextTick(() => {
+    if (action?.key !== growthActionKey(entry, field) || action !== activeGrowthAction.value) return;
+    currentLedgerCardElements.get(entry.id)?.querySelector(".ledger-upgrade-heading")?.focus();
+  });
+}
+
 function cardGrowthValue(entry, field) {
   const draft = ensureCardDraft(entry);
   if (!draft) return field === "star" ? entry.starLevel : entry[field];
@@ -6290,8 +6325,11 @@ function setGrowthInput(entry, field, event) {
   const before = draft[field];
   draft[field] = Math.max(0, Math.min(max, value));
   if (field === "level" && before !== draft.level) draft.levelBreakthroughStage = inferredLevelBreakthroughStage(draft.level);
-  if (field === "level" && draft.elite > getMaxEliteForLevel(draft.level))
-    draft.elite = getMaxEliteForLevel(draft.level);
+}
+
+function clampCardEliteForLevel(entry) {
+  const draft = ensureCardDraft(entry);
+  if (draft.level !== entry.level) draft.elite = Math.min(draft.elite, getMaxEliteForLevel(draft.level));
 }
 
 function openCardPopover(entry, field) {
@@ -6378,25 +6416,18 @@ watch(cardPopoverKey, (key, _previous, onCleanup) => {
 }, { flush: "post" });
 
 function cardLevelBreakthrough(entry) {
-  if (!showLevelBreakthroughOption(entry, 5)) return false;
-  const draft = ensureCardDraft(entry);
+  if (!showLevelBreakthroughOption(entry)) return false;
+  const draft = cardGrowthDrafts.value[entry.id] || entry;
   const stage = operatorLevelBreakthroughStage(draft);
   if (stage != null) return stage === Number(draft.level) / 10;
   return (
     Number(cardLevelBreakthroughs.value[entry.id]) ===
-    Number(cardGrowthValue(entry, "level"))
+    Number(draft.level)
   );
 }
 
-function showLevelBreakthroughOption(entry, step) {
-  const level = Number(cardGrowthValue(entry, "level")) || 0;
-  return (
-    Number(step) === 5 &&
-    level >= 10 &&
-    level <= 90 &&
-    level % 10 === 0 &&
-    growthTarget(entry, "level", step) > level
-  );
+function showLevelBreakthroughOption(entry) {
+  return isLevelBreakthroughBoundary(cardGrowthDrafts.value[entry.id]?.level ?? entry.level);
 }
 
 function setCardLevelBreakthrough(entry, event) {
@@ -6413,18 +6444,12 @@ function setCardLevelBreakthrough(entry, event) {
       [entry.id]: checked ? Number(cardGrowthValue(entry, "level")) : null,
     },
   );
-  openGrowthAction(entry, "level", 5);
+  refreshGrowthAction(entry, "level");
 }
 
-function growthTarget(entry, field, step) {
-  const draft = ensureCardDraft(entry);
-  if (!draft) return 0;
-  const amount =
-    Number(step == null ? cardPopoverStep.value : step) ||
-    (field === "level" ? 5 : 1);
-  if (field === "level") return Math.min(100, draft.level + amount);
-  if (field === "elite")
-    return Math.min(getMaxEliteForLevel(draft.level), draft.elite + amount);
+function growthTarget(entry, field, target) {
+  if (field === "level" || field === "elite")
+    return target ?? defaultOperatorUpgradeTarget(entry, field, cardGrowthGoals.value[entry.id]);
   if (isQuickAwakening(entry)) return 1;
   const value = operatorHuaji(entry);
   return Math.min(operatorHuajiMax(entry), (value.stage ?? operatorHuajiMax(entry)) + 1);
@@ -6432,6 +6457,55 @@ function growthTarget(entry, field, step) {
 
 function growthActionKey(entry, field) {
   return entry.id + ":" + field;
+}
+
+function growthTargetInput(entry, field) {
+  return {
+    value: growthTargetEdit.value ?? activeGrowthAction.value?.target,
+    min: (Number(entry[field]) || 0) + 1,
+    max: field === "level" ? OPERATOR_LEVEL_MAX : getMaxEliteForLevel(entry.level),
+  };
+}
+
+function growthSyncTitle(field) {
+  return "已升级，扣材料（填写游戏里的实际" + (field === "level" ? "等级" : "修为") + "）";
+}
+
+function refreshGrowthAction(entry, field, target) {
+  const action = activeGrowthAction.value;
+  if (action?.key !== growthActionKey(entry, field)) return;
+  return openGrowthAction(entry, field, target ?? action.target, action);
+}
+
+function clearGrowthTargetEdit() {
+  clearTimeout(growthTargetTimer);
+  growthTargetEdit.value = null;
+}
+
+function changeGrowthTarget(entry, field, event) {
+  const action = activeGrowthAction.value;
+  if (action?.key !== growthActionKey(entry, field)) return;
+  const { min, max } = growthTargetInput(entry, field);
+  const input = event.target;
+  const value = input.valueAsNumber;
+  clearTimeout(growthTargetTimer);
+  if (event.type === "input") {
+    growthTargetEdit.value = value === action.target ? null : input.value;
+    if (growthTargetEdit.value !== null && Number.isInteger(value) && value >= min && value <= max) {
+      growthTargetTimer = setTimeout(() => refreshGrowthAction(entry, field, value), 300);
+    }
+    return;
+  }
+  const target = Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : action.target;
+  clearGrowthTargetEdit();
+  input.value = target;
+  if (target !== action.target) refreshGrowthAction(entry, field, target);
+}
+
+function closeGrowthAction(entry, field) {
+  if (cardPopoverKey.value === growthActionKey(entry, field) && !isGrowthExecuteBusy(entry, field)) {
+    cardPopoverKey.value = "";
+  }
 }
 
 function growthPreviewFor(entry, field) {
@@ -6615,7 +6689,7 @@ function resetCardDraftState(id) {
   cardCombatEditedKeys.value = editedKeys;
 }
 
-async function openGrowthAction(entry, field, step, retriedAfterRefresh) {
+async function openGrowthAction(entry, field, target, { retriedAfterRefresh = false, nextElite, draftUpgradeId } = {}) {
   if (!catalogReady.value) return;
   const contextSeq = currentContextSeq;
   ensureCardDraft(entry);
@@ -6635,13 +6709,24 @@ async function openGrowthAction(entry, field, step, retriedAfterRefresh) {
       return;
     }
   }
-  cardPopoverStep.value = step || 1;
   const key = growthActionKey(entry, field);
+  target = growthTarget(entry, field, target);
+  if (field === "elite") target = Math.min(target, getMaxEliteForLevel(entry.level));
+  if (field !== "star" && target <= (Number(entry[field]) || 0)) {
+    if (cardPopoverKey.value === key) cardPopoverKey.value = "";
+    showQuickNotice(entry.id, "当前养成已达到填写的数值");
+    return;
+  }
   const requestSequence = (growthPreviewRequestSequences.get(key) || 0) + 1;
   const skipBreakthroughMaterials =
     field === "level" && cardLevelBreakthrough(entry);
   growthPreviewRequestSequences.set(key, requestSequence);
+  clearGrowthTargetEdit();
+  activeGrowthAction.value = { key, target, nextElite, draftUpgradeId, skipBreakthroughMaterials };
   cardPopoverKey.value = key;
+  const isCurrent = () => contextSeq === currentContextSeq &&
+    cardPopoverKey.value === key &&
+    growthPreviewRequestSequences.get(key) === requestSequence;
   growthPreviewBusyKeys.value = new Set(growthPreviewBusyKeys.value).add(key);
   growthExecutionKeys.delete(key);
   growthPreviews.value = Object.assign({}, growthPreviews.value, {
@@ -6653,14 +6738,12 @@ async function openGrowthAction(entry, field, step, retriedAfterRefresh) {
       game: saveGame.value,
       operatorId: entry.id,
       dimension: upgradeDimension(field, entry),
-      target: growthTarget(entry, field, step),
+      target,
       expectedOperatorRevision: Number(entry.revision) || 0,
       skipBreakthroughMaterials: skipBreakthroughMaterials,
     });
     if (
-      contextSeq !== currentContextSeq ||
-      cardPopoverKey.value !== key ||
-      growthPreviewRequestSequences.get(key) !== requestSequence ||
+      !isCurrent() ||
       skipBreakthroughMaterials !==
         (field === "level" && cardLevelBreakthrough(entry))
     )
@@ -6669,21 +6752,15 @@ async function openGrowthAction(entry, field, step, retriedAfterRefresh) {
       [key]: { data: data, error: "" },
     });
   } catch (err) {
-    if (
-      contextSeq !== currentContextSeq ||
-      cardPopoverKey.value !== key ||
-      growthPreviewRequestSequences.get(key) !== requestSequence
-    )
-      return;
+    if (!isCurrent()) return;
     if (err && err.code === "operator_state_stale" && !retriedAfterRefresh) {
       await reloadCurrent(true);
-      if (contextSeq !== currentContextSeq) return false;
-      resetCardDraftState(entry.id);
+      if (!isCurrent()) return;
       await openGrowthAction(
         currentMap.value[entry.id] || entry,
         field,
-        step,
-        true,
+        target,
+        { retriedAfterRefresh: true, nextElite, draftUpgradeId },
       );
       return;
     }
@@ -6768,9 +6845,11 @@ function applyUpgradeOperator(entry, raw) {
 async function executeGrowthAction(entry, field) {
   const contextSeq = currentContextSeq;
   const key = growthActionKey(entry, field);
+  const action = activeGrowthAction.value;
+  const isCurrent = () => action === activeGrowthAction.value && contextSeq === currentContextSeq;
   const preview = growthPreviewData(entry, field);
   if (cardHasDraft(entry)) { showQuickNotice(entry.id, "请先保存或取消卡片中的手动修改"); return false; }
-  if (!preview || !preview.available || growthExecuteBusyKeys.value.has(key))
+  if (action?.key !== key || !preview?.available || growthTargetEdit.value !== null || growthExecuteBusyKeys.value.has(key))
     return false;
   const target = Number(preview.to);
   const operatorRevision =
@@ -6800,19 +6879,29 @@ async function executeGrowthAction(entry, field) {
       expectedInventoryRevision: inventoryRevision,
       previewToken: previewToken,
       idempotencyKey: idempotencyKey,
-      skipBreakthroughMaterials:
-        field === "level" && cardLevelBreakthrough(entry),
+      skipBreakthroughMaterials: action.skipBreakthroughMaterials,
     });
     if (contextSeq !== currentContextSeq) return false;
     const transactionId =
       result && (result.transaction_id || result.transactionId);
     if (transactionId) handledUpgradeTransactionIds.add(transactionId);
-    applyUpgradeOperator(entry, result && result.operator);
+    const updatedEntry = currentMap.value[entry.id] || entry;
+    applyUpgradeOperator(updatedEntry, result && result.operator);
     applyUpgradeConsumption(result && result.consumed);
-    cardPopoverKey.value = "";
     growthExecutionKeys.delete(key);
     lastUpgrade.value = transactionId ? { operatorId: entry.id, transactionId } : null;
     showQuickNotice(entry.id, "已提升并扣除库存");
+    if (isCurrent()) {
+      if (field === "level" && action.nextElite > updatedEntry.elite) {
+        if (action.nextElite <= getMaxEliteForLevel(updatedEntry.level)) {
+          showQuickNotice(entry.id, "等级已同步，请核对修为材料");
+          openCardDraftGrowthAction(updatedEntry, "elite", action.nextElite);
+          return true;
+        }
+        showQuickNotice(entry.id, "等级已同步，填写的修为超过当前等级上限");
+      }
+      cardPopoverKey.value = "";
+    }
     return true;
   } catch (err) {
     if (contextSeq !== currentContextSeq) return false;
@@ -6830,13 +6919,7 @@ async function executeGrowthAction(entry, field) {
     );
     if (refreshable) {
       await Promise.all([reloadCurrent(true), loadCardMaterialStock()]);
-      if (contextSeq !== currentContextSeq) return false;
-      resetCardDraftState(entry.id);
-      await openGrowthAction(
-        currentMap.value[entry.id] || entry,
-        field,
-        cardPopoverStep.value,
-      );
+      if (isCurrent()) await refreshGrowthAction(currentMap.value[entry.id] || entry, field);
     }
     return false;
   } finally {
@@ -6911,7 +6994,7 @@ function setStarDraftNode(entry, event) {
     setGrowthDraft(entry, "star", 6 * (group - 1) + node + 1, false);
 }
 
-function quickGrowthRequirementReady(entry, field, step) {
+function quickGrowthRequirementReady(entry, field) {
   const draft = cardGrowthDrafts.value[entry.id];
   const level = Number(draft ? draft.level : entry.level) || 0;
   const elite = Number(draft ? draft.elite : entry.elite) || 0;
@@ -6922,7 +7005,7 @@ function quickGrowthRequirementReady(entry, field, step) {
     if (level >= 100) return false;
     requirement = calculateLevelRequirements(
       level,
-      Math.min(100, level + step),
+      growthTarget(entry, "level"),
       firstSubProf(sharedGrowthCatalog(entry)),
       cardLevelBreakthrough(entry),
       operatorLevelBreakthroughStage(draft || entry),
@@ -6932,7 +7015,7 @@ function quickGrowthRequirementReady(entry, field, step) {
     if (elite >= maxElite) return false;
     requirement = calculateXiuweiRequirements(
       elite,
-      Math.min(maxElite, elite + step),
+      growthTarget(entry, "elite"),
       xiuweiJob(sharedGrowthCatalog(entry).prof),
     );
   } else {
@@ -6940,7 +7023,7 @@ function quickGrowthRequirementReady(entry, field, step) {
     if (isQuickAwakening(entry)) requirement = calculateAwakeningRequirements();
     else {
       if (entry.spOf || huaji.stage == null || star >= operatorHuajiMax(entry)) return false;
-      requirement = calculateStarRequirements(star, Math.min(operatorHuajiMax(entry), star + step));
+      requirement = calculateStarRequirements(star, growthTarget(entry, "star"));
     }
   }
   const itemsReady = Object.keys(requirement.items || {}).every(function (id) {
@@ -6959,18 +7042,18 @@ function quickGrowthRequirementReady(entry, field, step) {
   return true;
 }
 
-function quickGrowthActionAvailable(entry, field, step) {
+function quickGrowthActionAvailable(entry, field) {
   if (!entry || !entry.id || cardSubmitStates.value[entry.id] === "submitting")
     return false;
   const draft = cardGrowthDrafts.value[entry.id];
   const baseline = cardDraftBaselines.value[entry.id];
   if (draft && baseline && baseline !== cardDraftSnapshot(entry)) return false;
-  return quickGrowthRequirementReady(entry, field, step);
+  return quickGrowthRequirementReady(entry, field);
 }
 
-function growthActionClass(entry, field, step) {
+function growthActionClass(entry, field, target) {
   if (field === "star" && entry.spOf) return "is-ready";
-  const materials = growthMaterials(entry, field, step);
+  const materials = growthMaterials(entry, field, target);
   return materials.some(function (item) {
     return item.lack > 0;
   })
@@ -6978,29 +7061,16 @@ function growthActionClass(entry, field, step) {
     : "is-ready";
 }
 
-function growthMaterialsReady(entry, field, step) {
-  return !growthMaterials(entry, field, step).some(function (item) {
+function growthMaterialsReady(entry, field, target) {
+  return !growthMaterials(entry, field, target).some(function (item) {
     return item.lack > 0;
   });
 }
 
-function growthActionLabel(entry, field, step, readyLabel) {
-  if (field === "star" && entry.spOf) return readyLabel;
-  const materials = growthMaterials(entry, field, step);
-  if (
-    !materials.some(function (item) {
-      return item.lack > 0;
-    })
-  )
-    return readyLabel;
-  if (field === "level") return "查看经验缺口";
-  if (field === "star") {
-    const shortage = materials.find(function (item) {
-      return item.lack > 0;
-    });
-    if (shortage) return shortage.owned + "/" + shortage.required;
-  }
-  return "查看材料缺口";
+function growthActionLabel(entry, field, target, readyLabel) {
+  if (field !== "star" || entry.spOf) return readyLabel;
+  const shortage = growthMaterials(entry, field, target).find(item => item.lack > 0);
+  return shortage ? shortage.owned + "/" + shortage.required : readyLabel;
 }
 function growthShortageCount(entry, field, step) {
   const shortage = growthMaterials(entry, field, step).find(item => item.lack > 0);
@@ -7020,7 +7090,7 @@ function cardAwakeningHeartGapLabel(entry) {
   return stock < 100 ? "缺" + (100 - stock) : "觉醒";
 }
 
-function plannerQuickUpgradeState(row, field, step, readyLabel) {
+function plannerQuickUpgradeState(row, field, target, readyLabel) {
   const entry = row && currentMap.value[row.id];
   if (!entry || !auth.isLoggedIn || !accountId.value || (field === "star" && entry.spOf)) {
     return { visible: false, disabled: true };
@@ -7033,12 +7103,13 @@ function plannerQuickUpgradeState(row, field, step, readyLabel) {
     return { visible: true, disabled: action.disabled || cardSubmitStates.value[entry.id] === 'submitting',
       className: action.disabled ? 'is-complete' : 'is-ready', icon: action.disabled ? 'check' : 'up', label: action.label, title: action.label };
   }
-  const currentValue = Number(cardGrowthValue(entry, field)) || 0;
+  const draft = cardGrowthDrafts.value[entry.id];
+  const currentValue = Number(draft ? draft[field] : field === "star" ? cardStarLevel(entry) : entry[field]) || 0;
   const max =
     field === "level"
       ? OPERATOR_LEVEL_MAX
       : field === "elite"
-        ? getMaxEliteForLevel(cardGrowthValue(entry, "level"))
+        ? getMaxEliteForLevel(draft?.level ?? entry.level)
         : operatorHuajiMax(entry);
   const complete = currentValue >= max && !(field === "star" && isQuickAwakening(entry));
   const levelLimited = complete && field === "elite" && max < OPERATOR_ELITE_MAX;
@@ -7047,17 +7118,18 @@ function plannerQuickUpgradeState(row, field, step, readyLabel) {
   const label = complete
     ? (levelLimited ? "等级受限" : "已满级")
     : awakening
-      ? (growthMaterialsReady(entry, field, step) ? "觉醒" : "查看觉醒材料")
-      : growthActionLabel(entry, field, step, readyLabel);
+      ? (growthMaterialsReady(entry, field, target) ? "觉醒" : "查看觉醒材料")
+      : growthActionLabel(entry, field, target, readyLabel);
   return {
     visible: true,
-    disabled: cardSubmitStates.value[entry.id] === "submitting" || complete,
-    className: complete ? "is-complete" : growthActionClass(entry, field, step),
-    icon: complete ? "check" : growthMaterialsReady(entry, field, step) ? "up" : "alert",
+    disabled: cardSubmitStates.value[entry.id] === "submitting" || isGrowthExecuteBusy(entry, field) || complete,
+    className: complete ? "is-complete" : growthActionClass(entry, field, target),
+    icon: complete ? "check" : growthMaterialsReady(entry, field, target) ? "up" : "alert",
     label: label,
     title: complete
       ? (levelLimited ? "已达当前等级修为上限，先提升等级" : fieldLabel + "已满级")
-      : awakening ? "查看觉醒材料并确认扣除库存" : "在养成规划中查看" + fieldLabel + "快捷提升",
+      : awakening ? "查看觉醒材料并确认扣除库存"
+        : field === "star" ? "在养成规划中查看化极快捷提升" : growthSyncTitle(field),
   };
 }
 
@@ -7125,16 +7197,15 @@ function levelBookDeductions(required, stock) {
 }
 
 
-function growthMaterials(entry, field, step) {
+function growthMaterials(entry, field, target) {
   if (field === "star" && entry.spOf) return [];
-  const draft = ensureCardDraft(entry);
-  if (!draft) return [];
+  const draft = cardGrowthDrafts.value[entry.id] || entry;
   const stock = cardMaterialStock.value || {};
   let requirement;
   if (field === "level")
     requirement = calculateLevelRequirements(
       draft.level,
-      growthTarget(entry, "level", step),
+      growthTarget(entry, "level", target),
       firstSubProf(sharedGrowthCatalog(entry)),
       cardLevelBreakthrough(entry),
       operatorLevelBreakthroughStage(draft || entry),
@@ -7142,15 +7213,15 @@ function growthMaterials(entry, field, step) {
   else if (field === "elite")
     requirement = calculateXiuweiRequirements(
       draft.elite,
-      growthTarget(entry, "elite", step),
+      growthTarget(entry, "elite", target),
       xiuweiJob(sharedGrowthCatalog(entry).prof),
     );
   else if (isQuickAwakening(entry))
     requirement = calculateAwakeningRequirements();
   else
     requirement = calculateStarRequirements(
-      draft.star,
-      growthTarget(entry, "star", step),
+      draft.star ?? cardStarLevel(entry),
+      growthTarget(entry, "star", target),
     );
   const items = Object.keys(requirement.items || {})
     .map(function (id) {
@@ -7289,6 +7360,7 @@ function handleCardPopoverOutside(event) {
       });
   }
   if (!cardPopoverKey.value) return;
+  if (growthExecuteBusyKeys.value.has(cardPopoverKey.value)) return;
   if (
     target &&
     target.closest &&
@@ -8186,6 +8258,7 @@ async function saveCardDraft(entry) {
     [entry.id]: "submitting",
   });
   try {
+    clampCardEliteForLevel(entry);
     const changes = cardDraftChanges(entry);
     if (changes.objective) {
       const response = await patchOperatorCurrent({
@@ -8824,10 +8897,10 @@ function activateTab(t, expand = true) {
   return currentLoad;
 }
 
-async function openPlannerGrowthAction(row, field, step) {
+async function openPlannerGrowthAction(row, field, target) {
   const entry = row && currentMap.value[row.id];
   if (!entry) return;
-  await openGrowthAction(entry, field, step);
+  await openGrowthAction(entry, field, target);
 }
 
 // —— 公开目录 ——
@@ -9300,6 +9373,7 @@ function handleAccountEvent(message) {
     void loadCatalog();
   }
   if (message.event === "operator_annotation") { scheduleSubjectiveRefresh(message.event); return; }
+  if (message.event === "operator_growth_target" && activeTab.value === "current") { void loadCardGrowthGoals(); return; }
   if (message.event === "operator_organization") { void reloadOrganization(); return; }
   if (message.event === "operator_favorites") { scheduleSubjectiveRefresh(message.event); return; }
 
@@ -9309,6 +9383,7 @@ function handleAccountEvent(message) {
     void reloadOrganization();
     loadOperatorAnnotations();
     loadAgentFavorites();
+    if (activeTab.value === "current") void loadCardGrowthGoals();
     scheduleEventRefresh();
     return;
   }
@@ -10004,6 +10079,7 @@ onBeforeUnmount(function () {
   annotationScopeSeq += 1;
   annotationLoadSeq += 1;
   operatorPageDisposed = true;
+  clearGrowthTargetEdit();
   currentContextSeq += 1;
   catalogLoadSeq += 1;
   accountsLoadSeq += 1;
@@ -11845,6 +11921,18 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 }
 .ledger-popover p {
   color: var(--theme-info-text, var(--brand-blue));
+}
+.ledger-popover .ledger-upgrade-cancel {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-60);
+}
+.ledger-sync-growth > span {
+  display: block;
+  font-size: 10px;
+  line-height: 1.1;
+  white-space: normal;
+  word-break: keep-all;
 }
 .ledger-breakthrough-toggle {
   border: 1px solid var(--line);
