@@ -91,15 +91,33 @@
         <p v-if="error" role="alert" class="battle-error">{{ error }}</p>
         <p v-if="accountsLoading || cloudLoading" role="status">{{ accountsLoading ? '正在读取账号与草稿…' : '正在读取云草稿…' }}</p>
         <template v-else-if="!cloudUnavailable">
+          <div class="battle-meta-heading">
+            <strong>出图文字</strong><span class="battle-field-hint">配队图与操作图共用</span>
+          </div>
           <section class="battle-meta" aria-label="图片基本信息">
-            <label class="battle-title-field"><span class="sr-only">标题 / 关卡</span><input v-model="draft.title" type="text" aria-label="标题或关卡" maxlength="120" placeholder="给这份攻略起个名字"></label>
-            <label class="battle-author-field"><span>署名</span><input v-model="draft.author" aria-label="署名" maxlength="60" placeholder="可选"></label>
+            <div class="battle-text-field">
+              <div class="battle-field-heading">
+                <label id="battle-guide-title-label" for="battle-guide-title" class="battle-field-label">攻略名</label>
+                <span id="battle-guide-title-hint" class="battle-field-hint">显示在图片顶部 · 选填</span>
+              </div>
+              <input id="battle-guide-title" v-model="draft.title" class="battle-title-input" type="text" aria-labelledby="battle-guide-title-label" aria-label="标题或关卡" aria-describedby="battle-guide-title-hint" maxlength="120" placeholder="给这份攻略起个名字，如「兰台 30 层低配」">
+            </div>
+            <div class="battle-text-field">
+              <div class="battle-field-heading">
+                <label for="battle-guide-author" class="battle-field-label">署名</label>
+                <span id="battle-guide-author-hint" class="battle-field-hint">选填</span>
+              </div>
+              <input id="battle-guide-author" v-model="draft.author" type="text" aria-describedby="battle-guide-author-hint" maxlength="60" placeholder="作者昵称或 ID">
+            </div>
           </section>
           <!-- 两种出图共用这份选填说明。 -->
           <Teleport defer to="#battle-note-after-workspace" :disabled="isPhone">
-            <section class="battle-common-note" aria-labelledby="battle-note-title">
-              <div class="battle-note-heading"><FileText :size="16" aria-hidden="true" /><h2 id="battle-note-title">打法说明</h2><span>配队图与操作图共用，显示在图片底部</span></div>
-              <textarea v-model="draft.note" aria-labelledby="battle-note-title" maxlength="2000" rows="2" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
+            <section class="battle-common-note battle-text-field" aria-labelledby="battle-note-title">
+              <div class="battle-field-heading">
+                <h2 id="battle-note-title"><label for="battle-guide-note" class="battle-field-label">打法说明</label></h2>
+                <span id="battle-guide-note-hint" class="battle-field-hint">{{ isPhone || isTablet ? '显示在图底 · 选填' : '显示在图片底部 · 配队图与操作图共用' }}</span>
+              </div>
+              <textarea id="battle-guide-note" v-model="draft.note" aria-describedby="battle-guide-note-hint" maxlength="2000" rows="2" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
             </section>
           </Teleport>
           <div class="battle-mode-bar">
@@ -181,7 +199,7 @@ import { beta } from '../../store/beta.js'
 import { betaLandingFor } from '../../utils/betaAccess.js'
 import { FEATURE_KEYS } from '../../config/features.js'
 import { isFeatureAccessible } from '../../utils/featureAccess.js'
-import { ArrowUp, ChevronDown, ChevronUp, Download, Eraser, FileText, Info, ListOrdered, UsersRound, X } from '@lucide/vue'
+import { ArrowUp, ChevronDown, ChevronUp, Download, Eraser, Info, ListOrdered, UsersRound, X } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import BattleDraftMenu from '../../components/work/BattleDraftMenu.vue'
