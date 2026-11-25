@@ -757,7 +757,7 @@ transaction_id = upgrade_xxx
 
 如果现有库存记录要求单一 `entity_type`，可以在同一事务内写两条 consumption record，并通过同一个 `transaction_id` 关联。库存 current / records / export / replay 都必须理解新的 subtract 语义。
 
-升级事务第一版不要求撤销。以后增加升级撤销时应创建反向补偿流水，不直接删除已发生的升级历史；星石卸除的短时撤销是装备关系恢复，按 4.4 单独处理。
+快捷升级成功后可在养成卡片或库存历史中整笔撤销。系统核对关联密探、库存版本及本次新增的里程碑日期，恢复原养成并写入材料退还流水。缺少升级前快照的历史交易只能查看。接口见 [快捷提升与撤销契约](../../backend/docs/operator-growth-persistence-upgrades-api.md)。
 
 ## 6. 并发、幂等与错误
 

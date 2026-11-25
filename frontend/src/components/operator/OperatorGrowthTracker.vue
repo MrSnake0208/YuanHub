@@ -128,7 +128,7 @@
                   <button type="button" class="growth-primary-action" :class="{ 'is-ready': nextStep.field }" :disabled="nextStep.disabled" :aria-label="row.name + '：' + nextStep.label" @click="openRosterAction(row, nextStep)">{{ nextStep.label }}</button>
                   <button type="button" class="growth-details-toggle" :aria-label="row.name + '详情与编辑' + (isRemarkEditing(row) ? '，备注未保存' : '')" :aria-expanded="expandedRosterIds.has(row.id)" :aria-controls="'growth-details-' + row.id" :disabled="targetBusyIds.has(row.id) || isRemarkSaving(row) || isRosterUpgradeBusy(row)" @click="toggleRosterDetails(row)"><ChevronRight :size="16" aria-hidden="true" /><span v-if="isRemarkEditing(row)" class="growth-detail-draft-dot" aria-hidden="true"></span></button>
                 </div>
-                <p v-if="growthActionNotice(row)" class="growth-action-notice" role="status">{{ growthActionNotice(row) }}</p>
+                <p v-if="growthActionNotice(row)" class="growth-action-notice" role="status">{{ growthActionNotice(row) }} <slot name="upgrade-undo" :row="row" /></p>
                 <p v-if="row.calculation.sharedUnsupported" class="growth-action-notice">本体目录缺失，暂不估算共享养成需求</p>
                 <p v-else-if="row.calculation.sharedGrowth" class="growth-action-notice">共享目标 {{ row.calculation.sharedTarget.level }} 级 / 修为 {{ row.calculation.sharedTarget.elite }}，按本体路径计入「{{ row.calculation.sharedCostOwner }}」一次</p>
                 <div v-show="expandedRosterIds.has(row.id)" :id="'growth-details-' + row.id" class="growth-row-detail">
@@ -2096,6 +2096,7 @@ async function loadInventory() {
   loading.value = false
 }
 function scheduleInventoryRefresh(message) { const eventAccount = message?.data?.account_id || message?.data?.accountId; if (eventAccount && eventAccount !== props.accountId) return; if (inventoryEventRefreshTimer != null) return; inventoryEventRefreshTimer = setTimeout(() => { inventoryEventRefreshTimer = null; loadInventory() }, 180) }
+defineExpose({ refreshInventory: scheduleInventoryRefresh })
 function syncPlannerClock() {
   const today = plannerDateInZone(BUSINESS_TIMEZONE, new Date(), BUSINESS_DAY_START_HOUR)
   if (plannerToday.value === today) return
@@ -2118,7 +2119,7 @@ function handleInventoryEvent(message) {
   if (message.event === 'account_stream_open' && !message.data?.reconnected) return
   if (['operator_training_workspace', 'operator_stamina_schedule', 'account_stream_open'].includes(message.event)) refreshCloud()
   if (['operator_growth_target', 'account_stream_open'].includes(message.event)) scheduleTargetRefresh()
-  if (['inventory_import', 'account_stream_open', 'operator_scan_import', 'operator-upgrade'].includes(message.event)) scheduleInventoryRefresh(message)
+  if (['inventory_import', 'account_stream_open', 'operator_scan_import', 'operator-upgrade', 'operator-upgrade-undone'].includes(message.event)) scheduleInventoryRefresh(message)
 }
 
 watch(() => [props.accountId, props.isLoggedIn], () => { inventoryReady.value = false; currentItems.value = {}; currentAgents.value = {}; closeStarTarget(); undoWorkspace.value = null; planError.value = ''; planNotice.value = ''; removePromptRow.value = null; removePromptBusy.value = false; dailySourcePreview.value = null; goalMode.value = false; goalDays.value = 10; goalInitialExtra.value = 0; goalReserveSources.value = []; closeGoalDatePicker(false) }, { immediate: true })
@@ -2141,6 +2142,10 @@ onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventList
 </script>
 
 <style scoped>
+/* 在稳定的外层测量清单宽度，避免库存刷新时 fieldset 内的查询容器丢失子元素布局。 */
+.growth-tracker { container: growth-roster / inline-size; }
+.planner-workspace { container: growth-planner / inline-size; }
+
 .routine-custom-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 12px; }
 .fixed-ledger { margin-block: 12px; padding: 14px; border: 1px solid var(--planner-line); border-radius: 12px; }
 .fixed-ledger summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; cursor: pointer; }

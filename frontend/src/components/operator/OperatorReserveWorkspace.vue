@@ -458,7 +458,6 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-workspace .reserve-plan-note { margin: 0 0 12px; }
 .reserve-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
 .reserve-targets, .reserve-totals { min-width: 0; padding: 16px; border: 1px solid var(--reserve-line); border-radius: 12px; background: var(--surface); }
-.reserve-targets { container: reserve-targets / inline-size; }
 .reserve-totals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; font-variant-numeric: tabular-nums; }
 .reserve-workspace .reserve-totals > :is(p, ul, dl) { margin: 0; }
 .reserve-section-heading, .reserve-demand header { justify-content: space-between; }
@@ -530,7 +529,8 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-details[open] > :not(summary) { margin-top: 12px; }
 .reserve-bottom-save { margin-top: 12px; justify-content: flex-end; }
 .reserve-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@container reserve-targets (min-width: 240px) { .reserve-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 窄工作区的桌面目标卡两侧各有 12px 内边距和 1px 边框。 */
+@container reserve-workspace (min-width: 266px) { .reserve-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container reserve-workspace (min-width: 820px) {
   .reserve-body { grid-template-columns: minmax(0, 1fr) minmax(0, .96fr); }
   .reserve-plan-picker { flex: 0 1 380px; }
@@ -568,6 +568,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   .reserve-bottom-save > span { text-align: center; }
 }
 @media (max-width: 767px) {
+  @container reserve-workspace (min-width: 240px) { .reserve-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .reserve-plan-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

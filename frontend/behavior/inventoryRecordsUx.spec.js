@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import InventoryPage from '../src/pages/inventory/index.vue'
 import * as inventoryApi from '../src/api/inventory.js'
-import { getOperatorCatalog } from '../src/api/operator.js'
+import { getOperatorCatalog, previewOperatorUpgradeUndo, undoOperatorUpgrade } from '../src/api/operator.js'
 import { dialog } from '../src/utils/dialog.js'
 import { activeAccount } from '../src/store/activeAccount.js'
 import { auth } from '../src/store/auth.js'
@@ -26,7 +26,7 @@ vi.mock('../src/api/inventory.js', () => ({
   importInventory: vi.fn(), listRecords: vi.fn(), deleteRecord: vi.fn(), restoreRecord: vi.fn(),
   listAccounts: vi.fn(), listAgentFavorites: vi.fn(), addAgentFavorite: vi.fn(), removeAgentFavorite: vi.fn(),
 }))
-vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn() }))
+vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), previewOperatorUpgradeUndo: vi.fn(), undoOperatorUpgrade: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({
   setInventoryToastFavoriteAgentIds: vi.fn(), subscribeAccountEvents: vi.fn(() => () => {}),
 }))
@@ -778,13 +778,37 @@ it('密探目录失败时不显示无版本标记的本地心纸目录，重试�
   expect(wrapper.text()).not.toContain('代号鸢密探')
 })
 
-it('升级消耗历史明确标记且不可单独删除', async () => {
-  inventoryApi.listRecords.mockResolvedValue({ items: [{ ...record, record_type: 'consumption_delta' }], next_cursor: null })
+it('无名称的升级流水可整笔撤销，仍不能单独删除', async () => {
+  inventoryApi.listRecords.mockResolvedValue({ items: [{ ...record, record_type: 'consumption_delta',
+    transaction_id: 'upgrade_1', entries: [{ id: 'bingshucanjuan', count: 5 }] }], next_cursor: null })
+  previewOperatorUpgradeUndo.mockResolvedValue({ operator_id: 'op' })
+  undoOperatorUpgrade.mockResolvedValue({ undone_at: record.effective_at })
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.get('.record').text()).toContain('升级消耗')
-  expect(wrapper.get('.record').text()).toContain('白金币−5')
+  expect(wrapper.get('.record').text()).toContain('兵书残卷−5')
   expect(wrapper.find('.record-del').exists()).toBe(false)
+  await wrapper.get('[data-record-action="undo-upgrade"]').trigger('click')
+  await flushPromises()
+  expect(previewOperatorUpgradeUndo).toHaveBeenCalledWith('acc-1', 'upgrade_1')
+  expect(undoOperatorUpgrade).toHaveBeenCalledWith('acc-1', 'upgrade_1')
+  expect(inventoryApi.deleteRecord).not.toHaveBeenCalled()
+})
+
+it('升级撤销确认期间切换账号会取消旧交易的写入', async () => {
+  inventoryApi.listRecords.mockResolvedValue({ items: [{ ...record, record_type: 'consumption_delta', transaction_id: 'upgrade_1' }] })
+  previewOperatorUpgradeUndo.mockResolvedValue({ operator_id: 'op' })
+  const confirmation = pending()
+  dialog.confirm.mockReturnValueOnce(confirmation.promise)
+  const wrapper = render()
+  await flushPromises()
+  await wrapper.get('[data-record-action="undo-upgrade"]').trigger('click')
+  await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledTimes(1)
+  activeAccount.set('acc-2')
+  await flushPromises()
+  confirmation.resolve(true)
+  await flushPromises()
+  expect(undoOperatorUpgrade).not.toHaveBeenCalled()
 })
 
 it('库存图标操作在触屏前有可见说明', async () => {

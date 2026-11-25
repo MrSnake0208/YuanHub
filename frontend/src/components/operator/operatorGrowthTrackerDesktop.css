@@ -44,7 +44,7 @@ button { touch-action: manipulation; }
 .workspace-link.workspace-text { width: auto; height: auto; padding: 8px 12px; white-space: normal; overflow-wrap: normal; line-height: 1.5; }
 .outside-manual-date { display: inline-flex; align-items: center; gap: 6px; margin: 4px 8px 0 0; }
 .status-sync-note { display: inline-flex; align-items: center; gap: 6px; margin: 0 22px 10px; font-size: 10px; }
-.planner-status .status-roster { display: block; container: growth-roster / inline-size; padding: 0; }
+.planner-status .status-roster { display: block; padding: 0; }
 .growth-roster-columns { display: none; }
 .growth-card-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .growth-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, .7fr); align-items: center; gap: 14px 24px; min-width: 0; padding: 16px 12px; }
@@ -330,14 +330,19 @@ button { touch-action: manipulation; }
 .planner-heading-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 
 /* 支出添加使用卡片内文档流，获取菜单仍沿用原浮层。 */
-.spend-add-area { min-width: 0; margin-top: 6px; container-type: inline-size; }
+.spend-add-area { min-width: 0; margin-top: 6px; }
 .spend-add-panel { min-width: 0; margin-top: 8px; padding: 10px; }
 .spend-panel-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
 .spend-panel-heading h4 { flex: 1; min-width: 0; margin: 0; font: 750 13px/1.5 var(--font-b); }
 .spend-panel-heading > .row-remove { margin-left: auto; }
 .spend-back { display: inline-flex; align-items: center; gap: 2px; padding: 4px 0; font: 12px/1.5 var(--font-b); }
 .spend-channel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-@container (max-width: 280px) { .spend-channel-grid { grid-template-columns: minmax(0, 1fr); } }
+/* 280px 加账本卡片两侧的内边距和边框。 */
+@container growth-planner (max-width: 306px) { .spend-channel-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1280px) {
+  /* 双栏布局为右栏保留至少 320px，栏间距 12px。 */
+  @container growth-planner (max-width: 638px) { .spend-channel-grid { grid-template-columns: minmax(0, 1fr); } }
+}
 .spend-channel-grid > button { display: flex; min-width: 0; align-items: center; gap: 3px; padding: 5px 7px; text-align: left; }
 .spend-channel-grid .channel-label { min-width: 0; padding: 2px 0; font-size: 12px; }
 .spend-channel-grid .channel-label i { flex: none; }
@@ -400,7 +405,6 @@ button { touch-action: manipulation; }
 }
 
 @media (min-width: 768px) and (max-width: 1199px) {
-  .planner-workspace { container: growth-planner / inline-size; }
   .edit-grid.has-roster { grid-template-columns: minmax(0, 1fr); }
   .planner-sidebar { position: static; }
   .edit-roster { min-height: 0; max-height: min(420px, 55vh); grid-auto-rows: auto; }

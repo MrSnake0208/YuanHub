@@ -103,7 +103,7 @@ const unsubscribe = subscribeAccountEvents(({ event, data }) => {
   if (!props.active || (account && account !== props.accountId)) return
   const reconnected = event === 'account_stream_open' && data?.reconnected
   if (reconnected || event === 'operator_training_workspace') loadTrainingLevels()
-  if (reconnected || ['inventory_import', 'operator_scan_import', 'operator-upgrade'].includes(event)) loadInventory()
+  if (reconnected || ['inventory_import', 'operator_scan_import', 'operator-upgrade', 'operator-upgrade-undone'].includes(event)) loadInventory()
 })
 
 onBeforeUnmount(() => {

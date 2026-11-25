@@ -209,6 +209,14 @@ Content-Type: application/json
 
 成功提交后只发布一个 `operator-upgrade` 子账号事件，字段为 `account_id/transaction_id/operator_id/dimension/from/to/consumed/operator_revision/inventory_revision/occurred_at`。item 与 agent 两条内部流水共享 `transaction_id`，前端应合并成一次提示。
 
+## 撤销一次升级
+
+`POST /v1/operator/upgrades/{transaction_id}/undo-preview` 和 `POST /v1/operator/upgrades/{transaction_id}/undo` 均使用登录用户 JWT，JSON 请求体为 `{"account_id":"子账号 ID"}`。两者均返回 `data.{transaction_id,operator_id,operator_name,consumed,undone_at}`。预览只读，尚未撤销时 `undone_at` 为空。确认请求在事务内再次核对状态；对已撤销交易重复确认返回首次撤销时间。
+
+只有带升级前快照的交易可撤销。升级后的整组密探状态、库存版本及本次新增里程碑的日期版本必须匹配。条件不满足返回 409 `upgrade_undo_conflict` 和中文原因；越权、交易不存在或游戏不符返回 404 `upgrade_not_found`。
+
+撤销恢复升级前的养成、移除本笔快捷修正和本次新增的日期，每个消耗过的库存类型写一条正向 `resource_delta`，关联原 `transaction_id`，不计入奖励。库存版本增加一次。成功提交后发布子账号事件 `operator-upgrade-undone`，携带 `account_id`、`transaction_id`。原消耗与退还均受整笔操作保护。先发布后端，再发布前端撤销入口。
+
 ## 错误码
 
 | HTTP | code | 含义 |

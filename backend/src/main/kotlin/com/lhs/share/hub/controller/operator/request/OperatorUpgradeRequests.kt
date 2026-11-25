@@ -24,3 +24,5 @@ data class OperatorUpgradeExecuteRequest(
     fun previewRequest() =
         OperatorUpgradeRequest(accountId, game, operatorId, dimension, target, expectedOperatorRevision, skipBreakthroughMaterials)
 }
+
+data class OperatorUpgradeUndoRequest(val accountId: String)

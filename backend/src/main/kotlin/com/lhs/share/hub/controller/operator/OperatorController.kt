@@ -9,6 +9,7 @@ import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.controller.operator.request.OperatorCurrentPatchRequest
 import com.lhs.share.hub.controller.operator.request.OperatorImportRequest
+import com.lhs.share.hub.controller.operator.request.OperatorUpgradeUndoRequest
 import com.lhs.share.hub.controller.operator.request.OperatorV3BrowserImportRequest
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogResponse
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentEntryDto
@@ -24,6 +25,7 @@ import com.lhs.share.hub.controller.operator.response.OperatorV3ImportPreviewRes
 import com.lhs.share.hub.service.operator.OperatorCatalogService
 import com.lhs.share.hub.service.operator.OperatorService
 import com.lhs.share.hub.service.operator.OperatorShareService
+import com.lhs.share.hub.service.operator.OperatorUpgradeUndoService
 import com.lhs.share.hub.service.operator.OperatorV3ImportService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.media.Content
@@ -57,6 +59,7 @@ class OperatorController(
     private val upgradeService: com.lhs.share.hub.service.operator.OperatorUpgradeService? = null,
     private val v3ExportService: com.lhs.share.hub.service.operator.OperatorV3ExportService? = null,
     private val shareService: OperatorShareService? = null,
+    private val upgradeUndoService: OperatorUpgradeUndoService? = null,
 ) {
     @Operation(
         summary = "提交密探交换文档",
@@ -231,6 +234,16 @@ class OperatorController(
         @org.springframework.web.bind.annotation.RequestHeader("Idempotency-Key") idempotencyKey: String,
         @RequestBody request: com.lhs.share.hub.controller.operator.request.OperatorUpgradeExecuteRequest,
     ) = success(requireNotNull(upgradeService).execute(helper.requireUserId(), idempotencyKey, request))
+
+    @Operation(summary = "核对整笔快捷升级可否撤销")
+    @PostMapping("/upgrades/{id}/undo-preview")
+    fun previewUpgradeUndo(@PathVariable id: String, @RequestBody request: OperatorUpgradeUndoRequest) =
+        success(requireNotNull(upgradeUndoService).preview(helper.requireUserId(), request.accountId, id))
+
+    @Operation(summary = "撤销整笔快捷升级并退还材料")
+    @PostMapping("/upgrades/{id}/undo")
+    fun undoUpgrade(@PathVariable id: String, @RequestBody request: OperatorUpgradeUndoRequest) =
+        success(requireNotNull(upgradeUndoService).undo(helper.requireUserId(), request.accountId, id))
 
     @Operation(
         summary = "局部校正密探当前养成",

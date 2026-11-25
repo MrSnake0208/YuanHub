@@ -31,6 +31,17 @@ data class OperatorUpgradeTransaction(
     val createdAt: Instant = Instant.now(),
     val operatorHuaji: OperatorHuaji? = null,
     val operatorLevelBreakthroughStage: Int? = null,
+    val undoSnapshot: UpgradeUndoSnapshot? = null,
+    val undoneAt: Instant? = null,
+)
+
+data class UpgradeUndoSnapshot(
+    val game: String,
+    val before: Map<String, OperatorEntry>,
+    val after: Map<String, OperatorEntry>,
+    val fullBaselineAt: Instant?,
+    val addedMilestones: Set<String>,
+    val milestoneRevision: Long?,
 )
 
 data class UpgradeConsumedEntry(

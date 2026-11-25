@@ -23,6 +23,7 @@ import com.lhs.share.hub.repository.entity.OperatorUpgradeTransaction
 import com.lhs.share.hub.repository.entity.ProducerInfo
 import com.lhs.share.hub.repository.entity.RecordEntry
 import com.lhs.share.hub.repository.entity.UpgradeConsumedEntry
+import com.lhs.share.hub.repository.entity.UpgradeUndoSnapshot
 import com.lhs.share.hub.repository.entity.normalized
 import com.lhs.share.hub.service.account.AccountEventService
 import org.springframework.beans.factory.annotation.Qualifier
@@ -132,7 +133,8 @@ class OperatorUpgradeService(
                         createdAt = now,
                     ),
                 )
-                recordMilestones(userId, request, calculation.from, now)
+                val (addedMilestones, milestoneRevision) = recordMilestones(userId, request, calculation.from, now)
+                val members = OperatorSharedGrowth.members(request.operatorId, catalogService)
                 writeConsumptionRecords(userId, request.accountId, transactionId, consumed, now)
                 val nextInventoryRevision = request.expectedInventoryRevision + 1
                 inventoryRevisionRepository.save(
@@ -161,6 +163,14 @@ class OperatorUpgradeService(
                         operatorHuaji = savedEntry.huaji,
                         operatorLevelBreakthroughStage = savedEntry.levelBreakthroughStage,
                         operatorRevision = savedEntry.revision,
+                        undoSnapshot = UpgradeUndoSnapshot(
+                            request.game,
+                            current.entries.filterKeys { it in members },
+                            savedCurrent.entries.filterKeys { it in members },
+                            current.fullBaselineAt,
+                            addedMilestones,
+                            milestoneRevision,
+                        ),
                         consumed = consumed,
                         inventoryRevision = nextInventoryRevision,
                         createdAt = now,
@@ -199,8 +209,13 @@ class OperatorUpgradeService(
         return OperatorUpgradeExecuteResponse.of(result)
     }
 
-    private fun recordMilestones(userId: String, request: OperatorUpgradeExecuteRequest, from: Int, now: Instant) {
-        if (request.dimension != HUAJI && request.dimension != AWAKENING) return
+    private fun recordMilestones(
+        userId: String,
+        request: OperatorUpgradeExecuteRequest,
+        from: Int,
+        now: Instant,
+    ): Pair<Set<String>, Long?> {
+        if (request.dimension != HUAJI && request.dimension != AWAKENING) return emptySet<String>() to null
         val subject = checkNotNull(catalogService.getOperator(request.operatorId))
         val keys = OperatorMilestoneService.keys(subject)
         val crossed = keys.filter { key ->
@@ -210,7 +225,7 @@ class OperatorUpgradeService(
                 key.startsWith("star_") && (1 + (key.removePrefix("star_").toInt() - 1) * 6) in (from + 1)..request.target
             }
         }
-        if (crossed.isEmpty()) return
+        if (crossed.isEmpty()) return emptySet<String>() to null
         val current = milestoneRepository.find(userId, request.accountId, request.game, request.operatorId)
         val dates = current?.dates.orEmpty().toMutableMap()
         val today = now.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate().toString()
@@ -220,8 +235,11 @@ class OperatorUpgradeService(
             }
         }
         if (dates != current?.dates.orEmpty()) {
-            milestoneRepository.save(userId, request.accountId, request.game, request.operatorId, dates, (current?.revision ?: 0) + 1)
+            val revision = (current?.revision ?: 0) + 1
+            milestoneRepository.save(userId, request.accountId, request.game, request.operatorId, dates, revision)
+            return (dates.keys - current?.dates.orEmpty().keys) to revision
         }
+        return emptySet<String>() to null
     }
 
     private fun calculate(userId: String, request: OperatorUpgradeRequest, enforceExpectedOperatorRevision: Boolean): Calculation {

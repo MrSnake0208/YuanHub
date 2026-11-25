@@ -571,6 +571,8 @@ PATCH 使用乐观锁，`expected_revision` 与 `reason` 必填：
 |---|---|---|
 | `POST /v1/operator/upgrades/preview` | 提升请求 | 预览对象，不写数据库 |
 | `POST /v1/operator/upgrades/execute` | 执行请求 + `Idempotency-Key` header | 密探更新与库存扣减结果 |
+| `POST /v1/operator/upgrades/{id}/undo-preview` | `account_id` | 核对能否整笔撤销，冲突时返回中文原因 |
+| `POST /v1/operator/upgrades/{id}/undo` | `account_id` | 恢复本次养成并退还库存，重复请求返回同一撤销时间 |
 
 preview 请求：
 

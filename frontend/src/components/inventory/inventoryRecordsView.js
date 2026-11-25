@@ -1,5 +1,6 @@
 // 两种呈现消费相同的只读记录与父页格式化函数。
 export const recordsViewProps = {
+  accountId: { type: String, required: true },
   recordsList: { type: Array, required: true },
   disabled: { type: Boolean, default: false },
   fmtTime: { type: Function, required: true },

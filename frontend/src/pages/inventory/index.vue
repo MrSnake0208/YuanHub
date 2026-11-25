@@ -1588,7 +1588,7 @@
                 :disabled="Boolean(recordsBusyId) || recordsLoading || drawResourceLocked"
                 :fmt-time="fmtTime" :entry-summary="entrySummary" :icon-src="iconSrc" :agent-rarity-by-id="agentRarityById"
                 :stock-effect-label="stockEffectLabel" :stamina-cost-of="staminaCostOf"
-                :delete-record="onDeleteRecord"
+                :delete-record="onDeleteRecord" @upgrade-undone="refreshUpgradeInventory"
               />
             </InventoryRecordsWorkspace>
           </div>
@@ -3512,11 +3512,20 @@ function scheduleInventoryEventRefresh() {
   }, 180);
 }
 
+function refreshUpgradeInventory() {
+  scheduleInventoryEventRefresh();
+  if (activeTab.value === "records") loadRecords(true, true);
+}
+
 function handleInventoryAccountEvent(message) {
   if (!message) return;
   if (message.event === "account_stream_open") {
     if (!message.data?.reconnected) return;
     scheduleInventoryEventRefresh();
+    return;
+  }
+  if (["operator-upgrade", "operator-upgrade-undone"].includes(message.event)) {
+    if (message.data?.account_id === accountId.value) refreshUpgradeInventory();
     return;
   }
   if (message.event !== "inventory_import") return;
@@ -3808,8 +3817,8 @@ function setRecordsEntityType(type) {
   loadRecords(true);
 }
 
-async function loadRecords(reset) {
-  if (recordsLoading.value) return;
+async function loadRecords(reset, supersedePending = false) {
+  if (recordsLoading.value && !supersedePending) return;
   if (!inventoryAccountReady.value) {
     recordsList.value = [];
     recordsError.value = "请先创建并选择一个子账号";
@@ -3852,7 +3861,7 @@ async function onDeleteRecord(rec) {
   const isCurrent = () => !inventoryDisposed && auth.isLoggedIn && contextSeq === inventoryContextSeq && accountId.value === targetAccount;
   const summary = (rec.entity_type === "agent" ? "心纸" : "道具") +
     " · " + (rec.record_type === "reward_delta" ? "奖励" : rec.record_type === "resource_delta" ? "资源使用 / 兑换" : "库存更新") +
-    " · " + fmtTime(rec.effective_at) + " · " + entrySummary(rec.entries, rec.record_type);
+    " · " + fmtTime(rec.effective_at) + " · " + entrySummary(rec.entries, rec.record_type, rec.entity_type);
   const confirmed = await dialog.confirm({
     title: "删除库存记录？",
     message: "账号「" + currentAccountName.value + "」的记录：" + summary + "。删除后会重建库存；可在本页撤销。" + (rid.startsWith("yuanhub:mail:") ? " 邮件储备不会退回；撤销删除也不会再次扣邮件。若需修正封数，请录入／调整储备。" : ""),
@@ -3922,8 +3931,8 @@ function fmtTime(iso) {
   return d.toLocaleString("zh-CN", { hour12: false, timeZone: BUSINESS_TIMEZONE });
 }
 
-function entrySummary(entries, recordType) {
-  return resourceEntrySummary(entries, recordType);
+function entrySummary(entries, recordType, type) {
+  return resourceEntrySummary((entries || []).map(entry => ({ ...entry, name: nameOf(entry.id, entry.name, type) })), recordType);
 }
 
 // ---- 导入档案 ----

@@ -420,3 +420,15 @@ export function deleteOperatorPortrait(operatorId) {
     method: 'DELETE', auth: true
   })
 }
+
+export function previewOperatorUpgradeUndo(accountId, transactionId) {
+  return request(PATH + '/upgrades/' + encodeURIComponent(transactionId) + '/undo-preview', {
+    method: 'POST', auth: true, body: { account_id: accountId }
+  })
+}
+
+export function undoOperatorUpgrade(accountId, transactionId) {
+  return request(PATH + '/upgrades/' + encodeURIComponent(transactionId) + '/undo', {
+    method: 'POST', auth: true, body: { account_id: accountId }
+  })
+}
