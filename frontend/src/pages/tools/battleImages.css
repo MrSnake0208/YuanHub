@@ -63,7 +63,7 @@
 .battle-undo-toast { position: fixed; z-index: var(--z-toast); height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 18px rgba(var(--theme-shadow-rgb, 73,59,44), .16); font-size: 13px; color: var(--ink); }
 .battle-tool .battle-undo-toast > button { height: var(--control-h-sm); padding: 0 10px; border: 0; background: transparent; color: var(--battle-accent); font-weight: 600; }
 @media (min-width: 768px) {
-  .battle-tool .battle-clear-draft { font-size: 14px; }
+  .battle-tool .battle-clear-draft, .battle-tool .battle-cloud-note { display: none; }
   .battle-undo-toast { left: 50%; transform: translateX(-50%); bottom: 24px; width: min(360px, calc(100vw - 48px)); }
   .battle-huaji-part + .battle-huaji-part::before { content: ' · '; }
 }
@@ -339,6 +339,125 @@
 .battle-mobile-panel, .battle-mobile-dock, .battle-disc-short, .battle-round-dock, .battle-action-matrix tr.battle-remark-row { display: none; }
 .battle-tool .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 768px) {
+  .battle-document { display: flex; flex-direction: column; }
+  .battle-note-placement { display: contents; }
+  .battle-meta { gap: 16px; }
+  .battle-tool .battle-title-field > input[type=text] {
+    height: 52px;
+    padding: 0 14px;
+    border: 1px solid var(--battle-border);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--surface) 80%, transparent);
+  }
+  .battle-tool .battle-title-field > input[type=text]::placeholder { color: var(--ink-60); opacity: 1; }
+  .battle-tool .battle-author-field { flex: 0 0 240px; height: 52px; border-radius: 6px; }
+  .battle-local-note { order: 2; }
+  .battle-tool .battle-draft-tools > .battle-draft-clear {
+    justify-content: flex-start;
+    border: 0;
+    background: transparent;
+    color: var(--theme-danger-text, var(--rouge));
+  }
+  .battle-mode-bar { gap: 12px; }
+  .battle-mode-bar .battle-modes { flex-shrink: 0; }
+  .battle-tab-tools { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; color: var(--ink-60); font-size: 13px; }
+  .battle-tool .battle-tab-tools > .battle-add-slot,
+  .battle-tool .battle-enemy-settings-anchor > .battle-target-rename {
+    flex-shrink: 0;
+    height: var(--control-h-sm);
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--battle-accent);
+    white-space: nowrap;
+  }
+  .battle-tab-target-label { flex-shrink: 0; font-size: 12px; }
+  .battle-tab-targets { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .battle-target-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 4px;
+    background: var(--mark-color);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-color) 70%, var(--ink));
+    color: var(--on-pastel, #493b2c);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .battle-target-badge.is-plain { background: transparent; box-shadow: inset 0 0 0 1px var(--battle-border); color: var(--ink); }
+  .battle-tab-targets .battle-target-badge { min-width: 0; }
+  .battle-target-badge > span { overflow: hidden; text-overflow: ellipsis; }
+  .battle-target-badge > small { font-size: 11px; color: var(--ink-60); }
+  .battle-enemy-settings-anchor { position: relative; flex-shrink: 0; }
+  .battle-enemy-settings-anchor > .battle-target-fields {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: var(--z-popover);
+    grid-template-columns: minmax(0, 1fr);
+    width: 380px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--battle-border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 5px 16px rgba(var(--theme-shadow-rgb, 73,59,44), .12);
+  }
+  .battle-target-fields > h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .battle-target-fields > .battle-hint { margin: 0; }
+  .battle-target-field { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: center; gap: 10px; }
+  .battle-tool .battle-target-field > label:first-child { grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 10px; }
+  .battle-tool .battle-target-field input:not([type=checkbox]) { height: var(--control-h); }
+  .battle-tool .battle-target-field > .battle-target-presence { margin: 0; }
+  .battle-target-default { font-size: 12px; color: var(--ink-60); }
+  .battle-tool .battle-target-fields > .battle-primary { justify-self: end; height: var(--control-h); padding-block: 0; }
+
+  .battle-table-scroll:not(.has-extended-team) { container-type: inline-size; }
+  .battle-table-scroll:not(.has-extended-team) > .battle-matrix { min-width: 0; }
+  .battle-team-matrix { --battle-first-column: 100px; }
+  .battle-action-matrix { --battle-first-column: 56px; --battle-remark-width: 180px; }
+  /* 以滚动容器的内容宽为基准，让固定布局收到纯长度列宽。 */
+  .battle-matrix > colgroup {
+    --battle-filled-weight: 1.7;
+    --battle-total-weight: calc(var(--battle-slot-count) + (var(--battle-filled-weight) - 1) * var(--battle-filled-count));
+    --battle-slot-unit: calc((100cqw - var(--battle-first-column) - var(--battle-remark-width, 0px)) / var(--battle-total-weight));
+  }
+  .battle-leading-column { width: var(--battle-first-column); }
+  .battle-remark-column { width: var(--battle-remark-width); }
+  .battle-slot-column { width: var(--battle-slot-unit); }
+  .battle-slot-column.is-filled-slot { width: calc(var(--battle-slot-unit) * var(--battle-filled-weight)); }
+  .battle-matrix thead th.is-empty-slot { padding-inline: 0; }
+  .battle-tool .battle-matrix th.is-empty-slot :is(.battle-member-button, .battle-record-identity) {
+    flex-direction: column;
+    gap: 4px;
+    width: calc(100% - 16px);
+    height: 70px;
+    margin-inline: 8px;
+    border: 1px dashed var(--line);
+    border-radius: 6px;
+    color: var(--ink-60);
+    text-align: center;
+  }
+  .battle-matrix th.is-empty-slot :is(.battle-slot-art, .battle-member-button small, .battle-record-identity img) { display: none; }
+  .battle-matrix th.is-empty-slot strong { font-size: 13px; font-weight: 500; }
+  .battle-slot-plus { flex-shrink: 0; color: var(--battle-accent); }
+  .battle-tool .battle-matrix tbody tr > td.is-empty-slot { background: color-mix(in srgb, var(--cream) 80%, var(--surface)); }
+  .battle-tool .battle-matrix td.is-empty-slot input::placeholder { color: transparent; }
+  .battle-matrix td.is-empty-slot :is(.battle-cell-placeholder, .battle-empty-value) { visibility: hidden; }
+  .battle-tool .battle-record-identity { gap: 10px; }
+  .battle-record-identity img { flex-shrink: 0; width: 54px; height: 70px; }
+  .battle-record-identity strong { min-width: 0; font-size: 14px; }
+  .battle-action-matrix thead th:last-child { font-weight: 600; font-size: 13px; text-align: center; }
+  .battle-action-matrix thead th:first-child { font-weight: 600; }
+  .battle-recorder > .battle-round-toolbar { gap: 16px; margin-top: 12px; }
+  .battle-tool .battle-recorder > .battle-round-toolbar > button { height: var(--control-h); padding-block: 0; }
+  .battle-round-symbols { color: var(--ink-60); font-size: 12px; }
+  .battle-round-symbols > span { white-space: nowrap; }
+  .battle-round-symbols b { color: var(--ink); font-weight: 500; }
+
   /* 当前回合与动作行共用外框，备注格跨到最后一条动作行。 */
   .battle-action-matrix tbody tr.battle-row-current > :is(th, td) { border-top: 2px solid var(--battle-accent); border-bottom: 0; }
   .battle-action-matrix tbody tr.battle-action-input-row > td { padding: 2px 0; border-bottom: 0; background: var(--battle-selection); }
@@ -366,6 +485,27 @@
   .battle-inline-footer > .battle-sequence-tools { margin-top: 0; }
 }
 
+@media (min-width: 1200px) {
+  .battle-common-note { order: 1; margin-top: 20px; margin-bottom: 0; }
+}
+
+@media (min-width: 768px) and (hover: hover) {
+  .battle-tool .battle-title-field > input[type=text]:hover { border-color: var(--battle-accent); }
+  .battle-tool .battle-matrix th.is-empty-slot :is(.battle-member-button, .battle-record-identity):hover {
+    border-color: var(--battle-accent);
+    background: var(--battle-selection);
+  }
+  .battle-tool .battle-team-matrix td:not(.is-empty-slot) input::placeholder { color: transparent; }
+  .battle-tool .battle-team-matrix td:not(.is-empty-slot):hover input::placeholder,
+  .battle-tool .battle-team-matrix td:not(.is-empty-slot) input:focus::placeholder { color: var(--ink-60); opacity: 1; }
+  .battle-team-matrix td:not(.is-empty-slot) .battle-cell-placeholder { visibility: hidden; }
+  .battle-team-matrix td:not(.is-empty-slot) .battle-cell-button:is(:hover, :focus-visible) .battle-cell-placeholder { visibility: visible; }
+  .battle-team-matrix .battle-cell-button > svg { opacity: 0; }
+  .battle-team-matrix .battle-cell-button:is(:hover, :focus-visible) > svg { opacity: 1; }
+  .battle-action-matrix tr:not(.battle-row-current) > td:not(.is-empty-slot, .is-target-cell)
+    > .battle-cell-button:not(:hover, :focus-visible) > .battle-cell-empty { visibility: hidden; }
+}
+
 .battle-external-round {
   display: grid;
   gap: 10px;
@@ -386,15 +526,37 @@
 .battle-external-round .battle-step-tools { flex-wrap: wrap; }
 
 @media (min-width: 768px) and (max-width: 1199px) {
-  .battle-document { display: flex; flex-direction: column; }
+  .page-battle-images .battle-tool .compact-tool-header { padding-block: 8px; }
+  .page-battle-images .compact-tool-header .compact-tool-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'account actions';
+    gap: 12px;
+  }
+  .page-battle-images .compact-tool-header .compact-tool-heading { position: absolute; }
+  .page-battle-images .compact-tool-header .compact-tool-heading h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .page-battle-images .compact-tool-header .compact-tool-actions { flex-wrap: nowrap; white-space: nowrap; }
+  .battle-header-account > .data-account-context-bar.is-compact { min-width: 0; max-width: 100%; }
+  .battle-header-account .account-switcher { min-width: 0; max-width: 100%; }
+  .page-battle-images .battle-header-account .account-name { max-width: 9em; }
+  .battle-draft-current { max-width: 9em; }
   .battle-meta { order: 1; margin-top: 20px; padding-top: 0; }
   .battle-common-note { order: 1; margin-bottom: 0; }
-  .battle-local-note { order: 2; }
-  .battle-team-matrix, .battle-action-matrix { min-width: 0; }
+  .battle-action-matrix { --battle-remark-width: 120px; }
   .battle-table-scroll.has-extended-team { --team-label-width: 88px; --team-slot-width: 136px; }
   .battle-tool .battle-team-matrix .battle-member-button { flex-direction: column; gap: 6px; text-align: center; }
+  .battle-tool .battle-team-matrix th.is-empty-slot .battle-member-button { height: 98px; gap: 4px; }
+  .battle-tool .battle-record-identity { flex-direction: column; gap: 6px; }
   .battle-team-matrix input:not([type=checkbox]):not([type=radio]) { min-height: var(--control-h); font-weight: 400; }
-  .battle-action-matrix thead th:last-child { width: clamp(120px, 20%, 180px); }
+  .battle-action-matrix thead th:last-child { width: var(--battle-remark-width); }
   .battle-tool .battle-action-input-row .battle-record-action { min-height: var(--control-h); white-space: normal; overflow-wrap: anywhere; }
 }
 

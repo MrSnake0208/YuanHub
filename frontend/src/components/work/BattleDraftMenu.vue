@@ -2,6 +2,7 @@
   <div class="battle-draft-tools">
     <template v-if="cloudCaption">
       <p v-if="!mobile" class="battle-draft-caption">{{ cloudCaption }}</p>
+      <p v-if="!mobile" class="battle-draft-caption">仅本人可见，换设备登录同一账号即可继续编辑；图片不会自动上传。</p>
       <ul class="battle-draft-list" aria-label="云草稿">
         <li v-for="item in drafts" :key="item.id" :class="{ 'is-current': item.id === currentId }">
           <button type="button" class="battle-draft-open" :aria-current="item.id === currentId ? 'true' : undefined" :disabled="busy" @click="emit('open', item.id)">
@@ -19,6 +20,10 @@
       <button type="button" :disabled="importDisabled" @click="emit('import')">{{ cloudCaption ? '导入为新草稿' : '导入草稿' }}</button>
       <button type="button" :disabled="busy" @click="emit('export')">导出草稿</button>
     </div>
+    <template v-if="!mobile">
+      <hr>
+      <button type="button" class="battle-draft-clear" :disabled="clearDisabled" @click="emit('clear', $event)"><Eraser :size="16" aria-hidden="true" />清空当前草稿</button>
+    </template>
     <template v-if="roster">
       <hr>
       <div class="battle-draft-roster">
@@ -30,7 +35,7 @@
 </template>
 
 <script setup>
-import { Check, Plus, Trash2 } from '@lucide/vue'
+import { Check, Eraser, Plus, Trash2 } from '@lucide/vue'
 
 defineProps({
   cloudCaption: String,
@@ -39,9 +44,10 @@ defineProps({
   busy: Boolean,
   createDisabled: Boolean,
   importDisabled: Boolean,
+  clearDisabled: Boolean,
   fullTitle: String,
   roster: Object,
   mobile: Boolean,
 })
-const emit = defineEmits(['open', 'remove', 'create', 'import', 'export', 'readAccount'])
+const emit = defineEmits(['open', 'remove', 'create', 'import', 'export', 'clear', 'readAccount'])
 </script>
