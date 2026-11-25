@@ -1,12 +1,20 @@
+import { OFFICIAL_AFFAIRS_CHANNEL } from './officialAffairsRewards.js'
+
 export const DRAW_TICKETS = [
   { id: 'fuchuan', name: '符传' },
   { id: 'tianjifuchuan', name: '天机符传' }
 ]
+const RESOURCE_NAMES = { baijinbi: '白金币', zhuyu: '茱萸', jizhi: '鸡炙' }
 const MAX = 2147483647
+
+export function drawResourceName(id) {
+  return RESOURCE_NAMES[id] || DRAW_TICKETS.find(ticket => ticket.id === id)?.name
+}
 
 export function drawResourceChanges({ action, ticketId, quantity, channel }) {
   if (!DRAW_TICKETS.some(ticket => ticket.id === ticketId) &&
     !(ticketId === 'baijinbi' && action === 'use') &&
+    !(ticketId === 'jizhi' && action === 'use' && ['use', OFFICIAL_AFFAIRS_CHANNEL].includes(channel)) &&
     !(ticketId === 'zhuyu' && action === 'exchange' && channel === 'standard')) throw new Error('请选择适用于该操作的资源')
   if (!/^[1-9]\d*$/.test(String(quantity)) || !Number.isSafeInteger(Number(quantity)) || Number(quantity) > MAX) throw new Error('数量须为有效正整数')
   const count = Number(quantity)
@@ -23,7 +31,7 @@ export function drawResourceChanges({ action, ticketId, quantity, channel }) {
     if (!channel.trim() || channel.length > 64 || channel.includes('派遣')) throw new Error('请填写有效的奖励来源')
     return [{ id: ticketId, count }]
   }
-  if (action === 'use' && channel === 'use') return [{ id: ticketId, count: -count }]
+  if (action === 'use' && (ticketId === 'jizhi' || channel === 'use')) return [{ id: ticketId, count: -count }]
   if (action !== 'exchange' || !['standard', 'monthly-shop'].includes(channel)) throw new Error('请选择有效的操作与渠道')
   if (channel === 'monthly-shop' && (ticketId !== 'fuchuan' || count % 10 !== 0)) throw new Error('月卡商店每份兑换10张普通符传')
   const cost = channel === 'monthly-shop' ? count / 10 * 1600 : count * 200
@@ -34,7 +42,7 @@ export function drawResourceChanges({ action, ticketId, quantity, channel }) {
 export function drawResourcePreview(draft, balances) {
   return drawResourceChanges(draft).map(change => {
     const balance = balances?.[change.id]
-    const name = change.id === 'baijinbi' ? '白金币' : change.id === 'zhuyu' ? '茱萸' : DRAW_TICKETS.find(ticket => ticket.id === change.id).name
+    const name = drawResourceName(change.id)
     if (!Number.isInteger(balance) || balance < 0) throw new Error(`请先盘点${name}库存`)
     const after = balance + change.count
     if (after < 0) throw new Error(`${name}库存不足（当前 ${balance.toLocaleString()}，需要 ${Math.abs(change.count).toLocaleString()}），请减少数量`)

@@ -334,10 +334,6 @@ fieldset { margin: 0; padding: 0; min-width: 0; }
 .compact-manual .dialog-header-meta { margin-inline-start: auto; }
 .compact-manual :deep(.ledger-input) { min-width: 0; padding: 20px 24px 24px; }
 
-@media (min-width: 1200px) {
-  .compact-manual .channel-choices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
-
 @container (min-width: 920px) {
   .compact-manual:not(.is-short-viewport) .reward-dialog-scroll {
     display: flex;

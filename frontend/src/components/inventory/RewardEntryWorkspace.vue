@@ -186,21 +186,21 @@
             </div>
           </component>
           <h4 v-if="ledgerMode" class="ledger-step reward-step"><span aria-hidden="true">2</span>获得了什么</h4>
-          <div v-if="manual.channel === '历练'" class="training-mode-section">
-            <div class="shortcut-options" role="group" aria-label="历练填写方式">
-              <button type="button" class="outline-button" :aria-pressed="trainingByRuns" :disabled="!!trainingUnavailable" @click="changeTrainingMode('runs')">按次数填写</button>
+          <div v-if="manual.channel === '历练' || officialAffairs" class="training-mode-section">
+            <div class="shortcut-options" role="group" :aria-label="`${currentChannelLabel}填写方式`">
+              <button type="button" class="outline-button" :aria-pressed="trainingByRuns" :disabled="!!trainingUnavailable" @click="changeTrainingMode('runs')">{{ trainingRunsLabel }}</button>
               <button type="button" class="outline-button" :aria-pressed="!trainingByRuns" @click="changeTrainingMode('materials')">按材料填写</button>
             </div>
             <p v-if="trainingUnavailable" class="shortcut-note">{{ trainingUnavailable }}</p>
             <div v-if="manual.training.replacePrompt" class="training-replace" role="group" aria-label="确认替换材料草稿">
-              <p>切回按次数填写将替换当前材料草稿，手工修改及额外奖励不会保留。</p>
-              <button type="button" class="outline-button" @click="changeTrainingMode('runs', true)">替换并按次数填写</button>
+              <p>切回{{ trainingRunsLabel }}将替换当前材料草稿，手工修改及额外奖励不会保留。</p>
+              <button type="button" class="outline-button" @click="changeTrainingMode('runs', true)">替换并{{ trainingRunsLabel }}</button>
               <button type="button" class="outline-button" @click="manual.training.replacePrompt = false">保留按材料填写</button>
             </div>
           </div>
-            <section v-if="trainingByRuns" class="reward-picker training-picker" aria-label="按完成次数计算历练奖励">
-              <div class="training-toolbar"><h4>历练奖励</h4>
-                <details v-if="!experienceTraining" class="training-level-settings">
+            <section v-if="trainingByRuns" class="reward-picker training-picker" :aria-label="`按完成次数计算${currentChannelLabel}奖励`">
+              <div class="training-toolbar"><h4>{{ currentChannelLabel }}奖励</h4>
+                <details v-if="!officialAffairs && !experienceTraining" class="training-level-settings">
                   <summary>常用关卡<ChevronDown :size="13" aria-hidden="true" /></summary>
                   <div class="training-settings-panel">
                   <p id="training-level-help" class="shortcut-note">至少选择一关。三种修为历练共用此设置，按游戏账号和游戏保存在当前浏览器；取消常用不影响已填关卡。</p>
@@ -211,28 +211,28 @@
                   </div>
                 </details>
               </div>
-              <div class="training-selection" aria-label="历练录入区">
-                <div id="training-group" class="training-group-options" role="group" aria-label="历练类型" tabindex="-1" :aria-invalid="!!error && trainingInputError.field === 'group'" :aria-describedby="error && trainingInputError.field === 'group' ? 'training-error' : undefined">
-                  <button v-for="group in TRAINING_REWARD_GROUPS" :key="group.id" type="button" class="outline-button" :aria-pressed="manual.training.draft.groupId === group.id" @click="changeTrainingGroup(group.id)">{{ group.name }}</button>
+              <div class="training-selection" :aria-label="`${currentChannelLabel}录入区`">
+                <div id="training-group" class="training-group-options" :class="{ 'official-affairs-groups': officialAffairs }" role="group" :aria-label="officialAffairs ? '公务类型' : '历练类型'" tabindex="-1" :aria-invalid="!!error && trainingInputError.field === 'group'" :aria-describedby="error && trainingInputError.field === 'group' ? 'training-error' : undefined">
+                  <button v-for="group in trainingGroups" :key="group.id" type="button" class="outline-button" :aria-pressed="manual.training.draft.groupId === group.id" @click="changeTrainingGroup(group.id)">{{ group.name }}</button>
                 </div>
                 <p v-if="error && trainingInputError.field === 'group'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</p>
-                <div class="training-fields">
-                  <label for="training-level">{{ experienceTraining ? '档位' : '关卡' }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">{{ experienceTraining ? '请选择档位' : '请选择关卡' }}</option><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}{{ !experienceTraining && !showAllTrainingLevels && !commonTrainingLevels.includes(level) ? '（当前选择）' : '' }}</option></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
+                <div class="training-fields" :class="{ 'official-affairs-fields': officialAffairs }">
+                  <label for="training-level">{{ trainingLevelLabel }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">请选择{{ trainingLevelLabel }}</option><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}{{ !officialAffairs && !experienceTraining && !showAllTrainingLevels && !commonTrainingLevels.includes(level) ? '（当前选择）' : '' }}</option></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
                   <label for="training-runs">完成次数<span class="training-stepper"><button type="button" class="outline-button" aria-label="减少完成次数" :disabled="!canAdjustTrainingRuns(-1)" @click="adjustTrainingRuns(-1)">−</button><input id="training-runs" v-model="manual.training.draft.runs" type="text" inputmode="numeric" :aria-invalid="!!error && trainingInputError.field === 'runs'" :aria-describedby="error && trainingInputError.field === 'runs' ? 'training-error training-note' : 'training-note'" @input="changeTrainingDraft" /><button type="button" class="outline-button" aria-label="增加完成次数" :disabled="!canAdjustTrainingRuns(1)" @click="adjustTrainingRuns(1)">+</button></span><span v-if="error && trainingInputError.field === 'runs'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
                 </div>
                 <p v-if="trainingInputError.field === 'catalog' || trainingInputError.field === 'game'" class="row-error">{{ trainingInputError.error }}</p>
                 <div v-if="trainingDraftResult.entries.length" class="training-draft-rewards" aria-label="本条预计获得"><span v-for="entry in trainingDraftResult.entries" :key="entry.id" class="training-reward-chip"><span class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="24" height="24" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }} <strong>+{{ entry.count }}</strong></span></span></div>
                 <div class="training-entry-actions"><button v-if="manual.training.editingKey != null || manual.training.dirty" type="button" class="text-button" @click="cancelTrainingEdit">{{ manual.training.editingKey == null ? '清除本条' : '取消修改' }}</button><button type="button" class="outline-button add-training" :disabled="!trainingPending" @click="addTrainingSelection"><Plus v-if="manual.training.editingKey == null" :size="14" aria-hidden="true" />{{ manual.training.editingKey == null ? '加入本次记录' : '保存修改' }}</button></div>
-                <p class="shortcut-note">{{ trainingPending ? '当前输入会参与预览，加入相同关卡将合并次数。' : '已加入清单，修改后可继续添加。' }}</p>
+                <p class="shortcut-note">{{ trainingPending ? `当前输入会参与预览，加入相同${officialAffairs ? '档位' : '关卡'}将合并次数。` : '已加入清单，修改后可继续添加。' }}</p>
               </div>
               <p v-if="manual.training.notice" class="shortcut-note" role="status">{{ manual.training.notice }}</p>
-              <div class="training-records" aria-label="本次历练记录">
+              <div class="training-records" :aria-label="`本次${currentChannelLabel}记录`">
                 <h4>已加入清单 <small>{{ manual.training.selections.length }} 条</small></h4>
                 <ul v-if="manual.training.selections.length"><li v-for="selection in manual.training.selections" :key="selection.key"><span><b>{{ trainingSelectionLabel(selection) }}</b><small>{{ selection.runs }} 次{{ manual.training.editingKey === selection.key ? ' · 正在编辑' : '' }}</small></span><div><button type="button" class="text-button" :aria-label="'编辑' + trainingSelectionLabel(selection)" @click="editTrainingSelection(selection)">编辑</button><button type="button" class="text-button" :aria-label="'删除' + trainingSelectionLabel(selection)" @click="removeTrainingSelection(selection.key)">删除</button></div></li></ul>
               </div>
               <button v-if="trainingCalculation.field === 'catalog'" type="button" class="outline-button" @click="loadCatalog">重新加载奖励目录</button>
-              <p v-if="trainingLevelNotice && !experienceTraining" class="shortcut-note" role="status">{{ trainingLevelNotice }}</p>
-              <details class="training-help"><summary><span>仅计算必得材料</span><span>掉落说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">修为历练第 1、2 关各一种材料，其余各两种；经验历练新手档仅兵书残卷，其余档位计算兵书残卷与兵书全卷。额外掉落请按实际结果补录。次数可以超过 6。多条记录共用上方发生时间，不同发生时间请分别录入；确认补录后才入账。</p></details>
+              <p v-if="trainingLevelNotice && !officialAffairs && !experienceTraining" class="shortcut-note" role="status">{{ trainingLevelNotice }}</p>
+              <details v-if="!officialAffairs" class="training-help"><summary><span>仅计算必得材料</span><span>掉落说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">修为历练第 1、2 关各一种材料，其余各两种；经验历练新手档仅兵书残卷，其余档位计算兵书残卷与兵书全卷。额外掉落请按实际结果补录。次数可以超过 6。多条记录共用上方发生时间，不同发生时间请分别录入；确认补录后才入账。</p></details>
             </section>
             <section v-else-if="!dailyMode" class="reward-picker" aria-label="选择奖励">
               <div v-if="!ledgerMode" class="picker-heading"><h4>{{ manual.entityType === 'agent' ? '选择密探心纸' : '选择奖励道具' }}</h4><span v-if="!compact">{{ manual.presets.length ? '日常来源在本次入账中调整；其他奖励请选择普通补录' : '点击图标增加，选中后从左下角减少' }}</span></div>
@@ -257,6 +257,14 @@
               <p v-if="!visibleOptions.length" class="empty-search">{{ manual.entityType === 'agent' ? '没有匹配的密探。' : '没有匹配的奖励。' }}</p>
               <p class="picker-caption">{{ entryOptions.length }} {{ manual.entityType === 'agent' ? '位密探可选' : '种道具可选' }}<span v-if="search || rarity || agentProf"> · 当前显示 {{ visibleOptions.length }} 项</span></p>
             </section>
+            <template v-if="officialAffairs">
+              <details class="training-help"><summary><span>仅记录库存内道具</span><span>公务奖励说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">五铢钱、建筑材料箱、功绩筹不计入库存。决策事件选择「声东击西」只获得五铢钱，无需记录。实际奖励有出入时，可以切换到「按材料填写」。</p></details>
+              <label class="whitecoin-purpose official-cost-field">同时消耗鸡炙（个）<input v-model="manual.jizhiQuantity" type="text" inputmode="numeric" placeholder="选填" :disabled="!!officialUse" :aria-invalid="!!officialCostError || undefined" :aria-describedby="officialCostStatusId" @input="clearPreview" /></label>
+              <p :id="officialCostStatusId" class="shortcut-note" role="status">
+                {{ officialUse?.completed ? '鸡炙已扣减' : officialStockLoading ? '正在读取鸡炙库存…' : officialStockError || (Number.isInteger(officialStock?.balances?.jizhi) ? `当前鸡炙库存 ${officialStock.balances.jizhi.toLocaleString()} 个` : '尚未盘点鸡炙库存，可只记录公务奖励。') }}
+                <button v-if="officialStockError && !officialUse" type="button" class="text-button" @click="loadOfficialStock">重新读取</button>
+              </p>
+            </template>
 
             </component>
             <div v-if="ledgerMode" ref="ledgerFeedback"></div>
@@ -276,7 +284,7 @@
                     <button ref="ledgerTimeButton" type="button" :aria-pressed="!ledgerBackfillSelected" @click="ledgerBackfillSelected && restoreLedgerNow()">现在</button>
                     <button type="button" :aria-pressed="ledgerBackfillSelected" :aria-expanded="editingLedgerTime" :aria-controls="ledgerTimeId" @click="editingLedgerTime = true">补录过去时间</button>
                   </div>
-                  <p v-if="!editingLedgerTime || !ledgerTime.isNow" class="ledger-time-summary">{{ ledgerTime.label }}</p>
+                  <p v-if="!editingLedgerTime || !ledgerTime.isNow" class="ledger-time-summary">{{ officialAffairs && !ledgerBackfillSelected ? '按保存时间记录' : ledgerTime.label }}</p>
                   <div v-show="editingLedgerTime" :id="ledgerTimeId" class="ledger-time-editor">
                     <RewardDateTimePicker v-if="editingLedgerTime" v-model:date="manual.date" v-model:clock="manual.clock" inline :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
                   </div>
@@ -285,8 +293,10 @@
               </template>
               <div v-if="!compact || dailyMode" class="receipt-heading"><span class="eyebrow">本次入账</span><span class="receipt-mark" aria-hidden="true"><ScrollText :size="20" /></span><h4>奖励清单</h4></div>
               <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length" type="button" class="text-button" @click="clearBasket">清空</button></div>
-              <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? '请选择历练类型、关卡和次数' : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? '从左侧选取本次奖励' : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
+              <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? '从左侧选取本次奖励' : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
               <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc({ id: entry.itemId || entry.id, entity_type: entry.entity_type || 'item' })" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
+              <p v-if="officialCostRow" class="shortcut-note" role="status">{{ officialUse?.completed ? '已同时扣减' : '同时扣减' }}：鸡炙 −{{ Math.abs(officialCostRow.count).toLocaleString() }}（{{ officialCostRow.before.toLocaleString() }} → {{ officialCostRow.after.toLocaleString() }}）</p>
+              <p v-if="officialCostError" class="row-error" role="status">{{ officialCostError }}</p>
               <p v-if="manual.presets.length" class="shortcut-note">合计 {{ dailyRewardTotal }}，分别保存 {{ manual.presets.length }} 条来源流水。</p>
               <button v-if="!compact || dailyMode" type="submit" class="primary-button preview-button" :disabled="(!trainingByRuns && !basketEntries.length) || (dailyMode && (dailyLoading || !!dailyStatusError))"><span>{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : dailyMode ? '一键记录' : previewed ? '更新预览' : '预览本次流水' }}</span><ArrowRight :size="16" aria-hidden="true" /></button>
               </component>
@@ -348,7 +358,19 @@
         </li></ul>
         <div v-if="!result" class="confirm-bar"><p><ShieldCheck :size="16" aria-hidden="true" /><span>{{ pendingDocument ? '本次内容已锁定，请原样重试确认结果。' : dispatchAnnotation ? '请核对实际领取时间、全部碎片和体力；本次只补记报告。' : selectedRecords.some(record => record.snapshot_scope === 'full') ? '完整快照会按原始时间重设该类库存，未列出的条目归零；请核对账号、时间和数量。' : selectedRecords.some(record => record.record_type === 'stock_snapshot') ? '快照按原始时间更新列出项目的库存总量，零值也会更新；请核对账号、时间和数量。' : '请核对发生时间与奖励内容，再确认入账。' }}</span></p><button v-if="!ledgerMode" type="button" class="primary-button submit-button" :disabled="confirmationDisabled" @click="submit"><Check :size="16" aria-hidden="true" />{{ confirmationLabel }}</button></div>
       </div>
-      <div v-if="result && operation === 'gain'" ref="resultBox" class="result" role="status" tabindex="-1"><CircleCheck :size="23" aria-hidden="true" /><div><h4>{{ annotationResult ? '已补记报告，库存数量未增加' : result.accepted === 0 && result.duplicates > 0 ? '记录已存在，未重复补录' : mode === 'report' ? '报告已补传' : '奖励已入簿' }}</h4><p v-if="dailyMode">本次提交：{{ dailyRewardTotal }}。仅历史部分不会增加库存。</p><p v-if="mode === 'manual' && !dailyMode && !manual.presets.length && selectedRecords.length === 2">已保存 2 条流水，可在操作历史中分别查看或撤销。</p><p v-if="compact">{{ result.history_only || result.superseded ? '已保存到最近记录，已计入当前数量的部分不会重复增加。' : '已保存，可在最近记录中查看或撤销。' }}</p><p v-else>接受 {{ result.accepted }} 条 · 重复 {{ result.duplicates }} 条 · 仅历史 {{ result.history_only }} 条 · 已归档 {{ result.superseded }} 条</p><ul v-if="result.warnings?.length"><li v-for="(warning, index) in result.warnings" :key="index">{{ warningText(warning) }}</li></ul></div><button type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button></div>
+      <div v-if="result && operation === 'gain'" ref="resultBox" class="result" role="status" tabindex="-1">
+        <CircleCheck :size="23" aria-hidden="true" />
+        <div>
+          <h4>{{ annotationResult ? '已补记报告，库存数量未增加' : result.accepted === 0 && result.duplicates > 0 ? '记录已存在，未重复补录' : mode === 'report' ? '报告已补传' : officialAffairs ? '公务奖励已入簿' : '奖励已入簿' }}</h4>
+          <p v-if="officialUse?.completed">已扣减鸡炙 {{ officialUse.body.quantity.toLocaleString() }} 个（{{ officialUse.row.before.toLocaleString() }} → {{ officialUse.row.after.toLocaleString() }}）。</p>
+          <p v-if="dailyMode">本次提交：{{ dailyRewardTotal }}。仅历史部分不会增加库存。</p>
+          <p v-if="mode === 'manual' && !dailyMode && !manual.presets.length && selectedRecords.length === 2">已保存 2 条流水，可在操作历史中分别查看或撤销。</p>
+          <p v-if="compact">{{ result.history_only || result.superseded ? '已保存到最近记录，已计入当前数量的部分不会重复增加。' : '已保存，可在最近记录中查看或撤销。' }}</p>
+          <p v-else>接受 {{ result.accepted }} 条 · 重复 {{ result.duplicates }} 条 · 仅历史 {{ result.history_only }} 条 · 已归档 {{ result.superseded }} 条</p>
+          <ul v-if="result.warnings?.length"><li v-for="(warning, index) in result.warnings" :key="index">{{ warningText(warning) }}</li></ul>
+        </div>
+        <button type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
+      </div>
       </Teleport>
               <footer v-if="mode === 'report' || (operation === 'gain' && (!compact || dailyMode))" class="panel-footnote"><Info :size="13" aria-hidden="true" />{{ mode === 'report' ? '奖励记录统计获得量，盘点记录保存库存总量。导入保留原记录时间，同一条记录不会重复导入。' : '历史奖励会补齐获得量；已被较新库存快照覆盖的部分，不重复增加库存。' }}</footer>
             </div>
@@ -372,8 +394,9 @@ import { serverToday } from '../../data/activityCalendar.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
-import { Plus, Minus, Upload, X, Check, BookOpen, ScrollText, Bird, Flower2, Pencil, Search, Flame, PackageOpen, ArrowRight, ArrowUpRight, FileCheck2, ClipboardPaste, ChevronDown, CircleAlert, CircleCheck, ShieldCheck, Info, History } from '@lucide/vue'
+import { Plus, Minus, Upload, X, Check, BookOpen, ScrollText, Bird, Flower2, Pencil, Search, Flame, PackageOpen, ArrowRight, ArrowUpRight, FileCheck2, ClipboardPaste, ChevronDown, CircleAlert, CircleCheck, ShieldCheck, Info, History, ListChecks } from '@lucide/vue'
 import { getCurrent, importInventory, listRecords, previewRewardAnnotations, annotateRewards } from '../../api/inventory.js'
+import { getDrawResources, recordDrawResources } from '../../api/drawResources.js'
 import { auth } from '../../store/auth.js'
 import { getRewardCatalog } from '../../api/rewardCatalog.js'
 import { getTrainingWorkspace, putTrainingWorkspace } from '../../api/operatorPlanner.js'
@@ -385,6 +408,8 @@ import { REWARD_CHANNELS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRew
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { TRAINING_REWARD_GROUPS, TRAINING_REWARD_LEVELS, DEFAULT_TRAINING_REWARD_LEVELS, calculateTrainingRewards, calculateTrainingRewardBatch, trainingRewardUnavailableReason } from '../../data/inventory/trainingRewards.js'
+import { OFFICIAL_AFFAIRS_CHANNEL, OFFICIAL_AFFAIRS_GROUPS, calculateOfficialAffairsRewards, calculateOfficialAffairsRewardBatch, officialAffairsStageLabel, officialAffairsUnavailableReason } from '../../data/inventory/officialAffairsRewards.js'
+import { drawBackfillCutoff, drawResourcePreview } from '../../data/inventory/drawResources.js'
 import { businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import { getMailboxDailyStatus } from '../../api/mailboxReserve.js'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
@@ -519,6 +544,7 @@ const dragActive = ref(false)
 const rows = ref([])
 const previewed = ref(false)
 const pendingDocument = ref(null)
+const officialUse = ref(null)
 const annotationPreview = ref(null)
 const annotationDocument = ref(null)
 const pendingAnnotationRevision = ref(null)
@@ -536,6 +562,7 @@ const closeLockMessage = computed(() => {
   if (props.resourceBusy) return '正在保存使用或兑换，请先确认结果。'
   if (checkingBaseline.value) return '正在核对奖励库存盘点，请等待完成。'
   if (busy.value) return '正在提交本次入账，请等待完成后再关闭工作台。'
+  if (pendingDocument.value && officialUse.value?.completed) return '鸡炙已扣减，请原样重试公务奖励入账后再关闭。'
   if (pendingDocument.value) return '上次提交结果未确认，请先原样重试；为避免重复入账，当前工作台暂不能关闭。'
   return ''
 })
@@ -548,9 +575,9 @@ const dispatchPurposeDescription = computed(() => {
   return showDispatchPurposeHelp.value ? 'dispatch-purpose-help' : undefined
 })
 const ledgerConfirmation = computed(() => previewed.value && !result.value && (dispatchAnnotation.value || !!pendingDocument.value && !busy.value))
-const confirmationDisabled = computed(() => busy.value || props.disabled || !selectedRecords.value.length || selectedRecords.value.length > 1000)
-const confirmationLabel = computed(() => busy.value ? '正在提交…' : pendingDocument.value ? '原样重试补录' : `${mode.value === 'report' ? '确认补传' : '确认补录'} ${selectedRecords.value.length} 条`)
-const channelIcons = { bird: Bird, flower: Flower2, scroll: ScrollText, book: BookOpen, pencil: Pencil }
+const confirmationDisabled = computed(() => busy.value || (props.disabled && !officialUse.value) || !selectedRecords.value.length || selectedRecords.value.length > 1000)
+const confirmationLabel = computed(() => busy.value ? '正在提交…' : pendingDocument.value ? (officialUse.value ? '原样重试' : '原样重试补录') : `${mode.value === 'report' ? '确认补传' : '确认补录'} ${selectedRecords.value.length} 条`)
+const channelIcons = { bird: Bird, flower: Flower2, scroll: ScrollText, book: BookOpen, clipboard: ListChecks, pencil: Pencil }
 const qualities = [{ id: 0, label: '全部' }, { id: 5, label: '金' }, { id: 4, label: '紫' }, { id: 3, label: '蓝' }]
 let fileReadSeq = 0
 let disposed = false
@@ -558,11 +585,42 @@ let trainingSelectionKey = 0
 function freshManual() {
   const date = new Date()
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString()
-  return { date: local.slice(0, 10), clock: local.slice(11, 19), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: '', entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining() }
+  return { date: local.slice(0, 10), clock: local.slice(11, 19), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: '', entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
 }
 function freshTrainingSelection() { return { key: ++trainingSelectionKey, groupId: '', level: '', runs: '1' } }
-function freshTraining() { return { mode: trainingRewardUnavailableReason(props.game) ? 'materials' : 'runs', selections: [], draft: freshTrainingSelection(), dirty: false, editingKey: null, notice: '', replacePrompt: false } }
+function freshTraining(channel = '历练') {
+  const unavailable = channel === OFFICIAL_AFFAIRS_CHANNEL ? officialAffairsUnavailableReason : trainingRewardUnavailableReason
+  return { mode: unavailable(props.game) ? 'materials' : 'runs', selections: [], draft: freshTrainingSelection(), dirty: false, editingKey: null, notice: '', replacePrompt: false }
+}
 const manual = ref(freshManual())
+const officialAffairs = computed(() => manual.value.channel === OFFICIAL_AFFAIRS_CHANNEL)
+const officialAffairsActive = computed(() => mode.value === 'manual' && !dailyMode.value && operation.value === 'gain' && officialAffairs.value)
+const officialCostStatusId = useId()
+const officialStock = ref(null)
+const officialStockLoading = ref(false)
+const officialStockError = ref('')
+let officialStockSeq = 0
+async function loadOfficialStock() {
+  const seq = ++officialStockSeq
+  const account = props.accountId, game = props.game, user = String(auth.userInfo?.id || '')
+  officialStock.value = null
+  officialStockError.value = ''
+  officialStockLoading.value = false
+  if (!officialAffairsActive.value || !account || !user) return
+  officialStockLoading.value = true
+  const current = () => !disposed && seq === officialStockSeq && officialAffairsActive.value && props.accountId === account && props.game === game && String(auth.userInfo?.id || '') === user
+  try {
+    const data = await getDrawResources(account, user)
+    if (!current()) return
+    if (data?.account_id !== account || data.game !== game || !Number.isSafeInteger(data.inventory_revision) || data.inventory_revision < 0) throw new Error('库存上下文不匹配')
+    officialStock.value = data
+  } catch {
+    if (current()) officialStockError.value = '鸡炙库存读取失败，可重试读取或只记录公务奖励。'
+  } finally {
+    if (current()) officialStockLoading.value = false
+  }
+}
+watch([officialAffairsActive, () => props.accountId, () => props.game, () => auth.userInfo?.id], loadOfficialStock)
 const ledgerTimeBaseline = ref({ date: manual.value.date, clock: manual.value.clock })
 const channelNotice = ref('')
 const rewardReceipt = ref(null)
@@ -577,6 +635,30 @@ const ledgerTime = computed(() => {
   return { label: `${Number(month)}月${Number(day)}日 ${clock.slice(0, 5)}`, isNow: timestamp === baseline }
 })
 const ledgerBackfillSelected = computed(() => editingLedgerTime.value || !ledgerTime.value.isNow)
+function validateOfficialCost() {
+  if (!officialAffairsActive.value || !manual.value.jizhiQuantity.trim()) return null
+  if (officialStockLoading.value) throw new Error('正在读取鸡炙库存，请稍后再保存。')
+  if (!officialStock.value) throw new Error(officialStockError.value || '请先读取鸡炙库存。')
+  const draft = { action: 'use', ticketId: 'jizhi', quantity: manual.value.jizhiQuantity, channel: OFFICIAL_AFFAIRS_CHANNEL }
+  const [row] = drawResourcePreview(draft, officialStock.value.balances)
+  let occurredAt
+  if (ledgerBackfillSelected.value) {
+    occurredAt = manualRewardTimestamp(manual.value.date, manual.value.clock)
+    const time = Date.parse(occurredAt)
+    const cutoff = drawBackfillCutoff(draft, officialStock.value.earliest_backfill_at)
+    if (time > Date.now()) throw new Error('鸡炙消耗时间不能晚于现在。')
+    if (cutoff === null) throw new Error('无法确定鸡炙补录范围，请重新读取库存。')
+    if (time <= cutoff) throw new Error('鸡炙消耗时间须晚于鸡炙最近一次盘点或变动。')
+  }
+  return { row, occurredAt }
+}
+const officialCostPreview = computed(() => {
+  if (officialUse.value) return { row: officialUse.value.row }
+  try { return validateOfficialCost() || {} }
+  catch (err) { return { error: err.message } }
+})
+const officialCostRow = computed(() => officialCostPreview.value.row)
+const officialCostError = computed(() => officialCostPreview.value.error)
 async function restoreLedgerNow() {
   Object.assign(manual.value, ledgerTimeBaseline.value)
   editingLedgerTime.value = false
@@ -587,6 +669,7 @@ async function restoreLedgerNow() {
 switchDraftBaseline = JSON.stringify(manual.value)
 function resetManual() {
   manual.value = freshManual(); monthlyTierTouched = false; channelNotice.value = ''
+  officialUse.value = null
   editingLedgerTime.value = false
   if (dailyMode.value) {
     manual.value.channel = '手动补录'
@@ -597,8 +680,11 @@ function resetManual() {
     switchDraftBaseline = JSON.stringify(manual.value)
   }
 }
-const trainingUnavailable = computed(() => trainingRewardUnavailableReason(props.game))
+const trainingUnavailable = computed(() => (officialAffairs.value ? officialAffairsUnavailableReason : trainingRewardUnavailableReason)(props.game))
+const trainingGroups = computed(() => officialAffairs.value ? OFFICIAL_AFFAIRS_GROUPS : TRAINING_REWARD_GROUPS)
+const trainingRunsLabel = computed(() => officialAffairs.value ? '按档位填写' : '按次数填写')
 const experienceTraining = computed(() => manual.value.training.draft.groupId === 'experience')
+const trainingLevelLabel = computed(() => officialAffairs.value || experienceTraining.value ? '档位' : '关卡')
 const commonTrainingLevels = ref([...DEFAULT_TRAINING_REWARD_LEVELS])
 const showAllTrainingLevels = ref(false)
 const trainingLevelNotice = ref('')
@@ -626,18 +712,24 @@ function changeCommonTrainingLevel(level, selected) {
   } catch (_) { trainingLevelNotice.value = '无法保存到当前浏览器，常用关卡仅在本次页面内生效。' }
 }
 function trainingLevelOptions(selectedLevel) {
+  if (officialAffairs.value) return trainingGroups.value.find(group => group.id === manual.value.training.draft.groupId)?.stages.map(stage => stage.level) || []
   if (experienceTraining.value) return TRAINING_REWARD_GROUPS.find(group => group.id === 'experience').stages.map(stage => stage.level)
   return TRAINING_REWARD_LEVELS.filter(level => showAllTrainingLevels.value || commonTrainingLevels.value.includes(level) || selectedLevel === level)
 }
 function trainingStageLabel(groupId, level) {
+  if (officialAffairs.value) {
+    const stage = trainingGroups.value.find(group => group.id === groupId)?.stages.find(stage => stage.level === level)
+    return stage ? officialAffairsStageLabel(stage) : ''
+  }
   if (groupId === 'experience') return TRAINING_REWARD_GROUPS.find(group => group.id === groupId).stages.find(stage => stage.level === level)?.name || ''
   return `第 ${level} 关`
 }
 loadTrainingLevelPreference()
-const trainingByRuns = computed(() => manual.value.channel === '历练' && manual.value.training.mode === 'runs')
+const trainingByRuns = computed(() => (manual.value.channel === '历练' || officialAffairs.value) && manual.value.training.mode === 'runs')
 const trainingPending = computed(() => manual.value.training.dirty || !manual.value.training.selections.length)
 const trainingDraftResult = computed(() => {
-  try { return calculateTrainingRewards({ game: props.game, ...manual.value.training.draft, entities: entities.value }) }
+  const calculate = officialAffairs.value ? calculateOfficialAffairsRewards : calculateTrainingRewards
+  try { return calculate({ game: props.game, ...manual.value.training.draft, entities: entities.value }) }
   catch (err) { return { entries: [], error: err.message, field: err.field } }
 })
 const trainingCalculation = computed(() => {
@@ -655,7 +747,8 @@ const trainingCalculation = computed(() => {
         selections.splice(editingIndex < 0 ? selections.length : editingIndex, 0, draft)
       }
     }
-    return { ...calculateTrainingRewardBatch({ game: props.game, selections, entities: entities.value }), selections }
+    const calculate = officialAffairs.value ? calculateOfficialAffairsRewardBatch : calculateTrainingRewardBatch
+    return { ...calculate({ game: props.game, selections, entities: entities.value }), selections }
   } catch (err) { return { entries: [], error: err.message, field: err.field } }
 })
 const trainingInputError = computed(() => trainingPending.value ? trainingCalculation.value : {})
@@ -831,6 +924,7 @@ const entryOptions = computed(() => rewardOptionsForChannel(manual.value.channel
 const visibleOptions = computed(() => entryOptions.value.filter(entity => (!rarity.value || entity.rarity === rarity.value) && (!agentProf.value || (Array.isArray(entity.prof) ? entity.prof.includes(agentProf.value) : entity.prof === agentProf.value)) && (!search.value.trim() || entity.name.includes(search.value.trim()) || entity.id.toLowerCase().includes(search.value.trim().toLowerCase()))))
 const requiresStamina = computed(() => manual.value.channel.includes('派遣') || (manual.value.channel === '手动补录' && manual.value.customChannel.trim().includes('派遣')))
 const manualBeforeLatestSnapshot = computed(() => {
+  if (officialAffairs.value && !ledgerBackfillSelected.value) return false
   if (!props.latestInventoryAt || !manual.value.date || !manual.value.clock) return false
   const selected = Date.parse(`${manual.value.date}T${manual.value.clock}`)
   const latest = Date.parse(props.latestInventoryAt)
@@ -1024,11 +1118,14 @@ function focusTrainingError() { document.getElementById(trainingErrorTarget.valu
 function changeTrainingDraft() { manual.value.training.dirty = true; manual.value.training.notice = ''; clearPreview() }
 function changeTrainingGroup(groupId) {
   const draft = manual.value.training.draft
-  if ((draft.groupId === 'experience') !== (groupId === 'experience')) draft.level = ''
+  if (officialAffairs.value && groupId !== draft.groupId) {
+    const stages = trainingGroups.value.find(group => group.id === groupId).stages
+    draft.level = stages.length === 1 ? stages[0].level : ''
+  } else if ((draft.groupId === 'experience') !== (groupId === 'experience')) draft.level = ''
   draft.groupId = groupId
   changeTrainingDraft()
 }
-function trainingSelectionLabel(selection) { return `${TRAINING_REWARD_GROUPS.find(group => group.id === selection.groupId)?.name || ''} · ${trainingStageLabel(selection.groupId, selection.level)}` }
+function trainingSelectionLabel(selection) { return `${trainingGroups.value.find(group => group.id === selection.groupId)?.name || ''} · ${trainingStageLabel(selection.groupId, selection.level)}` }
 function canAdjustTrainingRuns(delta) {
   const runs = manual.value.training.draft.runs
   const next = Number(runs) + delta
@@ -1048,7 +1145,7 @@ function addTrainingSelection() {
   if (trainingCalculation.value.error) { showError(trainingCalculation.value.error); return }
   const merged = training.selections.some(selection => selection.key !== training.editingKey && selection.groupId === training.draft.groupId && selection.level === training.draft.level)
   training.selections = trainingCalculation.value.selections
-  training.notice = merged ? '已合并相同关卡的次数，请核对本次记录。' : training.editingKey == null ? '已加入本次记录，尚未入账。' : '已保存修改，尚未入账。'
+  training.notice = merged ? `已合并相同${officialAffairs.value ? '档位' : '关卡'}的次数，请核对本次记录。` : training.editingKey == null ? '已加入本次记录，尚未入账。' : '已保存修改，尚未入账。'
   training.editingKey = null
   training.dirty = false
   training.draft = { ...freshTrainingSelection(), groupId: training.draft.groupId, level: training.draft.level }
@@ -1081,8 +1178,9 @@ async function removeTrainingSelection(key) {
 function changeChannel(channel) {
   if (channel === manual.value.channel || locked.value) return
   const previousCount = basketEntries.value.length
-  if (manual.value.channel === '历练') manual.value.entries = []
-  manual.value.training = freshTraining()
+  if (manual.value.channel === '历练' || officialAffairs.value) manual.value.entries = []
+  manual.value.training = freshTraining(channel)
+  manual.value.jizhiQuantity = ''
   manual.value.presets = []; manual.value.whiteCoinPurpose = ''
   manual.value.dispatchPurpose = 'income'
   manual.value.channel = channel
@@ -1141,7 +1239,7 @@ function removeReward(id, entityType = 'item') {
 }
 function clearBasket() {
   const trainingMode = manual.value.training.mode
-  manual.value.training = { ...freshTraining(), mode: trainingMode }
+  manual.value.training = { ...freshTraining(manual.value.channel), mode: trainingMode }
   manual.value.entries = []; manual.value.presets = []; manual.value.whiteCoinPurpose = ''; clearPreview()
 }
 async function previewManual() {
@@ -1153,8 +1251,9 @@ async function previewManual() {
   const draft = manual.value
   try {
     if (trainingByRuns.value && trainingCalculation.value.error) throw new TypeError(trainingCalculation.value.error)
+    validateOfficialCost()
     if (draft.presets.length && !['income', 'annotation'].includes(draft.whiteCoinPurpose)) throw new Error('请选择新增收入或补标已盘点收入')
-    const effectiveAt = manualRewardTimestamp(draft.date, draft.clock)
+    const effectiveAt = officialAffairsActive.value && !ledgerBackfillSelected.value ? new Date().toISOString() : manualRewardTimestamp(draft.date, draft.clock)
     const base = { record_type: 'reward_delta', entity_type: draft.entityType, effective_at: effectiveAt,
       ...(requiresStamina.value ? { stamina_cost: /^\d+$/.test(draft.stamina) ? Number(draft.stamina) : undefined } : {}) }
     const count = value => /^\d+$/.test(String(value)) ? Number(value) : NaN
@@ -1225,17 +1324,19 @@ function selectFailed() { rows.value.forEach(row => { row.selected = !row.error 
 function toggleDetails(key) { if (expandedRows.value.has(key)) expandedRows.value.delete(key); else expandedRows.value.add(key) }
 async function submit() {
   if (!pendingDocument.value && (dailyMode.value || manual.value.presets.some(entry => entry.id === 'monthly-card')) && (dailyLoading.value || dailyStatusError.value)) return
-  if (busy.value || checkingBaseline.value || props.disabled || !props.accountId || result.value) return
+  if (busy.value || checkingBaseline.value || (props.disabled && !officialUse.value) || !props.accountId || result.value) return
   error.value = ''
   const targetAccount = props.accountId
+  const targetGame = props.game
   const targetUser = auth.userInfo?.id
   const targetDraft = manual.value
+  const current = () => !disposed && props.accountId === targetAccount && props.game === targetGame && auth.userInfo?.id === targetUser && manual.value === targetDraft
   try {
     busy.value = true
     if (!pendingDocument.value && mode.value === 'manual' && manual.value.presets.length && manual.value.whiteCoinPurpose === 'annotation') {
-      const current = await getCurrent({ accountId: targetAccount, entityType: 'item' }, { fresh: true })
-      if (disposed || props.accountId !== targetAccount || manual.value !== targetDraft) return
-      validateRewardAnnotation(current, selectedRecords.value[0]?.effective_at, 'item', selectedRecords.value.flatMap(record => record.entries.map(entry => entry.id)))
+      const inventory = await getCurrent({ accountId: targetAccount, entityType: 'item' }, { fresh: true })
+      if (!current()) return
+      validateRewardAnnotation(inventory, selectedRecords.value[0]?.effective_at, 'item', selectedRecords.value.flatMap(record => record.entries.map(entry => entry.id)))
     }
     if (!pendingDocument.value) {
       if (dispatchAnnotation.value) {
@@ -1244,17 +1345,55 @@ async function submit() {
         pendingDocument.value = annotationDocument.value
       } else {
         pendingAnnotationRevision.value = null
-        pendingDocument.value = mode.value === 'report'
+        const doc = mode.value === 'report'
           ? buildReportDocument(selectedRecords.value, targetAccount, entities.value, props.game)
           : buildRewardDocument(selectedRecords.value, targetAccount, entities.value)
+        const cost = validateOfficialCost()
+        if (cost) {
+          const { row, occurredAt } = cost
+          const body = {
+            account_id: targetAccount, game: targetGame, operation_id: createUuid(), expected_inventory_revision: officialStock.value.inventory_revision,
+            action: 'use', ticket_id: 'jizhi', quantity: -row.count, channel: OFFICIAL_AFFAIRS_CHANNEL,
+            ...(occurredAt ? { occurred_at: occurredAt } : {}),
+          }
+          const detail = `鸡炙 −${body.quantity} 个（${row.before} → ${row.after}）。`
+          const confirmed = await dialog.confirm({ title: '确认记录公务奖励和鸡炙消耗？', message: detail, confirmText: '确认记账', cancelText: '返回修改' })
+          if (!confirmed || !current() || props.disabled) return
+          officialUse.value = { body, row, completed: false }
+        }
+        pendingDocument.value = doc
+      }
+    }
+    if (officialUse.value && !officialUse.value.completed) {
+      const { body } = officialUse.value
+      try {
+        const response = await recordDrawResources(body, String(targetUser || ''))
+        if (!current()) return
+        if (response?.account_id !== targetAccount || response.record_id !== `yuanhub:draw:${body.operation_id}` ||
+          response.record_type !== 'resource_delta' || !response.entries?.some(entry => entry.id === 'jizhi' && entry.count === -body.quantity) ||
+          (body.occurred_at && Date.parse(response.effective_at) !== Date.parse(body.occurred_at))) throw new Error('扣减回执无法确认')
+        officialUse.value.completed = true
+        emit('imported', targetAccount)
+      } catch (err) {
+        if (!current()) return
+        const rejected = [400, 401, 403, 404, 409, 422].includes(err.status)
+        if (rejected) {
+          officialUse.value = null
+          pendingDocument.value = null
+        }
+        void loadOfficialStock()
+        await showError(rejected ? `${err.message || '鸡炙扣减失败'}。公务奖励尚未入账，请核对鸡炙库存后再保存。` : '鸡炙扣减结果尚未确认，公务奖励尚未入账。请点「原样重试」确认本次扣减。')
+        return
       }
     }
     const isAnnotation = pendingAnnotationRevision.value !== null
+    const requestOptions = { expectedUserId: String(targetUser || '') }
     const response = isAnnotation
-      ? await annotateRewards(pendingDocument.value, pendingAnnotationRevision.value, { expectedUserId: String(targetUser || '') })
-      : await importInventory(pendingDocument.value)
-    if (disposed || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== targetDraft) return
+      ? await annotateRewards(pendingDocument.value, pendingAnnotationRevision.value, requestOptions)
+      : officialUse.value ? await importInventory(pendingDocument.value, requestOptions) : await importInventory(pendingDocument.value)
+    if (!current()) return
     if (!response || !['accepted', 'duplicates', 'history_only', 'superseded'].every(key => Number.isInteger(response[key]) && response[key] >= 0)) throw new Error('未收到有效的补录结果，请原样重试确认状态')
+    if (officialUse.value?.completed && response.accepted + response.duplicates !== pendingDocument.value.records.length) throw new Error('公务奖励入账结果尚未确认')
     if (isAnnotation && (response.accepted !== response.history_only || response.superseded !== 0)) throw new Error('补记回执未确认库存保护结果，请原样重试')
     annotationResult.value = isAnnotation
     pendingAnnotationRevision.value = null
@@ -1267,7 +1406,11 @@ async function submit() {
     if (ledgerMode.value) resultBox.value?.scrollIntoView({ block: 'nearest' })
     else if (resultBox.value) revealFocusedControl()
   } catch (err) {
-    if (!disposed && props.accountId === targetAccount && auth.userInfo?.id === targetUser && manual.value === targetDraft) {
+    if (current()) {
+      if (officialUse.value?.completed && pendingDocument.value) {
+        await showError('鸡炙已扣减，公务奖励入账尚未确认。请点「原样重试」完成奖励入账。')
+        return
+      }
       const rejectedAnnotation = pendingAnnotationRevision.value !== null && [400, 401, 403, 404, 409, 422].includes(err.status)
       if (rejectedAnnotation) {
         pendingAnnotationRevision.value = null
@@ -1590,6 +1733,10 @@ fieldset { border: 0; }
 .training-level-settings[open] summary > svg, .training-help[open] summary svg { transform: rotate(180deg); }
 .training-selection { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .training-group-options { background: var(--cream); border-radius: 9px; }
+.training-group-options.official-affairs-groups { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+.training-fields.official-affairs-fields { grid-template-columns: minmax(0, 1fr); }
+.official-affairs-fields .training-stepper { max-width: 10rem; }
+.official-cost-field input { width: 8rem; max-width: 100%; min-height: var(--control-h); padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .training-group-options .outline-button { border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink-60); }
 .training-group-options .outline-button[aria-pressed="true"] { color: var(--theme-strong-text, var(--tea)); background: var(--surface); border-color: var(--line); box-shadow: 0 1px 3px -2px var(--tea); }
 .training-stepper { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }

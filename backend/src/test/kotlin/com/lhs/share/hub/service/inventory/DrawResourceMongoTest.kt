@@ -96,7 +96,7 @@ class DrawResourceMongoTest {
         service.execute("owner", request("reward", ticket = "fuchuan", action = "gain", channel = "活动奖励", quantity = 5))
         service.execute("owner", request("use", ticket = "fuchuan", action = "use", channel = "use", quantity = 3))
         assertEquals(
-            mapOf("baijinbi" to 6200L, "fuchuan" to 13L, "tianjifuchuan" to 10L, "zhuyu" to 0L),
+            mapOf("baijinbi" to 6200L, "fuchuan" to 13L, "tianjifuchuan" to 10L, "zhuyu" to 0L, "jizhi" to 0L),
             service.context("owner", "main").balances,
         )
         val gains = records.findByUserIdAndAccountIdOrderByEffectiveAtAsc("owner", "main").filter { it.recordType == "reward_delta" }
