@@ -20,7 +20,7 @@
 
 普通紫/金五星未觉醒时，心纸按钮保持与星级同排，显示本密探库存/100。后端能力 `awakening_upgrade_supported=true` 时点击打开现有材料预览，列出心纸100与装金玻璃1，确认后同事务扣料、记录流水、保存 `stage25+awakened=true`；材料不足无法确认。铜钱30万仅估算，不扣库存。重复点击受执行锁保护，网络重试使用同一幂等键；版本冲突刷新预览后要求重新确认。账号/游戏切换、注销、卸载后忽略旧响应。
 
-
+旧后端能力缺失或false时仍打开人工校正；点击星级本身的校正和完整编辑始终不扣料。SP/隐密/阶段未知/已觉醒不提供快捷扣料。材料规则由公开资料与前后端材料表交叉核对。规划汇总对觉醒目标的保守估算仍沿用原行为，本次只接通共享快捷动作。
 
 最小回归：前端 `node --test test/operatorHuaji.test.js test/operatorRequirements.test.js`、`npm run test:behavior -- behavior/operatorEntryDefaults.spec.js`；后端 `./gradlew test --tests '*OperatorUpgradeServiceTest' --tests '*OperatorRequirementRulesTest'`、`./gradlew integrationTest --tests '*OperatorSharedGrowthMongoTest'`。Mongo测试仅使用TestMongo自建可丢弃容器。
 

@@ -1,11 +1,4 @@
 {
-  "source": {
-    "repository": "https://github.com/yoyo-yuan/yuan-bonds",
-    "commit": "5949f867",
-    
-    
-    "checked_on": "2026-10-30"
-  },
   "entries": [
     { "bond_id": "battle:char_004_guojia+all:combo", "members": ["char_004_guojia"], "type": "combo", "display_name": "郭嘉 × 全体密探", "upstream_key": "郭嘉_全体密探_合击" },
     { "bond_id": "battle:char_029_xiuqiu+char_030_feiyun:combo", "members": ["char_029_xiuqiu", "char_030_feiyun"], "type": "combo", "upstream_key": "绣球_飞云_合击" },

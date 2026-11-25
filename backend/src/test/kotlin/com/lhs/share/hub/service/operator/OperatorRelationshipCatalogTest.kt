@@ -40,11 +40,11 @@ class OperatorRelationshipCatalogTest {
         val short = ry.operators.path("hidden").path("trust")
         assertEquals(2000, short.path("max").asInt())
         assertEquals(15, short.path("milestones").size())
-        assertEquals(mapOf("item:110001" to 75, "item:3" to 100, "item:806001" to 3, "item:806002" to 1), totals(short))
+        assertEquals(mapOf("item:bingshucanjuan" to 75, "item:baijinbi" to 100, "item:yinfu" to 3, "item:yinfu_yi" to 1), totals(short))
         val full = ry.operators.path("server-only").path("trust")
         assertEquals(40, full.path("milestones").size())
         assertEquals(10000, full.path("max").asInt())
-        assertEquals(mapOf("item:110001" to 200, "item:3" to 260, "item:806001" to 7, "item:806002" to 4), totals(full))
+        assertEquals(mapOf("item:bingshucanjuan" to 200, "item:baijinbi" to 260, "item:yinfu" to 7, "item:yinfu_yi" to 4), totals(full))
         assertEquals("normal", ry.operators.path("movie").path("trust_owner_id").asText())
         assertEquals(ry.operators.path("normal").path("trust"), ry.operators.path("movie").path("trust"))
         assertTrue(ry.operators.all { it.path("rumors").isNull })
@@ -80,9 +80,9 @@ class OperatorRelationshipCatalogTest {
     }
 
     @Test
-    fun `every exported subject including five missing local seeds resolves against a full server catalog`() {
+    fun `every configured subject including five missing local seeds resolves against a full server catalog`() {
         val source = ClassPathResource("operator/relationships.json").inputStream.use { mapper.readTree(it) }
-        val subjects = source.path("subjects").map { entry("server_${it.path("warrior_id").asText()}", it.path("name").asText()) }
+        val subjects = source.path("subjects").mapIndexed { index, subject -> entry("server_$index", subject.path("name").asText()) }
         use(*subjects.toTypedArray())
         val resolved = rules.snapshot("代号鸢").operators
         assertEquals(124, resolved.size())

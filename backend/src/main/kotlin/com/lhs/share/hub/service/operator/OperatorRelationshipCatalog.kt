@@ -13,17 +13,13 @@ class OperatorRelationshipCatalog(private val mapper: ObjectMapper, private val 
     private val profiles: Map<Long, JsonNode>
 
     init {
-        fields(document, setOf("version", "source", "verified_on", "export_sha256", "milestones", "subjects"))
+        fields(document, setOf("version", "source", "verified_on", "milestones", "subjects"))
         require(document.path("version").isTextual && document.path("version").asText().isNotBlank())
-        require(document.path("export_sha256").asText().matches(Regex("[a-f0-9]{64}")))
         val subjects = document.path("subjects")
         require(subjects.isArray && subjects.size() in 1..1000)
-        val ids = mutableSetOf<Long>()
         val names = mutableSetOf<String>()
         subjects.forEach { subject ->
-            fields(subject, setOf("warrior_id", "name", "max"))
-            require(subject.path("warrior_id").isIntegralNumber && subject.path("warrior_id").canConvertToLong())
-            require(subject.path("warrior_id").asLong() > 0 && ids.add(subject.path("warrior_id").asLong()))
+            fields(subject, setOf("name", "max"))
             require(
                 subject.path("name").isTextual && subject.path("name").asText().isNotBlank() && names.add(subject.path("name").asText()),
             )

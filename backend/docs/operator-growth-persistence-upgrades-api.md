@@ -154,7 +154,7 @@ Content-Type: application/json
 }
 ```
 
-预览只读取数据，token 在服务实例内保存 60 秒并绑定 JWT 用户、子账号、game、密探、维度、目标、operator revision 和 inventory revision。材料按 `YuanHub/src/data/operatorRequirements.js` 计算：
+预览只读取数据，token 在服务实例内保存 60 秒并绑定 JWT 用户、子账号、game、密探、维度、目标、operator revision 和 inventory revision。材料按 `frontend/src/data/operatorRequirements.js` 计算：
 
 - `level`：经验、突破材料和按从属选择的 70/80 级材料；服务端从六韬兵书/兵书全卷/兵书残卷中选择最小溢出且稳定的组合；
 - `elite`：按密探属性分为风火、水地、阴阳/其他三组；
