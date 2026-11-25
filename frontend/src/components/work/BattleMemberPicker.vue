@@ -67,7 +67,7 @@ import { ChevronRight, Search, SlidersHorizontal, X } from '@lucide/vue'
 import { avatarUrl } from '../../api/request.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
-import { sameBattleOperator } from '../../utils/battleImages.js'
+import { BATTLE_STARTER_SLOTS, sameBattleOperator } from '../../utils/battleImages.js'
 import { OPERATOR_RARITY_OPTIONS, subProfOptions, matchesProfSubFilter, matchesOperatorSearch, tokens } from '../../utils/operatorFilters.js'
 import { matchesOperatorQuality } from '../../utils/operatorForms.js'
 const props = defineProps({ agents: { type: Array, required: true }, filters: { type: Object, required: true }, accountEntries: { type: Array, default: () => [] }, team: { type: Array, default: () => [] }, slot: { type: Number, required: true }, busy: Boolean })
@@ -128,11 +128,11 @@ const cards = computed(() => {
       icon: profIcon(agent.prof)
     }))
 })
-// 标出当前槽位与其它号位的密探；选中其它号位时，由上层确认并连同配置移来。
+// 标出当前槽位与其它号位的密探；由上层确认并连同配置移动或互换。
 const placement = agent => sameBattleOperator(props.team[props.slot], agent) ? props.slot : props.team.findIndex(member => sameBattleOperator(member, agent))
 function status(position, entry) {
   if (position === props.slot) return '当前'
-  if (position >= 0) return `在${position + 1}号位，选中移来`
+  if (position >= 0) return `在${position + 1}号位，选中${position >= BATTLE_STARTER_SLOTS || props.slot >= BATTLE_STARTER_SLOTS ? '互换' : '移来'}`
   return entry ? '已有配置' : '需手动填写'
 }
 function recruitLabel(entry) {
