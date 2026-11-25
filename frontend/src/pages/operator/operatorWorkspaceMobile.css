@@ -1454,6 +1454,23 @@
   padding: 4px 5px;
   font: 700 12px var(--font-d);
 }
+.ledger-popover .ledger-upgrade-heading { align-items: center; justify-content: space-between; }
+.ledger-upgrade-heading label { display: inline-flex; align-items: center; gap: 5px; }
+.ledger-popover input.ledger-upgrade-target { width: 4.5em; min-height: 36px; font-size: 16px; }
+.ledger-upgrade-heading .ledger-upgrade-cancel { min-height: 36px; }
+@media (max-width: 640px) {
+  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-growth > .ledger-growth-row:has(.ledger-sync-growth) {
+    grid-template-columns: minmax(0, 1fr) 42px;
+  }
+  .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-growth > .ledger-growth-row:has(.ledger-sync-growth) {
+    grid-template-columns: 24px minmax(0, 1fr) 42px;
+  }
+  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-growth-row :is(.ledger-step-actions:has(.ledger-sync-growth), button.ledger-sync-growth) {
+    width: 42px;
+    min-width: 42px;
+    padding-inline: 0;
+  }
+}
 .ledger-popover button {
   flex: none;
   padding: 0 8px;
@@ -1698,6 +1715,7 @@
   justify-content: flex-end;
   min-height: 30px;
 }
+.ledger-card-actions:has(.ledger-popover-trigger) { flex-wrap: wrap; }
 .ledger-card-actions button {
   display: inline-flex;
   align-items: center;

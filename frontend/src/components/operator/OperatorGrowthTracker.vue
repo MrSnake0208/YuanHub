@@ -104,7 +104,7 @@
             <span>密探</span><div class="growth-column-progress"><b>养成进度</b><div><span>等级</span><span>修为</span><span>化极</span></div></div><span>下一步</span><span>操作</span>
           </div>
           <div class="growth-card-grid">
-              <article v-for="{ row, nextStep } in rosterRows" :key="row.id" class="growth-card" :class="{ complete: row.completed }">
+              <article v-for="{ row, nextStep, levelSync, eliteSync } in rosterRows" :key="row.id" class="growth-card" :class="{ complete: row.completed }">
                 <div class="growth-card-head"><div class="growth-identity"><OperatorAvatar :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" /><div><h3>{{ row.name || row.id }}</h3><p class="growth-identity-meta"><span v-if="profList(row.prof).length" class="growth-prof-list"><span v-for="prof in profList(row.prof)" :key="prof" class="growth-prof"><img :src="profIcon(prof)" alt="" aria-hidden="true" /><span>{{ prof }}</span></span></span><span v-else class="growth-prof-fallback">未知属性</span><span class="growth-identity-separator" aria-hidden="true">·</span><span>{{ firstSubProf(row) || '未标注职业' }}</span></p></div></div></div>
                 <div class="growth-overview-progress" :aria-label="row.name + '的养成进度'">
                   <div class="growth-overview-stat">
@@ -125,7 +125,7 @@
                 </div>
                 <div class="growth-next-step" :class="{ 'is-ready': nextStep.field, 'is-complete': row.completed }"><strong>{{ nextStep.title }}</strong><p>{{ nextStep.description }}</p><small v-if="nextStep.gapLabel" class="growth-next-gap">{{ nextStep.gapLabel }}</small></div>
                 <div class="growth-overview-actions">
-                  <button type="button" class="growth-primary-action" :class="{ 'is-ready': nextStep.field }" :disabled="nextStep.disabled" :aria-label="row.name + '：' + nextStep.label" @click="openRosterAction(row, nextStep)">{{ nextStep.label }}</button>
+                  <button type="button" class="growth-primary-action" :class="{ 'is-ready': nextStep.field }" :disabled="nextStep.disabled" :aria-label="row.name + '：' + (nextStep.titleText ? nextStep.title + '，' : '') + nextStep.label" :title="nextStep.titleText" @click="openRosterAction(row, nextStep)">{{ nextStep.label }}</button>
                   <button type="button" class="growth-details-toggle" :aria-label="row.name + '详情与编辑' + (isRemarkEditing(row) ? '，备注未保存' : '')" :aria-expanded="expandedRosterIds.has(row.id)" :aria-controls="'growth-details-' + row.id" :disabled="targetBusyIds.has(row.id) || isRemarkSaving(row) || isRosterUpgradeBusy(row)" @click="toggleRosterDetails(row)"><ChevronRight :size="16" aria-hidden="true" /><span v-if="isRemarkEditing(row)" class="growth-detail-draft-dot" aria-hidden="true"></span></button>
                 </div>
                 <p v-if="growthActionNotice(row)" class="growth-action-notice" role="status">{{ growthActionNotice(row) }} <slot name="upgrade-undo" :row="row" /></p>
@@ -135,9 +135,33 @@
                   <div class="growth-detail-heading"><b>目标与材料</b><span class="growth-percent"><span class="growth-progress-status">{{ row.completed ? '已达目标' : '练度参考' }}</span>{{ rowProgress(row) }}<small>%</small></span></div>
                 <div class="growth-progress-list">
                   <div class="growth-progress-row">
-                    <div class="growth-progress-label"><span>等级</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>Lv{{ row.level }}</b><span class="growth-value-divider" aria-hidden="true">{{ row.level >= targetFor(row).level ? '目标' : '→' }}</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.level" max="100" step="1" :value="targetFor(row).level" :aria-label="row.name + '的目标等级'" title="点击修改目标等级" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'level', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'level', $event)" /><button v-if="quickUpgradeState(row, 'level', 5, '提升 5 级').visible" type="button" class="growth-quick-action" :class="quickUpgradeState(row, 'level', 5, '提升 5 级').className" :disabled="quickUpgradeState(row, 'level', 5, '提升 5 级').disabled" :aria-label="row.name + '快捷提升等级：' + quickUpgradeState(row, 'level', 5, '提升 5 级').label" :title="quickUpgradeState(row, 'level', 5, '提升 5 级').title" @click="requestQuickUpgrade(row, 'level', 5)"><ChevronUp v-if="quickUpgradeState(row, 'level', 5, '提升 5 级').icon === 'up'" :size="13" aria-hidden="true" /><CircleAlert v-else-if="quickUpgradeState(row, 'level', 5, '提升 5 级').icon === 'alert'" :size="13" aria-hidden="true" /><Check v-else :size="13" aria-hidden="true" /><span class="growth-quick-label">{{ quickUpgradeState(row, 'level', 5, '提升 5 级').label }}</span></button></div></div>
+                    <div class="growth-progress-label"><span>等级</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>Lv{{ row.level }}</b><span class="growth-value-divider" aria-hidden="true">{{ row.level >= targetFor(row).level ? '目标' : '→' }}</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.level" max="100" step="1" :value="targetFor(row).level" :aria-label="row.name + '的目标等级'" title="点击修改目标等级" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'level', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'level', $event)" />
+                      <button
+                        v-if="levelSync.visible"
+                        type="button"
+                        class="growth-quick-action ledger-popover-trigger"
+                        :class="levelSync.className"
+                        :disabled="levelSync.disabled"
+                        :aria-label="row.name + '等级：' + levelSync.label"
+                        :title="levelSync.title"
+                        @click="requestQuickUpgrade(row, 'level', levelSync.target)"
+                      >
+                        <ChevronUp v-if="levelSync.icon === 'up'" :size="13" aria-hidden="true" />
+                        <CircleAlert v-else-if="levelSync.icon === 'alert'" :size="13" aria-hidden="true" />
+                        <Check v-else :size="13" aria-hidden="true" />
+                        <span class="growth-quick-label">{{ levelSync.label }}</span>
+                      </button>
+                    </div></div>
                     <div v-if="row.level < targetFor(row).level" class="growth-track"><i :style="{ width: progress(row.level, targetFor(row).level) + '%' }"></i></div>
-                    <OperatorGrowthActionPopover v-if="growthActionPopoverKey === row.id + ':level'" v-bind="growthActionPopoverProps(row, 'level', 5)" @retry="requestQuickUpgrade(row, 'level', 5)" @execute="executeGrowthAction(row, 'level')" @breakthrough-change="changeGrowthBreakthrough(row, $event)" />
+                    <OperatorGrowthActionPopover
+                      v-if="growthActionPopoverKey === row.id + ':level'"
+                      v-bind="growthActionPopoverProps(row, 'level')"
+                      @retry="callGrowthAction('growthActionRefresh', growthActionEntry(row), 'level')"
+                      @execute="executeGrowthAction(row, 'level')"
+                      @target-change="callGrowthAction('growthActionTargetChange', growthActionEntry(row), 'level', $event)"
+                      @close="callGrowthAction('growthActionClose', growthActionEntry(row), 'level')"
+                      @breakthrough-change="changeGrowthBreakthrough(row, $event)"
+                    />
                     <div v-if="row.level < targetFor(row).level || row.calculation.breakthroughMaterials.length" class="growth-level-meta">
                       <small v-if="row.level < targetFor(row).level" :title="experienceEtaLabel(row.calculation.experienceGap)">{{ experienceSummary(row.calculation.experienceGap) }}</small>
                       <details v-if="row.calculation.breakthroughMaterials.length" class="growth-materials growth-breakthrough-materials">
@@ -158,9 +182,32 @@
                     </div>
                   </div>
                   <div class="growth-progress-row">
-                    <div class="growth-progress-label"><span>修为</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>{{ row.elite }}</b><span class="growth-value-divider" aria-hidden="true">→</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.elite" :max="targetEliteMax(row)" step="1" :value="targetFor(row).elite" :aria-label="row.name + '的目标修为'" title="点击修改目标修为，上限随目标等级调整" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'elite', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'elite', $event)" /><button v-if="quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).visible" type="button" class="growth-quick-action" :class="quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).className" :disabled="quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).disabled" :aria-label="row.name + '快捷提升修为：' + quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).label" :title="quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).title" @click="requestQuickUpgrade(row, 'elite', 1)"><ChevronUp v-if="quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).icon === 'up'" :size="13" aria-hidden="true" /><CircleAlert v-else-if="quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).icon === 'alert'" :size="13" aria-hidden="true" /><Check v-else :size="13" aria-hidden="true" /><span class="growth-quick-label">{{ quickUpgradeState(row, 'elite', 1, '升至 ' + (row.elite + 1)).label }}</span></button></div></div>
+                    <div class="growth-progress-label"><span>修为</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>{{ row.elite }}</b><span class="growth-value-divider" aria-hidden="true">→</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.elite" :max="targetEliteMax(row)" step="1" :value="targetFor(row).elite" :aria-label="row.name + '的目标修为'" title="点击修改目标修为，上限随目标等级调整" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'elite', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'elite', $event)" />
+                      <button
+                        v-if="eliteSync.visible"
+                        type="button"
+                        class="growth-quick-action ledger-popover-trigger"
+                        :class="eliteSync.className"
+                        :disabled="eliteSync.disabled"
+                        :aria-label="row.name + '修为：' + eliteSync.label"
+                        :title="eliteSync.title"
+                        @click="requestQuickUpgrade(row, 'elite', eliteSync.target)"
+                      >
+                        <ChevronUp v-if="eliteSync.icon === 'up'" :size="13" aria-hidden="true" />
+                        <CircleAlert v-else-if="eliteSync.icon === 'alert'" :size="13" aria-hidden="true" />
+                        <Check v-else :size="13" aria-hidden="true" />
+                        <span class="growth-quick-label">{{ eliteSync.label }}</span>
+                      </button>
+                    </div></div>
                     <div v-if="row.elite < targetFor(row).elite" class="growth-track mint"><i :style="{ width: progress(row.elite, targetFor(row).elite) + '%' }"></i></div>
-                    <OperatorGrowthActionPopover v-if="growthActionPopoverKey === row.id + ':elite'" v-bind="growthActionPopoverProps(row, 'elite', 1)" @retry="requestQuickUpgrade(row, 'elite', 1)" @execute="executeGrowthAction(row, 'elite')" />
+                    <OperatorGrowthActionPopover
+                      v-if="growthActionPopoverKey === row.id + ':elite'"
+                      v-bind="growthActionPopoverProps(row, 'elite')"
+                      @retry="callGrowthAction('growthActionRefresh', growthActionEntry(row), 'elite')"
+                      @execute="executeGrowthAction(row, 'elite')"
+                      @target-change="callGrowthAction('growthActionTargetChange', growthActionEntry(row), 'elite', $event)"
+                      @close="callGrowthAction('growthActionClose', growthActionEntry(row), 'elite')"
+                    />
                     <small v-if="row.elite >= getMaxEliteForLevel(row.level) && row.elite < targetFor(row).elite" class="growth-limit-note">先提升等级</small>
                     <details v-else-if="Object.values(row.calculation.xiuwei.items).some(count => count > 0)" class="growth-materials growth-xiuwei-materials">
                       <summary>目标总需求<ChevronDown :size="13" aria-hidden="true" /></summary>
@@ -177,7 +224,7 @@
                       <div v-if="starTargetId === row.id" :id="'tracker-star-target-' + row.id" class="tracker-star-popover" role="dialog" :aria-label="row.name + '的目标化极'"><div class="tracker-popover-title"><Info :size="13" aria-hidden="true" />设置成长目标：星级、节点 → 觉醒</div><div class="tracker-star-controls"><select :value="starTargetGroup" aria-label="目标星级" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @change="setStarTargetGroup(row, $event)"><option v-if="starTargetDraft == null" value="-1" disabled>历史目标阶段待确认</option><option v-for="group in starGroupsFor(row)" :key="group" :value="group">{{ group === 0 ? '未拥有' : group === 'awakening' ? '觉醒' : group + ' 星' }}</option></select><select v-if="starTargetGroup > 0 && starTargetGroup < 5" v-model.number="starTargetDraft" aria-label="目标节点" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)"><option v-for="stage in starNodesFor(row, starTargetGroup)" :key="stage.value" :value="stage.value">节点 {{ (stage.value - 1) % 6 }}</option></select></div><p v-if="starTargetDraft === 'awakening'" class="setting-help">觉醒材料规则未知，暂不估算成本或完成日期；等级、修为及已知化极需求仍参与排期。</p><div class="tracker-popover-actions"><button type="button" class="cancel" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @click="closeStarTarget(true)">取消</button><button type="button" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @click="saveStarTarget(row)">{{ targetBusyIds.has(row.id) ? '保存中…' : '保存目标' }}</button></div></div>
                     </div>
                     <div v-if="growthHuajiProgress(row, targetFor(row)) < 100" class="growth-track rose"><i :style="{ width: growthHuajiProgress(row, targetFor(row)) + '%' }"></i></div>
-                    <OperatorGrowthActionPopover v-if="growthActionPopoverKey === row.id + ':star'" v-bind="growthActionPopoverProps(row, 'star', 1)" @retry="requestQuickUpgrade(row, 'star', 1)" @execute="executeGrowthAction(row, 'star')" />
+                    <OperatorGrowthActionPopover v-if="growthActionPopoverKey === row.id + ':star'" v-bind="growthActionPopoverProps(row, 'star')" @retry="requestQuickUpgrade(row, 'star', 1)" @execute="executeGrowthAction(row, 'star')" />
                     <small v-if="row.calculation.star.awakeningUnsupported" class="heart-progress-note">{{ operatorHuaji(row).stage === 25 ? '已到五星，觉醒待完成' : '目标包含觉醒' }} · 觉醒材料规则未知，暂不估算</small><small v-if="isMovieOperator(row)" class="heart-progress-note">电影星级材料暂不支持估算，不计入耗时</small><small v-else-if="row.calculation.star.unsupported && !row.calculation.heartRequired" class="heart-progress-note is-unknown">化极需求待确认，暂无法完整估算</small><small v-else-if="row.calculation.heartRequired" class="heart-progress-note">{{ row.calculation.star.unsupported ? '已知化极心纸' : '心纸' }} {{ formatNumber(row.calculation.heartOwned) }} / {{ formatNumber(row.calculation.heartRequired) }} · <span class="heart-gap">缺 <span class="heart-gap-number">{{ formatNumber(row.calculation.heartGap) }}</span></span></small>
                   </div>
                 </div>
@@ -571,7 +618,7 @@ import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { getOperatorGrowthTargets, putOperatorGrowthTarget } from '../../api/operator.js'
 import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
 import { mergeRequirements, netRequirement, starLabelForStage, starStageFromLevel } from '../../data/operatorRequirements.js'
-import { getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
+import { defaultOperatorUpgradeTarget, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 import { buildRecentAcquisitionHistory, recentBusinessDayKeys } from '../../data/inventory/acquiredStats.js'
 import PlannerDateTabs from './PlannerDateTabs.vue'
 import PlannerSelect from './PlannerSelect.vue'
@@ -595,7 +642,7 @@ import PlannerNextStep from './PlannerNextStep.vue'
 import { applyDeadlineAlternative, applyExactComparisonResult, createFixedSchedule, fixedScheduleDifferences, pendingScheduleEdits, plannerBasePlan, plannerBaseValue, plannerTiming, resetFixedSchedule, restoreFixedScheduleDay, visibleFixedScheduleTimeline, recalculateFixedScheduleFrom, reviseFixedSchedule, updateFixedSchedulePlan } from '../../data/fixedPlannerSchedule.js'
 import { GAIN_CHANNELS, PLANNER_RESOURCE_LABELS, PLANNER_RULES, SPEND_CHANNELS, aggregatePlannerState, allocateSharedPlannerStock, buildRecommendedPlan, simulatePlanner, settlePlannerDay, plannerProgressRows, plannerResourcesFromCalculation, clonePlannerValue, createGain, createInitialPlannerState, createSpend, energyFromGain, normalizePlannerPlan, normalizePlannerPreferences, planTotals } from '../../data/cultivationPlanner.js'
 
-const props = defineProps({ game: { type: String, default: '代号鸢' }, accountId: { type: String, default: '' }, currentEntries: { type: Array, default: () => [] }, catalogEntries: { type: Array, default: () => [] }, favoriteIds: { type: Object, default: () => new Set() }, growthStates: { type: Object, default: () => ({}) }, isLoggedIn: { type: Boolean, default: false }, refreshKey: { type: Number, default: 0 }, active: { type: Boolean, default: true }, annotationRevisions: { type: Object, default: () => ({}) }, isRemarkEditing: { type: Function, default: () => false }, isRemarkSaving: { type: Function, default: () => false }, quickUpgrade: { type: Function, default: null }, quickUpgradeState: { type: Function, default: null }, growthActionPopoverKey: { type: String, default: '' }, growthActionEntry: { type: Function, default: null }, growthActionTargetLabel: { type: Function, default: null }, growthActionShowBreakthrough: { type: Function, default: null }, growthActionBreakthrough: { type: Function, default: null }, growthActionPreviewBusy: { type: Function, default: null }, growthActionPreviewError: { type: Function, default: null }, growthActionPreview: { type: Function, default: null }, growthActionDisplayRequirements: { type: Function, default: null }, growthActionBlockingReasons: { type: Function, default: null }, growthActionAvailable: { type: Function, default: null }, growthActionHasMaterialGap: { type: Function, default: null }, growthActionExecuteBusy: { type: Function, default: null }, growthActionRequirementName: { type: Function, default: null }, growthActionRequirementValue: { type: Function, default: null }, growthActionRequirementBalanceLabel: { type: Function, default: null }, growthActionReasonMessage: { type: Function, default: null }, growthActionExecute: { type: Function, default: null }, growthActionBreakthroughChange: { type: Function, default: null }, growthActionNotice: { type: Function, default: null } })
+const props = defineProps({ game: { type: String, default: '代号鸢' }, accountId: { type: String, default: '' }, currentEntries: { type: Array, default: () => [] }, catalogEntries: { type: Array, default: () => [] }, favoriteIds: { type: Object, default: () => new Set() }, growthStates: { type: Object, default: () => ({}) }, isLoggedIn: { type: Boolean, default: false }, refreshKey: { type: Number, default: 0 }, active: { type: Boolean, default: true }, annotationRevisions: { type: Object, default: () => ({}) }, isRemarkEditing: { type: Function, default: () => false }, isRemarkSaving: { type: Function, default: () => false }, quickUpgrade: { type: Function, default: null }, quickUpgradeState: { type: Function, default: null }, growthActionPopoverKey: { type: String, default: '' }, growthActionEntry: { type: Function, default: null }, growthActionTargetLabel: { type: Function, default: null }, growthActionTargetInput: { type: Function, default: null }, growthActionTargetChange: { type: Function, default: null }, growthActionClose: { type: Function, default: null }, growthActionRefresh: { type: Function, default: null }, growthActionShowBreakthrough: { type: Function, default: null }, growthActionBreakthrough: { type: Function, default: null }, growthActionPreviewBusy: { type: Function, default: null }, growthActionPreviewError: { type: Function, default: null }, growthActionPreview: { type: Function, default: null }, growthActionDisplayRequirements: { type: Function, default: null }, growthActionBlockingReasons: { type: Function, default: null }, growthActionAvailable: { type: Function, default: null }, growthActionHasMaterialGap: { type: Function, default: null }, growthActionExecuteBusy: { type: Function, default: null }, growthActionRequirementName: { type: Function, default: null }, growthActionRequirementValue: { type: Function, default: null }, growthActionRequirementBalanceLabel: { type: Function, default: null }, growthActionReasonMessage: { type: Function, default: null }, growthActionExecute: { type: Function, default: null }, growthActionBreakthroughChange: { type: Function, default: null }, growthActionNotice: { type: Function, default: null } })
 
 const emit = defineEmits(['refresh-operators', 'refresh-annotations', 'annotation-updated'])
 const workspaceSession = ref(0)
@@ -810,11 +857,13 @@ const itemMap = computed(() => { const map = Object.fromEntries(ITEM_CATALOG.map
 const starStages = [{ value: 0, label: '未拥有' }].concat(Array.from({ length: 24 }, (_, index) => { const value = index + 1; return { value, label: starLabelForStage(starStageFromLevel(value)).replace(/^.+星升/, '升') } }), [{ value: 25, label: '五星' }])
 
 function defaultTarget() { return { level: 100, elite: 17, starLevel: 7, revision: 0 } }
+function savedTarget(id, plan = activePlan.value) {
+  return plan?.source === 'custom' ? plan.targets[id] : targets.value[id]
+}
 function targetFor(row, plan = activePlan.value) {
   if (!row?.id) return defaultTarget()
   const catalog = props.catalogEntries.find(entry => entry.id === row.id)
-  const saved = (plan?.source === 'custom' ? plan.targets[row.id] : targets.value[row.id]) || {}
-  return normalizeGrowthTarget({ ...catalog, ...row }, saved)
+  return normalizeGrowthTarget({ ...catalog, ...row }, savedTarget(row.id, plan))
 }
 function currentStarLabel(row) { const huaji = operatorHuaji(row); return huaji.stage === 25 ? huaji.awakened === true ? '觉醒' : '5 星' : operatorHuajiDisplayLabel(row) }
 function targetStarLabel(row) { const huaji = targetFor(row).huaji; return huaji.stage === 25 && operatorAwakeningSupported(row) ? huaji.awakened === true ? '觉醒' : '5 星' : operatorHuajiDisplayLabel({ ...row, huaji }) }
@@ -860,15 +909,19 @@ function dismissStarTarget(event) {
   if (starTargetId.value && !event.target.closest('.tracker-star-anchor')) closeStarTarget()
   if (goalDatePickerOpen.value && !goalDatePickerWrap.value?.contains(event.target)) closeGoalDatePicker(false)
 }
-function quickUpgradeState(row, field, step, readyLabel) {
+function quickUpgradeState(row, field, target, readyLabel) {
   if (field === 'star' && isMovieOperator(row)) return { visible: false }
   if (field === 'star' && operatorHuajiAction(row).disabled) { const action = operatorHuajiAction(row); return { visible: Boolean(row.owned), disabled: true, className: action.kind === 'complete' ? 'is-complete' : '', icon: 'check', label: action.label, title: action.label } }
   const fallback = { visible: Boolean(props.quickUpgrade && row?.owned), disabled: false, className: '', icon: 'up', label: readyLabel, title: '在养成规划中查看快捷提升' }
   if (typeof props.quickUpgradeState !== 'function') return field === 'star' && operatorHuajiAction(row).kind === 'awakening' ? { ...fallback, label: operatorHuajiAction(row).label, title: operatorHuajiAction(row).label } : fallback
-  return Object.assign(fallback, props.quickUpgradeState(row, field, step, readyLabel) || {})
+  return Object.assign(fallback, props.quickUpgradeState(row, field, target, readyLabel) || {})
 }
-function requestQuickUpgrade(row, field, step) {
-  if (typeof props.quickUpgrade === 'function') props.quickUpgrade(row, field, step)
+function quickSyncState(row, field) {
+  const target = defaultOperatorUpgradeTarget(row, field, savedTarget(row.id))
+  return { ...quickUpgradeState(row, field, target, '已升级，扣材料'), target }
+}
+function requestQuickUpgrade(row, field, target) {
+  if (typeof props.quickUpgrade === 'function') props.quickUpgrade(row, field, target)
 }
 function growthActionEntry(row) {
   if (typeof props.growthActionEntry === 'function') return props.growthActionEntry(row) || row
@@ -881,14 +934,16 @@ function callGrowthAction(name, ...args) {
   const handler = props[name]
   return typeof handler === 'function' ? handler(...args) : null
 }
-function growthActionPopoverProps(row, field, step) {
+function growthActionPopoverProps(row, field) {
   const entry = growthActionEntry(row)
   const previewBusy = Boolean(callGrowthAction('growthActionPreviewBusy', entry, field))
   const executeBusy = Boolean(callGrowthAction('growthActionExecuteBusy', entry, field))
   return {
     open: Boolean(entry?.id && props.growthActionPopoverKey === entry.id + ':' + field),
     targetLabel: callGrowthAction('growthActionTargetLabel', entry, field) || '',
-    showBreakthrough: field === 'level' && Boolean(callGrowthAction('growthActionShowBreakthrough', entry, step)),
+    targetField: field,
+    targetInput: field === 'star' ? null : callGrowthAction('growthActionTargetInput', entry, field),
+    showBreakthrough: field === 'level' && Boolean(callGrowthAction('growthActionShowBreakthrough', entry)),
     breakthrough: Boolean(callGrowthAction('growthActionBreakthrough', entry)),
     breakthroughDisabled: previewBusy || executeBusy,
     previewBusy,
@@ -922,7 +977,11 @@ const baseRosterIds = computed(() => requirementPlanRows.value.map(row => row.id
 const orderedRosterIds = computed(() => { const known = new Set(baseRosterIds.value); const saved = plannerOrder.value.filter(id => known.has(id)); return [...saved, ...baseRosterIds.value.filter(id => !saved.includes(id))] })
 const orderedPlanRows = computed(() => orderedRosterIds.value.map(id => planRows.value.find(row => row.id === id)).filter(Boolean))
 const expandedRosterIds = ref(new Set())
-const rosterRows = computed(() => orderedPlanRows.value.map(row => ({ row, nextStep: nextGrowthStep(row) })))
+const rosterRows = computed(() => orderedPlanRows.value.map(row => {
+  const levelSync = quickSyncState(row, 'level')
+  const eliteSync = quickSyncState(row, 'elite')
+  return { row, levelSync, eliteSync, nextStep: nextGrowthStep(row, levelSync, eliteSync) }
+}))
 watch([() => props.accountId, () => props.game, () => props.isLoggedIn, () => workspace.value.activePlanId], () => { expandedRosterIds.value = new Set() })
 function isRosterUpgradeBusy(row) { return ['level', 'elite', 'star'].some(field => callGrowthAction('growthActionExecuteBusy', growthActionEntry(row), field)) }
 function toggleRosterDetails(row) {
@@ -935,16 +994,21 @@ function toggleRosterDetails(row) {
 async function openRosterAction(row, action) {
   expandedRosterIds.value = new Set([...expandedRosterIds.value, row.id])
   await nextTick()
-  if (action.field) requestQuickUpgrade(row, action.field, action.step)
-  else {
-    const panel = document.getElementById('growth-details-' + row.id)
+  const panel = document.getElementById('growth-details-' + row.id)
+  if (action.field) {
+    requestQuickUpgrade(row, action.field, action.target)
+    if (action.titleText) {
+      await nextTick()
+      panel?.querySelector('.growth-action-heading')?.focus()
+    }
+  } else {
     const materials = panel?.querySelector('.growth-row-materials')
     if (materials) materials.open = true
     const focusTarget = materials?.querySelector('summary') || panel?.querySelector('input')
     focusTarget?.focus()
   }
 }
-function nextGrowthStep(row) {
+function nextGrowthStep(row, levelSync, eliteSync) {
   const detail = { label: '查看材料', disabled: false }
   if (targetLoading.value || targetError.value) return { ...detail, title: targetLoading.value ? '目标同步中' : '目标未同步', description: '同步目标后查看下一步建议', label: '查看详情', disabled: targetLoading.value }
   if (row.completed) return { ...detail, title: '已达养成目标', description: '可调整目标，继续追踪养成', label: '调整目标' }
@@ -952,14 +1016,22 @@ function nextGrowthStep(row) {
   if (loading.value || !inventoryReady.value || error.value) return { ...detail, title: loading.value ? '库存同步中' : '库存未同步', description: '同步库存后核对养成材料', label: '查看详情', disabled: loading.value }
   const target = targetFor(row)
   const candidates = [
-    { field: 'elite', step: 1, needed: row.elite < target.elite && row.elite < getMaxEliteForLevel(row.level), title: '可提升修为', label: '修为升至 ' + (row.elite + 1) },
-    { field: 'level', step: 5, needed: row.level < target.level, title: '可提升等级', label: '等级升至 ' + Math.min(100, row.level + 5) + ' 级' },
-    { field: 'star', step: 1, needed: growthHuajiProgress(row, target) < 100 && !row.calculation.star.unsupported, title: '可提升化极', label: operatorHuajiAction(row).kind === 'awakening' ? '觉醒' : '提升化极' },
+    { field: 'elite', state: eliteSync, needed: row.elite < target.elite && row.elite < getMaxEliteForLevel(row.level), title: '可提升修为', description: '在游戏里提升修为后，填写实际修为并按消耗扣除库存' },
+    { field: 'level', state: levelSync, needed: row.level < target.level, title: '可提升等级', description: '在游戏里升级后，填写实际等级并按消耗扣除库存' },
+    { field: 'star', needed: growthHuajiProgress(row, target) < 100 && !row.calculation.star.unsupported, title: '可提升化极', label: operatorHuajiAction(row).kind === 'awakening' ? '觉醒' : '提升化极' },
   ]
   for (const candidate of candidates) {
     if (!candidate.needed || (row.calculation.sharedUnsupported && candidate.field !== 'star') || typeof props.quickUpgrade !== 'function') continue
-    const state = quickUpgradeState(row, candidate.field, candidate.step, candidate.label)
-    if (state.visible && !state.disabled && state.className === 'is-ready') return { ...candidate, description: '本次提升材料已备齐，点击核对', disabled: cloudBlocked.value || schedulePending.value || targetBusyIds.value.has(row.id) }
+    const state = candidate.state || quickUpgradeState(row, 'star', 1, candidate.label)
+    if (state.visible && !state.disabled && state.className === 'is-ready') return {
+      field: candidate.field,
+      target: state.target ?? 1,
+      title: candidate.title,
+      label: candidate.label ?? state.label,
+      description: candidate.description ?? '本次提升材料已备齐，点击核对',
+      titleText: candidate.state ? state.title : undefined,
+      disabled: cloudBlocked.value || schedulePending.value || targetBusyIds.value.has(row.id),
+    }
   }
   if (row.elite < target.elite && row.elite >= getMaxEliteForLevel(row.level)) return { ...detail, title: '先提升等级',
     description: row.calculation.experienceGap ? '经验不足，修为暂受限' : '等级未达修为要求，先完成升级',

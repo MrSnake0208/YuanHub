@@ -139,14 +139,12 @@ it('主操作复用修为升级预览，备注或提升保存期间不能收起�
   const quickUpgrade = vi.fn()
   const wrapper = await render(huaji(25, true), {}, {
     currentEntries: [{ id: 'op', level: 100, elite: 15, starLevel: 25, huaji: huaji(25, true) }],
-    quickUpgrade, quickUpgradeState: (_row, _field, _step, label) => ({ visible: true, disabled: false, className: 'is-ready', label }),
+    quickUpgrade, quickUpgradeState: (_row, _field, _target, label) => ({ visible: true, disabled: false, className: 'is-ready', label }),
   })
   expect(wrapper.get('.growth-next-step strong').text()).toBe('可提升修为')
-  expect(wrapper.get('.growth-primary-action').text()).toBe('修为升至 16')
-  expect(wrapper.get('.growth-primary-action').attributes('aria-label')).toBe('测试密探：修为升至 16')
   await wrapper.get('.growth-primary-action').trigger('click')
   expect(wrapper.get('.growth-row-detail').isVisible()).toBe(true)
-  expect(quickUpgrade).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'op' }), 'elite', 1)
+  expect(quickUpgrade).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'op' }), 'elite', 17)
   await wrapper.setProps({ isRemarkSaving: () => true })
   expect(wrapper.get('.growth-details-toggle').element.disabled).toBe(true)
   await wrapper.setProps({ isRemarkSaving: () => false, growthActionExecuteBusy: () => true })

@@ -589,11 +589,12 @@ preview 请求：
 
 `dimension` 允许 `level`、`elite`、`huaji`、`awakening`。
 
+等级和修为的 `target` 是绝对数值，最小为当前值加 1。等级上限为 100，修为上限由当前等级决定。预览计算到目标值所跨阶段的全部材料。
+
 快捷觉醒使用 `dimension: "awakening", target: 1`，preview 的 `from/to` 为 `0/1`，并非化极阶段。仅普通 rarity=4/5、已拥有、`huaji.stage=25`、`awakened!==true` 可执行；否则返回 422 `awakening_not_available`。材料为对应 agent 心纸100、item `zhuangjinboli`1；`money_required=300000` 仅估算，不扣钱。确认执行沿用预览令牌、双版本、幂等键及同一事务，写入 `stage=25, awakened=true`。catalog 对普通紫/金密探返回 `huaji_capabilities.awakening_upgrade_supported=true`；旧后端缺失/false 时仅保留手动校正，不扣料。
 
 等级提升勾选“已突破”时，preview 与 execute 请求均传入
-`skip_breakthrough_materials: true`（省略时默认 `false`）。后端只计算并扣除经验道具，
-不计突破材料及突破铜钱提示；突破材料不足不阻止执行。该选项绑定预览令牌和幂等请求，
+`skip_breakthrough_materials: true`（省略时默认 `false`）。后端跳过当前等级的突破材料及对应铜钱提示，仍计算经验和随后跨过的突破阶段。该选项绑定预览令牌和幂等请求，
 切换后必须重新预览。该字段仅影响 `level` 维度。
 
 preview 返回：
