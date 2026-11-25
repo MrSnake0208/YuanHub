@@ -81,3 +81,11 @@ data class OperatorUpgradeEvent(
     val inventoryRevision: Long,
     val occurredAt: Instant,
 )
+
+data class OperatorUpgradeUndoResponse(
+    val transactionId: String,
+    val operatorId: String,
+    val operatorName: String?,
+    val consumed: List<UpgradeConsumedEntry>,
+    val undoneAt: Instant?,
+)

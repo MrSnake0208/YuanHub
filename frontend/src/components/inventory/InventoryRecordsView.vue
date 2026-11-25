@@ -2,7 +2,7 @@
   <div ref="host" class="inventory-records-view" role="group" aria-label="库存操作历史列表" tabindex="-1" :aria-busy="disabled">
     <component :is="layout === 'cards' ? InventoryRecordsMobileView : InventoryRecordsDesktopView"
       :class="{ 'is-compact-row': layout === 'compact' }"
-      v-bind="viewProps" :expanded-ids="expandedIds" @toggle-details="toggleDetails" @delete-record="requestDelete" />
+      v-bind="viewProps" :undone-upgrades="undoneUpgrades" :expanded-ids="expandedIds" @toggle-details="toggleDetails" @delete-record="requestDelete" @upgrade-undone="$emit('upgrade-undone')" />
   </div>
 </template>
 
@@ -15,11 +15,14 @@ import { useViewportTier } from '../../composables/useViewportTier.js'
 
 const props = defineProps({
   ...recordsViewProps,
-  accountId: { type: String, required: true },
   deleteRecord: { type: Function, required: true },
 })
+defineEmits(['upgrade-undone'])
 const host = ref(null)
 const expandedIds = ref([])
+const undoneUpgrades = computed(() => new Set(props.recordsList
+  .filter(row => row.record_type === 'resource_delta' && row.transaction_id?.startsWith('upgrade_'))
+  .map(row => row.transaction_id)))
 const viewProps = computed(() => Object.fromEntries(Object.keys(recordsViewProps).map(key => [key, props[key]])))
 const { isPhone, isTablet } = useViewportTier()
 const availableWidth = ref(Infinity)

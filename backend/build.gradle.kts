@@ -175,6 +175,7 @@ val criticalTestClasses = listOf(
     "InventoryRestoreMongoTest",
     "DrawResourceMongoTest",
     "OperatorResetMongoTest",
+    "OperatorUpgradeUndoMongoTest",
     "StrongholdRecordMongoTest",
 )
 val criticalTest = isolatedSuite("criticalTest", "integration")

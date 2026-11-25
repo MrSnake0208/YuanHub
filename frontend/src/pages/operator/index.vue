@@ -1179,7 +1179,8 @@
                           v-if="quickNotices[e.id]"
                           class="ledger-notice"
                           role="status"
-                          >{{ quickNotices[e.id] }}</small
+                          >{{ quickNotices[e.id] }}
+                          <OperatorUpgradeUndo v-if="lastUpgrade?.operatorId === e.id" :account-id="accountId" :transaction-id="lastUpgrade.transactionId" :name="e.name" @undone="onUpgradeUndone" /></small
                         ></span
                       >
                     </div>
@@ -2274,7 +2275,7 @@
             class="panel"
             :class="{ 'is-active': activeTab === 'tracking' }"
           >
-            <OperatorGrowthTracker
+            <OperatorGrowthTracker ref="growthTrackerRef"
               :game="gameFilter"
               :account-id="accountId"
               :current-entries="currentEntries"
@@ -2313,6 +2314,9 @@
               :is-remark-saving="row => cardSubmitStates[row.id] === 'submitting' || annotationBusyIds.has(row.id)"
               @refresh-operators="reloadCurrent(true)"
             >
+              <template #upgrade-undo="{ row }">
+                <OperatorUpgradeUndo v-if="lastUpgrade?.operatorId === row.id" :account-id="accountId" :transaction-id="lastUpgrade.transactionId" :name="row.name" @undone="onUpgradeUndone" />
+              </template>
               <template #remark="{ row }">
                 <div class="ledger-card-footer growth-card-remark">
                   <details :key="accountId + ':' + saveGame" class="growth-remark-editor" :open="cardHasDraft(trackerRemarkEntry(row))" @toggle="focusPlannerRemark">
@@ -3096,6 +3100,7 @@ import BackupImportDetails from '../../components/BackupImportDetails.vue';
 import { operatorHuaji, operatorHuajiMax, operatorHuajiDisplayLabel, operatorHuajiAction, operatorAwakeningSupported, operatorAwakeningUpgradeSupported, operatorHuajiDraft } from '../../utils/operatorHuaji.js';
 import { compareOperatorEntries } from '../../utils/operatorSort.js';
 import OperatorMilestoneDialog from '../../components/operator/OperatorMilestoneDialog.vue';
+import OperatorUpgradeUndo from '../../components/operator/OperatorUpgradeUndo.vue';
 import OperatorResetDialog from '../../components/operator/OperatorResetDialog.vue';
 import OperatorAwakeningDialog from '../../components/operator/OperatorAwakeningDialog.vue';
 import { useAccountListUpdates, publishAccountList } from '../../store/accountList.js'
@@ -3503,6 +3508,8 @@ const quickEditorKey = ref("");
 const quickConfirmKey = ref("");
 const quickDrafts = ref({});
 const quickSavingIds = ref(new Set());
+const growthTrackerRef = ref(null);
+const lastUpgrade = ref(null);
 const quickNotices = ref({});
 const awakeningId = ref('');
 const milestoneEntry = ref(null);
@@ -3750,6 +3757,7 @@ watch(
     quickConfirmKey.value = "";
     quickDrafts.value = {};
     quickNotices.value = {};
+    lastUpgrade.value = null;
     cardPopoverKey.value = "";
     cardGrowthDrafts.value = {};
     cardCombatDrafts.value = {};
@@ -6803,7 +6811,8 @@ async function executeGrowthAction(entry, field) {
     applyUpgradeConsumption(result && result.consumed);
     cardPopoverKey.value = "";
     growthExecutionKeys.delete(key);
-    showQuickNotice(entry.id, "已提升并扣除库存", 2200);
+    lastUpgrade.value = transactionId ? { operatorId: entry.id, transactionId } : null;
+    showQuickNotice(entry.id, "已提升并扣除库存");
     return true;
   } catch (err) {
     if (contextSeq !== currentContextSeq) return false;
@@ -6837,6 +6846,14 @@ async function executeGrowthAction(entry, field) {
       growthExecuteBusyKeys.value = next;
     }
   }
+}
+
+function onUpgradeUndone(operatorId) {
+  if (lastUpgrade.value?.operatorId === operatorId) lastUpgrade.value = null;
+  showQuickNotice(operatorId, "已撤销升级并退还材料");
+  reloadCurrent(true);
+  loadCardMaterialStock();
+  growthTrackerRef.value?.refreshInventory();
 }
 
 function setGrowthDraft(entry, field, value, closePopover) {
@@ -9293,6 +9310,15 @@ function handleAccountEvent(message) {
     loadOperatorAnnotations();
     loadAgentFavorites();
     scheduleEventRefresh();
+    return;
+  }
+  if (message.event === "operator-upgrade-undone") {
+    if (lastUpgrade.value && lastUpgrade.value.transactionId === message.data?.transaction_id) {
+      onUpgradeUndone(lastUpgrade.value.operatorId);
+      return;
+    }
+    scheduleEventRefresh();
+    void loadCardMaterialStock();
     return;
   }
   if (message.event === "operator-upgrade") {

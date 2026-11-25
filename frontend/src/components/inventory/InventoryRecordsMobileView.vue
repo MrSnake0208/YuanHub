@@ -10,7 +10,7 @@
             <template v-if="r.entries?.length">
               <span v-for="(entry, index) in r.entries" :key="index" class="record-entry">
                 <img class="xinzhi-icon" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" v-if="entry.id && ['item', 'agent'].includes(r.entity_type)" :src="iconSrc({ ...entry, entity_type: r.entity_type })" alt="" width="26" height="26" loading="lazy" @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || ($event.currentTarget.hidden = true)" />
-                <span>{{ entrySummary([entry], r.record_type) }}</span>
+                <span>{{ entrySummary([entry], r.record_type, r.entity_type) }}</span>
               </span>
             </template>
             <template v-else>暂无项目明细</template>
@@ -22,19 +22,20 @@
           <span class="record-change" :class="r.record_type === 'reward_delta' ? 'is-gain' : r.record_type === 'consumption_delta' ? 'is-cost' : ''">
             <template v-if="r.record_type === 'stock_snapshot'">{{ r.entries?.length || 0 }} 项盘点</template>
             <template v-else-if="r.entries?.length > 1 && ['reward_delta', 'consumption_delta'].includes(r.record_type)">{{ r.entries.length }} 项{{ r.record_type === 'reward_delta' ? '奖励' : '消耗' }}</template>
-            <template v-else>{{ entrySummary(r.entries, r.record_type) || '暂无项目明细' }}</template>
+            <template v-else>{{ entrySummary(r.entries, r.record_type, r.entity_type) || '暂无项目明细' }}</template>
           </span>
           <span class="rtag effect" :class="'eff-' + r.stock_effect">{{ stockEffectLabel(r.stock_effect) }}</span>
           <div class="record-actions">
             <button type="button" class="record-detail-toggle" data-record-action="details" aria-label="显示详情" title="显示详情" :aria-expanded="expandedIds.includes(r.record_id)" :aria-controls="'inventory-record-details-' + encodeURIComponent(r.record_id)" @click="$emit('toggle-details', r.record_id, !expandedIds.includes(r.record_id))"><Eye :size="16" aria-hidden="true" /></button>
-            <button v-if="r.record_type !== 'consumption_delta' && !r.transaction_id?.startsWith('reset_')" type="button" class="record-del" data-record-action="delete" aria-label="删除记录" title="删除记录" :disabled="disabled || !r.record_id" @click="$emit('delete-record', r)"><Trash2 :size="16" aria-hidden="true" /></button>
+            <OperatorUpgradeUndo v-if="r.record_type === 'consumption_delta' && r.transaction_id" :account-id="accountId" :transaction-id="r.transaction_id" :already-undone="undoneUpgrades.has(r.transaction_id)" :disabled="disabled" @undone="$emit('upgrade-undone')" />
+            <button v-if="r.record_type !== 'consumption_delta' && !r.transaction_id?.startsWith('reset_') && !r.transaction_id?.startsWith('upgrade_')" type="button" class="record-del" data-record-action="delete" aria-label="删除记录" title="删除记录" :disabled="disabled || !r.record_id" @click="$emit('delete-record', r)"><Trash2 :size="16" aria-hidden="true" /></button>
           </div>
         </div>
         <div v-show="expandedIds.includes(r.record_id)" :id="'inventory-record-details-' + encodeURIComponent(r.record_id)" class="record-details">
           <div class="record-detail-body">
             <div v-if="staminaCostOf(r) !== undefined" class="record-stamina">消耗体力 {{ staminaCostOf(r) }}</div>
             <div class="record-id">记录 ID：{{ r.record_id || '未提供' }}</div>
-            <p v-if="r.record_type === 'consumption_delta'" class="record-delete-note">升级消耗不可单独删除。</p>
+            <p v-if="r.record_type === 'consumption_delta' && !r.transaction_id" class="record-delete-note">缺少升级交易记录，无法撤销。</p>
             <p v-if="r.transaction_id?.startsWith('reset_')" class="record-delete-note">密探重置记录，请在该密探的「鞭子重置 / 记录」中整笔撤销。</p>
           </div>
         </div>
@@ -44,13 +45,14 @@
 </template>
 
 <script setup>
+import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
 import { Clock3, Eye, Gift, Leaf, Minus, RefreshCw, Trash2 } from '@lucide/vue'
 import { recordsViewProps, recordTypeLabel, entityTypeLabel } from './inventoryRecordsView.js'
 
-defineProps({ ...recordsViewProps, expandedIds: { type: Array, required: true } })
-defineEmits(['delete-record', 'toggle-details'])
+defineProps({ ...recordsViewProps, undoneUpgrades: { type: Set, required: true }, expandedIds: { type: Array, required: true } })
+defineEmits(['delete-record', 'toggle-details', 'upgrade-undone'])
 </script>
 
 <style scoped src="./inventoryRecordsView.css"></style>

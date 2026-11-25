@@ -71,8 +71,8 @@
 .calendar-community h2 { font-size: 24px; }
 .calendar-community h3 { font-size: 20px; }
 .calendar-community h4 { font-size: 18px; }
-.calendar-community .calendar-form { gap: 24px; container-type: inline-size; }
-.calendar-community .calendar-form fieldset { display: grid; gap: 16px; margin: 0; padding: 0; container-type: inline-size; }
+.calendar-community .calendar-form { gap: 24px; container: calendar-form / inline-size; }
+.calendar-community .calendar-form fieldset { display: grid; min-width: 0; gap: 16px; margin: 0; padding: 0; }
 .calendar-community .calendar-form legend { padding: 0 0 12px; margin: 0; font-family: var(--font-s); font-size: 20px; }
 .calendar-community .calendar-fields { grid-template-columns: minmax(0, 1fr); }
 .calendar-community .calendar-fields label { font-size: 14px; line-height: 1.6; }
@@ -95,7 +95,7 @@
 .calendar-community .calendar-error { padding: 16px; }
 .calendar-community .calendar-error ul { margin: 8px 0 0; }
 .calendar-community .calendar-workspace-head { margin-top: 0; }
-@container (min-width: 520px) {
+@container calendar-form (min-width: 520px) {
   .calendar-community .calendar-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .calendar-community .calendar-fields .calendar-wide { grid-column: 1 / -1; }
 }

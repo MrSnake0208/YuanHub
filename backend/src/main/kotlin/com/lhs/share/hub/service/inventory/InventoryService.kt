@@ -763,7 +763,7 @@ class InventoryService(
         if (record.transactionId?.startsWith("reset_") == true) {
             throw InventoryApiException(HttpStatus.CONFLICT, "reset_record_delete_forbidden", "请到密探的重置记录中整笔撤销，不能单独删除库存流水", recordId)
         }
-        if (record.recordType == CONSUMPTION_DELTA) {
+        if (record.recordType == CONSUMPTION_DELTA || record.transactionId?.startsWith("upgrade_") == true) {
             throw InventoryApiException(
                 HttpStatus.CONFLICT,
                 "consumption_record_delete_forbidden",
@@ -803,6 +803,9 @@ class InventoryService(
             if (deleted.record.transactionId?.startsWith("reset_") == true) {
                 throw InventoryApiException(HttpStatus.CONFLICT, "reset_record_delete_forbidden", "密探重置流水必须随整笔操作处理", recordId)
             }
+            if (deleted.record.transactionId?.startsWith("upgrade_") == true) {
+                throw InventoryApiException(HttpStatus.CONFLICT, "consumption_record_delete_forbidden", "升级流水必须随整笔操作处理", recordId)
+            }
             if (recordRepository.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId) != null) {
                 throw InventoryApiException(HttpStatus.CONFLICT, "record_already_exists", "Record already exists", recordId)
             }
@@ -830,7 +833,10 @@ class InventoryService(
                         }
                     }.thenBy { it.resourceRevision ?: Long.MIN_VALUE },
             )
-        remaining.forEach { replayRecord(userId, accountId, it) }
+        // 整笔撤销后扣除和退还相抵。后续重放也不能再要求这笔升级的历史材料仍然充足。
+        val undoneUpgrades = remaining.filter { it.recordType == RESOURCE_DELTA && it.transactionId?.startsWith("upgrade_") == true }
+            .mapNotNull { it.transactionId }.toSet()
+        remaining.filterNot { it.transactionId in undoneUpgrades }.forEach { replayRecord(userId, accountId, it) }
         return remaining.size
     }
 
