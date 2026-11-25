@@ -3,6 +3,7 @@ package com.lhs.share.hub.service.operator
 import com.lhs.share.config.external.ShareProperties
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -36,12 +37,14 @@ class AvatarStorageTest {
     }
 
     @Test
-    fun `save writes the webp file under the operator id and returns the relative path`() {
+    fun `save writes the webp file under the operator id and returns the path and digest`() {
         val s = storage()
 
-        val path = s.save("char_001_yangxiu", webpFile())
+        val (path, sha256) = s.save("char_001_yangxiu", webpFile())
 
         assertEquals("/avatar/char_001_yangxiu.webp", path)
+        assertTrue(sha256.matches(Regex("[0-9a-f]{64}")))
+        assertEquals(sha256, s.sha256("char_001_yangxiu"))
         val onDisk = Files.readAllBytes(tempDir.resolve("char_001_yangxiu.webp"))
         assertTrue(onDisk.contentEquals(webpBytes()))
     }
@@ -52,10 +55,14 @@ class AvatarStorageTest {
         val first = webpBytes()
         val second = webpBytes().copyOfRange(0, 16) + byteArrayOf(0x01, 0x02, 0x03, 0x04)
 
-        s.save("char_001_yangxiu", webpFile(first))
-        s.save("char_001_yangxiu", webpFile(second))
+        val (firstPath, firstSha256) = s.save("char_001_yangxiu", webpFile(first))
+        val (secondPath, secondSha256) = s.save("char_001_yangxiu", webpFile(second))
 
+        assertEquals(firstPath, secondPath)
+        assertNotEquals(firstSha256, secondSha256)
+        assertEquals(secondSha256, s.sha256("char_001_yangxiu"))
         assertTrue(Files.readAllBytes(tempDir.resolve("char_001_yangxiu.webp")).contentEquals(second))
+        assertFalse(Files.exists(tempDir.resolve("char_001_yangxiu.webp.tmp")))
     }
 
     @Test

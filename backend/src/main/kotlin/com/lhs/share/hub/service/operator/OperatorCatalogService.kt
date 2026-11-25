@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
+import java.io.IOException
 import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
@@ -73,6 +74,10 @@ class OperatorCatalogService(
                 .put("alias", entry.alias.orEmpty())
                 .put("alt_name", entry.name)
                 .put("rarity", entry.rarity)
+            if (entry.avatar != null && !entry.avatarSha256.isNullOrBlank()) {
+                node.put("avatar_url", "${entry.avatar}?v=${entry.avatarSha256.take(16)}")
+                node.put("avatar_sha256", entry.avatarSha256)
+            }
             if (entry.xinzhi != null && entry.xinzhiSha256 != null) {
                 node.put("xinzhi_url", "${entry.xinzhi}?v=${entry.xinzhiSha256.take(16)}")
                 node.put("xinzhi_sha256", entry.xinzhiSha256)
@@ -178,6 +183,7 @@ class OperatorCatalogService(
                 specialOddityName = specialOddityName,
             ).copy(
                 avatar = existing.avatar,
+                avatarSha256 = existing.avatarSha256,
                 xinzhi = existing.xinzhi,
                 xinzhiSha256 = existing.xinzhiSha256,
                 portrait = existing.portrait,
@@ -197,8 +203,8 @@ class OperatorCatalogService(
         ensureSeeded()
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
-        val path = avatarStorage.save(operatorId, file)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(avatar = path)))
+        val (path, sha256) = avatarStorage.save(operatorId, file)
+        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(avatar = path, avatarSha256 = sha256)))
     }
 
     /** 清除密探头像：删除磁盘文件并置空字段。 */
@@ -207,7 +213,7 @@ class OperatorCatalogService(
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
         avatarStorage.delete(operatorId)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(avatar = null)))
+        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(avatar = null, avatarSha256 = null)))
     }
 
     fun setXinzhi(operatorId: String, file: MultipartFile): AdminOperatorCatalogResponse {
@@ -483,8 +489,7 @@ class OperatorCatalogService(
             catalogVersion = repository.findAllByOrderByOperatorIdAsc()
                 .maxOfOrNull { it.catalogVersion }
                 ?: version
-            // 存量头像关联：与 spOf 老库回填同理，只回填 avatar 为 null 的行，
-            // 不覆盖管理员上传的头像、不重插被删除的行；进程内仅首次访问执行一次。
+            // 存量图片关联与摘要回填，进程内仅首次初始化时执行。
             backfillAvatars()
             backfillXinzhi()
             backfillPortraits()
@@ -497,12 +502,15 @@ class OperatorCatalogService(
      * 让"直接放进目录的头像文件"无需逐条上传也能被公共图鉴发布。
      */
     private fun backfillAvatars() {
-        val ids = avatarStorage.existingOperatorIds()
-        if (ids.isEmpty()) return
-        ids.forEach { id ->
+        avatarStorage.existingOperatorIds().forEach { id ->
             val existing = repository.findByOperatorId(id) ?: return@forEach
-            if (existing.avatar == null) {
-                repository.save(existing.copy(avatar = avatarStorage.relativePath(id)))
+            val sha256 = try {
+                avatarStorage.sha256(id)
+            } catch (_: IOException) {
+                return@forEach
+            }
+            if (sha256.isNotBlank() && (existing.avatar == null || existing.avatarSha256 != sha256)) {
+                repository.save(existing.copy(avatar = avatarStorage.relativePath(id), avatarSha256 = sha256))
             }
         }
     }

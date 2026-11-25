@@ -7,6 +7,7 @@ import org.springframework.web.multipart.MultipartFile
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 
 /**
  * 密探头像 webp 文件的落盘与清理。
@@ -33,25 +34,40 @@ class AvatarStorage(private val properties: ShareProperties) {
      * 持久化头像文件。校验 webp 魔数，先写临时文件再原子 rename，
      * 避免并发读到半写文件（同 id 重传即幂等覆盖）。
      *
-     * @return 头像相对路径
+     * @return 头像相对路径和文件内容的 SHA-256
      */
-    fun save(operatorId: String, file: MultipartFile): String {
+    @Synchronized
+    fun save(operatorId: String, file: MultipartFile): Pair<String, String> {
         requireSafeOperatorId(operatorId)
-        if (file.isEmpty) {
+        val bytes = file.inputStream.use { it.readNBytes(MAX_SIZE + 1) }
+        if (bytes.isEmpty()) {
             throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", "Avatar file is empty")
         }
-        if (!isWebp(file)) {
+        if (bytes.size > MAX_SIZE) {
+            throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", "Avatar must not exceed 500KB")
+        }
+        if (!isWebp(bytes)) {
             throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", "Avatar must be a WebP image")
         }
         Files.createDirectories(directory())
         val tmp = directory().resolve("$operatorId.webp.tmp")
         val target = directory().resolve("$operatorId.webp")
-        file.inputStream.use { input -> Files.copy(input, tmp, StandardCopyOption.REPLACE_EXISTING) }
-        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        return relativePath(operatorId)
+        try {
+            Files.write(tmp, bytes)
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
+        return relativePath(operatorId) to digest(bytes)
+    }
+
+    fun sha256(operatorId: String): String {
+        requireSafeOperatorId(operatorId)
+        return digest(Files.readAllBytes(directory().resolve("$operatorId.webp")))
     }
 
     /** 删除头像文件；文件不存在时静默成功。 */
+    @Synchronized
     fun delete(operatorId: String) {
         requireSafeOperatorId(operatorId)
         try {
@@ -82,13 +98,10 @@ class AvatarStorage(private val properties: ShareProperties) {
 
     private fun directory(): Path = Path.of(properties.avatar.dir).toAbsolutePath()
 
+    private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
     /** WebP 魔数：RIFF (4B) + 文件大小 (4B) + WEBP (4B)。Content-Type 头不可信，以文件头为准。 */
-    private fun isWebp(file: MultipartFile): Boolean {
-        val head = try {
-            file.inputStream.use { input -> input.readNBytes(WEBP_HEADER_SIZE) }
-        } catch (_: java.io.IOException) {
-            return false
-        }
+    private fun isWebp(head: ByteArray): Boolean {
         if (head.size < WEBP_HEADER_SIZE) return false
         return head[0] == RIFF[0] && head[1] == RIFF[1] && head[2] == RIFF[2] && head[3] == RIFF[3] &&
             head[8] == WEBP[0] && head[9] == WEBP[1] && head[10] == WEBP[2] && head[11] == WEBP[3]
@@ -96,6 +109,7 @@ class AvatarStorage(private val properties: ShareProperties) {
 
     companion object {
         private val OPERATOR_ID_PATTERN = Regex("^char_[A-Za-z0-9_]+$")
+        private const val MAX_SIZE = 500 * 1024
         private const val WEBP_HEADER_SIZE = 12
         private val RIFF = byteArrayOf(0x52.toByte(), 0x49.toByte(), 0x46.toByte(), 0x46.toByte())
         private val WEBP = byteArrayOf(0x57.toByte(), 0x45.toByte(), 0x42.toByte(), 0x50.toByte())

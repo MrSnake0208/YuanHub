@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
 import org.springframework.web.multipart.MultipartFile
+import java.io.IOException
 import java.time.Instant
 
 /**
@@ -29,6 +30,7 @@ import java.time.Instant
 class OperatorCatalogServiceTest {
     private val repository = mockk<OperatorCatalogRepository>()
     private val avatarStorage = mockk<AvatarStorage>(relaxed = true)
+    private val avatarSha256 = "a".repeat(64)
     private val service = OperatorCatalogService(
         repository,
         ObjectMapper(),
@@ -395,7 +397,7 @@ class OperatorCatalogServiceTest {
     @Test
     fun `update preserves the existing avatar across full overwrite`() {
         seed()
-        val row = existing("char_090_new", avatar = "/avatar/char_090_new.webp")
+        val row = existing("char_090_new", avatar = "/avatar/char_090_new.webp").copy(avatarSha256 = avatarSha256)
         every { repository.findByOperatorId("char_090_new") } returns row
         val saved = slot<OperatorCatalogEntity>()
         every { repository.save(capture(saved)) } answers { saved.captured }
@@ -403,37 +405,52 @@ class OperatorCatalogServiceTest {
         service.update("char_090_new", writeRequest().copy(name = "改名"))
 
         assertEquals("/avatar/char_090_new.webp", saved.captured.avatar)
+        assertEquals(avatarSha256, saved.captured.avatarSha256)
         assertEquals("改名", saved.captured.name)
     }
 
     @Test
-    fun `setAvatar stores the storage path onto the operator`() {
+    fun `setAvatar stores the path and digest and exposes them in the catalogs`() {
         seed()
         val row = existing("char_090_new")
         every { repository.findByOperatorId("char_090_new") } returns row
-        every { avatarStorage.save(any(), any()) } returns "/avatar/char_090_new.webp"
+        val path = "/avatar/char_090_new.webp"
+        every { avatarStorage.save(any(), any()) } returns (path to avatarSha256)
         val saved = slot<OperatorCatalogEntity>()
         every { repository.save(capture(saved)) } answers { saved.captured }
 
         val file = mockk<MultipartFile>()
-        service.setAvatar("char_090_new", file)
+        val admin = service.setAvatar("char_090_new", file)
 
         verify { avatarStorage.save("char_090_new", file) }
-        assertEquals("/avatar/char_090_new.webp", saved.captured.avatar)
+        assertEquals(path, saved.captured.avatar)
+        assertEquals(avatarSha256, saved.captured.avatarSha256)
+        assertEquals(path, admin.avatar)
+        assertEquals(avatarSha256, admin.avatarSha256)
+
+        every { repository.findAllByOrderByOperatorIdAsc() } returns listOf(saved.captured)
+        val publicEntry = service.catalog().operators.single()
+        assertEquals(path, publicEntry.avatar)
+        assertEquals(avatarSha256, publicEntry.avatarSha256)
+        val maaYuan = service.maaYuanCatalog().path("OPERATORS").path(0)
+        assertEquals("$path?v=${avatarSha256.take(16)}", maaYuan.path("avatar_url").asText())
+        assertEquals(avatarSha256, maaYuan.path("avatar_sha256").asText())
     }
 
     @Test
     fun `setAvatar does not bump the catalog version`() {
         seed()
-        val row = existing("char_090_new", avatar = "/avatar/char_090_new.webp")
+        val row = existing("char_090_new", avatar = "/avatar/char_090_new.webp").copy(avatarSha256 = "b".repeat(64))
         every { repository.findByOperatorId("char_090_new") } returns row
-        every { avatarStorage.save(any(), any()) } returns "/avatar/char_090_new.webp"
+        every { avatarStorage.save(any(), any()) } returns ("/avatar/char_090_new.webp" to avatarSha256)
         val saved = slot<OperatorCatalogEntity>()
         every { repository.save(capture(saved)) } answers { saved.captured }
 
         service.setAvatar("char_090_new", mockk())
 
         assertEquals(row.catalogVersion, saved.captured.catalogVersion)
+        assertEquals(row.avatar, saved.captured.avatar)
+        assertEquals(avatarSha256, saved.captured.avatarSha256)
     }
 
     @Test
@@ -445,9 +462,9 @@ class OperatorCatalogServiceTest {
     }
 
     @Test
-    fun `clearAvatar removes the file and nulls the avatar field`() {
+    fun `clearAvatar removes the file and clears the path and digest`() {
         seed()
-        val row = existing("char_090_new", avatar = "/avatar/char_090_new.webp")
+        val row = existing("char_090_new", avatar = "/avatar/char_090_new.webp").copy(avatarSha256 = avatarSha256)
         every { repository.findByOperatorId("char_090_new") } returns row
         val saved = slot<OperatorCatalogEntity>()
         every { repository.save(capture(saved)) } answers { saved.captured }
@@ -456,6 +473,7 @@ class OperatorCatalogServiceTest {
 
         verify { avatarStorage.delete("char_090_new") }
         assertNull(saved.captured.avatar)
+        assertNull(saved.captured.avatarSha256)
     }
 
     @Test
@@ -474,23 +492,30 @@ class OperatorCatalogServiceTest {
     // —— 存量头像回填（目录里已有的文件 → 关联 avatar 字段） ——
 
     @Test
-    fun `existing avatars are backfilled from the directory without overwriting set ones`() {
+    fun `existing avatars backfill missing or stale digests and skip unreadable files`() {
         val rowNull = existing("char_001_yangxiu")
-        val rowSet = existing("char_002_jiaxu", avatar = "/avatar/char_002_jiaxu.webp")
-        every { repository.count() } returns 1L
-        every { repository.findByOperatorId(any()) } returns null
-        every { repository.findByOperatorId("char_001_yangxiu") } returns rowNull
-        every { repository.findByOperatorId("char_002_jiaxu") } returns rowSet
-        every { repository.findAllByOrderByOperatorIdAsc() } returns listOf(rowNull, rowSet)
-        every { avatarStorage.existingOperatorIds() } returns setOf("char_001_yangxiu", "char_002_jiaxu", "char_999_ghost")
+        val rowStale = existing("char_002_jiaxu", avatar = "/avatar/char_002_jiaxu.webp").copy(avatarSha256 = "b".repeat(64))
+        val rowCurrent = existing("char_990_current", avatar = "/avatar/char_990_current.webp").copy(avatarSha256 = avatarSha256)
+        val rowUnreadable = existing("char_991_unreadable")
+        val rows = listOf(rowUnreadable, rowNull, rowStale, rowCurrent)
+        seed(rows)
+        rows.forEach { row -> every { repository.findByOperatorId(row.operatorId) } returns row }
+        every { avatarStorage.existingOperatorIds() } returns (rows.map { it.operatorId }.toSet() + "char_999_ghost")
+        every { avatarStorage.sha256(any()) } returns avatarSha256
+        every { avatarStorage.sha256(rowUnreadable.operatorId) } throws IOException("unreadable avatar")
         every { avatarStorage.relativePath(any()) } answers { "/avatar/${firstArg<String>()}.webp" }
-        val saved = slot<OperatorCatalogEntity>()
-        every { repository.save(capture(saved)) } answers { saved.captured }
+        val saved = mutableListOf<OperatorCatalogEntity>()
+        every { repository.save(capture(saved)) } answers { firstArg() }
 
         service.catalog() // 触发 ensureSeeded → 回填
 
-        // 只回填了 avatar 为 null 的 char_001；char_002 已设置不覆盖；char_999 目录行不存在不重插
-        assertEquals("/avatar/char_001_yangxiu.webp", saved.captured.avatar)
-        verify(exactly = 1) { repository.save(any()) }
+        assertEquals(
+            listOf(
+                rowNull.copy(avatar = "/avatar/char_001_yangxiu.webp", avatarSha256 = avatarSha256),
+                rowStale.copy(avatarSha256 = avatarSha256),
+            ),
+            saved,
+        )
+        verify(exactly = 2) { repository.save(any()) }
     }
 }

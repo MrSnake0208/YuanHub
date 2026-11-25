@@ -31,14 +31,14 @@
 
 ## 2. 密探目录 v1
 
-端点：`GET /v1/operator/catalog`，公开，无需认证。
+端点：`GET /v1/operator/catalog`，公开，无需认证。示例展示响应的 `data` 对象。
 
 ```json
 {
   "format": "myshare-operator-catalog",
   "version": 1,
   "catalog_version": "2026-08-24",
-  "entries": [
+  "operators": [
     {
       "id": "char_001_yangxiu",
       "name": "杨修",
@@ -50,7 +50,8 @@
       "games": ["代号鸢", "如鸢"],
       "discs": [{"ot_name":"初始能量+2"}],
       "sp_of": null,
-      "avatar_url": "/v1/operator/catalog/char_001_yangxiu/avatar"
+      "avatar": "/avatar/char_001_yangxiu.webp",
+      "avatarSha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }
   ]
 }
@@ -63,12 +64,13 @@
 - `discs[].ot_name`：校验 v2 命盘词条以及 v3 命盘匹配。
 - `sp_of`：判断是否为 SP 密探；普通化极范围 0..31，SP 范围 0..5。
 - `special_oddity_name`：展示 v3 `oddities.special` 的业务名称；交换字段键仍固定为 `special`。
+- `avatar` 为头像原始相对路径，`avatarSha256` 为头像内容的 64 位小写十六进制 SHA-256。无头像或摘要尚未回填时，对应字段为 `null`。
 
 公共响应不包含用户已装备星石，也不把目录模板星石当成养成状态。
 
 ## 3. MaaYuan 完整扫描目录
 
-`GET /open-api/operator/catalog` 公开，无需 Token 或 Beta 资格，直接返回 JSON 文档，不使用 `ApiResult` 包装。原 `/v1/operator/catalog` 的响应字段保持不变，不新增 `discs[].aliases` 或 `discs[].desp_aliases`。
+`GET /open-api/operator/catalog` 公开，无需 Token 或 Beta 资格，直接返回 JSON 文档，不使用 `ApiResult` 包装。`discs[].aliases` 与 `discs[].desp_aliases` 由此目录以及管理端公开。
 
 ```json
 {
@@ -79,6 +81,8 @@
     "alias": "",
     "alt_name": "杨修",
     "rarity": 5,
+    "avatar_url": "/avatar/char_001_yangxiu.webp?v=0123456789abcdef",
+    "avatar_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "prof": ["阳"],
     "subProf": ["shenji"],
     "games": ["如鸢", "代号鸢"],
@@ -97,6 +101,7 @@
 | 数据来源 | 每次读取数据库 `operator_catalog`，不触发 seed/backfill；`catalog_version` 取本次数据库快照中最大的持久化 `catalogVersion` |
 | 排序 | 密探按 ID 稳定排序；命盘严格保持存储顺序，自动编队依赖该顺序；`discs=[]` 草稿不输出 |
 | 字段 | `name_en`、`alt_name` 均派生自 `name`；`alias/abbreviation/color/desp` 的 null 输出空字符串；`aliases`、`desp_aliases` 均仅在非空时输出，`desp_aliases` 为字符串数组，放在 `aliases` 之后；`subProf` 大小写固定 |
+| 头像 | 路径和非空摘要齐备时同时输出 `avatar_url` 与 `avatar_sha256`。URL 的 `v` 参数取摘要前 16 位；完整摘要是 64 位小写十六进制 SHA-256，可用于检测同路径的内容替换。头像字段变化会更新正文和 `ETag`，同步时以 `ETag` 判断目录变化。已有文件的摘要在服务首次初始化目录时回填。 |
 | 缓存 | `Content-Type: application/json; charset=utf-8`、`Cache-Control: public, no-cache`；强 `ETag` 为完整响应序列化字节的 SHA-256（带双引号） |
 | 条件读取 | 带 `If-None-Match`，命中返回 HTTP 304、相同 ETag 和缓存头、无正文；内容变化返回 HTTP 200 和新完整文档 |
 | 失败与限流 | 数据库读取、空库或组装失败为真实 HTTP 503，正文 `{"error":"operator_catalog_unavailable"}`、`Cache-Control: no-store`，不返回部分目录；匿名 IP 每 60 秒最多 600 次，超限 HTTP 429、`Retry-After: 60` |
