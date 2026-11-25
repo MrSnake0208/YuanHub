@@ -37,13 +37,11 @@
   .battle-tool .battle-header-account .battle-game-field select { box-sizing: border-box; height: 44px; min-height: 44px; min-width: 0; border: 0; box-shadow: none; background: var(--cream); border-radius: 10px; padding: 8px 10px; font: 600 13px/1.5 var(--font-b); color: var(--theme-strong-text, var(--tea)); }
   .battle-tool { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   .battle-tool .battle-document { display: flex; flex-direction: column; }
-  .battle-tool .battle-meta { order: 1; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-block: 12px 0; }
-  .battle-tool .battle-common-note { order: 1; margin: 16px 0 0; }
-  .battle-tool .battle-common-note textarea { border-color: var(--line); }
+  .battle-meta-heading { margin: 16px 0 10px; padding-top: 12px; }
+  .battle-meta { grid-template-columns: minmax(0, 1fr); }
+  .battle-text-field { --battle-field-font-size: 16px; gap: 4px; }
+  .battle-tool .battle-text-field > .battle-title-input:not(:placeholder-shown) { --input-font-size: 17px; }
   .battle-tool .battle-local-note { display: none; }
-  .battle-tool .battle-title-field { flex-basis: 100%; }
-  .battle-tool .battle-title-field > input[type=text] { font-size: 20px; }
-  .battle-tool .battle-author-field { width: 100%; }
   .battle-tool .battle-mode-bar { margin-bottom: 10px; }
   .battle-tool .battle-modes { gap: 0; }
   .page-battle-images .battle-tool .battle-modes > button {
@@ -123,8 +121,6 @@
   .battle-dialog-footer { padding: 10px 16px max(10px, env(safe-area-inset-bottom)); }
   .battle-tool .battle-dialog-footer .battle-primary { min-height: var(--control-h-lg); }
   .battle-dialog.battle-export-dialog { height: 92vh; height: 92dvh; }
-  .battle-note-heading { color: var(--tea); }
-  .battle-note-heading span { flex-basis: 100%; margin-left: 0; }
   .battle-stat-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: none; }
   .battle-stepper { height: var(--control-h); grid-template-columns: 40px minmax(0, 1fr) 40px; }
   .battle-tool .battle-stat-fields > label > input { height: var(--control-h); font-weight: 400; font-size: 16px; }
@@ -236,7 +232,7 @@
   @supports (height: 100dvh) {
     .battle-tool.is-recording { padding-bottom: calc(var(--battle-panel-height, 72dvh) + 16px); }
   }
-  .battle-tool.is-recording :is(.compact-tool-header, .battle-meta, .battle-common-note, .battle-mode-bar, .battle-local-note, .battle-round-toolbar, .battle-scroll-hint, .battle-action-legend, .battle-starter-hint, .battle-mobile-dock, .battle-undo-toast) { display: none; }
+  .battle-tool.is-recording :is(.compact-tool-header, .battle-meta-heading, .battle-meta, .battle-common-note, .battle-mode-bar, .battle-local-note, .battle-round-toolbar, .battle-scroll-hint, .battle-action-legend, .battle-starter-hint, .battle-mobile-dock, .battle-undo-toast) { display: none; }
   .battle-tool .battle-mobile-panel { position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-sticky, 40); display: flex; flex-direction: column; box-sizing: border-box; max-height: 72vh; max-height: 72dvh; padding: 6px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -4px 14px rgba(var(--theme-shadow-rgb, 73,59,44), .08); }
   .battle-mobile-panel > #battle-mobile-panel-body { min-height: 0; overflow-y: auto; }
   .battle-tool .battle-round-dock { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 2px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
