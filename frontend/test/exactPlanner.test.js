@@ -6,6 +6,7 @@ import { createExactPlannerRunner } from '../src/data/exactPlannerRunner.js'
 import { clonePlannerValue, createGain, createSpend, normalizePlannerPlan, simulatePlanner } from '../src/data/cultivationPlanner.js'
 import { applyExactPlannerResult, createFixedSchedule, pendingScheduleEdits, plannerDateAfter, updateFixedSchedulePlan } from '../src/data/fixedPlannerSchedule.js'
 import { scheduleBody, scheduleFromRemote } from '../src/data/operatorPlannerRemote.js'
+import { emptyStaminaSources, withMonthlyCardPeriod } from '../src/data/dailyStaminaSources.js'
 
 const highs = await loadHighs()
 const dates = length => Array.from({ length }, (_, index) => plannerDateAfter('2026-09-15', index))
@@ -14,8 +15,9 @@ const inputFor = (resources, extra = {}) => ({ initialState: { a: resources }, d
 const solve = input => solveExactPlanner(input, highs, { timeLimitMs: 5000 })
 const canonical = value => clonePlannerValue(normalizePlannerPlan(value))
 
-test('真实贪心反例由两天缩短为一天，并证明最优', () => {
-  const input = inputFor({ tongjing: 70, liubojing: 115, liujinjing: 100, baoshijing: 30 })
+test('昭阳六次额度下，真实贪心反例由两天缩短为一天，并证明最优', () => {
+  const preferences = withMonthlyCardPeriod({}, { ...emptyStaminaSources().monthlyCard, tier: 'zhaoyang' }, dates(1)[0])
+  const input = inputFor({ tongjing: 70, liubojing: 115, liujinjing: 100, baoshijing: 30 }, { preferences })
   assert.equal(simulatePlanner(input).etaDays, 2)
   const result = solve(input)
   assert.equal(result.status, 'optimal')
@@ -95,15 +97,15 @@ test('优先模式允许后位密探利用独立资源先完成，不把清单�
   const result = solve(inputFor({}, { objective: 'priority', agentOrder: ['a', 'b'],
     initialState: { a: { shuijing: 1000, __xp__: 3800 }, b: { __xp__: 1000 } } }))
   assert.equal(result.status, 'optimal')
-  assert.deepEqual(result.solution.agentDays, { a: 3, b: 1 })
+  assert.deepEqual(result.solution.agentDays, { a: 4, b: 1 })
 })
 
 test('目标期限允许每天购买次数不同，累计白金币达到精确最小值', () => {
   const result = solve(inputFor({ __xp__: 500000 }, { objective: 'coins', dates: dates(2) }))
   assert.equal(result.status, 'optimal')
-  assert.equal(result.solution.totalCoins, 150)
+  assert.equal(result.solution.totalCoins, 200)
   const purchases = result.solution.timeline.map(day => day.planned.gains.find(g => g.id === 'buy')?.value || 0).sort()
-  assert.deepEqual(purchases, [1, 2])
+  assert.deepEqual(purchases, [2, 2])
 })
 
 test('高派遣开销与首日额外体力时，不为完成后的日期购买无用体力', () => {
@@ -127,8 +129,8 @@ test('真实求解器与小规模穷举对照，校验全局最短天数', () =>
   for (const [copper, silver] of [[1, 0], [0, 1], [70, 115], [180, 120], [181, 121], [100, 200], [250, 350], [360, 480]]) {
     let optimum = null
     for (let days = 1; days <= 5 && optimum == null; days++) {
-      for (let level4 = 0; level4 <= 6 * days; level4++) {
-        for (let level6 = 0; level6 + level4 <= 6 * days; level6++) {
+      for (let level4 = 0; level4 <= 5 * days; level4++) {
+        for (let level6 = 0; level6 + level4 <= 5 * days; level6++) {
           if (30 * level4 >= copper && 20 * level4 + 40 * level6 >= silver) optimum = days
         }
       }
@@ -200,17 +202,17 @@ test('取消、输入切换与终止后的迟到 Worker 消息不会覆盖当前
 
 test('最优方案在推荐日将剩余体力补到 6-24，保留手工日和完成后空档', () => {
   const fixed = canonical({ gains: [createGain('natural')], spends: [] })
-  const result = solve(inputFor({ shuijing: 1000 }, { manualPlans: { '2026-09-19': fixed } }))
+  const result = solve(inputFor({ shuijing: 1000 }, { manualPlans: { '2026-09-20': fixed } }))
   assert.equal(result.status, 'optimal')
-  assert.equal(result.solution.etaDays, 3)
-  for (const day of result.solution.timeline.slice(0, 3)) {
+  assert.equal(result.solution.etaDays, 4)
+  for (const day of result.solution.timeline.slice(0, 4)) {
     assert.ok(day.totals.balance >= 0 && day.totals.balance < 10)
     assert.ok(day.planned.spends.some(s => s.kind === 'stage624' && s.value > 0))
     assert.equal(day.totals.coinsSpent, 0)
     assert.equal(day.errors.length, 0)
   }
-  assert.equal(result.solution.timeline[3].planned.spends.length, 0)
-  assert.deepEqual(clonePlannerValue(result.solution.timeline[4].planned), fixed)
+  assert.equal(result.solution.timeline[4].planned.spends.length, 0)
+  assert.deepEqual(clonePlannerValue(result.solution.timeline[5].planned), fixed)
   const empty = solve(inputFor({}))
   assert.equal(empty.solution.etaDays, 0)
   assert.equal(empty.solution.timeline[0].planned.spends.length, 0)

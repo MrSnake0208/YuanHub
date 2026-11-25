@@ -50,7 +50,7 @@
 import { computed, ref, useId } from 'vue'
 import { ArrowRight, ChevronDown, ChevronUp, CircleAlert, Droplet, Flame, Info, Leaf, Moon, Mountain, RefreshCw, Sun, Swords } from '@lucide/vue'
 import PlannerSelect from './PlannerSelect.vue'
-import { trainingSchedule } from '../../data/operatorTraining.js'
+import { TRAINING_DAILY_LIMIT, trainingSchedule } from '../../data/operatorTraining.js'
 import { formatXiuweiTrainingAdvice } from '../../data/operatorTrainingAdvice.js'
 import { calculateXiuweiCapacity } from '../../data/operatorXiuweiCapacity.js'
 import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
@@ -61,6 +61,7 @@ const props = defineProps({
   game: { type: String, required: true },
   stock: { type: Object, default: null },
   trainingLevels: { type: Object, default: null },
+  dailyLimit: { type: Number, default: TRAINING_DAILY_LIMIT },
   loading: Boolean,
   error: { type: String, default: '' }
 })
@@ -81,8 +82,8 @@ const trainingAdvice = computed(() => {
   const group = calculation.value.groups.find(group => group.id === expandedGroup.value)
   if (!group) return ''
   const gaps = group.materials.filter(item => item.nextGap > 0).map(item => ({ id: item.id, gap: item.nextGap }))
-  const schedule = trainingSchedule(gaps, props.trainingLevels ?? undefined).find(item => item.id === group.id)
-  return schedule ? formatXiuweiTrainingAdvice(schedule) : ''
+  const schedule = trainingSchedule(gaps, props.trainingLevels ?? undefined, props.dailyLimit).find(item => item.id === group.id)
+  return schedule ? formatXiuweiTrainingAdvice(schedule, false, props.dailyLimit) : ''
 })
 </script>
 

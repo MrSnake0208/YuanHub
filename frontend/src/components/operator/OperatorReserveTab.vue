@@ -7,23 +7,25 @@
       </div>
       <p v-if="usingDefaultLevels" class="reserve-levels-hint" role="status">历练层数暂不可用，当前按默认层数估算。</p>
       <OperatorXiuweiCapacityPanel v-show="view !== 'plans'" id="reserve-capacity-view"
-        :account-name="accountName" :game="game" :stock="stock" :training-levels="trainingLevels"
+        :account-name="accountName" :game="game" :stock="stock" :training-levels="trainingLevels" :daily-limit="dailyLimit"
         :loading="stockLoading" :error="stockError" @refresh="loadInventory" @show-plans="showPlans" />
       <OperatorReserveWorkspace v-show="view === 'plans'" id="reserve-plans-view"
-        :account-id="accountId" :game="game" :stock="stock" :training-levels="trainingLevels"
+        :account-id="accountId" :game="game" :stock="stock" :training-levels="trainingLevels" :daily-limit="dailyLimit"
         @plan-count="selectDefaultView" />
     </template>
   </div>
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import OperatorReserveWorkspace from './OperatorReserveWorkspace.vue'
 import OperatorXiuweiCapacityPanel from './OperatorXiuweiCapacityPanel.vue'
 import { getTrainingWorkspace } from '../../api/operatorPlanner.js'
 import { workspaceFromRemote } from '../../data/operatorPlannerRemote.js'
 import { DEFAULT_TRAINING_LEVELS } from '../../data/operatorTraining.js'
+import { monthlyCardTrainingLimit } from '../../data/dailyStaminaSources.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
+import { businessDate, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 
 const props = defineProps({
   accountId: { type: String, required: true },
@@ -43,8 +45,12 @@ const stockLoading = ref(false)
 const stockError = ref('')
 const trainingLevels = shallowRef(DEFAULT_TRAINING_LEVELS)
 const usingDefaultLevels = ref(false)
+const monthlyCard = shallowRef(null)
+const today = ref(businessDate())
+const dailyLimit = computed(() => monthlyCardTrainingLimit(monthlyCard.value, today.value))
 let stockRequest = 0
 let levelsRequest = 0
+let dayTimer
 
 function selectDefaultView(count) {
   defaultView = count > 0 ? 'plans' : 'capacity'
@@ -80,16 +86,25 @@ async function loadTrainingLevels() {
     if (request !== levelsRequest) return
     const workspace = workspaceFromRemote({ ...data, training_levels: data?.training_levels ?? DEFAULT_TRAINING_LEVELS }, account)
     trainingLevels.value = workspace.trainingLevels
+    monthlyCard.value = workspace.staminaSources?.monthlyCard ?? null
     usingDefaultLevels.value = false
   } catch (_) {
     if (request !== levelsRequest) return
     trainingLevels.value = DEFAULT_TRAINING_LEVELS
+    monthlyCard.value = null
     usingDefaultLevels.value = true
   }
 }
 
+function checkDay() {
+  today.value = businessDate()
+  dayTimer = setTimeout(checkDay, Math.max(25, Date.parse(nextBusinessDayStartIso(today.value)) - Date.now() + 25))
+}
+
 watch(() => props.active, active => {
+  clearTimeout(dayTimer)
   if (!active) return
+  checkDay()
   view.value = defaultView
   visited.value = true
   loadInventory()
@@ -107,6 +122,7 @@ const unsubscribe = subscribeAccountEvents(({ event, data }) => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(dayTimer)
   stockRequest++
   levelsRequest++
   unsubscribe()

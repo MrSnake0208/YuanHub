@@ -1,6 +1,6 @@
 import { normalizeRoutinePeriods, routineForDate } from './plannerRoutinePeriods.js'
-import { BOOK_VALUES, TRAINING_GROUPS, normalizeTrainingLevels } from './operatorTraining.js'
-import { resolveDailyStaminaGains } from './dailyStaminaSources.js'
+import { BOOK_VALUES, TRAINING_DAILY_LIMIT, TRAINING_GROUPS, ZHAOYANG_TRAINING_DAILY_LIMIT, normalizeTrainingLevels } from './operatorTraining.js'
+import { resolveDailyStaminaGains, trainingDailyLimitForDate } from './dailyStaminaSources.js'
 import { canonicalPlannerYield, mergeCustomSpendRules, normalizeCustomSpendRules } from './customPlannerSpends.js'
 export { canonicalPlannerYield } from './customPlannerSpends.js'
 
@@ -17,7 +17,6 @@ export const PLANNER_RULES = Object.freeze({
   // Estimated daily external top-up limit; configured gains and owned reserves are separate.
   maxDailyExtraStamina: 1500,
   maxDispatchCount: 4,
-  trainingDailyLimit: 6,
   maxEtaDays: 90
 })
 
@@ -391,9 +390,10 @@ export function buildRecommendedPlan({ state, groups = TRAINING_GROUPS, levels =
   // Compare every available category by useful gain per stamina, not fixed category order.
   // This remains a rolling greedy recommendation, not a proof of global optimality.
   const fixedStage624 = plan.spends.some(isFixedStage624)
+  const dailyLimit = trainingDailyLimitForDate(prefs, date)
   while (energy >= PLANNER_RULES.stage624Stamina) {
     const choices = candidates.filter(action => !(fixedStage624 && action.kind === 'stage624') && action.costPer <= energy &&
-      (!action.groupId || (runs[action.groupId] || 0) < PLANNER_RULES.trainingDailyLimit))
+      (!action.groupId || (runs[action.groupId] || 0) < dailyLimit))
       .map(action => ({ action, score: scoreYield(working, action.yield, agentOrder, strategy) / action.costPer }))
       .filter(choice => choice.score > 0)
       .sort((a, b) => b.score - a.score || b.action.stageLevel - a.action.stageLevel || a.action.id.localeCompare(b.action.id))
@@ -426,7 +426,7 @@ export function plannerBlockedResources(state, groups = TRAINING_GROUPS, levels 
     .map(([id, gap]) => ({ id, gap, reason: known.has(id) ? '所需历练层数未开放' : '未配置获取途径' }))
 }
 
-export function validatePlannerPlan(plan, levels = {}, groups = TRAINING_GROUPS) {
+export function validatePlannerPlan(plan, levels = {}, groups = TRAINING_GROUPS, { preferences, date = '' } = {}) {
   const errors = []
   const limits = normalizeTrainingLevels(levels)
   const counts = {}
@@ -447,8 +447,11 @@ export function validatePlannerPlan(plan, levels = {}, groups = TRAINING_GROUPS)
     }
     counts[spend.groupId] = (counts[spend.groupId] || 0) + Number(spend.value)
   }
+  const dailyLimit = trainingDailyLimitForDate(preferences, date)
+  const monthlyCardHint = dailyLimit === TRAINING_DAILY_LIMIT
+    ? `（昭阳月卡生效当天为 ${ZHAOYANG_TRAINING_DAILY_LIMIT} 次，可在「我的体力来源」设置）` : ''
   for (const [id, count] of Object.entries(counts)) {
-    if (count > PLANNER_RULES.trainingDailyLimit) errors.push((groups.find(group => group.id === id)?.name || id) + '历练合计超过每日 6 次')
+    if (count > dailyLimit) errors.push(`${groups.find(group => group.id === id)?.name || id}历练合计超过每日 ${dailyLimit} 次${monthlyCardHint}`)
   }
   const totals = planTotals({ ...plan, spends: (plan.spends || []).map(spend => normalizePlannerSpend(spend, groups)) })
   if (totals.balance < 0) errors.push('体力不足 ' + Math.abs(totals.balance))
@@ -466,9 +469,9 @@ export function applyPlannerPlan(state, plan, agentOrder = [], strategy = 'overa
 }
 
 // Both read and edit views consume this one settlement; gross rewards never disappear at the deficit cap.
-export function settlePlannerDay(state, plan, { agentOrder = [], strategy = 'overall', levels = {}, groups = TRAINING_GROUPS } = {}) {
+export function settlePlannerDay(state, plan, { agentOrder = [], strategy = 'overall', levels = {}, groups = TRAINING_GROUPS, preferences, date } = {}) {
   const planned = { ...plan, spends: (plan.spends || []).map(spend => normalizePlannerSpend(spend, groups)) }
-  const errors = validatePlannerPlan(planned, levels, groups)
+  const errors = validatePlannerPlan(planned, levels, groups, { preferences, date })
   const gross = {}
   const sources = []
   const warnings = []
@@ -505,7 +508,7 @@ export function simulatePlanner({ initialState, dates = [], groups = TRAINING_GR
     const recommended = buildRecommendedPlan({ ...options, state: start, preferences, date, initialExtra: index === 0 ? initialExtra : 0 })
     const manual = Boolean(manualPlans[date])
     const planned = manual ? mergeCustomSpendRules(normalizePlannerPlan(manualPlans[date]), preferences.customSpendRules, date) : recommended
-    const settled = settlePlannerDay(start, planned, options)
+    const settled = settlePlannerDay(start, planned, { ...options, preferences, date })
     const day = { date, index, start, recommended, manual, ...settled }
     const changed = plannerStateRemaining(day.end) < plannerStateRemaining(start)
     if (changed) lastProgressDay = index + 1

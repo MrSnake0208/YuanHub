@@ -19,39 +19,39 @@ test('经验缺口与快捷提升使用相同整轮比例，已有三类兵书�
   assert.deepEqual(levelBookGapBundle(2501, 1).map(book => [book.id, book.lack]), [['bingshucanjuan', 50]])
 })
 
-test('经验 ETA 固定按绝境历练单次经验与每日六次上限计算', () => {
-  assert.equal(TRAINING_DAILY_LIMIT, 6)
+test('无月卡时经验 ETA 按绝境历练单次经验与每日五次上限计算', () => {
+  assert.equal(TRAINING_DAILY_LIMIT, 5)
   assert.equal(bookExperience(TRAINING_GROUPS[3].stages[7].rewards), 19000)
   assert.equal(experienceTrainingDays(1), 1)
-  assert.equal(experienceTrainingDays(114000), 1)
-  assert.equal(experienceTrainingDays(114001), 2)
+  assert.equal(experienceTrainingDays(95000), 1)
+  assert.equal(experienceTrainingDays(95001), 2)
   assert.equal(experienceTrainingDays(0), 0)
 })
 
-test('同层双材料共用刷取次数，不能把每项分别按六次相加', () => {
+test('同层双材料共用刷取次数', () => {
   const together = trainingSchedule([{ id: 'xianmenshan', gap: 360 }, { id: 'beihuifengshan', gap: 270 }])
   assert.equal(together[0].runs, 6)
-  assert.equal(together[0].days, 1)
+  assert.equal(together[0].days, 2)
   const separate = trainingSchedule([{ id: 'juanshan', gap: 180 }, { id: 'beihuifengshan', gap: 270 }])
   assert.equal(separate[0].runs, 12)
-  assert.equal(separate[0].days, 2)
+  assert.equal(separate[0].days, 3)
 })
 
-test('各属性历练分别享有每日六次额度，经验双掉落不重复计算', () => {
-  const gaps = [{ id: 'beihuifengshan', gap: 270 }, { id: 'mulanzhuilu', gap: 270 }, { id: 'xinghanjing', gap: 270 }, ...levelBookGapBundle(114000).map(book => ({ id: book.id, gap: book.lack }))]
+test('各类历练分别享有每日五次额度，经验双掉落不重复计算', () => {
+  const gaps = [{ id: 'beihuifengshan', gap: 225 }, { id: 'mulanzhuilu', gap: 225 }, { id: 'xinghanjing', gap: 225 }, ...levelBookGapBundle(95000).map(book => ({ id: book.id, gap: book.lack }))]
   const schedule = trainingSchedule(gaps)
   assert.equal(schedule.length, 4)
-  assert.ok(schedule.every(group => group.runs === 6 && group.days === 1))
-  assert.equal(trainingRate('juanshan'), 180)
-  assert.equal(trainingRate('beihuifengshan'), 270)
+  assert.ok(schedule.every(group => group.runs === 5 && group.days === 1))
+  assert.equal(trainingRate('juanshan'), 150)
+  assert.equal(trainingRate('beihuifengshan'), 225)
   assert.equal(trainingRate('jianjia'), null)
 })
 
 test('单项 ETA 计入同类刷取排队，同层双掉落同日备齐', () => {
   const queued = trainingMaterialEtas([{ id: 'juanshan', gap: 180 }, { id: 'beihuifengshan', gap: 270 }])
-  assert.deepEqual(queued, { juanshan: 1, beihuifengshan: 2 })
+  assert.deepEqual(queued, { juanshan: 2, beihuifengshan: 3 })
   const together = trainingMaterialEtas([{ id: 'xianmenshan', gap: 360 }, { id: 'beihuifengshan', gap: 270 }])
-  assert.deepEqual(together, { xianmenshan: 1, beihuifengshan: 1 })
+  assert.deepEqual(together, { xianmenshan: 2, beihuifengshan: 2 })
   assert.equal(trainingMaterialEtas([{ id: 'beihuifengshan', gap: 1 }], { fh: 10 }).beihuifengshan, null)
   assert.deepEqual(trainingMaterialEtas([{ id: 'jianjia', gap: 10 }]), {})
 })
@@ -67,7 +67,7 @@ test('层数限制不虚构高阶掉落，刷取方案确实覆盖每项材料',
       const acquired = plan.stages.reduce((sum, stage) => sum + (stage.rewards[gap.id] || 0) * stage.runs, 0)
       assert.ok(acquired >= gap.gap, gap.id)
     }
-    assert.equal(plan.days, Math.ceil(plan.runs / 6))
+    assert.equal(plan.days, Math.ceil(plan.runs / 5))
   }
 })
 

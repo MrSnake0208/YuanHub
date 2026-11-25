@@ -19,7 +19,7 @@
           <p v-else class="daily-summary">今日历练 <b>{{ totalCount }}</b> 次 · <strong>{{ totalCost }}</strong> 体力</p>
         </template>
         <p v-if="snapshot.needs_update" class="daily-warning">今日规划已变化，待办仍保留原安排。更新会保留已完成次数。</p>
-        <button v-if="sourceItems.length || snapshot.needs_update || added" type="button" class="daily-adopt" :class="{ 'is-added': added && !snapshot.needs_update }" :disabled="locked || (!snapshot.needs_update && added) || snapshot.source.status !== 'ready'" @click="adopt()">
+        <button v-if="sourceItems.length || snapshot.needs_update || added" type="button" class="daily-adopt" :class="{ 'is-added': added && !snapshot.needs_update }" :disabled="locked || (!snapshot.needs_update && added) || sourceStatus !== 'ready'" @click="adopt()">
           <Check v-if="added && !snapshot.needs_update" :size="18" aria-hidden="true" /><Plus v-else :size="18" aria-hidden="true" />
           {{ saving ? '正在保存…' : snapshot.needs_update ? '更新今日待办' : added ? '已加入今日待办' : '加入今日待办' }}
         </button>
@@ -42,7 +42,7 @@
             </li>
           </ul>
           <button v-if="reserveAction" type="button" class="daily-adopt"
-            :class="{ 'is-added': reserveMatches, 'is-secondary': snapshot.source.status === 'ready' && (snapshot.needs_update || !added && sourceItems.length) }"
+            :class="{ 'is-added': reserveMatches, 'is-secondary': sourceStatus === 'ready' && (snapshot.needs_update || !added && sourceItems.length) }"
             :disabled="locked || reserveMatches" aria-describedby="daily-reserve-title" @click="adopt(true)">
             <Check v-if="reserveMatches" :size="18" aria-hidden="true" /><Plus v-else :size="18" aria-hidden="true" />
             {{ saving ? '正在保存…' : reserveMatches ? '已加入今日待办' : reserveAdded ? '更新今日待办' : '加入今日待办' }}
@@ -102,19 +102,21 @@ import { getCurrent as getInventoryCurrent } from '../../api/inventory.js'
 import { getOperatorReserveWorkspace } from '../../api/operator.js'
 import { getOperatorDailyTasks, adoptOperatorDailyTasks, completeOperatorDailyTask, replaceOperatorReserveTasks } from '../../api/operatorDailyTasks.js'
 import { addCalendarDays, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, serverToday } from '../../data/activityCalendar.js'
+import { monthlyCardTrainingLimit } from '../../data/dailyStaminaSources.js'
 import { reservePlanRequirements, reserveTrainingPlan } from '../../data/operatorReservePlans.js'
-import { TRAINING_GROUPS } from '../../data/operatorTraining.js'
-import { dailyTrainingStatus, decodeDailyTraining, recommendReserveTraining, sameTrainingTargets, trainingTaskView } from '../../data/todayTraining.js'
+import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS } from '../../data/operatorTraining.js'
+import { dailyTrainingStatus, decodeDailyTraining, exceedsDailyTrainingLimit, recommendReserveTraining, sameTrainingTargets, trainingTaskView } from '../../data/todayTraining.js'
 import { businessDate, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import { dialog } from '../../utils/dialog.js'
 
 const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, default: '' }, planId: { type: String, required: true },
   planName: { type: String, default: '' }, trainingLevels: { type: Object, default: null }, contextReady: { type: Boolean, default: true }, refreshVersion: { type: Number, default: 0 }, contextError: { type: String, default: '' }, previewTarget: { default: null },
-  todosTarget: { type: String, default: '' }, showTodos: { type: Boolean, default: true } })
+  monthlyCard: { type: Object, default: null }, todosTarget: { type: String, default: '' }, showTodos: { type: Boolean, default: true } })
 const owner = computed(() => auth.isLoggedIn ? String(auth.userInfo?.id || '') : '')
 const emit = defineEmits(['retry-context'])
 const todoHeading = ref(null)
 const date = ref(businessDate())
+const dailyLimit = computed(() => monthlyCardTrainingLimit(props.monthlyCard, date.value))
 const key = computed(() => JSON.stringify([owner.value, props.accountId, props.game, props.planId, date.value]))
 const dateLabel = computed(() => `${Number(date.value.slice(5, 7))}月${Number(date.value.slice(8, 10))}日`)
 const plannerTo = { path: '/operator', query: { tab: 'tracking' } }
@@ -129,7 +131,14 @@ const totalCount = computed(() => sourceItems.value.reduce((sum, item) => sum + 
 const totalCost = computed(() => sourceItems.value.reduce((sum, item) => sum + item.count * item.cost_per, 0))
 const added = computed(() => snapshot.value?.schedule_adopted)
 const completedTasks = computed(() => tasks.value.filter(task => task.done).length)
-const sourceMessage = computed(() => dailyTrainingStatus[snapshot.value?.source.status] || '')
+const sourceStatus = computed(() => {
+  const status = snapshot.value?.source.status
+  return status === 'ready' && exceedsDailyTrainingLimit(snapshot.value, dailyLimit.value) ? 'daily_limit' : status
+})
+const sourceMessage = computed(() => sourceStatus.value === 'daily_limit'
+  ? `新方案加上已完成或储备补足次数超过同类历练每日 ${dailyLimit.value} 次，请调整待办或规划。` +
+    (dailyLimit.value === TRAINING_DAILY_LIMIT ? '昭阳月卡可在养成规划的「我的体力来源」设置。' : '')
+  : dailyTrainingStatus[sourceStatus.value] || '')
 const locked = computed(() => !owner.value || !props.contextReady || !snapshot.value || loading.value || saving.value || confirming.value || !!error.value || denied.value)
 
 const previewVisible = computed(() => !!(owner.value && props.previewTarget))
@@ -138,7 +147,7 @@ const calendarDay = computed(() => serverToday(new Date(calendarNow.value)))
 const dutyActivity = computed(() => calendar.value?.find(item => item.start <= calendarNow.value && calendarNow.value < item.end))
 const required = computed(() => calendar.value ? (dutyActivity.value ? 5 : 3) : null)
 const missing = computed(() => snapshot.value && required.value
-  ? Math.max(0, required.value - (snapshot.value.source.status === 'ready' ? totalCount.value : 0)) : null)
+  ? Math.max(0, required.value - (sourceStatus.value === 'ready' ? totalCount.value : 0)) : null)
 const needsReserve = computed(() => missing.value > 0)
 const reserveState = ref(null), reserveError = ref(''), reserveRefresh = ref(0)
 const recommendation = computed(() => {
@@ -147,7 +156,7 @@ const recommendation = computed(() => {
   const plan = reserveState.value.plan
   if (!plan) return []
   const { source, tasks, reserve_tasks: reserveTasks } = snapshot.value
-  return recommendReserveTraining(plan, source.items, tasks, reserveTasks, missing.value)
+  return recommendReserveTraining(plan, source.items, tasks, reserveTasks, missing.value, dailyLimit.value)
 })
 const recommendations = computed(() => (recommendation.value || []).map(trainingTaskView))
 const reserveAdded = computed(() => snapshot.value?.reserve_tasks.some(item => item.count > 0))
@@ -162,7 +171,7 @@ const reserveMessage = computed(() => {
   if (!plan.groups.length) return plan.blocked ? '储备所需的历练层数尚未开放。' : '剩余储备材料可通过其他途径获得。'
   const available = recommendations.value.reduce((sum, item) => sum + item.count, 0)
   if (available < missing.value) return available
-    ? `受同类历练每日 6 次上限限制，可补足 ${available} 次。` : '所需历练已达到今日同类次数上限。'
+    ? `受同类历练每日 ${dailyLimit.value} 次上限限制，可补足 ${available} 次。` : '所需历练已达到今日同类次数上限。'
   return ''
 })
 
@@ -207,7 +216,7 @@ watch([key, previewVisible, calendarDay, () => props.refreshVersion, calendarRef
   }
 }, { immediate: true })
 
-watch([key, previewVisible, needsReserve, () => props.refreshVersion, reserveRefresh], async ([, show, needs], _, onCleanup) => {
+watch([key, previewVisible, needsReserve, dailyLimit, () => props.refreshVersion, reserveRefresh], async ([, show, needs], _, onCleanup) => {
   let stale = false
   onCleanup(() => { stale = true })
   reserveState.value = null; reserveError.value = ''
@@ -243,7 +252,7 @@ watch([key, previewVisible, needsReserve, () => props.refreshVersion, reserveRef
     if (!TRAINING_GROUPS.every(group => Number.isInteger(levels?.[group.id]) && levels[group.id] > 0 && levels[group.id] <= group.stages.length)) {
       throw new Error('历练层数暂不可用')
     }
-    reserveState.value = { plan: reserveTrainingPlan(calculation.shortage, levels) }
+    reserveState.value = { plan: reserveTrainingPlan(calculation.shortage, levels, dailyLimit.value) }
   } catch (err) {
     if (!stale) reserveError.value = failure + (err?.message ? `，${err.message}。` : '。')
   }
@@ -316,7 +325,7 @@ async function write(task, changes, reserveItems = null) {
 }
 async function adopt(reserve = false) {
   if (locked.value) return
-  if (reserve ? !reserveAction.value || reserveMatches.value : snapshot.value.source.status !== 'ready') return
+  if (reserve ? !reserveAction.value || reserveMatches.value : sourceStatus.value !== 'ready') return
   const items = reserve ? recommendation.value : null
   if (reserve ? reserveAdded.value : snapshot.value.needs_update) {
     const token = ticket(), version = snapshot.value.version, revision = snapshot.value.source.revision
@@ -330,7 +339,8 @@ async function adopt(reserve = false) {
     if (!current(token)) return
     confirming.value = false
     const recommendationChanged = reserve && (!recommendation.value || !sameTrainingTargets(items, recommendation.value))
-    if (!accepted || version !== snapshot.value?.version || revision !== snapshot.value?.source.revision || recommendationChanged) {
+    if (!accepted || version !== snapshot.value?.version || revision !== snapshot.value?.source.revision ||
+        (reserve ? recommendationChanged : sourceStatus.value !== 'ready')) {
       if (refreshAgain) { refreshAgain = false; refresh() }
       return
     }

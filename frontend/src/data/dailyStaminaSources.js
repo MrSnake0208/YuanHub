@@ -1,5 +1,6 @@
 import { validPlannerDate, nextPlannerDate } from './plannerRoutinePeriods.js'
 import { monthlyCardTier } from './monthlyCard.js'
+import { TRAINING_DAILY_LIMIT, ZHAOYANG_TRAINING_DAILY_LIMIT } from './operatorTraining.js'
 
 export const MONTHLY_STAMINA_IDS = ['monthly-card-daily', 'monthly-card-shop']
 export function emptyStaminaSources() {
@@ -40,6 +41,18 @@ export function withSourcePeriod(preferences, sources, fromDate) {
 
 export function sourcesForDate(preferences, date) {
   return (preferences?.sourcePeriods || []).filter(period => period.fromDate <= date).at(-1)?.sources
+}
+
+const monthlyCardActive = (card, date) => !!card && card.tier !== 'none' &&
+  (!card.startDate || date >= card.startDate) && (!card.endDate || date <= card.endDate)
+
+export function monthlyCardTrainingLimit(card, date) {
+  return card?.tier === 'zhaoyang' && validPlannerDate(date) && monthlyCardActive(card, date)
+    ? ZHAOYANG_TRAINING_DAILY_LIMIT : TRAINING_DAILY_LIMIT
+}
+
+export function trainingDailyLimitForDate(preferences, date) {
+  return monthlyCardTrainingLimit(sourcesForDate(preferences, date)?.monthlyCard, date)
 }
 
 // Keep the old source outside each edited interval, including later saved versions.
@@ -86,7 +99,7 @@ export function resolveDailyStaminaGains(gains, preferences, date) {
     replacements.set(source.id, gain(source.id, source.label, source.enabled ? source.value : 0))
   }
   const card = sources.monthlyCard
-  const active = card.tier !== 'none' && (!card.startDate || date >= card.startDate) && (!card.endDate || date <= card.endDate)
+  const active = monthlyCardActive(card, date)
   replacements.set(MONTHLY_STAMINA_IDS[0], gain(MONTHLY_STAMINA_IDS[0], '月卡每日奖励', active && card.dailyEnabled ? card.dailyAmount : 0))
   replacements.set(MONTHLY_STAMINA_IDS[1], gain(MONTHLY_STAMINA_IDS[1], '月卡商店免费体力', active && card.shopEnabled ? card.shopAmount : 0))
   return [...gains.filter(entry => !replacements.has(entry.id)), ...[...replacements.values()].filter(entry => entry.value > 0)]

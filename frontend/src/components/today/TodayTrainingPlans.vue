@@ -45,7 +45,7 @@
       </template>
     </template>
   </section>
-  <TodayTrainingDaily v-if="activePlan" :account-id="accountId" :game="game" :plan-id="activePlan.id" :plan-name="activePlan.name" :training-levels="snapshot.trainingLevels" :context-ready="!loading && !error" :refresh-version="refreshVersion" :context-error="error" :preview-target="dailyPreview" :todos-target="todosTarget" :show-todos="showTodos" @retry-context="load" />
+  <TodayTrainingDaily v-if="activePlan" :account-id="accountId" :game="game" :plan-id="activePlan.id" :plan-name="activePlan.name" :training-levels="snapshot.trainingLevels" :monthly-card="snapshot.workspace.staminaSources?.monthlyCard" :context-ready="!loading && !error" :refresh-version="refreshVersion" :context-error="error" :preview-target="dailyPreview" :todos-target="todosTarget" :show-todos="showTodos" @retry-context="load" />
 </template>
 
 <script setup>
