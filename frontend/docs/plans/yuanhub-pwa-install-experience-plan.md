@@ -95,11 +95,7 @@ YuanHub 不复制参考站的红黑科技视觉；对应视觉应完全改为 Yu
 
 ## 3. YuanHub 当前状态审计
 
-当前仓库：
-
-```text
-/Users/mrsnake/Desktop/yituliu/YuanHub
-```
+以下审计针对 YuanHub 前端。
 
 技术栈：
 

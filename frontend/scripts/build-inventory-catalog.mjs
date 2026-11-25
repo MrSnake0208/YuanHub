@@ -1,11 +1,8 @@
 // 生成 src/data/inventory/catalog.js（库存全量清单）
-// 数据源（上游一图流识别数据，位于 yituliu 根目录）：
-//   - items.json          58 项物品 → ITEM_CATALOG
-//   - operators (12).json 121 位密探 → AGENT_CATALOG
 //
-// 用法（在 YuanHub 根目录执行）：
+// 用法（在 frontend/ 目录执行）：
 //   node scripts/build-inventory-catalog.mjs
-//   node scripts/build-inventory-catalog.mjs <items.json> <operators.json>
+//   node scripts/build-inventory-catalog.mjs <物品目录路径> <密探目录路径>
 //
 // 生成后请核对脚本输出的统计数字，再提交生成文件。
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -48,7 +45,7 @@ const items = itemsDoc.items.map((i) => ({
   category: i.category || '未分类'
 }))
 
-// 物品分类按 items.json 出现顺序
+// 物品分类按首次出现顺序排列
 const categories = []
 for (const i of items) {
   if (!categories.includes(i.category)) categories.push(i.category)
@@ -77,17 +74,13 @@ const date = new Date().toISOString().slice(0, 10)
 const L = []
 L.push('// ============================================================')
 L.push('// 库存对象目录（全量清单）')
-L.push('// 由 scripts/build-inventory-catalog.mjs 自动生成 —— 请勿手改本文件，')
-L.push('// 数据更新时改上游 JSON 后重跑生成脚本。')
-L.push('// 数据源（上游一图流识别数据）：')
-L.push(`//   items.json（${items.length} 项物品）→ ITEM_CATALOG`)
-L.push(`//   operators (12).json（${agents.length} 位密探）→ AGENT_CATALOG`)
+L.push('// 由 scripts/build-inventory-catalog.mjs 生成。')
 L.push('// 跨平台主键 = (entity_type, id)；展示名称以本目录为准。')
 L.push('// ============================================================')
 L.push('')
 L.push(`export const CATALOG_VERSION = '${date}'`)
 L.push('')
-L.push('// 物品分类（按 items.json 出现顺序）')
+L.push('// 物品分类（按首次出现顺序）')
 L.push(`export const ITEM_CATEGORIES = ${JSON.stringify(categories)}`)
 L.push('')
 L.push('// 密探属性（按游戏界面顺序；未知新属性追加在末尾）')

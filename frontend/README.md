@@ -1,6 +1,6 @@
 # YuanHub 鸢鸢相抱 · Vite + Vue 3 复刻版
 
-复刻自 `/Users/mrsnake/Desktop/yituliu/app`（静态 HTML 版），使用 **Vite + Vue 3 + Vue Router** 重写。
+复刻自 早期静态 HTML 原型，使用 **Vite + Vue 3 + Vue Router** 重写。
 
 ## 站内开发者中心
 

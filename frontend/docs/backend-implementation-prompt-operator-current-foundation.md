@@ -1,39 +1,39 @@
 # 后端实施 Prompt：密探当前养成客观资料底座
 
 状态：可直接投递给后端开发 Agent  
-目标仓库：`/home/syoius/BackEndV3-Share`  
+目标目录：`backend/`
 任务范围：双命盘、奇闻/攻生云同步、entry revision、安全局部校正
 
 ```text
 你正在修改 MaaYuan Share / YuanHub 的 Spring Boot + Kotlin + MongoDB 后端：
 
-/home/syoius/BackEndV3-Share
+backend
 
 请完成“密探当前养成客观资料底座”这一独立批次。服务尚未正式上线，不需要设计复杂的停机迁移或多版本灰度方案，但必须保留现有 v2 契约和测试兼容性。
 
 一、开始前必须完整阅读
 
 后端仓库规则与现状：
-- /home/syoius/BackEndV3-Share/AGENTS.md
-- /home/syoius/BackEndV3-Share/README.md
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorCurrent.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorRecord.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/request/OperatorImportRequest.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/response/OperatorResponses.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/OperatorController.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorService.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorServiceTest.kt
+- backend/AGENTS.md
+- backend/README.md
+- backend/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorCurrent.kt
+- backend/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorRecord.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/request/OperatorImportRequest.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/response/OperatorResponses.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/OperatorController.kt
+- backend/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorService.kt
+- backend/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorServiceTest.kt
 
 本批次权威规格：
-- /home/syoius/YuanHub/docs/backend-operator-current-foundation-spec.md
+- frontend/docs/backend-operator-current-foundation-spec.md
 
 总体产品与后续路线，仅用于理解边界：
-- /home/syoius/YuanHub/docs/backend-operator-current-workbench-spec.md
-- /home/syoius/YuanHub/docs/operator-current-workbench-implementation-plan.md
-- /home/syoius/YuanHub/docs/operator-growth-data-exchange-protocol-v3.md
-- /home/syoius/YuanHub/docs/schemas/operator-growth-exchange-v3.schema.json
+- frontend/docs/backend-operator-current-workbench-spec.md
+- frontend/docs/operator-current-workbench-implementation-plan.md
+- frontend/docs/operator-growth-data-exchange-protocol-v3.md
+- frontend/docs/schemas/operator-growth-exchange-v3.schema.json
 
-若总体路线与本批次权威规格在“现在是否重做 starLevel/starStones”上出现旧表述，以 /home/syoius/YuanHub/docs/backend-operator-current-foundation-spec.md 为准。
+若总体路线与本批次权威规格在“现在是否重做 starLevel/starStones”上出现旧表述，以 frontend/docs/backend-operator-current-foundation-spec.md 为准。
 
 二、先确认并复用现有能力
 
@@ -127,7 +127,7 @@ D. current 与 v2 兼容
 - 不实现 growth_state、annotations、favorites 聚合、targets 或备注；
 - 不实现星石资产表、快捷卸除、撤销、恢复或换装；
 - 不实现材料建议、升级预览、库存扣减或原子提升；
-- 不修改前端仓库 /home/syoius/YuanHub；
+- 不修改前端仓库 frontend；
 - 不重复修改已经完成的账号 game 和公共奇闻目录任务；
 - 不重构无关认证、库存或管理端模块；
 - 不覆盖后端工作树中的无关改动。
@@ -147,7 +147,7 @@ D. current 与 v2 兼容
 
 七、测试与验证
 
-请完整实现 /home/syoius/YuanHub/docs/backend-operator-current-foundation-spec.md 第 8 节的测试要求。
+请完整实现 frontend/docs/backend-operator-current-foundation-spec.md 第 8 节的测试要求。
 
 必须补充两个回归测试：
 
@@ -156,14 +156,14 @@ D. current 与 v2 兼容
 
 至少先运行：
 
-cd /home/syoius/BackEndV3-Share
+cd backend
 ./gradlew test --tests '*OperatorServiceTest' --tests '*OperatorControllerContractTest' --tests '*OpenApiOperatorController*'
 
 如果实际测试类名不同，使用 rg 查找并运行等价定向测试。最后必须运行：
 
 ./gradlew test
 
-还需执行 /home/syoius/BackEndV3-Share/AGENTS.md 或 README 规定的格式化、静态检查和集成测试。
+还需执行 backend/AGENTS.md 或 README 规定的格式化、静态检查和集成测试。
 
 八、最终交付报告
 

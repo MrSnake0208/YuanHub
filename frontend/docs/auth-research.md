@@ -1,6 +1,6 @@
 # 认证功能 · 研究结论（researcher 交付）
 
-> 来源：对照 /Users/mrsnake/Desktop/yituliu/BackEndV3-Share 源码一一核实。
+> 来源：对照 `backend/` 源码一一核实。
 > 本文保留最初的研究记录。当前鉴权、发码和会话规则见[接口契约](api-contract.md)。
 
 ## 1. 后端事实（从源码读出的硬约束）

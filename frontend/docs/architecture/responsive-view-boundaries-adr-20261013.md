@@ -71,7 +71,7 @@ UI 调研实际读取了本机 `ui-ux-pro-max/SKILL.md`；Vue 定向检索命中
 
 收尾复核发现并行变化：前端 `AGENTS.md` 新增浏览器自动化默认禁用规则，`PoolEditor.vue` 继续变化，`behavior/recruitmentPoolEditorClose.spec.js` 也出现修改，并新增未跟踪 `src/pages/recruitment/createRecruitmentId.js`；父仓库 `AGENTS.md` 同步加入相同规则。上述文件均非本任务写入；3 个初始招募测试文件在首次收尾复核时 SHA256 与初次核对一致。并行变更仍在继续，清单仅为观察快照。后续 UI 验收默认由用户手动进行，Agent 只有在当前任务明确获准浏览器自动化后才能运行对应检查。
 
-`git worktree list --porcelain` 实际登记的其它 worktree（以下路径相对本机 `/Users/snake/.ao/data/worktrees/yuanhub-all/`，仅作调查记录）：
+`git worktree list --porcelain` 实际登记的其它 worktree（以下路径相对当时的 worktree 根目录，仅作调查记录）：
 
 | worktree | 分支 / HEAD | 状态与限制 |
 | --- | --- | --- |

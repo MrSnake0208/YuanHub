@@ -1,16 +1,12 @@
 // ============================================================
 // 库存对象目录（全量清单）
-// 由 scripts/build-inventory-catalog.mjs 自动生成 —— 请勿手改本文件，
-// 数据更新时改上游 JSON 后重跑生成脚本。
-// 数据源（上游一图流识别数据）：
-//   items.json（60 项物品）→ ITEM_CATALOG
-//   operators (12).json（121 位密探）→ AGENT_CATALOG
+// 由 scripts/build-inventory-catalog.mjs 生成。
 // 跨平台主键 = (entity_type, id)；展示名称以本目录为准。
 // ============================================================
 
 export const CATALOG_VERSION = '2026-09-10'
 
-// 物品分类（按 items.json 出现顺序）
+// 物品分类（按首次出现顺序）
 export const ITEM_CATEGORIES = ["未分类","修为进阶材料","养成材料","命盘材料","密探突破材料","星石材料","鸟食","招募道具","货币"]
 
 // 密探属性（按游戏界面顺序；未知新属性追加在末尾）

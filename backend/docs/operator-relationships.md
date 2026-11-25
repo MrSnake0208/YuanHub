@@ -1,6 +1,6 @@
 # 密探信赖与传闻
 
-首版入口位于密探名册内，暂仅平台管理员和超级管理员可见。所有 `/v1/operator/relationships` 接口（含目录读取）要求 `operator_relationship:use`；匿名 401、普通与内测用户 403，账号归属校验保持不变。记录独立存储于 `operator_relationships`，不改变练度导入 v5、库存、成就或领取状态。两款游戏现共用信赖奖励规则；传闻奖励资料仍为空，可记录数量但不估算传闻收益。
+首版入口位于密探名册内，暂仅平台管理员和超级管理员可见。所有 `/v1/operator/relationships` 接口（含目录读取）要求 `operator_relationship:use`；匿名 401、普通与内测用户 403，账号归属校验保持不变。记录独立存储于 `operator_relationships`，不改变练度导入 v5、库存、成就或领取状态。两款游戏共用站内核对的信赖奖励规则；传闻奖励资料仍为空，可记录数量但不估算传闻收益。
 
 ## 接口
 
@@ -24,10 +24,14 @@ PATCH 必须且仅包含 `expected_revision`、`catalog_version`、`entries`。�
 
 ## 维护奖励资料
 
-静态数据：`src/main/resources/operator/relationships.json`，保留全部 124 位原密探、40 档奖励及原始导出摘要。双服同步、原形态与电影形态共用信赖及奖励按产品确认执行。更新数据时运行：
+`src/main/resources/operator/relationships.json` 收录 124 位原密探和 40 档奖励。密探条目包含名称和上限，奖励使用语义道具键。双服同步，原形态与电影形态共用信赖和奖励。更新配置时显式传入主表、奖励核对表和上限核对表。
 
 ```sh
-python3 scripts/operator/import_trust_rules.py /path/to/trust_export src/main/resources/operator/relationships.json
+python3 scripts/operator/import_trust_rules.py \
+  --data /path/to/config.json \
+  --reference-levels /path/to/levels.json \
+  --reference-limits /path/to/limits.json \
+  src/main/resources/operator/relationships.json
 ```
 
 转换器交叉检查完整等级奖励和突破表。每位密探使用自己的最终上限：22 位为 2000（15 档），102 位为 10000（40 档），不能把化极星级当作初始品质。15 档累计奖励为兵书残卷 75、白金币 100、阴符 3、阴符·异 1；40 档为 200、260、7、4。声音、功能解锁和赠礼偏好不作为物品奖励。

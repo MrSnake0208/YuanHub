@@ -1,4 +1,4 @@
-// 密探头像
+// 密探头像。
 export const AV = {
   '诸葛亮': '/inventory-icons/agents/char_104_zhugeliang.webp',
   '黄月英': '/inventory-icons/agents/char_068_huangyueying.webp',

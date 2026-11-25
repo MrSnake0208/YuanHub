@@ -1,6 +1,5 @@
 package com.lhs.share.hub.service.bond
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
@@ -19,7 +18,6 @@ internal data class BattleBondEntry(
 data class BattleBondSummary(val triggeredCount: Int, val availableTotal: Int)
 
 internal object BattleBondCatalog {
-    @JsonIgnoreProperties("source")
     private data class Resource(val entries: List<BattleBondEntry>)
 
     private val entries = ClassPathResource("bond/battle-bonds.json").inputStream.use { stream ->

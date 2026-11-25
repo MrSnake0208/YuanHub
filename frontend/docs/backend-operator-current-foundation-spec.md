@@ -2,7 +2,7 @@
 
 状态：可直接实施  
 目标批次：`operator_current` 客观资料底座  
-目标仓库：`/home/syoius/BackEndV3-Share`  
+目标目录：`backend/`
 更新时间：2026-08-21
 
 ## 1. 本批次结论
@@ -318,7 +318,7 @@ PATCH /v1/operator/current/{operatorId}?account_id={accountId}&game={game}
 完成后运行定向测试及完整：
 
 ```bash
-cd /home/syoius/BackEndV3-Share
+cd backend
 ./gradlew test
 ```
 

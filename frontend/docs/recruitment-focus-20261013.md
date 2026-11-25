@@ -62,7 +62,7 @@ playwright-cli -s=recruitment-focus run-code --filename=test-support/recruitment
 playwright-cli -s=recruitment-focus close
 ```
 
-本机 PATH 无 playwright-cli，开发时使用已缓存的 `node /Users/snake/.npm/_npx/31e32ef8478fbf80/node_modules/playwright/cli.js cli` 替代，无需安装。CLI 断言失败可能仍返回 shell 0，必须确认输出无 `### Error` 且存在 Result。
+CLI 断言失败可能仍返回 shell 0，必须确认输出无 `### Error` 且存在 Result。
 
 用户手动验收参考清单（非 Agent 本地交付门禁）：
 

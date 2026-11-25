@@ -2,7 +2,7 @@ import { operatorLevelBreakthroughStage, isLevelBreakthroughBoundary } from '../
 // 固定的密探养成需求规则。
 // 规则不随账号版本切换；库存主键使用 YuanHub catalog.js 的稳定 id。
 
-export const OPERATOR_REQUIREMENT_SOURCE = '密探养成费用表'
+export const OPERATOR_REQUIREMENT_SOURCE = '站内已核对养成规则'
 
 const LEVEL_EXP = [
   0, 0, 100, 100, 100, 100, 100, 100, 100, 100, 100,

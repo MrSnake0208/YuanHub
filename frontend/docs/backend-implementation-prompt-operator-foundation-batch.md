@@ -1,13 +1,13 @@
 # 后端实施总控 Prompt：账号游戏版本与公共图鉴奇闻定义
 
 状态：历史批次，账号 game 与公共图鉴奇闻定义均已完成；不要再次投递  
-目标仓库：`/home/syoius/BackEndV3-Share`  
+目标目录：`backend/`
 包含任务：统一子账号游戏版本、密探公共图鉴第三奇闻定义
 
 ```text
 你正在修改 MaaYuan Share / YuanHub 的 Spring Boot + Kotlin + MongoDB 后端：
 
-/home/syoius/BackEndV3-Share
+backend
 
 本次需要在同一工作批次中完成两个已经定稿的后端前置任务：
 
@@ -19,24 +19,24 @@
 一、开始前必须完整阅读
 
 仓库规则：
-- /home/syoius/BackEndV3-Share/AGENTS.md
-- /home/syoius/BackEndV3-Share/README.md
+- backend/AGENTS.md
+- backend/README.md
 
 子任务 A 的完整实施规格：
-- /home/syoius/YuanHub/docs/backend-implementation-prompt-account-game.md
+- frontend/docs/backend-implementation-prompt-account-game.md
 
 子任务 B 的完整实施规格：
-- /home/syoius/YuanHub/docs/backend-implementation-prompt-operator-catalog-oddities.md
+- frontend/docs/backend-implementation-prompt-operator-catalog-oddities.md
 
 共同接口与产品契约：
-- /home/syoius/YuanHub/docs/api-contract.md
-- /home/syoius/YuanHub/docs/backend-operator-current-workbench-spec.md
-- /home/syoius/YuanHub/docs/operator-growth-data-exchange-protocol-v3.md
-- /home/syoius/YuanHub/docs/operator-current-workbench-implementation-plan.md
-- /home/syoius/YuanHub/docs/operator-auto-scan-integration-plan.md
-- /home/syoius/YuanHub/docs/schemas/operator-growth-exchange-v3.schema.json
+- frontend/docs/api-contract.md
+- frontend/docs/backend-operator-current-workbench-spec.md
+- frontend/docs/operator-growth-data-exchange-protocol-v3.md
+- frontend/docs/operator-current-workbench-implementation-plan.md
+- frontend/docs/operator-auto-scan-integration-plan.md
+- frontend/docs/schemas/operator-growth-exchange-v3.schema.json
 
-上述两个子任务规格中的“必须实现、测试要求、明确禁止、完成定义”全部属于本次验收范围，不得只实现其中一项。涉及文件时以两个子任务文档列出的绝对路径为准。
+上述两个子任务规格中的“必须实现、测试要求、明确禁止、完成定义”全部属于本次验收范围，不得只实现其中一项。涉及文件时以两个子任务文档列出的仓库相对路径为准。
 
 二、实施顺序
 
@@ -66,11 +66,11 @@
 - 核对账号 game 修改不会改变公共目录；
 - 核对公共图鉴 specialOddityName 修改不会改变账号 game、库存、operator_current 或 operator_record；
 - 核对 operator 写入同时满足账号归属、账号 game 一致性和既有目录 ID 校验；
-- 更新 /home/syoius/BackEndV3-Share/README.md 和 Swagger/OpenAPI，避免两个子任务分别修改后留下互相覆盖或过时的示例。
+- 更新 backend/README.md 和 Swagger/OpenAPI，避免两个子任务分别修改后留下互相覆盖或过时的示例。
 
 三、共同兼容要求
 
-前端仓库 /home/syoius/YuanHub 已准备账号 game 的新后端兼容层：
+前端仓库 frontend 已准备账号 game 的新后端兼容层：
 
 - 创建账号会提交 game；
 - 服务端返回 game 时作为权威值；
@@ -91,8 +91,8 @@
 
 若两个子任务文档出现实现层面的交叉，使用以下优先级：
 
-1. /home/syoius/BackEndV3-Share/AGENTS.md 的仓库规则；
-2. /home/syoius/YuanHub/docs/api-contract.md 的正式 HTTP 契约；
+1. backend/AGENTS.md 的仓库规则；
+2. frontend/docs/api-contract.md 的正式 HTTP 契约；
 3. 两份子任务文档各自在其领域内的业务语义；
 4. 当前后端代码的包结构、错误包装、Jackson SNAKE_CASE 和测试惯例。
 
@@ -103,7 +103,7 @@
 - 不实现 myshare-operator-exchange@3 的 preview/commit；
 - 不实现自动采集 OpenAPI；
 - 不扩展 operator_current 的双命盘、战斗属性、已装备星石或养成标注；
-- 不修改前端仓库 /home/syoius/YuanHub；
+- 不修改前端仓库 frontend；
 - 不把 game 写进公共密探目录作为账号真相源；
 - 不把 specialOddityName 或 oddity_schema 写进 SubAccount、用户养成或库存；
 - 不重构无关认证、库存、头像或 OpenAPI Token 模块；
@@ -113,7 +113,7 @@
 
 在后端仓库执行：
 
-cd /home/syoius/BackEndV3-Share
+cd backend
 
 先运行账号任务定向测试：
 
@@ -127,7 +127,7 @@ cd /home/syoius/BackEndV3-Share
 
 ./gradlew test
 
-如果 /home/syoius/BackEndV3-Share/AGENTS.md 或 /home/syoius/BackEndV3-Share/README.md 规定了额外格式化、静态检查或集成测试，也必须执行。
+如果 backend/AGENTS.md 或 backend/README.md 规定了额外格式化、静态检查或集成测试，也必须执行。
 
 七、最终交付报告
 

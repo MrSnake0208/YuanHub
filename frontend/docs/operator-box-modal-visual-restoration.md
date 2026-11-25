@@ -44,7 +44,7 @@
 ## 最小非浏览器验证
 
 ```sh
-cd /Users/snake/Desktop/YuanHub-All/YuanHub
+cd frontend
 npx --no-install vitest run behavior/operatorShareManager.spec.js behavior/operatorShareModal.spec.js behavior/operatorBoxViewer.spec.js behavior/operatorSharePage.spec.js behavior/starSharePage.spec.js
 ```
 

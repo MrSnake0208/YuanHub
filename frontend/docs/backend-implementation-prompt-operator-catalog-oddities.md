@@ -2,15 +2,15 @@
 
 状态：可直接投递给 BackEndV3-Share 开发 Agent  
 任务范围：密探养成 v3 的后端阶段 0，仅实现公共图鉴奇闻定义  
-目标仓库：`/home/syoius/BackEndV3-Share`
+目标目录：`backend/`
 
-如需与“统一子账号游戏版本”在同一后端批次交付，优先投递总控 Prompt：`/home/syoius/YuanHub/docs/backend-implementation-prompt-operator-foundation-batch.md`。本文件继续作为公共图鉴子任务的完整验收规格。
+如需与“统一子账号游戏版本”在同一后端批次交付，优先投递总控 Prompt：`frontend/docs/backend-implementation-prompt-operator-foundation-batch.md`。本文件继续作为公共图鉴子任务的完整验收规格。
 
 ```text
 你正在修改 MaaYuan Share / YuanHub 的 Spring Boot + Kotlin + MongoDB 后端。
 
 工作仓库：
-/home/syoius/BackEndV3-Share
+backend
 
 目标：
 为现有“密探公共图鉴”增加第三项奇闻名称的管理员维护能力，并让公共/管理员目录响应返回基于稳定键的完整奇闻定义。这是密探养成数据交换协议 v3 的前置任务。
@@ -20,26 +20,26 @@
 一、开始前必须完整阅读
 
 后端仓库规则与现状：
-- /home/syoius/BackEndV3-Share/AGENTS.md
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogEntity.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/request/OperatorCatalogWriteRequest.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/response/OperatorResponses.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorCatalogService.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/OperatorController.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/AdminOperatorCatalogController.kt
-- /home/syoius/BackEndV3-Share/src/main/resources/operator/operators.json
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorCatalogServiceTest.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/openapi/AdminOperatorCatalogControllerContractTest.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogResponseContractTest.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogEntityContractTest.kt
+- backend/AGENTS.md
+- backend/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogEntity.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/request/OperatorCatalogWriteRequest.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/response/OperatorResponses.kt
+- backend/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorCatalogService.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/OperatorController.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/AdminOperatorCatalogController.kt
+- backend/src/main/resources/operator/operators.json
+- backend/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorCatalogServiceTest.kt
+- backend/src/test/kotlin/com/lhs/share/openapi/AdminOperatorCatalogControllerContractTest.kt
+- backend/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogResponseContractTest.kt
+- backend/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogEntityContractTest.kt
 
 权威产品与协议规格：
-- /home/syoius/YuanHub/docs/backend-operator-current-workbench-spec.md
-- /home/syoius/YuanHub/docs/operator-growth-data-exchange-protocol-v3.md
-- /home/syoius/YuanHub/docs/operator-current-workbench-implementation-plan.md
-- /home/syoius/YuanHub/docs/operator-auto-scan-integration-plan.md
-- /home/syoius/YuanHub/docs/api-contract.md
-- /home/syoius/YuanHub/docs/schemas/operator-growth-exchange-v3.schema.json
+- frontend/docs/backend-operator-current-workbench-spec.md
+- frontend/docs/operator-growth-data-exchange-protocol-v3.md
+- frontend/docs/operator-current-workbench-implementation-plan.md
+- frontend/docs/operator-auto-scan-integration-plan.md
+- frontend/docs/api-contract.md
+- frontend/docs/schemas/operator-growth-exchange-v3.schema.json
 
 若文档与当前后端代码在类名、返回包装或序列化方式上有差异，以当前代码结构为实现基础，但不得改变下述业务语义。先检查工作树并保留所有无关改动。
 
@@ -132,7 +132,7 @@ D. catalog_version 与缓存
 E. 资源播种与存量数据
 
 现有播种资源：
-/home/syoius/BackEndV3-Share/src/main/resources/operator/operators.json
+backend/src/main/resources/operator/operators.json
 
 要求：
 - fromResource 支持读取资源中的 specialOddityName；
@@ -141,14 +141,14 @@ E. 资源播种与存量数据
 - 回填不得覆盖管理员已经维护的值；
 - 实际发生名称回填时应更新一次有效 catalog_version，使客户端能够感知目录变化；
 - 当前没有权威的逐密探第三奇闻名称清单，因此不要按 subProf 批量猜测，不要为了让字段非空而编造资源数据；现有记录允许先保持 null，由管理员后续补齐；
-- 如果修改资源副本，核对 /home/syoius/BackEndV3-Share/docs/operators.json 与运行时资源的来源关系，避免两份目录无意漂移。没有权威值时不要批量改写这两个文件。
+- 如果修改资源副本，核对 backend/docs/operators.json 与运行时资源的来源关系，避免两份目录无意漂移。没有权威值时不要批量改写这两个文件。
 
 F. Swagger 与后端文档
 
 - 更新相关 OpenAPI/Swagger 注解，使公共和管理员目录的新字段可见；
-- 更新 /home/syoius/BackEndV3-Share/README.md 中密探公共图鉴/管理员目录的字段说明；
-- 如需要新增后端设计说明，放在 /home/syoius/BackEndV3-Share/docs/ 下，并引用上述绝对路径规格；
-- 不修改 /home/syoius/YuanHub 下的前端代码或协议文档。
+- 更新 backend/README.md 中密探公共图鉴/管理员目录的字段说明；
+- 如需要新增后端设计说明，放在 backend/docs/ 下，并引用上述文档；
+- 不修改 frontend 下的前端代码或协议文档。
 
 四、测试要求
 
@@ -170,10 +170,10 @@ F. Swagger 与后端文档
 11. 现有 SP、头像、命盘、星石模板、管理员权限和目录播种测试不回归。
 
 重点更新或新增测试文件应落在现有测试结构中，至少检查：
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorCatalogServiceTest.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/openapi/AdminOperatorCatalogControllerContractTest.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogResponseContractTest.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogEntityContractTest.kt
+- backend/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorCatalogServiceTest.kt
+- backend/src/test/kotlin/com/lhs/share/openapi/AdminOperatorCatalogControllerContractTest.kt
+- backend/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogResponseContractTest.kt
+- backend/src/test/kotlin/com/lhs/share/hub/repository/entity/OperatorCatalogEntityContractTest.kt
 
 五、明确禁止
 
@@ -190,11 +190,11 @@ F. Swagger 与后端文档
 
 先运行定向测试，再运行完整测试：
 
-cd /home/syoius/BackEndV3-Share
+cd backend
 ./gradlew test --tests 'com.lhs.share.hub.service.operator.OperatorCatalogServiceTest' --tests 'com.lhs.share.openapi.AdminOperatorCatalogControllerContractTest' --tests 'com.lhs.share.hub.repository.entity.OperatorCatalogResponseContractTest' --tests 'com.lhs.share.hub.repository.entity.OperatorCatalogEntityContractTest'
 ./gradlew test
 
-如果仓库有既定格式化或静态检查命令，按 /home/syoius/BackEndV3-Share/AGENTS.md 和 /home/syoius/BackEndV3-Share/README.md 执行。
+如果仓库有既定格式化或静态检查命令，按 backend/AGENTS.md 和 backend/README.md 执行。
 
 最终回复必须列出：
 - 实际修改文件；

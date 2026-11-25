@@ -15,7 +15,7 @@
 
 # 第一部分：广陵账房前端状态模型
 
-仓库：`/Users/mrsnake/Desktop/yituliu/YuanHub`（Vue3 + Vite + vue-router 4，无 pinia、无 axios）。
+仓库：`frontend/`（Vue3 + Vite + vue-router 4，无 pinia、无 axios）。
 页面：`src/pages/tools/cart.vue`，组件 `src/components/cart/*`，数据 `src/data/{packages,rewards}.js`。
 
 ## 1. 需要持久化的完整状态清单
@@ -133,7 +133,7 @@ else newPkg.priceCny = parseFloat(form.price);
 
 # 第二部分：HubBackend 后端约定
 
-仓库：`/Users/mrsnake/Desktop/yituliu/BackEndV3-Share`（Kotlin 2.2 / JDK21 / Spring Boot 3.5 / spring-security JWT / springdoc / MongoDB 双库 / Redis / Caffeine）。
+仓库：`backend/`（Kotlin 2.2 / JDK21 / Spring Boot 3.5 / spring-security JWT / springdoc / MongoDB 双库 / Redis / Caffeine）。
 包根：`com.lhs.share`（源码 `src/main/kotlin/com/lhs/share/`）。
 
 ## 6. 双库架构与 HubBackend 配置

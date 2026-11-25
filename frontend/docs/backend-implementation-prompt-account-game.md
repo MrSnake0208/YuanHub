@@ -1,8 +1,8 @@
 # BackEndV3-Share 实施任务：统一子账号游戏版本
 
 状态：可直接投递给 BackEndV3-Share 开发 Agent  
-目标仓库：`/home/syoius/BackEndV3-Share`  
-前端仓库：`/home/syoius/YuanHub`
+目标目录：`backend/`
+前端目录：`frontend/`
 
 ## 目标
 
@@ -20,14 +20,14 @@
 
 ## 开始前阅读
 
-- `/home/syoius/BackEndV3-Share/AGENTS.md`
-- `/home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/repository/entity/SubAccount.kt`
-- `/home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/account/request/AccountRequest.kt`
-- `/home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/account/response/SubAccountResponse.kt`
-- `/home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/account/AccountController.kt`
-- `/home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/service/account/SubAccountService.kt`
-- `/home/syoius/YuanHub/docs/api-contract.md`
-- `/home/syoius/YuanHub/docs/operator-page-product-design.md`
+- `backend/AGENTS.md`
+- `backend/src/main/kotlin/com/lhs/share/hub/repository/entity/SubAccount.kt`
+- `backend/src/main/kotlin/com/lhs/share/hub/controller/account/request/AccountRequest.kt`
+- `backend/src/main/kotlin/com/lhs/share/hub/controller/account/response/SubAccountResponse.kt`
+- `backend/src/main/kotlin/com/lhs/share/hub/controller/account/AccountController.kt`
+- `backend/src/main/kotlin/com/lhs/share/hub/service/account/SubAccountService.kt`
+- `frontend/docs/api-contract.md`
+- `frontend/docs/operator-page-product-design.md`
 
 ## API 契约
 

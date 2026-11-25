@@ -1,6 +1,6 @@
 # YuanHub PWA icons
 
-这些图标已替换为 YuanHub 正式 Logo，源文件来自 `/Users/snake/Desktop/YuanHubLogo`。
+这些图标已替换为 YuanHub 正式 Logo。
 
 当前映射：
 

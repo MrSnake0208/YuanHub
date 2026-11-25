@@ -1,14 +1,14 @@
 # 后端实施 Prompt：密探面板无感采样与审核后台
 
 状态：可直接投递给 BackEndV3-Share 开发 Agent  
-目标仓库：`/home/syoius/BackEndV3-Share`  
+目标目录：`backend/`
 任务范围：按密探开关无感采集实际攻生、反推白值候选、异常检测、管理员审核 API  
 
 ```text
 你正在修改 MaaYuan Share / YuanHub 的 Spring Boot + Kotlin + MongoDB 后端。
 
 工作仓库：
-/home/syoius/BackEndV3-Share
+backend
 
 目标：
 在不增加用户操作、不影响现有密探保存成功率的前提下，从现有识图上报和玩家手动校正保存中自动留存“游戏内实际攻击/生命面板”候选样本；管理员可以逐密探开启或关闭采集、查看每条样本反推的 m 值和异常程度、接受或软排除无效样本。
@@ -18,31 +18,30 @@
 一、开始前必须完整阅读
 
 后端仓库规则与现状：
-- /home/syoius/BackEndV3-Share/AGENTS.md
-- /home/syoius/BackEndV3-Share/README.md
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorCurrent.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/request/OperatorCurrentPatchRequest.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorService.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorV3ImportService.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/service/account/SubAccountService.kt
-- /home/syoius/BackEndV3-Share/src/main/kotlin/com/lhs/share/hub/controller/operator/AdminOperatorCatalogController.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorCurrentFoundationServiceTest.kt
-- /home/syoius/BackEndV3-Share/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorV3ImportServiceTest.kt
+- backend/AGENTS.md
+- backend/README.md
+- backend/src/main/kotlin/com/lhs/share/hub/repository/entity/OperatorCurrent.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/request/OperatorCurrentPatchRequest.kt
+- backend/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorService.kt
+- backend/src/main/kotlin/com/lhs/share/hub/service/operator/OperatorV3ImportService.kt
+- backend/src/main/kotlin/com/lhs/share/hub/service/account/SubAccountService.kt
+- backend/src/main/kotlin/com/lhs/share/hub/controller/operator/AdminOperatorCatalogController.kt
+- backend/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorCurrentFoundationServiceTest.kt
+- backend/src/test/kotlin/com/lhs/share/hub/service/operator/OperatorV3ImportServiceTest.kt
 
 现有前端事实与公式参考：
-- /home/syoius/YuanHub/src/utils/operatorCombatStats.js
-- /home/syoius/YuanHub/src/data/operatorPanelCalculator.js
-- /home/syoius/YuanHub/src/pages/operator/index.vue
-- 面板计算器
+- frontend/src/utils/operatorCombatStats.js
+- frontend/src/data/operatorPanelCalculator.js
+- frontend/src/pages/operator/index.vue
 
 相关协议与既有实现说明：
-- /home/syoius/BackEndV3-Share/docs/operator-growth-persistence-upgrades-api.md
-- /home/syoius/YuanHub/docs/backend-operator-current-foundation-spec.md
-- /home/syoius/YuanHub/docs/operator-growth-data-exchange-protocol-v3.md
-- /home/syoius/YuanHub/docs/operator-auto-scan-integration-plan.md
-- /home/syoius/YuanHub/docs/future-work/operator-combat-data-coverage-2026-08-23.md
+- backend/docs/operator-growth-persistence-upgrades-api.md
+- frontend/docs/backend-operator-current-foundation-spec.md
+- frontend/docs/operator-growth-data-exchange-protocol-v3.md
+- frontend/docs/operator-auto-scan-integration-plan.md
+- frontend/docs/future-work/operator-combat-data-coverage-2026-08-23.md
 
-先检查两个仓库的工作树，保留所有无关改动。只修改后端仓库；不要修改 /home/syoius/YuanHub 的前端代码。
+先检查工作树并保留已有改动。本批次实施范围为 `backend/`。
 
 二、必须冻结的业务语义
 
@@ -215,8 +214,8 @@ D. 公式资料模型
 - 橙色星石组合固定值/百分比。
 
 现有前端权威实现和静态数据位于：
-- /home/syoius/YuanHub/src/utils/operatorCombatStats.js
-- /home/syoius/YuanHub/src/data/operatorPanelCalculator.js
+- frontend/src/utils/operatorCombatStats.js
+- frontend/src/data/operatorPanelCalculator.js
 
 首版可以将其规范化为后端 resource，并为 Kotlin evaluator 添加与前端一致的 golden tests。只移植橙色星石规则；不得移植命盘和奇闻 special。
 
@@ -225,7 +224,7 @@ D. 公式资料模型
 - 当前图鉴目录共有 121 位密探；
 - 当前本地面板表只有 89 条普通密探记录；
 - 严格五档口径下，快照统计为 44 位完整、45 位部分缺失/结构异常、30 位普通密探完全无本地规则、2 位 SP 规则未知；
-- 详细名单和口径见 `/home/syoius/YuanHub/docs/future-work/operator-combat-data-coverage-2026-08-23.md`；
+- 详细名单和口径见 `frontend/docs/future-work/operator-combat-data-coverage-2026-08-23.md`；
 - 以上是仓库快照，不是需要硬编码进服务的常量。规则同步后必须动态重算覆盖状态，并在交付说明中列出新旧统计差异。
 
 后端规范化资料不得继续使用“缺项后其余元素左移”的裸数组表达档位。标准 m 档位必须使用带键结构，例如：
@@ -240,9 +239,9 @@ D. 公式资料模型
 
 化极节点也应使用明确节点键或经过严格长度校验的结构，不能靠不完整数组的位置猜测节点。
 
-当前陆逊资料是必须锁定的回归案例：`Level_HP` 有 5 项，但 `Level_ATK` 只有 4 项，且没有空位占位。不得直接把四项依次映射到前四档或后四档；必须标 data_malformed，回查来源后再录入明确档位。现有对照表列有陆逊 90/100 白值和低档活动实际值，因此优先修复资料生成/映射，不应自动开启玩家采集。
+当前陆逊资料是必须锁定的回归案例：`Level_HP` 有 5 项，但 `Level_ATK` 只有 4 项，且没有空位占位。不得直接把四项依次映射到前四档或后四档；必须标 data_malformed，回查来源后再录入明确档位。公开面板资料能看到陆逊 90/100 白值和低档活动实际值，因此优先修复资料生成/映射，不应自动开启玩家采集。
 
-记录已列出司马孚、赵云，并注明司马孚缺 90+15。当前本地规则却完全没有二者。它们初始应标 source_sync_needed，而不是直接 sample_needed；先同步可用资料，再由管理员决定是否开启缺口采集。其他本地缺失的新密探也遵循同一流程。
+公开面板资料已覆盖司马孚、赵云，其中司马孚缺 90+15。当前本地规则却完全没有二者。它们初始应标 source_sync_needed，而不是直接 sample_needed；先同步可用资料，再由管理员决定是否开启缺口采集。其他本地缺失的新密探也遵循同一流程。
 
 注意：Level_HP/Level_ATK 是待验证/维护的 m 资料，不应在反推候选时当成 observed truth。可以用于对照 residual，但不能覆盖由样本反推的 m。
 
@@ -542,7 +541,7 @@ F. 公式资料与重算
 
 执行至少：
 
-cd /home/syoius/BackEndV3-Share
+cd backend
 ./gradlew ktlintCheck
 ./gradlew test
 

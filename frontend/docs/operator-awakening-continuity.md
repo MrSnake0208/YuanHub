@@ -20,7 +20,7 @@
 
 普通紫/金五星未觉醒时，心纸按钮保持与星级同排，显示本密探库存/100。后端能力 `awakening_upgrade_supported=true` 时点击打开现有材料预览，列出心纸100与装金玻璃1，确认后同事务扣料、记录流水、保存 `stage25+awakened=true`；材料不足无法确认。铜钱30万仅估算，不扣库存。重复点击受执行锁保护，网络重试使用同一幂等键；版本冲突刷新预览后要求重新确认。账号/游戏切换、注销、卸载后忽略旧响应。
 
-旧后端能力缺失或false时仍打开人工校正；点击星级本身的校正和完整编辑始终不扣料。SP/隐密/阶段未知/已觉醒不提供快捷扣料。材料依据：干吉、装金玻璃及已有前后端材料表。规划汇总对觉醒目标的保守估算仍沿用原行为，本次只接通共享快捷动作。
+旧后端能力缺失或false时仍打开人工校正；点击星级本身的校正和完整编辑始终不扣料。SP/隐密/阶段未知/已觉醒不提供快捷扣料。材料规则由公开资料与前后端材料表交叉核对。规划汇总对觉醒目标的保守估算仍沿用原行为，本次只接通共享快捷动作。
 
 最小回归：前端 `node --test test/operatorHuaji.test.js test/operatorRequirements.test.js`、`npm run test:behavior -- behavior/operatorEntryDefaults.spec.js`；后端 `./gradlew test --tests '*OperatorUpgradeServiceTest' --tests '*OperatorRequirementRulesTest'`、`./gradlew integrationTest --tests '*OperatorSharedGrowthMongoTest'`。Mongo测试仅使用TestMongo自建可丢弃容器。
 
@@ -95,6 +95,6 @@ npm run test:behavior -- behavior/operatorAwakening.spec.js behavior/operatorAwa
 
 ## 尚未核实与并行衔接
 
-普通觉醒材料身份、解锁条件以及 SP 觉醒条件仍未充分核实。本机预期路径 `/Users/snake/Desktop/Cal/m_components.csv` 当前不存在，不能沿用旧调查中的文件证据。干吉 展示独立觉醒条目，但本次未建立可用于自动扣料的完整材料/条件映射。自动觉醒扣料需另立任务，现有 [SP 材料延后事项](./known-issues/backend-deferred-sp-huaji-upgrade.md) 保留。
+当时的公开资料只确认觉醒有独立条目，普通觉醒材料身份、解锁条件以及 SP 觉醒条件仍未充分核实，尚无法建立自动扣料所需的完整材料与条件映射。自动觉醒扣料需另立任务，现有 [SP 材料延后事项](./known-issues/backend-deferred-sp-huaji-upgrade.md) 保留。
 
 任务 02/03 可能共同触及 `src/pages/operator/index.vue`；本次未修改扫描复核组件或导入工具。任务 03 已先提交，应保留其祖先关系再应用本次提交；后续任务 02 应基于两者之后重放，仅处理导入/保存归因。需要冲突处理时按功能 hunk 核对，禁止整文件覆盖。
