@@ -1,6 +1,6 @@
 import { routineForDate } from './plannerRoutinePeriods.js'
 import { TRAINING_GROUPS } from './operatorTraining.js'
-import { resolveDailyStaminaGains } from './dailyStaminaSources.js'
+import { resolveDailyStaminaGains, trainingDailyLimitForDate } from './dailyStaminaSources.js'
 import { mergeCustomSpendRules } from './customPlannerSpends.js'
 import { isFixedStage624, aggregatePlannerState, buildRecommendedPlan, clonePlannerValue, createGain, createSpend,
   normalizePlannerPlan, normalizePlannerPreferences, plannerActions, plannerStateIsEmpty,
@@ -56,9 +56,10 @@ export function prepareExactPlanner(input) {
       ? { ...plan, gains: [...plan.gains, createGain('buy', { value: 8 })] } : plan
     const eligibleReserves = reserves.map((source, index) => ({ source, index })).filter(({ source }) => !manual && (source.mode === 'fixed' ? date === source.date : date >= source.date))
     const diagnosticAllowance = config.objective === 'extra' ? [{ id: 'diagnostic-budget', kind: 'energy', value: Math.max(0, -planTotals(checkPlan).balance) }] : []
-    const checked = settlePlannerDay({}, { ...checkPlan, gains: [...checkPlan.gains, ...diagnosticAllowance, ...eligibleReserves.map(({ source, index }) => reserveGain(source, index))] }, config)
+    const options = { ...config, preferences, date }
+    const checked = settlePlannerDay({}, { ...checkPlan, gains: [...checkPlan.gains, ...diagnosticAllowance, ...eligibleReserves.map(({ source, index }) => reserveGain(source, index))] }, options)
     if (checked.errors.length) throw new Error(date + '：' + checked.errors.join('；'))
-    const fixed = settlePlannerDay({}, plan, config)
+    const fixed = settlePlannerDay({}, plan, options)
     const counts = {}
     for (const spend of plan.spends) if (spend.groupId) counts[spend.groupId] = (counts[spend.groupId] || 0) + spend.value
     return { date, manual, plan, counts, eligibleReserves, budget: planTotals(plan).balance, yield: fixed.plannedYield }
@@ -78,10 +79,11 @@ export function buildExactModel(problem, horizon, milestones = [], minimize = 'n
   const extraCap = PLANNER_RULES.maxDailyExtraStamina
   for (let d = 0; d < horizon; d++) {
     const day = problem.days[d], energy = [], groups = {}
+    const dailyLimit = trainingDailyLimitForDate(problem.preferences, day.date)
     if (!day.manual) problem.actions.forEach((action, a) => {
       if (action.kind === 'stage624' && day.plan.spends.some(isFixedStage624)) return
       const maxNeeded = Math.max(...problem.resources.map(id => action.yield[id] > 0 ? Math.ceil(problem.demand[id] / action.yield[id]) : 0))
-      const quota = action.groupId ? PLANNER_RULES.trainingDailyLimit - (day.counts[action.groupId] || 0) : Infinity
+      const quota = action.groupId ? dailyLimit - (day.counts[action.groupId] || 0) : Infinity
       const maxEnergy = Math.max(0, day.budget + day.eligibleReserves.reduce((sum, { source }) => sum + source.amount, 0) + (problem.config.objective === 'coins' ? 480 : 0) + (problem.config.objective === 'extra' ? extraCap : 0) + (problem.config.reduceDispatch ? day.plan.spends.filter(s => ['luoyang', 'shouchun'].includes(s.id)).reduce((sum, s) => sum + s.value * s.costPer, 0) : 0))
       const upper = Math.min(maxNeeded, quota, Math.floor(maxEnergy / action.costPer))
       if (upper <= 0) return
@@ -117,7 +119,7 @@ export function buildExactModel(problem, horizon, milestones = [], minimize = 'n
       if (minimize === 'extraPeak') rows.push(`peak${d}: ${name} - extraPeak <= ${-existingExtra}`)
     }
     rows.push(`energy${d}: ${terms(energy)} <= ${day.budget}`)
-    for (const [group, entries] of Object.entries(groups)) rows.push(`cap${d}_${group}: ${terms(entries)} <= ${PLANNER_RULES.trainingDailyLimit - (day.counts[group] || 0)}`)
+    for (const [group, entries] of Object.entries(groups)) rows.push(`cap${d}_${group}: ${terms(entries)} <= ${dailyLimit - (day.counts[group] || 0)}`)
   }
   problem.reserves.forEach((source, index) => rows.push(`reserve${index}: ${terms(reserveVariables.filter(v => v.index === index).map(v => [1, v.name]))} ${source.mode === 'fixed' && reserveVariables.some(v => v.index === index) ? '=' : '<='} 1`))
   const deadlines = [{ day: horizon, demand: problem.demand }, ...milestones]
@@ -219,7 +221,7 @@ export function evaluateExactPlans(problem, plans, milestones = []) {
       if (!actual.custom || ['label', 'name', 'kind', 'value', 'costPer', 'fixed'].some(key => actual[key] !== spend[key]) ||
         Object.keys(actualYield).length !== Object.keys(expectedYield).length || Object.entries(expectedYield).some(([id, value]) => actualYield[id] !== value)) return null
     }
-    const settled = settlePlannerDay(start, planned, problem.config)
+    const settled = settlePlannerDay(start, planned, { ...problem.config, preferences: problem.preferences, date: spec.date })
     if (settled.errors.length) return null
     state = settled.end
     timeline.push({ date: spec.date, index: d, start, manual: spec.manual || (d === 0 && Boolean(problem.config.firstDay)),
@@ -238,7 +240,8 @@ export function evaluateExactPlans(problem, plans, milestones = []) {
   // Once materials are ready, preserve future manual dates but remove automatic
   // purchases/dispatch/farming that no longer serve this cultivation plan.
   for (let d = Math.max(1, etaDays); d < length; d++) if (!problem.days[d].manual) {
-    const day = timeline[d], settled = settlePlannerDay(day.start, defaultPlan({ ...normalizePlannerPreferences(), sourcePeriods: problem.preferences.sourcePeriods }, 0, day.date), problem.config)
+    const day = timeline[d], settled = settlePlannerDay(day.start, defaultPlan({ ...normalizePlannerPreferences(), sourcePeriods: problem.preferences.sourcePeriods }, 0, day.date),
+      { ...problem.config, preferences: problem.preferences, date: day.date })
     Object.assign(day, settled, { recommended: settled.planned })
   }
   const result = { timeline: timeline.slice(0, length), status: 'complete', etaDays, remaining: state, blocked: [],
@@ -273,7 +276,7 @@ function fillRemainingStamina(problem, solution) {
         else plan.spends.push(createSpend('stage624', { value: runs, rec: runs }))
       }
     }
-    state = settlePlannerDay(state, plan, problem.config).end
+    state = settlePlannerDay(state, plan, { ...problem.config, preferences: problem.preferences, date: problem.days[d].date }).end
   }
   const checked = evaluateExactPlans(problem, plans)
   if (!checked) throw new Error('剩余体力安排未通过日程校验')
@@ -284,7 +287,7 @@ function greedySeed(problem) {
   let state = clonePlannerValue(problem.config.initialState)
   const plans = problem.days.map(day => {
     const plan = day.manual ? day.plan : buildRecommendedPlan({ ...problem.config, date: day.date, state, gains: day.plan.gains, fixedSpends: day.plan.spends, customSpendOverrides: day.plan.customSpendOverrides })
-    state = settlePlannerDay(state, plan, problem.config).end
+    state = settlePlannerDay(state, plan, { ...problem.config, preferences: problem.preferences, date: day.date }).end
     return plan
   })
   return evaluateExactPlans(problem, plans)

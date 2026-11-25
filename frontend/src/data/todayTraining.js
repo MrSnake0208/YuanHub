@@ -1,5 +1,5 @@
 import { PLANNER_RULES } from './cultivationPlanner.js'
-import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS } from './operatorTraining.js'
+import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS, ZHAOYANG_TRAINING_DAILY_LIMIT } from './operatorTraining.js'
 
 const statuses = ['ready', 'no_schedule', 'no_day', 'invalid', 'needs_recalculation', 'unsupported', 'daily_limit']
 const integer = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max
@@ -7,9 +7,9 @@ function validItems(items, source = false) {
   return Array.isArray(items) && items.length <= 44 && new Set(items.map(item => item?.id)).size === items.length && items.every(item => {
     const group = TRAINING_GROUPS.find(group => group.id === item?.group_id)
     return group && integer(item.stage_level, group.stages.length) && item.stage_level > 0 && item.id === `${group.id}-${item.stage_level}` &&
-      integer(item.count, 6) && integer(item.completed_count, 6) && item.cost_per === 20 &&
+      integer(item.count, ZHAOYANG_TRAINING_DAILY_LIMIT) && integer(item.completed_count, ZHAOYANG_TRAINING_DAILY_LIMIT) && item.cost_per === 20 &&
       (source ? item.count > 0 && item.completed_count === 0 : item.count > 0 || item.completed_count > 0)
-  }) && (!source || TRAINING_GROUPS.every(group => items.filter(item => item.group_id === group.id).reduce((sum, item) => sum + item.count, 0) <= 6))
+  }) && (!source || TRAINING_GROUPS.every(group => groupAttempts(items, group.id) <= ZHAOYANG_TRAINING_DAILY_LIMIT))
 }
 
 export function decodeDailyTraining(value, account, plan, date) {
@@ -21,7 +21,7 @@ export function decodeDailyTraining(value, account, plan, date) {
       !validItems(value.source?.items, true) || !validItems(value.tasks) || !validItems(reserveTasks) ||
       typeof scheduleAdopted !== 'boolean' || (!scheduleAdopted && (value.tasks.length || value.needs_update)) ||
       (!value.version && (scheduleAdopted || reserveTasks.length)) ||
-      TRAINING_GROUPS.some(group => groupAttempts([...value.tasks, ...reserveTasks], group.id) > TRAINING_DAILY_LIMIT)) {
+      TRAINING_GROUPS.some(group => groupAttempts([...value.tasks, ...reserveTasks], group.id) > ZHAOYANG_TRAINING_DAILY_LIMIT)) {
     throw new Error('历练待办的账号、日期或格式不匹配，请重新读取。')
   }
   return { ...value, reserve_tasks: reserveTasks, schedule_adopted: scheduleAdopted }
@@ -30,20 +30,28 @@ export function decodeDailyTraining(value, account, plan, date) {
 const groupAttempts = (items, group) => items.filter(item => item.group_id === group)
   .reduce((sum, item) => sum + Math.max(item.count, item.completed_count), 0)
 
+function projectedTrainingAttempts(source, tasks, group) {
+  return groupAttempts(source, group) + tasks.filter(task => task.group_id === group)
+    .reduce((sum, task) => sum + Math.max(0, task.completed_count - (source.find(item => item.id === task.id)?.count || 0)), 0)
+}
+
+export function exceedsDailyTrainingLimit({ source, tasks, reserve_tasks: reserveTasks }, dailyLimit) {
+  return TRAINING_GROUPS.some(({ id }) =>
+    projectedTrainingAttempts(source.items, tasks, id) + groupAttempts(reserveTasks, id) > dailyLimit)
+}
+
 export function sameTrainingTargets(planned, saved) {
   const targets = saved.filter(item => item.count > 0)
   return planned.length === targets.length && planned.every(item => targets.some(target => target.id === item.id && target.count === item.count))
 }
 
-export function recommendReserveTraining(plan, source, tasks, reserveTasks, missing) {
-  const sourceCounts = new Map(source.map(item => [item.id, item.count]))
+export function recommendReserveTraining(plan, source, tasks, reserveTasks, missing, dailyLimit = TRAINING_DAILY_LIMIT) {
   const completed = new Map(reserveTasks.map(item => [item.id, item.completed_count]))
   const groups = [...plan.groups].sort((a, b) => b.days - a.days)
   const capacity = new Map(groups.map(({ id }) => {
-    const projected = groupAttempts(source, id) + tasks.filter(task => task.group_id === id)
-      .reduce((sum, task) => sum + Math.max(0, task.completed_count - (sourceCounts.get(task.id) || 0)), 0)
+    const projected = projectedTrainingAttempts(source, tasks, id)
     const history = reserveTasks.filter(task => task.group_id === id).reduce((sum, task) => sum + task.completed_count, 0)
-    return [id, Math.max(0, TRAINING_DAILY_LIMIT - Math.max(projected, groupAttempts(tasks, id)) - history)]
+    return [id, Math.max(0, dailyLimit - Math.max(projected, groupAttempts(tasks, id)) - history)]
   }))
   const items = new Map()
   // Cover distinct material gaps first, then fill any remaining daily runs with those same stages.
@@ -75,7 +83,6 @@ export function trainingTaskView(item) {
 }
 
 export const dailyTrainingStatus = {
-  daily_limit: '新方案加上已完成或储备补足次数超过同类历练每日 6 次，请调整待办或规划。',
   no_schedule: '尚未保存体力日程，去养成页生成并保存。',
   no_day: '已保存日程中没有今天的安排。',
   invalid: '今日方案暂不可执行，请先在养成页修正。',

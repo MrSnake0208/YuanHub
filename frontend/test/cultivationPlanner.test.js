@@ -268,7 +268,7 @@ test('手工日期保留，后续未固定日期继续使用新的推荐状态',
 })
 
 test('目标天数规划的额外体力只在第一天参与计算', () => {
-  const initialState = createInitialPlannerState([{ id: 'a', resources: { __xp__: 224200 } }])
+  const initialState = createInitialPlannerState([{ id: 'a', resources: { __xp__: 212800 } }])
   const config = {
     initialState,
     groups: TRAINING_GROUPS,

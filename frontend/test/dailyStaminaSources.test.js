@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { monthlyCardTiers } from '../src/data/monthlyCard.js'
-import { emptyStaminaSources, resolveDailyStaminaGains, validateStaminaSources, withSourcePeriod, withMonthlyCardPeriod } from '../src/data/dailyStaminaSources.js'
+import { emptyStaminaSources, resolveDailyStaminaGains, trainingDailyLimitForDate, validateStaminaSources, withSourcePeriod, withMonthlyCardPeriod } from '../src/data/dailyStaminaSources.js'
 import { buildRecommendedPlan, clonePlannerValue, createGain, createSpend, normalizePlannerPreferences, normalizePlannerSnapshot, planTotals, simulatePlanner } from '../src/data/cultivationPlanner.js'
 import { prepareExactPlanner } from '../src/data/exactPlanner.js'
 import { applyDailySourcesToSchedule, createFixedSchedule, fixedScheduleTimeline, recalculateFixedScheduleFrom, reviseFixedSchedule } from '../src/data/fixedPlannerSchedule.js'
@@ -13,6 +13,21 @@ const dates = ['2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20']
 const context = () => ({ date: today, initialState: { a: { shuijing: 99999 } }, requiredState: { a: { shuijing: 99999 } }, stock: {}, goals: { a: [100, 17, 0] }, levels: { yy: 12 }, strategy: 'overall', agentOrder: ['a'], preferences: normalizePlannerPreferences() })
 const cardSources = () => ({ ...emptyStaminaSources(), monthlyCard: { tier: 'zhaoyang', dailyEnabled: true, shopEnabled: true, dailyAmount: 60, shopAmount: 20, startDate: today, endDate: '2026-10-18' } })
 const free = () => [createGain('natural'), createGain('meal')]
+
+test('只有昭阳在有效日期内提高历练上限，体力开关不影响次数', () => {
+  assert.equal(trainingDailyLimitForDate({}, today), 5)
+  for (const tier of ['yinghuo', 'custom']) {
+    const preferences = withMonthlyCardPeriod({}, { ...cardSources().monthlyCard, tier }, today)
+    assert.equal(trainingDailyLimitForDate(preferences, today), 5, tier)
+  }
+  const preferences = withMonthlyCardPeriod({}, {
+    ...cardSources().monthlyCard, dailyEnabled: false, shopEnabled: false, endDate: dates[2]
+  }, today)
+  assert.equal(trainingDailyLimitForDate(preferences, today), 6, '生效日')
+  assert.equal(trainingDailyLimitForDate(preferences, dates[1]), 6, '有效期内')
+  assert.equal(trainingDailyLimitForDate(preferences, dates[2]), 6, '到期日')
+  assert.equal(trainingDailyLimitForDate(preferences, dates[3]), 5, '到期次日')
+})
 
 test('月卡同步保留分期固定来源、手工收入支出及历史；有效期含首尾且重复同步不累加', () => {
   const oldSources = emptyStaminaSources()

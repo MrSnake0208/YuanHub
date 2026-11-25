@@ -441,7 +441,13 @@
               </section>
               <section v-show="plannerStep === 'comparison'" id="planner-step-comparison" ref="plannerComparisonRef" class="planning-panel planner-comparison-step" tabindex="-1" aria-label="方案对比">
                 <div class="planning-condition-summary"><p>{{ plannerConditionSummary }}</p><button type="button" class="workspace-link" aria-label="修改条件" title="修改条件" @click="setPlannerStep('conditions')"><SlidersHorizontal :size="18" aria-hidden="true" /></button></div>
-          <PlannerExactOptimizer embedded date-selection-hint="可在「编辑每日」步骤切换对比起点。" :input="exactPlannerInput" :agent-names="exactAgentNames" :date-label="goalMode ? formatLongDate(plannerToday) : currentDateLabel" :disabled="cloudBlocked || schedulePending || loading || targetLoading || Boolean(error) || (!goalMode && (currentDay.paused || scheduleDifferences.goalsChanged))" @apply="adoptExactPlan" @apply-alternative="adoptDeadlineAlternative" />
+          <PlannerExactOptimizer embedded date-selection-hint="可在「编辑每日」步骤切换对比起点。" :input="exactPlannerInput" :agent-names="exactAgentNames" :date-label="goalMode ? formatLongDate(plannerToday) : currentDateLabel" :disabled="cloudBlocked || schedulePending || loading || targetLoading || Boolean(error) || (!goalMode && (currentDay.paused || scheduleDifferences.goalsChanged))" @apply="adoptExactPlan" @apply-alternative="adoptDeadlineAlternative">
+            <template v-if="showMonthlyCardHint" #calculation-note>
+              历练按每类每日 5 次推荐。昭阳生效当天每类可刷 6 次。
+              <button type="button" class="monthly-card-hint-action" :disabled="scheduleActionBlocked || reviewingHistory" @click="openDailySettings('monthly')">设置月卡</button>
+              <button type="button" class="monthly-card-hint-action" @click="dismissMonthlyCardHint">不再提示</button>
+            </template>
+          </PlannerExactOptimizer>
                 <footer class="planner-step-actions">
                   <p>采用方案后进入每日编辑。</p>
                   <button type="button" class="workspace-link" aria-label="上一步：规划条件" title="上一步：规划条件" @click="setPlannerStep('conditions')"><ChevronLeft :size="18" aria-hidden="true" /></button>
@@ -632,7 +638,7 @@ import PlannerDailySources from './PlannerDailySources.vue'
 import PlannerRepeatedSpend from './PlannerRepeatedSpend.vue'
 import { routineForDate } from '../../data/plannerRoutinePeriods.js'
 import PlannerRoutineSettings from './PlannerRoutineSettings.vue'
-import { withSourcePeriod, sourcesForDate } from '../../data/dailyStaminaSources.js'
+import { monthlyCardTrainingLimit, withSourcePeriod, sourcesForDate } from '../../data/dailyStaminaSources.js'
 import { applyDailySourcesToSchedule, applyFixedCustomSpendToSchedule, applyFixedStage624ToSchedule, plannerDateAfter } from '../../data/fixedPlannerSchedule.js'
 import PlannerRecalculateNotice from './PlannerRecalculateNotice.vue'
 import PlannerExactOptimizer from './PlannerExactOptimizer.vue'
@@ -707,6 +713,23 @@ const planPickerDisabled = computed(() => cloudBlocked.value || schedulePending.
 const scheduleTimezone = ref(BUSINESS_TIMEZONE)
 const commonSpends = useCustomSpendTemplates()
 const { templates: commonSpendTemplates, owner: templateOwner, error: templateError, loading: templatesLoading, state: templateState, blocked: templatesBlocked } = commonSpends
+const monthlyCardHintKey = computed(() => templateOwner.value && props.accountId
+  ? `yuanhub:planner:monthly-card-hint-dismissed:v1:${encodeURIComponent(templateOwner.value)}:${encodeURIComponent(props.accountId)}` : '')
+const monthlyCardHintDismissed = ref(false)
+watch(monthlyCardHintKey, key => {
+  try { monthlyCardHintDismissed.value = Boolean(key) && localStorage.getItem(key) === 'true' }
+  catch (_) { monthlyCardHintDismissed.value = false }
+}, { immediate: true, flush: 'sync' })
+const showMonthlyCardHint = computed(() => Boolean(monthlyCardHintKey.value) && !cloudLoading.value && !cloudError.value &&
+  !monthlyCardHintDismissed.value && (workspace.value.staminaSources?.monthlyCard?.tier ?? 'none') === 'none')
+async function dismissMonthlyCardHint() {
+  const key = monthlyCardHintKey.value
+  if (!key) return
+  try { localStorage.setItem(key, 'true') } catch (_) {}
+  monthlyCardHintDismissed.value = true
+  await nextTick()
+  if (monthlyCardHintKey.value === key) plannerComparisonRef.value?.focus({ preventScroll: true })
+}
 const templateManagerRef = ref(null), customDailyRef = ref(null)
 const customRules = computed(() => plannerPreferences.value.customSpendRules || [])
 const customDailyContext = computed(() => JSON.stringify([templateOwner.value, props.accountId, workspace.value.activePlanId, workspaceSession.value]))
@@ -813,6 +836,7 @@ const plannerOrder = ref([])
 const manualPlans = shallowRef({})
 const fixedSchedule = shallowRef(null)
 const plannerToday = ref(plannerDateInZone(BUSINESS_TIMEZONE, new Date(), BUSINESS_DAY_START_HOUR))
+const todayTrainingLimit = computed(() => monthlyCardTrainingLimit(workspace.value.staminaSources?.monthlyCard, plannerToday.value))
 const plannerWorkspaceRef = ref(null)
 const dayPlanRef = ref(null)
 const dayEditRef = ref(null)
@@ -970,7 +994,7 @@ function changeGrowthBreakthrough(row, event) {
 }
 
 const sharedCalculations = computed(() => sharedPlanCalculations(props.catalogEntries, currentMap.value, activeMemberIds.value, targetFor))
-const requirementPlanRows = computed(() => activeMemberIds.value.size ? props.catalogEntries.filter(entry => activeMemberIds.value.has(entry.id)).map(entry => { const current = currentMap.value[entry.id] || {}; const target = targetFor({ ...entry, ...current }); const shared = sharedCalculations.value[entry.id]; const { level, xiuwei, star } = shared; const total = mergeRequirements(level, xiuwei, star); const net = netRequirement(total, currentItems.value); const ownedExperience = experienceStock(currentItems.value); const experienceGap = Math.max(level.experience - ownedExperience, 0); const heartOwned = isMovieOperator(entry) ? 0 : Number(currentAgents.value[entry.id]) || 0; const heartRequired = Number(star.heart) || 0; const heartGap = Math.max(heartRequired - heartOwned, 0); const gaps = net.gaps.filter(gap => !EXPERIENCE_BOOK_IDS.has(gap.id)); return { ...entry, ...current, avatar: entry.avatar || '', level: Number(current.level) || 0, elite: Number(current.elite) || 0, starLevel: Number(current.starLevel) || 0, owned: isOperatorOwned(current), completed: !shared.sharedUnsupported && growthTargetReached(current, { ...target, ...shared.sharedTarget }), calculation: { ...shared, level, xiuwei, star, total, net, experienceGap, heartOwned, heartRequired, heartGap, gaps, materialEtas: trainingMaterialEtas(gaps, workspace.value.trainingLevels) } } }) : [])
+const requirementPlanRows = computed(() => activeMemberIds.value.size ? props.catalogEntries.filter(entry => activeMemberIds.value.has(entry.id)).map(entry => { const current = currentMap.value[entry.id] || {}; const target = targetFor({ ...entry, ...current }); const shared = sharedCalculations.value[entry.id]; const { level, xiuwei, star } = shared; const total = mergeRequirements(level, xiuwei, star); const net = netRequirement(total, currentItems.value); const ownedExperience = experienceStock(currentItems.value); const experienceGap = Math.max(level.experience - ownedExperience, 0); const heartOwned = isMovieOperator(entry) ? 0 : Number(currentAgents.value[entry.id]) || 0; const heartRequired = Number(star.heart) || 0; const heartGap = Math.max(heartRequired - heartOwned, 0); const gaps = net.gaps.filter(gap => !EXPERIENCE_BOOK_IDS.has(gap.id)); return { ...entry, ...current, avatar: entry.avatar || '', level: Number(current.level) || 0, elite: Number(current.elite) || 0, starLevel: Number(current.starLevel) || 0, owned: isOperatorOwned(current), completed: !shared.sharedUnsupported && growthTargetReached(current, { ...target, ...shared.sharedTarget }), calculation: { ...shared, level, xiuwei, star, total, net, experienceGap, heartOwned, heartRequired, heartGap, gaps, materialEtas: trainingMaterialEtas(gaps, workspace.value.trainingLevels, todayTrainingLimit.value) } } }) : [])
 const completedCount = computed(() => planRows.value.filter(row => row.completed).length)
 const totalHeartStock = computed(() => planRows.value.reduce((sum, row) => sum + Number(row.calculation.heartOwned || 0), 0))
 const baseRosterIds = computed(() => requirementPlanRows.value.map(row => row.id))
@@ -1069,7 +1093,7 @@ const planRows = computed(() => {
       return { id, required, owned: required - gap, gap }
     })
     return { ...row, calculation: { ...row.calculation, gaps, breakthroughMaterials, experienceGap: remaining.__xp__ || 0,
-      materialEtas: trainingMaterialEtas(gaps, workspace.value.trainingLevels) } }
+      materialEtas: trainingMaterialEtas(gaps, workspace.value.trainingLevels, todayTrainingLimit.value) } }
   })
 })
 const plannerLevels = computed(() => normalizeTrainingLevels(workspace.value.trainingLevels))
@@ -1190,8 +1214,9 @@ const currentDay = computed(() => {
   const day = plannerTimeline.value.find(item => item.date === selectedDate.value)
   if (day) return day
   const start = plannerTimeline.value.at(-1)?.end || plannerInitialState.value
-  const options = { groups: TRAINING_GROUPS, levels: plannerLevels.value, strategy: strategy.value, agentOrder: plannerOrderForOptimization.value }
-  const recommended = buildRecommendedPlan({ ...options, state: start, preferences: plannerPreferences.value, date: selectedDate.value })
+  const options = { groups: TRAINING_GROUPS, levels: plannerLevels.value, strategy: strategy.value, agentOrder: plannerOrderForOptimization.value,
+    preferences: plannerPreferences.value, date: selectedDate.value }
+  const recommended = buildRecommendedPlan({ ...options, state: start })
   const planned = manualPlans.value[selectedDate.value] ? mergeCustomSpendRules(manualPlans.value[selectedDate.value], customRules.value, selectedDate.value) : recommended
   const settled = settlePlannerDay(start, planned, options)
   const paused = plannerSimulation.value.status === 'invalid'
@@ -1345,10 +1370,10 @@ function recommendedValue(kind, entry) { return plannerBaseValue(basePlan.value,
 function progress(current, target) { if (current == null || target == null) return 0; const a = Number(current) || 0; const b = Number(target) || 0; return b <= 0 ? 100 : Math.min(100, Math.round(a * 100 / b)) }
 function itemName(id) { return id === '__heart__' ? '心纸' : itemMap.value[id] || id }
 function experienceStock(stock) { return Math.max(bookExperience(stock), Number(stock?.__experience__) || 0) }
-function experienceEtaLabel(gap) { const days = experienceTrainingDays(gap); return days ? '仅刷绝境历练约 ' + days + ' 天' : '' }
-function experienceSummary(gap) { const days = experienceTrainingDays(gap); return days ? '历练约 ' + days + ' 天' : '经验道具已备齐' }
-function rateFor(id) { return trainingRate(id, workspace.value.trainingLevels) || 0 }
-function rateLabel(id) { const training = trainingRate(id, workspace.value.trainingLevels); return training != null ? (training > 0 ? '历练约 ' + formatNumber(training) + '/日' : '所需层数未开放') : '未配置获取途径' }
+function experienceEtaLabel(gap) { const days = experienceTrainingDays(gap, todayTrainingLimit.value); return days ? '仅刷绝境历练约 ' + days + ' 天' : '' }
+function experienceSummary(gap) { const days = experienceTrainingDays(gap, todayTrainingLimit.value); return days ? '历练约 ' + days + ' 天' : '经验道具已备齐' }
+function rateFor(id) { return trainingRate(id, workspace.value.trainingLevels, todayTrainingLimit.value) || 0 }
+function rateLabel(id) { const training = trainingRate(id, workspace.value.trainingLevels, todayTrainingLimit.value); return training != null ? (training > 0 ? '历练约 ' + formatNumber(training) + '/日' : '所需层数未开放') : '未配置获取途径' }
 function materialEtaLabel(row, gap) { if (row.calculation.level.items?.[gap.id]) return '等级突破道具'; const etas = row.calculation.materialEtas || {}; if (Object.prototype.hasOwnProperty.call(etas, gap.id)) { const days = etas[gap.id]; return days == null ? '所需层数未开放' : '约 ' + formatEta(days) } return '暂无模拟产出' }
 async function loadRecentHeartHistory(account, endDate) {
   const fromDate = addDays(endDate, -29)
@@ -2534,6 +2559,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .planner-step-actions { border-top: 1px solid var(--planner-line); }
 .planner-step-actions > p { color: var(--ink-60); }
 .planner-comparison-step > .planning-condition-summary { background: var(--cream); }
+.monthly-card-hint-action { min-height: 32px; padding: 0 6px; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; white-space: nowrap; cursor: pointer; }
+.monthly-card-hint-action:disabled { opacity: .55; cursor: default; }
+.monthly-card-hint-action:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 @media (hover: hover) { .roster-move-actions button:hover:not(:disabled), .planner-steps button:hover { background: var(--paper); } }
 @media (max-width: 767px) {
   .roster-toggle { border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }

@@ -5,7 +5,9 @@ import { dailyTrainingResponse, trainingItem } from '../test-support/todayTraini
 
 test('daily response validates exact account plan and business date', () => {
   const data = dailyTrainingResponse()
-  assert.equal(decodeDailyTraining(data, 'a', 'p', '2026-10-16'), data)
+  assert.deepEqual(decodeDailyTraining(data, 'a', 'p', '2026-10-16'), {
+    ...data, reserve_tasks: [], schedule_adopted: false
+  })
   for (const [field, value] of Object.entries({ account_id: 'b', plan_id: 'other', date: '2026-10-17', version: -1, needs_update: null, source: null })) {
     assert.throws(() => decodeDailyTraining({ ...data, [field]: value }, 'a', 'p', '2026-10-16'))
   }

@@ -33,7 +33,7 @@ export function createFixedSchedule(context, manualPlans = {}, previous = null, 
   // Older saves contain only manual days, without a historical inventory baseline.
   // Preserve their actual arrangements without inventing historical material progress.
   if (!previous) for (const date of Object.keys(manualPlans).filter(date => date < baselineDate).sort()) {
-    const settled = settlePlannerDay({}, manualPlans[date], context)
+    const settled = settlePlannerDay({}, manualPlans[date], { ...context, date })
     history.push({ ...settled, date, start: {}, manual: true, recommended: settled.planned, progressRows: [], legacy: true })
   }
   const dates = Array.from({ length: maxDays }, (_, index) => plannerDateAfter(baselineDate, index))
@@ -79,7 +79,7 @@ export function applyCustomSpendRulesToSchedule(schedule, manualPlans, rules, to
     const plan = current < fromDate && savedDays.has(current) ? savedDays.get(current).planned
       : nextPlans[current] ? mergeCustomSpendRules(nextPlans[current], rules, current)
       : buildRecommendedPlan({ ...context, state, date: current, initialExtra: index === 0 ? context.initialExtra : 0 })
-    const checked = settlePlannerDay(state, plan, context)
+    const checked = settlePlannerDay(state, plan, { ...context, date: current })
     if (checked.errors.length) throw new Error(`${current}：${checked.errors.join('；')}；未应用每日安排`)
     if (nextPlans[current] && current >= fromDate) nextPlans[current] = normalizePlannerPlan(plan)
     state = checked.end
@@ -208,7 +208,7 @@ export function updateFixedSchedulePlan(schedule, date, plan, fallbackDay = null
       return saved
     }
     const start = state
-    const settled = settlePlannerDay(start, saved.date === date ? plan : saved.planned, next.context)
+    const settled = settlePlannerDay(start, saved.date === date ? plan : saved.planned, { ...next.context, date: saved.date })
     const paused = invalid
     invalid ||= settled.errors.length > 0
     if (paused) Object.assign(settled, { end: start, yield: {}, used: {}, surplus: {} })
@@ -287,7 +287,7 @@ export function recalculateFixedScheduleFrom(schedule, date, manualPlans, option
   if (!day || day.paused) throw new Error('请先修正此前的无效日程')
   const planned = buildRecommendedPlan({ ...options, date, state: day.start, gains: day.planned.gains, customSpendOverrides: day.planned.customSpendOverrides,
     fixedSpends: day.planned.spends.filter(spend => isFixedStage624(spend) || spend.custom || !['training', 'stage624'].includes(spend.kind)) })
-  const checked = settlePlannerDay(day.start, planned, options)
+  const checked = settlePlannerDay(day.start, planned, { ...options, date })
   if (checked.errors.length) throw new Error(checked.errors.join('；'))
   const nextPlans = { ...clonePlannerValue(manualPlans), [date]: planned }
   const offset = dayOffset(schedule.baselineDate, date)
@@ -393,7 +393,7 @@ function applyFixedSpendToSchedule(schedule, manualPlans, { fromDate, toDate, co
       : buildRecommendedPlan({ ...schedule.context, state, date, gains: base.gains,
         customSpendOverrides: overridden.customSpendOverrides,
         fixedSpends: [...other.filter(spend => isFixedStage624(spend) || spend.custom || !['training', 'stage624'].includes(spend.kind)), fixed] })
-    const settled = settlePlannerDay(state, plan, schedule.context)
+    const settled = settlePlannerDay(state, plan, { ...schedule.context, date })
     if (settled.errors.length) throw new Error(`${date}：${settled.errors.join('；')}；未应用任何日期`)
     nextPlans[date] = normalizePlannerPlan(plan)
     state = settled.end

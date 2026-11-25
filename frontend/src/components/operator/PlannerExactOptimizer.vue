@@ -9,6 +9,7 @@
         <button v-if="canExploreAlternatives" type="button" class="primary exact-explore" :disabled="disabled || busy" @click="calculate('alternatives')"><Calculator :size="15" aria-hidden="true" /><span class="desktop-copy">计算期限与补足方案</span><span class="mobile-copy">计算补足方案</span></button>
       </div>
     </div>
+    <p v-if="$slots['calculation-note']" class="exact-help exact-calculation-note"><slot name="calculation-note" /></p>
     <p class="exact-help exact-date-help">{{ input?.objective === 'coins' ? `对比起点：${dateLabel}；按当前库存独立试算，不改写日程。` : `对比起点：${dateLabel}；${dateSelectionHint}` }}</p>
     <details class="exact-info">
       <summary><span><CalendarDays :size="14" aria-hidden="true" />{{ dateLabel }} 起</span><span>计算说明<ChevronDown :size="14" aria-hidden="true" /></span></summary>
@@ -148,6 +149,7 @@ onBeforeUnmount(() => runner.cancel())
 
 .exact-planner { border: 1px solid var(--planner-line); border-radius: 12px; background: var(--surface); color: var(--ink); }
 .exact-planner.embedded { border: 0; border-top: 1px solid var(--planner-line); border-radius: 0; background: transparent; }
+.exact-calculation-note { color: var(--ink-60); overflow-wrap: anywhere; }
 .exact-result-tag { border: 1px solid var(--planner-line); border-radius: 5px; color: var(--theme-accent-text, var(--accent-strong)); background: var(--surface); }
 .exact-proof { color: var(--ink-60); }
 .exact-proof.optimal { color: var(--theme-strong-text, var(--tea)); }

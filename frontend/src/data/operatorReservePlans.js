@@ -116,10 +116,10 @@ export function reservePlanRequirements(plan, stock = null) {
 const materialName = id => ITEM_CATALOG.find(item => item.id === id)?.name || id
 const trainingItemIds = new Set(TRAINING_GROUPS.flatMap(group => group.items))
 
-export function reserveTrainingPlan(shortage, levels) {
+export function reserveTrainingPlan(shortage, levels, dailyLimit = TRAINING_DAILY_LIMIT) {
   if (!shortage) return null
   const gaps = Object.entries(shortage.items).filter(([, gap]) => gap > 0).map(([id, gap]) => ({ id, gap }))
-  const schedules = new Map(trainingSchedule(gaps, levels).map(schedule => [schedule.id, schedule]))
+  const schedules = new Map(trainingSchedule(gaps, levels, dailyLimit).map(schedule => [schedule.id, schedule]))
   if (shortage.experience > 0) {
     const group = TRAINING_GROUPS.find(group => group.id === 'experience')
     const stage = group.stages[normalizeTrainingLevels(levels).experience - 1]
@@ -129,7 +129,7 @@ export function reserveTrainingPlan(shortage, levels) {
   const rows = Array.from(schedules.values(), ({ id, name, stages, runs, blocked }) => ({
     id, name, runs,
     stages: [...stages].sort((a, b) => b.level - a.level),
-    days: Math.ceil(runs / TRAINING_DAILY_LIMIT),
+    days: Math.ceil(runs / dailyLimit),
     stamina: runs * PLANNER_RULES.trialStamina,
     blockedMessage: blocked.length ? `${blocked.map(materialName).join('、')} 所需历练层数未开放，可在养成计划的历练设置中调整。` : ''
   }))

@@ -191,7 +191,7 @@
                     </div>
                   </details>
                   <p v-else class="reserve-hint">材料需求尚不能确定，请补全目标条件或查看上方提示。</p>
-                  <p v-if="trainingPlan?.runs" class="reserve-training-footnote">按每日基础体力 {{ PLANNER_RULES.baseDailyStamina }} 估算，各类历练每日各 {{ TRAINING_DAILY_LIMIT }} 次且可同时进行，仅计必得掉落，五铢钱另计。</p>
+                  <p v-if="trainingPlan?.runs" class="reserve-training-footnote">按每日基础体力 {{ PLANNER_RULES.baseDailyStamina }} 估算，各类历练每日各 {{ dailyLimit }} 次且可同时进行，仅计必得掉落，五铢钱另计。</p>
                 </template>
                 <p v-else class="reserve-empty">添加培养目标后，在这里查看材料需求与库存缺口。</p>
               </section>
@@ -225,7 +225,8 @@ import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
 const { isPhone } = useViewportTier()
 const planPickerRow = ref(null)
 
-const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, required: true }, stock: { type: Object, default: null }, trainingLevels: { type: Object, default: null } })
+const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, required: true }, stock: { type: Object, default: null }, trainingLevels: { type: Object, default: null },
+  dailyLimit: { type: Number, default: TRAINING_DAILY_LIMIT } })
 const emit = defineEmits(['plan-count'])
 const prefix = 'reserve-' + useId()
 const workspace = ref(null), loaded = ref(false), loading = ref(false), saving = ref(false)
@@ -242,7 +243,7 @@ const planOptions = computed(() => workspace.value?.plans.map(plan => ({ value: 
 const calculation = computed(() => activePlan.value?.demands.length ? reservePlanRequirements(activePlan.value, props.stock) : null)
 const format = value => Number(value).toLocaleString('zh-CN')
 const materialName = id => ITEM_CATALOG.find(item => item.id === id)?.name || id
-const trainingPlan = computed(() => reserveTrainingPlan(calculation.value?.shortage, props.trainingLevels ?? undefined))
+const trainingPlan = computed(() => reserveTrainingPlan(calculation.value?.shortage, props.trainingLevels ?? undefined, props.dailyLimit))
 const nameId = plan => `${prefix}-${plan.id}-name`
 const controlId = (demand, field) => `${prefix}-${demand.id}-${field.replaceAll('.', '-')}`
 const fieldError = id => errors.value.find(entry => entry.control === id)?.message || ''

@@ -1,8 +1,11 @@
 import { operatorHuaji } from '../utils/operatorHuaji.js'
 import { isOperatorOwned } from '../utils/operatorFilters.js'
 
+// 四种历练各自共享同类的每日次数。
+export const TRAINING_DAILY_LIMIT = 5
+export const ZHAOYANG_TRAINING_DAILY_LIMIT = 6
+
 // 历练必得奖励：用户提供的十二层修为表与八档经验表。
-export const TRAINING_DAILY_LIMIT = 6
 const COUNTS = [[15], [25], [25, 15], [30, 20], [35, 25], [40, 30], [40, 30], [45, 35], [45, 35], [50, 40], [55, 40], [60, 45]]
 const TIER_START = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4]
 const GROUP_ITEMS = {
@@ -39,12 +42,12 @@ export function normalizeTrainingLevels(value = {}) {
   ]))
 }
 
-export function experienceTrainingDays(experienceGap) {
+export function experienceTrainingDays(experienceGap, dailyLimit = TRAINING_DAILY_LIMIT) {
   const gap = Math.max(0, Number(experienceGap) || 0)
   if (!gap) return 0
   const group = TRAINING_GROUPS.find(item => item.id === 'experience')
   const stage = group?.stages?.[7]
-  const dailyExperience = bookExperience(stage?.rewards) * TRAINING_DAILY_LIMIT
+  const dailyExperience = bookExperience(stage?.rewards) * dailyLimit
   return dailyExperience > 0 ? Math.ceil(gap / dailyExperience) : null
 }
 
@@ -60,16 +63,16 @@ export function levelBookGapBundle(experienceGap, maxLevel = 8) {
   }))
 }
 
-export function trainingRate(id, levels = DEFAULT_TRAINING_LEVELS) {
+export function trainingRate(id, levels = DEFAULT_TRAINING_LEVELS, dailyLimit = TRAINING_DAILY_LIMIT) {
   const group = TRAINING_GROUPS.find(group => group.items.includes(id))
   if (!group) return null
   const stages = group.stages.slice(0, normalizeTrainingLevels(levels)[group.id])
-  return Math.max(...stages.map(stage => stage.rewards[id] || 0)) * TRAINING_DAILY_LIMIT
+  return Math.max(...stages.map(stage => stage.rewards[id] || 0)) * dailyLimit
 }
 
-// 为每类历练给出可执行的分配，不把同类材料分别当作拥有六次额度。
+// 为每类历练给出可执行的分配，同类材料共享每日次数。
 // 比较高阶优先与低阶优先的贪心方案；结果是保守估算，不声称全局最优。
-export function trainingSchedule(gaps, levels = DEFAULT_TRAINING_LEVELS) {
+export function trainingSchedule(gaps, levels = DEFAULT_TRAINING_LEVELS, dailyLimit = TRAINING_DAILY_LIMIT) {
   const limits = normalizeTrainingLevels(levels)
   return TRAINING_GROUPS.map(group => {
     const wanted = Object.fromEntries(group.items.map(id => [id,
@@ -90,7 +93,7 @@ export function trainingSchedule(gaps, levels = DEFAULT_TRAINING_LEVELS) {
       }
       const runs = [...allocations.values()].reduce((sum, value) => sum + value, 0)
       const blocked = Object.keys(remaining).filter(id => remaining[id] > 0)
-      return { runs, blocked, days: blocked.length ? null : Math.ceil(runs / TRAINING_DAILY_LIMIT),
+      return { runs, blocked, days: blocked.length ? null : Math.ceil(runs / dailyLimit),
         stages: [...allocations].map(([level, runs]) => ({ ...group.stages[level - 1], runs })) }
     }
     const ascending = allocate(group.items)
@@ -109,9 +112,9 @@ export function growthTargetReached(current, target) {
 }
 
 // 单人专用刷取方案中，每项材料首次备齐的天数；同类其他材料占用的次数也计入。
-export function trainingMaterialEtas(gaps, levels = DEFAULT_TRAINING_LEVELS) {
+export function trainingMaterialEtas(gaps, levels = DEFAULT_TRAINING_LEVELS, dailyLimit = TRAINING_DAILY_LIMIT) {
   const result = {}
-  for (const group of trainingSchedule(gaps, levels)) {
+  for (const group of trainingSchedule(gaps, levels, dailyLimit)) {
     const ids = TRAINING_GROUPS.find(item => item.id === group.id).items
     for (const id of ids) {
       let remaining = gaps.filter(gap => gap.id === id).reduce((sum, gap) => sum + gap.gap, 0)
@@ -121,7 +124,7 @@ export function trainingMaterialEtas(gaps, levels = DEFAULT_TRAINING_LEVELS) {
       for (const stage of group.stages) {
         const perRun = stage.rewards[id] || 0
         if (perRun && remaining <= perRun * stage.runs) {
-          result[id] = Math.ceil((elapsed + Math.ceil(remaining / perRun)) / TRAINING_DAILY_LIMIT)
+          result[id] = Math.ceil((elapsed + Math.ceil(remaining / perRun)) / dailyLimit)
           break
         }
         remaining -= perRun * stage.runs
