@@ -15,13 +15,19 @@
     <footer class="battle-export-footer">
       <p v-if="error" role="alert" class="battle-error">{{ error }}</p>
       <p v-else-if="busy" class="battle-hint" role="status">正在生成第 {{ images.length + 1 }} 张…</p>
-      <p v-else-if="images.length" class="battle-hint" role="status">PNG · 1440px，共 {{ images.length }} 张。点击图片查看原图，手机也可长按保存。</p>
+      <p v-else-if="images.length" class="battle-hint" role="status">PNG · {{ images[0].width }}px，共 {{ images.length }} 张。点击图片查看原图，手机也可长按保存。</p>
       <p v-else class="battle-hint">点击生成图片后在此保存。</p>
-      <div v-if="kind === 'actions'" class="battle-export-variant" role="group" aria-label="操作图样式">
-        <button v-for="option in VARIANTS" :key="option.value" type="button" :aria-pressed="variant === option.value" :title="option.hint" @click="variant = option.value">{{ option.label }}</button>
+      <div v-if="kind === 'actions'" class="battle-export-option" role="group" aria-label="操作图样式">
+        <span>样式</span>
+        <div class="battle-export-variant">
+          <button v-for="option in VARIANTS" :key="option.value" type="button" :aria-pressed="variant === option.value" :title="option.hint" @click="variant = option.value">{{ option.label }}</button>
+        </div>
       </div>
-      <div v-if="kind === 'actions' && hasRemarks" class="battle-export-variant" role="group" aria-label="备注位置">
-        <button v-for="option in REMARK_POSITIONS" :key="option.value" type="button" :aria-pressed="remarkPosition === option.value" :title="option.hint" @click="remarkPosition = option.value">{{ option.label }}</button>
+      <div v-if="kind === 'actions' && hasRemarks" class="battle-export-option" role="group" aria-label="回合备注位置">
+        <span>回合备注</span>
+        <div class="battle-export-variant">
+          <button v-for="option in REMARK_POSITIONS" :key="option.value" type="button" :aria-pressed="remarkPosition === option.value" :title="option.hint" @click="remarkPosition = option.value">{{ option.label }}</button>
+        </div>
       </div>
       <div class="battle-export-actions">
         <button v-if="busy" type="button" @click="reset">取消生成</button>
@@ -38,16 +44,22 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Download, ImageOff, LoaderCircle } from '@lucide/vue'
 import BattleImageSheet from './BattleImageSheet.vue'
-import { battleFileName, battleImageError, buildBattleImageModel } from '../../utils/battleImages.js'
+import { battleFileName, battleImageError, battleImageGeometry, buildBattleImageModel } from '../../utils/battleImages.js'
 import { renderBattleImage } from '../../utils/battleImageCapture.js'
 import { preloadBattlePortraits } from '../../utils/battleImagePortraits.js'
 const props = defineProps({ draft: { type: Object, required: true }, kind: { type: String, required: true }, catalog: { type: Array, default: () => [] } })
 const emit = defineEmits(['busy'])
 // 完整款：卡头与配队图一致；简化款：卡头只写名字，图更矮。切换后已生成的图片按新样式重新生成。
 const VARIANTS = [{ value: 'full', label: '完整款', hint: '卡头与配队图一致：立绘与名字' }, { value: 'simple', label: '简化款', hint: '卡头只显示密探名字' }]
-const variant = ref('full')
 const REMARK_POSITIONS = [{ value: 'below', label: '备注在下', hint: '每回合下方整行显示备注' }, { value: 'right', label: '备注在右', hint: '表格右侧单独一列显示备注' }]
+const EXPORT_PREFS_KEY = 'yuanhub:battle-image-export-prefs'
+const variant = ref('full')
 const remarkPosition = ref('below')
+try {
+  const saved = JSON.parse(localStorage.getItem(EXPORT_PREFS_KEY))
+  if (VARIANTS.some(option => option.value === saved?.variant)) variant.value = saved.variant
+  if (REMARK_POSITIONS.some(option => option.value === saved?.remarkPosition)) remarkPosition.value = saved.remarkPosition
+} catch { /* 沿用默认排版。 */ }
 const hasRemarks = computed(() => props.draft.rounds.some(round => String(round.remark || '').trim()))
 const busy = ref(false), error = ref(''), images = shallowRef([]), sheetData = shallowRef(null), sheet = ref(null)
 watch(busy, value => emit('busy', value), { flush: 'sync' })
@@ -61,7 +73,11 @@ function reset() {
   images.value = []; sheetData.value = null; busy.value = false; error.value = ''
 }
 watch([() => props.draft, () => props.kind], reset, { deep: true, flush: 'sync' })
-watch([variant, remarkPosition], () => { if (busy.value || images.value.length || error.value) { reset(); generate() } })
+watch([variant, remarkPosition], ([variant, remarkPosition]) => {
+  try { localStorage.setItem(EXPORT_PREFS_KEY, JSON.stringify({ variant, remarkPosition })) }
+  catch { /* 保留本次选择。 */ }
+  if (busy.value || images.value.length || error.value) { reset(); generate() }
+})
 onBeforeUnmount(reset)
 
 async function generate() {
@@ -71,7 +87,7 @@ async function generate() {
   if (error.value) return
   const seq = generation, kind = props.kind
   const imageVariant = variant.value, imageRemarkPosition = remarkPosition.value
-  const model = buildBattleImageModel(props.draft, props.catalog)
+  const model = buildBattleImageModel(props.draft, props.catalog, kind)
   const title = props.draft.title
   // 末尾没有动作也没有备注的回合不出图；中间的空回合保留，回合编号不断开。
   const lastUsed = model.rows.findLastIndex(row => row.slots.some(entries => entries.length) || String(row.remark || '').trim())
@@ -110,9 +126,10 @@ async function generate() {
         throw reason
       }
       if (seq !== generation) return
-      const ratio = sheet.value.sheet.offsetWidth / sheet.value.sheet.offsetHeight
+      const { width: sheetWidth, scale } = battleImageGeometry(sheet.value.sheet)
+      const width = Math.floor(sheetWidth * scale), ratio = sheetWidth / sheet.value.sheet.offsetHeight
       const label = kind === 'team' ? '上阵密探' : `操作记录 · 第${rows[0].round}—${rows.at(-1).round}回合`
-      images.value = [...images.value, { url: URL.createObjectURL(blob), label, filename: battleFileName(title, label, 'png'), ratio }]
+      images.value = [...images.value, { url: URL.createObjectURL(blob), label, filename: battleFileName(title, label, 'png'), width, ratio }]
     }
   } catch (reason) {
     if (seq === generation) error.value = (reason.message || '图片生成失败，请重试。') + (images.value.length ? ' 已生成的图片仍可保存。' : '')
@@ -155,6 +172,8 @@ defineExpose({ generate })
 .battle-export-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--surface); }
 .battle-export-footer > p { flex: 1; min-width: 0; margin: 0; }
 .battle-export-actions { display: flex; flex-shrink: 0; gap: 10px; }
+.battle-export-option { display: grid; gap: 3px; flex-shrink: 0; }
+.battle-export-option > span { color: var(--ink-60); font-size: 12px; line-height: 1.2; }
 .battle-export-variant { display: inline-flex; flex-shrink: 0; border: 1px solid var(--battle-border); border-radius: 6px; overflow: hidden; }
 .battle-tool .battle-export-variant > button { border: 0; border-radius: 0; padding: 8px 12px; }
 .battle-tool .battle-export-variant > button + button { border-left: 1px solid var(--battle-border); }

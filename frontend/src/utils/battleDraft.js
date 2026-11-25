@@ -1,4 +1,4 @@
-import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_NOTES, BATTLE_STATS, battleDraftDiscError } from './battleImages.js'
+import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_MAX_TEAM_SLOTS, BATTLE_NOTES, BATTLE_STARTER_SLOTS, BATTLE_STATS, battleDraftDiscError } from './battleImages.js'
 
 export const BATTLE_DRAFT_MAX_BYTES = 1024 * 1024
 export function battleDraftKey(userId, accountId) {
@@ -34,7 +34,7 @@ export function validateBattleDraft(value) {
         const action = object(item, '动作')
         if (action.type === BATTLE_INTERACTION.type) return { type: action.type }
         if (!BATTLE_ACTIONS.some(({ type }) => action.type === type)) fail('动作类型')
-        return { slot: index(action.slot, 4, '密探槽位'), type: action.type, target: index(action.target, 4, '目标槽位') }
+        return { slot: index(action.slot, BATTLE_STARTER_SLOTS - 1, '密探槽位'), type: action.type, target: index(action.target, 4, '目标槽位') }
       }),
     }
   })
@@ -44,7 +44,7 @@ export function validateBattleDraft(value) {
   return {
     title: text(draft.title, 120, '标题'), author: text(draft.author, 60, '署名'),
     game: draft.game, note: text(draft.note, 2000, '说明'),
-    operators: list(draft.operators, 5, 5, '五人阵容').map(item => {
+    operators: list(draft.operators, BATTLE_STARTER_SLOTS, BATTLE_MAX_TEAM_SLOTS, '阵容人数').map(item => {
       const op = object(item, '密探')
       return {
         id: text(op.id ?? '', 128, '密探 ID'), name: text(op.name, 40, '密探名称'),

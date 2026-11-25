@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createBattleDraft, battleImageError } from '../src/utils/battleImages.js'
+import { createBattleDraft, createBattleOperator, battleImageError } from '../src/utils/battleImages.js'
 import { battleDraftKey, decodeBattleDraft, encodeBattleDraft } from '../src/utils/battleDraft.js'
 import { battleAccountEntries, findBattleCatalogOperator } from '../src/utils/battleAccountSnapshot.js'
 
@@ -77,6 +77,7 @@ test('拒绝跨账号、跨游戏、不同代星石及丢失实例，未拥有�
 test('草稿完整往返并只保留编辑字段，作用域区分用户、账号和游客', () => {
   const draft = createBattleDraft()
   draft.operators[0] = battleAccountEntries(fixture())[0]
+  draft.operators.push(...Array.from({ length: 4 }, () => createBattleOperator()), createBattleOperator('替补'))
   draft.rounds[0].actions = [{ slot: 0, type: 'attack', target: 2 }]
   const expected = JSON.stringify(draft)
   draft.token = 'secret'; draft.operators[0].private_note = 'secret'
@@ -98,6 +99,7 @@ test('拒绝损坏、超限和非法槽位动作，不截断导入内容', () =>
   const raw = JSON.parse(encodeBattleDraft(createBattleDraft()))
   for (const change of [
     x => { x.version = 2 }, x => { x.draft.operators.pop() },
+    x => { x.draft.operators = Array.from({ length: 11 }, () => x.draft.operators[0]) },
     x => { x.draft.rounds = [] }, x => { x.draft.title = 'x'.repeat(121) },
     x => { x.draft.rounds[0].actions = [{ slot: 5, type: 'attack', target: 2 }] },
     x => { x.draft.rounds[0].actions = [{ slot: 0, type: 'attack', target: -1 }] },

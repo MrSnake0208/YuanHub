@@ -1,8 +1,25 @@
 <template>
-  <section ref="sheet" class="battle-sheet" :class="'is-' + kind" data-theme="light">
+  <section ref="sheet" class="battle-sheet" :class="['is-' + kind, { 'is-wide': wideTeam }]" :style="wideTeam ? { '--team-columns': model.operators.length } : null" data-theme="light">
     <img class="sheet-bamboo" :src="decorationUrl('bamboo')" alt="" aria-hidden="true" />
     <img class="sheet-mountains" :src="decorationUrl('mountains')" alt="" aria-hidden="true" />
-    <header class="sheet-heading"><img class="sheet-logo" :src="brandLogoUrl" alt="YuanHub" width="64" height="64" /><div class="sheet-category"><span>{{ model.game }}</span><i aria-hidden="true">·</i><span>{{ kind === 'team' ? '上阵密探' : '战斗操作' }}</span></div><h1>{{ model.title || (kind === 'team' ? '配队方案' : '战斗操作记录') }}</h1><p v-if="model.author">攻略作者 / {{ model.author }}</p><div v-if="kind === 'actions' && (usedActions.length || multiTarget)" class="sheet-action-key"><span v-for="item in usedActions" :key="item.type"><i class="action-symbol" :class="ARROW_CLASS[item.symbol]" aria-hidden="true"><template v-if="ARROW_CLASS[item.symbol]"><span class="arrow-shaft"></span><span class="arrow-head"></span></template><template v-else>{{ item.symbol }}</template></i>{{ item.label }}</span><template v-if="multiTarget"><i class="sheet-action-sep" v-if="usedActions.length" aria-hidden="true"></i><span v-for="index in usedTargets" :key="'t' + index"><em :class="{ 'is-plain': index === mainTarget }" :style="index === mainTarget ? null : { background: TARGET_COLORS[index], borderLeftColor: TARGET_ACCENTS[index] }"></em>{{ model.targets[index] }}</span></template></div></header>
+    <header class="sheet-heading">
+      <img class="sheet-logo" :src="brandLogoUrl" alt="YuanHub" width="64" height="64" />
+      <div class="sheet-category"><span>{{ model.game }}</span><i aria-hidden="true">·</i><span>{{ kind === 'team' ? '上阵密探' : '战斗操作' }}</span></div>
+      <h1>{{ model.title || (kind === 'team' ? '配队方案' : '战斗操作记录') }}</h1>
+      <p v-if="model.author">攻略作者 / {{ model.author }}</p>
+      <div v-if="kind === 'actions'" class="sheet-action-key">
+        <span><b class="action-order">1</b>出手顺序</span>
+        <span v-for="item in usedActions" :key="item.type"><i class="action-symbol" :class="ARROW_CLASS[item.symbol]" aria-hidden="true"><template v-if="ARROW_CLASS[item.symbol]"><span class="arrow-shaft"></span><span class="arrow-head"></span></template><template v-else>{{ item.symbol }}</template></i>{{ item.label }}</span>
+        <template v-if="multiTarget">
+          <i class="sheet-action-sep" aria-hidden="true"></i>
+          <div class="sheet-target-ring" role="group" aria-label="敌方站位">
+            <span v-for="index in presentTargets" :key="index" class="sheet-target" :data-position="index" :class="{ 'is-main': index === mainTarget, 'is-unused': !targetUsage.used.includes(index) }" :style="targetUsage.used.includes(index) && index !== mainTarget ? targetStyle(index) : null">
+              <span v-if="targetUsage.used.includes(index)" :title="model.targets[index]">{{ battleTargetShortName(model.targets[index]) }}</span>
+            </span>
+          </div>
+        </template>
+      </div>
+    </header>
     <div class="team-board" :class="{ 'action-board': kind === 'actions', 'is-simple': simple }" :style="boardStyle">
       <div v-if="kind === 'actions'" class="team-board-label action-corner">回合</div>
       <template v-if="remarksOnRight">
@@ -22,29 +39,34 @@
         <h3 v-else class="team-card-name" :class="nameClass(operator.name)" :aria-label="operator.name || '未指定'"><span v-for="(char, i) in Array.from(operator.name || '未指定')" :key="i" aria-hidden="true">{{ char }}</span></h3>
       </header>
       <template v-if="kind === 'team'"><template v-for="(row, rowIndex) in teamRows" :key="row.key">
-        <div class="team-board-label" :class="[row.key, { 'is-stack': row.stack }]" :style="{ gridRow: rowIndex + 2 }">{{ row.label }}</div>
-        <div v-for="(operator, index) in model.operators" :key="row.key + index" class="team-card-cell" :class="[row.key, { 'is-stack': row.stack, 'is-alt': rowIndex % 2, 'is-last': rowIndex === teamRows.length - 1 }]" :style="{ gridColumn: index + 2, gridRow: rowIndex + 2 }" :data-slot="index" :data-stat="row.key">
-          <strong v-if="row.type === 'stat'" class="team-card-value">{{ operator[row.key] }}</strong>
-          <template v-else-if="row.type === 'huaji'">
-            <template v-if="operator.huajiProgress">
-              <span class="team-card-stars" role="img" :aria-label="operator.huajiProgress.stars + '星'"><ExportStar v-for="star in operator.huajiProgress.stars" :key="star" /></span>
-              <small v-if="operator.huajiProgress.awakened" class="team-card-awakened">觉醒</small>
-              <small v-else-if="operator.huajiProgress.nodes != null">{{ operator.huajiProgress.nodes }} 节点</small>
-            </template>
-            <span v-else-if="operator.huaji" class="team-card-note">{{ operator.huaji }}</span>
-          </template>
-          <template v-else-if="row.type === 'disc'"><em v-for="term in operator.discTerms[row.key]" :key="term.name" class="box-image-term" :class="discClass[term.color]"><span>{{ term.label }}</span></em></template>
-          <template v-else>
-            <span v-if="operator.starStones[row.key].some(Boolean)" class="team-card-stones"><template v-for="(stone, slot) in operator.starStones[row.key].filter(Boolean)" :key="slot"><em class="team-card-stone">{{ stone.name }}</em><small>{{ stone.label.length > stone.name.length ? stone.label.slice(stone.name.length) + '级' : '' }}</small></template></span>
-            <span v-if="row.key === 'support' && operator.starStones.other.length" class="team-card-note">{{ operator.starStones.other.join('\n') }}</span>
-          </template>
+        <div v-if="row.type !== 'stat'" class="team-stack-row" :class="{ 'is-last': rowIndex === teamRows.length - 1 }" :style="{ gridRow: rowIndex + 2 }">
+          <div class="team-board-label" :class="row.key"><span>{{ row.label }}</span></div>
+          <div v-for="(operator, index) in model.operators" :key="index" class="team-card-cell" :class="[row.key, { 'is-alt': rowIndex % 2 }]" :style="{ gridColumn: index + 2 }" :data-slot="index" :data-stat="row.key">
+            <div v-if="row.type === 'huaji'" class="team-stack-content">
+              <template v-if="operator.huajiProgress">
+                <span class="team-card-stars" role="img" :aria-label="operator.huajiProgress.stars + '星'"><ExportStar v-for="star in operator.huajiProgress.stars" :key="star" /></span>
+                <small v-if="operator.huajiProgress.awakened" class="team-card-awakened">觉醒</small>
+                <small v-else-if="operator.huajiProgress.nodes != null">{{ operator.huajiProgress.nodes }} 节点</small>
+              </template>
+              <span v-else-if="operator.huaji" class="team-card-note">{{ operator.huaji }}</span>
+            </div>
+            <div v-else-if="row.type === 'disc'" class="team-stack-content"><em v-for="term in operator.discTerms[row.key]" :key="term.name" class="box-image-term" :class="discClass[term.color]"><span>{{ term.label }}</span></em></div>
+            <div v-else class="team-stack-content">
+              <span v-if="operator.starStones[row.key].some(Boolean)" class="team-card-stones"><template v-for="(stone, slot) in operator.starStones[row.key].filter(Boolean)" :key="slot"><em class="team-card-stone">{{ stone.name }}</em><small>{{ stone.label.length > stone.name.length ? stone.label.slice(stone.name.length) + '级' : '' }}</small></template></span>
+              <span v-if="row.key === 'support' && operator.starStones.other.length" class="team-card-note">{{ operator.starStones.other.join('\n') }}</span>
+            </div>
+          </div>
         </div>
+        <template v-else>
+          <div class="team-board-label" :style="{ gridRow: rowIndex + 2 }">{{ row.label }}</div>
+          <div v-for="(operator, index) in model.operators" :key="index" class="team-card-cell" :class="[row.key, { 'is-alt': rowIndex % 2 }]" :style="{ gridColumn: index + 2, gridRow: rowIndex + 2 }" :data-slot="index" :data-stat="row.key"><strong class="team-card-value">{{ operator[row.key] }}</strong></div>
+        </template>
       </template></template>
       <template v-else><template v-for="(item, rowIndex) in actionRows" :key="item.key">
         <div v-if="item.type === 'round'" class="team-board-label action-round-label" :class="{ 'is-alt': item.alt }" :style="{ gridRow: `${rowIndex + 2} / span ${item.remark ? 2 : 1}` }"><strong>{{ item.row.round }}</strong></div>
         <template v-if="item.type === 'round'">
           <div v-for="(entries, slot) in item.row.slots" :key="slot" class="team-card-cell action-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridColumn: slot + 2, gridRow: rowIndex + 2 }">
-            <span v-for="entry in entries" :key="entry.order" class="action-chip" :class="{ 'is-plain': plainEntry(entry) }" :style="plainEntry(entry) ? null : { background: TARGET_COLORS[entry.target], borderLeftColor: TARGET_ACCENTS[entry.target] }"><b>{{ entry.order }}</b><i class="action-symbol" :class="ARROW_CLASS[entry.symbol]"><template v-if="ARROW_CLASS[entry.symbol]"><span class="arrow-shaft"></span><span class="arrow-head"></span></template><template v-else>{{ entry.symbol }}</template></i></span>
+            <span v-for="entry in entries" :key="entry.order" class="action-chip" :class="{ 'is-plain': plainEntry(entry) }" :style="plainEntry(entry) ? null : targetStyle(entry.target)"><b class="action-order">{{ entry.order }}</b><i class="action-symbol" :class="ARROW_CLASS[entry.symbol]"><template v-if="ARROW_CLASS[entry.symbol]"><span class="arrow-shaft"></span><span class="arrow-head"></span></template><template v-else>{{ entry.symbol }}</template></i></span>
           </div>
           <div v-if="remarksOnRight" class="team-card-cell action-cell action-remark-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridColumn: 7, gridRow: rowIndex + 2 }">{{ String(item.row.remark || '').trim() }}</div>
         </template>
@@ -65,20 +87,21 @@
 import { computed, onMounted, ref } from 'vue'
 import ExportCardFrame from '../ExportCardFrame.vue'
 import ExportStar from '../ExportStar.vue'
-import { BATTLE_ACTIONS, BATTLE_INTERACTION, TARGET_ACCENTS, TARGET_COLORS, battleTargetUsage } from '../../utils/battleImages.js'
+import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_STARTER_SLOTS, TARGET_ACCENTS, TARGET_COLORS, battleTargetShortName, battleTargetUsage } from '../../utils/battleImages.js'
 const props = defineProps({ model: { type: Object, required: true }, kind: { type: String, required: true }, rows: { type: Array, default: () => [] }, variant: { type: String, default: 'full' }, remarkPosition: { type: String, default: 'below', validator: value => ['below', 'right'].includes(value) }, partial: { type: Boolean, default: false }, portraitUrls: { type: Map, default: () => new Map() } })
 // 操作图两种样式：完整款卡头与配队图一致（立绘 + 竖排名），简化款只放横排名字。配队图不受影响。
 // 属性图标只在配队图显示；操作图两种样式都不画。
 const simple = computed(() => props.kind === 'actions' && props.variant === 'simple')
-// 配队图：五张独立角色卡，数据按字段成行横向对齐；字段名只在左列写一次，未填写直接留白。
-// 必须/禁用命盘只要有一人填写才出现；星石同理。多行内容（化极、命盘、星石）顶部对齐，五列首行齐平。
+const wideTeam = computed(() => props.kind === 'team' && props.model.operators.length > BATTLE_STARTER_SLOTS)
+// 配队图：角色卡按号位成列，数据按字段成行横向对齐；字段名只在左列写一次，未填写直接留白。
+// 必须/禁用命盘只要有一人填写才出现；星石同理。命盘与星石共享居中的内容轨道，首行齐平。
 const teamRows = computed(() => {
   const operators = props.model.operators
   const rows = [['hp', '生命', 'stat'], ['attack', '攻击', 'stat'], ['level', '等级', 'stat'], ['elite', '修为', 'stat'], ['huaji', '化极', 'huaji'], ['discs', '命盘', 'disc']]
   if (operators.some(operator => operator.requiredDiscs)) rows.push(['requiredDiscs', '必须\n命盘', 'disc'])
   if (operators.some(operator => operator.forbiddenDiscs)) rows.push(['forbiddenDiscs', '禁用\n命盘', 'disc'])
   if (operators.some(operator => operator.stars)) rows.push(['main', '主星', 'stone'], ['support', '辅星', 'stone'])
-  return rows.map(([key, label, type]) => ({ key, label, type, stack: type !== 'stat' }))
+  return rows.map(([key, label, type]) => ({ key, label, type }))
 })
 const remarksOnRight = computed(() => props.kind === 'actions' && props.remarkPosition === 'right' && props.rows.some(row => String(row.remark || '').trim()))
 // 操作图：每回合一行动作，隔行底色按回合交替；备注默认在回合下方横跨五列，选右侧时放在同一回合的独立列。
@@ -101,21 +124,16 @@ const boardStyle = computed(() => {
   if (remarksOnRight.value) style.gridTemplateColumns = (style.gridTemplateColumns || '76px repeat(5, minmax(0, 1fr))') + ' minmax(0, 1.5fr)'
   return style
 })
-// 图例只列本张图实际出现的动作与目标；只打主位时不显示目标图例。
+// 动作图例只列本张图实际出现的符号；只打主位时不显示站位图。
 const usedEntries = computed(() => props.kind === 'actions' ? props.rows.flatMap(row => row.slots.flat()) : [])
 // 箱（关卡互动）挂在紧邻密探格内，无目标，用中性底；用到时图例补一项。
 const usedActions = computed(() => [...BATTLE_ACTIONS.filter(item => usedEntries.value.some(entry => !entry.box && entry.symbol === item.symbol)), ...(usedEntries.value.some(entry => entry.box) ? [BATTLE_INTERACTION] : [])])
-// 主位固定使用中性底，其余目标始终使用各自的目标色。
-// 图例里主目标的色块同样是中性底，与动作块一致。
 const targetUsage = computed(() => battleTargetUsage(props.kind === 'actions' ? props.rows : []))
-// 图例里主目标（BOSS）排最左，其余目标保持站位顺序。
-const usedTargets = computed(() => {
-  const { used, main } = targetUsage.value
-  return [...used.filter(index => index === main), ...used.filter(index => index !== main)]
-})
+const presentTargets = computed(() => props.model.targets.map((_, index) => index).filter(index => !props.model.absentTargets?.includes(index)))
 const multiTarget = computed(() => targetUsage.value.multi)
 const mainTarget = computed(() => targetUsage.value.main)
 const plainEntry = entry => entry.box || entry.target == null || entry.target === mainTarget.value
+const targetStyle = index => ({ background: TARGET_COLORS[index], borderColor: TARGET_ACCENTS[index] })
 // 箭头不用字形：系统备用字体画出的箭头粗细和位置不可控，改用两个定位块绘制（不用伪元素，html2canvas 处理更稳）。
 const ARROW_CLASS = { '↑': 'is-up', '↓': 'is-down' }
 const decorationUrl = name => import.meta.env.BASE_URL + 'assets/operator-box/' + name + '.webp'
@@ -136,17 +154,19 @@ defineExpose({ sheet })
 </script>
 
 <style scoped>
-/* 固定出图画布，不受页面主题和设备宽度影响；导出只用纯 RGB 颜色，不用滤镜。
-   宽 1080，导出放大 4/3 后宽 1440。配队图最小高 1440（3:4 的 1440×1920），内容过多时向下延长；
-   操作图不设最小高度，按回合数自适应，避免回合少时下方大片留白。 */
-.battle-sheet { position: relative; isolation: isolate; box-sizing: border-box; display: flex; flex-direction: column; width: 1080px; min-height: 1440px; padding: 40px; background: #fffdf6; color: #493b2c; font: 22px/1.5 var(--font-b, sans-serif); color-scheme: only light; }
+/* 出图画布不受页面主题和设备宽度影响。五列基准宽 1080，导出放大 4/3 后宽 1440；
+   五列配队图保留 3:4 的最小高度，宽配队图与操作图高度随内容增长。 */
+.battle-sheet { --sheet-base-width: 1080px; --sheet-inline-padding: 28px; --sheet-label-width: 76px; position: relative; isolation: isolate; box-sizing: border-box; display: flex; flex-direction: column; width: var(--sheet-base-width); min-height: 1440px; padding: 40px; background: #fffdf6; color: #493b2c; font: 22px/1.5 var(--font-b, sans-serif); color-scheme: only light; }
 .battle-sheet * { box-sizing: border-box; }
 /* 配队图用网格排版：最小高度下配队区吃掉剩余高度，3:4 画布不在底部留白。 */
-.battle-sheet.is-team, .battle-sheet.is-actions { padding: 34px 28px 30px; background: #f8f3e8; }
+.battle-sheet.is-team, .battle-sheet.is-actions { padding: 34px var(--sheet-inline-padding) 30px; background: #f8f3e8; }
 .battle-sheet.is-actions { min-height: 0; }
 .battle-sheet.is-team { display: grid; grid-template-rows: auto 1fr; }
+/* 五列总宽扣去左右内边距和字段列，每份正好是一张卡加一个列间距。 */
+.battle-sheet.is-team.is-wide { --team-column-step: calc((var(--sheet-base-width) - 2 * var(--sheet-inline-padding) - var(--sheet-label-width)) / 5); display: flex; width: calc(var(--sheet-base-width) + (var(--team-columns) - 5) * var(--team-column-step)); min-height: 0; }
 .sheet-bamboo, .sheet-mountains { position: absolute; left: 0; width: 100%; pointer-events: none; z-index: 0; }
 .sheet-bamboo { top: 0; height: 160px; } .sheet-mountains { bottom: 0; height: 100px; }
+.is-wide :is(.sheet-bamboo, .sheet-mountains) { left: auto; right: 0; width: var(--sheet-base-width); }
 .battle-sheet > :not(.sheet-bamboo, .sheet-mountains) { position: relative; z-index: 1; }
 .sheet-heading { border-top: 4px solid #5a4633; border-bottom: 1px solid #b9a58b; padding: 22px 0 26px; margin-bottom: 26px; }
 /* 标题区下沿用文武线（上粗下细双实线），沿用原分隔色，只强化“标题/正文”分界，不加新色相。 */
@@ -164,7 +184,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 /* 配队图：上半是角色卡（立绘、竖排名、属性底色、描金框），下半数据行跨卡对齐；
    卡片底板跨满整列，数据格叠在其上，不画表格网格线，只用细金线和极淡的隔行底色分区。
    数据行用 auto 而非 fr：fr 在高度未定时会把每行撑到最高行，auto 只均分剩余高度。 */
-.team-board { display: grid; grid-template-columns: 76px repeat(5, minmax(0, 1fr)); grid-template-rows: 344px repeat(var(--rows), auto); align-content: stretch; column-gap: 10px; }
+.team-board { display: grid; grid-template-columns: var(--sheet-label-width) repeat(var(--team-columns, 5), minmax(0, 1fr)); grid-template-rows: 344px repeat(var(--rows), auto); align-content: stretch; column-gap: 10px; }
 .team-card { --portrait-tone: #eee8de; position: relative; grid-row: 1 / -1; min-width: 0; border: 1px solid #b58a45; border-radius: 8px; background: #fffaf0; }
 .team-card-head { --portrait-tone: #eee8de; position: relative; grid-row: 1; min-width: 0; overflow: hidden; border-radius: 8px 8px 0 0; }
 .team-card[data-prof="风"], .team-card-head[data-prof="风"] { --portrait-tone: #e5ede2; } .team-card[data-prof="水"], .team-card-head[data-prof="水"] { --portrait-tone: #e2eaf0; }
@@ -190,18 +210,21 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .team-card-name.is-three-char-name { font-size: 24px; }
 .team-card-name.is-long-name { font-size: 20px; }
 .team-card-head.is-empty .team-card-name { color: #a8957a; font-size: 22px; }
-/* 数据区全部用字段名的思源宋体 500，不加粗，层级靠字号与颜色。
-   多行的行（化极、命盘、星石）顶部对齐：首行行高统一 30px，字段名与五列首行齐平。 */
+/* 多行数据共用中间轨道：最长一格撑开内容区，上下均分留白，字段名与内容首行齐平。 */
+.team-stack-row { position: relative; z-index: 1; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; grid-template-rows: 1fr auto 1fr; min-height: 72px; }
+.team-stack-row.is-last { margin-bottom: 18px; }
+.team-stack-row > :is(.team-board-label, .team-card-cell) { display: grid; grid-row: 1 / -1; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; min-height: 0; row-gap: 0; padding-block: 8px; align-items: start; }
+.team-stack-row > :is(.team-board-label, .team-card-cell) > * { grid-row: 2; }
+.team-stack-content { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .team-board-label { grid-column: 1; display: flex; align-items: center; justify-content: center; min-height: 72px; padding: 0 4px; border-top: 1px solid #e0cba2; font: 500 24px/30px var(--font-s, serif); letter-spacing: 2px; color: #5a4633; text-align: center; white-space: pre-line; }
-.team-board-label.is-stack { align-items: flex-start; padding-top: 12px; }
-.team-board-label.requiredDiscs, .team-board-label.forbiddenDiscs { padding-top: 14px; font-size: 20px; line-height: 26px; letter-spacing: 1px; }
+.team-board-label.requiredDiscs, .team-board-label.forbiddenDiscs { font-size: 20px; letter-spacing: 1px; }
 .team-board-label.requiredDiscs { color: #315b32; } .team-board-label.forbiddenDiscs { color: #963f35; }
 .team-card-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 72px; margin: 0 4px; padding: 8px 4px; border-top: 1px solid #ead9b6; font-family: var(--font-s, serif); text-align: center; }
-.team-card-cell.is-stack { justify-content: flex-start; padding: 12px 4px 14px; }
 .team-card-cell.is-alt { background: #f8efdc; }
 .team-card-cell.is-last { margin-bottom: 18px; }
 .team-card-value { font: 500 32px/1.1 var(--font-s, serif); color: #3e3023; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-/* 化极固定两行：第一行星星，第二行觉醒或节点；两种文字同字号同行高，五列逐行齐平。 */
+/* 化极在格中居中，觉醒与节点文字同字号同行高。 */
+.team-card-cell.huaji > .team-stack-content { align-self: center; }
 .team-card-stars { display: inline-flex; align-items: center; gap: 2px; height: 30px; } .team-card-stars svg { display: block; width: 22px; height: 22px; }
 .team-card-cell.huaji small { font: 500 19px/26px var(--font-s, serif); letter-spacing: 1px; color: #8a5a2b; }
 .team-card-cell.huaji .team-card-awakened { letter-spacing: 3px; color: #8f5f12; }
@@ -222,9 +245,9 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .team-card-note { font: 500 17px/1.5 var(--font-s, serif); color: #5d4c3a; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 操作图：沿用配队图的角色卡与跨卡对齐，左列写回合；完整款卡头与配队图同高，简化款只留名字条。
-   动作只写序号与符号，目标只用底色表达（图例在标题下方），没有动作的格子留白。 */
+   动作只写序号与符号，非主目标用底色和描边区分（图例在标题下方），没有动作的格子留白。 */
 /* 操作图的信息在动作上：立绘压到 240px 只露半身，回合行和动作块相应加大。 */
-.action-board { grid-template-rows: 240px repeat(var(--rows), auto); align-content: start; }
+.action-board { grid-template-rows: 240px repeat(var(--rows), auto); align-content: start; column-gap: 8px; }
 .team-card-head.is-idle .box-image-portrait img { opacity: .5; }
 .team-card-head.is-idle .team-card-name { color: #8a7660; }
 .action-board.is-simple { grid-template-rows: 76px repeat(var(--rows), auto); }
@@ -236,8 +259,17 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 /* 图例符号与动作块同一画法（Archivo 700、绘制箭头），对照时读作同一个符号。 */
 .sheet-action-key .action-symbol { color: #3e3023; }
 .sheet-action-key > .sheet-action-sep { width: 1px; height: 18px; background: #c9ac79; }
-.sheet-action-key em { display: inline-block; width: 18px; height: 18px; border: 1px solid #c9ac79; border-left-width: 4px; border-radius: 4px; }
-.sheet-action-key em.is-plain { border-left-width: 1px; background: transparent; }
+.sheet-target-ring { position: relative; width: 250px; height: 76px; }
+.sheet-target { position: absolute; display: flex; align-items: center; justify-content: center; top: 12px; width: 46px; height: 46px; padding: 2px; border: 1.5px solid #c9ac79; border-radius: 50%; color: #3e3023; font: 600 15px/1 var(--font-b, sans-serif); text-align: center; }
+.sheet-target > span { min-width: 0; overflow-wrap: anywhere; }
+.sheet-target[data-position="0"], .sheet-target[data-position="4"] { top: 0; width: 40px; height: 40px; font-size: 13px; opacity: .8; }
+.sheet-target[data-position="0"] { left: 0; }
+.sheet-target[data-position="1"] { left: 46px; }
+.sheet-target[data-position="2"] { top: 22px; left: 98px; width: 54px; height: 54px; }
+.sheet-target[data-position="3"] { left: 158px; }
+.sheet-target[data-position="4"] { left: 210px; }
+.sheet-target.is-main { border: 3px solid #9a6a2c; background: #fffaf0; }
+.sheet-target.is-unused { border: 1px solid #ead9b6; background: transparent; opacity: .6; }
 /* “回合”只在左上角写一次（同配队图字段名只写一次），每行只留回合数字。 */
 .action-corner { grid-row: 1; align-items: flex-end; padding-bottom: 14px; border-top: 0; font-size: 18px; color: #725c43; }
 .action-round-label { flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border-top: 0; letter-spacing: 0; }
@@ -251,15 +283,13 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .action-board .team-card-cell.action-cell.is-last { margin-bottom: 1px; border-radius: 0 0 7px 7px; }
 .action-round-label strong { font: 600 32px/1.1 var(--font-s, serif); color: #3e3023; }
 /* 动作块在格内水平、垂直居中换行：多数格只有一个动作，靠左会让每列右半空着。 */
-.team-card-cell.action-cell { flex-direction: row; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px; min-height: 72px; padding: 12px 7px; }
-/* 动作块按内容收紧（原定宽 70px 两侧留白过多），min-width 让常见的一位序号动作（1A / 3↑ / 6箱）仍等宽；序号与符号同为 28px 高，紧挨着读作一个词。
-   描边用标题分隔线同款暖金 #c9ac79（原 #dcc395 与隔行横带 #f0e3c5 太接近、块形消失；半透明墨色在纸色上发灰）。主目标/单目标/箱只描边不加底色（空心）；
-   其他目标填目标色并加左侧色条（实心），空心对实心一眼区分，不引入新色相。 */
-.action-chip { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 52px; height: 40px; padding: 0 8px; border: 1px solid #c9ac79; border-left-width: 4px; border-radius: 6px; color: #3e3023; }
+.team-card-cell.action-cell { flex-direction: row; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px 11px; min-height: 72px; padding: 12px 7px; }
+/* 主目标与场景交互只显示文字，其余目标的底色和描边与站位图一致。 */
+.action-chip { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 52px; height: 40px; padding: 0 8px; border: 1.5px solid #c9ac79; border-radius: 6px; color: #3e3023; }
+.action-chip.is-plain { min-width: 0; padding: 0; border: 0; }
 /* 序号不加底色，直接写在符号前（如“5A”）；字重用导出预加载的 Archivo 700（满表 800 显得压），避免回退字体错位。 */
-.action-chip.is-plain { border-left-width: 1px; background: transparent; }
-.action-chip b { display: block; flex-shrink: 0; height: 28px; color: #3e3023; font: 700 24px/28px var(--font-d, sans-serif); }
-/* 符号与序号同用 Archivo 700（“特”“互”回退到无衬线），避免“1A”一半无衬线一半宋体的拼凑感。
+.action-order { display: block; flex-shrink: 0; height: 28px; color: #3e3023; font: 700 24px/28px var(--font-d, sans-serif); }
+/* 符号与序号同用 Archivo 700（“圈”“互”回退到无衬线），避免“1A”一半无衬线一半宋体的拼凑感。
    符号框按字宽收紧，不再固定 24px 居中，序号与符号读作一个词而不是“4 A”。 */
 .action-symbol { position: relative; display: block; flex-shrink: 0; min-width: 14px; height: 28px; font: 700 22px/28px var(--font-d, sans-serif); font-style: normal; text-align: center; }
 .action-symbol.is-up, .action-symbol.is-down { width: 14px; }
@@ -282,6 +312,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .sheet-note { border-top: 1px solid #d5c7b2; margin-top: 26px; padding-top: 20px; }
 :is(.is-team, .is-actions) .sheet-note { margin-top: 18px; padding: 16px 18px; border: 1px solid #d8c5a3; border-radius: 8px; background: #fffaf0; }
 .sheet-note strong { font: 600 20px var(--font-s, serif); } .sheet-note p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 19px; }
+.is-wide .sheet-note p { max-width: 56em; }
 footer { border-top: 1px solid #b9a58b; margin-top: 28px; padding-top: 18px; display: flex; justify-content: space-between; gap: 20px; font-size: 16px; color: #725c43; }
 :is(.is-team, .is-actions) footer { margin-top: 20px; padding-top: 12px; border-top-color: #d8c5a3; font-size: 14px; color: #5d4a36; }
 /* 操作图不再撑满画布：给底部远山装饰留出位置，避免压住打法说明。 */

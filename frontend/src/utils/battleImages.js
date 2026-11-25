@@ -7,7 +7,7 @@ export const BATTLE_ACTIONS = Object.freeze([
   { type: 'attack', symbol: 'A', label: '普攻' },
   { type: 'ultimate', symbol: '↑', label: '大招' },
   { type: 'defense', symbol: '↓', label: '防御' },
-  { type: 'sp', symbol: '特', label: '特殊行动' },
+  { type: 'sp', symbol: '圈', label: '特殊行动' },
 ])
 export const BATTLE_SPECIAL_OPERATOR_IDS = Object.freeze([
   'char_101_lvbu', 'char_107_guonvwang', 'char_124_simafu', 'char_085_shizimiaosp',
@@ -22,11 +22,16 @@ export const BATTLE_STATS = Object.freeze([
 export const BATTLE_NOTES = Object.freeze([
   ['discs', '携带命盘'], ['requiredDiscs', '必须命盘'], ['forbiddenDiscs', '禁用命盘'], ['stars', '星石 / 辅星'],
 ])
-// 目标色：浅底色作动作块底，深一档的强调色作左侧色条与图例，色相拉开（蓝、琥珀、珊瑚、绿、紫）。
+// 目标色：浅色作底，深一档作动作块与站位图例的描边。
 // 主位无色，下标 2 的颜色不用于动作，保留以对齐目标下标。
 export const TARGET_COLORS = ['#dce8f1', '#f6e4bb', '#edd6d0', '#deead6', '#e4dcf0']
 export const TARGET_ACCENTS = ['#5b8db8', '#d4a017', '#c8644f', '#6a9f55', '#8b6cc0']
 export const BATTLE_MAIN_TARGET = 2
+export const BATTLE_STARTER_SLOTS = 5
+export const BATTLE_MAX_TEAM_SLOTS = 10
+export const BATTLE_IMAGE_MAX_PIXELS = 16_000_000
+const BATTLE_IMAGE_BASE_WIDTH = 1080
+const BATTLE_IMAGE_SCALE = 4 / 3
 const agents = new Map(AGENT_CATALOG.map(agent => [agent.name, agent.id]))
 const ZHAOYUN_FIRE_FORM = { id: 'char_125_zhaoyun', disc: '火随风起' }
 
@@ -51,7 +56,7 @@ export function createBattleOperator(name = '', id = '') {
 export function createBattleDraft() {
   return {
     title: '', author: '', game: '如鸢', note: '',
-    operators: Array.from({ length: 5 }, () => createBattleOperator()),
+    operators: Array.from({ length: BATTLE_STARTER_SLOTS }, () => createBattleOperator()),
     targets: ['左二', '左一', 'BOSS', '右一', '右二'],
     rounds: [{ actions: [], remark: '' }],
     absentTargets: [],
@@ -83,8 +88,8 @@ export function battleFileName(title, suffix, extension) {
   return `YuanHub-${stem ? stem + '-' : ''}${suffix}.${extension}`
 }
 
-// 箱不单独成列：显示在本回合紧邻其前出手的密探格内；本回合开头的箱跟随其后第一位出手的密探，
-// 整回合只有箱时放在第一位已选密探处。只影响显示，数据中仍是独立一步。
+// 场景交互（互）显示在紧邻其前出手的密探格内，回合开头则跟随其后第一位出手的密探。
+// 整回合只有场景交互时放在前五位中第一位已选密探处，数据中仍是独立一步。
 function battleBoxHost(actions, index, fallback) {
   for (let i = index - 1; i >= 0; i--) if (!isBattleInteraction(actions[i])) return actions[i].slot
   for (let i = index + 1; i < actions.length; i++) if (!isBattleInteraction(actions[i])) return actions[i].slot
@@ -92,14 +97,14 @@ function battleBoxHost(actions, index, fallback) {
 }
 
 export function battleRoundRows(rounds, operators = []) {
-  const fallback = Math.max(0, operators.findIndex(operator => String(operator?.name || '').trim()))
+  const fallback = Math.max(0, operators.slice(0, BATTLE_STARTER_SLOTS).findIndex(operator => String(operator?.name || '').trim()))
   return rounds.map((round, index) => {
     const entries = round.actions.map((action, order) => isBattleInteraction(action)
       ? { slot: battleBoxHost(round.actions, order, fallback), entry: { order: order + 1, symbol: BATTLE_INTERACTION.symbol, target: null, box: true } }
       : { slot: action.slot, entry: { order: order + 1, symbol: BATTLE_ACTIONS.find(item => item.type === action.type)?.symbol || '?', target: action.target } })
     return {
       round: index + 1, remark: round.remark,
-      slots: Array.from({ length: 5 }, (_, slot) => entries.filter(item => item.slot === slot).map(item => item.entry)),
+      slots: Array.from({ length: BATTLE_STARTER_SLOTS }, (_, slot) => entries.filter(item => item.slot === slot).map(item => item.entry)),
     }
   })
 }
@@ -148,11 +153,13 @@ export function battleDiscTerms(value, discs = []) {
   }).sort((a, b) => (DISC_COLOR_ORDER[a.color] ?? 3) - (DISC_COLOR_ORDER[b.color] ?? 3))
 }
 
-export function buildBattleImageModel(draft, catalog = []) {
+export function buildBattleImageModel(draft, catalog = [], kind = 'team') {
+  // 配队图保留中间空位，仅裁尾部空扩展位；操作图只生成前五位的卡头。
+  const count = kind === 'actions' ? BATTLE_STARTER_SLOTS : Math.max(BATTLE_STARTER_SLOTS, draft.operators.findLastIndex(operator => operator.name.trim()) + 1)
   return {
     title: draft.title.trim(), game: draft.game,
     author: draft.author.trim(), note: draft.note.trim(),
-    operators: draft.operators.map(operator => {
+    operators: draft.operators.slice(0, count).map(operator => {
       const id = operator.id || battleOperatorId(operator.name)
       const entry = (id && (catalog.find(item => item.id === id) || AGENT_CATALOG.find(item => item.id === id))) || {}
       const fields = Object.fromEntries([...BATTLE_STATS, ...BATTLE_NOTES].map(([key]) => [key, String(operator[key] ?? '').trim()]))
@@ -166,17 +173,31 @@ export function buildBattleImageModel(draft, catalog = []) {
       }
     }),
     targets: draft.targets.map((name, index) => String(name).trim() || ['左二', '左一', 'BOSS', '右一', '右二'][index]),
+    absentTargets: draft.absentTargets ?? [],
     rows: battleRoundRows(draft.rounds, draft.operators),
   }
 }
 
 export function battleImageError(draft, kind) {
-  const discError = battleDraftDiscError(draft)
+  const operators = kind === 'actions' ? draft.operators.slice(0, BATTLE_STARTER_SLOTS) : draft.operators
+  const discError = battleDraftDiscError({ operators })
   if (discError) return discError
-  if (!draft.operators.some(operator => operator.name.trim())) return '请先填写至少一位密探。'
+  if (!operators.some(operator => operator.name.trim())) {
+    return kind === 'actions' && draft.operators.length > BATTLE_STARTER_SLOTS ? '请先在前 5 位填写至少一位密探。' : '请先填写至少一位密探。'
+  }
   if (kind === 'actions' && !draft.rounds.some(round => round.actions.length)) return '请先记录至少一个动作。'
-  if (kind === 'actions' && draft.rounds.some(round => round.actions.some(action => !isBattleInteraction(action) && !draft.operators[action.slot]?.name.trim()))) {
+  if (kind === 'actions' && draft.rounds.some(round => round.actions.some(action => !isBattleInteraction(action) && !operators[action.slot]?.name.trim()))) {
     return '有动作对应的槽位尚未填写密探，请先补全配队。'
   }
   return ''
+}
+
+export function battleImageGeometry(element) {
+  const width = element.offsetWidth || BATTLE_IMAGE_BASE_WIDTH
+  const height = Math.max(element.scrollHeight, Math.ceil(element.getBoundingClientRect().height))
+  // 宽配队图遇到超长说明时按像素预算缩放，五列操作图继续按回合拆分。
+  const scale = width > BATTLE_IMAGE_BASE_WIDTH
+    ? Math.min(BATTLE_IMAGE_SCALE, Math.sqrt(BATTLE_IMAGE_MAX_PIXELS / (width * height)))
+    : BATTLE_IMAGE_SCALE
+  return { width, scale }
 }

@@ -46,13 +46,13 @@
         <p v-if="accountsLoading || cloudLoading" role="status">{{ accountsLoading ? '正在读取账号与草稿…' : '正在读取云草稿…' }}</p>
         <template v-else-if="!cloudUnavailable">
           <section class="battle-meta" aria-label="图片基本信息">
-            <label class="battle-title-field"><span class="sr-only">标题 / 关卡</span><input v-model="draft.title" aria-label="标题或关卡" maxlength="120" placeholder="给这份攻略起个名字"></label>
+            <label class="battle-title-field"><span class="sr-only">标题 / 关卡</span><input v-model="draft.title" type="text" aria-label="标题或关卡" maxlength="120" placeholder="给这份攻略起个名字"></label>
             <label class="battle-author-field"><span>署名</span><input v-model="draft.author" aria-label="署名" maxlength="60" placeholder="可选"></label>
           </section>
-          <!-- 打法说明是攻略的核心文字，两种图片共用，常驻在标题下方而不折叠到页尾。 -->
+          <!-- 两种出图共用这份选填说明。 -->
           <section class="battle-common-note" aria-labelledby="battle-note-title">
             <div class="battle-note-heading"><FileText :size="16" aria-hidden="true" /><h2 id="battle-note-title">打法说明</h2><span>配队图与操作图共用，显示在图片底部</span></div>
-            <textarea v-model="draft.note" aria-labelledby="battle-note-title" maxlength="2000" rows="3" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
+            <textarea v-model="draft.note" aria-labelledby="battle-note-title" maxlength="2000" rows="2" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
           </section>
           <div class="battle-mode-bar">
             <div class="battle-modes" role="tablist" aria-label="编辑内容" @keydown="moveTab">
@@ -64,7 +64,7 @@
           </div>
           <p v-if="catalogError" role="alert" class="battle-hint">{{ catalogError }} <button type="button" @click="loadCatalog">重试图鉴</button></p>
           <div id="battle-editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
-            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" :operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" :cloud="cloud" @pending-name="pendingName = $event" @replace="(slot, operator) => draft.operators[slot] = operator" />
+            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" v-model:operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" :cloud="cloud" @pending-name="pendingName = $event" />
             <BattleRecorder :key="revision" v-show="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
           </div>
           <Teleport to="body">
@@ -280,7 +280,7 @@ function openExportFrom(el) { exportOpener = el; return openExport() }
 async function openExport() {
   fileError.value = pendingName.value ? '请先确认密探名称，再生成图片。' : battleImageError(draft.value, kind.value)
   if (fileError.value) {
-    if (discError.value) { kind.value = 'team'; await nextTick(); teamEditor.value?.revealDiscError(); return }
+    if (fileError.value === discError.value) { kind.value = 'team'; await nextTick(); teamEditor.value?.revealDiscError(); return }
     // 底部按钮触发时错误提示在页面顶部，滚到可见处避免“点了没反应”。
     await nextTick(); fileErrorEl.value?.scrollIntoView?.({ block: 'center', behavior: 'auto' })
     return
