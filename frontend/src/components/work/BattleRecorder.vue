@@ -58,7 +58,7 @@
           <col v-for="(member, index) in starters" :key="index" class="battle-slot-column" :class="{ 'is-filled-slot': member.name }">
           <col class="battle-remark-column">
         </colgroup>
-        <thead><tr><th scope="col">回合</th>
+        <thead ref="tableHead"><tr><th scope="col">回合</th>
           <th v-for="(member, index) in starters" :key="index" scope="col" :class="{ 'is-active-column': expanded && (mobile || editingAction) && activeSlot === index, 'is-empty-slot': !member.name }">
             <span class="battle-slot-number">{{ index + 1 }}号位</span>
             <button type="button" class="battle-record-identity" :aria-label="member.name ? `更换${index + 1}号位密探（当前：${member.name}）` : `选择${index + 1}号位密探`" aria-haspopup="dialog" @click="emit('pick-member', index, $event.currentTarget)">
@@ -274,6 +274,8 @@ const setRemark = el => { remarkEl = el }
 // editing：正在修改的步骤序号；null 表示密探/目标/动作按钮用于追加新动作。
 const editing = ref(null), removed = ref(null)
 const scroller = ref(null), overflowing = useHorizontalOverflow(scroller)
+const tableHead = ref(null)
+defineExpose({ tableHead, overflowing, starters, selectedStarterCount })
 const outsideMatrix = computed(() => !mobile.value && (isTablet.value || overflowing.value))
 const rows = computed(() => battleRoundRows(props.rounds, starters.value))
 // 与出图一致：主位动作无色，其余目标按位置上色。

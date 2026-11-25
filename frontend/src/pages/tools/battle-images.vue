@@ -1,8 +1,54 @@
 <template>
   <div v-if="canUseBattleImages" class="page-battle-images">
     <IslandSidebar />
-    <main id="main-content" class="battle-tool" :class="{ 'is-recording': kind === 'actions' && recording }">
-      <CompactToolHeader mobile-context title="配队与操作图">
+    <main id="main-content" class="battle-tool" :class="{ 'is-recording': kind === 'actions' && recording }" :style="stickyStyle">
+      <div v-if="!isPhone" ref="stickyAnchor" class="battle-sticky-anchor">
+        <div v-if="showStickyBar" class="battle-sticky-bar">
+          <div class="wrap battle-sticky-controls">
+            <details ref="stickyDraftMenu" class="battle-draft-menu battle-sticky-draft" name="battle-drafts" @keydown.esc.stop="closeDraftMenu(true)">
+              <summary><template v-if="cloud"><span class="battle-draft-prefix">草稿 ·</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>草稿管理</template><ChevronDown :size="14" aria-hidden="true" /></summary>
+              <BattleDraftMenu v-bind="draftMenuBindings" :clear-disabled="!canClearDraft" @clear="clearDraftFromMenu" />
+            </details>
+            <span class="battle-sticky-divider" aria-hidden="true"></span>
+            <div v-if="editor" class="battle-sticky-modes" role="group" aria-label="切换编辑内容">
+              <button v-for="mode in MODES" :key="mode.value" type="button" :aria-pressed="kind === mode.value" @click="switchStickyMode(mode.value)">
+                <component :is="mode.icon" :size="15" aria-hidden="true" />{{ mode.label }}
+              </button>
+            </div>
+            <div class="battle-sticky-actions">
+              <span class="battle-save-status">{{ saveStatus }}</span>
+              <button class="battle-sticky-top" type="button" aria-label="回到页面顶部" @click="backToTop"><ArrowUp :size="15" aria-hidden="true" /></button>
+              <button ref="stickyExportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
+                <Download :size="15" aria-hidden="true" />{{ exportLabel }}
+              </button>
+            </div>
+          </div>
+          <div v-if="showStickyColumns" class="battle-sticky-column-strip" aria-hidden="true">
+            <div class="wrap">
+              <div class="battle-sticky-column-frame">
+                <table class="battle-sticky-column-table">
+                  <colgroup :style="{ '--battle-slot-count': battleRecorder.starters.length, '--battle-filled-count': battleRecorder.selectedStarterCount }">
+                    <col class="battle-leading-column">
+                    <col v-for="(member, index) in battleRecorder.starters" :key="index" class="battle-slot-column" :class="{ 'is-filled-slot': member.name }">
+                    <col class="battle-remark-column">
+                  </colgroup>
+                  <tbody><tr>
+                    <td class="battle-sticky-column-label">回合</td>
+                    <td v-for="(member, index) in battleRecorder.starters" :key="index" :class="{ 'is-empty-slot': !member.name }">
+                      <span class="battle-sticky-column-cell">
+                        <template v-if="member.name"><b>{{ index + 1 }}</b><strong>{{ member.name }}</strong></template>
+                        <span v-else>{{ index + 1 }} 号位 · 空</span>
+                      </span>
+                    </td>
+                    <td class="battle-sticky-column-label">备注</td>
+                  </tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <CompactToolHeader ref="toolHeader" mobile-context title="配队与操作图">
         <template #account>
           <div class="battle-header-account">
             <DataAccountContextBar v-if="userId" compact :accounts="accounts" :account-id="sourceAccountId" :game="account?.game || ''" :is-logged-in="true" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch" />
@@ -16,11 +62,11 @@
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
-            <Download :size="16" aria-hidden="true" />{{ exportBusy ? '正在生成…' : kind === 'team' ? '生成配队图' : '生成操作图' }}
+            <Download :size="16" aria-hidden="true" />{{ exportLabel }}
           </button>
         </template>
         <template #actions>
-          <details v-if="!isPhone" ref="draftMenu" class="battle-draft-menu" @keydown.esc.stop="closeDraftMenu(true)">
+          <details v-if="!isPhone" ref="draftMenu" class="battle-draft-menu" name="battle-drafts" @keydown.esc.stop="closeDraftMenu(true)">
             <summary><template v-if="cloud"><span class="battle-draft-prefix">草稿</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>草稿管理</template><ChevronDown :size="14" aria-hidden="true" /></summary>
             <BattleDraftMenu v-bind="draftMenuBindings" :clear-disabled="!canClearDraft" @clear="clearDraftFromMenu" />
           </details>
@@ -67,9 +113,9 @@
             <div v-show="!isPhone && kind === 'actions'" id="battle-tab-tools-actions" class="battle-tab-tools"></div>
           </div>
           <p v-if="catalogError" role="alert" class="battle-hint">{{ catalogError }} <button type="button" @click="loadCatalog">重试图鉴</button></p>
-          <div id="battle-editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
+          <div id="battle-editor" ref="editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
             <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" v-model:operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" :cloud="cloud" tab-tools="#battle-tab-tools-team" @pending-name="pendingName = $event" />
-            <BattleRecorder :key="revision" v-show="kind === 'actions'" :active="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" tab-tools="#battle-tab-tools-actions" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
+            <BattleRecorder :key="revision" ref="battleRecorder" v-show="kind === 'actions'" :active="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" tab-tools="#battle-tab-tools-actions" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
           </div>
           <div v-show="!isPhone" id="battle-note-after-workspace" class="battle-note-placement"></div>
           <Teleport to="body">
@@ -97,7 +143,7 @@
           <ChevronUp :size="16" aria-hidden="true" />
         </button>
         <button ref="dockExportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
-          <Download :size="16" aria-hidden="true" />{{ exportBusy ? '正在生成…' : kind === 'team' ? '生成配队图' : '生成操作图' }}
+          <Download :size="16" aria-hidden="true" />{{ exportLabel }}
         </button>
       </div>
       <template v-if="isPhone && draftSheetOpen">
@@ -135,7 +181,7 @@ import { beta } from '../../store/beta.js'
 import { betaLandingFor } from '../../utils/betaAccess.js'
 import { FEATURE_KEYS } from '../../config/features.js'
 import { isFeatureAccessible } from '../../utils/featureAccess.js'
-import { ChevronDown, ChevronUp, Download, Eraser, FileText, Info, ListOrdered, UsersRound, X } from '@lucide/vue'
+import { ArrowUp, ChevronDown, ChevronUp, Download, Eraser, FileText, Info, ListOrdered, UsersRound, X } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import BattleDraftMenu from '../../components/work/BattleDraftMenu.vue'
@@ -154,7 +200,7 @@ import { activeAccount } from '../../store/activeAccount.js'
 import { dialog } from '../../utils/dialog.js'
 
 const router = useRouter()
-const { isPhone } = useViewportTier()
+const { isPhone, isTablet } = useViewportTier()
 const canUseBattleImages = computed(() => isFeatureAccessible(FEATURE_KEYS.BATTLE_IMAGES, auth) && (
   auth.accessToken && auth.userInfo?.id
     ? beta.userId === String(auth.userInfo.id) && beta.canUseBetaFeatures
@@ -203,6 +249,18 @@ const recording = ref(false)
 const kind = ref('team'), fileInput = ref(null), fileError = ref(''), importing = ref(false)
 const pendingName = ref(false), exportOpen = ref(false), exporter = ref(null), exportPanel = ref(null), exportHeading = ref(null), teamEditor = ref(null), exportButton = ref(null), dockExportButton = ref(null), fileErrorEl = ref(null)
 const exportBusy = ref(false), draftMenu = ref(null)
+const exportLabel = computed(() => exportBusy.value ? '正在生成…' : kind.value === 'team' ? '生成配队图' : '生成操作图')
+const editor = ref(null), battleRecorder = ref(null), toolHeader = ref(null)
+const stickyAnchor = ref(null), stickyDraftMenu = ref(null), stickyExportButton = ref(null)
+const stickyOffset = ref(null), headerPast = ref(false), passedActionHead = shallowRef(null)
+const STICKY_BAR_HEIGHT = 52
+const stickyStyle = computed(() => isPhone.value ? undefined : {
+  '--battle-sticky-height': `${STICKY_BAR_HEIGHT}px`,
+  '--battle-sticky-top': isTablet.value ? `${stickyOffset.value ?? 0}px` : undefined,
+})
+const showStickyBar = computed(() => !isPhone.value && headerPast.value)
+const actionTableHead = computed(() => !isPhone.value && kind.value === 'actions' ? battleRecorder.value?.tableHead : null)
+const showStickyColumns = computed(() => showStickyBar.value && actionTableHead.value && passedActionHead.value === actionTableHead.value && !battleRecorder.value.overflowing)
 const draftChip = ref(null), draftSheet = ref(null), draftSheetOpen = ref(false)
 const clearDraftButton = ref(null), undoClearButton = ref(null)
 const clearSnapshot = shallowRef(null)
@@ -211,7 +269,112 @@ const blankDraft = computed(() => ({ ...createBattleDraft(), game: draft.value.g
 const canClearDraft = computed(() => !accountsLoading.value && !draftBusy.value && stringifyDraftFields(draft.value) !== stringifyDraftFields(blankDraft.value))
 let clearUndoTimer
 let exportOpener = null
+let backToTopScroll
 const MODES = [{ value: 'team', label: '配队表', icon: UsersRound }, { value: 'actions', label: '操作表', icon: ListOrdered }]
+const currentTab = () => document.getElementById(`battle-tab-${kind.value}`)
+
+watch([stickyAnchor, isTablet], ([anchor, tablet], _, onCleanup) => {
+  stickyOffset.value = anchor ? 0 : null
+  const shell = tablet && anchor?.closest('.page-battle-images')?.querySelector(':scope > .mobile-shell')
+  if (!shell) return
+
+  let frame
+  function updateOffset() {
+    const { bottom, height } = shell.getBoundingClientRect()
+    // Follow the transformed border box while the shell slides, clamped to its pinned range.
+    stickyOffset.value = Math.max(0, Math.min(height, bottom))
+    frame = shell.getAnimations?.().length ? requestAnimationFrame(updateOffset) : undefined
+  }
+  function scheduleUpdate() {
+    frame ??= requestAnimationFrame(updateOffset)
+  }
+  const stateObserver = new MutationObserver(scheduleUpdate)
+  stateObserver.observe(shell, { attributes: true, attributeFilter: ['class'] })
+  const sizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleUpdate) : null
+  sizeObserver?.observe(shell, { box: 'border-box' })
+  updateOffset()
+  onCleanup(() => {
+    stateObserver.disconnect()
+    sizeObserver?.disconnect()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+  })
+}, { flush: 'post' })
+
+function observeScrollPast(target, top, setPassed, onCleanup) {
+  if (!target || top === null || typeof IntersectionObserver !== 'function') {
+    setPassed(false)
+    return
+  }
+  // Include the page below the viewport so a jump past the target still crosses the top edge.
+  const rootMargin = `-${top}px 0px ${document.documentElement.scrollHeight}px 0px`
+  const observer = new IntersectionObserver(entries => {
+    const { isIntersecting, boundingClientRect } = entries.at(-1)
+    setPassed(!isIntersecting && boundingClientRect.height > 0 && boundingClientRect.bottom <= top)
+  }, { rootMargin })
+  observer.observe(target)
+  onCleanup(() => {
+    observer.disconnect()
+    observer.takeRecords()
+  })
+}
+watch([() => toolHeader.value?.$el, stickyOffset], ([header, top], _, onCleanup) => {
+  observeScrollPast(header, top, passed => { headerPast.value = passed }, onCleanup)
+}, { flush: 'post' })
+watch([actionTableHead, stickyOffset], ([head, top], _, onCleanup) => {
+  observeScrollPast(head, top === null ? null : top + STICKY_BAR_HEIGHT, passed => {
+    passedActionHead.value = passed ? head : null
+  }, onCleanup)
+}, { flush: 'post' })
+
+watch(showStickyBar, async shown => {
+  const focused = document.activeElement
+  if (shown && draftMenu.value?.open) {
+    const restoreFocus = draftMenu.value.contains(focused)
+    closeDraftMenu()
+    if (restoreFocus) {
+      await nextTick()
+      stickyDraftMenu.value?.querySelector('summary')?.focus({ preventScroll: true })
+    }
+  }
+  if (shown || !stickyAnchor.value?.contains(focused)) return
+  let target = currentTab()
+  if (stickyDraftMenu.value?.contains(focused)) {
+    target = isPhone.value ? draftChip.value : draftMenu.value?.querySelector('summary')
+  } else if (focused === stickyExportButton.value) {
+    target = isPhone.value ? dockExportButton.value : exportButton.value
+  }
+  if (!target || target.disabled) target = currentTab()
+  target?.focus({ preventScroll: true })
+})
+
+const scrollBehavior = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'instant' : 'smooth'
+async function switchStickyMode(mode) {
+  if (kind.value === mode) return
+  backToTopScroll?.abort()
+  kind.value = mode
+  await nextTick()
+  editor.value?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
+}
+function backToTop() {
+  backToTopScroll?.abort()
+  const behavior = scrollBehavior()
+  if (behavior === 'instant' || window.scrollY <= 0) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    currentTab()?.focus({ preventScroll: true })
+    return
+  }
+  const scroll = new AbortController()
+  backToTopScroll = scroll
+  const supportsScrollEnd = 'onscrollend' in document
+  document.addEventListener(supportsScrollEnd ? 'scrollend' : 'scroll', () => {
+    const atTop = window.scrollY <= 0
+    if (!supportsScrollEnd && !atTop) return
+    scroll.abort()
+    if (atTop) currentTab()?.focus({ preventScroll: true })
+  }, { passive: true, signal: scroll.signal })
+  window.scrollTo({ top: 0, behavior })
+}
+
 async function moveTab(event) {
   const index = MODES.findIndex(mode => mode.value === kind.value)
   const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: MODES.length - 1 }[event.key]
@@ -219,7 +382,7 @@ async function moveTab(event) {
   event.preventDefault()
   kind.value = MODES[(next + MODES.length) % MODES.length].value
   await nextTick()
-  document.getElementById(`battle-tab-${kind.value}`)?.focus()
+  currentTab()?.focus()
 }
 useBodyScrollLock(draftSheetOpen)
 useModalFocus(draftSheetOpen, draftSheet, {
@@ -233,17 +396,25 @@ function openDraftSheet() {
   draftChip.value?.focus({ preventScroll: true })
   draftSheetOpen.value = true
 }
+const openDraftMenu = () => [stickyDraftMenu.value, draftMenu.value].find(menu => menu?.open)
 function closeDraftMenu(restoreFocus = false) {
   if (draftSheetOpen.value) {
     draftSheetOpen.value = false
     draftChip.value?.focus({ preventScroll: true })
     return
   }
-  if (!draftMenu.value?.open) return
-  draftMenu.value.open = false
-  if (restoreFocus) draftMenu.value.querySelector('summary')?.focus()
+  const menu = openDraftMenu()
+  if (!menu) return
+  const isSticky = menu === stickyDraftMenu.value
+  const restoreStickyFocus = isSticky && menu.contains(document.activeElement)
+  menu.open = false
+  if (restoreFocus || restoreStickyFocus) menu.querySelector('summary')?.focus({ preventScroll: isSticky })
 }
-function closeDraftMenuOutside(event) { if (draftMenu.value?.open && !draftMenu.value.contains(event.target)) closeDraftMenu() }
+function closeDraftMenuOutside(event) {
+  backToTopScroll?.abort()
+  const menu = openDraftMenu()
+  if (menu && !menu.contains(event.target)) menu.open = false
+}
 
 // 载入草稿时校验会重排字段，空白比较不依赖字段顺序。
 function stringifyDraftFields(value) {
@@ -261,8 +432,8 @@ function dismissClearUndo() {
       if (!alive || modalFocusState.active) return
       const clearTrigger = isPhone.value
         ? (canClearDraft.value ? clearDraftButton.value : null)
-        : draftMenu.value?.querySelector('summary')
-      const target = clearTrigger?.getClientRects().length ? clearTrigger : document.getElementById(`battle-tab-${kind.value}`)
+        : (stickyDraftMenu.value || draftMenu.value)?.querySelector('summary')
+      const target = clearTrigger?.getClientRects().length ? clearTrigger : currentTab()
       target?.focus({ preventScroll: true })
     })
   }
@@ -312,8 +483,9 @@ watch(exportOpen, (isOpen, _, onCleanup) => {
 async function closeExport() {
   exportOpen.value = false
   await nextTick()
-  // 手机端页头按钮被隐藏，焦点回到当前可见的生成按钮。
-  const visible = [exportOpener, exportButton.value, dockExportButton.value].find(el => el?.isConnected && el.getClientRects().length)
+  const primaryButton = showStickyBar.value ? stickyExportButton.value : exportButton.value
+  const opener = exportOpener === exportButton.value ? primaryButton : exportOpener
+  const visible = [opener, primaryButton, dockExportButton.value].find(el => el?.isConnected && el.getClientRects().length)
   visible?.focus({ preventScroll: true })
 }
 watch(kind, () => { exportOpen.value = false; fileError.value = '' })
@@ -395,6 +567,7 @@ function beforeUnload(event) { if (unsaved.value) { event.preventDefault(); even
 function flushWhenHidden() { if (document.visibilityState === 'hidden') void flush() }
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); document.addEventListener('pointerdown', closeDraftMenuOutside); document.addEventListener('visibilitychange', flushWhenHidden) })
 onBeforeUnmount(() => {
+  backToTopScroll?.abort()
   dismissClearUndo()
   alive = false; void flush()
   window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('pointerdown', closeDraftMenuOutside); document.removeEventListener('visibilitychange', flushWhenHidden)
