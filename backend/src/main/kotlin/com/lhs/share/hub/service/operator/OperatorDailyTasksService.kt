@@ -280,8 +280,7 @@ class OperatorDailyTasksService(
         private fun groupTotals(tasks: Collection<OperatorTrainingTask>) =
             tasks.groupBy { it.groupId }.mapValues { (_, group) -> group.sumOf { maxOf(it.count, it.completedCount) } }
 
-        private fun exceedsDailyLimit(tasks: Collection<OperatorTrainingTask>) =
-            groupTotals(tasks).values.any { it > DAILY_LIMIT }
+        private fun exceedsDailyLimit(tasks: Collection<OperatorTrainingTask>) = groupTotals(tasks).values.any { it > DAILY_LIMIT }
 
         internal fun merge(planned: List<OperatorTrainingTask>, old: List<OperatorTrainingTask>): List<OperatorTrainingTask> {
             val byId = old.associateBy { it.id }
