@@ -138,6 +138,7 @@ data class OperatorCatalogEntryResponse(
     val spOf: String? = null,
     // 密探头像相对路径（如 "/avatar/char_001_yangxiu.webp"），前端拼 baseURL；未上传为 null。
     val avatar: String? = null,
+    @get:JsonProperty("avatarSha256") val avatarSha256: String? = null,
     val huajiCapabilities: OperatorHuajiCapabilities? = null,
     val xinzhi: String? = null,
     @get:JsonProperty("xinzhiSha256") val xinzhiSha256: String? = null,
@@ -159,6 +160,7 @@ data class OperatorCatalogEntryResponse(
             e.discs.map { OperatorCatalogDiscResponse(it.otName, it.abbreviation, it.color, it.desp) },
             e.spOf,
             e.avatar,
+            e.avatarSha256,
             OperatorHuajiCapabilities(
                 maxStage = OperatorHuajiRules.maximum(e),
                 hasNodes = e.spOf == null,
@@ -203,6 +205,7 @@ data class AdminOperatorCatalogResponse(
     val starStones: List<OperatorStarStoneCatalog>,
     val spOf: String?,
     val avatar: String?,
+    @get:JsonProperty("avatarSha256") val avatarSha256: String? = null,
     val catalogVersion: String,
     val createdAt: Instant,
     val xinzhi: String? = null,
@@ -226,6 +229,7 @@ data class AdminOperatorCatalogResponse(
             starStones = e.starStones,
             spOf = e.spOf,
             avatar = e.avatar,
+            avatarSha256 = e.avatarSha256,
             catalogVersion = e.catalogVersion,
             createdAt = e.createdAt,
             xinzhi = e.xinzhi,
