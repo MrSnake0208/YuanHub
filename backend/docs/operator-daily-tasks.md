@@ -6,11 +6,14 @@
 | --- | --- | --- |
 | GET | `/v1/operator/training-plans/{planId}/daily-tasks` | 无 |
 | PUT | 同上 | `{"expected_version":0,"expected_schedule_revision":3}` |
+| PUT | 上述路径加 `/reserve` | `{"expected_version":0,"items":[{"group_id":"ds","stage_level":12,"count":3}]}` |
 | PUT | 上述路径加 `/{entryId}` | `{"expected_version":1,"completed":true}` 或 `{"expected_version":1,"completed_count":3}` |
 
-写入仅允许北京时间 05:00 划分的当天及当前清单。请求严格校验字段与版本。记录进度时须在布尔值 `completed` 与整数 `completed_count` 中二选一，完成次数须在 `0..max(count, completed_count)` 内，上限按写入前的记录计算，越界返回 422。任务内容、用户身份和来源由服务端确定。GET 返回当前保存的日程投影，不在服务器或首页重新规划。
+写入仅允许北京时间 05:00 划分的当天及当前清单。请求严格校验字段与版本。记录进度时须在布尔值 `completed` 与整数 `completed_count` 中二选一，完成次数须在 `0..max(count, completed_count)` 内，上限按写入前的记录计算，越界返回 422。正文增加 `"source":"reserve"` 可指定补足列表，同一 `entryId` 可能同时出现在两个列表。省略 `source` 时操作日程列表。GET 返回当前保存的日程投影。
 
-OpenAPI 的 `PUT /open-api/operator/daily-tasks/{entryId}/completion` 仍只支持用布尔值 `completed` 记录进度。
+`PUT /reserve` 整体替换补足目标，允许没有当天日程。每行仅接收 `group_id`、整数 `stage_level`、正整数 `count`，同组同层只能出现一次。允许的层数与日程来源一致，服务端生成行 ID，`cost_per` 固定为 20。空数组移除未完成的目标并保留已完成次数。服务端校验每类上限，首页负责根据储备和日历算出推荐。
+
+OpenAPI 继续投影日程待办，完成接口仍使用布尔值 `completed`。仅加入储备补足时，小组件读到日程版本 0，首次勾选仍可承接日程。
 
 响应 `data` 示例（日期、版本及任务均为演示）：
 
@@ -22,6 +25,8 @@ OpenAPI 的 `PUT /open-api/operator/daily-tasks/{entryId}/completion` 仍只支�
     "items":[{"id":"ds-10","group_id":"ds","stage_level":10,"count":1,"cost_per":20,"completed_count":0}]
   },
   "tasks":[{"id":"ds-10","group_id":"ds","stage_level":10,"count":1,"cost_per":20,"completed_count":1}],
+  "reserve_tasks":[{"id":"ds-12","group_id":"ds","stage_level":12,"count":2,"cost_per":20,"completed_count":0}],
+  "schedule_adopted":true,
   "needs_update":false
 }
 ```
@@ -30,13 +35,15 @@ OpenAPI 的 `PUT /open-api/operator/daily-tasks/{entryId}/completion` 仍只支�
 
 `count` 为最近明确采用的计划次数，`completed_count` 为用户确认的完成次数。显式更新按稳定 `group-level` ID 保留完成次数；删除或减少目标不抹去历史完成，删除的已完成行以 `count=0` 保留。取消完成清零，零目标且零完成行移除。剩余次数为 `max(0, count-completed_count)`，勾选完成全部剩余次数。按次数写入时，`completed_count` 直接设为提交的完成总次数。记录进度不影响库存、规划或自动执行。
 
-导入校验来源修订和待办版本；相同任务内容的重试不重复写入或清零完成。首次零安排不能创建空待办，已有待办允许明确采用零安排以移除未完成项。`needs_update` 比较当前来源和最近采用的目标，不由普通 GET 隐式同步。已加入记录在来源不可采用时仍可勾选或取消；更新必须先修正来源。超限判断按每类 `sum(max(count, completed_count))`，覆盖更换层数后保留旧完成记录的情况。
+日程导入校验来源修订和待办版本，相同任务内容的重试不重复写入或清零完成。首次零安排不能创建空待办，已采用日程时允许明确采用零安排以移除未完成的日程项。`schedule_adopted` 表示曾采用该日日程。`needs_update` 只比较当前来源和最近采用的日程目标。日程导入保留 `reserve_tasks`，储备更新只合并 `reserve_tasks`，两者共用待办版本。已加入的任务在日程来源不可采用时仍可勾选或取消。
+
+每类至多 6 次，按两个列表的 `sum(max(count, completed_count))` 计算，覆盖更换层数后保留旧完成记录的情况。日程采用前也会检查合并后的合计。若日程变化使待采用方案超限，储备更新仍可减少该组已有次数以恢复容量。
 
 错误沿用 operator 契约：未登录 401、账号/清单不可见 404、版本冲突/跨日/切换清单 409 `training_tasks_conflict`、字段或来源非法 422 `schema_validation_failed`。写入失败后客户端必须重新读取并让用户核对，不自动重试。
 
 ## 存储与并发
 
-Hub 集合 `operator_daily_tasks`：`userId/accountId/planId/date/tasks/version/updatedAt`。确定性 `_id` 为四个范围字段分别做 UTF-8 URL-safe Base64 后用冒号连接，首次创建由 `_id` 唯一性保证；后续按全范围及 `version` 原子 CAS。实体另声明同范围唯一复合索引，正确性不依赖预先创建该索引。
+Hub 集合 `operator_daily_tasks`：`userId/accountId/planId/date/tasks/reserveTasks/scheduleAdopted/version/updatedAt`。旧文档按已采用日程、储备任务为空读取。确定性 `_id` 为四个范围字段分别做 UTF-8 URL-safe Base64 后用冒号连接，首次创建由 `_id` 唯一性保证；后续按全范围及 `version` 原子 CAS。实体另声明同范围唯一复合索引，正确性不依赖预先创建该索引。
 
 变更使用 `hubTransactionTemplate`，先校验账号并调用已有账号写栅栏，与子账号删除串行；子账号删除在其事务中清理本集合。写入冲突或重复创建转换为 409。事务提交后通过现有账号 SSE 发布 `operator_training_tasks`，data 包含 `account_id/plan_id/date`；事件只提示重新读取，不携带任务内容。
 

@@ -33,6 +33,14 @@ class OperatorDailyTasksController(private val service: OperatorDailyTasksServic
         @RequestBody body: JsonNode,
     ) = response(service.adopt(helper.requireUserId(), accountId, planId, date, body))
 
+    @PutMapping("/reserve")
+    fun replaceReserve(
+        @RequestParam("account_id") accountId: String,
+        @PathVariable planId: String,
+        @RequestParam date: String,
+        @RequestBody body: JsonNode,
+    ) = response(service.replaceReserve(helper.requireUserId(), accountId, planId, date, body))
+
     @PutMapping("/{entryId}")
     fun complete(
         @RequestParam("account_id") accountId: String,

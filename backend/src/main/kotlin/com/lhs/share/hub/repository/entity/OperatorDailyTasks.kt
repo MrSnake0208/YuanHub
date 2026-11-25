@@ -16,6 +16,8 @@ data class OperatorDailyTasks(
     val tasks: List<OperatorTrainingTask>,
     val version: Long,
     val updatedAt: Instant,
+    val reserveTasks: List<OperatorTrainingTask> = emptyList(),
+    val scheduleAdopted: Boolean = true,
 )
 
 data class OperatorTrainingTask(

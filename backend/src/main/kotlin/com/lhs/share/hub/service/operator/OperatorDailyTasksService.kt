@@ -43,20 +43,73 @@ class OperatorDailyTasksService(
             if (source.status != "ready") invalid("当前日程不可加入待办，请先在养成页更新日程")
             val current = repository.find(user, account, plan, date)
             val tasks = merge(source.items, current?.tasks.orEmpty())
-            if (exceedsDailyLimit(tasks)) invalid("新方案加上已完成次数超过同类历练每日 6 次，请先调整规划")
+            if (exceedsDailyLimit(tasks + current?.reserveTasks.orEmpty())) {
+                invalid("新方案加上已完成或储备补足次数超过同类历练每日 6 次")
+            }
             // Retrying an identical import never resets or duplicates task history.
-            if (current != null && current.tasks == tasks) return@write response(account, plan, date, source, current)
+            if (current?.scheduleAdopted == true && current.tasks == tasks) return@write response(account, plan, date, source, current)
             if ((current?.version ?: 0) != expected) conflict()
-            if (current == null && tasks.isEmpty()) invalid("今日没有可加入的历练")
+            if (current?.scheduleAdopted != true && tasks.isEmpty()) invalid("今日没有可加入的历练")
             val saved = repository.replace(user, account, plan, date, expected, tasks, clock.instant()) ?: conflict()
             publish(user, account, plan, date)
             response(account, plan, date, source, saved)
         }
     }
 
+    fun replaceReserve(user: String, account: String, plan: String, date: String, body: JsonNode): OperatorDailyTasksResponse {
+        fields(body, setOf("expected_version", "items"))
+        val expected = version(body, "expected_version")
+        val planned = reserveItems(body.path("items"))
+        return write(user, account, plan, date) {
+            val source = source(planner.schedule(user, account, plan), date)
+            val current = repository.find(user, account, plan, date)
+            if ((current?.version ?: 0) != expected) conflict()
+            val oldReserve = current?.reserveTasks.orEmpty()
+            val reserve = merge(planned, oldReserve)
+            if (reserve == oldReserve) return@write response(account, plan, date, source, current)
+            val tasks = current?.tasks.orEmpty()
+            if (exceedsDailyLimit(tasks + reserve)) invalid("日程和储备补足合计同类历练每日最多 6 次")
+            val projected = merge(source.items, tasks)
+            val oldTotals = groupTotals(projected + oldReserve)
+            // A schedule change can exceed the cap before adoption. Allow reserve reductions to resolve it.
+            if (source.status == "ready" && groupTotals(projected + reserve).any { (group, total) ->
+                    total > DAILY_LIMIT && total > oldTotals.getOrDefault(group, 0)
+                }
+            ) {
+                invalid("日程和储备补足合计同类历练每日最多 6 次")
+            }
+            val saved = repository.replaceReserve(user, account, plan, date, expected, reserve, clock.instant()) ?: conflict()
+            publish(user, account, plan, date)
+            response(account, plan, date, source, saved)
+        }
+    }
+
+    private fun reserveItems(items: JsonNode): List<OperatorTrainingTask> {
+        if (!items.isArray || items.size() > 44) invalid("历练项目列表不正确")
+        val entries = items.map { item ->
+            fields(item, setOf("group_id", "stage_level", "count"))
+            val group = item.path("group_id").textValue() ?: invalid("历练分组不正确")
+            val level = item.path("stage_level")
+            val count = item.path("count")
+            if (
+                !level.isIntegralNumber || !level.canConvertToInt() || level.intValue() !in 1..maxStage(group) ||
+                !count.isIntegralNumber || !count.canConvertToInt() || count.intValue() !in 1..DAILY_LIMIT
+            ) {
+                invalid("历练层数或次数不正确")
+            }
+            OperatorTrainingTask("$group-${level.intValue()}", group, level.intValue(), count.intValue())
+        }
+        if (entries.distinctBy { it.id }.size != entries.size) invalid("历练项目不可重复")
+        return entries
+    }
+
     fun complete(user: String, account: String, plan: String, date: String, entry: String, body: JsonNode): OperatorDailyTasksResponse {
         val count = body.path("completed_count")
-        fields(body, setOf("expected_version", if (count.isMissingNode) "completed" else "completed_count"))
+        val sourceField = body.path("source")
+        val reserve = !sourceField.isMissingNode
+        val names = setOf("expected_version", if (count.isMissingNode) "completed" else "completed_count")
+        fields(body, if (reserve) names + "source" else names)
+        if (reserve && sourceField.textValue() != "reserve") invalid("source 不正确")
         val expected = version(body, "expected_version")
         val completed = body.path("completed")
         if (count.isMissingNode && !completed.isBoolean) invalid("completed 必须为布尔值")
@@ -65,17 +118,22 @@ class OperatorDailyTasksService(
             val source = source(planner.schedule(user, account, plan), date)
             val current = repository.find(user, account, plan, date) ?: conflict("请先加入今日待办")
             if (current.version != expected) conflict()
-            val task = current.tasks.find { it.id == entry } ?: invalid("历练待办不存在")
+            val previous = if (reserve) current.reserveTasks else current.tasks
+            val task = previous.find { it.id == entry } ?: invalid("历练待办不存在")
             val limit = maxOf(task.count, task.completedCount)
             val completedCount = when {
                 count.isMissingNode -> if (completed.booleanValue()) limit else 0
                 !count.canConvertToInt() || count.intValue() !in 0..limit -> invalid("completed_count 必须在 0 到 $limit 之间")
                 else -> count.intValue()
             }
-            val tasks = current.tasks.map { if (it.id == entry) it.copy(completedCount = completedCount) else it }
+            val tasks = previous.map { if (it.id == entry) it.copy(completedCount = completedCount) else it }
                 .filter { it.count > 0 || it.completedCount > 0 }
-            if (tasks == current.tasks) return@write response(account, plan, date, source, current)
-            val saved = repository.replace(user, account, plan, date, expected, tasks, clock.instant()) ?: conflict()
+            if (tasks == previous) return@write response(account, plan, date, source, current)
+            val saved = if (reserve) {
+                repository.replaceReserve(user, account, plan, date, expected, tasks, clock.instant())
+            } else {
+                repository.replace(user, account, plan, date, expected, tasks, clock.instant())
+            } ?: conflict()
             publish(user, account, plan, date)
             response(account, plan, date, source, saved)
         }
@@ -85,7 +143,7 @@ class OperatorDailyTasksService(
      * OpenAPI 最小写入:在同一事务内按需承接今日待办并记录一次完成勾选。
      *
      * 复用 [write]/[source]/[merge]/repository CAS/publish/response,与 JWT 路径共享同一套算法;
-     * expectedVersion == 0 表示当天尚无正式记录,此时先按规划承接再落库,否则只更新已有记录。
+     * expectedVersion == 0 表示当天尚未承接日程,此时先按规划承接再落库,否则只更新已有记录。
      */
     fun completeFromOpenApi(
         user: String,
@@ -100,6 +158,8 @@ class OperatorDailyTasksService(
         return write(user, account, plan, date) {
             val source = source(planner.schedule(user, account, plan), date)
             if (expectedVersion == 0L) {
+                val current = repository.find(user, account, plan, date)
+                if (current?.scheduleAdopted == true) conflict()
                 when (source.status) {
                     "ready" -> Unit
                     "needs_recalculation", "daily_limit" -> conflict("今日规划已变化，请刷新后核对")
@@ -111,8 +171,8 @@ class OperatorDailyTasksService(
                 val tasks = planned.map {
                     if (it.id == entry) it.copy(completedCount = if (completed) maxOf(it.count, it.completedCount) else 0) else it
                 }
-                if (exceedsDailyLimit(tasks)) invalid("同类历练每日最多 6 次，请先调整规划")
-                val saved = repository.replace(user, account, plan, date, 0L, tasks, clock.instant()) ?: conflict()
+                if (exceedsDailyLimit(tasks + current?.reserveTasks.orEmpty())) conflict("同类历练每日最多 6 次，请先调整规划")
+                val saved = repository.replace(user, account, plan, date, current?.version ?: 0L, tasks, clock.instant()) ?: conflict()
                 publish(user, account, plan, date)
                 response(account, plan, date, source, saved)
             } else {
@@ -168,7 +228,8 @@ class OperatorDailyTasksService(
         source: OperatorDailyTaskSource,
         record: OperatorDailyTasks?,
     ): OperatorDailyTasksResponse {
-        val displayedSource = if (source.status == "ready" && exceedsDailyLimit(merge(source.items, record?.tasks.orEmpty()))) {
+        val reserve = record?.reserveTasks.orEmpty()
+        val displayedSource = if (source.status == "ready" && exceedsDailyLimit(merge(source.items, record?.tasks.orEmpty()) + reserve)) {
             source.copy(status = "daily_limit")
         } else {
             source
@@ -180,8 +241,10 @@ class OperatorDailyTasksService(
             record?.version ?: 0,
             displayedSource,
             record?.tasks.orEmpty(),
-            record != null && source.status == "ready" &&
+            record?.scheduleAdopted == true && source.status == "ready" &&
                 record.tasks.filter { it.count > 0 }.map { it.copy(completedCount = 0) }.sortedBy { it.id } != source.items,
+            reserve,
+            record?.scheduleAdopted == true,
         )
     }
 
@@ -206,8 +269,19 @@ class OperatorDailyTasksService(
         throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", message)
 
     companion object {
-        private fun exceedsDailyLimit(tasks: List<OperatorTrainingTask>) =
-            tasks.groupBy { it.groupId }.values.any { group -> group.sumOf { maxOf(it.count, it.completedCount) } > 6 }
+        private const val DAILY_LIMIT = 6
+
+        private fun maxStage(group: String) = when (group) {
+            "fh", "ds", "yy" -> 12
+            "experience" -> 8
+            else -> 0
+        }
+
+        private fun groupTotals(tasks: Collection<OperatorTrainingTask>) =
+            tasks.groupBy { it.groupId }.mapValues { (_, group) -> group.sumOf { maxOf(it.count, it.completedCount) } }
+
+        private fun exceedsDailyLimit(tasks: Collection<OperatorTrainingTask>) =
+            groupTotals(tasks).values.any { it > DAILY_LIMIT }
 
         internal fun merge(planned: List<OperatorTrainingTask>, old: List<OperatorTrainingTask>): List<OperatorTrainingTask> {
             val byId = old.associateBy { it.id }
@@ -243,20 +317,16 @@ class OperatorDailyTasksService(
                 if (count == 0.0) continue
                 val group = spend.path("group_id").asText()
                 val level = spend.path("stage_level").asDouble(-1.0)
-                val maxLevel = when (group) {
-                    "fh", "ds", "yy" -> 12
-                    "experience" -> 8
-                    else -> return empty("invalid")
-                }
-                if (count % 1 != 0.0 || count !in 1.0..6.0 || level % 1 != 0.0 || level !in 1.0..maxLevel.toDouble() ||
-                    spend.path("cost_per").asDouble() != 20.0
+                if (
+                    count % 1 != 0.0 || count !in 1.0..DAILY_LIMIT.toDouble() ||
+                    level % 1 != 0.0 || level !in 1.0..maxStage(group).toDouble() || spend.path("cost_per").asDouble() != 20.0
                 ) {
                     return empty("invalid")
                 }
                 val id = "$group-${level.toInt()}"
                 items[id] = OperatorTrainingTask(id, group, level.toInt(), (items[id]?.count ?: 0) + count.toInt())
             }
-            if (items.values.groupBy { it.groupId }.values.any { group -> group.sumOf { it.count } > 6 }) return empty("invalid")
+            if (exceedsDailyLimit(items.values)) return empty("invalid")
             return OperatorDailyTaskSource("ready", revision, items.values.sortedBy { it.id })
         }
     }

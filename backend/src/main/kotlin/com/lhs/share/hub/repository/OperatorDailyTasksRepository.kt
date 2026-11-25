@@ -33,15 +33,43 @@ class OperatorDailyTasksRepository(@param:Qualifier("hubMongoTemplate") private 
         expected: Long,
         tasks: List<OperatorTrainingTask>,
         now: Instant,
+    ): OperatorDailyTasks? = replaceTasks(user, account, plan, date, expected, tasks, now, reserve = false)
+
+    fun replaceReserve(
+        user: String,
+        account: String,
+        plan: String,
+        date: String,
+        expected: Long,
+        tasks: List<OperatorTrainingTask>,
+        now: Instant,
+    ): OperatorDailyTasks? = replaceTasks(user, account, plan, date, expected, tasks, now, reserve = true)
+
+    private fun replaceTasks(
+        user: String,
+        account: String,
+        plan: String,
+        date: String,
+        expected: Long,
+        tasks: List<OperatorTrainingTask>,
+        now: Instant,
+        reserve: Boolean,
     ): OperatorDailyTasks? {
-        if (expected ==
-            0L
-        ) {
-            return template.insert(OperatorDailyTasks(id(user, account, plan, date), user, account, plan, date, tasks, 1, now))
+        if (expected == 0L) {
+            return template.insert(
+                OperatorDailyTasks(
+                    id(user, account, plan, date), user, account, plan, date,
+                    if (reserve) emptyList() else tasks, 1, now,
+                    reserveTasks = if (reserve) tasks else emptyList(),
+                    scheduleAdopted = !reserve,
+                ),
+            )
         }
+        val update = Update().set(if (reserve) "reserveTasks" else "tasks", tasks).set("updatedAt", now).inc("version", 1L)
+        if (!reserve) update.set("scheduleAdopted", true)
         return template.findAndModify(
             Query(owner(user, account, plan, date).and("version").`is`(expected)),
-            Update().set("tasks", tasks).set("updatedAt", now).inc("version", 1L),
+            update,
             FindAndModifyOptions.options().returnNew(true),
             OperatorDailyTasks::class.java,
         )
