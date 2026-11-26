@@ -2234,6 +2234,17 @@
 .range label { display: grid; gap: 4px; min-width: 0; }
 .range .lb { font-size: 12px; }
 .range input { width: 100%; min-width: 0; min-height: 38px; padding: 6px; font-size: 16px; }
+@media (max-width: 767px) {
+  .acquired-bar .range input[type="date"] {
+    /* iOS WebKit's native appearance can impose an intrinsic width on the date field. */
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+  }
+  .acquired-bar .range input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
 .range-dash { display: none; }
 .range .acquired-submit { grid-column: 1 / -1; width: 100%; min-height: 36px; }
 .range-caption { display: flex; align-items: baseline; gap: 6px; margin: 0; font: 11px/1.6 var(--font-b); color: var(--ink-60); }
@@ -2334,6 +2345,15 @@
 .stock-editor .stock-edit-slot.is-changed { position: relative; border: 1px solid var(--theme-accent-text, var(--accent)); border-radius: 9px; background: color-mix(in srgb, var(--yellow) 15%, var(--surface)); }
 .stock-editor:not(.is-agent-editor) .stock-stepper:focus-within { border-color: var(--theme-focus, var(--tea)); box-shadow: 0 0 0 2px var(--yellow); }
 .stock-editor:not(.is-agent-editor) .stock-stepper.invalid { border-color: var(--rouge); }
+@media (max-width: 767px) {
+  .stock-editor:not(.is-agent-editor) .stock-edit-slot .slot-name { font-size: 14px; }
+  .stock-editor:not(.is-agent-editor) .stock-stepper {
+    max-width: 192px;
+    height: 47px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  .stock-editor:not(.is-agent-editor) .stock-count-input { font-weight: 500; }
+}
 .manifest-toolbar :is(button, input):disabled { opacity: .55; cursor: not-allowed; }
 .stock-edit-help summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .stock-edit-slot.is-changed .slot-name { padding-right: 24px; }

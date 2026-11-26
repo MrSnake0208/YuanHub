@@ -620,6 +620,10 @@ button { touch-action: manipulation; }
 .roster-title { font-size: 21px; font-weight: 650; }
 .roster-heading .roster-help { flex-basis: auto; font-size: 11px; }
 .status-metric-heart strong { margin: 0; font-size: 23px; }
+@media (max-width: 767px) {
+  .planner-status .growth-card,
+  .planner-status .status-metric-heart { padding-inline: 12px; }
+}
 @media (max-width: 360px) {
   .growth-card { column-gap: 12px; }
   .growth-identity :deep(.operator-avatar) { width: 36px; height: 36px; }
