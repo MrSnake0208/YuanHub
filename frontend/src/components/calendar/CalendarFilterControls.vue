@@ -24,7 +24,7 @@
     <fieldset v-if="canHideCompleted && !lockGame">
       <legend>本期完成状态</legend>
       <label class="calendar-check-row">
-        <input type="checkbox" role="switch" :checked="filters.hide_completed" @click.prevent="emit('change', { hide_completed: !filters.hide_completed })">
+        <input type="checkbox" role="switch" :checked="filters.hide_completed" @change="$event.target.checked = filters.hide_completed; emit('change', { hide_completed: !filters.hide_completed })">
         隐藏我已完成的
       </label>
     </fieldset>
