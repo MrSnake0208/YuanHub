@@ -338,6 +338,27 @@ fieldset { margin: 0; padding: 0; min-width: 0; }
 .compact-manual .ledger-tabs { grid-column: 1 / -1; grid-row: 2; }
 .compact-manual .ledger-tabs button { flex: 1; padding: 0 8px; }
 .compact-manual .reward-dialog-scroll { padding-bottom: 0; }
+.tile-count-editor { overflow: visible; }
+fieldset:disabled .tile-count-editor { opacity: .45; }
+.tile-count-editor > span { max-width: 100%; overflow: hidden; white-space: nowrap; }
+.tile-count-editor input {
+  position: absolute;
+  inset: -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 16px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  text-align: center;
+  opacity: 0;
+}
+.tile-count-editor:focus-within { width: min(88px, calc(100% - 8px)); height: var(--control-h-sm); }
+.tile-count-editor:focus-within > span { visibility: hidden; }
+.tile-count-editor input:focus { inset: 0; width: 100%; height: 100%; opacity: 1; }
 .compact-manual :deep(.ledger-input) { min-width: 0; padding: 16px; }
 .compact-manual :deep(:is(.ledger-slip-body, .ledger-footer)) { padding-inline: 16px; }
 .compact-manual .channel-choices label { min-width: 0; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 4px; }
