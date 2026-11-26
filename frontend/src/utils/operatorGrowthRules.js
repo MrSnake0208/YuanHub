@@ -43,7 +43,7 @@ export function defaultOperatorUpgradeTarget(entry, field, goal) {
   const current = Number(entry[field]) || 0
   const max = field === 'level' ? OPERATOR_LEVEL_MAX : getMaxEliteForLevel(entry.level)
   const defaultTarget = field === 'level'
-    ? Math.min(goal?.level ?? max, current + 5)
+    ? Math.min(goal?.level ?? max, (Math.floor(current / 10) + 1) * 10)
     : goal?.elite ?? current + 1
   return Math.min(max, Math.max(current + 1, defaultTarget))
 }
