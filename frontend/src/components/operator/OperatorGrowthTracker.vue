@@ -125,7 +125,7 @@
                 </div>
                 <div class="growth-next-step" :class="{ 'is-ready': nextStep.field, 'is-complete': row.completed }"><strong>{{ nextStep.title }}</strong><p>{{ nextStep.description }}</p><small v-if="nextStep.gapLabel" class="growth-next-gap">{{ nextStep.gapLabel }}</small></div>
                 <div class="growth-overview-actions">
-                  <button type="button" class="growth-primary-action" :class="{ 'is-ready': nextStep.field }" :disabled="nextStep.disabled" :aria-label="row.name + '：' + (nextStep.titleText ? nextStep.title + '，' : '') + nextStep.label" :title="nextStep.titleText" @click="openRosterAction(row, nextStep)">{{ nextStep.label }}</button>
+                  <button type="button" class="growth-primary-action" :class="{ 'is-ready': nextStep.field }" :disabled="nextStep.disabled" :aria-label="row.name + '：' + (nextStep.titleText ? nextStep.title + '，' : '') + (nextStep.ariaLabel || nextStep.label)" :title="nextStep.titleText" @click="openRosterAction(row, nextStep)">{{ nextStep.label }}</button>
                   <button type="button" class="growth-details-toggle" :aria-label="row.name + '详情与编辑' + (isRemarkEditing(row) ? '，备注未保存' : '')" :aria-expanded="expandedRosterIds.has(row.id)" :aria-controls="'growth-details-' + row.id" :disabled="targetBusyIds.has(row.id) || isRemarkSaving(row) || isRosterUpgradeBusy(row)" @click="toggleRosterDetails(row)"><ChevronRight :size="16" aria-hidden="true" /><span v-if="isRemarkEditing(row)" class="growth-detail-draft-dot" aria-hidden="true"></span></button>
                 </div>
                 <p v-if="growthActionNotice(row)" class="growth-action-notice" role="status">{{ growthActionNotice(row) }} <slot name="upgrade-undo" :row="row" /></p>
@@ -142,7 +142,7 @@
                         class="growth-quick-action ledger-popover-trigger"
                         :class="levelSync.className"
                         :disabled="levelSync.disabled"
-                        :aria-label="row.name + '等级：' + levelSync.label"
+                        :aria-label="row.name + '等级：' + levelSync.ariaLabel"
                         :title="levelSync.title"
                         @click="requestQuickUpgrade(row, 'level', levelSync.target)"
                       >
@@ -189,7 +189,7 @@
                         class="growth-quick-action ledger-popover-trigger"
                         :class="eliteSync.className"
                         :disabled="eliteSync.disabled"
-                        :aria-label="row.name + '修为：' + eliteSync.label"
+                        :aria-label="row.name + '修为：' + eliteSync.ariaLabel"
                         :title="eliteSync.title"
                         @click="requestQuickUpgrade(row, 'elite', eliteSync.target)"
                       >
@@ -942,7 +942,8 @@ function quickUpgradeState(row, field, target, readyLabel) {
 }
 function quickSyncState(row, field) {
   const target = defaultOperatorUpgradeTarget(row, field, savedTarget(row.id))
-  return { ...quickUpgradeState(row, field, target, '已升级，扣材料'), target }
+  const state = quickUpgradeState(row, field, target, '已升级')
+  return { ...state, ariaLabel: state.label === '已升级' ? '已升级，扣材料' : state.label, target }
 }
 function requestQuickUpgrade(row, field, target) {
   if (typeof props.quickUpgrade === 'function') props.quickUpgrade(row, field, target)
@@ -1052,6 +1053,7 @@ function nextGrowthStep(row, levelSync, eliteSync) {
       target: state.target ?? 1,
       title: candidate.title,
       label: candidate.label ?? state.label,
+      ariaLabel: candidate.state?.ariaLabel,
       description: candidate.description ?? '本次提升材料已备齐，点击核对',
       titleText: candidate.state ? state.title : undefined,
       disabled: cloudBlocked.value || schedulePending.value || targetBusyIds.value.has(row.id),

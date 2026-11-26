@@ -64,7 +64,6 @@
   :deep(.multi-field) { grid-column: 1 / -1 }
   :deep(.multi-field), :deep(.version-field), :deep(.oddity-choice-field) { min-width: 0; margin: 0; padding: 0; border: 0 }
   :deep(.multi-field legend), :deep(.version-field legend), :deep(.oddity-choice-field legend) { font-size: 13px; margin-bottom: 8px; font-weight: 700 }
-  :deep(.multi-field legend small) { margin-left: 8px; font-weight: 400 }
   :deep(.multi-pick), :deep(.games-pick) { display: flex; flex-wrap: wrap; gap: 8px }
   :deep(.multi-pick label), :deep(.games-pick label), :deep(.oddity-choice-grid label) { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-h-sm); padding: 6px 10px; font-size: 13px }
   :deep(.multi-pick input), :deep(.games-pick input), :deep(.oddity-choice-grid input) { width: 16px; height: 16px; flex: none }

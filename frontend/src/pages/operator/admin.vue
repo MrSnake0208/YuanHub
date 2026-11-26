@@ -375,7 +375,6 @@ load()
 :deep(.oddity-schema-preview dd) { color: var(--ink-60) }
 :deep(.multi-field) { border: 0 }
 :deep(.multi-field legend) { color: var(--ink-60) }
-:deep(.multi-field legend small) { color: var(--ink-35) }
 :deep(.multi-pick label) { border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink-60); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s }
 :deep(.multi-pick label.on) { border-color: var(--yellow-deep); background: var(--yellow); color: var(--ink) }
 :deep(.multi-pick label:focus-within) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }

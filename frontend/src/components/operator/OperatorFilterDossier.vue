@@ -55,7 +55,7 @@
         <slot name="extra-filters" />
         <div v-for="row in filterRows" :key="row.key" class="pf-row" :class="row.rowClass">
           <span class="pf-label" :class="{ 'pf-multiple-label': Array.isArray(props[row.key]) }">
-            {{ row.label }}<small v-if="Array.isArray(props[row.key])">可多选</small>
+            {{ row.label }}
           </span>
           <div class="mf-filter" :class="{ 'rarity-filter': row.key === 'rarityFilter' }" role="group"
             :aria-label="`按${row.label}筛选${contextLabel}${Array.isArray(props[row.key]) ? '，可多选' : ''}`">
@@ -280,8 +280,7 @@ function statusCount(value) {
   background: transparent;
   color: var(--theme-strong-text, var(--tea));
 }
-.pf-label.pf-multiple-label { display: grid; align-content: center; justify-items: center; gap: 2px; }
-.pf-multiple-label small { color: var(--ink-60); font-size: 10px; font-weight: 600; }
+.pf-label.pf-multiple-label { display: grid; align-content: center; justify-items: center; }
 .mf-filter {
   border-radius: 10px;
   background: var(--theme-wash, rgba(73, 59, 44, 0.06));

@@ -74,8 +74,8 @@
               <option :value="3">3 星</option>
             </select>
           </label>
-          <fieldset class="multi-field">
-            <legend>属性 <small v-if="!form.profs.length">可多选</small></legend>
+          <fieldset class="multi-field" aria-label="属性，可多选">
+            <legend>属性</legend>
             <div class="multi-pick prof-pick">
               <label v-for="prof in PROF_OPTIONS" :key="prof" class="prof-option" :class="{ on: form.profs.includes(prof) }" :style="profStyle(prof)">
                 <input v-model="form.profs" type="checkbox" :value="prof" :aria-label="prof" />
@@ -83,8 +83,8 @@
               </label>
             </div>
           </fieldset>
-          <fieldset class="multi-field">
-            <legend>职业 <small v-if="!form.subProfs.length">可多选</small></legend>
+          <fieldset class="multi-field" aria-label="职业，可多选">
+            <legend>职业</legend>
             <div class="multi-pick sub-prof-pick">
               <label v-for="option in subProfOptions" :key="option.value" :class="{ on: form.subProfs.includes(option.value) }">
                 <input v-model="form.subProfs" type="checkbox" :value="option.value" />

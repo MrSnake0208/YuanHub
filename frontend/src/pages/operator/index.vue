@@ -1365,7 +1365,7 @@
                           :aria-label="e.name + '等级：已升级，扣材料'"
                           :title="growthSyncTitle('level')"
                           @click="openGrowthAction(e, 'level')"
-                        ><span>已升级，<wbr />扣材料</span></button
+                        ><span>已升级</span></button
                         ><button
                           v-else
                           type="button"
@@ -1548,7 +1548,7 @@
                           <template v-if="ledgerCardIsV2"><Check :size="14" aria-hidden="true" /><span class="sr-only">已满级</span></template>
                           <template v-else>已满级</template>
                         </template>
-                        <span v-else>已升级，<wbr />扣材料</span>
+                        <span v-else>已升级</span>
                       </button>
                       <div
                         v-if="cardPopoverKey === e.id + ':elite'"
@@ -11941,8 +11941,7 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   display: block;
   font-size: 10px;
   line-height: 1.1;
-  white-space: normal;
-  word-break: keep-all;
+  white-space: nowrap;
 }
 .ledger-breakthrough-toggle {
   border: 1px solid var(--line);
