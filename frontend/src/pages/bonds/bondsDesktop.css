@@ -7,12 +7,9 @@
 @media (min-width: 768px) {
   .bonds-codex .compact-tool-header > .wrap { padding-inline: 32px; }
   .bonds-codex .bond-condition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bonds-codex .bond-agent-pairs { container: bond-agents / inline-size; }
-  .bond-find-list { container: bond-pairs / inline-size; }
-  @container bond-agents (min-width: 520px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  @container bond-agents (min-width: 1040px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-  @container bond-pairs (min-width: 520px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  @container bond-pairs (min-width: 1040px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+  .bonds-codex .bond-browser { container: bond-results / inline-size; }
+  @container bond-results (min-width: 520px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @container bond-results (min-width: 900px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
   .bonds-codex .bond-summary { padding-block: 8px; }
   .bonds-codex .bond-summary strong { margin-block: 3px 6px; }
   .bond-pair { padding-block: 10px; }
