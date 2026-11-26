@@ -17,7 +17,7 @@ export function useAchievement() {
   const writable = computed(() => available.value && !!state.archive && !!state.catalog && !state.loading && !state.busy)
   const records = computed(() => available.value ? state.archive?.records || [] : [])
   const entries = computed(() => state.catalog?.entries || [])
-  const filters = reactive({ query: '', category: '', reward: '', status: '', favorite: false, hidden: false, metric: '', completedLast: true })
+  const filters = reactive({ query: '', category: '', reward: '', rewardExclude: false, status: '', favorite: false, hidden: false, metric: '', completedLast: true })
   const page = ref(0), batchMode = ref(false), selected = ref([])
   let selectionSpansPages = false
   const filtered = computed(() => {
@@ -131,7 +131,7 @@ export function useAchievement() {
     if (!selected.value.length) selectionSpansPages = false
     selected.value = selected.value.includes(id) ? selected.value.filter(value => value !== id) : [...selected.value, id]
   }
-  function resetFilters() { Object.assign(filters, { query: '', category: '', reward: '', status: '', favorite: false, hidden: false, metric: '' }) }
+  function resetFilters() { Object.assign(filters, { query: '', category: '', reward: '', rewardExclude: false, status: '', favorite: false, hidden: false, metric: '' }) }
   watch(filters, () => { clearRemoval(); page.value = 0; selectEntries([]) }, { flush: 'sync' })
   watch(page, () => { if (!selectionSpansPages) selectEntries([]) }, { flush: 'sync' })
   watch([filtered, pageEntries], ([results, pageResults]) => {
