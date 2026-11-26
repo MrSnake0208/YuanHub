@@ -1,12 +1,20 @@
-import { addCalendarDays, CALENDAR_ENDING_WINDOW_MS, calendarDateLabel, calendarTimeBounds, SERVER_TIME_ZONE, serverToday } from './activityCalendar.js'
+import { addCalendarDays, CALENDAR_ENDING_WINDOW_MS, calendarDateLabel, calendarEnded, calendarTimeBounds, SERVER_TIME_ZONE, serverToday } from './activityCalendar.js'
 import { subscriptionCompleted } from './activityCalendarSubscriptions.js'
 import { privateItemReminder } from './calendarPrivateReminders.js'
 
-export function aggregateTodayHighlights({ subscriptions = [], privateItems = [], now = Date.now(), game = '' } = {}) {
+export function activityEndsToday(item, today, now) {
+  const date = item.end_at ? serverToday(new Date(item.end_at)) : item.end_date
+  return date === today && calendarTimeBounds(item).start <= now && !calendarEnded(item, today, now)
+}
+
+export function aggregateTodayHighlights({ subscriptions = [], privateItems = [], publicActivities = [], now = Date.now(), game = '' } = {}) {
   const today = serverToday(new Date(now)), tomorrow = addCalendarDays(today, 1)
   const entries = new Map()
+  const subscribedIds = new Set()
   for (const record of subscriptions) {
-    if (record.subscribed !== true || !record.item) continue
+    if (record.subscribed !== true) continue
+    subscribedIds.add(record.event_id)
+    if (!record.item) continue
     const deadline = calendarTimeBounds(record.item).end
     const pending = new Set((record.checklist || []).filter(entry => !entry.completed).map(entry => entry.id)).size
     if (!Number.isFinite(deadline) || deadline <= now || deadline - now > CALENDAR_ENDING_WINDOW_MS || subscriptionCompleted(record) && !pending) continue
@@ -16,6 +24,15 @@ export function aggregateTodayHighlights({ subscriptions = [], privateItems = []
       id, kind: 'activity', title: record.item.title, date, at: record.item.end_at || date,
       label: `${dayLabel(date, today)}截止`, pending, today: date === today, sortAt: deadline,
       to: { path: '/calendar', query: { scope: 'mine', task: subscriptionCompleted(record) ? 'all' : 'todo', game, view: 'month', date, event: record.event_id } }
+    })
+  }
+  for (const item of publicActivities) {
+    if (item.game !== game || subscribedIds.has(item.id) || !activityEndsToday(item, today, now)) continue
+    const id = 'public:' + item.id
+    entries.set(id, {
+      id, kind: 'public', title: item.title, date: today, at: item.end_at || today,
+      label: '今天截止', pending: 0, today: true, sortAt: calendarTimeBounds(item).end,
+      to: { path: '/calendar', query: { game, view: 'month', date: today, event: item.id } }
     })
   }
   for (const item of privateItems) {
@@ -40,6 +57,6 @@ function dayLabel(date, today) {
 
 export function highlightDateLabel(entry) {
   const date = calendarDateLabel(entry.date, { month: 'long', day: 'numeric' })
-  if (entry.kind !== 'activity' || entry.at === entry.date) return date
+  if (entry.kind === 'private' || entry.at === entry.date) return date
   return date + ' ' + new Intl.DateTimeFormat('zh-CN', { timeZone: SERVER_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(entry.at))
 }

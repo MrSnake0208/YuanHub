@@ -70,7 +70,7 @@
       <TodaySubscriptionSummary ref="subscriptionSource" @highlight-state="subscriptionState = $event" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" :show-checklist="moduleShown('checklist')" :show-reminders="false" />
     </template>
     <template #activities>
-      <TodayActivitySummary v-if="calendarEnabled" :visible="moduleShown('activities')" :game="calendarGame" />
+      <TodayActivitySummary v-if="calendarEnabled" ref="publicActivitySource" @highlight-state="publicActivityState = $event" :visible="moduleShown('activities')" :game="calendarGame" />
     </template>
     <template #training>
       <TodayTrainingPlans :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
@@ -182,8 +182,8 @@ const rewardEntryWorkspace = ref(null), drawResourceEntry = ref(null)
 const recordMounted = ref(false), rewardBusy = ref(false), drawResourceBusy = ref(false)
 const dailyRewards = ref(null), dailyBusy = ref(false)
 const recordBusy = computed(() => rewardBusy.value || drawResourceBusy.value || dailyBusy.value)
-const subscriptionSource = ref(null), privateSource = ref(null)
-const subscriptionState = ref(null), privateState = ref(null)
+const subscriptionSource = ref(null), privateSource = ref(null), publicActivitySource = ref(null)
+const subscriptionState = ref(null), privateState = ref(null), publicActivityState = ref(null)
 useAccountListUpdates(next => { accounts.value = next })
 const realSummary = ref({ ...EMPTY_SUMMARY })
 const accountLoading = ref(false)
@@ -246,16 +246,27 @@ function onRewardImported(targetAccountId) {
   void loadSummary(++summarySequence, validAccountId.value, accountGame.value)
 }
 const highlightSources = computed(() => [
-  { id: 'subscriptions', label: '订阅活动', state: subscriptionState.value },
-  { id: 'private', label: '私人事项', state: privateState.value }
-].map(({ state, ...source }) => ({ ...source, ...(state?.context === highlightContext.value ? state : { items: [], loading: true, error: '' }) })))
-const highlights = computed(() => aggregateTodayHighlights({
-  subscriptions: highlightSources.value[0].items,
-  privateItems: highlightSources.value[1].items,
-  now: subscriptionState.value?.context === highlightContext.value ? subscriptionState.value.now : Date.now(),
-  game: accountGame.value
-}))
-function retryHighlights(source) { if (source === 'subscriptions') subscriptionSource.value?.reload(); else privateSource.value?.reload() }
+  { id: 'subscriptions', label: '订阅活动', state: subscriptionState.value, current: subscriptionState.value?.context === highlightContext.value },
+  { id: 'private', label: '私人事项', state: privateState.value, current: privateState.value?.context === highlightContext.value },
+  { id: 'public', label: '游戏活动', state: publicActivityState.value, current: publicActivityState.value?.game === calendarGame.value }
+].map(({ state, current, ...source }) => ({ ...source, ...(current ? state : { items: [], loading: true, error: '' }) })))
+const highlights = computed(() => {
+  const [subscriptions, privateItems, publicActivities] = highlightSources.value
+  // Wait for a subscription snapshot before treating public activities as unsubscribed.
+  const canDeduplicate = subscriptions.items.length || (!subscriptions.loading && !subscriptions.error)
+  return aggregateTodayHighlights({
+    subscriptions: subscriptions.items,
+    privateItems: privateItems.items,
+    publicActivities: canDeduplicate ? publicActivities.items : [],
+    now: Math.max(subscriptions.now || 0, publicActivities.now || 0) || Date.now(),
+    game: accountGame.value
+  })
+})
+function retryHighlights(source) {
+  if (source === 'subscriptions') subscriptionSource.value?.reload()
+  else if (source === 'private') privateSource.value?.reload()
+  else if (source === 'public') publicActivitySource.value?.reload()
+}
 function focusCustomize() { document.querySelector('.today-customize')?.focus({ preventScroll: true }) }
 const dataReadiness = computed(function () { return getTodayDataReadiness(realSummary.value) })
 const isReturningUser = computed(() => !!validAccountId.value && hasTodayAccountData(realSummary.value))

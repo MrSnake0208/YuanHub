@@ -39,8 +39,10 @@ import { ArrowRight, CalendarDays, ChevronRight, Layers3 } from '@lucide/vue'
 import { listActivityCalendar } from '../../api/activityCalendar.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { addCalendarDays, CALENDAR_CATEGORIES, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, SERVER_TIME_ZONE, serverToday } from '../../data/activityCalendar.js'
+import { activityEndsToday } from '../../data/todayHighlights.js'
 
 const props = defineProps({ visible: { type: Boolean, default: true }, game: { type: String, default: '' } })
+const emit = defineEmits(['highlight-state'])
 const enabled = isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)
 const today = ref(serverToday())
 const now = ref(Date.now())
@@ -48,7 +50,7 @@ const items = ref([]), loading = ref(false), error = ref(false)
 const loaded = ref(false)
 const currentItems = computed(() => items.value.filter(item => !calendarEnded(item, today.value, now.value)))
 const selectedGroup = ref('')
-const endingToday = item => (item.end_at ? serverToday(new Date(item.end_at)) : item.end_date) === today.value && calendarTimeBounds(item).start <= now.value
+const endingToday = item => activityEndsToday(item, today.value, now.value)
 const ongoing = computed(() => currentItems.value.filter(item => calendarTimeBounds(item).start <= now.value)
   .sort((a, b) => calendarTimeBounds(a).end - calendarTimeBounds(b).end || a.id.localeCompare(b.id)))
 const upcoming = computed(() => currentItems.value.filter(item => calendarTimeBounds(item).start > now.value)
@@ -118,6 +120,8 @@ function scheduleCheck() {
 }
 function onVisibilityChange() { if (document.visibilityState === 'visible') checkServerDate() }
 watch(() => props.game, () => { selectedGroup.value = ''; void load() }, { immediate: true, flush: 'sync' })
+watch(() => ({ game: props.game, items: items.value, loading: loading.value, error: error.value, now: now.value }), state => emit('highlight-state', state), { immediate: true })
+defineExpose({ reload: load })
 onMounted(() => {
   if (!enabled) return
   checkServerDate()

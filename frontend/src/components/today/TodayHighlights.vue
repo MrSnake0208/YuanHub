@@ -9,13 +9,13 @@
     </div>
     <ul v-if="items.length" id="today-highlight-list" class="reminder-list">
       <li v-for="entry in visibleItems" :key="entry.id">
-        <router-link :to="entry.to" class="highlight-link" :data-highlight-id="entry.id" :aria-label="`${entry.title}，${entry.label}${entry.pending ? `，还有 ${entry.pending} 条活动待办未完成` : ''}，查看日历详情`">
+        <router-link :to="entry.to" class="highlight-link" :data-highlight-id="entry.id" :aria-label="`${entry.title}，${kindLabels[entry.kind]}，${entry.label}${entry.pending ? `，还有 ${entry.pending} 条活动待办未完成` : ''}，${entry.kind === 'public' ? '查看公开日历详情' : '查看日历详情'}`">
           <span class="highlight-body">
-            <span class="highlight-meta" :class="{ 'is-urgent': entry.today }">{{ entry.kind === 'activity' ? '订阅活动' : '私人事项' }} · {{ entry.label }}</span>
+            <span class="highlight-meta" :class="{ 'is-urgent': entry.today }">{{ kindLabels[entry.kind] }} · {{ entry.label }}</span>
             <strong class="highlight-title">{{ entry.title }}</strong>
             <span v-if="entry.pending" class="highlight-pending">还有 {{ entry.pending }} 条活动待办未完成</span>
           </span>
-          <time :datetime="entry.at" :title="entry.kind === 'activity' ? entry.at === entry.date ? '仅提供日期，当天结束后截止（北京时间）' : '已换算为北京时间' : '事项的开始日或截止日（北京时间）'">{{ highlightDateLabel(entry) }}{{ entry.kind === 'activity' ? '截止' : '' }}</time>
+          <time :datetime="entry.at" :title="entry.kind === 'private' ? '事项的开始日或截止日（北京时间）' : entry.at === entry.date ? '仅提供日期，当天结束后截止（北京时间）' : '已换算为北京时间'">{{ highlightDateLabel(entry) }}{{ entry.kind === 'private' ? '' : '截止' }}</time>
           <ChevronRight :size="16" aria-hidden="true" />
         </router-link>
       </li>
@@ -31,6 +31,7 @@ import { highlightDateLabel } from '../../data/todayHighlights.js'
 
 const props = defineProps({ items: { type: Array, default: () => [] }, sources: { type: Array, default: () => [] } })
 const emit = defineEmits(['retry', 'empty-focus'])
+const kindLabels = { activity: '订阅活动', public: '游戏活动', private: '私人事项' }
 const root = ref(null), more = ref(null), open = ref(true), expanded = ref(false)
 const loading = computed(() => props.sources.some(source => source.loading))
 const errors = computed(() => props.sources.filter(source => source.error))
