@@ -68,6 +68,7 @@ export function detectMobileViewport(windowLike = typeof window !== 'undefined' 
 
 export function detectStandalone(windowLike = typeof window !== 'undefined' ? window : null) {
   if (!windowLike) return false
+  if (import.meta.env?.MODE === 'android') return true
   const displayStandalone = typeof windowLike.matchMedia === 'function'
     ? windowLike.matchMedia('(display-mode: standalone)').matches
     : false

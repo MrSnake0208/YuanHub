@@ -1,5 +1,5 @@
 <template>
-  <VersionUpdateBanner />
+  <VersionUpdateBanner v-if="isWebBuild" />
   <CalendarReminderDialog v-if="isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)" />
   <a class="skip-link" href="#main-content">跳到主要内容</a>
   <Transition name="route-loader">
@@ -20,7 +20,7 @@
   <BackToTop />
   <AccountEventToasts />
   <MobileInstallPrompt
-    v-if="TUTORIALS_ENABLED"
+    v-if="TUTORIALS_ENABLED && isWebBuild"
     :route-loading="routeLoadingState.active"
     :access-pending="betaAccessPending"
   />
@@ -53,6 +53,7 @@ import { readActiveOperatorTab } from '@/utils/operatorTabs.js'
 import { initializeOnboardingTour } from '@/utils/onboardingTour.js'
 import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '@/config/features.js'
 
+const isWebBuild = import.meta.env.MODE !== 'android'
 let stopWatch = null
 let stopEventPrompt = null
 let stopOnboarding = null
