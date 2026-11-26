@@ -2299,7 +2299,8 @@
             class="panel" :class="{ 'is-active': activeTab === 'reserve' }">
             <OperatorReserveTab :key="JSON.stringify([auth.userInfo?.id, accountId, gameFilter])"
               :account-id="accountId" :account-name="currentAccountName" :game="gameFilter"
-              :active="activeTab === 'reserve'" :refresh-key="subjectiveRefreshKey" :read-stock="readReserveStock" />
+              :active="activeTab === 'reserve'" :refresh-key="subjectiveRefreshKey" :read-stock="readReserveStock"
+              @open-planner="openPlannerFromReserve" />
           </div>
         </div>
       </section>
@@ -8850,6 +8851,11 @@ async function openGrowthPlanningPreview() {
     return;
   }
   setTab("tracking");
+}
+
+function openPlannerFromReserve() {
+  setTab("tracking");
+  nextTick(() => document.getElementById("operator-tab-tracking")?.focus({ preventScroll: true }));
 }
 
 function setTab(t) {

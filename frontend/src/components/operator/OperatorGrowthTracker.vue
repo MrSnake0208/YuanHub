@@ -65,6 +65,7 @@
               :current-entries="currentEntries"
               :growth-states="growthStates"
               :account-id="accountId"
+              :game="game"
               :error="planError"
               :disabled="planPickerDisabled"
               @select="selectPlan"
@@ -105,7 +106,21 @@
           </div>
           <div class="growth-card-grid">
               <article v-for="{ row, nextStep, levelSync, eliteSync } in rosterRows" :key="row.id" class="growth-card" :class="{ complete: row.completed }">
-                <div class="growth-card-head"><div class="growth-identity"><OperatorAvatar :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" /><div><h3>{{ row.name || row.id }}</h3><p class="growth-identity-meta"><span v-if="profList(row.prof).length" class="growth-prof-list"><span v-for="prof in profList(row.prof)" :key="prof" class="growth-prof"><img :src="profIcon(prof)" alt="" aria-hidden="true" /><span>{{ prof }}</span></span></span><span v-else class="growth-prof-fallback">未知属性</span><span class="growth-identity-separator" aria-hidden="true">·</span><span>{{ firstSubProf(row) || '未标注职业' }}</span></p></div></div></div>
+                <div class="growth-card-head">
+                  <div class="growth-identity">
+                    <OperatorAvatar :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" />
+                    <div>
+                      <h3>{{ row.name || row.id }}</h3>
+                      <p class="growth-identity-meta">
+                        <span v-if="profList(row.prof).length" class="growth-prof-list"><span v-for="prof in profList(row.prof)" :key="prof" class="growth-prof"><img :src="profIcon(prof)" alt="" aria-hidden="true" /><span>{{ prof }}</span></span></span>
+                        <span v-else class="growth-prof-fallback">未知属性</span>
+                        <span class="growth-identity-separator" aria-hidden="true">·</span>
+                        <span>{{ firstSubProf(row) || '未标注职业' }}</span>
+                        <span v-if="game && row.games?.length && !row.games.includes(game)" class="plan-badge">{{ game }}未上线</span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
                 <div class="growth-overview-progress" :aria-label="row.name + '的养成进度'">
                   <div class="growth-overview-stat">
                     <span class="growth-overview-label">等级</span>
@@ -1037,6 +1052,7 @@ function nextGrowthStep(row, levelSync, eliteSync) {
   const detail = { label: '查看材料', disabled: false }
   if (targetLoading.value || targetError.value) return { ...detail, title: targetLoading.value ? '目标同步中' : '目标未同步', description: '同步目标后查看下一步建议', label: '查看详情', disabled: targetLoading.value }
   if (row.completed) return { ...detail, title: '已达养成目标', description: '可调整目标，继续追踪养成', label: '调整目标' }
+  if (!currentMap.value[row.id]) return { ...detail, title: '未拥有', description: '招募所需心纸未计入' }
   if (!row.owned) return { ...detail, title: '当前养成待录入', description: '请先录入实际进度，再核对材料', label: '查看详情' }
   if (loading.value || !inventoryReady.value || error.value) return { ...detail, title: loading.value ? '库存同步中' : '库存未同步', description: '同步库存后核对养成材料', label: '查看详情', disabled: loading.value }
   const target = targetFor(row)
@@ -2371,6 +2387,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .growth-identity :deep(.operator-avatar img) { border-radius: 7px; }
 .growth-identity h3 { color: var(--ink); }
 .growth-identity p { color: var(--planner-muted); }
+.growth-identity-meta .plan-badge { min-height: 17px; padding: 1px 5px; white-space: normal; }
 .growth-percent { color: var(--planner-deep); }
 .growth-card.complete .growth-percent { color: var(--theme-accent-text, #b88507); }
 .growth-progress-label { color: var(--planner-muted); }
