@@ -1,6 +1,6 @@
 <template>
   <div class="reward-workspace" :class="{ 'compact-daily': compactDaily, 'home-daily': homeDaily }">
-    <form v-if="compactDaily" class="daily-quick" :class="{ 'is-all-recorded': allDailyRecorded, 'is-recorded-expanded': recordedExpanded }" aria-label="今日奖励" @submit.prevent="submitDaily">
+    <form v-if="compactDaily" class="daily-quick" :class="{ 'is-all-recorded': allDailyRecorded, 'is-recorded-expanded': recordedExpanded, 'has-daily-selection': manual.presets.length && !result }" aria-label="今日奖励" @submit.prevent="submitDaily">
       <div class="daily-quick-heading">
         <strong>今日奖励</strong><time v-if="!homeDaily || dailyDate !== serverToday()" :datetime="dailyDate" title="北京时间 05:00 换日">{{ Number(dailyDate.slice(5, 7)) }}月{{ Number(dailyDate.slice(8, 10)) }}日</time>
         <span v-if="homeDaily && recordedCount > 0 && !dailyLoading && !dailyStatusError" class="daily-recorded-status">
@@ -19,7 +19,8 @@
           <label>
             <input type="checkbox" :checked="manual.presets.some(entry => entry.id === preset.id) || !homeDaily && dailyRecorded.has(preset.id)" :disabled="preset.count === 0 && !manual.presets.some(entry => entry.id === preset.id) || dailyRecorded.has(preset.id) || preset.id === 'monthly-card' && !monthlyReady && !mailboxMonthlyCoins || preset.id === 'daily-zhuyu' && !dailyZhuyuReady && !unconfirmedZhuyu" @change="toggleQuickPreset(preset)" />
             <img :src="iconSrc({ id: preset.itemId, entity_type: 'item' })" alt="" width="28" height="28" />
-            <span><b>{{ preset.channel }}</b><small>{{ dailyRecorded.has(preset.id) ? '已记录' : preset.count ? `+${preset.count} ${preset.itemName}` : '未启用' }}</small></span>
+            <span v-if="isPhone && !homeDaily" class="daily-checkmark" aria-hidden="true"><Check :size="10" :stroke-width="3" /></span>
+            <span class="daily-option-text"><b>{{ preset.channel }}</b><small v-if="isPhone && !homeDaily && preset.id === 'monthly-card' && mailboxMonthlyCoins && !dailyRecorded.has(preset.id) && manual.presets.some(entry => entry.id === preset.id)" class="daily-mailbox-deduction">扣当天邮件</small><small v-else>{{ dailyRecorded.has(preset.id) ? '已记录' : preset.count ? `+${preset.count} ${preset.itemName}` : '未启用' }}</small></span>
           </label>
           <template v-if="preset.id === 'monthly-card' && mailboxMonthlyCoins">
             <router-link v-if="homeDaily" class="quick-edit" to="/inventory" aria-label="到库存调整月卡奖励数量"><Pencil :size="14" aria-hidden="true" /></router-link>
@@ -29,7 +30,8 @@
         </div>
       </fieldset>
       <div class="daily-quick-actions">
-        <button class="primary-button" type="submit" :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading || !entities.length || !manual.presets.length || !!result || unconfirmedZhuyu">{{ busy ? '记录中…' : homeDaily && !result ? (manual.presets.length ? `记录所选（${manual.presets.length}）` : '勾选后记录') : '记录所选' }}</button>
+        <button v-if="isPhone && !homeDaily && manual.presets.length && !result" type="button" class="daily-clear text-button" :disabled="disabled || locked" @click="clearDailySelection">清空</button>
+        <button class="primary-button" type="submit" :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading || !entities.length || !manual.presets.length || !!result || unconfirmedZhuyu">{{ busy ? '记录中…' : (homeDaily || isPhone) && !result ? (manual.presets.length ? `记录所选（${manual.presets.length}）` : '勾选后记录') : '记录所选' }}</button>
         <router-link v-if="homeDaily" class="quick-inventory text-button" to="/inventory">前往库存<ArrowRight :size="13" aria-hidden="true" /></router-link>
         <button v-else type="button" class="quick-history text-button" :disabled="disabled || locked" @click="openQuickHistory">补记历史</button>
         <details v-if="!homeDaily" class="quick-rules shortcut-note">
@@ -909,6 +911,11 @@ function toggleQuickPreset(preset) {
   const purpose = manual.value.whiteCoinPurpose || 'income'
   selectDailyPreset(preset)
   manual.value.whiteCoinPurpose = purpose
+}
+function clearDailySelection() {
+  manual.value.presets = []
+  dailyZhuyuSelectionNote.value = ''
+  clearPreview()
 }
 async function submitQuick() {
   if (locked.value || props.disabled || result.value) return

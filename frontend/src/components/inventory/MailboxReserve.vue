@@ -3,9 +3,17 @@
     <div class="mail-quick" :class="{ 'is-empty': loaded && !mailCount && !pendingClaim }">
       <Mail :size="22" class="mail-quick-icon" aria-hidden="true" />
       <strong>待领<span class="mail-word">邮件</span> <b>{{ loaded ? mailCount : '—' }}</b> 封</strong>
-      <span v-if="loaded && scheduleSummary" class="mail-summary">{{ scheduleSummary }}</span>
-      <span v-if="loaded && mailCount" class="mail-summary">{{ storedTotals.coins.toLocaleString() }} 白金币 · {{ storedTotals.tickets.toLocaleString() }} 符传</span>
-      <div class="mail-quick-actions"><button v-if="loaded && mailCount || pendingClaim" type="button" class="btn ghost" :disabled="disabled || busy || conflict" @click="pendingClaim ? panel = 'claim' : openPanel('claim')">{{ pendingClaim ? '确认领取结果' : '记录领取' }}</button><button type="button" :class="loaded && mailCount || pendingClaim ? 'mail-manage' : 'btn ghost'" aria-label="管理邮件储备（录入／调整储备）" :disabled="disabled || locked || !loaded || conflict" @click="openPanel('manage')">管理</button></div>
+      <span v-if="loaded && scheduleSummary" class="mail-summary mail-schedule-summary">{{ scheduleSummary }}</span>
+      <span v-if="loaded && (mailCount || scheduleDays === 0)" class="mail-summary mail-quick-totals" :hidden="!mailCount">
+        <template v-if="mailCount"><span>{{ storedTotals.coins.toLocaleString() }} 白金币</span><span class="mail-totals-separator"> · </span><span>{{ storedTotals.tickets.toLocaleString() }} 符传</span></template>
+        <span v-if="scheduleDays === 0" class="mail-schedule-expired" hidden>月卡已到期</span>
+      </span>
+      <div class="mail-quick-actions">
+        <button v-if="loaded && mailCount || pendingClaim" type="button" class="btn ghost" :aria-label="pendingClaim ? undefined : '记录邮件领取'" :disabled="disabled || busy || conflict" @click="pendingClaim ? panel = 'claim' : openPanel('claim')">
+          <template v-if="pendingClaim">确认领取结果</template><span v-else>记录<span class="mail-claim-suffix">领取</span></span>
+        </button>
+        <button type="button" :class="loaded && mailCount || pendingClaim ? 'mail-manage' : 'btn ghost'" aria-label="管理邮件储备（录入／调整储备）" :disabled="disabled || locked || !loaded || conflict" @click="openPanel('manage')">管理</button>
+      </div>
     </div>
     <p v-if="error && !panel" class="mail-feedback" role="alert">{{ error }}</p>
     <button v-if="!loaded && !loading || conflict" type="button" class="mail-manage" :disabled="locked || disabled" @click="reload">重新读取</button>
@@ -184,13 +192,13 @@ const scheduleError = computed(() => {
 })
 const valid = computed(() => amountsValid.value && !scheduleIncomplete.value && !scheduleError.value)
 const saveHint = computed(() => props.disabled ? '当前账号暂不可编辑。' : conflict.value ? '数据已变化，请重新读取后再修改。' : !amountsValid.value ? '封数及每封奖励须为 0 至 1000000 的整数，请展开调整修正。' : scheduleError.value)
-const scheduleSummary = computed(() => {
+const scheduleDays = computed(() => {
   const dates = [stored.value.white_coin_schedule, stored.value.fu_chuan_schedule].filter(Boolean).map(value => value.end_date)
-  if (!dates.length) return ''
+  if (!dates.length) return null
   const end = dates.sort().at(-1)
-  const days = Math.max(0, Math.round((Date.parse(end) - Date.parse(today.value)) / 86400000))
-  return days ? `月卡自动累计 · 最长剩余 ${days} 天` : '月卡自动累计已到期'
+  return Math.max(0, Math.round((Date.parse(end) - Date.parse(today.value)) / 86400000)) || 0
 })
+const scheduleSummary = computed(() => scheduleDays.value === null ? '' : scheduleDays.value ? `月卡自动累计 · 最长剩余 ${scheduleDays.value} 天` : '月卡自动累计已到期')
 watch(() => draft.value.white_coin_schedule, value => {
   if (value && !draft.value.white_coin_mails.length) draft.value.white_coin_mails.push({ count: 0, coins_per_mail: value.coins_per_mail })
 })
