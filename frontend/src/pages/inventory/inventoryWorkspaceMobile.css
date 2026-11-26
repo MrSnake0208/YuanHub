@@ -2278,6 +2278,9 @@
 .inventory-quickbar { display: grid; gap: 12px; margin: 4px 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .inventory-quickbar > * { min-width: 0; }
 .inventory-quickbar > .mailbox-container { padding-top: 10px; border-top: 1px solid var(--line); }
+@media (max-width: 767px) {
+  .inventory-quickbar { gap: 8px; padding: 10px 14px 12px; border-radius: 14px; }
+}
 #inventory-panel-manifest { margin-top: 0; padding: 12px 10px; border: 1px solid var(--line); border-radius: 0 0 12px 12px; background: var(--surface); }
 .manifest-toolbar { position: static; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .manifest-toolbar .manifest-type-switch { position: static; display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: start; gap: 0; width: auto; max-width: 100%; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: transparent; }

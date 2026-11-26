@@ -398,20 +398,170 @@ fieldset:disabled .tile-count-editor { opacity: .45; }
 .daily-mailbox-note { grid-column: 1 / -1; min-width: 0; margin: 0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .quick-feedback { min-width: 0; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 
-.reward-workspace.compact-daily:not(.home-daily) .daily-recorded-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-left: auto; padding: 4px 0; font-size: 12px; white-space: nowrap; }
-.reward-workspace.compact-daily:not(.home-daily) .daily-quick > fieldset { gap: 2px; }
-.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option,
-.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option:last-child { padding: 2px 6px; border-bottom: 0; border-radius: 8px; }
-.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option > label { min-height: 36px; }
-.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option img { width: 28px; height: 28px; }
-.reward-workspace.compact-daily:not(.home-daily) .quick-edit { width: 40px; min-height: 36px; }
-.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option.recorded .quick-edit,
-.reward-workspace.compact-daily:not(.home-daily) .daily-quick:not(.is-recorded-expanded):has(.daily-recorded-toggle) .daily-quick-option.recorded,
-.reward-workspace.compact-daily:not(.home-daily) .is-all-recorded:not(.is-recorded-expanded) > :is(fieldset, .daily-quick-actions, .daily-mailbox-note),
-.reward-workspace.compact-daily:not(.home-daily) .is-all-recorded .daily-quick-actions > .primary-button,
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-heading {
+  grid-area: 1 / 1;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-height: var(--control-h-sm);
+  margin-right: 8px;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-heading time {
+  color: var(--ink-60);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-recorded-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-recorded-toggle > svg { flex: none; }
+.reward-workspace.compact-daily:not(.home-daily) .is-all-recorded .daily-quick-heading { gap: 4px; }
+
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-actions { display: contents; }
+.reward-workspace.compact-daily:not(.home-daily) :is(.quick-history, .daily-clear, .quick-rules > summary, .daily-recorded-toggle) {
+  position: relative;
+  min-height: var(--control-h-sm);
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--ink-60);
+  white-space: nowrap;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+.reward-workspace.compact-daily:not(.home-daily) :is(.quick-history, .daily-clear, .daily-recorded-toggle):not(:disabled):is(:hover, :active) {
+  background: transparent;
+  color: var(--ink-60);
+  text-decoration: none;
+}
+.reward-workspace.compact-daily:not(.home-daily) .quick-history {
+  grid-area: 1 / 2 / 2 / 4;
+  justify-self: end;
+  margin-right: calc(4em + 14px);
+}
+.reward-workspace.compact-daily:not(.home-daily) .quick-rules { grid-area: 2 / 1 / 3 / -1; }
+.reward-workspace.compact-daily:not(.home-daily) .quick-rules > summary { position: absolute; top: 0; right: 0; }
+.reward-workspace.compact-daily:not(.home-daily) .quick-rules-content { margin-top: 8px; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-clear { grid-area: 1 / 2; margin-right: 10px; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-actions > .primary-button {
+  grid-area: 1 / 3;
+  position: relative;
+  min-height: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+.reward-workspace.compact-daily:not(.home-daily) :is(.quick-history, .daily-clear, .quick-rules > summary, .daily-recorded-toggle, .daily-quick-actions > .primary-button)::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+.reward-workspace.compact-daily:not(.home-daily) .is-all-recorded .quick-history { margin-right: 0; }
+
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick > fieldset {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  -webkit-tap-highlight-color: transparent;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option > label {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding: 7px 8px;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option img { width: 28px; height: 28px; border-radius: 50%; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option .daily-option-text { display: grid; gap: 3px; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-option-text > :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-option-text > b { font-size: 13px; line-height: 1.3; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-option-text > small { font-size: 11.5px; line-height: 1.3; color: var(--ink-60); }
+.reward-workspace.compact-daily:not(.home-daily) .daily-option-text > .daily-mailbox-deduction { color: var(--accent-strong); }
+
+/* 贴齐 28px 图标的右下角，原生 input 仍负责焦点和勾选。 */
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option :is(input, .daily-checkmark) {
+  position: absolute;
+  top: 23px;
+  left: 26px;
+  width: 15px;
+  height: 15px;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option input { opacity: 0; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option .daily-checkmark {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--ink-35);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 2px var(--surface);
+  color: var(--on-strong);
+  pointer-events: none;
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-checkmark > svg { visibility: hidden; }
+.reward-workspace.compact-daily:not(.home-daily) input:checked ~ .daily-checkmark > svg { visibility: visible; }
+.reward-workspace.compact-daily:not(.home-daily) input:focus-visible ~ .daily-checkmark { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option:not(.recorded):has(input:checked) {
+  border-color: var(--tea);
+  box-shadow: inset 0 0 0 .5px var(--tea);
+  background: var(--cream);
+}
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option:not(.recorded) input:checked ~ .daily-checkmark { border-color: var(--tea); background: var(--tea); }
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option.recorded { border-style: dashed; background: transparent; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick-option.recorded > label { cursor: default; }
+.reward-workspace.compact-daily:not(.home-daily) .recorded .daily-option-text > :is(b, small) { color: var(--ink-35); }
+.reward-workspace.compact-daily:not(.home-daily) .recorded :is(img, .daily-checkmark) { opacity: .55; }
+.reward-workspace.compact-daily:not(.home-daily) .recorded .daily-checkmark { border-color: var(--ink-35); background: var(--ink-35); }
+.reward-workspace.compact-daily:not(.home-daily) .quick-edit {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: var(--ink-35);
+  -webkit-tap-highlight-color: transparent;
+}
+.reward-workspace.compact-daily:not(.home-daily) .quick-edit::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 36px;
+  height: 36px;
+}
+.reward-workspace.compact-daily:not(.home-daily) .quick-feedback { grid-column: 1 / -1; margin-top: 8px; }
+.reward-workspace.compact-daily:not(.home-daily) .daily-mailbox-note,
+.reward-workspace.compact-daily:not(.home-daily) .recorded .quick-edit,
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick:not(.is-all-recorded) .daily-recorded-toggle,
+.reward-workspace.compact-daily:not(.home-daily) .daily-quick:not(.has-daily-selection) .daily-quick-actions > .primary-button,
+.reward-workspace.compact-daily:not(.home-daily) .has-daily-selection :is(.quick-history, .quick-rules > summary),
+.reward-workspace.compact-daily:not(.home-daily) .is-all-recorded .quick-rules,
+.reward-workspace.compact-daily:not(.home-daily) .is-all-recorded:not(.is-recorded-expanded) > fieldset,
 .reward-workspace.compact-daily:not(.home-daily) .is-all-recorded .daily-quick-result > button,
 .reward-workspace.compact-daily:not(.home-daily) .is-all-recorded .daily-quick-result.is-accepted { display: none; }
-
 
   .home-daily { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   .home-daily .daily-quick { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
