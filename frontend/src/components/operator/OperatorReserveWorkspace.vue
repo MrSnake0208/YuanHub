@@ -4,6 +4,7 @@
     <p v-if="error && !loaded" class="reserve-error" role="alert">{{ error }}</p>
     <button v-if="!loaded && !loading" type="button" @click="load">重新读取方案</button>
     <template v-if="loaded">
+      <p class="reserve-hint">已确定要养的密探（含尚未上线的）可加入<button type="button" class="reserve-planner-link" @click="emit('open-planner')">养成规划</button>并生成日程。储备方案适合还没确定要养谁时估算材料。</p>
       <p v-if="workspace.read_only" role="status">这是「{{ workspace.game_snapshot }}」的旧方案，仅可查看。请新建对应游戏账号继续编辑。</p>
       <form novalidate @submit.prevent="save()">
         <div v-if="errors.length" ref="errorSummary" class="reserve-error reserve-error-summary" role="alert" tabindex="-1" aria-label="请检查储备方案">
@@ -97,6 +98,7 @@
               </section>
               <section class="reserve-totals" :aria-labelledby="prefix + '-totals'">
                 <header class="reserve-section-heading"><h4 :id="prefix + '-totals'"><Layers :size="20" aria-hidden="true" />刷取规划</h4></header>
+                <p class="reserve-hint">缺口按全部库存计算，未扣除养成清单占用。</p>
                 <template v-if="calculation">
                   <ul v-if="calculation.unsupportedReasons.length" class="reserve-calculation-notes" aria-live="polite"><li v-for="(item, index) in calculation.unsupportedReasons" :key="index">{{ unsupportedMessage(item) }}</li></ul>
                   <template v-if="trainingPlan">
@@ -227,7 +229,7 @@ const planPickerRow = ref(null)
 
 const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, required: true }, stock: { type: Object, default: null }, trainingLevels: { type: Object, default: null },
   dailyLimit: { type: Number, default: TRAINING_DAILY_LIMIT } })
-const emit = defineEmits(['plan-count'])
+const emit = defineEmits(['plan-count', 'open-planner'])
 const prefix = 'reserve-' + useId()
 const workspace = ref(null), loaded = ref(false), loading = ref(false), saving = ref(false)
 const error = ref(''), notice = ref(''), errors = ref([]), errorSummary = ref(null), baseline = ref('')
@@ -415,6 +417,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-save { min-width: 0; gap: 8px 12px; font-size: 13px; }
 .reserve-save > span, .reserve-hint, .reserve-section-heading > span { color: var(--ink-60); }
 .reserve-workspace .reserve-hint { font-size: 13px; }
+.reserve-planner-link { padding: 2px 4px; border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .reserve-save .reserve-dirty { color: var(--theme-accent-text, var(--accent-strong)); }
 .reserve-management { padding-bottom: 4px; }
 .reserve-workspace .reserve-plan-note { margin: 0 0 12px; }

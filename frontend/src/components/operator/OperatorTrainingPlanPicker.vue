@@ -94,6 +94,7 @@
                 <span class="plan-candidate-label profession">{{ professionLabel(entry) }}</span>
                 <span class="plan-candidate-label status" :class="'is-' + growthStatus(entry)">{{ growthStatusLabel(entry) }}</span>
               </span>
+              <span v-if="game && entry.games?.length && !entry.games.includes(game)" class="plan-candidate-label plan-candidate-release">{{ game }}未上线</span>
             </span>
             <Check v-if="selected.has(entry.id)" class="plan-selected-check" :size="12" aria-hidden="true" />
           </label>
@@ -130,7 +131,7 @@ import { compareOperatorIdDesc } from '../../utils/operatorAdmin.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 
 const { isCompactNav, isPhone } = useViewportTier()
-const props = defineProps({ externalActions: { type: Boolean, default: false }, plans: { type: Array, default: () => [] }, activePlan: { type: Object, default: null }, memberIds: { type: Object, default: () => new Set() }, favoriteIds: { type: Object, default: () => new Set() }, catalogEntries: { type: Array, default: () => [] }, currentEntries: { type: Array, default: () => [] }, growthStates: { type: Object, default: () => ({}) }, accountId: String, disabled: Boolean, error: String })
+const props = defineProps({ externalActions: { type: Boolean, default: false }, plans: { type: Array, default: () => [] }, activePlan: { type: Object, default: null }, memberIds: { type: Object, default: () => new Set() }, favoriteIds: { type: Object, default: () => new Set() }, catalogEntries: { type: Array, default: () => [] }, currentEntries: { type: Array, default: () => [] }, growthStates: { type: Object, default: () => ({}) }, accountId: String, game: String, disabled: Boolean, error: String })
 const emit = defineEmits(['select', 'save', 'remove'])
 const dialog = ref(null)
 const dialogTitle = ref(null)
@@ -423,6 +424,7 @@ button:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-ac
 .plan-candidate-prof { filter: drop-shadow(0 1px 1px rgba(73,59,44,.22)); }
 .plan-candidate-favorite { color: var(--theme-accent-text, var(--accent)); }
 .plan-candidate-label { border: 1px solid var(--line); border-radius: 999px; color: var(--ink-60); }
+.plan-candidate-label.plan-candidate-release { height: auto; min-height: 17px; margin-top: 3px; padding: 2px 4px; font-size: 10px; line-height: 1.2; white-space: normal; }
 .plan-candidate-label.profession { background: var(--paper); }
 .plan-candidate-label.status.is-growing { border-color: var(--theme-success-line, rgba(111,159,118,.45)); background: var(--theme-success-bg, #bfdcc0); color: var(--theme-success-text, #315f38); }
 .plan-candidate-label.status.is-graduated { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: color-mix(in srgb, var(--yellow) 35%, var(--surface)); color: var(--theme-accent-text, var(--accent-strong)); }

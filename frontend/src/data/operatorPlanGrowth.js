@@ -50,8 +50,11 @@ export function sharedPlanCalculations(catalog, currentById, selectedIds, target
     const job = ['风', '火'].includes(prof) ? 'fh' : ['水', '地'].includes(prof) ? 'ds' : 'yy'
     forms.forEach((entry, index) => {
       const ownsCost = entry.id === owner.id && Boolean(base)
-      const star = Number(currentById[entry.id]?.starLevel) || 0
-      const huaji = operatorHuaji({ ...entry, ...currentById[entry.id] })
+      const currentForm = currentById[entry.id]
+      const star = Number(currentForm?.starLevel) || 0
+      const huaji = currentForm
+        ? operatorHuaji({ ...entry, ...currentForm })
+        : { owned: false, stage: 0, awakened: null }
       const desired = targets[index].huaji
       const unknownStage = huaji.stage == null || desired?.stage == null
       const awakeningUnsupported = desired?.awakened === true && huaji.awakened !== true

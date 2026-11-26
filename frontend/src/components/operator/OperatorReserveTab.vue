@@ -11,7 +11,7 @@
         :loading="stockLoading" :error="stockError" @refresh="loadInventory" @show-plans="showPlans" />
       <OperatorReserveWorkspace v-show="view === 'plans'" id="reserve-plans-view"
         :account-id="accountId" :game="game" :stock="stock" :training-levels="trainingLevels" :daily-limit="dailyLimit"
-        @plan-count="selectDefaultView" />
+        @plan-count="selectDefaultView" @open-planner="emit('open-planner')" />
     </template>
   </div>
 </template>
@@ -35,6 +35,7 @@ const props = defineProps({
   refreshKey: { type: Number, default: 0 },
   readStock: { type: Function, required: true }
 })
+const emit = defineEmits(['open-planner'])
 
 const visited = ref(false)
 const view = ref(null)
