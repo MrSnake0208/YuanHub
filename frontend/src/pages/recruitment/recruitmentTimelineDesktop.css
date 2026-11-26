@@ -5,31 +5,30 @@
 .banner-content{display:grid;gap:12px;min-width:0}
 .pool-up-row .pool-up-avatar{width:36px;height:36px}
 .pool-up-count{min-width:0;font:700 15px/1.4 var(--font-d);font-variant-numeric:tabular-nums}
-.banner-content .banner-metrics{display:grid;min-width:0;width:fit-content;max-width:100%;grid-template-columns:repeat(4,minmax(0,max-content));gap:4px 20px;padding:8px 12px}
+.banner-content .banner-metrics{display:grid;min-width:0;width:100%;max-width:100%;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 20px;padding:8px 12px}
 .banner-content .banner-metrics>span{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
 .banner-metrics .metric-label{font-size:11px;color:var(--ink-60)}
-.banner-metrics .metric-value{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 3px;min-width:0}
+.banner-metrics .metric-value{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 3px;min-width:0;white-space:nowrap}
 .banner-content .banner-metrics b{min-width:0;font:700 17px/1.4 var(--font-d);font-variant-numeric:tabular-nums}
 .banner-content .banner-metrics b.is-unknown{font-size:13px;font-weight:400;color:var(--ink-60)}
 .banner-content .banner-metrics small{font-size:11px;font-weight:500;color:var(--ink-60)}
 @container (max-width:360px){
-  .banner-content .banner-metrics{grid-template-columns:repeat(2,minmax(0,max-content))}
+  .banner-content .banner-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@container (min-width:520px){
+@container (min-width:650px){
   .banner-summary:not(.has-many-up){display:flex;align-items:center;gap:16px}
   .banner-summary:not(.has-many-up):has(> .pool-up-row, > .pool-type-label)::before{
-    content:'';order:1;flex:none;align-self:stretch;margin-block:6px;border-inline-start:1px solid var(--line)
+    content:'';order:1;flex:none;align-self:stretch;margin-block:6px;margin-left:auto;border-inline-start:1px solid var(--line)
   }
-  .banner-summary:not(.has-many-up) .pool-up-item{flex:none;white-space:nowrap}
+  .banner-summary:not(.has-many-up) .pool-up-row{flex:1 0 0;flex-wrap:nowrap}
+  .banner-summary:not(.has-many-up) .pool-up-item{min-width:0;white-space:nowrap}
+  .banner-summary:not(.has-many-up) .pool-up-avatar{flex:none}
   .banner-summary:not(.has-many-up) :is(.pool-up-name,.pool-up-count){overflow:hidden;text-overflow:ellipsis}
-  .banner-summary:not(.has-many-up) .pool-up-name{min-width:3em}
   .banner-summary:not(.has-many-up) .pool-up-count{min-width:calc(2ch + .65em)}
-  .banner-summary:not(.has-many-up) > :is(.banner-metrics,.pool-empty){order:2}
-  .banner-summary:not(.has-many-up) .banner-metrics{
-    flex:1 0 min-content;min-width:0;width:auto;max-width:680px;
-    grid-template-columns:repeat(4,minmax(max-content,1fr));column-gap:16px
-  }
-  .banner-summary:not(.has-many-up) .metric-value{max-width:15cqw}
+  .banner-summary:not(.has-many-up) > :is(.banner-metrics,.pool-empty){order:2;flex:none;width:340px}
+  .banner-summary:not(.has-many-up) > :only-child{margin-left:auto}
+  .banner-summary:not(.has-many-up) .pool-empty{padding-inline:12px}
+  .banner-summary:not(.has-many-up) .banner-metrics{column-gap:12px}
   .banner-summary:not(.has-many-up) .banner-metrics b:not(.is-unknown){font-size:16px}
 }
 .pool-group{container:pool-banner / inline-size}
