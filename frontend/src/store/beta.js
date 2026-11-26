@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import * as api from '../api/beta.js'
 import { betaAccessError } from '../utils/betaAccess.js'
 
+const STATUS_TTL_MS = 180_000
 const PERSONAL_RATE_LIMIT_COOLDOWN_MS = 65_000
 const isTemporaryError = error => !error.status || error.status === 408 || error.status >= 500
 
@@ -51,11 +52,11 @@ export function createBetaStore(client = api, now = () => Date.now()) {
       state.personalError = error
       state.personalRefreshError = ''
     },
-    async loadPublic({ force = false } = {}) {
+    async loadPublic({ force = false, silent = false } = {}) {
       if (publicRequest) return publicRequest
-      if (!force && state.campaign && !state.publicError && now() - publicAt < 15000) return state.campaign
+      if (!force && state.campaign && !state.publicError && now() - publicAt < STATUS_TTL_MS) return state.campaign
       const revision = ++publicRevision
-      state.publicLoading = true
+      state.publicLoading = !silent
       state.publicRefreshError = ''
       const pending = client.getBetaStatus().then(data => {
         if (revision === publicRevision) {
@@ -74,14 +75,14 @@ export function createBetaStore(client = api, now = () => Date.now()) {
       publicRequest = pending
       return pending
     },
-    async loadMe({ force = false } = {}) {
+    async loadMe({ force = false, silent = false } = {}) {
       if (!state.userId) return null
       if (meRequest) return meRequest
       if (meRateLimitedUntil > now()) return state.mine
-      if (!force && state.mine && !state.personalError && now() - meAt < 15000) return state.mine
+      if (!force && state.mine && !state.personalError && now() - meAt < STATUS_TTL_MS) return state.mine
       const owner = state.userId
       const revision = generation
-      state.personalLoading = true
+      state.personalLoading = !silent
       state.personalRefreshError = ''
       const pending = client.getBetaMe().then(data => {
         if (owner === state.userId && revision === generation) {
@@ -116,8 +117,8 @@ export function createBetaStore(client = api, now = () => Date.now()) {
       meRequest = pending
       return pending
     },
-    async refresh({ force = false } = {}) {
-      return state.userId ? state.loadMe({ force }) : state.loadPublic({ force })
+    async refresh(options = {}) {
+      return state.userId ? state.loadMe(options) : state.loadPublic(options)
     },
     async requireAccess() {
       if (!state.personalLoaded || !state.mine || state.personalError) await state.loadMe()
@@ -203,7 +204,7 @@ export function createBetaStore(client = api, now = () => Date.now()) {
     }
   })
   function refreshVisible() {
-    if (typeof document === 'undefined' || document.visibilityState === 'visible') void state.refresh()
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') void state.refresh({ force: true, silent: true })
   }
   function armDeadline() {
     clearTimeout(deadlineTimer)

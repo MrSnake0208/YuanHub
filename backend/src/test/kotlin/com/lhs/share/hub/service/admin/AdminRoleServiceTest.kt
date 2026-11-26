@@ -89,6 +89,7 @@ class AdminRoleServiceTest {
     }
 
     private fun allowRoleManagement() {
+        every { authorizationService.invalidateRoles(any()) } returns Unit
         every { authorizationService.requirePermission("root", AdminPermission.ADMIN_ROLE_MANAGE) } returns Unit
     }
 

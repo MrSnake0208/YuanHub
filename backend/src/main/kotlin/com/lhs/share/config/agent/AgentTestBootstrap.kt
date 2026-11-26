@@ -73,6 +73,7 @@ class AgentTestBootstrap(
             if (binding == null && expectedRoles.isNotEmpty()) {
                 val now = Instant.now()
                 roles.save(AdminRoleBinding(userId, expectedRoles, "agent-bootstrap", now, "agent-bootstrap", now))
+                authorization.invalidateRoles(userId)
             }
             check(authorization.rolesFor(userId) == expectedRoles) { "Agent roles changed; refusing to overwrite permissions" }
             if (role == "user") {

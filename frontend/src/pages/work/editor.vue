@@ -153,11 +153,12 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { ArrowLeft } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { createWork, deleteWork, getOwnedWork, previewWorkCompatibility, publishWork, unpublishWork, updateWork } from '@/api/work.js'
-import { listLevelCatalog } from '@/api/level.js'
+import { listLevelCatalog, normalizeLevelCatalog } from '@/api/level.js'
 import IslandSidebar from '@/components/IslandSidebar.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import WorkCompatibilityResult from '@/components/work/WorkCompatibilityResult.vue'
@@ -221,9 +222,13 @@ async function load() {
   finally { loading.value = false }
 }
 
+const beginLevels = useCatalogUpdates('level', (data, refreshed) => {
+  levels.value = (refreshed ? normalizeLevelCatalog(data) : data).levels
+})
 async function loadLevels() {
+  const acceptLevels = beginLevels()
   levelLoadError.value = false
-  try { levels.value = (await listLevelCatalog()).levels }
+  try { acceptLevels(await listLevelCatalog()) }
   catch (_) { levels.value = []; levelLoadError.value = true }
 }
 

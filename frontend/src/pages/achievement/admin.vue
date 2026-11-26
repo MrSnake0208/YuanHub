@@ -205,6 +205,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { getOperatorCatalog } from '../../api/operator.js'
 import { downloadJson } from '../../utils/downloadFile.js'
 import AchievementSettingsImport from './AchievementSettingsImport.vue'
@@ -337,13 +338,16 @@ async function run(action, message = '') {
     return null
   } finally { if (turn === generation) busy.value = false }
 }
+const beginOperators = useCatalogUpdates('operator', value => { operators.value = value.operators })
 async function load() {
+  if (!permitted.value || busy.value) return
+  const acceptOperators = beginOperators(() => permitted.value)
   const result = await run(async (game, user) => {
     const [catalog, operatorCatalog] = await Promise.all([getAchievementCatalogAdmin(game, user), getOperatorCatalog()])
     return { catalog, operators: operatorCatalog.operators }
   })
   if (result) {
-    operators.value = result.operators
+    acceptOperators({ operators: result.operators })
     accept(result.catalog)
     if (typeof route.query.entry === 'string' && result.catalog.draft.entries.some(e => e.achievement_id === route.query.entry)) await selectEntry(route.query.entry)
   }

@@ -1,5 +1,6 @@
 package com.lhs.share.hub.service.beta
 
+import com.lhs.share.config.LocalReadCache
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.beta.BetaAdminResponse
 import com.lhs.share.hub.controller.beta.BetaJoinRequest
@@ -40,6 +41,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Instant
+import java.util.Optional
 
 /** One campaign document serializes every mutation; no Redis quota or process-local lock. */
 @Service
@@ -55,7 +57,12 @@ class BetaService(
     @param:Value("\${share.beta.local-test-mode:false}") val localTestMode: Boolean = false,
     /** Operator-facing system safety limit, not a per-campaign product ceiling. */
     @param:Value("\${share.beta.capacity-hard-limit:100000}") val capacityHardLimit: Int = 100_000,
+    @param:Value("\${share.perf.beta-cache-ttl-seconds:30}") ttlSeconds: Long = 0,
 ) {
+    private val campaigns = LocalReadCache<String, BetaCampaign>(ttlSeconds, 1)
+
+    // Each service is bound to exactly one campaignId.
+    private val enrollments = LocalReadCache<String, Optional<BetaEnrollment>>(ttlSeconds, 10_000)
     private val log = KotlinLogging.logger { }
 
     init {
@@ -69,11 +76,18 @@ class BetaService(
     @Volatile private var lastMaintenanceError: String? = null
 
     private fun current(): BetaCampaign? = mongo.findById(campaignId, BetaCampaign::class.java)
-    private fun campaignOrClosed(): BetaCampaign = current() ?: BetaCampaign(id = campaignId)
+    private fun campaignOrClosed(): BetaCampaign = campaigns.get(campaignId) { current() ?: BetaCampaign(id = campaignId) }
     private fun enrollment(userId: String): BetaEnrollment? = mongo.findOne(
         Query(Criteria.where("campaignId").`is`(campaignId).and("userId").`is`(userId)),
         BetaEnrollment::class.java,
     )
+    private fun cachedEnrollment(userId: String) = enrollments.get(userId) { Optional.ofNullable(enrollment(userId)) }.orElse(null)
+
+    private fun saveEnrollment(entry: BetaEnrollment) {
+        mongo.save(entry)
+        enrollments.invalidate(entry.userId)
+    }
+
     private fun waiting(): Query = Query(Criteria.where("campaignId").`is`(campaignId).and("status").`is`(BetaEnrollmentStatus.WAITING))
     private fun eligible(campaign: BetaCampaign, userId: String): Boolean {
         if (!campaign.ready()) return false
@@ -90,9 +104,9 @@ class BetaService(
     }
 
     private fun detachAdminFromBetaQuota(userId: String) {
-        val existing = enrollment(userId) ?: return
+        val existing = cachedEnrollment(userId) ?: return
         if (existing.status !in setOf(BetaEnrollmentStatus.WAITING, BetaEnrollmentStatus.ACTIVE)) return
-        if (current()?.ready() != true) return
+        if (!campaignOrClosed().ready()) return
         try {
             val changed = mutate { c, now ->
                 val entry = enrollment(userId) ?: return@mutate false
@@ -107,7 +121,7 @@ class BetaService(
                 entry.status = BetaEnrollmentStatus.WITHDRAWN
                 entry.withdrawnAt = now
                 entry.withdrawReason = "ADMIN_BYPASS"
-                mongo.save(entry)
+                saveEnrollment(entry)
                 true
             }
             if (changed) allocate("ADMIN_BYPASS")
@@ -148,7 +162,7 @@ class BetaService(
         if (adminBypass) detachAdminFromBetaQuota(userId)
         val c = campaignOrClosed()
         val now = clock.instant()
-        val entry = if (adminBypass) null else enrollment(userId)
+        val entry = if (adminBypass) null else cachedEnrollment(userId)
         val status = statusOf(c, now)
         val canUseDuringBeta = c.accessMode == BetaMode.BETA &&
             c.ready() &&
@@ -176,16 +190,16 @@ class BetaService(
     /** Called afresh for JWT requests and BOTH OpenAPI token authentication branches. */
     fun requireAccess(userId: String) = safely {
         requireActiveAccount(userId)
+        val c = campaignOrClosed()
+        if (c.accessMode == BetaMode.OPEN) return@safely
         if (authorization.hasAnyAdminCapability(userId)) {
             detachAdminFromBetaQuota(userId)
             return@safely
         }
-        val c = campaignOrClosed()
-        if (c.accessMode == BetaMode.OPEN) return@safely
         if (c.accessMode != BetaMode.BETA || !c.ready() || clock.instant() < c.startsAt) {
             fail(HttpStatus.FORBIDDEN, "beta_service_closed", "内测功能暂未开放或正在维护，账号和反馈入口仍可使用。")
         }
-        if (enrollment(userId)?.status != BetaEnrollmentStatus.ACTIVE) {
+        if (cachedEnrollment(userId)?.status != BetaEnrollmentStatus.ACTIVE) {
             fail(HttpStatus.FORBIDDEN, "beta_access_required", "请先报名本轮内测，名额已满时可登记候补。")
         }
     }
@@ -234,7 +248,7 @@ class BetaService(
                 acceptedRulesVersion = c.rulesVersion,
                 intentTags = request.intentTags,
             )
-            mongo.save(entry)
+            saveEnrollment(entry)
         }
         allocate("JOIN")
         me(userId)
@@ -255,7 +269,7 @@ class BetaService(
                 entry.status = BetaEnrollmentStatus.WITHDRAWN
                 entry.withdrawnAt = now
                 entry.withdrawReason = "USER_CANCELLED"
-                mongo.save(entry)
+                saveEnrollment(entry)
             }
         }
         me(userId)
@@ -289,14 +303,14 @@ class BetaService(
                     candidate.status = BetaEnrollmentStatus.WITHDRAWN
                     candidate.withdrawnAt = now
                     candidate.withdrawReason = "ACCOUNT_UNAVAILABLE"
-                    mongo.save(candidate)
+                    saveEnrollment(candidate)
                     return@mutate true
                 }
                 if (authorization.hasAnyAdminCapability(candidate.userId)) {
                     candidate.status = BetaEnrollmentStatus.WITHDRAWN
                     candidate.withdrawnAt = now
                     candidate.withdrawReason = "ADMIN_BYPASS"
-                    mongo.save(candidate)
+                    saveEnrollment(candidate)
                     return@mutate true
                 }
                 val pool = if (reserved != null) BetaSlotPool.SHARE_RESERVED else BetaSlotPool.PUBLIC
@@ -309,7 +323,7 @@ class BetaService(
                 candidate.slotPool = pool
                 candidate.grantTrigger = trigger
                 candidate.grantedAt = now
-                mongo.save(candidate)
+                saveEnrollment(candidate)
                 // Reuses the existing repository/service, on the same Hub transaction resource.
                 notifications.create(
                     candidate.userId,
@@ -418,6 +432,8 @@ class BetaService(
                     allocationRevision = before.allocationRevision + 1,
                 )
                 mongo.save(reset)
+                campaigns.invalidate(campaignId)
+                enrollments.clear()
                 audit.record(
                     AdminAuditLog(
                         actorUserId = actor,
@@ -498,6 +514,7 @@ class BetaService(
         } catch (_: DuplicateKeyException) {
             // Another local instance initialized the same isolated campaign first.
         }
+        campaigns.invalidate(campaignId)
     }
 
     @EventListener(ApplicationReadyEvent::class)
@@ -545,6 +562,7 @@ class BetaService(
                         c.checkQuota()
                         c.updatedAt = now
                         mongo.save(c)
+                        campaigns.invalidate(campaignId)
                         result
                     },
                 )

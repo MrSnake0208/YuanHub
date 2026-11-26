@@ -1,3 +1,4 @@
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import * as api from '../../api/bonds.js'
 import { listAccounts } from '../../api/accounts.js'
@@ -67,7 +68,16 @@ export function useBonds() {
   let alive = true, read = 0, accountRead = 0
   const capture = () => ({ generation: state.generation, identity: identity.value, accountId: accountId.value, game: game.value })
   const matches = token => alive && token.generation === state.generation && token.identity === identity.value && token.accountId === accountId.value && token.game === game.value
+  let ownedEntries = []
+  const beginOperators = useCatalogUpdates('operator', data => {
+    state.operators = data?.operators || []
+    if (data) state.operatorError = ''
+    state.owned = ownedEntries.length
+      ? new Map(ownedEntries.map(([id, row]) => [id, operatorHuaji({ ...state.operators.find(op => op.id === id), ...row }).owned]))
+      : null
+  })
   function reset() {
+    ownedEntries = []
     state.generation++; read++
     Object.assign(state, { catalog: null, archive: null, operators: [], owned: null, loading: false, busy: false, saveProgress: '', error: '', catalogError: '', operatorError: '', ownedError: '', notice: '', battleSavingId: '', battleError: null })
     selected.value = []; page.value = 0; filters.onlyOwned = false; filters.recorded = ''
@@ -75,6 +85,7 @@ export function useBonds() {
   async function refresh() {
     if (state.busy) return false
     const token = capture(), serial = ++read
+    const acceptOperators = beginOperators(() => matches(token))
     state.loading = true; state.error = ''; state.catalogError = ''; state.operatorError = ''; state.ownedError = ''; state.battleError = null
     try {
       const result = await Promise.allSettled([
@@ -92,14 +103,13 @@ export function useBonds() {
       if (state.archive && state.catalog && state.archive.catalog_version !== state.catalog.catalog_version) {
         state.archive = null; state.error = '目录正在更新，请刷新后继续；未显示旧版进度。'
       }
-      state.operators = operators.status === 'fulfilled' ? operators.value.operators || [] : []
-      if (operators.status === 'rejected') state.operatorError = operators.reason?.message || '密探资料读取失败。'
-      state.owned = null
+      ownedEntries = []
       if (owned.status === 'fulfilled' && owned.value) {
         const documents = Array.isArray(owned.value) ? owned.value : [owned.value]
-        const entries = documents.filter(d => d.account_id === token.accountId && d.game === token.game).flatMap(d => Object.entries(d.entries || {}))
-        if (entries.length) state.owned = new Map(entries.map(([id, row]) => [id, operatorHuaji({ ...state.operators.find(o => o.id === id), ...row }).owned]))
+        ownedEntries = documents.filter(d => d.account_id === token.accountId && d.game === token.game).flatMap(d => Object.entries(d.entries || {}))
       }
+      acceptOperators(operators.status === 'fulfilled' ? operators.value : null)
+      if (operators.status === 'rejected') state.operatorError = operators.reason?.message || '密探资料读取失败。'
       if (owned.status === 'rejected') state.ownedError = '密探拥有资料读取失败，已显示全部组合。'
       if (!state.owned) filters.onlyOwned = false
       return !!state.catalog && (!available.value || !!state.archive)

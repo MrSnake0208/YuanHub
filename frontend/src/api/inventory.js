@@ -1,3 +1,4 @@
+import { readCatalog } from './catalogCache.js'
 // 库存（inventory）接口封装 —— 对照《5.1-库存数据交换协议-v2.md》《5.0-库存数据后端设计.md》
 // 后端为 Spring Boot，BaseURL 见 src/api/request.js 的 API_BASE；
 // 响应统一包 ApiResult{ status_code, message, data }，request() 成功时返回 data。
@@ -53,13 +54,9 @@ export function removeAgentFavorite(accountId, agentId) {
 
 // 对象目录（公开，无需登录）
 // 返回 { format, version, catalog_version, entities: [{ entity_type, id, name }] }
-let catalogRequest
-
-export function getCatalog() {
-  catalogRequest ??= request(PATH + '/catalog', { auth: false }).finally(() => {
-    catalogRequest = undefined
-  })
-  return catalogRequest
+export function getCatalog({ fresh = false } = {}) {
+  if (fresh) return request(PATH + '/catalog', { cache: 'reload' })
+  return readCatalog('inventory', PATH + '/catalog', 'entities')
 }
 
 // 导入（POST，需登录）——body 为完整交换文档 v2；staminaCost 会映射为 stamina_cost。

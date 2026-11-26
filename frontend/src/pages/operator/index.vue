@@ -3040,6 +3040,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js';
 import { downloadJson } from '../../utils/downloadFile.js';
 import { hasPendingBackupRestore, usePendingBackupRestore } from '../../utils/pendingBackupRestore.js';
@@ -8910,19 +8911,24 @@ async function openPlannerGrowthAction(row, field, target) {
 }
 
 // —— 公开目录 ——
+const beginOperators = useCatalogUpdates('operator', data => {
+  if (!Array.isArray(data?.operators)) throw new Error("公共图鉴响应无效");
+  const firstCatalog = !catalogReady.value;
+  backendCatalog.value = data.operators;
+  catalogVersion.value = (data && data.catalog_version) || "";
+  refreshCurrentCatalogFields(firstCatalog);
+})
+
 async function loadCatalog() {
   if (operatorPageDisposed) return;
   const seq = ++catalogLoadSeq;
+  const acceptOperators = beginOperators(() => !operatorPageDisposed && seq === catalogLoadSeq)
   catalogLoading.value = true;
   catalogError.value = "";
   try {
     const data = await getOperatorCatalog();
     if (operatorPageDisposed || seq !== catalogLoadSeq) return;
-    if (!Array.isArray(data?.operators)) throw new Error("公共图鉴响应无效");
-    const firstCatalog = !catalogReady.value;
-    backendCatalog.value = data.operators;
-    catalogVersion.value = (data && data.catalog_version) || "";
-    refreshCurrentCatalogFields(firstCatalog);
+    acceptOperators(data)
   } catch (err) {
     if (operatorPageDisposed || seq !== catalogLoadSeq) return;
     catalogError.value = humanErr(err, catalogReady.value

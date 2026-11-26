@@ -1,3 +1,4 @@
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { createRecruitmentId } from './createRecruitmentId.js'
 import { isRecruitmentOperator } from '../../utils/operatorForms.js'
 import { computed, onScopeDispose, reactive, watch } from 'vue'
@@ -25,6 +26,20 @@ export function useRecruitment() {
   const capture = () => ({ generation, identity: identity.value, accountId: accountId.value, game: game.value })
   const matches = token => alive && token.generation === generation && token.identity === identity.value && token.accountId === accountId.value && token.game === game.value && available.value
   const { previews, load: loadPreview } = useRecruitmentPreviews({ state, capture, matches, available })
+  function updateCatalogError() {
+    state.catalogError = [catalogError, operatorsError].filter(Boolean).join('；')
+    if (state.catalogError) state.catalogError += '。已有档案仍可查看和维护，新增需等待目录恢复。'
+  }
+  const beginPools = useCatalogUpdates(() => 'recruitment:' + game.value, data => {
+    state.catalog = data.pools
+    catalogLoaded = true; catalogError = ''
+    updateCatalogError()
+  })
+  const beginOperators = useCatalogUpdates('operator', data => {
+    state.operators = operatorCatalogEntries(data)
+    operatorsLoaded = true; operatorsError = ''
+    updateCatalogError()
+  })
   function reset() {
     generation++; readGeneration++; recordsGeneration++; pendingCommand = null
     refreshFlight = null
@@ -54,22 +69,28 @@ export function useRecruitment() {
   }
   async function readArchive(token) {
     const read = ++readGeneration
+    const sameGame = () => available.value && game.value === token.game
+    const acceptPools = catalogLoaded ? null : beginPools(sameGame)
+    const acceptOperators = operatorsLoaded ? null : beginOperators(sameGame)
     state.loading = !state.archive
     try {
       const [archive, catalog, operators] = await Promise.all([
         api.getRecruitmentArchive(token.accountId),
-        catalogLoaded ? null : api.getRecruitmentCatalog(token.game).then(data => { if (!Array.isArray(data?.pools)) throw new Error('公共卡池目录响应无效'); return data }).catch(error => ({ pools: [], error: error.message })),
-        operatorsLoaded ? null : getOperatorCatalog().then(data => ({ operators: operatorCatalogEntries(data) })).catch(error => ({ operators: [], error: error.message }))
+        !acceptPools ? null : api.getRecruitmentCatalog(token.game).then(data => { if (!Array.isArray(data?.pools)) throw new Error('公共卡池目录响应无效'); return data }).catch(error => ({ pools: [], error: error.message })),
+        !acceptOperators ? null : getOperatorCatalog().catch(error => ({ error: error.message }))
       ])
       if (!matches(token) || read !== readGeneration) return
       if (state.archive && state.archive.archive_revision !== archive.archive_revision) state.requestVersion++
       archive.pools = archive.pools.map(pool => ({ ...pool, catalog_state: archive.pool_states?.[pool.pool_id] }))
       state.archive = archive
       state.error = ''
-      if (catalog) { catalogError = catalog.error || ''; catalogLoaded = !catalogError; if (catalogLoaded) state.catalog = catalog.pools }
-      if (operators) { operatorsError = operators.error || ''; operatorsLoaded = !operatorsError; if (operatorsLoaded) state.operators = operators.operators }
-      state.catalogError = [catalogError, operatorsError].filter(Boolean).join('；')
-      if (state.catalogError) state.catalogError += '。已有档案仍可查看和维护，新增需等待目录恢复。'
+      if (catalog?.error) catalogError = catalog.error
+      else if (acceptPools) acceptPools(catalog)
+      if (operators?.error) operatorsError = operators.error
+      else if (acceptOperators) {
+        try { acceptOperators(operators) } catch (error) { operatorsError = error.message }
+      }
+      updateCatalogError()
       return true
     } catch (error) {
       if (matches(token) && read === readGeneration) {

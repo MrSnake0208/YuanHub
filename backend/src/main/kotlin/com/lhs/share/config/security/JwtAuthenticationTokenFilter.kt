@@ -1,6 +1,7 @@
 package com.lhs.share.config.security
 
 import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.controller.response.user.MaaUserInfo
 import com.lhs.share.service.jwt.JwtService
 import com.lhs.share.service.jwt.LoginSessions
 import com.mongodb.MongoException
@@ -29,7 +30,7 @@ class JwtAuthenticationTokenFilter(
         try {
             val token = extractToken(request)
             val authToken = jwtService.verifyAndParseAuthToken(token)
-            sessions.requireAccess(authToken)
+            request.setAttribute(MaaUserInfo::class.java.name, sessions.requireAccess(authToken))
             helper.setAuthentication(authToken)
         } catch (_: DataAccessException) {
             response.sendError(503)

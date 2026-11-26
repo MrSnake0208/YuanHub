@@ -72,7 +72,7 @@ export function fallbackXinzhiIcon(event) {
 
 export async function request(
   path,
-  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs } = {},
+  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, cache } = {},
 ) {
   let refreshed = false;
   const effectiveTimeoutMs = resolveRequestTimeoutMs({ timeoutMs, multipart, responseType, raw });
@@ -102,7 +102,7 @@ export async function request(
 
   async function doRequest() {
     // multipart 上传时不能手动设 Content-Type（浏览器会带 boundary），仅保留认证头。
-    const headers = multipart
+    const headers = multipart || body === undefined
       ? Object.assign({}, extraHeaders)
       : Object.assign({ "Content-Type": "application/json" }, extraHeaders);
 
@@ -129,6 +129,7 @@ export async function request(
     }
     if (auth) assertIdentity(store)
     const opts = { method, headers };
+    if (cache) opts.cache = cache
     if (multipart) {
       // body 是调用方构造的 FormData，原样透传
       opts.body = body;

@@ -277,6 +277,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { createRecruitmentId } from './createRecruitmentId.js'
 import { ArrowLeft, Plus } from '@lucide/vue'
 import { isRecruitmentOperator } from '../../utils/operatorForms.js'
@@ -493,24 +494,34 @@ async function showListError(message, token) {
   if (current(token) && showDirectory.value && !saving.value) listErrorSummary.value?.focus()
 }
 
+const beginOperators = useCatalogUpdates('operator', data => {
+  operators.value = operatorCatalogEntries(data)
+  operatorError.value = ''
+})
 async function load() {
   if (!permitted.value || loading.value) return
   const token = capture()
   const read = ++generation
   token.generation = read
+  const acceptOperators = beginOperators(() => permitted.value)
   loading.value = true
   listError.value = ''
   operatorError.value = ''
   try {
     const [catalog, operatorResult] = await Promise.all([
       listAdminRecruitmentCatalog(),
-      getOperatorCatalog().then(operatorCatalogEntries).catch(err => ({ error: err.message })),
+      getOperatorCatalog().catch(err => ({ error: err.message })),
     ])
     if (!current(token)) return
     if (!Array.isArray(catalog?.pools)) throw new Error('公共卡池目录响应无效')
     pools.value = catalog.pools
-    operators.value = Array.isArray(operatorResult) ? operatorResult : []
-    operatorError.value = operatorResult.error || ''
+    try {
+      if (operatorResult?.error) throw new Error(operatorResult.error)
+      acceptOperators(operatorResult)
+    } catch (err) {
+      operators.value = []
+      operatorError.value = err.message
+    }
     return catalog.pools
   } catch (err) {
     if (!current(token)) return

@@ -49,6 +49,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, UsersRound } from '@lucide/vue'
 import OperatorAvatar from '../operator/OperatorAvatar.vue'
@@ -74,7 +75,7 @@ const activePlan = computed(() => snapshot.value?.workspace.plans.find(plan => p
 let generation = 0, refreshTimer = null, unsubscribe = null, refreshAgain = false
 const operatorTo = id => ({ path: '/operator', query: { tab: 'current', focus: id } })
 function member(id, target) {
-  const entry = snapshot.value.catalog.get(id) || { id, name: id }
+  const entry = displayCatalog.value.get(id) || { id, name: id }
   const labels = []
   if (target?.level != null) labels.push('等级 ' + target.level)
   if (target?.elite != null) labels.push('修为 ' + target.elite)
@@ -102,9 +103,20 @@ function itemsFrom(data, account) {
       || item.account_id != null && item.account_id !== account)) throw new Error('养成数据的账号或格式不匹配，请重试。')
   return data.items
 }
+const displayCatalog = ref(catalog)
+const beginCatalog = useCatalogUpdates('operator', operatorCatalog => {
+  const resolvedCatalog = new Map(catalog)
+  for (const entry of Array.isArray(operatorCatalog?.operators) ? operatorCatalog.operators : []) {
+    if (typeof entry?.id === 'string' && typeof entry.name === 'string' && entry.name.trim()) {
+      resolvedCatalog.set(entry.id, { ...catalog.get(entry.id), ...entry, name: entry.name.trim() })
+    }
+  }
+  displayCatalog.value = resolvedCatalog
+})
 async function load() {
   if (!identity.value || !props.accountId || denied.value) return
   const token = ++generation, account = props.accountId
+  const acceptCatalog = beginCatalog(() => token === generation)
   loading.value = true; error.value = ''
   try {
     const [workspace, annotations, favorites, targets, operatorCatalog] = await Promise.all([
@@ -116,13 +128,8 @@ async function load() {
     if (!Array.isArray(workspace?.plans) || notes.some(item => item.note != null && typeof item.note !== 'string')
       || favorites?.account_id !== account || !Array.isArray(favorites.agent_ids)
       || favorites.agent_ids.some(id => typeof id !== 'string' || !id)) throw new Error('养成数据读取结果不完整，请重试。')
-    const resolvedCatalog = new Map(catalog)
-    for (const entry of Array.isArray(operatorCatalog?.operators) ? operatorCatalog.operators : []) {
-      if (typeof entry?.id === 'string' && typeof entry.name === 'string' && entry.name.trim()) {
-        resolvedCatalog.set(entry.id, { ...catalog.get(entry.id), ...entry, name: entry.name.trim() })
-      }
-    }
-    snapshot.value = { catalog: resolvedCatalog, workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: new Set(favorites.agent_ids),
+    acceptCatalog(operatorCatalog)
+    snapshot.value = { workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: new Set(favorites.agent_ids),
       notes: Object.fromEntries(notes.map(item => [item.operator_id, item.note || ''])),
       targets: Object.fromEntries(itemsFrom(targets, account).map(item => [item.operator_id, item])) }
     refreshVersion.value++

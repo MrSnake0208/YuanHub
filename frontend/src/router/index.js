@@ -85,9 +85,11 @@ export async function authGuard(to, from, next) {
 
   beta.setIdentity(authed ? auth.userInfo.id : '')
   if (to.meta?.requiresBeta) {
-    if ((authed ? !beta.personalLoaded : !beta.campaign) || to.path !== from.path || !from.matched.length) {
-      await beta.refresh()
-    }
+    const confirmed = authed
+      ? beta.personalLoaded && beta.canUseBetaFeatures
+      : beta.campaign?.accessMode === 'OPEN' && !beta.publicError
+    if (confirmed) void beta.refresh({ silent: true })
+    else await beta.refresh()
     if (isNavigationCancelled(to) || (auth.accessToken && auth.userInfo ? auth.userInfo.id : null) !== navigationUserId) return next(false)
     if (authed) {
       if (!beta.canUseBetaFeatures) return next(betaLandingFor(to.fullPath))

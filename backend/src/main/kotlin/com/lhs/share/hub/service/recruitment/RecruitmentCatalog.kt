@@ -2,6 +2,7 @@ package com.lhs.share.hub.service.recruitment
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.lhs.share.config.PublicCatalogReads
 import com.lhs.share.hub.controller.recruitment.request.RecruitmentCatalogWriteRequest
 import com.lhs.share.hub.controller.recruitment.response.RecruitmentCatalogAdminResponse
 import com.lhs.share.hub.controller.recruitment.response.RecruitmentCatalogImportResponse
@@ -31,6 +32,7 @@ class RecruitmentCatalog(
     private val mapper: ObjectMapper,
     private val repository: RecruitmentCatalogRepository,
     private val operators: OperatorCatalogRepository,
+    private val reads: PublicCatalogReads = PublicCatalogReads(0),
 ) {
     private val operatorSeed: Map<String, JsonNode> by lazy {
         ClassPathResource("operator/operators.json").inputStream.use(mapper::readTree).associateBy { it.path("id").asText() }
@@ -38,8 +40,10 @@ class RecruitmentCatalog(
 
     fun catalog(game: String): JsonNode {
         requireGame(game)
-        val pools = all().filter { it.game == game }
-        return response(pools.filter { !it.hidden }, pools)
+        return reads.recruitment.get(game) {
+            val pools = all().filter { it.game == game }
+            response(pools.filter { !it.hidden }, pools)
+        }.deepCopy<JsonNode>()
     }
 
     fun listForAdmin(): RecruitmentCatalogAdminResponse {
@@ -309,6 +313,7 @@ class RecruitmentCatalog(
             }
             try {
                 if (repository.save(pool)) {
+                    reads.recruitment.invalidate(pool.game)
                     created += pool.poolId
                 } else {
                     skipped += pool.poolId
@@ -565,6 +570,7 @@ class RecruitmentCatalog(
         } catch (_: DuplicateKeyException) {
             throw recruitmentConflict("卡池已变化，请刷新后重试")
         }
+        reads.recruitment.invalidate(next.game)
         return next
     }
 

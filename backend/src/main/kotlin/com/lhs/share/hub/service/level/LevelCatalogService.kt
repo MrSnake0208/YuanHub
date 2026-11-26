@@ -2,6 +2,7 @@ package com.lhs.share.hub.service.level
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.lhs.share.config.PublicCatalogReads
 import com.lhs.share.hub.controller.level.request.LevelCatalogImportEntry
 import com.lhs.share.hub.controller.level.request.LevelCatalogWriteRequest
 import com.lhs.share.hub.controller.level.response.LevelCatalogAdminResponse
@@ -37,6 +38,7 @@ class LevelCatalogService(
     private val revisionRepository: LevelCatalogRevisionRepository,
     private val objectMapper: ObjectMapper,
     @param:Qualifier("hubTransactionTemplate") private val transactionTemplate: TransactionTemplate,
+    private val reads: PublicCatalogReads = PublicCatalogReads(0),
 ) {
     fun catalog(
         game: String? = null,
@@ -46,8 +48,9 @@ class LevelCatalogService(
         includeArchived: Boolean = false,
         openOnly: Boolean = false,
     ): LevelCatalogResponse {
+        val rows = reads.levels.get(Unit) { repository.findAllByOrderBySortOrderAscLevelKeyAsc() }
         val levels = filter(
-            repository.findAllByOrderBySortOrderAscLevelKeyAsc(),
+            rows,
             game,
             catOne,
             catTwo,
@@ -56,7 +59,7 @@ class LevelCatalogService(
             openOnly,
         )
         return LevelCatalogResponse(
-            catalogVersion = currentCatalogVersion(),
+            catalogVersion = rows.maxOfOrNull { it.updatedAt }?.toString() ?: "0",
             levels = levels.map(LevelCatalogItemResponse::of),
         )
     }
@@ -527,7 +530,9 @@ class LevelCatalogService(
         )
     }
 
-    private fun <T : Any> inTransaction(block: () -> T): T = requireNotNull(transactionTemplate.execute { block() })
+    private fun <T : Any> inTransaction(block: () -> T): T = requireNotNull(
+        transactionTemplate.execute { block().also { reads.levels.invalidate(Unit) } },
+    )
 
     private fun required(value: String?, field: String, requireAll: Boolean): String {
         if (value == null) {

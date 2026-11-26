@@ -1,3 +1,4 @@
+import { invalidateCatalogs, readCatalog, recruitmentCatalogKeys } from './catalogCache.js'
 // 密探（operator）接口封装 —— 对照 docs/api-contract.md
 // 后端为 Spring Boot，全局 Jackson SNAKE_CASE：
 // - Current API 请求/响应为 snake_case（account_id、full_baseline_at、
@@ -26,13 +27,14 @@ export function previewOperatorPanel(body) {
 }
 
 export async function getCurrentOperatorPanels(accountId, operatorIds) {
-  const results = {}
+  const batches = []
   for (let start = 0; start < operatorIds.length; start += 100) {
-    Object.assign(results, await request(PATH + '/panel/current', {
+    batches.push(request(PATH + '/panel/current', {
       method: 'POST', auth: true, body: { account_id: accountId, operator_ids: operatorIds.slice(start, start + 100) }
     }))
   }
-  return results
+  const panels = await Promise.all(batches)
+  return Object.assign({}, ...panels)
 }
 
 export function getOperatorOrganization(accountId) {
@@ -60,13 +62,9 @@ export {
 // 返回 { format, version, catalog_version, operators: [{ id, name, alias,
 //   rarity, prof, sub_prof?, games, discs, star_stones?, special_oddity_name,
 //   oddity_schema: { attack, hp, special }, incomplete_fields }] }
-let catalogRequest
-
-export function getOperatorCatalog() {
-  catalogRequest ??= request(PATH + '/catalog', { auth: false }).finally(() => {
-    catalogRequest = undefined
-  })
-  return catalogRequest
+export function getOperatorCatalog({ fresh = false, waitForFresh = false } = {}) {
+  if (fresh) return request(PATH + '/catalog', { cache: 'reload' })
+  return readCatalog('operator', PATH + '/catalog', 'operators', { waitForFresh })
 }
 
 // 仅移除公共图鉴已删除的 ID；后端保留导入历史并记录清理事件。
@@ -339,16 +337,22 @@ export function listAdminOperatorCatalog() {
   return request(ADMIN_PATH, { auth: true })
 }
 
+async function writeOperatorCatalog(path, options) {
+  const result = await request(path, options)
+  invalidateCatalogs('operator', 'inventory', ...recruitmentCatalogKeys)
+  return result
+}
+
 // 新增密探目录（body 字段：subProf / starStones / spOf /
 // specialOddityName 用 camelCase；
 // discs 条目用 ot_name，与后端 OperatorCatalogWriteRequest 契约一致）
 export function createAdminOperatorCatalog(entry) {
-  return request(ADMIN_PATH, { method: 'POST', auth: true, body: entry })
+  return writeOperatorCatalog(ADMIN_PATH, { method: 'POST', auth: true, body: entry })
 }
 
 // 更新密探目录（path id 与 body id 必须一致）
 export function updateAdminOperatorCatalog(operatorId, entry) {
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId), {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId), {
     method: 'PUT',
     auth: true,
     body: entry
@@ -357,7 +361,7 @@ export function updateAdminOperatorCatalog(operatorId, entry) {
 
 // 删除密探目录
 export function deleteAdminOperatorCatalog(operatorId) {
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId), {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId), {
     method: 'DELETE',
     auth: true
   })
@@ -368,7 +372,7 @@ export function deleteAdminOperatorCatalog(operatorId) {
 export function uploadAdminOperatorAvatar(operatorId, file) {
   const form = new FormData()
   form.append('file', file)
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/avatar', {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/avatar', {
     method: 'PUT',
     auth: true,
     multipart: true,
@@ -378,7 +382,7 @@ export function uploadAdminOperatorAvatar(operatorId, file) {
 
 // 删除密探头像（仅管理员）——移除磁盘文件并置空字典字段
 export function deleteAdminOperatorAvatar(operatorId) {
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/avatar', {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/avatar', {
     method: 'DELETE',
     auth: true
   })
@@ -387,13 +391,13 @@ export function deleteAdminOperatorAvatar(operatorId) {
 export function uploadXinzhi(operatorId, file) {
   const form = new FormData()
   form.append('file', file)
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/xinzhi', {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/xinzhi', {
     method: 'PUT', auth: true, multipart: true, body: form
   })
 }
 
 export function deleteXinzhi(operatorId) {
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/xinzhi', {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/xinzhi', {
     method: 'DELETE', auth: true
   })
 }
@@ -410,13 +414,13 @@ export async function previewOperatorPortrait(file) {
 export function uploadOperatorPortrait(operatorId, file) {
   const form = new FormData()
   form.append('file', file, 'portrait.png')
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/portrait', {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/portrait', {
     method: 'PUT', auth: true, multipart: true, body: form
   })
 }
 
 export function deleteOperatorPortrait(operatorId) {
-  return request(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/portrait', {
+  return writeOperatorCatalog(ADMIN_PATH + '/' + encodeURIComponent(operatorId) + '/portrait', {
     method: 'DELETE', auth: true
   })
 }

@@ -2,7 +2,9 @@
 
 公共目录是只读发现接口，用于取得合法 ID 和目录版本。它不是用户数据备份，不能回传到 import 接口修改目录。
 
-`GET /v1/inventory/catalog` 与 `GET /v1/operator/catalog` 返回 `Cache-Control: no-cache` 和基于完整响应正文的弱 `ETag`。携带匹配的 `If-None-Match` 时返回 HTTP 304 和相同的缓存头，客户端复用上次正文。
+库存、密探、招募与关卡公开目录（`/v1/inventory/catalog`、`/v1/operator/catalog`、`/v1/recruitment/catalog?game=…`、`/v1/level/catalog`）的成功 GET 响应返回 `Cache-Control: public, max-age=300` 和基于完整响应正文的弱 `ETag`。携带匹配的 `If-None-Match` 时返回 HTTP 304 和相同的缓存头，客户端复用上次正文。
+
+站内对上述公开目录复用五分钟的本机快照（关卡仅无参列表，招募按游戏区分）。过期不足一天的快照可先展示。后台取回的目录有变化时，当前页面自动更新列表和名称映射，并保留筛选与编辑内容。下载招募导入规范时会等待过期目录刷新后再生成文件。管理员保存后，受影响的目录在本机失效。奖励补录每次打开都重新请求库存和密探两份目录，保留读取失败提示。
 
 ## 1. 实体目录 v1
 

@@ -261,7 +261,10 @@ async function downloadGuide() {
   if (!props.game || guideLoading.value) return
   const token = capture(); guideLoading.value = true; error.value = ''; notice.value = ''
   try {
-    const [catalog, operators] = await Promise.all([getRecruitmentCatalog(token.game), getOperatorCatalog()])
+    const [catalog, operators] = await Promise.all([
+      getRecruitmentCatalog(token.game, { waitForFresh: true }),
+      getOperatorCatalog({ waitForFresh: true })
+    ])
     if (!sameOwner(token)) return
     const guide = recruitmentImportGuide(token.game, catalog, operators)
     downloadFile(JSON.stringify(guide, null, 2), 'YuanHub-招募档案导入规范-' + token.game + '.json', 'application/json;charset=utf-8')
