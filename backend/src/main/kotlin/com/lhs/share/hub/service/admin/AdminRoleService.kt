@@ -73,6 +73,7 @@ class AdminRoleService(
                 )
             }
 
+            authorizationService.invalidateRoles(targetUserId)
             auditService.record(
                 AdminAuditLog(
                     actorUserId = actorUserId,

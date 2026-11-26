@@ -286,6 +286,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { operatorHuaji, operatorHuajiDisplayLabel } from '../../utils/operatorHuaji.js'
 function shareHuajiValue(entry) { const value = operatorHuaji({ ...entry, ...entry.growth }); return value.stage == null ? null : entry.sp_of ? value.stage > 0 ? (value.stage - 1) / 6 + 1 : 0 : value.stage }
 
@@ -405,6 +406,15 @@ function clearFilters() {
   awakenedOnly.value = false
 }
 
+const beginCatalog = useCatalogUpdates('operator', (catalog, refreshed) => {
+  const catalogById = new Map((catalog?.operators || []).map(operator => [operator.id, operator]))
+  entries.value = mergeOperatorShareEntries(share.value, catalog).map(entry => ({
+    ...entry, portrait: resolveOperatorPortrait(entry.id, catalogById.get(entry.id))
+  }))
+  if (!refreshed && tagFilter.value && !entries.value.some(entry => entry.tags.some(tag => tag.id === tagFilter.value))) tagFilter.value = ''
+  status.value = entries.value.length ? 'ready' : 'empty'
+})
+
 async function loadShare() {
   const token = parseOperatorShareToken(props.token)
   const seq = ++loadSeq
@@ -416,6 +426,7 @@ async function loadShare() {
     return
   }
   status.value = 'loading'
+  const acceptCatalog = beginCatalog(() => seq === loadSeq)
   try {
     const [shareData, catalog] = await Promise.all([
       viewOperatorShare(token),
@@ -428,12 +439,7 @@ async function loadShare() {
     ])
     if (seq !== loadSeq) return
     share.value = shareData || { entries: {} }
-    const catalogById = new Map((catalog?.operators || []).map(operator => [operator.id, operator]))
-    entries.value = mergeOperatorShareEntries(share.value, catalog).map(entry => ({
-      ...entry, portrait: resolveOperatorPortrait(entry.id, catalogById.get(entry.id))
-    }))
-    if (tagFilter.value && !entries.value.some(entry => entry.tags.some(tag => tag.id === tagFilter.value))) tagFilter.value = ''
-    status.value = entries.value.length ? 'ready' : 'empty'
+    acceptCatalog(catalog)
   } catch (err) {
     if (seq !== loadSeq) return
     status.value = err?.code === 'share_not_authorized' ? 'unauthorized' : err && (err.status === 404 || err.code === 'share_not_found') ? 'not-found' : 'error'

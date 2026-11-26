@@ -69,6 +69,11 @@ openapi:
 
 # 应用自定义配置
 share:
+  perf:
+    catalog-cache-ttl-seconds: 60
+    auth-cache-ttl-seconds: 30
+    permission-cache-ttl-seconds: 60
+    beta-cache-ttl-seconds: 30
   openapi:
     storage-key: ${YUANHUB_OPENAPI_STORAGE_KEY:}
   cors:

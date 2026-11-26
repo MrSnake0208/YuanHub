@@ -32,6 +32,10 @@ Git 统一在 Monorepo 根，仍可只发布本组件。从根执行 `./release.
 
 开发复用本机 MongoDB 127.0.0.1:27017（MaaBackend、HubBackend）和 Redis 127.0.0.1:6379。需要 JDK21、mongosh、redis-cli，以及已运行的 MongoDB 副本集和 Redis；`python3 scripts/check_local_services.py` 仅执行只读就绪检查，不启动服务或初始化副本集。事务功能不支持 standalone MongoDB。
 
+主库和 Hub URI 相同或 Hub URI 留空时共用一个 MongoClient，库名按各自配置选择。默认协商 zlib 压缩，连接池默认保留 5 个连接，空闲上限 5 分钟，URI 中的连接池参数可覆盖默认值。
+
+`share.perf` 下的 `auth-cache-ttl-seconds` 和 `beta-cache-ttl-seconds` 默认 30 秒，`permission-cache-ttl-seconds` 和 `catalog-cache-ttl-seconds` 默认 60 秒。每项设为 0 可单独关闭。本实例的服务写入使对应条目失效，事务内直读数据库。其他进程写入或直接改库时，旧快照最多保留至相应 TTL 到期。
+
 集成测试同样不依赖 Docker：TestMongo 创建随机自有测试库；TestRedis 使用 DB 15 和进程专属键前缀，禁止清空共享服务。详见 [开发与测试说明](../docs/development/testing.md)。
 
 反馈附件使用两个独立目录：`SHARE_MEDIA_DIR` 保存可由 `/media/**` 公开访问的截图，

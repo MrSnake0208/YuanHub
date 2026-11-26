@@ -56,6 +56,7 @@ class FeedbackAccessServiceTest {
         )
 
     init {
+        every { authorizationService.invalidateGrant(any()) } returns Unit
         every { categories.spaces() } returns listOf(FeedbackSpace("yuanhub", "YuanHub（主站）"))
         every { categories.requireSpace("yuanhub", any()) } returns FeedbackSpace("yuanhub", "YuanHub（主站）")
         every { categories.requireInSpace(any(), "yuanhub") } answers { FeedbackArea.requireValid(firstArg()) }

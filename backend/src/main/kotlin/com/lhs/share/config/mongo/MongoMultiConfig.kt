@@ -1,8 +1,11 @@
 package com.lhs.share.config.mongo
 
 import com.mongodb.ConnectionString
+import com.mongodb.MongoClientSettings
+import com.mongodb.MongoCompressor
 import com.mongodb.client.MongoClient
 import com.mongodb.client.MongoClients
+import jakarta.annotation.PreDestroy
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -16,6 +19,18 @@ import org.springframework.data.mongodb.core.convert.MongoConverter
 import org.springframework.data.mongodb.repository.config.EnableMongoRepositories
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.util.StringUtils
+import java.util.concurrent.TimeUnit
+
+private fun configuredClient(uri: String): MongoClient {
+    val connection = ConnectionString(uri)
+    val maxSize = connection.maxConnectionPoolSize?.takeIf { it > 0 } ?: 100
+    val settings = MongoClientSettings.builder()
+        .applyToConnectionPoolSettings { it.minSize(minOf(5, maxSize)).maxConnectionIdleTime(5, TimeUnit.MINUTES) }
+        .applyConnectionString(connection)
+        .compressorList(connection.compressorList.ifEmpty { listOf(MongoCompressor.createZlibCompressor()) })
+        .build()
+    return MongoClients.create(settings)
+}
 
 /**
  * 主库(MaaBackend)配置:用户系统,连接串来自 spring.data.mongodb.uri
@@ -34,7 +49,7 @@ class MaaMongoConfig {
     @Bean
     @Primary
     fun mongoClient(@Value("\${spring.data.mongodb.uri}") uri: String): MongoClient {
-        return MongoClients.create(uri)
+        return configuredClient(uri)
     }
 
     /**
@@ -67,7 +82,7 @@ class MaaMongoConfig {
  *
  * hub-uri 配置项 share.mongo.hub-uri:
  * - 不配置(空)时复用主库连接(同一 MongoDB 实例,仅切换库名)
- * - 配置时使用独立连接(不同实例/不同账号)
+ * - 与主 URI 相同时共用客户端，其他 URI 使用独立连接池。
  */
 @Configuration
 @EnableMongoRepositories(
@@ -75,15 +90,24 @@ class MaaMongoConfig {
     mongoTemplateRef = "hubMongoTemplate",
 )
 class HubMongoConfig {
+    private var dedicatedClient: MongoClient? = null
+
+    @PreDestroy
+    fun closeDedicatedClient() {
+        dedicatedClient?.close()
+    }
+
     /**
      * Hub 库 MongoClient,uri 为空时复用主库连接
      */
-    @Bean
+    @Bean(destroyMethod = "")
     fun hubMongoClient(
+        @Qualifier("mongoClient") primary: MongoClient,
         @Value("\${spring.data.mongodb.uri}") maaUri: String,
         @Value("\${share.mongo.hub-uri:}") hubUri: String,
     ): MongoClient {
-        return MongoClients.create(if (StringUtils.hasText(hubUri)) hubUri else maaUri)
+        if (hubUri.isBlank() || hubUri.trim() == maaUri.trim()) return primary
+        return configuredClient(hubUri).also { dedicatedClient = it }
     }
 
     /**

@@ -1,3 +1,4 @@
+import { useCatalogUpdates } from './useCatalogUpdates.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { auth } from '../store/auth.js'
 import { activeAccount } from '../store/activeAccount.js'
@@ -36,18 +37,26 @@ export function useBattleAccountSource() {
   }
   watch(userId, () => { accounts.value = []; void loadAccounts() }, { immediate: true, flush: 'sync' })
   useAccountListUpdates(rows => { if (userId.value) acceptAccounts(rows) })
+  let loadedAccount = null
   watch(scope, () => {
+    loadedAccount = null
     readSequence++; entries.value = []; loading.value = false; loaded.value = false; error.value = ''
   }, { flush: 'sync' })
+  const beginCatalog = useCatalogUpdates('operator', response => {
+    if (!Array.isArray(response?.operators)) throw new Error('invalid catalog')
+    catalog.value = response.operators
+    catalogReady.value = true
+    if (loadedAccount) entries.value = battleAccountEntries({ ...loadedAccount, catalog: catalog.value })
+  })
   // 挂载与自动读取账号会同时需要图鉴，共用同一个进行中的请求。
   function loadCatalog() {
     if (catalogRequest) return catalogRequest
     catalogError.value = ''
+    const acceptCatalog = beginCatalog(() => alive)
     catalogRequest = (async () => {
       try {
         const response = await getOperatorCatalog()
-        if (!Array.isArray(response?.operators)) throw new Error('invalid catalog')
-        if (alive) { catalog.value = response.operators; catalogReady.value = true }
+        acceptCatalog(response)
       } catch {
         if (alive) catalogError.value = '公共图鉴读取失败，暂用本地名称目录；可重试读取命盘词条。'
       } finally { catalogRequest = null }
@@ -58,6 +67,7 @@ export function useBattleAccountSource() {
     if (!account.value || loading.value) return
     const selected = { ...account.value }, key = scope.value, seq = ++readSequence
     const valid = () => alive && seq === readSequence && key === scope.value
+    loadedAccount = null
     loading.value = true; error.value = ''; entries.value = []; loaded.value = false
     try {
       if (!catalogReady.value) await loadCatalog()
@@ -76,7 +86,9 @@ export function useBattleAccountSource() {
         } catch { panelWarning = '自动面板读取失败，保留已记录值。' }
       }
       if (!valid()) return
-      entries.value = battleAccountEntries({ catalog: catalog.value, current, state, loadout, panels, account: selected, panelWarning })
+      const source = { current, state, loadout, panels, account: selected, panelWarning }
+      entries.value = battleAccountEntries({ ...source, catalog: catalog.value })
+      loadedAccount = source
       loaded.value = true
     } catch (reason) {
       if (valid()) error.value = reason.message || '密探读取失败，请重试。'

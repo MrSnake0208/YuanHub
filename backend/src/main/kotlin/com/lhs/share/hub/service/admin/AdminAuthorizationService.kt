@@ -1,14 +1,18 @@
 package com.lhs.share.hub.service.admin
 
+import com.lhs.share.config.LocalReadCache
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.repository.AdminRoleBindingRepository
 import com.lhs.share.hub.repository.FeedbackAccessGrantRepository
 import com.lhs.share.hub.repository.entity.AdminRole
+import com.lhs.share.hub.repository.entity.FeedbackAccessGrant
 import com.lhs.share.hub.service.report.FeedbackArea
 import com.lhs.share.hub.service.report.FeedbackCategoryService
 import com.lhs.share.service.UserService
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import java.util.Optional
 
 enum class AdminPermission(val value: String) {
     LEDGER_CATALOG_WRITE("ledger_catalog:write"),
@@ -38,12 +42,24 @@ class AdminAuthorizationService(
     private val feedbackAccessRepository: FeedbackAccessGrantRepository,
     private val userService: UserService,
     private val categories: FeedbackCategoryService,
+    @param:Value("\${share.perf.permission-cache-ttl-seconds:60}") ttlSeconds: Long = 0,
 ) {
     private val nonManagementRoles = setOf(AdminRole.ARCHIVE_USER, AdminRole.OPERATOR_PANEL_USER, AdminRole.MAAYUAN_DIAGNOSTICS_READER)
 
+    private val roleCache = LocalReadCache<String, Set<AdminRole>>(ttlSeconds, 10_000)
+    private val grantCache = LocalReadCache<String, Optional<FeedbackAccessGrant>>(ttlSeconds, 10_000)
+
+    private fun boundRoles(userId: String) = roleCache.get(userId) { roleRepository.findById(userId).orElse(null)?.roles.orEmpty() }
+
+    private fun grant(userId: String) = grantCache.get(userId) { feedbackAccessRepository.findById(userId) }.orElse(null)
+
+    fun invalidateRoles(userId: String) = roleCache.invalidate(userId)
+
+    fun invalidateGrant(userId: String) = grantCache.invalidate(userId)
+
     fun rolesFor(userId: String): Set<AdminRole> {
         if (userService.get(userId)?.activated != true) return emptySet()
-        return roleRepository.findById(userId).orElse(null)?.roles.orEmpty()
+        return boundRoles(userId)
     }
 
     fun hasRole(userId: String, role: AdminRole): Boolean = role in rolesFor(userId)
@@ -51,9 +67,9 @@ class AdminAuthorizationService(
     /** Matches the frontend's management-capability semantics: admin roles or feedback manage grants. */
     fun hasAnyAdminCapability(userId: String): Boolean {
         if (userService.get(userId)?.activated != true) return false
-        val roles = roleRepository.findById(userId).orElse(null)?.roles.orEmpty()
+        val roles = boundRoles(userId)
         if (roles.any { it !in nonManagementRoles }) return true
-        val grant = feedbackAccessRepository.findById(userId).orElse(null)
+        val grant = grant(userId)
         return grant?.manageAreas.orEmpty().isNotEmpty() || "OPERATOR" in grant?.feedbackRoles.orEmpty().intersect(setOf("OPERATOR"))
     }
 
@@ -95,25 +111,25 @@ class AdminAuthorizationService(
 
     fun receiveAreasFor(userId: String): Set<String> {
         if (userService.get(userId)?.activated != true) return emptySet()
-        return feedbackAccessRepository.findById(userId).orElse(null)?.receiveAreas.orEmpty()
+        return grant(userId)?.receiveAreas.orEmpty()
     }
 
     fun manageableAreasFor(userId: String): Set<String> {
         if (userService.get(userId)?.activated != true) return emptySet()
-        val roles = roleRepository.findById(userId).orElse(null)?.roles.orEmpty()
+        val roles = boundRoles(userId)
         if (AdminRole.SUPER_ADMIN in roles) return categories.keys()
-        return feedbackAccessRepository.findById(userId).orElse(null)?.manageAreas.orEmpty()
+        return grant(userId)?.manageAreas.orEmpty()
     }
 
     fun feedbackRolesFor(userId: String): Set<String> {
         if (userService.get(userId)?.activated != true) return emptySet()
-        return feedbackAccessRepository.findById(userId).orElse(null)?.feedbackRoles.orEmpty().intersect(setOf("OPERATOR"))
+        return grant(userId)?.feedbackRoles.orEmpty().intersect(setOf("OPERATOR"))
     }
 
     fun operatorAreasFor(userId: String): Set<String> {
         if (hasRole(userId, AdminRole.SUPER_ADMIN)) return categories.keys()
         if ("OPERATOR" !in feedbackRolesFor(userId)) return emptySet()
-        return feedbackAccessRepository.findById(userId).orElse(null)?.operatorAreas.orEmpty()
+        return grant(userId)?.operatorAreas.orEmpty()
     }
 
     fun superAdminUserIds(): Set<String> = roleRepository.findByRolesContaining(AdminRole.SUPER_ADMIN)

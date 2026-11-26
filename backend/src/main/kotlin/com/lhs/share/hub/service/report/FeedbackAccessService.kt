@@ -268,6 +268,7 @@ class FeedbackAccessService(
                 updatedAt = now,
             ),
         )
+        authorizationService.invalidateGrant(userId)
         requeueUnqualified(userId, adminUserId)
         auditService.record(
             AdminAuditLog(
@@ -288,6 +289,7 @@ class FeedbackAccessService(
         authorizationService.requirePermission(adminUserId, AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE)
         val before = repository.findById(userId).orElse(null) ?: return
         repository.deleteById(userId)
+        authorizationService.invalidateGrant(userId)
         requeueUnqualified(userId, adminUserId)
         auditService.record(
             AdminAuditLog(

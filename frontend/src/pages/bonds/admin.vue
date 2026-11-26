@@ -76,6 +76,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import IslandSidebar from '../../components/IslandSidebar.vue'
@@ -147,9 +148,12 @@ async function run(action) {
   catch (e) { if (matches(t)) { error.value = e.status === 409 ? '目录版本冲突，编辑已保留。请导出本地草稿后重新读取。' : e.message; await nextTick(); errorSummary.value?.focus() } return null }
   finally { if (matches(t)) busy.value = false }
 }
+const beginOperators = useCatalogUpdates('operator', value => { operators.value = value.operators })
 async function load() {
+  if (!permitted.value || busy.value) return
+  const acceptOperators = beginOperators(() => permitted.value)
   const result = await run(async t => ({ data: await getBondAdminCatalog(t.game, t.identity), operators: await getOperatorCatalog() }))
-  if (result) { operators.value = result.operators.operators; accept(result.data) }
+  if (result) { acceptOperators(result.operators); accept(result.data) }
 }
 async function reload() { if (!busy.value && await confirmDiscard()) await load() }
 async function switchGame(value) {

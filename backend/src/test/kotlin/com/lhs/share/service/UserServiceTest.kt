@@ -36,6 +36,7 @@ class UserServiceTest {
         userDetailService,
         jwtService,
         mockk {
+            every { invalidateUser(any()) } returns Unit
             every { start(any(), any()) } answers { jwtService.issueRefreshToken(firstArg(), "test-session") }
         },
     )

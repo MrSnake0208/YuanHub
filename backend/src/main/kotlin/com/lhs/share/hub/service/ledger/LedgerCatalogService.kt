@@ -1,5 +1,6 @@
 package com.lhs.share.hub.service.ledger
 
+import com.lhs.share.config.PublicCatalogReads
 import com.lhs.share.hub.controller.ledger.request.LedgerCampaignWrite
 import com.lhs.share.hub.controller.ledger.request.LedgerPackageWrite
 import com.lhs.share.hub.controller.ledger.request.LedgerSettingsWrite
@@ -29,8 +30,15 @@ data class LedgerCatalogResponse(
 )
 
 @Service
-class LedgerCatalogService(private val repository: LedgerCatalogRepository, private val audit: AdminAuditService) {
-    fun catalog(admin: Boolean = false): LedgerCatalogResponse = LedgerCatalogResponse(
+class LedgerCatalogService(
+    private val repository: LedgerCatalogRepository,
+    private val audit: AdminAuditService,
+    private val reads: PublicCatalogReads = PublicCatalogReads(0),
+) {
+    fun catalog(admin: Boolean = false): LedgerCatalogResponse =
+        if (admin) readCatalog(true) else reads.ledger.get(Unit) { readCatalog(false) }
+
+    private fun readCatalog(admin: Boolean): LedgerCatalogResponse = LedgerCatalogResponse(
         repository.packages().filter {
             admin || it.enabled
         }.sortedWith(compareBy<LedgerCatalogPackage> { it.sortId }.thenBy { it.contentId }),
@@ -66,6 +74,7 @@ class LedgerCatalogService(private val repository: LedgerCatalogRepository, priv
             input.enabled, old?.version,
         )
         val saved = cas { if (old == null) repository.insert(next) else repository.save(next) }
+        reads.ledger.invalidate(Unit)
         record(actor, saved.id, old?.toString(), saved.toString())
         return saved
     }
@@ -113,6 +122,7 @@ class LedgerCatalogService(private val repository: LedgerCatalogRepository, priv
             sourceNote = old?.sourceNote.orEmpty(),
         )
         val saved = cas { if (old == null) repository.insert(next) else repository.save(next) }
+        reads.ledger.invalidate(Unit)
         record(actor, saved.id, old?.toString(), saved.toString())
         return saved
     }
@@ -122,6 +132,7 @@ class LedgerCatalogService(private val repository: LedgerCatalogRepository, priv
         val old = repository.settings() ?: throw LedgerCatalogException(HttpStatus.SERVICE_UNAVAILABLE, "默认设置未初始化")
         expected(old.version, input.expectedVersion, true)
         val saved = cas { repository.save(old.copy(exchangeRate = input.exchangeRate, updatedAt = Instant.now())) }
+        reads.ledger.invalidate(Unit)
         record(actor, "settings:default", old.toString(), saved.toString())
         return saved
     }

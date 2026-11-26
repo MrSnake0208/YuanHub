@@ -3,6 +3,7 @@ package com.lhs.share.hub.service.operator
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.lhs.share.config.PublicCatalogReads
 import com.lhs.share.hub.controller.operator.request.OperatorCatalogWriteRequest
 import com.lhs.share.hub.controller.operator.response.AdminOperatorCatalogResponse
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogEntryResponse
@@ -20,6 +21,7 @@ import java.io.IOException
 import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Optional
 
 @Service
 class OperatorCatalogService(
@@ -29,6 +31,7 @@ class OperatorCatalogService(
     private val xinzhiStorage: XinzhiStorage,
     private val portraitStorage: PortraitStorage,
     private val gameLinks: com.lhs.share.hub.service.operator.CatalogGameLinkService,
+    private val reads: PublicCatalogReads = PublicCatalogReads(0),
 ) {
     @Volatile private var seeded = false
 
@@ -39,8 +42,11 @@ class OperatorCatalogService(
 
     fun getOperator(id: String): OperatorCatalogEntity? {
         ensureSeeded()
-        return repository.findByOperatorId(id)
+        return reads.operatorById.get(id) { Optional.ofNullable(repository.findByOperatorId(id)) }.orElse(null)
     }
+    private fun saveOperator(entry: OperatorCatalogEntity): OperatorCatalogEntity =
+        repository.save(entry).also { reads.operatorChanged(it.operatorId) }
+
     fun exists(id: String): Boolean = getOperator(id) != null
 
     /** Preview commands must not trigger lazy catalog writes. */
@@ -54,10 +60,12 @@ class OperatorCatalogService(
     }
     fun catalog(): OperatorCatalogResponse {
         ensureSeeded()
-        return OperatorCatalogResponse(
-            catalogVersion = currentCatalogVersion(),
-            operators = repository.findAllByOrderByOperatorIdAsc().map { OperatorCatalogEntryResponse.of(it) },
-        )
+        return reads.operators.get(Unit) {
+            OperatorCatalogResponse(
+                catalogVersion = currentCatalogVersion(),
+                operators = repository.findAllByOrderByOperatorIdAsc().map { OperatorCatalogEntryResponse.of(it) },
+            )
+        }
     }
 
     /** 独立读取数据库快照，不触发 seed/backfill，也不使用进程内版本缓存。 */
@@ -152,7 +160,7 @@ class OperatorCatalogService(
         validate(normalized)
         val specialOddityName = requireSpecialOddityName(request.specialOddityName)
         val version = nextCatalogVersion()
-        return repository.save(normalized.toEntity(catalogVersion = version, specialOddityName = specialOddityName))
+        return saveOperator(normalized.toEntity(catalogVersion = version, specialOddityName = specialOddityName))
             .also {
                 gameLinks.sync(it.operatorId)
                 spIndexCache = null
@@ -175,7 +183,7 @@ class OperatorCatalogService(
             ?: existing.specialOddityName
         val version = nextCatalogVersion()
         // 图片不在写请求内，普通编辑整条覆盖时保留已上传资源。
-        return repository.save(
+        return saveOperator(
             normalized.toEntity(
                 id = existing.id,
                 createdAt = existing.createdAt,
@@ -204,7 +212,7 @@ class OperatorCatalogService(
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
         val (path, sha256) = avatarStorage.save(operatorId, file)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(avatar = path, avatarSha256 = sha256)))
+        return AdminOperatorCatalogResponse.of(saveOperator(existing.copy(avatar = path, avatarSha256 = sha256)))
     }
 
     /** 清除密探头像：删除磁盘文件并置空字段。 */
@@ -213,7 +221,7 @@ class OperatorCatalogService(
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
         avatarStorage.delete(operatorId)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(avatar = null, avatarSha256 = null)))
+        return AdminOperatorCatalogResponse.of(saveOperator(existing.copy(avatar = null, avatarSha256 = null)))
     }
 
     fun setXinzhi(operatorId: String, file: MultipartFile): AdminOperatorCatalogResponse {
@@ -221,7 +229,7 @@ class OperatorCatalogService(
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
         val (path, sha256) = xinzhiStorage.save(operatorId, file)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(xinzhi = path, xinzhiSha256 = sha256)))
+        return AdminOperatorCatalogResponse.of(saveOperator(existing.copy(xinzhi = path, xinzhiSha256 = sha256)))
     }
 
     fun clearXinzhi(operatorId: String): AdminOperatorCatalogResponse {
@@ -229,7 +237,7 @@ class OperatorCatalogService(
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
         xinzhiStorage.delete(operatorId)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(xinzhi = null, xinzhiSha256 = null)))
+        return AdminOperatorCatalogResponse.of(saveOperator(existing.copy(xinzhi = null, xinzhiSha256 = null)))
     }
 
     fun previewPortrait(file: MultipartFile): ByteArray = portraitStorage.preview(file)
@@ -239,7 +247,7 @@ class OperatorCatalogService(
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
         val (path, sha256) = portraitStorage.save(operatorId, file)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(portrait = path, portraitSha256 = sha256)))
+        return AdminOperatorCatalogResponse.of(saveOperator(existing.copy(portrait = path, portraitSha256 = sha256)))
     }
 
     fun clearPortrait(operatorId: String): AdminOperatorCatalogResponse {
@@ -247,7 +255,7 @@ class OperatorCatalogService(
         val existing = repository.findByOperatorId(operatorId)
             ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "operator_not_found", "Operator not found")
         portraitStorage.delete(operatorId)
-        return AdminOperatorCatalogResponse.of(repository.save(existing.copy(portrait = null, portraitSha256 = null)))
+        return AdminOperatorCatalogResponse.of(saveOperator(existing.copy(portrait = null, portraitSha256 = null)))
     }
 
     fun delete(operatorId: String) {
@@ -258,6 +266,7 @@ class OperatorCatalogService(
             throw OperatorApiException(HttpStatus.CONFLICT, "operator_has_forms", "Remove movie-form relations before deleting their base")
         }
         repository.delete(existing)
+        reads.operatorChanged(operatorId)
         // 级联清理头像文件：失败仅遗留孤儿文件，不阻断目录删除。
         avatarStorage.delete(operatorId)
         try {
@@ -272,6 +281,7 @@ class OperatorCatalogService(
         }
         spIndexCache = null
         bumpCatalogVersion()
+        reads.operators.invalidate(Unit)
     }
 
     /**
@@ -283,7 +293,7 @@ class OperatorCatalogService(
     private fun bumpCatalogVersion() {
         val version = nextCatalogVersion()
         repository.findAllByOrderByOperatorIdAsc().firstOrNull()?.let {
-            repository.save(it.copy(catalogVersion = version))
+            saveOperator(it.copy(catalogVersion = version))
         }
     }
 
@@ -461,7 +471,7 @@ class OperatorCatalogService(
                 if (repository.count() == 0L) {
                     // 全新库：整体播种。
                     objectMapper.readTree(resource.inputStream).forEach { node ->
-                        fromResource(node, version)?.let { repository.save(it) }
+                        fromResource(node, version)?.let { saveOperator(it) }
                     }
                 } else {
                     // 已播种过的老库：只回填后来新增的字段（spOf / specialOddityName），
@@ -481,7 +491,7 @@ class OperatorCatalogService(
                             specialBackfillVersion ?: existing.catalogVersion,
                         )
                         if (merged != existing) {
-                            repository.save(merged)
+                            saveOperator(merged)
                         }
                     }
                 }
@@ -510,7 +520,7 @@ class OperatorCatalogService(
                 return@forEach
             }
             if (sha256.isNotBlank() && (existing.avatar == null || existing.avatarSha256 != sha256)) {
-                repository.save(existing.copy(avatar = avatarStorage.relativePath(id), avatarSha256 = sha256))
+                saveOperator(existing.copy(avatar = avatarStorage.relativePath(id), avatarSha256 = sha256))
             }
         }
     }
@@ -520,7 +530,7 @@ class OperatorCatalogService(
             val existing = repository.findByOperatorId(id) ?: return@forEach
             val sha256 = xinzhiStorage.sha256(id)
             if (existing.xinzhi == null || existing.xinzhiSha256 != sha256) {
-                repository.save(existing.copy(xinzhi = xinzhiStorage.relativePath(id), xinzhiSha256 = sha256))
+                saveOperator(existing.copy(xinzhi = xinzhiStorage.relativePath(id), xinzhiSha256 = sha256))
             }
         }
     }
@@ -530,7 +540,7 @@ class OperatorCatalogService(
             val existing = repository.findByOperatorId(id) ?: return@forEach
             val sha256 = portraitStorage.sha256(id)
             if (existing.portrait == null || existing.portraitSha256 != sha256) {
-                repository.save(existing.copy(portrait = portraitStorage.relativePath(id), portraitSha256 = sha256))
+                saveOperator(existing.copy(portrait = portraitStorage.relativePath(id), portraitSha256 = sha256))
             }
         }
     }

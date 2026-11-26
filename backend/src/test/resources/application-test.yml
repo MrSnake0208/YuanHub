@@ -12,6 +12,11 @@ spring:
       timeout: 250ms
       connect-timeout: 250ms
 share:
+  perf:
+    catalog-cache-ttl-seconds: 0
+    auth-cache-ttl-seconds: 0
+    permission-cache-ttl-seconds: 0
+    beta-cache-ttl-seconds: 0
   openapi:
     storage-key: bG9jYWwtdGVzdC1vbmx5LWtleS0wMTIzNDU2Nzg5MDE=
   mongo:

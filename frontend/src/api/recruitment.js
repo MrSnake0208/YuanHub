@@ -1,18 +1,29 @@
+import { invalidateCatalogs, readCatalog, recruitmentCatalogKeys } from './catalogCache.js'
 import { request } from './request.js'
 import { DOWNLOAD_REQUEST_TIMEOUT_MS, UPLOAD_REQUEST_TIMEOUT_MS } from '../utils/requestTimeout.js'
 
 const PATH = '/v1/recruitment'
 const ADMIN_PATH = '/v1/admin/recruitment-catalog'
+async function writeRecruitmentCatalog(path, options) {
+  const result = await request(path, options)
+  invalidateCatalogs(...recruitmentCatalogKeys)
+  return result
+}
+
 export function listAdminRecruitmentCatalog() { return request(ADMIN_PATH, { auth: true }) }
-export function createAdminRecruitmentPool(pool) { return request(ADMIN_PATH, { auth: true, method: 'POST', body: pool }) }
-export function importAdminRecruitmentCatalog(document) { return request(ADMIN_PATH + '/import', { auth: true, method: 'POST', timeoutMs: UPLOAD_REQUEST_TIMEOUT_MS, body: document }) }
-export function updateAdminRecruitmentPool(poolId, pool) { return request(ADMIN_PATH + '/' + encodeURIComponent(poolId), { auth: true, method: 'PUT', body: pool }) }
+export function createAdminRecruitmentPool(pool) { return writeRecruitmentCatalog(ADMIN_PATH, { auth: true, method: 'POST', body: pool }) }
+export function importAdminRecruitmentCatalog(document) { return writeRecruitmentCatalog(ADMIN_PATH + '/import', { auth: true, method: 'POST', timeoutMs: UPLOAD_REQUEST_TIMEOUT_MS, body: document }) }
+export function updateAdminRecruitmentPool(poolId, pool) { return writeRecruitmentCatalog(ADMIN_PATH + '/' + encodeURIComponent(poolId), { auth: true, method: 'PUT', body: pool }) }
 function query(values) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(values)) if (value != null && value !== '') params.set(key, value)
   return '?' + params
 }
-export function getRecruitmentCatalog(game) { return request(PATH + '/catalog' + query({ game }), { auth: false }) }
+export function getRecruitmentCatalog(game, { waitForFresh = false } = {}) {
+  const path = PATH + '/catalog' + query({ game })
+  const key = 'recruitment:' + game
+  return recruitmentCatalogKeys.includes(key) ? readCatalog(key, path, 'pools', { waitForFresh }) : request(path)
+}
 export function getRecruitmentArchive(accountId) { return request(PATH + '/archive' + query({ account_id: accountId }), { auth: true }) }
 export function listRecruitmentEvents({ accountId, poolId, cursor, dateFrom, dateTo, order = 'desc', limit = 50 }) {
   return request(PATH + '/events' + query({ account_id: accountId, pool_id: poolId, cursor, date_from: dateFrom, date_to: dateTo, order, limit }), { auth: true })

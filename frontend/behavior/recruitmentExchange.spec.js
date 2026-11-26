@@ -207,7 +207,7 @@ it('规范下载读取当前游戏公共目录，不含用户档案，并附最�
   await button(wrapper, '获取 AI 导入规范').trigger('click'); await flushPromises()
   const guide = JSON.parse(await capturedBlob.text())
   expect(capturedFilename).toBe('YuanHub-招募档案导入规范-代号鸢.json')
-  expect(api.getRecruitmentCatalog).toHaveBeenCalledWith('代号鸢')
+  expect(api.getRecruitmentCatalog).toHaveBeenCalledWith('代号鸢', { waitForFresh: true })
   expect(guide.instructions.join('')).toContain('可下载的UTF-8 .json文件')
   expect(guide.instructions.join('')).toContain('不得声称已生成实际不存在的附件')
   expect(guide.catalog_revision).toBe('catalog-new')

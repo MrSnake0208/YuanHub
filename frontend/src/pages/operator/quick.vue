@@ -395,6 +395,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { ArrowLeft, Check } from '@lucide/vue'
 import { TUTORIALS_ENABLED } from "../../config/features.js";
 import { useAccountListUpdates } from '../../store/accountList.js'
@@ -524,7 +525,7 @@ const accountError = ref("");
 const catalogLoading = ref(false);
 const catalogError = ref("");
 const catalogVersion = ref("");
-const backendCatalog = ref([]);
+const backendCatalog = ref(null);
 const currentEntries = ref([]);
 const currentLoading = ref(false);
 const currentError = ref("");
@@ -626,7 +627,7 @@ function isSpOperator(op) {
 }
 
 const catalogOperators = computed(function () {
-  if (backendCatalog.value.length)
+  if (backendCatalog.value !== null)
     return backendCatalog.value.map(normalizeOperator);
   return AGENT_CATALOG.map(function (e) {
     return {
@@ -1093,18 +1094,23 @@ async function nextStep() {
 }
 
 // —— 数据加载 ——
+const beginOperators = useCatalogUpdates('operator', data => {
+  backendCatalog.value =
+    data && Array.isArray(data.operators) ? data.operators : null;
+  catalogVersion.value = (data && data.catalog_version) || "";
+})
+
 async function loadCatalog() {
+  const acceptOperators = beginOperators()
   catalogLoading.value = true;
   catalogError.value = "";
   try {
     const data = await getOperatorCatalog();
     if (disposed) return;
-    backendCatalog.value =
-      data && Array.isArray(data.operators) ? data.operators : [];
-    catalogVersion.value = (data && data.catalog_version) || "";
+    acceptOperators(data)
   } catch (err) {
     if (disposed) return;
-    backendCatalog.value = [];
+    backendCatalog.value = null;
     catalogError.value = humanErr(err, "图鉴加载失败，当前显示本地兜底目录");
   } finally {
     if (!disposed) catalogLoading.value = false;

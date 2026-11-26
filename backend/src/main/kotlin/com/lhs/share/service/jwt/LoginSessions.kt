@@ -1,5 +1,7 @@
 package com.lhs.share.service.jwt
 
+import com.lhs.share.config.LocalReadCache
+import com.lhs.share.controller.response.user.MaaUserInfo
 import com.lhs.share.repository.UserRepository
 import com.mongodb.client.model.Filters.and
 import com.mongodb.client.model.Filters.eq
@@ -13,6 +15,7 @@ import com.mongodb.client.model.Updates.setOnInsert
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.bson.Document
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.stereotype.Service
 import java.time.Instant
@@ -25,7 +28,15 @@ class LoginSessions(
     @param:Qualifier("hubMongoTemplate") private val mongo: MongoTemplate,
     private val users: UserRepository,
     private val jwt: JwtService,
+    @param:Value("\${share.perf.auth-cache-ttl-seconds:30}") ttlSeconds: Long = 0,
 ) {
+    private data class Account(val info: MaaUserInfo, val passwordChangedAt: Instant)
+
+    private val accounts = LocalReadCache<String, Account>(ttlSeconds, 10_000)
+    private val activeSessions = LocalReadCache<String, Document>(ttlSeconds, 20_000)
+
+    fun invalidateUser(userId: String) = accounts.invalidate(userId)
+
     private val log = KotlinLogging.logger { }
     private val sessions by lazy {
         mongo.getCollection("login_session").also {
@@ -39,6 +50,7 @@ class LoginSessions(
             Document("_id", token.jwtId).append("user", userId).append("start", startedAt.toEpochMilli())
                 .append("current", token.issuedAt.toEpochMilli()).append("expires", Date.from(token.expiresAt)),
         )
+        activeSessions.invalidate(requireNotNull(token.jwtId))
         return token
     }
 
@@ -63,6 +75,7 @@ class LoginSessions(
         } else {
             sessions.updateOne(and(owner, eq("current", issued)), set("acknowledged", true))
         }
+        activeSessions.invalidate(id)
         val session = sessions.find(owner).first() ?: throw JwtInvalidException()
         if (session.getBoolean("revoked", false) || Instant.ofEpochMilli(session.getLong("start")).isBefore(passwordChangedAt)) {
             throw JwtInvalidException()
@@ -77,17 +90,42 @@ class LoginSessions(
         return jwt.issueRefreshToken(old.subject, id, Instant.ofEpochMilli(current))
     }
 
-    fun requireAccess(token: JwtAuthToken) {
+    private fun activeSession(id: String, userId: String): Document {
+        val session = activeSessions.get(id) {
+            sessions.find(and(eq("_id", id), eq("user", userId), eq("revoked", null))).first() ?: throw JwtInvalidException()
+        }
+        if (session.getString("user") != userId) throw JwtInvalidException()
+        return session
+    }
+
+    fun requireAccess(token: JwtAuthToken): MaaUserInfo {
         val id = token.jwtId ?: throw JwtInvalidException()
-        val user = users.findByUserId(token.subject) ?: throw JwtInvalidException()
-        val session = sessions.find(and(eq("_id", id), eq("user", token.subject), eq("revoked", null))).first()
-            ?: throw JwtInvalidException()
+        val account = accounts.get(token.subject) {
+            val user = users.findByUserId(token.subject) ?: throw JwtInvalidException()
+            Account(MaaUserInfo(user), user.pwdUpdateTime)
+        }
+        var session = activeSession(id, token.subject)
+        // Another instance may already have rotated this credential since our cached read.
+        if ((token.refreshIssuedAt ?: Long.MIN_VALUE) > session.getLong("current")) {
+            activeSessions.invalidate(id)
+            session = activeSession(id, token.subject)
+        }
         val current = session.getLong("current")
         if (session["previous"] != null && !session.getBoolean("acknowledged", false) && token.refreshIssuedAt == current) {
-            sessions.updateOne(and(eq("_id", id), eq("current", current)), set("acknowledged", true))
+            val result = sessions.updateOne(
+                and(eq("_id", id), eq("user", token.subject), eq("revoked", null), eq("current", current)),
+                set("acknowledged", true),
+            )
+            if (result.matchedCount == 1L) {
+                activeSessions.replaceIfCurrent(id, session, Document(session).append("acknowledged", true))
+            } else {
+                activeSessions.invalidate(id)
+                activeSession(id, token.subject)
+            }
         }
         val start = Instant.ofEpochMilli(session.getLong("start"))
-        if (user.status <= 0 || start.isBefore(user.pwdUpdateTime)) throw JwtInvalidException()
+        if (!account.info.activated || start.isBefore(account.passwordChangedAt)) throw JwtInvalidException()
+        return account.info
     }
 
     fun logout(refresh: JwtRefreshToken, access: JwtAuthToken?) {
@@ -97,8 +135,11 @@ class LoginSessions(
             combine(set("revoked", true), setOnInsert("user", refresh.subject), max("expires", Date.from(refresh.expiresAt))),
             UpdateOptions().upsert(true),
         )
+        activeSessions.invalidate(sessionId(refresh))
         if (access != null && access.jwtId == null && access.subject == refresh.subject) {
-            sessions.updateOne(eq("_id", legacyAccessId(access)), set("expires", Date.from(access.expiresAt)), UpdateOptions().upsert(true))
+            val legacyId = legacyAccessId(access)
+            sessions.updateOne(eq("_id", legacyId), set("expires", Date.from(access.expiresAt)), UpdateOptions().upsert(true))
+            activeSessions.invalidate(legacyId)
         }
     }
 

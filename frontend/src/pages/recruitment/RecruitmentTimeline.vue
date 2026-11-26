@@ -8,10 +8,10 @@
         <input ref="searchInput" v-model="searchText" type="text" role="searchbox" aria-label="按 UP 密探搜索卡池" placeholder="搜索密探" />
         <button v-if="searchText" type="button" aria-label="清空搜索" @click="clearSearch"><X :size="16" aria-hidden="true" /></button>
       </div>
-      <div v-if="years.length" class="year-filters" role="group" aria-label="卡池年份">
+      <div v-if="years.length || year" class="year-filters" role="group" aria-label="卡池年份">
         <button type="button" :aria-pressed="year === ''" :disabled="!!searchKeyword" @click="year = ''">全部</button>
-        <button v-for="item in years" :key="item" type="button" :aria-pressed="year === item" :disabled="!!searchKeyword" @click="year = item">{{ item }}</button>
-        <button v-if="hasUndated" type="button" :aria-pressed="year === 'unknown'" :disabled="!!searchKeyword" @click="year = 'unknown'">日期未知</button>
+        <button v-for="item in yearOptions" :key="item" type="button" :aria-pressed="year === item" :disabled="!!searchKeyword" @click="year = item">{{ item }}</button>
+        <button v-if="hasUndated || year === 'unknown'" type="button" :aria-pressed="year === 'unknown'" :disabled="!!searchKeyword" @click="year = 'unknown'">日期未知</button>
       </div>
     </div>
     <div class="overview-tools" aria-label="卡池明细显示">
@@ -139,8 +139,11 @@ const cumulativeChoiceNames = pool => (pool.cumulative_choice_agent_ids?.length 
 const permanent = pool => isPermanentRecruitmentPool(details(pool))
 const years = computed(() => [...new Set(props.pools.filter(pool => !permanent(pool)).map(pool => startDate(pool).slice(0, 4)).filter(Boolean))].sort().reverse())
 const hasUndated = computed(() => props.pools.some(pool => !permanent(pool) && !startDate(pool)))
-watch([years, hasUndated], ([availableYears, undated]) => {
-  if (year.value && (year.value === 'unknown' ? !undated : !availableYears.includes(year.value))) year.value = ''
+const yearOptions = computed(() => year.value && year.value !== 'unknown' && !years.value.includes(year.value)
+  ? [...years.value, year.value].sort().reverse() : years.value)
+// Reconcile an archive replacement; a public catalog update preserves the current filter.
+watch(() => props.pools, () => {
+  if (year.value && (year.value === 'unknown' ? !hasUndated.value : !years.value.includes(year.value))) year.value = ''
 })
 const poolPriority = pool => permanent(pool) ? 0 : status(pool) === '进行中' ? 1 : 2
 const visiblePools = computed(() => props.pools.filter(pool => {

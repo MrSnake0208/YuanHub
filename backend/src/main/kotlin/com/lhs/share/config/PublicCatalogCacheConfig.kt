@@ -31,13 +31,13 @@ class PublicCatalogCacheConfig {
                     return false
                 }
                 if (!super.isEligibleForEtag(request, response, responseStatusCode, inputStream)) return false
-                response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache")
+                response.setHeader(HttpHeaders.CACHE_CONTROL, "public, max-age=300")
                 return true
             }
         }
         filter.setWriteWeakETag(true)
         return FilterRegistrationBean<ShallowEtagHeaderFilter>(filter).apply {
-            addUrlPatterns("/v1/operator/catalog", "/v1/inventory/catalog")
+            addUrlPatterns("/v1/operator/catalog", "/v1/inventory/catalog", "/v1/recruitment/catalog", "/v1/level/catalog")
             // Run inside Security's response wrapper so it sees the cache header before commit.
             order = Ordered.LOWEST_PRECEDENCE
         }

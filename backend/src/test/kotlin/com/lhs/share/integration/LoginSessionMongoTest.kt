@@ -56,9 +56,11 @@ class LoginSessionMongoTest {
     fun `using the new access token retires the preceding refresh after the retry window`() {
         val start = Instant.now()
         val initial = sessions.start("u", start)
+        val reader = LoginSessions(mongo, users, jwt, ttlSeconds = 30)
+        reader.requireAccess(jwt.issueAuthToken("u", initial.jwtId, emptyList(), initial.issuedAt))
         val next = sessions.refresh(initial, Instant.EPOCH, start.plusSeconds(360))
         val access = jwt.issueAuthToken("u", next.jwtId, emptyList(), next.issuedAt)
-        sessions.requireAccess(jwt.verifyAndParseAuthToken(access.value))
+        reader.requireAccess(jwt.verifyAndParseAuthToken(access.value))
         assertEquals(next.value, sessions.refresh(initial, Instant.EPOCH, start.plusSeconds(361)).value)
         assertThrows(JwtInvalidException::class.java) { sessions.refresh(initial, Instant.EPOCH, start.plusSeconds(661)) }
     }

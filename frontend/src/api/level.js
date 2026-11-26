@@ -1,3 +1,4 @@
+import { catalogPath, invalidateCatalogs, readCatalog } from './catalogCache.js'
 import { request } from './request.js'
 
 const PUBLIC_PATH = '/v1/level/catalog'
@@ -174,7 +175,11 @@ function queryString(params = {}) {
 }
 
 export async function listLevelCatalog(params = {}) {
-  return normalizeLevelCatalog(await request(PUBLIC_PATH + queryString(params)))
+  const query = queryString(params)
+  const data = query
+    ? await request(catalogPath('level', PUBLIC_PATH + query))
+    : await readCatalog('level', PUBLIC_PATH, 'levels')
+  return normalizeLevelCatalog(data)
 }
 
 export const getLevelCatalog = listLevelCatalog
@@ -196,8 +201,14 @@ function normalizeMutation(value) {
   return normalizeLevel(level)
 }
 
+async function writeLevelCatalog(path, options) {
+  const result = await request(path, options)
+  invalidateCatalogs('level')
+  return result
+}
+
 export async function createAdminLevel(level) {
-  return normalizeMutation(await request(ADMIN_PATH, {
+  return normalizeMutation(await writeLevelCatalog(ADMIN_PATH, {
     method: 'POST',
     auth: true,
     body: toLevelPayload(level)
@@ -205,7 +216,7 @@ export async function createAdminLevel(level) {
 }
 
 export async function updateAdminLevel(levelKey, level) {
-  return normalizeMutation(await request(ADMIN_PATH + '/' + encodeURIComponent(levelKey), {
+  return normalizeMutation(await writeLevelCatalog(ADMIN_PATH + '/' + encodeURIComponent(levelKey), {
     method: 'PUT',
     auth: true,
     body: toLevelPayload(level, { includeExpectedRevision: true, includeStatus: false })
@@ -213,7 +224,7 @@ export async function updateAdminLevel(levelKey, level) {
 }
 
 export async function archiveAdminLevel(levelKey, expectedRevision) {
-  return normalizeMutation(await request(ADMIN_PATH + '/' + encodeURIComponent(levelKey) + '/archive', {
+  return normalizeMutation(await writeLevelCatalog(ADMIN_PATH + '/' + encodeURIComponent(levelKey) + '/archive', {
     method: 'POST',
     auth: true,
     body: { expected_revision: Number(expectedRevision) || 0 }
@@ -221,7 +232,7 @@ export async function archiveAdminLevel(levelKey, expectedRevision) {
 }
 
 export async function restoreAdminLevel(levelKey, expectedRevision) {
-  return normalizeMutation(await request(ADMIN_PATH + '/' + encodeURIComponent(levelKey) + '/restore', {
+  return normalizeMutation(await writeLevelCatalog(ADMIN_PATH + '/' + encodeURIComponent(levelKey) + '/restore', {
     method: 'POST',
     auth: true,
     body: { expected_revision: Number(expectedRevision) || 0 }
@@ -237,7 +248,7 @@ export async function previewAdminLevelImport(document) {
 }
 
 export async function commitAdminLevelImport(document) {
-  return normalizeLevelImportPreview(await request(ADMIN_PATH + '/import/commit', {
+  return normalizeLevelImportPreview(await writeLevelCatalog(ADMIN_PATH + '/import/commit', {
     method: 'POST',
     auth: true,
     body: toLevelImportDocument(document)

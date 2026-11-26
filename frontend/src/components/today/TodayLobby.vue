@@ -56,6 +56,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Search, X } from '@lucide/vue'
@@ -85,6 +86,11 @@ const greeting = computed(() => {
 const dateTime = computed(() => serverToday(now.value))
 const dateLabel = computed(() => calendarDateLabel(dateTime.value))
 
+const beginOperators = useCatalogUpdates('operator', data => {
+  if (!Array.isArray(data?.operators)) throw new Error('目录数据不完整')
+  catalog.value = data.operators
+})
+
 watch(storageKey, () => {
   pickerOpen.value = false
   saveNotice.value = ''
@@ -99,12 +105,12 @@ useModalFocus(pickerOpen, panel, { initialFocus: () => searchInput.value, onEsca
 
 async function loadCatalog() {
   if (catalogLoading.value) return
+  const acceptOperators = beginOperators()
   catalogLoading.value = true
   catalogError.value = ''
   try {
     const data = await getOperatorCatalog()
-    if (!Array.isArray(data?.operators)) throw new Error('目录数据不完整')
-    catalog.value = data.operators
+    acceptOperators(data)
   } catch (error) {
     catalogError.value = error?.message || '请稍后重试'
   } finally {

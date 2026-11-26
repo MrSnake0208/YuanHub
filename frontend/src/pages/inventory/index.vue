@@ -1609,6 +1609,7 @@
 </template>
 
 <script setup>
+import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { xinzhiRarity } from "../../utils/xinzhiRarity.js";
 import { downloadJson } from '../../utils/downloadFile.js';
 import { usePendingBackupRestore } from '../../utils/pendingBackupRestore.js';
@@ -4171,16 +4172,21 @@ async function doExport(allAccounts = false) {
   }
 }
 
+const beginOperators = useCatalogUpdates('operator', data => {
+  if (!Array.isArray(data?.operators)) throw new Error("密探目录响应无效");
+  operatorCatalog.value = normalizeOperatorCatalog(data.operators);
+  agentCatalogReady.value = true;
+})
+
 async function loadAgentCatalog() {
   if (inventoryDisposed || agentCatalogLoading.value) return;
+  const acceptOperators = beginOperators()
   agentCatalogLoading.value = true;
   agentCatalogError.value = "";
   try {
     const data = await getOperatorCatalog();
     if (inventoryDisposed) return;
-    if (!Array.isArray(data?.operators)) throw new Error("密探目录响应无效");
-    operatorCatalog.value = normalizeOperatorCatalog(data.operators);
-    agentCatalogReady.value = true;
+    acceptOperators(data)
   } catch (_error) {
     if (inventoryDisposed) return;
     agentCatalogError.value = "密探目录同步失败";
@@ -4191,15 +4197,20 @@ async function loadAgentCatalog() {
   }
 }
 
+const beginInventory = useCatalogUpdates('inventory', data => {
+  if (!Array.isArray(data?.entities)) throw new Error("对象目录响应无效");
+  catalog.value = { entities: data.entities };
+})
+
 async function loadCatalog() {
   if (inventoryDisposed || catalogLoading.value) return;
+  const acceptInventory = beginInventory()
   catalogLoading.value = true;
   catalogError.value = "";
   try {
     const data = await getCatalog();
     if (inventoryDisposed) return;
-    if (!Array.isArray(data?.entities)) throw new Error("对象目录响应无效");
-    catalog.value = { entities: data.entities };
+    acceptInventory(data)
   } catch (_error) {
     if (!inventoryDisposed) catalogError.value = "对象目录同步失败";
   } finally {

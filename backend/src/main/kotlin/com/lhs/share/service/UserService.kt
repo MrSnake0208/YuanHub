@@ -22,6 +22,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.scheduling.annotation.Async
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -92,6 +94,7 @@ class UserService(
         if (userRepository.changePassword(userId, maaUser.password, passwordEncoder.encode(rawPassword), Instant.now()) != 1L) {
             throw ApiResultException(409, "密码已变更，请重试")
         }
+        sessions.invalidateUser(userId)
     }
 
     /**
@@ -116,7 +119,7 @@ class UserService(
             pwdUpdateTime = Instant.now(),
         )
         return try {
-            userRepository.save(user).run(::MaaUserInfo)
+            MaaUserInfo(userRepository.save(user)).also { sessions.invalidateUser(it.id) }
         } catch (_: DuplicateKeyException) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "用户已存在")
         }
@@ -135,6 +138,8 @@ class UserService(
         }
         check(!userRepository.existsByUserName(newName)) { "用户名已存在,请重新取个名字吧" }
         userRepository.changeUserName(userId, newName)
+        sessions.invalidateUser(userId)
+        currentRequest()?.removeAttribute(MaaUserInfo::class.java.name)
     }
 
     /**
@@ -208,7 +213,13 @@ class UserService(
 
     fun findByUsersId(ids: Iterable<String>): UserDict = UserDict(userRepository.findAllById(ids).toList())
 
-    fun get(userId: String): MaaUserInfo? = userRepository.findByUserId(userId)?.run(::MaaUserInfo)
+    private fun currentRequest() = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request
+
+    fun get(userId: String): MaaUserInfo? {
+        val verified = currentRequest()?.getAttribute(MaaUserInfo::class.java.name) as? MaaUserInfo
+        if (verified?.id == userId) return verified
+        return userRepository.findByUserId(userId)?.run(::MaaUserInfo)
+    }
 
     fun getRequired(userId: String): MaaUserInfo = get(userId) ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "用户不存在: $userId")
 

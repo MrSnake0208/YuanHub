@@ -1,6 +1,7 @@
 package com.lhs.share.hub.service.ledger
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.lhs.share.config.PublicCatalogReads
 import com.lhs.share.hub.repository.LedgerCatalogRepository
 import com.lhs.share.hub.repository.entity.LedgerCampaign
 import com.lhs.share.hub.repository.entity.LedgerCatalogPackage
@@ -21,7 +22,11 @@ data class LedgerCatalogSeedData(
 /** Fixed v1 seed is insert-only: restarts never overwrite edits or re-enable disabled records. */
 @Component
 @Profile("!test")
-class LedgerCatalogSeed(private val repository: LedgerCatalogRepository, private val mapper: ObjectMapper) : ApplicationRunner {
+class LedgerCatalogSeed(
+    private val repository: LedgerCatalogRepository,
+    private val mapper: ObjectMapper,
+    private val reads: PublicCatalogReads = PublicCatalogReads(0),
+) : ApplicationRunner {
     override fun run(args: ApplicationArguments) {
         initialize()
     }
@@ -37,6 +42,7 @@ class LedgerCatalogSeed(private val repository: LedgerCatalogRepository, private
     private fun insertMissing(insert: () -> Any) {
         try {
             insert()
+            reads.ledger.invalidate(Unit)
         } catch (_: DuplicateKeyException) { /* Existing records are authoritative. */ }
     }
 }

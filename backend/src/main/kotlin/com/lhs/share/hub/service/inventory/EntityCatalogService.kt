@@ -2,6 +2,7 @@ package com.lhs.share.hub.service.inventory
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.lhs.share.config.PublicCatalogReads
 import com.lhs.share.hub.controller.inventory.response.EntityCatalogItemDto
 import com.lhs.share.hub.controller.inventory.response.InventoryCatalogResponse
 import com.lhs.share.hub.repository.EntityCatalogRepository
@@ -27,6 +28,7 @@ class EntityCatalogService(
     private val repository: EntityCatalogRepository,
     private val objectMapper: ObjectMapper,
     private val operatorCatalogService: OperatorCatalogService,
+    private val reads: PublicCatalogReads = PublicCatalogReads(0),
 ) {
     /**
      * 目录版本(默认取当次播种日期;部署方可转储后覆盖)。
@@ -46,8 +48,10 @@ class EntityCatalogService(
     fun catalog(): InventoryCatalogResponse {
         ensureSeeded()
         val operators = operatorCatalogService.catalog()
-        val items = repository.findByEntityTypeOrderByEntityIdAsc("item").map { entity ->
-            EntityCatalogItemDto("item", entity.entityId, entity.name, entity.category)
+        val items = reads.items.get(Unit) {
+            repository.findByEntityTypeOrderByEntityIdAsc("item").map { entity ->
+                EntityCatalogItemDto("item", entity.entityId, entity.name, entity.category)
+            }
         }
         val agents = operators.operators.map { operator ->
             EntityCatalogItemDto("agent", operator.id, operator.name)
@@ -100,7 +104,11 @@ class EntityCatalogService(
      */
     internal fun seedFromResources(itemResource: Resource?) {
         val items = itemResource?.let { parseCatalog(it, "item") }.orEmpty()
-        upsertAll(items)
+        try {
+            upsertAll(items)
+        } finally {
+            reads.items.invalidate(Unit)
+        }
     }
 
     private fun currentCatalogVersion(): String = catalogVersion.ifEmpty { resolveCatalogVersion() }
