@@ -71,6 +71,7 @@ class AgentTestBootstrapTest {
         }
         every { roles.findById(any()) } answers { Optional.ofNullable(bindings[firstArg<String>()]) }
         every { roles.save(any()) } answers { firstArg<AdminRoleBinding>().also { bindings[it.userId] = it } }
+        every { authorization.invalidateRoles(any()) } returns Unit
         every { authorization.rolesFor(any()) } answers { bindings[firstArg<String>()]?.roles.orEmpty() }
         every { authorization.hasAnyAdminCapability(any()) } returns false
         return AgentTestBootstrap(environment, users, repository, codes, redis, mongo, hub, roles, authorization)
@@ -84,6 +85,7 @@ class AgentTestBootstrapTest {
         verify(exactly = 4) { users.login(any()) }
         verify(exactly = 2) { codes.issue(any(), EmailCodePurpose.REGISTER, any(), 60L) }
         verify(exactly = 1) { roles.save(any()) }
+        verify(exactly = 1) { authorization.invalidateRoles(bindings.keys.single()) }
         assertEquals(setOf(AdminRole.ACTIVITY_CALENDAR_EDITOR), bindings.values.single().roles)
     }
 
