@@ -70,8 +70,9 @@
                         <div class="achievement-filter-row">
                           <span class="achievement-filter-label">奖励</span>
                           <div class="achievement-filter-options" role="group" aria-label="成就奖励选项">
-                            <button type="button" :aria-pressed="!filters.reward.trim()" @click="filters.reward = ''">全部</button>
+                            <button type="button" :aria-pressed="!filters.reward.trim()" @click="clearRewardFilter">全部</button>
                             <button v-for="reward in rewardOptions" :key="reward" type="button" :aria-pressed="filters.reward === reward" @click="filters.reward = reward">{{ reward }}</button>
+                            <label v-if="filters.reward.trim()" class="achievement-check"><input v-model="filters.rewardExclude" type="checkbox">排除此奖励</label>
                           </div>
                         </div>
                         <div class="achievement-filter-row">
@@ -175,13 +176,18 @@ const summaryItems = [
 ]
 const moreFiltersOpen = ref(false), moreFiltersTrigger = ref(null)
 const activeAdvancedFilters = computed(() => [
-  { key: 'reward', label: '奖励：' + filters.reward?.trim(), active: filters.reward?.trim(), clear: '' },
+  { key: 'reward', label: '奖励：' + (filters.rewardExclude ? '不含' : '') + filters.reward?.trim(), active: filters.reward?.trim() },
   { key: 'metric', label: '羁绊已记录种数', active: filters.metric, clear: '' },
   { key: 'favorite', label: '仅看关注', active: filters.favorite, clear: false },
   { key: 'hidden', label: '仅隐藏成就', active: filters.hidden, clear: false }
 ].filter(item => item.active))
+function clearRewardFilter() {
+  filters.reward = ''
+  filters.rewardExclude = false
+}
 async function clearAdvancedFilter(item) {
-  filters[item.key] = item.clear
+  if (item.key === 'reward') clearRewardFilter()
+  else filters[item.key] = item.clear
   await nextTick()
   moreFiltersTrigger.value?.focus({ preventScroll: true })
 }
@@ -199,7 +205,15 @@ const pageGroups = computed(() => (state.catalog?.categories || []).map(category
 const exchangeOpen = ref(false), exchangePanel = ref(null), batchTrigger = ref(null), editors = reactive({})
 const pageCount = computed(() => Math.max(1, Math.ceil((filtered.value?.length || 0) / PAGE_SIZE)))
 const hasFilters = computed(() => !!(filters.query?.trim() || filters.status || filters.category || filters.favorite || filters.reward?.trim() || filters.metric || filters.hidden))
-const filterDescription = computed(() => [filters.query?.trim() && '搜索“' + filters.query.trim() + '”', filters.category && state.catalog?.categories.find(item => item.category_id === filters.category)?.name, filters.reward?.trim() && '奖励“' + filters.reward.trim() + '”', filters.metric && '关联进度：羁绊已记录种数', filters.status && STATUS_LABELS[filters.status], filters.favorite && '仅看关注', filters.hidden && '仅隐藏成就'].filter(Boolean).join('、') || '全部条件')
+const filterDescription = computed(() => [
+  filters.query?.trim() && '搜索“' + filters.query.trim() + '”',
+  filters.category && state.catalog?.categories.find(item => item.category_id === filters.category)?.name,
+  filters.reward?.trim() && (filters.rewardExclude ? `不含“${filters.reward.trim()}”奖励` : `奖励“${filters.reward.trim()}”`),
+  filters.metric && '关联进度：羁绊已记录种数',
+  filters.status && STATUS_LABELS[filters.status],
+  filters.favorite && '仅看关注',
+  filters.hidden && '仅隐藏成就'
+].filter(Boolean).join('、') || '全部条件')
 const dirtyEditors = computed(() => Object.entries(editors).filter(([, editor]) => editor.progress !== editor.baseProgress || editor.note !== editor.baseNote || editor.completed_on !== editor.baseDate).map(([id]) => id))
 const dirty = computed(() => !!dirtyEditors.value.length || !!exchangePanel.value?.hasDraft())
 const confirmDiscard = useUnsavedChanges(dirty, '成就档案草稿')

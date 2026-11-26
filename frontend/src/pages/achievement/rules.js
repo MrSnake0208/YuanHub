@@ -27,7 +27,7 @@ export function achievementRewardOptions(catalog) {
 
 export function pointRewardSources(catalog, filters) {
   const query = (filters.query || '').trim().toLocaleLowerCase()
-  const reward = (filters.reward || '').trim()
+  const reward = filters.rewardExclude ? '' : (filters.reward || '').trim()
   if (!query && !reward) return []
   return (catalog?.point_tracks || []).flatMap(track => {
     const category = catalog.categories.find(item => item.category_id === track.category_id)
@@ -58,12 +58,13 @@ export function filterAchievements(entries, records, filters, categories = [], l
     const rewardMatches = entry.rewards == null
       ? (['称号', '头像框', '头像'].includes(reward) ? rewardType({ name: legacyReward }) === reward : legacyReward.toLocaleLowerCase().includes(reward))
       : entry.rewards.some(item => matchesReward(item, reward))
+    const rewardKnown = entry.rewards != null || legacyReward.trim() !== ''
     return (!filters.category || entry.category_id === filters.category) &&
       (!filters.metric || entry.linked_metric === filters.metric) &&
       (!filters.status || trackingStatus(record) === filters.status) &&
       (!filters.favorite || record.favorite) &&
       (!filters.hidden || entry.is_hidden === true) &&
-      (!reward || rewardMatches) &&
+      (!reward || (filters.rewardExclude ? rewardKnown && !rewardMatches : rewardMatches)) &&
       (!query || [entry.name, entry.condition, ...(entry.rewards?.map(item => item.name) || []), legacyReward]
         .join(' ').toLocaleLowerCase().includes(query))
   }).sort((a, b) =>
