@@ -16,6 +16,9 @@ dist
 # Local agent session records
 /.agent-teams/
 
+# Local visual prototypes (prototype-to-code), never built or published
+/.prototypes/
+
 # Package-manager debug logs
 npm-debug.log*
 pnpm-debug.log*

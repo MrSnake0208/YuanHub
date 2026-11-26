@@ -1,0 +1,22 @@
+{
+  "name": "yuanhub-web-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "auth:save": "node scripts/save-auth.mjs",
+    "sweep": "node scripts/visual-sweep.mjs",
+    "sweep:public": "SWEEP_SCOPE=public node scripts/visual-sweep.mjs",
+    "visual:diff": "npx playwright test tests/visual-regression.spec.mjs",
+    "visual:update": "npx playwright test tests/visual-regression.spec.mjs --update-snapshots",
+    "midscene:login": "npx @midscene/cli model siwc login",
+    "midscene:run": "MIDSCENE_CACHE=true npx playwright test tests/midscene-ux.spec.mjs",
+    "midscene:nocache": "MIDSCENE_CACHE=false npx playwright test tests/midscene-ux.spec.mjs",
+    "report:playwright": "npx playwright show-report ../../.test-artifacts/web-test/playwright-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "@midscene/web": "latest",
+    "@midscene/cli": "latest",
+    "dotenv": "^16.4.7"
+  }
+}
