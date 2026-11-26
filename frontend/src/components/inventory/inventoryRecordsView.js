@@ -24,3 +24,10 @@ export function entityTypeLabel(type) {
   if (type === 'item') return '道具'
   return type ? `未知对象（${type}）` : '未知对象'
 }
+
+export function splitEntrySummary(text) {
+  const match = /^(.*?)([+−=])(\d+)$/.exec(text)
+  if (!match) return { name: text, sign: '', qty: '' }
+  const [, name, sign, qty] = match
+  return { name, sign, qty }
+}
