@@ -68,6 +68,8 @@ async function syncLayout() {
     return rect.bottom > 0 && rect.top < window.innerHeight
   })
   const top = anchor?.getBoundingClientRect().top
+  // 同步监听先采集旧 DOM，等组件更新入队后再等待新 DOM。
+  await Promise.resolve()
   await nextTick()
   if (disposed || seq !== layoutSeq) return
   // 只恢复被替换列表中的焦点；不抢正在打开的共享确认框或编辑器焦点。
