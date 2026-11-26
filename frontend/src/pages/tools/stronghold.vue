@@ -308,7 +308,7 @@
           <div class="section-heading">
             <h2 id="stronghold-travel">游历奖励</h2>
             <p class="section-note" aria-live="polite">
-              <template v-if="activeBuilding">按当前建筑{{ activeBuilding.name }} {{ activeBuilding.level }} 级计算</template>
+              <template v-if="highestBuildingLevel">按本据点最高建筑等级 {{ highestBuildingLevel }} 级计算</template>
               <template v-else-if="ready">建好建筑后显示当前档位</template>
               <template v-if="sameRewards">{{ ready ? ' · ' : '' }}本城三档奖励相同</template>
             </p>
@@ -320,7 +320,7 @@
                 <div class="tier-body">
                   <h3>{{ index + 1 }} 星 <span class="reward-stars" aria-hidden="true">{{ '★'.repeat(index + 1) }}</span></h3>
                   <p class="section-note">
-                    当前建筑 {{ tierRanges[index] }} 级
+                    最高建筑等级 {{ tierRanges[index] }} 级
                     <strong v-if="index === currentTier" class="tier-current"> · 当前档位</strong>
                   </p>
                   <ul class="tier-items">
@@ -465,9 +465,12 @@ const selectedBuilding = computed(() => {
     storageHours: row?.storageHours ?? 0, nextCost: row ? row.nextCost : buildCost, remainingCost,
   }
 })
+const highestBuildingLevel = computed(() =>
+  ready.value ? Math.max(...cityBuildings.value.map(building => building.level)) : null
+)
 const currentTier = computed(() => {
-  if (!activeBuilding.value) return null
-  const { level } = activeBuilding.value
+  const level = highestBuildingLevel.value
+  if (!level) return null
   return level >= 7 ? 2 : level >= 4 ? 1 : 0
 })
 const sameRewards = computed(() => {
