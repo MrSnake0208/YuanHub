@@ -1241,7 +1241,12 @@ const currentDay = computed(() => {
   return { date: selectedDate.value, start, recommended, manual: Boolean(manualPlans.value[selectedDate.value]), ...settled,
     ...(paused ? { paused: true, end: start, yield: {}, used: {}, surplus: {} } : {}) }
 })
-const planBadgeLabel = computed(() => !plannerTimeline.value.some(day => day.date === selectedDate.value) && hasDailyRules.value && !currentDay.value.manual ? '每日规则预览 · 未保存日程' : deadlineAlternativePlanAdopted.value ? '期限补足方案' : currentDay.value.manual ? '自定义计划' : '自动推荐方案')
+const planBadgeLabel = computed(() => {
+  if (!plannerTimeline.value.some(day => day.date === selectedDate.value) && hasDailyRules.value && !currentDay.value.manual) return '每日规则预览 · 未保存日程'
+  if (!cloudSnapshot.value?.schedule) return '推荐预览 · 未保存'
+  if (deadlineAlternativePlanAdopted.value) return '期限补足方案'
+  return currentDay.value.manual ? '自定义计划' : '自动推荐方案'
+})
 const currentDateLabel = computed(() => formatLongDate(currentDay.value.date))
 const todayTotals = computed(() => planTotals(currentDay.value.planned))
 function isRoutineGain(gain) { return gain.id === 'natural' || gain.id === 'meal' }

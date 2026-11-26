@@ -5,7 +5,11 @@
       <p v-if="loading && !snapshot" role="status">正在读取今日历练…</p>
       <div v-if="error" class="daily-error" role="alert"><p>{{ error }}</p><button v-if="!denied" type="button" :disabled="loading || saving" @click="load(true)">读取最新状态</button></div>
       <template v-if="snapshot">
-        <p v-if="sourceMessage" class="daily-hint">{{ sourceMessage }}</p>
+        <div v-if="sourceStatus === 'no_schedule'" class="daily-unsaved">
+          <p><strong>尚未保存体力日程</strong>，首页暂不显示刷取安排。</p>
+          <router-link class="daily-details" :to="plannerTo">去保存日程<ChevronRight :size="15" aria-hidden="true" /></router-link>
+        </div>
+        <p v-else-if="sourceMessage" class="daily-hint">{{ sourceMessage }}</p>
         <template v-if="sourceItems.length">
           <template v-if="!added || snapshot.needs_update">
             <ul class="daily-source-list">
@@ -30,6 +34,7 @@
         </div>
         <section v-if="missing > 0" class="daily-reserve" aria-labelledby="daily-reserve-title">
           <h4 id="daily-reserve-title">储备补足 · 还差 {{ missing }} 次</h4>
+          <p v-if="sourceStatus === 'no_schedule'" class="daily-hint">仅按每日任务所需次数补足。</p>
           <p v-if="reserveMessage" :class="reserveError ? 'daily-error' : 'daily-hint'" role="status">
             {{ reserveMessage }}
             <router-link v-if="reserveState?.status === 'no_plan'" :to="reserveTo">前往培养储备</router-link>
@@ -54,7 +59,7 @@
       </template>
       <p v-if="notice" class="daily-notice" role="status">{{ notice }}</p>
       <p v-if="tasks.length && !showTodos" class="daily-hint">首页待办已隐藏，可在「自定义首页」中开启。</p>
-      <router-link class="daily-details" :to="plannerTo">查看完整规划<ChevronRight :size="15" aria-hidden="true" /></router-link>
+      <router-link v-if="sourceStatus !== 'no_schedule'" class="daily-details" :to="plannerTo">查看完整规划<ChevronRight :size="15" aria-hidden="true" /></router-link>
       <p v-if="snapshot" class="daily-cloud">北京时间 05:00 换日</p>
     </div>
   </Teleport>
@@ -411,6 +416,8 @@ ul { list-style: none; padding: 0; }
 .daily-reserve a { display: inline-block; color: var(--theme-strong-text, var(--tea)); padding-block: 4px; }
 .daily-task-source { padding: 2px 6px; border-radius: 5px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); white-space: nowrap; font-size: 12px; }
 .daily-details { justify-content: center; color: var(--theme-strong-text, var(--tea)); text-decoration: none; }
+.daily-unsaved { margin-top: 10px; padding: 8px 10px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--cream); }
+.daily-unsaved .daily-details { font-weight: 700; }
 .daily-cloud { justify-content: center; border-top: 1px dashed var(--line); flex-wrap: wrap; }
 .daily-task-row { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
 .daily-task-row input { flex: none; width: 22px; height: 22px; accent-color: #527d5b; margin: 2px 0 0; cursor: pointer; }
