@@ -247,11 +247,20 @@
               </div>
               <div class="reward-grid" :class="{ 'agent-grid': manual.entityType === 'agent', 'luoyang-grid': manual.channel === '派遣-洛阳' }">
                 <div v-for="entity in visibleOptions" :key="rewardKey(entity)" class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
-                  <button type="button" class="reward-tile" :disabled="!!manual.presets.length" :class="{ chosen: countOf(entity) > 0, 'is-agent': entity.entity_type === 'agent' }" :aria-label="`添加${entity.name}，当前已选 ${countOf(entity)}`" @click="addReward(entity)">
+                  <button type="button" class="reward-tile" :disabled="!!manual.presets.length" :class="{ chosen: selectedReward(entity), 'is-agent': entity.entity_type === 'agent' }" :aria-label="`添加${entity.name}，${selectedCountLabel(entity)}`" @click="addReward(entity)">
                     <span class="tile-image"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entity))" :src="iconSrc(entity)" :data-rarity="xinzhiRarity(entity.id, entity.rarity)" alt="" loading="lazy" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entity))" /><span v-else class="image-fallback">{{ entity.name.slice(0, 1) }}</span><span class="tile-plus" aria-hidden="true"><Plus :size="12" /></span></span>
-                    <span class="tile-name">{{ entity.name }}</span><span v-if="countOf(entity)" class="tile-count">{{ countOf(entity) }}</span>
+                    <span class="tile-name">{{ entity.name }}</span><span v-if="!editableTileCount && selectedReward(entity)" class="tile-count">{{ tileCountText(entity) || '—' }}</span>
                   </button>
-                  <button v-if="countOf(entity)" type="button" class="tile-minus" :aria-label="`减少${entity.name}，当前已选 ${countOf(entity)}`" @click="decreaseRewardFromTile(entity, $event)"><span><Minus :size="12" aria-hidden="true" /></span></button>
+                  <button v-if="selectedReward(entity)" type="button" class="tile-minus" :aria-label="`减少${entity.name}，${selectedCountLabel(entity)}`" @click="decreaseRewardFromTile(entity, $event)"><span><Minus :size="12" aria-hidden="true" /></span></button>
+                  <label v-if="editableTileCount && selectedReward(entity)" class="tile-count tile-count-editor">
+                    <span aria-hidden="true">{{ tileCountText(entity) || '—' }}</span>
+                    <input
+                      type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${entity.name}的数量`"
+                      :value="selectedReward(entity).count" @focus="$event.target.select()"
+                      @input="setCount(selectedReward(entity), $event.target.value)"
+                      @keydown.enter.prevent="$event.target.blur()"
+                    />
+                  </label>
                 </div>
               </div>
               <p v-if="!visibleOptions.length" class="empty-search">{{ manual.entityType === 'agent' ? '没有匹配的密探。' : '没有匹配的奖励。' }}</p>
@@ -394,6 +403,7 @@ import { serverToday } from '../../data/activityCalendar.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import { Plus, Minus, Upload, X, Check, BookOpen, ScrollText, Bird, Flower2, Pencil, Search, Flame, PackageOpen, ArrowRight, ArrowUpRight, FileCheck2, ClipboardPaste, ChevronDown, CircleAlert, CircleCheck, ShieldCheck, Info, History, ListChecks } from '@lucide/vue'
 import { getCurrent, importInventory, listRecords, previewRewardAnnotations, annotateRewards } from '../../api/inventory.js'
 import { getDrawResources, recordDrawResources } from '../../api/drawResources.js'
@@ -428,6 +438,8 @@ let ordinaryDraft = null
 let dailyDraftBaseline = ''
 const operation = ref('gain'), resourceOpened = ref(false)
 const ledgerMode = computed(() => props.compact && !props.compactDaily && !dailyMode.value && mode.value === 'manual')
+const { isPhone } = useViewportTier()
+const editableTileCount = computed(() => ledgerMode.value && isPhone.value)
 const ledgerTimeId = useId()
 const ledgerSaveHintId = useId()
 const ledgerError = ref(null)
@@ -931,8 +943,13 @@ const manualBeforeLatestSnapshot = computed(() => {
   return Number.isFinite(selected) && Number.isFinite(latest) && selected < latest
 })
 const rewardKey = entry => `${entry.entity_type || 'item'}:${entry.id}`
-const counts = computed(() => new Map(manual.value.entries.map(entry => [rewardKey(entry), entry.count])))
-const countOf = entity => counts.value.get(rewardKey(entity)) || 0
+const selectedRewards = computed(() => new Map(manual.value.entries.map(entry => [rewardKey(entry), entry])))
+const selectedReward = entity => selectedRewards.value.get(rewardKey(entity))
+const tileCountText = entity => String(selectedReward(entity)?.count ?? 0).trim()
+function selectedCountLabel(entity) {
+  const count = tileCountText(entity)
+  return count === '' ? '数量待填写' : `当前已选 ${count}`
+}
 const qualityColor = rarity => ({ 5: 'var(--accent)', 4: 'var(--brand-blue)', 3: 'var(--line)' })[rarity] || 'var(--line)'
 const iconSrc = entity => entity.entity_type === 'agent' ? xinzhiIconUrl(entity.id) : `${import.meta.env.BASE_URL}inventory-icons/items/${encodeURIComponent(entity.id)}.webp`
 let bodyOverflowBefore = ''
@@ -1212,7 +1229,7 @@ function changeType(type) {
   manual.value.entityType = type; search.value = ''; rarity.value = 0; agentProf.value = ''; clearPreview()
 }
 function addReward(entity) {
-  const entry = manual.value.entries.find(entry => rewardKey(entry) === rewardKey(entity))
+  const entry = selectedReward(entity)
   if (entry) adjustReward(entry, 1)
   else { manual.value.entries.push({ id: entity.id, name: entity.name, entity_type: entity.entity_type, count: entity.entity_type === 'item' && entity.id === 'baijinbi' ? 10 : 1 }); clearPreview() }
 }
@@ -1224,11 +1241,11 @@ function adjustReward(entry, delta) {
   else { entry.count = Math.min(2147483647, next); clearPreview() }
 }
 function decreaseRewardFromTile(entity, event) {
-  const entry = manual.value.entries.find(entry => rewardKey(entry) === rewardKey(entity))
+  const entry = selectedReward(entity)
   if (!entry) return
   const addButton = event.currentTarget.previousElementSibling
   adjustReward(entry, -1)
-  if (!countOf(entity)) nextTick(() => addButton.focus())
+  if (!selectedReward(entity)) nextTick(() => addButton.focus())
 }
 function setCount(entry, value) { entry.count = value; clearPreview() }
 function removeReward(id, entityType = 'item') {
