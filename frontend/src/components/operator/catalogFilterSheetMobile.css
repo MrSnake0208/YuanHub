@@ -109,14 +109,9 @@ footer .apply { min-height: 44px; }
   .catalog-filter-body :deep(.pf-label.pf-multiple-label) {
     display: flex;
     align-items: baseline;
-    gap: 6px;
     min-height: 0;
     padding-block: 0;
     font-size: var(--fs-secondary);
-  }
-  .catalog-filter-body :deep(.pf-label.pf-multiple-label > small) {
-    font-size: var(--fs-caption);
-    font-weight: 500;
   }
   .catalog-filter-body :deep(.growth-filter-presets > span),
   .catalog-filter-body :deep(.current-growth-filter summary) {

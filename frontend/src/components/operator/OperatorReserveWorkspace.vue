@@ -427,7 +427,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-section-heading svg { color: var(--planner-gold, var(--theme-accent-text, var(--accent-strong))); }
 .reserve-section-heading > span { font-size: 13px; }
 .reserve-workspace .reserve-section-description { margin: 4px 0 16px; }
-.reserve-demand { margin: 12px 0; padding: 12px; border: 1px solid var(--reserve-line); border-radius: 10px; background: var(--cream); }
+.reserve-demand { container: reserve-demand / inline-size; margin: 12px 0; padding: 12px; border: 1px solid var(--reserve-line); border-radius: 10px; background: var(--cream); }
 .reserve-demand header { margin-bottom: 10px; gap: 6px; }
 .reserve-demand h5 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 700 17px/1.4 var(--font-s); margin: 0; }
 .reserve-target-number { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--theme-control-bg, var(--accent-strong)); color: var(--on-strong); font: 600 15px/1 var(--font-d); }
@@ -493,6 +493,9 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* 窄工作区的桌面目标卡两侧各有 12px 内边距和 1px 边框。 */
 @container reserve-workspace (min-width: 266px) { .reserve-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 768px) {
+  @container reserve-demand (min-width: 600px) { .reserve-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+}
 @container reserve-workspace (min-width: 820px) {
   .reserve-body { grid-template-columns: minmax(0, 1fr) minmax(0, .96fr); }
   .reserve-plan-picker { flex: 0 1 380px; }

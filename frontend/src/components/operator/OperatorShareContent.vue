@@ -670,6 +670,8 @@ button.ghost:hover,button.ghost:focus-visible { color: var(--ink); background: v
 .current-ledger-meta span:last-child { color: var(--theme-accent-text, var(--yellow)) }
 .agent-ledger-card { color: var(--ink); border: 1px solid var(--line); border-top: 2px solid var(--ledger-rarity-accent); border-radius: 12px; background: linear-gradient(180deg, var(--surface), var(--cream)); box-shadow: 0 8px 24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.18), inset 0 1px 0 rgba(var(--theme-shadow-rgb, 255, 255, 255), 0.8); cursor: pointer; transition: transform .35s var(--ease), box-shadow .35s var(--ease) }
 .agent-ledger-card--share { cursor: default }
+.agent-ledger-card--share.agent-ledger-card--v3 { align-self: stretch; align-content: start; }
+.agent-ledger-card--share.agent-ledger-card--v3 .ledger-stones { margin-top: 0; }
 .share-ledger-tags span { border: 1px solid var(--line); border-radius: 999px; background: var(--cream); color: var(--theme-strong-text, var(--tea)) }
 .agent-ledger-card:hover { box-shadow: 0 18px 30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.25), inset 0 1px 0 rgba(var(--theme-shadow-rgb, 255, 255, 255), 0.8) }
 .agent-ledger-card:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; box-shadow: 0 18px 30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.25), inset 0 1px 0 rgba(var(--theme-shadow-rgb, 255, 255, 255), 0.8) }

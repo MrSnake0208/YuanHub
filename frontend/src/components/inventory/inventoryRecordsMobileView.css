@@ -17,7 +17,7 @@ h2 svg { color: var(--theme-accent-text, var(--accent)); }
 .record-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
 .record-top strong { color: var(--theme-strong-text, var(--tea)); font: 800 14px/1.4 var(--font-b); }
 .record-entity { color: var(--ink-60); font: 10px/1.4 var(--font-b); }
-.record-entries { display: grid; gap: 4px; margin-top: 3px; color: var(--ink-60); font: 12px/1.5 var(--font-b); overflow-wrap: anywhere; }
+.record-entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 76px), 1fr)); gap: 4px; margin-top: 3px; color: var(--ink-60); font: 12px/1.5 var(--font-b); overflow-wrap: anywhere; }
 .record-entry { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .record-entry img { flex: none; object-fit: contain; }
 .record-entry > span { min-width: 0; }
