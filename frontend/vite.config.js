@@ -119,6 +119,7 @@ export default defineConfig(({ mode }) => {
       },
       ocrModelCdn(),
       VitePWA({
+        disable: mode === 'android',
         // 不让旧 Service Worker 长时间等待用户手动确认更新。
         // 这里不接入 virtual:pwa-register 的自动 reload，因此不会在用户编辑表单时强制刷新页面；
         // 新 worker 会立即激活并接管，下一次导航自然进入最新构建。
@@ -183,6 +184,7 @@ export default defineConfig(({ mode }) => {
     },
     // 版本 / commit / 构建时间只在构建期注入一次，页面统一从 src/config/buildInfo.js 读取。
     define: {
+      ...(mode === 'android' && { 'import.meta.env.VITE_API_BASE': JSON.stringify(env.VITE_API_BASE || 'https://api-hub.maayuan.com') }),
       __YUANHUB_BUILD_INFO__: JSON.stringify(buildInfo)
     },
     server: buildDevServerConfig(mode, env)

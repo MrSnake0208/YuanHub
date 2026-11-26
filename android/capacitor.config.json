@@ -1,0 +1,8 @@
+{
+  "appId": "com.yuanhub",
+  "appName": "YuanHub",
+  "webDir": "dist",
+  "android": { "path": "native" },
+  "plugins": { "SystemBars": { "insetsHandling": "native" } },
+  "server": { "hostname": "beta-hub.maayuan.com", "androidScheme": "https" }
+}

@@ -8,6 +8,7 @@
     "dev": "vite",
     "dev:tunnel": "VITE_API_BASE= vite --mode tunnel",
     "build": "vite build && node scripts/precompress-ocr.mjs",
+    "build:android": "vite build --mode android --outDir ../android/dist --emptyOutDir",
     "verify:ocr-compression": "node scripts/precompress-ocr.mjs --verify",
     "preview": "vite preview",
     "test": "npm run test:repo",
