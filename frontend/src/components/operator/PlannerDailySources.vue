@@ -36,9 +36,19 @@
           <div class="amount-field"><label class="checkbox-label"><input v-model="draft.monthlyCard.dailyEnabled" type="checkbox" :disabled="draft.monthlyCard.tier === 'none'" @change="changed" /><span>每日奖励</span></label><label class="amount-input"><span class="sr-only">月卡每日奖励体力</span><input v-model.number="draft.monthlyCard.dailyAmount" type="number" min="0" max="99999" step="1" required aria-label="月卡每日奖励体力" @input="changed" /><span>体力/日</span></label></div>
           <div class="amount-field"><label class="checkbox-label"><input v-model="draft.monthlyCard.shopEnabled" type="checkbox" :disabled="draft.monthlyCard.tier === 'none'" @change="changed" /><span>商店领取</span></label><label class="amount-input"><span class="sr-only">月卡商店免费体力</span><input v-model.number="draft.monthlyCard.shopAmount" type="number" min="0" max="99999" step="1" required aria-label="月卡商店免费体力" @input="changed" /><span>体力/日</span></label></div>
         </div>
-        <div class="source-fields date-fields"><label>生效日期<input v-model="draft.monthlyCard.startDate" type="date" aria-label="月卡生效日期" @input="changed" /></label><label>有效至（含当天）<input v-model="draft.monthlyCard.endDate" type="date" aria-label="月卡有效至" @input="changed" /></label></div>
+        <div class="monthly-expiry">
+          <label>月卡剩余天数
+            <span class="amount-input"><input :value="remainingMonthlyDays" type="number" min="0" :max="maximumMonthlyDays" step="1" inputmode="numeric" aria-label="月卡剩余天数" :aria-describedby="monthlyDaysHelpId" @input="changeMonthlyDays" /><span>天</span></span>
+          </label>
+          <p :id="monthlyDaysHelpId" class="source-note">填游戏月卡页显示的剩余天数</p>
+          <p class="source-note" role="status">{{ monthlyExpiry }}</p>
+        </div>
+        <details class="monthly-start" :open="openMonthlyStart">
+          <summary>以后才开始生效？</summary>
+          <label>生效日期<input v-model="draft.monthlyCard.startDate" type="date" aria-label="月卡生效日期" @input="changed" /></label>
+        </details>
         <p class="source-note">商店需要主动领取，勾选后纳入预测；不会写入真实库存。</p>
-        <details><summary>预测说明</summary><p class="source-note">数值为可编辑参考预设，请按实际权益调整。日期留空表示不限制该端；每周兑换300不计入每日。未生效或已过期的月卡不计入预测。</p></details>
+        <details><summary>预测说明</summary><p class="source-note">数值为可编辑参考预设，请按实际权益调整。生效日期和剩余天数留空表示不限制该端；每周兑换300不计入每日。未生效或已过期的月卡不计入预测。</p></details>
         <p class="daily-total" role="status">按当前修改，今天预计 <strong>{{ monthlyTotal }} 体力</strong></p>
       </fieldset>
       <fieldset v-else-if="editor === 'fixed'" class="source-editor" :disabled="disabled || busy || stale">
@@ -63,11 +73,12 @@
 
 <script setup>
 import { createUuid } from '../../utils/createUuid.js'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { CalendarDays, ChevronRight, Gift, Plus, Tickets, Trash2 } from '@lucide/vue'
 import { GAIN_CHANNELS } from '../../data/cultivationPlanner.js'
 import { emptyStaminaSources, MONTHLY_STAMINA_IDS, normalizeStaminaSources, resolveDailyStaminaGains, validateStaminaSources } from '../../data/dailyStaminaSources.js'
 import { monthlyCardTier, monthlyCardTiers } from '../../data/monthlyCard.js'
+import { addCalendarDays } from '../../utils/businessDay.js'
 import { dialog } from '../../utils/dialog.js'
 import PlannerSettingsPanel from './PlannerSettingsPanel.vue'
 
@@ -76,6 +87,9 @@ const emit = defineEmits(['save', 'preview', 'apply', 'clear-preview'])
 const prepared = ref(false)
 const draft = ref(emptyStaminaSources()), base = ref(''), busy = ref(false), localError = ref(''), loadedRevision = ref(0)
 const editor = ref(''), selectedSource = ref(''), fromDate = ref(''), overwrite = ref(false), notice = ref(''), confirming = ref(false), applicationError = ref('')
+const openMonthlyStart = ref(false)
+const monthlyDaysHelpId = 'monthly-days-help-' + useId()
+const monthlyDateFormatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
 let generation = 0, applicationGeneration = 0
 onBeforeUnmount(() => { generation++; applicationGeneration++ })
 const tiers = computed(() => monthlyCardTiers(props.game))
@@ -87,11 +101,26 @@ const savedMonthlyShop = computed(() => savedGains.value.find(entry => entry.id 
 const savedFixedTotal = computed(() => savedGains.value.filter(entry => !MONTHLY_STAMINA_IDS.includes(entry.id)).reduce((sum, entry) => sum + entry.value, 0))
 const enabledCount = computed(() => savedSources.value.fixedSources.filter(source => source.enabled).length)
 const disabledCount = computed(() => savedSources.value.fixedSources.length - enabledCount.value)
+const daysUntil = date => Math.max(0, (Date.parse(date) - Date.parse(props.today)) / 86400000) || 0
+const remainingMonthlyDays = computed(() => {
+  const { endDate } = draft.value.monthlyCard
+  return endDate ? daysUntil(endDate) : ''
+})
+const maximumMonthlyDays = computed(() => Math.max(3650, daysUntil(savedSources.value.monthlyCard.endDate)))
+const monthlyExpiry = computed(() => {
+  const { endDate } = draft.value.monthlyCard
+  if (!endDate) return '不限到期日'
+  const date = Date.parse(endDate)
+  if (!Number.isFinite(date)) return '到期日无效'
+  const expiry = `到 ${monthlyDateFormatter.format(date)}（含当天）`
+  return endDate < props.today ? `已过期 · ${expiry}` : expiry
+})
 const monthlyStatus = computed(() => {
   const card = savedSources.value.monthlyCard, tier = monthlyCardTier(card.tier, props.game).label
   if (card.tier === 'none') return '未启用月卡'
   if (card.startDate && card.startDate > props.today) return tier + ' · ' + card.startDate + ' 起生效'
   if (card.endDate && card.endDate < props.today) return tier + ' · 已过期'
+  if (card.endDate) return `${tier}月卡 · 剩余 ${daysUntil(card.endDate)} 天`
   return tier + '月卡生效中'
 })
 const dirty = computed(() => Boolean(editor.value) && JSON.stringify(draft.value) !== base.value)
@@ -106,6 +135,7 @@ function open(type) {
   prepared.value = false
   if (props.disabled) return
   generation++; editor.value = type; draft.value = normalizeStaminaSources(props.sources)
+  openMonthlyStart.value = draft.value.monthlyCard.startDate > props.today
   base.value = JSON.stringify(draft.value); loadedRevision.value = props.revision
   busy.value = false; localError.value = ''; selectedSource.value = ''; notice.value = ''
 }
@@ -114,6 +144,11 @@ function close() { generation++; editor.value = ''; busy.value = false; localErr
 watch(() => [props.accountId, props.planId], () => { close(); notice.value = ''; applicationGeneration++; confirming.value = false; applicationError.value = ''; emit('clear-preview') })
 watch(() => [props.accountId, props.selectedDate, props.today], () => { fromDate.value = props.selectedDate >= props.today ? props.selectedDate : props.today; overwrite.value = false; emit('clear-preview') }, { immediate: true })
 function changed() { prepared.value = false; localError.value = ''; emit('clear-preview') }
+function changeMonthlyDays({ target }) {
+  if (!target.validity.valid) return
+  draft.value.monthlyCard.endDate = target.value === '' ? '' : addCalendarDays(props.today, target.valueAsNumber)
+  changed()
+}
 function changeTier() {
   const card = draft.value.monthlyCard, tier = monthlyCardTier(card.tier, props.game)
   Object.assign(card, { dailyAmount: tier.stamina, shopAmount: tier.shop, dailyEnabled: tier.id !== 'none', shopEnabled: tier.id !== 'none' })
@@ -179,13 +214,22 @@ label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
 .amount-input > span:last-child { flex: none; color: var(--ink-60); font-size: 12px; }
 input, select, button { min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 8px; font: inherit; }
 input:not([type="checkbox"]), select { width: 100%; min-height: 38px; font-size: 14px; }
-input[type="date"] { display: block; min-inline-size: 0; max-inline-size: 100%; }
+input[type="date"] {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+}
+input[type="date"]::-webkit-date-and-time-value { min-height: 1em; text-align: start; }
 input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--tea); }
 button { cursor: pointer; font-size: 13px; line-height: 1.5; }
 .source-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .source-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; }
 .source-create > select { flex-basis: 100%; }
 .source-note, .source-preview { margin: 0; color: var(--ink-60); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.monthly-expiry { display: grid; gap: 4px; min-width: 0; }
+.monthly-start > label { margin-top: 8px; }
 .source-forecast-note { margin-top: 10px; }
 .source-error { color: var(--theme-danger-text, var(--rouge)); font-size: 13px; line-height: 1.6; }
 .fixed-sources-list { display: grid; gap: 12px; min-width: 0; }

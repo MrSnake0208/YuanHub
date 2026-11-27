@@ -125,7 +125,7 @@ export function createStarCloudCoordinator({
   function sessionFor(accountId, initial, handle) {
     const session = { accountId, generation: initial.generation, handle, ready: false, loading: false, replacing: false, writer: null }
     session.writer = createPlannerSnapshotWriter({
-      initial, storage, key: writerKey(accountId), isCurrent: () => current(session),
+      initial, storage, key: writerKey(accountId), requireFullDraft: true, isCurrent: () => current(session),
       read: () => readBusiness(accountId),
       write: async body => {
         assertCurrent(session)

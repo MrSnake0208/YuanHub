@@ -1,3 +1,5 @@
+import { isStorageQuotaError, writeWithCacheEviction } from './plannerCacheStorage.js'
+
 const activeWriters = new WeakMap()
 const clone = value => JSON.parse(JSON.stringify(value))
 const stable = value => JSON.stringify(value, function (key, item) {
@@ -6,37 +8,88 @@ const stable = value => JSON.stringify(value, function (key, item) {
 })
 const conflict = () => Object.assign(new Error('云端已有其他修改。请导出未保存内容，或放弃本次修改并读取云端。'), { status: 409 })
 
+function fingerprint(text) {
+  // cyrb53 over the same canonical request body used for snapshot equality.
+  let a = 0xdeadbeef, b = 0x41c6ce57
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    a = Math.imul(a ^ code, 2654435761)
+    b = Math.imul(b ^ code, 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (b & 0x1fffff) + (a >>> 0)).toString(36)
+}
+
+function storageErrorMessage(err) {
+  if (isStorageQuotaError(err)) return '本机存储空间不足'
+  if (['SecurityError', 'InvalidStateError', 'NS_ERROR_DOM_SECURITY_ERR'].includes(err?.name)) return '浏览器暂时无法访问本机存储'
+  return null
+}
+
 // One sequential CAS writer per account + plan. Pending drafts survive navigation
-// and failed responses; retries first reconcile a potentially committed request.
-export function createPlannerSnapshotWriter({ initial, read, write, body, storage, key, equals, sameVersion = (a, b) => a.revision === b.revision, isCurrent = () => true, onChange = () => {}, onSaved = () => {} }) {
+// when local storage is available. Retry reconciles a potentially committed request.
+export function createPlannerSnapshotWriter({ initial, read, write, body, storage, key, currentCacheKey, requireFullDraft = false, equals, sameVersion = (a, b) => a.revision === b.revision, isCurrent = () => true, onChange = () => {}, onSaved = () => {} }) {
   const owners = activeWriters.get(storage) || new Map()
   activeWriters.set(storage, owners)
   const owner = {}
   owners.set(key, owner)
   const active = () => owners.get(key) === owner && isCurrent()
   let base = clone(initial), pending = null, sent = null, error = null, running = null, latest = null, discarding = false
+  let memoryOnly = false
   let persisted = storage.getItem(key)
   const restored = JSON.parse(persisted || 'null')
-  if (restored) { pending = restored.pending; sent = restored.sent; base = restored.base || { ...base, revision: restored.revision,
-    ...(Object.hasOwn(base, 'generation') && pending?.generation !== undefined ? { generation: pending.generation } : {}) }; error = new Error('发现上次未完成的保存，可重试恢复或读取云端。') }
-  function state() { return { base: clone(base), pending: pending && clone(pending), saving: Boolean(running), error, latest, revision: base.revision } }
+  const sentFingerprint = value => fingerprint(stable(body(value, 0)))
+  if (restored) {
+    pending = restored.pending
+    sent = restored.sent
+    if (sent && typeof sent === 'object' && !requireFullDraft) sent = sentFingerprint(sent)
+    const version = restored.base || { revision: restored.revision,
+      ...(Object.hasOwn(base, 'generation') && pending?.generation !== undefined ? { generation: pending.generation } : {}) }
+    base = { ...base, ...version }
+    error = new Error('发现上次未完成的保存，可重试恢复或读取云端。')
+  }
+  function state() {
+    let visibleError = error
+    if (error) {
+      const localMessage = storageErrorMessage(error)
+      if (localMessage || (pending && memoryOnly)) {
+        const warning = pending && memoryOnly ? ' 本机空间不足，未保存内容只保留在当前页面，请勿刷新或关闭' : ''
+        visibleError = Object.assign(new Error((localMessage || error.message) + warning), { cause: error, status: error.status, code: error.code })
+      }
+    }
+    return { base: clone(base), pending: pending && clone(pending), saving: Boolean(running), error: visibleError, latest, revision: base.revision }
+  }
   function notify() { onChange(state()) }
   function assertOwner() {
     if (!active() || storage.getItem(key) !== persisted) throw conflict()
   }
   function persist() {
     assertOwner()
-    const value = pending ? JSON.stringify({ base, pending, sent, revision: base.revision }) : null
-    if (pending) storage.setItem(key, value)
-    else storage.removeItem(key)
-    persisted = value
+    if (pending) {
+      const value = requireFullDraft ? JSON.stringify({ base, pending, sent, revision: base.revision })
+        : JSON.stringify({ base: { revision: base.revision, generation: base.generation }, pending, sent })
+      try {
+        if (requireFullDraft) storage.setItem(key, value)
+        else writeWithCacheEviction(storage, key, value, currentCacheKey, assertOwner)
+        persisted = value
+        memoryOnly = false
+        return
+      } catch (err) {
+        if (requireFullDraft || !isStorageQuotaError(err)) throw err
+        assertOwner()
+      }
+    }
+    storage.removeItem(key)
+    persisted = null
+    memoryOnly = Boolean(pending)
   }
   function same(a, b) { return equals ? equals(a, b) : stable(body(a, 0)) === stable(body(b, 0)) }
   async function drain() {
     while (pending && !error && active()) {
       const draft = pending
-      sent = clone(draft)
       try {
+        sent = requireFullDraft ? draft : sentFingerprint(draft)
         persist()
         const saved = await write(body(draft, base.revision))
         assertOwner()
@@ -63,7 +116,7 @@ export function createPlannerSnapshotWriter({ initial, read, write, body, storag
       if (!active()) return false
       if (!pending && !running && same(value, base)) return false
       pending = clone(value)
-      try { persist() } catch (err) { error = new Error('本机无法保留待保存内容：' + err.message); notify(); return false }
+      try { persist() } catch (err) { error = new Error('本机无法保留待保存内容：' + (storageErrorMessage(err) || err.message)); notify(); return false }
       // Keep later local commits even while an earlier request needs reconciliation.
       if (error || discarding) { notify(); return false }
       return start()
@@ -76,8 +129,11 @@ export function createPlannerSnapshotWriter({ initial, read, write, body, storag
           assertOwner()
           latest = await read()
           assertOwner()
-          if (sent && same(latest, sent)) { base = clone(latest); sent = null; if (pending && same(latest, pending)) pending = null }
-          else if (!sameVersion(latest, base)) throw conflict()
+          if (sent && (requireFullDraft ? same(latest, sent) : sentFingerprint(latest) === sent)) {
+            base = clone(latest)
+            sent = null
+            if (pending && same(latest, pending)) pending = null
+          } else if (!sameVersion(latest, base)) throw conflict()
           error = null
           persist()
           if (!pending) { onSaved(base, false); return true }
@@ -103,6 +159,7 @@ export function createPlannerSnapshotWriter({ initial, read, write, body, storag
           assertUnchanged()
           storage.removeItem(key)
           persisted = null
+          memoryOnly = false
           base = remote; pending = null; sent = null; error = null; latest = null
           onSaved(remote, false); return true
         } catch (err) { error = err; return false }
@@ -120,7 +177,7 @@ export function createPlannerSnapshotWriter({ initial, read, write, body, storag
     adopt(value) {
       if (!active() || running || pending || error) return false
       base = clone(value); sent = null; latest = null
-      try { persist() } catch (err) { error = new Error('本机无法更新云端版本：' + err.message); notify(); return false }
+      try { persist() } catch (err) { error = new Error('本机无法更新云端版本：' + (storageErrorMessage(err) || err.message)); notify(); return false }
       onSaved(base, false); notify(); return true
     },
     stop() { if (owners.get(key) === owner) owners.delete(key) }

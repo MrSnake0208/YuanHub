@@ -4,6 +4,7 @@ import { legacyDefaultTrainingWorkspace, normalizeTrainingWorkspace, readTrainin
 import { PLANNER_RULES, normalizePlannerSnapshot, plannerStorageKey } from './cultivationPlanner.js'
 import { BUSINESS_TIMEZONE, dateInZone } from '../utils/businessDay.js'
 import { CUSTOM_DAILY_SPENDS_FEATURE } from './customPlannerSpends.js'
+import { scheduleCachePrefix, writeWithCacheEviction } from './plannerCacheStorage.js'
 
 // Only schema fields change case. Resource IDs, date keys and operator IDs stay intact.
 const fields = ['activePlanId', 'trainingLevels', 'operatorIds', 'excludedOperatorIds', 'starLevel', 'agentOrder', 'purchaseCount',
@@ -50,7 +51,7 @@ export function scheduleFromRemote(data, accountId) {
     timezone: data.revision ? data.timezone || BUSINESS_TIMEZONE : BUSINESS_TIMEZONE, updatedAt: data.updated_at }
 }
 export const migrationKey = accountId => 'yuanhub:planner-cloud-migration:v1:' + accountId
-export const scheduleCacheKey = (accountId, planId) => 'yuanhub:planner-cloud-cache:v1:' + encodeURIComponent(accountId) + ':' + encodeURIComponent(planId)
+export const scheduleCacheKey = (accountId, planId) => scheduleCachePrefix + encodeURIComponent(accountId) + ':' + encodeURIComponent(planId)
 export function readScheduleCache(storage, accountId, planId) {
   if (!storage || !accountId || !planId) return null
   try {
@@ -62,7 +63,10 @@ export function readScheduleCache(storage, accountId, planId) {
 }
 export function writeScheduleCache(storage, accountId, planId, snapshot) {
   if (!storage || !accountId || !planId || !snapshot) return
-  try { storage.setItem(scheduleCacheKey(accountId, planId), JSON.stringify({ version: 1, rulesVersion: PLANNER_RULES.version, accountId, planId, snapshot, cachedAt: Date.now() })) } catch (_) {}
+  try {
+    const value = JSON.stringify({ version: 1, rulesVersion: PLANNER_RULES.version, accountId, planId, snapshot, cachedAt: Date.now() })
+    writeWithCacheEviction(storage, scheduleCacheKey(accountId, planId), value)
+  } catch (_) {}
 }
 export function readLocalPlannerBundle(storage, accountId) {
   const hasWorkspace = storage.getItem(trainingWorkspaceKey(accountId)) != null

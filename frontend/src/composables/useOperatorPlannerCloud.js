@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as api from '../api/operatorPlanner.js'
 import { emptyTrainingWorkspace } from '../data/operatorTrainingPlans.js'
-import { buildPlannerMigration, migrationKey, readLocalPlannerBundle, readScheduleCache, scheduleBody, scheduleFromRemote, workspaceBody, workspaceFromRemote, writeScheduleCache } from '../data/operatorPlannerRemote.js'
+import { buildPlannerMigration, migrationKey, readLocalPlannerBundle, readScheduleCache, scheduleBody, scheduleCacheKey, scheduleFromRemote, workspaceBody, workspaceFromRemote, writeScheduleCache } from '../data/operatorPlannerRemote.js'
 import { createPlannerSnapshotWriter } from '../data/plannerSnapshotWriter.js'
 
 const idle = () => ({ pending: null, saving: false, error: null, latest: null })
@@ -77,7 +77,7 @@ export function useOperatorPlannerCloud(props, targets, emit) {
           }
           return saved
         }, body: scheduleBody,
-        storage: localStorage, key: storageKey(account, 'schedule:' + plan),
+        storage: localStorage, key: storageKey(account, 'schedule:' + plan), currentCacheKey: scheduleCacheKey(account, plan),
         onChange: state => { if (token === scheduleGeneration) scheduleState.value = state },
         onSaved: (saved, hasPending) => { if (token === scheduleGeneration && !hasPending) { snapshot.value = saved; writeScheduleCache(localStorage, account, plan, saved) } }
       })
