@@ -386,7 +386,7 @@ function strongholdIcon(name) {
 }
 
 function cityBuildingNames(item) {
-  return ['商行', '书馆', item.specialty]
+  return item.buildingOrder ?? ['商行', '书馆', item.specialty]
 }
 
 function buildingLevel(item, name) {
