@@ -56,7 +56,7 @@ test('历练仅提供三种兵书与修为进阶材料', () => {
   assert.deepEqual(new Set(rewardOptionsForChannel('历练', entities).map(entry => entry.id)), new Set(expected.map(entry => entry.id)))
 })
 test('其他奖励仍可选择道具或心纸，渠道预设保持完整', () => {
-  assert.equal(REWARD_CHANNELS.length, 6)
+  assert.equal(REWARD_CHANNELS.length, 7)
   const otherItems = rewardOptionsForChannel('手动补录', entities, 'item')
   assert.equal(otherItems.length, ITEM_CATALOG.length)
   assert.equal(otherItems.some(entry => entry.id === 'zhuangjinboli'), true)

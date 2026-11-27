@@ -1,4 +1,5 @@
 import { ITEM_CATALOG } from './catalog.js'
+import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_STAGES } from './mainStageRewards.js'
 
 export const OFFICIAL_AFFAIRS_CHANNEL = '待办公务'
 
@@ -53,8 +54,8 @@ export const OFFICIAL_AFFAIRS_ITEM_IDS = new Set(OFFICIAL_AFFAIRS_GROUPS.flatMap
 const itemNames = new Map(ITEM_CATALOG.map(item => [item.id, item.name]))
 const MAX_COUNT = 2147483647
 
-export function officialAffairsUnavailableReason(game) {
-  return ['代号鸢', '如鸢'].includes(game) ? '' : '当前游戏没有已核实的待办公务预设，请按材料填写实际奖励。'
+export function officialAffairsUnavailableReason(game, channel = OFFICIAL_AFFAIRS_CHANNEL) {
+  return ['代号鸢', '如鸢'].includes(game) ? '' : `当前游戏没有已核实的${channel}预设，请按材料填写实际奖励。`
 }
 
 export function officialAffairsStageLabel(stage) {
@@ -67,18 +68,20 @@ function invalid(message, field) {
   throw Object.assign(new TypeError(message), { field })
 }
 
-export function calculateOfficialAffairsRewards({ game, groupId, level, runs, entities }) {
-  const unavailable = officialAffairsUnavailableReason(game)
+export function calculateOfficialAffairsRewards({ game, groupId, level, runs, entities, channel = OFFICIAL_AFFAIRS_CHANNEL }) {
+  const mainStage = channel === MAIN_STAGE_CHANNEL
+  const unavailable = officialAffairsUnavailableReason(game, channel)
   if (unavailable) invalid(unavailable, 'game')
-  const group = OFFICIAL_AFFAIRS_GROUPS.find(group => group.id === groupId)
-  if (!group) invalid('请选择公务类型', 'group')
-  const stage = group.stages.find(stage => stage.level === level)
-  if (!stage) invalid('请选择公务奖励档位', 'level')
+  const stages = mainStage ? MAIN_STAGE_REWARD_STAGES : OFFICIAL_AFFAIRS_GROUPS.find(group => group.id === groupId)?.stages
+  if (!stages) invalid('请选择公务类型', 'group')
+  const stage = stages.find(stage => stage.level === level)
+  if (!stage) invalid(mainStage ? '请选择主线关卡' : '请选择公务奖励档位', 'level')
   const rewards = Object.entries(stage.rewards)
   const maxRuns = Math.floor(MAX_COUNT / Math.max(...Object.values(stage.rewards)))
   const count = Number(runs)
-  if (!/^\d+$/.test(String(runs)) || !Number.isSafeInteger(count) || count < 1) invalid('完成次数必须为正整数', 'runs')
-  if (count > maxRuns) invalid(`本档完成次数最多为 ${maxRuns} 次`, 'runs')
+  const runsLabel = mainStage ? '扫荡次数' : '完成次数'
+  if (!/^\d+$/.test(String(runs)) || !Number.isSafeInteger(count) || count < 1) invalid(`${runsLabel}必须为正整数`, 'runs')
+  if (count > maxRuns) invalid(`${mainStage ? '本关' : '本档'}${runsLabel}最多为 ${maxRuns} 次`, 'runs')
   const entries = rewards.map(([id, perRunCount]) => {
     const entity = entities.find(entity => entity.entity_type === 'item' && entity.id === id)
     if (!entity) invalid(`当前奖励目录缺少材料「${itemNames.get(id)}」，请重新加载目录或按材料填写`, 'catalog')
@@ -87,10 +90,10 @@ export function calculateOfficialAffairsRewards({ game, groupId, level, runs, en
   return { entries, runs: count, maxRuns }
 }
 
-export function calculateOfficialAffairsRewardBatch({ game, selections, entities }) {
+export function calculateOfficialAffairsRewardBatch({ game, selections, entities, channel }) {
   const totals = new Map()
   for (const selection of selections) {
-    const { entries } = calculateOfficialAffairsRewards({ game, ...selection, entities })
+    const { entries } = calculateOfficialAffairsRewards({ game, ...selection, entities, channel })
     for (const entry of entries) {
       const count = (totals.get(entry.id)?.count || 0) + entry.count
       if (count > MAX_COUNT) invalid(`材料「${entry.name}」合计数量不能超过 ${MAX_COUNT}，请减少次数或分笔录入`, 'runs')
