@@ -328,6 +328,11 @@
       0 1px 12px var(--surface);
   }
 
+  .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-name-tab > h3:not(.is-long-name) {
+    max-height: none;
+    white-space: nowrap;
+  }
+
   :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-name-tab > h3.is-long-name {
     max-height: 76px;
     font-size: 17px;
