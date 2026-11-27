@@ -1,11 +1,13 @@
 <template>
-  <div v-if="variant === 'grid'" class="page-skeleton operator-skeleton backpack catalog-portrait-grid" aria-hidden="true">
-    <ul class="slot-grid">
-      <li v-for="slot in 12" :key="slot" class="slot">
-        <div class="skeleton-frame"><div class="skeleton-fill"></div></div>
-        <div class="slot-name"><div class="skeleton-fill skeleton-name"></div></div>
-      </li>
-    </ul>
+  <div v-if="variant === 'grid'" class="page-skeleton operator-skeleton" aria-hidden="true">
+    <div class="backpack catalog-portrait-grid">
+      <ul class="slot-grid">
+        <li v-for="slot in 24" :key="slot" class="slot">
+          <div class="skeleton-frame"><div class="skeleton-fill"></div></div>
+          <div class="slot-name"><div class="skeleton-fill skeleton-name"></div></div>
+        </li>
+      </ul>
+    </div>
   </div>
   <div v-else class="page-skeleton operator-skeleton skeleton-ledger" aria-hidden="true">
     <div v-for="card in 4" :key="card" class="skeleton-card">
@@ -77,11 +79,24 @@ const ledgerRows = [
 .skeleton-memo { bottom: 20px; left: 14px; width: 80px; height: 11px; }
 .skeleton-button { right: 12px; bottom: 12px; width: 86px; height: 30px; border-radius: 8px; }
 
-@media (max-width: 1199px) {
+@media (min-width: 768px) {
+  /* Let the grid choose its columns and clip every row after the second full row. */
+  .catalog-portrait-grid .slot-grid {
+    grid-template-rows: repeat(2, max-content);
+    grid-auto-rows: 0;
+    row-gap: 0;
+    overflow: hidden;
+  }
+  .slot { margin-block-end: 16px; }
+}
+
+@media (min-width: 768px) and (max-width: 1199px) {
   .skeleton-ledger { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .skeleton-card:nth-child(n+4) { display: none; }
 }
 
 @media (max-width: 767px) {
+  .slot:nth-child(n+13) { display: none; }
   .skeleton-ledger { grid-template-columns: 1fr; gap: 12px; padding: 12px; }
   .skeleton-card {
     border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));

@@ -90,11 +90,11 @@
             </ul>
           </section>
 
-          <template v-if="showEntrySkeleton">
+          <template v-if="showEntrySkeleton && isPhone">
             <p class="sr-only" role="status">{{ operatorEntryMessage }}</p>
             <OperatorSkeleton :variant="activeTab === 'current' ? 'ledger' : 'grid'" />
           </template>
-          <ToolTaskPrompt v-else-if="operatorEntryState && !currentPanelOwnsLoading" class="operator-entry-guide" :title="operatorEntryTitle"
+          <ToolTaskPrompt v-else-if="operatorEntryState && !showWideEntrySkeleton && !currentPanelOwnsLoading" class="operator-entry-guide" :title="operatorEntryTitle"
             :description="operatorEntryMessage" :error="operatorEntryState.endsWith('error')">
             <router-link v-if="operatorEntryState === 'logged-out'" class="btn primary" :to="{ path: '/login', query: { redirect: '/operator' } }">登录</router-link>
             <router-link v-else-if="operatorEntryState === 'no-account'" class="btn primary" to="/user/profile#game-accounts">创建或选择账号</router-link>
@@ -173,6 +173,11 @@
                 @click="openGrowthPlanningPreview">养成规划 · 即将上线</button>
             </div>
           </div>
+
+          <template v-if="showWideEntrySkeleton">
+            <p class="sr-only" role="status">{{ operatorEntryMessage }}</p>
+            <OperatorSkeleton :variant="activeTab === 'current' ? 'ledger' : 'grid'" />
+          </template>
 
           <OperatorBoxViewer v-model:open="boxViewerOpen" />
 
@@ -5313,9 +5318,10 @@ const showCurrentSkeleton = computed(() => !!currentAccount.value && !error.valu
   !currentQuietReadFailed.value && currentLoadedKey.value !== accountId.value + ':' + gameFilter.value);
 const showEntrySkeleton = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
   !catalogEntryExpanded.value && ['catalog', 'current', 'relationships'].includes(activeTab.value));
+const showWideEntrySkeleton = computed(() => !isPhone.value && showEntrySkeleton.value);
 const currentPanelOwnsLoading = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
   activeTab.value === 'current' && catalogEntryExpanded.value);
-const showOperatorTabs = computed(() => canUseReserve.value || !operatorEntryState.value || catalogEntryExpanded.value);
+const showOperatorTabs = computed(() => showWideEntrySkeleton.value || canUseReserve.value || !operatorEntryState.value || catalogEntryExpanded.value);
 const showMobileEntry = computed(() => {
   if (activeTab.value === 'catalog') return !operatorEntryState.value;
   return activeTab.value === 'current' && showCurrentFilters.value && (!operatorEntryState.value || catalogEntryExpanded.value);
