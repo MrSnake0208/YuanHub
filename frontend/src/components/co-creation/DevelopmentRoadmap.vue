@@ -5,7 +5,11 @@
       <span>{{ total }} 个目标</span>
     </div>
     <p v-if="!emptyPublic" class="goal-notice">进度表示下方完成标准中已有多少项通过确认，不能代表剩余开发时间。目标版本和日期为计划，可能调整。</p>
-    <div v-if="loading" class="goal-state" role="status">正在加载开发目标…</div>
+    <template v-if="!managed && loading && !items.length && !error">
+      <p class="sr-only skeleton-status" role="status">正在加载开发目标…</p>
+      <RoadmapSkeleton class="goal-grid" />
+    </template>
+    <div v-else-if="managed && loading" class="goal-state" role="status">正在加载开发目标…</div>
     <div v-else-if="error" class="goal-state" role="alert">{{ error }}<button class="feedback-button" type="button" @click="load">重新加载</button></div>
     <div v-else-if="!items.length" class="goal-state">
       <p>{{ stage ? '当前阶段还没有开发目标。' : '暂时还没有公布开发目标。' }}</p>
@@ -31,6 +35,7 @@
 </template>
 
 <script setup>
+import RoadmapSkeleton from '@/components/skeleton/RoadmapSkeleton.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Circle, CheckCircle2 } from '@lucide/vue'
 import { DEVELOPMENT_STAGES, listDevelopmentGoals } from '@/api/developmentGoals.js'

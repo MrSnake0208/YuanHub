@@ -7,7 +7,7 @@
         <div class="wrap today-wrap">
           <slot name="status" />
           <slot name="onboarding" />
-          <div v-if="showOverview" class="today-overview" data-tour="today-overview">
+          <div v-if="showOverview" v-show="!hideOverview" class="today-overview" data-tour="today-overview">
             <div id="today-reminders" class="today-reminders-target"><slot name="highlights" /></div>
             <div class="today-workspace">
               <div class="today-column today-primary">
@@ -34,7 +34,7 @@
 import { nextTick, ref, watch } from 'vue'
 import IslandSidebar from '../IslandSidebar.vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
-defineProps({ showOverview: Boolean })
+defineProps({ showOverview: Boolean, hideOverview: Boolean })
 const mobileActivities = ref(null)
 const { isPhone } = useViewportTier()
 watch(isPhone, () => {

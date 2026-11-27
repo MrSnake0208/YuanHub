@@ -45,7 +45,10 @@
           <!-- 列表 -->
           <div class="notification-list">
             <p v-if="error && notifications.length" class="action-error" role="alert">{{ error }} <button class="link" type="button" @click="loadNotifications">重试刷新</button></p>
-            <div v-if="loading && !notifications.length" class="state">正在加载通知…</div>
+            <template v-if="loading && !notifications.length && !error">
+              <p class="sr-only skeleton-status" role="status">正在加载通知…</p>
+              <NotificationsSkeleton />
+            </template>
             <div v-else-if="error && !notifications.length" class="state err">
               {{ error }}
               <button class="link" type="button" @click="loadNotifications">重试</button>
@@ -113,6 +116,7 @@
 </template>
 
 <script setup>
+import NotificationsSkeleton from '@/components/skeleton/NotificationsSkeleton.vue'
 import '@/styles/page-header.css'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

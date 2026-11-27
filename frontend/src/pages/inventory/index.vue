@@ -562,8 +562,12 @@
               {{ agentCatalogError }}，暂不能查看或编辑心纸。
               <button type="button" class="link" @click="loadAgentCatalog">重试同步</button>
             </div>
-            <div v-if="stockReading || (entityType === 'agent' && !agentCatalogReady && !agentCatalogError)" class="state">正在加载追踪目录…</div>
+            <template v-if="showStockSkeleton">
+              <p class="sr-only skeleton-status" role="status">正在加载追踪目录…</p>
+              <OperatorSkeleton class="inventory-skeleton" :class="{ 'inventory-item-skeleton': entityType === 'item' }" />
+            </template>
             <div v-else-if="entityType === 'agent' && (agentCatalogError || error || accountError)" class="state slim">{{ agentCatalogError ? '密探目录不可用' : '心纸库存不可用' }}</div>
+            <div v-else-if="stockReading || (entityType === 'agent' && !agentCatalogReady)" class="state" role="status">正在加载追踪目录…</div>
             <div
               v-else-if="editingStock"
               class="backpack stock-editor"
@@ -1609,6 +1613,7 @@
 </template>
 
 <script setup>
+import OperatorSkeleton from "@/components/operator/OperatorSkeleton.vue";
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { xinzhiRarity } from "../../utils/xinzhiRarity.js";
 import { downloadJson } from '../../utils/downloadFile.js';
@@ -2023,6 +2028,12 @@ const stockContext = computed(function () {
 });
 const stockReading = computed(() => accountsLoading.value || loading.value ||
   (inventoryAccountReady.value && !error.value && currentLoadedContext.value !== stockContext.value));
+const showStockSkeleton = computed(() => auth.isLoggedIn && !error.value && !accountError.value && !catalogError.value &&
+  (entityType.value !== 'agent' || !agentCatalogError.value) &&
+  (accountsLoading.value && !accounts.value.length ||
+    inventoryAccountReady.value && (stockReading.value && currentLoadedContext.value !== stockContext.value &&
+      !currentEntries.value.length && !currentFullBaselineAt.value ||
+      entityType.value === 'agent' && !agentCatalogReady.value)));
 const inventoryExportDisabled = computed(() => !auth.isLoggedIn || !accountId.value || importing.value || exporting.value || loadingExample.value || drawResourceLocked.value);
 const currentAccountName = computed(function () {
   const account = accounts.value.find(function (item) {
@@ -4307,6 +4318,29 @@ onBeforeUnmount(function () {
 </script>
 
 <style scoped>
+.inventory-skeleton.catalog-portrait-grid { margin-inline: 0; }
+@media (min-width: 1200px) {
+  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 10px; }
+  .inventory-item-skeleton :deep(.slot) {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+  }
+  .inventory-item-skeleton :deep(.slot-name) { margin-top: 0; min-height: 0; }
+  .inventory-item-skeleton :deep(.skeleton-name) { width: 80%; margin-inline: 0; }
+}
+@media (max-width: 1199px) {
+  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .inventory-item-skeleton :deep(.skeleton-frame) { width: min(100%, 76px); border-radius: 50%; margin-inline: auto; }
+}
+@media (max-width: 767px) {
+  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* ---- 数据交换 ---- */
 .archive-toggle {

@@ -459,9 +459,9 @@
               </OperatorFilterDossier>
             </div>
 
-            <template v-if="catalogLoading">
-              <div :class="isPhone ? 'sr-only' : 'state'" role="status">正在加载密探图鉴…</div>
-              <OperatorSkeleton v-if="isPhone && !catalogError" />
+            <template v-if="catalogLoading && !catalogReady && !catalogError">
+              <p class="sr-only" role="status">正在加载密探图鉴…</p>
+              <OperatorSkeleton />
             </template>
             <div
               v-else-if="catalogError"
@@ -470,7 +470,7 @@
               {{ catalogError
               }}<button class="link" @click="loadCatalog">重试</button>
             </div>
-            <div v-if="!catalogLoading && (!catalogError || catalogOperators.length)" class="backpack catalog-portrait-grid" v-reveal>
+            <div v-if="(!catalogLoading || catalogReady) && (!catalogError || catalogOperators.length)" class="backpack catalog-portrait-grid" v-reveal>
               <div v-if="hasManifestFilters || !auth.isLoggedIn || error || favoriteError" class="bp-head" :class="{ 'catalog-filter-summary-only': auth.isLoggedIn && !error && !favoriteError }">
                 <span class="bp-tip">
                   <template v-if="rarityFilter.length">
@@ -5301,15 +5301,16 @@ const operatorEntryState = computed(() => {
   if (accountsLoading.value) return 'accounts-loading';
   if (accountError.value) return 'accounts-error';
   if (!accounts.value.some(account => account.id === accountId.value)) return 'no-account';
-  if (loading.value) return 'loading';
   if (error.value) return 'data-error';
+  if (loading.value) return 'loading';
   if (currentLoadedKey.value !== accountId.value + ':' + gameFilter.value) return 'loading';
   if (!currentEntries.value.length) return 'empty';
   if (!ownedCurrentEntries.value.length) return 'unowned';
   return '';
 });
 const catalogEntryExpanded = ref(false);
-const showCurrentSkeleton = computed(() => isPhone.value && !error.value && !accountError.value && !currentQuietReadFailed.value);
+const showCurrentSkeleton = computed(() => !!currentAccount.value && !error.value && !accountError.value &&
+  !currentQuietReadFailed.value && currentLoadedKey.value !== accountId.value + ':' + gameFilter.value);
 const showEntrySkeleton = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
   !catalogEntryExpanded.value && ['catalog', 'current', 'relationships'].includes(activeTab.value));
 const currentPanelOwnsLoading = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&

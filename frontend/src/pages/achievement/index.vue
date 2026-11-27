@@ -31,10 +31,11 @@
               <p class="achievement-save-notice" role="status" aria-atomic="true">{{ state.notice }}</p>
             </div>
           </div>
-          <div class="achievement-feedback" aria-live="polite"><p v-if="dirtyEditors.length">有 {{ dirtyEditors.length }} 条未保存的行内修改。<button type="button" @click="revealDraft">返回编辑</button></p><p v-if="state.loading || state.accountsLoading">正在读取成就档案…</p><p v-if="state.error" class="achievement-error" role="alert">{{ state.error }} <router-link v-if="identity && !state.accounts.length" to="/beta?redirect=/achievement">查看体验资格</router-link></p><p v-if="state.catalogError" class="achievement-error" role="alert">{{ state.catalogError }}</p><button v-if="state.error || state.catalogError" type="button" :disabled="state.busy || state.loading" @click="retry">重新读取</button></div>
+          <div class="achievement-feedback" aria-live="polite"><p v-if="dirtyEditors.length">有 {{ dirtyEditors.length }} 条未保存的行内修改。<button type="button" @click="revealDraft">返回编辑</button></p><p v-if="state.loading || state.accountsLoading" :class="showAchievementSkeleton ? 'sr-only skeleton-status' : undefined" role="status">正在读取成就档案…</p><p v-if="state.error" class="achievement-error" role="alert">{{ state.error }} <router-link v-if="identity && !state.accounts.length" to="/beta?redirect=/achievement">查看体验资格</router-link></p><p v-if="state.catalogError" class="achievement-error" role="alert">{{ state.catalogError }}</p><button v-if="state.error || state.catalogError" type="button" :disabled="state.busy || state.loading" @click="retry">重新读取</button></div>
           <div class="achievement-content">
             <div class="achievement-list-column">
-              <template v-if="state.catalog">
+              <AchievementSkeleton v-if="showAchievementSkeleton" />
+              <template v-else-if="state.catalog">
                 <div class="achievement-toolbar">
                   <div class="achievement-search-row">
                     <label class="achievement-search"><Search :size="16" aria-hidden="true" /><input v-model="filters.query" type="search" aria-label="搜索成就、完成条件或奖励名称" placeholder="搜索成就、条件或奖励"></label>
@@ -140,6 +141,7 @@
 </template>
 
 <script setup>
+import AchievementSkeleton from '@/components/skeleton/AchievementSkeleton.vue'
 import { computed, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { Archive, ChevronDown, CircleCheck, NotebookPen, Search, SlidersHorizontal, X } from '@lucide/vue'
@@ -168,6 +170,8 @@ const { state, identity, accountId, account, game, publicGame, available, writab
   state: {}, summary: {}, filters: {}, entries: [], filtered: [], pageEntries: [], selected: [], recordFor() {}
 }
 watch(() => route?.query?.linked_metric, value => { if (enabled) filters.metric = value === 'yuan_bond_variants' ? value : '' }, { immediate: true })
+const showAchievementSkeleton = computed(() => !state.catalog && !state.error && !state.catalogError &&
+  (state.accountsLoading || state.loading && (!identity.value || available.value)))
 const summaryItems = [
   { key: 'total', label: '已收录' },
   { key: 'completed', label: '已完成' },

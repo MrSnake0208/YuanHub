@@ -1,5 +1,5 @@
 <template>
-  <TodayLayout :show-overview="calendarEnabled || trainingEnabled">
+  <TodayLayout :show-overview="calendarEnabled || trainingEnabled" :hide-overview="showTodaySkeleton">
     <template #lobby>
       <TodayLobby :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''" :status="lobbyStatus" :game="calendarGame">
         <template #actions>
@@ -29,7 +29,7 @@
       </TodayLobby>
     </template>
     <template #status>
-      <p v-if="preferenceOwner && preferenceActive.loading && !preferenceActive.snapshot" class="today-loading" role="status">正在读取首页设置…</p>
+      <p v-if="preferenceOwner && preferenceActive.loading && !preferenceActive.snapshot" :class="showTodaySkeleton ? 'sr-only skeleton-status' : 'today-loading'" role="status">正在读取首页设置…</p>
       <div v-if="preferenceOwner && preferenceActive.error" class="today-alert" role="alert">
         <span>首页设置读取失败：{{ preferenceActive.error }}{{ preferenceActive.snapshot ? '（保留上次设置）' : '' }}</span>
         <button type="button" :disabled="preferenceActive.loading" @click="preferences.load(layoutMode)">重试读取设置</button>
@@ -40,10 +40,11 @@
         <button type="button" :disabled="summaryLoading" @click="accountLoadFailed ? loadDashboard() : retrySummary()">重试</button>
       </div>
 
-      <p v-if="accountLoading" class="today-loading" role="status">正在读取游戏账号…</p>
+      <p v-if="accountLoading" :class="showTodaySkeleton ? 'sr-only skeleton-status' : 'today-loading'" role="status">正在读取游戏账号…</p>
+      <TodaySkeleton v-if="showTodaySkeleton" />
       <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['today-first-data']" />
       <TodayPreferencesPanel v-model:open="customizeOpen" :preferences="preferences" />
-      <RewardEntryWorkspace v-if="auth.isLoggedIn && validAccountId && !accountLoading && !accountLoadFailed" :key="'daily:' + highlightContext"
+      <RewardEntryWorkspace v-show="!showTodaySkeleton" v-if="auth.isLoggedIn && validAccountId && !accountLoading && !accountLoadFailed" :key="'daily:' + highlightContext"
         ref="dailyRewards" class="today-daily-rewards" compact-daily home-daily
         :account-id="validAccountId" :account-name="currentAccountName" :game="accountGame"
         :disabled="rewardEntryDisabled || rewardBusy || drawResourceBusy || !!rewardEntryWorkspace?.mode"
@@ -97,6 +98,7 @@
 </template>
 
 <script setup>
+import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import TutorialEntry from '../../components/TutorialEntry.vue'
 import OnboardingGuide from '../../components/OnboardingGuide.vue'
@@ -197,6 +199,10 @@ const accountId = computed(function () { return activeAccount.id })
 
 const accountGame = computed(function () { return activeAccount.gameFor(accountId.value) })
 const validAccountId = computed(() => accounts.value.some(account => account.id === accountId.value) ? accountId.value : '')
+const showTodaySkeleton = computed(() => auth.isLoggedIn && !errorMessage.value && !preferenceActive.value.error &&
+  !(preferenceActive.value.snapshot && allModulesHidden.value) &&
+  (accountLoading.value && !validAccountId.value || !!validAccountId.value && !!preferenceOwner.value &&
+    preferenceActive.value.loading && !preferenceActive.value.snapshot))
 const currentAccountName = computed(() => accounts.value.find(account => account.id === validAccountId.value)?.name || '当前账号')
 const recordUnavailableReason = computed(() => {
   if (!auth.isLoggedIn) return '登录后可记一笔'

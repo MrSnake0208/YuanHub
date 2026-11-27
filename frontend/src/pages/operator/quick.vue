@@ -33,16 +33,15 @@
             请先登录后再使用快捷录入
             <router-link class="link" to="/login">去登录</router-link>
           </div>
-          <div
-            v-else-if="accountsLoading || catalogLoading"
-            class="state"
-          >
-            正在加载快捷录入数据…
-          </div>
+          <template v-else-if="accountsLoading && !accounts.length && !accountError && !catalogError && !currentError">
+            <p class="sr-only skeleton-status" role="status">正在加载快捷录入数据…</p>
+            <QuickEntrySkeleton />
+          </template>
           <div v-else-if="accountError" class="state err" role="alert">
             {{ accountError }}
             <button class="link" type="button" @click="loadAccounts().then(reloadCurrent)">重试读取账号</button>
           </div>
+          <p v-else-if="accountsLoading" class="state" role="status">正在加载快捷录入数据…</p>
           <div v-else-if="!accounts.length" class="state err">
             尚未创建游戏账号，请先前往个人中心统一创建
             <router-link class="link" to="/user/profile#game-accounts">去创建</router-link>
@@ -58,7 +57,12 @@
             {{ catalogError
             }}<button class="link" @click="loadCatalog">重试</button>
           </div>
-          <div v-else-if="currentLoading" class="state" role="status">正在读取已有养成，以保留命盘和星石…</div>
+          <template v-else-if="(catalogLoading && !backendCatalog || currentLoading) && !currentError && !catalogError">
+            <p class="sr-only skeleton-status" role="status">{{ catalogLoading && !backendCatalog ? '正在加载快捷录入数据…' : '正在读取已有养成，以保留命盘和星石…' }}</p>
+            <QuickEntrySkeleton />
+          </template>
+          <p v-else-if="currentLoading && !currentError" class="state" role="status">正在读取已有养成，以保留命盘和星石…</p>
+          <p v-else-if="catalogLoading && !currentError" class="state" role="status">正在加载快捷录入数据…</p>
           <div v-else-if="currentError || !currentReady" class="state err" role="alert">
             <p v-if="pageSave.show && pageSave.ok">{{ pageSave.message }}</p>
             {{ currentError || "尚未读取当前账号的已有养成，暂不能保存" }}
@@ -395,6 +399,7 @@
 </template>
 
 <script setup>
+import QuickEntrySkeleton from '@/components/skeleton/QuickEntrySkeleton.vue'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { ArrowLeft, Check } from '@lucide/vue'
 import { TUTORIALS_ENABLED } from "../../config/features.js";

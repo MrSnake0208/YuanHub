@@ -77,13 +77,13 @@
           <button v-if="mine" type="button" @click="setScope(false)">浏览全部活动</button>
           <button v-else-if="!todayInView" type="button" @click="goToday">回到今天</button>
         </div>
+        <p v-if="viewLoading && !viewError" :class="showCalendarSkeleton ? 'sr-only skeleton-status' : 'calendar-panel'" role="status">正在读取活动日程…</p>
         <div class="calendar-view-content" :aria-busy="viewLoading">
-          <p v-if="viewLoading" class="calendar-panel" role="status">正在读取活动日程…</p>
-          <div v-else-if="viewError" class="calendar-panel calendar-error" role="alert">
+          <div v-if="viewError" class="calendar-panel calendar-error" role="alert">
             <p>{{ viewError }}</p><button type="button" @click="retry">重试</button>
           </div>
-          <CalendarAgendaView v-if="currentView === 'agenda'" ref="agendaView" :personal="mobileMine" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" @close-detail="clearDetailLink" @retry="retry" />
-          <CalendarTimelineView v-else-if="currentView === 'timeline'" ref="timelineView" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" :can-create="privateItems.ready.value && !mobilePublic" @select-date="setDate" @create-private="privateItems.open(null, $event)" @close-detail="clearDetailLink" @retry="retry">
+          <CalendarAgendaView :show-skeleton="showCalendarSkeleton" v-if="currentView === 'agenda'" ref="agendaView" :personal="mobileMine" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" @close-detail="clearDetailLink" @retry="retry" />
+          <CalendarTimelineView :show-skeleton="showCalendarSkeleton" v-else-if="currentView === 'timeline'" ref="timelineView" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" :can-create="privateItems.ready.value && !mobilePublic" @select-date="setDate" @create-private="privateItems.open(null, $event)" @close-detail="clearDetailLink" @retry="retry">
             <template v-if="mobilePublic" #empty>
               <p>{{ publicEmptyMessage }}</p>
               <div class="calendar-timeline-empty-actions">
@@ -92,7 +92,7 @@
               </div>
             </template>
           </CalendarTimelineView>
-          <CalendarMonthView v-else ref="monthView" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" :can-create="privateItems.ready.value && !mobilePublic" @select-date="selectMonthDate" @create-private="privateItems.open(null, $event)" @close-detail="clearDetailLink" @retry="retry" />
+          <CalendarMonthView :show-skeleton="showCalendarSkeleton" v-else ref="monthView" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" :can-create="privateItems.ready.value && !mobilePublic" @select-date="selectMonthDate" @create-private="privateItems.open(null, $event)" @close-detail="clearDetailLink" @retry="retry" />
         </div>
         <section v-if="mine && visibleUnavailable.length" class="calendar-panel" aria-label="不可用的订阅">
           <h2>活动已停用或不可用</h2>
@@ -238,6 +238,8 @@ const hiddenCompletedCount = computed(() => {
 const visibleUnavailable = computed(() => subscriptions.unavailable.value.filter(record => subscriptionMatchesTask(record, taskStatus.value)))
 const viewLoading = computed(() => mine.value ? subscriptions.loading.value || privateItems.loading.value : loading.value)
 const viewError = computed(() => mine.value ? subscriptions.error.value || privateItems.error.value : error.value)
+const showCalendarSkeleton = computed(() => viewLoading.value && !viewError.value &&
+  (!mine.value || !!subscriptions.account.value) && !(mine.value ? subscriptions.records.value.length || privateItems.records.value.length : items.value.length))
 let locatedEvent = ''
 watch(() => [route.query.event, visibleItems.value, currentView.value, anchorDate.value, viewLoading.value, subscriptions.accountLoading.value], async () => {
   const eventId = Array.isArray(route.query.event) ? route.query.event[0] : route.query.event

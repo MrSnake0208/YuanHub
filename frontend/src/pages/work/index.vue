@@ -22,11 +22,11 @@
           <p v-if="!loading && !error && items.length" class="works-summary">{{ total }} 份公开作业 · 第 {{ page }} / {{ totalPages }} 页</p>
 
           <div class="works-live" aria-live="polite" aria-atomic="true">
-            <div v-if="loading" class="works-state" aria-busy="true">
-              <span class="loading-mark" aria-hidden="true"></span>
-              <strong>正在加载作业</strong>
-              <span>请稍候，正在读取最新公开作业。</span>
-            </div>
+            <template v-if="loading && !items.length && !error">
+              <p class="sr-only skeleton-status" role="status">正在加载作业。请稍候，正在读取最新公开作业。</p>
+              <WorkListSkeleton />
+            </template>
+            <p v-else-if="loading && !error" class="works-state" role="status">正在加载作业。请稍候，正在读取最新公开作业。</p>
 
             <div v-else-if="error" class="works-state error" role="alert">
               <strong>作业列表加载失败</strong>
@@ -68,6 +68,7 @@
 </template>
 
 <script setup>
+import WorkListSkeleton from '@/components/skeleton/WorkListSkeleton.vue'
 import { ArrowLeft, ArrowRight } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import '../../styles/page-header.css'
@@ -144,14 +145,11 @@ watch(function () { return route.query.page }, function (value) {
 .works-state.error { border-color: var(--theme-danger-line, rgba(166, 81, 74, .45)); }
 .works-state button, .works-pagination button { border: 1px solid var(--line); border-radius: 999px; background: var(--tea); color: var(--on-strong); cursor: pointer; }
 .works-state a {border-radius:999px;background:var(--tea);color:var(--on-strong);text-decoration:none; }
-.loading-mark { border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: works-spin .8s linear infinite; }
 .works-pagination span { color: var(--ink-60); }
 .works-pagination button:disabled { opacity: .45; cursor: default; }
-@keyframes works-spin { to { transform: rotate(360deg); } }
 @media (max-width: 767px) {
   .works-state { border-radius: 16px; }
 }
-@media (prefers-reduced-motion: reduce) { .loading-mark { animation: none; } }
 </style>
 <style scoped src="./workIndexDesktop.css"></style>
 <style scoped src="./workIndexMobile.css"></style>

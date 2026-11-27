@@ -158,10 +158,14 @@
           <div id="product-root" ref="mountRoot" :inert="starExchangeBusy || cloudRecoveryBusy" :role="activeTab === 'review' ? 'tabpanel' : 'region'" :aria-labelledby="activeTab === 'review' ? 'star-tab-' + starReviewView : undefined" :aria-label="activeTab === 'import' ? '截图识别' : undefined" tabindex="0" v-show="productReady && (summary.currentCount || starBrowseEmpty || activeTab === 'import' || cloudSyncError)" :class="{ 'is-plan-view': starReviewView === 'plan', 'is-bag-view': starReviewView === 'bag', 'filters-open': starFiltersOpen, 'is-empty-view': activeTab === 'review' && !summary.currentCount && !starBrowseEmpty && !cloudSyncError }"></div>
           <RecognitionExampleModal :items="recognitionTutorialExamples[helpExampleKind] || []" @close="helpExampleKind = null" />
           <RecognitionTutorial v-if="TUTORIALS_ENABLED" :open="recognitionTutorialOpen" :replay-id="recognitionTutorialReplayId" :root="mountRoot" :mode="tutorialMode" :bag-grid="bagGridEnabled" :plan-switch-blocked="summary.planInheritancePending || summary.planInheritanceOpen || cloudWriteBusy || growthBottlePending || !productReady || activeTab !== 'review' || starReviewView !== 'plan'" @step-change="revealTutorialStep" @close="dismissRecognitionTutorial" />
-          <p v-if="!productReady && !mountError" class="yuanstar-mount-loading" role="status">
-            {{ accountError && !mountBusy ? '暂时无法读取当前账号的数据，请重新加载。' : '正在读取当前账号的背包…' }}
-            <button v-if="accountError && !mountBusy" type="button" class="star-sync-retry" @click="syncHostAccount().catch(() => {})">重新加载当前账号</button>
+          <p v-if="!productReady && !mountError && accountError && !mountBusy" class="yuanstar-mount-loading" role="status">
+            暂时无法读取当前账号的数据，请重新加载。
+            <button type="button" class="star-sync-retry" @click="syncHostAccount().catch(() => {})">重新加载当前账号</button>
           </p>
+          <template v-else-if="!productReady && !mountError">
+            <p class="sr-only skeleton-status" role="status">正在读取当前账号的背包…</p>
+            <StarSkeleton :view="activeTab === 'import' ? 'import' : starReviewView" />
+          </template>
           <div v-if="mountError" class="yuanstar-mount-error" role="alert">
             星石页面未能加载：{{ mountError }}
             <button type="button" :disabled="mountBusy" @click="mountProduct">重试加载</button>
@@ -181,6 +185,7 @@
 </template>
 
 <script setup>
+import StarSkeleton from "@/components/skeleton/StarSkeleton.vue";
 import { downloadBlob } from '../../utils/downloadFile.js';
 import { backupDownloadNotice, FULL_BACKUP_MAX_BYTES, unwrapFullBackup } from '../../utils/backupFile.js';
 import BackupExportPanel from '../../components/BackupExportPanel.vue';

@@ -19,7 +19,8 @@
         <RecruitmentGuideHint v-if="TUTORIALS_ENABLED && guideActive && !editorOpen && pageGuideTarget !== 'pools'" :target="pageGuideTarget" :message="pageGuideMessage"><button type="button" @click="openPractice">先练习一下</button></RecruitmentGuideHint>
         <p data-guide-target="login" v-if="!identity" class="card">请先登录再使用招募档案。</p>
         <p data-guide-target="account-setup" v-else-if="!state.accountsLoading && !state.accounts.length && !state.error" class="card">还没有游戏账号。<router-link to="/user/profile#game-accounts">先创建游戏账号</router-link></p>
-        <div data-guide-target="archive-state" class="feedback" aria-live="polite"><p v-if="state.error" class="error" role="alert">{{ state.error }}</p><p v-if="state.catalogError">{{ state.catalogError }}</p><p v-if="state.notice" role="status">{{ state.notice }}</p><p v-if="state.loading">正在读取档案…</p><button v-if="state.error" type="button" :disabled="state.loading || state.accountsLoading" @click="available ? refresh() : loadAccounts()">重新读取</button></div>
+        <div data-guide-target="archive-state" class="feedback" aria-live="polite"><p v-if="state.error" class="error" role="alert">{{ state.error }}</p><p v-if="state.catalogError">{{ state.catalogError }}</p><p v-if="state.notice" role="status">{{ state.notice }}</p><p v-if="showArchiveSkeleton" class="sr-only skeleton-status" role="status">正在读取档案…</p><button v-if="state.error" type="button" :disabled="state.loading || state.accountsLoading" @click="available ? refresh() : loadAccounts()">重新读取</button></div>
+        <RecruitmentSkeleton v-if="showArchiveSkeleton" />
         <template v-if="state.archive">
           <p v-if="state.archive.game_mismatch" class="card error" role="alert">档案所属游戏为 {{ state.archive.game_snapshot }}，与账号当前游戏不一致。可以查看和导出，请核对账号；暂不能修改或导入。</p>
           <section class="account-overview" aria-label="当前账号招募摘要">
@@ -63,6 +64,7 @@
 </template>
 
 <script setup>
+import RecruitmentSkeleton from '@/components/skeleton/RecruitmentSkeleton.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { Archive, BookOpen, ChartNoAxesColumn, CircleHelp, Crown, Gem, Layers3, Shuffle } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
@@ -91,6 +93,8 @@ const saveReceipt = ref(null), guideActive = ref(false), practiceOpen = ref(fals
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
 const savingPool = shallowRef(null), poolSaveError = ref('')
 const selectedPool = computed(() => state.archive?.pools.find(pool => pool.pool_id === selectedPoolId.value))
+const showArchiveSkeleton = computed(() => !!identity.value && !state.archive && !state.error &&
+  (state.accountsLoading || state.loading && available.value))
 const archiveEmpty = computed(() => state.archive?.summary.event_count === 0 && state.archive.summary.known_total_pulls === 0)
 const goldAgentHighlights = computed(() => [
   { key: 'most-obtained', label: '抽中最多的绝密', icon: Crown, agents: state.archive?.summary.most_obtained_gold_agents, collapsible: true },

@@ -3,12 +3,9 @@
     <IslandSidebar />
 
     <main id="main-content">
-      <div v-if="loading" class="detail-state-wrap" aria-live="polite" aria-busy="true">
-        <div class="detail-state skeleton-state">
-          <span class="loading-mark" aria-hidden="true"></span>
-          <strong>正在加载作业详情</strong>
-          <span>正在读取通关步骤与旧版作业转换结果。</span>
-        </div>
+      <div v-if="loading && !detail && !invalidId && !notFound && !error" class="wrap" aria-live="polite">
+        <p class="sr-only skeleton-status" role="status">正在加载作业详情。正在读取通关步骤与旧版作业转换结果。</p>
+        <WorkDetailSkeleton />
       </div>
 
       <div v-else-if="invalidId" class="detail-state-wrap" aria-live="polite">
@@ -215,6 +212,7 @@
 </template>
 
 <script setup>
+import WorkDetailSkeleton from '@/components/skeleton/WorkDetailSkeleton.vue'
 import { copyText as copyTextToClipboard } from '../../utils/copyText.js'
 import { ArrowLeft, ArrowRight } from '@lucide/vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
@@ -353,7 +351,6 @@ watch(function () { return props.id }, function () { void loadDetail() }, { imme
 .detail-state { border: 1.5px dashed var(--line); border-radius: 24px; background: var(--surface); color: var(--ink-60); }
 .detail-state strong { color: var(--ink); }
 .detail-state a, .detail-state button { border: 1px solid var(--tea); border-radius: 999px; background: var(--tea); color: var(--on-strong); text-decoration: none; cursor: pointer; }
-.loading-mark { border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: detail-spin .8s linear infinite; }
 .conversion-notice { color: var(--theme-danger-text, var(--rouge)); }
 .work-metrics { color: var(--ink-60); }
 .work-metrics dd { color: var(--ink); }
@@ -405,14 +402,12 @@ watch(function () { return props.id }, function () { void loadDetail() }, { imme
 .document-note { color: var(--ink-60); }
 .raw-source { background: var(--surface); }
 .copy-feedback { color: var(--theme-accent-text, var(--accent-strong)); }
-@keyframes detail-spin { to { transform: rotate(360deg); } }
 @media (max-width: 767px) {
   .detail-state { border-radius: 18px; }
   .operator-grid { border-radius: 0; }
   .round-table-wrap { border-radius: 0; }
   .round-scroll-hint { color: var(--ink-60); }
 }
-@media (prefers-reduced-motion: reduce) { .loading-mark { animation: none; } }
 </style>
 <style scoped src="./workDetailDesktop.css"></style>
 <style scoped src="./workDetailMobile.css"></style>

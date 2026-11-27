@@ -11,7 +11,8 @@
       <p id="calendar-timeline-help" class="calendar-hint">条的起止与长度表示活动时间 · 竖线标记今天 · 点击查看详情</p>
       <button type="button" @click="dismissHelp">知道了</button>
     </div>
-    <div ref="viewport" class="calendar-timeline-scroll" role="region" :aria-label="compactPublic ? '一周活动时间轴' : '可横向滚动的五周活动时间轴'" :aria-describedby="!compactPublic && showHelp ? 'calendar-timeline-help' : undefined" :tabindex="compactPublic ? undefined : 0" @scroll.passive="syncViewport">
+    <CalendarSkeleton v-if="showSkeleton" view="timeline" />
+    <div v-show="!showSkeleton" ref="viewport" class="calendar-timeline-scroll" role="region" :aria-label="compactPublic ? '一周活动时间轴' : '可横向滚动的五周活动时间轴'" :aria-describedby="!compactPublic && showHelp ? 'calendar-timeline-help' : undefined" :tabindex="compactPublic ? undefined : 0" @scroll.passive="syncViewport">
       <div class="calendar-timeline-canvas" :style="{ '--calendar-days': days.length }">
         <div class="calendar-timeline-axis">
           <div v-for="day in days" :key="day.date" class="calendar-axis-day" :class="{ 'is-today': day.date === today, 'is-weekend': day.weekend, 'is-anchor': day.date === anchorDate }" :aria-current="day.date === today ? 'date' : undefined">
@@ -54,6 +55,7 @@
 </template>
 
 <script setup>
+import CalendarSkeleton from '@/components/skeleton/CalendarSkeleton.vue'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Repeat2, ChevronDown, ChevronLeft, ChevronRight, ListChecks } from '@lucide/vue'
 import CalendarDetailDialog from './CalendarDetailDialog.vue'
@@ -61,7 +63,7 @@ import { CALENDAR_SUBSCRIPTIONS, subscriptionPendingTodoCount } from '@/data/act
 import { addCalendarDays, calendarDateLabel, calendarDates, calendarDayDistance, calendarDeadline, calendarEnded, calendarPoolRemaining, calendarRangeLabel, calendarStatuses, timelineLanes, timelineRange, timelineWeekRange } from '@/data/activityCalendar.js'
 import { CALENDAR_DISPLAY_GROUPS, calendarDisplay, calendarUpAgentDisplay } from '@/data/activityCalendarTypes.js'
 const subscriptions = inject(CALENDAR_SUBSCRIPTIONS, null)
-const props = defineProps({ items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, locateRequest: Number, loading: Boolean, error: Boolean, detailError: { type: String, default: '' }, canCreate: Boolean, compactPublic: Boolean })
+const props = defineProps({ showSkeleton: Boolean, items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, locateRequest: Number, loading: Boolean, error: Boolean, detailError: { type: String, default: '' }, canCreate: Boolean, compactPublic: Boolean })
 const emit = defineEmits(['select-date', 'close-detail', 'retry', 'create-private'])
 const viewport = ref(null), selection = ref(null)
 const collapsedGroups = ref([])
