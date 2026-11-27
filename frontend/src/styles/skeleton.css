@@ -28,6 +28,9 @@
   display: grid;
   align-content: start;
   gap: 12px;
+}
+
+.page-skeleton, .skeleton-space {
   min-block-size: 65vh;
   min-block-size: 65svh;
 }

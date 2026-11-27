@@ -78,7 +78,7 @@
           <button v-else-if="!todayInView" type="button" @click="goToday">回到今天</button>
         </div>
         <p v-if="viewLoading && !viewError" :class="showCalendarSkeleton ? 'sr-only skeleton-status' : 'calendar-panel'" role="status">正在读取活动日程…</p>
-        <div class="calendar-view-content" :aria-busy="viewLoading">
+        <div class="calendar-view-content" :class="{ 'skeleton-space': showCalendarSkeleton }" :aria-busy="viewLoading">
           <div v-if="viewError" class="calendar-panel calendar-error" role="alert">
             <p>{{ viewError }}</p><button type="button" @click="retry">重试</button>
           </div>

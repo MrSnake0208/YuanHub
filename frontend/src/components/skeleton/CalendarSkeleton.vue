@@ -1,5 +1,5 @@
 <template>
-  <div class="page-skeleton" aria-hidden="true">
+  <div class="page-skeleton calendar-skeleton" aria-hidden="true">
     <div v-if="view === 'month'" class="skeleton-panel">
       <div class="skeleton-fill skeleton-title"></div>
       <div class="month">
@@ -22,6 +22,7 @@ defineProps({ view: String })
 </script>
 
 <style scoped>
+.calendar-skeleton { min-block-size: 0; }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .day { height: clamp(54px, 8vw, 100px); }
 .event { grid-template-columns: 56px minmax(0, 1fr); align-items: center; }

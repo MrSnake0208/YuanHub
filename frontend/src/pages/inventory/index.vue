@@ -32,7 +32,7 @@
       </CompactToolHeader>
 
       <section>
-        <div class="wrap">
+        <div class="wrap" :class="{ 'skeleton-space': activeTab === 'manifest' && showStockSkeleton }">
           <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['inventory-first-baseline', 'today-first-data']" :target="editingStock ? '#inventory-tutorial-editor' : ''" />
           <ToolTaskPrompt v-if="!editingStock && inventoryPromptTitle" class="inventory-setup" :title="inventoryPromptTitle" :description="inventoryPromptDescription" :error="!!(error || accountError)">
             <router-link v-if="!auth.isLoggedIn" class="btn primary" :to="{ path: '/login', query: { redirect: '/inventory' } }">登录</router-link>
@@ -4318,9 +4318,10 @@ onBeforeUnmount(function () {
 </script>
 
 <style scoped>
-.inventory-skeleton.catalog-portrait-grid { margin-inline: 0; }
+.inventory-skeleton { min-block-size: 0; }
+.inventory-skeleton :deep(.catalog-portrait-grid) { margin-inline: 0; }
 @media (min-width: 1200px) {
-  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 10px; }
+  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); column-gap: 10px; }
   .inventory-item-skeleton :deep(.slot) {
     display: grid;
     grid-template-columns: 52px minmax(0, 1fr);
