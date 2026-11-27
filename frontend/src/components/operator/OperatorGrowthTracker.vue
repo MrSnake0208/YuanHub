@@ -957,8 +957,8 @@ function quickUpgradeState(row, field, target, readyLabel) {
 }
 function quickSyncState(row, field) {
   const target = defaultOperatorUpgradeTarget(row, field, savedTarget(row.id))
-  const state = quickUpgradeState(row, field, target, '已升级')
-  return { ...state, ariaLabel: state.label === '已升级' ? '已升级，扣材料' : state.label, target }
+  const state = quickUpgradeState(row, field, target, '可升级')
+  return { ...state, ariaLabel: state.className === 'is-ready' ? state.title : state.label, target }
 }
 function requestQuickUpgrade(row, field, target) {
   if (typeof props.quickUpgrade === 'function') props.quickUpgrade(row, field, target)

@@ -1362,10 +1362,10 @@
                           class="ledger-popover-trigger ledger-sync-growth"
                           :class="growthActionClass(e, 'level')"
                           :disabled="!catalogReady || cardSubmitStates[e.id] === 'submitting' || isGrowthExecuteBusy(e, 'level')"
-                          :aria-label="e.name + '等级：已升级，扣材料'"
-                          :title="growthSyncTitle('level')"
+                          :aria-label="e.name + '等级：' + growthSyncTitle('level', growthActionLabel(e, 'level'))"
+                          :title="growthSyncTitle('level', growthActionLabel(e, 'level'))"
                           @click="openGrowthAction(e, 'level')"
-                        ><span>已升级</span></button
+                        ><span>{{ growthActionLabel(e, 'level') }}</span></button
                         ><button
                           v-else
                           type="button"
@@ -1406,7 +1406,6 @@
                           </label>
                           <button type="button" class="ledger-upgrade-cancel" :disabled="isGrowthExecuteBusy(e, 'level')" @click="closeGrowthAction(e, 'level')">取消</button>
                         </p>
-                        <OperatorLevelBreakthroughSelect assume-not-broken v-model="ensureCardDraft(e).levelBreakthroughStage" :level="Number(cardGrowthValue(e, 'level')) || 0" :disabled="isGrowthPreviewBusy(e, 'level') || isGrowthExecuteBusy(e, 'level')" />
                         <label
                           v-if="showLevelBreakthroughOption(e)"
                           class="ledger-breakthrough-toggle"
@@ -1539,16 +1538,16 @@
                           cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
                         "
                         :aria-label="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                          ? '修为已满级' : e.name + '修为：已升级，扣材料'"
+                          ? '修为已满级' : e.name + '修为：' + growthSyncTitle('elite', growthActionLabel(e, 'elite'))"
                         :title="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                          ? '修为已满级' : growthSyncTitle('elite')"
+                          ? '修为已满级' : growthSyncTitle('elite', growthActionLabel(e, 'elite'))"
                         @click="openGrowthAction(e, 'elite')"
                       >
                         <template v-if="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))">
                           <template v-if="ledgerCardIsV2"><Check :size="14" aria-hidden="true" /><span class="sr-only">已满级</span></template>
                           <template v-else>已满级</template>
                         </template>
-                        <span v-else>已升级</span>
+                        <span v-else>{{ growthActionLabel(e, 'elite') }}</span>
                       </button>
                       <div
                         v-if="cardPopoverKey === e.id + ':elite'"
@@ -6469,8 +6468,9 @@ function growthTargetInput(entry, field) {
   };
 }
 
-function growthSyncTitle(field) {
-  return "已升级，扣材料（填写游戏里的实际" + (field === "level" ? "等级" : "修为") + "）";
+function growthSyncTitle(field, label) {
+  if (label === "缺材料") return label;
+  return label + "，填写游戏里的实际" + (field === "level" ? "等级" : "修为") + "，核对消耗后扣材料";
 }
 
 function refreshGrowthAction(entry, field, target) {
@@ -7069,8 +7069,9 @@ function growthMaterialsReady(entry, field, target) {
   });
 }
 
-function growthActionLabel(entry, field, target, readyLabel) {
-  if (field !== "star" || entry.spOf) return readyLabel;
+function growthActionLabel(entry, field, target, readyLabel = "可升级") {
+  if (field !== "star") return growthActionClass(entry, field, target) === "is-lack" ? "缺材料" : readyLabel;
+  if (entry.spOf) return readyLabel;
   const shortage = growthMaterials(entry, field, target).find(item => item.lack > 0);
   return shortage ? shortage.owned + "/" + shortage.required : readyLabel;
 }
@@ -7131,7 +7132,7 @@ function plannerQuickUpgradeState(row, field, target, readyLabel) {
     title: complete
       ? (levelLimited ? "已达当前等级修为上限，先提升等级" : fieldLabel + "已满级")
       : awakening ? "查看觉醒材料并确认扣除库存"
-        : field === "star" ? "在养成规划中查看化极快捷提升" : growthSyncTitle(field),
+        : field === "star" ? "在养成规划中查看化极快捷提升" : growthSyncTitle(field, label),
   };
 }
 
