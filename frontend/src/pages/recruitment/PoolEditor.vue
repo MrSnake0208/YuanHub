@@ -199,7 +199,7 @@
               >
 
                 <RecruitmentGuideHint v-if="guideVisible && ['agent-search', 'agent-results'].includes(guideStep)" :target="guideStep" :message="guideMessage" />
-                <div v-if="choosingAgent" :id="editorId + '-agent-picker'" class="agent-picker" :class="{ 'is-name-search': agentSearch.trim() && agentProfFilter === 'all' && agentSubProfFilter === 'all' }" role="group" :aria-label="cumulativeChoicePicker !== null ? '选择 ' + (cumulativeChoicePicker + 1) * 300 + ' 累抽自选密探' : wishPickerIndex !== null ? '选择心愿密探 ' + (wishPickerIndex + 1) : '选择其他密探'">
+                <div v-if="choosingAgent" :id="editorId + '-agent-picker'" ref="agentPicker" class="agent-picker" :class="{ 'is-name-search': agentSearch.trim() && agentProfFilter === 'all' && agentSubProfFilter === 'all' }" tabindex="-1" role="group" :aria-label="cumulativeChoicePicker !== null ? '选择 ' + (cumulativeChoicePicker + 1) * 300 + ' 累抽自选密探' : wishPickerIndex !== null ? '选择心愿密探 ' + (wishPickerIndex + 1) : '选择其他密探'">
                   <label data-guide-target="agent-search" class="agent-search">
                     <span class="sr-only">搜索密探名字</span>
                     <input
@@ -480,6 +480,8 @@ let wishReturn = null
 const orderIds = ref(null), orderRevision = ref(null)
 const entryError = ref(''), progressError = ref('')
 const mobileMedia = typeof window === 'undefined' ? null : window.matchMedia?.('(max-width: 699px)')
+const coarsePointerMedia = typeof window === 'undefined' ? null : window.matchMedia?.('(pointer: coarse)')
+const agentPicker = ref(null)
 const mobileViewport = ref(mobileMedia?.matches ?? false)
 const mobileEditor = computed(() => mobileViewport.value && !props.practice)
 const progressCard = ref(null), progressEditing = ref(false), headerScrolled = ref(false)
@@ -621,7 +623,7 @@ const guideMessage = computed(() => {
 })
 function dismissGuide() {
   const focused = document.activeElement
-  const taskFocus = panel.value?.contains(focused) && !focused.matches('.guide-exit, .guide-choice button') ? focused : agentSearchInput.value || pullSpanInput.value || remainingInput.value || panel.value?.querySelector('.daily-choices button:not(:disabled), .record-view-switch button')
+  const taskFocus = panel.value?.contains(focused) && !focused.matches('.guide-exit, .guide-choice button') ? focused : agentPickerFocusTarget() || pullSpanInput.value || remainingInput.value || panel.value?.querySelector('.daily-choices button:not(:disabled), .record-view-switch button')
   pointerGuide.value = ''; window.clearTimeout(pointerReleaseTimer)
   guideVisible.value = false; guidePicker.value = false; emit('guide-dismiss')
   nextTick(() => { if (props.open && taskFocus?.isConnected) taskFocus.focus({ preventScroll: true }) })
@@ -1025,11 +1027,12 @@ function onViewportChange() {
   mobileViewport.value = mobileMedia?.matches ?? false
   if (props.open) { viewportChanging = true; scheduleEntryVisibility() }
 }
+function agentPickerFocusTarget() { return coarsePointerMedia?.matches ? agentPicker.value : agentSearchInput.value }
 function focusEntry(preferPulls = false) {
   const session = editorSession
   nextTick(() => {
     if (!props.open || session !== editorSession || (!activeRow.value && !choosingAgent.value)) return
-    const target = preferPulls ? (pullSpanInput.value?.disabled ? null : pullSpanInput.value) || entryComposer.value?.querySelector('.composer-actions .primary') : agentSearchInput.value || entryComposer.value?.querySelector('.agent-choice')
+    const target = preferPulls ? (pullSpanInput.value?.disabled ? null : pullSpanInput.value) || entryComposer.value?.querySelector('.composer-actions .primary') : agentPickerFocusTarget() || entryComposer.value?.querySelector('.agent-choice')
     target?.focus({ preventScroll: true })
     scheduleEntryVisibility()
   })
@@ -1505,6 +1508,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
   background: var(--surface);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--ink) 12%, transparent);
 }
+.agent-picker:focus:not(:focus-visible) { outline: none; }
 
 .agent-filter-head {
   color: var(--ink-60);
