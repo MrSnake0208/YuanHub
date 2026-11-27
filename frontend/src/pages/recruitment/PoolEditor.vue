@@ -14,7 +14,7 @@
           <button v-if="TUTORIALS_ENABLED && !guideVisible && !screenshotMode" type="button" class="guide-entry" @click="practice ? startGuide() : openGuide()">使用教程</button>
           <button v-if="guideVisible" type="button" class="guide-exit" @click="dismissGuide">退出教程</button>
           <button v-if="screenshotMode" ref="screenshotExit" type="button" class="screenshot-exit" @click="exitScreenshot">退出截图</button>
-          <button v-show="!screenshotMode" type="button" class="close-button" aria-label="关闭卡池编辑" :disabled="busy" @click="close">
+          <button v-show="!screenshotMode" type="button" class="close-button" :aria-label="closeAfterSave ? '正在保存，完成后关闭' : '关闭卡池编辑'" :disabled="busy || !!closeAfterSave" @click="close">
             <X :size="20" aria-hidden="true" />
           </button>
         </header>
@@ -286,7 +286,7 @@
                       </div>
                       <button v-if="practice" type="button" class="unknown-pulls" :aria-pressed="!isFourStar(activeRow) && activeRow.pull_span === ''" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || isFourStar(activeRow)" @click="markPullsUnknown"><span class="desktop-copy">未知</span><span class="mobile-copy">抽数未知 <span aria-hidden="true">{{ activeRow.pull_span === '' ? '●' : '○' }}</span></span></button>
                     </div>
-                    <button data-guide-target="save-record" type="button" class="primary" :aria-label="composerAction.label" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || ((!!recordsError || !!unverifiedSave) && !originals.has(activeRow.event_id))" @click="saveRecord">{{ composerAction.text }}</button>
+                    <button data-guide-target="save-record" type="button" class="primary" :aria-label="composerAction.label" :disabled="busy || readOnly || recordsLoading || choosingAgent || !activeRow.agent_id || ((!!recordsError || !!unverifiedSave) && !originals.has(activeRow.event_id))" @click="saveRecord()">{{ composerAction.text }}</button>
                     <button type="button" class="entry-cancel" :aria-label="practice ? undefined : '取消当前录入'" title="取消当前录入" :disabled="busy" @click="cancelEntry"><X class="desktop-copy" :size="16" aria-hidden="true" /><span v-if="practice" class="sr-only">取消</span><span class="mobile-copy" aria-hidden="true">{{ practice ? '重置' : '取消' }}</span></button>
                   </div>
                 </div>
@@ -825,18 +825,46 @@ async function exitScreenshot() {
   screenshotEntry.value?.focus({ preventScroll: true })
 }
 const confirmPending = ref(false)
+const closeAfterSave = shallowRef(null)
 let editorSession = 0
+function canSaveOnClose() {
+  if (props.practice || saveBlocked.value || choosingAgent.value || pullSpanInput.value?.validity.badInput) return false
+  try {
+    return !prepareSave(activeRow.value).progressProblem
+  } catch { return false }
+}
 async function close() {
   if (screenshotMode.value) { exitScreenshot(); return }
-  if (!props.open || props.busy || confirmPending.value) return
+  if (!props.open || props.busy || confirmPending.value || closeAfterSave.value) return
   if (!hasDraft()) { clearAutosave(); emit('close'); return }
+  const canSave = canSaveOnClose()
+  if (canSave && !activeRow.value) { submit({ automatic: true, closeOnSave: true }); return }
   const session = editorSession, pool = props.pool
   confirmPending.value = true
   try {
-    const discard = await dialog.confirm({ title: '放弃未保存修改？', message: '还有修改未保存，关闭后将丢弃。', type: 'danger', confirmText: '放弃并关闭', cancelText: '继续编辑' })
-    if (discard && props.open && !props.busy && editorSession === session && props.pool === pool) {
+    let action
+    if (canSave) {
+      const choice = await dialog.choose({
+        title: '如何处理这条出货？',
+        message: '这条出货尚未保存。你可以记录后关闭，或放弃未保存的修改。',
+        choices: [
+          { value: 'record', label: '记录并关闭', tone: 'primary' },
+          { value: 'discard', label: '放弃并关闭' },
+          { value: 'continue', label: '继续编辑', tone: 'quiet' },
+        ],
+      })
+      action = choice.value
+    } else {
+      const discard = await dialog.confirm({ title: '放弃未保存修改？', message: '还有修改未保存，关闭后将丢弃。', type: 'danger', confirmText: '放弃并关闭', cancelText: '继续编辑' })
+      action = discard ? 'discard' : 'continue'
+    }
+    if (!props.open || props.busy || editorSession !== session || props.pool !== pool) return
+    if (action === 'discard') {
       clearAutosave()
       emit('close')
+    } else if (action === 'record') {
+      clearAutosave()
+      if (activeRow.value && canSaveOnClose()) saveRecord({ closeOnSave: true })
     }
   } finally { confirmPending.value = false }
 }
@@ -921,6 +949,7 @@ const pendingCount = computed(() => recordPendingCount.value + (remaining.value 
 const showSaveRetry = computed(() => !props.practice && pendingCount.value > 0 && !autosaving.value)
 const saveRetryDisabled = computed(() => props.readOnly || !recordsReady.value || !!unverifiedSave.value || !!activeRow.value || choosingAgent.value || dragging.value)
 const saveFailed = computed(() => showSaveRetry.value && !unverifiedSave.value && !!(props.serverError || error.value || progressError.value))
+const saveBlocked = computed(() => !props.open || !props.pool || screenshotMode.value || dragging.value || props.busy || props.readOnly || !recordsReady.value || !!unverifiedSave.value)
 const autosaveBlocked = computed(() => props.busy || !recordsReady.value || !!unverifiedSave.value || !!activeRow.value || choosingAgent.value || dragging.value || confirmPending.value)
 let autosaveTimer, autosavePending = false
 function clearAutosave() {
@@ -928,7 +957,7 @@ function clearAutosave() {
   autosavePending = false
 }
 function scheduleAutosave(delayMs) {
-  if (props.practice || !props.open) return
+  if (props.practice || !props.open || closeAfterSave.value) return
   clearAutosave()
   const session = editorSession
   autosaveTimer = setTimeout(() => {
@@ -945,12 +974,21 @@ watch([autosaveBlocked, () => props.serverError], ([blocked, serverError]) => {
 }, { flush: 'post' })
 function hasDraft() {
   if (!props.open || props.practiceResult) return false
+  if (!props.practice && (unverifiedSave.value || remainingInput.value?.validity.badInput || pullSpanInput.value?.validity.badInput)) return true
   if (pendingCount.value) return true
   const row = activeRow.value
   if (!row) return false
   if (!originals.has(row.event_id)) return !!(row.agent_id || row.pull_span !== '' || row.acquired_date || row.note)
   return isChanged(row)
 }
+watch([closeAfterSave, () => props.pool?.pool_id, () => props.busy, () => props.serverError, error, progressError], ([closing, poolId, busy, serverError, formError, invalidProgress]) => {
+  if (!closing) return
+  const canClose = props.open && closing.session === editorSession && closing.poolId === poolId && !serverError && !formError && !invalidProgress
+  if (canClose && busy) return
+  closeAfterSave.value = null
+  clearAutosave()
+  if (canClose && receiptVerified.value && props.saveReceipt.requestId === closing.requestId && !hasDraft()) emit('close')
+}, { flush: 'post' })
 function updateKeyboardInset() {
   if (typeof window === 'undefined') return 0
   const viewport = window.visualViewport
@@ -967,6 +1005,10 @@ function updateKeyboardInset() {
 function ensureEntryVisible() {
   if (typeof window === 'undefined') return
   updateKeyboardInset()
+  if (mobileEditor.value && document.activeElement === remainingInput.value) {
+    focusInBody(remainingInput.value)
+    return
+  }
   if (!props.open || !editorBody.value || !entryComposer.value?.contains(document.activeElement)) return
   const viewport = window.visualViewport
   const visibleTop = Math.max(viewport?.offsetTop || 0, editorBody.value.getBoundingClientRect().top, panel.value?.querySelector('.editor-header')?.getBoundingClientRect().bottom || 0) + ENTRY_VISIBLE_TOP_GAP
@@ -1025,7 +1067,11 @@ function resetKeyboardAvoidance() {
 }
 function onViewportChange() {
   mobileViewport.value = mobileMedia?.matches ?? false
-  if (props.open) { viewportChanging = true; scheduleEntryVisibility() }
+  if (props.open) {
+    viewportChanging = true
+    updateKeyboardInset()
+    scheduleEntryVisibility()
+  }
 }
 function agentPickerFocusTarget() { return coarsePointerMedia?.matches ? agentPicker.value : agentSearchInput.value }
 function focusEntry(preferPulls = false) {
@@ -1166,16 +1212,20 @@ function limitPullSpan(event) {
   activeRow.value.pull_span = String(limited)
 }
 function cancelEntry() { entryError.value = ''; activeRow.value = null; choosingAgent.value = false; wishPickerIndex.value = null; cumulativeChoicePicker.value = null; wishReturn = null; resetAgentFilters(); restoreEntry() }
-function saveRecord() {
+function saveRecord({ closeOnSave = false } = {}) {
   if (props.practice && !editingStoredRecord.value) { submit(); return }
-  if (confirmRecord() && !props.practice) submit()
+  if (confirmRecord() && !props.practice) submit({ closeOnSave })
+}
+function validateRecord(row) {
+  const entry = rowInput(row)
+  if (!options.value.some(agent => agent.id === entry.agent_id)) throw new Error('请选择本池 UP 或本游戏4星/5星密探')
+  return entry
 }
 function confirmRecord() {
   if (!activeRow.value || props.busy || props.readOnly || props.recordsLoading) return false
   error.value = ''; entryError.value = ''
   try {
-    const entry = rowInput(activeRow.value)
-    if (!options.value.some(agent => agent.id === entry.agent_id)) throw new Error('请选择本池 UP 或本游戏4星/5星密探')
+    const entry = validateRecord(activeRow.value)
     const index = rows.value.findIndex(row => row.event_id === entry.event_id)
     const row = { ...activeRow.value, pull_span: entry.pull_span ?? '' }
     if (index < 0) {
@@ -1214,6 +1264,7 @@ async function remove(row) {
 }
 watch(() => props.open, open => {
   editorSession++
+  closeAfterSave.value = null
   clearAutosave()
   clearTimeout(progressSavedTimer)
   progressSaved.value = false
@@ -1279,6 +1330,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   editorSession++
+  closeAfterSave.value = null
   clearAutosave()
   clearTimeout(progressSavedTimer)
   const viewport = window.visualViewport
@@ -1292,56 +1344,62 @@ onBeforeUnmount(() => {
 })
 useBodyScrollLock(() => props.open && !!props.pool)
 useModalFocus(computed(() => props.open), panel, { preventScroll: true, preventRestoreScroll: true, initialFocus: () => panel.value?.querySelector('.remaining-field input:not(:disabled), .record-view-switch button'), onEscape: () => { if (!cancelDrag()) choosingAgent.value ? cancelAgentPicker() : guideVisible.value || guidePicker.value ? dismissGuide() : close() } })
-async function submit({ automatic = false } = {}) {
+function prepareSave(record = null) {
+  if (cumulativeChoiceChanged.value && cumulativeChoiceAgentIds.value.length) {
+    if (!props.canRecord) throw new Error('该卡池暂不能修改累抽自选密探')
+    if (!poolDefinition.value.allow_cumulative_choice) {
+      let index = 0
+      for (const id of initialCumulativeChoices.value) {
+        if (index < cumulativeChoiceAgentIds.value.length && cumulativeChoiceAgentIds.value[index] === id) index++
+      }
+      if (index !== cumulativeChoiceAgentIds.value.length) throw new Error('该卡池未开放累抽自选；关闭后仅允许删除已有选择')
+    }
+  }
+  if (cumulativeChoiceChanged.value && cumulativeChoiceAgentIds.value.length > 3) throw new Error('累抽自选最多3位')
+  if (cumulativeChoiceChanged.value && cumulativeChoiceAgentIds.value.some(id => !wishOptions.value.some(agent => agent.id === id))) throw new Error('累抽自选只能选择绝密密探')
+  if (wishesChanged.value && (!poolDefinition.value.allow_custom_up || !props.canRecord)) throw new Error('该卡池暂不能修改心愿密探')
+  if (wishesChanged.value && (wishAgentIds.value.length !== 2 || new Set(wishAgentIds.value).size !== 2 || wishAgentIds.value.some(id => !wishOptions.value.some(agent => agent.id === id)))) throw new Error('请选择两位不同的绝密心愿密探')
+  if (missingRecordIds.value.length) throw new Error('旧记录已在其他设备删除，请先核对并移除失效草稿；其余修改仍保留')
+  const draftRows = record ? rows.value.filter(row => row.event_id !== record.event_id).concat({ ...record, pull_span: validateRecord(record).pull_span ?? '' }) : rows.value
+  if (orderChanged.value) {
+    if (props.hasMore || !recordsReady.value) throw new Error('请读完本池全部记录后保存顺序')
+    const expected = props.records.filter(event => !event.deleted_at && !deletedIds.value.includes(event.event_id)).map(event => event.event_id).concat(draftRows.filter(row => !originals.has(row.event_id)).map(row => row.event_id))
+    const orderedIds = record && !isStoredRow(record) ? [...orderIds.value, record.event_id] : orderIds.value
+    const intended = new Set(orderedIds)
+    if (orderRevision.value !== props.recordsRevision || expected.length !== orderedIds.length || expected.some(id => !intended.has(id))) throw new Error('档案已变化，顺序草稿已保留；请恢复保存前顺序，重新调整并核对完整记录后保存')
+  }
+  try {
+    if (!props.practice && remainingInput.value?.validity.badInput) throw new Error(progressLabel.value === '已垫' ? '已垫次数须为 0–39 的整数' : '距保底须为 1–40 的整数')
+    if (remaining.value !== '' && progressLabel.value === '已垫' && tailProgress.value == null) throw new Error('已垫次数须为 0–39 的整数')
+    if (remaining.value !== '') progressFromRemaining(remaining.value)
+  } catch (err) { return { progressProblem: err.message } }
+  const entries = draftRows.filter(isChanged).map(row => {
+    const input = validateRecord(row)
+    if (!originals.has(row.event_id)) {
+      if (!props.canRecord) throw new Error('此卡池暂不能新增出货')
+      const definition = poolDefinition.value
+      input.up_status = selectedAgent(row)?.poolSlot ? 'up' : definition.up_status === 'verified' && definition.up_agent_ids?.length && !definition.unmapped_up_agent_names?.length ? 'non_up' : 'unknown'
+    }
+    return input
+  })
+  if (entries.length > 120 || deletedIds.value.length > 120) throw new Error('每次最多维护120条出货，请分次保存')
+  return { entries }
+}
+async function submit({ automatic = false, closeOnSave = false } = {}) {
   clearAutosave()
-  if (!props.open || screenshotMode.value || dragging.value || props.busy || props.readOnly || props.recordsLoading || props.recordsError || !initialized.value || !props.pool || unverifiedSave.value) return
+  if (saveBlocked.value || closeAfterSave.value) return
   if (activeRow.value) {
     if (!props.practice || !confirmRecord()) return
   }
   if (!pendingCount.value) return
   error.value = ''; progressError.value = ''
   try {
-    if (cumulativeChoiceChanged.value && cumulativeChoiceAgentIds.value.length) {
-      if (!props.canRecord) throw new Error('该卡池暂不能修改累抽自选密探')
-      if (!poolDefinition.value.allow_cumulative_choice) {
-        let index = 0
-        for (const id of initialCumulativeChoices.value) {
-          if (index < cumulativeChoiceAgentIds.value.length && cumulativeChoiceAgentIds.value[index] === id) index++
-        }
-        if (index !== cumulativeChoiceAgentIds.value.length) throw new Error('该卡池未开放累抽自选；关闭后仅允许删除已有选择')
-      }
-    }
-    if (cumulativeChoiceChanged.value && cumulativeChoiceAgentIds.value.length > 3) throw new Error('累抽自选最多3位')
-    if (cumulativeChoiceChanged.value && cumulativeChoiceAgentIds.value.some(id => !wishOptions.value.some(agent => agent.id === id))) throw new Error('累抽自选只能选择绝密密探')
-    if (wishesChanged.value && (!poolDefinition.value.allow_custom_up || !props.canRecord)) throw new Error('该卡池暂不能修改心愿密探')
-    if (wishesChanged.value && (wishAgentIds.value.length !== 2 || new Set(wishAgentIds.value).size !== 2 || wishAgentIds.value.some(id => !wishOptions.value.some(agent => agent.id === id)))) throw new Error('请选择两位不同的绝密心愿密探')
-    if (missingRecordIds.value.length) throw new Error('旧记录已在其他设备删除，请先核对并移除失效草稿；其余修改仍保留')
-    if (orderChanged.value) {
-      if (props.hasMore || !recordsReady.value) throw new Error('请读完本池全部记录后保存顺序')
-      const expected = props.records.filter(event => !event.deleted_at && !deletedIds.value.includes(event.event_id)).map(event => event.event_id).concat(rows.value.filter(row => !originals.has(row.event_id)).map(row => row.event_id))
-      const intended = new Set(orderIds.value)
-      if (orderRevision.value !== props.recordsRevision || expected.length !== orderIds.value.length || expected.some(id => !intended.has(id))) throw new Error('档案已变化，顺序草稿已保留；请恢复保存前顺序，重新调整并核对完整记录后保存')
-    }
-    try {
-      if (!props.practice && remainingInput.value?.validity.badInput) throw new Error(progressLabel.value === '已垫' ? '已垫次数须为 0–39 的整数' : '距保底须为 1–40 的整数')
-      if (remaining.value !== '' && progressLabel.value === '已垫' && tailProgress.value == null) throw new Error('已垫次数须为 0–39 的整数')
-      if (remaining.value !== '') progressFromRemaining(remaining.value)
-    } catch (err) {
-      progressError.value = err.message
+    const { entries, progressProblem } = prepareSave()
+    if (progressProblem) {
+      progressError.value = progressProblem
       await nextTick(); remainingInput.value?.focus({ preventScroll: true })
       return
     }
-    const entries = rows.value.filter(isChanged).map(row => {
-      const input = rowInput(row)
-      if (!options.value.some(agent => agent.id === input.agent_id)) throw new Error('请选择本池 UP 或本游戏4星/5星密探')
-      if (!originals.has(row.event_id)) {
-        if (!props.canRecord) throw new Error('此卡池暂不能新增出货')
-        const definition = poolDefinition.value
-        input.up_status = selectedAgent(row)?.poolSlot ? 'up' : definition.up_status === 'verified' && definition.up_agent_ids?.length && !definition.unmapped_up_agent_names?.length ? 'non_up' : 'unknown'
-      }
-      return input
-    })
-    if (entries.length > 120 || deletedIds.value.length > 120) throw new Error('每次最多维护120条出货，请分次保存')
     preservedProgress.value = props.pool.progress
     if (!requestId) requestId = createRecruitmentId()
     const focused = document.activeElement
@@ -1349,8 +1407,10 @@ async function submit({ automatic = false } = {}) {
       const session = editorSession
       focusAfterSave = () => { if (editorSession === session) focusInBody(focused) }
     }
+    if (closeOnSave) closeAfterSave.value = { session: editorSession, poolId: props.pool.pool_id, requestId }
     emit('save', { requestId, revision: props.recordsRevision, operation: 'pool_records_save', data: { pool_id: props.pool.pool_id, entries, deleted_event_ids: deletedIds.value.slice(), remaining_pulls: remaining.value === '' ? null : Number(remaining.value), ...(wishesChanged.value ? { wish_agent_ids: wishAgentIds.value.slice() } : {}), ...(cumulativeChoiceChanged.value ? { cumulative_choice_agent_ids: cumulativeChoiceAgentIds.value.slice() } : {}), ...(orderChanged.value ? { ordered_event_ids: orderIds.value.slice() } : {}) } })
   } catch (err) {
+    if (closeOnSave) closeAfterSave.value = null
     error.value = err.message
     if (!automatic) { await nextTick(); focusInBody(errorSummary.value) }
   }

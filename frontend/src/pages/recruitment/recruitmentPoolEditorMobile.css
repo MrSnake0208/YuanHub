@@ -2,9 +2,10 @@
 @media (max-width: 699px) {
 .modal-mask {
   --keyboard-inset: 0px;
-  bottom: var(--keyboard-inset);
+  bottom: 0;
   z-index: var(--z-overlay-panel);
   padding: 0;
+  background: var(--surface);
 }
 .modal-mask:has(.pool-editor[data-practice]) { z-index: var(--z-overlay-raised); }
 .pool-editor {
@@ -17,6 +18,7 @@
   width: 100%;
   height: calc(100vh - var(--keyboard-inset));
   max-height: calc(100vh - var(--keyboard-inset));
+  margin-bottom: var(--keyboard-inset);
   padding-top: env(safe-area-inset-top);
   overflow: hidden;
 }
@@ -377,7 +379,10 @@ footer { gap: 8px; padding-block: 10px max(10px, env(safe-area-inset-bottom)); b
   .agent-picker-results { max-height: 35vh; max-height: 35dvh; }
 }
 @media (min-width: 431px) {
-  .modal-mask { padding: 16px; }
+  .modal-mask {
+    padding: 16px;
+    background: linear-gradient(var(--surface), var(--surface)) bottom / 100% var(--keyboard-inset) no-repeat var(--theme-overlay, rgba(73, 59, 44, .5));
+  }
   .pool-editor { width: min(780px, 100%); height: auto; max-height: min(860px, calc(100vh - 32px - var(--keyboard-inset))); }
   @supports (height: 100dvh) {
     .pool-editor { max-height: min(860px, calc(100dvh - 32px - var(--keyboard-inset))); }
