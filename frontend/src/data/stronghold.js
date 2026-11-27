@@ -48,6 +48,7 @@ const lateCityRewards = sameRewards('瑛琼瑶', '突破材料包', '突破材�
 export const cities = [
   {
     name: '广陵', rank: 10, specialty: '歌楼', prerequisites: [],
+    buildingOrder: ['歌楼', '书馆', '商行'],
     rebuild: ['竹简', '低光荷', '香兰'],
     rewards: [['鸢羽', '浊酒'], ['鸢羽', '清酒'], ['鸢羽', '百末旨酒']],
   },
