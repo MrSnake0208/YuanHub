@@ -37,8 +37,8 @@
                     <strong v-if="entry.ending && !entry.poolRemaining"> · 结束提醒：{{ entry.deadline }}</strong>
                     <span v-if="entry.pendingTodos && entry.position.span > 1" class="calendar-timeline-pending-text"> · 待办 {{ entry.pendingTodos }} 项未完成</span>
                   </span>
-                  <span v-if="(entry.pendingTodos && (compactPublic || entry.position.span === 1)) || (compactPublic && entry.ending && !entry.poolRemaining && entry.deadline && entry.position.span > 1)" class="calendar-timeline-bar-meta" :class="{ 'has-pending-todos': entry.pendingTodos }">
-                    <strong v-if="compactPublic && entry.ending && !entry.poolRemaining && entry.deadline && entry.position.span > 1">{{ entry.deadline }}</strong>
+                  <span v-if="entry.remaining || (entry.pendingTodos && (compactPublic || entry.position.span === 1))" class="calendar-timeline-bar-meta" :class="{ 'has-pending-todos': entry.pendingTodos }">
+                    <span v-if="entry.remaining" class="calendar-timeline-bar-remaining" aria-hidden="true">{{ entry.remaining }}</span>
                     <span v-if="entry.pendingTodos" class="calendar-bar-pending" aria-hidden="true"><ListChecks :size="12" />{{ entry.pendingTodos }}</span>
                   </span>
                 </span>
@@ -113,11 +113,21 @@ const groups = computed(() => [...Object.entries(CALENDAR_DISPLAY_GROUPS), ['UNC
     const now = subscriptions?.now?.value
     const statuses = calendarStatuses(item, props.today, now)
     const deadline = calendarDeadline(item, props.today, now)
-    const poolRemaining = calendarPoolRemaining(item, props.today, now)
+    const poolRemaining = props.compactPublic ? '' : calendarPoolRemaining(item, props.today, now)
+    const ongoing = item.source_type !== 'PRIVATE_ITEM' && item.end_date != null && !statuses.includes('已结束') && !statuses.includes('即将开始')
+    const ending = ongoing && item.end_date <= addCalendarDays(props.today, 2)
+    let remaining = props.compactPublic && ongoing && (position.span >= 3 || (position.span === 2 && ending)) ? deadline.replace(/^还有 /, '剩 ') : ''
+    if (remaining && /^还有 \d+ 天$/.test(deadline)) {
+      const days = calendarDayDistance(props.today, item.end_date)
+      remaining = days === 0 ? '今天结束' : days === 1 ? '明天结束' : `剩 ${days} 天`
+    }
+    if (remaining && position.span >= 5) {
+      const month = Number(item.end_date.slice(5, 7)), day = Number(item.end_date.slice(8))
+      remaining = `至 ${month}/${day} · ${remaining}`
+    }
     const pendingTodos = item.source_type === 'PRIVATE_ITEM' || calendarEnded(item, props.today, now) ? 0 : subscriptionPendingTodoCount(subscriptions?.byId?.value[item.id])
     return {
-      item, position, deadline, display, upAgents, poolRemaining, pendingTodos,
-      ending: item.source_type !== 'PRIVATE_ITEM' && item.end_date != null && !statuses.includes('已结束') && !statuses.includes('即将开始') && item.end_date <= addCalendarDays(props.today, 2),
+      item, position, deadline, display, upAgents, poolRemaining, pendingTodos, ending, remaining,
       label: `${item.title}，${item.game}，${display.path}${upAgents ? '，' + upAgents.full : ''}，${calendarRangeLabel(item)}${item.start_time ? '，' + item.time_zone : ''}，${statuses.join(' · ')}${deadline ? '，' + deadline : ''}${item.completedForAccount ? '，本期已完成' : ''}，查看详情${pendingTodos ? `，还有 ${pendingTodos} 项待办未完成` : ''}`,
     }
   }))

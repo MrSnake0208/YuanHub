@@ -148,7 +148,6 @@ it('手机时间轴按周显示，保留今天线、跨度和详情，桌面不�
   const bar = wrapper.findAll('.calendar-timeline-bar').find(node => node.attributes('aria-label').startsWith(activity.title))
   const position = timelineItemPosition(activity, timelineWeekRange(today))
   expect(bar.element.style.gridColumn).toBe(`${position.column} / span ${position.span}`)
-  expect(bar.text()).toBe(activity.title)
   expect(bar.attributes('aria-label')).toContain('2026-10-14')
   const group = wrapper.get('.calendar-public-group-toggle'), tracks = wrapper.get('#' + group.attributes('aria-controls'))
   await group.trigger('click'); expect(group.attributes('aria-expanded')).toBe('false'); expect(tracks.isVisible()).toBe(false)
