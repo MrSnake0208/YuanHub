@@ -8,7 +8,10 @@
         <p class="page-header-context">当前站点版本 {{ productVersionLabel }}</p>
       </div></header>
       <section class="wrap changelog-feed" aria-live="polite">
-        <p v-if="loading && !entries.length" class="state">正在加载更新日志…</p>
+        <template v-if="loading && !entries.length && !error">
+          <p class="sr-only skeleton-status" role="status">正在加载更新日志…</p>
+          <ChangelogSkeleton />
+        </template>
         <p v-else-if="error && !entries.length" class="state error" role="alert">{{ error }} <button type="button" @click="load(1)">重试</button></p>
         <p v-else-if="!entries.length" class="state">还没有已发布的更新日志。</p>
         <article v-for="(entry, index) in entries" :id="'version-' + entry.id" :key="entry.id + '-' + entry.revision" class="changelog-card">
@@ -30,6 +33,7 @@
 </template>
 
 <script setup>
+import ChangelogSkeleton from '@/components/skeleton/ChangelogSkeleton.vue'
 import '@/styles/page-header.css'
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { listChangelog } from '../../api/changelog.js'

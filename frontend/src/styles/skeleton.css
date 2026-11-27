@@ -1,0 +1,50 @@
+.skeleton-fill {
+  background: color-mix(in srgb, var(--paper) 78%, var(--surface));
+  border-radius: 6px;
+  animation: skeleton-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes skeleton-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-fill { animation: none; }
+}
+
+.sr-only.skeleton-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.page-skeleton {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-block-size: 65vh;
+  min-block-size: 65svh;
+}
+
+.skeleton-panel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.skeleton-line { height: 12px; }
+.skeleton-title { width: min(55%, 190px); height: 20px; }
+.skeleton-short { width: 42%; }
+.skeleton-control { height: 34px; }
+.skeleton-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.skeleton-controls > .skeleton-fill { width: 56px; height: 26px; }

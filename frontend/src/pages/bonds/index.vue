@@ -70,10 +70,13 @@
 
           <p v-if="state.ownedError" class="bond-hint" role="status">{{ state.ownedError }}</p><p v-else-if="available && !state.owned && !state.loading" class="bond-hint">尚未填写密探拥有资料，默认显示全部组合。<router-link to="/operator">前往我的密探</router-link></p>
           <p v-if="state.operatorError" class="bond-error" role="alert">{{ state.operatorError }} 暂以密探ID展示；请刷新重试。</p>
-          <p v-if="state.loading" class="bond-empty" role="status">正在读取目录与账号记录…</p>
+          <template v-if="state.loading && !state.catalog && !state.catalogError">
+            <p class="sr-only skeleton-status" role="status">正在读取目录与账号记录…</p>
+            <BondsSkeleton />
+          </template>
           <p v-else-if="state.catalogError" class="bond-error" role="alert">{{ state.catalogError }} <button type="button" @click="refresh">重试目录读取</button></p>
-          <p v-else-if="!state.catalog?.entries.length" class="bond-empty">当前游戏尚无已发布羁绊资料；这不代表你的游戏进度为零。</p>
-          <template v-else>
+          <p v-else-if="!state.loading && !state.catalog?.entries.length" class="bond-empty">当前游戏尚无已发布羁绊资料；这不代表你的游戏进度为零。</p>
+          <template v-else-if="state.catalog?.entries.length">
             <div class="bond-results-toolbar">
               <p class="bond-find-count" role="status"><span class="bond-result-conditions">{{ filters.action ? ACTIONS[filters.action] : '全部行动' }} · {{ filters.weather ? WEATHERS[filters.weather] : '全部天气' }}｜</span>找到 {{ resultGroupCount }} {{ view === 'find' ? '组配对' : '位密探' }}<template v-if="filtered.length !== resultGroupCount"> · {{ filtered.length }} 个天气条目</template></p>
               <p v-if="batchMode" class="bond-state-legend"><Square :size="14" aria-hidden="true" />未选择 <SquareCheck :size="14" aria-hidden="true" />已选择 · 点击天气切换选择</p>
@@ -167,6 +170,7 @@
 </template>
 
 <script setup>
+import BondsSkeleton from '@/components/skeleton/BondsSkeleton.vue'
 import { computed, ref, watch } from 'vue'
 import { Archive, Search, Settings, ChevronDown, RefreshCw, Check, Plus, Square, SquareCheck, LoaderCircle } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'

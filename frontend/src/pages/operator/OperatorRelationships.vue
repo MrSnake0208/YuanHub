@@ -77,7 +77,6 @@ import { avatarUrl } from '../../api/request.js'
 import OperatorRelationshipDialog from '../../components/operator/OperatorRelationshipDialog.vue'
 import OperatorSkeleton from '../../components/operator/OperatorSkeleton.vue'
 import { operatorImageFade as vFadeIn } from '../../utils/operatorImageFade.js'
-import { useViewportTier } from '../../composables/useViewportTier.js'
 import DataExchangeDialog from '../../components/DataExchangeDialog.vue'
 import ImportGuide from '../../components/ImportGuide.vue'
 import ImportMoreOptions from '../../components/ImportMoreOptions.vue'
@@ -92,10 +91,9 @@ import { useUnsavedChanges } from '../../utils/useUnsavedChanges.js'
 import { RELATIONSHIP_KINDS, RELATIONSHIP_BACKUP_LIMIT, relationshipOwner, relationshipTrustState, relationshipValue, parseRelationshipValue, makeRelationshipBackup, readRelationshipBackup, previewRelationshipImport } from '../../utils/operatorRelationships.js'
 const props = defineProps({ accountId: String, accountName: String, game: String, userId: String, loggedIn: Boolean, entryHref: { type: [String, Object], default: '/operator/quick' }, profIcon: { type: Function, default: () => '' }, favoriteIds: { type: Set, default: () => new Set() }, favoriteBusyIds: { type: Set, default: () => new Set() }, favoriteLoading: Boolean, favoriteError: String, ownedCount: { type: Number, default: null }, operators: { type: Array, default: () => [] }, allOperators: { type: Array, default: () => [] } })
 defineEmits(['favorite'])
-const { isPhone } = useViewportTier()
 const scope = computed(() => ({ key: JSON.stringify([props.userId, props.loggedIn, props.accountId, props.game]), accountId: props.accountId, game: props.game, enabled: !!props.loggedIn && !!props.accountId }))
 const { data, catalog, loading, saving, error, ready, reload, save } = useOperatorRelationships(scope)
-const showLoadingSkeleton = computed(() => isPhone.value && loading.value && !error.value && !localError.value)
+const showLoadingSkeleton = computed(() => scope.value.enabled && loading.value && !(data.value && catalog.value) && !error.value && !localError.value)
 const rules = computed(() => catalog.value?.operators || {}), records = computed(() => data.value?.entries || {})
 const operatorMap = computed(() => Object.fromEntries(props.allOperators.map(item => [item.id, item])))
 const labels = { trust: '信赖值', rumors: '传闻数量' }

@@ -1,6 +1,7 @@
 <template>
   <div ref="agenda" class="calendar-agenda" aria-label="活动日程">
-    <section v-for="section in sections" :key="section.key" class="calendar-section" :class="{ 'calendar-personal-today': personal && section.key === 'today', 'calendar-public-agenda-today': summaryMode && section.key === 'today' }" :aria-labelledby="'section-' + section.key">
+    <CalendarSkeleton v-if="showSkeleton" view="agenda" />
+    <section v-for="section in sections" v-show="!showSkeleton" :key="section.key" class="calendar-section" :class="{ 'calendar-personal-today': personal && section.key === 'today', 'calendar-public-agenda-today': summaryMode && section.key === 'today' }" :aria-labelledby="'section-' + section.key">
       <h2 :id="'section-' + section.key">{{ section.title }}<time v-if="personal && section.key === 'today'" :datetime="today">{{ calendarDateLabel(today) }}</time><span>{{ section.count }} 项</span></h2>
       <p v-if="personal && section.key === 'today' && !section.count" class="calendar-hint">今天暂无个人事项</p>
       <div v-for="group in section.groups" :key="group.date" class="calendar-date-group" :data-date="group.date" :class="{ 'is-anchor': group.date === anchorDate }">
@@ -18,13 +19,14 @@
 </template>
 
 <script setup>
+import CalendarSkeleton from '@/components/skeleton/CalendarSkeleton.vue'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import CalendarEventCard from './CalendarEventCard.vue'
 import CalendarPublicEventSummary from './CalendarPublicEventSummary.vue'
 import CalendarDetailDialog from './CalendarDetailDialog.vue'
 import { CALENDAR_SUBSCRIPTIONS } from '@/data/activityCalendarSubscriptions.js'
 import { calendarDateLabel, groupCalendarItems } from '@/data/activityCalendar.js'
-const props = defineProps({ items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, locateRequest: Number, loading: Boolean, error: Boolean, personal: Boolean, compactPublic: Boolean, detailError: { type: String, default: '' } })
+const props = defineProps({ showSkeleton: Boolean, items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, locateRequest: Number, loading: Boolean, error: Boolean, personal: Boolean, compactPublic: Boolean, detailError: { type: String, default: '' } })
 const emit = defineEmits(['retry', 'close-detail'])
 const subscriptions = inject(CALENDAR_SUBSCRIPTIONS, null)
 const agenda = ref(null), selection = ref(null)

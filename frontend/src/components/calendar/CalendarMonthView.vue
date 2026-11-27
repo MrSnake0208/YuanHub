@@ -8,7 +8,8 @@
       </div>
     </div>
     <p class="calendar-month-help">{{ compactPublic ? '点日期浏览当日活动 · 圆点表示类型，数字为活动数' : '点事项查看详情 · 点日期或 +N 查看当天清单 · 箭头表示延续' }}</p>
-    <div ref="board" class="calendar-month-board">
+    <CalendarSkeleton v-if="showSkeleton" view="month" />
+    <div v-show="!showSkeleton" ref="board" class="calendar-month-board">
       <div class="calendar-weekdays" aria-hidden="true"><span v-for="day in weekdays" :key="day">{{ day }}</span></div>
       <div class="calendar-month-grid">
         <template v-for="week in weeks" :key="week.from">
@@ -44,7 +45,7 @@
         </template>
       </div>
     </div>
-    <section v-if="compactPublic" id="calendar-public-day-list" class="calendar-public-day-list" :aria-label="`${calendarDateLabel(anchorDate)}活动清单`" :aria-busy="loading">
+    <section v-if="compactPublic" v-show="!showSkeleton" id="calendar-public-day-list" class="calendar-public-day-list" :aria-label="`${calendarDateLabel(anchorDate)}活动清单`" :aria-busy="loading">
       <div class="calendar-public-day-heading">
         <h3><time :datetime="anchorDate">{{ calendarDateLabel(anchorDate) }}</time><span v-if="!loading && !error"> · {{ selectedItems.length }} 项活动</span></h3>
         <button v-if="!loading && !error && selectedItems.length" type="button" aria-haspopup="dialog" @click="openDay(anchorDate, '', $event)">查看全部<ChevronRight :size="15" aria-hidden="true" /></button>
@@ -61,6 +62,7 @@
 </template>
 
 <script setup>
+import CalendarSkeleton from '@/components/skeleton/CalendarSkeleton.vue'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Check, Repeat2, ChevronLeft, ChevronRight, ListChecks } from '@lucide/vue'
 import CalendarDetailDialog from './CalendarDetailDialog.vue'
@@ -68,7 +70,7 @@ import CalendarPublicEventSummary from './CalendarPublicEventSummary.vue'
 import { CALENDAR_SUBSCRIPTIONS, subscriptionPendingTodoCount } from '@/data/activityCalendarSubscriptions.js'
 import { addCalendarDays, calendarDateLabel, calendarEnded, calendarPoolRemaining, calendarRangeLabel, monthCalendarWeeks, shiftCalendarMonth } from '@/data/activityCalendar.js'
 import { calendarDisplay, calendarUpAgentDisplay } from '@/data/activityCalendarTypes.js'
-const props = defineProps({ items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, loading: Boolean, error: Boolean, detailError: { type: String, default: '' }, canCreate: Boolean, compactPublic: Boolean })
+const props = defineProps({ showSkeleton: Boolean, items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, loading: Boolean, error: Boolean, detailError: { type: String, default: '' }, canCreate: Boolean, compactPublic: Boolean })
 const emit = defineEmits(['select-date', 'create-private', 'close-detail', 'retry'])
 const subscriptions = inject(CALENDAR_SUBSCRIPTIONS, null)
 const weekdays = ['一', '二', '三', '四', '五', '六', '日']
