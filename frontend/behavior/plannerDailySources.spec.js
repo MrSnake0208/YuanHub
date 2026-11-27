@@ -114,7 +114,7 @@ it('取消先确认，继续编辑保留草稿，放弃后再次打开保留已�
   expect(wrapper.get('[aria-label="月卡每日奖励体力"]').element.value).toBe('37')
   expect(wrapper.get('[aria-label="月卡商店免费体力"]').element.value).toBe('11')
   expect(wrapper.get('[aria-label="月卡生效日期"]').element.value).toBe('2026-10-01')
-  expect(wrapper.get('[aria-label="月卡有效至"]').element.value).toBe('2026-10-31')
+  expect(wrapper.get('[aria-label="月卡剩余天数"]').element.value).toBe('14')
   expect(wrapper.emitted('save')).toBeUndefined()
 })
 
@@ -145,7 +145,7 @@ it('日期、数值与名称校验保留；预览携带替换规则，应用必�
   expect(wrapper.emitted('save')).toBeUndefined()
   await wrapper.get('[aria-label="月卡每日奖励体力"]').setValue(0)
   await wrapper.get('[aria-label="月卡生效日期"]').setValue('2026-10-18')
-  await wrapper.get('[aria-label="月卡有效至"]').setValue('2026-10-17'); await save(wrapper)
+  await wrapper.get('[aria-label="月卡剩余天数"]').setValue('0'); await save(wrapper)
   expect(wrapper.get('[role="alert"]').text()).toContain('月卡生效日期范围')
   expect(wrapper.emitted('save')).toBeUndefined()
   await button(wrapper, '取消').trigger('click'); await flushPromises()
