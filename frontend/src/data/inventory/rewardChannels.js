@@ -4,6 +4,7 @@ import { isHiddenAgent } from './agentManifest.js'
 import { isDispatchReward, staminaCostOf } from './exchange.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { OFFICIAL_AFFAIRS_CHANNEL, OFFICIAL_AFFAIRS_ITEM_IDS } from './officialAffairsRewards.js'
+import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_ID } from './mainStageRewards.js'
 
 export const DAILY_REWARD_PRESETS = Object.freeze([
   { id: 'daily-zhuyu', channel: '每日茱萸', itemId: 'zhuyu', itemName: '茱萸', count: 1 },
@@ -42,6 +43,7 @@ export const REWARD_CHANNELS = Object.freeze([
   { id: '据点情报', label: '据点情报', hint: '密探心纸', entityType: 'agent', icon: 'scroll' },
   { id: '历练', label: '历练', hint: '兵书与修为材料', entityType: 'item', icon: 'book' },
   { id: OFFICIAL_AFFAIRS_CHANNEL, label: OFFICIAL_AFFAIRS_CHANNEL, hint: '突破、修为与兵书残卷', entityType: 'item', icon: 'clipboard' },
+  { id: MAIN_STAGE_CHANNEL, label: MAIN_STAGE_CHANNEL, hint: '兵书残卷', entityType: 'item', icon: 'book' },
   { id: '手动补录', label: '其他奖励', hint: '自行选择类型', entityType: null, icon: 'pencil' },
 ])
 const OTHER_REWARD_CHANNEL = '手动补录'
@@ -75,6 +77,7 @@ export function rewardOptionsForChannel(channel, entities, fallbackType = 'item'
     if (channel === '派遣-洛阳') return LUOYANG_IDS.has(entity.id)
     if (channel === '历练') return TRAINING_IDS.has(entity.id)
     if (channel === OFFICIAL_AFFAIRS_CHANNEL) return OFFICIAL_AFFAIRS_ITEM_IDS.has(entity.id)
+    if (channel === MAIN_STAGE_CHANNEL) return entity.id === MAIN_STAGE_REWARD_ID
     return true
   }).map(entity => ({ ...METADATA.get(`${type}:${entity.id}`), ...entity }))
   if (channel === '派遣-洛阳') {

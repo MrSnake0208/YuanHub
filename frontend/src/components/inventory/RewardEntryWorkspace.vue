@@ -117,7 +117,7 @@
 
             <div ref="scrollBody" class="reward-dialog-scroll">
               <Teleport v-if="error && (!ledgerMode || operation === 'gain')" :to="ledgerError || 'body'" :disabled="!ledgerError">
-                <div ref="errorBox" class="error-message" role="alert" tabindex="-1"><CircleAlert :size="17" aria-hidden="true" /><span>{{ error }}<a v-if="dispatchAnnotation && !pendingDocument" href="#dispatch-reward-purpose" @click.prevent="dialogEl?.querySelector('#dispatch-reward-purpose')?.focus()">核对记录用途</a><a v-if="trainingByRuns && ['group', 'level', 'runs'].includes(trainingCalculation.field)" :href="`#${trainingErrorTarget}`" @click.prevent="focusTrainingError">返回历练字段</a></span></div>
+                <div ref="errorBox" class="error-message" role="alert" tabindex="-1"><CircleAlert :size="17" aria-hidden="true" /><span>{{ error }}<a v-if="dispatchAnnotation && !pendingDocument" href="#dispatch-reward-purpose" @click.prevent="dialogEl?.querySelector('#dispatch-reward-purpose')?.focus()">核对记录用途</a><a v-if="trainingByRuns && ['group', 'level', 'runs'].includes(trainingCalculation.field)" :href="`#${trainingErrorTarget}`" @click.prevent="focusTrainingError">{{ mainStage ? '返回主线关卡字段' : '返回历练字段' }}</a></span></div>
               </Teleport>
               <template v-if="!ledgerMode || operation === 'gain'">
                 <div v-if="catalogLoading" class="loading-state" role="status">正在准备奖励目录…</div>
@@ -188,7 +188,7 @@
             </div>
           </component>
           <h4 v-if="ledgerMode" class="ledger-step reward-step"><span aria-hidden="true">2</span>获得了什么</h4>
-          <div v-if="manual.channel === '历练' || officialAffairs" class="training-mode-section">
+          <div v-if="trainingChannel" class="training-mode-section">
             <div class="shortcut-options" role="group" :aria-label="`${currentChannelLabel}填写方式`">
               <button type="button" class="outline-button" :aria-pressed="trainingByRuns" :disabled="!!trainingUnavailable" @click="changeTrainingMode('runs')">{{ trainingRunsLabel }}</button>
               <button type="button" class="outline-button" :aria-pressed="!trainingByRuns" @click="changeTrainingMode('materials')">按材料填写</button>
@@ -202,7 +202,7 @@
           </div>
             <section v-if="trainingByRuns" class="reward-picker training-picker" :aria-label="`按完成次数计算${currentChannelLabel}奖励`">
               <div class="training-toolbar"><h4>{{ currentChannelLabel }}奖励</h4>
-                <details v-if="!officialAffairs && !experienceTraining" class="training-level-settings">
+                <details v-if="!fixedRewardStages && !experienceTraining" class="training-level-settings">
                   <summary>常用关卡<ChevronDown :size="13" aria-hidden="true" /></summary>
                   <div class="training-settings-panel">
                   <p id="training-level-help" class="shortcut-note">至少选择一关。三种修为历练共用此设置，按游戏账号和游戏保存在当前浏览器；取消常用不影响已填关卡。</p>
@@ -214,13 +214,13 @@
                 </details>
               </div>
               <div class="training-selection" :aria-label="`${currentChannelLabel}录入区`">
-                <div id="training-group" class="training-group-options" :class="{ 'official-affairs-groups': officialAffairs }" role="group" :aria-label="officialAffairs ? '公务类型' : '历练类型'" tabindex="-1" :aria-invalid="!!error && trainingInputError.field === 'group'" :aria-describedby="error && trainingInputError.field === 'group' ? 'training-error' : undefined">
+                <div v-if="!mainStage" id="training-group" class="training-group-options" :class="{ 'official-affairs-groups': officialAffairs }" role="group" :aria-label="officialAffairs ? '公务类型' : '历练类型'" tabindex="-1" :aria-invalid="!!error && trainingInputError.field === 'group'" :aria-describedby="error && trainingInputError.field === 'group' ? 'training-error' : undefined">
                   <button v-for="group in trainingGroups" :key="group.id" type="button" class="outline-button" :aria-pressed="manual.training.draft.groupId === group.id" @click="changeTrainingGroup(group.id)">{{ group.name }}</button>
                 </div>
                 <p v-if="error && trainingInputError.field === 'group'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</p>
-                <div class="training-fields" :class="{ 'official-affairs-fields': officialAffairs }">
-                  <label for="training-level">{{ trainingLevelLabel }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">请选择{{ trainingLevelLabel }}</option><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}{{ !officialAffairs && !experienceTraining && !showAllTrainingLevels && !commonTrainingLevels.includes(level) ? '（当前选择）' : '' }}</option></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
-                  <label for="training-runs">完成次数<span class="training-stepper"><button type="button" class="outline-button" aria-label="减少完成次数" :disabled="!canAdjustTrainingRuns(-1)" @click="adjustTrainingRuns(-1)">−</button><input id="training-runs" v-model="manual.training.draft.runs" type="text" inputmode="numeric" :aria-invalid="!!error && trainingInputError.field === 'runs'" :aria-describedby="error && trainingInputError.field === 'runs' ? 'training-error training-note' : 'training-note'" @input="changeTrainingDraft" /><button type="button" class="outline-button" aria-label="增加完成次数" :disabled="!canAdjustTrainingRuns(1)" @click="adjustTrainingRuns(1)">+</button></span><span v-if="error && trainingInputError.field === 'runs'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
+                <div class="training-fields" :class="{ 'fixed-reward-fields': fixedRewardStages }">
+                  <label for="training-level">{{ trainingLevelLabel }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">请选择{{ trainingLevelLabel }}</option><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}{{ !fixedRewardStages && !experienceTraining && !showAllTrainingLevels && !commonTrainingLevels.includes(level) ? '（当前选择）' : '' }}</option></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
+                  <label for="training-runs">{{ trainingRunsFieldLabel }}<span class="training-stepper"><button type="button" class="outline-button" :aria-label="`减少${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(-1)" @click="adjustTrainingRuns(-1)">−</button><input id="training-runs" v-model="manual.training.draft.runs" type="text" inputmode="numeric" :aria-invalid="!!error && trainingInputError.field === 'runs'" :aria-describedby="error && trainingInputError.field === 'runs' ? (mainStage ? 'training-error' : 'training-error training-note') : (mainStage ? undefined : 'training-note')" @input="changeTrainingDraft" /><button type="button" class="outline-button" :aria-label="`增加${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(1)" @click="adjustTrainingRuns(1)">+</button></span><span v-if="error && trainingInputError.field === 'runs'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
                 </div>
                 <p v-if="trainingInputError.field === 'catalog' || trainingInputError.field === 'game'" class="row-error">{{ trainingInputError.error }}</p>
                 <div v-if="trainingDraftResult.entries.length" class="training-draft-rewards" aria-label="本条预计获得"><span v-for="entry in trainingDraftResult.entries" :key="entry.id" class="training-reward-chip"><span class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="24" height="24" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }} <strong>+{{ entry.count }}</strong></span></span></div>
@@ -233,8 +233,8 @@
                 <ul v-if="manual.training.selections.length"><li v-for="selection in manual.training.selections" :key="selection.key"><span><b>{{ trainingSelectionLabel(selection) }}</b><small>{{ selection.runs }} 次{{ manual.training.editingKey === selection.key ? ' · 正在编辑' : '' }}</small></span><div><button type="button" class="text-button" :aria-label="'编辑' + trainingSelectionLabel(selection)" @click="editTrainingSelection(selection)">编辑</button><button type="button" class="text-button" :aria-label="'删除' + trainingSelectionLabel(selection)" @click="removeTrainingSelection(selection.key)">删除</button></div></li></ul>
               </div>
               <button v-if="trainingCalculation.field === 'catalog'" type="button" class="outline-button" @click="loadCatalog">重新加载奖励目录</button>
-              <p v-if="trainingLevelNotice && !officialAffairs && !experienceTraining" class="shortcut-note" role="status">{{ trainingLevelNotice }}</p>
-              <details v-if="!officialAffairs" class="training-help"><summary><span>仅计算必得材料</span><span>掉落说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">修为历练第 1、2 关各一种材料，其余各两种；经验历练新手档仅兵书残卷，其余档位计算兵书残卷与兵书全卷。额外掉落请按实际结果补录。次数可以超过 6。多条记录共用上方发生时间，不同发生时间请分别录入；确认补录后才入账。</p></details>
+              <p v-if="trainingLevelNotice && !fixedRewardStages && !experienceTraining" class="shortcut-note" role="status">{{ trainingLevelNotice }}</p>
+              <details v-if="!fixedRewardStages" class="training-help"><summary><span>仅计算必得材料</span><span>掉落说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">修为历练第 1、2 关各一种材料，其余各两种；经验历练新手档仅兵书残卷，其余档位计算兵书残卷与兵书全卷。额外掉落请按实际结果补录。次数可以超过 6。多条记录共用上方发生时间，不同发生时间请分别录入；确认补录后才入账。</p></details>
             </section>
             <section v-else-if="!dailyMode" class="reward-picker" aria-label="选择奖励">
               <div v-if="!ledgerMode" class="picker-heading"><h4>{{ manual.entityType === 'agent' ? '选择密探心纸' : '选择奖励道具' }}</h4><span v-if="!compact">{{ manual.presets.length ? '日常来源在本次入账中调整；其他奖励请选择普通补录' : '点击图标增加，选中后从左下角减少' }}</span></div>
@@ -304,7 +304,7 @@
               </template>
               <div v-if="!compact || dailyMode" class="receipt-heading"><span class="eyebrow">本次入账</span><span class="receipt-mark" aria-hidden="true"><ScrollText :size="20" /></span><h4>奖励清单</h4></div>
               <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length" type="button" class="text-button" @click="clearBasket">清空</button></div>
-              <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? '从左侧选取本次奖励' : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
+              <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : mainStage ? '请选择主线关卡并填写扫荡次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? '从左侧选取本次奖励' : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
               <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc({ id: entry.itemId || entry.id, entity_type: entry.entity_type || 'item' })" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
               <p v-if="officialCostRow" class="shortcut-note" role="status">{{ officialUse?.completed ? '已同时扣减' : '同时扣减' }}：鸡炙 −{{ Math.abs(officialCostRow.count).toLocaleString() }}（{{ officialCostRow.before.toLocaleString() }} → {{ officialCostRow.after.toLocaleString() }}）</p>
               <p v-if="officialCostError" class="row-error" role="status">{{ officialCostError }}</p>
@@ -421,6 +421,7 @@ import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { TRAINING_REWARD_GROUPS, TRAINING_REWARD_LEVELS, DEFAULT_TRAINING_REWARD_LEVELS, calculateTrainingRewards, calculateTrainingRewardBatch, trainingRewardUnavailableReason } from '../../data/inventory/trainingRewards.js'
 import { OFFICIAL_AFFAIRS_CHANNEL, OFFICIAL_AFFAIRS_GROUPS, calculateOfficialAffairsRewards, calculateOfficialAffairsRewardBatch, officialAffairsStageLabel, officialAffairsUnavailableReason } from '../../data/inventory/officialAffairsRewards.js'
+import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_STAGES } from '../../data/inventory/mainStageRewards.js'
 import { drawBackfillCutoff, drawResourcePreview } from '../../data/inventory/drawResources.js'
 import { businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import { getMailboxDailyStatus } from '../../api/mailboxReserve.js'
@@ -602,12 +603,19 @@ function freshManual() {
   return { date: local.slice(0, 10), clock: local.slice(11, 19), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: '', entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
 }
 function freshTrainingSelection() { return { key: ++trainingSelectionKey, groupId: '', level: '', runs: '1' } }
+function trainingUnavailableReason(channel, game) {
+  return channel === OFFICIAL_AFFAIRS_CHANNEL || channel === MAIN_STAGE_CHANNEL
+    ? officialAffairsUnavailableReason(game, channel)
+    : trainingRewardUnavailableReason(game)
+}
 function freshTraining(channel = '历练') {
-  const unavailable = channel === OFFICIAL_AFFAIRS_CHANNEL ? officialAffairsUnavailableReason : trainingRewardUnavailableReason
-  return { mode: unavailable(props.game) ? 'materials' : 'runs', selections: [], draft: freshTrainingSelection(), dirty: false, editingKey: null, notice: '', replacePrompt: false }
+  return { mode: trainingUnavailableReason(channel, props.game) ? 'materials' : 'runs', selections: [], draft: freshTrainingSelection(), dirty: false, editingKey: null, notice: '', replacePrompt: false }
 }
 const manual = ref(freshManual())
 const officialAffairs = computed(() => manual.value.channel === OFFICIAL_AFFAIRS_CHANNEL)
+const mainStage = computed(() => manual.value.channel === MAIN_STAGE_CHANNEL)
+const fixedRewardStages = computed(() => officialAffairs.value || mainStage.value)
+const trainingChannel = computed(() => manual.value.channel === '历练' || fixedRewardStages.value)
 const officialAffairsActive = computed(() => mode.value === 'manual' && !dailyMode.value && operation.value === 'gain' && officialAffairs.value)
 const officialCostStatusId = useId()
 const officialStock = ref(null)
@@ -694,9 +702,10 @@ function resetManual() {
     switchDraftBaseline = JSON.stringify(manual.value)
   }
 }
-const trainingUnavailable = computed(() => (officialAffairs.value ? officialAffairsUnavailableReason : trainingRewardUnavailableReason)(props.game))
+const trainingUnavailable = computed(() => trainingUnavailableReason(manual.value.channel, props.game))
 const trainingGroups = computed(() => officialAffairs.value ? OFFICIAL_AFFAIRS_GROUPS : TRAINING_REWARD_GROUPS)
 const trainingRunsLabel = computed(() => officialAffairs.value ? '按档位填写' : '按次数填写')
+const trainingRunsFieldLabel = computed(() => mainStage.value ? '扫荡次数' : '完成次数')
 const experienceTraining = computed(() => manual.value.training.draft.groupId === 'experience')
 const trainingLevelLabel = computed(() => officialAffairs.value || experienceTraining.value ? '档位' : '关卡')
 const commonTrainingLevels = ref([...DEFAULT_TRAINING_REWARD_LEVELS])
@@ -726,24 +735,26 @@ function changeCommonTrainingLevel(level, selected) {
   } catch (_) { trainingLevelNotice.value = '无法保存到当前浏览器，常用关卡仅在本次页面内生效。' }
 }
 function trainingLevelOptions(selectedLevel) {
+  if (mainStage.value) return MAIN_STAGE_REWARD_STAGES.map(stage => stage.level)
   if (officialAffairs.value) return trainingGroups.value.find(group => group.id === manual.value.training.draft.groupId)?.stages.map(stage => stage.level) || []
   if (experienceTraining.value) return TRAINING_REWARD_GROUPS.find(group => group.id === 'experience').stages.map(stage => stage.level)
   return TRAINING_REWARD_LEVELS.filter(level => showAllTrainingLevels.value || commonTrainingLevels.value.includes(level) || selectedLevel === level)
 }
 function trainingStageLabel(groupId, level) {
-  if (officialAffairs.value) {
-    const stage = trainingGroups.value.find(group => group.id === groupId)?.stages.find(stage => stage.level === level)
+  if (fixedRewardStages.value) {
+    const stages = mainStage.value ? MAIN_STAGE_REWARD_STAGES : trainingGroups.value.find(group => group.id === groupId)?.stages
+    const stage = stages?.find(stage => stage.level === level)
     return stage ? officialAffairsStageLabel(stage) : ''
   }
   if (groupId === 'experience') return TRAINING_REWARD_GROUPS.find(group => group.id === groupId).stages.find(stage => stage.level === level)?.name || ''
   return `第 ${level} 关`
 }
 loadTrainingLevelPreference()
-const trainingByRuns = computed(() => (manual.value.channel === '历练' || officialAffairs.value) && manual.value.training.mode === 'runs')
+const trainingByRuns = computed(() => trainingChannel.value && manual.value.training.mode === 'runs')
 const trainingPending = computed(() => manual.value.training.dirty || !manual.value.training.selections.length)
 const trainingDraftResult = computed(() => {
-  const calculate = officialAffairs.value ? calculateOfficialAffairsRewards : calculateTrainingRewards
-  try { return calculate({ game: props.game, ...manual.value.training.draft, entities: entities.value }) }
+  const calculate = fixedRewardStages.value ? calculateOfficialAffairsRewards : calculateTrainingRewards
+  try { return calculate({ game: props.game, ...manual.value.training.draft, entities: entities.value, channel: manual.value.channel }) }
   catch (err) { return { entries: [], error: err.message, field: err.field } }
 })
 const trainingCalculation = computed(() => {
@@ -761,8 +772,8 @@ const trainingCalculation = computed(() => {
         selections.splice(editingIndex < 0 ? selections.length : editingIndex, 0, draft)
       }
     }
-    const calculate = officialAffairs.value ? calculateOfficialAffairsRewardBatch : calculateTrainingRewardBatch
-    return { ...calculate({ game: props.game, selections, entities: entities.value }), selections }
+    const calculate = fixedRewardStages.value ? calculateOfficialAffairsRewardBatch : calculateTrainingRewardBatch
+    return { ...calculate({ game: props.game, selections, entities: entities.value, channel: manual.value.channel }), selections }
   } catch (err) { return { entries: [], error: err.message, field: err.field } }
 })
 const trainingInputError = computed(() => trainingPending.value ? trainingCalculation.value : {})
@@ -1149,7 +1160,11 @@ function changeTrainingGroup(groupId) {
   draft.groupId = groupId
   changeTrainingDraft()
 }
-function trainingSelectionLabel(selection) { return `${trainingGroups.value.find(group => group.id === selection.groupId)?.name || ''} · ${trainingStageLabel(selection.groupId, selection.level)}` }
+function trainingSelectionLabel(selection) {
+  const stage = trainingStageLabel(selection.groupId, selection.level)
+  if (mainStage.value) return stage
+  return `${trainingGroups.value.find(group => group.id === selection.groupId)?.name || ''} · ${stage}`
+}
 function canAdjustTrainingRuns(delta) {
   const runs = manual.value.training.draft.runs
   const next = Number(runs) + delta
@@ -1202,7 +1217,7 @@ async function removeTrainingSelection(key) {
 function changeChannel(channel) {
   if (channel === manual.value.channel || locked.value) return
   const previousCount = basketEntries.value.length
-  if (manual.value.channel === '历练' || officialAffairs.value) manual.value.entries = []
+  if (trainingChannel.value) manual.value.entries = []
   manual.value.training = freshTraining(channel)
   manual.value.jizhiQuantity = ''
   manual.value.presets = []; manual.value.whiteCoinPurpose = ''
@@ -1758,8 +1773,8 @@ fieldset { border: 0; }
 .training-selection { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .training-group-options { background: var(--cream); border-radius: 9px; }
 .training-group-options.official-affairs-groups { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
-.training-fields.official-affairs-fields { grid-template-columns: minmax(0, 1fr); }
-.official-affairs-fields .training-stepper { max-width: 10rem; }
+.training-fields.fixed-reward-fields { grid-template-columns: minmax(0, 1fr); }
+.fixed-reward-fields .training-stepper { max-width: 10rem; }
 .official-cost-field input { width: 8rem; max-width: 100%; min-height: var(--control-h); padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .training-group-options .outline-button { border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink-60); }
 .training-group-options .outline-button[aria-pressed="true"] { color: var(--theme-strong-text, var(--tea)); background: var(--surface); border-color: var(--line); box-shadow: 0 1px 3px -2px var(--tea); }
