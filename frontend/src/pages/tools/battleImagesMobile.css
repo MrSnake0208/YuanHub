@@ -235,6 +235,17 @@
   .battle-tool.is-recording :is(.compact-tool-header, .battle-meta-heading, .battle-meta, .battle-common-note, .battle-mode-bar, .battle-local-note, .battle-round-toolbar, .battle-scroll-hint, .battle-action-legend, .battle-starter-hint, .battle-mobile-dock, .battle-undo-toast) { display: none; }
   .battle-tool .battle-mobile-panel { position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-sticky, 40); display: flex; flex-direction: column; box-sizing: border-box; max-height: 72vh; max-height: 72dvh; padding: 6px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -4px 14px rgba(var(--theme-shadow-rgb, 73,59,44), .08); }
   .battle-mobile-panel > #battle-mobile-panel-body { min-height: 0; overflow-y: auto; }
+  .battle-copy-form { gap: 10px; padding: 8px 2px 4px; }
+  .battle-copy-form h3 { font-size: 15px; }
+  .battle-copy-field { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
+  .battle-copy-field > span, .battle-tool .battle-copy-check { font-size: 13px; }
+  .battle-tool .battle-copy-range > select { width: 68px; height: 44px; font-size: 16px; }
+  .battle-copy-stepper { grid-template-columns: 44px 48px 44px; height: 44px; }
+  .battle-copy-stepper > output { font-size: 15px; }
+  .battle-tool .battle-copy-placement > button { height: var(--control-h-lg); min-width: 44px; padding: 0 12px; font-size: 13px; }
+  .battle-tool .battle-copy-check { min-height: 44px; }
+  .battle-tool .battle-copy-actions > button { flex: 1; height: 44px; font-size: 14px; }
+  .battle-copy-note { margin: 8px 2px 0; }
   .battle-tool .battle-round-dock { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 2px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
   .battle-tool .battle-round-dock > button { flex-shrink: 0; width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; border: 0; background: transparent; font-size: 12px; }
   .battle-tool .battle-round-dock > .battle-round-dock-close { width: var(--control-h-sm); padding: 0; }
