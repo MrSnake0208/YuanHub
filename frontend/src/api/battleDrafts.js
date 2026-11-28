@@ -1,6 +1,6 @@
 import { request } from './request.js'
 
-// 配队与操作图云草稿：按站点用户 + 游戏账号隔离，每个账号最多 5 份。
+// 配队与操作图云草稿：按站点用户 + 游戏账号隔离。
 const base = '/v1/battle-drafts'
 const options = (userId, extra = {}) => ({ auth: true, expectedUserId: userId, headers: { 'Cache-Control': 'no-cache' }, ...extra })
 const scoped = (path, accountId) => `${path}?account_id=${encodeURIComponent(accountId)}`

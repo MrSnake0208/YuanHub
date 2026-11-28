@@ -94,7 +94,7 @@ class BattleDraftService(
     private fun invalid(label: String) = InventoryApiException(HttpStatus.BAD_REQUEST, "battle_draft_invalid", "草稿格式无效：$label")
 
     companion object {
-        const val LIMIT = 5
+        const val LIMIT = 100
         const val MAX_BYTES = 1024 * 1024
     }
 }
