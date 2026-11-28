@@ -79,6 +79,7 @@ export function useVersionUpdate({
     if (!enabled) return
     void checkForUpdate({ force: true })
     timer = setInterval(function () {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       void checkForUpdate()
     }, intervalMs)
     if (typeof document !== 'undefined') {

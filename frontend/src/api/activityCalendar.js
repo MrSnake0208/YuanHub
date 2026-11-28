@@ -1,3 +1,4 @@
+import { addCalendarDays } from '../data/activityCalendar.js'
 import { request } from './request.js'
 import { auth } from '../store/auth.js'
 
@@ -13,7 +14,10 @@ function query(filters = {}) {
   return params.size ? '?' + params.toString() : ''
 }
 
-export function listActivityCalendar(filters) { return request(PUBLIC_PATH + query(filters), adminOptions()) }
+export function listActivityCalendar(filters, onRevalidated) { return request(PUBLIC_PATH + query(filters), { ...adminOptions(), onRevalidated }) }
+export function listTodayActivities(game, day, onRevalidated) {
+  return listActivityCalendar({ game, from: addCalendarDays(day, -1), to: addCalendarDays(day, 7) }, onRevalidated)
+}
 const adminOptions = () => ({ auth: true, expectedUserId: auth.userInfo?.id || '' })
 export function listAdminActivityCalendar(filters) { return request(ADMIN_PATH + query(filters), adminOptions()) }
 export function createActivityCalendar(body) { return request(ADMIN_PATH, { ...adminOptions(), method: 'POST', body }) }

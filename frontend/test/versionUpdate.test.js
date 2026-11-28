@@ -31,8 +31,9 @@ async function withFetch(handler, run) {
   }
 }
 
-test('版本检查间隔为 60 秒且存在去重最小间隔', function () {
-  assert.equal(VERSION_CHECK_INTERVAL_MS, 60000)
+test('版本检查间隔为 5 分钟且存在去重最小间隔', function () {
+  assert.equal(VERSION_CHECK_INTERVAL_MS, 5 * 60 * 1000)
+  assert.equal(MIN_VERSION_CHECK_GAP_MS, 60 * 1000)
   assert.ok(MIN_VERSION_CHECK_GAP_MS > 0)
   assert.ok(MIN_VERSION_CHECK_GAP_MS < VERSION_CHECK_INTERVAL_MS)
 })

@@ -1,0 +1,136 @@
+// Only successful JSON reads on these routes may survive a request.
+const resources = new Map([
+  ['/v1/accounts', 'accounts'],
+  ['/v1/operator/current', 'operator'],
+  ['/v1/operator/annotations', 'operator'],
+  ['/v1/operator/growth-targets', 'operator'],
+  ['/v1/operator/training-workspace', 'operator'],
+  ['/v1/operator/reserve-workspace', 'operator'],
+  ['/v1/inventory/current', 'inventory'],
+  ['/v1/inventory/agent-favorites', 'inventory'],
+  ['/v1/star-state/current', 'star'],
+  ['/v1/activity-calendar', 'calendar'],
+  ['/v1/activity-calendar/private-items', 'private-calendar']
+])
+const entries = new Map()
+const FRESH_MS = 30_000
+const STALE_MS = 180_000
+export let readSession = 0
+
+export function clearAllReadCache() {
+  readSession++
+  entries.clear()
+}
+
+export function readScope(path) {
+  const separator = path.indexOf('?')
+  const pathname = separator < 0 ? path : path.slice(0, separator)
+  const domain = resources.get(pathname)
+  if (!domain) return null
+  const params = new URLSearchParams(separator < 0 ? '' : path.slice(separator + 1))
+  const account = params.get('account_id') || ''
+  if (!account && domain !== 'accounts' && domain !== 'calendar') return null
+  params.sort()
+  return { domain, account, path: pathname + (params.size ? '?' + params : '') }
+}
+
+export function invalidateReads(user, account, domains) {
+  for (const [key, entry] of entries) {
+    if ((user && entry.user !== user) || (account && entry.account && entry.account !== account)) continue
+    if (!domains || domains.includes(entry.domain)) entries.delete(key)
+  }
+}
+
+export function invalidateWrite(path, body, user) {
+  const [pathname, query] = path.split('?')
+  if (/(?:\/preview|-preview|\/panel\/current)$/.test(pathname)) return
+  const account = new URLSearchParams(query).get('account_id') || body?.account_id
+  if (/^\/v1\/accounts(?:\/[^/]+)?$/.test(pathname)) {
+    invalidateReads(user, pathname.split('/')[3], null)
+  } else if (pathname.startsWith('/v1/admin/activity-calendar')) {
+    invalidateReads(null, null, ['calendar'])
+  } else if (pathname.startsWith('/v1/activity-calendar/private-items')) {
+    invalidateReads(user, account, ['private-calendar'])
+  } else if (/^\/(?:v1|open-api)\/inventory(?:\/|$)/.test(pathname)) {
+    invalidateReads(user, account, ['inventory'])
+  } else if (pathname.startsWith('/v1/operator/')) {
+    const changesInventory = pathname === '/v1/operator/import' || /\/(?:upgrades|resets|training-plans)\//.test(pathname)
+    invalidateReads(user, account, changesInventory ? ['operator', 'inventory'] : ['operator'])
+  } else if (/^\/v1\/star(?:-state|-loadout(?:-presets)?)?\//.test(pathname)) {
+    invalidateReads(user, account, ['star', 'inventory'])
+  } else if (pathname.startsWith('/v1/admin/recruitment-catalog')) {
+    invalidateReads(null, null, ['calendar'])
+  }
+}
+
+export function cloneResult(value) {
+  if (value === undefined) return undefined
+  try {
+    if (typeof structuredClone === 'function') return structuredClone(value)
+  } catch { /* Fall back for non-cloneable values from a caller. */ }
+  return JSON.parse(JSON.stringify(value))
+}
+
+function notify(entry) {
+  for (const listener of entry.listeners) {
+    try { listener() } catch (error) { console.error('读取缓存更新处理失败', error) }
+  }
+}
+
+// Cache a small derived value alongside its source (e.g. the dashboard count).
+function resultFor(entry, select) {
+  if (!select) return cloneResult(entry.data)
+  if (!entry.selections.has(select)) entry.selections.set(select, select(cloneResult(entry.data)))
+  return cloneResult(entry.selections.get(select))
+}
+
+export async function cachedRead(scope, user, fetchData, assertCurrent, { onRevalidated, force, select }) {
+  const key = JSON.stringify([user, scope.account, scope.path])
+  assertCurrent()
+  if (force) entries.delete(key)
+  for (;;) {
+    assertCurrent()
+    let entry = entries.get(key)
+    const now = Date.now()
+    if (!entry) {
+      for (const [oldKey, old] of entries) {
+        if (!old.pending && now - old.time >= STALE_MS) entries.delete(oldKey)
+      }
+      entry = { ...scope, user, time: null, listeners: new Set(), selections: new WeakMap() }
+      entries.set(key, entry)
+    }
+    const age = now - entry.time
+    if (entry.time !== null && age >= 0 && age < FRESH_MS) return resultFor(entry, select)
+    if (!entry.pending) {
+      entry.pending = fetchData().then(data => {
+        assertCurrent()
+        if (entries.get(key) !== entry) {
+          // A stale snapshot is already on screen. Its reader can now join the replacement read.
+          notify(entry)
+          return
+        }
+        if (data === null || typeof data !== 'object') throw new Error('服务器读取结果不完整，请重试。')
+        const changed = entry.listeners.size && JSON.stringify(entry.data) !== JSON.stringify(data)
+        entry.selections = new WeakMap()
+        entry.data = data
+        entry.time = Date.now()
+        if (changed) notify(entry)
+      }).catch(error => {
+        if (entries.get(key) === entry && (entry.time === null || [401, 403, 404].includes(error.status))) {
+          entries.delete(key)
+          notify(entry)
+        }
+        throw error
+      }).finally(() => { entry.pending = null; entry.listeners.clear() })
+    }
+    if (onRevalidated && entry.time !== null && age >= 0 && age < STALE_MS) {
+      entry.listeners.add(onRevalidated)
+      void entry.pending.catch(() => {})
+      return resultFor(entry, select)
+    }
+    await entry.pending
+    assertCurrent()
+    // A write or SSE event retired the in-flight read. Join the newer generation.
+    if (entries.get(key) === entry) return resultFor(entry, select)
+  }
+}

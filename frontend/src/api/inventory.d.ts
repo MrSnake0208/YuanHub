@@ -23,18 +23,18 @@ interface InventoryImportResult {
   warnings?: string[]
 }
 
-export function listAccounts(): Promise<InventoryAccount[]>
+export function listAccounts(expectedUserId?: string, onRevalidated?: () => void): Promise<InventoryAccount[]>
 export function createAccount(name: string, game?: '代号鸢' | '如鸢'): Promise<InventoryAccount>
 export function updateAccountGame(accountId: string, game: '代号鸢' | '如鸢'): Promise<InventoryAccount>
 export function renameAccount(accountId: string, name: string): Promise<InventoryAccount>
 export function deleteAccount(accountId: string): Promise<unknown>
-export function listAgentFavorites(accountId?: string): Promise<unknown>
+export function listAgentFavorites(accountId?: string, onRevalidated?: () => void): Promise<unknown>
 export function addAgentFavorite(accountId: string | undefined, agentId: string): Promise<unknown>
 export function removeAgentFavorite(accountId: string | undefined, agentId: string): Promise<unknown>
 export function getCatalog(options?: { fresh?: boolean }): Promise<unknown>
 export function importInventory(document: ImportDocument, options?: { expectedUserId?: string }): Promise<InventoryImportResult>
 export function importInventoryOpenApi(document: ImportDocument, token: string): Promise<InventoryImportResult>
-export function getCurrent(options?: { accountId?: string; entityType?: 'item' | 'agent' }, requestOptions?: { expectedUserId?: string; fresh?: boolean }): Promise<unknown>
+export function getCurrent(options?: { accountId?: string; entityType?: 'item' | 'agent' }, requestOptions?: { expectedUserId?: string; fresh?: boolean; onRevalidated?: () => void; select?: (data: unknown) => unknown }): Promise<unknown>
 export function getAcquired(options: { accountId: string; entityType: 'item' | 'agent'; from: string; to: string }): Promise<unknown>
 export function listRecords(options?: {
   accountId?: string

@@ -97,8 +97,8 @@ export function createStarCloudCoordinator({
   function assertCurrent(session) {
     if (!current(session)) throw new Error('账号或页面已变化，请重新加载当前账号。')
   }
-  async function readBusiness(accountId) {
-    const raw = await getState(accountId)
+  async function readBusiness(accountId, fresh = true) {
+    const raw = await getState(accountId, { fresh })
     // Never turn a malformed/partial recovery read into an empty backpack.
     const isRecord = value => value && typeof value === 'object' && !Array.isArray(value)
     const count = value => value === null || Number.isInteger(value) && value >= 0
@@ -137,14 +137,15 @@ export function createStarCloudCoordinator({
     })
     return session
   }
-  async function enter(handle, { readOnly = false, isCurrent = () => true } = {}) {
+  async function enter(handle, { readOnly = false, fresh = false, isCurrent = () => true } = {}) {
     active?.writer?.stop()
     const host = selectedHostAccount?.()
     if (!host?.accountId) { active = null; ++sequence; emit(); return false }
     const accountId = host.accountId, token = ++sequence
     active = { accountId, loading: true, ready: false, writer: null }; emit()
     try {
-      const [cloud, local] = await Promise.all([readBusiness(accountId), handle.getCloudBusinessSnapshot()])
+      const recovery = fresh || readOnly || hasCommandPending(accountId) || storage.getItem(writerKey(accountId)) !== null
+      const [cloud, local] = await Promise.all([readBusiness(accountId, recovery), handle.getCloudBusinessSnapshot()])
       if (token !== sequence || !isCurrent() || selectedHostAccount()?.accountId !== accountId) return false
       const next = cloud.revision > 0 ? cloud : draftState(local, cloud.generation, cloud.revision)
       if (cloud.revision > 0) await handle.applyCloudBusinessSnapshot(next)
@@ -289,7 +290,7 @@ export function createStarCloudCoordinator({
           // A lost POST response may already have committed. Read before any retry;
           // the exact generation/revision and complete snapshot fence double rebuilds.
           let raw, remote
-          try { raw = await getState(session.accountId); remote = businessState(raw) }
+          try { raw = await getState(session.accountId, { fresh: true }); remote = businessState(raw) }
           catch { session.error = uncertainRebuild('还无法确认新背包是否保存成功。原截图和旧计划已保留，请先重新加载并核对背包，不要再次完整识别。'); throw session.error }
           if (businessSame(remote, expected) && remote.revision === expected.revision) response = { state: raw }
           else {

@@ -102,7 +102,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronRight, Info, ListChecks, Plus } from '@lucide/vue'
 import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
-import { listActivityCalendar } from '../../api/activityCalendar.js'
+import { listTodayActivities } from '../../api/activityCalendar.js'
 import { getCurrent as getInventoryCurrent } from '../../api/inventory.js'
 import { getOperatorReserveWorkspace } from '../../api/operator.js'
 import { getOperatorDailyTasks, adoptOperatorDailyTasks, completeOperatorDailyTask, replaceOperatorReserveTasks } from '../../api/operatorDailyTasks.js'
@@ -181,7 +181,7 @@ const reserveMessage = computed(() => {
 })
 
 let generation = 0, alive = true, refreshTimer = null, dayTimer = null, unsubscribe = null, refreshAgain = false
-let initialLoadPending = false, calendarTimer = null
+let initialLoadPending = false, calendarTimer = null, reserveTimer = null
 const ticket = () => [generation, key.value]
 const current = token => alive && token[0] === generation && token[1] === key.value && !!owner.value
 function reject(errorValue) {
@@ -206,10 +206,12 @@ watch([key, previewVisible, calendarDay, () => props.refreshVersion, calendarRef
   if (!show) return
   const game = props.game
   try {
-    const result = await listActivityCalendar({ game, from: addCalendarDays(day, -1), to: addCalendarDays(day, 1) })
+    const result = await listTodayActivities(game, day, () => { if (!stale) calendarRefresh.value++ })
     if (stale) return
     if (!Array.isArray(result?.items)) throw new Error('活动日历格式不正确')
-    const candidates = result.items.filter(item => item?.enabled !== false && item?.game === game && item.title?.includes('查岗'))
+    const from = addCalendarDays(day, -1), to = addCalendarDays(day, 1)
+    const candidates = result.items.filter(item => item?.enabled !== false && item?.game === game && item.title?.includes('查岗')
+      && !(item.start_date > to || item.end_date && item.end_date < from))
     const activities = normalizeCalendarItems(candidates)
     if (activities.length !== candidates.length || activities.some(item => item.start_time && !item.start_at || item.end_time && !item.end_at)) {
       throw new Error('查岗活动时间不完整')
@@ -221,46 +223,58 @@ watch([key, previewVisible, calendarDay, () => props.refreshVersion, calendarRef
   }
 }, { immediate: true })
 
-watch([key, previewVisible, needsReserve, dailyLimit, () => props.refreshVersion, reserveRefresh], async ([, show, needs], _, onCleanup) => {
+watch([key, previewVisible, needsReserve, dailyLimit, () => props.contextReady, () => props.refreshVersion, reserveRefresh], ([, show, needs, , ready], _, onCleanup) => {
   let stale = false
-  onCleanup(() => { stale = true })
-  reserveState.value = null; reserveError.value = ''
-  if (!show || !needs) return
-  const account = props.accountId, game = props.game, user = owner.value
-  let failure = '培养储备读取失败'
-  try {
-    const workspace = await getOperatorReserveWorkspace(account)
-    if (stale) return
-    if (workspace?.schema_version !== 1 || workspace.account_id !== account || !Array.isArray(workspace.plans)) {
-      throw new Error('方案的账号或格式不匹配')
-    }
-    if (workspace.read_only || workspace.game_snapshot !== game) throw new Error('储备方案所属游戏与当前账号不一致')
-    const plan = workspace.plans.find(plan => plan?.id === workspace.active_plan_id)
-    if (!plan && (workspace.plans.length || workspace.active_plan_id != null)) throw new Error('找不到正在使用的储备方案')
-    if (!plan || Array.isArray(plan.demands) && !plan.demands.length) {
-      reserveState.value = { status: 'no_plan' }
-      return
-    }
-    failure = '当前库存读取失败'
-    const stock = await getInventoryCurrent({ accountId: account, entityType: 'item' }, { expectedUserId: user, fresh: true })
-    if (stale) return
-    const inventory = Array.isArray(stock) && stock.length === 1 ? stock[0] : null
-    if (Array.isArray(stock) && !stock.length) throw new Error('请先同步当前账号的材料库存')
-    if (inventory?.account_id !== account || inventory.entity_type !== 'item' || !inventory.entries ||
-        typeof inventory.entries !== 'object' || Array.isArray(inventory.entries)) throw new Error('库存的账号或格式不匹配')
-    const entries = Object.entries(inventory.entries).map(([id, entry]) => [id, entry?.count])
-    if (entries.some(([, count]) => !Number.isSafeInteger(count) || count < 0)) throw new Error('材料库存数量不完整')
-    failure = '培养储备暂无法计算'
-    const calculation = reservePlanRequirements(plan, Object.fromEntries(entries))
-    if (!calculation.shortage) throw new Error(calculation.unsupportedReasons[0]?.message || '储备缺口未知')
-    const levels = props.trainingLevels
-    if (!TRAINING_GROUPS.every(group => Number.isInteger(levels?.[group.id]) && levels[group.id] > 0 && levels[group.id] <= group.stages.length)) {
-      throw new Error('历练层数暂不可用')
-    }
-    reserveState.value = { plan: reserveTrainingPlan(calculation.shortage, levels, dailyLimit.value) }
-  } catch (err) {
-    if (!stale) reserveError.value = failure + (err?.message ? `，${err.message}。` : '。')
+  onCleanup(() => {
+    stale = true
+    clearTimeout(reserveTimer)
+    reserveTimer = null
+  })
+  if (!show || !needs) {
+    reserveState.value = null; reserveError.value = ''
+    return
   }
+  if (!ready) return
+  reserveState.value = null; reserveError.value = ''
+  reserveTimer = setTimeout(async () => {
+    reserveTimer = null
+    if (stale) return
+    const account = props.accountId, game = props.game, user = owner.value
+    let failure = '培养储备读取失败'
+    try {
+      const workspace = await getOperatorReserveWorkspace(account, () => { if (!stale) reserveRefresh.value++ })
+      if (stale) return
+      if (workspace?.schema_version !== 1 || workspace.account_id !== account || !Array.isArray(workspace.plans)) {
+        throw new Error('方案的账号或格式不匹配')
+      }
+      if (workspace.read_only || workspace.game_snapshot !== game) throw new Error('储备方案所属游戏与当前账号不一致')
+      const plan = workspace.plans.find(plan => plan?.id === workspace.active_plan_id)
+      if (!plan && (workspace.plans.length || workspace.active_plan_id != null)) throw new Error('找不到正在使用的储备方案')
+      if (!plan || Array.isArray(plan.demands) && !plan.demands.length) {
+        reserveState.value = { status: 'no_plan' }
+        return
+      }
+      failure = '当前库存读取失败'
+      const stock = await getInventoryCurrent({ accountId: account, entityType: 'item' }, { expectedUserId: user, fresh: true })
+      if (stale) return
+      const inventory = Array.isArray(stock) && stock.length === 1 ? stock[0] : null
+      if (Array.isArray(stock) && !stock.length) throw new Error('请先同步当前账号的材料库存')
+      if (inventory?.account_id !== account || inventory.entity_type !== 'item' || !inventory.entries ||
+          typeof inventory.entries !== 'object' || Array.isArray(inventory.entries)) throw new Error('库存的账号或格式不匹配')
+      const entries = Object.entries(inventory.entries).map(([id, entry]) => [id, entry?.count])
+      if (entries.some(([, count]) => !Number.isSafeInteger(count) || count < 0)) throw new Error('材料库存数量不完整')
+      failure = '培养储备暂无法计算'
+      const calculation = reservePlanRequirements(plan, Object.fromEntries(entries))
+      if (!calculation.shortage) throw new Error(calculation.unsupportedReasons[0]?.message || '储备缺口未知')
+      const levels = props.trainingLevels
+      if (!TRAINING_GROUPS.every(group => Number.isInteger(levels?.[group.id]) && levels[group.id] > 0 && levels[group.id] <= group.stages.length)) {
+        throw new Error('历练层数暂不可用')
+      }
+      reserveState.value = { plan: reserveTrainingPlan(calculation.shortage, levels, dailyLimit.value) }
+    } catch (err) {
+      if (!stale) reserveError.value = failure + (err?.message ? `，${err.message}。` : '。')
+    }
+  }, 80)
 }, { immediate: true })
 
 async function load(explicit = false) {
@@ -386,7 +400,7 @@ onMounted(() => {
     if (['operator_reserve_workspace', 'inventory_import', 'operator_scan_import', 'operator-upgrade', 'operator-upgrade-undone'].includes(message?.event)) reserveRefresh.value++
   })
 })
-onBeforeUnmount(() => { alive = false; generation++; clearTimeout(refreshTimer); clearTimeout(dayTimer); clearTimeout(calendarTimer); unsubscribe?.() })
+onBeforeUnmount(() => { alive = false; generation++; clearTimeout(refreshTimer); clearTimeout(dayTimer); clearTimeout(calendarTimer); clearTimeout(reserveTimer); unsubscribe?.() })
 </script>
 
 <style scoped>

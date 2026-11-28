@@ -115,13 +115,18 @@ export function useTodayPreferences() {
   function reset(mode) { states[mode].draft = []; states[mode].notice = '' }
   function resume() {
     if (document.visibilityState === 'hidden') return
-    MODES.forEach(mode => { void load(mode, { ifStale: true }) })
+    void load(layoutMode.value, { ifStale: true })
   }
   watch(owner, () => {
     epoch++; flights.clear()
     MODES.forEach(mode => { states[mode] = freshState() })
-    if (owner.value) MODES.forEach(mode => { void load(mode) })
+    if (owner.value) void load(layoutMode.value)
   }, { immediate: true, flush: 'sync' })
+  watch(layoutMode, mode => {
+    if (owner.value && !states[mode].snapshot && !states[mode].loading) {
+      void load(mode)
+    }
+  }, { flush: 'sync' })
   onMounted(() => {
     document.addEventListener('visibilitychange', resume)
     window.addEventListener('pageshow', resume)

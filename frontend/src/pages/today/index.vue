@@ -131,7 +131,9 @@ import {
   getTodayOnboardingStage,
   hasTodayAccountData,
   shouldShowTodayDataOnboarding,
-  summarizeTodayData
+  operatorRecordingCount,
+  summarizeTodayInventory,
+  summarizeTodayStarState
 } from '../../data/todayData.js'
 
 const EMPTY_SUMMARY = Object.freeze({ operatorCount: null, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, starCount: null })
@@ -249,7 +251,7 @@ async function beforeAccountSwitch() {
 function onRewardImported(targetAccountId) {
   if (!auth.isLoggedIn || !validAccountId.value || targetAccountId !== validAccountId.value) return
   summaryLoading.value = true
-  void loadSummary(++summarySequence, validAccountId.value, accountGame.value)
+  void refreshInventorySummary(++summarySequence, validAccountId.value)
 }
 const highlightSources = computed(() => [
   { id: 'subscriptions', label: '订阅活动', state: subscriptionState.value, current: subscriptionState.value?.context === highlightContext.value },
@@ -374,16 +376,20 @@ function readableError(error, fallback) {
   return /Failed to fetch|NetworkError|fetch/i.test(error.message) ? '网络异常，请稍后重试' : error.message
 }
 
-async function loadDashboard() {
+async function loadDashboard(reset = true) {
   const sequence = ++loadSequence
-  accounts.value = []
-  realSummary.value = { ...EMPTY_SUMMARY }
+  if (reset) {
+    accounts.value = []
+    realSummary.value = { ...EMPTY_SUMMARY }
+  }
   errorMessage.value = ''
   accountLoadFailed.value = false
-  accountLoading.value = auth.isLoggedIn
+  accountLoading.value = reset && auth.isLoggedIn
   if (!auth.isLoggedIn) return
   try {
-    const data = await listAccounts(auth.userInfo?.id)
+    const data = await listAccounts(auth.userInfo?.id, () => {
+      if (sequence === loadSequence) void loadDashboard(false)
+    })
     if (sequence !== loadSequence) return
     if (!Array.isArray(data)) throw new Error('游戏账号响应无效，请重试读取')
     accounts.value = data
@@ -392,6 +398,7 @@ async function loadDashboard() {
   } catch (error) {
     if (sequence === loadSequence) {
       accountLoadFailed.value = true
+      accounts.value = []
       errorMessage.value = readableError(error, '游戏账号读取失败，请重试')
     }
   } finally {
@@ -399,18 +406,45 @@ async function loadDashboard() {
   }
 }
 
-async function loadSummary(sequence, targetAccount, game) {
+async function refreshInventorySummary(sequence, targetAccount) {
+  try {
+    const inventory = await getCurrent({ accountId: targetAccount, entityType: 'item' }, { fresh: true, select: summarizeTodayInventory })
+    if (sequence !== summarySequence) return
+    const { inventoryKindCount, inventoryRecorded, inventoryHasFullBaseline } = inventory
+    realSummary.value = {
+      ...realSummary.value,
+      inventoryKindCount,
+      inventoryRecorded,
+      inventoryHasFullBaseline
+    }
+    errorMessage.value = realSummary.value.operatorCount == null || realSummary.value.starCount == null || inventoryKindCount == null
+      ? '部分状态暂时读取失败；已读取的数据仍可查看，可重试读取状态。' : ''
+  } catch (_error) {
+    if (sequence !== summarySequence) return
+    realSummary.value = {
+      ...realSummary.value,
+      inventoryKindCount: null,
+      inventoryRecorded: null,
+      inventoryHasFullBaseline: null
+    }
+    errorMessage.value = '部分状态暂时读取失败；已读取的数据仍可查看，可重试读取状态。'
+  } finally {
+    if (sequence === summarySequence) summaryLoading.value = false
+  }
+}
+
+async function loadSummary(sequence, targetAccount, game, fresh = false) {
+  const onRevalidated = () => {
+    if (sequence === summarySequence) void loadSummary(++summarySequence, targetAccount, game)
+  }
   const results = await Promise.allSettled([
-    getOperatorCurrent({ accountId: targetAccount, game }),
-    getCurrent({ accountId: targetAccount, entityType: 'item' }),
-    getCurrentStarState(targetAccount)
+    getOperatorCurrent({ accountId: targetAccount, game }, { fresh, onRevalidated, select: operatorRecordingCount }),
+    getCurrent({ accountId: targetAccount, entityType: 'item' }, { fresh, onRevalidated, select: summarizeTodayInventory }),
+    getCurrentStarState(targetAccount, { fresh, onRevalidated, select: summarizeTodayStarState })
   ])
   if (sequence !== summarySequence) return
   const value = index => results[index].status === 'fulfilled' ? results[index].value : null
-  realSummary.value = summarizeTodayData({ current: value(0), inventory: value(1), starState: value(2) })
-  if (results[0].status === 'rejected') realSummary.value.operatorCount = null
-  if (results[1].status === 'rejected') realSummary.value.inventoryKindCount = null
-  if (results[2].status === 'rejected') realSummary.value.starCount = null
+  realSummary.value = { ...EMPTY_SUMMARY, operatorCount: value(0), ...value(1), starCount: value(2) }
   errorMessage.value = results.some(result => result.status === 'rejected') || realSummary.value.operatorCount == null || realSummary.value.starCount == null
     ? '部分状态暂时读取失败；已读取的数据仍可查看，可重试读取状态。' : ''
   summaryLoading.value = false
@@ -420,7 +454,7 @@ function retrySummary() {
   if (!validAccountId.value || summaryLoading.value) return
   summaryLoading.value = true
   errorMessage.value = ''
-  void loadSummary(++summarySequence, validAccountId.value, accountGame.value)
+  void loadSummary(++summarySequence, validAccountId.value, accountGame.value, true)
 }
 
 // Account initialization finishes before summary requests; switches invalidate old data immediately.
@@ -435,7 +469,7 @@ watch([validAccountId, accountGame, accountLoading], () => {
   void loadSummary(sequence, validAccountId.value, accountGame.value)
 }, { flush: 'sync' })
 // 同一用户续期 token 不重建账号上下文，避免打断尚待确认的记账。
-watch(() => [auth.isLoggedIn, auth.userInfo?.id], loadDashboard, { immediate: true, flush: 'sync' })
+watch(() => [auth.isLoggedIn, auth.userInfo?.id], () => loadDashboard(), { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => { loadSequence++; summarySequence++ })
 </script>
 

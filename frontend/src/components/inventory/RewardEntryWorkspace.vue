@@ -866,7 +866,7 @@ async function saveQuickEdit() {
   quickSaving.value = true; quickEditError.value = ''
   try {
     if (edit.id === 'monthly-card') {
-      const workspace = workspaceFromRemote(await getTrainingWorkspace(account), account)
+      const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true }), account)
       if (disposed || props.accountId !== account || token !== monthlyPreferenceSeq) return
       const sources = workspace.staminaSources || emptyStaminaSources()
       const body = workspaceBody({ ...workspace, staminaSources: { ...sources, monthlyCard: { ...sources.monthlyCard, tier: edit.tier } } })

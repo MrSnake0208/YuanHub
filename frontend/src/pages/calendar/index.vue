@@ -396,9 +396,10 @@ async function load() {
   const needsSummary = date < range.from || date > range.to
   const normalize = values => normalizeCalendarItems(values).filter(item => (!selectedFilters.game || item.game === selectedFilters.game) && (!selectedFilters.category || item.category === selectedFilters.category))
   try {
+    const onRevalidated = () => { if (token === generation) void load() }
     const [result, summary] = await Promise.all([
-      listActivityCalendar({ ...selectedFilters, ...range }),
-      needsSummary ? listActivityCalendar({ ...selectedFilters, from: date, to: date }) : Promise.resolve(null),
+      listActivityCalendar({ ...selectedFilters, ...range }, onRevalidated),
+      needsSummary ? listActivityCalendar({ ...selectedFilters, from: date, to: date }, onRevalidated) : Promise.resolve(null),
     ])
     if (token !== generation) return
     if (subscriptions.dirty.value) { deferredRefresh = true; return }

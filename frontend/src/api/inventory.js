@@ -25,11 +25,11 @@ export {
 
 // —— 密探特别关注（按子账号隔离，仅普通登录 JWT）——
 
-export function listAgentFavorites(accountId) {
+export function listAgentFavorites(accountId, onRevalidated) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   const qs = params.toString()
-  return request(PATH + '/agent-favorites' + (qs ? '?' + qs : ''), { auth: true })
+  return request(PATH + '/agent-favorites' + (qs ? '?' + qs : ''), { auth: true, onRevalidated })
 }
 
 export function addAgentFavorite(accountId, agentId) {
@@ -96,12 +96,12 @@ export function importInventoryOpenApi(doc, token) {
 
 // 当前库存（GET，需登录）——accountId 必填；entityType?：'item' | 'agent'
 // 返回 [{ entity_type, entries: { "<id>": { count, listed_baseline_at } } }]
-export function getCurrent({ accountId, entityType } = {}, { expectedUserId, fresh = false } = {}) {
+export function getCurrent({ accountId, entityType } = {}, { expectedUserId, fresh = false, onRevalidated, select } = {}) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   if (entityType != null && entityType !== '') params.set('entity_type', entityType)
   const qs = params.toString()
-  return request(PATH + '/current' + (qs ? '?' + qs : ''), { auth: true, ...(expectedUserId === undefined ? {} : { expectedUserId }), ...(fresh ? { headers: { 'Cache-Control': 'no-cache' } } : {}) })
+  return request(PATH + '/current' + (qs ? '?' + qs : ''), { auth: true, onRevalidated, select, ...(expectedUserId === undefined ? {} : { expectedUserId }), ...(fresh ? { headers: { 'Cache-Control': 'no-cache' } } : {}) })
 }
 
 // 时段获得量（GET，需登录）——{ accountId, entityType, from, to }

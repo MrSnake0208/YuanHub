@@ -1,3 +1,4 @@
+import { cachedRead, cloneResult, invalidateWrite, readScope, readSession } from './readCache.js'
 import { isBetaAccessError, requiresBetaApi } from '../utils/betaAccess.js'
 import {
   createTimeoutSignal,
@@ -30,6 +31,25 @@ import {
 
 export const API_BASE =
   (import.meta.env && import.meta.env.VITE_API_BASE) || "";
+
+const inFlightGets = new Map();
+
+function hasNoCacheHeader(headers) {
+  if (!headers || typeof headers !== 'object') return false;
+  return Object.entries(headers).some(([key, value]) =>
+    String(key).toLowerCase() === 'cache-control' &&
+    String(value).toLowerCase().split(',').some(part => part.trim() === 'no-cache')
+  );
+}
+
+function buildGetDedupeKey({ path, auth, token, expectedUserId, raw, cache, timeoutMs, headers }) {
+  const sortedHeaders = headers && typeof headers === 'object'
+    ? Object.keys(headers)
+      .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()) || a.localeCompare(b))
+      .map(key => [key.toLowerCase(), String(headers[key])])
+    : [];
+  return JSON.stringify([path, Boolean(auth), token, expectedUserId ?? '', Boolean(raw), cache || '', timeoutMs || 0, sortedHeaders]);
+}
 
 /**
  * 把后端返回的相对资源路径拼成完整 URL。
@@ -72,15 +92,22 @@ export function fallbackXinzhiIcon(event) {
 
 export async function request(
   path,
-  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, cache } = {},
+  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, cache, dedupe, fresh = false, onRevalidated, select } = {},
 ) {
   let refreshed = false;
+  const session = readSession
+  const read = auth && method === 'GET' && !raw && !multipart && body === undefined && responseType === 'json' && readScope(path)
+  let cacheOwner
+  let writeStarted = false
+  let writeOwner
+
   const effectiveTimeoutMs = resolveRequestTimeoutMs({ timeoutMs, multipart, responseType, raw });
 
   // Opt-in identity binding: a late 401 must not replay one user's command as another user.
   function assertIdentity(store) {
-    if (expectedUserId === undefined) return
-    if (!store?.accessToken || !expectedUserId || String(store.userInfo?.id || '') !== String(expectedUserId)) {
+    const changedSession = read && session !== readSession
+    const boundUser = expectedUserId === undefined ? cacheOwner : expectedUserId
+    if (changedSession || (boundUser !== undefined && (!store?.accessToken || !boundUser || String(store.userInfo?.id || '') !== String(boundUser)))) {
       throw requestError('登录身份已变化，请刷新后重试。', 401, { error: { code: 'request_identity_changed' } })
     }
   }
@@ -100,26 +127,7 @@ export async function request(
     return error
   }
 
-  async function doRequest() {
-    // multipart 上传时不能手动设 Content-Type（浏览器会带 boundary），仅保留认证头。
-    const headers = multipart || body === undefined
-      ? Object.assign({}, extraHeaders)
-      : Object.assign({ "Content-Type": "application/json" }, extraHeaders);
-
-    let store = null;
-    // 记录本次请求实际使用的 token：用于识别「token 已被并发请求换新」，
-    // 避免用已经被轮换掉的 refresh token 再刷一次。
-    let usedToken = "";
-    if (auth) {
-      const mod = await import("../store/auth.js");
-      store = mod.auth;
-      assertIdentity(store);
-      if (store && store.accessToken) {
-        headers["Authorization"] = "Bearer " + store.accessToken;
-        usedToken = store.accessToken;
-      }
-    }
-
+  async function checkBetaAccess() {
     // Covers cloud calls from profile, local calculator and iframe bridges, not just route navigation.
     if (requiresBetaApi(method, path)) {
       const { beta } = await import('../store/beta.js')
@@ -127,9 +135,34 @@ export async function request(
       beta.setIdentity(currentAuth.userInfo?.id || '')
       await beta.requireAccess()
     }
+  }
+
+  async function doRequest(prefetchedStore = null, betaChecked = false) {
+    // multipart 上传时不能手动设 Content-Type（浏览器会带 boundary），仅保留认证头。
+    const headers = multipart || body === undefined
+      ? Object.assign({}, extraHeaders)
+      : Object.assign({ "Content-Type": "application/json" }, extraHeaders);
+
+    let store = prefetchedStore;
+    // 记录本次请求实际使用的 token：用于识别「token 已被并发请求换新」，
+    // 避免用已经被轮换掉的 refresh token 再刷一次。
+    let usedToken = "";
+    if (auth) {
+      if (!store) {
+        const mod = await import("../store/auth.js");
+        store = mod.auth;
+      }
+      assertIdentity(store);
+      if (store && store.accessToken) {
+        headers["Authorization"] = "Bearer " + store.accessToken;
+        usedToken = store.accessToken;
+      }
+    }
+
+    if (!betaChecked) await checkBetaAccess()
     if (auth) assertIdentity(store)
     const opts = { method, headers };
-    if (cache) opts.cache = cache
+    if (cache || fresh || betaChecked) opts.cache = cache || 'no-cache'
     if (multipart) {
       // body 是调用方构造的 FormData，原样透传
       opts.body = body;
@@ -148,6 +181,10 @@ export async function request(
     let payload = null
     let blobResult = null
     try {
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) {
+        writeStarted = true
+        writeOwner = store?.userInfo?.id
+      }
       res = await fetch(API_BASE + path, opts);
 
       const disposition = res.headers && typeof res.headers.get === 'function'
@@ -277,5 +314,76 @@ export async function request(
     throw requestError(message || "请求失败", statusCode, payload);
   }
 
-  return doRequest();
+  const canDedupe =
+    String(method).toUpperCase() === 'GET' &&
+    body === undefined &&
+    !multipart &&
+    responseType === 'json' &&
+    !fresh && dedupe !== false &&
+    cache !== 'no-cache' && cache !== 'reload' &&
+    cache !== 'no-store' &&
+    !path.startsWith('/v1/beta') &&
+    !path.startsWith('/v1/admin/beta') &&
+    !hasNoCacheHeader(extraHeaders);
+
+  if (read && timeoutMs === undefined && dedupe !== false && (!cache || ['default', 'reload', 'no-cache'].includes(cache)) &&
+      (!extraHeaders || Object.entries(extraHeaders).every(([key, value]) =>
+        key.toLowerCase() === 'cache-control' && String(value).trim().toLowerCase() === 'no-cache'))) {
+    const { auth: store } = await import('../store/auth.js')
+    assertIdentity(store)
+    if (store.accessToken && store.userInfo?.id && !store.refreshRejected) {
+      cacheOwner = store.userInfo.id
+      await checkBetaAccess()
+      const force = fresh || cache === 'reload' || cache === 'no-cache' || hasNoCacheHeader(extraHeaders)
+      const assertCacheIdentity = () => {
+        assertIdentity(store)
+        if (store.refreshRejected) throw requestError('登录状态已失效，请重新登录。', 401)
+      }
+      const result = await cachedRead(read, cacheOwner, () => doRequest(store, true), assertCacheIdentity, { onRevalidated, force, select })
+      assertCacheIdentity()
+      return result
+    }
+  }
+
+  if (canDedupe) {
+    let store = null;
+    let token = '';
+    if (auth) {
+      const mod = await import("../store/auth.js");
+      store = mod.auth;
+      assertIdentity(store);
+      token = store?.accessToken || '';
+    }
+    const dedupeKey = buildGetDedupeKey({
+      path,
+      auth,
+      token,
+      expectedUserId,
+      raw,
+      cache,
+      timeoutMs: effectiveTimeoutMs,
+      headers: extraHeaders
+    });
+    let flight = inFlightGets.get(dedupeKey);
+    if (!flight) {
+      flight = doRequest(store).finally(() => {
+        if (inFlightGets.get(dedupeKey) === flight) {
+          inFlightGets.delete(dedupeKey);
+        }
+      });
+      inFlightGets.set(dedupeKey, flight);
+    }
+    const result = await flight;
+    if (auth) assertIdentity(store);
+    const copy = cloneResult(result)
+    return select ? select(copy) : copy;
+  }
+
+  try {
+    const result = await doRequest()
+    return select ? select(result) : result
+  } finally {
+    // A lost reply may also follow a committed write.
+    if (writeStarted) invalidateWrite(path, body, writeOwner)
+  }
 }

@@ -3,8 +3,8 @@ import { request } from './request.js'
 const BASE = '/v1/star-state'
 const accountQuery = accountId => '?account_id=' + encodeURIComponent(accountId)
 
-export function getCurrentStarState(accountId) {
-  return request(BASE + '/current' + accountQuery(accountId), { auth: true })
+export function getCurrentStarState(accountId, { fresh, onRevalidated, select } = {}) {
+  return request(BASE + '/current' + accountQuery(accountId), { auth: true, fresh, onRevalidated, select })
 }
 
 export function patchCurrentStarState(accountId, body) {

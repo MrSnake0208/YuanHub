@@ -89,7 +89,7 @@ const pendingTasks = computed(() => tasks.value.filter(task => !task.entry.compl
 const emptyRecords = computed(() => currentRecords.value.filter(record => !record.checklist.length))
 const reminders = computed(() => aggregateTodayHighlights({ subscriptions: records.value, now: now.value, game: props.game }))
 const busy = computed(() => Object.values(actions.value).some(action => action.busy))
-let generation = 0, epoch = 0, alive = true, timer = null, minute = null, lastVisible = 0, deferredLoad = false, notifying = false
+let generation = 0, epoch = 0, alive = true, timer = null, minute = null, lastVisible = 0, lastLoadedDay = '', deferredLoad = false, notifying = false
 const ticket = () => [key.value, epoch]
 const current = context => alive && context[0] === key.value && context[1] === epoch && !!identity.value && !!props.accountId
 const taskKey = task => JSON.stringify([task.record.event_id, task.entry.id])
@@ -132,6 +132,8 @@ async function load() {
   clearTimeout(timer)
   now.value = Date.now(); error.value = ''; listError.value = ''
   if (!identity.value || !props.accountId) return
+  lastVisible = now.value
+  lastLoadedDay = today.value
   loading.value = true; listLoading.value = true
   try {
     await Promise.allSettled([
@@ -238,14 +240,16 @@ async function readLatest(id) {
   }
 }
 function visible() {
-  if (document.visibilityState === 'hidden' || Date.now() - lastVisible < 1000) return
+  if (document.visibilityState === 'hidden') return
+  const crossedDay = Boolean(lastLoadedDay && lastLoadedDay !== serverToday())
+  if (!crossedDay && Date.now() - lastVisible < 60_000) return
   lastVisible = Date.now(); void load()
 }
 function updated(event) {
   if (!notifying && event.detail?.userId === identity.value && event.detail?.accountId === props.accountId) void load()
 }
 watch(key, () => {
-  clearInterval(minute); clearTimeout(timer); generation++; epoch++; deferredLoad = false
+  clearInterval(minute); clearTimeout(timer); generation++; epoch++; deferredLoad = false; lastVisible = 0; lastLoadedDay = ''
   if (identity.value && props.accountId) minute = setInterval(() => { if (document.visibilityState !== 'hidden') now.value = Date.now() }, 60000)
   records.value = []; order.value = []; actions.value = {}; count.value = 0; total.value = 0; unavailableCount.value = 0
   ready.value = false; loading.value = false; error.value = ''; listError.value = ''; listLoading.value = false; denied.value = false; message.value = ''; showAll.value = false; void load()

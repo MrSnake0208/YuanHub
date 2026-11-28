@@ -14,8 +14,8 @@ import { sha256 } from '../utils/sha256.js'
 
 const PATH = '/v1/operator'
 
-export function getOperatorReserveWorkspace(accountId) {
-  return request(PATH + '/reserve-workspace?' + new URLSearchParams({ account_id: accountId }), { auth: true })
+export function getOperatorReserveWorkspace(accountId, onRevalidated) {
+  return request(PATH + '/reserve-workspace?' + new URLSearchParams({ account_id: accountId }), { auth: true, onRevalidated })
 }
 
 export function putOperatorReserveWorkspace(accountId, body) {
@@ -154,12 +154,12 @@ export function closeOperatorScanReview({ accountId, recordId, operatorId }) {
 // 返回 [{ user_id, account_id, game, full_baseline_at,
 //   entries: { "<char_id>": { elite, star_level, level, disc_loadouts, discs,
 //     star_stones, combat_stats, revision, updated_at, listed_baseline_at } }, updated_at }]
-export function getOperatorCurrent({ accountId, game } = {}) {
+export function getOperatorCurrent({ accountId, game } = {}, { fresh, onRevalidated, select } = {}) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   if (game != null && game !== '') params.set('game', game)
   const qs = params.toString()
-  return request(PATH + '/current' + (qs ? '?' + qs : ''), { auth: true })
+  return request(PATH + '/current' + (qs ? '?' + qs : ''), { auth: true, fresh, onRevalidated, select })
 }
 
 // 当前养成局部校正（PATCH，需登录）——只提交请求中出现的字段；
@@ -198,11 +198,11 @@ export async function patchOperatorCurrent({ accountId, operatorId, game, patch 
 
 // —— 主观养成标注（状态 / 备注） ——
 
-export function getOperatorAnnotations(accountId) {
+export function getOperatorAnnotations(accountId, onRevalidated) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   const qs = params.toString()
-  return request(PATH + '/annotations' + (qs ? '?' + qs : ''), { auth: true })
+  return request(PATH + '/annotations' + (qs ? '?' + qs : ''), { auth: true, onRevalidated })
 }
 
 export function putOperatorAnnotation({ accountId, operatorId, annotation } = {}) {
@@ -219,11 +219,11 @@ export function putOperatorAnnotation({ accountId, operatorId, annotation } = {}
 
 // —— 云端养成目标 ——
 
-export function getOperatorGrowthTargets(accountId) {
+export function getOperatorGrowthTargets(accountId, onRevalidated) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   const qs = params.toString()
-  return request(PATH + '/growth-targets' + (qs ? '?' + qs : ''), { auth: true })
+  return request(PATH + '/growth-targets' + (qs ? '?' + qs : ''), { auth: true, onRevalidated })
 }
 
 export function putOperatorGrowthTarget({ accountId, operatorId, target } = {}) {

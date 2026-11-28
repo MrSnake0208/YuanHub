@@ -8962,7 +8962,7 @@ async function loadAccounts() {
   accountsLoading.value = true;
   accountError.value = "";
   try {
-    const list = await listOperatorAccounts();
+    const list = await listOperatorAccounts(ownerId, () => { if (isCurrent()) void loadAccounts(); });
     if (!isCurrent() || !auth.isLoggedIn) return;
     accounts.value = Array.isArray(list) ? list : [];
     activeAccount.syncAccounts(accounts.value);
@@ -9028,7 +9028,7 @@ async function reloadCurrent(quiet) {
     const data = await getOperatorCurrent({
       accountId: targetAccount,
       game: targetGame,
-    });
+    }, { onRevalidated: () => { if (isCurrent()) scheduleEventRefresh(); } });
     if (!isCurrent()) return;
     const list = Array.isArray(data) ? data : data ? [data] : [];
     const combined = {};

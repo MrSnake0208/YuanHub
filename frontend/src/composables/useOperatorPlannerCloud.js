@@ -17,14 +17,14 @@ export function useOperatorPlannerCloud(props, targets, emit) {
   const schedulePending = computed(() => Boolean(scheduleState.value.pending || scheduleState.value.saving))
   const blocked = computed(() => !props.isLoggedIn || !props.accountId || loading.value || scheduleLoading.value || Boolean(error.value)
     || migrationBusy.value || Boolean(migration.value) || workspacePending.value || Boolean(workspaceState.value.error || scheduleState.value.error))
-  const getWorkspace = async account => workspaceFromRemote(await api.getTrainingWorkspace(account), account)
+  const getWorkspace = async (account, fresh = false) => workspaceFromRemote(await api.getTrainingWorkspace(account, { fresh }), account)
   const getSchedule = async (account, plan) => scheduleFromRemote(await api.getStaminaSchedule(account, plan), account)
   const storageKey = (account, name) => 'yuanhub:planner-cloud-draft:v1:' + account + ':' + name
 
   function installWorkspace(remote, token) {
     const account = remote.accountId
     workspace.value = remote
-    workspaceWriter = createPlannerSnapshotWriter({ initial: remote, read: () => getWorkspace(account),
+    workspaceWriter = createPlannerSnapshotWriter({ initial: remote, read: () => getWorkspace(account, true),
       write: async body => workspaceFromRemote(await api.putTrainingWorkspace(account, body), account), body: workspaceBody,
       storage: localStorage, key: storageKey(account, 'workspace'),
       onChange: state => { if (token === generation) workspaceState.value = state },

@@ -63,6 +63,9 @@ watch(() => props.open, open => {
     void props.preferences.load(selected.value, { ifStale: true })
   }
 }, { flush: 'sync' })
+watch(selected, mode => {
+  if (props.open) void props.preferences.load(mode, { ifStale: true })
+}, { flush: 'sync' })
 watch(() => props.preferences.owner.value, () => { panelGeneration++; emit('update:open', false); confirming.value = false }, { flush: 'sync' })
 useModalFocus(() => props.open, panel, { initialFocus: () => panel.value?.querySelector('.preferences-modes button[aria-pressed="true"]'), onEscape: close })
 if (inject(matchedRouteKey, null)) onBeforeRouteLeave(() => !props.open || close())
