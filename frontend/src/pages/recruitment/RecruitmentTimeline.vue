@@ -14,14 +14,15 @@
         <button v-if="hasUndated || year === 'unknown'" type="button" :aria-pressed="year === 'unknown'" :disabled="!!searchKeyword" @click="year = 'unknown'">日期未知</button>
       </div>
     </div>
-    <div class="overview-tools" aria-label="卡池明细显示">
-      <div v-if="pools.some(hasRecords)" class="overview-views" role="group" aria-label="主页面明细视图">
+    <div ref="overviewTools" class="overview-tools" aria-label="卡池明细显示">
+      <div v-if="hasBatchToggle" class="overview-views" role="group" aria-label="主页面明细视图">
         <button type="button" aria-label="进度条视图" :aria-pressed="recordView === 'progress'" @click="recordView = 'progress'">进度条</button>
         <button type="button" aria-label="密探视图" :aria-pressed="recordView === 'agents'" @click="recordView = 'agents'">密探</button>
       </div>
       <button type="button" class="sort-button" :aria-label="descending ? '按时间排序，当前最新优先，点击切换最早优先' : '按时间排序，当前最早优先，点击切换最新优先'" @click="descending = !descending">按时间<ArrowDownWideNarrow v-if="descending" :size="16" aria-hidden="true" /><ArrowUpWideNarrow v-else :size="16" aria-hidden="true" /></button>
-      <button v-if="pools.some(hasRecords)" type="button" class="batch-toggle" :disabled="!visiblePools.some(hasRecords)" :aria-label="`${allExpanded ? '折叠' : '展开'}${searchKeyword ? '搜索结果' : '当前年份'}全部明细`" @click="setAllExpanded(!allExpanded)">{{ allExpanded ? '折叠' : '展开' }}<Minimize2 v-if="allExpanded" :size="15" aria-hidden="true" /><Maximize2 v-else :size="15" aria-hidden="true" /></button>
+      <button v-if="hasBatchToggle" ref="batchToggle" type="button" class="batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="setAllExpanded(!allExpanded)">{{ batchAction }}<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
     </div>
+    <button v-if="hasBatchToggle && toolbarPassed" ref="floatingToggle" type="button" class="batch-toggle floating-batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="toggleFromViewport">{{ batchAction }}<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
     <RecruitmentGuideHint v-if="TUTORIALS_ENABLED && guideActive" :target="visiblePools.length ? 'pool-cards' : 'pool-unavailable'" :message="pools.length ? (visiblePools.length ? '先看池名、UP 密探和日期，再点卡片打开你抽过的池子。' : '这一年没有卡池，换个年份或点「全部」。') : '当前暂无可用卡池，可以退出或先练习。'" ><button v-if="!visiblePools.length" type="button" @click="$emit('practice')">先练习一下</button></RecruitmentGuideHint>
     <div class="search-feedback" :class="{ 'is-active': searchKeyword }" :data-guide-target="searchKeyword && !visiblePools.length ? 'pool-unavailable' : undefined">
       <span aria-live="polite">
@@ -34,7 +35,7 @@
       <p v-if="!pools.length" data-guide-target="pool-unavailable" class="timeline-empty">当前游戏暂无可用卡池。</p>
       <p v-else-if="!visiblePools.length" data-guide-target="pool-unavailable" class="timeline-empty">此年份暂无卡池。</p>
     </template>
-    <ol class="timeline-list" data-guide-target="pool-cards">
+    <ol ref="timelineList" class="timeline-list" data-guide-target="pool-cards">
       <li v-for="(pool, index) in visiblePools" :key="pool.pool_id" class="timeline-row">
         <div class="date-rail" aria-hidden="true"><span v-if="permanent(pool) || !startDate(pool) || !visiblePools[index - 1] || permanent(visiblePools[index - 1]) || startDate(visiblePools[index - 1]).slice(0, 7) !== startDate(pool).slice(0, 7)">{{ permanent(pool) ? '常驻' : startDate(pool) ? startDate(pool).slice(0, 4) + '年' + Number(startDate(pool).slice(5, 7)) + '月' : '日期' }}</span><strong>{{ permanent(pool) ? '∞' : startDate(pool) ? Number(startDate(pool).slice(8, 10)) + '日' : '未知' }}</strong></div>
         <div class="pool-group">
@@ -62,8 +63,10 @@
                   <span class="pool-up-label">{{ regularsByPool.has(pool.pool_id) ? '常客' : 'UP' }}</span>
                   <span v-for="agent in summaryAgents(pool)" :key="agent.id" class="pool-up-item" :class="{ 'is-muted': agent.count === 0 || agent.count == null }">
                     <OperatorAvatar class="pool-up-avatar" :avatar="agent.avatar" :name="agent.name" :rarity="agent.rarity" />
-                    <span class="pool-up-name">{{ agent.name }}</span>
-                    <span class="pool-up-count">{{ agent.count == null ? '—' : '×' + agent.count }}</span>
+                    <span class="pool-up-text">
+                      <span class="pool-up-name">{{ agent.name }}</span>
+                      <span class="pool-up-count">{{ agent.count == null ? '—' : '×' + agent.count }}</span>
+                    </span>
                   </span>
                 </span>
                 <span v-else-if="normalizeRecruitmentPoolType(details(pool).pool_type) !== 'unknown'" class="pool-type-label" aria-hidden="true">
@@ -91,7 +94,7 @@
 
 <script setup>
 import { TUTORIALS_ENABLED } from '../../config/features.js'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowUpWideNarrow, Minimize2, Maximize2, ArrowDownWideNarrow, X } from '@lucide/vue'
 import RecruitmentRecordsPreview from './RecruitmentRecordsPreview.vue'
 import RecruitmentGuideHint from './RecruitmentGuideHint.vue'
@@ -121,9 +124,58 @@ function onSearchEscape(event) {
 const recordView = ref('agents'), expandedPools = ref(new Set())
 const hasRecords = pool => (props.poolSummaries[pool.pool_id]?.event_count || 0) > 0
 const isExpanded = pool => expandedPools.value.has(pool.pool_id)
-const allExpanded = computed(() => visiblePools.value.some(hasRecords) && visiblePools.value.every(pool => !hasRecords(pool) || isExpanded(pool)))
+const hasBatchToggle = computed(() => props.pools.some(hasRecords))
+const batchDisabled = computed(() => !visiblePools.value.some(hasRecords))
+const allExpanded = computed(() => !batchDisabled.value && visiblePools.value.every(pool => !hasRecords(pool) || isExpanded(pool)))
+const batchAction = computed(() => allExpanded.value ? '折叠' : '展开')
+const batchIcon = computed(() => allExpanded.value ? Minimize2 : Maximize2)
+const batchLabel = computed(() => `${batchAction.value}${searchKeyword.value ? '搜索结果' : '当前年份'}全部明细`)
+const overviewTools = ref(null), batchToggle = ref(null), floatingToggle = ref(null), timelineList = ref(null)
+const toolbarPassed = ref(false)
+let toolbarObserver
 const previewId = pool => `${timelineId}-preview-${pool.pool_id}`
 function setAllExpanded(expanded) { for (const pool of visiblePools.value) if (hasRecords(pool)) { if (expanded) expandedPools.value.add(pool.pool_id); else expandedPools.value.delete(pool.pool_id) } }
+
+function updateToolbarPassed(passed) {
+  if (!passed && floatingToggle.value && document.activeElement === floatingToggle.value) {
+    batchToggle.value?.focus({ preventScroll: true })
+  }
+  toolbarPassed.value = passed
+}
+
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return
+  toolbarObserver = new IntersectionObserver(([entry]) => {
+    updateToolbarPassed(!entry.isIntersecting && entry.boundingClientRect.bottom < 0)
+  })
+  toolbarObserver.observe(overviewTools.value)
+})
+onBeforeUnmount(() => toolbarObserver?.disconnect())
+
+async function toggleFromViewport() {
+  const header = document.querySelector('.mobile-shell')
+  const visibleTop = Math.max(0, header?.getBoundingClientRect().bottom ?? 0)
+  const cards = [...timelineList.value.querySelectorAll('.pool-card')]
+  const visibleCard = cards.find(card => {
+    const rect = card.getBoundingClientRect()
+    return rect.bottom > visibleTop && rect.top < window.innerHeight
+  })
+  // 明细可以占满整屏。此时折叠后把所属卡片带回视口。
+  const anchor = visibleCard ?? cards.find(card => {
+    const rect = card.closest('.timeline-row').getBoundingClientRect()
+    return rect.bottom > visibleTop && rect.top < window.innerHeight
+  })
+  const top = visibleCard ? visibleCard.getBoundingClientRect().top : visibleTop
+  floatingToggle.value?.focus({ preventScroll: true })
+  setAllExpanded(!allExpanded.value)
+  await nextTick()
+
+  if (anchor?.isConnected) {
+    const delta = anchor.getBoundingClientRect().top - top
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
+  }
+  if (overviewTools.value) updateToolbarPassed(overviewTools.value.getBoundingClientRect().bottom < 0)
+}
 const goldCount = pool => {
   const summary = props.poolSummaries[pool.pool_id]
   return Number.isInteger(summary?.event_count) ? summary.event_count - (summary.four_star_count || 0) : null
@@ -353,6 +405,7 @@ watch(() => props.contextVersion, () => { year.value = ''; searchText.value = ''
 
 .pool-up-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
 .pool-up-item{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+.pool-up-text{display:flex;align-items:baseline;gap:4px;min-width:0}
 .pool-up-label{flex:none;font:700 11px/1.4 var(--font-s);color:var(--seal);letter-spacing:.08em}
 .pool-up-name,.pool-type-label{font:13px/1.4 var(--font-s)}
 .pool-up-name{min-width:0;color:var(--ink)}
@@ -365,7 +418,17 @@ watch(() => props.contextVersion, () => { year.value = ''; searchText.value = ''
 .banner-content .banner-metrics{border:0;border-radius:12px;background:var(--cream)}
 .pool-cumulative-choice{font-size:12px;line-height:1.7;color:var(--ink-60);overflow-wrap:anywhere}
 .batch-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
-.overview-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px}.overview-tools button{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:6px 10px;font:inherit;font-size:12px}.overview-views{display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--cream)}.overview-views button{border-color:transparent}.overview-views button[aria-pressed=true]{background:var(--tea);color:var(--on-strong)}.metric-note{font-size:11px;line-height:1.6;color:var(--ink-60)}
+.overview-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px}.overview-tools button,.floating-batch-toggle{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:6px 10px;font:inherit;font-size:12px}.overview-views{display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--cream)}.overview-views button{border-color:transparent}.overview-views button[aria-pressed=true]{background:var(--tea);color:var(--on-strong)}.metric-note{font-size:11px;line-height:1.6;color:var(--ink-60)}
+.floating-batch-toggle {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  /* 留出全站「返回顶部」按钮的高度和间距。 */
+  bottom: calc(36px + var(--control-h-sm) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-sticky);
+  min-width: 44px;
+  min-height: 44px;
+  box-shadow: 0 3px 12px rgba(var(--theme-shadow-rgb, 73, 59, 44), .15);
+}
 
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .timeline-heading p{color:var(--ink-60)}button{color:var(--ink);cursor:pointer}button:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:4px}button:disabled{opacity:.6;cursor:not-allowed}.sort-button{border:1px solid var(--line);background:var(--surface);border-radius:999px}.year-filters{border:1px solid var(--line);border-radius:20px;background:var(--cream)}.year-filters button{border:0;background:transparent;border-radius:999px}.year-filters button[aria-pressed=true]{background:var(--tea);color:var(--on-strong)}.timeline-row::before{content:'';border-left:1px solid var(--line)}.date-rail::before{content:'';border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--paper)}.pool-group{min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface)}

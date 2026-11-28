@@ -8,7 +8,7 @@
 .bn-art.trio img{height:104%;bottom:-12%}
 .banner-content{display:grid;gap:8px;min-width:0;padding:0 4px 4px}
 .pool-up-row .pool-up-avatar{width:32px;height:32px}
-.pool-up-count{min-width:0;font:700 15px/1.4 var(--font-d);font-variant-numeric:tabular-nums}
+.pool-up-count{min-width:0;font:700 14px/1.4 var(--font-d);font-variant-numeric:tabular-nums;white-space:nowrap}
 .banner-content .banner-metrics{display:grid;grid-template-columns:repeat(4,minmax(min-content,1fr));gap:4px;padding:6px}
 .banner-content .banner-metrics>span{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
 .banner-metrics .metric-label{font-size:11px;color:var(--ink-60);text-wrap:balance}
@@ -29,7 +29,7 @@
   .overview-tools .sort-button { margin-left: auto; gap: 4px; padding-inline: 10px; border-radius: 10px; }
   .overview-views { border: 1px solid var(--line); background: var(--surface); }
   .overview-views button { padding-inline: 9px; }
-  .overview-tools .batch-toggle { border-radius: 10px; }
+  .batch-toggle { border-radius: 10px; }
   .timeline-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }
   .year-filters { width: 100%; flex-wrap: nowrap; gap: 0; padding: 0; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
   .year-filters button { flex: 1 0 auto; padding: 6px 12px; min-height: var(--control-h-sm); border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; font-size: 15px; }
