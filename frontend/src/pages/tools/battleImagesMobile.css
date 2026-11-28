@@ -251,6 +251,17 @@
   body:has(.battle-tool:not(.is-recording) .battle-mobile-dock):not(:has(.battle-tool :is(textarea, input):focus)) .back-to-top { bottom: calc(88px + env(safe-area-inset-bottom)); }
   body:has(.battle-tool.is-recording) .back-to-top { display: none; }
   .page-battle-images .battle-disc-states > button[type] { width: var(--control-h-sm); height: var(--control-h-sm); }
+  .battle-tool .battle-catalog-terms small.is-clamped,
+  .battle-tool .battle-disc-desc > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .battle-tool .battle-disc-desc { position: relative; display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; margin-top: 2px; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+  .battle-tool .battle-disc-desc > small { flex: 1; min-width: 0; margin-top: 0; }
+  .battle-tool .battle-disc-desc > svg { flex-shrink: 0; color: var(--ink-35); transition: transform .15s; }
+  .battle-tool .battle-disc-desc[aria-expanded=true] > small { white-space: pre-wrap; overflow: visible; }
+  .battle-tool .battle-disc-desc[aria-expanded=true] > svg { transform: rotate(180deg); align-self: flex-start; margin-top: 3px; }
+  .battle-tool .is-measuring-descriptions .battle-disc-desc[aria-expanded=true] > small { white-space: nowrap; overflow: hidden; }
+  /* 热区向下延伸到卡片内边距，避开上方的三态按钮。 */
+  .battle-tool .battle-disc-desc::after { content: ''; position: absolute; inset: 0 0 -8px; }
+  .battle-tool .battle-disc-desc:is(:hover, :active, :focus) { background: transparent; }
 }
 
 @media (max-width: 767px) and (max-height: 700px) {

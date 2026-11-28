@@ -222,7 +222,6 @@
 .battle-selected-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .battle-term-group { min-width: 56px; color: var(--ink-60); font-size: 12px; }
 .battle-selected-terms button { padding: 6px 9px; font-size: 12px; background: var(--cream); text-align: left; }
-.battle-selected-terms button > small { padding: 0 5px; border-radius: 4px; background: var(--battle-selection); color: var(--battle-accent); font-size: 11px; font-weight: 600; }
 .battle-tool .battle-selected-terms button.forbiddenDiscs { color: var(--theme-danger-text, var(--rouge)); }
 .battle-selected-terms svg { flex-shrink: 0; }
 .battle-disc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: -4px 0 10px; color: var(--ink-60); font-size: 12px; }
@@ -230,6 +229,8 @@
 .battle-disc-legend > .carry, .battle-disc-legend > .required { color: var(--battle-accent); }
 .battle-disc-legend > .forbidden { color: var(--theme-danger-text, var(--rouge)); }
 .battle-catalog-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.battle-disc-group-title { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-60); font-size: 12px; font-weight: 600; }
+.battle-disc-group-title + .battle-catalog-terms { margin-top: 0; }
 .battle-catalog-terms > li { padding: 9px 10px 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
 .battle-disc-term-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .battle-catalog-terms strong { min-width: 0; color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
