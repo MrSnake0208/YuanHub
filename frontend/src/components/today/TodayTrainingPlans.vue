@@ -5,7 +5,7 @@
         <h2 id="today-training-title"><UsersRound :size="19" aria-hidden="true" /> 我的养成计划</h2>
         <p v-if="snapshot && plans.length" class="training-hint">{{ plans.length }} 个清单 · {{ planMemberCount }} 条培养目标</p>
       </div>
-      <router-link v-if="!showTrainingSetup" class="training-manage" :to="{ path: '/operator', query: { tab: 'current' } }">管理养成<ArrowRight :size="14" aria-hidden="true" /></router-link>
+      <router-link v-if="!showTrainingSetup" class="training-manage" :to="{ path: '/operator', query: { tab: 'tracking' } }">管理养成<ArrowRight :size="14" aria-hidden="true" /></router-link>
     </header>
     <p v-if="!identity || !accountId">登录并选择游戏账号后，可查看养成计划。</p>
     <template v-else>
