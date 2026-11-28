@@ -43,7 +43,7 @@ function sameRewards(...items) {
   return [items, items, items]
 }
 
-const lateCityRewards = sameRewards('瑛琼瑶', '突破材料包', '突破材料自选包')
+const lateCityRewards = sameRewards('瑛琼瑶')
 
 export const cities = [
   {
@@ -60,7 +60,7 @@ export const cities = [
   {
     name: '东阳', rank: 24, specialty: '歌楼', prerequisites: ['雒阳'],
     rebuild: ['钥匙', '袁氏', '令牌'],
-    rewards: [['解谪瓶', '铜镜', '偃师·严阵以待'], ['解谪瓶', '六博镜', '偃师·严阵以待'], ['解谪瓶', '鎏金镜', '偃师·严阵以待']],
+    rewards: [['解谪瓶', '铜镜'], ['解谪瓶', '六博镜'], ['解谪瓶', '鎏金镜']],
   },
   {
     name: '江都', rank: 30, specialty: '驿馆', prerequisites: ['东阳'],
