@@ -47,24 +47,21 @@ class ActivityCalendarSubscriptionController(
         @PathVariable eventId: String,
         @RequestBody body: JsonNode,
         @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
-    ) =
-        success(service.subscribe(actor(), eventId, CalendarSubscriptionRequestDecoder.subscribe(body), origin))
+    ) = success(service.subscribe(actor(), eventId, CalendarSubscriptionRequestDecoder.subscribe(body), origin))
 
     @PutMapping("/{eventId}/completion", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun completion(
         @PathVariable eventId: String,
         @RequestBody body: JsonNode,
         @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
-    ) =
-        success(service.completion(actor(), eventId, CalendarSubscriptionRequestDecoder.completion(body), origin))
+    ) = success(service.completion(actor(), eventId, CalendarSubscriptionRequestDecoder.completion(body), origin))
 
     @PutMapping("/{eventId}/progress", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun progress(
         @PathVariable eventId: String,
         @RequestBody body: JsonNode,
         @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
-    ) =
-        success(service.progress(actor(), eventId, CalendarSubscriptionRequestDecoder.progress(body), origin))
+    ) = success(service.progress(actor(), eventId, CalendarSubscriptionRequestDecoder.progress(body), origin))
 
     private fun actor(): String = helper.requireUserId()
 }

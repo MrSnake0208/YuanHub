@@ -73,7 +73,9 @@ class MailboxClaimService(
                 val before = account.mailboxReserve ?: MailboxReserve()
                 val reserve = accrual?.settle(userId, accountId, before) ?: before
                 if (records.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId) != null) {
-                    if (reserve.version != before.version) events?.publishChange(userId, accountId, "mailbox_changed", mapOf("version" to reserve.version))
+                    if (reserve.version != before.version) {
+                        events?.publishChange(userId, accountId, "mailbox_changed", mapOf("version" to reserve.version))
+                    }
                     return@execute MailboxReserveResponse.of(accountId, reserve)
                 }
                 if (deleted.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId) != null) {

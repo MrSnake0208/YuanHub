@@ -82,6 +82,7 @@ class OperatorV3AnnotationImportServiceTest {
         every { subjective.applyAnnotationEntry("u1", "a1", any()) } returns 3
         every { subjective.resetFull("u1", "a1") } just runs
         every { events.publish(any(), any(), any(), any(), any()) } just runs
+        every { events.publishChange("u1", "a1", "operator_current_changed", emptyMap()) } just runs
     }
 
     @Test

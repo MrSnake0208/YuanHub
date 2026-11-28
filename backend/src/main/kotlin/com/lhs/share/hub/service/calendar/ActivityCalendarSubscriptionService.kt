@@ -147,56 +147,54 @@ class ActivityCalendarSubscriptionService(
         response(next, item)
     }
 
-    fun progress(
-        userId: String,
-        eventId: String,
-        request: CalendarProgressRequest,
-        origin: String? = null,
-    ): CalendarSubscriptionResponse = write {
-        val owner = account(userId, request.accountId)
-        fence(owner)
-        val current = find(userId, owner.accountId, eventId)
-        if (current.version != request.expectedVersion) throw calendarConflict()
-        val item = sources(owner)[eventId]
-        if (!current.subscribed || item == null || current.game != item.game) throw calendarInvalid("该订阅当前不可编辑")
-        val checklistOnly = request.progressMode == "checklist"
-        if (request.progressMode != null && (
-                !checklistOnly || request.completed || request.memoTitle != null ||
-                    request.memoNote != null || request.manualCompleted != null
-                )
-        ) {
-            throw calendarInvalid("待办保存不能同时修改历史备忘或整期完成状态")
+    fun progress(userId: String, eventId: String, request: CalendarProgressRequest, origin: String? = null): CalendarSubscriptionResponse =
+        write {
+            val owner = account(userId, request.accountId)
+            fence(owner)
+            val current = find(userId, owner.accountId, eventId)
+            if (current.version != request.expectedVersion) throw calendarConflict()
+            val item = sources(owner)[eventId]
+            if (!current.subscribed || item == null || current.game != item.game) throw calendarInvalid("该订阅当前不可编辑")
+            val checklistOnly = request.progressMode == "checklist"
+            if (request.progressMode != null && (
+                    !checklistOnly || request.completed || request.memoTitle != null ||
+                        request.memoNote != null || request.manualCompleted != null
+                    )
+            ) {
+                throw calendarInvalid("待办保存不能同时修改历史备忘或整期完成状态")
+            }
+            val previousTitles = current.checklist.associate { it.id to it.title }
+            val entries = request.checklist.map {
+                if (checklistOnly && previousTitles[it.id] == it.title) it else it.copy(title = it.title.trim())
+            }
+            if (entries.size > 50 ||
+                entries.any { it.title.isBlank() || it.title.length !in 1..80 || !it.id.matches(Regex("[A-Za-z0-9_-]{1,80}")) } ||
+                entries.map { it.id }.distinct().size != entries.size ||
+                (entries.isNotEmpty() && request.completed && request.manualCompleted == null)
+            ) {
+                throw calendarInvalid("待办名称、标识或完成状态不正确")
+            }
+            val memoTitle = request.memoTitle?.trim() ?: current.memoTitle
+            val memoNote = request.memoNote ?: current.memoNote
+            if (memoTitle.isBlank() || memoTitle.length > 60 || memoNote.length > 1000) throw calendarInvalid("备忘标题或备注不正确")
+            val completed = if (checklistOnly) current.completed else entries.isEmpty() && request.completed
+            val next = current.copy(
+                checklist = entries,
+                completed = completed,
+                manualCompleted = request.manualCompleted ?: current.manualCompleted,
+                memoTitle = memoTitle,
+                memoNote = memoNote,
+            )
+            val saved = repository.save(next.copy(updatedAt = clock.instant()))
+            publishChange(owner, origin)
+            response(saved, item)
         }
-        val previousTitles = current.checklist.associate { it.id to it.title }
-        val entries = request.checklist.map {
-            if (checklistOnly && previousTitles[it.id] == it.title) it else it.copy(title = it.title.trim())
-        }
-        if (entries.size > 50 ||
-            entries.any { it.title.isBlank() || it.title.length !in 1..80 || !it.id.matches(Regex("[A-Za-z0-9_-]{1,80}")) } ||
-            entries.map { it.id }.distinct().size != entries.size ||
-            (entries.isNotEmpty() && request.completed && request.manualCompleted == null)
-        ) {
-            throw calendarInvalid("待办名称、标识或完成状态不正确")
-        }
-        val memoTitle = request.memoTitle?.trim() ?: current.memoTitle
-        val memoNote = request.memoNote ?: current.memoNote
-        if (memoTitle.isBlank() || memoTitle.length > 60 || memoNote.length > 1000) throw calendarInvalid("备忘标题或备注不正确")
-        val completed = if (checklistOnly) current.completed else entries.isEmpty() && request.completed
-        val next = current.copy(
-            checklist = entries,
-            completed = completed,
-            manualCompleted = request.manualCompleted ?: current.manualCompleted,
-            memoTitle = memoTitle,
-            memoNote = memoNote,
-        )
-        val saved = repository.save(next.copy(updatedAt = clock.instant()))
-        publishChange(owner, origin)
-        response(saved, item)
-    }
 
     private fun publishChange(owner: SubAccount, origin: String?) {
         accountEvents?.publishChange(
-            owner.userId, owner.accountId, "calendar_subscriptions_changed",
+            owner.userId,
+            owner.accountId,
+            "calendar_subscriptions_changed",
             mapOf("origin" to origin?.takeIf { it.length <= 64 }),
         )
     }

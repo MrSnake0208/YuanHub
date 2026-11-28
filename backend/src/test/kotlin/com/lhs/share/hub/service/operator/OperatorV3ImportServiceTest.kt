@@ -82,6 +82,7 @@ class OperatorV3ImportServiceTest {
         every { scanReviewRepository.save(any()) } answers { firstArg() }
         every { scanReviewRepository.deleteByUserIdAndAccountIdAndRecordIdAndOperatorId(any(), any(), any(), any()) } just runs
         every { accountEventService.publish(any(), any(), any(), any(), any()) } just runs
+        every { accountEventService.publishChange("u1", "acc1", "operator_current_changed", emptyMap()) } just runs
     }
 
     @Test
@@ -339,6 +340,7 @@ class OperatorV3ImportServiceTest {
         verify(exactly = 1) {
             importRecordRepository.save(match { it.recordId == "scan:1" && it.revisions == mapOf("op1" to 1L) })
         }
+        verify(exactly = 1) { accountEventService.publishChange("u1", "acc1", "operator_current_changed", emptyMap()) }
         verify(exactly = 0) { accountEventService.publish(any(), any(), any(), any(), any()) }
     }
 
