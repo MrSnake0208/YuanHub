@@ -268,7 +268,7 @@ it('超限命盘草稿不覆盖已保存内容，阻止草稿导出和两种出�
   expect(await hooks.leave()).toBe(false)
   await button(wrapper, '配队表').trigger('click')
   await battleField(wrapper, '携带命盘')
-  await removeTerm(wrapper, '携带命盘', 4)
+  await removeTerm(wrapper, '图鉴外携带', 4)
   expect(wrapper.text()).not.toContain('携带命盘最多 3 项')
   expect(savedOperator().discs).toBe('冷酷毒计\n初始能量+2\n技能伤害大幅增加')
   expect(hooks.leave()).toBe(true)
@@ -289,7 +289,7 @@ it('旧版六词条草稿完整恢复，修正前保留原文且不能生成', a
   expect(localStorage.getItem(key)).toBe(raw)
   await button(wrapper, '生成配队图').trigger('click'); await flushPromises()
   expect(renderBattleImage).not.toHaveBeenCalled()
-  for (let index = 6; index > 3; index -= 1) await removeTerm(wrapper, '携带命盘', index)
+  for (let index = 6; index > 3; index -= 1) await removeTerm(wrapper, '图鉴外携带', index)
   expect(savedOperator().discs).toBe('甲\n乙\n丙')
 })
 
@@ -316,14 +316,19 @@ it('命盘按词条标记携带、必须或禁用：携带最多三项，必须�
   await pick('禁用', names[1]).trigger('click')
   expect(savedOperator()).toMatchObject({ discs: [names[0], names[2]].join('\n'), requiredDiscs: '', forbiddenDiscs: [names[3], names[1]].join('\n') })
   expect(pick('携带', names[3]).attributes('disabled')).toBeUndefined()
-  // 再点亮起的必须只取消要求，仍保留携带；移除携带项时一并取消必须。
+  // 再点亮起的必须只取消要求，仍保留携带；必须项点携带退回携带，再点一次移出携带。
   await pick('必须', names[0]).trigger('click')
   expect(savedOperator().requiredDiscs).toBe(names[0])
   await pick('必须', names[0]).trigger('click')
   expect(savedOperator()).toMatchObject({ discs: [names[0], names[2]].join('\n'), requiredDiscs: '' })
   await pick('必须', names[2]).trigger('click')
-  await removeTerm(wrapper, '携带命盘', 2)
+  await pick('携带', names[2]).trigger('click')
+  expect(savedOperator()).toMatchObject({ discs: [names[0], names[2]].join('\n'), requiredDiscs: '' })
+  await pick('携带', names[2]).trigger('click')
   expect(savedOperator()).toMatchObject({ discs: names[0], requiredDiscs: '' })
+  // 图鉴命盘都在列表里标记，顶部不再重复列出；标记过程中条目留在原位，不重排。
+  expect(wrapper.find('#battle-member-detail .battle-selected-terms').exists()).toBe(false)
+  expect(wrapper.findAll('#battle-member-detail .battle-catalog-terms strong').map(item => item.text())).toEqual(names)
 })
 
 it('旧草稿中必须未携带、禁用仍携带的冲突只提示不改写，可在命盘分区修正', async () => {
@@ -336,8 +341,8 @@ it('旧草稿中必须未携带、禁用仍携带的冲突只提示不改写，�
   expect(wrapper.text()).toContain('「丙」标为必须但未携带')
   expect(wrapper.text()).toContain('「乙」标为禁用却仍在携带')
   expect(localStorage.getItem(key)).toBe(raw)
-  await removeTerm(wrapper, '必须命盘', 1)
-  await removeTerm(wrapper, '携带命盘', 2)
+  await removeTerm(wrapper, '必须未携带', 1)
+  await removeTerm(wrapper, '图鉴外携带', 2)
   expect(wrapper.text()).not.toContain('标为必须但未携带')
   expect(wrapper.text()).not.toContain('标为禁用却仍在携带')
   expect(savedOperator()).toMatchObject({ discs: '甲', requiredDiscs: '', forbiddenDiscs: '乙' })

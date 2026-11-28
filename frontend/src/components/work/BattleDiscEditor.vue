@@ -7,7 +7,7 @@
     <p v-if="conflicts.length" role="alert" class="battle-error">{{ conflicts.join('；') }}。可在下方重新标记或移除。</p>
     <div v-for="[field, label, values] in groups" :key="field" class="battle-selected-terms" :aria-label="`已选${label}`">
       <span class="battle-term-group">{{ label }}</span>
-      <button v-for="(name, index) in values" :key="index" type="button" :class="field" :aria-label="`移除${label}第${index + 1}项：${name}`" @click="remove(field, name)">{{ name }}<X :size="14" aria-hidden="true" /></button>
+      <button v-for="(name, index) in values" :key="index" type="button" :class="field" :aria-label="`移除${label}第${index + 1}项：${name}`" @click="remove(field, name)">{{ name }}<small v-if="field === 'discs' && required.includes(name)">必须</small><X :size="14" aria-hidden="true" /></button>
     </div>
     <template v-for="section in sections" :key="section.key">
       <h4 v-if="section.key === 'rest' && sections.length > 1" class="battle-disc-group-title">其余命盘</h4>
