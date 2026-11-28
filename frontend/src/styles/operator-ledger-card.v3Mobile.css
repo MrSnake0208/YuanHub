@@ -265,6 +265,15 @@
     padding: 0;
   }
 
+  /* 旧 WebView/X5 不支持 subgrid，命盘与星石用相同的两行轨道。 */
+  @supports not (grid-template-rows: subgrid) {
+    :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-destiny,
+    :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-stones {
+      grid-template-rows: repeat(2, minmax(24px, 1fr));
+      row-gap: 4px;
+    }
+  }
+
   :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-stones > .stone-slot:nth-of-type(n) {
     grid-area: auto;
   }

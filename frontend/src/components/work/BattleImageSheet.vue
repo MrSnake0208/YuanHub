@@ -39,7 +39,7 @@
         <h3 v-else class="team-card-name" :class="nameClass(operator.name)" :aria-label="operator.name || '未指定'"><span v-for="(char, i) in Array.from(operator.name || '未指定')" :key="i" aria-hidden="true">{{ char }}</span></h3>
       </header>
       <template v-if="kind === 'team'"><template v-for="(row, rowIndex) in teamRows" :key="row.key">
-        <div v-if="row.type !== 'stat'" class="team-stack-row" :class="{ 'is-last': rowIndex === teamRows.length - 1 }" :style="{ gridRow: rowIndex + 2 }">
+        <div v-if="row.type !== 'stat'" class="team-stack-row" :class="{ 'is-last': rowIndex === teamRows.length - 1 }" :style="{ gridRow: rowIndex + 2, '--stack-row': rowIndex + 2, '--stack-lines': row.lines }">
           <div class="team-board-label" :class="row.key"><span>{{ row.label }}</span></div>
           <div v-for="(operator, index) in model.operators" :key="index" class="team-card-cell" :class="[row.key, { 'is-alt': rowIndex % 2 }]" :style="{ gridColumn: index + 2 }" :data-slot="index" :data-stat="row.key">
             <div v-if="row.type === 'huaji'" class="team-stack-content">
@@ -101,7 +101,16 @@ const teamRows = computed(() => {
   if (operators.some(operator => operator.requiredDiscs)) rows.push(['requiredDiscs', '必须\n命盘', 'disc'])
   if (operators.some(operator => operator.forbiddenDiscs)) rows.push(['forbiddenDiscs', '禁用\n命盘', 'disc'])
   if (operators.some(operator => operator.stars)) rows.push(['main', '主星', 'stone'], ['support', '辅星', 'stone'])
-  return rows.map(([key, label, type]) => ({ key, label, type }))
+  return rows.map(([key, label, type]) => {
+    const row = { key, label, type }
+    if (type === 'huaji') row.lines = 2
+    if (type === 'disc') row.lines = Math.max(label.split('\n').length, ...operators.map(operator => operator.discTerms[key].length))
+    if (type === 'stone') {
+      // shortcut: 备注按原始行数估算，只有需要精确对齐自动折行时才测量文本。
+      row.lines = Math.max(1, ...operators.map(({ starStones }) => starStones[key].filter(Boolean).length + (key === 'support' ? starStones.other.length : 0)))
+    }
+    return row
+  })
 })
 const remarksOnRight = computed(() => props.kind === 'actions' && props.remarkPosition === 'right' && props.rows.some(row => String(row.remark || '').trim()))
 // 操作图：每回合一行动作，隔行底色按回合交替；备注默认在回合下方横跨五列，选右侧时放在同一回合的独立列。
@@ -243,6 +252,14 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .forbiddenDiscs .box-image-term > span { position: relative; }
 .forbiddenDiscs .box-image-term > span::after { content: ''; position: absolute; left: -3px; right: -3px; top: 54%; border-top: 2px solid #b0483b; }
 .team-card-note { font: 500 17px/1.5 var(--font-s, serif); color: #5d4c3a; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 旧 WebView/X5 不支持 subgrid，数据格直接使用外层网格的行列。 */
+@supports not (grid-template-rows: subgrid) {
+  .team-stack-row { display: contents; position: static; z-index: auto; }
+  .team-stack-row > .team-board-label, .team-stack-row > .team-card-cell { position: relative; z-index: 1; display: grid; grid-row: var(--stack-row); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; align-items: start; align-content: center; min-height: 72px; padding: 8px 4px; }
+  .team-stack-row.is-last > .team-board-label, .team-stack-row.is-last > .team-card-cell { margin-bottom: 18px; }
+  .team-stack-row > .team-board-label > span, .team-stack-row > .team-card-cell > .team-stack-content { grid-row: 1; min-height: calc(var(--stack-lines) * 30px + (var(--stack-lines) - 1) * 4px); }
+}
 
 /* 操作图：沿用配队图的角色卡与跨卡对齐，左列写回合；完整款卡头与配队图同高，简化款只留名字条。
    动作只写序号与符号，非主目标用底色和描边区分（图例在标题下方），没有动作的格子留白。 */
