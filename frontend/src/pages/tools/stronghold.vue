@@ -36,10 +36,125 @@
               <span class="seal seal-muted" aria-hidden="true">商</span>
               <div>
                 <strong>还没有记录当前建筑</strong>
-                <p>点一座据点，选好当前建筑，这里就会汇总每小时产出。</p>
+                <p>点一座据点，选好当前建筑，这里就会汇总每小时产出，并给出升级建议。</p>
               </div>
             </div>
             <p v-else class="section-note">读取据点记录后显示产出。</p>
+
+            <div v-if="entries.length" class="planner" :class="{ 'is-open': plannerOpen }">
+              <button
+                class="planner-toggle" type="button"
+                :aria-expanded="plannerOpen" aria-controls="planner-panel"
+                @click="plannerOpen = !plannerOpen"
+              >
+                <img
+                  v-if="strongholdIcon('乌木')" class="product-icon" :src="strongholdIcon('乌木')"
+                  width="30" height="30" alt="" aria-hidden="true" decoding="async"
+                  @error="failedStrongholdIcons.add('乌木')"
+                >
+                <span v-else class="material-seal" aria-hidden="true">木</span>
+                <span class="planner-toggle-copy">
+                  <strong>升级规划</strong>
+                  <small>{{ bandSummary }}</small>
+                </span>
+                <span class="planner-toggle-action">{{ plannerOpen ? '收起' : '展开' }}</span>
+              </button>
+
+              <div v-show="plannerOpen" id="planner-panel" class="planner-panel">
+                <div v-if="scopes.length > 1" class="planner-scope" role="group" aria-label="规划哪些产物">
+                  <button
+                    v-for="option in scopes" :key="option.key"
+                    class="scope-chip" type="button"
+                    :aria-pressed="option.key === currentScope"
+                    @click="setScope(option.key)"
+                  >
+                    <img
+                      v-if="option.product && strongholdIcon(option.product)" :src="strongholdIcon(option.product)"
+                      width="18" height="18" alt="" aria-hidden="true" decoding="async"
+                      @error="failedStrongholdIcons.add(option.product)"
+                    >
+                    {{ option.label }}
+                  </button>
+                </div>
+
+                <div class="planner-result" aria-live="polite">
+                  <!-- 全部满级 -->
+                  <div v-if="!queue.length" class="planner-empty">
+                    <span class="max-level-badge">满级</span>
+                    <div>
+                      <strong>{{ currentScope === ALL_SCOPE ? '在建建筑已全部满级' : `${currentScope}建筑已全部满级` }}</strong>
+                      <p class="section-note">升级材料可以留给尚未建造的据点。</p>
+                    </div>
+                  </div>
+
+                  <template v-else>
+                    <div class="result-heading">
+                      <h3>推荐升级顺序</h3>
+                      <small>{{ scopeRule }}</small>
+                    </div>
+                    <ol class="plan-list">
+                      <li v-for="(row, index) in visibleQueue" :key="row.rowKey">
+                        <button
+                          class="plan-row" type="button" :data-row-key="row.rowKey"
+                          :class="{ 'is-active-city': row.entry.city === city }"
+                          :aria-label="rowLabel(row, index)" @click="goToPlanRow(row)"
+                        >
+                          <span class="plan-rank" :class="{ 'is-first': index === 0 }" aria-hidden="true">{{ index + 1 }}</span>
+                          <img
+                            v-if="strongholdIcon(row.entry.product)" class="product-icon" :src="strongholdIcon(row.entry.product)"
+                            width="32" height="32" alt="" aria-hidden="true" decoding="async"
+                            @error="failedStrongholdIcons.add(row.entry.product)"
+                          >
+                          <span v-else class="seal" :data-seal="row.entry.name[0]" aria-hidden="true">{{ row.entry.name[0] }}</span>
+                          <span class="plan-main">
+                            <span class="plan-title">
+                              <strong>{{ row.entry.city.name }}</strong>
+                              <span>· {{ row.entry.name }}</span>
+                              <b class="plan-levels">{{ row.from }} → {{ row.to }} 级</b>
+                              <span v-if="row.tags.length" class="plan-tags">
+                                <span v-for="tag in row.tags" :key="tag.kind" class="plan-tag" :data-kind="tag.kind">{{ tag.text }}</span>
+                              </span>
+                            </span>
+                            <span class="plan-meta">
+                              <span class="gain-increase">+{{ formatHourlyRate(row.rateGain, row.entry.unit) }}</span>
+                              <span>{{ row.entry.product }}/时</span>
+                              <span class="plan-costs">
+                                <span class="cost-pill">
+                                  <img v-if="strongholdIcon('乌木')" :src="strongholdIcon('乌木')" width="15" height="15" alt="" aria-hidden="true" @error="failedStrongholdIcons.add('乌木')">
+                                  {{ row.wood }}
+                                </span>
+                                <span class="cost-pill">
+                                  <img v-if="strongholdIcon(row.entry.material)" :src="strongholdIcon(row.entry.material)" width="15" height="15" alt="" aria-hidden="true" @error="failedStrongholdIcons.add(row.entry.material)">
+                                  {{ row.material }}
+                                </span>
+                              </span>
+                            </span>
+                          </span>
+                          <span class="plan-aside" aria-hidden="true">
+                            <strong class="plan-roi">+{{ roiValue(row) }}{{ currentScope === ALL_SCOPE ? '' : '/时' }}</strong><small class="plan-roi-unit">/5乌木</small>
+                          </span>
+                        </button>
+                      </li>
+                    </ol>
+                    <button
+                      v-if="queue.length > queuePreview"
+                      class="planner-more" type="button"
+                      :aria-expanded="showAllSteps" @click="showAllSteps = !showAllSteps"
+                    >
+                      {{ showAllSteps ? '只看前 5 步' : `显示全部 ${queue.length} 步` }}
+                    </button>
+                  </template>
+
+                  <p v-if="unbuiltHint" class="unbuilt-hint">
+                    还有 {{ unbuiltHint.cities.length }} 座据点未建：
+                    <template v-for="(item, index) in unbuiltHint.cities" :key="item.name">
+                      <button class="text-link" type="button" @click="goToCity(item)">{{ item.name }}</button>{{ index < unbuiltHint.cities.length - 1 ? '、' : '' }}
+                    </template>
+                    。初建只需乌木 {{ buildCost[0] }}、对应材料 {{ buildCost[1] }}，{{ unbuiltHint.beatsAll ? '比上面任何一步都划算' : '也值得考虑' }}；规划不含未建据点。
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="city-picker" role="group" aria-label="选择据点">
@@ -57,7 +172,8 @@
                 <strong>{{ item.name }}</strong>
                 <span v-if="building" class="city-level">
                   <span class="city-level-text" :class="{ 'max-level-badge': building.level === maxLevel }">
-                    {{ building.level === maxLevel ? '满级' : `${building.level} 级` }}
+                    <template v-if="building.level === maxLevel">满级</template>
+                    <template v-else>{{ building.level }}<span v-if="planTargets.get(item.name)" class="card-plan-target">→{{ planTargets.get(item.name) }}</span> 级</template>
                   </span>
                   <img
                     v-if="strongholdIcon(building.product)" class="product-icon" :src="strongholdIcon(building.product)"
@@ -100,7 +216,7 @@
           </div>
         </section>
 
-        <section class="stronghold-detail stronghold-section" aria-labelledby="stronghold-city">
+        <section id="stronghold-detail" class="stronghold-detail stronghold-section" tabindex="-1" aria-labelledby="stronghold-city">
           <div class="detail-heading">
             <div>
               <h2 id="stronghold-city">{{ city.name }}据点</h2>
@@ -246,10 +362,19 @@
                     </span>
                   </div>
                   <p class="section-note upgrade-remaining">升满还需 {{ materialText(selectedBuilding, selectedBuilding.remainingCost) }}</p>
+                  <div v-if="selectedPlan || (plannerOpen && lastRowKey)" class="detail-plan-note">
+                    <p v-if="selectedPlan">
+                      升级规划建议升到 <b>{{ selectedPlan.to }} 级</b>
+                      <template v-if="selectedPlan.to - selectedBuilding.level > 1">，共需乌木 {{ selectedPlan.wood }}、{{ selectedBuilding.material }} {{ selectedPlan.material }}</template>
+                      <span v-for="tag in selectedPlan.tags" :key="tag.kind" class="plan-tag" :data-kind="tag.kind">{{ tag.text }}</span>
+                    </p>
+                    <button v-if="lastRowKey" class="text-link" type="button" @click="backToPlan">回到规划</button>
+                  </div>
                 </template>
                 <div v-else class="max-level">
                   <h3 id="stronghold-upgrade">已满级</h3>
                   <p class="section-note">这座建筑已经升到 {{ maxLevel }} 级</p>
+                  <button v-if="plannerOpen && lastRowKey" class="text-link" type="button" @click="backToPlan">回到规划</button>
                 </div>
               </section>
             </div>
@@ -343,7 +468,7 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import { useStrongholdRecord } from '../../composables/useStrongholdRecord.js'
@@ -351,11 +476,13 @@ import { auth } from '../../store/auth.js'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
 import { buildings, buildCost, cities } from '../../data/stronghold.js'
+import {
+  ALL_SCOPE, activeEntries, buildSlope, cityBuildingNames, describeMove, levelOf,
+  maxLevel, productionOrder, productionRate, scopeOptions, upgradeQueue,
+} from '../../data/strongholdPlanner.js'
 
-const maxLevel = 10
 const levelSteps = Array.from({ length: maxLevel + 1 }, (_, level) => level)
 const tierRanges = ['1–3', '4–6', '7–10']
-const productionOrder = ['商行', '书馆', '歌楼', '驿馆', '织户']
 const numberFormat = new Intl.NumberFormat('zh-CN', { useGrouping: false })
 const rewardIcons = new Map(ITEM_CATALOG.map(({ id, name }) => [name, `${import.meta.env.BASE_URL}inventory-icons/items/${id}.webp`]))
 const failedRewardIcons = ref(new Set())
@@ -375,6 +502,25 @@ const strongholdIconFiles = {
 const failedStrongholdIcons = ref(new Set())
 const city = shallowRef(cities[1])
 const { accounts, account, accountsLoading, accountError, record, ready, status, retryable, retry, localFailed, update } = useStrongholdRecord()
+const queuePreview = 5
+const plannerOpenKey = 'yuanhub:stronghold:plannerOpen'
+const plannerOpen = ref(false)
+try {
+  plannerOpen.value = localStorage.getItem(plannerOpenKey) === 'true'
+} catch {
+  // 浏览器限制本机存储时仍可展开。
+}
+watch(plannerOpen, value => {
+  try {
+    localStorage.setItem(plannerOpenKey, String(value))
+  } catch {
+    // 当前页面仍保留开合状态。
+  }
+})
+const scope = ref(ALL_SCOPE)
+const showAllSteps = ref(false)
+const lastRowKey = ref('')
+
 const switchNotice = ref('')
 let switchNoticeTimer
 
@@ -385,15 +531,9 @@ function strongholdIcon(name) {
     : undefined
 }
 
-function cityBuildingNames(item) {
-  return item.buildingOrder ?? ['商行', '书馆', item.specialty]
-}
-
 function buildingLevel(item, name) {
   if (!ready.value) return null
-  const stored = record.value.levels[item.name]?.[name]
-  if (Number.isInteger(stored) && stored >= 1 && stored <= maxLevel) return stored
-  return record.value.active[item.name] === name ? 1 : 0
+  return levelOf(record.value, item, name)
 }
 
 function levelLabel(level) {
@@ -444,9 +584,10 @@ const activeBuilding = computed(() => cityOverview.value.find(item => item.city 
 const viewedBuilding = ref(null)
 const selectedBuildingName = computed(() => activeBuilding.value?.name ?? viewedBuilding.value ?? '商行')
 const buildingSelectionHint = computed(() => activeBuilding.value ? '点击改建为此' : '点击设为当前建筑')
-watch([() => auth.userInfo?.id, () => account.value?.id], () => {
+watch([() => auth.isLoggedIn, () => auth.userInfo?.id, () => account.value?.id], () => {
   viewedBuilding.value = null
   clearSwitchNotice()
+  setScope(ALL_SCOPE)
 }, { flush: 'sync' })
 onUnmounted(() => clearTimeout(switchNoticeTimer))
 const selectedBuilding = computed(() => {
@@ -480,6 +621,7 @@ const sameRewards = computed(() => {
 
 function selectCity(item) {
   city.value = item
+  lastRowKey.value = ''
   viewedBuilding.value = null
   clearSwitchNotice()
 }
@@ -504,7 +646,9 @@ function cityOptionLabel(item, building, otherBuildings) {
   if (!ready.value) return `${name}，建筑：${otherBuildingsLabel}`
   if (!building) return `${name}，未建，无产出，${otherStatus}`
   const levelStatus = building.level === maxLevel ? `${building.level} 级（满级）` : `${building.level} 级`
-  return `${name}，当前建筑 ${building.name} ${levelStatus}，产出 ${building.product} ${building.rateText}${building.unit}/时，${otherStatus}`
+  const target = planTargets.value.get(item.name)
+  const planStatus = target ? `，升级规划建议升到 ${target} 级` : ''
+  return `${name}，当前建筑 ${building.name} ${levelStatus}${planStatus}，产出 ${building.product} ${building.rateText}${building.unit}/时，${otherStatus}`
 }
 
 function saveBuildingLevel(cityName, buildingName, level) {
@@ -544,10 +688,6 @@ function setActiveBuilding(name) {
   showSwitchNotice(`已切换当前建筑：${name}`)
 }
 
-function productionRate(row) {
-  return row ? row.yieldAmount * 3600 / row.secondsPerYield : 0
-}
-
 function formatHourlyRate(rate, unit) {
   return unit === '枚' ? numberFormat.format(Math.round(rate)) : rate.toFixed(1)
 }
@@ -566,6 +706,104 @@ function hourlyIncrease({ row, nextRow, unit }) {
 
 function materialText(building, [wood, material]) {
   return `乌木 ×${wood} · ${building.material} ×${material}`
+}
+
+// ---------- 升级规划 ----------
+const entries = computed(() => ready.value ? activeEntries(record.value) : [])
+const scopes = computed(() => [{ key: ALL_SCOPE, label: '全部在建' }, ...scopeOptions(entries.value)])
+watch(scopes, options => {
+  if (scope.value !== ALL_SCOPE && !options.some(option => option.key === scope.value)) setScope(ALL_SCOPE)
+}, { flush: 'sync' })
+const currentScope = scope
+const queue = computed(() => upgradeQueue(entries.value, currentScope.value))
+const visibleQueue = computed(() => showAllSteps.value ? queue.value : queue.value.slice(0, queuePreview))
+
+const scopeRule = computed(() => currentScope.value === ALL_SCOPE
+  ? '按每 5 乌木换回的满级产能占比排序（商行 1 级起步高、升级涨幅缓）'
+  : `按每 5 乌木换回的${currentScope.value}增量排序`)
+
+const bandSummary = computed(() => {
+  const first = queue.value[0]
+  if (!first) return currentScope.value === ALL_SCOPE ? '在建建筑已全部满级' : `${currentScope.value}建筑已全部满级`
+  return `下一步最划算：${first.entry.city.name} · ${first.entry.name} ${first.from}→${first.to} 级`
+})
+
+// 卡片标出推荐顺序的前 3 步。
+const planTargets = computed(() => {
+  const targets = new Map()
+  if (!plannerOpen.value) return targets
+  for (const row of queue.value.slice(0, 3)) targets.set(row.entry.key, Math.max(row.to, targets.get(row.entry.key) ?? 0))
+  return targets
+})
+
+const selectedPlan = computed(() => {
+  if (!plannerOpen.value || !activeBuilding.value || selectedBuildingName.value !== activeBuilding.value.name) return null
+  const origin = visibleQueue.value.find(row => row.rowKey === lastRowKey.value)
+  const to = origin?.entry.key === city.value.name ? origin.to : planTargets.value.get(city.value.name)
+  const entry = entries.value.find(item => item.key === city.value.name)
+  if (!to || !entry) return null
+  return { to, ...describeMove(entry, entry.level, to) }
+})
+
+const unbuiltHint = computed(() => {
+  if (!entries.value.length) return null
+  const list = cities.filter(item => {
+    if (record.value.active[item.name] || buildSlope(item, currentScope.value) === null) return false
+    return !cityBuildingNames(item).some(name =>
+      (currentScope.value === ALL_SCOPE || buildings[name].product === currentScope.value)
+      && levelOf(record.value, item, name) > 0,
+    )
+  })
+  if (!list.length) return null
+  const best = queue.value[0]?.slope ?? 0
+  return { cities: list, beatsAll: list.every(item => buildSlope(item, currentScope.value) > best) }
+})
+
+function roiValue(row) {
+  if (currentScope.value === ALL_SCOPE) {
+    const pct = row.slope * 5 * 100
+    return `${pct.toFixed(pct >= 1 ? 1 : 2)}%`
+  }
+  const per5 = row.rateGain / row.wood * 5
+  if (row.entry.unit !== '枚') return per5.toFixed(2)
+  const rounded = Math.round(per5)
+  return Math.abs(per5 - rounded) < 0.05 ? numberFormat.format(rounded) : per5.toFixed(1)
+}
+
+function rowLabel(row, index) {
+  const tags = row.tags.map(tag => tag.text).join('，')
+  const roi = roiValue(row)
+  const roiLabel = currentScope.value === ALL_SCOPE
+    ? `每 5 乌木推进 ${roi} 满级产能`
+    : `每 5 乌木多产 ${roi} ${row.entry.unit}${row.entry.product}每小时`
+  return `第 ${index + 1} 步，${row.entry.city.name}${row.entry.name}从 ${row.from} 级升到 ${row.to} 级，每小时多产 ${formatHourlyRate(row.rateGain, row.entry.unit)}${row.entry.product}，需乌木 ${row.wood}、${row.entry.material} ${row.material}，${roiLabel}${tags ? `，${tags}` : ''}。查看该据点`
+}
+
+function setScope(key) {
+  scope.value = key
+  showAllSteps.value = false
+  lastRowKey.value = ''
+}
+
+function goToCity(item) {
+  selectCity(item)
+  nextTick(() => {
+    const detail = document.getElementById('stronghold-detail')
+    detail?.focus({ preventScroll: true })
+    detail?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
+
+function goToPlanRow(row) {
+  goToCity(row.entry.city)
+  lastRowKey.value = row.rowKey
+}
+
+function backToPlan() {
+  const row = document.querySelector(`[data-row-key="${CSS.escape(lastRowKey.value)}"]`)
+  const target = row ?? document.querySelector('.planner-toggle')
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 </script>
 
@@ -1296,3 +1534,4 @@ function materialText(building, [wood, material]) {
 
 <style scoped src="./strongholdPageDesktop.css"></style>
 <style scoped src="./strongholdPageMobile.css"></style>
+<style scoped src="./strongholdPlanner.css"></style>
