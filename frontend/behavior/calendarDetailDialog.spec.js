@@ -20,7 +20,7 @@ it.each(['one', ''])('keeps todo editing within the visual viewport for selectio
   const context = {
     permitted: ref(true), account: ref({ id: 'a', game: '如鸢' }), key: ref('owner:a'), epoch: ref(0), now: ref(Date.parse('2026-10-15T04:00:00Z')),
     byId: ref({ one: { event_id: 'one', subscribed: true, version: 0, checklist: [{ id: 'todo', title: '已有待办', completed: false }] } }),
-    dirty: ref(false), loading: ref(false), error: ref(''), setDirty: vi.fn((eventId, value) => { context.dirty.value = value }), progress: vi.fn(), complete: vi.fn(), subscribe: vi.fn(),
+    dirty: ref(false), loading: ref(false), error: ref(''), setBusy: vi.fn(), remoteRevision: () => 0, setDirty: vi.fn((eventId, value) => { context.dirty.value = value }), progress: vi.fn(), complete: vi.fn(), subscribe: vi.fn(),
   }
   const wrapper = mount(Detail, { props: { ...props, selection: { date, id }, canCreate: true }, attachTo: document.body, global: { provide: { [CALENDAR_SUBSCRIPTIONS]: context } } })
   await flushPromises()

@@ -41,6 +41,7 @@ import com.lhs.share.hub.repository.entity.discByName
 import com.lhs.share.hub.repository.entity.normalized
 import com.lhs.share.hub.repository.entity.oddityNumberNode
 import com.lhs.share.hub.repository.entity.withCatalogDiscNames
+import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.star.StarStateService
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -63,6 +64,7 @@ class OperatorService(
     private val transactionTemplate: TransactionTemplate,
     private val correctionRepository: OperatorCorrectionRecordRepository,
     private val starStateService: StarStateService,
+    private val accountEvents: AccountEventService? = null,
 ) {
     fun import(userId: String, request: OperatorImportRequest): OperatorImportResult = importInternal(userId, null, request)
 
@@ -107,16 +109,18 @@ class OperatorService(
         val duplicates = ordered.size - prepared.size
         var accepted = 0
         var superseded = 0
+        val changedAccounts = mutableSetOf<String>()
         transactionTemplate.executeWithoutResult {
             prepared.forEach { item ->
                 val effect = applyRecord(userId, item)
                 recordRepository.save(item.toEntity(userId, request.producer, effect))
                 accepted++
-                if (effect == SUPERSEDED) superseded++
+                if (effect == SUPERSEDED) superseded++ else changedAccounts += item.record.accountId
             }
             prepared.map { it.record.accountId }.distinct().forEach { accountId ->
                 starStateService.pruneForOperatorCurrentChange(userId, accountId)
             }
+            changedAccounts.forEach { publishCurrentChange(userId, it) }
         }
         return OperatorImportResult(accepted, duplicates, superseded, warnings)
     }
@@ -460,9 +464,11 @@ class OperatorService(
             if (catalogService.getOperator(operatorId) != null) {
                 throw apiError(HttpStatus.CONFLICT, "operator_still_in_catalog", "Operator is still in the public catalog")
             }
+            var changed = false
             // 同时清理旧 universal / * 文档，避免当前版本删除后又从通用养成中继承。
             currentRepository.findByUserIdAndAccountIdOrderByUpdatedAtDesc(userId, accountId).forEach { current ->
                 val entry = current.entries[operatorId] ?: return@forEach
+                changed = true
                 val now = Instant.now()
                 currentRepository.save(current.copy(entries = current.entries - operatorId, updatedAt = now))
                 correctionRepository.save(
@@ -483,6 +489,7 @@ class OperatorService(
                     ),
                 )
             }
+            if (changed) publishCurrentChange(userId, accountId)
         }
     }
 
@@ -1355,7 +1362,12 @@ class OperatorService(
                 event.correction?.let(::applyCorrectionReplay)
             }
             starStateService.pruneForOperatorCurrentChange(userId, accountId)
+            publishCurrentChange(userId, accountId)
         }
+    }
+
+    private fun publishCurrentChange(userId: String, accountId: String) {
+        accountEvents?.publishChange(userId, accountId, "operator_current_changed")
     }
 
     private fun applyCorrectionReplay(correction: OperatorCorrectionRecord) {

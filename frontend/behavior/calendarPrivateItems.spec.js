@@ -85,7 +85,7 @@ it('selected date creation saves without navigation; single time persists and pu
   expect(document.activeElement).toBe(document.querySelector('#private-item-title-input'))
   await field('title', '  领取奖励  '); await field('time', '23:59'); await field('note', '纯文本\n说明')
   await save()
-  expect(createCalendarPrivateItem).toHaveBeenCalledWith({ account_id: 'a', title: '领取奖励', start_date: '2026-10-15', end_date: '2026-10-15', time: '23:59', note: '纯文本\n说明', recurrence: 'NONE', reminder_on: 'START', reminder_days_before: 0 }, 'owner')
+  expect(createCalendarPrivateItem).toHaveBeenCalledWith({ account_id: 'a', title: '领取奖励', start_date: '2026-10-15', end_date: '2026-10-15', time: '23:59', note: '纯文本\n说明', recurrence: 'NONE', reminder_on: 'START', reminder_days_before: 0 }, 'owner', expect.any(Object))
   expect(editor()).toBeNull()
   expect(wrapper.text()).toContain('领取奖励')
   expect(wrapper.text()).toContain('23:59（上海时间）')
@@ -219,7 +219,7 @@ it('save is single flight; failed delete keeps contents and cancel sends no dele
   await button('重试').trigger('click'); await flushPromises()
   rows = [raw()]; await vi.advanceTimersByTimeAsync(1100); await routerRefresh()
   await button('删除事项').trigger('click'); await flushPromises()
-  expect(deleteCalendarPrivateItem).toHaveBeenCalledWith(raw().id, 'a', 0, 'owner', undefined)
+  expect(deleteCalendarPrivateItem).toHaveBeenCalledWith(raw().id, 'a', 0, 'owner', undefined, expect.any(Object))
   expect(wrapper.text()).toContain('私人事项已删除')
 })
 async function routerRefresh() { document.dispatchEvent(new Event('visibilitychange')); await flushPromises() }
@@ -415,7 +415,7 @@ it('monthly instance deletion persists the occurrence date and series deletion r
   await render()
   dialog.choose.mockResolvedValueOnce({ value: 'occurrence' })
   await button('删除事项').trigger('click'); await flushPromises()
-  expect(deleteCalendarPrivateItem).toHaveBeenCalledWith(rows[0]?.id || raw().id, 'a', 0, 'owner', '2026-10-15')
+  expect(deleteCalendarPrivateItem).toHaveBeenCalledWith(rows[0]?.id || raw().id, 'a', 0, 'owner', '2026-10-15', expect.any(Object))
   expect(dialog.confirm).not.toHaveBeenCalled()
 })
 
@@ -441,7 +441,7 @@ it('deleting a whole monthly series waits for explicit confirmation and sends no
   expect(deleteCalendarPrivateItem).not.toHaveBeenCalled()
   expect(dialog.confirm.mock.lastCall[0].message).toContain('所有月份')
   await button('删除事项').trigger('click'); await flushPromises()
-  expect(deleteCalendarPrivateItem).toHaveBeenCalledWith(raw().id, 'a', 0, 'owner', undefined)
+  expect(deleteCalendarPrivateItem).toHaveBeenCalledWith(raw().id, 'a', 0, 'owner', undefined, expect.any(Object))
 })
 
 it('saved public game preference never overrides the current private account game', async () => {

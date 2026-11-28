@@ -62,7 +62,7 @@ it('按后端每页上限分页查找已有记录，禁用该项目但可录其�
   api.listRecords.mockImplementation(async ({ from, cursor, limit }) => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit must be between 1 and 100')
     return cursor
-      ? { items: [{ record_id: dailyRewardRecordId('daily-zhuyu', from) }], next_cursor: null }
+      ? { items: [{ record_id: dailyRewardRecordId('daily-zhuyu', from), effective_at: from }], next_cursor: null }
       : { items: Array.from({ length: 100 }, (_, i) => ({ record_id: `other-record-${i}` })), next_cursor: 'page-2' }
   })
   const wrapper = create(); await open(wrapper)
@@ -77,7 +77,7 @@ it('跨设备冲突刷新状态，保留尚未记录项目供再次提交', asyn
   const wrapper = create(); await open(wrapper)
   await click('每日茱萸'); await click('密探日常'); await purpose('income')
   api.importInventory.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }))
-  api.listRecords.mockImplementation(async ({ from }) => ({ items: [{ record_id: dailyRewardRecordId('daily-zhuyu', from) }], next_cursor: null }))
+  api.listRecords.mockImplementation(async ({ from }) => ({ items: [{ record_id: dailyRewardRecordId('daily-zhuyu', from), effective_at: from }], next_cursor: null }))
   await click('一键记录')
   expect(button('每日茱萸').disabled).toBe(true)
   expect(button('密探日常').getAttribute('aria-pressed')).toBe('true')
@@ -108,7 +108,7 @@ it('账号A迟到的已录状态不能覆盖账号B，清空账号关闭弹窗',
   api.listRecords.mockImplementationOnce(() => pending.promise)
   const wrapper = create(); await open(wrapper)
   await wrapper.setProps({ accountId: 'acc-B' }); await open(wrapper)
-  pending.resolve({ items: [{ record_id: dailyRewardRecordId('daily-zhuyu', new Date().toISOString()) }], next_cursor: null })
+  pending.resolve({ items: [{ record_id: dailyRewardRecordId('daily-zhuyu', new Date().toISOString()), effective_at: new Date().toISOString() }], next_cursor: null })
   await flushPromises()
   expect(button('每日茱萸').disabled).toBe(false)
   await click('每日茱萸'); await purpose('income'); await click('一键记录')

@@ -5,6 +5,7 @@ import com.lhs.share.hub.controller.inventory.response.MailboxReserveResponse
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.MailboxReserve
 import com.lhs.share.hub.repository.entity.WhiteCoinMail
+import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.account.SubAccountService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpStatus
@@ -21,6 +22,7 @@ class MailboxReserveService(
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
     private val accrual: MailboxAccrualService? = null,
+    private val events: AccountEventService? = null,
 ) {
     fun get(userId: String, accountId: String): MailboxReserveResponse = history.current(userId, accountId)
 
@@ -87,7 +89,9 @@ class MailboxReserveService(
                 val account = repository.replaceMailboxReserve(userId, accountId, previous.version, reserve) ?: conflict()
                 accrual?.reduce(userId, accountId, previous, reserve, "adjusted")
                 history.record(userId, accountId, previous, reserve, if (previous.updatedAt == null) "baseline" else "adjustment")
-                MailboxReserveResponse.of(accountId, accrual?.settle(userId, accountId) ?: checkNotNull(account.mailboxReserve))
+                val saved = accrual?.settle(userId, accountId) ?: checkNotNull(account.mailboxReserve)
+                events?.publishChange(userId, accountId, "mailbox_changed", mapOf("version" to saved.version))
+                MailboxReserveResponse.of(accountId, saved)
             },
         )
     }

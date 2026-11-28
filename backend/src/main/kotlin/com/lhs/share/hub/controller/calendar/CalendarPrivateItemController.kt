@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -39,11 +40,18 @@ class CalendarPrivateItemController(
     fun get(@PathVariable id: String, @RequestParam(name = "account_id") accountId: String) = success(service.get(actor(), accountId, id))
 
     @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun create(@RequestBody body: JsonNode) = success(service.create(actor(), CalendarPrivateItemRequestDecoder.decode(body, false)))
+    fun create(
+        @RequestBody body: JsonNode,
+        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
+    ) = success(service.create(actor(), CalendarPrivateItemRequestDecoder.decode(body, false), origin))
 
     @PutMapping("/{id}", consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun update(@PathVariable id: String, @RequestBody body: JsonNode) =
-        success(service.update(actor(), id, CalendarPrivateItemRequestDecoder.decode(body, true)))
+    fun update(
+        @PathVariable id: String,
+        @RequestBody body: JsonNode,
+        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
+    ) =
+        success(service.update(actor(), id, CalendarPrivateItemRequestDecoder.decode(body, true), origin))
 
     @DeleteMapping("/{id}")
     fun delete(
@@ -55,7 +63,8 @@ class CalendarPrivateItemController(
             required = false,
         ) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) occurrenceDate: LocalDate? =
             null,
-    ) = success(service.delete(actor(), accountId, id, expectedVersion, occurrenceDate))
+        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
+    ) = success(service.delete(actor(), accountId, id, expectedVersion, occurrenceDate, origin))
 
     private fun actor(): String = helper.requireUserId()
 }

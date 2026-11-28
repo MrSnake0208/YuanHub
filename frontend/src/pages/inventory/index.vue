@@ -1086,6 +1086,7 @@
               :records="acquiredAllRecords"
               :load-mailbox="loadMailboxReport"
               :context-key="stockContext"
+              :mailbox-revision="mailboxReportRevision"
               :from="resourceReportRange.from"
               :to="resourceReportRange.to"
               :error="acquiredError || acquiredRecordsError"
@@ -1131,11 +1132,12 @@
               >
             </div>
             <div
-              v-else-if="acquiredError && !periodHasData"
+              v-else-if="baseReportError && !periodHasData"
               class="state err"
               role="alert"
             >
-              {{ acquiredError }}
+              {{ baseReportError }}
+              <button type="button" class="act-btn" @click="loadAcquired">重试读取</button>
             </div>
             <div v-else-if="!periodHasData" class="state acquired-empty">
               <strong>这段时间没有奖励获得记录</strong>
@@ -1227,6 +1229,7 @@
                 <p v-else-if="acquiredAgentHistoryTruncated">
                   密探历史流水超过 5,000 条，未查到的密探不会被判定为从未获得。
                 </p>
+                <button v-if="baseReportError" type="button" class="act-btn" @click="loadAcquired">重试读取</button>
                 <p v-if="!acquiredTotalsMatch">
                   明细与汇总存在差异，排行以汇总统计为准。
                 </p>
@@ -1695,6 +1698,7 @@ import { OPERATOR_RARITY_LABELS } from "../../utils/operatorFilters.js";
 import { auth } from "../../store/auth.js";
 import { dialog } from "../../utils/dialog.js";
 import {
+  hasLiveAccountEvents,
   setInventoryToastFavoriteAgentIds,
   subscribeAccountEvents,
 } from "../../store/accountEvents.js";
@@ -1834,6 +1838,10 @@ const loading = ref(false);
 const error = ref("");
 let accountEventRefreshTimer = null;
 let inventoryEventRefreshPending = false;
+let inventoryReportRefreshPending = false;
+let mailboxRefreshPending = false;
+let lastInventoryResume = 0;
+const mailboxReportRevision = ref(0);
 let unsubscribeAccountEvents = null;
 const catalog = ref({ entities: [] });
 const catalogLoading = ref(false);
@@ -1867,8 +1875,11 @@ const acquiredRecordProgress = ref({ pages: 0, records: 0 });
 const acquiredTotalsObject = ref({});
 const acquiredTotalsByType = ref({ item: {}, agent: {} });
 const acquiredTotalsErrors = ref({ item: "", agent: "" });
+const baseReportError = computed(() => acquiredError.value || acquiredRecordsError.value ||
+  acquiredTotalsErrors.value.item || acquiredTotalsErrors.value.agent || acquiredAgentHistoryError.value);
 const appliedAcquiredKey = ref("");
 let acquiredStale = false;
+const reportsByBook = new Map();
 const selectedEntityId = ref("");
 const selectedDay = ref("");
 const rangePresets = [
@@ -2084,16 +2095,12 @@ function loadMailboxReport(from, to) {
 }
 function onMailboxSaved(targetAccountId) {
   if (targetAccountId !== accountId.value) return;
-  invalidateAcquiredData();
-  if (activeTab.value === "acquired") loadAcquired();
+  scheduleInventoryEventRefresh(true);
 }
 
 function onRewardImported(targetAccountId) {
   if (targetAccountId !== accountId.value) return;
-  reloadCurrent();
-  invalidateAcquiredData();
-  loadRecords(true);
-  if (activeTab.value === "acquired") loadAcquired();
+  void refreshAfterInventoryImport();
 }
 
 async function focusResourceRange() {
@@ -2130,18 +2137,22 @@ async function setTab(t) {
     cancelStockEdit();
   }
   if (inventoryDisposed || seq !== inventoryContextSeq) return;
+  if (activeTab.value === "acquired" && t !== "acquired" && acquiredRequestKey) invalidateAcquiredData();
   activeTab.value = t;
   if (t === "manifest") {
     if (entityType.value === "agent") {
       if (!editingStock.value) void loadAgentCatalog();
       void loadAgentFavorites();
     }
-    if (currentLoadedContext.value !== stockContext.value && !loading.value) await reloadCurrent();
+    if (inventoryEventRefreshPending && !editingStock.value) {
+      inventoryEventRefreshPending = false;
+      await reloadCurrent(true, true, true);
+    } else if (currentLoadedContext.value !== stockContext.value && !loading.value) await reloadCurrent();
   }
   if (!inventoryPageReady) return;
   if (t === "acquired" && (acquiredStale || appliedAcquiredKey.value !== currentAcquiredKey.value))
     loadAcquired();
-  if (t === "records") loadRecords(true);
+  if (t === "records") loadRecords(true, true);
 }
 function setEntityType(t) {
   if (editingStock.value) return;
@@ -2184,7 +2195,7 @@ async function loadAgentFavorites(force) {
     return;
   }
   const targetAccount = accountId.value;
-  if (!force && favoriteLoadedAccount.value === targetAccount) return;
+  if (!force && (favoriteLoading.value || favoriteLoadedAccount.value === targetAccount)) return;
   const seq = ++favoriteLoadSeq;
   favoriteLoading.value = true;
   favoriteError.value = "";
@@ -2254,13 +2265,15 @@ async function toggleAgentFavorite(entry) {
 }
 
 function invalidateAcquiredData() {
+  reportsByBook.clear();
   acquiredSeq += 1;
+  acquiredRequestKey = "";
   acquiredStale = true;
   acquiredLoading.value = false;
 }
 
 function resetAcquiredData() {
-  acquiredSeq += 1;
+  invalidateAcquiredData();
   acquiredStale = false;
   acquiredEntries.value = [];
   acquiredRecords.value = [];
@@ -2850,7 +2863,10 @@ const stockEditDirty = computed(function () {
 });
 const confirmStockDiscard = useUnsavedChanges(stockEditDirty, "库存草稿");
 const currentAcquiredKey = computed(function () {
-  return [accountId.value, rangeFrom.value, rangeTo.value].join("|");
+  return JSON.stringify([auth.userInfo?.id, accountId.value, reportBook.value, rangeFrom.value, rangeTo.value]);
+});
+watch(reportBook, () => {
+  if (activeTab.value === "acquired" && inventoryPageReady) void loadAcquired(true);
 });
 const acquiredQueryDirty = computed(function () {
   return (
@@ -3355,8 +3371,11 @@ function cancelStockEdit() {
   stockEditScopeName.value = "";
   stockEditError.value = "";
   restoreAgentControlsAfterEdit();
-  if (refreshUnconfirmedStock) reloadCurrent(false, false, true);
-  if (inventoryEventRefreshPending) scheduleInventoryEventRefresh();
+  if (refreshUnconfirmedStock) {
+    inventoryEventRefreshPending = false;
+    reloadCurrent(false, false, true);
+  }
+  if (inventoryEventRefreshPending && !refreshUnconfirmedStock) flushInventoryRefreshSoon();
 }
 
 function manualSnapshotTime() {
@@ -3429,7 +3448,8 @@ async function saveStockEdit() {
     stockEditScopeIds.value = null;
     stockEditScopeName.value = "";
     inventoryEventRefreshPending = false;
-    await reloadCurrent();
+    invalidateAcquiredData();
+    await reloadCurrent(false, false, true);
   } catch (err) {
     if (isCurrent()) {
       if ([400, 401, 403, 404, 409, 422].includes(err?.status)) pendingStockDocument.value = null;
@@ -3471,7 +3491,7 @@ async function reloadCurrent(quiet, preserveContent, fresh = false) {
       accountId: accountId.value,
       entityType: entityType.value,
     }, { fresh, onRevalidated: () => {
-      if (!inventoryDisposed && seq === currentLoadSeq && context === stockContext.value) scheduleInventoryEventRefresh();
+      if (!inventoryDisposed && seq === currentLoadSeq && context === stockContext.value) queueInventoryRefresh();
     } });
     if (inventoryDisposed || seq !== currentLoadSeq || context !== stockContext.value) return;
     if (!Array.isArray(data) && (!data || typeof data !== "object"))
@@ -3517,40 +3537,74 @@ async function reloadCurrent(quiet, preserveContent, fresh = false) {
   }
 }
 
-function scheduleInventoryEventRefresh() {
-  if (editingStock.value) {
+function queueInventoryRefresh() {
+  inventoryEventRefreshPending = true;
+  flushInventoryRefreshSoon();
+}
+
+function scheduleInventoryEventRefresh(mailboxOnly = false) {
+  if (mailboxOnly) {
+    mailboxRefreshPending = true;
+  } else {
+    invalidateAcquiredData();
+    currentLoadSeq += 1;
+    loading.value = false;
+    recordsLoadSeq += 1;
+    recordsLoading.value = false;
+    inventoryReportRefreshPending = true;
     inventoryEventRefreshPending = true;
-    return;
   }
-  if (accountEventRefreshTimer != null) return;
-  inventoryEventRefreshPending = false;
+  flushInventoryRefreshSoon();
+}
+
+function flushInventoryRefreshSoon() {
+  if (accountEventRefreshTimer != null || document.visibilityState === "hidden") return;
   accountEventRefreshTimer = setTimeout(function () {
     accountEventRefreshTimer = null;
-    reloadCurrent(true, true);
-    invalidateAcquiredData();
-    if (activeTab.value === "acquired") loadAcquired();
+    if (document.visibilityState === "hidden") return;
+    if (inventoryReportRefreshPending) {
+      inventoryReportRefreshPending = false;
+      if (activeTab.value === "acquired") void loadAcquired();
+      if (activeTab.value === "records") void loadRecords(true, true);
+    }
+    if (mailboxRefreshPending) {
+      mailboxRefreshPending = false;
+      mailboxReportRevision.value += 1;
+    }
+    if (inventoryEventRefreshPending && activeTab.value === "manifest" && !editingStock.value) {
+      inventoryEventRefreshPending = false;
+      void reloadCurrent(true, true, true);
+    }
   }, 180);
 }
 
 function refreshUpgradeInventory() {
   scheduleInventoryEventRefresh();
-  if (activeTab.value === "records") loadRecords(true, true);
 }
 
 function handleInventoryAccountEvent(message) {
-  if (!message) return;
-  if (message.event === "account_stream_open") {
-    if (!message.data?.reconnected) return;
+  const data = message?.data || {};
+  const target = data.account_id || data.accountId;
+  if (!message || data.preview || !inventoryAccountReady.value || (target && target !== accountId.value)) return;
+  const event = message.event;
+  if (event === "mailbox_changed") scheduleInventoryEventRefresh(true);
+  if ((event === "account_stream_open" && data.reconnected) ||
+      (event === "inventory_import" && (data.accepted == null || data.accepted > 0)) ||
+      ["inventory_changed", "operator-upgrade", "operator-upgrade-undone", "operator_reset"].includes(event)) {
+    if (event === "account_stream_open") mailboxRefreshPending = true;
     scheduleInventoryEventRefresh();
+  }
+}
+
+function onInventoryVisible(event) {
+  if (document.visibilityState !== "visible" || (event.type === "pageshow" && !event.persisted) || !inventoryAccountReady.value) return;
+  const now = Date.now();
+  if (!event.persisted && now - lastInventoryResume < (hasLiveAccountEvents(accountId.value) ? 30_000 : 1_000)) {
+    if (inventoryReportRefreshPending || mailboxRefreshPending || inventoryEventRefreshPending) flushInventoryRefreshSoon();
     return;
   }
-  if (["operator-upgrade", "operator-upgrade-undone"].includes(message.event)) {
-    if (message.data?.account_id === accountId.value) refreshUpgradeInventory();
-    return;
-  }
-  if (message.event !== "inventory_import") return;
-  const data = message.data || {};
-  if (data.account_id && data.account_id !== accountId.value) return;
+  lastInventoryResume = now;
+  mailboxRefreshPending = true;
   scheduleInventoryEventRefresh();
 }
 
@@ -3632,7 +3686,7 @@ function fmtRecordClock(value) {
   }).format(date);
 }
 
-async function fetchAcquiredRecords(params, seq, trackProgress = true) {
+async function fetchAcquiredRecords(params, isCurrent, trackProgress = true) {
   const records = [];
   const seenCursors = new Set();
   let cursor = null;
@@ -3646,8 +3700,8 @@ async function fetchAcquiredRecords(params, seq, trackProgress = true) {
       to: params.to,
       cursor: cursor,
       limit: 100,
-    });
-    if (seq !== acquiredSeq)
+    }, { fresh: true });
+    if (!isCurrent())
       return { records: [], truncated: false, cancelled: true };
     const items = page && Array.isArray(page.items) ? page.items : [];
     records.push(...items);
@@ -3668,11 +3722,23 @@ async function fetchAcquiredRecords(params, seq, trackProgress = true) {
   return { records: records, truncated: truncated, cancelled: false };
 }
 
-async function loadAcquired() {
-  const seq = ++acquiredSeq;
+let acquiredRequestKey = "";
+async function loadAcquired(reuseBook = false) {
   const queryKey = currentAcquiredKey.value;
+  if (inventoryDisposed || activeTab.value !== "acquired" || acquiredRequestKey === queryKey) return;
+  const seq = ++acquiredSeq;
+  const isCurrent = () => seq === acquiredSeq && queryKey === currentAcquiredKey.value && activeTab.value === "acquired";
+  acquiredRequestKey = "";
+  acquiredLoading.value = false;
   const preserveContent = appliedAcquiredKey.value === queryKey;
   if (!preserveContent) {
+    appliedAcquiredKey.value = "";
+    acquiredEntries.value = [];
+    acquiredRecords.value = [];
+    acquiredAllRecords.value = [];
+    acquiredAgentHistoryRecords.value = [];
+    acquiredTotalsObject.value = {};
+    acquiredTotalsByType.value = { item: {}, agent: {} };
     acquiredError.value = "";
     acquiredRecordsError.value = "";
     acquiredRecordsTruncated.value = false;
@@ -3685,22 +3751,10 @@ async function loadAcquired() {
     acquiredSource.value = "all";
   }
   if (!auth.isLoggedIn) {
-    acquiredEntries.value = [];
-    acquiredRecords.value = [];
-    acquiredAllRecords.value = [];
-    acquiredAgentHistoryRecords.value = [];
-    acquiredTotalsObject.value = {};
-    acquiredTotalsByType.value = { item: {}, agent: {} };
     acquiredError.value = "登录后才能统计子账号的获得量";
     return;
   }
   if (!inventoryAccountReady.value) {
-    acquiredEntries.value = [];
-    acquiredRecords.value = [];
-    acquiredAllRecords.value = [];
-    acquiredAgentHistoryRecords.value = [];
-    acquiredTotalsObject.value = {};
-    acquiredTotalsByType.value = { item: {}, agent: {} };
     acquiredError.value = "请先创建并选择一个子账号";
     return;
   }
@@ -3713,32 +3767,42 @@ async function loadAcquired() {
     return;
   }
 
+  acquiredRequestKey = queryKey;
+  inventoryReportRefreshPending = false;
   acquiredLoading.value = !preserveContent;
-  if (!preserveContent) {
-    acquiredEntries.value = [];
-    acquiredRecords.value = [];
-    acquiredAllRecords.value = [];
-    acquiredAgentHistoryRecords.value = [];
-    acquiredTotalsObject.value = {};
-    acquiredTotalsByType.value = { item: {}, agent: {} };
-  }
-  const baseParams = { accountId: accountId.value, from: from, to: to };
-  const itemParams = Object.assign({}, baseParams, { entityType: "item" });
-  const agentParams = Object.assign({}, baseParams, { entityType: "agent" });
-  void loadAgentCatalog();
-  loadAgentFavorites();
+  const baseParams = { accountId: accountId.value, from, to };
+  const book = reportBook.value;
+  const saved = reportsByBook.get(book);
+  const cached = reuseBook === true && saved?.key === queryKey && Date.now() - saved.at < 30_000 &&
+    hasLiveAccountEvents(accountId.value) ? saved.result : null;
+  if (!cached) reportsByBook.delete(book);
   try {
-    const results = await Promise.allSettled([
-      getAcquired(itemParams),
-      getAcquired(agentParams),
-      fetchAcquiredRecords(baseParams, seq, !preserveContent),
-      fetchAcquiredRecords(
-        { accountId: accountId.value, entityType: "agent", to: to },
-        seq,
-        false,
-      ),
+    if (book === "resources") {
+      // A successful record refresh also reloads the version-checked mailbox view.
+      mailboxRefreshPending = false;
+      const result = cached || await fetchAcquiredRecords({ ...baseParams, entityType: "item" }, isCurrent, !preserveContent);
+      if (!isCurrent()) return;
+      if (!cached) reportsByBook.set(book, { key: queryKey, at: Date.now(), result });
+      acquiredAllRecords.value = result.records;
+      acquiredRecordsTruncated.value = result.truncated;
+      acquiredRecordsError.value = "";
+      acquiredError.value = "";
+      resourceReportRange.value = { from: localDate(fromDate), to: localDate(toDate) };
+      appliedAcquiredKey.value = queryKey;
+      acquiredStale = false;
+      return;
+    }
+
+    void loadAgentCatalog();
+    void loadAgentFavorites();
+    const readOptions = { fresh: true, expectedUserId: auth.userInfo?.id };
+    const results = cached || await Promise.allSettled([
+      getAcquired({ ...baseParams, entityType: "item" }, readOptions),
+      getAcquired({ ...baseParams, entityType: "agent" }, readOptions),
+      fetchAcquiredRecords(baseParams, isCurrent, !preserveContent),
+      fetchAcquiredRecords({ accountId: baseParams.accountId, entityType: "agent", to }, isCurrent, false),
     ]);
-    if (seq !== acquiredSeq || queryKey !== currentAcquiredKey.value) return;
+    if (!isCurrent()) return;
     const itemTotalsResult = results[0];
     const agentTotalsResult = results[1];
     const recordsResult = results[2];
@@ -3795,9 +3859,9 @@ async function loadAcquired() {
       );
     }
     applyAcquiredEntityType();
-    resourceReportRange.value = { from: localDate(fromDate), to: localDate(toDate) };
     appliedAcquiredKey.value = queryKey;
-    acquiredStale = false;
+    acquiredStale = results.some(result => result.status === "rejected");
+    if (!cached && !acquiredStale) reportsByBook.set(book, { key: queryKey, at: Date.now(), result: results });
     acquiredError.value = "";
     if (
       itemTotalsResult.status === "rejected" &&
@@ -3806,8 +3870,16 @@ async function loadAcquired() {
     ) {
       acquiredError.value = "据点收获统计和奖励流水均加载失败，请稍后重试";
     }
+  } catch (err) {
+    if (isCurrent()) {
+      acquiredRecordsError.value = humanErr(err, "流水明细加载失败");
+      acquiredStale = true;
+    }
   } finally {
-    if (seq === acquiredSeq) acquiredLoading.value = false;
+    if (seq === acquiredSeq) {
+      acquiredRequestKey = "";
+      acquiredLoading.value = false;
+    }
   }
 }
 
@@ -3834,7 +3906,7 @@ function setRecordsEntityType(type) {
   recordsEntityType.value = type;
   recordsList.value = [];
   recordsNextCursor.value = null;
-  loadRecords(true);
+  loadRecords(true, true);
 }
 
 async function loadRecords(reset, supersedePending = false) {
@@ -3845,6 +3917,7 @@ async function loadRecords(reset, supersedePending = false) {
     recordsLoading.value = false;
     return;
   }
+  if (reset && activeTab.value === "records") inventoryReportRefreshPending = false;
   const requestSeq = ++recordsLoadSeq;
   const targetAccount = accountId.value;
   const targetType = recordsEntityType.value;
@@ -3858,7 +3931,7 @@ async function loadRecords(reset, supersedePending = false) {
         targetType === "all" ? undefined : targetType,
       cursor: cursor,
       limit: 50,
-    });
+    }, { fresh: true });
     if (requestSeq !== recordsLoadSeq || targetAccount !== accountId.value || targetType !== recordsEntityType.value) return;
     const items = page && Array.isArray(page.items) ? page.items : [];
     recordsList.value = reset ? items : recordsList.value.concat(items);
@@ -3897,11 +3970,7 @@ async function onDeleteRecord(rec) {
     deletedRecordNotices.value = deletedRecordNotices.value.filter(function (notice) { return notice.recordId !== rid; });
     deletedRecordNotices.value.push({ recordId: rid, accountId: targetAccount, summary });
     recordsList.value = recordsList.value.filter(function (item) { return item.record_id !== rid; });
-    await loadRecords(true);
-    if (!isCurrent()) return;
-    await reloadCurrent();
-    if (!isCurrent()) return;
-    invalidateAcquiredData();
+    await refreshAfterInventoryImport();
   } catch (err) {
     if (isCurrent()) recordsActionError.value = humanErr(err, "删除失败");
   } finally {
@@ -3919,11 +3988,7 @@ async function onRestoreRecord(notice) {
     await restoreRecord(notice.recordId, notice.accountId);
     if (!isCurrent()) return;
     deletedRecordNotices.value = deletedRecordNotices.value.filter(function (item) { return item.recordId !== notice.recordId; });
-    await loadRecords(true);
-    if (!isCurrent()) return;
-    await reloadCurrent();
-    if (!isCurrent()) return;
-    invalidateAcquiredData();
+    await refreshAfterInventoryImport();
   } catch (err) {
     if (isCurrent()) {
       recordsActionError.value = err?.code === "record_already_exists"
@@ -4057,10 +4122,20 @@ function previewInventoryPaste() {
 function restartInventoryImport() {
   discardInventoryImport();
 }
-function refreshAfterInventoryImport() {
-  void reloadCurrent();
+async function refreshAfterInventoryImport() {
+  inventoryReportRefreshPending = false;
+  let stockRead;
+  if (editingStock.value) queueInventoryRefresh();
+  else {
+    inventoryEventRefreshPending = false;
+    stockRead = reloadCurrent(false, false, true);
+  }
   invalidateAcquiredData();
-  if (activeTab.value === "acquired") void loadAcquired();
+  await Promise.all([
+    stockRead,
+    activeTab.value === "records" ? loadRecords(true, true) : undefined,
+    activeTab.value === "acquired" ? loadAcquired() : undefined,
+  ]);
 }
 
 function onFilePick(event) {
@@ -4247,9 +4322,12 @@ onMounted(async function () {
   await loadAccounts();
   if (inventoryDisposed) return;
   inventoryPageReady = true;
+  lastInventoryResume = Date.now();
   reloadCurrent();
   if (activeTab.value !== "manifest") setTab(activeTab.value);
   else if (entityType.value === "agent") void loadAgentFavorites();
+  document.addEventListener("visibilitychange", onInventoryVisible);
+  window.addEventListener("pageshow", onInventoryVisible);
   unsubscribeAccountEvents = subscribeAccountEvents(
     handleInventoryAccountEvent,
   );
@@ -4270,7 +4348,12 @@ watch([accountId, () => auth.isLoggedIn, () => auth.userInfo?.id, agentGameFilte
   discardInventoryImport();
   importing.value = false;
   showArchive.value = false;
+  if (accountEventRefreshTimer != null) clearTimeout(accountEventRefreshTimer);
+  accountEventRefreshTimer = null;
   inventoryEventRefreshPending = false;
+  inventoryReportRefreshPending = false;
+  mailboxRefreshPending = false;
+  lastInventoryResume = 0;
   cancelStockEdit();
   clearAgentFavorites();
   resetAcquiredData();
@@ -4311,6 +4394,8 @@ onBeforeUnmount(function () {
   manifestResizeObserver?.disconnect();
   window.visualViewport?.removeEventListener("resize", positionAgentFilterMenu);
   window.visualViewport?.removeEventListener("scroll", positionAgentFilterMenu);
+  document.removeEventListener("visibilitychange", onInventoryVisible);
+  window.removeEventListener("pageshow", onInventoryVisible);
   inventoryDisposed = true;
   inventoryContextSeq += 1;
   recordsBusyId.value = "";

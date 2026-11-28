@@ -28,13 +28,20 @@ import { operatorCurrentRead, publishOperatorCurrentRead } from '../src/utils/op
 import { accountListChange } from '../src/store/accountList.js'
 import { dialog } from '../src/utils/dialog.js'
 
-vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn() }))
+vi.mock('../src/api/accounts.js', () => ({ getTodaySummary: vi.fn(async account => ({ account_id: account, operator_count: 0, star_count: 0 })), listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn() }))
 vi.mock('../src/components/today/TodayTrainingPlans.vue', () => ({ default: { template: '<section class="today-training" />' } }))
 vi.mock('../src/api/operator.js', async importOriginal => {
   const actual = await importOriginal()
   return Object.fromEntries(Object.keys(actual).map(key => [key, vi.fn()]))
 })
-vi.mock('../src/api/inventory.js', async importOriginal => ({ ...(await importOriginal()), getCurrent: vi.fn(), importInventory: vi.fn(), getCatalog: vi.fn(), listRecords: vi.fn(), getAcquired: vi.fn(), listAgentFavorites: vi.fn().mockResolvedValue({ agent_ids: [] }) }))
+vi.mock('../src/api/inventory.js', async importOriginal => {
+  const getCurrentMock = vi.fn()
+  return { ...(await importOriginal()), getCurrentMock, getCurrent: async (query, options) => {
+    const data = await getCurrentMock(query, options)
+    return options?.select ? options.select(data) : data
+  }, importInventory: vi.fn(), getCatalog: vi.fn(), listRecords: vi.fn(), getAcquired: vi.fn(), listAgentFavorites: vi.fn().mockResolvedValue({ agent_ids: [] }) }
+})
+vi.mock('../src/api/mailboxReserve.js', () => ({ getMailboxDailyStatus: vi.fn(async () => ({ monthly_claimed: false, monthly_coins: null, recorded_presets: [] })) }))
 vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn().mockResolvedValue({ generation: 0, entries: [] }) }))
 vi.mock('../src/api/starLoadout.js', () => ({ getCurrentStarLoadout: vi.fn().mockResolvedValue({ generation: 0, revision: 0, loadouts: {} }), putCurrentStarLoadout: vi.fn() }))
 vi.mock('../src/api/openApi.js', () => ({
@@ -49,7 +56,7 @@ vi.mock('../src/store/auth.js', async () => {
 })
 vi.mock('../src/store/beta.js', () => ({ beta: { canUseBetaFeatures: true, loadMe: () => Promise.resolve(), campaign: { accessMode: 'OPEN' } } }))
 const eventCallbacks = vi.hoisted(() => new Set())
-vi.mock('../src/store/accountEvents.js', () => ({ setInventoryToastFavoriteAgentIds: vi.fn(), subscribeAccountEvents: listener => { eventCallbacks.add(listener); return () => eventCallbacks.delete(listener) } }))
+vi.mock('../src/store/accountEvents.js', () => ({ hasLiveAccountEvents: () => false, setInventoryToastFavoriteAgentIds: vi.fn(), subscribeAccountEvents: listener => { eventCallbacks.add(listener); return () => eventCallbacks.delete(listener) } }))
 
 let accounts, current, stock, host
 const account = { id: 'acc', name: '真实组件测试账号', game: '如鸢' }
@@ -68,7 +75,7 @@ beforeEach(() => {
   auth.accessToken = 'synthetic-token'; auth.userInfo = { id: 'owner' }
   accounts = [{ ...account }]; current = []
   stock = []
-  inventoryApi.getCurrent.mockImplementation(async () => stock)
+  inventoryApi.getCurrentMock.mockImplementation(async () => stock)
   inventoryApi.importInventory.mockImplementation(async doc => {
     stock = [{ account_id: 'acc', entity_type: 'item', full_baseline_at: doc.records[0].effective_at || doc.records[0].effectiveAt, entries: {} }]
     return { accepted: 1, duplicates: 0 }
@@ -681,7 +688,7 @@ it('Today选择盘点，返回只认完整基准；无保存、局部数据和�
   stock = [{ account_id: 'acc', entity_type: 'item', entries: { coin: { count: 3 } } }]
   await refreshTutorialBusiness()
   expect(store.tutorialCompleted).toBe(false)
-  inventoryApi.getCurrent.mockRejectedValueOnce(new Error('库存暂不可读'))
+  inventoryApi.getCurrentMock.mockRejectedValueOnce(new Error('库存暂不可读'))
   await refreshTutorialBusiness()
   expect(store.waitingFor).toBe('read_error')
   expect(guide().textContent).toContain('库存暂不可读')
@@ -707,7 +714,7 @@ it.each(['失败', '无基准', '读取失败'])('库存保存%s保持任务未�
   else if (variant === '无基准') inventoryApi.importInventory.mockResolvedValueOnce({ accepted: 1 })
   else inventoryApi.importInventory.mockImplementationOnce(async () => {
     stock = [{ account_id: 'acc', entity_type: 'item', full_baseline_at: '2026-10-08T00:00:00Z', entries: {} }]
-    inventoryApi.getCurrent.mockRejectedValueOnce(new Error('盘点读回失败'))
+    inventoryApi.getCurrentMock.mockRejectedValueOnce(new Error('盘点读回失败'))
     return { accepted: 1 }
   })
   await saveBaseline()
@@ -788,7 +795,7 @@ it('Today真实账号创建后重新读取readiness并选择首份数据，而�
 
 it('库存迟到的A账号读回不完成B；刷新后的历史完成不能代替重新读取', async () => {
   const { router, store } = await render('/inventory'); await followHere()
-  const late = deferred(); inventoryApi.getCurrent.mockReturnValueOnce(late.promise)
+  const late = deferred(); inventoryApi.getCurrentMock.mockReturnValueOnce(late.promise)
   const read = refreshTutorialBusiness(); await flushPromises()
   accounts.push({ id: 'b', name: 'B', game: '如鸢' }); activeAccount.set('b'); await flushPromises()
   late.resolve([{ account_id: 'acc', entity_type: 'item', full_baseline_at: '2026-10-08T00:00:00Z', entries: {} }]); await read

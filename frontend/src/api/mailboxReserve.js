@@ -2,8 +2,14 @@ import { request } from './request.js'
 
 const path = accountId => '/v1/inventory/mailbox-reserve?' + new URLSearchParams({ account_id: accountId })
 export const getMailboxReserve = (accountId, userId) => request('/v1/inventory/mailbox-reserve/sync?' + new URLSearchParams({ account_id: accountId }), { method: 'POST', auth: true, expectedUserId: userId })
-export const getMailboxDailyStatus = (accountId, userId, day) => request('/v1/inventory/mailbox-reserve/daily-status?' + new URLSearchParams({ account_id: accountId, day }), { auth: true, expectedUserId: userId })
-export const saveMailboxReserve = (accountId, userId, body) => request(path(accountId), { method: 'PUT', auth: true, expectedUserId: userId, body })
+export const getMailboxDailyStatus = (accountId, userId, day, { fresh = false } = {}) => request('/v1/inventory/mailbox-reserve/daily-status?' + new URLSearchParams({ account_id: accountId, day }), { auth: true, expectedUserId: userId, fresh })
+export async function saveMailboxReserve(accountId, userId, body) {
+  const result = await request(path(accountId), { method: 'PUT', auth: true, expectedUserId: userId, body })
+  if (typeof window !== 'undefined' && result?.account_id === accountId && result.version > body.expected_version) {
+    window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId, userId: String(userId), version: result.version } }))
+  }
+  return result
+}
 
 export const claimMailboxReserve = (accountId, userId, body) => request('/v1/inventory/mailbox-reserve/claim?' + new URLSearchParams({ account_id: accountId }), { method: 'POST', auth: true, expectedUserId: userId, body })
 

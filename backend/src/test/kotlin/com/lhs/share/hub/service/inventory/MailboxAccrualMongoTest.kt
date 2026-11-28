@@ -170,6 +170,30 @@ class MailboxAccrualMongoTest {
         claims.claim("owner", "a", claim(version))
         claims.claim("owner", "a", claim(version))
         assertEquals(270L, balance())
+
+        val day = "2026-11-01"
+        val receipt = daily(day)
+        val monthly = receipt.records.single()
+        val zhuyu = monthly.copy(recordId = "yuanhub:daily-reward:daily-zhuyu:$day")
+        val agent = monthly.copy(recordId = "yuanhub:daily-whitecoin:agent-daily:$day")
+        inventory.import("owner", receipt.copy(records = listOf(zhuyu, agent)))
+        inventory.import("owner", receipt.copy(records = listOf(zhuyu.copy(accountId = "b"))))
+        inventory.import("other", receipt.copy(records = listOf(agent)))
+
+        fun status() = accrual.dailyStatus("owner", "a", day)
+        val allPresets = setOf("daily-zhuyu", "agent-daily", "monthly-card")
+        assertEquals(allPresets, (status()["recorded_presets"] as List<*>).toSet())
+        assertEquals(true, status()["monthly_claimed"])
+        assertEquals(90, status()["monthly_coins"])
+        assertEquals(listOf("daily-zhuyu"), accrual.dailyStatus("owner", "b", day)["recorded_presets"])
+        assertEquals(listOf("agent-daily"), accrual.dailyStatus("other", "a", day)["recorded_presets"])
+
+        inventory.deleteRecord("owner", "a", monthly.recordId)
+        assertEquals(setOf("daily-zhuyu", "agent-daily"), (status()["recorded_presets"] as List<*>).toSet())
+        assertEquals(true, status()["monthly_claimed"])
+        assertEquals(90, status()["monthly_coins"])
+        inventory.restoreRecord("owner", "a", monthly.recordId)
+        assertEquals(allPresets, (status()["recorded_presets"] as List<*>).toSet())
     }
 
     @Test

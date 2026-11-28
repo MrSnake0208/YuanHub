@@ -8,9 +8,17 @@ import { readCatalog } from './catalogCache.js'
 // record_id、record_type、effective_at、snapshot_scope、account_id 等）。
 // 约定同 src/api/ledger.js：函数入参一律 camelCase，内部转 snake_case。
 import { request } from './request.js'
+import { auth } from '../store/auth.js'
 import { deserializeInventoryRecordPage, serializeInventoryExchangeDocument } from '../data/inventory/exchange.js'
 
 const PATH = '/v1/inventory'
+
+function notifyInventoryUpdated(userId, accountIds) {
+  if (typeof window === 'undefined' || !userId) return
+  for (const accountId of new Set(accountIds)) {
+    if (accountId) window.dispatchEvent(new CustomEvent('yuanhub:inventory-updated', { detail: { accountId, userId } }))
+  }
+}
 
 // —— 统一子账号（库存 × 密探共用） ——
 // 账号 CRUD 已统一到 /v1/accounts（见 src/api/accounts.js）；
@@ -61,13 +69,16 @@ export function getCatalog({ fresh = false } = {}) {
 
 // 导入（POST，需登录）——body 为完整交换文档 v2；staminaCost 会映射为 stamina_cost。
 // 响应 { accepted, duplicates, history_only, superseded, warnings: [] }
-export function importInventory(doc, { expectedUserId } = {}) {
-  return request(PATH + '/import', {
+export async function importInventory(doc, { expectedUserId } = {}) {
+  const userId = String(expectedUserId ?? auth.userInfo?.id ?? '')
+  const result = await request(PATH + '/import', {
     method: 'POST',
     auth: true,
     body: serializeInventoryExchangeDocument(doc),
     ...(expectedUserId === undefined ? {} : { expectedUserId })
   })
+  if (result?.accepted > 0) notifyInventoryUpdated(userId, doc.records.map(record => record.account_id))
+  return result
 }
 
 export function previewRewardAnnotations(doc, { expectedUserId } = {}) {
@@ -77,12 +88,15 @@ export function previewRewardAnnotations(doc, { expectedUserId } = {}) {
   })
 }
 
-export function annotateRewards(doc, expectedInventoryRevision, { expectedUserId } = {}) {
-  return request(PATH + '/reward-annotations', {
+export async function annotateRewards(doc, expectedInventoryRevision, { expectedUserId } = {}) {
+  const userId = String(expectedUserId ?? auth.userInfo?.id ?? '')
+  const result = await request(PATH + '/reward-annotations', {
     method: 'POST', auth: true,
     body: { document: serializeInventoryExchangeDocument(doc), expected_inventory_revision: expectedInventoryRevision },
     ...(expectedUserId === undefined ? {} : { expectedUserId }),
   })
+  if (result?.accepted > 0) notifyInventoryUpdated(userId, doc.records.map(record => record.account_id))
+  return result
 }
 
 // 第三方导入（Open API Token）——与登录导入共用同一份协议序列化和校验。
@@ -106,14 +120,14 @@ export function getCurrent({ accountId, entityType } = {}, { expectedUserId, fre
 
 // 时段获得量（GET，需登录）——{ accountId, entityType, from, to }
 // from/to 为 RFC 3339 时刻（后端 OffsetDateTime）；返回 { entity_type, from, to, acquired: { "<id>": count } }
-export function getAcquired({ accountId, entityType, from, to }) {
+export function getAcquired({ accountId, entityType, from, to }, { fresh = false, expectedUserId } = {}) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   if (entityType != null && entityType !== '') params.set('entity_type', entityType)
   if (from != null) params.set('from', from)
   if (to != null) params.set('to', to)
   const qs = params.toString()
-  return request(PATH + '/acquired' + (qs ? '?' + qs : ''), { auth: true })
+  return request(PATH + '/acquired' + (qs ? '?' + qs : ''), { auth: true, fresh, expectedUserId })
 }
 
 // 导出（GET，需登录）——{ accountId?, scope?, include, from, to }
@@ -147,22 +161,28 @@ export async function listRecords({ accountId, entityType, from, to, cursor, lim
 
 // 删除单条记录（DELETE，需登录）——删除后后端全量重放剩余记录重建库存
 // 返回 true；不存在/越权抛 404
-export function deleteRecord(recordId, accountId) {
+export async function deleteRecord(recordId, accountId) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   const qs = params.toString()
-  return request(PATH + '/records/' + encodeURIComponent(recordId) + (qs ? '?' + qs : ''), {
+  const userId = String(auth.userInfo?.id ?? '')
+  const result = await request(PATH + '/records/' + encodeURIComponent(recordId) + (qs ? '?' + qs : ''), {
     method: 'DELETE',
     auth: true
   })
+  if (result === true) notifyInventoryUpdated(userId, [accountId])
+  return result
 }
 
-export function restoreRecord(recordId, accountId) {
+export async function restoreRecord(recordId, accountId) {
   const params = new URLSearchParams({ account_id: accountId })
-  return request(PATH + '/records/' + encodeURIComponent(recordId) + '/restore?' + params, {
+  const userId = String(auth.userInfo?.id ?? '')
+  const result = await request(PATH + '/records/' + encodeURIComponent(recordId) + '/restore?' + params, {
     method: 'POST',
     auth: true
   })
+  if (result === true) notifyInventoryUpdated(userId, [accountId])
+  return result
 }
 
 // Positive rewards and distinct acquisition dates in [fromDate, toDate), in the selected timezone.

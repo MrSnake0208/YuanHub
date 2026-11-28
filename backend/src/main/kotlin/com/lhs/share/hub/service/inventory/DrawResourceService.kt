@@ -13,6 +13,7 @@ import com.lhs.share.hub.repository.entity.InventoryRecord
 import com.lhs.share.hub.repository.entity.ProducerInfo
 import com.lhs.share.hub.repository.entity.RecordEntry
 import com.lhs.share.hub.repository.entity.StockEntry
+import com.lhs.share.hub.service.account.AccountEventService
 import com.mongodb.MongoException
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DuplicateKeyException
@@ -31,6 +32,7 @@ class DrawResourceService(
     private val deleted: InventoryDeletedRecordRepository,
     private val mapper: ObjectMapper,
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
+    private val events: AccountEventService? = null,
 ) {
     fun context(userId: String, accountId: String): DrawResourceContextResponse = checkNotNull(
         transactions.execute {
@@ -124,7 +126,7 @@ class DrawResourceService(
                             entries = changes, resourceRequestIdentity = identity,
                             resourceRevision = request.expectedInventoryRevision + 1,
                         ),
-                    )
+                    ).also { events?.publishChange(userId, request.accountId, "inventory_changed") }
                 },
             )
         } catch (error: Exception) {

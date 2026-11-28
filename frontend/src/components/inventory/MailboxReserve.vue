@@ -111,6 +111,7 @@ import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ChevronRight, CircleAlert, Gift, Info, Mail, Plus } from '@lucide/vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { getMailboxReserve, saveMailboxReserve, claimMailboxReserve } from '../../api/mailboxReserve.js'
+import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import MailboxScheduleFields from './MailboxScheduleFields.vue'
 import { businessDate, addCalendarDays } from '../../utils/businessDay.js'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
@@ -170,6 +171,7 @@ async function closePanel() {
 }
 let sequence = 0
 let loadPromise = null
+let pendingVersion = -1, refreshPending = false, remoteTimer
 const dirty = computed(() => loaded.value && (JSON.stringify(draft.value) !== baseline.value || Object.values(scheduleStatus.value).some(value => value.dirty)))
 const claimDraftDirty = computed(() => panel.value === 'claim' && !dirty.value && !!selection.value &&
   (selection.value.white_coin_mail_counts.some(count => Number(count) > 0) || Number(selection.value.fu_chuan_mail_count) > 0))
@@ -227,7 +229,7 @@ async function load() {
   error.value = ''
   try {
     const data = await getMailboxReserve(account, user)
-    if (seq === sequence) apply(data)
+    if (seq === sequence && data.version >= pendingVersion) apply(data)
   } catch (err) {
     if (seq === sequence) error.value = err.message || '邮箱储备读取失败'
   } finally {
@@ -287,6 +289,9 @@ async function claim() {
   } finally { if (seq === sequence) busy.value = false }
 }
 watch(() => [props.accountId, props.userId], () => {
+  clearTimeout(remoteTimer)
+  remoteTimer = undefined
+  pendingVersion = -1; refreshPending = false
   ++sequence
   resetEditors()
   draft.value = empty()
@@ -302,23 +307,40 @@ watch(() => [props.accountId, props.userId], () => {
   emit('busy', false)
   loadPromise = props.accountId && props.userId ? load() : null
 }, { immediate: true, flush: 'sync' })
-watch(() => props.disabled, value => { if (!value && !dirty.value && !locked.value && !loading.value && props.accountId && props.userId) loadPromise = load() })
 function beforeUnload(event) {
   if (dirty.value || locked.value) { event.preventDefault(); event.returnValue = '' }
 }
+const refreshBlocked = computed(() => dirty.value || claimDraftDirty.value || locked.value || loading.value || props.disabled || conflict.value ||
+  Object.values(scheduleStatus.value).some(value => value.editing))
 function refreshIfSafe(event) {
   clockDay.value = businessDate()
   if (event?.detail && (event.detail.accountId !== props.accountId || event.detail.userId !== props.userId)) return
-  if (!props.accountId || !props.userId || dirty.value || locked.value || loading.value || props.disabled || conflict.value || Object.values(scheduleStatus.value).some(value => value.editing)) return
-  if (!event?.detail && today.value === businessDate()) return
+  if (Number.isSafeInteger(event?.detail?.version)) pendingVersion = Math.max(pendingVersion, event.detail.version)
+  else if (event?.detail) refreshPending = true
+  if (!props.accountId || !props.userId || refreshBlocked.value || document.visibilityState === 'hidden') return
+  if (!refreshPending && pendingVersion <= version.value && today.value === clockDay.value) return
+  refreshPending = false; pendingVersion = -1
   loadPromise = load().then(() => { if (loaded.value && panel.value === 'claim') resetClaimSelection() })
 }
+function scheduleRemoteRefresh() {
+  if (remoteTimer || document.visibilityState === 'hidden') return
+  remoteTimer = setTimeout(() => { remoteTimer = undefined; refreshIfSafe() }, 100)
+}
+const stopMailboxEvents = subscribeAccountEvents(({ event, data }) => {
+  if (data?.preview || data?.account_id !== props.accountId) return
+  if (event === 'mailbox_changed' && Number.isSafeInteger(data.version)) pendingVersion = Math.max(pendingVersion, data.version)
+  else if (event === 'mailbox_changed' || event === 'account_stream_open' && data.reconnected) refreshPending = true
+  else return
+  scheduleRemoteRefresh()
+})
+watch(refreshBlocked, blocked => { if (!blocked && (refreshPending || pendingVersion > version.value)) scheduleRemoteRefresh() })
 const refreshTimer = window.setInterval(refreshIfSafe, 30000)
 window.addEventListener('focus', refreshIfSafe)
+document.addEventListener('visibilitychange', refreshIfSafe)
 window.addEventListener('yuanhub:mailbox-updated', refreshIfSafe)
 window.addEventListener('beforeunload', beforeUnload)
 if (inject(matchedRouteKey, null)?.value) onBeforeRouteLeave(confirmDiscard)
-onBeforeUnmount(() => { window.clearInterval(refreshTimer); ++sequence; window.removeEventListener('focus', refreshIfSafe); window.removeEventListener('yuanhub:mailbox-updated', refreshIfSafe); window.removeEventListener('beforeunload', beforeUnload); emit('busy', false) })
+onBeforeUnmount(() => { clearTimeout(remoteTimer); stopMailboxEvents(); window.clearInterval(refreshTimer); ++sequence; document.removeEventListener('visibilitychange', refreshIfSafe); window.removeEventListener('focus', refreshIfSafe); window.removeEventListener('yuanhub:mailbox-updated', refreshIfSafe); window.removeEventListener('beforeunload', beforeUnload); emit('busy', false) })
 async function openManage() {
   const seq = sequence
   await loadPromise

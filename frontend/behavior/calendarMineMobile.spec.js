@@ -120,7 +120,7 @@ it('筛选面板沿用 task/pending 语义与分享参数，明确私人事项�
 it('本期完成后仍独立于清单，消失的卡片将焦点交回手机筛选入口', async () => {
   await render()
   await click('标记本期完成')
-  expect(setCalendarCompletion).toHaveBeenCalledWith('evt', { account_id: 'a', expected_version: 0, completed: true }, 'owner')
+  expect(setCalendarCompletion).toHaveBeenCalledWith('evt', { account_id: 'a', expected_version: 0, completed: true }, 'owner', expect.any(Object))
   expect(wrapper.find('[data-event-id="evt"]').exists()).toBe(false)
   expect(wrapper.find('[data-event-id="' + personal.id + '"]').exists()).toBe(true)
   expect(document.activeElement).toBe(wrapper.get('.calendar-filter-trigger').element)

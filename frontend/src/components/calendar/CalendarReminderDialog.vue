@@ -12,7 +12,7 @@
         <div class="calendar-reminder-body">
           <div v-if="error" class="calendar-reminder-error">
             <p role="status" aria-live="polite">{{ error }}</p>
-            <button type="button" @click="load">重试读取提醒</button>
+            <button type="button" @click="load(true)">重试读取提醒</button>
           </div>
           <template v-else>
             <section v-for="group in groups" :key="group.label" class="calendar-reminder-group" :aria-label="group.label">
@@ -44,6 +44,7 @@
 </template>
 
 <script setup>
+import { calendarResumeDue, revalidatePrivateCalendar, useCalendarRefresh } from '@/composables/useCalendarRefresh.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Bell, ChevronRight, X } from '@lucide/vue'
 import { auth } from '../../store/auth.js'
@@ -108,7 +109,7 @@ function acknowledge() {
   resetPresentation()
   error.value = ''
 }
-async function load() {
+async function load(fresh = false) {
   if (!alive || !identity.value || !activeAccount.id || denied) return
   lastVisible = Date.now()
   const token = ++generation, userId = identity.value, accountId = activeAccount.id
@@ -123,7 +124,7 @@ async function load() {
     const owner = accounts.find(value => value.id === accountId)
     if (!owner) { account.value = null; items.value = []; return }
     account.value = owner
-    const result = await listTodayPrivateItems(accountId, day.value, userId)
+    const result = await listTodayPrivateItems(accountId, day.value, userId, undefined, fresh)
     if (!alive || token !== generation) return
     if (day.value !== serverToday()) { void load(); return }
     const values = Array.isArray(result?.items) ? result.items.map(value => privateCalendarItem(value, owner)) : null
@@ -149,20 +150,20 @@ watch(context, () => {
   void load()
 }, { immediate: true, flush: 'sync' })
 useAccountListUpdates(() => { denied = false; void load() })
-function onVisible() {
-  if (document.visibilityState === 'hidden') return
+function onVisible(event) {
+  if (document.visibilityState === 'hidden' || flushChanged()) return
   const crossedDay = day.value !== serverToday()
-  if (!crossedDay && Date.now() - lastVisible < 60_000) return
-  lastVisible = Date.now(); void load()
+  if (!calendarResumeDue(activeAccount.id, lastVisible, crossedDay)) return
+  revalidatePrivateCalendar(event, identity.value, activeAccount.id)
+  void load()
 }
-function updated(event) {
-  if (event.detail?.userId === identity.value && event.detail?.accountId === activeAccount.id) void load()
-}
+const flushChanged = useCalendarRefresh('calendar_private_items_changed', CALENDAR_PRIVATE_ITEMS_UPDATED,
+  () => identity.value, () => activeAccount.id, () => context.value,
+  () => { generation++; clearTimeout(timer) }, load)
 function storage(event) { if (event.key === storageKey.value) syncDismissals() }
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('pageshow', onVisible)
-  window.addEventListener(CALENDAR_PRIVATE_ITEMS_UPDATED, updated)
   window.addEventListener('storage', storage)
 })
 onBeforeUnmount(() => {
@@ -170,7 +171,6 @@ onBeforeUnmount(() => {
   restoreScroll?.()
   document.removeEventListener('visibilitychange', onVisible)
   window.removeEventListener('pageshow', onVisible)
-  window.removeEventListener(CALENDAR_PRIVATE_ITEMS_UPDATED, updated)
   window.removeEventListener('storage', storage)
 })
 </script>

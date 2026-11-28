@@ -31,6 +31,7 @@ import com.lhs.share.hub.repository.entity.StockEntry
 import com.mongodb.MongoException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.bson.Document
+import com.lhs.share.hub.service.account.AccountEventService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Sort
@@ -69,6 +70,7 @@ class InventoryService(
     @param:Qualifier("hubTransactionTemplate") private val transactionTemplate: TransactionTemplate,
     private val inventoryRevisionRepository: InventoryRevisionRepository? = null,
     private val mailboxAccrual: MailboxAccrualService? = null,
+    private val events: AccountEventService? = null,
 ) {
     // ==================== import ====================
 
@@ -197,10 +199,12 @@ class InventoryService(
                         var historyOnly = 0
                         var superseded = 0
                         val changedAccounts = mutableSetOf<String>()
+                        val acceptedAccounts = mutableSetOf<String>()
                         transactionRecords.forEach { item ->
                             if (item.duplicate) {
                                 duplicates++
                             } else {
+                                acceptedAccounts += item.validated.record.accountId
                                 mailboxAccrual?.consumeDaily(userId, item.validated.record)
                                 when (
                                     applyRecord(
@@ -228,6 +232,11 @@ class InventoryService(
                             }
                         }
                         changedAccounts.forEach { bumpInventoryRevision(userId, it) }
+                        if (sourceConnectionId == null) {
+                            acceptedAccounts.forEach {
+                                events?.publishChange(userId, it, "inventory_changed")
+                            }
+                        }
                         InventoryImportResult(accepted, duplicates, historyOnly, superseded, warnings.toList())
                     },
                 )
@@ -787,6 +796,7 @@ class InventoryService(
             recordRepository.deleteById(record.checkId())
             val replayed = rebuildCurrent(userId, accountId, entityType)
             bumpInventoryRevision(userId, accountId)
+            events?.publishChange(userId, accountId, "inventory_changed")
             log.info {
                 "删除库存记录并重放完成: userId=$userId, accountId=$accountId, recordId=$recordId, " +
                     "entityType=$entityType, 重放 $replayed 条"
@@ -813,6 +823,7 @@ class InventoryService(
             rebuildCurrent(userId, accountId, deleted.record.entityType)
             deletedRecordRepository.deleteById(checkNotNull(deleted.id))
             bumpInventoryRevision(userId, accountId)
+            events?.publishChange(userId, accountId, "inventory_changed")
         }
     }
 

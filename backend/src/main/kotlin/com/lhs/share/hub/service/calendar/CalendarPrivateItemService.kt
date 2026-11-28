@@ -8,6 +8,7 @@ import com.lhs.share.hub.repository.CalendarPrivateItemRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.CalendarPrivateItem
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.recruitment.RecruitmentService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DuplicateKeyException
@@ -26,6 +27,7 @@ class CalendarPrivateItemService(
     private val accounts: SubAccountRepository,
     @param:Qualifier("hubTransactionTemplate") private val transaction: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
+    private val accountEvents: AccountEventService? = null,
 ) {
     fun list(userId: String, accountId: String, from: LocalDate, to: LocalDate): CalendarPrivateItemsResponse {
         val owner = account(userId, accountId)
@@ -46,7 +48,11 @@ class CalendarPrivateItemService(
 
     fun get(userId: String, accountId: String, id: String): CalendarPrivateItemResponse = response(find(account(userId, accountId), id))
 
-    fun create(userId: String, request: CalendarPrivateItemRequest): CalendarPrivateItemResponse = write {
+    fun create(
+        userId: String,
+        request: CalendarPrivateItemRequest,
+        origin: String? = null,
+    ): CalendarPrivateItemResponse = write {
         val owner = account(userId, request.accountId)
         fence(owner)
         validate(request)
@@ -63,10 +69,15 @@ class CalendarPrivateItemService(
                     recurrence = request.recurrence,
                 ),
             ),
-        )
+        ).also { publishChange(owner, origin) }
     }
 
-    fun update(userId: String, id: String, request: CalendarPrivateItemRequest): CalendarPrivateItemResponse = write {
+    fun update(
+        userId: String,
+        id: String,
+        request: CalendarPrivateItemRequest,
+        origin: String? = null,
+    ): CalendarPrivateItemResponse = write {
         val owner = account(userId, request.accountId)
         fence(owner)
         val current = find(owner, id)
@@ -77,24 +88,29 @@ class CalendarPrivateItemService(
         if (request.endDate == null && current.endDate != null && current.endDate != current.date) {
             throw calendarInvalid("多日事项请使用start_date/end_date编辑，原区间已保留", "end_date")
         }
-        response(
-            repository.save(
-                current.copy(
-                    title = request.title.trim(),
-                    date = request.date,
-                    endDate = request.endDate ?: request.date,
-                    time = if (request.timeProvided) request.time else current.time,
-                    note = if (request.noteProvided) request.note else current.note,
-                    reminderOn = if (request.reminderOnProvided) request.reminderOn else current.reminderOn,
-                    reminderDaysBefore = if (request.reminderDaysBeforeProvided) request.reminderDaysBefore else current.reminderDaysBefore,
-                    recurrence = if (request.recurrenceProvided) request.recurrence else current.recurrence,
-                    updatedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS),
-                ),
-            ),
+        val next = current.copy(
+            title = request.title.trim(),
+            date = request.date,
+            endDate = request.endDate ?: request.date,
+            time = if (request.timeProvided) request.time else current.time,
+            note = if (request.noteProvided) request.note else current.note,
+            reminderOn = if (request.reminderOnProvided) request.reminderOn else current.reminderOn,
+            reminderDaysBefore = if (request.reminderDaysBeforeProvided) request.reminderDaysBefore else current.reminderDaysBefore,
+            recurrence = if (request.recurrenceProvided) request.recurrence else current.recurrence,
         )
+        val saved = repository.save(next.copy(updatedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS)))
+        publishChange(owner, origin)
+        response(saved)
     }
 
-    fun delete(userId: String, accountId: String, id: String, expectedVersion: Long, occurrenceDate: LocalDate? = null): Boolean = write {
+    fun delete(
+        userId: String,
+        accountId: String,
+        id: String,
+        expectedVersion: Long,
+        occurrenceDate: LocalDate? = null,
+        origin: String? = null,
+    ): Boolean = write {
         val owner = account(userId, accountId)
         fence(owner)
         val current = find(owner, id)
@@ -113,7 +129,15 @@ class CalendarPrivateItemService(
         } else if (!repository.delete(userId, accountId, owner.game, id, expectedVersion)) {
             throw conflict()
         }
+        publishChange(owner, origin)
         true
+    }
+
+    private fun publishChange(owner: SubAccount, origin: String?) {
+        accountEvents?.publishChange(
+            owner.userId, owner.accountId, "calendar_private_items_changed",
+            mapOf("origin" to origin?.takeIf { it.length <= 64 }),
+        )
     }
 
     private fun account(userId: String, accountId: String): SubAccount = accounts.findByUserIdAndAccountId(userId, accountId)

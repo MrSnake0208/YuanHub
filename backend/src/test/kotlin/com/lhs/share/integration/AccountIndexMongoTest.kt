@@ -1,9 +1,16 @@
 package com.lhs.share.integration
 
+import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.fixtures.TestFixtures
+import com.lhs.share.handler.InventoryExceptionHandler
+import com.lhs.share.hub.controller.account.TodayAccountSummaryController
+import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.SubAccountRepositoryImpl
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.service.account.SubAccountService
 import com.lhs.share.testinfra.TestMongo
+import io.mockk.every
+import io.mockk.mockk
 import org.bson.Document
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -19,6 +26,12 @@ import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory
+import org.springframework.data.repository.core.support.RepositoryComposition.RepositoryFragments
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -40,6 +53,70 @@ class AccountIndexMongoTest {
     fun cleanup() {
         TestMongo.dropDatabase(client, database)
         client.close()
+    }
+
+    @Test
+    fun `today summary merges operator games and scopes both counts to the owning account`() {
+        mongo.insert(SubAccount(userId = "owner", accountId = "a", name = "A", game = "如鸢"))
+        mongo.insert(SubAccount(userId = "owner", accountId = "b", name = "B"))
+        mongo.insert(SubAccount(userId = "other", accountId = "a", name = "A"))
+        mongo.insert(SubAccount(userId = "other", accountId = "private", name = "Private"))
+        val repository = MongoRepositoryFactory(mongo).getRepository(
+            SubAccountRepository::class.java,
+            RepositoryFragments.just(SubAccountRepositoryImpl(mongo)),
+        )
+        val accounts = SubAccountService(
+            accountRepository = repository,
+            inventoryCurrentRepository = mockk(),
+            inventoryRecordRepository = mockk(),
+            inventoryDeletedRecordRepository = mockk(),
+            favoriteRepository = mockk(),
+            operatorCurrentRepository = mockk(),
+            operatorRecordRepository = mockk(),
+            operatorCorrectionRecordRepository = mockk(),
+            operatorV3ImportRecordRepository = mockk(),
+            operatorScanReviewRepository = mockk(),
+            tokenService = mockk(),
+            transactionTemplate = TransactionTemplate(MongoTransactionManager(mongo.mongoDatabaseFactory)),
+        )
+        val authentication = mockk<AuthenticationHelper>()
+        every { authentication.requireUserId() } returns "owner"
+        val mvc = MockMvcBuilders.standaloneSetup(TodayAccountSummaryController(authentication, accounts, mongo))
+            .setControllerAdvice(InventoryExceptionHandler()).build()
+
+        fun operators(userId: String, game: String, vararg levels: Pair<String, Int>) {
+            val entries = Document()
+            levels.forEach { (id, level) -> entries[id] = Document("starLevel", level) }
+            mongo.getCollection("operator_current").insertOne(
+                Document("userId", userId).append("accountId", "a").append("game", game).append("entries", entries),
+            )
+        }
+        operators("other", "*", "foreign" to 1)
+        operators("owner", "*", "generic" to 1, "overriddenByUniversal" to 1)
+        operators("owner", "universal", "overriddenByUniversal" to 0, "universal" to 1, "overriddenByGame" to 1)
+        operators("owner", "如鸢", "overriddenByGame" to 0, "game" to 1)
+        operators("owner", "代号鸢", "differentGame" to 1)
+        val stars = mongo.getCollection("star_state_current")
+        stars.insertMany(
+            listOf(
+                Document("userId", "other").append("accountId", "a")
+                    .append("inventory", listOf(Document("instanceId", "foreign"))),
+                Document("userId", "owner").append("accountId", "a")
+                    .append("inventory", listOf(Document("instanceId", "one"), Document("instanceId", "two"))),
+            ),
+        )
+
+        mvc.perform(get("/v1/accounts/a/today-summary"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.account_id").value("a"))
+            .andExpect(jsonPath("$.data.operator_count").value(3))
+            .andExpect(jsonPath("$.data.star_count").value(2))
+        mvc.perform(get("/v1/accounts/b/today-summary"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.account_id").value("b"))
+            .andExpect(jsonPath("$.data.operator_count").value(0))
+            .andExpect(jsonPath("$.data.star_count").value(0))
+        mvc.perform(get("/v1/accounts/private/today-summary")).andExpect(status().isNotFound)
     }
 
     @Test

@@ -392,7 +392,11 @@ resource_delta在删除/恢复时按每项基准应用有符号变动，同毫�
 
 领取仍以现有领取凭据和库存协议保证原子性。批量领取先扣未跟踪历史基数，再按日期扣跟踪邮件；校正减少同序标记adjusted。标准`yuanhub:daily-whitecoin:monthly-card:YYYY-MM-DD`新记录在库存导入事务内检查对应发信凭据、金额和业务日期，扣除对应邮件，再进行正常库存处理；已claimed/adjusted拒绝重复新增。已有库存record_id重试走原duplicates，不再次扣邮件。开启当天若已存在标准日常记录或删除备份，发信凭据直接标claimed，不加待领。任意外部来源或非标准ID不靠金额推断重复。
 
-`GET /v1/inventory/mailbox-reserve/daily-status?account_id=...&day=...`返回`monthly_claimed`和`monthly_coins`，只读、有归属检查，辅助日常UI；真正去重与扣减仍在后端事务内。历史日常补记沿用库存有效时间及基线规则，邮箱扣减为本次操作观测，不倒改旧邮箱快照。删除/恢复领取流水不恢复/重扣邮件。
+`GET /v1/inventory/mailbox-reserve/daily-status?account_id=...&day=...`返回 `monthly_claimed`、`monthly_coins` 和 `recorded_presets`。三项固定奖励沿用旧幂等键，按 JWT 用户、子账号及这三个键使用库存流水唯一复合索引，只投影活动流水的 `recordId`，限定 `item` 和北京时间当日 05:00 至次日 05:00（左闭右开）。普通同名流水与删除备份不计入该数组，月卡发信凭据仍由原字段表达。该接口只读、校验归属、禁止缓存；真正去重与扣减仍在后端事务内。历史日常补记沿用库存有效时间及基线规则，邮箱扣减为本次操作观测，不倒改旧邮箱快照。删除/恢复领取流水不恢复/重扣邮件。
+
+网页库存导入（含月卡扣邮箱、批量领取邮件）、奖励补记、单条流水删除/恢复、抽卡资源写入在事务提交后推送同子账号 `inventory_changed`。邮箱储备版本因保存、补算或领取发生变化时，`mailbox_changed` 携带提交后的版本。纯重复库存导入不生成库存变更事件。OpenAPI 导入沿用 `inventory_import` 富事件。
+
+固定「今日奖励」卡首屏直接使用状态接口，编辑保存和奖励入账时重新核对公共奖励目录。旧服务端返回格式合法但缺少 `recorded_presets` 时才回退到当日流水分页，状态读取失败时禁止新打卡。页面合并本地与 SSE 通知，回到前台、SSE 重连及游戏日切换时刷新；历史补记和待重试提交保留原发生日期。
 
 新前端须在读取邮件/报表前调用sync，再使用现有version/inventory_revision/inventory_record_count栅栏。后端先发布；旧客户端GET不触发补算，其修改若遇到待补算版本变化会被拒绝，需新版客户端重新读取。不得删除凭据集合来回退功能。
 

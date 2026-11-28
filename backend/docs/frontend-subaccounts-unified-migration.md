@@ -140,3 +140,11 @@ POST /user/open-api/token
 ## 7. 活动订阅的账号生命周期（2026-10-05）
 
 存在任意本期订阅历史（包括已取消且保留进度的记录）时，修改账号game返回409 `activity_calendar_game_locked`，需要使用另一游戏账号；同游戏改名不受影响。删除账号在既有事务中同时清理活跃/已取消订阅及个人关卡进度，失败整体回滚。前端账号删除确认同步说明订阅和进度也会清除；订阅页沿用当前账号，不向URL写入account_id。接口及验证见[活动日历说明](activity-calendar.md)。
+
+## 首页建档摘要
+
+`GET /v1/accounts/{accountId}/today-summary` 使用站内 JWT 和内测权限，并校验子账号属于当前用户。接口无查询参数，游戏来自子账号。成功时 `data` 包含 `account_id`、`operator_count` 和 `star_count`。密探按旧通用 `*`、`universal`、账号所属游戏的顺序覆盖同一 ID，统计化极大于零的条目。星石按当前背包实例计数。无记录计为 0，异常数据对应字段为 `null`。首页库存仍读取 `/v1/inventory/current?account_id=…&entity_type=item`。
+
+旧版后端明确报告该路由不存在时，首页回退至原密探和星石当前状态接口。业务 404 与权限错误由首页显示为未知。
+
+当前账号的 SSE `operator_current_changed` 和 `star_state_changed` 在对应写入提交后发送，携带 `account_id`。正式采集继续使用已有 `operator_scan_import` 和 `star_inventory_synced`，空密探全量采集有实际更新且没有可推送条目时使用 `operator_current_changed`。以上事件均应使该账号的首页建档摘要缓存失效。

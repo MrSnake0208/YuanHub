@@ -6,9 +6,9 @@ import TodayActivitySummary from '../src/components/today/TodayActivitySummary.v
 import { auth } from '../src/store/auth.js'
 import { activeAccount } from '../src/store/activeAccount.js'
 import { listAccounts } from '../src/api/accounts.js'
-import { getOperatorCurrent } from '../src/api/operator.js'
-import { getCurrent } from '../src/api/inventory.js'
-import { getCurrentStarState } from '../src/api/starState.js'
+import { getOperatorCurrentMock as getOperatorCurrent } from '../src/api/operator.js'
+import { getCurrentMock as getCurrent } from '../src/api/inventory.js'
+import { getCurrentStarStateMock as getCurrentStarState } from '../src/api/starState.js'
 import { listActivityCalendar } from '../src/api/activityCalendar.js'
 import { calendarSubscriptionSummary, listCalendarSubscriptions } from '../src/api/activityCalendarSubscriptions.js'
 import { getTodayPreferences } from '../src/api/todayPreferences.js'
@@ -24,13 +24,31 @@ vi.mock('../src/components/SiteFooter.vue', () => ({ default: { template: '<foot
 vi.mock('../src/components/today/TodayLobby.vue', () => ({ default: { template: '<header><h1>今日一览</h1><slot /></header>' } }))
 vi.mock('../src/components/today/TodayTrainingPlans.vue', () => ({ default: { template: '<section class="today-training" />' } }))
 vi.mock('../src/api/todayPreferences.js', () => ({ getTodayPreferences: vi.fn(), saveTodayPreferences: vi.fn() }))
-vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn() }))
-vi.mock('../src/api/operator.js', () => ({ getOperatorCurrent: vi.fn() }))
-vi.mock('../src/api/inventory.js', () => ({ getCurrent: vi.fn() }))
-vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
+vi.mock('../src/api/accounts.js', () => ({ getTodaySummary: vi.fn(async account => { throw Object.assign(new Error('请求资源 v1/accounts/' + encodeURIComponent(account) + '/today-summary 不存在'), { status: 404 }) }), listAccounts: vi.fn() }))
+vi.mock('../src/api/operator.js', () => {
+  const getOperatorCurrentMock = vi.fn()
+  return { getOperatorCurrentMock, getOperatorCurrent: async (query, options) => {
+    const data = await getOperatorCurrentMock(query, options)
+    return options?.select ? options.select(data) : data
+  } }
+})
+vi.mock('../src/api/inventory.js', () => {
+  const getCurrentMock = vi.fn()
+  return { getCurrentMock, getCurrent: async (query, options) => {
+    const data = await getCurrentMock(query, options)
+    return options?.select ? options.select(data) : data
+  } }
+})
+vi.mock('../src/api/starState.js', () => {
+  const getCurrentStarStateMock = vi.fn()
+  return { getCurrentStarStateMock, getCurrentStarState: async (query, options) => {
+    const data = await getCurrentStarStateMock(query, options)
+    return options?.select ? options.select(data) : data
+  } }
+})
 vi.mock('../src/api/activityCalendar.js', () => ({ listActivityCalendar: vi.fn() }))
-vi.mock('../src/api/activityCalendarSubscriptions.js', () => ({ calendarSubscriptionSummary: vi.fn(), listCalendarSubscriptions: vi.fn(async () => ({ items: [], unavailable_items: [] })), getCalendarSubscription: vi.fn(), saveCalendarProgress: vi.fn() }))
-vi.mock('../src/api/calendarPrivateItems.js', () => ({ listCalendarPrivateItems: vi.fn(async () => ({ items: [] })) }))
+vi.mock('../src/api/activityCalendarSubscriptions.js', () => ({ calendarSubscriptionSummary: vi.fn(), listCalendarSubscriptions: vi.fn(async () => ({ items: [], unavailable_items: [], subscribed_count: 0 })), getCalendarSubscription: vi.fn(), saveCalendarProgress: vi.fn() }))
+vi.mock('../src/api/calendarPrivateItems.js', () => ({ listTodayPrivateItems: vi.fn(async () => ({ items: [] })) }))
 vi.mock('../src/config/features.js', async importOriginal => ({ ...(await importOriginal()), isFeatureEnabled: vi.fn(() => true) }))
 
 const today = '2026-10-03'
@@ -74,7 +92,7 @@ beforeEach(() => {
   getCurrentStarState.mockResolvedValue({ inventory: [{ instance_id: 'star-a' }] })
   listActivityCalendar.mockResolvedValue({ items: [item()] })
   calendarSubscriptionSummary.mockResolvedValue({ items: [], subscribed_count: 0, total_pending: 0 })
-  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [], subscribed_count: 0 })
 })
 afterEach(() => { delete document.visibilityState })
 
@@ -257,7 +275,7 @@ it.each(['public', 'private'])('%s失败不吞掉另一类活动内容；数据�
   }
   if (failed === 'public') {
     listCalendarSubscriptions.mockResolvedValue({
-      items: [{ event_id: 'mine', subscribed: true, version: 1, item: item({ title: '个人临期事项' }), checklist: [] }], unavailable_items: []
+      items: [{ event_id: 'mine', subscribed: true, version: 1, item: item({ title: '个人临期事项' }), checklist: [] }], unavailable_items: [], subscribed_count: 1
     })
     calendarSubscriptionSummary.mockResolvedValue({ subscribed_count: 1, total_pending: 1 })
   }

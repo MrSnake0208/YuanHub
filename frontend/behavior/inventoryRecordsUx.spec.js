@@ -28,6 +28,7 @@ vi.mock('../src/api/inventory.js', () => ({
 }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), previewOperatorUpgradeUndo: vi.fn(), undoOperatorUpgrade: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({
+  hasLiveAccountEvents: () => false,
   setInventoryToastFavoriteAgentIds: vi.fn(), subscribeAccountEvents: vi.fn(() => () => {}),
 }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
@@ -108,7 +109,7 @@ it('从清单进入历史才读取，加载中禁用动作且重复触发不重�
   expect(filter(wrapper, '全部').element.disabled).toBe(true)
   await refresh(wrapper).trigger('click')
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(1)
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 })
+  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 }, { fresh: true })
   read.resolve({ items: [record], next_cursor: 'page-2' })
   await flushPromises()
   expect(history(wrapper).get('.record').text()).toContain('白金币+5')
@@ -170,7 +171,7 @@ it('筛选全部/道具/心纸重置游标，同值不读取，分页追加且�
   for (const [name, entityType] of [['道具', 'item'], ['心纸', 'agent'], ['全部', undefined]]) {
     await filter(wrapper, name).trigger('click')
     await flushPromises()
-    expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType, cursor: null, limit: 50 })
+    expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType, cursor: null, limit: 50 }, { fresh: true })
     expect(filter(wrapper, name).attributes('aria-pressed')).toBe('true')
   }
   const page = pending()
@@ -179,14 +180,14 @@ it('筛选全部/道具/心纸重置游标，同值不读取，分页追加且�
   await history(wrapper).get('.load-more').trigger('click')
   await history(wrapper).get('.load-more').trigger('click')
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(reads + 1)
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 50 })
+  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 50 }, { fresh: true })
   page.resolve({ items: [{ ...record, record_id: 'reward:2' }], next_cursor: null })
   await flushPromises()
   expect(history(wrapper).findAll('.record')).toHaveLength(2)
   expect(history(wrapper).find('.load-more').exists()).toBe(false)
   await refresh(wrapper).trigger('click')
   await flushPromises()
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 })
+  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 }, { fresh: true })
   expect(history(wrapper).findAll('.record')).toHaveLength(1)
 })
 
@@ -204,7 +205,7 @@ it.each(['首次', '刷新'])('%s失败显示可恢复错误，重试从首页�
   expect(history(wrapper).get('[role="alert"]').text()).toContain('合成读取失败')
   await history(wrapper).get('[role="alert"] button').trigger('click')
   await flushPromises()
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 })
+  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 }, { fresh: true })
   expect(history(wrapper).find('[role="alert"]').exists()).toBe(false)
   expect(history(wrapper).findAll('.record')).toHaveLength(1)
 })
@@ -579,7 +580,7 @@ it('增量加载失败保留记录和位置，并可重试', async () => {
   inventoryApi.listRecords.mockResolvedValueOnce({ items: [{ ...record, record_id: 'reward:2' }], next_cursor: null })
   await wrapper.get('.inventory-inline-state[role="alert"] button').trigger('click')
   await flushPromises()
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 50 })
+  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 50 }, { fresh: true })
   expect(wrapper.findAll('.record')).toHaveLength(2)
 })
 
@@ -627,24 +628,24 @@ it('统计默认三时段渐进筛选，自定义保留日期校验，扩展预�
   const wrapper = render()
   document.body.append(wrapper.element); await flushPromises()
   expect(wrapper.get('.acquired-bar').classes()).not.toContain('is-custom')
-  const reads = inventoryApi.getAcquired.mock.calls.length
+  const reads = inventoryApi.listRecords.mock.calls.length
   await wrapper.get('.custom-range-toggle').trigger('click')
   expect(wrapper.get('.custom-range-toggle').attributes('aria-expanded')).toBe('true')
   expect(wrapper.get('.acquired-bar').classes()).toContain('is-custom')
-  expect(inventoryApi.getAcquired.mock.calls.length).toBe(reads)
+  expect(inventoryApi.listRecords.mock.calls.length).toBe(reads)
   await wrapper.get('#acquired-range-from').setValue('2026-10-17')
   await wrapper.get('#acquired-range-to').setValue('2026-10-16')
   await wrapper.get('.acquired-submit').trigger('click'); await flushPromises()
   expect(wrapper.vm.$.setupState.acquiredError).toBe('请选择有效的起止日期')
-  expect(inventoryApi.getAcquired.mock.calls.length).toBe(reads)
+  expect(inventoryApi.listRecords.mock.calls.length).toBe(reads)
   expect(wrapper.findAll('.range-more-options button').map(button => button.text())).toEqual(['本周', '上周', '本月', '上月'])
   await wrapper.get('.range-more-options button').trigger('click'); await flushPromises()
   expect(wrapper.get('.acquired-bar').classes()).not.toContain('is-custom')
-  expect(inventoryApi.getAcquired.mock.calls.length).toBe(reads + 2)
-  const cached = inventoryApi.getAcquired.mock.calls.length
+  expect(inventoryApi.listRecords.mock.calls.length).toBe(reads + 1)
+  const cached = inventoryApi.listRecords.mock.calls.length
   await wrapper.get('#inventory-tab-manifest').trigger('click'); await flushPromises()
   await wrapper.get('#inventory-tab-acquired').trigger('click'); await flushPromises()
-  expect(inventoryApi.getAcquired.mock.calls.length).toBe(cached)
+  expect(inventoryApi.listRecords.mock.calls.length).toBe(cached)
   await wrapper.vm.$.setupState.focusResourceRange()
   expect(wrapper.get('.acquired-bar').classes()).toContain('is-custom')
   expect(document.activeElement).toBe(wrapper.get('#acquired-range-from').element)
@@ -700,6 +701,7 @@ it('真实统计父级跨断点保留月历日期、趋势固定点与排行选�
   }
   await wrapper.get('[aria-label="据点收获统计账簿"]').trigger('click'); await flushPromises()
   const acquired = wrapper.getComponent(AcquiredPeriodReport)
+  const acquiredReads = calls()
   const acquiredInstance = acquired.vm.$
   const goldOnly = acquired.get('.ranking-rarity-checkbox input')
   await goldOnly.setValue(true); goldOnly.element.focus()
@@ -708,7 +710,7 @@ it('真实统计父级跨断点保留月历日期、趋势固定点与排行选�
     expect(wrapper.getComponent(AcquiredPeriodReport).vm.$).toBe(acquiredInstance)
     expect(goldOnly.element.checked).toBe(true)
     expect(document.activeElement).toBe(goldOnly.element)
-    expect(calls()).toEqual(reads)
+    expect(calls()).toEqual(acquiredReads)
   }
   expect(inventoryApi.importInventory).not.toHaveBeenCalled()
 })

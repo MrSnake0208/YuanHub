@@ -104,7 +104,7 @@
 - 删除／恢复领取流水继续只影响背包，不返还／再次扣除邮件；如需修正待领封数，请单独调整储备。
 - 自动累计历史归属各应发业务日，标注为估算；手动调整与领取扣减保存操作时的储备观测，不重写过去的邮箱快照。
 
-接口增加 `POST /v1/inventory/mailbox-reserve/sync?account_id=...`（按日幂等补算，并返回当前储备与统计标记）；原 GET 保持只读。`GET /daily-status?account_id=...&day=YYYY-MM-DD` 返回 `monthly_claimed`、`monthly_coins`，供日常录入核对。PUT/响应增加可空 `white_coin_schedule` 和 `fu_chuan_schedule`；请求含 `start_date`、`end_date`，白金币另含 `coins_per_mail`。PUT 可选 `manual_today_included`（`coins`、`tickets`），表示玩家确认今天相应邮件已手工计入待领封数；省略时今天未领可正常累计。响应另有服务端 `through_date`，客户端不得提交进度。省略配置字段保留现有配置，传null关闭。
+接口增加 `POST /v1/inventory/mailbox-reserve/sync?account_id=...`（按日幂等补算，并返回当前储备与统计标记）；原 GET 保持只读。`GET /daily-status?account_id=...&day=YYYY-MM-DD` 返回 `monthly_claimed`、`monthly_coins` 和本游戏日标准奖励来源列表 `recorded_presets`，供日常录入核对。PUT/响应增加可空 `white_coin_schedule` 和 `fu_chuan_schedule`；请求含 `start_date`、`end_date`，白金币另含 `coins_per_mail`。PUT 可选 `manual_today_included`（`coins`、`tickets`），表示玩家确认今天相应邮件已手工计入待领封数；省略时今天未领可正常累计。响应另有服务端 `through_date`，客户端不得提交进度。省略配置字段保留现有配置，传null关闭。
 
 部署顺序：先后端再前端；新前端依赖 sync/daily-status，缺失时明确失败，不静默跳过去重。回退前端时应先关闭累计或保留新接口客户端，不能用旧GET代替补算。
 

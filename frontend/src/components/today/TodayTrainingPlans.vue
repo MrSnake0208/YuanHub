@@ -57,12 +57,11 @@ import TodayTrainingDaily from './TodayTrainingDaily.vue'
 import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { getTrainingWorkspace } from '../../api/operatorPlanner.js'
-import { getOperatorCatalog, getOperatorAnnotations, getOperatorGrowthTargets } from '../../api/operator.js'
+import { getOperatorCatalog, getOperatorAnnotations } from '../../api/operator.js'
 import { listAgentFavorites } from '../../api/inventory.js'
 import { workspaceFromRemote } from '../../data/operatorPlannerRemote.js'
 import { trainingPlanMemberIds } from '../../data/operatorTrainingPlans.js'
 import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
-import { operatorHuajiDisplayLabel } from '../../utils/operatorHuaji.js'
 
 const props = defineProps({ accountId: { type: String, default: '' }, game: { type: String, default: '' }, hideEmpty: Boolean, visible: { type: Boolean, default: true }, todosTarget: { type: String, default: '' }, showTodos: { type: Boolean, default: true } })
 const identity = computed(() => auth.isLoggedIn ? auth.userInfo?.id || '' : '')
@@ -74,17 +73,13 @@ const refreshVersion = ref(0)
 const activePlan = computed(() => snapshot.value?.workspace.plans.find(plan => plan.id === snapshot.value.workspace.activePlanId))
 let generation = 0, refreshTimer = null, unsubscribe = null, refreshAgain = false, lastLoadAt = 0
 const operatorTo = id => ({ path: '/operator', query: { tab: 'current', focus: id } })
-function member(id, target) {
+function member(id) {
   const entry = displayCatalog.value.get(id) || { id, name: id }
-  const labels = []
-  if (target?.level != null) labels.push('等级 ' + target.level)
-  if (target?.elite != null) labels.push('修为 ' + target.elite)
-  if (target?.huaji || target?.starLevel != null || target?.star_level != null) labels.push(operatorHuajiDisplayLabel({ ...entry, ...target }))
   return { id, name: entry.name, avatar: typeof entry.avatar === 'string' ? entry.avatar : '', rarity: Number(entry.rarity) || 3,
-    note: snapshot.value.notes[id] || '', target: labels.length ? labels.join(' · ') : '未保存专属目标，详见养成页' }
+    note: snapshot.value.notes[id] || '' }
 }
 const plans = computed(() => (snapshot.value?.workspace.plans || []).map(plan => ({ ...plan,
-  members: [...trainingPlanMemberIds(plan, snapshot.value.favorites)].map(id => member(id, plan.source === 'favorites' ? snapshot.value.targets[id] : plan.targets[id]))
+  members: [...trainingPlanMemberIds(plan, snapshot.value.favorites)].map(member)
 })).filter(plan => plan.members.length)
   .sort((a, b) => Number(b.id === snapshot.value.workspace.activePlanId) - Number(a.id === snapshot.value.workspace.activePlanId)))
 const planMemberCount = computed(() => plans.value.reduce((total, plan) => total + plan.members.length, 0))
@@ -121,19 +116,19 @@ async function load() {
   loading.value = true; error.value = ''
   try {
     const onRevalidated = () => { if (token === generation) refresh() }
-    const [workspace, annotations, favorites, targets, operatorCatalog] = await Promise.all([
-      getTrainingWorkspace(account, { onRevalidated }), getOperatorAnnotations(account, onRevalidated), listAgentFavorites(account, onRevalidated), getOperatorGrowthTargets(account, onRevalidated),
-      getOperatorCatalog().catch(() => null)
-    ])
+    const workspaceRead = getTrainingWorkspace(account, { onRevalidated })
+    const cardReads = props.visible ? [
+      getOperatorAnnotations(account, onRevalidated), listAgentFavorites(account, onRevalidated), getOperatorCatalog().catch(() => null)
+    ] : []
+    const [workspace, annotations, favorites, operatorCatalog] = await Promise.all([workspaceRead, ...cardReads])
     if (token !== generation) return
-    const notes = itemsFrom(annotations, account)
+    const notes = cardReads.length ? itemsFrom(annotations, account) : []
     if (!Array.isArray(workspace?.plans) || notes.some(item => item.note != null && typeof item.note !== 'string')
-      || favorites?.account_id !== account || !Array.isArray(favorites.agent_ids)
-      || favorites.agent_ids.some(id => typeof id !== 'string' || !id)) throw new Error('养成数据读取结果不完整，请重试。')
-    acceptCatalog(operatorCatalog)
-    snapshot.value = { workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: new Set(favorites.agent_ids),
-      notes: Object.fromEntries(notes.map(item => [item.operator_id, item.note || ''])),
-      targets: Object.fromEntries(itemsFrom(targets, account).map(item => [item.operator_id, item])) }
+      || cardReads.length && (favorites?.account_id !== account || !Array.isArray(favorites.agent_ids)
+        || favorites.agent_ids.some(id => typeof id !== 'string' || !id))) throw new Error('养成数据读取结果不完整，请重试。')
+    if (cardReads.length) acceptCatalog(operatorCatalog)
+    snapshot.value = { workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: new Set(favorites?.agent_ids),
+      notes: Object.fromEntries(notes.map(item => [item.operator_id, item.note || ''])) }
     refreshVersion.value++
   } catch (err) {
     if (token !== generation) return
@@ -154,20 +149,29 @@ watch(key, () => {
   snapshot.value = null; loading.value = false; error.value = ''; denied.value = false
   nextTick(() => { if (token === generation) void load() })
 }, { immediate: true, flush: 'sync' })
+watch(() => props.visible, () => { void load() })
 function refresh() {
-  if (document.visibilityState === 'hidden' || refreshTimer != null) return
+  if (document.visibilityState === 'hidden') { refreshAgain = true; return }
+  if (refreshTimer != null) return
   if (loading.value) { refreshAgain = true; return }
-  refreshTimer = setTimeout(() => { refreshTimer = null; void load() }, 180)
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    if (document.visibilityState === 'hidden') refreshAgain = true
+    else void load()
+  }, 180)
 }
 function onVisible() {
-  if (document.visibilityState === 'hidden' || Date.now() - lastLoadAt < 60_000) return
+  if (document.visibilityState === 'hidden' || (!refreshAgain && Date.now() - lastLoadAt < 60_000)) return
+  refreshAgain = false
   refresh()
 }
 function onAccountEvent(message) {
   const account = message?.data?.account_id || message?.data?.accountId
   if (account && account !== props.accountId) return
   if (message?.event === 'account_stream_open' && !message.data?.reconnected) return
-  if (['operator_training_workspace', 'operator_growth_target', 'operator_annotation', 'operator_favorites', 'account_stream_open'].includes(message?.event)) refresh()
+  if (message?.data?.preview) return
+  if (['operator_training_workspace', 'account_stream_open'].includes(message?.event)
+    || props.visible && ['operator_annotation', 'operator_favorites'].includes(message?.event)) refresh()
 }
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisible); window.addEventListener('pageshow', onVisible)
@@ -187,8 +191,7 @@ p { line-height: 1.7; }
 .training-hint { color: var(--ink-60); font-weight: 400; }
 .training-plan { border-top: 1px solid var(--line); }
 .training-current { border: 1px solid var(--theme-success-line, #a8c6b3); background: var(--theme-success-bg, #e5eee5); color: var(--theme-success-text, #365b43); font-weight: 600; }
-.training-count, .training-target, .training-chevron { color: var(--ink-60); font-weight: 400; }
-.training-target { font-family: var(--font-d); font-variant-numeric: tabular-nums; }
+.training-count, .training-chevron { color: var(--ink-60); font-weight: 400; }
 .training-list { list-style: none; }
 a, button { color: var(--theme-strong-text, var(--tea)); font-weight: 700; }
 .training-manage, .training-member, .training-cta { text-decoration: none; }

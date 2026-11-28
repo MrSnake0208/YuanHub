@@ -452,5 +452,24 @@ class ActivityCalendarSubscriptionMongoTest {
         assertEquals(1, service.summary("owner", "account").totalPending)
         assertEquals(1, service.summary("owner", "account").subscribedCount)
         assertEquals(listOf(open), service.summary("owner", "account").items.map { it.eventId })
+
+        mongo.insert(SubAccount(userId = "owner", accountId = "account-b", name = "本人小号", game = "如鸢"))
+        mongo.insert(SubAccount(userId = "other", accountId = "account", name = "异主同 ID", game = "如鸢"))
+        service.subscribe("owner", open, CalendarSubscribeRequest("account-b", null, true))
+        service.subscribe("other", open, CalendarSubscribeRequest("account", null, true))
+        val finite = service.subscribe("owner", eventId, CalendarSubscribeRequest("account", null, true))
+        val from = day.plusYears(1)
+        val to = from.plusDays(1)
+        val pending = service.list("owner", "account", from, to, null)
+        assertEquals(listOf(open), pending.items.map { it.eventId })
+        assertEquals(2, pending.subscribedCount)
+        assertEquals(2, pending.totalPending)
+
+        service.completion("owner", eventId, CalendarCompletionRequest("account", finite.version, true))
+        val otherOpen = service.get("other", "account", open)
+        service.completion("other", open, CalendarCompletionRequest("account", otherOpen.version, true))
+        assertEquals(1, service.list("owner", "account", from, to, null).totalPending)
+        assertEquals(1, service.list("owner", "account-b", from, to, null).totalPending)
+        assertEquals(0, service.list("other", "account", from, to, null).totalPending)
     }
 }

@@ -141,6 +141,7 @@ class SubAccountService(
         requireAccount(userId, accountId)
         val account = accountRepository.updateDailyZhuyuPreference(userId, accountId, game, expected, value)
             ?: throw InventoryApiException(HttpStatus.CONFLICT, "preference_conflict", "设置已变更，请重新读取")
+        if (expected != value) accountEvents?.publishChange(userId, accountId, "daily_zhuyu_preference_changed")
         return mapOf("account_id" to account.accountId, "game" to account.game, "preference" to account.dailyZhuyuPreference)
     }
 

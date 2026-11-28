@@ -55,7 +55,10 @@ export function openAccountEventStream({ accountId, onEvent, onError, onOpen } =
       retryDelay = 1000
       if (onOpen) onOpen()
       await readStream(response.body)
-      if (!closed) scheduleRetry()
+      if (!closed) {
+        if (onError) onError()
+        scheduleRetry()
+      }
     } catch (error) {
       if (closed || error.name === 'AbortError') return
       if (onError) onError(error)

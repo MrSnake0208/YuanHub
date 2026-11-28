@@ -7,9 +7,9 @@ import TodayPage from '../src/pages/today/index.vue'
 import RewardEntryWorkspace from '../src/components/inventory/RewardEntryWorkspace.vue'
 import { auth } from '../src/store/auth.js'
 import { activeAccount } from '../src/store/activeAccount.js'
-import { listAccounts } from '../src/api/accounts.js'
+import { getTodaySummary, listAccounts } from '../src/api/accounts.js'
 import { getOperatorCurrent } from '../src/api/operator.js'
-import { getCurrent, importInventory, listRecords } from '../src/api/inventory.js'
+import { getCurrentMock as getCurrent, importInventory, listRecords } from '../src/api/inventory.js'
 import { getRewardCatalog } from '../src/api/rewardCatalog.js'
 import { getDrawResources, recordDrawResources } from '../src/api/drawResources.js'
 import { getTrainingWorkspace } from '../src/api/operatorPlanner.js'
@@ -22,9 +22,15 @@ vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ isLoggedIn: true, accessToken: 'test-only', userInfo: { id: 'owner' } }) }
 })
-vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn() }))
+vi.mock('../src/api/accounts.js', () => ({ getTodaySummary: vi.fn(async account => ({ account_id: account, operator_count: 0, star_count: 0 })), listAccounts: vi.fn() }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCurrent: vi.fn(), getOperatorCatalog: vi.fn(async () => ({ operators: [] })) }))
-vi.mock('../src/api/inventory.js', () => ({ getCurrent: vi.fn(), importInventory: vi.fn(), listRecords: vi.fn(), previewRewardAnnotations: vi.fn(), annotateRewards: vi.fn() }))
+vi.mock('../src/api/inventory.js', () => {
+  const getCurrentMock = vi.fn()
+  return { getCurrentMock, getCurrent: async (query, options) => {
+    const data = await getCurrentMock(query, options)
+    return options?.select ? options.select(data) : data
+  }, importInventory: vi.fn(), listRecords: vi.fn(), previewRewardAnnotations: vi.fn(), annotateRewards: vi.fn() }
+})
 vi.mock('../src/api/rewardCatalog.js', () => ({ getRewardCatalog: vi.fn() }))
 vi.mock('../src/api/dailyZhuyuPreference.js', () => ({ getDailyZhuyuPreference: vi.fn(async account => ({ account_id: account, game: account === 'a' ? '代号鸢' : '如鸢', preference: 'zhuyu' })), saveDailyZhuyuPreference: vi.fn() }))
 vi.mock('../src/api/drawResources.js', () => ({ getDrawResources: vi.fn(), recordDrawResources: vi.fn() }))
@@ -71,6 +77,7 @@ beforeEach(() => {
   auth.isLoggedIn = true; auth.accessToken = 'test-only'; auth.userInfo = { id: 'owner' }
   activeAccount.clear()
   listAccounts.mockResolvedValue(accounts)
+  getTodaySummary.mockImplementation(async account => ({ account_id: account, operator_count: 0, star_count: 0 }))
   getOperatorCurrent.mockResolvedValue({ entries: {} })
   listRecords.mockResolvedValue({ items: [], next_cursor: null })
   getCurrent.mockResolvedValue([])
@@ -89,7 +96,7 @@ it('首次浏览只读，仅加载今日奖励；记一笔位于自定义首页�
   expect(wrapper.get('[aria-label="自定义首页"]').attributes('aria-haspopup')).toBe('dialog')
   expect(wrapper.get('.lobby-context').text()).toContain('测试大号')
   expect(wrapper.findAllComponents(RewardEntryWorkspace).some(component => !component.props("compactDaily"))).toBe(false)
-  expect(getRewardCatalog).toHaveBeenCalledTimes(1)
+  expect(getRewardCatalog).not.toHaveBeenCalled()
   expect(getDrawResources).not.toHaveBeenCalled()
   expect(importInventory).not.toHaveBeenCalled()
   expect(recordDrawResources).not.toHaveBeenCalled()
@@ -110,7 +117,7 @@ it.each(['guest', 'empty', 'accounts-loading', 'accounts-error', 'inventory-erro
 
 it('库存读取失败重试恢复，星石失败不阻止已有库存记账', async () => {
   getCurrent.mockRejectedValueOnce(new Error('库存读取失败'))
-  getCurrentStarState.mockRejectedValue(new Error('星石读取失败'))
+  getTodaySummary.mockImplementation(async account => ({ account_id: account, operator_count: 0, star_count: null }))
   const { wrapper } = await render()
   expect(wrapper.get('.today-record').element.disabled).toBe(true)
   await wrapper.get('.today-alert button').trigger('click'); await flushPromises()

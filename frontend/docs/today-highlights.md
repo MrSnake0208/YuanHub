@@ -15,7 +15,7 @@
 
 纯聚合逻辑在 `src/data/todayHighlights.js`，展示在 `src/components/today/TodayHighlights.vue`。桌面/手机的几何和密度分别由 `todayHighlightsDesktop.css`、`todayHighlightsMobile.css` 持有，切换布局不重建数据实例。
 
-首页复用完整订阅列表（90 天相交范围，覆盖所有 72 小时临期活动）及私人事项列表（进行中和未来 7 天，覆盖今天/明天提醒）。不能使用最多三条的订阅 summary API 计算重点。订阅列表和概况独立采用成功结果；概况失败不会阻止列表生成重点。
+首页复用完整订阅列表（90 天相交范围，覆盖所有 72 小时临期活动）及私人事项列表（进行中和未来 7 天，覆盖今天/明天提醒）。不能使用最多三条的订阅 summary API 计算重点。首页从订阅列表的 `subscribed_count` 和 `total_pending` 读取全账号计数。仅旧服务端返回合法列表且缺少 `total_pending` 时补读 `/summary`。补读失败时保留有效列表并提示概况读取失败。
 
 公开活动复用「游戏活动」模块的列表和「今日结束」判定。隐藏该模块后列表仍会加载，读取失败可从今日重点重试。判断公开活动是否未订阅时，依赖当前账号的订阅列表。
 

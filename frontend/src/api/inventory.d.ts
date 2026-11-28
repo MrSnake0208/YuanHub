@@ -35,7 +35,7 @@ export function getCatalog(options?: { fresh?: boolean }): Promise<unknown>
 export function importInventory(document: ImportDocument, options?: { expectedUserId?: string }): Promise<InventoryImportResult>
 export function importInventoryOpenApi(document: ImportDocument, token: string): Promise<InventoryImportResult>
 export function getCurrent(options?: { accountId?: string; entityType?: 'item' | 'agent' }, requestOptions?: { expectedUserId?: string; fresh?: boolean; onRevalidated?: () => void; select?: (data: unknown) => unknown }): Promise<unknown>
-export function getAcquired(options: { accountId: string; entityType: 'item' | 'agent'; from: string; to: string }): Promise<unknown>
+export function getAcquired(options: { accountId: string; entityType: 'item' | 'agent'; from: string; to: string }, readOptions?: { fresh?: boolean; expectedUserId?: string }): Promise<unknown>
 export function listRecords(options?: {
   accountId?: string
   entityType?: 'item' | 'agent'

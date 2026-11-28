@@ -25,6 +25,7 @@ vi.mock('../src/api/inventory.js', () => ({
 vi.mock('../src/api/rewardCatalog.js', () => ({ getRewardCatalog: vi.fn() }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({
+  hasLiveAccountEvents: () => false,
   setInventoryToastFavoriteAgentIds: vi.fn(), subscribeAccountEvents: vi.fn(() => () => {}),
 }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
@@ -801,14 +802,12 @@ it('混合获得结果未知时锁定库存、账号和视图，原样重试两�
   await closeReward()
   expect(document.querySelector('[role="dialog"]')).not.toBeNull()
   const currentReads = inventoryApi.getCurrent.mock.calls.length
-  const acquiredReads = inventoryApi.getAcquired.mock.calls.length
   const historyReads = inventoryApi.listRecords.mock.calls.length
   inventoryApi.importInventory.mockResolvedValueOnce({ accepted: 2, duplicates: 0, history_only: 1, superseded: 0 })
   await clickRewardButton('原样重试补录')
   expect(inventoryApi.importInventory).toHaveBeenCalledTimes(2)
   expect(inventoryApi.importInventory.mock.calls[1][0]).toEqual(original)
   expect(inventoryApi.getCurrent.mock.calls.length).toBeGreaterThan(currentReads)
-  expect(inventoryApi.getAcquired.mock.calls.length).toBeGreaterThan(acquiredReads)
   expect(inventoryApi.listRecords.mock.calls.length).toBeGreaterThan(historyReads)
   expect(document.querySelector('.result').textContent).toContain('已计入当前数量的部分不会重复增加')
   expect(wrapper.get('.inventory-tabs [aria-selected="true"]').text()).toBe('统计报告')

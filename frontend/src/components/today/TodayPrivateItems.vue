@@ -11,7 +11,7 @@
       <div v-if="error" class="private-error" role="alert">
         <p>{{ error }}</p>
         <p v-if="items.length" class="private-hint">下方保留上次读取内容。</p>
-        <button v-if="!denied" type="button" :disabled="loading" @click="load">重试读取</button>
+        <button v-if="!denied" type="button" :disabled="loading" @click="load(true)">重试读取</button>
       </div>
       <p v-if="empty">还没有私人事项。</p>
       <ul v-if="items.length" class="private-list">
@@ -30,6 +30,7 @@
 </template>
 
 <script setup>
+import { calendarResumeDue, revalidatePrivateCalendar, useCalendarRefresh } from '@/composables/useCalendarRefresh.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NotebookPen } from '@lucide/vue'
 import { auth } from '../../store/auth.js'
@@ -48,7 +49,7 @@ let generation = 0, timer = null, lastVisible = 0, lastLoadedDay = ''
 function calendarTo(item) {
   return { path: '/calendar', query: { scope: 'mine', task: 'todo', game: props.game, view: 'list', date: item && item.start_date > serverToday() ? item.start_date : serverToday(), ...(item ? { event: item.id } : {}) } }
 }
-async function load() {
+async function load(fresh = false) {
   if (!identity.value || !props.accountId || denied.value) return
   const token = ++generation, account = { id: props.accountId, game: props.game }
   const from = serverToday(), to = addCalendarDays(from, 7)
@@ -57,7 +58,7 @@ async function load() {
   clearTimeout(timer)
   loading.value = true; error.value = ''
   try {
-    const result = await listTodayPrivateItems(account.id, from, identity.value, () => { if (token === generation) void load() })
+    const result = await listTodayPrivateItems(account.id, from, identity.value, fresh ? undefined : () => { if (token === generation) void load() }, fresh)
     if (token !== generation) return
     const values = Array.isArray(result?.items) ? result.items.map(value => privateCalendarItem(value, account)) : null
     if (!values || values.some(value => !value)) throw new Error('私人事项读取结果不完整，请重试。')
@@ -84,19 +85,20 @@ watch(key, () => {
 }, { immediate: true, flush: 'sync' })
 watch(() => ({ context: key.value, items: items.value, loading: loading.value, error: error.value, denied: denied.value }), state => emit('highlight-state', state), { immediate: true, deep: true, flush: 'sync' })
 defineExpose({ reload: load })
-function updated(event) {
-  if (event.detail?.userId === identity.value && event.detail?.accountId === props.accountId) void load()
-}
-function refresh() {
-  if (document.visibilityState === 'hidden') return
+const flushChanged = useCalendarRefresh('calendar_private_items_changed', CALENDAR_PRIVATE_ITEMS_UPDATED,
+  () => identity.value, () => props.accountId, () => key.value,
+  () => { generation++; clearTimeout(timer) }, load)
+function refresh(event) {
+  if (document.visibilityState === 'hidden' || flushChanged()) return
   const crossedDay = Boolean(lastLoadedDay && lastLoadedDay !== serverToday())
-  if (!crossedDay && Date.now() - lastVisible < 60_000) return
-  lastVisible = Date.now(); void load()
+  if (!calendarResumeDue(props.accountId, lastVisible, crossedDay)) return
+  revalidatePrivateCalendar(event, identity.value, props.accountId)
+  void load()
 }
-onMounted(() => { document.addEventListener('visibilitychange', refresh); window.addEventListener('pageshow', refresh); window.addEventListener(CALENDAR_PRIVATE_ITEMS_UPDATED, updated) })
+onMounted(() => { document.addEventListener('visibilitychange', refresh); window.addEventListener('pageshow', refresh) })
 onBeforeUnmount(() => {
   generation++; clearTimeout(timer)
-  document.removeEventListener('visibilitychange', refresh); window.removeEventListener('pageshow', refresh); window.removeEventListener(CALENDAR_PRIVATE_ITEMS_UPDATED, updated)
+  document.removeEventListener('visibilitychange', refresh); window.removeEventListener('pageshow', refresh)
 })
 </script>
 

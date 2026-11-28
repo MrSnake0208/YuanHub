@@ -13,11 +13,11 @@
           <ChevronDown :size="14" :class="{ rotated: recordedExpanded }" aria-hidden="true" />
         </button>
       </div>
-      <fieldset :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading || !entities.length">
+      <fieldset :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading">
         <legend class="sr-only">选择实际领取的奖励</legend>
         <div v-for="preset in dailyPresets" :key="preset.id" class="daily-quick-option" :class="{ recorded: dailyRecorded.has(preset.id) }">
           <label>
-            <input type="checkbox" :checked="manual.presets.some(entry => entry.id === preset.id) || !homeDaily && dailyRecorded.has(preset.id)" :disabled="preset.count === 0 && !manual.presets.some(entry => entry.id === preset.id) || dailyRecorded.has(preset.id) || preset.id === 'monthly-card' && !monthlyReady && !mailboxMonthlyCoins || preset.id === 'daily-zhuyu' && !dailyZhuyuReady && !unconfirmedZhuyu" @change="toggleQuickPreset(preset)" />
+            <input type="checkbox" :checked="manual.presets.some(entry => entry.id === preset.id) || !homeDaily && dailyRecorded.has(preset.id)" :disabled="preset.count === 0 && !manual.presets.some(entry => entry.id === preset.id) || dailyRecorded.has(preset.id) && !manual.presets.some(entry => entry.id === preset.id) || preset.id === 'monthly-card' && !monthlyReady && !mailboxMonthlyCoins || preset.id === 'daily-zhuyu' && !dailyZhuyuReady && !unconfirmedZhuyu" @change="toggleQuickPreset(preset)" />
             <img :src="iconSrc({ id: preset.itemId, entity_type: 'item' })" alt="" width="28" height="28" />
             <span v-if="isPhone && !homeDaily" class="daily-checkmark" aria-hidden="true"><Check :size="10" :stroke-width="3" /></span>
             <span class="daily-option-text"><b>{{ preset.channel }}</b><small v-if="isPhone && !homeDaily && preset.id === 'monthly-card' && mailboxMonthlyCoins && !dailyRecorded.has(preset.id) && manual.presets.some(entry => entry.id === preset.id)" class="daily-mailbox-deduction">扣当天邮件</small><small v-else>{{ dailyRecorded.has(preset.id) ? '已记录' : preset.count ? `+${preset.count} ${preset.itemName}` : '未启用' }}</small></span>
@@ -31,7 +31,7 @@
       </fieldset>
       <div class="daily-quick-actions">
         <button v-if="isPhone && !homeDaily && manual.presets.length && !result" type="button" class="daily-clear text-button" :disabled="disabled || locked" @click="clearDailySelection">清空</button>
-        <button class="primary-button" type="submit" :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading || !entities.length || !manual.presets.length || !!result || unconfirmedZhuyu">{{ busy ? '记录中…' : (homeDaily || isPhone) && !result ? (manual.presets.length ? `记录所选（${manual.presets.length}）` : '勾选后记录') : '记录所选' }}</button>
+        <button class="primary-button" type="submit" :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading || !manual.presets.length || !!result || unconfirmedZhuyu">{{ busy ? '记录中…' : (homeDaily || isPhone) && !result ? (manual.presets.length ? `记录所选（${manual.presets.length}）` : '勾选后记录') : '记录所选' }}</button>
         <router-link v-if="homeDaily" class="quick-inventory text-button" to="/inventory">前往库存<ArrowRight :size="13" aria-hidden="true" /></router-link>
         <button v-else type="button" class="quick-history text-button" :disabled="disabled || locked" @click="openQuickHistory">补记历史</button>
         <details v-if="!homeDaily" class="quick-rules shortcut-note">
@@ -49,7 +49,7 @@
       <p v-if="dailyZhuyuPreferenceNote" class="quick-feedback" role="alert">{{ dailyZhuyuPreferenceNote }} <button type="button" class="text-button" :disabled="locked" @click="loadDailyZhuyuPreference">重试</button></p>
       <p v-if="dailyLoading || catalogLoading" class="quick-feedback" role="status">正在核对今日奖励…</p>
       <p v-if="dailyStatusError" class="quick-feedback" role="alert">{{ dailyStatusError }} <button type="button" class="text-button" :disabled="locked" @click="loadDailyStatus">重试</button></p>
-      <p v-if="error && !quickPanel" class="quick-feedback" role="alert">{{ error }} <button type="button" class="text-button" :disabled="busy || disabled" @click="pendingDocument ? submit() : !entities.length ? loadCatalog() : submitDaily()">{{ pendingDocument ? '原样重试' : '重试' }}</button></p>
+      <p v-if="error && !quickPanel" class="quick-feedback" role="alert">{{ error }} <button type="button" class="text-button" :disabled="busy || disabled" @click="submitDaily()">{{ pendingDocument ? '原样重试' : '重试' }}</button></p>
       <p v-if="result && !quickPanel" class="quick-feedback daily-quick-result" :class="{ 'is-accepted': result.accepted && !result.history_only }" role="status">{{ result.history_only ? '已补记录，已计入库存的部分未重复增加。' : result.accepted ? '今日领取已记录。' : '已记录，未重复增加。' }}<button type="button" class="text-button" @click="startNext">继续选择</button></p>
     </form>
     <InventoryQuickDialog :open="!!quickPanel" :title="quickPanel === 'history' ? '补记历史奖励' : `编辑${quickEdit?.channel || '奖励'}`" :locked="locked" @close="closeQuickPanel">
@@ -62,12 +62,12 @@
           <p v-if="quickEdit.id === 'monthly-card'" class="panel-note">月卡档位会记住，并同步到养成规划。</p>
         </fieldset>
         <p v-if="quickEditError" role="alert">{{ quickEditError }}</p>
-        <div class="panel-actions"><button type="button" class="outline-button" :disabled="locked" @click="closeQuickPanel">取消</button><button type="submit" class="primary-button" :disabled="locked || disabled">{{ quickSaving ? '保存中…' : '保存设置' }}</button></div>
+        <div class="panel-actions"><button type="button" class="outline-button" :disabled="locked" @click="closeQuickPanel">取消</button><button type="submit" class="primary-button" :disabled="locked || disabled || dailyLoading || !!dailyStatusError">{{ quickSaving ? '保存中…' : '保存设置' }}</button></div>
       </form>
       <form v-if="quickPanel === 'history'" class="quick-history-form" @submit.prevent="submitDaily">
         <fieldset class="panel-fields" :disabled="locked || disabled || !!result">
           <RewardDateTimePicker v-model:date="manual.date" v-model:clock="manual.clock" @update:date="clearPreview" @update:clock="clearPreview" />
-          <div class="history-rewards"><label v-for="preset in dailyPresets" :key="preset.id"><input type="checkbox" :checked="manual.presets.some(entry => entry.id === preset.id)" :disabled="dailyLoading || dailyRecorded.has(preset.id) || !preset.count && !manual.presets.some(entry => entry.id === preset.id) || preset.id === 'daily-zhuyu' && !dailyZhuyuReady && !unconfirmedZhuyu" @change="toggleQuickPreset(preset)" /><span>{{ preset.channel }} {{ dailyRecorded.has(preset.id) ? '· 已记录' : `+${preset.count}` }}</span></label></div>
+          <div class="history-rewards"><label v-for="preset in dailyPresets" :key="preset.id"><input type="checkbox" :checked="manual.presets.some(entry => entry.id === preset.id)" :disabled="dailyLoading || dailyRecorded.has(preset.id) && !manual.presets.some(entry => entry.id === preset.id) || !preset.count && !manual.presets.some(entry => entry.id === preset.id) || preset.id === 'daily-zhuyu' && !dailyZhuyuReady && !unconfirmedZhuyu" @change="toggleQuickPreset(preset)" /><span>{{ preset.channel }} {{ dailyRecorded.has(preset.id) ? '· 已记录' : `+${preset.count}` }}</span></label></div>
           <label v-for="entry in manual.presets" :key="entry.id">{{ entry.channel }}数量<input v-model="entry.count" type="number" min="1" max="2147483647" step="1" inputmode="numeric" @input="clearPreview" /></label>
           <label>库存处理<select v-model="manual.whiteCoinPurpose" @change="clearPreview"><option value="annotation">已计入当前数量，只补记录</option><option value="income">尚未计入，按领取时间补入</option></select></label>
           <p class="panel-note">填写实际领取时间。如果这次领取已经包含在盘点数量中，选择“已计入当前数量，只补记录”；需要对应盘点覆盖实际领取时间。未包含的领取按新增收入记录。</p>
@@ -76,7 +76,7 @@
         <p v-if="dailyZhuyuPreferenceNote" role="alert">{{ dailyZhuyuPreferenceNote }} <button type="button" class="text-button" :disabled="locked" @click="loadDailyZhuyuPreference">重试</button></p>
         <button v-if="dailyStatusError" type="button" class="text-button" @click="loadDailyStatus">重试读取</button>
         <p v-if="result" role="status">历史奖励已保存，已计入库存的部分未重复增加。</p>
-        <div class="panel-actions"><button type="button" class="outline-button" :disabled="locked" @click="closeQuickPanel">{{ result ? '完成' : '取消' }}</button><button v-if="!result" type="submit" class="primary-button" :disabled="busy || checkingBaseline || disabled || dailyLoading || !!dailyStatusError || !manual.presets.length || !pendingDocument && unconfirmedZhuyu">{{ busy ? '保存中…' : pendingDocument ? '原样重试' : '保存补记' }}</button></div>
+        <div class="panel-actions"><button type="button" class="outline-button" :disabled="locked" @click="closeQuickPanel">{{ result ? '完成' : '取消' }}</button><button v-if="!result" type="submit" class="primary-button" :disabled="busy || checkingBaseline || disabled || !pendingDocument && (dailyLoading || !!dailyStatusError || !manual.presets.length || unconfirmedZhuyu)">{{ busy ? '保存中…' : pendingDocument ? '原样重试' : '保存补记' }}</button></div>
       </form>
     </InventoryQuickDialog>
     <slot v-if="!compactDaily && $slots.actions" name="actions" />
@@ -409,6 +409,7 @@ import { useViewportTier } from '../../composables/useViewportTier.js'
 import { Plus, Minus, Upload, X, Check, BookOpen, ScrollText, Bird, Flower2, Pencil, Search, Flame, PackageOpen, ArrowRight, ArrowUpRight, FileCheck2, ClipboardPaste, ChevronDown, CircleAlert, CircleCheck, ShieldCheck, Info, History, ListChecks } from '@lucide/vue'
 import { getCurrent, importInventory, listRecords, previewRewardAnnotations, annotateRewards } from '../../api/inventory.js'
 import { getDrawResources, recordDrawResources } from '../../api/drawResources.js'
+import { hasLiveAccountEvents, subscribeAccountEvents } from '../../store/accountEvents.js'
 import { auth } from '../../store/auth.js'
 import { getRewardCatalog } from '../../api/rewardCatalog.js'
 import { getTrainingWorkspace, putTrainingWorkspace } from '../../api/operatorPlanner.js'
@@ -525,8 +526,8 @@ async function loadMonthlyPreference() {
   monthlyPreferenceNote.value = ''
   monthlyReady.value = monthlyTierTouched
   try {
-    const workspace = workspaceFromRemote(await getTrainingWorkspace(account), account)
-    if (token !== monthlyPreferenceSeq || disposed || props.accountId !== account || props.game !== game || mode.value !== 'manual' || manual.value !== draft || monthlyTierTouched) return
+    const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true }), account)
+    if (token !== monthlyPreferenceSeq || disposed || props.accountId !== account || props.game !== game || mode.value !== 'manual' || manual.value !== draft || !props.compactDaily && monthlyTierTouched) return
     if (workspace.staminaSources) monthlyTier.value = workspace.staminaSources.monthlyCard.tier
     monthlyReady.value = true
   } catch (_) {
@@ -803,49 +804,132 @@ const dailyRewardTotal = computed(() => {
   }
   return [...totals].map(([name, count]) => `${count} ${name}`).join('、')
 })
+const liveDailyDay = ref(businessDate())
 const dailyDate = computed(() => {
+  if (props.compactDaily && quickPanel.value !== 'history') return liveDailyDay.value
   try { return businessDate(manualRewardTimestamp(manual.value.date, manual.value.clock)) }
   catch (_) { return '' }
 })
-async function loadDailyStatus() {
-  const seq = ++dailyStatusSeq, account = props.accountId, day = dailyDate.value, user = String(auth.userInfo?.id || '')
-  dailyRecorded.value = new Set(); dailyStatusError.value = ''; mailboxMonthlyCoins.value = null
-  if (mode.value !== 'manual' || !account || !day) { dailyLoading.value = false; return }
+let lastDailyRead = 0
+let dailyStatusKey = ''
+async function loadDailyStatus(fresh = false) {
+  const seq = ++dailyStatusSeq, account = props.accountId, game = props.game, day = dailyDate.value
+  const user = String(auth.userInfo?.id || ''), daily = dailyMode.value
+  const key = JSON.stringify([user, account, game, day, mode.value, daily])
+  if (key !== dailyStatusKey) {
+    dailyStatusKey = key
+    dailyRecorded.value = new Set()
+    mailboxMonthlyCoins.value = null
+  }
+  dailyStatusError.value = ''
+  if (mode.value !== 'manual' || !account || !day || !user) { dailyLoading.value = false; return }
+  lastDailyRead = Date.now()
   dailyLoading.value = true
-  const current = () => !disposed && seq === dailyStatusSeq && props.accountId === account && dailyDate.value === day && mode.value === 'manual' && String(auth.userInfo?.id || '') === user
+  const current = () => !disposed && seq === dailyStatusSeq && props.accountId === account && props.game === game && dailyDate.value === day && mode.value === 'manual' && dailyMode.value === daily && String(auth.userInfo?.id || '') === user
   try {
-    const ids = new Set(), cursors = new Set()
-    let cursor
-    if (dailyMode.value) do {
-      const page = await listRecords({ accountId: account, entityType: 'item', from: businessDayStartIso(day), to: nextBusinessDayStartIso(day), cursor, limit: 100 })
-      if (!current()) return
-      if (!Array.isArray(page?.items)) throw new Error('无法读取日常记录')
-      page.items.forEach(record => ids.add(record.record_id))
-      cursor = page.next_cursor
-      if (cursor && cursors.has(cursor)) throw new Error('日常记录分页异常')
-      cursors.add(cursor)
-    } while (cursor)
-    dailyRecorded.value = new Set(DAILY_REWARD_PRESETS.filter(preset => ids.has(dailyRewardRecordId(preset.id, businessDayStartIso(day)))).map(preset => preset.id))
-    const mail = await getMailboxDailyStatus(account, user, day)
+    const mail = await getMailboxDailyStatus(account, user, day, { fresh: fresh === true })
     if (!current()) return
-    if (!mail || typeof mail.monthly_claimed !== 'boolean') throw new Error('邮件领取状态不完整')
+    if (!mail || typeof mail.monthly_claimed !== 'boolean' ||
+      !(mail.monthly_coins === null || Number.isInteger(mail.monthly_coins) && mail.monthly_coins >= 0)) {
+      throw new Error('邮件领取状态不完整')
+    }
+    let presets = mail.recorded_presets
+    if (!Object.hasOwn(mail, 'recorded_presets')) {
+      const ids = new Set(), cursors = new Set()
+      let cursor
+      const from = businessDayStartIso(day), to = nextBusinessDayStartIso(day)
+      if (daily) do {
+        const page = await listRecords({ accountId: account, entityType: 'item', from, to, cursor, limit: 100 }, { expectedUserId: user, fresh: true })
+        if (!current()) return
+        if (!Array.isArray(page?.items)) throw new Error('无法读取日常记录')
+        for (const record of page.items) {
+          const at = Date.parse(record?.effective_at)
+          if (typeof record?.record_id !== 'string' || !Number.isFinite(at)) throw new Error('日常记录格式异常')
+          if (at >= Date.parse(from) && at < Date.parse(to)) ids.add(record.record_id)
+        }
+        cursor = page.next_cursor
+        if (cursor && cursors.has(cursor)) throw new Error('日常记录分页异常')
+        cursors.add(cursor)
+      } while (cursor)
+      presets = DAILY_REWARD_PRESETS.filter(preset => ids.has(dailyRewardRecordId(preset.id, businessDayStartIso(day)))).map(preset => preset.id)
+    }
+    if (!Array.isArray(presets) || !presets.every(id => DAILY_REWARD_PRESETS.some(preset => preset.id === id))) {
+      throw new Error('日常记录状态不完整')
+    }
+    dailyRecorded.value = new Set(presets)
     if (mail.monthly_claimed) dailyRecorded.value.add('monthly-card')
-    mailboxMonthlyCoins.value = Number.isInteger(mail.monthly_coins) && mail.monthly_coins > 0 ? mail.monthly_coins : null
+    mailboxMonthlyCoins.value = mail.monthly_coins || null
 
-    manual.value.presets = manual.value.presets.filter(preset => !dailyRecorded.value.has(preset.id)).map(preset => preset.id === 'monthly-card' && mailboxMonthlyCoins.value ? { ...preset, count: mailboxMonthlyCoins.value } : preset)
-  } catch (_) {
-    if (current()) dailyStatusError.value = '已记录状态读取失败，请重试后再打卡。'
+    if (!pendingDocument.value && !result.value && !quickPanel.value) {
+      manual.value.presets = manual.value.presets.filter(preset => !dailyRecorded.value.has(preset.id)).map(preset => preset.id === 'monthly-card' && mailboxMonthlyCoins.value ? { ...preset, count: mailboxMonthlyCoins.value } : preset)
+    }
+  } catch (error) {
+    if (current()) {
+      if ([401, 403, 404].includes(error?.status)) { dailyRecorded.value = new Set(); mailboxMonthlyCoins.value = null }
+      dailyStatusError.value = '已记录状态读取失败，请重试后再打卡。'
+    }
   } finally { if (current()) dailyLoading.value = false }
+}
+let refreshTimer, dayTimer
+let refreshQueued = false, monthlyQueued = false
+function queueDailyRefresh(monthly = false) {
+  if (mode.value !== 'manual' || !props.accountId) return
+  ++dailyStatusSeq
+  refreshQueued = true
+  monthlyQueued ||= monthly
+  dailyLoading.value = true
+  flushDailyRefresh()
+}
+function flushDailyRefresh() {
+  if (!refreshQueued || props.disabled || locked.value || refreshTimer || document.visibilityState === 'hidden') return
+  refreshTimer = setTimeout(() => {
+    refreshTimer = undefined
+    if (props.disabled || locked.value || document.visibilityState === 'hidden') return
+    refreshQueued = false
+    void loadDailyStatus(true)
+    if (monthlyQueued && !quickPanel.value) {
+      monthlyQueued = false
+      if (props.compactDaily) {
+        void loadMonthlyPreference()
+        if (!result.value && !manual.value.presets.some(preset => preset.id === 'daily-zhuyu')) void loadDailyZhuyuPreference()
+      }
+    }
+  }, 100)
 }
 function refreshMailboxDaily(event) {
   if (event?.detail && (event.detail.accountId !== props.accountId || event.detail.userId !== String(auth.userInfo?.id || ''))) return
-  if (event?.detail?.source === 'reward' || result.value) return
-  if (!locked.value && !props.disabled && mode.value === 'manual') void loadDailyStatus()
+  if (event?.detail?.source !== 'reward') queueDailyRefresh()
 }
-window.addEventListener('yuanhub:mailbox-updated', refreshMailboxDaily)
-onBeforeUnmount(() => window.removeEventListener('yuanhub:mailbox-updated', refreshMailboxDaily))
-watch(() => props.disabled, value => { if (!value) refreshMailboxDaily() })
-watch([dailyDate, dailyMode, mode, () => props.accountId, () => props.game], loadDailyStatus)
+function refreshVisibleDaily() {
+  if (document.visibilityState !== 'visible') return
+  const crossedDay = liveDailyDay.value !== businessDate()
+  scheduleDailyBoundary()
+  if (crossedDay || Date.now() - lastDailyRead >= (hasLiveAccountEvents(props.accountId) ? 30_000 : 1_000)) queueDailyRefresh(true)
+  else flushDailyRefresh()
+}
+function scheduleDailyBoundary() {
+  clearTimeout(dayTimer)
+  if (!props.compactDaily) return
+  const day = businessDate()
+  if (day !== liveDailyDay.value && !quickPanel.value && !locked.value && !manual.value.presets.length && !result.value) {
+    const now = freshManual()
+    manual.value.date = now.date; manual.value.clock = now.clock
+    dailyDraftBaseline = JSON.stringify(manual.value)
+  }
+  liveDailyDay.value = day
+  dayTimer = setTimeout(scheduleDailyBoundary, Math.max(1, Date.parse(nextBusinessDayStartIso(liveDailyDay.value)) - Date.now()))
+}
+const unsubscribeDaily = subscribeAccountEvents(message => {
+  const { event, data } = message
+  if (data?.preview || data?.account_id !== props.accountId) return
+  if (event === 'account_stream_open' && data.reconnected) queueDailyRefresh(true)
+  if (['operator_training_workspace', 'daily_zhuyu_preference_changed'].includes(event) && props.compactDaily) queueDailyRefresh(true)
+  if (['inventory_changed', 'mailbox_changed'].includes(event) || event === 'inventory_import' && data.accepted > 0) queueDailyRefresh()
+})
+watch(locked, flushDailyRefresh)
+watch(quickPanel, panel => { if (!panel && monthlyQueued) queueDailyRefresh(true) })
+watch(() => props.disabled, value => { if (!value) flushDailyRefresh() })
+watch([dailyDate, dailyMode, mode, () => props.accountId, () => props.game, () => auth.userInfo?.id], loadDailyStatus)
 let quickCountsDay = dailyDate.value
 watch(dailyDate, day => {
   if (!day) return
@@ -859,16 +943,25 @@ function openQuickEdit(preset) {
   quickEditBaseline = JSON.stringify(quickEdit.value); quickEditError.value = ''; quickPanel.value = 'edit'
 }
 async function saveQuickEdit() {
-  if (locked.value || props.disabled) return
-  const edit = quickEdit.value, account = props.accountId, token = monthlyPreferenceSeq
+  if (locked.value || props.disabled || dailyLoading.value || dailyStatusError.value || !quickEdit.value) return
+  const edit = quickEdit.value, account = props.accountId
+  const token = ++monthlyPreferenceSeq
   const count = Number(edit.count), min = edit.id === 'monthly-card' && edit.tier === 'none' ? 0 : 1
   if (!/^\d+$/.test(String(edit.count)) || !Number.isInteger(count) || count < min || count > 2147483647 || min === 0 && count !== 0) { quickEditError.value = '请输入有效的整数数量'; return }
   quickSaving.value = true; quickEditError.value = ''
   try {
+    const catalog = await getRewardCatalog()
+    if (disposed || props.accountId !== account || token !== monthlyPreferenceSeq || props.disabled) return
+    if (!catalog.some(entity => entity.entity_type === 'item' && entity.id === edit.itemId)) throw new Error('该奖励已不在最新目录中')
     if (edit.id === 'monthly-card') {
       const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true }), account)
       if (disposed || props.accountId !== account || token !== monthlyPreferenceSeq) return
       const sources = workspace.staminaSources || emptyStaminaSources()
+      if (monthlyReady.value && sources.monthlyCard.tier !== JSON.parse(quickEditBaseline).tier) {
+        monthlyQueued = true
+        quickEditError.value = '云端月卡设置已变更，请关闭后重新打开编辑。'
+        return
+      }
       const body = workspaceBody({ ...workspace, staminaSources: { ...sources, monthlyCard: { ...sources.monthlyCard, tier: edit.tier } } })
       workspaceFromRemote(await putTrainingWorkspace(account, body), account)
       if (disposed || props.accountId !== account || token !== monthlyPreferenceSeq) return
@@ -902,7 +995,7 @@ function openQuickHistory() {
   quickOrdinaryBaseline = dailyDraftBaseline
   ordinaryDraft = manual.value
   resetManual(); manual.value.whiteCoinPurpose = 'annotation'; dailyDraftBaseline = JSON.stringify(manual.value)
-  clearPreview(); quickPanel.value = 'history'; void loadDailyStatus()
+  clearPreview(); quickPanel.value = 'history'
 }
 async function closeQuickPanel() {
   if (locked.value) return
@@ -912,7 +1005,7 @@ async function closeQuickPanel() {
   if (locked.value || props.accountId !== account || panel !== quickPanel.value) return
   if (panel === 'history') {
     if (result.value) quickCounts.value = {}
-    manual.value = ordinaryDraft; ordinaryDraft = null; clearPreview(); dailyDraftBaseline = quickOrdinaryBaseline; void loadDailyStatus()
+    manual.value = ordinaryDraft; ordinaryDraft = null; clearPreview(); dailyDraftBaseline = quickOrdinaryBaseline
   }
   quickPanel.value = ''; quickEdit.value = null
 }
@@ -937,11 +1030,16 @@ async function submitQuick() {
 async function submitDaily() {
   if (props.compactDaily && pendingDocument.value) return submit()
   if (unconfirmedZhuyu.value) { error.value = '请先重新读取茱萸记账设置，或取消选择每日茱萸。'; return }
-  if (dailyLoading.value || dailyStatusError.value || locked.value || props.disabled || result.value) return
+  if (dailyLoading.value || dailyStatusError.value || locked.value || props.disabled || result.value || props.compactDaily && !manual.value.presets.length) return
   if (props.compactDaily && quickPanel.value !== 'history' && manual.value.whiteCoinPurpose === 'income') {
     const now = freshManual()
-    if (businessDate(manualRewardTimestamp(now.date, now.clock)) !== dailyDate.value) {
-      startNext(); await loadDailyStatus(); error.value = '游戏日已切换，请重新选择今天领取的奖励。'; return
+    const day = businessDate(manualRewardTimestamp(now.date, now.clock))
+    if (day !== businessDate(manualRewardTimestamp(manual.value.date, manual.value.clock))) {
+      manual.value.date = now.date; manual.value.clock = now.clock
+      if (day !== liveDailyDay.value) scheduleDailyBoundary()
+      queueDailyRefresh()
+      error.value = '游戏日已切换，请核对所选奖励后再提交。'
+      return
     }
     manual.value.date = now.date; manual.value.clock = now.clock
   }
@@ -1006,6 +1104,9 @@ watch(mode, (value, previous) => {
   if (!value && previous) unlockBackgroundScroll()
 })
 watch(() => [props.accountId, props.game, auth.userInfo?.id], () => {
+  clearTimeout(refreshTimer); refreshTimer = undefined
+  refreshQueued = false; monthlyQueued = false
+  scheduleDailyBoundary()
   recordedExpanded.value = false
   quickPanel.value = ''; quickEdit.value = null; quickCounts.value = {}; dailyZhuyuItem.value = 'zhuyu'; dailyZhuyuSelectionNote.value = ''; quickSaving.value = false
   if (props.compactDaily) void loadDailyZhuyuPreference()
@@ -1028,7 +1129,7 @@ watch(() => [props.accountId, props.game, auth.userInfo?.id], () => {
   resetManual()
   search.value = ''; rarity.value = 0; agentProf.value = ''
   clearPreview()
-  if (props.compactDaily && props.accountId) { void loadCatalog(); void loadDailyStatus(); void loadMonthlyPreference() }
+  if (props.compactDaily && props.accountId) void loadMonthlyPreference()
 })
 async function showError(message) {
   error.value = /Failed to fetch|NetworkError|Load failed/i.test(message) ? '网络连接失败，请检查连接后重试。' : message
@@ -1289,6 +1390,13 @@ async function previewManual() {
   const targetUser = auth.userInfo?.id
   const draft = manual.value
   try {
+    if (props.compactDaily) {
+      checkingBaseline.value = true
+      const catalog = await getRewardCatalog()
+      if (disposed || seq !== previewSeq || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== draft || props.disabled) return
+      if (!catalog.length) throw new Error('奖励目录为空，请稍后重试')
+      entities.value = catalog
+    }
     if (trainingByRuns.value && trainingCalculation.value.error) throw new TypeError(trainingCalculation.value.error)
     validateOfficialCost()
     if (draft.presets.length && !['income', 'annotation'].includes(draft.whiteCoinPurpose)) throw new Error('请选择新增收入或补标已盘点收入')
@@ -1372,6 +1480,14 @@ async function submit() {
   const current = () => !disposed && props.accountId === targetAccount && props.game === targetGame && auth.userInfo?.id === targetUser && manual.value === targetDraft
   try {
     busy.value = true
+    if (!pendingDocument.value && props.compactDaily && manual.value.presets.some(preset => dailyRecorded.value.has(preset.id))) {
+      throw new Error('所选奖励已有记录，请取消该项后再保存。')
+    }
+    if (!pendingDocument.value && props.compactDaily && quickPanel.value !== 'history' &&
+        businessDate() !== businessDate(selectedRecords.value[0]?.effective_at)) {
+      scheduleDailyBoundary()
+      throw new Error('游戏日已切换，请核对所选奖励后再提交。')
+    }
     if (!pendingDocument.value && mode.value === 'manual' && manual.value.presets.length && manual.value.whiteCoinPurpose === 'annotation') {
       const inventory = await getCurrent({ accountId: targetAccount, entityType: 'item' }, { fresh: true })
       if (!current()) return
@@ -1429,15 +1545,17 @@ async function submit() {
     const requestOptions = { expectedUserId: String(targetUser || '') }
     const response = isAnnotation
       ? await annotateRewards(pendingDocument.value, pendingAnnotationRevision.value, requestOptions)
-      : officialUse.value ? await importInventory(pendingDocument.value, requestOptions) : await importInventory(pendingDocument.value)
+      : await importInventory(pendingDocument.value, requestOptions)
     if (!current()) return
     if (!response || !['accepted', 'duplicates', 'history_only', 'superseded'].every(key => Number.isInteger(response[key]) && response[key] >= 0)) throw new Error('未收到有效的补录结果，请原样重试确认状态')
     if (officialUse.value?.completed && response.accepted + response.duplicates !== pendingDocument.value.records.length) throw new Error('公务奖励入账结果尚未确认')
     if (isAnnotation && (response.accepted !== response.history_only || response.superseded !== 0)) throw new Error('补记回执未确认库存保护结果，请原样重试')
     annotationResult.value = isAnnotation
     pendingAnnotationRevision.value = null
+    if (props.compactDaily && businessDate(pendingDocument.value.records[0]?.effective_at) === dailyDate.value) {
+      manual.value.presets.forEach(preset => dailyRecorded.value.add(preset.id))
+    }
     result.value = response; pendingDocument.value = null
-    if (props.compactDaily) manual.value.presets.forEach(preset => dailyRecorded.value.add(preset.id))
     window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: targetAccount, userId: String(targetUser || ''), source: 'reward' } }))
     emit('imported', targetAccount)
     await nextTick()
@@ -1464,7 +1582,7 @@ async function submit() {
 }
 function startNext() {
   clearPreview(); resetManual(); quickCounts.value = {}; dailyZhuyuSelectionNote.value = ''
-  if (dailyMode.value) void loadDailyStatus()
+  if (dailyMode.value) queueDailyRefresh()
   reportText.value = ''; fileName.value = ''; search.value = ''; rarity.value = 0; agentProf.value = ''
   if (ledgerMode.value) {
     const inputPane = scrollBody.value?.querySelector('.manual-form .ledger-input')
@@ -1480,9 +1598,24 @@ function displayClock(value) { return new Date(value).toLocaleTimeString('zh-CN'
 function statusLabel(value) { return value?.includes('失败') ? '上报失败' : value?.includes('成功') ? '已上报' : ['手动添加', '补标已盘点收入'].includes(value) ? value : '待核对' }
 onMounted(() => {
   if (props.compactDaily && props.accountId) void loadDailyZhuyuPreference()
-  if (props.compactDaily) { resetManual(); void loadCatalog(); void loadDailyStatus(); void loadMonthlyPreference() }
+  window.addEventListener('yuanhub:mailbox-updated', refreshMailboxDaily)
+  window.addEventListener('yuanhub:inventory-updated', refreshMailboxDaily)
+  document.addEventListener('visibilitychange', refreshVisibleDaily)
+  scheduleDailyBoundary()
+  if (props.compactDaily) { resetManual(); void loadDailyStatus(); void loadMonthlyPreference() }
 })
-onBeforeUnmount(() => { disposed = true; window.removeEventListener('beforeunload', beforeUnload); unlockBackgroundScroll(); emit('busy', false) })
+onBeforeUnmount(() => {
+  unsubscribeDaily()
+  clearTimeout(refreshTimer)
+  clearTimeout(dayTimer)
+  document.removeEventListener('visibilitychange', refreshVisibleDaily)
+  window.removeEventListener('yuanhub:mailbox-updated', refreshMailboxDaily)
+  window.removeEventListener('yuanhub:inventory-updated', refreshMailboxDaily)
+  disposed = true
+  window.removeEventListener('beforeunload', beforeUnload)
+  unlockBackgroundScroll()
+  emit('busy', false)
+})
 </script>
 
 <style scoped>

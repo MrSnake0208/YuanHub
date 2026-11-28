@@ -27,6 +27,7 @@ import com.lhs.share.hub.repository.entity.StarStateExperience
 import com.lhs.share.hub.repository.entity.StarStatePlanTarget
 import com.lhs.share.hub.repository.entity.StarStateSnapshot
 import com.lhs.share.hub.repository.entity.snapshot
+import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.account.SubAccountService
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import org.springframework.beans.factory.annotation.Qualifier
@@ -45,6 +46,7 @@ class StarStateService(
     private val operators: OperatorCurrentRepository,
     private val accounts: SubAccountService,
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
+    private val accountEvents: AccountEventService? = null,
 ) {
     fun current(userId: String, accountId: String): StarStateCurrentResponse {
         accounts.requireAccount(userId, accountId)
@@ -426,7 +428,9 @@ class StarStateService(
         next: StarStateSnapshot,
         now: Instant,
     ): StarStateCurrent = starCasConflictBoundary({ throw stateConflict() }) {
-        states.replace(userId, accountId, expectedGeneration, expectedRevision, newGeneration, next, now) ?: throw stateConflict()
+        val saved = states.replace(userId, accountId, expectedGeneration, expectedRevision, newGeneration, next, now) ?: throw stateConflict()
+        accountEvents?.publishChange(userId, accountId, "star_state_changed")
+        saved
     }
 
     private fun checkVersion(current: StarStateCurrent?, generation: Long, revision: Long) {

@@ -22,6 +22,7 @@ beforeEach(() => {
   context = {
     permitted: ref(true), account: ref({ id: 'a', game: '如鸢' }), key: ref('owner:a'), epoch: ref(0),
     now: ref(Date.now()), byId: computed(() => ({ [item.id]: record.value })), dirty: ref(false), loading: ref(false), error: ref(''),
+    setBusy: vi.fn(), remoteRevision: () => 0,
     setDirty: vi.fn((id, value) => { context.dirty.value = value }), confirmDiscard: vi.fn(async () => false),
     subscribe: vi.fn(async (id, subscribed) => { record.value = { ...record.value, subscribed, version: record.value.version + 1 }; return record.value }),
     complete: vi.fn(async (id, version, completed) => { record.value = { ...record.value, completed, manual_completed: completed, version: version + 1 }; return record.value }),

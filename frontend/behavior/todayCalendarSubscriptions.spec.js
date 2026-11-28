@@ -1,3 +1,4 @@
+import { announceCalendarWrite } from '../src/api/calendarOrigin.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import TodaySubscriptionSummary from '../src/components/today/TodaySubscriptionSummary.vue'
@@ -30,7 +31,10 @@ const render = (props = { accountId: 'a', game: '如鸢' }) => {
 function feed(items, { summaryItems = items.slice(0, 3), total = items.filter(value => !value.manual_completed).length, count = items.length, unavailable = [] } = {}) {
   listCalendarSubscriptions.mockResolvedValue({ items: structuredClone(items), unavailable_items: unavailable, subscribed_count: count })
   calendarSubscriptionSummary.mockResolvedValue({ items: structuredClone(summaryItems), total_pending: total, subscribed_count: count })
-  saveCalendarProgress.mockImplementation(async (id, body) => ({ ...structuredClone(items.find(value => value.event_id === id)), version: body.expected_version + 1, checklist: structuredClone(body.checklist) }))
+  saveCalendarProgress.mockImplementation((id, body, user, source) => announceCalendarWrite(
+    Promise.resolve({ ...structuredClone(items.find(value => value.event_id === id)), version: body.expected_version + 1, checklist: structuredClone(body.checklist) }),
+    'calendar-subscriptions-updated', user, body.account_id, source, body.expected_version
+  ))
 }
 const checks = () => wrapper.findAll('input[type=checkbox]')
 const expandChecklist = async () => {
@@ -150,13 +154,13 @@ it('saves the target flag with the exact version and all other entries/order unc
   expect(saveCalendarProgress).toHaveBeenCalledExactlyOnceWith('活动一', {
     account_id: 'a', expected_version: 4, completed: false, progress_mode: 'checklist',
     checklist: [entry('z', '  原有文字  ', true), entry('target', '明天开始打', true), entry('a', '相同标题')]
-  }, 'user')
+  }, 'user', expect.any(Object))
   await expandChecklist()
   expect(checks()[0].element.checked).toBe(true)
   expect(original.checklist[1].completed).toBe(false)
   expect(setCalendarCompletion).not.toHaveBeenCalled(); expect(setCalendarSubscription).not.toHaveBeenCalled()
   expect(updated).toHaveBeenCalledTimes(1)
-  expect(updated.mock.calls[0][0].detail).toEqual({ userId: 'user', accountId: 'a' })
+  expect(updated.mock.calls[0][0].detail).toEqual({ userId: 'user', accountId: 'a', source: saveCalendarProgress.mock.lastCall[3] })
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
   window.removeEventListener('calendar-subscriptions-updated', updated)
 })
@@ -277,8 +281,8 @@ it('defers cross-page refresh while saving and applies fresh content once the wr
   const original = record('活动一'); feed([original]); const write = deferred(); saveCalendarProgress.mockReturnValueOnce(write.promise)
   render(); await flushPromises(); await checks()[0].setValue(true)
   const latest = { ...original, version: 5, checklist: [entry('one', '明天开始打', true), entry('remote', '最新事项')] }
-  listCalendarSubscriptions.mockResolvedValue({ items: [latest], unavailable_items: [] })
-  notify(); await flushPromises(); expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
+  listCalendarSubscriptions.mockResolvedValue({ items: [latest], unavailable_items: [], subscribed_count: 1, total_pending: 1 })
+  notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises(); expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
   write.resolve({ ...original, version: 5, checklist: [entry('one', '明天开始打', true)] }); await flushPromises()
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(2)
   expect(wrapper.text()).toContain('最新事项')
@@ -288,7 +292,7 @@ it('ignores updates for other users/accounts and refreshes only the matching sco
   feed([record('活动一')]); render(); await flushPromises()
   notify('other', 'a'); notify('user', 'b'); await flushPromises()
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
-  feed([record('新活动')]); notify(); await flushPromises()
+  feed([record('新活动')]); notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.get('.todo-list').text()).toContain('新活动')
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(2)
 })
@@ -367,11 +371,11 @@ it('makes no private request without login/account and distinguishes subscriptio
   expect(listCalendarSubscriptions).not.toHaveBeenCalled()
   await wrapper.setProps({ accountId: 'a' }); await flushPromises()
   expect(wrapper.text()).toContain('还没有活动待办')
-  feed([record('空清单活动', { checklist: [] })]); notify(); await flushPromises()
+  feed([record('空清单活动', { checklist: [] })]); notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.text()).toContain('已订阅的活动还没有待办清单')
   expect(wrapper.get('.todo-add').text()).toBe('去添加待办')
   expect(checks()).toHaveLength(0)
-  feed([record('本期已完成', { manual_completed: true, completed: true })], { total: 0 }); notify(); await flushPromises()
+  feed([record('本期已完成', { manual_completed: true, completed: true })], { total: 0 }); notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.text()).toContain('活动均已标记本期完成')
   expect(checks()).toHaveLength(0)
 })
@@ -392,7 +396,7 @@ it('does not turn a failed load into an empty state and preserves existing rows 
   expect(wrapper.get('[role=alert]').text()).toContain('读取离线')
   expect(wrapper.text()).not.toContain('还没有活动待办')
   feed([record('活动一')]); await wrapper.get('[role=alert] button').trigger('click'); await flushPromises()
-  listCalendarSubscriptions.mockRejectedValueOnce(new Error('刷新失败')); notify(); await flushPromises()
+  listCalendarSubscriptions.mockRejectedValueOnce(new Error('刷新失败')); notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.get('.todo-list').text()).toContain('明天开始打')
   expect(wrapper.get('[role=alert]').text()).toContain('刷新失败')
   await checks()[0].setValue(true); expect(saveCalendarProgress).not.toHaveBeenCalled()
@@ -464,6 +468,7 @@ it('refreshes without expanding the overview and restores focus when a task leav
   await checks()[0].trigger('keydown', { key: ' ' })
   expect(saveCalendarProgress).not.toHaveBeenCalled()
   feed([record('新活动', { checklist: Array.from({ length: 6 }, (_, i) => entry('new' + i, '新事项' + i)) }), { ...original, checklist: [entry('one', '明天开始打', true)] }])
+  await vi.advanceTimersByTimeAsync(1_000)
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(2)
   expect(checks()).toHaveLength(3)
@@ -560,7 +565,7 @@ it('updates the published Checklist count immediately after a confirmed save', a
 it('manual period completion leaves real pending Checklist reminders, and removes fully finished activity reminders on refresh', async () => {
   feed([record('保留待办'), record('全部完成', { checklist: [] })]); render(); await flushPromises()
   feed([record('保留待办', { manual_completed: true }), record('全部完成', { manual_completed: true, checklist: [] })])
-  notify(); await flushPromises()
+  notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.get('.reminder-list').text()).toContain('保留待办')
   expect(wrapper.get('.reminder-list').text()).not.toContain('全部完成')
   expect(checks()).toHaveLength(0)
@@ -569,12 +574,12 @@ it('manual period completion leaves real pending Checklist reminders, and remove
 it('clears subscription snapshots after a denied read and stops refresh until identity changes', async () => {
   feed([record('账号秘密')]); render(); await flushPromises()
   listCalendarSubscriptions.mockRejectedValueOnce({ status: 403 })
-  notify(); await flushPromises()
+  notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   const state = wrapper.emitted('highlight-state').at(-1)[0]
   expect(state.items).toEqual([])
   expect(state.denied).toBe(true)
   expect(state.error).toContain('身份、权限或账号已失效')
   expect(wrapper.text()).not.toContain('账号秘密')
-  notify(); await flushPromises()
+  notify(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(2)
 })

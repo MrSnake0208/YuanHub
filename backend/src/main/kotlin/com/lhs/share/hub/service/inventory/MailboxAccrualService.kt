@@ -5,10 +5,13 @@ import com.lhs.share.hub.controller.inventory.request.InventoryRecordRequest
 import com.lhs.share.hub.repository.InventoryDeletedRecordRepository
 import com.lhs.share.hub.repository.InventoryRecordRepository
 import com.lhs.share.hub.repository.SubAccountRepository
+import com.lhs.share.hub.repository.entity.InventoryRecord
 import com.lhs.share.hub.repository.entity.MailboxDelivery
 import com.lhs.share.hub.repository.entity.MailboxReserve
 import com.lhs.share.hub.repository.entity.MailboxSchedule
 import com.lhs.share.hub.repository.entity.WhiteCoinMail
+import com.lhs.share.hub.service.account.AccountEventService
+import org.bson.Document
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.MongoTemplate
@@ -32,6 +35,7 @@ class MailboxAccrualService(
     @param:Qualifier("hubMongoTemplate") private val template: MongoTemplate,
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
+    private val events: AccountEventService? = null,
 ) {
     fun today(): LocalDate = clock.instant().atZone(ZONE).minusHours(5).toLocalDate()
 
@@ -114,7 +118,14 @@ class MailboxAccrualService(
     fun sync(user: String, account: String): MailboxReserve {
         repeat(5) { attempt ->
             try {
-                return checkNotNull(transactions.execute { settle(user, account) })
+                return checkNotNull(
+                    transactions.execute {
+                        val before = reserve(user, account)
+                        settle(user, account, before).also {
+                            if (it.version != before.version) events?.publishChange(user, account, "mailbox_changed", mapOf("version" to it.version))
+                        }
+                    },
+                )
             } catch (error: RuntimeException) {
                 val transient = generateSequence<Throwable>(error) { it.cause }.any {
                     it is com.mongodb.MongoException && it.hasErrorLabel("TransientTransactionError") ||
@@ -129,8 +140,8 @@ class MailboxAccrualService(
     }
 
     // Callers share the Hub transaction, including the inventory import/claim transaction.
-    fun settle(user: String, account: String): MailboxReserve {
-        var reserve = reserve(user, account)
+    fun settle(user: String, account: String, initial: MailboxReserve = reserve(user, account)): MailboxReserve {
+        var reserve = initial
         val schedules = listOfNotNull(reserve.whiteCoinSchedule, reserve.fuChuanSchedule)
         val first = schedules.mapNotNull { next(it).takeIf { day -> day <= today() && day <= date(it.endDate) } }.minOrNull()
             ?: return reserve
@@ -178,7 +189,20 @@ class MailboxAccrualService(
 
     fun dailyStatus(user: String, account: String, day: String): Map<String, Any?> {
         val reserve = reserve(user, account)
-        date(day)
+        val businessDay = date(day)
+        val keys = mapOf(
+            "yuanhub:daily-reward:daily-zhuyu:$day" to "daily-zhuyu",
+            "yuanhub:daily-whitecoin:agent-daily:$day" to "agent-daily",
+            dailyId(day) to "monthly-card",
+        )
+        val query = owner(user, account).addCriteria(
+            Criteria.where("recordId").`in`(keys.keys).and("entityType").`is`("item").and("effectiveAt")
+                .gte(businessDay.atTime(5, 0).atZone(ZONE).toInstant())
+                .lt(businessDay.plusDays(1).atTime(5, 0).atZone(ZONE).toInstant()),
+        )
+        query.fields().include("recordId").exclude("_id")
+        val presets = template.find(query, Document::class.java, template.getCollectionName(InventoryRecord::class.java))
+            .map { keys.getValue(it.getString("recordId")) }
         val delivery = template.findOne(
             owner(user, account).addCriteria(Criteria.where("type").`is`("coins").and("day").`is`(day)),
             MailboxDelivery::class.java,
@@ -187,7 +211,11 @@ class MailboxAccrualService(
         val amount =
             delivery?.coinsPerMail
                 ?: schedule?.takeIf { day >= it.startDate && day <= it.endDate && day <= today().toString() }?.coinsPerMail
-        return mapOf("monthly_claimed" to (delivery != null && delivery.state != "pending"), "monthly_coins" to amount)
+        return mapOf(
+            "monthly_claimed" to (delivery != null && delivery.state != "pending"),
+            "monthly_coins" to amount,
+            "recorded_presets" to presets,
+        )
     }
 
     fun consumeDaily(user: String, record: InventoryRecordRequest) {
@@ -221,7 +249,8 @@ class MailboxAccrualService(
         }
         if (!deducted) conflict("邮件封数已变化，请重新读取")
         template.save(delivery.copy(state = "claimed"))
-        persist(user, record.accountId, before, before.copy(whiteCoinMails = rows, updatedAt = now(before)), "claim", record.recordId)
+        val saved = persist(user, record.accountId, before, before.copy(whiteCoinMails = rows, updatedAt = now(before)), "claim", record.recordId)
+        events?.publishChange(user, record.accountId, "mailbox_changed", mapOf("version" to saved.version))
     }
 
     // Historic untracked stock is consumed first. Reductions mark tracked days so they cannot be replayed.

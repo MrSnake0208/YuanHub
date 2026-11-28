@@ -12,6 +12,7 @@ import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubscription
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.recruitment.RecruitmentService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DuplicateKeyException
@@ -33,6 +34,7 @@ class ActivityCalendarSubscriptionService(
     private val calendar: ActivityCalendarService,
     @param:Qualifier("hubTransactionTemplate") private val transaction: TransactionTemplate,
     private val clock: Clock = Clock.systemUTC(),
+    private val accountEvents: AccountEventService? = null,
 ) {
     private val zone = ZoneId.of("Asia/Shanghai")
     private fun today(): LocalDate = LocalDate.ofInstant(clock.instant(), zone)
@@ -65,6 +67,7 @@ class ActivityCalendarSubscriptionService(
             },
             records.filter { it.item == null },
             records.size,
+            records.count { !it.completed },
         )
     }
 
@@ -90,7 +93,12 @@ class ActivityCalendarSubscriptionService(
         return response(find(userId, accountId, eventId), sources(owner)[eventId])
     }
 
-    fun subscribe(userId: String, eventId: String, request: CalendarSubscribeRequest): CalendarSubscriptionResponse = write {
+    fun subscribe(
+        userId: String,
+        eventId: String,
+        request: CalendarSubscribeRequest,
+        origin: String? = null,
+    ): CalendarSubscriptionResponse = write {
         val owner = account(userId, request.accountId)
         fence(owner)
         val current = repository.find(userId, owner.accountId, eventId)
@@ -111,10 +119,17 @@ class ActivityCalendarSubscriptionService(
             createdAt = now,
             updatedAt = now,
         )
-        response(repository.save(next), item)
+        val saved = repository.save(next)
+        publishChange(owner, origin)
+        response(saved, item)
     }
 
-    fun completion(userId: String, eventId: String, request: CalendarCompletionRequest): CalendarSubscriptionResponse = write {
+    fun completion(
+        userId: String,
+        eventId: String,
+        request: CalendarCompletionRequest,
+        origin: String? = null,
+    ): CalendarSubscriptionResponse = write {
         val owner = account(userId, request.accountId)
         fence(owner)
         val current = find(userId, owner.accountId, eventId)
@@ -128,10 +143,16 @@ class ActivityCalendarSubscriptionService(
                 current.copy(manualCompleted = request.completed, updatedAt = clock.instant()),
             )
         }
+        if (next != current) publishChange(owner, origin)
         response(next, item)
     }
 
-    fun progress(userId: String, eventId: String, request: CalendarProgressRequest): CalendarSubscriptionResponse = write {
+    fun progress(
+        userId: String,
+        eventId: String,
+        request: CalendarProgressRequest,
+        origin: String? = null,
+    ): CalendarSubscriptionResponse = write {
         val owner = account(userId, request.accountId)
         fence(owner)
         val current = find(userId, owner.accountId, eventId)
@@ -161,18 +182,22 @@ class ActivityCalendarSubscriptionService(
         val memoNote = request.memoNote ?: current.memoNote
         if (memoTitle.isBlank() || memoTitle.length > 60 || memoNote.length > 1000) throw calendarInvalid("备忘标题或备注不正确")
         val completed = if (checklistOnly) current.completed else entries.isEmpty() && request.completed
-        response(
-            repository.save(
-                current.copy(
-                    checklist = entries,
-                    completed = completed,
-                    manualCompleted = request.manualCompleted ?: current.manualCompleted,
-                    memoTitle = memoTitle,
-                    memoNote = memoNote,
-                    updatedAt = clock.instant(),
-                ),
-            ),
-            item,
+        val next = current.copy(
+            checklist = entries,
+            completed = completed,
+            manualCompleted = request.manualCompleted ?: current.manualCompleted,
+            memoTitle = memoTitle,
+            memoNote = memoNote,
+        )
+        val saved = repository.save(next.copy(updatedAt = clock.instant()))
+        publishChange(owner, origin)
+        response(saved, item)
+    }
+
+    private fun publishChange(owner: SubAccount, origin: String?) {
+        accountEvents?.publishChange(
+            owner.userId, owner.accountId, "calendar_subscriptions_changed",
+            mapOf("origin" to origin?.takeIf { it.length <= 64 }),
         )
     }
 

@@ -8,14 +8,14 @@ import { beta } from '../src/store/beta.js'
 import { activeAccount } from '../src/store/activeAccount.js'
 import { publishAccountList } from '../src/store/accountList.js'
 import { listAccounts } from '../src/api/accounts.js'
-import { listCalendarPrivateItems } from '../src/api/calendarPrivateItems.js'
+import { listTodayPrivateItems } from '../src/api/calendarPrivateItems.js'
 import { CALENDAR_PRIVATE_ITEMS_UPDATED } from '../src/data/calendarPrivateItems.js'
 import { reminderStorageKey } from '../src/data/calendarPrivateReminders.js'
 
 vi.mock('../src/store/auth.js', async () => ({ auth: (await import('vue')).reactive({ isLoggedIn: true, userInfo: { id: '' } }) }))
 vi.mock('../src/store/beta.js', async () => ({ beta: (await import('vue')).reactive({ canUseBetaFeatures: true, userId: '' }) }))
 vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn() }))
-vi.mock('../src/api/calendarPrivateItems.js', () => ({ listCalendarPrivateItems: vi.fn() }))
+vi.mock('../src/api/calendarPrivateItems.js', () => ({ listTodayPrivateItems: vi.fn() }))
 
 let wrapper, owner, sequence = 0, rows
 const raw = (patch = {}) => ({
@@ -38,7 +38,7 @@ beforeEach(() => {
   auth.isLoggedIn = true; auth.userInfo = { id: owner }; beta.userId = owner; beta.canUseBetaFeatures = true
   activeAccount.set('a'); rows = [raw()]
   listAccounts.mockResolvedValue([{ id: 'a', game: '如鸢', name: '大号' }, { id: 'b', game: '代号鸢', name: '小号' }])
-  listCalendarPrivateItems.mockImplementation(async ({ account_id }) => ({ items: rows.filter(item => item.account_id === account_id) }))
+  listTodayPrivateItems.mockImplementation(async account => ({ items: rows.filter(item => item.account_id === account) }))
 })
 afterEach(() => { wrapper?.unmount(); wrapper = null })
 
@@ -51,7 +51,7 @@ it('groups every due item into linked cards and acknowledges only the current ba
   rows.push(raw({ id: 'pci_00000000-0000-0000-0000-000000000005', title: '关闭的提醒', reminder_on: null }))
   await render()
   expect(listAccounts).toHaveBeenCalledWith(owner)
-  expect(listCalendarPrivateItems).toHaveBeenCalledWith({ account_id: 'a', from: '2026-10-15', to: '2026-10-16' }, owner)
+  expect(listTodayPrivateItems).toHaveBeenCalledWith('a', '2026-10-15', owner, undefined, false)
   expect(wrapper.get('h2').text()).toBe('今天有 4 项提醒')
   expect(wrapper.get('.calendar-reminder-account').text()).toBe('如鸢 · 大号')
   expect(wrapper.get('[role="dialog"]').attributes('aria-modal')).toBe('true')
@@ -73,47 +73,47 @@ it('groups every due item into linked cards and acknowledges only the current ba
   wrapper.unmount(); await render()
   expect(wrapper.find('section').exists()).toBe(false)
   rows.push(raw({ id: 'pci_00000000-0000-0000-0000-000000000006', title: '新事项' }))
-  updated(); await flushPromises()
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.text()).toContain('新事项'); expect(wrapper.text()).not.toContain('计划1')
 })
 
 it.each(['logout', 'beta', 'identity', 'account'])('%s does not read personal APIs and clears existing reminders synchronously', async reason => {
   await render(); expect(wrapper.text()).toContain('私人计划')
-  const calls = listCalendarPrivateItems.mock.calls.length
+  const calls = listTodayPrivateItems.mock.calls.length
   if (reason === 'logout') auth.isLoggedIn = false
   if (reason === 'beta') beta.canUseBetaFeatures = false
   if (reason === 'identity') auth.userInfo = { id: 'different-user' }
   if (reason === 'account') activeAccount.set('')
   await flushPromises()
   expect(wrapper.text()).not.toContain('私人计划')
-  expect(listCalendarPrivateItems).toHaveBeenCalledTimes(calls)
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(calls)
   wrapper.unmount(); await render()
-  expect(listCalendarPrivateItems).toHaveBeenCalledTimes(calls)
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(calls)
 })
 
 it('deleted or missing accounts never read private data; canonical game comes from the account response', async () => {
   listAccounts.mockResolvedValueOnce([])
-  await render(); expect(listCalendarPrivateItems).not.toHaveBeenCalled()
+  await render(); expect(listTodayPrivateItems).not.toHaveBeenCalled()
   activeAccount.setGame('代号鸢', 'a')
   publishAccountList([{ id: 'a', game: '如鸢', name: '大号' }]); await flushPromises()
   expect(wrapper.text()).toContain('如鸢 · 大号')
 })
 
 it('late A reads cannot populate B or a new A session, including logout and unmount', async () => {
-  const late = deferred(); listCalendarPrivateItems.mockReturnValueOnce(late.promise)
+  const late = deferred(); listTodayPrivateItems.mockReturnValueOnce(late.promise)
   await render()
   activeAccount.set('b'); await flushPromises()
   activeAccount.set('a'); await flushPromises()
   late.resolve({ items: [raw({ title: '过时A内容' })] }); await flushPromises()
   expect(wrapper.text()).toContain('私人计划'); expect(wrapper.text()).not.toContain('过时A内容')
   const lateAccounts = deferred(); listAccounts.mockReturnValueOnce(lateAccounts.promise)
-  updated(); await flushPromises(); auth.isLoggedIn = false; await flushPromises()
-  const calls = listCalendarPrivateItems.mock.calls.length
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises(); auth.isLoggedIn = false; await flushPromises()
+  const calls = listTodayPrivateItems.mock.calls.length
   lateAccounts.resolve([{ id: 'a', game: '如鸢' }]); await flushPromises()
-  expect(listCalendarPrivateItems).toHaveBeenCalledTimes(calls)
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(calls)
   auth.isLoggedIn = true; await flushPromises()
-  const final = deferred(); listCalendarPrivateItems.mockReturnValueOnce(final.promise)
-  updated(); await flushPromises(); wrapper.unmount()
+  const final = deferred(); listTodayPrivateItems.mockReturnValueOnce(final.promise)
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises(); wrapper.unmount()
   final.resolve({ items: [raw()] }); await flushPromises()
   // jsdom queues storage notifications separately from the component timers.
   await vi.advanceTimersByTimeAsync(0)
@@ -125,13 +125,14 @@ it.each(['稍后提醒', '今天已知悉'])('%s on the day before does not supp
   await render(); expect(wrapper.text()).toContain('明天截止')
   expect(wrapper.get('a').attributes('href')).toContain('date=2026-10-16')
   await wrapper.findAll('button').find(node => node.text() === action).trigger('click')
-  const calls = listCalendarPrivateItems.mock.calls.length
-  await vi.advanceTimersByTimeAsync(60000); expect(listCalendarPrivateItems).toHaveBeenCalledTimes(calls)
+  const calls = listTodayPrivateItems.mock.calls.length
+  await vi.advanceTimersByTimeAsync(60000); expect(listTodayPrivateItems).toHaveBeenCalledTimes(calls)
   vi.setSystemTime(new Date('2026-10-15T15:59:59Z'))
   document.dispatchEvent(new Event('visibilitychange')); await flushPromises()
   await vi.advanceTimersByTimeAsync(1100); await flushPromises()
   expect(wrapper.text()).toContain('今天截止')
-  expect(listCalendarPrivateItems.mock.lastCall[0]).toMatchObject({ from: '2026-10-16', to: '2026-10-17' })
+  expect(listTodayPrivateItems.mock.lastCall[0]).toBe('a')
+  expect(listTodayPrivateItems.mock.lastCall[1]).toBe('2026-10-16')
 })
 
 it('visibility/pageshow coalesce, foreign updates are ignored and listeners stop after unmount', async () => {
@@ -143,38 +144,39 @@ it('visibility/pageshow coalesce, foreign updates are ignored and listeners stop
   expect(listAccounts).toHaveBeenCalledTimes(++calls)
   wrapper.unmount()
   await vi.advanceTimersByTimeAsync(1100)
-  document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); updated(); await flushPromises()
+  document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(listAccounts).toHaveBeenCalledTimes(calls); expect(vi.getTimerCount()).toBe(0)
 })
 
 it('network/malformed failures clear stale content and offer retry; permission loss clears silently', async () => {
   await render()
-  listCalendarPrivateItems.mockRejectedValueOnce(new Error('offline'))
-  updated(); await flushPromises()
+  listTodayPrivateItems.mockRejectedValueOnce(new Error('offline'))
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.text()).not.toContain('私人计划'); expect(wrapper.text()).toContain('暂时无法读取')
   await wrapper.findAll('button').find(node => node.text() === '重试读取提醒').trigger('click'); await flushPromises(); expect(wrapper.text()).toContain('私人计划')
-  listCalendarPrivateItems.mockResolvedValueOnce({ items: [raw({ account_id: 'other' })] })
-  updated(); await flushPromises(); expect(wrapper.text()).toContain('暂时无法读取')
-  listCalendarPrivateItems.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }))
+  listTodayPrivateItems.mockResolvedValueOnce({ items: [raw({ account_id: 'other' })] })
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises(); expect(wrapper.text()).toContain('暂时无法读取')
+  listTodayPrivateItems.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }))
   await wrapper.findAll('button').find(node => node.text() === '重试读取提醒').trigger('click'); await flushPromises()
   expect(wrapper.find('section').exists()).toBe(false)
-  const calls = listCalendarPrivateItems.mock.calls.length
+  const calls = listTodayPrivateItems.mock.calls.length
   document.dispatchEvent(new Event('visibilitychange')); await flushPromises()
-  expect(listCalendarPrivateItems).toHaveBeenCalledTimes(calls)
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(calls)
 })
 
 it('an in-flight read crossing Shanghai midnight cannot show yesterday reminders', async () => {
-  const late = deferred(); listCalendarPrivateItems.mockReturnValueOnce(late.promise)
+  const late = deferred(); listTodayPrivateItems.mockReturnValueOnce(late.promise)
   await render()
   vi.setSystemTime(new Date('2026-10-15T16:01:00Z'))
   rows = [raw({ start_date: '2026-10-16', end_date: '2026-10-16', title: '新日事项' })]
   late.resolve({ items: [raw({ title: '昨日事项' })] }); await flushPromises()
   expect(wrapper.text()).not.toContain('昨日事项'); expect(wrapper.text()).toContain('新日事项')
-  expect(listCalendarPrivateItems.mock.lastCall[0]).toMatchObject({ from: '2026-10-16', to: '2026-10-17' })
+  expect(listTodayPrivateItems.mock.lastCall[0]).toBe('a')
+  expect(listTodayPrivateItems.mock.lastCall[1]).toBe('2026-10-16')
 })
 
 it('a noncritical reminder read error can be closed without marking any item dismissed', async () => {
-  listCalendarPrivateItems.mockRejectedValueOnce(new Error('offline'))
+  listTodayPrivateItems.mockRejectedValueOnce(new Error('offline'))
   await render()
   expect(wrapper.findAll('button').some(node => node.text() === '今天已知悉')).toBe(false)
   await wrapper.get('button[aria-label="关闭私人日历提醒"]').trigger('click')
@@ -191,7 +193,7 @@ it.each(['稍后提醒', '今天已知悉'])('same-browser tabs share daily ackn
   window.dispatchEvent(new StorageEvent('storage', { key })); await flushPromises()
   expect(wrapper.find('section').exists()).toBe(false)
   rows = [raw({ id: 'pci_00000000-0000-0000-0000-000000000002' })]
-  updated(); await flushPromises()
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
   await wrapper.findAll('button').find(node => node.text() === action).trigger('click')
   wrapper.unmount(); await render()
@@ -231,10 +233,10 @@ it('acknowledgement keeps title edits hidden, but changed schedules and new remi
   expect(JSON.parse(localStorage.getItem(key)).keys).toHaveLength(1)
   expect(sessionStorage.getItem(key)).toBeNull()
   rows[0].title = '修改标题'; rows[0].version++
-  updated(); await flushPromises()
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   rows[0].reminder_on = 'END'
-  updated(); await flushPromises()
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.text()).toContain('今天截止')
   expect(wrapper.text()).toContain('修改标题')
   await wrapper.findAll('button').find(node => node.text() === '今天已知悉').trigger('click')
@@ -255,7 +257,7 @@ it('legacy implicit close state is ignored and snoozing A does not hide B or a n
   activeAccount.set('a'); await flushPromises()
   expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   rows.push(raw({ id: 'pci_00000000-0000-0000-0000-000000000002', title: '新增提醒' }))
-  updated(); await flushPromises()
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(wrapper.text()).toContain('今天有 1 项提醒')
   expect(wrapper.text()).toContain('新增提醒'); expect(wrapper.text()).not.toContain('私人计划')
 })
@@ -264,11 +266,11 @@ it('refresh preserves focused actions, and an in-flight result cannot reopen a j
   await render(true)
   const page = new DOMWrapper(document.body)
   const snooze = page.findAll('button').find(node => node.text() === '稍后提醒').element
-  snooze.focus(); updated(); await flushPromises()
+  snooze.focus(); updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(page.findAll('button').find(node => node.text() === '稍后提醒').element).toBe(snooze)
   expect(document.activeElement).toBe(snooze)
-  const late = deferred(); listCalendarPrivateItems.mockReturnValueOnce(late.promise)
-  updated(); await flushPromises()
+  const late = deferred(); listTodayPrivateItems.mockReturnValueOnce(late.promise)
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   await page.get('button[aria-label="关闭私人日历提醒"]').trigger('click')
   rows = [raw({ id: 'pci_00000000-0000-0000-0000-000000000002', title: '迟到的新事项' })]
   late.resolve({ items: rows }); await flushPromises()
@@ -298,7 +300,7 @@ it('real Teleport dialog traps Tab, Escape restores focus and body scrolling, an
   expect(document.activeElement).toBe(opener); expect(document.body.style.overflow).toBe(previous)
   expect(restoreFocus).toHaveBeenLastCalledWith({ preventScroll: true })
   rows.push(raw({ id: 'pci_00000000-0000-0000-0000-000000000002', title: '第二批提醒' }))
-  updated(); await flushPromises()
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(document.body.style.overflow).toBe('hidden')
   wrapper.unmount(); await flushPromises()
   expect(document.body.style.overflow).toBe(previous); expect(modalFocusState.active).toBe(false)

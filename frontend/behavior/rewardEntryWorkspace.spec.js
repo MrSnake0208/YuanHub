@@ -346,6 +346,7 @@ beforeEach(() => {
   inventoryApi.previewRewardAnnotations.mockReset()
   inventoryApi.annotateRewards.mockReset()
   inventoryApi.getCurrent.mockReset().mockResolvedValue([])
+  inventoryApi.listRecords.mockReset().mockResolvedValue({ items: [], next_cursor: null })
   plannerApi.getTrainingWorkspace.mockReset().mockResolvedValue({ schema_version: 1, account_id: 'acc-1', revision: 0 })
   rewardCatalogApi.getRewardCatalog.mockReset()
   rewardCatalogApi.getRewardCatalog.mockResolvedValue(catalog)
