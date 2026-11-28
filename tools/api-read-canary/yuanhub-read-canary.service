@@ -1,0 +1,24 @@
+[Unit]
+Description=YuanHub public recruitment read connection pool
+After=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/node /opt/yuanhub-read-canary/pool.mjs
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=128M
+CPUQuota=25%
+TasksMax=16
+LimitNOFILE=128
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,54 @@
+[Unit]
+Description=YuanHub fast HTTPS connection pool proxy
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+ExecStart=/opt/yuanhub-fast-proxy/api-fast-proxy \
+  -listen 127.0.0.1:18786 \
+  -origin-addr ${YUANHUB_ORIGIN_ADDR} \
+  -origin-host api-hub.maayuan.top \
+  -pool-size 6 \
+  -max-streams-per-conn 8 \
+  -probe-interval 2s \
+  -max-probes-per-min 10 \
+  -probe-max-ms 105 \
+  -breaker-threshold 10 \
+  -breaker-cooldown 45s \
+  -breaker-repeat-cooldown 60s \
+  -slot-min-ttl 30m \
+  -slot-jitter-ttl 30m \
+  -maint-interval 15s \
+  -keepalive-idle 25s \
+  -max-consec-failures 4 \
+  -header-timeout 450ms \
+  -body-idle-timeout 5s \
+  -hedge-enabled=true \
+  -hedge-delay 220ms \
+  -hedge-header-timeout 550ms \
+  -hedge-max-ratio 0.10
+Environment=YUANHUB_PRIVATE_READS=0
+Environment=YUANHUB_FAST_WRITES=0
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=128M
+CPUQuota=50%
+TasksMax=64
+LimitNOFILE=512
+TimeoutStopSec=25s
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target
