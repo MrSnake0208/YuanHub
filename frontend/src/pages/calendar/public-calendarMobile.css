@@ -253,6 +253,9 @@ div.calendar-public .calendar-description { overflow-wrap: anywhere; white-space
   .calendar-mine-mobile .calendar-active-filters { display: flex; flex-wrap: wrap; gap: 8px; }
   .calendar-mine-mobile .calendar-active-filters button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 8px; font-size: 12px; }
   .calendar-mine-mobile .calendar-filter-clear { flex: none; min-height: 36px; padding: 4px; font-size: 12px; }
+  .calendar-mine-mobile .calendar-month-bar-type { display: none; }
+  .calendar-mine-mobile .calendar-month-bar.is-narrow .calendar-month-bar-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: 11px; line-height: 1.3; }
+  .calendar-mine-mobile .calendar-month-bar.is-narrow:is(.has-pending-todos, .has-up-agents) .calendar-month-bar-text { -webkit-line-clamp: 1; }
   .calendar-mine-mobile .calendar-agenda { gap: 20px; }
   div.calendar-mine-mobile .calendar-section { gap: 10px; }
   .calendar-mine-mobile .calendar-section > h2 { flex-wrap: wrap; gap: 4px 8px; padding-bottom: 8px; font-size: 22px; }
