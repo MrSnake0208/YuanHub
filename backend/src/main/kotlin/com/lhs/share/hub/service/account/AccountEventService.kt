@@ -37,8 +37,9 @@ class AccountEventService(
 
     fun publish(userId: String, accountId: String, eventName: String, eventId: String, data: Any) {
         val key = SubscriberKey(userId, accountId)
+        val emitters = subscribers[key] ?: return
         if (!authorize(key)) return
-        subscribers[key]?.forEach { emitter ->
+        emitters.forEach { emitter ->
             try {
                 emitter.send(SseEmitter.event().id(eventId).name(eventName).data(data))
             } catch (_: Exception) {

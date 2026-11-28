@@ -5,7 +5,12 @@ import { auth } from '../src/store/auth.js'
 import { listCalendarPrivateItems } from '../src/api/calendarPrivateItems.js'
 
 vi.mock('../src/store/auth.js', async () => ({ auth: (await import('vue')).reactive({ isLoggedIn: true, userInfo: { id: 'owner-a' } }) }))
-vi.mock('../src/api/calendarPrivateItems.js', () => ({ listCalendarPrivateItems: vi.fn() }))
+vi.mock('../src/api/calendarPrivateItems.js', async importOriginal => {
+  const { addCalendarDays } = await import('../src/data/activityCalendar.js')
+  const listCalendarPrivateItems = vi.fn()
+  return { ...(await importOriginal()), listCalendarPrivateItems, listTodayPrivateItems: (account, day, user, onRevalidated, fresh) =>
+    listCalendarPrivateItems({ account_id: account, from: day, to: addCalendarDays(day, 7) }, user, onRevalidated, fresh) }
+})
 const record = (patch = {}) => ({ id: 'pci_00000000-0000-0000-0000-000000000001', account_id: 'a', game: '如鸢', title: '我的计划', date: '2026-10-15', time: null, note: '自己的备注', version: 0, ...patch })
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 const render = (props = { accountId: 'a', game: '如鸢' }) => mount(TodayPrivateItems, { attachTo: document.body, props, global: { stubs: { RouterLink: RouterLinkStub } } })
@@ -24,7 +29,7 @@ it('shows bounded plain-text notes, multi-day ranges and chronological links to 
     record({ id: 'pci_00000000-0000-0000-0000-000000000004', title: '范围外', date: '2027-02-01' }),
   ] })
   const wrapper = render(); await flushPromises()
-  expect(listCalendarPrivateItems).toHaveBeenCalledExactlyOnceWith({ account_id: 'a', from: '2026-10-15', to: '2026-10-22' }, 'owner-a')
+  expect(listCalendarPrivateItems).toHaveBeenCalledExactlyOnceWith({ account_id: 'a', from: '2026-10-15', to: '2026-10-22' }, 'owner-a', expect.any(Function), false)
   expect(wrapper.findAll('.private-title').map(node => node.text())).toEqual(['进行中', '未来事项'])
   expect(wrapper.get('.private-note').element.textContent).toBe(note.slice(0, 80) + '…')
   expect(wrapper.find('img').exists()).toBe(false)
@@ -138,6 +143,7 @@ it.each([401, 403, 404])('clears cached private data on security failure %i and 
   const wrapper = render(); await flushPromises()
   expect(wrapper.text()).toContain('自己的备注')
   listCalendarPrivateItems.mockRejectedValueOnce({ status, code: 'account_not_found' })
+  await vi.advanceTimersByTimeAsync(1_000)
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('身份、权限或账号已失效')
   expect(wrapper.text()).not.toContain('自己的备注')
@@ -152,6 +158,7 @@ it('keeps last-read notes on ordinary refresh failure and labels them as stale',
   listCalendarPrivateItems.mockResolvedValueOnce({ items: [record()] })
   const wrapper = render(); await flushPromises()
   listCalendarPrivateItems.mockRejectedValueOnce(new Error('读取离线'))
+  await vi.advanceTimersByTimeAsync(1_000)
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('下方保留上次读取内容')
   expect(wrapper.get('.private-note').text()).toBe('自己的备注')
@@ -193,10 +200,10 @@ it('publishes reminders while the private module is hidden and refreshes only ma
   notify('other', 'a'); notify('owner-a', 'other'); await flushPromises()
   expect(listCalendarPrivateItems).toHaveBeenCalledTimes(1)
   listCalendarPrivateItems.mockResolvedValue({ items: [{ ...reminder, reminder_on: null, title: '修改后' }] })
-  notify('owner-a', 'a'); await flushPromises()
+  notify('owner-a', 'a'); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(state().items[0].reminder_on).toBe(null)
   expect(state().items[0].title).toBe('修改后')
   wrapper.unmount()
-  notify('owner-a', 'a'); await flushPromises()
+  notify('owner-a', 'a'); await vi.advanceTimersByTimeAsync(40); await flushPromises()
   expect(listCalendarPrivateItems).toHaveBeenCalledTimes(2)
 })

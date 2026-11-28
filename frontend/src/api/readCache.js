@@ -25,10 +25,11 @@ export function clearAllReadCache() {
 export function readScope(path) {
   const separator = path.indexOf('?')
   const pathname = separator < 0 ? path : path.slice(0, separator)
-  const domain = resources.get(pathname)
+  const summary = /^\/v1\/accounts\/([A-Za-z0-9_-]+)\/today-summary$/.exec(pathname)
+  const domain = summary ? 'today-summary' : resources.get(pathname)
   if (!domain) return null
   const params = new URLSearchParams(separator < 0 ? '' : path.slice(separator + 1))
-  const account = params.get('account_id') || ''
+  const account = summary?.[1] || params.get('account_id') || ''
   if (!account && domain !== 'accounts' && domain !== 'calendar') return null
   params.sort()
   return { domain, account, path: pathname + (params.size ? '?' + params : '') }
@@ -37,13 +38,16 @@ export function readScope(path) {
 export function invalidateReads(user, account, domains) {
   for (const [key, entry] of entries) {
     if ((user && entry.user !== user) || (account && entry.account && entry.account !== account)) continue
-    if (!domains || domains.includes(entry.domain)) entries.delete(key)
+    const summaryChanged = entry.domain === 'today-summary' && (domains?.includes('operator') || domains?.includes('star'))
+    if (!domains || domains.includes(entry.domain) || summaryChanged) entries.delete(key)
   }
 }
 
 export function invalidateWrite(path, body, user) {
   const [pathname, query] = path.split('?')
   if (/(?:\/preview|-preview|\/panel\/current)$/.test(pathname)) return
+  // Mailbox settings and daily accrual affect reserve mail only. Claiming still invalidates stock below.
+  if (pathname === '/v1/inventory/mailbox-reserve' || pathname === '/v1/inventory/mailbox-reserve/sync') return
   const account = new URLSearchParams(query).get('account_id') || body?.account_id
   if (/^\/v1\/accounts(?:\/[^/]+)?$/.test(pathname)) {
     invalidateReads(user, pathname.split('/')[3], null)

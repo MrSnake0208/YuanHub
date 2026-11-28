@@ -1,3 +1,4 @@
+import { useCalendarRefresh } from './useCalendarRefresh.js'
 import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useAccountListUpdates } from '../store/accountList.js'
 import { auth } from '../store/auth.js'
@@ -24,6 +25,9 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
   const key = computed(() => JSON.stringify([identity.value, account.value?.id, account.value?.game, range.value, category.value]))
   const records = ref([]), unavailable = ref([]), count = ref(0), loading = ref(false), error = ref('')
   const now = ref(Date.now()), drafts = ref({})
+  const busyControls = ref(new Set())
+  const refreshBlocked = computed(() => dirty.value || busyControls.value.size > 0)
+  let remoteRevision = 0
   const epoch = ref(0), contextNotice = ref('')
   const dirty = computed(() => privateDirty.value || Object.values(drafts.value).some(Boolean))
   const confirmDiscard = useUnsavedChanges(dirty, '日历内容', { title: '还有未保存的日历修改' })
@@ -72,7 +76,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     void switchAccount(id)
   }, { flush: 'sync' })
   async function load() {
-    if (dirty.value) { deferredLoad = true; return }
+    if (refreshBlocked.value) { deferredLoad = true; return }
     deferredLoad = false
     const token = ++generation, context = ticket(), user = identity.value, owner = account.value?.id
     error.value = ''; loading.value = !!owner
@@ -80,17 +84,21 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     try {
       const result = await listCalendarSubscriptions({ account_id: owner, ...range.value, category: category.value }, user)
       if (!current(context) || token !== generation) return
-      if (dirty.value) { deferredLoad = true; return }
+      if (refreshBlocked.value) { deferredLoad = true; return }
       records.value = result.items || []; unavailable.value = result.unavailable_items || []; count.value = result.subscribed_count || 0
     } catch (err) {
       if (current(context) && token === generation) {
-        if (dirty.value) deferredLoad = true
+        if (refreshBlocked.value) deferredLoad = true
         else error.value = err?.message || '订阅读取失败，请重试。'
       }
     } finally { if (alive && token === generation) loading.value = false }
   }
   watch(() => JSON.stringify([key.value, range.value, category.value]), load, { immediate: true, flush: 'sync' })
-  watch(dirty, value => { if (!value && deferredLoad && alive) void load() })
+  watch(refreshBlocked, value => { if (!value && deferredLoad && alive) void load() })
+  const updateSource = {}
+  const flushChanged = useCalendarRefresh('calendar_subscriptions_changed', 'calendar-subscriptions-updated',
+    () => identity.value, () => account.value?.id, () => epoch.value,
+    () => { generation++; remoteRevision++; loading.value = false }, load, updateSource)
   function apply(record) {
     generation++; loading.value = false; error.value = ''
     const wasSubscribed = records.value.some(value => value.event_id === record.event_id) || unavailable.value.some(value => value.event_id === record.event_id)
@@ -98,17 +106,18 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     records.value = records.value.filter(value => value.event_id !== record.event_id)
     unavailable.value = unavailable.value.filter(value => value.event_id !== record.event_id)
     if (record.subscribed) (record.item ? records.value : unavailable.value).push(record)
-    window.dispatchEvent(new CustomEvent('calendar-subscriptions-updated', { detail: { userId: identity.value, accountId: account.value?.id } }))
   }
   async function refreshOne(id) {
     const context = ticket(), user = identity.value, owner = account.value?.id
     if (!current(context)) throw new Error('请先选择游戏账号。')
+    const revision = remoteRevision
     try {
       const result = await getCalendarSubscription(id, owner, user)
       if (!current(context)) return null
+      if (revision !== remoteRevision) throw new Error('订阅状态已变化，请重新读取。')
       return result
     } catch (err) {
-      if (err?.status === 404 && err?.code === 'subscription_not_found' && current(context)) return null
+      if (revision === remoteRevision && err?.status === 404 && err?.code === 'subscription_not_found' && current(context)) return null
       throw err
     }
   }
@@ -117,7 +126,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     if (!current(context)) throw new Error('请先选择游戏账号。')
     const previous = await refreshOne(id)
     if (!current(context)) return null
-    const result = await setCalendarSubscription(id, { account_id: owner, expected_version: previous?.version ?? null, subscribed }, user)
+    const result = await setCalendarSubscription(id, { account_id: owner, expected_version: previous?.version ?? null, subscribed }, user, updateSource)
     if (!current(context)) return null
     apply(result)
     return result
@@ -125,7 +134,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
   async function progress(id, version, draft) {
     const context = ticket(), user = identity.value, owner = account.value?.id
     if (!current(context)) throw new Error('请先选择游戏账号。')
-    const result = await saveCalendarProgress(id, { account_id: owner, expected_version: version, completed: false, progress_mode: 'checklist', checklist: draft.checklist }, user)
+    const result = await saveCalendarProgress(id, { account_id: owner, expected_version: version, completed: false, progress_mode: 'checklist', checklist: draft.checklist }, user, updateSource)
     if (!current(context)) return null
     if (result?.event_id !== id || !Number.isInteger(result.version) || result.version <= version || result.completed !== subscriptionCompleted(result)) throw new Error('保存结果需要确认，请读取最新状态。')
     apply(result)
@@ -135,7 +144,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     const context = ticket(), user = identity.value, owner = account.value?.id
     if (!current(context)) throw new Error('请先选择游戏账号。')
     if (dirty.value) throw new Error('请先保存或收起未保存的日历修改，再标记本期状态。')
-    const result = await setCalendarCompletion(id, { account_id: owner, expected_version: version, completed }, user)
+    const result = await setCalendarCompletion(id, { account_id: owner, expected_version: version, completed }, user, updateSource)
     if (!current(context)) return null
     if (result?.event_id !== id || !Number.isInteger(result.version) || result.version < version || !result.subscribed || result.completed !== completed || subscriptionCompleted(result) !== completed) throw new Error('保存结果需要确认，请读取最新状态。')
     apply(result)
@@ -149,7 +158,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     return result
   }
   function discardDrafts() { epoch.value++; drafts.value = {} }
-  const state = { permitted, identity, account, accounts, accountError, accountLoading, loadAccounts, key, epoch, contextNotice, records, unavailable, count, byId, loading, error, now, dirty, confirmDiscard, switchAccount, discardDrafts, load, refreshOne, subscribe, progress, complete, accept: apply, setDirty: (id, value) => { drafts.value = { ...drafts.value, [id]: value } } }
+  const state = { flushChanged, permitted, identity, account, accounts, accountError, accountLoading, loadAccounts, key, epoch, contextNotice, records, unavailable, count, byId, loading, error, now, dirty, confirmDiscard, switchAccount, discardDrafts, load, refreshOne, subscribe, progress, complete, accept: apply, remoteRevision: () => remoteRevision, setBusy: (control, value) => { if (value) busyControls.value.add(control); else busyControls.value.delete(control) }, setDirty: (id, value) => { drafts.value = { ...drafts.value, [id]: value } } }
   provide(CALENDAR_SUBSCRIPTIONS, state)
   onBeforeUnmount(() => { alive = false; generation++; accountGeneration++ })
   return state

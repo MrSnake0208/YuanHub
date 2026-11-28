@@ -37,6 +37,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, CalendarDays, ChevronRight, Layers3 } from '@lucide/vue'
 import { listTodayActivities } from '../../api/activityCalendar.js'
+import { revalidatePublicCalendar } from '../../composables/useCalendarRefresh.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { addCalendarDays, CALENDAR_CATEGORIES, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, SERVER_TIME_ZONE, serverToday } from '../../data/activityCalendar.js'
 import { activityEndsToday } from '../../data/todayHighlights.js'
@@ -82,9 +83,11 @@ function detailLabel(item) {
 let generation = 0
 let dayTimer = null
 let loadedContext = ''
+let lastRead = 0
 
 async function load() {
   if (!enabled) return
+  lastRead = Date.now()
   const token = ++generation
   const game = props.game
   today.value = serverToday()
@@ -118,7 +121,13 @@ function scheduleCheck() {
   const changes = items.value.flatMap(item => [item.start_at, item.end_at]).map(Date.parse).filter(value => value > time)
   dayTimer = setTimeout(checkServerDate, Math.min(millisecondsUntilServerMidnight() + 100, ...changes.map(value => value - time + 50)))
 }
-function onVisibilityChange() { if (document.visibilityState === 'visible') checkServerDate() }
+function onVisibilityChange(event) {
+  if (document.visibilityState !== 'visible') return
+  if (event.persisted || serverToday() !== today.value || Date.now() - lastRead >= 1000) {
+    revalidatePublicCalendar(event)
+    void load()
+  } else checkServerDate()
+}
 watch(() => props.game, () => { selectedGroup.value = ''; void load() }, { immediate: true, flush: 'sync' })
 watch(() => ({ game: props.game, items: items.value, loading: loading.value, error: error.value, now: now.value }), state => emit('highlight-state', state), { immediate: true })
 defineExpose({ reload: load })
@@ -126,13 +135,13 @@ onMounted(() => {
   if (!enabled) return
   checkServerDate()
   document.addEventListener('visibilitychange', onVisibilityChange)
-  window.addEventListener('pageshow', checkServerDate)
+  window.addEventListener('pageshow', onVisibilityChange)
 })
 onBeforeUnmount(() => {
   generation++
   clearTimeout(dayTimer)
   document.removeEventListener('visibilitychange', onVisibilityChange)
-  window.removeEventListener('pageshow', checkServerDate)
+  window.removeEventListener('pageshow', onVisibilityChange)
 })
 </script>
 

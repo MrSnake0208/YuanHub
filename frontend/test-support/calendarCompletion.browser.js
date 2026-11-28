@@ -29,13 +29,16 @@ async page => {
       writes.push({ id, account: body.account_id, completed: body.completed }); data = record
     } else if (path === '/v1/activity-calendar') data = { items: events }
     else if (path === '/v1/accounts') data = [{ id: 'synthetic-a', name: '合成大号', game: '如鸢' }, { id: 'synthetic-b', name: '合成小号', game: '如鸢' }]
+    else if (/^\/v1\/accounts\/[^/]+\/today-summary$/.test(path)) data = { account_id: decodeURIComponent(path.split('/')[3]), operator_count: 0, star_count: 0 }
+    else if (path === '/v1/inventory/current') data = []
+    else if (path === '/v1/inventory/mailbox-reserve/daily-status') data = { monthly_claimed: false, monthly_coins: null, recorded_presets: [] }
     else if (path === '/v1/activity-calendar/private-items') data = { items: [] }
     else if (path.endsWith('/subscriptions/summary')) {
       const records = stores[url.searchParams.get('account_id')] || [], pending = records.filter(row => row.subscribed && !row.completed)
       data = { items: pending.slice(0, 3), total_pending: pending.length, subscribed_count: records.length }
     } else if (path === '/v1/activity-calendar/subscriptions') {
       const records = stores[url.searchParams.get('account_id')] || []
-      data = { items: records.filter(row => row.subscribed), unavailable_items: [], subscribed_count: records.length }
+      data = { items: records.filter(row => row.subscribed), unavailable_items: [], subscribed_count: records.length, total_pending: records.filter(row => row.subscribed && !row.completed).length }
     } else if (path.includes('/activity-calendar/subscriptions/')) data = stores[url.searchParams.get('account_id')]?.find(row => row.event_id === decodeURIComponent(path.split('/').at(-1))) || {}
     else if (path === '/user/info') data = { id: 'synthetic-completion', user_name: '合成验收' }
     else if (path.includes('/beta')) {

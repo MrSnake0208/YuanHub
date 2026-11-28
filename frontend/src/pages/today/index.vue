@@ -35,8 +35,8 @@
         <button type="button" :disabled="preferenceActive.loading" @click="preferences.load(layoutMode)">重试读取设置</button>
       </div>
       <p v-if="preferenceActive.snapshot && allModulesHidden" class="today-loading" role="status">当前端的首页模块已全部隐藏，可从「自定义首页」恢复默认并保存。</p>
-      <div v-if="errorMessage" class="today-alert" role="alert">
-        <span>{{ errorMessage }}</span>
+      <div v-if="errorMessage || summaryError" class="today-alert" role="alert">
+        <span>{{ errorMessage || summaryError }}</span>
         <button type="button" :disabled="summaryLoading" @click="accountLoadFailed ? loadDashboard() : retrySummary()">重试</button>
       </div>
 
@@ -102,7 +102,7 @@ import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import TutorialEntry from '../../components/TutorialEntry.vue'
 import OnboardingGuide from '../../components/OnboardingGuide.vue'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Gem, PackageOpen, Plus, SlidersHorizontal, Users } from '@lucide/vue'
 import RewardEntryWorkspace from '../../components/inventory/RewardEntryWorkspace.vue'
 import DrawResourceEntry from '../../components/inventory/DrawResourceEntry.vue'
@@ -120,11 +120,12 @@ import TodayPrivateItems from '../../components/today/TodayPrivateItems.vue'
 import TodayTrainingPlans from '../../components/today/TodayTrainingPlans.vue'
 import TodayLobby from '../../components/today/TodayLobby.vue'
 import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '../../config/features.js'
-import { listAccounts } from '../../api/accounts.js'
+import { getTodaySummary, listAccounts } from '../../api/accounts.js'
 import { getOperatorCurrent } from '../../api/operator.js'
 import { getCurrent } from '../../api/inventory.js'
 import { getCurrentStarState } from '../../api/starState.js'
 import { auth } from '../../store/auth.js'
+import { hasLiveAccountEvents, subscribeAccountEvents } from '../../store/accountEvents.js'
 import { activeAccount } from '../../store/activeAccount.js'
 import {
   getTodayDataReadiness,
@@ -181,6 +182,7 @@ const { owner: preferenceOwner, layoutMode, active: preferenceActive, shown: mod
 const allModulesHidden = computed(() => TODAY_MODULES.every(item => !moduleShown(item.id)))
 const customizeOpen = ref(false)
 const accounts = ref([])
+const accountsOwner = ref(null)
 const accountContext = ref(null)
 const rewardEntryWorkspace = ref(null), drawResourceEntry = ref(null)
 const recordMounted = ref(false), rewardBusy = ref(false), drawResourceBusy = ref(false)
@@ -191,16 +193,26 @@ const subscriptionState = ref(null), privateState = ref(null), publicActivitySta
 useAccountListUpdates(next => { accounts.value = next })
 const realSummary = ref({ ...EMPTY_SUMMARY })
 const accountLoading = ref(false)
-const summaryLoading = ref(false)
+const inventoryLoading = ref(false)
+const archiveLoading = ref(false)
+const summaryLoading = computed(() => inventoryLoading.value || archiveLoading.value)
+const inventoryError = ref(false)
+const archiveError = ref(false)
+const summaryError = computed(() => inventoryError.value || archiveError.value
+  ? '部分状态暂时读取失败，已读取的数据仍可查看。' : '')
 const errorMessage = ref('')
 const accountLoadFailed = ref(false)
 let loadSequence = 0
-let summarySequence = 0
+let inventorySequence = 0, archiveSequence = 0
+let unsubscribeSummaryEvents
+let inventoryDirty = false, archiveDirty = false, summaryTimer
+let lastInventoryRead = 0, lastArchiveRead = 0
 
 const accountId = computed(function () { return activeAccount.id })
 
 const accountGame = computed(function () { return activeAccount.gameFor(accountId.value) })
-const validAccountId = computed(() => accounts.value.some(account => account.id === accountId.value) ? accountId.value : '')
+const validAccountId = computed(() => auth.isLoggedIn && accountsOwner.value === auth.userInfo?.id &&
+  accounts.value.some(account => account.id === accountId.value) ? accountId.value : '')
 const showTodaySkeleton = computed(() => auth.isLoggedIn && !errorMessage.value && !preferenceActive.value.error &&
   !(preferenceActive.value.snapshot && allModulesHidden.value) &&
   (accountLoading.value && !validAccountId.value || !!validAccountId.value && !!preferenceOwner.value &&
@@ -211,13 +223,13 @@ const recordUnavailableReason = computed(() => {
   if (accountLoading.value) return '正在读取游戏账号…'
   if (accountLoadFailed.value) return '账号读取失败，请先重试'
   if (!validAccountId.value) return '请先创建或选择游戏账号'
-  if (summaryLoading.value) return '正在读取库存状态…'
-  if (realSummary.value.inventoryKindCount == null) return '库存读取失败，请先重试'
+  if (inventoryLoading.value) return '正在读取库存状态…'
+  if (realSummary.value.inventoryRecorded == null) return '库存状态未确认，请先重试'
   return ''
 })
 const rewardEntryDisabled = computed(() => !!recordUnavailableReason.value)
 const calendarEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR) && auth.isLoggedIn && !accountLoading.value)
-const trainingEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.OPERATOR_GROWTH_TRACKING) && auth.isLoggedIn && !accountLoading.value)
+const trainingEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.OPERATOR_GROWTH_TRACKING) && auth.isLoggedIn && !accountLoading.value && (moduleShown('training') || moduleShown('checklist')))
 const calendarGame = computed(function () {
   return auth.isLoggedIn && accounts.value.some(account => account.id === accountId.value)
     ? accountGame.value : ''
@@ -250,8 +262,7 @@ async function beforeAccountSwitch() {
 }
 function onRewardImported(targetAccountId) {
   if (!auth.isLoggedIn || !validAccountId.value || targetAccountId !== validAccountId.value) return
-  summaryLoading.value = true
-  void refreshInventorySummary(++summarySequence, validAccountId.value)
+  queueSummary(true, false)
 }
 const highlightSources = computed(() => [
   { id: 'subscriptions', label: '订阅活动', state: subscriptionState.value, current: subscriptionState.value?.context === highlightContext.value },
@@ -392,6 +403,7 @@ async function loadDashboard(reset = true) {
     })
     if (sequence !== loadSequence) return
     if (!Array.isArray(data)) throw new Error('游戏账号响应无效，请重试读取')
+    accountsOwner.value = auth.userInfo?.id
     accounts.value = data
     activeAccount.syncAccounts(accounts.value)
     if (!validAccountId.value) activeAccount.set(accounts.value[0]?.id)
@@ -406,71 +418,136 @@ async function loadDashboard(reset = true) {
   }
 }
 
-async function refreshInventorySummary(sequence, targetAccount) {
+async function refreshInventory(fresh = false) {
+  const account = validAccountId.value
+  if (!account || accountLoading.value || accountLoadFailed.value) return
+  const sequence = ++inventorySequence
+  lastInventoryRead = Date.now()
+  inventoryLoading.value = true
   try {
-    const inventory = await getCurrent({ accountId: targetAccount, entityType: 'item' }, { fresh: true, select: summarizeTodayInventory })
-    if (sequence !== summarySequence) return
-    const { inventoryKindCount, inventoryRecorded, inventoryHasFullBaseline } = inventory
-    realSummary.value = {
-      ...realSummary.value,
-      inventoryKindCount,
-      inventoryRecorded,
-      inventoryHasFullBaseline
-    }
-    errorMessage.value = realSummary.value.operatorCount == null || realSummary.value.starCount == null || inventoryKindCount == null
-      ? '部分状态暂时读取失败；已读取的数据仍可查看，可重试读取状态。' : ''
-  } catch (_error) {
-    if (sequence !== summarySequence) return
-    realSummary.value = {
-      ...realSummary.value,
-      inventoryKindCount: null,
-      inventoryRecorded: null,
-      inventoryHasFullBaseline: null
-    }
-    errorMessage.value = '部分状态暂时读取失败；已读取的数据仍可查看，可重试读取状态。'
+    const inventory = await getCurrent({ accountId: account, entityType: 'item' }, {
+      fresh, expectedUserId: auth.userInfo?.id, select: summarizeTodayInventory,
+      onRevalidated: () => { if (sequence === inventorySequence) void refreshInventory() }
+    })
+    if (sequence !== inventorySequence) return
+    realSummary.value = { ...realSummary.value, ...inventory }
+    inventoryError.value = inventory.inventoryRecorded == null
+  } catch {
+    if (sequence !== inventorySequence) return
+    realSummary.value = { ...realSummary.value, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null }
+    inventoryError.value = true
   } finally {
-    if (sequence === summarySequence) summaryLoading.value = false
+    if (sequence === inventorySequence) inventoryLoading.value = false
   }
 }
 
-async function loadSummary(sequence, targetAccount, game, fresh = false) {
-  const onRevalidated = () => {
-    if (sequence === summarySequence) void loadSummary(++summarySequence, targetAccount, game)
+async function refreshArchive(fresh = false) {
+  const account = validAccountId.value, game = accountGame.value
+  if (!account || accountLoading.value || accountLoadFailed.value) return
+  const sequence = ++archiveSequence
+  lastArchiveRead = Date.now()
+  const onRevalidated = () => { if (sequence === archiveSequence) void refreshArchive() }
+  const options = { fresh, onRevalidated }
+  archiveLoading.value = true
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null
+  let operatorCount = null, starCount = null
+  try {
+    const data = await getTodaySummary(account, options)
+    if (data?.account_id === account) {
+      operatorCount = count(data.operator_count)
+      starCount = count(data.star_count)
+    }
+  } catch (error) {
+    if (sequence !== archiveSequence) return
+    const resource = 'v1/accounts/' + encodeURIComponent(account) + '/today-summary'
+    if (error?.status === 404 && !error.code &&
+      [resource, '/' + resource].some(path => error.message === '请求资源 ' + path + ' 不存在')) {
+      const [operator, star] = await Promise.allSettled([
+        getOperatorCurrent({ accountId: account, game }, { ...options, select: operatorRecordingCount }),
+        getCurrentStarState(account, { ...options, select: summarizeTodayStarState })
+      ])
+      operatorCount = operator.status === 'fulfilled' ? count(operator.value) : null
+      starCount = star.status === 'fulfilled' ? count(star.value) : null
+    }
   }
-  const results = await Promise.allSettled([
-    getOperatorCurrent({ accountId: targetAccount, game }, { fresh, onRevalidated, select: operatorRecordingCount }),
-    getCurrent({ accountId: targetAccount, entityType: 'item' }, { fresh, onRevalidated, select: summarizeTodayInventory }),
-    getCurrentStarState(targetAccount, { fresh, onRevalidated, select: summarizeTodayStarState })
-  ])
-  if (sequence !== summarySequence) return
-  const value = index => results[index].status === 'fulfilled' ? results[index].value : null
-  realSummary.value = { ...EMPTY_SUMMARY, operatorCount: value(0), ...value(1), starCount: value(2) }
-  errorMessage.value = results.some(result => result.status === 'rejected') || realSummary.value.operatorCount == null || realSummary.value.starCount == null
-    ? '部分状态暂时读取失败；已读取的数据仍可查看，可重试读取状态。' : ''
-  summaryLoading.value = false
+  if (sequence !== archiveSequence) return
+  realSummary.value = { ...realSummary.value, operatorCount, starCount }
+  archiveError.value = operatorCount == null || starCount == null
+  archiveLoading.value = false
 }
 
 function retrySummary() {
-  if (!validAccountId.value || summaryLoading.value) return
-  summaryLoading.value = true
-  errorMessage.value = ''
-  void loadSummary(++summarySequence, validAccountId.value, accountGame.value, true)
+  clearTimeout(summaryTimer)
+  summaryTimer = undefined
+  inventoryDirty = archiveDirty = false
+  void refreshInventory(true)
+  void refreshArchive(true)
 }
 
-// Account initialization finishes before summary requests; switches invalidate old data immediately.
-watch([validAccountId, accountGame, accountLoading], () => {
-  const sequence = ++summarySequence
+function queueSummary(inventory, archive) {
+  if (inventory) { inventoryDirty = true; inventorySequence++ }
+  if (archive) { archiveDirty = true; archiveSequence++ }
+  if ((!inventoryDirty && !archiveDirty) || summaryTimer || document.visibilityState === 'hidden' || recordBusy.value) return
+  summaryTimer = setTimeout(() => {
+    summaryTimer = undefined
+    if (document.visibilityState === 'hidden' || recordBusy.value) return
+    if (inventoryDirty) void refreshInventory(true)
+    if (archiveDirty) void refreshArchive(true)
+    inventoryDirty = archiveDirty = false
+  }, 60)
+}
+watch(recordBusy, busy => { if (!busy) queueSummary(false, false) })
+
+watch([highlightContext, accountLoading], () => {
+  clearTimeout(summaryTimer)
+  summaryTimer = undefined
+  inventoryDirty = archiveDirty = false
+  lastInventoryRead = lastArchiveRead = 0
+  inventorySequence++
+  archiveSequence++
   realSummary.value = { ...EMPTY_SUMMARY }
-  summaryLoading.value = false
-  if (!auth.isLoggedIn || accountLoading.value || accountLoadFailed.value) return
-  errorMessage.value = ''
-  if (!validAccountId.value) return
-  summaryLoading.value = true
-  void loadSummary(sequence, validAccountId.value, accountGame.value)
+  inventoryLoading.value = archiveLoading.value = false
+  inventoryError.value = archiveError.value = false
+  if (!auth.isLoggedIn) return
+  void refreshInventory()
+  void refreshArchive()
 }, { flush: 'sync' })
+
+function onSummaryEvent(message) {
+  const data = message?.data
+  if (!validAccountId.value || data?.preview || (data?.account_id || data?.accountId) !== validAccountId.value) return
+  const event = message.event
+  if (event === 'account_deleted' || event === 'account_updated') { void loadDashboard(event === 'account_deleted'); return }
+  const reconnect = event === 'account_stream_open' && data.reconnected
+  const upgrade = ['operator-upgrade', 'operator-upgrade-undone', 'operator_reset'].includes(event)
+  queueSummary(reconnect || upgrade || event === 'inventory_changed' || event === 'inventory_import' && data.accepted > 0,
+    reconnect || upgrade || ['operator_current_changed', 'operator_scan_import', 'star_state_changed', 'star_inventory_synced'].includes(event))
+}
+
+function onSummaryVisible(event) {
+  if (document.visibilityState !== 'visible' || (event.type === 'pageshow' && !event.persisted)) return
+  const maxAge = hasLiveAccountEvents(validAccountId.value) ? 30_000 : 1_000
+  const now = Date.now()
+  queueSummary(event.persisted || now - lastInventoryRead >= maxAge, event.persisted || now - lastArchiveRead >= maxAge)
+}
+
+onMounted(() => {
+  unsubscribeSummaryEvents = subscribeAccountEvents(onSummaryEvent)
+  document.addEventListener('visibilitychange', onSummaryVisible)
+  window.addEventListener('pageshow', onSummaryVisible)
+})
+
 // 同一用户续期 token 不重建账号上下文，避免打断尚待确认的记账。
 watch(() => [auth.isLoggedIn, auth.userInfo?.id], () => loadDashboard(), { immediate: true, flush: 'sync' })
-onBeforeUnmount(() => { loadSequence++; summarySequence++ })
+onBeforeUnmount(() => {
+  clearTimeout(summaryTimer)
+  loadSequence++
+  inventorySequence++
+  archiveSequence++
+  unsubscribeSummaryEvents?.()
+  document.removeEventListener('visibilitychange', onSummaryVisible)
+  window.removeEventListener('pageshow', onSummaryVisible)
+})
 </script>
 
 <style scoped>

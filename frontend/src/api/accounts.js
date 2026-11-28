@@ -67,3 +67,9 @@ export function deleteAccount(accountId) {
     expectedUserId: auth.userInfo?.id,
   })
 }
+
+export function getTodaySummary(accountId, { fresh, onRevalidated } = {}) {
+  return request(PATH + '/' + encodeURIComponent(accountId) + '/today-summary', {
+    auth: true, expectedUserId: auth.userInfo?.id, fresh, onRevalidated
+  })
+}

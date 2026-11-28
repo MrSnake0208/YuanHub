@@ -103,6 +103,7 @@ import { Check, ChevronRight, Info, ListChecks, Plus } from '@lucide/vue'
 import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { listTodayActivities } from '../../api/activityCalendar.js'
+import { revalidatePublicCalendar } from '../../composables/useCalendarRefresh.js'
 import { getCurrent as getInventoryCurrent } from '../../api/inventory.js'
 import { getOperatorReserveWorkspace } from '../../api/operator.js'
 import { getOperatorDailyTasks, adoptOperatorDailyTasks, completeOperatorDailyTask, replaceOperatorReserveTasks } from '../../api/operatorDailyTasks.js'
@@ -182,6 +183,8 @@ const reserveMessage = computed(() => {
 
 let generation = 0, alive = true, refreshTimer = null, dayTimer = null, unsubscribe = null, refreshAgain = false
 let initialLoadPending = false, calendarTimer = null, reserveTimer = null
+let lastCalendarRead = 0
+let tasksChangedWhileHidden = false, reserveChangedWhileHidden = false
 const ticket = () => [generation, key.value]
 const current = token => alive && token[0] === generation && token[1] === key.value && !!owner.value
 function reject(errorValue) {
@@ -204,6 +207,7 @@ watch([key, previewVisible, calendarDay, () => props.refreshVersion, calendarRef
   calendar.value = null; calendarError.value = false
   syncCalendarClock()
   if (!show) return
+  lastCalendarRead = Date.now()
   const game = props.game
   try {
     const result = await listTodayActivities(game, day, () => { if (!stale) calendarRefresh.value++ })
@@ -392,15 +396,31 @@ watch([key, () => props.contextReady, () => props.refreshVersion], ([context, re
     nextTick(() => { if (current(token)) { initialLoadPending = false; void load() } })
   } else if (ready && !initialLoadPending) refresh()
 }, { immediate: true, flush: 'sync' })
+function onCalendarVisible(event) {
+  if (document.visibilityState !== 'visible') return
+  if (tasksChangedWhileHidden) { tasksChangedWhileHidden = false; refresh() }
+  if (reserveChangedWhileHidden) { reserveChangedWhileHidden = false; reserveRefresh.value++ }
+  if (!previewVisible.value || Date.now() - lastCalendarRead < 1000) return
+  revalidatePublicCalendar(event)
+  calendarRefresh.value++
+}
 onMounted(() => {
+  document.addEventListener('visibilitychange', onCalendarVisible)
   checkDay()
   unsubscribe = subscribeAccountEvents(message => {
     if (message?.data?.account_id && message.data.account_id !== props.accountId || message?.data?.plan_id && message.data.plan_id !== props.planId) return
-    if (['operator_stamina_schedule', 'operator_training_tasks'].includes(message?.event)) refresh()
-    if (['operator_reserve_workspace', 'inventory_import', 'operator_scan_import', 'operator-upgrade', 'operator-upgrade-undone'].includes(message?.event)) reserveRefresh.value++
+    if (message?.data?.preview) return
+    if (['operator_stamina_schedule', 'operator_training_tasks'].includes(message?.event)) {
+      if (document.visibilityState === 'hidden') tasksChangedWhileHidden = true
+      else refresh()
+    }
+    if (['operator_reserve_workspace', 'inventory_changed', 'inventory_import', 'operator_scan_import', 'operator-upgrade', 'operator-upgrade-undone'].includes(message?.event)) {
+      if (document.visibilityState === 'hidden') reserveChangedWhileHidden = true
+      else reserveRefresh.value++
+    }
   })
 })
-onBeforeUnmount(() => { alive = false; generation++; clearTimeout(refreshTimer); clearTimeout(dayTimer); clearTimeout(calendarTimer); clearTimeout(reserveTimer); unsubscribe?.() })
+onBeforeUnmount(() => { alive = false; generation++; document.removeEventListener('visibilitychange', onCalendarVisible); clearTimeout(refreshTimer); clearTimeout(dayTimer); clearTimeout(calendarTimer); clearTimeout(reserveTimer); unsubscribe?.() })
 </script>
 
 <style scoped>

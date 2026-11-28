@@ -18,8 +18,12 @@ let streamAccountId = ''
 let streamUserId = ''
 
 export const accountEvents = reactive({
-  toasts: [], history: []
+  toasts: [], history: [], connected: false
 })
+
+export function hasLiveAccountEvents(accountId) {
+  return Boolean(accountId && accountEvents.connected && streamAccountId === accountId && streamUserId === auth.userInfo?.id)
+}
 
 function eventIdOf(message) {
   const data = message && message.data
@@ -202,9 +206,11 @@ function publish(message) {
   if (!rememberEvent(eventIdOf(message))) return
   const event = message.event || ''
   const account = data.account_id || data.accountId || activeAccount.id
-  if (!data.preview) {
+  // Subscriptions and mailbox responses are read directly by their active views.
+  if (!data.preview && !['calendar_subscriptions_changed', 'mailbox_changed', 'daily_zhuyu_preference_changed'].includes(event)) {
     let domains
-    if (event.startsWith('star_')) domains = ['star', 'inventory']
+    if (event === 'calendar_private_items_changed') domains = ['private-calendar']
+    else if (event.startsWith('star_')) domains = ['star', 'inventory']
     else if (event === 'operator_favorites' || event.startsWith('inventory_')) domains = ['inventory']
     else if (event.startsWith('operator')) domains = ['operator', 'inventory']
     invalidateReads(auth.userInfo?.id, account, domains)
@@ -228,9 +234,12 @@ export function syncAccountEventStream() {
   streamUserId = userId
   seenEventIds.clear()
   let openCount = 0
+  const current = () => streamAccountId === accountId && streamUserId === userId && auth.userInfo?.id === userId && activeAccount.id === accountId
   stream = openAccountEventStream({
     accountId: accountId,
     onOpen: function () {
+      if (!current()) return
+      accountEvents.connected = true
       const reconnected = openCount > 0
       openCount += 1
       if (reconnected) invalidateReads(userId, accountId)
@@ -238,12 +247,13 @@ export function syncAccountEventStream() {
         listener({ event: 'account_stream_open', data: { account_id: accountId, reconnected } })
       })
     },
-    onEvent: message => { if (beta.canUseBetaFeatures && auth.userInfo?.id === userId) publish(message) },
-    onError: function () { /* Reconnect is handled by the stream client. */ }
+    onEvent: message => { if (current() && beta.canUseBetaFeatures) publish(message) },
+    onError: () => { if (current()) accountEvents.connected = false }
   })
 }
 
 export function stopAccountEventStream() {
+  accountEvents.connected = false
   if (stream) stream.close()
   stream = null
   streamAccountId = ''

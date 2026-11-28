@@ -7,9 +7,9 @@ import TodayPage from '../src/pages/today/index.vue'
 import { auth } from '../src/store/auth.js'
 import { activeAccount } from '../src/store/activeAccount.js'
 import { createAccount, listAccounts } from '../src/api/accounts.js'
-import { getOperatorCurrent } from '../src/api/operator.js'
-import { getCurrent } from '../src/api/inventory.js'
-import { getCurrentStarState } from '../src/api/starState.js'
+import { getOperatorCurrentMock as getOperatorCurrent } from '../src/api/operator.js'
+import { getCurrentMock as getCurrent } from '../src/api/inventory.js'
+import { getCurrentStarStateMock as getCurrentStarState } from '../src/api/starState.js'
 import { installViewport } from '../test-support/viewport.js'
 import TodayLobby from '../src/components/today/TodayLobby.vue'
 import TodayActivitySummary from '../src/components/today/TodayActivitySummary.vue'
@@ -17,7 +17,7 @@ import TodaySubscriptionSummary from '../src/components/today/TodaySubscriptionS
 import TodayPrivateItems from '../src/components/today/TodayPrivateItems.vue'
 import TodayTrainingPlans from '../src/components/today/TodayTrainingPlans.vue'
 import { getTrainingWorkspace } from '../src/api/operatorPlanner.js'
-import { listCalendarPrivateItems } from '../src/api/calendarPrivateItems.js'
+import { listTodayPrivateItems as listCalendarPrivateItems } from '../src/api/calendarPrivateItems.js'
 import { addCalendarDays, serverToday } from '../src/data/activityCalendar.js'
 import { listActivityCalendar } from '../src/api/activityCalendar.js'
 import { calendarSubscriptionSummary, listCalendarSubscriptions } from '../src/api/activityCalendarSubscriptions.js'
@@ -37,19 +37,37 @@ vi.mock('../src/components/inventory/RewardEntryWorkspace.vue', () => ({ default
   name: 'RewardEntryWorkspace', template: '<div />', methods: { hasDraft: () => false }
 } }))
 vi.mock('../src/api/todayPreferences.js', () => ({ getTodayPreferences: vi.fn(async mode => ({ layout_mode: mode, schema_version: 1, version: 0, hidden_modules: [] })), saveTodayPreferences: vi.fn() }))
-vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn(), createAccount: vi.fn() }))
-vi.mock('../src/api/operator.js', () => ({ getOperatorCurrent: vi.fn(), getOperatorCatalog: vi.fn(async () => ({ operators: [] })), getOperatorAnnotations: vi.fn(async account => ({ account_id: account, items: [] })), getOperatorGrowthTargets: vi.fn(async account => ({ account_id: account, items: [] })) }))
-vi.mock('../src/api/inventory.js', () => ({ getCurrent: vi.fn(), listAgentFavorites: vi.fn(async account => ({ account_id: account, agent_ids: [] })) }))
+vi.mock('../src/api/accounts.js', () => ({ getTodaySummary: vi.fn(async account => { throw Object.assign(new Error('请求资源 v1/accounts/' + encodeURIComponent(account) + '/today-summary 不存在'), { status: 404 }) }), listAccounts: vi.fn(), createAccount: vi.fn() }))
+vi.mock('../src/api/operator.js', () => {
+  const getOperatorCurrentMock = vi.fn()
+  return { getOperatorCurrentMock, getOperatorCurrent: async (query, options) => {
+    const data = await getOperatorCurrentMock(query, options)
+    return options?.select ? options.select(data) : data
+  }, getOperatorCatalog: vi.fn(async () => ({ operators: [] })), getOperatorAnnotations: vi.fn(async account => ({ account_id: account, items: [] })), getOperatorGrowthTargets: vi.fn(async account => ({ account_id: account, items: [] })) }
+})
+vi.mock('../src/api/inventory.js', () => {
+  const getCurrentMock = vi.fn()
+  return { getCurrentMock, getCurrent: async (query, options) => {
+    const data = await getCurrentMock(query, options)
+    return options?.select ? options.select(data) : data
+  }, listAgentFavorites: vi.fn(async account => ({ account_id: account, agent_ids: [] })) }
+})
 vi.mock('../src/api/operatorPlanner.js', () => ({ getTrainingWorkspace: vi.fn(async account => ({ schema_version: 1, account_id: account, revision: 0, plans: [], active_plan_id: null })) }))
 vi.mock('../src/api/operatorDailyTasks.js', () => ({
   getOperatorDailyTasks: vi.fn(async (account, plan, date) => ({ account_id: account, plan_id: plan, date, version: 0, needs_update: false, source: { status: 'no_schedule', revision: 0, items: [] }, tasks: [] })),
   adoptOperatorDailyTasks: vi.fn(), completeOperatorDailyTask: vi.fn()
 }))
-vi.mock('../src/store/accountEvents.js', () => ({ subscribeAccountEvents: () => () => {} }))
-vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
+vi.mock('../src/store/accountEvents.js', () => ({ hasLiveAccountEvents: () => false, subscribeAccountEvents: () => () => {} }))
+vi.mock('../src/api/starState.js', () => {
+  const getCurrentStarStateMock = vi.fn()
+  return { getCurrentStarStateMock, getCurrentStarState: async (query, options) => {
+    const data = await getCurrentStarStateMock(query, options)
+    return options?.select ? options.select(data) : data
+  } }
+})
 vi.mock('../src/api/activityCalendar.js', () => ({ listActivityCalendar: vi.fn(async () => ({ items: [] })) }))
-vi.mock('../src/api/activityCalendarSubscriptions.js', () => ({ calendarSubscriptionSummary: vi.fn(async () => ({ items: [], subscribed_count: 0, total_pending: 0 })), listCalendarSubscriptions: vi.fn(async () => ({ items: [], unavailable_items: [] })), getCalendarSubscription: vi.fn(), saveCalendarProgress: vi.fn() }))
-vi.mock('../src/api/calendarPrivateItems.js', () => ({ listCalendarPrivateItems: vi.fn() }))
+vi.mock('../src/api/activityCalendarSubscriptions.js', () => ({ calendarSubscriptionSummary: vi.fn(async () => ({ items: [], subscribed_count: 0, total_pending: 0 })), listCalendarSubscriptions: vi.fn(async () => ({ items: [], unavailable_items: [], subscribed_count: 0 })), getCalendarSubscription: vi.fn(), saveCalendarProgress: vi.fn() }))
+vi.mock('../src/api/calendarPrivateItems.js', () => ({ listTodayPrivateItems: vi.fn() }))
 
 const render = () => mount(TodayPage, { attachTo: document.body, global: { plugins: [createPinia()], provide: { [routeLocationKey]: { fullPath: '/today' } }, stubs: { OnboardingGuide: true, RouterLink: RouterLinkStub } } })
 
@@ -238,7 +256,7 @@ it('全新账号已有订阅清单时继续显示真实待办，不被资料引�
     event_id: 'event-a', subscribed: true, completed: false, manual_completed: false, version: 1,
     checklist: [{ id: 'todo-a', title: '先领取奖励', completed: false }],
     item: { id: 'event-a', title: '今日活动', start_date: serverToday(), end_date: serverToday() }
-  }], unavailable_items: [] })
+  }], unavailable_items: [], subscribed_count: 1 })
   const wrapper = render(); await flushPromises()
   expect(wrapper.find('.data-onboarding').exists()).toBe(true)
   expect(wrapper.get('.today-subscriptions').text()).toContain('先领取奖励')
@@ -360,9 +378,9 @@ it('已有数据时展示账号状态，不显示常用工具且初始化只请�
   expect(getOperatorCurrent).toHaveBeenCalledTimes(1)
   expect(getCurrent).toHaveBeenCalledTimes(1)
   expect(getCurrentStarState).toHaveBeenCalledTimes(1)
-  expect(getOperatorCurrent).toHaveBeenCalledWith({ accountId: 'acc-a', game: '代号鸢' })
-  expect(getCurrent).toHaveBeenCalledWith({ accountId: 'acc-a', entityType: 'item' })
-  expect(getCurrentStarState).toHaveBeenCalledWith('acc-a')
+  expect(getOperatorCurrent).toHaveBeenCalledWith({ accountId: 'acc-a', game: '代号鸢' }, expect.objectContaining({ select: expect.any(Function) }))
+  expect(getCurrent).toHaveBeenCalledWith({ accountId: 'acc-a', entityType: 'item' }, expect.objectContaining({ select: expect.any(Function) }))
+  expect(getCurrentStarState).toHaveBeenCalledWith('acc-a', expect.objectContaining({ select: expect.any(Function) }))
   expect(wrapper.find('.today-tools').exists()).toBe(false)
   expect(wrapper.find('nav[aria-label="今日一览的工具入口"]').exists()).toBe(false)
 })
@@ -573,7 +591,7 @@ it('临期提醒先于主工作区；跨断点保留展开状态、焦点和唯�
   const record = { event_id: 'near', subscribed: true, version: 1, completed: false, manual_completed: false,
     checklist: [{ id: 'one', title: '领取奖励', completed: false }],
     item: { id: 'near', title: '即将截止', start_date: serverToday(), end_date: serverToday() } }
-  listCalendarSubscriptions.mockResolvedValueOnce({ items: [record], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValueOnce({ items: [record], unavailable_items: [], subscribed_count: 1 })
   calendarSubscriptionSummary.mockResolvedValueOnce({ items: [record], subscribed_count: 1, total_pending: 1 })
   const wrapper = render(); await flushPromises()
   const target = wrapper.get('#today-reminders')
@@ -616,7 +634,7 @@ it.each([
     checklist: Array.from({ length: scenario.tasks }, (_, task) => ({ id: 'task-' + task, title: '活动任务' + task, completed: !!scenario.checked })),
     item: { id: 'sub-' + index, title: '订阅活动' + index, start_date: today, end_date: tomorrow }
   }))
-  listCalendarSubscriptions.mockResolvedValueOnce({ items: events, unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValueOnce({ items: events, unavailable_items: [], subscribed_count: events.length })
   calendarSubscriptionSummary.mockResolvedValueOnce({ items: events.slice(0, 3), subscribed_count: events.length, total_pending: events.length })
   listActivityCalendar.mockResolvedValueOnce({ items: Array.from({ length: scenario.activities }, (_, index) => ({
     id: 'public-' + index, game: '如鸢', category: 'ACTIVITY', title: '公开游戏活动' + index, start_date: today, end_date: tomorrow
@@ -690,7 +708,7 @@ async function renderHighlights() {
 }
 
 it('重点复用两个来源，Checklist按活动去重且普通私人安排不成为重点', async () => {
-  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity()], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity()], unavailable_items: [], subscribed_count: 1 })
   calendarSubscriptionSummary.mockResolvedValueOnce({ items: [], subscribed_count: 1, total_pending: 1 })
   listCalendarPrivateItems.mockResolvedValueOnce({ items: [highlightPrivate(), highlightPrivate('没有启用提醒', 'a', { id: 'pci_00000000-0000-0000-0000-000000000002', reminder_on: null })] })
   const wrapper = await renderHighlights(), highlights = wrapper.get('#today-reminders')
@@ -705,7 +723,7 @@ it('重点复用两个来源，Checklist按活动去重且普通私人安排不�
 })
 
 it.each(['subscriptions', 'private'])('重点来源 %s 失败保留另一来源，重试只读取失败来源', async failed => {
-  listCalendarSubscriptions.mockResolvedValue({ items: [highlightActivity()], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValue({ items: [highlightActivity()], unavailable_items: [], subscribed_count: 1 })
   listCalendarPrivateItems.mockResolvedValue({ items: [highlightPrivate()] })
   const failing = failed === 'subscriptions' ? listCalendarSubscriptions : listCalendarPrivateItems
   failing.mockRejectedValueOnce(new Error('来源离线'))
@@ -723,7 +741,7 @@ it.each(['subscriptions', 'private'])('重点来源 %s 失败保留另一来源�
 
 it.each(['highlights', 'checklist', 'activities', 'training', 'private_items'])('隐藏 %s 不改变其他来源或模块，保留双端独立配置', async hidden => {
   const viewport = installViewport(1440)
-  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity()], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity()], unavailable_items: [], subscribed_count: 1 })
   listCalendarPrivateItems.mockResolvedValueOnce({ items: [highlightPrivate()] })
   getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? [hidden] : [] }))
   const wrapper = await renderHighlights()
@@ -742,16 +760,17 @@ it.each(['highlights', 'checklist', 'activities', 'training', 'private_items'])(
 })
 
 it.each(['account', 'identity', 'game', 'logout', 'clear', 'unmount'])('综合重点在 %s 切换后清除旧数据并拒绝两个来源的迟到响应', async change => {
-  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity('旧活动秘密')], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity('旧活动秘密')], unavailable_items: [], subscribed_count: 1 })
   listCalendarPrivateItems.mockResolvedValueOnce({ items: [highlightPrivate('旧私人秘密')] })
   const wrapper = await renderHighlights()
   expect(wrapper.get('#today-reminders').text()).toContain('旧活动秘密')
   const subscription = deferred(), privateItems = deferred()
   listCalendarSubscriptions.mockReturnValueOnce(subscription.promise)
   listCalendarPrivateItems.mockReturnValueOnce(privateItems.promise)
+  vi.useFakeTimers()
   const notify = type => window.dispatchEvent(new CustomEvent(type, { detail: { userId: 'highlight-owner', accountId: 'a' } }))
-  notify('calendar-subscriptions-updated'); notify('yuanHub:calendar-private-items-updated'); await flushPromises()
-  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [] })
+  notify('calendar-subscriptions-updated'); notify('yuanHub:calendar-private-items-updated'); await vi.advanceTimersByTimeAsync(40); vi.useRealTimers(); await flushPromises()
+  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [], subscribed_count: 0 })
   listCalendarPrivateItems.mockResolvedValue({ items: [] })
   if (change === 'account') activeAccount.set('b')
   if (change === 'identity') auth.userInfo = { id: 'other-owner' }
@@ -761,27 +780,32 @@ it.each(['account', 'identity', 'game', 'logout', 'clear', 'unmount'])('综合�
   if (change === 'unmount') wrapper.unmount()
   await flushPromises()
   expect(document.body.textContent).not.toMatch(/旧活动秘密|旧私人秘密/)
-  subscription.resolve({ items: [highlightActivity('迟到活动秘密')], unavailable_items: [] })
+  subscription.resolve({ items: [highlightActivity('迟到活动秘密')], unavailable_items: [], subscribed_count: 1 })
   privateItems.resolve({ items: [highlightPrivate('迟到私人秘密')] }); await flushPromises()
   expect(document.body.textContent).not.toMatch(/迟到活动秘密|迟到私人秘密/)
 })
 
 it('重点为空不占位，私人事项更新后重新出现，关闭提醒后隐藏且焦点返回自定义入口', async () => {
-  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [] }); listCalendarPrivateItems.mockResolvedValue({ items: [] })
+  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [], subscribed_count: 0 }); listCalendarPrivateItems.mockResolvedValue({ items: [] })
   const wrapper = await renderHighlights()
   expect(wrapper.find('.todo-reminders').exists()).toBe(false)
-  const notify = () => window.dispatchEvent(new CustomEvent('yuanHub:calendar-private-items-updated', { detail: { userId: 'highlight-owner', accountId: 'a' } }))
-  listCalendarPrivateItems.mockResolvedValue({ items: [highlightPrivate()] }); notify(); await flushPromises()
+  const notify = async () => {
+    vi.useFakeTimers()
+    window.dispatchEvent(new CustomEvent('yuanHub:calendar-private-items-updated', { detail: { userId: 'highlight-owner', accountId: 'a' } }))
+    await vi.advanceTimersByTimeAsync(40)
+    vi.useRealTimers()
+  }
+  listCalendarPrivateItems.mockResolvedValue({ items: [highlightPrivate()] }); await notify(); await flushPromises()
   expect(wrapper.get('.todo-reminders').text()).toContain('开启提醒的事项')
   wrapper.get('.todo-reminders summary').element.focus()
-  listCalendarPrivateItems.mockResolvedValue({ items: [highlightPrivate('已关闭', 'a', { reminder_on: null })] }); notify(); await flushPromises()
+  listCalendarPrivateItems.mockResolvedValue({ items: [highlightPrivate('已关闭', 'a', { reminder_on: null })] }); await notify(); await flushPromises()
   expect(wrapper.find('.todo-reminders').exists()).toBe(false)
   expect(document.activeElement).toBe(wrapper.get('.today-customize').element)
 })
 
 it('弹窗稍后/已知悉记录不删除首页私人重点，隐藏重点只改变展示', async () => {
   installViewport(1440)
-  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [], subscribed_count: 0 })
   listCalendarPrivateItems.mockResolvedValue({ items: [highlightPrivate()] })
   const { reminderStorageKey, privateItemReminder } = await import('../src/data/calendarPrivateReminders.js')
   const key = reminderStorageKey('highlight-owner', 'a')
@@ -798,18 +822,20 @@ it('弹窗稍后/已知悉记录不删除首页私人重点，隐藏重点只改
 })
 
 it('A→B→A后采用最新重点，最早A的迟到活动及私人事项不能覆盖', async () => {
-  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [] }); listCalendarPrivateItems.mockResolvedValue({ items: [] })
+  listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [], subscribed_count: 0 }); listCalendarPrivateItems.mockResolvedValue({ items: [] })
   const wrapper = await renderHighlights()
   const subscriptions = deferred(), privateItems = deferred()
   listCalendarSubscriptions.mockReturnValueOnce(subscriptions.promise); listCalendarPrivateItems.mockReturnValueOnce(privateItems.promise)
+  vi.useFakeTimers()
   for (const type of ['calendar-subscriptions-updated', 'yuanHub:calendar-private-items-updated']) {
     window.dispatchEvent(new CustomEvent(type, { detail: { userId: 'highlight-owner', accountId: 'a' } }))
   }
+  await vi.advanceTimersByTimeAsync(40); vi.useRealTimers()
   await flushPromises(); activeAccount.set('b'); await flushPromises()
-  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity('最新A活动')], unavailable_items: [] })
+  listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity('最新A活动')], unavailable_items: [], subscribed_count: 1 })
   listCalendarPrivateItems.mockResolvedValueOnce({ items: [highlightPrivate('最新A私人事项')] })
   activeAccount.set('a'); await flushPromises()
-  subscriptions.resolve({ items: [highlightActivity('过时A活动')], unavailable_items: [] })
+  subscriptions.resolve({ items: [highlightActivity('过时A活动')], unavailable_items: [], subscribed_count: 1 })
   privateItems.resolve({ items: [highlightPrivate('过时A私人事项')] }); await flushPromises()
   const highlights = wrapper.get('#today-reminders')
   expect(highlights.text()).toContain('最新A活动')

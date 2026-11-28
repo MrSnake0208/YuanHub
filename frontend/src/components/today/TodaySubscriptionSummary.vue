@@ -12,7 +12,7 @@
       <div v-if="error" role="alert"><p>{{ error }}</p><button type="button" :disabled="loading || busy" @click="load">重试读取</button></div>
       <template v-if="ready">
         <p v-if="pendingTasks" class="todo-scope"><strong>{{ pendingTasks }}</strong> 项待办未完成</p>
-        <p v-if="!tasks.length" class="todo-empty">{{ !count ? '还没有活动待办。' : !total ? '活动均已标记本期完成，可在日历查看已完成清单。' : emptyRecords.length ? '已订阅的活动还没有待办清单。' : '暂无待办。' }}</p>
+        <p v-if="!tasks.length" class="todo-empty">{{ !count ? '还没有活动待办。' : total === 0 ? '活动均已标记本期完成，可在日历查看已完成清单。' : emptyRecords.length ? '已订阅的活动还没有待办清单。' : '暂无待办。' }}</p>
         <p v-else-if="!pendingTasks" class="todo-empty is-cleared"><CheckCheck :size="20" aria-hidden="true" /><span>待办清单已全部勾选。<small>清单勾选与活动本期完成分别记录。</small></span></p>
         <ul v-if="visibleTasks.length" id="today-todo-list" class="todo-list" :class="{ 'is-expanded': showAll }">
           <li v-for="task in visibleTasks" :key="taskKey(task)" class="todo-row" :class="{ 'is-complete': task.entry.completed }">
@@ -43,7 +43,7 @@
           <router-link v-if="emptyRecords.length" class="todo-add" :to="eventLink(emptyRecords[0])">去添加待办<ArrowRight :size="14" aria-hidden="true" /></router-link>
           <details class="todo-subscription-status">
             <summary>订阅概况 · {{ count }} 项活动</summary>
-            <p class="todo-hint">{{ total }} 项活动尚未标记本期完成。</p>
+            <p v-if="total != null" class="todo-hint">{{ total }} 项活动尚未标记本期完成。</p>
             <p v-if="unavailableCount" class="todo-hint">{{ unavailableCount }} 项订阅活动不可用，已有清单可在日历查看。</p>
           </details>
         </div>
@@ -55,6 +55,7 @@
   </Teleport>
 </template>
 <script setup>
+import { calendarResumeDue, useCalendarRefresh } from '@/composables/useCalendarRefresh.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, CheckCheck, ChevronRight, ListChecks } from '@lucide/vue'
 import TodayHighlights from './TodayHighlights.vue'
@@ -70,7 +71,7 @@ const mineQuery = computed(() => ({ scope: 'mine', task: 'todo', ...(props.game 
 const root = ref(null), records = ref([]), order = ref([]), actions = ref({})
 const emit = defineEmits(['highlight-state'])
 const listError = ref(''), listLoading = ref(false), denied = ref(false)
-const count = ref(0), total = ref(0), unavailableCount = ref(0), loading = ref(false), ready = ref(false), error = ref(''), message = ref(''), now = ref(Date.now())
+const count = ref(0), total = ref(null), unavailableCount = ref(0), loading = ref(false), ready = ref(false), error = ref(''), message = ref(''), now = ref(Date.now())
 const showAll = ref(false)
 const today = computed(() => serverToday(new Date(now.value)))
 const byId = computed(() => new Map(records.value.map(record => [record.event_id, record])))
@@ -89,7 +90,8 @@ const pendingTasks = computed(() => tasks.value.filter(task => !task.entry.compl
 const emptyRecords = computed(() => currentRecords.value.filter(record => !record.checklist.length))
 const reminders = computed(() => aggregateTodayHighlights({ subscriptions: records.value, now: now.value, game: props.game }))
 const busy = computed(() => Object.values(actions.value).some(action => action.busy))
-let generation = 0, epoch = 0, alive = true, timer = null, minute = null, lastVisible = 0, lastLoadedDay = '', deferredLoad = false, notifying = false
+let generation = 0, epoch = 0, alive = true, timer = null, minute = null, lastVisible = 0, lastLoadedDay = '', deferredLoad = false
+const updateSource = {}
 const ticket = () => [key.value, epoch]
 const current = context => alive && context[0] === key.value && context[1] === epoch && !!identity.value && !!props.accountId
 const taskKey = task => JSON.stringify([task.record.event_id, task.entry.id])
@@ -136,44 +138,54 @@ async function load() {
   lastLoadedDay = today.value
   loading.value = true; listLoading.value = true
   try {
-    await Promise.allSettled([
-      (async () => {
-        try {
-          const list = await listCalendarSubscriptions({ account_id: props.accountId, from: today.value, to: addCalendarDays(today.value, 90) }, identity.value)
-          if (!current(context) || token !== generation) return
-          if (!Array.isArray(list?.items) || list.items.some(record => !Number.isInteger(record.version) || !Array.isArray(record.checklist))) throw new Error('待办读取结果不完整，请重新读取。')
-          now.value = Date.now()
-          unavailableCount.value = list.unavailable_items?.length || 0; ready.value = true
-          await adopt(list)
-        } catch (err) {
-          if (!current(context) || token !== generation) return
-          listError.value = err?.message || '个人待办暂时无法读取。'
-          error.value = listError.value
-          if ([401, 403].includes(err?.status) || err?.status === 404 && err?.code === 'account_not_found') {
-            denied.value = true
-            listError.value = '身份、权限或账号已失效，请重新登录或选择账号。'
-            error.value = listError.value
-            records.value = []; order.value = []; ready.value = false
-          }
-        } finally {
-          if (current(context) && token === generation) { listLoading.value = false; schedule() }
-        }
-      })(),
-      (async () => {
-        try {
-          const summary = await calendarSubscriptionSummary(props.accountId, identity.value)
-          if (!current(context) || token !== generation) return
-          if (!Number.isInteger(summary?.subscribed_count) || !Number.isInteger(summary?.total_pending)) throw new Error('订阅概况读取结果不完整，请重试。')
-          count.value = summary.subscribed_count; total.value = summary.total_pending
-        } catch (err) {
-          if (current(context) && token === generation) error.value ||= err?.message || '订阅概况暂时无法读取。'
-        }
-      })()
-    ])
+    const list = await listCalendarSubscriptions({ account_id: props.accountId, from: today.value, to: addCalendarDays(today.value, 90) }, identity.value)
+    if (!current(context) || token !== generation) return
+    const hasPending = Object.hasOwn(list ?? {}, 'total_pending')
+    const validCount = value => Number.isSafeInteger(value) && value >= 0
+    const validRecord = record => record && typeof record.event_id === 'string' && Number.isInteger(record.version) && Array.isArray(record.checklist)
+    if (!Array.isArray(list?.items) || !Array.isArray(list.unavailable_items) ||
+        [...list.items, ...list.unavailable_items].some(record => !validRecord(record)) ||
+        !validCount(list.subscribed_count) || list.items.length + list.unavailable_items.length > list.subscribed_count ||
+        (hasPending && (!validCount(list.total_pending) || list.total_pending > list.subscribed_count))) {
+      throw new Error('待办读取结果不完整，请重新读取。')
+    }
+    now.value = Date.now()
+    unavailableCount.value = list.unavailable_items.length
+    count.value = list.subscribed_count
+    ready.value = true
+    await adopt(list)
+    if (!current(context) || token !== generation) return
+    listLoading.value = false
+    if (hasPending) {
+      total.value = list.total_pending
+      return
+    }
+    total.value = null
+    try {
+      const summary = await calendarSubscriptionSummary(props.accountId, identity.value)
+      if (!current(context) || token !== generation) return
+      if (!validCount(summary?.subscribed_count) || !validCount(summary?.total_pending) || summary.total_pending > summary.subscribed_count) {
+        throw new Error('订阅概况读取结果不完整，请重试。')
+      }
+      total.value = summary.total_pending
+    } catch (err) {
+      if ([401, 403].includes(err?.status) || err?.code === 'account_not_found') throw err
+      if (current(context) && token === generation) error.value = err?.message || '订阅概况暂时无法读取。'
+    }
+  } catch (err) {
+    if (!current(context) || token !== generation) return
+    listError.value = err?.message || '个人待办暂时无法读取。'
+    if ([401, 403].includes(err?.status) || err?.status === 404 && err?.code === 'account_not_found') {
+      denied.value = true
+      listError.value = '身份、权限或账号已失效，请重新登录或选择账号。'
+      records.value = []; order.value = []; ready.value = false
+    }
+    error.value = listError.value
   } finally {
-    if (current(context) && token === generation) { loading.value = false; schedule() }
+    if (current(context) && token === generation) { loading.value = false; listLoading.value = false; schedule() }
   }
 }
+
 async function toggle(task, event) {
   const desired = event.target.checked
   event.target.checked = task.entry.completed
@@ -183,7 +195,7 @@ async function toggle(task, event) {
   const action = { busy: true, blocked: false, error: '', entryId: task.entry.id, intent: `「${task.entry.title}」${desired ? '完成' : '取消完成'}尚未确认` }
   actions.value[id] = action; message.value = ''; generation++; clearTimeout(timer)
   try {
-    const result = await saveCalendarProgress(id, { account_id: owner, expected_version: version, completed: false, progress_mode: 'checklist', checklist }, user)
+    const result = await saveCalendarProgress(id, { account_id: owner, expected_version: version, completed: false, progress_mode: 'checklist', checklist }, user, updateSource)
     if (!current(context)) return
     const snapshot = entries => JSON.stringify(entries?.map(entry => [entry.id, entry.title, entry.completed]))
     if (result?.event_id !== id || !result.subscribed || !Number.isInteger(result.version) || result.version <= version ||
@@ -197,9 +209,6 @@ async function toggle(task, event) {
     if (focused?.dataset?.todoKey === taskKey(task) && document.activeElement === document.body) {
       focusTask(visibleTasks.value[0] ? taskKey(visibleTasks.value[0]) : '')
     }
-    notifying = true
-    try { window.dispatchEvent(new CustomEvent('calendar-subscriptions-updated', { detail: { userId: user, accountId: owner } })) }
-    finally { notifying = false }
   } catch (err) {
     if (current(context)) {
       action.blocked = true
@@ -219,8 +228,10 @@ async function readLatest(id) {
   const focused = document.activeElement, restoreFocus = focused?.tagName === 'BUTTON' && root.value.contains(focused)
   actions.value[id] = { ...action, busy: true }; generation++; clearTimeout(timer)
   try {
+    const revision = generation
     const result = await getCalendarSubscription(id, props.accountId, identity.value)
     if (!current(context)) return
+    if (revision !== generation) throw new Error('订阅状态已变化，请重新读取。')
     const previous = byId.value.get(id)
     if (result?.event_id !== id || !Number.isInteger(result.version) || result.version < previous.version || !Array.isArray(result.checklist)) throw new Error('读取结果需要确认')
     await adopt({ items: records.value.map(record => record.event_id === id ? result : record) })
@@ -240,27 +251,27 @@ async function readLatest(id) {
   }
 }
 function visible() {
-  if (document.visibilityState === 'hidden') return
+  if (document.visibilityState === 'hidden' || flushChanged()) return
   const crossedDay = Boolean(lastLoadedDay && lastLoadedDay !== serverToday())
-  if (!crossedDay && Date.now() - lastVisible < 60_000) return
+  if (!calendarResumeDue(props.accountId, lastVisible, crossedDay)) return
   lastVisible = Date.now(); void load()
 }
-function updated(event) {
-  if (!notifying && event.detail?.userId === identity.value && event.detail?.accountId === props.accountId) void load()
-}
+const flushChanged = useCalendarRefresh('calendar_subscriptions_changed', 'calendar-subscriptions-updated',
+  () => identity.value, () => props.accountId, () => epoch,
+  () => { generation++; clearTimeout(timer) }, load, updateSource)
 watch(key, () => {
   clearInterval(minute); clearTimeout(timer); generation++; epoch++; deferredLoad = false; lastVisible = 0; lastLoadedDay = ''
   if (identity.value && props.accountId) minute = setInterval(() => { if (document.visibilityState !== 'hidden') now.value = Date.now() }, 60000)
-  records.value = []; order.value = []; actions.value = {}; count.value = 0; total.value = 0; unavailableCount.value = 0
+  records.value = []; order.value = []; actions.value = {}; count.value = 0; total.value = null; unavailableCount.value = 0
   ready.value = false; loading.value = false; error.value = ''; listError.value = ''; listLoading.value = false; denied.value = false; message.value = ''; showAll.value = false; void load()
 }, { immediate: true, flush: 'sync' })
 // Share the existing list, including manually completed activities with unfinished Checklist.
 watch(() => ({ context: key.value, items: records.value, loading: listLoading.value, error: listError.value, denied: denied.value, now: now.value }), state => emit('highlight-state', state), { immediate: true, deep: true, flush: 'sync' })
 defineExpose({ reload: load })
 onMounted(() => {
-  document.addEventListener('visibilitychange', visible); window.addEventListener('pageshow', visible); window.addEventListener('calendar-subscriptions-updated', updated)
+  document.addEventListener('visibilitychange', visible); window.addEventListener('pageshow', visible)
 })
-onBeforeUnmount(() => { alive = false; generation++; clearTimeout(timer); clearInterval(minute); document.removeEventListener('visibilitychange', visible); window.removeEventListener('pageshow', visible); window.removeEventListener('calendar-subscriptions-updated', updated) })
+onBeforeUnmount(() => { alive = false; generation++; clearTimeout(timer); clearInterval(minute); document.removeEventListener('visibilitychange', visible); window.removeEventListener('pageshow', visible) })
 </script>
 <style scoped>
 /* 刻意共享的字段外观，不持有双端布局。 */

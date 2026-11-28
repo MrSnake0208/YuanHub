@@ -22,6 +22,7 @@ import com.lhs.share.hub.controller.operator.response.OperatorShareResponse
 import com.lhs.share.hub.controller.operator.response.OperatorShareViewResponse
 import com.lhs.share.hub.controller.operator.response.OperatorV3ImportCommitResponse
 import com.lhs.share.hub.controller.operator.response.OperatorV3ImportPreviewResponse
+import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.operator.OperatorCatalogService
 import com.lhs.share.hub.service.operator.OperatorService
 import com.lhs.share.hub.service.operator.OperatorShareService
@@ -60,6 +61,7 @@ class OperatorController(
     private val v3ExportService: com.lhs.share.hub.service.operator.OperatorV3ExportService? = null,
     private val shareService: OperatorShareService? = null,
     private val upgradeUndoService: OperatorUpgradeUndoService? = null,
+    private val accountEvents: AccountEventService? = null,
 ) {
     @Operation(
         summary = "提交密探交换文档",
@@ -261,9 +263,14 @@ class OperatorController(
             content = [Content(schema = Schema(implementation = OperatorCurrentPatchRequest::class))],
         )
         @RequestBody request: ObjectNode,
-    ): ApiResult<OperatorCurrentEntryDto> = success(
-        service.patchCurrent(helper.requireUserId(), accountId, game, operatorId, request),
-    )
+    ): ApiResult<OperatorCurrentEntryDto> {
+        val userId = helper.requireUserId()
+        val entry = service.patchCurrent(userId, accountId, game, operatorId, request)
+        if (entry.revision > request.path("expected_revision").longValue()) {
+            accountEvents?.publishChange(userId, accountId, "operator_current_changed")
+        }
+        return success(entry)
+    }
 
     @Operation(summary = "移除公共图鉴已删除的密探养成", description = "仅清理当前用户子账号下该旧 ID 的当前养成，保留历史记录；仍在公共图鉴中的 ID 返回 409。")
     @RequireJwt

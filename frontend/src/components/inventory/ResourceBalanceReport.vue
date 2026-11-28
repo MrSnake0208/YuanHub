@@ -95,7 +95,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { buildResourceBalance, resourceRangeDates, resourceDayNumber, resourceCalendarValue } from '../../data/inventory/resourceBalance.js'
-const props = defineProps({ records: { type: Array, default: () => [] }, from: { type: String, required: true }, to: { type: String, required: true }, error: { type: String, default: '' }, truncated: Boolean, loadMailbox: Function, contextKey: { type: String, default: '' } })
+const props = defineProps({ records: { type: Array, default: () => [] }, from: { type: String, required: true }, to: { type: String, required: true }, error: { type: String, default: '' }, truncated: Boolean, loadMailbox: Function, mailboxRevision: Number, contextKey: { type: String, default: '' } })
 const bases = [{ id: 'actual', label: '实际白金币' }, { id: 'zhuyu', label: '含茱萸等价值' }, { id: 'mailbox', label: '含邮箱' }, { id: 'all', label: '含茱萸与邮箱' }]
 const basis = ref('actual')
 const includeZhuyu = computed(() => ['zhuyu', 'all'].includes(basis.value))
@@ -114,7 +114,7 @@ async function loadMailboxData() {
   } finally { if (seq === mailSequence) mailLoading.value = false }
 }
 watch(includeMailbox, included => { if (included && !mailData.value && !mailLoading.value) loadMailboxData() })
-watch(() => [props.contextKey, props.from, props.to, props.records], () => {
+watch(() => [props.contextKey, props.from, props.to, props.records, props.mailboxRevision], () => {
   ++mailSequence; mailData.value = null; mailError.value = ''; mailLoading.value = false
   if (includeMailbox.value) loadMailboxData()
 })

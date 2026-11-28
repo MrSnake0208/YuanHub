@@ -97,7 +97,9 @@ function adopt(value) { draft.value = progressDraft(value); baseline.value = sna
 watch(record, value => { if (!dirty.value && !busy.value) adopt(value) }, { immediate: true })
 watch(() => [context?.key.value, context?.epoch?.value, id.value], () => { editing.value = false; busy.value = false; saving.value = false; blocked.value = false; error.value = ''; message.value = ''; adopt(record.value) }, { flush: 'sync' })
 watch(dirty, value => { context?.setDirty(id.value, value); if (value) message.value = '' }, { flush: 'sync' })
-onBeforeUnmount(() => { alive = false; context?.setDirty(id.value, false) })
+const control = {}
+watch(busy, value => context?.setBusy(control, value), { flush: 'sync' })
+onBeforeUnmount(() => { alive = false; context?.setBusy(control, false); context?.setDirty(id.value, false) })
 async function toggleEditor(addFirst = false) {
   const token = stamp()
   if (editing.value && dirty.value && !await context.confirmDiscard()) return
@@ -219,11 +221,13 @@ async function refresh() {
   const token = stamp()
   busy.value = true
   try {
+    const revision = context.remoteRevision()
     const value = await context.refreshOne(id.value)
     if (!current(token)) return
     if (dialog._state?.visible) return
     if (dirty.value && !await dialog.confirm({ title: '使用最新待办？', message: '将用服务器最新待办替换当前未保存的待办，历史内容不受影响。', confirmText: '使用最新待办', cancelText: '保留草稿' })) return
     if (!current(token)) return
+    if (revision !== context.remoteRevision()) throw new Error('订阅状态已变化，请重新读取。')
     adopt(value); context.accept(value || { event_id: id.value, subscribed: false }); blocked.value = false; error.value = ''; message.value = '已读取最新状态。'
   } catch (err) { if (current(token)) error.value = err?.message || '读取失败，请重试。' }
   finally { if (current(token)) busy.value = false }

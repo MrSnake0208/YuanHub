@@ -92,6 +92,7 @@ class OperatorV3ImportService(
             val game = targetGame(record, target)
             val written = mutableListOf<OperatorV3ImportItem>()
             inTransaction {
+                var currentChanged = false
                 val priorAudit = importRecordRepository.findByUserIdAndAccountIdAndRecordId(
                     userId,
                     targetAccountId,
@@ -152,6 +153,7 @@ class OperatorV3ImportService(
                                 item.operatorId,
                                 item.patch,
                             )
+                            currentChanged = true
                             item.response.copy(
                                 revision = current.revision,
                                 targetRevision = current.revision,
@@ -164,6 +166,7 @@ class OperatorV3ImportService(
                         text(record, "snapshot_scope") == "full" &&
                         written.none { it.status == REJECTED || it.status == REVIEW }
                     ) {
+                        currentChanged = true
                         operatorService.completeFullImport(
                             userId,
                             targetAccountId,
@@ -272,6 +275,9 @@ class OperatorV3ImportService(
                             )
                         }
                     }
+                }
+                if (currentChanged && (command.scanAccountId == null || written.isEmpty())) {
+                    accountEventService.publishChange(userId, targetAccountId, "operator_current_changed")
                 }
             }
             if (command.scanAccountId != null) written.forEach { publishScanEvent(userId, it) }

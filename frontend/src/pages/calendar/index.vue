@@ -141,6 +141,7 @@ import { useViewportTier } from '@/composables/useViewportTier.js'
 import { calendarGameFilter, readCalendarGamePreference, saveCalendarGamePreference } from '@/data/calendarGamePreference.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { listActivityCalendar } from '@/api/activityCalendar.js'
+import { revalidatePrivateCalendar, revalidatePublicCalendar } from '@/composables/useCalendarRefresh.js'
 import { CALENDAR_DISPLAY_GROUPS } from '@/data/activityCalendarTypes.js'
 import { CALENDAR_CATEGORIES, CALENDAR_GAMES, CALENDAR_TIME_FILTERS, CALENDAR_VIEW_STORAGE_KEY, calendarAnchorDate, calendarDateLabel, calendarFilterQuery, calendarFilters, calendarItemsOnDay, calendarRequestRange, calendarView, calendarViewQuery, filterCalendarItems, millisecondsUntilServerMidnight, nextCalendarBoundary, normalizeCalendarItems, serverToday, summarizeCalendarDay, timelineWeekRange } from '@/data/activityCalendar.js'
 
@@ -282,20 +283,29 @@ function checkServerDate() {
   clearTimeout(dayTimer)
   dayTimer = setTimeout(checkServerDate, millisecondsUntilServerMidnight() + 100)
 }
-function refreshVisible() {
+function refreshVisible(event) {
+  if (document.visibilityState === 'hidden') return
   if (subscriptions.dirty.value) { deferredRefresh = true; return }
   const wasDeferred = deferredRefresh
   deferredRefresh = false
   checkServerDate()
   subscriptions.now.value = Date.now()
   scheduleBoundary()
+  const subscriptionsChanged = subscriptions.flushChanged()
+  const privateChanged = privateItems.flushChanged()
   if ((!wasDeferred && Date.now() - lastRefresh < 1000) || subscriptions.dirty.value) return
   lastRefresh = Date.now()
-  void subscriptions.load()
-  void privateItems.load()
-  if (subscriptions.permitted.value) void load()
+  if (!subscriptionsChanged) void subscriptions.load()
+  if (!privateChanged && privateItems.ready.value) {
+    revalidatePrivateCalendar(event, subscriptions.identity.value, subscriptions.account.value?.id)
+    void privateItems.load()
+  }
+  if (subscriptions.permitted.value) {
+    revalidatePublicCalendar(event)
+    void load()
+  }
 }
-function onVisibilityChange() { if (document.visibilityState === 'visible') refreshVisible() }
+function onVisibilityChange(event) { if (document.visibilityState === 'visible') refreshVisible(event) }
 onMounted(() => {
   if (!enabled) return
   checkServerDate()

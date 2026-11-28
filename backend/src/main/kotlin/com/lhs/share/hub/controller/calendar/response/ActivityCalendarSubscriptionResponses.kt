@@ -19,6 +19,7 @@ data class CalendarSubscriptionsResponse(
     val items: List<CalendarSubscriptionResponse>,
     val unavailableItems: List<CalendarSubscriptionResponse>,
     val subscribedCount: Int,
+    val totalPending: Int = (items + unavailableItems).count { !it.completed },
 )
 
 data class CalendarSubscriptionSummaryResponse(

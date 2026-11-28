@@ -10,6 +10,7 @@ import com.lhs.share.hub.repository.InventoryDeletedRecordRepository
 import com.lhs.share.hub.repository.InventoryRecordRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.MailboxReserve
+import com.lhs.share.hub.service.account.AccountEventService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -28,6 +29,7 @@ class MailboxClaimService(
     private val history: MailboxHistoryService,
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
     private val accrual: MailboxAccrualService? = null,
+    private val events: AccountEventService? = null,
 ) {
     fun claim(userId: String, accountId: String, body: JsonNode): MailboxReserveResponse {
         val version = body.path("expected_version")
@@ -68,8 +70,10 @@ class MailboxClaimService(
             transactions.execute {
                 val account = accounts.findByUserIdAndAccountId(userId, accountId)
                     ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "account_not_found", "游戏账号不存在")
-                val reserve = accrual?.settle(userId, accountId) ?: (account.mailboxReserve ?: MailboxReserve())
+                val before = account.mailboxReserve ?: MailboxReserve()
+                val reserve = accrual?.settle(userId, accountId, before) ?: before
                 if (records.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId) != null) {
+                    if (reserve.version != before.version) events?.publishChange(userId, accountId, "mailbox_changed", mapOf("version" to reserve.version))
                     return@execute MailboxReserveResponse.of(accountId, reserve)
                 }
                 if (deleted.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId) != null) {
@@ -124,6 +128,7 @@ class MailboxClaimService(
                     ),
                 )
                 history.record(userId, accountId, reserve, cleared, "claim", recordId)
+                events?.publishChange(userId, accountId, "mailbox_changed", mapOf("version" to cleared.version))
                 MailboxReserveResponse.of(accountId, checkNotNull(saved.mailboxReserve))
             },
         )

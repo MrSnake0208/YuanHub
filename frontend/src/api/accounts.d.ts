@@ -16,3 +16,9 @@ export function updateAccount(accountId: string, patch: { name?: string; game?: 
 export function renameAccount(accountId: string, name: string): Promise<SubAccount>
 export function updateAccountGame(accountId: string, game: '代号鸢' | '如鸢'): Promise<SubAccount>
 export function deleteAccount(accountId: string): Promise<unknown>
+
+export function getTodaySummary(accountId: string, options?: { fresh?: boolean; onRevalidated?: () => void }): Promise<{
+  account_id: string
+  operator_count: number | null
+  star_count: number | null
+}>

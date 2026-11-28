@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -42,16 +43,28 @@ class ActivityCalendarSubscriptionController(
         success(service.get(actor(), accountId, eventId))
 
     @PutMapping("/{eventId}", consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun subscribe(@PathVariable eventId: String, @RequestBody body: JsonNode) =
-        success(service.subscribe(actor(), eventId, CalendarSubscriptionRequestDecoder.subscribe(body)))
+    fun subscribe(
+        @PathVariable eventId: String,
+        @RequestBody body: JsonNode,
+        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
+    ) =
+        success(service.subscribe(actor(), eventId, CalendarSubscriptionRequestDecoder.subscribe(body), origin))
 
     @PutMapping("/{eventId}/completion", consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun completion(@PathVariable eventId: String, @RequestBody body: JsonNode) =
-        success(service.completion(actor(), eventId, CalendarSubscriptionRequestDecoder.completion(body)))
+    fun completion(
+        @PathVariable eventId: String,
+        @RequestBody body: JsonNode,
+        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
+    ) =
+        success(service.completion(actor(), eventId, CalendarSubscriptionRequestDecoder.completion(body), origin))
 
     @PutMapping("/{eventId}/progress", consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun progress(@PathVariable eventId: String, @RequestBody body: JsonNode) =
-        success(service.progress(actor(), eventId, CalendarSubscriptionRequestDecoder.progress(body)))
+    fun progress(
+        @PathVariable eventId: String,
+        @RequestBody body: JsonNode,
+        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
+    ) =
+        success(service.progress(actor(), eventId, CalendarSubscriptionRequestDecoder.progress(body), origin))
 
     private fun actor(): String = helper.requireUserId()
 }
