@@ -36,7 +36,7 @@
               <span class="seal seal-muted" aria-hidden="true">商</span>
               <div>
                 <strong>还没有记录当前建筑</strong>
-                <p>点一座据点，选好当前建筑，这里就会汇总每小时产出，并给出升级建议。</p>
+                <p>点一座据点，选好当前建筑，这里就会汇总每小时产出，并列出升级性价比榜。</p>
               </div>
             </div>
             <p v-else class="section-note">读取据点记录后显示产出。</p>
@@ -54,14 +54,14 @@
                 >
                 <span v-else class="material-seal" aria-hidden="true">木</span>
                 <span class="planner-toggle-copy">
-                  <strong>升级规划</strong>
+                  <strong>升级性价比榜</strong>
                   <small>{{ bandSummary }}</small>
                 </span>
                 <span class="planner-toggle-action">{{ plannerOpen ? '收起' : '展开' }}</span>
               </button>
 
               <div v-show="plannerOpen" id="planner-panel" class="planner-panel">
-                <div v-if="scopes.length > 1" class="planner-scope" role="group" aria-label="规划哪些产物">
+                <div v-if="scopes.length > 1" class="planner-scope" role="group" aria-label="按产物筛选性价比榜">
                   <button
                     v-for="option in scopes" :key="option.key"
                     class="scope-chip" type="button"
@@ -83,15 +83,11 @@
                     <span class="max-level-badge">满级</span>
                     <div>
                       <strong>{{ currentScope === ALL_SCOPE ? '在建建筑已全部满级' : `${currentScope}建筑已全部满级` }}</strong>
-                      <p class="section-note">升级材料可以留给尚未建造的据点。</p>
+                      <p class="section-note">升级材料也可用于初建据点。</p>
                     </div>
                   </div>
 
                   <template v-else>
-                    <div class="result-heading">
-                      <h3>推荐升级顺序</h3>
-                      <small>{{ scopeRule }}</small>
-                    </div>
                     <ol class="plan-list">
                       <li v-for="(row, index) in visibleQueue" :key="row.rowKey">
                         <button
@@ -150,7 +146,7 @@
                     <template v-for="(item, index) in unbuiltHint.cities" :key="item.name">
                       <button class="text-link" type="button" @click="goToCity(item)">{{ item.name }}</button>{{ index < unbuiltHint.cities.length - 1 ? '、' : '' }}
                     </template>
-                    。初建只需乌木 {{ buildCost[0] }}、对应材料 {{ buildCost[1] }}，{{ unbuiltHint.beatsAll ? '比上面任何一步都划算' : '也值得考虑' }}；规划不含未建据点。
+                    。初建需乌木 {{ buildCost[0] }}、对应材料 {{ buildCost[1] }}，{{ unbuiltHint.beatsAll ? '性价比高于榜上任何升级' : '性价比同样可观' }}；榜单不含未建据点。
                   </p>
                 </div>
               </div>
@@ -364,17 +360,17 @@
                   <p class="section-note upgrade-remaining">升满还需 {{ materialText(selectedBuilding, selectedBuilding.remainingCost) }}</p>
                   <div v-if="selectedPlan || (plannerOpen && lastRowKey)" class="detail-plan-note">
                     <p v-if="selectedPlan">
-                      升级规划建议升到 <b>{{ selectedPlan.to }} 级</b>
+                      性价比榜：升至 <b>{{ selectedPlan.to }} 级</b>
                       <template v-if="selectedPlan.to - selectedBuilding.level > 1">，共需乌木 {{ selectedPlan.wood }}、{{ selectedBuilding.material }} {{ selectedPlan.material }}</template>
                       <span v-for="tag in selectedPlan.tags" :key="tag.kind" class="plan-tag" :data-kind="tag.kind">{{ tag.text }}</span>
                     </p>
-                    <button v-if="lastRowKey" class="text-link" type="button" @click="backToPlan">回到规划</button>
+                    <button v-if="lastRowKey" class="text-link" type="button" @click="backToPlan">回到榜单</button>
                   </div>
                 </template>
                 <div v-else class="max-level">
                   <h3 id="stronghold-upgrade">已满级</h3>
                   <p class="section-note">这座建筑已经升到 {{ maxLevel }} 级</p>
-                  <button v-if="plannerOpen && lastRowKey" class="text-link" type="button" @click="backToPlan">回到规划</button>
+                  <button v-if="plannerOpen && lastRowKey" class="text-link" type="button" @click="backToPlan">回到榜单</button>
                 </div>
               </section>
             </div>
@@ -647,7 +643,7 @@ function cityOptionLabel(item, building, otherBuildings) {
   if (!building) return `${name}，未建，无产出，${otherStatus}`
   const levelStatus = building.level === maxLevel ? `${building.level} 级（满级）` : `${building.level} 级`
   const target = planTargets.value.get(item.name)
-  const planStatus = target ? `，升级规划建议升到 ${target} 级` : ''
+  const planStatus = target ? `，性价比榜前列：升至 ${target} 级` : ''
   return `${name}，当前建筑 ${building.name} ${levelStatus}${planStatus}，产出 ${building.product} ${building.rateText}${building.unit}/时，${otherStatus}`
 }
 
@@ -718,14 +714,10 @@ const currentScope = scope
 const queue = computed(() => upgradeQueue(entries.value, currentScope.value))
 const visibleQueue = computed(() => showAllSteps.value ? queue.value : queue.value.slice(0, queuePreview))
 
-const scopeRule = computed(() => currentScope.value === ALL_SCOPE
-  ? '按每 5 乌木换回的满级产能占比排序（商行 1 级起步高、升级涨幅缓）'
-  : `按每 5 乌木换回的${currentScope.value}增量排序`)
-
 const bandSummary = computed(() => {
   const first = queue.value[0]
   if (!first) return currentScope.value === ALL_SCOPE ? '在建建筑已全部满级' : `${currentScope.value}建筑已全部满级`
-  return `下一步最划算：${first.entry.city.name} · ${first.entry.name} ${first.from}→${first.to} 级`
+  return `榜首：${first.entry.city.name} · ${first.entry.name} ${first.from}→${first.to} 级`
 })
 
 // 卡片标出推荐顺序的前 3 步。
