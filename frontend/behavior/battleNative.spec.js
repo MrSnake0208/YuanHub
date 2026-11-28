@@ -13,7 +13,7 @@ import { getCurrentStarLoadout } from '../src/api/starLoadout.js'
 import { dialog } from '../src/utils/dialog.js'
 import { useBattleDraft } from '../src/composables/useBattleDraft.js'
 import { battleCloudCacheKey, battleDraftKey, decodeBattleCloudCache, decodeBattleDraft, encodeBattleDraft } from '../src/utils/battleDraft.js'
-import { saveBattleDraft } from '../src/api/battleDrafts.js'
+import { createBattleDraft as createCloudDraft, saveBattleDraft } from '../src/api/battleDrafts.js'
 import { createBattleDraft } from '../src/utils/battleImages.js'
 import { isFeatureEnabled } from '../src/config/features.js'
 import { beta } from '../src/store/beta.js'
@@ -31,8 +31,8 @@ vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), getOpera
 vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
 vi.mock('../src/api/starLoadout.js', () => ({ getCurrentStarLoadout: vi.fn() }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
-// 云草稿接口的内存实现：按站点用户 + 游戏账号隔离，带版本号冲突与 5 份上限。
-const cloudServer = vi.hoisted(() => ({ rows: new Map(), seq: 0 }))
+// 云草稿接口的内存实现：按站点用户 + 游戏账号隔离，带版本号冲突与数量上限。
+const cloudServer = vi.hoisted(() => ({ rows: new Map(), seq: 0, limit: 100 }))
 vi.mock('../src/api/battleDrafts.js', () => {
   const owner = (user, account) => `${user}|${account}`
   const failure = code => Object.assign(new Error(code), { code })
@@ -44,10 +44,10 @@ vi.mock('../src/api/battleDrafts.js', () => {
     return row
   }
   return {
-    listBattleDrafts: vi.fn(async (user, account) => ({ limit: 5, drafts: rows(user, account).map(row => { const { draft, ...summary } = view(row); return summary }) })),
+    listBattleDrafts: vi.fn(async (user, account) => ({ limit: cloudServer.limit, drafts: rows(user, account).map(row => { const { draft, ...summary } = view(row); return summary }) })),
     getBattleDraft: vi.fn(async (user, account, id) => view(find(user, account, id))),
     createBattleDraft: vi.fn(async (user, account, draft) => {
-      if (rows(user, account).length >= 5) throw failure('battle_draft_limit')
+      if (rows(user, account).length >= cloudServer.limit) throw failure('battle_draft_limit')
       const row = { id: `draft-${++cloudServer.seq}`, owner: owner(user, account), revision: 1, at: ++cloudServer.seq, draft: structuredClone(draft) }
       cloudServer.rows.set(row.id, row)
       return view(row)
@@ -408,12 +408,12 @@ it('云草稿：迁移旧本机草稿，新建、切换与删除，按游戏账�
   wrapper.unmount()
 })
 
-it('云草稿最多 5 份，满额时禁止新建与导入', async () => {
+it('云草稿最多 100 份，满额时禁止新建与导入', async () => {
+  for (let i = 0; i < 99; i++) await createCloudDraft('u4', 'a', createBattleDraft())
   login('u4')
   const wrapper = page(); await flushPromises()
-  for (let i = 0; i < 4; i++) { await button(wrapper, '新建草稿').trigger('click'); await flushPromises() }
-  expect(cloudRows('u4', 'a')).toHaveLength(5)
-  expect(wrapper.get('.battle-draft-caption').text()).toContain('5/5')
+  await button(wrapper, '新建草稿').trigger('click'); await flushPromises()
+  expect(cloudRows('u4', 'a')).toHaveLength(100)
   expect(button(wrapper, '新建草稿').element.disabled).toBe(true)
   expect(button(wrapper, '导入为新草稿').element.disabled).toBe(true)
   wrapper.unmount()

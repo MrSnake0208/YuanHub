@@ -29,7 +29,7 @@
 .battle-draft-current { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .battle-draft-menu > .battle-draft-tools:has(.battle-draft-list) { min-width: 240px; }
 .battle-draft-caption { margin: 0 4px; font-size: 12px; color: var(--ink-60); }
-.battle-draft-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.battle-draft-list { display: grid; gap: 2px; max-height: 36dvh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .battle-draft-list li { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
 .battle-draft-list li.is-current { background: var(--surface-2, rgba(var(--theme-shadow-rgb, 73,59,44), .06)); }
 .battle-draft-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding: 8px; border: 0; background: none; text-align: left; }

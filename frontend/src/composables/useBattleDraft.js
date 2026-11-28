@@ -4,18 +4,19 @@ import { battleCloudCacheKey, battleDraftKey, decodeBattleCloudCache, decodeBatt
 import { createBattleDraft as createCloudDraft, deleteBattleDraft, getBattleDraft, listBattleDrafts, saveBattleDraft } from '../api/battleDrafts.js'
 import { dialog } from '../utils/dialog.js'
 
-export const BATTLE_CLOUD_DRAFT_LIMIT = 5
+const DEFAULT_DRAFT_LIMIT = 100
 const SYNC_DELAY = 1500
 
 /**
  * 游客或无游戏账号：单份本机草稿（原行为）。
- * 已登录且选中游戏账号：该账号下最多 5 份云草稿；编辑即时写入本机缓存，停顿后按版本号同步云端。
+ * 已登录且选中游戏账号：云草稿数量按服务端返回的上限控制；编辑即时写入本机缓存，停顿后按版本号同步云端。
  */
 export function useBattleDraft(userId, accountId, accountGame) {
   const draft = ref(createBattleDraft()), status = ref(''), storageError = ref(''), blocked = ref(false), revision = ref(0)
   const discError = computed(() => battleDraftDiscError(draft.value))
   const saveError = computed(() => discError.value ? discError.value + '修正后自动保存，原存档未覆盖。' : storageError.value)
   const cloud = computed(() => Boolean(userId.value && accountId.value))
+  const draftLimit = ref(DEFAULT_DRAFT_LIMIT)
   const drafts = ref([]), currentId = ref(''), cloudLoading = ref(false), cloudError = ref(''), conflict = ref(false), syncing = ref(false), cloudUnavailable = ref(false)
   const localKey = computed(() => battleDraftKey(userId.value, accountId.value))
   const cacheKey = computed(() => cloud.value ? battleCloudCacheKey(userId.value, accountId.value) : '')
@@ -127,6 +128,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
 
   function resetCloud() {
     clearTimeout(syncTimer); syncTimer = 0
+    draftLimit.value = DEFAULT_DRAFT_LIMIT
     drafts.value = []; currentId.value = ''; conflict.value = false; cloudError.value = ''; cloudUnavailable.value = false; syncing.value = false
     baseRevision = 0; cloudSaved = ''; degraded = false
   }
@@ -141,7 +143,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
     } catch { return list }
     const empty = JSON.stringify({ ...legacy, game: '' }) === JSON.stringify({ ...createBattleDraft(), game: '' })
     if (!empty) {
-      if (list.length >= BATTLE_CLOUD_DRAFT_LIMIT || legacy.game !== accountGame.value) return list
+      if (list.length >= draftLimit.value || legacy.game !== accountGame.value) return list
       list = [summarize(await createCloudDraft(userId.value, accountId.value, legacy)), ...list]
     }
     try { localStorage.removeItem(localKey.value) } catch { /* 下次进入再迁移，草稿数量上限会阻止重复堆积 */ }
@@ -156,9 +158,10 @@ export function useBattleDraft(userId, accountId, accountGame) {
     cloudLoading.value = true; status.value = ''
     const cache = readCache()
     try {
-      let list = (await listBattleDrafts(userId.value, accountId.value))?.drafts || []
+      const result = await listBattleDrafts(userId.value, accountId.value)
       if (seq !== scopeSeq) return
-      list = await migrateLegacy(list)
+      draftLimit.value = result.limit ?? DEFAULT_DRAFT_LIMIT
+      const list = await migrateLegacy(result.drafts || [])
       if (seq !== scopeSeq) return
       if (!list.length) {
         const record = await createCloudDraft(userId.value, accountId.value, validateBattleDraft(blank()))
@@ -206,7 +209,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
 
   async function create(value = blank()) {
     if (!cloud.value || cloudLoading.value) return false
-    if (drafts.value.length >= BATTLE_CLOUD_DRAFT_LIMIT) { cloudError.value = `每个账号最多 ${BATTLE_CLOUD_DRAFT_LIMIT} 份云草稿，请先删除不需要的草稿。`; return false }
+    if (drafts.value.length >= draftLimit.value) { cloudError.value = `每个账号最多 ${draftLimit.value} 份云草稿，请先删除不需要的草稿。`; return false }
     if (!await flush()) return false
     const seq = ++scopeSeq
     cloudLoading.value = true
@@ -301,7 +304,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
   function retryCloud() { return cloudUnavailable.value || degraded ? loadCloud() : flush() }
   return {
     draft, key, revision, dirty, status, saveError, discError, blocked, save, replace, overwrite,
-    cloud, drafts, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing,
+    cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing,
     flush, switchTo, create, remove, resolveConflict, retryCloud,
   }
 }

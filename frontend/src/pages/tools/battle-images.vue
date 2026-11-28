@@ -60,7 +60,7 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个账号可保存 5 份云草稿，在“草稿”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空草稿”' : '草稿菜单里的“清空当前草稿”' }}会清空当前草稿并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。云草稿仅本人可见，换设备登录同一账号即可继续编辑；未登录时草稿只保存在当前浏览器，清理浏览器数据会丢失。图片与草稿均不会自动上传。</template>
+        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个游戏账号最多可保存 {{ draftLimit }} 份云草稿，在“草稿”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空草稿”' : '草稿菜单里的“清空当前草稿”' }}会清空当前草稿并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。云草稿仅本人可见，换设备登录同一账号即可继续编辑；未登录时草稿只保存在当前浏览器，清理浏览器数据会丢失。图片与草稿均不会自动上传。</template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
@@ -158,7 +158,7 @@
         <button ref="draftChip" type="button" class="battle-draft-chip" aria-haspopup="dialog" :aria-expanded="draftSheetOpen" :aria-controls="draftSheetOpen ? 'battle-draft-sheet' : undefined" @click="openDraftSheet">
           <span class="battle-draft-chip-copy">
             <b>{{ currentTitle }}</b>
-            <span>{{ cloud ? `草稿 ${drafts.length}/${BATTLE_CLOUD_DRAFT_LIMIT}` : '本机草稿' }} · <span role="status">{{ saveStatus }}</span></span>
+            <span>{{ cloud ? `草稿 ${drafts.length}/${draftLimit}` : '本机草稿' }} · <span role="status">{{ saveStatus }}</span></span>
           </span>
           <ChevronUp :size="16" aria-hidden="true" />
         </button>
@@ -211,7 +211,7 @@ import BattleImageExport from '../../components/work/BattleImageExport.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import { battleFileName, battleImageError, createBattleDraft } from '../../utils/battleImages.js'
 import { BATTLE_DRAFT_MAX_BYTES, decodeBattleDraft, encodeBattleDraft } from '../../utils/battleDraft.js'
-import { BATTLE_CLOUD_DRAFT_LIMIT, useBattleDraft } from '../../composables/useBattleDraft.js'
+import { useBattleDraft } from '../../composables/useBattleDraft.js'
 import { useBattleAccountSource } from '../../composables/useBattleAccountSource.js'
 import { useBodyScrollLock } from '../../composables/useBodyScrollLock.js'
 import { modalFocusState, useModalFocus } from '../../composables/useModalFocus.js'
@@ -234,13 +234,13 @@ const sourceAccountId = computed(() => userId.value ? activeAccount.id : '')
 const accountGame = computed(() => account.value?.game || '')
 const {
   draft, key, revision, dirty, status, saveError, discError, blocked, replace, overwrite,
-  cloud, drafts, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing, flush, switchTo, create, remove, resolveConflict, retryCloud,
+  cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing, flush, switchTo, create, remove, resolveConflict, retryCloud,
 } = useBattleDraft(userId, sourceAccountId, accountGame)
 const draftTitle = item => item.title?.trim() || '未命名攻略'
 const currentTitle = computed(() => draftTitle(draft.value))
-const draftsFull = computed(() => cloud.value && drafts.value.length >= BATTLE_CLOUD_DRAFT_LIMIT)
+const draftsFull = computed(() => cloud.value && drafts.value.length >= draftLimit.value)
 const draftBusy = computed(() => cloud.value && (cloudLoading.value || cloudUnavailable.value))
-const cloudDraftCaption = computed(() => cloud.value ? `云草稿 ${drafts.value.length}/${BATTLE_CLOUD_DRAFT_LIMIT} · 当前游戏账号` : '')
+const cloudDraftCaption = computed(() => cloud.value ? `云草稿 ${drafts.value.length}/${draftLimit.value} · 当前游戏账号` : '')
 const draftMenuBindings = computed(() => ({
   cloudCaption: cloudDraftCaption.value,
   drafts: drafts.value.map(item => ({ id: item.id, title: draftTitle(item) })),
@@ -248,7 +248,7 @@ const draftMenuBindings = computed(() => ({
   busy: draftBusy.value,
   createDisabled: accountsLoading.value || draftBusy.value || draftsFull.value,
   importDisabled: importing.value || accountsLoading.value || draftBusy.value || draftsFull.value,
-  fullTitle: draftsFull.value ? `每个账号最多 ${BATTLE_CLOUD_DRAFT_LIMIT} 份云草稿，请先删除不需要的草稿` : undefined,
+  fullTitle: draftsFull.value ? `每个账号最多 ${draftLimit.value} 份云草稿，请先删除不需要的草稿` : undefined,
   roster: account.value && !accountsLoading.value && (loaded.value || error.value)
     ? { count: entries.value.length, loaded: loaded.value, loading: loading.value, error: error.value }
     : null,

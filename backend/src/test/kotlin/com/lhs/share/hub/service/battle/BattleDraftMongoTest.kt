@@ -101,6 +101,8 @@ class BattleDraftMongoTest {
 
     @Test
     fun `concurrent creation never exceeds the per-account limit and freed slots are reusable`() {
+        val remainingSlots = 5
+        repeat(BattleDraftService.LIMIT - remainingSlots) { service.create("u1", "a1", body("已有草稿$it")) }
         val executor = Executors.newFixedThreadPool(8)
         val barrier = CyclicBarrier(8)
         val results = try {
@@ -116,7 +118,7 @@ class BattleDraftMongoTest {
             executor.shutdownNow()
         }
 
-        assertEquals(BattleDraftService.LIMIT, results.count { it.isSuccess })
+        assertEquals(remainingSlots, results.count { it.isSuccess })
         results.filter { it.isFailure }.forEach { assertEquals("battle_draft_limit", (it.exceptionOrNull() as InventoryApiException).code) }
         val drafts = service.list("u1", "a1")["drafts"]
         assertEquals(BattleDraftService.LIMIT, drafts.size())
