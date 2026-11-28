@@ -122,7 +122,9 @@ class MailboxAccrualService(
                     transactions.execute {
                         val before = reserve(user, account)
                         settle(user, account, before).also {
-                            if (it.version != before.version) events?.publishChange(user, account, "mailbox_changed", mapOf("version" to it.version))
+                            if (it.version != before.version) {
+                                events?.publishChange(user, account, "mailbox_changed", mapOf("version" to it.version))
+                            }
                         }
                     },
                 )
@@ -249,7 +251,8 @@ class MailboxAccrualService(
         }
         if (!deducted) conflict("邮件封数已变化，请重新读取")
         template.save(delivery.copy(state = "claimed"))
-        val saved = persist(user, record.accountId, before, before.copy(whiteCoinMails = rows, updatedAt = now(before)), "claim", record.recordId)
+        val saved =
+            persist(user, record.accountId, before, before.copy(whiteCoinMails = rows, updatedAt = now(before)), "claim", record.recordId)
         events?.publishChange(user, record.accountId, "mailbox_changed", mapOf("version" to saved.version))
     }
 

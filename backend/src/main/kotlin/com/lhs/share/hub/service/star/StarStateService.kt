@@ -428,7 +428,8 @@ class StarStateService(
         next: StarStateSnapshot,
         now: Instant,
     ): StarStateCurrent = starCasConflictBoundary({ throw stateConflict() }) {
-        val saved = states.replace(userId, accountId, expectedGeneration, expectedRevision, newGeneration, next, now) ?: throw stateConflict()
+        val saved =
+            states.replace(userId, accountId, expectedGeneration, expectedRevision, newGeneration, next, now) ?: throw stateConflict()
         accountEvents?.publishChange(userId, accountId, "star_state_changed")
         saved
     }

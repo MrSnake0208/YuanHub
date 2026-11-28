@@ -40,18 +40,15 @@ class CalendarPrivateItemController(
     fun get(@PathVariable id: String, @RequestParam(name = "account_id") accountId: String) = success(service.get(actor(), accountId, id))
 
     @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun create(
-        @RequestBody body: JsonNode,
-        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
-    ) = success(service.create(actor(), CalendarPrivateItemRequestDecoder.decode(body, false), origin))
+    fun create(@RequestBody body: JsonNode, @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null) =
+        success(service.create(actor(), CalendarPrivateItemRequestDecoder.decode(body, false), origin))
 
     @PutMapping("/{id}", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun update(
         @PathVariable id: String,
         @RequestBody body: JsonNode,
         @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
-    ) =
-        success(service.update(actor(), id, CalendarPrivateItemRequestDecoder.decode(body, true), origin))
+    ) = success(service.update(actor(), id, CalendarPrivateItemRequestDecoder.decode(body, true), origin))
 
     @DeleteMapping("/{id}")
     fun delete(
