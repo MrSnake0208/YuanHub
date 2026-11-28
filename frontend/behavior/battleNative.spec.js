@@ -371,7 +371,7 @@ it('导入旧版超限携带命盘供修正，不覆盖当前本机存档，修�
   expect(await battleDiscValue(wrapper)).toBe('甲\n乙\n丙\n丁')
   expect(wrapper.text()).toContain('修正后自动保存，原存档未覆盖')
   expect(localStorage.getItem(key)).toBe(saved)
-  await wrapper.get('[aria-label="移除携带命盘第4项：丁"]').trigger('click')
+  await wrapper.get('[aria-label="移除图鉴外携带第4项：丁"]').trigger('click')
   expect(decodeBattleDraft(localStorage.getItem(key)).operators[0].discs).toBe('甲\n乙\n丙')
   expect(wrapper.text()).not.toContain('修正后自动保存，原存档未覆盖')
 })

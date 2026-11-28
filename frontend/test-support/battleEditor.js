@@ -22,14 +22,17 @@ export async function battleField(wrapper, label, slot = 1) {
   return field.exists() ? field : wrapper.get('#battle-member-detail')
 }
 
-// 读取命盘分区当前的携带／必须／禁用词条（按已选区顺序），以换行连接，与草稿字段格式一致。
+// 读取命盘分区当前的携带／必须／禁用词条，以换行连接，与草稿字段格式一致。
+// 图鉴外词条只出现在顶部标签行，图鉴内词条以列表卡片状态表示；先取标签，再按列表顺序取卡片。
 export async function battleDiscValue(wrapper, field = 'discs', slot = 1) {
   await battleField(wrapper, '携带命盘', slot)
   const chips = wrapper.findAll('#battle-member-detail .battle-selected-terms button')
   const picked = field === 'requiredDiscs'
     ? chips.filter(chip => chip.classes('requiredDiscs') || (chip.classes('discs') && chip.find('small').exists()))
     : chips.filter(chip => chip.classes(field))
-  return picked.map(chip => chip.attributes('aria-label').replace(/^移除.+?第\d+项：/, '')).join('\n')
+  const states = { discs: ['carry', 'required'], requiredDiscs: ['required'], forbiddenDiscs: ['forbidden'] }[field]
+  const terms = wrapper.findAll('#battle-member-detail .battle-catalog-terms > li').filter(item => states.some(state => item.classes(state)))
+  return [...picked.map(chip => chip.attributes('aria-label').replace(/^移除.+?第\d+项：/, '')), ...terms.map(item => item.get('strong').text())].join('\n')
 }
 
 export async function battleCell(wrapper, round = 1, slot = 1) {
