@@ -93,17 +93,6 @@
 /* ---------- 结果区 ---------- */
 .planner-result { display: grid; gap: 10px; min-width: 0; align-content: start; }
 
-.result-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 2px 10px;
-}
-
-.result-heading h3 { font: 700 15px var(--font-s); }
-.result-heading small { color: var(--ink-60); font: 400 12px/1.5 var(--font-b); }
-
 .plan-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 
 .stronghold-content .plan-row {
