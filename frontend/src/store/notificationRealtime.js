@@ -1,3 +1,4 @@
+import { invalidateReads } from '../api/readCache.js'
 import { reactive, watch } from 'vue'
 import { auth } from './auth.js'
 import { openNotificationEventStream } from '../api/notificationEvents.js'
@@ -65,7 +66,7 @@ export function startNotificationRealtime() {
     clearToasts()
     notificationRealtimeState.connected = false
     if (!userId) { session = null; return }
-    const current = { closed: false, stream: null, seen: new Set(), unreadIds: new Set(), pending: new Map(), baseline: false, running: false, dirty: false }
+    const current = { closed: false, stream: null, openCount: 0, seen: new Set(), unreadIds: new Set(), pending: new Map(), baseline: false, running: false, dirty: false }
     session = current
     const active = () => !current.closed && identity() === userId
 
@@ -114,9 +115,23 @@ export function startNotificationRealtime() {
           current.baseline = true
           if (!current.stream) {
             current.stream = openNotificationEventStream({
-              onOpen: () => { if (active()) { notificationRealtimeState.connected = true; void sync() } },
+              onOpen: () => {
+                if (!active()) return
+                const reconnected = current.openCount > 0
+                current.openCount += 1
+                notificationRealtimeState.connected = true
+                if (reconnected) {
+                  invalidateReads(userId)
+                  void sync()
+                }
+              },
               onError: () => { if (active()) notificationRealtimeState.connected = false },
-              onEvent: message => { if (active() && message.event === 'notification_created') void sync() }
+              onEvent: message => {
+                if (!active() || message.event !== 'notification_created') return
+                // The notification stream sends only an id, without a game account or domain.
+                invalidateReads(userId)
+                void sync()
+              }
             })
           }
           await present()

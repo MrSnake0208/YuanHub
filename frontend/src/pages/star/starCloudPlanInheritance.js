@@ -52,7 +52,7 @@ export function createCloudPlanInheritancePort({
     field(raw, 'account_id', 'accountId') === scope.accountId
   async function read(scope) {
     assertScope(scope)
-    const [state, raw] = await Promise.all([readState(scope.accountId), readPending(scope.accountId)])
+    const [state, raw] = await Promise.all([readState(scope.accountId, { fresh: true }), readPending(scope.accountId)])
     assertScope(scope)
     if (!versionMatches(state, scope)) fail()
     if (raw == null) return null
@@ -73,7 +73,7 @@ export function createCloudPlanInheritancePort({
     let protectedPlan = false, writeStarted = false
     // During this lease ordinary autosaves cannot race the account-bound command.
     try {
-      const raw = await readState(scope.accountId), current = currentBusiness(raw)
+      const raw = await readState(scope.accountId, { fresh: true }), current = currentBusiness(raw)
       if (!lease.isCurrent() || !versionMatches(raw, scope)) fail()
       if (action === 'confirm' && (!samePlanInventory(snapshot,current) || Object.keys(current.planTargets).length)) fail()
       const body = { operation_id: operationId(), source_recovery_point_id: source.sourceRecoveryPointId,
@@ -96,7 +96,7 @@ export function createCloudPlanInheritancePort({
         // One exact retry, with the same operation_id, can recover a committed response loss.
         receipt = await send()
       }
-      const after = await readState(scope.accountId), saved = currentBusiness(after)
+      const after = await readState(scope.accountId, { fresh: true }), saved = currentBusiness(after)
       if (!lease.isCurrent()) fail()
       const receiptRevision = receipt?.revision
       if (field(receipt,'operation_id','operationId') !== body.operation_id ||

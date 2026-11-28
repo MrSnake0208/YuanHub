@@ -72,7 +72,7 @@ const snapshot = ref(null), loading = ref(false), error = ref(''), denied = ref(
 const dailyPreview = ref(null)
 const refreshVersion = ref(0)
 const activePlan = computed(() => snapshot.value?.workspace.plans.find(plan => plan.id === snapshot.value.workspace.activePlanId))
-let generation = 0, refreshTimer = null, unsubscribe = null, refreshAgain = false
+let generation = 0, refreshTimer = null, unsubscribe = null, refreshAgain = false, lastLoadAt = 0
 const operatorTo = id => ({ path: '/operator', query: { tab: 'current', focus: id } })
 function member(id, target) {
   const entry = displayCatalog.value.get(id) || { id, name: id }
@@ -115,12 +115,14 @@ const beginCatalog = useCatalogUpdates('operator', operatorCatalog => {
 })
 async function load() {
   if (!identity.value || !props.accountId || denied.value) return
+  lastLoadAt = Date.now()
   const token = ++generation, account = props.accountId
   const acceptCatalog = beginCatalog(() => token === generation)
   loading.value = true; error.value = ''
   try {
+    const onRevalidated = () => { if (token === generation) refresh() }
     const [workspace, annotations, favorites, targets, operatorCatalog] = await Promise.all([
-      getTrainingWorkspace(account), getOperatorAnnotations(account), listAgentFavorites(account), getOperatorGrowthTargets(account),
+      getTrainingWorkspace(account, { onRevalidated }), getOperatorAnnotations(account, onRevalidated), listAgentFavorites(account, onRevalidated), getOperatorGrowthTargets(account, onRevalidated),
       getOperatorCatalog().catch(() => null)
     ])
     if (token !== generation) return
@@ -148,7 +150,7 @@ async function load() {
 }
 watch(key, () => {
   const token = ++generation
-  clearTimeout(refreshTimer); refreshTimer = null; refreshAgain = false
+  clearTimeout(refreshTimer); refreshTimer = null; refreshAgain = false; lastLoadAt = 0
   snapshot.value = null; loading.value = false; error.value = ''; denied.value = false
   nextTick(() => { if (token === generation) void load() })
 }, { immediate: true, flush: 'sync' })
@@ -157,6 +159,10 @@ function refresh() {
   if (loading.value) { refreshAgain = true; return }
   refreshTimer = setTimeout(() => { refreshTimer = null; void load() }, 180)
 }
+function onVisible() {
+  if (document.visibilityState === 'hidden' || Date.now() - lastLoadAt < 60_000) return
+  refresh()
+}
 function onAccountEvent(message) {
   const account = message?.data?.account_id || message?.data?.accountId
   if (account && account !== props.accountId) return
@@ -164,12 +170,12 @@ function onAccountEvent(message) {
   if (['operator_training_workspace', 'operator_growth_target', 'operator_annotation', 'operator_favorites', 'account_stream_open'].includes(message?.event)) refresh()
 }
 onMounted(() => {
-  document.addEventListener('visibilitychange', refresh); window.addEventListener('pageshow', refresh)
+  document.addEventListener('visibilitychange', onVisible); window.addEventListener('pageshow', onVisible)
   unsubscribe = subscribeAccountEvents(onAccountEvent)
 })
 onBeforeUnmount(() => {
   generation++; clearTimeout(refreshTimer); unsubscribe?.()
-  document.removeEventListener('visibilitychange', refresh); window.removeEventListener('pageshow', refresh)
+  document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onVisible)
 })
 </script>
 

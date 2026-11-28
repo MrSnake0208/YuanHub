@@ -13,6 +13,7 @@
 //
 // 依赖关系：store/auth.js 依赖 api/user.js（接口），api/user.js 依赖 api/request.js，
 // request.js 仅在运行时通过「动态 import」读取本模块，故无模块初始化循环。
+import { clearAllReadCache, invalidateReads } from '../api/readCache.js'
 import { reactive } from 'vue'
 import { beta } from './beta.js'
 import * as userApi from '../api/user.js'
@@ -109,6 +110,7 @@ export const auth = reactive({
   async login(email, password) {
     const data = await userApi.login({ email, password })
     sessionGeneration++
+    clearAllReadCache()
     clearAdminAccess()
     setTokens(data)
     auth.refreshRejected = false
@@ -122,6 +124,7 @@ export const auth = reactive({
   async refresh() {
     if (!auth.refreshToken) {
       auth.refreshRejected = true
+      invalidateReads(userId())
       return false
     }
     adoptNewerRefresh()
@@ -143,6 +146,7 @@ export const auth = reactive({
         if (adoptNewerRefresh()) return true
         // 只有后端明确拒绝才算登录态失效；超时 / 断网不能把用户直接踢下线。
         auth.refreshRejected = !!(error && (error.status === 401 || error.status === 403))
+        if (auth.refreshRejected) invalidateReads(identity)
         return false
       }
     })()
@@ -193,11 +197,13 @@ export const auth = reactive({
   // 登出：清空状态并跳转登录页
   async logout(destination = '/login', revoke = true) {
     const generation = ++sessionGeneration
+    clearAllReadCache()
     const oldRefresh = auth.refreshToken
     if (revoke && oldRefresh) {
       await userApi.endSession(oldRefresh, auth.accessToken)
       if (sessionGeneration !== generation) return
     }
+    clearAllReadCache()
     auth.accessToken = ''
     auth.refreshToken = ''
     auth.userInfo = null
@@ -230,7 +236,8 @@ export function setTokens(payload, save = true) {
     throw new Error('登录响应异常：缺少 token 数据')
   }
   const { token, refresh_token, user_info } = payload
-  if (user_info && String(user_info.id || '') !== userId()) {
+  if (!token || user_info && String(user_info.id || '') !== userId()) {
+    clearAllReadCache()
     sessionGeneration++
     clearAdminAccess()
   }

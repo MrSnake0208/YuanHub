@@ -4,7 +4,7 @@ function mergedEntries(documents) {
   }, {})
 }
 
-function operatorRecordingCount(current) {
+export function operatorRecordingCount(current) {
   const rows = Array.isArray(current) ? current : current?.entries ? [current] : null
   if (!rows || rows.some(row => !row?.entries || typeof row.entries !== 'object' || Array.isArray(row.entries))) return null
   return Object.values(mergedEntries(rows)).filter(entry => Number(entry?.star_level ?? entry?.starLevel) > 0).length
@@ -29,16 +29,22 @@ function inventoryRecordingEvidence(inventory) {
   }
 }
 
+export function summarizeTodayInventory(inventory) {
+  return {
+    inventoryKindCount: Object.values(mergedEntries(inventory)).filter(function (entry) {
+      return Number(entry && entry.count) > 0
+    }).length,
+    ...inventoryRecordingEvidence(inventory)
+  }
+}
+
 export function summarizeTodayData({ current, inventory, starState, favorites, notifications } = {}) {
   const favoriteIds = Array.isArray(favorites && favorites.agent_ids) ? favorites.agent_ids : []
   const unread = Number(notifications && notifications.count)
   return {
     operatorCount: operatorRecordingCount(current),
     favoriteCount: new Set(favoriteIds).size,
-    inventoryKindCount: Object.values(mergedEntries(inventory)).filter(function (entry) {
-      return Number(entry && entry.count) > 0
-    }).length,
-    ...inventoryRecordingEvidence(inventory),
+    ...summarizeTodayInventory(inventory),
     starCount: summarizeTodayStarState(starState),
     unreadCount: Number.isFinite(unread) && unread > 0 ? Math.floor(unread) : 0
   }

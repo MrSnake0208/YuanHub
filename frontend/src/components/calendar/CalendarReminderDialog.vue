@@ -52,9 +52,9 @@ import { activeAccount } from '../../store/activeAccount.js'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { modalFocusState, useModalFocus } from '../../composables/useModalFocus.js'
 import { listAccounts } from '../../api/accounts.js'
-import { listCalendarPrivateItems } from '../../api/calendarPrivateItems.js'
+import { listTodayPrivateItems } from '../../api/calendarPrivateItems.js'
 import { CALENDAR_PRIVATE_ITEMS_UPDATED, privateCalendarItem } from '../../data/calendarPrivateItems.js'
-import { addCalendarDays, millisecondsUntilServerMidnight, serverToday } from '../../data/activityCalendar.js'
+import { millisecondsUntilServerMidnight, serverToday } from '../../data/activityCalendar.js'
 import { dismissPrivateReminders, privateItemReminder, readReminderDismissals, reminderStorageKey } from '../../data/calendarPrivateReminders.js'
 
 const identity = computed(() => auth.isLoggedIn && beta.canUseBetaFeatures && beta.userId === auth.userInfo?.id ? auth.userInfo.id : '')
@@ -110,6 +110,7 @@ function acknowledge() {
 }
 async function load() {
   if (!alive || !identity.value || !activeAccount.id || denied) return
+  lastVisible = Date.now()
   const token = ++generation, userId = identity.value, accountId = activeAccount.id
   clearTimeout(timer)
   const today = serverToday()
@@ -122,7 +123,7 @@ async function load() {
     const owner = accounts.find(value => value.id === accountId)
     if (!owner) { account.value = null; items.value = []; return }
     account.value = owner
-    const result = await listCalendarPrivateItems({ account_id: accountId, from: day.value, to: addCalendarDays(day.value, 1) }, userId)
+    const result = await listTodayPrivateItems(accountId, day.value, userId)
     if (!alive || token !== generation) return
     if (day.value !== serverToday()) { void load(); return }
     const values = Array.isArray(result?.items) ? result.items.map(value => privateCalendarItem(value, owner)) : null
@@ -142,14 +143,16 @@ async function load() {
   }
 }
 watch(context, () => {
-  generation++; clearTimeout(timer); denied = false
+  generation++; clearTimeout(timer); denied = false; lastVisible = 0
   resetPresentation()
   account.value = null; items.value = []; error.value = ''; dismissed.value = []; snoozed.value = []
   void load()
 }, { immediate: true, flush: 'sync' })
 useAccountListUpdates(() => { denied = false; void load() })
 function onVisible() {
-  if (document.visibilityState === 'hidden' || Date.now() - lastVisible < 1000) return
+  if (document.visibilityState === 'hidden') return
+  const crossedDay = day.value !== serverToday()
+  if (!crossedDay && Date.now() - lastVisible < 60_000) return
   lastVisible = Date.now(); void load()
 }
 function updated(event) {

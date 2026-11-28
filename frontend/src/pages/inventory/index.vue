@@ -2295,7 +2295,9 @@ async function loadAccounts() {
   accountsLoading.value = true;
   accountError.value = "";
   try {
-    const list = await listAccounts();
+    const list = await listAccounts(identity, () => {
+      if (!inventoryDisposed && seq === accountsLoadSeq && identity === auth.userInfo?.id) void loadAccounts();
+    });
     if (seq !== accountsLoadSeq || !auth.isLoggedIn || identity !== auth.userInfo?.id || inventoryDisposed) return;
     accounts.value = Array.isArray(list) ? list : [];
     activeAccount.syncAccounts(accounts.value);
@@ -2319,7 +2321,7 @@ async function retryInventoryRead() {
   if (inventoryDisposed || accountError.value) return;
   if (activeTab.value === "manifest" && entityType.value === "agent") void loadAgentFavorites();
   if (retryAccounts && activeTab.value !== "manifest") void setTab(activeTab.value);
-  await reloadCurrent();
+  await reloadCurrent(false, false, true);
 }
 
 // 展示用日期（输入框仍使用 YYYY-MM-DD）；统计区间的实际边界由北京时间 05:00 生成。
@@ -3282,7 +3284,7 @@ async function openStockEntry() {
   if (!inventoryDisposed && seq === inventoryContextSeq && activeTab.value === "manifest") startStockEdit();
 }
 
-function startStockEdit(scopeEntries, scopeName) {
+async function startStockEdit(scopeEntries, scopeName) {
   if (!inventoryAccountReady.value || loading.value || error.value || savingStock.value || stockActionBlocked.value || currentLoadedContext.value !== stockContext.value) return;
   if (agentStockCatalogPending.value) return;
   if (!auth.isLoggedIn) {
@@ -3293,6 +3295,10 @@ function startStockEdit(scopeEntries, scopeName) {
     alert("请先创建并选择一个子账号");
     return;
   }
+  const context = stockContext.value;
+  await reloadCurrent(false, false, true);
+  if (inventoryDisposed || activeTab.value !== "manifest" || context !== stockContext.value ||
+    currentLoadedContext.value !== context || loading.value || error.value || stockActionBlocked.value) return;
   stockEditSeq += 1;
   stockEditContext.value = stockContext.value;
   stockBaselineConfirmed.value = false;
@@ -3349,7 +3355,7 @@ function cancelStockEdit() {
   stockEditScopeName.value = "";
   stockEditError.value = "";
   restoreAgentControlsAfterEdit();
-  if (refreshUnconfirmedStock) reloadCurrent();
+  if (refreshUnconfirmedStock) reloadCurrent(false, false, true);
   if (inventoryEventRefreshPending) scheduleInventoryEventRefresh();
 }
 
@@ -3435,7 +3441,7 @@ async function saveStockEdit() {
   }
 }
 
-async function reloadCurrent(quiet, preserveContent) {
+async function reloadCurrent(quiet, preserveContent, fresh = false) {
   if (inventoryDisposed) return;
   const seq = ++currentLoadSeq;
   const context = stockContext.value;
@@ -3464,7 +3470,9 @@ async function reloadCurrent(quiet, preserveContent) {
     const data = await getCurrent({
       accountId: accountId.value,
       entityType: entityType.value,
-    });
+    }, { fresh, onRevalidated: () => {
+      if (!inventoryDisposed && seq === currentLoadSeq && context === stockContext.value) scheduleInventoryEventRefresh();
+    } });
     if (inventoryDisposed || seq !== currentLoadSeq || context !== stockContext.value) return;
     if (!Array.isArray(data) && (!data || typeof data !== "object"))
       throw new Error("库存响应无效，请重试读取");

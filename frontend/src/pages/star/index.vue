@@ -160,7 +160,7 @@
           <RecognitionTutorial v-if="TUTORIALS_ENABLED" :open="recognitionTutorialOpen" :replay-id="recognitionTutorialReplayId" :root="mountRoot" :mode="tutorialMode" :bag-grid="bagGridEnabled" :plan-switch-blocked="summary.planInheritancePending || summary.planInheritanceOpen || cloudWriteBusy || growthBottlePending || !productReady || activeTab !== 'review' || starReviewView !== 'plan'" @step-change="revealTutorialStep" @close="dismissRecognitionTutorial" />
           <p v-if="!productReady && !mountError && accountError && !mountBusy" class="yuanstar-mount-loading" role="status">
             暂时无法读取当前账号的数据，请重新加载。
-            <button type="button" class="star-sync-retry" @click="syncHostAccount().catch(() => {})">重新加载当前账号</button>
+            <button type="button" class="star-sync-retry" @click="syncHostAccount({ fresh: true }).catch(() => {})">重新加载当前账号</button>
           </p>
           <template v-else-if="!productReady && !mountError">
             <p class="sr-only skeleton-status" role="status">正在读取当前账号的背包…</p>
@@ -507,7 +507,10 @@ async function loadAccounts() {
   accountsLoading.value = true;
   accountError.value = "";
   try {
-    const list = await listAccounts();
+    const identity = accountIdentityVersion;
+    const list = await listAccounts(auth.userInfo?.id, () => {
+      if (!unmounted && identity === accountIdentityVersion) void loadAccounts();
+    });
     if (unmounted) return;
     accounts.value = Array.isArray(list) ? list : [];
     activeAccount.syncAccounts(accounts.value);
@@ -523,7 +526,7 @@ async function loadAccounts() {
     accountsLoading.value = false;
   }
 }
-async function syncHostAccount({ readOnly = false } = {}) {
+async function syncHostAccount({ readOnly = false, fresh = false } = {}) {
   if (completionDemo) return false;
   if (!handle) return false;
   const host = selectedHostAccount(), identity = accountIdentityVersion;
@@ -544,7 +547,7 @@ async function syncHostAccount({ readOnly = false } = {}) {
       if (previousAccountId && previousAccountId !== mountedAccountId)
         resetStarImportState();
       clearCloudSyncFeedback();
-      const entered = await starCloud.enter(currentHandle, { readOnly, isCurrent });
+      const entered = await starCloud.enter(currentHandle, { readOnly, fresh, isCurrent });
       if (!isCurrent()) return false;
       if (host && !entered) cloudSyncError.value = "暂时无法读取云端背包，请重试加载；本机数据没有被覆盖。";
       tutorialAccountReady.value = !host || entered;

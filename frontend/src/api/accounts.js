@@ -18,10 +18,10 @@ const PATH = '/v1/accounts'
 
 // 账号列表（需登录）——按创建时间升序
 // 返回 [{ id, name, game, operator_panel_auto_fill, created_at, updated_at }]
-export async function listAccounts(expectedUserId = auth.userInfo?.id) {
+export async function listAccounts(expectedUserId = auth.userInfo?.id, onRevalidated) {
   const change = accountListChange.value
   const identityVersion = accountIdentityVersion
-  const result = await request(PATH, { auth: true, expectedUserId })
+  const result = await request(PATH, { auth: true, expectedUserId, onRevalidated })
   if (identityVersion !== accountIdentityVersion || expectedUserId !== auth.userInfo?.id) throw new Error('登录身份已变化，请重新加载账号。')
   // A GET started before CRUD must not resurrect a deleted account or lose a new one.
   const latest = accountListChange.value

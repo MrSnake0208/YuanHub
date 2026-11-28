@@ -3,7 +3,7 @@ import { request } from './request.js'
 function path(accountId, suffix) {
   return '/v1/operator/' + suffix + '?' + new URLSearchParams({ account_id: accountId })
 }
-export const getTrainingWorkspace = accountId => request(path(accountId, 'training-workspace'), { auth: true })
+export const getTrainingWorkspace = (accountId, { fresh, onRevalidated } = {}) => request(path(accountId, 'training-workspace'), { auth: true, fresh, onRevalidated })
 export const putTrainingWorkspace = (accountId, body) => request(path(accountId, 'training-workspace'), { auth: true, method: 'PUT', body })
 export const getStaminaSchedule = (accountId, planId) => request(path(accountId, 'training-plans/' + encodeURIComponent(planId) + '/stamina-schedule'), { auth: true })
 export const putStaminaSchedule = (accountId, planId, body) => request(path(accountId, 'training-plans/' + encodeURIComponent(planId) + '/stamina-schedule'), { auth: true, method: 'PUT', body })

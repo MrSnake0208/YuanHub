@@ -2,11 +2,11 @@
 // 不依赖 Vue / DOM，便于用 node:test 直接覆盖。
 import { FALLBACK_PRODUCT_VERSION } from '../config/buildInfo.js'
 
-/** 页面保持打开时的版本检查间隔：60 秒，避免高频请求。 */
-export const VERSION_CHECK_INTERVAL_MS = 60 * 1000
+/** 页面保持打开时的版本检查间隔：5 分钟，避免高频请求。 */
+export const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000
 
 /** 初始 / interval / visibilitychange 之间的最小检查间隔，避免同一时刻重复请求。 */
-export const MIN_VERSION_CHECK_GAP_MS = 10 * 1000
+export const MIN_VERSION_CHECK_GAP_MS = 60 * 1000
 
 /**
  * 版本号归一化：去掉首尾空白与可选的 v 前缀。

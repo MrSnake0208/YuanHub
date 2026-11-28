@@ -33,7 +33,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NotebookPen } from '@lucide/vue'
 import { auth } from '../../store/auth.js'
-import { listCalendarPrivateItems } from '../../api/calendarPrivateItems.js'
+import { listTodayPrivateItems } from '../../api/calendarPrivateItems.js'
 import { CALENDAR_PRIVATE_ITEMS_UPDATED, privateCalendarItem } from '../../data/calendarPrivateItems.js'
 import { addCalendarDays, calendarRangeLabel, millisecondsUntilServerMidnight, serverToday } from '../../data/activityCalendar.js'
 
@@ -44,7 +44,7 @@ const key = computed(() => JSON.stringify([identity.value, props.accountId, prop
 const items = ref([]), loading = ref(false), error = ref(''), denied = ref(false)
 const loaded = ref(false)
 const empty = computed(() => Boolean(identity.value && props.accountId && !loading.value && !error.value && !items.value.length))
-let generation = 0, timer = null, lastVisible = 0
+let generation = 0, timer = null, lastVisible = 0, lastLoadedDay = ''
 function calendarTo(item) {
   return { path: '/calendar', query: { scope: 'mine', task: 'todo', game: props.game, view: 'list', date: item && item.start_date > serverToday() ? item.start_date : serverToday(), ...(item ? { event: item.id } : {}) } }
 }
@@ -52,10 +52,12 @@ async function load() {
   if (!identity.value || !props.accountId || denied.value) return
   const token = ++generation, account = { id: props.accountId, game: props.game }
   const from = serverToday(), to = addCalendarDays(from, 7)
+  lastVisible = Date.now()
+  lastLoadedDay = from
   clearTimeout(timer)
   loading.value = true; error.value = ''
   try {
-    const result = await listCalendarPrivateItems({ account_id: account.id, from, to }, identity.value)
+    const result = await listTodayPrivateItems(account.id, from, identity.value, () => { if (token === generation) void load() })
     if (token !== generation) return
     const values = Array.isArray(result?.items) ? result.items.map(value => privateCalendarItem(value, account)) : null
     if (!values || values.some(value => !value)) throw new Error('私人事项读取结果不完整，请重试。')
@@ -77,7 +79,7 @@ async function load() {
 }
 watch(key, () => {
   generation++; clearTimeout(timer)
-  items.value = []; loaded.value = false; loading.value = false; error.value = ''; denied.value = false
+  items.value = []; loaded.value = false; loading.value = false; error.value = ''; denied.value = false; lastLoadedDay = ''
   void load()
 }, { immediate: true, flush: 'sync' })
 watch(() => ({ context: key.value, items: items.value, loading: loading.value, error: error.value, denied: denied.value }), state => emit('highlight-state', state), { immediate: true, deep: true, flush: 'sync' })
@@ -86,7 +88,9 @@ function updated(event) {
   if (event.detail?.userId === identity.value && event.detail?.accountId === props.accountId) void load()
 }
 function refresh() {
-  if (document.visibilityState === 'hidden' || Date.now() - lastVisible < 1000) return
+  if (document.visibilityState === 'hidden') return
+  const crossedDay = Boolean(lastLoadedDay && lastLoadedDay !== serverToday())
+  if (!crossedDay && Date.now() - lastVisible < 60_000) return
   lastVisible = Date.now(); void load()
 }
 onMounted(() => { document.addEventListener('visibilitychange', refresh); window.addEventListener('pageshow', refresh); window.addEventListener(CALENDAR_PRIVATE_ITEMS_UPDATED, updated) })

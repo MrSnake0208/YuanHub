@@ -1,3 +1,4 @@
+import { invalidateReads } from '../api/readCache.js'
 import { reactive } from 'vue'
 import { openAccountEventStream } from '../api/accountEvents.js'
 import { listRecords } from '../api/inventory.js'
@@ -199,6 +200,15 @@ function publish(message) {
   const data = message.data || {}
   if (data.account_id && data.account_id !== activeAccount.id) return
   if (!rememberEvent(eventIdOf(message))) return
+  const event = message.event || ''
+  const account = data.account_id || data.accountId || activeAccount.id
+  if (!data.preview) {
+    let domains
+    if (event.startsWith('star_')) domains = ['star', 'inventory']
+    else if (event === 'operator_favorites' || event.startsWith('inventory_')) domains = ['inventory']
+    else if (event.startsWith('operator')) domains = ['operator', 'inventory']
+    invalidateReads(auth.userInfo?.id, account, domains)
+  }
   notifyForEvent(message)
   listeners.forEach(function (listener) { listener(message) })
 }
@@ -223,6 +233,7 @@ export function syncAccountEventStream() {
     onOpen: function () {
       const reconnected = openCount > 0
       openCount += 1
+      if (reconnected) invalidateReads(userId, accountId)
       listeners.forEach(function (listener) {
         listener({ event: 'account_stream_open', data: { account_id: accountId, reconnected } })
       })

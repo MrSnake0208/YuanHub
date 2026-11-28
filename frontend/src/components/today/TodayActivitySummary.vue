@@ -36,7 +36,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, CalendarDays, ChevronRight, Layers3 } from '@lucide/vue'
-import { listActivityCalendar } from '../../api/activityCalendar.js'
+import { listTodayActivities } from '../../api/activityCalendar.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { addCalendarDays, CALENDAR_CATEGORIES, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, SERVER_TIME_ZONE, serverToday } from '../../data/activityCalendar.js'
 import { activityEndsToday } from '../../data/todayHighlights.js'
@@ -94,7 +94,7 @@ async function load() {
   error.value = false
   try {
     const through = addCalendarDays(today.value, 7)
-    const result = await listActivityCalendar({ game, from: today.value, to: through })
+    const result = await listTodayActivities(game, today.value, () => { if (token === generation) void load() })
     if (token !== generation) return
     const normalized = normalizeCalendarItems(result?.items).filter(item => (!game || item.game === game) && (item.end_date == null || item.end_date >= today.value) && item.start_date <= through)
     items.value = [...new Map(normalized.map(item => [item.id, item])).values()]
