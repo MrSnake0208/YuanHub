@@ -36,8 +36,10 @@
                     <td class="battle-sticky-column-label">回合</td>
                     <td v-for="(member, index) in battleRecorder.starters" :key="index" :class="{ 'is-empty-slot': !member.name }">
                       <span class="battle-sticky-column-cell">
-                        <template v-if="member.name"><b>{{ index + 1 }}</b><strong>{{ member.name }}</strong></template>
-                        <span v-else>{{ index + 1 }} 号位 · 空</span>
+                        <b>{{ index + 1 }}</b>
+                        <img v-if="member.name && battleRecorder.portraits[index]" :src="battleRecorder.portraits[index]" alt="">
+                        <strong v-if="member.name">{{ member.name }}</strong>
+                        <span v-else>空</span>
                       </span>
                     </td>
                     <td class="battle-sticky-column-label">备注</td>

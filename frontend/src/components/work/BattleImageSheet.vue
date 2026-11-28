@@ -13,8 +13,8 @@
         <template v-if="multiTarget">
           <i class="sheet-action-sep" aria-hidden="true"></i>
           <div class="sheet-target-ring" role="group" aria-label="敌方站位">
-            <span v-for="index in presentTargets" :key="index" class="sheet-target" :data-position="index" :class="{ 'is-main': index === mainTarget, 'is-unused': !targetUsage.used.includes(index) }" :style="targetUsage.used.includes(index) && index !== mainTarget ? targetStyle(index) : null">
-              <span v-if="targetUsage.used.includes(index)" :title="model.targets[index]">{{ battleTargetShortName(model.targets[index]) }}</span>
+            <span v-for="index in presentTargets" :key="index" class="sheet-target" :data-position="index" :class="{ 'is-main': index === mainTarget, 'is-unused': index !== mainTarget && !targetUsage.used.includes(index) }" :style="targetUsage.used.includes(index) && index !== mainTarget ? targetStyle(index) : null">
+              <span v-if="index === mainTarget || targetUsage.used.includes(index)" :title="model.targets[index]">{{ battleTargetShortName(model.targets[index]) }}</span>
             </span>
           </div>
         </template>
@@ -24,7 +24,7 @@
       <div v-if="kind === 'actions'" class="team-board-label action-corner">回合</div>
       <template v-if="remarksOnRight">
         <div class="team-card" :style="{ gridColumn: 7 }" aria-hidden="true"></div>
-        <div class="team-board-label action-corner" :style="{ gridColumn: 7 }">备注</div>
+        <div class="team-board-label action-corner action-remark-head" :style="{ gridColumn: 7 }">备注<i class="action-remark-head-line" aria-hidden="true"></i></div>
       </template>
       <article v-for="(operator, index) in model.operators" :key="'card-' + index" class="team-card" :class="{ 'is-empty': !operator.name, 'is-idle': idleSlots[index] }" :style="{ gridColumn: index + 2 }" :data-prof="operator.prof" :data-slot="index">
         <ExportCardFrame class="team-card-frame" />
@@ -275,20 +275,22 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .sheet-action-key > span { display: inline-flex; align-items: center; gap: 6px; }
 /* 图例符号与动作块同一画法（Archivo 700、绘制箭头），对照时读作同一个符号。 */
 .sheet-action-key .action-symbol { color: #3e3023; }
-.sheet-action-key > .sheet-action-sep { width: 1px; height: 18px; background: #c9ac79; }
-.sheet-target-ring { position: relative; width: 250px; height: 76px; }
-.sheet-target { position: absolute; display: flex; align-items: center; justify-content: center; top: 12px; width: 46px; height: 46px; padding: 2px; border: 1.5px solid #c9ac79; border-radius: 50%; color: #3e3023; font: 600 15px/1 var(--font-b, sans-serif); text-align: center; }
+.sheet-action-key > .sheet-action-sep { width: 1px; height: 36px; background: #c9ac79; }
+.sheet-target-ring { position: relative; flex: none; width: 216px; height: 98px; }
+.sheet-target { position: absolute; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 2px; border: 1.5px solid #c9ac79; border-radius: 50%; color: #3e3023; font: 600 15px/1 var(--font-b, sans-serif); text-align: center; }
 .sheet-target > span { min-width: 0; overflow-wrap: anywhere; }
-.sheet-target[data-position="0"], .sheet-target[data-position="4"] { top: 0; width: 40px; height: 40px; font-size: 13px; opacity: .8; }
-.sheet-target[data-position="0"] { left: 0; }
-.sheet-target[data-position="1"] { left: 46px; }
-.sheet-target[data-position="2"] { top: 22px; left: 98px; width: 54px; height: 54px; }
-.sheet-target[data-position="3"] { left: 158px; }
-.sheet-target[data-position="4"] { left: 210px; }
+.sheet-target[data-position="0"] { left: 4px; top: 33px; }
+.sheet-target[data-position="1"] { left: 49px; top: 2px; }
+.sheet-target[data-position="2"] { left: 81px; top: 42px; width: 54px; height: 54px; }
+.sheet-target[data-position="3"] { left: 123px; top: 2px; }
+.sheet-target[data-position="4"] { left: 168px; top: 33px; }
 .sheet-target.is-main { border: 3px solid #9a6a2c; background: #fffaf0; }
-.sheet-target.is-unused { border: 1px solid #ead9b6; background: transparent; opacity: .6; }
+.sheet-target.is-unused { border-style: dashed; background: transparent; opacity: .82; }
 /* “回合”只在左上角写一次（同配队图字段名只写一次），每行只留回合数字。 */
 .action-corner { grid-row: 1; align-items: flex-end; padding-bottom: 14px; border-top: 0; font-size: 18px; color: #725c43; }
+/* 完整款的 234px SVG 从第 3px 起绘制，底线中心在卡头底部上方约 4.35px。 */
+.action-remark-head-line { position: absolute; right: 5px; bottom: 4px; left: 5px; height: 1px; background: #bd913e; }
+.is-simple .action-remark-head-line { right: 1px; bottom: 0; left: 1px; background: #e0cba2; }
 .action-round-label { flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border-top: 0; letter-spacing: 0; }
 /* 长卡列：与配队图同一结构，角色卡延伸到表底，卡间露纸色分列，不再画竖线。双数回合在卡内与回合号上加深底色，防抄错行。
    装饰框的 SVG 按卡高拉伸，长卡上切角会变形，所以仍只框住立绘卡头（高度 = 卡头行 - 边框 2px - 内缩 4px）。 */
