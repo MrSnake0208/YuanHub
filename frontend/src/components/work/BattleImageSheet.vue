@@ -279,11 +279,11 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .sheet-target-ring { position: relative; flex: none; width: 216px; height: 98px; }
 .sheet-target { position: absolute; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 2px; border: 1.5px solid #c9ac79; border-radius: 50%; color: #3e3023; font: 600 15px/1 var(--font-b, sans-serif); text-align: center; }
 .sheet-target > span { min-width: 0; overflow-wrap: anywhere; }
-.sheet-target[data-position="0"] { left: 4px; top: 33px; }
-.sheet-target[data-position="1"] { left: 49px; top: 2px; }
+.sheet-target[data-position="0"] { left: 49px; top: 2px; }
+.sheet-target[data-position="1"] { left: 4px; top: 33px; }
 .sheet-target[data-position="2"] { left: 81px; top: 42px; width: 54px; height: 54px; }
-.sheet-target[data-position="3"] { left: 123px; top: 2px; }
-.sheet-target[data-position="4"] { left: 168px; top: 33px; }
+.sheet-target[data-position="3"] { left: 168px; top: 33px; }
+.sheet-target[data-position="4"] { left: 123px; top: 2px; }
 .sheet-target.is-main { border: 3px solid #9a6a2c; background: #fffaf0; }
 .sheet-target.is-unused { border-style: dashed; background: transparent; opacity: .82; }
 /* “回合”只在左上角写一次（同配队图字段名只写一次），每行只留回合数字。 */
