@@ -17,6 +17,7 @@ import org.springframework.data.mongodb.repository.support.MongoRepositoryFactor
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.io.IOException
+import java.time.Instant
 
 @Tag("integration")
 class NotificationTransactionMongoTest {
@@ -32,6 +33,29 @@ class NotificationTransactionMongoTest {
     fun cleanup() {
         TestMongo.dropDatabase(client, database)
         client.close()
+    }
+
+    @Test
+    fun `unread totals exclude read hidden and foreign notifications across pages`() {
+        val row = Notification("a", "u", "FEEDBACK_REPLY", "title", "body", "FEEDBACK", "rpt_ok")
+        repository.saveAll(
+            listOf(
+                row,
+                row.copy(id = "b"),
+                row.copy(id = "read", readAt = Instant.EPOCH),
+                row.copy(id = "hidden", refId = "rpt_diag_legacy"),
+                row.copy(id = "foreign", userId = "v"),
+            ),
+        )
+        for (page in 1..2) {
+            val unread = service.list("u", page, 1, unreadOnly = true)
+            assertEquals(2L, unread.total)
+            assertEquals(2L, unread.unreadCount)
+        }
+        val all = service.list("u", pageSize = 1)
+        assertEquals(3L, all.total)
+        assertEquals(2L, all.unreadCount)
+        assertEquals(0L, service.list("empty", unreadOnly = true).unreadCount)
     }
 
     @Test

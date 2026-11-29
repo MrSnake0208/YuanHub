@@ -12,6 +12,7 @@ import com.lhs.share.hub.repository.entity.OperatorHuaji
 import com.lhs.share.hub.repository.entity.PanelRuleBundle
 import com.lhs.share.hub.repository.entity.StarLoadoutSlots
 import com.lhs.share.hub.repository.entity.StarStateCurrent
+import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.SubAccountService
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -36,7 +37,7 @@ class OperatorPanelService(
 
     /** Also used after the existing share scope check; no public arbitrary-input share calculator. */
     fun saved(userId: String, accountId: String, operatorIds: Set<String>): Map<String, OperatorPanelResponse> {
-        val context = context(userId, accountId)
+        val context = context(accounts.requireAccount(userId, accountId), operatorIds)
         return operatorIds.associateWith { id ->
             val catalog = context.catalog[id]
             val entry = context.entries[id]
@@ -57,8 +58,9 @@ class OperatorPanelService(
 
     fun preview(userId: String, request: JsonNode): OperatorPanelResponse {
         fields(request, setOf("account_id", "operator_id", "level", "level_breakthrough_stage", "elite", "huaji", "oddities", "loadout"))
-        val context = context(userId, text(request, "account_id"))
+        val account = accounts.requireAccount(userId, text(request, "account_id"))
         val id = text(request, "operator_id")
+        val context = context(account, setOf(id))
         val catalog = context.catalog[id] ?: return unavailable(context, "operator_unavailable")
         val huajiNode = request.path("huaji")
         fields(huajiNode, setOf("owned", "stage", "awakened"))
@@ -97,8 +99,9 @@ class OperatorPanelService(
         )
     }
 
-    private fun context(userId: String, accountId: String): Context {
-        val account = accounts.requireAccount(userId, accountId)
+    private fun context(account: SubAccount, operatorIds: Set<String>): Context {
+        val userId = account.userId
+        val accountId = account.accountId
         val records = currents.findByUserIdAndAccountIdOrderByUpdatedAtDesc(userId, accountId)
         val entries = records.firstOrNull { it.game == "*" }?.entries.orEmpty() +
             records.firstOrNull { it.game == "universal" }?.entries.orEmpty() +
@@ -107,7 +110,7 @@ class OperatorPanelService(
         val equipped = loadouts.findByUserIdAndAccountId(userId, accountId)
         return Context(
             rules.snapshot(account.game),
-            catalogs.findAllByOrderByOperatorIdAsc().filter { account.game in it.games }.associateBy { it.operatorId },
+            catalogs.findAllByOperatorIdIn(operatorIds).filter { account.game in it.games }.associateBy { it.operatorId },
             entries,
             state,
             equipped?.loadouts.orEmpty().associate { it.operatorId to it.slots.asMap() },

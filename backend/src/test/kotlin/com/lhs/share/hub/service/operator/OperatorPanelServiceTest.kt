@@ -53,7 +53,7 @@ class OperatorPanelServiceTest {
 
     @BeforeEach fun setup() {
         every { accounts.requireAccount("u", "a") } returns SubAccount(userId = "u", accountId = "a", name = "A", game = "如鸢")
-        every { catalogs.findAllByOrderByOperatorIdAsc() } returns listOf(catalog)
+        every { catalogs.findAllByOperatorIdIn(setOf("operator.test")) } returns listOf(catalog)
         every { currents.findByUserIdAndAccountIdOrderByUpdatedAtDesc("u", "a") } returns listOf(
             OperatorCurrent(userId = "u", accountId = "a", game = "如鸢", entries = mapOf("operator.test" to entry)),
         )
@@ -122,11 +122,13 @@ class OperatorPanelServiceTest {
     }
 
     @Test fun `batch is bounded resolves repositories once and hides nonpublished source IDs`() {
+        val ids = setOf("operator.test", "123")
+        every { catalogs.findAllByOperatorIdIn(ids) } returns listOf(catalog)
         val result = service.current("u", mapper.readTree("""{"account_id":"a","operator_ids":["operator.test","123"]}"""))
         assertEquals("unsupported", result.getValue("123").status)
         verify(exactly = 1) {
             rules.snapshot("如鸢")
-            catalogs.findAllByOrderByOperatorIdAsc()
+            catalogs.findAllByOperatorIdIn(ids)
             stars.findByUserIdAndAccountId("u", "a")
         }
         val tooMany = mapper.createObjectNode().put("account_id", "a").apply {
@@ -140,7 +142,7 @@ class OperatorPanelServiceTest {
         assertThrows(OperatorApiException::class.java) { service.preview("stranger", preview()) }
         verify(exactly = 0) {
             rules.snapshot(any())
-            catalogs.findAllByOrderByOperatorIdAsc()
+            catalogs.findAllByOperatorIdIn(any())
             currents.findByUserIdAndAccountIdOrderByUpdatedAtDesc(any(), any())
         }
     }
@@ -168,9 +170,9 @@ class OperatorPanelServiceTest {
     }
 
     @Test fun `game availability restrictions stale generation and unavailable rules fail closed`() {
-        every { catalogs.findAllByOrderByOperatorIdAsc() } returns listOf(catalog.copy(games = listOf("代号鸢")))
+        every { catalogs.findAllByOperatorIdIn(setOf("operator.test")) } returns listOf(catalog.copy(games = listOf("代号鸢")))
         assertEquals("unsupported", service.preview("u", preview()).status)
-        every { catalogs.findAllByOrderByOperatorIdAsc() } returns listOf(catalog)
+        every { catalogs.findAllByOperatorIdIn(setOf("operator.test")) } returns listOf(catalog)
         every { stars.findByUserIdAndAccountId("u", "a") } returns state.copy(generation = 2)
         assertEquals(listOf("loadout"), service.preview("u", preview()).missingFields)
         every { rules.snapshot("如鸢") } returns null
@@ -183,7 +185,7 @@ class OperatorPanelServiceTest {
         }
         every { stars.findByUserIdAndAccountId("u", "a") } returns state.copy(inventory = state.inventory.map { it.copy(name = "天机") })
         assertThrows(OperatorApiException::class.java) { service.preview("u", preview()) }
-        every { catalogs.findAllByOrderByOperatorIdAsc() } returns listOf(catalog.copy(subProf = listOf("shenji")))
+        every { catalogs.findAllByOperatorIdIn(setOf("operator.test")) } returns listOf(catalog.copy(subProf = listOf("shenji")))
         assertEquals("calculated", service.preview("u", preview()).status)
     }
 }

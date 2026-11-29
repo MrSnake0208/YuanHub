@@ -70,7 +70,7 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 ## 登录计算 API
 
-成功沿用 `ApiResult`，结果在 `data`；失败沿用 operator 错误 envelope。两个接口需要 JWT，身份只取登录上下文；账号不存在或不属于当前用户返回 404。游戏来自账号，密探须在该游戏公共图鉴中。成功响应 `Cache-Control: no-store`。
+成功沿用 `ApiResult`，结果在 `data`；失败沿用 operator 错误 envelope。两个接口需要 JWT，身份只取登录上下文；账号不存在或不属于当前用户返回 404。游戏来自账号。预览只读取所选密探的图鉴，批量计算一次读取所请求的密探 ID，再核对账号游戏的可用性。成功响应 `Cache-Control: no-store`。
 
 | 接口 | 请求 | 限制 |
 | --- | --- | --- |
