@@ -6,7 +6,7 @@
         <div v-if="showStickyBar" class="battle-sticky-bar">
           <div class="wrap battle-sticky-controls">
             <details ref="stickyDraftMenu" class="battle-draft-menu battle-sticky-draft" name="battle-drafts" @keydown.esc.stop="closeDraftMenu(true)">
-              <summary><template v-if="cloud"><span class="battle-draft-prefix">草稿 ·</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>草稿管理</template><ChevronDown :size="14" aria-hidden="true" /></summary>
+              <summary><template v-if="cloud"><span class="battle-draft-prefix">我的攻略 ·</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>我的攻略</template><ChevronDown :size="14" aria-hidden="true" /></summary>
               <BattleDraftMenu v-bind="draftMenuBindings" :clear-disabled="!canClearDraft" @clear="clearDraftFromMenu" />
             </details>
             <span class="battle-sticky-divider" aria-hidden="true"></span>
@@ -60,7 +60,7 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个游戏账号最多可保存 {{ draftLimit }} 份云草稿，在“草稿”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空草稿”' : '草稿菜单里的“清空当前草稿”' }}会清空当前草稿并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复草稿。云草稿仅本人可见，换设备登录同一账号即可继续编辑；未登录时草稿只保存在当前浏览器，清理浏览器数据会丢失。图片与草稿均不会自动上传。</template>
+        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个游戏账号最多可保存 {{ draftLimit }} 份云端攻略，在“我的攻略”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空攻略”' : '“我的攻略”菜单里的“清空当前攻略”' }}会清空当前攻略并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复攻略。云端攻略仅本人可见，换设备登录同一账号即可继续编辑；未登录时攻略只保存在当前浏览器，清理浏览器数据会丢失。图片与攻略均不会自动上传。</template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
@@ -69,29 +69,30 @@
         </template>
         <template #actions>
           <details v-if="!isPhone" ref="draftMenu" class="battle-draft-menu" name="battle-drafts" @keydown.esc.stop="closeDraftMenu(true)">
-            <summary><template v-if="cloud"><span class="battle-draft-prefix">草稿</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>草稿管理</template><ChevronDown :size="14" aria-hidden="true" /></summary>
+            <summary><template v-if="cloud"><span class="battle-draft-prefix">我的攻略 ·</span><span class="battle-draft-current">{{ currentTitle }}</span></template><template v-else>我的攻略</template><ChevronDown :size="14" aria-hidden="true" /></summary>
             <BattleDraftMenu v-bind="draftMenuBindings" :clear-disabled="!canClearDraft" @clear="clearDraftFromMenu" />
           </details>
         </template>
       </CompactToolHeader>
       <div class="wrap battle-document">
-        <input ref="fileInput" type="file" accept=".json,application/json" aria-label="选择草稿文件" hidden @change="importDraft">
+        <input ref="fileInput" type="file" accept=".json,application/json" aria-label="选择攻略文件" hidden @change="importDraft">
         <p v-if="fileError" ref="fileErrorEl" role="alert" class="battle-error">{{ fileError }}</p>
         <p v-if="saveError" role="alert" class="battle-error">
           {{ saveError }}
           <button v-if="discError" type="button" @click="kind = 'team'; teamEditor?.revealDiscError()">定位命盘问题</button>
           <button v-else type="button" @click="retrySave">{{ blocked ? '覆盖本机存档' : '重试保存' }}</button>
         </p>
-        <p v-if="cloudError" role="alert" class="battle-error">
-          {{ cloudError }}
+        <p v-if="cloudError || failedUndo" role="alert" class="battle-error">
+          {{ cloudError || '撤销失败，可导出已删除的攻略文件。' }}
           <template v-if="conflict">
             <button type="button" @click="resolveConflict(true)">保留本机修改</button>
             <button type="button" @click="useCloudVersion">载入云端版本</button>
           </template>
-          <button v-else-if="!cloudLoading" type="button" @click="retryCloud">重试</button>
+          <button v-else-if="cloudError && !cloudLoading && (!failedUndo || cloudUnavailable)" type="button" @click="retryCloud">重试</button>
+          <button v-if="failedUndo" ref="undoExportButton" type="button" @click="downloadDraft(failedUndo.value)">导出已删除的攻略</button>
         </p>
         <p v-if="error" role="alert" class="battle-error">{{ error }}</p>
-        <p v-if="accountsLoading || cloudLoading" role="status">{{ accountsLoading ? '正在读取账号与草稿…' : '正在读取云草稿…' }}</p>
+        <p v-if="accountsLoading || cloudLoading" role="status">{{ accountsLoading ? '正在读取账号与攻略…' : '正在读取云端攻略…' }}</p>
         <template v-else-if="!cloudUnavailable">
           <div class="battle-meta-heading">
             <strong>出图文字</strong><span class="battle-field-hint">配队图与操作图共用</span>
@@ -128,7 +129,7 @@
                 <component :is="mode.icon" :size="17" aria-hidden="true" />{{ mode.label }}
               </button>
             </div>
-            <button ref="clearDraftButton" type="button" class="battle-clear-draft touch-target" :disabled="!canClearDraft" @click="clearDraft"><Eraser :size="16" aria-hidden="true" />清空草稿</button>
+            <button ref="clearDraftButton" type="button" class="battle-clear-draft touch-target" :disabled="!canClearDraft" @click="clearDraft"><Eraser :size="16" aria-hidden="true" />清空攻略</button>
             <div v-show="!isPhone && kind === 'team'" id="battle-tab-tools-team" class="battle-tab-tools"></div>
             <div v-show="!isPhone && kind === 'actions'" id="battle-tab-tools-actions" class="battle-tab-tools"></div>
           </div>
@@ -150,15 +151,15 @@
             </div>
           </Teleport>
         </template>
-        <p v-if="cloud" class="battle-local-note battle-cloud-note"><Info :size="14" aria-hidden="true" />草稿随站点账号同步到云端，仅本人可见；换设备登录同一账号即可继续编辑。图片不会自动上传。</p>
-        <p v-else class="battle-local-note"><Info :size="14" aria-hidden="true" />草稿仅保存在当前浏览器，清理浏览器数据会丢失。登录并选择游戏账号后可使用云草稿；图片与草稿均不会自动上传。</p>
+        <p v-if="cloud" class="battle-local-note battle-cloud-note"><Info :size="14" aria-hidden="true" />攻略随站点账号同步到云端，仅本人可见；换设备登录同一账号即可继续编辑。图片不会自动上传。</p>
+        <p v-else class="battle-local-note"><Info :size="14" aria-hidden="true" />攻略仅保存在当前浏览器，清理浏览器数据会丢失。登录并选择游戏账号后可使用云端攻略；图片与攻略均不会自动上传。</p>
       </div>
       <!-- 手机端页头随页面滚走，底部常驻草稿和生成入口。 -->
       <div class="battle-mobile-dock">
         <button ref="draftChip" type="button" class="battle-draft-chip" aria-haspopup="dialog" :aria-expanded="draftSheetOpen" :aria-controls="draftSheetOpen ? 'battle-draft-sheet' : undefined" @click="openDraftSheet">
           <span class="battle-draft-chip-copy">
             <b>{{ currentTitle }}</b>
-            <span>{{ cloud ? `草稿 ${drafts.length}/${draftLimit}` : '本机草稿' }} · <span role="status">{{ saveStatus }}</span></span>
+            <span>{{ cloud ? `我的攻略 ${drafts.length}/${draftLimit}` : '本机攻略' }} · <span role="status">{{ saveStatus }}</span></span>
           </span>
           <ChevronUp :size="16" aria-hidden="true" />
         </button>
@@ -172,18 +173,18 @@
           <div class="battle-draft-handle" aria-hidden="true"></div>
           <header class="battle-draft-sheet-header">
             <div>
-              <h2 id="battle-draft-sheet-title">草稿</h2>
-              <p>{{ cloudDraftCaption || '草稿保存在当前浏览器' }}</p>
+              <h2 id="battle-draft-sheet-title">我的攻略</h2>
+              <p>{{ cloudDraftCaption || '攻略保存在当前浏览器' }}</p>
             </div>
-            <button type="button" class="battle-draft-sheet-close touch-target" aria-label="关闭草稿面板" @click="closeDraftMenu()"><X :size="18" aria-hidden="true" /></button>
+            <button type="button" class="battle-draft-sheet-close touch-target" aria-label="关闭攻略面板" @click="closeDraftMenu()"><X :size="18" aria-hidden="true" /></button>
           </header>
           <BattleDraftMenu v-bind="draftMenuBindings" mobile />
         </section>
       </template>
-      <div v-if="clearSnapshot && !modalFocusState.active" class="battle-undo-anchor">
+      <div v-if="undoNotice && !modalFocusState.active" class="battle-undo-anchor">
         <div class="battle-undo-toast" role="status">
-          <span>已清空当前草稿</span>
-          <button ref="undoClearButton" type="button" class="touch-target" @click="undoClearDraft">撤销</button>
+          <span>{{ undoNotice.message }}</span>
+          <button ref="undoButton" type="button" class="touch-target" :disabled="cloudLoading || cloudMutating" @click="undoDraftChange">撤销</button>
         </div>
       </div>
     </main>
@@ -234,13 +235,14 @@ const sourceAccountId = computed(() => userId.value ? activeAccount.id : '')
 const accountGame = computed(() => account.value?.game || '')
 const {
   draft, key, revision, dirty, status, saveError, discError, blocked, replace, overwrite,
-  cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing, flush, switchTo, create, remove, resolveConflict, retryCloud,
+  cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing,
+  scopeSeq, cloudMutating, flush, switchTo, create, remove, restoreDeleted, resolveConflict, retryCloud,
 } = useBattleDraft(userId, sourceAccountId, accountGame)
 const draftTitle = item => item.title?.trim() || '未命名攻略'
 const currentTitle = computed(() => draftTitle(draft.value))
 const draftsFull = computed(() => cloud.value && drafts.value.length >= draftLimit.value)
-const draftBusy = computed(() => cloud.value && (cloudLoading.value || cloudUnavailable.value))
-const cloudDraftCaption = computed(() => cloud.value ? `云草稿 ${drafts.value.length}/${draftLimit.value} · 当前游戏账号` : '')
+const draftBusy = computed(() => cloud.value && (cloudLoading.value || cloudUnavailable.value || cloudMutating.value))
+const cloudDraftCaption = computed(() => cloud.value ? `云端攻略 ${drafts.value.length}/${draftLimit.value} · 当前游戏账号` : '')
 const draftMenuBindings = computed(() => ({
   cloudCaption: cloudDraftCaption.value,
   drafts: drafts.value.map(item => ({ id: item.id, title: draftTitle(item) })),
@@ -248,7 +250,7 @@ const draftMenuBindings = computed(() => ({
   busy: draftBusy.value,
   createDisabled: accountsLoading.value || draftBusy.value || draftsFull.value,
   importDisabled: importing.value || accountsLoading.value || draftBusy.value || draftsFull.value,
-  fullTitle: draftsFull.value ? `每个账号最多 ${draftLimit.value} 份云草稿，请先删除不需要的草稿` : undefined,
+  fullTitle: draftsFull.value ? `每个账号最多 ${draftLimit.value} 份云端攻略，请先删除不需要的攻略` : undefined,
   roster: account.value && !accountsLoading.value && (loaded.value || error.value)
     ? { count: entries.value.length, loaded: loaded.value, loading: loading.value, error: error.value }
     : null,
@@ -282,12 +284,12 @@ const showStickyBar = computed(() => !isPhone.value && headerPast.value)
 const actionTableHead = computed(() => !isPhone.value && kind.value === 'actions' ? battleRecorder.value?.tableHead : null)
 const showStickyColumns = computed(() => showStickyBar.value && actionTableHead.value && passedActionHead.value === actionTableHead.value && !battleRecorder.value.overflowing)
 const draftChip = ref(null), draftSheet = ref(null), draftSheetOpen = ref(false)
-const clearDraftButton = ref(null), undoClearButton = ref(null)
-const clearSnapshot = shallowRef(null)
+const clearDraftButton = ref(null), undoButton = ref(null), undoExportButton = ref(null)
+const undoNotice = shallowRef(null), failedUndo = shallowRef(null)
 const draftText = computed(() => JSON.stringify(draft.value))
 const blankDraft = computed(() => ({ ...createBattleDraft(), game: draft.value.game, author: draft.value.author }))
 const canClearDraft = computed(() => !accountsLoading.value && !draftBusy.value && stringifyDraftFields(draft.value) !== stringifyDraftFields(blankDraft.value))
-let clearUndoTimer
+let undoTimer
 let exportOpener = null
 let backToTopScroll
 const MODES = [{ value: 'team', label: '配队表', icon: UsersRound }, { value: 'actions', label: '操作表', icon: ListOrdered }]
@@ -443,22 +445,37 @@ function stringifyDraftFields(value) {
     return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
   })
 }
-function dismissClearUndo() {
-  if (!clearSnapshot.value) return
-  clearTimeout(clearUndoTimer)
-  clearSnapshot.value = null
-  if (undoClearButton.value && document.activeElement === undoClearButton.value) {
+function dismissUndo() {
+  const notice = undoNotice.value
+  if (!notice) return
+  clearTimeout(undoTimer)
+  undoNotice.value = null
+  if (undoButton.value && document.activeElement === undoButton.value) {
     nextTick(() => {
       if (!alive || modalFocusState.active) return
       const clearTrigger = isPhone.value
-        ? (canClearDraft.value ? clearDraftButton.value : null)
+        ? (notice.deleted ? draftChip.value : canClearDraft.value ? clearDraftButton.value : null)
         : (stickyDraftMenu.value || draftMenu.value)?.querySelector('summary')
       const target = clearTrigger?.getClientRects().length ? clearTrigger : currentTab()
       target?.focus({ preventScroll: true })
     })
   }
 }
-watch([currentId, key, revision, draftText, pendingName], dismissClearUndo, { flush: 'sync' })
+watch([currentId, key, revision, draftText, pendingName], () => {
+  if (!undoNotice.value?.deleted) dismissUndo()
+}, { flush: 'sync' })
+watch(scopeSeq, () => {
+  dismissUndo()
+  failedUndo.value = null
+}, { flush: 'sync' })
+function showUndo(notice, duration, focus) {
+  clearTimeout(undoTimer)
+  undoNotice.value = notice
+  undoTimer = setTimeout(dismissUndo, duration)
+  if (focus) nextTick(() => {
+    if (undoNotice.value === notice) undoButton.value?.focus({ preventScroll: true })
+  })
+}
 function clearDraftFromMenu(event) {
   closeDraftMenu(true)
   clearDraft(event)
@@ -468,15 +485,22 @@ function clearDraft(event) {
   const previous = JSON.parse(draftText.value)
   replace(blankDraft.value)
   pendingName.value = false
-  clearSnapshot.value = previous
-  clearUndoTimer = setTimeout(dismissClearUndo, 6000)
-  if (event.detail === 0) nextTick(() => undoClearButton.value?.focus({ preventScroll: true }))
+  showUndo({ value: previous, message: '已清空当前攻略' }, 6000, event.detail === 0)
 }
-function undoClearDraft() {
-  const previous = clearSnapshot.value
-  if (!previous) return
-  dismissClearUndo()
-  replace(previous)
+async function undoDraftChange() {
+  const notice = undoNotice.value
+  if (!notice || cloudLoading.value || cloudMutating.value) return
+  if (notice.deleted?.removingCurrent && pendingName.value) {
+    if (!await confirmPendingName() || undoNotice.value !== notice || cloudLoading.value || cloudMutating.value) return
+  }
+  dismissUndo()
+  if (!notice.deleted) { replace(notice.value); return }
+  const deleted = notice.deleted
+  if (await restoreDeleted(deleted) || !alive || deleted.seq !== scopeSeq.value) return
+  failedUndo.value = deleted
+  await nextTick()
+  undoExportButton.value?.scrollIntoView?.({ block: 'nearest' })
+  if (!modalFocusState.active) undoExportButton.value?.focus({ preventScroll: true })
 }
 
 function openExportFrom(el) { exportOpener = el; return openExport() }
@@ -513,27 +537,32 @@ const unsaved = computed(() => dirty.value || pendingName.value)
 let alive = true
 watch(revision, () => { exportOpen.value = false; fileError.value = ''; pendingName.value = false })
 watch([account, revision], () => { if (account.value) draft.value.game = account.value.game }, { immediate: true })
-onBeforeRouteLeave(() => !canUseBattleImages.value || !unsaved.value || dialog.confirm({ title: '离开图片工具？', message: '仍有未确认或未保存的输入，离开后将丢失。请先修正输入、确认密探名称并保存或导出草稿。', confirmText: '仍然离开', cancelText: '继续编辑' }))
+onBeforeRouteLeave(() => !canUseBattleImages.value || !unsaved.value || dialog.confirm({ title: '离开图片工具？', message: '仍有未确认或未保存的输入，离开后将丢失。请先修正输入、确认密探名称并保存或导出攻略。', confirmText: '仍然离开', cancelText: '继续编辑' }))
 async function beforeAccountSwitch() {
   void flush()
-  return dialog.confirm({ title: '切换攻略账号？', message: unsaved.value ? '仍有未确认或未保存的输入。请取消，修正输入并保存或导出备份；继续切换会丢失未保存内容。' : '当前草稿会继续保留，切换后打开另一个账号的独立草稿。不会替换原草稿的阵容。', confirmText: '切换账号' })
+  return dialog.confirm({ title: '切换攻略账号？', message: unsaved.value ? '仍有未确认或未保存的输入。请取消，修正输入并保存或导出备份；继续切换会丢失未保存内容。' : '当前攻略会继续保留，切换后打开另一个账号的独立攻略。不会替换原攻略的阵容。', confirmText: '切换账号' })
 }
 async function confirmPendingName() {
-  return !pendingName.value || dialog.confirm({ title: '放弃未确认的密探名称？', message: '密探名称尚未确认，切换草稿后这次输入会丢失。', confirmText: '仍然切换', cancelText: '继续编辑' })
+  return !pendingName.value || dialog.confirm({ title: '放弃未确认的密探名称？', message: '密探名称尚未确认，切换攻略后这次输入会丢失。', confirmText: '仍然切换', cancelText: '继续编辑' })
 }
 async function openDraft(id) {
   closeDraftMenu()
   if (id === currentId.value || !await confirmPendingName()) return
   fileError.value = ''
-  if (!await switchTo(id) && !cloudError.value) fileError.value = '当前草稿尚未同步到云端，请处理同步问题后再切换。'
+  if (!await switchTo(id) && !cloudError.value) fileError.value = '当前攻略尚未同步到云端，请处理同步问题后再切换。'
 }
-async function removeDraft({ id, title }) {
-  closeDraftMenu()
-  if (!await dialog.confirm({ type: 'danger', title: '删除云草稿？', message: `“${title}”将从云端删除，所有设备都无法恢复。如需保留，请先打开它并导出草稿文件。`, confirmText: '删除草稿' })) return
-  await remove(id)
+async function removeDraft({ id, title }, focus) {
+  closeDraftMenu(focus)
+  const scope = scopeSeq.value
+  if (!await dialog.confirm({ type: 'danger', title: '删除云端攻略？', message: `“${title}”将从云端删除。删除后可立即撤销，提示消失后将无法恢复。`, confirmText: '删除攻略' })) return
+  if (!alive || scope !== scopeSeq.value) return
+  const deleted = await remove(id)
+  if (alive && deleted?.seq === scopeSeq.value) {
+    showUndo({ deleted, message: `已删除“${draftTitle(deleted.value)}”` }, 8000, focus)
+  }
 }
 async function useCloudVersion() {
-  if (await dialog.confirm({ type: 'danger', title: '载入云端版本？', message: '本机尚未同步的修改将被丢弃。如需保留，请先导出草稿文件。', confirmText: '载入云端版本' })) await resolveConflict(false)
+  if (await dialog.confirm({ type: 'danger', title: '载入云端版本？', message: '本机尚未同步的修改将被丢弃。如需保留，请先导出攻略文件。', confirmText: '载入云端版本' })) await resolveConflict(false)
 }
 async function retrySave() {
   const scope = key.value
@@ -547,18 +576,21 @@ async function newDraft() {
     return
   }
   const scope = key.value, previous = JSON.stringify(draft.value)
-  if (!await dialog.confirm({ title: '新建草稿？', message: '当前内容将被空白草稿替换。如需保留，请先导出草稿文件。', confirmText: '新建草稿' })) return
+  if (!await dialog.confirm({ title: '新建攻略？', message: '会保留署名并替换当前内容。如需保留当前内容，请先导出攻略文件。', confirmText: '新建攻略' })) return
   if (!alive || scope !== key.value || previous !== JSON.stringify(draft.value)) return
-  replace({ ...createBattleDraft(), game: account.value?.game || draft.value.game })
+  replace({ ...createBattleDraft(), game: account.value?.game || draft.value.game, author: draft.value.author.trim() })
 }
 function exportDraft() {
   closeDraftMenu()
   fileError.value = ''
-  if (pendingName.value) { fileError.value = '请先确认密探名称，再导出草稿。'; return }
-  if (discError.value) { fileError.value = `草稿未导出：${discError.value}`; return }
+  if (pendingName.value) { fileError.value = '请先确认密探名称，再导出攻略。'; return }
+  if (discError.value) { fileError.value = `攻略未导出：${discError.value}`; return }
+  downloadDraft(draft.value)
+}
+function downloadDraft(value) {
   try {
-    downloadBlob(new Blob([encodeBattleDraft(draft.value)], { type: 'application/json' }), battleFileName(draft.value.title, '配队草稿', 'json'))
-  } catch (reason) { fileError.value = reason.message || '草稿导出失败，请重试。' }
+    downloadBlob(new Blob([encodeBattleDraft(value)], { type: 'application/json' }), battleFileName(value.title, '配队草稿', 'json'))
+  } catch (reason) { fileError.value = reason.message || '攻略导出失败，请重试。' }
 }
 async function importDraft(event) {
   const file = event.target.files?.[0], scope = key.value, previous = JSON.stringify(draft.value)
@@ -566,20 +598,20 @@ async function importDraft(event) {
   if (!file) return
   importing.value = true; fileError.value = ''
   try {
-    if (file.size > BATTLE_DRAFT_MAX_BYTES) throw new Error('草稿文件不能超过 1 MB。')
+    if (file.size > BATTLE_DRAFT_MAX_BYTES) throw new Error('攻略文件不能超过 1 MB。')
     const value = decodeBattleDraft(await file.text())
     if (!alive || scope !== key.value) return
-    if (account.value && value.game !== account.value.game) throw new Error('草稿游戏与当前账号不同，请先切换到对应游戏账号。')
+    if (account.value && value.game !== account.value.game) throw new Error('攻略游戏与当前账号不同，请先切换到对应游戏账号。')
     // 云草稿：导入总是新建一份，不覆盖正在编辑的草稿。
     if (cloud.value) {
       if (await confirmPendingName() && alive && scope === key.value) await create(value)
       return
     }
-    if (!await dialog.confirm({ title: '导入草稿？', message: '将替换当前攻略的全部内容，不会写入密探与星石档案。原内容如需保留，请先导出。', confirmText: '替换草稿' })) return
+    if (!await dialog.confirm({ title: '导入攻略文件？', message: '将替换当前攻略的全部内容，不会写入密探与星石档案。原内容如需保留，请先导出。', confirmText: '替换攻略' })) return
     if (!alive || scope !== key.value) return
-    if (previous !== JSON.stringify(draft.value)) throw new Error('读取文件期间草稿已变化，请重新导入。')
+    if (previous !== JSON.stringify(draft.value)) throw new Error('读取文件期间攻略已变化，请重新导入。')
     replace(value)
-  } catch (reason) { if (alive && scope === key.value) fileError.value = reason.message || '草稿导入失败。' }
+  } catch (reason) { if (alive && scope === key.value) fileError.value = reason.message || '攻略导入失败。' }
   finally { importing.value = false }
 }
 function beforeUnload(event) { if (unsaved.value) { event.preventDefault(); event.returnValue = '' } }
@@ -588,7 +620,7 @@ function flushWhenHidden() { if (document.visibilityState === 'hidden') void flu
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); document.addEventListener('pointerdown', closeDraftMenuOutside); document.addEventListener('visibilitychange', flushWhenHidden) })
 onBeforeUnmount(() => {
   backToTopScroll?.abort()
-  dismissClearUndo()
+  dismissUndo()
   alive = false; void flush()
   window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('pointerdown', closeDraftMenuOutside); document.removeEventListener('visibilitychange', flushWhenHidden)
 })

@@ -7,7 +7,7 @@ export function battleDraftKey(userId, accountId) {
 
 // Rebuild only editor fields; account identity and private API fields never enter a portable draft.
 export function validateBattleDraft(value) {
-  const fail = label => { throw new Error('草稿格式无效：' + label) }
+  const fail = label => { throw new Error('攻略格式无效：' + label) }
   const object = (item, label) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) fail(label)
     return item
@@ -72,10 +72,10 @@ export function encodeBattleDraft(draft) {
 }
 
 export function decodeBattleDraft(text) {
-  if (new TextEncoder().encode(text).length > BATTLE_DRAFT_MAX_BYTES) throw new Error('草稿文件不能超过 1 MB。')
+  if (new TextEncoder().encode(text).length > BATTLE_DRAFT_MAX_BYTES) throw new Error('攻略文件不能超过 1 MB。')
   let doc
-  try { doc = JSON.parse(text) } catch { throw new Error('无法读取草稿，请选择有效的 JSON 文件。') }
-  if (doc?.format !== 'yuanhub-battle-draft' || doc.version !== 1) throw new Error('不支持此草稿格式或版本。')
+  try { doc = JSON.parse(text) } catch { throw new Error('无法读取攻略，请选择有效的 JSON 文件。') }
+  if (doc?.format !== 'yuanhub-battle-draft' || doc.version !== 1) throw new Error('不支持此攻略格式或版本。')
   // 旧版允许自由文本超限；完整恢复供修正，保存和出图另行阻止非法携带配置。
   return validateBattleDraft(doc.draft)
 }
