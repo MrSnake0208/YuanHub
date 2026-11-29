@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { auth } from '../src/store/auth.js'
-import { listWorkflowFeedback, markManagedFeedbackRead } from '../src/api/feedback.js'
+import { getManagedFeedbackUnread, listWorkflowFeedback, markManagedFeedbackRead } from '../src/api/feedback.js'
 import { feedbackUnreadState, markAllManagedFeedbackRead, refreshFeedbackUnread, subscribeFeedbackUnread } from '../src/store/feedbackUnread.js'
 
 vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ accessToken: '', userInfo: null, adminAccessLoaded: true, adminAccessLoading: false, adminAccess: null }) }
 })
-vi.mock('../src/api/feedback.js', () => ({ listWorkflowFeedback: vi.fn(), markManagedFeedbackRead: vi.fn() }))
+vi.mock('../src/api/feedback.js', () => ({ getManagedFeedbackUnread: vi.fn(), listWorkflowFeedback: vi.fn(), markManagedFeedbackRead: vi.fn() }))
 let unsubscribe
 function deferred() {
   let resolve
@@ -27,6 +27,7 @@ const report = id => ({
 beforeEach(() => {
   vi.useFakeTimers()
   login('manager-a')
+  getManagedFeedbackUnread.mockReset().mockResolvedValue(null)
   listWorkflowFeedback.mockReset().mockResolvedValue({ items: [], total: 0 })
   markManagedFeedbackRead.mockReset().mockResolvedValue(undefined)
 })
@@ -53,11 +54,12 @@ it('uses server shared unread state after another manager reads the message', as
 })
 
 it('bulk read only sends the message boundary returned by the server', async () => {
-  listWorkflowFeedback.mockResolvedValueOnce({ items: [report('rpt_seen'), { ...report('rpt_missing'), lastReporterMessageId: null }], total: 2 })
-    .mockResolvedValueOnce({ items: [], total: 0 })
+  getManagedFeedbackUnread.mockResolvedValueOnce([report('rpt_seen'), { ...report('rpt_missing'), lastReporterMessageId: null }])
+    .mockResolvedValueOnce([])
   unsubscribe = subscribeFeedbackUnread(); await flushPromises()
 
   expect(await markAllManagedFeedbackRead()).toBe(1)
+  expect(listWorkflowFeedback).not.toHaveBeenCalled()
   expect(markManagedFeedbackRead).toHaveBeenCalledExactlyOnceWith('rpt_seen', 'rpt_seen-message')
 })
 
@@ -102,7 +104,7 @@ it('bulk read includes all authorized unread tickets and skips tickets already r
   listWorkflowFeedback.mockResolvedValueOnce({ items: [
     report('a'), { ...report('b'), teamUnread: false }, report('c')
   ], total: 3 }).mockResolvedValue({ items: [], total: 0 })
-  unsubscribe = subscribeFeedbackUnread(); await flushPromises()
+  unsubscribe = subscribeFeedbackUnread(); await refreshFeedbackUnread({ force: true })
   expect(feedbackUnreadState.ids).toEqual(['a', 'c'])
   expect(await markAllManagedFeedbackRead()).toBe(2)
   expect(markManagedFeedbackRead.mock.calls).toEqual([['a', 'a-message'], ['c', 'c-message']])

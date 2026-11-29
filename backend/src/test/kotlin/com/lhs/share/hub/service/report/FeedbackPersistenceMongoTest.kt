@@ -7,6 +7,7 @@ import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
 import com.lhs.share.hub.controller.report.request.FeedbackStatusUpdateRequest
 import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
 import com.lhs.share.hub.repository.FeedbackTicketRepository
+import com.lhs.share.hub.repository.entity.FeedbackCategory
 import com.lhs.share.hub.repository.entity.FeedbackMessage
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.service.HubUserInfoService
@@ -250,8 +251,19 @@ class FeedbackPersistenceMongoTest {
             teamReadReporterIndex = 0,
             updatedAt = old.updatedAt.plusSeconds(1),
         )
+        every { access.querySpaces("admin", null) } returns setOf("yuanhub")
+        every { access.operatorAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
+        every { categories.list() } returns FeedbackArea.labels.map { (key, label) -> FeedbackCategory(key, label) }
+        assertTrue(service.unreadSummary("admin").isEmpty())
         assertEquals(0, queries.saveIfUnchanged(old, withNewMessage)?.teamReadReporterIndex)
+        mongo.insert(withNewMessage.copy(id = "foreign-area", workArea = FeedbackArea.STAR))
+        mongo.insert(withNewMessage.copy(id = "foreign-space", spaceId = "partner"))
+        mongo.insert(withNewMessage.copy(id = "diagnostic", source = "maayuan_diagnostic"))
+        val unread = service.unreadSummary("admin").single()
+        assertEquals("read", unread.id)
+        assertEquals("new", unread.lastReporterMessageId)
         assertEquals(1, queries.advanceTeamRead("read", 1)?.teamReadReporterIndex)
+        assertTrue(service.unreadSummary("admin").isEmpty())
         assertEquals(1, queries.advanceTeamRead("read", 0)?.teamReadReporterIndex)
     }
 

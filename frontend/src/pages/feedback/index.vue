@@ -204,7 +204,6 @@ import {
 } from '@/api/feedback.js'
 import { markFeedbackNotificationsRead } from '@/api/notifications.js'
 import { auth } from '@/store/auth.js'
-import { subscribeFeedbackUnread } from '@/store/feedbackUnread.js'
 import {
   notificationUnreadState,
   refreshNotificationUnreadDetails,
@@ -297,7 +296,6 @@ let loadRequestId = 0
 let detailRequestId = 0
 let ready = false
 let stopNotificationUnread = null
-let stopFeedbackUnread = null
 let isMounted = false
 
 const categoryOptions = computed(() => access.value.availableAreas)
@@ -589,7 +587,6 @@ onMounted(async () => {
   isMounted = true
   stopNotificationRefresh = subscribeFeedbackNotificationRefresh(refreshOpenFeedback)
   stopNotificationUnread = subscribeNotificationUnread({ details: true })
-  stopFeedbackUnread = subscribeFeedbackUnread()
   window.addEventListener('keydown', handleWindowKeydown)
   await Promise.all([loadAccess(), loadFeedback(), refreshNotificationUnreadDetails()])
   if (!isMounted) return
@@ -628,7 +625,6 @@ onBeforeUnmount(() => {
   detailRequestId += 1
   loadRequestId += 1
   if (stopNotificationUnread) stopNotificationUnread()
-  if (stopFeedbackUnread) stopFeedbackUnread()
   window.removeEventListener('keydown', handleWindowKeydown)
 })
 const backdropClose = useBackdropClose(closeNewFeedback, { busy: () => submitting.value || newMedia.uploading || newMedia.optimizing })

@@ -10,6 +10,7 @@ import com.lhs.share.hub.controller.report.response.FeedbackMessageResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportListItem
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
+import com.lhs.share.hub.controller.report.response.FeedbackUnreadItem
 import com.lhs.share.hub.repository.FeedbackDiagnosticFilter
 import com.lhs.share.hub.repository.FeedbackDiagnosticPage
 import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
@@ -359,6 +360,26 @@ class FeedbackReportService(
         needsReply = needsReply,
     )
 
+    private fun grantedAreas(userId: String, spaces: Set<String>?, allowedAreas: Set<String>?, requireGrant: Boolean): Set<String> {
+        val keys = categories.list().filter { spaces == null || it.spaceId in spaces }.mapTo(linkedSetOf()) { it.key }
+        val granted = feedbackAccessService.operatorAreas(userId).intersect(keys)
+        val areas = allowedAreas?.map { it.trim().uppercase() }?.let(granted::intersect) ?: granted
+        if (requireGrant && areas.isEmpty()) throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有任何反馈模块的管理权限")
+        return areas
+    }
+
+    fun unreadSummary(userId: String): List<FeedbackUnreadItem> {
+        val spaces = feedbackAccessService.querySpaces(userId, null)
+        val areas = grantedAreas(userId, spaces, null, requireGrant = true)
+        return feedbackTicketQueryRepository.unreadCandidates(areas, categories.keys(), spaces).use { candidates ->
+            candidates.iterator().asSequence().mapNotNull { ticket ->
+                val index = reporterBoundaryIndex(ticket.messages) { it.senderKind }
+                if (index < 0 || index <= ticket.teamReadReporterIndex) return@mapNotNull null
+                FeedbackUnreadItem(ticket.id, ticket.messages[index].id?.trim()?.takeIf { it.isNotEmpty() })
+            }.toList()
+        }
+    }
+
     private fun listInternal(
         currentUserId: String,
         page: Int,
@@ -414,14 +435,7 @@ class FeedbackReportService(
         } else {
             feedbackAccessService.querySpaces(currentUserId, spaceId)
         }
-        val scopedKeys = categories.list().filter { spaceIds == null || it.spaceId in spaceIds }.mapTo(linkedSetOf()) { it.key }
-        val normalizedAllowedAreas = allowedAreas?.mapTo(linkedSetOf()) { it.trim().uppercase() }
-        val grantedAreas = feedbackAccessService.operatorAreas(currentUserId).let { current ->
-            (normalizedAllowedAreas?.let(current::intersect) ?: current).intersect(scopedKeys)
-        }
-        if (!mine && grantedAreas.isEmpty()) {
-            throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有任何反馈模块的管理权限")
-        }
+        val grantedAreas = grantedAreas(currentUserId, spaceIds, allowedAreas, requireGrant = !mine)
         if (!mine && normalizedCategory != null && normalizedCategory !in grantedAreas) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有 $normalizedCategory 模块的管理权限")
         }
@@ -833,20 +847,21 @@ class FeedbackReportService(
 
     /** 从消息数组推导列表判断未读所需的最后一条用户消息边界。 */
     private fun lastReporterMessageBoundary(ticket: FeedbackTicket): ReporterMessageBoundary? {
-        if (ticket.messages.any { message ->
-                message.senderKind.trim().uppercase() !in setOf("REPORTER", "ADMIN")
+        val index = reporterBoundaryIndex(ticket.messages) { it.senderKind }
+        val message = ticket.messages.getOrNull(index) ?: return null
+        return ReporterMessageBoundary(message.id.trim().takeIf { it.isNotEmpty() }, message.createdAt, index)
+    }
+
+    private inline fun <T> reporterBoundaryIndex(messages: List<T>, senderKind: (T) -> String?): Int {
+        var last = -1
+        for ((index, message) in messages.withIndex()) {
+            when (senderKind(message)?.trim()?.uppercase()) {
+                "REPORTER" -> last = index
+                "ADMIN" -> Unit
+                else -> return -1
             }
-        ) {
-            return null
         }
-        val entry = ticket.messages.withIndex()
-            .lastOrNull { it.value.senderKind.trim().equals("REPORTER", ignoreCase = true) }
-            ?: return null
-        return ReporterMessageBoundary(
-            id = entry.value.id.trim().takeIf { it.isNotEmpty() },
-            createdAt = entry.value.createdAt,
-            index = entry.index,
-        )
+        return last
     }
 
     private fun resolveActorMode(requestedMode: String?, isReporter: Boolean, isManager: Boolean): ActorMode {

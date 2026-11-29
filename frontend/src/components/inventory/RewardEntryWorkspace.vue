@@ -521,12 +521,12 @@ function changeMonthlyTier() {
   }
   clearPreview()
 }
-async function loadMonthlyPreference() {
+async function loadMonthlyPreference(joinPending = false) {
   const token = ++monthlyPreferenceSeq, account = props.accountId, game = props.game, draft = manual.value
   monthlyPreferenceNote.value = ''
   monthlyReady.value = monthlyTierTouched
   try {
-    const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true }), account)
+    const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true, joinPending }), account)
     if (token !== monthlyPreferenceSeq || disposed || props.accountId !== account || props.game !== game || mode.value !== 'manual' || manual.value !== draft || !props.compactDaily && monthlyTierTouched) return
     if (workspace.staminaSources) monthlyTier.value = workspace.staminaSources.monthlyCard.tier
     monthlyReady.value = true
@@ -1602,7 +1602,7 @@ onMounted(() => {
   window.addEventListener('yuanhub:inventory-updated', refreshMailboxDaily)
   document.addEventListener('visibilitychange', refreshVisibleDaily)
   scheduleDailyBoundary()
-  if (props.compactDaily) { resetManual(); void loadDailyStatus(); void loadMonthlyPreference() }
+  if (props.compactDaily) { resetManual(); void loadDailyStatus(); void loadMonthlyPreference(props.homeDaily) }
 })
 onBeforeUnmount(() => {
   unsubscribeDaily()

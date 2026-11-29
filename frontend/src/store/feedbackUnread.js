@@ -1,5 +1,5 @@
 import { computed, reactive, watch } from 'vue'
-import { listWorkflowFeedback, markManagedFeedbackRead } from '../api/feedback.js'
+import { getManagedFeedbackUnread, listWorkflowFeedback, markManagedFeedbackRead } from '../api/feedback.js'
 import { auth } from './auth.js'
 import { canManageAnyFeedback } from '../utils/authPermissions.js'
 
@@ -56,6 +56,34 @@ function clearFeedbackUnread() {
   feedbackUnreadState.loaded = true
 }
 
+async function legacyUnreadReports(current) {
+  const reports = []
+  let scanned = 0
+  let page = 1
+  let pageSize = PAGE_SIZE
+  let total = null
+
+  while (page <= MAX_PAGES) {
+    const data = await listWorkflowFeedback({
+      queue: 'ALL',
+      page,
+      pageSize,
+      sortBy: 'updatedAt',
+      sortOrder: 'desc'
+    })
+    if (!current()) return []
+    const items = Array.isArray(data.items) ? data.items : []
+    reports.push(...items.filter(report => report.teamUnread))
+    scanned += items.length
+    total = Number.isFinite(Number(data.total)) ? Number(data.total) : null
+    const returnedPageSize = Number(data.pageSize) > 0 ? Number(data.pageSize) : pageSize
+    if (!items.length || (total != null && scanned >= total) || (total == null && items.length < returnedPageSize)) break
+    page += 1
+    pageSize = returnedPageSize
+  }
+  return reports
+}
+
 async function fetchFeedbackUnread() {
   const currentRequestId = ++requestId
   const requestContext = feedbackUnreadContext.value
@@ -66,45 +94,18 @@ async function fetchFeedbackUnread() {
 
   feedbackUnreadState.loading = true
   try {
-    const reports = []
-    let page = 1
-    let pageSize = PAGE_SIZE
-    let total = null
-
-    while (page <= MAX_PAGES) {
-      const data = await listWorkflowFeedback({
-        queue: 'ALL',
-        page,
-        pageSize,
-        sortBy: 'updatedAt',
-        sortOrder: 'desc'
-      })
-      if (
-        currentRequestId !== requestId ||
-        requestContext !== feedbackUnreadContext.value ||
-        !canReadManagedFeedback.value
-      ) return
-      const items = Array.isArray(data.items) ? data.items : []
-      reports.push(...items)
-      total = Number.isFinite(Number(data.total)) ? Number(data.total) : null
-      const returnedPageSize = Number(data.pageSize) > 0 ? Number(data.pageSize) : pageSize
-      if (!items.length || (total != null && reports.length >= total) || (total == null && items.length < returnedPageSize)) break
-      page += 1
-      pageSize = returnedPageSize
-    }
-
-    if (
-      currentRequestId !== requestId ||
-      requestContext !== feedbackUnreadContext.value ||
-      !canReadManagedFeedback.value
-    ) return
+    const current = () => currentRequestId === requestId && requestContext === feedbackUnreadContext.value && canReadManagedFeedback.value
+    let reports = await getManagedFeedbackUnread(currentUserId())
+    if (!current()) return
+    if (reports === null) reports = await legacyUnreadReports(current)
+    if (!current()) return
     managedFeedbackSnapshot = reports
-    feedbackUnreadState.ids = reports.filter(report => report.teamUnread).map(report => String(report.id))
+    feedbackUnreadState.ids = reports.map(report => String(report.id))
     feedbackUnreadState.count = feedbackUnreadState.ids.length
     feedbackUnreadState.loaded = true
     loadedAt = Date.now()
-  } catch (_) {
-    // 反馈角标读取失败不应阻断页面；保留最近一次成功状态。
+  } catch (error) {
+    if (currentRequestId === requestId && [401, 403].includes(error?.status)) clearFeedbackUnread()
   } finally {
     if (currentRequestId === requestId) feedbackUnreadState.loading = false
   }

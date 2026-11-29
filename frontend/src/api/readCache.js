@@ -1,6 +1,8 @@
 // Only successful JSON reads on these routes may survive a request.
 const resources = new Map([
   ['/v1/accounts', 'accounts'],
+  ['/v1/today/preferences/mobile', 'today-preferences'],
+  ['/v1/today/preferences/desktop', 'today-preferences'],
   ['/v1/operator/current', 'operator'],
   ['/v1/operator/annotations', 'operator'],
   ['/v1/operator/growth-targets', 'operator'],
@@ -31,7 +33,7 @@ export function readScope(path) {
   if (!domain) return null
   const params = new URLSearchParams(separator < 0 ? '' : path.slice(separator + 1))
   const account = summary?.[1] || params.get('account_id') || ''
-  if (!account && domain !== 'accounts' && domain !== 'calendar') return null
+  if (!account && domain !== 'accounts' && domain !== 'calendar' && domain !== 'today-preferences') return null
   params.sort()
   return { domain, account, path: pathname + (params.size ? '?' + params : '') }
 }
@@ -52,6 +54,8 @@ export function invalidateWrite(path, body, user) {
   const account = new URLSearchParams(query).get('account_id') || body?.account_id
   if (/^\/v1\/accounts(?:\/[^/]+)?$/.test(pathname)) {
     invalidateReads(user, pathname.split('/')[3], null)
+  } else if (resources.get(pathname) === 'today-preferences') {
+    invalidateReads(user, null, ['today-preferences'])
   } else if (pathname.startsWith('/v1/admin/activity-calendar')) {
     invalidateReads(null, null, ['calendar'])
   } else if (pathname.startsWith('/v1/activity-calendar/private-items')) {
@@ -89,10 +93,10 @@ function resultFor(entry, select) {
   return cloneResult(entry.selections.get(select))
 }
 
-export async function cachedRead(scope, user, fetchData, assertCurrent, { onRevalidated, force, select }) {
+export async function cachedRead(scope, user, fetchData, assertCurrent, { onRevalidated, force, joinPending, select }) {
   const key = JSON.stringify([user, scope.account, scope.path])
   assertCurrent()
-  if (force) entries.delete(key)
+  if (force && !(joinPending && entries.get(key)?.pending)) entries.delete(key)
   for (;;) {
     assertCurrent()
     let entry = entries.get(key)
@@ -105,7 +109,8 @@ export async function cachedRead(scope, user, fetchData, assertCurrent, { onReva
       entries.set(key, entry)
     }
     const age = now - entry.time
-    if (entry.time !== null && age >= 0 && age < FRESH_MS) return resultFor(entry, select)
+    const waitForPending = force && joinPending && entry.pending
+    if (!waitForPending && entry.time !== null && age >= 0 && age < FRESH_MS) return resultFor(entry, select)
     if (!entry.pending) {
       entry.pending = fetchData().then(data => {
         assertCurrent()
@@ -128,7 +133,7 @@ export async function cachedRead(scope, user, fetchData, assertCurrent, { onReva
         throw error
       }).finally(() => { entry.pending = null; entry.listeners.clear() })
     }
-    if (onRevalidated && entry.time !== null && age >= 0 && age < STALE_MS) {
+    if (!waitForPending && onRevalidated && entry.time !== null && age >= 0 && age < STALE_MS) {
       entry.listeners.add(onRevalidated)
       void entry.pending.catch(() => {})
       return resultFor(entry, select)

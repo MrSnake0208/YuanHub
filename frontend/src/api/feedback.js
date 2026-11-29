@@ -255,6 +255,26 @@ export function listWorkflowFeedback(params = {}) {
   return listFeedback({ ...filters, workflowQueue: queue, ...(queue === 'CLAIMED' && { mine, needsReply }) })
 }
 
+export async function getManagedFeedbackUnread(userId) {
+  const path = '/v1/admin/feedback/queue/unread-summary'
+  let data
+  try {
+    data = await request(path, { auth: true, expectedUserId: userId })
+  } catch (error) {
+    // 旧后端没有这个路由，沿用已授权队列的分页读取。
+    if (error?.status === 404 && !error.code && [path, path.slice(1)].some(p => error.message === '请求资源 ' + p + ' 不存在')) return null
+    throw error
+  }
+  if (!Array.isArray(data)) throw new Error('管理反馈未读摘要格式不正确')
+  return data.map(item => {
+    const lastReporterMessageId = item?.last_reporter_message_id ?? item?.lastReporterMessageId ?? null
+    if (typeof item?.id !== 'string' || !item.id || (lastReporterMessageId !== null && typeof lastReporterMessageId !== 'string')) {
+      throw new Error('管理反馈未读摘要缺少工单或消息编号')
+    }
+    return { id: item.id, lastReporterMessageId }
+  })
+}
+
 // Counts share the queue's authorization and filters; never infer them from one page.
 export async function getFeedbackQueueCounts(queues, params = {}) {
   const entries = await Promise.all(queues.map(async queue => [

@@ -62,22 +62,22 @@
       </RewardEntryWorkspace>
     </template>
     <template #highlights>
-      <TodayHighlights v-if="calendarEnabled && validAccountId && moduleShown('highlights')" :key="highlightContext" :items="highlights" :sources="highlightSources" @retry="retryHighlights" @empty-focus="focusCustomize" />
+      <TodayHighlights v-if="calendarEnabled && showHighlights" :key="highlightContext" :items="highlights" :sources="highlightSources" @retry="retryHighlights" @empty-focus="focusCustomize" />
     </template>
     <template #todos>
       <div id="today-training-todos"></div>
     </template>
     <template #overview>
-      <TodaySubscriptionSummary ref="subscriptionSource" @highlight-state="subscriptionState = $event" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" :show-checklist="moduleShown('checklist')" :show-reminders="false" />
+      <TodaySubscriptionSummary :read-enabled="moduleShown('checklist') || showHighlights" ref="subscriptionSource" @highlight-state="subscriptionState = $event" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" :show-checklist="moduleShown('checklist')" :show-reminders="false" />
     </template>
     <template #activities>
-      <TodayActivitySummary v-if="calendarEnabled" ref="publicActivitySource" @highlight-state="publicActivityState = $event" :visible="moduleShown('activities')" :game="calendarGame" />
+      <TodayActivitySummary :read-enabled="moduleShown('activities') || showHighlights" v-if="calendarEnabled" ref="publicActivitySource" @highlight-state="publicActivityState = $event" :visible="moduleShown('activities')" :game="calendarGame" />
     </template>
     <template #training>
       <TodayTrainingPlans :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
     </template>
     <template #notes>
-      <TodayPrivateItems ref="privateSource" @highlight-state="privateState = $event" :visible="moduleShown('private_items')" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" hide-empty />
+      <TodayPrivateItems :read-enabled="moduleShown('private_items') || showHighlights" ref="privateSource" @highlight-state="privateState = $event" :visible="moduleShown('private_items')" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" hide-empty />
     </template>
     <template #onboarding>
       <TodayDataOnboarding
@@ -237,6 +237,7 @@ const recordUnavailableReason = computed(() => {
 })
 const rewardEntryDisabled = computed(() => !!recordUnavailableReason.value)
 const calendarEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR) && auth.isLoggedIn && !accountLoading.value)
+const showHighlights = computed(() => !!validAccountId.value && moduleShown('highlights'))
 const trainingEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.OPERATOR_GROWTH_TRACKING) && auth.isLoggedIn && !accountLoading.value && (moduleShown('training') || moduleShown('checklist')))
 const calendarGame = computed(function () {
   return auth.isLoggedIn && accounts.value.some(account => account.id === accountId.value)
