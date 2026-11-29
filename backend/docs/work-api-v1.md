@@ -6,7 +6,7 @@ YuanHub Work 以 `yuanhub-work@1` 为原生创作事实源，同时从 `MaaBacke
 
 ### `GET /v1/works?page=1&limit=20`
 
-返回 1-based 分页结果：`page`、`limit`、`total`、`has_next`、`items`。`limit` 范围为 `1..100`。列表按发布时间倒序有限合并 Legacy 与原生 PUBLIC Work；旧 ID 是数字字符串，新 ID 是 `w_<ObjectId>`。
+返回 1-based 分页结果：`page`、`limit`、`total`、`has_next`、`items`。`limit` 范围为 `1..100`。列表按发布时间倒序有限合并 Legacy 与原生 PUBLIC Work；旧 ID 是数字字符串，新 ID 是 `w_<ObjectId>`。首页从两个来源各取最多一页候选，后续页先合并两边的排序键，再按当前页批量读取仍公开的作业。候选在两次读取间下架或改变排序时，使用最新公开记录重新计算一次。
 
 ### `GET /v1/works/{id}`
 

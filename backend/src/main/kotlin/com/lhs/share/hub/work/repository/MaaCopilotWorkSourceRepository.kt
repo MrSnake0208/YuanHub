@@ -1,16 +1,16 @@
 package com.lhs.share.hub.work.repository
 
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.data.annotation.Id
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.mapping.MongoId
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Repository
 import java.time.LocalDateTime
 
 data class MaaCopilotWorkSource(
-    @Id val mongoId: String? = null,
+    @MongoId val mongoId: Any? = null,
     val copilotId: Long? = null,
     val stageName: String? = null,
     val stageId: String? = null,
@@ -35,15 +35,25 @@ data class MaaCopilotPage(val items: List<MaaCopilotWorkSource>, val total: Long
 class MaaCopilotWorkSourceRepository(
     @param:Qualifier("mongoTemplate") private val mongoTemplate: MongoTemplate,
 ) {
-    fun findPublic(page: Int, limit: Int): MaaCopilotPage {
+    fun findPublic(page: Int, limit: Int, keysOnly: Boolean = false): MaaCopilotPage {
         val base = publicCriteria()
         val total = mongoTemplate.count(Query.query(base), MaaCopilotWorkSource::class.java, COLLECTION)
         val query = Query.query(publicCriteria())
             .with(Sort.by(Sort.Order.desc("uploadTime"), Sort.Order.desc("copilotId")))
             .skip(((page - 1) * limit).toLong())
             .limit(limit)
-        fields(query)
+        if (keysOnly) {
+            query.fields().include("copilotId", "uploadTime")
+        } else {
+            fields(query)
+        }
         return MaaCopilotPage(mongoTemplate.find(query, MaaCopilotWorkSource::class.java, COLLECTION), total)
+    }
+
+    fun findPublicByMongoIds(ids: List<Any>): List<MaaCopilotWorkSource> {
+        val query = Query.query(publicCriteria().and("_id").`in`(ids))
+        fields(query)
+        return mongoTemplate.find(query, MaaCopilotWorkSource::class.java, COLLECTION)
     }
 
     fun findPublicById(id: Long): MaaCopilotWorkSource? {

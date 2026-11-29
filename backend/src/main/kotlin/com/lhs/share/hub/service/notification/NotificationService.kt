@@ -102,7 +102,7 @@ class NotificationService(
             notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
         }
 
-        val unreadCount = notificationRepository.countByUserIdAndReadAtIsNull(userId)
+        val unreadCount = if (unreadOnly) notificationPage.totalElements else notificationRepository.countByUserIdAndReadAtIsNull(userId)
 
         val notifications = notificationPage.content.map { it.toResponse() }
 

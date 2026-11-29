@@ -1,6 +1,7 @@
 package com.lhs.share.hub.work
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.lhs.share.hub.repository.WorkPublicationKey
 import com.lhs.share.hub.repository.WorkRecordRepository
 import com.lhs.share.hub.repository.entity.WorkRecord
 import com.lhs.share.hub.repository.entity.level.LevelCatalogEntity
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.data.domain.Pageable
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -125,18 +127,10 @@ class WorkServiceTest {
             document = nativeDocument(),
             publishedAt = Instant.parse("2026-09-18T10:00:00Z"),
         )
-        every { sourceRepository.findPublic(1, 1) } returns MaaCopilotPage(
+        mockPublicWorks(
             listOf(source(tags = listOf("如鸢")).copy(uploadTime = LocalDateTime.of(2026, 9, 18, 9, 0))),
-            1,
+            listOf(native),
         )
-        every {
-            recordRepository.findByStatusAndDeletedAtIsNullOrderByPublishedAtDescIdDesc(
-                WorkStatus.PUBLIC,
-                any(),
-            )
-        } returns listOf(native)
-        every { recordRepository.countByStatusAndDeletedAtIsNull(WorkStatus.PUBLIC) } returns 1
-        every { levelRepository.findAllByOrderBySortOrderAscLevelKeyAsc() } returns emptyList()
 
         val result = service.list(1, 1)
 
@@ -150,36 +144,28 @@ class WorkServiceTest {
     fun `public merge slices only after interleaving both bounded sources`() {
         val firstNativeId = ObjectId("66ed00000000000000000006")
         val secondNativeId = ObjectId("66ed00000000000000000007")
-        every { sourceRepository.findPublic(1, 4) } returns MaaCopilotPage(
+        mockPublicWorks(
             listOf(
                 source(tags = listOf("如鸢")).copy(copilotId = 9, uploadTime = localTime(10)),
                 source(tags = listOf("如鸢")).copy(copilotId = 8, uploadTime = localTime(8)),
             ),
-            2,
-        )
-        every {
-            recordRepository.findByStatusAndDeletedAtIsNullOrderByPublishedAtDescIdDesc(
-                WorkStatus.PUBLIC,
-                any(),
-            )
-        } returns listOf(
-            WorkRecord(
-                id = firstNativeId,
-                ownerId = "owner",
-                status = WorkStatus.PUBLIC,
-                document = nativeDocument(),
-                publishedAt = localTime(9).atZone(ZoneId.systemDefault()).toInstant(),
-            ),
-            WorkRecord(
-                id = secondNativeId,
-                ownerId = "owner",
-                status = WorkStatus.PUBLIC,
-                document = nativeDocument(),
-                publishedAt = localTime(7).atZone(ZoneId.systemDefault()).toInstant(),
+            listOf(
+                WorkRecord(
+                    id = firstNativeId,
+                    ownerId = "owner",
+                    status = WorkStatus.PUBLIC,
+                    document = nativeDocument(),
+                    publishedAt = localTime(9).atZone(ZoneId.systemDefault()).toInstant(),
+                ),
+                WorkRecord(
+                    id = secondNativeId,
+                    ownerId = "owner",
+                    status = WorkStatus.PUBLIC,
+                    document = nativeDocument(),
+                    publishedAt = localTime(7).atZone(ZoneId.systemDefault()).toInstant(),
+                ),
             ),
         )
-        every { recordRepository.countByStatusAndDeletedAtIsNull(WorkStatus.PUBLIC) } returns 2
-        every { levelRepository.findAllByOrderBySortOrderAscLevelKeyAsc() } returns emptyList()
 
         val result = service.list(2, 2)
 
@@ -190,20 +176,12 @@ class WorkServiceTest {
 
     @Test
     fun `public merge keeps numeric legacy tie order stable across pages`() {
-        every { sourceRepository.findPublic(1, any()) } answers {
-            MaaCopilotPage(
-                listOf(
-                    source(tags = listOf("如鸢")).copy(copilotId = 10, uploadTime = localTime(10)),
-                    source(tags = listOf("如鸢")).copy(copilotId = 9, uploadTime = localTime(10)),
-                ).take(secondArg<Int>()),
-                2,
-            )
-        }
-        every {
-            recordRepository.findByStatusAndDeletedAtIsNullOrderByPublishedAtDescIdDesc(WorkStatus.PUBLIC, any())
-        } returns emptyList()
-        every { recordRepository.countByStatusAndDeletedAtIsNull(WorkStatus.PUBLIC) } returns 0
-        every { levelRepository.findAllByOrderBySortOrderAscLevelKeyAsc() } returns emptyList()
+        mockPublicWorks(
+            listOf(
+                source(tags = listOf("如鸢")).copy(copilotId = 10, uploadTime = localTime(10)),
+                source(tags = listOf("如鸢")).copy(copilotId = 9, uploadTime = localTime(10)),
+            ),
+        )
 
         assertEquals(listOf("10"), service.list(1, 1).items.map { it.id })
         assertEquals(listOf("9"), service.list(2, 1).items.map { it.id })
@@ -211,27 +189,40 @@ class WorkServiceTest {
 
     @Test
     fun `public merge ranks missing upload time like the legacy source query`() {
-        every { sourceRepository.findPublic(1, any()) } answers {
-            MaaCopilotPage(
-                listOf(
-                    source(tags = listOf("如鸢")).copy(copilotId = 9, uploadTime = localTime(10)),
-                    source(tags = listOf("如鸢")).copy(
-                        copilotId = 10,
-                        uploadTime = null,
-                        firstUploadTime = localTime(12),
-                    ),
-                ).take(secondArg<Int>()),
-                2,
-            )
+        mockPublicWorks(
+            listOf(
+                source(tags = listOf("如鸢")).copy(copilotId = 9, uploadTime = localTime(10)),
+                source(tags = listOf("如鸢")).copy(
+                    copilotId = 10,
+                    uploadTime = null,
+                    firstUploadTime = localTime(12),
+                ),
+            ),
+        )
+
+        assertEquals(listOf("9"), service.list(1, 1).items.map { it.id })
+        assertEquals(listOf("10"), service.list(2, 1).items.map { it.id })
+    }
+
+    @Test
+    fun `public list rebuilds the page when a selected work was withdrawn`() {
+        val candidates = listOf(3L, 2L, 1L).map { id ->
+            source(listOf("如鸢")).copy(mongoId = id, copilotId = id, uploadTime = localTime(10))
         }
+        every { sourceRepository.findPublic(1, 2, keysOnly = true) } returns MaaCopilotPage(candidates.take(2), 3)
+        every { recordRepository.findPublicKeys(any()) } returns emptyList()
+        every { sourceRepository.findPublicByMongoIds(listOf(2L)) } returns emptyList()
+        every { sourceRepository.findPublic(1, 2) } returns MaaCopilotPage(listOf(candidates.first(), candidates.last()), 2)
         every {
             recordRepository.findByStatusAndDeletedAtIsNullOrderByPublishedAtDescIdDesc(WorkStatus.PUBLIC, any())
         } returns emptyList()
         every { recordRepository.countByStatusAndDeletedAtIsNull(WorkStatus.PUBLIC) } returns 0
         every { levelRepository.findAllByOrderBySortOrderAscLevelKeyAsc() } returns emptyList()
 
-        assertEquals(listOf("9"), service.list(1, 1).items.map { it.id })
-        assertEquals(listOf("10"), service.list(2, 1).items.map { it.id })
+        val result = service.list(2, 1)
+
+        assertEquals(listOf("1"), result.items.map { it.id })
+        assertEquals(2, result.total)
     }
 
     @Test
@@ -264,6 +255,30 @@ class WorkServiceTest {
 
         assertEquals(WorkStatus.PUBLIC, published.metadata.status)
         assertEquals(2, published.metadata.revision)
+    }
+
+    private fun mockPublicWorks(sources: List<MaaCopilotWorkSource>, native: List<WorkRecord> = emptyList()) {
+        val legacy = sources.map { it.copy(mongoId = it.copilotId) }
+        every { sourceRepository.findPublic(1, any(), any()) } answers {
+            val rows = legacy.take(secondArg())
+            MaaCopilotPage(if (thirdArg<Boolean>()) rows.map { it.copy(content = null) } else rows, legacy.size.toLong())
+        }
+        every { sourceRepository.findPublicByMongoIds(any()) } answers {
+            val ids = firstArg<List<Any>>()
+            legacy.filter { requireNotNull(it.mongoId) in ids }
+        }
+        every {
+            recordRepository.findByStatusAndDeletedAtIsNullOrderByPublishedAtDescIdDesc(WorkStatus.PUBLIC, any())
+        } answers { native.take(secondArg<Pageable>().pageSize) }
+        every { recordRepository.findPublicKeys(any()) } answers {
+            native.take(firstArg<Pageable>().pageSize).map { WorkPublicationKey(requireNotNull(it.id), it.publishedAt) }
+        }
+        every { recordRepository.findByIdInAndStatusAndDeletedAtIsNull(any(), WorkStatus.PUBLIC) } answers {
+            val ids = firstArg<List<ObjectId>>()
+            native.filter { requireNotNull(it.id) in ids }
+        }
+        every { recordRepository.countByStatusAndDeletedAtIsNull(WorkStatus.PUBLIC) } returns native.size.toLong()
+        every { levelRepository.findAllByOrderBySortOrderAscLevelKeyAsc() } returns emptyList()
     }
 
     private fun source(tags: List<String>) = MaaCopilotWorkSource(

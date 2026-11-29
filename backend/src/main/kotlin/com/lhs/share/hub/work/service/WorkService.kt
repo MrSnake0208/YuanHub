@@ -77,31 +77,62 @@ class WorkService(
 ) {
     fun list(page: Int, limit: Int): WorkPageResponse {
         validatePage(page, limit)
-        // ponytail: bounded merge rereads page * limit; add a cursor/projection only when production read amplification matters.
         val bounded = try {
             Math.multiplyExact(page, limit)
         } catch (_: ArithmeticException) {
             throw WorkApiException(HttpStatus.BAD_REQUEST, "page 与 limit 乘积过大")
         }
-        val legacyPage = sourceRepository.findPublic(1, bounded)
-        val nativeRecords = recordRepository.findByStatusAndDeletedAtIsNullOrderByPublishedAtDescIdDesc(
-            WorkStatus.PUBLIC,
-            PageRequest.of(0, bounded),
-        )
+        val offset = bounded - limit
+        val pageable = PageRequest.of(0, bounded)
         val levels = levelRepository.findAllByOrderBySortOrderAscLevelKeyAsc()
-        val merged = (
-            legacyPage.items.mapNotNull { source ->
-                legacyListItem(source, levels)?.let { RankedWork(it, source.uploadTime ?: LocalDateTime.MIN) }
-            } +
-                nativeRecords.map { record ->
-                    RankedWork(nativeListItem(record, levels), record.publishedAt?.local() ?: LocalDateTime.MIN)
-                }
-            ).sortedWith(PUBLIC_WORK_ORDER).map(RankedWork::item)
-        val total = legacyPage.total + recordRepository.countByStatusAndDeletedAtIsNull(WorkStatus.PUBLIC)
-        val offset = (page - 1) * limit
-        val items = merged.drop(offset).take(limit)
-        return WorkPageResponse(page, limit, total, page.toLong() * limit < total, items)
+        fun result(legacyTotal: Long, rows: List<PublicWorkRow>): WorkPageResponse {
+            val total = legacyTotal + recordRepository.countByStatusAndDeletedAtIsNull(WorkStatus.PUBLIC)
+            return WorkPageResponse(page, limit, total, bounded < total, rows.mapNotNull { it.item() })
+        }
+        if (page > 1) {
+            val legacy = sourceRepository.findPublic(1, bounded, keysOnly = true)
+            val native = recordRepository.findPublicKeys(pageable)
+            val keys = (
+                legacy.items.mapNotNull { legacyKey(it) } +
+                    native.map { nativeKey(it.id, it.publishedAt) }
+                ).sortedWith(PUBLIC_WORK_ORDER).drop(offset).take(limit)
+
+            val legacyIds = keys.mapNotNull { it.legacyMongoId }
+            val nativeIds = keys.mapNotNull { (idResolver.resolve(it.id) as? ResolvedWorkId.Native)?.id }
+            val legacyRows = if (legacyIds.isEmpty()) emptyList() else sourceRepository.findPublicByMongoIds(legacyIds)
+            val nativeRows = if (nativeIds.isEmpty()) emptyList() else {
+                recordRepository.findByIdInAndStatusAndDeletedAtIsNull(nativeIds, WorkStatus.PUBLIC)
+            }
+            val rows = publicRows(legacyRows, nativeRows, levels)
+            if (rows.map { it.key } == keys) {
+                return result(legacy.total, rows)
+            }
+            // A selected work moved or disappeared between reads. Rebuild from fresh public rows once.
+        }
+        val legacy = sourceRepository.findPublic(1, bounded)
+        val native = recordRepository.findByStatusAndDeletedAtIsNullOrderByPublishedAtDescIdDesc(WorkStatus.PUBLIC, pageable)
+        return result(legacy.total, publicRows(legacy.items, native, levels).drop(offset).take(limit))
     }
+
+    private fun publicRows(
+        legacy: List<MaaCopilotWorkSource>,
+        native: List<WorkRecord>,
+        levels: List<LevelCatalogEntity>,
+    ): List<PublicWorkRow> {
+        val oldRows = legacy.mapNotNull { source ->
+            legacyKey(source)?.let { PublicWorkRow(it) { legacyListItem(source, levels) } }
+        }
+        val newRows = native.map { record ->
+            PublicWorkRow(nativeKey(requireNotNull(record.id), record.publishedAt)) { nativeListItem(record, levels) }
+        }
+        return (oldRows + newRows).sortedWith(compareBy(PUBLIC_WORK_ORDER) { it.key })
+    }
+
+    private fun legacyKey(source: MaaCopilotWorkSource) =
+        source.copilotId?.let { PublicWorkKey(it.toString(), source.uploadTime ?: LocalDateTime.MIN, source.mongoId) }
+
+    private fun nativeKey(id: ObjectId, publishedAt: Instant?) =
+        PublicWorkKey(idResolver.external(id), publishedAt?.local() ?: LocalDateTime.MIN)
 
     fun mine(userId: String, page: Int, limit: Int): WorkPageResponse {
         validatePage(page, limit)
@@ -402,18 +433,20 @@ class WorkService(
         val issues: List<CompatibilityIssue>,
     )
 
-    private data class RankedWork(val item: WorkListItem, val time: LocalDateTime)
+    private data class PublicWorkKey(val id: String, val time: LocalDateTime, val legacyMongoId: Any? = null)
+
+    private data class PublicWorkRow(val key: PublicWorkKey, val item: () -> WorkListItem?)
 
     private companion object {
         val MAA_LEVEL_TYPES = setOf("主线", "洞窟", "活动", "活动有分级", "白鹄", "兰台", "其他")
-        val PUBLIC_WORK_ORDER = Comparator<RankedWork> { left, right ->
+        val PUBLIC_WORK_ORDER = Comparator<PublicWorkKey> { left, right ->
             val time = compareValues(right.time, left.time)
             if (time != 0) {
                 time
-            } else if (left.item.id.all(Char::isDigit) && right.item.id.all(Char::isDigit)) {
-                compareValues(right.item.id.toLong(), left.item.id.toLong())
+            } else if (left.id.all(Char::isDigit) && right.id.all(Char::isDigit)) {
+                compareValues(right.id.toLong(), left.id.toLong())
             } else {
-                right.item.id.compareTo(left.item.id)
+                right.id.compareTo(left.id)
             }
         }
     }
