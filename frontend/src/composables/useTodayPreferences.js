@@ -56,10 +56,11 @@ export function useTodayPreferences() {
       })
     }
     const user = owner.value, ticket = epoch, state = states[mode]
+    const fresh = Boolean(state.snapshot || replaceDraft || state.error)
     state.loading = true; state.error = ''; state.checkedAt = Date.now()
     const promise = (async () => {
       try {
-        const snapshot = decode(await getTodayPreferences(mode, user), mode)
+        const snapshot = decode(await getTodayPreferences(mode, user, fresh), mode)
         if (!current(user, ticket)) return false
         const keepDraft = dirty(mode) || state.conflict
         state.snapshot = snapshot

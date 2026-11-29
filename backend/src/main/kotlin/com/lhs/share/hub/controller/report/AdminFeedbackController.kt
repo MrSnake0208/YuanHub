@@ -11,6 +11,7 @@ import com.lhs.share.hub.controller.report.request.FeedbackTypeUpdateRequest
 import com.lhs.share.hub.controller.report.request.FeedbackVersionRequest
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
+import com.lhs.share.hub.controller.report.response.FeedbackUnreadItem
 import com.lhs.share.hub.controller.report.response.FeedbackVersionOptionResponse
 import com.lhs.share.hub.repository.FeedbackDiagnosticFilter
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
@@ -91,6 +92,9 @@ class AdminFeedbackController(
             needsReply = needsReply,
         ),
     )
+
+    @GetMapping("/queue/unread-summary")
+    fun unreadSummary(): ApiResult<List<FeedbackUnreadItem>> = success(feedbackReportService.unreadSummary(helper.requireUserId()))
 
     @PostMapping("/{id}/claim")
     fun claim(@PathVariable id: String): ApiResult<FeedbackReportResponse> {

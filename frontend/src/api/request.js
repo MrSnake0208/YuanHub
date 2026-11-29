@@ -92,7 +92,7 @@ export function fallbackXinzhiIcon(event) {
 
 export async function request(
   path,
-  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, cache, dedupe, fresh = false, onRevalidated, select } = {},
+  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
 ) {
   let refreshed = false;
   const session = readSession
@@ -339,7 +339,7 @@ export async function request(
         assertIdentity(store)
         if (store.refreshRejected) throw requestError('登录状态已失效，请重新登录。', 401)
       }
-      const result = await cachedRead(read, cacheOwner, () => doRequest(store, true), assertCacheIdentity, { onRevalidated, force, select })
+      const result = await cachedRead(read, cacheOwner, () => doRequest(store, true), assertCacheIdentity, { onRevalidated, force, joinPending, select })
       assertCacheIdentity()
       return result
     }

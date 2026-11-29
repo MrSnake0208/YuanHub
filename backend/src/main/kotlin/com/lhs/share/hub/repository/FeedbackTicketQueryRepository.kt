@@ -19,6 +19,7 @@ import org.springframework.data.mongodb.core.query.Update
 import org.springframework.stereotype.Repository
 import java.time.Instant
 import java.util.regex.Pattern
+import java.util.stream.Stream
 
 @Repository
 class FeedbackTicketQueryRepository(
@@ -91,6 +92,25 @@ class FeedbackTicketQueryRepository(
             return FeedbackDiagnosticPage(items, pageable, total, diagnosticCounts(criteria))
         }
         return PageImpl(items, pageable, total)
+    }
+
+    data class UnreadCandidate(val id: String, val teamReadReporterIndex: Int, val messages: List<Message> = emptyList()) {
+        data class Message(val id: String?, val senderKind: String?)
+    }
+
+    fun unreadCandidates(areas: Set<String>, knownAreas: Set<String>, spaces: Set<String>): Stream<UnreadCandidate> {
+        val query = Query(
+            Criteria().andOperator(
+                FeedbackSpaces.criteria(spaces),
+                workAreaSetCriteria(areas, knownAreas),
+                Criteria.where("source").ne("maayuan_diagnostic"),
+                Criteria.where("status").`in`("OPEN", null),
+                Criteria.where("mergedIntoId").`is`(null),
+                Criteria.where("teamReadReporterIndex").ne(null),
+            ),
+        )
+        query.fields().include("_id", "teamReadReporterIndex", "messages.id", "messages.senderKind")
+        return template.stream(query, UnreadCandidate::class.java, template.getCollectionName(FeedbackTicket::class.java))
     }
 
     // Same last REPORTER/ADMIN message rule as FeedbackWorkflow.needsReply.

@@ -38,7 +38,7 @@ import { listTodayPrivateItems } from '../../api/calendarPrivateItems.js'
 import { CALENDAR_PRIVATE_ITEMS_UPDATED, privateCalendarItem } from '../../data/calendarPrivateItems.js'
 import { addCalendarDays, calendarRangeLabel, millisecondsUntilServerMidnight, serverToday } from '../../data/activityCalendar.js'
 
-const props = defineProps({ accountId: { type: String, default: '' }, game: { type: String, default: '' }, hideEmpty: Boolean, visible: { type: Boolean, default: true } })
+const props = defineProps({ readEnabled: { type: Boolean, default: true }, accountId: { type: String, default: '' }, game: { type: String, default: '' }, hideEmpty: Boolean, visible: { type: Boolean, default: true } })
 const emit = defineEmits(['highlight-state'])
 const identity = computed(() => auth.isLoggedIn ? auth.userInfo?.id || '' : '')
 const key = computed(() => JSON.stringify([identity.value, props.accountId, props.game]))
@@ -49,7 +49,10 @@ let generation = 0, timer = null, lastVisible = 0, lastLoadedDay = ''
 function calendarTo(item) {
   return { path: '/calendar', query: { scope: 'mine', task: 'todo', game: props.game, view: 'list', date: item && item.start_date > serverToday() ? item.start_date : serverToday(), ...(item ? { event: item.id } : {}) } }
 }
+let readDeferred = false
 async function load(fresh = false) {
+  if (!props.readEnabled) { readDeferred = true; return }
+  readDeferred = false
   if (!identity.value || !props.accountId || denied.value) return
   const token = ++generation, account = { id: props.accountId, game: props.game }
   const from = serverToday(), to = addCalendarDays(from, 7)
@@ -78,6 +81,9 @@ async function load(fresh = false) {
     }
   }
 }
+watch(() => props.readEnabled, needed => {
+  if (needed && (readDeferred || Date.now() - lastVisible >= 30_000)) void load()
+})
 watch(key, () => {
   generation++; clearTimeout(timer)
   items.value = []; loaded.value = false; loading.value = false; error.value = ''; denied.value = false; lastLoadedDay = ''
@@ -90,6 +96,7 @@ const flushChanged = useCalendarRefresh('calendar_private_items_changed', CALEND
   () => { generation++; clearTimeout(timer) }, load)
 function refresh(event) {
   if (document.visibilityState === 'hidden' || flushChanged()) return
+  if (!props.readEnabled) { readDeferred = true; return }
   const crossedDay = Boolean(lastLoadedDay && lastLoadedDay !== serverToday())
   if (!calendarResumeDue(props.accountId, lastVisible, crossedDay)) return
   revalidatePrivateCalendar(event, identity.value, props.accountId)

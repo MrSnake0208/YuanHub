@@ -42,7 +42,7 @@ import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { addCalendarDays, CALENDAR_CATEGORIES, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, SERVER_TIME_ZONE, serverToday } from '../../data/activityCalendar.js'
 import { activityEndsToday } from '../../data/todayHighlights.js'
 
-const props = defineProps({ visible: { type: Boolean, default: true }, game: { type: String, default: '' } })
+const props = defineProps({ readEnabled: { type: Boolean, default: true }, visible: { type: Boolean, default: true }, game: { type: String, default: '' } })
 const emit = defineEmits(['highlight-state'])
 const enabled = isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)
 const today = ref(serverToday())
@@ -85,14 +85,17 @@ let dayTimer = null
 let loadedContext = ''
 let lastRead = 0
 
+let readDeferred = false
 async function load() {
   if (!enabled) return
-  lastRead = Date.now()
   const token = ++generation
   const game = props.game
   today.value = serverToday()
   const context = JSON.stringify([game, today.value])
   if (context !== loadedContext) { items.value = []; loaded.value = false; loadedContext = context }
+  if (!props.readEnabled) { readDeferred = true; loading.value = false; return }
+  readDeferred = false
+  lastRead = Date.now()
   loading.value = true
   error.value = false
   try {
@@ -123,11 +126,15 @@ function scheduleCheck() {
 }
 function onVisibilityChange(event) {
   if (document.visibilityState !== 'visible') return
+  if (!props.readEnabled) { readDeferred = true; return }
   if (event.persisted || serverToday() !== today.value || Date.now() - lastRead >= 1000) {
     revalidatePublicCalendar(event)
     void load()
   } else checkServerDate()
 }
+watch(() => props.readEnabled, needed => {
+  if (needed && (readDeferred || Date.now() - lastRead >= 30_000)) void load()
+})
 watch(() => props.game, () => { selectedGroup.value = ''; void load() }, { immediate: true, flush: 'sync' })
 watch(() => ({ game: props.game, items: items.value, loading: loading.value, error: error.value, now: now.value }), state => emit('highlight-state', state), { immediate: true })
 defineExpose({ reload: load })

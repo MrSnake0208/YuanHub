@@ -64,7 +64,7 @@ import { subscriptionCompleted } from '@/data/activityCalendarSubscriptions.js'
 import { auth } from '@/store/auth.js'
 import { calendarSubscriptionSummary, getCalendarSubscription, listCalendarSubscriptions, saveCalendarProgress } from '@/api/activityCalendarSubscriptions.js'
 import { addCalendarDays, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, nextCalendarBoundary, SERVER_TIME_ZONE, serverToday } from '@/data/activityCalendar.js'
-const props = defineProps({ accountId: { type: String, default: '' }, game: { type: String, default: '' }, remindersTarget: { type: String, default: '' }, hideEmpty: Boolean, showChecklist: { type: Boolean, default: true }, showReminders: { type: Boolean, default: true } })
+const props = defineProps({ readEnabled: { type: Boolean, default: true }, accountId: { type: String, default: '' }, game: { type: String, default: '' }, remindersTarget: { type: String, default: '' }, hideEmpty: Boolean, showChecklist: { type: Boolean, default: true }, showReminders: { type: Boolean, default: true } })
 const identity = computed(() => auth.isLoggedIn ? auth.userInfo?.id || '' : '')
 const key = computed(() => JSON.stringify([identity.value, props.accountId, props.game]))
 const mineQuery = computed(() => ({ scope: 'mine', task: 'todo', ...(props.game ? { game: props.game } : {}) }))
@@ -126,7 +126,10 @@ async function adopt(result) {
     focusTask(focusedKey)
   }
 }
+let readDeferred = false
 async function load() {
+  if (!props.readEnabled) { readDeferred = true; return }
+  readDeferred = false
   if (denied.value) return
   if (busy.value) { deferredLoad = true; return }
   deferredLoad = false
@@ -259,6 +262,9 @@ function visible() {
 const flushChanged = useCalendarRefresh('calendar_subscriptions_changed', 'calendar-subscriptions-updated',
   () => identity.value, () => props.accountId, () => epoch,
   () => { generation++; clearTimeout(timer) }, load, updateSource)
+watch(() => props.readEnabled, needed => {
+  if (needed && (readDeferred || Date.now() - lastVisible >= 30_000)) void load()
+})
 watch(key, () => {
   clearInterval(minute); clearTimeout(timer); generation++; epoch++; deferredLoad = false; lastVisible = 0; lastLoadedDay = ''
   if (identity.value && props.accountId) minute = setInterval(() => { if (document.visibilityState !== 'hidden') now.value = Date.now() }, 60000)

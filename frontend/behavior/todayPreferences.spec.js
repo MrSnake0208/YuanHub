@@ -39,7 +39,7 @@ beforeEach(() => {
   saveTodayPreferences.mockImplementation(async (mode, body) => snapshot(mode, body.hidden_modules, body.expected_version + 1))
 })
 
-it('全新用户默认显示五模块，预取双端且切换布局不重复请求', async () => {
+it('全新用户默认显示五模块，首次切换读取另一端且不重复请求', async () => {
   const viewport = installViewport(1440)
   const { preferences: p } = render()
   expect(TODAY_MODULES.some(item => p.shown(item.id))).toBe(false)
@@ -49,7 +49,7 @@ it('全新用户默认显示五模块，预取双端且切换布局不重复请�
     viewport.resize(width)
     expect(p.layoutMode.value).toBe(width < 768 ? 'mobile' : 'desktop')
   }
-  expect(getTodayPreferences.mock.calls).toEqual([['desktop', 'a'], ['mobile', 'a']])
+  expect(getTodayPreferences.mock.calls).toEqual([['desktop', 'a', false], ['mobile', 'a', false]])
 })
 
 it('双端独立保存，同类型另一设备读取服务器记录，游戏子账号不参与偏好', async () => {
@@ -61,6 +61,7 @@ it('双端独立保存，同类型另一设备读取服务器记录，游戏子�
   })
   const { preferences: p, wrapper } = render(); await flushPromises()
   p.setShown('desktop', 'private_items', false); await p.save('desktop')
+  await p.load('mobile', { ifStale: true })
   p.setShown('mobile', 'training', false); await p.save('mobile')
   expect(p.states.desktop.snapshot.hidden_modules).toEqual(['private_items'])
   expect(p.states.mobile.snapshot.hidden_modules).toEqual(['training'])
@@ -69,6 +70,7 @@ it('双端独立保存，同类型另一设备读取服务器记录，游戏子�
   wrapper.unmount()
   const another = render().preferences; await flushPromises()
   expect(another.states.desktop.draft).toEqual(['private_items'])
+  await another.load('mobile', { ifStale: true })
   expect(another.states.mobile.draft).toEqual(['training'])
   auth.userInfo = { id: 'b' }; await flushPromises()
   expect(another.states.desktop.draft).toEqual([])
@@ -151,13 +153,13 @@ it('恢复可见按新鲜度检查且单飞，不覆盖草稿的基准版本；�
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-16T00:00:00Z'))
   const p = render().preferences; await flushPromises()
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
-  expect(getTodayPreferences).toHaveBeenCalledTimes(2)
+  expect(getTodayPreferences).toHaveBeenCalledTimes(1)
   p.setShown('desktop', 'training', false)
   const slow = deferred(); getTodayPreferences.mockReturnValueOnce(slow.promise)
   vi.setSystemTime(new Date('2026-10-16T00:00:31Z'))
   document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('pageshow'))
   await flushPromises()
-  expect(getTodayPreferences).toHaveBeenCalledTimes(4)
+  expect(getTodayPreferences).toHaveBeenCalledTimes(2)
   slow.resolve(snapshot('desktop', ['activities'], 4)); await flushPromises()
   expect(p.states.desktop.draft).toEqual(['training'])
   expect(p.states.desktop.baseVersion).toBe(0)
@@ -185,7 +187,7 @@ it('面板默认当前布局，切换保留双草稿，保存只更新选中端�
   expect(screen().querySelector('[aria-pressed="true"]').textContent).toContain('手机端')
   const toggle = screen().querySelector('input[aria-label="显示我的养成计划"]')
   toggle.click(); await flushPromises()
-  click('电脑端'); await flushPromises()
+  screen().querySelector('.preferences-modes button[aria-pressed="false"]').click(); await flushPromises()
   screen().querySelector('input[aria-label="显示私人安排"]').click(); await flushPromises()
   click('手机端'); await flushPromises()
   expect(screen().querySelector('input[aria-label="显示我的养成计划"]').checked).toBe(false)
