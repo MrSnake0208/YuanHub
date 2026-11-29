@@ -7,14 +7,10 @@
   >
     <header class="tsf-sheet-head">
       <div>
-        <h2 id="reserve-sheet-title">最终战保留密探</h2>
+        <h2 id="reserve-sheet-title">{{ battleName }}出战</h2>
         <p class="tsf-sheet-sub">
-          <template v-if="rule.finalAllow">
-            {{ rule.note }}，已将 <strong>{{ rule.finalAllow.join('、') }}</strong> 属性置顶。
-          </template>
-          <template v-else>
-            {{ rule.note }}。
-          </template>
+          <template v-if="finalAllow.length">只允许{{ finalAllow.join('、') }}属性出战。 </template>
+          已选密探会留给本场出战，已通关的关卡用其余密探重排。
         </p>
       </div>
       <button
@@ -48,19 +44,19 @@
         </button>
       </label>
 
-      <div v-if="rule.finalAllow" class="tsf-filter-pills" role="group" aria-label="按属性筛选">
+      <div v-if="finalAllow.length" class="tsf-filter-pills" role="group" aria-label="按属性筛选">
         <button
           type="button"
           class="tsf-pill touch-target"
           :aria-pressed="attrFilter === 'all'"
           @click="attrFilter = 'all'"
-        >全部（{{ rule.finalAllow.join('/') }}优先）</button>
+        >全部（{{ finalAllow.join('/') }}优先）</button>
         <button
           type="button"
           class="tsf-pill touch-target"
           :aria-pressed="attrFilter === 'priority'"
           @click="attrFilter = 'priority'"
-        >仅看 {{ rule.finalAllow.join('·') }}（{{ priorityCount }}）</button>
+        >仅看 {{ finalAllow.join('·') }}（{{ priorityCount }}）</button>
         <button
           type="button"
           class="tsf-pill touch-target"
@@ -69,8 +65,8 @@
         >其他属性</button>
       </div>
 
-      <div v-if="draftAgents.length" class="tsf-selected-strip" aria-label="当前已保留">
-        <span class="tsf-selected-count">已留 {{ draftAgents.length }}</span>
+      <div v-if="draftAgents.length" class="tsf-selected-strip" aria-label="已选出战密探">
+        <span class="tsf-selected-count">已选 {{ draftAgents.length }}</span>
         <div class="tsf-selected-list">
           <button
             v-for="agent in draftAgents"
@@ -144,14 +140,14 @@
     <footer class="tsf-sheet-foot">
       <div class="tsf-preview-impact" aria-live="polite">
         <span class="tsf-impact-badge" :class="previewPlan.isFull ? 'is-ok' : 'is-gap'">
-          {{ previewPlan.isFull ? '仍可排满' : `会缺 ${previewPlan.missingTotal} 席` }}
+          {{ !previewPlan.totalSeats ? '当前无需镇守' : previewPlan.isFull ? '已通关关卡可排满' : `镇守会缺 ${previewPlan.missingTotal} 席` }}
         </span>
-        <span class="tsf-impact-num">{{ previewPlan.filledTotal }} / {{ previewPlan.totalSeats }}</span>
+        <span v-if="previewPlan.totalSeats" class="tsf-impact-num">{{ previewPlan.filledTotal }} / {{ previewPlan.totalSeats }}</span>
       </div>
       <div class="tsf-sheet-actions">
         <button type="button" class="tsf-btn-ghost" @click="requestClose()">取消</button>
         <button type="button" class="tsf-btn-primary" @click="confirm">
-          确定保留（{{ draftIds.length }} 人）
+          确定出战（{{ draftIds.length }} 人）
         </button>
       </div>
     </footer>
@@ -169,29 +165,35 @@ import TaishanSheet from './TaishanSheet.vue'
 const props = defineProps({
   rule: { type: Object, required: true },
   box: { type: Array, required: true },
-  reservedIds: { type: Array, required: true },
+  battleName: { type: String, required: true },
+  clearedStages: { type: Number, required: true },
+  actualGarrison: { type: Object, required: true },
+  lineupIds: { type: Array, required: true },
 })
 const emit = defineEmits(['close', 'apply'])
 const query = ref('')
 const attrFilter = ref('all')
-const draftSet = ref(new Set(props.reservedIds))
+const draftSet = ref(new Set(props.lineupIds))
 const draftIds = computed(() => [...draftSet.value])
-const dirty = computed(() => draftSet.value.size !== props.reservedIds.length ||
-  props.reservedIds.some(id => !draftSet.value.has(id)))
+const dirty = computed(() => draftSet.value.size !== props.lineupIds.length ||
+  props.lineupIds.some(id => !draftSet.value.has(id)))
 const draftAgents = computed(() => {
   const byId = new Map(props.box.map(agent => [agent.id, agent]))
   return draftIds.value.map(id => byId.get(id)).filter(Boolean)
 })
 
-const isFinalAllowed = agent => canJoinFinal(props.rule, agent)
+const finalAllow = computed(() => props.clearedStages === props.rule.stages.length ? props.rule.finalAllow ?? [] : [])
+const isFinalAllowed = agent => finalAllow.value.length > 0 && canJoinFinal(props.rule, agent)
 const priorityCount = computed(() => props.box.filter(isFinalAllowed).length)
-const previewPlan = computed(() => solveGarrison(props.rule, props.box, draftIds.value, { includeSuggestions: false }))
+const previewPlan = computed(() => solveGarrison(props.rule, props.box, draftIds.value, {
+  clearedStages: props.clearedStages, actualGarrison: props.actualGarrison, includeSuggestions: false,
+}))
 const sections = computed(() => {
   const list = props.box
     .filter(agent => matchesOperatorSearch(agent, query.value))
     .sort((a, b) => Number(draftSet.value.has(b.id)) - Number(draftSet.value.has(a.id)) ||
       (b.level ?? 0) - (a.level ?? 0) || (b.attack ?? 0) - (a.attack ?? 0))
-  if (!props.rule.finalAllow) return list.length ? [{ key: 'all', title: '', items: list }] : []
+  if (!finalAllow.value.length) return list.length ? [{ key: 'all', title: '', items: list }] : []
   const priority = list.filter(isFinalAllowed)
   const other = list.filter(agent => !isFinalAllowed(agent))
   if (attrFilter.value !== 'all') {
@@ -199,7 +201,7 @@ const sections = computed(() => {
     return items.length ? [{ key: attrFilter.value, title: '', items }] : []
   }
   return [
-    { key: 'priority', title: `最终战可出战 · ${props.rule.finalAllow.join(' / ')}属性`, items: priority },
+    { key: 'priority', title: `最终战可出战 · ${finalAllow.value.join(' / ')}属性`, items: priority },
     { key: 'other', title: '其他属性（通常用于镇守）', items: other },
   ].filter(section => section.items.length)
 })

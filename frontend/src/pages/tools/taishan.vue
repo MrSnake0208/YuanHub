@@ -17,26 +17,35 @@
             <Info :size="14" aria-hidden="true" />
             本功能正在开发中，可能存在错误，一切以实际体验为准
           </p>
-          <p v-if="ruleList.length === 1" class="tsf-rule-label">
-            {{ currentRule.name }} · {{ currentRule.period }}
-          </p>
-          <div
-            v-else-if="viewState === 'ready' || viewState === 'empty'"
-            class="tsf-rule-switch"
-            role="group"
-            aria-label="选择泰山府规则"
-          >
-            <button
-              v-for="r in ruleList"
-              :key="r.id"
-              type="button"
-              class="tsf-rule-btn touch-target"
-              :aria-pressed="currentRule.id === r.id"
-              @click="switchRule(r.id)"
+          <div class="tsf-rule-context">
+            <p v-if="ruleList.length === 1" class="tsf-rule-label">
+              {{ currentRule.name }} · {{ currentRule.period }}
+            </p>
+            <div
+              v-else-if="viewState === 'ready' || viewState === 'empty'"
+              class="tsf-rule-switch"
+              role="group"
+              aria-label="选择泰山府规则"
             >
-              <strong>{{ r.name }}</strong>
-              <small>{{ r.period }}</small>
-            </button>
+              <button
+                v-for="r in ruleList"
+                :key="r.id"
+                type="button"
+                class="tsf-rule-btn touch-target"
+                :aria-pressed="currentRule.id === r.id"
+                @click="switchRule(r.id)"
+              >
+                <strong>{{ r.name }}</strong>
+                <small>{{ r.period }}</small>
+              </button>
+            </div>
+            <select
+              v-if="viewState === 'ready'" class="tsf-progress-select" aria-label="已通关关卡"
+              :value="clearedStages" @change="changeProgress"
+            >
+              <option :value="0">尚未通关</option>
+              <option v-for="n in currentRule.stages.length" :key="n" :value="n">已通关第 {{ n }} 关</option>
+            </select>
           </div>
 
           <section v-if="viewState === 'ready'" class="tsf-overview" aria-labelledby="tsf-verdict-heading">
@@ -49,11 +58,14 @@
                   >
                     <Check v-if="plan.isFull" :size="14" :stroke-width="3" aria-hidden="true" />
                     <AlertCircle v-else :size="14" aria-hidden="true" />
-                    {{ plan.isFull ? '已排满' : `差 ${plan.missingTotal} 席` }}
+                    {{ !plan.totalSeats ? '无需镇守' : plan.isFull ? '已排满' : `差 ${plan.missingTotal} 席` }}
                   </span>
-                  <h2 id="tsf-verdict-heading" class="tsf-verdict-count">
-                    <strong>{{ plan.filledTotal }}</strong>
-                    <span>/ {{ plan.totalSeats }} 席</span>
+                  <h2 id="tsf-verdict-heading" :class="plan.totalSeats ? 'tsf-verdict-count' : 'sr-only'">
+                    <template v-if="plan.totalSeats">
+                      <strong>{{ plan.filledTotal }}</strong>
+                      <span>/ {{ plan.totalSeats }} 席</span>
+                    </template>
+                    <template v-else>当前无需镇守</template>
                   </h2>
                 </div>
 
@@ -62,30 +74,33 @@
                     <span class="tsf-gap-summary">{{ gapStagesSummary }}</span>
                     <span class="tsf-dot" aria-hidden="true">·</span>
                   </template>
-                  <span>{{ currentRule.note }}</span>
+                  <span>{{ isFinalBattle ? currentRule.note : `下一场是${battleName}，只排已通关的关卡` }}</span>
                   <template v-if="currentRule.pending">
                     <span class="tsf-dot" aria-hidden="true">·</span>
                     <span class="tsf-pending-note">{{ currentRule.pending }}</span>
                   </template>
                 </p>
+                <p v-if="finalPreview" class="tsf-verdict-sub">
+                  最终战预计 {{ finalPreview.filledTotal }}/{{ finalPreview.totalSeats }} 席
+                  {{ finalPreview.isFull ? '，可排满' : `，差 ${finalPreview.missingTotal} 席` }}
+                </p>
               </div>
 
-              <!-- 两个常驻轻入口：最终战保留 + 面板校准（不占表单大空间，状态一眼可见） -->
               <div class="tsf-quick-entries">
                 <button
                   type="button"
                   class="tsf-entry-btn"
-                  @click="openReserveSheet"
+                  @click="lineupSheetOpen = true"
                 >
                   <span class="tsf-entry-visual">
-                    <span v-if="reservedAgents.length" class="tsf-avatar-stack" aria-hidden="true">
-                      <TaishanAvatar v-for="ag in reservedAgents.slice(0, 3)" :key="ag.id" :agent="ag" :size="22" />
+                    <span v-if="lineupAgents.length" class="tsf-avatar-stack" aria-hidden="true">
+                      <TaishanAvatar v-for="ag in lineupAgents.slice(0, 3)" :key="ag.id" :agent="ag" :size="22" />
                     </span>
                     <Shield v-else :size="16" aria-hidden="true" />
                   </span>
                   <span class="tsf-entry-copy">
-                    <strong>最终战保留</strong>
-                    <small>{{ reservedAgents.length ? `已留 ${reservedAgents.length} 人` : '暂未保留' }}</small>
+                    <strong>{{ battleName }}出战</strong>
+                    <small>{{ lineupAgents.length ? `已选 ${lineupAgents.length} 人` : '选择出战密探' }}</small>
                   </span>
                   <ChevronRight :size="15" class="tsf-entry-arrow" aria-hidden="true" />
                 </button>
@@ -130,24 +145,29 @@
                   'is-active': activeStageIdx === st.idx && !showAllMobile && !onlyGaps,
                   'is-focused-desktop': focusedStageIdx === st.idx,
                   'is-gap': st.missing > 0,
-                  'is-full': st.missing === 0,
+                  'is-full': !st.locked && st.missing === 0,
+                  'is-locked': st.locked,
                 }"
                 :aria-pressed="isPhone ? activeStageIdx === st.idx && !showAllMobile && !onlyGaps : focusedStageIdx === st.idx"
                 @click="onSelectStage(st.idx)"
               >
                 <span class="tsf-stage-cell-top">
                   <strong>{{ st.name }}</strong>
-                  <span v-if="st.missing === 0" class="tsf-cell-tick" aria-label="已排满">
+                  <Lock v-if="st.locked" :size="13" class="tsf-cell-lock" aria-hidden="true" />
+                  <span v-else-if="st.missing === 0" class="tsf-cell-tick" aria-label="已排满">
                     <Check :size="12" :stroke-width="3" aria-hidden="true" />
                   </span>
                   <span v-else class="tsf-cell-gap-dot"><span class="tsf-cell-gap-prefix">缺</span>{{ st.missing }}</span>
                 </span>
                 <span class="tsf-stage-cell-mid">
-                  <b class="tsf-cell-num">{{ st.filled }}/{{ st.total }}</b>
-                  <small v-if="st.minLevel">Lv{{ st.minLevel }}+</small>
+                  <span v-if="st.locked" class="tsf-cell-locked-label">未通关</span>
+                  <template v-else>
+                    <b class="tsf-cell-num">{{ st.filled }}/{{ st.total }}</b>
+                    <small v-if="st.minLevel">Lv{{ st.minLevel }}+</small>
+                  </template>
                 </span>
                 <span class="tsf-cell-bar" aria-hidden="true">
-                  <span :style="{ width: `${Math.round((st.filled / st.total) * 100)}%` }"></span>
+                  <span v-if="!st.locked" :style="{ width: `${Math.round((st.filled / st.total) * 100)}%` }"></span>
                 </span>
               </button>
             </div>
@@ -203,12 +223,6 @@
                         @click="openPanelSheet(item.agent.id)"
                       >填数值</button>
                       <button
-                        v-else-if="item.kind === 'reserved-conflict'"
-                        type="button"
-                        class="tsf-mini-btn touch-target"
-                        @click="openReserveSheet"
-                      >调保留</button>
-                      <button
                         v-else
                         type="button"
                         class="tsf-mini-btn touch-target"
@@ -229,9 +243,30 @@
               </div>
             </div>
 
-            <p v-else class="tsf-full-foot">
-              当前保留阵容下已全部排满；点击任意密探可微调攻击/生命，或将其调入最终战保留。
+            <p v-else-if="!plan.totalSeats" class="tsf-full-foot">
+              打完第 1 关后，再配置第一关的镇守。
             </p>
+
+            <div v-if="plan.totalSeats" class="tsf-garrison-record">
+              <div v-if="garrisonChanges.length" class="tsf-garrison-changes">
+                <h3>换人清单</h3>
+                <ul>
+                  <li v-for="change in garrisonChanges" :key="change.key">
+                    <strong>{{ change.stageName }} · {{ change.title }}</strong>
+                    <span v-if="change.removed.length">换下 {{ changeNames(change.removed) }}</span>
+                    <span v-if="change.removed.length && change.added.length" aria-hidden="true"> → </span>
+                    <span v-if="change.added.length">
+                      {{ change.removed.length ? '换上' : '补入' }} {{ changeNames(change.added) }}
+                    </span>
+                  </li>
+                </ul>
+              </div>
+              <button
+                type="button" class="tsf-btn-ghost"
+                :disabled="hasRecordedGarrison && !garrisonChanges.length"
+                @click="recordGarrison"
+              >{{ hasRecordedGarrison && !garrisonChanges.length ? '已记录实际镇守' : '我已按此镇守' }}</button>
+            </div>
           </section>
         </aside>
 
@@ -334,7 +369,7 @@
             <div class="tsf-roster-heading">
               <h2 id="tsf-roster-heading">镇守名单</h2>
               <small class="tsf-desktop-only">
-                {{ onlyGaps ? `仅显示有空缺的关卡` : `共 ${plan.stages.length} 关 · ${plan.totalSeats} 个位置` }}
+                {{ onlyGaps ? '仅显示有空缺的关卡' : `已通关 ${clearedStages}/${plan.stages.length} 关 · ${plan.totalSeats} 席` }}
               </small>
               <small class="tsf-mobile-only">
                 {{ onlyGaps ? '仅显示空缺' : showAllMobile ? `已展开全部 ${plan.stages.length} 关` : `正在查看 ${plan.stages[activeStageIdx]?.name}` }}
@@ -370,6 +405,7 @@
               :class="{
                 'is-mobile-hidden': !showAllMobile && !onlyGaps && st.idx !== activeStageIdx,
                 'is-highlighted': focusedStageIdx === st.idx,
+                'is-locked': st.locked,
               }"
             >
               <header class="tsf-stage-head">
@@ -378,13 +414,20 @@
                   <span v-if="st.minLevel" class="tsf-req-pill">Lv≥{{ st.minLevel }}</span>
                   <span v-else class="tsf-req-pill">每席条件须同时满足</span>
                 </div>
-                <span class="tsf-stage-tally" :class="st.missing === 0 ? 'is-full' : 'is-gap'">
+                <span v-if="st.locked" class="tsf-stage-tally is-locked">通关后再镇守</span>
+                <span v-else class="tsf-stage-tally" :class="st.missing === 0 ? 'is-full' : 'is-gap'">
                   {{ st.missing === 0 ? `${st.filled}/${st.total} 已满` : `${st.filled}/${st.total} · 缺 ${st.missing}` }}
                 </span>
               </header>
 
               <!-- 角之分野（每条件 2 人：5 条条件轨 × 双列密探小格） -->
-              <div v-if="currentRule.perCondition > 1" class="tsf-cond-list">
+              <ul v-if="st.locked" class="tsf-locked-conditions">
+                <li v-for="cond in st.conditions" :key="cond.key">
+                  <img v-for="icon in cond.chips[0]?.icons" :key="icon" class="tsf-prof-icon" :src="icon" alt="" width="15" height="15">
+                  {{ cond.title }}
+                </li>
+              </ul>
+              <div v-else-if="currentRule.perCondition > 1" class="tsf-cond-list">
                 <div
                   v-for="cond in visibleConditions(st)"
                   :key="cond.key"
@@ -409,7 +452,7 @@
                         type="button"
                         class="tsf-seat" :id="`seat-${seat.key}`"
                         :class="{ 'is-manual': seat.agent.isManual, 'is-flash': highlightedSeatKey === seat.key }"
-                        :aria-label="`${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}，校准面板或调整保留`"
+                        :aria-label="`${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}，校准面板或加入下一场出战名单`"
                         @click="openPanelSheet(seat.agent.id)"
                       >
                         <TaishanAvatar class="tsf-seat-av" :agent="seat.agent" :size="36" lazy />
@@ -438,9 +481,6 @@
                           <small class="tsf-seat-verify is-gap-hint">
                             <template v-if="seat.suggestion?.kind === 'missing-panel'">
                               补填 {{ seat.suggestion.agent.name }} 面板
-                            </template>
-                            <template v-else-if="seat.suggestion?.kind === 'reserved-conflict'">
-                              可调出 {{ seat.suggestion.agent.name }}
                             </template>
                             <template v-else-if="seat.suggestion?.agent">
                               推 {{ seat.suggestion.agent.name }}
@@ -544,19 +584,23 @@
           </nav>
 
           <p class="tsf-roster-footnote">
-            同一密探仅镇守一个席位。点密探可校准面板或调整最终战保留。
+            同一密探仅镇守一个席位。点密探可校准面板或加入下一场出战名单。
           </p>
         </section>
       </div>
     </main>
 
     <ReserveSheet
-      v-if="reserveSheetOpen && viewState === 'ready'"
+      v-if="lineupSheetOpen && viewState === 'ready'"
+      :key="battleKey"
       :rule="currentRule"
       :box="effectiveBox"
-      :reserved-ids="activeReservedIds"
-      @close="reserveSheetOpen = false"
-      @apply="applyReserved"
+      :battle-name="battleName"
+      :cleared-stages="clearedStages"
+      :actual-garrison="actualGarrison"
+      :lineup-ids="activeLineupIds"
+      @close="lineupSheetOpen = false"
+      @apply="applyLineup"
     />
 
     <!-- 弹层 2：面板数值校准 -->
@@ -564,13 +608,14 @@
       v-if="panelSheetOpen && viewState === 'ready'"
       :box="effectiveBox"
       :initial-agent-id="panelEditAgentId"
-      :reserved-ids="activeReservedIds"
+      :lineup-ids="activeLineupIds"
+      :battle-name="battleName"
       :assigned-map="plan.assignedMap"
       @close="closePanelSheet"
       @save="savePanelOverride"
       @reset="resetPanelOverride"
       @reset-all="resetAllPanelOverrides"
-      @toggle-reserve="toggleSingleReserve"
+      @toggle-lineup="toggleLineupAgent"
     />
   </div>
 </template>
@@ -579,7 +624,7 @@
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
   AlertCircle, AlertTriangle, ArrowRight, BookUser, Check, ChevronDown,
-  ChevronLeft, ChevronRight, ChevronUp, Info, RefreshCw, Shield, SlidersHorizontal, Sparkles,
+  ChevronLeft, ChevronRight, ChevronUp, Info, Lock, RefreshCw, Shield, SlidersHorizontal, Sparkles,
 } from '@lucide/vue'
 import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
@@ -612,7 +657,9 @@ const accountError = ref('')
 const storageKey = computed(() => owner.value && accountId.value
   ? 'yh_taishan:v1:' + battleStorageScope(owner.value, accountId.value) : '')
 const rawBox = shallowRef([])
-const reservedIds = shallowRef([])
+const savedProgress = ref(null)
+const battleLineups = shallowRef({})
+const recordedGarrisons = shallowRef({})
 const panelOverrides = shallowRef({})
 const boxState = ref('loading')
 const viewState = computed(() => {
@@ -624,13 +671,42 @@ const viewState = computed(() => {
 
 const ruleList = Object.values(TAISHAN_RULES).filter(rule => rule.enabled)
 const currentRule = shallowRef(ruleList[0])
+const clearedStages = computed(() => Math.min(savedProgress.value ?? currentRule.value.stages.length, currentRule.value.stages.length))
+const isFinalBattle = computed(() => clearedStages.value === currentRule.value.stages.length)
+const battleKey = computed(() => isFinalBattle.value ? 'final' : String(clearedStages.value + 1))
+const battleName = computed(() => isFinalBattle.value ? '最终战' : `第 ${battleKey.value} 关`)
+const actualGarrison = computed(() => recordedGarrisons.value[currentRule.value.id] ?? {})
 const effectiveBox = computed(() => applyPanelOverrides(rawBox.value, panelOverrides.value))
-const reservedAgents = computed(() => {
-  const byId = new Map(rawBox.value.map(agent => [agent.id, agent]))
-  return reservedIds.value.map(id => byId.get(id)).filter(Boolean)
+const agentsById = computed(() => new Map(rawBox.value.map(agent => [agent.id, agent])))
+const lineupIds = computed(() => battleLineups.value[battleKey.value] ?? [])
+const lineupAgents = computed(() => lineupIds.value.map(id => agentsById.value.get(id)).filter(Boolean))
+const activeLineupIds = computed(() => lineupAgents.value.map(agent => agent.id))
+const plan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
+  clearedStages: clearedStages.value, actualGarrison: actualGarrison.value,
+}))
+const finalPreview = computed(() => {
+  const finalIds = battleLineups.value.final
+  if (isFinalBattle.value || !finalIds?.some(id => agentsById.value.has(id))) return null
+  return solveGarrison(currentRule.value, effectiveBox.value, finalIds, { includeSuggestions: false })
 })
-const activeReservedIds = computed(() => reservedAgents.value.map(agent => agent.id))
-const plan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeReservedIds.value))
+const clearedConditions = computed(() => plan.value.stages.filter(stage => !stage.locked)
+  .flatMap(stage => stage.conditions.map(condition => ({
+    key: condition.key,
+    stageName: stage.name,
+    title: condition.title,
+    ids: condition.seats.flatMap(seat => seat.agent ? [seat.agent.id] : []),
+  }))))
+const hasRecordedGarrison = computed(() => Object.keys(actualGarrison.value).length > 0)
+const garrisonChanges = computed(() => {
+  if (!hasRecordedGarrison.value) return []
+  return clearedConditions.value.flatMap(condition => {
+    const previous = actualGarrison.value[condition.key] ?? []
+    const removed = previous.filter(id => !condition.ids.includes(id))
+    const added = condition.ids.filter(id => !previous.includes(id))
+    return removed.length || added.length ? [{ ...condition, removed, added }] : []
+  })
+})
+const changeNames = ids => ids.map(id => agentsById.value.get(id)?.name ?? id).join('、')
 const missingPanelCount = computed(() => effectiveBox.value.filter(agent => agent.needsPanel).length)
 const manualOverrideCount = computed(() => effectiveBox.value.filter(agent => agent.isManual).length)
 const gapStagesSummary = computed(() => plan.value.stages
@@ -643,7 +719,7 @@ const showAllMobile = ref(false)
 const onlyGaps = ref(false)
 const adviceOpen = ref(true)
 const showAllAdvice = ref(false)
-const reserveSheetOpen = ref(false)
+const lineupSheetOpen = ref(false)
 const panelSheetOpen = ref(false)
 const panelEditAgentId = ref(null)
 const notice = ref('')
@@ -692,14 +768,23 @@ async function loadAccounts() {
 }
 
 function readPreferences(key) {
-  reservedIds.value = []
+  savedProgress.value = null
+  battleLineups.value = {}
+  recordedGarrisons.value = {}
   panelOverrides.value = {}
   if (!key) return
   try {
     const saved = JSON.parse(localStorage.getItem(key) || '{}')
-    if (Array.isArray(saved?.reservedIds)) {
-      reservedIds.value = [...new Set(saved.reservedIds.filter(id => typeof id === 'string'))]
+    if (Number.isSafeInteger(saved?.clearedStages) && saved.clearedStages >= 0) {
+      savedProgress.value = saved.clearedStages
     }
+    battleLineups.value = readIdLists(saved?.battleLineups, battle => battle === 'final' || /^[1-9]\d*$/.test(battle))
+    if (!Object.hasOwn(battleLineups.value, 'final') && Array.isArray(saved?.reservedIds)) {
+      battleLineups.value.final = uniqueIds(saved.reservedIds)
+    }
+    recordedGarrisons.value = Object.fromEntries(Object.keys(TAISHAN_RULES).map(id => [
+      id, readIdLists(saved?.actualGarrison?.[id], condition => /^\d+-\d+$/.test(condition)),
+    ]))
     if (saved?.panelOverrides && typeof saved.panelOverrides === 'object' && !Array.isArray(saved.panelOverrides)) {
       panelOverrides.value = saved.panelOverrides
     }
@@ -708,11 +793,24 @@ function readPreferences(key) {
   }
 }
 
+function uniqueIds(values) {
+  return [...new Set(values.filter(id => typeof id === 'string' && id))]
+}
+
+function readIdLists(value, validKey) {
+  return Object.fromEntries(Object.entries(value ?? {})
+    .filter(([key, ids]) => validKey(key) && Array.isArray(ids))
+    .map(([key, ids]) => [key, uniqueIds(ids)]))
+}
+
 function savePreferences() {
   if (!storageKey.value) return
   try {
     localStorage.setItem(storageKey.value, JSON.stringify({
-      reservedIds: reservedIds.value, panelOverrides: panelOverrides.value,
+      clearedStages: savedProgress.value ?? clearedStages.value,
+      battleLineups: battleLineups.value,
+      actualGarrison: recordedGarrisons.value,
+      panelOverrides: panelOverrides.value,
     }))
   } catch {
     void dialog.alert({ title: '浏览器存储不可用', message: '修改已用于当前排布。刷新或离开页面后需要重新设置。' })
@@ -783,7 +881,7 @@ useAccountListUpdates(rows => {
 })
 watch([storageKey, game], ([key], previous) => {
   if (key !== previous?.[0]) readPreferences(key)
-  reserveSheetOpen.value = false
+  lineupSheetOpen.value = false
   closePanelSheet()
   notice.value = ''
   showAllMobile.value = false
@@ -815,7 +913,14 @@ function resetStageView() {
 }
 
 function selectFirstGap() {
-  activeStageIdx.value = plan.value.stages.find(stage => stage.missing)?.idx ?? 0
+  activeStageIdx.value = plan.value.stages.find(stage => stage.missing)?.idx ?? (isFinalBattle.value ? 0 : clearedStages.value)
+}
+
+function changeProgress(event) {
+  savedProgress.value = Number(event.target.value)
+  resetStageView()
+  selectFirstGap()
+  savePreferences()
 }
 
 function switchRule(id) {
@@ -859,8 +964,7 @@ function locateSeat(stageIdx, seatKey) {
 
 function onClickEmptySeat(seat) {
   const suggestion = seat.suggestion
-  if (suggestion?.kind === 'reserved-conflict') openReserveSheet()
-  else if (suggestion?.kind === 'missing-panel') openPanelSheet(suggestion.agent.id)
+  if (suggestion?.kind === 'missing-panel') openPanelSheet(suggestion.agent.id)
   else {
     adviceOpen.value = true
     showAllAdvice.value = true
@@ -868,16 +972,25 @@ function onClickEmptySeat(seat) {
   }
 }
 
-function openReserveSheet() {
-  reserveSheetOpen.value = true
+function saveLineup(ids) {
+  battleLineups.value = { ...battleLineups.value, [battleKey.value]: ids }
+  savePreferences()
 }
 
-function applyReserved(nextIds) {
-  const available = new Set(rawBox.value.map(agent => agent.id))
-  reservedIds.value = [...reservedIds.value.filter(id => !available.has(id)), ...nextIds]
+function applyLineup(nextIds) {
+  saveLineup([...lineupIds.value.filter(id => !agentsById.value.has(id)), ...nextIds])
+  lineupSheetOpen.value = false
+  showNotice(`已更新${battleName.value}出战名单（${nextIds.length} 人） · ${planStatus()}`)
+}
+
+function recordGarrison() {
+  const recorded = Object.fromEntries(clearedConditions.value.map(({ key, ids }) => [key, ids]))
+  recordedGarrisons.value = {
+    ...recordedGarrisons.value,
+    [currentRule.value.id]: { ...actualGarrison.value, ...recorded },
+  }
   savePreferences()
-  reserveSheetOpen.value = false
-  showNotice(`已更新最终战保留（${nextIds.length} 人） · ${planStatus()}`)
+  showNotice('已记录当前实际镇守')
 }
 
 function openPanelSheet(agentId) {
@@ -892,6 +1005,7 @@ function closePanelSheet() {
 
 function planStatus() {
   const { filledTotal, totalSeats, missingTotal, isFull } = plan.value
+  if (!totalSeats) return '当前无需镇守'
   return isFull ? '镇守已排满' : `当前 ${filledTotal}/${totalSeats}，差 ${missingTotal} 席`
 }
 
@@ -921,12 +1035,11 @@ function resetAllPanelOverrides() {
   showNotice(`已恢复当前账号全部自动面板 · ${planStatus()}`)
 }
 
-function toggleSingleReserve(id) {
-  const alreadyReserved = reservedIds.value.includes(id)
-  reservedIds.value = alreadyReserved ? reservedIds.value.filter(item => item !== id) : [...reservedIds.value, id]
-  savePreferences()
+function toggleLineupAgent(id) {
+  const selected = lineupIds.value.includes(id)
+  saveLineup(selected ? lineupIds.value.filter(item => item !== id) : [...lineupIds.value, id])
   const agent = rawBox.value.find(item => item.id === id)
-  showNotice(`已将 ${agent.name} ${alreadyReserved ? '移出' : '加入'}最终战保留 · ${planStatus()}`)
+  showNotice(`已将 ${agent.name} ${selected ? '移出' : '加入'}${battleName.value}出战名单 · ${planStatus()}`)
 }
 </script>
 

@@ -35,7 +35,7 @@
   cursor: default;
 }
 
-:where(.tsf-content, .tsf-sheet) :is(a, button, input):focus-visible {
+:where(.tsf-content, .tsf-sheet) :is(a, button, input, select):focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: 2px;
 }
@@ -59,6 +59,25 @@
   color: var(--ink-60);
   font-size: var(--fs-secondary);
   line-height: 1.5;
+}
+
+.tsf-rule-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.tsf-progress-select {
+  min-height: var(--control-h);
+  max-width: 100%;
+  margin-inline-start: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 16px/1.3 var(--font-b);
 }
 
 .tsf-rule-switch {
@@ -199,7 +218,7 @@
   color: var(--ink-35);
 }
 
-/* 两个轻量快捷设置入口：最终战保留 + 面板校准 */
+/* 出战名单与面板校准入口 */
 .tsf-quick-entries {
   display: flex;
   flex-wrap: wrap;
@@ -320,6 +339,21 @@
 
 .tsf-stage-cell.is-gap {
   border-color: var(--tsf-gap-line);
+}
+
+.tsf-stage-cell.is-locked {
+  border-style: dashed;
+  background: var(--surface);
+}
+
+.tsf-stage-cell.is-locked strong,
+.tsf-cell-lock,
+.tsf-cell-locked-label {
+  color: var(--ink-60);
+}
+
+.tsf-cell-locked-label {
+  font: 600 var(--fs-badge)/1.3 var(--font-b);
 }
 
 .tsf-stage-cell.is-focused-desktop {
@@ -552,11 +586,6 @@
   font-family: var(--font-b);
 }
 
-.tsf-advice-action-text.is-reserved-conflict {
-  color: var(--tsf-info-text);
-  font-family: var(--font-b);
-}
-
 .tsf-advice-meta {
   display: flex;
   flex-wrap: wrap;
@@ -595,6 +624,44 @@
   border-top: 1px dashed var(--line);
   color: var(--ink-60);
   font: 400 12.5px/1.5 var(--font-b);
+}
+
+.tsf-garrison-record {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.tsf-garrison-changes {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tsf-garrison-changes h3 {
+  font: 700 var(--fs-secondary)/1.4 var(--font-b);
+}
+
+.tsf-garrison-changes ul {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-60);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+
+.tsf-garrison-changes li {
+  overflow-wrap: anywhere;
+}
+
+.tsf-garrison-changes li strong {
+  display: block;
+  color: var(--ink);
 }
 
 /* ===================== 二、镇守名单区 ===================== */
@@ -672,6 +739,33 @@
 
 .tsf-stage-card.is-highlighted {
   border-color: var(--tsf-strong);
+}
+
+.tsf-stage-card.is-locked {
+  align-self: start;
+  border-style: dashed;
+  background: var(--cream);
+}
+
+.tsf-stage-card.is-locked h3,
+.tsf-stage-tally.is-locked,
+.tsf-locked-conditions {
+  color: var(--ink-60);
+}
+
+.tsf-locked-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 0;
+  list-style: none;
+  font: 600 var(--fs-caption)/1.5 var(--font-b);
+}
+
+.tsf-locked-conditions li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .tsf-stage-head {
