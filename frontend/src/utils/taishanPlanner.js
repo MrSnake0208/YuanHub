@@ -1,0 +1,265 @@
+const numberFormat = new Intl.NumberFormat('zh-CN')
+const statFields = [['level', '等级'], ['attack', '攻击'], ['hp', '生命']]
+const profIcons = { 地: 'earth', 水: 'water', 火: 'fire', 风: 'wind', 阳: 'yang', 阴: 'yin', 混沌: 'chaos' }
+
+export const formatNum = value => value == null ? '—' : numberFormat.format(value)
+export const panelValue = value => Number.isSafeInteger(value) && value >= 0 ? value : null
+export const levelLabel = value => value == null ? '等级待补录' : `Lv${value}`
+export const canJoinFinal = (rule, agent) => rule.finalAllow?.some(attr => agent.prof.includes(attr)) ?? false
+
+export function conditionChips(slot) {
+  const chips = []
+  if (slot.attr) {
+    chips.push({
+      kind: 'attr',
+      text: `${slot.attr.join('/')}属性`,
+      icons: slot.attr.filter(attr => profIcons[attr]).map(attr => `${import.meta.env.BASE_URL}assets/prof-icons/${profIcons[attr]}.webp`),
+    })
+  }
+  if (slot.job) chips.push({ kind: 'job', text: slot.job.join('/') })
+  if (slot.level) chips.push({ kind: 'level', text: `Lv≥${slot.level}` })
+  if (slot.attack) chips.push({ kind: 'stat', text: `攻 ≥ ${formatNum(slot.attack)}` })
+  if (slot.hp) chips.push({ kind: 'stat', text: `血 ≥ ${formatNum(slot.hp)}` })
+  return chips
+}
+
+export function applyPanelOverrides(box, overrides) {
+  return box.map(agent => {
+    const patch = Object.hasOwn(overrides, agent.id) ? overrides[agent.id] : null
+    const manualAttack = panelValue(patch?.attack)
+    const manualHp = panelValue(patch?.hp)
+    const attack = manualAttack ?? agent.attack
+    const hp = manualHp ?? agent.hp
+    return {
+      ...agent, attack, hp, manualAttack, manualHp,
+      autoAttack: agent.attack, autoHp: agent.hp,
+      isManual: manualAttack != null || manualHp != null,
+      needsPanel: attack == null || hp == null,
+    }
+  })
+}
+
+// 单位容量的最小费用最大流。反向边允许每条增广路同时调整多个密探的位置。
+function minCostMatch(candidates, agentCount) {
+  const source = candidates.length + agentCount
+  const sink = source + 1
+  const graph = Array.from({ length: sink + 1 }, () => [])
+  function add(from, to, cost) {
+    const edge = { to, cost, remaining: 1, reverse: graph[to].length }
+    graph[to].push({ to: from, cost: -cost, remaining: 0, reverse: graph[from].length })
+    graph[from].push(edge)
+    return edge
+  }
+
+  const edges = candidates.map((options, seat) => {
+    add(source, seat, 0)
+    return options.map(option => ({
+      option, edge: add(seat, candidates.length + option.agentIndex, option.cost),
+    }))
+  })
+  for (let i = 0; i < agentCount; i += 1) add(candidates.length + i, sink, 0)
+
+  while (true) {
+    const distance = Array(graph.length).fill(Infinity)
+    const predecessor = Array(graph.length)
+    const queued = new Set([source])
+    const queue = [source]
+    distance[source] = 0
+    for (let head = 0; head < queue.length; head += 1) {
+      const node = queue[head]
+      queued.delete(node)
+      if (node === sink) continue
+      for (const edge of graph[node]) {
+        const next = distance[node] + edge.cost
+        if (!edge.remaining || edge.to === source || next >= distance[edge.to]) continue
+        distance[edge.to] = next
+        predecessor[edge.to] = [node, edge]
+        if (!queued.has(edge.to)) {
+          queued.add(edge.to)
+          queue.push(edge.to)
+        }
+      }
+    }
+    if (!predecessor[sink]) break
+    for (let node = sink; node !== source;) {
+      const [previous, edge] = predecessor[node]
+      edge.remaining = 0
+      graph[node][edge.reverse].remaining = 1
+      node = previous
+    }
+  }
+
+  return edges.map(options => options.find(({ edge }) => edge.remaining === 0)?.option)
+}
+
+function verifyText(agent, requirement) {
+  const stats = []
+  if (requirement.attack) stats.push(`攻 ${formatNum(agent.attack)}`)
+  if (requirement.hp) stats.push(`血 ${formatNum(agent.hp)}`)
+  if (!stats.length) stats.push([agent.prof.join('/'), agent.subProf.join('/')].filter(Boolean).join('·'))
+  return [levelLabel(agent.level), ...stats].filter(Boolean).join(' · ')
+}
+
+function primaryStat(agent, requirement) {
+  if (requirement.attack) return `攻 ${formatNum(agent.attack)}`
+  if (requirement.hp) return `血 ${formatNum(agent.hp)}`
+  return levelLabel(agent.level)
+}
+
+function getDeficits(agent, requirement) {
+  if (requirement.attr && !requirement.attr.some(attr => agent.prof.includes(attr))) return null
+  if (requirement.job && !requirement.job.some(job => agent.subProf.includes(job))) return null
+  return statFields.flatMap(([field, label]) => {
+    const target = requirement[field]
+    const current = agent[field]
+    return target && (current == null || current < target) ? [{ field, label, current, target }] : []
+  })
+}
+
+function surplusCost(agent, requirement) {
+  const relative = (value, threshold) => Math.round(10000 * value / (value + threshold))
+  const excess = statFields.reduce((sum, [field]) => {
+    const target = requirement[field]
+    return target ? sum + relative(agent[field] - target, target) : sum
+  }, 0)
+  // 同样贴近门槛时，仍优先留下整体练度较高的密探。
+  const strength = relative(agent.level ?? 0, 100) +
+    relative(agent.attack ?? 0, 7500) + relative(agent.hp ?? 0, 30000)
+  return excess * 30001 + strength
+}
+
+function trainingCost(deficits, agent) {
+  // 将不同数值的差距换成可相加的整数费用；未读到的面板只需要玩家先核对。
+  const scales = { level: 60000, attack: 50, hp: 12 }
+  return deficits.reduce((cost, { field, current, target }) => {
+    if (current == null && field !== 'level') return cost + Math.max(1, 10 - Math.floor((agent.level ?? 0) / 12))
+    return cost + (target - (current ?? 0)) * scales[field]
+  }, 0)
+}
+
+function buildSuggestions(seats, candidates, current, box, reserved) {
+  const maximumTrainingCost = Math.max(0, ...candidates.flat().map(option => option.training))
+  const moveWeight = seats.length + 1
+  // 优先保住已填席位，再尽量少动保留名单，培养费用相同才比较换位数。
+  const reserveCost = maximumTrainingCost * seats.length + 1
+  const keepSeatCost = (reserveCost * seats.length + 1) * moveWeight
+  const future = minCostMatch(candidates.map((options, index) => options
+    .filter(option => !reserved.has(option.agent.id) || !option.deficits.length)
+    .map(option => ({
+      ...option,
+      cost: (reserved.has(option.agent.id) ? reserveCost : option.training) * moveWeight +
+        Number(current[index]?.agentIndex !== option.agentIndex) +
+        (current[index] ? 0 : keepSeatCost),
+    }))), box.length)
+  const currentSeatByAgent = new Map()
+  current.forEach((option, index) => {
+    if (option) currentSeatByAgent.set(option.agentIndex, index)
+  })
+
+  const result = []
+  seats.forEach((vacancy, index) => {
+    if (current[index]) return
+    if (!future[index]) {
+      result.push({
+        id: vacancy.key, vacancyKey: vacancy.key, seatKey: vacancy.key, stageIdx: vacancy.stageIdx,
+        stageName: vacancy.stageName, condTitle: vacancy.condTitle, kind: 'no-candidate',
+        actionText: '需要招募符合条件的密探',
+        gapDetail: '当前账号可用的同条件密探不足', cost: Infinity,
+      })
+      return
+    }
+
+    // 从当前空席沿换位链找到每项培养动作，并保留该动作实际对应的目标席。
+    for (let targetIndex = index; targetIndex != null;) {
+      const option = future[targetIndex]
+      const target = seats[targetIndex]
+      const isReserved = reserved.has(option.agent.id)
+      const needsPanel = option.deficits.some(gap => gap.current == null && gap.field !== 'level')
+      if (isReserved || option.deficits.length) {
+        const steps = option.deficits.map(({ field, label, current, target }) => {
+          if (current == null) return field === 'level' ? `需在名册补录等级 ≥ ${target}` : `待手填${label}面板`
+          return field === 'level' ? `Lv${current} → ${target}` : `${label} ${formatNum(current)} → ${formatNum(target)}`
+        })
+        const details = option.deficits.map(({ field, label, current, target }) => {
+          if (current == null) return field === 'level' ? '' : `需确认${label} ≥ ${formatNum(target)}`
+          return `差 ${formatNum(target - current)}${field === 'level' ? ' 级' : ''}`
+        })
+        result.push({
+          id: `${vacancy.key}-${option.agent.id}`, vacancyKey: vacancy.key, seatKey: target.key,
+          stageIdx: target.stageIdx, stageName: target.stageName, condTitle: target.condTitle,
+          agent: option.agent, kind: isReserved ? 'reserved-conflict' : needsPanel ? 'missing-panel' : 'upgrade',
+          actionText: isReserved ? '移出最终战保留' : steps.join(' · '),
+          gapDetail: [...details.filter(Boolean), ...(targetIndex !== index ? ['需重排镇守名单'] : [])].join('，'),
+          cost: isReserved ? reserveCost : option.training,
+        })
+      }
+      targetIndex = currentSeatByAgent.get(option.agentIndex)
+    }
+  })
+
+  const priority = { 'missing-panel': 0, upgrade: 1, 'reserved-conflict': 2, 'no-candidate': 3 }
+  return result.sort((a, b) => priority[a.kind] - priority[b.kind] || a.cost - b.cost)
+}
+
+export function solveGarrison(rule, box, reservedIds, { includeSuggestions = true } = {}) {
+  const reserved = new Set(reservedIds)
+  const seats = []
+  const stages = rule.stages.map((stage, stageIdx) => {
+    const conditions = stage.slots.map((slot, index) => {
+      const key = `${stageIdx}-${index}`
+      const chips = conditionChips(slot)
+      const title = chips.map(chip => chip.text).join(' · ')
+      const requirement = { ...slot, level: Math.max(stage.minLevel || 0, slot.level || 0) }
+      const positions = Array.from({ length: rule.perCondition }, (_, copy) => ({
+        key: `${key}-${copy}`, stageIdx, stageName: stage.name, condTitle: title, requirement,
+      }))
+      seats.push(...positions)
+      return { key, title, chips, seats: positions, total: positions.length }
+    })
+    return { ...stage, idx: stageIdx, conditions, total: stage.slots.length * rule.perCondition }
+  })
+
+  const candidates = seats.map(({ requirement }) => box.flatMap((agent, agentIndex) => {
+    const deficits = getDeficits(agent, requirement)
+    return deficits ? [{ agent, agentIndex, deficits, training: trainingCost(deficits, agent) }] : []
+  }))
+  const exact = candidates.map((options, index) => options
+    .filter(({ agent, deficits }) => !reserved.has(agent.id) && !deficits.length)
+    .map(option => ({
+      ...option,
+      cost: surplusCost(option.agent, seats[index].requirement),
+    })))
+  const finalPenalty = Math.max(0, ...exact.flat().map(option => option.cost)) * seats.length + 1
+  const assignment = minCostMatch(exact.map(options => options.map(option => ({
+    ...option, cost: option.cost + (canJoinFinal(rule, option.agent) ? finalPenalty : 0),
+  }))), box.length)
+
+  const assignedMap = new Map()
+  let filledTotal = 0
+  seats.forEach((seat, index) => {
+    const agent = assignment[index]?.agent
+    if (!agent) return
+    Object.assign(seat, {
+      filled: true, agent, verifyText: verifyText(agent, seat.requirement), primaryStat: primaryStat(agent, seat.requirement),
+    })
+    assignedMap.set(agent.id, seat)
+    filledTotal += 1
+  })
+  const missingTotal = seats.length - filledTotal
+  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(seats, candidates, assignment, box, reserved) : []
+  const firstSuggestion = new Map()
+  for (const item of suggestions) {
+    if (!firstSuggestion.has(item.vacancyKey)) firstSuggestion.set(item.vacancyKey, item)
+  }
+  for (const stage of stages) {
+    stage.filled = 0
+    for (const condition of stage.conditions) {
+      condition.filled = condition.seats.filter(seat => seat.filled).length
+      condition.missing = condition.total - condition.filled
+      stage.filled += condition.filled
+      for (const seat of condition.seats) seat.suggestion = firstSuggestion.get(seat.key)
+    }
+    stage.missing = stage.total - stage.filled
+  }
+  return { stages, totalSeats: seats.length, filledTotal, missingTotal, isFull: missingTotal === 0, assignedMap, suggestions }
+}

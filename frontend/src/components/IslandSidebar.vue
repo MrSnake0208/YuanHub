@@ -86,6 +86,7 @@
               <ShoppingCart :size="20" aria-hidden="true" /><span>广陵账房</span>
             </router-link>
             <router-link to="/stronghold" active-class="active"><Map :size="20" aria-hidden="true" /><span>据点速查</span></router-link>
+            <router-link to="/taishan" active-class="active"><Castle :size="20" aria-hidden="true" /><span>泰山府镇守</span></router-link>
             <router-link v-if="showBattleImages" to="/tools/battle-images" :class="{ active: $route.path === '/tools/battle-images' }" :aria-current="$route.path === '/tools/battle-images' ? 'page' : undefined">
               <Images :size="20" aria-hidden="true" /><span>配队与操作图</span>
             </router-link>
@@ -222,6 +223,7 @@
         <ShoppingCart :size="20" aria-hidden="true" /><span>广陵账房</span>
       </router-link>
       <router-link to="/stronghold" active-class="active"><Map :size="20" aria-hidden="true" /><span>据点速查</span></router-link>
+      <router-link to="/taishan" active-class="active"><Castle :size="20" aria-hidden="true" /><span>泰山府镇守</span></router-link>
       <router-link v-if="showBattleImages" to="/tools/battle-images" :class="{ active: $route.path === '/tools/battle-images' }" :aria-current="$route.path === '/tools/battle-images' ? 'page' : undefined">
         <Images :size="20" aria-hidden="true" /><span>配队与操作图</span>
       </router-link>
@@ -313,6 +315,7 @@ import {
   BookUser,
   CalendarDays,
   BookOpen,
+  Castle,
   ChevronDown,
   Download,
   Gem,
