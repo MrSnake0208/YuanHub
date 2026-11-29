@@ -90,7 +90,7 @@ class ActivityCalendarSubscriptionService(
 
     fun get(userId: String, accountId: String, eventId: String): CalendarSubscriptionResponse {
         val owner = account(userId, accountId)
-        return response(find(userId, accountId, eventId), sources(owner)[eventId])
+        return response(find(userId, accountId, eventId), source(owner, eventId))
     }
 
     fun subscribe(
@@ -103,7 +103,7 @@ class ActivityCalendarSubscriptionService(
         fence(owner)
         val current = repository.find(userId, owner.accountId, eventId)
         if (current?.version != request.expectedVersion || (current == null && !request.subscribed)) throw calendarConflict()
-        val item = sources(owner)[eventId]
+        val item = source(owner, eventId)
         if (request.subscribed &&
             (item == null || ended(item, clock.instant(), today()) || (current != null && current.game != item.game))
         ) {
@@ -135,7 +135,7 @@ class ActivityCalendarSubscriptionService(
         val current = find(userId, owner.accountId, eventId)
         if (current.version != request.expectedVersion) throw calendarConflict()
         if (!current.subscribed || current.game != owner.game) throw calendarInvalid("该订阅当前不可编辑")
-        val item = sources(owner)[eventId]
+        val item = source(owner, eventId)
         val next = if (current.manualCompleted == request.completed) {
             current
         } else {
@@ -153,7 +153,7 @@ class ActivityCalendarSubscriptionService(
             fence(owner)
             val current = find(userId, owner.accountId, eventId)
             if (current.version != request.expectedVersion) throw calendarConflict()
-            val item = sources(owner)[eventId]
+            val item = source(owner, eventId)
             if (!current.subscribed || item == null || current.game != item.game) throw calendarInvalid("该订阅当前不可编辑")
             val checklistOnly = request.progressMode == "checklist"
             if (request.progressMode != null && (
@@ -199,13 +199,13 @@ class ActivityCalendarSubscriptionService(
         )
     }
 
-    private fun sources(account: SubAccount): Map<String, ActivityCalendarItem> =
-        calendar.publicItems(account.game, null, null, null).items.associateBy { it.id }
+    private fun source(account: SubAccount, id: String): ActivityCalendarItem? =
+        calendar.subscribedItems(account.game, setOf(id)).items.find { it.id == id }
 
     private fun resolved(userId: String, account: SubAccount): List<CalendarSubscriptionResponse> {
         val records = repository.list(userId, account.accountId)
         if (records.isEmpty()) return emptyList()
-        val items = sources(account)
+        val items = calendar.subscribedItems(account.game, records.map { it.eventId }.toSet()).items.associateBy { it.id }
         return records.map { response(it, items[it.eventId]) }.sortedBy { it.eventId }
     }
 

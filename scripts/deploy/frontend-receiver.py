@@ -51,6 +51,25 @@ def install(site, version, commit, api_base, digest):
         stage.rename(site)
 
 
+def keep_open_tab_assets(current, site, releases):
+    # Older tabs request Vite's original hashed URLs until the user refreshes.
+    releases = releases.resolve()
+    previous = current.resolve()
+    if previous.parent != releases or not (previous / 'assets').is_dir():
+        return
+    for asset in (previous / 'assets').iterdir():
+        if not re.fullmatch(r'.+-[\w-]{8}\.(?:js|css|woff2?|json|md|svg|webp|png)', asset.name):
+            continue
+        source = asset.resolve()
+        target = site / 'assets' / asset.name
+        if (source.parent.name != 'assets' or source.parent.parent.parent != releases
+                or source.name != asset.name or not source.is_file() or target.exists()):
+            continue
+        if target.is_symlink():
+            target.unlink()
+        target.symlink_to(os.path.relpath(source, target.parent))
+
+
 def run():
     mode, directory, version, commit, api_base, *args = sys.argv[1:]
     root = Path(directory)
@@ -97,6 +116,7 @@ def run():
         # Keep the previous symlink for the existing rollback procedure.
         switch = Path(tempfile.mkdtemp(prefix='.switch.', dir=root))
         if current.is_symlink():
+            keep_open_tab_assets(current, site, releases)
             (switch / 'previous').symlink_to(os.readlink(current))
         (switch / 'current').symlink_to(site.relative_to(root))
         (switch / 'current').replace(current)

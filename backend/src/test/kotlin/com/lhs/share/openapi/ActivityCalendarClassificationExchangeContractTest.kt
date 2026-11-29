@@ -66,7 +66,7 @@ class ActivityCalendarClassificationExchangeContractTest {
         every { helper.requireUserId() } returns "editor"
         every { authorization.hasPermission(any(), any()) } returns true
         every { repository.list(null, null, null, emptySet(), null) } returns listOf(event)
-        every { recruitment.all() } returns emptyList()
+        every { recruitment.calendarPools(null, null, null, null) } returns emptyList()
         every { repository.findAll(any()) } answers { if (event.id in firstArg<Collection<String>>()) listOf(event) else emptyList() }
     }
 

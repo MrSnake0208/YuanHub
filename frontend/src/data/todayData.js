@@ -30,6 +30,14 @@ function inventoryRecordingEvidence(inventory) {
 }
 
 export function summarizeTodayInventory(inventory) {
+  if (inventory && typeof inventory === 'object' && 'inventory_kind_count' in inventory) {
+    const { inventory_kind_count: count, inventory_recorded: recorded, inventory_has_full_baseline: full } = inventory
+    if (!Number.isSafeInteger(count) || count < 0 || typeof full !== 'boolean' ||
+      (recorded != null && typeof recorded !== 'boolean') || ((full || count > 0) && recorded !== true)) {
+      throw new Error('库存摘要不完整，请重试')
+    }
+    return { inventoryKindCount: count, inventoryRecorded: recorded ?? null, inventoryHasFullBaseline: full }
+  }
   return {
     inventoryKindCount: Object.values(mergedEntries(inventory)).filter(function (entry) {
       return Number(entry && entry.count) > 0

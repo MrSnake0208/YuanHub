@@ -14,6 +14,7 @@ import com.lhs.share.hub.controller.inventory.response.InventoryExportEntryDto
 import com.lhs.share.hub.controller.inventory.response.InventoryExportRecordDto
 import com.lhs.share.hub.controller.inventory.response.InventoryExportResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryImportResult
+import com.lhs.share.hub.controller.inventory.response.InventoryItemSummaryResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryRecordListItemDto
 import com.lhs.share.hub.controller.inventory.response.InventoryRecordPageResponse
 import com.lhs.share.hub.repository.InventoryCurrentRepository
@@ -970,6 +971,15 @@ class InventoryService(
             currentRepository.findByUserIdAndAccountIdOrderByUpdatedAtDesc(userId, accountId)
         }
         return list.map { InventoryCurrentResponse.of(it) }
+    }
+
+    fun itemSummary(userId: String, accountId: String): InventoryItemSummaryResponse {
+        requireAccount(userId, accountId)
+        val stock = currentRepository.findByUserIdAndAccountIdAndEntityType(userId, accountId, "item")
+            ?: return InventoryItemSummaryResponse(0, false, false)
+        val full = stock.fullBaselineAt != null
+        val recorded = if (full || stock.entries.values.any { it.count >= 0 }) true else null
+        return InventoryItemSummaryResponse(stock.entries.values.count { it.count > 0 }, recorded, full)
     }
 
     /**

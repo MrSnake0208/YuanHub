@@ -30,6 +30,9 @@ class ActivityCalendarService(
     fun publicItems(game: String?, from: LocalDate?, to: LocalDate?, category: List<String>?): ActivityCalendarResponse =
         ActivityCalendarResponse(entries(game, from, to, category, true).map { it.item })
 
+    fun subscribedItems(game: String, ids: Set<String>): ActivityCalendarResponse =
+        ActivityCalendarResponse(entries(game, null, null, null, true, ids).map { it.item })
+
     fun adminItems(
         game: String?,
         from: LocalDate?,
@@ -50,18 +53,24 @@ class ActivityCalendarService(
         to: LocalDate?,
         category: List<String>?,
         enabled: Boolean?,
+        ids: Set<String>? = null,
     ): List<ActivityCalendarAdminItem> {
         game?.let(::requireGame)
         if (from != null && to != null && from > to) throw calendarInvalid("from不能晚于to")
         val categories = category.orEmpty().flatMap { it.split(',') }.map { value ->
             ActivityCalendarCategory.entries.find { it.name == value.trim() } ?: throw calendarInvalid("不支持的活动类别")
         }.toSet()
-        val manual = repository.list(game, from, to, categories, enabled).map(::adminItem)
-        val pools = if (categories.isEmpty() || ActivityCalendarCategory.RECRUITMENT in categories) {
-            recruitment.all().mapNotNull { pool ->
+        val manual = if (ids == null) {
+            repository.list(game, from, to, categories, enabled)
+        } else {
+            repository.findAll(ids.filterNot { it.startsWith("recruitment:") }).filter { it.enabled && it.game == game }
+        }.map(::adminItem)
+        val pools = if (enabled != false && (categories.isEmpty() || ActivityCalendarCategory.RECRUITMENT in categories)) {
+            val poolIds = ids?.filter { it.startsWith("recruitment:") }?.map { it.removePrefix("recruitment:") }
+            recruitment.calendarPools(game, from, to, poolIds).mapNotNull { pool ->
                 val start = pool.startDate ?: return@mapNotNull null
                 val end = pool.endDate ?: return@mapNotNull null
-                if (pool.hidden || !pool.enabled || start > end || enabled == false || (game != null && pool.game != game) ||
+                if (pool.hidden || !pool.enabled || start > end || (game != null && pool.game != game) ||
                     (from != null && end < from) || (to != null && start > to)
                 ) {
                     return@mapNotNull null

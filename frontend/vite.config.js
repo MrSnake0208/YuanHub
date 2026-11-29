@@ -107,12 +107,26 @@ export function buildDevServerConfig(mode, env = {}) {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const buildInfo = collectBuildInfo()
+  const startupAssets = new Set()
 
   return {
     plugins: [
       vue(),
       {
         name: 'yuanhub-build-info',
+        writeBundle(_, bundle) {
+          startupAssets.clear()
+          function includeChunk(name) {
+            const chunk = bundle[name]
+            if (chunk?.type !== 'chunk' || startupAssets.has(name)) return
+            startupAssets.add(name)
+            for (const css of chunk.viteMetadata.importedCss) startupAssets.add(css)
+            chunk.imports.forEach(includeChunk)
+          }
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type === 'chunk' && chunk.isEntry) includeChunk(chunk.fileName)
+          }
+        },
         generateBundle() {
           this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify(buildInfo) })
         }
@@ -164,12 +178,27 @@ export default defineConfig(({ mode }) => {
             }
           ]
         },
-        // 只预缓存带内容 hash 的 JS / CSS，不缓存 index.html。
+        // 只预缓存入口及其静态依赖的 JS / CSS，不缓存 index.html。
         // HTML 导航始终走网络，避免旧 worker 把旧 index.html 再次送回浏览器造成版本回退。
         // 业务 API、账户数据、OCR 模型和大批静态资料图仍不进入 Workbox 缓存。
         workbox: {
-          globPatterns: ['**/*.{js,css}'],
-          globIgnores: ['yuanstar-embed/**'],
+          globPatterns: ['assets/*.{js,css}'],
+          manifestTransforms: [entries => ({
+            manifest: entries.filter(entry => startupAssets.has(entry.url)),
+            warnings: []
+          })],
+          runtimeCaching: [{
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[^/]+-[\w-]{8}\.(js|css)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'yuanhub-page-assets',
+              expiration: { maxEntries: 300, purgeOnQuotaError: true },
+              plugins: [{
+                cacheWillUpdate: async ({ response }) => response.status === 200 &&
+                  /javascript|text\/css/i.test(response.headers.get('Content-Type') || '') ? response : null
+              }]
+            }
+          }],
           cleanupOutdatedCaches: true,
           navigateFallback: null,
           clientsClaim: true,

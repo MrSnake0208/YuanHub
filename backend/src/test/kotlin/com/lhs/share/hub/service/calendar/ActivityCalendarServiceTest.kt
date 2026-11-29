@@ -40,7 +40,7 @@ class ActivityCalendarServiceTest {
             event.copy(id = "evt_z", startTime = "10:00", endTime = "11:00"),
             event.copy(id = "evt_a"),
         )
-        every { recruitment.all() } returns listOf(
+        every { recruitment.calendarPools(null, null, null, null) } returns listOf(
             pool("later", date.plusDays(1), date.plusDays(3)),
             pool("earlier", date.minusDays(2), date),
             pool("disabled", date, date).copy(enabled = false),
@@ -84,7 +84,7 @@ class ActivityCalendarServiceTest {
             ),
             sourceUpAgentNames = listOf("来源候选"),
         )
-        every { recruitment.all() } returns listOf(
+        every { recruitment.calendarPools(null, null, null, null) } returns listOf(
             confirmed,
             confirmed.copy(poolId = "partial", upStatus = "partial"),
             confirmed.copy(poolId = "single", upAgents = listOf(RecruitmentUpAgent("a", "甲", "operator-a"))),
@@ -126,7 +126,7 @@ class ActivityCalendarServiceTest {
     fun `游戏类别和闭区间overlap应用于两个来源且支持重复和逗号类别`() {
         val categories = setOf(ActivityCalendarCategory.ACTIVITY, ActivityCalendarCategory.RECRUITMENT)
         every { repository.list("如鸢", date, date.plusDays(1), categories, true) } returns listOf(event)
-        every { recruitment.all() } returns listOf(
+        every { recruitment.calendarPools(matchNullable { true }, matchNullable { true }, matchNullable { true }, null) } returns listOf(
             pool("touch-start", date.minusDays(10), date),
             pool("touch-end", date.plusDays(1), date.plusDays(10)),
             pool("cover", date.minusDays(10), date.plusDays(10)),
@@ -153,7 +153,7 @@ class ActivityCalendarServiceTest {
     @Test
     fun `管理读取停用手工项与只读招募来源且支持状态和标题筛选`() {
         every { repository.list(null, null, null, emptySet(), null) } returns listOf(event.copy(enabled = false))
-        every { recruitment.all() } returns listOf(pool("pool", date, date))
+        every { recruitment.calendarPools(null, null, null, null) } returns listOf(pool("pool", date, date))
         val items = service.adminItems(null, null, null, null, null, null).items
         assertFalse(items.first { it.item.id == "evt_test" }.enabled)
         assertFalse(items.first { it.item.id == "evt_test" }.readOnly)
@@ -332,7 +332,7 @@ class ActivityCalendarServiceTest {
     @Test
     fun `catalog raw pool type is passed through with stable source identity visibility and read only`() {
         every { repository.list(null, null, null, emptySet(), null) } returns emptyList()
-        every { recruitment.all() } returns listOf(
+        every { recruitment.calendarPools(null, null, null, null) } returns listOf(
             pool("typed", date, date).copy(poolType = "复刻限定"),
             pool("unknown", date, date).copy(poolType = "未识别类型"),
             pool("hidden", date, date).copy(poolType = "限定", hidden = true),

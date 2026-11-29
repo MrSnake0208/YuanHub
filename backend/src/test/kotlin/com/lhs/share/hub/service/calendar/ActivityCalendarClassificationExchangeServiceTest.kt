@@ -43,7 +43,7 @@ class ActivityCalendarClassificationExchangeServiceTest {
     init {
         every { repository.list(any(), any(), any(), any(), any()) } returns listOf(event)
         every { repository.findAll(any()) } answers { if (event.id in firstArg<Collection<String>>()) listOf(event) else emptyList() }
-        every { recruitment.all() } returns emptyList()
+        every { recruitment.calendarPools(null, null, null, null) } returns emptyList()
     }
 
     @Test

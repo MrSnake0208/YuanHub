@@ -102,10 +102,9 @@ import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import TutorialEntry from '../../components/TutorialEntry.vue'
 import OnboardingGuide from '../../components/OnboardingGuide.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Gem, PackageOpen, Plus, SlidersHorizontal, Users } from '@lucide/vue'
 import RewardEntryWorkspace from '../../components/inventory/RewardEntryWorkspace.vue'
-import DrawResourceEntry from '../../components/inventory/DrawResourceEntry.vue'
 import { dialog } from '../../utils/dialog.js'
 import { TODAY_MODULES, useTodayPreferences } from '../../composables/useTodayPreferences.js'
 import TodayPreferencesPanel from '../../components/today/TodayPreferencesPanel.vue'
@@ -137,6 +136,15 @@ import {
   summarizeTodayStarState
 } from '../../data/todayData.js'
 
+const drawFormAttempt = ref(0)
+const DrawResourceEntry = computed(() => {
+  const attempt = drawFormAttempt.value
+  return defineAsyncComponent({
+    loader: () => import('../../components/inventory/DrawResourceEntry.vue'),
+    loadingComponent: () => h('p', { role: 'status' }, '正在加载资源表单…'),
+    errorComponent: () => h('button', { type: 'button', onClick: () => { drawFormAttempt.value = attempt + 1 } }, '资源表单加载失败，点击重试')
+  })
+})
 const EMPTY_SUMMARY = Object.freeze({ operatorCount: null, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, starCount: null })
 const DATA_SETUP_CONFIG = Object.freeze([
   {
@@ -246,8 +254,8 @@ async function openRewardEntry(trigger) {
   if (context !== highlightContext.value || sequence !== loadSequence || rewardEntryDisabled.value || recordBusy.value) return
   rewardEntryWorkspace.value?.openManual(trigger)
 }
-async function confirmDrawDraft() {
-  return !drawResourceEntry.value || await drawResourceEntry.value.confirmDiscard()
+function confirmDrawDraft() {
+  return drawResourceEntry.value?.confirmDiscard?.() ?? true
 }
 async function beforeAccountSwitch() {
   if (recordBusy.value) return false
@@ -425,7 +433,7 @@ async function refreshInventory(fresh = false) {
   lastInventoryRead = Date.now()
   inventoryLoading.value = true
   try {
-    const inventory = await getCurrent({ accountId: account, entityType: 'item' }, {
+    const inventory = await getCurrent({ accountId: account, entityType: 'item', summary: true }, {
       fresh, expectedUserId: auth.userInfo?.id, select: summarizeTodayInventory,
       onRevalidated: () => { if (sequence === inventorySequence) void refreshInventory() }
     })

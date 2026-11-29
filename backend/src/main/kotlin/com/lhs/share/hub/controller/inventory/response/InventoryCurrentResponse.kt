@@ -44,3 +44,9 @@ data class StockEntryDto(
         )
     }
 }
+
+data class InventoryItemSummaryResponse(
+    val inventoryKindCount: Int,
+    val inventoryRecorded: Boolean?,
+    val inventoryHasFullBaseline: Boolean,
+)

@@ -67,7 +67,7 @@ class ActivityCalendarSubscriptionServiceTest {
     fun setup() {
         every { accounts.findByUserIdAndAccountId("user", "account") } returns owner
         every { accounts.fenceRecruitmentWrite("user", "account", "如鸢") } returns true
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(item()))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(item()))
         every { repository.find("user", "account", any()) } returns null
         every { repository.save(any()) } answers {
             val value = firstArg<ActivityCalendarSubscription>()
@@ -95,7 +95,7 @@ class ActivityCalendarSubscriptionServiceTest {
         assertEquals(completed.version, repeated.version)
         verify(exactly = 1) { repository.save(any()) }
         failure(409) { service.completion("user", "event", CalendarCompletionRequest("account", 0, false)) }
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(emptyList())
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(emptyList())
         val restored = service.completion("user", "event", CalendarCompletionRequest("account", 1, false))
         assertFalse(restored.completed)
         assertEquals(completed.checklist, restored.checklist)
@@ -115,7 +115,7 @@ class ActivityCalendarSubscriptionServiceTest {
             item("next").copy(startDate = day.plusDays(1)),
             item("done"),
         )
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(events)
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(events)
         every { repository.list("user", "account") } returns events.map {
             record(it.id).copy(
                 manualCompleted = if (it.id == "done") true else null,
@@ -131,14 +131,14 @@ class ActivityCalendarSubscriptionServiceTest {
     @Test
     fun `future reminder window uses the same 72 hour exclusive date end as calendar filtering`() {
         val future = item("future", day.plusDays(3)).copy(startDate = day.plusDays(1))
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(future))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(future))
         every { repository.list("user", "account") } returns listOf(record("future"))
         assertTrue(service.summary("user", "account").items.isEmpty())
         assertEquals(1, service.summary("user", "account").totalPending)
         val boundary = future.copy(endTime = "12:00")
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(boundary))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(boundary))
         assertEquals(listOf("future"), service.summary("user", "account").items.map { it.eventId })
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(boundary.copy(endTime = "12:01")))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(boundary.copy(endTime = "12:01")))
         assertTrue(service.summary("user", "account").items.isEmpty())
     }
 
@@ -220,7 +220,7 @@ class ActivityCalendarSubscriptionServiceTest {
             upAgentNames = listOf("甲", "乙"),
         )
         every { repository.list("user", "account") } returns listOf(record(id))
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(pool))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(pool))
         val result = service.list("user", "account", day, day.plusDays(7), null)
         assertEquals(pool, result.items.single().item)
         assertEquals(listOf("甲", "乙"), result.items.single().item!!.upAgentNames)
@@ -233,7 +233,7 @@ class ActivityCalendarSubscriptionServiceTest {
     @Test
     fun `list joins current public data and isolates unavailable sources without writes`() {
         every { repository.list("user", "account") } returns listOf(record(), record("gone"), record("wrong").copy(game = "代号鸢"))
-        every { calendar.publicItems("如鸢", null, null, null) } returns
+        every { calendar.subscribedItems("如鸢", any()) } returns
             ActivityCalendarResponse(listOf(item().copy(title = "延期更正"), item("wrong")))
         val result = service.list("user", "account", day, day.plusDays(7), null)
         assertEquals("延期更正", result.items.single().item!!.title)
@@ -263,7 +263,7 @@ class ActivityCalendarSubscriptionServiceTest {
     @Test
     fun `summary filters entire set before taking three and counts activities not stages`() {
         val events = (1..5).map { item("event$it", day.plusDays(it.toLong())) }
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(events)
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(events)
         every { repository.list("user", "account") } returns events.map { record(it.id) } + record("gone")
         val result = service.summary("user", "account")
         assertEquals(6, result.totalPending)
@@ -274,7 +274,7 @@ class ActivityCalendarSubscriptionServiceTest {
     @Test
     fun `exact cutoff is exclusive with timezone and date-only remains active for end date`() {
         val exact = item().copy(startTime = "10:00", endTime = "12:00", endDate = day)
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(exact))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(exact))
         every { repository.list("user", "account") } returns listOf(record())
         assertEquals(1, service.summary("user", "account").totalPending)
         assertTrue(service.summary("user", "account").items.isEmpty())
@@ -288,7 +288,7 @@ class ActivityCalendarSubscriptionServiceTest {
                 Clock.fixed(now.minusSeconds(1), ZoneOffset.UTC),
             )
         assertEquals(1, before.summary("user", "account").totalPending)
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(item(end = day)))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(item(end = day)))
         assertEquals(1, service.summary("user", "account").totalPending)
         val nextDay =
             ActivityCalendarSubscriptionService(
@@ -304,7 +304,7 @@ class ActivityCalendarSubscriptionServiceTest {
 
     @Test
     fun `future completed wrong-game and stopped events never become reminders`() {
-        every { calendar.publicItems("如鸢", null, null, null) } returns
+        every { calendar.subscribedItems("如鸢", any()) } returns
             ActivityCalendarResponse(listOf(item("future").copy(startDate = day.plusDays(1)), item("done")))
         every { repository.list("user", "account") } returns
             listOf(
@@ -391,13 +391,13 @@ class ActivityCalendarSubscriptionServiceTest {
         val restored = service.subscribe("user", "event", CalendarSubscribeRequest("account", 1, true))
         assertEquals("保留历史", restored.memoNote)
         every { repository.find("user", "account", "event") } returns original
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(listOf(item(end = day.minusDays(1))))
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(listOf(item(end = day.minusDays(1))))
         assertEquals(
             "截止后修改",
             service.progress("user", "event", CalendarProgressRequest("account", 0, true, emptyList(), "截止后修改")).memoTitle,
         )
         failure(422) { service.subscribe("user", "event", CalendarSubscribeRequest("account", 0, true)) }
-        every { calendar.publicItems("如鸢", null, null, null) } returns ActivityCalendarResponse(emptyList())
+        every { calendar.subscribedItems("如鸢", any()) } returns ActivityCalendarResponse(emptyList())
         assertEquals("保留历史", service.get("user", "account", "event").memoNote)
         failure(422) { service.progress("user", "event", CalendarProgressRequest("account", 0, false, emptyList(), "越权修改")) }
         failure(409) { service.progress("user", "event", CalendarProgressRequest("account", 2, false, emptyList(), "并发修改")) }

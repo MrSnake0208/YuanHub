@@ -7,6 +7,7 @@ const resources = new Map([
   ['/v1/operator/training-workspace', 'operator'],
   ['/v1/operator/reserve-workspace', 'operator'],
   ['/v1/inventory/current', 'inventory'],
+  ['/v1/inventory/item-summary', 'inventory'],
   ['/v1/inventory/agent-favorites', 'inventory'],
   ['/v1/star-state/current', 'star'],
   ['/v1/activity-calendar', 'calendar'],
