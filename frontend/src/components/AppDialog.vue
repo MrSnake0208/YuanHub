@@ -47,6 +47,7 @@
                 :placeholder="state.placeholder"
                 :aria-label="state.inputLabel || state.placeholder || '请输入内容'"
                 :maxlength="state.maxLength"
+                :required="state.requireInput"
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
@@ -103,8 +104,9 @@ const defaultTitle = computed(function () {
   return '请输入'
 })
 const confirmDisabled = computed(function () {
-  if (state.mode !== 'prompt' || !state.requiredValue) return false
-  return state.input.trim() !== state.requiredValue
+  if (state.mode !== 'prompt') return false
+  const value = state.input.trim()
+  return (state.requireInput && !value) || Boolean(state.requiredValue && value !== state.requiredValue)
 })
 
 function onConfirm() {
@@ -130,7 +132,11 @@ useModalFocus(() => state.visible, dialogEl, {
         : confirmEl.value,
   onEscape: onCancel,
   blocking: true,
-  afterFocus: target => { if (state.mode === 'prompt' && target === inputEl.value) target.select() }
+  afterFocus: target => {
+    if (state.mode !== 'prompt' || target !== inputEl.value) return
+    if (state.selectValue) target.select()
+    else target.setSelectionRange(target.value.length, target.value.length)
+  }
 })
 </script>
 

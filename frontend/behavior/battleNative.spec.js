@@ -30,6 +30,10 @@ vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn() }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), getOperatorCurrent: vi.fn(), getCurrentOperatorPanels: vi.fn() }))
 vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
 vi.mock('../src/api/starLoadout.js', () => ({ getCurrentStarLoadout: vi.fn() }))
+vi.mock('../src/api/battlePresets.js', () => ({
+  listBattlePresets: vi.fn(async () => ({ limit: 50, presets: [] })),
+  createBattlePreset: vi.fn(), updateBattlePreset: vi.fn(), deleteBattlePreset: vi.fn(),
+}))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 // 云草稿接口的内存实现：按站点用户 + 游戏账号隔离，带版本号冲突与数量上限。
 const cloudServer = vi.hoisted(() => ({ rows: new Map(), seq: 0, limit: 100 }))
@@ -182,10 +186,12 @@ it('重新带入账号配置与命盘切换均保留取消保护，确认后只�
   expect(await battleDiscValue(wrapper)).toBe('实际二盘')
   expect(await battleDiscValue(wrapper, 'requiredDiscs')).toBe('')
   expect(wrapper.get('[aria-label="1号位生命"]').element.value).toBe('777')
+  await button(wrapper, '练度').trigger('click')
+  const source = wrapper.get('select[aria-label="练度配置来源"]')
   dialog.confirm.mockResolvedValueOnce(false)
-  await button(wrapper, '重新带入账号配置').trigger('click'); await flushPromises()
+  await source.setValue('account'); await flushPromises()
   expect(wrapper.get('[aria-label="1号位生命"]').element.value).toBe('777')
-  await button(wrapper, '重新带入账号配置').trigger('click'); await flushPromises()
+  await source.setValue('account'); await flushPromises()
   expect(wrapper.get('[aria-label="1号位生命"]').element.value).toBe('12345')
   expect(await battleDiscValue(wrapper)).toBe('实际一盘')
   // 手动改动携带命盘后不再显示为某个组合；再次选择该组合需确认后才恢复。

@@ -60,7 +60,7 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。登录并选择游戏账号后，每个游戏账号最多可保存 {{ draftLimit }} 份云端攻略，在“我的攻略”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空攻略”' : '“我的攻略”菜单里的“清空当前攻略”' }}会清空当前攻略并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复攻略。云端攻略仅本人可见，换设备登录同一账号即可继续编辑；未登录时攻略只保存在当前浏览器，清理浏览器数据会丢失。图片与攻略均不会自动上传。</template>
+        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。练度方案可复用单人或整队的练度、命盘和星石；登录并选择游戏账号后随该账号保存到云端，否则保存在当前浏览器。登录并选择游戏账号后，每个游戏账号最多可保存 {{ draftLimit }} 份云端攻略，在“我的攻略”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空攻略”' : '“我的攻略”菜单里的“清空当前攻略”' }}会清空当前攻略并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复攻略。云端攻略仅本人可见，换设备登录同一账号即可继续编辑；未登录时攻略只保存在当前浏览器，清理浏览器数据会丢失。图片与攻略均不会自动上传。</template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
@@ -123,7 +123,7 @@
               <textarea id="battle-guide-note" v-model="draft.note" aria-describedby="battle-guide-note-hint" maxlength="2000" rows="2" placeholder="写下打法思路、配队要求或替换建议（可选）"></textarea>
             </section>
           </Teleport>
-          <div class="battle-mode-bar">
+          <div class="battle-mode-bar" :class="{ 'has-team-tools': !isPhone && kind === 'team' }">
             <div class="battle-modes" role="tablist" aria-label="编辑内容" @keydown="moveTab">
               <button v-for="mode in MODES" :id="`battle-tab-${mode.value}`" :key="mode.value" type="button" role="tab" :aria-selected="kind === mode.value" :tabindex="kind === mode.value ? 0 : -1" aria-controls="battle-editor" @click="kind = mode.value">
                 <component :is="mode.icon" :size="17" aria-hidden="true" />{{ mode.label }}
@@ -135,7 +135,7 @@
           </div>
           <p v-if="catalogError" role="alert" class="battle-hint">{{ catalogError }} <button type="button" @click="loadCatalog">重试图鉴</button></p>
           <div id="battle-editor" ref="editor" class="battle-workspace" role="tabpanel" :aria-labelledby="`battle-tab-${kind}`">
-            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" v-model:operators="draft.operators" :game="draft.game" :catalog="catalog" :account-entries="entries" :cloud="cloud" tab-tools="#battle-tab-tools-team" @pending-name="pendingName = $event" />
+            <BattleTeamEditor :key="revision" ref="teamEditor" v-show="kind === 'team'" v-model:operators="draft.operators" :game="draft.game" :title="draft.title" :catalog="catalog" :account-entries="entries" :cloud="cloud" :preset-library="presetLibrary" tab-tools="#battle-tab-tools-team" @pending-name="pendingName = $event" />
             <BattleRecorder :key="revision" ref="battleRecorder" v-show="kind === 'actions'" :active="kind === 'actions'" :operators="draft.operators" :catalog="catalog" :rounds="draft.rounds" :targets="draft.targets" :absent-targets="draft.absentTargets" tab-tools="#battle-tab-tools-actions" :export-disabled="accountsLoading || exportBusy" @export="openExportFrom" @recording="recording = $event" @pick-member="(index, trigger) => teamEditor?.pickMember(index, trigger)" />
           </div>
           <div v-show="!isPhone" id="battle-note-after-workspace" class="battle-note-placement"></div>
@@ -213,6 +213,7 @@ import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import { battleFileName, battleImageError, createBattleDraft } from '../../utils/battleImages.js'
 import { BATTLE_DRAFT_MAX_BYTES, decodeBattleDraft, encodeBattleDraft } from '../../utils/battleDraft.js'
 import { useBattleDraft } from '../../composables/useBattleDraft.js'
+import { useBattlePresets } from '../../composables/useBattlePresets.js'
 import { useBattleAccountSource } from '../../composables/useBattleAccountSource.js'
 import { useBodyScrollLock } from '../../composables/useBodyScrollLock.js'
 import { modalFocusState, useModalFocus } from '../../composables/useModalFocus.js'
@@ -238,6 +239,7 @@ const {
   cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing,
   scopeSeq, cloudMutating, flush, switchTo, create, remove, restoreDeleted, resolveConflict, retryCloud,
 } = useBattleDraft(userId, sourceAccountId, accountGame)
+const presetLibrary = useBattlePresets(userId, sourceAccountId)
 const draftTitle = item => item.title?.trim() || '未命名攻略'
 const currentTitle = computed(() => draftTitle(draft.value))
 const draftsFull = computed(() => cloud.value && drafts.value.length >= draftLimit.value)

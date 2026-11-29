@@ -18,6 +18,7 @@
 // 可选参数：
 //   title / message / type('info'|'danger'|'success') /
 //   confirmText / cancelText / placeholder / value / inputLabel / requiredValue / maxLength（prompt 默认 64，null 表示不限）
+//   requireInput（prompt 禁止空白提交）/ selectValue（prompt 默认选中初始值）
 import { reactive } from 'vue'
 
 const state = reactive({
@@ -31,6 +32,8 @@ const state = reactive({
   placeholder: '',
   inputLabel: '',
   requiredValue: '',
+  requireInput: false,
+  selectValue: true,
   maxLength: 64,
   choices: [],
   checkboxLabel: '',
@@ -57,6 +60,8 @@ function open(opts) {
     placeholder: opts.placeholder || '',
     inputLabel: opts.inputLabel || '',
     requiredValue: opts.requiredValue != null ? String(opts.requiredValue) : '',
+    requireInput: Boolean(opts.requireInput),
+    selectValue: opts.selectValue !== false,
     maxLength: opts.maxLength === undefined ? 64 : opts.maxLength,
     choices: Array.isArray(opts.choices) ? opts.choices : [],
     checkboxLabel: opts.checkboxLabel || '',

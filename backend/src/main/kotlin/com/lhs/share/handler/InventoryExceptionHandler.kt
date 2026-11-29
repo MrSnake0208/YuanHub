@@ -39,6 +39,7 @@ private val inventoryLog = KotlinLogging.logger { }
         AchievementController::class,
         OpenApiAchievementController::class,
         com.lhs.share.hub.controller.battle.BattleDraftController::class,
+        com.lhs.share.hub.controller.battle.BattlePresetController::class,
         com.lhs.share.hub.controller.achievement.AchievementSuggestionController::class,
         com.lhs.share.hub.controller.achievement.AdminAchievementSuggestionController::class,
         com.lhs.share.hub.controller.bond.BondController::class,

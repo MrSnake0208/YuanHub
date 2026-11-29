@@ -7,7 +7,7 @@
           <col class="battle-leading-column">
           <col v-for="(member, index) in operators" :key="index" class="battle-slot-column" :class="{ 'is-filled-slot': member.name }">
         </colgroup>
-        <thead><tr><th scope="col">出战阵容</th><th v-for="(member, index) in operators" :key="index" scope="col" :class="{ selected: detail && slot === index, 'is-empty-slot': !member.name }">
+        <thead><tr><th scope="col">出战阵容</th><th v-for="(member, index) in operators" :key="index" scope="col" :class="{ selected: selectedSlot === index, 'is-empty-slot': !member.name }">
           <span class="battle-slot-number">{{ index + 1 }} 号位</span>
           <button type="button" class="battle-member-button" :aria-label="`编辑${index + 1}号位`" :aria-expanded="Boolean(detail) && slot === index" aria-haspopup="dialog" aria-controls="battle-member-detail" @click="open(index, member.name ? 'stats' : 'picker', $event)">
             <Plus v-if="!isPhone && !member.name" :size="18" class="battle-slot-plus" aria-hidden="true" />
@@ -23,7 +23,7 @@
               <Pencil v-if="member.name" :size="13" aria-hidden="true" />
             </button>
             <template v-else>
-              <input v-model="member[key]" :disabled="!member.name" :aria-label="`${index + 1}号位${label}`" :aria-describedby="key === 'elite' && eliteOver(member) ? `battle-elite-over-${index}` : undefined" inputmode="numeric" maxlength="30" :placeholder="member.name ? '填写' : '—'" @focus="statBefore = member[key]" @change="commitStat(member, key)">
+              <input v-model="member[key]" :disabled="!member.name" :aria-label="`${index + 1}号位${label}`" :aria-describedby="key === 'elite' && eliteOver(member) ? `battle-elite-over-${index}` : undefined" inputmode="numeric" maxlength="30" :placeholder="member.name ? '填写' : '—'" @focus="statBefore = member[key]; selectedSlot = index" @change="commitStat(member, key)">
               <span v-if="key === 'elite' && eliteOver(member)" :id="`battle-elite-over-${index}`" class="battle-cell-error">超出等级上限 {{ eliteOver(member) }}</span>
             </template>
           </td></tr>
@@ -55,9 +55,13 @@
       <Teleport defer :to="tabTools" :disabled="isPhone || !tabTools">
         <span v-if="!isPhone && tabTools">{{ selectedCount }}/{{ operators.length }} 已选</span>
         <button ref="addSlotButton" type="button" class="battle-add-slot" :disabled="operators.length >= BATTLE_MAX_TEAM_SLOTS" @click="addMemberSlot"><Plus :size="16" aria-hidden="true" />添加密探位</button>
+        <button type="button" class="battle-preset-tool" :disabled="!selectedCount || Boolean(teamSaveError) || busy || presetsBusy" :title="teamSaveError || undefined" @click="savePreset()">存整队为方案</button>
+        <button type="button" class="battle-preset-tool" aria-haspopup="dialog" :aria-expanded="presetOpen" :aria-controls="presetOpen ? 'battle-preset-library' : undefined" @click="openPresets">套用方案</button>
       </Teleport>
       <span v-if="extended">操作表只记录前 5 位</span>
     </div>
+    <p v-if="!detail && !presetOpen && (teamSaveError || presetNotice)" class="battle-hint" role="status">{{ presetNotice }} {{ teamSaveError }}</p>
+    <BattlePresetLibrary ref="presetPanel" v-model:open="presetOpen" :presets="presetRecords" :game="game" :catalog="catalog" :target="presetTargetLabel" :loading="presetsLoading" :error="presetError" :busy="busy || presetsBusy" :notice="presetNotice" @refresh="refreshPresets" @apply="applyPreset" @rename="renamePreset" @remove="removePreset" />
     <Teleport to="body">
       <div v-if="detail" class="page-battle-images battle-tool battle-dialog-mask" v-on="backdropClose">
         <section id="battle-member-detail" ref="panel" class="battle-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-member-dialog-title" tabindex="-1">
@@ -85,15 +89,25 @@
               <button v-for="[key, label] in SECTIONS" :key="key" type="button" :aria-pressed="detail === key" @click="open(slot, key)">{{ label }}</button>
             </nav>
             <div class="battle-member-actions">
-              <button v-if="savedMember" type="button" :disabled="busy" @click="importMember">重新带入账号配置</button>
+              <template v-if="detail === 'stats'">
+                <select v-if="savedMember || memberSources.length" class="battle-member-source" aria-label="练度配置来源" :disabled="busy" @change="importMember">
+                  <option value="">带入配置…</option>
+                  <option v-if="savedMember" value="account">账号档案</option>
+                  <option v-for="source in memberSources" :key="source.id" :value="source.id">{{ source.name }}</option>
+                </select>
+                <button type="button" :disabled="busy || presetsBusy || Boolean(presetSaveError)" :title="presetSaveError || undefined" @click="savePreset(operator)">存为方案</button>
+              </template>
               <button v-if="isExtraSlot" type="button" class="battle-danger-text" :disabled="busy" @click="removeMemberSlot">移除该位置</button>
               <button v-else type="button" class="battle-danger-text" :disabled="busy" @click="clearMember">清空该槽位</button>
             </div>
           </div>
           <div class="battle-dialog-body">
-            <BattleMemberPicker v-if="detail === 'picker'" :key="slot" v-model:filters="pickerFilters" :slot="slot" :agents="sortedAgents" :account-entries="accountEntries" :team="operators" :busy="busy" @choose="choose" @pending-name="setPending" />
+            <BattleMemberPicker v-if="detail === 'picker'" :key="slot" v-model:filters="pickerFilters" :slot="slot" :agents="sortedAgents" :account-entries="accountEntries" :team="operators" :presets="presets" :busy="busy" @choose="choose" @pending-name="setPending" />
             <!-- 面板来源只在练度页说明，紧邻生命与攻击；配队表不再常驻“面板来源”行。 -->
-            <BattleStatFields v-else-if="detail === 'stats'" :operator="operator" :agent="catalogAgent" @change="updateField" />
+            <template v-else-if="detail === 'stats'">
+              <p v-if="presetSaveError || presetNotice" class="battle-hint" role="status">{{ presetNotice }} {{ presetSaveError }}</p>
+              <BattleStatFields :operator="operator" :agent="catalogAgent" @change="updateField" />
+            </template>
             <template v-else>
               <fieldset v-if="detail === 'discs' && operator.discLoadouts?.length" class="battle-loadout-options">
                 <legend>带入的命盘组合<span v-if="activeLoadout(operator) < 0">（当前命盘已手动调整）</span></legend>
@@ -129,11 +143,12 @@ import { useHorizontalOverflow } from '../../composables/useHorizontalOverflow.j
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import BattleMemberPicker from './BattleMemberPicker.vue'
+import BattlePresetLibrary from './BattlePresetLibrary.vue'
 import BattleDiscEditor from './BattleDiscEditor.vue'
 import BattleStarEditor from './BattleStarEditor.vue'
 import BattleStatFields from './BattleStatFields.vue'
 import { OPERATOR_ELITE_MAX, OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
-const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => AGENT_CATALOG }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false }, tabTools: String })
+const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => AGENT_CATALOG }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false }, tabTools: String, title: String, presetLibrary: { type: Object, required: true } })
 const emit = defineEmits(['update:operators', 'pending-name'])
 const { isPhone } = useViewportTier()
 const huajiParts = member => (battleHuajiLabel(member.huaji) || (member.name ? '选择' : '—')).split(/\s*·\s*/)
@@ -143,7 +158,7 @@ const sortedAgents = computed(() => {
     .filter(agent => agentMatchesGame(agent, props.game))
     .sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)) || compareCatalogOrder(a, b))
 })
-const slot = ref(0), detail = ref(''), returnSection = ref('stats'), heading = ref(null), busy = ref(false), loadoutInputs = ref([]), namePending = ref(false)
+const slot = ref(0), selectedSlot = ref(-1), detail = ref(''), returnSection = ref('stats'), heading = ref(null), busy = ref(false), loadoutInputs = ref([]), namePending = ref(false)
 const defaultPickerFilters = () => ({ recruit: 'all', rarity: 'all', prof: 'all', subProf: 'all' })
 const pickerFilters = ref(defaultPickerFilters())
 const scroller = ref(null), addSlotButton = ref(null), overflowing = useHorizontalOverflow(scroller)
@@ -171,6 +186,20 @@ const starAgent = computed(() => {
   return { ...local, ...remote, prof: remote?.prof || local?.prof, subProf: remote?.subProf || remote?.sub_prof || local?.subProf }
 })
 const savedMember = computed(() => props.accountEntries.find(entry => entry.id === operator.value.id))
+const {
+  records: presetRecords, loading: presetsLoading, busy: presetsBusy, error: presetError, scope: presetScope,
+  saveDisabledReason: presetSaveError, refresh: refreshPresets, save: storePreset, remove: deletePreset,
+} = props.presetLibrary
+const presetOpen = ref(false), presetPanel = ref(null), presetNotice = ref('')
+const presets = computed(() => presetError.value ? [] : presetRecords.value.filter(preset => preset.game === props.game))
+const teamSaveError = computed(() => selectedCount.value > BATTLE_MAX_TEAM_SLOTS ? '每个方案最多保存 10 位密探。' : presetSaveError.value)
+const memberSources = computed(() => presets.value.flatMap(preset => {
+  const member = preset.members.find(candidate => sameBattleOperator(candidate, operator.value) || sameBattleOperator(operator.value, candidate))
+  return member ? [{ id: preset.id, name: preset.name, member }] : []
+}))
+const presetTarget = computed(() => props.operators[selectedSlot.value] ? selectedSlot.value : props.operators.findIndex(member => !member.name))
+const presetTargetLabel = computed(() => presetTarget.value < 0 ? '' : `${presetTarget.value + 1} 号位`)
+watch([presetScope, () => props.game], () => { presetOpen.value = false; presetNotice.value = ''; selectedSlot.value = -1 }, { flush: 'sync' })
 // 手机表格列宽有限，命盘用图鉴简称逐行显示；完整名称仍在桌面表格与编辑弹窗中。
 const discShort = member => battleDiscTerms(member.discs, sortedAgents.value.find(agent => agent.id === member.id || agent.name === member.name)?.discs || []).map(term => term.label).join('\n')
 const portrait = member => {
@@ -201,7 +230,7 @@ async function open(index, section, event) {
   if (!alive) return
   const wasOpen = Boolean(detail.value)
   if (!wasOpen) { opener = trigger; pickOnly = false }
-  slot.value = index; detail.value = section
+  slot.value = index; selectedSlot.value = index; detail.value = section
   if (section !== 'picker') { returnSection.value = section; pickOnly = false }
   await nextTick()
   // 首次打开由弹窗焦点管理负责；弹窗内切换分区或槽位时把焦点移回标题，方便读屏确认位置。
@@ -269,23 +298,24 @@ function replaceMember(index, member) {
   emit('update:operators', props.operators.map((previous, position) => position === index ? member : previous))
 }
 async function setMember(index, next) {
-  const previous = props.operators[index], signature = JSON.stringify(previous), game = props.game
+  const previous = props.operators[index], signature = JSON.stringify(previous), current = presetContext()
   if (previous.name && !await dialog.confirm({ title: '更换密探或配装？', message: '该槽位的练度、命盘（携带／必须／禁用）和星石将替换，已记录的槽位动作保留。不会修改账号档案。', confirmText: '替换槽位' })) return false
-  if (!alive || props.game !== game || props.operators[index] !== previous || JSON.stringify(previous) !== signature) return false
+  if (!current() || props.operators[index] !== previous || JSON.stringify(previous) !== signature) return false
   replaceMember(index, next)
   return true
 }
-async function moveMember(index, from) {
-  const previous = props.operators[index], member = props.operators[from], signature = JSON.stringify([previous, member]), game = props.game
+async function moveMember(index, from, presetMember) {
+  const previous = props.operators[index], member = props.operators[from], signature = JSON.stringify([previous, member]), current = presetContext()
   const swap = index >= BATTLE_STARTER_SLOTS || from >= BATTLE_STARTER_SLOTS
   const displaced = previous.name ? `${index + 1}号位原来的 ${previous.name} 将移出阵容。` : ''
   const move = swap
     ? { title: `互换${from + 1}号位与${index + 1}号位？`, message: `${member.name} 将换到 ${index + 1} 号位，双方练度、命盘与星石一并互换。`, confirmText: '互换号位' }
     : { title: `把${member.name}移到${index + 1}号位？`, message: `${member.name} 连同练度、命盘、星石从 ${from + 1} 号位移到 ${index + 1} 号位，${from + 1} 号位将清空。${displaced}`, confirmText: `移到${index + 1}号位` }
-  if (!await dialog.confirm({ ...move, message: move.message + '两个号位已记录的动作都保留在原号位。' })) return false
-  if (!alive || props.game !== game || props.operators[index] !== previous || props.operators[from] !== member || JSON.stringify([previous, member]) !== signature) return false
+  const message = move.message + (presetMember ? '移入后将套用方案的练度、命盘和星石。' : '') + '两个号位已记录的动作都保留在原号位。'
+  if (!await dialog.confirm({ ...move, message })) return false
+  if (!current() || props.operators[index] !== previous || props.operators[from] !== member || JSON.stringify([previous, member]) !== signature) return false
   const team = [...props.operators]
-  team[index] = member; team[from] = swap ? previous : createBattleOperator()
+  team[index] = presetMember || member; team[from] = swap ? previous : createBattleOperator()
   emit('update:operators', team)
   return true
 }
@@ -311,10 +341,130 @@ async function choose(name) {
     if (updated && slot.value === index) { setPending(false); await (pickOnly ? close() : open(index, 'stats')) }
   } finally { busy.value = false }
 }
-async function importMember() {
-  if (!savedMember.value || busy.value) return
+async function importMember(event) {
+  const source = event.target.value
+  event.target.value = ''
+  const member = source === 'account' ? savedMember.value : memberSources.value.find(item => item.id === source)?.member
+  if (!member || busy.value) return
+  const next = source === 'account' ? JSON.parse(JSON.stringify(member)) : copyPresetMember(member)
   busy.value = true
-  try { await setMember(slot.value, JSON.parse(JSON.stringify(savedMember.value))) } finally { busy.value = false }
+  try { await setMember(slot.value, next) } finally { busy.value = false }
+}
+
+function presetContext() {
+  const scope = presetScope.value, game = props.game
+  return () => alive && scope === presetScope.value && game === props.game
+}
+
+function openPresets(event) {
+  if (busy.value) return
+  event.currentTarget.focus({ preventScroll: true })
+  presetNotice.value = ''
+  presetOpen.value = true
+  if (!presetsBusy.value) void refreshPresets()
+}
+
+function promptPresetName(title, value, selectValue = true) {
+  return dialog.prompt({ title, value, message: '方案名称必填。', inputLabel: '方案名称', requireInput: true, selectValue, maxLength: 120, confirmText: '保存' })
+}
+
+async function savePreset(member) {
+  if (busy.value || presetsBusy.value || presetSaveError.value) return
+  const selected = member ? [member] : props.operators.filter(item => item.name.trim())
+  if (!selected.length || selected.length > BATTLE_MAX_TEAM_SLOTS) return
+  const members = JSON.parse(JSON.stringify(selected)), game = props.game, current = presetContext()
+  busy.value = true; presetNotice.value = ''
+  try {
+    let name = member
+      ? await promptPresetName('存为练度方案', `${member.name} · `, false)
+      : await promptPresetName('存整队为方案', props.title?.trim() || '未命名方案')
+    while (name && current()) {
+      if (presetSaveError.value) throw new Error(presetSaveError.value)
+      const existing = presets.value.find(preset => preset.name === name)
+      let overwrite = null
+      if (existing) {
+        const { value } = await dialog.choose({
+          title: '已有同名方案', message: `“${name}”已存在。请选择覆盖原配置或保留两份。`,
+          choices: [{ label: '覆盖', value: 'overwrite' }, { label: '另存为新方案', value: 'new', description: '为新方案名称添加序号' }],
+        })
+        if (!value || !current()) return
+        if (value === 'overwrite') overwrite = existing
+        else {
+          const base = name
+          for (let number = 2; presets.value.some(preset => preset.name === name); number++) {
+            const suffix = `（${number}）`
+            name = base.slice(0, 120 - suffix.length) + suffix
+          }
+        }
+      }
+      try { await storePreset({ name, game, members }, overwrite) } catch (reason) {
+        if (reason?.code === 'battle_preset_name_conflict' && presets.value.some(preset => preset.name === name)) continue
+        throw reason
+      }
+      if (current()) presetNotice.value = `已保存“${name}”。`
+      return
+    }
+  } catch (reason) {
+    if (current()) await dialog.alert({ title: '未保存练度方案', message: reason?.message || '保存失败，请重试。' })
+  } finally { busy.value = false }
+}
+
+async function renamePreset(preset) {
+  if (busy.value || presetsBusy.value) return
+  const current = presetContext()
+  busy.value = true; presetNotice.value = ''
+  try {
+    const name = await promptPresetName('重命名练度方案', preset.name)
+    if (!current() || !name || name === preset.name) return
+    await storePreset({ ...preset, name }, preset)
+    if (current()) presetNotice.value = `已重命名为“${name}”。`
+  } catch (reason) {
+    if (current()) await dialog.alert({ title: '未重命名练度方案', message: reason?.message || '重命名失败，请重试。' })
+  } finally { busy.value = false }
+}
+
+async function removePreset(preset) {
+  if (busy.value || presetsBusy.value) return
+  const current = presetContext()
+  busy.value = true; presetNotice.value = ''
+  try {
+    if (!await dialog.confirm({ title: '删除练度方案？', message: `“${preset.name}”删除后无法恢复，已套用到攻略的配置会保留。`, type: 'danger', confirmText: '删除方案' }) || !current()) return
+    await deletePreset(preset)
+    if (current()) { presetNotice.value = `已删除“${preset.name}”。`; presetPanel.value?.focusHeading() }
+  } catch (reason) {
+    if (current()) await dialog.alert({ title: '未删除练度方案', message: reason?.message || '删除失败，请重试。' })
+  } finally { busy.value = false }
+}
+
+const copyPresetMember = member => ({ ...JSON.parse(JSON.stringify(member)), panelNote: '' })
+async function applyPreset(preset) {
+  if (busy.value || presetsBusy.value || preset.game !== props.game) return
+  const team = props.operators, current = presetContext()
+  const members = preset.members.map(copyPresetMember)
+  busy.value = true; presetNotice.value = ''
+  try {
+    if (members.length === 1) {
+      const index = presetTarget.value
+      if (index < 0) {
+        await dialog.alert({ title: '请选择槽位', message: '当前配队没有空槽位。请打开要替换的密探槽位，再套用单人方案。' })
+        return
+      }
+      const from = team.findIndex((member, position) => position !== index && (sameBattleOperator(member, members[0]) || sameBattleOperator(members[0], member)))
+      const applied = from >= 0 ? await moveMember(index, from, members[0]) : await setMember(index, members[0])
+      if (!applied || !current()) return
+      selectedSlot.value = index
+    } else {
+      const signature = JSON.stringify(team)
+      const padding = members.length < BATTLE_STARTER_SLOTS ? '不足 5 位时，剩余位置清空。' : ''
+      if (!await dialog.confirm({ title: '套用整队方案？', message: `“${preset.name}”中的 ${members.length} 位密探及其配置将替换当前配队。${padding}已记录的动作保留在原号位。`, confirmText: '替换配队' })) return
+      if (!current() || props.operators !== team || JSON.stringify(team) !== signature) return
+      while (members.length < BATTLE_STARTER_SLOTS) members.push(createBattleOperator())
+      emit('update:operators', members)
+      selectedSlot.value = -1
+    }
+    presetOpen.value = false
+    presetNotice.value = `已套用“${preset.name}”。`
+  } finally { busy.value = false }
 }
 async function clearMember() {
   const index = slot.value, member = operator.value, signature = JSON.stringify(member)
@@ -333,6 +483,7 @@ async function removeMemberSlot() {
     } else if (namePending.value && !await discardPendingName()) return
     if (!alive || slot.value !== index || props.operators !== team || JSON.stringify(member) !== signature) return
     setPending(false); opener = addSlotButton.value
+    selectedSlot.value = -1
     emit('update:operators', team.filter((_, position) => position !== index))
     await close()
   } finally { busy.value = false }

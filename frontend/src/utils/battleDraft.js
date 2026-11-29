@@ -1,29 +1,46 @@
 import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_MAX_TEAM_SLOTS, BATTLE_NOTES, BATTLE_STARTER_SLOTS, BATTLE_STATS, battleDraftDiscError } from './battleImages.js'
 
 export const BATTLE_DRAFT_MAX_BYTES = 1024 * 1024
+export const battleStorageScope = (userId, accountId) => JSON.stringify(userId ? [String(userId), String(accountId || '')] : ['guest'])
 export function battleDraftKey(userId, accountId) {
-  return 'yh_battle_draft:v1:' + JSON.stringify(userId ? [String(userId), String(accountId || '')] : ['guest'])
+  return 'yh_battle_draft:v1:' + battleStorageScope(userId, accountId)
+}
+
+const fail = label => { throw new Error('攻略格式无效：' + label) }
+const object = (item, label) => {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) fail(label)
+  return item
+}
+const text = (item, max, label) => {
+  if (typeof item !== 'string' || item.length > max) fail(label)
+  return item
+}
+const list = (item, min, max, label) => {
+  if (!Array.isArray(item) || item.length < min || item.length > max) fail(label)
+  return item
+}
+const index = (item, max, label) => {
+  if (!Number.isInteger(item) || item < 0 || item > max) fail(label)
+  return item
+}
+
+export function validateBattleOperator(value) {
+  const op = object(value, '密探')
+  return {
+    id: text(op.id ?? '', 128, '密探 ID'), name: text(op.name, 40, '密探名称'),
+    ...Object.fromEntries(BATTLE_STATS.map(([key]) => [key, text(op[key], 30, '练度')])),
+    ...Object.fromEntries(BATTLE_NOTES.map(([key]) => [key, text(op[key], 300, '配装')])),
+    panelNote: text(op.panelNote ?? '', 200, '面板来源'),
+    discIndex: index(op.discIndex ?? 0, 1, '命盘组合'),
+    discLoadouts: list(op.discLoadouts ?? [], 0, 2, '命盘组合').map(item => {
+      const loadout = object(item, '命盘组合')
+      return { name: text(loadout.name, 300, '命盘组合名称'), discNames: list(loadout.discNames, 0, 3, '命盘词条').map(name => text(name, 90, '命盘词条')) }
+    }),
+  }
 }
 
 // Rebuild only editor fields; account identity and private API fields never enter a portable draft.
 export function validateBattleDraft(value) {
-  const fail = label => { throw new Error('攻略格式无效：' + label) }
-  const object = (item, label) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) fail(label)
-    return item
-  }
-  const text = (item, max, label) => {
-    if (typeof item !== 'string' || item.length > max) fail(label)
-    return item
-  }
-  const list = (item, min, max, label) => {
-    if (!Array.isArray(item) || item.length < min || item.length > max) fail(label)
-    return item
-  }
-  const index = (item, max, label) => {
-    if (!Number.isInteger(item) || item < 0 || item > max) fail(label)
-    return item
-  }
   const draft = object(value, '正文')
   if (!['如鸢', '代号鸢'].includes(draft.game)) fail('游戏')
   const rounds = list(draft.rounds, 1, 50, '回合数').map(item => {
@@ -44,20 +61,7 @@ export function validateBattleDraft(value) {
   return {
     title: text(draft.title, 120, '标题'), author: text(draft.author, 60, '署名'),
     game: draft.game, note: text(draft.note, 2000, '说明'),
-    operators: list(draft.operators, BATTLE_STARTER_SLOTS, BATTLE_MAX_TEAM_SLOTS, '阵容人数').map(item => {
-      const op = object(item, '密探')
-      return {
-        id: text(op.id ?? '', 128, '密探 ID'), name: text(op.name, 40, '密探名称'),
-        ...Object.fromEntries(BATTLE_STATS.map(([key]) => [key, text(op[key], 30, '练度')])),
-        ...Object.fromEntries(BATTLE_NOTES.map(([key]) => [key, text(op[key], 300, '配装')])),
-        panelNote: text(op.panelNote ?? '', 200, '面板来源'),
-        discIndex: index(op.discIndex ?? 0, 1, '命盘组合'),
-        discLoadouts: list(op.discLoadouts ?? [], 0, 2, '命盘组合').map(item => {
-          const loadout = object(item, '命盘组合')
-          return { name: text(loadout.name, 300, '命盘组合名称'), discNames: list(loadout.discNames, 0, 3, '命盘词条').map(name => text(name, 90, '命盘词条')) }
-        }),
-      }
-    }),
+    operators: list(draft.operators, BATTLE_STARTER_SLOTS, BATTLE_MAX_TEAM_SLOTS, '阵容人数').map(validateBattleOperator),
     targets: list(draft.targets, 5, 5, '敌方目标').map(name => text(name, 20, '敌方名称')),
     rounds,
     absentTargets,
