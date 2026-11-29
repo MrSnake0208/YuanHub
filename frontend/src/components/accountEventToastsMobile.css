@@ -44,9 +44,9 @@
 .account-event-preview button { min-width: var(--control-h-sm); min-height: var(--control-h-sm); flex: none; padding: 4px 8px; font: 800 10.5px var(--font-b) }
 @media (max-width: 767px) {
   .account-event-toasts { top: auto; right: 16px; bottom: calc(78px + env(safe-area-inset-bottom)); left: auto; width: min(320px, calc(100vw - 32px)); align-items: flex-end }
-  .account-event-toast.is-capsule { max-width: calc(100vw - 32px); }
+  .account-event-toast.is-capsule { max-width: 100%; }
   .account-event-toast.is-capsule .toast-copy { max-width: min(154px, calc(100vw - 146px)); }
-  .account-event-toast.is-inventory { width: min(330px, calc(100vw - 32px)); }
+  .account-event-toast.is-inventory { width: 100%; }
   .account-event-preview { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); left: 12px; overflow-x: auto }
 }
 }
