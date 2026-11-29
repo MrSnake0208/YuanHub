@@ -7,7 +7,7 @@
         <template #account>
           <DataAccountContextBar compact :accounts="accounts" :account-id="accountId" :game="gameFilter"
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch" :switch-disabled="accountSwitchBusy"
-            switch-disabled-reason="正在保存或导入，请等待完成后再切换账号。" />
+            :switch-disabled-reason="recordBusy ? '正在处理录入，请稍候再切换账号。' : '正在保存或导入，请等待完成后再切换账号。'" />
         </template>
         <template #primary-actions>
           <div v-if="!isPhone" class="roster-box-actions">
@@ -2235,6 +2235,7 @@
               :is-logged-in="auth.isLoggedIn"
               :refresh-key="subjectiveRefreshKey"
               :active="activeTab === 'tracking'"
+              :record-busy="recordBusy"
               :annotation-revisions="annotationRevisions"
               :quick-upgrade="openPlannerGrowthAction"
               :quick-upgrade-state="plannerQuickUpgradeState"
@@ -2267,6 +2268,7 @@
               :is-remark-editing="row => cardHasDraft(trackerRemarkEntry(row))"
               :is-remark-saving="row => cardSubmitStates[row.id] === 'submitting' || annotationBusyIds.has(row.id)"
               @refresh-operators="reloadCurrent(true)"
+              @record="openRewardEntry"
             >
               <template #upgrade-undo="{ row }">
                 <OperatorUpgradeUndo v-if="lastUpgrade?.operatorId === row.id" :account-id="accountId" :transaction-id="lastUpgrade.transactionId" :name="row.name" @undone="onUpgradeUndone" />
@@ -3039,6 +3041,17 @@
       <OperatorAwakeningDialog v-if="awakeningEntry" :key="accountId + ':' + awakeningEntry.id"
         :entry="awakeningEntry" :account-id="accountId" :game="saveGame" :refresh="refreshAwakeningEntry"
         @close="awakeningId = ''" @saved="onAwakeningSaved" />
+      <component :is="rewardEntryComponent" v-if="recordMounted && auth.isLoggedIn && accountId" :key="recordContext" ref="rewardEntryWorkspace" compact
+        :account-id="accountId" :account-name="currentAccountName" :game="gameFilter"
+        :disabled="rewardEntryDisabled" :resource-busy="drawResourceBusy" :before-close="confirmDrawDraft"
+        @busy="rewardBusy = $event" @imported="onRewardImported">
+        <template #actions />
+        <template #resource-entry="{ operation }">
+          <DrawResourceEntry ref="drawResourceEntry" embedded :operation="operation" :account-id="accountId"
+            :user-id="String(auth.userInfo?.id || '')" :game="gameFilter" :disabled="rewardEntryDisabled || rewardBusy"
+            @busy="drawResourceBusy = $event" @recorded="onRewardImported" />
+        </template>
+      </component>
     </main>
   </div>
 </template>
@@ -3068,6 +3081,7 @@ import { useViewportTier } from "../../composables/useViewportTier.js";
 import { usePersistedTab } from "../../utils/persistedTab.js";
 import {
   ref,
+  shallowRef,
   computed,
   toRaw,
   watch,
@@ -3153,6 +3167,7 @@ const OperatorGrowthTracker = defineAsyncComponent(function () {
   return import("../../components/operator/OperatorGrowthTracker.vue");
 });
 const OperatorReserveTab = defineAsyncComponent(() => import("../../components/operator/OperatorReserveTab.vue"));
+const DrawResourceEntry = defineAsyncComponent(() => import("../../components/inventory/DrawResourceEntry.vue"));
 import {
   getOperatorCatalog,
   listOperatorAccounts,
@@ -3853,6 +3868,47 @@ const accountError = ref("");
 const operatorExportDisabled = computed(() => !auth.isLoggedIn || !accountId.value || importing.value || exporting.value);
 const currentAccount = computed(() => accounts.value.find(account => account.id === accountId.value));
 const currentAccountName = computed(() => currentAccount.value ? currentAccount.value.name : "当前账号");
+const rewardEntryComponent = shallowRef(null);
+const rewardEntryWorkspace = ref(null);
+const drawResourceEntry = ref(null);
+const recordMounted = ref(false);
+const rewardBusy = ref(false);
+const drawResourceBusy = ref(false);
+const recordBusy = computed(() => rewardBusy.value || drawResourceBusy.value);
+const recordContext = computed(() => JSON.stringify([auth.isLoggedIn, auth.userInfo?.id, accountId.value, gameFilter.value]));
+const rewardEntryDisabled = computed(() => !auth.isLoggedIn || !accountId.value ||
+  growthTrackerRef.value?.inventoryRecordUnavailableReason !== "");
+watch(recordContext, () => {
+  recordMounted.value = false;
+  rewardBusy.value = false;
+  drawResourceBusy.value = false;
+}, { flush: "sync" });
+
+async function openRewardEntry(trigger) {
+  const contextSeq = currentContextSeq;
+  const canOpen = () => !operatorPageDisposed && contextSeq === currentContextSeq && activeTab.value === "tracking" &&
+    trigger.isConnected && !rewardEntryDisabled.value && !recordBusy.value && !rewardEntryWorkspace.value?.mode;
+  if (!canOpen()) return;
+  if (!rewardEntryComponent.value) {
+    try {
+      rewardEntryComponent.value = (await import("../../components/inventory/RewardEntryWorkspace.vue")).default;
+    } catch {
+      if (canOpen()) await dialog.alert({ message: "录入面板加载失败，请重试。" });
+      return;
+    }
+  }
+  if (!canOpen()) return;
+  recordMounted.value = true;
+  await nextTick();
+  if (canOpen()) rewardEntryWorkspace.value?.openManual(trigger);
+}
+async function confirmDrawDraft() {
+  return !drawResourceEntry.value || await drawResourceEntry.value.confirmDiscard();
+}
+function onRewardImported(targetAccountId) {
+  if (!auth.isLoggedIn || targetAccountId !== accountId.value) return;
+  growthTrackerRef.value?.refreshInventory({ data: { accountId: targetAccountId } });
+}
 const canUseReserve = computed(() => growthTrackingEnabled && auth.isLoggedIn && Boolean(currentAccount.value) &&
   (isFeatureEnabled(FEATURE_KEYS.OPERATOR_RESERVE) || hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_RESERVE_USE)));
 watch(canUseReserve, allowed => {
@@ -8979,7 +9035,7 @@ async function loadAccounts() {
   }
 }
 
-const accountSwitchBusy = computed(() => relationshipWorkspace.value?.saving || savingEdit.value || importing.value || starLoadoutSaving.value || organizationSaving.value ||
+const accountSwitchBusy = computed(() => recordBusy.value || relationshipWorkspace.value?.saving || savingEdit.value || importing.value || starLoadoutSaving.value || organizationSaving.value ||
   batchStatusBusy.value || quickSavingIds.value.size > 0 || cardCombatSavingIds.value.size > 0 ||
   growthExecuteBusyKeys.value.size > 0 || annotationBusyIds.value.size > 0 || favoriteBusyIds.value.size > 0);
 async function beforeAccountSwitch() {
@@ -8989,12 +9045,13 @@ async function beforeAccountSwitch() {
   if (editorDirty.value && !(await confirmEditorDiscard())) return false;
   if (scanReviewDirty.value && !(await confirmScanReviewDiscard())) return false;
   if (organizationDirty.value && !(await confirmOrganizationDiscard())) return false;
+  if (!(await confirmDrawDraft())) return false;
   if (contextSeq !== currentContextSeq || accountSwitchBusy.value) return false;
   const dirtyCards = currentEntries.value.some(entry => cardDraftBaselines.value[entry.id] && cardDraftBaselines.value[entry.id] !== cardDraftSnapshot(entry));
-  if (dirtyCards || starLoadoutIsDirty() || (!selectedScanReview.value && importText.value.trim() && !importResult.value)) {
-    return dialog.confirm({ title: '放弃当前账号的未保存内容？', message: '切换账号会关闭当前草稿与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' });
+  if (rewardEntryWorkspace.value?.hasDraft() || dirtyCards || starLoadoutIsDirty() || (!selectedScanReview.value && importText.value.trim() && !importResult.value)) {
+    if (!(await dialog.confirm({ title: '放弃当前账号的未保存内容？', message: '切换账号会关闭当前草稿与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
   }
-  return true;
+  return contextSeq === currentContextSeq && !accountSwitchBusy.value;
 }
 watch([accountId, gameFilter], () => {
   if (!operatorAccountDataReady || operatorPageDisposed) return;

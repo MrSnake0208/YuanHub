@@ -76,14 +76,20 @@
         </fieldset>
         <div v-if="isPhone" ref="plannerToolsRow" class="planner-tools-row"></div>
       </div>
-      <fieldset class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
-        <PlannerNextStep v-if="viewMode === 'display'" :action="plannerNextAction" @action="plannerNextAction.run()">
-          <div v-if="activePlan && planRows.length && plannerSimulation.status !== 'invalid'" class="status-metrics" role="group" aria-label="养成进度概览">
+      <PlannerNextStep v-if="viewMode === 'display'" :action="plannerNextAction" :action-disabled="cloudBlocked" @action="plannerNextAction.run()">
+        <template v-if="isLoggedIn && accountId" #actions>
+          <button type="button" class="planner-record" aria-haspopup="dialog" aria-controls="reward-entry-panel"
+            :disabled="Boolean(inventoryRecordUnavailableReason || recordBusy)"
+            :title="inventoryRecordUnavailableReason || (recordBusy ? '正在处理录入，请稍候' : '记录获得、使用与兑换')"
+            @click="emit('record', $event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
+        </template>
+        <div v-if="activePlan && planRows.length && plannerSimulation.status !== 'invalid'" class="status-metrics" role="group" aria-label="养成进度概览">
           <div class="status-metric status-metric-primary"><span>预计还需</span><strong :class="{ 'metric-state': loading || Boolean(error) || hasUnknownRequirements || scheduleDifferences.goalsChanged || scheduleTiming.remainingDays == null || scheduleTiming.remainingDays === 0 }">{{ plannerEtaLabel }}</strong><p class="metric-explanation">{{ plannerEtaExplanation }}</p></div>
           <div class="status-metric"><span>刷取材料备齐度</span><strong v-if="!materialProgressStatus">{{ plannerProgress }}<small>%</small></strong><strong v-else class="metric-state">{{ materialProgressStatus }}</strong><div v-if="!materialProgressStatus" class="material-readiness-track" aria-hidden="true"><i :style="{ width: plannerProgress + '%' }"></i></div></div>
-          </div>
-          <details v-if="scheduleNeedsUpdate && scheduleDifferenceLabel" class="schedule-difference-details"><summary>查看库存差异</summary><p>{{ scheduleDifferenceLabel }}</p></details>
-        </PlannerNextStep>
+        </div>
+        <details v-if="scheduleNeedsUpdate && scheduleDifferenceLabel" class="schedule-difference-details"><summary>查看库存差异</summary><p>{{ scheduleDifferenceLabel }}</p></details>
+      </PlannerNextStep>
+      <fieldset class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
         <p v-if="loading && viewMode === 'display'" class="status-sync-note" role="status"><RefreshCw :size="13" class="spin" aria-hidden="true" />正在同步当前库存；已保存的日程会保留，存在差异时可选择更新。</p>
         <div v-show="viewMode === 'display' && (planRows.length || fixedSchedule)" class="planner-display-switch operator-subtabs" role="group" aria-label="规划展示方式">
           <button type="button" :aria-pressed="plannerView === 'today'" aria-controls="planner-daily-view" @click="plannerView = 'today'">今日安排</button>
@@ -663,9 +669,9 @@ import PlannerNextStep from './PlannerNextStep.vue'
 import { applyDeadlineAlternative, applyExactComparisonResult, createFixedSchedule, fixedScheduleDifferences, pendingScheduleEdits, plannerBasePlan, plannerBaseValue, plannerTiming, resetFixedSchedule, restoreFixedScheduleDay, visibleFixedScheduleTimeline, recalculateFixedScheduleFrom, reviseFixedSchedule, updateFixedSchedulePlan } from '../../data/fixedPlannerSchedule.js'
 import { GAIN_CHANNELS, PLANNER_RESOURCE_LABELS, PLANNER_RULES, SPEND_CHANNELS, aggregatePlannerState, allocateSharedPlannerStock, buildRecommendedPlan, simulatePlanner, settlePlannerDay, plannerProgressRows, plannerResourcesFromCalculation, clonePlannerValue, createGain, createInitialPlannerState, createSpend, energyFromGain, normalizePlannerPlan, normalizePlannerPreferences, planTotals } from '../../data/cultivationPlanner.js'
 
-const props = defineProps({ game: { type: String, default: '代号鸢' }, accountId: { type: String, default: '' }, currentEntries: { type: Array, default: () => [] }, catalogEntries: { type: Array, default: () => [] }, favoriteIds: { type: Object, default: () => new Set() }, growthStates: { type: Object, default: () => ({}) }, isLoggedIn: { type: Boolean, default: false }, refreshKey: { type: Number, default: 0 }, active: { type: Boolean, default: true }, annotationRevisions: { type: Object, default: () => ({}) }, isRemarkEditing: { type: Function, default: () => false }, isRemarkSaving: { type: Function, default: () => false }, quickUpgrade: { type: Function, default: null }, quickUpgradeState: { type: Function, default: null }, growthActionPopoverKey: { type: String, default: '' }, growthActionEntry: { type: Function, default: null }, growthActionTargetLabel: { type: Function, default: null }, growthActionTargetInput: { type: Function, default: null }, growthActionTargetChange: { type: Function, default: null }, growthActionClose: { type: Function, default: null }, growthActionRefresh: { type: Function, default: null }, growthActionShowBreakthrough: { type: Function, default: null }, growthActionBreakthrough: { type: Function, default: null }, growthActionPreviewBusy: { type: Function, default: null }, growthActionPreviewError: { type: Function, default: null }, growthActionPreview: { type: Function, default: null }, growthActionDisplayRequirements: { type: Function, default: null }, growthActionBlockingReasons: { type: Function, default: null }, growthActionAvailable: { type: Function, default: null }, growthActionHasMaterialGap: { type: Function, default: null }, growthActionExecuteBusy: { type: Function, default: null }, growthActionRequirementName: { type: Function, default: null }, growthActionRequirementValue: { type: Function, default: null }, growthActionRequirementBalanceLabel: { type: Function, default: null }, growthActionReasonMessage: { type: Function, default: null }, growthActionExecute: { type: Function, default: null }, growthActionBreakthroughChange: { type: Function, default: null }, growthActionNotice: { type: Function, default: null } })
+const props = defineProps({ recordBusy: { type: Boolean, default: false }, game: { type: String, default: '代号鸢' }, accountId: { type: String, default: '' }, currentEntries: { type: Array, default: () => [] }, catalogEntries: { type: Array, default: () => [] }, favoriteIds: { type: Object, default: () => new Set() }, growthStates: { type: Object, default: () => ({}) }, isLoggedIn: { type: Boolean, default: false }, refreshKey: { type: Number, default: 0 }, active: { type: Boolean, default: true }, annotationRevisions: { type: Object, default: () => ({}) }, isRemarkEditing: { type: Function, default: () => false }, isRemarkSaving: { type: Function, default: () => false }, quickUpgrade: { type: Function, default: null }, quickUpgradeState: { type: Function, default: null }, growthActionPopoverKey: { type: String, default: '' }, growthActionEntry: { type: Function, default: null }, growthActionTargetLabel: { type: Function, default: null }, growthActionTargetInput: { type: Function, default: null }, growthActionTargetChange: { type: Function, default: null }, growthActionClose: { type: Function, default: null }, growthActionRefresh: { type: Function, default: null }, growthActionShowBreakthrough: { type: Function, default: null }, growthActionBreakthrough: { type: Function, default: null }, growthActionPreviewBusy: { type: Function, default: null }, growthActionPreviewError: { type: Function, default: null }, growthActionPreview: { type: Function, default: null }, growthActionDisplayRequirements: { type: Function, default: null }, growthActionBlockingReasons: { type: Function, default: null }, growthActionAvailable: { type: Function, default: null }, growthActionHasMaterialGap: { type: Function, default: null }, growthActionExecuteBusy: { type: Function, default: null }, growthActionRequirementName: { type: Function, default: null }, growthActionRequirementValue: { type: Function, default: null }, growthActionRequirementBalanceLabel: { type: Function, default: null }, growthActionReasonMessage: { type: Function, default: null }, growthActionExecute: { type: Function, default: null }, growthActionBreakthroughChange: { type: Function, default: null }, growthActionNotice: { type: Function, default: null } })
 
-const emit = defineEmits(['refresh-operators', 'refresh-annotations', 'annotation-updated'])
+const emit = defineEmits(['refresh-operators', 'refresh-annotations', 'annotation-updated', 'record'])
 const workspaceSession = ref(0)
 watch(() => [props.accountId, props.isLoggedIn], () => { workspaceSession.value++ }, { flush: 'sync' })
 const dailySourcePreview = ref(null)
@@ -676,6 +682,11 @@ const loading = ref(false)
 const error = ref('')
 const currentItems = ref({})
 const inventoryReady = ref(false)
+const inventoryRecordUnavailableReason = computed(() => {
+  if (loading.value) return '正在读取库存状态…'
+  if (error.value) return '库存读取失败，请先重试'
+  return inventoryReady.value ? '' : '库存状态未确认，请先同步库存'
+})
 const currentAgents = ref({})
 const heartHistory = ref({})
 const heartHistoryReady = ref(false)
@@ -2216,7 +2227,7 @@ async function loadInventory() {
   loading.value = false
 }
 function scheduleInventoryRefresh(message) { const eventAccount = message?.data?.account_id || message?.data?.accountId; if (eventAccount && eventAccount !== props.accountId) return; if (inventoryEventRefreshTimer != null) return; inventoryEventRefreshTimer = setTimeout(() => { inventoryEventRefreshTimer = null; loadInventory() }, 180) }
-defineExpose({ refreshInventory: scheduleInventoryRefresh })
+defineExpose({ refreshInventory: scheduleInventoryRefresh, inventoryRecordUnavailableReason })
 function syncPlannerClock() {
   const today = plannerDateInZone(BUSINESS_TIMEZONE, new Date(), BUSINESS_DAY_START_HOUR)
   if (plannerToday.value === today) return
@@ -2262,6 +2273,28 @@ onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventList
 </script>
 
 <style scoped>
+.planner-record {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-h-lg);
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 13px/1.5 var(--font-b);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.planner-record:hover:not(:disabled) { background: var(--cream); }
+.planner-record:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 767px) {
+  .planner-record { position: relative; }
+  .planner-record::after { content: ''; position: absolute; inset: -3px 0; }
+}
 /* 在稳定的外层测量清单宽度，避免库存刷新时 fieldset 内的查询容器丢失子元素布局。 */
 .growth-tracker { container: growth-roster / inline-size; }
 .planner-workspace { container: growth-planner / inline-size; }
