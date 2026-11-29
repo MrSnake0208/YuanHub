@@ -118,6 +118,17 @@
   .battle-dialog-header h3 { font-size: 16px; }
   .battle-dialog > .battle-config-tools { padding: 0 16px 10px; }
   .battle-dialog-body { padding: 14px 16px; }
+  .battle-dialog.battle-preset-dialog { width: 100%; }
+  .battle-preset-dialog .battle-dialog-header { gap: 12px; }
+  .battle-preset-dialog .battle-dialog-body { padding: 2px 16px max(14px, env(safe-area-inset-bottom)); }
+  .battle-preset-list { margin: 0 -6px; }
+  .battle-preset-row { padding: 12px 6px; }
+  .battle-tool .battle-preset-apply, .battle-tool .battle-preset-more { min-height: var(--control-h); }
+  .battle-tool .battle-preset-more { width: 36px; }
+  .battle-tool .battle-preset-apply:hover:not(:disabled) { border-color: color-mix(in srgb, var(--battle-accent) 45%, var(--surface)); }
+  .battle-tool .battle-preset-more:hover:not(:disabled), .battle-tool .battle-preset-menu button:hover:not(:disabled) { border-color: transparent; }
+  .battle-tool .battle-member-source { font-size: 16px; }
+  .battle-tool .battle-preset-tool { min-height: var(--control-h); padding: 4px 8px; }
   .battle-dialog-footer { padding: 10px 16px max(10px, env(safe-area-inset-bottom)); }
   .battle-tool .battle-dialog-footer .battle-primary { min-height: var(--control-h-lg); }
   .battle-dialog.battle-export-dialog { height: 92vh; height: 92dvh; }

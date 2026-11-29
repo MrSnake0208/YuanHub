@@ -35,10 +35,10 @@
     <p v-if="recruitUnavailable" class="battle-hint">尚无账号候选：登录并选择账号后会自动读取我的密探，读取失败时可在页面上方重试；也可切回「全部」手动填写。</p>
     <div v-if="cards.length" class="battle-picker-grid" aria-label="密探候选">
       <button
-        v-for="{ agent, position, entry, image, icon } in cards" :key="agent.id"
+        v-for="{ agent, position, entry, image, icon, presetCount } in cards" :key="agent.id"
         type="button" class="slot" :class="['rarity-r' + (agent.rarity || 3), { current: position === slot, 'is-missing': ownershipKnown && !entry }]"
         :disabled="busy" :aria-current="position === slot ? 'true' : undefined"
-        :aria-label="`选择${agent.name}，${status(position, entry)}`" @click="emit('choose', agent.name)"
+        :aria-label="`选择${agent.name}，${status(position, entry)}${presetCount ? `，${presetCount} 套方案` : ''}`" @click="emit('choose', agent.name)"
       >
         <span class="slot-ic">
           <img v-if="image" class="slot-avatar" :class="{ 'battle-picker-portrait': !agent.avatar }" :src="image" alt="" loading="lazy">
@@ -50,6 +50,7 @@
           <img :src="icon" alt="" aria-hidden="true">
         </span>
         <span class="slot-name">{{ agent.name }}</span>
+        <span v-if="presetCount" class="battle-picker-preset-count">{{ presetCount }} 套方案</span>
       </button>
     </div>
     <div v-else-if="search.trim() || activeFilters.length || (filters.recruit !== 'all' && !recruitUnavailable)" role="status" class="battle-picker-empty">
@@ -57,7 +58,7 @@
       <button v-if="search.trim()" type="button" :disabled="busy" @click="emit('choose', search.trim())">使用“{{ search.trim() }}”作为自定义名称</button>
       <button v-if="activeFilters.length" type="button" @click="clearFilters">清除筛选</button>
     </div>
-    <p class="battle-hint">已有配置会带入本攻略；更换已有密探前会确认替换范围。</p>
+    <p class="battle-hint">选人时有账号档案就带入档案；练度方案可在练度页手动带入。</p>
   </div>
 </template>
 
@@ -70,7 +71,7 @@ import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { BATTLE_STARTER_SLOTS, sameBattleOperator } from '../../utils/battleImages.js'
 import { OPERATOR_RARITY_OPTIONS, subProfOptions, matchesProfSubFilter, matchesOperatorSearch, tokens } from '../../utils/operatorFilters.js'
 import { matchesOperatorQuality } from '../../utils/operatorForms.js'
-const props = defineProps({ agents: { type: Array, required: true }, filters: { type: Object, required: true }, accountEntries: { type: Array, default: () => [] }, team: { type: Array, default: () => [] }, slot: { type: Number, required: true }, busy: Boolean })
+const props = defineProps({ agents: { type: Array, required: true }, filters: { type: Object, required: true }, accountEntries: { type: Array, default: () => [] }, team: { type: Array, default: () => [] }, presets: { type: Array, default: () => [] }, slot: { type: Number, required: true }, busy: Boolean })
 const emit = defineEmits(['choose', 'pending-name', 'update:filters'])
 const search = ref(''), customName = ref(''), filtersOpen = ref(false)
 const filterPanelId = useId()
@@ -125,7 +126,8 @@ const cards = computed(() => {
       position: placement(agent),
       entry: accountById.value.get(agent.id),
       image: agent.avatar ? avatarUrl(agent.avatar) : resolveOperatorPortrait(agent.id, agent),
-      icon: profIcon(agent.prof)
+      icon: profIcon(agent.prof),
+      presetCount: props.presets.filter(preset => preset.members.some(member => sameBattleOperator(member, agent))).length,
     }))
 })
 // 标出当前槽位与其它号位的密探；由上层确认并连同配置移动或互换。
