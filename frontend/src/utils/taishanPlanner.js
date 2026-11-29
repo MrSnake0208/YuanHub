@@ -137,20 +137,16 @@ function trainingCost(deficits, agent) {
   }, 0)
 }
 
-function buildSuggestions(seats, candidates, current, box, reserved) {
+function buildSuggestions(seats, candidates, current, agentCount) {
   const maximumTrainingCost = Math.max(0, ...candidates.flat().map(option => option.training))
   const moveWeight = seats.length + 1
-  // 优先保住已填席位，再尽量少动保留名单，培养费用相同才比较换位数。
-  const reserveCost = maximumTrainingCost * seats.length + 1
-  const keepSeatCost = (reserveCost * seats.length + 1) * moveWeight
-  const future = minCostMatch(candidates.map((options, index) => options
-    .filter(option => !reserved.has(option.agent.id) || !option.deficits.length)
-    .map(option => ({
-      ...option,
-      cost: (reserved.has(option.agent.id) ? reserveCost : option.training) * moveWeight +
-        Number(current[index]?.agentIndex !== option.agentIndex) +
-        (current[index] ? 0 : keepSeatCost),
-    }))), box.length)
+  // 保住已填席位，培养费用相同才比较换位数。
+  const keepSeatCost = (maximumTrainingCost * seats.length + 1) * moveWeight
+  const future = minCostMatch(candidates.map((options, index) => options.map(option => ({
+    ...option,
+    cost: option.training * moveWeight + Number(current[index]?.agentIndex !== option.agentIndex) +
+      (current[index] ? 0 : keepSeatCost),
+  }))), agentCount)
   const currentSeatByAgent = new Map()
   current.forEach((option, index) => {
     if (option) currentSeatByAgent.set(option.agentIndex, index)
@@ -173,9 +169,8 @@ function buildSuggestions(seats, candidates, current, box, reserved) {
     for (let targetIndex = index; targetIndex != null;) {
       const option = future[targetIndex]
       const target = seats[targetIndex]
-      const isReserved = reserved.has(option.agent.id)
       const needsPanel = option.deficits.some(gap => gap.current == null && gap.field !== 'level')
-      if (isReserved || option.deficits.length) {
+      if (option.deficits.length) {
         const steps = option.deficits.map(({ field, label, current, target }) => {
           if (current == null) return field === 'level' ? `需在名册补录等级 ≥ ${target}` : `待手填${label}面板`
           return field === 'level' ? `Lv${current} → ${target}` : `${label} ${formatNum(current)} → ${formatNum(target)}`
@@ -187,52 +182,61 @@ function buildSuggestions(seats, candidates, current, box, reserved) {
         result.push({
           id: `${vacancy.key}-${option.agent.id}`, vacancyKey: vacancy.key, seatKey: target.key,
           stageIdx: target.stageIdx, stageName: target.stageName, condTitle: target.condTitle,
-          agent: option.agent, kind: isReserved ? 'reserved-conflict' : needsPanel ? 'missing-panel' : 'upgrade',
-          actionText: isReserved ? '移出最终战保留' : steps.join(' · '),
+          agent: option.agent, kind: needsPanel ? 'missing-panel' : 'upgrade',
+          actionText: steps.join(' · '),
           gapDetail: [...details.filter(Boolean), ...(targetIndex !== index ? ['需重排镇守名单'] : [])].join('，'),
-          cost: isReserved ? reserveCost : option.training,
+          cost: option.training,
         })
       }
       targetIndex = currentSeatByAgent.get(option.agentIndex)
     }
   })
 
-  const priority = { 'missing-panel': 0, upgrade: 1, 'reserved-conflict': 2, 'no-candidate': 3 }
+  const priority = { 'missing-panel': 0, upgrade: 1, 'no-candidate': 2 }
   return result.sort((a, b) => priority[a.kind] - priority[b.kind] || a.cost - b.cost)
 }
 
-export function solveGarrison(rule, box, reservedIds, { includeSuggestions = true } = {}) {
-  const reserved = new Set(reservedIds)
+export function solveGarrison(rule, box, lineupIds, {
+  clearedStages = rule.stages.length, actualGarrison = {}, includeSuggestions = true,
+} = {}) {
+  const lineup = new Set(lineupIds)
+  const available = box.filter(agent => !lineup.has(agent.id))
   const seats = []
+  const isFinalBattle = clearedStages === rule.stages.length
   const stages = rule.stages.map((stage, stageIdx) => {
+    const locked = stageIdx >= clearedStages
     const conditions = stage.slots.map((slot, index) => {
       const key = `${stageIdx}-${index}`
       const chips = conditionChips(slot)
       const title = chips.map(chip => chip.text).join(' · ')
       const requirement = { ...slot, level: Math.max(stage.minLevel || 0, slot.level || 0) }
-      const positions = Array.from({ length: rule.perCondition }, (_, copy) => ({
-        key: `${key}-${copy}`, stageIdx, stageName: stage.name, condTitle: title, requirement,
+      const positions = Array.from({ length: locked ? 0 : rule.perCondition }, (_, copy) => ({
+        key: `${key}-${copy}`, conditionKey: key, stageIdx, stageName: stage.name, condTitle: title, requirement,
       }))
       seats.push(...positions)
-      return { key, title, chips, seats: positions, total: positions.length }
+      return { key, title, chips, seats: positions, total: rule.perCondition }
     })
-    return { ...stage, idx: stageIdx, conditions, total: stage.slots.length * rule.perCondition }
+    return { ...stage, idx: stageIdx, conditions, locked, total: stage.slots.length * rule.perCondition }
   })
 
-  const candidates = seats.map(({ requirement }) => box.flatMap((agent, agentIndex) => {
+  const candidates = seats.map(({ requirement }) => available.flatMap((agent, agentIndex) => {
     const deficits = getDeficits(agent, requirement)
     return deficits ? [{ agent, agentIndex, deficits, training: trainingCost(deficits, agent) }] : []
   }))
   const exact = candidates.map((options, index) => options
-    .filter(({ agent, deficits }) => !reserved.has(agent.id) && !deficits.length)
+    .filter(({ deficits }) => !deficits.length)
     .map(option => ({
       ...option,
       cost: surplusCost(option.agent, seats[index].requirement),
     })))
   const finalPenalty = Math.max(0, ...exact.flat().map(option => option.cost)) * seats.length + 1
-  const assignment = minCostMatch(exact.map(options => options.map(option => ({
-    ...option, cost: option.cost + (canJoinFinal(rule, option.agent) ? finalPenalty : 0),
-  }))), box.length)
+  // 少换一人优先于所有已填席位的属性和门槛费用之和。
+  const replacementPenalty = finalPenalty * (seats.length + 1)
+  const assignment = minCostMatch(exact.map((options, index) => options.map(option => ({
+    ...option,
+    cost: option.cost + (isFinalBattle && canJoinFinal(rule, option.agent) ? finalPenalty : 0) +
+      (actualGarrison[seats[index].conditionKey]?.includes(option.agent.id) ? 0 : replacementPenalty),
+  }))), available.length)
 
   const assignedMap = new Map()
   let filledTotal = 0
@@ -246,7 +250,7 @@ export function solveGarrison(rule, box, reservedIds, { includeSuggestions = tru
     filledTotal += 1
   })
   const missingTotal = seats.length - filledTotal
-  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(seats, candidates, assignment, box, reserved) : []
+  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(seats, candidates, assignment, available.length) : []
   const firstSuggestion = new Map()
   for (const item of suggestions) {
     if (!firstSuggestion.has(item.vacancyKey)) firstSuggestion.set(item.vacancyKey, item)
@@ -255,11 +259,11 @@ export function solveGarrison(rule, box, reservedIds, { includeSuggestions = tru
     stage.filled = 0
     for (const condition of stage.conditions) {
       condition.filled = condition.seats.filter(seat => seat.filled).length
-      condition.missing = condition.total - condition.filled
+      condition.missing = stage.locked ? 0 : condition.total - condition.filled
       stage.filled += condition.filled
       for (const seat of condition.seats) seat.suggestion = firstSuggestion.get(seat.key)
     }
-    stage.missing = stage.total - stage.filled
+    stage.missing = stage.locked ? 0 : stage.total - stage.filled
   }
   return { stages, totalSeats: seats.length, filledTotal, missingTotal, isFull: missingTotal === 0, assignedMap, suggestions }
 }

@@ -52,7 +52,7 @@
               <span class="tsf-job-text">{{ editingAgent.subProf.join('/') }}</span>
             </div>
             <p class="tsf-edit-agent-status">
-              <span v-if="isReserved">当前在最终战保留名单中</span>
+              <span v-if="inLineup">已选为{{ battleName }}出战密探</span>
               <span v-else-if="currentAssignment">当前排在 {{ currentAssignment.stageName }} · {{ currentAssignment.condTitle }}</span>
               <span v-else>当前未上场（闲置）</span>
             </p>
@@ -104,10 +104,10 @@
           <button
             type="button"
             class="tsf-switch-reserve-btn"
-            @click="$emit('toggle-reserve', editingAgent.id)"
+            @click="$emit('toggle-lineup', editingAgent.id)"
           >
             <Shield :size="15" aria-hidden="true" />
-            <span>{{ isReserved ? '移出最终战保留（允许参与镇守）' : '加入最终战保留（不参与镇守）' }}</span>
+            <span>{{ inLineup ? '移出下一场出战名单' : '下一场要出战' }}</span>
           </button>
         </div>
       </div>
@@ -240,10 +240,11 @@ import TaishanSheet from './TaishanSheet.vue'
 const props = defineProps({
   box: { type: Array, required: true },
   initialAgentId: { type: String, default: null },
-  reservedIds: { type: Array, required: true },
+  lineupIds: { type: Array, required: true },
+  battleName: { type: String, required: true },
   assignedMap: { type: Map, required: true },
 })
-const emit = defineEmits(['close', 'save', 'reset', 'reset-all', 'toggle-reserve'])
+const emit = defineEmits(['close', 'save', 'reset', 'reset-all', 'toggle-lineup'])
 const query = ref('')
 const tab = ref('all')
 const editingId = ref(props.initialAgentId)
@@ -258,7 +259,7 @@ const ownedBox = computed(() => props.box)
 const missingCount = computed(() => ownedBox.value.filter(agent => agent.needsPanel).length)
 const manualCount = computed(() => ownedBox.value.filter(agent => agent.isManual).length)
 const editingAgent = computed(() => ownedBox.value.find(agent => agent.id === editingId.value))
-const isReserved = computed(() => props.reservedIds.includes(editingId.value))
+const inLineup = computed(() => props.lineupIds.includes(editingId.value))
 const currentAssignment = computed(() => props.assignedMap.get(editingId.value))
 const dirty = computed(() => !!editingAgent.value && (
   atkInput.value !== inputValue(editingAgent.value.attack) || hpInput.value !== inputValue(editingAgent.value.hp)
