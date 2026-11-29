@@ -7,7 +7,6 @@ export const TAISHAN_RULES = {
     note: '最终战为第 5 关，只允许地、水属性出战',
     finalAllow: ['地', '水'],
     perCondition: 2,
-    pending: '每个条件 2 人为推断，待游戏内确认',
     stages: [
       { name: '第一关', minLevel: 90, slots: [
         { attack: 7000 },
