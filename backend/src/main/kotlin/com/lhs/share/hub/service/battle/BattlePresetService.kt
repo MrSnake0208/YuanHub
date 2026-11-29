@@ -115,14 +115,11 @@ class BattlePresetService(
         .put("revision", preset.revision).put("updated_at", preset.updatedAt.toString())
         .set<ObjectNode>("members", mapper.readTree(preset.membersJson))
 
-    private fun invalid(label: String) =
-        InventoryApiException(HttpStatus.BAD_REQUEST, "battle_preset_invalid", "方案格式无效：$label")
+    private fun invalid(label: String) = InventoryApiException(HttpStatus.BAD_REQUEST, "battle_preset_invalid", "方案格式无效：$label")
 
-    private fun nameConflict() =
-        InventoryApiException(HttpStatus.CONFLICT, "battle_preset_name_conflict", "已存在同名练度方案")
+    private fun nameConflict() = InventoryApiException(HttpStatus.CONFLICT, "battle_preset_name_conflict", "已存在同名练度方案")
 
-    private fun notFound() =
-        InventoryApiException(HttpStatus.NOT_FOUND, "battle_preset_not_found", "练度方案不存在或已被删除")
+    private fun notFound() = InventoryApiException(HttpStatus.NOT_FOUND, "battle_preset_not_found", "练度方案不存在或已被删除")
 
     companion object {
         const val LIMIT = 50

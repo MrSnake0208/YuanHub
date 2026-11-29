@@ -23,11 +23,10 @@ class BattlePresetRepository(@param:Qualifier("hubMongoTemplate") private val te
     fun find(userId: String, accountId: String, id: String): BattlePreset? =
         template.findOne(Query(item(userId, accountId, id)), BattlePreset::class.java)
 
-    private fun nameTaken(preset: BattlePreset): Boolean =
-        template.exists(
-            Query(owner(preset.userId, preset.accountId).and("game").`is`(preset.game).and("name").`is`(preset.name)),
-            BattlePreset::class.java,
-        )
+    private fun nameTaken(preset: BattlePreset): Boolean = template.exists(
+        Query(owner(preset.userId, preset.accountId).and("game").`is`(preset.game).and("name").`is`(preset.name)),
+        BattlePreset::class.java,
+    )
 
     /** 只有槽位被并发创建抢占时才尝试下一个槽位，重名交给调用方处理。 */
     fun insert(preset: BattlePreset, limit: Int): BattlePreset? {

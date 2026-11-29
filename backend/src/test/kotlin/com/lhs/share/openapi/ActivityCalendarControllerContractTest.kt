@@ -74,7 +74,8 @@ class ActivityCalendarControllerContractTest {
         ).setControllerAdvice(ActivityCalendarExceptionHandler()).setMessageConverters(MappingJackson2HttpMessageConverter(mapper)).build()
         every { helper.requireUserId() } returns "editor"
         every { repository.list(any(), any(), any(), any(), any()) } returns listOf(event)
-        every { recruitment.calendarPools(matchNullable { true }, matchNullable { true }, matchNullable { true }, null) } returns listOf(RecruitmentCatalogPool("pool", "如鸢", "卡池", date, date.plusDays(1)))
+        every { recruitment.calendarPools(matchNullable { true }, matchNullable { true }, matchNullable { true }, null) } returns
+            listOf(RecruitmentCatalogPool("pool", "如鸢", "卡池", date, date.plusDays(1)))
     }
 
     private fun editor() {
@@ -264,7 +265,8 @@ class ActivityCalendarControllerContractTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.item.subtype").value("FURNITURE"))
             .andExpect(jsonPath("$.data.item.subtype_detail").value("MYSTERIOUS_CAVE"))
-        every { recruitment.calendarPools(null, null, null, null) } returns listOf(RecruitmentCatalogPool("pool", "如鸢", "卡池", date, date.plusDays(1), poolType = "复刻限定"))
+        every { recruitment.calendarPools(null, null, null, null) } returns
+            listOf(RecruitmentCatalogPool("pool", "如鸢", "卡池", date, date.plusDays(1), poolType = "复刻限定"))
         mvc.perform(get("/v1/activity-calendar"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.items[1].pool_type").value("复刻限定"))
