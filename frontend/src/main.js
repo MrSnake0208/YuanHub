@@ -71,12 +71,8 @@ initPwaInstall()
 // init() 仅作幂等收口，保证刷新页面后导航守卫/侧边栏拿到的状态正确）
 authInit()
 
-// 首次导航一旦确认完成，立刻移除 index.html 里的启动反馈。
-// 「何时出现」由 index.html 的 CSS 延迟（400ms）决定，快速启动不会闪现 Loading。
-watchStartupReadiness(router)
-
 const app = createApp(App)
 app.directive('reveal', reveal)
 app.use(createPinia())
 app.use(router)
-app.mount('#app')
+watchStartupReadiness(router, document, () => app.mount('#app'))
