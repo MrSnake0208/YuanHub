@@ -72,6 +72,10 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 `duplicates` 是相同正文重试，`history_only` 是只保留历史而不改变当前库存，`superseded` 是被更新基线覆盖。HTTP 200 仍须检查这些统计和 warnings。奖励增量不能作为快照，全量快照未列出条目可归零；详见协议覆盖语义。
 
+## 站内物品库存摘要（本人 JWT）
+
+`GET /v1/inventory/item-summary?account_id=…` 返回 `inventory_kind_count`（数量大于零的物品种数）、`inventory_has_full_baseline`（是否有完整盘点）和 `inventory_recorded`。没有库存文档时录入状态为 `false`，有完整盘点或有效数量条目时为 `true`，已有文档但证据不足时为未知。首页用这个接口独立判断是否可以记账。
+
 ## 站内抽卡资源记账（本人 JWT）
 
 `GET /v1/inventory/draw-resources?account_id=…` 返回账号、游戏、`inventory_revision`、`balances` 和同一版本下的 `earliest_backfill_at`。后两个对象均以 `baijinbi`、`fuchuan`、`tianjifuchuan`、`zhuyu` 为键。每种资源的补录边界取覆盖它的最近盘点与现存相关库存流水中较晚的发生时间；从未盘点时为 `null`。

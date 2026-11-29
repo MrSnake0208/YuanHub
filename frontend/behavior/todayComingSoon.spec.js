@@ -379,7 +379,7 @@ it('已有数据时展示账号状态，不显示常用工具且初始化只请�
   expect(getCurrent).toHaveBeenCalledTimes(1)
   expect(getCurrentStarState).toHaveBeenCalledTimes(1)
   expect(getOperatorCurrent).toHaveBeenCalledWith({ accountId: 'acc-a', game: '代号鸢' }, expect.objectContaining({ select: expect.any(Function) }))
-  expect(getCurrent).toHaveBeenCalledWith({ accountId: 'acc-a', entityType: 'item' }, expect.objectContaining({ select: expect.any(Function) }))
+  expect(getCurrent).toHaveBeenCalledWith({ accountId: 'acc-a', entityType: 'item', summary: true }, expect.objectContaining({ select: expect.any(Function) }))
   expect(getCurrentStarState).toHaveBeenCalledWith('acc-a', expect.objectContaining({ select: expect.any(Function) }))
   expect(wrapper.find('.today-tools').exists()).toBe(false)
   expect(wrapper.find('nav[aria-label="今日一览的工具入口"]').exists()).toBe(false)

@@ -20,6 +20,7 @@ import com.lhs.share.hub.controller.inventory.response.InventoryCatalogResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryCurrentResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryExportResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryImportResult
+import com.lhs.share.hub.controller.inventory.response.InventoryItemSummaryResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryRecordPageResponse
 import com.lhs.share.hub.service.inventory.EntityCatalogService
 import com.lhs.share.hub.service.inventory.InventoryAgentFavoriteService
@@ -127,6 +128,13 @@ class InventoryController(
         @RequestParam(name = "entity_type", required = false)
         entityType: String?,
     ): ApiResult<List<InventoryCurrentResponse>> = success(inventoryService.current(helper.requireUserId(), accountId, entityType))
+
+    @Operation(summary = "当前物品库存摘要")
+    @InventoryReadResponses
+    @RequireJwt
+    @GetMapping("/item-summary")
+    fun itemSummary(@RequestParam(name = "account_id") accountId: String): ApiResult<InventoryItemSummaryResponse> =
+        success(inventoryService.itemSummary(helper.requireUserId(), accountId))
 
     /**
      * 时段获得量查询(需登录;只聚合 reward_delta,区间 [from, to))。

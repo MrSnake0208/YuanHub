@@ -110,12 +110,21 @@ export function importInventoryOpenApi(doc, token) {
 
 // 当前库存（GET，需登录）——accountId 必填；entityType?：'item' | 'agent'
 // 返回 [{ entity_type, entries: { "<id>": { count, listed_baseline_at } } }]
-export function getCurrent({ accountId, entityType } = {}, { expectedUserId, fresh = false, onRevalidated, select } = {}) {
+export function getCurrent({ accountId, entityType, summary = false } = {}, { expectedUserId, fresh = false, onRevalidated, select } = {}) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   if (entityType != null && entityType !== '') params.set('entity_type', entityType)
   const qs = params.toString()
-  return request(PATH + '/current' + (qs ? '?' + qs : ''), { auth: true, onRevalidated, select, ...(expectedUserId === undefined ? {} : { expectedUserId }), ...(fresh ? { headers: { 'Cache-Control': 'no-cache' } } : {}) })
+  const options = { auth: true, expectedUserId, onRevalidated, select, ...(fresh ? { headers: { 'Cache-Control': 'no-cache' } } : {}) }
+  if (summary && entityType === 'item') {
+    const path = PATH + '/item-summary'
+    return request(path + '?' + new URLSearchParams({ account_id: accountId }), options).catch(error => {
+      // 新前端连到旧后端时，仅在摘要路由不存在时回退。
+      if (error?.status !== 404 || error.code || ![path, path.slice(1)].some(p => error.message === '请求资源 ' + p + ' 不存在')) throw error
+      return request(PATH + '/current?' + qs, options)
+    })
+  }
+  return request(PATH + '/current' + (qs ? '?' + qs : ''), options)
 }
 
 // 时段获得量（GET，需登录）——{ accountId, entityType, from, to }

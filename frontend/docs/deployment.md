@@ -6,11 +6,17 @@
 - Release：根 `.github/workflows/frontend-release.yml`，仅 main-ref 手动 dispatch，集中检查通过后使用不可变标签 `frontend/vX.Y.Z`，独立环境 `frontend-production` 要求所有者审批。
 - 版本及精确 SHA 分别记录到组件产物元数据。发布预览从根运行 `./release.sh --dry-run --frontend auto`。
 - 保留原服务器目录、环境变量、数据库及旧版本回滚资产；构建在 GitHub runner 的 `frontend/` 中完成。独立回滚按根手册执行，须先获授权。
-- prepare 将 `dist.tar.gz` 经 SSH 传到腾讯云，服务器使用 Python 3 标准库验证摘要、解包并准备候选。重复 prepare 会复用匹配的候选，publish 只切换 `current`。传输的字节数和耗时记录在 Actions 摘要。
+- prepare 将 `dist.tar.gz` 经 SSH 传到腾讯云，服务器使用 Python 3 标准库验证摘要、解包并准备候选。重复 prepare 会复用匹配的候选，publish 补齐旧页仍可能请求的带哈希资源链接，再原子切换 `current`。传输的字节数和耗时记录在 Actions 摘要。
 
 原生产拓扑、变量表和历史多仓发布步骤完整保留在 [原部署资料](archive/deployment-polyrepo.md)，其中旧仓名、v* 触发与 .source 路径仅用于历史恢复，不是新版本入口。
 
 从根运行 `./release.sh --prepare --frontend VERSION` → `./release.sh --status`，检查成功后另行授权 `./release.sh --publish`。Push/PR/tag 都不自动测试或部署。前端正式版本来自构建参数，后端 JAR 内置版本与完整 SHA；两端可以分别发布。2026-11-07 经所有者授权启用部署开关、配置前后端生产审批与不可变标签保护；后续发布仍逐次授权，实际状态见 [发布设置](../../docs/release-settings/README.md)。
+
+## 页面资源按需加载
+
+Web 版 Service Worker 安装时预缓存入口、静态依赖和安装图标。访问其他页面时再缓存同源带哈希的 JS/CSS。HTML 继续从网络读取，账号 API 沿用原有读取策略。
+
+正式发布前，接收脚本将当前版本独有的带哈希文件链接到候选的 `assets/` 中。链接直达仍保留的原始 release，已打开的标签页可以继续打开旧版弹窗或切换页面。清除历史 release 后，该版本独有的文件随之失效。跨版本验收时，保留一个旧标签页，切换版本后从中打开一个此前未访问过的页面，再确认新标签页加载新版本。
 
 ## OCR CDN 首次切换
 

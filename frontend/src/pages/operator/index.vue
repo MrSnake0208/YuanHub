@@ -3452,6 +3452,7 @@ let importOperationSeq = 0;
 let scanReviewCurrentSeq = 0;
 let scanReviewTrigger = null;
 let scanReviewLoadSeq = 0;
+let scanReviewRead = null;
 const favoriteAgentIds = ref(new Set());
 const favoriteBusyIds = ref(new Set());
 const favoriteLoading = ref(false);
@@ -3858,7 +3859,7 @@ watch(() => [accountId.value, gameFilter.value, auth.isLoggedIn, auth.userInfo?.
   showImport.value = false;
   showArchive.value = false;
   resetImportPreview();
-  void loadScanReviews();
+  if (operatorAccountDataReady) void loadScanReviews();
 }, { flush: 'sync' });
 watch(importError, async message => {
   if (message && selectedScanReview.value) { await nextTick(); scanReviewErrorEl.value?.focus(); }
@@ -4041,9 +4042,17 @@ function hideBackupImport() {
   if (!selectedScanReview.value) { showImport.value = false; showArchive.value = false; }
 }
 
-async function loadScanReviews() {
-  const targetAccount = accountId.value;
+function loadScanReviews(reusePending = false) {
+  if (reusePending && scanReviewRead?.seq === scanReviewLoadSeq) return scanReviewRead.promise;
   const seq = ++scanReviewLoadSeq;
+  const promise = readScanReviews(accountId.value, seq).finally(() => {
+    if (scanReviewRead?.seq === seq) scanReviewRead = null;
+  });
+  scanReviewRead = { seq, promise };
+  return promise;
+}
+
+async function readScanReviews(targetAccount, seq) {
   scanReviewError.value = "";
   if (!auth.isLoggedIn || !targetAccount) { scanReviews.value = []; return; }
   try {
@@ -8963,7 +8972,7 @@ function activateTab(t, expand = true) {
     currentLoad = reloadCurrent();
   if ((t === "current" || t === "tracking") && cardMaterialLoadedAccount.value !== accountId.value)
     loadCardMaterialStock();
-  if (t === "tracking" && favoriteLoadedAccount !== accountId.value)
+  if (t === "tracking" && !favoriteLoading.value && favoriteLoadedAccount !== accountId.value)
     loadAgentFavorites();
   return currentLoad;
 }
@@ -9395,7 +9404,7 @@ function routeQueryValue(value) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-async function consumeOperatorNavigation() {
+async function consumeOperatorNavigation(initialReviewSeq) {
   const navigationSeq = ++operatorNavigationSeq;
   const requestedTab = routeQueryValue(route.query.tab);
   const operatorId = routeQueryValue(route.query.focus);
@@ -9417,11 +9426,11 @@ async function consumeOperatorNavigation() {
   if (reviewRecordId) {
     const accountOwned = !reviewAccountId || accounts.value.some(account => account.id === reviewAccountId);
     if (accountOwned) {
-      await loadScanReviews();
+      if (initialReviewSeq !== scanReviewLoadSeq || scanReviewRead || scanReviewError.value) await loadScanReviews(true);
       if (!navigationIsCurrent()) return;
       const review = scanReviews.value.find(item => item.record_id === reviewRecordId && item.operator_id === reviewOperatorId);
       if (review) await openScanReview(review);
-      else scanReviewError.value = "这条待复核结果已处理或不属于当前账号";
+      else if (!scanReviewError.value) scanReviewError.value = "这条待复核结果已处理或不属于当前账号";
     } else scanReviewError.value = "无法访问此账号的待复核结果";
   }
   if (!navigationIsCurrent()) return;
@@ -10144,9 +10153,10 @@ onMounted(async function () {
   if (operatorPageDisposed) return;
   operatorAccountDataReady = true;
   if (activeTab.value === "reserve" && !canUseReserve.value) activeTab.value = "catalog";
-  await Promise.all([reloadCurrent(), loadAgentFavorites()]);
-  if (operatorPageDisposed) return;
-  await loadScanReviews();
+  void loadAgentFavorites();
+  void loadScanReviews(true);
+  const initialReviewSeq = scanReviewLoadSeq;
+  await reloadCurrent();
   if (operatorPageDisposed) return;
   activateTab(activeTab.value, false);
   unsubscribeAccountEvents = subscribeAccountEvents(handleAccountEvent);
@@ -10154,7 +10164,7 @@ onMounted(async function () {
   if (operatorPageDisposed) return;
   operatorNavigationReady = true;
   operatorRestoreReady.value = true;
-  void consumeOperatorNavigation();
+  void consumeOperatorNavigation(initialReviewSeq);
 });
 
 onBeforeUnmount(function () {
