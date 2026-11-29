@@ -101,7 +101,11 @@ class OperatorRecordPageMongoTest {
     @Test
     fun `filters preserve half open dates nullable games and cursor validation`() {
         mongo.insert(
-            listOf(base, base.copy(recordId = "legacy", game = null), base.copy(recordId = "other", game = "代号鸢", effectiveAt = time.plusMillis(1))),
+            listOf(
+                base,
+                base.copy(recordId = "legacy", game = null),
+                base.copy(recordId = "other", game = "代号鸢", effectiveAt = time.plusMillis(1)),
+            ),
             OperatorRecord::class.java,
         )
         assertEquals(setOf("initial", "legacy"), page(from = time, to = time.plusMillis(1)).items.map { it.recordId }.toSet())
@@ -143,7 +147,9 @@ class OperatorRecordPageMongoTest {
                     val stages = stats.get("executionStages", Document::class.java).toJson()
                     val blockingSort = Regex("\"stage\"\\s*:\\s*\"SORT\"").containsMatchIn(stages)
                     val docs = (stats["totalDocsExamined"] as Number).toInt()
-                    println("$label game=$game page=$position: returned=${stats["nReturned"]} keys=${stats["totalKeysExamined"]} docs=$docs sort=$blockingSort")
+                    println(
+                        "$label game=$game page=$position: returned=${stats["nReturned"]} keys=${stats["totalKeysExamined"]} docs=$docs sort=$blockingSort",
+                    )
                     if (label == "both-pagination-indexes") assertTrue(docs <= 100, "scanned $docs documents for one page")
                 }
             }

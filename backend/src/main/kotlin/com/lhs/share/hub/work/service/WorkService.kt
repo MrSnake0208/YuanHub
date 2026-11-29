@@ -100,7 +100,9 @@ class WorkService(
             val legacyIds = keys.mapNotNull { it.legacyMongoId }
             val nativeIds = keys.mapNotNull { (idResolver.resolve(it.id) as? ResolvedWorkId.Native)?.id }
             val legacyRows = if (legacyIds.isEmpty()) emptyList() else sourceRepository.findPublicByMongoIds(legacyIds)
-            val nativeRows = if (nativeIds.isEmpty()) emptyList() else {
+            val nativeRows = if (nativeIds.isEmpty()) {
+                emptyList()
+            } else {
                 recordRepository.findByIdInAndStatusAndDeletedAtIsNull(nativeIds, WorkStatus.PUBLIC)
             }
             val rows = publicRows(legacyRows, nativeRows, levels)
