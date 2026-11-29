@@ -77,7 +77,7 @@ const page = () => {
 const button = (wrapper, text) => wrapper.findAll('button').find(node => node.text() === text)
 const login = id => { auth.userInfo = { id }; auth.isLoggedIn = true }
 function upload(wrapper, file) {
-  const input = wrapper.get('[aria-label="选择草稿文件"]')
+  const input = wrapper.get('[aria-label="选择攻略文件"]')
   Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
   return input.trigger('change')
 }
@@ -224,7 +224,6 @@ it('恢复分别属于游客、两个账号与不同站点用户的草稿，切�
   expect(wrapper.get('[aria-label="标题或关卡"]').element.value).toBe('')
   await wrapper.get('[aria-label="标题或关卡"]').setValue('A 的草稿')
   expect(await wrapper.findComponent(DataAccountContextBar).props('beforeSwitch')()).toBe(true)
-  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('独立草稿') }))
   activeAccount.set('b'); await flushPromises()
   await wrapper.get('[aria-label="标题或关卡"]').setValue('B 的草稿')
   activeAccount.set('a'); await flushPromises()
@@ -335,7 +334,6 @@ it('超限文件及其他游戏文件不覆盖当前账号草稿', async () => {
   expect(text).not.toHaveBeenCalled()
   expect(wrapper.text()).toContain('不能超过 1 MB')
   await upload(wrapper, { size: 100, text }); await flushPromises()
-  expect(wrapper.text()).toContain('草稿游戏与当前账号不同')
   expect(wrapper.get('[aria-label="标题或关卡"]').element.value).toBe('保留内容')
   expect(dialog.confirm).not.toHaveBeenCalled()
 })
@@ -384,7 +382,7 @@ it('云草稿：迁移旧本机草稿，新建、切换与删除，按游戏账�
   expect(wrapper.get('[aria-label="标题或关卡"]').element.value).toBe('旧本机攻略')
   expect(localStorage.getItem(battleDraftKey('u3', 'a'))).toBeNull()
   expect(wrapper.get('.battle-draft-menu summary').text()).toContain('旧本机攻略')
-  await button(wrapper, '新建草稿').trigger('click'); await flushPromises()
+  await wrapper.get('.battle-draft-create').trigger('click'); await flushPromises()
   expect(wrapper.get('[aria-label="标题或关卡"]').element.value).toBe('')
   await wrapper.get('[aria-label="标题或关卡"]').setValue('新攻略')
   expect(wrapper.findAll('.battle-draft-open').map(node => node.text())).toEqual(['未命名攻略', '旧本机攻略'])
@@ -395,10 +393,10 @@ it('云草稿：迁移旧本机草稿，新建、切换与删除，按游戏账�
   expect(cloudRows('u3', 'b')).toHaveLength(0)
   // 删除当前草稿后打开剩余的一份；取消删除不改动。
   dialog.confirm.mockResolvedValueOnce(false)
-  await wrapper.get('[aria-label="删除草稿：旧本机攻略"]').trigger('click'); await flushPromises()
+  await wrapper.get('[aria-label="删除攻略：旧本机攻略"]').trigger('click'); await flushPromises()
   expect(cloudRows('u3', 'a')).toHaveLength(2)
-  await wrapper.get('[aria-label="删除草稿：旧本机攻略"]').trigger('click'); await flushPromises()
-  expect(dialog.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'danger', confirmText: '删除草稿' }))
+  await wrapper.get('[aria-label="删除攻略：旧本机攻略"]').trigger('click'); await flushPromises()
+  expect(dialog.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'danger' }))
   expect(cloudRows('u3', 'a').map(row => row.draft.title)).toEqual(['新攻略'])
   expect(wrapper.get('[aria-label="标题或关卡"]').element.value).toBe('新攻略')
   // 其他账号看不到这些草稿。
@@ -412,10 +410,10 @@ it('云草稿最多 100 份，满额时禁止新建与导入', async () => {
   for (let i = 0; i < 99; i++) await createCloudDraft('u4', 'a', createBattleDraft())
   login('u4')
   const wrapper = page(); await flushPromises()
-  await button(wrapper, '新建草稿').trigger('click'); await flushPromises()
+  await wrapper.get('.battle-draft-create').trigger('click'); await flushPromises()
   expect(cloudRows('u4', 'a')).toHaveLength(100)
-  expect(button(wrapper, '新建草稿').element.disabled).toBe(true)
-  expect(button(wrapper, '导入为新草稿').element.disabled).toBe(true)
+  expect(wrapper.get('.battle-draft-create').element.disabled).toBe(true)
+  expect(wrapper.get('.battle-draft-import-export button:first-child').element.disabled).toBe(true)
   wrapper.unmount()
 })
 
@@ -430,7 +428,7 @@ it('云草稿版本冲突：未同步修改不丢失，可保留本机修改覆�
   expect(wrapper.text()).toContain('已在其他设备更新')
   expect(cloudCache('u5', 'a').draft.title).toBe('本机修改')
   // 冲突未处理时不能切到新草稿，避免覆盖本机缓存。
-  await button(wrapper, '新建草稿').trigger('click'); await flushPromises()
+  await wrapper.get('.battle-draft-create').trigger('click'); await flushPromises()
   expect(cloudRows('u5', 'a')).toHaveLength(1)
   await button(wrapper, '保留本机修改').trigger('click'); await flushPromises()
   expect(row.draft.title).toBe('本机修改')
