@@ -1,0 +1,288 @@
+@media (max-width: 767px) {
+  .tsf-desktop-only {
+    display: none;
+  }
+
+  .tsf-mobile-only {
+    display: inline-flex;
+  }
+
+  .tsf-mobile-stage-pager.tsf-mobile-only {
+    display: flex;
+  }
+
+  .tsf-rule-switch {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tsf-rule-btn {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 2px;
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+
+  .tsf-content {
+    gap: 12px;
+    padding: 2px 16px 36px;
+  }
+
+  .tsf-overview {
+    padding: 14px;
+    gap: 12px;
+    border-radius: 14px;
+  }
+
+  .tsf-verdict-count strong {
+    font-size: 24px;
+  }
+
+  .tsf-quick-entries {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tsf-entry-btn {
+    padding: 6px 8px;
+    gap: 7px;
+  }
+
+  .tsf-quick-entries {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 306px) {
+    .tsf-entry-arrow, .tsf-entry-badge {
+      display: none;
+    }
+  }
+
+  .tsf-stage-strip {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 318px) {
+    .tsf-stage-cell-mid small {
+      display: none;
+    }
+  }
+
+  .tsf-avatar-stack > :nth-child(3) {
+    display: none;
+  }
+
+  /* 手机 4/5 关一排紧凑卡片 */
+  .tsf-stage-strip {
+    gap: 6px;
+  }
+
+  .tsf-stage-cell {
+    padding: 8px 6px 7px;
+    border-radius: 10px;
+    gap: 4px;
+  }
+
+  .tsf-stage-cell.is-active {
+    border-color: var(--tsf-strong);
+    background: var(--tsf-warm);
+  }
+
+  .tsf-stage-cell-top strong {
+    font-size: 12px;
+  }
+
+  .tsf-stage-cell-top {
+    gap: 2px;
+  }
+
+  .tsf-stage-cell-mid {
+    gap: 1px;
+  }
+
+  .tsf-stage-cell-top .tsf-cell-gap-dot {
+    padding-inline: 2px;
+  }
+
+  .tsf-cell-tick {
+    width: 15px;
+    height: 15px;
+  }
+
+  .tsf-cell-gap-dot {
+    padding: 0 4px;
+    font-size: 10px;
+  }
+
+  .tsf-cell-num {
+    font-size: 13px;
+  }
+
+  .tsf-stage-cell-mid small {
+    font-size: 9px;
+  }
+
+  .tsf-stage-strip.is-five .tsf-stage-cell {
+    padding-inline: 3px;
+  }
+
+  .tsf-stage-strip.is-five .tsf-cell-gap-prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  @container (max-width: 300px) {
+    .tsf-stage-strip.is-five .tsf-stage-cell-top {
+      flex-wrap: wrap;
+    }
+  }
+
+  .tsf-advice-row {
+    grid-template-columns: 18px 30px minmax(0, 1fr) auto;
+    gap: 7px;
+    padding: 8px;
+  }
+
+  .tsf-advice-rank {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+
+  .tsf-advice-av {
+    width: 30px;
+    height: 30px;
+  }
+
+  /* 手机默认只显示当前选中关，彻底解决 40 人长列表问题 */
+  .tsf-stage-card.is-mobile-hidden,
+  .tsf-sk-stage-card:not(:first-child) {
+    display: none;
+  }
+
+  .tsf-stage-card {
+    padding: 13px 12px;
+    border-radius: 14px;
+  }
+
+  .tsf-seat-pair {
+    gap: 6px;
+  }
+
+  .tsf-seat {
+    padding: 6px 7px;
+    gap: 7px;
+    min-height: 50px;
+  }
+
+  .tsf-seat-av,
+  .tsf-empty-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .tsf-seat-name strong {
+    font-size: 13px;
+  }
+
+  .tsf-seat-verify {
+    font-size: 11px;
+  }
+
+  /* 六关制手机端组合条件与密探上下分行，避免 3 胶囊 + 头像左右打架 */
+  .tsf-combo-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .tsf-state-card {
+    flex-direction: column;
+    padding: 18px 16px;
+  }
+
+  .tsf-sk-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tsf-sk-pill {
+    width: 100%;
+  }
+
+  /* 手机 Bottom Sheet */
+  .tsf-mask {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .tsf-sheet {
+    max-width: none;
+    max-height: min(var(--modal-viewport-height, 100dvh), 88dvh);
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
+  }
+
+  .tsf-sheet-head {
+    padding: 14px 16px 10px;
+  }
+
+  .tsf-sheet-toolbar {
+    padding: 10px 16px;
+  }
+
+  .tsf-search {
+    height: 40px;
+  }
+
+  .tsf-search input {
+    font-size: 16px;
+  }
+
+  .tsf-filter-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tsf-filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tsf-sheet-body {
+    padding: 12px 16px;
+  }
+
+  .tsf-pick-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tsf-stat-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tsf-stat-field input {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .tsf-sheet-foot {
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .tsf-sheet-actions {
+    width: 100%;
+  }
+
+  .tsf-sheet-actions > button {
+    flex: 1;
+    min-height: var(--control-h-lg);
+  }
+}

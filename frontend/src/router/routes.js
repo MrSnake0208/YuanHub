@@ -211,6 +211,20 @@ export const routes = [
         }
     },
     {
+        path: '/taishan',
+        text: '泰山府镇守',
+        name: 'taishan',
+        display: true,
+        module: 'tools',
+        icon: 'castle',
+        component: () => import('/src/pages/tools/taishan.vue'),
+        meta: {
+            requiresBeta: true,
+            requiresAuth: true,
+            title: '泰山府镇守 — 鸢鸢相抱 · YuanHub'
+        }
+    },
+    {
         path: '/inventory',
         text: '库存',
         name: 'inventory',
