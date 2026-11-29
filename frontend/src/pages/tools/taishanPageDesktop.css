@@ -8,6 +8,10 @@
   .tsf-content {
     padding-inline: 32px;
   }
+
+  .tsf-development-note, .tsf-rule-label {
+    justify-self: end;
+  }
 }
 
 @media (min-width: 1200px) {

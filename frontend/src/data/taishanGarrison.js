@@ -1,6 +1,7 @@
 export const TAISHAN_RULES = {
   jiaozhi: {
     id: 'jiaozhi',
+    enabled: true,
     name: '角之分野',
     period: '第 24 期起',
     note: '最终战为第 5 关，只允许地、水属性出战',
@@ -40,6 +41,7 @@ export const TAISHAN_RULES = {
   },
   six: {
     id: 'six',
+    enabled: false,
     name: '六关制',
     period: '第 17–23 期',
     note: '最终战为第 6 关，镇守中的密探不能出战',
