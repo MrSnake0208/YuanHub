@@ -12,8 +12,16 @@
       </CompactToolHeader>
 
       <div class="wrap tsf-content" :class="{ 'is-ready': viewState === 'ready' }">
-        <aside v-if="viewState === 'ready' || viewState === 'empty'" class="tsf-sidebar" aria-label="排布总览">
+        <aside class="tsf-sidebar" aria-label="排布总览">
+          <p class="tsf-development-note">
+            <Info :size="14" aria-hidden="true" />
+            本功能正在开发中，可能存在错误，一切以实际体验为准
+          </p>
+          <p v-if="ruleList.length === 1" class="tsf-rule-label">
+            {{ currentRule.name }} · {{ currentRule.period }}
+          </p>
           <div
+            v-else-if="viewState === 'ready' || viewState === 'empty'"
             class="tsf-rule-switch"
             role="group"
             aria-label="选择泰山府规则"
@@ -23,7 +31,7 @@
               :key="r.id"
               type="button"
               class="tsf-rule-btn touch-target"
-              :aria-pressed="ruleId === r.id"
+              :aria-pressed="currentRule.id === r.id"
               @click="switchRule(r.id)"
             >
               <strong>{{ r.name }}</strong>
@@ -571,7 +579,7 @@
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
   AlertCircle, AlertTriangle, ArrowRight, BookUser, Check, ChevronDown,
-  ChevronLeft, ChevronRight, ChevronUp, RefreshCw, Shield, SlidersHorizontal, Sparkles,
+  ChevronLeft, ChevronRight, ChevronUp, Info, RefreshCw, Shield, SlidersHorizontal, Sparkles,
 } from '@lucide/vue'
 import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
@@ -614,9 +622,8 @@ const viewState = computed(() => {
   return boxState.value
 })
 
-const ruleList = Object.values(TAISHAN_RULES)
-const ruleId = ref('jiaozhi')
-const currentRule = computed(() => TAISHAN_RULES[ruleId.value])
+const ruleList = Object.values(TAISHAN_RULES).filter(rule => rule.enabled)
+const currentRule = shallowRef(ruleList[0])
 const effectiveBox = computed(() => applyPanelOverrides(rawBox.value, panelOverrides.value))
 const reservedAgents = computed(() => {
   const byId = new Map(rawBox.value.map(agent => [agent.id, agent]))
@@ -812,8 +819,9 @@ function selectFirstGap() {
 }
 
 function switchRule(id) {
-  if (id === ruleId.value) return
-  ruleId.value = id
+  const rule = ruleList.find(option => option.id === id)
+  if (!rule || rule === currentRule.value) return
+  currentRule.value = rule
   resetStageView()
   if (viewState.value === 'ready') selectFirstGap()
 }

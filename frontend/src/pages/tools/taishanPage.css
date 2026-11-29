@@ -46,6 +46,21 @@
   min-width: 0;
 }
 
+.tsf-development-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-60);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+
+.tsf-rule-label {
+  color: var(--ink-60);
+  font-size: var(--fs-secondary);
+  line-height: 1.5;
+}
+
 .tsf-rule-switch {
   justify-self: end;
   display: inline-grid;
