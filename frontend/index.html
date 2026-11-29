@@ -5,6 +5,70 @@
 <meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#F6EDD0">
+<script id="startup-recovery">
+// 入口模块本身也可能加载失败，因此恢复逻辑随 HTML 一起到达。
+(() => {
+  const key = '__yh_boot'
+  const url = new URL(location.href)
+  const marker = url.searchParams.get(key) || ''
+  const alreadyRetried = /^retry-\d+$/.test(marker)
+  if (alreadyRetried || /^update-\d+$/.test(marker)) {
+    url.searchParams.delete(key)
+    try { history.replaceState(history.state, '', url) } catch { /* 受限 WebView 保留原地址。 */ }
+  }
+
+  let finished = false
+  let retryStarted = false
+  function reload(reason) {
+    const next = new URL(location.href)
+    next.searchParams.set(key, reason + '-' + Date.now())
+    location.replace(next.href)
+  }
+  function showRetry(message) {
+    if (finished) return
+    const splash = document.getElementById('startup-splash')
+    if (!splash) {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => showRetry(message), { once: true })
+      }
+      return
+    }
+    splash.querySelector('p').textContent = message
+    splash.querySelector('button').hidden = false
+  }
+  const slowTimer = setTimeout(() => showRetry('加载时间较长，可以继续等待或重新加载。'), 15000)
+  function fail(assetFailed) {
+    if (finished || retryStarted) return
+    clearTimeout(slowTimer)
+    if (assetFailed && !alreadyRetried && navigator.onLine !== false) {
+      retryStarted = true
+      showRetry('正在重新加载页面…')
+      reload('retry')
+      return
+    }
+    showRetry(navigator.onLine === false ? '当前处于离线状态，联网后请重试。' : '页面未能加载，请重试。')
+  }
+  function onEntryError(event) {
+    const script = event.target
+    if (script instanceof HTMLScriptElement && script.type === 'module' && script.src &&
+        new URL(script.src).origin === location.origin) {
+      fail(true)
+    } else if (event.filename && event.filename.startsWith(location.origin + '/assets/')) {
+      fail(false)
+    }
+  }
+  window.addEventListener('error', onEntryError, true)
+  window.yuanhubStartup = {
+    fail,
+    reload,
+    finish() {
+      finished = true
+      clearTimeout(slowTimer)
+      window.removeEventListener('error', onEntryError, true)
+    }
+  }
+})()
+</script>
 <script id="theme-init">
 // 首次绘制与运行时共用此控制器，避免刷新闪白或两套偏好解析规则。
 (() => {
@@ -79,6 +143,7 @@ html[data-theme="dark"] #startup-splash{--theme-text:#f2e7d8;--theme-muted:#d2c4
   font-family:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
 }
 #startup-splash img{width:64px;height:64px;border-radius:16px}
+#startup-splash button{pointer-events:auto;padding:8px 16px;font:inherit;cursor:pointer}
 #startup-splash p{font-size:14px;font-weight:600;letter-spacing:.08em;color:var(--theme-muted,rgba(73,59,44,.78))}
 #startup-splash i{display:block;width:132px;height:4px;border-radius:999px;overflow:hidden;
   background:var(--theme-wash-strong,rgba(255,248,236,.75));box-shadow:0 2px 8px rgba(73,59,44,.1)}
@@ -105,6 +170,7 @@ html[data-theme="dark"] #startup-splash{--theme-text:#f2e7d8;--theme-muted:#d2c4
   <img src="/brand/yuanhub-logo.webp" alt="" width="64" height="64">
   <p>正在加载…</p>
   <i aria-hidden="true"></i>
+  <button type="button" hidden onclick="window.yuanhubStartup.reload('retry')">重新加载</button>
 </div>
 <script type="module" src="/src/main.js"></script>
 </body>

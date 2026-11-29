@@ -13,7 +13,9 @@ import {
 
 /** 刷新页面：只重新加载最新前端资源，不清除任何本地数据。 */
 export function reloadForNewVersion() {
-  if (typeof window !== 'undefined' && window.location) window.location.reload()
+  if (typeof window === 'undefined') return
+  if (window.yuanhubStartup) window.yuanhubStartup.reload('update')
+  else window.location.reload()
 }
 
 export function useVersionUpdate({

@@ -28,16 +28,25 @@ export function removeStartupSplash(doc) {
 
 /**
  * 监听首次导航结果并结束启动反馈。
- * - 首次导航被守卫中止（failure 非空）时保留反馈：此时页面还没有内容，
- *   继续显示「正在启动」比回到空白背景更诚实。
+ * - 首次导航成功后挂载页面，再撤下 HTML 启动反馈。
+ * - 模块下载失败交给 HTML 的一次性恢复逻辑，其他启动错误允许用户手动重试。
  * - 返回 dispose 函数，便于测试与卸载时清理。
  */
-export function watchStartupReadiness(router, doc) {
+export function watchStartupReadiness(router, doc, mount) {
   const target = resolveDocument(doc)
   let settled = false
+  const recovery = target?.defaultView?.yuanhubStartup
   function settle() {
     if (settled) return false
     settled = true
+    try {
+      mount?.()
+    } catch (error) {
+      console.error('页面挂载失败', error)
+      recovery?.fail(false)
+      return false
+    }
+    recovery?.finish()
     return removeStartupSplash(target)
   }
 
@@ -47,10 +56,15 @@ export function watchStartupReadiness(router, doc) {
   })
 
   if (typeof router.isReady === 'function') {
-    Promise.resolve(router.isReady()).then(settle, function () {})
+    Promise.resolve(router.isReady()).then(settle, error => {
+      if (settled) return
+      const assetFailed = /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|unable to preload css|loading chunk .+ failed/i.test(error?.message || '')
+      recovery?.fail(assetFailed)
+    })
   }
 
   return function dispose() {
+    settled = true
     if (typeof stopAfterEach === 'function') stopAfterEach()
   }
 }

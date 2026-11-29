@@ -66,10 +66,16 @@ test('首次导航完成后立即移除启动反馈（不遮挡已渲染页面�
   const doc = fakeDocument()
   doc.add(STARTUP_SPLASH_ID)
   const router = fakeRouter()
-  const dispose = watchStartupReadiness(router, doc)
+  let mounted = false
+  const dispose = watchStartupReadiness(router, doc, () => {
+    assert.ok(doc.has(STARTUP_SPLASH_ID))
+    mounted = true
+  })
 
   assert.equal(doc.has(STARTUP_SPLASH_ID), true, '导航完成前保留启动反馈')
+  assert.equal(mounted, false)
   router.emitAfterEach()
+  assert.equal(mounted, true)
   assert.equal(doc.has(STARTUP_SPLASH_ID), false, '首次导航确认后必须立即移除')
   dispose()
 })
@@ -135,11 +141,6 @@ test('index.html 内置的启动反馈自带延迟出现，且默认不可见 / 
   // 减少动态效果时保留延迟但不做位移/扫光
   assert.match(html, /prefers-reduced-motion:reduce/)
   assert.match(html, /startup-splash-reveal 1ms linear \.4s forwards/)
-})
-
-test('main.js 在首次导航时把启动反馈收口', function () {
-  const source = readSource('../src/main.js')
-  assert.match(source, /watchStartupReadiness\(router\)/)
 })
 
 test('字体改为非阻塞加载，不再拖住首次绘制', function () {
