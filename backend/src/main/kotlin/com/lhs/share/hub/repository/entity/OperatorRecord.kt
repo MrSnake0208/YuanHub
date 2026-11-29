@@ -11,6 +11,8 @@ import java.time.Instant
 @CompoundIndex(name = "idx_op_user_account_record_unique", def = "{'userId': 1, 'accountId': 1, 'recordId': 1}", unique = true)
 @CompoundIndex(name = "idx_op_user_account_effective", def = "{'userId': 1, 'accountId': 1, 'effectiveAt': 1}")
 @CompoundIndex(name = "idx_op_user_account_game_effective", def = "{'userId': 1, 'accountId': 1, 'game': 1, 'effectiveAt': 1}")
+@CompoundIndex(name = "idx_op_record_page", def = "{'userId': 1, 'accountId': 1, 'effectiveAt': -1, 'recordId': -1}")
+@CompoundIndex(name = "idx_op_game_record_page", def = "{'userId': 1, 'accountId': 1, 'game': 1, 'effectiveAt': -1, 'recordId': -1}")
 data class OperatorRecord(
     @Id val id: String? = null,
     val recordId: String,

@@ -7,6 +7,7 @@ import com.lhs.share.hub.repository.OperatorCatalogRepository
 import com.lhs.share.hub.repository.OperatorCorrectionRecordRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepositoryImpl
+import com.lhs.share.hub.repository.OperatorRecordPageRepositoryImpl
 import com.lhs.share.hub.repository.OperatorRecordRepository
 import com.lhs.share.hub.repository.OperatorScanReviewRepository
 import com.lhs.share.hub.repository.OperatorV3ImportRecordRepository
@@ -48,7 +49,10 @@ class OperatorSharedGrowthMongoTest {
         RepositoryFragments.just(OperatorCurrentRepositoryImpl(template)),
     )
     private val corrections = factory.getRepository(OperatorCorrectionRecordRepository::class.java)
-    private val records = factory.getRepository(OperatorRecordRepository::class.java)
+    private val records = factory.getRepository(
+        OperatorRecordRepository::class.java,
+        RepositoryFragments.just(OperatorRecordPageRepositoryImpl(template)),
+    )
     private val audits = factory.getRepository(OperatorV3ImportRecordRepository::class.java)
     private val accounts = mockk<SubAccountRepository>()
     private val catalog = mockk<OperatorCatalogService>()

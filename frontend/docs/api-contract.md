@@ -499,6 +499,8 @@ Authorization: Bearer <open-api-token>
 | `GET /v1/operator/records` | `account_id` 必填；`game,from,to,cursor,limit` 可选 | `{items,next_cursor}` |
 | `DELETE /v1/operator/records/{recordId}` | query `account_id` | `true`，删除后重放重建 |
 
+密探记录按 `effective_at`、`record_id` 双降序排列。时间范围含 `from`、不含 `to`；未指定游戏时包含历史上没有 `game` 的记录。每次使用上一页返回的 `next_cursor` 并保持账号、游戏和日期条件一致，末页返回空游标。游标格式沿用旧版；若第一页来自发布前的版本且翻页处有多条相同时间的记录，重新从第一页读取才能保证同时间记录完整。无效游标返回 422。
+
 当前养成 entry 主要字段：
 
 ```json

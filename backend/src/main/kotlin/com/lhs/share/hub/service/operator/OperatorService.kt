@@ -21,6 +21,7 @@ import com.lhs.share.hub.controller.operator.response.OperatorRecordPageResponse
 import com.lhs.share.hub.repository.OperatorCatalogRepository
 import com.lhs.share.hub.repository.OperatorCorrectionRecordRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
+import com.lhs.share.hub.repository.OperatorRecordCursor
 import com.lhs.share.hub.repository.OperatorRecordRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
@@ -1297,18 +1298,18 @@ class OperatorService(
         if (limit !in 1..100) {
             throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", "limit must be 1..100")
         }
-        var records = recordRepository.findByUserIdAndAccountIdOrderByEffectiveAtDesc(userId, accountId).filter {
-            (game == null || it.game == game) &&
-                (from == null || !it.effectiveAt.isBefore(from)) &&
-                (to == null || it.effectiveAt.isBefore(to))
-        }
-        if (cursor != null) {
-            val split = String(Base64.getUrlDecoder().decode(cursor)).split("|", limit = 2)
-            val at = Instant.parse(split[0])
-            records = records.dropWhile {
-                !it.effectiveAt.isBefore(at) || (it.effectiveAt.equals(at) && it.recordId >= split[1])
+        val after = cursor?.let { value ->
+            try {
+                val parts = Base64.getUrlDecoder().decode(value).decodeToString(throwOnInvalidSequence = true).split('|', limit = 2)
+                require(parts.size == 2 && parts[1].isNotBlank())
+                val time = Instant.parse(parts[0])
+                require(Instant.ofEpochMilli(time.toEpochMilli()) == time)
+                OperatorRecordCursor(time, parts[1])
+            } catch (_: Exception) {
+                throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", "Invalid cursor")
             }
         }
+        val records = recordRepository.findPage(userId, accountId, game, from, to, after, limit + 1)
         val page = records.take(limit)
         val next = if (records.size > limit) {
             Base64.getUrlEncoder().withoutPadding().encodeToString(

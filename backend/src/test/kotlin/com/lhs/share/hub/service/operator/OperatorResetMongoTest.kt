@@ -13,6 +13,7 @@ import com.lhs.share.hub.repository.OperatorCatalogRepository
 import com.lhs.share.hub.repository.OperatorCorrectionRecordRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepositoryImpl
+import com.lhs.share.hub.repository.OperatorRecordPageRepositoryImpl
 import com.lhs.share.hub.repository.OperatorRecordRepository
 import com.lhs.share.hub.repository.OperatorResetTransactionRepository
 import com.lhs.share.hub.repository.SubAccountRepository
@@ -377,7 +378,10 @@ class OperatorResetMongoTest {
 
     @Test
     fun `ledger replay preserves growth and inventory after reset and undo at the same millisecond`() {
-        val operatorRecords = factory.getRepository(OperatorRecordRepository::class.java)
+        val operatorRecords = factory.getRepository(
+            OperatorRecordRepository::class.java,
+            RepositoryFragments.just(OperatorRecordPageRepositoryImpl(template)),
+        )
         val snapshot = OperatorRecord(
             recordId = "test:baseline", userId = "owner", accountId = "main", recordType = "operator_snapshot",
             game = "如鸢", snapshotScope = "full", effectiveAt = baseline, receivedAt = baseline,
