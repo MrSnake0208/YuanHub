@@ -2,9 +2,9 @@
   <Teleport to="body">
     <!-- 保持管理器常驻，关闭弹窗不重置状态、引用或重复请求。 -->
     <div v-show="open" class="operator-share-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle" v-on="backdropClose">
-      <section id="operator-share-dialog" ref="panel" class="operator-share-dialog" role="dialog" aria-modal="true" aria-labelledby="operator-share-title" aria-describedby="operator-share-account" tabindex="-1" @focusin="revealFocusedControl">
+      <section :id="dialogId" ref="panel" class="operator-share-dialog" role="dialog" aria-modal="true" :aria-labelledby="idPrefix + '-title'" :aria-describedby="idPrefix + '-account'" tabindex="-1" @focusin="revealFocusedControl">
         <header class="operator-share-header">
-          <div><h2 id="operator-share-title">分享当前账号</h2><p id="operator-share-account">{{ accountName }}</p></div>
+          <div><h2 :id="idPrefix + '-title'">分享当前账号</h2><p :id="idPrefix + '-account'">{{ accountName }}</p></div>
           <button ref="closeButton" type="button" class="operator-share-close" aria-label="关闭分享弹窗" @click="close"><X :size="20" aria-hidden="true" /></button>
         </header>
         <div ref="scrollBody" class="operator-share-body">
@@ -12,12 +12,16 @@
             <button type="button" :aria-pressed="mode === 'link'" @click="mode = 'link'">链接分享</button>
             <button type="button" :aria-pressed="mode === 'image'" @click="mode = 'image'">图片分享</button>
           </div>
-          <OperatorBoxImageShare v-if="accountId" v-show="mode === 'image'" :open="open && mode === 'image'" :account-id="accountId" :game="game"
-            :entries="imageEntries" :filtered-ids="imageFilteredIds" :selected-ids="imageSelectedIds" :initial-scope="selectedOnly ? 'selected' : 'filtered'" :ready="imageReady" :source-error="imageError" />
+          <div v-if="accountId" v-show="mode === 'image'">
+            <slot name="image" :open="open && mode === 'image'">
+              <OperatorBoxImageShare :open="open && mode === 'image'" :account-id="accountId" :game="game"
+                :entries="imageEntries" :filtered-ids="imageFilteredIds" :selected-ids="imageSelectedIds" :initial-scope="selectedOnly ? 'selected' : 'filtered'" :ready="imageReady" :source-error="imageError" />
+            </slot>
+          </div>
           <AccountShareManager v-show="mode === 'link'" ref="manager" :account-id="accountId" compact class="operator-share-content" @status-change="$emit('status-change', $event)" @share-change="$emit('share-change', $event)">
             <template #heading="{ titleId }"><h3 :id="titleId">公开内容</h3></template>
             <template #management="{ busy, regenerate, revoke }">
-              <Teleport to="#operator-share-footer-management" defer>
+              <Teleport :to="'#' + idPrefix + '-footer-management'" defer>
                 <div class="operator-share-footer-actions">
                   <button type="button" class="operator-share-footer-button" :disabled="busy" @click="regenerate">重新生成全部分享链接</button>
                   <button type="button" class="operator-share-footer-button is-danger" :disabled="busy" @click="revoke">全部撤销分享</button>
@@ -30,15 +34,15 @@
                   <p>两个视图共用分享码。拿到任一链接的人都能查看已开启的内容，无需登录；全部关闭后旧码失效。</p>
                   <p>自定义标签默认私有；主动开启“公开自定义标签”后，持有链接的人可查看已公开密探的标签并筛选。置顶与分组顺序不公开，关闭密探 BOX 会同时撤销标签公开。</p>
                   <p>密探 BOX 公开每套命盘的完美／待洗标记，供查看与筛选；目标词条仍仅自己可见。</p>
-                  <p>星石背包公开云端已保存的全部星石，本机未同步修改不会出现在分享中。</p>
+                  <p>星石背包公开云端已保存的全部星石、背包数量和容量以及各品质经验星曜数量。分享以云端保存的数据为准。</p>
                 </details>
               </div>
             </template>
           </AccountShareManager>
-          <p v-if="!accountId" class="operator-share-empty">{{ !isLoggedIn ? '登录并选择账号后，可分享 BOX。' : '创建并选择账号后，可分享 BOX。' }}</p>
+          <p v-if="!accountId" class="operator-share-empty">{{ !isLoggedIn ? '登录并选择账号后即可分享。' : '创建并选择账号后即可分享。' }}</p>
         </div>
         <footer class="operator-share-footer" aria-label="分享管理操作">
-          <div v-show="mode === 'link'" id="operator-share-footer-management" class="operator-share-footer-management"></div>
+          <div v-show="mode === 'link'" :id="idPrefix + '-footer-management'" class="operator-share-footer-management"></div>
           <button type="button" class="operator-share-footer-button is-primary" @click="close">关闭</button>
         </footer>
       </section>
@@ -55,6 +59,7 @@ import { modalFocusState, useModalFocus } from '../../composables/useModalFocus.
 import { useModalViewport } from '../../composables/useModalViewport.js'
 
 const props = defineProps({
+  dialogId: { type: String, default: 'operator-share-dialog' },
   accountId: { type: String, required: true }, accountName: { type: String, default: '当前账号' }, isLoggedIn: { type: Boolean, default: true },
   game: { type: String, default: '' }, imageEntries: { type: Array, default: () => [] }, imageFilteredIds: { type: Array, default: () => [] },
   imageSelectedIds: { type: Array, default: () => [] }, selectedOnly: Boolean,
@@ -62,6 +67,7 @@ const props = defineProps({
 })
 defineEmits(['status-change', 'share-change'])
 const open = defineModel('open', { type: Boolean, default: false })
+const idPrefix = props.dialogId.replace(/-dialog$/, '')
 const manager = ref(null)
 const mode = ref('link')
 const panel = ref(null), closeButton = ref(null), scrollBody = ref(null)

@@ -10,16 +10,23 @@
             :before-switch="closeBagEditorIfAllowed"
             :switch-disabled="!productReady || starExchangeBusy || cloudWriteBusy || growthBottlePending" switch-disabled-reason="星石工作区或瓶子库存正在保存或等待确认，请处理完成后再切换账号。" />
         </template>
-        <template #actions>
+        <template #before-help>
+          <button v-if="!completionDemo" type="button" class="act-btn archive-toggle star-share-toggle"
+            :aria-label="`分享背包 · ${bagShareStatus}`" :title="`分享背包 · ${bagShareStatus}`"
+            aria-haspopup="dialog" aria-controls="star-share-dialog" :aria-expanded="showShare" @click="showShare = true">
+            <Share2 :size="15" aria-hidden="true" /><span class="archive-toggle-label">分享背包</span>
+            <small class="star-share-status" :class="{ 'is-sharing': bagShareStatus === '已开启' }">{{ bagShareStatus === '状态异常，请查看分享管理' ? '状态异常' : bagShareStatus }}</small>
+          </button>
           <button type="button" class="act-btn archive-toggle" :disabled="!productReady || accountsLoading || starExchangeBusy || !selectedHostAccount()"
             aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="openStarExchange">
             <Archive :size="15" aria-hidden="true" /><span class="archive-toggle-label">导入/导出</span>
           </button>
+        </template>
+        <template #actions>
           <details class="tool-more">
             <summary aria-label="更多页面操作">更多</summary>
             <div class="tool-more-content" @click.capture="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
               <router-link class="act-btn ghost" to="/star/share">查看他人星石背包</router-link>
-              <button v-if="!completionDemo" type="button" class="act-btn ghost" :aria-expanded="showShare" aria-controls="star-account-share" @click="showShare = !showShare">{{ showShare ? '收起分享管理' : '分享管理' }}</button>
             </div>
           </details>
         </template>
@@ -105,8 +112,13 @@
             </template>
             <template #export-footer><button type="button" class="btn primary" :disabled="!productReady || !selectedHostAccount() || starExchangeBusy" @click="exportStarArchive">{{ starExchangeBusy ? '正在处理…' : '下载备份' }}</button></template>
           </DataExchangeDialog>
-          <AccountShareManager v-if="showShare && !completionDemo && auth.isLoggedIn && accountId" id="star-account-share" :account-id="accountId" class="star-share-manager" />
-          <p v-else-if="showShare && !completionDemo" id="star-account-share" class="star-share-placeholder">登录并选择游戏账号后，可管理密探与星石分享。</p>
+          <OperatorShareManager v-if="!completionDemo" v-model:open="showShare" dialog-id="star-share-dialog"
+            :key="auth.userInfo?.id" :account-id="selectedHostAccount()?.accountId || ''" :account-name="selectedHostAccount()?.displayName"
+            :is-logged-in="auth.isLoggedIn" @share-change="bagShare = $event">
+            <template #image="{ open }">
+              <StarBagImageShare v-if="open" :read-inventory="readBagImageInventory" />
+            </template>
+          </OperatorShareManager>
           <p
             v-if="cloudSyncError || cloudNeedsRetry || cloudRecoveryBusy"
             class="star-sync-state"
@@ -202,7 +214,7 @@ import { starDiscPath, STAR_QUALITY_LABELS } from "../../data/starDiscs.js";
 import { usePersistedTab } from "../../utils/persistedTab.js";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
-import { Archive, CircleHelp, Check, Plus } from "@lucide/vue";
+import { Archive, CircleHelp, Check, Plus, Share2 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
 import RecognitionTutorial from "./RecognitionTutorial.vue";
@@ -214,7 +226,8 @@ import SoftSelect from "../../components/ui/SoftSelect.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportGuide from "../../components/ImportGuide.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
-import AccountShareManager from "../../components/AccountShareManager.vue";
+import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
+import StarBagImageShare from "../../components/star/StarBagImageShare.vue";
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import { listAccounts } from "../../api/accounts.js";
@@ -237,14 +250,11 @@ import { createLatestAccountSync } from "./latestAccountSync.js";
 import { migrateLegacyYuanStarHostAccount } from "./legacyHostAccountMigration.js";
 import { bindStarExchangePreview, isStarExchangePreviewCurrent } from "./starExchangePreviewScope.js";
 
+import { loadEmbedModule } from "./embedResources.js";
 import { observeLocalOcrProgressCopy } from "./localOcrProgressCopy.js";
 
-const EMBED_MODULE_URL = "/yuanstar-embed/yuanstar-embed.js";
 const bagDiscQualities = Object.fromEntries(Object.entries(STAR_QUALITY_LABELS).map(([key, label]) => [label, key]));
 const completionDemo = import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO);
-const EMBED_STYLESHEET_URL = "/yuanstar-embed/yuanstar-embed.css";
-const EMBED_STYLESHEET_ID = "yuanstar-embed-styles";
-const bagGridPreview = import.meta.env.DEV && new URLSearchParams(location.search).get('star_bag_preview') === '1';
 const mountRoot = ref(null);
 const mountError = ref("");
 const mountBusy = ref(false);
@@ -394,6 +404,24 @@ const starImportSources = [
 const starExportNotice = ref("");
 watch(showArchive, open => { starExportNotice.value = ""; if (!open) clearStarFile(); });
 const showShare = ref(false);
+const bagShare = ref(null);
+const bagShareStatus = computed(() => {
+  if (!auth.isLoggedIn) return '未开启';
+  const owner = selectedHostAccount();
+  if (!owner) return accountsLoading.value ? '读取中…' : '未开启';
+  return bagShare.value?.accountId === owner.accountId ? bagShare.value.starStatus : '读取中…';
+});
+async function readBagImageInventory() {
+  if (!productReady.value || !handle) throw new Error('星石背包正在加载，请稍后重试。');
+  const owner = selectedHostAccount()?.accountId;
+  const current = handle;
+  const filtered = current.getBagImageFilter?.() ?? null;
+  const snapshot = await current.getCloudBusinessSnapshot();
+  if (!productReady.value || handle !== current || owner !== selectedHostAccount()?.accountId) {
+    throw new Error('账号已切换，请重新打开分享窗口。');
+  }
+  return { inventory: snapshot.inventory, filtered };
+}
 const starImportPreview = ref(null);
 const starSelectedFile = shallowRef(null);
 const starImportSourceName = ref("");
@@ -567,36 +595,6 @@ async function syncHostAccount({ readOnly = false, fresh = false } = {}) {
     }
   });
 }
-function ensureEmbedStylesheet() {
-  const href = bagGridPreview ? '/.ux/audits/p3b-ui-preview/yuanstar-embed.css' : EMBED_STYLESHEET_URL;
-  const current = document.getElementById(EMBED_STYLESHEET_ID);
-  if (current?.getAttribute('href') === href) return Promise.resolve();
-  current?.remove();
-  return new Promise(function (resolve, reject) {
-    const link = document.createElement("link");
-    link.id = EMBED_STYLESHEET_ID;
-    link.rel = "stylesheet";
-    link.href = href;
-    link.addEventListener("load", resolve, { once: true });
-    link.addEventListener(
-      "error",
-      function () {
-        link.remove();
-        reject(new Error("YuanStar 样式资源加载失败。"));
-      },
-      { once: true },
-    );
-    document.head.appendChild(link);
-  });
-}
-async function loadEmbedModule() {
-  const committed = () => Function("url", "return import(url)")(EMBED_MODULE_URL);
-  if (bagGridPreview) {
-    const { loadStarCompletionDemoProduct } = await import('./dev/starCompletionDemo.js');
-    return loadStarCompletionDemoProduct(() => { throw new Error('星石背包预览产物未就绪。'); }, { loadStylesheet: false });
-  }
-  return committed();
-}
 function openStarExchange() {
   clearCloudSyncFeedback();
   if (!handle || !productReady.value) {
@@ -750,7 +748,6 @@ async function mountProduct() {
   try {
     await waitForYuanStarDisposal();
     mountRoot.value?.replaceChildren();
-    await ensureEmbedStylesheet();
     if (import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO)) {
       const { mountStarCompletionDemo, loadStarCompletionDemoProduct } = await import('./dev/starCompletionDemo.js');
       const product = await loadStarCompletionDemoProduct(loadEmbedModule);
@@ -849,6 +846,9 @@ function setWorkspaceView(view) {
   setTab('review');
 }
 watch([() => auth.isLoggedIn, () => auth.userInfo?.id], resetStarImportState, { flush: 'sync' });
+watch([accountId, accountGame, () => auth.userInfo?.id, () => auth.isLoggedIn], () => {
+  showShare.value = false;
+}, { flush: 'sync' });
 watch([accountId, accountGame], () => {
   if (completionDemo) return;
   starContextVersion++;
@@ -911,8 +911,6 @@ onBeforeUnmount(function () {
 </script>
 
 <style scoped>
-.page-star .star-share-manager { border: 1px solid var(--line); border-radius: 16px; }
-.star-share-placeholder { border: 1px solid var(--line); border-radius: 12px; color: var(--ink-60); background: var(--surface); }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .star-main :deep(.compact-tool-description) { color: var(--ink); }
 .page-star #product-root :deep(.product-toast) {
@@ -1019,7 +1017,6 @@ onBeforeUnmount(function () {
 .page-star #product-root :deep(.filter-strip #name-filter) { background: var(--surface); }
 .page-star #product-root :deep(.filter-strip #clear-filter) { border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); }
 .page-star #product-root:not(.filters-open) :deep(.inventory-facts) { border: 0; background: transparent; }
-.page-star #product-root :deep(.review-workspace-card) { border: 0; border-radius: 0; background: transparent; }
 .page-star #product-root :deep(.review-overview) { border-radius: 8px; background: var(--surface); }
 .page-star #product-root :deep(.inventory-facts .save-state) { border-radius: 4px; background: var(--surface); }
 .page-star #product-root :deep(.inventory-panel > header h2) { color: var(--theme-strong-text, var(--tea)); }
@@ -1039,5 +1036,12 @@ onBeforeUnmount(function () {
 .star-sync-state.is-error, .star-sync-state.is-warning { border: 1px solid currentColor; border-radius: 8px; background: var(--surface); }
 .star-sync-state.is-warning:not(.is-error) { color: var(--theme-accent-text, var(--accent-strong)); }
 </style>
+<style scoped>
+.star-share-toggle { border-radius: 10px; background: color-mix(in srgb, var(--yellow) 28%, var(--surface)); color: var(--theme-strong-text, var(--tea)); }
+.star-share-status { display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 10px; font-weight: 700; line-height: 1.45; }
+.star-share-status::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--ink-60); }
+.star-share-status.is-sharing::before { background: var(--theme-success-bg, #6f9f76); box-shadow: 0 0 0 2px rgb(111 159 118 / 14%); }
+</style>
+<style scoped src="./starBagHost.css"></style>
 <style scoped src="./starHostDesktop.css"></style>
 <style scoped src="./starHostMobile.css"></style>

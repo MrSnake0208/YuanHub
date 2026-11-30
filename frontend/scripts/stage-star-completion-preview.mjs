@@ -6,10 +6,13 @@ import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 const source=process.argv[2] && resolve(process.argv[2])
-if(!source) throw new Error('Usage: node scripts/stage-star-completion-preview.mjs <authoritative source checkout>')
+const preview=process.argv[3] ?? 'p3b-ui-preview'
+if(!source || !['p3b-ui-preview','star-sharing-preview'].includes(preview)){
+  throw new Error('Usage: node scripts/stage-star-completion-preview.mjs <source checkout> [star-sharing-preview]')
+}
 const git=(...args)=>execFileSync('git',['-C',source,...args],{encoding:'utf8'}).trim()
 const before=git('status','--porcelain')
-const built=join(source,'web','dist','embed'),target=join(root,'.ux','audits','p3b-ui-preview')
+const built=join(source,'web','dist','embed'),target=join(root,'.ux','audits',preview)
 const files=(directory,prefix='')=>readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
   const path=prefix+entry.name
   if(entry.isDirectory())return files(join(directory,entry.name),path+'/')

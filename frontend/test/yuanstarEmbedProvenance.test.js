@@ -104,8 +104,6 @@ test('vendored entry retains the worker reference, provenance path and star host
     assert.ok(code.includes(retained), retained)
   }
   const host = readFileSync(new URL('src/pages/star/index.vue', root), 'utf8')
-  assert.ok(host.includes('"/yuanstar-embed/yuanstar-embed.js"'))
-  assert.ok(host.includes('"/yuanstar-embed/yuanstar-embed.css"'))
   assert.ok(host.includes('product.mountYuanStar('))
 })
 
