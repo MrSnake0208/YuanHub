@@ -1,10 +1,7 @@
 <template>
   <section class="pcx-group" :class="{ 'is-open': open, 'is-full': done === group.items.length }">
     <button type="button" class="pcx-group-head" :aria-expanded="open" @click="$emit('toggle')">
-      <span class="pcx-group-name">
-        <strong>{{ group.label }}</strong>
-        <small class="pcx-muted">{{ group.sub }}</small>
-      </span>
+      <strong class="pcx-group-name">{{ group.label }}</strong>
       <span class="pcx-group-count">
         <b :key="done">{{ done }}</b>/{{ group.items.length }}
         <span v-if="done === group.items.length" class="pcx-group-full">已收齐</span>

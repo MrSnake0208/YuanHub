@@ -3,7 +3,7 @@ import { getContribution, listContributionSubmissions } from '@/api/operatorCont
 import { contributionIdentity, contributionWindow, setContributionWindow } from '@/store/operatorContribution.js'
 import { operatorHuaji } from '@/utils/operatorHuaji.js'
 import { operatorLevelBreakthroughStage } from '@/utils/operatorGrowthRules.js'
-import { buildOperator } from './model.js'
+import { buildOperator, MAX_CONTRIBUTION_ODDITY } from './model.js'
 
 export function useContributionPage({ visible, currentMap, recordGame }) {
   const overview = shallowRef(null)
@@ -92,11 +92,17 @@ function cultivationOf(entry, rarity) {
   if (!entry) return null
   const huaji = operatorHuaji({ ...entry, rarity: rarity ?? entry.rarity })
   if (!huaji.owned) return null
+  const oddity = key => {
+    const value = entry.oddityRecordedValues?.[key]?.current
+    return Number.isInteger(value) && value >= 0 && value <= MAX_CONTRIBUTION_ODDITY ? value : null
+  }
   return {
     level: entry.level > 0 ? entry.level : null,
     elite: entry.elite > 0 ? entry.elite : null,
     stage: huaji.stage || null,
     awakened: huaji.awakened ?? (huaji.stage != null && huaji.stage < 25 ? false : null),
-    level_breakthrough_stage: operatorLevelBreakthroughStage(entry)
+    level_breakthrough_stage: operatorLevelBreakthroughStage(entry),
+    oddity_attack: oddity('attack'),
+    oddity_hp: oddity('hp')
   }
 }

@@ -3,14 +3,7 @@ package com.lhs.share.hub.service.operator
 import com.lhs.share.hub.repository.entity.PanelContributionEntry
 
 internal object PanelContributionTargets {
-    private val full = buildList {
-        addAll((1..100).map { "level-$it" })
-        addAll((10..90 step 10).map { "break-$it" })
-        addAll((2..17).map { "xiuwei-$it" })
-        addAll((1..4).flatMap { star -> (0..5).map { node -> "huaji-$star-$node" } })
-        addAll((2..5).map { "star-$it" })
-        add("star-awake")
-    }
+    private val full = (1..100).map { "level-$it" } + (10..90 step 10).map { "break-$it" } + (2..17).map { "xiuwei-$it" }
 
     private val high = (13..19).map { "current-high-$it" }
     private val max = listOf(1, 7, 13, 19).map { "current-max-$it" }

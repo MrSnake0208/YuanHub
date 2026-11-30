@@ -50,6 +50,7 @@ data class PanelContributionSubmission(
     val cultivation: PanelContributionCultivation,
     val mediaIds: List<String>,
     val createdAt: Instant,
+    val imageKinds: List<String> = emptyList(),
     val status: String = "pending",
     val adoptedIds: List<String> = emptyList(),
     val repeatedIds: List<String> = emptyList(),
@@ -58,6 +59,7 @@ data class PanelContributionSubmission(
     val problem: PanelContributionImageMark? = null,
     val reviewedAt: Instant? = null,
     val reviewerUserId: String? = null,
+    val reviewedCultivation: PanelContributionCultivation? = null,
     @Version val version: Long? = null,
 )
 
@@ -67,6 +69,8 @@ data class PanelContributionCultivation(
     val stage: Int? = null,
     val levelBreakthroughStage: Int? = null,
     val awakened: Boolean? = null,
+    val oddityAttack: Int? = null,
+    val oddityHp: Int? = null,
 )
 
 data class PanelContributionImageMark(val image: Int, val x: Double, val y: Double)

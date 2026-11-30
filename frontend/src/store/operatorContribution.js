@@ -42,16 +42,16 @@ export const contributionWindow = computed(() => {
   const daysLeft = day(data.end - 1) - day(current) + 1
   return {
     phase,
-    tag: daysLeft <= 1 ? '今天截止' : `剩 ${daysLeft} 天`,
+    tag: `剩 ${daysLeft} 天`,
     daysLeft,
     startsAt: data.start,
     endsAt: data.end
   }
 })
 
-export const contributionEndDate = computed(() => {
+export const contributionLastDay = computed(() => {
   const { endsAt } = contributionWindow.value
-  return endsAt == null ? '' : contributionDate(endsAt)
+  return endsAt == null ? '' : contributionDate(endsAt - 1)
 })
 
 export async function refreshContributionWindow() {

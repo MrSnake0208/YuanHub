@@ -19,6 +19,7 @@ export const listContributionReviews = (page = 0) => contributionRequest('/admin
 export const updateContributionConfig = body => contributionRequest('/admin/config', { method: 'PUT', body })
 export const updateContributionProgress = body => contributionRequest('/admin/progress', { method: 'PUT', body })
 export const reviewContribution = (id, body) => contributionRequest('/admin/reviews/' + encodeURIComponent(id), { method: 'PUT', body })
+export const recalculateContributionReference = (id, body) => contributionRequest('/reviews/' + encodeURIComponent(id) + '/reference', { method: 'POST', body })
 
 export async function getContributionImage(id, index) {
   const result = await contributionRequest('/submissions/' + encodeURIComponent(id) + '/images/' + index, { responseType: 'blob' })

@@ -93,9 +93,15 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 ## 站内面板共建
 
-`/operator?contribute=1` 打开面板共建，`contribute=<密探 ID>&contribute_game=<游戏>&item=<目标 ID>` 可定位目标。窗口在切换路由或浏览器窗口重新获得焦点时刷新。倒计时及面板自动计算的开放日期按北京时间显示，开放日期取征集截止日。推荐项读取「我的密探」当前游戏账号的养成记录；在投稿表单里修改拍摄状态只更新该次截图的说明。
+`/operator?contribute=1` 打开面板共建，`contribute=<密探 ID>&contribute_game=<游戏>&item=<目标 ID>` 可定位目标。窗口在切换路由或浏览器窗口重新获得焦点时刷新。倒计时和收集日期按北京时间显示，最后收集日取截止时刻前 1 毫秒所在的日期。推荐项和投稿的养成快照读取「我的密探」当前游戏账号的记录。
 
 面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。上传为 multipart，同一批失败重试时保留图片、目标及请求 ID。截图用授权请求读取，回执在活动结束后仍可从直达链接打开。站务以 `operator_panel:use` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](../../../backend/docs/operator-panel-rules.md#面板共建-api)。
+
+完整清单共 125 项，由等级 100 项、突破 9 项和修为 16 项组成。玩家拍图前卸下主辅星，按等级或修为、星级、漆园蝶三类上传。`image_kinds` 与 multipart 的 `images` 按顺序一一对应，分别用 `panel`（1 至 13 张）、`star`（1 张）、`oddity`（1 张），总数最多 15 张，浏览器上传前将单张优化至 3 MiB 以内。等级和突破目标补拍的当前修为页也归入 `panel`，属性详情中的奇闻属性截图归入 `oddity`。回执的 `image_kinds` 用于标注每张图，旧投稿按 `panel` 显示。站务可从同批截图勾选多个实际对应的目标。
+
+客户端随投稿附上 `cultivation` 快照，无记录时为 `{}`。`level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`、`oddity_attack`（攻击蝶）和 `oddity_hp`（生命蝶）均可省略或给 null。两个蝶值均为非负整数，上限为 `2147483647`。站务按截图校正养成，点击「重算参考值」时将该对象作为 `POST /reviews/{id}/reference` 的请求体。接口只读，返回 `hp` 和 `attack`，没有可用参考时省略 `data`。缺失的蝶值按 0 处理，原快照缺值时审核摘要显示「蝶未填」。采用投稿时，`PUT /admin/reviews/{id}` 可带校正的 `cultivation`。
+
+投稿校验失败时，从 `ApiResult` 的 `status_code: 400` 和 `message` 读取错误。选定目标已从名单移除时，`status_code` 为 409，按提示刷新。
 
 ## 站内登录面板计算
 

@@ -4,8 +4,7 @@
     <template v-if="status === 'pending'">
       <p v-if="item?.state === 'staff'">站务刚整理好这一项，你的图核对后会用于复核，进度只计一次。</p>
       <p v-else>
-        <template v-if="group && item?.state === 'pending'">核对通过后，「{{ group.label }}」会从 {{ done }}/{{ group.items.length }} 变成 {{ done + 1 }}/{{ group.items.length }}。</template>
-        <template v-else>核对后会在这里显示具体结果。</template>
+        核对后会在这里显示这批截图对应的项目。
         总览的「我的投稿」也可以找到这条回执。
       </p>
     </template>
@@ -15,7 +14,7 @@
     </p>
     <p v-if="receipt.adopted_ids.length">确认了 {{ labels(receipt.adopted_ids) }}。<strong v-if="group && done === group.items.length">「{{ group.label }}」{{ done }}/{{ group.items.length }} 已收齐。</strong></p>
     <p v-if="receipt.repeated_ids.length">用于复核：{{ labels(receipt.repeated_ids) }}。</p>
-    <p v-if="status === 'accepted' && operator" class="pcx-muted">{{ operator.name }}整体已确认 {{ operator.done }}/{{ operator.items.length }} 项。这些实拍会用来核对{{ contributionEndDate ? ' ' + contributionEndDate : '' }}上线的面板自动计算。</p>
+    <p v-if="status === 'accepted' && operator" class="pcx-muted">{{ operator.name }}整体已确认 {{ operator.done }}/{{ operator.items.length }} 项。</p>
     <ContributionImages :receipt="receipt" :mark="receipt.problem" @zoom="$emit('zoom', $event)" />
     <p class="pcx-muted pcx-receipt-meta">
       {{ contributionDateTime(receipt.created_at) }} 提交 {{ receipt.image_count }} 张
@@ -27,7 +26,7 @@
 <script setup>
 import { computed } from 'vue'
 import { AlertCircle, CheckCircle2, Clock, Info } from '@lucide/vue'
-import { contributionDateTime, contributionEndDate } from '@/store/operatorContribution.js'
+import { contributionDateTime } from '@/store/operatorContribution.js'
 import ContributionImages from './ContributionImages.vue'
 import { countDone, targetLabel } from './model.js'
 

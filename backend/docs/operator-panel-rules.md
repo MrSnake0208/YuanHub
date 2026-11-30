@@ -130,6 +130,7 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 | `POST /submissions` | 开放窗口 | multipart 提交，按登录用户限频 5 次/60 秒 |
 | `GET /submissions/{id}/images/{index}` | 投稿本人或 `OPERATOR_PANEL_USE` | 按投稿 ID 和从 0 开始的下标读取一张截图，越权与缺失均返回 404 业务码 |
 | `GET /admin/reviews?page=0` | `OPERATOR_PANEL_USE` | 分页读取待核对投稿、拍摄记录、可核对项及参考值 |
+| `POST /reviews/{id}/reference` | `OPERATOR_PANEL_USE` | 用请求体中的养成重新计算参考值 |
 | `PUT /admin/reviews/{id}` | `OPERATOR_PANEL_USE` | 核对待处理投稿，返回回执 |
 | `PUT /admin/config` | `OPERATOR_PANEL_USE` | 创建或替换配置，移除条目保留历史投稿 |
 | `PUT /admin/progress` | `OPERATOR_PANEL_USE` | 标记或撤回站务整理，可同时处理同一密探的多个项 |
@@ -140,7 +141,7 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 | 预设 | 目标 ID |
 | --- | --- |
-| `full` | `level-1` 至 `level-100`、`break-10` 至 `break-90`（步长 10）、`xiuwei-2` 至 `xiuwei-17`、`huaji-{1..4}-{0..5}`、`star-2` 至 `star-5`、`star-awake` |
+| `full` | 共 125 项，包含 `level-1` 至 `level-100`、`break-10` 至 `break-90`（步长 10）、`xiuwei-2` 至 `xiuwei-17` |
 | `high` | `current-high-{13..19}`，仅匹配给定化极阶段 |
 | `max` | `current-max-{1,7,13,19}`，同时匹配 100 级、修为 +17 |
 | `custom` | 从上述两类目标任意选取 |
@@ -151,18 +152,22 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 ### 投稿与核对
 
-`POST /submissions` 的 `submission` part 是 `application/json`，包含 `request_id`（UUID）、`operator_id`、`game`、`target_id`、`confirmed` 和 `cultivation`。拍摄记录支持 `level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`，未知可省略或给 null。化极 stage 为 `(星级 - 1) × 6 + 节点数 + 1`。玩家的养成数据由现有本人账号接口读取，这里的改正只随投稿保存。
+`POST /submissions` 的 `submission` part 是 `application/json`，包含 `request_id`（UUID）、`operator_id`、`game`、`target_id`、`image_kinds` 和 `cultivation`。页面提示拍图前主辅星全空，并从玩家当前游戏账号记录带上养成快照。无记录时传 `{}`。`cultivation` 支持 `level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`、`oddity_attack`（攻击蝶）和 `oddity_hp`（生命蝶），各字段未知时可省略或给 null。两个蝶值均为非负整数，上限为 `2147483647`。化极 stage 为 `(星级 - 1) × 6 + 节点数 + 1`。
 
-重复的 `images` parts 支持 1–5 张 JPG、PNG、WebP，每张最多 8 MiB，由媒体存储复核文件头。图片位于私有媒体目录。重试同一批次时复用同一用户下的 `request_id`，成功后可领取既有回执。窗口关闭后接受已成功请求的重放，拒绝新的投稿。
+`image_kinds` 和重复的 `images` parts 按相同下标一一对应。类别为 `panel`（等级或修为，1 至 13 张）、`star`（星级，恰好 1 张）、`oddity`（漆园蝶，恰好 1 张），共 3 至 15 张。类别、数量或养成校验失败时，`ApiResult` 返回 `status_code: 400` 和中文 `message`。图片支持 JPG、PNG、WebP，浏览器将单张优化至 3 MiB 以内，服务端单张上限为 8 MiB，由媒体存储复核文件头。图片位于私有媒体目录。重试同一批次时复用同一用户下的 `request_id`，比较条件包括按顺序排列的 `image_kinds`。窗口关闭后接受已成功请求的重放。
 
-回执包含 `id`、`game`、`operator_id`、`operator_name`、`target_id`、`image_count`、`created_at`、`status`、`suggested_ids`、`adopted_ids`、`repeated_ids`、`staff_repeated_ids`、`reason`、`problem`、`reviewed_at`。状态为 `pending`、`reshoot`、`accepted`、`duplicate`。
+`target_id` 已从名单移除时返回 `status_code: 409`，提示刷新。`suggested_ids` 由所选目标的 `coveredBy` 生成，并按征集条目过滤。站务核对时可逐项选出同批截图实际对应的其他目标。
 
-核对队列每项包含 `receipt`、`submitter_name`、`cultivation`、`target_ids`、`confirmed_ids` 和 `reference`。参考值由面板预览使用的服务端计算器和已启用规则生成，按无星石、攻击蝶与生命蝶为 0 处理，只向站务返回生命、攻击或 null。
+回执包含 `id`、`game`、`operator_id`、`operator_name`、`target_id`、`image_count`、`image_kinds`、`created_at`、`status`、`suggested_ids`、`adopted_ids`、`repeated_ids`、`staff_repeated_ids`、`reason`、`problem`、`reviewed_at`。状态为 `pending`、`reshoot`、`accepted`、`duplicate`。旧投稿的截图类别按 `panel` 返回。
 
-核对提交含 `decision`（`accepted`、`reshoot`、`duplicate`）和站务对照截图后选出的 `target_ids`。补拍必填 `reason`，上限 120 字，可附 `problem`，包含从 0 开始的 `image` 序号和归一坐标 `x`、`y`。采用时，已确认项归入复核，只有首次确认项会增加进度。窗口关闭后站务可继续核对。
+核对队列每项包含 `receipt`、`submitter_name`、`cultivation`、`target_ids`、`confirmed_ids` 和 `reference`。参考值由面板预览使用的服务端计算器和已启用规则生成，按无星石与投稿记录中的攻击蝶、生命蝶计算。每个缺失的蝶值按 0 计算，审核摘要显示「蝶未填」。参考值只向站务返回生命、攻击或 null。
+
+`POST /reviews/{id}/reference` 直接接收 `cultivation` 对象，用投稿对应的游戏、密探和本次填写的养成计算，成功时 `data` 包含 `hp` 和 `attack`，无可用参考时省略 `data`。该接口只读，养成校验沿用投稿规则，投稿不存在时返回业务码 404。
+
+核对提交含 `decision`（`accepted`、`reshoot`、`duplicate`）和站务对照截图后选出的 `target_ids`。采用时可提交 `cultivation`，校正值另存为 `reviewedCultivation`，省略时使用原投稿快照。补拍必填 `reason`，上限 120 字，可附 `problem`，包含从 0 开始的 `image` 序号和归一坐标 `x`、`y`。采用时，已确认项归入复核，只有首次确认项会增加进度。窗口关闭后站务可继续核对。
 
 ### 持久化与接入顺序
 
 - `operator_panel_contribution` 单文档存窗口、默认游戏、顺序条目、配置版本、确认来源和确认时间。业务配置由显式保存创建。
-- `operator_panel_contribution_submission` 保存投稿人、提交时的名单项、目标、养成状态、媒体引用和核对回执。相关截图元数据沿用 `hub_media`。
+- `operator_panel_contribution_submission` 保存投稿人、提交时的名单项、选定目标、原养成快照、媒体引用及相应类别、核对结果和采用时的校正养成。相关截图元数据沿用 `hub_media`。
 - 先更新后端，再更新前端。站务进入 `/operator?contribute=1` 并保存配置后，三处入口会在开放窗口内出现。
