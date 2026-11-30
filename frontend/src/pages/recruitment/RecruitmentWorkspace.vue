@@ -59,7 +59,11 @@
       <RecruitmentExchange v-if="enabled && state.archive" ref="exchangePanel" v-model:open="showArchive" :account-id="accountId" :account-name="state.accounts.find(account => account.id === accountId)?.name" :identity="identity" :revision="state.archive.archive_revision" :game="state.archive.game_snapshot" :read-only="state.archive.game_mismatch" :busy="state.busy" :context-version="state.contextVersion" :request-version="state.requestVersion" @busy="state.busy = $event" @committed="refresh" />
     </main>
     <RecruitmentPractice v-if="TUTORIALS_ENABLED && practiceOpen" @close="practiceOpen = false" />
-    <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool" :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading || !!savingPool" :read-only="!available || !!state.archive?.game_mismatch" :server-error="poolSaveError || state.error" :request-version="state.requestVersion" :guided="TUTORIALS_ENABLED && guideActive" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" @guide-dismiss="guideActive = false" @guide-start="guideActive = true" @practice="openPractice" />
+    <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool" :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading || !!savingPool || !!rosterPrompt" :read-only="!available || !!state.archive?.game_mismatch" :server-error="poolSaveError || state.error" :request-version="state.requestVersion" :guided="TUTORIALS_ENABLED && guideActive" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" @guide-dismiss="guideActive = false" @guide-start="guideActive = true" @practice="openPractice" />
+    <RecruitmentRosterPrompt v-if="rosterPrompt && matches(rosterPrompt.token) && !state.archive?.game_mismatch"
+      :agents="rosterPrompt.agents" v-model:selected="rosterPrompt.selected" :busy="rosterPrompt.busy"
+      :writable="writable" :failed="rosterPrompt.failed" :added="rosterPrompt.added"
+      @close="rosterPrompt = null" @confirm="addToRoster" />
   </div>
 </template>
 
@@ -78,8 +82,11 @@ import RecruitmentPractice from './RecruitmentPractice.vue'
 import RecruitmentExchange from './RecruitmentExchange.vue'
 import RecruitmentTimeline from './RecruitmentTimeline.vue'
 import RecruitmentGoldStatistics from './RecruitmentGoldStatistics.vue'
+import RecruitmentRosterPrompt from './RecruitmentRosterPrompt.vue'
 import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '../../config/features.js'
-import { recruitmentPoolCatalog } from './rules.js'
+import { poolAgentOptions, recruitmentPoolCatalog, resolveRecruitmentAgent } from './rules.js'
+import { getOperatorCurrent, patchOperatorCurrent } from '../../api/operator.js'
+import { isOperatorOwned } from '../../utils/operatorFilters.js'
 import { dialog } from '../../utils/dialog.js'
 import { useRecruitment } from './useRecruitment.js'
 
@@ -92,6 +99,7 @@ const expandedGoldHighlights = ref({}), highlightsOpen = ref(false)
 const saveReceipt = ref(null), guideActive = ref(false), practiceOpen = ref(false), guidePicker = ref(false), guideEntry = ref(null)
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
 const savingPool = shallowRef(null), poolSaveError = ref('')
+const rosterPrompt = ref(null)
 const selectedPool = computed(() => state.archive?.pools.find(pool => pool.pool_id === selectedPoolId.value))
 const showArchiveSkeleton = computed(() => !!identity.value && !state.archive && !state.error &&
   (state.accountsLoading || state.loading && available.value))
@@ -141,7 +149,8 @@ function dismissPageGuide() {
   guidePicker.value = false; guideActive.value = false
   nextTick(() => guideEntry.value?.focus({ preventScroll: true }))
 }
-watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; saveReceipt.value = null; poolSaveError.value = ''; guidePicker.value = false; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
+watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = ''; guidePicker.value = false; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
+watch(() => state.archive?.game_mismatch, mismatch => { if (mismatch) rosterPrompt.value = null })
 async function beforeAccountSwitch() {
   if (state.busy || savingPool.value || exchangePanel.value?.isBusy?.()) return false;
   if (poolEditor.value?.hasDraft?.() || exchangePanel.value?.hasDraft?.()) {
@@ -183,24 +192,109 @@ async function retryPoolReadback(refreshArchive = true) {
   }
 }
 async function savePool(payload) {
-  if (!writable.value || payload.data.pool_id !== selectedPoolId.value || savingPool.value && matches(savingPool.value)) return
+  const poolId = payload.data.pool_id ?? selectedPoolId.value
+  if (!writable.value || rosterPrompt.value || poolId !== selectedPoolId.value || savingPool.value && matches(savingPool.value)) return
   const token = capture()
+  const entries = payload.data.entries ?? (payload.data.entry ? [payload.data.entry] : [])
+  const candidates = ['pool_records_save', 'event_create', 'batch_create', 'event_update'].includes(payload.operation)
+    ? rosterCandidates(entries, payload.data.wish_agent_ids)
+    : []
+  let prompt
   savingPool.value = token
   poolSaveError.value = ''
   try {
     const beforeSummary = state.archive?.pool_summaries?.[selectedPoolId.value] ? { ...state.archive.pool_summaries[selectedPoolId.value] } : null
     const result = await command(payload.operation, payload.data, { requestId: payload.requestId, expectedRevision: payload.revision })
-    if (result && matches(token) && payload.data.pool_id === selectedPoolId.value) {
+    if (result && matches(token) && poolId === selectedPoolId.value) {
       state.notice = ''
-      saveReceipt.value = { ...payload.data, entries: payload.data.entries.map(entry => ({ ...entry })), revision: result.archive_revision, requestId: payload.requestId, beforeSummary }
+      saveReceipt.value = { deleted_event_ids: [], ...payload.data, entries: entries.map(entry => ({ ...entry })), revision: result.archive_revision, requestId: payload.requestId, beforeSummary }
       await retryPoolReadback(false)
+      if (candidates.length) prompt = await prepareRosterPrompt(token, candidates)
     }
   } catch (error) {
-    if (matches(token) && payload.data.pool_id === selectedPoolId.value) {
+    if (matches(token) && poolId === selectedPoolId.value) {
       poolSaveError.value = state.error || error.message || '保存失败，草稿已保留'
       if (error.status === 409) await loadPoolRecords(selectedPoolId.value)
     }
   } finally { if (savingPool.value === token) savingPool.value = null }
+  if (!prompt) return
+  // 让「记录并关闭」先退出原编辑器，再把焦点交给名册弹窗。
+  await nextTick()
+  if (matches(token) && writable.value && poolId === selectedPoolId.value) rosterPrompt.value = prompt
+}
+
+function rosterCandidates(entries, wishAgentIds) {
+  if (!entries.length) return []
+  const pool = wishAgentIds ? { ...selectedPool.value, wish_agent_ids: wishAgentIds } : selectedPool.value
+  const options = new Map(poolAgentOptions(pool, state.catalog, agents.value).map(agent => [agent.id, agent]))
+  const directory = new Map(agents.value.map(agent => [agent.id, agent]))
+  const records = new Map(state.records.map(event => [event.agent_snapshot.agent_id, event]))
+  const candidates = new Map()
+  for (const id of new Set(entries.map(entry => entry.agent_id))) {
+    const record = records.get(id)
+    const option = options.get(id) || (record && resolveRecruitmentAgent(record, pool, state.catalog, agents.value)) || directory.get(id)
+    const agent = option && !option.placeholder && directory.get(option.operator_id || option.id)
+    if (agent) candidates.set(agent.id, agent)
+  }
+  return [...candidates.values()]
+}
+
+async function readRoster({ accountId, game }) {
+  const documents = await getOperatorCurrent({ accountId, game }, { fresh: true })
+  return Object.assign({}, ...documents.map(document => document.entries))
+}
+
+async function prepareRosterPrompt(token, candidates) {
+  if (!matches(token) || !writable.value) return
+  try {
+    const entries = await readRoster(token)
+    const unowned = candidates.filter(agent => !isOperatorOwned(entries[agent.id]))
+    if (unowned.length) return { token, entries, agents: unowned, selected: unowned.map(agent => agent.id), busy: false, failed: false, added: 0 }
+  } catch {
+    if (matches(token)) state.notice = '招募记录已保存，暂时无法读取密探名册'
+  }
+}
+
+async function addToRoster() {
+  const prompt = rosterPrompt.value
+  if (!prompt || prompt.busy || !prompt.selected.length || !matches(prompt.token) || !writable.value) return
+  prompt.busy = true
+  const { accountId, game } = prompt.token
+  const outstanding = new Set(prompt.selected)
+  for (const operatorId of prompt.selected) {
+    if (rosterPrompt.value !== prompt || !matches(prompt.token) || !writable.value) break
+    const entry = prompt.entries[operatorId]
+    const agent = prompt.agents.find(item => item.id === operatorId)
+    const baseId = agent.sp_of || agent.spOf || operatorId
+    // 名册会同步本体与照影的等级和修为，缺少目标条目时也可能已有共享养成。
+    const shared = !entry && state.operators.some(form =>
+      (form.sp_of || form.spOf || form.id) === baseId && (prompt.entries[form.id]?.level > 0 || prompt.entries[form.id]?.elite > 0)
+    )
+    const patch = { star_level: 1, expected_revision: entry?.revision ?? 0 }
+    if (!shared && !(entry?.level > 0)) {
+      patch.level = 1
+      if (!(entry?.elite > 0)) patch.elite = 1
+    }
+    try {
+      prompt.entries[operatorId] = await patchOperatorCurrent({ accountId, operatorId, game, patch })
+      prompt.added++
+      outstanding.delete(operatorId)
+    } catch (error) {
+      if (error.status !== 409 || !matches(prompt.token) || !writable.value) continue
+      try {
+        const entries = await readRoster(prompt.token)
+        prompt.entries[operatorId] = entries[operatorId]
+        if (isOperatorOwned(entries[operatorId])) outstanding.delete(operatorId)
+      } catch {
+        // 保留这位密探，供玩家重试。
+      }
+    }
+  }
+  if (rosterPrompt.value !== prompt || !matches(prompt.token)) return
+  prompt.agents = prompt.agents.filter(agent => outstanding.has(agent.id))
+  prompt.selected = [...outstanding]
+  prompt.failed = outstanding.size > 0
+  prompt.busy = false
 }
 </script>
 

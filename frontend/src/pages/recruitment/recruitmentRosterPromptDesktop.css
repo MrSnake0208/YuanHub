@@ -1,0 +1,6 @@
+@media not all and (max-width: 767px) {
+  .roster-panel { width: min(440px, 100%); max-height: calc(100dvh - 32px); border-radius: 18px; }
+  header, footer { padding: 14px 16px; }
+  .roster-list { padding: 0 16px 6px; }
+  .roster-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+}
