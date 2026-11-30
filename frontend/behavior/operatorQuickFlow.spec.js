@@ -164,7 +164,7 @@ it.each([[100, 17], [90, 15]])('练度预设 %i+%i 只填当前页草稿，保�
   expect(entries).toHaveLength(2)
   expect(entries.map(entry => entry.id)).toEqual(selectedIds)
   expect(entries).toEqual(selectedIds.map(id => expect.objectContaining({ id, level, elite, starLevel: 1 })))
-  expect(wrapper.findAll('.batch-bar input[type="number"]').map(input => input.element.value)).toEqual(['1', '1'])
+  expect(wrapper.findAll('.batch-bar input[type="number"]').map(input => input.element.value)).toEqual([String(level), String(elite)])
   wrapper.unmount()
 })
 

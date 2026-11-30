@@ -174,7 +174,7 @@
                       max="100"
                       :disabled="busy"
                       @focus="$event.target.select()"
-                      @change="normalizePageForm"
+                      @change="commitPageGrowth"
                     />
                     <i>/100</i>
                   </label>
@@ -188,7 +188,7 @@
                       :max="maxEliteHint"
                       :disabled="busy"
                       @focus="$event.target.select()"
-                      @change="normalizePageForm"
+                      @change="commitPageGrowth"
                     />
                     <i>/{{ OPERATOR_ELITE_MAX }}</i>
                   </label>
@@ -198,6 +198,9 @@
                   <button class="mini" type="button" :disabled="busy" @click="applyPageGrowthPreset(90, 15)">
                     90级 / 修为15
                   </button>
+                  <span v-if="growthSourceByKey[currentKey] === 'inherited'" class="elite-hint growth-source">
+                    沿用最近设置，可单独修改
+                  </span>
                 </div>
                 <span v-if="maxEliteHint" class="elite-hint"
                   >当前等级最高修为 {{ maxEliteHint }}</span
@@ -572,6 +575,8 @@ const checkedByKey = reactive({
   awaken: [],
 });
 const formByKey = reactive({});
+const growthSourceByKey = reactive({});
+const latestGrowth = ref(null);
 starSteps.forEach(function (s) {
   formByKey[s.key] = { elite: 1, level: 1, node: 0 };
   if (!checkedByKey[s.key]) checkedByKey[s.key] = [];
@@ -955,17 +960,19 @@ function clampInt(v, max) {
   return Math.max(0, Math.min(max, Math.trunc(Number(v) || 0)));
 }
 
-function normalizePageForm() {
-  const f = formByKey[currentKey.value];
-  if (!f) return;
+function commitPageGrowth() {
+  const key = currentKey.value;
+  const f = formByKey[key];
   f.level = clampInt(f.level, OPERATOR_LEVEL_MAX);
   f.elite = clampInt(f.elite, getMaxEliteForLevel(f.level));
   f.node = clampInt(f.node, NODE_RANGE[NODE_RANGE.length - 1]);
+  growthSourceByKey[key] = "edited";
+  latestGrowth.value = { level: f.level, elite: f.elite };
 }
 
 function applyPageGrowthPreset(level, elite) {
   Object.assign(pageForm.value, { level, elite });
-  normalizePageForm();
+  commitPageGrowth();
 }
 
 function starLabelForStep(s, node) {
@@ -1004,6 +1011,7 @@ function buildPageEntries(key) {
         elite: elite,
         starLevel: starLevel,
         level: level,
+        keepGrowth,
         discs: existing.discs || [],
         starStones: existing.starStones || [],
         rarity: op.rarity,
@@ -1050,13 +1058,40 @@ function entryChangeText(entry) {
   return entry.name + "：" + before + " → Lv" + entry.level + " / 修为" + entry.elite + " / " + entry.starLabel;
 }
 
+function saveGrowthSummary(entries) {
+  const groups = new Map();
+  let defaultCount = 0;
+  for (const entry of entries) {
+    const label = entry.keepGrowth ? "保留已有等级" : `Lv${entry.level} / 修为${entry.elite}`;
+    groups.set(label, (groups.get(label) || 0) + 1);
+    if (!entry.keepGrowth && entry.level === 1 && entry.elite === 1) defaultCount += 1;
+  }
+  const summary = entries.length === 1
+    ? entryChangeText(entries[0])
+    : `将保存 ${entries.length} 位密探：${[...groups].map(([label, count]) => `${label} ×${count}`).join("，")}`;
+  return defaultCount
+    ? `${summary}\n其中 ${defaultCount} 位仍为默认 Lv1 / 修为1，确认无误再保存。`
+    : summary;
+}
+
 // —— 导航 ——
+function enterStep(index) {
+  if (index === stepIndex.value) return;
+  const key = steps[index].key;
+  // 已勾选或已保存的页面不再被后续设置改写，避免返回时等级悄悄变化。
+  if (latestGrowth.value && growthSourceByKey[key] !== "edited" && !savedByKey[key] && !checkedByKey[key]?.length) {
+    Object.assign(formByKey[key], latestGrowth.value);
+    growthSourceByKey[key] = "inherited";
+  }
+  stepIndex.value = index;
+}
+
 function goStep(key) {
   const idx = steps.findIndex(function (s) {
     return s.key === key;
   });
   if (busy.value || idx === -1 || (!supplementMode.value && idx > maxUnlockedStep.value)) return;
-  stepIndex.value = idx;
+  enterStep(idx);
   if (!supplementMode.value) resetFilters();
   pageSave.show = false;
 }
@@ -1072,7 +1107,7 @@ function setMode(value) {
   if (busy.value) return;
   mode.value = value;
   completed.value = false;
-  if (value === "first") stepIndex.value = Math.min(stepIndex.value, maxUnlockedStep.value);
+  if (value === "first") enterStep(Math.min(stepIndex.value, maxUnlockedStep.value));
   pendingSubmission = null;
   pageSave.show = false;
 }
@@ -1091,7 +1126,7 @@ async function nextStep() {
       return;
     }
     maxUnlockedStep.value = Math.max(maxUnlockedStep.value, index + 1);
-    stepIndex.value = index + 1;
+    enterStep(index + 1);
     resetFilters();
   } finally {
     if (isCurrentContext(sequence)) advancing.value = false;
@@ -1287,7 +1322,7 @@ async function saveCurrentPage() {
       const confirmed = await dialog.confirm({
         title: "确认保存本页",
         message: "目标账号：" + game + " · " + account.name + "\n" +
-          (entries.length === 1 ? entryChangeText(entries[0]) : "将保存 " + entries.length + " 位密探；完整变化见本页预览。") +
+          saveGrowthSummary(entries) +
           "\n保留已有命盘一、命盘二和已装备星石。" +
           (linkedOperatorNames.value.length ? "\n同时涉及 " + linkedOperatorNames.value.slice(0, 3).join('、') +
             (linkedOperatorNames.value.length > 3 ? "等 " + linkedOperatorNames.value.length + " 位" : "") + "：SP 与本体联动等级、修为。" : "") +
@@ -1367,6 +1402,7 @@ function captureDraft() {
   return {
     checked: JSON.parse(JSON.stringify(checkedByKey)),
     forms: JSON.parse(JSON.stringify(formByKey)),
+    growthSources: { ...growthSourceByKey }, latestGrowth: latestGrowth.value,
     baselines: { ...draftBaselineByKey }, saved: { ...savedByKey },
     index: stepIndex.value, unlocked: maxUnlockedStep.value, completed: completed.value,
     ids: [...sessionSavedIds], mode: mode.value, overwrite: overwriteGrowth.value,
@@ -1379,9 +1415,11 @@ function restoreDraft(draft) {
   for (const step of steps) {
     checkedByKey[step.key] = draft?.checked[step.key] || [];
     formByKey[step.key] = draft?.forms[step.key] || { elite: 1, level: 1, node: 0 };
+    growthSourceByKey[step.key] = draft?.growthSources?.[step.key];
     draftBaselineByKey[step.key] = draft?.baselines[step.key] || quickDraftSignature([], null);
     savedByKey[step.key] = draft?.saved[step.key] || false;
   }
+  latestGrowth.value = draft?.latestGrowth ?? null;
   stepIndex.value = draft?.index || 0;
   maxUnlockedStep.value = draft?.unlocked || 0;
   completed.value = draft?.completed || false;
@@ -1618,6 +1656,10 @@ onBeforeUnmount(() => {
 }
 .elite-hint {
   color: var(--ink-35);
+}
+.growth-source {
+  flex-basis: 100%;
+  color: var(--ink-60);
 }
 .mini {
   border: 1.5px solid var(--line);
