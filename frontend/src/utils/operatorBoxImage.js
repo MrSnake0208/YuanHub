@@ -58,14 +58,14 @@ export function operatorBoxImagePages(entries, full = false) {
   return pages
 }
 
-async function waitForAssets(element) {
+async function waitForAssets(element, imageLabel) {
   const document = element.ownerDocument
   const cleanups = []
   let timer
   try {
     const images = Array.from(element.querySelectorAll('img'), img => new Promise((resolve, reject) => {
-      const loaded = () => img.naturalWidth > 0 ? resolve() : reject(new Error('立绘加载失败，请重试。'))
-      const failed = () => reject(new Error('立绘加载失败，请检查网络后重试。'))
+      const loaded = () => img.naturalWidth > 0 ? resolve() : reject(new Error(imageLabel + '加载失败，请重试。'))
+      const failed = () => reject(new Error(imageLabel + '加载失败，请检查网络后重试。'))
       if (img.complete) return loaded()
       img.addEventListener('load', loaded)
       img.addEventListener('error', failed)
@@ -89,8 +89,12 @@ async function waitForAssets(element) {
   }
 }
 
-export async function renderOperatorBoxImage(element) {
-  await waitForAssets(element)
+export function renderOperatorBoxImage(element) {
+  return renderShareImage(element, { prepare: prepareOperatorBoxImage, imageLabel: '立绘' })
+}
+
+export async function renderShareImage(element, { prepare, imageLabel = '图片' } = {}) {
+  await waitForAssets(element, imageLabel)
   const { default: html2canvas } = await import('html2canvas')
   const options = {
     width: BOX_IMAGE_LAYOUT_WIDTH, scale: BOX_IMAGE_WIDTH / BOX_IMAGE_LAYOUT_WIDTH,
@@ -101,12 +105,12 @@ export async function renderOperatorBoxImage(element) {
     windowWidth: BOX_IMAGE_WIDTH, scrollX: 0, scrollY: 0, logging: false,
     onclone: async (document, cloned) => {
       try {
-        await waitForAssets(cloned)
+        await waitForAssets(cloned, imageLabel)
         const pixelHeight = Math.ceil(cloned.scrollHeight * options.scale)
         if (pixelHeight > 16384 || pixelHeight * BOX_IMAGE_WIDTH > 16000000) {
           throw new Error('完整长图过长，请改用分段图片。')
         }
-        await prepareOperatorBoxImage(document, cloned)
+        await prepare?.(document, cloned)
       } catch (error) {
         document.defaultView.frameElement?.remove()
         throw error

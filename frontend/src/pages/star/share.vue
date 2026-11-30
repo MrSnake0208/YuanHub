@@ -1,7 +1,7 @@
 <template>
   <div class="page-star-share">
     <IslandSidebar />
-    <main id="main-content" class="share-main">
+    <main id="main-content" class="star-main share-main">
       <header class="page-header page-header--mobile-context page-header--keep-description"><div class="wrap">
         <router-link class="page-header-back" to="/star">← 星石背包</router-link>
         <h1 class="page-header-title">星石背包分享</h1>
@@ -20,14 +20,14 @@
         <div v-else-if="status === 'not-found' || status === 'unauthorized'" class="share-state" role="alert">
           <h2>{{ status === 'unauthorized' ? '分享者尚未公开星石背包' : '分享码不存在或已失效' }}</h2>
           <p>{{ status === 'unauthorized' ? '此分享码没有星石授权，请向分享者确认。' : '分享可能已撤销、重新生成，或代码输入有误。' }}</p>
-          <div class="state-actions"><button type="button" @click="load">重试</button><button type="button" @click="reset">重新输入</button></div>
+          <div class="state-actions"><button type="button" @click="load">重试</button></div>
         </div>
-        <div v-else-if="status === 'error'" class="share-state" role="alert"><h2>暂时无法加载</h2><p>{{ loadError }}</p><div class="state-actions"><button type="button" @click="load">重试</button><button type="button" @click="reset">重新输入</button></div></div>
+        <div v-else-if="status === 'error'" class="share-state" role="alert"><h2>暂时无法加载</h2><p>{{ loadError }}</p><div class="state-actions"><button type="button" @click="load">重试</button></div></div>
         <template v-else>
-          <div class="share-toolbar"><p>云端状态保存于 <time :datetime="share.updated_at || undefined">{{ formatDate(share.updated_at) }}</time></p><button type="button" :disabled="refreshing" @click="load">{{ refreshing ? '刷新中…' : '刷新数据' }}</button><button type="button" @click="reset">重新输入</button></div>
+          <div class="share-toolbar"><p>云端状态保存于 <time :datetime="share.updated_at || undefined">{{ formatDate(share.updated_at) }}</time></p><button type="button" :disabled="refreshing" @click="load">{{ refreshing ? '刷新中…' : '刷新数据' }}</button></div>
           <p v-if="refreshing" class="share-empty-note" role="status">正在读取最新云端背包…</p>
           <div v-if="status === 'missing'" class="share-state"><h2>暂无已保存的云端星石背包</h2><p>分享已开启，等待分享者保存云端数据。</p></div>
-          <template v-else><p v-if="!share.inventory.length" class="share-empty-note" role="status">当前云端背包为空。</p><StarShareInventoryGrid :inventory="share.inventory" v-model:quality="quality" v-model:search="search" v-model:sort="sort" /></template>
+          <StarSharedBag v-else :key="route.params.token" :share="share" />
         </template>
       </div></section>
       <SiteFooter><template #big>星石背包<br /><span>只读分享</span></template><template #fine><b>YuanHub</b> · 数据仅供参考，请以游戏内实际背包为准</template></SiteFooter>
@@ -40,20 +40,19 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
-import StarShareInventoryGrid from '../../components/star/StarShareInventoryGrid.vue'
+import StarSharedBag from '../../components/star/StarSharedBag.vue'
 import { viewStarShare } from '../../api/accountShare.js'
 import { parseShareLink, shareRoute } from '../../utils/shareLink.js'
 
 const route = useRoute(), router = useRouter()
 const input = ref(''), inputError = ref(''), loadError = ref(''), status = ref('input'), share = ref(null)
-const quality = ref('all'), search = ref(''), sort = ref('catalog'), refreshing = ref(false)
+const refreshing = ref(false)
 let sequence = 0
 function submit() {
   const target = parseShareLink(input.value, 'star')
   if (!target) { inputError.value = '未识别到有效的分享码或分享链接'; return }
   inputError.value = ''; router.push(shareRoute(target))
 }
-function reset() { router.push({ name: 'star-share' }) }
 async function load() {
   const token = parseShareLink(route.params.token, 'star')?.token, seq = ++sequence
   loadError.value = ''
@@ -82,7 +81,6 @@ function formatDate(value) {
 watch(() => route.params.token, token => {
   if (token) input.value = String(token)
   share.value = null; refreshing.value = false
-  quality.value = 'all'; search.value = ''; sort.value = 'catalog'
   inputError.value = ''; void load()
 }, { immediate: true })
 onBeforeUnmount(() => { sequence++ })
@@ -100,8 +98,9 @@ button { min-height: var(--control-h); border: 1px solid var(--tea); border-radi
 button:focus-visible,input:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
 button:disabled { opacity: .6; cursor: wait }
 .state-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 16px }
-.share-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 10px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--line) }
+.share-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--line) }
 .share-toolbar p,.share-empty-note { color: var(--ink-60); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere }.share-empty-note { margin-bottom: 12px }
 .share-entry .entry-error { color: var(--theme-danger-text, var(--rouge)) }
-@media(max-width:640px) { .share-entry,.share-state { padding: 20px 16px }.share-entry-row { display: grid; grid-template-columns: minmax(0,1fr) }.share-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)) }.share-toolbar p { grid-column: 1 / -1 }.share-content { padding-bottom: calc(16px + env(safe-area-inset-bottom)) } }
+@media(max-width:640px) { .share-entry,.share-state { padding: 20px 16px }.share-entry-row { display: grid; grid-template-columns: minmax(0,1fr) }.share-content { padding-bottom: calc(16px + env(safe-area-inset-bottom)) } }
 </style>
+<style scoped src="./starBagHost.css"></style>

@@ -9,6 +9,8 @@ data class StarShareResponse(
     val hasState: Boolean,
     val updatedAt: Instant?,
     val inventory: List<StarShareEntry>,
+    val bag: StarWorkspaceBagResponse? = null,
+    val experience: StarWorkspaceExperienceResponse? = null,
 )
 
 data class StarShareEntry(val kind: String, val name: String, val quality: String, val level: Int, val breakthroughStage: Int? = null)

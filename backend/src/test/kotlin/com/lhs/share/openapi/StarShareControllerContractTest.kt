@@ -10,6 +10,8 @@ import com.lhs.share.hub.controller.account.response.AccountShareResponse
 import com.lhs.share.hub.controller.star.StarShareController
 import com.lhs.share.hub.controller.star.response.StarShareEntry
 import com.lhs.share.hub.controller.star.response.StarShareResponse
+import com.lhs.share.hub.controller.star.response.StarWorkspaceBagResponse
+import com.lhs.share.hub.controller.star.response.StarWorkspaceExperienceResponse
 import com.lhs.share.hub.service.operator.OperatorApiException
 import com.lhs.share.hub.service.operator.OperatorShareService
 import com.lhs.share.hub.service.star.StarShareService
@@ -46,10 +48,23 @@ class StarShareControllerContractTest {
     @Test
     fun `public projection never accepts client selected owner generation or private structure`() {
         every { stars.view("code") } returns
-            StarShareResponse("如鸢", listOf("star"), true, Instant.EPOCH, listOf(StarShareEntry("main", "天府", "orange", 10)))
+            StarShareResponse(
+                "如鸢",
+                listOf("star"),
+                true,
+                Instant.EPOCH,
+                listOf(StarShareEntry("main", "天府", "orange", 10)),
+                StarWorkspaceBagResponse(2, 300),
+                StarWorkspaceExperienceResponse(0, 12, null),
+            )
         mvc.perform(get("/v1/star/share/view/code").param("account_id", "foreign").param("user_id", "foreign").param("generation", "999"))
             .andExpect(status().isOk).andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(jsonPath("$.data.inventory[0].level").value(10))
+            .andExpect(jsonPath("$.data.bag.current_count").value(2))
+            .andExpect(jsonPath("$.data.bag.capacity").value(300))
+            .andExpect(jsonPath("$.data.experience.orange").value(0))
+            .andExpect(jsonPath("$.data.experience.purple").value(12))
+            .andExpect(jsonPath("$.data.plan_targets").doesNotExist())
             .andExpect(jsonPath("$.data.inventory[0].instance_id").doesNotExist())
             .andExpect(jsonPath("$.data.account_id").doesNotExist())
             .andExpect(jsonPath("$.data.generation").doesNotExist())

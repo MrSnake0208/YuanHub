@@ -1,0 +1,21 @@
+/* Keep both star inventory routes at the same available grid width. */
+.star-main { margin-left: 0; min-width: 0; min-height: 100vh; min-height: 100dvh; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 48px; min-width: 0; }
+@media (max-width: 767px) { .wrap { width: 100%; max-width: none; padding-inline: 16px; } }
+@media (min-width: 768px) and (max-width: 1199px) { .wrap { padding-inline: 32px; } }
+@media (min-width: 1200px) { .star-main { margin-left: 292px; } }
+#product-root {
+  min-width: 0;
+  --bg-surface: var(--surface);
+  --bg-subtle: var(--cream);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-60);
+  --text-muted: var(--ink-35);
+  --border-soft: var(--line);
+  --border-row: var(--line);
+  font-family: var(--font-b);
+}
+#product-root :deep(.bag-grid-workspace > .bag-grid-filters) { padding: var(--bag-card-padding); margin: 0; }
+#product-root :deep(.bag-grid-inventory > header button) { box-sizing: border-box; height: 32px; min-height: 32px; max-height: 32px; }
+#product-root :deep(.yuanstar-embedded-shell) { padding-top: 16px; }
+#product-root.is-bag-view :deep(.review-workspace-card) { padding: 0; border: 0; border-radius: 0; background: transparent; }
