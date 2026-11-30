@@ -17,7 +17,7 @@ export function useContributionPage({ visible, currentMap, recordGame }) {
   const operators = computed(() => (overview.value?.operators || []).map(op => {
     const { game, operator_id } = op.entry
     const entry = game === toValue(recordGame) ? toValue(currentMap)[operator_id] : null
-    return buildOperator(op, cultivationOf(entry, op.rarity), receipts.value.filter(row => row.game === game && row.operator_id === operator_id))
+    return buildOperator(op, cultivationOf(entry, op.rarity))
   }))
 
   async function refresh() {
@@ -25,41 +25,49 @@ export function useContributionPage({ visible, currentMap, recordGame }) {
     if (!user) return false
     const read = ++generation
     error.value = ''
+    historyError.value = ''
+    historyBusy.value = true
+    const history = listContributionSubmissions().then(result => {
+      if (read !== generation || user !== contributionIdentity.value) return
+      page = 0
+      receipts.value = result.items
+      hasMore.value = result.has_more
+    }).catch(failure => {
+      if (read === generation && user === contributionIdentity.value) historyError.value = failure?.message || '投稿记录没读到'
+    }).finally(() => {
+      if (read === generation && user === contributionIdentity.value) historyBusy.value = false
+    })
     try {
-      const [result, mine] = await Promise.all([getContribution(), listContributionSubmissions()])
+      const result = await getContribution()
       if (read !== generation || user !== contributionIdentity.value) return false
       setContributionWindow(result.window, user)
       overview.value = result
-      if (page) {
-        const fresh = new Set(mine.items.map(row => row.id))
-        receipts.value = [...mine.items, ...receipts.value.filter(row => !fresh.has(row.id))]
-      } else {
-        receipts.value = mine.items
-        hasMore.value = mine.has_more
-      }
       return true
     } catch (failure) {
       if (read === generation && user === contributionIdentity.value) error.value = failure?.message || '读取失败'
       return false
+    } finally {
+      await history
     }
   }
 
   async function moreHistory() {
     const user = contributionIdentity.value
     if (!user || historyBusy.value || !hasMore.value) return
+    const read = generation
     historyBusy.value = true
     historyError.value = ''
     try {
       const result = await listContributionSubmissions(page + 1)
-      if (user !== contributionIdentity.value) return
+      if (read !== generation || user !== contributionIdentity.value) return
       const existing = new Set(receipts.value.map(row => row.id))
       receipts.value = [...receipts.value, ...result.items.filter(row => !existing.has(row.id))]
       page++
       hasMore.value = result.has_more
     } catch (failure) {
-      if (user === contributionIdentity.value) historyError.value = failure?.message || '投稿记录没读到'
+      if (read === generation && user === contributionIdentity.value) historyError.value = failure?.message || '投稿记录没读到'
     } finally {
-      if (user === contributionIdentity.value) historyBusy.value = false
+      if (read === generation && user === contributionIdentity.value) historyBusy.value = false
     }
   }
 

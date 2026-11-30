@@ -59,7 +59,7 @@ class PanelContributionService(
 
     fun overview(userId: String): ContributionOverview {
         val campaign = campaign()
-        val reusable = campaign?.let { reusableImages(userId, it) }.orEmpty()
+        val submissions = campaign?.let { summarizeSubmissions(userId, it) }
         val catalog = catalogs.findAllByOperatorIdIn(campaign?.entries.orEmpty().map { it.operatorId }.toSet())
             .associateBy { it.operatorId }
         return ContributionOverview(
@@ -69,53 +69,78 @@ class PanelContributionService(
             campaign?.game,
             campaign?.entries.orEmpty().map { entry ->
                 val op = catalog[entry.operatorId]
+                val mine = submissions?.byOperator?.get(entry.key())
                 val progress = entry.targetIds.mapNotNull { target ->
                     val confirmation = campaign?.confirmations?.get(entry.key(target)) ?: return@mapNotNull null
                     target to ContributionProgress(confirmation.sourceFor(userId), confirmation.at)
                 }.toMap()
                 ContributionOperator(
                     entry, op?.name ?: entry.operatorId, op?.avatar, op?.rarity, op?.prof.orEmpty(), op?.createdAt, progress,
-                    reusable[entry.key()].orEmpty(),
+                    mine?.images?.values?.toList().orEmpty(),
+                    mine?.latestByTarget?.values?.toList().orEmpty(),
                 )
             },
-            historySummary(userId),
+            historySummary(userId, submissions?.latestReshoot),
         )
     }
 
     private fun ownedSubmissions(userId: String) = Criteria.where("ownerUserId").`is`(userId)
 
-    private fun historySummary(userId: String): ContributionHistorySummary {
+    private fun historySummary(userId: String, latestReshoot: ContributionReceipt?): ContributionHistorySummary {
         val type = PanelContributionSubmission::class.java
         val total = mongo.count(Query(ownedSubmissions(userId)), type)
         if (total == 0L) return ContributionHistorySummary(0, 0, null)
         val pending = mongo.count(Query(ownedSubmissions(userId).and("status").`is`("pending")), type)
-        val reshoot = mongo.findOne(Query(ownedSubmissions(userId).and("status").`is`("reshoot")).with(RECENT_FIRST), type)
-        return ContributionHistorySummary(total, pending, reshoot?.let(::receipt))
+        return ContributionHistorySummary(total, pending, latestReshoot)
     }
 
-    private fun reusableImages(userId: String, campaign: PanelContribution): Map<String, List<PanelContributionReusedImage>> {
-        val sources = campaign.entries.associate { it.key() to mutableMapOf<String, PanelContributionReusedImage>() }
-        if (sources.isEmpty()) return emptyMap()
+    private class OperatorSubmissions(val entry: PanelContributionEntry) {
+        val latestByTarget = linkedMapOf<String, ContributionTargetSubmission>()
+        val images = mutableMapOf<String, PanelContributionReusedImage>()
+    }
+
+    private data class SubmissionSummary(
+        val byOperator: Map<String, OperatorSubmissions>,
+        val latestReshoot: ContributionReceipt?,
+    )
+
+    private fun summarizeSubmissions(userId: String, campaign: PanelContribution): SubmissionSummary {
+        val entries = campaign.entries.associate { it.key() to OperatorSubmissions(it) }
+        if (entries.isEmpty()) return SubmissionSummary(entries, null)
         val query = Query(
             ownedSubmissions(userId).and("entry.game").`in`(campaign.entries.map { it.game }.toSet())
                 .and("entry.operatorId").`in`(campaign.entries.map { it.operatorId }),
         ).with(RECENT_FIRST)
-        var remaining = sources.size * IMAGE_KINDS.size
+        val covered = mutableSetOf<String>()
+        var latestReshoot: ContributionReceipt? = null
         mongo.stream(query, PanelContributionSubmission::class.java).use { rows ->
             val cursor = rows.iterator()
-            while (remaining > 0 && cursor.hasNext()) {
+            while (cursor.hasNext()) {
                 val row = cursor.next()
-                val images = sources[row.entry.key()] ?: continue
-                for (index in row.mediaIds.indices) {
-                    val kind = row.imageKind(index)
-                    if (kind in IMAGE_KINDS && kind !in images) {
-                        images[kind] = PanelContributionReusedImage(kind, row.id, index)
-                        remaining--
+                val op = entries[row.entry.key()] ?: continue
+                if (row.targetId !in op.latestByTarget) {
+                    op.latestByTarget[row.targetId] = ContributionTargetSubmission(row.targetId, row.status, row.suggestedIds)
+                }
+                if (latestReshoot == null) {
+                    val targetKey = op.entry.key(row.targetId)
+                    if (covered.add(targetKey) && row.status == "reshoot" &&
+                        row.targetId in op.entry.targetIds && targetKey !in campaign.confirmations
+                    ) {
+                        latestReshoot = receipt(row)
+                    }
+                    row.suggestedIds.forEach { covered += op.entry.key(it) }
+                }
+                if (op.images.size < IMAGE_KINDS.size) {
+                    for (index in row.mediaIds.indices) {
+                        val kind = row.imageKind(index)
+                        if (kind in IMAGE_KINDS && kind !in op.images) {
+                            op.images[kind] = PanelContributionReusedImage(kind, row.id, index)
+                        }
                     }
                 }
             }
         }
-        return sources.mapValues { (_, images) -> images.values.toList() }
+        return SubmissionSummary(entries, latestReshoot)
     }
 
     fun mySubmissions(userId: String, page: Int): ContributionPage<ContributionReceipt> {

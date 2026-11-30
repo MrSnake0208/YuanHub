@@ -238,25 +238,23 @@ export function receiptTarget(receipt) {
   return receipt.adopted_ids[0] || receipt.repeated_ids[0] || receipt.target_id
 }
 
-export function receiptState(receipt, id) {
-  if (!receipt) return null
-  if (receipt.adopted_ids.includes(id)) return 'accepted'
-  if (receipt.repeated_ids.includes(id)) return 'duplicate'
-  if (['pending', 'reshoot'].includes(receipt.status) && (receipt.target_id === id || receipt.suggested_ids.includes(id))) return receipt.status
-  return null
-}
-
-export function buildOperator(operator, record, receipts) {
+export function buildOperator(operator, record) {
+  const latestByTarget = new Map()
+  for (const submission of operator.latest_submissions || []) {
+    for (const id of [submission.target_id, ...submission.suggested_ids]) {
+      if (!latestByTarget.has(id)) latestByTarget.set(id, submission)
+    }
+  }
   const groups = GROUPS.map(group => ({
     ...group,
     items: group.items.filter(item => operator.entry.target_ids.includes(item.id)).map(item => {
       const progress = operator.progress[item.id]
-      const receipt = receipts.find(row => receiptState(row, item.id))
-      const status = receiptState(receipt, item.id)
+      const submission = latestByTarget.get(item.id)
+      const status = submission?.status
       const fourStarMax = group.key === 'current' && item.stage === 19 && operator.rarity === 3
       const label = fourStarMax ? item.label.replace('四星', '四星满') : item.label
       const short = fourStarMax ? item.short.replace('四星', '四星满') : item.short
-      return { ...item, label, short, group: group.key, progress, receipt, status, state: progress?.source || (status === 'pending' || status === 'reshoot' ? status : 'missing') }
+      return { ...item, label, short, group: group.key, progress, submission, status, state: progress?.source || (status === 'pending' || status === 'reshoot' ? status : 'missing') }
     })
   })).filter(group => group.items.length)
   const items = groups.flatMap(group => group.items)
