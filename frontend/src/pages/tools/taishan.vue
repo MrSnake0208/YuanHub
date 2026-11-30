@@ -640,9 +640,13 @@ import { TAISHAN_RULES } from '../../data/taishanGarrison.js'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { activeAccount } from '../../store/activeAccount.js'
 import { auth } from '../../store/auth.js'
+import { ADMIN_PERMISSIONS, hasPermission } from '../../utils/authPermissions.js'
 import { battleStorageScope } from '../../utils/battleDraft.js'
 import { dialog } from '../../utils/dialog.js'
+import { calculateOperatorCombatStats, normalizeOperatorCombatStats } from '../../utils/operatorCombatStats.js'
 import { isOperatorOwned, subProfList, tokens } from '../../utils/operatorFilters.js'
+import { operatorLevelBreakthroughStage } from '../../utils/operatorGrowthRules.js'
+import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { applyPanelOverrides, conditionChips, panelValue, solveGarrison } from '../../utils/taishanPlanner.js'
 
@@ -840,14 +844,30 @@ async function loadBox() {
     const metadata = new Map(catalog.operators.map(entry => [entry.operatorId || entry.operator_id || entry.id, entry]))
     const entries = Object.assign(Object.create(null), ...snapshots.map(snapshot => snapshot.entries))
     const owned = Object.entries(entries).filter(([, entry]) => isOperatorOwned(entry))
-    const panels = await getCurrentOperatorPanels(id, owned.map(([operatorId]) => operatorId))
+    let panels = {}
+    if (owned.length && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE)) {
+      panels = await getCurrentOperatorPanels(id, owned.map(([operatorId]) => operatorId)).catch(() => ({}))
+    }
     if (!isCurrent()) return
     rawBox.value = owned.map(([operatorId, entry]) => {
       const operator = metadata.get(operatorId)
-      const panel = panels[operatorId]
-      const attack = panelValue(panel?.attack)
-      const hp = panelValue(panel?.hp)
-      const hasPanel = panel?.status === 'calculated' && attack != null && hp != null
+      const stored = normalizeOperatorCombatStats(entry.combat_stats, operator?.oddity_schema)
+      const stones = Object.fromEntries((entry.star_stones ?? []).map(({ type, name, level }) => [type, { name, level }]))
+      const { attack, hp } = calculateOperatorCombatStats({
+        stored,
+        input: {
+          operatorName: operator?.name || operatorId,
+          level: entry.level,
+          elite: entry.elite,
+          starLevel: entry.star_level,
+          huaji: operatorHuaji({ ...operator, ...entry }),
+          levelBreakthroughStage: operatorLevelBreakthroughStage(entry),
+          stones,
+          oddities: stored.oddities,
+        },
+        serverResult: panels[operatorId],
+        allowAutomatic: account.value.operator_panel_auto_fill !== false,
+      })
       return {
         id: operatorId,
         name: operator?.name || operatorId,
@@ -855,8 +875,8 @@ async function loadBox() {
         prof: tokens(operator?.prof),
         subProf: subProfList(operator),
         level: panelValue(entry.level) || null,
-        attack: hasPanel ? attack : null,
-        hp: hasPanel ? hp : null,
+        attack,
+        hp,
       }
     })
     if (owned.length) {
