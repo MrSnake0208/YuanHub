@@ -47,14 +47,14 @@
           <p v-if="scenario.id.startsWith('deadline-') && scenario.input.objective === 'coins'" class="exact-help">{{ purchaseDifference(scenario.result) }}</p>
           <div class="exact-result-actions" :class="{ 'has-apply': scenario.id.startsWith('deadline-') || input?.objective !== 'coins' }">
             <details class="exact-schedule">
-              <summary><span class="desktop-copy">查看每日安排（{{ scenario.result.solution.timeline.length }} 条记录）</span><span class="mobile-copy">每日安排 <small>{{ scenario.result.solution.timeline.length }}</small><ChevronDown :size="14" aria-hidden="true" /></span></summary>
-              <ol class="exact-days"><li v-for="day in scenario.result.solution.timeline" :key="day.date">
-                <strong>{{ day.date }}<small v-if="day.manual"> · 固定来源或手工日</small></strong>
-                <p>{{ day.planned.spends.filter(spend => spend.value > 0).map(spend => `${spend.label} ×${spend.value}`).join('；') || '无需刷取' }}</p>
-                <p v-if="scenario.id.startsWith('deadline-')" class="exact-help">购买 {{ day.planned.gains.find(g => g.id === 'buy')?.value || 0 }} 次 · 需补充体力 {{ day.planned.gains.find(g => g.id === 'required-extra')?.value || 0 }}</p>
-                <p v-if="day.planned.gains.some(g => g.id.startsWith('planner-reserve-'))" class="exact-help">领取储备：{{ day.planned.gains.filter(g => g.id.startsWith('planner-reserve-')).map(g => `${g.label} ${g.value} 体力`).join(' · ') }}</p>
-                <p v-if="scenario.result.solution.dispatchReductions?.some(change => change.date === day.date)" class="exact-help">{{ scenario.result.solution.dispatchReductions.filter(change => change.date === day.date).map(change => `${change.label}减少 ${change.count} 次`).join(' · ') }}</p>
-                <small>体力 {{ day.totals.spends }} / {{ day.totals.gains }} · 当日结余 {{ day.totals.balance }} · 白金币 {{ day.totals.coinsSpent }}</small>
+              <summary><span class="desktop-copy">查看每日安排（{{ scenario.result.solution.timeline.length }} 天）</span><span class="mobile-copy">每日安排 <small>{{ scenario.result.solution.timeline.length }} 天</small><ChevronDown :size="14" aria-hidden="true" /></span></summary>
+              <ol class="exact-days"><li v-for="group in scenario.scheduleGroups" :key="group.date">
+                <strong>{{ group.date }}<template v-if="group.days > 1"> 至 {{ group.date.slice(0, 4) === group.endDate.slice(0, 4) ? group.endDate.slice(5) : group.endDate }} · {{ group.days }} 天</template><small v-if="group.manual"> · 固定来源或手工日</small></strong>
+                <p>{{ group.spends }}</p>
+                <p v-if="group.extra" class="exact-help">{{ group.extra }}</p>
+                <p v-if="group.reserve" class="exact-help">领取储备：{{ group.reserve }}</p>
+                <p v-if="group.dispatch" class="exact-help">{{ group.dispatch }}</p>
+                <small>{{ group.totals }}</small>
               </li></ol>
             </details>
             <button v-if="scenario.id.startsWith('deadline-')" type="button" class="primary exact-apply" :disabled="disabled || busy" @click="requestAlternative(scenario)"><span class="desktop-copy">采用此补足日程</span><span class="mobile-copy">采用日程</span><ArrowRight :size="14" aria-hidden="true" /></button>
@@ -75,6 +75,7 @@ import PlannerDeadlineTrack from './PlannerDeadlineTrack.vue'
 import PlannerSelect from './PlannerSelect.vue'
 import { PLANNER_RULES, PURCHASE_CUMULATIVE } from '../../data/cultivationPlanner.js'
 import { estimateExactPlanner } from '../../data/exactPlanner.js'
+import { addCalendarDays } from '../../utils/businessDay.js'
 const props = defineProps({ input: Object, embedded: Boolean, disabled: Boolean, dateLabel: String, dateSelectionHint: { type: String, default: '可在下方日期栏切换起点。' }, agentNames: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['apply', 'apply-alternative'])
 const timeLimitOptions = [30, 60, 120].map(value => ({ value, label: value + ' 秒' }))
@@ -99,9 +100,28 @@ function confirmAlternative() {
 }
 
 const estimates = computed(() => Object.fromEntries(comparisonScenarios.value.filter(scenario => scenario.input.objective !== 'coins').map(scenario => [scenario.id, estimateExactPlanner(scenario.input)])))
+function groupSchedule(solution, showExtra) {
+  const groups = []
+  for (const day of solution.timeline) {
+    const { date, manual, planned: { spends, gains }, totals } = day
+    const lines = {
+      spends: spends.filter(spend => spend.value > 0).map(spend => `${spend.label} ×${spend.value}`).join('；') || '无需刷取',
+      extra: showExtra ? `购买 ${gains.find(g => g.id === 'buy')?.value || 0} 次 · 需补充体力 ${gains.find(g => g.id === 'required-extra')?.value || 0}` : '',
+      reserve: gains.filter(g => g.id.startsWith('planner-reserve-')).map(g => `${g.label} ${g.value} 体力`).join(' · '),
+      dispatch: (solution.dispatchReductions || []).filter(change => change.date === date).map(change => `${change.label}减少 ${change.count} 次`).join(' · '),
+      totals: `体力 ${totals.spends} / ${totals.gains} · 当日结余 ${totals.balance} · 白金币 ${totals.coinsSpent}`
+    }
+    const signature = JSON.stringify(lines), previous = groups.at(-1)
+    if (previous && previous.manual === manual && previous.signature === signature && addCalendarDays(previous.endDate, 1) === date) {
+      previous.endDate = date; previous.days++
+    } else groups.push({ date, endDate: date, days: 1, manual, signature, ...lines })
+  }
+  return groups
+}
 const scenarioCards = computed(() => scenarios.value.map(scenario => {
   const result = results.value[scenario.id]
-  return { ...scenario, result, summary: result?.solution || (!result && !errors.value[scenario.id] ? estimates.value[scenario.id] : null) }
+  return { ...scenario, result, summary: result?.solution || (!result && !errors.value[scenario.id] ? estimates.value[scenario.id] : null),
+    scheduleGroups: result?.solution ? groupSchedule(result.solution, scenario.id.startsWith('deadline-')) : [] }
 }))
 const showEstimateNote = computed(() => !busy.value && !Object.keys(results.value).length && scenarioCards.value.some(scenario => scenario.summary))
 function compactTitle(scenario) { return scenario.title.startsWith('当前设置 · ') ? scenario.title.slice('当前设置 · '.length) : scenario.title }

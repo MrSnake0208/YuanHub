@@ -69,11 +69,14 @@ export function prepareExactPlanner(input) {
 
 const terms = entries => entries.filter(([coefficient]) => coefficient !== 0)
   .map(([coefficient, name]) => `${coefficient < 0 ? '-' : '+'} ${Math.abs(coefficient)} ${name}`).join(' ') || '0 dummy'
+const requiredExtraForPlan = plan => plan.gains.reduce((sum, gain) => sum + (gain.id === 'required-extra' ? gain.value : 0), 0)
+const dispatchReductionCount = solution => solution.dispatchReductions.reduce((sum, change) => sum + change.count, 0)
 
 // Each action variable is a daily INTEGER run count. Coverage constraints are
 // per resource and per deadline; shared inventory was deducted exactly once in
 // initialState. No stamina can move between dates in the current game model.
-export function buildExactModel(problem, horizon, milestones = [], minimize = 'none', maxCoins = null, maxExtra = null, maxDispatchReduction = null) {
+export function buildExactModel(problem, horizon, milestones = [], minimize = 'none', maxCoins = null, maxExtra = null, maxDispatchReduction = null,
+  { maxStamina = null, maxReserve = null, maxExtraPeak = null } = {}) {
   const rows = [], bounds = ['dummy = 0'], integers = [], binaries = [], variables = []
   const costs = [], reserveVariables = [], extraVariables = [], dispatchVariables = []
   const extraCap = PLANNER_RULES.maxDailyExtraStamina
@@ -113,10 +116,11 @@ export function buildExactModel(problem, horizon, milestones = [], minimize = 'n
       energy.push([-spend.costPer, name])
     }
     if (problem.config.objective === 'extra' && !day.manual) {
-      const existingExtra = day.plan.gains.filter(gain => gain.id === 'required-extra').reduce((sum, gain) => sum + gain.value, 0)
+      const existingExtra = requiredExtraForPlan(day.plan)
       const upper = Math.max(0, extraCap - existingExtra)
       const name = `e${d}`; integers.push(name); bounds.push(`0 <= ${name} <= ${upper}`); extraVariables.push({ name, day: d, upper }); energy.push([-1, name])
       if (minimize === 'extraPeak') rows.push(`peak${d}: ${name} - extraPeak <= ${-existingExtra}`)
+      if (maxExtraPeak != null) rows.push(`peakLimit${d}: ${name} <= ${maxExtraPeak - existingExtra}`)
     }
     rows.push(`energy${d}: ${terms(energy)} <= ${day.budget}`)
     for (const [group, entries] of Object.entries(groups)) rows.push(`cap${d}_${group}: ${terms(entries)} <= ${dailyLimit - (day.counts[group] || 0)}`)
@@ -134,19 +138,38 @@ export function buildExactModel(problem, horizon, milestones = [], minimize = 'n
   const purchaseCosts = binaries.filter(name => name.startsWith('p')).map(name => [PURCHASE_CUMULATIVE[Number(name.split('_')[1])], name])
   if (maxCoins != null) rows.push(`coinLimit: ${terms(purchaseCosts)} <= ${maxCoins - problem.days.filter(day => day.manual).reduce((sum, day) => sum + planTotals(day.plan).coinsSpent, 0)}`)
   if (maxExtra != null) {
-    const existingExtra = problem.days.slice(0, horizon).reduce((sum, day) => sum + day.plan.gains.filter(gain => gain.id === 'required-extra').reduce((n, gain) => n + gain.value, 0), 0)
+    const existingExtra = problem.days.slice(0, horizon).reduce((sum, day) => sum + requiredExtraForPlan(day.plan), 0)
     rows.push(`extraLimit: ${terms(extraVariables.map(v => [1, v.name]))} <= ${maxExtra - existingExtra}`)
   }
   if (minimize === 'extraPeak') bounds.push(`0 <= extraPeak <= ${extraCap}`)
   const dispatchCosts = dispatchVariables.map(v => [1, v.name])
   if (maxDispatchReduction != null) rows.push(`dispatchLimit: ${terms(dispatchCosts)} <= ${maxDispatchReduction}`)
+  const reserveCosts = reserveVariables.map(v => [v.source.amount, v.name])
+  if (maxStamina != null) rows.push(`staminaLimit: ${terms(costs)} <= ${maxStamina}`)
+  if (maxReserve != null) rows.push(`reserveLimit: ${terms(reserveCosts)} <= ${maxReserve}`)
+  const stabilityCosts = []
+  if (minimize === 'stability') {
+    const names = new Set(variables.map(v => v.name))
+    for (let d = 1; d < horizon; d++) {
+      if (problem.days[d].manual || problem.days[d - 1].manual) continue
+      problem.actions.forEach((_, a) => {
+        const today = `x${d}_${a}`, yesterday = `x${d - 1}_${a}`, change = `c${d}_${a}`
+        const difference = [[1, today], [-1, yesterday]].filter(([, name]) => names.has(name))
+        if (!difference.length) return
+        bounds.push(`0 <= ${change}`)
+        rows.push(`up${d}_${a}: ${terms([...difference, [-1, change]])} <= 0`,
+          `down${d}_${a}: ${terms([...difference.map(([value, name]) => [-value, name]), [-1, change]])} <= 0`)
+        stabilityCosts.push([1, change])
+      })
+    }
+  }
   // Exact lexicographic weighting: one extra stamina point costs more than ALL
   // possible dispatch reductions. At equal top-up totals, retain the most
   // dispatches, so owned reserves are used before cancelling dispatch runs.
   const extraWeight = dispatchVariables.reduce((sum, v) => sum + v.upper, 0) + 1
   const extraCosts = [...extraVariables.map(v => [extraWeight, v.name]), ...dispatchCosts]
-  const objective = minimize === 'extraPeak' ? [[1, 'extraPeak']] : minimize === 'extra' ? extraCosts : minimize === 'coins' ? purchaseCosts : minimize === 'reserve' ? reserveVariables.map(v => [v.source.amount, v.name])
-    : minimize === 'stamina' ? costs : []
+  const objective = minimize === 'extraPeak' ? [[1, 'extraPeak']] : minimize === 'extra' ? extraCosts : minimize === 'coins' ? purchaseCosts : minimize === 'reserve' ? reserveCosts
+    : minimize === 'stamina' ? costs : minimize === 'stability' ? stabilityCosts : []
   return { lp: ['Minimize', `obj: ${terms(objective)}`, 'Subject To', ...rows, 'Bounds', ...bounds,
     ...(integers.length ? ['Generals', integers.join(' ')] : []), ...(binaries.length ? ['Binaries', binaries.join(' ')] : []), 'End'].join('\n'), variables, reserveVariables, extraVariables, dispatchVariables, extraCap, horizon }
 }
@@ -256,7 +279,7 @@ export function evaluateExactPlans(problem, plans, milestones = []) {
     const count = spend.value - (day.planned.spends.find(s => s.id === spend.id)?.value || 0)
     return count > 0 && index < result.etaDays ? [{ date: day.date, label: spend.label, count, stamina: count * spend.costPer }] : []
   }))
-  result.requiredExtra = result.timeline.reduce((sum, day) => sum + day.planned.gains.filter(g => g.id === 'required-extra').reduce((n, g) => n + g.value, 0), 0)
+  result.requiredExtra = result.timeline.reduce((sum, day) => sum + requiredExtraForPlan(day.planned), 0)
   result.totalCoins = result.timeline.reduce((sum, day) => sum + day.totals.coinsSpent, 0)
   return result
 }
@@ -297,71 +320,105 @@ export function estimateExactPlanner(input) {
   try { return greedySeed(prepareExactPlanner(input)) } catch (_) { return null }
 }
 
+function adjacentActionVariation(problem, timeline, horizon) {
+  const actionIds = new Set(problem.actions.map(action => action.id))
+  let total = 0, previous = null
+  for (let d = 0; d < horizon; d++) {
+    // 首日可能在展示中标为固定来源，模型仍允许调整它的刷取次数。
+    if (problem.days[d].manual) { previous = null; continue }
+    const counts = new Map()
+    for (const spend of timeline[d]?.planned.spends || []) {
+      if (actionIds.has(spend.id) && !spend.custom && !isFixedStage624(spend)) counts.set(spend.id, (counts.get(spend.id) || 0) + spend.value)
+    }
+    if (previous) for (const id of actionIds) total += Math.abs((counts.get(id) || 0) - (previous.get(id) || 0))
+    previous = counts
+  }
+  return total
+}
+
 // Feasibility bisection proves the minimum INTEGER completion day. Priority mode
 // fixes each proven agent deadline before optimizing the next one (lexicographic
 // optimization), instead of using arbitrary progress weights.
 export function solveExactPlanner(input, solver, { onProgress = () => {}, now = () => performance.now(), timeLimitMs = 30000 } = {}) {
   const started = now(), problem = prepareExactPlanner(input)
-  let best = problem.config.objective === 'coins' ? null : greedySeed(problem)
+  const { objective, feasibilityOnly } = problem.config
+  let best = objective === 'coins' ? null : greedySeed(problem)
   let provenAgents = 0, lowerBound = plannerStateIsEmpty(problem.config.initialState) ? 0 : 1
-  const finish = status => {
+  const finish = (status, stabilityHorizon = null, milestones = []) => {
     // Keep the proved primary objective; avoid claiming unnecessary one-shot packs.
-    if (best && status === 'optimal' && problem.reserves.length && ['coins', 'overall'].includes(problem.config.objective)) {
-      const polished = attempt(best.etaDays || 1, [], 'reserve', problem.config.objective === 'coins' ? best.totalCoins : null)
-      if (polished.candidate) best = polished.candidate
+    if (best && status === 'optimal' && problem.reserves.length && ['coins', 'overall'].includes(objective)) {
+      const horizon = best.etaDays || 1
+      const polished = attempt(horizon, [], 'reserve', objective === 'coins' ? best.totalCoins : null)
+      if (polished.candidate) { best = polished.candidate; stabilityHorizon = horizon }
     }
-    return { status, solution: best ? fillRemainingStamina(problem, best) : null, lowerBound, provenAgents, objective: problem.config.objective || 'overall',
+    const bestVariation = best?.etaDays > 1 && stabilityHorizon > 1 ? adjacentActionVariation(problem, best.timeline, stabilityHorizon) : 0
+    if (bestVariation > 0) {
+      const activeDays = best.timeline.slice(0, best.etaDays).filter((_, d) => !problem.days[d].manual)
+      // 固定支出已计入每日预算，体力上限只对应求解器新增的刷取次数。
+      const maxStamina = activeDays.reduce((sum, day) => sum + day.planned.spends.reduce((cost, spend) =>
+        !spend.custom && !isFixedStage624(spend) && ['training', 'stage624'].includes(spend.kind) ? cost + spend.value * spend.costPer : cost, 0), 0)
+      const extra = objective === 'extra'
+      const stable = attempt(stabilityHorizon, milestones, 'stability', objective === 'coins' ? best.totalCoins : null,
+        extra ? best.requiredExtra : null, extra ? dispatchReductionCount(best) : null, {
+          maxStamina, maxReserve: best.totalReserveUsed,
+          maxExtraPeak: extra && feasibilityOnly ? Math.max(...activeDays.map(day => requiredExtraForPlan(day.planned))) : null
+        }, Math.max(2000, timeLimitMs * .2))
+      if (stable.candidate && adjacentActionVariation(problem, stable.candidate.timeline, stabilityHorizon) < bestVariation) best = stable.candidate
+    }
+    return { status, solution: best ? fillRemainingStamina(problem, best) : null, lowerBound, provenAgents, objective: objective || 'overall',
       horizon: problem.horizon, solver: EXACT_SOLVER_VERSION, elapsedMs: Math.round(now() - started) }
   }
-  const attempt = (horizon, milestones, objective = 'none', maxCoins = null, maxExtra = null, maxDispatchReduction = null) => {
+  const attempt = (horizon, milestones, objective = 'none', maxCoins = null, maxExtra = null, maxDispatchReduction = null, limits, solveLimitMs = null) => {
     const remaining = timeLimitMs - (now() - started)
     if (remaining <= 0) return { status: 'unknown' }
     onProgress({ message: `正在验证 ${horizon} 天内的日程`, lowerBound, bestDays: best?.etaDays ?? null, provenAgents })
-    const model = buildExactModel(problem, horizon, milestones, objective, maxCoins, maxExtra, maxDispatchReduction)
-    const result = solver.solve(model.lp, { output_flag: false, time_limit: Math.max(.001, (timeLimitMs - (now() - started)) / 1000),
+    const model = buildExactModel(problem, horizon, milestones, objective, maxCoins, maxExtra, maxDispatchReduction, limits)
+    const solveRemaining = timeLimitMs - (now() - started)
+    const budget = solveLimitMs == null ? Math.max(1, solveRemaining) : Math.min(solveLimitMs, solveRemaining)
+    if (budget <= 0) return { status: 'unknown' }
+    const result = solver.solve(model.lp, { output_flag: false, time_limit: budget / 1000,
       mip_rel_gap: 0, mip_abs_gap: 0, mip_feasibility_tolerance: 1e-8, primal_feasibility_tolerance: 1e-8, random_seed: 0 })
     if (result.Status === 'Infeasible') return { status: 'infeasible' }
     try {
       const candidate = evaluateExactPlans(problem, exactPlansFromSolution(problem, model, result), milestones)
       if (candidate && candidate.etaDays <= horizon) return { status: 'feasible', candidate, optimal: result.Status === 'Optimal' }
     } catch (_) { /* Unfinished solves can have no incumbent. Never treat those values as a plan. */ }
-    if (result.Status === 'Optimal') throw new Error('求解结果未通过日程校验，未应用结果')
+    if (result.Status === 'Optimal' && objective !== 'stability') throw new Error('求解结果未通过日程校验，未应用结果')
     return { status: 'unknown' }
   }
-  if (problem.config.feasibilityOnly) {
+  if (feasibilityOnly) {
     // A zero objective permits arbitrary extra stamina while leaving reserves
     // unclaimed. Optimize the actual scarce resource, even for preview candidates.
-    const result = attempt(problem.horizon, [], problem.config.objective === 'extra' ? 'extra' : 'coins')
+    const result = attempt(problem.horizon, [], objective === 'extra' ? 'extra' : 'coins')
     best = result.candidate || null
-    if (best?.requiredExtra > 0 && result.optimal && problem.config.objective === 'extra') {
+    if (best?.requiredExtra > 0 && result.optimal && objective === 'extra') {
       // Balance top-ups without undoing the preference for retaining dispatches.
-      const dispatchCount = best.dispatchReductions.reduce((sum, change) => sum + change.count, 0)
-      const balanced = attempt(problem.horizon, [], 'extraPeak', null, best.requiredExtra, dispatchCount)
+      const balanced = attempt(problem.horizon, [], 'extraPeak', null, best.requiredExtra, dispatchReductionCount(best))
       if (balanced.candidate && balanced.candidate.requiredExtra <= best.requiredExtra) best = balanced.candidate
     }
-    return finish(result.status === 'infeasible' ? 'infeasible' : best ? 'feasible' : 'unknown')
+    return finish(result.status === 'infeasible' ? 'infeasible' : best ? 'feasible' : 'unknown', result.optimal ? problem.horizon : null)
   }
 
-  if (problem.config.objective === 'extra') {
+  if (objective === 'extra') {
     const result = attempt(problem.horizon, [], 'extra')
     best = result.candidate || null
-    return finish(result.status === 'infeasible' ? 'infeasible' : best ? result.optimal ? 'optimal' : 'feasible' : 'unknown')
+    return finish(result.status === 'infeasible' ? 'infeasible' : best ? result.optimal ? 'optimal' : 'feasible' : 'unknown', result.optimal ? problem.horizon : null)
   }
-  if (problem.config.objective === 'coins') {
+  if (objective === 'coins') {
     // If fixed dispatch exceeds free stamina, extending a completed plan would
     // itself force purchases. Compare completion horizons instead of incorrectly
     // charging mandatory dispatch until the requested deadline after completion.
     const horizons = problem.days.some(day => !day.manual && day.budget < 0)
       ? Array.from({ length: problem.horizon }, (_, i) => problem.horizon - i) : [problem.horizon]
-    let proven = true
+    let proven = true, bestHorizon = problem.horizon
     for (const horizon of horizons) {
       const result = attempt(horizon, [], 'coins')
-      if (result.candidate && (!best || result.candidate.totalCoins < best.totalCoins)) best = result.candidate
-      if (best?.totalCoins === 0) return finish('optimal')
+      if (result.candidate && (!best || result.candidate.totalCoins < best.totalCoins)) { best = result.candidate; bestHorizon = horizon }
+      if (best?.totalCoins === 0) return finish('optimal', bestHorizon)
       if (result.status !== 'infeasible' && !result.optimal) proven = false
       if (now() - started >= timeLimitMs) { proven = false; break }
     }
-    return finish(proven ? best ? 'optimal' : 'infeasible' : best ? 'feasible' : 'unknown')
+    return finish(proven ? best ? 'optimal' : 'infeasible' : best ? 'feasible' : 'unknown', proven ? bestHorizon : null)
   }
   if (!best) {
     const result = attempt(problem.horizon, [])
@@ -369,7 +426,7 @@ export function solveExactPlanner(input, solver, { onProgress = () => {}, now = 
     if (!result.candidate) return finish('unknown')
     best = result.candidate
   }
-  const priority = problem.config.objective === 'priority'
+  const priority = objective === 'priority'
   const stages = priority ? problem.order : ['all']
   let prefix = {}, milestones = []
   for (const id of stages) {
@@ -396,7 +453,8 @@ export function solveExactPlanner(input, solver, { onProgress = () => {}, now = 
   }
   // Tie-break only after the primary objective has been proved; a timeout here
   // does not revoke the proof of the minimum completion day(s).
-  const polished = attempt(priority ? problem.horizon : best.etaDays || 1, milestones, 'stamina')
+  const horizon = priority ? problem.horizon : best.etaDays || 1
+  const polished = attempt(horizon, milestones, 'stamina')
   if (polished.candidate) best = polished.candidate
-  return finish('optimal')
+  return finish('optimal', priority ? best.etaDays : horizon, milestones)
 }
