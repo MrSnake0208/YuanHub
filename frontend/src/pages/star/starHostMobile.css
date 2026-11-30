@@ -1,17 +1,13 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (max-width: 1199px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
-.star-main { margin-left: 0; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 48px; min-width: 0; }
-@media (max-width: 767px) { .wrap { width: 100%; max-width: none; padding-inline: 16px; } }
 @media (max-width: 767px) {
   .page-star .compact-tool-header.mobile-context-header :deep(.compact-tool-utilities) { flex-wrap: nowrap; }
   .page-star .compact-tool-header.mobile-context-header .archive-toggle { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; min-height: 36px; padding: 0; }
-  .page-star .compact-tool-header.mobile-context-header .archive-toggle-label { display: none; }
+  .page-star .compact-tool-header.mobile-context-header :is(.archive-toggle-label, .star-share-status) { display: none; }
 }
 @media (min-width: 768px) and (max-width: 1199px) {
   .page-star .compact-tool-header .archive-toggle { width: auto; }
 }
-@media (min-width: 768px) and (max-width: 1199px) { .wrap { padding-inline: 32px; } }
 .star-main :deep(.compact-tool-description) { font-size: 14px; font-weight: 600; }
 .page-star {
   --wm: "星石";
@@ -77,17 +73,6 @@
   padding: 7px 12px;
   font: inherit;
   font-weight: 800;
-}
-#product-root {
-  min-width: 0;
-  --bg-surface: var(--surface);
-  --bg-subtle: var(--cream);
-  --text-primary: var(--ink);
-  --text-secondary: var(--ink-60);
-  --text-muted: var(--ink-35);
-  --border-soft: var(--line);
-  --border-row: var(--line);
-  font-family: var(--font-b);
 }
 .yuanstar-mount-error {
   margin: 24px 0;
@@ -176,8 +161,6 @@
 .page-star #product-root :deep(.filter-strip .soft-dropdown-trigger),
 .page-star #product-root :deep(.inventory-facts .soft-dropdown-trigger),
 .page-star #product-root :deep(.inventory-facts .review-view-toggle) { min-height: var(--control-h); height: var(--control-h); }
-.page-star #product-root :deep(.yuanstar-embedded-shell) { padding-top: 16px; }
-.page-star #product-root :deep(.review-workspace-card) { padding: 0; }
 .page-star #product-root :deep(.review-overview) { padding: 4px 6px; }
 .page-star #product-root :deep(.inventory-facts .save-state) { width: fit-content; padding-inline: 4px; }
 .page-star #product-root :deep(.inventory-panel > header h2) { font-family: var(--font-s); }
@@ -199,7 +182,5 @@
 @media (max-width: 1199px) {
   .page-star { --star-bottom-bar-height: 0px; }
 }
-.page-star .star-share-manager { margin: 12px 0; }
-.star-share-placeholder { margin: 12px 0; padding: 16px; font-size: 13px; }
 
 }

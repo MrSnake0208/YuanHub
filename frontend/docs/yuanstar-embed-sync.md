@@ -41,7 +41,7 @@
 
 ## 背包图片网格接入
 
-- 背包定点修正可通过现有开发预览验收。先在 YuanStar 执行 `npm run build:embed`，再在 YuanHub 的 `frontend/` 运行 `node scripts/stage-star-completion-preview.mjs <源码工作树>`，打开 `/star?star_bag_preview=1`。该入口使用同一批预览 JS 和 CSS，预览清单记录未提交源码及生成文件的 SHA-256。
+- 背包定点修正可通过现有开发预览验收。先在 YuanStar 执行 `npm run build:embed`，再在 YuanHub 的 `frontend/` 运行 `node scripts/stage-star-completion-preview.mjs <源码工作树>`，打开 `/star?star_bag_preview=1`。该入口使用同一批预览 JS 和 CSS，预览清单记录未提交源码及生成文件的 SHA-256。验收背包整理与公开分享页时，使用 `node scripts/stage-star-completion-preview.mjs <源码工作树> star-sharing-preview`。在 Vite 开发模式下，主背包和普通公开分享链接会自动读取该预览清单，按其中的哈希加载同一份 JS 和 CSS。
 
 - 上一版正式来源为 `feature/yuanhub-embed` 的 `0e6fd827abeef08c7e1cdbd32a020dad218a30f4`。从干净的源码提交执行 `build:embed` 后，通过 `scripts/sync-yuanstar-embed.mjs` 同步并校验全部 12 个资源。嵌入 JS、CSS 和来源清单已更新，worker、模型、ORT 和规则表的哈希与此前一致。
 - 宿主通过 `bagDiscUrl(kind, quality)` 传入星石分享使用的圆盘资源映射。传入映射的嵌入背包启用图片网格，嵌入产物通过 `closeBagEditorIfAllowed()` 提供放弃草稿确认。宿主用它保护返回其他页签、导入截图和切换账号等入口。
