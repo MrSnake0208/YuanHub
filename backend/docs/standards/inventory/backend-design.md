@@ -129,6 +129,8 @@ db.inventory_records.createIndex({
 
 周/月统计只查询 `record_type: "reward_delta"`，再 `$unwind` 和 `$group`。普通 collection 已足够；无需为当前规模引入 MongoDB time series collection。
 
+导出历史奖励时，MongoDB 按用户、游戏账号、奖励记录类型和生效时间筛选并升序返回流水。时间区间为左闭右开，与仅导出当前库存共用原有快照读取语义。
+
 ### 4.3 对象目录
 
 跨平台主键为 `(entity_type, entity_id)`：

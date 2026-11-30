@@ -4,6 +4,7 @@ import com.lhs.share.hub.controller.inventory.request.InventoryEntryRequest
 import com.lhs.share.hub.controller.inventory.request.InventoryImportRequest
 import com.lhs.share.hub.controller.inventory.request.InventoryRecordRequest
 import com.lhs.share.hub.controller.inventory.request.ProducerDto
+import com.lhs.share.hub.controller.inventory.response.InventoryCatalogResponse
 import com.lhs.share.hub.repository.InventoryCurrentRepository
 import com.lhs.share.hub.repository.InventoryDeletedRecordRepository
 import com.lhs.share.hub.repository.InventoryRecordRepository
@@ -220,6 +221,29 @@ class InventoryRestoreMongoTest {
         assertEquals(original, records.findByUserIdAndAccountIdAndRecordId("owner", "main", "padded"))
         assertEquals(setOf("char_038_luxun"), current.findByUserIdAndAccountIdAndEntityType("owner", "main", "agent")?.entries?.keys)
         assertEquals(4, current.findByUserIdAndAccountIdAndEntityType("owner", "main", "agent")?.entries?.get("char_038_luxun")?.count)
+    }
+
+    @Test
+    fun `export filters rewards by owner account type and optional time range`() {
+        prepare()
+        every { catalog.catalog() } returns InventoryCatalogResponse(catalogVersion = "test", entities = emptyList())
+        val first = reward("first", 1)
+        val at = first.effectiveAt
+        records.saveAll(
+            listOf(
+                first.copy(recordId = "next", effectiveAt = at.plusMillis(1)),
+                first, first.copy(recordId = "other-account", accountId = "alt"),
+                first.copy(recordId = "other-owner", userId = "other"),
+                first.copy(recordId = "snapshot", recordType = "stock_snapshot"),
+            ),
+        )
+        fun ids(from: Instant?, to: Instant?) = service.export("owner", "main", null, true, from, to)
+            .records.filter { it.recordType == "reward_delta" }.map { it.recordId }
+        assertEquals(listOf("first", "next"), ids(null, null))
+        assertEquals(listOf("next"), ids(at.plusNanos(1), null))
+        assertEquals(listOf("first"), ids(null, at.plusNanos(1)))
+        assertEquals(listOf("first"), ids(at, at.plusMillis(1)))
+        assertEquals(emptyList<String>(), ids(at.plusNanos(1), at.plusMillis(1)))
     }
 
     private fun prepare() {

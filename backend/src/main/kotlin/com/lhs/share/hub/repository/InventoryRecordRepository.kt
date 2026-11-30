@@ -4,6 +4,7 @@ import com.lhs.share.hub.repository.entity.InventoryRecord
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.mongodb.repository.MongoRepository
+import org.springframework.data.mongodb.repository.Query
 import java.time.Instant
 
 /**
@@ -37,9 +38,15 @@ interface InventoryRecordRepository : MongoRepository<InventoryRecord, String> {
     fun findByUserIdAndAccountIdOrderByEffectiveAtDesc(userId: String, accountId: String): List<InventoryRecord>
 
     /**
-     * 按用户查询流水,按生效时间升序(导出用,保证重导入顺序正确)
+     * 按用户与账号读取历史流水，供库存重放。
      */
     fun findByUserIdAndAccountIdOrderByEffectiveAtAsc(userId: String, accountId: String): List<InventoryRecord>
+
+    @Query(
+        "{'userId': ?0, 'accountId': ?1, 'recordType': 'reward_delta', 'effectiveAt': {'\$gte': ?2, '\$lte': ?3}}",
+        sort = "{'effectiveAt': 1}",
+    )
+    fun findRewardsForExport(userId: String, accountId: String, first: Instant, last: Instant): List<InventoryRecord>
 
     fun findFirstByUserIdAndAccountIdAndEntityTypeOrderByEffectiveAtDesc(
         userId: String,

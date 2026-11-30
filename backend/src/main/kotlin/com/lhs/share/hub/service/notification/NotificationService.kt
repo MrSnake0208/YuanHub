@@ -149,15 +149,7 @@ class NotificationService(
      * @param userId 当前用户 id
      * @return 更新的通知数
      */
-    fun markAllRead(userId: String): Int {
-        val unreadNotifications = notificationRepository.findByUserIdAndReadAtIsNull(userId)
-        if (unreadNotifications.isEmpty()) return 0
-
-        val now = Instant.now()
-        val updated = unreadNotifications.map { it.copy(readAt = now) }
-        notificationRepository.saveAll(updated)
-        return updated.size
-    }
+    fun markAllRead(userId: String): Int = notificationRepository.markVisibleUnreadAsRead(userId, Instant.now())
 
     /**
      * 将实体转换为响应 DTO

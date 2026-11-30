@@ -47,6 +47,7 @@ import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Base64
 import java.util.UUID
 
@@ -1135,10 +1136,7 @@ class InventoryService(
         // 可选:奖励流水
         if (includeRewards) {
             accounts.forEach { account ->
-                val rewards = recordRepository.findByUserIdAndAccountIdOrderByEffectiveAtAsc(userId, account.accountId)
-                    .filter { it.recordType == REWARD_DELTA }
-                    .filter { from == null || !it.effectiveAt.isBefore(from) }
-                    .filter { to == null || it.effectiveAt.isBefore(to) }
+                val rewards = exportRewards(userId, account.accountId, from, to)
                 rewards.forEach { r ->
                     if (r.effectiveAt > now) {
                         throw InventoryApiException(
@@ -1172,6 +1170,17 @@ class InventoryService(
             accounts = accounts.map { InventoryExportAccountDto(it.accountId, it.name) },
             records = records,
         )
+    }
+
+    private fun exportRewards(userId: String, accountId: String, from: Instant?, to: Instant?): List<InventoryRecord> {
+        // BSON Date 只存毫秒，把 API 的 [from, to) 换成可落库的首尾毫秒。
+        val start = maxOf(from ?: MIN_BSON_DATE, MIN_BSON_DATE)
+        if (start > MAX_BSON_DATE || (to != null && to <= start)) return emptyList()
+        val floor = start.truncatedTo(ChronoUnit.MILLIS)
+        val first = if (start == floor) floor else floor.plusMillis(1)
+        val last = minOf(to?.minusNanos(1) ?: MAX_BSON_DATE, MAX_BSON_DATE).truncatedTo(ChronoUnit.MILLIS)
+        if (first > last) return emptyList()
+        return recordRepository.findRewardsForExport(userId, accountId, first, last)
     }
 
     private fun exportAccounts(userId: String, accountId: String?, scope: String?) = when {
@@ -1316,6 +1325,8 @@ class InventoryService(
     private fun InventoryCurrent.checkId(): String = checkNotNull(id) { "库存实体未持久化" }
 
     companion object {
+        private val MIN_BSON_DATE = Instant.ofEpochMilli(Long.MIN_VALUE)
+        private val MAX_BSON_DATE = Instant.ofEpochMilli(Long.MAX_VALUE)
         private const val SUPPORTED_VERSION = 2
         private const val FORMAT = "myshare-inventory-exchange"
         private const val REWARD_DELTA = "reward_delta"

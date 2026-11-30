@@ -85,8 +85,9 @@
         <p v-if="cloudError || failedUndo" role="alert" class="battle-error">
           {{ cloudError || '撤销失败，可导出已删除的攻略文件。' }}
           <template v-if="conflict">
-            <button type="button" @click="resolveConflict(true)">保留本机修改</button>
-            <button type="button" @click="useCloudVersion">载入云端版本</button>
+            <button type="button" :disabled="cloudMutating" @click="resolveConflict(true)">{{ missingCloudDraft ? '另存为云端攻略' : '保留本机修改' }}</button>
+            <button v-if="missingCloudDraft" type="button" @click="downloadDraft(draft)">导出本机草稿</button>
+            <button type="button" :disabled="cloudMutating" @click="useCloudVersion">{{ missingCloudDraft ? '放弃本机草稿' : '载入云端版本' }}</button>
           </template>
           <button v-else-if="cloudError && !cloudLoading && (!failedUndo || cloudUnavailable)" type="button" @click="retryCloud">重试</button>
           <button v-if="failedUndo" ref="undoExportButton" type="button" @click="downloadDraft(failedUndo.value)">导出已删除的攻略</button>
@@ -236,7 +237,7 @@ const sourceAccountId = computed(() => userId.value ? activeAccount.id : '')
 const accountGame = computed(() => account.value?.game || '')
 const {
   draft, key, revision, dirty, status, saveError, discError, blocked, replace, overwrite,
-  cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing,
+  cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, missingCloudDraft, syncing,
   scopeSeq, cloudMutating, flush, switchTo, create, remove, restoreDeleted, resolveConflict, retryCloud,
 } = useBattleDraft(userId, sourceAccountId, accountGame)
 const presetLibrary = useBattlePresets(userId, sourceAccountId)
@@ -290,7 +291,7 @@ const clearDraftButton = ref(null), undoButton = ref(null), undoExportButton = r
 const undoNotice = shallowRef(null), failedUndo = shallowRef(null)
 const draftText = computed(() => JSON.stringify(draft.value))
 const blankDraft = computed(() => ({ ...createBattleDraft(), game: draft.value.game, author: draft.value.author }))
-const canClearDraft = computed(() => !accountsLoading.value && !draftBusy.value && stringifyDraftFields(draft.value) !== stringifyDraftFields(blankDraft.value))
+const canClearDraft = computed(() => !missingCloudDraft.value && !accountsLoading.value && !draftBusy.value && stringifyDraftFields(draft.value) !== stringifyDraftFields(blankDraft.value))
 let undoTimer
 let exportOpener = null
 let backToTopScroll
@@ -538,7 +539,7 @@ watch(kind, () => { exportOpen.value = false; fileError.value = '' })
 const unsaved = computed(() => dirty.value || pendingName.value)
 let alive = true
 watch(revision, () => { exportOpen.value = false; fileError.value = ''; pendingName.value = false })
-watch([account, revision], () => { if (account.value) draft.value.game = account.value.game }, { immediate: true })
+watch([account, revision], () => { if (account.value && !missingCloudDraft.value) draft.value.game = account.value.game }, { immediate: true })
 onBeforeRouteLeave(() => !canUseBattleImages.value || !unsaved.value || dialog.confirm({ title: '离开图片工具？', message: '仍有未确认或未保存的输入，离开后将丢失。请先修正输入、确认密探名称并保存或导出攻略。', confirmText: '仍然离开', cancelText: '继续编辑' }))
 async function beforeAccountSwitch() {
   void flush()
@@ -564,7 +565,10 @@ async function removeDraft({ id, title }, focus) {
   }
 }
 async function useCloudVersion() {
-  if (await dialog.confirm({ type: 'danger', title: '载入云端版本？', message: '本机尚未同步的修改将被丢弃。如需保留，请先导出攻略文件。', confirmText: '载入云端版本' })) await resolveConflict(false)
+  const scope = scopeSeq.value, missing = missingCloudDraft.value
+  const action = missing ? '放弃本机草稿' : '载入云端版本'
+  if (await dialog.confirm({ type: 'danger', title: action + '？', message: '本机尚未同步的修改将被丢弃。如需保留，请先导出攻略文件。', confirmText: action }) &&
+      alive && scopeSeq.value === scope && missingCloudDraft.value === missing) await resolveConflict(false)
 }
 async function retrySave() {
   const scope = key.value

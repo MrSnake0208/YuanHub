@@ -4,14 +4,14 @@
     <p>把当前账号的密探、库存、羁绊、招募、成就、信赖与传闻一次存成一个文件。</p>
     <p v-if="!canUse">{{ identity ? '请先选择一个游戏账号。' : '请先登录并选择一个游戏账号。' }}</p>
     <div class="account-backup-actions">
-      <button type="button" class="btn primary" :disabled="!canUse || busy" @click="exportBackup">{{ backingUp ? '正在备份…' : '备份全部数据' }}</button>
+      <button type="button" class="btn primary" :disabled="!canUse || busy" @click="exportBackup">{{ backingUp ? '正在备份…' : exportError ? '重试备份' : '备份全部数据' }}</button>
       <button type="button" class="btn ghost" :disabled="!canUse || busy" @click="fileInput.click()">{{ reading ? '正在读取…' : '从备份恢复' }}</button>
       <input ref="fileInput" type="file" hidden accept=".json,application/json" @change="selectBackup" />
     </div>
     <p v-if="exportError" class="action-feedback" role="alert">{{ exportError }}</p>
     <div v-if="receipt" role="status">
       <p class="action-feedback">{{ receipt.notice }}</p>
-      <p>已包含：{{ receipt.included || '无' }}</p>
+      <p>已包含：{{ receipt.included }}</p>
       <p v-if="receipt.missing.length">未包含：{{ receipt.missing.map(item => `${BACKUP_PARTS[item.key].label}（${item.reason}）`).join('、') }}</p>
     </div>
     <p class="account-backup-star">
@@ -146,11 +146,13 @@ async function exportBackup() {
       }
       if (run !== sequence) return
     }
+    const included = Object.keys(exported.parts).map(key => BACKUP_PARTS[key].label)
+    if (!included.length) throw new Error('没有读到可备份的数据。请检查网络和账号权限后重试。')
     const blob = new Blob([JSON.stringify(exported)], { type: 'application/json' })
     if (blob.size > FULL_BACKUP_MAX_BYTES) throw new Error('这份备份太大，请到各页分别下载。')
     const nameForDownload = backupFilename('全部数据', name, game)
     downloadBlob(blob, nameForDownload)
-    receipt.value = { notice: backupDownloadNotice(nameForDownload), included: Object.keys(exported.parts).map(key => BACKUP_PARTS[key].label).join('、'), missing: exported.missing }
+    receipt.value = { notice: backupDownloadNotice(nameForDownload), included: included.join('、'), missing: exported.missing }
   } catch (err) {
     if (run === sequence) exportError.value = err.message || '暂时无法下载备份，请重试。'
   } finally {

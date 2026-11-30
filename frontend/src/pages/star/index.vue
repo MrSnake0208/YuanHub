@@ -555,7 +555,7 @@ async function loadAccounts() {
     accountsLoading.value = false;
   }
 }
-async function syncHostAccount({ readOnly = false, fresh = false } = {}) {
+async function syncHostAccount({ readOnly = false, fresh = false, migratedHost } = {}) {
   if (completionDemo) return false;
   if (!handle) return false;
   const host = selectedHostAccount(), identity = accountIdentityVersion;
@@ -567,7 +567,11 @@ async function syncHostAccount({ readOnly = false, fresh = false } = {}) {
     const previousAccountId = mountedAccountId;
     try {
       if (!isCurrent()) return false;
-      if (host) await migrateLegacyYuanStarHostAccount(host);
+      const alreadyMigrated = migratedHost && host?.accountId === migratedHost.accountId &&
+        host.gameVersion === migratedHost.gameVersion && host.displayName === migratedHost.displayName;
+      if (host && !alreadyMigrated) {
+        await migrateLegacyYuanStarHostAccount(host);
+      }
       if (!isCurrent()) return false;
       await currentHandle.setHostAccount(host);
       if (!isCurrent()) return false;
@@ -818,7 +822,7 @@ async function mountProduct() {
     syncStarDisplayMode(mountedHandle);
     localOcrProgressObserver?.disconnect();
     localOcrProgressObserver = observeLocalOcrProgressCopy(mountRoot.value);
-    await syncHostAccount();
+    await syncHostAccount({ migratedHost: initialHostAccount });
   } catch (error) {
     productReady.value = false;
     if (handle) {

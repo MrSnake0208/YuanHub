@@ -56,6 +56,12 @@ class NotificationTransactionMongoTest {
         assertEquals(3L, all.total)
         assertEquals(2L, all.unreadCount)
         assertEquals(0L, service.list("empty", unreadOnly = true).unreadCount)
+        assertEquals(2, transaction.execute { service.markAllRead("u") })
+        assertEquals(0, service.markAllRead("u"))
+        assertEquals(0L, service.getUnreadCount("u"))
+        assertEquals(1L, service.getUnreadCount("v"))
+        assertEquals(null, repository.findById("hidden").orElseThrow().readAt)
+        assertEquals(Instant.EPOCH, repository.findById("read").orElseThrow().readAt)
     }
 
     @Test

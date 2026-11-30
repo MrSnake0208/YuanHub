@@ -14,6 +14,8 @@
 
 用户通知分页与未读计数通过 `NotificationRepository` 排除 `refType=FEEDBACK` 且 `refId` 以保留前缀 `rpt_diag_` 开头的旧诊断通知，避免历史回复继续产生个人反馈未读角标；原通知数据保留，不批量改为已读或删除。
 
+「全部已读」复用未读计数的筛选条件，一次更新当前用户可见通知的 `readAt`，返回实际修改条数。重复操作且期间没有新通知时返回 0。
+
 新集合与索引：
 
 - `maayuan_diagnostic_events`：`_id=eventId`，保存认证推导的 userId/accountId、createdAt、复用的 FeedbackDiagnosticSummary（issue 可选 node）、manifestAssetId、校验后的完整 trace、图片 assetId/role/可选 issueIndex、可选 traceIndex/nodeRoi、问题组 signatures。索引为 createdAt、signatures；事件响应不返回上报用户和账号 ID；旧事件 trace 缺省空数组。

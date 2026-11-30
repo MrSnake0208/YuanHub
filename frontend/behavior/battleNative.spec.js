@@ -15,6 +15,7 @@ import { useBattleDraft } from '../src/composables/useBattleDraft.js'
 import { battleCloudCacheKey, battleDraftKey, decodeBattleCloudCache, decodeBattleDraft, encodeBattleDraft } from '../src/utils/battleDraft.js'
 import { createBattleDraft as createCloudDraft, listBattleDrafts, saveBattleDraft } from '../src/api/battleDrafts.js'
 import { createBattleDraft } from '../src/utils/battleImages.js'
+import * as downloads from '../src/utils/downloadFile.js'
 import { isFeatureEnabled } from '../src/config/features.js'
 import { beta } from '../src/store/beta.js'
 import { betaLandingFor } from '../src/utils/betaAccess.js'
@@ -481,4 +482,80 @@ it('云草稿版本冲突：未同步修改不丢失，可保留本机修改覆�
   expect(wrapper.get('[aria-label="标题或关卡"]').element.value).toBe('另一设备第二版')
   expect(saveBattleDraft).toHaveBeenLastCalledWith('u5', 'a', row.id, 3, expect.objectContaining({ title: '将被丢弃' }))
   wrapper.unmount()
+})
+
+it.each([true, undefined])('已删云稿保留本机内容并允许另存（待同步标记 %s）', async pending => {
+  const user = 'offline-owner', key = battleCloudCacheKey(user, 'a')
+  const draft = { ...createBattleDraft(), title: '离线修改' }
+  const raw = JSON.stringify({ format: 'yuanhub-battle-cloud-cache', version: 1, id: 'deleted', revision: 1, pending, draft })
+  if (pending) await createCloudDraft(user, 'a', { ...draft, title: '另一份攻略' })
+  localStorage.setItem(key, raw)
+  login(user)
+  const wrapper = page(); await flushPromises()
+  expect(localStorage.getItem(key)).toBe(raw)
+  expect(cloudRows(user, 'a')).toHaveLength(pending ? 1 : 0)
+  const download = vi.spyOn(downloads, 'downloadBlob').mockImplementation(() => {})
+  await button(wrapper, '导出本机草稿').trigger('click')
+  expect(download).toHaveBeenCalledWith(expect.any(Blob), expect.stringContaining('离线修改'))
+  dialog.confirm.mockResolvedValueOnce(false)
+  await button(wrapper, '放弃本机草稿').trigger('click'); await flushPromises()
+  expect(localStorage.getItem(key)).toBe(raw)
+  createCloudDraft.mockRejectedValueOnce(new Error('网络中断'))
+  await button(wrapper, '另存为云端攻略').trigger('click'); await flushPromises()
+  expect(localStorage.getItem(key)).toBe(raw)
+  await button(wrapper, '另存为云端攻略').trigger('click'); await flushPromises()
+  expect(cloudCache(user, 'a')).toMatchObject({ pending: false, draft: { title: '离线修改' } })
+  expect(cloudCache(user, 'a').id).not.toBe('deleted')
+  wrapper.unmount()
+})
+
+it('已删云稿经确认放弃才打开另一份攻略', async () => {
+  const user = 'discard-owner', key = battleCloudCacheKey(user, 'a')
+  const draft = { ...createBattleDraft(), title: '离线稿' }
+  const remaining = await createCloudDraft(user, 'a', { ...draft, title: '另一份攻略' })
+  localStorage.setItem(key, JSON.stringify({ format: 'yuanhub-battle-cloud-cache', version: 1, id: 'deleted', revision: 1, pending: true, draft }))
+  login(user)
+  const wrapper = page(); await flushPromises()
+  await button(wrapper, '放弃本机草稿').trigger('click'); await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: '放弃本机草稿' }))
+  expect(cloudCache(user, 'a')).toMatchObject({ id: remaining.id, pending: false, draft: { title: '另一份攻略' } })
+  expect(cloudRows(user, 'a')).toHaveLength(1)
+  wrapper.unmount()
+})
+
+it('已删云稿另存期间保留其他标签页写入的新原稿', async () => {
+  const user = 'another-tab', key = battleCloudCacheKey(user, 'a')
+  const draft = { ...createBattleDraft(), title: '准备另存' }
+  const cached = { format: 'yuanhub-battle-cloud-cache', version: 1, id: 'deleted', revision: 3, pending: true, draft }
+  localStorage.setItem(key, JSON.stringify(cached))
+  login(user)
+  const wrapper = page(); await flushPromises()
+  let finish
+  createCloudDraft.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  await button(wrapper, '另存为云端攻略').trigger('click')
+  const newer = JSON.stringify({ ...cached, draft: { ...draft, title: '另一标签页的修改' } })
+  localStorage.setItem(key, newer)
+  finish(await createCloudDraft(user, 'a', draft))
+  await flushPromises()
+  expect(cloudRows(user, 'a')[0].draft.title).toBe('准备另存')
+  expect(localStorage.getItem(key)).toBe(newer)
+  expect(button(wrapper, '导出本机草稿').exists()).toBe(true)
+  wrapper.unmount()
+})
+
+it('已同步云稿更新直接使用最新版本，编辑后标为待同步', async () => {
+  const user = 'clean-cache', draft = { ...createBattleDraft(), title: '新版本' }
+  const row = await createCloudDraft(user, 'a', draft)
+  localStorage.setItem(battleCloudCacheKey(user, 'a'), JSON.stringify({
+    format: 'yuanhub-battle-cloud-cache', version: 1, id: row.id, revision: 0, pending: false, draft: { ...draft, title: '旧版本' }
+  }))
+  login(user)
+  const wrapper = page(); await flushPromises()
+  expect(dialog.confirm).not.toHaveBeenCalled()
+  const title = wrapper.get('[aria-label="标题或关卡"]')
+  expect(title.element.value).toBe('新版本')
+  await title.setValue('本机编辑')
+  expect(cloudCache(user, 'a').pending).toBe(true)
+  wrapper.unmount()
+  await flushPromises()
 })
