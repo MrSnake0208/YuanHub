@@ -1,5 +1,11 @@
 # YuanStar embed 同步说明
 
+## 星石背包与公开分享（2026-11-30）
+
+- 当前正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 背包整理与养成计划的图片明细支持按当前范围全部展开或折叠。公开分享复用背包筛选、图片明细和名称汇总，保留只读权限和当前等级；手机使用主辅星页签，桌面滚动区随窗口高度伸展。
+- 本次正式构建包含下文 PR #57 的批量删除撤销和恢复导航修复，同时以源代码生成的产物替换历史宿主补丁。
+
 ## PR #57 合并后宿主手工补丁（2026-11-24）
 
 - 本次获准直接修改 `yuanstar-embed.js`。清单中的 JS 哈希已不再对应 `_sourceCommit` 的构建产物。该字段记录最近一次正式构建的私有源码提交。
@@ -10,7 +16,7 @@
 
 ## 草稿保留与本机预览隔离（2026-11-24）
 
-- 当前正式来源为 `feature/yuanhub-embed` 的 `973dd60e82ce8d8935f0713c4cb6f0722bc2f409`。从已提交 source commit 的干净工作树正式 build，经同步脚本校验全部 12 个文件。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 当时正式来源为 `feature/yuanhub-embed` 的 `973dd60e82ce8d8935f0713c4cb6f0722bc2f409`。从已提交 source commit 的干净工作树正式 build，经同步脚本校验全部 12 个文件。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
 - 展开下拉保留当前草稿，组计划切换品质时暂存各品质填写的数量，确认应用后只写入当前品质。养成计划桌面滚动布局对齐 1200px。
 - 星石页面从仓内加载 Embed。本机源码预览使用单独的本地入口。
 
