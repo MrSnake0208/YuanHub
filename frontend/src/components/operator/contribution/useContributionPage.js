@@ -3,7 +3,7 @@ import { getContribution, listContributionSubmissions } from '@/api/operatorCont
 import { contributionIdentity, contributionWindow, setContributionWindow } from '@/store/operatorContribution.js'
 import { operatorHuaji } from '@/utils/operatorHuaji.js'
 import { operatorLevelBreakthroughStage } from '@/utils/operatorGrowthRules.js'
-import { buildOperator, MAX_CONTRIBUTION_ODDITY } from './model.js'
+import { buildOperator, contributionImageKind, MAX_CONTRIBUTION_ODDITY } from './model.js'
 
 export function useContributionPage({ visible, currentMap, recordGame }) {
   const overview = shallowRef(null)
@@ -64,7 +64,16 @@ export function useContributionPage({ visible, currentMap, recordGame }) {
   }
 
   function remember(receipt) {
+    const previous = receipts.value.find(row => row.game === receipt.game && row.operator_id === receipt.operator_id)
     receipts.value = [receipt, ...receipts.value.filter(row => row.id !== receipt.id)]
+    if (!overview.value || (previous && Date.parse(previous.created_at) > Date.parse(receipt.created_at))) return
+    const sources = receipt.image_kinds.map((kind, index) => ({ kind: contributionImageKind(kind), submission_id: receipt.id, index }))
+    overview.value = {
+      ...overview.value,
+      operators: overview.value.operators.map(op => op.entry.game === receipt.game && op.entry.operator_id === receipt.operator_id
+        ? { ...op, reusable_images: sources }
+        : op)
+    }
   }
 
   watch(contributionIdentity, () => {

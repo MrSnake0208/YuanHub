@@ -146,7 +146,9 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 | `max` | `current-max-{1,7,13,19}`，同时匹配 100 级、修为 +17 |
 | `custom` | 从上述两类目标任意选取 |
 
-`operators[]` 包含 `entry`、`name`、`avatar`、`rarity`、`prof`、`created_at`、`progress`。进度以目标 ID 索引，只包含已确认项，每项只给 `source`（`staff`、`player`、`mine`）和时间 `at`。`mine` 按当前 JWT 用户计算。
+`operators[]` 包含 `entry`、`name`、`avatar`、`rarity`、`prof`、`created_at`、`progress` 和 `reusable_images`。进度以目标 ID 索引，只包含已确认项，每项只给 `source`（`staff`、`player`、`mine`）和时间 `at`。`mine` 按当前 JWT 用户计算。
+
+`reusable_images` 中每类来源取本人、同一游戏、同一密探下最近含该类图片的投稿，按 `created_at`、`id` 降序查找。每项为 `{ kind, submission_id, index }`。`my_submissions` 提供本人投稿总数 `total`、待核对数 `pending` 和最近的需补拍回执 `latest_reshoot`（没有时为 null 或省略）。这两个字段独立于投稿列表分页。
 
 `PUT /admin/progress` 接收 `game`、`operator_id`、`target_ids`、`organized`。设为 true 只补未确认项，设为 false 只撤回站务整理。采用、回执和新增确认在同一 Hub Mongo 事务中提交。并发或配置版本冲突由 409 提示刷新。
 
@@ -154,13 +156,13 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 `POST /submissions` 的 `submission` part 是 `application/json`，包含 `request_id`（UUID）、`operator_id`、`game`、`target_id`、`image_kinds` 和 `cultivation`。页面提示拍图前主辅星全空，并从玩家当前游戏账号记录带上养成快照。无记录时传 `{}`。`cultivation` 支持 `level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`、`oddity_attack`（攻击蝶）和 `oddity_hp`（生命蝶），各字段未知时可省略或给 null。两个蝶值均为非负整数，上限为 `2147483647`。化极 stage 为 `(星级 - 1) × 6 + 节点数 + 1`。
 
-`image_kinds` 和重复的 `images` parts 按相同下标一一对应，仅描述本次上传的文件。可选的 `reused_images` 为 `{ kind, submission_id, index }` 对象数组，只能沿用本人在同一 `game`、同一 `operator_id` 下投稿的 `star` 或 `oddity`，每类最多 1 张。`index` 是来源投稿中从 0 开始的图片下标，必须在范围内且其类别须与 `kind` 一致。来源未保存类别时按 `panel` 处理。
+`image_kinds` 和重复的 `images` parts 按相同下标一一对应，仅描述本次上传的文件。可选的 `reused_images` 为 `{ kind, submission_id, index }` 对象数组，四类均可沿用，每类最多 1 张。来源须为本人在同一 `game`、同一 `operator_id` 下的投稿。`index` 从 0 开始，必须在范围内且类别与 `kind` 一致。来源的旧 `panel` 或未保存类别的图片按 `level` 校验。
 
-合并后需有 `panel`（等级或修为，1 至 13 张）、`star`（星级，恰好 1 张）、`oddity`（漆园蝶，恰好 1 张），共 3 至 15 张。至少新传 1 张 `panel`。类别、数量、沿用来源或养成校验失败时，`ApiResult` 返回 `status_code: 400` 和中文 `message`。新传图片支持 JPG、PNG、WebP，浏览器将单张优化至 3 MiB 以内，服务端单张上限为 8 MiB，由媒体存储复核文件头。重试同一批次时复用同一用户下的 `request_id`，比较条件包括按顺序排列的 `image_kinds` 和 `reused_images`。窗口关闭后接受已成功请求的重放。
+合并后需有 `level`（等级）、`xiuwei`（修为）、`star`（星级）、`oddity`（漆园蝶）各 1 张，共 4 张，且 `images` 至少有 1 张。类别、数量、沿用来源或养成校验失败时，`ApiResult` 返回 `status_code: 400` 和中文 `message`。新传图片支持 JPG、PNG、WebP，浏览器将单张优化至 3 MiB 以内，服务端单张上限为 8 MiB，由媒体存储复核文件头。重试同一批次时复用同一用户下的 `request_id`，比较条件包括按顺序排列的 `image_kinds` 和 `reused_images`。窗口关闭后接受已成功请求的重放。
 
 `target_id` 已从名单移除时返回 `status_code: 409`，提示刷新。`suggested_ids` 由所选目标的 `coveredBy` 生成，并按征集条目过滤。站务核对时可逐项选出同批截图实际对应的其他目标。
 
-回执包含 `id`、`game`、`operator_id`、`operator_name`、`target_id`、`image_count`、`image_kinds`、`image_reused`、`created_at`、`status`、`suggested_ids`、`adopted_ids`、`repeated_ids`、`staff_repeated_ids`、`reason`、`problem`、`reviewed_at`。状态为 `pending`、`reshoot`、`accepted`、`duplicate`。图片按 `reused_images` 顺序在前、`images` 顺序在后。`image_reused` 是与 `image_kinds` 和读图下标对齐的布尔数组。旧投稿缺少类别时按 `panel` 返回，缺少沿用记录时各项均为 `false`。
+回执包含 `id`、`game`、`operator_id`、`operator_name`、`target_id`、`image_count`、`image_kinds`、`image_reused`、`created_at`、`status`、`suggested_ids`、`adopted_ids`、`repeated_ids`、`staff_repeated_ids`、`reason`、`problem`、`reviewed_at`。状态为 `pending`、`reshoot`、`accepted`、`duplicate`。图片按 `reused_images` 顺序在前、`images` 顺序在后。`image_reused` 是与 `image_kinds` 和读图下标对齐的布尔数组。旧投稿中的 `panel` 与未标类别的图片按 `level` 返回，张数、顺序和下标保留。缺少沿用记录时各项均为 `false`。
 
 核对队列每项包含 `receipt`、`submitter_name`、`cultivation`、`target_ids`、`confirmed_ids` 和 `reference`。参考值由面板预览使用的服务端计算器和已启用规则生成，按无星石与投稿记录中的攻击蝶、生命蝶计算。每个缺失的蝶值按 0 计算，审核摘要显示「蝶未填」。参考值只向站务返回生命、攻击或 null。
 

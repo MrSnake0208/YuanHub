@@ -13,6 +13,7 @@ import com.lhs.share.hub.repository.entity.PanelContributionConfirmation
 import com.lhs.share.hub.repository.entity.PanelContributionCultivation
 import com.lhs.share.hub.repository.entity.PanelContributionEntry
 import com.lhs.share.hub.repository.entity.PanelContributionImageMark
+import com.lhs.share.hub.repository.entity.PanelContributionReusedImage
 import com.lhs.share.hub.repository.entity.PanelContributionSubmission
 import com.lhs.share.hub.repository.entity.PanelRuleBundle
 import com.lhs.share.hub.repository.entity.effectiveKind
@@ -27,6 +28,10 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Slice
+import org.springframework.data.domain.Sort
+import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -48,11 +53,13 @@ class PanelContributionService(
     private val users: HubUserInfoService,
     private val rules: PanelRuleService,
     @param:Qualifier("hubTransactionTemplate") private val transaction: TransactionTemplate,
+    @param:Qualifier("hubMongoTemplate") private val mongo: MongoTemplate,
 ) {
     fun window() = window(campaign())
 
     fun overview(userId: String): ContributionOverview {
         val campaign = campaign()
+        val reusable = campaign?.let { reusableImages(userId, it) }.orEmpty()
         val catalog = catalogs.findAllByOperatorIdIn(campaign?.entries.orEmpty().map { it.operatorId }.toSet())
             .associateBy { it.operatorId }
         return ContributionOverview(
@@ -68,9 +75,47 @@ class PanelContributionService(
                 }.toMap()
                 ContributionOperator(
                     entry, op?.name ?: entry.operatorId, op?.avatar, op?.rarity, op?.prof.orEmpty(), op?.createdAt, progress,
+                    reusable[entry.key()].orEmpty(),
                 )
             },
+            historySummary(userId),
         )
+    }
+
+    private fun ownedSubmissions(userId: String) = Criteria.where("ownerUserId").`is`(userId)
+
+    private fun historySummary(userId: String): ContributionHistorySummary {
+        val type = PanelContributionSubmission::class.java
+        val total = mongo.count(Query(ownedSubmissions(userId)), type)
+        if (total == 0L) return ContributionHistorySummary(0, 0, null)
+        val pending = mongo.count(Query(ownedSubmissions(userId).and("status").`is`("pending")), type)
+        val reshoot = mongo.findOne(Query(ownedSubmissions(userId).and("status").`is`("reshoot")).with(RECENT_FIRST), type)
+        return ContributionHistorySummary(total, pending, reshoot?.let(::receipt))
+    }
+
+    private fun reusableImages(userId: String, campaign: PanelContribution): Map<String, List<PanelContributionReusedImage>> {
+        val sources = campaign.entries.associate { it.key() to mutableMapOf<String, PanelContributionReusedImage>() }
+        if (sources.isEmpty()) return emptyMap()
+        val query = Query(
+            ownedSubmissions(userId).and("entry.game").`in`(campaign.entries.map { it.game }.toSet())
+                .and("entry.operatorId").`in`(campaign.entries.map { it.operatorId }),
+        ).with(RECENT_FIRST)
+        var remaining = sources.size * IMAGE_KINDS.size
+        mongo.stream(query, PanelContributionSubmission::class.java).use { rows ->
+            val cursor = rows.iterator()
+            while (remaining > 0 && cursor.hasNext()) {
+                val row = cursor.next()
+                val images = sources[row.entry.key()] ?: continue
+                for (index in row.mediaIds.indices) {
+                    val kind = row.imageKind(index)
+                    if (kind in IMAGE_KINDS && kind !in images) {
+                        images[kind] = PanelContributionReusedImage(kind, row.id, index)
+                        remaining--
+                    }
+                }
+            }
+        }
+        return sources.mapValues { (_, images) -> images.values.toList() }
     }
 
     fun mySubmissions(userId: String, page: Int): ContributionPage<ContributionReceipt> {
@@ -169,7 +214,9 @@ class PanelContributionService(
     fun submit(userId: String, request: ContributionSubmit, files: List<MultipartFile>): ContributionReceipt {
         val requestId = runCatching { UUID.fromString(request.requestId) }.getOrNull()
             ?.takeIf { it.toString() == request.requestId } ?: bad("投稿编号无效")
-        val imageKinds = validateImageKinds(request, files.size)
+        if (request.imageKinds.size != files.size) bad("每张新上传的截图都须指定一个类别")
+        if (files.isEmpty()) bad("四张都是上次的，至少换一张新图")
+        val imageKinds = request.reusedImages.map { it.kind } + request.imageKinds
         val id = UUID.nameUUIDFromBytes("$userId:$requestId".toByteArray()).toString()
         fun replay(row: PanelContributionSubmission): ContributionReceipt {
             if (row.entry.game != request.game || row.entry.operatorId != request.operatorId ||
@@ -181,6 +228,7 @@ class PanelContributionService(
             return receipt(row)
         }
         submissions.findByIdAndOwnerUserId(id, userId)?.let { return replay(it) }
+        validateImageKinds(request, imageKinds)
 
         if (files.any { it.isEmpty || it.size > MAX_IMAGE_SIZE || it.contentType !in IMAGE_TYPES ||
                 it.originalFilename.orEmpty().substringAfterLast('.').lowercase() !in IMAGE_EXTENSIONS
@@ -349,7 +397,10 @@ class PanelContributionService(
         row.reason, row.problem, row.reviewedAt,
     )
 
-    private fun PanelContributionSubmission.imageKind(index: Int) = imageKinds.getOrNull(index) ?: "panel"
+    private fun PanelContributionSubmission.imageKind(index: Int) = when (val kind = imageKinds.getOrNull(index)) {
+        null, "panel" -> "level"
+        else -> kind
+    }
 
     private fun PanelContributionConfirmation.sourceFor(userId: String) = when {
         submissionId == null -> "staff"
@@ -357,19 +408,11 @@ class PanelContributionService(
         else -> "player"
     }
 
-    private fun validateImageKinds(request: ContributionSubmit, uploadCount: Int): List<String> {
-        val uploadedKinds = request.imageKinds
-        if (uploadedKinds.size != uploadCount) bad("每张新上传的截图都须指定一个类别")
-        if (uploadedKinds.any { it !in IMAGE_KINDS }) bad("截图类别须为等级或修为、星级、漆园蝶")
-        val reusedKinds = request.reusedImages.map { it.kind }
-        if (reusedKinds.any { it !in REUSABLE_IMAGE_KINDS }) bad("只能沿用星级截图或漆园蝶截图")
-        if (reusedKinds.toSet().size != reusedKinds.size) bad("同一类别最多沿用 1 张截图")
-        val kinds = reusedKinds + uploadedKinds
-        if (kinds.size > MAX_IMAGES) bad("一次最多可提交 $MAX_IMAGES 张截图")
-        if ("panel" !in uploadedKinds) bad("请至少上传 1 张等级或修为截图")
-        if (kinds.count { it == "star" } != 1) bad("请提交 1 张星级截图")
-        if (kinds.count { it == "oddity" } != 1) bad("请提交 1 张漆园蝶截图")
-        return kinds
+    private fun validateImageKinds(request: ContributionSubmit, kinds: List<String>) {
+        if (kinds.any { it !in IMAGE_KINDS }) bad("截图类别须为等级、修为、星级、漆园蝶")
+        if (kinds.size > IMAGE_KINDS.size) bad("一次最多可提交 ${IMAGE_KINDS.size} 张截图")
+        if (request.reusedImages.map { it.kind }.toSet().size != request.reusedImages.size) bad("同一类别最多沿用 1 张截图")
+        if (kinds.toSet() != IMAGE_KINDS) bad("等级、修为、星级、漆园蝶截图各须提交 1 张")
     }
 
     private fun validateCultivation(state: PanelContributionCultivation) {
@@ -428,9 +471,8 @@ class PanelContributionService(
 
     companion object {
         private const val PAGE_SIZE = 20
-        private const val MAX_IMAGES = 15
-        private val REUSABLE_IMAGE_KINDS = setOf("star", "oddity")
-        private val IMAGE_KINDS = REUSABLE_IMAGE_KINDS + "panel"
+        private val IMAGE_KINDS = setOf("level", "xiuwei", "star", "oddity")
+        private val RECENT_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id")
         private const val MAX_IMAGE_SIZE = 8L * 1024 * 1024
         private val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")

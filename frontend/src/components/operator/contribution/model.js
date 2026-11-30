@@ -1,13 +1,27 @@
 // 完整清单：等级 100 项、突破 9 项、修为 16 项。
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
 const STARS = ['一', '二', '三', '四']
-export const MAX_CONTRIBUTION_IMAGES = 15
 export const MAX_CONTRIBUTION_ODDITY = 2_147_483_647
 export const CONTRIBUTION_IMAGE_GROUPS = [
-  { kind: 'panel', title: '等级或修为截图', label: '等级/修为', limit: MAX_CONTRIBUTION_IMAGES - 2 },
-  { kind: 'star', title: '星级截图', label: '星级', limit: 1 },
-  { kind: 'oddity', title: '漆园蝶截图', label: '漆园蝶', limit: 1 }
+  { kind: 'level', title: '等级截图', label: '等级' },
+  { kind: 'xiuwei', title: '修为截图', label: '修为' },
+  { kind: 'star', title: '星级截图', label: '星级' },
+  { kind: 'oddity', title: '漆园蝶截图', label: '漆园蝶' }
 ]
+
+// 这一项「变化的那张」：修为项换修为截图，其余换等级截图
+export function mainKindOf(item) {
+  return item?.group === 'xiuwei' ? 'xiuwei' : 'level'
+}
+
+export const levelPageGuide = {
+  title: '当前等级页',
+  image: '/examples/operator-contribution/level-preview.webp',
+  mark: { left: '6%', top: '30%', width: '88%', height: '26%' },
+  caption: '养成界面，拍到当前等级、生命和攻击。'
+}
+
+export const contributionImageKind = kind => !kind || kind === 'panel' ? 'level' : kind
 
 export function missingImageGroups(images) {
   return CONTRIBUTION_IMAGE_GROUPS.filter(group => !images.some(image => image.kind === group.kind))
@@ -99,7 +113,7 @@ export function stepsOf(item, name) {
     case 'break':
       return [`在${name}的养成界面点「升级」。`, `截图里要有「突破等级上限 ${item.n + 10}」，以及突破前、突破后两列的生命和攻击。`, '拍完就可以返回，不用真的突破。']
     case 'xiuwei':
-      return ['打开修为界面的修炼预览。', `截图里要有 +${item.n - 1} → +${item.n} 前后两列的生命和攻击。`, '修炼后再拍一张实际面板更好，可以一起提交。']
+      return ['打开修为界面的修炼预览。', `截图里要有 +${item.n - 1} → +${item.n} 前后两列的生命和攻击。`, '确认两列数值都清楚后再提交。']
   }
 }
 
@@ -141,11 +155,20 @@ export function segments(items) {
 
 const xiuweiPreviewImage = '/examples/operator-contribution/xiuwei-preview.webp'
 
+export const DEFAULT_SHOT_CAPTION = '请拍到黄框内的标题和数值。'
+
+export const starGuide = {
+  title: '化极页',
+  image: '/examples/operator-contribution/huaji-page.webp',
+  mark: { left: '6%', top: '6%', width: '88%', height: '17%' },
+  caption: '拍下化极页的当前星级节点。'
+}
+
 export const currentXiuweiGuide = {
   title: '当前修为',
   image: xiuweiPreviewImage,
   mark: { left: '15%', top: '8%', width: '18%', height: '10%' },
-  caption: '再带一张修为页，看当前修为。'
+  caption: '修为页，拍到左边的当前修为。'
 }
 
 export const oddityGuide = {
@@ -153,27 +176,44 @@ export const oddityGuide = {
   image: '/examples/operator-contribution/oddity-page.webp',
   imagePosition: '50% 76%',
   mark: { left: '10%', top: '23%', width: '80%', height: '55%' },
-  caption: '属性详情页，拍到奇闻属性的攻击力和生命值。'
+  caption: '属性详情页，拍到奇闻攻击力和生命值。'
 }
 
-// 投稿示意图及两列文案
 export function shotPropsOf(item) {
   switch (item.group) {
-    case 'current': return { title: '当前面板', single: true, lv: { before: item.label } }
-    case 'break': return { title: `突破等级上限 ${item.n + 10}`, lv: { before: `Lv.${item.n}/${item.n}`, after: `Lv.${item.n}/${item.n + 10}` }, afterHead: '突破后', button: '突破' }
-    case 'level':
-      if (item.n === 1) return { title: '初始面板', single: true, lv: { before: 'Lv.1' } }
+    case 'current':
+      return { title: '当前面板', single: true, lv: { before: item.label }, caption: '养成界面截下当前面板，拍全等级、生命和攻击。' }
+    case 'break':
       return {
-        title: '升级预览', lv: { before: `Lv.${Math.max(1, item.n - 1)}`, after: `Lv.${item.n}` }, afterHead: '升级后', button: '升级',
+        title: `突破等级上限 ${item.n + 10}`,
+        lv: { before: `Lv.${item.n}/${item.n}`, after: `Lv.${item.n}/${item.n + 10}` },
+        afterHead: '突破后',
+        button: '突破',
+        caption: '拍到「突破等级上限」标题以及前后两列数值。'
+      }
+    case 'level':
+      if (item.n === 1) return { title: '初始面板', single: true, lv: { before: 'Lv.1' }, caption: '拍到初始 1 级面板的生命和攻击。' }
+      return {
+        title: '升级预览',
+        lv: { before: `Lv.${Math.max(1, item.n - 1)}`, after: `Lv.${item.n}` },
+        afterHead: '升级后',
+        button: '升级',
         image: '/examples/operator-contribution/level-preview.webp',
-        mark: { left: '6%', top: '30%', width: '88%', height: '26%' }
+        mark: { left: '6%', top: '30%', width: '88%', height: '26%' },
+        caption: '拍到黄框内的等级与生命、攻击变化。'
       }
     case 'xiuwei':
       return {
-        title: `修炼 +${item.n - 1} → +${item.n}`, lv: { before: `修为 +${item.n - 1}`, after: `修为 +${item.n}` }, afterHead: '修炼后', button: '修炼',
+        title: `修炼 +${item.n - 1} → +${item.n}`,
+        lv: { before: `修为 +${item.n - 1}`, after: `修为 +${item.n}` },
+        afterHead: '修炼后',
+        button: '修炼',
         image: xiuweiPreviewImage,
-        mark: { left: '6%', top: '8%', width: '88%', height: '43%' }
+        mark: { left: '6%', top: '8%', width: '88%', height: '43%' },
+        caption: '拍到黄框内的修为与生命、攻击变化。'
       }
+    default:
+      return { title: '面板截图', single: true, lv: { before: item.label } }
   }
 }
 

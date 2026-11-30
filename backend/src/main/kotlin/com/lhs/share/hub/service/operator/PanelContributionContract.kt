@@ -16,6 +16,7 @@ data class ContributionOperator(
     val prof: List<String>,
     val createdAt: Instant?,
     val progress: Map<String, ContributionProgress>,
+    val reusableImages: List<PanelContributionReusedImage>,
 )
 
 data class ContributionOverview(
@@ -24,7 +25,10 @@ data class ContributionOverview(
     val revision: Long,
     val game: String?,
     val operators: List<ContributionOperator>,
+    val mySubmissions: ContributionHistorySummary,
 )
+
+data class ContributionHistorySummary(val total: Long, val pending: Long, val latestReshoot: ContributionReceipt?)
 
 data class ContributionPage<T>(val items: List<T>, val hasMore: Boolean)
 data class ContributionReceipt(
