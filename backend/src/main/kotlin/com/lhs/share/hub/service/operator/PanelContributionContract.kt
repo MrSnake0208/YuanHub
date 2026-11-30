@@ -3,6 +3,7 @@ package com.lhs.share.hub.service.operator
 import com.lhs.share.hub.repository.entity.PanelContributionCultivation
 import com.lhs.share.hub.repository.entity.PanelContributionEntry
 import com.lhs.share.hub.repository.entity.PanelContributionImageMark
+import com.lhs.share.hub.repository.entity.PanelContributionReusedImage
 import java.time.Instant
 
 data class ContributionWindow(val startsAt: Instant?, val endsAt: Instant?, val serverNow: Instant)
@@ -34,6 +35,7 @@ data class ContributionReceipt(
     val targetId: String,
     val imageCount: Int,
     val imageKinds: List<String>,
+    val imageReused: List<Boolean>,
     val createdAt: Instant,
     val status: String,
     val suggestedIds: List<String>,
@@ -69,6 +71,7 @@ data class ContributionSubmit(
     val targetId: String,
     val cultivation: PanelContributionCultivation,
     val imageKinds: List<String> = emptyList(),
+    val reusedImages: List<PanelContributionReusedImage> = emptyList(),
 )
 
 data class ContributionReviewWrite(

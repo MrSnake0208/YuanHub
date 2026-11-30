@@ -87,7 +87,7 @@ function isImageType(type) {
   return String(type || '').toLowerCase().startsWith('image/')
 }
 
-function normalizeClipboardFile(file, type) {
+export function normalizeClipboardFile(file, type) {
   if (!file) return null
   const mime = String(file.type || type || '').toLowerCase()
   if (!isImageType(mime)) return null
@@ -113,6 +113,20 @@ function getClipboardFile(item) {
   } catch (_) {
     return null
   }
+}
+
+export function filesFromClipboard(clipboardData) {
+  const clipboardItems = Array.from(clipboardData?.items || [])
+  const itemFiles = clipboardItems
+    .map(getClipboardFile)
+    .filter(Boolean)
+
+  const fallbackType = clipboardItems.find(item => item?.kind === 'file' && isImageType(item.type))?.type
+  return itemFiles.length
+    ? itemFiles
+    : Array.from(clipboardData?.files || [])
+      .map(file => isImageType(file.type || fallbackType) ? normalizeClipboardFile(file, fallbackType) : file)
+      .filter(Boolean)
 }
 
 export function useFeedbackMedia() {
@@ -208,18 +222,7 @@ export function useFeedbackMedia() {
   async function handlePaste(event) {
     if (uploading.value || optimizing.value) return
 
-    const clipboardData = event?.clipboardData
-    const clipboardItems = Array.from(clipboardData?.items || [])
-    const itemFiles = clipboardItems
-      .map(getClipboardFile)
-      .filter(Boolean)
-
-    const fallbackType = clipboardItems.find(item => item?.kind === 'file' && isImageType(item.type))?.type
-    const files = itemFiles.length
-      ? itemFiles
-      : Array.from(clipboardData?.files || [])
-        .map(file => isImageType(file.type || fallbackType) ? normalizeClipboardFile(file, fallbackType) : file)
-        .filter(Boolean)
+    const files = filesFromClipboard(event?.clipboardData)
     if (!files.length) return
 
     event.preventDefault()
