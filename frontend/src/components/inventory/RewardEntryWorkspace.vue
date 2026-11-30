@@ -26,7 +26,7 @@
             <router-link v-if="homeDaily" class="quick-edit" to="/inventory" aria-label="到库存调整月卡奖励数量"><Pencil :size="14" aria-hidden="true" /></router-link>
             <button v-else type="button" class="quick-edit" :disabled="disabled || locked" aria-label="调整月卡奖励数量" @click="emit('manage-mailbox')"><Pencil :size="14" aria-hidden="true" /></button>
           </template>
-          <button v-else type="button" class="quick-edit" :disabled="preset.id === 'daily-zhuyu' && !dailyZhuyuReady" :aria-label="`编辑${preset.channel}`" @click="openQuickEdit(preset)"><Pencil :size="14" aria-hidden="true" /></button>
+          <button v-else type="button" class="quick-edit" :disabled="preset.id === 'daily-zhuyu' && !dailyZhuyuReady || preset.id === 'monthly-card' && (monthlyQueued || !monthlyReady && !monthlyPreferenceNote)" :aria-label="`编辑${preset.channel}`" @click="openQuickEdit(preset)"><Pencil :size="14" aria-hidden="true" /></button>
         </div>
       </fieldset>
       <div class="daily-quick-actions">
@@ -466,6 +466,8 @@ let dailyZhuyuSeq = 0
 let quickEditBaseline = '', quickOrdinaryBaseline = ''
 const monthlyTier = ref('yinghuo'), monthlyPreferenceNote = ref(''), monthlyReady = ref(false)
 let monthlyPreferenceSeq = 0, monthlyTierTouched = false
+// undefined 表示尚未取得云端基准，null 表示云端尚未设置。
+let cloudMonthlyTier, quickEditCloudMonthlyTier
 const monthlyTiers = computed(() => monthlyCardTiers(props.game))
 const mailboxMonthlyCoins = ref(null)
 const dailyPresets = computed(() => DAILY_REWARD_PRESETS.map(preset => ({ ...preset, ...(preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? { itemId: 'baijinbi', itemName: '白金币' } : {}), count: (preset.id === 'monthly-card' ? mailboxMonthlyCoins.value : null) ?? manual.value.presets.find(entry => entry.id === preset.id)?.count ?? quickCounts.value[preset.id] ?? (preset.id === 'monthly-card' ? (mailboxMonthlyCoins.value ?? monthlyCardTier(monthlyTier.value, props.game).coins) : preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? 50 : preset.count) })))
@@ -524,11 +526,12 @@ function changeMonthlyTier() {
 async function loadMonthlyPreference(joinPending = false) {
   const token = ++monthlyPreferenceSeq, account = props.accountId, game = props.game, draft = manual.value
   monthlyPreferenceNote.value = ''
-  monthlyReady.value = monthlyTierTouched
+  monthlyReady.value = !props.compactDaily && monthlyTierTouched
   try {
     const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true, joinPending }), account)
-    if (token !== monthlyPreferenceSeq || disposed || props.accountId !== account || props.game !== game || mode.value !== 'manual' || manual.value !== draft || !props.compactDaily && monthlyTierTouched) return
-    if (workspace.staminaSources) monthlyTier.value = workspace.staminaSources.monthlyCard.tier
+    if (token !== monthlyPreferenceSeq || disposed || props.accountId !== account || props.game !== game || mode.value !== 'manual' || !props.compactDaily && (manual.value !== draft || monthlyTierTouched)) return
+    cloudMonthlyTier = workspace.staminaSources?.monthlyCard.tier ?? null
+    if (props.compactDaily || cloudMonthlyTier !== null) monthlyTier.value = cloudMonthlyTier ?? 'yinghuo'
     monthlyReady.value = true
   } catch (_) {
     if (token === monthlyPreferenceSeq && !disposed && props.accountId === account && props.game === game && mode.value === 'manual') monthlyPreferenceNote.value = '云端月卡设置暂不可用，可手动选择。'
@@ -871,12 +874,13 @@ async function loadDailyStatus(fresh = false) {
   } finally { if (current()) dailyLoading.value = false }
 }
 let refreshTimer, dayTimer
-let refreshQueued = false, monthlyQueued = false
+let refreshQueued = false
+const monthlyQueued = ref(false)
 function queueDailyRefresh(monthly = false) {
   if (mode.value !== 'manual' || !props.accountId) return
   ++dailyStatusSeq
   refreshQueued = true
-  monthlyQueued ||= monthly
+  monthlyQueued.value ||= monthly
   dailyLoading.value = true
   flushDailyRefresh()
 }
@@ -887,8 +891,8 @@ function flushDailyRefresh() {
     if (props.disabled || locked.value || document.visibilityState === 'hidden') return
     refreshQueued = false
     void loadDailyStatus(true)
-    if (monthlyQueued && !quickPanel.value) {
-      monthlyQueued = false
+    if (monthlyQueued.value && !quickPanel.value) {
+      monthlyQueued.value = false
       if (props.compactDaily) {
         void loadMonthlyPreference()
         if (!result.value && !manual.value.presets.some(preset => preset.id === 'daily-zhuyu')) void loadDailyZhuyuPreference()
@@ -927,7 +931,7 @@ const unsubscribeDaily = subscribeAccountEvents(message => {
   if (['inventory_changed', 'mailbox_changed'].includes(event) || event === 'inventory_import' && data.accepted > 0) queueDailyRefresh()
 })
 watch(locked, flushDailyRefresh)
-watch(quickPanel, panel => { if (!panel && monthlyQueued) queueDailyRefresh(true) })
+watch(quickPanel, panel => { if (!panel && monthlyQueued.value) queueDailyRefresh(true) })
 watch(() => props.disabled, value => { if (!value) flushDailyRefresh() })
 watch([dailyDate, dailyMode, mode, () => props.accountId, () => props.game, () => auth.userInfo?.id], loadDailyStatus)
 let quickCountsDay = dailyDate.value
@@ -940,12 +944,13 @@ function openQuickEdit(preset) {
   if (locked.value || props.disabled) return
   if (result.value) { startNext(); preset = dailyPresets.value.find(entry => entry.id === preset.id) }
   quickEdit.value = { ...preset, count: manual.value.presets.find(entry => entry.id === preset.id)?.count ?? preset.count, tier: monthlyTier.value }
+  quickEditCloudMonthlyTier = cloudMonthlyTier
   quickEditBaseline = JSON.stringify(quickEdit.value); quickEditError.value = ''; quickPanel.value = 'edit'
 }
 async function saveQuickEdit() {
   if (locked.value || props.disabled || dailyLoading.value || dailyStatusError.value || !quickEdit.value) return
   const edit = quickEdit.value, account = props.accountId
-  const token = ++monthlyPreferenceSeq
+  const token = edit.id === 'monthly-card' ? ++monthlyPreferenceSeq : monthlyPreferenceSeq
   const count = Number(edit.count), min = edit.id === 'monthly-card' && edit.tier === 'none' ? 0 : 1
   if (!/^\d+$/.test(String(edit.count)) || !Number.isInteger(count) || count < min || count > 2147483647 || min === 0 && count !== 0) { quickEditError.value = '请输入有效的整数数量'; return }
   quickSaving.value = true; quickEditError.value = ''
@@ -956,15 +961,16 @@ async function saveQuickEdit() {
     if (edit.id === 'monthly-card') {
       const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true }), account)
       if (disposed || props.accountId !== account || token !== monthlyPreferenceSeq) return
-      const sources = workspace.staminaSources || emptyStaminaSources()
-      if (monthlyReady.value && sources.monthlyCard.tier !== JSON.parse(quickEditBaseline).tier) {
-        monthlyQueued = true
+      if (quickEditCloudMonthlyTier !== undefined && (workspace.staminaSources?.monthlyCard.tier ?? null) !== quickEditCloudMonthlyTier) {
+        monthlyQueued.value = true
         quickEditError.value = '云端月卡设置已变更，请关闭后重新打开编辑。'
         return
       }
+      const sources = workspace.staminaSources || emptyStaminaSources()
       const body = workspaceBody({ ...workspace, staminaSources: { ...sources, monthlyCard: { ...sources.monthlyCard, tier: edit.tier } } })
-      workspaceFromRemote(await putTrainingWorkspace(account, body), account)
+      const saved = workspaceFromRemote(await putTrainingWorkspace(account, body), account)
       if (disposed || props.accountId !== account || token !== monthlyPreferenceSeq) return
+      cloudMonthlyTier = saved.staminaSources?.monthlyCard.tier ?? null
       monthlyTier.value = edit.tier; monthlyTierTouched = true; monthlyReady.value = true; monthlyPreferenceNote.value = ''
     }
     if (edit.id === 'daily-zhuyu') {
@@ -1105,12 +1111,13 @@ watch(mode, (value, previous) => {
 })
 watch(() => [props.accountId, props.game, auth.userInfo?.id], () => {
   clearTimeout(refreshTimer); refreshTimer = undefined
-  refreshQueued = false; monthlyQueued = false
+  refreshQueued = false; monthlyQueued.value = false
   scheduleDailyBoundary()
   recordedExpanded.value = false
   quickPanel.value = ''; quickEdit.value = null; quickCounts.value = {}; dailyZhuyuItem.value = 'zhuyu'; dailyZhuyuSelectionNote.value = ''; quickSaving.value = false
   if (props.compactDaily) void loadDailyZhuyuPreference()
   ++monthlyPreferenceSeq; monthlyTierTouched = false; monthlyTier.value = 'yinghuo'; monthlyPreferenceNote.value = ''; monthlyReady.value = false
+  cloudMonthlyTier = quickEditCloudMonthlyTier = undefined
   loadTrainingLevelPreference()
   fileReadSeq++
   readingFile.value = false
