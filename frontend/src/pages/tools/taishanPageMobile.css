@@ -200,6 +200,14 @@
     padding: 14px 16px 10px;
   }
 
+  .tsf-seat-current {
+    margin-inline: 12px;
+  }
+
+  .tsf-seat-current-info {
+    min-width: 56px;
+  }
+
   .tsf-sheet-toolbar {
     padding: 10px 16px;
   }
@@ -224,6 +232,10 @@
 
   .tsf-sheet-body {
     padding: 12px 16px;
+  }
+
+  .tsf-seat-pick-body {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
   .tsf-pick-grid {

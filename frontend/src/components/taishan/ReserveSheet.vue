@@ -168,6 +168,7 @@ const props = defineProps({
   battleName: { type: String, required: true },
   clearedStages: { type: Number, required: true },
   actualGarrison: { type: Object, required: true },
+  pins: { type: Object, default: () => ({}) },
   lineupIds: { type: Array, required: true },
 })
 const emit = defineEmits(['close', 'apply'])
@@ -186,7 +187,7 @@ const finalAllow = computed(() => props.clearedStages === props.rule.stages.leng
 const isFinalAllowed = agent => finalAllow.value.length > 0 && canJoinFinal(props.rule, agent)
 const priorityCount = computed(() => props.box.filter(isFinalAllowed).length)
 const previewPlan = computed(() => solveGarrison(props.rule, props.box, draftIds.value, {
-  clearedStages: props.clearedStages, actualGarrison: props.actualGarrison, includeSuggestions: false,
+  clearedStages: props.clearedStages, actualGarrison: props.actualGarrison, pins: props.pins, includeSuggestions: false,
 }))
 const sections = computed(() => {
   const list = props.box

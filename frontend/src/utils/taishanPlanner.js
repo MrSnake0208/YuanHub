@@ -39,7 +39,12 @@ export function applyPanelOverrides(box, overrides) {
   })
 }
 
-const characterIdOf = agent => agent.characterId ?? agent.id
+export const characterIdOf = agent => agent.characterId ?? agent.id
+
+export function lineupCharacterIds(box, lineupIds) {
+  const lineup = new Set(lineupIds)
+  return new Set(box.filter(agent => lineup.has(agent.id)).map(characterIdOf))
+}
 
 // 同角色共用容量为 1 的出口，每张卡保留独立的候选边和费用。
 function minCostMatch(candidates, available) {
@@ -107,13 +112,13 @@ function verifyText(agent, requirement) {
   return [levelLabel(agent.level), ...stats].filter(Boolean).join(' · ')
 }
 
-function primaryStat(agent, requirement) {
+export function primaryStat(agent, requirement) {
   if (requirement.attack) return `攻 ${formatNum(agent.attack)}`
   if (requirement.hp) return `血 ${formatNum(agent.hp)}`
   return levelLabel(agent.level)
 }
 
-function getDeficits(agent, requirement) {
+export function getDeficits(agent, requirement) {
   if (requirement.attr && !requirement.attr.some(attr => agent.prof.includes(attr))) return null
   if (requirement.job && !requirement.job.some(job => agent.subProf.includes(job))) return null
   return statFields.flatMap(([field, label]) => {
@@ -205,12 +210,23 @@ function buildSuggestions(seats, candidates, current, available) {
 }
 
 export function solveGarrison(rule, box, lineupIds, {
-  clearedStages = rule.stages.length, actualGarrison = {}, includeSuggestions = true,
+  clearedStages = rule.stages.length, actualGarrison = {}, includeSuggestions = true, pins = {},
 } = {}) {
-  const lineup = new Set(lineupIds)
-  const lineupCharacters = new Set(box.filter(agent => lineup.has(agent.id)).map(characterIdOf))
+  const lineupCharacters = lineupCharacterIds(box, lineupIds)
   const available = box.filter(agent => !lineupCharacters.has(characterIdOf(agent)))
+  const availableById = new Map(available.map(agent => [agent.id, agent]))
+  const pinnedCharacters = new Set()
+  const assignedMap = new Map()
   const seats = []
+  let filledTotal = 0
+  function assign(seat, agent) {
+    Object.assign(seat, {
+      filled: true, agent, verifyText: verifyText(agent, seat.requirement), primaryStat: primaryStat(agent, seat.requirement),
+    })
+    assignedMap.set(agent.id, seat)
+    filledTotal += 1
+  }
+
   const isFinalBattle = clearedStages === rule.stages.length
   const stages = rule.stages.map((stage, stageIdx) => {
     const locked = stageIdx >= clearedStages
@@ -222,13 +238,28 @@ export function solveGarrison(rule, box, lineupIds, {
       const positions = Array.from({ length: locked ? 0 : rule.perCondition }, (_, copy) => ({
         key: `${key}-${copy}`, conditionKey: key, stageIdx, stageName: stage.name, condTitle: title, requirement,
       }))
+      let pinnedCount = 0
+      const pinnedIds = pins?.[key]
+      for (const id of Array.isArray(pinnedIds) ? pinnedIds : []) {
+        if (pinnedCount >= positions.length) break
+        const agent = availableById.get(id)
+        if (!agent || pinnedCharacters.has(characterIdOf(agent))) continue
+        const deficits = getDeficits(agent, requirement)
+        if (deficits == null) continue
+        const seat = positions[pinnedCount++]
+        Object.assign(seat, { pinned: true, unmet: deficits.length > 0, deficits })
+        assign(seat, agent)
+        pinnedCharacters.add(characterIdOf(agent))
+      }
       seats.push(...positions)
       return { key, title, chips, seats: positions, total: rule.perCondition }
     })
     return { ...stage, idx: stageIdx, conditions, locked, total: stage.slots.length * rule.perCondition }
   })
 
-  const candidates = seats.map(({ requirement }) => available.flatMap(agent => {
+  const autoSeats = seats.filter(seat => !seat.pinned)
+  const autoAgents = available.filter(agent => !pinnedCharacters.has(characterIdOf(agent)))
+  const candidates = autoSeats.map(({ requirement }) => autoAgents.flatMap(agent => {
     const deficits = getDeficits(agent, requirement)
     return deficits ? [{ agent, deficits, training: trainingCost(deficits, agent) }] : []
   }))
@@ -236,30 +267,23 @@ export function solveGarrison(rule, box, lineupIds, {
     .filter(({ deficits }) => !deficits.length)
     .map(option => ({
       ...option,
-      cost: surplusCost(option.agent, seats[index].requirement),
+      cost: surplusCost(option.agent, autoSeats[index].requirement),
     })))
-  const finalPenalty = Math.max(0, ...exact.flat().map(option => option.cost)) * seats.length + 1
+  const finalPenalty = Math.max(0, ...exact.flat().map(option => option.cost)) * autoSeats.length + 1
   // 少换一人优先于所有已填席位的属性和门槛费用之和。
-  const replacementPenalty = finalPenalty * (seats.length + 1)
+  const replacementPenalty = finalPenalty * (autoSeats.length + 1)
   const assignment = minCostMatch(exact.map((options, index) => options.map(option => ({
     ...option,
     cost: option.cost + (isFinalBattle && canJoinFinal(rule, option.agent) ? finalPenalty : 0) +
-      (actualGarrison[seats[index].conditionKey]?.includes(option.agent.id) ? 0 : replacementPenalty),
-  }))), available)
+      (actualGarrison[autoSeats[index].conditionKey]?.includes(option.agent.id) ? 0 : replacementPenalty),
+  }))), autoAgents)
 
-  const assignedMap = new Map()
-  let filledTotal = 0
-  seats.forEach((seat, index) => {
+  autoSeats.forEach((seat, index) => {
     const agent = assignment[index]?.agent
-    if (!agent) return
-    Object.assign(seat, {
-      filled: true, agent, verifyText: verifyText(agent, seat.requirement), primaryStat: primaryStat(agent, seat.requirement),
-    })
-    assignedMap.set(agent.id, seat)
-    filledTotal += 1
+    if (agent) assign(seat, agent)
   })
   const missingTotal = seats.length - filledTotal
-  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(seats, candidates, assignment, available) : []
+  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(autoSeats, candidates, assignment, autoAgents) : []
   const firstSuggestion = new Map()
   for (const item of suggestions) {
     if (!firstSuggestion.has(item.vacancyKey)) firstSuggestion.set(item.vacancyKey, item)

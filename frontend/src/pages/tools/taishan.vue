@@ -126,7 +126,7 @@
               </div>
             </div>
 
-            <p v-if="notice" class="action-feedback tsf-inline-feedback" role="status">{{ notice }}</p>
+            <p v-if="notice && !rosterNotice" class="action-feedback tsf-inline-feedback" role="status">{{ notice }}</p>
 
             <!-- 四关 / 五关 进度矩阵导航条（手机 4/5 列一排，即总览又切换关卡） -->
             <div
@@ -378,6 +378,13 @@
 
             <div class="tsf-roster-controls">
               <button
+                v-if="pinCount"
+                type="button"
+                class="tsf-chip-btn touch-target"
+                @click="clearPins"
+              >清除指定（{{ pinCount }}）</button>
+
+              <button
                 v-if="!plan.isFull"
                 type="button"
                 class="tsf-chip-btn touch-target"
@@ -394,6 +401,8 @@
               >{{ showAllMobile ? '单关查看' : `展开全 ${plan.stages.length} 关` }}</button>
             </div>
           </div>
+
+          <p v-if="notice && rosterNotice" class="action-feedback tsf-inline-feedback" role="status">{{ notice }}</p>
 
           <!-- 关卡列表（桌面 2 列网格展示全关；手机默认只展当前选中的 1 关，彻底告别 40 人长列表） -->
           <div class="tsf-stages-grid">
@@ -455,20 +464,24 @@
                       :class="{
                         'is-manual': seat.agent?.isManual,
                         'is-empty': !seat.filled,
+                        'is-pinned': seat.pinned,
+                        'is-unmet': seat.unmet,
                         'is-flash': highlightedSeatKey === seat.key,
                       }"
                       :aria-label="seat.filled
-                        ? `${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}，校准面板或加入下一场出战名单`
-                        : undefined"
-                      @click="seat.filled ? openPanelSheet(seat.agent.id) : onClickEmptySeat(seat)"
+                        ? `${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}${seat.pinned ? '，已指定' : ''}${seat.unmet ? '，未达标' : ''}，选择镇守密探`
+                        : `${st.name} · ${conditionName(seat.requirement)}，空缺，选择镇守密探`"
+                      aria-haspopup="dialog"
+                      @click="pickingSeat = seat"
                     >
                       <span class="tsf-col-av" aria-hidden="true">
                         <TaishanAvatar v-if="seat.filled" :agent="seat.agent" :size="48" lazy />
                         <template v-else>空</template>
+                        <span v-if="seat.pinned" class="tsf-pin-badge"><Pin :size="9" :stroke-width="2.6" /></span>
                       </span>
                       <span class="tsf-col-agent">{{ seat.filled ? seat.agent.name : '空缺' }}</span>
                       <small class="tsf-col-stat">
-                        <template v-if="seat.filled">{{ seat.primaryStat }}</template>
+                        <template v-if="seat.filled">{{ seat.unmet ? '未达标' : seat.primaryStat }}</template>
                         <template v-else-if="seat.suggestion?.kind === 'missing-panel'">补面板</template>
                         <template v-else-if="seat.suggestion?.agent">推 {{ seat.suggestion.agent.name }}</template>
                         <template v-else>暂无候选</template>
@@ -508,7 +521,7 @@
           </nav>
 
           <p class="tsf-roster-footnote">
-            同一密探仅镇守一个席位。点密探可校准面板或加入下一场出战名单。
+            同一密探仅镇守一个席位。点位置可指定镇守密探或校准面板。
           </p>
         </section>
       </div>
@@ -522,9 +535,22 @@
       :battle-name="battleName"
       :cleared-stages="clearedStages"
       :actual-garrison="actualGarrison"
+      :pins="pins"
       :lineup-ids="activeLineupIds"
       @close="lineupSheetOpen = false"
       @apply="applyLineup"
+    />
+
+    <SeatPickSheet
+      v-if="pickedSeat && viewState === 'ready'"
+      :seat="pickedSeat"
+      :title="seatTitle(pickedSeat)"
+      :candidates="seatCandidates"
+      @close="pickingSeat = null"
+      @pick="pinSeat"
+      @auto="unpinSeat"
+      @edit-panel="editPickedPanel"
+      @show-suggestion="showPickedSuggestion"
     />
 
     <!-- 弹层 2：面板数值校准 -->
@@ -548,7 +574,7 @@
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
   AlertCircle, AlertTriangle, ArrowRight, BookUser, Check, ChevronDown,
-  ChevronLeft, ChevronRight, ChevronUp, Info, Lock, RefreshCw, Shield, SlidersHorizontal, Sparkles,
+  ChevronLeft, ChevronRight, ChevronUp, Info, Lock, Pin, RefreshCw, Shield, SlidersHorizontal, Sparkles,
 } from '@lucide/vue'
 import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
@@ -558,6 +584,7 @@ import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import PanelEditSheet from '../../components/taishan/PanelEditSheet.vue'
 import ReserveSheet from '../../components/taishan/ReserveSheet.vue'
+import SeatPickSheet from '../../components/taishan/SeatPickSheet.vue'
 import TaishanAvatar from '../../components/taishan/TaishanAvatar.vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { TAISHAN_RULES } from '../../data/taishanGarrison.js'
@@ -572,7 +599,10 @@ import { isOperatorOwned, subProfList, tokens } from '../../utils/operatorFilter
 import { operatorLevelBreakthroughStage } from '../../utils/operatorGrowthRules.js'
 import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
-import { applyPanelOverrides, conditionChips, panelValue, solveGarrison } from '../../utils/taishanPlanner.js'
+import {
+  applyPanelOverrides, canJoinFinal, characterIdOf, conditionChips, getDeficits,
+  lineupCharacterIds, panelValue, primaryStat, solveGarrison,
+} from '../../utils/taishanPlanner.js'
 
 const { isPhone } = useViewportTier()
 const owner = computed(() => auth.isLoggedIn ? auth.userInfo?.id : null)
@@ -585,9 +615,11 @@ const accountError = ref('')
 const storageKey = computed(() => owner.value && accountId.value
   ? 'yh_taishan:v1:' + battleStorageScope(owner.value, accountId.value) : '')
 const rawBox = shallowRef([])
+const characterIdsByCard = shallowRef(new Map())
 const savedProgress = ref(null)
 const battleLineups = shallowRef({})
 const recordedGarrisons = shallowRef({})
+const pinnedGarrisons = shallowRef({})
 const panelOverrides = shallowRef({})
 const boxState = ref('loading')
 const viewState = computed(() => {
@@ -604,18 +636,22 @@ const isFinalBattle = computed(() => clearedStages.value === currentRule.value.s
 const battleKey = computed(() => isFinalBattle.value ? 'final' : String(clearedStages.value + 1))
 const battleName = computed(() => isFinalBattle.value ? '最终战' : `第 ${battleKey.value} 关`)
 const actualGarrison = computed(() => recordedGarrisons.value[currentRule.value.id] ?? {})
+const pins = computed(() => pinnedGarrisons.value[currentRule.value.id] ?? {})
+const pinCount = computed(() => Object.values(pins.value).reduce((count, ids) => count + ids.length, 0))
 const effectiveBox = computed(() => applyPanelOverrides(rawBox.value, panelOverrides.value))
 const agentsById = computed(() => new Map(rawBox.value.map(agent => [agent.id, agent])))
+const pinCharacter = id => characterIdsByCard.value.get(id) ?? id
 const lineupIds = computed(() => battleLineups.value[battleKey.value] ?? [])
 const lineupAgents = computed(() => lineupIds.value.map(id => agentsById.value.get(id)).filter(Boolean))
 const activeLineupIds = computed(() => lineupAgents.value.map(agent => agent.id))
+const lineupCharacters = computed(() => lineupCharacterIds(rawBox.value, activeLineupIds.value))
 const plan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
-  clearedStages: clearedStages.value, actualGarrison: actualGarrison.value,
+  clearedStages: clearedStages.value, actualGarrison: actualGarrison.value, pins: pins.value,
 }))
 const finalPreview = computed(() => {
   const finalIds = battleLineups.value.final
   if (isFinalBattle.value || !finalIds?.some(id => agentsById.value.has(id))) return null
-  return solveGarrison(currentRule.value, effectiveBox.value, finalIds, { includeSuggestions: false })
+  return solveGarrison(currentRule.value, effectiveBox.value, finalIds, { includeSuggestions: false, pins: pins.value })
 })
 const clearedConditions = computed(() => plan.value.stages.filter(stage => !stage.locked)
   .flatMap(stage => stage.conditions.map(condition => ({
@@ -648,9 +684,11 @@ const onlyGaps = ref(false)
 const adviceOpen = ref(true)
 const showAllAdvice = ref(false)
 const lineupSheetOpen = ref(false)
+const pickingSeat = shallowRef(null)
 const panelSheetOpen = ref(false)
 const panelEditAgentId = ref(null)
 const notice = ref('')
+const rosterNotice = ref(false)
 let accountsRead = 0
 let boxRead = 0
 let noticeTimer
@@ -668,6 +706,40 @@ const adviceHeadline = computed(() => {
 })
 const visibleSuggestions = computed(() => showAllAdvice.value ? plan.value.suggestions : plan.value.suggestions.slice(0, 3))
 const renderedStages = computed(() => onlyGaps.value ? plan.value.stages.filter(stage => stage.missing) : plan.value.stages)
+const pickedCondition = computed(() => {
+  const seat = pickingSeat.value
+  return seat && plan.value.stages[seat.stageIdx]?.conditions.find(condition => condition.key === seat.conditionKey)
+})
+const pickedSeat = computed(() => pickedCondition.value?.seats.find(seat => seat.key === pickingSeat.value?.key))
+const seatCandidates = computed(() => {
+  const seat = pickedSeat.value
+  if (!seat) return []
+  const { requirement } = seat
+  const field = requirement.attack ? 'attack' : requirement.hp ? 'hp' : 'level'
+  return effectiveBox.value.flatMap(agent => {
+    if (lineupCharacters.value.has(characterIdOf(agent))) return []
+    const deficits = getDeficits(agent, requirement)
+    if (deficits == null) return []
+    const assigned = plan.value.assignedMap.get(agent.id)
+    const here = assigned?.key === seat.key
+    let where = ''
+    if (here) where = '在这个位置'
+    else if (assigned?.conditionKey === seat.conditionKey) where = '本列另一个位置'
+    else if (assigned) where = `${seatTitle(assigned)} ${assigned.pinned ? '已指定' : '镇守中'}`
+    return [{
+      agent, deficits, here, where, pinned: assigned?.pinned,
+      stat: primaryStat(agent, requirement), final: isFinalBattle.value && canJoinFinal(currentRule.value, agent),
+    }]
+  }).sort((a, b) => Number(b.here) - Number(a.here) || (b.agent[field] ?? -1) - (a.agent[field] ?? -1))
+})
+
+function conditionName({ attr, job, attack, hp }) {
+  return [attr && `属性${attr.join('/')}`, job?.join('/')].filter(Boolean).join('·') ||
+    (attack ? '攻击' : hp ? '生命' : '职业/属性无要求')
+}
+
+const seatTitle = seat => `${seat.stageName} · ${conditionName(seat.requirement)}`
+
 function visibleColumns(stage) {
   return stage.conditions.map((cond, index) => {
     const slot = stage.slots[index]
@@ -717,6 +789,7 @@ function readPreferences(key) {
   savedProgress.value = null
   battleLineups.value = {}
   recordedGarrisons.value = {}
+  pinnedGarrisons.value = {}
   panelOverrides.value = {}
   if (!key) return
   try {
@@ -731,6 +804,9 @@ function readPreferences(key) {
     recordedGarrisons.value = Object.fromEntries(Object.keys(TAISHAN_RULES).map(id => [
       id, readIdLists(saved?.actualGarrison?.[id], condition => /^\d+-\d+$/.test(condition)),
     ]))
+    pinnedGarrisons.value = Object.fromEntries(Object.entries(TAISHAN_RULES).map(([id, rule]) => [
+      id, readIdLists(saved?.pinnedGarrison?.[id], condition => /^\d+-\d+$/.test(condition), rule.perCondition),
+    ]))
     if (saved?.panelOverrides && typeof saved.panelOverrides === 'object' && !Array.isArray(saved.panelOverrides)) {
       panelOverrides.value = saved.panelOverrides
     }
@@ -743,10 +819,10 @@ function uniqueIds(values) {
   return [...new Set(values.filter(id => typeof id === 'string' && id))]
 }
 
-function readIdLists(value, validKey) {
+function readIdLists(value, validKey, limit = Infinity) {
   return Object.fromEntries(Object.entries(value ?? {})
     .filter(([key, ids]) => validKey(key) && Array.isArray(ids))
-    .map(([key, ids]) => [key, uniqueIds(ids)]))
+    .map(([key, ids]) => [key, uniqueIds(ids).slice(0, limit)]))
 }
 
 function savePreferences() {
@@ -756,6 +832,7 @@ function savePreferences() {
       clearedStages: savedProgress.value ?? clearedStages.value,
       battleLineups: battleLineups.value,
       actualGarrison: recordedGarrisons.value,
+      pinnedGarrison: pinnedGarrisons.value,
       panelOverrides: panelOverrides.value,
     }))
   } catch {
@@ -770,6 +847,7 @@ async function loadBox() {
   const read = ++boxRead
   const isCurrent = () => read === boxRead && user === owner.value && id === accountId.value && version === game.value
   rawBox.value = []
+  characterIdsByCard.value = new Map()
   boxState.value = 'loading'
   if (!user || !id) return
   try {
@@ -791,6 +869,7 @@ async function loadBox() {
       panels = await getCurrentOperatorPanels(id, owned.map(([operatorId]) => operatorId)).catch(() => ({}))
     }
     if (!isCurrent()) return
+    characterIdsByCard.value = new Map([...metadata].map(([id, operator]) => [id, operator?.sp_of || operator?.spOf || id]))
     rawBox.value = owned.map(([operatorId, entry]) => {
       const operator = metadata.get(operatorId)
       const stored = normalizeOperatorCombatStats(entry.combat_stats, operator?.oddity_schema)
@@ -812,7 +891,7 @@ async function loadBox() {
       })
       return {
         id: operatorId,
-        characterId: operator?.sp_of || operator?.spOf || operatorId,
+        characterId: pinCharacter(operatorId),
         name: operator?.name || operatorId,
         avatar: operator?.avatar ? avatarUrl(operator.avatar) : resolveOperatorPortrait(operatorId, operator),
         prof: tokens(operator?.prof),
@@ -854,19 +933,27 @@ watch([storageKey, game], ([key], previous) => {
 watch(() => viewState.value === 'ready' && plan.value.isFull, full => {
   if (full) onlyGaps.value = false
 })
+watch([lineupCharacters, currentRule, viewState], () => {
+  const message = removeLineupPins()
+  if (!message) return
+  savePreferences()
+  showNotice(message)
+})
 
 function retry() {
   if (accountError.value) void loadAccounts()
   else void loadBox()
 }
 
-function showNotice(message) {
+function showNotice(message, atRoster = false) {
   clearTimeout(noticeTimer)
+  rosterNotice.value = atRoster
   notice.value = message
   noticeTimer = setTimeout(() => { notice.value = '' }, 3600)
 }
 
 function resetStageView() {
+  pickingSeat.value = null
   activeStageIdx.value = 0
   focusedStageIdx.value = null
   highlightedSeatKey.value = ''
@@ -881,9 +968,11 @@ function selectFirstGap() {
 
 function changeProgress(event) {
   savedProgress.value = Number(event.target.value)
+  const cancelled = removeLineupPins()
   resetStageView()
   selectFirstGap()
   savePreferences()
+  if (cancelled) showNotice(cancelled)
 }
 
 function switchRule(id) {
@@ -935,15 +1024,100 @@ function onClickEmptySeat(seat) {
   }
 }
 
+function filterPins(keep) {
+  return Object.fromEntries(Object.entries(pins.value)
+    .map(([key, ids]) => [key, ids.filter(keep)])
+    .filter(([, ids]) => ids.length))
+}
+
+function setPins(next) {
+  pinnedGarrisons.value = { ...pinnedGarrisons.value, [currentRule.value.id]: next }
+}
+
+function removeLineupPins() {
+  const characters = lineupCharacters.value
+  if (viewState.value !== 'ready' || !characters.size || !pinCount.value) return ''
+  const cancelled = new Set()
+  const next = filterPins(id => {
+    if (!characters.has(pinCharacter(id))) return true
+    cancelled.add(id)
+    return false
+  })
+  if (!cancelled.size) return ''
+  setPins(next)
+  return [...cancelled].map(id => `已取消 ${agentsById.value.get(id)?.name ?? id} 的镇守指定（已选为出战）`).join(' · ')
+}
+
+function pinSeat(agent) {
+  const seat = pickedSeat.value
+  if (!seat || seat.agent?.id === agent.id) return
+  const keep = id => pinCharacter(id) !== characterIdOf(agent)
+  const next = filterPins(keep)
+  const ids = pickedCondition.value.seats.filter(item => item.pinned).map(item => item.agent.id)
+  const replaceId = seat.pinned ? seat.agent.id : null
+  next[seat.conditionKey] = ids.filter(id => id === replaceId || keep(id)).map(id => id === replaceId ? agent.id : id)
+  if (!replaceId) next[seat.conditionKey].push(agent.id)
+  pickingSeat.value = null
+  setPins(next)
+  savePreferences()
+  showNotice(`已指定 ${agent.name} 镇守 ${seatTitle(seat)} · ${planStatus()}`, true)
+}
+
+function unpinSeat() {
+  const seat = pickedSeat.value
+  if (!seat?.pinned) return
+  const next = { ...pins.value, [seat.conditionKey]: pins.value[seat.conditionKey].filter(id => id !== seat.agent.id) }
+  pickingSeat.value = null
+  setPins(next)
+  savePreferences()
+  showNotice(`已将 ${seatTitle(seat)} 的 ${seat.agent.name} 席位交给自动排 · ${planStatus()}`, true)
+}
+
+async function clearPins() {
+  const key = storageKey.value
+  const rule = currentRule.value
+  const confirmed = await dialog.confirm({
+    title: '清除本规则的全部镇守指定？',
+    message: '清除后，所有席位将交给自动排。',
+    confirmText: '清除指定',
+  })
+  if (!confirmed || key !== storageKey.value || rule !== currentRule.value) return
+  setPins({})
+  savePreferences()
+  showNotice(`已清除镇守指定 · ${planStatus()}`, true)
+}
+
+async function editPickedPanel() {
+  const seat = pickedSeat.value
+  if (!seat?.agent) return
+  await closePickerAndFocusSeat(seat)
+  openPanelSheet(seat.agent.id)
+}
+
+async function showPickedSuggestion() {
+  const seat = pickedSeat.value
+  if (!seat) return
+  await closePickerAndFocusSeat(seat)
+  onClickEmptySeat(seat)
+}
+
+async function closePickerAndFocusSeat(seat) {
+  pickingSeat.value = null
+  await nextTick()
+  document.getElementById(`seat-${seat.key}`)?.focus({ preventScroll: true })
+}
+
 function saveLineup(ids) {
   battleLineups.value = { ...battleLineups.value, [battleKey.value]: ids }
+  const cancelled = removeLineupPins()
   savePreferences()
+  return cancelled
 }
 
 function applyLineup(nextIds) {
-  saveLineup([...lineupIds.value.filter(id => !agentsById.value.has(id)), ...nextIds])
+  const cancelled = saveLineup([...lineupIds.value.filter(id => !agentsById.value.has(id)), ...nextIds])
   lineupSheetOpen.value = false
-  showNotice(`已更新${battleName.value}出战名单（${nextIds.length} 人） · ${planStatus()}`)
+  showNotice([`已更新${battleName.value}出战名单（${nextIds.length} 人）`, planStatus(), cancelled].filter(Boolean).join(' · '))
 }
 
 function recordGarrison() {
@@ -1000,9 +1174,9 @@ function resetAllPanelOverrides() {
 
 function toggleLineupAgent(id) {
   const selected = lineupIds.value.includes(id)
-  saveLineup(selected ? lineupIds.value.filter(item => item !== id) : [...lineupIds.value, id])
+  const cancelled = saveLineup(selected ? lineupIds.value.filter(item => item !== id) : [...lineupIds.value, id])
   const agent = rawBox.value.find(item => item.id === id)
-  showNotice(`已将 ${agent.name} ${selected ? '移出' : '加入'}${battleName.value}出战名单 · ${planStatus()}`)
+  showNotice([`已将 ${agent.name} ${selected ? '移出' : '加入'}${battleName.value}出战名单`, planStatus(), cancelled].filter(Boolean).join(' · '))
 }
 </script>
 
