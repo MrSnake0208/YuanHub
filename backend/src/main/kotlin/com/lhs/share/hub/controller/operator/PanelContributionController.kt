@@ -46,8 +46,8 @@ class PanelContributionController(
 
     @AccessLimit(times = 5, second = 60)
     @PostMapping("/submissions", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
-    fun submit(@RequestPart("submission") request: ContributionSubmit, @RequestPart("images") images: List<MultipartFile>) =
-        success(contributions.submit(auth.requireUserId(), request, images))
+    fun submit(@RequestPart("submission") request: ContributionSubmit, @RequestPart("images", required = false) images: List<MultipartFile>?) =
+        success(contributions.submit(auth.requireUserId(), request, images.orEmpty()))
 
     @GetMapping("/submissions/{id}/images/{index}")
     fun image(@PathVariable id: String, @PathVariable index: Int): ResponseEntity<*> {

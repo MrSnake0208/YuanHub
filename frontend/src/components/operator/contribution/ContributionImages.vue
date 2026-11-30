@@ -20,7 +20,7 @@
 <script setup>
 import { onScopeDispose, ref, watch } from 'vue'
 import { getContributionImage } from '@/api/operatorContribution.js'
-import { CONTRIBUTION_IMAGE_GROUPS } from './model.js'
+import { CONTRIBUTION_IMAGE_GROUPS, contributionImageKind } from './model.js'
 
 const props = defineProps({ receipt: { type: Object, required: true }, mark: Object, markable: Boolean })
 const emit = defineEmits(['zoom', 'mark'])
@@ -29,7 +29,7 @@ const error = ref(false)
 let generation = 0
 
 function kindLabel(index) {
-  const kind = props.receipt.image_kinds?.[index] ?? 'panel'
+  const kind = contributionImageKind(props.receipt.image_kinds?.[index])
   const label = CONTRIBUTION_IMAGE_GROUPS.find(group => group.kind === kind)?.label ?? CONTRIBUTION_IMAGE_GROUPS[0].label
   return props.receipt.image_reused?.[index] ? `${label} · 沿用` : label
 }

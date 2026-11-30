@@ -1,87 +1,43 @@
 <template>
   <main id="main-content" class="pcx-page">
-    <div v-if="overview?.can_manage" class="pcx-admin-toolbar">
-      <button type="button" class="pcx-btn is-secondary is-sm" :aria-pressed="staff" :disabled="uploading" @click="toggleStaff">{{ staff ? '返回玩家视图' : '站务视图' }}</button>
-      <template v-if="staff">
-        <button type="button" class="pcx-btn is-secondary is-sm" :aria-pressed="staffPanel === ''" @click="staffPanel = ''">整理进度</button>
-        <button type="button" class="pcx-btn is-secondary is-sm" :aria-pressed="staffPanel === 'reviews'" @click="openReviews">待核对</button>
-        <button type="button" class="pcx-btn is-secondary is-sm" :aria-pressed="staffPanel === 'config'" @click="staffPanel = 'config'">征集名单</button>
-      </template>
-    </div>
-    <p v-if="view !== 'overview' && windowState.phase !== 'unconfigured'" class="pcx-window pcx-compact-window">
-      <span v-if="windowState.phase === 'ended'" class="pcx-badge">收集已结束</span>
-      <template v-else>
-        <span v-if="open" class="pcx-badge">剩 {{ windowState.daysLeft }} 天</span>
-        <span v-else>{{ contributionDateTime(windowState.startsAt) }}开始 · </span>
-        收集到 {{ contributionLastDay }}
-      </template>
-    </p>
-    <div class="pcx-shell" :data-view="view">
-      <section class="pcx-side" aria-labelledby="pcx-overview-title">
-        <header class="pcx-ov-head">
-          <router-link class="pcx-back touch-target" :to="rosterRoute"><ChevronLeft :size="16" aria-hidden="true" />我的密探</router-link>
-          <h1 id="pcx-overview-title">面板共建</h1>
-          <p v-if="windowState.phase === 'ended'" class="pcx-window"><span class="pcx-badge">收集已结束</span></p>
-          <p v-else-if="open" class="pcx-window">
-            <span class="pcx-badge">剩 {{ windowState.daysLeft }} 天</span>
-            收集到 {{ contributionLastDay }}
-          </p>
-          <p v-else-if="windowState.phase === 'upcoming'" class="pcx-window">{{ contributionDateTime(windowState.startsAt) }}开始 · 收集到 {{ contributionLastDay }}</p>
-          <p v-if="open || windowState.phase === 'upcoming'" class="pcx-ov-lead">用你的截图，帮忙把这几位密探的数值逐项核对一遍，核对通过就计入进度。</p>
-        </header>
-
-        <div v-if="error" class="pcx-card pcx-error" role="alert">
-          <p><strong>共建进度没读到。</strong>这不代表没有缺口，已选的图还在。</p>
-          <button type="button" class="pcx-btn is-secondary" @click="$emit('refresh')"><RefreshCw :size="14" aria-hidden="true" />重试</button>
+    <div class="pcx-shell" :data-mobile-view="mobileView" :class="{ 'has-mobile-bar': canSubmit }" :inert="showSheet || !!history || !!zoom">
+      <header class="pcx-top-head">
+        <div class="pcx-head-left">
+          <router-link class="pcx-back touch-target" :to="rosterRoute"><ChevronLeft :size="15" aria-hidden="true" />我的密探</router-link>
+          <div class="pcx-title-row">
+            <h1 class="pcx-page-title">面板共建</h1>
+            <span v-if="open" class="pcx-badge">剩 {{ windowState.daysLeft }} 天</span>
+            <span v-else-if="windowState.phase === 'ended'" class="pcx-badge">收集已结束</span>
+            <span v-else-if="windowState.phase === 'unconfigured' && overview" class="pcx-deadline">征集尚未配置</span>
+            <span v-if="open || windowState.phase === 'upcoming'" class="pcx-deadline">
+              <template v-if="!open">{{ contributionDateTime(windowState.startsAt) }}开始 · </template>收集到 {{ contributionLastDay }}
+            </span>
+          </div>
         </div>
-        <div v-else-if="!overview" class="skeleton-panel" aria-busy="true">
-          <span class="sr-only skeleton-status" role="status">正在读取共建进度</span>
-          <span class="skeleton-fill skeleton-title"></span>
-          <span v-for="n in 4" :key="n" class="skeleton-fill pcx-skel-row"></span>
+        <div class="pcx-head-tools">
+          <button v-if="overview && !staffPanel" type="button" class="pcx-btn is-secondary is-sm pcx-receipts-toggle touch-target"
+            :aria-expanded="receiptsOpen" aria-controls="pcx-mine-strip" :disabled="uploading" @click="receiptsOpen = !receiptsOpen">
+            我的投稿 <span class="pcx-count-pill">{{ receiptTotal }}</span>
+            <span class="pcx-status is-pending">{{ pendingTotal }} 待核对</span>
+          </button>
+          <div v-if="overview?.can_manage" class="pcx-staff-controls">
+            <div v-if="staff" class="pcx-staff-tabs" role="group" aria-label="站务视图面板">
+              <button type="button" class="pcx-seg-btn" :aria-pressed="staffPanel === ''" @click="staffPanel = ''">整理进度</button>
+              <button type="button" class="pcx-seg-btn" :aria-pressed="staffPanel === 'reviews'" @click="openReviews">待核对</button>
+              <button type="button" class="pcx-seg-btn" :aria-pressed="staffPanel === 'config'" @click="staffPanel = 'config'">征集名单</button>
+            </div>
+            <button type="button" class="pcx-btn is-secondary is-sm touch-target" :aria-pressed="staff" :disabled="uploading" @click="toggleStaff">
+              {{ staff ? '返回玩家视图' : '站务视图' }}
+            </button>
+          </div>
         </div>
-        <template v-else>
-          <section class="pcx-ov-block" aria-labelledby="pcx-mine-title">
-            <h2 id="pcx-mine-title">我的投稿</h2>
-            <ul v-if="receipts.length" class="pcx-op-list">
-              <li v-for="row in receipts" :key="row.id">
-                <button type="button" class="pcx-op-row" :class="{ 'is-active': historyId === row.id }" :disabled="uploading" @click="openReceipt(row)">
-                  <OperatorAvatar v-if="operatorFor(row)" class="pcx-av-36" :avatar="operatorFor(row).avatar || ''" :name="row.operator_name" :rarity="operatorFor(row).rarity ?? 3" />
-                  <span class="pcx-op-main">
-                    <strong>{{ row.operator_name }} · {{ targetLabel(row.target_id) }}</strong>
-                    <small class="pcx-muted">{{ contributionDateTime(row.created_at) }} · {{ row.image_count }} 张</small>
-                  </span>
-                  <span class="pcx-status" :class="'is-' + row.status">{{ RECEIPT_LABEL[row.status] }}</span>
-                </button>
-              </li>
-            </ul>
-            <p v-else class="pcx-muted pcx-empty-line">还没有投稿。</p>
-            <p v-if="historyError" class="pcx-inline-note is-danger" role="alert">{{ historyError }}</p>
-            <button v-if="hasMore" type="button" class="pcx-text-btn" :disabled="historyBusy" @click="$emit('more-history')">{{ historyBusy ? '读取中…' : '更多投稿' }}</button>
-          </section>
+      </header>
 
-          <section class="pcx-ov-block" aria-labelledby="pcx-ops-title">
-            <h2 id="pcx-ops-title">本轮 {{ operators.length }} 位</h2>
-            <p v-if="!operators.length" class="pcx-muted pcx-empty-line">{{ windowState.phase === 'unconfigured' ? '征集名单还没发布。' : '本轮还没有开放的项目。' }}</p>
-            <ul v-else class="pcx-op-list">
-              <li v-for="op in operators" :key="keyOf(op)">
-                <button type="button" class="pcx-op-row" :class="{ 'is-active': op === active && view === 'op' }"
-                  :aria-current="op === active && view === 'op' ? 'true' : undefined" :disabled="uploading" @click="openOperator(op)">
-                  <OperatorAvatar class="pcx-av-40" :avatar="op.avatar || ''" :name="op.name" :rarity="op.rarity ?? 3" />
-                  <span class="pcx-op-main">
-                    <strong>{{ op.name }} <small v-if="multipleGames" class="pcx-muted">{{ op.game }}</small></strong>
-                    <span class="pcx-op-meter" aria-hidden="true"><i :style="{ width: op.done * 100 / op.items.length + '%' }"></i></span>
-                    <small class="pcx-muted">已确认 {{ op.done }}/{{ op.items.length }} 项</small>
-                  </span>
-                  <span v-if="op.done === op.items.length" class="pcx-status is-accepted">已收齐</span>
-                  <span v-else-if="open && op.now.length" class="pcx-can">你能补 {{ op.now.length }} 项</span>
-                  <span v-else-if="open && !op.record && recordsStatus === 'ready'" class="pcx-muted pcx-op-tail">未记录</span>
-                  <ChevronRight v-else :size="16" class="pcx-op-chev" aria-hidden="true" />
-                </button>
-              </li>
-            </ul>
-          </section>
-        </template>
-      </section>
+      <p v-if="reshootReceipt" class="pcx-reshoot-line">
+        <AlertCircle :size="15" aria-hidden="true" />
+        <span><strong>{{ reshootReceipt.operator_name }} · {{ targetLabel(reshootReceipt.target_id) }}</strong> 需要补拍</span>
+        <button type="button" class="pcx-text-btn is-inline touch-target" :disabled="uploading" @click="openReceipt(reshootReceipt)">看原因</button>
+      </p>
 
       <section v-if="staff && staffPanel === 'config'" class="pcx-main">
         <ContributionConfig :key="overview.revision" :overview="overview" :catalog="catalog" @saved="$emit('refresh')" />
@@ -107,58 +63,121 @@
         </div>
       </section>
 
-      <section v-else-if="history" class="pcx-main pcx-history" aria-label="我的投稿详情">
-        <button type="button" class="pcx-back touch-target" @click="backToOverview"><ChevronLeft :size="16" aria-hidden="true" />共建总览</button>
-        <ContributionReceipt :receipt="history" :status="history.status" :operator="operatorFor(history)" @zoom="zoom = $event" />
-        <button v-if="operatorFor(history)?.items.some(item => item.id === receiptTarget(history))" type="button" class="pcx-btn is-secondary" @click="openOperator(operatorFor(history), receiptTarget(history))">查看这一项</button>
-      </section>
-
-      <section v-else-if="active && selected" class="pcx-main" aria-labelledby="pcx-op-title">
-        <header class="pcx-gap-head">
-          <button type="button" class="pcx-back touch-target pcx-back-ov" :disabled="uploading" @click="backToOverview"><ChevronLeft :size="16" aria-hidden="true" />共建总览</button>
-          <div class="pcx-gap-id">
-            <OperatorAvatar class="pcx-av-52" :avatar="active.avatar || ''" :name="active.name" :rarity="active.rarity ?? 3" />
-            <div>
-              <h2 id="pcx-op-title">{{ active.name }}</h2>
-              <p class="pcx-muted">{{ active.game }}<template v-if="active.prof.length"> · {{ active.prof.join(' · ') }}</template></p>
-            </div>
-          </div>
-          <p class="pcx-gap-count" :class="{ 'is-full': active.done === active.items.length }">
-            <span :key="active.done" class="pcx-gap-num">{{ active.done }}<small>/{{ active.items.length }}</small></span>
-            <span class="pcx-gap-num-label">已确认</span>
-          </p>
-        </header>
-
+      <template v-else>
         <div v-if="error" class="pcx-card pcx-error" role="alert">
-          <p><strong>共建进度没读到。</strong>这不代表没有缺口，已选的图还在。</p>
+          <p><strong>共建进度没读到。</strong>已选的图还在。</p>
           <button type="button" class="pcx-btn is-secondary" @click="$emit('refresh')"><RefreshCw :size="14" aria-hidden="true" />重试</button>
         </div>
-        <div v-else class="pcx-op-body">
-          <section v-if="open" class="pcx-card pcx-fitcard" aria-label="你能补">
-            <template v-if="active.record">
-              <div v-if="nowItems.length" class="pcx-fitcard-row">
-                <span class="pcx-fitcard-tag is-now">现在能补</span>
-                <span class="pcx-fitcard-items">
-                  <button v-for="item in nowItems" :key="item.id" type="button" class="pcx-pill is-now" :aria-pressed="item.id === selected.id" :disabled="uploading" @click="select(item, true)">{{ item.label }}</button>
-                </span>
-              </div>
-              <p v-else class="pcx-muted pcx-fitcard-none">按现有记录，暂时没有可以补的项。</p>
-              <div v-if="laterSegments.length" class="pcx-fitcard-row">
-                <span class="pcx-fitcard-tag">升级时顺路</span>
-                <span class="pcx-fitcard-items">
-                  <button v-for="segment in laterSegments" :key="segment.from" type="button" class="pcx-pill" :disabled="uploading" @click="select(segment.items[0], true)">{{ segmentLabel(segment) }}</button>
-                </span>
-              </div>
+        <div v-else-if="!overview" class="skeleton-panel" aria-busy="true">
+          <span class="sr-only skeleton-status" role="status">正在读取共建进度</span>
+          <span class="skeleton-fill skeleton-title"></span>
+          <span v-for="n in 4" :key="n" class="skeleton-fill pcx-skel-row"></span>
+        </div>
+        <template v-if="overview">
+          <section id="pcx-mine-strip" class="pcx-submissions-strip" :class="{ 'is-open': receiptsOpen }" aria-labelledby="pcx-mine-title">
+            <div class="pcx-strip-head">
+              <h2 id="pcx-mine-title">我的投稿 <span class="pcx-count-pill">{{ receiptTotal }}</span></h2>
+              <button v-if="!isPhone && receiptTotal > 3" type="button" class="pcx-text-btn touch-target" :disabled="uploading"
+                @click="showAllReceipts = !showAllReceipts">{{ showAllReceipts ? '收起' : '查看全部 ' + receiptTotal + ' 条' }}</button>
+            </div>
+            <ul v-if="visibleReceipts.length" class="pcx-receipt-row">
+              <li v-for="row in visibleReceipts" :key="row.id">
+                <button type="button" class="pcx-receipt-chip" :disabled="uploading" @click="openReceipt(row)">
+                  <OperatorAvatar v-if="operatorFor(row)" class="pcx-av-32" :avatar="operatorFor(row).avatar || ''" :name="row.operator_name" :rarity="operatorFor(row).rarity ?? 3" />
+                  <span class="pcx-receipt-text">
+                    <strong>{{ row.operator_name }} · {{ targetLabel(row.target_id) }}</strong>
+                    <small>{{ contributionDateTime(row.created_at) }} · {{ row.image_count }} 张</small>
+                  </span>
+                  <span class="pcx-status" :class="'is-' + row.status">{{ RECEIPT_LABEL[row.status] }}</span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="pcx-muted pcx-empty-inline">还没有投稿记录。</p>
+            <template v-if="isPhone || showAllReceipts">
+              <p v-if="historyError" class="pcx-inline-note is-danger" role="alert">{{ historyError }}</p>
+              <button v-if="hasMore" type="button" class="pcx-text-btn touch-target pcx-more-history" :disabled="historyBusy || uploading" @click="$emit('more-history')">
+                {{ historyBusy ? '读取中…' : historyError ? '重试' : '更多投稿' }}
+              </button>
             </template>
-            <p v-else-if="recordsStatus === 'loading'" class="pcx-fitcard-who" role="status">正在读取你的养成记录…</p>
-            <p v-else-if="recordsStatus === 'error'" class="pcx-fitcard-who">养成记录没读到，仍可查看每一项需要的状态。</p>
-            <p v-else class="pcx-fitcard-who">你还没在「我的密探」记录{{ active.name }}的养成。</p>
           </section>
 
-          <div ref="detail" class="pcx-detail">
+          <section class="pcx-roster-strip" aria-labelledby="pcx-ops-title">
+            <div class="pcx-strip-head">
+              <h2 id="pcx-ops-title">本轮 {{ operators.length }} 位</h2>
+              <span v-if="open && operators.length" class="pcx-roster-summary">你有 <strong>{{ totalContributable }}</strong> 位现在就能补</span>
+            </div>
+            <p v-if="!operators.length" class="pcx-muted pcx-empty-inline">{{ windowState.phase === 'unconfigured' ? '征集名单还没发布。' : '本轮还没有开放的项目。' }}</p>
+            <ul v-else class="pcx-roster-grid">
+              <li v-for="op in operators" :key="keyOf(op)">
+                <button type="button" class="pcx-op-tile" :class="{ 'is-active': op === active }"
+                  :aria-current="op === active ? 'true' : undefined" :disabled="uploading" @click="openOperator(op)">
+                  <OperatorAvatar class="pcx-av-36" :avatar="op.avatar || ''" :name="op.name" :rarity="op.rarity ?? 3" />
+                  <span class="pcx-op-tile-body">
+                    <span class="pcx-op-tile-top">
+                      <strong class="pcx-op-name">{{ op.name }}<small v-if="multipleGames"> · {{ op.game }}</small></strong>
+                      <span v-if="op.done === op.items.length" class="pcx-status is-accepted">已收齐</span>
+                      <span v-else-if="open && op.now.length" class="pcx-can-pill">你能补 {{ op.now.length }} 项</span>
+                      <span v-else-if="open && !op.record && recordsStatus === 'ready'" class="pcx-muted pcx-op-tail">未记录</span>
+                    </span>
+                    <span class="pcx-op-tile-meter">
+                      <span class="pcx-meter-track" aria-hidden="true"><i :style="{ width: op.done * 100 / op.items.length + '%' }"></i></span>
+                      <small class="pcx-op-frac" :aria-label="'已确认 ' + op.done + ' / ' + op.items.length">{{ op.done }}/{{ op.items.length }}</small>
+                    </span>
+                  </span>
+                  <ChevronRight :size="15" class="pcx-mobile-chev" aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <section v-if="active && selected" class="pcx-workspace" aria-labelledby="pcx-op-title">
+            <div class="pcx-mobile-op-nav">
+              <button type="button" class="pcx-back touch-target" :disabled="uploading" @click="backToOverview">
+                <ChevronLeft :size="16" aria-hidden="true" />返回 {{ operators.length }} 位总览
+              </button>
+              <span v-if="open" class="pcx-mobile-deadline">剩 {{ windowState.daysLeft }} 天 · 到 {{ contributionLastDay }}</span>
+              <span v-else-if="windowState.phase === 'upcoming'" class="pcx-mobile-deadline">{{ contributionDateTime(windowState.startsAt) }}开始</span>
+              <span v-else-if="windowState.phase === 'ended'" class="pcx-mobile-deadline">收集已结束</span>
+              <span v-else class="pcx-mobile-deadline">征集尚未配置</span>
+            </div>
+            <header class="pcx-op-banner">
+              <div class="pcx-op-identity">
+                <OperatorAvatar class="pcx-av-48" :avatar="active.avatar || ''" :name="active.name" :rarity="active.rarity ?? 3" />
+                <div class="pcx-op-title-block">
+                  <div class="pcx-op-name-line">
+                    <h2 id="pcx-op-title">{{ active.name }}</h2>
+                    <span class="pcx-op-meta">{{ active.game }}<template v-if="active.prof.length"> · {{ active.prof.join(' · ') }}</template></span>
+                  </div>
+                  <div v-if="open" class="pcx-fit-strip">
+                    <template v-if="active.record">
+                      <template v-if="nowItems.length">
+                        <span class="pcx-fit-label is-now">现在能补</span>
+                        <button v-for="item in nowItems" :key="item.id" type="button" class="pcx-pill is-now touch-target"
+                          :aria-pressed="item.id === selected.id" :disabled="uploading" @click="select(item, true)">{{ item.label }}</button>
+                      </template>
+                      <span v-else class="pcx-fit-empty">按现有记录，暂时没有可以直接补的项</span>
+                      <template v-if="laterSegments.length">
+                        <span class="pcx-fit-divider" aria-hidden="true">·</span>
+                        <span class="pcx-fit-label">升级顺路</span>
+                        <button v-for="segment in laterSegments" :key="segment.from" type="button" class="pcx-pill touch-target"
+                          :disabled="uploading" @click="select(segment.items[0], true)">{{ segmentLabel(segment) }}</button>
+                      </template>
+                    </template>
+                    <span v-else-if="recordsStatus === 'loading'" class="pcx-fit-empty" role="status">正在读取你的养成记录…</span>
+                    <span v-else-if="recordsStatus === 'error'" class="pcx-fit-empty">养成记录没读到，仍可按状态补图</span>
+                    <span v-else class="pcx-fit-empty">还没在「我的密探」记录{{ active.name }}的养成，仍可按状态补图</span>
+                  </div>
+                </div>
+              </div>
+              <div class="pcx-op-progress" :class="{ 'is-full': active.done === active.items.length }">
+                <span class="pcx-progress-num">{{ active.done }}<small>/{{ active.items.length }}</small></span>
+                <span class="pcx-progress-label">已确认</span>
+              </div>
+            </header>
+
             <div v-if="staff" class="pcx-admin-bar">
-              <span class="pcx-admin-tag">站务</span>
-              <span>{{ selected.label }}</span>
+              <span class="pcx-admin-tag">站务整理</span>
+              <strong>{{ selected.label }}</strong>
               <button v-if="!isFilled(selected.state)" type="button" class="pcx-btn is-secondary is-sm" :disabled="organizing" @click="organize([selected.id], true)">标为站务整理</button>
               <button v-else-if="selected.state === 'staff'" type="button" class="pcx-btn is-secondary is-sm" :disabled="organizing" @click="organize([selected.id], false)">撤回整理</button>
               <button v-if="unconfirmed.length" type="button" class="pcx-btn is-secondary is-sm" :disabled="organizing" @click="organize(unconfirmed, true)">「{{ selectedGroup.label }}」剩余 {{ unconfirmed.length }} 项标为整理</button>
@@ -166,71 +185,132 @@
               <p v-if="organizeError" class="pcx-inline-note is-danger" role="alert">{{ organizeError }}</p>
             </div>
 
-            <ContributionReceipt v-if="!staff && selected.receipt" :receipt="selected.receipt" :status="selected.status" :item="selected" :group="selectedGroup" :operator="active" @zoom="zoom = $event" />
-            <section v-if="isFilled(selected.state) && (staff || !selected.receipt)" class="pcx-card pcx-done-card">
-              <p class="pcx-eyebrow">已确认</p>
-              <h3>{{ selected.label }}</h3>
-              <p class="pcx-muted">{{ selected.state === 'staff' ? '站务整理' : '玩家实拍' }} · {{ contributionDate(selected.progress.at) }}确认</p>
-            </section>
-            <section v-else-if="!isFilled(selected.state) && (staff || !selected.receipt || selected.status === 'reshoot')" class="pcx-card pcx-gap-card">
-              <p class="pcx-eyebrow" :class="{ 'is-now': open && selectedFit === 'now' }">{{ open && selectedFit === 'now' ? '你现在能拍' : '还缺这一项' }}</p>
-              <h3>{{ selected.label }}</h3>
-              <p v-if="!open" class="pcx-muted">{{ windowState.phase === 'ended' ? '征集已结束。此前提交的图仍会核对。' : '征集开始后可以提交截图。' }}</p>
-              <template v-else>
-                <div class="pcx-fit">
-                  <p><span class="pcx-muted">需要的状态：</span><strong>{{ requirementOf(selected) }}</strong></p>
-                  <p v-if="selectedFit === 'now'" class="pcx-fit-own is-now">按你的记录，正好能拍。</p>
-                  <p v-else-if="selectedFit === 'later'" class="pcx-fit-own">你还没到这一步。到了就能拍，升级时别一口气跳过去。</p>
-                  <p v-else-if="selectedFit === 'past'" class="pcx-fit-own is-past">
-                    按记录已过这一步。
-                    <button v-if="nowItems.length" type="button" class="pcx-text-btn is-inline" :disabled="uploading" @click="select(nowItems[0], true)">看你现在能补的</button>
-                  </p>
+            <div class="pcx-workbench-grid">
+              <template v-for="column in workbenchColumns" :key="column">
+                <div v-if="column === 'groups'" class="pcx-col-groups">
+                  <GroupGrid v-for="group in active.groups" :key="group.key" :group="group" :open="openGroups.includes(group.key)"
+                    :selected-id="selected.id" :now-ids="nowIds" :disabled="uploading" @toggle="toggleGroup(group.key)" @select="select($event)" />
                 </div>
-                <ol class="pcx-steps"><li v-for="step in stepsOf(selected, active.name)" :key="step">{{ step }}</li></ol>
-                <ShotGuide v-if="staff" v-bind="shotPropsOf(selected)" />
+                <div v-else :ref="setDetail" class="pcx-col-detail">
+                  <section class="pcx-card pcx-detail-card">
+                    <header class="pcx-target-head">
+                      <div class="pcx-target-title-wrap">
+                        <span class="pcx-eyebrow" :class="eyebrowClass">{{ eyebrowText }}</span>
+                        <h3>{{ selected.label }}</h3>
+                      </div>
+                      <span v-if="open && !isFilled(selected.state) && (staff || selected.state !== 'pending') && selectedFit !== 'unknown'" class="pcx-fit-badge" :class="'is-' + selectedFit">
+                        <CheckCircle2 v-if="selectedFit === 'now'" :size="14" aria-hidden="true" />{{ fitText[selectedFit] }}
+                      </span>
+                    </header>
+
+                    <div v-if="isFilled(selected.state) || selectedPending" class="pcx-done-box" :class="{ 'is-pending': selectedPending }">
+                      <Clock v-if="selectedPending" :size="18" aria-hidden="true" />
+                      <CheckCircle2 v-else :size="18" class="pcx-ready-icon" aria-hidden="true" />
+                      <div>
+                        <strong>{{ confirmedText }}</strong>
+                        <p v-if="selectedPending" class="pcx-muted">{{ selected.state === 'staff' ? '站务已整理，核对后用于复核，进度只计一次。' : '核对通过后会计入进度。' }}</p>
+                        <p v-else-if="selected.progress" class="pcx-muted">{{ contributionDate(selected.progress.at) }}确认</p>
+                        <button v-if="!staff && selected.receipt" type="button" class="pcx-text-btn touch-target" :disabled="uploading" @click="openReceipt(selected.receipt)">查看投稿</button>
+                      </div>
+                    </div>
+                    <template v-else>
+                      <p v-if="!open" class="pcx-muted">
+                        {{ windowState.phase === 'ended' ? '征集已结束。此前提交的图仍会核对。' : '征集开始后可以提交截图。' }}
+                      </p>
+                      <template v-else>
+                        <div v-if="distinctRequirement || selectedFit === 'later' || (selectedFit === 'past' && nowItems.length)" class="pcx-req-bar">
+                          <p v-if="distinctRequirement" class="pcx-req-line"><span class="pcx-muted">需要的状态：</span><strong>{{ distinctRequirement }}</strong></p>
+                          <p v-if="selectedFit === 'past' && nowItems.length" class="pcx-req-hint">
+                            <button type="button" class="pcx-text-btn is-inline" :disabled="uploading" @click="select(nowItems[0], true)">看你现在能补的「{{ nowItems[0].label }}」</button>
+                          </p>
+                          <p v-else-if="selectedFit === 'later'" class="pcx-req-hint pcx-muted">升级到这一步时顺手截图即可，别一口气跳过。</p>
+                        </div>
+                        <details v-if="canSubmit || staff" :key="selected.id" class="pcx-steps-disclosure">
+                          <summary>怎么拍（{{ steps.length }} 步）<ChevronDown :size="15" class="pcx-steps-chev" aria-hidden="true" /></summary>
+                          <ol class="pcx-steps"><li v-for="step in steps" :key="step">{{ step }}</li></ol>
+                        </details>
+                        <ShotGuide v-if="staff" v-bind="shotPropsOf(selected)" />
+                      </template>
+                      <p v-if="!staff && selected.status === 'reshoot'" class="pcx-inline-note is-danger">
+                        <AlertCircle :size="15" aria-hidden="true" />
+                        <span><strong>上次投稿需补拍</strong> · {{ selected.receipt.reason }}
+                          <button type="button" class="pcx-text-btn is-inline" :disabled="uploading" @click="openReceipt(selected.receipt)">看原因</button>
+                        </span>
+                      </p>
+                      <div v-if="canSubmit && !isPhone" class="pcx-desktop-submit">
+                        <SubmitPanel :key="draftKey" v-bind="submitProps" :disabled="!!history || !!zoom"
+                          @pick="pick" @reuse="reuse" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" />
+                      </div>
+                      <div v-if="canSubmit && isPhone" class="pcx-mobile-draft-summary">
+                        <span>拍图前确认<strong>主辅星全空</strong><template v-if="draft?.failed"> · 上次上传失败</template><template v-else-if="draft?.images.length"> · 已备好 {{ draft.images.length }} 张图</template></span>
+                        <button type="button" class="pcx-text-btn touch-target" :disabled="uploading" @click="sheetOpen = true">查看示意图与上传</button>
+                      </div>
+                    </template>
+                  </section>
+                </div>
               </template>
-            </section>
+            </div>
 
-            <section v-if="!isPhone && canSubmit" class="pcx-card" aria-label="提交截图">
-              <h3 class="pcx-card-title">{{ submitLabel }}</h3>
-              <SubmitPanel :key="draftKey" v-bind="submitProps" @pick="pick" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" />
-            </section>
-            <p v-if="isPhone && canSubmit && draft?.images.length" class="pcx-card pcx-draft-line"><ImageIcon :size="15" aria-hidden="true" />已选 {{ draft.images.length }} 张图，还没提交{{ draft.failed ? '（上次上传失败）' : '' }}</p>
-          </div>
-
-          <div class="pcx-groups">
-            <GroupGrid v-for="group in active.groups" :key="group.key" :group="group" :open="openGroups.includes(group.key)"
-              :selected-id="selected.id" :now-ids="nowIds" :disabled="uploading" @toggle="toggleGroup(group.key)" @select="select($event)" />
-          </div>
-        </div>
-
-        <div v-if="isPhone && canSubmit" class="pcx-mobile-bar">
-          <button type="button" class="pcx-btn is-primary" :disabled="uploading" @click="sheetOpen = true">{{ draft?.images.length ? `继续提交（已选 ${draft.images.length} 张）` : submitLabel }}</button>
-        </div>
-      </section>
+            <div v-if="isPhone && canSubmit" class="pcx-mobile-bar">
+              <div class="pcx-mobile-bar-info">
+                <strong>{{ active.name }} · {{ selected.label }}</strong>
+                <span class="pcx-muted">{{ mobileBarText }}</span>
+              </div>
+              <button type="button" class="pcx-btn is-primary pcx-mobile-cta" :disabled="uploading" @click="sheetOpen = true">
+                {{ draft?.images.length ? '继续提交（' + draft.images.length + ' 张）' : submitLabel }}
+              </button>
+            </div>
+          </section>
+        </template>
+      </template>
     </div>
 
     <Teleport to="body">
-      <div v-if="showSheet" class="pcx-mask" :style="sheetViewport" v-on="sheetBackdrop">
+      <div v-if="showSheet" class="pcx-mask" :style="sheetViewport" :inert="!!zoom" v-on="sheetBackdrop">
         <section ref="sheetPanel" class="pcx-sheet" :class="{ 'is-short': shortSheet }" role="dialog" aria-modal="true" aria-labelledby="pcx-sheet-title" tabindex="-1" @focusin="revealSheetControl">
-          <header>
-            <h2 id="pcx-sheet-title">{{ submitLabel }}</h2>
+          <div class="pcx-sheet-handle" aria-hidden="true"><i></i></div>
+          <header class="pcx-sheet-head">
+            <div>
+              <h2 id="pcx-sheet-title">{{ active.name }} · {{ selected.label }}</h2>
+              <p v-if="distinctRequirement" class="pcx-muted pcx-sheet-sub">{{ distinctRequirement }}</p>
+            </div>
             <button type="button" class="pcx-icon-btn touch-target" aria-label="收起，已选的图会保留" :disabled="uploading" @click="closeSheet"><X :size="20" aria-hidden="true" /></button>
           </header>
           <div ref="sheetBody" class="pcx-sheet-body">
-            <SubmitPanel :key="draftKey" v-bind="submitProps" in-sheet :disabled="!canSubmit" @pick="pick" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
+            <SubmitPanel :key="draftKey" v-bind="submitProps" in-sheet :disabled="!canSubmit || !!zoom"
+              @pick="pick" @reuse="reuse" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
           </div>
         </section>
       </div>
+
+      <div v-if="history" class="pcx-mask is-center" :inert="!!zoom" v-on="historyBackdrop">
+        <section ref="historyPanel" class="pcx-modal" role="dialog" aria-modal="true" aria-labelledby="pcx-history-title" tabindex="-1">
+          <header class="pcx-modal-head">
+            <div class="pcx-modal-title-wrap">
+              <span class="pcx-status" :class="'is-' + history.status">{{ RECEIPT_LABEL[history.status] }}</span>
+              <h2 id="pcx-history-title">{{ history.operator_name }} · {{ targetLabel(history.target_id) }}</h2>
+            </div>
+            <button type="button" class="pcx-icon-btn touch-target" aria-label="关闭投稿详情" @click="closeHistory"><X :size="20" aria-hidden="true" /></button>
+          </header>
+          <ContributionReceipt :receipt="history" :status="history.status" :operator="operatorFor(history)" @zoom="zoom = $event" />
+          <footer class="pcx-modal-foot">
+            <button type="button" class="pcx-btn is-secondary is-sm" @click="closeHistory">关闭</button>
+            <button v-if="operatorFor(history)?.items.some(item => item.id === receiptTarget(history))" type="button"
+              class="pcx-btn is-primary is-sm" @click="openOperator(operatorFor(history), receiptTarget(history))">查看这一项</button>
+          </footer>
+        </section>
+      </div>
+
       <div v-if="zoom" ref="zoomPanel" class="pcx-zoom" role="dialog" aria-modal="true" aria-label="放大查看截图" tabindex="-1" v-on="zoomBackdrop">
         <button type="button" class="pcx-zoom-close touch-target" aria-label="关闭放大" @click="closeZoom"><X :size="22" aria-hidden="true" /></button>
         <div class="pcx-zoom-scroll" tabindex="0" aria-label="滚动查看大图">
-          <div class="pcx-shot pcx-zoom-image">
+          <ShotGuide v-if="zoom.guide" v-bind="zoom.guide" class="pcx-zoom-guide" />
+          <div v-else class="pcx-zoom-image">
             <img :src="zoom.url" alt="投稿截图原图" />
             <i v-if="zoom.mark" class="pcx-image-mark" :style="{ left: zoom.mark.x * 100 + '%', top: zoom.mark.y * 100 + '%' }" aria-hidden="true"></i>
           </div>
         </div>
-        <p v-if="isPhone" class="pcx-zoom-hint">可左右拖动查看数值</p>
+        <p v-if="isPhone && !zoom.guide" class="pcx-zoom-hint">可左右拖动查看数值</p>
       </div>
     </Teleport>
   </main>
@@ -239,7 +319,7 @@
 <script setup>
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ChevronDown, ChevronLeft, ChevronRight, Image as ImageIcon, RefreshCw, X } from '@lucide/vue'
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, RefreshCw, X } from '@lucide/vue'
 import { getContributionImage, listContributionReviews, submitContribution, updateContributionProgress } from '@/api/operatorContribution.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
@@ -256,7 +336,7 @@ import ContributionReceipt from './ContributionReceipt.vue'
 import GroupGrid from './GroupGrid.vue'
 import ShotGuide from './ShotGuide.vue'
 import SubmitPanel from './SubmitPanel.vue'
-import { CONTRIBUTION_IMAGE_GROUPS, contributionRoute, fitOf, isFilled, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, shotPropsOf, stepsOf, targetLabel } from './model.js'
+import { CONTRIBUTION_IMAGE_GROUPS, contributionImageKind, contributionRoute, fitOf, isFilled, mainKindOf, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, shotPropsOf, stepsOf, targetLabel } from './model.js'
 import '@/styles/skeleton.css'
 import './contribution.css'
 
@@ -286,28 +366,61 @@ const rosterRoute = computed(() => {
 })
 const staff = ref(false)
 const staffPanel = ref('')
-const historyId = ref('')
-const history = computed(() => props.receipts.find(row => row.id === historyId.value))
+const history = ref(null)
+const historyOpen = computed(() => !!history.value)
+const receiptsOpen = ref(false)
+const showAllReceipts = ref(false)
+const visibleReceipts = computed(() => isPhone.value || showAllReceipts.value ? props.receipts : props.receipts.slice(0, 3))
+const receiptTotal = computed(() => props.overview?.my_submissions?.total ?? props.receipts.length)
+const pendingTotal = computed(() => props.overview?.my_submissions?.pending ?? props.receipts.filter(row => row.status === 'pending').length)
+const reshootReceipt = computed(() => props.overview?.my_submissions
+  ? props.overview.my_submissions.latest_reshoot
+  : props.receipts.find(row => row.status === 'reshoot'))
 const open = computed(() => windowState.value.phase === 'open')
+const totalContributable = computed(() => props.operators.filter(op => op.now.length).length)
 const multipleGames = computed(() => new Set(props.operators.map(op => op.game)).size > 1)
 const keyOf = op => op.game + ':' + op.id
 const operatorFor = row => props.operators.find(op => op.id === row.operator_id && op.game === row.game)
 const queryOperator = computed(() => props.operators.find(op => op.id === route.query.contribute && (!route.query.contribute_game || op.game === route.query.contribute_game)))
-const active = computed(() => queryOperator.value || (isDesktop.value ? props.operators[0] : null))
+const active = computed(() => queryOperator.value || (!isPhone.value ? props.operators[0] : null))
 const selected = computed(() => {
   const op = active.value
   return op?.items.find(item => item.id === route.query.item) || op?.now[0] || op?.items.find(item => !isFilled(item.state)) || op?.items[0]
 })
-const view = computed(() => {
-  if (staff.value && staffPanel.value || history.value) return 'detail'
-  return active.value ? 'op' : 'overview'
-})
+const mobileView = computed(() => queryOperator.value && !staffPanel.value ? 'op' : 'overview')
 const selectedGroup = computed(() => active.value?.groups.find(group => group.key === selected.value?.group))
 const selectedFit = computed(() => selected.value ? fitOf(selected.value, active.value?.record) : 'unknown')
+const selectedPending = computed(() => !staff.value && selected.value?.status === 'pending')
+const fitText = { now: '按记录正好能拍', later: '按记录还没到这一步', past: '按记录已过这一步' }
+const distinctRequirement = computed(() => {
+  if (!selected.value) return ''
+  const requirement = requirementOf(selected.value)
+  return requirement === selected.value.label ? '' : requirement
+})
+const steps = computed(() => selected.value ? stepsOf(selected.value, active.value.name) : [])
+const eyebrowText = computed(() => {
+  const state = selected.value?.state
+  if (isFilled(state)) return '已确认'
+  if (!staff.value && (state === 'pending' || state === 'reshoot')) return RECEIPT_LABEL[state]
+  return open.value && selectedFit.value === 'now' ? '你现在能拍' : '还缺这一项'
+})
+const eyebrowClass = computed(() => ({
+  'is-now': eyebrowText.value === '你现在能拍',
+  'is-done': isFilled(selected.value?.state),
+  'is-danger': !staff.value && selected.value?.state === 'reshoot'
+}))
+const confirmedText = computed(() => {
+  const item = selected.value
+  if (selectedPending.value) return '你的截图正在等待站务核对'
+  if (item.state === 'mine') return '这一项由你补齐并已采用'
+  return item.state === 'staff' ? '站务已整理确认' : '已有玩家实拍确认'
+})
 const unconfirmed = computed(() => selectedGroup.value?.items.filter(item => !isFilled(item.state)).map(item => item.id) || [])
 const staffTargets = computed(() => selectedGroup.value?.items.filter(item => item.state === 'staff').map(item => item.id) || [])
 const openGroups = ref([])
 const detail = ref(null)
+const setDetail = element => { detail.value = element }
+const workbenchColumns = computed(() => isPhone.value ? ['detail', 'groups'] : ['groups', 'detail'])
 const nowItems = computed(() => open.value ? active.value?.now || [] : [])
 const nowIds = computed(() => nowItems.value.map(item => item.id))
 const laterSegments = computed(() => !open.value ? [] : segments(active.value?.items.filter(item =>
@@ -324,23 +437,23 @@ function toggleGroup(key) {
 }
 
 function backToOverview() {
-  historyId.value = ''
+  closeHistory()
   staffPanel.value = ''
   void router.push(contributionRoute()).then(scrollToTop)
 }
 
 function openReceipt(row) {
-  staffPanel.value = ''
-  historyId.value = row.id
-  if (!isDesktop.value) scrollToTop()
+  if (!uploading.value) history.value = row
 }
 
 function openOperator(op, itemId) {
-  historyId.value = ''
+  if (uploading.value) return
+  closeHistory()
   staffPanel.value = ''
   const item = op.items.find(value => value.id === itemId) || op.now[0] || op.items.find(value => !isFilled(value.state)) || op.items[0]
   void router.push(contributionRoute(op, item)).then(() => {
-    if (!isDesktop.value) scrollToTop()
+    if (isPhone.value) scrollToTop()
+    else if (itemId) detail.value?.scrollIntoView({ block: 'start' })
   })
 }
 
@@ -352,7 +465,7 @@ async function select(item, reveal = false) {
   if (uploading.value) return
   await router.replace(contributionRoute(active.value, item))
   if (!openGroups.value.includes(item.group)) openGroups.value.push(item.group)
-  if (isPhone.value || reveal) {
+  if (isPhone.value || (reveal && !isDesktop.value)) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     await nextTick()
     detail.value?.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' })
@@ -368,28 +481,49 @@ const canSubmit = computed(() => !!(
   open.value && !props.error && !staff.value && selected.value && !isFilled(selected.value.state) && selected.value.status !== 'pending'
 ))
 const submitLabel = computed(() => selected.value?.status === 'reshoot' ? '重新选图' : '我来补这张图')
+const reusableImages = computed(() => {
+  const op = active.value
+  if (!op) return []
+  if (op.reusable_images) return op.reusable_images
+  const rows = props.receipts.filter(row => row.game === op.game && row.operator_id === op.id)
+  return CONTRIBUTION_IMAGE_GROUPS.flatMap(({ kind }) => {
+    for (const row of rows) {
+      const index = row.image_kinds?.findIndex(value => contributionImageKind(value) === kind) ?? -1
+      if (index >= 0) return [{ kind, submission_id: row.id, index }]
+    }
+    return []
+  })
+})
 const submitProps = computed(() => ({
-  operator: active.value, item: selected.value, draft: draft.value || emptyDraft
+  item: selected.value, draft: draft.value || emptyDraft, reusableImages: reusableImages.value
 }))
+const mobileBarText = computed(() => {
+  const images = draft.value?.images || []
+  const missing = missingImageGroups(images)
+  if (missing.length) return '还缺：' + missing.map(group => group.label).join('、')
+  return images.every(image => image.reuse) ? '至少换一张新图' : '四张截图已齐全'
+})
 const sheetOpen = ref(false)
 const showSheet = computed(() => sheetOpen.value && !!selected.value && (canSubmit.value || uploading.value))
 const submitVisible = computed(() => canSubmit.value && !history.value && (!isPhone.value || showSheet.value))
-const reusableKinds = ['star', 'oddity']
-const reuseSource = computed(() => props.receipts.find(row => row.game === active.value?.game &&
-  row.operator_id === active.value?.id && row.image_kinds?.some(kind => reusableKinds.includes(kind))))
 const sheetPanel = ref(null)
 const sheetBody = ref(null)
+const historyPanel = ref(null)
 const { viewportStyle: sheetViewport, shortViewport: shortSheet, revealFocusedControl: revealSheetControl } = useModalViewport(showSheet, sheetBody, sheetPanel)
 const zoom = ref(null)
 const zoomOpen = computed(() => !!zoom.value)
 const zoomPanel = ref(null)
 const closeSheet = () => { if (!uploading.value) sheetOpen.value = false }
+const closeHistory = () => { history.value = null }
 const closeZoom = () => { zoom.value = null }
 const sheetBackdrop = useBackdropClose(closeSheet, { busy: uploading })
+const historyBackdrop = useBackdropClose(closeHistory)
 const zoomBackdrop = useBackdropClose(closeZoom)
 useModalFocus(showSheet, sheetPanel, { initialFocus: () => sheetPanel.value, onEscape: closeSheet, preventRestoreScroll: true })
+useModalFocus(historyOpen, historyPanel, { initialFocus: () => historyPanel.value, onEscape: closeHistory, preventRestoreScroll: true })
 useModalFocus(zoomOpen, zoomPanel, { initialFocus: () => zoomPanel.value?.querySelector('button'), onEscape: closeZoom, preventRestoreScroll: true })
 useBodyScrollLock(showSheet)
+useBodyScrollLock(historyOpen)
 useBodyScrollLock(zoomOpen)
 watch(isPhone, phone => { if (!phone) closeSheet() })
 watch(draftKey, () => { closeSheet(); closeZoom() })
@@ -397,16 +531,18 @@ watch(open, value => { if (!value) closeSheet() })
 onBeforeRouteLeave(() => !uploading.value)
 onBeforeRouteUpdate(() => !uploading.value)
 
-watch([submitVisible, draftKey, reuseSource], ([visible, , source]) => {
-  if (!visible || !source || uploading.value || draft.value?.reuseInitialized) return
+watch([canSubmit, draftKey, reusableImages], ([allowed, , sources]) => {
+  if (!allowed || !sources.length || uploading.value || draft.value?.reuseInitialized) return
   const current = ensureDraft()
   current.reuseInitialized = true
-  for (const kind of reusableKinds) {
-    const index = source.image_kinds.indexOf(kind)
-    if (index < 0 || current.images.some(image => image.kind === kind)) continue
-    current.images.push({ kind, reuse: { kind, submission_id: source.id, index }, url: null })
-    void loadReusedPreview(current.images.at(-1))
-  }
+  const mainKind = mainKindOf(selected.value)
+  current.images = [...current.images, ...sources
+    .filter(source => source.kind !== mainKind && !current.images.some(image => image.kind === source.kind))
+    .map(source => ({ kind: source.kind, reuse: source, url: null }))]
+}, { immediate: true })
+
+watch([submitVisible, () => draft.value?.images], ([visible, images]) => {
+  if (visible) images?.filter(image => !image.previewError).forEach(loadReusedPreview)
 }, { immediate: true })
 
 function ensureDraft() {
@@ -440,34 +576,31 @@ function releaseImage(image) {
 }
 
 const mimeByExtension = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
-function pick(kind, files, append) {
-  if (!files.length || uploading.value) return
-  const group = CONTRIBUTION_IMAGE_GROUPS.find(group => group.kind === kind)
-  if (!group) return
+function pick(kind, file) {
+  if (!file || !canSubmit.value || uploading.value) return
   const current = ensureDraft()
-  const previous = current.images.filter(image => image.kind === kind)
-  const keep = append ? current.images : current.images.filter(image => image.kind !== kind)
-  const types = files.map(file => mimeByExtension[file.name.split('.').at(-1)?.toLowerCase()])
-  if (files.length + (append ? previous.length : 0) > group.limit) {
-    current.error = `${group.title}最多可选 ${group.limit} 张。`
-    return
-  }
-  if (files.some((file, index) => !types[index] || (file.type && file.type !== types[index]) || file.size < 1)) {
+  const type = mimeByExtension[file.name.split('.').at(-1)?.toLowerCase()]
+  if (!type || (file.type && file.type !== type) || file.size < 1) {
     current.error = '请选择 JPG、PNG 或 WebP 截图。'
     return
   }
   const maxSourceBytes = IMAGE_UPLOAD_PROFILES.FEEDBACK.maxSourceBytes
-  if (files.some(file => file.size > maxSourceBytes)) {
+  if (file.size > maxSourceBytes) {
     current.error = `单张原图不能超过 ${maxSourceBytes / (1024 * 1024)} MiB。`
     return
   }
-  const added = files.map((file, index) => ({
-    kind,
-    file: file.type ? file : new File([file], file.name, { type: types[index] }),
-    url: URL.createObjectURL(file)
-  }))
-  if (!append) previous.forEach(releaseImage)
-  setDraftImages([...keep, ...added])
+  const previous = current.images.find(image => image.kind === kind)
+  if (previous) releaseImage(previous)
+  const image = { kind, file: file.type ? file : new File([file], file.name, { type }), url: URL.createObjectURL(file) }
+  setDraftImages([...current.images.filter(value => value !== previous), image])
+}
+
+function reuse(kind) {
+  if (!canSubmit.value || uploading.value) return
+  const source = reusableImages.value.find(image => image.kind === kind)
+  const current = ensureDraft()
+  if (!source || current.images.some(image => image.kind === kind)) return
+  setDraftImages([...current.images, { kind, reuse: source, url: null }])
 }
 
 function remove(image) {
@@ -487,6 +620,7 @@ async function submit() {
   }
   const images = CONTRIBUTION_IMAGE_GROUPS.flatMap(group => current.images.filter(image => image.kind === group.kind))
   const uploads = images.filter(image => !image.reuse)
+  if (!uploads.length) return
   current.requestId ||= createUuid()
   const payload = current.payload?.request_id === current.requestId ? current.payload : {
     request_id: current.requestId,
@@ -541,7 +675,7 @@ let reviewGeneration = 0
 function toggleStaff() {
   staff.value = !staff.value
   staffPanel.value = ''
-  historyId.value = ''
+  closeHistory()
 }
 
 function openReviews() {
