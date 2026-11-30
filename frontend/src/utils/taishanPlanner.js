@@ -39,9 +39,16 @@ export function applyPanelOverrides(box, overrides) {
   })
 }
 
-// 单位容量的最小费用最大流。反向边允许每条增广路同时调整多个密探的位置。
-function minCostMatch(candidates, agentCount) {
-  const source = candidates.length + agentCount
+const characterIdOf = agent => agent.characterId ?? agent.id
+
+// 同角色共用容量为 1 的出口，每张卡保留独立的候选边和费用。
+function minCostMatch(candidates, available) {
+  const characterNodes = new Map()
+  for (const agent of available) {
+    const id = characterIdOf(agent)
+    if (!characterNodes.has(id)) characterNodes.set(id, candidates.length + characterNodes.size)
+  }
+  const source = candidates.length + characterNodes.size
   const sink = source + 1
   const graph = Array.from({ length: sink + 1 }, () => [])
   function add(from, to, cost) {
@@ -54,10 +61,10 @@ function minCostMatch(candidates, agentCount) {
   const edges = candidates.map((options, seat) => {
     add(source, seat, 0)
     return options.map(option => ({
-      option, edge: add(seat, candidates.length + option.agentIndex, option.cost),
+      option, edge: add(seat, characterNodes.get(characterIdOf(option.agent)), option.cost),
     }))
   })
-  for (let i = 0; i < agentCount; i += 1) add(candidates.length + i, sink, 0)
+  for (const node of characterNodes.values()) add(node, sink, 0)
 
   while (true) {
     const distance = Array(graph.length).fill(Infinity)
@@ -137,19 +144,20 @@ function trainingCost(deficits, agent) {
   }, 0)
 }
 
-function buildSuggestions(seats, candidates, current, agentCount) {
+function buildSuggestions(seats, candidates, current, available) {
   const maximumTrainingCost = Math.max(0, ...candidates.flat().map(option => option.training))
   const moveWeight = seats.length + 1
+  const currentCharacters = current.map(option => option && characterIdOf(option.agent))
   // 保住已填席位，培养费用相同才比较换位数。
   const keepSeatCost = (maximumTrainingCost * seats.length + 1) * moveWeight
   const future = minCostMatch(candidates.map((options, index) => options.map(option => ({
     ...option,
-    cost: option.training * moveWeight + Number(current[index]?.agentIndex !== option.agentIndex) +
+    cost: option.training * moveWeight + Number(currentCharacters[index] !== characterIdOf(option.agent)) +
       (current[index] ? 0 : keepSeatCost),
-  }))), agentCount)
-  const currentSeatByAgent = new Map()
-  current.forEach((option, index) => {
-    if (option) currentSeatByAgent.set(option.agentIndex, index)
+  }))), available)
+  const currentSeatByCharacter = new Map()
+  currentCharacters.forEach((id, index) => {
+    if (id != null) currentSeatByCharacter.set(id, index)
   })
 
   const result = []
@@ -188,7 +196,7 @@ function buildSuggestions(seats, candidates, current, agentCount) {
           cost: option.training,
         })
       }
-      targetIndex = currentSeatByAgent.get(option.agentIndex)
+      targetIndex = currentSeatByCharacter.get(characterIdOf(option.agent))
     }
   })
 
@@ -200,7 +208,8 @@ export function solveGarrison(rule, box, lineupIds, {
   clearedStages = rule.stages.length, actualGarrison = {}, includeSuggestions = true,
 } = {}) {
   const lineup = new Set(lineupIds)
-  const available = box.filter(agent => !lineup.has(agent.id))
+  const lineupCharacters = new Set(box.filter(agent => lineup.has(agent.id)).map(characterIdOf))
+  const available = box.filter(agent => !lineupCharacters.has(characterIdOf(agent)))
   const seats = []
   const isFinalBattle = clearedStages === rule.stages.length
   const stages = rule.stages.map((stage, stageIdx) => {
@@ -219,9 +228,9 @@ export function solveGarrison(rule, box, lineupIds, {
     return { ...stage, idx: stageIdx, conditions, locked, total: stage.slots.length * rule.perCondition }
   })
 
-  const candidates = seats.map(({ requirement }) => available.flatMap((agent, agentIndex) => {
+  const candidates = seats.map(({ requirement }) => available.flatMap(agent => {
     const deficits = getDeficits(agent, requirement)
-    return deficits ? [{ agent, agentIndex, deficits, training: trainingCost(deficits, agent) }] : []
+    return deficits ? [{ agent, deficits, training: trainingCost(deficits, agent) }] : []
   }))
   const exact = candidates.map((options, index) => options
     .filter(({ deficits }) => !deficits.length)
@@ -236,7 +245,7 @@ export function solveGarrison(rule, box, lineupIds, {
     ...option,
     cost: option.cost + (isFinalBattle && canJoinFinal(rule, option.agent) ? finalPenalty : 0) +
       (actualGarrison[seats[index].conditionKey]?.includes(option.agent.id) ? 0 : replacementPenalty),
-  }))), available.length)
+  }))), available)
 
   const assignedMap = new Map()
   let filledTotal = 0
@@ -250,7 +259,7 @@ export function solveGarrison(rule, box, lineupIds, {
     filledTotal += 1
   })
   const missingTotal = seats.length - filledTotal
-  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(seats, candidates, assignment, available.length) : []
+  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(seats, candidates, assignment, available) : []
   const firstSuggestion = new Map()
   for (const item of suggestions) {
     if (!firstSuggestion.has(item.vacancyKey)) firstSuggestion.set(item.vacancyKey, item)
