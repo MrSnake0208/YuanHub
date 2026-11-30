@@ -51,7 +51,6 @@
   }
 
   .tsf-quick-entries {
-    container-type: inline-size;
   }
 
   @container (max-width: 306px) {
@@ -61,7 +60,6 @@
   }
 
   .tsf-stage-strip {
-    container-type: inline-size;
   }
 
   @container (max-width: 318px) {
@@ -168,38 +166,6 @@
   .tsf-stage-card {
     padding: 13px 12px;
     border-radius: 14px;
-  }
-
-  .tsf-seat-pair {
-    gap: 6px;
-  }
-
-  .tsf-seat {
-    padding: 6px 7px;
-    gap: 7px;
-    min-height: 50px;
-  }
-
-  .tsf-seat-av,
-  .tsf-empty-mark {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-  }
-
-  .tsf-seat-name strong {
-    font-size: 13px;
-  }
-
-  .tsf-seat-verify {
-    font-size: 11px;
-  }
-
-  /* 六关制手机端组合条件与密探上下分行，避免 3 胶囊 + 头像左右打架 */
-  .tsf-combo-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 7px;
-    padding: 9px;
   }
 
   .tsf-state-card {

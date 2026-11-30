@@ -100,89 +100,10 @@
   .tsf-stage-card {
     gap: 8px;
     padding: 12px;
-    container-type: inline-size;
   }
 
   .tsf-stage-head {
     padding-block-end: 8px;
-  }
-
-  .tsf-cond-list {
-    gap: 0;
-  }
-
-  .tsf-cond-block {
-    grid-template-columns: minmax(48px, 23%) minmax(0, 1fr);
-    align-items: center;
-    gap: 6px;
-    padding-block: 7px;
-  }
-
-  .tsf-cond-block + .tsf-cond-block {
-    border-block-start: 1px dashed var(--tsf-line);
-  }
-
-  .tsf-cond-head {
-    justify-content: start;
-    flex-wrap: wrap;
-    gap: 1px 5px;
-  }
-
-  .tsf-seat-pair {
-    gap: 5px;
-  }
-
-  .tsf-seat {
-    gap: 4px;
-    min-height: 44px;
-    padding: 4px;
-  }
-
-  .tsf-seat-av, .tsf-seat .tsf-empty-mark {
-    width: 24px;
-    height: 24px;
-    border-radius: 7px;
-  }
-
-  .tsf-verify-narrow {
-    display: inline;
-  }
-
-  .tsf-verify-detail {
-    display: none;
-  }
-
-  .tsf-combo-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
-    padding: 6px;
-  }
-
-  @container (min-width: 250px) and (max-width: 349px) {
-    .tsf-cond-head {
-      margin-inline-start: -6px;
-    }
-
-    .tsf-cond-label[data-kind="stat"] {
-      font-family: var(--font-d);
-      white-space: nowrap;
-    }
-  }
-
-  @container (min-width: 350px) {
-    .tsf-cond-block {
-      grid-template-columns: minmax(0, .8fr) minmax(0, 2fr);
-      gap: 8px;
-    }
-
-    .tsf-seat-av, .tsf-seat .tsf-empty-mark {
-      width: 32px;
-      height: 32px;
-    }
-
-    .tsf-combo-row {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-    }
   }
 
   .tsf-sk-actions {

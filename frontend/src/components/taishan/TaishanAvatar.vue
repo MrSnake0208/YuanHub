@@ -12,14 +12,16 @@ const props = defineProps({
   lazy: Boolean,
 })
 const failed = ref(new Set())
-const src = computed(() => {
-  const local = /^[a-zA-Z0-9_]+$/.test(props.agent.id)
-    ? `${import.meta.env.BASE_URL}inventory-icons/agents/${props.agent.id}.webp` : ''
-  if (local && !failed.value.has(local)) return local
-  return failed.value.has(props.agent.avatar) ? '' : props.agent.avatar
-})
+const src = computed(() => failed.value.has(props.agent.avatar) ? '' : props.agent.avatar)
 
 function fail(event) {
   failed.value.add(event.currentTarget.getAttribute('src'))
 }
 </script>
+
+<style scoped>
+img {
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+</style>

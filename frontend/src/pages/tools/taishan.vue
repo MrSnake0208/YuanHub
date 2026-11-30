@@ -420,138 +420,62 @@
                 </span>
               </header>
 
-              <!-- 角之分野（每条件 2 人：5 条条件轨 × 双列密探小格） -->
-              <ul v-if="st.locked" class="tsf-locked-conditions">
-                <li v-for="cond in st.conditions" :key="cond.key">
-                  <img v-for="icon in cond.chips[0]?.icons" :key="icon" class="tsf-prof-icon" :src="icon" alt="" width="15" height="15">
-                  {{ cond.title }}
-                </li>
-              </ul>
-              <div v-else-if="currentRule.perCondition > 1" class="tsf-cond-list">
-                <div
-                  v-for="cond in visibleConditions(st)"
+              <div class="tsf-cols" :style="{ '--tsf-col-count': st.conditions.length }">
+                <section
+                  v-for="cond in visibleColumns(st)"
                   :key="cond.key"
-                  class="tsf-cond-block"
+                  class="tsf-col"
                   :class="{ 'has-gap': cond.missing > 0 }"
+                  :aria-label="[cond.name || '职业/属性无要求', ...cond.reqs.map(req => req.long)].join('，')"
                 >
-                  <div class="tsf-cond-head">
-                    <span class="tsf-cond-label" :data-kind="cond.chips[0]?.kind">
-                      <img v-for="icon in cond.chips[0]?.icons" :key="icon" class="tsf-prof-icon" :src="icon" alt="" width="15" height="15">
-                      {{ cond.title }}
+                  <div class="tsf-col-cond">
+                    <span v-if="cond.icons.length || cond.jobs.length" class="tsf-col-icons" aria-hidden="true">
+                      <img v-for="icon in cond.icons" :key="icon" class="tsf-col-icon" :src="icon" alt="" width="26" height="26">
+                      <span v-for="job in cond.jobs" :key="job" class="tsf-col-icon tsf-col-seal">{{ job.slice(0, 1) }}</span>
                     </span>
-                    <span class="tsf-cond-tally" :class="{ 'is-gap': cond.missing > 0 }">
-                      {{ cond.missing === 0 ? `${cond.filled}/${cond.total}` : `缺 ${cond.missing}` }}
-                    </span>
+                    <strong class="tsf-col-name" :class="{ 'is-free': !cond.name }">
+                      <template v-if="cond.name">{{ cond.name }}</template>
+                      <template v-else><span class="tsf-free-long">职业/属性<br></span>无要求</template>
+                    </strong>
                   </div>
 
-                  <div class="tsf-seat-pair">
-                    <template v-for="seat in cond.seats" :key="seat.key">
-                      <!-- 已排密探小格 -->
-                      <button
-                        v-if="seat.filled"
-                        type="button"
-                        class="tsf-seat" :id="`seat-${seat.key}`"
-                        :class="{ 'is-manual': seat.agent.isManual, 'is-flash': highlightedSeatKey === seat.key }"
-                        :aria-label="`${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}，校准面板或加入下一场出战名单`"
-                        @click="openPanelSheet(seat.agent.id)"
-                      >
-                        <TaishanAvatar class="tsf-seat-av" :agent="seat.agent" :size="36" lazy />
-                        <span class="tsf-seat-info">
-                          <span class="tsf-seat-name">
-                            <strong>{{ seat.agent.name }}</strong>
-                            <span v-if="seat.agent.isManual" class="tsf-manual-label">手填</span>
-                          </span>
-                          <small class="tsf-seat-verify"><span class="tsf-verify-narrow">{{ seat.primaryStat }}</span><span class="tsf-verify-detail">{{ seat.verifyText }}</span></small>
-                        </span>
-                      </button>
+                  <p class="tsf-col-reqs">
+                    <span v-for="req in cond.reqs" :key="req.long">
+                      <span class="tsf-req-long">{{ req.long }}</span><span class="tsf-req-short">{{ req.short }}</span>
+                    </span>
+                  </p>
 
-                      <!-- 空缺小格 -->
-                      <button
-                        v-else
-                        type="button"
-                        class="tsf-seat is-empty" :id="`seat-${seat.key}`"
-                        :class="{ 'is-flash': highlightedSeatKey === seat.key }"
-                        @click="onClickEmptySeat(seat)"
-                      >
-                        <span class="tsf-empty-mark" aria-hidden="true">空</span>
-                        <span class="tsf-seat-info">
-                          <span class="tsf-seat-name">
-                            <strong>空缺</strong>
-                          </span>
-                          <small class="tsf-seat-verify is-gap-hint">
-                            <template v-if="seat.suggestion?.kind === 'missing-panel'">
-                              补填 {{ seat.suggestion.agent.name }} 面板
-                            </template>
-                            <template v-else-if="seat.suggestion?.agent">
-                              推 {{ seat.suggestion.agent.name }}
-                            </template>
-                            <template v-else>
-                              暂无候选
-                            </template>
-                          </small>
-                        </span>
-                      </button>
-                    </template>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 六关制（每条件 1 人：5 条组合条件行） -->
-              <div v-else class="tsf-combo-list">
-                <div
-                  v-for="cond in visibleConditions(st)"
-                  :key="cond.key"
-                  :id="`seat-${cond.seats[0].key}`" class="tsf-combo-row"
-                  :class="{
-                    'is-empty': cond.missing > 0,
-                    'is-flash': highlightedSeatKey === cond.seats[0]?.key,
-                  }"
-                >
-                  <div class="tsf-combo-reqs" aria-label="需同时满足的条件">
-                    <template v-for="(chip, cIdx) in cond.chips" :key="cIdx">
-                      <span v-if="cIdx > 0" class="tsf-combo-plus" aria-hidden="true">+</span>
-                      <span class="tsf-combo-chip" :data-kind="chip.kind">
-                        <img v-for="icon in chip.icons" :key="icon" class="tsf-prof-icon" :src="icon" alt="" width="15" height="15">
-                        {{ chip.text }}
+                  <div v-if="!st.locked" class="tsf-col-seats">
+                    <button
+                      v-for="seat in cond.seats"
+                      :id="`seat-${seat.key}`"
+                      :key="seat.key"
+                      type="button"
+                      class="tsf-col-seat"
+                      :class="{
+                        'is-manual': seat.agent?.isManual,
+                        'is-empty': !seat.filled,
+                        'is-flash': highlightedSeatKey === seat.key,
+                      }"
+                      :aria-label="seat.filled
+                        ? `${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}，校准面板或加入下一场出战名单`
+                        : undefined"
+                      @click="seat.filled ? openPanelSheet(seat.agent.id) : onClickEmptySeat(seat)"
+                    >
+                      <span class="tsf-col-av" aria-hidden="true">
+                        <TaishanAvatar v-if="seat.filled" :agent="seat.agent" :size="48" lazy />
+                        <template v-else>空</template>
                       </span>
-                    </template>
-                  </div>
-
-                  <button
-                    v-if="cond.seats[0]?.filled"
-                    type="button"
-                    class="tsf-combo-agent"
-                    :class="{ 'is-manual': cond.seats[0].agent.isManual }"
-                    @click="openPanelSheet(cond.seats[0].agent.id)"
-                  >
-                    <TaishanAvatar :agent="cond.seats[0].agent" :size="34" lazy />
-                    <span class="tsf-seat-info">
-                      <span class="tsf-seat-name">
-                        <strong>{{ cond.seats[0].agent.name }}</strong>
-                        <span v-if="cond.seats[0].agent.isManual" class="tsf-manual-label">手填</span>
-                      </span>
-                      <small class="tsf-seat-verify">{{ cond.seats[0].verifyText }}</small>
-                    </span>
-                  </button>
-
-                  <button
-                    v-else
-                    type="button"
-                    class="tsf-combo-agent is-empty"
-                    @click="onClickEmptySeat(cond.seats[0])"
-                  >
-                    <span class="tsf-empty-mark" aria-hidden="true">空</span>
-                    <span class="tsf-seat-info">
-                      <span class="tsf-seat-name"><strong>空缺</strong></span>
-                      <small class="tsf-seat-verify is-gap-hint">
-                        <template v-if="cond.seats[0]?.suggestion?.agent">
-                          {{ cond.seats[0].suggestion.agent.name }} · {{ cond.seats[0].suggestion.actionText }}
-                        </template>
-                        <template v-else>暂无可用密探</template>
+                      <span class="tsf-col-agent">{{ seat.filled ? seat.agent.name : '空缺' }}</span>
+                      <small class="tsf-col-stat">
+                        <template v-if="seat.filled">{{ seat.primaryStat }}</template>
+                        <template v-else-if="seat.suggestion?.kind === 'missing-panel'">补面板</template>
+                        <template v-else-if="seat.suggestion?.agent">推 {{ seat.suggestion.agent.name }}</template>
+                        <template v-else>暂无候选</template>
                       </small>
-                    </span>
-                  </button>
-                </div>
+                    </button>
+                  </div>
+                </section>
               </div>
             </article>
           </div>
@@ -744,7 +668,25 @@ const adviceHeadline = computed(() => {
 })
 const visibleSuggestions = computed(() => showAllAdvice.value ? plan.value.suggestions : plan.value.suggestions.slice(0, 3))
 const renderedStages = computed(() => onlyGaps.value ? plan.value.stages.filter(stage => stage.missing) : plan.value.stages)
-const visibleConditions = stage => onlyGaps.value ? stage.conditions.filter(condition => condition.missing) : stage.conditions
+function visibleColumns(stage) {
+  return stage.conditions.map((cond, index) => {
+    const slot = stage.slots[index]
+    const { attr, job = [], level, attack, hp } = cond.seats[0]?.requirement ?? {
+      ...slot, level: Math.max(stage.minLevel || 0, slot.level || 0),
+    }
+    const reqs = []
+    if (level) reqs.push({ long: `等级≥${level}`, short: `Lv≥${level}` })
+    if (attack) reqs.push({ long: `攻击≥${attack}`, short: `攻≥${attack}` })
+    if (hp) reqs.push({ long: `生命≥${hp}`, short: `血≥${hp / 10000}万` })
+    return {
+      ...cond,
+      icons: cond.chips.find(chip => chip.kind === 'attr')?.icons ?? [],
+      jobs: job,
+      name: [attr && `属性${attr.join('/')}`, job.join('/')].filter(Boolean).join('·'),
+      reqs,
+    }
+  }).filter(cond => !onlyGaps.value || cond.missing > 0)
+}
 
 function applyAccounts(rows) {
   if (!Array.isArray(rows)) throw new Error('游戏账号列表无效')

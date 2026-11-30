@@ -260,8 +260,6 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: top;
   border: 1.5px solid var(--surface);
   background: var(--paper);
 }
@@ -537,8 +535,6 @@
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  object-fit: cover;
-  object-position: top;
   border: 1px solid var(--tsf-line);
   background: var(--paper);
 }
@@ -726,6 +722,7 @@
 }
 
 .tsf-stage-card {
+  container-type: inline-size;
   display: grid;
   align-content: start;
   gap: 12px;
@@ -748,24 +745,8 @@
 }
 
 .tsf-stage-card.is-locked h3,
-.tsf-stage-tally.is-locked,
-.tsf-locked-conditions {
+.tsf-stage-tally.is-locked {
   color: var(--ink-60);
-}
-
-.tsf-locked-conditions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 0;
-  list-style: none;
-  font: 600 var(--fs-caption)/1.5 var(--font-b);
-}
-
-.tsf-locked-conditions li {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .tsf-stage-head {
@@ -812,242 +793,245 @@
   color: var(--tsf-gap-text);
 }
 
-/* 角之分野：5 条条件轨 × 2 密探小格 */
-.tsf-cond-list {
+/* 仿游戏「选择密探留下镇守」：每个条件一列，列头为条件，下方竖排镇守头像。
+   各列用 subgrid 共用行高，条件名、门槛与头像在同一水平线上对齐。 */
+.tsf-cols {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(var(--tsf-col-count, 5), minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  gap: 0 6px;
 }
 
-.tsf-cond-block {
+.tsf-col {
   display: grid;
-  gap: 6px;
-}
-
-.tsf-cond-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.tsf-cond-label {
-  color: var(--ink-60);
-  font: 700 12.5px/1.3 var(--font-b);
-  font-variant-numeric: tabular-nums;
-}
-
-.tsf-cond-block.has-gap .tsf-cond-label {
-  color: var(--ink);
-}
-
-.tsf-cond-tally {
-  color: var(--ink-35);
-  font: 700 11.5px/1.2 var(--font-d);
-  font-variant-numeric: tabular-nums;
-}
-
-.tsf-cond-tally.is-gap {
-  color: var(--tsf-gap-text);
-}
-
-.tsf-seat-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.tsf-seat {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
   min-width: 0;
-  min-height: 52px;
-  padding: 7px 9px;
+  padding: 10px 4px 8px;
   border: 1px solid var(--tsf-line);
-  border-radius: 11px;
+  border-radius: 12px;
   background: var(--cream);
-  text-align: start;
+  text-align: center;
 }
 
-.tsf-seat.is-manual {
-  border-color: var(--tsf-accent-text);
-}
-
-.tsf-seat.is-empty {
-  border-style: dashed;
+.tsf-col.has-gap {
   border-color: var(--tsf-gap-line);
-  background: var(--tsf-gap-bg);
 }
 
-.tsf-seat.is-flash,
-.tsf-combo-row.is-flash {
+.tsf-col-cond {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tsf-col-cond:has(.is-free) {
+  align-content: center;
+}
+
+.tsf-col-icons {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.tsf-col-icon {
+  width: 26px;
+  height: auto;
+  aspect-ratio: 1;
+  flex: 0 1 26px;
+  min-width: 0;
+  object-fit: contain;
+}
+
+/* 仓库暂无职业图标：用职业首字做印章。 */
+.tsf-col-seal {
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--tsf-strong) 40%, transparent);
+  border-radius: 50%;
+  background: var(--tsf-warm);
+  color: var(--tsf-strong);
+  font: 900 13px/1 var(--font-s);
+}
+
+.tsf-col-name {
+  color: var(--ink);
+  font: 700 12px/1.3 var(--font-b);
+  overflow-wrap: anywhere;
+}
+
+/* 「职业/属性 无要求」占满图标和名称两行的位置，与有图标的列底边对齐。 */
+.tsf-col-name.is-free {
+  align-self: center;
+  margin-block: auto;
+  color: var(--ink-60);
+  font-weight: 600;
+}
+
+.tsf-col-reqs {
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  margin: 6px 2px 0;
+  padding-top: 6px;
+  border-top: 1px dashed var(--tsf-line);
+  color: var(--ink-60);
+  font: 600 11px/1.35 var(--font-d);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tsf-req-short {
+  display: none;
+}
+
+.tsf-col-seats {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tsf-col-seat {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0;
+  border-radius: 10px;
+}
+
+.tsf-col-av {
+  display: grid;
+  place-items: center;
+  width: min(100%, 52px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1.5px solid var(--tsf-line);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.tsf-col-av img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tsf-col-seat.is-flash {
   outline: 2px solid var(--tsf-accent-text);
   outline-offset: 1px;
 }
 
-.tsf-seat-av {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  object-fit: cover;
-  object-position: top;
-  border: 1px solid var(--tsf-line);
-  background: var(--paper);
-  flex: none;
-}
-
-.tsf-empty-mark {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px dashed var(--tsf-gap-line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--tsf-gap-text);
-  font: 700 13px var(--font-s);
-  flex: none;
-}
-
-.tsf-seat-info {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.tsf-seat-name {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.tsf-seat-name strong {
-  color: var(--ink);
-  font: 700 13.5px/1.25 var(--font-b);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tsf-seat.is-empty .tsf-seat-name strong {
-  color: var(--tsf-gap-text);
-}
-
-.tsf-manual-label {
-  color: var(--tsf-accent-text);
-  font: 700 10px/1.2 var(--font-b);
-  flex: none;
-}
-
-.tsf-seat-verify {
-  color: var(--ink-60);
-  font: 600 11.5px/1.25 var(--font-d);
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tsf-seat-verify.is-gap-hint {
-  color: var(--tsf-gap-text);
-  font-family: var(--font-b);
-  font-weight: 600;
-}
-
-.tsf-verify-narrow {
-  display: none;
-}
-
-/* 六关制：5 条组合条件行 */
-.tsf-combo-list {
-  display: grid;
-  gap: 8px;
-}
-
-.tsf-combo-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--tsf-line);
-  border-radius: 12px;
-  background: var(--cream);
-}
-
-.tsf-combo-row.is-empty {
-  border-style: dashed;
-  border-color: var(--tsf-gap-line);
-  background: var(--tsf-gap-bg);
-}
-
-.tsf-combo-reqs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.tsf-combo-plus {
-  color: var(--ink-35);
-  font: 700 11px var(--font-d);
-}
-
-.tsf-combo-chip {
-  padding: 2px 7px;
-  border: 1px solid var(--tsf-line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink);
-  font: 700 12px/1.3 var(--font-b);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.tsf-combo-chip[data-kind="stat"],
-.tsf-combo-chip[data-kind="level"] {
-  font-family: var(--font-d);
-  color: var(--tsf-strong);
-}
-
-.tsf-combo-agent {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 6px;
-  border-radius: 9px;
-  background: var(--surface);
-  border: 1px solid var(--tsf-line);
-  text-align: start;
-}
-
-.tsf-combo-agent.is-manual {
+.tsf-col-seat.is-manual .tsf-col-av {
   border-color: var(--tsf-accent-text);
 }
 
-.tsf-combo-agent.is-empty {
+.tsf-col-seat.is-empty .tsf-col-av {
   border-style: dashed;
   border-color: var(--tsf-gap-line);
-  background: var(--surface);
+  background: var(--tsf-gap-bg);
+  color: var(--tsf-gap-text);
+  font: 700 13px var(--font-s);
 }
 
-.tsf-combo-agent :is(img, .tsf-avatar-placeholder) {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  object-fit: cover;
-  object-position: top;
-  background: var(--paper);
-  flex: none;
+.tsf-col-agent {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font: 700 11.5px/1.25 var(--font-b);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tsf-combo-agent .tsf-empty-mark {
-  width: 34px;
-  height: 34px;
+.tsf-col-stat {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink-60);
+  font: 600 10.5px/1.2 var(--font-d);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsf-col-seat.is-empty :is(.tsf-col-agent, .tsf-col-stat) {
+  color: var(--tsf-gap-text);
+  font-family: var(--font-b);
+}
+
+.tsf-stage-card.is-locked .tsf-col {
+  border-style: dashed;
+  background: transparent;
+}
+
+.tsf-stage-card.is-locked :is(.tsf-col-name, .tsf-col-reqs) {
+  color: var(--ink-60);
+}
+
+.tsf-stage-card.is-locked .tsf-col-icons {
+  opacity: .6;
+}
+
+/* 窄卡（手机 320–360、桌面 1200 附近）：门槛改短写，列间距收紧。 */
+@container (max-width: 340px) {
+  .tsf-cols {
+    gap: 0 4px;
+  }
+
+  .tsf-col {
+    padding-inline: 2px;
+  }
+
+  .tsf-req-long {
+    display: none;
+  }
+
+  .tsf-req-short {
+    display: inline;
+  }
+
+  .tsf-col-name {
+    font-size: 11px;
+  }
+}
+
+@media (hover: hover) {
+  .tsf-col-seat:hover .tsf-col-av {
+    border-color: var(--tsf-strong);
+  }
+}
+
+/* 超窄卡（320 手机）：列头只写「无要求」，名字和数值略缩。 */
+@container (max-width: 280px) {
+  .tsf-cols {
+    gap: 0 3px;
+  }
+
+  .tsf-col {
+    padding-inline: 1px;
+  }
+
+  .tsf-free-long {
+    display: none;
+  }
+
+  .tsf-col-reqs {
+    margin-inline: 0;
+    font-size: 10.5px;
+  }
+
+  .tsf-col-agent {
+    font-size: 11px;
+  }
+
+  .tsf-col-stat {
+    font-size: 10px;
+    letter-spacing: -.2px;
+  }
 }
 
 .tsf-roster-footnote {
@@ -1487,8 +1471,6 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: top;
 }
 
 .tsf-sheet-body {
@@ -1548,8 +1530,6 @@
   width: 38px;
   height: 38px;
   border-radius: 9px;
-  object-fit: cover;
-  object-position: top;
   background: var(--paper);
   flex: none;
 }
@@ -1660,8 +1640,6 @@
   width: 38px;
   height: 38px;
   border-radius: 9px;
-  object-fit: cover;
-  object-position: top;
   background: var(--paper);
   flex: none;
 }
@@ -1743,8 +1721,6 @@
   width: 48px;
   height: 48px;
   border-radius: 11px;
-  object-fit: cover;
-  object-position: top;
   background: var(--paper);
   flex: none;
 }
@@ -1931,8 +1907,6 @@
 @media (hover: hover) {
   .tsf-entry-btn:hover,
   .tsf-stage-cell:hover,
-  .tsf-seat:hover,
-  .tsf-combo-agent:hover,
   .tsf-pick-card:hover,
   .tsf-panel-row:hover {
     border-color: var(--ink-35);
@@ -1978,7 +1952,7 @@
   text-decoration: none;
 }
 
-.tsf-cond-label, .tsf-combo-chip, .tsf-preview-stage li {
+.tsf-preview-stage li {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
