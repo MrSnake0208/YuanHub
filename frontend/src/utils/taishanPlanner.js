@@ -5,7 +5,7 @@ const profIcons = { 地: 'earth', 水: 'water', 火: 'fire', 风: 'wind', 阳: '
 export const formatNum = value => value == null ? '—' : numberFormat.format(value)
 export const panelValue = value => Number.isSafeInteger(value) && value >= 0 ? value : null
 export const levelLabel = value => value == null ? '等级待补录' : `Lv${value}`
-export const canJoinFinal = (rule, agent) => rule.finalAllow?.some(attr => agent.prof.includes(attr)) ?? false
+export const canJoinBattle = (rule, agent) => rule.battleAllow?.some(attr => agent.prof.includes(attr)) ?? false
 
 export function conditionChips(slot) {
   const chips = []
@@ -243,7 +243,6 @@ export function solveGarrison(rule, box, lineupIds, {
     filledTotal += 1
   }
 
-  const isFinalBattle = clearedStages === rule.stages.length
   const stages = rule.stages.map((stage, stageIdx) => {
     const locked = stageIdx >= clearedStages
     const conditions = stage.slots.map((slot, index) => {
@@ -285,12 +284,12 @@ export function solveGarrison(rule, box, lineupIds, {
       ...option,
       cost: surplusCost(option.agent, autoSeats[index].requirement),
     })))
-  const finalPenalty = Math.max(0, ...exact.flat().map(option => option.cost)) * autoSeats.length + 1
+  const battlePenalty = Math.max(0, ...exact.flat().map(option => option.cost)) * autoSeats.length + 1
   // 少换一人优先于所有已填席位的属性和门槛费用之和。
-  const replacementPenalty = finalPenalty * (autoSeats.length + 1)
+  const replacementPenalty = battlePenalty * (autoSeats.length + 1)
   const assignment = minCostMatch(exact.map((options, index) => options.map(option => ({
     ...option,
-    cost: option.cost + (isFinalBattle && canJoinFinal(rule, option.agent) ? finalPenalty : 0) +
+    cost: option.cost + (canJoinBattle(rule, option.agent) ? battlePenalty : 0) +
       (actualGarrison[autoSeats[index].conditionKey]?.includes(option.agent.id) ? 0 : replacementPenalty),
   }))), autoAgents)
 

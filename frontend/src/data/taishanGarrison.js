@@ -4,8 +4,8 @@ export const TAISHAN_RULES = {
     enabled: true,
     name: '角之分野',
     period: '第 24 期起',
-    note: '最终战为第 5 关，只允许地、水属性出战',
-    finalAllow: ['地', '水'],
+    note: '每场战斗只允许地、水属性出战，最终战为第 5 关',
+    battleAllow: ['地', '水'],
     perCondition: 2,
     stages: [
       { name: '第一关', minLevel: 90, slots: [
@@ -44,7 +44,7 @@ export const TAISHAN_RULES = {
     name: '六关制',
     period: '第 17–23 期',
     note: '最终战为第 6 关，镇守中的密探不能出战',
-    finalAllow: null,
+    battleAllow: null,
     perCondition: 1,
     stages: [
       { name: '第一关', minLevel: null, slots: [
