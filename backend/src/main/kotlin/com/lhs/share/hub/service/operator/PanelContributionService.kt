@@ -7,12 +7,14 @@ import com.lhs.share.hub.repository.PanelContributionRepository
 import com.lhs.share.hub.repository.PanelContributionSubmissionRepository
 import com.lhs.share.hub.repository.entity.MediaAsset
 import com.lhs.share.hub.repository.entity.MediaKind
+import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
 import com.lhs.share.hub.repository.entity.PanelContribution
 import com.lhs.share.hub.repository.entity.PanelContributionConfirmation
 import com.lhs.share.hub.repository.entity.PanelContributionCultivation
 import com.lhs.share.hub.repository.entity.PanelContributionEntry
 import com.lhs.share.hub.repository.entity.PanelContributionImageMark
 import com.lhs.share.hub.repository.entity.PanelContributionSubmission
+import com.lhs.share.hub.repository.entity.PanelRuleBundle
 import com.lhs.share.hub.repository.entity.effectiveKind
 import com.lhs.share.hub.service.HubUserInfoService
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
@@ -83,41 +85,50 @@ class PanelContributionService(
         val submitters = users.getDict(rows.content.map { it.ownerUserId }.toSet())
         val progress = campaign()?.confirmations.orEmpty()
         return pageOf(rows) { row ->
-            val operator = operators[row.entry.operatorId]
-            val bundle = bundles[row.entry.game]
-            val rule = bundle?.operators?.singleOrNull { it.operatorId == row.entry.operatorId }
-            val reference = if (bundle != null && operator != null && row.entry.game in operator.games &&
-                rule != null && rule.rarity == operator.rarity && rule.maxStar == OperatorHuajiRules.maximum(operator)
-            ) {
-                val state = row.cultivation
-                val level = state.level
-                val elite = state.elite
-                val stage = state.stage
-                if (level != null && elite != null && stage != null) {
-                    try {
-                        OperatorPanelCalculator.calculate(
-                            bundle,
-                            row.entry.operatorId,
-                            PanelCultivation(level, state.levelBreakthroughStage, elite, stage, state.awakened, 0, 0),
-                            emptyList(),
-                        )
-                    } catch (_: PanelInputException) {
-                        null
-                    }
-                } else {
-                    null
-                }
-            } else {
-                null
-            }
             ContributionReview(
                 receipt(row),
                 submitters[row.ownerUserId]?.userName,
                 row.cultivation,
                 row.entry.targetIds,
                 row.entry.targetIds.filter { row.entry.key(it) in progress },
-                reference,
+                calculateReference(row.entry, bundles[row.entry.game], operators[row.entry.operatorId], row.cultivation),
             )
+        }
+    }
+
+    fun reference(userId: String, id: String, cultivation: PanelContributionCultivation): OperatorPanelValues? {
+        requireManager(userId)
+        val row = submissions.findById(id).orElseThrow { ApiResultException(404, "投稿不存在") }
+        validateCultivation(cultivation)
+        val entry = row.entry
+        return calculateReference(entry, rules.snapshot(entry.game), catalogs.findByOperatorId(entry.operatorId), cultivation)
+    }
+
+    private fun calculateReference(
+        entry: PanelContributionEntry,
+        bundle: PanelRuleBundle?,
+        operator: OperatorCatalogEntity?,
+        state: PanelContributionCultivation,
+    ): OperatorPanelValues? {
+        if (bundle == null || operator == null || entry.game !in operator.games) return null
+        val rule = bundle.operators.singleOrNull { it.operatorId == entry.operatorId } ?: return null
+        if (rule.rarity != operator.rarity || rule.maxStar != OperatorHuajiRules.maximum(operator)) return null
+        val level = state.level ?: return null
+        val elite = state.elite ?: return null
+        val stage = state.stage ?: return null
+        return try {
+            OperatorPanelCalculator.calculate(
+                bundle,
+                entry.operatorId,
+                PanelCultivation(
+                    level, state.levelBreakthroughStage, elite, stage, state.awakened,
+                    oddityHp = state.oddityHp ?: 0,
+                    oddityAttack = state.oddityAttack ?: 0,
+                ),
+                emptyList(),
+            )
+        } catch (_: PanelInputException) {
+            null
         }
     }
 
@@ -157,10 +168,12 @@ class PanelContributionService(
     fun submit(userId: String, request: ContributionSubmit, files: List<MultipartFile>): ContributionReceipt {
         val requestId = runCatching { UUID.fromString(request.requestId) }.getOrNull()
             ?.takeIf { it.toString() == request.requestId } ?: bad("投稿编号无效")
+        validateImageKinds(request.imageKinds, files.size)
         val id = UUID.nameUUIDFromBytes("$userId:$requestId".toByteArray()).toString()
         fun replay(row: PanelContributionSubmission): ContributionReceipt {
             if (row.entry.game != request.game || row.entry.operatorId != request.operatorId ||
-                row.targetId != request.targetId || row.cultivation != request.cultivation || row.mediaIds.size != files.size
+                row.targetId != request.targetId || row.cultivation != request.cultivation ||
+                row.mediaIds.size != files.size || row.imageKinds != request.imageKinds
             ) {
                 conflict("同一投稿编号的内容已改变，请重新提交")
             }
@@ -168,8 +181,6 @@ class PanelContributionService(
         }
         submissions.findByIdAndOwnerUserId(id, userId)?.let { return replay(it) }
 
-        if (!request.confirmed) bad("请确认拍图时符合采集条件")
-        if (files.size !in 1..MAX_IMAGES) bad("一次可提交 1 到 $MAX_IMAGES 张截图")
         if (files.any { it.isEmpty || it.size > MAX_IMAGE_SIZE || it.contentType !in IMAGE_TYPES ||
                 it.originalFilename.orEmpty().substringAfterLast('.').lowercase() !in IMAGE_EXTENSIONS
             }
@@ -198,7 +209,7 @@ class PanelContributionService(
         }
         val submission = PanelContributionSubmission(
             id, userId, entry, op.name, request.targetId, suggestedIds, request.cultivation,
-            uploaded.map { checkNotNull(it.id) }, uploadedAt,
+            uploaded.map { checkNotNull(it.id) }, uploadedAt, imageKinds = request.imageKinds,
         )
         // 插入结果未知时保留私有图片，避免删掉已经被回执引用的文件。
         return try {
@@ -224,6 +235,7 @@ class PanelContributionService(
         val reason = request.reason?.trim()
         if (request.decision !in setOf("accepted", "reshoot", "duplicate")) bad("请选择核对结果")
         if (request.decision == "reshoot" && (reason.isNullOrBlank() || reason.length > 120)) bad("请输入 120 字以内的补拍原因")
+        val cultivation = request.cultivation?.takeIf { request.decision == "accepted" }?.also(::validateCultivation)
         return protectWrite {
             checkNotNull(transaction.execute {
                 val row = submissions.findById(id).orElseThrow { ApiResultException(404, "投稿不存在") }
@@ -268,6 +280,7 @@ class PanelContributionService(
                     problem = problem,
                     reviewedAt = now,
                     reviewerUserId = userId,
+                    reviewedCultivation = cultivation?.takeIf { status == "accepted" },
                 ))
                 receipt(saved)
             })
@@ -308,6 +321,7 @@ class PanelContributionService(
 
     private fun receipt(row: PanelContributionSubmission) = ContributionReceipt(
         row.id, row.entry.game, row.entry.operatorId, row.operatorName, row.targetId, row.mediaIds.size,
+        row.imageKinds.ifEmpty { List(row.mediaIds.size) { "panel" } },
         row.createdAt, row.status, row.suggestedIds, row.adoptedIds, row.repeatedIds, row.staffRepeatedIds,
         row.reason, row.problem, row.reviewedAt,
     )
@@ -316,6 +330,15 @@ class PanelContributionService(
         submissionId == null -> "staff"
         ownerUserId == userId -> "mine"
         else -> "player"
+    }
+
+    private fun validateImageKinds(kinds: List<String>, imageCount: Int) {
+        if (imageCount > MAX_IMAGES) bad("一次最多可提交 $MAX_IMAGES 张截图")
+        if (kinds.size != imageCount) bad("每张截图都须指定一个类别")
+        if (kinds.any { it !in IMAGE_KINDS }) bad("截图类别须为等级或修为、星级、漆园蝶")
+        if ("panel" !in kinds) bad("请至少提交 1 张等级或修为截图")
+        if (kinds.count { it == "star" } != 1) bad("请提交 1 张星级截图")
+        if (kinds.count { it == "oddity" } != 1) bad("请提交 1 张漆园蝶截图")
     }
 
     private fun validateCultivation(state: PanelContributionCultivation) {
@@ -327,6 +350,9 @@ class PanelContributionService(
             (state.awakened == true && state.stage != 25)
         ) {
             bad("请核对等级、修为、突破和化极状态")
+        }
+        if ((state.oddityAttack ?: 0) < 0 || (state.oddityHp ?: 0) < 0) {
+            bad("攻击蝶和生命蝶须为 0 到 ${Int.MAX_VALUE} 的整数")
         }
     }
 
@@ -371,7 +397,8 @@ class PanelContributionService(
 
     companion object {
         private const val PAGE_SIZE = 20
-        private const val MAX_IMAGES = 5
+        private const val MAX_IMAGES = 15
+        private val IMAGE_KINDS = setOf("panel", "star", "oddity")
         private const val MAX_IMAGE_SIZE = 8L * 1024 * 1024
         private val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")

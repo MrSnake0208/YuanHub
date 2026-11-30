@@ -3345,6 +3345,7 @@ watch(activeTab, tab => setActiveOperatorTab(tab === "reserve" ? "tracking" : ta
 let operatorNavigationReady = false;
 let operatorNavigationSeq = 0;
 let operatorAccountDataReady = false;
+const operatorAccountDataLoaded = ref(false);
 const operatorRestoreReady = ref(false);
 let operatorPageDisposed = false;
 const manifestSearch = ref("");
@@ -5220,7 +5221,7 @@ const currentMap = computed(function () {
 const showContribution = computed(() => contributionView(route) && !!contributionIdentity.value);
 const contributionRecordsStatus = computed(() => {
   if (accountError.value || error.value || currentQuietReadFailed.value) return 'error';
-  if (!operatorAccountDataReady || accountsLoading.value || loading.value) return 'loading';
+  if (!operatorAccountDataLoaded.value || accountsLoading.value || loading.value) return 'loading';
   return 'ready';
 });
 const {
@@ -10194,6 +10195,7 @@ onMounted(async function () {
   await loadAccounts();
   if (operatorPageDisposed) return;
   operatorAccountDataReady = true;
+  operatorAccountDataLoaded.value = true;
   if (activeTab.value === "reserve" && !canUseReserve.value) activeTab.value = "catalog";
   void loadAgentFavorites();
   void loadScanReviews(true);

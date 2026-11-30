@@ -9,26 +9,25 @@
       </template>
     </div>
     <p v-if="view !== 'overview' && windowState.phase !== 'unconfigured'" class="pcx-window pcx-compact-window">
-      <span v-if="windowState.phase === 'ended'" class="pcx-badge">已结束</span>
-      <span v-else-if="open" class="pcx-badge">{{ windowState.tag }}</span>
-      <span v-else>{{ contributionDateTime(windowState.startsAt) }}开始 · </span>
-      {{ contributionDateTime(windowState.endsAt) }}截止<template v-if="open"> · {{ contributionEndDate }}开放自动计算</template>
+      <span v-if="windowState.phase === 'ended'" class="pcx-badge">收集已结束</span>
+      <template v-else>
+        <span v-if="open" class="pcx-badge">剩 {{ windowState.daysLeft }} 天</span>
+        <span v-else>{{ contributionDateTime(windowState.startsAt) }}开始 · </span>
+        收集到 {{ contributionLastDay }}
+      </template>
     </p>
     <div class="pcx-shell" :data-view="view">
       <section class="pcx-side" aria-labelledby="pcx-overview-title">
         <header class="pcx-ov-head">
           <router-link class="pcx-back touch-target" :to="rosterRoute"><ChevronLeft :size="16" aria-hidden="true" />我的密探</router-link>
           <h1 id="pcx-overview-title">面板共建</h1>
-          <p v-if="windowState.phase === 'ended'" class="pcx-window"><span class="pcx-badge">已结束</span>{{ contributionDateTime(windowState.endsAt) }}截止</p>
-          <p v-else-if="windowState.phase === 'open'" class="pcx-window">
-            <span class="pcx-badge">{{ windowState.daysLeft === 1 ? '今天截止' : `还剩 ${windowState.daysLeft} 天` }}</span>
-            {{ contributionDateTime(windowState.endsAt) }}截止 · {{ contributionEndDate }}开放自动计算
+          <p v-if="windowState.phase === 'ended'" class="pcx-window"><span class="pcx-badge">收集已结束</span></p>
+          <p v-else-if="open" class="pcx-window">
+            <span class="pcx-badge">剩 {{ windowState.daysLeft }} 天</span>
+            收集到 {{ contributionLastDay }}
           </p>
-          <p v-else-if="windowState.phase === 'upcoming'" class="pcx-window">{{ contributionDateTime(windowState.startsAt) }}开始 · {{ contributionDateTime(windowState.endsAt) }}截止</p>
-          <template v-if="windowState.phase === 'open' || windowState.phase === 'upcoming'">
-            <p class="pcx-ov-lead">{{ contributionEndDate }}开放面板自动计算。上线前，想请大家用自己的截图，把新密探的数值逐项核对一遍。</p>
-            <p class="pcx-ov-note pcx-muted">站务手上已有参考数据，你的实拍会逐项对照，确认后计入进度。</p>
-          </template>
+          <p v-else-if="windowState.phase === 'upcoming'" class="pcx-window">{{ contributionDateTime(windowState.startsAt) }}开始 · 收集到 {{ contributionLastDay }}</p>
+          <p v-if="open || windowState.phase === 'upcoming'" class="pcx-ov-lead">用你的截图，帮忙把这几位密探的数值逐项核对一遍，核对通过就计入进度。</p>
         </header>
 
         <div v-if="error" class="pcx-card pcx-error" role="alert">
@@ -55,7 +54,7 @@
                 </button>
               </li>
             </ul>
-            <p v-else class="pcx-muted pcx-empty-line">还没有投稿。交过的图和核对结果会留在这里。</p>
+            <p v-else class="pcx-muted pcx-empty-line">还没有投稿。</p>
             <p v-if="historyError" class="pcx-inline-note is-danger" role="alert">{{ historyError }}</p>
             <button v-if="hasMore" type="button" class="pcx-text-btn" :disabled="historyBusy" @click="$emit('more-history')">{{ historyBusy ? '读取中…' : '更多投稿' }}</button>
           </section>
@@ -69,7 +68,7 @@
                   :aria-current="op === active && view === 'op' ? 'true' : undefined" :disabled="uploading" @click="openOperator(op)">
                   <OperatorAvatar class="pcx-av-40" :avatar="op.avatar || ''" :name="op.name" :rarity="op.rarity ?? 3" />
                   <span class="pcx-op-main">
-                    <strong>{{ op.name }} <small class="pcx-muted">{{ op.game }}</small></strong>
+                    <strong>{{ op.name }} <small v-if="multipleGames" class="pcx-muted">{{ op.game }}</small></strong>
                     <span class="pcx-op-meter" aria-hidden="true"><i :style="{ width: op.done * 100 / op.items.length + '%' }"></i></span>
                     <small class="pcx-muted">已确认 {{ op.done }}/{{ op.items.length }} 项</small>
                   </span>
@@ -121,7 +120,7 @@
             <OperatorAvatar class="pcx-av-52" :avatar="active.avatar || ''" :name="active.name" :rarity="active.rarity ?? 3" />
             <div>
               <h2 id="pcx-op-title">{{ active.name }}</h2>
-              <p class="pcx-muted">{{ active.game }}<template v-if="active.prof.length"> · {{ active.prof.join(' · ') }}</template><template v-if="active.created_at"> · {{ contributionDate(active.created_at) }}入图鉴</template></p>
+              <p class="pcx-muted">{{ active.game }}<template v-if="active.prof.length"> · {{ active.prof.join(' · ') }}</template></p>
             </div>
           </div>
           <p class="pcx-gap-count" :class="{ 'is-full': active.done === active.items.length }">
@@ -137,7 +136,6 @@
         <div v-else class="pcx-op-body">
           <section v-if="open" class="pcx-card pcx-fitcard" aria-label="你能补">
             <template v-if="active.record">
-              <p class="pcx-fitcard-who">按你记录的{{ active.name }}：<strong>{{ cultivationLabel(active.record, active.rarity) }}</strong></p>
               <div v-if="nowItems.length" class="pcx-fitcard-row">
                 <span class="pcx-fitcard-tag is-now">现在能补</span>
                 <span class="pcx-fitcard-items">
@@ -154,7 +152,7 @@
             </template>
             <p v-else-if="recordsStatus === 'loading'" class="pcx-fitcard-who" role="status">正在读取你的养成记录…</p>
             <p v-else-if="recordsStatus === 'error'" class="pcx-fitcard-who">养成记录没读到，仍可查看每一项需要的状态。</p>
-            <p v-else class="pcx-fitcard-who">你还没在「我的密探」记录{{ active.name }}在{{ active.game }}的养成。点格子可查看这项需要的状态。</p>
+            <p v-else class="pcx-fitcard-who">你还没在「我的密探」记录{{ active.name }}的养成。</p>
           </section>
 
           <div ref="detail" class="pcx-detail">
@@ -189,17 +187,13 @@
                   </p>
                 </div>
                 <ol class="pcx-steps"><li v-for="step in stepsOf(selected, active.name)" :key="step">{{ step }}</li></ol>
-                <ShotGuide v-bind="shotPropsOf(selected)" />
-                <div class="pcx-conds">
-                  <p class="pcx-need-title">采集条件</p>
-                  <ul><li v-for="condition in conditions" :key="condition.label"><strong>{{ condition.label }}</strong><span class="pcx-muted">{{ condition.hint }}</span></li></ul>
-                </div>
+                <ShotGuide v-if="staff" v-bind="shotPropsOf(selected)" />
               </template>
             </section>
 
             <section v-if="!isPhone && canSubmit" class="pcx-card" aria-label="提交截图">
               <h3 class="pcx-card-title">{{ submitLabel }}</h3>
-              <SubmitPanel :key="draftKey" v-bind="submitProps" @change="changeDraft" @pick="pick" @remove="remove" @zoom="zoom = $event" @submit="submit" />
+              <SubmitPanel :key="draftKey" v-bind="submitProps" @pick="pick" @remove="remove" @zoom="zoom = $event" @submit="submit" />
             </section>
             <p v-if="isPhone && canSubmit && draft?.images.length" class="pcx-card pcx-draft-line"><ImageIcon :size="15" aria-hidden="true" />已选 {{ draft.images.length }} 张图，还没提交{{ draft.failed ? '（上次上传失败）' : '' }}</p>
           </div>
@@ -224,7 +218,7 @@
             <button type="button" class="pcx-icon-btn touch-target" aria-label="收起，已选的图会保留" :disabled="uploading" @click="closeSheet"><X :size="20" aria-hidden="true" /></button>
           </header>
           <div ref="sheetBody" class="pcx-sheet-body">
-            <SubmitPanel :key="draftKey" v-bind="submitProps" in-sheet :disabled="!canSubmit" @change="changeDraft" @pick="pick" @remove="remove" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
+            <SubmitPanel :key="draftKey" v-bind="submitProps" in-sheet :disabled="!canSubmit" @pick="pick" @remove="remove" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
           </div>
         </section>
       </div>
@@ -252,8 +246,9 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
 import { useModalViewport } from '@/composables/useModalViewport.js'
-import { contributionDate, contributionDateTime, contributionEndDate, contributionIdentity, contributionWindow } from '@/store/operatorContribution.js'
+import { contributionDate, contributionDateTime, contributionIdentity, contributionLastDay, contributionWindow } from '@/store/operatorContribution.js'
 import { createUuid } from '@/utils/createUuid.js'
+import { IMAGE_UPLOAD_PROFILES, ImageUploadError, prepareImageUpload } from '@/utils/imageUpload.js'
 import OperatorAvatar from '@/components/operator/OperatorAvatar.vue'
 import AdminReview from './AdminReview.vue'
 import ContributionConfig from './ContributionConfig.vue'
@@ -261,7 +256,7 @@ import ContributionReceipt from './ContributionReceipt.vue'
 import GroupGrid from './GroupGrid.vue'
 import ShotGuide from './ShotGuide.vue'
 import SubmitPanel from './SubmitPanel.vue'
-import { conditionsOf, contributionRoute, coveredBy, cultivationLabel, fitOf, isFilled, RECEIPT_LABEL, receiptTarget, requirementOf, segments, shotPropsOf, stepsOf, targetLabel } from './model.js'
+import { CONTRIBUTION_IMAGE_GROUPS, contributionRoute, fitOf, isFilled, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, shotPropsOf, stepsOf, targetLabel } from './model.js'
 import '@/styles/skeleton.css'
 import './contribution.css'
 
@@ -294,6 +289,7 @@ const staffPanel = ref('')
 const historyId = ref('')
 const history = computed(() => props.receipts.find(row => row.id === historyId.value))
 const open = computed(() => windowState.value.phase === 'open')
+const multipleGames = computed(() => new Set(props.operators.map(op => op.game)).size > 1)
 const keyOf = op => op.game + ':' + op.id
 const operatorFor = row => props.operators.find(op => op.id === row.operator_id && op.game === row.game)
 const queryOperator = computed(() => props.operators.find(op => op.id === route.query.contribute && (!route.query.contribute_game || op.game === route.query.contribute_game)))
@@ -363,21 +359,18 @@ async function select(item, reveal = false) {
   }
 }
 
-const conditions = computed(() => selected.value ? conditionsOf(selected.value) : [])
-const covered = computed(() => selected.value ? coveredBy(selected.value).flatMap(id => {
-  const item = active.value.items.find(target => target.id === id)
-  return item ? [{ id, label: item.label, filled: isFilled(item.state) }] : []
-}) : [])
 const drafts = reactive(new Map())
 const draftKey = computed(() => selected.value ? JSON.stringify([contributionIdentity.value, props.accountId, keyOf(active.value), selected.value.id]) : '')
-const emptyDraft = { images: [], confirmed: false, cultivation: null, failed: false, busy: false, error: '' }
+const emptyDraft = { images: [], failed: false, busy: false, error: '' }
 const draft = computed(() => drafts.get(draftKey.value))
 const uploading = ref(false)
 const canSubmit = computed(() => !!(
   open.value && !props.error && !staff.value && selected.value && !isFilled(selected.value.state) && selected.value.status !== 'pending'
 ))
 const submitLabel = computed(() => selected.value?.status === 'reshoot' ? '重新选图' : '我来补这张图')
-const submitProps = computed(() => ({ operator: active.value, item: selected.value, covered: covered.value, conditions: conditions.value, draft: draft.value || emptyDraft }))
+const submitProps = computed(() => ({
+  operator: active.value, item: selected.value, draft: draft.value || emptyDraft
+}))
 const sheetOpen = ref(false)
 const showSheet = computed(() => sheetOpen.value && !!selected.value && (canSubmit.value || uploading.value))
 const sheetPanel = ref(null)
@@ -405,60 +398,83 @@ function ensureDraft() {
   return draft.value
 }
 
-function changeDraft(patch) {
-  if (uploading.value) return
-  Object.assign(ensureDraft(), { error: '', failed: false, requestId: null }, patch)
+function setDraftImages(images) {
+  Object.assign(ensureDraft(), { error: '', failed: false, requestId: null, images })
 }
 
 const mimeByExtension = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
-function pick(files, append) {
+function pick(kind, files, append) {
   if (!files.length || uploading.value) return
+  const group = CONTRIBUTION_IMAGE_GROUPS.find(group => group.kind === kind)
+  if (!group) return
   const current = ensureDraft()
-  const keep = append ? current.images : []
+  const previous = current.images.filter(image => image.kind === kind)
+  const keep = append ? current.images : current.images.filter(image => image.kind !== kind)
   const types = files.map(file => mimeByExtension[file.name.split('.').at(-1)?.toLowerCase()])
-  if (files.length + keep.length > 5 || files.some((file, index) => !types[index] || (file.type && file.type !== types[index]) || file.size < 1 || file.size > 8 * 1024 * 1024)) {
-    current.error = '一次最多 5 张截图，每张须为 8 MiB 以内的 JPG、PNG 或 WebP。'
+  if (files.length + (append ? previous.length : 0) > group.limit) {
+    current.error = `${group.title}最多可选 ${group.limit} 张。`
     return
   }
-  if (!append) current.images.forEach(image => URL.revokeObjectURL(image.url))
+  if (files.some((file, index) => !types[index] || (file.type && file.type !== types[index]) || file.size < 1)) {
+    current.error = '请选择 JPG、PNG 或 WebP 截图。'
+    return
+  }
+  const maxSourceBytes = IMAGE_UPLOAD_PROFILES.FEEDBACK.maxSourceBytes
+  if (files.some(file => file.size > maxSourceBytes)) {
+    current.error = `单张原图不能超过 ${maxSourceBytes / (1024 * 1024)} MiB。`
+    return
+  }
   const added = files.map((file, index) => ({
+    kind,
     file: file.type ? file : new File([file], file.name, { type: types[index] }),
     url: URL.createObjectURL(file)
   }))
-  changeDraft({ images: [...keep, ...added] })
+  if (!append) previous.forEach(image => URL.revokeObjectURL(image.url))
+  setDraftImages([...keep, ...added])
 }
 
-function remove(index) {
+function remove(url) {
   if (uploading.value) return
-  const images = [...draft.value.images]
-  const [image] = images.splice(index, 1)
-  URL.revokeObjectURL(image.url)
-  changeDraft({ images })
+  URL.revokeObjectURL(url)
+  setDraftImages(draft.value.images.filter(image => image.url !== url))
 }
 
 async function submit() {
   const current = draft.value
-  if (!canSubmit.value || !current?.confirmed || !current.images.length || uploading.value) return
+  if (!canSubmit.value || !current || missingImageGroups(current.images).length || uploading.value) return
   const owner = contributionIdentity.value
   const key = draftKey.value
   if (route.query.item !== selected.value.id) {
     await router.replace(contributionRoute(active.value, selected.value))
-    if (key !== draftKey.value || !canSubmit.value || uploading.value) return
+    if (key !== draftKey.value || !canSubmit.value || uploading.value || missingImageGroups(current.images).length) return
   }
+  const images = CONTRIBUTION_IMAGE_GROUPS.flatMap(group => current.images.filter(image => image.kind === group.kind))
   current.requestId ||= createUuid()
   const payload = current.payload?.request_id === current.requestId ? current.payload : {
     request_id: current.requestId,
     game: active.value.game,
     operator_id: active.value.id,
     target_id: selected.value.id,
-    confirmed: current.confirmed,
-    cultivation: current.cultivation || active.value.record || {}
+    image_kinds: images.map(image => image.kind),
+    cultivation: { ...active.value.record }
   }
   current.payload = payload
   current.busy = uploading.value = true
   current.error = ''
   try {
-    const receipt = await submitContribution(payload, current.images.map(image => image.file))
+    const files = []
+    try {
+      for (const { file } of images) {
+        const prepared = await prepareImageUpload(file, IMAGE_UPLOAD_PROFILES.FEEDBACK)
+        if (key !== draftKey.value || drafts.get(key) !== current || owner !== contributionIdentity.value) return
+        files.push(prepared.file)
+      }
+    } catch (failure) {
+      current.failed = true
+      current.error = failure instanceof ImageUploadError ? failure.message : '图片处理失败，请更换截图后重试。'
+      return
+    }
+    const receipt = await submitContribution(payload, files)
     current.images.forEach(image => URL.revokeObjectURL(image.url))
     drafts.delete(key)
     if (owner === contributionIdentity.value) {
@@ -535,5 +551,6 @@ async function organize(target_ids, organized) {
 onScopeDispose(() => {
   reviewGeneration++
   drafts.forEach(value => value.images.forEach(image => URL.revokeObjectURL(image.url)))
+  drafts.clear()
 })
 </script>

@@ -33,6 +33,7 @@ data class ContributionReceipt(
     val operatorName: String,
     val targetId: String,
     val imageCount: Int,
+    val imageKinds: List<String>,
     val createdAt: Instant,
     val status: String,
     val suggestedIds: List<String>,
@@ -66,8 +67,8 @@ data class ContributionSubmit(
     val game: String,
     val operatorId: String,
     val targetId: String,
-    val confirmed: Boolean,
     val cultivation: PanelContributionCultivation,
+    val imageKinds: List<String> = emptyList(),
 )
 
 data class ContributionReviewWrite(
@@ -75,6 +76,7 @@ data class ContributionReviewWrite(
     val targetIds: List<String> = emptyList(),
     val reason: String? = null,
     val problem: PanelContributionImageMark? = null,
+    val cultivation: PanelContributionCultivation? = null,
 )
 
 data class ContributionOrganize(

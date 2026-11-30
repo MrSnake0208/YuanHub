@@ -1,52 +1,42 @@
-// 采集清单：一位可觉醒普通密探 154 项（等级 100 + 突破 9 + 修为 16 + 化极 24 + 升星觉醒 5）
+// 完整清单：等级 100 项、突破 9 项、修为 16 项。
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
 const STARS = ['一', '二', '三', '四']
+export const MAX_CONTRIBUTION_IMAGES = 15
+export const MAX_CONTRIBUTION_ODDITY = 2_147_483_647
+export const CONTRIBUTION_IMAGE_GROUPS = [
+  { kind: 'panel', title: '等级或修为截图', label: '等级/修为', limit: MAX_CONTRIBUTION_IMAGES - 2 },
+  { kind: 'star', title: '星级截图', label: '星级', limit: 1 },
+  { kind: 'oddity', title: '漆园蝶截图', label: '漆园蝶', limit: 1 }
+]
+
+export function missingImageGroups(images) {
+  return CONTRIBUTION_IMAGE_GROUPS.filter(group => !images.some(image => image.kind === group.kind))
+}
 
 export const GROUPS = [
   {
     key: 'level',
     label: '等级',
-    sub: '1→100 级，第 1 格是初始面板',
     cols: 10,
     items: range(1, 100).map((n) => ({ id: `level-${n}`, n, short: `${n}`, label: n === 1 ? '初始面板（1 级）' : `${n} 级面板` }))
   },
   {
     key: 'break',
     label: '等级突破',
-    sub: '每到整十级、突破前的预览',
     cols: 9,
     items: range(1, 9).map((i) => ({ id: `break-${i * 10}`, n: i * 10, short: `${i * 10}`, label: `${i * 10} 级突破预览` }))
   },
   {
     key: 'xiuwei',
     label: '修为',
-    sub: '100 级时逐阶修炼 +2→+17',
     cols: 8,
     items: range(2, 17).map((n) => ({ id: `xiuwei-${n}`, n, short: `+${n}`, label: `修为 +${n}` }))
-  },
-  {
-    key: 'huaji',
-    label: '化极',
-    sub: '每排先拍节点说明，再逐个点亮',
-    cols: 6,
-    items: STARS.flatMap((s, row) => [
-      { id: `huaji-${row + 1}-0`, n: row * 6, short: '说明', label: `${s}星整排节点说明` },
-      ...range(1, 5).map((k) => ({ id: `huaji-${row + 1}-${k}`, n: row * 6 + k, short: `${k}`, label: `${s}星第 ${k} 个节点` }))
-    ])
-  },
-  {
-    key: 'star',
-    label: '升星与觉醒',
-    sub: '升整星和觉醒前后的面板',
-    cols: 5,
-    items: [...range(2, 5).map((n) => ({ id: `star-${n}`, n, short: `${n}星`, label: `升到${STARS[n - 1] || '五'}星` })), { id: 'star-awake', n: 6, short: '觉醒', label: '觉醒' }]
   }
 ]
 
 const currentGroup = {
   key: 'current',
   label: '当前面板实拍',
-  sub: '按现在的养成截下等级、生命和攻击',
   cols: 3,
   items: [
     ...range(13, 19).map(stage => currentTarget('high', stage)),
@@ -71,7 +61,7 @@ function currentTarget(preset, stage) {
 
 export const TARGETS = Object.fromEntries(GROUPS.flatMap(group => group.items.map(item => [item.id, { ...item, group: group.key }])))
 export const PRESETS = [
-  { id: 'full', label: '完整清单（154 项）' },
+  { id: 'full', label: '完整清单（125 项）' },
   { id: 'high', label: '高星级（7 项）' },
   { id: 'max', label: '满级满修为（4 项）' },
   { id: 'custom', label: '自定义' }
@@ -94,9 +84,7 @@ export function requirementOf(item) {
     case 'current': return item.label
     case 'level': return item.n === 1 ? '刚获得、1 级' : `Lv.${item.n - 1}（拍升级预览右列）或 Lv.${item.n}（拍当前面板）`
     case 'break': return `${item.n}/${item.n}，到了 ${item.n} 级但还没突破`
-    case 'xiuwei': return `100 级、修为 +${item.n - 1}，还没修炼到 +${item.n}`
-    case 'huaji': return item.short === '说明' ? '点亮这一排之前' : '点亮这个节点的前后'
-    default: return '升星或觉醒之前'
+    case 'xiuwei': return `修为 +${item.n - 1}，还没修炼到 +${item.n}`
   }
 }
 
@@ -112,36 +100,16 @@ export function stepsOf(item, name) {
       return [`在${name}的养成界面点「升级」。`, `截图里要有「突破等级上限 ${item.n + 10}」，以及突破前、突破后两列的生命和攻击。`, '拍完就可以返回，不用真的突破。']
     case 'xiuwei':
       return ['打开修为界面的修炼预览。', `截图里要有 +${item.n - 1} → +${item.n} 前后两列的生命和攻击。`, '修炼后再拍一张实际面板更好，可以一起提交。']
-    case 'huaji':
-      return item.short === '说明'
-        ? ['打开化极界面，停在这一排。', '五个节点的文字说明都要入镜。', '拍完再开始点亮。']
-        : ['点亮前先拍一张面板。', '点亮后再拍一张实际的生命和攻击。', '两张一起提交。']
-    default:
-      return ['升星或觉醒前拍一张面板。', '完成后再拍一张。', '两张一起提交。']
   }
-}
-
-const emptyStones = { label: '主辅星全空', hint: '卸下全部星石' }
-const noButterflies = { label: '攻击蝶、生命蝶为 0', hint: '没有喂过蝶' }
-const noNodes = { label: '一星零节点', hint: '化极一个都没点' }
-
-export function conditionsOf(item) {
-  const panel = [emptyStones, noButterflies]
-  if (item.group === 'current') return panel
-  if (item.group === 'xiuwei') return [{ label: '100 级', hint: '等级已升满' }, noNodes, ...panel]
-  if (item.group === 'huaji' || item.group === 'star') return [{ label: '100 级、修为 +17', hint: '等级和修为都已满' }, ...panel]
-  return [{ label: '修为 +1', hint: '还没修炼过' }, noNodes, ...panel]
-}
-
-// 一张图能对上的项：预览截图同屏有两列
-export function coveredBy(item) {
-  if (item.group === 'break') return [`level-${item.n}`, item.id]
-  if (item.group === 'level' && item.n > 1) return [`level-${item.n - 1}`, item.id]
-  return [item.id]
 }
 
 // 按玩家记录的养成判断这一项现在能不能拍：now / later / past / unknown
 export function fitOf(item, mine) {
+  if (item.group === 'xiuwei') {
+    if (mine?.elite == null) return 'unknown'
+    if (mine.elite === item.n - 1) return 'now'
+    return mine.elite < item.n - 1 ? 'later' : 'past'
+  }
   if (!mine || !mine.level) return 'unknown'
   const L = mine.level
   if (item.group === 'current') {
@@ -158,13 +126,7 @@ export function fitOf(item, mine) {
     if (L === item.n && mine.level_breakthrough_stage === item.n / 10 - 1) return 'now'
     return L < item.n ? 'later' : 'past'
   }
-  if (item.group === 'xiuwei') {
-    if (L < 100) return 'later'
-    if (mine.elite == null) return 'unknown'
-    if (mine.elite === item.n - 1) return 'now'
-    return mine.elite < item.n - 1 ? 'later' : 'past'
-  }
-  return L < 100 ? 'later' : 'unknown'
+  return 'unknown'
 }
 
 // 把连续的等级缺口合成「37–41 级」这样的段
@@ -177,14 +139,41 @@ export function segments(items) {
   return out
 }
 
-// 模拟截图的标题和两列标签
+const xiuweiPreviewImage = '/examples/operator-contribution/xiuwei-preview.webp'
+
+export const currentXiuweiGuide = {
+  title: '当前修为',
+  image: xiuweiPreviewImage,
+  mark: { left: '15%', top: '8%', width: '18%', height: '10%' },
+  caption: '再带一张修为页，看当前修为。'
+}
+
+export const oddityGuide = {
+  title: '奇闻属性',
+  image: '/examples/operator-contribution/oddity-page.webp',
+  imagePosition: '50% 76%',
+  mark: { left: '10%', top: '23%', width: '80%', height: '55%' },
+  caption: '属性详情页，拍到奇闻属性的攻击力和生命值。'
+}
+
+// 投稿示意图及两列文案
 export function shotPropsOf(item) {
   switch (item.group) {
     case 'current': return { title: '当前面板', single: true, lv: { before: item.label } }
     case 'break': return { title: `突破等级上限 ${item.n + 10}`, lv: { before: `Lv.${item.n}/${item.n}`, after: `Lv.${item.n}/${item.n + 10}` }, afterHead: '突破后', button: '突破' }
-    case 'level': return item.n === 1 ? { title: '初始面板', single: true, lv: { before: 'Lv.1' } } : { title: '升级预览', lv: { before: `Lv.${Math.max(1, item.n - 1)}`, after: `Lv.${item.n}` }, afterHead: '升级后', button: '升级' }
-    case 'xiuwei': return { title: `修炼 +${item.n - 1} → +${item.n}`, lv: { before: `修为 +${item.n - 1}`, after: `修为 +${item.n}` }, afterHead: '修炼后', button: '修炼' }
-    default: return { title: item.label, lv: { before: '之前', after: '之后' }, afterHead: '之后', button: '确认' }
+    case 'level':
+      if (item.n === 1) return { title: '初始面板', single: true, lv: { before: 'Lv.1' } }
+      return {
+        title: '升级预览', lv: { before: `Lv.${Math.max(1, item.n - 1)}`, after: `Lv.${item.n}` }, afterHead: '升级后', button: '升级',
+        image: '/examples/operator-contribution/level-preview.webp',
+        mark: { left: '6%', top: '30%', width: '88%', height: '26%' }
+      }
+    case 'xiuwei':
+      return {
+        title: `修炼 +${item.n - 1} → +${item.n}`, lv: { before: `修为 +${item.n - 1}`, after: `修为 +${item.n}` }, afterHead: '修炼后', button: '修炼',
+        image: xiuweiPreviewImage,
+        mark: { left: '6%', top: '8%', width: '88%', height: '43%' }
+      }
   }
 }
 
@@ -226,12 +215,13 @@ export function buildOperator(operator, record, receipts) {
 
 export function cultivationLabel(record, rarity) {
   if (!record) return '未记录'
-  const { level, elite, stage, level_breakthrough_stage: breakthrough, awakened } = record
+  const { level, elite, stage, level_breakthrough_stage: breakthrough, awakened, oddity_attack: attack, oddity_hp: hp } = record
   const star = stage == null ? null : ['一', '二', '三', '四', '五'][Math.floor((stage - 1) / 6)]
   const parts = [
     level && `Lv.${level}${breakthrough == null ? '' : `/${(breakthrough + 1) * 10}`}`,
     elite != null && `修为 +${elite}`,
-    star && (awakened ? '已觉醒' : stage === 19 && rarity === 3 ? '化极四星满' : `化极${star}星 ${(stage - 1) % 6} 节点`)
+    star && (awakened ? '已觉醒' : stage === 19 && rarity === 3 ? '化极四星满' : `化极${star}星 ${(stage - 1) % 6} 节点`),
+    (attack > 0 || hp > 0) && `攻击蝶 ${attack ?? '—'} / 生命蝶 ${hp ?? '—'}`
   ]
   return parts.filter(Boolean).join(' · ') || '未记录'
 }

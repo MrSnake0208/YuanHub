@@ -4,6 +4,7 @@ import com.lhs.share.config.accesslimit.AccessLimit
 import com.lhs.share.config.doc.RequireJwt
 import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.controller.response.ApiResult.Companion.success
+import com.lhs.share.hub.repository.entity.PanelContributionCultivation
 import com.lhs.share.hub.service.media.MediaStorageService
 import com.lhs.share.hub.service.operator.ContributionConfigWrite
 import com.lhs.share.hub.service.operator.ContributionOrganize
@@ -67,6 +68,10 @@ class PanelContributionController(
     @PutMapping("/admin/reviews/{id}")
     fun review(@PathVariable id: String, @RequestBody request: ContributionReviewWrite) =
         success(contributions.review(auth.requireUserId(), id, request))
+
+    @PostMapping("/reviews/{id}/reference")
+    fun reference(@PathVariable id: String, @RequestBody cultivation: PanelContributionCultivation) =
+        success(contributions.reference(auth.requireUserId(), id, cultivation))
 
     @PutMapping("/admin/config")
     fun configure(@RequestBody request: ContributionConfigWrite) =
