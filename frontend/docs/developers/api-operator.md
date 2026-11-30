@@ -105,6 +105,8 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 客户端随投稿附上 `cultivation` 快照，无记录时为 `{}`。`level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`、`oddity_attack`（攻击蝶）和 `oddity_hp`（生命蝶）均可省略或给 null。两个蝶值均为非负整数，上限为 `2147483647`。站务按截图校正养成，点击「重算参考值」时将该对象作为 `POST /reviews/{id}/reference` 的请求体。接口只读，返回 `hp` 和 `attack`，没有可用参考时省略 `data`。缺失的蝶值按 0 处理，原快照缺值时审核摘要显示「蝶未填」。采用投稿时，`PUT /admin/reviews/{id}` 可带校正的 `cultivation`。
 
+站务的化极星级、节点通过 `(星级 - 1) × 6 + 节点 + 1` 转为 `stage`。待核对时，已确认的对应项在格子中禁选。如果这份投稿的 `suggested_ids` 和 `target_id` 合并去重后都在 `confirmed_ids` 中，可直接点「仅复核」。客户端向 `PUT /admin/reviews/{id}` 传 `decision: "duplicate"` 和空 `target_ids`，服务端用投稿的 `target_id` 记录复核。
+
 投稿校验失败时，从 `ApiResult` 的 `status_code: 400` 和 `message` 读取错误。选定目标已从名单移除时，`status_code` 为 409，按提示刷新。
 
 ## 站内登录面板计算

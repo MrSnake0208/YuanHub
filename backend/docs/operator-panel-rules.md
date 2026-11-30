@@ -170,6 +170,8 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 核对提交含 `decision`（`accepted`、`reshoot`、`duplicate`）和站务对照截图后选出的 `target_ids`。采用时可提交 `cultivation`，校正值另存为 `reviewedCultivation`，省略时使用原投稿快照。补拍必填 `reason`，上限 120 字，可附 `problem`，包含从 0 开始的 `image` 序号和归一坐标 `x`、`y`。采用时，已确认项归入复核，只有首次确认项会增加进度。窗口关闭后站务可继续核对。
 
+投稿的 `suggested_ids` 与 `target_id` 合并去重后，若其中的候选项全部已确认，`decision: "duplicate"` 可省略 `target_ids` 或传空数组。此时用该投稿的 `target_id` 记入 `repeated_ids`，进度保持原值。只要仍有候选项未确认，`duplicate` 仍需显式传入所选 `target_ids`。
+
 ### 持久化与接入顺序
 
 - `operator_panel_contribution` 单文档存窗口、默认游戏、顺序条目、配置版本、确认来源和确认时间。业务配置由显式保存创建。
