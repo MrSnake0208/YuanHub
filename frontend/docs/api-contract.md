@@ -1265,6 +1265,7 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 
 - `request(path,{auth:true})` 才自动携带登录 JWT；OpenAPI Token 需调用方显式设置 Authorization。
 - `raw:true` 主要用于库存/密探原始导出；关卡导出也使用它取得完整 JSON，再由 `src/api/level.js` 兼容解开 ApiResult。
+- JSON 成功响应须能读出完整正文。读取中断或正文无法解析时，调用方会收到错误；写操作应先核对当前状态再重试。
 - `multipart:true` 上传头像时不要手动设置 `Content-Type`，由浏览器写 boundary。
 - `request()` 抛出的错误保留 `status`、`code`、`payload`，revision/idempotency 分支应使用 `code` 判断。
 - 401 自动刷新只针对 `auth:true` 的 JWT 请求；OpenAPI Token 401 不应触发用户 refresh。

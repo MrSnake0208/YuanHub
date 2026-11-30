@@ -79,7 +79,7 @@ annotation class InventoryWriteResponses
         ),
         ApiResponse(
             responseCode = "409",
-            description = "star_loadout_preset_revision_conflict",
+            description = "star_loadout_preset_revision_conflict or export_reward_in_future",
             content = [Content(mediaType = JSON, schema = Schema(implementation = InventoryErrorResponse::class))],
         ),
         ApiResponse(

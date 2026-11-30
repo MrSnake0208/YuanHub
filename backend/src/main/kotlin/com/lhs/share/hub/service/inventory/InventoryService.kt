@@ -41,6 +41,7 @@ import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.nio.charset.StandardCharsets
 import java.time.Instant
@@ -1093,6 +1094,7 @@ class InventoryService(
      * 导出:每种 entity_type 生成一条 full stock_snapshot(当前状态,由 current 直接读取);
      * 若 includeRewards,再附带区间 [from, to) 内的 reward_delta 流水(按 effective_at 升序)。
      */
+    @Transactional(transactionManager = "hubTransactionManager", readOnly = true, label = ["mongo:readConcern=SNAPSHOT"])
     fun export(
         userId: String,
         accountId: String?,
@@ -1101,11 +1103,12 @@ class InventoryService(
         from: Instant?,
         to: Instant?,
     ): InventoryExportResponse {
+        validateRange(from, to)
+        // 第一次数据库读取固定事务快照，之后才记录本次库存观察时间。
+        val accounts = exportAccounts(userId, accountId, scope)
         val now = Instant.now()
         val records = mutableListOf<InventoryExportRecordDto>()
-        validateRange(from, to)
         val exportId = UUID.randomUUID().toString()
-        val accounts = exportAccounts(userId, accountId, scope)
 
         accounts.forEach { account ->
             ENTITY_TYPES.forEach { type ->
@@ -1137,6 +1140,14 @@ class InventoryService(
                     .filter { from == null || !it.effectiveAt.isBefore(from) }
                     .filter { to == null || it.effectiveAt.isBefore(to) }
                 rewards.forEach { r ->
+                    if (r.effectiveAt > now) {
+                        throw InventoryApiException(
+                            HttpStatus.CONFLICT,
+                            "export_reward_in_future",
+                            "奖励发生时间晚于本次库存快照，请核对流水时间或稍后重新导出",
+                            r.recordId,
+                        )
+                    }
                     records.add(
                         InventoryExportRecordDto(
                             accountId = r.accountId,
