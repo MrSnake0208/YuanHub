@@ -540,7 +540,8 @@ async function loadAccounts() {
       if (!unmounted && identity === accountIdentityVersion) void loadAccounts();
     });
     if (unmounted) return;
-    accounts.value = Array.isArray(list) ? list : [];
+    if (!Array.isArray(list)) throw new Error("子账号列表不完整，请重新加载。");
+    accounts.value = list;
     activeAccount.syncAccounts(accounts.value);
     if (
       !accounts.value.some(function (account) {
@@ -747,7 +748,8 @@ async function mountProduct() {
   productReady.value = false;
   try {
     await waitForYuanStarDisposal();
-    mountRoot.value?.replaceChildren();
+    if (unmounted || !mountRoot.value) return;
+    mountRoot.value.replaceChildren();
     if (import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO)) {
       const { mountStarCompletionDemo, loadStarCompletionDemoProduct } = await import('./dev/starCompletionDemo.js');
       const product = await loadStarCompletionDemoProduct(loadEmbedModule);
@@ -756,12 +758,17 @@ async function mountProduct() {
       productReady.value = true; activeTab.value = 'review'; starReviewView.value = 'plan';
       return;
     }
-    const product = await loadEmbedModule();
+    const identity = accountIdentityVersion;
+    const [product] = await Promise.all([loadEmbedModule(), loadAccounts()]);
     if (unmounted || !mountRoot.value) return;
+    if (accountError.value) throw new Error(accountError.value);
+    if (identity !== accountIdentityVersion) throw new Error("登录身份已变化，请重新加载星石背包。");
     const initialHostAccount = selectedHostAccount();
+    const context = starContextVersion;
     if (initialHostAccount)
       await migrateLegacyYuanStarHostAccount(initialHostAccount);
     if (unmounted || !mountRoot.value) return;
+    if (identity !== accountIdentityVersion || context !== starContextVersion) throw new Error("账号已切换，请重新加载星石背包。");
     const mountedHandle = product.mountYuanStar(mountRoot.value, {
       completion: createStarCompletionPort({
         api: createStarCompletionApi({ userId: String(auth.userInfo?.id || '') }), coordinator: starCloud,
@@ -877,7 +884,7 @@ if (TUTORIALS_ENABLED) {
     if ((recognitionTutorialOpen.value || emptyBagTutorialOpen.value) && (tab !== (tutorialMode.value === "recognition" ? "import" : "review") || (tutorialMode.value === "plan" && view !== "plan"))) dismissRecognitionTutorial();
   });
 }
-onMounted(async function () {
+onMounted(function () {
   document.addEventListener('click', stepYuanStarLevelFromOne, true);
   if (completionDemo) { void mountProduct(); return; }
   // Draft restoration may finish after the first summary. Recheck on the
@@ -892,8 +899,6 @@ onMounted(async function () {
     });
     if (mountRoot.value) tutorialStatusObserver.observe(mountRoot.value, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled'] });
   }
-  await loadAccounts();
-  if (unmounted) return;
   void mountProduct();
 });
 onBeforeUnmount(function () {
