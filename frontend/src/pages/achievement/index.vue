@@ -48,6 +48,7 @@
                         <div class="achievement-filter-options" role="group" aria-label="成就状态筛选">
                           <button type="button" value="" :aria-pressed="!filters.status" @click="filters.status = ''">全部</button>
                           <button type="button" value="incomplete" :aria-pressed="filters.status === 'incomplete'" @click="filters.status = 'incomplete'">未完成</button>
+                          <button type="button" value="unreviewed" :aria-pressed="filters.status === 'unreviewed'" @click="filters.status = 'unreviewed'">{{ STATUS_FILTER_LABELS.unreviewed }} {{ unreviewedCount }}</button>
                           <button type="button" value="completed" :aria-pressed="filters.status === 'completed'" @click="filters.status = 'completed'">已完成</button>
                           <button v-if="summary.abandoned > 0 || filters.status === 'abandoned'" type="button" value="abandoned" :aria-pressed="filters.status === 'abandoned'" @click="filters.status = 'abandoned'">已放弃 {{ summary.abandoned }}</button>
                         </div>
@@ -106,6 +107,7 @@
                   <button v-if="filtered.length > PAGE_SIZE" type="button" :disabled="!writable" @click="selectEntries(filtered, true)">选择全部筛选结果（{{ filtered.length }} 条）</button>
                   <button type="button" :disabled="!selected.length || state.busy" @click="selectEntries([])">取消选择</button>
                   <button v-for="(label, value) in STATUS_LABELS" :key="value" type="button" :disabled="!writable || !selected.length" @click="bulkSave({ status: value })">标记{{ label }}</button>
+                  <button v-if="filters.status === 'unreviewed'" type="button" :disabled="!writable || !selected.some(id => isUnreviewed(recordFor(id)))" @click="bulkSave({ status: 'incomplete' }, true)">忽略（标为已核对）</button>
                   <button type="button" :disabled="!writable || !selected.length" @click="bulkSave({ favorite: false })">移除关注</button>
                 </div>
                 <section v-if="rewardSources.length" class="achievement-reward-sources" aria-label="分类积分奖励来源">
@@ -119,7 +121,7 @@
                     <AchievementPointRewards v-if="group.pointTrack" :key="`${state.contextVersion}:${group.category_id}`" :category-name="group.name" :track="group.pointTrack" :points="group.points" :record-state="pointRecordState" :always-expanded="filters.category === group.category_id" />
                     <div v-if="group.entries.length" class="achievement-column-headings" aria-hidden="true"><span>成就</span><span>奖励</span><span>操作</span></div>
                     <ul v-if="group.entries.length" class="achievement-list">
-                      <AchievementRow v-for="entry in group.entries" :key="entry.achievement_id" :entry="entry" :linked-metrics="state.archive?.linked_metrics" :legacy-reward="state.catalog?.legacy_rewards?.[entry.achievement_id]" :record="recordFor(entry.achievement_id)" :editor="editorFor(entry.achievement_id)" :writable="writable" :record-ready="!available || !!state.archive" :saving="state.savingIds.includes(entry.achievement_id)" :error="state.failedIds.includes(entry.achievement_id) ? state.error : ''" :pending-removal="filters.status === 'incomplete' && state.pendingRemoval.includes(entry.achievement_id)" :batch-mode="batchMode" :selected="selected.includes(entry.achievement_id)" @select="toggleSelection(entry.achievement_id)" @quick-save="saveInline" @edit="openEditor(entry.achievement_id, $event)" @cancel="cancelEditor(entry.achievement_id, $event)" @save="saveEditor(entry, $event)" />
+                      <AchievementRow v-for="entry in group.entries" :key="entry.achievement_id" :entry="entry" :linked-metrics="state.archive?.linked_metrics" :legacy-reward="state.catalog?.legacy_rewards?.[entry.achievement_id]" :record="recordFor(entry.achievement_id)" :editor="editorFor(entry.achievement_id)" :writable="writable" :record-ready="!available || !!state.archive" :saving="state.savingIds.includes(entry.achievement_id)" :error="state.failedIds.includes(entry.achievement_id) ? state.error : ''" :pending-removal="state.pendingRemoval.includes(entry.achievement_id) ? filters.status : ''" :batch-mode="batchMode" :selected="selected.includes(entry.achievement_id)" @select="toggleSelection(entry.achievement_id)" @quick-save="saveInline" @edit="openEditor(entry.achievement_id, $event)" @cancel="cancelEditor(entry.achievement_id, $event)" @save="saveEditor(entry, $event)" />
                     </ul>
                     <div v-else class="achievement-empty"><p>当前筛选下没有匹配的单条成就。</p><button type="button" @click="resetFilters">清除条件并查看全部</button></div>
                   </section>
@@ -159,14 +161,14 @@ import AchievementPointRewards from './AchievementPointRewards.vue'
 import AchievementRewardIcon from './AchievementRewardIcon.vue'
 import { achievementPoints, pointRewardTrack } from './pointRewards.js'
 import { useAchievement } from './useAchievement.js'
-import { achievementRewardOptions, PAGE_SIZE, pointRewardSources, progressValidationError, STATUS_LABELS, summarizeAchievements } from './rules.js'
+import { achievementRewardOptions, isUnreviewed, PAGE_SIZE, pointRewardSources, progressValidationError, STATUS_FILTER_LABELS, STATUS_LABELS, summarizeAchievements } from './rules.js'
 
 const canAccessArchive = computed(() => !!auth.accessToken && !!auth.userInfo)
 const enabled = isFeatureEnabled(FEATURE_KEYS.ACHIEVEMENT_ARCHIVE)
 const route = useRoute()
 const model = enabled ? useAchievement() : null
 // 路由会阻断关闭的入口；模板仍保留关闭状态，避免测试/直接挂载触发私有请求。
-const { state, identity, accountId, account, game, publicGame, available, writable, entries, filters, page, batchMode, selected, filtered, pageEntries, summary, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters } = model || {
+const { state, identity, accountId, account, game, publicGame, available, writable, entries, filters, page, batchMode, selected, filtered, pageEntries, summary, unreviewedCount, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters } = model || {
   state: {}, summary: {}, filters: {}, entries: [], filtered: [], pageEntries: [], selected: [], recordFor() {}
 }
 watch(() => route?.query?.linked_metric, value => { if (enabled) filters.metric = value === 'yuan_bond_variants' ? value : '' }, { immediate: true })
@@ -214,7 +216,7 @@ const filterDescription = computed(() => [
   filters.category && state.catalog?.categories.find(item => item.category_id === filters.category)?.name,
   filters.reward?.trim() && (filters.rewardExclude ? `不含“${filters.reward.trim()}”奖励` : `奖励“${filters.reward.trim()}”`),
   filters.metric && '关联进度：羁绊已记录种数',
-  filters.status && STATUS_LABELS[filters.status],
+  STATUS_FILTER_LABELS[filters.status],
   filters.favorite && '仅看关注',
   filters.hidden && '仅隐藏成就'
 ].filter(Boolean).join('、') || '全部条件')
@@ -298,15 +300,22 @@ async function saveInline(patch) {
   if ('status' in patch && recordFor(patch.achievement_id).status === patch.status) return
   await save([patch])
 }
-async function bulkSave(patch) {
+async function bulkSave(patch, ignoreUnreviewed = false) {
   if (!writable.value || !selected.value.length) return
+  if (ignoreUnreviewed && filters.status !== 'unreviewed') return
   const token = capture(), ids = [...selected.value]
   const removingFavorite = patch.favorite === false
   const abandoning = patch.status === 'abandoned'
-  const targetIds = abandoning ? ids.filter(id => recordFor(id).status !== 'completed') : ids
+  const targetIds = ignoreUnreviewed ? ids.filter(id => isUnreviewed(recordFor(id)))
+    : abandoning ? ids.filter(id => recordFor(id).status !== 'completed') : ids
+  if (ignoreUnreviewed && !targetIds.length) return
   if (!targetIds.length) { state.notice = '所选成就均已完成，无需放弃。'; return }
   const skipped = ids.length - targetIds.length
-  const confirmation = await dialog.confirm({
+  const confirmation = await dialog.confirm(ignoreUnreviewed ? {
+    title: '确认批量忽略？',
+    message: `将把 ${account.value.name} · ${game.value} 的 ${targetIds.length} 条未核对成就标为已核对。忽略后仍计入「未完成」，并从「未核对」列表移出。可在「未完成」中照常标记完成。`,
+    confirmText: '确认忽略', cancelText: '取消'
+  } : {
     title: removingFavorite ? '确认批量移除关注？' : '确认批量记录？',
     message: removingFavorite
       ? `目标：${account.value.name} · ${game.value}，将移除明确选中的 ${ids.length} 条成就的关注，完成状态、进度和备注保持不变。`
@@ -316,6 +325,7 @@ async function bulkSave(patch) {
     confirmText: removingFavorite ? '移除关注' : '确认记录', cancelText: '取消'
   })
   if (!confirmation || !matches(token)) return
+  if (ignoreUnreviewed && (filters.status !== 'unreviewed' || targetIds.some(id => !isUnreviewed(recordFor(id))))) return
   const selectedIds = new Set(selected.value)
   const filteredIds = new Set(filtered.value.map(entry => entry.achievement_id))
   if (ids.some(id => !selectedIds.has(id) || !filteredIds.has(id))) return

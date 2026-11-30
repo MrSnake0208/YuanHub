@@ -4,7 +4,7 @@ import { listAccounts } from '../../api/accounts.js'
 import { activeAccount, DEFAULT_ACCOUNT_GAME } from '../../store/activeAccount.js'
 import { auth } from '../../store/auth.js'
 import { useAccountListUpdates } from '../../store/accountList.js'
-import { completionStatus, emptyRecord, filterAchievements, MAX_BATCH_RECORDS, PAGE_SIZE, summarizeAchievements } from './rules.js'
+import { completionStatus, emptyRecord, filterAchievements, isUnreviewed, MAX_BATCH_RECORDS, PAGE_SIZE, summarizeAchievements } from './rules.js'
 
 export function useAchievement() {
   const state = reactive({ accounts: [], accountsLoading: false, archive: null, catalog: null, loading: false, busy: false, error: '', catalogError: '', notice: '', contextVersion: 0, undo: null, savingIds: [], savedIds: [], failedIds: [], pendingRemoval: [] })
@@ -23,10 +23,12 @@ export function useAchievement() {
   const filtered = computed(() => {
     const pendingRemoval = new Set(state.pendingRemoval)
     const visibleRecords = records.value.map(record => {
+      if (!pendingRemoval.has(record.achievement_id)) return record
+      if (filters.status === 'unreviewed') return { ...record, status: 'pending' }
       const holding = record.status === 'abandoned'
         ? filters.status === 'incomplete' || !filters.status
         : record.status === 'completed' && (filters.status === 'incomplete' || (!filters.status && filters.completedLast))
-      return holding && pendingRemoval.has(record.achievement_id) ? { ...record, status: 'incomplete' } : record
+      return holding ? { ...record, status: 'incomplete' } : record
     })
     return filterAchievements(entries.value, visibleRecords, filters, state.catalog?.categories || [], state.catalog?.legacy_rewards || {})
   })
@@ -34,6 +36,7 @@ export function useAchievement() {
   const summary = computed(() => summarizeAchievements(entries.value, records.value))
   const recordsById = computed(() => new Map(records.value.map(record => [record.achievement_id, record])))
   const recordFor = id => recordsById.value.get(id) || emptyRecord(id)
+  const unreviewedCount = computed(() => entries.value.filter(entry => isUnreviewed(recordsById.value.get(entry.achievement_id))).length)
   let generation = 0, read = 0, accountRead = 0, alive = true, removalTimer
   function clearRemoval() { clearTimeout(removalTimer); state.pendingRemoval = []; state.savedIds = [] }
   const capture = () => ({ generation, identity: identity.value, accountId: accountId.value, game: game.value })
@@ -87,10 +90,13 @@ export function useAchievement() {
       if ('status' in patch) fields.completed_on = current.completed_on
       return fields
     })
-    const pendingRemoval = patches.filter(patch =>
-      (patch.status === 'completed' && completionStatus(recordFor(patch.achievement_id)) !== 'completed' && (filters.status === 'incomplete' || (!filters.status && filters.completedLast))) ||
-      (patch.status === 'abandoned' && recordFor(patch.achievement_id).status !== 'abandoned' && (filters.status === 'incomplete' || !filters.status))
-    ).map(patch => patch.achievement_id)
+    const unreviewedView = filters.status === 'unreviewed'
+    const pendingRemoval = patches.filter(patch => {
+      const record = recordFor(patch.achievement_id)
+      if (unreviewedView) return isUnreviewed(record) && ['incomplete', 'completed', 'abandoned'].includes(patch.status)
+      return (patch.status === 'completed' && completionStatus(record) !== 'completed' && (filters.status === 'incomplete' || (!filters.status && filters.completedLast))) ||
+        (patch.status === 'abandoned' && record.status !== 'abandoned' && (filters.status === 'incomplete' || !filters.status))
+    }).map(patch => patch.achievement_id)
     state.busy = true; state.savingIds = patches.map(patch => patch.achievement_id); state.failedIds = []; state.error = ''; state.notice = ''; read++
     try {
       const result = await api.writeAchievements(token.accountId, token.identity, revision, patches)
@@ -98,7 +104,7 @@ export function useAchievement() {
       if (result.account_id !== token.accountId || result.game !== token.game) throw new Error('档案归属不一致，请重新读取账号。')
       clearRemoval()
       state.savedIds = patches.map(patch => patch.achievement_id)
-      state.pendingRemoval = pendingRemoval
+      state.pendingRemoval = unreviewedView === (filters.status === 'unreviewed') ? pendingRemoval : []
       removalTimer = setTimeout(clearRemoval, 6000)
       state.archive = result
       state.undo = undoing ? null : { patches: before, revision: result.revision, token }
@@ -143,5 +149,5 @@ export function useAchievement() {
   watch(identity, () => { state.accounts = []; state.accountsLoading = false; accountRead++; loadAccounts() }, { flush: 'sync', immediate: true })
   watch([identity, accountId, game, available], () => { reset(); refresh() }, { immediate: true, flush: 'sync' })
   onScopeDispose(() => { alive = false; generation++; accountRead++; clearRemoval() })
-  return { state, identity, accountId, account, game, publicGame, available, writable, entries, records, filters, page, batchMode, selected, filtered, pageEntries, summary, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters }
+  return { state, identity, accountId, account, game, publicGame, available, writable, entries, records, filters, page, batchMode, selected, filtered, pageEntries, summary, unreviewedCount, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters }
 }
