@@ -64,7 +64,10 @@ class StarShareServiceTest {
         val json = jacksonObjectMapper().registerModule(
             JavaTimeModule(),
         ).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).valueToTree<com.fasterxml.jackson.databind.JsonNode>(latest)
-        assertEquals(setOf("game", "available_views", "has_state", "updated_at", "inventory"), json.fieldNames().asSequence().toSet())
+        assertEquals(
+            setOf("game", "available_views", "has_state", "updated_at", "inventory", "bag", "experience"),
+            json.fieldNames().asSequence().toSet(),
+        )
         json["inventory"].forEach {
             assertEquals(setOf("kind", "name", "quality", "level", "breakthrough_stage"), it.fieldNames().asSequence().toSet())
         }

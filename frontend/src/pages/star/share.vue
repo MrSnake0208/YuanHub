@@ -20,9 +20,19 @@
         <div v-else-if="status === 'not-found' || status === 'unauthorized'" class="share-state" role="alert">
           <h2>{{ status === 'unauthorized' ? '分享者尚未公开星石背包' : '分享码不存在或已失效' }}</h2>
           <p>{{ status === 'unauthorized' ? '此分享码没有星石授权，请向分享者确认。' : '分享可能已撤销、重新生成，或代码输入有误。' }}</p>
-          <div class="state-actions"><button type="button" @click="load">重试</button></div>
+          <div class="state-actions">
+            <button type="button" @click="load">重试</button>
+            <button type="button" @click="reset">重新输入</button>
+          </div>
         </div>
-        <div v-else-if="status === 'error'" class="share-state" role="alert"><h2>暂时无法加载</h2><p>{{ loadError }}</p><div class="state-actions"><button type="button" @click="load">重试</button></div></div>
+        <div v-else-if="status === 'error'" class="share-state" role="alert">
+          <h2>暂时无法加载</h2>
+          <p>{{ loadError }}</p>
+          <div class="state-actions">
+            <button type="button" @click="load">重试</button>
+            <button type="button" @click="reset">重新输入</button>
+          </div>
+        </div>
         <template v-else>
           <div class="share-toolbar"><p>云端状态保存于 <time :datetime="share.updated_at || undefined">{{ formatDate(share.updated_at) }}</time></p><button type="button" :disabled="refreshing" @click="load">{{ refreshing ? '刷新中…' : '刷新数据' }}</button></div>
           <p v-if="refreshing" class="share-empty-note" role="status">正在读取最新云端背包…</p>
@@ -53,6 +63,7 @@ function submit() {
   if (!target) { inputError.value = '未识别到有效的分享码或分享链接'; return }
   inputError.value = ''; router.push(shareRoute(target))
 }
+function reset() { router.push({ name: 'star-share' }) }
 async function load() {
   const token = parseShareLink(route.params.token, 'star')?.token, seq = ++sequence
   loadError.value = ''
