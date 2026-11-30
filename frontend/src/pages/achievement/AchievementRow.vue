@@ -35,7 +35,7 @@
       </div>
       <button class="achievement-abandon" :class="{ 'is-unavailable': completed }" type="button" :title="record.status === 'abandoned' ? '恢复为未完成' : '放弃：置底且不计入未完成，可随时恢复'" :aria-label="(record.status === 'abandoned' ? '恢复 ' : '放弃 ') + entry.name" :disabled="completed || !writable || !recordReady" @click="$emit('quick-save', { achievement_id: entry.achievement_id, status: record.status === 'abandoned' ? 'incomplete' : 'abandoned' })">{{ record.status === 'abandoned' ? '恢复' : '放弃' }}</button>
     </div>
-    <p v-if="pendingRemoval && record.status !== 'abandoned'" class="achievement-row-feedback">即将从未完成列表移出</p>
+    <p v-if="pendingRemoval === 'unreviewed' || (pendingRemoval === 'incomplete' && record.status !== 'abandoned')" class="achievement-row-feedback">即将从{{ STATUS_FILTER_LABELS[pendingRemoval] }}列表移出</p>
     <p v-if="error" class="achievement-row-feedback achievement-error" role="alert">{{ error }}</p>
     <form v-if="editor.progressOpen" :id="'progress-' + entry.achievement_id" class="achievement-inline-editor achievement-progress-form" @submit.prevent="$emit('save', 'progress')">
       <label>数值进度（目标 {{ entry.target }}）<input ref="progressInput" :value="editor.progress" type="number" min="0" max="9007199254740991" step="1" inputmode="numeric" :disabled="!writable" :aria-invalid="!!progressError" :aria-describedby="'progress-hint-' + entry.achievement_id" placeholder="未记录" @input="editor.progress = $event.target.value"></label>
@@ -54,9 +54,9 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { Ban, Check, Circle, LoaderCircle, NotebookPen, Pencil, Star } from '@lucide/vue'
-import { completionStatus, hasQuantifiedProgress, linkedProgress, progressValidationError, rewardText } from './rules.js'
+import { completionStatus, hasQuantifiedProgress, linkedProgress, progressValidationError, rewardText, STATUS_FILTER_LABELS } from './rules.js'
 import AchievementRewardIcon from './AchievementRewardIcon.vue'
-const props = defineProps({ entry: Object, linkedMetrics: Array, legacyReward: String, record: Object, editor: Object, writable: Boolean, recordReady: Boolean, saving: Boolean, error: String, pendingRemoval: Boolean, batchMode: Boolean, selected: Boolean })
+const props = defineProps({ entry: Object, linkedMetrics: Array, legacyReward: String, record: Object, editor: Object, writable: Boolean, recordReady: Boolean, saving: Boolean, error: String, pendingRemoval: String, batchMode: Boolean, selected: Boolean })
 const completed = computed(() => completionStatus(props.record) === 'completed')
 const linked = computed(() => linkedProgress(props.entry, props.linkedMetrics))
 defineEmits(['select', 'quick-save', 'edit', 'cancel', 'save'])

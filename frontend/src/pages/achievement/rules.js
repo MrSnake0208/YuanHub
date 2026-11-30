@@ -2,6 +2,7 @@ import { downloadJson } from '../../utils/downloadFile.js'
 import { backupFilename } from '../../utils/backupFile.js'
 
 export const STATUS_LABELS = Object.freeze({ incomplete: '未完成', completed: '已完成', abandoned: '已放弃' })
+export const STATUS_FILTER_LABELS = Object.freeze({ ...STATUS_LABELS, unreviewed: '未核对' })
 export const completionStatus = record => record?.status === 'completed' ? 'completed' : 'incomplete'
 export const trackingStatus = record => record?.status === 'abandoned' ? 'abandoned' : completionStatus(record)
 export const PAGE_SIZE = 50
@@ -9,6 +10,7 @@ export const MAX_IMPORT_BYTES = 16 * 1024 * 1024
 export const MAX_IMPORT_RECORDS = 5000
 export const MAX_BATCH_RECORDS = MAX_IMPORT_RECORDS
 export const emptyRecord = id => ({ achievement_id: id, status: 'pending', favorite: false, note: '', progress: null, completed_on: null })
+export const isUnreviewed = record => !record || record.status === 'pending'
 
 function rewardType(reward) {
   if (reward.icon === 'title') return '称号'
@@ -61,7 +63,7 @@ export function filterAchievements(entries, records, filters, categories = [], l
     const rewardKnown = entry.rewards != null || legacyReward.trim() !== ''
     return (!filters.category || entry.category_id === filters.category) &&
       (!filters.metric || entry.linked_metric === filters.metric) &&
-      (!filters.status || trackingStatus(record) === filters.status) &&
+      (!filters.status || (filters.status === 'unreviewed' ? isUnreviewed(record) : trackingStatus(record) === filters.status)) &&
       (!filters.favorite || record.favorite) &&
       (!filters.hidden || entry.is_hidden === true) &&
       (!reward || (filters.rewardExclude ? rewardKnown && !rewardMatches : rewardMatches)) &&
