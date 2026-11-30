@@ -39,11 +39,11 @@
         <button type="button" class="pcx-text-btn is-inline touch-target" :disabled="uploading" @click="openReceipt(reshootReceipt)">看原因</button>
       </p>
 
-      <ContributionConfig v-if="staff && staffPanel === 'config'" :key="overview.revision"
+      <ContributionConfig v-if="staff && overview?.can_manage && staffPanel === 'config'" :key="overview.revision"
         :overview="overview" :catalog="catalog" @saved="$emit('refresh')" />
-      <StaffReviewPanel v-else-if="staff && staffPanel === 'reviews'" :operators="operators" :catalog="catalog"
+      <StaffReviewPanel v-else-if="staff && overview?.can_manage && staffPanel === 'reviews'" :operators="operators" :catalog="catalog"
         @zoom="zoom = $event" @reviewed="$emit('refresh')" @go-progress="staffPanel = ''" />
-      <StaffProgressPanel v-else-if="staff" :operators="operators" :active-op="active" :selected-item="selected"
+      <StaffProgressPanel v-else-if="staff && overview?.can_manage" :operators="operators" :active-op="active" :selected-item="selected"
         :open-groups="openGroups" :organizing="organizing" :error="organizeError"
         @select-operator="selectStaffOperator" @select-item="select" @toggle="toggleGroup" @organize="organize" />
 
@@ -58,6 +58,7 @@
           <span v-for="n in 4" :key="n" class="skeleton-fill pcx-skel-row"></span>
         </div>
         <template v-if="overview">
+          <p v-if="missingOperator" class="pcx-inline-note" role="status">该密探已移出本轮名单</p>
           <section id="pcx-mine-strip" class="pcx-submissions-strip" :class="{ 'is-open': receiptsOpen }" aria-labelledby="pcx-mine-title">
             <div class="pcx-strip-head">
               <h2 id="pcx-mine-title">我的投稿 <span class="pcx-count-pill">{{ receiptTotal }}</span></h2>
@@ -76,9 +77,12 @@
                 </button>
               </li>
             </ul>
-            <p v-else class="pcx-muted pcx-empty-inline">还没有投稿记录。</p>
+            <p v-else-if="!historyBusy && !historyError" class="pcx-muted pcx-empty-inline">还没有投稿记录。</p>
+            <p v-if="historyError && (!hasMore || isPhone || showAllReceipts)" class="pcx-inline-note is-danger" role="alert">
+              {{ historyError }}
+              <button v-if="!hasMore" type="button" class="pcx-text-btn is-inline" :disabled="historyBusy || uploading" @click="$emit('refresh')">重试</button>
+            </p>
             <template v-if="isPhone || showAllReceipts">
-              <p v-if="historyError" class="pcx-inline-note is-danger" role="alert">{{ historyError }}</p>
               <button v-if="hasMore" type="button" class="pcx-text-btn touch-target pcx-more-history" :disabled="historyBusy || uploading" @click="$emit('more-history')">
                 {{ historyBusy ? '读取中…' : historyError ? '重试' : '更多投稿' }}
               </button>
@@ -184,7 +188,7 @@
                         <strong>{{ confirmedText }}</strong>
                         <p v-if="selectedPending" class="pcx-muted">{{ selected.state === 'staff' ? '站务已整理，核对后用于复核，进度只计一次。' : '核对通过后会计入进度。' }}</p>
                         <p v-else-if="selected.progress" class="pcx-muted">{{ contributionDate(selected.progress.at) }}确认</p>
-                        <button v-if="selected.receipt" type="button" class="pcx-text-btn touch-target" :disabled="uploading" @click="openReceipt(selected.receipt)">查看投稿</button>
+                        <button v-if="selectedReceipt" type="button" class="pcx-text-btn touch-target" :disabled="uploading" @click="openReceipt(selectedReceipt)">查看投稿</button>
                       </div>
                     </div>
                     <template v-else>
@@ -206,8 +210,10 @@
                       </template>
                       <p v-if="selected.status === 'reshoot'" class="pcx-inline-note is-danger">
                         <AlertCircle :size="15" aria-hidden="true" />
-                        <span><strong>上次投稿需补拍</strong> · {{ selected.receipt.reason }}
-                          <button type="button" class="pcx-text-btn is-inline" :disabled="uploading" @click="openReceipt(selected.receipt)">看原因</button>
+                        <span><strong>上次投稿需补拍</strong>
+                          <template v-if="selectedReceipt"> · {{ selectedReceipt.reason }}
+                            <button type="button" class="pcx-text-btn is-inline" :disabled="uploading" @click="openReceipt(selectedReceipt)">看原因</button>
+                          </template>
                         </span>
                       </p>
                       <div v-if="canSubmit && !isPhone" class="pcx-desktop-submit">
@@ -265,7 +271,7 @@
             </div>
             <button type="button" class="pcx-icon-btn touch-target" aria-label="关闭投稿详情" @click="closeHistory"><X :size="20" aria-hidden="true" /></button>
           </header>
-          <ContributionReceipt :receipt="history" :status="history.status" :operator="operatorFor(history)" @zoom="zoom = $event" />
+          <ContributionReceipt :receipt="history" :operator="operatorFor(history)" @zoom="zoom = $event" />
           <footer class="pcx-modal-foot">
             <button type="button" class="pcx-btn is-secondary is-sm" @click="closeHistory">关闭</button>
             <button v-if="operatorFor(history)?.items.some(item => item.id === receiptTarget(history))" type="button"
@@ -310,7 +316,7 @@ import ContributionReceipt from './ContributionReceipt.vue'
 import GroupGrid from './GroupGrid.vue'
 import ShotGuide from './ShotGuide.vue'
 import SubmitPanel from './SubmitPanel.vue'
-import { CONTRIBUTION_IMAGE_GROUPS, contributionImageKind, contributionRoute, fitOf, isFilled, mainKindOf, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, stepsOf, targetLabel } from './model.js'
+import { CONTRIBUTION_IMAGE_GROUPS, contributionRoute, fitOf, isFilled, mainKindOf, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, stepsOf, targetLabel } from './model.js'
 import '@/styles/skeleton.css'
 import './contribution.css'
 import './staff.css'
@@ -348,19 +354,35 @@ const showAllReceipts = ref(false)
 const visibleReceipts = computed(() => isPhone.value || showAllReceipts.value ? props.receipts : props.receipts.slice(0, 3))
 const receiptTotal = computed(() => props.overview?.my_submissions?.total ?? props.receipts.length)
 const pendingTotal = computed(() => props.overview?.my_submissions?.pending ?? props.receipts.filter(row => row.status === 'pending').length)
-const reshootReceipt = computed(() => props.overview?.my_submissions
-  ? props.overview.my_submissions.latest_reshoot
-  : props.receipts.find(row => row.status === 'reshoot'))
+const reshootReceipt = computed(() => props.overview?.my_submissions?.latest_reshoot)
 const open = computed(() => windowState.value.phase === 'open')
 const totalContributable = computed(() => props.operators.filter(op => op.now.length).length)
 const multipleGames = computed(() => new Set(props.operators.map(op => op.game)).size > 1)
 const keyOf = op => op.game + ':' + op.id
 const operatorFor = row => props.operators.find(op => op.id === row.operator_id && op.game === row.game)
-const queryOperator = computed(() => props.operators.find(op => op.id === route.query.contribute && (!route.query.contribute_game || op.game === route.query.contribute_game)))
-const active = computed(() => queryOperator.value || (!isPhone.value || staff.value ? props.operators[0] : null))
+const hasOperatorLink = computed(() => !!route.query.contribute && route.query.contribute !== '1')
+const queryOperator = computed(() => props.operators.find(op => op.id === route.query.contribute &&
+  (route.query.contribute_game == null || op.game === route.query.contribute_game)))
+const missingOperator = computed(() => props.overview && hasOperatorLink.value && !queryOperator.value)
+const active = computed(() => {
+  if (hasOperatorLink.value) return queryOperator.value
+  return !isPhone.value || staff.value ? props.operators[0] : null
+})
 const selected = computed(() => {
   const op = active.value
   return op?.items.find(item => item.id === route.query.item) || (!staff.value ? op?.now[0] : null) || op?.items.find(item => !isFilled(item.state)) || op?.items[0]
+})
+const selectedReceipt = computed(() => {
+  if (!selected.value) return null
+  const { id, submission } = selected.value
+  const matchesOperator = row => row.game === active.value.game && row.operator_id === active.value.id
+  if (submission?.status === 'pending' || submission?.status === 'reshoot') {
+    const matchesSubmission = row => matchesOperator(row) && row.target_id === submission.target_id && row.status === submission.status
+    if (reshootReceipt.value && matchesSubmission(reshootReceipt.value)) return reshootReceipt.value
+    const row = props.receipts.find(row => matchesOperator(row) && row.target_id === submission.target_id)
+    return row?.status === submission.status ? row : null
+  }
+  return props.receipts.find(row => matchesOperator(row) && (row.adopted_ids.includes(id) || row.repeated_ids.includes(id)))
 })
 const mobileView = computed(() => queryOperator.value && !staff.value ? 'op' : 'overview')
 const selectedFit = computed(() => selected.value ? fitOf(selected.value, active.value?.record) : 'unknown')
@@ -453,19 +475,7 @@ const canSubmit = computed(() => !!(
   open.value && !props.error && !staff.value && selected.value && !isFilled(selected.value.state) && selected.value.status !== 'pending'
 ))
 const submitLabel = computed(() => selected.value?.status === 'reshoot' ? '重新选图' : '我来补这张图')
-const reusableImages = computed(() => {
-  const op = active.value
-  if (!op) return []
-  if (op.reusable_images) return op.reusable_images
-  const rows = props.receipts.filter(row => row.game === op.game && row.operator_id === op.id)
-  return CONTRIBUTION_IMAGE_GROUPS.flatMap(({ kind }) => {
-    for (const row of rows) {
-      const index = row.image_kinds?.findIndex(value => contributionImageKind(value) === kind) ?? -1
-      if (index >= 0) return [{ kind, submission_id: row.id, index }]
-    }
-    return []
-  })
-})
+const reusableImages = computed(() => active.value?.reusable_images || [])
 const submitProps = computed(() => ({
   item: selected.value, draft: draft.value || emptyDraft, reusableImages: reusableImages.value
 }))
@@ -500,6 +510,12 @@ useBodyScrollLock(zoomOpen)
 watch(isPhone, phone => { if (!phone) closeSheet() })
 watch(draftKey, () => { closeSheet(); closeZoom() })
 watch(open, value => { if (!value) closeSheet() })
+watch(() => props.overview?.can_manage, allowed => {
+  if (allowed || !staff.value) return
+  staff.value = false
+  staffPanel.value = ''
+  closeZoom()
+}, { flush: 'sync' })
 onBeforeRouteLeave(() => !uploading.value)
 onBeforeRouteUpdate(() => !uploading.value)
 
@@ -508,9 +524,10 @@ watch([canSubmit, draftKey, reusableImages], ([allowed, , sources]) => {
   const current = ensureDraft()
   current.reuseInitialized = true
   const mainKind = mainKindOf(selected.value)
-  current.images = [...current.images, ...sources
+  const defaults = sources
     .filter(source => source.kind !== mainKind && !current.images.some(image => image.kind === source.kind))
-    .map(source => ({ kind: source.kind, reuse: source, url: null }))]
+    .map(source => ({ kind: source.kind, reuse: source, url: null }))
+  if (defaults.length) setDraftImages([...current.images, ...defaults])
 }, { immediate: true })
 
 watch([submitVisible, () => draft.value?.images], ([visible, images]) => {
@@ -523,7 +540,7 @@ function ensureDraft() {
 }
 
 function setDraftImages(images) {
-  Object.assign(ensureDraft(), { error: '', failed: false, requestId: null, images })
+  Object.assign(ensureDraft(), { error: '', failed: false, requestId: null, payload: null, images })
 }
 
 async function loadReusedPreview(image) {
@@ -586,9 +603,21 @@ async function submit() {
   if (!canSubmit.value || !current || missingImageGroups(current.images).length || uploading.value) return
   const owner = contributionIdentity.value
   const key = draftKey.value
-  if (route.query.item !== selected.value.id) {
-    await router.replace(contributionRoute(active.value, selected.value))
-    if (key !== draftKey.value || !canSubmit.value || uploading.value || missingImageGroups(current.images).length) return
+  const destination = contributionRoute(active.value, selected.value)
+  const { contribute, contribute_game, item } = destination.query
+  const matchesRoute = () => route.query.contribute === contribute && route.query.contribute_game === contribute_game && route.query.item === item
+  if (!matchesRoute()) {
+    try {
+      await router.replace(destination)
+    } catch {
+      current.error = '投稿地址未同步，请重新选择目标后再提交。'
+      return
+    }
+  }
+  if (key !== draftKey.value || !canSubmit.value || uploading.value || missingImageGroups(current.images).length) return
+  if (!matchesRoute()) {
+    current.error = '投稿地址未同步，请重新选择目标后再提交。'
+    return
   }
   const images = CONTRIBUTION_IMAGE_GROUPS.flatMap(group => current.images.filter(image => image.kind === group.kind))
   const uploads = images.filter(image => !image.reuse)
@@ -596,9 +625,9 @@ async function submit() {
   current.requestId ||= createUuid()
   const payload = current.payload?.request_id === current.requestId ? current.payload : {
     request_id: current.requestId,
-    game: active.value.game,
-    operator_id: active.value.id,
-    target_id: selected.value.id,
+    game: contribute_game,
+    operator_id: contribute,
+    target_id: item,
     image_kinds: uploads.map(image => image.kind),
     reused_images: images.flatMap(image => image.reuse ? [image.reuse] : []),
     cultivation: { ...active.value.record }
@@ -619,6 +648,11 @@ async function submit() {
       current.error = failure instanceof ImageUploadError ? failure.message : '图片处理失败，请更换截图后重试。'
       return
     }
+    if (!matchesRoute()) {
+      current.error = '投稿地址未同步，请重新选择目标后再提交。'
+      return
+    }
+    if (!canSubmit.value) return
     const receipt = await submitContribution(payload, files)
     current.images.forEach(releaseImage)
     drafts.delete(key)

@@ -159,7 +159,7 @@ import { cultivationLabel, MAX_CONTRIBUTION_ODDITY, staffTargetGroups, targetLab
 
 const props = defineProps({ review: { type: Object, required: true }, operator: Object, disabled: Boolean, legacy: Boolean })
 const busy = defineModel('busy', { type: Boolean, required: true })
-const emit = defineEmits(['zoom', 'reviewed'])
+const emit = defineEmits(['zoom', 'reviewed', 'conflict'])
 const receipt = computed(() => props.review.receipt)
 const groups = computed(() => staffTargetGroups(props.review.target_ids, props.operator?.rarity))
 const selectable = computed(() => new Set(props.review.target_ids.filter(id => !props.review.confirmed_ids.includes(id))))
@@ -282,7 +282,8 @@ async function decide(decision) {
     })
     emit('reviewed', saved)
   } catch (failure) {
-    error.value = failure?.message || '核对结果未保存，请重试。'
+    if (Number(failure?.status) === 409) emit('conflict', receipt.value.id)
+    else error.value = failure?.message || '核对结果未保存，请重试。'
   } finally {
     busy.value = false
   }

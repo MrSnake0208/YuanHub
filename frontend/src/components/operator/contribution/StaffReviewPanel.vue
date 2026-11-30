@@ -54,7 +54,8 @@
       </aside>
 
       <AdminReview :key="active.receipt.id" v-model:busy="saving" :review="active" :operator="operatorFor(active)"
-        :disabled="loading" :legacy="isLegacy(active.receipt)" @reviewed="onReviewed" @zoom="$emit('zoom', $event)" />
+        :disabled="loading" :legacy="isLegacy(active.receipt)" @reviewed="advanceReview($event.id, $event)"
+        @conflict="advanceReview($event)" @zoom="$emit('zoom', $event)" />
     </div>
   </section>
 </template>
@@ -153,26 +154,41 @@ async function loadPage(requestedPage, { preferred, index = 0, scroll = 0 } = {}
   }
 }
 
-async function onReviewed(receipt) {
+async function advanceReview(id, receipt) {
   const index = activeIndex.value
   const scroll = queue.value?.scrollTop
   const preferred = reviews.value[index + 1]?.receipt.id
-  const title = receipt.operator_name + ' · ' + targetLabel(receipt.target_id)
-  const result = receipt.status === 'accepted' ? '已采用 ' + receipt.adopted_ids.length + ' 项'
-    : receipt.status === 'reshoot' ? '已发回补拍' : '已记为仅复核'
-  notice.value = title + '，' + result
+  if (receipt) {
+    const title = receipt.operator_name + ' · ' + targetLabel(receipt.target_id)
+    const result = receipt.status === 'accepted' ? '已采用 ' + receipt.adopted_ids.length + ' 项'
+      : receipt.status === 'reshoot' ? '已发回补拍' : '已记为仅复核'
+    notice.value = title + '，' + result
+  } else {
+    notice.value = '核对发生冲突，正在刷新队列…'
+  }
   emit('reviewed')
   const loaded = await loadPage(page.value, { preferred, index, scroll })
   if (disposed) return
   if (!loaded) {
-    reviews.value = reviews.value.filter(row => row.receipt.id !== receipt.id).map(row => {
-      if (row.receipt.game !== receipt.game || row.receipt.operator_id !== receipt.operator_id) return row
+    if (!receipt) notice.value = '核对发生冲突，请重试读取队列。'
+    reviews.value = reviews.value.filter(row => row.receipt.id !== id).map(row => {
+      if (!receipt || row.receipt.game !== receipt.game || row.receipt.operator_id !== receipt.operator_id) return row
       const confirmed_ids = [...new Set([...row.confirmed_ids, ...receipt.adopted_ids.filter(id => row.target_ids.includes(id))])]
       return { ...row, confirmed_ids }
     })
     activeId.value = reviews.value[Math.min(index, reviews.value.length - 1)]?.receipt.id ?? ''
     await nextTick()
     if (queue.value) queue.value.scrollTop = scroll
+  } else if (!receipt) {
+    const stillPending = reviews.value.some(row => row.receipt.id === id)
+    notice.value = stillPending ? '核对发生冲突，队列已刷新。' : '这份已由他人处理'
+    if (active.value?.receipt.id === id) {
+      const next = reviews.value[activeIndex.value + 1] || reviews.value[activeIndex.value - 1]
+      if (next) {
+        activeId.value = next.receipt.id
+        await nextTick()
+      }
+    }
   }
   if (active.value) revealDetail()
 }

@@ -8,6 +8,7 @@ import java.time.Instant
 
 data class ContributionWindow(val startsAt: Instant?, val endsAt: Instant?, val serverNow: Instant)
 data class ContributionProgress(val source: String, val at: Instant)
+data class ContributionTargetSubmission(val targetId: String, val status: String, val suggestedIds: List<String>)
 data class ContributionOperator(
     val entry: PanelContributionEntry,
     val name: String,
@@ -17,6 +18,7 @@ data class ContributionOperator(
     val createdAt: Instant?,
     val progress: Map<String, ContributionProgress>,
     val reusableImages: List<PanelContributionReusedImage>,
+    val latestSubmissions: List<ContributionTargetSubmission>,
 )
 
 data class ContributionOverview(
