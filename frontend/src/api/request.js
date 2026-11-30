@@ -195,13 +195,14 @@ export async function request(
         : ''
       if (responseType === 'blob' && res.ok && (disposition || !/application\/json/i.test(contentType))) {
         blobResult = { blob: await res.blob(), headers: res.headers }
-      } else {
-        // 反序列化响应体
+      } else if (res.status !== 204) {
         try {
           payload = await res.json();
-        } catch (_e) {
-          payload = null;
+        } catch (error) {
+          if (error?.name === 'AbortError' || error?.name === 'TimeoutError') throw error
+          // 错误响应可能没有 JSON，仍按 HTTP 状态处理鉴权与重试。
         }
+        if (res.ok && payload == null) throw requestError('未能读取完整的服务器响应，请重新核对结果。', res.status)
       }
     } catch (error) {
       if (error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {

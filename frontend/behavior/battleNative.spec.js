@@ -13,7 +13,7 @@ import { getCurrentStarLoadout } from '../src/api/starLoadout.js'
 import { dialog } from '../src/utils/dialog.js'
 import { useBattleDraft } from '../src/composables/useBattleDraft.js'
 import { battleCloudCacheKey, battleDraftKey, decodeBattleCloudCache, decodeBattleDraft, encodeBattleDraft } from '../src/utils/battleDraft.js'
-import { createBattleDraft as createCloudDraft, saveBattleDraft } from '../src/api/battleDrafts.js'
+import { createBattleDraft as createCloudDraft, listBattleDrafts, saveBattleDraft } from '../src/api/battleDrafts.js'
 import { createBattleDraft } from '../src/utils/battleImages.js'
 import { isFeatureEnabled } from '../src/config/features.js'
 import { beta } from '../src/store/beta.js'
@@ -410,6 +410,39 @@ it('云草稿：迁移旧本机草稿，新建、切换与删除，按游戏账�
   expect(wrapper.get('[aria-label="标题或关卡"]').element.value).toBe('')
   expect(wrapper.findAll('.battle-draft-open')).toHaveLength(1)
   wrapper.unmount()
+})
+
+it('云草稿：迁移中切号只清理已上传的原件，保留后来编辑的草稿', async () => {
+  const user = 'migration-switch'
+  const keyA = battleDraftKey(user, 'a'), keyB = battleDraftKey(user, 'b')
+  const legacy = title => encodeBattleDraft({ ...createBattleDraft(), title })
+  const originalB = legacy('B 原稿')
+  localStorage.setItem(keyA, legacy('A 原稿'))
+  localStorage.setItem(keyB, originalB)
+  let finishUpload, finishList
+  createCloudDraft.mockReturnValueOnce(new Promise(resolve => { finishUpload = resolve }))
+  login(user)
+  const wrapper = page()
+  try {
+    await flushPromises()
+    expect(createCloudDraft).toHaveBeenCalledWith(user, 'a', expect.objectContaining({ title: 'A 原稿' }))
+    listBattleDrafts.mockReturnValueOnce(new Promise(resolve => { finishList = resolve }))
+    activeAccount.set('b')
+    await flushPromises()
+    expect(listBattleDrafts).toHaveBeenLastCalledWith(user, 'b')
+
+    const editedA = legacy('A 修改稿')
+    localStorage.setItem(keyA, editedA)
+    finishUpload({ id: 'uploaded-a', title: 'A 原稿', game: '如鸢', revision: 1 })
+    await flushPromises()
+    expect(localStorage.getItem(keyB)).toBe(originalB)
+    expect(localStorage.getItem(keyA)).toBe(editedA)
+
+    finishList({ drafts: [], limit: 100 })
+    await flushPromises()
+    expect(localStorage.getItem(keyB)).toBeNull()
+    expect(cloudRows(user, 'b')[0].draft.title).toBe('B 原稿')
+  } finally { wrapper.unmount() }
 })
 
 it('云草稿最多 100 份，满额时禁止新建与导入', async () => {

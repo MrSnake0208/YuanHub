@@ -13,6 +13,8 @@ import org.springframework.core.io.Resource
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import org.springframework.core.io.support.ResourcePatternResolver
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
 private val log = KotlinLogging.logger { }
 
@@ -43,8 +45,9 @@ class EntityCatalogService(
     private var seeded: Boolean = false
 
     /**
-     * 返回完整对象目录(首次调用时惰性完成播种)
+     * 返回完整对象目录；首次补齐公共目录的写入独立于调用方的库存读取快照。
      */
+    @Transactional(transactionManager = "hubTransactionManager", propagation = Propagation.NOT_SUPPORTED)
     fun catalog(): InventoryCatalogResponse {
         ensureSeeded()
         val operators = operatorCatalogService.catalog()

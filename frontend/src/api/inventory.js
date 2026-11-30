@@ -9,7 +9,7 @@ import { readCatalog } from './catalogCache.js'
 // 约定同 src/api/ledger.js：函数入参一律 camelCase，内部转 snake_case。
 import { request } from './request.js'
 import { auth } from '../store/auth.js'
-import { deserializeInventoryRecordPage, serializeInventoryExchangeDocument } from '../data/inventory/exchange.js'
+import { deserializeInventoryRecordPage, serializeInventoryExchangeDocument, validateInventoryExchangeDocument } from '../data/inventory/exchange.js'
 
 const PATH = '/v1/inventory'
 
@@ -142,7 +142,7 @@ export function getAcquired({ accountId, entityType, from, to }, { fresh = false
 // 导出（GET，需登录）——{ accountId?, scope?, include, from, to }
 // 二选一：account_id（单账号）或 scope=all（全部账号）；include 为 current 或 current,rewards。
 // 注意：后端导出接口直接返回交换文档（无 ApiResult 包装），故用 raw。
-export function exportInventory({ accountId, scope, include, from, to }) {
+export async function exportInventory({ accountId, scope, include, from, to }) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   if (scope != null && scope !== '') params.set('scope', scope)
@@ -150,7 +150,14 @@ export function exportInventory({ accountId, scope, include, from, to }) {
   if (from != null) params.set('from', from)
   if (to != null) params.set('to', to)
   const qs = params.toString()
-  return request(PATH + '/export' + (qs ? '?' + qs : ''), { auth: true, raw: true })
+  const data = await request(PATH + '/export' + (qs ? '?' + qs : ''), { auth: true, raw: true })
+  if (data?.format !== 'myshare-inventory-exchange' || data.version !== 2 ||
+      !Number.isFinite(Date.parse(data.exported_at)) || !data.producer?.platform ||
+      !Array.isArray(data.records) || !data.records.length ||
+      data.records.some(record => !record?.record_id || !Array.isArray(record.entries))) {
+    throw new Error('库存备份格式不完整，请重新导出。')
+  }
+  return validateInventoryExchangeDocument(data)
 }
 
 // 导入记录列表（GET，需登录）——{ accountId, entityType?, from?, to?, cursor?, limit? }，按 effective_at 倒序（游标分页）

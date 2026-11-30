@@ -139,9 +139,10 @@ export function useBattleDraft(userId, accountId, accountGame) {
 
   // 旧版单份本机草稿：首次进入云草稿时作为一份云草稿迁移，成功后才删除本机原件。
   async function migrateLegacy(list) {
-    let legacy
+    const sourceKey = localKey.value
+    let raw, legacy
     try {
-      const raw = localStorage.getItem(localKey.value)
+      raw = localStorage.getItem(sourceKey)
       if (!raw) return list
       legacy = decodeBattleDraft(raw)
     } catch { return list }
@@ -150,7 +151,9 @@ export function useBattleDraft(userId, accountId, accountGame) {
       if (list.length >= draftLimit.value || legacy.game !== accountGame.value) return list
       list = [summarize(await createCloudDraft(userId.value, accountId.value, legacy)), ...list]
     }
-    try { localStorage.removeItem(localKey.value) } catch { /* 下次进入再迁移，攻略数量上限会阻止重复堆积 */ }
+    try {
+      if (localStorage.getItem(sourceKey) === raw) localStorage.removeItem(sourceKey)
+    } catch { /* 存储不可用时保留本机原件。 */ }
     return list
   }
 
