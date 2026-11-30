@@ -9,7 +9,7 @@
       <div>
         <h2 id="reserve-sheet-title">{{ battleName }}出战</h2>
         <p class="tsf-sheet-sub">
-          <template v-if="finalAllow.length">只允许{{ finalAllow.join('、') }}属性出战。 </template>
+          <template v-if="battleAllow.length">只允许{{ battleAllow.join('、') }}属性出战。 </template>
           已选密探会留给本场出战，已通关的关卡用其余密探重排。
         </p>
       </div>
@@ -44,19 +44,19 @@
         </button>
       </label>
 
-      <div v-if="finalAllow.length" class="tsf-filter-pills" role="group" aria-label="按属性筛选">
+      <div v-if="battleAllow.length" class="tsf-filter-pills" role="group" aria-label="按属性筛选">
         <button
           type="button"
           class="tsf-pill touch-target"
           :aria-pressed="attrFilter === 'all'"
           @click="attrFilter = 'all'"
-        >全部（{{ finalAllow.join('/') }}优先）</button>
+        >全部（{{ battleAllow.join('/') }}优先）</button>
         <button
           type="button"
           class="tsf-pill touch-target"
           :aria-pressed="attrFilter === 'priority'"
           @click="attrFilter = 'priority'"
-        >仅看 {{ finalAllow.join('·') }}（{{ priorityCount }}）</button>
+        >仅看 {{ battleAllow.join('·') }}（{{ priorityCount }}）</button>
         <button
           type="button"
           class="tsf-pill touch-target"
@@ -114,7 +114,7 @@
                   <span class="tsf-pick-meta">
                     <span
                       class="tsf-attr-tag"
-                      :class="{ 'is-final': isFinalAllowed(agent) }"
+                      :class="{ 'is-final': isBattleAllowed(agent) }"
                     >{{ agent.prof.join('/') }}</span>
                     <span>{{ agent.subProf.join('/') }}</span>
                     <span
@@ -158,7 +158,7 @@
 import { computed, ref } from 'vue'
 import { Check, Search, SearchX, X } from '@lucide/vue'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
-import { canJoinFinal, levelLabel, solveGarrison } from '../../utils/taishanPlanner.js'
+import { canJoinBattle, levelLabel, solveGarrison } from '../../utils/taishanPlanner.js'
 import TaishanAvatar from './TaishanAvatar.vue'
 import TaishanSheet from './TaishanSheet.vue'
 
@@ -183,9 +183,9 @@ const draftAgents = computed(() => {
   return draftIds.value.map(id => byId.get(id)).filter(Boolean)
 })
 
-const finalAllow = computed(() => props.clearedStages === props.rule.stages.length ? props.rule.finalAllow ?? [] : [])
-const isFinalAllowed = agent => finalAllow.value.length > 0 && canJoinFinal(props.rule, agent)
-const priorityCount = computed(() => props.box.filter(isFinalAllowed).length)
+const battleAllow = computed(() => props.rule.battleAllow ?? [])
+const isBattleAllowed = agent => canJoinBattle(props.rule, agent)
+const priorityCount = computed(() => props.box.filter(isBattleAllowed).length)
 const previewPlan = computed(() => solveGarrison(props.rule, props.box, draftIds.value, {
   clearedStages: props.clearedStages, actualGarrison: props.actualGarrison, pins: props.pins, includeSuggestions: false,
 }))
@@ -194,15 +194,15 @@ const sections = computed(() => {
     .filter(agent => matchesOperatorSearch(agent, query.value))
     .sort((a, b) => Number(draftSet.value.has(b.id)) - Number(draftSet.value.has(a.id)) ||
       (b.level ?? 0) - (a.level ?? 0) || (b.attack ?? 0) - (a.attack ?? 0))
-  if (!finalAllow.value.length) return list.length ? [{ key: 'all', title: '', items: list }] : []
-  const priority = list.filter(isFinalAllowed)
-  const other = list.filter(agent => !isFinalAllowed(agent))
+  if (!battleAllow.value.length) return list.length ? [{ key: 'all', title: '', items: list }] : []
+  const priority = list.filter(isBattleAllowed)
+  const other = list.filter(agent => !isBattleAllowed(agent))
   if (attrFilter.value !== 'all') {
     const items = attrFilter.value === 'priority' ? priority : other
     return items.length ? [{ key: attrFilter.value, title: '', items }] : []
   }
   return [
-    { key: 'priority', title: `最终战可出战 · ${finalAllow.value.join(' / ')}属性`, items: priority },
+    { key: 'priority', title: `可出战 · ${battleAllow.value.join(' / ')}属性`, items: priority },
     { key: 'other', title: '其他属性（通常用于镇守）', items: other },
   ].filter(section => section.items.length)
 })

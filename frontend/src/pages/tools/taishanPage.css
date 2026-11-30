@@ -615,13 +615,6 @@
   font: 700 12.5px var(--font-b);
 }
 
-.tsf-full-foot {
-  padding-top: 10px;
-  border-top: 1px dashed var(--line);
-  color: var(--ink-60);
-  font: 400 12.5px/1.5 var(--font-b);
-}
-
 .tsf-garrison-record {
   display: grid;
   justify-items: start;
@@ -736,17 +729,6 @@
 
 .tsf-stage-card.is-highlighted {
   border-color: var(--tsf-strong);
-}
-
-.tsf-stage-card.is-locked {
-  align-self: start;
-  border-style: dashed;
-  background: var(--cream);
-}
-
-.tsf-stage-card.is-locked h3,
-.tsf-stage-tally.is-locked {
-  color: var(--ink-60);
 }
 
 .tsf-stage-head {
@@ -994,19 +976,6 @@
 .tsf-col-seat.is-empty :is(.tsf-col-agent, .tsf-col-stat) {
   color: var(--tsf-gap-text);
   font-family: var(--font-b);
-}
-
-.tsf-stage-card.is-locked .tsf-col {
-  border-style: dashed;
-  background: transparent;
-}
-
-.tsf-stage-card.is-locked :is(.tsf-col-name, .tsf-col-reqs) {
-  color: var(--ink-60);
-}
-
-.tsf-stage-card.is-locked .tsf-col-icons {
-  opacity: .6;
 }
 
 /* 窄卡（手机 320–360、桌面 1200 附近）：门槛改短写，列间距收紧。 */
@@ -2029,7 +1998,7 @@
 /* ===================== 仅支持悬停的设备 ===================== */
 @media (hover: hover) {
   .tsf-entry-btn:hover,
-  .tsf-stage-cell:hover,
+  .tsf-stage-cell:hover:not(:disabled),
   .tsf-pick-card:hover,
   .tsf-panel-row:hover {
     border-color: var(--ink-35);

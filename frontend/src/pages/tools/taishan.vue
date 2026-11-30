@@ -74,7 +74,7 @@
                     <span class="tsf-gap-summary">{{ gapStagesSummary }}</span>
                     <span class="tsf-dot" aria-hidden="true">·</span>
                   </template>
-                  <span>{{ isFinalBattle ? currentRule.note : `下一场是${battleName}，只排已通关的关卡` }}</span>
+                  <span>{{ battleSummary }}</span>
                   <template v-if="currentRule.pending">
                     <span class="tsf-dot" aria-hidden="true">·</span>
                     <span class="tsf-pending-note">{{ currentRule.pending }}</span>
@@ -148,6 +148,7 @@
                   'is-full': !st.locked && st.missing === 0,
                   'is-locked': st.locked,
                 }"
+                :disabled="st.locked"
                 :aria-pressed="isPhone ? activeStageIdx === st.idx && !showAllMobile && !onlyGaps : focusedStageIdx === st.idx"
                 @click="onSelectStage(st.idx)"
               >
@@ -242,10 +243,6 @@
                 </button>
               </div>
             </div>
-
-            <p v-else-if="!plan.totalSeats" class="tsf-full-foot">
-              打完第 1 关后，再配置第一关的镇守。
-            </p>
 
             <div v-if="plan.totalSeats" class="tsf-garrison-record">
               <div v-if="garrisonChanges.length" class="tsf-garrison-changes">
@@ -364,6 +361,15 @@
           </section>
         </template>
 
+        <section v-else-if="!clearedStages" class="tsf-roster-section" aria-labelledby="tsf-roster-heading">
+          <div class="tsf-roster-bar">
+            <div class="tsf-roster-heading">
+              <h2 id="tsf-roster-heading">镇守名单</h2>
+            </div>
+          </div>
+          <p class="tsf-roster-footnote">第 1 关不需要镇守，直接出战即可。打完后再回来排第一关的镇守。</p>
+        </section>
+
         <section v-else class="tsf-roster-section" aria-labelledby="tsf-roster-heading">
           <div class="tsf-roster-bar">
             <div class="tsf-roster-heading">
@@ -372,7 +378,7 @@
                 {{ onlyGaps ? '仅显示有空缺的关卡' : `已通关 ${clearedStages}/${plan.stages.length} 关 · ${plan.totalSeats} 席` }}
               </small>
               <small class="tsf-mobile-only">
-                {{ onlyGaps ? '仅显示空缺' : showAllMobile ? `已展开全部 ${plan.stages.length} 关` : `正在查看 ${plan.stages[activeStageIdx]?.name}` }}
+                {{ onlyGaps ? '仅显示空缺' : showAllMobile ? `已展开全部 ${clearedStages} 关` : `正在查看 ${plan.stages[activeStageIdx]?.name}` }}
               </small>
             </div>
 
@@ -398,7 +404,7 @@
                 class="tsf-chip-btn tsf-mobile-only touch-target"
                 :aria-pressed="showAllMobile"
                 @click="showAllMobile = !showAllMobile"
-              >{{ showAllMobile ? '单关查看' : `展开全 ${plan.stages.length} 关` }}</button>
+              >{{ showAllMobile ? '单关查看' : `展开全 ${clearedStages} 关` }}</button>
             </div>
           </div>
 
@@ -414,7 +420,6 @@
               :class="{
                 'is-mobile-hidden': !showAllMobile && !onlyGaps && st.idx !== activeStageIdx,
                 'is-highlighted': focusedStageIdx === st.idx,
-                'is-locked': st.locked,
               }"
             >
               <header class="tsf-stage-head">
@@ -423,8 +428,7 @@
                   <span v-if="st.minLevel" class="tsf-req-pill">Lv≥{{ st.minLevel }}</span>
                   <span v-else class="tsf-req-pill">每席条件须同时满足</span>
                 </div>
-                <span v-if="st.locked" class="tsf-stage-tally is-locked">通关后再镇守</span>
-                <span v-else class="tsf-stage-tally" :class="st.missing === 0 ? 'is-full' : 'is-gap'">
+                <span class="tsf-stage-tally" :class="st.missing === 0 ? 'is-full' : 'is-gap'">
                   {{ st.missing === 0 ? `${st.filled}/${st.total} 已满` : `${st.filled}/${st.total} · 缺 ${st.missing}` }}
                 </span>
               </header>
@@ -454,7 +458,7 @@
                     </span>
                   </p>
 
-                  <div v-if="!st.locked" class="tsf-col-seats">
+                  <div class="tsf-col-seats">
                     <button
                       v-for="seat in cond.seats"
                       :id="`seat-${seat.key}`"
@@ -506,14 +510,14 @@
               <ChevronLeft :size="15" aria-hidden="true" />
               {{ activeStageIdx > 0 ? plan.stages[activeStageIdx - 1].name : '已是第一关' }}
             </button>
-            <span class="tsf-pager-pos">{{ activeStageIdx + 1 }} / {{ plan.stages.length }}</span>
+            <span class="tsf-pager-pos">{{ activeStageIdx + 1 }} / {{ clearedStages }}</span>
             <button
               type="button"
               class="tsf-pager-btn"
-              :disabled="activeStageIdx >= plan.stages.length - 1"
+              :disabled="activeStageIdx >= clearedStages - 1"
               @click="onSelectStage(activeStageIdx + 1, true)"
             >
-              {{ activeStageIdx < plan.stages.length - 1 ? plan.stages[activeStageIdx + 1].name : '已是最后一关' }}
+              {{ activeStageIdx < clearedStages - 1 ? plan.stages[activeStageIdx + 1].name : '已是最后一关' }}
               <ChevronRight :size="15" aria-hidden="true" />
             </button>
           </nav>
@@ -598,7 +602,7 @@ import { operatorLevelBreakthroughStage } from '../../utils/operatorGrowthRules.
 import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import {
-  applyPanelOverrides, canJoinFinal, characterIdOf, conditionChips, getDeficits,
+  applyPanelOverrides, canJoinBattle, characterIdOf, conditionChips, getDeficits,
   lineupCharacterIds, panelValue, primaryStat, solveGarrison, vacancyHint,
 } from '../../utils/taishanPlanner.js'
 
@@ -633,6 +637,12 @@ const clearedStages = computed(() => Math.min(savedProgress.value ?? currentRule
 const isFinalBattle = computed(() => clearedStages.value === currentRule.value.stages.length)
 const battleKey = computed(() => isFinalBattle.value ? 'final' : String(clearedStages.value + 1))
 const battleName = computed(() => isFinalBattle.value ? '最终战' : `第 ${battleKey.value} 关`)
+const battleSummary = computed(() => {
+  if (isFinalBattle.value) return currentRule.value.note
+  const { battleAllow } = currentRule.value
+  const restriction = battleAllow ? `，只允许${battleAllow.join('、')}属性出战` : ''
+  return `下一场是${battleName.value}，只排已通关的关卡${restriction}`
+})
 const actualGarrison = computed(() => recordedGarrisons.value[currentRule.value.id] ?? {})
 const pins = computed(() => pinnedGarrisons.value[currentRule.value.id] ?? {})
 const pinCount = computed(() => Object.values(pins.value).reduce((count, ids) => count + ids.length, 0))
@@ -651,7 +661,8 @@ const finalPreview = computed(() => {
   if (isFinalBattle.value || !finalIds?.some(id => agentsById.value.has(id))) return null
   return solveGarrison(currentRule.value, effectiveBox.value, finalIds, { includeSuggestions: false, pins: pins.value })
 })
-const clearedConditions = computed(() => plan.value.stages.filter(stage => !stage.locked)
+const clearedStagePlans = computed(() => plan.value.stages.filter(stage => !stage.locked))
+const clearedConditions = computed(() => clearedStagePlans.value
   .flatMap(stage => stage.conditions.map(condition => ({
     key: condition.key,
     stageName: stage.name,
@@ -674,7 +685,7 @@ const manualOverrideCount = computed(() => effectiveBox.value.filter(agent => ag
 const gapStagesSummary = computed(() => plan.value.stages
   .filter(stage => stage.missing).map(stage => `${stage.name}缺 ${stage.missing}`).join(' · '))
 
-const activeStageIdx = ref(0)
+const activeStageIdx = ref(null)
 const focusedStageIdx = ref(null)
 const highlightedSeatKey = ref('')
 const showAllMobile = ref(false)
@@ -703,7 +714,7 @@ const adviceHeadline = computed(() => {
   return first?.agent ? `优先：${first.agent.name} ${first.actionText}` : first?.actionText
 })
 const visibleSuggestions = computed(() => showAllAdvice.value ? plan.value.suggestions : plan.value.suggestions.slice(0, 3))
-const renderedStages = computed(() => onlyGaps.value ? plan.value.stages.filter(stage => stage.missing) : plan.value.stages)
+const renderedStages = computed(() => onlyGaps.value ? clearedStagePlans.value.filter(stage => stage.missing) : clearedStagePlans.value)
 const pickedCondition = computed(() => {
   const seat = pickingSeat.value
   return seat && plan.value.stages[seat.stageIdx]?.conditions.find(condition => condition.key === seat.conditionKey)
@@ -726,7 +737,7 @@ const seatCandidates = computed(() => {
     else if (assigned) where = `${seatTitle(assigned)} ${assigned.pinned ? '已指定' : '镇守中'}`
     return [{
       agent, deficits, here, where, pinned: assigned?.pinned,
-      stat: primaryStat(agent, requirement), final: isFinalBattle.value && canJoinFinal(currentRule.value, agent),
+      stat: primaryStat(agent, requirement), final: canJoinBattle(currentRule.value, agent),
     }]
   }).sort((a, b) => Number(b.here) - Number(a.here) || (b.agent[field] ?? -1) - (a.agent[field] ?? -1))
 })
@@ -952,7 +963,7 @@ function showNotice(message, atRoster = false) {
 
 function resetStageView() {
   pickingSeat.value = null
-  activeStageIdx.value = 0
+  activeStageIdx.value = clearedStages.value ? 0 : null
   focusedStageIdx.value = null
   highlightedSeatKey.value = ''
   onlyGaps.value = false
@@ -961,7 +972,9 @@ function resetStageView() {
 }
 
 function selectFirstGap() {
-  activeStageIdx.value = plan.value.stages.find(stage => stage.missing)?.idx ?? (isFinalBattle.value ? 0 : clearedStages.value)
+  const stages = clearedStagePlans.value
+  const fallback = isFinalBattle.value ? stages[0] : stages.at(-1)
+  activeStageIdx.value = (stages.find(stage => stage.missing) ?? fallback)?.idx ?? null
 }
 
 function changeProgress(event) {
@@ -989,9 +1002,11 @@ function scrollToItem(id, block) {
 }
 
 function onSelectStage(idx, fromPager = false) {
+  const stage = clearedStagePlans.value[idx]
+  if (!stage) return
   activeStageIdx.value = idx
   focusedStageIdx.value = idx
-  if (!plan.value.stages[idx].missing) onlyGaps.value = false
+  if (!stage.missing) onlyGaps.value = false
   if (!isPhone.value || fromPager || showAllMobile.value || onlyGaps.value) {
     scrollToItem(`stage-${idx}`, fromPager ? 'start' : 'nearest')
   }
