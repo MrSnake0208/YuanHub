@@ -30,9 +30,8 @@
       <template v-else>
         <div class="tsf-seat-current-info">
           <span class="tsf-seat-current-name"><strong>空缺</strong></span>
-          <small v-if="seat.suggestion?.kind === 'missing-panel'">补面板</small>
-          <small v-else-if="seat.suggestion?.agent">推 {{ seat.suggestion.agent.name }}</small>
-          <small v-else>暂无候选</small>
+          <small>{{ vacancyHint(seat.suggestion) }}</small>
+          <small v-if="seat.suggestion?.direct === false">{{ seat.suggestion.gapDetail }}</small>
         </div>
         <button v-if="seat.suggestion" type="button" class="tsf-mini-btn touch-target" @click="emit('show-suggestion')">
           {{ seat.suggestion.kind === 'missing-panel' ? '填数值' : '查看建议' }}
@@ -95,7 +94,7 @@
 import { computed, ref } from 'vue'
 import { Search, SearchX, X } from '@lucide/vue'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
-import { formatNum } from '../../utils/taishanPlanner.js'
+import { formatNum, vacancyHint } from '../../utils/taishanPlanner.js'
 import TaishanAvatar from './TaishanAvatar.vue'
 import TaishanSheet from './TaishanSheet.vue'
 

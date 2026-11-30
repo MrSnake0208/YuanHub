@@ -149,6 +149,12 @@ function trainingCost(deficits, agent) {
   }, 0)
 }
 
+export function vacancyHint(suggestion) {
+  if (!suggestion?.incomingAgent) return '暂无候选'
+  if (!suggestion.direct) return `调 ${suggestion.incomingAgent.name}`
+  return suggestion.kind === 'missing-panel' ? '补面板' : `推 ${suggestion.agent.name}`
+}
+
 function buildSuggestions(seats, candidates, current, available) {
   const maximumTrainingCost = Math.max(0, ...candidates.flat().map(option => option.training))
   const moveWeight = seats.length + 1
@@ -168,10 +174,12 @@ function buildSuggestions(seats, candidates, current, available) {
   const result = []
   seats.forEach((vacancy, index) => {
     if (current[index]) return
-    if (!future[index]) {
+    const incomingAgent = future[index]?.agent ?? null
+    if (!incomingAgent) {
       result.push({
         id: vacancy.key, vacancyKey: vacancy.key, seatKey: vacancy.key, stageIdx: vacancy.stageIdx,
         stageName: vacancy.stageName, condTitle: vacancy.condTitle, kind: 'no-candidate',
+        incomingAgent, direct: true,
         actionText: '需要招募符合条件的密探',
         gapDetail: '当前账号可用的同条件密探不足', cost: Infinity,
       })
@@ -179,6 +187,7 @@ function buildSuggestions(seats, candidates, current, available) {
     }
 
     // 从当前空席沿换位链找到每项培养动作，并保留该动作实际对应的目标席。
+    let previousSeat = vacancy
     for (let targetIndex = index; targetIndex != null;) {
       const option = future[targetIndex]
       const target = seats[targetIndex]
@@ -192,15 +201,22 @@ function buildSuggestions(seats, candidates, current, available) {
           if (current == null) return field === 'level' ? '' : `需确认${label} ≥ ${formatNum(target)}`
           return `差 ${formatNum(target - current)}${field === 'level' ? ' 级' : ''}`
         })
+        const direct = targetIndex === index
+        if (!direct) {
+          const movedAgent = current[targetIndex].agent
+          details.push(`${movedAgent.name} 调去 ${previousSeat.stageName} · ${previousSeat.condTitle}，由 ${option.agent.name} 补 ${movedAgent.name} 原位置`)
+        }
         result.push({
           id: `${vacancy.key}-${option.agent.id}`, vacancyKey: vacancy.key, seatKey: target.key,
           stageIdx: target.stageIdx, stageName: target.stageName, condTitle: target.condTitle,
           agent: option.agent, kind: needsPanel ? 'missing-panel' : 'upgrade',
+          incomingAgent, direct,
           actionText: steps.join(' · '),
-          gapDetail: [...details.filter(Boolean), ...(targetIndex !== index ? ['需重排镇守名单'] : [])].join('，'),
+          gapDetail: details.filter(Boolean).join('，'),
           cost: option.training,
         })
       }
+      previousSeat = target
       targetIndex = currentSeatByCharacter.get(characterIdOf(option.agent))
     }
   })
