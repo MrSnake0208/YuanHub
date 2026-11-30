@@ -12,6 +12,7 @@
 
       <section class="feedback-content">
         <div class="wrap">
+          <router-link v-if="hasPublishedHelp" class="feedback-help-link" to="/help">先查常见问题</router-link>
           <div v-if="publicNotice" class="feedback-public-notice" role="status">
             <span>{{ publicNotice }}</span>
             <button type="button" aria-label="关闭提示" title="关闭" @click="publicNotice = ''"><X :size="16" aria-hidden="true" /></button>
@@ -203,6 +204,7 @@ import {
   updateMyFeedbackStatus
 } from '@/api/feedback.js'
 import { markFeedbackNotificationsRead } from '@/api/notifications.js'
+import { listHelpArticles } from '@/api/helpArticles.js'
 import { auth } from '@/store/auth.js'
 import {
   notificationUnreadState,
@@ -218,6 +220,7 @@ import { dialog } from '@/utils/dialog.js'
 import '@/styles/page-header.css'
 
 const PAGE_SIZE = 20
+const hasPublishedHelp = ref(false)
 const statusTabs = ['全部', '处理中', '已完成', '已驳回']
 const route = useRoute()
 const feedbacks = ref([])
@@ -585,6 +588,9 @@ async function refreshOpenFeedback(notification) {
 
 onMounted(async () => {
   isMounted = true
+  void listHelpArticles().then(articles => {
+    if (isMounted) hasPublishedHelp.value = articles.length > 0
+  }).catch(() => {})
   stopNotificationRefresh = subscribeFeedbackNotificationRefresh(refreshOpenFeedback)
   stopNotificationUnread = subscribeNotificationUnread({ details: true })
   window.addEventListener('keydown', handleWindowKeydown)
@@ -636,6 +642,14 @@ const backdropClose = useBackdropClose(closeNewFeedback, { busy: () => submittin
 <style scoped>
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .page-header-action { cursor: pointer; }
+.feedback-help-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 8px;
+  color: var(--theme-info-text, var(--brand-blue));
+  text-underline-offset: 3px;
+}
 
 .feedback-public-notice { border: 1px solid var(--feedback-success); border-radius: 8px; background: var(--theme-wash, rgba(95, 127, 97, .1)); color: var(--feedback-text); }
 .feedback-public-notice button { border: 0; background: transparent; color: var(--feedback-text-muted); cursor: pointer; }

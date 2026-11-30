@@ -1,15 +1,14 @@
 import { defineComponent, h } from 'vue'
 import { RouterLink } from 'vue-router'
 import DocumentCode from './DocumentCode.vue'
-import { resolveDeveloperLink } from '../../utils/developerMarkdown.js'
+import './documentBody.css'
 
 // Marked only lexes: all output is Vue text or an explicitly selected element.
 // Never pass Markdown HTML, attributes or tag names into innerHTML/h().
 export default defineComponent({
   props: {
     tokens: { type: Array, required: true },
-    source: { type: String, required: true },
-    assetUrl: { type: Function, required: true }
+    resolveLink: { type: Function, required: true }
   },
   setup(props) {
     const text = value => String(value || '').replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" })[entity])
@@ -20,6 +19,7 @@ export default defineComponent({
           case 'space': case 'def': return null
           case 'heading':
             if (token.coverTitle) return h('span', { id: token.id })
+            if (!token.id) return h(`h${Math.max(2, token.depth)}`, children())
             return h(`h${Math.max(2, token.depth)}`, { id: token.id, tabindex: -1 }, [
               h(RouterLink, { to: '#' + encodeURIComponent(token.id), class: 'document-heading-link', 'aria-label': '跳转到 ' + token.text }, { default: children })
             ])
@@ -42,7 +42,7 @@ export default defineComponent({
             ])
           ])
           case 'link': {
-            const link = resolveDeveloperLink(token.href, props.source, props.assetUrl)
+            const link = props.resolveLink(token.href)
             if (!link) return h('span', children())
             if (link.internal) return h(RouterLink, { to: link.href }, { default: children })
             return h('a', { href: link.href, ...(link.download ? { download: link.download } : { target: '_blank', rel: 'noopener noreferrer' }) }, children())

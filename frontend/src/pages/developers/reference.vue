@@ -48,7 +48,7 @@
               </a>
             </div>
             <p v-if="anchorMissing" class="developer-anchor-status" role="status">该章节不存在，以下为当前文档内容。</p>
-            <DocumentBody :key="current.id" :tokens="tokens" :source="current.source" :asset-url="developerAssetUrl" />
+            <DocumentBody :key="current.id" :tokens="tokens" :resolve-link="resolveLink" />
             <footer class="developer-reading-footer">
               <router-link to="/developers/protocols">协议支持矩阵</router-link>
               <router-link to="/developers/changelog">协议更新记录</router-link>
@@ -71,11 +71,12 @@ import IslandSidebar from '../../components/IslandSidebar.vue'
 import DocumentBody from '../../components/developers/DocumentBody.js'
 import { developerDocuments } from '../../data/developerManifest.js'
 import { developerAssetUrl } from '../../data/developerAssets.js'
-import { parseDeveloperMarkdown } from '../../utils/developerMarkdown.js'
+import { parseDeveloperMarkdown, resolveDeveloperLink } from '../../utils/developerMarkdown.js'
 
 const props = defineProps({ documentId: { type: String, default: 'home' } })
 const route = useRoute()
 const current = computed(() => developerDocuments.find(doc => doc.id === props.documentId && doc.path === route.path.replace(/\/$/, '')))
+const resolveLink = href => resolveDeveloperLink(href, current.value.source, developerAssetUrl)
 const directory = ref(null)
 const layout = ref(null), layoutWidth = ref(0), directoryOpen = ref(false)
 const { isPhone, isDesktop } = useViewportTier()

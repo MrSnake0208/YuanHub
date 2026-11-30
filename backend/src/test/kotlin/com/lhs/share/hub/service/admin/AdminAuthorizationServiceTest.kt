@@ -320,6 +320,23 @@ class AdminAuthorizationServiceTest {
     )
 
     @Test
+    fun `帮助中心编辑员和平台管理员具有帮助中心写权限`() {
+        for (role in listOf(AdminRole.HELP_CENTER_EDITOR, AdminRole.PLATFORM_ADMIN)) {
+            val userId = role.name
+            activeUser(userId)
+            every { roleRepository.findById(userId) } returns Optional.of(binding(userId, role))
+            every { feedbackRepository.findById(userId) } returns Optional.empty()
+            assertTrue(service.hasPermission(userId, AdminPermission.HELP_CENTER_WRITE))
+            assertTrue("help_center:write" in service.permissionsFor(userId))
+        }
+        activeUser("no-role")
+        every { roleRepository.findById("no-role") } returns Optional.empty()
+        every { feedbackRepository.findById("no-role") } returns Optional.empty()
+        assertFalse(service.hasPermission("no-role", AdminPermission.HELP_CENTER_WRITE))
+        assertFalse("help_center:write" in service.permissionsFor("no-role"))
+    }
+
+    @Test
     fun `archive catalog permissions require an activated platform or super admin`() {
         for (role in listOf(AdminRole.PLATFORM_ADMIN, AdminRole.SUPER_ADMIN, AdminRole.ARCHIVE_USER, AdminRole.CHANGELOG_EDITOR)) {
             val userId = role.name

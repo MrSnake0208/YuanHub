@@ -1043,6 +1043,55 @@ error_count / conflict_count / conflicts / errors / catalog_version
 角色映射：`CHANGELOG_EDITOR` → `changelog:write`，`CHANGELOG_REVIEWER` → `changelog:review`，
 `SUPER_ADMIN` 继承两者，`PLATFORM_ADMIN` 不继承。
 
+### 9.1 帮助中心（/v1/help/articles）
+
+公开接口无需登录。成功响应使用 `{status_code,data}`。列表按文章 ID 升序返回全部已发布文章，
+用于按标题和常用问法搜索。
+
+| 方法与路径 | 成功 data |
+|---|---|
+| `GET /v1/help/articles` | 数组，每项为 `{id,title,aliases,revision,published_at}` |
+| `GET /v1/help/articles/{id}` | `{id,title,markdown,path,revision,published_at}` |
+
+`markdown` 为已发布的 Markdown 原文，`path` 为前端相对路径 `/help/<id>`。接入方使用实际前端站点来源拼接链接。
+草稿、撤下及不存在的文章在公开列表中不可见，公开详情统一返回 HTTP 404 和
+`{"error":{"code":"help_article_not_found","message":"帮助文章不存在或已下线"}}`。
+机器人可将此状态与错误码识别为文章下线。网络失败、超时和其他 HTTP 错误应按读取失败处理。
+
+管理接口需要 JWT 及 `help_center:write`，该权限由 `HELP_CENTER_EDITOR`、`PLATFORM_ADMIN` 和 `SUPER_ADMIN` 获得。
+以下路径均相对于 `/v1/admin/help/articles`。
+
+| 方法与路径 | 请求 JSON | 成功 data |
+|---|---|---|
+| `GET` 基路径 | 无 | 数组，每项为 `{id,title,status}` |
+| `GET /{id}` | 无 | 管理详情 |
+| `POST` 基路径 | `{id,title,aliases?,markdown}` | 管理详情 |
+| `PUT /{id}/draft` | `{title,aliases?,markdown,expected_version}` | 管理详情 |
+| `POST /{id}/publish` | `{expected_version}` | 管理详情 |
+| `POST /{id}/withdraw` | `{expected_version}` | 管理详情 |
+
+管理详情为 `{id,status,version,working,published}`，其中 `working` 为 `{title,aliases,markdown}`，
+`published` 为 `{revision,published_at,published_by}` 或空值。状态包括 `DRAFT`（未发布）、
+`PUBLISHED`（已发布）、`UNPUBLISHED_CHANGES`（有未发布修改）和 `WITHDRAWN`（已撤下）。
+
+文章 ID 长度为 2–48，只允许小写英文字母、数字和连字符，首尾须为字母或数字，创建后固定。
+标题 1–120 个字符，常用问法最多 10 条、每条 1–120 个字符；省略时按空列表保存。
+Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内渲染支持表格，图片显示替代文字。
+保存草稿只更新 `working`。发布将已保存的草稿复制为公开快照，`revision` 从 1 开始递增，撤下再发布也继续递增。
+撤下清除公开快照并保留草稿。改标题不会改变 `path`。
+
+更新时将最近返回的 `version` 作为 `expected_version`。帮助中心业务错误格式为 `{error:{code,message}}`。
+
+| HTTP | 错误码 | 含义 |
+|---|---|---|
+| 404 | `help_article_not_found` | 文章不存在，或公开详情当前不可读 |
+| 409 | `help_article_id_conflict` | ID 已被文章使用 |
+| 409 | `version_conflict` | 文章已更新，需重新加载 |
+| 409 | `help_article_not_published` | 当前没有可撤下的公开快照 |
+| 422 | `schema_validation_failed` | 请求格式、字段约束或发布条件不满足 |
+
+管理请求缺 JWT 或缺权限时，分别返回 401 或 403，沿用站内认证错误响应。
+
 ## 10. OpenAPI Token 管理（/user/open-api）
 
 | 方法与路径 | 认证 | 请求 | 成功 data |
@@ -1201,6 +1250,7 @@ error_count / conflict_count / conflicts / errors / catalog_version
 | `src/api/operator.js` | 密探目录、养成、标注、目标、提升、导入导出和管理端 |
 | `src/api/level.js` | 公共关卡目录读取、管理员 CRUD、archive/restore、导入预览/提交、导出与历史 |
 | `src/api/changelog.js` | 公开更新日志读取、草稿保存和审核状态流转 |
+| `src/api/helpArticles.js` | 帮助文章公开读取、草稿保存、发布与撤下 |
 | `src/api/openApi.js` | OpenAPI Token 管理 |
 | `src/api/ledger.js` | 广陵账房方案 CRUD |
 | `src/api/feedback.js` | 个人反馈、反馈工作台、反馈权限管理与工单操作 |
@@ -1209,6 +1259,7 @@ error_count / conflict_count / conflicts / errors / catalog_version
 | `src/store/accountEvents.js` | SSE 订阅、事件去重、通知与页面刷新 |
 | `src/pages/level/admin.vue` | `/level/admin` 关卡管理工作台；入口和路由要求 `level_catalog:write` |
 | `src/pages/changelog/admin.vue` | `/admin/changelog` 更新日志所见即所得编辑与审核工作台 |
+| `src/pages/help/` | `/help` 搜索、`/help/:id` 阅读与 `/admin/help` 文章管理 |
 
 实现注意：
 

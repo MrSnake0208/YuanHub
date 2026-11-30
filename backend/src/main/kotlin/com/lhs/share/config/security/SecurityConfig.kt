@@ -88,6 +88,8 @@ class SecurityConfig(
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/development-goals")
                 .permitAll()
+                .requestMatchers(HttpMethod.GET, "/v1/help/articles", "/v1/help/articles/*")
+                .permitAll()
                 .anyRequest()
                 .authenticated()
         }

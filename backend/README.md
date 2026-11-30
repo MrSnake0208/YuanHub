@@ -249,6 +249,14 @@ node BackEndV3-Share/scripts/migrations/20260907-level-catalog.js --dry-run --so
 正文存储为服务端白名单校验的 Tiptap JSON；图片复用 `/v1/media/upload`，只接受当前可用的 JPG、PNG、WebP
 资产。条目使用 Mongo `@Version` 乐观锁；已发布条目的新修订获批前，公开快照保持不变。
 
+### 帮助中心
+
+`HELP_CENTER_EDITOR`、`PLATFORM_ADMIN` 和 `SUPER_ADMIN` 具有 `help_center:write`，
+可以通过 `/v1/admin/help/articles` 创建、保存草稿、发布和撤下帮助文章。
+Hub 库的 `help_articles` 集合按文章 ID 保存 Markdown 草稿和独立的公开快照。编辑、发布和撤下使用 Mongo
+`@Version` 乐观锁。公开接口 `/v1/help/articles` 只读取已发布版，撤下后原链接返回 404，草稿保留并可再次发布。
+字段与错误码见 [API 接口契约](../frontend/docs/api-contract.md)。
+
 ### 密探当前养成资料底座
 
 `GET /v1/operator/current?account_id=acc_xxx&game=代号鸢` 的每个 entry 在既有 `level / elite /

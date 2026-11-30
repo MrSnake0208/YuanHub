@@ -107,6 +107,11 @@ const ADMIN_TOOLS = Object.freeze([
     }
   },
   {
+    key: 'help-center', to: '/admin/help', label: '帮助中心',
+    description: '编辑、预览和发布常见问题', group: 'content', icon: BookOpen,
+    isVisible: access => hasPermission(access, ADMIN_PERMISSIONS.HELP_CENTER_WRITE)
+  },
+  {
     key: 'admin-roles',
     to: '/admin/roles',
     label: '角色管理',

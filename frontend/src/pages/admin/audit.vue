@@ -110,6 +110,7 @@ function roleLabel(role) {
     RECRUITMENT_CATALOG_EDITOR: '招募卡池编辑员',
     LEVEL_CATALOG_EDITOR: '关卡目录编辑员',
     CHANGELOG_EDITOR: '更新日志编辑员',
+    HELP_CENTER_EDITOR: '帮助中心编辑员',
     CHANGELOG_REVIEWER: '更新日志审核员'
   }[role] || role
 }
