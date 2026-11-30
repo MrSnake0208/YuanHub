@@ -870,6 +870,7 @@ async function loadBox() {
       })
       return {
         id: operatorId,
+        characterId: operator?.sp_of || operator?.spOf || operatorId,
         name: operator?.name || operatorId,
         avatar: operator?.avatar ? avatarUrl(operator.avatar) : resolveOperatorPortrait(operatorId, operator),
         prof: tokens(operator?.prof),
