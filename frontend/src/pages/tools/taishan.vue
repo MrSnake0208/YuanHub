@@ -470,7 +470,7 @@
                       }"
                       :aria-label="seat.filled
                         ? `${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}${seat.pinned ? '，已指定' : ''}${seat.unmet ? '，未达标' : ''}，选择镇守密探`
-                        : `${st.name} · ${conditionName(seat.requirement)}，空缺，选择镇守密探`"
+                        : `${st.name} · ${conditionName(seat.requirement)}，空缺，${vacancyHint(seat.suggestion)}，选择镇守密探`"
                       aria-haspopup="dialog"
                       @click="pickingSeat = seat"
                     >
@@ -482,9 +482,7 @@
                       <span class="tsf-col-agent">{{ seat.filled ? seat.agent.name : '空缺' }}</span>
                       <small class="tsf-col-stat">
                         <template v-if="seat.filled">{{ seat.unmet ? '未达标' : seat.primaryStat }}</template>
-                        <template v-else-if="seat.suggestion?.kind === 'missing-panel'">补面板</template>
-                        <template v-else-if="seat.suggestion?.agent">推 {{ seat.suggestion.agent.name }}</template>
-                        <template v-else>暂无候选</template>
+                        <template v-else>{{ vacancyHint(seat.suggestion) }}</template>
                       </small>
                     </button>
                   </div>
@@ -601,7 +599,7 @@ import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import {
   applyPanelOverrides, canJoinFinal, characterIdOf, conditionChips, getDeficits,
-  lineupCharacterIds, panelValue, primaryStat, solveGarrison,
+  lineupCharacterIds, panelValue, primaryStat, solveGarrison, vacancyHint,
 } from '../../utils/taishanPlanner.js'
 
 const { isPhone } = useViewportTier()
