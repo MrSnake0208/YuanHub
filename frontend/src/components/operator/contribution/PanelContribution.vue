@@ -193,7 +193,7 @@
 
             <section v-if="!isPhone && canSubmit" class="pcx-card" aria-label="提交截图">
               <h3 class="pcx-card-title">{{ submitLabel }}</h3>
-              <SubmitPanel :key="draftKey" v-bind="submitProps" @pick="pick" @remove="remove" @zoom="zoom = $event" @submit="submit" />
+              <SubmitPanel :key="draftKey" v-bind="submitProps" @pick="pick" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" />
             </section>
             <p v-if="isPhone && canSubmit && draft?.images.length" class="pcx-card pcx-draft-line"><ImageIcon :size="15" aria-hidden="true" />已选 {{ draft.images.length }} 张图，还没提交{{ draft.failed ? '（上次上传失败）' : '' }}</p>
           </div>
@@ -218,7 +218,7 @@
             <button type="button" class="pcx-icon-btn touch-target" aria-label="收起，已选的图会保留" :disabled="uploading" @click="closeSheet"><X :size="20" aria-hidden="true" /></button>
           </header>
           <div ref="sheetBody" class="pcx-sheet-body">
-            <SubmitPanel :key="draftKey" v-bind="submitProps" in-sheet :disabled="!canSubmit" @pick="pick" @remove="remove" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
+            <SubmitPanel :key="draftKey" v-bind="submitProps" in-sheet :disabled="!canSubmit" @pick="pick" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
           </div>
         </section>
       </div>
@@ -240,7 +240,7 @@
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ChevronDown, ChevronLeft, ChevronRight, Image as ImageIcon, RefreshCw, X } from '@lucide/vue'
-import { listContributionReviews, submitContribution, updateContributionProgress } from '@/api/operatorContribution.js'
+import { getContributionImage, listContributionReviews, submitContribution, updateContributionProgress } from '@/api/operatorContribution.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
@@ -361,7 +361,7 @@ async function select(item, reveal = false) {
 
 const drafts = reactive(new Map())
 const draftKey = computed(() => selected.value ? JSON.stringify([contributionIdentity.value, props.accountId, keyOf(active.value), selected.value.id]) : '')
-const emptyDraft = { images: [], failed: false, busy: false, error: '' }
+const emptyDraft = { images: [], reuseInitialized: false, failed: false, busy: false, error: '' }
 const draft = computed(() => drafts.get(draftKey.value))
 const uploading = ref(false)
 const canSubmit = computed(() => !!(
@@ -373,6 +373,10 @@ const submitProps = computed(() => ({
 }))
 const sheetOpen = ref(false)
 const showSheet = computed(() => sheetOpen.value && !!selected.value && (canSubmit.value || uploading.value))
+const submitVisible = computed(() => canSubmit.value && !history.value && (!isPhone.value || showSheet.value))
+const reusableKinds = ['star', 'oddity']
+const reuseSource = computed(() => props.receipts.find(row => row.game === active.value?.game &&
+  row.operator_id === active.value?.id && row.image_kinds?.some(kind => reusableKinds.includes(kind))))
 const sheetPanel = ref(null)
 const sheetBody = ref(null)
 const { viewportStyle: sheetViewport, shortViewport: shortSheet, revealFocusedControl: revealSheetControl } = useModalViewport(showSheet, sheetBody, sheetPanel)
@@ -393,6 +397,18 @@ watch(open, value => { if (!value) closeSheet() })
 onBeforeRouteLeave(() => !uploading.value)
 onBeforeRouteUpdate(() => !uploading.value)
 
+watch([submitVisible, draftKey, reuseSource], ([visible, , source]) => {
+  if (!visible || !source || uploading.value || draft.value?.reuseInitialized) return
+  const current = ensureDraft()
+  current.reuseInitialized = true
+  for (const kind of reusableKinds) {
+    const index = source.image_kinds.indexOf(kind)
+    if (index < 0 || current.images.some(image => image.kind === kind)) continue
+    current.images.push({ kind, reuse: { kind, submission_id: source.id, index }, url: null })
+    void loadReusedPreview(current.images.at(-1))
+  }
+}, { immediate: true })
+
 function ensureDraft() {
   if (!draft.value) drafts.set(draftKey.value, { ...emptyDraft, images: [] })
   return draft.value
@@ -400,6 +416,27 @@ function ensureDraft() {
 
 function setDraftImages(images) {
   Object.assign(ensureDraft(), { error: '', failed: false, requestId: null, images })
+}
+
+async function loadReusedPreview(image) {
+  const current = draft.value
+  if (!image.reuse || !current?.images.includes(image) || image.previewLoading || image.url) return
+  const key = draftKey.value
+  const { submission_id, index } = image.reuse
+  image.previewLoading = true
+  image.previewError = false
+  try {
+    const blob = await getContributionImage(submission_id, index)
+    if (drafts.get(key) === current && current.images.includes(image)) image.url = URL.createObjectURL(blob)
+  } catch {
+    image.previewError = true
+  } finally {
+    image.previewLoading = false
+  }
+}
+
+function releaseImage(image) {
+  if (image.url) URL.revokeObjectURL(image.url)
 }
 
 const mimeByExtension = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
@@ -429,14 +466,14 @@ function pick(kind, files, append) {
     file: file.type ? file : new File([file], file.name, { type: types[index] }),
     url: URL.createObjectURL(file)
   }))
-  if (!append) previous.forEach(image => URL.revokeObjectURL(image.url))
+  if (!append) previous.forEach(releaseImage)
   setDraftImages([...keep, ...added])
 }
 
-function remove(url) {
-  if (uploading.value) return
-  URL.revokeObjectURL(url)
-  setDraftImages(draft.value.images.filter(image => image.url !== url))
+function remove(image) {
+  if (uploading.value || !draft.value?.images.includes(image)) return
+  releaseImage(image)
+  setDraftImages(draft.value.images.filter(value => value !== image))
 }
 
 async function submit() {
@@ -449,13 +486,15 @@ async function submit() {
     if (key !== draftKey.value || !canSubmit.value || uploading.value || missingImageGroups(current.images).length) return
   }
   const images = CONTRIBUTION_IMAGE_GROUPS.flatMap(group => current.images.filter(image => image.kind === group.kind))
+  const uploads = images.filter(image => !image.reuse)
   current.requestId ||= createUuid()
   const payload = current.payload?.request_id === current.requestId ? current.payload : {
     request_id: current.requestId,
     game: active.value.game,
     operator_id: active.value.id,
     target_id: selected.value.id,
-    image_kinds: images.map(image => image.kind),
+    image_kinds: uploads.map(image => image.kind),
+    reused_images: images.flatMap(image => image.reuse ? [image.reuse] : []),
     cultivation: { ...active.value.record }
   }
   current.payload = payload
@@ -464,7 +503,7 @@ async function submit() {
   try {
     const files = []
     try {
-      for (const { file } of images) {
+      for (const { file } of uploads) {
         const prepared = await prepareImageUpload(file, IMAGE_UPLOAD_PROFILES.FEEDBACK)
         if (key !== draftKey.value || drafts.get(key) !== current || owner !== contributionIdentity.value) return
         files.push(prepared.file)
@@ -475,7 +514,7 @@ async function submit() {
       return
     }
     const receipt = await submitContribution(payload, files)
-    current.images.forEach(image => URL.revokeObjectURL(image.url))
+    current.images.forEach(releaseImage)
     drafts.delete(key)
     if (owner === contributionIdentity.value) {
       sheetOpen.value = false
@@ -550,7 +589,7 @@ async function organize(target_ids, organized) {
 
 onScopeDispose(() => {
   reviewGeneration++
-  drafts.forEach(value => value.images.forEach(image => URL.revokeObjectURL(image.url)))
+  drafts.forEach(value => value.images.forEach(releaseImage))
   drafts.clear()
 })
 </script>

@@ -31,6 +31,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.multipart.MultipartFile
+import org.springframework.web.server.ResponseStatusException
 import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
@@ -168,12 +169,12 @@ class PanelContributionService(
     fun submit(userId: String, request: ContributionSubmit, files: List<MultipartFile>): ContributionReceipt {
         val requestId = runCatching { UUID.fromString(request.requestId) }.getOrNull()
             ?.takeIf { it.toString() == request.requestId } ?: bad("投稿编号无效")
-        validateImageKinds(request.imageKinds, files.size)
+        val imageKinds = validateImageKinds(request, files.size)
         val id = UUID.nameUUIDFromBytes("$userId:$requestId".toByteArray()).toString()
         fun replay(row: PanelContributionSubmission): ContributionReceipt {
             if (row.entry.game != request.game || row.entry.operatorId != request.operatorId ||
                 row.targetId != request.targetId || row.cultivation != request.cultivation ||
-                row.mediaIds.size != files.size || row.imageKinds != request.imageKinds
+                row.imageKinds != imageKinds || row.reusedImages != request.reusedImages
             ) {
                 conflict("同一投稿编号的内容已改变，请重新提交")
             }
@@ -195,6 +196,7 @@ class PanelContributionService(
         if (request.targetId !in entry.targetIds) conflict("这一项已从征集名单移除，请刷新")
         val op = catalogs.findByOperatorId(entry.operatorId) ?: missing("密探已从图鉴移除")
         val suggestedIds = PanelContributionTargets.coveredBy(request.targetId).filter { it in entry.targetIds }
+        val reusedMediaIds = resolveReusedMediaIds(userId, request)
         val uploaded = mutableListOf<MediaAsset>()
         val uploadedAt: Instant
         try {
@@ -209,7 +211,8 @@ class PanelContributionService(
         }
         val submission = PanelContributionSubmission(
             id, userId, entry, op.name, request.targetId, suggestedIds, request.cultivation,
-            uploaded.map { checkNotNull(it.id) }, uploadedAt, imageKinds = request.imageKinds,
+            reusedMediaIds + uploaded.map { checkNotNull(it.id) }, uploadedAt,
+            imageKinds = imageKinds, reusedImages = request.reusedImages,
         )
         // 插入结果未知时保留私有图片，避免删掉已经被回执引用的文件。
         return try {
@@ -220,15 +223,34 @@ class PanelContributionService(
         }
     }
 
+    private fun resolveReusedMediaIds(userId: String, request: ContributionSubmit): List<String> = request.reusedImages.map { reuse ->
+        val source = submissions.findByIdAndOwnerUserId(reuse.submissionId, userId)
+            ?: bad("只能沿用本人投稿里的截图")
+        if (source.entry.game != request.game || source.entry.operatorId != request.operatorId) {
+            bad("只能沿用同一游戏、同一密探的截图")
+        }
+        val index = reuse.index ?: bad("沿用截图的位置无效")
+        val mediaId = source.mediaIds.getOrNull(index) ?: bad("沿用截图的位置无效")
+        if (source.imageKind(index) != reuse.kind) bad("沿用截图的类别不匹配")
+        val asset = privateImage(mediaId, userId) ?: bad("沿用的截图已不可用，请重新上传")
+        try {
+            media.loadAuthorizedAsset(asset)
+        } catch (_: ResponseStatusException) {
+            bad("沿用的截图已不可用，请重新上传")
+        }
+        mediaId
+    }
+
     fun image(userId: String, id: String, index: Int): MediaAsset {
         val row = submissions.findByIdAndOwnerUserId(id, userId)
             ?: if (canManage(userId)) submissions.findById(id).orElse(null) else null
         val owner = row ?: missing("截图不存在")
         val mediaId = owner.mediaIds.getOrNull(index) ?: missing("截图不存在")
-        return assets.findByIdAndOwnerUserId(mediaId, owner.ownerUserId)
-            ?.takeIf { it.privateStorage && it.deletedAt == null && it.effectiveKind() == MediaKind.IMAGE }
-            ?: missing("截图不存在")
+        return privateImage(mediaId, owner.ownerUserId) ?: missing("截图不存在")
     }
+
+    private fun privateImage(mediaId: String, ownerUserId: String) = assets.findByIdAndOwnerUserId(mediaId, ownerUserId)
+        ?.takeIf { it.privateStorage && it.deletedAt == null && it.effectiveKind() == MediaKind.IMAGE }
 
     fun review(userId: String, id: String, request: ContributionReviewWrite): ContributionReceipt {
         requireManager(userId)
@@ -321,10 +343,13 @@ class PanelContributionService(
 
     private fun receipt(row: PanelContributionSubmission) = ContributionReceipt(
         row.id, row.entry.game, row.entry.operatorId, row.operatorName, row.targetId, row.mediaIds.size,
-        row.imageKinds.ifEmpty { List(row.mediaIds.size) { "panel" } },
+        List(row.mediaIds.size) { row.imageKind(it) },
+        List(row.mediaIds.size) { it < row.reusedImages.size },
         row.createdAt, row.status, row.suggestedIds, row.adoptedIds, row.repeatedIds, row.staffRepeatedIds,
         row.reason, row.problem, row.reviewedAt,
     )
+
+    private fun PanelContributionSubmission.imageKind(index: Int) = imageKinds.getOrNull(index) ?: "panel"
 
     private fun PanelContributionConfirmation.sourceFor(userId: String) = when {
         submissionId == null -> "staff"
@@ -332,13 +357,19 @@ class PanelContributionService(
         else -> "player"
     }
 
-    private fun validateImageKinds(kinds: List<String>, imageCount: Int) {
-        if (imageCount > MAX_IMAGES) bad("一次最多可提交 $MAX_IMAGES 张截图")
-        if (kinds.size != imageCount) bad("每张截图都须指定一个类别")
-        if (kinds.any { it !in IMAGE_KINDS }) bad("截图类别须为等级或修为、星级、漆园蝶")
-        if ("panel" !in kinds) bad("请至少提交 1 张等级或修为截图")
+    private fun validateImageKinds(request: ContributionSubmit, uploadCount: Int): List<String> {
+        val uploadedKinds = request.imageKinds
+        if (uploadedKinds.size != uploadCount) bad("每张新上传的截图都须指定一个类别")
+        if (uploadedKinds.any { it !in IMAGE_KINDS }) bad("截图类别须为等级或修为、星级、漆园蝶")
+        val reusedKinds = request.reusedImages.map { it.kind }
+        if (reusedKinds.any { it !in REUSABLE_IMAGE_KINDS }) bad("只能沿用星级截图或漆园蝶截图")
+        if (reusedKinds.toSet().size != reusedKinds.size) bad("同一类别最多沿用 1 张截图")
+        val kinds = reusedKinds + uploadedKinds
+        if (kinds.size > MAX_IMAGES) bad("一次最多可提交 $MAX_IMAGES 张截图")
+        if ("panel" !in uploadedKinds) bad("请至少上传 1 张等级或修为截图")
         if (kinds.count { it == "star" } != 1) bad("请提交 1 张星级截图")
         if (kinds.count { it == "oddity" } != 1) bad("请提交 1 张漆园蝶截图")
+        return kinds
     }
 
     private fun validateCultivation(state: PanelContributionCultivation) {
@@ -398,7 +429,8 @@ class PanelContributionService(
     companion object {
         private const val PAGE_SIZE = 20
         private const val MAX_IMAGES = 15
-        private val IMAGE_KINDS = setOf("panel", "star", "oddity")
+        private val REUSABLE_IMAGE_KINDS = setOf("star", "oddity")
+        private val IMAGE_KINDS = REUSABLE_IMAGE_KINDS + "panel"
         private const val MAX_IMAGE_SIZE = 8L * 1024 * 1024
         private val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")

@@ -51,6 +51,7 @@ data class PanelContributionSubmission(
     val mediaIds: List<String>,
     val createdAt: Instant,
     val imageKinds: List<String> = emptyList(),
+    val reusedImages: List<PanelContributionReusedImage> = emptyList(),
     val status: String = "pending",
     val adoptedIds: List<String> = emptyList(),
     val repeatedIds: List<String> = emptyList(),
@@ -62,6 +63,8 @@ data class PanelContributionSubmission(
     val reviewedCultivation: PanelContributionCultivation? = null,
     @Version val version: Long? = null,
 )
+
+data class PanelContributionReusedImage(val kind: String, val submissionId: String, val index: Int? = null)
 
 data class PanelContributionCultivation(
     val level: Int? = null,

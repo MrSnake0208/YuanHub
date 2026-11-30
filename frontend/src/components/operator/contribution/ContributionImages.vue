@@ -30,7 +30,8 @@ let generation = 0
 
 function kindLabel(index) {
   const kind = props.receipt.image_kinds?.[index] ?? 'panel'
-  return CONTRIBUTION_IMAGE_GROUPS.find(group => group.kind === kind)?.label ?? CONTRIBUTION_IMAGE_GROUPS[0].label
+  const label = CONTRIBUTION_IMAGE_GROUPS.find(group => group.kind === kind)?.label ?? CONTRIBUTION_IMAGE_GROUPS[0].label
+  return props.receipt.image_reused?.[index] ? `${label} · 沿用` : label
 }
 
 function reset() {
