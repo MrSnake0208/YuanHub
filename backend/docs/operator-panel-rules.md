@@ -117,3 +117,52 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 ## 验证与交付边界
 
 合成单元/契约测试覆盖计算、账号/实例归属、私有响应、异步失效；事务测试仅用 owned disposable TestMongo。14,466 组外部源对照证明已映射角色和星石组合的移植一致，不代替游戏可达性与实测。开发过程未导入真实库、未发布；真实 UI 和私有 YuanStar 源码往返由用户及源码拥有人验收。
+
+## 面板共建 API
+
+站内路径前缀为 `/v1/operator/panel-contribution`。所有接口沿用密探名册的 JWT 和 Beta 准入，返回 `Cache-Control: no-store`。JSON 沿用 `ApiResult` 和 snake_case 字段，错误检查 `status_code`。截图接口成功时返回图片流。
+
+| 方法与后缀 | 额外权限 | 用途 |
+| --- | --- | --- |
+| `GET /window` | — | 读取 `starts_at`、`ends_at`、`server_now`。未配置时起止时间为 null |
+| `GET` | — | `window`、`can_manage`、`revision`、默认 `game`、按配置排序的 `operators` |
+| `GET /submissions?page=0` | 本人 | 读取自己的投稿，按提交时间倒序。每页 20 条，返回 `items` 与 `has_more` |
+| `POST /submissions` | 开放窗口 | multipart 提交，按登录用户限频 5 次/60 秒 |
+| `GET /submissions/{id}/images/{index}` | 投稿本人或 `OPERATOR_PANEL_USE` | 按投稿 ID 和从 0 开始的下标读取一张截图，越权与缺失均返回 404 业务码 |
+| `GET /admin/reviews?page=0` | `OPERATOR_PANEL_USE` | 分页读取待核对投稿、拍摄记录、可核对项及参考值 |
+| `PUT /admin/reviews/{id}` | `OPERATOR_PANEL_USE` | 核对待处理投稿，返回回执 |
+| `PUT /admin/config` | `OPERATOR_PANEL_USE` | 创建或替换配置，移除条目保留历史投稿 |
+| `PUT /admin/progress` | `OPERATOR_PANEL_USE` | 标记或撤回站务整理，可同时处理同一密探的多个项 |
+
+### 配置与进度
+
+`PUT /admin/config` 接收 `expected_revision`、`starts_at`、`ends_at`、`game`、`entries`。时间使用 ISO 8601，窗口含开始时刻、截止时刻不含，最多 72 小时。首次保存的 `expected_revision` 为 0，后续用总览中的版本。每条 `entry` 包含 `operator_id`、`game`、`preset`、`target_ids`（自定义时必填）。密探来自图鉴并支持该游戏。推荐名单由站务在页面填入后保存。
+
+| 预设 | 目标 ID |
+| --- | --- |
+| `full` | `level-1` 至 `level-100`、`break-10` 至 `break-90`（步长 10）、`xiuwei-2` 至 `xiuwei-17`、`huaji-{1..4}-{0..5}`、`star-2` 至 `star-5`、`star-awake` |
+| `high` | `current-high-{13..19}`，仅匹配给定化极阶段 |
+| `max` | `current-max-{1,7,13,19}`，同时匹配 100 级、修为 +17 |
+| `custom` | 从上述两类目标任意选取 |
+
+`operators[]` 包含 `entry`、`name`、`avatar`、`rarity`、`prof`、`created_at`、`progress`。进度以目标 ID 索引，只包含已确认项，每项只给 `source`（`staff`、`player`、`mine`）和时间 `at`。`mine` 按当前 JWT 用户计算。
+
+`PUT /admin/progress` 接收 `game`、`operator_id`、`target_ids`、`organized`。设为 true 只补未确认项，设为 false 只撤回站务整理。采用、回执和新增确认在同一 Hub Mongo 事务中提交。并发或配置版本冲突由 409 提示刷新。
+
+### 投稿与核对
+
+`POST /submissions` 的 `submission` part 是 `application/json`，包含 `request_id`（UUID）、`operator_id`、`game`、`target_id`、`confirmed` 和 `cultivation`。拍摄记录支持 `level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`，未知可省略或给 null。化极 stage 为 `(星级 - 1) × 6 + 节点数 + 1`。玩家的养成数据由现有本人账号接口读取，这里的改正只随投稿保存。
+
+重复的 `images` parts 支持 1–5 张 JPG、PNG、WebP，每张最多 8 MiB，由媒体存储复核文件头。图片位于私有媒体目录。重试同一批次时复用同一用户下的 `request_id`，成功后可领取既有回执。窗口关闭后接受已成功请求的重放，拒绝新的投稿。
+
+回执包含 `id`、`game`、`operator_id`、`operator_name`、`target_id`、`image_count`、`created_at`、`status`、`suggested_ids`、`adopted_ids`、`repeated_ids`、`staff_repeated_ids`、`reason`、`problem`、`reviewed_at`。状态为 `pending`、`reshoot`、`accepted`、`duplicate`。
+
+核对队列每项包含 `receipt`、`submitter_name`、`cultivation`、`target_ids`、`confirmed_ids` 和 `reference`。参考值由面板预览使用的服务端计算器和已启用规则生成，按无星石、攻击蝶与生命蝶为 0 处理，只向站务返回生命、攻击或 null。
+
+核对提交含 `decision`（`accepted`、`reshoot`、`duplicate`）和站务对照截图后选出的 `target_ids`。补拍必填 `reason`，上限 120 字，可附 `problem`，包含从 0 开始的 `image` 序号和归一坐标 `x`、`y`。采用时，已确认项归入复核，只有首次确认项会增加进度。窗口关闭后站务可继续核对。
+
+### 持久化与接入顺序
+
+- `operator_panel_contribution` 单文档存窗口、默认游戏、顺序条目、配置版本、确认来源和确认时间。业务配置由显式保存创建。
+- `operator_panel_contribution_submission` 保存投稿人、提交时的名单项、目标、养成状态、媒体引用和核对回执。相关截图元数据沿用 `hub_media`。
+- 先更新后端，再更新前端。站务进入 `/operator?contribute=1` 并保存配置后，三处入口会在开放窗口内出现。

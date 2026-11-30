@@ -2,7 +2,13 @@
   <div ref="operatorPage" class="page-operator">
     <IslandSidebar />
 
-    <main id="main-content" class="operator-main">
+    <PanelContribution v-if="showContribution && contributionIdentity" :key="contributionIdentity"
+      :overview="contributionOverview" :operators="contributionOperators" :receipts="contributionReceipts"
+      :catalog="catalogReady ? catalogOperators : []" :account-id="accountId" :records-status="contributionRecordsStatus"
+      :error="contributionError" :history-error="contributionHistoryError" :history-busy="contributionHistoryBusy" :has-more="contributionHasMore"
+      @refresh="refreshContribution" @more-history="moreContributionHistory" @received="rememberContribution" />
+
+    <main v-show="!showContribution" :id="showContribution ? undefined : 'main-content'" class="operator-main">
       <CompactToolHeader mobile-context class="roster-header" title="密探名册">
         <template #account>
           <DataAccountContextBar compact :accounts="accounts" :account-id="accountId" :game="gameFilter"
@@ -75,6 +81,7 @@
 
       <section>
         <div class="wrap">
+          <ContributionEntry v-if="activeTab === 'current' && contributionWindow.phase === 'open'" />
           <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['operator-first-entry', 'today-first-data']" />
           <section v-if="scanReviews.length || scanReviewError" class="scan-review-panel" aria-label="待复核采集结果">
             <h2>待复核采集结果 <span>{{ scanReviews.length }}</span></h2>
@@ -2569,6 +2576,7 @@
               <strong>面板待核对</strong>
               <span>养成信息已变化，原录入值仍保留；请按游戏内面板核对。</span>
             </div>
+            <ContributionEntry v-if="contributionDetail" :operator="contributionDetail" :receipts="contributionReceipts" @open="openContributionFromEditor" />
           </div>
 
           <OperatorEditorNav v-if="!editorColumns" v-model="editorSection" :sections="editorSections" />
@@ -3145,6 +3153,9 @@ import OperatorBoxViewer from "../../components/operator/OperatorBoxViewer.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import { operatorBoxImageEntry } from "../../utils/operatorBoxImage.js";
 import OperatorAvatar from "../../components/operator/OperatorAvatar.vue";
+import ContributionEntry from "../../components/operator/contribution/ContributionEntry.vue";
+import { useContributionPage } from "../../components/operator/contribution/useContributionPage.js";
+import { contributionIdentity, contributionView, contributionWindow } from "../../store/operatorContribution.js";
 import OperatorSkeleton from "../../components/operator/OperatorSkeleton.vue";
 import { operatorImageFade as vFadeIn } from "../../utils/operatorImageFade.js";
 import StarLoadoutEditor from "../../components/operator/StarLoadoutEditor.vue";
@@ -3167,6 +3178,7 @@ const OperatorGrowthTracker = defineAsyncComponent(function () {
   return import("../../components/operator/OperatorGrowthTracker.vue");
 });
 const OperatorReserveTab = defineAsyncComponent(() => import("../../components/operator/OperatorReserveTab.vue"));
+const PanelContribution = defineAsyncComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
 const DrawResourceEntry = defineAsyncComponent(() => import("../../components/inventory/DrawResourceEntry.vue"));
 import {
   getOperatorCatalog,
@@ -5204,6 +5216,36 @@ const currentMap = computed(function () {
   });
   return m;
 });
+
+const showContribution = computed(() => contributionView(route) && !!contributionIdentity.value);
+const contributionRecordsStatus = computed(() => {
+  if (accountError.value || error.value || currentQuietReadFailed.value) return 'error';
+  if (!operatorAccountDataReady || accountsLoading.value || loading.value) return 'loading';
+  return 'ready';
+});
+const {
+  overview: contributionOverview, operators: contributionOperators, receipts: contributionReceipts,
+  error: contributionError, historyError: contributionHistoryError, historyBusy: contributionHistoryBusy,
+  hasMore: contributionHasMore, refresh: refreshContribution, moreHistory: moreContributionHistory,
+  remember: rememberContribution,
+} = useContributionPage({
+  visible: showContribution,
+  currentMap: () => contributionRecordsStatus.value === 'ready' ? currentMap.value : {},
+  recordGame: () => currentAccount.value?.game || gameFilter.value,
+});
+const contributionDetail = computed(() => contributionWindow.value.phase === 'open' && !contributionError.value
+  ? contributionOperators.value.find(op => op.id === editingId.value && op.game === editGame.value)
+  : null);
+let contributionReturnScroll = 0;
+watch(showContribution, async open => {
+  if (open) contributionReturnScroll = window.scrollY;
+  await nextTick();
+  window.scrollTo({ top: open ? 0 : contributionReturnScroll, behavior: 'instant' });
+}, { flush: 'sync' });
+
+async function openContributionFromEditor(target) {
+  if (await closeEditor()) await router.push(target);
+}
 
 const oddityCompletions = computed(function () {
   const result = {};

@@ -68,10 +68,14 @@
             <h2 id="mobile-player-tools" class="nav-group-label">玩家工具</h2>
             <router-link
               to="/operator"
-              :class="{ active: !managementActive && $route.path.startsWith('/operator') && !$route.path.startsWith('/operator/share') }"
-              :aria-current="(!managementActive && $route.path.startsWith('/operator') && !$route.path.startsWith('/operator/share')) ? 'page' : undefined"
+              :class="{ active: operatorNavActive }"
+              :aria-current="operatorNavActive ? 'page' : undefined"
             >
               <BookUser :size="20" aria-hidden="true" /><span>密探名册</span>
+            </router-link>
+            <router-link v-if="showContributionNav" to="/operator?contribute=1" :class="{ active: contributionActive }" :aria-current="contributionActive ? 'page' : undefined">
+              <Camera :size="20" aria-hidden="true" /><span>面板共建</span>
+              <small class="contribution-nav-tag" :class="{ 'is-last': contributionWindow.daysLeft === 1 }">{{ contributionWindow.tag }}</small>
             </router-link>
             <router-link v-if="showRecruitment" to="/recruitment" :class="{ active: $route.path === '/recruitment' }" :aria-current="($route.path === '/recruitment') ? 'page' : undefined">
               <ScrollText :size="20" aria-hidden="true" /><span>招募档案</span>
@@ -201,10 +205,14 @@
       <h2 class="nav-group-label">玩家工具</h2>
       <router-link
         to="/operator"
-        :class="{ active: !managementActive && $route.path.startsWith('/operator') && !$route.path.startsWith('/operator/share') }"
-        :aria-current="(!managementActive && $route.path.startsWith('/operator') && !$route.path.startsWith('/operator/share')) ? 'page' : undefined"
+        :class="{ active: operatorNavActive }"
+        :aria-current="operatorNavActive ? 'page' : undefined"
       >
         <BookUser :size="20" aria-hidden="true" /><span>密探名册</span>
+      </router-link>
+      <router-link v-if="showContributionNav" to="/operator?contribute=1" :class="{ active: contributionActive }" :aria-current="contributionActive ? 'page' : undefined">
+        <Camera :size="20" aria-hidden="true" /><span>面板共建</span>
+        <small class="contribution-nav-tag" :class="{ 'is-last': contributionWindow.daysLeft === 1 }">{{ contributionWindow.tag }}</small>
       </router-link>
       <router-link v-if="showRecruitment" to="/recruitment" :class="{ active: $route.path === '/recruitment' }"
         :aria-current="($route.path === '/recruitment') ? 'page' : undefined">
@@ -320,6 +328,7 @@ import {
   Bell,
   BookUser,
   CalendarDays,
+  Camera,
   BookOpen,
   Castle,
   ChevronDown,
@@ -359,6 +368,7 @@ import { useAdminNavPins } from "@/composables/useAdminNavPins.js";
 import { useViewportTier } from "@/composables/useViewportTier.js";
 import { formatBuildInfo, productVersionLabel } from "@/config/buildInfo.js";
 import { notificationUnreadState } from "@/store/notificationUnread.js";
+import { contributionView, contributionWindow, useContributionWindow } from "@/store/operatorContribution.js";
 
 // 已登录状态（reactive，随 auth 变化）
 const { pinnedTools } = useAdminNavPins();
@@ -392,6 +402,10 @@ const buildInfoLine = computed(() => formatBuildInfo());
 const unreadCount = computed(() => notificationUnreadState.count);
 const route = useRoute();
 const managementActive = computed(() => isManagementRoute(route.path));
+useContributionWindow(route);
+const contributionActive = computed(() => contributionView(route));
+const showContributionNav = computed(() => isLoggedIn.value && beta.canUseBetaFeatures && contributionWindow.value.phase === 'open');
+const operatorNavActive = computed(() => !managementActive.value && !contributionActive.value && route.path.startsWith('/operator') && !route.path.startsWith('/operator/share'));
 const pinnedActive = tool => route.path.replace(/\/+$/, '') === tool.to;
 const workbenchActive = computed(() => managementActive.value && !pinnedTools.value.some(pinnedActive));
 const helpActive = computed(() => route.path === '/help' || route.path.startsWith('/help/'));
@@ -406,7 +420,7 @@ const menuPanel = ref(null);
 const navEl = ref(null);
 const navHasMore = ref(false);
 useModalFocus(menuOpen, menuPanel, { initialFocus: () => menuPanel.value, onEscape: closeMenu });
-const mobileTitle = computed(() => ({ '/star': '星石背包', '/cart': '礼包计算器', '/feedback': '我的反馈' }[route.path] || route.meta?.title?.split(" — ")[0]?.split(" · ").at(-1) || "YuanHub"));
+const mobileTitle = computed(() => contributionActive.value ? '面板共建' : ({ '/star': '星石背包', '/cart': '礼包计算器', '/feedback': '我的反馈' }[route.path] || route.meta?.title?.split(" — ")[0]?.split(" · ").at(-1) || "YuanHub"));
 
 watch(() => route.fullPath, () => {
   cancelSwipe();
@@ -582,6 +596,20 @@ const navBackdropClose = useBackdropClose(closeMenu);
   border-radius: 999px;
   background: var(--rouge);
   color: #fff;
+}
+.contribution-nav-tag {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  color: var(--theme-accent-text, var(--accent-strong));
+  font: 700 11px/1.5 var(--font-b);
+  white-space: nowrap;
+}
+.contribution-nav-tag.is-last {
+  border-color: transparent;
+  background: var(--theme-wash);
 }
 .sidebar-utilities .sidebar-account {
   border: 0;
