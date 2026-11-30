@@ -89,15 +89,16 @@ export function battleCloudCacheKey(userId, accountId) {
   return 'yh_battle_cloud_draft:v1:' + JSON.stringify([String(userId), String(accountId)])
 }
 
-export function encodeBattleCloudCache(id, revision, draft) {
+export function encodeBattleCloudCache(id, revision, draft, pending) {
   const validated = validateBattleDraft(draft)
   const error = battleDraftDiscError(validated)
   if (error) throw new Error(error)
-  return JSON.stringify({ format: 'yuanhub-battle-cloud-cache', version: 1, id: String(id), revision, draft: validated })
+  return JSON.stringify({ format: 'yuanhub-battle-cloud-cache', version: 1, id: String(id), revision, pending, draft: validated })
 }
 
 export function decodeBattleCloudCache(text) {
   const doc = JSON.parse(text)
   if (doc?.format !== 'yuanhub-battle-cloud-cache' || doc.version !== 1 || typeof doc.id !== 'string' || !Number.isInteger(doc.revision)) throw new Error('invalid cache')
-  return { id: doc.id, revision: doc.revision, draft: validateBattleDraft(doc.draft) }
+  // 旧缓存没有同步标记，保留到与云端核对或玩家明确放弃。
+  return { id: doc.id, revision: doc.revision, pending: doc.pending !== false, draft: validateBattleDraft(doc.draft) }
 }

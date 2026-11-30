@@ -165,6 +165,12 @@ class InventoryServiceTest {
             val accountId = secondArg<String>()
             records.values.filter { it.userId == userId && it.accountId == accountId }.sortedBy { it.effectiveAt }
         }
+        every { recordRepository.findRewardsForExport(any(), any(), any(), any()) } answers {
+            records.values.filter {
+                it.userId == firstArg<String>() && it.accountId == secondArg<String>() &&
+                    it.recordType == "reward_delta" && it.effectiveAt in arg<Instant>(2)..arg<Instant>(3)
+            }.sortedBy { it.effectiveAt }
+        }
         every { recordRepository.findByUserIdAndAccountIdOrderByEffectiveAtDesc(any(), any()) } answers {
             val userId = firstArg<String>()
             val accountId = secondArg<String>()

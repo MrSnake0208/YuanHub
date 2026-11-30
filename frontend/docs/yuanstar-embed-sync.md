@@ -2,6 +2,8 @@
 
 进入星石背包时，页面同时读取游戏账号列表和星石模块的 JS、CSS。确认游戏账号后，页面检查旧存档、挂载模块，再同步云端背包。账号列表为空时使用本机工作区，读取失败时可点「重试加载」。
 
+首次挂载和紧接着的同步共用同一账号的旧存档检查结果。切换账号时重新检查，云端读取始终等待嵌入模块确认当前账号。
+
 ## 星石背包与公开分享（2026-11-30）
 
 - 当前正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。

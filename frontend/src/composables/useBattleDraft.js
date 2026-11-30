@@ -17,6 +17,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
   const saveError = computed(() => discError.value ? discError.value + '修正后自动保存，原存档未覆盖。' : storageError.value)
   const cloud = computed(() => Boolean(userId.value && accountId.value))
   const draftLimit = ref(DEFAULT_DRAFT_LIMIT)
+  const missingCloudDraft = ref(false)
   const drafts = ref([]), currentId = ref(''), cloudLoading = ref(false), cloudError = ref(''), conflict = ref(false), syncing = ref(false), cloudUnavailable = ref(false)
   const localKey = computed(() => battleDraftKey(userId.value, accountId.value))
   const cacheKey = computed(() => cloud.value ? battleCloudCacheKey(userId.value, accountId.value) : '')
@@ -37,16 +38,18 @@ export function useBattleDraft(userId, accountId, accountGame) {
     if (discError.value) { status.value = '命盘待修正，尚未保存'; return false }
     if (cloud.value && !currentId.value) return false
     try {
-      if (cloud.value) localStorage.setItem(cacheKey.value, encodeBattleCloudCache(currentId.value, baseRevision, draft.value))
+      const text = JSON.stringify(draft.value)
+      if (cloud.value) localStorage.setItem(cacheKey.value, encodeBattleCloudCache(currentId.value, baseRevision, draft.value, conflict.value || syncing.value || text !== cloudSaved))
       else localStorage.setItem(localKey.value, encodeBattleDraft(draft.value))
-      saved.value = JSON.stringify(draft.value)
+      saved.value = text
       storageError.value = ''
     } catch {
       status.value = ''
       storageError.value = cloud.value ? '本机缓存未保存，云端同步完成前请勿关闭页面。' : '本机攻略未保存，请导出攻略文件备份后再离开。'
       if (!cloud.value) return false
     }
-    if (cloud.value) { status.value = '已保存到本机，等待同步'; scheduleSync() } else status.value = '已保存到本机'
+    if (missingCloudDraft.value) { status.value = '本机草稿待处理'; return true }
+    if (cloud.value) { status.value = storageError.value ? '等待云端同步' : '已保存到本机，等待同步'; scheduleSync() } else status.value = '已保存到本机'
     return true
   }
 
@@ -91,16 +94,18 @@ export function useBattleDraft(userId, accountId, accountGame) {
       if (reason?.code === 'battle_draft_revision_conflict') {
         conflict.value = true; cloudError.value = '这份云端攻略已在其他设备更新，本机修改尚未同步。'
       } else if (reason?.code === 'battle_draft_not_found') {
-        conflict.value = true; cloudError.value = '这份云端攻略已在其他设备删除，本机内容仍保留。'
+        markCloudDraftMissing()
       } else {
-        cloudError.value = '云端同步失败，修改已保存在本机，继续编辑时会自动重试。'
+        cloudError.value = storageError.value
+          ? '本机和云端都未保存，请先导出攻略文件备份。'
+          : '云端同步失败，修改已保存在本机，继续编辑时会自动重试。'
       }
       status.value = '尚未同步到云端'
       return false
     } finally { if (seq === scopeSeq.value) syncing.value = false }
   }
   function writeCache() {
-    try { localStorage.setItem(cacheKey.value, encodeBattleCloudCache(currentId.value, baseRevision, draft.value)) } catch { /* 命盘错误或存储已满时保留上次缓存 */ }
+    try { localStorage.setItem(cacheKey.value, encodeBattleCloudCache(currentId.value, baseRevision, draft.value, cloudPending())) } catch { /* 命盘错误或存储已满时保留上次缓存 */ }
   }
   function readCache() {
     try {
@@ -114,14 +119,14 @@ export function useBattleDraft(userId, accountId, accountGame) {
     const remote = validateBattleDraft(record.draft)
     let value = remote, pending = false
     const remoteText = JSON.stringify(remote)
-    if (cache?.id === record.id && JSON.stringify(cache.draft) !== remoteText) {
+    if (cache?.pending && cache.id === record.id && JSON.stringify(cache.draft) !== remoteText) {
       if (cache.revision === record.revision) { value = cache.draft; pending = true }
       else if (await dialog.confirm({ title: '保留本机未同步的修改？', message: `“${record.title || '未命名攻略'}”已在其他设备更新，本机还有尚未同步的修改。保留本机修改会覆盖云端版本；使用云端版本会丢弃本机修改。`, confirmText: '保留本机修改', cancelText: '使用云端版本' })) {
         value = cache.draft; pending = true
       }
       if (seq !== scopeSeq.value) return
     }
-    baseRevision = record.revision; cloudSaved = remoteText; conflict.value = false; cloudError.value = ''
+    baseRevision = record.revision; cloudSaved = remoteText; conflict.value = false; missingCloudDraft.value = false; cloudError.value = ''
     currentId.value = record.id
     apply(value)
     writeCache()
@@ -134,7 +139,21 @@ export function useBattleDraft(userId, accountId, accountGame) {
     cloudMutating.value = false
     draftLimit.value = DEFAULT_DRAFT_LIMIT
     drafts.value = []; currentId.value = ''; conflict.value = false; cloudError.value = ''; cloudUnavailable.value = false; syncing.value = false
-    baseRevision = 0; cloudSaved = ''; degraded = false
+    baseRevision = 0; cloudSaved = ''; degraded = false; missingCloudDraft.value = false
+  }
+
+  function markCloudDraftMissing() {
+    missingCloudDraft.value = true
+    conflict.value = true
+    drafts.value = drafts.value.filter(item => item.id !== currentId.value)
+    status.value = '本机草稿待处理'
+    cloudError.value = '原云端攻略已删除，本机内容仍保留。可以另存为云端攻略或导出文件。'
+  }
+
+  function recoverMissingCache(cache) {
+    currentId.value = cache.id; baseRevision = cache.revision
+    apply(cache.draft)
+    markCloudDraftMissing()
   }
 
   // 旧版单份本机草稿：首次进入云草稿时作为一份云草稿迁移，成功后才删除本机原件。
@@ -170,6 +189,12 @@ export function useBattleDraft(userId, accountId, accountGame) {
       draftLimit.value = result.limit ?? DEFAULT_DRAFT_LIMIT
       const list = await migrateLegacy(result.drafts || [])
       if (seq !== scopeSeq.value) return
+      drafts.value = list
+      const cachedRecord = list.find(item => item.id === cache?.id)
+      if (cache?.pending && !cachedRecord) {
+        recoverMissingCache(cache)
+        return
+      }
       if (!list.length) {
         const record = await createCloudDraft(userId.value, accountId.value, validateBattleDraft(blank()))
         if (seq !== scopeSeq.value) return
@@ -177,18 +202,21 @@ export function useBattleDraft(userId, accountId, accountGame) {
         await open(record, seq, null)
         return
       }
-      drafts.value = list
-      const id = list.some(item => item.id === cache?.id) ? cache.id : list[0].id
+      const id = cachedRecord?.id || list[0].id
       const record = await getBattleDraft(userId.value, accountId.value, id)
       if (seq !== scopeSeq.value) return
       await open(record, seq, cache)
     } catch (reason) {
       if (seq !== scopeSeq.value) return
+      if (cache?.pending && reason?.code === 'battle_draft_not_found') {
+        recoverMissingCache(cache)
+        return
+      }
       // 云端不可用时用本机缓存继续编辑；同步按缓存记录的版本号进行，冲突时再提示。
       if (cache && cache.draft.game === accountGame.value) {
         currentId.value = cache.id; baseRevision = cache.revision
         drafts.value = [{ id: cache.id, title: cache.draft.title, game: cache.draft.game, revision: cache.revision, updated_at: null }]
-        apply(cache.draft); cloudSaved = ''; degraded = true
+        apply(cache.draft); cloudSaved = cache.pending ? '' : JSON.stringify(cache.draft); degraded = true
         cloudError.value = '云端攻略列表读取失败，正在编辑本机缓存的攻略，恢复连接后会自动同步。'
       } else {
         cloudUnavailable.value = true
@@ -332,28 +360,48 @@ export function useBattleDraft(userId, accountId, accountGame) {
 
   /** 处理同步冲突：keepLocal 用本机内容覆盖云端（云端已删除则另存为新攻略），否则载入云端版本。 */
   async function resolveConflict(keepLocal) {
-    if (cloudLoading.value || cloudMutating.value) return
+    if (!conflict.value || cloudLoading.value || cloudMutating.value) return
     const seq = scopeSeq.value, id = currentId.value
+    cloudMutating.value = true
     try {
+      if (!missingCloudDraft.value) {
+        let latest
+        try { latest = await getBattleDraft(userId.value, accountId.value, id) } catch (reason) { if (reason?.code !== 'battle_draft_not_found') throw reason }
+        if (seq !== scopeSeq.value) return
+        if (latest) {
+          const remoteText = JSON.stringify(validateBattleDraft(latest.draft))
+          if (!keepLocal || remoteText === JSON.stringify(draft.value)) { await open(latest, seq, null); return }
+          baseRevision = latest.revision; cloudSaved = remoteText; conflict.value = false; cloudError.value = ''
+          await flush()
+          return
+        }
+        markCloudDraftMissing()
+        if (!keepLocal) return
+      }
       if (!keepLocal) {
-        const record = await getBattleDraft(userId.value, accountId.value, id)
-        if (seq === scopeSeq.value) await open(record, seq, null)
+        const cached = readCache()
+        if (cached?.id === id && JSON.stringify(cached.draft) === JSON.stringify(validateBattleDraft(draft.value))) {
+          localStorage.removeItem(cacheKey.value)
+        }
+        await loadCloud()
         return
       }
-      let latest = null
-      try { latest = await getBattleDraft(userId.value, accountId.value, id) } catch (reason) { if (reason?.code !== 'battle_draft_not_found') throw reason }
+      cloudLoading.value = true
+      const uploaded = validateBattleDraft(draft.value)
+      const record = await createCloudDraft(userId.value, accountId.value, uploaded)
       if (seq !== scopeSeq.value) return
-      if (latest) {
-        baseRevision = latest.revision; conflict.value = false; cloudError.value = ''
-        await flush()
+      // 另一个标签页在上传期间可能保存了更新的本机草稿。
+      const cached = readCache()
+      if (cached?.pending && (cached.id !== id || JSON.stringify(cached.draft) !== JSON.stringify(uploaded))) {
+        await loadCloud()
         return
       }
-      drafts.value = drafts.value.filter(item => item.id !== id)
-      // 原草稿已不存在，不再向它同步；内容另存为新云草稿。
-      cloudSaved = JSON.stringify(draft.value); conflict.value = false; cloudError.value = ''
-      if (!await create(draft.value)) cloudError.value ||= '另存为新云端攻略失败，请导出攻略备份。'
+      upsertSummary(record)
+      await open(record, seq, null)
     } catch (reason) {
       if (seq === scopeSeq.value) cloudError.value = reason?.message || '操作失败，请重试。'
+    } finally {
+      if (seq === scopeSeq.value) { cloudMutating.value = false; cloudLoading.value = false }
     }
   }
 
@@ -386,7 +434,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
   }
   return {
     draft, key, revision, dirty, status, saveError, discError, blocked, save, replace, overwrite,
-    cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, syncing,
+    cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, missingCloudDraft, syncing,
     scopeSeq, cloudMutating, flush, switchTo, create, remove, restoreDeleted, resolveConflict, retryCloud,
   }
 }
