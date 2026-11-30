@@ -74,6 +74,17 @@ function currentTarget(preset, stage) {
 }
 
 export const TARGETS = Object.fromEntries(GROUPS.flatMap(group => group.items.map(item => [item.id, { ...item, group: group.key }])))
+
+export function staffTargetGroups(targetIds, rarity) {
+  return GROUPS.map(group => ({
+    ...group,
+    items: group.items.filter(item => targetIds.includes(item.id)).map(item => {
+      return group.key === 'current' && item.stage === 19 && rarity === 3
+        ? { ...item, label: item.label.replace('四星', '四星满'), short: item.short.replace('四星', '四星满') }
+        : item
+    })
+  })).filter(group => group.items.length)
+}
 export const PRESETS = [
   { id: 'full', label: '完整清单（125 项）' },
   { id: 'high', label: '高星级（7 项）' },

@@ -315,7 +315,14 @@ class PanelContributionService(
                     bad("截图标记无效")
                 }
                 val campaign = campaign() ?: missing("征集配置不存在")
-                val targets = request.targetIds
+                val targets = request.targetIds.ifEmpty {
+                    val candidates = (row.suggestedIds + row.targetId).toSet()
+                    if (request.decision == "duplicate" && candidates.all { row.entry.key(it) in campaign.confirmations }) {
+                        listOf(row.targetId)
+                    } else {
+                        emptyList()
+                    }
+                }
                 if (targets.size != targets.toSet().size || !row.entry.targetIds.containsAll(targets) ||
                     (request.decision != "reshoot" && targets.isEmpty())
                 ) {

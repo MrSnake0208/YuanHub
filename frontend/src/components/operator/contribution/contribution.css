@@ -111,7 +111,7 @@
   .pcx-btn.is-primary:hover:not(:disabled) { background: var(--tea-deep); }
   .pcx-btn.is-secondary:hover:not(:disabled) { background: var(--cream); border-color: var(--ink-35); }
   .pcx-back:hover, .pcx-icon-btn:hover { color: var(--ink); }
-  .pcx-op-tile:hover:not(:disabled), .pcx-op-row:hover { border-color: var(--ink-35); }
+  .pcx-op-tile:hover:not(:disabled) { border-color: var(--ink-35); }
   .pcx-receipt-chip:hover { border-color: var(--ink-35); }
   .pcx-empty-zone:hover:not(:disabled) { border-color: var(--ink-35); background: var(--cream); }
 }
@@ -518,27 +518,6 @@
 .pcx-op-progress.is-full .pcx-progress-num,
 .pcx-op-progress.is-full .pcx-progress-label {
   color: var(--theme-success-text, #315f38);
-}
-
-/* ───────── 站务整理条 ───────── */
-.pcx-admin-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border: 1px dashed var(--brand-blue);
-  border-radius: 12px;
-  background: var(--surface);
-  font-size: 13px;
-}
-.pcx-admin-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--slate);
-  color: var(--on-strong);
-  font-size: 11.5px;
-  font-weight: 700;
 }
 
 /* ───────── 双栏主体（桌面零内层滚动） ───────── */
@@ -1558,28 +1537,7 @@
   .pcx-spin { animation: none; }
 }
 
-/* 共用投稿回执和站务表单 */
-.pcx-card-title { margin: 0 0 12px; font: 700 16px/1.4 var(--font-b); }
-.pcx-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
-.pcx-card-head h3 { margin: 0; font: 700 15px/1.4 var(--font-b); }
-.pcx-card-head span { font-size: 12px; }
-.pcx-op-list { display: grid; width: 100%; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.pcx-op-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.pcx-op-main { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.pcx-op-main strong { font-size: 14.5px; }
-.pcx-op-main small { font-size: 12.5px; }
+/* 共用回执与站务补拍控件 */
 .pcx-error p { margin: 0 0 12px; font-size: 14px; line-height: 1.6; }
 .pcx-skel-row { height: 56px; border-radius: 12px; }
 .pcx-receipt h3 { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 6px; font: 700 16px/1.45 var(--font-b); }
@@ -1595,68 +1553,21 @@
 .pcx-receipt-meta { margin: 8px 0 12px !important; font-size: 12px !important; }
 .pcx-thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .pcx-thumb { position: relative; }
-.pcx-review-facts { display: grid; align-content: start; gap: 4px; margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
-.pcx-review-facts div { display: flex; gap: 8px; }
-.pcx-review-facts dt { min-width: 56px; color: var(--ink-60); }
-.pcx-review-facts dd { margin: 0; }
-.pcx-review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.pcx-reason { display: grid; gap: 8px; font-size: 13px; }
-.pcx-reason label { font-weight: 700; }
 .pcx-reason-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .pcx-chip { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 12.5px/1.4 var(--font-b); cursor: pointer; }
 .pcx-chip[aria-pressed="true"] { border-color: var(--yellow-deep); background: var(--yellow); color: var(--on-pastel); }
-.pcx-reason input { height: var(--control-h); padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 14px var(--font-b); }
 .pcx-entry-row { grid-column: 1 / -1; margin: 0; }
 .pcx-entry-row > svg:first-child { color: var(--theme-accent-text, var(--accent-strong)); flex: none; }
 .pcx-entry-notice :focus-visible, .pcx-entry-row:focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: 2px;
 }
-.pcx-main { min-width: 0; }
-.pcx-review-list { display: grid; gap: 12px; justify-items: start; }
-.pcx-review-list h2 { margin: 0; font: 800 20px/1.4 var(--font-s); }
-.pcx-review-list .pcx-review { margin-top: 6px; }
-.pcx-review-body { display: grid; gap: 12px; margin-bottom: 12px; }
-.pcx-reason p { margin: 0; }
 .pcx-private-images.is-single { grid-template-columns: minmax(0, 1fr); }
 .pcx-image-kind { display: block; margin-top: 4px; font-size: 13px; font-weight: 700; }
 .pcx-private-image { position: relative; }
 .pcx-private-image.is-markable { cursor: crosshair; }
 .pcx-image-mark { position: absolute; width: 24px; height: 24px; transform: translate(-50%, -50%); border: 2px solid var(--rouge); border-radius: 50%; box-shadow: 0 0 0 1px var(--surface); pointer-events: none; }
-.pcx-review-cultivation fieldset { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.pcx-review-cultivation legend { padding: 0 0 8px; font-weight: 700; }
-.pcx-review-cultivation button { justify-self: start; }
-.pcx-state-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); gap: 8px; }
-.pcx-state-fields label, .pcx-config-preset { display: grid; gap: 4px; font-size: 13px; }
-.pcx-state-fields input, .pcx-state-fields select, .pcx-config-preset select {
-  width: 100%;
-  min-height: var(--control-h);
-  min-width: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  background: var(--surface);
-  font: 14px var(--font-b);
-}
-.pcx-config fieldset { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.pcx-config fieldset > button { justify-self: start; }
-.pcx-config-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.pcx-config-entry { margin: 0; }
-.pcx-target-picker { margin: 10px 0; font-size: 13px; }
-.pcx-target-picker p { margin: 0 0 6px; }
-.pcx-target-picker summary { padding-block: 6px; cursor: pointer; }
-.pcx-target-picker label { display: flex; align-items: center; gap: 6px; }
-.pcx-target-picker input { flex: none; accent-color: var(--tea); }
-.pcx-target-options { display: flex; flex-wrap: wrap; gap: 6px 12px; max-height: 230px; overflow: auto; padding: 5px 2px; }
-
 .pcx-op-tail { flex: none; font-size: 12px; }
 .pcx-private-image > img { display: block; width: 100%; height: auto; border-radius: 8px; }
-.pcx-card:is(.pcx-review, .pcx-config, .pcx-receipt) { padding: 16px; }
+.pcx-card.pcx-receipt { padding: 16px; }
 .pcx-modal > .pcx-receipt { border: 0; border-radius: 0; }
-@media (min-width: 768px) {
-  .pcx-review-body { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
-}
-@media (max-width: 767px) {
-  .pcx-state-fields input, .pcx-state-fields select, .pcx-config-preset select, .pcx-reason input { font-size: 16px; }
-}

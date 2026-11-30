@@ -1,6 +1,6 @@
 <template>
   <main id="main-content" class="pcx-page">
-    <div class="pcx-shell" :data-mobile-view="mobileView" :class="{ 'has-mobile-bar': canSubmit }" :inert="showSheet || !!history || !!zoom">
+    <div class="pcx-shell" :data-mobile-view="mobileView" :class="{ 'has-mobile-bar': canSubmit, 'pcs-shell': staff }" :inert="showSheet || !!history || !!zoom">
       <header class="pcx-top-head">
         <div class="pcx-head-left">
           <router-link class="pcx-back touch-target" :to="rosterRoute"><ChevronLeft :size="15" aria-hidden="true" />我的密探</router-link>
@@ -15,7 +15,7 @@
           </div>
         </div>
         <div class="pcx-head-tools">
-          <button v-if="overview && !staffPanel" type="button" class="pcx-btn is-secondary is-sm pcx-receipts-toggle touch-target"
+          <button v-if="overview && !staff" type="button" class="pcx-btn is-secondary is-sm pcx-receipts-toggle touch-target"
             :aria-expanded="receiptsOpen" aria-controls="pcx-mine-strip" :disabled="uploading" @click="receiptsOpen = !receiptsOpen">
             我的投稿 <span class="pcx-count-pill">{{ receiptTotal }}</span>
             <span class="pcx-status is-pending">{{ pendingTotal }} 待核对</span>
@@ -23,7 +23,7 @@
           <div v-if="overview?.can_manage" class="pcx-staff-controls">
             <div v-if="staff" class="pcx-staff-tabs" role="group" aria-label="站务视图面板">
               <button type="button" class="pcx-seg-btn" :aria-pressed="staffPanel === ''" @click="staffPanel = ''">整理进度</button>
-              <button type="button" class="pcx-seg-btn" :aria-pressed="staffPanel === 'reviews'" @click="openReviews">待核对</button>
+              <button type="button" class="pcx-seg-btn" :aria-pressed="staffPanel === 'reviews'" @click="staffPanel = 'reviews'">待核对</button>
               <button type="button" class="pcx-seg-btn" :aria-pressed="staffPanel === 'config'" @click="staffPanel = 'config'">征集名单</button>
             </div>
             <button type="button" class="pcx-btn is-secondary is-sm touch-target" :aria-pressed="staff" :disabled="uploading" @click="toggleStaff">
@@ -33,35 +33,19 @@
         </div>
       </header>
 
-      <p v-if="reshootReceipt" class="pcx-reshoot-line">
+      <p v-if="reshootReceipt && !staff" class="pcx-reshoot-line">
         <AlertCircle :size="15" aria-hidden="true" />
         <span><strong>{{ reshootReceipt.operator_name }} · {{ targetLabel(reshootReceipt.target_id) }}</strong> 需要补拍</span>
         <button type="button" class="pcx-text-btn is-inline touch-target" :disabled="uploading" @click="openReceipt(reshootReceipt)">看原因</button>
       </p>
 
-      <section v-if="staff && staffPanel === 'config'" class="pcx-main">
-        <ContributionConfig :key="overview.revision" :overview="overview" :catalog="catalog" @saved="$emit('refresh')" />
-      </section>
-      <section v-else-if="staff && staffPanel === 'reviews'" class="pcx-main pcx-review-list">
-        <h2>待核对投稿</h2>
-        <p v-if="reviewError" class="pcx-inline-note is-danger" role="alert">{{ reviewError }} <button class="pcx-text-btn" type="button" @click="loadReviews(reviewPage)">重试</button></p>
-        <p v-else-if="reviewLoading" class="pcx-muted" role="status">正在读取待核对投稿…</p>
-        <p v-else-if="!reviews.length" class="pcx-muted">目前没有待核对投稿。</p>
-        <ul v-if="reviews.length" class="pcx-op-list">
-          <li v-for="row in reviews" :key="row.receipt.id">
-            <button type="button" class="pcx-op-row" :aria-expanded="reviewId === row.receipt.id" @click="reviewId = reviewId === row.receipt.id ? '' : row.receipt.id">
-              <span class="pcx-op-main"><strong>{{ row.receipt.operator_name }} · {{ targetLabel(row.receipt.target_id) }}</strong>
-                <small>{{ contributionDateTime(row.receipt.created_at) }} · {{ row.receipt.image_count }} 张</small></span>
-              <ChevronDown :size="16" aria-hidden="true" />
-            </button>
-            <AdminReview v-if="reviewId === row.receipt.id" :review="row" @zoom="zoom = $event" @reviewed="onReviewed" />
-          </li>
-        </ul>
-        <div class="pcx-review-actions">
-          <button v-if="reviewPage > 0" type="button" class="pcx-btn is-secondary is-sm" :disabled="reviewLoading" @click="loadReviews(reviewPage - 1)">上一页</button>
-          <button v-if="moreReviews" type="button" class="pcx-btn is-secondary is-sm" :disabled="reviewLoading" @click="loadReviews(reviewPage + 1)">下一页</button>
-        </div>
-      </section>
+      <ContributionConfig v-if="staff && staffPanel === 'config'" :key="overview.revision"
+        :overview="overview" :catalog="catalog" @saved="$emit('refresh')" />
+      <StaffReviewPanel v-else-if="staff && staffPanel === 'reviews'" :operators="operators" :catalog="catalog"
+        @zoom="zoom = $event" @reviewed="$emit('refresh')" @go-progress="staffPanel = ''" />
+      <StaffProgressPanel v-else-if="staff" :operators="operators" :active-op="active" :selected-item="selected"
+        :open-groups="openGroups" :organizing="organizing" :error="organizeError"
+        @select-operator="selectStaffOperator" @select-item="select" @toggle="toggleGroup" @organize="organize" />
 
       <template v-else>
         <div v-if="error" class="pcx-card pcx-error" role="alert">
@@ -175,16 +159,6 @@
               </div>
             </header>
 
-            <div v-if="staff" class="pcx-admin-bar">
-              <span class="pcx-admin-tag">站务整理</span>
-              <strong>{{ selected.label }}</strong>
-              <button v-if="!isFilled(selected.state)" type="button" class="pcx-btn is-secondary is-sm" :disabled="organizing" @click="organize([selected.id], true)">标为站务整理</button>
-              <button v-else-if="selected.state === 'staff'" type="button" class="pcx-btn is-secondary is-sm" :disabled="organizing" @click="organize([selected.id], false)">撤回整理</button>
-              <button v-if="unconfirmed.length" type="button" class="pcx-btn is-secondary is-sm" :disabled="organizing" @click="organize(unconfirmed, true)">「{{ selectedGroup.label }}」剩余 {{ unconfirmed.length }} 项标为整理</button>
-              <button v-if="staffTargets.length" type="button" class="pcx-btn is-secondary is-sm" :disabled="organizing" @click="organize(staffTargets, false)">撤回本组 {{ staffTargets.length }} 项整理</button>
-              <p v-if="organizeError" class="pcx-inline-note is-danger" role="alert">{{ organizeError }}</p>
-            </div>
-
             <div class="pcx-workbench-grid">
               <template v-for="column in workbenchColumns" :key="column">
                 <div v-if="column === 'groups'" class="pcx-col-groups">
@@ -198,7 +172,7 @@
                         <span class="pcx-eyebrow" :class="eyebrowClass">{{ eyebrowText }}</span>
                         <h3>{{ selected.label }}</h3>
                       </div>
-                      <span v-if="open && !isFilled(selected.state) && (staff || selected.state !== 'pending') && selectedFit !== 'unknown'" class="pcx-fit-badge" :class="'is-' + selectedFit">
+                      <span v-if="open && !isFilled(selected.state) && selected.state !== 'pending' && selectedFit !== 'unknown'" class="pcx-fit-badge" :class="'is-' + selectedFit">
                         <CheckCircle2 v-if="selectedFit === 'now'" :size="14" aria-hidden="true" />{{ fitText[selectedFit] }}
                       </span>
                     </header>
@@ -210,7 +184,7 @@
                         <strong>{{ confirmedText }}</strong>
                         <p v-if="selectedPending" class="pcx-muted">{{ selected.state === 'staff' ? '站务已整理，核对后用于复核，进度只计一次。' : '核对通过后会计入进度。' }}</p>
                         <p v-else-if="selected.progress" class="pcx-muted">{{ contributionDate(selected.progress.at) }}确认</p>
-                        <button v-if="!staff && selected.receipt" type="button" class="pcx-text-btn touch-target" :disabled="uploading" @click="openReceipt(selected.receipt)">查看投稿</button>
+                        <button v-if="selected.receipt" type="button" class="pcx-text-btn touch-target" :disabled="uploading" @click="openReceipt(selected.receipt)">查看投稿</button>
                       </div>
                     </div>
                     <template v-else>
@@ -225,13 +199,12 @@
                           </p>
                           <p v-else-if="selectedFit === 'later'" class="pcx-req-hint pcx-muted">升级到这一步时顺手截图即可，别一口气跳过。</p>
                         </div>
-                        <details v-if="canSubmit || staff" :key="selected.id" class="pcx-steps-disclosure">
+                        <details v-if="canSubmit" :key="selected.id" class="pcx-steps-disclosure">
                           <summary>怎么拍（{{ steps.length }} 步）<ChevronDown :size="15" class="pcx-steps-chev" aria-hidden="true" /></summary>
                           <ol class="pcx-steps"><li v-for="step in steps" :key="step">{{ step }}</li></ol>
                         </details>
-                        <ShotGuide v-if="staff" v-bind="shotPropsOf(selected)" />
                       </template>
-                      <p v-if="!staff && selected.status === 'reshoot'" class="pcx-inline-note is-danger">
+                      <p v-if="selected.status === 'reshoot'" class="pcx-inline-note is-danger">
                         <AlertCircle :size="15" aria-hidden="true" />
                         <span><strong>上次投稿需补拍</strong> · {{ selected.receipt.reason }}
                           <button type="button" class="pcx-text-btn is-inline" :disabled="uploading" @click="openReceipt(selected.receipt)">看原因</button>
@@ -305,7 +278,7 @@
         <button type="button" class="pcx-zoom-close touch-target" aria-label="关闭放大" @click="closeZoom"><X :size="22" aria-hidden="true" /></button>
         <div class="pcx-zoom-scroll" tabindex="0" aria-label="滚动查看大图">
           <ShotGuide v-if="zoom.guide" v-bind="zoom.guide" class="pcx-zoom-guide" />
-          <div v-else class="pcx-zoom-image">
+          <div v-else class="pcx-zoom-image" :class="{ 'pcs-zoom-original': staff && staffPanel === 'reviews' }">
             <img :src="zoom.url" alt="投稿截图原图" />
             <i v-if="zoom.mark" class="pcx-image-mark" :style="{ left: zoom.mark.x * 100 + '%', top: zoom.mark.y * 100 + '%' }" aria-hidden="true"></i>
           </div>
@@ -320,7 +293,7 @@
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, RefreshCw, X } from '@lucide/vue'
-import { getContributionImage, listContributionReviews, submitContribution, updateContributionProgress } from '@/api/operatorContribution.js'
+import { getContributionImage, submitContribution, updateContributionProgress } from '@/api/operatorContribution.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
@@ -330,15 +303,17 @@ import { contributionDate, contributionDateTime, contributionIdentity, contribut
 import { createUuid } from '@/utils/createUuid.js'
 import { IMAGE_UPLOAD_PROFILES, ImageUploadError, prepareImageUpload } from '@/utils/imageUpload.js'
 import OperatorAvatar from '@/components/operator/OperatorAvatar.vue'
-import AdminReview from './AdminReview.vue'
+import StaffProgressPanel from './StaffProgressPanel.vue'
+import StaffReviewPanel from './StaffReviewPanel.vue'
 import ContributionConfig from './ContributionConfig.vue'
 import ContributionReceipt from './ContributionReceipt.vue'
 import GroupGrid from './GroupGrid.vue'
 import ShotGuide from './ShotGuide.vue'
 import SubmitPanel from './SubmitPanel.vue'
-import { CONTRIBUTION_IMAGE_GROUPS, contributionImageKind, contributionRoute, fitOf, isFilled, mainKindOf, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, shotPropsOf, stepsOf, targetLabel } from './model.js'
+import { CONTRIBUTION_IMAGE_GROUPS, contributionImageKind, contributionRoute, fitOf, isFilled, mainKindOf, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, stepsOf, targetLabel } from './model.js'
 import '@/styles/skeleton.css'
 import './contribution.css'
+import './staff.css'
 
 const props = defineProps({
   overview: Object,
@@ -382,13 +357,12 @@ const multipleGames = computed(() => new Set(props.operators.map(op => op.game))
 const keyOf = op => op.game + ':' + op.id
 const operatorFor = row => props.operators.find(op => op.id === row.operator_id && op.game === row.game)
 const queryOperator = computed(() => props.operators.find(op => op.id === route.query.contribute && (!route.query.contribute_game || op.game === route.query.contribute_game)))
-const active = computed(() => queryOperator.value || (!isPhone.value ? props.operators[0] : null))
+const active = computed(() => queryOperator.value || (!isPhone.value || staff.value ? props.operators[0] : null))
 const selected = computed(() => {
   const op = active.value
-  return op?.items.find(item => item.id === route.query.item) || op?.now[0] || op?.items.find(item => !isFilled(item.state)) || op?.items[0]
+  return op?.items.find(item => item.id === route.query.item) || (!staff.value ? op?.now[0] : null) || op?.items.find(item => !isFilled(item.state)) || op?.items[0]
 })
-const mobileView = computed(() => queryOperator.value && !staffPanel.value ? 'op' : 'overview')
-const selectedGroup = computed(() => active.value?.groups.find(group => group.key === selected.value?.group))
+const mobileView = computed(() => queryOperator.value && !staff.value ? 'op' : 'overview')
 const selectedFit = computed(() => selected.value ? fitOf(selected.value, active.value?.record) : 'unknown')
 const selectedPending = computed(() => !staff.value && selected.value?.status === 'pending')
 const fitText = { now: '按记录正好能拍', later: '按记录还没到这一步', past: '按记录已过这一步' }
@@ -415,8 +389,6 @@ const confirmedText = computed(() => {
   if (item.state === 'mine') return '这一项由你补齐并已采用'
   return item.state === 'staff' ? '站务已整理确认' : '已有玩家实拍确认'
 })
-const unconfirmed = computed(() => selectedGroup.value?.items.filter(item => !isFilled(item.state)).map(item => item.id) || [])
-const staffTargets = computed(() => selectedGroup.value?.items.filter(item => item.state === 'staff').map(item => item.id) || [])
 const openGroups = ref([])
 const detail = ref(null)
 const setDetail = element => { detail.value = element }
@@ -664,46 +636,15 @@ async function submit() {
   }
 }
 
-const reviews = ref([])
-const reviewPage = ref(0)
-const reviewId = ref('')
-const reviewLoading = ref(false)
-const moreReviews = ref(false)
-const reviewError = ref('')
-let reviewGeneration = 0
-
 function toggleStaff() {
   staff.value = !staff.value
   staffPanel.value = ''
   closeHistory()
 }
 
-function openReviews() {
-  staffPanel.value = 'reviews'
-  void loadReviews(0)
-}
-
-async function loadReviews(page) {
-  const read = ++reviewGeneration
-  reviewLoading.value = true
-  reviewError.value = ''
-  try {
-    const result = await listContributionReviews(page)
-    if (read !== reviewGeneration) return
-    reviews.value = result.items
-    moreReviews.value = result.has_more
-    reviewPage.value = page
-  } catch (failure) {
-    if (read === reviewGeneration) reviewError.value = failure?.message || '待核对投稿没读到。'
-  } finally {
-    if (read === reviewGeneration) reviewLoading.value = false
-  }
-}
-
-function onReviewed() {
-  reviewId.value = ''
-  void loadReviews(0)
-  emit('refresh')
+function selectStaffOperator(op) {
+  const item = op.items.find(value => !isFilled(value.state)) || op.items[0]
+  void router.push(contributionRoute(op, item))
 }
 
 const organizing = ref(false)
@@ -722,7 +663,6 @@ async function organize(target_ids, organized) {
 }
 
 onScopeDispose(() => {
-  reviewGeneration++
   drafts.forEach(value => value.images.forEach(releaseImage))
   drafts.clear()
 })
