@@ -136,14 +136,12 @@ class HelpArticleService(
         return HelpArticleContent(title.trim(), normalizedAliases, markdown)
     }
 
-    private fun notFound(): Nothing =
-        throw HelpArticleApiException(HttpStatus.NOT_FOUND, "help_article_not_found", "帮助文章不存在或已下线")
+    private fun notFound(): Nothing = throw HelpArticleApiException(HttpStatus.NOT_FOUND, "help_article_not_found", "帮助文章不存在或已下线")
 
     private fun invalid(message: String): Nothing =
         throw HelpArticleApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", message)
 
-    private fun versionConflict(): Nothing =
-        throw HelpArticleApiException(HttpStatus.CONFLICT, "version_conflict", "文章已被其他人修改，请重新加载")
+    private fun versionConflict(): Nothing = throw HelpArticleApiException(HttpStatus.CONFLICT, "version_conflict", "文章已被其他人修改，请重新加载")
 
     companion object {
         private val SLUG = Regex("[a-z0-9][a-z0-9-]{0,46}[a-z0-9]")
