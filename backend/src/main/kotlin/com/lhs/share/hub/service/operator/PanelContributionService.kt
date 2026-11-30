@@ -1,0 +1,380 @@
+package com.lhs.share.hub.service.operator
+
+import com.lhs.share.controller.response.ApiResultException
+import com.lhs.share.hub.repository.MediaAssetRepository
+import com.lhs.share.hub.repository.OperatorCatalogRepository
+import com.lhs.share.hub.repository.PanelContributionRepository
+import com.lhs.share.hub.repository.PanelContributionSubmissionRepository
+import com.lhs.share.hub.repository.entity.MediaAsset
+import com.lhs.share.hub.repository.entity.MediaKind
+import com.lhs.share.hub.repository.entity.PanelContribution
+import com.lhs.share.hub.repository.entity.PanelContributionConfirmation
+import com.lhs.share.hub.repository.entity.PanelContributionCultivation
+import com.lhs.share.hub.repository.entity.PanelContributionEntry
+import com.lhs.share.hub.repository.entity.PanelContributionImageMark
+import com.lhs.share.hub.repository.entity.PanelContributionSubmission
+import com.lhs.share.hub.repository.entity.effectiveKind
+import com.lhs.share.hub.service.HubUserInfoService
+import com.lhs.share.hub.service.admin.AdminAuthorizationService
+import com.lhs.share.hub.service.admin.AdminPermission
+import com.lhs.share.hub.service.media.MediaStorageService
+import com.lhs.share.hub.service.recruitment.RecruitmentService
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Slice
+import org.springframework.http.HttpStatus
+import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.web.multipart.MultipartFile
+import java.nio.file.Files
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+@Service
+class PanelContributionService(
+    private val campaigns: PanelContributionRepository,
+    private val submissions: PanelContributionSubmissionRepository,
+    private val catalogs: OperatorCatalogRepository,
+    private val assets: MediaAssetRepository,
+    private val media: MediaStorageService,
+    private val authorization: AdminAuthorizationService,
+    private val users: HubUserInfoService,
+    private val rules: PanelRuleService,
+    @param:Qualifier("hubTransactionTemplate") private val transaction: TransactionTemplate,
+) {
+    fun window() = window(campaign())
+
+    fun overview(userId: String): ContributionOverview {
+        val campaign = campaign()
+        val catalog = catalogs.findAllByOperatorIdIn(campaign?.entries.orEmpty().map { it.operatorId }.toSet())
+            .associateBy { it.operatorId }
+        return ContributionOverview(
+            window(campaign),
+            canManage(userId),
+            campaign?.revision ?: 0,
+            campaign?.game,
+            campaign?.entries.orEmpty().map { entry ->
+                val op = catalog[entry.operatorId]
+                val progress = entry.targetIds.mapNotNull { target ->
+                    val confirmation = campaign?.confirmations?.get(entry.key(target)) ?: return@mapNotNull null
+                    target to ContributionProgress(confirmation.sourceFor(userId), confirmation.at)
+                }.toMap()
+                ContributionOperator(
+                    entry, op?.name ?: entry.operatorId, op?.avatar, op?.rarity, op?.prof.orEmpty(), op?.createdAt, progress,
+                )
+            },
+        )
+    }
+
+    fun mySubmissions(userId: String, page: Int): ContributionPage<ContributionReceipt> {
+        val rows = submissions.findByOwnerUserIdOrderByCreatedAtDescIdDesc(userId, pageRequest(page))
+        return pageOf(rows, ::receipt)
+    }
+
+    fun reviews(userId: String, page: Int): ContributionPage<ContributionReview> {
+        requireManager(userId)
+        val rows = submissions.findByStatusOrderByCreatedAtDescIdDesc("pending", pageRequest(page))
+        val bundles = rows.content.map { it.entry.game }.distinct().associateWith(rules::snapshot)
+        val operators = catalogs.findAllByOperatorIdIn(rows.content.map { it.entry.operatorId }.toSet()).associateBy { it.operatorId }
+        val submitters = users.getDict(rows.content.map { it.ownerUserId }.toSet())
+        val progress = campaign()?.confirmations.orEmpty()
+        return pageOf(rows) { row ->
+            val operator = operators[row.entry.operatorId]
+            val bundle = bundles[row.entry.game]
+            val rule = bundle?.operators?.singleOrNull { it.operatorId == row.entry.operatorId }
+            val reference = if (bundle != null && operator != null && row.entry.game in operator.games &&
+                rule != null && rule.rarity == operator.rarity && rule.maxStar == OperatorHuajiRules.maximum(operator)
+            ) {
+                val state = row.cultivation
+                val level = state.level
+                val elite = state.elite
+                val stage = state.stage
+                if (level != null && elite != null && stage != null) {
+                    try {
+                        OperatorPanelCalculator.calculate(
+                            bundle,
+                            row.entry.operatorId,
+                            PanelCultivation(level, state.levelBreakthroughStage, elite, stage, state.awakened, 0, 0),
+                            emptyList(),
+                        )
+                    } catch (_: PanelInputException) {
+                        null
+                    }
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            ContributionReview(
+                receipt(row),
+                submitters[row.ownerUserId]?.userName,
+                row.cultivation,
+                row.entry.targetIds,
+                row.entry.targetIds.filter { row.entry.key(it) in progress },
+                reference,
+            )
+        }
+    }
+
+    fun configure(userId: String, request: ContributionConfigWrite) {
+        requireManager(userId)
+        val starts = request.startsAt
+        val ends = request.endsAt
+        if (starts >= ends || Duration.between(starts, ends) > Duration.ofDays(3)) {
+            bad("征集结束时间应晚于开始时间，且征集最多持续 3 天")
+        }
+        if (request.game !in PanelContributionTargets.games || request.entries.size > 50) {
+            bad("请检查游戏与征集名单（最多 50 位）")
+        }
+        val catalog = catalogs.findAllByOperatorIdIn(request.entries.map { it.operatorId }.toSet()).associateBy { it.operatorId }
+        val entries = request.entries.map { entry ->
+            val op = catalog[entry.operatorId] ?: bad("密探不在图鉴中")
+            if (entry.game !in PanelContributionTargets.games || entry.game !in op.games || op.spOf != null) {
+                bad("请为 ${op.name} 选择图鉴支持的游戏与普通形态")
+            }
+            val targets = PanelContributionTargets.resolve(entry) ?: bad("请检查 ${op.name} 的目标")
+            entry.copy(targetIds = targets)
+        }
+        if (entries.map { it.key() }.toSet().size != entries.size) bad("同一游戏中的密探只能添加一次")
+        val current = campaign()
+        if ((current?.revision ?: 0) != request.expectedRevision) conflict()
+        protectWrite {
+            if (current == null) {
+                campaigns.insert(PanelContribution(startsAt = starts, endsAt = ends, game = request.game, entries = entries))
+            } else {
+                campaigns.save(
+                    current.copy(startsAt = starts, endsAt = ends, game = request.game, entries = entries, revision = current.revision + 1),
+                )
+            }
+        }
+    }
+
+    fun submit(userId: String, request: ContributionSubmit, files: List<MultipartFile>): ContributionReceipt {
+        val requestId = runCatching { UUID.fromString(request.requestId) }.getOrNull()
+            ?.takeIf { it.toString() == request.requestId } ?: bad("投稿编号无效")
+        val id = UUID.nameUUIDFromBytes("$userId:$requestId".toByteArray()).toString()
+        fun replay(row: PanelContributionSubmission): ContributionReceipt {
+            if (row.entry.game != request.game || row.entry.operatorId != request.operatorId ||
+                row.targetId != request.targetId || row.cultivation != request.cultivation || row.mediaIds.size != files.size
+            ) {
+                conflict("同一投稿编号的内容已改变，请重新提交")
+            }
+            return receipt(row)
+        }
+        submissions.findByIdAndOwnerUserId(id, userId)?.let { return replay(it) }
+
+        if (!request.confirmed) bad("请确认拍图时符合采集条件")
+        if (files.size !in 1..MAX_IMAGES) bad("一次可提交 1 到 $MAX_IMAGES 张截图")
+        if (files.any { it.isEmpty || it.size > MAX_IMAGE_SIZE || it.contentType !in IMAGE_TYPES ||
+                it.originalFilename.orEmpty().substringAfterLast('.').lowercase() !in IMAGE_EXTENSIONS
+            }
+        ) {
+            bad("每张截图须为 8 MiB 以内的 JPG、PNG 或 WebP")
+        }
+        validateCultivation(request.cultivation)
+        val campaign = campaign() ?: conflict("当前没有开放的征集")
+        val now = Instant.now()
+        if (now < campaign.startsAt || now >= campaign.endsAt) conflict("征集暂未开放或已结束")
+        val entry = entry(campaign, request.game, request.operatorId)
+        if (request.targetId !in entry.targetIds) conflict("这一项已从征集名单移除，请刷新")
+        val op = catalogs.findByOperatorId(entry.operatorId) ?: missing("密探已从图鉴移除")
+        val suggestedIds = PanelContributionTargets.coveredBy(request.targetId).filter { it in entry.targetIds }
+        val uploaded = mutableListOf<MediaAsset>()
+        val uploadedAt: Instant
+        try {
+            files.forEach { uploaded += media.upload(userId, it, privateStorage = true) }
+            val latest = campaign() ?: conflict("征集名单已变更，请刷新")
+            uploadedAt = Instant.now()
+            if (uploadedAt < latest.startsAt || uploadedAt >= latest.endsAt) conflict("征集已结束")
+            if (entry !in latest.entries) conflict("征集名单已变更，请刷新")
+        } catch (error: Exception) {
+            discardUnbound(uploaded)
+            throw error
+        }
+        val submission = PanelContributionSubmission(
+            id, userId, entry, op.name, request.targetId, suggestedIds, request.cultivation,
+            uploaded.map { checkNotNull(it.id) }, uploadedAt,
+        )
+        // 插入结果未知时保留私有图片，避免删掉已经被回执引用的文件。
+        return try {
+            receipt(submissions.insert(submission))
+        } catch (error: DuplicateKeyException) {
+            discardUnbound(uploaded)
+            replay(submissions.findByIdAndOwnerUserId(id, userId) ?: throw error)
+        }
+    }
+
+    fun image(userId: String, id: String, index: Int): MediaAsset {
+        val row = submissions.findByIdAndOwnerUserId(id, userId)
+            ?: if (canManage(userId)) submissions.findById(id).orElse(null) else null
+        val owner = row ?: missing("截图不存在")
+        val mediaId = owner.mediaIds.getOrNull(index) ?: missing("截图不存在")
+        return assets.findByIdAndOwnerUserId(mediaId, owner.ownerUserId)
+            ?.takeIf { it.privateStorage && it.deletedAt == null && it.effectiveKind() == MediaKind.IMAGE }
+            ?: missing("截图不存在")
+    }
+
+    fun review(userId: String, id: String, request: ContributionReviewWrite): ContributionReceipt {
+        requireManager(userId)
+        val reason = request.reason?.trim()
+        if (request.decision !in setOf("accepted", "reshoot", "duplicate")) bad("请选择核对结果")
+        if (request.decision == "reshoot" && (reason.isNullOrBlank() || reason.length > 120)) bad("请输入 120 字以内的补拍原因")
+        return protectWrite {
+            checkNotNull(transaction.execute {
+                val row = submissions.findById(id).orElseThrow { ApiResultException(404, "投稿不存在") }
+                if (row.status != "pending") conflict("这份投稿已核对，请刷新")
+                val problem = request.problem?.takeIf { request.decision == "reshoot" }
+                if (problem != null && (problem.image !in row.mediaIds.indices || problem.x !in 0.0..1.0 || problem.y !in 0.0..1.0)) {
+                    bad("截图标记无效")
+                }
+                val campaign = campaign() ?: missing("征集配置不存在")
+                val targets = request.targetIds
+                if (targets.size != targets.toSet().size || !row.entry.targetIds.containsAll(targets) ||
+                    (request.decision != "reshoot" && targets.isEmpty())
+                ) {
+                    bad("请选择这批截图实际对应的项目")
+                }
+                val now = Instant.now()
+                val confirmations = campaign.confirmations.toMutableMap()
+                val adopted = mutableListOf<String>()
+                val repeated = mutableListOf<String>()
+                val staffRepeated = mutableListOf<String>()
+                if (request.decision != "reshoot") {
+                    for (target in targets) {
+                        val key = row.entry.key(target)
+                        val winner = confirmations[key]
+                        if (winner == null && request.decision == "accepted") {
+                            confirmations[key] = PanelContributionConfirmation(now, row.id, row.ownerUserId)
+                            adopted += target
+                        } else {
+                            repeated += target
+                            if (winner != null && winner.submissionId == null) staffRepeated += target
+                        }
+                    }
+                }
+                if (adopted.isNotEmpty()) campaigns.save(campaign.copy(confirmations = confirmations))
+                val status = if (request.decision == "accepted" && adopted.isEmpty()) "duplicate" else request.decision
+                val saved = submissions.save(row.copy(
+                    status = status,
+                    adoptedIds = adopted,
+                    repeatedIds = repeated,
+                    staffRepeatedIds = staffRepeated,
+                    reason = reason.takeIf { status == "reshoot" },
+                    problem = problem,
+                    reviewedAt = now,
+                    reviewerUserId = userId,
+                ))
+                receipt(saved)
+            })
+        }
+    }
+
+    fun organize(userId: String, request: ContributionOrganize) {
+        requireManager(userId)
+        val organized = request.organized ?: bad("请选择标记或撤回整理")
+        val campaign = campaign() ?: missing("征集配置不存在")
+        val entry = entry(campaign, request.game, request.operatorId)
+        if (request.targetIds.isEmpty() || request.targetIds.size != request.targetIds.toSet().size ||
+            !entry.targetIds.containsAll(request.targetIds)
+        ) {
+            bad("请检查要整理的项目")
+        }
+        val now = Instant.now()
+        val confirmations = campaign.confirmations.toMutableMap()
+        for (target in request.targetIds) {
+            val key = entry.key(target)
+            if (organized) {
+                confirmations.putIfAbsent(key, PanelContributionConfirmation(now))
+            } else if (confirmations[key]?.submissionId == null) {
+                confirmations.remove(key)
+            }
+        }
+        protectWrite { campaigns.save(campaign.copy(confirmations = confirmations)) }
+    }
+
+    private fun window(campaign: PanelContribution?) =
+        ContributionWindow(campaign?.startsAt, campaign?.endsAt, Instant.now())
+
+    private fun campaign() = campaigns.findById("campaign").orElse(null)
+
+    private fun entry(campaign: PanelContribution, game: String, operatorId: String) =
+        campaign.entries.find { it.game == game && it.operatorId == operatorId }
+            ?: conflict("这位密探已从征集名单移除，请刷新")
+
+    private fun receipt(row: PanelContributionSubmission) = ContributionReceipt(
+        row.id, row.entry.game, row.entry.operatorId, row.operatorName, row.targetId, row.mediaIds.size,
+        row.createdAt, row.status, row.suggestedIds, row.adoptedIds, row.repeatedIds, row.staffRepeatedIds,
+        row.reason, row.problem, row.reviewedAt,
+    )
+
+    private fun PanelContributionConfirmation.sourceFor(userId: String) = when {
+        submissionId == null -> "staff"
+        ownerUserId == userId -> "mine"
+        else -> "player"
+    }
+
+    private fun validateCultivation(state: PanelContributionCultivation) {
+        val level = state.level
+        val breakthrough = state.levelBreakthroughStage
+        if (state.level?.let { it !in 1..100 } == true || state.elite?.let { it !in 1..17 } == true ||
+            state.stage?.let { it !in 1..25 } == true ||
+            (breakthrough != null && (level == null || !OperatorLevelBreakthroughRules.valid(level, breakthrough))) ||
+            (state.awakened == true && state.stage != 25)
+        ) {
+            bad("请核对等级、修为、突破和化极状态")
+        }
+    }
+
+    private fun discardUnbound(uploaded: List<MediaAsset>) {
+        uploaded.forEach { asset ->
+            try {
+                Files.deleteIfExists(media.loadAuthorizedAsset(asset).file.toPath())
+                assets.delete(asset)
+            } catch (error: Exception) {
+                logger.warn("共建未绑定截图清理失败，asset={}", asset.id, error)
+            }
+        }
+    }
+
+    private fun canManage(userId: String) = authorization.hasPermission(userId, AdminPermission.OPERATOR_PANEL_USE)
+
+    private fun requireManager(userId: String) {
+        if (!canManage(userId)) throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有面板共建站务权限")
+    }
+
+    private fun <T> protectWrite(action: () -> T): T {
+        try {
+            return action()
+        } catch (error: RuntimeException) {
+            if (error is OptimisticLockingFailureException || RecruitmentService.isWriteConflict(error)) conflict()
+            throw error
+        }
+    }
+
+    private fun pageRequest(page: Int): PageRequest {
+        if (page !in 0..10_000) bad("页码无效")
+        return PageRequest.of(page, PAGE_SIZE)
+    }
+
+    private fun <T> pageOf(rows: Slice<PanelContributionSubmission>, convert: (PanelContributionSubmission) -> T) =
+        ContributionPage(rows.content.map(convert), rows.hasNext())
+
+    private fun bad(message: String): Nothing = throw ApiResultException(HttpStatus.BAD_REQUEST.value(), message)
+    private fun missing(message: String): Nothing = throw ApiResultException(HttpStatus.NOT_FOUND.value(), message)
+    private fun conflict(message: String = "共建资料有更新，请刷新后重试"): Nothing =
+        throw ApiResultException(HttpStatus.CONFLICT.value(), message)
+
+    companion object {
+        private const val PAGE_SIZE = 20
+        private const val MAX_IMAGES = 5
+        private const val MAX_IMAGE_SIZE = 8L * 1024 * 1024
+        private val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
+        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+        private val logger = LoggerFactory.getLogger(PanelContributionService::class.java)
+    }
+}

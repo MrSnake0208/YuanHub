@@ -1,0 +1,85 @@
+package com.lhs.share.hub.service.operator
+
+import com.lhs.share.hub.repository.entity.PanelContributionCultivation
+import com.lhs.share.hub.repository.entity.PanelContributionEntry
+import com.lhs.share.hub.repository.entity.PanelContributionImageMark
+import java.time.Instant
+
+data class ContributionWindow(val startsAt: Instant?, val endsAt: Instant?, val serverNow: Instant)
+data class ContributionProgress(val source: String, val at: Instant)
+data class ContributionOperator(
+    val entry: PanelContributionEntry,
+    val name: String,
+    val avatar: String?,
+    val rarity: Int?,
+    val prof: List<String>,
+    val createdAt: Instant?,
+    val progress: Map<String, ContributionProgress>,
+)
+
+data class ContributionOverview(
+    val window: ContributionWindow,
+    val canManage: Boolean,
+    val revision: Long,
+    val game: String?,
+    val operators: List<ContributionOperator>,
+)
+
+data class ContributionPage<T>(val items: List<T>, val hasMore: Boolean)
+data class ContributionReceipt(
+    val id: String,
+    val game: String,
+    val operatorId: String,
+    val operatorName: String,
+    val targetId: String,
+    val imageCount: Int,
+    val createdAt: Instant,
+    val status: String,
+    val suggestedIds: List<String>,
+    val adoptedIds: List<String>,
+    val repeatedIds: List<String>,
+    val staffRepeatedIds: List<String>,
+    val reason: String?,
+    val problem: PanelContributionImageMark?,
+    val reviewedAt: Instant?,
+)
+
+data class ContributionReview(
+    val receipt: ContributionReceipt,
+    val submitterName: String?,
+    val cultivation: PanelContributionCultivation,
+    val targetIds: List<String>,
+    val confirmedIds: List<String>,
+    val reference: OperatorPanelValues?,
+)
+
+data class ContributionConfigWrite(
+    val expectedRevision: Long,
+    val startsAt: Instant,
+    val endsAt: Instant,
+    val game: String,
+    val entries: List<PanelContributionEntry>,
+)
+
+data class ContributionSubmit(
+    val requestId: String,
+    val game: String,
+    val operatorId: String,
+    val targetId: String,
+    val confirmed: Boolean,
+    val cultivation: PanelContributionCultivation,
+)
+
+data class ContributionReviewWrite(
+    val decision: String,
+    val targetIds: List<String> = emptyList(),
+    val reason: String? = null,
+    val problem: PanelContributionImageMark? = null,
+)
+
+data class ContributionOrganize(
+    val game: String,
+    val operatorId: String,
+    val targetIds: List<String>,
+    val organized: Boolean?,
+)

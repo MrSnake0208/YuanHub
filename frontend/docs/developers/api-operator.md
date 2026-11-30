@@ -91,6 +91,12 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 401 凭据无效；403 Scope/Beta/账号边界；404 账号不存在；409 幂等或 revision 冲突；422 结构、目录、账号映射、化极/突破/分区语义错误。查看领域 `error.code`、`operator_id`、`field_path`，并检查返回项的 rejected/review/partial 状态。完整快照可能重置未列出客观或主观内容，绝不能用残缺采集伪装完整备份。
 
+## 站内面板共建
+
+`/operator?contribute=1` 打开面板共建，`contribute=<密探 ID>&contribute_game=<游戏>&item=<目标 ID>` 可定位目标。窗口在切换路由或浏览器窗口重新获得焦点时刷新。倒计时及面板自动计算的开放日期按北京时间显示，开放日期取征集截止日。推荐项读取「我的密探」当前游戏账号的养成记录；在投稿表单里修改拍摄状态只更新该次截图的说明。
+
+面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。上传为 multipart，同一批失败重试时保留图片、目标及请求 ID。截图用授权请求读取，回执在活动结束后仍可从直达链接打开。站务以 `operator_panel:use` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](../../../backend/docs/operator-panel-rules.md#面板共建-api)。
+
 ## 站内登录面板计算
 
 新增 `POST /v1/operator/panel/preview` 和 `/current`，使用站内 JWT，不是 OpenAPI Token 接口。前者接收本人账号、密探养成和本人星石实例草稿；后者最多100个不同密探ID。只返回最终攻击/生命、状态、缺失字段和规则版本，禁止客户端系数。面板计算由后端执行，客户端不包含计算规则。公开分享在已授权条目中附加 `panel`，不开放匿名任意输入计算。
