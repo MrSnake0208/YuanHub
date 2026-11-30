@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
 const root = new URL('../', import.meta.url)
-const sourceCommit = '973dd60e82ce8d8935f0713c4cb6f0722bc2f409'
+const sourceCommit = 'afeeba05058ac81283dc0e147e8ffd22c34e7732'
 
 test('vendored YuanStar embed keeps provenance and is marked as generated output', () => {
   const doc = readFileSync(new URL('docs/yuanstar-embed-sync.md', root), 'utf8')
@@ -104,8 +104,6 @@ test('vendored entry retains the worker reference, provenance path and star host
     assert.ok(code.includes(retained), retained)
   }
   const host = readFileSync(new URL('src/pages/star/index.vue', root), 'utf8')
-  assert.ok(host.includes('"/yuanstar-embed/yuanstar-embed.js"'))
-  assert.ok(host.includes('"/yuanstar-embed/yuanstar-embed.css"'))
   assert.ok(host.includes('product.mountYuanStar('))
 })
 

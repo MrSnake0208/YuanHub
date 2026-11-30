@@ -19,7 +19,7 @@
       <div class="share-scopes" aria-label="公开内容">
         <label v-for="option in options" :key="option.scope" class="share-scope">
           <span v-if="compact" class="share-scope-icon" aria-hidden="true"><component :is="option.scope === 'operator' ? Users : Gem" :size="22" /></span>
-          <span class="share-scope-copy">{{ option.label }}<template v-if="!compact">分享</template><small class="share-scope-description">{{ option.scope === 'operator' ? '公开此账号中已持有密探的档案与佩戴星石' : '公开云端已保存的全部星石' }}</small><small class="share-scope-status" :class="{ 'is-enabled': scopes.includes(option.scope) }">{{ busy ? '更新中…' : scopes.includes(option.scope) ? '已开启' : '未开启' }}</small></span>
+          <span class="share-scope-copy">{{ option.label }}<template v-if="!compact">分享</template><small class="share-scope-description">{{ option.scope === 'operator' ? '公开此账号中已持有密探的档案与佩戴星石' : '公开云端已保存的全部星石、背包情况与经验星曜数量' }}</small><small class="share-scope-status" :class="{ 'is-enabled': scopes.includes(option.scope) }">{{ busy ? '更新中…' : scopes.includes(option.scope) ? '已开启' : '未开启' }}</small></span>
           <input type="checkbox" role="switch" :aria-label="option.label + '分享'" :checked="scopes.includes(option.scope)"
             :disabled="!accountId || busy" @change="toggleScope(option.scope, $event)" />
         </label>
@@ -78,13 +78,15 @@ const options = [{ scope: 'operator', label: '密探 BOX' }, { scope: 'star', la
 const share = ref(null), loading = ref(false), busy = ref(false), error = ref(''), message = ref('')
 const scopes = computed(() => Array.isArray(share.value?.scopes) ? share.value.scopes : [])
 // Keep the existing operator ledger badge scoped to operator, even for star-only accounts.
-const status = computed(() => loading.value ? '读取中…' : busy.value ? '更新中…' : error.value ? '状态异常，请查看分享管理' : scopes.value.includes('operator') ? '已开启' : '未开启')
+const shareStatus = scope => loading.value ? '读取中…' : busy.value ? '更新中…' : error.value ? '状态异常，请查看分享管理' : scopes.value.includes(scope) ? '已开启' : '未开启'
+const status = computed(() => shareStatus('operator'))
+const starStatus = computed(() => shareStatus('star'))
 let requestSeq = 0, loadSeq = 0
 const current = (id, seq) => props.accountId === id && seq === requestSeq
 function link(scope) { return share.value?.share_code ? window.location.origin + sharePath(share.value.share_code, scope) : '' }
 watch(status, value => emit('status-change', value), { immediate: true, flush: 'sync' })
-watch([status, () => share.value, () => props.accountId], () => {
-  emit('share-change', { accountId: props.accountId, status: status.value, link: status.value === '已开启' ? link('operator') : '', scopes: scopes.value })
+watch([status, starStatus, () => share.value, () => props.accountId], () => {
+  emit('share-change', { accountId: props.accountId, status: status.value, starStatus: starStatus.value, link: status.value === '已开启' ? link('operator') : '', scopes: scopes.value })
 }, { immediate: true })
 defineExpose({ busy, copyCurrentShare: () => status.value === '已开启' ? copy(link('operator'), '分享链接') : false })
 const humanErr = err => err?.message && !/Failed to fetch|NetworkError|fetch/i.test(err.message) ? err.message : '网络异常，请稍后重试'

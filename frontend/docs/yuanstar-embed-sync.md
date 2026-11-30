@@ -1,5 +1,11 @@
 # YuanStar embed 同步说明
 
+## 星石背包与公开分享（2026-11-30）
+
+- 当前正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 背包整理与养成计划的图片明细支持按当前范围全部展开或折叠。公开分享复用背包筛选、图片明细和名称汇总，保留只读权限和当前等级；手机使用主辅星页签，桌面滚动区随窗口高度伸展。
+- 本次正式构建包含下文 PR #57 的批量删除撤销和恢复导航修复，同时以源代码生成的产物替换历史宿主补丁。
+
 ## PR #57 合并后宿主手工补丁（2026-11-24）
 
 - 本次获准直接修改 `yuanstar-embed.js`。清单中的 JS 哈希已不再对应 `_sourceCommit` 的构建产物。该字段记录最近一次正式构建的私有源码提交。
@@ -10,7 +16,7 @@
 
 ## 草稿保留与本机预览隔离（2026-11-24）
 
-- 当前正式来源为 `feature/yuanhub-embed` 的 `973dd60e82ce8d8935f0713c4cb6f0722bc2f409`。从已提交 source commit 的干净工作树正式 build，经同步脚本校验全部 12 个文件。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 当时正式来源为 `feature/yuanhub-embed` 的 `973dd60e82ce8d8935f0713c4cb6f0722bc2f409`。从已提交 source commit 的干净工作树正式 build，经同步脚本校验全部 12 个文件。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
 - 展开下拉保留当前草稿，组计划切换品质时暂存各品质填写的数量，确认应用后只写入当前品质。养成计划桌面滚动布局对齐 1200px。
 - 星石页面从仓内加载 Embed。本机源码预览使用单独的本地入口。
 
@@ -41,7 +47,7 @@
 
 ## 背包图片网格接入
 
-- 背包定点修正可通过现有开发预览验收。先在 YuanStar 执行 `npm run build:embed`，再在 YuanHub 的 `frontend/` 运行 `node scripts/stage-star-completion-preview.mjs <源码工作树>`，打开 `/star?star_bag_preview=1`。该入口使用同一批预览 JS 和 CSS，预览清单记录未提交源码及生成文件的 SHA-256。
+- 背包定点修正可通过现有开发预览验收。先在 YuanStar 执行 `npm run build:embed`，再在 YuanHub 的 `frontend/` 运行 `node scripts/stage-star-completion-preview.mjs <源码工作树>`，打开 `/star?star_bag_preview=1`。该入口使用同一批预览 JS 和 CSS，预览清单记录未提交源码及生成文件的 SHA-256。验收背包整理与公开分享页时，使用 `node scripts/stage-star-completion-preview.mjs <源码工作树> star-sharing-preview`。在 Vite 开发模式下，主背包和普通公开分享链接会自动读取该预览清单，按其中的哈希加载同一份 JS 和 CSS。
 
 - 上一版正式来源为 `feature/yuanhub-embed` 的 `0e6fd827abeef08c7e1cdbd32a020dad218a30f4`。从干净的源码提交执行 `build:embed` 后，通过 `scripts/sync-yuanstar-embed.mjs` 同步并校验全部 12 个资源。嵌入 JS、CSS 和来源清单已更新，worker、模型、ORT 和规则表的哈希与此前一致。
 - 宿主通过 `bagDiscUrl(kind, quality)` 传入星石分享使用的圆盘资源映射。传入映射的嵌入背包启用图片网格，嵌入产物通过 `closeBagEditorIfAllowed()` 提供放弃草稿确认。宿主用它保护返回其他页签、导入截图和切换账号等入口。

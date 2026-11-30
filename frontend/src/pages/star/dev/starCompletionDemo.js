@@ -30,8 +30,8 @@ export function resetStarCompletionDemo(mock, storage, fixture = completionFixtu
 }
 
 /** Opt-in preview can use honest dirty-source build artifacts without formal release sync. */
-export async function loadStarCompletionDemoProduct(fallback, { loadStylesheet = true } = {}) {
-  const base='/.ux/audits/p3b-ui-preview/'
+export async function loadStarCompletionDemoProduct(fallback, { loadStylesheet = true, preview = 'p3b-ui-preview' } = {}) {
+  const base = '/.ux/audits/' + preview + '/'
   const response=await fetch(base+'preview-manifest.json',{cache:'no-store'})
   if(!response.ok)return fallback()
   const manifest=await response.json()
