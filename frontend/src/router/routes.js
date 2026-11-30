@@ -615,6 +615,21 @@ export const routes = [
         }
     },
     {
+        path: '/help', name: 'help', text: '帮助中心', display: false, module: 'site',
+        component: () => import('/src/pages/help/index.vue'),
+        meta: { title: '帮助中心 — YuanHub' }
+    },
+    {
+        path: '/help/:id', name: 'help-article', display: false, module: 'site',
+        component: () => import('/src/pages/help/article.vue'),
+        meta: { title: '帮助文章 — YuanHub' }
+    },
+    {
+        path: '/admin/help', name: 'admin-help', text: '帮助中心管理', display: false, module: 'admin',
+        component: () => import('/src/pages/help/admin.vue'),
+        meta: { title: '帮助中心管理 — YuanHub', requiresAuth: true, requiredPermission: 'help_center:write' }
+    },
+    {
         path: '/notifications',
         text: '通知中心',
         name: 'notifications',

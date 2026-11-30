@@ -126,6 +126,9 @@
               <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
             </summary>
             <div id="mobile-service-nav" class="mobile-drawer-section" aria-label="YuanHub 服务">
+              <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
+                <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
+              </router-link>
               <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
                 <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
               </router-link>
@@ -254,6 +257,9 @@
           <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
         </summary>
         <div id="desktop-service-nav" class="sidebar-more-panel" role="group" aria-label="YuanHub 服务">
+          <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
+            <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
+          </router-link>
           <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
             <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
           </router-link>
@@ -317,6 +323,7 @@ import {
   BookOpen,
   Castle,
   ChevronDown,
+  CircleHelp,
   Download,
   Gem,
   House,
@@ -387,8 +394,9 @@ const route = useRoute();
 const managementActive = computed(() => isManagementRoute(route.path));
 const pinnedActive = tool => route.path.replace(/\/+$/, '') === tool.to;
 const workbenchActive = computed(() => managementActive.value && !pinnedTools.value.some(pinnedActive));
+const helpActive = computed(() => route.path === '/help' || route.path.startsWith('/help/'));
 const moreActive = computed(() => !managementActive.value && (
-  ["/beta", "/changelog", "/roadmap", "/install"].includes(route.path) || route.path.startsWith('/developers')
+  helpActive.value || ["/beta", "/changelog", "/roadmap", "/install"].includes(route.path) || route.path.startsWith('/developers')
 ));
 const desktopMore = ref(null);
 const accountMenu = ref(null);

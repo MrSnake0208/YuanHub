@@ -31,6 +31,7 @@ enum class AdminPermission(val value: String) {
     ACTIVITY_CALENDAR_WRITE("activity_calendar:write"),
     CHANGELOG_WRITE("changelog:write"),
     CHANGELOG_REVIEW("changelog:review"),
+    HELP_CENTER_WRITE("help_center:write"),
     ADMIN_ROLE_MANAGE("admin:role:manage"),
     ADMIN_FEEDBACK_ACCESS_MANAGE("admin:feedback_access:manage"),
     ADMIN_AUDIT_READ("admin:audit:read"),
@@ -99,6 +100,7 @@ class AdminAuthorizationService(
             AdminPermission.ACTIVITY_CALENDAR_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.ACTIVITY_CALENDAR_EDITOR in roles
             AdminPermission.CHANGELOG_WRITE -> AdminRole.CHANGELOG_EDITOR in roles
             AdminPermission.CHANGELOG_REVIEW -> AdminRole.CHANGELOG_REVIEWER in roles
+            AdminPermission.HELP_CENTER_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.HELP_CENTER_EDITOR in roles
             else -> false
         }
     }
