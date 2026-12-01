@@ -10,6 +10,7 @@ import com.lhs.share.hub.controller.calendar.AdminActivityCalendarController
 import com.lhs.share.hub.repository.ActivityCalendarRepository
 import com.lhs.share.hub.repository.RecruitmentCatalogRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.calendar.ActivityCalendarImportService
@@ -37,7 +38,11 @@ class ActivityCalendarImportContractTest {
         JavaTimeModule(),
     ).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-    private val service = ActivityCalendarService(repository, mockk<RecruitmentCatalogRepository>())
+    private val service = ActivityCalendarService(
+        repository,
+        mockk<RecruitmentCatalogRepository>(),
+        mockk<LevelCatalogRepository>(relaxed = true),
+    )
     private val importer = ActivityCalendarImportService(service, repository, mapper)
     private lateinit var mvc: MockMvc
     private val path = "/v1/admin/activity-calendar/import"

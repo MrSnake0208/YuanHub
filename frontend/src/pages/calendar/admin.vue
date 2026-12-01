@@ -43,7 +43,7 @@
                 <span class="calendar-badges"><span class="calendar-game">{{ entry.item.game }}</span><span class="calendar-category">{{ calendarDisplay(entry.item).path }}</span><span class="calendar-state">{{ entry.enabled ? '已启用' : '已停用' }}</span></span>
                 <strong>{{ entry.item.title }}</strong>
                 <span class="calendar-range">{{ calendarRangeLabel(entry.item) }} · {{ entry.item.time_zone }}</span>
-                <span class="calendar-hint">{{ entry.read_only ? '来自招募卡池 · 只读' : '手工整理' }} · 最近修改：{{ modifiedLabel(entry.updated_at) }}</span>
+                <span class="calendar-hint">{{ entry.read_only ? readOnlySource(entry) : '手工整理' }} · 最近修改：{{ modifiedLabel(entry.updated_at) }}</span>
                 <span v-if="(!calendarDisplay(entry.item).key || calendarDisplay(entry.item).preserved) && !entry.read_only" class="calendar-hint">原分类：{{ calendarDisplay(entry.item).original }}</span>
                 <span v-if="entry.source_note" class="calendar-hint calendar-catalog-note">来源备注：{{ entry.source_note }}</span>
               </button>
@@ -58,7 +58,7 @@
                   <p class="calendar-hint calendar-draft-status">{{ dirty ? '有未保存修改' : '尚未修改' }}</p>
                 </template>
                 <template v-else>
-                  <p class="page-header-context">来自招募卡池 · 只读</p>
+                  <p class="page-header-context">{{ readOnlySource(readOnlyEntry) }}</p>
                   <h2 id="calendar-editor-title">{{ readOnlyEntry.item.title }}</h2>
                 </template>
               </div>
@@ -105,7 +105,11 @@
                 <p v-if="readOnlyEntry.item.description" class="calendar-description">{{ readOnlyEntry.item.description }}</p>
                 <p class="calendar-hint">最近修改：{{ modifiedLabel(readOnlyEntry.updated_at) }}</p>
                 <p v-if="readOnlyEntry.source_note" class="calendar-hint">来源备注：{{ readOnlyEntry.source_note }}</p>
-                <router-link v-if="canManageRecruitment" class="calendar-source-link" to="/recruitment/admin">去招募卡池管理 <ExternalLink :size="16" aria-hidden="true" /></router-link>
+                <template v-if="readOnlyEntry.item.source_type === 'LEVEL'">
+                  <p class="calendar-hint">关卡派生项只读，请在关卡管理修改</p>
+                  <router-link v-if="canManageLevels" class="calendar-source-link" to="/level/admin">去关卡管理 <ExternalLink :size="16" aria-hidden="true" /></router-link>
+                </template>
+                <router-link v-else-if="canManageRecruitment" class="calendar-source-link" to="/recruitment/admin">去招募卡池管理 <ExternalLink :size="16" aria-hidden="true" /></router-link>
                 <p v-else class="calendar-hint">请由有招募卡池管理权限的成员维护。</p>
               </div>
             </section>
@@ -146,6 +150,7 @@ const enabled = isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)
 const identity = computed(() => auth.accessToken && auth.userInfo?.id ? String(auth.userInfo.id) : '')
 const permitted = computed(() => enabled && !!identity.value && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.ACTIVITY_CALENDAR_WRITE))
 const canManageRecruitment = computed(() => hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.RECRUITMENT_CATALOG_WRITE))
+const canManageLevels = computed(() => hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.LEVEL_CATALOG_WRITE))
 const filters = reactive({ game: '', category: '', enabled: '', from: '', to: '', search: '' })
 const workspace = ref('directory'), suggestionsReview = ref(null)
 const importing = ref(false), classificationImporting = ref(false), exporting = ref(false), displayGroup = ref('')
@@ -257,7 +262,10 @@ async function showListError(message, token, focus = true) {
 }
 function normalizeEntry(entry) {
   const item = normalizeCalendarItem(entry?.item)
-  return item ? { ...entry, item, read_only: entry.read_only === true || item.source_type === 'RECRUITMENT_POOL' } : null
+  return item ? { ...entry, item, read_only: entry.read_only === true || item.source_type !== 'MANUAL' } : null
+}
+function readOnlySource(entry) {
+  return entry.item.source_type === 'LEVEL' ? '来自关卡 · 只读' : '来自招募卡池 · 只读'
 }
 async function load(afterSave = false) {
   if (!permitted.value || (saving.value && !afterSave) || workspace.value !== 'directory') return

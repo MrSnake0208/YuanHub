@@ -1,6 +1,7 @@
 package com.lhs.share.hub.repository.level
 
 import com.lhs.share.hub.repository.entity.level.LevelCatalogEntity
+import com.lhs.share.hub.repository.entity.level.LevelStatus
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.MongoTemplate
@@ -15,6 +16,12 @@ interface LevelCatalogRepository : MongoRepository<LevelCatalogEntity, String>, 
     fun findByGameAndLevelId(game: String, levelId: String): LevelCatalogEntity?
     fun findAllByOrderBySortOrderAscLevelKeyAsc(): List<LevelCatalogEntity>
     fun findTopByOrderByUpdatedAtDesc(): LevelCatalogEntity?
+    fun findAllByStatusAndCatOneIn(status: LevelStatus, categories: Set<String>): List<LevelCatalogEntity>
+    fun findAllByStatusAndCatOneInAndLevelKeyIn(
+        status: LevelStatus,
+        categories: Set<String>,
+        levelKeys: Set<String>,
+    ): List<LevelCatalogEntity>
 }
 
 interface LevelCatalogRepositoryCustom {
@@ -42,6 +49,7 @@ class LevelCatalogRepositoryImpl(
             .set("status", replacement.status)
             .set("isOpen", replacement.isOpen)
             .set("endTime", replacement.endTime)
+            .set("calendarSchedules", replacement.calendarSchedules)
             .set("sortOrder", replacement.sortOrder)
             .set("revision", replacement.revision)
             .set("updatedAt", replacement.updatedAt)

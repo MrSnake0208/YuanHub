@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDate
 
-@Tag(name = "Activity Calendar Admin", description = "手工活动维护；招募派生项只读")
+@Tag(name = "Activity Calendar Admin", description = "手工活动维护；招募和关卡派生项只读")
 @RestController
 @RequireJwt
 @RequestMapping("/v1/admin/activity-calendar", produces = [MediaType.APPLICATION_JSON_VALUE])
@@ -52,7 +52,7 @@ class AdminActivityCalendarController(
 ) {
     private val decoder = ActivityCalendarRequestDecoder(mapper)
 
-    @Operation(summary = "导出全部手工活动及只读卡池参考，完整资料不受当前筛选影响")
+    @Operation(summary = "导出全部手工活动及只读卡池和关卡参考，完整资料不受当前筛选影响")
     @GetMapping("/export")
     fun export(): ApiResult<CalendarClassificationExport> {
         requireEditor()
@@ -111,7 +111,7 @@ class AdminActivityCalendarController(
         return success(importer.commit(actor, json, token))
     }
 
-    @Operation(summary = "查询活动目录，含停用手工活动及只读招募来源")
+    @Operation(summary = "查询活动目录，含停用手工活动及只读招募和关卡来源")
     @GetMapping
     fun list(
         @RequestParam(required = false) game: String?,

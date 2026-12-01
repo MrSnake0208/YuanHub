@@ -7,7 +7,7 @@ export const CALENDAR_SUBTYPES = Object.freeze({
   UNDERGROUND: { label: '地宫/鸢会', group: 'ACTIVITY', categories: ['ACTIVITY'], color: 'purple' },
   SIGN_IN: { label: '签到/查岗', group: 'ACTIVITY', categories: ['ACTIVITY', 'LOGIN'], color: 'blue' },
   SEASONAL_STAR_CHART: { label: '当季星图', group: 'PERMANENT', categories: ['ACTIVITY'], color: 'orange' },
-  WHITE_PIGEON: { label: '白鸽', group: 'PERMANENT', categories: ['ACTIVITY'], color: 'blue' },
+  WHITE_PIGEON: { label: '白鹄', group: 'PERMANENT', categories: ['ACTIVITY'], color: 'blue' },
   AGENT_TRAINING: { label: '密探特训', group: 'PERMANENT', categories: ['ACTIVITY'], color: 'rouge' },
   TRIAL_CAVE: { label: '历练/洞窟', group: 'PERMANENT', categories: ['ACTIVITY'], color: 'yellow' },
   OTHER: { label: '其他', group: 'OTHER', categories: ['OTHER'], color: 'gray' },

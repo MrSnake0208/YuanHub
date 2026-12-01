@@ -13,6 +13,8 @@ subscriptions 默认从上海时区今天起至30天后，窗口最大180天；f
 
 订阅 items 含 `event_id,title,category,game,start_date,end_date,start_time,end_time,time_zone,subscribed,completed`；events 的 items 是活动目录 DTO，并非同一拍平订阅结构。这里只读，不开放 Token 订阅或完成活动的写接口。
 
+events 的关卡派生项使用 `source_type=LEVEL`、`source_ref=<levelKey>` 及 `id=level:<game>:<levelKey>`。相同 ID 也作为对应订阅的 `event_id`。
+
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
   --get --data-urlencode 'from=2026-10-18' --data-urlencode 'to=2026-11-17' \

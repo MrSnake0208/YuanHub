@@ -42,7 +42,7 @@ class ActivityCalendarClassificationExchangeService(
         .also { it.factory.setStreamReadConstraints(StreamReadConstraints.builder().maxStringLength(MAX_BYTES + 4096).build()) }
     private val options = linkedMapOf(
         "活动" to listOf("活动/周年", "地宫/鸢会", "签到/查岗"),
-        "常驻" to listOf("当季星图", "白鸽", "密探特训", "历练/洞窟"),
+        "常驻" to listOf("当季星图", "白鹄", "密探特训", "历练/洞窟"),
         "卡池" to listOf("限定", "复刻", "照影", "自选"),
         "其他" to listOf("其他"),
     )
@@ -51,12 +51,13 @@ class ActivityCalendarClassificationExchangeService(
         CalendarClassification("活动", "地宫/鸢会") to (ActivityCalendarCategory.ACTIVITY to ActivityCalendarSubtype.UNDERGROUND),
         CalendarClassification("活动", "签到/查岗") to (ActivityCalendarCategory.ACTIVITY to ActivityCalendarSubtype.SIGN_IN),
         CalendarClassification("常驻", "当季星图") to (ActivityCalendarCategory.ACTIVITY to ActivityCalendarSubtype.SEASONAL_STAR_CHART),
-        CalendarClassification("常驻", "白鸽") to (ActivityCalendarCategory.ACTIVITY to ActivityCalendarSubtype.WHITE_PIGEON),
+        CalendarClassification("常驻", "白鹄") to (ActivityCalendarCategory.ACTIVITY to ActivityCalendarSubtype.WHITE_PIGEON),
         CalendarClassification("常驻", "密探特训") to (ActivityCalendarCategory.ACTIVITY to ActivityCalendarSubtype.AGENT_TRAINING),
         CalendarClassification("常驻", "历练/洞窟") to (ActivityCalendarCategory.ACTIVITY to ActivityCalendarSubtype.TRIAL_CAVE),
         CalendarClassification("其他", "其他") to (ActivityCalendarCategory.OTHER to ActivityCalendarSubtype.OTHER),
     )
     private val aliases = mapOf(
+        CalendarClassification("常驻", "白鸽") to CalendarClassification("常驻", "白鹄"),
         CalendarClassification("活动", "大型/周年") to CalendarClassification("活动", "活动/周年"),
         CalendarClassification("活动", "地宫") to CalendarClassification("活动", "地宫/鸢会"),
         CalendarClassification("活动", "签到/楼主查岗") to CalendarClassification("活动", "签到/查岗"),
@@ -185,6 +186,7 @@ class ActivityCalendarClassificationExchangeService(
             try {
                 fields(node, setOf("id", "expected_version", "original", "classification"))
                 if (!node.path("id").isTextual || id.isBlank() || !seen.add(id)) throw calendarInvalid("活动ID为空或重复")
+                if (id.startsWith(LEVEL_EVENT_PREFIX)) throw calendarInvalid(LEVEL_EVENT_READ_ONLY)
                 if (id.startsWith("recruitment:") || event == null ||
                     event.category == ActivityCalendarCategory.RECRUITMENT
                 ) {

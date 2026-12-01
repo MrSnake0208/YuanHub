@@ -13,8 +13,10 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtypeDetail
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestion
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestionStatus
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.testinfra.TestMongo
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.spyk
 import org.bson.Document
 import org.junit.jupiter.api.AfterEach
@@ -46,7 +48,11 @@ class ActivityCalendarSuggestionMongoTest {
     private val template = MongoTemplate(factory)
     private val repository = ActivityCalendarSuggestionRepository(template)
     private val events = ActivityCalendarRepository(template)
-    private val calendar = ActivityCalendarService(events, RecruitmentCatalogRepository(template))
+    private val calendar = ActivityCalendarService(
+        events,
+        RecruitmentCatalogRepository(template),
+        mockk<LevelCatalogRepository>(relaxed = true),
+    )
     private val transaction = TransactionTemplate(MongoTransactionManager(factory))
     private val service = ActivityCalendarSuggestionService(repository, calendar, events, transaction)
     private val day = LocalDate.parse("2026-10-03")
@@ -183,7 +189,7 @@ class ActivityCalendarSuggestionMongoTest {
         val coordinator =
             ActivityCalendarSuggestionService(
                 repository,
-                ActivityCalendarService(failing, RecruitmentCatalogRepository(template)),
+                ActivityCalendarService(failing, RecruitmentCatalogRepository(template), mockk<LevelCatalogRepository>(relaxed = true)),
                 failing,
                 transaction,
             )

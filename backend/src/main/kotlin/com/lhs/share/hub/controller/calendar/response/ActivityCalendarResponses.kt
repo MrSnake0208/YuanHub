@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-enum class ActivityCalendarSourceType { MANUAL, RECRUITMENT_POOL }
+enum class ActivityCalendarSourceType { MANUAL, RECRUITMENT_POOL, LEVEL }
 
 data class ActivityCalendarItem(
     val id: String,

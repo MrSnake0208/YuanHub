@@ -9,6 +9,7 @@ import com.lhs.share.hub.repository.RecruitmentCatalogRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtypeDetail
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -23,7 +24,7 @@ class ActivityCalendarImportServiceTest {
     private val recruitment = mockk<RecruitmentCatalogRepository>()
     private val mapper = jacksonObjectMapper().registerModule(JavaTimeModule())
         .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-    private val calendar = ActivityCalendarService(repository, recruitment)
+    private val calendar = ActivityCalendarService(repository, recruitment, mockk<LevelCatalogRepository>(relaxed = true))
     private val importer = ActivityCalendarImportService(calendar, repository, mapper)
     private val item = """{"game":"如鸢","title":" 活动 ","category":"ACTIVITY","start_date":"2026-10-10","end_date":"2026-10-20"}"""
     private fun batch(vararg items: String) = """{"schema_version":1,"items":[${items.joinToString(",") }]}"""

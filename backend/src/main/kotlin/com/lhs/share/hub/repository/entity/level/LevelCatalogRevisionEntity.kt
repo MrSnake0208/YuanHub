@@ -26,6 +26,7 @@ data class LevelCatalogSnapshot(
     val isOpen: Boolean,
     val endTime: Instant?,
     val sortOrder: Int,
+    val calendarSchedules: List<LevelCalendarSchedule> = emptyList(),
 )
 
 @Document("level_catalog_revisions")
@@ -54,4 +55,5 @@ fun LevelCatalogEntity.snapshot() = LevelCatalogSnapshot(
     isOpen = isOpen,
     endTime = endTime,
     sortOrder = sortOrder,
+    calendarSchedules = calendarSchedules,
 )

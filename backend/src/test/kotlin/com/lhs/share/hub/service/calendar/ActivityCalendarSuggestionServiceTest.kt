@@ -14,6 +14,7 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarSubtypeDetail
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestion
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestionOriginal
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestionStatus
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -30,7 +31,11 @@ class ActivityCalendarSuggestionServiceTest {
     private val repository = mockk<ActivityCalendarSuggestionRepository>()
     private val events = mockk<ActivityCalendarRepository>()
     private val transactions = mockk<TransactionTemplate>()
-    private val calendar = ActivityCalendarService(events, mockk<RecruitmentCatalogRepository>())
+    private val calendar = ActivityCalendarService(
+        events,
+        mockk<RecruitmentCatalogRepository>(),
+        mockk<LevelCatalogRepository>(relaxed = true),
+    )
     private val service = ActivityCalendarSuggestionService(repository, calendar, events, transactions)
     private val day = LocalDate.parse("2026-10-03")
     private val event =

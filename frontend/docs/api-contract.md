@@ -889,7 +889,7 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 | `GET /v1/admin/level-catalog/export` | 无 | 完整可回导目录文档 |
 | `GET /v1/admin/level-catalog/{levelKey}/history` | 无 | 按时间倒序的 revision history |
 
-管理员对象除公共字段外还返回：
+管理员对象除公共字段外还返回 `calendar_schedules`、版本和审计元数据：
 
 ```json
 {
@@ -922,7 +922,7 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 ```
 
 更新是局部更新，但必须提交当前 `expected_revision`；成功后 revision 加 1。字段未出现时保留旧值，
-`end_time: null` 明确清空结束时间。普通 `PUT` 不用于 ACTIVE/ARCHIVED 状态切换，归档和恢复必须走专用端点，
+`end_time: null` 清除显式结束时间，有日历时间时按下述规则补齐。普通 `PUT` 不用于 ACTIVE/ARCHIVED 状态切换，归档和恢复必须走专用端点，
 从而保留 `ARCHIVE` / `RESTORE` 审计动作。
 
 同一 `game` 内 `stage_id` 与 `level_id` 分别唯一；不同 game 可以复用相同 ID。服务端使用 revision 条件更新防止并发静默覆盖，
@@ -937,6 +937,10 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 - `level_id/stage_id` 最长 512 字符；
 - `sort_order` 范围 `-1000000..1000000`；
 - `end_time` 为带时区的 ISO-8601 时间字符串或 `null`。
+
+`calendar_schedules` 为可选数组。元素包含 `game`、`start_date`、`start_time`、`end_date`、`end_time` 和可选 `subtype`。日期为 `YYYY-MM-DD`，时间为 `HH:mm`，按上海时区记录，开始不得晚于结束。活动、地宫、洞窟、家具、白鹄可填写；每个游戏最多一组，单游戏关卡只能填写本游戏，通用关卡可填任一或两组。活动可改为 `SIGN_IN`，其它映射由关卡分类决定。
+
+省略数组保留当前设置，传 `[]` 清空。关卡级 `end_time` 为空且有已填写的时间时，取各组时间最晚的结束时刻。
 
 ### 8.4 导入、导出与历史
 
@@ -982,7 +986,7 @@ error_count / conflict_count / conflicts / errors / catalog_version
 
 导出包含 ACTIVE 与 ARCHIVED 全量条目，但不包含 Mongo `_id`、操作者或内部 revision，可直接作为后续 import 的标准备份。
 历史接口返回 `CREATE`、`UPDATE`、`ARCHIVE`、`RESTORE`、`IMPORT` 动作，并包含 `revision`、`actor_user_id`、
-`before`、`after`、`occurred_at`。
+`before`、`after`、`occurred_at`。导出和修订快照均包含 `calendar_schedules`。旧导入文件省略此字段时保留已有设置，仍需通过更新后游戏与关卡分类的校验。
 
 ### 8.5 错误结构
 

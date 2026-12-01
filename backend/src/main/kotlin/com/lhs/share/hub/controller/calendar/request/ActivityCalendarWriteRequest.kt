@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtypeDetail
+import com.lhs.share.hub.service.calendar.CALENDAR_DATE_PATTERN
 import com.lhs.share.hub.service.calendar.calendarInvalid
 import java.time.LocalDate
 
@@ -70,7 +71,7 @@ class ActivityCalendarRequestDecoder(mapper: ObjectMapper) {
         for (field in listOf("start_date", "end_date")) {
             val value = node.get(field)
             if (field == "end_date" && (value == null || value.isNull)) continue
-            if (value == null || !value.isTextual || !Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(value.asText())) {
+            if (value == null || !value.isTextual || !CALENDAR_DATE_PATTERN.matches(value.asText())) {
                 throw calendarInvalid("日期必须为YYYY-MM-DD字符串", field)
             }
         }

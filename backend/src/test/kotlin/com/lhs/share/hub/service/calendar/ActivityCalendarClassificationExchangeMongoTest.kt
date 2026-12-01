@@ -11,8 +11,10 @@ import com.lhs.share.hub.repository.RecruitmentCatalogRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
 import com.lhs.share.hub.repository.entity.RecruitmentCatalogPool
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.testinfra.TestMongo
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.spyk
 import org.bson.Document
 import org.junit.jupiter.api.AfterEach
@@ -39,7 +41,11 @@ class ActivityCalendarClassificationExchangeMongoTest {
     private val factory = SimpleMongoClientDatabaseFactory(client, database)
     private val template = MongoTemplate(factory)
     private val repository = ActivityCalendarRepository(template)
-    private val calendar = ActivityCalendarService(repository, RecruitmentCatalogRepository(template))
+    private val calendar = ActivityCalendarService(
+        repository,
+        RecruitmentCatalogRepository(template),
+        mockk<LevelCatalogRepository>(relaxed = true),
+    )
     private val transactions = TransactionTemplate(MongoTransactionManager(factory))
     private val mapper = jacksonObjectMapper().registerModule(
         JavaTimeModule(),

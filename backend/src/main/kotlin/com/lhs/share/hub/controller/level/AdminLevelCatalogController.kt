@@ -52,14 +52,14 @@ class AdminLevelCatalogController(
         return success(service.listForAdmin(game, catOne, catTwo, query, includeArchived, openOnly))
     }
 
-    @Operation(summary = "Create a level catalog entry")
+    @Operation(summary = "Create a level catalog entry with optional calendar schedules")
     @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun create(@Valid @RequestBody request: LevelCatalogWriteRequest): ApiResult<LevelCatalogAdminResponse> {
         requireAdmin()
         return success(service.create(helper.requireUserId(), request))
     }
 
-    @Operation(summary = "Update a level catalog entry with optimistic locking")
+    @Operation(summary = "Update a level catalog entry and its calendar schedules with optimistic locking")
     @PutMapping("/{levelKey}", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun update(
         @PathVariable levelKey: String,

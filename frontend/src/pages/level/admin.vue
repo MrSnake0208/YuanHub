@@ -190,7 +190,7 @@
               <div><span class="eyebrow">LEVEL CATALOG</span><h2 id="level-editor-title">{{ isNew ? '新建关卡' : '编辑关卡' }}</h2><p>{{ isNew ? '新关卡将自动分配编号。' : '保存前会检查是否有他人更新；冲突时请先核对最新内容。' }}</p></div>
               <button class="icon-command" type="button" title="关闭编辑器" :disabled="saving" @click="closeEditor"><X :size="19" aria-hidden="true" /></button>
             </header>
-            <div v-if="editorError" class="editor-error" role="alert">{{ editorError }}<button v-if="revisionConflict" type="button" @click="reloadAfterConflict">重新加载</button></div>
+            <div v-if="editorError" ref="editorErrorSummary" class="editor-error" role="alert" tabindex="-1">{{ editorError }}<button v-if="revisionConflict" type="button" @click="reloadAfterConflict">重新加载</button></div>
             <div class="editor-fields">
               <label><span>游戏</span><select v-model="form.game"><option v-for="game in GAME_OPTIONS" :key="game" :value="game">{{ game }}</option></select></label>
               <label><span>一级分类</span><input v-model.trim="form.catOne" autocomplete="off" /></label>
@@ -204,6 +204,26 @@
               <label><span>排序值</span><input v-model.number="form.sortOrder" type="number" min="0" step="1" /></label>
               <label class="wide"><span>结束时间（可选，需带时区）</span><input v-model.trim="form.endTime" autocomplete="off" placeholder="2026-09-07T23:59:59+08:00" /></label>
             </div>
+            <fieldset v-if="showCalendarSchedules" class="level-calendar-schedules" :disabled="saving">
+              <legend>日历时间</legend>
+              <p>使用北京时间。每个游戏可单独设置，留空两端日期可取消该设置。</p>
+              <p v-if="form.catOne === '白鹄'">未设置日历时间时，按关卡名称中的年月生成当月日历。</p>
+              <fieldset v-for="schedule in visibleSchedules" :key="schedule.game" class="level-calendar-game">
+                <legend>{{ schedule.game }}</legend>
+                <div class="editor-fields">
+                  <label><span>开始日期</span><input v-model="schedule.startDate" type="date" /></label>
+                  <label><span>开始时间</span><input :value="schedule.startTime ?? '05:00'" type="time" @input="schedule.startTime = $event.target.value" /></label>
+                  <label><span>结束日期</span><input v-model="schedule.endDate" type="date" :min="schedule.startDate || undefined" /></label>
+                  <label><span>结束时间</span><input :value="schedule.endTime ?? defaultScheduleEnd" type="time" @input="schedule.endTime = $event.target.value" /></label>
+                  <label v-if="form.catOne === '活动'" class="wide"><span>日历分类</span>
+                    <select v-model="schedule.subtype">
+                      <option value="LARGE_EVENT">{{ CALENDAR_SUBTYPES.LARGE_EVENT.label }}</option>
+                      <option value="SIGN_IN">{{ CALENDAR_SUBTYPES.SIGN_IN.label }}</option>
+                    </select>
+                  </label>
+                </div>
+              </fieldset>
+            </fieldset>
             <p v-if="!isNew" class="revision-note">当前 revision：{{ form.revision }}</p>
             <footer class="editor-actions">
               <button class="command secondary" type="button" :disabled="saving" @click="closeEditor">取消</button>
@@ -224,11 +244,13 @@
 <script setup>
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { downloadBlob } from '../../utils/downloadFile.js'
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { Download, LoaderCircle, Pencil, Plus, RefreshCw, Search, Upload, X, ArrowLeft } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
+import { CALENDAR_GAMES, isCalendarDate } from '../../data/activityCalendar.js'
+import { CALENDAR_SUBTYPES } from '../../data/activityCalendarTypes.js'
 import '../../styles/page-header.css'
 import {
   archiveAdminLevel,
@@ -246,6 +268,7 @@ import {
 } from '../../api/level.js'
 
 const GAME_OPTIONS = Object.freeze(['代号鸢', '如鸢', '通用'])
+const CALENDAR_LEVEL_TYPES = new Set(['活动', '地宫', '洞窟', '家具', '白鹄'])
 const router = useRouter()
 const rows = ref([])
 const catalogVersion = ref('')
@@ -262,6 +285,7 @@ const saving = ref(false)
 let initialForm = ''
 const backdropClose = useBackdropClose(closeEditor, { dirty: () => JSON.stringify(form.value) !== initialForm, busy: saving })
 const editorError = ref('')
+const editorErrorSummary = ref(null)
 const revisionConflict = ref(false)
 
 const importText = ref('')
@@ -274,11 +298,28 @@ function blankForm() {
   return {
     id: '', game: '通用', catOne: '', catTwo: '', catThree: '', name: '',
     levelId: '', stageId: '', status: 'ACTIVE', isOpen: true, sortOrder: 0,
-    endTime: '', revision: 0
+    endTime: '', revision: 0, calendarSchedules: scheduleDrafts()
   }
 }
 
 const isNew = computed(function () { return editingMode.value === 'new' })
+const showCalendarSchedules = computed(() => CALENDAR_LEVEL_TYPES.has(form.value.catOne))
+const visibleSchedules = computed(() => form.value.calendarSchedules.filter(schedule => form.value.game === '通用' || schedule.game === form.value.game))
+const defaultScheduleEnd = computed(() => ['洞窟', '白鹄'].includes(form.value.catOne) ? '04:59' : '23:59')
+
+function scheduleDrafts(schedules = []) {
+  return CALENDAR_GAMES.map(game => {
+    const saved = schedules.find(schedule => schedule.game === game)
+    return {
+      game,
+      startDate: saved?.start_date ?? saved?.startDate ?? '',
+      startTime: saved?.start_time ?? saved?.startTime,
+      endDate: saved?.end_date ?? saved?.endDate ?? '',
+      endTime: saved?.end_time ?? saved?.endTime,
+      subtype: saved?.subtype === 'SIGN_IN' ? 'SIGN_IN' : 'LARGE_EVENT'
+    }
+  })
+}
 
 const filteredRows = computed(function () {
   const query = filters.q.trim().toLowerCase()
@@ -407,7 +448,11 @@ function openNew() {
 
 function openEdit(row) {
   editingMode.value = 'edit'
-  form.value = { ...blankForm(), ...normalizeLevel(row), endTime: row.endTime || '' }
+  form.value = {
+    ...normalizeLevel(row),
+    endTime: row.endTime || '',
+    calendarSchedules: scheduleDrafts(row.calendar_schedules ?? row.calendarSchedules)
+  }
   initialForm = JSON.stringify(form.value)
   editorError.value = ''
   revisionConflict.value = false
@@ -432,8 +477,24 @@ async function save() {
   editorError.value = ''
   revisionConflict.value = false
   try {
-    if (isNew.value) await createAdminLevel(form.value)
-    else await updateAdminLevel(form.value.id, form.value)
+    const schedules = showCalendarSchedules.value
+      ? visibleSchedules.value.filter(schedule => schedule.startDate || schedule.endDate)
+      : []
+    const calendarSchedules = schedules.map(schedule => {
+      const { game, startDate, endDate } = schedule
+      const startTime = schedule.startTime ?? '05:00'
+      const endTime = schedule.endTime ?? defaultScheduleEnd.value
+      if (!isCalendarDate(startDate) || !isCalendarDate(endDate) || !startTime || !endTime) {
+        throw new Error(`${game}请填写完整的开始和结束日期、时间。`)
+      }
+      if (`${startDate}T${startTime}` > `${endDate}T${endTime}`) {
+        throw new Error(`${game}的结束时间不能早于开始时间。`)
+      }
+      return { game, startDate, startTime, endDate, endTime, subtype: form.value.catOne === '活动' ? schedule.subtype : undefined }
+    })
+    const payload = { ...form.value, calendarSchedules }
+    if (isNew.value) await createAdminLevel(payload)
+    else await updateAdminLevel(payload.id, payload)
     closeEditor(true)
     await load()
     notice.value = '关卡已保存，目录版本已刷新。'
@@ -446,6 +507,8 @@ async function save() {
     } else {
       editorError.value = humanError(err, '保存失败')
     }
+    await nextTick()
+    editorErrorSummary.value?.focus()
   } finally {
     saving.value = false
   }
@@ -600,6 +663,14 @@ load()
 .editor-fields label { color: var(--ink-60) }
 .editor-fields input, .editor-fields select { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); outline: none }
 .editor-fields input:focus, .editor-fields select:focus { border-color: var(--theme-focus, var(--accent)) }
+.level-calendar-schedules { min-width: 0; margin: 18px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
+.level-calendar-schedules legend { padding: 0 4px; color: var(--ink); font-weight: 800 }
+.level-calendar-schedules p { margin: 0 0 8px; font-size: 13px; color: var(--ink-60) }
+.level-calendar-game { min-width: 0; margin: 0; padding: 8px 0 0; border: 0 }
+.level-calendar-game + .level-calendar-game { margin-top: 12px }
+.level-calendar-game .editor-fields { padding-top: 0 }
+.level-calendar-game label { min-width: 0 }
+.level-calendar-game input { min-width: 0; box-sizing: border-box }
 .revision-note { color: var(--ink-35) }
 .editor-actions { border-top: 1px dashed var(--line) }
 .table-action:focus-visible, .command:focus-visible, .icon-command:focus-visible, .editor-error button:focus-visible, .level-toolbar select:focus-visible, .editor-fields input:focus-visible, .editor-fields select:focus-visible, .import-panel textarea:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }

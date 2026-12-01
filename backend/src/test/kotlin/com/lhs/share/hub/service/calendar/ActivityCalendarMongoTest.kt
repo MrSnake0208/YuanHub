@@ -7,7 +7,9 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtypeDetail
 import com.lhs.share.hub.repository.entity.RecruitmentCatalogPool
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.testinfra.TestMongo
+import io.mockk.mockk
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -28,7 +30,11 @@ class ActivityCalendarMongoTest {
     private val client = TestMongo.client()
     private val template = MongoTemplate(SimpleMongoClientDatabaseFactory(client, database))
     private val repository = ActivityCalendarRepository(template)
-    private val service = ActivityCalendarService(repository, RecruitmentCatalogRepository(template))
+    private val service = ActivityCalendarService(
+        repository,
+        RecruitmentCatalogRepository(template),
+        mockk<LevelCatalogRepository>(relaxed = true),
+    )
     private val date = LocalDate.parse("2026-10-03")
     private val request = ActivityCalendarWriteRequest("如鸢", "活动", ActivityCalendarCategory.ACTIVITY, date, date.plusDays(7))
 

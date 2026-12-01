@@ -17,6 +17,7 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestion
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestionOriginal
 import com.lhs.share.hub.repository.entity.ActivityCalendarSuggestionStatus
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.calendar.ActivityCalendarService
@@ -51,7 +52,7 @@ class ActivityCalendarSuggestionControllerContractTest {
     private val service =
         ActivityCalendarSuggestionService(
             repository,
-            ActivityCalendarService(events, mockk<RecruitmentCatalogRepository>()),
+            ActivityCalendarService(events, mockk<RecruitmentCatalogRepository>(), mockk<LevelCatalogRepository>(relaxed = true)),
             events,
             transactions,
         )

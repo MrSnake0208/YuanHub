@@ -14,6 +14,7 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
 import com.lhs.share.hub.repository.entity.RecruitmentCatalogPool
 import com.lhs.share.hub.repository.entity.RecruitmentUpAgent
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.calendar.ActivityCalendarService
@@ -45,7 +46,7 @@ class ActivityCalendarControllerContractTest {
     private val recruitment = mockk<RecruitmentCatalogRepository>()
     private val helper = mockk<AuthenticationHelper>()
     private val authorization = mockk<AdminAuthorizationService>()
-    private val service = ActivityCalendarService(repository, recruitment)
+    private val service = ActivityCalendarService(repository, recruitment, mockk<LevelCatalogRepository>(relaxed = true))
     private val mapper = jacksonObjectMapper().registerModule(JavaTimeModule())
         .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
     private lateinit var mvc: MockMvc
