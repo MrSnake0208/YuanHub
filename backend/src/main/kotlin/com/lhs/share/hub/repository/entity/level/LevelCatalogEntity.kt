@@ -1,6 +1,8 @@
 package com.lhs.share.hub.repository.entity.level
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.databind.PropertyNamingStrategies
+import com.fasterxml.jackson.databind.annotation.JsonNaming
 import org.springframework.data.annotation.Id
 import org.springframework.data.mongodb.core.index.CompoundIndex
 import org.springframework.data.mongodb.core.index.CompoundIndexes
@@ -11,6 +13,16 @@ enum class LevelStatus {
     ACTIVE,
     ARCHIVED,
 }
+
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy::class)
+data class LevelCalendarSchedule(
+    val game: String,
+    val startDate: String,
+    val startTime: String,
+    val endDate: String,
+    val endTime: String,
+    val subtype: String? = null,
+)
 
 /** The authoritative public level catalog stored in HubBackend.level_catalog. */
 @Document("level_catalog")
@@ -38,4 +50,5 @@ data class LevelCatalogEntity(
     val updatedAt: Instant = createdAt,
     val createdBy: String,
     val updatedBy: String,
+    val calendarSchedules: List<LevelCalendarSchedule> = emptyList(),
 )

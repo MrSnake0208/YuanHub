@@ -10,6 +10,7 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtypeDetail
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -28,7 +29,7 @@ class ActivityCalendarClassificationExchangeServiceTest {
     private val mapper = jacksonObjectMapper().registerModule(
         JavaTimeModule(),
     ).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-    private val calendar = ActivityCalendarService(repository, recruitment)
+    private val calendar = ActivityCalendarService(repository, recruitment, mockk<LevelCatalogRepository>(relaxed = true))
     private val exchange =
         ActivityCalendarClassificationExchangeService(calendar, repository, mapper, TransactionTemplate(mockk(relaxed = true)))
     private val event =

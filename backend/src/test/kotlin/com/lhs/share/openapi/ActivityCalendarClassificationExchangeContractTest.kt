@@ -11,6 +11,7 @@ import com.lhs.share.hub.repository.ActivityCalendarRepository
 import com.lhs.share.hub.repository.RecruitmentCatalogRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.calendar.ActivityCalendarClassificationExchangeService
 import com.lhs.share.hub.service.calendar.ActivityCalendarService
@@ -39,7 +40,7 @@ class ActivityCalendarClassificationExchangeContractTest {
     private val authorization = mockk<AdminAuthorizationService>()
     private val mapper = jacksonObjectMapper().registerModule(JavaTimeModule())
         .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-    private val calendar = ActivityCalendarService(repository, recruitment)
+    private val calendar = ActivityCalendarService(repository, recruitment, mockk<LevelCatalogRepository>(relaxed = true))
     private val exchange =
         ActivityCalendarClassificationExchangeService(calendar, repository, mapper, TransactionTemplate(mockk(relaxed = true)))
     private val mvc = MockMvcBuilders.standaloneSetup(

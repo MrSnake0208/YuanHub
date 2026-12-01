@@ -13,6 +13,8 @@ import com.lhs.share.hub.controller.level.response.LevelCatalogImportIssue
 import com.lhs.share.hub.controller.level.response.LevelCatalogImportResponse
 import com.lhs.share.hub.controller.level.response.LevelCatalogItemResponse
 import com.lhs.share.hub.controller.level.response.LevelCatalogResponse
+import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
+import com.lhs.share.hub.repository.entity.level.LevelCalendarSchedule
 import com.lhs.share.hub.repository.entity.level.LevelCatalogEntity
 import com.lhs.share.hub.repository.entity.level.LevelCatalogRevisionAction
 import com.lhs.share.hub.repository.entity.level.LevelCatalogRevisionEntity
@@ -20,6 +22,9 @@ import com.lhs.share.hub.repository.entity.level.LevelStatus
 import com.lhs.share.hub.repository.entity.level.snapshot
 import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.hub.repository.level.LevelCatalogRevisionRepository
+import com.lhs.share.hub.service.calendar.ActivityCalendarApiException
+import com.lhs.share.hub.service.calendar.CALENDAR_DATE_PATTERN
+import com.lhs.share.hub.service.calendar.validateCalendarRange
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.DuplicateKeyException
@@ -27,7 +32,10 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeParseException
 import java.util.Locale
 import java.util.UUID
@@ -104,6 +112,7 @@ class LevelCatalogService(
             status = payload.status,
             isOpen = payload.isOpen,
             endTime = payload.endTime,
+            calendarSchedules = payload.calendarSchedules,
             sortOrder = payload.sortOrder,
             revision = 0,
             createdAt = now,
@@ -142,6 +151,7 @@ class LevelCatalogService(
             status = payload.status,
             isOpen = payload.isOpen,
             endTime = payload.endTime,
+            calendarSchedules = payload.calendarSchedules,
             sortOrder = payload.sortOrder,
             revision = expectedRevision + 1,
             updatedAt = nextCatalogTimestamp(),
@@ -212,6 +222,7 @@ class LevelCatalogService(
                             status = plan.payload.status,
                             isOpen = plan.payload.isOpen,
                             endTime = plan.payload.endTime,
+                            calendarSchedules = plan.payload.calendarSchedules,
                             sortOrder = plan.payload.sortOrder,
                             revision = 0,
                             createdAt = now,
@@ -234,6 +245,7 @@ class LevelCatalogService(
                         status = plan.payload.status,
                         isOpen = plan.payload.isOpen,
                         endTime = plan.payload.endTime,
+                        calendarSchedules = plan.payload.calendarSchedules,
                         sortOrder = plan.payload.sortOrder,
                         revision = existing.revision + 1,
                         updatedAt = nextCatalogTimestamp(),
@@ -286,7 +298,7 @@ class LevelCatalogService(
             endTime = resolveWriteEndTime(request.endTime, existing),
             sortOrder = request.sortOrder ?: existing?.sortOrder,
             requireAll = requireAll,
-        )
+        ).withCalendarSchedules(request.calendarSchedules ?: existing?.calendarSchedules.orEmpty())
     }
 
     private fun resolveWriteEndTime(value: JsonNode?, existing: LevelCatalogEntity?): String? = when {
@@ -311,6 +323,46 @@ class LevelCatalogService(
         sortOrder = entry.sortOrder,
         requireAll = true,
     )
+
+    private fun LevelPayload.withCalendarSchedules(schedules: List<LevelCalendarSchedule?>): LevelPayload {
+        if (schedules.isEmpty()) return this
+        val defaultSubtype = CALENDAR_SUBTYPES[catOne]
+            ?: invalid("calendar_schedules", "此关卡分类不能设置日历时间")
+        val scheduleGames = mutableSetOf<String>()
+        val normalized = schedules.mapIndexed { index, value ->
+            val field = "calendar_schedules[$index]"
+            val schedule = value ?: invalid(field, "日历时间须为对象")
+            if (schedule.game !in CALENDAR_GAMES || (game != "通用" && schedule.game != game)) {
+                invalid("$field.game", "日历时间的游戏须与关卡游戏匹配")
+            }
+            if (!scheduleGames.add(schedule.game)) invalid("$field.game", "每个游戏只能填写一组日历时间")
+            val subtype = schedule.subtype ?: defaultSubtype.name
+            if (subtype != defaultSubtype.name && !(catOne == "活动" && subtype == ActivityCalendarSubtype.SIGN_IN.name)) {
+                invalid("$field.subtype", "日历分类与关卡分类不匹配")
+            }
+            val start = parseCalendarDate(schedule.startDate, "$field.start_date")
+            val end = parseCalendarDate(schedule.endDate, "$field.end_date")
+            try {
+                validateCalendarRange(start, end, schedule.startTime, schedule.endTime)
+            } catch (e: ActivityCalendarApiException) {
+                invalid("$field.${e.field}", e.message)
+            }
+            schedule.copy(subtype = subtype)
+        }
+        val resolvedEndTime = endTime ?: normalized.maxOf {
+            LocalDateTime.parse("${it.endDate}T${it.endTime}").atZone(CALENDAR_ZONE).toInstant()
+        }
+        return copy(calendarSchedules = normalized.sortedBy { it.game }, endTime = resolvedEndTime)
+    }
+
+    private fun parseCalendarDate(value: String, field: String): LocalDate {
+        if (!CALENDAR_DATE_PATTERN.matches(value) || value.startsWith("0000")) invalid(field, "日期必须为有效的YYYY-MM-DD")
+        return try {
+            LocalDate.parse(value)
+        } catch (_: DateTimeParseException) {
+            invalid(field, "日期不正确")
+        }
+    }
 
     private fun normalize(
         levelKey: String?,
@@ -392,8 +444,20 @@ class LevelCatalogService(
                 errors += issue
                 return@forEachIndexed
             }
-            val payload = try {
-                normalizeImport(entry)
+            val payload: LevelPayload
+            val existingByKey: LevelCatalogEntity?
+            val existingByStage: LevelCatalogEntity?
+            val existingByLevel: LevelCatalogEntity?
+            val existing: LevelCatalogEntity?
+            try {
+                val candidate = normalizeImport(entry)
+                existingByKey = candidate.levelKey?.let(repository::findByLevelKey)
+                existingByStage = repository.findByGameAndStageId(candidate.game, candidate.stageId)
+                existingByLevel = repository.findByGameAndLevelId(candidate.game, candidate.levelId)
+                existing = existingByKey ?: existingByStage ?: existingByLevel
+                val schedules = entry.calendarSchedules ?: existing?.calendarSchedules.orEmpty()
+                val endTime = if (schedules.isNotEmpty() && !node.has("end_time")) existing?.endTime else candidate.endTime
+                payload = candidate.copy(endTime = endTime).withCalendarSchedules(schedules)
             } catch (e: LevelCatalogApiException) {
                 val issueCode = if (e.code == "schema_validation_failed") "level_import_invalid" else e.code
                 val issue = issue(index, entry.levelKey, issueCode, e.message)
@@ -422,10 +486,6 @@ class LevelCatalogService(
             seen[identity] = payload to index
             seenStage[stageIdentity] = payload to index
             seenLevel[levelIdentity] = payload to index
-            val existingByKey = payload.levelKey?.let(repository::findByLevelKey)
-            val existingByStage = repository.findByGameAndStageId(payload.game, payload.stageId)
-            val existingByLevel = repository.findByGameAndLevelId(payload.game, payload.levelId)
-            val existing = existingByKey ?: existingByStage ?: existingByLevel
             val uniqueConflict = listOfNotNull(existingByStage, existingByLevel)
                 .distinctBy(LevelCatalogEntity::levelKey)
                 .firstOrNull { it.levelKey != existing?.levelKey }
@@ -467,6 +527,7 @@ class LevelCatalogService(
             entity.status == payload.status &&
             entity.isOpen == payload.isOpen &&
             (entity.endTime?.equals(payload.endTime) ?: (payload.endTime == null)) &&
+            entity.calendarSchedules == payload.calendarSchedules &&
             entity.sortOrder == payload.sortOrder
     }
 
@@ -615,6 +676,7 @@ class LevelCatalogService(
         val isOpen: Boolean,
         val endTime: Instant?,
         val sortOrder: Int,
+        val calendarSchedules: List<LevelCalendarSchedule> = emptyList(),
     )
 
     private data class ImportPlan(
@@ -646,6 +708,15 @@ class LevelCatalogService(
 
     companion object {
         val SUPPORTED_GAMES = setOf("代号鸢", "如鸢", "通用")
+        internal val CALENDAR_GAMES = SUPPORTED_GAMES - "通用"
+        private val CALENDAR_ZONE = ZoneId.of("Asia/Shanghai")
+        internal val CALENDAR_SUBTYPES = mapOf(
+            "活动" to ActivityCalendarSubtype.LARGE_EVENT,
+            "地宫" to ActivityCalendarSubtype.UNDERGROUND,
+            "洞窟" to ActivityCalendarSubtype.TRIAL_CAVE,
+            "家具" to ActivityCalendarSubtype.TRIAL_CAVE,
+            "白鹄" to ActivityCalendarSubtype.WHITE_PIGEON,
+        )
         private val LEVEL_KEY_PATTERN = Regex("^lvl_[A-Za-z0-9_-]{1,96}$")
         private const val CATEGORY_MAX = 128
         private const val TEXT_MAX = 256

@@ -10,6 +10,7 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtypeDetail
 import com.lhs.share.hub.repository.entity.RecruitmentCatalogPool
 import com.lhs.share.hub.repository.entity.RecruitmentUpAgent
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -26,7 +27,7 @@ import java.time.LocalDate
 class ActivityCalendarServiceTest {
     private val repository = mockk<ActivityCalendarRepository>()
     private val recruitment = mockk<RecruitmentCatalogRepository>()
-    private val service = ActivityCalendarService(repository, recruitment)
+    private val service = ActivityCalendarService(repository, recruitment, mockk<LevelCatalogRepository>(relaxed = true))
     private val date = LocalDate.parse("2026-10-03")
     private val request = ActivityCalendarWriteRequest("如鸢", " 活动 ", ActivityCalendarCategory.ACTIVITY, date, date.plusDays(7))
     private val event = ActivityCalendarEvent(

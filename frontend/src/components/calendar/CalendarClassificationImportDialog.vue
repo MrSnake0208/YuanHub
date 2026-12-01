@@ -5,7 +5,7 @@
         <header class="calendar-import-head"><h2 id="classification-import-title" ref="heading" tabindex="-1">导入更新分类</h2><button type="button" :disabled="busy" @click="close">关闭</button></header>
         <div class="calendar-import-body">
           <p>先通过“导出全部”下载资料，只修改 classification 中的中文一级、二级分类。其他资料仅供参考，不会覆盖；文件中缺少的活动不会删除。</p>
-          <p class="calendar-hint">分类按文件中的 classification_options 选择；待归类记录保留原编码，不按标题推断。保留 classification: null 表示不更新。只读卡池请到招募目录维护。UTF-8 JSON · 最多 10000 条 / 20 MiB。</p>
+          <p class="calendar-hint">分类按文件中的 classification_options 选择；待归类记录保留原编码，不按标题推断。保留 classification: null 表示不更新。卡池和关卡派生项请到相应目录维护。UTF-8 JSON · 最多 10000 条 / 20 MiB。</p>
           <label class="calendar-import-file">选择分类文件<input ref="fileInput" type="file" accept=".json,application/json" :disabled="busy" @change="chooseFile"></label>
           <label class="calendar-import-input">或粘贴导出文件<textarea v-model="text" rows="5" spellcheck="false" :disabled="busy" /></label>
           <p v-if="busy" role="status">{{ operation === 'commit' ? '正在更新分类，请保持窗口打开…' : '正在读取和校验…' }}</p>
@@ -14,7 +14,7 @@
             <div ref="summary" class="calendar-panel" role="status" tabindex="-1">
               <p v-if="finished">已更新 {{ report.updated }} 条分类。</p>
               <p v-else>共 {{ report.total }} 条 · 待更新 {{ report.ready }} · 未变更 {{ report.unchanged }} · 不更新 {{ report.skipped }} · 无效 {{ report.invalid }} · 冲突 {{ report.conflicts }}。</p>
-              <p>另有 {{ report.reference_count }} 条只读卡池参考，不参与更新。</p>
+              <p>另有 {{ report.reference_count }} 条只读来源参考，不参与更新。</p>
               <p v-if="report.invalid || report.conflicts">请修正文件或重新导出；当前整批不能提交。</p>
               <p v-else-if="!report.ready && !finished">无需更新。</p>
             </div>

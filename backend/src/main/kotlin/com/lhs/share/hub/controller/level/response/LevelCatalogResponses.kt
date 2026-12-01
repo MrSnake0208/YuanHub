@@ -1,6 +1,7 @@
 package com.lhs.share.hub.controller.level.response
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import com.lhs.share.hub.repository.entity.level.LevelCalendarSchedule
 import com.lhs.share.hub.repository.entity.level.LevelCatalogEntity
 import com.lhs.share.hub.repository.entity.level.LevelCatalogRevisionEntity
 import com.lhs.share.hub.repository.entity.level.LevelCatalogSnapshot
@@ -61,6 +62,7 @@ data class LevelCatalogAdminResponse(
     val updatedAt: Instant,
     val createdBy: String,
     val updatedBy: String,
+    val calendarSchedules: List<LevelCalendarSchedule> = emptyList(),
 ) {
     companion object {
         fun of(entity: LevelCatalogEntity) = LevelCatalogAdminResponse(
@@ -81,6 +83,7 @@ data class LevelCatalogAdminResponse(
             updatedAt = entity.updatedAt,
             createdBy = entity.createdBy,
             updatedBy = entity.updatedBy,
+            calendarSchedules = entity.calendarSchedules,
         )
     }
 }
@@ -105,6 +108,7 @@ data class LevelCatalogExportEntry(
     val isOpen: Boolean,
     val endTime: Instant?,
     val sortOrder: Int,
+    val calendarSchedules: List<LevelCalendarSchedule> = emptyList(),
 ) {
     companion object {
         fun of(entity: LevelCatalogEntity) = LevelCatalogExportEntry(
@@ -120,6 +124,7 @@ data class LevelCatalogExportEntry(
             isOpen = entity.isOpen,
             endTime = entity.endTime,
             sortOrder = entity.sortOrder,
+            calendarSchedules = entity.calendarSchedules,
         )
     }
 }
@@ -161,6 +166,7 @@ data class LevelCatalogSnapshotResponse(
     val isOpen: Boolean,
     val endTime: Instant?,
     val sortOrder: Int,
+    val calendarSchedules: List<LevelCalendarSchedule> = emptyList(),
 ) {
     companion object {
         fun of(snapshot: LevelCatalogSnapshot) = LevelCatalogSnapshotResponse(
@@ -176,6 +182,7 @@ data class LevelCatalogSnapshotResponse(
             isOpen = snapshot.isOpen,
             endTime = snapshot.endTime,
             sortOrder = snapshot.sortOrder,
+            calendarSchedules = snapshot.calendarSchedules,
         )
     }
 }

@@ -43,7 +43,7 @@ export function normalizeCalendarItem(value) {
   if (!isCalendarDate(value.start_date) || (value.end_date != null && (!isCalendarDate(value.end_date) || value.end_date < value.start_date))) return null
   const paired = /^([01]\d|2[0-3]):[0-5]\d$/.test(value.start_time) && /^([01]\d|2[0-3]):[0-5]\d$/.test(value.end_time)
   return {
-    id: value.id, source_type: value.source_type === 'RECRUITMENT_POOL' ? 'RECRUITMENT_POOL' : 'MANUAL', source_ref: value.source_ref ?? null,
+    id: value.id, source_type: ['RECRUITMENT_POOL', 'LEVEL'].includes(value.source_type) ? value.source_type : 'MANUAL', source_ref: value.source_ref ?? null,
     game: value.game, title: value.title.trim(), category: value.category,
     subtype: typeof value.subtype === 'string' ? value.subtype : null, subtype_detail: typeof value.subtype_detail === 'string' ? value.subtype_detail : null,
     pool_type: value.source_type === 'RECRUITMENT_POOL' && typeof value.pool_type === 'string' ? value.pool_type : null,

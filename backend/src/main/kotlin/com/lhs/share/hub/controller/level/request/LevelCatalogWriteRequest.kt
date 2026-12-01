@@ -3,6 +3,7 @@ package com.lhs.share.hub.controller.level.request
 import com.fasterxml.jackson.annotation.JsonAlias
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.JsonNode
+import com.lhs.share.hub.repository.entity.level.LevelCalendarSchedule
 
 /** Full replacement payload for create/update; revision is only accepted on update. */
 data class LevelCatalogWriteRequest(
@@ -18,6 +19,8 @@ data class LevelCatalogWriteRequest(
     @JsonProperty("end_time") val endTime: JsonNode? = null,
     @JsonProperty("sort_order") val sortOrder: Int? = null,
     @JsonProperty("expected_revision") val expectedRevision: Long? = null,
+    @JsonProperty("calendar_schedules")
+    val calendarSchedules: List<LevelCalendarSchedule?>? = null,
 )
 
 data class LevelCatalogImportEntry(
@@ -35,6 +38,8 @@ data class LevelCatalogImportEntry(
     @JsonProperty("is_open") val isOpen: Boolean? = null,
     @JsonProperty("end_time") val endTime: String? = null,
     @JsonProperty("sort_order") val sortOrder: Int? = null,
+    @JsonProperty("calendar_schedules")
+    val calendarSchedules: List<LevelCalendarSchedule?>? = null,
 )
 
 data class LevelCatalogRevisionRequest(

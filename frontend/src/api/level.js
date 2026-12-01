@@ -143,6 +143,20 @@ export function toLevelPayload(value = {}, { includeId = false, includeExpectedR
     sort_order: numberValue(pick(source, 'sortOrder', 'sort_order'), 0),
     end_time: pick(source, 'endTime', 'end_time') || null
   }
+  const schedules = pick(source, 'calendarSchedules', 'calendar_schedules')
+  if (schedules !== undefined) {
+    payload.calendar_schedules = Array.isArray(schedules) ? schedules.map(schedule => {
+      if (!schedule || typeof schedule !== 'object' || Array.isArray(schedule)) return schedule
+      return {
+        game: schedule.game,
+        start_date: pick(schedule, 'startDate', 'start_date'),
+        start_time: pick(schedule, 'startTime', 'start_time'),
+        end_date: pick(schedule, 'endDate', 'end_date'),
+        end_time: pick(schedule, 'endTime', 'end_time'),
+        subtype: schedule.subtype
+      }
+    }) : schedules
+  }
   if (includeStatus) {
     payload.status = String(pick(source, 'status') || 'ACTIVE').toUpperCase()
   }
@@ -159,7 +173,13 @@ export function toLevelImportDocument(value) {
   const source = Array.isArray(value) ? { levels: value } : value
   const levels = source && typeof source === 'object' ? source.levels : null
   if (!Array.isArray(levels)) throw new TypeError('导入文档必须包含 levels 数组')
-  return { levels: levels.map(function (level) { return toLevelPayload(level, { includeId: true }) }) }
+  return {
+    levels: levels.map(function (level) {
+      const payload = toLevelPayload(level, { includeId: true })
+      if (level && !Object.hasOwn(level, 'endTime') && !Object.hasOwn(level, 'end_time')) delete payload.end_time
+      return payload
+    })
+  }
 }
 
 function queryString(params = {}) {

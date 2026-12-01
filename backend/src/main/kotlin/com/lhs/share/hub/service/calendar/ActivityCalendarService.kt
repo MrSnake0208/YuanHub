@@ -11,7 +11,13 @@ import com.lhs.share.hub.repository.RecruitmentCatalogRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
 import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubtype
+import com.lhs.share.hub.repository.entity.level.LevelCalendarSchedule
+import com.lhs.share.hub.repository.entity.level.LevelCatalogEntity
+import com.lhs.share.hub.repository.entity.level.LevelStatus
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.hub.service.account.SubAccountService
+import com.lhs.share.hub.service.level.LevelCatalogService.Companion.CALENDAR_GAMES
+import com.lhs.share.hub.service.level.LevelCatalogService.Companion.CALENDAR_SUBTYPES
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -19,13 +25,19 @@ import java.net.URI
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
+
+internal const val LEVEL_EVENT_PREFIX = "level:"
+internal const val LEVEL_EVENT_READ_ONLY = "关卡派生项只读，请在关卡管理修改"
+private val WHITE_PIGEON_MONTH_PATTERN = Regex("([0-9]{4})年(0?[1-9]|1[0-2])月")
 
 @Service
 class ActivityCalendarService(
     private val repository: ActivityCalendarRepository,
     private val recruitment: RecruitmentCatalogRepository,
+    private val levels: LevelCatalogRepository,
 ) {
     fun publicItems(game: String?, from: LocalDate?, to: LocalDate?, category: List<String>?): ActivityCalendarResponse =
         ActivityCalendarResponse(entries(game, from, to, category, true).map { it.item })
@@ -63,7 +75,8 @@ class ActivityCalendarService(
         val manual = if (ids == null) {
             repository.list(game, from, to, categories, enabled)
         } else {
-            repository.findAll(ids.filterNot { it.startsWith("recruitment:") }).filter { it.enabled && it.game == game }
+            repository.findAll(ids.filterNot { it.startsWith("recruitment:") || it.startsWith(LEVEL_EVENT_PREFIX) })
+                .filter { it.enabled && it.game == game }
         }.map(::adminItem)
         val pools = if (enabled != false && (categories.isEmpty() || ActivityCalendarCategory.RECRUITMENT in categories)) {
             val poolIds = ids?.filter { it.startsWith("recruitment:") }?.map { it.removePrefix("recruitment:") }
@@ -94,10 +107,77 @@ class ActivityCalendarService(
         } else {
             emptyList()
         }
-        return (manual + pools).sortedWith(
+        val levelEvents = if (enabled != false && (categories.isEmpty() || ActivityCalendarCategory.ACTIVITY in categories)) {
+            levelItems(game, from, to, ids)
+        } else {
+            emptyList()
+        }
+        return (manual + pools + levelEvents).sortedWith(
             compareBy<ActivityCalendarAdminItem> { it.item.startDate }.thenBy { it.item.startTime }.thenBy { it.item.id },
         )
     }
+
+    private fun levelItems(game: String?, from: LocalDate?, to: LocalDate?, ids: Set<String>?): List<ActivityCalendarAdminItem> {
+        val rows = if (ids == null) {
+            levels.findAllByStatusAndCatOneIn(LevelStatus.ACTIVE, CALENDAR_SUBTYPES.keys)
+        } else {
+            val prefix = "$LEVEL_EVENT_PREFIX$game:"
+            val keys = ids.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
+            if (keys.isEmpty()) return emptyList()
+            levels.findAllByStatusAndCatOneInAndLevelKeyIn(LevelStatus.ACTIVE, CALENDAR_SUBTYPES.keys, keys)
+        }
+        val candidates = rows.flatMap { level ->
+            val defaultSubtype = CALENDAR_SUBTYPES.getValue(level.catOne)
+            level.calendarSchedules.ifEmpty { whitePigeonSchedules(level) }.mapNotNull { schedule ->
+                val id = "$LEVEL_EVENT_PREFIX${schedule.game}:${level.levelKey}"
+                if ((ids != null && id !in ids) || (game != null && schedule.game != game)) return@mapNotNull null
+                val start = LocalDate.parse(schedule.startDate)
+                val end = LocalDate.parse(schedule.endDate)
+                if ((from != null && end < from) || (to != null && start > to)) return@mapNotNull null
+                ActivityCalendarAdminItem(
+                    item = ActivityCalendarItem(
+                        id, ActivityCalendarSourceType.LEVEL, level.levelKey, schedule.game, level.name,
+                        ActivityCalendarCategory.ACTIVITY, start, end, schedule.startTime, schedule.endTime,
+                        subtype = schedule.subtype?.let { ActivityCalendarSubtype.valueOf(it) } ?: defaultSubtype,
+                    ),
+                    readOnly = true, enabled = true, version = null, sourceNote = null,
+                    createdBy = null, createdAt = null, updatedBy = level.updatedBy, updatedAt = level.updatedAt,
+                )
+            }
+        }
+        if (candidates.isEmpty()) return emptyList()
+
+        // Compare against the full candidate dates so range and subscription reads suppress the same duplicates.
+        val manual = repository.list(
+            game,
+            candidates.minOf { it.item.startDate },
+            candidates.maxOf { it.item.endDate ?: it.item.startDate },
+            emptySet(),
+            null,
+        ).groupBy { it.game to normalizedTitle(it.title) }
+        return candidates.filterNot { candidate ->
+            val item = candidate.item
+            manual[item.game to normalizedTitle(item.title)].orEmpty().any { event ->
+                event.startDate <= (item.endDate ?: item.startDate) && (event.endDate == null || event.endDate >= item.startDate)
+            }
+        }
+    }
+
+    private fun whitePigeonSchedules(level: LevelCatalogEntity): List<LevelCalendarSchedule> {
+        if (level.catOne != "白鹄") return emptyList()
+        val match = WHITE_PIGEON_MONTH_PATTERN.matchEntire(level.name.trim()) ?: return emptyList()
+        val year = match.groupValues[1].toInt()
+        if (year == 0) return emptyList()
+        val month = YearMonth.of(year, match.groupValues[2].toInt())
+        val start = month.atDay(1).toString()
+        val end = month.plusMonths(1).atDay(1).toString()
+        if (!CALENDAR_DATE_PATTERN.matches(end)) return emptyList()
+        return CALENDAR_GAMES.filter { level.game == "通用" || level.game == it }.map { game ->
+            LevelCalendarSchedule(game, start, "05:00", end, "04:59")
+        }
+    }
+
+    private fun normalizedTitle(title: String): String = title.filterNot { it.isWhitespace() || it == '·' }
 
     fun create(actor: String, request: ActivityCalendarWriteRequest): ActivityCalendarAdminItem {
         if (request.expectedVersion != null) throw calendarInvalid("新建活动不接受expected_version")
@@ -105,6 +185,7 @@ class ActivityCalendarService(
     }
 
     fun update(actor: String, id: String, request: ActivityCalendarWriteRequest): ActivityCalendarAdminItem {
+        if (id.startsWith(LEVEL_EVENT_PREFIX)) throw calendarInvalid(LEVEL_EVENT_READ_ONLY)
         if (id.startsWith("recruitment:")) throw calendarInvalid("招募派生项只读，请在招募卡池管理修改")
         val expected = request.expectedVersion ?: throw calendarInvalid("更新必须提供expected_version")
         if (expected < 0 || expected == Long.MAX_VALUE) throw calendarInvalid("expected_version不正确")
@@ -140,17 +221,7 @@ class ActivityCalendarService(
         if (request.subtypeDetail != null && request.subtype != ActivityCalendarSubtype.FURNITURE) {
             throw calendarInvalid("神秘洞窟必须属于活动下的家具", "subtype_detail")
         }
-        if (request.endDate != null && request.endDate < request.startDate) throw calendarInvalid("结束日期不能早于开始日期", "end_date")
-        if (request.endDate == null && request.endTime != null) throw calendarInvalid("未填写结束日期时不能填写结束时间", "end_time")
-        if (request.endDate != null && (request.startTime == null) != (request.endTime == null)) {
-            throw calendarInvalid("开始和结束时间须成对填写", if (request.startTime == null) "start_time" else "end_time")
-        }
-        for ((field, time) in listOf("start_time" to request.startTime, "end_time" to request.endTime)) {
-            if (time != null && !Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]").matches(time)) throw calendarInvalid("时间须为HH:mm", field)
-        }
-        if (request.startDate == request.endDate && request.startTime != null && request.endTime!! < request.startTime) {
-            throw calendarInvalid("结束时间不能早于开始时间", "end_time")
-        }
+        validateCalendarRange(request.startDate, request.endDate, request.startTime, request.endTime)
         try {
             ZoneId.of(request.timeZone)
         } catch (_: DateTimeException) {

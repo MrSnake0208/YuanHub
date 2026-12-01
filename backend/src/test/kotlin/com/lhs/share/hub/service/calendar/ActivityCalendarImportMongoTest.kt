@@ -6,6 +6,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.repository.ActivityCalendarRepository
 import com.lhs.share.hub.repository.RecruitmentCatalogRepository
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
+import io.mockk.mockk
 import com.lhs.share.testinfra.TestMongo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -25,7 +27,11 @@ class ActivityCalendarImportMongoTest {
     private val client = TestMongo.client()
     private val template = MongoTemplate(SimpleMongoClientDatabaseFactory(client, database))
     private val repository = ActivityCalendarRepository(template)
-    private val calendar = ActivityCalendarService(repository, RecruitmentCatalogRepository(template))
+    private val calendar = ActivityCalendarService(
+        repository,
+        RecruitmentCatalogRepository(template),
+        mockk<LevelCatalogRepository>(relaxed = true),
+    )
     private val mapper = jacksonObjectMapper().registerModule(
         JavaTimeModule(),
     ).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)

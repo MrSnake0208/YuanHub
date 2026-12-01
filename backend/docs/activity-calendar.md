@@ -1,6 +1,6 @@
 # 活动日历与用户建议 API
 
-提供手工目录、招募卡池聚合、管理员 JSON 批量导入，以及独立的用户建议和维护成员审核；不提供物理删除。
+提供手工目录、招募卡池及关卡聚合、管理员 JSON 批量导入，以及独立的用户建议和维护成员审核；不提供物理删除。
 
 ## 招募 UP 名称（2026-10-12）
 
@@ -20,7 +20,7 @@
 | 活动 / 地宫/鸢会 | ACTIVITY / UNDERGROUND |
 | 活动 / 签到/查岗 | ACTIVITY / SIGN_IN |
 | 常驻 / 当季星图 | ACTIVITY / SEASONAL_STAR_CHART |
-| 常驻 / 白鸽 | ACTIVITY / WHITE_PIGEON |
+| 常驻 / 白鹄 | ACTIVITY / WHITE_PIGEON |
 | 常驻 / 密探特训 | ACTIVITY / AGENT_TRAINING |
 | 常驻 / 历练/洞窟 | ACTIVITY / TRIAL_CAVE |
 | 其他 / 其他 | OTHER / OTHER |
@@ -31,7 +31,7 @@
 
 单条 PUT 的可选字段仍为完整替换，省略/null 清除。表单编辑其他字段保留历史分类，主动重新分类才使用新目标并清空旧细目。建议/采纳/新增型 JSON 共用严格解码和业务校验。未知代码、数值枚举和跨类别组合返回422；subtype_detail 仅兼容旧 FURNITURE 下的 MYSTERIOUS_CAVE，pool_type 不接受手工写入。类别改变不新建ID、不合并记录、不改日期或订阅，没有数据库迁移、索引或定时任务。
 
-分类交换文件仍为 schema_version=1：classification_options 返回活动3项、常驻4项、卡池4项、其他1项。每个新中文手工目标有唯一编码；历练/洞窟写入 ACTIVITY/TRIAL_CAVE。明确映射的旧记录导出新版标签，未确认记录导出 classification:null 并保留 original 原始资料。旧版大型/周年、地宫、签到/楼主查岗、家具·历练/神秘洞窟标签可读取并转换为新版。旧初见日/转盘、维护、商店、星池只允许在原记录上作为 UNCHANGED 保留，不能用来给其他记录赋新分类；行级错误提示重新选择新版目标。
+分类交换文件仍为 schema_version=1：classification_options 返回活动3项、常驻4项、卡池4项、其他1项。每个新中文手工目标有唯一编码；历练/洞窟写入 ACTIVITY/TRIAL_CAVE。明确映射的旧记录导出新版标签，未确认记录导出 classification:null 并保留 original 原始资料。旧版大型/周年、地宫、签到/楼主查岗、家具·历练/神秘洞窟标签可读取并转换为新版。旧「常驻 / 白鸽」导入时视为「常驻 / 白鹄」。旧初见日/转盘、维护、商店、星池只允许在原记录上作为 UNCHANGED 保留，不能用来给其他记录赋新分类；行级错误提示重新选择新版目标。
 
 classification:null 为 SKIPPED；相同展示分类为 UNCHANGED，不规范化旧编码，整份未改文件往返零写入。只想统一旧历练/洞窟内部编码时，使用现有编辑器主动重选后保存。新指定的不同展示分类按唯一目标更新，版本、预览令牌、事务和分类专用更新边界均不变。
 
@@ -90,7 +90,7 @@ classification:null 为 SKIPPED；相同展示分类为 UNCHANGED，不规范化
 | `description/source_note` | 可选或 null，各 ≤1000 字；与现有服务器单条创建一致保留文本，`source_note` 仅管理端可见 |
 | `source_url` | 可选或 null；trim 后空值归为 null；非空须 http(s)、有域名且 ≤2048 字，与单条创建共用校验 |
 
-拒绝 `id/version/expected_version/source_type/source_ref` 等服务器字段；`RECRUITMENT` 派生项始终只读，不参与导入目标或覆盖。
+拒绝 `id/version/expected_version/source_type/source_ref` 等服务器字段。招募和关卡派生项始终只读，不参与导入目标或覆盖。
 
 自然键由游戏、类别、trim 后标题、起止日期、成对精确时间及时区组成。同名不同游戏/期次可共存。已有手工记录（含停用、历史随机 ID）同键则跳过；说明、链接、内部备注或启用值不同，在预览中逐字段提示并保留原内容。文件内完全重复跳过；同键不同内容为冲突，须修正整批再提交。
 
@@ -139,13 +139,21 @@ classification:null 为 SKIPPED；相同展示分类为 UNCHANGED，不规范化
 
 日期使用 LocalDate，Mongo 存 ISO 字符串；未提供时间时不补造具体时刻。
 
+### 关卡派生
+
+公开日历、今日活动和 OpenAPI 读取时从有效（`ACTIVE`）关卡生成活动，使用 `id=level:<game>:<levelKey>`、`source_type=LEVEL`、`source_ref=<levelKey>`、`category=ACTIVITY`，标题取关卡名称，时区为 `Asia/Shanghai`。归档后该来源不可用；已存在的订阅、完成状态和备忘仍按原 ID 保留。
+
+活动默认 `LARGE_EVENT`，可设为 `SIGN_IN`；地宫为 `UNDERGROUND`，洞窟和家具为 `TRIAL_CAVE`，白鹄为 `WHITE_PIGEON`。关卡按已填的游戏时间派生；白鹄整条关卡未配置时间且名称可解析为年月时，覆盖当月 1 日 05:00 至次月 1 日 04:59，适用于关卡所属游戏，通用关卡覆盖两款游戏。
+
+同一游戏已有同名手工活动且日期闭区间重叠时抑制派生。比较标题时忽略空白和「·」，包含停用手工项，手工活动缺结束日期视为持续。去重在读取时计算，历史手工活动无需迁移或关联。
+
 ## 管理
 
 以下全部要求登录且拥有 `activity_calendar:write`：
 
-- `GET /v1/admin/activity-calendar`：公共筛选外支持 `enabled` 和标题 `search`；不传 enabled 时包含停用手工项。条目为 `{item, read_only, enabled, version, source_note, created_by, created_at, updated_by, updated_at}`。招募派生项只读，version 为 null，创建审计为空；仅启用且日期有效的卡池参与派生。
+- `GET /v1/admin/activity-calendar`：公共筛选外支持 `enabled` 和标题 `search`；不传 enabled 时包含停用手工项。条目为 `{item, read_only, enabled, version, source_note, created_by, created_at, updated_by, updated_at}`。招募和关卡派生项只读，version 为 null，创建审计为空。
 - `POST /v1/admin/activity-calendar`：创建手工项，返回 `data` 管理条目；不接受 expected_version。初始版本为 0。
-- `PUT /v1/admin/activity-calendar/{id}`：完整替换可编辑字段，必须携带刚读取的 expected_version；返回最新管理条目。停用通过 enabled=false，保留创建信息与文档。招募派生 ID 不允许写入，应在招募目录维护。
+- `PUT /v1/admin/activity-calendar/{id}`：完整替换可编辑字段，必须携带刚读取的 expected_version；返回最新管理条目。手工项通过 enabled=false 停用并保留创建信息。招募及关卡派生 ID 返回 422，分别在对应目录维护。
 
 写入示例：
 
@@ -362,7 +370,7 @@ Mongo 用例只使用 TestMongo 在本机副本集上创建的随机测试库；
 
 ## 全量导出与按 ID 更新分类（2026-10-18）
 
-活动目录提供“导出全部”和“导入更新分类”；原“批量导入”仍只新增活动。导出不受页面筛选、游戏或日期范围限制，包含全部手工活动（历史、停用也包含）及当前可派生的只读卡池参考。它是分类整理文件，不替代数据库备份，不包含用户个人事项或订阅资料。
+活动目录提供“导出全部”和“导入更新分类”；原“批量导入”仍只新增活动。导出不受页面筛选、游戏或日期范围限制，包含全部手工活动（历史、停用也包含）及当前可派生的只读卡池和关卡参考。它是分类整理文件，不替代数据库备份，不包含用户个人事项或订阅资料。
 
 三个管理接口复用现有 JWT + `activity_calendar:write` 权限，不新增内测资格门槛；公开/个人日历的内测限制保持原义：
 
@@ -378,7 +386,7 @@ Mongo 用例只使用 TestMongo 在本机副本集上创建的随机测试库；
 {"level1":"常驻","level2":"历练/洞窟"}
 ```
 
-使用导出文件中的真实ID和版本；历史缺version按0导出。`classification: null` 表示不更新，省略整个活动行也不删除。`original`、`classification_options`、`reference_items` 均是参考，不参与写入，也不能扩展服务端允许的分类。卡池不允许移入手工items或在此修改，请到招募目录维护。空目录示例为 `public/examples/activity-calendar-classification-v1.json`（前端仓）。
+使用导出文件中的真实ID和版本；历史缺version按0导出。`classification: null` 表示不更新，省略整个活动行也不删除。`original`、`classification_options`、`reference_items` 均是参考，不参与写入，也不能扩展服务端允许的分类。卡池和关卡派生项放在 `reference_items`，请到对应目录维护。空目录示例为 `public/examples/activity-calendar-classification-v1.json`（前端仓）。
 
 预览报告包含 `total/ready/unchanged/skipped/invalid/conflicts/reference_count/rows/preview_token/updated`。行状态为 READY、UNCHANGED、SKIPPED、INVALID、CONFLICT，成功后 READY 变为 UPDATED。无效/重复/不存在/只读ID、非法分类或版本冲突阻止整批提交。只有实际分类变更才检查期望版本和写入；未修改导出文件重传应为零更新，旧编码不会被隐式规范化。
 

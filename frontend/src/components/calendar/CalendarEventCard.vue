@@ -16,7 +16,7 @@
     <p v-if="item.description" class="calendar-description">{{ item.description }}</p>
     <p v-if="display.association" class="calendar-hint calendar-association">{{ display.association }}</p>
     <div class="calendar-event-foot">
-      <span class="calendar-hint">{{ privateItem ? '仅自己可见' : item.source_type === 'RECRUITMENT_POOL' ? '来自招募卡池' : '手工整理' }}</span>
+      <span class="calendar-hint">{{ privateItem ? '仅自己可见' : sourceLabel }}</span>
       <a v-if="item.source_url" :href="item.source_url" target="_blank" rel="noopener noreferrer">查看来源 <ExternalLink :size="15" aria-hidden="true" /></a>
     </div>
     <div v-if="privateItem && privateContext" class="calendar-private-actions">
@@ -39,6 +39,11 @@ const props = defineProps({ item: { type: Object, required: true }, today: { typ
 const context = inject(CALENDAR_SUBSCRIPTIONS, null)
 const privateContext = inject(CALENDAR_PRIVATE_ITEMS, null)
 const privateItem = computed(() => isPrivateCalendarItem(props.item))
+const sourceLabel = computed(() => {
+  if (props.item.source_type === 'LEVEL') return '来自关卡'
+  if (props.item.source_type === 'RECRUITMENT_POOL') return '来自招募卡池'
+  return '手工整理'
+})
 const display = computed(() => calendarDisplay(props.item))
 const statuses = computed(() => calendarStatuses(props.item, props.today, context?.now.value))
 const deadline = computed(() => calendarDeadline(props.item, props.today, context?.now.value))

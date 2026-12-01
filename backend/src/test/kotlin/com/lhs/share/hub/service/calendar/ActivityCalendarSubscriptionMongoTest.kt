@@ -14,6 +14,7 @@ import com.lhs.share.hub.repository.entity.ActivityCalendarEvent
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubscription
 import com.lhs.share.hub.repository.entity.CalendarChecklistEntry
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.repository.level.LevelCatalogRepository
 import com.lhs.share.hub.service.account.SubAccountService
 import com.lhs.share.openapi.OpenApiTokenService
 import com.lhs.share.testinfra.TestMongo
@@ -57,7 +58,11 @@ class ActivityCalendarSubscriptionMongoTest {
     private val transaction = TransactionTemplate(MongoTransactionManager(factory))
     private val repository = ActivityCalendarSubscriptionRepository(mongo)
     private val events = ActivityCalendarRepository(mongo)
-    private val calendar = ActivityCalendarService(events, RecruitmentCatalogRepository(mongo))
+    private val calendar = ActivityCalendarService(
+        events,
+        RecruitmentCatalogRepository(mongo),
+        mockk<LevelCatalogRepository>(relaxed = true),
+    )
     private val accounts = mockk<SubAccountRepository>()
     private val accountWrites = SubAccountRepositoryImpl(mongo)
     private val tokens = mockk<OpenApiTokenService>(relaxed = true)

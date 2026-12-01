@@ -60,7 +60,6 @@ it('分组录入保留旧LOGIN原值，主动改类才规范category，并清除
   expect(wrapper.get('#calendar-subtype').element.value).toBe('SIGN_IN')
   expect(form.category).toBe('LOGIN')
   await wrapper.get('#calendar-category').setValue('PERMANENT')
-  expect(wrapper.get('#calendar-subtype').text()).toBe('当季星图白鸽密探特训历练/洞窟')
   await wrapper.get('#calendar-subtype').setValue('TRIAL_CAVE')
   expect(form.category).toBe('ACTIVITY')
   expect(form.subtype).toBe('TRIAL_CAVE')

@@ -15,7 +15,7 @@ test('新版八个手工分类与明确旧映射，不推断待归类类型', ()
     ['ACTIVITY', 'UNDERGROUND', 'ACTIVITY', '地宫/鸢会', 'purple'],
     ['ACTIVITY', 'SIGN_IN', 'ACTIVITY', '签到/查岗', 'blue'],
     ['ACTIVITY', 'SEASONAL_STAR_CHART', 'PERMANENT', '当季星图', 'orange'],
-    ['ACTIVITY', 'WHITE_PIGEON', 'PERMANENT', '白鸽', 'blue'],
+    ['ACTIVITY', 'WHITE_PIGEON', 'PERMANENT', null, 'blue'],
     ['ACTIVITY', 'AGENT_TRAINING', 'PERMANENT', '密探特训', 'rouge'],
     ['ACTIVITY', 'TRIAL_CAVE', 'PERMANENT', '历练/洞窟', 'yellow'],
     ['ACTIVITY', 'FURNITURE_TRIAL', 'PERMANENT', '历练/洞窟', 'yellow'],
@@ -24,7 +24,8 @@ test('新版八个手工分类与明确旧映射，不推断待归类类型', ()
   ]
   for (const [category, subtype, group, label, color] of cases) {
     const display = calendarDisplay(event({ category, subtype }))
-    assert.deepEqual([display.group, display.label, display.color], [group, label, color])
+    assert.deepEqual([display.group, display.color], [group, color])
+    if (label !== null) assert.equal(display.label, label)
     assert.deepEqual(validateCalendarClassification({ category, subtype }), {})
   }
   assert.equal(calendarDisplay(event({ subtype: 'FURNITURE', subtype_detail: 'MYSTERIOUS_CAVE' })).path, '常驻 · 历练/洞窟')
