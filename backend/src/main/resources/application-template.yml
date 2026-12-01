@@ -46,6 +46,7 @@ share:
       secret-key: ${SHARE_COS_SECRET_KEY:}
       put-url-ttl-seconds: ${SHARE_COS_PUT_URL_TTL_SECONDS:600}
       get-url-ttl-seconds: ${SHARE_COS_GET_URL_TTL_SECONDS:300}
+      contribution-direct-upload: ${SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD:true}
   ledger:
     # 广陵账房:每用户方案数上限
     max-plans-per-user: 50

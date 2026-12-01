@@ -135,6 +135,7 @@ share:
       secret-key: ${SHARE_COS_SECRET_KEY:}
       put-url-ttl-seconds: ${SHARE_COS_PUT_URL_TTL_SECONDS:600}
       get-url-ttl-seconds: ${SHARE_COS_GET_URL_TTL_SECONDS:300}
+      contribution-direct-upload: ${SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD:true}
   mails:
     # 邮件服务器 SMTP 配置(可配置多个,发送时轮询)
     # - host: smtp.qq.com

@@ -66,8 +66,12 @@ data class MediaAsset(
     val diagnosticExpiresAt: Instant? = null,
     /** null 兼容历史本地文件;"cos" 表示私有 COS 对象。 */
     val storageBackend: String? = null,
-    /** 诊断图片状态;旧数据默认已就绪。 */
+    /** 直传资产状态，旧数据默认已就绪。 */
     val status: String = "ready",
+    val contributionRequestKey: String? = null,
+    val contributionKind: String? = null,
+    @Indexed
+    val contributionExpiresAt: Instant? = null,
 ) : Serializable
 
 enum class MediaKind {

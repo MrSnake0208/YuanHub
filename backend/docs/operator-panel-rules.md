@@ -120,15 +120,19 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 ## 面板共建 API
 
-站内路径前缀为 `/v1/operator/panel-contribution`。所有接口沿用密探名册的 JWT 和 Beta 准入，返回 `Cache-Control: no-store`。JSON 沿用 `ApiResult` 和 snake_case 字段，错误检查 `status_code`。截图接口成功时返回图片流。
+站内路径前缀为 `/v1/operator/panel-contribution`。所有接口沿用密探名册的 JWT 和 Beta 准入，返回 `Cache-Control: no-store`。JSON 沿用 `ApiResult` 和 snake_case 字段，错误检查 `status_code`。
 
 | 方法与后缀 | 额外权限 | 用途 |
 | --- | --- | --- |
 | `GET /window` | — | 读取 `starts_at`、`ends_at`、`server_now`。未配置时起止时间为 null |
-| `GET` | — | `window`、`can_manage`、`revision`、默认 `game`、按配置排序的 `operators` |
+| `GET` | — | `window`、`can_manage`、`revision`、默认 `game`、按配置排序的 `operators`，以及 `upload_mode`（`cos` 或 `server`） |
 | `GET /submissions?page=0` | 本人 | 读取自己的投稿，按提交时间倒序。每页 20 条，返回 `items` 与 `has_more` |
-| `POST /submissions` | 开放窗口 | multipart 提交，按登录用户限频 5 次/60 秒 |
-| `GET /submissions/{id}/images/{index}` | 投稿本人或 `OPERATOR_PANEL_USE` | 按投稿 ID 和从 0 开始的下标读取一张截图，越权与缺失均返回 404 业务码 |
+| `POST /submissions` | 开放窗口 | `server` 模式 multipart 提交，按登录用户限频 5 次/60 秒 |
+| `POST /submissions/uploads` | 开放窗口 | `cos` 模式登记待上传截图并签发 PUT URL，按登录用户限频 5 次/60 秒 |
+| `POST /submissions/direct` | 开放窗口 | `cos` 模式提交 JSON 和已上传资产，按登录用户限频 5 次/60 秒 |
+| `POST /submissions/{id}/withdraw` | 本人 | 撤回待核对投稿，返回含 `withdrawn_at` 的回执。窗口结束后仍可撤回，按用户和投稿限频 5 次/60 秒。越权与缺失返回业务码 404，状态冲突返回 409 |
+| `GET /submissions/{id}/images/{index}` | 投稿本人或 `OPERATOR_PANEL_USE` | 返回本地截图流，COS 截图返回 307 临时跳转。下标从 0 开始，越权与缺失均返回 404 业务码 |
+| `GET /submissions/{id}/images/{index}/url` | 投稿本人或 `OPERATOR_PANEL_USE` | COS 截图返回 `{url, expires_at}`，本地截图的 URL 为空，越权与缺失均返回 404 业务码 |
 | `GET /admin/reviews?page=0` | `OPERATOR_PANEL_USE` | 分页读取待核对投稿、拍摄记录、可核对项及参考值 |
 | `POST /reviews/{id}/reference` | `OPERATOR_PANEL_USE` | 用请求体中的养成重新计算参考值 |
 | `PUT /admin/reviews/{id}` | `OPERATOR_PANEL_USE` | 核对待处理投稿，返回回执 |
@@ -148,9 +152,9 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 `operators[]` 包含 `entry`、`name`、`avatar`、`rarity`、`prof`、`created_at`、`progress`、`reusable_images` 和 `latest_submissions`。进度以目标 ID 索引，只包含已确认项，每项只给 `source`（`staff`、`player`、`mine`）和时间 `at`。`mine` 按当前 JWT 用户计算。
 
-`reusable_images` 中每类来源取本人、同一游戏、同一密探下最近含该类图片的投稿，按 `created_at`、`id` 降序查找。每项为 `{ kind, submission_id, index }`。`latest_submissions` 在相同范围内按本人的完整投稿历史为每个 `target_id` 取最新一份，只返回 `{ target_id, status, suggested_ids }`，同样按投稿时间和 ID 降序排列。客户端从中读取目标格子的投稿状态，以已确认进度优先。
+`reusable_images` 中每类来源取本人、同一游戏、同一密探下最近含该类图片的未撤回投稿，按 `created_at`、`id` 降序查找。每项为 `{ kind, submission_id, index }`。`latest_submissions` 在相同范围内为每个 `target_id` 取最新一份，只返回 `{ target_id, status, suggested_ids }`，同样按投稿时间和 ID 降序排列。客户端从中读取目标格子的投稿状态，以已确认进度优先。
 
-`my_submissions` 提供本人投稿总数 `total`、待核对数 `pending` 和最近一份仍需补拍的回执 `latest_reshoot`。这份回执的目标须仍在名单内且尚未确认，本人随后也没有覆盖该目标的投稿（含 `suggested_ids`）。没有符合条件的回执时为 null 或省略。投稿分页独立用于浏览历史，原回执可以继续查看。
+`my_submissions` 提供本人投稿总数 `total`、待核对数 `pending` 和最近一份仍需补拍的回执 `latest_reshoot`。这份回执的目标须仍在名单内且尚未确认，本人随后也没有覆盖该目标的未撤回投稿（含 `suggested_ids`）。没有符合条件的回执时为 null 或省略。投稿分页和总数保留撤回记录，原回执和截图可以继续查看。
 
 `PUT /admin/progress` 接收 `game`、`operator_id`、`target_ids`、`organized`。设为 true 只补未确认项，设为 false 只撤回站务整理。采用、回执和新增确认在同一 Hub Mongo 事务中提交。并发或配置版本冲突由 409 提示刷新。
 
@@ -158,19 +162,33 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 `POST /submissions` 的 `submission` part 是 `application/json`，包含 `request_id`（UUID）、`operator_id`、`game`、`target_id`、`image_kinds` 和 `cultivation`。页面提示拍图前主辅星全空，并从玩家当前游戏账号记录带上养成快照。无记录时传 `{}`。`cultivation` 支持 `level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`、`oddity_attack`（攻击蝶）和 `oddity_hp`（生命蝶），各字段未知时可省略或给 null。两个蝶值均为非负整数，上限为 `2147483647`。化极 stage 为 `(星级 - 1) × 6 + 节点数 + 1`。
 
-`image_kinds` 和重复的 `images` parts 按相同下标一一对应，仅描述本次上传的文件。可选的 `reused_images` 为 `{ kind, submission_id, index }` 对象数组，四类均可沿用，每类最多 1 张。来源须为本人在同一 `game`、同一 `operator_id` 下的投稿。`index` 从 0 开始，必须在范围内且类别与 `kind` 一致。来源的旧 `panel` 或未保存类别的图片按 `level` 校验。
+`image_kinds` 和重复的 `images` parts 按相同下标一一对应，仅描述本次上传的文件。可选的 `reused_images` 为 `{ kind, submission_id, index }` 对象数组，四类均可沿用，每类最多 1 张。来源须为本人在同一 `game`、同一 `operator_id` 下的未撤回投稿。`index` 从 0 开始，必须在范围内且类别与 `kind` 一致。来源的旧 `panel` 或未保存类别的图片按 `level` 校验。
 
 合并后需有 `level`（等级）、`xiuwei`（修为）、`star`（星级）、`oddity`（漆园蝶）各 1 张，共 4 张，且 `images` 至少有 1 张。类别、数量、沿用来源或养成校验失败时，`ApiResult` 返回 `status_code: 400` 和中文 `message`。新传图片支持 JPG、PNG、WebP，浏览器将单张优化至 3 MiB 以内，服务端单张上限为 8 MiB，由媒体存储复核文件头。重试同一批次时复用同一用户下的 `request_id`，比较条件包括按顺序排列的 `image_kinds` 和 `reused_images`。客户端在增删或替换草稿图片后生成新的 `request_id`。窗口关闭后接受已成功请求的重放。
 
+`cos` 模式先向 `POST /submissions/uploads` 发送 `{request_id, game, operator_id, target_id, files:[{kind, mime, size}]}`。新截图 1～4 张、类别各异，单张至少 1 字节、最多 8 MiB，MIME 须为 `image/jpeg`、`image/png` 或 `image/webp`。返回与 `files` 同序的 `[{asset_id, kind, put_url, headers}]`。PUT 签入 `Content-Type`、`Content-Length` 和 `x-cos-forbid-overwrite: true`。浏览器发送原始 Blob，以 Blob 大小自动生成 `Content-Length`。
+
+所有 PUT 成功后调用 `POST /submissions/direct`，提交相同投稿字段，使用 `uploaded_assets:[{asset_id, kind}]` 代替 multipart 图片。`image_kinds` 可省略，若传入须与 `uploaded_assets` 的顺序及类别一致。后端复核资产所属用户、请求编号、游戏、密探、目标、类别、状态和有效期，再通过 HEAD 和最多 16 字节的 Range GET 校验文件大小及魔数。有效资产转为 `ready` 与投稿写入同一事务。文件校验失败返回 `status_code: 400`，标记 `invalid` 并尝试删除对象。每小时清理 `contributions/images/` 下超过 PUT 有效期加 120 秒的 `pending` 或 `invalid` 资产，覆盖无效对象删除失败和原签名尚有效时再次上传的情况。
+
+COS 看图 URL 使用资产的实际 MIME，默认有效 300 秒。本地和 COS 截图均可沿用。撤回保留历史截图及已有引用。
+
 `target_id` 已从名单移除时返回 `status_code: 409`，提示刷新。`suggested_ids` 由所选目标的 `coveredBy` 生成，并按征集条目过滤。站务核对时可逐项选出同批截图实际对应的其他目标。
 
-回执包含 `id`、`game`、`operator_id`、`operator_name`、`target_id`、`image_count`、`image_kinds`、`image_reused`、`created_at`、`status`、`suggested_ids`、`adopted_ids`、`repeated_ids`、`staff_repeated_ids`、`reason`、`problem`、`reviewed_at`。状态为 `pending`、`reshoot`、`accepted`、`duplicate`。图片按 `reused_images` 顺序在前、`images` 顺序在后。`image_reused` 是与 `image_kinds` 和读图下标对齐的布尔数组。旧投稿中的 `panel` 与未标类别的图片按 `level` 返回，张数、顺序和下标保留。缺少沿用记录时各项均为 `false`。
+回执包含 `id`、`game`、`operator_id`、`operator_name`、`target_id`、`image_count`、`image_kinds`、`image_reused`、`created_at`、`status`、`suggested_ids`、`adopted_ids`、`repeated_ids`、`staff_repeated_ids`、`reason`、`problem`、`reviewed_at`、`withdrawn_at`。状态为 `pending`、`reshoot`、`accepted`、`duplicate`、`withdrawn`。`withdrawn_at` 只在撤回时记录。图片按 `reused_images` 顺序在前、`images` 顺序在后。`image_reused` 是与 `image_kinds` 和读图下标对齐的布尔数组。旧投稿中的 `panel` 与未标类别的图片按 `level` 返回，张数、顺序和下标保留。缺少沿用记录时各项均为 `false`。
 
 核对队列每项包含 `receipt`、`submitter_name`、`cultivation`、`target_ids`、`confirmed_ids` 和 `reference`。参考值由面板预览使用的服务端计算器和已启用规则生成，按无星石与投稿记录中的攻击蝶、生命蝶计算。每个缺失的蝶值按 0 计算，审核摘要显示「蝶未填」。参考值只向站务返回生命、攻击或 null。
 
 `POST /reviews/{id}/reference` 直接接收 `cultivation` 对象，用投稿对应的游戏、密探和本次填写的养成计算，成功时 `data` 包含 `hp` 和 `attack`，无可用参考时省略 `data`。该接口只读，养成校验沿用投稿规则，投稿不存在时返回业务码 404。
 
 核对提交含 `decision`（`accepted`、`reshoot`、`duplicate`）和站务对照截图后选出的 `target_ids`。采用时可提交 `cultivation`，校正值另存为 `reviewedCultivation`，省略时使用原投稿快照。补拍必填 `reason`，上限 120 字，可附 `problem`，包含从 0 开始的 `image` 序号和归一坐标 `x`、`y`。采用时，已确认项归入复核，只有首次确认项会增加进度。窗口关闭后站务可继续核对。
+
+### 共建 COS 部署
+
+`share.media.cos.contribution-direct-upload` 通过 `SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD` 配置，默认 `true`，且需启用 `SHARE_COS_ENABLED`。分批发布时可以先设 `SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD=false` 保持旧前端可投稿，待新版前端上线后启用。关闭该子开关恢复 multipart，已提交的 COS 截图继续使用短期 URL，需要保留 COS 连接。
+
+在私有桶的 COS 控制台为 `https://beta-hub.maayuan.com` 和 `https://hub.maayuan.com` 配置 CORS，允许 `PUT`、`GET`、`HEAD` 和请求头 `*`。如现有 CAM 策略只覆盖诊断对象，为 `contributions/images/*` 补齐 `PutObject`、`GetObject`、`HeadObject`、`DeleteObject`。诊断前缀的过期策略继续限定在诊断对象。共建回执和沿用需要保留已提交对象。
+
+建议使用从未开启版本控制的桶，以便 `x-cos-forbid-overwrite` 保护校验后的对象。开启版本控制时，该头不生效，上传仍可正常进行。 [腾讯云 PUT Object 文档](https://www-sg.tencentcloud.com/document/product/436/7749)
 
 投稿的 `suggested_ids` 与 `target_id` 合并去重后，若其中的候选项全部已确认，`decision: "duplicate"` 可省略 `target_ids` 或传空数组。此时用该投稿的 `target_id` 记入 `repeated_ids`，进度保持原值。只要仍有候选项未确认，`duplicate` 仍需显式传入所选 `target_ids`。
 

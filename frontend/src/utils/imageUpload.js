@@ -16,6 +16,23 @@ export const IMAGE_UPLOAD_PROFILES = Object.freeze({
     maxResizePasses: 1,
     allowOriginal: true
   }),
+  CONTRIBUTION: Object.freeze({
+    maxDimension: 2560,
+    optimizeAboveBytes: 400 * 1024,
+    targetBytes: 400 * 1024,
+    hardLimitBytes: 3 * 1024 * 1024,
+    maxSourceBytes: 25 * 1024 * 1024,
+    maxSourcePixels: 40 * 1000 * 1000,
+    maxSourceDimension: 12000,
+    outputType: 'image/webp',
+    requireOutputType: true,
+    quality: 0.86,
+    minQuality: 0.78,
+    qualityStep: 0.04,
+    minDimension: 1600,
+    maxResizePasses: 2,
+    allowOriginal: true
+  }),
   CHANGELOG: Object.freeze({
     maxDimension: 2560,
     optimizeAboveBytes: 800 * 1024,

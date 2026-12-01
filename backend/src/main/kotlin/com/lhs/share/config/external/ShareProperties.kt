@@ -177,5 +177,6 @@ data class ShareProperties(
         var secretKey: String = "",
         var putUrlTtlSeconds: Long = 600,
         var getUrlTtlSeconds: Long = 300,
+        var contributionDirectUpload: Boolean = true,
     )
 }

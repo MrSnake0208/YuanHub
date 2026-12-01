@@ -14,7 +14,8 @@
         <button type="button" class="pcs-shot-btn" :class="{ 'is-markable': markable }" :disabled="disabled"
           :aria-label="markable ? '标记' + shot.label + '截图的问题位置' : '放大查看' + shot.label + '截图'"
           @click="activate($event, shot.url, shot.index)">
-          <img :src="shot.url" :style="{ objectPosition: markable ? 'center' : shot.kind === 'oddity' ? '50% 76%' : '50% 100%' }" alt="" />
+          <ContributionImage :src="shot.url" :source="sourceOf(shot.index)" :style="{ objectPosition: markable ? 'center' : shot.kind === 'oddity' ? '50% 76%' : '50% 100%' }"
+            alt="" @error="error = true" />
           <i v-if="markable && mark?.image === shot.index && previewMark" class="pcx-image-mark" :style="position(previewMark)" aria-hidden="true"></i>
         </button>
         <span v-if="!markable" class="pcs-shot-zoom-hint" aria-hidden="true"><ZoomIn :size="12" /></span>
@@ -26,7 +27,7 @@
       <button type="button" class="pcx-thumb-open pcx-private-image" :class="{ 'is-markable': markable }"
         :aria-label="markable ? `标记第 ${index + 1} 张${kindLabel(index)}截图的问题位置` : `放大第 ${index + 1} 张${kindLabel(index)}截图`"
         @click="activate($event, url, index)">
-        <img :src="url" alt="" />
+        <ContributionImage :src="url" :source="sourceOf(index)" alt="" @error="error = true" />
         <i v-if="mark?.image === index" class="pcx-image-mark" :style="position(mark)" aria-hidden="true"></i>
       </button>
       <span class="pcx-image-kind">{{ kindLabel(index) }}</span>
@@ -38,6 +39,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { ZoomIn } from '@lucide/vue'
 import { getContributionImage } from '@/api/operatorContribution.js'
+import ContributionImage from './ContributionImage.vue'
 import { CONTRIBUTION_IMAGE_GROUPS, contributionImageKind } from './model.js'
 
 const props = defineProps({ receipt: { type: Object, required: true }, mark: Object, markable: Boolean, forReview: Boolean, disabled: Boolean })
@@ -67,7 +69,7 @@ function kindLabel(index) {
 }
 
 function reset() {
-  images.value.forEach(url => URL.revokeObjectURL(url))
+  images.value.filter(url => url.startsWith('blob:')).forEach(url => URL.revokeObjectURL(url))
   images.value = []
   previewMark.value = null
 }
@@ -77,12 +79,14 @@ async function load() {
   reset()
   error.value = false
   try {
-    const blobs = await Promise.all(Array.from({ length: props.receipt.image_count }, (_, index) => getContributionImage(props.receipt.id, index)))
-    if (read === generation) images.value = blobs.map(blob => URL.createObjectURL(blob))
+    const sources = await Promise.all(Array.from({ length: props.receipt.image_count }, (_, index) => getContributionImage(props.receipt.id, index)))
+    if (read === generation) images.value = sources.map(source => typeof source === 'string' ? source : URL.createObjectURL(source))
   } catch {
     if (read === generation) error.value = true
   }
 }
+
+const sourceOf = index => ({ submission_id: props.receipt.id, index })
 
 function position(mark) {
   return { left: mark.x * 100 + '%', top: mark.y * 100 + '%' }
@@ -90,7 +94,7 @@ function position(mark) {
 
 function activate(event, url, image) {
   if (!props.markable) {
-    emit('zoom', { url, mark: props.mark?.image === image ? props.mark : null })
+    emit('zoom', { url, source: sourceOf(image), mark: props.mark?.image === image ? props.mark : null })
     return
   }
   const bounds = event.currentTarget.getBoundingClientRect()

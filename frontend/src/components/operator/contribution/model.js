@@ -228,7 +228,7 @@ export function shotPropsOf(item) {
   }
 }
 
-export const RECEIPT_LABEL = { pending: '待核对', reshoot: '需补拍', accepted: '已采用', duplicate: '已用于复核' }
+export const RECEIPT_LABEL = { pending: '待核对', reshoot: '需补拍', accepted: '已采用', duplicate: '已用于复核', withdrawn: '已撤回' }
 
 export function targetLabel(id) {
   return TARGETS[id]?.label || id

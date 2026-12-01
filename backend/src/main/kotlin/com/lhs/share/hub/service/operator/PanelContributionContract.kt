@@ -28,6 +28,7 @@ data class ContributionOverview(
     val game: String?,
     val operators: List<ContributionOperator>,
     val mySubmissions: ContributionHistorySummary,
+    val uploadMode: String,
 )
 
 data class ContributionHistorySummary(val total: Long, val pending: Long, val latestReshoot: ContributionReceipt?)
@@ -51,6 +52,7 @@ data class ContributionReceipt(
     val reason: String?,
     val problem: PanelContributionImageMark?,
     val reviewedAt: Instant?,
+    val withdrawnAt: Instant?,
 )
 
 data class ContributionReview(
@@ -78,7 +80,21 @@ data class ContributionSubmit(
     val cultivation: PanelContributionCultivation,
     val imageKinds: List<String> = emptyList(),
     val reusedImages: List<PanelContributionReusedImage> = emptyList(),
+    val uploadedAssets: List<ContributionUploadedAsset> = emptyList(),
 )
+
+data class ContributionUploadRequest(
+    val requestId: String,
+    val game: String,
+    val operatorId: String,
+    val targetId: String,
+    val files: List<ContributionUploadFile>,
+)
+
+data class ContributionUploadFile(val kind: String, val mime: String, val size: Long)
+data class ContributionUpload(val assetId: String, val kind: String, val putUrl: String, val headers: Map<String, String>)
+data class ContributionUploadedAsset(val assetId: String, val kind: String)
+data class ContributionImageUrl(val url: String?, val expiresAt: Instant?)
 
 data class ContributionReviewWrite(
     val decision: String,

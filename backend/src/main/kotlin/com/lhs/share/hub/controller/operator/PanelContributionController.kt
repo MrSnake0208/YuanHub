@@ -10,9 +10,11 @@ import com.lhs.share.hub.service.operator.ContributionConfigWrite
 import com.lhs.share.hub.service.operator.ContributionOrganize
 import com.lhs.share.hub.service.operator.ContributionReviewWrite
 import com.lhs.share.hub.service.operator.ContributionSubmit
+import com.lhs.share.hub.service.operator.ContributionUploadRequest
 import com.lhs.share.hub.service.operator.PanelContributionService
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
+import java.net.URI
 
 @RequireJwt
 @RestController
@@ -50,9 +53,25 @@ class PanelContributionController(
         @RequestPart("images", required = false) images: List<MultipartFile>?,
     ) = success(contributions.submit(auth.requireUserId(), request, images.orEmpty()))
 
+    @AccessLimit(times = 5, second = 60)
+    @PostMapping("/submissions/uploads", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun uploads(@RequestBody request: ContributionUploadRequest) = success(contributions.uploads(auth.requireUserId(), request))
+
+    @AccessLimit(times = 5, second = 60)
+    @PostMapping("/submissions/direct", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun submitDirect(@RequestBody request: ContributionSubmit) = success(contributions.submitDirect(auth.requireUserId(), request))
+
+    @AccessLimit(times = 5, second = 60)
+    @PostMapping("/submissions/{id}/withdraw")
+    fun withdraw(@PathVariable id: String) = success(contributions.withdraw(auth.requireUserId(), id))
+
     @GetMapping("/submissions/{id}/images/{index}")
     fun image(@PathVariable id: String, @PathVariable index: Int): ResponseEntity<*> {
         val asset = contributions.image(auth.requireUserId(), id, index)
+        contributions.imageUrl(asset).url?.let { url ->
+            return ResponseEntity.status(HttpStatus.TEMPORARY_REDIRECT)
+                .cacheControl(CacheControl.noStore()).location(URI.create(url)).build<Void>()
+        }
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
@@ -60,6 +79,12 @@ class PanelContributionController(
             .contentType(MediaType.parseMediaType(asset.mime))
             .contentLength(asset.size)
             .body(media.loadAuthorizedAsset(asset))
+    }
+
+    @GetMapping("/submissions/{id}/images/{index}/url")
+    fun imageUrl(@PathVariable id: String, @PathVariable index: Int): ResponseEntity<*> {
+        val asset = contributions.image(auth.requireUserId(), id, index)
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(success(contributions.imageUrl(asset)))
     }
 
     @GetMapping("/admin/reviews")

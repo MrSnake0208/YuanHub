@@ -266,7 +266,10 @@ class MediaStorageService(
         val kind = asset.effectiveKind()
         if (asset.storageBackend == "cos") {
             val diagnosticLog = kind == MediaKind.FILE && asset.mime == "application/gzip" && asset.diagnosticEventId != null
-            if (!asset.privateStorage || (kind != MediaKind.IMAGE && !diagnosticLog) || asset.status != "ready") {
+            // 共建直传截图仅通过共建的签名读取入口访问。
+            if (!asset.privateStorage || (kind != MediaKind.IMAGE && !diagnosticLog) || asset.status != "ready" ||
+                asset.contributionRequestKey != null
+            ) {
                 throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
             }
             return cosStorage.load(asset.storagePath)
@@ -349,15 +352,17 @@ class MediaStorageService(
 
     private fun hasExpectedContent(path: Path, type: UploadType): Boolean {
         val header = Files.newInputStream(path).use { input -> input.readNBytes(CONTENT_PREFIX_SIZE) }
-        return when (type.mime) {
-            "image/jpeg" -> startsWith(header, JPEG_SIGNATURE)
-            "image/png" -> startsWith(header, PNG_SIGNATURE)
-            "image/webp" -> startsWith(header, RIFF_SIGNATURE) && startsWith(header, WEBP_SIGNATURE, 8)
-            "application/pdf" -> startsWith(header, PDF_SIGNATURE)
-            "application/zip" -> ZIP_SIGNATURES.any { startsWith(header, it) }
-            "text/plain", "application/json" -> header.none { it == 0.toByte() }
-            else -> false
-        }
+        return hasExpectedContent(header, type.mime)
+    }
+
+    fun hasExpectedContent(header: ByteArray, mime: String): Boolean = when (mime) {
+        "image/jpeg" -> startsWith(header, JPEG_SIGNATURE)
+        "image/png" -> startsWith(header, PNG_SIGNATURE)
+        "image/webp" -> startsWith(header, RIFF_SIGNATURE) && startsWith(header, WEBP_SIGNATURE, 8)
+        "application/pdf" -> startsWith(header, PDF_SIGNATURE)
+        "application/zip" -> ZIP_SIGNATURES.any { startsWith(header, it) }
+        "text/plain", "application/json" -> header.none { it == 0.toByte() }
+        else -> false
     }
 
     private fun startsWith(actual: ByteArray, expected: ByteArray, offset: Int = 0): Boolean {
