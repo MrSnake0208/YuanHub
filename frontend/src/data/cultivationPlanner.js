@@ -496,7 +496,55 @@ export function settlePlannerDay(state, plan, { agentOrder = [], strategy = 'ove
     surplus: errors.length ? {} : surplus, totals: planTotals(planned) }
 }
 
-export function simulatePlanner({ initialState, dates = [], groups = TRAINING_GROUPS, levels = {}, strategy = 'overall',
+export function concentratePlannerTraining(result, evaluate, priority) {
+  const { timeline, etaDays } = result
+  const segments = [[]], groupIds = new Set()
+  timeline.forEach((day, index) => {
+    if (day.manual || day.errors.length) {
+      segments.push([])
+      return
+    }
+    segments.at(-1).push(index)
+    for (const spend of day.planned.spends) if (spend.kind === 'training') groupIds.add(spend.groupId)
+  })
+  const completionDays = priority ? Object.keys(timeline[0]?.start || {}).map(id => [id,
+    timeline.findIndex(day => plannerStateIsEmpty({ [id]: day.end[id] }))]).filter(([, index]) => index >= 0) : []
+
+  for (const groupId of [...groupIds].sort()) {
+    const matches = spend => spend.kind === 'training' && spend.groupId === groupId
+    const plans = result.timeline.map(day => day.planned)
+    let changed = false
+    for (const segment of segments) {
+      // Reuse each day's slots because all stages in this group cost the same.
+      const dailyRuns = segment.map(index => plans[index].spends.filter(matches).flatMap(spend => Array(spend.value).fill(spend)))
+      const ordered = dailyRuns.flat().sort((a, b) => b.stageLevel - a.stageLevel)
+      let offset = 0
+      dailyRuns.forEach((runs, dayIndex) => {
+        const nextRuns = ordered.slice(offset, offset + runs.length)
+        offset += runs.length
+        if (runs.every((spend, index) => spend.stageLevel === nextRuns[index].stageLevel)) return
+        const byStage = new Map()
+        for (const spend of nextRuns) {
+          const entry = byStage.get(spend.stageLevel) || { ...spend, value: 0, rec: 0 }
+          entry.value++; entry.rec++
+          byStage.set(spend.stageLevel, entry)
+        }
+        const index = segment[dayIndex], plan = plans[index]
+        const spends = plan.spends.filter(spend => !matches(spend))
+        spends.splice(plan.spends.findIndex(matches), 0, ...byStage.values())
+        plans[index] = { ...plan, spends }
+        changed = true
+      })
+    }
+    if (!changed) continue
+    const checked = evaluate(plans)
+    if (checked && checked.etaDays === etaDays && completionDays.every(([id, index]) =>
+      plannerStateIsEmpty({ [id]: checked.timeline[index].end[id] }))) result = checked
+  }
+  return result
+}
+
+function simulateRollingPlanner({ initialState, dates = [], groups = TRAINING_GROUPS, levels = {}, strategy = 'overall',
   agentOrder = [], preferences = {}, manualPlans = {}, initialExtra = 0, maxDays = PLANNER_RULES.maxEtaDays }) {
   let state = clonePlannerState(initialState)
   const timeline = []
@@ -533,6 +581,24 @@ export function simulatePlanner({ initialState, dates = [], groups = TRAINING_GR
     timeline.push(day)
   }
   return { timeline, status: 'horizon', etaDays: null, lastProgressDay, remaining: state, blocked: plannerBlockedResources(state, groups, levels) }
+}
+
+export function simulatePlanner(config) {
+  const result = simulateRollingPlanner(config)
+  return concentratePlannerTraining(result, plans => {
+    const timeline = []
+    let state = result.timeline[0].start, lastProgressDay = 0
+    for (const [index, day] of result.timeline.entries()) {
+      const start = state
+      const settled = settlePlannerDay(start, plans[index], { ...config, date: day.date })
+      if (settled.errors.length !== day.errors.length) return null
+      state = settled.end
+      if (plannerStateRemaining(state) < plannerStateRemaining(start)) lastProgressDay = index + 1
+      timeline.push({ ...day, ...settled, start, recommended: day.manual ? day.recommended : settled.planned })
+    }
+    const etaDays = result.etaDays != null && plannerStateIsEmpty(state) ? lastProgressDay : null
+    return { ...result, timeline, remaining: state, lastProgressDay, etaDays }
+  }, config.strategy === 'priority')
 }
 
 export function buildPlannerTimeline(config) {
