@@ -2,7 +2,7 @@ import { routineForDate } from './plannerRoutinePeriods.js'
 import { TRAINING_GROUPS } from './operatorTraining.js'
 import { resolveDailyStaminaGains, trainingDailyLimitForDate } from './dailyStaminaSources.js'
 import { mergeCustomSpendRules } from './customPlannerSpends.js'
-import { isFixedStage624, aggregatePlannerState, buildRecommendedPlan, clonePlannerValue, createGain, createSpend,
+import { isFixedStage624, aggregatePlannerState, buildRecommendedPlan, clonePlannerValue, concentratePlannerTraining, createGain, createSpend,
   normalizePlannerPlan, normalizePlannerPreferences, plannerActions, plannerStateIsEmpty,
   PLANNER_RULES, PURCHASE_CUMULATIVE, planTotals, settlePlannerDay } from './cultivationPlanner.js'
 
@@ -286,7 +286,7 @@ export function evaluateExactPlans(problem, plans, milestones = []) {
 
 // Complete the execution ledger without changing purchases or fixed manual days.
 // Surplus XP is useful inventory even when it is outside the current demand.
-function fillRemainingStamina(problem, solution) {
+function fillRemainingStamina(problem, solution, milestones) {
   const plans = solution.timeline.map(day => clonePlannerValue(day.planned))
   let state = clonePlannerValue(problem.config.initialState)
   for (let d = 0; d < plans.length && !plannerStateIsEmpty(state); d++) {
@@ -301,7 +301,7 @@ function fillRemainingStamina(problem, solution) {
     }
     state = settlePlannerDay(state, plan, { ...problem.config, preferences: problem.preferences, date: problem.days[d].date }).end
   }
-  const checked = evaluateExactPlans(problem, plans)
+  const checked = evaluateExactPlans(problem, plans, milestones)
   if (!checked) throw new Error('剩余体力安排未通过日程校验')
   return checked
 }
@@ -365,7 +365,9 @@ export function solveExactPlanner(input, solver, { onProgress = () => {}, now = 
         }, Math.max(2000, timeLimitMs * .2))
       if (stable.candidate && adjacentActionVariation(problem, stable.candidate.timeline, stabilityHorizon) < bestVariation) best = stable.candidate
     }
-    return { status, solution: best ? fillRemainingStamina(problem, best) : null, lowerBound, provenAgents, objective: objective || 'overall',
+    const filled = best ? fillRemainingStamina(problem, best, milestones) : null
+    const solution = filled ? concentratePlannerTraining(filled, plans => evaluateExactPlans(problem, plans, milestones), objective === 'priority') : null
+    return { status, solution, lowerBound, provenAgents, objective: objective || 'overall',
       horizon: problem.horizon, solver: EXACT_SOLVER_VERSION, elapsedMs: Math.round(now() - started) }
   }
   const attempt = (horizon, milestones, objective = 'none', maxCoins = null, maxExtra = null, maxDispatchReduction = null, limits, solveLimitMs = null) => {
@@ -445,7 +447,7 @@ export function solveExactPlanner(input, solver, { onProgress = () => {}, now = 
       const result = attempt(priority ? problem.horizon : middle, constraints)
       if (result.status === 'infeasible') low = middle + 1
       else if (result.candidate) { best = result.candidate; high = middle }
-      else return finish('feasible')
+      else return finish('feasible', null, milestones)
     }
     lowerBound = low
     milestones.push({ day: low, demand: { ...target } })
