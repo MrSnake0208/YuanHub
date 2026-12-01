@@ -691,6 +691,8 @@
 }
 
 .tsf-chip-btn {
+  align-items: center;
+  justify-content: center;
   min-height: var(--control-h-sm);
   padding: 4px 12px;
   border: 1px solid var(--tsf-line);
