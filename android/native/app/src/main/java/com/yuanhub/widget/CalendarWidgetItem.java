@@ -1,6 +1,7 @@
 package com.yuanhub.widget;
 
 import android.content.Context;
+import com.yuanhub.BuildConfig;
 import com.yuanhub.R;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,17 +43,19 @@ final class CalendarWidgetItem {
         return rows;
     }
 
-    static CalendarWidgetItem featured(List<CalendarWidgetItem> rows) {
-        for (CalendarWidgetItem row : rows) if (row.pool && !row.upcoming) return row;
-        for (CalendarWidgetItem row : rows) if (row.pool) return row;
-        return rows.get(0);
+    static List<CalendarWidgetItem> pools(List<CalendarWidgetItem> rows) {
+        List<CalendarWidgetItem> pools = new ArrayList<>();
+        for (CalendarWidgetItem row : rows) if (row.pool) pools.add(row);
+        pools.sort(Comparator.comparing((CalendarWidgetItem row) -> row.upcoming)
+            .thenComparingLong(row -> row.changeAt));
+        return pools;
     }
 
-    int poolLabel() {
+    int poolLabel(boolean shortLabel) {
         String type = json.optString("pool_type").trim().toLowerCase(Locale.ROOT);
         boolean limited = type.matches("限定(?:卡池|招募)?") || "limited".equals(type)
             || "限时".equals(type) || "重逢限定".equals(type) || "傅融地宫".equals(type);
-        return limited ? R.string.widget_limited_pool : R.string.widget_pool;
+        return limited ? (shortLabel ? R.string.widget_limited : R.string.widget_limited_pool) : R.string.widget_pool;
     }
 
     boolean urgent(long now) {
@@ -107,13 +110,23 @@ final class CalendarWidgetItem {
         return context.getString(upcoming ? R.string.widget_starts_in : R.string.widget_remaining, duration);
     }
 
-    static JSONArray demo(Context context, long now) throws JSONException {
-        return new JSONArray()
+    static JSONArray demo(Context context, long now, int poolCount) throws JSONException {
+        JSONArray items = new JSONArray()
             .put(demoItem(context, R.string.widget_sample_hero, now, 25, 92)
                 .put("category", "RECRUITMENT").put("pool_type", "limited")
                 .put("up_agent_names", new JSONArray().put("刘表").put("蔡琰")))
-            .put(demoItem(context, R.string.widget_sample_next, now, 198, 0))
-            .put(demoItem(context, R.string.widget_sample_third, now, 361, 48))
+            .put(demoItem(context, R.string.widget_sample_next, now, 198, 0));
+        if (BuildConfig.DEBUG && poolCount >= 2) {
+            items.put(demoItem(context, R.string.widget_sample_second_pool, now, 147, 56)
+                .put("category", "RECRUITMENT").put("pool_type", "limited")
+                .put("up_agent_names", new JSONArray().put("张邈")));
+            if (poolCount >= 3) {
+                items.put(demoItem(context, R.string.widget_sample_upcoming_pool, now, 192, 0)
+                    .put("category", "RECRUITMENT").put("pool_type", "limited"));
+            }
+            return items.put(demoItem(context, R.string.widget_sample_third, now, 360, 48));
+        }
+        return items.put(demoItem(context, R.string.widget_sample_third, now, 361, 48))
             .put(demoItem(context, R.string.widget_sample_fourth, now, 481, 28));
     }
 

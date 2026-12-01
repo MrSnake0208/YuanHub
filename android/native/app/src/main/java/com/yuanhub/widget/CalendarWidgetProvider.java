@@ -71,7 +71,7 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
         for (int widgetId : widgetIds(context)) {
             String game = options.getString(Integer.toString(widgetId), null);
             if (CalendarWidgetStore.DAIHAO.equals(game) || CalendarWidgetStore.RUYUAN.equals(game)) games.add(game);
-            if (!BuildConfig.DEBUG && CalendarWidgetStore.DEMO.equals(game)) games.add(CalendarWidgetStore.DAIHAO);
+            if (!BuildConfig.DEBUG && CalendarWidgetStore.demoPoolCount(game) > 0) games.add(CalendarWidgetStore.DAIHAO);
         }
         return games;
     }
@@ -84,7 +84,8 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
         synchronized (CalendarWidgetStore.LOCK) {
             SharedPreferences prefs = CalendarWidgetStore.data(context);
             String selected = CalendarWidgetStore.options(context).getString(Integer.toString(widgetId), CalendarWidgetStore.DAIHAO);
-            boolean demo = BuildConfig.DEBUG && CalendarWidgetStore.DEMO.equals(selected);
+            int demoPools = BuildConfig.DEBUG ? CalendarWidgetStore.demoPoolCount(selected) : 0;
+            boolean demo = demoPools > 0;
             String game = CalendarWidgetStore.RUYUAN.equals(selected) ? CalendarWidgetStore.RUYUAN : CalendarWidgetStore.DAIHAO;
             Intent intent = new Intent(context, MainActivity.class).setAction(OPEN_CALENDAR).putExtra(EXTRA_GAME, game);
             PendingIntent openCalendar = PendingIntent.getActivity(
@@ -108,7 +109,8 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
                     ? R.string.widget_open_to_update : R.string.widget_unavailable;
             } else {
                 try {
-                    JSONArray items = demo ? CalendarWidgetItem.demo(context, now) : new JSONArray(prefs.getString("items_" + game, "[]"));
+                    JSONArray items = demo ? CalendarWidgetItem.demo(context, now, demoPools)
+                        : new JSONArray(prefs.getString("items_" + game, "[]"));
                     rows = CalendarWidgetItem.read(items, now);
                     if (rows.isEmpty()) state = expired ? R.string.widget_open_to_update : R.string.widget_empty;
                 } catch (JSONException e) {

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@id/widget_avatars"
+    android:layout_width="wrap_content"
+    android:layout_height="20dp">
+
+    <FrameLayout
+        android:id="@id/widget_avatar_1"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:background="@drawable/calendar_widget_avatar_first"
+        android:padding="1dp">
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@id/widget_initial_1"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:textColor="@color/widget_on_strong"
+            android:gravity="center" />
+
+        <ImageView
+            android:id="@id/widget_portrait_1"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@id/widget_avatar_2"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="14dp"
+        android:background="@drawable/calendar_widget_avatar_second"
+        android:padding="1dp">
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@id/widget_initial_2"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:textColor="@color/widget_on_strong"
+            android:gravity="center" />
+
+        <ImageView
+            android:id="@id/widget_portrait_2"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+    </FrameLayout>
+</FrameLayout>

@@ -18,6 +18,8 @@
     <color name="widget_urgent">#A6514A</color>
     <color name="widget_urgent_bg">#A6514A</color>
     <color name="widget_urgent_badge_text">#FFF8EC</color>
+    <color name="calendar_pool_urgent_surface">@color/widget_top</color>
+    <color name="calendar_pool_urgent_line">@color/widget_urgent</color>
     <color name="widget_track">#F6EDD0</color>
     <color name="widget_progress">#D78935</color>
     <color name="widget_upcoming_bar">#5B6A8C</color>

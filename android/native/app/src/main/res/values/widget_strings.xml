@@ -6,6 +6,8 @@
     <string name="widget_add">添加</string>
     <string name="widget_daihao">代号鸢</string>
     <string name="widget_demo">演示数据</string>
+    <string name="widget_demo_two">演示：两池并行</string>
+    <string name="widget_demo_three">演示：三池并行</string>
     <string name="widget_empty">暂无活动</string>
     <string name="widget_unavailable">读取失败</string>
     <string name="widget_sign_in">登录后显示活动</string>
@@ -26,6 +28,9 @@
     <string name="widget_summary">· 进行中 %1$d / 预告 %2$d</string>
     <string name="widget_activity">活动</string>
     <string name="widget_pool">卡池</string>
+    <string name="widget_limited">限定</string>
+    <string name="widget_more_pools">另有 %1$d 个</string>
+    <string name="widget_more_active_pools">另有 %1$d 个卡池进行中</string>
     <string name="widget_limited_pool">限定卡池</string>
     <string name="widget_activity_upcoming">活动 · 未开始</string>
     <string name="widget_activity_ongoing">活动 · 进行中</string>
@@ -52,6 +57,8 @@
     <string name="widget_duration_minutes">%1$d 分钟</string>
     <string name="widget_sample_updated">更新于 22:37</string>
     <string name="widget_sample_hero">白马入雒</string>
+    <string name="widget_sample_second_pool">烟锁池塘</string>
+    <string name="widget_sample_upcoming_pool">月下独酌</string>
     <string name="widget_sample_hero_time">剩 1 天 1 小时</string>
     <string name="widget_sample_next">楼主查岗</string>
     <string name="widget_sample_next_time">8 天 6 小时后开始</string>

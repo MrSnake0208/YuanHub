@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="widget_tall_row_slot">54dp</dimen>
+    <dimen name="calendar_multipool_tall_row_slot">33dp</dimen>
 </resources>
