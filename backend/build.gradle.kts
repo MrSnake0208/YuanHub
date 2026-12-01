@@ -59,6 +59,8 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit:1.4.1")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     implementation("com.networknt:json-schema-validator:1.5.8")
+    implementation("org.commonmark:commonmark:0.24.0")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
     implementation("com.qcloud:cos_api:5.6.227")
 
     implementation("org.springframework.boot:spring-boot-starter-web")
@@ -177,6 +179,7 @@ val criticalTestClasses = listOf(
     "OperatorResetMongoTest",
     "OperatorUpgradeUndoMongoTest",
     "StrongholdRecordMongoTest",
+    "HelpArticleHistoryMongoTest",
 )
 val criticalTest = isolatedSuite("criticalTest", "integration")
 integrationTest.configure {

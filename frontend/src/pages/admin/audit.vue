@@ -66,7 +66,14 @@ const ACTION_LABELS = {
   FEEDBACK_CATEGORY_VISIBILITY_UPDATED: '修改反馈板块显示状态',
   FEEDBACK_CATEGORY_REORDERED: '调整反馈板块顺序',
   RECRUITMENT_ACCESS_MODE_UPDATED: '切换招募档案开放模式', RECRUITMENT_ACCESS_GRANTED: '开通招募档案访问', RECRUITMENT_ACCESS_REVOKED: '移除招募档案访问',
-  CHANGELOG_PUBLISHED: '发布更新日志', CHANGELOG_REJECTED: '退回更新日志', CHANGELOG_WITHDRAWN: '撤回更新日志'
+  CHANGELOG_PUBLISHED: '发布更新日志', CHANGELOG_REJECTED: '退回更新日志', CHANGELOG_WITHDRAWN: '撤回更新日志',
+  HELP_ARTICLE_CREATED: '新建帮助文章', HELP_ARTICLE_SAVED: '保存帮助草稿',
+  HELP_ARTICLE_PUBLISHED: '发布帮助文章', HELP_ARTICLE_WITHDRAWN: '撤下帮助文章',
+  HELP_ARTICLE_DELETED: '移到已删除', HELP_ARTICLE_RESTORED: '恢复已删除文章',
+  HELP_ARTICLE_HISTORY_RESTORED: '恢复帮助历史版本', HELP_ARTICLE_CATEGORY_REMOVED: '帮助文章移到未分类',
+  HELP_CATEGORY_CREATED: '新建帮助分类', HELP_CATEGORY_RENAMED: '重命名帮助分类',
+  HELP_CATEGORY_REORDERED: '调整帮助分类顺序', HELP_CATEGORY_DELETED: '删除帮助分类',
+  HELP_IMAGE_UPLOADED: '上传帮助截图'
 }
 const router = useRouter()
 const logs = ref([])
@@ -130,6 +137,12 @@ function snapshotParts(snapshot) {
   if (snapshot.feedbackCategoryOrder?.length) parts.push('板块顺序：' + snapshot.feedbackCategoryOrder.join(' → '))
   if (snapshot.recruitmentAccess?.access_mode) parts.push('招募档案：' + (snapshot.recruitmentAccess.access_mode === 'PUBLIC' ? '公开访问' : '有限访问'))
   if (snapshot.recruitmentAccess?.granted != null) parts.push('招募权限：' + (snapshot.recruitmentAccess.granted === 'true' ? '已授权' : '已移除'))
+  if (snapshot.helpArticleId) parts.push('文章：' + snapshot.helpArticleId)
+  if (snapshot.helpVersion != null) parts.push('版本：v' + snapshot.helpVersion)
+  if (snapshot.helpSourceVersion != null) parts.push('恢复来源：v' + snapshot.helpSourceVersion)
+  if (snapshot.helpCategoryName) parts.push('分类：' + snapshot.helpCategoryName)
+  if (snapshot.helpCategoryOrder?.length) parts.push('分类顺序：' + snapshot.helpCategoryOrder.join(' → '))
+  if (snapshot.helpMediaId) parts.push('截图：' + snapshot.helpMediaId)
   return parts.length ? parts : ['无']
 }
 function formatTime(value) {

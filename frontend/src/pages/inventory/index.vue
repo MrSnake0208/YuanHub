@@ -1,10 +1,14 @@
 <template>
   <InventoryLayout>
-      <CompactToolHeader mobile-context class="inventory-header" title="库存">
+      <CompactToolHeader mobile-context class="inventory-header" title="库存" help-page-key="inventory">
         <template #account>
           <DataAccountContextBar compact :accounts="accounts" :account-id="accountId" :game="agentGameFilter"
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch"
             :switch-disabled="dailyBusy || drawResourceLocked || mailboxBusy || savingStock || !!pendingStockDocument || importing || rewardImportBusy || !!recordsBusyId" switch-disabled-reason="正在保存或确认入账，请处理完成后再切换账号。" />
+        </template>
+        <template #help>
+          <p>在「导入/导出」选择本站库存备份或其他工具导出的库存文件。</p>
+          <p v-for="source in inventoryImportSources" :key="source.title"><strong>{{ source.title }}</strong> · {{ source.from }}</p>
         </template>
         <template #primary-actions>
           <div class="inventory-actions">

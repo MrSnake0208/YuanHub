@@ -10,6 +10,8 @@ import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile
 import org.springframework.web.server.ResponseStatusException
 import java.io.IOException
@@ -56,6 +58,7 @@ class MediaStorageService(
         privateStorage: Boolean = false,
         diagnosticEventId: String? = null,
         diagnosticExpiresAt: Instant? = null,
+        publicImageOnly: Boolean = false,
     ): MediaAsset {
         require(diagnosticEventId == null || privateStorage) { "Diagnostic media must be private" }
         // 校验文件非空
@@ -65,6 +68,9 @@ class MediaStorageService(
 
         val originalName = file.originalFilename.orEmpty()
         val uploadType = classify(originalName, file.contentType)
+        if (publicImageOnly && (privateStorage || uploadType.kind != MediaKind.IMAGE)) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "帮助中心仅支持上传 JPG、PNG 或 WebP 图片")
+        }
 
         // 先用 multipart 元数据快速拒绝明显超限的请求,落盘后再按实际字节数复核
         val maxSize = properties.media.maxSize
@@ -140,7 +146,15 @@ class MediaStorageService(
                 diagnosticExpiresAt = diagnosticExpiresAt,
                 storageBackend = if (useCos) "cos" else null,
             )
-            return mediaAssetRepository.save(asset)
+            return mediaAssetRepository.save(asset).also {
+                if (publicImageOnly && TransactionSynchronizationManager.isSynchronizationActive()) {
+                    TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+                        override fun afterCompletion(status: Int) {
+                            if (status == TransactionSynchronization.STATUS_ROLLED_BACK) deleteQuietly(targetPath)
+                        }
+                    })
+                }
+            }
         } catch (e: Exception) {
             if (useCos) {
                 if (cosUploaded) {

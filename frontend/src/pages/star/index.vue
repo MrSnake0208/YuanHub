@@ -2,7 +2,7 @@
   <div class="page-star">
     <IslandSidebar />
     <main id="main-content" class="star-main">
-      <CompactToolHeader mobile-context mobile-description title="星石背包" description="作者：Drifty Yan · 独立创作">
+      <CompactToolHeader help-page-key="star" mobile-context mobile-description title="星石背包" description="作者：Drifty Yan · 独立创作">
         <template #account>
           <span v-if="completionDemo" class="star-sync-meta">隔离演示 · 虚构账号，未连接完成接口</span>
           <DataAccountContextBar v-else compact :accounts="accounts" :account-id="accountId" :game="accountGame"
@@ -37,13 +37,15 @@
             <p>手机和电脑网页端均可手动上传 JPG、PNG 等图片。首次 OCR 需要下载本机识别资源，请保持页面前台并使用稳定网络。</p>
             <p>使用同一账号、同一次背包查看过程的完整原始截图；期间不要升级、分解、获得或消耗星石。不要裁切、拼接或涂改，保留分类、完整行、等级、品质、名称与上下界面。</p>
             <p>系统推荐分类后，可拖到正确的池；触屏可长按缩略图再拖动。确认本池或一键确认全部后开始识别。重复整行才添加前后图关系；没有重复就直接识别。</p>
-            <div class="star-help-examples"><button type="button" @click="helpExampleKind = 'screenshots'">查看截图重点示例</button><button type="button" @click="helpExampleKind = 'overlap'">查看重复整行对照</button></div>
           </details>
           <details>
             <summary>检查识别异常</summary>
             <p>{{ bagReviewInfo.intro }}</p>
             <section v-for="section in bagReviewInfo.sections" :key="section.title"><h3>{{ section.title }}</h3><p>{{ section.body }}</p></section>
           </details>
+        </template>
+        <template #help-extra>
+          <div class="star-help-examples"><button type="button" @click="helpExampleKind = 'screenshots'">查看截图重点示例</button><button type="button" @click="helpExampleKind = 'overlap'">查看重复整行对照</button></div>
           <button v-if="TUTORIALS_ENABLED && productReady" type="button" class="star-help-tutorial" @click="replayBagTutorial()"><CircleHelp :size="16" aria-hidden="true" />重新查看使用教程</button>
           <p>独立创作 · 著作权归作者 Drifty Yan 所有。</p>
         </template>
