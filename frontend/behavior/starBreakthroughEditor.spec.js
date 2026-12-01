@@ -35,3 +35,33 @@ it('冲突不覆盖档案，换账号后迟到响应不能发给新账号', asyn
   expect(wrapper.emitted('saved')).toBeUndefined()
   expect(wrapper.get('select').element.value).toBe('')
 })
+
+it('只为已装配且能在本级突破的星石显示控件，普通或满级槽位不占用空间', async () => {
+  const rows = [
+    { instance_id: 'gate', quality: 'orange', level: 20, name: '天府' },
+    { instance_id: 'ordinary', quality: 'orange', level: 21, name: '武曲' },
+    { instance_id: 'capped', quality: 'white', level: 30, name: '文曲' },
+    { instance_id: 'overcap', quality: 'white', level: 40, name: '文昌' },
+    { instance_id: 'spare', quality: 'orange', level: 10, name: '紫微' },
+  ]
+  const loadout = { main1: 'gate', main2: 'ordinary', support1: 'capped', support2: 'overcap' }
+  const wrapper = mount(StarBreakthroughEditor, { props: { ...props(), state: { ...state, inventory: rows }, loadout } })
+  expect(wrapper.findAll('label').map(label => label.get('span').text())).toEqual(['天府 · 20 级'])
+  await wrapper.setProps({ loadout: { ...loadout, main1: null } })
+  expect(wrapper.find('section').exists()).toBe(false)
+  expect(patchCurrentStarState).not.toHaveBeenCalled()
+})
+
+it('可清除已有手动状态，宿主接收同次保存的回执后成功提示仍可见', async () => {
+  const before = { ...state, inventory: [{ ...state.inventory[0], breakthrough_stage: 2 }] }
+  const saved = { ...state, revision: 4 }
+  patchCurrentStarState.mockResolvedValue({ state: saved })
+  const wrapper = mount(StarBreakthroughEditor, { props: { ...props(), state: before } })
+  await wrapper.get('select').setValue('')
+  await flushPromises()
+  expect(patchCurrentStarState.mock.calls[0][1].inventory[0].breakthrough_stage).toBe(null)
+  await wrapper.setProps({ state: wrapper.emitted('saved')[0][0] })
+  expect(wrapper.get('[role="status"]').text()).toBe('星石突破已保存')
+  await wrapper.setProps({ state: { ...saved, revision: 5 } })
+  expect(wrapper.find('[role="status"]').exists()).toBe(false)
+})

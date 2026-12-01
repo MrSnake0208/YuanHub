@@ -1,15 +1,13 @@
 <template>
-  <section v-if="equipped.length" class="star-breakthrough" aria-label="星石突破记录">
+  <section v-if="editableStars.length" class="star-breakthrough" aria-label="星石突破记录">
     <strong>星石突破</strong>
-    <p>整十级可能已突破或尚未突破。选择后立即保存，并更新面板计算。</p>
     <div class="breakthrough-fields">
-      <label v-for="star in equipped" :key="star.instance_id">
+      <label v-for="star in editableStars" :key="star.instance_id">
         <span>{{ star.name }} · {{ star.level }} 级</span>
-        <select v-if="starBreakthroughOptions(star).length === 2" :value="value(star)" :disabled="saving" @change="change(star, $event)">
+        <select :value="value(star)" :disabled="saving" @change="change(star, $event)">
           <option value="">待确认</option>
           <option v-for="(stage, index) in starBreakthroughOptions(star)" :key="stage" :value="stage">{{ index ? '本级已突破' : '本级未突破' }}</option>
         </select>
-        <span v-else>{{ starBreakthroughOptions(star).length ? '突破次数可由等级确定' : '等级与品质待复核' }}</span>
       </label>
     </div>
     <button v-if="Object.keys(changes).length" class="btn small" type="button" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存星石突破' }}</button>
@@ -25,12 +23,19 @@ import { starBreakthroughOptions, starBreakthroughPatch } from '../../domain/sta
 const props = defineProps({ accountId: { type: String, required: true }, state: Object, loadout: Object })
 const emit = defineEmits(['saved'])
 const changes = ref({}), saving = ref(false), message = ref('')
-const scope = computed(() => JSON.stringify([props.accountId, props.state?.generation, props.state?.revision]))
-const equipped = computed(() => {
+const stateKey = state => JSON.stringify([props.accountId, state?.generation, state?.revision])
+const scope = computed(() => stateKey(props.state))
+let savedScope = null
+const editableStars = computed(() => {
   const ids = new Set(Object.values(props.loadout || {}).filter(Boolean))
-  return (props.state?.inventory || []).filter(star => ids.has(star.instance_id))
+  return (props.state?.inventory || []).filter(star => ids.has(star.instance_id) && starBreakthroughOptions(star).length === 2)
 })
-watch(scope, () => { changes.value = {}; message.value = ''; saving.value = false })
+watch(scope, key => {
+  changes.value = {}
+  if (key !== savedScope) message.value = ''
+  savedScope = null
+  saving.value = false
+})
 function value(star) {
   return (Object.hasOwn(changes.value, star.instance_id) ? changes.value[star.instance_id] : star.breakthrough_stage) ?? ''
 }
@@ -42,15 +47,16 @@ function change(star, event) {
 async function save() {
   if (saving.value || !props.state) return
   const key = scope.value
-  const selected = Object.fromEntries(equipped.value.filter(star => Object.hasOwn(changes.value, star.instance_id)).map(star => [star.instance_id, changes.value[star.instance_id]]))
+  const selected = Object.fromEntries(editableStars.value.filter(star => Object.hasOwn(changes.value, star.instance_id)).map(star => [star.instance_id, changes.value[star.instance_id]]))
   if (!Object.keys(selected).length) return
   saving.value = true
   try {
     const response = await patchCurrentStarState(props.accountId, starBreakthroughPatch(props.state, selected))
     if (scope.value !== key) return
     changes.value = {}
-    emit('saved', response.state)
+    savedScope = stateKey(response.state)
     message.value = '星石突破已保存'
+    emit('saved', response.state)
   } catch (error) {
     if (scope.value === key) message.value = error.status === 409 ? '星石档案已变化，请重新打开编辑器后核对' : '保存失败，请重试'
   } finally {

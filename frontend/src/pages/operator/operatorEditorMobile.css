@@ -104,15 +104,7 @@
   .editor-stars-section :deep(.star-slot-group) { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
   .editor-stars-section :deep(.star-slot-group + .star-slot-group) { border-top: 1px solid var(--line); }
   .editor-stars-section :deep(.star-group-heading) { min-height: 28px; }
-  .editor-stars-section :deep(.star-slot-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .editor-stars-section :deep(.star-loadout-slot) { grid-template-columns: minmax(0, 1fr); align-content: center; min-height: 80px; padding: 6px; gap: 4px; }
-  .editor-stars-section :deep(.star-loadout-slot:has(.star-slot-clear)) { padding: 26px 6px 8px; }
-  .editor-stars-section :deep(.star-slot-pick) { gap: 5px; }
-  .editor-stars-section :deep(.star-slot-value), .editor-stars-section :deep(.star-slot-level), .editor-stars-section :deep(.star-slot-label) { grid-column: 1; text-align: center; line-height: 1.4; }
-  .editor-stars-section :deep(.star-slot-value.is-empty) { padding: 0; }
-  .editor-stars-section :deep(.star-slot-value:not(.is-empty)) { white-space: normal; overflow-wrap: anywhere; }
   .editor-stars-section :deep(.star-loadout-slot.is-target) { background: var(--cream); box-shadow: inset 0 0 0 1px var(--accent-strong); }
-  .editor-stars-section :deep(.star-slot-clear) { width: 28px; height: 28px; }
   .editor-stars-section :deep(.star-filter-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow: visible; border-block: 1px solid var(--line); }
   .editor-stars-section :deep(.star-filter-row > *) { grid-column: auto !important; grid-row: auto !important; min-width: 0; }
   .editor-stars-section :deep(.star-active-slot) { white-space: normal; }
@@ -349,7 +341,7 @@
   .editor-stars-section :deep(.star-slot-label),
   .editor-stars-section :deep(.star-filter-row label),
   .editor-stars-section :deep(.star-active-slot),
-  .editor-stars-section :deep(.star-candidate span) {
+  .editor-stars-section :deep(.star-candidate > span) {
     font-size: var(--fs-secondary);
   }
   .editor-stars-section :deep(.star-hide) { font-size: var(--fs-secondary) !important; }

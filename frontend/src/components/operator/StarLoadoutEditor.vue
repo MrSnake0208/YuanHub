@@ -40,7 +40,13 @@
       </div>
       <div v-else class="star-candidate-grid">
         <button v-for="candidate in decoratedCandidates" :key="candidate.instanceId" type="button" class="star-candidate" :class="['quality-' + (candidate.quality || 'neutral'), { disabled: candidate.disabled }]" :disabled="candidate.disabled" :title="candidate.disabledReason" @click="select(candidate)">
-          <span>{{ candidate.name }}</span><strong>Lv{{ candidate.level || 0 }}</strong><small>{{ ownerLabel(candidate) }}</small>
+          <span>{{ candidate.name }}</span><strong>Lv{{ candidate.level || 0 }}</strong>
+          <small class="star-candidate-meta">
+            <span class="star-candidate-owner">{{ ownerLabel(candidate) }}</span>
+            <span v-if="isBrokenAtCurrentLevel(candidate)" class="star-candidate-breakthrough">
+              <span class="star-breakthrough-text">已突破</span><span class="star-breakthrough-tick" aria-hidden="true">√</span>
+            </span>
+          </small>
         </button>
       </div>
     </div>
@@ -53,6 +59,7 @@
 import { X, Plus, PackageOpen, SearchX } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { assignInstanceToDraft, buildStarLoadoutCandidates, canAssignStarInstance, clearDraftSlot, emptyLoadout, groupSlots, nextGroupSlot, slotKind } from '../../domain/starLoadout.js'
+import { starBreakthroughOptions } from '../../domain/starBreakthrough.js'
 import { applySessionPreset, filterStarCandidates } from '../../domain/starLoadoutUi.js'
 import { starLoadoutPresetStore } from '../../domain/starLoadoutPresets.js'
 import SoftSelect from '../ui/SoftSelect.vue'
@@ -126,6 +133,10 @@ function select(candidate) {
   selectedPreset.value[activeKind.value] = ''
   notice.value = ''
 }
+function isBrokenAtCurrentLevel(candidate) {
+  const options = starBreakthroughOptions(candidate)
+  return options.length === 2 && candidate.breakthroughStage === options[1]
+}
 function ownerLabel(candidate) { if (!candidate.occupiedBy) return '未佩戴'; return candidate.occupiedBy.operatorId === props.targetOperator?.id ? '当前 · ' + slotLabel(candidate.occupiedBy.slot) : (candidate.occupiedBy.operatorName || '其他密探') + ' · ' + slotLabel(candidate.occupiedBy.slot) }
 function applySelectedPreset(kind, presetId) {
   const preset = presetState[kind].find(function (item) { return item.id === presetId })
@@ -147,6 +158,10 @@ async function savePresets(next) {
 /* C2S: the editor surface intentionally merges into its host instead of adding another card shell. */
 .star-slot-pick { display: grid; grid-column: 1 / -1; grid-template-columns: inherit; align-items: center; gap: inherit; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
 .star-slot-pick:focus-visible, .star-group-heading:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 3px; }
+.star-candidate-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+.star-candidate-owner { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.star-candidate-breakthrough { flex: none; color: var(--theme-success-text, var(--ink)); font-weight: 700; }
+.star-breakthrough-tick { display: none; }
 .star-slot-add { display: grid; place-items: center; justify-self: center; width: 32px; height: 32px; border-radius: 50%; background: var(--paper); color: var(--ink-60); }
 .star-loadout-slot.is-target { border-color: var(--accent-strong); }
 .star-empty-state { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; border-radius: 10px; background: var(--cream); color: var(--ink-60); text-align: center; }
