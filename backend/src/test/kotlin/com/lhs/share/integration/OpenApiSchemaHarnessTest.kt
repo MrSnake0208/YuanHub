@@ -3,8 +3,6 @@ package com.lhs.share.integration
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.lhs.share.hub.repository.entity.DevelopmentCriterion
-import com.lhs.share.hub.repository.entity.DevelopmentGoal
 import com.lhs.share.hub.repository.entity.StarStateBag
 import com.lhs.share.hub.repository.entity.StarStateCurrent
 import com.lhs.share.hub.repository.entity.StarStateEntry
@@ -299,36 +297,6 @@ class OpenApiSchemaHarnessTest {
         assertEquals(404, call("new code revoked", "GET", "/v1/star/share/view/$newCode", user = null).status)
         assertFalse(mongo.getCollection("sub_accounts").find(org.bson.Document("accountId", id)).first()!!.containsKey("shareToken"))
         assertEquals(2L, mongo.findById(saved.id, StarStateCurrent::class.java)!!.generation)
-    }
-
-    @Test
-    fun `public development goals match generated schema and repeated reads never write`() {
-        val id = "goal_${UUID.randomUUID()}"
-        val goal = DevelopmentGoal(
-            id,
-            "公开开发目标",
-            "独立验收交付",
-            "PLANNED",
-            listOf(DevelopmentCriterion("验收标准")),
-            feedbackIds = listOf("nonpublic_reference"),
-            createdAt = Instant.now(),
-            updatedAt = Instant.now(),
-        )
-        mongo.save(goal)
-        try {
-            val before = mongo.findById(id, DevelopmentGoal::class.java)
-            repeat(2) {
-                val data = success(call("anonymous development goals $it", "GET", "/v1/development-goals", user = null))
-                val item = data.path("data").first { entry -> entry.path("id").asText() == id }
-                assertEquals("公开开发目标", item.path("title").asText())
-                assertFalse(item.has("feedback_ids"))
-                assertTrue(item.path("linked_feedback").isEmpty)
-            }
-            assertEquals(400, call("invalid development pagination", "GET", "/v1/development-goals?page=invalid", user = null).status)
-            assertEquals(before, mongo.findById(id, DevelopmentGoal::class.java))
-        } finally {
-            mongo.remove(Query(Criteria.where("id").`is`(id)), DevelopmentGoal::class.java)
-        }
     }
 
     @Test

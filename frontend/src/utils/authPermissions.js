@@ -11,7 +11,6 @@ export const ADMIN_PERMISSIONS = Object.freeze({
   BOND_CATALOG_WRITE: 'bond_catalog:write',
   RECRUITMENT_ACCESS_MANAGE: 'recruitment_access:manage',
   LEVEL_CATALOG_WRITE: 'level_catalog:write',
-  DEVELOPMENT_GOAL_MANAGE: 'development_goal:manage',
   ACTIVITY_CALENDAR_WRITE: 'activity_calendar:write',
   CHANGELOG_WRITE: 'changelog:write',
   CHANGELOG_REVIEW: 'changelog:review',

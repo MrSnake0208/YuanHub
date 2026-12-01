@@ -68,7 +68,6 @@ var (
 		regexp.MustCompile(`^/v1/inventory/catalog$`),
 		regexp.MustCompile(`^/hub/ledger/catalog$`),
 		regexp.MustCompile(`^/v1/changelog$`),
-		regexp.MustCompile(`^/v1/development-goals$`),
 		regexp.MustCompile(`^/v1/level/catalog(?:/[A-Za-z0-9._~%-]{1,128})?$`),
 		regexp.MustCompile(`^/v1/beta/status$`),
 		regexp.MustCompile(`^/v1/reports/public/spaces(?:/[A-Za-z0-9_-]{1,128})?$`),
