@@ -107,6 +107,7 @@ import { revalidatePublicCalendar } from '../../composables/useCalendarRefresh.j
 import { getCurrent as getInventoryCurrent } from '../../api/inventory.js'
 import { getOperatorReserveWorkspace } from '../../api/operator.js'
 import { getOperatorDailyTasks, adoptOperatorDailyTasks, completeOperatorDailyTask, replaceOperatorReserveTasks } from '../../api/operatorDailyTasks.js'
+import { refreshAndroidTodoWidget } from '../../platform/androidWidgetBridge.js'
 import { addCalendarDays, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, serverToday } from '../../data/activityCalendar.js'
 import { monthlyCardTrainingLimit } from '../../data/dailyStaminaSources.js'
 import { reservePlanRequirements, reserveTrainingPlan } from '../../data/operatorReservePlans.js'
@@ -326,6 +327,7 @@ async function write(task, changes, reserveItems = null) {
     }
     if (result.version < before.version || !matches) throw new Error('保存结果需要确认，请读取最新状态后核对。')
     snapshot.value = result
+    refreshAndroidTodoWidget()
     if (!entry) {
       const wasAdded = reserveItems ? before.reserve_tasks.some(item => item.count > 0) : before.schedule_adopted
       const count = reserveItems ? reserveItems.length : result.tasks.length

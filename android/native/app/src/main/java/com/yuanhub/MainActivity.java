@@ -7,6 +7,7 @@ import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
 import com.yuanhub.widget.CalendarWidgetProvider;
+import com.yuanhub.widget.TodoWidgetProvider;
 import com.yuanhub.widget.YuanHubWidgetPlugin;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -21,7 +22,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(YuanHubWidgetPlugin.class);
-        config = widgetSafeConfig(calendarPath(getIntent()));
+        config = widgetSafeConfig(widgetPath(getIntent()));
         creatingBridge = true;
         super.onCreate(savedInstanceState);
         creatingBridge = false;
@@ -30,14 +31,16 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        String path = calendarPath(intent);
+        String path = widgetPath(intent);
         if (!creatingBridge && bridge != null && path != null) {
             bridge.getWebView().loadUrl(bridge.getLocalUrl() + path);
         }
     }
 
-    private String calendarPath(Intent intent) {
-        if (intent == null || !CalendarWidgetProvider.OPEN_CALENDAR.equals(intent.getAction())) return null;
+    private String widgetPath(Intent intent) {
+        if (intent == null) return null;
+        if (TodoWidgetProvider.OPEN_TODAY.equals(intent.getAction())) return "/today";
+        if (!CalendarWidgetProvider.OPEN_CALENDAR.equals(intent.getAction())) return null;
         String game = intent.getStringExtra(CalendarWidgetProvider.EXTRA_GAME);
         return new Uri.Builder().path("/calendar")
             .appendQueryParameter("game", "如鸢".equals(game) ? "如鸢" : "代号鸢")

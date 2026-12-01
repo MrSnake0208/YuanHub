@@ -1,4 +1,6 @@
+import { watch } from 'vue'
 import { API_BASE } from '../api/request.js'
+import { activeAccount } from '../store/activeAccount.js'
 
 let updates
 let syncedUserId = ''
@@ -14,7 +16,9 @@ export function syncAndroidWidgetSession(auth) {
   if (!widget) return
   const accessToken = auth.accessToken
   const userId = String(auth.userInfo?.id || '')
-  const current = () => accessToken === auth.accessToken && userId === String(auth.userInfo?.id || '')
+  const accountId = activeAccount.id
+  const current = () => accessToken === auth.accessToken && userId === String(auth.userInfo?.id || '') &&
+    accountId === activeAccount.id
 
   updates = (updates || Promise.resolve()).then(async () => {
     if (accessToken && userId && !current()) return
@@ -23,7 +27,7 @@ export function syncAndroidWidgetSession(auth) {
       syncedUserId = ''
     }
     if (accessToken && userId && current()) {
-      await widget.setSession({ accessToken, userId, apiBase: API_BASE || location.origin })
+      await widget.setSession({ accessToken, userId, accountId, apiBase: API_BASE || location.origin })
       syncedUserId = userId
     }
   }).catch(() => {
@@ -32,10 +36,17 @@ export function syncAndroidWidgetSession(auth) {
   return updates
 }
 
+export function refreshAndroidTodoWidget() {
+  void androidPlugins()?.YuanHubWidget?.refreshTodo?.()?.catch(() => {
+    // Widget failures must not interrupt the web session.
+  })
+}
+
 export function initAndroidWidgetBridge(auth) {
   const plugins = androidPlugins()
   if (!plugins?.YuanHubWidget) return
   void syncAndroidWidgetSession(auth)
+  watch(() => activeAccount.id, () => { void syncAndroidWidgetSession(auth) })
   plugins.App?.addListener('appStateChange', ({ isActive }) => {
     if (isActive) void syncAndroidWidgetSession(auth)
   })

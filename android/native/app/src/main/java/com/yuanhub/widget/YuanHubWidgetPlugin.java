@@ -1,6 +1,7 @@
 package com.yuanhub.widget;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Base64;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -17,6 +18,7 @@ public class YuanHubWidgetPlugin extends Plugin {
     public void setSession(PluginCall call) {
         String token = call.getString("accessToken", "");
         String userId = call.getString("userId", "");
+        String accountId = call.getString("accountId", "");
         String base = call.getString("apiBase", "");
         long expiresAt;
         try {
@@ -39,12 +41,19 @@ public class YuanHubWidgetPlugin extends Plugin {
         }
 
         Context context = getContext();
-        if (!CalendarWidgetStore.setSession(context, token, userId, base.replaceAll("/+$", ""), expiresAt)) {
-            call.reject("无法保存小组件会话");
-            return;
+        synchronized (CalendarWidgetStore.LOCK) {
+            SharedPreferences prefs = CalendarWidgetStore.data(context);
+            boolean renewed = !token.equals(prefs.getString("access_token", ""));
+            if (!CalendarWidgetStore.setSession(context, token, userId, base.replaceAll("/+$", ""), expiresAt)
+                || !TodoWidgetWorker.setAccount(prefs, accountId, renewed)) {
+                call.reject("无法保存小组件会话");
+                return;
+            }
         }
         CalendarWidgetProvider.renderAll(context);
         CalendarWidgetWorker.enqueueNow(context);
+        TodoWidgetProvider.renderAll(context);
+        TodoWidgetWorker.enqueueNow(context);
         call.resolve();
     }
 
@@ -54,7 +63,15 @@ public class YuanHubWidgetPlugin extends Plugin {
         boolean saved = CalendarWidgetStore.clearSession(context);
         CalendarWidgetProvider.renderAll(context);
         CalendarWidgetWorker.cancelRefresh(context);
+        TodoWidgetProvider.renderAll(context);
+        TodoWidgetWorker.cancelRefresh(context);
         if (saved) call.resolve();
         else call.reject("无法清除小组件会话");
+    }
+
+    @PluginMethod
+    public void refreshTodo(PluginCall call) {
+        TodoWidgetWorker.enqueueNow(getContext());
+        call.resolve();
     }
 }
