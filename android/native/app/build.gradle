@@ -27,6 +27,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    sourceSets {
+        debug.java.srcDir 'src/main/widgetDebug/java'
+        release.java.srcDir 'src/main/widgetRelease/java'
+    }
 }
 
 repositories {

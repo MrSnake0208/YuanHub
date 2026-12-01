@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:id="@android:id/background"
+    android:orientation="vertical"
+    android:background="@drawable/calendar_widget_background"
+    android:padding="10dp">
+
+    <include layout="@layout/todo_widget_preview_header" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:layout_marginTop="7dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.05"
+            android:orientation="vertical"
+            android:background="@drawable/calendar_widget_hero"
+            android:padding="8dp">
+
+            <TextView
+                style="@style/WidgetBold"
+                android:id="@+id/todo_plan"
+                android:textColor="@color/widget_muted"
+                android:layout_width="match_parent" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:baselineAligned="true">
+
+                <TextView
+                    style="@style/TodoWidgetFraction"
+                    android:id="@+id/todo_completed" />
+
+                <TextView
+                    style="@style/WidgetBold"
+                    android:id="@+id/todo_total"
+                    android:textColor="@color/widget_subtle"
+                    android:layout_marginStart="2dp"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ProgressBar
+                style="?android:attr/progressBarStyleHorizontal"
+                android:id="@+id/todo_progress"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="4dp"
+                android:minHeight="5dp"
+                android:maxHeight="5dp"
+                android:progressDrawable="@drawable/calendar_widget_progress" />
+
+            <TextView
+                style="@style/WidgetText"
+                android:id="@+id/todo_remaining"
+                android:layout_marginTop="5dp"
+                android:textColor="@color/widget_muted" />
+
+            <TextView
+                style="@style/TodoWidgetCost"
+                android:id="@+id/todo_stamina" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/todo_rows"
+            android:orientation="vertical"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="2"
+            android:layout_marginStart="7dp"
+            android:layout_marginTop="-4dp" />
+    </LinearLayout>
+</LinearLayout>

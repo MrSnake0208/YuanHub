@@ -238,13 +238,13 @@ public class CalendarWidgetWorker extends Worker {
         return connection;
     }
 
-    private static String readBody(HttpsURLConnection connection) throws IOException {
+    static String readBody(HttpsURLConnection connection) throws IOException {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
             StringBuilder body = new StringBuilder();
             char[] buffer = new char[8192];
             int count;
             while ((count = reader.read(buffer)) != -1) {
-                if (body.length() + count > 4 * 1024 * 1024) throw new IOException("Calendar response exceeds size limit");
+                if (body.length() + count > 4 * 1024 * 1024) throw new IOException("Widget response exceeds size limit");
                 body.append(buffer, 0, count);
             }
             return body.toString();

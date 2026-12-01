@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M6,5 H18 Q20,5 20,7 V18 Q20,20 18,20 H6 Q4,20 4,18 V7 Q4,5 6,5 Z M8,3 V7 M16,3 V7 M4,10 H20"
+        android:strokeColor="@color/widget_title" android:strokeWidth="2" android:strokeLineCap="round" />
+</vector>
