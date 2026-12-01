@@ -2,6 +2,7 @@ package com.lhs.share.hub.controller.star.response
 
 import com.lhs.share.hub.repository.entity.StarRecoveryPoint
 import com.lhs.share.hub.repository.entity.StarStateCurrent
+import com.lhs.share.hub.service.star.StarBreakthroughRules
 import java.time.Instant
 
 data class StarStateCurrentResponse(
@@ -30,8 +31,10 @@ data class StarStateCurrentResponse(
             state.accountId,
             state.generation,
             state.revision,
-            state.inventory.map { StarStateEntryResponse(it.instanceId, it.kind, it.name, it.quality, it.level, it.breakthroughStage) },
-            state.planTargets.associate { it.instanceId to it.targetLevel },
+            state.inventory.map {
+                StarStateEntryResponse(it.instanceId, it.kind, it.name, it.quality, it.level, StarBreakthroughRules.recordedStage(it))
+            },
+            StarBreakthroughRules.activeTargets(state.inventory, state.planTargets).associate { it.instanceId to it.targetLevel },
             StarWorkspaceExperienceResponse(state.experience.orange, state.experience.purple, state.experience.white),
             StarWorkspaceBagResponse(state.bag.currentCount, state.bag.capacity),
             state.updatedAt,

@@ -22,6 +22,8 @@ canonical name sets in `StarStoneCatalog`.
 }
 ```
 
+The scan provides kind, name, quality, and level for each stone. On a new breakthrough gate the server defaults to not yet broken at this level. A full rescan keeps previously marked breakthroughs to the extent supported by the remaining count of identical stones.
+
 Every displayed field except `bag` is required. Extra fields are rejected at every
 level. `counts` must equal the respective array counts. Inventory has at most
 1000 entries. Identical values represent distinct instances. Levels must be

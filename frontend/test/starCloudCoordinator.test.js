@@ -298,7 +298,7 @@ test('only-plan recovery patches current generation and preserves inventory reso
 test('only-plan recovery rejects inventory changes and stale scope', async () => {
   let writes=0;
   const c=createStarCloudCoordinator({selectedHostAccount:()=>({accountId:'a'}),storage:storage(),getState:async()=>remote(),patchState:async()=>{writes++;}});
-  await c.enter(handle());await assert.rejects(()=>c.applyRecoveredPlan({...local(),inventory:[]},c.ocrRebuildScope()),/背包与云端数据不一致/);assert.equal(writes,0);
+  await c.enter(handle());await assert.rejects(()=>c.applyRecoveredPlan({...local(),inventory:[]},c.ocrRebuildScope()),e => e.status === 409);assert.equal(writes,0);
 });
 
 test('breakthrough hydrates and PATCH distinguishes explicit null from an old missing field', async () => {
@@ -318,6 +318,29 @@ test('breakthrough hydrates and PATCH distinguishes explicit null from an old mi
   delete changed.inventory[0].breakthroughStage; changed.bag.currentCount = 3
   coordinator.committed({ accountId: 'a', snapshot: changed }); await tick(); await tick()
   assert.equal(Object.hasOwn(body.inventory[0], 'breakthrough_stage'), false)
+})
+
+test('OCR accepts a valid inherited gate only for matching undeclared instances, including a lost response', async () => {
+  for (const [declared, lost, accepted] of [[undefined, false, true], [undefined, true, true], [1, false, false]]) {
+    const persistent = storage(), snapshot = local()
+    snapshot.inventory[0].starInstanceId = 'scan.1'
+    if (declared !== undefined) snapshot.inventory[0].breakthroughStage = declared
+    let current = remote()
+    const c = createStarCloudCoordinator({ selectedHostAccount: () => ({accountId:'a'}), storage:persistent,
+      getState: async () => current, rebuildState: async (_account, body) => {
+        current = { ...remote(3, 6), plan_targets: {}, inventory: body.inventory.map(s => ({...s, breakthrough_stage: 2})) }
+        if (lost) throw new TypeError('response lost')
+        return {state:current}
+      } })
+    await c.enter(handle())
+    if (accepted) {
+      const result = await c.rebuildOcr(snapshot, 'point')
+      assert.equal(result.inventory[0].breakthroughStage, 2)
+      assert.equal(persistent.getItem('yuanhub.star-rebuild-pending:a'), null)
+    } else {
+      await assert.rejects(c.rebuildOcr(snapshot, 'point'), e => e.code === 'star_rebuild_uncertain')
+    }
+  }
 })
 
 for (const level of [20, 21]) test(`old rebuild response reconciles inferred or unknown breakthrough at level ${level}`, async () => {

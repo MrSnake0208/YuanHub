@@ -119,8 +119,8 @@ class StarStateService(
         val expectedRevision = nonNegative(request.expectedRevision, "expected_revision")
         val reason = request.reason ?: throw invalid("reason is required")
         if (reason !in setOf("pre_ocr_rebuild", "import_data_safety", "restore_local")) throw invalid("Unknown rebuild reason")
-        val next = normalize(request.inventory, request.planTargets, request.experience, request.bag)
-        if (reason == "pre_ocr_rebuild" && next.planTargets.isNotEmpty()) throw invalid("OCR rebuild must clear plan targets")
+        val submitted = normalize(request.inventory, request.planTargets, request.experience, request.bag)
+        if (reason == "pre_ocr_rebuild" && !request.planTargets.isNullOrEmpty()) throw invalid("OCR rebuild must clear plan targets")
         return starCasConflictBoundary({ throw currentConflict(userId, accountId, expectedGeneration) }) {
             requireNotNull(
                 transactions.execute {
@@ -128,9 +128,14 @@ class StarStateService(
                     checkVersion(current, expectedGeneration, expectedRevision)
                     requireResolvedInheritance(userId, accountId)
                     val oldLoadout = loadouts.findByUserIdAndAccountId(userId, accountId)
-                    if (reason == "pre_ocr_rebuild") {
-                        val oldIds = current?.inventory.orEmpty().map { it.instanceId }.toSet()
-                        if (next.inventory.any { it.instanceId in oldIds }) throw invalid("OCR rebuild requires new instance IDs")
+                    val next = if (reason == "pre_ocr_rebuild") {
+                        val previous = current?.inventory.orEmpty()
+                        val oldIds = previous.map { it.instanceId }.toSet()
+                        if (submitted.inventory.any { it.instanceId in oldIds }) throw invalid("OCR rebuild requires new instance IDs")
+                        val inventory = inheritScannedBreakthroughs(previous, submitted.inventory, request.inventory.orEmpty())
+                        submitted.copy(inventory = inventory)
+                    } else {
+                        submitted
                     }
                     val now = Instant.now()
                     val point = current?.let {
@@ -320,6 +325,30 @@ class StarStateService(
 
     private data class OcrWearKey(val kind: String, val name: String, val quality: String, val level: Int)
 
+    internal fun inheritScannedBreakthroughs(
+        previous: List<StarStateEntry>,
+        normalized: List<StarStateEntry>,
+        submitted: List<StarInventoryEntryRequest>,
+    ): List<StarStateEntry> {
+        fun key(star: StarStateEntry) = OcrWearKey(star.kind, star.name, star.quality, star.level)
+        val previousGroups = previous.groupBy(::key)
+        val byId = normalized.associateBy { it.instanceId }
+        val undeclared = submitted.filter { it.breakthroughStage == null }.map { it.instanceId }.toSet()
+        val inherited = mutableSetOf<String>()
+        // New IDs have no individual identity across scans. Keep only the minimum
+        // number of post-gate instances that must remain after possible removals.
+        for ((group, scanned) in submitted.map { byId.getValue(it.instanceId) }.groupBy(::key)) {
+            val stages = StarBreakthroughRules.allowed(group.level, group.quality)
+            if (stages.first == stages.last) continue
+            val old = previousGroups[group].orEmpty()
+            val removed = (old.size - scanned.size).coerceAtLeast(0)
+            val confirmed = scanned.count { it.breakthroughStage == stages.last }
+            val remaining = (old.count { it.breakthroughStage == stages.last } - removed - confirmed).coerceAtLeast(0)
+            inherited += scanned.filter { it.instanceId in undeclared }.take(remaining).map { it.instanceId }
+        }
+        return normalized.map { if (it.instanceId in inherited) it.copy(breakthroughStage = it.level / 10) else it }
+    }
+
     private fun filterLoadouts(
         source: List<StarOperatorLoadout>,
         inventory: List<StarStateEntry>,
@@ -439,14 +468,9 @@ class StarStateService(
         if ((current?.revision ?: 0) != revision) throw stateConflict()
     }
 
-    private fun normalizeStored(snapshot: StarStateSnapshot): StarStateSnapshot {
-        val byId = snapshot.inventory.associateBy { it.instanceId }
-        return snapshot.copy(
-            planTargets = snapshot.planTargets.filter { target ->
-                byId[target.instanceId]?.let { target.targetLevel in it.level..60 } == true
-            },
-        )
-    }
+    private fun normalizeStored(snapshot: StarStateSnapshot): StarStateSnapshot = snapshot.copy(
+        planTargets = StarBreakthroughRules.activeTargets(snapshot.inventory, snapshot.planTargets),
+    )
 
     private fun normalize(
         inventory: List<StarInventoryEntryRequest>?,
@@ -472,7 +496,8 @@ class StarStateService(
                 previous.quality == entry.quality && previous.level == level
             val raw = entry.breakthroughStage
             // Keep historical facts during unrelated legacy PATCHes, including values needing review.
-            if (raw == null && unchanged) {
+            val legacyOverCap = level > StarBreakthroughRules.maximumLevel(entry.quality)
+            if (unchanged && (raw == null || legacyOverCap && raw.isNull)) {
                 previous!!
             } else {
                 val allowed = try {
@@ -481,7 +506,7 @@ class StarStateService(
                     throw invalid("star level exceeds its quality limit")
                 }
                 val stage = when {
-                    raw == null -> StarBreakthroughRules.inferred(level, entry.quality)
+                    raw == null -> StarBreakthroughRules.defaultStage(level, entry.quality)
                     raw.isNull -> null
                     raw.isIntegralNumber && raw.canConvertToInt() && raw.intValue() in allowed -> raw.intValue()
                     else -> throw invalid("breakthrough_stage must match star level and quality")
@@ -492,13 +517,12 @@ class StarStateService(
         val plan = targets ?: throw invalid("plan_targets is required")
         if (plan.size > 1000) throw invalid("plan_targets exceeds 1000 entries")
         val byId = normalizedEntries.associateBy { it.instanceId }
-        val normalizedPlan = plan.entries.sortedBy { it.key }.map { (id, target) ->
-            if (byId[id] == null ||
-                target !in (byId.getValue(id).level..60)
-            ) {
-                throw invalid("plan_targets must reference current inventory above its current level")
+        val normalizedPlan = plan.entries.sortedBy { it.key }.mapNotNull { (id, target) ->
+            val star = byId[id] ?: throw invalid("plan_targets must reference current inventory")
+            if (target !in star.level..StarBreakthroughRules.maximumLevel(star.quality)) {
+                throw invalid("plan target must be between the current level and the quality limit")
             }
-            StarStatePlanTarget(id, target)
+            StarStatePlanTarget(id, target).takeIf { target > star.level }
         }
         val exp = experience ?: throw invalid("experience is required")
         if (listOf(exp.orange, exp.purple, exp.white).any { it != null && it < 0 }) throw invalid("experience must be nonnegative")
