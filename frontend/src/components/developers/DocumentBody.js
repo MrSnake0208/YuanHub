@@ -13,12 +13,14 @@ export default defineComponent({
     resolveImage: Function,
     onOpenImage: Function,
     anchorHeadings: { type: Boolean, default: true },
-    qq: Boolean
+    qqIssues: Map
   },
-  setup(props) {
+  setup(props, { slots }) {
     const text = value => String(value || '').replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" })[entity])
     function render(tokens, insideLink = false) {
       return tokens.map(token => {
+        const issue = props.qqIssues?.get(token)
+        if (issue && slots.qqUnsupported) return slots.qqUnsupported({ issue })
         const children = () => token.tokens ? render(token.tokens, insideLink) : text(token.text)
         switch (token.type) {
           case 'space': case 'def': return null
@@ -37,10 +39,10 @@ export default defineComponent({
           case 'br': return h('br')
           case 'hr': return h('hr')
           case 'blockquote': return h('blockquote', children())
-          case 'code': return props.qq ? h('p', token.text) : h(DocumentCode, { text: token.text, language: (token.lang || '').split(/\s/)[0] })
+          case 'code': return h(DocumentCode, { text: token.text, language: (token.lang || '').split(/\s/)[0] })
           case 'list': return h(token.ordered ? 'ol' : 'ul', token.ordered ? { start: token.start } : {}, token.items.map(item => h('li', render(item.tokens))))
           case 'checkbox': return h('input', { type: 'checkbox', disabled: true, checked: token.checked, 'aria-label': token.checked ? '已完成' : '未完成' })
-          case 'table': return props.qq ? null : h('div', { class: 'document-table-scroll', tabindex: 0, role: 'region', 'aria-label': '文档表格，可横向滚动' }, [
+          case 'table': return h('div', { class: 'document-table-scroll', tabindex: 0, role: 'region', 'aria-label': '文档表格，可横向滚动' }, [
             h('table', [
               h('thead', [h('tr', token.header.map(cell => h('th', { scope: 'col' }, render(cell.tokens))))]),
               h('tbody', token.rows.map(row => h('tr', row.map(cell => h('td', render(cell.tokens))))))
@@ -65,7 +67,7 @@ export default defineComponent({
               onClick: () => props.onOpenImage({ src, alt })
             }, [img])
           }
-          case 'html': return props.qq ? null : h('span', token.text)
+          case 'html': return h('span', token.text)
           default: return text(token.raw)
         }
       })

@@ -1,6 +1,5 @@
 package com.lhs.share.hub.service.help
 
-import org.commonmark.ext.gfm.tables.TableBlock
 import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HtmlBlock
@@ -12,8 +11,15 @@ import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 import org.springframework.http.HttpStatus
 import java.net.URI
+import kotlin.reflect.KClass
 
 internal object HelpMarkdown {
+    // 与 frontend/src/utils/helpQqMarkdown.js 的 QQ_UNSUPPORTED_BLOCKS 同步。
+    private val qqUnsupportedBlocks: Map<String, Set<KClass<out Node>>> = mapOf(
+        "代码块" to setOf(FencedCodeBlock::class, IndentedCodeBlock::class),
+        "原始 HTML" to setOf(HtmlBlock::class, HtmlInline::class),
+    )
+
     private val parser = Parser.builder()
         .extensions(listOf(TablesExtension.create()))
         .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
@@ -25,11 +31,8 @@ internal object HelpMarkdown {
         while (remaining.isNotEmpty()) {
             val node = remaining.removeLast()
             val reason = when (node) {
-                is TableBlock -> "表格"
-                is FencedCodeBlock, is IndentedCodeBlock -> "代码块"
-                is HtmlBlock, is HtmlInline -> "原始 HTML"
                 is Image -> if (isAbsoluteImageUrl(node.destination)) null else "图片须使用完整公开网址"
-                else -> null
+                else -> qqUnsupportedBlocks.entries.firstOrNull { node::class in it.value }?.key
             }
             if (reason != null) {
                 val line = (node.sourceSpans.firstOrNull()?.lineIndex ?: 0) + 1

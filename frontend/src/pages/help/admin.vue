@@ -223,14 +223,23 @@
                         <progress class="upload-track" aria-label="截图正在上传" />
                       </div>
                       <p v-if="editorError" class="action-feedback" role="alert">{{ editorError }}</p>
+                    </template>
+                    <div v-if="editorView !== 'web' && qqDraft.issues.length" class="syntax-warning">
+                      <TriangleAlert :size="15" aria-hidden="true" />
+                      <p>
+                        <span role="status">有 {{ qqDraft.issues.length }} 处 QQ 不支持的写法。</span>
+                        <template v-for="(issue, index) in qqDraft.issues" :key="issue.key">
+                          <span v-if="index" aria-hidden="true">、</span>
+                          <button class="help-link-inline" type="button" @click="jumpToLine(issue.startLine)">{{ qqIssueLines(issue) }}{{ issue.label }}</button>
+                        </template>
+                      </p>
+                    </div>
+                    <template v-if="editorView === 'write'">
                       <label class="sr-only" for="help-markdown-textarea">Markdown 正文</label>
                       <textarea id="help-markdown-textarea" ref="textarea" v-model="form.markdown" class="markdown-input editor-textarea"
                         rows="13" maxlength="50000" spellcheck="false" :readonly="locked || current?.status === 'DELETED'"
                         placeholder="输入正文，或直接粘贴截图" @paste="pasteImage" />
                       <div class="editor-drop-foot">粘贴或上传截图后会生成公开网址，并自动插入 QQ 图片尺寸。</div>
-                      <div v-if="warnings.length" class="syntax-warning" role="status">
-                        <TriangleAlert :size="15" aria-hidden="true" /><span>发布前请移除{{ warnings.join('、') }}。可继续保存草稿。</span>
-                      </div>
                     </template>
                     <div v-else class="preview-stage">
                       <div class="preview-binding-bar">
@@ -251,7 +260,7 @@
                           </div>
                           <div class="qq-bubble-body">
                             <p class="qq-doc-title">{{ form.title || '未填写问题标题' }}</p>
-                            <HelpArticleBody v-if="form.markdown.trim()" :markdown="form.markdown" embedded qq zoom @open-image="image = $event" />
+                            <HelpArticleBody v-if="form.markdown.trim()" :markdown="form.markdown" :qq-draft="qqDraft" embedded zoom @open-image="image = $event" />
                             <p v-else class="preview-placeholder">填写正文后可预览 QQ 群机器人消息。</p>
                           </div>
                         </div>
@@ -315,8 +324,8 @@ import {
 import { auth } from '@/store/auth.js'
 import { ADMIN_PERMISSIONS, hasPermission } from '@/utils/authPermissions.js'
 import { dialog } from '@/utils/dialog.js'
-import { parseMarkdownDocument } from '@/utils/markdownDocument.js'
 import { resolveHelpImage } from '@/utils/helpImageUrl.js'
+import { inspectQqMarkdown, qqIssueLines } from '@/utils/helpQqMarkdown.js'
 import { useUnsavedChanges } from '@/utils/useUnsavedChanges.js'
 import '@/styles/page-header.css'
 import './help.css'
@@ -403,17 +412,11 @@ const displayEditor = computed(() => selectedId.value === '' || !!current.value)
 const dirty = computed(() => selectedId.value !== null && JSON.stringify(form) !== JSON.stringify(formFrom(current.value)))
 const canPublish = computed(() => !!current.value && !['PUBLISHED', 'DELETED'].includes(current.value.status) && !dirty.value && !!form.markdown.trim())
 const confirmDiscard = useUnsavedChanges(dirty, '帮助文章', { allowHashChange: true })
-const warnings = computed(() => {
-  const unsupported = { table: '表格', code: '代码块', html: '原始 HTML' }
-  const result = new Set()
-  const tokens = [...parseMarkdownDocument(form.markdown).tokens]
-  while (tokens.length) {
-    const token = tokens.pop()
-    if (unsupported[token.type]) result.add(unsupported[token.type])
-    if (token.tokens) tokens.push(...token.tokens)
-    if (token.items) tokens.push(...token.items)
-  }
-  return [...result]
+const qqDraft = computed(() => inspectQqMarkdown(form.markdown))
+watch(() => form.markdown, () => {
+  if (!invalidLines.value.length) return
+  invalidLines.value = []
+  actionError.value = ''
 })
 
 function clearEditor(id = null) {
@@ -699,11 +702,13 @@ function format(tool) {
 }
 
 async function jumpToLine(line) {
-  const start = form.markdown.split('\n').slice(0, line - 1).reduce((offset, text) => offset + text.length + 1, 0)
   editorView.value = 'write'
   await nextTick()
-  textarea.value?.focus()
-  textarea.value?.setSelectionRange(start, form.markdown.indexOf('\n', start) < 0 ? form.markdown.length : form.markdown.indexOf('\n', start))
+  const input = textarea.value
+  if (!input) return
+  const start = input.value.split('\n').slice(0, line - 1).reduce((offset, text) => offset + text.length + 1, 0)
+  input.setSelectionRange(start, start)
+  input.focus()
 }
 
 async function copy(text) {
