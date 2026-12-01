@@ -20,6 +20,12 @@ cd android/native
 
 `build:android` 把 Vue 页面和静态资源写入 `android/dist/`，`cap sync` 将它们复制到原生工程。WebView 使用玩家站的 HTTPS 域名作为这些本地资源的来源，站内链接仍保留可分享的网址。远端 API 默认使用 `https://api-hub.maayuan.com`，构建时可用 `VITE_API_BASE` 覆盖。安卓构建关闭 PWA 的 Service Worker，返回键沿用页面历史记录。
 
+## 桌面小组件
+
+长按桌面，在小组件列表找到 YuanHub 的「活动倒计时」，选「代号鸢」或「如鸢」后添加。默认尺寸为 4×2，可以缩放，最多显示四条进行中或即将开始的活动与卡池。点击小组件打开 App 中对应游戏的活动日历。
+
+需要在安卓版登录并具备内测资格。添加后会尝试联网更新，随后由系统约每三小时安排一次联网更新，每次重绘用本地缓存重算倒计时。断网时保留上次更新结果。看到「打开 App 后更新」时，进入 App 恢复登录态。退出登录或切换用户会清除原会话和缓存。系统省电设置可能延迟更新。
+
 ## 从 TWA 调试版升级
 
 包名沿用 `com.yuanhub`，当前 `versionCode` 为 `2`。覆盖安装需要使用原 APK 的同一签名。若旧调试包使用本工作区的 `.dev/android-twa/android-user/debug.keystore`，在执行 Gradle 命令前将 `ANDROID_USER_HOME` 指向该目录即可复用调试签名。

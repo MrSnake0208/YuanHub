@@ -1,0 +1,189 @@
+package com.yuanhub.widget;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import androidx.annotation.NonNull;
+import androidx.work.Constraints;
+import androidx.work.Data;
+import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
+import androidx.work.NetworkType;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkManager;
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.HttpsURLConnection;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+public class CalendarWidgetWorker extends Worker {
+    private static final String PERIODIC = "calendar-widget-periodic";
+    private static final String REFRESH = "calendar-widget-refresh";
+    private static final String PERIODIC_TICK = "periodic_tick";
+    private static final ZoneId SERVER_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final Constraints ONLINE = new Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED).build();
+    private volatile HttpsURLConnection activeConnection;
+
+    public CalendarWidgetWorker(@NonNull Context context, @NonNull WorkerParameters parameters) {
+        super(context, parameters);
+    }
+
+    static void schedule(Context context) {
+        PeriodicWorkRequest work = new PeriodicWorkRequest.Builder(CalendarWidgetWorker.class, 3, TimeUnit.HOURS)
+            .setInitialDelay(3, TimeUnit.HOURS)
+            .setInputData(new Data.Builder().putBoolean(PERIODIC_TICK, true).build())
+            .setConstraints(ONLINE)
+            .build();
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, work);
+    }
+
+    static void enqueueNow(Context context) {
+        enqueue(context, ExistingWorkPolicy.REPLACE);
+    }
+
+    private static void enqueue(Context context, ExistingWorkPolicy policy) {
+        if (CalendarWidgetProvider.games(context).isEmpty()) return;
+        OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(CalendarWidgetWorker.class)
+            .setConstraints(ONLINE)
+            .build();
+        WorkManager.getInstance(context).enqueueUniqueWork(REFRESH, policy, work);
+    }
+
+    static void cancelRefresh(Context context) {
+        WorkManager.getInstance(context).cancelUniqueWork(REFRESH);
+    }
+
+    static void cancelAll(Context context) {
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC);
+        cancelRefresh(context);
+    }
+
+    @Override
+    public void onStopped() {
+        HttpsURLConnection connection = activeConnection;
+        if (connection != null) connection.disconnect();
+    }
+
+    @NonNull
+    @Override
+    public Result doWork() {
+        Context context = getApplicationContext();
+        if (getInputData().getBoolean(PERIODIC_TICK, false)) {
+            enqueue(context, ExistingWorkPolicy.KEEP);
+            return Result.success();
+        }
+
+        SharedPreferences prefs = CalendarWidgetStore.data(context);
+        CalendarWidgetStore.Session session;
+        synchronized (CalendarWidgetStore.LOCK) {
+            session = CalendarWidgetStore.session(prefs);
+            if (session == null || session.expiresAt <= System.currentTimeMillis()
+                || prefs.getInt("access_status", 0) == CalendarWidgetStore.UNAUTHORIZED) {
+                CalendarWidgetProvider.renderAll(context);
+                return Result.success();
+            }
+        }
+
+        for (String game : CalendarWidgetProvider.games(context)) {
+            if (!canLoad(prefs, session)) break;
+            int status = CalendarWidgetStore.NETWORK_ERROR;
+            JSONArray items = null;
+            try {
+                Uri uri = Uri.parse(session.apiBase + "/v1/activity-calendar").buildUpon()
+                    .appendQueryParameter("game", game)
+                    .appendQueryParameter("category", "ACTIVITY,RECRUITMENT")
+                    .appendQueryParameter("from", LocalDate.now(SERVER_ZONE).toString())
+                    .build();
+                HttpsURLConnection connection = (HttpsURLConnection) URI.create(uri.toString()).toURL().openConnection();
+                activeConnection = connection;
+                try {
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setUseCaches(false);
+                    connection.setConnectTimeout(10_000);
+                    connection.setReadTimeout(10_000);
+                    connection.setRequestProperty("Accept", "application/json");
+                    connection.setRequestProperty("Authorization", "Bearer " + session.accessToken);
+                    if (!canLoad(prefs, session)) break;
+                    status = connection.getResponseCode();
+                    if (status == 200) items = calendarItems(readBody(connection), game);
+                } finally {
+                    activeConnection = null;
+                    connection.disconnect();
+                }
+            } catch (IOException | JSONException | DateTimeException | IllegalArgumentException | ArithmeticException e) {
+                status = CalendarWidgetStore.NETWORK_ERROR;
+            }
+            synchronized (CalendarWidgetStore.LOCK) {
+                if (isStopped() || !session.revision.equals(prefs.getString("revision", ""))) break;
+                CalendarWidgetStore.saveResult(prefs, game, status, items);
+            }
+            if (status == CalendarWidgetStore.UNAUTHORIZED || status == CalendarWidgetStore.FORBIDDEN) break;
+        }
+        CalendarWidgetProvider.renderAll(context);
+        return Result.success();
+    }
+
+    private boolean canLoad(SharedPreferences prefs, CalendarWidgetStore.Session session) {
+        return !isStopped() && session.expiresAt > System.currentTimeMillis()
+            && session.revision.equals(prefs.getString("revision", ""));
+    }
+
+    private static String readBody(HttpsURLConnection connection) throws IOException {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+            StringBuilder body = new StringBuilder();
+            char[] buffer = new char[8192];
+            int count;
+            while ((count = reader.read(buffer)) != -1) {
+                if (body.length() + count > 4 * 1024 * 1024) throw new IOException("Calendar response exceeds size limit");
+                body.append(buffer, 0, count);
+            }
+            return body.toString();
+        }
+    }
+
+    private static JSONArray calendarItems(String body, String game) throws JSONException {
+        JSONObject response = new JSONObject(body);
+        if (response.getInt("status_code") != 200) throw new JSONException("Calendar request failed");
+        JSONArray raw = response.getJSONObject("data").getJSONArray("items");
+        JSONArray items = new JSONArray();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < raw.length(); i++) {
+            JSONObject item = raw.getJSONObject(i);
+            String category = item.getString("category");
+            if (!game.equals(item.getString("game")) || (!"ACTIVITY".equals(category) && !"RECRUITMENT".equals(category))) continue;
+            String title = item.getString("title").replaceAll("\\s+", " ").trim();
+            if (title.isEmpty()) continue;
+            long start = boundary(item, "start", false);
+            long end = item.isNull("end_date") ? Long.MAX_VALUE : boundary(item, "end", true);
+            if (end <= now || end < start) continue;
+            items.put(new JSONObject().put("title", title).put("category", category).put("start", start).put("end", end));
+        }
+        return items;
+    }
+
+    private static long boundary(JSONObject item, String prefix, boolean end) throws JSONException {
+        if (!item.isNull(prefix + "_at")) return Instant.parse(item.getString(prefix + "_at")).toEpochMilli();
+        LocalDate date = LocalDate.parse(item.getString(prefix + "_date"));
+        if (!item.isNull(prefix + "_time")) {
+            ZoneId zone = item.isNull("time_zone") ? SERVER_ZONE : ZoneId.of(item.getString("time_zone"));
+            return date.atTime(LocalTime.parse(item.getString(prefix + "_time"))).atZone(zone).toInstant().toEpochMilli();
+        }
+        // Date-only events use the calendar's Shanghai day, including the whole end date.
+        return (end ? date.plusDays(1) : date).atStartOfDay(SERVER_ZONE).toInstant().toEpochMilli();
+    }
+}

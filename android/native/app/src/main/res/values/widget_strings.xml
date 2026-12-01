@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_title">活动倒计时</string>
+    <string name="widget_description">查看进行中和即将开始的活动与卡池</string>
+    <string name="widget_choose_game">选择游戏</string>
+    <string name="widget_add">添加</string>
+    <string name="widget_empty">暂无近期活动或卡池</string>
+    <string name="widget_waiting">等待联网更新</string>
+    <string name="widget_unavailable">暂时无法读取活动</string>
+    <string name="widget_sign_in">登录后显示活动</string>
+    <string name="widget_beta_required">需要内测资格</string>
+    <string name="widget_open_to_update">打开 App 后更新</string>
+    <string name="widget_updated">更新于 %1$s</string>
+    <string name="widget_activity">活动</string>
+    <string name="widget_pool">卡池</string>
+    <string name="widget_item_detail">%1$s · %2$s</string>
+    <string name="widget_ongoing">进行中</string>
+    <string name="widget_remaining">剩 %1$s</string>
+    <string name="widget_starts_in">%1$s后开始</string>
+    <string name="widget_duration_days_hours">%1$d 天 %2$d 小时</string>
+    <string name="widget_duration_days">%1$d 天</string>
+    <string name="widget_duration_hours">%1$d 小时</string>
+    <string name="widget_duration_minutes">%1$d 分钟</string>
+</resources>
