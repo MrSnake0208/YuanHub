@@ -2438,6 +2438,12 @@
                     <p>{{ editorPanelDifference }}</p>
                     <p>切换来源不会删除原值；星石尚未录全时可继续使用录入值。</p>
                   </details>
+                  <OperatorDungeonPanel
+                    v-if="canUseAutomaticPanel"
+                    :preview="panelPreviewInput"
+                    :breakthrough-stage="operatorLevelBreakthroughStage(editForm)"
+                    @confirm-breakthrough="editForm.levelBreakthroughStage = $event"
+                  />
                   <div
                     v-if="editorPanelHint"
                     class="editor-head-stats-toolbar"
@@ -3178,6 +3184,7 @@ const OperatorGrowthTracker = defineAsyncComponent(function () {
   return import("../../components/operator/OperatorGrowthTracker.vue");
 });
 const OperatorReserveTab = defineAsyncComponent(() => import("../../components/operator/OperatorReserveTab.vue"));
+const OperatorDungeonPanel = defineAsyncComponent(() => import("../../components/operator/OperatorDungeonPanel.vue"));
 const PanelContribution = defineAsyncComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
 const DrawResourceEntry = defineAsyncComponent(() => import("../../components/inventory/DrawResourceEntry.vue"));
 import {
@@ -10263,7 +10270,7 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   border-radius: 6px;
 }
 .editor-panel-source select:focus-visible,
-.editor-panel-comparison summary:focus-visible {
+.editor-panel-comparison :deep(summary:focus-visible) {
   outline: 2px solid var(--theme-focus, var(--tea));
   outline-offset: 2px;
 }
@@ -10271,8 +10278,8 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.editor-panel-comparison summary { cursor: pointer; }
-.editor-panel-comparison p { margin: 0.35rem 0; }
+.editor-panel-comparison :deep(summary) { cursor: pointer; }
+.editor-panel-comparison :deep(p) { margin: 0.35rem 0; }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* Page-owned workspaces only; other segmented controls keep their own hierarchy. */
 .operator-tabs-bar { display: contents; }
