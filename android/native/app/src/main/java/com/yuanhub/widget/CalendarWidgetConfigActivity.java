@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import com.yuanhub.BuildConfig;
 import com.yuanhub.R;
 
 public class CalendarWidgetConfigActivity extends AppCompatActivity {
@@ -25,17 +26,23 @@ public class CalendarWidgetConfigActivity extends AppCompatActivity {
             return;
         }
 
-        if (savedInstanceState != null) selection = savedInstanceState.getInt("selection");
-        String[] games = { CalendarWidgetStore.DAIHAO, CalendarWidgetStore.RUYUAN };
+        String[] games = BuildConfig.DEBUG
+            ? new String[] { CalendarWidgetStore.DAIHAO, CalendarWidgetStore.RUYUAN, getString(R.string.widget_demo) }
+            : new String[] { CalendarWidgetStore.DAIHAO, CalendarWidgetStore.RUYUAN };
+        if (savedInstanceState != null) selection = Math.min(savedInstanceState.getInt("selection"), games.length - 1);
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(R.string.widget_choose_game)
             .setSingleChoiceItems(games, selection, (ignored, position) -> selection = position)
             .setNegativeButton(android.R.string.cancel, (ignored, button) -> finish())
             .setPositiveButton(R.string.widget_add, (ignored, button) -> {
-                CalendarWidgetStore.options(this).edit().putString(Integer.toString(widgetId), games[selection]).apply();
+                boolean demo = BuildConfig.DEBUG && selection == 2;
+                CalendarWidgetStore.options(this).edit()
+                    .putString(Integer.toString(widgetId), demo ? CalendarWidgetStore.DEMO : games[selection]).apply();
                 CalendarWidgetProvider.render(this, manager, widgetId, manager.getAppWidgetOptions(widgetId));
-                CalendarWidgetWorker.schedule(this);
-                CalendarWidgetWorker.enqueueNow(this);
+                if (!demo) {
+                    CalendarWidgetWorker.schedule(this);
+                    CalendarWidgetWorker.enqueueNow(this);
+                }
                 setResult(RESULT_OK, result);
                 finish();
             })

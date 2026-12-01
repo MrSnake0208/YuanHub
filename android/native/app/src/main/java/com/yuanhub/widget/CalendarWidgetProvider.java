@@ -7,27 +7,30 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
+import android.util.SizeF;
 import android.widget.RemoteViews;
+import com.yuanhub.BuildConfig;
 import com.yuanhub.MainActivity;
 import com.yuanhub.R;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONException;
-import org.json.JSONObject;
 
 public class CalendarWidgetProvider extends AppWidgetProvider {
     public static final String OPEN_CALENDAR = "com.yuanhub.widget.OPEN_CALENDAR";
     public static final String EXTRA_GAME = "com.yuanhub.widget.GAME";
+    private static final int WIDE_WIDTH = 250;
     private static final DateTimeFormatter UPDATE_TIME = DateTimeFormatter.ofPattern("HH:mm");
 
     @Override
@@ -67,7 +70,8 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
         SharedPreferences options = CalendarWidgetStore.options(context);
         for (int widgetId : widgetIds(context)) {
             String game = options.getString(Integer.toString(widgetId), null);
-            if (game != null) games.add(game);
+            if (CalendarWidgetStore.DAIHAO.equals(game) || CalendarWidgetStore.RUYUAN.equals(game)) games.add(game);
+            if (!BuildConfig.DEBUG && CalendarWidgetStore.DEMO.equals(game)) games.add(CalendarWidgetStore.DAIHAO);
         }
         return games;
     }
@@ -79,110 +83,65 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
     static void render(Context context, AppWidgetManager manager, int widgetId, Bundle options) {
         synchronized (CalendarWidgetStore.LOCK) {
             SharedPreferences prefs = CalendarWidgetStore.data(context);
-            CalendarWidgetStore.Session session = CalendarWidgetStore.session(prefs);
-            String game = CalendarWidgetStore.options(context).getString(Integer.toString(widgetId), CalendarWidgetStore.DAIHAO);
-            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.calendar_widget);
-            views.setTextViewText(R.id.widget_game, game);
-            views.removeAllViews(R.id.widget_items);
-            views.setViewVisibility(R.id.widget_message, View.GONE);
+            String selected = CalendarWidgetStore.options(context).getString(Integer.toString(widgetId), CalendarWidgetStore.DAIHAO);
+            boolean demo = BuildConfig.DEBUG && CalendarWidgetStore.DEMO.equals(selected);
+            String game = CalendarWidgetStore.RUYUAN.equals(selected) ? CalendarWidgetStore.RUYUAN : CalendarWidgetStore.DAIHAO;
             Intent intent = new Intent(context, MainActivity.class).setAction(OPEN_CALENDAR).putExtra(EXTRA_GAME, game);
-            views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(
-                context, widgetId, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            PendingIntent openCalendar = PendingIntent.getActivity(
+                context, widgetId, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
+            CalendarWidgetStore.Session session = CalendarWidgetStore.session(prefs);
             long now = System.currentTimeMillis();
-            long updated = prefs.getLong("updated_" + game, 0);
+            long updated = demo ? now : prefs.getLong("updated_" + game, 0);
             int accessStatus = prefs.getInt("access_status", 0);
-            boolean forbidden = accessStatus == CalendarWidgetStore.FORBIDDEN;
             boolean expired = session != null && (session.expiresAt <= now || accessStatus == CalendarWidgetStore.UNAUTHORIZED);
-            if (session != null && !forbidden && updated != 0) {
-                renderItems(context, views, prefs.getString("items_" + game, "[]"), now, options);
+            int state = 0;
+            List<CalendarWidgetItem> rows = Collections.emptyList();
+            String meta = "";
+
+            if (!demo && session == null) {
+                state = R.string.widget_sign_in;
+            } else if (!demo && accessStatus == CalendarWidgetStore.FORBIDDEN) {
+                state = R.string.widget_beta_required;
+            } else if (updated == 0) {
+                state = expired || prefs.getInt("status_" + game, 0) == 0
+                    ? R.string.widget_open_to_update : R.string.widget_unavailable;
+            } else {
+                try {
+                    JSONArray items = demo ? CalendarWidgetItem.demo(context, now) : new JSONArray(prefs.getString("items_" + game, "[]"));
+                    rows = CalendarWidgetItem.read(items, now);
+                    if (rows.isEmpty()) state = expired ? R.string.widget_open_to_update : R.string.widget_empty;
+                } catch (JSONException e) {
+                    state = R.string.widget_unavailable;
+                }
+                String time = UPDATE_TIME.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(updated));
+                meta = expired && !demo ? context.getString(R.string.widget_open_to_update)
+                    : context.getString(R.string.widget_updated, time);
             }
 
-            CharSequence footer;
-            if (session == null) {
-                footer = context.getText(R.string.widget_sign_in);
-            } else if (forbidden) {
-                footer = context.getText(R.string.widget_beta_required);
-            } else if (expired) {
-                footer = context.getText(R.string.widget_open_to_update);
-            } else if (updated != 0) {
-                String time = UPDATE_TIME.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(updated));
-                footer = context.getString(R.string.widget_updated, time);
+            CalendarWidgetViews widget = new CalendarWidgetViews(context, game, openCalendar, rows, state, meta, now);
+            RemoteViews views;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Map<SizeF, RemoteViews> sizes = new LinkedHashMap<>();
+                List<SizeF> hostSizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+                if (hostSizes == null || hostSizes.isEmpty()) {
+                    hostSizes = Arrays.asList(new SizeF(150, 150), new SizeF(WIDE_WIDTH, 150), new SizeF(330, 230));
+                }
+                for (SizeF size : hostSizes) sizes.put(size, renderSize(widget, size.getWidth(), size.getHeight()));
+                views = new RemoteViews(sizes);
             } else {
-                footer = context.getText(prefs.getInt("status_" + game, 0) == 0 ? R.string.widget_waiting : R.string.widget_unavailable);
+                int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+                int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+                views = renderSize(widget, width <= 0 ? 330 : width, height <= 0 ? 150 : height);
             }
-            views.setTextViewText(R.id.widget_footer, footer);
             manager.updateAppWidget(widgetId, views);
         }
     }
 
-    private static void renderItems(Context context, RemoteViews views, String json, long now, Bundle options) {
-        List<Row> rows = new ArrayList<>();
-        try {
-            JSONArray items = new JSONArray(json);
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.getJSONObject(i);
-                long end = item.getLong("end");
-                if (end <= now) continue;
-                long start = item.getLong("start");
-                rows.add(new Row(item.getString("title"), "RECRUITMENT".equals(item.getString("category")), start > now, start > now ? start : end));
-            }
-        } catch (JSONException e) {
-            views.setTextViewText(R.id.widget_message, context.getText(R.string.widget_unavailable));
-            views.setViewVisibility(R.id.widget_message, View.VISIBLE);
-            return;
-        }
-        if (rows.isEmpty()) {
-            views.setTextViewText(R.id.widget_message, context.getText(R.string.widget_empty));
-            views.setViewVisibility(R.id.widget_message, View.VISIBLE);
-            return;
-        }
-        rows.sort(Comparator.comparingLong(row -> row.changeAt));
-
-        float fontScale = Math.max(1f, context.getResources().getConfiguration().fontScale);
-        boolean narrow = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260) / fontScale < 220;
-        float height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120) / fontScale;
-        int rowLimit = height >= 140 ? 4 : height >= 112 ? 3 : height >= 91 ? 2 : 1;
-        if (narrow) rowLimit = Math.min(rowLimit, 2);
-        for (int i = 0; i < Math.min(rows.size(), rowLimit); i++) {
-            Row row = rows.get(i);
-            RemoteViews item = new RemoteViews(context.getPackageName(), R.layout.calendar_widget_row);
-            item.setTextViewText(R.id.widget_item_title, row.title);
-            item.setTextViewText(R.id.widget_item_countdown, context.getString(R.string.widget_item_detail,
-                context.getText(row.pool ? R.string.widget_pool : R.string.widget_activity), countdown(context, row, now, narrow)));
-            views.addView(R.id.widget_items, item);
-        }
-    }
-
-    private static String countdown(Context context, Row row, long now, boolean narrow) {
-        if (row.changeAt == Long.MAX_VALUE) return context.getString(R.string.widget_ongoing);
-        long minutes = Math.max(1, TimeUnit.MILLISECONDS.toMinutes(row.changeAt - now));
-        long days = minutes / (24 * 60);
-        long hours = minutes / 60 % 24;
-        String duration;
-        if (days > 0) {
-            duration = !narrow && hours > 0
-                ? context.getString(R.string.widget_duration_days_hours, days, hours)
-                : context.getString(R.string.widget_duration_days, days);
-        } else if (hours > 0) {
-            duration = context.getString(R.string.widget_duration_hours, hours);
-        } else {
-            duration = context.getString(R.string.widget_duration_minutes, minutes);
-        }
-        return context.getString(row.upcoming ? R.string.widget_starts_in : R.string.widget_remaining, duration);
-    }
-
-    private static final class Row {
-        final String title;
-        final boolean pool;
-        final boolean upcoming;
-        final long changeAt;
-
-        Row(String title, boolean pool, boolean upcoming, long changeAt) {
-            this.title = title;
-            this.pool = pool;
-            this.upcoming = upcoming;
-            this.changeAt = changeAt;
-        }
+    private static RemoteViews renderSize(CalendarWidgetViews widget, float width, float height) {
+        if (width < WIDE_WIDTH) return widget.render(R.layout.calendar_widget_compact, width, height);
+        // Launchers use different cell heights. Reserve the banner for taller wide slots.
+        boolean tall = height >= 175 && height >= width * 0.66f;
+        return widget.render(tall ? R.layout.calendar_widget_tall : R.layout.calendar_widget, width, height);
     }
 }

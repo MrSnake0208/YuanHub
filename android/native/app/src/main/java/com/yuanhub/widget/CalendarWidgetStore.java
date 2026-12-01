@@ -8,6 +8,7 @@ import org.json.JSONArray;
 final class CalendarWidgetStore {
     static final String DAIHAO = "代号鸢";
     static final String RUYUAN = "如鸢";
+    static final String DEMO = "debug-demo";
     static final int UNAUTHORIZED = 401;
     static final int FORBIDDEN = 403;
     static final int NETWORK_ERROR = -1;

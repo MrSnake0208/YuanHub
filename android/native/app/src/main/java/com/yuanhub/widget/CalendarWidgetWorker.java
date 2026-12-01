@@ -15,7 +15,9 @@ import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
@@ -35,6 +38,7 @@ public class CalendarWidgetWorker extends Worker {
     private static final String REFRESH = "calendar-widget-refresh";
     private static final String PERIODIC_TICK = "periodic_tick";
     private static final ZoneId SERVER_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final int MAX_AVATAR_BYTES = 500 * 1024;
     private static final Constraints ONLINE = new Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED).build();
     private volatile HttpsURLConnection activeConnection;
@@ -99,6 +103,7 @@ public class CalendarWidgetWorker extends Worker {
             }
         }
 
+        JSONArray catalog = null;
         for (String game : CalendarWidgetProvider.games(context)) {
             if (!canLoad(prefs, session)) break;
             int status = CalendarWidgetStore.NETWORK_ERROR;
@@ -128,6 +133,21 @@ public class CalendarWidgetWorker extends Worker {
             } catch (IOException | JSONException | DateTimeException | IllegalArgumentException | ArithmeticException e) {
                 status = CalendarWidgetStore.NETWORK_ERROR;
             }
+            if (items != null && canLoad(prefs, session)) {
+                try {
+                    List<CalendarWidgetItem> rows = CalendarWidgetItem.read(items, System.currentTimeMillis());
+                    if (!rows.isEmpty()) {
+                        CalendarWidgetItem featured = CalendarWidgetItem.featured(rows);
+                        List<String> names = featured.upNames();
+                        if (!names.isEmpty()) {
+                            if (catalog == null) catalog = loadCatalog(session.apiBase);
+                            featured.json.put("avatars", loadAvatars(context, session.apiBase, catalog, game, names));
+                        }
+                    }
+                } catch (JSONException ignored) {
+                    // Calendar rendering can still use the names and initial placeholders.
+                }
+            }
             synchronized (CalendarWidgetStore.LOCK) {
                 if (isStopped() || !session.revision.equals(prefs.getString("revision", ""))) break;
                 CalendarWidgetStore.saveResult(prefs, game, status, items);
@@ -141,6 +161,81 @@ public class CalendarWidgetWorker extends Worker {
     private boolean canLoad(SharedPreferences prefs, CalendarWidgetStore.Session session) {
         return !isStopped() && session.expiresAt > System.currentTimeMillis()
             && session.revision.equals(prefs.getString("revision", ""));
+    }
+
+    private JSONArray loadCatalog(String apiBase) {
+        try {
+            HttpsURLConnection connection = openPublic(apiBase + "/v1/operator/catalog");
+            try {
+                if (connection.getResponseCode() == 200) {
+                    JSONObject result = new JSONObject(readBody(connection));
+                    if (result.getInt("status_code") == 200) return result.getJSONObject("data").getJSONArray("operators");
+                }
+            } finally {
+                activeConnection = null;
+                connection.disconnect();
+            }
+        } catch (IOException | JSONException | IllegalArgumentException ignored) {
+            // The public catalog is optional for the calendar.
+        }
+        return new JSONArray();
+    }
+
+    private JSONArray loadAvatars(Context context, String apiBase, JSONArray catalog, String game, List<String> names) {
+        JSONArray avatars = new JSONArray();
+        for (String name : names) {
+            JSONObject entry = CalendarWidgetAvatars.find(catalog, game, name);
+            String path = entry == null ? "" : entry.optString("avatar");
+            String key = "";
+            if (!isStopped() && path.matches("/avatar/char_[A-Za-z0-9_]+\\.webp")) {
+                String url = apiBase + path;
+                String version = entry.optString("avatarSha256");
+                String cacheKey = CalendarWidgetAvatars.key(url, version);
+                if (CalendarWidgetAvatars.read(context, cacheKey) != null || downloadAvatar(context, url, cacheKey)) {
+                    key = cacheKey;
+                }
+            }
+            avatars.put(key);
+        }
+        return avatars;
+    }
+
+    private boolean downloadAvatar(Context context, String url, String key) {
+        try {
+            HttpsURLConnection connection = openPublic(url);
+            try {
+                if (connection.getResponseCode() != 200 || connection.getContentLength() > MAX_AVATAR_BYTES) return false;
+                try (InputStream source = connection.getInputStream()) {
+                    ByteArrayOutputStream image = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = source.read(buffer)) != -1) {
+                        if (image.size() + count > MAX_AVATAR_BYTES) return false;
+                        image.write(buffer, 0, count);
+                    }
+                    return CalendarWidgetAvatars.save(context, key, image.toByteArray());
+                }
+            } finally {
+                activeConnection = null;
+                connection.disconnect();
+            }
+        } catch (IOException | IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private HttpsURLConnection openPublic(String url) throws IOException {
+        HttpsURLConnection connection = (HttpsURLConnection) URI.create(url).toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(4_000);
+        connection.setReadTimeout(4_000);
+        activeConnection = connection;
+        if (isStopped()) {
+            activeConnection = null;
+            connection.disconnect();
+            throw new IOException("Widget refresh was cancelled");
+        }
+        return connection;
     }
 
     private static String readBody(HttpsURLConnection connection) throws IOException {
@@ -171,7 +266,11 @@ public class CalendarWidgetWorker extends Worker {
             long start = boundary(item, "start", false);
             long end = item.isNull("end_date") ? Long.MAX_VALUE : boundary(item, "end", true);
             if (end <= now || end < start) continue;
-            items.put(new JSONObject().put("title", title).put("category", category).put("start", start).put("end", end));
+            JSONObject cached = new JSONObject().put("title", title).put("category", category).put("start", start).put("end", end);
+            if ("RECRUITMENT".equals(category)) {
+                cached.put("pool_type", item.optString("pool_type")).put("up_agent_names", item.optJSONArray("up_agent_names"));
+            }
+            items.put(cached);
         }
         return items;
     }

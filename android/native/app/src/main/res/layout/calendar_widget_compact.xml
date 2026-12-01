@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:id="@android:id/background"
+    android:orientation="vertical"
+    android:background="@drawable/calendar_widget_background"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="18dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            style="@style/WidgetSeal"
+            android:id="@+id/widget_game"
+            android:text="@string/widget_daihao" />
+
+        <TextView
+            android:importantForAccessibility="no"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            style="@style/WidgetPool"
+            android:id="@+id/widget_kind" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:id="@+id/widget_hero"
+        android:orientation="vertical"
+        android:background="@drawable/calendar_widget_hero"
+        android:layout_weight="1"
+        android:layout_marginTop="6dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <FrameLayout
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:id="@+id/widget_avatar_1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/calendar_widget_avatar_first"
+                android:padding="1dp">
+
+                <TextView
+                    style="@style/WidgetBold"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:id="@+id/widget_initial_1"
+                    android:textColor="@color/widget_on_strong"
+                    android:gravity="center" />
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:id="@+id/widget_portrait_1"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_weight="1">
+
+                <TextView
+                    style="@style/WidgetBold"
+                    android:id="@+id/widget_hero_title"
+                    android:textSize="15sp" />
+
+                <TextView
+                    style="@style/WidgetBold"
+                    android:id="@+id/widget_hero_status"
+                    android:textColor="@color/widget_urgent" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@+id/widget_hero_time"
+            android:layout_marginTop="4dp"
+            android:textSize="14sp"
+            android:textColor="@color/widget_urgent" />
+
+        <TextView
+            android:importantForAccessibility="no"
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="3dp">
+
+            <ProgressBar
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:id="@+id/widget_hero_progress"
+                android:progressDrawable="@drawable/calendar_widget_progress_urgent"
+                android:indeterminate="false"
+                android:max="100"
+                android:progress="0"
+                android:importantForAccessibility="no" />
+
+            <ProgressBar
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:id="@+id/widget_hero_progress_normal"
+                android:progressDrawable="@drawable/calendar_widget_progress"
+                android:indeterminate="false"
+                android:max="100"
+                android:progress="0"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:id="@+id/widget_items"
+        android:orientation="vertical"
+        android:layout_marginTop="6dp" />
+</LinearLayout>
