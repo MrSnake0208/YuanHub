@@ -8,3 +8,9 @@
 - 图片上传后刷新页面即自动显示；未上传的对象显示「图」印占位
 
 完整 id 列表见 `src/data/inventory/catalog.js` 的 `ITEM_CATALOG`，也可通过 `GET /v1/inventory/catalog` 核对。
+
+2026-12-01 补充手动养成道具，保留原始像素并转为无损 WebP：
+
+- `chendengzhiying.webp`：【陈登】之影
+- `shizimiaozhiying.webp`：【史子眇】之影
+- `chuqiquegu.webp`：触器·却谷

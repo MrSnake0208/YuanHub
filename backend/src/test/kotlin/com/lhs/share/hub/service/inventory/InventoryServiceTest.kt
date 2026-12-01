@@ -1360,6 +1360,98 @@ class InventoryServiceTest {
         assertTrue(queries.all { it.queryObject.getString("accountId") == "main" })
     }
 
+    @Test
+    fun `full scans preserve manual items including zero and replay restores them`() {
+        val manual = snapshot(
+            "manual",
+            "2026-08-16T10:00:00Z",
+            "full",
+            entry("chendengzhiying", 105),
+            entry("shizimiaozhiying", 0),
+            entry("chuqiquegu", 16),
+            entry("baijinbi", 30),
+        )
+        service.import("u1", document(manual))
+        val scan = document(snapshot("myshare:scan", "2026-08-16T12:00:00Z", "full", entry("baijinbi", 8)))
+        service.importFromConnection("u1", "main", "connection", scan)
+        assertEquals(105, count("u1", "chendengzhiying"))
+        assertEquals(16, count("u1", "chuqiquegu"))
+        assertEquals(0L, currents[Triple("u1", "main", "item")]?.entries?.get("shizimiaozhiying")?.count)
+        assertEquals(8, count("u1", "baijinbi"))
+        assertEquals(1, service.import("u1", scan).duplicates)
+        service.deleteRecord("u1", "main", "manual")
+        assertTrue("chendengzhiying" !in currents.getValue(Triple("u1", "main", "item")).entries)
+        service.restoreRecord("u1", "main", "manual")
+        assertEquals(105, count("u1", "chendengzhiying"))
+        assertEquals(8, count("u1", "baijinbi"))
+        assertEquals(0, count("u1", "chendengzhiying", "alt"))
+    }
+
+    @Test
+    fun `manual item baselines are independent of newer full scans`() {
+        service.import("u1", document(snapshot("scan", "2026-08-16T12:00:00Z", "full", entry("baijinbi", 8))))
+        val backup = snapshot(
+            "older-backup",
+            "2026-08-16T10:00:00Z",
+            "full",
+            entry("chendengzhiying", 105),
+            entry("baijinbi", 30),
+        )
+        service.import("u1", document(backup))
+        assertEquals(105, count("u1", "chendengzhiying"))
+        assertEquals(8, count("u1", "baijinbi"))
+        assertEquals(Instant.parse("2026-08-16T12:00:00Z"), currents.getValue(Triple("u1", "main", "item")).fullBaselineAt)
+        service.import("u1", document(reward("delayed", "2026-08-16T11:00:00Z", "chendengzhiying", 5)))
+        assertEquals(110, count("u1", "chendengzhiying"))
+        service.import("u1", document(snapshot("zero", "2026-08-16T11:30:00Z", "listed", entry("chendengzhiying", 0))))
+        service.import("u1", document(snapshot("older", "2026-08-16T11:00:00Z", "full", entry("chendengzhiying", 120))))
+        assertEquals(0, count("u1", "chendengzhiying"))
+        service.import("u1", document(snapshot("empty-scan", "2026-08-16T13:00:00Z", "full")))
+        assertEquals(0L, currents.getValue(Triple("u1", "main", "item")).entries["chendengzhiying"]?.count)
+        assertEquals(0, count("u1", "baijinbi"))
+    }
+
+    @Test
+    fun `automated manual item imports fail before any write`() {
+        val record = snapshot("report", "2026-08-16T10:00:00Z", "listed", entry("chuqiquegu", 3))
+        val viaConnection = assertThrows(InventoryApiException::class.java) {
+            service.importFromConnection("u1", "main", "connection", document(record))
+        }
+        assertEquals("manual_item_import_forbidden", viaConnection.code)
+        for (id in listOf("myshare:report", "maayuan:report")) {
+            assertThrows(InventoryApiException::class.java) {
+                service.import("u1", document(record.copy(recordId = id)))
+            }
+        }
+        assertThrows(InventoryApiException::class.java) {
+            service.import("u1", document(record).copy(producer = ProducerDto("MaaYuan")))
+        }
+        assertTrue(records.isEmpty())
+        assertTrue(currents.isEmpty())
+    }
+
+    @Test
+    fun `website backup roundtrip includes manual counts and explicit zero`() {
+        val manual = snapshot(
+            "manual",
+            "2026-08-16T10:00:00Z",
+            "listed",
+            entry("chendengzhiying", 105),
+            entry("shizimiaozhiying", 0),
+            entry("chuqiquegu", 16),
+        )
+        service.import("u1", document(manual))
+        val exported = service.export("u1", "main", null, false, null, null)
+        val mapper = jacksonObjectMapper().registerModule(JavaTimeModule())
+            .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+        val request = mapper.readValue(mapper.writeValueAsString(exported), InventoryImportRequest::class.java)
+        service.import("u2", request)
+        assertEquals(105, count("u2", "chendengzhiying"))
+        assertEquals(16, count("u2", "chuqiquegu"))
+        assertEquals(0L, currents.getValue(Triple("u2", "main", "item")).entries["shizimiaozhiying"]?.count)
+    }
+
     private fun document(vararg records: InventoryRecordRequest) = InventoryImportRequest(
         format = "myshare-inventory-exchange",
         version = 2,

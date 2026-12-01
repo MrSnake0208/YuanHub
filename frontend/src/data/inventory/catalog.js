@@ -4,15 +4,18 @@
 // 跨平台主键 = (entity_type, id)；展示名称以本目录为准。
 // ============================================================
 
-export const CATALOG_VERSION = '2026-09-10'
+import { MANUAL_ITEM_CATALOG } from './manualItems.js'
+
+export const CATALOG_VERSION = '2026-12-01'
 
 // 物品分类（按首次出现顺序）
-export const ITEM_CATEGORIES = ["未分类","修为进阶材料","养成材料","命盘材料","密探突破材料","星石材料","鸟食","招募道具","货币"]
+export const ITEM_CATEGORIES = ["未分类","修为进阶材料","养成材料","命盘材料","密探突破材料","星石材料","鸟食","招募道具","货币","手动养成道具"]
 
 // 密探属性（按游戏界面顺序；未知新属性追加在末尾）
 export const AGENT_PROFS = ["地","水","火","风","阳","阴","混沌"]
 
 export const ITEM_CATALOG = [
+  ...MANUAL_ITEM_CATALOG,
   { id: 'zhuangjinboli', name: '装金玻璃', category: '未分类' },
   { id: 'baimozhijiu', name: '百末旨酒', category: '修为进阶材料' },
   { id: 'baoshijing', name: '宝石镜', category: '修为进阶材料' },
