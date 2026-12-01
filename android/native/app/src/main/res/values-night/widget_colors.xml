@@ -1,7 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="widget_paper">#211E1A</color>
+    <color name="widget_top">#2B2722</color>
     <color name="widget_ink">#F2E7D8</color>
     <color name="widget_muted">#D2C4B2</color>
-    <color name="widget_line">#8C7962</color>
+    <color name="widget_subtle">#C1B29F</color>
+    <color name="widget_line">#1FF2E7D8</color>
+    <color name="widget_card">#302B25</color>
+    <color name="widget_hero">#332D26</color>
+    <color name="widget_gold_line">#685035</color>
+    <color name="widget_seal">#503E2E</color>
+    <color name="widget_seal_text">#EDC17E</color>
+    <color name="widget_seal_line">#685035</color>
+    <color name="widget_title">#F2E7D8</color>
+    <color name="widget_pool_bg">#51412C</color>
+    <color name="widget_pool_text">#EDC17E</color>
+    <color name="widget_urgent">#F1B3AA</color>
+    <color name="widget_urgent_bg">#4A302D</color>
+    <color name="widget_urgent_badge_text">#F1B3AA</color>
+    <color name="widget_track">#493B2C</color>
+    <color name="widget_progress">#EDC17E</color>
+    <color name="widget_upcoming_bar">#657E99</color>
+    <color name="widget_upcoming_bg">#2B3849</color>
+    <color name="widget_upcoming_text">#B9D4ED</color>
+    <color name="widget_ongoing_bar">#9E602D</color>
+    <color name="widget_ongoing_bg">#0FF2E7D8</color>
+    <color name="widget_avatar_first">#9E602D</color>
+    <color name="widget_avatar_second">#3E4C65</color>
+    <color name="widget_avatar_ring">#EDC17E</color>
+    <color name="widget_on_strong">#FFF8EC</color>
+    <color name="widget_cta_sync">#3E4C65</color>
 </resources>

@@ -3,6 +3,9 @@ apply plugin: 'com.android.application'
 android {
     namespace = "com.yuanhub"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig = true
+    }
     compileOptions {
         coreLibraryDesugaringEnabled true
     }
