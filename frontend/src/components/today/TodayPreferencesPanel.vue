@@ -43,7 +43,7 @@
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, inject, ref, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
-import { BellRing, CalendarDays, ListChecks, NotebookPen, UsersRound, X } from '@lucide/vue'
+import { BellRing, CalendarDays, Gift, ListChecks, NotebookPen, UsersRound, X } from '@lucide/vue'
 import { TODAY_LAYOUT_LABELS, TODAY_MODULES } from '../../composables/useTodayPreferences.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
@@ -52,7 +52,7 @@ const props = defineProps({ open: Boolean, preferences: { type: Object, required
 const emit = defineEmits(['update:open'])
 const modules = TODAY_MODULES
 const modes = Object.entries(TODAY_LAYOUT_LABELS).map(([id, label]) => ({ id, label }))
-const icons = { highlights: BellRing, checklist: ListChecks, activities: CalendarDays, training: UsersRound, private_items: NotebookPen }
+const icons = { daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, training: UsersRound, private_items: NotebookPen }
 const panel = ref(null), selected = ref('desktop'), confirming = ref(false)
 let panelGeneration = 0
 const state = computed(() => props.preferences.states[selected.value])

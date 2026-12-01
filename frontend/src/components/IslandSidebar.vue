@@ -64,50 +64,12 @@
               <House :size="20" aria-hidden="true" /><span>今日一览</span>
             </router-link>
           </section>
-          <section class="mobile-drawer-section" aria-labelledby="mobile-player-tools">
-            <h2 id="mobile-player-tools" class="nav-group-label">玩家工具</h2>
-            <router-link
-              to="/operator"
-              :class="{ active: operatorNavActive }"
-              :aria-current="operatorNavActive ? 'page' : undefined"
-            >
-              <BookUser :size="20" aria-hidden="true" /><span>密探名册</span>
-            </router-link>
-            <router-link v-if="showContributionNav" to="/operator?contribute=1" :class="{ active: contributionActive }" :aria-current="contributionActive ? 'page' : undefined">
-              <Camera :size="20" aria-hidden="true" /><span>面板共建</span>
-              <small class="contribution-nav-tag" :class="{ 'is-last': contributionWindow.daysLeft === 1 }">{{ contributionWindow.tag }}</small>
-            </router-link>
-            <router-link v-if="showRecruitment" to="/recruitment" :class="{ active: $route.path === '/recruitment' }" :aria-current="($route.path === '/recruitment') ? 'page' : undefined">
-              <ScrollText :size="20" aria-hidden="true" /><span>招募档案</span>
-            </router-link>
-            <router-link to="/inventory" :class="{ active: $route.path === '/inventory' }" :aria-current="($route.path === '/inventory') ? 'page' : undefined">
-              <PackageOpen :size="20" aria-hidden="true" /><span>库存追踪</span>
-            </router-link>
-            <router-link to="/star" :class="{ active: $route.path === '/star' }" :aria-current="($route.path === '/star') ? 'page' : undefined">
-              <Gem :size="20" aria-hidden="true" /><span>星石背包</span>
-            </router-link>
-            <router-link to="/cart" :class="{ active: $route.path === '/cart' }" :aria-current="($route.path === '/cart') ? 'page' : undefined">
-              <ShoppingCart :size="20" aria-hidden="true" /><span>广陵账房</span>
-            </router-link>
-            <router-link to="/stronghold" active-class="active"><Map :size="20" aria-hidden="true" /><span>据点速查</span></router-link>
-            <router-link to="/taishan" active-class="active"><Castle :size="20" aria-hidden="true" /><span>泰山府镇守</span></router-link>
-            <router-link v-if="showBattleImages" to="/tools/battle-images" :class="{ active: $route.path === '/tools/battle-images' }" :aria-current="$route.path === '/tools/battle-images' ? 'page' : undefined">
-              <Images :size="20" aria-hidden="true" /><span>配队与操作图</span>
-            </router-link>
-          </section>
-          <section class="mobile-drawer-section" aria-labelledby="mobile-records">
-            <h2 id="mobile-records" class="nav-group-label">资料与记录</h2>
-            <router-link v-if="showCalendar" class="calendar-nav-link" to="/calendar" :class="{ active: !managementActive && $route.path.startsWith('/calendar') }" :aria-current="(!managementActive && $route.path.startsWith('/calendar')) ? 'page' : undefined">
-              <CalendarDays :size="20" aria-hidden="true" /><span>活动日历</span>
-            </router-link>
-            <router-link v-if="showAchievement" to="/achievement" :class="{ active: $route.path === '/achievement' }" :aria-current="($route.path === '/achievement') ? 'page' : undefined">
-              <BookCheck :size="20" aria-hidden="true" /><span>成就档案</span>
-            </router-link>
-            <router-link v-if="showBonds" to="/bonds" :class="{ active: $route.path === '/bonds' }" :aria-current="($route.path === '/bonds') ? 'page' : undefined">
-              <Link2 :size="20" aria-hidden="true" /><span>羁绊图鉴</span>
-            </router-link>
-            <router-link to="/feedback" :class="{ active: !managementActive && $route.path.startsWith('/feedback') }" :aria-current="(!managementActive && $route.path.startsWith('/feedback')) ? 'page' : undefined">
-              <MessageSquareText :size="20" aria-hidden="true" /><span>反馈中心</span>
+          <section v-for="group in shownNavGroups" :key="group.id" class="mobile-drawer-section" :aria-labelledby="`mobile-${group.id}`">
+            <h2 :id="`mobile-${group.id}`" class="nav-group-label">{{ group.label }}</h2>
+            <router-link v-for="item in group.items" :key="item.to" :to="item.to"
+              :class="{ active: item.active, 'calendar-nav-link': item.id === 'calendar' }" :aria-current="item.active ? 'page' : undefined">
+              <component :is="item.icon" :size="20" aria-hidden="true" /><span>{{ item.label }}</span>
+              <small v-if="item.contribution" class="contribution-nav-tag" :class="{ 'is-last': contributionWindow.daysLeft === 1 }">{{ contributionWindow.tag }}</small>
             </router-link>
           </section>
 
@@ -130,6 +92,9 @@
               <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
             </summary>
             <div id="mobile-service-nav" class="mobile-drawer-section" aria-label="YuanHub 服务">
+              <button v-if="isLoggedIn" type="button" class="mobile-drawer-link" aria-haspopup="dialog" @click="openNavPreferences">
+                <SlidersHorizontal :size="20" aria-hidden="true" /><span>自定义导航</span>
+              </button>
               <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
                 <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
               </router-link>
@@ -202,55 +167,14 @@
       >
         <House :size="20" aria-hidden="true" /><span>今日一览</span>
       </router-link>
-      <h2 class="nav-group-label">玩家工具</h2>
-      <router-link
-        to="/operator"
-        :class="{ active: operatorNavActive }"
-        :aria-current="operatorNavActive ? 'page' : undefined"
-      >
-        <BookUser :size="20" aria-hidden="true" /><span>密探名册</span>
-      </router-link>
-      <router-link v-if="showContributionNav" to="/operator?contribute=1" :class="{ active: contributionActive }" :aria-current="contributionActive ? 'page' : undefined">
-        <Camera :size="20" aria-hidden="true" /><span>面板共建</span>
-        <small class="contribution-nav-tag" :class="{ 'is-last': contributionWindow.daysLeft === 1 }">{{ contributionWindow.tag }}</small>
-      </router-link>
-      <router-link v-if="showRecruitment" to="/recruitment" :class="{ active: $route.path === '/recruitment' }"
-        :aria-current="($route.path === '/recruitment') ? 'page' : undefined">
-        <ScrollText :size="20" aria-hidden="true" /><span>招募档案</span>
-      </router-link>
-      <router-link
-        to="/inventory"
-        :class="{ active: $route.path === '/inventory' }"
-        :aria-current="($route.path === '/inventory') ? 'page' : undefined"
-      >
-        <PackageOpen :size="20" aria-hidden="true" /><span>库存追踪</span>
-      </router-link>
-      <router-link to="/star" :class="{ active: $route.path === '/star' }"
-        :aria-current="($route.path === '/star') ? 'page' : undefined">
-        <Gem :size="20" aria-hidden="true" /><span>星石背包</span>
-      </router-link>
-      <router-link to="/cart" :class="{ active: $route.path === '/cart' }"
-        :aria-current="($route.path === '/cart') ? 'page' : undefined">
-        <ShoppingCart :size="20" aria-hidden="true" /><span>广陵账房</span>
-      </router-link>
-      <router-link to="/stronghold" active-class="active"><Map :size="20" aria-hidden="true" /><span>据点速查</span></router-link>
-      <router-link to="/taishan" active-class="active"><Castle :size="20" aria-hidden="true" /><span>泰山府镇守</span></router-link>
-      <router-link v-if="showBattleImages" to="/tools/battle-images" :class="{ active: $route.path === '/tools/battle-images' }" :aria-current="$route.path === '/tools/battle-images' ? 'page' : undefined">
-        <Images :size="20" aria-hidden="true" /><span>配队与操作图</span>
-      </router-link>
-      <h2 class="nav-group-label">资料与记录</h2>
-      <router-link v-if="showCalendar" class="calendar-nav-link" to="/calendar" :class="{ active: !managementActive && $route.path.startsWith('/calendar') }" :aria-current="(!managementActive && $route.path.startsWith('/calendar')) ? 'page' : undefined">
-        <CalendarDays :size="20" aria-hidden="true" /><span>活动日历</span>
-      </router-link>
-      <router-link v-if="showAchievement" to="/achievement" :class="{ active: $route.path === '/achievement' }" :aria-current="($route.path === '/achievement') ? 'page' : undefined">
-        <BookCheck :size="20" aria-hidden="true" /><span>成就档案</span>
-      </router-link>
-      <router-link v-if="showBonds" to="/bonds" :class="{ active: $route.path === '/bonds' }" :aria-current="($route.path === '/bonds') ? 'page' : undefined">
-        <Link2 :size="20" aria-hidden="true" /><span>羁绊图鉴</span>
-      </router-link>
-      <router-link to="/feedback" :class="{ active: !managementActive && $route.path.startsWith('/feedback') }" :aria-current="(!managementActive && $route.path.startsWith('/feedback')) ? 'page' : undefined">
-        <MessageSquareText :size="20" aria-hidden="true" /><span>反馈中心</span>
-      </router-link>
+      <template v-for="group in shownNavGroups" :key="group.id">
+        <h2 class="nav-group-label">{{ group.label }}</h2>
+        <router-link v-for="item in group.items" :key="item.to" :to="item.to"
+          :class="{ active: item.active, 'calendar-nav-link': item.id === 'calendar' }" :aria-current="item.active ? 'page' : undefined">
+          <component :is="item.icon" :size="20" aria-hidden="true" /><span>{{ item.label }}</span>
+          <small v-if="item.contribution" class="contribution-nav-tag" :class="{ 'is-last': contributionWindow.daysLeft === 1 }">{{ contributionWindow.tag }}</small>
+        </router-link>
+      </template>
       <h2 v-if="showManagement" class="nav-group-label">{{ pinnedTools.length ? '常用管理' : '管理' }}</h2>
       <template v-if="showManagement">
         <router-link v-for="tool in pinnedTools" :key="tool.key" :to="tool.to"
@@ -265,6 +189,9 @@
           <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
         </summary>
         <div id="desktop-service-nav" class="sidebar-more-panel" role="group" aria-label="YuanHub 服务">
+          <button v-if="isLoggedIn" type="button" aria-haspopup="dialog" @click="openNavPreferences">
+            <SlidersHorizontal :size="20" aria-hidden="true" /><span>自定义导航</span>
+          </button>
           <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
             <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
           </router-link>
@@ -317,12 +244,14 @@
       </div>
     </div>
   </aside>
+  <NavPreferencesPanel v-if="navPreferencesOpen" :preferences="navPreferences" :groups="editableNavGroups" @close="navPreferencesOpen = false" />
 </template>
 
 <script setup>
 import { useBackdropClose } from '@/composables/useBackdropClose.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MobileHeader from "./MobileHeader.vue";
+import NavPreferencesPanel from "./NavPreferencesPanel.vue";
 import ThemeSelector from "./ThemeSelector.vue";
 import {
   Bell,
@@ -349,6 +278,7 @@ import {
   PackageOpen,
   ScrollText,
   ShoppingCart,
+  SlidersHorizontal,
   Ticket,
   UsersRound,
   UserRound,
@@ -365,6 +295,7 @@ import { useRoute } from "vue-router";
 import { dialog } from "@/utils/dialog.js";
 import { modalFocusState, useModalFocus } from "@/composables/useModalFocus.js";
 import { useAdminNavPins } from "@/composables/useAdminNavPins.js";
+import { useNavPreferences } from "@/composables/useNavPreferences.js";
 import { useViewportTier } from "@/composables/useViewportTier.js";
 import { formatBuildInfo, productVersionLabel } from "@/config/buildInfo.js";
 import { notificationUnreadState } from "@/store/notificationUnread.js";
@@ -372,7 +303,7 @@ import { contributionView, contributionWindow, useContributionWindow } from "@/s
 
 // 已登录状态（reactive，随 auth 变化）
 const { pinnedTools } = useAdminNavPins();
-const { isCompactNav } = useViewportTier();
+const { isCompactNav, isPhone } = useViewportTier();
 const identity = computed(() => auth.accessToken && auth.userInfo?.id ? String(auth.userInfo.id) : "");
 const isLoggedIn = computed(() => (auth.accessToken && auth.userInfo) || false);
 const showManagement = computed(() =>
@@ -406,6 +337,41 @@ useContributionWindow(route);
 const contributionActive = computed(() => contributionView(route));
 const showContributionNav = computed(() => isLoggedIn.value && beta.canUseBetaFeatures && contributionWindow.value.phase === 'open');
 const operatorNavActive = computed(() => !managementActive.value && !contributionActive.value && route.path.startsWith('/operator') && !route.path.startsWith('/operator/share'));
+const navPreferencesOpen = ref(false);
+const navLayoutMode = computed(() => isPhone.value ? 'mobile' : 'desktop');
+const navPreferences = useNavPreferences(navLayoutMode);
+const navGroups = computed(() => {
+  const path = route.path.replace(/\/+$/, '');
+  return [
+    { id: 'player-tools', label: '玩家工具', items: [
+      { id: 'operator', to: '/operator', label: '密探名册', icon: BookUser, active: operatorNavActive.value },
+      { to: '/operator?contribute=1', label: '面板共建', icon: Camera, active: contributionActive.value, available: showContributionNav.value, contribution: true },
+      { id: 'recruitment', to: '/recruitment', label: '招募档案', icon: ScrollText, available: showRecruitment.value },
+      { id: 'inventory', to: '/inventory', label: '库存追踪', icon: PackageOpen },
+      { id: 'star', to: '/star', label: '星石背包', icon: Gem },
+      { id: 'cart', to: '/cart', label: '广陵账房', icon: ShoppingCart },
+      { id: 'stronghold', to: '/stronghold', label: '据点速查', icon: Map },
+      { id: 'taishan', to: '/taishan', label: '泰山府镇守', icon: Castle },
+      { id: 'battle_images', to: '/tools/battle-images', label: '配队与操作图', icon: Images, available: showBattleImages.value },
+    ] },
+    { id: 'records', label: '资料与记录', items: [
+      { id: 'calendar', to: '/calendar', label: '活动日历', icon: CalendarDays, active: !managementActive.value && path.startsWith('/calendar'), available: showCalendar.value },
+      { id: 'achievement', to: '/achievement', label: '成就档案', icon: BookCheck, available: showAchievement.value },
+      { id: 'bonds', to: '/bonds', label: '羁绊图鉴', icon: Link2, available: showBonds.value },
+      { to: '/feedback', label: '反馈中心', icon: MessageSquareText, active: !managementActive.value && path.startsWith('/feedback') },
+    ] },
+  ].map(group => ({
+    ...group,
+    items: group.items.filter(item => !('available' in item) || item.available)
+      .map(item => ({ ...item, active: item.active ?? (path === item.to) })),
+  }));
+});
+const shownNavGroups = computed(() => navGroups.value.map(group => ({
+  ...group, items: group.items.filter(item => !item.id || item.active || navPreferences.shown(item.id)),
+})).filter(group => group.items.length));
+const editableNavGroups = computed(() => navGroups.value.map(group => ({
+  ...group, items: group.items.filter(item => item.id),
+})).filter(group => group.items.length));
 const pinnedActive = tool => route.path.replace(/\/+$/, '') === tool.to;
 const workbenchActive = computed(() => managementActive.value && !pinnedTools.value.some(pinnedActive));
 const helpActive = computed(() => route.path === '/help' || route.path.startsWith('/help/'));
@@ -441,7 +407,14 @@ watch(menuOpen, (open) => {
   }
 });
 
-watch(identity, () => closeAccountMenu());
+watch(identity, () => {
+  closeAccountMenu();
+  navPreferencesOpen.value = false;
+});
+watch([identity, navLayoutMode, () => route.fullPath], ([user, mode]) => {
+  if (user) void navPreferences.load(mode, { ifStale: true });
+}, { immediate: true });
+watch(shownNavGroups, () => { if (menuOpen.value) void nextTick(updateNavFade); });
 watch(isCompactNav, (compact) => {
   cancelSwipe();
   if (compact) closeAccountMenu();
@@ -541,6 +514,11 @@ function openBetaCommunity() {
   closeDesktopMore();
   menuOpen.value = false;
   betaCommunity.open("manual");
+}
+
+function openNavPreferences(event) {
+  event.currentTarget.focus({ preventScroll: true });
+  navPreferencesOpen.value = true;
 }
 
 onMounted(function () {

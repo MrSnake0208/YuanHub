@@ -75,9 +75,9 @@ class TodayPreferencesMongoTest {
         val mapper = jacksonObjectMapper()
         val hidden = """
             {"schema_version":1,"expected_version":0,
-             "hidden_modules":["highlights","checklist","activities","training","private_items"]}
+             "hidden_modules":["daily_rewards","highlights","checklist","activities","training","private_items"]}
         """.trimIndent()
-        assertEquals(5, service.save("new", "desktop", mapper.readTree(hidden)).hiddenModules.size)
+        assertEquals(6, service.save("new", "desktop", mapper.readTree(hidden)).hiddenModules.size)
         val reset = """{"schema_version":1,"expected_version":1,"hidden_modules":[]}"""
         assertEquals(emptyList<String>(), service.save("new", "desktop", mapper.readTree(reset)).hiddenModules)
         assertEquals(0L, service.get("new", "mobile").version)

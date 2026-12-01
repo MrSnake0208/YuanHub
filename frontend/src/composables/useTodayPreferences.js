@@ -6,6 +6,7 @@ import { useViewportTier } from './useViewportTier.js'
 export const TODAY_LAYOUT_LABELS = Object.freeze({ desktop: '电脑和平板', mobile: '手机端' })
 
 export const TODAY_MODULES = Object.freeze([
+  { id: 'daily_rewards', label: '今日奖励', description: '勾选并记录已领取的每日固定奖励' },
   { id: 'highlights', label: '今日重点', description: '临期活动、活动待办与私人提醒' },
   { id: 'checklist', label: '今日待办', description: '活动待办清单与已加入的养成历练' },
   { id: 'activities', label: '游戏活动', description: '公开活动与招募日程' },

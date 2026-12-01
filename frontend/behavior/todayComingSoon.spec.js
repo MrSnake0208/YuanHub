@@ -672,7 +672,7 @@ it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默�
   const viewport = installViewport(1440)
   signIn(); auth.userInfo = { id: 'owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '新账号', game: '如鸢' }])
-  getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? ['highlights', 'checklist', 'activities', 'training', 'private_items'] : [] }))
+  getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? ['daily_rewards', 'highlights', 'checklist', 'activities', 'training', 'private_items'] : [] }))
   const wrapper = render(); await flushPromises()
   expect(wrapper.find('nav').exists()).toBe(true)
   expect(wrapper.find('.lobby-context').exists()).toBe(true)
