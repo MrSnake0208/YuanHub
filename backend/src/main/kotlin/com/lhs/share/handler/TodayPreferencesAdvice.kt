@@ -1,6 +1,7 @@
 package com.lhs.share.handler
 
 import com.lhs.share.controller.response.ApiResult
+import com.lhs.share.hub.controller.nav.NavPreferencesController
 import com.lhs.share.hub.controller.today.TodayPreferencesController
 import org.springframework.core.MethodParameter
 import org.springframework.core.Ordered
@@ -18,7 +19,7 @@ import java.io.ByteArrayInputStream
 import java.lang.reflect.Type
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = [TodayPreferencesController::class])
+@RestControllerAdvice(assignableTypes = [TodayPreferencesController::class, NavPreferencesController::class])
 class TodayPreferencesAdvice : RequestBodyAdviceAdapter() {
     override fun supports(parameter: MethodParameter, targetType: Type, converterType: Class<out HttpMessageConverter<*>>): Boolean = true
 
@@ -29,9 +30,11 @@ class TodayPreferencesAdvice : RequestBodyAdviceAdapter() {
         converterType: Class<out HttpMessageConverter<*>>,
     ): HttpInputMessage {
         // 同时限制Content-Length和无长度/分块请求，解析JSON前最多读取4KiB+1。
-        if (inputMessage.headers.contentLength > 4096) throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "首页设置请求不得超过4KiB")
+        if (inputMessage.headers.contentLength > 4096) {
+            throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "设置请求不得超过4KiB")
+        }
         val bytes = inputMessage.body.readNBytes(4097)
-        if (bytes.size > 4096) throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "首页设置请求不得超过4KiB")
+        if (bytes.size > 4096) throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "设置请求不得超过4KiB")
         return object : HttpInputMessage {
             override fun getHeaders() = inputMessage.headers
             override fun getBody() = ByteArrayInputStream(bytes)
@@ -44,5 +47,5 @@ class TodayPreferencesAdvice : RequestBodyAdviceAdapter() {
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun invalid(error: HttpMessageNotReadableException): ResponseEntity<ApiResult<Nothing>> =
-        ResponseEntity.unprocessableEntity().body(ApiResult.fail(422, "首页设置必须为合法JSON"))
+        ResponseEntity.unprocessableEntity().body(ApiResult.fail(422, "设置请求必须为合法JSON"))
 }

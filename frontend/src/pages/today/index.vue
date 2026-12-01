@@ -22,8 +22,8 @@
           :game="accountGame"
           :is-logged-in="auth.isLoggedIn"
           :loading="accountLoading"
-          :switch-disabled="accountLoadFailed || recordBusy"
-          :switch-disabled-reason="recordBusy ? '正在保存或确认入账，请处理完成后再切换账号。' : ''"
+          :switch-disabled="accountLoadFailed || accountSwitchBusy"
+          :switch-disabled-reason="accountSwitchBusy ? '正在保存或确认入账，请处理完成后再切换账号。' : ''"
           :before-switch="beforeAccountSwitch"
         />
       </TodayLobby>
@@ -44,11 +44,12 @@
       <TodaySkeleton v-if="showTodaySkeleton" />
       <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['today-first-data']" />
       <TodayPreferencesPanel v-model:open="customizeOpen" :preferences="preferences" />
-      <RewardEntryWorkspace v-show="!showTodaySkeleton" v-if="auth.isLoggedIn && validAccountId && !accountLoading && !accountLoadFailed" :key="'daily:' + highlightContext"
+      <RewardEntryWorkspace v-if="validAccountId && !accountLoading && !accountLoadFailed && keepDailyWorkspace"
+        v-show="showDailyRewards && !showTodaySkeleton" :key="'daily:' + highlightContext"
         ref="dailyRewards" class="today-daily-rewards" compact-daily home-daily
         :account-id="validAccountId" :account-name="currentAccountName" :game="accountGame"
         :disabled="rewardEntryDisabled || rewardBusy || drawResourceBusy || !!rewardEntryWorkspace?.mode"
-        @busy="dailyBusy = $event" @imported="onRewardImported" />
+        @busy="dailyWorkspaceBusy = $event" @imported="onRewardImported" />
       <RewardEntryWorkspace v-if="recordMounted && auth.isLoggedIn && validAccountId" :key="highlightContext" ref="rewardEntryWorkspace" compact
         :account-id="validAccountId" :account-name="currentAccountName" :game="accountGame"
         :disabled="rewardEntryDisabled || dailyBusy" :resource-busy="drawResourceBusy" :before-close="confirmDrawDraft"
@@ -194,8 +195,14 @@ const accountsOwner = ref(null)
 const accountContext = ref(null)
 const rewardEntryWorkspace = ref(null), drawResourceEntry = ref(null)
 const recordMounted = ref(false), rewardBusy = ref(false), drawResourceBusy = ref(false)
-const dailyRewards = ref(null), dailyBusy = ref(false)
+const dailyRewards = ref(null), dailyWorkspaceBusy = ref(false)
+const showDailyRewards = computed(() => moduleShown('daily_rewards'))
+// 等另一端偏好读取完成再卸载，也保留正在写入或待确认的工作台。
+const keepDailyWorkspace = computed(() => showDailyRewards.value || dailyWorkspaceBusy.value ||
+  (!!dailyRewards.value && !preferenceActive.value.snapshot && preferenceActive.value.loading))
+const dailyBusy = computed(() => showDailyRewards.value && dailyWorkspaceBusy.value)
 const recordBusy = computed(() => rewardBusy.value || drawResourceBusy.value || dailyBusy.value)
+const accountSwitchBusy = computed(() => recordBusy.value || dailyWorkspaceBusy.value)
 const subscriptionSource = ref(null), privateSource = ref(null), publicActivitySource = ref(null)
 const subscriptionState = ref(null), privateState = ref(null), publicActivityState = ref(null)
 useAccountListUpdates(next => { accounts.value = next })
@@ -245,7 +252,7 @@ const calendarGame = computed(function () {
 })
 const highlightContext = computed(() => JSON.stringify([auth.isLoggedIn ? auth.userInfo?.id || '' : '', validAccountId.value, accountGame.value]))
 watch([highlightContext, calendarEnabled], () => { subscriptionState.value = null; privateState.value = null }, { flush: 'sync' })
-watch(highlightContext, () => { dailyBusy.value = false; recordMounted.value = false; rewardBusy.value = false; drawResourceBusy.value = false }, { flush: 'sync' })
+watch(highlightContext, () => { dailyWorkspaceBusy.value = false; recordMounted.value = false; rewardBusy.value = false; drawResourceBusy.value = false }, { flush: 'sync' })
 
 async function openRewardEntry(trigger) {
   if (rewardEntryDisabled.value || recordBusy.value) return
@@ -259,9 +266,9 @@ function confirmDrawDraft() {
   return drawResourceEntry.value?.confirmDiscard?.() ?? true
 }
 async function beforeAccountSwitch() {
-  if (recordBusy.value) return false
+  if (accountSwitchBusy.value) return false
   const context = highlightContext.value, sequence = loadSequence
-  const current = () => context === highlightContext.value && sequence === loadSequence && !recordBusy.value
+  const current = () => context === highlightContext.value && sequence === loadSequence && !accountSwitchBusy.value
   if (!(await confirmDrawDraft()) || !current()) return false
   if ((rewardEntryWorkspace.value?.hasDraft() || dailyRewards.value?.hasDraft()) && !(await dialog.confirm({
     title: '放弃当前账号的录入草稿？', message: '切换账号会清空未保存的记录。已保存的数据不受影响。',

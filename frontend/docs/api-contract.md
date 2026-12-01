@@ -1257,6 +1257,8 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 | `src/api/helpArticles.js` | 帮助文章公开读取、草稿保存、发布与撤下 |
 | `src/api/openApi.js` | OpenAPI Token 管理 |
 | `src/api/ledger.js` | 广陵账房方案 CRUD |
+| `src/api/todayPreferences.js` | 读取和保存[分端首页模块偏好](today-preferences.md) |
+| `src/api/navPreferences.js` | 读取和保存[分端侧边栏偏好](#141-分端侧边栏偏好) |
 | `src/api/feedback.js` | 个人反馈、反馈工作台、反馈权限管理与工单操作 |
 | `src/api/developmentGoals.js` | 大饼中心已软下线；保留独立开发目标历史协议，启用页面不再调用 |
 | `src/store/auth.js` | 登录态、持久化、刷新和退出 |
@@ -1274,6 +1276,20 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 - `request()` 抛出的错误保留 `status`、`code`、`payload`，revision/idempotency 分支应使用 `code` 判断。
 - 401 自动刷新只针对 `auth:true` 的 JWT 请求；OpenAPI Token 401 不应触发用户 refresh。
 - 切换子账号时必须清空旧账号的库存、密探、关注和事件状态后重新加载。
+
+### 14.1 分端侧边栏偏好
+
+`GET` 和 `PUT /v1/nav/preferences/{mode}` 使用 YuanHub JWT。`mode` 允许 `desktop`（电脑和平板，视口宽度 ≥768px）和 `mobile`（手机，≤767px）。GET 缺少记录时返回 `version: 0` 与空的 `hidden_items`，无需写入数据库。PUT 请求示例
+
+```json
+{"schema_version":1,"expected_version":0,"hidden_items":["inventory","star"]}
+```
+
+成功响应使用 `ApiResult`，`data` 包含 `layout_mode`、`schema_version`、`version`、`hidden_items` 和 `updated_at`，并设置 `Cache-Control: no-store`。PUT 只接受示例中的三个字段。重复字段、重复或未知入口、无效类型及不在 `[0, 9007199254740991)` 内的整数版本返回 422。请求上限 4 KiB，超限返回 413。版本冲突返回 409。
+
+可隐藏 ID 为 `operator`、`recruitment`、`inventory`、`star`、`cart`、`stronghold`、`taishan`、`battle_images`、`calendar`、`achievement`、`bonds`。Mongo 集合为 `hub_user_nav_preferences`。每个登录用户及端组合有一个文档，首次写入依赖 `_id` 唯一性，之后按该用户、端和 `expected_version` 原子更新并递增版本。
+
+客户端按用户和端缓存上次成功快照，首次读取可用它预填侧边栏。服务器响应为准，读取失败时保留当前显示，初次读取且无缓存时显示所有原本可用的入口。弹窗需重试读取成功后才能保存。当前端在首次进入或切换时读取，超过 30 秒后随路由切换后台更新。打开设置或切到另一端编辑时按需读取。保存失败保留草稿，冲突后可确认读取最新设置再编辑。发布时先部署后端，再部署前端。
 
 ## 15. 更新检查清单
 
