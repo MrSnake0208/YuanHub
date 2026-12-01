@@ -86,8 +86,6 @@ class SecurityConfig(
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/hub/ledger/catalog")
                 .permitAll()
-                .requestMatchers(HttpMethod.GET, "/v1/development-goals")
-                .permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/help/articles", "/v1/help/articles/*", "/v1/help/pages/*", "/v1/help/search")
                 .permitAll()
                 .anyRequest()

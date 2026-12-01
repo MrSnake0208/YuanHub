@@ -27,7 +27,6 @@ enum class AdminPermission(val value: String) {
     BOND_CATALOG_WRITE("bond_catalog:write"),
     RECRUITMENT_ACCESS_MANAGE("recruitment_access:manage"),
     LEVEL_CATALOG_WRITE("level_catalog:write"),
-    DEVELOPMENT_GOAL_MANAGE("development_goal:manage"),
     ACTIVITY_CALENDAR_WRITE("activity_calendar:write"),
     CHANGELOG_WRITE("changelog:write"),
     CHANGELOG_REVIEW("changelog:review"),
@@ -87,7 +86,6 @@ class AdminAuthorizationService(
             AdminPermission.OPERATOR_RESERVE_USE,
             AdminPermission.BETA_MANAGE,
             AdminPermission.RECRUITMENT_ACCESS_MANAGE,
-            AdminPermission.DEVELOPMENT_GOAL_MANAGE,
             -> AdminRole.PLATFORM_ADMIN in roles
             AdminPermission.ARCHIVE_ACCESS ->
                 AdminRole.PLATFORM_ADMIN in roles || AdminRole.ACHIEVEMENT_CATALOG_EDITOR in roles || AdminRole.BOND_CATALOG_EDITOR in roles

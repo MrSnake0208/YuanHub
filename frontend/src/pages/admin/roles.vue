@@ -275,7 +275,7 @@ function roleDescription(role) {
     MAAYUAN_DIAGNOSTICS_READER: '允许通过 AI 读取所有玩家上报的 MaaYuan 诊断问题、事件摘要及截图。原始日志、反馈工单和问题处理需要另行授权。',
     ARCHIVE_USER: '历史角色，当前不授予任何权限；管理目录请使用对应编辑员角色',
     OPERATOR_PANEL_USER: '历史使用资格暂不生效，自动计算目前仅管理员可用',
-    PLATFORM_ADMIN: '维护全部内容目录和帮助中心，并管理内测、招募资格与开发目标',
+    PLATFORM_ADMIN: '维护全部内容目录和帮助中心，并管理内测与招募资格',
     CHANGELOG_EDITOR: '编写更新日志并提交审核',
     HELP_CENTER_EDITOR: '编辑、预览、发布和撤下帮助文章',
     ACTIVITY_CALENDAR_EDITOR: '仅维护手工活动日历；招募卡池由目录派生',

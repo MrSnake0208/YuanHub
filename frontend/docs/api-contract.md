@@ -1260,7 +1260,6 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 | `src/api/todayPreferences.js` | 读取和保存[分端首页模块偏好](today-preferences.md) |
 | `src/api/navPreferences.js` | 读取和保存[分端侧边栏偏好](#141-分端侧边栏偏好) |
 | `src/api/feedback.js` | 个人反馈、反馈工作台、反馈权限管理与工单操作 |
-| `src/api/developmentGoals.js` | 大饼中心已软下线；保留独立开发目标历史协议，启用页面不再调用 |
 | `src/store/auth.js` | 登录态、持久化、刷新和退出 |
 | `src/store/accountEvents.js` | SSE 订阅、事件去重、通知与页面刷新 |
 | `src/pages/level/admin.vue` | `/level/admin` 关卡管理工作台；入口和路由要求 `level_catalog:write` |
@@ -1307,26 +1306,6 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 ## 下线的反馈广场接口
 
 公开列表、相似查询、详情（`GET /v1/reports/public`、`/similar`、`/{id}`）与支持操作（`POST/DELETE /v1/reports/{id}/support`）已移除。`GET /v1/reports/public/spaces` 和 `/v1/reports/public/spaces/{id}` 继续提供专区元数据。管理员发布、取消公开与公开状态接口继续按原权限提供。
-
-## 16. 独立开发目标（已软下线，历史协议保留）
-
-大饼中心的 `/co-creation` 统一跳转 `/changelog`，丢弃旧 `tab` 和 `feedback` 等查询参数。`/co-creation/admin` 跳转 `/manage`，由工作台负责登录及管理权限检查。
-
-开发目标接口、权限和 `development_goals` 历史数据保留。公开读取仍可被外部调用，有原权限的外部客户端仍可维护目标。
-
-| 方法与路径 | 认证与权限 | 用途 |
-|---|---|---|
-| `GET /v1/development-goals` | 公开 | 分页查询目标；`page` 默认 1，`size` 默认 12、范围 1–50，`stage` 可选 |
-| `GET /v1/admin/development-goals` | JWT + `development_goal:manage` | 同样分页，附带完整关联 ID |
-| `GET /v1/admin/development-goals/{id}` | 同上 | 加载最新目标以处理保存冲突 |
-| `POST /v1/admin/development-goals` | 同上 | 独立创建并立即公开目标 |
-| `PUT /v1/admin/development-goals/{id}` | 同上 | 更新目标；必须携带 `expected_version` |
-
-写入字段：`title`（1–120 字）、`description`（1–3000 字）、`stage`（`PLANNED/IN_PROGRESS/COMPLETED/PAUSED`）、`criteria`（1–20 项 `{title,completed}`，标题 1–200 字）、`feedback_ids`（最多 20 条公开反馈）、可选 `target_version`（最多 80 字）、`target_date`（`YYYY-MM-DD`）。仅全部验收通过后可以标记 `COMPLETED`。目标可以不关联反馈；保存不会改变反馈工单状态。
-
-响应按 ApiResult 包装。分页数据为 `{has_next,page,total,data}`。公开响应的 `linked_feedback` 恒为 `[]`，省略 `feedback_ids`。管理响应保留完整 `feedback_ids`，并通过 `linked_feedback: [{id,title}]` 返回仍为公开状态的关联。
-
-未登录返回 HTTP 401，权限不足 403，校验失败 400，目标不存在 404，并发版本冲突 409。保留的目标编辑实现会在冲突时保留编辑内容，重新加载前确认是否放弃未保存修改，但目前不再通过路由开放。现有 PLATFORM_ADMIN/SUPER_ADMIN 的目标管理权限仍保留；前端不再提供新增、编辑或公开展示入口。
 
 ## 独立化极兼容补充
 

@@ -248,7 +248,6 @@
               <div class="scan-impact" role="note">
                 <p><TriangleAlert :size="17" aria-hidden="true" /><strong>完整扫描的数据影响</strong></p>
                 <p>将更新背包并清空旧佩戴；旧背包和未完成计划来源会保留。</p>
-                <p>计划继承处理暂未开放。</p>
               </div>
               <div class="panel-actions">
                 <button
