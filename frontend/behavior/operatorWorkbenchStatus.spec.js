@@ -10,11 +10,7 @@ import { getCurrentStarLoadout } from '../src/api/starLoadout.js'
 import { starLoadoutPresetStore } from '../src/domain/starLoadoutPresets.js'
 import { deferred } from '../test-support/factories.js'
 
-const events = vi.hoisted(() => ({ handler: null, discardedEnabled: true }))
-vi.mock('../src/config/features.js', async original => {
-  const actual = await original()
-  return { ...actual, isFeatureEnabled: key => key === actual.FEATURE_KEYS.OPERATOR_DISCARDED ? events.discardedEnabled : actual.isFeatureEnabled(key) }
-})
+const events = vi.hoisted(() => ({ handler: null }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn() }),
   useRoute: () => ({ query: { tab: 'current' }, path: '/operator' }),
@@ -43,7 +39,6 @@ const annotations = () => ({ items: [
 ] })
 const entries = Object.fromEntries(catalog.map(({ id }) => [id, { level: 100, elite: 17, star_level: id === 'missing' ? 0 : 30, revision: 1 }]))
 beforeEach(() => {
-  events.discardedEnabled = true
   vi.clearAllMocks(); activeAccount.id = 'accA'
   api.getOperatorCatalog.mockResolvedValue({ operators: catalog })
   api.listOperatorAccounts.mockResolvedValue(['accA', 'accB'].map(id => ({ id, name: id, game: '如鸢' })))
@@ -106,18 +101,14 @@ it('批量标注直接展开属性、职业和品质筛选，退出后恢复紧�
   wrapper.unmount()
 })
 
-it('关闭弃置时默认全部，单条及批量只提供旧三态，仍能读取并恢复已有弃置', async () => {
-  events.discardedEnabled = false
+it('默认全部，单条和批量只提供三态，旧状态按养成中显示', async () => {
   const wrapper = await render()
   expect(cards(wrapper)).toHaveLength(4)
   expect(wrapper.get('#operator-panel-current .current-status-filter .status-all').attributes('aria-pressed')).toBe('true')
   expect(wrapper.get('#operator-panel-current .current-status-filter .status-all').text()).toBe('全部4')
-  expect(wrapper.find('#operator-panel-current .current-status-filter .status-discarded').exists()).toBe(false)
-  expect(wrapper.find('#operator-panel-current .current-status-filter .status-registered').exists()).toBe(false)
-  expect(wrapper.find('.current-status-summary .status-discarded').exists()).toBe(false)
-  expect(wrapper.find('.ledger-status-help').exists()).toBe(false)
+  expect(wrapper.findAll('#operator-panel-current .current-status-filter button')).toHaveLength(4)
   expect(card(wrapper, 'a').findAll('[role="option"]').map(option => option.text())).toEqual(['养成中', '已毕业', '养老中'])
-  expect(card(wrapper, 'd').get('summary').text()).toContain('已弃置')
+  expect(card(wrapper, 'd').get('summary').text()).toContain('养成中')
   expect(api.putOperatorAnnotation).not.toHaveBeenCalled()
   await wrapper.findAll('button').find(button => button.text() === '批量选择').trigger('click')
   expect(wrapper.findAll('.batch-status-action').map(option => option.text())).toEqual(['设为养成中', '设为已毕业', '设为养老中'])
@@ -134,55 +125,53 @@ it('关闭弃置时默认全部，单条及批量只提供旧三态，仍能读�
   noObjectiveWrites()
 })
 
-it('关闭弃置时延后迁移本地弃置且保留缓存，旧状态照常迁移，重新开放后可继续迁移', async () => {
-  events.discardedEnabled = false
+it('旧缓存状态降为养成中且仍迁移备注，其他状态照常迁移', async () => {
   const key = 'yuanhub:operator-workbench:statuses:accA:如鸢'
-  localStorage.setItem(key, JSON.stringify({ d: 'discarded', b: 'graduated' }))
+  const noteKey = 'yuanhub:operator-workbench:remarks:accA:如鸢'
+  localStorage.setItem(key, JSON.stringify({ d: 'discarded', b: 'graduated', a: 'discarded' }))
+  localStorage.setItem(noteKey, JSON.stringify({ d: '保留备注' }))
   api.getOperatorAnnotations.mockResolvedValue({ items: [] })
   const wrapper = await render()
-  expect(card(wrapper, 'd').get('summary').text()).toContain('已弃置')
-  expect(JSON.parse(localStorage.getItem(key)).d).toBe('discarded')
-  expect(localStorage.getItem('yuanhub:operator-annotations-migrated:v1:accA')).not.toBe('done')
-  expect(api.putOperatorAnnotation.mock.calls.map(([input]) => input.operatorId)).toEqual(['b'])
+  expect(card(wrapper, 'd').get('summary').text()).toContain('养成中')
+  expect(api.putOperatorAnnotation.mock.calls.map(([input]) => input.operatorId)).toEqual(['d', 'b'])
+  expect(api.putOperatorAnnotation).toHaveBeenCalledWith({
+    accountId: 'accA', operatorId: 'd', annotation: { growth_state: 'active', note: '保留备注', expected_revision: 0 },
+  })
+  expect(JSON.parse(localStorage.getItem(key)).d).toBe('growing')
+  expect(JSON.parse(localStorage.getItem(noteKey)).d).toBe('保留备注')
+  expect(localStorage.getItem('yuanhub:operator-annotations-migrated:v1:accA')).toBe('done')
   wrapper.unmount()
-  api.putOperatorAnnotation.mockClear()
-  api.getOperatorAnnotations.mockResolvedValue({ items: [{ operator_id: 'b', growth_state: 'graduated', revision: 1 }] })
-  events.discardedEnabled = true
-  const reopened = await render()
-  expect(api.putOperatorAnnotation).toHaveBeenCalledWith(expect.objectContaining({ operatorId: 'd', annotation: expect.objectContaining({ growth_state: 'discarded' }) }))
-  await group(reopened, 'discarded')
-  expect(card(reopened, 'd')).toBeTruthy()
 })
 
-it('默认在册、独立弃置、显式全部及品质交集，计数不受额外筛选影响，重置回在册', async () => {
+it('养成状态与品质取交集，计数不受额外筛选影响，重置回全部', async () => {
   const wrapper = await render()
-  expect(cards(wrapper).map(node => node.get('h3').text())).toEqual(['a', 'b', 'c'])
-  expect(wrapper.get('#operator-panel-current .current-status-filter .status-registered').text()).toBe('在册3')
-  expect(wrapper.get('#operator-panel-current .current-status-filter .status-all').text()).toBe('全部（含已弃置）4')
-  await group(wrapper, 'discarded'); expect(card(wrapper, 'd')).toBeTruthy(); expect(cards(wrapper)).toHaveLength(1)
-  await wrapper.get('#operator-panel-current .rarity-filter .rarity-r5').trigger('click')
-  expect(cards(wrapper)).toHaveLength(0)
-  expect(wrapper.text()).toContain('分组「已弃置」')
-  expect(wrapper.get('#operator-panel-current .current-status-filter .status-discarded').text()).toBe('已弃置1')
-  await wrapper.findAll('button').find(node => node.text() === '清除筛选，返回在册').trigger('click')
-  expect(cards(wrapper)).toHaveLength(3)
-  await group(wrapper, 'all'); expect(cards(wrapper)).toHaveLength(4)
-  expect(wrapper.findAll('.slot')).toHaveLength(5) // 图鉴保留已弃置与未拥有，版本外不展示
+  expect(cards(wrapper)).toHaveLength(4)
+  expect(wrapper.get('#operator-panel-current .current-status-filter .status-all').text()).toBe('全部4')
+  await group(wrapper, 'growing')
+  expect(card(wrapper, 'd')).toBeTruthy()
+  expect(cards(wrapper)).toHaveLength(2)
+  await wrapper.get('#operator-panel-current .rarity-filter .rarity-r3').trigger('click')
+  expect(cards(wrapper)).toHaveLength(1)
+  expect(card(wrapper, 'd')).toBeTruthy()
+  expect(wrapper.get('#operator-panel-current .current-status-filter .status-growing').text()).toBe('养成中2')
+  await wrapper.get('#operator-panel-current .current-filter-reset').trigger('click')
+  expect(cards(wrapper)).toHaveLength(4)
+  expect(wrapper.findAll('.slot')).toHaveLength(5)
   noObjectiveWrites()
 })
 
-it('保存中保留原卡片并显示忙碌，成功后移出并可查看弃置，恢复目标明确', async () => {
+it('保存中保留原卡片并显示忙碌，成功后移出并可查看目标分组', async () => {
   const pending = deferred(); api.putOperatorAnnotation.mockReturnValueOnce(pending.promise)
-  const wrapper = await render(); await status(wrapper, 'a', '已弃置')
+  const wrapper = await render(); await group(wrapper, 'growing'); await status(wrapper, 'a', '已毕业')
   expect(card(wrapper, 'a').attributes('aria-busy')).toBe('true')
   expect(card(wrapper, 'a').get('summary').text()).toContain('保存中')
-  expect(api.putOperatorAnnotation).toHaveBeenCalledWith({ accountId: 'accA', operatorId: 'a', annotation: { growth_state: 'discarded', expected_revision: 1 } })
-  pending.resolve({ operator_id: 'a', growth_state: 'discarded', revision: 2, note: '保留备注' }); await flushPromises()
+  expect(api.putOperatorAnnotation).toHaveBeenCalledWith({ accountId: 'accA', operatorId: 'a', annotation: { growth_state: 'graduated', expected_revision: 1 } })
+  pending.resolve({ operator_id: 'a', growth_state: 'graduated', revision: 2, note: '保留备注' }); await flushPromises()
   expect(card(wrapper, 'a')).toBeUndefined()
-  await wrapper.findAll('button').find(node => node.text() === '查看已弃置').trigger('click'); await flushPromises()
+  await wrapper.findAll('button').find(node => node.text() === '查看已毕业').trigger('click'); await flushPromises()
   expect(card(wrapper, 'a')).toBeTruthy()
   await status(wrapper, 'a', '养老中'); expect(card(wrapper, 'a')).toBeUndefined()
-  expect(wrapper.text()).toContain('已恢复为养老中')
+  expect(wrapper.text()).toContain('已设为养老中')
   noObjectiveWrites()
 })
 
@@ -191,55 +180,56 @@ it('失败保留原位置和选中对象，冲突重新读取而不盲目覆盖'
   await wrapper.findAll('button').find(button => button.text() === '批量选择').trigger('click')
   await card(wrapper, 'a').get('input[type="checkbox"]').setValue(true)
   api.putOperatorAnnotation.mockRejectedValueOnce(new Error('保存失败'))
-  await status(wrapper, 'a', '已弃置')
+  await status(wrapper, 'a', '已毕业')
   expect(card(wrapper, 'a').get('input[type="checkbox"]').element.checked).toBe(true)
   expect(card(wrapper, 'a').get('summary').text()).toContain('养成中')
   api.getOperatorAnnotations.mockResolvedValueOnce({ items: [{ operator_id: 'a', growth_state: 'skip', revision: 9 }] })
   api.putOperatorAnnotation.mockRejectedValueOnce(Object.assign(new Error('冲突'), { code: 'annotation_revision_conflict' }))
-  await status(wrapper, 'a', '已弃置')
+  await status(wrapper, 'a', '已毕业')
   expect(card(wrapper, 'a').get('summary').text()).toContain('养老中')
   expect(wrapper.text()).toContain('已在其他页面更新')
   expect(api.putOperatorAnnotation).toHaveBeenCalledTimes(2)
 })
 
-it('批量固定请求对象，部分成功保留失败选择，重试后可批量恢复到养成中', async () => {
-  const wrapper = await render(); await wrapper.findAll('button').find(button => button.text() === '批量选择').trigger('click')
+it('批量固定请求对象，部分成功保留失败选择，重试后可批量设为养成中', async () => {
+  const wrapper = await render(); await group(wrapper, 'growing')
+  await wrapper.findAll('button').find(button => button.text() === '批量选择').trigger('click')
   await wrapper.get('.batch-select-all input').setValue(true)
   api.putOperatorAnnotation.mockImplementation(async ({ operatorId, annotation }) => {
-    if (operatorId === 'b') throw new Error('失败')
+    if (operatorId === 'd') throw new Error('失败')
     return { operator_id: operatorId, growth_state: annotation.growth_state, revision: annotation.expected_revision + 1 }
   })
-  await wrapper.get('.batch-status-action.discarded').trigger('click'); await flushPromises()
-  expect(api.putOperatorAnnotation.mock.calls.map(([input]) => input.operatorId).sort()).toEqual(['a', 'b', 'c'])
-  expect(cards(wrapper)).toHaveLength(1); expect(card(wrapper, 'b').get('input[type="checkbox"]').element.checked).toBe(true)
-  expect(wrapper.text()).toContain('成功 2 位，失败 1 位')
+  await wrapper.get('.batch-status-action.graduated').trigger('click'); await flushPromises()
+  expect(api.putOperatorAnnotation.mock.calls.map(([input]) => input.operatorId).sort()).toEqual(['a', 'd'])
+  expect(cards(wrapper)).toHaveLength(1); expect(card(wrapper, 'd').get('input[type="checkbox"]').element.checked).toBe(true)
+  expect(wrapper.text()).toContain('成功 1 位，失败 1 位')
   api.putOperatorAnnotation.mockImplementation(async ({ operatorId, annotation }) => ({ operator_id: operatorId, growth_state: annotation.growth_state, revision: annotation.expected_revision + 1 }))
-  await wrapper.get('.batch-status-action.discarded').trigger('click'); await flushPromises()
+  await wrapper.get('.batch-status-action.graduated').trigger('click'); await flushPromises()
   expect(cards(wrapper)).toHaveLength(0)
-  await group(wrapper, 'discarded'); await wrapper.get('.batch-select-all input').setValue(true)
-  expect(wrapper.get('.batch-status-action.growing').text()).toBe('恢复为养成中')
+  await group(wrapper, 'graduated'); await wrapper.get('.batch-select-all input').setValue(true)
+  expect(wrapper.get('.batch-status-action.growing').text()).toBe('设为养成中')
   await wrapper.get('.batch-status-action.growing').trigger('click'); await flushPromises()
   expect(cards(wrapper)).toHaveLength(0); expect(wrapper.text()).toContain('成功项已设为养成中')
-  await group(wrapper, 'registered'); expect(cards(wrapper)).toHaveLength(4)
+  await group(wrapper, 'all'); expect(cards(wrapper)).toHaveLength(4)
   noObjectiveWrites()
 })
 
 it.each([false, true])('切账号后旧保存结果不污染新账号（返回旧账号=%s）', async returnToA => {
   const pending = deferred(); api.putOperatorAnnotation.mockReturnValueOnce(pending.promise)
-  const wrapper = await render(); await status(wrapper, 'a', '已弃置')
+  const wrapper = await render(); await status(wrapper, 'a', '已毕业')
   activeAccount.id = 'accB'; await flushPromises()
   if (returnToA) { activeAccount.id = 'accA'; await flushPromises() }
-  pending.resolve({ operator_id: 'a', growth_state: 'discarded', revision: 99 }); await flushPromises()
+  pending.resolve({ operator_id: 'a', growth_state: 'graduated', revision: 99 }); await flushPromises()
   expect(card(wrapper, 'a').get('summary').text()).toContain('养成中')
-  expect(wrapper.text()).not.toContain('a：已移至已弃置')
+  expect(wrapper.text()).not.toContain('a：已设为已毕业')
 })
 
-it('弃置不产生化极提醒或关注名单，但仍可主动编辑和提升，关注不变', async () => {
-  api.getOperatorCurrent.mockResolvedValue([{ entries: Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { ...entry, star_level: id === 'missing' ? 0 : 24 }])) }])
+it('旧状态密探可收到化极提醒、主动编辑和提升，保留特别关注', async () => {
+  api.getOperatorCurrent.mockResolvedValue([{ entries: Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { ...entry, star_level: id === 'missing' ? 0 : id === 'd' ? 18 : 24 }])) }])
   const wrapper = await render()
-  expect(wrapper.get('.current-upgrade-reminders').text()).toContain('3')
-  expect(wrapper.get('.current-upgrade-reminders').text()).not.toContain('特别关注')
-  await group(wrapper, 'discarded')
+  expect(wrapper.get('.current-upgrade-reminders').text()).toContain('4')
+  expect(wrapper.get('.current-upgrade-reminders').text()).toContain('特别关注')
+  await group(wrapper, 'growing')
   expect(card(wrapper, 'd').get('[aria-label="取消特别关注d"]').attributes('aria-pressed')).toBe('true')
   expect(card(wrapper, 'd').findAll('button').some(node => (node.attributes('aria-label') || '').startsWith('化极：'))).toBe(true)
   await card(wrapper, 'd').get('.ledger-full-edit').trigger('click'); await flushPromises()
@@ -247,53 +237,43 @@ it('弃置不产生化极提醒或关注名单，但仍可主动编辑和提升�
   noObjectiveWrites()
 })
 
-it('刷新较旧revision不覆盖弃置；未知状态在全部可见且明确提示不受支持', async () => {
+it('刷新较旧revision不覆盖新状态，未知状态在全部可见且明确提示不受支持', async () => {
   api.getOperatorAnnotations.mockResolvedValue({ items: [{ operator_id: 'a', growth_state: 'future', revision: 1 }] })
-  const wrapper = await render(); expect(card(wrapper, 'a')).toBeUndefined()
-  await group(wrapper, 'all'); expect(card(wrapper, 'a').get('summary').text()).toContain('不支持的养成状态：future')
-  await status(wrapper, 'a', '已弃置')
+  const wrapper = await render(); expect(card(wrapper, 'a').get('summary').text()).toContain('不支持的养成状态：future')
+  await group(wrapper, 'growing'); expect(card(wrapper, 'a')).toBeUndefined()
+  await group(wrapper, 'all')
+  await status(wrapper, 'a', '已毕业')
   api.getOperatorAnnotations.mockResolvedValue({ items: [{ operator_id: 'a', growth_state: 'active', revision: 1 }] })
   events.handler({ account_id: 'accA', kind: 'operator_annotation' }); await flushPromises()
-  expect(card(wrapper, 'a').get('summary').text()).toContain('已弃置')
+  expect(card(wrapper, 'a').get('summary').text()).toContain('已毕业')
 })
 
-it('本地弃置缓存按云端标注迁移，不重置为active', async () => {
-  localStorage.setItem('yuanhub:operator-workbench:statuses:accA:如鸢', JSON.stringify({ d: 'discarded' }))
-  api.getOperatorAnnotations.mockResolvedValue({ items: [] })
-  const wrapper = await render()
-  expect(api.putOperatorAnnotation).toHaveBeenCalledWith(expect.objectContaining({
-    operatorId: 'd', annotation: { growth_state: 'discarded', note: null, expected_revision: 0 },
-  }))
-  expect(card(wrapper, 'd')).toBeUndefined()
-  await group(wrapper, 'discarded'); expect(card(wrapper, 'd')).toBeTruthy()
-})
-
-it('主观备份预览明确展示养成中到已弃置，预览不写标注', async () => {
+it('主观备份预览明确展示养成中到已毕业，预览不写标注', async () => {
   const wrapper = await render()
   await wrapper.get('.archive-toggle').trigger('click')
   await flushPromises()
   await new DOMWrapper(document.body).get('#operator-import-json').setValue(JSON.stringify({
     format: 'myshare-operator-exchange', version: 3,
     accounts: [{ id: 'accA', name: '测试账号' }],
-    records: [{ account_id: 'accA', record_type: 'operator_annotation_snapshot', entries: [{ operator_id: 'a', growth_state: 'discarded' }] }],
+    records: [{ account_id: 'accA', record_type: 'operator_annotation_snapshot', entries: [{ operator_id: 'a', growth_state: 'graduated' }] }],
   }))
   api.previewOperatorImport.mockResolvedValue({ accepted: 1, partial: 0, rejected: 0, review: 0, unchanged: 0, items: [{
     operator_id: 'a', record_id: 'annotation:test', status: 'accepted',
-    changes: { growth_state: { before: 'active', after: 'discarded' } }, warnings: [], blocking_errors: [],
+    changes: { growth_state: { before: 'active', after: 'graduated' } }, warnings: [], blocking_errors: [],
   }] })
   await new DOMWrapper(document.body).findAll('.backup-import-flow button').find(button => button.text() === '核对内容').trigger('click')
   await flushPromises()
-  expect(new DOMWrapper(document.body).get('.import-change-list').text()).toContain('养成状态养成中 → 已弃置')
+  expect(new DOMWrapper(document.body).get('.import-change-list').text()).toContain('养成状态养成中 → 已毕业')
   expect(api.putOperatorAnnotation).not.toHaveBeenCalled()
 })
 
 it('保存中刷新不提前移动卡片；页面卸载后忽略保存结果', async () => {
   const pending = deferred(); api.putOperatorAnnotation.mockReturnValueOnce(pending.promise)
-  const wrapper = await render(); await status(wrapper, 'a', '已弃置')
+  const wrapper = await render(); await status(wrapper, 'a', '已毕业')
   events.handler({ account_id: 'accA', kind: 'operator_annotation' }); await flushPromises()
   expect(card(wrapper, 'a').get('summary').text()).toContain('保存中')
   wrapper.unmount()
-  pending.resolve({ operator_id: 'a', growth_state: 'discarded', revision: 2 }); await flushPromises()
+  pending.resolve({ operator_id: 'a', growth_state: 'graduated', revision: 2 }); await flushPromises()
   const cached = JSON.parse(localStorage.getItem('yuanhub:operator-workbench:statuses:accA:如鸢'))
   expect(cached.a).toBe('growing')
 })
@@ -307,7 +287,7 @@ it('养成总览的紧凑搜索与状态筛选组合，重置恢复列表且不�
   expect(cards(wrapper)).toHaveLength(0)
   await wrapper.get('#operator-panel-current .current-filter-reset').trigger('click')
   expect(wrapper.get('#operator-panel-current .current-filter-search input').element.value).toBe('')
-  expect(cards(wrapper)).toHaveLength(3)
+  expect(cards(wrapper)).toHaveLength(4)
   noObjectiveWrites()
 })
 

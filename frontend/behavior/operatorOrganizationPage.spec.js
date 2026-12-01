@@ -114,7 +114,7 @@ it.each([
     c: { level: 60, elite: 12, star_level: 7, revision: 1 },
   } }])
   organization.pinned_ids = ['a']
-  organization.status_order = ['skip', 'graduated', 'active', 'discarded']
+  organization.status_order = ['skip', 'graduated', 'active']
   const saved = structuredClone(organization)
   await render()
   expect(cardNames()).toEqual(['a', 'c', 'b'])
@@ -232,10 +232,9 @@ it('尚无密探时也可在现有筛选区设置分类，无需独立工具卡�
   expect(api.putOperatorOrganization).not.toHaveBeenCalled()
 })
 
-it('云端分组顺序刷新回读生效；置顶始终优先，未开启弃置入口', async () => {
+it('兼容旧云端分组顺序且回读生效，置顶始终优先', async () => {
   organization.status_order = ['skip', 'graduated', 'active', 'discarded']; organization.pinned_ids = ['b']
   await render(); expect(cardNames()).toEqual(['b', 'c', 'a'])
-  expect(wrapper.find('#operator-panel-current .current-status-filter .status-discarded').exists()).toBe(false)
   expect(wrapper.findAll('#operator-panel-current .current-status-filter button').map(node => node.text().replace(/\d/g, ''))).toEqual(['全部', '养老中', '已毕业', '养成中'])
   expect(api.putOperatorOrganization).not.toHaveBeenCalled(); noGrowthWrites()
 })

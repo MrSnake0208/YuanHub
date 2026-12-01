@@ -1,6 +1,7 @@
 package com.lhs.share.hub.service.operator
 
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.repository.OperatorOrganizationRepository
@@ -89,10 +90,19 @@ class OperatorOrganizationServiceTest {
     @Test
     fun `tags pin order and state order round trip independently per account`() {
         val request = body()
+        (request.path("status_order") as ArrayNode).add("discarded")
         val saved = service.put("owner", "a", request)
         assertEquals(1L, saved.path("revision").asLong())
         assertEquals("主力", saved.path("tags")[0].path("name").asText())
+        assertEquals(listOf("skip", "active", "graduated"), saved.path("status_order").map { it.asText() })
         assertEquals(saved, service.get("owner", "a"))
+        val persisted = stored.getValue("owner:a")
+        val oldPayload = mapper.readTree(persisted.payloadJson) as ObjectNode
+        (oldPayload.path("status_order") as ArrayNode).insert(1, "discarded")
+        val legacy = persisted.copy(payloadJson = oldPayload.toString())
+        stored["owner:a"] = legacy
+        assertEquals(saved, service.get("owner", "a"))
+        assertEquals(legacy, stored["owner:a"])
         assertEquals(0, service.get("owner", "b").path("tags").size())
         assertFalse(stored.getValue("owner:a").payloadJson.contains("expected_revision"))
         verify { accounts.fenceRecruitmentWrite("owner", "a", "如鸢") }
@@ -145,7 +155,7 @@ class OperatorOrganizationServiceTest {
     }
 
     private fun body() = mapper.readTree(
-        """{"schema_version":1,"expected_revision":0,"status_order":["skip","active","graduated","discarded"],
+        """{"schema_version":1,"expected_revision":0,"status_order":["skip","active","graduated"],
             "pinned_ids":["b","a"],"tags":[{"id":"main","name":" 主力 ","operator_ids":["a","b"]}]}""",
     ) as ObjectNode
 }

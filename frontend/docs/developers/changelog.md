@@ -38,7 +38,7 @@
 
 ## 2026-10-03 · 主观状态扩展
 
-密探 V3 的 `growth_state` 新增 `discarded`，V4/V5 延续。只用于主观标注，扫描不可写；旧值保留，`skip` 不自动迁移。旧版严格 Schema 会拒绝新枚举，不宣称完全向后兼容。详见[V3](../operator-growth-data-exchange-protocol-v3.md)。
+V3–V5 曾允许在主观备份中使用 `growth_state: discarded`。该值现已废弃，服务端仍接受旧备份，新导出使用现行养成状态。详见 [V3 协议](../operator-growth-data-exchange-protocol-v3.md#旧养成状态兼容)。
 
 ## 已有稳定格式
 

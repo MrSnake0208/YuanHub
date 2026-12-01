@@ -228,7 +228,7 @@ class OperatorSubjectiveServiceTest {
     }
 
     @Test
-    fun `discarded can be restored without changing note favorite or targets and respects revision and owner`() {
+    fun `legacy state is ignored on writes and reads as active without dropping other data`() {
         favoriteData += Triple("u1", "a1", "op1")
         service.putTarget(
             "u1",
@@ -238,30 +238,36 @@ class OperatorSubjectiveServiceTest {
                 """{"heart_paper":180,"expected_revision":0}""",
             ) as com.fasterxml.jackson.databind.node.ObjectNode,
         )
-        val saved = service.putAnnotation(
-            "u1",
-            "a1",
-            "op1",
-            mapper.readTree(
-                """{"growth_state":"discarded","note":"保留备注","expected_revision":0}""",
-            ) as com.fasterxml.jackson.databind.node.ObjectNode,
-        )
-        assertEquals("discarded", service.annotations("u1", "a1").items.single().growthState)
+        val key = Triple("u1", "a1", "op1")
+        val legacy = OperatorAnnotation(userId = "u1", accountId = "a1", operatorId = "op1", growthState = "discarded", note = "保留备注")
+        annotationData[key] = legacy
+        assertEquals("active", service.annotations("u1", "a1").items.single().growthState)
+        assertEquals("保留备注", service.annotations("u1", "a1").items.single().note)
+        assertEquals(legacy, annotationData[key])
         assertTrue(service.annotations("u1", "a2").items.isEmpty())
         assertTrue(service.annotations("u2", "a1").items.isEmpty())
+        val missing = service.putAnnotation(
+            "u1",
+            "a2",
+            "op1",
+            mapper.readTree("""{"growth_state":"discarded","expected_revision":0}""") as com.fasterxml.jackson.databind.node.ObjectNode,
+        )
+        assertEquals("active", missing.growthState)
+        assertEquals(0L, missing.revision)
+        assertTrue(service.annotations("u1", "a2").items.isEmpty())
         val conflict = assertThrows(OperatorApiException::class.java) {
             service.putAnnotation(
                 "u1",
                 "a1",
                 "op1",
                 mapper.readTree(
-                    """{"growth_state":"active","expected_revision":0}""",
+                    """{"growth_state":"skip","expected_revision":0}""",
                 ) as com.fasterxml.jackson.databind.node.ObjectNode,
             )
         }
         assertEquals("annotation_revision_conflict", conflict.code)
-        var revision = saved.revision
-        for (state in listOf("active", "graduated", "skip", "discarded")) {
+        var revision = legacy.revision
+        for (state in listOf("active", "graduated", "skip")) {
             val restored = service.putAnnotation(
                 "u1",
                 "a1",
@@ -276,6 +282,17 @@ class OperatorSubjectiveServiceTest {
             assertEquals(180, service.targets("u1", "a1").items.single().heartPaper)
             revision = restored.revision
         }
+        val ignored = service.putAnnotation(
+            "u1",
+            "a1",
+            "op1",
+            mapper.readTree("""{"growth_state":"discarded","expected_revision":$revision}""") as com.fasterxml.jackson.databind.node.ObjectNode,
+        )
+        assertEquals("skip", ignored.growthState)
+        assertEquals(revision, ignored.revision)
+        assertEquals("保留备注", ignored.note)
+        assertEquals(180, service.targets("u1", "a1").items.single().heartPaper)
+        assertTrue(key in favoriteData)
         val invalid = assertThrows(OperatorApiException::class.java) {
             service.putAnnotation(
                 "u1",
@@ -287,7 +304,7 @@ class OperatorSubjectiveServiceTest {
             )
         }
         assertEquals("invalid_growth_state", invalid.code)
-        assertEquals("discarded", service.annotations("u1", "a1").items.single().growthState)
+        assertEquals("skip", service.annotations("u1", "a1").items.single().growthState)
     }
 
     @Test

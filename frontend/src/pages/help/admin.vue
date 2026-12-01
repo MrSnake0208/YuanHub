@@ -222,6 +222,7 @@
                         </div>
                         <progress class="upload-track" aria-label="截图正在上传" />
                       </div>
+                      <p v-if="editorError" class="action-feedback" role="alert">{{ editorError }}</p>
                       <label class="sr-only" for="help-markdown-textarea">Markdown 正文</label>
                       <textarea id="help-markdown-textarea" ref="textarea" v-model="form.markdown" class="markdown-input editor-textarea"
                         rows="13" maxlength="50000" spellcheck="false" :readonly="locked || current?.status === 'DELETED'"
@@ -359,6 +360,7 @@ const categoriesOpen = ref(false)
 const editorView = ref('write')
 const selectedTemplate = ref(templates[0].name)
 const upload = shallowRef(null)
+const editorError = ref('')
 const image = ref(null)
 const listLoading = ref(false)
 const detailLoading = ref(false)
@@ -422,6 +424,7 @@ function clearEditor(id = null) {
   selectedTemplate.value = templates[0].name
   detailError.value = ''
   actionError.value = ''
+  editorError.value = ''
   invalidLines.value = []
   notice.value = ''
   conflict.value = null
@@ -474,6 +477,7 @@ async function select(id, reload = false) {
       apply(detail)
       conflict.value = null
       actionError.value = ''
+      editorError.value = ''
       invalidLines.value = []
       notice.value = ''
     } catch (error) {
@@ -673,9 +677,10 @@ function selection() {
 async function insert(text, start, end, selectStart = text.length, selectEnd = selectStart) {
   const markdown = form.markdown.slice(0, start) + text + form.markdown.slice(end)
   if (markdown.length > 50000) {
-    actionError.value = 'Markdown 正文最多 50000 个字符'
+    editorError.value = 'Markdown 正文最多 50000 个字符，请删减后重试。'
     return
   }
+  editorError.value = ''
   form.markdown = markdown
   await nextTick()
   textarea.value?.focus()
@@ -736,8 +741,9 @@ function cancelUpload() {
 async function uploadImage(file) {
   if (locked.value || !owner.value) return
   actionError.value = ''
+  editorError.value = ''
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-    actionError.value = '请选择 10 MiB 以内的 JPG、PNG 或 WebP 图片。'
+    editorError.value = '截图上传失败，请选择 10 MiB 以内的 JPG、PNG 或 WebP 图片。'
     return
   }
   const [start, end] = selection()
@@ -757,12 +763,13 @@ async function uploadImage(file) {
     const named = /\.(jpe?g|png|webp)$/i.test(file.name) ? file : new File([file], 'screenshot' + extension, { type: file.type })
     const response = await uploadHelpImage(owner.value, named, { articleId: current.value?.id, signal: controller.signal })
     if (upload.value !== task) return
-    if (!/^https?:\/\//i.test(response?.url) || !resolveHelpImage(response.url)) throw new Error('媒体服务返回的网址与站点媒体配置不匹配。')
+    const imageUrl = /^https?:\/\//i.test(response?.url) ? resolveHelpImage(response.url) : null
+    if (!imageUrl || imageUrl.startsWith('/')) throw new Error('媒体服务返回的网址与站点媒体配置不匹配。')
     const newline = form.markdown && start > 0 && form.markdown[start - 1] !== '\n' ? '\n' : ''
     upload.value = null
-    await insert(newline + '![说明 #' + width + 'px #' + height + 'px](' + response.url + ')\n', start, end)
+    await insert(newline + '![说明 #' + width + 'px #' + height + 'px](' + imageUrl + ')\n', start, end)
   } catch (error) {
-    if (upload.value === task) actionError.value = error.message || '截图上传失败，请重试'
+    if (upload.value === task) editorError.value = error?.message ? '截图上传失败。' + error.message : '截图上传失败，请重试。'
   } finally {
     URL.revokeObjectURL(localUrl)
     if (upload.value === task) upload.value = null

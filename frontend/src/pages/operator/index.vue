@@ -256,7 +256,7 @@
                   <button class="backup-import-text" type="button" :disabled="backupPreviewDisabled" @click="previewBackupImport">重试</button>
                 </div>
                 <BackupImportDetails>
-                  <p>分组顺序：{{ organizationImportPreview.content.status_order.filter(state => discardedEnabled || state !== 'discarded').map(operatorAnnotationStatusLabel).join(' → ') }}</p>
+                  <p>分组顺序：{{ organizationImportPreview.content.status_order.map(operatorAnnotationStatusLabel).join(' → ') }}</p>
                   <p v-if="organizationImportPreview.content.tags.length">标签：{{ organizationImportPreview.content.tags.map(tag => tag.name).join('、') }}</p>
                 </BackupImportDetails>
               </section>
@@ -694,7 +694,6 @@
                 <span>养成中 <b>{{ currentStatusCounts.growing }}</b></span>
                 <span>已毕业 <b>{{ currentStatusCounts.graduated }}</b></span>
                 <span>养老中 <b>{{ currentStatusCounts.inactive }}</b></span>
-                <span v-if="discardedEnabled" class="status-discarded">已弃置 <b>{{ currentStatusCounts.discarded }}</b></span>
               </div>
             </div>
 
@@ -904,7 +903,7 @@
                   v-if="auth.isLoggedIn && accountId" :key="accountId + ':' + gameFilter"
                   :value="organizationData" :account-id="accountId" :game="gameFilter" :catalog="catalogMap"
                   :ready="organizationReady" :loading="organizationLoading" :saving="organizationSaving" :error="organizationError"
-                  :discarded-enabled="discardedEnabled" :selected-ids="Array.from(batchSelectedIds)"
+                  :selected-ids="Array.from(batchSelectedIds)"
                   :save="saveOrganization" :reload="reloadOrganization"
                 />
                 <div
@@ -936,14 +935,14 @@
                 <div class="batch-status-actions">
                   <span class="batch-status-label">批量标注</span>
                   <button
-                    v-for="option in editableStatusOptions"
+                    v-for="option in OPERATOR_STATUS_OPTIONS"
                     :key="option.value"
                     type="button"
                     :class="['batch-status-action', option.value]"
                     :disabled="!batchSelectedCount || annotationBusyIds.size > 0 || batchStatusBusy"
                     @click="batchSetStatus(option.value)"
                   >
-                    {{ workbenchStatusFilter === 'discarded' && option.value !== 'discarded' ? '恢复为' : '设为' }}{{ option.label }}
+                    设为{{ option.label }}
                   </button>
                   <button
                     type="button"
@@ -970,7 +969,7 @@
             </OperatorFilterDossier>
 
             <div v-if="annotationUnsupportedStates.length" class="state err slim" role="alert">
-              存在不支持的养成状态（{{ annotationUnsupportedStates.join('、') }}），请刷新到最新版本；可在“{{ discardedEnabled ? '全部（含已弃置）' : '全部' }}”查看。
+              存在不支持的养成状态（{{ annotationUnsupportedStates.join('、') }}），请刷新到最新版本；可在“全部”查看。
             </div>
             <div v-if="annotationNotice" class="state slim" role="status" aria-live="polite">
               {{ annotationNotice }}
@@ -1019,7 +1018,7 @@
             <div v-else class="current-ledger" v-reveal>
               <div v-if="filteredCurrent.length === 0" class="state slim">
                 没有匹配{{ currentFilterSuffix }}的已招募密探
-                <button type="button" class="link" @click="resetCurrentFilters">{{ discardedEnabled ? '清除筛选，返回在册' : '清除筛选' }}</button>
+                <button type="button" class="link" @click="resetCurrentFilters">清除筛选</button>
               </div>
               <div v-else class="agent-ledger-grid" role="list">
                 <article
@@ -1166,7 +1165,7 @@
                             :aria-label="e.name + '养成状态选项'"
                           >
                             <button
-                              v-for="option in editableStatusOptions"
+                              v-for="option in OPERATOR_STATUS_OPTIONS"
                               :key="option.value"
                               type="button"
                               role="option"
@@ -1174,7 +1173,6 @@
                               :disabled="annotationBusyIds.has(e.id)"
                               @click="setOperatorStatusAndClose(e, option.value, $event)"
                             >{{ option.label }}</button>
-                            <small v-if="discardedEnabled" class="ledger-status-help">已弃置：移出日常养成，练度保留，可随时恢复</small>
                           </div>
                         </details>
                       </div>
@@ -3220,7 +3218,6 @@ import { avatarUrl } from "../../api/request.js";
 import { subscribeAccountEvents } from "../../store/accountEvents.js";
 import {
   OPERATOR_STATUS_OPTIONS,
-  operatorEditableStatusOptions,
   operatorAnnotationStatus,
   operatorAnnotationApiState,
   operatorAnnotationStatusLabel,
@@ -3377,9 +3374,7 @@ const rarityFilter = ref([]);
 const profFilter = ref([]);
 const subProfFilter = ref([]);
 const catalogSort = ref("rarity");
-const discardedEnabled = isFeatureEnabled(FEATURE_KEYS.OPERATOR_DISCARDED);
-const editableStatusOptions = operatorEditableStatusOptions();
-const defaultStatusFilter = discardedEnabled ? "registered" : "all";
+const defaultStatusFilter = "all";
 const workbenchStatusFilter = ref(defaultStatusFilter);
 const emptyGrowthFilters = () => ({
   levelMin: "", levelMax: "", levelEnabled: false,
@@ -3411,12 +3406,7 @@ const profOptions = AGENT_PROFS;
 const subProfOptions = computed(function () {
   return deriveSubProfOptions(catalogOperators.value);
 });
-const workbenchStatusOptions = computed(() => discardedEnabled ? [
-  { value: "registered", label: "在册" },
-  ...OPERATOR_STATUS_OPTIONS.map(option => ({ ...option, separateGroup: option.value === "discarded" }))
-    .sort((a, b) => organizationRanks.value.states.get(a.value) - organizationRanks.value.states.get(b.value)),
-  { value: "all", label: "全部（含已弃置）" },
-] : [{ value: "all", label: "全部" }, ...editableStatusOptions.slice()
+const workbenchStatusOptions = computed(() => [{ value: "all", label: "全部" }, ...OPERATOR_STATUS_OPTIONS.slice()
   .sort((a, b) => organizationRanks.value.states.get(a.value) - organizationRanks.value.states.get(b.value))]);
 const loading = ref(false);
 const catalogLoading = ref(false);
@@ -5552,17 +5542,15 @@ async function retryEntryData() {
 }
 
 const currentStatusCounts = computed(function () {
-  const counts = ownedCurrentEntries.value.reduce(
+  return ownedCurrentEntries.value.reduce(
     function (counts, entry) {
       const status = operatorStatus(entry);
       if (Object.prototype.hasOwnProperty.call(counts, status))
         counts[status] += 1;
       return counts;
     },
-    { growing: 0, graduated: 0, inactive: 0, discarded: 0 },
+    { growing: 0, graduated: 0, inactive: 0 },
   );
-  counts.registered = counts.growing + counts.graduated + counts.inactive;
-  return counts;
 });
 
 const CURRENT_PROF_ORDER = {
@@ -5613,7 +5601,6 @@ const upgradeReadyGroups = computed(function () {
   if (cardMaterialLoadedAccount.value !== accountId.value) return groups;
   ownedCurrentEntries.value.forEach(function (entry) {
     const status = operatorStatus(entry);
-    if (status === "discarded") return;
     if (status === "growing") {
       const levelReady = quickGrowthActionAvailable(entry, "level");
       const eliteReady = quickGrowthActionAvailable(entry, "elite");
@@ -5937,9 +5924,10 @@ function workbenchStorageKey(kind) {
 function readWorkbenchMap(kind) {
   if (typeof localStorage === "undefined") return {};
   try {
-    return (
-      JSON.parse(localStorage.getItem(workbenchStorageKey(kind)) || "{}") || {}
-    );
+    const values = JSON.parse(localStorage.getItem(workbenchStorageKey(kind)) || "{}") || {};
+    return kind === "statuses"
+      ? Object.fromEntries(Object.entries(values).map(([id, state]) => [id, operatorAnnotationStatus(state)]))
+      : values;
   } catch (_) {
     return {};
   }
@@ -5993,7 +5981,6 @@ async function migrateLocalAnnotations(targetAccount, remoteIds) {
       localRemarks[id] == null ? "" : String(localRemarks[id]).trim();
     return state !== "growing" || !!note;
   });
-  let deferred = false;
   for (const id of candidates) {
     if (accountId.value !== targetAccount || annotationScopeSeq !== scopeSeq) return;
     const state = localStatuses[id] || "growing";
@@ -6001,13 +5988,6 @@ async function migrateLocalAnnotations(targetAccount, remoteIds) {
       localRemarks[id] == null || String(localRemarks[id]).trim() === ""
         ? null
         : String(localRemarks[id]);
-    if (!discardedEnabled && operatorAnnotationStatus(state) === "discarded") {
-      // Keep the cache for migration after the paired software supports this state.
-      deferred = true;
-      workbenchStatuses.value = { ...workbenchStatuses.value, [id]: state };
-      workbenchRemarks.value = { ...workbenchRemarks.value, [id]: note || "" };
-      continue;
-    }
     const item = await putOperatorAnnotation({
       accountId: targetAccount,
       operatorId: id,
@@ -6020,7 +6000,7 @@ async function migrateLocalAnnotations(targetAccount, remoteIds) {
     if (accountId.value !== targetAccount || annotationScopeSeq !== scopeSeq) return;
     applyAnnotationItem(item);
   }
-  if (!deferred) localStorage.setItem(annotationMigrationKey(targetAccount), "done");
+  localStorage.setItem(annotationMigrationKey(targetAccount), "done");
 }
 
 async function loadOperatorAnnotations() {
@@ -7518,24 +7498,21 @@ function showQuickNotice(id, message, duration) {
 }
 
 async function setOperatorStatus(entry, value, { batch = false } = {}) {
-  if (!editableStatusOptions.some(option => option.value === value)) return false;
+  if (!OPERATOR_STATUS_OPTIONS.some(option => option.value === value)) return false;
   if (!entry || !entry.id || !isOperatorOwned(entry) || annotationBusyIds.value.has(entry.id))
     return false;
   const targetAccount = accountId.value;
   const scopeSeq = annotationScopeSeq;
-  const previous = operatorStatus(entry);
   try {
     const saved = await saveOperatorAnnotation(entry, {
       growth_state: operatorAnnotationApiState(value),
     });
     if (accountId.value !== targetAccount || annotationScopeSeq !== scopeSeq || saved == null)
       return false;
-    const message = value === "discarded"
-      ? "已移至已弃置，练度保留，可随时恢复"
-      : previous === "discarded" ? "已恢复为" + statusLabel(value) : "已设为" + statusLabel(value);
+    const message = "已设为" + statusLabel(value);
     if (!batch) {
       annotationNotice.value = (entry.name || entry.id) + "：" + message;
-      annotationNoticeTarget.value = value === "discarded" ? "discarded" : value;
+      annotationNoticeTarget.value = value;
     }
     showQuickNotice(entry.id, message, 1800);
     return true;
@@ -7600,8 +7577,7 @@ async function batchSetStatus(value) {
   const failedIds = entries.filter((entry, index) => !results[index]).map(entry => entry.id);
   const succeededCount = entries.length - failedIds.length;
   batchSelectionBase.value = new Set(failedIds);
-  annotationNotice.value = "成功 " + succeededCount + " 位，失败 " + failedIds.length + " 位；" +
-    (value === "discarded" ? "成功项已移至已弃置，练度保留" : "成功项已设为" + statusLabel(value));
+  annotationNotice.value = "成功 " + succeededCount + " 位，失败 " + failedIds.length + " 位；成功项已设为" + statusLabel(value);
   annotationNoticeTarget.value = succeededCount ? value : "";
   if (failedIds.length) annotationError.value = failedIds.length + " 位养成状态保存失败，请重试（冲突项已同步最新状态）";
 }
@@ -13372,9 +13348,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 @media (min-width: 1200px) {
   .operator-tabs .workspace-tabs-toggle:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 }
-.ledger-status-help { color: var(--ink-60); }
-.batch-status-action.discarded { border: 1px dashed var(--tea); background: var(--cream); color: var(--theme-strong-text, var(--tea)); }
-.current-status-index > .status-discarded::before { background: var(--tea); }
 
 .ledger-disc-target-summary { display: flex; align-items: center; gap: 3px; grid-column: 1 / -1; justify-self: start; width: fit-content; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 0; padding: 2px 3px; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 5px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); font: 600 11px/1.4 var(--font-b); text-align: left; white-space: nowrap; cursor: pointer; }
 .ledger-disc-target-summary:hover { border-color: var(--line); background: var(--surface); }

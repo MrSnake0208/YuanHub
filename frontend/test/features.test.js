@@ -46,12 +46,6 @@ test('tutorials are disabled without an explicit Vite true value', function () {
   assert.equal(isFeatureEnabled(FEATURE_KEYS.TUTORIALS), false)
 })
 
-test('discarded status stays disabled until the paired software supports it', function () {
-  assert.equal(FEATURE_KEYS.OPERATOR_DISCARDED, 'operatorDiscarded')
-  assert.equal(FEATURE_FLAGS[FEATURE_KEYS.OPERATOR_DISCARDED], false)
-  assert.equal(isFeatureEnabled(FEATURE_KEYS.OPERATOR_DISCARDED), false)
-})
-
 test('recruitment uses the shared beta gate with authenticated workspace', async function () {
   assert.equal(FEATURE_KEYS.RECRUITMENT_ARCHIVE, 'recruitmentArchive')
   assert.equal(FEATURE_FLAGS[FEATURE_KEYS.RECRUITMENT_ARCHIVE], true)

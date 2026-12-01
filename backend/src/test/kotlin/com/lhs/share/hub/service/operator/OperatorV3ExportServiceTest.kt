@@ -107,7 +107,7 @@ class OperatorV3ExportServiceTest {
         assertTrue(values.path("hp").path("current").isIntegralNumber)
         val subjective = exported.path("records").first { it.path("record_type").asText() == "operator_annotation_snapshot" }
         val entry = subjective.path("entries").single()
-        assertEquals(state, entry.path("growth_state").asText())
+        assertEquals(if (state == "discarded") "active" else state, entry.path("growth_state").asText())
         assertTrue(entry.path("favorite").booleanValue())
         assertEquals("继续收集", entry.path("note").asText())
         assertEquals(31, entry.path("targets").path("star_level").intValue())

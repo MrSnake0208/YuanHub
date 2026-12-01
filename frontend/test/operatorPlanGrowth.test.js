@@ -83,15 +83,19 @@ test('五星目标与觉醒目标分别完成；视觉第26步不写进stage，�
   assert.equal(growthTargetReached(unknown, target), false)
 })
 
-test('觉醒材料未知仍保留24→25已知成本，共享等级修为不重复计费', () => {
-  const current = { base: { level: 90, elite: 16, huaji: { owned: true, stage: 24, awakened: null } }, movie: { level: 90, elite: 16, starLevel: 2 } }
-  const targets = row => normalizeGrowthTarget(row, { level: 100, elite: 17, ...(row.id === 'base' ? { huaji: { owned: true, stage: 25, awakened: true } } : { starLevel: 2 }) })
+test('普通觉醒与24→25分别计费，SP觉醒待确认，共享等级修为不重复计费', () => {
+  const current = {
+    base: { level: 90, elite: 16, huaji: { owned: true, stage: 24, awakened: null } },
+    movie: { level: 90, elite: 16, starLevel: 5 },
+  }
+  const targets = row => normalizeGrowthTarget(row, { level: 100, elite: 17, huaji: { owned: true, stage: 25, awakened: true } })
   const costs = sharedPlanCalculations([base, movie], current, new Set(['base', 'movie']), targets)
-  assert.equal(costs.base.star.heart, 80)
-  assert.equal(costs.base.star.money, 160000)
-  assert.deepEqual(costs.base.star.items, {})
-  assert.equal(costs.base.star.awakeningUnsupported, true)
-  assert.equal(costs.base.star.unsupported, true)
+  assert.equal(costs.base.star.heart, 180)
+  assert.equal(costs.base.star.money, 460000)
+  assert.deepEqual(costs.base.star.items, { zhuangjinboli: 1 })
+  assert.equal(costs.base.star.awakening.money, 300000)
+  assert.equal(costs.base.star.unsupported, false)
+  assert.deepEqual(costs.movie.star, { heart: 0, money: 0, items: {}, unsupported: true })
   assert.equal(costs.movie.level.experience, 0)
   assert.deepEqual(costs.movie.xiuwei.items, {})
 })
