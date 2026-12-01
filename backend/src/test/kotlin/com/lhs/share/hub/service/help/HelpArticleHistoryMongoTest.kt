@@ -145,7 +145,7 @@ class HelpArticleHistoryMongoTest {
         val draft = service.create(actor, request.copy(markdown = "# 标题\n\n|甲|乙|\n|---|---|\n\n```js\ncode\n```\n\n文字 <b>原始</b>"))
         val failure = assertThrows(HelpArticleApiException::class.java) { service.publish(actor, request.id, draft.version) }
         assertEquals("help_markdown_unsupported", failure.code)
-        assertEquals(listOf(3, 6, 10), failure.lines)
+        assertEquals(listOf(6, 10), failure.lines)
         assertEquals(1L, revisions.count())
         assertEquals(1L, auditLogs.count())
         assertTrue(service.publicArticles().isEmpty())

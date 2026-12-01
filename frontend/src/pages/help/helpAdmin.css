@@ -684,6 +684,14 @@
   margin: 0;
 }
 
+.help-admin .syntax-warning svg { flex: none; }
+.help-admin .syntax-warning .help-link-inline {
+  padding: 0 2px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .help-admin .preview-stage {
   display: grid;
   gap: 14px;
@@ -745,6 +753,7 @@
 }
 
 .help-admin .preview-qq-wrap {
+  min-width: 0;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
