@@ -232,7 +232,8 @@ class InventoryRestoreMongoTest {
         records.saveAll(
             listOf(
                 first.copy(recordId = "next", effectiveAt = at.plusMillis(1)),
-                first, first.copy(recordId = "other-account", accountId = "alt"),
+                first,
+                first.copy(recordId = "other-account", accountId = "alt"),
                 first.copy(recordId = "other-owner", userId = "other"),
                 first.copy(recordId = "snapshot", recordType = "stock_snapshot"),
             ),
