@@ -54,13 +54,26 @@ export function samePlanInventory(left, right) {
 }
 
 function businessSame(a, b) {
-  // Rebuilds infer only unambiguous levels; compare that canonical reply with old snapshots too.
+  // Older clients omit the stage; an unmarked gate uses its pre-breakthrough value.
   const inventory = state => cloudInventory(state).map(star => {
     const options = starBreakthroughOptions(star)
-    return { ...star, breakthrough_stage: Object.hasOwn(star, 'breakthrough_stage') ? star.breakthrough_stage
-      : options.length === 1 ? options[0] : null }
+    const stage = !Object.hasOwn(star, 'breakthrough_stage') || (star.breakthrough_stage === null && options.length === 2)
+      ? options[0] ?? null : star.breakthrough_stage
+    return { ...star, breakthrough_stage: stage }
   })
   return a.generation === b.generation && stable([inventory(a), a.planTargets, a.experience, a.bag]) === stable([inventory(b), b.planTargets, b.experience, b.bag])
+}
+
+function matchesRebuild(remote, expected) {
+  if (!expected.scanned) return businessSame(remote, expected)
+  const replies = new Map(cloudInventory(remote).map(star => [star.instance_id, star]))
+  const inventory = expected.inventory.map(star => {
+    const reply = replies.get(star.starInstanceId)
+    if (Object.hasOwn(star, 'breakthroughStage') || !reply || reply.breakthrough_stage == null) return star
+    if (!starBreakthroughOptions(reply).includes(reply.breakthrough_stage)) return star
+    return { ...star, breakthroughStage: reply.breakthrough_stage }
+  })
+  return businessSame(remote, { ...expected, inventory })
 }
 
 // CAS metadata belongs to the coordinator; the product receives business only.
@@ -155,7 +168,7 @@ export function createStarCloudCoordinator({
         const pendingRaw=storage.getItem(prefix + accountId)
         if (!pendingRaw) continue
         const expected=JSON.parse(pendingRaw)
-        if (businessSame(cloud,expected) && cloud.revision===expected.revision) storage.removeItem(prefix + accountId)
+        if (matchesRebuild(cloud,expected) && cloud.revision===expected.revision) storage.removeItem(prefix + accountId)
         else session.error=new Error('上次保存结果仍待确认，请重新加载核对，不要重复替换背包或登记完成。')
       }
       session.readOnlyReload = readOnly; session.ready = true; active = session; emit()
@@ -246,6 +259,7 @@ export function createStarCloudCoordinator({
       if (reason === 'pre_ocr_rebuild') body.plan_targets = {}
       const expected = businessState({ generation: body.expected_generation + 1, revision: body.expected_revision + 1,
         inventory: body.inventory, plan_targets: body.plan_targets, experience: body.experience, bag: body.bag })
+      if (reason === 'pre_ocr_rebuild') expected.scanned = true
       const pendingKey='yuanhub.star-rebuild-pending:' + session.accountId
       const pendingRaw = JSON.stringify(expected)
       storage.setItem(pendingKey, pendingRaw)
@@ -276,7 +290,7 @@ export function createStarCloudCoordinator({
         try {
           response = await rebuildState(session.accountId, body)
           const saved = businessState(response?.state)
-          if (!businessSame(saved, expected) || saved.revision !== expected.revision) throw new Error('云端重建回读与确认结果不一致。')
+          if (!matchesRebuild(saved, expected) || saved.revision !== expected.revision) throw new Error('云端重建回读与确认结果不一致。')
         } catch (error) {
           if (explicitlyRejected(error)) {
             assertPendingOwner()
@@ -292,7 +306,7 @@ export function createStarCloudCoordinator({
           let raw, remote
           try { raw = await getState(session.accountId, { fresh: true }); remote = businessState(raw) }
           catch { session.error = uncertainRebuild('还无法确认新背包是否保存成功。原截图和旧计划已保留，请先重新加载并核对背包，不要再次完整识别。'); throw session.error }
-          if (businessSame(remote, expected) && remote.revision === expected.revision) response = { state: raw }
+          if (matchesRebuild(remote, expected) && remote.revision === expected.revision) response = { state: raw }
           else {
             session.error = uncertainRebuild('还无法确认新背包是否保存成功。原截图和旧计划已保留，请先重新加载并核对背包，不要再次完整识别。')
             throw session.error

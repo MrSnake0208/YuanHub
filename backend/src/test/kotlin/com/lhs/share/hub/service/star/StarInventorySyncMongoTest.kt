@@ -2,6 +2,7 @@ package com.lhs.share.hub.service.star
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
+import com.fasterxml.jackson.databind.node.IntNode
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.config.security.AuthenticationHelper
@@ -222,6 +223,31 @@ class StarInventorySyncMongoTest {
             assertEquals(receipt, syncs.sync("owner", "a", parsed))
             assertEquals(receipt.generation, stateService.current("owner", "a").generation)
         }
+    }
+
+    @Test fun `MaaYuan v1 scan keeps a manual breakthrough and defaults newly observed gate stones`() {
+        val known = StarInventoryEntryRequest("old", "main", "天府", "orange", 20, breakthroughStage = IntNode(2))
+        stateService.patch(
+            "owner",
+            "a",
+            StarStatePatchRequest(0, 0, listOf(known), emptyMap(), StarWorkspaceExperienceRequest(), StarWorkspaceBagRequest(1)),
+        )
+        val wire = mapper.readTree(
+            """{
+                "format": "maayuan-star-inventory", "version": 1, "scan_id": "11111111-1111-4111-8111-111111111111", "complete": true,
+                "counts": {"main": 2, "support": 1},
+                "inventory": [
+                    {"kind": "main", "name": "天府", "quality": "orange", "level": 20},
+                    {"kind": "main", "name": "天府", "quality": "orange", "level": 20},
+                    {"kind": "support", "name": "文曲", "quality": "purple", "level": 20}
+                ],
+                "experience": {"orange": 0, "purple": 0, "white": 0}
+            }""",
+        )
+        service().sync("owner", "a", StarInventorySyncRequest.fromWire(wire))
+        val stars = stateService.current("owner", "a").inventory
+        assertEquals(listOf(1, 2), stars.filter { it.kind == "main" }.map { it.breakthroughStage }.sortedBy { it })
+        assertEquals(1, stars.single { it.kind == "support" }.breakthroughStage)
     }
 
     @Test fun `optional bag capacity persists while legacy scans keep capacity unknown`() {

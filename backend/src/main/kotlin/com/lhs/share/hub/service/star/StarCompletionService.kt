@@ -85,7 +85,8 @@ class StarCompletionService(
                     val current = checkState(userId, request)
                     if (revision(userId, request.accountId) != request.expectedInventoryRevision) staleInventory()
                     val byId = current.inventory.associateBy { it.instanceId }
-                    val plans = current.planTargets.associate { it.instanceId to it.targetLevel }
+                    val activeTargets = StarBreakthroughRules.activeTargets(current.inventory, current.planTargets)
+                    val plans = activeTargets.associate { it.instanceId to it.targetLevel }
                     request.stars.forEach { selected ->
                         val star = byId[selected.instanceId]
                             ?: fail(
@@ -96,13 +97,11 @@ class StarCompletionService(
                         if (star.level != selected.currentLevel) {
                             conflict("star_level_changed", "Selected instance level changed")
                         }
-                        val startingStage = try {
+                        // The starting checkbox corrects this transaction's bottle cost.
+                        try {
                             StarBreakthroughRules.completed(star.level, star.quality, selected.startAlreadyBroken == true)
                         } catch (_: IllegalArgumentException) {
                             invalid("Starting breakthrough does not match star level and quality")
-                        }
-                        if (star.breakthroughStage != null && star.breakthroughStage != startingStage) {
-                            conflict("star_breakthrough_changed", "Starting breakthrough disagrees with the recorded state")
                         }
                         try {
                             StarBreakthroughRules.completed(selected.targetLevel!!, star.quality, selected.targetAlsoBroken == true)
@@ -165,7 +164,7 @@ class StarCompletionService(
                             }
                                 ?: star
                         },
-                        planTargets = current.planTargets.filter { it.instanceId !in selected },
+                        planTargets = activeTargets.filter { it.instanceId !in selected },
                         experience = experience,
                     )
                     val saved =
