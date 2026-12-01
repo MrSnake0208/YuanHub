@@ -605,7 +605,7 @@
                   v-for="e in visibleStockEditorEntries"
                   :key="e.id"
                   class="slot stock-edit-slot"
-                  :class="{ 'is-changed': isValidStockCount(stockDraft[e.id]) && Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0) }"
+                  :class="{ 'is-changed': isValidStockCount(stockDraft[e.id]) && (stockOriginal[e.id] === '' || Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0)) }"
                 >
                   <div
                     class="slot-ic"
@@ -629,7 +629,7 @@
                     />
                   </div>
                   <InventoryItemName :entry="e" />
-                  <span v-if="isValidStockCount(stockDraft[e.id]) && Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0)" class="stock-changed-mark" aria-label="已修改">已改</span>
+                  <span v-if="isValidStockCount(stockDraft[e.id]) && (stockOriginal[e.id] === '' || Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0))" class="stock-changed-mark" aria-label="已修改">已改</span>
                   <span
                     v-if="entityType === 'agent'"
                     class="slot-tag star"
@@ -638,7 +638,7 @@
                   >
                   <div
                     class="stock-stepper"
-                    :class="{ invalid: !isValidStockCount(stockDraft[e.id]) }"
+                    :class="{ invalid: !isBlankManualStock(e.id) && !isValidStockCount(stockDraft[e.id]) }"
                   >
                     <button
                       type="button"
@@ -654,6 +654,8 @@
                     </button>
                     <input
                       v-model="stockDraft[e.id]"
+                      :placeholder="entityType === 'item' && MANUAL_ITEM_IDS.has(e.id) ? '未填写' : undefined"
+                      :title="entityType === 'item' && MANUAL_ITEM_IDS.has(e.id) ? '手动记录；留空保留原值，填 0 表示没有' : undefined"
                       class="stock-count-input"
                       :type="e.id === 'baijinbi' ? 'text' : 'number'"
                       inputmode="numeric"
@@ -668,7 +670,7 @@
                       type="button"
                       :disabled="
                         stockInputsLocked ||
-                        !isValidStockCount(stockDraft[e.id]) ||
+                        (!isValidStockCount(stockDraft[e.id]) && !isBlankManualStock(e.id)) ||
                         Number(stockDraft[e.id]) >= 2147483647
                       "
                       :aria-label="'增加' + (e.name || e.id) + '库存'"
@@ -744,7 +746,7 @@
                       </div>
                       <InventoryItemName :entry="e" />
                       <span class="slot-count" :class="{ zero: !e.owned }">{{
-                        inventorySetupNeeded ? '—' : fmtCount(e.count)
+                        inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count)
                       }}</span>
                     </li>
                   </ul>
@@ -839,14 +841,14 @@
                                     @load="onImgLoad"
                                     @error="onImgError"
                                   />
-                                  <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span>
+                                  <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                                 </div>
                                 <InventoryItemName :entry="e" />
                                 <span
                                   v-if="section.subsectionLayout !== 'shelves'"
                                   class="slot-count"
                                   :class="{ zero: !e.owned }"
-                                  >{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span
+                                  >{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span
                                 >
                               </li>
                             </ul>
@@ -874,10 +876,10 @@
                                 @load="onImgLoad"
                                 @error="onImgError"
                               />
-                              <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span>
+                              <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                             </div>
                             <InventoryItemName :entry="e" />
-                            <span v-if="section.subsectionLayout !== 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span>
+                            <span v-if="section.subsectionLayout !== 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                           </li>
                         </ul>
                       </div>
@@ -1740,6 +1742,7 @@ import {
   nextManualSnapshotTime,
   preserveHiddenStockEntries,
 } from "../../data/inventory/manualStock.js";
+import { MANUAL_ITEM_IDS } from "../../data/inventory/manualItems.js";
 import {
   staminaCostOf,
   validateInventoryExchangeDocument,
@@ -2604,7 +2607,8 @@ const manifestBaseEntries = computed(function () {
   const stock = currentMap.value;
   return localCatalog.value.map(function (entry) {
     const count = stock[entry.id] != null ? stock[entry.id] : 0;
-    return Object.assign({}, entry, { count: count, owned: count > 0 });
+    const known = entityType.value !== 'item' || !MANUAL_ITEM_IDS.has(entry.id) || stock[entry.id] != null;
+    return Object.assign({}, entry, { count: count, owned: count > 0, known });
   });
 });
 const manifestEntries = computed(function () {
@@ -2631,7 +2635,7 @@ const manifestEntries = computed(function () {
   }
   return manifestBaseEntries.value.filter(function (e) {
     if (f === "owned" && !e.owned) return false;
-    if (f === "missing" && e.owned) return false;
+    if (f === "missing" && (e.owned || e.known === false)) return false;
     if (q) {
       const hay = [e.name, e.id, e.category, e.prof, e.subProf]
         .filter(Boolean)
@@ -2829,6 +2833,7 @@ const visibleStockEditorEntries = computed(function () {
 });
 const stockDraftError = computed(function () {
   const invalid = stockEditorEntries.value.find(function (item) {
+    if (isBlankManualStock(item.id)) return false;
     return !isValidStockCount(stockDraft.value[item.id]);
   });
   return invalid
@@ -2841,7 +2846,7 @@ const stockChangedCount = computed(function () {
     const value = stockDraft.value[item.id];
     return (
       isValidStockCount(value) &&
-      Number(value) !== Number(stockOriginal.value[item.id] || 0)
+      (stockOriginal.value[item.id] === '' || Number(value) !== Number(stockOriginal.value[item.id] || 0))
     );
   }).length;
 });
@@ -3267,6 +3272,10 @@ function isValidStockCount(value) {
   return Number.isInteger(count) && count >= 0 && count <= 2147483647;
 }
 
+function isBlankManualStock(id) {
+  return entityType.value === 'item' && MANUAL_ITEM_IDS.has(id) && stockDraft.value[id] === '';
+}
+
 function adjustStockCount(id, delta) {
   const current = Number(stockDraft.value[id]);
   if (!Number.isInteger(current)) return;
@@ -3321,7 +3330,8 @@ async function startStockEdit(scopeEntries, scopeName) {
   pendingStockDocument.value = null;
   const draft = {};
   stockEditEntries.value.forEach(function (item) {
-    draft[item.id] = Number(currentMap.value[item.id]) || 0;
+    draft[item.id] = entityType.value === 'item' && MANUAL_ITEM_IDS.has(item.id) && currentMap.value[item.id] == null
+      ? '' : Number(currentMap.value[item.id]) || 0;
   });
   stockDraft.value = Object.assign({}, draft);
   stockOriginal.value = Object.assign({}, draft);
@@ -3409,7 +3419,7 @@ async function saveStockEdit() {
   try {
     if (!pendingStockDocument.value) {
       const snapshotScope = stockEditScopeIds.value ? "listed" : "full";
-      const visibleDraftEntries = stockEditorEntries.value.map(function (item) {
+      const visibleDraftEntries = stockEditorEntries.value.filter(item => !isBlankManualStock(item.id)).map(function (item) {
         return { id: item.id, name: item.name || item.id, count: Number(stockDraft.value[item.id]) };
       });
       const draftEntries = targetType === "item" && snapshotScope === "full"

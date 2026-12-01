@@ -1,3 +1,5 @@
+import { MANUAL_ITEM_IDS } from './manualItems.js'
+
 export function nextManualSnapshotTime(fullBaselineAt, listedBaselineTimes, now) {
   let timestamp = now == null ? Date.now() : Number(now)
   const baselines = [fullBaselineAt].concat(listedBaselineTimes || [])
@@ -16,6 +18,9 @@ export function buildManualStockSnapshot({ accountId, entityType = 'item', catal
     throw new TypeError('snapshotScope must be full or listed')
   }
   const snapshotEntries = (Array.isArray(entries) ? entries : []).filter(function (entry) {
+    if (entityType === 'item' && MANUAL_ITEM_IDS.has(entry.id)) {
+      return entry.count !== '' && entry.count != null
+    }
     return snapshotScope === 'listed' || Number(entry && entry.count) > 0
   }).map(function (entry) {
     return { id: entry.id, name: entry.name || entry.id, count: Number(entry.count) }

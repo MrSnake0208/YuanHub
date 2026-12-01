@@ -1,4 +1,7 @@
 [
+  { "id": "chendengzhiying", "name": "【陈登】之影", "category": "手动养成道具" },
+  { "id": "shizimiaozhiying", "name": "【史子眇】之影", "category": "手动养成道具" },
+  { "id": "chuqiquegu", "name": "触器·却谷", "category": "手动养成道具" },
   { "id": "zhuangjinboli", "name": "装金玻璃" },
   { "id": "baimozhijiu", "name": "百末旨酒" },
   { "id": "baoshijing", "name": "宝石镜" },

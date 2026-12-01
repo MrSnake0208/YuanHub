@@ -133,7 +133,7 @@ class InventoryService(
         val existing = recordRepository.findByUserIdAndAccountIdAndRecordId(userId, record.accountId, record.recordId)
         val current = currentRepository.findByUserIdAndAccountIdAndEntityType(userId, record.accountId, record.entityType)
         return record.entries.map { entry ->
-            val baseline = maxOfNotNull(current?.fullBaselineAt, current?.entries?.get(entry.id)?.listedBaselineAt)
+            val baseline = itemBaseline(current, record.entityType, entry.id)
             InventoryAnnotationEntry(
                 record.recordId,
                 record.entityType,
@@ -147,7 +147,7 @@ class InventoryService(
 
     private fun annotationRejected(record: InventoryRecord, entryId: String): Nothing {
         val current = currentRepository.findByUserIdAndAccountIdAndEntityType(record.userId, record.accountId, record.entityType)
-        val baseline = maxOfNotNull(current?.fullBaselineAt, current?.entries?.get(entryId)?.listedBaselineAt)
+        val baseline = itemBaseline(current, record.entityType, entryId)
         throw InventoryApiException(
             HttpStatus.CONFLICT,
             if (baseline == null) "annotation_baseline_missing" else "annotation_would_change_stock",
@@ -173,6 +173,22 @@ class InventoryService(
         validateDocument(request)
         val accountGames = validateAccounts(userId, request, restrictedAccountId)
         val ordered = validateAndSort(request)
+        request.records.filter { it.entityType == "item" }.forEach { record ->
+            val automated = sourceConnectionId != null || request.producer.platform.equals("maayuan", ignoreCase = true) ||
+                record.recordId.startsWith("maayuan:", ignoreCase = true) ||
+                (record.recordId.startsWith("myshare:") && !record.recordId.startsWith("myshare:export:"))
+            if (automated) {
+                record.entries.firstOrNull { it.id in MANUAL_ITEM_IDS }?.let { entry ->
+                    throw InventoryApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "manual_item_import_forbidden",
+                        "${entry.name ?: entry.id}仅支持在网站手动记录或恢复网站备份，本次报告未导入",
+                        record.recordId,
+                        entry.id,
+                    )
+                }
+            }
+        }
         repeat(MAX_TRANSACTION_ATTEMPTS) { attempt ->
             try {
                 val warnings = mutableSetOf<String>()
@@ -607,12 +623,10 @@ class InventoryService(
      */
     private fun computeReward(userId: String, accountId: String, entity: InventoryRecord): RewardComputation {
         val current = currentRepository.findByUserIdAndAccountIdAndEntityType(userId, accountId, entity.entityType)
-        val fullBaseline = current?.fullBaselineAt
-        val listedBaselines = current?.entries?.mapValues { it.value.listedBaselineAt } ?: emptyMap()
 
         // 计算每个 entry 是否生效(晚于基线)
         val appliedEntries = entity.entries.filter { entry ->
-            val baseline = maxOfNotNull(fullBaseline, listedBaselines[entry.id])
+            val baseline = itemBaseline(current, entity.entityType, entry.id)
             baseline == null || entity.effectiveAt.isAfter(baseline)
         }
         return RewardComputation(
@@ -682,11 +696,17 @@ class InventoryService(
 
         if (isFull) {
             val superseded = existingFullBaseline != null && effective.isBefore(existingFullBaseline)
-            return SnapshotComputation(if (superseded) Effect.SUPERSEDED else Effect.APPLIED, entries)
+            if (!superseded) return SnapshotComputation(Effect.APPLIED, entries, replaceFull = true)
+            // 全量扫描不观测手动道具；较旧的站内备份仍可更新尚未被更新盘点覆盖的手动项。
+            val manualEntries = entries.filter { entry ->
+                val baseline = itemBaseline(current, entity.entityType, entry.id)
+                entity.entityType == "item" && entry.id in MANUAL_ITEM_IDS && (baseline == null || !effective.isBefore(baseline))
+            }
+            return SnapshotComputation(if (manualEntries.isEmpty()) Effect.SUPERSEDED else Effect.APPLIED, manualEntries)
         }
 
         val appliedEntries = entries.filter { entry ->
-            val baseline = maxOfNotNull(existingFullBaseline, current?.entries?.get(entry.id)?.listedBaselineAt)
+            val baseline = itemBaseline(current, entity.entityType, entry.id)
             baseline == null || !effective.isBefore(baseline)
         }
         return SnapshotComputation(
@@ -699,7 +719,7 @@ class InventoryService(
      * 把快照效果应用到当前库存。
      */
     private fun applySnapshotToCurrent(userId: String, accountId: String, entity: InventoryRecord, computation: SnapshotComputation) {
-        if (entity.snapshotScope == SNAPSHOT_FULL) {
+        if (computation.replaceFull) {
             applyFullSnapshot(userId, accountId, entity, computation.appliedEntries)
         } else {
             applyListedSnapshot(userId, accountId, entity, computation.appliedEntries)
@@ -715,13 +735,20 @@ class InventoryService(
         val effective = entity.effectiveAt
 
         // 构建新 entries:以快照值为准;但保留更晚 listed 基线覆盖的 item(避免旧 full 覆盖新局部读取)
-        val snapshotEntries = entries.associate { it.id to StockEntry(count = it.count, listedBaselineAt = null) }
+        val snapshotEntries = entries.associate { entry ->
+            entry.id to StockEntry(
+                count = entry.count,
+                listedBaselineAt = effective.takeIf { entity.entityType == "item" && entry.id in MANUAL_ITEM_IDS },
+            )
+        }
         val merged = LinkedHashMap<String, StockEntry>()
         // 快照列出的对象使用快照值(未列出即归零)
         snapshotEntries.forEach { (id, se) -> merged[id] = se }
         // 若存在更晚 listed 覆盖的对象(未出现在 full 中但 listed_baseline_at 晚于本快照),保留其值
         current?.entries?.forEach { (id, se) ->
-            if (se.listedBaselineAt != null && se.listedBaselineAt.isAfter(effective)) {
+            if ((entity.entityType == "item" && id in MANUAL_ITEM_IDS && id !in snapshotEntries) ||
+                (se.listedBaselineAt != null && se.listedBaselineAt.isAfter(effective))
+            ) {
                 merged[id] = se
             }
         }
@@ -1254,6 +1281,13 @@ class InventoryService(
         return max
     }
 
+    private fun itemBaseline(current: InventoryCurrent?, entityType: String, id: String): Instant? =
+        if (entityType == "item" && id in MANUAL_ITEM_IDS) {
+            current?.entries?.get(id)?.listedBaselineAt
+        } else {
+            maxOfNotNull(current?.fullBaselineAt, current?.entries?.get(id)?.listedBaselineAt)
+        }
+
     private fun bumpInventoryRevision(userId: String, accountId: String) {
         val repository = inventoryRevisionRepository ?: return
         val current = repository.findByUserIdAndAccountId(userId, accountId)
@@ -1297,6 +1331,7 @@ class InventoryService(
     private data class SnapshotComputation(
         val effect: Effect,
         val appliedEntries: List<RecordEntry>,
+        val replaceFull: Boolean = false,
     )
 
     private enum class Effect {
@@ -1325,6 +1360,7 @@ class InventoryService(
     private fun InventoryCurrent.checkId(): String = checkNotNull(id) { "库存实体未持久化" }
 
     companion object {
+        private val MANUAL_ITEM_IDS = setOf("chendengzhiying", "shizimiaozhiying", "chuqiquegu")
         private val MIN_BSON_DATE = Instant.ofEpochMilli(Long.MIN_VALUE)
         private val MAX_BSON_DATE = Instant.ofEpochMilli(Long.MAX_VALUE)
         private const val SUPPORTED_VERSION = 2

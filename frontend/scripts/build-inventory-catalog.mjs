@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { canonicalSubProf } from '../src/utils/operatorFilters.js'
+import { MANUAL_ITEM_CATALOG } from '../src/data/inventory/manualItems.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..')
@@ -39,7 +40,7 @@ for (const p of operatorsDoc.PROFESSIONS || []) {
   for (const s of p.sub || []) subProfName[s.id] = s.name
 }
 
-const items = itemsDoc.items.map((i) => ({
+const items = itemsDoc.items.filter(i => !MANUAL_ITEM_CATALOG.some(manual => manual.id === i.id)).map((i) => ({
   id: i.id,
   name: i.name,
   category: i.category || '未分类'
@@ -48,6 +49,9 @@ const items = itemsDoc.items.map((i) => ({
 // 物品分类按首次出现顺序排列
 const categories = []
 for (const i of items) {
+  if (!categories.includes(i.category)) categories.push(i.category)
+}
+for (const i of MANUAL_ITEM_CATALOG) {
   if (!categories.includes(i.category)) categories.push(i.category)
 }
 
@@ -78,6 +82,8 @@ L.push('// 由 scripts/build-inventory-catalog.mjs 生成。')
 L.push('// 跨平台主键 = (entity_type, id)；展示名称以本目录为准。')
 L.push('// ============================================================')
 L.push('')
+L.push("import { MANUAL_ITEM_CATALOG } from './manualItems.js'")
+L.push('')
 L.push(`export const CATALOG_VERSION = '${date}'`)
 L.push('')
 L.push('// 物品分类（按首次出现顺序）')
@@ -87,6 +93,7 @@ L.push('// 密探属性（按游戏界面顺序；未知新属性追加在末尾
 L.push(`export const AGENT_PROFS = ${JSON.stringify(agentProfs)}`)
 L.push('')
 L.push('export const ITEM_CATALOG = [')
+L.push('  ...MANUAL_ITEM_CATALOG,')
 for (const i of items) {
   L.push(`  { id: '${sq(i.id)}', name: '${sq(i.name)}', category: '${sq(i.category)}' },`)
 }
