@@ -705,14 +705,13 @@ class OperatorV3ImportService(
             if (incoming.size < existing.size) {
                 return "只采集到部分命盘且词条无法匹配旧标记或目标；本次未覆盖命盘，请对照游戏复核。"
             }
-            if (remaining.size == 1 && unmatched.size == 1) {
-                if (existing[remaining.single()].status == "perfect") {
-                    return "原完美盘的实际词条已变化，无法继续沿用完美标记；本次未覆盖命盘，请对照游戏复核。"
+            remaining.forEach { oldIndex ->
+                unmatched.firstOrNull { text(incoming[it], "id").trim() == existing[oldIndex].id }?.let { newIndex ->
+                    matches[oldIndex] = newIndex
+                    unmatched.remove(newIndex)
                 }
-            } else if (remaining.any { existing[it].status != "unmarked" || existing[it].targetDiscs.isNotEmpty() }) {
-                return "多套命盘词条发生变化，无法唯一对应旧标记或目标；本次未覆盖命盘，请对照游戏复核。"
             }
-            remaining.zip(unmatched.toList()).forEach { (oldIndex, newIndex) ->
+            remaining.filterNot { it in matches }.zip(unmatched.toList()).forEach { (oldIndex, newIndex) ->
                 matches[oldIndex] = newIndex
                 unmatched.remove(newIndex)
             }
@@ -723,10 +722,14 @@ class OperatorV3ImportService(
         }
         val aligned = objectMapper.createArrayNode()
         existing.forEachIndexed { index, old ->
-            val item = matches[index]?.let { incoming[it].deepCopy() } ?: objectMapper.createObjectNode()
+            val newIndex = matches[index]
+            val item = newIndex?.let { incoming[it].deepCopy() } ?: objectMapper.createObjectNode()
                 .put("name", old.name).set<ObjectNode>("discs", discsNode(old.discs))
             item.put("id", old.id)
-            if (!item.has("status")) item.put("status", old.status)
+            if (!item.has("status")) {
+                val changed = newIndex != null && newKeys[newIndex] != oldKeys[index]
+                item.put("status", if (changed && old.status == "perfect") "unmarked" else old.status)
+            }
             if (!item.has("target_discs")) item.set<ArrayNode>("target_discs", discsNode(old.targetDiscs))
             aligned.add(item)
         }
