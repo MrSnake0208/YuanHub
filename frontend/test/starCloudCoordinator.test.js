@@ -298,7 +298,9 @@ test('only-plan recovery patches current generation and preserves inventory reso
 test('only-plan recovery rejects inventory changes and stale scope', async () => {
   let writes=0;
   const c=createStarCloudCoordinator({selectedHostAccount:()=>({accountId:'a'}),storage:storage(),getState:async()=>remote(),patchState:async()=>{writes++;}});
-  await c.enter(handle());await assert.rejects(()=>c.applyRecoveredPlan({...local(),inventory:[]},c.ocrRebuildScope()),/背包与云端数据不一致/);assert.equal(writes,0);
+  await c.enter(handle())
+  await assert.rejects(() => c.applyRecoveredPlan({ ...local(), inventory: [] }, c.ocrRebuildScope()), { status: 409 })
+  assert.equal(writes, 0)
 });
 
 test('breakthrough hydrates and PATCH distinguishes explicit null from an old missing field', async () => {
@@ -330,6 +332,81 @@ for (const level of [20, 21]) test(`old rebuild response reconciles inferred or 
   await coordinator.replaceImport(snapshot)
   assert.equal(coordinator.needsRetry(), false)
   assert.equal(persistent.getItem('yuanhub.star-rebuild-pending:a'), null)
+})
+
+for (const via of ['OCR response', 'OCR readback', 'JSON response', 'JSON reload']) {
+  test(`omitted checkpoint stages adopt the authoritative value via ${via}`, async () => {
+    const persistent = storage(), key = 'yuanhub.star-rebuild-pending:a'
+    let current = remote(), reads = 0, posts = 0
+    const options = {
+      selectedHostAccount: () => ({ accountId: 'a' }), storage: persistent,
+      getState: async () => { reads++; return current },
+      rebuildState: async (_account, body) => {
+        posts++
+        assert.equal(Object.hasOwn(body.inventory[0], 'breakthrough_stage'), false)
+        current = { ...remote(3, 6), plan_targets: body.plan_targets,
+          inventory: [{ ...body.inventory[0], breakthrough_stage: 2 }] }
+        if (!via.endsWith('response')) throw new TypeError('lost response')
+        return { state: current }
+      },
+    }
+    let coordinator = createStarCloudCoordinator(options), adopted
+    await coordinator.enter(handle())
+    if (via === 'JSON reload') {
+      await assert.rejects(coordinator.replaceImport(local()), { code: 'star_rebuild_uncertain' })
+      coordinator = createStarCloudCoordinator(options)
+      await coordinator.enter({ ...handle(), applyCloudBusinessSnapshot: async snapshot => { adopted = snapshot } })
+    } else if (via === 'JSON response') {
+      adopted = (await coordinator.replaceImport(local())).snapshot
+    } else {
+      adopted = await coordinator.rebuildOcr(local(), 'point')
+    }
+    assert.equal(adopted.inventory[0].breakthroughStage, 2)
+    assert.equal(coordinator.state().writer.state().base.inventory[0].breakthroughStage, 2)
+    assert.equal(persistent.getItem(key), null)
+    assert.equal(coordinator.needsRetry(), false)
+    assert.equal(posts, 1)
+    assert.equal(reads, via.endsWith('response') ? 1 : 2)
+  })
+}
+
+for (const [level, requested, returned] of [[20, null, 2], [20, 1, 2], [20, undefined, 0], [21, undefined, 1]]) {
+  test(`OCR keeps the intent on a conflicting stage at level ${level} (${requested} -> ${returned})`, async () => {
+    const persistent = storage(), snapshot = local()
+    snapshot.inventory[0].level = level
+    if (requested !== undefined) snapshot.inventory[0].breakthroughStage = requested
+    let current = remote()
+    const c = createStarCloudCoordinator({ selectedHostAccount: () => ({ accountId: 'a' }), storage: persistent,
+      getState: async () => current, rebuildState: async (_account, body) => {
+        current = { ...remote(3, 6), plan_targets: body.plan_targets, inventory: [{ ...body.inventory[0], breakthrough_stage: returned }] }
+        return { state: current }
+      } })
+    await c.enter(handle())
+    await assert.rejects(c.rebuildOcr(snapshot, 'point'), { code: 'star_rebuild_uncertain' })
+    assert.ok(persistent.getItem('yuanhub.star-rebuild-pending:a'))
+  })
+}
+
+test('explicit calibration sends a PATCH and missing stages reconcile a later lost PATCH', async () => {
+  let current = remote(), writes = 0
+  const c = createStarCloudCoordinator({ selectedHostAccount: () => ({ accountId: 'a' }), storage: storage(),
+    getState: async () => current, patchState: async (_account, body) => {
+      writes++
+      const stage = body.inventory[0].breakthrough_stage ?? current.inventory[0].breakthrough_stage
+      current = { ...current, revision: current.revision + 1, bag: body.bag, inventory: [{ ...body.inventory[0], breakthrough_stage: stage }] }
+      if (writes === 2) throw new TypeError('lost response')
+      return { state: current }
+    } })
+  await c.enter(handle())
+  const explicit = local(); explicit.inventory[0].breakthroughStage = 2
+  c.committed({ accountId: 'a', snapshot: explicit }); await tick()
+  assert.equal(writes, 1)
+  const legacy = local(); legacy.bag.capacity++
+  c.committed({ accountId: 'a', snapshot: legacy }); await tick()
+  assert.equal(c.needsRetry(), true)
+  assert.equal(await c.retry(), true)
+  assert.equal(c.state().writer.state().base.inventory[0].breakthroughStage, 2)
+  assert.equal(writes, 2)
 })
 
 for (const operation of ['ocr', 'import']) for (const result of ['saved', 'rejected']) {

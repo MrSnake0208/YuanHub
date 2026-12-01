@@ -149,7 +149,6 @@ class StarStateService(
                             now,
                         )
                     }
-                    val saved = save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration + 1, next, now)
                     val existingLoadouts = oldLoadout?.loadouts.orEmpty()
                     val kept = if (reason == "restore_local") {
                         filterLoadouts(
@@ -160,18 +159,31 @@ class StarStateService(
                     } else {
                         null
                     }
+                    val byId = next.inventory.associateBy { it.instanceId }
+                    // Storage is sorted by ID; both allocations must follow submitted order.
+                    val submitted = request.inventory.orEmpty()
+                    val ordered = submitted.map { byId.getValue(it.instanceId) }
+                    val wornStages = mutableMapOf<String, Int>()
                     val inherited = if (reason == "pre_ocr_rebuild" && current != null && oldLoadout?.generation == current.generation) {
-                        val byId = next.inventory.associateBy { it.instanceId }
                         inheritOcrLoadouts(
                             existingLoadouts,
                             current.inventory,
-                            // normalize sorts IDs for storage; allocation follows submitted inventory order, never UUID order.
-                            request.inventory.orEmpty().map { byId.getValue(it.instanceId) },
+                            ordered,
                             operatorIds(userId, accountId, accounts.requireAccount(userId, accountId).game),
-                        )
+                        ) { old, newId -> old.breakthroughStage?.let { wornStages[newId] = it } }
                     } else {
                         emptyList()
                     }
+                    val snapshot = if (reason in setOf("pre_ocr_rebuild", "import_data_safety") && current != null) {
+                        val omitted = submitted.filter { it.breakthroughStage == null }.map { it.instanceId }.toSet()
+                        val stages = inheritBreakthroughs(current.inventory, ordered, omitted, wornStages)
+                        next.copy(inventory = next.inventory.map { entry ->
+                            stages[entry.instanceId]?.let { entry.copy(breakthroughStage = it) } ?: entry
+                        })
+                    } else {
+                        next
+                    }
+                    val saved = save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration + 1, snapshot, now)
                     val updatedLoadout = replaceLoadout(userId, accountId, expectedGeneration + 1, kept?.loadouts ?: inherited, now)
                     val summary = kept?.let {
                         StarRecoverySummary(
@@ -297,13 +309,16 @@ class StarStateService(
         oldInventory: List<StarStateEntry>,
         newInventory: List<StarStateEntry>,
         presentOperators: Set<String>,
+        onMatch: (StarStateEntry, String) -> Unit = { _, _ -> },
     ): List<StarOperatorLoadout> {
         val valid = filterLoadouts(source.sortedBy { it.operatorId }, oldInventory, presentOperators).loadouts
         val oldById = oldInventory.associateBy { it.instanceId }
-        fun key(entry: StarStateEntry) = OcrWearKey(entry.kind, entry.name.trim(), entry.quality, entry.level)
-        val available = newInventory.groupBy(::key).mapValues { (_, entries) -> ArrayDeque(entries.map { it.instanceId }) }
+        val available = newInventory.groupBy(::rebuildKey).mapValues { (_, entries) -> ArrayDeque(entries.map { it.instanceId }) }
         return valid.mapNotNull { loadout ->
-            fun match(id: String?): String? = id?.let { oldById[it] }?.let { available[key(it)]?.removeFirstOrNull() }
+            fun match(id: String?): String? {
+                val old = oldById[id] ?: return null
+                return available[rebuildKey(old)]?.removeFirstOrNull()?.also { onMatch(old, it) }
+            }
             val slots = loadout.slots
             loadout.copy(
                 slots = StarLoadoutSlots(
@@ -318,7 +333,45 @@ class StarStateService(
         }
     }
 
-    private data class OcrWearKey(val kind: String, val name: String, val quality: String, val level: Int)
+    private data class RebuildKey(val kind: String, val name: String, val quality: String, val level: Int)
+    private fun rebuildKey(entry: StarStateEntry) = RebuildKey(entry.kind, entry.name.trim(), entry.quality, entry.level)
+
+    private fun inheritBreakthroughs(
+        oldInventory: List<StarStateEntry>,
+        ordered: List<StarStateEntry>,
+        omitted: Set<String>,
+        wornStages: Map<String, Int>,
+    ): Map<String, Int> {
+        val oldGroups = oldInventory.groupBy(::rebuildKey)
+        val inherited = mutableMapOf<String, Int>()
+        for ((key, entries) in ordered.groupBy(::rebuildKey)) {
+            val old = oldGroups[key] ?: continue
+            val missing = entries.filter { it.instanceId in omitted && it.breakthroughStage == null }
+            if (missing.isEmpty()) continue
+            val removed = (old.size - entries.size).coerceAtLeast(0)
+            val explicit = entries.filter { it.instanceId !in omitted }
+            val allowed = StarBreakthroughRules.allowed(key.level, key.quality)
+            val remaining = allowed.associateWith { stage ->
+                // An explicit clear can consume one old fact of either stage.
+                val accounted = explicit.count { it.breakthroughStage == null || it.breakthroughStage == stage }
+                (old.count { it.breakthroughStage == stage } - removed - accounted).coerceIn(0, missing.size)
+            }.toMutableMap()
+            fun assign(entry: StarStateEntry, stage: Int) {
+                inherited[entry.instanceId] = stage
+                remaining[stage] = remaining.getValue(stage) - 1
+            }
+            for (entry in missing) {
+                val stage = wornStages[entry.instanceId] ?: continue
+                if (remaining.getOrDefault(stage, 0) > 0) assign(entry, stage)
+            }
+            for (entry in missing.sortedBy { it.instanceId in wornStages }) {
+                if (entry.instanceId in inherited) continue
+                val stage = allowed.firstOrNull { remaining.getValue(it) > 0 } ?: break
+                assign(entry, stage)
+            }
+        }
+        return inherited
+    }
 
     private fun filterLoadouts(
         source: List<StarOperatorLoadout>,
