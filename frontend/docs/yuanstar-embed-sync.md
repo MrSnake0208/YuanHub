@@ -4,9 +4,15 @@
 
 首次挂载和紧接着的同步共用同一账号的旧存档检查结果。切换账号时重新检查，云端读取始终等待嵌入模块确认当前账号。
 
+## 星石突破校准与养成计划（2026-12-01）
+
+- 当前正式来源为 `drifty13/fix/breakthrough-editor` 的 `bcc9ecacba6a3859b0eb4c725dc4d348c33f53a6`。在该提交的干净工作树执行 `build:embed`，通过 `scripts/sync-yuanstar-embed.mjs` 同步并校验 12 个资源。本次更新 JS 和 CSS，逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 背包在可突破等级默认显示「未突破」。重复识别和确认截图重叠时继承已有校准，撤销首次校准时向云端写回该关口的默认次数。
+- 养成目标按品质限制为白 30、绿 40、蓝 50、紫与橙 60 级。确认完成时核对起点是否已突破只影响本次瓶子消耗，终点选择决定保存的突破状态。
+
 ## 星石背包与公开分享（2026-11-30）
 
-- 当前正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 当时正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
 - 背包整理与养成计划的图片明细支持按当前范围全部展开或折叠。公开分享复用背包筛选、图片明细和名称汇总，保留只读权限和当前等级；手机使用主辅星页签，桌面滚动区随窗口高度伸展。
 - 本次正式构建包含下文 PR #57 的批量删除撤销和恢复导航修复，同时以源代码生成的产物替换历史宿主补丁。
 

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
 const root = new URL('../', import.meta.url)
-const sourceCommit = 'afeeba05058ac81283dc0e147e8ffd22c34e7732'
+const sourceCommit = 'bcc9ecacba6a3859b0eb4c725dc4d348c33f53a6'
 
 test('vendored YuanStar embed keeps provenance and is marked as generated output', () => {
   const doc = readFileSync(new URL('docs/yuanstar-embed-sync.md', root), 'utf8')
@@ -82,7 +82,7 @@ test('vendored release matches documented provenance and the current artifact ma
   assert.equal(manifest._sourceCommit, sourceCommit)
   assert.deepEqual(manifest._sourceWorkingTree, { status: 'clean' })
   assert.ok(doc.includes('P2-D 名称汇总批量目标编辑'))
-  assert.equal(manifest._sourceBranch, 'feature/yuanhub-embed')
+  assert.equal(manifest._sourceBranch, 'drifty13/fix/breakthrough-editor')
   for (const path of ['web/vite.config.mjs', 'web/vite.embed.config.mjs', 'web/scripts/verify-ocr-build.mjs']) {
     assert.ok(doc.includes(path), path + ' documented source change')
   }
