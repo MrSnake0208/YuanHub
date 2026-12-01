@@ -9,6 +9,8 @@ final class CalendarWidgetStore {
     static final String DAIHAO = "代号鸢";
     static final String RUYUAN = "如鸢";
     static final String DEMO = "debug-demo";
+    static final String DEMO_TWO = "debug-demo-two";
+    static final String DEMO_THREE = "debug-demo-three";
     static final int UNAUTHORIZED = 401;
     static final int FORBIDDEN = 403;
     static final int NETWORK_ERROR = -1;
@@ -30,6 +32,12 @@ final class CalendarWidgetStore {
 
     static SharedPreferences data(Context context) {
         return context.getSharedPreferences("calendar_widget_data", Context.MODE_PRIVATE);
+    }
+
+    static int demoPoolCount(String selected) {
+        if (DEMO_THREE.equals(selected)) return 3;
+        if (DEMO_TWO.equals(selected)) return 2;
+        return DEMO.equals(selected) ? 1 : 0;
     }
 
     static SharedPreferences options(Context context) {

@@ -26,20 +26,28 @@ public class CalendarWidgetConfigActivity extends AppCompatActivity {
             return;
         }
 
-        String[] games = BuildConfig.DEBUG
-            ? new String[] { CalendarWidgetStore.DAIHAO, CalendarWidgetStore.RUYUAN, getString(R.string.widget_demo) }
+        String[] choices = BuildConfig.DEBUG
+            ? new String[] { CalendarWidgetStore.DAIHAO, CalendarWidgetStore.RUYUAN, getString(R.string.widget_demo),
+                getString(R.string.widget_demo_two), getString(R.string.widget_demo_three) }
             : new String[] { CalendarWidgetStore.DAIHAO, CalendarWidgetStore.RUYUAN };
-        if (savedInstanceState != null) selection = Math.min(savedInstanceState.getInt("selection"), games.length - 1);
+        if (savedInstanceState != null) selection = Math.min(savedInstanceState.getInt("selection"), choices.length - 1);
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(R.string.widget_choose_game)
-            .setSingleChoiceItems(games, selection, (ignored, position) -> selection = position)
+            .setSingleChoiceItems(choices, selection, (ignored, position) -> selection = position)
             .setNegativeButton(android.R.string.cancel, (ignored, button) -> finish())
             .setPositiveButton(R.string.widget_add, (ignored, button) -> {
-                boolean demo = BuildConfig.DEBUG && selection == 2;
+                String selected = choices[selection];
+                if (BuildConfig.DEBUG && selection >= 2) {
+                    selected = switch (selection) {
+                        case 3 -> CalendarWidgetStore.DEMO_TWO;
+                        case 4 -> CalendarWidgetStore.DEMO_THREE;
+                        default -> CalendarWidgetStore.DEMO;
+                    };
+                }
                 CalendarWidgetStore.options(this).edit()
-                    .putString(Integer.toString(widgetId), demo ? CalendarWidgetStore.DEMO : games[selection]).apply();
+                    .putString(Integer.toString(widgetId), selected).apply();
                 CalendarWidgetProvider.render(this, manager, widgetId, manager.getAppWidgetOptions(widgetId));
-                if (!demo) {
+                if (CalendarWidgetStore.demoPoolCount(selected) == 0) {
                     CalendarWidgetWorker.schedule(this);
                     CalendarWidgetWorker.enqueueNow(this);
                 }

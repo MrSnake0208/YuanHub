@@ -51,6 +51,7 @@
         android:progressDrawable="@drawable/calendar_widget_progress"
         android:indeterminate="false"
         android:max="100"
+        android:saveEnabled="false"
         android:layout_marginStart="5dp"
         android:visibility="gone" />
 

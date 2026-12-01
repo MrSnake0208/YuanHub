@@ -48,30 +48,11 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <FrameLayout
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:id="@+id/widget_avatar_1"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/calendar_widget_avatar_first"
-                android:padding="1dp">
-
-                <TextView
-                    style="@style/WidgetBold"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:id="@+id/widget_initial_1"
-                    android:textColor="@color/widget_on_strong"
-                    android:gravity="center" />
-
-                <ImageView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:id="@+id/widget_portrait_1"
-                    android:importantForAccessibility="no"
-                    android:scaleType="fitCenter"
-                    android:visibility="gone" />
-            </FrameLayout>
+            <include
+                layout="@layout/calendar_widget_pool_avatars"
+                android:layout_width="wrap_content"
+                android:layout_height="20dp"
+                android:layout_marginEnd="6dp" />
 
             <LinearLayout
                 android:layout_width="0dp"

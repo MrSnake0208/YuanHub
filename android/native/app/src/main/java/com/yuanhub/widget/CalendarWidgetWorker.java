@@ -26,7 +26,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
@@ -104,6 +106,7 @@ public class CalendarWidgetWorker extends Worker {
         }
 
         JSONArray catalog = null;
+        Map<String, String> resolvedAvatars = new HashMap<>();
         for (String game : CalendarWidgetProvider.games(context)) {
             if (!canLoad(prefs, session)) break;
             int status = CalendarWidgetStore.NETWORK_ERROR;
@@ -135,14 +138,16 @@ public class CalendarWidgetWorker extends Worker {
             }
             if (items != null && canLoad(prefs, session)) {
                 try {
-                    List<CalendarWidgetItem> rows = CalendarWidgetItem.read(items, System.currentTimeMillis());
-                    if (!rows.isEmpty()) {
-                        CalendarWidgetItem featured = CalendarWidgetItem.featured(rows);
-                        List<String> names = featured.upNames();
-                        if (!names.isEmpty()) {
-                            if (catalog == null) catalog = loadCatalog(session.apiBase);
-                            featured.json.put("avatars", loadAvatars(context, session.apiBase, catalog, game, names));
-                        }
+                    List<CalendarWidgetItem> pools =
+                        CalendarWidgetItem.pools(CalendarWidgetItem.read(items, System.currentTimeMillis()));
+                    // Cache the pools the largest layout can show, including after a resize.
+                    int limit = Math.min(pools.size(), 1 + CalendarWidgetViews.MAX_TALL_ROWS);
+                    for (int i = 0; i < limit && canLoad(prefs, session); i++) {
+                        CalendarWidgetItem pool = pools.get(i);
+                        List<String> names = pool.upNames();
+                        if (names.isEmpty()) continue;
+                        if (catalog == null) catalog = loadCatalog(session.apiBase);
+                        pool.json.put("avatars", loadAvatars(context, session.apiBase, catalog, game, names, resolvedAvatars));
                     }
                 } catch (JSONException ignored) {
                     // Calendar rendering can still use the names and initial placeholders.
@@ -181,7 +186,8 @@ public class CalendarWidgetWorker extends Worker {
         return new JSONArray();
     }
 
-    private JSONArray loadAvatars(Context context, String apiBase, JSONArray catalog, String game, List<String> names) {
+    private JSONArray loadAvatars(Context context, String apiBase, JSONArray catalog, String game, List<String> names,
+        Map<String, String> resolvedAvatars) {
         JSONArray avatars = new JSONArray();
         for (String name : names) {
             JSONObject entry = CalendarWidgetAvatars.find(catalog, game, name);
@@ -191,9 +197,8 @@ public class CalendarWidgetWorker extends Worker {
                 String url = apiBase + path;
                 String version = entry.optString("avatarSha256");
                 String cacheKey = CalendarWidgetAvatars.key(url, version);
-                if (CalendarWidgetAvatars.read(context, cacheKey) != null || downloadAvatar(context, url, cacheKey)) {
-                    key = cacheKey;
-                }
+                key = resolvedAvatars.computeIfAbsent(cacheKey, id ->
+                    CalendarWidgetAvatars.read(context, id) != null || downloadAvatar(context, url, id) ? id : "");
             }
             avatars.put(key);
         }
