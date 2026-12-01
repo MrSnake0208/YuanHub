@@ -14,12 +14,13 @@ export function resolveHelpImage(href) {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null
     if (url.origin === origin && publicImagePath.test(url.pathname)) return url.pathname.slice('/public'.length)
     if (!mediaPath.test(url.pathname)) return null
-    if ([origin, apiOrigin, ...productionMediaOrigins].includes(url.origin)) return url.href
-    // The local backend may advertise a different loopback port from the Vite proxy.
     const loopback = ['127.0.0.1', 'localhost', '[::1]']
-    if (loopback.includes(window.location.hostname) && loopback.includes(url.hostname)) {
-      return url.href
+    if (loopback.includes(url.hostname)) {
+      if (loopback.includes(window.location.hostname)) return url.href
+      // 远程设备通过前端开发代理读取本机后端的媒体。
+      if (import.meta.env.DEV) return origin + url.pathname
     }
+    if ([origin, apiOrigin, ...productionMediaOrigins].includes(url.origin)) return url.href
     return null
   } catch {
     return null

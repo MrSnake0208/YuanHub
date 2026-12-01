@@ -22,6 +22,7 @@ import com.lhs.share.hub.repository.entity.OperatorDisc
 import com.lhs.share.hub.repository.entity.OperatorDiscLoadout
 import com.lhs.share.hub.repository.entity.OperatorScanReview
 import com.lhs.share.hub.repository.entity.OperatorV3ImportRecord
+import com.lhs.share.hub.repository.entity.RETIRED_OPERATOR_GROWTH_STATE
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.repository.entity.discByName
 import com.lhs.share.hub.service.account.AccountEventService
@@ -471,6 +472,9 @@ class OperatorV3ImportService(
             val after = LinkedHashMap(before)
             listOf("growth_state", "favorite", "note", "targets").forEach { field ->
                 if (entry.has(field)) after[field] = objectMapper.convertValue(entry.get(field), Any::class.java)
+            }
+            if (entry.path("growth_state").asText() == RETIRED_OPERATOR_GROWTH_STATE) {
+                after["growth_state"] = if (text(record, "snapshot_scope") == "full") OperatorSubjectiveService.ACTIVE else before["growth_state"]
             }
             val changes = linkedMapOf<String, OperatorV3FieldChange>()
             after.forEach { (field, value) -> if (before[field] != value) changes[field] = OperatorV3FieldChange(before[field], value) }

@@ -155,7 +155,7 @@ it('主操作复用修为升级预览，备注或提升保存期间不能收起�
   expect(putOperatorGrowthTarget).not.toHaveBeenCalled()
 })
 
-it('库存失败与未知觉醒材料不显示可提升或备齐', async () => {
+it('库存失败和待补齐的觉醒材料均不显示已备齐', async () => {
   getCurrent.mockRejectedValueOnce(new Error('库存读取失败'))
   const wrapper = await render(huaji(), {}, {
     currentEntries: [{ id: 'op', level: 100, elite: 15, starLevel: 25, huaji: huaji() }],
@@ -165,9 +165,9 @@ it('库存失败与未知觉醒材料不显示可提升或备齐', async () => {
   expect(wrapper.find('.growth-primary-action.is-ready').exists()).toBe(false)
   getCurrent.mockResolvedValue([])
   plannerApi.getTrainingWorkspace.mockResolvedValue(workspace('custom', huaji(25, true)))
-  const unknown = await render()
-  expect(unknown.get('.growth-next-step strong').text()).toBe('部分养成需求待确认')
-  expect(unknown.get('.growth-primary-action').classes()).not.toContain('is-ready')
+  const missing = await render()
+  expect(missing.get('.growth-next-step strong').text()).toBe('补齐养成材料')
+  expect(missing.get('.growth-primary-action').classes()).not.toContain('is-ready')
 })
 
 it('库存读取未完成时不把材料缺口当作已备齐', async () => {
@@ -232,7 +232,7 @@ it.each(['custom', 'favorites'])('%s连续目标在保存前不写云端，保�
   plannerApi.getTrainingWorkspace.mockResolvedValue(workspace(source))
   const wrapper = await render()
   await choose(wrapper, 'awakening')
-  expect(wrapper.text()).toContain('觉醒材料规则未知')
+  expect(wrapper.text()).toContain('规划会计入觉醒所需的心纸和装金玻璃，五铢钱为估算')
   expect(putOperatorGrowthTarget).not.toHaveBeenCalled()
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
   await save(wrapper)
@@ -248,9 +248,9 @@ it.each(['custom', 'favorites'])('%s连续目标在保存前不写云端，保�
   expect(wrapper.get('.tracker-star-trigger').text()).toBe('觉醒')
   expect(wrapper.get('.growth-track.rose i').attributes('style')).toContain('96%')
   expect(wrapper.get('.growth-card').classes()).not.toContain('complete')
-  expect(wrapper.get('.status-metric-primary').text()).toContain('暂不估算')
-  expect(wrapper.findAll('.status-metric')[1].text()).toContain('部分规则未知')
-  expect(wrapper.findAll('.status-metric')[1].text()).not.toContain('%')
+  expect(wrapper.get('.status-metric-primary').text()).not.toContain('暂不估算')
+  expect(wrapper.findAll('.status-metric')[1].text()).not.toContain('部分规则未知')
+  expect(wrapper.findAll('.status-metric')[1].text()).toContain('%')
   wrapper.unmount()
   const reopened = await render()
   expect(reopened.get('.tracker-star-trigger').text()).toBe('觉醒')
@@ -263,6 +263,7 @@ it.each([null, false, true])('stage25+%s只有要求觉醒且已确认时显示�
   expect(wrapper.get('.growth-current-star').text()).toBe(awakened === true ? '觉醒' : '5 星')
   expect(wrapper.text()).not.toContain('觉醒待确认')
   expect(wrapper.get('.growth-card').classes().includes('complete')).toBe(awakened === true)
+  expect(wrapper.get('.growth-card').text().includes('觉醒需心纸 100')).toBe(awakened !== true)
   if (awakened === true) {
     expect(wrapper.get('.growth-overview-progress .growth-track.rose i').attributes('style')).toContain('100%')
     expect(wrapper.find('.growth-row-detail .growth-track.rose').exists()).toBe(false)
@@ -305,11 +306,14 @@ it('只选五星可完成，觉醒目标切回五星不会把未知自动记成f
   expect(wrapper.get('.tracker-star-trigger').text()).toBe('5 星')
 })
 
-it('觉醒目标保留24→25心纸需求，完整耗时不伪装今天备齐', async () => {
+it('觉醒目标叠加24→25费用，汇总标出估算五铢钱', async () => {
   plannerApi.getTrainingWorkspace.mockResolvedValue(workspace('custom', huaji(25, true)))
   const wrapper = await render(huaji(24))
-  expect(wrapper.get('.growth-card').text()).toContain('心纸 0 / 80')
-  expect(wrapper.get('.status-metric-primary').text()).toContain('暂不估算')
+  expect(wrapper.get('.growth-card').text()).toContain('心纸 0 / 180')
+  expect(wrapper.get('.growth-card').text()).toContain('装金玻璃 1，估算五铢钱 300,000')
+  expect(wrapper.get('.growth-row-materials').text()).toContain('装金玻璃')
+  expect(wrapper.text()).toContain('目标五铢钱需求 460,000（含觉醒估算）')
+  expect(wrapper.get('.status-metric-primary').text()).not.toContain('材料已备齐')
   expect(wrapper.get('.growth-card').text()).not.toContain('当前目标材料已备齐')
 })
 

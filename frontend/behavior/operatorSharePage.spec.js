@@ -195,7 +195,7 @@ it('viewport 变化通过 MediaQuery 事件更新卡片紧凑模式，无需刷�
   expect(stats().props('enabled')).toBe(false)
 })
 
-it('公开分享显示已弃置及未知状态，保留全部成员', async () => {
+it('公开分享将旧状态显示为养成中，保留未知状态和全部成员', async () => {
   getOperatorCatalog.mockResolvedValue({ operators: [operator, { ...operator, id: 'future', name: '未知状态密探' }] })
   viewOperatorShare.mockResolvedValue({ ...share, entries: {
     [operator.id]: { ...operator.growth, growth_state: 'discarded' },
@@ -205,7 +205,7 @@ it('公开分享显示已弃置及未知状态，保留全部成员', async () =
   const options = wrapper.getComponent({ name: 'OperatorFilterDossier' }).props('statusOptions')
   expect(options.map(option => option.value)).toEqual(['all', 'growing', 'graduated', 'inactive'])
   expect(wrapper.findAll('article[role="listitem"]')).toHaveLength(2)
-  expect(wrapper.text()).toContain('已弃置')
+  expect(wrapper.get('article.status-growing').text()).toContain('养成中')
   expect(wrapper.text()).toContain('不支持的养成状态：future')
   expect(fetch).not.toHaveBeenCalled()
   wrapper.unmount()

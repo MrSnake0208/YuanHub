@@ -13,6 +13,8 @@ import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.InventoryAgentFavorite
 import com.lhs.share.hub.repository.entity.OperatorAnnotation
 import com.lhs.share.hub.repository.entity.OperatorGrowthTarget
+import com.lhs.share.hub.repository.entity.RETIRED_OPERATOR_GROWTH_STATE
+import com.lhs.share.hub.repository.entity.effectiveOperatorGrowthState
 import com.lhs.share.hub.service.account.AccountEventService
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
@@ -43,10 +45,15 @@ class OperatorSubjectiveService(
         val expected = requiredRevision(request)
         if (!request.has("growth_state") && !request.has("note")) invalid("annotation update has no fields")
         val current = annotationRepository.findByUserIdAndAccountIdAndOperatorId(userId, accountId, operatorId)
-        val growth = request.get("growth_state")?.let(::growthState) ?: current?.growthState ?: ACTIVE
+        val requestedGrowth = request.get("growth_state")?.let(::growthState)
+        val currentGrowth = effectiveOperatorGrowthState(current?.growthState)
+        val growth = requestedGrowth ?: currentGrowth
         val note = if (request.has("note")) note(request.get("note")) else current?.note
-        if (current != null && current.growthState == growth && current.note == note) return OperatorAnnotationResponse.of(current)
+        if (current != null && currentGrowth == growth && current.note == note) return OperatorAnnotationResponse.of(current)
         if ((current?.revision ?: 0L) != expected) conflict("annotation_revision_conflict")
+        if (current == null && requestedGrowth == null && !request.has("note")) {
+            return OperatorAnnotationResponse(operatorId, ACTIVE, null, 0, Instant.EPOCH)
+        }
         val now = Instant.now()
         val saved = if (current == null) {
             try {
@@ -172,10 +179,12 @@ class OperatorSubjectiveService(
         val operatorId = entry.path("operator_id").asText()
         requireSubject(userId, accountId, operatorId)
         val oldAnnotation = annotationRepository.findByUserIdAndAccountIdAndOperatorId(userId, accountId, operatorId)
-        if (entry.has("growth_state") || entry.has("note")) {
-            val growth = if (entry.has("growth_state")) growthState(entry.get("growth_state")) else oldAnnotation?.growthState ?: ACTIVE
+        val requestedGrowth = entry.get("growth_state")?.let(::growthState)
+        if (requestedGrowth != null || entry.has("note")) {
+            val currentGrowth = effectiveOperatorGrowthState(oldAnnotation?.growthState)
+            val growth = requestedGrowth ?: currentGrowth
             val nextNote = if (entry.has("note")) note(entry.get("note")) else oldAnnotation?.note
-            if (oldAnnotation?.growthState != growth || oldAnnotation?.note != nextNote) {
+            if (oldAnnotation == null || currentGrowth != growth || oldAnnotation.note != nextNote) {
                 val now = Instant.now()
                 annotationRepository.save(
                     oldAnnotation?.copy(
@@ -237,7 +246,7 @@ class OperatorSubjectiveService(
         val annotation = annotationRepository.findByUserIdAndAccountIdAndOperatorId(userId, accountId, operatorId)
         val target = targetRepository.findByUserIdAndAccountIdAndOperatorId(userId, accountId, operatorId)
         return linkedMapOf(
-            "growth_state" to (annotation?.growthState ?: ACTIVE),
+            "growth_state" to effectiveOperatorGrowthState(annotation?.growthState),
             "favorite" to favoriteRepository.existsByUserIdAndAccountIdAndAgentId(userId, accountId, operatorId),
             "note" to annotation?.note,
             "targets" to target?.let {
@@ -367,8 +376,9 @@ class OperatorSubjectiveService(
         return value.intValue()
     }
 
-    private fun growthState(node: JsonNode): String {
+    private fun growthState(node: JsonNode): String? {
         val value = node.takeIf(JsonNode::isTextual)?.asText()
+        if (value == RETIRED_OPERATOR_GROWTH_STATE) return null
         if (value !in GROWTH_STATES) {
             throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_growth_state", "Invalid growth_state")
         }
@@ -397,7 +407,7 @@ class OperatorSubjectiveService(
 
     companion object {
         const val ACTIVE = "active"
-        val GROWTH_STATES = setOf(ACTIVE, "graduated", "skip", "discarded")
+        val GROWTH_STATES = setOf(ACTIVE, "graduated", "skip")
         val TARGET_FIELDS = setOf("level", "elite", "star_level", "huaji", "heart_paper")
     }
 }

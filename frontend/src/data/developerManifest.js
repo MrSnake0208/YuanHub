@@ -210,8 +210,7 @@ export const developerDocuments = [
       "examples/operator-growth-exchange-v3/full-backup.valid.json",
       "examples/operator-growth-exchange-v3/scan-sp.valid.json",
       "examples/operator-growth-exchange-v3/schema-invalid.json",
-      "examples/operator-growth-exchange-v3/semantic-review.json",
-      "examples/operator-growth-exchange-v3/discarded-listed.valid.json"
+      "examples/operator-growth-exchange-v3/semantic-review.json"
     ]
   },
   {

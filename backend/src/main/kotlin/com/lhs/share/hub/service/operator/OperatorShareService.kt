@@ -16,6 +16,7 @@ import com.lhs.share.hub.controller.operator.response.OperatorShareViewResponse
 import com.lhs.share.hub.repository.OperatorAnnotationRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.repository.entity.effectiveOperatorGrowthState
 import com.lhs.share.hub.repository.entity.effectiveShareScopes
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
@@ -59,7 +60,7 @@ class OperatorShareService(
             emptyMap()
         }
         val entries = owned.mapValues { (operatorId, entry) ->
-            entry.toShareEntry(growthStates[operatorId] ?: OperatorSubjectiveService.ACTIVE).copy(
+            entry.toShareEntry(effectiveOperatorGrowthState(growthStates[operatorId])).copy(
                 panel = panels[operatorId],
                 displayPanel = entry.displayPanel(panels[operatorId], account.operatorPanelAutoFill),
             )

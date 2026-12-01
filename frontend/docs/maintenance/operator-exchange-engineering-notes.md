@@ -23,7 +23,7 @@
 
 ## 原 V3 枚举发布记录
 
-发布顺序：先部署官方读取界面及 MaaYuan 读取兼容，再部署接受新值的后端，最后开放写入入口。沿用 VersionUpdateBanner 要求旧标签页刷新（不能保证长期标签页全部升级）。已有 discarded 数据后，回滚仍须保留后端读写兼容，不能批量转换为 skip/active。MaaYuan 原白名单会拒绝新值；本次本地兼容修改后仍仅精确匹配 active 扫描，不写回主观状态。最小兼容 PR 已提交至 syoius/MaaYuan #529（目标 v5，三文件），合并及发布由 MaaYuan 维护者执行。
+旧版 V3–V5 备份可能包含已废弃的 `discarded`。输入兼容及读回规则见 [V3 协议](../operator-growth-data-exchange-protocol-v3.md#旧养成状态兼容)。
 
 
 ## V5 工程发布与回退边界
