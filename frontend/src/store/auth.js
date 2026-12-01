@@ -19,6 +19,7 @@ import { beta } from './beta.js'
 import * as userApi from '../api/user.js'
 import { getCurrentAdminAccess } from '../api/admin.js'
 import { hasAnyAdminCapability } from '../utils/authPermissions.js'
+import { initAndroidWidgetBridge, syncAndroidWidgetSession } from '../platform/androidWidgetBridge.js'
 
 const STORAGE_KEY = 'yh_auth'
 
@@ -71,6 +72,7 @@ function adoptNewerRefresh() {
   auth.accessToken = latest.accessToken
   auth.refreshToken = latest.refreshToken
   auth.refreshRejected = false
+  void syncAndroidWidgetSession(auth)
   return true
 }
 
@@ -216,6 +218,11 @@ export const auth = reactive({
     } catch (_e) {
       // 与 persist 同理：storage 不可用时不影响内存中的登出结果。
     }
+    const widgetSync = syncAndroidWidgetSession(auth)
+    if (widgetSync) {
+      await widgetSync
+      if (sessionGeneration !== generation) return
+    }
     if (typeof location !== 'undefined') {
       location.href = destination
     }
@@ -246,6 +253,7 @@ export function setTokens(payload, save = true) {
   auth.userInfo = user_info || auth.userInfo || null
   beta.setIdentity(auth.userInfo?.id || '')
   if (save) persist()
+  void syncAndroidWidgetSession(auth)
   return auth
 }
 
@@ -257,6 +265,7 @@ export function setTokens(payload, save = true) {
 // 因此不会因为这里的异步化造成权限绕过。
 export function init() {
   if (initRequest) return initRequest
+  initAndroidWidgetBridge(auth)
   initRequest = Promise.resolve()
     .then(function () {
       if (!auth.accessToken) return null
