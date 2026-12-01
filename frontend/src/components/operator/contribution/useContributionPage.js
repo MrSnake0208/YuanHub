@@ -72,14 +72,17 @@ export function useContributionPage({ visible, currentMap, recordGame }) {
   }
 
   function remember(receipt) {
-    const previous = receipts.value.find(row => row.game === receipt.game && row.operator_id === receipt.operator_id)
-    receipts.value = [receipt, ...receipts.value.filter(row => row.id !== receipt.id)]
-    if (!overview.value || (previous && Date.parse(previous.created_at) > Date.parse(receipt.created_at))) return
-    const sources = receipt.image_kinds.map((kind, index) => ({ kind: contributionImageKind(kind), submission_id: receipt.id, index }))
+    const withdrawn = receipt.status === 'withdrawn'
+    const previous = receipts.value.find(row => row.status !== 'withdrawn' && row.game === receipt.game && row.operator_id === receipt.operator_id)
+    receipts.value = withdrawn
+      ? receipts.value.map(row => row.id === receipt.id ? receipt : row)
+      : [receipt, ...receipts.value.filter(row => row.id !== receipt.id)]
+    if (!overview.value || (!withdrawn && previous && Date.parse(previous.created_at) > Date.parse(receipt.created_at))) return
+    const sources = withdrawn ? null : receipt.image_kinds.map((kind, index) => ({ kind: contributionImageKind(kind), submission_id: receipt.id, index }))
     overview.value = {
       ...overview.value,
       operators: overview.value.operators.map(op => op.entry.game === receipt.game && op.entry.operator_id === receipt.operator_id
-        ? { ...op, reusable_images: sources }
+        ? { ...op, reusable_images: sources ?? op.reusable_images.filter(source => source.submission_id !== receipt.id) }
         : op)
     }
   }

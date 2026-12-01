@@ -31,7 +31,9 @@ import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import org.springframework.http.HttpStatus
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.multipart.MultipartFile
@@ -80,6 +82,7 @@ class PanelContributionService(
                 )
             },
             historySummary(userId, submissions?.latestReshoot),
+            if (media.cosStorage.contributionDirectUpload) "cos" else "server",
         )
     }
 
@@ -108,7 +111,8 @@ class PanelContributionService(
         if (entries.isEmpty()) return SubmissionSummary(entries, null)
         val query = Query(
             ownedSubmissions(userId).and("entry.game").`in`(campaign.entries.map { it.game }.toSet())
-                .and("entry.operatorId").`in`(campaign.entries.map { it.operatorId }),
+                .and("entry.operatorId").`in`(campaign.entries.map { it.operatorId })
+                .and("status").ne("withdrawn"),
         ).with(RECENT_FIRST)
         val covered = mutableSetOf<String>()
         var latestReshoot: ContributionReceipt? = null
@@ -145,6 +149,14 @@ class PanelContributionService(
     fun mySubmissions(userId: String, page: Int): ContributionPage<ContributionReceipt> {
         val rows = submissions.findByOwnerUserIdOrderByCreatedAtDescIdDesc(userId, pageRequest(page))
         return pageOf(rows, ::receipt)
+    }
+
+    fun withdraw(userId: String, id: String): ContributionReceipt {
+        val row = submissions.findByIdAndOwnerUserId(id, userId) ?: missing("投稿不存在")
+        if (row.status != "pending") conflict("这份投稿已核对，不能撤回，请刷新")
+        return protectWrite {
+            receipt(submissions.save(row.copy(status = "withdrawn", withdrawnAt = Instant.now())))
+        }
     }
 
     fun reviews(userId: String, page: Int): ContributionPage<ContributionReview> {
@@ -239,13 +251,74 @@ class PanelContributionService(
         }
     }
 
-    fun submit(userId: String, request: ContributionSubmit, files: List<MultipartFile>): ContributionReceipt {
-        val requestId = runCatching { UUID.fromString(request.requestId) }.getOrNull()
-            ?.takeIf { it.toString() == request.requestId } ?: bad("投稿编号无效")
-        if (request.imageKinds.size != files.size) bad("每张新上传的截图都须指定一个类别")
-        if (files.isEmpty()) bad("四张都是上次的，至少换一张新图")
-        val imageKinds = request.reusedImages.map { it.kind } + request.imageKinds
-        val id = UUID.nameUUIDFromBytes("$userId:$requestId".toByteArray()).toString()
+    fun uploads(userId: String, request: ContributionUploadRequest): List<ContributionUpload> {
+        val id = submissionId(userId, request.requestId)
+        val cos = media.cosStorage
+        if (!cos.contributionDirectUpload) conflict("截图上传方式已变更，请刷新")
+        openEntry(request.game, request.operatorId, request.targetId)
+        if (catalogs.findByOperatorId(request.operatorId) == null) missing("密探已从图鉴移除")
+        if (request.files.size !in 1..IMAGE_KINDS.size || request.files.any { it.kind !in IMAGE_KINDS } ||
+            request.files.map { it.kind }.toSet().size != request.files.size
+        ) {
+            bad("请选择 1 至 4 张类别不同的截图")
+        }
+        if (request.files.any { it.mime !in IMAGE_TYPES || it.size !in 1..MAX_IMAGE_SIZE }) {
+            bad("每张截图须为 8 MiB 以内的 JPG、PNG 或 WebP")
+        }
+        val putExpiresAt = Instant.now().plusSeconds(cos.putUrlTtlSeconds)
+        val requestKey = uploadRequestKey(id, request.game, request.operatorId, request.targetId)
+        val pending = request.files.map { file ->
+            val assetId = UUID.randomUUID().toString()
+            val extension = if (file.mime == "image/jpeg") "jpg" else file.mime.substringAfter('/')
+            val name = "$assetId.$extension"
+            MediaAsset(
+                id = assetId,
+                ownerUserId = userId,
+                originalName = name,
+                mime = file.mime,
+                size = file.size,
+                storagePath = "${CONTRIBUTION_IMAGE_PREFIX}$name",
+                kind = MediaKind.IMAGE,
+                privateStorage = true,
+                storageBackend = "cos",
+                status = "pending",
+                contributionRequestKey = requestKey,
+                contributionKind = file.kind,
+                contributionExpiresAt = putExpiresAt.plusSeconds(120),
+            )
+        }
+        val urls = pending.map { asset ->
+            val headers = mapOf(
+                "Content-Type" to asset.mime,
+                "Content-Length" to asset.size.toString(),
+                "x-cos-forbid-overwrite" to "true",
+            )
+            ContributionUpload(
+                assetId = checkNotNull(asset.id),
+                kind = checkNotNull(asset.contributionKind),
+                putUrl = cos.presignPut(asset.storagePath, headers, putExpiresAt),
+                headers = headers,
+            )
+        }
+        assets.insert(pending)
+        return urls
+    }
+
+    fun submit(userId: String, request: ContributionSubmit, files: List<MultipartFile>): ContributionReceipt =
+        submitSubmission(userId, request, files)
+
+    fun submitDirect(userId: String, request: ContributionSubmit): ContributionReceipt = submitSubmission(userId, request, null)
+
+    private fun submitSubmission(userId: String, request: ContributionSubmit, files: List<MultipartFile>?): ContributionReceipt {
+        val id = submissionId(userId, request.requestId)
+        val newKinds = if (files == null) request.uploadedAssets.map { it.kind } else request.imageKinds
+        if ((files != null && (newKinds.size != files.size || request.uploadedAssets.isNotEmpty())) ||
+            (files == null && request.imageKinds.isNotEmpty() && request.imageKinds != newKinds)
+        ) {
+            bad("每张新上传的截图都须指定一个类别")
+        }
+        if (newKinds.isEmpty()) bad("四张都是上次的，至少换一张新图")
+        val imageKinds = request.reusedImages.map { it.kind } + newKinds
         fun replay(row: PanelContributionSubmission): ContributionReceipt {
             if (row.entry.game != request.game || row.entry.operatorId != request.operatorId ||
                 row.targetId != request.targetId || row.cultivation != request.cultivation ||
@@ -257,52 +330,136 @@ class PanelContributionService(
         }
         submissions.findByIdAndOwnerUserId(id, userId)?.let { return replay(it) }
         validateImageKinds(request, imageKinds)
+        if ((files == null) != media.cosStorage.contributionDirectUpload) conflict("截图上传方式已变更，请刷新")
 
-        if (files.any {
+        if (files?.any {
                 it.isEmpty || it.size > MAX_IMAGE_SIZE || it.contentType !in IMAGE_TYPES ||
                     it.originalFilename.orEmpty().substringAfterLast('.').lowercase() !in IMAGE_EXTENSIONS
-            }
+            } == true
         ) {
             bad("每张截图须为 8 MiB 以内的 JPG、PNG 或 WebP")
         }
         validateCultivation(request.cultivation)
-        val campaign = campaign() ?: conflict("当前没有开放的征集")
-        val now = Instant.now()
-        if (now < campaign.startsAt || now >= campaign.endsAt) conflict("征集暂未开放或已结束")
-        val entry = entry(campaign, request.game, request.operatorId)
-        if (request.targetId !in entry.targetIds) conflict("这一项已从征集名单移除，请刷新")
+        val entry = openEntry(request.game, request.operatorId, request.targetId)
         val op = catalogs.findByOperatorId(entry.operatorId) ?: missing("密探已从图鉴移除")
         val suggestedIds = PanelContributionTargets.coveredBy(request.targetId).filter { it in entry.targetIds }
         val reusedMediaIds = resolveReusedMediaIds(userId, request)
         val uploaded = mutableListOf<MediaAsset>()
-        val uploadedAt: Instant
-        try {
-            files.forEach { uploaded += media.upload(userId, it, privateStorage = true) }
+        var insertStarted = false
+        fun persist(): ContributionReceipt {
             val latest = campaign() ?: conflict("征集名单已变更，请刷新")
-            uploadedAt = Instant.now()
+            val uploadedAt = Instant.now()
             if (uploadedAt < latest.startsAt || uploadedAt >= latest.endsAt) conflict("征集已结束")
             if (entry !in latest.entries) conflict("征集名单已变更，请刷新")
+            if (files == null) {
+                // 与投稿一起提交，已绑定资产只能通过沿用入口再次引用。
+                uploaded.forEach { asset ->
+                    if (changePending(asset, "ready") == null) bad(DIRECT_IMAGE_ERROR)
+                }
+            }
+            val submission = PanelContributionSubmission(
+                id, userId, entry, op.name, request.targetId, suggestedIds, request.cultivation,
+                reusedMediaIds + uploaded.map { checkNotNull(it.id) }, uploadedAt,
+                imageKinds = imageKinds, reusedImages = request.reusedImages,
+            )
+            insertStarted = true
+            return receipt(submissions.insert(submission))
+        }
+        return try {
+            if (files == null) {
+                val requestKey = uploadRequestKey(id, request.game, request.operatorId, request.targetId)
+                uploaded += validateDirectAssets(userId, requestKey, request.uploadedAssets)
+                protectWrite { checkNotNull(transaction.execute { persist() }) }
+            } else {
+                files.forEach { uploaded += media.upload(userId, it, privateStorage = true) }
+                persist()
+            }
         } catch (error: Exception) {
-            discardUnbound(uploaded)
+            // 插入结果未知时保留私有图片，避免删掉已经被回执引用的文件。
+            if (files != null && (!insertStarted || error is DuplicateKeyException)) discardUnbound(uploaded)
+            if (files == null || error is DuplicateKeyException) {
+                submissions.findByIdAndOwnerUserId(id, userId)?.let { return replay(it) }
+            }
             throw error
         }
-        val submission = PanelContributionSubmission(
-            id, userId, entry, op.name, request.targetId, suggestedIds, request.cultivation,
-            reusedMediaIds + uploaded.map { checkNotNull(it.id) }, uploadedAt,
-            imageKinds = imageKinds, reusedImages = request.reusedImages,
-        )
-        // 插入结果未知时保留私有图片，避免删掉已经被回执引用的文件。
-        return try {
-            receipt(submissions.insert(submission))
-        } catch (error: DuplicateKeyException) {
-            discardUnbound(uploaded)
-            replay(submissions.findByIdAndOwnerUserId(id, userId) ?: throw error)
+    }
+
+    private fun submissionId(userId: String, value: String): String {
+        val requestId = runCatching { UUID.fromString(value) }.getOrNull()
+            ?.takeIf { it.toString() == value } ?: bad("投稿编号无效")
+        return UUID.nameUUIDFromBytes("$userId:$requestId".toByteArray()).toString()
+    }
+
+    private fun uploadRequestKey(id: String, game: String, operatorId: String, targetId: String) = "$id:$game:$operatorId:$targetId"
+
+    private fun openEntry(game: String, operatorId: String, targetId: String): PanelContributionEntry {
+        val campaign = campaign() ?: conflict("当前没有开放的征集")
+        val now = Instant.now()
+        if (now < campaign.startsAt || now >= campaign.endsAt) conflict("征集暂未开放或已结束")
+        val entry = entry(campaign, game, operatorId)
+        if (targetId !in entry.targetIds) conflict("这一项已从征集名单移除，请刷新")
+        return entry
+    }
+
+    private fun validateDirectAssets(userId: String, requestKey: String, uploaded: List<ContributionUploadedAsset>): List<MediaAsset> {
+        if (uploaded.map { it.assetId }.toSet().size != uploaded.size) bad(DIRECT_IMAGE_ERROR)
+        val pending = uploaded.map { image ->
+            assets.findByIdAndOwnerUserId(image.assetId, userId)?.takeIf {
+                it.privateStorage && it.effectiveKind() == MediaKind.IMAGE && it.deletedAt == null && it.status == "pending" &&
+                    it.isContributionCosImage() && it.contributionRequestKey == requestKey && it.contributionKind == image.kind &&
+                    it.contributionExpiresAt?.isAfter(Instant.now()) == true
+            } ?: bad(DIRECT_IMAGE_ERROR)
         }
+        val cos = media.cosStorage
+        pending.forEach { asset ->
+            val header = if (cos.headSize(asset.storagePath) == asset.size) {
+                cos.readPrefix(asset.storagePath, minOf(asset.size, 16).toInt())
+            } else {
+                null
+            }
+            if (header == null || !media.hasExpectedContent(header, asset.mime)) {
+                if (changePending(asset, "invalid") != null) deleteCosImage(asset)
+                bad(DIRECT_IMAGE_ERROR)
+            }
+        }
+        return pending
+    }
+
+    private fun changePending(asset: MediaAsset, status: String): MediaAsset? {
+        val pending = Criteria.where("_id").`is`(asset.id).and("ownerUserId").`is`(asset.ownerUserId)
+            .and("contributionRequestKey").`is`(asset.contributionRequestKey).and("status").`is`("pending")
+            .and("deletedAt").`is`(null).and("contributionExpiresAt").gt(Instant.now())
+        return mongo.findAndModify(Query(pending), Update().set("status", status), MediaAsset::class.java)
+    }
+
+    @Scheduled(fixedDelay = 3_600_000, initialDelay = 60_000)
+    fun cleanupContributionUploads() {
+        if (!media.cosStorage.enabled) return
+        val expired = Criteria.where("storageBackend").`is`("cos").and("privateStorage").`is`(true)
+            .and("storagePath").regex("^$CONTRIBUTION_IMAGE_PREFIX").and("diagnosticEventId").`is`(null)
+            .and("contributionExpiresAt").lte(Instant.now()).and("status").`in`("pending", "invalid")
+        mongo.stream(Query(expired), MediaAsset::class.java).use { rows ->
+            rows.forEach { asset ->
+                val query = Query.query(expired).addCriteria(Criteria.where("_id").`is`(asset.id))
+                // 先抢占状态，避免清理与提交同时操作同一对象。
+                val claimed = mongo.findAndModify(query, Update().set("status", "invalid"), MediaAsset::class.java)
+                if (claimed != null && deleteCosImage(claimed)) mongo.remove(query, MediaAsset::class.java)
+            }
+        }
+    }
+
+    private fun deleteCosImage(asset: MediaAsset): Boolean = try {
+        media.cosStorage.delete(asset.storagePath)
+        true
+    } catch (error: Exception) {
+        logger.warn("共建 COS 截图清理稍后重试，asset={}", asset.id, error)
+        false
     }
 
     private fun resolveReusedMediaIds(userId: String, request: ContributionSubmit): List<String> = request.reusedImages.map { reuse ->
         val source = submissions.findByIdAndOwnerUserId(reuse.submissionId, userId)
             ?: bad("只能沿用本人投稿里的截图")
+        if (source.status == "withdrawn") bad("撤回的投稿不能沿用截图")
         if (source.entry.game != request.game || source.entry.operatorId != request.operatorId) {
             bad("只能沿用同一游戏、同一密探的截图")
         }
@@ -310,10 +467,14 @@ class PanelContributionService(
         val mediaId = source.mediaIds.getOrNull(index) ?: bad("沿用截图的位置无效")
         if (source.imageKind(index) != reuse.kind) bad("沿用截图的类别不匹配")
         val asset = privateImage(mediaId, userId) ?: bad("沿用的截图已不可用，请重新上传")
-        try {
-            media.loadAuthorizedAsset(asset)
-        } catch (_: ResponseStatusException) {
-            bad("沿用的截图已不可用，请重新上传")
+        if (asset.isContributionCosImage()) {
+            if (media.cosStorage.headSize(asset.storagePath) != asset.size) bad("沿用的截图已不可用，请重新上传")
+        } else {
+            try {
+                media.loadAuthorizedAsset(asset)
+            } catch (_: ResponseStatusException) {
+                bad("沿用的截图已不可用，请重新上传")
+            }
         }
         mediaId
     }
@@ -326,8 +487,21 @@ class PanelContributionService(
         return privateImage(mediaId, owner.ownerUserId) ?: missing("截图不存在")
     }
 
+    fun imageUrl(asset: MediaAsset): ContributionImageUrl {
+        if (!asset.isContributionCosImage()) return ContributionImageUrl(null, null)
+        val cos = media.cosStorage
+        val expiresAt = cos.getUrlExpiresAt()
+        return ContributionImageUrl(cos.presignGet(asset.storagePath, asset.mime, expiresAt), expiresAt)
+    }
+
     private fun privateImage(mediaId: String, ownerUserId: String) = assets.findByIdAndOwnerUserId(mediaId, ownerUserId)
-        ?.takeIf { it.privateStorage && it.deletedAt == null && it.effectiveKind() == MediaKind.IMAGE }
+        ?.takeIf {
+            it.privateStorage && it.deletedAt == null && it.effectiveKind() == MediaKind.IMAGE && it.status == "ready" &&
+                (it.storageBackend == null || it.isContributionCosImage())
+        }
+
+    private fun MediaAsset.isContributionCosImage() = storageBackend == "cos" && diagnosticEventId == null &&
+        storagePath.startsWith(CONTRIBUTION_IMAGE_PREFIX) && mime in IMAGE_TYPES
 
     fun review(userId: String, id: String, request: ContributionReviewWrite): ContributionReceipt {
         requireManager(userId)
@@ -433,7 +607,7 @@ class PanelContributionService(
         List(row.mediaIds.size) { row.imageKind(it) },
         List(row.mediaIds.size) { it < row.reusedImages.size },
         row.createdAt, row.status, row.suggestedIds, row.adoptedIds, row.repeatedIds, row.staffRepeatedIds,
-        row.reason, row.problem, row.reviewedAt,
+        row.reason, row.problem, row.reviewedAt, row.withdrawnAt,
     )
 
     private fun PanelContributionSubmission.imageKind(index: Int) = when (val kind = imageKinds.getOrNull(index)) {
@@ -512,6 +686,8 @@ class PanelContributionService(
         private val IMAGE_KINDS = setOf("level", "xiuwei", "star", "oddity")
         private val RECENT_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id")
         private const val MAX_IMAGE_SIZE = 8L * 1024 * 1024
+        private const val CONTRIBUTION_IMAGE_PREFIX = "contributions/images/"
+        private const val DIRECT_IMAGE_ERROR = "截图没有传完整或格式不对，请重新选择"
         private val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
         private val logger = LoggerFactory.getLogger(PanelContributionService::class.java)

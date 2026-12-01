@@ -317,6 +317,10 @@
   background: var(--theme-info-wash, rgba(91, 106, 140, .12));
   color: var(--theme-info-text, var(--slate));
 }
+.pcx-status.is-withdrawn {
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
+  color: var(--ink-60);
+}
 
 /* ───────── 本轮 9 位密探：5 列 × 2 行无滚动 ───────── */
 .pcx-roster-grid {
@@ -1338,11 +1342,13 @@
 }
 .pcx-modal-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 12px 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
 }
+.pcx-withdraw-error { flex-basis: 100%; }
 
 .pcx-zoom {
   position: fixed;
@@ -1550,6 +1556,7 @@
 .pcx-receipt.is-accepted { border-color: var(--theme-success-line, #6f9f76); }
 .pcx-receipt.is-accepted h3 svg { color: var(--theme-success-text, #315f38); }
 .pcx-receipt.is-duplicate h3 svg { color: var(--theme-info-text, #4f6387); }
+.pcx-receipt.is-withdrawn h3 svg { color: var(--ink-60); }
 .pcx-receipt-meta { margin: 8px 0 12px !important; font-size: 12px !important; }
 .pcx-thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .pcx-thumb { position: relative; }

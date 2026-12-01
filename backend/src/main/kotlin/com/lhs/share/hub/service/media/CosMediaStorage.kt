@@ -10,6 +10,7 @@ import com.qcloud.cos.exception.CosServiceException
 import com.qcloud.cos.http.HttpMethodName
 import com.qcloud.cos.http.HttpProtocol
 import com.qcloud.cos.model.GeneratePresignedUrlRequest
+import com.qcloud.cos.model.GetObjectRequest
 import com.qcloud.cos.model.ObjectMetadata
 import com.qcloud.cos.model.ResponseHeaderOverrides
 import com.qcloud.cos.region.Region
@@ -19,6 +20,7 @@ import org.springframework.core.io.Resource
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -62,19 +64,23 @@ class CosMediaStorage(properties: ShareProperties) {
 
     val enabled: Boolean get() = client != null
     val putUrlTtlSeconds: Long get() = config.putUrlTtlSeconds
+    val contributionDirectUpload: Boolean get() = enabled && config.contributionDirectUpload
 
-    fun presignPut(key: String, headers: Map<String, String>): String = presign(
-        GeneratePresignedUrlRequest(config.bucket, key, HttpMethodName.PUT).apply {
-            expiration = Date.from(Instant.now().plusSeconds(config.putUrlTtlSeconds))
-            headers.forEach { (name, value) -> putCustomRequestHeader(name, value) }
-        },
-    )
+    fun presignPut(key: String, headers: Map<String, String>, expiresAt: Instant = Instant.now().plusSeconds(putUrlTtlSeconds)): String =
+        presign(
+            GeneratePresignedUrlRequest(config.bucket, key, HttpMethodName.PUT).apply {
+                expiration = Date.from(expiresAt)
+                headers.forEach { (name, value) -> putCustomRequestHeader(name, value) }
+            },
+        )
 
-    fun presignGet(key: String): String = presign(
+    fun getUrlExpiresAt(): Instant = Instant.now().plusSeconds(config.getUrlTtlSeconds)
+
+    fun presignGet(key: String, mime: String = "image/jpeg", expiresAt: Instant = getUrlExpiresAt()): String = presign(
         GeneratePresignedUrlRequest(config.bucket, key, HttpMethodName.GET).apply {
-            expiration = Date.from(Instant.now().plusSeconds(config.getUrlTtlSeconds))
+            expiration = Date.from(expiresAt)
             responseHeaders = ResponseHeaderOverrides().apply {
-                contentType = "image/jpeg"
+                contentType = mime
                 contentDisposition = "inline"
                 cacheControl = "no-store"
             }
@@ -101,6 +107,17 @@ class CosMediaStorage(properties: ShareProperties) {
         if (e.statusCode == 404 && e.errorCode != "NoSuchBucket") null else throw unavailable("COS 图片元数据读取失败")
     } catch (_: CosClientException) {
         throw unavailable("COS 图片元数据读取失败")
+    }
+
+    fun readPrefix(key: String, length: Int): ByteArray? = try {
+        val request = GetObjectRequest(config.bucket, key).withRange(0, length.toLong() - 1)
+        requiredClient().getObject(request).use { it.objectContent.readNBytes(length) }
+    } catch (e: CosServiceException) {
+        if ((e.statusCode == 404 && e.errorCode == "NoSuchKey") || e.statusCode == 416) null else throw unavailable("COS 图片读取失败")
+    } catch (_: CosClientException) {
+        throw unavailable("COS 图片读取失败")
+    } catch (_: IOException) {
+        throw unavailable("COS 图片读取失败")
     }
 
     fun put(key: String, path: Path, mime: String, size: Long) {

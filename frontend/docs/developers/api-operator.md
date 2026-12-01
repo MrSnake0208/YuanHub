@@ -95,13 +95,17 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 `/operator?contribute=1` 打开面板共建，`contribute=<密探 ID>&contribute_game=<游戏>&item=<目标 ID>` 可定位目标。指定的密探已移出名单时，页面提示并回到未选中密探的总览。提交前校对 URL 中的游戏、密探和目标。窗口在切换路由或浏览器窗口重新获得焦点时刷新。倒计时和收集日期按北京时间显示，最后收集日取截止时刻前 1 毫秒所在的日期。推荐项和投稿的养成快照读取「我的密探」当前游戏账号的记录。
 
-面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。上传为 multipart，同一批失败重试时保留图片、目标及请求 ID。增删或替换草稿图片后，下一次提交生成新的请求 ID。截图用授权请求读取，回执在活动结束后仍可从直达链接打开。站务以 `operator_panel:use` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](../../../backend/docs/operator-panel-rules.md#面板共建-api)。
+面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。总览的 `upload_mode` 为 `cos` 时，浏览器经 `/submissions/uploads` 获取签名，用不带站内凭据的 PUT 直传 COS，再用 `/submissions/direct` 提交 `uploaded_assets`。`server` 模式走 multipart。同一批失败重试时保留图片、目标及请求 ID，PUT 失败后重试会申请新签名。增删或替换草稿图片后，下一次提交生成新的请求 ID。站务以 `operator_panel:use` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](../../../backend/docs/operator-panel-rules.md#面板共建-api)。
+
+投稿人和站务看图时先请求 `/submissions/{id}/images/{index}/url`。有签名 URL 时直接交给 `<img>`，图片加载失败会重新取一次签名。URL 为空时通过授权接口读取本地图片。回执在活动结束后仍可从直达链接打开。
 
 完整清单共 125 项，由等级 100 项、突破 9 项和修为 16 项组成。玩家拍图前卸下主辅星，每次提交等级（`level`）、修为（`xiuwei`）、星级（`star`）、漆园蝶（`oddity`）各一张。修为目标默认留空修为截图，其余目标默认留空等级截图。工作台将该类排在第一位，其余三类分别从本人同一游戏、同一密探最近含该类截图的投稿沿用，可删除或替换。站务可从同批截图勾选多个实际对应的目标。
 
-总览接口中的 `operators[].reusable_images` 提供各类可沿用来源。`operators[].latest_submissions` 从本人同一游戏、同一密探的全部历史中按直接投稿目标取最新一份，每项包含 `target_id`、`status` 和 `suggested_ids`，按投稿时间和 ID 降序排列。格子优先显示已确认进度，其余按覆盖该格子的第一条投稿摘要计算状态和是否可交。`my_submissions` 提供总数 `total`、待核对数 `pending` 和最近一份仍需补拍的回执 `latest_reshoot`。仅当目标仍在征集名单内、尚未确认且本人随后没有覆盖该目标的投稿时，此回执才用于页头提醒。`GET /submissions?page=…` 分页用于浏览历史，仍可查看原回执。
+总览接口中的 `operators[].reusable_images` 提供各类可沿用来源。`operators[].latest_submissions` 从本人同一游戏、同一密探的未撤回投稿中按直接投稿目标取最新一份，每项包含 `target_id`、`status` 和 `suggested_ids`，按投稿时间和 ID 降序排列。格子优先显示已确认进度，其余按覆盖该格子的第一条投稿摘要计算状态和是否可交。`my_submissions` 提供总数 `total`、待核对数 `pending` 和最近一份仍需补拍的回执 `latest_reshoot`。仅当目标仍在征集名单内、尚未确认且本人随后没有覆盖该目标的未撤回投稿时，此回执才用于页头提醒。`GET /submissions?page=…` 分页用于浏览历史，仍可查看已撤回回执。
 
-`reused_images` 为可选的 `{ kind, submission_id, index }` 对象数组，四类均可沿用，每类最多一张。`index` 是来源投稿中从 0 开始且类别匹配的下标。`image_kinds` 按顺序描述本次上传的 `images`。沿用与新传合计恰好四张、每类一张，且至少新传一张。浏览器上传前将单张优化至 3 MiB 以内。回执中的 `image_kinds` 和布尔数组 `image_reused` 与读图下标对齐，沿用在前，新上传在后。旧 `panel` 或未标类别的截图按 `level` 返回和显示，保留原下标和张数。
+`POST /submissions/{id}/withdraw` 撤回本人的待核对投稿，返回 `status: "withdrawn"` 和 `withdrawn_at`。投稿保留在历史中，撤回后排除出审核队列、总览目标状态和可沿用来源。
+
+`reused_images` 为可选的 `{ kind, submission_id, index }` 对象数组，四类均可沿用，每类最多一张。`index` 是来源投稿中从 0 开始且类别匹配的下标。`image_kinds` 按顺序描述本次上传的 `images` 或 `uploaded_assets`。沿用与新传合计恰好四张、每类一张，且至少新传一张。浏览器将新截图优化为 WebP，长边最长 2560 像素，目标约 400 KiB，硬上限 3 MiB。回执中的 `image_kinds` 和布尔数组 `image_reused` 与读图下标对齐，沿用在前，新上传在后。旧 `panel` 或未标类别的截图按 `level` 返回和显示，保留原下标和张数。
 
 客户端随投稿附上 `cultivation` 快照，无记录时为 `{}`。`level`、`elite`、`stage`、`level_breakthrough_stage`、`awakened`、`oddity_attack`（攻击蝶）和 `oddity_hp`（生命蝶）均可省略或给 null。两个蝶值均为非负整数，上限为 `2147483647`。站务按截图校正养成，点击「重算参考值」时将该对象作为 `POST /reviews/{id}/reference` 的请求体。接口只读，返回 `hp` 和 `attack`，没有可用参考时省略 `data`。缺失的蝶值按 0 处理，原快照缺值时审核摘要显示「蝶未填」。采用投稿时，`PUT /admin/reviews/{id}` 可带校正的 `cultivation`。
 

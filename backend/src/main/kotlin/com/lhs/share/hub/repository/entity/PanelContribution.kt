@@ -62,6 +62,7 @@ data class PanelContributionSubmission(
     val reviewerUserId: String? = null,
     val reviewedCultivation: PanelContributionCultivation? = null,
     @Version val version: Long? = null,
+    val withdrawnAt: Instant? = null,
 )
 
 data class PanelContributionReusedImage(val kind: String, val submissionId: String, val index: Int? = null)

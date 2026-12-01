@@ -50,9 +50,10 @@
                 class="pcx-thumb-open"
                 :aria-label="'放大' + group.title"
                 :disabled="locked"
-                @click.stop="$emit('zoom', { url: group.image.url })"
+                @click.stop="$emit('zoom', { url: group.image.url, source: group.image.reuse })"
               >
-                <img :src="group.image.url" :style="{ objectPosition: group.guide.imagePosition || '50% 100%' }" alt="" />
+                <ContributionImage :src="group.image.url" :source="group.image.reuse" :style="{ objectPosition: group.guide.imagePosition || '50% 100%' }"
+                  alt="" @error="$emit('preview-error', group.image)" />
               </button>
               <div v-else class="pcx-preview-state">
                 <button v-if="group.image.previewError" type="button" class="pcx-text-btn touch-target" :disabled="locked"
@@ -151,6 +152,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { AlertCircle, Check, CheckCircle2, ClipboardPaste, ImagePlus, Loader2, RefreshCw, X } from '@lucide/vue'
 import { FEEDBACK_IMAGE_ACCEPT, filesFromClipboard, normalizeClipboardFile } from '@/utils/feedbackMedia.js'
+import ContributionImage from './ContributionImage.vue'
 import ShotGuide from './ShotGuide.vue'
 import {
   CONTRIBUTION_IMAGE_GROUPS,
@@ -172,7 +174,7 @@ const props = defineProps({
   disabled: Boolean
 })
 
-const emit = defineEmits(['pick', 'reuse', 'remove', 'retry-preview', 'zoom', 'submit', 'cancel'])
+const emit = defineEmits(['pick', 'reuse', 'remove', 'retry-preview', 'preview-error', 'zoom', 'submit', 'cancel'])
 
 const picker = ref(null)
 const activePasteKind = ref(mainKindOf(props.item))

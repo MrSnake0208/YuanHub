@@ -218,7 +218,7 @@
                       </p>
                       <div v-if="canSubmit && !isPhone" class="pcx-desktop-submit">
                         <SubmitPanel :key="draftKey" v-bind="submitProps" :disabled="!!history || !!zoom"
-                          @pick="pick" @reuse="reuse" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" />
+                          @pick="pick" @reuse="reuse" @remove="remove" @retry-preview="loadReusedPreview" @preview-error="failReusedPreview" @zoom="zoom = $event" @submit="submit" />
                       </div>
                       <div v-if="canSubmit && isPhone" class="pcx-mobile-draft-summary">
                         <span>拍图前确认<strong>主辅星全空</strong><template v-if="draft?.failed"> · 上次上传失败</template><template v-else-if="draft?.images.length"> · 已备好 {{ draft.images.length }} 张图</template></span>
@@ -257,7 +257,7 @@
           </header>
           <div ref="sheetBody" class="pcx-sheet-body">
             <SubmitPanel :key="draftKey" v-bind="submitProps" in-sheet :disabled="!canSubmit || !!zoom"
-              @pick="pick" @reuse="reuse" @remove="remove" @retry-preview="loadReusedPreview" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
+              @pick="pick" @reuse="reuse" @remove="remove" @retry-preview="loadReusedPreview" @preview-error="failReusedPreview" @zoom="zoom = $event" @submit="submit" @cancel="closeSheet" />
           </div>
         </section>
       </div>
@@ -269,13 +269,16 @@
               <span class="pcx-status" :class="'is-' + history.status">{{ RECEIPT_LABEL[history.status] }}</span>
               <h2 id="pcx-history-title">{{ history.operator_name }} · {{ targetLabel(history.target_id) }}</h2>
             </div>
-            <button type="button" class="pcx-icon-btn touch-target" aria-label="关闭投稿详情" @click="closeHistory"><X :size="20" aria-hidden="true" /></button>
+            <button type="button" class="pcx-icon-btn touch-target" aria-label="关闭投稿详情" :disabled="withdrawing" @click="closeHistory"><X :size="20" aria-hidden="true" /></button>
           </header>
           <ContributionReceipt :receipt="history" :operator="operatorFor(history)" @zoom="zoom = $event" />
           <footer class="pcx-modal-foot">
-            <button type="button" class="pcx-btn is-secondary is-sm" @click="closeHistory">关闭</button>
+            <p v-if="withdrawError" class="pcx-inline-note is-danger pcx-withdraw-error" role="alert">{{ withdrawError }}</p>
+            <button v-if="history.status === 'pending'" type="button" class="pcx-btn is-secondary is-sm touch-target"
+              :disabled="uploading || withdrawing" @click="withdrawReceipt">{{ withdrawing ? '撤回中…' : '撤回投稿' }}</button>
+            <button type="button" class="pcx-btn is-secondary is-sm touch-target" :disabled="withdrawing" @click="closeHistory">关闭</button>
             <button v-if="operatorFor(history)?.items.some(item => item.id === receiptTarget(history))" type="button"
-              class="pcx-btn is-primary is-sm" @click="openOperator(operatorFor(history), receiptTarget(history))">查看这一项</button>
+              class="pcx-btn is-primary is-sm touch-target" :disabled="withdrawing" @click="openOperator(operatorFor(history), receiptTarget(history))">查看这一项</button>
           </footer>
         </section>
       </div>
@@ -284,12 +287,13 @@
         <button type="button" class="pcx-zoom-close touch-target" aria-label="关闭放大" @click="closeZoom"><X :size="22" aria-hidden="true" /></button>
         <div class="pcx-zoom-scroll" tabindex="0" aria-label="滚动查看大图">
           <ShotGuide v-if="zoom.guide" v-bind="zoom.guide" class="pcx-zoom-guide" />
+          <p v-else-if="zoom.failed" class="pcx-zoom-hint" role="alert">截图没读到。</p>
           <div v-else class="pcx-zoom-image" :class="{ 'pcs-zoom-original': staff && staffPanel === 'reviews' }">
-            <img :src="zoom.url" alt="投稿截图原图" />
+            <ContributionImage :src="zoom.url" :source="zoom.source" alt="投稿截图原图" @error="zoom.failed = true" />
             <i v-if="zoom.mark" class="pcx-image-mark" :style="{ left: zoom.mark.x * 100 + '%', top: zoom.mark.y * 100 + '%' }" aria-hidden="true"></i>
           </div>
         </div>
-        <p v-if="isPhone && !zoom.guide" class="pcx-zoom-hint">可左右拖动查看数值</p>
+        <p v-if="isPhone && !zoom.guide && !zoom.failed" class="pcx-zoom-hint">可左右拖动查看数值</p>
       </div>
     </Teleport>
   </main>
@@ -299,7 +303,7 @@
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, RefreshCw, X } from '@lucide/vue'
-import { getContributionImage, submitContribution, updateContributionProgress } from '@/api/operatorContribution.js'
+import { getContributionImage, submitContribution, submitContributionDirect, updateContributionProgress, uploadContributionImages, withdrawContribution } from '@/api/operatorContribution.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
@@ -307,11 +311,13 @@ import { useModalFocus } from '@/composables/useModalFocus.js'
 import { useModalViewport } from '@/composables/useModalViewport.js'
 import { contributionDate, contributionDateTime, contributionIdentity, contributionLastDay, contributionWindow } from '@/store/operatorContribution.js'
 import { createUuid } from '@/utils/createUuid.js'
+import { dialog } from '@/utils/dialog.js'
 import { IMAGE_UPLOAD_PROFILES, ImageUploadError, prepareImageUpload } from '@/utils/imageUpload.js'
 import OperatorAvatar from '@/components/operator/OperatorAvatar.vue'
 import StaffProgressPanel from './StaffProgressPanel.vue'
 import StaffReviewPanel from './StaffReviewPanel.vue'
 import ContributionConfig from './ContributionConfig.vue'
+import ContributionImage from './ContributionImage.vue'
 import ContributionReceipt from './ContributionReceipt.vue'
 import GroupGrid from './GroupGrid.vue'
 import ShotGuide from './ShotGuide.vue'
@@ -349,6 +355,8 @@ const staff = ref(false)
 const staffPanel = ref('')
 const history = ref(null)
 const historyOpen = computed(() => !!history.value)
+const withdrawing = ref(false)
+const withdrawError = ref('')
 const receiptsOpen = ref(false)
 const showAllReceipts = ref(false)
 const visibleReceipts = computed(() => isPhone.value || showAllReceipts.value ? props.receipts : props.receipts.slice(0, 3))
@@ -379,7 +387,7 @@ const selectedReceipt = computed(() => {
   if (submission?.status === 'pending' || submission?.status === 'reshoot') {
     const matchesSubmission = row => matchesOperator(row) && row.target_id === submission.target_id && row.status === submission.status
     if (reshootReceipt.value && matchesSubmission(reshootReceipt.value)) return reshootReceipt.value
-    const row = props.receipts.find(row => matchesOperator(row) && row.target_id === submission.target_id)
+    const row = props.receipts.find(row => row.status !== 'withdrawn' && matchesOperator(row) && row.target_id === submission.target_id)
     return row?.status === submission.status ? row : null
   }
   return props.receipts.find(row => matchesOperator(row) && (row.adopted_ids.includes(id) || row.repeated_ids.includes(id)))
@@ -437,7 +445,46 @@ function backToOverview() {
 }
 
 function openReceipt(row) {
-  if (!uploading.value) history.value = row
+  if (uploading.value) return
+  withdrawError.value = ''
+  history.value = row
+}
+
+async function withdrawReceipt() {
+  const current = history.value
+  const owner = contributionIdentity.value
+  if (current?.status !== 'pending' || uploading.value || withdrawing.value) return
+  const confirmed = await dialog.confirm({
+    type: 'danger',
+    title: '撤回这份投稿？',
+    message: '撤回后站务不再核对这批截图，可以重新提交。',
+    confirmText: '确认撤回'
+  })
+  if (!confirmed || history.value !== current || owner !== contributionIdentity.value || uploading.value || withdrawing.value) return
+  withdrawError.value = ''
+  withdrawing.value = true
+  try {
+    const receipt = await withdrawContribution(current.id)
+    if (owner !== contributionIdentity.value) return
+    const isWithdrawnImage = image => image.reuse?.submission_id === receipt.id
+    for (const draft of drafts.values()) {
+      const removed = draft.images.filter(isWithdrawnImage)
+      if (!removed.length) continue
+      removed.forEach(releaseImage)
+      setDraftImages(draft.images.filter(image => !isWithdrawnImage(image)), draft)
+    }
+    history.value = receipt
+    emit('received', receipt)
+    emit('refresh')
+    await nextTick()
+    if (!historyPanel.value?.contains(document.activeElement)) historyPanel.value?.focus({ preventScroll: true })
+  } catch (failure) {
+    if (owner !== contributionIdentity.value) return
+    withdrawError.value = failure?.message || '撤回失败，请重试。'
+    if (failure?.status === 409) emit('refresh')
+  } finally {
+    withdrawing.value = false
+  }
 }
 
 function openOperator(op, itemId) {
@@ -496,7 +543,7 @@ const zoom = ref(null)
 const zoomOpen = computed(() => !!zoom.value)
 const zoomPanel = ref(null)
 const closeSheet = () => { if (!uploading.value) sheetOpen.value = false }
-const closeHistory = () => { history.value = null }
+const closeHistory = () => { if (!withdrawing.value) history.value = null }
 const closeZoom = () => { zoom.value = null }
 const sheetBackdrop = useBackdropClose(closeSheet, { busy: uploading })
 const historyBackdrop = useBackdropClose(closeHistory)
@@ -539,8 +586,8 @@ function ensureDraft() {
   return draft.value
 }
 
-function setDraftImages(images) {
-  Object.assign(ensureDraft(), { error: '', failed: false, requestId: null, payload: null, images })
+function setDraftImages(images, current = ensureDraft()) {
+  Object.assign(current, { error: '', failed: false, requestId: null, payload: null, uploadedAssets: null, images })
 }
 
 async function loadReusedPreview(image) {
@@ -551,8 +598,10 @@ async function loadReusedPreview(image) {
   image.previewLoading = true
   image.previewError = false
   try {
-    const blob = await getContributionImage(submission_id, index)
-    if (drafts.get(key) === current && current.images.includes(image)) image.url = URL.createObjectURL(blob)
+    const source = await getContributionImage(submission_id, index)
+    if (drafts.get(key) === current && current.images.includes(image)) {
+      image.url = typeof source === 'string' ? source : URL.createObjectURL(source)
+    }
   } catch {
     image.previewError = true
   } finally {
@@ -560,8 +609,15 @@ async function loadReusedPreview(image) {
   }
 }
 
+function failReusedPreview(image) {
+  if (!image.reuse) return
+  releaseImage(image)
+  image.url = null
+  image.previewError = true
+}
+
 function releaseImage(image) {
-  if (image.url) URL.revokeObjectURL(image.url)
+  if (image.url?.startsWith('blob:')) URL.revokeObjectURL(image.url)
 }
 
 const mimeByExtension = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
@@ -573,7 +629,7 @@ function pick(kind, file) {
     current.error = '请选择 JPG、PNG 或 WebP 截图。'
     return
   }
-  const maxSourceBytes = IMAGE_UPLOAD_PROFILES.FEEDBACK.maxSourceBytes
+  const maxSourceBytes = IMAGE_UPLOAD_PROFILES.CONTRIBUTION.maxSourceBytes
   if (file.size > maxSourceBytes) {
     current.error = `单张原图不能超过 ${maxSourceBytes / (1024 * 1024)} MiB。`
     return
@@ -633,27 +689,38 @@ async function submit() {
     cultivation: { ...active.value.record }
   }
   current.payload = payload
+  const direct = props.overview?.upload_mode === 'cos'
+  const isCurrent = () => key === draftKey.value && drafts.get(key) === current && owner === contributionIdentity.value
   current.busy = uploading.value = true
   current.error = ''
   try {
     const files = []
-    try {
-      for (const { file } of uploads) {
-        const prepared = await prepareImageUpload(file, IMAGE_UPLOAD_PROFILES.FEEDBACK)
-        if (key !== draftKey.value || drafts.get(key) !== current || owner !== contributionIdentity.value) return
-        files.push(prepared.file)
+    if (!direct || !current.uploadedAssets) {
+      try {
+        for (const { file } of uploads) {
+          const prepared = await prepareImageUpload(file, IMAGE_UPLOAD_PROFILES.CONTRIBUTION)
+          if (!isCurrent()) return
+          files.push(prepared.file)
+        }
+      } catch (failure) {
+        current.failed = true
+        current.error = failure instanceof ImageUploadError ? failure.message : '图片处理失败，请更换截图后重试。'
+        return
       }
-    } catch (failure) {
-      current.failed = true
-      current.error = failure instanceof ImageUploadError ? failure.message : '图片处理失败，请更换截图后重试。'
-      return
     }
     if (!matchesRoute()) {
       current.error = '投稿地址未同步，请重新选择目标后再提交。'
       return
     }
     if (!canSubmit.value) return
-    const receipt = await submitContribution(payload, files)
+    if (direct && !current.uploadedAssets) {
+      const assets = await uploadContributionImages(payload, files, owner)
+      if (!isCurrent()) return
+      current.uploadedAssets = assets
+    }
+    const receipt = direct
+      ? await submitContributionDirect(payload, current.uploadedAssets, owner)
+      : await submitContribution(payload, files)
     current.images.forEach(releaseImage)
     drafts.delete(key)
     if (owner === contributionIdentity.value) {
@@ -662,6 +729,9 @@ async function submit() {
       emit('refresh')
     }
   } catch (failure) {
+    if (!isCurrent()) return
+    if (direct && failure?.status === 400) current.uploadedAssets = null
+    if (failure?.status === 409) emit('refresh')
     current.failed = true
     current.error = (failure?.status && failure.message ? failure.message + '。' : '图片没传上去，可能是网络不稳。') + '图和目标都还在，可以重试。'
   } finally {
