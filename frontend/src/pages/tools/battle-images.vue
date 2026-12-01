@@ -50,7 +50,7 @@
           </div>
         </div>
       </div>
-      <CompactToolHeader ref="toolHeader" mobile-context title="配队与操作图">
+      <CompactToolHeader ref="toolHeader" help-page-key="battle-images" mobile-context title="配队与操作图">
         <template #account>
           <div class="battle-header-account">
             <DataAccountContextBar v-if="userId" compact :accounts="accounts" :account-id="sourceAccountId" :game="account?.game || ''" :is-logged-in="true" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch" />
@@ -60,7 +60,13 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>五位密探固定成列；点击练度直接填写，点击密探、命盘、星石或动作展开编辑，命盘在密探弹窗的“命盘”中按词条标记携带、必须或禁用。练度方案可复用单人或整队的练度、命盘和星石；登录并选择游戏账号后随该账号保存到云端，否则保存在当前浏览器。登录并选择游戏账号后，每个游戏账号最多可保存 {{ draftLimit }} 份云端攻略，在“我的攻略”中切换或新建（手机端在底栏）。{{ isPhone ? '“清空攻略”' : '“我的攻略”菜单里的“清空当前攻略”' }}会清空当前攻略并保留署名，可立即撤销。修改攻略不写回账号档案。未知信息可留空。PNG 无法恢复攻略。云端攻略仅本人可见，换设备登录同一账号即可继续编辑；未登录时攻略只保存在当前浏览器，清理浏览器数据会丢失。图片与攻略均不会自动上传。</template>
+        <template #help>
+          <p>五位密探固定成列。点击练度直接填写，点击密探、命盘、星石或动作展开编辑。命盘可按词条标记携带、必须或禁用。练度方案可复用单人或整队的练度、命盘和星石。</p>
+          <p>登录并选择游戏账号后，攻略随账号保存在云端且仅本人可见。未登录时只保存在当前浏览器，清理浏览器数据会丢失。修改攻略不写回账号档案。未知信息可留空，PNG 无法恢复攻略，图片与攻略均不会自动上传。</p>
+        </template>
+        <template #help-extra>
+          <p>每个游戏账号最多保存 {{ draftLimit }} 份云端攻略，可在「我的攻略」切换或新建{{ isPhone ? '（手机底栏）' : '' }}。{{ isPhone ? '「清空攻略」' : '「我的攻略」里的「清空当前攻略」' }}会清空当前攻略并保留署名，可立即撤销。</p>
+        </template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">

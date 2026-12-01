@@ -10,15 +10,22 @@ import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @Tag(name = "Help Center", description = "Read published help articles")
 @RestController
-@RequestMapping("/v1/help/articles", produces = [MediaType.APPLICATION_JSON_VALUE])
+@RequestMapping("/v1/help", produces = [MediaType.APPLICATION_JSON_VALUE])
 class HelpArticleController(private val service: HelpArticleService) {
-    @GetMapping
+    @GetMapping("/articles")
     fun list(): ApiResult<List<HelpArticlePublicItem>> = success(service.publicArticles())
 
-    @GetMapping("/{id}")
+    @GetMapping("/articles/{id}")
     fun detail(@PathVariable id: String): ApiResult<HelpArticlePublicDetail> = success(service.publicArticle(id))
+
+    @GetMapping("/pages/{pageKey}")
+    fun forPage(@PathVariable pageKey: String): ApiResult<List<HelpArticlePublicDetail>> = success(service.publicForPage(pageKey))
+
+    @GetMapping("/search")
+    fun search(@RequestParam q: String): ApiResult<List<HelpArticlePublicDetail>> = success(service.searchPublic(q))
 }

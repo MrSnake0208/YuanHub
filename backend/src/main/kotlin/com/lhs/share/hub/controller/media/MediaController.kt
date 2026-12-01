@@ -39,7 +39,7 @@ class MediaController(
      */
     @Operation(summary = "上传媒体文件")
     @RequireJwt
-    @PostMapping("/upload", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    @PostMapping("/upload", params = ["purpose!=help"], consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun upload(
         @RequestPart("file") file: MultipartFile,
         @RequestParam(defaultValue = "false") feedback: Boolean = false,

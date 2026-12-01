@@ -51,6 +51,12 @@ function normalizeAuditSnapshot(value) {
     feedbackCategoryLabel: value.feedbackCategoryLabel || value.feedback_category_label || null,
     feedbackCategoryHidden: value.feedbackCategoryHidden ?? value.feedback_category_hidden ?? null,
     feedbackCategoryOrder: Array.isArray(feedbackCategoryOrder) ? feedbackCategoryOrder.slice() : [],
+    helpArticleId: value.helpArticleId ?? value.help_article_id ?? null,
+    helpVersion: value.helpVersion ?? value.help_version ?? null,
+    helpSourceVersion: value.helpSourceVersion ?? value.help_source_version ?? null,
+    helpCategoryName: value.helpCategoryName ?? value.help_category_name ?? null,
+    helpCategoryOrder: value.helpCategoryOrder ?? value.help_category_order ?? null,
+    helpMediaId: value.helpMediaId ?? value.help_media_id ?? null,
     ledger: value.ledger || null,
     recruitmentAccess: value.recruitmentAccess || value.recruitment_access || null,
     ...(value.beta && typeof value.beta === 'object' && !Array.isArray(value.beta)

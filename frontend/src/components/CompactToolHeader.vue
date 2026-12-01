@@ -7,11 +7,11 @@
           <p v-if="description || $slots.description" class="compact-tool-description"><slot name="description">{{ description }}</slot></p>
         </div>
         <div v-if="$slots.account" class="compact-tool-account"><slot name="account" /></div>
-        <div v-if="$slots.help || $slots.actions || $slots['before-help'] || $slots['primary-actions']" class="compact-tool-actions">
+        <div v-if="helpPageKey || $slots.help || $slots.actions || $slots['before-help'] || $slots['primary-actions']" class="compact-tool-actions">
           <div v-if="$slots['primary-actions']" class="compact-tool-primary"><slot name="primary-actions" /></div>
           <div class="compact-tool-utilities">
             <slot name="before-help" />
-            <button v-if="$slots.help" type="button" class="compact-tool-help" :aria-expanded="helpOpen" :aria-controls="helpId" @click="helpOpen = !helpOpen">
+            <button v-if="helpPageKey || $slots.help" type="button" class="compact-tool-help" :aria-expanded="helpOpen" :aria-controls="helpId" @click="helpOpen = !helpOpen">
               <CircleHelp :size="15" aria-hidden="true" />帮助
             </button>
             <slot name="actions" />
@@ -19,7 +19,11 @@
         </div>
       </div>
       <div v-if="$slots.summary" class="compact-tool-summary"><slot name="summary" /></div>
-      <div v-if="$slots.help && helpOpen" :id="helpId" class="compact-tool-help-content"><slot name="help" /></div>
+      <div v-if="(helpPageKey || $slots.help) && helpOpen" :id="helpId" class="compact-tool-help-content">
+        <ToolPageHelp v-if="helpPageKey" :page-key="helpPageKey"><slot name="help" /></ToolPageHelp>
+        <slot v-else name="help" />
+        <slot name="help-extra" />
+      </div>
     </div>
   </header>
 </template>
@@ -27,8 +31,9 @@
 <script setup>
 import { ref, useId } from 'vue'
 import { CircleHelp } from '@lucide/vue'
+import ToolPageHelp from '@/components/help/ToolPageHelp.vue'
 
-defineProps({ title: { type: String, required: true }, description: { type: String, default: '' }, mobileContext: Boolean, mobileDescription: Boolean })
+defineProps({ title: { type: String, required: true }, description: { type: String, default: '' }, mobileContext: Boolean, mobileDescription: Boolean, helpPageKey: String })
 const helpOpen = ref(false)
 const helpId = useId()
 </script>
@@ -43,6 +48,7 @@ const helpId = useId()
 .compact-tool-description :slotted(a:hover) { color: var(--theme-strong-text, var(--tea)); }
 .compact-tool-description :slotted(a:focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; border-radius: 2px; }
 .compact-tool-help { border: 0; border-radius: 8px; background: transparent; color: var(--ink-60); cursor: pointer; }
+.compact-tool-help[aria-expanded="true"] { color: var(--theme-strong-text, var(--tea)); background: color-mix(in srgb, var(--tea) 8%, transparent); }
 .compact-tool-help:hover { color: var(--theme-strong-text, var(--tea)); background: color-mix(in srgb, var(--tea) 5%, transparent); }
 .compact-tool-help:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .compact-tool-help-content { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }

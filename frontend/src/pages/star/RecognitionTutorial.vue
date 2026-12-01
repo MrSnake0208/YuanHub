@@ -18,7 +18,10 @@
           <button type="button" class="recognition-tour-close" :aria-label="`关闭${tutorialLabel}`" @click="close"><X :size="16" aria-hidden="true" /></button>
         </header>
         <div class="recognition-tour-details">
-          <p v-for="(paragraph, index) in step.paragraphs || [step.body]" :key="index" class="recognition-tour-body">{{ paragraph }}</p>
+          <HelpArticleBody v-if="stepCopy" class="recognition-tour-body" :markdown="stepCopy" embedded />
+          <template v-else>
+            <p v-for="(paragraph, index) in step.paragraphs || [step.body]" :key="index" class="recognition-tour-body">{{ paragraph }}</p>
+          </template>
           <button v-if="step.exampleAction" type="button" class="recognition-tour-example" @click="exampleKind = step.exampleAction">{{ step.exampleLabel }}</button>
           <p v-if="mobile && showMobileHint" class="recognition-tour-hint">本教程卡片可拖动，不挡住操作即可</p>
           <p v-if="mode === 'plan' && planSwitchHint" class="recognition-tour-hint">当前编辑或视图状态需要保留，可以自行切换视图后继续查看。</p>
@@ -33,10 +36,12 @@
 <script setup>
 import { X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { listPageHelpArticles } from '@/api/helpArticles.js'
+import HelpArticleBody from '@/components/help/HelpArticleBody.vue'
 import RecognitionExampleModal from './RecognitionExampleModal.vue'
 import { modalFocusState } from '../../composables/useModalFocus.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
-import { recognitionTutorialSteps, recognitionTutorialExamples, tutorialStepIndex, resolveTutorialTargets, clipTutorialRect, tutorialCardPosition, clampTutorialLift, shouldRevealTutorialTarget, tutorialSheetBounds, tutorialElementRect, tutorialOcrRunning } from './recognitionTutorial.js'
+import { recognitionHelpArticleId, recognitionTutorialCopy, recognitionTutorialSteps, recognitionTutorialExamples, tutorialStepIndex, resolveTutorialTargets, clipTutorialRect, tutorialCardPosition, clampTutorialLift, shouldRevealTutorialTarget, tutorialSheetBounds, tutorialElementRect, tutorialOcrRunning } from './recognitionTutorial.js'
 import { bagGridTutorialSteps, bagTutorialSteps, bagReviewInfo } from './bagTutorial.js'
 import { growthPlanStepsForView, readGrowthPlanView, createGrowthTutorialViewGuard } from './growthPlanTutorial.js'
 
@@ -60,6 +65,21 @@ const step = computed(() => {
   const current = steps.value[stepIndex.value]
   return props.mode === 'plan' && current.editorView && current.editorView !== planActualView.value ? { ...current, target: '', relatedTargets: '' } : current
 })
+const copy = ref(new Map())
+const stepCopy = computed(() => props.mode === 'recognition' ? copy.value.get(step.value.id)?.trim() : '')
+watch([() => props.open, () => props.mode], async ([open, mode], _, onCleanup) => {
+  copy.value = new Map()
+  if (!open || mode !== 'recognition') return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const articles = await listPageHelpArticles('star')
+    const article = articles.find(item => item.id === recognitionHelpArticleId)
+    if (active && article) copy.value = recognitionTutorialCopy(article.markdown)
+  } catch {
+    // 识别引导保留本地文案，避免网络失败打断操作。
+  }
+}, { immediate: true })
 const exampleItems = computed(() => recognitionTutorialExamples[exampleKind.value] || [])
 const viewportHeightUnit = typeof CSS !== 'undefined' && CSS.supports?.('height', '100dvh') ? 'dvh' : 'vh'
 const cardStyle = computed(() => {

@@ -14,7 +14,7 @@ import {
 // - 解析后端统一响应 { status_code, message, data }
 //   - statusCode===200 → 返回 data
 //   - 否则 throw new Error(message || '请求失败')
-// - 统一请求超时（默认 12s；上传 120s / 下载 60s；可用 timeoutMs 覆盖或传 0 关闭）
+// - 统一请求超时（默认 12s；上传 120s / 下载 60s；可用 timeoutMs 覆盖或传 0 关闭），可传 signal 取消
 // - 兼容库存接口的两种差异：
 //   - raw=true：成功时返回「完整 JSON」（如 /v1/inventory/export 直接返回交换文档，无 ApiResult 包装）
 //   - 库存错误结构 { error: { code, message, record_id?, entry_id? } }（非 ApiResult），自动提取 error.message
@@ -92,11 +92,11 @@ export function fallbackXinzhiIcon(event) {
 
 export async function request(
   path,
-  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
+  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
 ) {
   let refreshed = false;
   const session = readSession
-  const read = auth && method === 'GET' && !raw && !multipart && body === undefined && responseType === 'json' && readScope(path)
+  const read = !signal && auth && method === 'GET' && !raw && !multipart && body === undefined && responseType === 'json' && readScope(path)
   let cacheOwner
   let writeStarted = false
   let writeOwner
@@ -175,7 +175,15 @@ export async function request(
     // 超时只包住「网络读写」这一段：响应读完即取消计时器，
     // 这样 401 重放与状态处理不会互相延长对方的超时窗口。
     const timeout = createTimeoutSignal(effectiveTimeoutMs)
-    if (timeout.signal) opts.signal = timeout.signal
+    const combined = signal && timeout.signal ? new AbortController() : null
+    const abortFromCaller = () => combined.abort(signal.reason)
+    const abortFromTimeout = () => combined.abort(timeout.signal.reason)
+    if (combined) {
+      signal.addEventListener('abort', abortFromCaller, { once: true })
+      timeout.signal.addEventListener('abort', abortFromTimeout, { once: true })
+      if (signal.aborted) abortFromCaller()
+    }
+    opts.signal = combined?.signal || signal || timeout.signal
 
     let res = null
     let payload = null
@@ -205,11 +213,16 @@ export async function request(
         if (res.ok && payload == null) throw requestError('未能读取完整的服务器响应，请重新核对结果。', res.status)
       }
     } catch (error) {
+      if (signal?.aborted) throw error
       if (error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
         throw requestTimeoutError(timeout.timeoutMs || effectiveTimeoutMs)
       }
       throw error
     } finally {
+      if (combined) {
+        signal.removeEventListener('abort', abortFromCaller)
+        timeout.signal.removeEventListener('abort', abortFromTimeout)
+      }
       timeout.cancel()
     }
 
@@ -315,7 +328,7 @@ export async function request(
     throw requestError(message || "请求失败", statusCode, payload);
   }
 
-  const canDedupe =
+  const canDedupe = !signal &&
     String(method).toUpperCase() === 'GET' &&
     body === undefined &&
     !multipart &&
