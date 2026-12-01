@@ -2191,36 +2191,45 @@
           <div v-if="canUseRelationships && !visitedTabs.has('relationships')" id="operator-panel-relationships" role="tabpanel" aria-labelledby="operator-tab-relationships" hidden></div>
           <div v-if="canUseRelationships && visitedTabs.has('relationships')" id="operator-panel-relationships" role="tabpanel" aria-labelledby="operator-tab-relationships" tabindex="0"
             v-show="activeTab === 'relationships' && (!operatorEntryState || catalogEntryExpanded)" class="panel" :class="{ 'is-active': activeTab === 'relationships' }">
-            <OperatorFilterDossier compact searchable context-label="信赖与传闻" class="operator-mobile-toolbar is-simple-toolbar relationship-filters"
-              v-model:search-query="currentSearch" :result-count="filteredRelationships.length" :total-count="ownedCurrentEntries.length"
-              :rarity-options="rarityOptions" :prof-options="profOptions" :sub-prof-options="subProfOptions"
-              :status-options="workbenchStatusOptions" :status-counts="currentStatusCounts" :tag-options="organizationTagOptions"
-              v-model:tag-filter="organizationTagFilter" v-model:rarity-filter="rarityFilter" v-model:prof-filter="profFilter"
-              v-model:sub-prof-filter="subProfFilter" :status-filter="workbenchStatusFilter" :prof-icon="profIcon"
-              :has-filters="hasRelationshipFilters" v-model:growth-filters="growthFilters"
-              show-growth-filters :show-growth-presets="false" @update:status-filter="setWorkbenchStatusFilter" @reset="resetCurrentFilters">
-              <template v-if="upgradeReadyFilter" #extra-filters>
-                <button type="button" class="btn ghost" @click="upgradeReadyFilter = ''">{{ upgradeReadyFilter === 'huaji' ? '可提升化极' : '等级/修为可提升' }} · 取消筛选</button>
-              </template>
-              <template #mobile-filters>
-                <CatalogFilterSheet v-model="relationshipFilterState" context-label="信赖与传闻" :show-growth-presets="false"
-                  :context-key="`${accountId}:${gameFilter}:${activeTab}`" :prof-options="profOptions"
-                  :sub-prof-options="subProfOptions" :rarity-options="rarityOptions" :tag-options="organizationTagOptions"
-                  :total-count="ownedCurrentEntries.length" :count-results="countCurrentResults" :reset-filters="emptyCurrentFilterState" />
-              </template>
-              <template v-if="isPhone" #secondary-tool>
-                <label class="current-sort-field">
-                  <ArrowUpDown :size="15" aria-hidden="true" />
-                  <select :value="mobileCurrentSort" aria-label="信赖与传闻排序" @change="setMobileCurrentSort($event.target.value)">
-                    <option v-for="option in mobileCurrentSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                  </select>
-                </label>
-              </template>
-            </OperatorFilterDossier>
-            <OperatorRelationships ref="relationshipWorkspace" :entry-href="quickHref" :account-id="accountId" :account-name="currentAccount?.name" :game="gameFilter"
+            <OperatorRelationships ref="relationshipWorkspace" v-model:sort-by="relationshipSort"
+              :entry-href="quickHref" :account-id="accountId" :account-name="currentAccount?.name" :game="gameFilter"
               :user-id="auth.userInfo?.id || ''" :logged-in="auth.isLoggedIn" :all-operators="catalogOperators.filter(op => op.games?.includes(gameFilter))"
-              :operators="filteredRelationships.map(entry => ({ ...catalogMap[entry.id], id: entry.id }))" :owned-count="ownedCurrentEntries.length"
-              :prof-icon="profIcon" :favorite-ids="favoriteAgentIds" :favorite-busy-ids="favoriteBusyIds" :favorite-loading="favoriteLoading" :favorite-error="favoriteError" @favorite="toggleAgentFavorite" />
+              :operators="filteredRelationships" :owned-operators="ownedRelationshipOperators" :owned-loading="currentDataPending"
+              :prof-icon="profIcon" :favorite-ids="favoriteAgentIds" :favorite-busy-ids="favoriteBusyIds" :favorite-loading="favoriteLoading" :favorite-error="favoriteError"
+              @favorite="toggleAgentFavorite" @reset-filters="relationshipFilterState = emptyCurrentFilterState()">
+              <template #toolbar="{ resultCount, countStatusMatches, reset }">
+                <OperatorFilterDossier compact searchable context-label="信赖与传闻" class="operator-mobile-toolbar relationship-filters"
+                  v-model:search-query="currentSearch" :result-count="resultCount" :total-count="ownedCurrentEntries.length"
+                  search-placeholder="搜索密探"
+                  :rarity-options="rarityOptions" :prof-options="profOptions" :sub-prof-options="subProfOptions"
+                  :tag-options="organizationTagOptions" v-model:tag-filter="organizationTagFilter"
+                  v-model:rarity-filter="rarityFilter" v-model:prof-filter="profFilter" v-model:sub-prof-filter="subProfFilter" :prof-icon="profIcon"
+                  :has-filters="hasRelationshipToolbarFilters" :advanced-filter-count="0" v-model:growth-filters="growthFilters"
+                  show-growth-filters :show-growth-presets="false" @reset="reset">
+                  <template v-if="upgradeReadyFilter" #extra-filters>
+                    <button type="button" class="btn ghost" @click="upgradeReadyFilter = ''">{{ upgradeReadyFilter === 'huaji' ? '可提升化极' : '等级/修为可提升' }} · 取消筛选</button>
+                  </template>
+                  <template #mobile-filters>
+                    <CatalogFilterSheet v-model="relationshipFilterState" context-label="信赖与传闻" :show-growth-presets="false"
+                      :context-key="`${accountId}:${gameFilter}:${activeTab}`" :prof-options="profOptions"
+                      :sub-prof-options="subProfOptions" :rarity-options="rarityOptions" :tag-options="organizationTagOptions"
+                      :total-count="ownedCurrentEntries.length" :count-results="filters => countStatusMatches(currentResults(filters))"
+                      :reset-filters="() => ({ ...emptyCurrentFilterState(), statusFilter: 'all' })" />
+                  </template>
+                  <template #secondary-tool>
+                    <label class="relationship-sort">
+                      <ArrowUpDown :size="14" aria-hidden="true" />
+                      <select v-model="relationshipSort" aria-label="信赖与传闻排序">
+                        <option value="default">默认排序</option>
+                        <option value="coins-desc">可领白金币 高→低</option>
+                        <option value="trust-desc">信赖值 高→低</option>
+                        <option value="trust-asc">信赖值 低→高</option>
+                      </select>
+                    </label>
+                  </template>
+                </OperatorFilterDossier>
+              </template>
+            </OperatorRelationships>
           </div>
           <div
             v-if="growthTrackingEnabled && visitedTabs.has('tracking')"
@@ -5683,10 +5692,14 @@ function currentResults(filters) {
     matchesDiscStatus(entry.discLoadouts, filters.discStatusFilter));
 }
 function countCurrentResults(filters) { return currentResults(filters).length; }
+const relationshipSort = ref('default');
 const relationshipFilterState = computed({
-  get: () => ({ ...currentFilterState.value, discStatusFilter: 'all' }),
-  set: value => { currentFilterState.value = { ...value, discStatusFilter: discStatusFilter.value }; },
+  get: () => ({ ...currentFilterState.value, statusFilter: 'all', discStatusFilter: 'all' }),
+  set: value => {
+    currentFilterState.value = { ...value, statusFilter: workbenchStatusFilter.value, discStatusFilter: discStatusFilter.value };
+  },
 });
+const ownedRelationshipOperators = computed(() => ownedCurrentEntries.value.map(entry => catalogMap.value[entry.id] || entry));
 const filteredCurrent = computed(() => {
   const results = currentResults(currentFilterState.value);
   const draftUpgradeId = activeGrowthAction.value?.draftUpgradeId;
@@ -5695,9 +5708,7 @@ const filteredCurrent = computed(() => {
   return results.sort(currentSort.value.mode === 'default' ? compareCurrentEntries
     : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction));
 });
-const filteredRelationships = computed(() => currentResults({ ...currentFilterState.value, discStatusFilter: 'all' })
-  .sort(currentSort.value.mode === 'default' ? compareCurrentEntries
-    : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction)));
+const filteredRelationships = computed(() => currentResults(relationshipFilterState.value).sort(compareCurrentEntries));
 
 const boxImageReady = computed(() => auth.isLoggedIn && !accountsLoading.value && !accountError.value &&
   !loading.value && !error.value && !catalogLoading.value && !catalogError.value &&
@@ -5789,18 +5800,16 @@ const hasCurrentFilters = computed(function () {
     hasRelationshipFilters.value
   );
 });
-const hasRelationshipFilters = computed(function () {
-  return (
-    Boolean(currentSearch.value.trim()) ||
-    Boolean(organizationTagFilter.value) ||
-    rarityFilter.value.length > 0 ||
-    profFilter.value.length > 0 ||
-    subProfFilter.value.length > 0 ||
-    workbenchStatusFilter.value !== defaultStatusFilter ||
-    hasGrowthDrafts.value ||
-    Boolean(upgradeReadyFilter.value)
-  );
-});
+const hasRelationshipFilters = computed(() => hasRelationshipToolbarFilters.value || workbenchStatusFilter.value !== defaultStatusFilter);
+const hasRelationshipToolbarFilters = computed(() =>
+  Boolean(currentSearch.value.trim()) ||
+  Boolean(organizationTagFilter.value) ||
+  rarityFilter.value.length > 0 ||
+  profFilter.value.length > 0 ||
+  subProfFilter.value.length > 0 ||
+  hasGrowthDrafts.value ||
+  Boolean(upgradeReadyFilter.value)
+);
 
 function resetCurrentFilters() {
   discStatusFilter.value = "all";
@@ -13441,7 +13450,63 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 .ledger-lack-label { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; writing-mode: horizontal-tb; }
 .current-workbench-summary { border-bottom: 1px solid var(--line); }
 .panel > .catalog-tools ~ .backpack > .tool-task-prompt { border: 0; background: transparent; }
+.relationship-filters.operator-mobile-toolbar {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.relationship-filters :deep(.current-filter-head) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.relationship-filters :deep(.current-filter-search) {
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 10px;
+}
+.relationship-filters :deep(.current-filter-search:focus-within) {
+  outline: 2px solid var(--theme-focus, var(--accent));
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.relationship-filters :deep(.current-filter-search input) { font-size: 13px; }
+.relationship-filters :deep(.current-filter-result),
+.relationship-filters :deep(.pf-status-row) { display: none; }
+.relationship-sort {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-60);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.relationship-sort select {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.relationship-sort:focus-within {
+  outline: 2px solid var(--theme-focus, var(--accent));
+  outline-offset: -2px;
+}
+@media (max-width: 767px) {
+  .relationship-filters.operator-mobile-toolbar { grid-template-columns: minmax(0, 1fr) 36px auto; }
+  .relationship-filters .relationship-sort { grid-area: 1 / 3; padding: 0 8px; }
+}
 @media (min-width: 768px) {
+  .relationship-filters :deep(.current-filter-secondary) { flex-basis: auto; }
+  .relationship-filters:not(:has(.pf-tag-row, .dossier-more[aria-expanded="true"])) :deep(.current-filter-rows) { display: none; }
   .is-catalog-toolbar :deep(.current-filter-secondary) { flex-basis: auto; }
   .catalog-portrait-grid .edit-icon-btn {
     inset: 0;
