@@ -41,13 +41,14 @@ class PanelContributionController(
     fun overview() = success(contributions.overview(auth.requireUserId()))
 
     @GetMapping("/submissions")
-    fun mine(@RequestParam(defaultValue = "0") page: Int) =
-        success(contributions.mySubmissions(auth.requireUserId(), page))
+    fun mine(@RequestParam(defaultValue = "0") page: Int) = success(contributions.mySubmissions(auth.requireUserId(), page))
 
     @AccessLimit(times = 5, second = 60)
     @PostMapping("/submissions", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
-    fun submit(@RequestPart("submission") request: ContributionSubmit, @RequestPart("images", required = false) images: List<MultipartFile>?) =
-        success(contributions.submit(auth.requireUserId(), request, images.orEmpty()))
+    fun submit(
+        @RequestPart("submission") request: ContributionSubmit,
+        @RequestPart("images", required = false) images: List<MultipartFile>?,
+    ) = success(contributions.submit(auth.requireUserId(), request, images.orEmpty()))
 
     @GetMapping("/submissions/{id}/images/{index}")
     fun image(@PathVariable id: String, @PathVariable index: Int): ResponseEntity<*> {
@@ -62,8 +63,7 @@ class PanelContributionController(
     }
 
     @GetMapping("/admin/reviews")
-    fun reviews(@RequestParam(defaultValue = "0") page: Int) =
-        success(contributions.reviews(auth.requireUserId(), page))
+    fun reviews(@RequestParam(defaultValue = "0") page: Int) = success(contributions.reviews(auth.requireUserId(), page))
 
     @PutMapping("/admin/reviews/{id}")
     fun review(@PathVariable id: String, @RequestBody request: ContributionReviewWrite) =
@@ -74,10 +74,8 @@ class PanelContributionController(
         success(contributions.reference(auth.requireUserId(), id, cultivation))
 
     @PutMapping("/admin/config")
-    fun configure(@RequestBody request: ContributionConfigWrite) =
-        success(contributions.configure(auth.requireUserId(), request))
+    fun configure(@RequestBody request: ContributionConfigWrite) = success(contributions.configure(auth.requireUserId(), request))
 
     @PutMapping("/admin/progress")
-    fun organize(@RequestBody request: ContributionOrganize) =
-        success(contributions.organize(auth.requireUserId(), request))
+    fun organize(@RequestBody request: ContributionOrganize) = success(contributions.organize(auth.requireUserId(), request))
 }

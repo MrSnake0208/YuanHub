@@ -12,7 +12,6 @@ import com.lhs.share.hub.repository.entity.PanelContribution
 import com.lhs.share.hub.repository.entity.PanelContributionConfirmation
 import com.lhs.share.hub.repository.entity.PanelContributionCultivation
 import com.lhs.share.hub.repository.entity.PanelContributionEntry
-import com.lhs.share.hub.repository.entity.PanelContributionImageMark
 import com.lhs.share.hub.repository.entity.PanelContributionReusedImage
 import com.lhs.share.hub.repository.entity.PanelContributionSubmission
 import com.lhs.share.hub.repository.entity.PanelRuleBundle
@@ -192,7 +191,11 @@ class PanelContributionService(
                 bundle,
                 entry.operatorId,
                 PanelCultivation(
-                    level, state.levelBreakthroughStage, elite, stage, state.awakened,
+                    level,
+                    state.levelBreakthroughStage,
+                    elite,
+                    stage,
+                    state.awakened,
                     oddityHp = state.oddityHp ?: 0,
                     oddityAttack = state.oddityAttack ?: 0,
                 ),
@@ -255,8 +258,9 @@ class PanelContributionService(
         submissions.findByIdAndOwnerUserId(id, userId)?.let { return replay(it) }
         validateImageKinds(request, imageKinds)
 
-        if (files.any { it.isEmpty || it.size > MAX_IMAGE_SIZE || it.contentType !in IMAGE_TYPES ||
-                it.originalFilename.orEmpty().substringAfterLast('.').lowercase() !in IMAGE_EXTENSIONS
+        if (files.any {
+                it.isEmpty || it.size > MAX_IMAGE_SIZE || it.contentType !in IMAGE_TYPES ||
+                    it.originalFilename.orEmpty().substringAfterLast('.').lowercase() !in IMAGE_EXTENSIONS
             }
         ) {
             bad("每张截图须为 8 MiB 以内的 JPG、PNG 或 WebP")
@@ -332,60 +336,64 @@ class PanelContributionService(
         if (request.decision == "reshoot" && (reason.isNullOrBlank() || reason.length > 120)) bad("请输入 120 字以内的补拍原因")
         val cultivation = request.cultivation?.takeIf { request.decision == "accepted" }?.also(::validateCultivation)
         return protectWrite {
-            checkNotNull(transaction.execute {
-                val row = submissions.findById(id).orElseThrow { ApiResultException(404, "投稿不存在") }
-                if (row.status != "pending") conflict("这份投稿已核对，请刷新")
-                val problem = request.problem?.takeIf { request.decision == "reshoot" }
-                if (problem != null && (problem.image !in row.mediaIds.indices || problem.x !in 0.0..1.0 || problem.y !in 0.0..1.0)) {
-                    bad("截图标记无效")
-                }
-                val campaign = campaign() ?: missing("征集配置不存在")
-                val targets = request.targetIds.ifEmpty {
-                    val candidates = (row.suggestedIds + row.targetId).toSet()
-                    if (request.decision == "duplicate" && candidates.all { row.entry.key(it) in campaign.confirmations }) {
-                        listOf(row.targetId)
-                    } else {
-                        emptyList()
+            checkNotNull(
+                transaction.execute {
+                    val row = submissions.findById(id).orElseThrow { ApiResultException(404, "投稿不存在") }
+                    if (row.status != "pending") conflict("这份投稿已核对，请刷新")
+                    val problem = request.problem?.takeIf { request.decision == "reshoot" }
+                    if (problem != null && (problem.image !in row.mediaIds.indices || problem.x !in 0.0..1.0 || problem.y !in 0.0..1.0)) {
+                        bad("截图标记无效")
                     }
-                }
-                if (targets.size != targets.toSet().size || !row.entry.targetIds.containsAll(targets) ||
-                    (request.decision != "reshoot" && targets.isEmpty())
-                ) {
-                    bad("请选择这批截图实际对应的项目")
-                }
-                val now = Instant.now()
-                val confirmations = campaign.confirmations.toMutableMap()
-                val adopted = mutableListOf<String>()
-                val repeated = mutableListOf<String>()
-                val staffRepeated = mutableListOf<String>()
-                if (request.decision != "reshoot") {
-                    for (target in targets) {
-                        val key = row.entry.key(target)
-                        val winner = confirmations[key]
-                        if (winner == null && request.decision == "accepted") {
-                            confirmations[key] = PanelContributionConfirmation(now, row.id, row.ownerUserId)
-                            adopted += target
+                    val campaign = campaign() ?: missing("征集配置不存在")
+                    val targets = request.targetIds.ifEmpty {
+                        val candidates = (row.suggestedIds + row.targetId).toSet()
+                        if (request.decision == "duplicate" && candidates.all { row.entry.key(it) in campaign.confirmations }) {
+                            listOf(row.targetId)
                         } else {
-                            repeated += target
-                            if (winner != null && winner.submissionId == null) staffRepeated += target
+                            emptyList()
                         }
                     }
-                }
-                if (adopted.isNotEmpty()) campaigns.save(campaign.copy(confirmations = confirmations))
-                val status = if (request.decision == "accepted" && adopted.isEmpty()) "duplicate" else request.decision
-                val saved = submissions.save(row.copy(
-                    status = status,
-                    adoptedIds = adopted,
-                    repeatedIds = repeated,
-                    staffRepeatedIds = staffRepeated,
-                    reason = reason.takeIf { status == "reshoot" },
-                    problem = problem,
-                    reviewedAt = now,
-                    reviewerUserId = userId,
-                    reviewedCultivation = cultivation?.takeIf { status == "accepted" },
-                ))
-                receipt(saved)
-            })
+                    if (targets.size != targets.toSet().size || !row.entry.targetIds.containsAll(targets) ||
+                        (request.decision != "reshoot" && targets.isEmpty())
+                    ) {
+                        bad("请选择这批截图实际对应的项目")
+                    }
+                    val now = Instant.now()
+                    val confirmations = campaign.confirmations.toMutableMap()
+                    val adopted = mutableListOf<String>()
+                    val repeated = mutableListOf<String>()
+                    val staffRepeated = mutableListOf<String>()
+                    if (request.decision != "reshoot") {
+                        for (target in targets) {
+                            val key = row.entry.key(target)
+                            val winner = confirmations[key]
+                            if (winner == null && request.decision == "accepted") {
+                                confirmations[key] = PanelContributionConfirmation(now, row.id, row.ownerUserId)
+                                adopted += target
+                            } else {
+                                repeated += target
+                                if (winner != null && winner.submissionId == null) staffRepeated += target
+                            }
+                        }
+                    }
+                    if (adopted.isNotEmpty()) campaigns.save(campaign.copy(confirmations = confirmations))
+                    val status = if (request.decision == "accepted" && adopted.isEmpty()) "duplicate" else request.decision
+                    val saved = submissions.save(
+                        row.copy(
+                            status = status,
+                            adoptedIds = adopted,
+                            repeatedIds = repeated,
+                            staffRepeatedIds = staffRepeated,
+                            reason = reason.takeIf { status == "reshoot" },
+                            problem = problem,
+                            reviewedAt = now,
+                            reviewerUserId = userId,
+                            reviewedCultivation = cultivation?.takeIf { status == "accepted" },
+                        ),
+                    )
+                    receipt(saved)
+                },
+            )
         }
     }
 
@@ -412,8 +420,7 @@ class PanelContributionService(
         protectWrite { campaigns.save(campaign.copy(confirmations = confirmations)) }
     }
 
-    private fun window(campaign: PanelContribution?) =
-        ContributionWindow(campaign?.startsAt, campaign?.endsAt, Instant.now())
+    private fun window(campaign: PanelContribution?) = ContributionWindow(campaign?.startsAt, campaign?.endsAt, Instant.now())
 
     private fun campaign() = campaigns.findById("campaign").orElse(null)
 
@@ -498,8 +505,7 @@ class PanelContributionService(
 
     private fun bad(message: String): Nothing = throw ApiResultException(HttpStatus.BAD_REQUEST.value(), message)
     private fun missing(message: String): Nothing = throw ApiResultException(HttpStatus.NOT_FOUND.value(), message)
-    private fun conflict(message: String = "共建资料有更新，请刷新后重试"): Nothing =
-        throw ApiResultException(HttpStatus.CONFLICT.value(), message)
+    private fun conflict(message: String = "共建资料有更新，请刷新后重试"): Nothing = throw ApiResultException(HttpStatus.CONFLICT.value(), message)
 
     companion object {
         private const val PAGE_SIZE = 20
