@@ -171,4 +171,4 @@ roster 继续使用 `version: 1`，旧字段含义不变；每个密探增补：
 
 ## 储备方案自动刷历练
 
-连接码须同时具备「按储备方案自动刷历练」`operator:training-run:write` 和「库存数据写入」`inventory:write`。刷取接口校验前者，奖励导入接口校验后者。通过 `GET /open-api/operator/training-run` 读取绑定账号计划，在 `POST /open-api/operator/training-run/batches` 领取 1–6 次同层历练，最后向 `PUT /open-api/operator/training-run/batches/{execution_id}/result` 上报实际次数。结果未知时上报 uncertain 并等待玩家在储备页面确认。奖励走已有库存导入，固定使用 `myshare:<execution_id>`。字段、错误处理及重试规则见[完整执行计划契约](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-training-run.md)。
+自动刷历练仅向平台管理员和超级管理员预览。连接码须同时具备「按储备方案自动刷历练」`operator:training-run:write` 和「库存数据写入」`inventory:write`。刷取接口校验前者和连接码所有者的当前管理员权限，奖励导入接口校验后者。通过 `GET /open-api/operator/training-run` 读取绑定账号计划，在 `POST /open-api/operator/training-run/batches` 领取 1–6 次同层历练，最后向 `PUT /open-api/operator/training-run/batches/{execution_id}/result` 上报实际次数。结果未知时上报 uncertain 并等待玩家在储备页面确认。奖励走已有库存导入，固定使用 `myshare:<execution_id>`。字段、错误处理及重试规则见[完整执行计划契约](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-training-run.md)。

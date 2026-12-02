@@ -64,6 +64,10 @@ The independent archive build switches still allow disabling either archive sepa
 the cultivation reserve workspace for their selected subaccount. The backend
 requires authentication and checks subaccount ownership for reads and writes.
 The legacy `operator_reserve:use` permission remains defined for compatibility.
+Executing a reserve plan with MaaYuan is a separate preview. The workspace
+control, connection-code grants, and execution APIs require
+`operator_training_run:use` (platform or super administrator); plans and
+farming estimates remain available to ordinary eligible users.
 The old star scan review flag, route and dedicated permissions have been retired.
 Training planning, star backpack, browser screenshot OCR and completion remain
 available under their existing access rules.

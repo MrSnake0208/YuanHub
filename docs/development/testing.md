@@ -38,6 +38,7 @@ criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单�
 | LoginSessionMongoTest | 登录会话的持久化与隔离。 |
 | CalendarPrivateItemMongoTest | 私有日历事项的账号隔离与写入安全。 |
 | OperatorShareMongoTest | 分享写入不得复活已删除账号或覆盖生命周期隔离。 |
+| OperatorTrainingRunMongoTest | [自动刷历练](../../backend/docs/operator-training-run.md)的管理员预览、撤权、账号隔离和批次幂等。 |
 | StarInventorySyncMongoTest | 星石与库存同步的事务和账号隔离。 |
 | RecruitmentMongoTest | 招募持久化、事务与账号隔离。 |
 | ActivityCalendarSubscriptionMongoTest | 日历订阅的账号隔离与并发写入安全。 |

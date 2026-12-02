@@ -242,7 +242,7 @@
                 </div>
               </div>
 
-              <label class="scope-option">
+              <label v-if="canPreviewTrainingRun" class="scope-option">
                 <input v-model="maaTrainingRun" type="checkbox" :disabled="creatingMode === 'maayuan'" />
                 按储备方案自动刷历练
               </label>
@@ -461,7 +461,7 @@
                           <p>完整权限：{{ scopeDesc(tokenItem.scopes) }}</p>
                           <button v-if="!scopeKeys(tokenItem.scopes).length" class="text-btn" type="button" :disabled="busy" @click="loadTokens">重新读取连接</button>
                         </details>
-                        <label v-if="!group.deleted && scopeKeys(tokenItem.scopes).length" class="scope-option">
+                        <label v-if="canPreviewTrainingRun && !group.deleted && scopeKeys(tokenItem.scopes).length" class="scope-option">
                           <input type="checkbox" :checked="scopeKeys(tokenItem.scopes).includes(trainingRunScope)" :disabled="busy"
                             @change="changeTrainingPermission(tokenItem, $event)" />
                           按储备方案自动刷历练
@@ -655,7 +655,7 @@
 <script setup>
 import { copyText } from "../../utils/copyText.js";
 import IntegrationReaderConnection from "../../components/IntegrationReaderConnection.vue";
-import { canManageAnyFeedback } from "../../utils/authPermissions.js";
+import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasPermission } from "../../utils/authPermissions.js";
 import OperatorMatchConnection from "../../components/OperatorMatchConnection.vue";
 import { TUTORIALS_ENABLED } from "../../config/features.js";
 import { useOnboardingStore } from '../../stores/onboarding.js'
@@ -795,12 +795,18 @@ let connectionManagerScroll = 0;
 const maaAccountId = ref("");
 const maaTrainingRun = ref(false);
 const trainingRunScope = "operator:training-run:write";
+const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_TRAINING_RUN_USE));
 watch([maaAccountId, showMaaYuanConnect], () => { maaTrainingRun.value = false; });
 const customAccountId = ref("");
 const maaAccountChosen = ref(false);
 const customAccountChosen = ref(false);
 const maaSelectedAccount = computed(() => accounts.value.find(account => account.id === maaAccountId.value));
 const customScopes = ref([]);
+watch(canPreviewTrainingRun, allowed => {
+  if (allowed) return;
+  maaTrainingRun.value = false;
+  customScopes.value = customScopes.value.filter(scope => scope !== trainingRunScope);
+}, { flush: "sync" });
 const customRemark = ref("");
 const newToken = ref(null);
 const newTokenPanel = ref(null);
@@ -846,7 +852,7 @@ const permissionGroups = computed(function () {
       key: "operator",
       title: "密探数据",
       items: permissions.value.filter(function (permission) {
-        return permission.scope.startsWith("operator:");
+        return permission.scope.startsWith("operator:") && (canPreviewTrainingRun.value || permission.scope !== trainingRunScope);
       }),
     },
     {
@@ -896,6 +902,7 @@ function scopeDesc(scope) {
   return (
     scopeKeys(scope)
       .map(function (key) {
+        if (key === trainingRunScope && !canPreviewTrainingRun.value) return "自动刷历练（需管理员权限）";
         return (
           FRIENDLY_PERMISSION_TITLES[key] ||
           _scopeDesc([key], permissions.value, FALLBACK_SCOPES)
@@ -1253,7 +1260,7 @@ async function createAdvancedToken() {
 async function changeTrainingPermission(tokenItem, event) {
   const enabled = event.target.checked;
   event.target.checked = !enabled;
-  if (busy.value || !beta.canUseBetaFeatures) return;
+  if (busy.value || !beta.canUseBetaFeatures || !canPreviewTrainingRun.value) return;
   const owner = auth.userInfo?.id;
   const scopes = scopeKeys(tokenItem.scopes);
   const next = enabled ? mergeScopes(scopes, trainingRunScope) : scopes.filter(scope => scope !== trainingRunScope);
@@ -1263,7 +1270,7 @@ async function changeTrainingPermission(tokenItem, event) {
     title: action + "自动刷历练权限？",
     message: "将更新「" + (tokenItem.account_name || tokenItem.account_id) + "」的「" + tokenLabel(tokenItem) + "」连接码。",
     confirmText: action
-  }) || owner !== auth.userInfo?.id) return;
+  }) || owner !== auth.userInfo?.id || !canPreviewTrainingRun.value) return;
   updatingTokenId.value = tokenItem.token_id;
   try {
     await updateOpenApiTokenScopes(tokenItem.token_id, next);
