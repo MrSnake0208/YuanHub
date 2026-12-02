@@ -13,6 +13,11 @@ import { FEATURE_KEYS } from '../config/features.js'
 
 export const routes = [
     {
+        path: '/tools/battle-panel', name: 'battle-panel', text: '入战面板计算器', display: true, module: 'tools', icon: 'calculator',
+        component: () => import('/src/pages/tools/battle-panel.vue'),
+        meta: { title: '入战面板计算器 — YuanHub', requiresAuth: true, requiresBeta: true, requiredPermission: 'operator_panel:use' }
+    },
+    {
         path: '/tools/battle-images', name: 'battle-images', text: '配队与操作图', display: true, module: 'tools', icon: 'images',
         component: () => import('/src/pages/tools/battle-images.vue'),
         meta: { title: '配队与操作图 — YuanHub', feature: FEATURE_KEYS.BATTLE_IMAGES, requiresBeta: true }

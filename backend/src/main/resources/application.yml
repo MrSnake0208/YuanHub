@@ -69,6 +69,9 @@ openapi:
 
 # 应用自定义配置
 share:
+  battle-panel:
+    rules: ${SHARE_BATTLE_PANEL_RULES:}
+    engine: ${SHARE_BATTLE_PANEL_ENGINE:}
   perf:
     catalog-cache-ttl-seconds: 60
     auth-cache-ttl-seconds: 30

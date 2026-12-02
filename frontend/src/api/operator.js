@@ -421,3 +421,11 @@ export function undoOperatorUpgrade(accountId, transactionId) {
     method: 'POST', auth: true, body: { account_id: accountId }
   })
 }
+
+export function getBattlePanelCatalog() {
+  return request(PATH + '/panel/battle/catalog', { auth: true })
+}
+
+export function previewBattlePanel(input) {
+  return request(PATH + '/panel/battle/preview', { method: 'POST', auth: true, body: input })
+}

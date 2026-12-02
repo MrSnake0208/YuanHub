@@ -7,6 +7,9 @@ spring:
       port: 6379
 
 share:
+  battle-panel:
+    rules: ${SHARE_BATTLE_PANEL_RULES:../.dev/battle-panel/rules.json}
+    engine: ${SHARE_BATTLE_PANEL_ENGINE:../.dev/battle-panel/engine.jar}
   info:
     public-base-url: http://127.0.0.1:${server.port:8080}
   jwt:
