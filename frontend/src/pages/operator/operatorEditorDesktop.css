@@ -1,6 +1,7 @@
 /* 仅密探完整编辑弹窗：内容自适应高度，共用页头、正文与底栏。 */
 @media (min-width: 641px) {
   .editor-panel.editor-workspace { width: min(880px, 100%); height: auto; max-height: min(92vh, 780px, calc(var(--modal-viewport-height, 100vh) - 48px)); border-radius: 16px; background: var(--theme-surface, #fcf9f0); }
+  .editor-panel.editor-workspace.is-stars-editor { height: 780px; }
   @supports (height: 100dvh) {
     .editor-panel.editor-workspace { max-height: min(92dvh, 780px, calc(var(--modal-viewport-height, 100dvh) - 48px)); }
   }
@@ -89,27 +90,12 @@
   .editor-workspace .disc-option.on { box-shadow: inset 0 0 0 1px var(--surface); }
   .editor-workspace .disc-storage-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--theme-surface, #f7f4eb); color: var(--ink-60); font-size: 12px; line-height: 1.5; }
   .editor-workspace .editor-stars-section { padding: 0; background: transparent; }
-  .editor-workspace .stone-editor { display: block; min-width: 0; }
-  .editor-stars-section :deep(.star-preset-row) { gap: 12px; padding: 0 0 12px; border-bottom: 0; }
-  .editor-stars-section :deep(.star-preset-row label) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; }
   .editor-stars-section :deep(.star-slot-groups) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 0 12px; }
-  .editor-stars-section :deep(.star-slot-group) { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-  .editor-stars-section :deep(.star-slot-group + .star-slot-group) { border-top: 1px solid var(--line); }
   .editor-stars-section :deep(.star-group-heading) { min-height: 28px; font-size: 17px; }
   .editor-stars-section :deep(.star-slot-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .editor-stars-section :deep(.star-loadout-slot) { min-height: 80px; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 4px; padding: 8px; }
-  .editor-stars-section :deep(.star-loadout-slot:has(.star-slot-clear)) { padding: 8px 28px 8px 8px; }
-  .editor-stars-section :deep(.star-slot-pick) { gap: 4px; }
-  .editor-stars-section :deep(.star-slot-value), .editor-stars-section :deep(.star-slot-level), .editor-stars-section :deep(.star-slot-label) { grid-column: 1; text-align: center; line-height: 1.4; }
-  .editor-stars-section :deep(.star-slot-value.is-empty) { padding: 0; font-size: 12px; }
-  .editor-stars-section :deep(.star-slot-value:not(.is-empty)) { white-space: normal; overflow-wrap: anywhere; }
   .editor-stars-section :deep(.star-loadout-slot.is-target) { background: var(--cream); box-shadow: inset 0 0 0 1px var(--accent-strong); }
-  .editor-stars-section :deep(.star-slot-clear) { width: 28px; height: 28px; }
   .editor-stars-section :deep(.star-filter-row) { grid-template-columns: minmax(120px, .8fr) minmax(150px, 1.3fr) auto auto; gap: 8px; padding: 10px 0; overflow: visible; border-block: 1px solid var(--line); align-items: center; }
-  .editor-stars-section :deep(.star-filter-row label) { grid-template-rows: auto; }
-  .editor-stars-section :deep(.star-filter-row > label:first-child), .editor-stars-section :deep(.star-query) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
-  .editor-stars-section :deep(.star-query input), .editor-stars-section :deep(.star-hide) { min-height: 38px; }
-  .editor-stars-section :deep(.star-candidate-scroll) { min-height: 0; max-height: none; overflow: visible; padding-top: 12px; }
+  .editor-stars-section :deep(.star-candidate-scroll) { padding-block: 12px 3px; }
   .editor-stars-section :deep(.star-empty-state) { gap: 6px; padding: 16px; }
   .editor-workspace .editor-actions { padding: 10px 24px; min-height: 64px; border-top: 1px solid var(--line); background: var(--surface); box-shadow: none; }
   .editor-workspace .editor-save { min-width: 154px; }
@@ -201,11 +187,28 @@
   .editor-workspace.is-column-editor .disc-status-field { grid-column: 1 / -1; }
   .editor-workspace.is-column-editor :is(.disc-editing-workspace, .disc-editor-comparison) { grid-template-columns: minmax(0, 1fr); }
   .editor-workspace.is-column-editor .disc-options-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-preset-row),
-  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-filter-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-preset-row > button) { grid-column: 1 / -1; justify-self: end; }
+  .editor-workspace.is-column-editor .editor-stars-section {
+    container-type: size;
+    row-gap: 8px;
+    padding-block-end: 4px;
+  }
+  .editor-workspace.is-column-editor .editor-stars-section .stone-editor {
+    flex: none;
+    /* Let the preset and main slots scroll above the support slots. */
+    max-block-size: calc(100cqb + var(--star-above-support-height, 0px));
+  }
+  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-candidate-scroll) { max-height: none; }
+  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-preset-row) { padding-block-start: 0; }
+  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-slot-groups) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+    padding-block: 7px 5px;
+  }
+  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-filter-row) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block-end: 4px;
+  }
+  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-active-slot),
+  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-hide) { min-height: 28px; }
   .editor-workspace.is-column-editor .editor-stars-section :deep(.star-active-slot) { white-space: normal; }
-  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-slot-groups),
-  .editor-workspace.is-column-editor .editor-stars-section :deep(.breakthrough-fields) { grid-template-columns: minmax(0, 1fr); }
-  .editor-workspace.is-column-editor .editor-stars-section :deep(.star-loadout-editor.is-inline) { --candidate-columns: 3; }
 }

@@ -10,6 +10,10 @@
 .planner-select-menu { position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 5px; overflow-y: auto; overscroll-behavior: contain; font: 400 13px/1.5 var(--font-b); text-align: left; scrollbar-width: thin; }
 .planner-select-option { display: grid; grid-template-columns: minmax(0, 1fr) 15px; align-items: center; gap: 8px; min-height: 40px; padding: 8px; }
 .planner-select-option > span { overflow-wrap: anywhere; }
+.planner-select.show-descriptions .planner-select-value,
+.planner-select-menu.show-descriptions .planner-select-option-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.planner-select-value > span, .planner-select-option-text > span, .planner-select-description { min-width: 0; max-width: 100%; }
+.planner-select-description { font-size: .85em; font-weight: 600; }
 .planner-select-option[aria-selected="true"] { font-weight: 700; }
 @media (max-width: 900px) {
   .compact .planner-select-trigger { min-height: var(--control-h); }
