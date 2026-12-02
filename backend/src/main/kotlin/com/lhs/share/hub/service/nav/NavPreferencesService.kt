@@ -23,7 +23,7 @@ class NavPreferencesService(
     private val modes = setOf("desktop", "mobile")
     private val fields = setOf("schema_version", "expected_version", "hidden_items")
     private val items = setOf(
-        "operator", "recruitment", "inventory", "star", "cart", "stronghold", "taishan", "battle_images",
+        "operator", "recruitment", "inventory", "star", "cart", "stronghold", "taishan", "battle_images", "battle_panel",
         "calendar", "achievement", "bonds",
     )
 

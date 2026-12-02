@@ -693,6 +693,31 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 - 尚无 current 数据时返回 200、空 `entries` 和空 `updated_at`；成功响应设置 `Cache-Control: no-store`；
   无效、撤销或已删除代码统一返回 404 `share_not_found`。
 
+### 5.7 配队入战面板
+
+以下接口需要 JWT 和 `operator_panel:use` 权限，沿用站内内测访问策略。响应使用 `Cache-Control: no-store`，接口不读取或修改玩家账号。
+
+- `GET /v1/operator/panel/battle/catalog`：返回试算可选项。
+- `POST /v1/operator/panel/battle/preview`：提交配队草稿，`data` 返回试算结果列表。未知值为 `null`，非法输入返回 422，规则不可用返回 503。
+
+前端使用接口返回的选项、输入提示和展示字段，不自带规则。既有试算及草稿字段保持兼容；先更新后端和私有运行组件，再更新前端。
+
+### 5.8 入战面板云草稿
+
+以下接口均需 JWT、内测资格及 `operator_panel:use` 权限，必须携带本人游戏账号的 `account_id` 查询参数，响应 `Cache-Control: no-store`。
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `GET /v1/operator/panel/battle/drafts` | 返回 `{limit:100,drafts:[{id,title,game,revision,updated_at}]}` |
+| `POST /v1/operator/panel/battle/drafts` | 请求 `{draft}`，创建独立草稿 |
+| `GET /v1/operator/panel/battle/drafts/{id}` | 返回摘要字段及 `draft` 正文 |
+| `PUT /v1/operator/panel/battle/drafts/{id}` | 请求 `{revision,draft}`，按版本号更新 |
+| `DELETE /v1/operator/panel/battle/drafts/{id}` | 只删除本人当前账号下的指定草稿 |
+
+正文包含 `format:"yuanhub-battle-panel-draft", version:1, title, game:"代号鸢", rules_version, workspace`。`workspace` 保存队伍和试算输入，可以保存未填完的数值，完整计算校验由 preview 接口执行。最多 5 个不重复上阵密探，所有站位必须引用已保存成员；最多保留 130 个成员输入，正文不超过 1 MB。字段白名单见 [草稿模型](../src/utils/battlePanelDraft.js)。
+
+跨用户／账号读取、更新或删除返回404；旧版本更新返回409 `battle_draft_revision_conflict`，达到数量上限返回409 `battle_draft_limit`，非法正文返回400 `battle_draft_invalid`。草稿与原配队表分集合保存，不改变名册养成或星石装备。客户端即时缓存并自动同步，冲突时保留未同步副本供用户选择。
+
 ## 6. 反馈工单与权限管理（/v1/reports）
 
 反馈工单接口需要登录 JWT。个人反馈页面固定使用 mine=true，反馈工作台固定使用 mine=false；后端会按归一化后的 category 校验管理范围，不能依赖前端隐藏筛选项提供安全保障。

@@ -15,6 +15,8 @@ import com.lhs.share.hub.controller.achievement.response.AchievementCatalogRespo
 import com.lhs.share.hub.controller.achievement.response.AchievementSuggestionOptions
 import com.lhs.share.hub.controller.bond.BondCatalogAdminController
 import com.lhs.share.hub.controller.bond.BondController
+import com.lhs.share.hub.controller.operator.BattlePanelController
+import com.lhs.share.hub.controller.operator.BattlePanelDraftController
 import com.lhs.share.hub.controller.operator.OperatorPanelController
 import com.lhs.share.hub.controller.operator.OperatorRelationshipController
 import com.lhs.share.hub.controller.operator.OperatorReserveWorkspaceController
@@ -25,6 +27,8 @@ import com.lhs.share.hub.service.achievement.AchievementService
 import com.lhs.share.hub.service.achievement.AchievementSuggestionService
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
+import com.lhs.share.hub.service.battle.BattleDraftService
+import com.lhs.share.hub.service.battlepanel.BattlePanelService
 import com.lhs.share.hub.service.beta.BetaApiException
 import com.lhs.share.hub.service.beta.BetaService
 import com.lhs.share.hub.service.bond.BondArchiveResponse
@@ -43,6 +47,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.converter.ByteArrayHttpMessageConverter
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -61,6 +66,8 @@ class RestrictedFeatureAccessTest {
     private val achievementSuggestions = mockk<AchievementSuggestionService>()
     private val bonds = mockk<BondService>()
     private val bondCatalog = mockk<BondCatalogService>()
+    private val battlePanels = mockk<BattlePanelService>()
+    private val battleDrafts = mockk<BattleDraftService>()
     private val panels = mockk<OperatorPanelService>()
     private val relationships = mockk<OperatorRelationshipService>()
     private val reserves = mockk<OperatorReserveWorkspaceService>()
@@ -72,6 +79,8 @@ class RestrictedFeatureAccessTest {
         AchievementCatalogAdminController(mockk(), authorization, helper, mapper),
         BondCatalogAdminController(bondCatalog, authorization, helper, mapper),
         OperatorPanelController(panels, helper),
+        BattlePanelController(battlePanels),
+        BattlePanelDraftController(battleDrafts, helper),
         OperatorRelationshipController(relationships, helper),
         OperatorReserveWorkspaceController(reserves, helper),
     ).addInterceptors(RestrictedFeatureInterceptor(authorization, helper), BetaAccessInterceptor(beta, helper))
@@ -105,7 +114,16 @@ class RestrictedFeatureAccessTest {
             for (path in listOf("/v1/admin/achievement-catalogs", "/v1/admin/bonds/catalog")) {
                 mvc.perform(get(path).param("game", "如鸢")).andExpect(status().`is`(expected))
             }
-            for (suffix in listOf("preview", "current")) {
+            mvc.perform(get("/v1/operator/panel/battle/catalog")).andExpect(status().`is`(expected))
+            val draftRoot = "/v1/operator/panel/battle/drafts"
+            mvc.perform(get(draftRoot).param("account_id", "a")).andExpect(status().`is`(expected))
+            mvc.perform(get("$draftRoot/id").param("account_id", "a")).andExpect(status().`is`(expected))
+            mvc.perform(post(draftRoot).param("account_id", "a").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().`is`(expected))
+            mvc.perform(put("$draftRoot/id").param("account_id", "a").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().`is`(expected))
+            mvc.perform(delete("$draftRoot/id").param("account_id", "a")).andExpect(status().`is`(expected))
+            for (suffix in listOf("preview", "current", "battle/preview")) {
                 mvc.perform(post("/v1/operator/panel/$suffix").contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().`is`(expected))
             }
@@ -119,7 +137,10 @@ class RestrictedFeatureAccessTest {
             )
                 .andExpect(status().`is`(expected))
         }
-        verify { listOf(achievements, achievementCatalog, bonds, bondCatalog, panels, relationships) wasNot Called }
+        verify {
+            listOf(achievements, achievementCatalog, bonds, bondCatalog, panels, battlePanels, battleDrafts, relationships) wasNot
+                Called
+        }
     }
 
     @Test

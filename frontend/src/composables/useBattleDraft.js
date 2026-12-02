@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { createBattleDraft, battleDraftDiscError } from '../utils/battleImages.js'
 import { battleCloudCacheKey, battleDraftKey, decodeBattleCloudCache, decodeBattleDraft, encodeBattleCloudCache, encodeBattleDraft, validateBattleDraft } from '../utils/battleDraft.js'
 import { createBattleDraft as createCloudDraft, deleteBattleDraft, getBattleDraft, listBattleDrafts, saveBattleDraft } from '../api/battleDrafts.js'
@@ -6,12 +6,22 @@ import { dialog } from '../utils/dialog.js'
 
 const DEFAULT_DRAFT_LIMIT = 100
 const SYNC_DELAY = 1500
+const teamDraftModel = {
+  create: previous => ({ ...createBattleDraft(), author: previous?.author?.trim() || '' }), validate: validateBattleDraft, error: battleDraftDiscError,
+  localKey: battleDraftKey, cacheKey: battleCloudCacheKey, encode: encodeBattleDraft, decode: decodeBattleDraft,
+  encodeCache: encodeBattleCloudCache, decodeCache: decodeBattleCloudCache,
+  api: { createBattleDraft: createCloudDraft, deleteBattleDraft, getBattleDraft, listBattleDrafts, saveBattleDraft },
+}
 
 /**
  * 游客或无游戏账号：单份本机草稿（原行为）。
  * 已登录且选中游戏账号：云草稿数量按服务端返回的上限控制；编辑即时写入本机缓存，停顿后按版本号同步云端。
  */
-export function useBattleDraft(userId, accountId, accountGame) {
+export function useBattleDraft(userId, accountId, accountGame, model = teamDraftModel) {
+  const { create: createBattleDraft, validate: validateBattleDraft, error: battleDraftDiscError,
+    localKey: battleDraftKey, cacheKey: battleCloudCacheKey, encode: encodeBattleDraft, decode: decodeBattleDraft,
+    encodeCache: encodeBattleCloudCache, decodeCache: decodeBattleCloudCache } = model
+  const { createBattleDraft: createCloudDraft, deleteBattleDraft, getBattleDraft, listBattleDrafts, saveBattleDraft } = model.api
   const draft = ref(createBattleDraft()), status = ref(''), storageError = ref(''), blocked = ref(false), revision = ref(0)
   const discError = computed(() => battleDraftDiscError(draft.value))
   const saveError = computed(() => discError.value ? discError.value + '修正后自动保存，原存档未覆盖。' : storageError.value)
@@ -25,9 +35,9 @@ export function useBattleDraft(userId, accountId, accountGame) {
   const key = computed(() => cloud.value ? cacheKey.value + ':' + currentId.value : localKey.value)
   const saved = ref('')
   const scopeSeq = ref(0), cloudMutating = ref(false)
-  let restoring = false, degraded = false, baseRevision = 0, cloudSaved = '', syncTimer = 0, syncPromise = null
+  let restoring = false, degraded = false, disposed = false, baseRevision = 0, cloudSaved = '', syncTimer = 0, syncPromise = null
   const dirty = computed(() => JSON.stringify(draft.value) !== saved.value)
-  const blank = () => ({ ...createBattleDraft(), game: accountGame.value || '如鸢' })
+  const blank = previous => ({ ...createBattleDraft(previous), game: accountGame.value || model.game || '如鸢' })
 
   function apply(value, persisted = JSON.stringify(value)) {
     restoring = true; draft.value = value; saved.value = persisted; revision.value++; restoring = false
@@ -67,6 +77,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
   }
   /** 立即同步当前攻略；返回 true 表示云端已是最新（或无需同步）。 */
   async function flush() {
+    if (disposed) return false
     const seq = scopeSeq.value
     clearTimeout(syncTimer); syncTimer = 0
     while (syncPromise) await syncPromise
@@ -105,13 +116,18 @@ export function useBattleDraft(userId, accountId, accountGame) {
     } finally { if (seq === scopeSeq.value) syncing.value = false }
   }
   function writeCache() {
+    if (blocked.value) return
     try { localStorage.setItem(cacheKey.value, encodeBattleCloudCache(currentId.value, baseRevision, draft.value, cloudPending())) } catch { /* 命盘错误或存储已满时保留上次缓存 */ }
   }
   function readCache() {
     try {
       const raw = localStorage.getItem(cacheKey.value)
       return raw ? decodeBattleCloudCache(raw) : null
-    } catch { return null }
+    } catch {
+      blocked.value = true
+      storageError.value = '本机草稿缓存无法读取，原存档未覆盖。请先备份原存档，再确认覆盖。'
+      return null
+    }
   }
 
   /** 打开一份云端攻略记录；cache 为同一份攻略的本机缓存时，恢复未同步修改或询问冲突。 */
@@ -244,7 +260,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
     } finally { if (seq === scopeSeq.value) cloudLoading.value = false }
   }
 
-  async function create(value = { ...blank(), author: draft.value.author.trim() }) {
+  async function create(value = blank(draft.value)) {
     if (!cloud.value || cloudLoading.value || cloudMutating.value) return false
     if (drafts.value.length >= draftLimit.value) { cloudError.value = `每个账号最多 ${draftLimit.value} 份云端攻略，请先删除不需要的攻略。`; return false }
     const previousScope = scopeSeq.value
@@ -432,6 +448,7 @@ export function useBattleDraft(userId, accountId, accountGame) {
   function retryCloud() {
     if (!cloudMutating.value) return cloudUnavailable.value || degraded ? loadCloud() : flush()
   }
+  onBeforeUnmount(() => { void flush(); disposed = true; clearTimeout(syncTimer); scopeSeq.value++ })
   return {
     draft, key, revision, dirty, status, saveError, discError, blocked, save, replace, overwrite,
     cloud, drafts, draftLimit, currentId, cloudLoading, cloudError, cloudUnavailable, conflict, missingCloudDraft, syncing,

@@ -1,5 +1,5 @@
 import { useCatalogUpdates } from './useCatalogUpdates.js'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { auth } from '../store/auth.js'
 import { activeAccount } from '../store/activeAccount.js'
 import { useAccountListUpdates } from '../store/accountList.js'
@@ -11,10 +11,11 @@ import { ADMIN_PERMISSIONS, hasPermission } from '../utils/authPermissions.js'
 import { AGENT_CATALOG } from '../data/inventory/catalog.js'
 import { battleAccountEntries } from '../utils/battleAccountSnapshot.js'
 
-export function useBattleAccountSource() {
+export function useBattleAccountSource({ includePanels = true } = {}) {
   const catalog = ref(AGENT_CATALOG), catalogError = ref(''), catalogReady = ref(false)
   const accounts = ref([]), accountsLoading = ref(false), accountError = ref('')
   const entries = ref([]), loading = ref(false), error = ref(''), loaded = ref(false)
+  const snapshot = shallowRef(null)
   const userId = computed(() => auth.isLoggedIn ? String(auth.userInfo?.id || '') : '')
   const account = computed(() => userId.value ? accounts.value.find(item => item.id === activeAccount.id) : null)
   const scope = computed(() => JSON.stringify([userId.value, userId.value ? activeAccount.id : '', account.value?.game || '']))
@@ -37,16 +38,15 @@ export function useBattleAccountSource() {
   }
   watch(userId, () => { accounts.value = []; void loadAccounts() }, { immediate: true, flush: 'sync' })
   useAccountListUpdates(rows => { if (userId.value) acceptAccounts(rows) })
-  let loadedAccount = null
   watch(scope, () => {
-    loadedAccount = null
+    snapshot.value = null
     readSequence++; entries.value = []; loading.value = false; loaded.value = false; error.value = ''
   }, { flush: 'sync' })
   const beginCatalog = useCatalogUpdates('operator', response => {
     if (!Array.isArray(response?.operators)) throw new Error('invalid catalog')
     catalog.value = response.operators
     catalogReady.value = true
-    if (loadedAccount) entries.value = battleAccountEntries({ ...loadedAccount, catalog: catalog.value })
+    if (snapshot.value) entries.value = battleAccountEntries({ ...snapshot.value, catalog: catalog.value })
   })
   // 挂载与自动读取账号会同时需要图鉴，共用同一个进行中的请求。
   function loadCatalog() {
@@ -67,7 +67,7 @@ export function useBattleAccountSource() {
     if (!account.value || loading.value) return
     const selected = { ...account.value }, key = scope.value, seq = ++readSequence
     const valid = () => alive && seq === readSequence && key === scope.value
-    loadedAccount = null
+    snapshot.value = null
     loading.value = true; error.value = ''; entries.value = []; loaded.value = false
     try {
       if (!catalogReady.value) await loadCatalog()
@@ -79,7 +79,7 @@ export function useBattleAccountSource() {
       ])
       if (!valid()) return
       let panels = {}, panelWarning = ''
-      if (hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE)) {
+      if (includePanels && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE)) {
         try {
           const ids = [...new Set((Array.isArray(current) ? current : [current]).flatMap(row => Object.keys(row?.entries || {})))]
           if (ids.length) panels = await getCurrentOperatorPanels(selected.id, ids)
@@ -88,7 +88,7 @@ export function useBattleAccountSource() {
       if (!valid()) return
       const source = { current, state, loadout, panels, account: selected, panelWarning }
       entries.value = battleAccountEntries({ ...source, catalog: catalog.value })
-      loadedAccount = source
+      snapshot.value = source
       loaded.value = true
     } catch (reason) {
       if (valid()) error.value = reason.message || '密探读取失败，请重试。'
@@ -98,5 +98,5 @@ export function useBattleAccountSource() {
   watch(scope, () => { if (account.value) void readAccount() }, { immediate: true })
   onMounted(loadCatalog)
   onBeforeUnmount(() => { alive = false; accountSequence++; readSequence++ })
-  return { userId, account, accounts, accountsLoading, accountError, loadAccounts, catalog, catalogError, loadCatalog, entries, loading, loaded, error, readAccount }
+  return { userId, account, accounts, accountsLoading, accountError, loadAccounts, catalog, catalogError, loadCatalog, entries, snapshot, scope, loading, loaded, error, readAccount }
 }

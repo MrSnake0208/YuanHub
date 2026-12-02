@@ -266,6 +266,7 @@ import {
   BookUser,
   CalendarDays,
   Camera,
+  Calculator,
   BookOpen,
   Castle,
   ChevronDown,
@@ -294,6 +295,7 @@ import {
   Heart,
 } from "@lucide/vue";
 import { auth, logout as doLogout } from "@/store/auth.js";
+import { ADMIN_PERMISSIONS, hasPermission } from "@/utils/authPermissions.js";
 import { hasManagementCapability, isManagementRoute } from "@/utils/adminTools.js";
 import { beta } from "@/store/beta.js";
 import { FEATURE_KEYS, isFeatureEnabled } from "@/config/features.js";
@@ -360,6 +362,7 @@ const navGroups = computed(() => {
       { id: 'cart', to: '/cart', label: '广陵账房', icon: ShoppingCart },
       { id: 'stronghold', to: '/stronghold', label: '据点速查', icon: Map },
       { id: 'taishan', to: '/taishan', label: '泰山府镇守', icon: Castle },
+      { id: 'battle_panel', to: '/tools/battle-panel', label: '入战面板计算器', icon: Calculator, available: hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE) },
       { id: 'battle_images', to: '/tools/battle-images', label: '配队与操作图', icon: Images, available: showBattleImages.value },
     ] },
     { id: 'records', label: '资料与记录', items: [
