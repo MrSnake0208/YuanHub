@@ -2363,7 +2363,11 @@
           ref="editorPanelEl"
           @focusin="!editorColumns && revealEditorControl()"
           class="editor-panel editor-workspace"
-          :class="{ 'is-column-editor': editorColumns, 'is-disc-editor': !editorColumns && editorSection === 'discs' }"
+          :class="{
+            'is-column-editor': editorColumns,
+            'is-disc-editor': !editorColumns && editorSection === 'discs',
+            'is-stars-editor': !editorColumns && editorSection === 'stars',
+          }"
           role="dialog"
           aria-modal="true"
           :aria-labelledby="'operator-editor-title-' + editingId"
@@ -2936,7 +2940,7 @@
               </div>
             </section>
 
-            <section v-show="editorColumns || editorSection === 'stars'" id="operator-editor-stars" class="editor-row editor-stars-section"
+            <section v-show="editorColumns || editorSection === 'stars'" ref="editorStarsEl" id="operator-editor-stars" class="editor-row editor-stars-section"
               :class="{ 'is-current': editorSection === 'stars' }" :role="editorColumns ? 'region' : 'tabpanel'"
               :aria-labelledby="editorColumns ? 'operator-editor-heading-stars' : 'operator-editor-tab-stars'" tabindex="0" data-editor-section="stars">
               <h4 v-if="editorColumns" id="operator-editor-heading-stars" class="editor-label"><component :is="editorSections.stars.icon" :size="23" aria-hidden="true" />{{ editorSections.stars.label }}</h4>
@@ -3639,6 +3643,7 @@ let starLoadoutLoadSeq = 0;
 let starLoadoutSaveSeq = 0;
 const editorPanelEl = ref(null);
 const editorBodyEl = ref(null);
+const editorStarsEl = ref(null);
 const editorScrollEl = ref(null);
 const editorHeadEl = ref(null);
 const editorFocusBody = computed(() => editorLandscape.value ? editorScrollEl.value : editorBodyEl.value);
@@ -4697,6 +4702,28 @@ watch(editorSection, async function () {
   await nextTick();
   if (!editorColumns.value) resetEditorScroll();
 });
+
+watch([editorStarsEl, editorColumns, () => editingOp.value?.id], ([stars, columns], _, onCleanup) => {
+  if (!stars || !columns) return;
+  const stoneEditor = stars.querySelector('.stone-editor');
+  const controls = stoneEditor?.querySelector('.star-loadout-controls');
+  const support = controls?.querySelector('[data-star-kind="support"]');
+  if (!support) return;
+
+  function updateSupportOffset() {
+    const offset = Math.floor(support.getBoundingClientRect().top - stoneEditor.getBoundingClientRect().top);
+    stoneEditor.style.setProperty('--star-above-support-height', `${Math.max(0, offset)}px`);
+  }
+
+  const observer = new ResizeObserver(updateSupportOffset);
+  observer.observe(controls);
+  observer.observe(support);
+  updateSupportOffset();
+  onCleanup(() => {
+    observer.disconnect();
+    stoneEditor.style.removeProperty('--star-above-support-height');
+  });
+}, { flush: 'post' });
 
 watch(editorLandscape, (landscape) => {
   if (landscape) resetEditorScroll();
@@ -13189,6 +13216,72 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   background: var(--yellow);
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--yellow-deep);
+}
+.editor-workspace .editor-stars-section {
+  container: operator-stars / inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+.editor-workspace.is-stars-editor :is(.editor-body, .editor-stars-section) {
+  flex: 1 1 0px;
+  min-height: 0;
+}
+.editor-workspace.is-stars-editor .editor-body { padding-block-end: 4px; }
+.stone-editor {
+  --operator-star-grid-columns: 2;
+  --operator-star-grid-gap: 6px;
+}
+.editor-stars-section .stone-editor {
+  display: grid;
+  flex: 0 1 auto;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  /* Reserve space for the controls and breakthrough before sizing the list. */
+  grid-template-rows: max-content minmax(64px, 1fr) max-content;
+  gap: 0;
+}
+.editor-stars-section .stone-editor:not(:has(.star-candidate-grid)) {
+  grid-template-rows: repeat(3, max-content);
+}
+.stone-editor > :deep(.star-loadout-editor) {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-height: 0;
+}
+.is-stars-editor .stone-editor:has(.star-breakthrough) {
+  /* Let a long candidate list use any spare space above the breakthrough. */
+  --star-candidate-max-height: none;
+}
+.editor-stars-section :deep(.star-candidate-scroll) {
+  box-sizing: border-box;
+  min-height: 0;
+  max-height: var(--star-candidate-max-height, 300px);
+  overflow-y: auto;
+}
+.editor-stars-section :deep(.star-candidate-scroll:focus-visible) {
+  outline: 2px solid var(--theme-focus, var(--brand-blue));
+  outline-offset: -2px;
+}
+:is(.is-short-viewport, .is-landscape-editor) .editor-workspace.is-stars-editor .editor-stars-section {
+  flex: none;
+}
+:is(.is-short-viewport, .is-landscape-editor) .editor-stars-section :deep(.star-candidate-scroll:has(.star-candidate-grid)) {
+  max-height: 128px;
+}
+/* Shared columns leave room for an inline breakthrough label and control. */
+@container operator-stars (min-width: 342px) {
+  .stone-editor { --operator-star-grid-columns: 3; }
+}
+@container operator-stars (min-width: 458px) {
+  .stone-editor { --operator-star-grid-columns: 4; }
+}
+@container operator-stars (min-width: 574px) {
+  .stone-editor { --operator-star-grid-columns: 5; }
+}
+@container operator-stars (min-width: 690px) {
+  .stone-editor { --operator-star-grid-columns: 6; }
 }
 .stone-editor .hint {
   color: var(--ink-35);

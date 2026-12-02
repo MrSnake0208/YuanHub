@@ -1,23 +1,30 @@
 <template>
-  <span class="planner-select" :class="{ compact, numeric }">
+  <span class="planner-select" :class="{ compact, numeric, 'is-soft': soft, 'show-descriptions': showDescriptions }">
     <button :id="id || controlId" ref="trigger" type="button" class="planner-select-trigger" role="combobox"
       :aria-label="label" aria-haspopup="listbox" :aria-expanded="open" :aria-controls="menuId"
       :aria-describedby="describedBy || undefined" :aria-invalid="invalid || undefined"
       :aria-activedescendant="open && activeIndex >= 0 ? optionId(activeIndex) : undefined"
       :disabled="disabled || !options.length" :title="selectedLabel || placeholder"
       @click="toggle" @keydown="onKeydown">
-      <span class="planner-select-value" :class="{ placeholder: !selectedLabel }">{{ selectedLabel || placeholder }}</span>
+      <span class="planner-select-value" :class="{ placeholder: !selectedLabel }">
+        <span>{{ selectedLabel || placeholder }}</span>
+        <small v-if="showDescriptions && selectedOption?.description" class="planner-select-description">{{ selectedOption.description }}</small>
+      </span>
       <ChevronDown :size="14" aria-hidden="true" />
     </button>
     <span :id="menuId" ref="menu" popover="auto" role="listbox" class="planner-select-menu"
-      :class="{ numeric }" :aria-label="label" :style="menuStyle"
+      :class="{ numeric, 'is-soft': soft, 'show-descriptions': showDescriptions }" :aria-label="label" :style="menuStyle"
       @beforetoggle="open = $event.newState === 'open'" @toggle="onToggle">
       <span v-for="(option, index) in options" :id="optionId(index)" :key="option.value" role="option"
         class="planner-select-option" :class="{ active: index === activeIndex }"
         :aria-selected="option.value === modelValue" :aria-disabled="option.disabled || undefined"
         @pointermove="!option.disabled && $event.pointerType === 'mouse' && (activeIndex = index)"
         @pointerdown.prevent @click.prevent.stop="choose(index)">
-        <span>{{ option.label }}</span><Check v-if="option.value === modelValue" :size="15" aria-hidden="true" />
+        <span class="planner-select-option-text">
+          <span>{{ option.label }}</span>
+          <small v-if="showDescriptions && option.description" class="planner-select-description">{{ option.description }}</small>
+        </span>
+        <Check v-if="option.value === modelValue" :size="15" aria-hidden="true" />
       </span>
     </span>
   </span>
@@ -38,15 +45,19 @@ const props = defineProps({
   disabled: Boolean,
   compact: Boolean,
   numeric: Boolean,
+  soft: Boolean,
+  showDescriptions: Boolean,
+  manualCommit: Boolean,
   menuWidth: { type: Number, default: 144 }
 })
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'change'])
 const controlId = 'planner-select-' + useId()
 const menuId = controlId + '-menu'
 const optionId = index => menuId + '-' + index
 const trigger = ref(null), menu = ref(null), open = ref(false), activeIndex = ref(-1)
 const menuStyle = ref({})
-const selectedLabel = computed(() => props.options.find(option => option.value === props.modelValue)?.label || '')
+const selectedOption = computed(() => props.options.find(option => option.value === props.modelValue))
+const selectedLabel = computed(() => selectedOption.value?.label || '')
 const enabledIndices = computed(() => props.options.flatMap((option, index) => option.disabled ? [] : [index]))
 let observer, search = '', searchTimer
 
@@ -66,11 +77,14 @@ function positionMenu() {
   const desiredHeight = Math.min(288, menu.value.scrollHeight + 2)
   const upwards = below < desiredHeight && above > below
   const maxHeight = Math.min(288, upwards ? above : below)
+  const cssWidth = width + 'px'
+  const widthChanged = menuStyle.value.width !== cssWidth
   menuStyle.value = {
-    width: width + 'px', maxHeight: maxHeight + 'px',
+    width: cssWidth, maxHeight: maxHeight + 'px',
     left: Math.min(Math.max(rect.left, leftEdge), rightEdge - width) + 'px',
     top: (upwards ? rect.top - 5 - Math.min(desiredHeight, maxHeight) : rect.bottom + 5) + 'px'
   }
+  if (props.showDescriptions && widthChanged) nextTick(positionMenu)
 }
 function revealActive() {
   const option = document.getElementById(optionId(activeIndex.value))
@@ -102,6 +116,7 @@ function choose(index, restoreFocus = true) {
   if (!option || option.disabled || props.disabled || trigger.value?.matches(':disabled')) return
   close(restoreFocus)
   if (option.value !== props.modelValue) emit('update:modelValue', option.value)
+  emit('change', option.value)
 }
 function move(direction) {
   const indices = enabledIndices.value
@@ -122,7 +137,8 @@ function onKeydown(event) {
   } else if (event.key === 'Escape' && open.value) {
     event.preventDefault(); event.stopPropagation(); close(true)
   } else if (event.key === 'Tab' && open.value) {
-    choose(activeIndex.value, false)
+    if (props.manualCommit) close()
+    else choose(activeIndex.value, false)
   } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault()
     clearTimeout(searchTimer); search += event.key.toLocaleLowerCase()
@@ -170,6 +186,10 @@ onBeforeUnmount(() => { close(); stopPositioning() })
 <style scoped>
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .planner-select-trigger { border: 1px solid var(--planner-line, var(--line)); border-radius: 7px; background: var(--surface); color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
+.planner-select.is-soft .planner-select-trigger { border-width: 1.5px; border-radius: 10px; }
+.planner-select-menu.is-soft { border-radius: 11px; }
+.planner-select-menu.is-soft .planner-select-option { border-radius: 7px; }
+.planner-select-description { color: var(--ink-60); }
 .planner-select-value.placeholder { color: var(--ink-60); }
 .planner-select-trigger > svg { color: var(--ink-60); }
 .planner-select-trigger[aria-expanded="true"] { border-color: var(--accent); background: var(--cream); }
