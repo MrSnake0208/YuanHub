@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/WidgetText"
+    android:id="@+id/activity_todo_more"
+    android:layout_marginTop="4dp"
+    android:textColor="@color/widget_muted" />

@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
+import com.yuanhub.widget.ActivityTodoWidgetProvider;
 import com.yuanhub.widget.CalendarWidgetProvider;
 import com.yuanhub.widget.TodoWidgetProvider;
 import com.yuanhub.widget.YuanHubWidgetPlugin;
@@ -13,6 +14,9 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -40,11 +44,37 @@ public class MainActivity extends BridgeActivity {
     private String widgetPath(Intent intent) {
         if (intent == null) return null;
         if (TodoWidgetProvider.OPEN_TODAY.equals(intent.getAction())) return "/today";
+        if (ActivityTodoWidgetProvider.OPEN_LOGIN.equals(intent.getAction())) return "/login";
+        if (ActivityTodoWidgetProvider.OPEN_BETA.equals(intent.getAction())) return "/beta";
+        if (ActivityTodoWidgetProvider.OPEN_ACTIVITY.equals(intent.getAction())) return activityTodoPath(intent);
         if (!CalendarWidgetProvider.OPEN_CALENDAR.equals(intent.getAction())) return null;
         String game = intent.getStringExtra(CalendarWidgetProvider.EXTRA_GAME);
         return new Uri.Builder().path("/calendar")
             .appendQueryParameter("game", "如鸢".equals(game) ? "如鸢" : "代号鸢")
             .build().toString();
+    }
+
+    private static String activityTodoPath(Intent intent) {
+        Uri.Builder path = new Uri.Builder().path("/calendar");
+        String task = intent.getStringExtra(ActivityTodoWidgetProvider.TASK);
+        if ("todo".equals(task) || "all".equals(task)) path.appendQueryParameter("scope", "mine").appendQueryParameter("task", task);
+        String game = intent.getStringExtra(ActivityTodoWidgetProvider.GAME);
+        if ("如鸢".equals(game) || "代号鸢".equals(game)) path.appendQueryParameter("game", game);
+        String event = intent.getStringExtra(ActivityTodoWidgetProvider.EVENT);
+        if (event != null && !event.isEmpty() && event.length() <= 256) {
+            String date = Instant.now().atZone(ZoneId.of("Asia/Shanghai")).toLocalDate().toString();
+            String start = intent.getStringExtra(ActivityTodoWidgetProvider.START);
+            if (start != null && start.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+                try {
+                    String valid = LocalDate.parse(start).toString();
+                    if (valid.compareTo(date) > 0) date = valid;
+                } catch (java.time.DateTimeException ignored) {
+                    // Use today if the optional start date cannot be read.
+                }
+            }
+            path.appendQueryParameter("view", "month").appendQueryParameter("date", date).appendQueryParameter("event", event);
+        }
+        return path.build().toString();
     }
 
     @SuppressWarnings("deprecation")

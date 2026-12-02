@@ -26,4 +26,15 @@
         android:id="@+id/todo_count"
         android:textColor="@color/widget_pool_text"
         android:layout_marginStart="3dp" />
+
+    <ImageView
+        android:id="@+id/widget_control_lock"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/widget_control_locked"
+        android:padding="3dp"
+        android:src="@drawable/calendar_widget_icon_lock"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
 </LinearLayout>

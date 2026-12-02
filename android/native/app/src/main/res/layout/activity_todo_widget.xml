@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/calendar_widget_background"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            style="@style/WidgetSeal"
+            android:id="@+id/widget_game"
+            android:layout_marginEnd="6dp"
+            android:text="鸢" />
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@+id/widget_title"
+            android:textSize="15sp"
+            android:textColor="@color/widget_title"
+            android:text="@string/activity_todo_widget_title" />
+
+        <TextView
+            style="@style/WidgetText"
+            android:id="@+id/widget_summary"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:textColor="@color/widget_muted" />
+
+        <TextView
+            style="@style/WidgetText"
+            android:id="@+id/widget_meta"
+            android:textColor="@color/widget_subtle"
+            android:visibility="gone" />
+
+        <TextView
+            style="@style/WidgetPill"
+            android:id="@+id/widget_expired_badge"
+            android:background="@drawable/calendar_widget_urgent"
+            android:textColor="@color/widget_urgent_badge_text"
+            android:text="@string/widget_session_expired"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <include layout="@layout/widget_action_banner" />
+
+    <LinearLayout
+        android:id="@+id/activity_todo_content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="vertical" />
+
+    <TextView
+        android:id="@+id/activity_todo_footer_space"
+        android:layout_width="1dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <include layout="@layout/widget_login_button" />
+</LinearLayout>

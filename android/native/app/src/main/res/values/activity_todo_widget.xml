@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_todo_widget_title">活动待办</string>
+    <string name="activity_todo_widget_description">查看当前账号订阅的活动清单和截止时间</string>
+    <string name="widget_session_expired">登录已失效</string>
+    <string name="widget_relogin">打开 App 重新登录</string>
+    <string name="widget_relogin_short">重新登录</string>
+</resources>

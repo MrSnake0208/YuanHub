@@ -2,12 +2,7 @@ package com.yuanhub.widget;
 
 import android.app.PendingIntent;
 import android.content.Context;
-import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.os.Build;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.StrikethroughSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -25,27 +20,60 @@ final class TodoWidgetViews {
     private final TodoWidgetData data;
     private final State state;
     private final PendingIntent openToday;
+    private final int widgetId;
+    private final String revision;
+    private final String feedback;
 
-    TodoWidgetViews(Context context, TodoWidgetData data, State state, PendingIntent openToday) {
+    TodoWidgetViews(Context context, TodoWidgetData data, State state, PendingIntent openToday, int widgetId,
+        String revision, String feedback) {
         this.context = context;
         this.data = data;
         this.state = state;
         this.openToday = openToday;
+        this.widgetId = widgetId;
+        this.revision = revision;
+        this.feedback = feedback;
     }
 
     RemoteViews render(float width, float height) {
         boolean compact = width < 250;
         boolean tall = !compact && height >= 175 && height >= width * 0.66f;
-        if (data == null) return state(state, compact, height);
-        if (data.plan.isEmpty()) return state(State.NO_PLAN, compact, height);
-        if (data.tasks.isEmpty()) return state(State.UNCREATED, compact, height);
-        if (data.tasks.size() == data.completed) return complete(compact, width);
+        boolean expired = state == State.EXPIRED;
+        if (!expired && data == null) return state(state, compact, height);
+        if (!expired && data.plan.isEmpty()) return state(State.NO_PLAN, compact, height);
+        if (!expired && data.tasks.isEmpty()) return state(State.UNCREATED, compact, height);
+        if (!expired && data.tasks.size() == data.completed && !data.retainRows && feedback.isEmpty()) return complete(compact, width);
 
         int layout = compact ? R.layout.todo_widget_compact : tall ? R.layout.todo_widget_tall : R.layout.todo_widget;
         RemoteViews views = views(layout);
-        if (!compact) {
+        if (compact) {
+            visible(views, R.id.widget_game, !expired);
+            visible(views, R.id.widget_title, !expired);
+            visible(views, R.id.todo_compact_expired_title, expired && width >= 140);
+            visible(views, R.id.widget_expired_badge, expired);
+            WidgetActions.loginButton(context, views, expired, width - 20, openToday);
+        } else if (expired) {
+            badge(views, context.getText(R.string.widget_session_expired), R.drawable.calendar_widget_urgent, R.color.widget_urgent_badge_text);
+        }
+        String bannerText = feedback;
+        if (bannerText.isEmpty() && !expired && !compact && data != null && wideRowLimit(tall, height - 32) == wideRowLimit(tall, height)
+            && data.tasks.stream().anyMatch(task -> task.saving)) bannerText = WidgetWriteState.SAVING;
+        WidgetActions.banner(context, views, bannerText, expired, compact, data == null ? 0 : data.updated,
+            System.currentTimeMillis(), openToday);
+        boolean showTasks = data != null && !data.tasks.isEmpty();
+        if (compact && expired && !showTasks) {
+            views.setViewVisibility(R.id.todo_summary_card, View.INVISIBLE);
+        } else {
+            visible(views, compact || tall ? R.id.todo_summary_card : R.id.todo_main, showTasks);
+        }
+        views.removeAllViews(R.id.todo_rows);
+        if (!showTasks) return views;
+        if (!compact && !expired) {
             String date = (tall ? DATE : SHORT_DATE).format(data.date);
             views.setTextViewText(R.id.widget_meta, date + (tall ? " · " : " ") + updateTime());
+            background(views, R.id.widget_meta, 0);
+            color(views, R.id.widget_meta, R.color.widget_subtle);
+            views.setViewPadding(R.id.widget_meta, 0, 0, 0, 0);
         }
 
         int remaining = data.tasks.size() - data.completed;
@@ -68,12 +96,19 @@ final class TodoWidgetViews {
             views.setTextViewText(R.id.todo_completed, Integer.toString(data.completed));
             views.setTextViewText(R.id.todo_total, "/" + data.tasks.size());
         }
-        views.setProgressBar(R.id.todo_progress, data.tasks.size(), data.completed, false);
+        visible(views, R.id.todo_progress, !expired);
+        visible(views, R.id.todo_muted_progress, expired);
+        views.setProgressBar(expired ? R.id.todo_muted_progress : R.id.todo_progress, data.tasks.size(), data.completed, false);
 
-        int limit = compact ? (height >= 135 ? 1 : 0) : wideRowLimit(tall, height);
-        views.removeAllViews(R.id.todo_rows);
+        boolean banner = expired || !bannerText.isEmpty();
+        background(views, R.id.todo_summary_card, expired ? R.drawable.calendar_widget_card : R.drawable.calendar_widget_hero);
+        int subdued = compact ? R.color.widget_subtle : R.color.widget_muted;
+        color(views, R.id.todo_stamina, expired ? subdued : R.color.widget_urgent);
+        if (!tall) color(views, R.id.todo_completed, expired ? subdued : R.color.widget_title);
+        if (compact) color(views, R.id.todo_remaining, expired ? subdued : R.color.widget_muted);
+        int limit = compact ? (height >= (banner ? 158 : 135) ? 1 : 0) : wideRowLimit(tall, height - (banner ? 32 : 0));
         for (int i = 0; i < Math.min(limit, data.tasks.size()); i++) {
-            views.addView(R.id.todo_rows, row(data.tasks.get(i), compact, tall, width));
+            views.addView(R.id.todo_rows, row(data.tasks.get(i), compact, expired, i));
         }
         return views;
     }
@@ -87,11 +122,12 @@ final class TodoWidgetViews {
         return Math.min(tall ? 5 : 3, Math.max(0, (int) (available / slot)));
     }
 
-    private RemoteViews row(TodoWidgetData.Task task, boolean compact, boolean tall, float width) {
+    private RemoteViews row(TodoWidgetData.Task task, boolean compact, boolean expired, int position) {
         RemoteViews views = new RemoteViews(context.getPackageName(),
             compact ? R.layout.todo_widget_row_compact : R.layout.todo_widget_row);
+        String title = task.name + " · " + task.stage + (task.reserve ? " · 储备" : "");
         boolean done = task.done();
-        views.setTextViewText(R.id.todo_name, done ? strikethrough(task.name) : task.name);
+        views.setTextViewText(R.id.todo_name, done ? WidgetActions.strikethrough(compact ? task.name : title) : compact ? task.name : title);
         if (done) {
             background(views, R.id.todo_row, R.drawable.todo_widget_done_row);
             background(views, R.id.todo_bar, R.drawable.todo_widget_done_bar);
@@ -99,43 +135,49 @@ final class TodoWidgetViews {
         } else if (task.reserve) {
             background(views, R.id.todo_bar, R.drawable.todo_widget_reserve_bar);
         }
+        if (expired) {
+            background(views, R.id.todo_row, R.drawable.calendar_widget_card);
+            background(views, R.id.todo_bar, R.drawable.widget_muted_bar);
+            color(views, R.id.todo_name, R.color.widget_muted);
+        }
         if (compact) {
+            if (expired) {
+                color(views, R.id.todo_name, R.color.widget_subtle);
+                color(views, R.id.todo_count, R.color.widget_subtle);
+                visible(views, R.id.widget_control_lock, true);
+            }
             views.setTextViewText(R.id.todo_count, context.getString(R.string.todo_widget_next, task.remaining));
             return views;
         }
 
-        String count = done ? context.getString(R.string.todo_widget_done)
-            : task.completed > 0 ? (tall ? "已 " : "") + task.completed + "/" + task.count : "×" + task.count;
-        String cost = (tall ? "−" : "") + (task.remaining * task.cost) + "体";
-        String stage = done ? task.stage + " · ×" + task.completed : task.stage;
-        views.setTextViewText(R.id.todo_count, count);
-        views.setTextViewText(R.id.todo_cost, cost);
-        visible(views, R.id.todo_cost, !done);
-        if (!tall || done) {
-            background(views, R.id.todo_count, done ? R.drawable.todo_widget_done_badge
-                : task.reserve ? R.drawable.calendar_widget_upcoming : R.drawable.todo_widget_count);
-            color(views, R.id.todo_count, done ? R.color.todo_done_text
-                : task.reserve ? R.color.widget_upcoming_text : R.color.widget_pool_text);
+        views.setOnClickPendingIntent(R.id.todo_row, openToday);
+        views.setTextViewText(R.id.todo_count, "已完成 " + task.completed + "/" + task.count
+            + (done ? "" : " · " + (task.remaining * task.cost) + "体"));
+        if (expired || revision.isEmpty() || task.id.isEmpty() || data.version == 0) {
+            if (expired || !done) WidgetActions.lock(views);
+            else showDone(views);
+            views.setOnClickPendingIntent(R.id.widget_control, openToday);
+            views.setContentDescription(R.id.widget_control, expired ? "登录已失效，打开 App" : "打开 App");
+        } else if (done && !task.saving) {
+            showDone(views);
+            views.setContentDescription(R.id.todo_row, title + "，已完成");
+        } else {
+            views.setTextViewText(R.id.widget_control_text, task.saving ? "…" : "+1");
+            background(views, R.id.widget_control_text, task.saving ? R.drawable.calendar_widget_card : R.drawable.calendar_widget_seal);
+            color(views, R.id.widget_control_text, task.saving ? R.color.widget_muted : R.color.widget_seal_text);
+            if (!done) {
+                views.setOnClickPendingIntent(R.id.widget_control, WidgetWriteReceiver.button(context,
+                    WidgetWriteState.Kind.TODAY, widgetId, position, task.reserve ? "reserve" : "", task.id, revision));
+            }
+            views.setContentDescription(R.id.widget_control, title + (task.saving ? "，保存中" : "，计次加一"));
         }
-
-        float rowWidth = tall ? width - 20 : (width - 27) * 2 / 3.05f;
-        float spare = rowWidth - 40 - textWidth(task.name, 12, true) - textWidth(count, 11, true)
-            - (done ? 0 : textWidth(cost, 11, true) + 3);
-        String reserve = context.getString(tall ? R.string.todo_widget_reserve_tall : R.string.todo_widget_reserve);
-        float reserveWidth = textWidth(reserve, 11, true) + 12;
-        boolean showReserve = task.reserve && !done && reserveWidth <= spare;
-        if (showReserve) spare -= reserveWidth;
-        boolean stageBadge = tall && !done;
-        visible(views, R.id.todo_stage, (!task.reserve || tall) && textWidth(stage, 11, false) + (stageBadge ? 12 : 4) <= spare);
-        views.setTextViewText(R.id.todo_stage, stage);
-        if (stageBadge) {
-            background(views, R.id.todo_stage, R.drawable.todo_widget_stage);
-            int inset = dp(4);
-            views.setViewPadding(R.id.todo_stage, inset, dp(1), inset, dp(1));
-        }
-        visible(views, R.id.todo_reserve, showReserve);
-        views.setTextViewText(R.id.todo_reserve, reserve);
         return views;
+    }
+
+    private void showDone(RemoteViews views) {
+        background(views, R.id.widget_control_text, R.drawable.todo_widget_done_badge);
+        color(views, R.id.widget_control_text, R.color.todo_done_text);
+        views.setTextViewText(R.id.widget_control_text, "✓");
     }
 
     private RemoteViews state(State state, boolean compact, float height) {
@@ -247,13 +289,6 @@ final class TodoWidgetViews {
         views.setViewPadding(R.id.widget_meta, inset, dp(2), inset, dp(2));
     }
 
-    private float textWidth(String text, int size, boolean bold) {
-        Paint paint = new Paint();
-        paint.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-        paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, context.getResources().getDisplayMetrics()));
-        return paint.measureText(text) / context.getResources().getDisplayMetrics().density;
-    }
-
     private int dp(int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
@@ -261,12 +296,6 @@ final class TodoWidgetViews {
     private void color(RemoteViews views, int id, int color) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) views.setColor(id, "setTextColor", color);
         else views.setTextColor(id, context.getColor(color));
-    }
-
-    private static CharSequence strikethrough(String name) {
-        SpannableString text = new SpannableString(name);
-        text.setSpan(new StrikethroughSpan(), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return text;
     }
 
     private static void background(RemoteViews views, int id, int drawable) {
