@@ -1153,13 +1153,16 @@
             </div>
             <template v-else>
               <AcquiredPeriodReport
-                :insights="periodInsights"
+                v-model:random-only="randomOnly"
+                :insights="periodReportInsights"
                 :dispatch-duration="periodDispatchDuration"
                 :gold-agent-ids="goldAgentIdsForStats"
                 :agent-rarity-by-id="agentRarityById"
                 :item-totals-available="!acquiredTotalsErrors.item"
-                :agent-totals-available="!acquiredTotalsErrors.agent"
+                :agent-totals-available="randomOnly ? !randomDropUnavailable : !acquiredTotalsErrors.agent"
                 :records-available="!acquiredRecordsError"
+                :random-drop-unavailable="randomDropUnavailable"
+                :agent-history-complete="agentHistoryComplete"
                 :favorite-loading="favoriteLoading || agentCatalogLoading"
                 :favorite-error="favoriteError || agentCatalogError"
               >
@@ -1638,6 +1641,7 @@ import { usePersistedTab } from "../../utils/persistedTab.js";
 import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
 import { xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from "../../api/request.js";
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef } from "vue";
+import { useRoute } from "vue-router";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import {
   Archive,
@@ -1723,6 +1727,7 @@ import {
   mapsHaveSameCounts,
   summarizeDispatchDuration,
 } from "../../data/inventory/acquiredStats.js";
+import { BASE_INTEL_CHANNEL, SHOUCHUN_DISPATCH_CHANNEL } from "../../data/inventory/rewardChannels.js";
 import {
   agentMatchesGame,
   buildAgentGroups,
@@ -1759,11 +1764,14 @@ import {
   nextBusinessDayStartIso,
 } from "../../utils/businessDay.js";
 
+const initialQuery = useRoute()?.query;
+const openRecentHarvest = initialQuery?.tab === "acquired" && initialQuery.book === "base" && initialQuery.range === "7d";
 const activeTab = usePersistedTab(
   "inventory-tabs",
   "manifest",
   ["manifest", "acquired", "records"],
 );
+if (openRecentHarvest) activeTab.value = "acquired";
 const manifestPanel = ref(null);
 let manifestResizeObserver;
 const entityType = ref("item");
@@ -1859,11 +1867,11 @@ const currentEntries = computed(() => currentStockEntries.value.map(entry => ({
 })));
 const acquiredEntries = ref([]);
 const acquiredEntityType = ref("all");
-const rangeFrom = ref(addCalendarDays(businessDate(new Date()), -29));
-const rangeTo = ref(businessDate(new Date()));
-const rangePreset = ref("30d");
+const rangeTo = ref(businessDate());
+const rangeFrom = ref(addCalendarDays(rangeTo.value, openRecentHarvest ? -6 : -29));
+const rangePreset = ref(openRecentHarvest ? "7d" : "30d");
 const acquiredView = ref("overview");
-const reportBook = ref("resources");
+const reportBook = ref(openRecentHarvest ? "base" : "resources");
 const resourceReportRange = ref({ from: rangeFrom.value, to: rangeTo.value });
 const acquiredSearch = ref("");
 const acquiredSource = ref("all");
@@ -1878,6 +1886,11 @@ const acquiredRecordsError = ref("");
 const acquiredRecordsTruncated = ref(false);
 const acquiredAgentHistoryError = ref("");
 const acquiredAgentHistoryTruncated = ref(false);
+const randomOnly = ref(false);
+const randomDropUnavailable = computed(() => acquiredRecordsError.value
+  ? "奖励流水未能加载，暂时无法只看随机掉落。"
+  : acquiredRecordsTruncated.value ? "奖励流水不完整，暂时无法只看随机掉落。" : "");
+const agentHistoryComplete = computed(() => !acquiredAgentHistoryError.value && !acquiredAgentHistoryTruncated.value);
 const acquiredRecordProgress = ref({ pages: 0, records: 0 });
 const acquiredTotalsObject = ref({});
 const acquiredTotalsByType = ref({ item: {}, agent: {} });
@@ -2931,11 +2944,24 @@ const periodInsights = computed(function () {
     itemRecords: acquiredItemRecords.value,
     agentRecords: acquiredAgentRecords.value,
     agentHistoryRecords: acquiredAgentHistoryRecords.value,
-    agentHistoryComplete:
-      !acquiredAgentHistoryError.value && !acquiredAgentHistoryTruncated.value,
+    agentHistoryComplete: agentHistoryComplete.value,
     favoriteAgents: favoriteAgentsForStats.value,
     rangeEnd: rangeTo.value,
   });
+});
+const periodReportInsights = computed(() => {
+  if (!randomOnly.value) return periodInsights.value;
+  const randomDrop = record => record.acquisition_channel === SHOUCHUN_DISPATCH_CHANNEL ||
+    record.acquisition_channel === BASE_INTEL_CHANNEL;
+  const available = !randomDropUnavailable.value;
+  const { agents } = buildRewardInsights({
+    agentRecords: available ? acquiredAgentRecords.value.filter(randomDrop) : [],
+    agentHistoryRecords: available ? acquiredAgentHistoryRecords.value.filter(randomDrop) : [],
+    agentHistoryComplete: available && agentHistoryComplete.value,
+    favoriteAgents: favoriteAgentsForStats.value,
+    rangeEnd: rangeTo.value,
+  });
+  return { ...periodInsights.value, agents };
 });
 const periodHasData = computed(function () {
   const totals = Object.values(acquiredTotalsByType.value.item || {}).concat(
