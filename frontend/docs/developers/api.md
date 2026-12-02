@@ -41,6 +41,7 @@
 | `operator:export` | 兼容密探 V2 导出 |
 | `operator:scan:write` | 密探 V3/V4/V5 受限扫描预览与提交 |
 | `operator:daily-tasks:write` | 每日历练读取与完成勾选 |
+| `operator:training-run:write` | 读取储备刷取计划、领取批次和提交实际完成次数 |
 | `star:sync:write` | 完整星石结构化同步，不上传截图 |
 | `calendar:read` | 绑定账号游戏的活动与订阅读取 |
 

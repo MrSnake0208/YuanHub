@@ -47,8 +47,8 @@
           </template>
         </div>
 
-        <fieldset :disabled="saving || workspace.read_only">
-          <template v-if="activePlan">
+        <template v-if="activePlan">
+          <fieldset :disabled="saving || workspace.read_only">
             <div v-if="managementOpen" :id="prefix + '-management'" class="reserve-management">
               <div class="reserve-toolbar">
                 <label :for="nameId(activePlan)">方案名称</label>
@@ -60,9 +60,11 @@
               <p>删除「{{ activePlan.name }}」及其全部培养目标？保存后从云端移除。</p>
               <div class="reserve-actions"><button type="button" @click="removePlan">确认删除方案</button><button type="button" @click="cancelDelete">保留方案</button></div>
             </div>
+          </fieldset>
             <p class="reserve-hint reserve-plan-note">各方案独立试算，不预留库存，不代表可同时完成；保存方案会同步全部方案。</p>
             <div class="reserve-body">
               <section class="reserve-targets" :aria-labelledby="prefix + '-targets'">
+                <fieldset :disabled="saving || workspace.read_only">
                 <header class="reserve-section-heading"><h4 :id="prefix + '-targets'"><Sparkles :size="20" aria-hidden="true" />培养目标</h4><span>共 {{ activePlan.demands.length }} 个目标</span></header>
                 <p class="reserve-hint reserve-section-description">添加未来要培养的密探，设置目标等级与修为，自动计算所需材料。</p>
                 <p v-if="!activePlan.demands.length" class="reserve-empty">还没有培养目标。</p>
@@ -95,10 +97,13 @@
                 </article>
                 <button :id="prefix + '-add-target'" type="button" class="reserve-add-target" :disabled="activePlan.demands.length >= 50" @click="addDemand"><Plus :size="16" aria-hidden="true" />添加培养目标</button>
                 <p v-if="activePlan.demands.length >= 50" class="reserve-hint">每个方案最多 50 个培养目标，可移除不需要的目标。</p>
+                </fieldset>
               </section>
               <section class="reserve-totals" :aria-labelledby="prefix + '-totals'">
                 <header class="reserve-section-heading"><h4 :id="prefix + '-totals'"><Layers :size="20" aria-hidden="true" />刷取规划</h4></header>
                 <p class="reserve-hint">缺口按全部库存计算，未扣除养成清单占用。</p>
+                <OperatorTrainingRunControls :account-id="accountId" :active="active" :plan="activePlan" :revision="workspace.revision"
+                  :groups="trainingPlan?.groups" :unavailable="trainingRunUnavailable" @reserve-changed="conflict = true" />
                 <template v-if="calculation">
                   <ul v-if="calculation.unsupportedReasons.length" class="reserve-calculation-notes" aria-live="polite"><li v-for="(item, index) in calculation.unsupportedReasons" :key="index">{{ unsupportedMessage(item) }}</li></ul>
                   <template v-if="trainingPlan">
@@ -198,8 +203,8 @@
                 <p v-else class="reserve-empty">添加培养目标后，在这里查看材料需求与库存缺口。</p>
               </section>
             </div>
-          </template>
-        </fieldset>
+        </template>
+        <OperatorTrainingRunControls v-else :account-id="accountId" :active="active" />
 
         <div v-if="calculation" class="reserve-save reserve-bottom-save">
           <button type="submit" class="reserve-primary" :disabled="saving || conflict || workspace.read_only"><Save :size="16" aria-hidden="true" />{{ saving ? '正在保存…' : '保存方案' }}</button>
@@ -216,6 +221,7 @@ import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { ChevronDown, Layers, Pencil, Plus, Save, Sparkles, Trash2 } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import PlannerSelect from './PlannerSelect.vue'
+import OperatorTrainingRunControls from './OperatorTrainingRunControls.vue'
 import { getOperatorReserveWorkspace, putOperatorReserveWorkspace } from '../../api/operator.js'
 import { reservePlanRequirements, reserveTrainingPlan, validateReserveDemand } from '../../data/operatorReservePlans.js'
 import { PLANNER_RULES } from '../../data/cultivationPlanner.js'
@@ -228,7 +234,7 @@ const { isPhone } = useViewportTier()
 const planPickerRow = ref(null)
 
 const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, required: true }, stock: { type: Object, default: null }, trainingLevels: { type: Object, default: null },
-  dailyLimit: { type: Number, default: TRAINING_DAILY_LIMIT } })
+  active: Boolean, stockReady: Boolean, levelsReady: Boolean, dailyLimit: { type: Number, default: TRAINING_DAILY_LIMIT } })
 const emit = defineEmits(['plan-count', 'open-planner'])
 const prefix = 'reserve-' + useId()
 const workspace = ref(null), loaded = ref(false), loading = ref(false), saving = ref(false)
@@ -246,6 +252,14 @@ const calculation = computed(() => activePlan.value?.demands.length ? reservePla
 const format = value => Number(value).toLocaleString('zh-CN')
 const materialName = id => ITEM_CATALOG.find(item => item.id === id)?.name || id
 const trainingPlan = computed(() => reserveTrainingPlan(calculation.value?.shortage, props.trainingLevels ?? undefined, props.dailyLimit))
+const trainingRunUnavailable = computed(() => {
+  if (workspace.value?.read_only) return '旧游戏方案仅可查看。'
+  if (conflict.value) return '请先读回云端方案并确认版本。'
+  if (saving.value || dirty.value) return '请先保存储备方案。'
+  if (!props.stockReady) return '请等当前账号库存读取成功后再交给 MaaYuan。'
+  if (!props.levelsReady) return '请等历练层数读取成功后再交给 MaaYuan。'
+  return ''
+})
 const nameId = plan => `${prefix}-${plan.id}-name`
 const controlId = (demand, field) => `${prefix}-${demand.id}-${field.replaceAll('.', '-')}`
 const fieldError = id => errors.value.find(entry => entry.control === id)?.message || ''

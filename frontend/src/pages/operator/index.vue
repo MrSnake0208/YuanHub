@@ -6161,7 +6161,12 @@ function flattenInventoryCurrent(data) {
 }
 
 async function readReserveStock(account) {
-  return flattenInventoryCurrent(await getInventoryCurrent({ accountId: account, entityType: "item" }));
+  const rows = await getInventoryCurrent({ accountId: account, entityType: "item" }, { fresh: true });
+  if (!Array.isArray(rows) || rows.some(row =>
+    row?.account_id !== account || row.entity_type !== "item" || !row.entries || typeof row.entries !== "object" ||
+    Array.isArray(row.entries) || Object.values(row.entries).some(entry => !Number.isSafeInteger(entry?.count) || entry.count < 0)
+  )) throw new Error("当前账号的库存响应不完整，请重新读取");
+  return flattenInventoryCurrent(rows);
 }
 
 async function loadCardGrowthGoals() {

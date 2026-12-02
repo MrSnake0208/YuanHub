@@ -168,3 +168,7 @@ roster 继续使用 `version: 1`，旧字段含义不变；每个密探增补：
 - `star_slots: {main1, main2, main3, support1, support2, support3} | null`：固定六槽，值为当前佩戴名称或空槽 `null`，允许同名星石。没有该密探佩戴记录、背包与佩戴 generation 不一致、或实例无法解析时整个字段为 `null`；不得将其解释为空装备。
 
 这两个字段复用既有只读养成授权。攻击/生命仍遵守原有面板权限和 `calculated` 条件，不回退到扫描或手填数值。接入方需在导入前展示缺失字段，导入为一次快照复制，不回写 YuanHub。旧接入方可忽略新增字段；新版分享站读取旧响应时可使用原 `discs`，但不能从 `main_stars` / `assist_stars` 推测空槽位置。
+
+## 储备方案自动刷历练
+
+连接码须同时具备「按储备方案自动刷历练」`operator:training-run:write` 和「库存数据写入」`inventory:write`。刷取接口校验前者，奖励导入接口校验后者。通过 `GET /open-api/operator/training-run` 读取绑定账号计划，在 `POST /open-api/operator/training-run/batches` 领取 1–6 次同层历练，最后向 `PUT /open-api/operator/training-run/batches/{execution_id}/result` 上报实际次数。结果未知时上报 uncertain 并等待玩家在储备页面确认。奖励走已有库存导入，固定使用 `myshare:<execution_id>`。字段、错误处理及重试规则见[完整执行计划契约](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-training-run.md)。

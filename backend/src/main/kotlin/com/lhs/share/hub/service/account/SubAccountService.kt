@@ -34,6 +34,7 @@ import com.lhs.share.hub.repository.StarRecoveryPointRepository
 import com.lhs.share.hub.repository.StarStateCurrentRepository
 import com.lhs.share.hub.repository.StrongholdRecordRepository
 import com.lhs.share.hub.repository.SubAccountRepository
+import com.lhs.share.hub.repository.TrainingRunReceiptRepository
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.achievement.AchievementImportPreviews
 import com.lhs.share.hub.service.inventory.InventoryApiException
@@ -99,6 +100,7 @@ class SubAccountService(
     private val ledgerPlans: LedgerPlanRepository? = null,
     private val strongholdRecords: StrongholdRecordRepository? = null,
     private val redeemCodes: RedeemCodeRepository? = null,
+    private val trainingRunReceipts: TrainingRunReceiptRepository? = null,
 ) {
     fun create(userId: String, name: String, game: String? = null): SubAccountResponse {
         val normalizedGame = normalizeGame(game ?: DEFAULT_GAME)
@@ -267,6 +269,7 @@ class SubAccountService(
                 inventoryRevisionRepository?.deleteByUserIdAndAccountId(userId, accountId)
                 trainingWorkspaceRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
                 reserveWorkspaces?.deleteAllByUserIdAndAccountId(userId, accountId)
+                trainingRunReceipts?.deleteAllByUserIdAndAccountId(userId, accountId)
                 staminaScheduleRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
                 operatorDailyTasksRepository?.deleteAccount(userId, accountId)
                 operatorMilestoneRepository?.deleteAccount(userId, accountId)
