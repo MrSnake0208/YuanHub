@@ -8,4 +8,5 @@ data class TodayPreferencesResponse(
     val schemaVersion: Int = 1,
     val version: Long = 0,
     val updatedAt: Instant? = null,
+    val shownModules: List<String> = emptyList(),
 )
