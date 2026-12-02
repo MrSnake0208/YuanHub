@@ -13,17 +13,22 @@ export const TODAY_MODULES = Object.freeze([
   { id: 'activities', label: '游戏活动', description: '公开活动与招募日程' },
   ...(isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES) ? [{ id: 'redeem_codes', label: '兑换码', description: '查看可用兑换码并记录兑换状态' }] : []),
   { id: 'training', label: '我的养成计划', description: '今日历练与密探培养清单摘要' },
+  { id: 'recent_harvest', label: '近 7 天收获', description: '查看白金币价值、心纸总数和前三名', defaultOff: true },
   { id: 'private_items', label: '私人安排', description: '自己创建的日期事项' }
 ])
 const MODES = ['desktop', 'mobile']
+const optionalModules = new Set(TODAY_MODULES.filter(item => item.defaultOff).map(item => item.id))
+// 草稿只记录偏离默认的模块：默认开的是隐藏项，默认关的是开启项。
 const freshState = () => ({ snapshot: null, draft: [], baseline: [], baseVersion: 0, loading: false, saving: false, error: '', saveError: '', conflict: false, notice: '', checkedAt: 0 })
 const same = (left, right) => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())
 function decode(value, mode) {
+  const shown = value?.shown_modules === undefined ? [] : value.shown_modules
   if (value?.layout_mode !== mode || value.schema_version !== 1 || !Number.isSafeInteger(value.version) || value.version < 0 ||
-      !Array.isArray(value.hidden_modules) || value.hidden_modules.some(id => typeof id !== 'string') || new Set(value.hidden_modules).size !== value.hidden_modules.length) {
+      !Array.isArray(value.hidden_modules) || value.hidden_modules.some(id => typeof id !== 'string') || new Set(value.hidden_modules).size !== value.hidden_modules.length ||
+      !Array.isArray(shown) || shown.some(id => !optionalModules.has(id)) || new Set(shown).size !== shown.length) {
     throw new Error('首页设置响应格式不正确，请重试')
   }
-  return { ...value, hidden_modules: [...value.hidden_modules] }
+  return { ...value, hidden_modules: [...value.hidden_modules], shown_modules: [...shown] }
 }
 
 // 今日页面的唯一偏好控制器；游戏子账号不参与身份和请求键。
@@ -39,11 +44,15 @@ export function useTodayPreferences() {
   const anyDirty = computed(() => MODES.some(dirty))
   const anySaving = computed(() => MODES.some(mode => states[mode].saving))
   const current = (user, ticket) => alive && owner.value === user && epoch === ticket
-  const shown = id => !!active.value.snapshot && !active.value.snapshot.hidden_modules.includes(id)
+  const shown = id => {
+    const snapshot = active.value.snapshot
+    return !!snapshot && (optionalModules.has(id) ? snapshot.shown_modules.includes(id) : !snapshot.hidden_modules.includes(id))
+  }
+  const draftShown = (mode, id) => optionalModules.has(id) === states[mode].draft.includes(id)
 
   function adoptDraft(state, snapshot) {
-    state.draft = [...snapshot.hidden_modules]
-    state.baseline = [...snapshot.hidden_modules]
+    state.draft = [...snapshot.hidden_modules, ...snapshot.shown_modules]
+    state.baseline = [...state.draft]
     state.baseVersion = snapshot.version
     state.conflict = false; state.saveError = ''
   }
@@ -85,12 +94,18 @@ export function useTodayPreferences() {
   async function save(mode) {
     const state = states[mode], user = owner.value, ticket = epoch
     if (!user || !state.snapshot || state.loading || state.saving || state.conflict || state.error) return false
-    const hidden = [...state.draft], expected = state.baseVersion
+    const hidden = state.draft.filter(id => !optionalModules.has(id))
+    const shown = state.draft.filter(id => optionalModules.has(id))
+    const expected = state.baseVersion
+    const body = { schema_version: 1, expected_version: expected, hidden_modules: hidden }
+    if (!same(shown, state.baseline.filter(id => optionalModules.has(id)))) body.shown_modules = shown
     state.saving = true; state.saveError = ''; state.notice = ''
     try {
-      const snapshot = decode(await saveTodayPreferences(mode, { schema_version: 1, expected_version: expected, hidden_modules: hidden }, user), mode)
+      const snapshot = decode(await saveTodayPreferences(mode, body, user), mode)
       if (!current(user, ticket)) return false
-      if (snapshot.version !== expected + 1 || !same(snapshot.hidden_modules, hidden)) throw new Error('保存结果未确认，请读取最新设置后重试')
+      if (snapshot.version !== expected + 1 || !same(snapshot.hidden_modules, hidden) || !same(snapshot.shown_modules, shown)) {
+        throw new Error('保存结果未确认，请读取最新设置后重试')
+      }
       state.snapshot = snapshot; adoptDraft(state, snapshot); state.checkedAt = Date.now()
       state.notice = `已保存，将同步到同账号的${TODAY_LAYOUT_LABELS[mode]}`
       return true
@@ -113,7 +128,8 @@ export function useTodayPreferences() {
   }
   function setShown(mode, id, visible) {
     const state = states[mode]
-    state.draft = visible ? state.draft.filter(item => item !== id) : [...new Set([...state.draft, id])]
+    const overridesDefault = visible === optionalModules.has(id)
+    state.draft = overridesDefault ? [...new Set([...state.draft, id])] : state.draft.filter(item => item !== id)
     state.notice = ''
   }
   function reset(mode) { states[mode].draft = []; states[mode].notice = '' }
@@ -142,5 +158,5 @@ export function useTodayPreferences() {
     window.removeEventListener('pageshow', resume)
     window.removeEventListener('focus', resume)
   })
-  return { owner, states, layoutMode, active, shown, dirty, anyDirty, anySaving, load, save, setShown, reset, discardDrafts }
+  return { owner, states, layoutMode, active, shown, draftShown, dirty, anyDirty, anySaving, load, save, setShown, reset, discardDrafts }
 }

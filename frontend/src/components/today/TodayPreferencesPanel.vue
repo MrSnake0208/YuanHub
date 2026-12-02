@@ -20,7 +20,7 @@
           <label v-for="item in modules" :key="item.id" class="preferences-module">
             <component :is="icons[item.id]" :size="21" aria-hidden="true" />
             <span><strong>{{ item.label }}</strong><small>{{ item.description }}</small></span>
-            <input type="checkbox" role="switch" :aria-label="'显示' + item.label" :checked="!state.draft.includes(item.id)" @change="preferences.setShown(selected, item.id, $event.target.checked)" />
+            <input type="checkbox" role="switch" :aria-label="'显示' + item.label" :checked="preferences.draftShown(selected, item.id)" @change="preferences.setShown(selected, item.id, $event.target.checked)" />
           </label>
         </fieldset>
         <div v-if="state.saveError" class="preferences-error" role="alert">
@@ -43,7 +43,7 @@
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, inject, ref, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
-import { BellRing, CalendarDays, Gift, ListChecks, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
+import { BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, ListChecks, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
 import { TODAY_LAYOUT_LABELS, TODAY_MODULES } from '../../composables/useTodayPreferences.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
@@ -52,7 +52,7 @@ const props = defineProps({ open: Boolean, preferences: { type: Object, required
 const emit = defineEmits(['update:open'])
 const modules = TODAY_MODULES
 const modes = Object.entries(TODAY_LAYOUT_LABELS).map(([id, label]) => ({ id, label }))
-const icons = { daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, private_items: NotebookPen }
+const icons = { daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, recent_harvest: ChartNoAxesColumnIncreasing, private_items: NotebookPen }
 const panel = ref(null), selected = ref('desktop'), confirming = ref(false)
 let panelGeneration = 0
 const state = computed(() => props.preferences.states[selected.value])

@@ -13,4 +13,5 @@ data class TodayPreferences(
     val schemaVersion: Int = 1,
     val version: Long = 1,
     val updatedAt: Instant,
+    val shownModules: List<String> = emptyList(),
 )

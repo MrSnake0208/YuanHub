@@ -1,5 +1,5 @@
 <template>
-  <TodayLayout :show-overview="calendarEnabled || trainingEnabled || showRedeemCard" :hide-overview="showTodaySkeleton">
+  <TodayLayout :show-overview="calendarEnabled || trainingEnabled || showRedeemCard || showRecentHarvest" :hide-overview="showTodaySkeleton">
     <template #lobby>
       <TodayLobby :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''" :status="lobbyStatus" :game="calendarGame">
         <template #actions>
@@ -79,6 +79,10 @@
     <template #training>
       <TodayTrainingPlans :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
     </template>
+    <template #harvest>
+      <TodayRecentHarvest v-if="showRecentHarvest" :key="highlightContext" ref="recentHarvest"
+        :account-id="validAccountId" :user-id="preferenceOwner" />
+    </template>
     <template #notes>
       <TodayPrivateItems :read-enabled="moduleShown('private_items') || showHighlights" ref="privateSource" @highlight-state="privateState = $event" :visible="moduleShown('private_items')" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" hide-empty />
     </template>
@@ -121,6 +125,7 @@ import TodayActivitySummary from '../../components/today/TodayActivitySummary.vu
 import TodayRedeemCodes from '../../components/today/TodayRedeemCodes.vue'
 import TodaySubscriptionSummary from '../../components/today/TodaySubscriptionSummary.vue'
 import TodayPrivateItems from '../../components/today/TodayPrivateItems.vue'
+import TodayRecentHarvest from '../../components/today/TodayRecentHarvest.vue'
 import TodayTrainingPlans from '../../components/today/TodayTrainingPlans.vue'
 import TodayLobby from '../../components/today/TodayLobby.vue'
 import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '../../config/features.js'
@@ -210,6 +215,7 @@ const accountSwitchBusy = computed(() => recordBusy.value || dailyWorkspaceBusy.
 const subscriptionSource = ref(null), privateSource = ref(null), publicActivitySource = ref(null)
 const subscriptionState = ref(null), privateState = ref(null), publicActivityState = ref(null)
 const redeemSource = ref(null), redeemState = ref(null)
+const recentHarvest = ref(null)
 useAccountListUpdates(next => { accounts.value = next })
 const realSummary = ref({ ...EMPTY_SUMMARY })
 const accountLoading = ref(false)
@@ -255,6 +261,8 @@ const redeemEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES)
 const showRedeemCodes = computed(() => redeemEnabled.value && (!preferenceActive.value.snapshot || moduleShown('redeem_codes')))
 const showRedeemCard = computed(() => showRedeemCodes.value || (redeemEnabled.value && redeemAnchor.value && import.meta.env?.MODE === 'android'))
 const showHighlights = computed(() => !!validAccountId.value && moduleShown('highlights'))
+const showRecentHarvest = computed(() => !!validAccountId.value && !accountLoading.value && !accountLoadFailed.value &&
+  !showTodaySkeleton.value && moduleShown('recent_harvest'))
 const trainingEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.OPERATOR_GROWTH_TRACKING) && auth.isLoggedIn && !accountLoading.value && (moduleShown('training') || moduleShown('checklist')))
 const calendarGame = computed(function () {
   return auth.isLoggedIn && accounts.value.some(account => account.id === accountId.value)
@@ -539,7 +547,10 @@ function queueSummary(inventory, archive) {
   summaryTimer = setTimeout(() => {
     summaryTimer = undefined
     if (document.visibilityState === 'hidden' || recordBusy.value) return
-    if (inventoryDirty) void refreshInventory(true)
+    if (inventoryDirty) {
+      void refreshInventory(true)
+      if (showRecentHarvest.value) void recentHarvest.value?.reload()
+    }
     if (archiveDirty) void refreshArchive(true)
     inventoryDirty = archiveDirty = false
   }, 60)
