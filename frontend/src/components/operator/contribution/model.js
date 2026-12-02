@@ -234,6 +234,11 @@ export function targetLabel(id) {
   return TARGETS[id]?.label || id
 }
 
+export function coveredTargetLabels(receipt, operator) {
+  return receipt.suggested_ids.filter(id => id !== receipt.target_id && operator?.entry.target_ids.includes(id))
+    .map(id => targetLabel(id).replace(/面板$/, '')).join('、')
+}
+
 export function receiptTarget(receipt) {
   return receipt.adopted_ids[0] || receipt.repeated_ids[0] || receipt.target_id
 }
