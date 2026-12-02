@@ -21,6 +21,7 @@ enum class AdminPermission(val value: String) {
     OPERATOR_PANEL_USE("operator_panel:use"),
     OPERATOR_RELATIONSHIP_USE("operator_relationship:use"),
     OPERATOR_RESERVE_USE("operator_reserve:use"),
+    OPERATOR_TRAINING_RUN_USE("operator_training_run:use"),
     OPERATOR_CATALOG_WRITE("operator_catalog:write"),
     RECRUITMENT_CATALOG_WRITE("recruitment_catalog:write"),
     ACHIEVEMENT_CATALOG_WRITE("achievement_catalog:write"),
@@ -84,6 +85,7 @@ class AdminAuthorizationService(
             AdminPermission.OPERATOR_PANEL_USE,
             AdminPermission.OPERATOR_RELATIONSHIP_USE,
             AdminPermission.OPERATOR_RESERVE_USE,
+            AdminPermission.OPERATOR_TRAINING_RUN_USE,
             AdminPermission.BETA_MANAGE,
             AdminPermission.RECRUITMENT_ACCESS_MANAGE,
             -> AdminRole.PLATFORM_ADMIN in roles

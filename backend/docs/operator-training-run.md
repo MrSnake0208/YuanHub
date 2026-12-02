@@ -1,6 +1,6 @@
 # 培养储备自动刷历练
 
-玩家在 YuanHub 为一个游戏账号启用一份已保存的储备方案。MaaYuan 从该账号的当前执行计划领取一批历练，结束后上报实际完成次数。支持经验、风火、地水和阴阳历练。铜钱历练不参与计算或领取。
+自动刷历练仅向已激活的超级管理员和平台管理员预览（`operator_training_run:use`）。管理员在 YuanHub 为本人游戏账号启用一份已保存的储备方案。MaaYuan 从该账号的当前执行计划领取一批历练，结束后上报实际完成次数。支持经验、风火、地水和阴阳历练。铜钱历练不参与计算或领取。培养储备、方案保存和刷取估算继续面向有站点使用资格的普通用户。
 
 ## 数据格式
 
@@ -34,20 +34,22 @@
 
 ## 网页端
 
-路径前缀为 `/v1/operator/training-run`。所有请求携带普通登录凭据及查询参数 `account_id`，服务端校验账号归属。所有成功响应的 `data` 均为 `{account_id, run: RunDto|null}`。
+路径前缀为 `/v1/operator/training-run`。所有请求都须登录并具备内测访问资格及管理员预览权限，携带查询参数 `account_id`。服务端校验账号归属。所有成功响应的 `data` 均为 `{account_id, run: RunDto|null}`。
 
 | 方法 | 路径（相对前缀） | 请求体及结果 |
 |---|---|---|
 | GET | 根路径 | 读取当前计划，未创建时返回 null。 |
 | PUT | 根路径 | 恰好 `{reserve_plan_id, reserve_revision, entries:[{group_id,stage_level,runs}]}`。核对该账号储备工作区中存在方案且 revision 一致，然后新建或替换当前计划。 |
 | DELETE | 根路径 | 将当前计划标记为 cancelled，保留已完成次数。尚无计划时返回 null。 |
-| POST | `/batches/{execution_id}/resolve` | 恰好 `{actual_runs}`。玩家确认 claimed 或 uncertain 批次，实际次数为 0–batch.runs 的整数，计数后关闭批次。 |
+| POST | `/batches/{execution_id}/resolve` | 恰好 `{actual_runs}`。管理员确认 claimed 或 uncertain 批次，实际次数为 0–batch.runs 的整数，计数后关闭批次。 |
 
 PUT 的 entries 有 1–48 项，每个 `(group_id,stage_level)` 只出现一次，每项 runs 为 1–999 的整数。未知字段、缺字段、无效类型和越界值均返回 422。方案缺失或版本变化返回 409 `reserve_changed`。有未结批次时不能替换或取消，返回 409 `batch_in_progress`。
 
 ## MaaYuan OpenAPI
 
-路径前缀为 `/open-api/operator/training-run`。三个刷取接口均要求 `Authorization: Bearer <连接码>` 和权限 `operator:training-run:write`（code 20006，「按储备方案自动刷历练」）。MaaYuan 完成每批刷取后还要导入奖励，因此同一连接码须同时具备 `inventory:write`（「库存数据写入」），缺少该权限时库存导入返回 403。账号仅取 Token 绑定值。查询串中的 `account_id` 不参与处理。请求体须恰好包含所列字段，未知字段返回 422。
+路径前缀为 `/open-api/operator/training-run`。三个刷取接口均要求 `Authorization: Bearer <连接码>`，并校验连接码所有者仍有内测资格和管理员预览权限。只有管理员可以给连接码授予 `operator:training-run:write`（code 20006，「按储备方案自动刷历练」）。失去管理员权限后，旧连接码也不能继续调用刷取接口，其他权限不受影响。
+
+MaaYuan 完成每批刷取后还要导入奖励，因此同一连接码须同时具备 `inventory:write`（「库存数据写入」），缺少该权限时库存导入返回 403。账号仅取 Token 绑定值。查询串中的 `account_id` 不参与处理。请求体须恰好包含所列字段，未知字段返回 422。
 
 | 方法 | 路径（相对前缀） | 请求体与成功响应 data |
 |---|---|---|

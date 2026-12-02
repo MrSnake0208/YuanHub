@@ -109,7 +109,7 @@ class LoginSessionMongoTest {
         val cipher = OpenApiTokenCipher(java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 42 }))
         val row = OpenApiToken(id = "abc", userId = "u", accountId = "a", token = "old-code", scope = listOf(10001), remark = null)
         repository.insert(row)
-        val tokens = OpenApiTokenService(repository, mockk(), cipher, mockk(relaxed = true))
+        val tokens = OpenApiTokenService(repository, mockk(), cipher, mockk(relaxed = true), mockk())
         assertEquals("u", tokens.validateAuthorization("Bearer old-code", OpenApiPermission.INVENTORY_READ).userId)
         repository.save(row.copy(token = OpenApiTokenCipher.digest(row.token), encryptedSecret = cipher.encrypt(row.token, "abc", "u")))
         assertEquals("old-code", tokens.secret("u", "abc"))

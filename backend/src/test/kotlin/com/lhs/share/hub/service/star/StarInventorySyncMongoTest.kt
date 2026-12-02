@@ -465,7 +465,7 @@ class StarInventorySyncMongoTest {
                 remark = null,
             ),
         )
-        val tokens = OpenApiTokenService(tokenRepo, accountsRepo, mockk(), mockk<BetaService>(relaxed = true))
+        val tokens = OpenApiTokenService(tokenRepo, accountsRepo, mockk(), mockk<BetaService>(relaxed = true), mockk())
         val controller = OpenApiStarInventorySyncController(tokens, service())
         val factory = TomcatServletWebServerFactory(0).apply {
             address = InetAddress.getByName("127.0.0.1")

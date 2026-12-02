@@ -2,6 +2,8 @@ package com.lhs.share.openapi
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.config.security.AuthenticationHelper
+import com.lhs.share.config.security.RestrictedFeatureInterceptor
+import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.operator.OperatorTrainingRunController
 import com.lhs.share.hub.controller.operator.TrainingRunExceptionHandler
 import com.lhs.share.hub.repository.OpenApiTokenRepository
@@ -14,6 +16,8 @@ import com.lhs.share.hub.repository.entity.OpenApiToken
 import com.lhs.share.hub.repository.entity.OperatorReserveWorkspace
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.repository.entity.TrainingRunReceipt
+import com.lhs.share.hub.service.admin.AdminAuthorizationService
+import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.operator.OperatorReserveWorkspaceFixtures
 import com.lhs.share.hub.service.operator.OperatorTrainingRunService
 import com.lhs.share.testinfra.TestMongo
@@ -21,6 +25,7 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -61,11 +66,19 @@ class OperatorTrainingRunMongoTest {
     private val service = OperatorTrainingRunService(
         OperatorReserveWorkspaceFixtures.accounts(accounts, workspaces, transactions), workspaces, receipts, mapper, mongo, transactions,
     )
-    private val helper = mockk<AuthenticationHelper> { every { requireUserId() } returns "owner" }
+    private val authorization = mockk<AdminAuthorizationService> {
+        every { hasPermission(any(), AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns true
+    }
+    private val helper = mockk<AuthenticationHelper> {
+        every { obtainUserId() } returns "owner"
+        every { requireUserId() } returns "owner"
+    }
+    private val tokenService = OpenApiTokenService(tokens, accounts, mockk(), mockk(relaxed = true), authorization)
     private val mvc = MockMvcBuilders.standaloneSetup(
         OperatorTrainingRunController(service, helper),
-        OpenApiTrainingRunController(OpenApiTokenService(tokens, accounts, mockk(), mockk(relaxed = true)), service),
-    ).setControllerAdvice(TrainingRunExceptionHandler()).build()
+        OpenApiTrainingRunController(tokenService, service),
+    ).addInterceptors(RestrictedFeatureInterceptor(authorization, helper))
+        .setControllerAdvice(TrainingRunExceptionHandler()).build()
 
     private val web = "/v1/operator/training-run"
     private val api = "/open-api/operator/training-run"
@@ -104,6 +117,42 @@ class OperatorTrainingRunMongoTest {
         """{"run_id":"$run","execution_id":"$id","instance_id":"phone","group_id":"experience","stage_level":8,"runs":4}"""
 
     @Test
+    fun `only admins can grant and use the training preview while existing ordinary scopes stay usable`() {
+        val run = start()
+        val execution = UUID.randomUUID().toString()
+        val claim = claim(run, execution)
+        val result = """{"status":"completed","actual_runs":4}"""
+        val training = OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE
+        val daily = OpenApiPermission.OPERATOR_DAILY_TASKS_WRITE
+        val ordinaryId = checkNotNull(tokens.findByToken(OpenApiTokenCipher.digest("missing"))?.id)
+        val previewId = checkNotNull(tokens.findByToken(OpenApiTokenCipher.digest("own"))?.id)
+
+        every { authorization.hasPermission("owner", AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns false
+        call(get(web).param("account_id", "a"), expected = 403)
+        call(put(web).param("account_id", "a"), plan, expected = 403)
+        call(delete(web).param("account_id", "a"), expected = 403)
+        call(post("$web/batches/$execution/resolve").param("account_id", "a"), """{"actual_runs":0}""", expected = 403)
+        call(get(api), token = "own", expected = 403)
+        call(post("$api/batches"), claim, "own", 403)
+        call(put("$api/batches/$execution/result"), result, "own", 403)
+        assertEquals(403, assertThrows(ApiResultException::class.java) {
+            tokenService.generate("owner", "a", listOf(training.key), null)
+        }.statusCode)
+        assertEquals(403, assertThrows(ApiResultException::class.java) {
+            tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key))
+        }.statusCode)
+        assertEquals(listOf(training.key, daily.key), tokenService.updateScopes("owner", previewId, listOf(training.key, daily.key)).scopes)
+        assertEquals("a", tokenService.validateAuthorization("Bearer own", daily).accountId)
+        call(get(api), token = "own", expected = 403)
+
+        every { authorization.hasPermission("owner", AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns true
+        assertEquals(listOf(daily.key, training.key), tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key)).scopes)
+        assertEquals(run, call(get(api), token = "missing").path("run").path("run_id").asText())
+        call(post("$api/batches"), claim, "own")
+        call(put("$api/batches/$execution/result"), result, "own")
+    }
+
+    @Test
     fun `token is scoped to its bound account including guessed execution ids`() {
         val run = start()
         val id = UUID.randomUUID().toString()
@@ -119,6 +168,7 @@ class OperatorTrainingRunMongoTest {
         call(put(resultPath), result, "missing", 403)
         call(put(resultPath).param("account_id", "a"), result, "other", 409)
         assertEquals("completed", call(put(resultPath), result, "own").path("run").path("status").asText())
+        every { helper.obtainUserId() } returns "stranger"
         every { helper.requireUserId() } returns "stranger"
         call(get(web).param("account_id", "a"), expected = 404)
     }

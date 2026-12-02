@@ -102,7 +102,7 @@
               <section class="reserve-totals" :aria-labelledby="prefix + '-totals'">
                 <header class="reserve-section-heading"><h4 :id="prefix + '-totals'"><Layers :size="20" aria-hidden="true" />刷取规划</h4></header>
                 <p class="reserve-hint">缺口按全部库存计算，未扣除养成清单占用。</p>
-                <OperatorTrainingRunControls :account-id="accountId" :active="active" :plan="activePlan" :revision="workspace.revision"
+                <OperatorTrainingRunControls v-if="canPreviewTrainingRun" :account-id="accountId" :active="active" :plan="activePlan" :revision="workspace.revision"
                   :groups="trainingPlan?.groups" :unavailable="trainingRunUnavailable" @reserve-changed="conflict = true" />
                 <template v-if="calculation">
                   <ul v-if="calculation.unsupportedReasons.length" class="reserve-calculation-notes" aria-live="polite"><li v-for="(item, index) in calculation.unsupportedReasons" :key="index">{{ unsupportedMessage(item) }}</li></ul>
@@ -204,7 +204,7 @@
               </section>
             </div>
         </template>
-        <OperatorTrainingRunControls v-else :account-id="accountId" :active="active" />
+        <OperatorTrainingRunControls v-else-if="canPreviewTrainingRun" :account-id="accountId" :active="active" />
 
         <div v-if="calculation" class="reserve-save reserve-bottom-save">
           <button type="submit" class="reserve-primary" :disabled="saving || conflict || workspace.read_only"><Save :size="16" aria-hidden="true" />{{ saving ? '正在保存…' : '保存方案' }}</button>
@@ -226,11 +226,14 @@ import { getOperatorReserveWorkspace, putOperatorReserveWorkspace } from '../../
 import { reservePlanRequirements, reserveTrainingPlan, validateReserveDemand } from '../../data/operatorReservePlans.js'
 import { PLANNER_RULES } from '../../data/cultivationPlanner.js'
 import { TRAINING_DAILY_LIMIT } from '../../data/operatorTraining.js'
+import { auth } from '../../store/auth.js'
+import { ADMIN_PERMISSIONS, hasPermission } from '../../utils/authPermissions.js'
 import { getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 import { createUuid } from '../../utils/createUuid.js'
 import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
 
 const { isPhone } = useViewportTier()
+const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_TRAINING_RUN_USE))
 const planPickerRow = ref(null)
 
 const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, required: true }, stock: { type: Object, default: null }, trainingLevels: { type: Object, default: null },
