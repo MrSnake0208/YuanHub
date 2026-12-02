@@ -98,43 +98,58 @@ public class CalendarWidgetWorker extends Worker {
         CalendarWidgetStore.Session session;
         synchronized (CalendarWidgetStore.LOCK) {
             session = CalendarWidgetStore.session(prefs);
-            if (session == null || session.expiresAt <= System.currentTimeMillis()
-                || prefs.getInt("access_status", 0) == CalendarWidgetStore.UNAUTHORIZED) {
-                CalendarWidgetProvider.renderAll(context);
-                return Result.success();
-            }
         }
+        if (session != null) update(context, prefs, session);
+        CalendarWidgetProvider.renderAll(context);
+        return Result.success();
+    }
 
+    private void update(Context context, SharedPreferences prefs, CalendarWidgetStore.Session session) {
         JSONArray catalog = null;
         Map<String, String> resolvedAvatars = new HashMap<>();
         for (String game : CalendarWidgetProvider.games(context)) {
-            if (!canLoad(prefs, session)) break;
-            int status = CalendarWidgetStore.NETWORK_ERROR;
+            boolean renewed = false;
+            int status;
             JSONArray items = null;
-            try {
-                Uri uri = Uri.parse(session.apiBase + "/v1/activity-calendar").buildUpon()
-                    .appendQueryParameter("game", game)
-                    .appendQueryParameter("category", "ACTIVITY,RECRUITMENT")
-                    .appendQueryParameter("from", LocalDate.now(SERVER_ZONE).toString())
-                    .build();
-                HttpsURLConnection connection = (HttpsURLConnection) URI.create(uri.toString()).toURL().openConnection();
-                activeConnection = connection;
-                try {
-                    connection.setInstanceFollowRedirects(false);
-                    connection.setUseCaches(false);
-                    connection.setConnectTimeout(10_000);
-                    connection.setReadTimeout(10_000);
-                    connection.setRequestProperty("Accept", "application/json");
-                    connection.setRequestProperty("Authorization", "Bearer " + session.accessToken);
-                    if (!canLoad(prefs, session)) break;
-                    status = connection.getResponseCode();
-                    if (status == 200) items = calendarItems(readBody(connection), game);
-                } finally {
-                    activeConnection = null;
-                    connection.disconnect();
+            while (true) {
+                if (isStopped()) return;
+                status = CalendarWidgetStore.UNAUTHORIZED;
+                if (session.accessExpiresAt > System.currentTimeMillis()) {
+                    Uri uri = Uri.parse(session.apiBase + "/v1/activity-calendar").buildUpon()
+                        .appendQueryParameter("game", game)
+                        .appendQueryParameter("category", "ACTIVITY,RECRUITMENT")
+                        .appendQueryParameter("from", LocalDate.now(SERVER_ZONE).toString())
+                        .build();
+                    try {
+                        HttpsURLConnection connection = (HttpsURLConnection) URI.create(uri.toString()).toURL().openConnection();
+                        activeConnection = connection;
+                        try {
+                            connection.setInstanceFollowRedirects(false);
+                            connection.setUseCaches(false);
+                            connection.setConnectTimeout(10_000);
+                            connection.setReadTimeout(10_000);
+                            connection.setRequestProperty("Accept", "application/json");
+                            connection.setRequestProperty("Authorization", "Bearer " + session.accessToken);
+                            if (!canLoad(prefs, session)) return;
+                            status = connection.getResponseCode();
+                            if (status == 200) {
+                                JSONObject response = new JSONObject(readBody(connection));
+                                status = response.getInt("status_code");
+                                if (status == 200) items = calendarItems(response, game);
+                            }
+                        } finally {
+                            activeConnection = null;
+                            connection.disconnect();
+                        }
+                    } catch (IOException | JSONException | DateTimeException | IllegalArgumentException | ArithmeticException e) {
+                        status = CalendarWidgetStore.NETWORK_ERROR;
+                    }
                 }
-            } catch (IOException | JSONException | DateTimeException | IllegalArgumentException | ArithmeticException e) {
-                status = CalendarWidgetStore.NETWORK_ERROR;
+                if (status != CalendarWidgetStore.UNAUTHORIZED) break;
+                if (renewed || isStopped()) return;
+                session = WidgetSessionRefresh.refresh(context, session).join().session;
+                if (session == null) return;
+                renewed = true;
             }
             if (items != null && canLoad(prefs, session)) {
                 try {
@@ -157,15 +172,12 @@ public class CalendarWidgetWorker extends Worker {
                 if (isStopped() || !session.revision.equals(prefs.getString("revision", ""))) break;
                 CalendarWidgetStore.saveResult(prefs, game, status, items);
             }
-            if (status == CalendarWidgetStore.UNAUTHORIZED || status == CalendarWidgetStore.FORBIDDEN) break;
+            if (status == CalendarWidgetStore.FORBIDDEN) break;
         }
-        CalendarWidgetProvider.renderAll(context);
-        return Result.success();
     }
 
     private boolean canLoad(SharedPreferences prefs, CalendarWidgetStore.Session session) {
-        return !isStopped() && session.expiresAt > System.currentTimeMillis()
-            && session.revision.equals(prefs.getString("revision", ""));
+        return !isStopped() && session.revision.equals(prefs.getString("revision", ""));
     }
 
     private JSONArray loadCatalog(String apiBase) {
@@ -256,9 +268,7 @@ public class CalendarWidgetWorker extends Worker {
         }
     }
 
-    private static JSONArray calendarItems(String body, String game) throws JSONException {
-        JSONObject response = new JSONObject(body);
-        if (response.getInt("status_code") != 200) throw new JSONException("Calendar request failed");
+    private static JSONArray calendarItems(JSONObject response, String game) throws JSONException {
         JSONArray raw = response.getJSONObject("data").getJSONArray("items");
         JSONArray items = new JSONArray();
         long now = System.currentTimeMillis();

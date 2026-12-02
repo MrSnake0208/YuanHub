@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_action_banner"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="28dp"
+    android:layout_marginTop="4dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp"
+    android:visibility="gone">
+
+    <ImageView
+        android:id="@+id/widget_banner_lock"
+        android:layout_width="13dp"
+        android:layout_height="13dp"
+        android:layout_marginEnd="4dp"
+        android:src="@drawable/calendar_widget_icon_lock"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/widget_banner_text"
+        android:maxLines="3"
+        android:layout_width="0dp"
+        android:layout_weight="1" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/widget_banner_cta"
+        android:layout_marginStart="4dp"
+        android:textColor="@color/widget_urgent"
+        android:text="去登录 ›"
+        android:visibility="gone" />
+</LinearLayout>

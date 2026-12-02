@@ -62,6 +62,7 @@ import TodayHighlights from './TodayHighlights.vue'
 import { aggregateTodayHighlights } from '../../data/todayHighlights.js'
 import { subscriptionCompleted } from '@/data/activityCalendarSubscriptions.js'
 import { auth } from '@/store/auth.js'
+import { refreshAndroidActivityTodoWidget } from '@/platform/androidWidgetBridge.js'
 import { calendarSubscriptionSummary, getCalendarSubscription, listCalendarSubscriptions, saveCalendarProgress } from '@/api/activityCalendarSubscriptions.js'
 import { addCalendarDays, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, nextCalendarBoundary, SERVER_TIME_ZONE, serverToday } from '@/data/activityCalendar.js'
 const props = defineProps({ readEnabled: { type: Boolean, default: true }, accountId: { type: String, default: '' }, game: { type: String, default: '' }, remindersTarget: { type: String, default: '' }, hideEmpty: Boolean, showChecklist: { type: Boolean, default: true }, showReminders: { type: Boolean, default: true } })
@@ -205,6 +206,7 @@ async function toggle(task, event) {
         subscriptionCompleted(result) !== subscriptionCompleted(task.record) || result.completed !== subscriptionCompleted(result) ||
         snapshot(result.checklist) !== snapshot(checklist)) throw new Error('保存结果需要确认')
     records.value = records.value.map(record => record.event_id === id ? result : record)
+    refreshAndroidActivityTodoWidget()
 
     const focused = document.activeElement
     await nextTick()

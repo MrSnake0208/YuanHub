@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:minHeight="69dp"
+    android:gravity="center"
+    android:padding="9dp"
+    android:background="@drawable/activity_todo_empty_card">
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/activity_todo_message"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textSize="14sp" />
+
+    <TextView
+        style="@style/WidgetText"
+        android:id="@+id/activity_todo_hint"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textColor="@color/widget_muted" />
+
+    <TextView
+        style="@style/WidgetSeal"
+        android:id="@+id/activity_todo_cta"
+        android:layout_marginTop="6dp"
+        android:minHeight="25dp"
+        android:textSize="12sp" />
+</LinearLayout>

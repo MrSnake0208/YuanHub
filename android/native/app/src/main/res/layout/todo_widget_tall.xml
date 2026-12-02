@@ -10,7 +10,10 @@
 
     <include layout="@layout/todo_widget_preview_header" />
 
+    <include layout="@layout/widget_action_banner" />
+
     <LinearLayout
+        android:id="@+id/todo_summary_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -57,14 +60,7 @@
             android:layout_width="match_parent"
             android:layout_height="6dp" />
 
-        <ProgressBar
-            style="?android:attr/progressBarStyleHorizontal"
-            android:id="@+id/todo_progress"
-            android:layout_width="match_parent"
-            android:layout_height="5dp"
-            android:minHeight="5dp"
-            android:maxHeight="5dp"
-            android:progressDrawable="@drawable/calendar_widget_progress" />
+        <include layout="@layout/todo_widget_progress" />
     </LinearLayout>
 
     <LinearLayout

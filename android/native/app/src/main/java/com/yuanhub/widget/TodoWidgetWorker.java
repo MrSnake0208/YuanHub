@@ -15,13 +15,11 @@ import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import java.io.IOException;
-import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -31,14 +29,14 @@ public final class TodoWidgetWorker extends Worker {
     static final String ACCOUNT = "todo_account_id";
     static final String CACHE = "todo_cache";
     static final String STATUS = "todo_status";
-    private static final String CONTEXT = "todo_context";
+    static final String CONTEXT = "todo_context";
     private static final String CACHED_PLAN = "todo_cached_plan";
     private static final String PERIODIC = "todo-widget-periodic";
     private static final String REFRESH = "todo-widget-refresh";
     private static final String TICK = "periodic_tick";
-    private static final Constraints ONLINE = new Constraints.Builder()
+    static final Constraints ONLINE = new Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED).build();
-    private volatile HttpsURLConnection connection;
+    private final WidgetHttp http = new WidgetHttp(this);
 
     public TodoWidgetWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -48,12 +46,13 @@ public final class TodoWidgetWorker extends Worker {
         return Instant.ofEpochMilli(now).atZone(BEIJING).minusHours(5).toLocalDate();
     }
 
-    static boolean setAccount(SharedPreferences prefs, String account, boolean renewed) {
-        if (!account.equals(prefs.getString(ACCOUNT, ""))) {
-            return prefs.edit().putString(ACCOUNT, account).putString(CONTEXT, UUID.randomUUID().toString())
-                .remove(CACHE).remove(CACHED_PLAN).remove(STATUS).commit();
+    static void setAccount(SharedPreferences prefs, SharedPreferences.Editor editor, String account, boolean replace, boolean renewed) {
+        if (replace || !account.equals(prefs.getString(ACCOUNT, "")) || !prefs.contains(CONTEXT)) {
+            editor.putString(ACCOUNT, account).putString(CONTEXT, UUID.randomUUID().toString()).remove(CACHED_PLAN);
+            WidgetWriteState.clearAccount(editor);
+        } else if (renewed && prefs.getInt(STATUS, 0) == 401) {
+            editor.remove(STATUS);
         }
-        return !renewed || prefs.getInt(STATUS, 0) != 401 || prefs.edit().remove(STATUS).commit();
     }
 
     static void schedule(Context context) {
@@ -86,8 +85,7 @@ public final class TodoWidgetWorker extends Worker {
 
     @Override
     public void onStopped() {
-        HttpsURLConnection active = connection;
-        if (active != null) active.disconnect();
+        http.disconnect();
     }
 
     @NonNull
@@ -96,38 +94,42 @@ public final class TodoWidgetWorker extends Worker {
         Context context = getApplicationContext();
         if (getInputData().getBoolean(TICK, false)) {
             enqueue(context, ExistingWorkPolicy.KEEP);
-            return Result.success();
-        }
-
-        SharedPreferences prefs = CalendarWidgetStore.data(context);
-        CalendarWidgetStore.Session session;
-        String account;
-        String revision;
-        synchronized (CalendarWidgetStore.LOCK) {
-            session = CalendarWidgetStore.session(prefs);
-            account = prefs.getString(ACCOUNT, "");
-            revision = prefs.getString(CONTEXT, "");
-        }
-        long now = System.currentTimeMillis();
-        if (!TodoWidgetProvider.hasLiveWidgets(context) || session == null || session.expiresAt <= now
-            || account.isEmpty() || prefs.getInt(STATUS, 0) == 401) {
+        } else if (TodoWidgetProvider.hasLiveWidgets(context)) {
+            WidgetWriteWorker.recoverUnscheduled(context, WidgetWriteState.Kind.TODAY);
+            refresh(context, http, null, "", this);
             TodoWidgetProvider.renderAll(context);
-            return Result.success();
         }
+        return Result.success();
+    }
 
+    static void refresh(Context context, WidgetHttp http, WidgetWriteState.Scope expectedScope, String banner, Worker worker) {
+        SharedPreferences prefs = CalendarWidgetStore.data(context);
+        WidgetWriteState.Kind kind = WidgetWriteState.Kind.TODAY;
+        WidgetWriteState.Scope scope;
+        String fence;
+        String cachedPlan;
+        synchronized (CalendarWidgetStore.LOCK) {
+            scope = expectedScope == null ? WidgetWriteState.Scope.read(prefs) : expectedScope;
+            if (scope == null || scope.session(prefs) == null) return;
+            fence = WidgetWriteState.beginRead(prefs, kind);
+            cachedPlan = WidgetWriteState.json(prefs, CACHE).optString("plan_id", prefs.getString(CACHED_PLAN, ""));
+        }
+        if (fence == null) return;
+
+        long now = System.currentTimeMillis();
         LocalDate date = businessDay(now);
         JSONObject snapshot = null;
         String plan = null;
         int status = 200;
         try {
-            Uri workspaceUri = Uri.parse(session.apiBase + "/v1/operator/training-workspace").buildUpon()
-                .appendQueryParameter("account_id", account).build();
-            JSONObject workspace = get(workspaceUri, session);
-            if (!account.equals(workspace.getString("account_id"))) throw new JSONException("Wrong account");
+            Uri workspaceUri = Uri.parse(scope.base + "/v1/operator/training-workspace").buildUpon()
+                .appendQueryParameter("account_id", scope.account).build();
+            JSONObject workspace = http.request(scope, workspaceUri, null, false);
+            if (!scope.account.equals(workspace.getString("account_id"))) throw new JSONException("Wrong account");
 
             plan = workspace.isNull("active_plan_id") ? "" : workspace.getString("active_plan_id");
             snapshot = new JSONObject().put("date", date.toString()).put("updated", now);
-            if (!plan.isEmpty() && current(prefs, session, revision)) {
+            if (!plan.isEmpty()) {
                 JSONArray plans = workspace.getJSONArray("plans");
                 String name = null;
                 for (int i = 0; i < plans.length(); i++) {
@@ -139,72 +141,36 @@ public final class TodoWidgetWorker extends Worker {
                 }
                 if (name == null) throw new JSONException("Missing active plan");
 
-                Uri tasksUri = Uri.parse(session.apiBase + "/v1/operator/training-plans").buildUpon()
-                    .appendPath(plan).appendPath("daily-tasks").appendQueryParameter("account_id", account)
-                    .appendQueryParameter("date", date.toString()).build();
-                JSONObject daily = get(tasksUri, session);
-                if (!account.equals(daily.getString("account_id")) || !plan.equals(daily.getString("plan_id"))
-                    || !date.toString().equals(daily.getString("date"))) throw new JSONException("Wrong daily task scope");
-                snapshot.put("plan", name).put("tasks", daily.getJSONArray("tasks"))
-                    .put("reserve_tasks", daily.getJSONArray("reserve_tasks"));
-                TodoWidgetData.read(snapshot);
+                Uri tasksUri = tasksUri(scope, plan, date, null);
+                JSONObject daily = http.request(scope, tasksUri, null, false);
+                adoptDaily(snapshot.put("plan", name).put("plan_id", plan), daily, scope.account);
+                JSONArray order = new JSONArray();
+                for (TodoWidgetData.Task task : TodoWidgetData.read(snapshot).tasks) order.put(task.key());
+                snapshot.put("order", order);
             }
-        } catch (HttpError e) {
+        } catch (WidgetHttp.Error e) {
             status = e.status;
         } catch (IOException | JSONException | IllegalArgumentException e) {
             status = -1;
         }
 
-        synchronized (CalendarWidgetStore.LOCK) {
-            long finished = System.currentTimeMillis();
-            if (current(prefs, session, revision) && date.equals(businessDay(finished))) {
-                SharedPreferences.Editor editor = prefs.edit().putInt(STATUS, status);
-                if (status == 200 && snapshot != null) {
-                    editor.putString(CACHE, snapshot.toString()).putString(CACHED_PLAN, plan);
-                } else if (status == 401 || status == 403 || status == 404
-                    || plan != null && !plan.equals(prefs.getString(CACHED_PLAN, ""))) {
-                    editor.remove(CACHE).remove(CACHED_PLAN);
-                }
-                editor.apply();
-            }
-        }
-        TodoWidgetProvider.renderAll(context);
-        return Result.success();
-    }
-
-    private boolean current(SharedPreferences prefs, CalendarWidgetStore.Session session, String revision) {
-        return !isStopped() && session.revision.equals(prefs.getString("revision", ""))
-            && revision.equals(prefs.getString(CONTEXT, ""));
-    }
-
-    private JSONObject get(Uri uri, CalendarWidgetStore.Session session) throws IOException, JSONException {
-        HttpsURLConnection active = (HttpsURLConnection) URI.create(uri.toString()).toURL().openConnection();
-        connection = active;
-        try {
-            if (isStopped() || session.expiresAt <= System.currentTimeMillis()) throw new HttpError(401);
-            active.setInstanceFollowRedirects(false);
-            active.setUseCaches(false);
-            active.setConnectTimeout(10_000);
-            active.setReadTimeout(10_000);
-            active.setRequestProperty("Accept", "application/json");
-            active.setRequestProperty("Authorization", "Bearer " + session.accessToken);
-            int status = active.getResponseCode();
-            if (status != 200) throw new HttpError(status);
-            JSONObject response = new JSONObject(CalendarWidgetWorker.readBody(active));
-            status = response.getInt("status_code");
-            if (status != 200) throw new HttpError(status);
-            return response.getJSONObject("data");
-        } finally {
-            connection = null;
-            active.disconnect();
+        if (!worker.isStopped() && date.equals(businessDay(System.currentTimeMillis()))) {
+            WidgetWriteState.saveRead(prefs, scope, kind, fence, snapshot, status, banner,
+                status == 403 || status == 404 || status != 200 && plan != null && !plan.equals(cachedPlan));
         }
     }
 
-    private static final class HttpError extends IOException {
-        final int status;
+    static Uri tasksUri(WidgetWriteState.Scope scope, String plan, LocalDate date, String entry) {
+        Uri.Builder uri = Uri.parse(scope.base + "/v1/operator/training-plans").buildUpon()
+            .appendPath(plan).appendPath("daily-tasks");
+        if (entry != null) uri.appendPath(entry);
+        return uri.appendQueryParameter("account_id", scope.account).appendQueryParameter("date", date.toString()).build();
+    }
 
-        HttpError(int status) {
-            this.status = status;
-        }
+    static void adoptDaily(JSONObject snapshot, JSONObject daily, String account) throws JSONException {
+        if (!account.equals(daily.getString("account_id")) || !snapshot.getString("plan_id").equals(daily.getString("plan_id"))
+            || !snapshot.getString("date").equals(daily.getString("date"))) throw new JSONException("Wrong daily task scope");
+        snapshot.put("version", daily.getLong("version")).put("tasks", daily.getJSONArray("tasks"))
+            .put("reserve_tasks", daily.getJSONArray("reserve_tasks"));
     }
 }

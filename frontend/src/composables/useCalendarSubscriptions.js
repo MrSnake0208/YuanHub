@@ -5,6 +5,7 @@ import { auth } from '../store/auth.js'
 import { activeAccount } from '../store/activeAccount.js'
 import { listAccounts } from '../api/accounts.js'
 import { listCalendarSubscriptions, getCalendarSubscription, setCalendarSubscription, saveCalendarProgress, setCalendarCompletion } from '../api/activityCalendarSubscriptions.js'
+import { refreshAndroidActivityTodoWidget } from '../platform/androidWidgetBridge.js'
 import { CALENDAR_SUBSCRIPTIONS, subscriptionCompleted } from '../data/activityCalendarSubscriptions.js'
 import { useUnsavedChanges } from '../utils/useUnsavedChanges.js'
 
@@ -129,6 +130,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     const result = await setCalendarSubscription(id, { account_id: owner, expected_version: previous?.version ?? null, subscribed }, user, updateSource)
     if (!current(context)) return null
     apply(result)
+    refreshAndroidActivityTodoWidget()
     return result
   }
   async function progress(id, version, draft) {
@@ -138,6 +140,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     if (!current(context)) return null
     if (result?.event_id !== id || !Number.isInteger(result.version) || result.version <= version || result.completed !== subscriptionCompleted(result)) throw new Error('保存结果需要确认，请读取最新状态。')
     apply(result)
+    refreshAndroidActivityTodoWidget()
     return result
   }
   async function complete(id, version, completed) {
@@ -148,6 +151,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     if (!current(context)) return null
     if (result?.event_id !== id || !Number.isInteger(result.version) || result.version < version || !result.subscribed || result.completed !== completed || subscriptionCompleted(result) !== completed) throw new Error('保存结果需要确认，请读取最新状态。')
     apply(result)
+    refreshAndroidActivityTodoWidget()
     contextNotice.value = completed ? '本期已完成，可在已完成中撤销。' : '已恢复为本期待办。'
     await nextTick()
     if (current(context) && document.activeElement === document.body) {
