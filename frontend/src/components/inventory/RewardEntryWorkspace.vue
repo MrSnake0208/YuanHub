@@ -270,7 +270,14 @@
             </section>
             <template v-if="officialAffairs">
               <details class="training-help"><summary><span>仅记录库存内道具</span><span>公务奖励说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">五铢钱、建筑材料箱、功绩筹不计入库存。决策事件选择「声东击西」只获得五铢钱，无需记录。实际奖励有出入时，可以切换到「按材料填写」。</p></details>
-              <label class="whitecoin-purpose official-cost-field">同时消耗鸡炙（个）<input v-model="manual.jizhiQuantity" type="text" inputmode="numeric" placeholder="选填" :disabled="!!officialUse" :aria-invalid="!!officialCostError || undefined" :aria-describedby="officialCostStatusId" @input="clearPreview" /></label>
+              <div class="whitecoin-purpose official-cost-field">
+                <label :for="officialCostInputId">同时消耗鸡炙（个）</label>
+                <span class="training-stepper cost-stepper" :class="{ deducted: officialUse?.completed, invalid: !!officialCostError }">
+                  <button type="button" class="outline-button" aria-label="减少鸡炙消耗数量" :disabled="!canAdjustOfficialCost(-1)" @click="adjustOfficialCost(-1)">−</button>
+                  <input :id="officialCostInputId" v-model="manual.jizhiQuantity" type="text" inputmode="numeric" placeholder="选填" :disabled="officialCostDisabled" :aria-invalid="!!officialCostError || undefined" :aria-describedby="officialCostStatusId" @input="clearPreview" />
+                  <button type="button" class="outline-button" aria-label="增加鸡炙消耗数量" :disabled="!canAdjustOfficialCost(1)" @click="adjustOfficialCost(1)">+</button>
+                </span>
+              </div>
               <p :id="officialCostStatusId" class="shortcut-note" role="status">
                 {{ officialUse?.completed ? '鸡炙已扣减' : officialStockLoading ? '正在读取鸡炙库存…' : officialStockError || (Number.isInteger(officialStock?.balances?.jizhi) ? `当前鸡炙库存 ${officialStock.balances.jizhi.toLocaleString()} 个` : '尚未盘点鸡炙库存，可只记录公务奖励。') }}
                 <button v-if="officialStockError && !officialUse" type="button" class="text-button" @click="loadOfficialStock">重新读取</button>
@@ -621,7 +628,9 @@ const mainStage = computed(() => manual.value.channel === MAIN_STAGE_CHANNEL)
 const fixedRewardStages = computed(() => officialAffairs.value || mainStage.value)
 const trainingChannel = computed(() => manual.value.channel === '历练' || fixedRewardStages.value)
 const officialAffairsActive = computed(() => mode.value === 'manual' && !dailyMode.value && operation.value === 'gain' && officialAffairs.value)
+const officialCostInputId = useId()
 const officialCostStatusId = useId()
+const officialCostDisabled = computed(() => manualFieldsDisabled.value || !!officialUse.value)
 const officialStock = ref(null)
 const officialStockLoading = ref(false)
 const officialStockError = ref('')
@@ -1283,6 +1292,23 @@ function adjustTrainingRuns(delta) {
   manual.value.training.draft.runs = String(Number(manual.value.training.draft.runs) + delta)
   changeTrainingDraft()
 }
+function canAdjustOfficialCost(delta) {
+  if (officialCostDisabled.value) return false
+  const raw = manual.value.jizhiQuantity.trim()
+  if (raw && !/^\d+$/.test(raw)) return false
+  const current = Number(raw)
+  if (!Number.isSafeInteger(current)) return false
+  if (delta < 0) return raw !== ''
+  const stock = officialStock.value?.balances?.jizhi
+  const next = current + delta
+  return Number.isSafeInteger(next) && next <= (Number.isInteger(stock) ? stock : 2147483647)
+}
+function adjustOfficialCost(delta) {
+  if (!canAdjustOfficialCost(delta)) return
+  const next = Number(manual.value.jizhiQuantity.trim()) + delta
+  manual.value.jizhiQuantity = next > 0 ? String(next) : ''
+  clearPreview()
+}
 function addTrainingSelection() {
   if (locked.value || result.value || props.disabled) return
   if (!trainingPending.value) return
@@ -1679,7 +1705,8 @@ onBeforeUnmount(() => {
 .compact-manual .training-group-options button { min-height: var(--control-h-sm); }
 .compact-manual .training-stepper { gap: 4px; }
 .compact-manual .training-stepper .outline-button { min-height: 36px; }
-.compact-manual .training-fields .training-stepper input { min-height: 36px; padding-block: 4px; }
+.compact-manual .training-fields .training-stepper input,
+.compact-manual .cost-stepper :is(input, .outline-button) { min-height: 36px; padding-block: 4px; }
 .compact-manual :is(.training-records .text-button, .training-entry-actions .text-button, .training-entry-actions .add-training, .record-info) { min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
 .compact-manual .channel-section, .compact-manual .reward-picker { padding: 0; }
 .ledger-picker-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -1915,15 +1942,26 @@ fieldset { border: 0; }
 .training-group-options.official-affairs-groups { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
 .training-fields.fixed-reward-fields { grid-template-columns: minmax(0, 1fr); }
 .fixed-reward-fields .training-stepper { max-width: 10rem; }
-.official-cost-field input { width: 8rem; max-width: 100%; min-height: var(--control-h); padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.official-cost-field { font-weight: 600; }
 .training-group-options .outline-button { border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink-60); }
 .training-group-options .outline-button[aria-pressed="true"] { color: var(--theme-strong-text, var(--tea)); background: var(--surface); border-color: var(--line); box-shadow: 0 1px 3px -2px var(--tea); }
 .training-stepper { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .training-stepper .outline-button { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.training-fields .training-stepper input { border: 0; border-radius: 0; background: transparent; }
+.training-fields .training-stepper input,
+.cost-stepper input { border: 0; border-radius: 0; background: transparent; }
 .training-stepper:focus-within { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .training-stepper input:focus-visible { outline: none; }
 .training-stepper button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: -4px; }
+.training-stepper.cost-stepper { width: 10rem; max-width: 100%; overflow: visible; }
+.cost-stepper .outline-button { position: relative; }
+.cost-stepper .outline-button:first-child { border-radius: 7px 0 0 7px; }
+.cost-stepper .outline-button:last-child { border-radius: 0 7px 7px 0; }
+.cost-stepper input { font: inherit; font-weight: 400; font-variant-numeric: tabular-nums; }
+.cost-stepper input::placeholder { font-size: 12px; font-weight: 400; color: var(--ink-35); }
+.cost-stepper.invalid { border-color: var(--theme-danger-text, var(--rouge)); }
+.cost-stepper input[aria-invalid="true"] { color: var(--theme-danger-text, var(--rouge)); }
+.cost-stepper.deducted { background: var(--cream); border-style: dashed; opacity: .72; cursor: not-allowed; }
+.cost-stepper.deducted input { color: var(--ink-60); }
 .training-reward-chip { color: var(--ink-60); }
 .training-reward-chip strong { color: var(--theme-strong-text, var(--tea)); }
 .training-entry-actions .add-training { border-color: var(--reward-gold-soft); background: var(--cream); color: var(--theme-strong-text, var(--tea)); box-shadow: none; }
@@ -1941,6 +1979,17 @@ fieldset { border: 0; }
 @media (hover: none), (pointer: coarse) {
   .legacy-manual .training-stepper .outline-button { flex-basis: var(--control-h); min-height: var(--control-h); }
   .legacy-manual .training-fields .training-stepper input, .prof-filter select { min-height: var(--control-h); }
+  /* 热区只向外侧扩展，不覆盖中间输入框。 */
+  .cost-stepper .outline-button::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+  .cost-stepper .outline-button:first-child::after { right: 0; }
+  .cost-stepper .outline-button:last-child::after { left: 0; }
   .legacy-manual .type-options button { min-height: var(--control-h-sm); }
   .reward-receipt .quantity-control button { min-width: 36px; min-height: 36px; }
   .reward-receipt .quantity-control input { height: var(--control-h); font-weight: 400; }
