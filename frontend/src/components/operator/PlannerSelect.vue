@@ -59,7 +59,7 @@ const menuStyle = ref({})
 const selectedOption = computed(() => props.options.find(option => option.value === props.modelValue))
 const selectedLabel = computed(() => selectedOption.value?.label || '')
 const enabledIndices = computed(() => props.options.flatMap((option, index) => option.disabled ? [] : [index]))
-let observer, search = '', searchTimer
+let resizeObserver, visibilityObserver, search = '', searchTimer
 
 function positionMenu() {
   if (!open.value) return
@@ -155,7 +155,9 @@ function onKeydown(event) {
   }
 }
 function stopPositioning() {
-  observer?.disconnect()
+  resizeObserver?.disconnect()
+  visibilityObserver?.disconnect()
+  visibilityObserver = undefined
   window.removeEventListener('resize', positionMenu)
   window.removeEventListener('scroll', positionMenu, true)
   window.visualViewport?.removeEventListener('resize', positionMenu)
@@ -165,7 +167,12 @@ function onToggle(event) {
   stopPositioning()
   open.value = event.newState === 'open' && Boolean(trigger.value?.isConnected && menu.value?.isConnected)
   if (open.value) {
-    observer = new ResizeObserver(positionMenu); observer.observe(trigger.value)
+    resizeObserver = new ResizeObserver(positionMenu)
+    resizeObserver.observe(trigger.value)
+    visibilityObserver = new IntersectionObserver((entries, observer) => {
+      if (observer === visibilityObserver && entries.at(-1)?.intersectionRatio === 0) close()
+    })
+    visibilityObserver.observe(trigger.value)
     window.addEventListener('resize', positionMenu)
     window.addEventListener('scroll', positionMenu, true)
     window.visualViewport?.addEventListener('resize', positionMenu)

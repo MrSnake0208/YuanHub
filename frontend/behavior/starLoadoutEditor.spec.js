@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import StarLoadoutEditor from '../src/components/operator/StarLoadoutEditor.vue'
+import PlannerSelect from '../src/components/operator/PlannerSelect.vue'
 
 const stone = (id, name, level, stage, quality = 'orange') => ({
   instance_id: id, kind: 'main', name, level, quality, breakthrough_stage: stage,
@@ -49,4 +50,64 @@ it.each([false, true])('快速和完整装配仅标注已破的本级关口，�
   expect(filled.find('.star-slot-add').exists()).toBe(false)
   await wrapper.get('[aria-label="卸下主星3"]').trigger('click')
   expect(wrapper.emitted('update:draftLoadouts').at(-1)[0].target.main3).toBe(null)
+})
+
+it.each([false, true])('resets the usage filter only when the slot group changes (inline=%s)', async inline => {
+  const wrapper = mount(StarLoadoutEditor, {
+    props: { inline, targetOperator: { id: 'target' }, inventoryEntries: [
+      stone('main', '天府', 20, 2),
+      { ...stone('support', '文曲', 20, 2), kind: 'support' },
+    ] },
+    global: { stubs: { StarPresetManager: true } },
+  })
+  const usage = wrapper.get('.star-filter-purpose').getComponent(PlannerSelect)
+  usage.vm.$emit('update:modelValue', '攻击')
+  await wrapper.get('[aria-label="选择主星2，未装配"]').trigger('click')
+  expect(usage.props('modelValue')).toBe('攻击')
+
+  await wrapper.get('[data-star-kind="support"] .star-group-heading').trigger('click')
+  expect(usage.props('modelValue')).toBe('')
+  expect(usage.get('[role="combobox"]').text()).toBe('全部')
+  expect(wrapper.get('.star-candidate').text()).toContain('文曲')
+
+  usage.vm.$emit('update:modelValue', '治疗')
+  await wrapper.get('[aria-label="选择主星1，未装配"]').trigger('click')
+  expect(usage.get('[role="combobox"]').text()).toBe('全部')
+  expect(wrapper.get('.star-candidate').text()).toContain('天府')
+})
+
+it.each([false, true])('closes the usage menu when its button leaves the visible area (inline=%s)', async inline => {
+  let reportVisibility, visibilityObserver
+  const observe = vi.fn(), disconnect = vi.fn()
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback) {
+      reportVisibility = callback
+      visibilityObserver = this
+    }
+    observe = observe
+    disconnect = disconnect
+  })
+  const wrapper = mount(StarLoadoutEditor, {
+    attachTo: document.body,
+    props: { inline, targetOperator: { id: 'target' } },
+    global: { stubs: { StarPresetManager: true } },
+  })
+  const usage = wrapper.get('.star-filter-purpose').getComponent(PlannerSelect)
+  const button = usage.get('[role="combobox"]')
+  const menu = usage.get('[role="listbox"]')
+  const hidePopover = vi.fn(() => { void menu.trigger('toggle', { newState: 'closed' }) })
+  Object.defineProperty(menu.element, 'hidePopover', { value: hidePopover })
+  vi.spyOn(menu.element, 'matches').mockImplementation(selector => selector === ':popover-open')
+
+  await menu.trigger('toggle', { newState: 'open' })
+  expect(observe).toHaveBeenCalledWith(button.element)
+  reportVisibility([{ intersectionRatio: 0.5 }], visibilityObserver)
+  expect(button.attributes('aria-expanded')).toBe('true')
+  expect(hidePopover).not.toHaveBeenCalled()
+
+  reportVisibility([{ intersectionRatio: 0 }], visibilityObserver)
+  await wrapper.vm.$nextTick()
+  expect(hidePopover).toHaveBeenCalledOnce()
+  expect(button.attributes('aria-expanded')).toBe('false')
+  expect(disconnect).toHaveBeenCalledOnce()
 })

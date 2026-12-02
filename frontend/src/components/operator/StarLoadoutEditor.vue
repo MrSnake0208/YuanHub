@@ -136,6 +136,7 @@ watch(function () { return [props.targetOperator?.id, props.initialSlot] }, func
   notice.value = ''
   selectedPreset.value = { main: '', support: '' }
 }, { immediate: true })
+watch(activeKind, () => { usage.value = '' })
 
 function slotEntry(slot) { return instanceMap.value[loadout.value[slot]] || null }
 function slotLabel(slot) { return (slotKind(slot) === 'main' ? '主星' : '辅星') + slot.slice(-1) }
