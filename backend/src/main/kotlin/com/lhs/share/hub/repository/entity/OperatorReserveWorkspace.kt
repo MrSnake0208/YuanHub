@@ -15,4 +15,6 @@ data class OperatorReserveWorkspace(
     val payloadJson: String,
     val revision: Long,
     val updatedAt: Instant,
+    val trainingRun: OperatorTrainingRun? = null,
+    val trainingRunVersion: Long? = null,
 )

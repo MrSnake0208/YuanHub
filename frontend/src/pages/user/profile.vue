@@ -242,6 +242,11 @@
                 </div>
               </div>
 
+              <label class="scope-option">
+                <input v-model="maaTrainingRun" type="checkbox" :disabled="creatingMode === 'maayuan'" />
+                按储备方案自动刷历练
+              </label>
+
               <p class="stable-token-note">
                 <KeyRound :size="17" aria-hidden="true" />以后更新权限仍需你确认，连接码无需重新填写。
               </p>
@@ -456,6 +461,11 @@
                           <p>完整权限：{{ scopeDesc(tokenItem.scopes) }}</p>
                           <button v-if="!scopeKeys(tokenItem.scopes).length" class="text-btn" type="button" :disabled="busy" @click="loadTokens">重新读取连接</button>
                         </details>
+                        <label v-if="!group.deleted && scopeKeys(tokenItem.scopes).length" class="scope-option">
+                          <input type="checkbox" :checked="scopeKeys(tokenItem.scopes).includes(trainingRunScope)" :disabled="busy"
+                            @change="changeTrainingPermission(tokenItem, $event)" />
+                          按储备方案自动刷历练
+                        </label>
                         <p v-if="tokenItem.created_at" class="connection-created">
                           创建于 {{ formatCreateTime(tokenItem.created_at) }}
                         </p>
@@ -783,6 +793,9 @@ const connectionHeading = ref(null);
 const addConnectionButton = ref(null);
 let connectionManagerScroll = 0;
 const maaAccountId = ref("");
+const maaTrainingRun = ref(false);
+const trainingRunScope = "operator:training-run:write";
+watch([maaAccountId, showMaaYuanConnect], () => { maaTrainingRun.value = false; });
 const customAccountId = ref("");
 const maaAccountChosen = ref(false);
 const customAccountChosen = ref(false);
@@ -864,6 +877,7 @@ const FRIENDLY_PERMISSION_TITLES = {
   "operator:export": "下载完整密探备份",
   "operator:scan:write": "上传密探自动采集结果",
   "operator:daily-tasks:write": "在手机小组件中记录今日历练完成",
+  "operator:training-run:write": "按储备方案自动刷历练",
   "star:sync:write": "完整星石扫描自动同步（重建背包）",
   "calendar:read": "查看活动日历与订阅",
 };
@@ -1170,7 +1184,7 @@ async function createMaaYuanConnection() {
   try {
     const created = await generateOpenApiToken({
       accountId: maaAccountId.value,
-      scopes: MAAYUAN_REQUIRED_SCOPES.slice(),
+      scopes: maaTrainingRun.value ? [...MAAYUAN_REQUIRED_SCOPES, trainingRunScope] : MAAYUAN_REQUIRED_SCOPES.slice(),
       remark: "MaaYuan",
     });
     if (userId !== auth.userInfo?.id) return;
@@ -1233,6 +1247,33 @@ async function createAdvancedToken() {
   } finally {
     creatingMode.value = "";
     applyDefaultAccounts();
+  }
+}
+
+async function changeTrainingPermission(tokenItem, event) {
+  const enabled = event.target.checked;
+  event.target.checked = !enabled;
+  if (busy.value || !beta.canUseBetaFeatures) return;
+  const owner = auth.userInfo?.id;
+  const scopes = scopeKeys(tokenItem.scopes);
+  const next = enabled ? mergeScopes(scopes, trainingRunScope) : scopes.filter(scope => scope !== trainingRunScope);
+  if (!next.length) { toast("这是连接的唯一权限，如需撤销请停止连接。", true); return; }
+  const action = enabled ? "允许" : "撤销";
+  if (!await dialog.confirm({
+    title: action + "自动刷历练权限？",
+    message: "将更新「" + (tokenItem.account_name || tokenItem.account_id) + "」的「" + tokenLabel(tokenItem) + "」连接码。",
+    confirmText: action
+  }) || owner !== auth.userInfo?.id) return;
+  updatingTokenId.value = tokenItem.token_id;
+  try {
+    await updateOpenApiTokenScopes(tokenItem.token_id, next);
+    if (owner !== auth.userInfo?.id) return;
+    await loadTokens();
+    toast("自动刷历练权限已更新");
+  } catch (err) {
+    if (owner === auth.userInfo?.id) toast(humanErr(err, "权限更新失败，请稍后重试"), true);
+  } finally {
+    updatingTokenId.value = "";
   }
 }
 
