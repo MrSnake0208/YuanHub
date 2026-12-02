@@ -37,10 +37,13 @@ export function validateRewardAnnotation(current, effectiveAt, entityType, entry
   }
 }
 
+export const SHOUCHUN_DISPATCH_CHANNEL = '派遣-寿春'
+export const BASE_INTEL_CHANNEL = '据点情报'
+
 export const REWARD_CHANNELS = Object.freeze([
   { id: '派遣-洛阳', label: '派遣 · 洛阳', hint: '鸟食、白金币与兵书全卷', entityType: 'item', icon: 'bird' },
-  { id: '派遣-寿春', label: '派遣 · 寿春', hint: '密探心纸', entityType: 'agent', icon: 'flower' },
-  { id: '据点情报', label: '据点情报', hint: '密探心纸', entityType: 'agent', icon: 'scroll' },
+  { id: SHOUCHUN_DISPATCH_CHANNEL, label: '派遣 · 寿春', hint: '密探心纸', entityType: 'agent', icon: 'flower' },
+  { id: BASE_INTEL_CHANNEL, label: BASE_INTEL_CHANNEL, hint: '密探心纸', entityType: 'agent', icon: 'scroll' },
   { id: '历练', label: '历练', hint: '兵书与修为材料', entityType: 'item', icon: 'book' },
   { id: OFFICIAL_AFFAIRS_CHANNEL, label: OFFICIAL_AFFAIRS_CHANNEL, hint: '突破、修为与兵书残卷', entityType: 'item', icon: 'clipboard' },
   { id: MAIN_STAGE_CHANNEL, label: MAIN_STAGE_CHANNEL, hint: '兵书残卷', entityType: 'item', icon: 'book' },
