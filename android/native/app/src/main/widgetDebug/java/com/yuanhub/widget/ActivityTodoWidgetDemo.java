@@ -40,7 +40,12 @@ final class ActivityTodoWidgetDemo {
             }
             long updated = expired(mode) ? time.minus(1, ChronoUnit.DAYS).toEpochMilli() : now;
             JSONObject snapshot = new JSONObject().put("items", items).put("unavailable_items", unavailable)
-                .put("subscribed_count", items.length() + unavailable.length()).put("updated", updated);
+                .put("subscribed_count", items.length() + unavailable.length()).put("updated", updated)
+                .put("game", CalendarWidgetStore.DAIHAO);
+            if (mode == 1 || mode == 3) {
+                snapshot.put(ActivityTodoWidgetData.REDEEM_DEADLINES,
+                    new JSONArray().put(time.plus(2, ChronoUnit.DAYS).toEpochMilli()).put(JSONObject.NULL));
+            }
             ActivityTodoWidgetData.setOrder(snapshot);
             return snapshot;
         } catch (JSONException e) {

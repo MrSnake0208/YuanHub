@@ -14,7 +14,7 @@ class TodayPreferencesService(
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val modes = setOf("desktop", "mobile")
-    private val modules = setOf("daily_rewards", "highlights", "checklist", "activities", "training", "private_items")
+    private val modules = setOf("daily_rewards", "highlights", "checklist", "activities", "redeem_codes", "training", "private_items")
 
     fun get(userId: String, mode: String): TodayPreferencesResponse {
         validateMode(mode)

@@ -84,6 +84,8 @@ class SecurityConfig(
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/v1/activity-calendar")
                 .authenticated()
+                .requestMatchers(HttpMethod.GET, "/v1/redeem-codes")
+                .permitAll()
                 .requestMatchers(HttpMethod.GET, "/hub/ledger/catalog")
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/help/articles", "/v1/help/articles/*", "/v1/help/pages/*", "/v1/help/search")

@@ -20,6 +20,7 @@ data class CalendarSubscriptionsResponse(
     val unavailableItems: List<CalendarSubscriptionResponse>,
     val subscribedCount: Int,
     val totalPending: Int = (items + unavailableItems).count { !it.completed },
+    val game: String? = null,
 )
 
 data class CalendarSubscriptionSummaryResponse(

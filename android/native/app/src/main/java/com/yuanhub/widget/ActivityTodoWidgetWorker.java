@@ -12,7 +12,9 @@ import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -89,8 +91,28 @@ public final class ActivityTodoWidgetWorker extends Worker {
         } catch (IOException | JSONException | IllegalArgumentException e) {
             status = -1;
         }
+        if (status == 200 && snapshot != null) readRedeemCodes(http, scope, snapshot);
         if (!worker.isStopped()) {
             WidgetWriteState.saveRead(prefs, scope, kind, fence, snapshot, status, banner, status == 403 || status == 404);
+        }
+    }
+
+    private static void readRedeemCodes(WidgetHttp http, WidgetWriteState.Scope scope, JSONObject snapshot) {
+        String game = snapshot.optString("game");
+        if (!CalendarWidgetStore.DAIHAO.equals(game) && !CalendarWidgetStore.RUYUAN.equals(game)) return;
+        try {
+            Uri uri = Uri.parse(scope.base + "/v1/redeem-codes").buildUpon()
+                .appendQueryParameter("game", game).appendQueryParameter("account_id", scope.account).build();
+            JSONArray items = http.request(scope, uri, null, false).getJSONArray("items");
+            JSONArray deadlines = new JSONArray();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                if (!Boolean.FALSE.equals(item.opt("redeemed"))) continue;
+                deadlines.put(item.isNull("expire_at") ? JSONObject.NULL : Instant.parse(item.getString("expire_at")).toEpochMilli());
+            }
+            snapshot.put(ActivityTodoWidgetData.REDEEM_DEADLINES, deadlines);
+        } catch (IOException | JSONException | RuntimeException ignored) {
+            // This optional request must not change the subscription snapshot or its status.
         }
     }
 }

@@ -7,6 +7,7 @@ export const FEATURE_KEYS = Object.freeze({
   WORK_SYSTEM: 'workSystem',
   RECRUITMENT_ARCHIVE: 'recruitmentArchive',
   ACTIVITY_CALENDAR: 'activityCalendar',
+  REDEEM_CODES: 'redeemCodes',
   ACHIEVEMENT_ARCHIVE: 'achievementArchive',
   BOND_ARCHIVE: 'bondArchive',
   OPERATOR_RELATIONSHIPS: 'operatorRelationships',
@@ -26,6 +27,7 @@ export const FEATURE_FLAGS = Object.freeze({
   [FEATURE_KEYS.WORK_SYSTEM]: false,
   [FEATURE_KEYS.RECRUITMENT_ARCHIVE]: true,
   [FEATURE_KEYS.ACTIVITY_CALENDAR]: true,
+  [FEATURE_KEYS.REDEEM_CODES]: true,
   // 成就与羁绊开放给具备站点使用资格的登录用户；羁绊沿用内测准入。
   [FEATURE_KEYS.ACHIEVEMENT_ARCHIVE]: true,
   [FEATURE_KEYS.BOND_ARCHIVE]: true,

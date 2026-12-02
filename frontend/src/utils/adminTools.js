@@ -1,5 +1,5 @@
 import { FEATURE_KEYS, isFeatureEnabled } from '../config/features.js'
-import { CalendarDays, BookOpen, BookUser, FilePenLine, KeyRound, Layers3, Link2, Logs, ShieldCheck } from '@lucide/vue'
+import { CalendarDays, BookOpen, BookUser, FilePenLine, KeyRound, Layers3, Link2, Logs, ShieldCheck, Ticket } from '@lucide/vue'
 import {
   ADMIN_PERMISSIONS,
   canManageAnyFeedback,
@@ -68,6 +68,11 @@ const ADMIN_TOOLS = Object.freeze([
     key: 'activity-calendar', to: '/calendar/admin', label: '活动日历管理',
     description: '维护公共活动日程、日期与启用状态', group: 'content', icon: CalendarDays,
     isVisible: access => isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR) && hasPermission(access, ADMIN_PERMISSIONS.ACTIVITY_CALENDAR_WRITE)
+  },
+  {
+    key: 'redeem-codes', to: '/redeem-codes/admin', label: '兑换码管理',
+    description: '录入兑换码、设置有效期与启用状态', group: 'content', icon: Ticket,
+    isVisible: access => isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES) && hasPermission(access, ADMIN_PERMISSIONS.ACTIVITY_CALENDAR_WRITE)
   },
   {
     key: 'achievement-catalog', to: '/achievement/admin', label: '成就目录管理',

@@ -1346,3 +1346,42 @@ PUT 请求为当前完整值（不是增量）：
 月卡设置选择「还没领取」时从今天累计，旧余额不证明今天已计入。若今天的邮件已手工计入待领封数，选择「未领取，已计入封数」；PUT 可选 `manual_today_included`，值为不重复的 `coins`、`tickets` 数组，服务端为相应类型建立当日防重凭据。省略此字段时按今天未计入处理。旧客户端与新后端兼容，部署时先发布后端，再发布含新选择的前端。
 
 操作入口：背包库存 → 邮箱储备。录入后保存；游戏内领取后手动改为剩余封数。未保存切换账号/离页需要确认，刷新关闭有浏览器离开提示。库存交换导入导出不包含邮箱储备。
+
+## 兑换码（`/v1/redeem-codes`）
+
+成功响应使用 `ApiResult` 信封。玩家从「今日一览」查看兑换码，维护人员从「管理工作台 → 兑换码管理」录入。今日页通过 `redeem_codes` 标识保存桌面和手机端的显示偏好。
+
+| 方法和路径 | 参数 | 响应 `data` |
+| --- | --- | --- |
+| GET `/v1/redeem-codes` | 查询参数 `game` 必填，`account_id`、`event_id` 可选 | `{items: [{id, game, code, rewards, expire_at, redeemed?, event_id, event_date}]}` |
+| PUT `/v1/redeem-codes/{id}/redemption` | 查询参数 `account_id` 必填 | `{code_id, redeemed: true}` |
+| DELETE `/v1/redeem-codes/{id}/redemption` | 查询参数 `account_id` 必填 | `{code_id, redeemed: false}` |
+
+`game` 为「代号鸢」或「如鸢」。列表仅返回已启用且满足 `start_at <= 当前时间 < expire_at` 的码，任一时间为空时省略对应边界。空 `expire_at` 表示过期时间未知。列表可匿名读取且禁止缓存，登录并提供本人同游戏的账号才返回 `redeemed`。未选择游戏账号时，今日页展示两个游戏的可用码并注明游戏。
+
+提供 `event_id` 时，后端只返回该游戏中关联此活动的可用码。单项活动详情用此参数读取，账号缺失或游戏不符时只提供复制。日历页面沿用现有登录与内测访问规则。未关联时 `event_id` 为空。活动可在玩家日历中查看时，`event_date` 为用于打开月历详情的北京时间日期，取今天并限制在活动起止日期之间。活动停用或不可见时，`event_date` 为空，兑换码本身仍按自身有效期展示。
+
+今日一览复用兑换码卡片数据，把当前账号未兑换且剩余时间在 `(0, 72 小时]` 的码加进「今日重点」。两个模块均开启时显示，点击定位到兑换码卡片。
+
+安卓「活动待办」小组件从 `GET /v1/activity-calendar/subscriptions?account_id=…` 的新字段 `data.game` 获取账号游戏，包括零订阅时。它用同一 JWT 请求该账号的可用兑换码，只汇总 `redeemed: false` 的条目。兑换码请求失败、旧服务缺少该字段或待兑换数为零时隐藏汇总。点击汇总打开 App 的 `/today#today-redeem-codes`。
+
+记录和取消兑换均需要 JWT 和内测访问资格。重复记录保留第一次的兑换时间，重复取消仍返回成功。标记时要求兑换码当前可用、与账号游戏相同。取消时删除当前账号和游戏的对应记录，包括目录已变为不可用的兑换码。非本人账号返回 404，账号与列表游戏不符返回 422，并发修改冲突返回 409。删除游戏账号时一并清理兑换记录。
+
+### 兑换码管理（`/v1/admin/redeem-codes`）
+
+所有管理接口均需要 JWT 和 `activity_calendar:write`。下表以 `/v1/admin/redeem-codes` 为前缀。共用录入字段为 `source_note?`、`source_url?`、`start_at?`、`expire_at?`、`event_id?`。
+
+| 方法和后缀 | 参数或 JSON 正文 | 响应 `data` |
+| --- | --- | --- |
+| GET（无后缀） | 可选查询参数 `game` | `{items: [管理条目]}`，包含停用、未开始和过期条目 |
+| POST（无后缀） | `game, code, rewards?, enabled?` 和公共录入字段 | 管理条目 |
+| POST `/batch/preview` | `game, items: [{code, rewards?}], enabled?` 和公共录入字段 | `{items: [批量结果]}`，只读预览 |
+| POST `/batch` | 与预览相同 | `{items: [批量结果]}`，逐行重新校验并插入 |
+| PUT `/{id}` | `expected_version, rewards?` 和公共录入字段 | 管理条目 |
+| PUT `/{id}/enabled` | `expected_version, enabled` | 管理条目 |
+
+- 管理条目为 `{item, status}`。其中 `item` 含 `id, game, code, rewards, source_note, source_url, start_at, expire_at, enabled, created_by, created_at, updated_by, updated_at, version, event_id`。状态为 `available`、`upcoming`、`expired` 或 `disabled`。管理页通过 `GET /v1/admin/activity-calendar?game=…` 读取活动标题和选择项。
+- 批量结果为 `{row, code, rewards, status, id?, message?}`，`row` 从 1 开始，按提交顺序编号。预览状态为 `ready`、`duplicate`、`invalid`，新增成功为 `created` 并返回 `id`。每批 1 至 200 条，共用启用状态、时期和来源。目录中已有的兑换码及批内后续重复行逐条返回 `duplicate`，有效行独立写入。重试时已入库的码会标为重复。
+- 兑换码去除首尾空白后按游戏区分大小写并保持唯一，长度 1 至 120 字，内部不能含空白或控制字符。奖励和来源备注最多 1000 字。来源链接须为 HTTP/HTTPS，最多 2048 字。时间使用带时区的 ISO 8601 字符串，截止须晚于开始。新增默认启用。编辑可更新奖励、时期、来源及关联活动。录错游戏或兑换码时停用原条目，再录入正确条目。
+- 新增、编辑、批量预览与提交均校验提供的 `event_id` 存在且属于兑换码的游戏，失败返回 422。批量录入共用一个活动。编辑省略 `event_id` 保留关联，传 `null` 清除。
+- 请求不合法返回 422，单条新增重复或编辑版本冲突返回 409。业务错误响应为 `{error: {code, message}}`。上线时先部署后端，再发布今日页开关和管理入口。

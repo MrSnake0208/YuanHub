@@ -7,7 +7,7 @@ export function activityEndsToday(item, today, now) {
   return date === today && calendarTimeBounds(item).start <= now && !calendarEnded(item, today, now)
 }
 
-export function aggregateTodayHighlights({ subscriptions = [], privateItems = [], publicActivities = [], now = Date.now(), game = '' } = {}) {
+export function aggregateTodayHighlights({ subscriptions = [], privateItems = [], publicActivities = [], redeemCodes = [], now = Date.now(), game = '' } = {}) {
   const today = serverToday(new Date(now)), tomorrow = addCalendarDays(today, 1)
   const entries = new Map()
   const subscribedIds = new Set()
@@ -46,6 +46,18 @@ export function aggregateTodayHighlights({ subscriptions = [], privateItems = []
       label: `${current ? '今天' : '明天'}提醒 · ${dayLabel(reminder.date, today)}${item.reminder_on === 'END' ? '截止' : '开始'}`,
       pending: 0, today: !!current, sortAt: Date.parse(attentionDate + 'T00:00:00+08:00'),
       to: { path: '/calendar', query: { scope: 'mine', task: 'todo', game, view: 'month', date: reminder.date, event: item.id } }
+    })
+  }
+  for (const item of redeemCodes) {
+    if (item.game !== game || item.redeemed !== false) continue
+    const deadline = Date.parse(item.expire_at)
+    if (!Number.isFinite(deadline) || deadline <= now || deadline - now > CALENDAR_ENDING_WINDOW_MS) continue
+    const date = serverToday(new Date(deadline))
+    const id = 'redeem:' + item.id
+    entries.set(id, {
+      id, kind: 'redeem', title: '兑换码 ' + item.code, date, at: item.expire_at,
+      label: `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`,
+      pending: 0, today: date === today, sortAt: deadline, to: { hash: '#today-redeem-codes' }
     })
   }
   return [...entries.values()].sort((a, b) => Number(b.today) - Number(a.today) || a.sortAt - b.sortAt || a.id.localeCompare(b.id, 'en'))

@@ -68,6 +68,7 @@ class ActivityCalendarSubscriptionService(
             records.filter { it.item == null },
             records.size,
             records.count { !it.completed },
+            game = account.game,
         )
     }
 

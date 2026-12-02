@@ -44,6 +44,7 @@ public class MainActivity extends BridgeActivity {
     private String widgetPath(Intent intent) {
         if (intent == null) return null;
         if (TodoWidgetProvider.OPEN_TODAY.equals(intent.getAction())) return "/today";
+        if (ActivityTodoWidgetProvider.OPEN_REDEEM_CODES.equals(intent.getAction())) return "/today#today-redeem-codes";
         if (ActivityTodoWidgetProvider.OPEN_LOGIN.equals(intent.getAction())) return "/login";
         if (ActivityTodoWidgetProvider.OPEN_BETA.equals(intent.getAction())) return "/beta";
         if (ActivityTodoWidgetProvider.OPEN_ACTIVITY.equals(intent.getAction())) return activityTodoPath(intent);

@@ -20,6 +20,7 @@ public final class ActivityTodoWidgetProvider extends AppWidgetProvider {
     public static final String OPEN_ACTIVITY = "com.yuanhub.widget.OPEN_ACTIVITY_TODO";
     public static final String OPEN_LOGIN = "com.yuanhub.widget.OPEN_LOGIN";
     public static final String OPEN_BETA = "com.yuanhub.widget.OPEN_BETA";
+    public static final String OPEN_REDEEM_CODES = "com.yuanhub.widget.OPEN_REDEEM_CODES";
     public static final String EVENT = "event";
     public static final String GAME = "game";
     public static final String START = "start";
@@ -112,7 +113,8 @@ public final class ActivityTodoWidgetProvider extends AppWidgetProvider {
                 // The next refresh can replace an unreadable cache.
             }
             String demoSaving = isDemo(mode) ? WidgetActions.demoSaving(widgetId) : "";
-            ActivityTodoWidgetViews views = new ActivityTodoWidgetViews(context, widgetId, data, state, revision, banner, now, demoSaving);
+            boolean showRedeem = state == ActivityTodoWidgetViews.State.READY && (isDemo(mode) || status == 200);
+            ActivityTodoWidgetViews views = new ActivityTodoWidgetViews(context, widgetId, data, state, revision, banner, now, demoSaving, showRedeem);
             manager.updateAppWidget(widgetId, TodoWidgetProvider.responsive(options, views::render,
                 new SizeF(120, 120), new SizeF(360, 200), new SizeF(360, 278)));
         }

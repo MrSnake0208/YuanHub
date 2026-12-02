@@ -27,6 +27,7 @@ import com.lhs.share.hub.repository.OperatorTrainingWorkspaceRepository
 import com.lhs.share.hub.repository.OperatorUpgradeTransactionRepository
 import com.lhs.share.hub.repository.OperatorV3ImportRecordRepository
 import com.lhs.share.hub.repository.RecruitmentRepository
+import com.lhs.share.hub.repository.RedeemCodeRepository
 import com.lhs.share.hub.repository.StarCompletionRepository
 import com.lhs.share.hub.repository.StarLoadoutCurrentRepository
 import com.lhs.share.hub.repository.StarRecoveryPointRepository
@@ -97,6 +98,7 @@ class SubAccountService(
     private val starPlanInheritance: com.lhs.share.hub.repository.StarPlanInheritancePendingRepository? = null,
     private val ledgerPlans: LedgerPlanRepository? = null,
     private val strongholdRecords: StrongholdRecordRepository? = null,
+    private val redeemCodes: RedeemCodeRepository? = null,
 ) {
     fun create(userId: String, name: String, game: String? = null): SubAccountResponse {
         val normalizedGame = normalizeGame(game ?: DEFAULT_GAME)
@@ -278,6 +280,7 @@ class SubAccountService(
                 recruitmentRepository?.deleteAccount(userId, accountId)
                 calendarSubscriptions?.deleteAccount(userId, accountId)
                 calendarPrivateItems?.deleteAccount(userId, accountId)
+                redeemCodes?.deleteAccount(userId, accountId)
                 achievements?.deleteAccount(userId, accountId)
                 achievementPreviews?.deleteAccount(userId, accountId)
                 bonds?.deleteAccount(userId, accountId)
