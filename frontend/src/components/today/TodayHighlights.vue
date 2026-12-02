@@ -1,7 +1,7 @@
 <template>
   <details v-if="items.length || loading || errors.length" ref="root" class="todo-reminders" :aria-busy="loading" :open="open" @toggle="open = $event.target.open">
     <summary><BellRing :size="18" aria-hidden="true" /> 今日重点<span aria-live="polite">{{ items.length }} 项提醒</span><ChevronDown class="highlight-chevron" :size="14" aria-hidden="true" /></summary>
-    <p class="reminder-scope">临期活动与待办 · 已开启的私人提醒 · 北京时间</p>
+    <p class="reminder-scope"><template v-if="sources.some(source => source.id === 'public')">临期活动与待办 · 已开启的私人提醒 · </template><template v-if="sources.some(source => source.id === 'redeem')">临期兑换码 · </template>北京时间</p>
     <p v-if="loading" class="reminder-scope" role="status">正在更新重点，当前数量可能不完整…</p>
     <div v-for="source in errors" :key="source.id" class="highlight-error" role="alert">
       <span>{{ source.label }}读取失败，{{ items.length ? '已读取的重点仍可查看；原有内容可能尚未更新。' : '暂时无法确认是否有重点。' }}</span>
@@ -9,7 +9,13 @@
     </div>
     <ul v-if="items.length" id="today-highlight-list" class="reminder-list">
       <li v-for="entry in visibleItems" :key="entry.id">
-        <router-link :to="entry.to" class="highlight-link" :data-highlight-id="entry.id" :aria-label="`${entry.title}，${kindLabels[entry.kind]}，${entry.label}${entry.pending ? `，还有 ${entry.pending} 条活动待办未完成` : ''}，${entry.kind === 'public' ? '查看公开日历详情' : '查看日历详情'}`">
+        <a v-if="entry.kind === 'redeem'" :href="entry.to.hash" class="highlight-link" :data-highlight-id="entry.id">
+          <span class="highlight-body">
+            <strong class="highlight-title">{{ entry.title }} 将于 <time :datetime="entry.at" :title="highlightDateLabel(entry) + '（北京时间）'">{{ entry.label }}</time> 截止</strong>
+          </span>
+          <ChevronRight :size="16" aria-hidden="true" />
+        </a>
+        <router-link v-else :to="entry.to" class="highlight-link" :data-highlight-id="entry.id" :aria-label="`${entry.title}，${kindLabels[entry.kind]}，${entry.label}${entry.pending ? `，还有 ${entry.pending} 条活动待办未完成` : ''}，${entry.kind === 'public' ? '查看公开日历详情' : '查看日历详情'}`">
           <span class="highlight-body">
             <span class="highlight-meta" :class="{ 'is-urgent': entry.today }">{{ kindLabels[entry.kind] }} · {{ entry.label }}</span>
             <strong class="highlight-title">{{ entry.title }}</strong>
@@ -64,6 +70,7 @@ summary span { font-weight: 400; }
 .reminder-list li + li { border-top: 1px solid var(--line); }
 .highlight-link { color: var(--theme-strong-text, var(--tea)); text-decoration: none; }
 .highlight-title { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.highlight-title time { font: inherit; }
 .highlight-meta { color: var(--theme-strong-text, var(--tea)); font-size: 12px; line-height: 1.6; }
 .is-urgent, .highlight-error { color: var(--theme-danger-text, var(--rouge)); }
 button { font: inherit; color: var(--theme-strong-text, var(--tea)); background: var(--cream); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }

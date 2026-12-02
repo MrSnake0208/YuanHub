@@ -127,6 +127,11 @@ export const routes = [
         meta: { requiresAuth: true, requiredPermission: 'activity_calendar:write', feature: FEATURE_KEYS.ACTIVITY_CALENDAR, featureFallback: '/', title: '活动日历管理 — 鸢鸢相抱 · YuanHub' }
     },
     {
+        path: '/redeem-codes/admin', name: 'redeem-code-admin', text: '兑换码管理', display: false, module: 'admin', icon: 'ticket',
+        component: () => import('/src/pages/redeem/admin.vue'),
+        meta: { requiresAuth: true, requiredPermission: 'activity_calendar:write', feature: FEATURE_KEYS.REDEEM_CODES, featureFallback: '/', title: '兑换码管理 — 鸢鸢相抱 · YuanHub' }
+    },
+    {
         path: '/works',
         text: '作业广场',
         name: 'works',

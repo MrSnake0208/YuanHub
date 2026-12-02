@@ -6,13 +6,21 @@ import static com.yuanhub.widget.WidgetActions.show;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.widget.RemoteViews;
 import com.yuanhub.R;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 
 final class ActivityTodoWidgetViews {
     enum State { READY, SIGN_IN, EXPIRED, FORBIDDEN, NO_ACCOUNT }
+
+    private static final int ROW_SLOT_DP = 48;
+    private static final int FOOTER_SPACE_DP = 18;
+    private static final DateTimeFormatter REDEEM_DATE = DateTimeFormatter.ofPattern("M/d").withZone(TodoWidgetWorker.BEIJING);
 
     private final Context context;
     private final int widgetId;
@@ -22,9 +30,10 @@ final class ActivityTodoWidgetViews {
     private final String feedback;
     private final long now;
     private final String demoSaving;
+    private final boolean showRedeem;
 
     ActivityTodoWidgetViews(Context context, int widgetId, ActivityTodoWidgetData data, State state,
-        String revision, String feedback, long now, String demoSaving) {
+        String revision, String feedback, long now, String demoSaving, boolean allowRedeem) {
         this.context = context;
         this.widgetId = widgetId;
         this.data = data;
@@ -33,6 +42,7 @@ final class ActivityTodoWidgetViews {
         this.feedback = feedback;
         this.now = now;
         this.demoSaving = demoSaving;
+        showRedeem = allowRedeem && data != null && data.redeemCount > 0;
     }
 
     RemoteViews render(float width, float height) {
@@ -62,8 +72,12 @@ final class ActivityTodoWidgetViews {
         WidgetActions.loginButton(context, views, compact && expired, width - 24, open);
         views.removeAllViews(R.id.activity_todo_content);
 
+        int rowSpace = (int) height - 50 - (expired || !bannerText.isEmpty() ? 32 : 0);
+        if (compact && showRedeem) bindCompactRedeem(views, width);
         if (data == null || data.tasks.isEmpty() || !expired && data.remaining == 0 && (!data.retainRows || compact)) {
-            views.addView(R.id.activity_todo_content, empty(views, compact, height, open));
+            boolean redeemRow = !compact && showRedeem && rowSpace >= 69 + ROW_SLOT_DP;
+            views.addView(R.id.activity_todo_content, empty(views, compact, height, open, !redeemRow || rowSpace >= 100 + ROW_SLOT_DP));
+            if (redeemRow) views.addView(R.id.activity_todo_content, redeemRow());
         } else if (compact) {
             views.addView(R.id.activity_todo_content, summary(expired, height, true));
         } else {
@@ -76,28 +90,71 @@ final class ActivityTodoWidgetViews {
             } else if (!expired) {
                 views.setTextViewText(R.id.widget_summary, "· " + data.remaining + " 项未完成");
             }
-            boolean banner = expired || !bannerText.isEmpty();
-            int rowSpace = (int) height - 50 - (banner ? 32 : 0);
-            int limit = Math.min(tall ? 4 : 3, Math.max(0, rowSpace / 48));
-            if (tall && data.tasks.size() > limit && rowSpace - limit * 48 < 18 && limit > 1) limit--;
+            int redeemSlots = showRedeem ? 1 : 0;
+            int limit = Math.min(tall ? 4 : 3, Math.max(0, rowSpace / ROW_SLOT_DP));
+            if (tall && data.tasks.size() + redeemSlots > limit && rowSpace - limit * ROW_SLOT_DP < FOOTER_SPACE_DP && limit > 1) limit--;
             if (limit == 0) {
                 views.addView(R.id.activity_todo_content, summary(expired, height, false));
                 return views;
             }
-            int shown = Math.min(limit, data.tasks.size());
+            int shown = Math.min(limit - redeemSlots, data.tasks.size());
             for (int i = 0; i < shown; i++) {
                 views.addView(R.id.activity_todo_content, row(data.tasks.get(i), i, expired, open));
             }
-            if (tall && data.tasks.size() > shown && rowSpace - shown * 48 >= 18) {
+            if (showRedeem) views.addView(R.id.activity_todo_content, redeemRow());
+            int footerSpace = rowSpace - (shown + redeemSlots) * ROW_SLOT_DP;
+            if (tall && data.tasks.size() > shown && footerSpace >= FOOTER_SPACE_DP) {
                 RemoteViews footer = layout(R.layout.activity_todo_widget_footer);
                 footer.setTextViewText(R.id.activity_todo_more, "另有 " + (data.tasks.size() - shown) + " 项");
                 views.addView(R.id.activity_todo_content, footer);
-            } else if (data.unavailable > 0 && rowSpace - shown * 48 >= 18) {
+            } else if (data.unavailable > 0 && footerSpace >= FOOTER_SPACE_DP) {
                 RemoteViews footer = layout(R.layout.activity_todo_widget_footer);
                 footer.setTextViewText(R.id.activity_todo_more, data.unavailable + " 项订阅不可用");
                 views.addView(R.id.activity_todo_content, footer);
             }
         }
+        return views;
+    }
+
+    private boolean redeemUrgent() {
+        return data.redeemDeadline != Long.MAX_VALUE && data.redeemDeadline - now <= 3 * ActivityTodoWidgetData.DAY;
+    }
+
+    private PendingIntent openRedeem() {
+        Intent intent = ActivityTodoWidgetProvider.openIntent(context, null, false)
+            .setAction(ActivityTodoWidgetProvider.OPEN_REDEEM_CODES);
+        return ActivityTodoWidgetProvider.open(context, intent, widgetId);
+    }
+
+    private void bindCompactRedeem(RemoteViews views, float width) {
+        String count = "码 " + data.redeemCount;
+        DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        Paint text = new Paint();
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15, metrics));
+        float title = text.measureText(context.getString(R.string.activity_todo_widget_title));
+        text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11, metrics));
+        float seal = text.measureText("鸢");
+        text.setTypeface(Typeface.DEFAULT);
+        // Leave room for the header insets, seal padding and the gaps between items.
+        if (title + seal + text.measureText(count) > (width - 46) * metrics.density) return;
+        views.setTextViewText(R.id.widget_meta, count);
+        views.setContentDescription(R.id.widget_meta, data.redeemCount + " 个待兑换，打开 App 查看兑换码");
+        color(views, R.id.widget_meta, redeemUrgent() ? R.color.widget_urgent : R.color.widget_subtle);
+        views.setOnClickPendingIntent(R.id.widget_meta, openRedeem());
+        show(views, R.id.widget_meta, true);
+    }
+
+    private RemoteViews redeemRow() {
+        RemoteViews views = layout(R.layout.activity_todo_widget_redeem);
+        views.setTextViewText(R.id.activity_todo_redeem_count, "兑换码 · " + data.redeemCount + " 个待兑换");
+        boolean urgent = redeemUrgent();
+        show(views, R.id.activity_todo_redeem_deadline, urgent);
+        if (urgent) {
+            String date = REDEEM_DATE.format(Instant.ofEpochMilli(data.redeemDeadline));
+            views.setTextViewText(R.id.activity_todo_redeem_deadline, "最早 " + date + " 截止");
+        }
+        views.setOnClickPendingIntent(R.id.activity_todo_redeem_row, openRedeem());
         return views;
     }
 
@@ -184,7 +241,7 @@ final class ActivityTodoWidgetViews {
         return task.saving || task.key().equals(demoSaving);
     }
 
-    private RemoteViews empty(RemoteViews header, boolean compact, float height, PendingIntent open) {
+    private RemoteViews empty(RemoteViews header, boolean compact, float height, PendingIntent open, boolean roomForHint) {
         RemoteViews views = layout(R.layout.activity_todo_widget_empty);
         String title, description = "", cta = "";
         PendingIntent action = open;
@@ -220,7 +277,7 @@ final class ActivityTodoWidgetViews {
                 show(header, R.id.widget_meta, true);
             }
         } else if (data.firstEmpty != null) {
-            title = compact ? "还没有待办清单" : "已订阅 " + data.subscribed + " 个活动，还没有待办清单";
+            title = compact || !roomForHint ? "还没有待办清单" : "已订阅 " + data.subscribed + " 个活动，还没有待办清单";
             if (data.unavailable > 0) description = data.unavailable + " 项订阅活动不可用";
             cta = "去添加待办";
             action = ActivityTodoWidgetProvider.open(context,
@@ -235,7 +292,7 @@ final class ActivityTodoWidgetViews {
         views.setTextViewText(R.id.activity_todo_message, title);
         views.setTextViewText(R.id.activity_todo_hint, description);
         views.setTextViewText(R.id.activity_todo_cta, cta);
-        show(views, R.id.activity_todo_hint, !description.isEmpty() && (!compact || height >= 150 && cta.isEmpty()));
+        show(views, R.id.activity_todo_hint, roomForHint && !description.isEmpty() && (!compact || height >= 150 && cta.isEmpty()));
         show(views, R.id.activity_todo_cta, !cta.isEmpty());
         if (!cta.isEmpty()) views.setOnClickPendingIntent(R.id.activity_todo_cta, action);
         return views;

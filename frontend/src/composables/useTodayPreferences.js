@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
 import { auth } from '../store/auth.js'
 import { getTodayPreferences, saveTodayPreferences } from '../api/todayPreferences.js'
 import { useViewportTier } from './useViewportTier.js'
+import { FEATURE_KEYS, isFeatureEnabled } from '../config/features.js'
 
 export const TODAY_LAYOUT_LABELS = Object.freeze({ desktop: '电脑和平板', mobile: '手机端' })
 
@@ -10,6 +11,7 @@ export const TODAY_MODULES = Object.freeze([
   { id: 'highlights', label: '今日重点', description: '临期活动、活动待办与私人提醒' },
   { id: 'checklist', label: '今日待办', description: '活动待办清单与已加入的养成历练' },
   { id: 'activities', label: '游戏活动', description: '公开活动与招募日程' },
+  ...(isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES) ? [{ id: 'redeem_codes', label: '兑换码', description: '查看可用兑换码并记录兑换状态' }] : []),
   { id: 'training', label: '我的养成计划', description: '今日历练与密探培养清单摘要' },
   { id: 'private_items', label: '私人安排', description: '自己创建的日期事项' }
 ])

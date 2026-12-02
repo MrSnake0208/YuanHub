@@ -24,12 +24,17 @@
       <button type="button" :disabled="!!privateContext.busyId.value" @click="privateContext.remove(item)">{{ privateContext.busyId.value === item.id ? '处理中…' : '删除事项' }}</button>
     </div>
     <CalendarSubscriptionControls v-else-if="!privateItem" :key="item.id" :item="item" :variant="variant" />
+    <TodayRedeemCodes v-if="redeemEnabled && variant === 'detail' && !privateItem"
+      :key="JSON.stringify([item.id, item.game, redeemUserId, redeemAccountId])"
+      :game="item.game" :event-id="item.id" :account-id="redeemAccountId" :user-id="redeemUserId" />
   </article>
 </template>
 
 <script setup>
 import { computed, inject } from 'vue'
 import CalendarSubscriptionControls from './CalendarSubscriptionControls.vue'
+import TodayRedeemCodes from '@/components/today/TodayRedeemCodes.vue'
+import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { CALENDAR_SUBSCRIPTIONS } from '@/data/activityCalendarSubscriptions.js'
 import { CALENDAR_PRIVATE_ITEMS, isPrivateCalendarItem } from '@/data/calendarPrivateItems.js'
 import { Check, Repeat2, Clock3, ExternalLink } from '@lucide/vue'
@@ -39,6 +44,10 @@ const props = defineProps({ item: { type: Object, required: true }, today: { typ
 const context = inject(CALENDAR_SUBSCRIPTIONS, null)
 const privateContext = inject(CALENDAR_PRIVATE_ITEMS, null)
 const privateItem = computed(() => isPrivateCalendarItem(props.item))
+const redeemEnabled = isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES)
+const redeemUserId = computed(() => context?.identity.value || '')
+const redeemAccountId = computed(() => redeemUserId.value && context?.account.value?.game === props.item.game
+  ? context.account.value.id : '')
 const sourceLabel = computed(() => {
   if (props.item.source_type === 'LEVEL') return '来自关卡'
   if (props.item.source_type === 'RECRUITMENT_POOL') return '来自招募卡池'

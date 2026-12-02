@@ -41,6 +41,7 @@ criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单�
 | StarInventorySyncMongoTest | 星石与库存同步的事务和账号隔离。 |
 | RecruitmentMongoTest | 招募持久化、事务与账号隔离。 |
 | ActivityCalendarSubscriptionMongoTest | 日历订阅的账号隔离与并发写入安全。 |
+| RedeemCodeServiceTest | 兑换码的账号隔离、可用性、级联清理与重复标记幂等。 |
 | InventoryRestoreMongoTest | 库存恢复的数据一致性与账号隔离。 |
 | DrawResourceMongoTest | 抽卡使用与兑换的补录时间边界、幂等和双资源原子写入。 |
 | OperatorResetMongoTest | 密探重置的批量数据安全。 |

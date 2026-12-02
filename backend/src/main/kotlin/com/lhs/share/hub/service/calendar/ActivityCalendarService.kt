@@ -45,6 +45,8 @@ class ActivityCalendarService(
     fun subscribedItems(game: String, ids: Set<String>): ActivityCalendarResponse =
         ActivityCalendarResponse(entries(game, null, null, null, true, ids).map { it.item })
 
+    fun containsEvent(game: String, id: String): Boolean = entries(game, null, null, null, null, setOf(id)).isNotEmpty()
+
     fun adminItems(
         game: String?,
         from: LocalDate?,
@@ -76,7 +78,7 @@ class ActivityCalendarService(
             repository.list(game, from, to, categories, enabled)
         } else {
             repository.findAll(ids.filterNot { it.startsWith("recruitment:") || it.startsWith(LEVEL_EVENT_PREFIX) })
-                .filter { it.enabled && it.game == game }
+                .filter { it.game == game && (enabled == null || it.enabled == enabled) }
         }.map(::adminItem)
         val pools = if (enabled != false && (categories.isEmpty() || ActivityCalendarCategory.RECRUITMENT in categories)) {
             val poolIds = ids?.filter { it.startsWith("recruitment:") }?.map { it.removePrefix("recruitment:") }

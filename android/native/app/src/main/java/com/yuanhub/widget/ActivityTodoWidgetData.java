@@ -13,6 +13,7 @@ import org.json.JSONObject;
 
 final class ActivityTodoWidgetData {
     static final long DAY = 86_400_000;
+    static final String REDEEM_DEADLINES = "redeem_deadlines";
 
     static final class Event {
         final String id;
@@ -67,6 +68,8 @@ final class ActivityTodoWidgetData {
     final String game;
     final Event firstEmpty;
     final Task nearest;
+    final int redeemCount;
+    final long redeemDeadline;
 
     ActivityTodoWidgetData(JSONObject snapshot, JSONObject pending, long now, boolean expired) throws JSONException {
         updated = snapshot.getLong("updated");
@@ -92,7 +95,7 @@ final class ActivityTodoWidgetData {
             }
         }
         firstEmpty = empty;
-        game = selectedGame;
+        game = snapshot.isNull("game") ? selectedGame : snapshot.getString("game");
         JSONArray order = snapshot.optJSONArray("order");
         if (order != null) {
             for (int i = 0; i < order.length(); i++) {
@@ -113,6 +116,25 @@ final class ActivityTodoWidgetData {
         }
         remaining = left;
         nearest = first;
+
+        int count = 0;
+        long deadline = Long.MAX_VALUE;
+        JSONArray deadlines = snapshot.optJSONArray(REDEEM_DEADLINES);
+        if (deadlines != null) {
+            for (int i = 0; i < deadlines.length(); i++) {
+                if (deadlines.isNull(i)) {
+                    count++;
+                } else {
+                    long candidate = deadlines.optLong(i, Long.MIN_VALUE);
+                    if (candidate > now) {
+                        count++;
+                        deadline = Math.min(deadline, candidate);
+                    }
+                }
+            }
+        }
+        redeemCount = count;
+        redeemDeadline = deadline;
     }
 
     static void setOrder(JSONObject snapshot) throws JSONException {
