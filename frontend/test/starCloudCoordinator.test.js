@@ -220,12 +220,14 @@ test('JSON replacement and restore use rebuild or restore with generation CAS', 
 
 test('local restore exposes Backend safety RecoveryPoint ID', async () => {
   const coordinator = createStarCloudCoordinator({ selectedHostAccount: () => ({ accountId: 'a' }), storage: storage(),
-    getState: async () => remote(), rebuildState: async () => ({ state: remote(3, 6),
+    getState: async () => remote(), rebuildState: async (_account, body) => ({
+      state: { ...remote(3, 6), inventory: body.inventory.map(star => ({ ...star, breakthrough_stage: null })) },
       recovery_point: { recovery_point_id: 'local-restore-safety' }, recovery_summary: { skipped_invalid_slots: 1 } }) })
   await coordinator.enter(handle())
   const restored = await coordinator.restoreLocal(local())
   assert.equal(restored.recovery_point.recovery_point_id, 'local-restore-safety')
   assert.equal(restored.summary.skipped_invalid_slots, 1)
+  assert.equal(restored.snapshot.inventory[0].breakthroughStage, null)
 })
 
 test('recovery point list normalizes cloud metadata including absent historical loadout', async () => {
@@ -322,22 +324,48 @@ test('breakthrough hydrates and PATCH distinguishes explicit null from an old mi
   assert.equal(Object.hasOwn(body.inventory[0], 'breakthrough_stage'), false)
 })
 
-for (const level of [20, 21]) test(`old rebuild response reconciles inferred or unknown breakthrough at level ${level}`, async () => {
+test('OCR accepts a valid inherited gate only for matching undeclared instances, including a lost response', async () => {
+  for (const [declared, lost, accepted] of [[undefined, false, true], [undefined, true, true], [1, false, false]]) {
+    const persistent = storage(), snapshot = local()
+    snapshot.inventory[0].starInstanceId = 'scan.1'
+    if (declared !== undefined) snapshot.inventory[0].breakthroughStage = declared
+    let current = remote()
+    const c = createStarCloudCoordinator({ selectedHostAccount: () => ({accountId:'a'}), storage:persistent,
+      getState: async () => current, rebuildState: async (_account, body) => {
+        current = { ...remote(3, 6), plan_targets: {}, inventory: body.inventory.map(s => ({...s, breakthrough_stage: 2})) }
+        if (lost) throw new TypeError('response lost')
+        return {state:current}
+      } })
+    await c.enter(handle())
+    if (accepted) {
+      const result = await c.rebuildOcr(snapshot, 'point')
+      assert.equal(result.inventory[0].breakthroughStage, 2)
+      assert.equal(persistent.getItem('yuanhub.star-rebuild-pending:a'), null)
+    } else {
+      await assert.rejects(c.rebuildOcr(snapshot, 'point'), e => e.code === 'star_rebuild_uncertain')
+    }
+  }
+})
+
+for (const level of [20, 21]) test(`JSON rebuild reconciles inferred or unknown breakthrough at level ${level}`, async () => {
   const persistent = storage(), snapshot = local(); snapshot.inventory[0].level = level
   const coordinator = createStarCloudCoordinator({ selectedHostAccount: () => ({ accountId: 'a' }), storage: persistent,
     getState: async () => remote(), rebuildState: async (_account, body) => ({ state: {
       ...remote(3, 6), inventory: body.inventory.map(star => ({ ...star, breakthrough_stage: level === 20 ? null : 2 }))
     } }) })
   await coordinator.enter(handle())
-  await coordinator.replaceImport(snapshot)
+  const result = await coordinator.replaceImport(snapshot)
+  assert.equal(result.snapshot.inventory[0].breakthroughStage, level === 20 ? null : 2)
   assert.equal(coordinator.needsRetry(), false)
   assert.equal(persistent.getItem('yuanhub.star-rebuild-pending:a'), null)
 })
 
 for (const via of ['OCR response', 'OCR readback', 'JSON response', 'JSON reload']) {
-  test(`omitted checkpoint stages adopt the authoritative value via ${via}`, async () => {
+  test(`omitted checkpoint stages adopt the inherited value via ${via}`, async () => {
     const persistent = storage(), key = 'yuanhub.star-rebuild-pending:a'
+    const savedStage = 2
     let current = remote(), reads = 0, posts = 0
+    current.inventory[0].breakthrough_stage = savedStage
     const options = {
       selectedHostAccount: () => ({ accountId: 'a' }), storage: persistent,
       getState: async () => { reads++; return current },
@@ -345,7 +373,7 @@ for (const via of ['OCR response', 'OCR readback', 'JSON response', 'JSON reload
         posts++
         assert.equal(Object.hasOwn(body.inventory[0], 'breakthrough_stage'), false)
         current = { ...remote(3, 6), plan_targets: body.plan_targets,
-          inventory: [{ ...body.inventory[0], breakthrough_stage: 2 }] }
+          inventory: [{ ...body.inventory[0], breakthrough_stage: savedStage }] }
         if (!via.endsWith('response')) throw new TypeError('lost response')
         return { state: current }
       },
@@ -361,8 +389,8 @@ for (const via of ['OCR response', 'OCR readback', 'JSON response', 'JSON reload
     } else {
       adopted = await coordinator.rebuildOcr(local(), 'point')
     }
-    assert.equal(adopted.inventory[0].breakthroughStage, 2)
-    assert.equal(coordinator.state().writer.state().base.inventory[0].breakthroughStage, 2)
+    assert.equal(adopted.inventory[0].breakthroughStage, savedStage)
+    assert.equal(coordinator.state().writer.state().base.inventory[0].breakthroughStage, savedStage)
     assert.equal(persistent.getItem(key), null)
     assert.equal(coordinator.needsRetry(), false)
     assert.equal(posts, 1)

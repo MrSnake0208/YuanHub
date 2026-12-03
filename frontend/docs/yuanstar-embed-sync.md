@@ -4,15 +4,15 @@
 
 首次挂载和紧接着的同步共用同一账号的旧存档检查结果。切换账号时重新检查，云端读取始终等待嵌入模块确认当前账号。
 
-## 星石突破校准（2026-12-01）
+## 星石突破校准与养成计划（2026-12-01）
 
-正式来源为 YuanStar-dev 本地分支 `feature/yuanhub-embed-breakthrough` 的提交 `91111bb111091bc947f379bb1fc194eddcbf39e0`。从干净提交执行 `pnpm run build:embed`，用正式同步脚本复制并逐字节校验 12 个资源。变更包括 JS、CSS，以及随源码检出换行变化的 `models/README.md` 和 `ort/.gitkeep`。[来源与 SHA-256 清单](./yuanstar-embed-manifest.json)
-
-单颗编辑支持关口突破三态，JSON 版本 2、历史和云端快照保留突破事实。宿主识别重建按回执中的实例 ID 采用服务器的次数，独立本机工作区按同组新旧数量保留能够确认的次数。发布时先更新支持扫描沿用的后端，再更新支持该回执的宿主与嵌入资源。[契约与人工验收](./yuanstar-panel-handoff.md)
+- 当前正式来源为 `fix/breakthrough-keep-unknown` 的 `6480a13f2621f1a10f5cc9409363d9633d37b374`。在该提交的干净工作树执行 `pnpm run build:embed`，通过 `scripts/sync-yuanstar-embed.mjs` 同步并校验 12 个资源。本次更新了 JS 和两个构建附属文件 `models/README.md`、`ort/.gitkeep`，CSS 未变。逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 突破关口的次数未知时显示「未知」，不再默认显示「未突破」。保存、JSON 导入导出和本地恢复均原样传递未知值，区分缺字段和显式 `null`。重复识别和确认截图重叠时仍沿用可确认的旧校准；撤销已保存的校准时向云端显式写回 `null`。
+- 养成目标按品质限制为白 30、绿 40、蓝 50、紫与橙 60 级。确认完成时核对起点是否已突破只影响本次瓶子消耗，终点选择决定保存的突破状态。
 
 ## 星石背包与公开分享（2026-11-30）
 
-- 该轮正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 当时正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
 - 背包整理与养成计划的图片明细支持按当前范围全部展开或折叠。公开分享复用背包筛选、图片明细和名称汇总，保留只读权限和当前等级；手机使用主辅星页签，桌面滚动区随窗口高度伸展。
 - 本次正式构建包含下文 PR #57 的批量删除撤销和恢复导航修复，同时以源代码生成的产物替换历史宿主补丁。
 

@@ -96,30 +96,15 @@
   .disc-option-detail { margin: 8px 0 0; color: var(--ink-60); font-size: 12px; line-height: 1.5; }
   .editor-workspace .disc-storage-note { margin: 12px 0 0; padding: 0; background: transparent; border-radius: 0; color: var(--ink-60); font-size: 12px; font-weight: 400; line-height: 1.5; }
   .editor-workspace .editor-stars-section { padding: 0; background: transparent; }
-  .editor-workspace .stone-editor { display: block; min-width: 0; }
-  .editor-stars-section :deep(.star-preset-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 0 10px; border: 0; }
-  .editor-stars-section :deep(.star-preset-row label) { min-width: 0; }
-  .editor-stars-section :deep(.star-preset-row .star-subtle-button) { grid-column: 1 / -1; min-height: 36px; }
-  .editor-stars-section :deep(.star-slot-groups) { grid-template-columns: minmax(0, 1fr); padding: 0 0 10px; gap: 10px; }
-  .editor-stars-section :deep(.star-slot-group) { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-  .editor-stars-section :deep(.star-slot-group + .star-slot-group) { border-top: 1px solid var(--line); }
+  .editor-stars-section :deep(.star-slot-groups) { grid-template-columns: minmax(0, 1fr); }
   .editor-stars-section :deep(.star-group-heading) { min-height: 28px; }
-  .editor-stars-section :deep(.star-slot-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .editor-stars-section :deep(.star-loadout-slot) { grid-template-columns: minmax(0, 1fr); align-content: center; min-height: 80px; padding: 6px; gap: 4px; }
-  .editor-stars-section :deep(.star-loadout-slot:has(.star-slot-clear)) { padding: 26px 6px 8px; }
-  .editor-stars-section :deep(.star-slot-pick) { gap: 5px; }
-  .editor-stars-section :deep(.star-slot-value), .editor-stars-section :deep(.star-slot-level), .editor-stars-section :deep(.star-slot-label) { grid-column: 1; text-align: center; line-height: 1.4; }
-  .editor-stars-section :deep(.star-slot-value.is-empty) { padding: 0; }
-  .editor-stars-section :deep(.star-slot-value:not(.is-empty)) { white-space: normal; overflow-wrap: anywhere; }
   .editor-stars-section :deep(.star-loadout-slot.is-target) { background: var(--cream); box-shadow: inset 0 0 0 1px var(--accent-strong); }
-  .editor-stars-section :deep(.star-slot-clear) { width: 28px; height: 28px; }
   .editor-stars-section :deep(.star-filter-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow: visible; border-block: 1px solid var(--line); }
   .editor-stars-section :deep(.star-filter-row > *) { grid-column: auto !important; grid-row: auto !important; min-width: 0; }
   .editor-stars-section :deep(.star-active-slot) { white-space: normal; }
   .editor-stars-section :deep(.star-hide) { justify-self: start; white-space: normal; }
   .editor-stars-section :deep(.star-hide input) { flex: none; }
-  .editor-stars-section :deep(.star-loadout-editor.is-inline) { --candidate-columns: 2; }
-  .editor-stars-section :deep(.star-candidate-scroll) { min-height: 0; max-height: none; overflow: visible; padding-top: 10px; }
+  .editor-stars-section :deep(.star-candidate-scroll) { padding-block: 10px 3px; }
   .editor-stars-section :deep(.star-empty-state) { gap: 6px; padding: 14px 10px; }
   .editor-workspace .editor-actions { min-height: 62px; gap: 8px; padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: none; }
   .editor-workspace .editor-action-buttons { width: 100%; display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); }
@@ -344,18 +329,17 @@
   .disc-editing-workspace :deep(.disc-preset-feedback button) {
     font-size: var(--fs-secondary);
   }
-  .editor-stars-section :deep(.star-preset-row label),
+  .editor-stars-section :deep(.star-preset-field),
   .editor-stars-section :deep(.star-subtle-button),
-  .editor-stars-section :deep(.star-slot-label),
+  .editor-stars-section :deep(.star-filter-purpose),
   .editor-stars-section :deep(.star-filter-row label),
   .editor-stars-section :deep(.star-active-slot),
-  .editor-stars-section :deep(.star-candidate span) {
+  .editor-stars-section :deep(.star-candidate > span) {
     font-size: var(--fs-secondary);
   }
   .editor-stars-section :deep(.star-hide) { font-size: var(--fs-secondary) !important; }
   .editor-stars-section :deep(.star-group-heading small),
-  .editor-stars-section :deep(.star-slot-value),
-  .editor-stars-section :deep(.star-slot-value.is-empty) {
+  .editor-stars-section :deep(.star-slot-value) {
     font-size: var(--fs-caption);
   }
   .editor-stars-section :deep(.star-candidate strong),

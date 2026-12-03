@@ -165,8 +165,9 @@ class StarInventorySyncService(
                 val source = result.recoveryPoint?.let {
                     checkNotNull(points.findByUserIdAndAccountIdAndRecoveryPointId(userId, accountId, it.recoveryPointId))
                 }
-                val levels = source?.state?.inventory.orEmpty().associate { it.instanceId to it.level }
-                val unfinished = source?.state?.planTargets.orEmpty().any { (levels[it.instanceId] ?: Int.MAX_VALUE) < it.targetLevel }
+                val unfinished =
+                    source != null &&
+                        StarBreakthroughRules.activeTargets(source.state.inventory, source.state.planTargets).isNotEmpty()
                 if (unfinished) {
                     checkNotNull(source)
                     points.save(source.copy(inheritanceProtected = true))
@@ -208,7 +209,8 @@ class StarInventorySyncService(
         accounts.requireAccount(userId, accountId)
         val item = pending.findByUserIdAndAccountId(userId, accountId)?.takeIf { it.resolution == null } ?: return null
         val point = checkNotNull(points.findByUserIdAndAccountIdAndRecoveryPointId(userId, accountId, item.sourceRecoveryPointId))
-        return StarPlanInheritanceSource(accountId, item.sourceRecoveryPointId, point.sourceGeneration, item.targetGeneration, point.state)
+        val source = point.state.copy(planTargets = StarBreakthroughRules.activeTargets(point.state.inventory, point.state.planTargets))
+        return StarPlanInheritanceSource(accountId, item.sourceRecoveryPointId, point.sourceGeneration, item.targetGeneration, source)
     }
 
     fun resolveInheritance(
@@ -259,8 +261,11 @@ class StarInventorySyncService(
                     val source = points.findByUserIdAndAccountIdAndRecoveryPointId(userId, accountId, item.sourceRecoveryPointId)
                         ?: conflict("star_plan_inheritance_source_missing", "旧计划恢复点未找到，待办仍保留，请联系维护者")
                     if (!source.inheritanceProtected) conflict("star_plan_inheritance_source_changed", "旧计划来源状态已变化，请重新读取")
-                    val revision = if (action == "confirm") {
-                        if (current.planTargets.isNotEmpty()) conflict("star_plan_inheritance_plan_exists", "当前已有养成计划，不能覆盖；请先处理当前计划")
+                    if (action == "confirm" && current.planTargets.isNotEmpty()) {
+                        conflict("star_plan_inheritance_plan_exists", "当前已有养成计划，不能覆盖；请先处理当前计划")
+                    }
+                    // An empty confirmation only resolves the pending source. The CAS fence above protects its revision.
+                    val revision = if (action == "confirm" && !request.planTargets.isNullOrEmpty()) {
                         states.patch(
                             userId,
                             accountId,
