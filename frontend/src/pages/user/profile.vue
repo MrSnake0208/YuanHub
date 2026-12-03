@@ -78,51 +78,58 @@
                   <span class="brand-outline">联合共建</span>
                   <button v-if="TUTORIALS_ENABLED" class="act-btn ghost maayuan-tutorial-entry" type="button" @click="beginMaaYuanTutorial()">连接教程</button>
                 </div>
-                <p>
-                  同步库存与密探采集结果，读取密探养成状态，支持仅扫描和更新“养成中”的密探。
+                <p class="app-guide app-wide">
+                  创建连接码后，填入 MaaYuan 主界面的
+                  <strong class="app-code-slot">YuanHub 连接码</strong>，即可在百宝箱运行对应任务。
                 </p>
-                <div
-                  class="app-capabilities"
-                  aria-label="MaaYuan 使用的数据能力"
-                >
-                  <span
-                    ><PackageOpen :size="15" aria-hidden="true" />上传库存</span
-                  >
-                  <span
-                    ><ScanLine
-                      :size="15"
-                      aria-hidden="true"
-                    />上传密探采集结果</span
-                  >
-                  <span
-                    ><Sparkles
-                      :size="15"
-                      aria-hidden="true"
-                    />自动同步星石背包</span
-                  >
-                  <span class="no-read"
-                    ><ShieldCheck
-                      :size="15"
-                      aria-hidden="true"
-                    />读取密探养成状态</span
-                  >
-                </div>
+                <p class="app-guide app-narrow">
+                  在 MaaYuan 的「百宝箱」任务里选择对应模式运行，结果会同步到连接码绑定的账号。
+                </p>
                 <div v-if="TUTORIALS_ENABLED" id="maayuan-tutorial-start" />
               </div>
-              <button
-                class="act-btn primary app-connect"
-                type="button"
-                data-tour="maayuan-sync"
-                :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_connect' }"
-                :disabled="busy"
-                :aria-expanded="showMaaYuanConnect"
-                aria-controls="maayuan-connect-panel"
-                @click="openMaaYuanConnect"
-              >
-                <Link2 :size="17" aria-hidden="true" />{{
-                  showMaaYuanConnect ? "收起" : "连接 MaaYuan"
-                }}
-              </button>
+              <ul class="app-task-map" role="list" aria-label="MaaYuan 使用的数据能力与对应任务">
+                <li
+                  v-for="task in MAAYUAN_SYNC_TASKS"
+                  :key="task.title"
+                  class="app-task"
+                  :class="{ 'no-read': task.readOnly }"
+                >
+                  <div class="app-task-head">
+                    <component :is="task.icon" :size="15" aria-hidden="true" />
+                    <span>{{ task.title }}</span>
+                    <span v-if="task.readOnly" class="app-task-role app-wide">仅读取</span>
+                  </div>
+                  <p class="app-task-path app-wide">
+                    <span>百宝箱 · {{ task.mode }}</span>
+                    <span v-if="task.option" class="app-task-option">{{ task.option }}</span>
+                  </p>
+                  <span class="app-task-mobile-mode app-narrow">{{ task.mobileMode || task.mode }}</span>
+                </li>
+              </ul>
+              <div class="app-actions">
+                <p class="app-narrow">连接码填在 MaaYuan 主界面「YuanHub 连接码」</p>
+                <a class="app-install-link" :href="MAAYUAN_INSTALL_URL" target="_blank" rel="noopener noreferrer">
+                  <span class="app-wide">还没装 MaaYuan？</span>
+                  <span class="app-narrow">还没安装 MaaYuan？</span>
+                  <span class="app-install-cta">
+                    下载与安装<ExternalLink class="app-wide" :size="13" aria-hidden="true" /><ArrowUpRight class="app-narrow" :size="14" aria-hidden="true" />
+                  </span>
+                </a>
+                <button
+                  class="act-btn primary app-connect"
+                  type="button"
+                  data-tour="maayuan-sync"
+                  :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_connect' }"
+                  :disabled="busy"
+                  :aria-expanded="showMaaYuanConnect"
+                  aria-controls="maayuan-connect-panel"
+                  @click="openMaaYuanConnect"
+                >
+                  <Link2 :size="17" aria-hidden="true" />{{
+                    showMaaYuanConnect ? "收起" : "连接 MaaYuan"
+                  }}
+                </button>
+              </div>
             </article>
 
             <form
@@ -666,9 +673,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Check,
   ChevronDown,
   Copy,
+  ExternalLink,
   KeyRound,
   Link2,
   PackageOpen,
@@ -708,6 +717,21 @@ import {
   scopeDesc as _scopeDesc,
   scopeKeys,
 } from "../../utils/openApiToken.js";
+
+const MAAYUAN_INSTALL_URL = "https://maayuan.com/Started/Install.html";
+const MAAYUAN_SYNC_TASKS = [
+  { title: "上传库存", mode: "自动识别背包", option: "打开「同步到YuanHub」", icon: PackageOpen },
+  { title: "上传密探采集结果", mode: "采集密探信息", option: "打开「同步至YuanHub」", icon: ScanLine },
+  { title: "自动同步星石背包", mode: "星石背包整理", icon: Sparkles },
+  {
+    title: "读取密探养成状态",
+    mode: "采集密探信息",
+    option: "「仅更新养成中的密探」",
+    mobileMode: "仅更新养成中的密探",
+    icon: ShieldCheck,
+    readOnly: true,
+  },
+];
 
 const onboarding = useOnboardingStore();
 const canReadDiagnostics = computed(() => {
@@ -1507,16 +1531,77 @@ onBeforeUnmount(function () {
   border: 1.5px solid var(--brand-blue);
   border-radius: 7px;
 }
-.app-copy > p {
+.app-guide {
   color: var(--ink-60);
 }
-.app-capabilities span {
+.app-seal {
+  transform: rotate(-2deg);
+}
+.app-seal img {
+  transform: rotate(2deg);
+}
+.app-title-row h3 {
+  font-family: var(--font-s);
+  font-weight: 900;
+}
+.brand-outline {
+  font-weight: 800;
+}
+.app-code-slot {
+  border-radius: 6px;
   background: var(--paper);
-  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 800;
+}
+.app-task-map {
+  list-style: none;
+}
+.app-task {
+  border: 1px solid var(--theme-wash-strong, transparent);
+  border-radius: 14px;
+  background: var(--paper);
   color: var(--ink);
 }
-.app-capabilities .no-read {
+.app-task.no-read {
+  border-color: var(--theme-success-line, transparent);
   background: var(--theme-success-wash, rgba(191, 220, 192, 0.45));
+}
+.app-task-head {
+  font-weight: 800;
+}
+.no-read .app-task-head svg {
+  color: var(--theme-success-text, var(--ink));
+}
+.app-task-role {
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--theme-success-text, var(--tea));
+}
+.app-task-path {
+  font-weight: 700;
+}
+.app-task-option {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-60);
+}
+.app-install-link {
+  color: var(--ink-60);
+  font-weight: 600;
+  text-decoration: none;
+}
+.app-install-cta {
+  color: var(--theme-accent-text, var(--accent-strong));
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.app-install-link:hover .app-install-cta {
+  color: var(--ink);
+}
+.app-pass .app-narrow {
+  display: none;
 }
 .connect-panel {
   background: var(--paper);
@@ -1976,12 +2061,6 @@ onBeforeUnmount(function () {
 @media (max-width: 640px) {
   .connection-card {
     border-radius: 20px;
-  }
-  .app-seal {
-    border-radius: 18px 18px 18px 7px;
-  }
-  .app-capabilities span {
-    border-radius: 9px;
   }
   .connection-icon {
     border-radius: 12px;
