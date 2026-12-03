@@ -1,4 +1,5 @@
 import { FEATURE_KEYS } from '../config/features.js'
+import { ADMIN_PERMISSIONS } from '../utils/authPermissions.js'
 
 // {
 //     path: '/',  访问路径
@@ -12,6 +13,11 @@ import { FEATURE_KEYS } from '../config/features.js'
 // },
 
 export const routes = [
+    {
+        path: '/tools/battle-panel', name: 'battle-panel', text: '入战面板计算器', display: true, module: 'tools', icon: 'calculator',
+        component: () => import('/src/pages/tools/battle-panel.vue'),
+        meta: { title: '入战面板计算器 — YuanHub', requiresAuth: true, requiresBeta: true, requiredPermission: 'operator_panel:use', feature: FEATURE_KEYS.BATTLE_PANEL, featureFallback: '/tools/battle-images' }
+    },
     {
         path: '/tools/battle-images', name: 'battle-images', text: '配队与操作图', display: true, module: 'tools', icon: 'images',
         component: () => import('/src/pages/tools/battle-images.vue'),
@@ -107,6 +113,11 @@ export const routes = [
         meta: { requiresAuth: true, requiresBeta: true, feature: FEATURE_KEYS.ACTIVITY_CALENDAR, featureFallback: '/', title: '活动日历 — 鸢鸢相抱 · YuanHub' }
     },
     {
+        path: '/calendar/rewards/:eventId', name: 'calendar-rewards', text: '编辑奖励清单', display: false, module: 'tools', icon: 'gift',
+        component: () => import('/src/pages/calendar/rewards.vue'),
+        meta: { requiresAuth: true, requiresBeta: true, requiredPermission: ADMIN_PERMISSIONS.ACTIVITY_REWARD_WRITE, feature: FEATURE_KEYS.ACTIVITY_CALENDAR, featureFallback: '/', title: '编辑奖励清单 — 鸢鸢相抱 · YuanHub' }
+    },
+    {
         path: '/calendar/suggestions/new', name: 'calendar-suggestion-new', text: '建议补充活动', display: false, module: 'tools', icon: 'calendar-plus',
         component: () => import('/src/pages/calendar/suggestion-new.vue'),
         meta: { requiresAuth: true, requiresBeta: true, feature: FEATURE_KEYS.ACTIVITY_CALENDAR, featureFallback: '/', title: '建议补充活动 — 鸢鸢相抱 · YuanHub' }
@@ -125,6 +136,11 @@ export const routes = [
         path: '/calendar/admin', name: 'calendar-admin', text: '活动日历管理', display: false, module: 'admin', icon: 'calendar-days',
         component: () => import('/src/pages/calendar/admin.vue'),
         meta: { requiresAuth: true, requiredPermission: 'activity_calendar:write', feature: FEATURE_KEYS.ACTIVITY_CALENDAR, featureFallback: '/', title: '活动日历管理 — 鸢鸢相抱 · YuanHub' }
+    },
+    {
+        path: '/redeem-codes/admin', name: 'redeem-code-admin', text: '兑换码管理', display: false, module: 'admin', icon: 'ticket',
+        component: () => import('/src/pages/redeem/admin.vue'),
+        meta: { requiresAuth: true, requiredPermission: 'activity_calendar:write', feature: FEATURE_KEYS.REDEEM_CODES, featureFallback: '/', title: '兑换码管理 — 鸢鸢相抱 · YuanHub' }
     },
     {
         path: '/works',

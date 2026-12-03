@@ -93,6 +93,7 @@ export function buildDevServerConfig(mode, env = {}) {
     },
     '/hub': proxyTarget,
     '/open-api': proxyTarget,
+    '/media': proxyTarget,
     '/avatar': proxyTarget,
     '/xinzhi': proxyTarget,
     '/portraits': proxyTarget,

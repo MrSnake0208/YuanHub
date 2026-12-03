@@ -11,6 +11,7 @@
         :loading="stockLoading" :error="stockError" @refresh="loadInventory" @show-plans="showPlans" />
       <OperatorReserveWorkspace v-show="view === 'plans'" id="reserve-plans-view"
         :account-id="accountId" :game="game" :stock="stock" :training-levels="trainingLevels" :daily-limit="dailyLimit"
+        :active="active && view === 'plans'" :stock-ready="!stockLoading && !stockError && stock != null" :levels-ready="levelsReady"
         @plan-count="selectDefaultView" @open-planner="emit('open-planner')" />
     </template>
   </div>
@@ -46,6 +47,7 @@ const stockLoading = ref(false)
 const stockError = ref('')
 const trainingLevels = shallowRef(DEFAULT_TRAINING_LEVELS)
 const usingDefaultLevels = ref(false)
+const levelsReady = ref(false)
 const monthlyCard = shallowRef(null)
 const today = ref(businessDate())
 const dailyLimit = computed(() => monthlyCardTrainingLimit(monthlyCard.value, today.value))
@@ -80,15 +82,17 @@ async function loadInventory() {
 }
 
 async function loadTrainingLevels() {
+  levelsReady.value = false
   const request = ++levelsRequest
   const account = props.accountId
   try {
-    const data = await getTrainingWorkspace(account)
+    const data = await getTrainingWorkspace(account, { fresh: true, joinPending: true })
     if (request !== levelsRequest) return
     const workspace = workspaceFromRemote({ ...data, training_levels: data?.training_levels ?? DEFAULT_TRAINING_LEVELS }, account)
     trainingLevels.value = workspace.trainingLevels
     monthlyCard.value = workspace.staminaSources?.monthlyCard ?? null
     usingDefaultLevels.value = false
+    levelsReady.value = true
   } catch (_) {
     if (request !== levelsRequest) return
     trainingLevels.value = DEFAULT_TRAINING_LEVELS

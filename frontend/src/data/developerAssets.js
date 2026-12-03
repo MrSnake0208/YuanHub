@@ -37,7 +37,6 @@ const urls = import.meta.glob([
   "../../docs/examples/operator-growth-exchange-v3/scan-sp.valid.json",
   "../../docs/examples/operator-growth-exchange-v3/schema-invalid.json",
   "../../docs/examples/operator-growth-exchange-v3/semantic-review.json",
-  "../../docs/examples/operator-growth-exchange-v3/discarded-listed.valid.json",
   "../../docs/exchange-specs/operator-v2.md",
   "../../docs/exchange-specs/schemas/operator-exchange-v2-import.schema.json",
   "../../docs/exchange-specs/examples/operator-v2-listed-snapshot.json",

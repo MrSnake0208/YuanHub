@@ -15,6 +15,10 @@ spring:
       port: 6379
 
 share:
+  battle-panel:
+    enabled: ${SHARE_BATTLE_PANEL_ENABLED:false}
+    rules: ${SHARE_BATTLE_PANEL_RULES:}
+    engine: ${SHARE_BATTLE_PANEL_ENGINE:}
   openapi:
     storage-key: ${YUANHUB_OPENAPI_STORAGE_KEY:}
   cors:

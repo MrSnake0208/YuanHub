@@ -200,6 +200,10 @@ GET /v1/inventory/catalog
 - 只有确认完成整个背包扫描时才能发送 `full`。屏幕上只识别了一页或一部分时必须使用 `listed`。
 - 该快照之前的奖励仍可用于历史统计，但不再参与当前库存计算。
 
+本站手动计数项例外：`item/chendengzhiying`、`item/shizimiaozhiying`、`item/chuqiquegu` 不在自动背包扫描范围。任何快照缺项均保留，清零需显式 `count: 0`；三项只使用各自的 `listed_baseline_at`，站内 full 明确列出时也写入该基线，普通 full 不推进它们的基线。较旧 full 仍可按各项基线更新这些手动项，但不回退普通物品或完整基线。网站备份保留明确零值，通过网站导入可恢复。
+
+连接上报、生产者 `maayuan`（忽略大小写）、或原始记录 ID 以 `maayuan:`（忽略大小写）/`myshare:` 开头且不是 `myshare:export:` 的导入，若显式携带三项则整份返回 `422 manual_item_import_forbidden`，不部分入库。网站备份 `myshare:export:` 可经站内导入恢复；连接上报仍禁止。记录前缀用于辨认既有 MaaYuan 报告，不代替认证与账号校验。普通物品 full/listed 语义不变；同步规则见前端 `docs/exchange-specs/inventory-v2.md`「手动维护道具」。
+
 ## 7. 时间、顺序与延迟上传
 
 - 所有时间使用 RFC 3339，例如 `2026-08-16T10:30:00+08:00` 或 `2026-08-16T02:30:00Z`。

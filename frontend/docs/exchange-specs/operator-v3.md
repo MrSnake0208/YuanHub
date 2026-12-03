@@ -83,11 +83,11 @@ Preview 顶层格式是 `myshare-operator-import-preview@1`，统计：`accepted
 `ready` 三键齐全，`partial` 只合并出现的键；v3 export → import 保留第三项小数和攻击/生命整数。v2 没有 `combat_stats`，不能无损交换第三项奇闻。部署先更新后端；小数落库后不得直接回退到旧整数模型，也不会自动改善旧采集器 OCR。
 
 
-## 2026-10-03：已弃置枚举扩展
+## 旧养成状态兼容
 
-主观 `growth_state` 为 `active | graduated | skip | discarded`，对应养成中/已毕业/养老中/已弃置。discarded 保留所有资料，支持 listed/full 备份恢复，普通客观导入和 scan 不覆盖它。API 分享/OpenAPI 读取原样透传。未知非空值拒绝，缺失沿用默认。
+现行主观 `growth_state` 为 `active | graduated | skip`，对应养成中、已毕业、养老中。已废弃的 `discarded` 只保留输入兼容。导入时忽略该字段值，旧记录在分享、OpenAPI 和导出中按 `active` 读取。
 
-仍为 v3 明确扩展，旧 schema 会拒绝新值文件。发布前先升级读取界面和 MaaYuan，再开放新值写入；旧标签页使用现有更新横幅刷新；后端回滚需保留四值兼容。详情见完整 v3 协议的“2026-10-03 v3 养成状态枚举扩展”。
+listed 与 full 的处理细节见 [完整协议](../operator-growth-data-exchange-protocol-v3.md#旧养成状态兼容)。
 
 ## SP 共享成长约束（2026-10-05）
 

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:id="@android:id/background"
+    android:orientation="vertical"
+    android:background="@drawable/calendar_widget_background"
+    android:padding="10dp">
+
+    <include layout="@layout/todo_widget_preview_header" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/todo_widget_done_card"
+        android:layout_marginTop="7dp"
+        android:padding="12dp">
+
+        <ImageView
+            android:id="@+id/todo_done_icon"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:src="@drawable/todo_widget_icon_done"
+            android:background="@drawable/todo_widget_done_badge"
+            android:scaleType="center"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginStart="10dp">
+
+            <TextView
+                style="@style/WidgetBold"
+                android:id="@+id/widget_state_title"
+                android:layout_width="match_parent"
+                android:text="@string/todo_widget_complete"
+                android:textSize="14sp"
+                android:maxLines="2" />
+
+            <TextView
+                style="@style/WidgetText"
+                android:id="@+id/widget_state_desc"
+                android:layout_width="match_parent"
+                android:layout_marginTop="5dp"
+                android:textColor="@color/widget_muted" />
+
+            <TextView
+                android:importantForAccessibility="no"
+                android:layout_width="match_parent"
+                android:layout_height="5dp" />
+
+            <ProgressBar
+                style="?android:attr/progressBarStyleHorizontal"
+                android:id="@+id/todo_progress"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:minHeight="5dp"
+                android:maxHeight="5dp"
+                android:progressDrawable="@drawable/todo_widget_done_progress" />
+
+            <TextView
+                android:importantForAccessibility="no"
+                android:layout_width="match_parent"
+                android:layout_height="5dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    style="@style/WidgetText"
+                    android:id="@+id/todo_reset"
+                    android:textColor="@color/widget_subtle" />
+
+                <TextView
+                    android:importantForAccessibility="no"
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    style="@style/WidgetText"
+                    android:id="@+id/todo_update"
+                    android:textColor="@color/widget_subtle" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

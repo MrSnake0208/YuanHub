@@ -86,38 +86,42 @@
               </router-link>
             </template>
           </section>
-          <details class="mobile-more" :open="moreActive" @toggle="updateNavFade">
-            <summary class="mobile-drawer-link" :class="{ 'in-current-section': moreActive }" aria-controls="mobile-service-nav" aria-label="更多">
-              <MoreHorizontal :size="20" aria-hidden="true" /><span>更多</span>
-              <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
-            </summary>
-            <div id="mobile-service-nav" class="mobile-drawer-section" aria-label="YuanHub 服务">
-              <button v-if="isLoggedIn" type="button" class="mobile-drawer-link" aria-haspopup="dialog" @click="openNavPreferences">
-                <SlidersHorizontal :size="20" aria-hidden="true" /><span>自定义导航</span>
-              </button>
-              <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
-                <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
-              </router-link>
-              <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
-                <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
-              </router-link>
-              <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
-                <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
-              </router-link>
-              <router-link to="/roadmap" :class="{ active: $route.path === '/roadmap' }" :aria-current="$route.path === '/roadmap' ? 'page' : undefined">
-                <Map :size="20" aria-hidden="true" /><span>发展规划</span>
-              </router-link>
-              <router-link to="/beta" :class="{ active: $route.path === '/beta' }" :aria-current="($route.path === '/beta') ? 'page' : undefined">
-                <Ticket :size="20" aria-hidden="true" /><span>参与内测</span>
-              </router-link>
-              <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
-                <Download :size="20" aria-hidden="true" /><span>安装到桌面</span>
-              </router-link>
-              <button v-if="showBetaCommunityEntry" type="button" class="mobile-drawer-link" @click="openBetaCommunity">
-                <UsersRound :size="20" aria-hidden="true" /><span>内测交流群</span>
-              </button>
-            </div>
-          </details>
+          <div class="mobile-nav-utilities">
+            <button v-if="isLoggedIn" class="nav-customize-button" type="button" aria-haspopup="dialog"
+              :aria-label="navCustomizeLabel" @click="openNavPreferences">
+              <SlidersHorizontal :size="20" aria-hidden="true" /><span>自定义导航</span>
+              <small v-if="hiddenNavCount > 0" class="nav-hidden-count">隐藏 {{ hiddenNavCount }}</small>
+            </button>
+            <details class="mobile-more" :open="moreActive" @toggle="updateNavFade">
+              <summary class="mobile-drawer-link" :class="{ 'in-current-section': moreActive }" aria-controls="mobile-service-nav" aria-label="更多">
+                <MoreHorizontal :size="20" aria-hidden="true" /><span>更多</span>
+                <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
+              </summary>
+              <div id="mobile-service-nav" class="mobile-drawer-section" aria-label="YuanHub 服务">
+                <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
+                  <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
+                </router-link>
+                <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
+                  <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
+                </router-link>
+                <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
+                  <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
+                </router-link>
+                <router-link to="/roadmap" :class="{ active: $route.path === '/roadmap' }" :aria-current="$route.path === '/roadmap' ? 'page' : undefined">
+                  <Map :size="20" aria-hidden="true" /><span>发展规划</span>
+                </router-link>
+                <router-link to="/beta" :class="{ active: $route.path === '/beta' }" :aria-current="($route.path === '/beta') ? 'page' : undefined">
+                  <Ticket :size="20" aria-hidden="true" /><span>参与内测</span>
+                </router-link>
+                <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
+                  <Download :size="20" aria-hidden="true" /><span>安装到桌面</span>
+                </router-link>
+                <button v-if="showBetaCommunityEntry" type="button" class="mobile-drawer-link" @click="openBetaCommunity">
+                  <UsersRound :size="20" aria-hidden="true" /><span>内测交流群</span>
+                </button>
+              </div>
+            </details>
+          </div>
           <section class="mobile-drawer-section mobile-appearance" aria-labelledby="mobile-appearance-label">
             <h2 id="mobile-appearance-label" class="nav-group-label">外观</h2>
             <ThemeSelector class="mobile-theme-selector" />
@@ -183,38 +187,42 @@
         </router-link>
         <router-link class="management-nav-link" to="/manage" :class="{ active: workbenchActive }" :aria-current="workbenchActive ? 'page' : undefined"><LayoutDashboard :size="20" aria-hidden="true" /><span>管理工作台</span></router-link>
       </template>
-      <details ref="desktopMore" class="sidebar-more" :open="moreActive" @keydown.esc.stop.prevent="closeDesktopMore(true)">
-        <summary class="sidebar-more-trigger" :class="{ 'in-current-section': moreActive }" data-tour="replay-entry" aria-controls="desktop-service-nav" aria-label="更多">
-          <MoreHorizontal :size="20" aria-hidden="true" /><span>更多</span>
-          <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
-        </summary>
-        <div id="desktop-service-nav" class="sidebar-more-panel" role="group" aria-label="YuanHub 服务">
-          <button v-if="isLoggedIn" type="button" aria-haspopup="dialog" @click="openNavPreferences">
-            <SlidersHorizontal :size="20" aria-hidden="true" /><span>自定义导航</span>
-          </button>
-          <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
-            <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
-          </router-link>
-          <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
-            <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
-          </router-link>
-          <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
-            <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
-          </router-link>
-          <router-link to="/roadmap" :class="{ active: $route.path === '/roadmap' }" :aria-current="$route.path === '/roadmap' ? 'page' : undefined">
-            <Map :size="20" aria-hidden="true" /><span>发展规划</span>
-          </router-link>
-          <router-link to="/beta" :class="{ active: $route.path === '/beta' }" :aria-current="($route.path === '/beta') ? 'page' : undefined">
-            <Ticket :size="20" aria-hidden="true" /><span>参与内测</span>
-          </router-link>
-          <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
-            <Download :size="20" aria-hidden="true" /><span>安装到桌面</span>
-          </router-link>
-          <button v-if="showBetaCommunityEntry" type="button" @click="openBetaCommunity">
-            <UsersRound :size="20" aria-hidden="true" /><span>内测交流群</span>
-          </button>
-        </div>
-      </details>
+      <div class="sidebar-nav-utilities" :class="{ 'has-customize': isLoggedIn }">
+        <button v-if="isLoggedIn" class="nav-customize-button" type="button" aria-haspopup="dialog"
+          :aria-label="navCustomizeLabel" @click="openNavPreferences">
+          <SlidersHorizontal :size="18" aria-hidden="true" /><span>自定义导航</span>
+          <small v-if="hiddenNavCount > 0" class="nav-hidden-count">隐藏 {{ hiddenNavCount }}</small>
+        </button>
+        <details ref="desktopMore" class="sidebar-more" :open="moreActive" @keydown.esc.stop.prevent="closeDesktopMore(true)">
+          <summary class="sidebar-more-trigger" :class="{ 'in-current-section': moreActive }" data-tour="replay-entry" aria-controls="desktop-service-nav" aria-label="更多">
+            <MoreHorizontal :size="20" aria-hidden="true" /><span>更多</span>
+            <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
+          </summary>
+          <div id="desktop-service-nav" class="sidebar-more-panel" role="group" aria-label="YuanHub 服务">
+            <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
+              <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
+            </router-link>
+            <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
+              <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
+            </router-link>
+            <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
+              <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
+            </router-link>
+            <router-link to="/roadmap" :class="{ active: $route.path === '/roadmap' }" :aria-current="$route.path === '/roadmap' ? 'page' : undefined">
+              <Map :size="20" aria-hidden="true" /><span>发展规划</span>
+            </router-link>
+            <router-link to="/beta" :class="{ active: $route.path === '/beta' }" :aria-current="($route.path === '/beta') ? 'page' : undefined">
+              <Ticket :size="20" aria-hidden="true" /><span>参与内测</span>
+            </router-link>
+            <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
+              <Download :size="20" aria-hidden="true" /><span>安装到桌面</span>
+            </router-link>
+            <button v-if="showBetaCommunityEntry" type="button" @click="openBetaCommunity">
+              <UsersRound :size="20" aria-hidden="true" /><span>内测交流群</span>
+            </button>
+          </div>
+        </details>
+      </div>
     </nav>
     <div class="island-foot">
       <div class="sidebar-utilities">
@@ -258,6 +266,7 @@ import {
   BookUser,
   CalendarDays,
   Camera,
+  Calculator,
   BookOpen,
   Castle,
   ChevronDown,
@@ -286,6 +295,7 @@ import {
   Heart,
 } from "@lucide/vue";
 import { auth, logout as doLogout } from "@/store/auth.js";
+import { ADMIN_PERMISSIONS, hasPermission } from "@/utils/authPermissions.js";
 import { hasManagementCapability, isManagementRoute } from "@/utils/adminTools.js";
 import { beta } from "@/store/beta.js";
 import { FEATURE_KEYS, isFeatureEnabled } from "@/config/features.js";
@@ -315,6 +325,9 @@ const showManagement = computed(() =>
 );
 const showCalendar = computed(() => isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR));
 const showBattleImages = computed(() => isFeatureAccessible(FEATURE_KEYS.BATTLE_IMAGES, auth));
+const showBattlePanel = computed(() =>
+  isFeatureEnabled(FEATURE_KEYS.BATTLE_PANEL) && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE),
+);
 const showRecruitment = computed(() => isFeatureEnabled(FEATURE_KEYS.RECRUITMENT_ARCHIVE));
 const showAchievement = computed(() => isLoggedIn.value && isFeatureEnabled(FEATURE_KEYS.ACHIEVEMENT_ARCHIVE));
 const showBonds = computed(() => isLoggedIn.value && beta.canUseBetaFeatures && isFeatureEnabled(FEATURE_KEYS.BOND_ARCHIVE));
@@ -352,6 +365,7 @@ const navGroups = computed(() => {
       { id: 'cart', to: '/cart', label: '广陵账房', icon: ShoppingCart },
       { id: 'stronghold', to: '/stronghold', label: '据点速查', icon: Map },
       { id: 'taishan', to: '/taishan', label: '泰山府镇守', icon: Castle },
+      { id: 'battle_panel', to: '/tools/battle-panel', label: '入战面板计算器', icon: Calculator, available: showBattlePanel.value },
       { id: 'battle_images', to: '/tools/battle-images', label: '配队与操作图', icon: Images, available: showBattleImages.value },
     ] },
     { id: 'records', label: '资料与记录', items: [
@@ -372,6 +386,9 @@ const shownNavGroups = computed(() => navGroups.value.map(group => ({
 const editableNavGroups = computed(() => navGroups.value.map(group => ({
   ...group, items: group.items.filter(item => item.id),
 })).filter(group => group.items.length));
+const hiddenNavCount = computed(() => editableNavGroups.value.reduce((count, group) =>
+  count + group.items.filter(item => !navPreferences.shown(item.id)).length, 0));
+const navCustomizeLabel = computed(() => hiddenNavCount.value > 0 ? `自定义导航，已隐藏 ${hiddenNavCount.value} 项` : '自定义导航');
 const pinnedActive = tool => route.path.replace(/\/+$/, '') === tool.to;
 const workbenchActive = computed(() => managementActive.value && !pinnedTools.value.some(pinnedActive));
 const helpActive = computed(() => route.path === '/help' || route.path.startsWith('/help/'));
@@ -548,6 +565,32 @@ const navBackdropClose = useBackdropClose(closeMenu);
 .nav-group-label { color: var(--ink-60); }
 .nav-group-label::after { content: ''; background: var(--line); }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
+.nav-customize-button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--ink-60);
+  cursor: pointer;
+  text-align: left;
+}
+.nav-customize-button:hover { background: var(--theme-wash-strong, rgba(232,193,91,.22)); color: var(--ink); }
+.nav-customize-button > span { white-space: nowrap; }
+.nav-hidden-count {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  padding: 2px 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--theme-wash, rgba(73,59,44,.06));
+  color: var(--ink-60);
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sidebar-more-trigger {
   border-radius: 10px;
   color: var(--ink-60);
@@ -599,7 +642,7 @@ const navBackdropClose = useBackdropClose(closeMenu);
 }
 .sidebar-notifications.active,
 .sidebar-notifications:hover { background: var(--yellow); }
-:where(.nav a, .sidebar-more-trigger, .sidebar-more-panel > a, .sidebar-more-panel > button, .sidebar-account, .sidebar-notifications, .foot-logout, .mobile-drawer-section > a, .mobile-drawer-link, .mobile-account-link, .mobile-drawer-close, .mobile-drawer-logout):focus-visible {
+:where(.nav a, .nav-customize-button, .sidebar-more-trigger, .sidebar-more-panel > a, .sidebar-more-panel > button, .sidebar-account, .sidebar-notifications, .foot-logout, .mobile-drawer-section > a, .mobile-drawer-link, .mobile-account-link, .mobile-drawer-close, .mobile-drawer-logout):focus-visible {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 2px;
 }
@@ -677,9 +720,6 @@ const navBackdropClose = useBackdropClose(closeMenu);
     background: var(--surface);
     color: var(--ink-60);
     cursor: pointer;
-  }
-  .mobile-more {
-    border-top: 1px solid var(--line);
   }
   .mobile-drawer .mobile-theme-selector :deep(button) {
     min-height: var(--control-h-sm);

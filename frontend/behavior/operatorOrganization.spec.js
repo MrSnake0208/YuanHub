@@ -94,7 +94,7 @@ it('标签新增/重命名/删除与分组调整只在显式保存时提交，�
   await wrapper.get('button[aria-label="上移养老中"]').trigger('click')
   expect(props.save).not.toHaveBeenCalled()
   await wrapper.get('form').trigger('submit'); await flushPromises()
-  expect(props.save).toHaveBeenCalledWith(expect.objectContaining({ tags: [expect.objectContaining({ name: '主力' })], status_order: ['active', 'skip', 'graduated', 'discarded'] }), 0)
+  expect(props.save).toHaveBeenCalledWith(expect.objectContaining({ tags: [expect.objectContaining({ name: '主力' })], status_order: ['active', 'skip', 'graduated'] }), 0)
   expect(wrapper.get('input[aria-label="标签名称 1"]').element.value).toBe('主力')
   await wrapper.get('button[aria-label="删除标签主力"]').trigger('click')
   expect(wrapper.find('input[aria-label="标签名称 1"]').exists()).toBe(false)

@@ -28,11 +28,11 @@
               <div class="organization-section-heading"><SlidersHorizontal :size="16" aria-hidden="true" /><h3>分组顺序</h3></div>
               <p>未置顶密探按以下顺序排列。</p>
               <ol class="organization-sort-list">
-                <li v-for="(state, index) in visibleStates" :key="state" class="organization-sort-row">
+                <li v-for="(state, index) in draft.status_order" :key="state" class="organization-sort-row">
                   <span class="organization-rank" aria-hidden="true">{{ index + 1 }}</span><span class="organization-sort-name">{{ stateLabel(state) }}</span>
                   <div class="organization-row-actions">
-                    <button type="button" :disabled="index === 0 || !ready" :aria-label="'上移' + stateLabel(state)" @click="moveState(state, -1)"><ArrowUp :size="13" aria-hidden="true" />上移</button>
-                    <button type="button" :disabled="index === visibleStates.length - 1 || !ready" :aria-label="'下移' + stateLabel(state)" @click="moveState(state, 1)"><ArrowDown :size="13" aria-hidden="true" />下移</button>
+                    <button type="button" :disabled="index === 0 || !ready" :aria-label="'上移' + stateLabel(state)" @click="move(draft.status_order, index, -1)"><ArrowUp :size="13" aria-hidden="true" />上移</button>
+                    <button type="button" :disabled="index === draft.status_order.length - 1 || !ready" :aria-label="'下移' + stateLabel(state)" @click="move(draft.status_order, index, 1)"><ArrowDown :size="13" aria-hidden="true" />下移</button>
                   </div>
                 </li>
               </ol>
@@ -105,7 +105,7 @@ import { createUuid } from '../../utils/createUuid.js'
 const props = defineProps({ value: { type: Object, required: true }, accountId: { type: String, required: true }, game: { type: String, required: true },
   mobileSheet: Boolean,
   catalog: { type: Object, required: true }, ready: Boolean, loading: Boolean, saving: Boolean, error: { type: String, default: '' },
-  discardedEnabled: Boolean, selectedIds: { type: Array, default: () => [] },
+  selectedIds: { type: Array, default: () => [] },
   save: { type: Function, required: true }, reload: { type: Function, required: true } })
 const panelId = useId()
 const panel = ref(null), panelOpen = ref(false), editor = ref(null), draft = ref(null), baseline = ref(''), baselineRevision = ref(0)
@@ -138,7 +138,6 @@ function discardAndClose() { resetDraft(); confirmingClose.value = false; setPan
 const batchTag = ref(''), notice = ref(''), noticeError = ref(false), touchedTagIds = ref(new Set()), validationAttempted = ref(false)
 const changed = computed(() => Boolean(draft.value && JSON.stringify(draft.value) !== baseline.value))
 defineExpose({ changed, open: panelOpen, panelId, toggle, resetDraft })
-const visibleStates = computed(() => draft.value?.status_order.filter(state => props.discardedEnabled || state !== 'discarded') || [])
 const invalidIds = computed(() => [...new Set([...(draft.value?.pinned_ids || []), ...(draft.value?.tags.flatMap(tag => tag.operator_ids) || [])])]
   .filter(id => !props.catalog[id]?.games?.includes(props.game)))
 const tagErrors = computed(() => {
@@ -166,11 +165,6 @@ watch(() => props.accountId, () => { draft.value = null; batchTag.value = ''; no
 watch(() => props.value, () => { if (draft.value && !changed.value) resetDraft(); if (!props.value.tags.some(tag => tag.id === batchTag.value)) batchTag.value = '' })
 watch(() => draft.value, () => { notice.value = ''; noticeError.value = false }, { deep: true, flush: 'sync' })
 function move(list, index, delta) { const [item] = list.splice(index, 1); list.splice(index + delta, 0, item) }
-function moveState(state, delta) {
-  const other = visibleStates.value[visibleStates.value.indexOf(state) + delta]
-  const first = draft.value.status_order.indexOf(state), second = draft.value.status_order.indexOf(other)
-  ;[draft.value.status_order[first], draft.value.status_order[second]] = [draft.value.status_order[second], draft.value.status_order[first]]
-}
 async function addTag() {
   const tag = { id: createUuid(), name: '', operator_ids: [] }
   draft.value.tags.push(tag)

@@ -79,17 +79,15 @@
       <div class="pf-row pf-status-row">
         <span class="pf-label">{{ statusLabel }}</span>
         <div class="mf-filter current-status-filter" role="group" :aria-label="`按${statusLabel === '状态' ? '养成状态' : statusLabel}筛选${contextLabel}`">
-          <template v-for="option in statusOptions" :key="option.value">
-            <span v-if="option.separateGroup" class="status-group-break" aria-hidden="true"></span>
-            <button
-              type="button"
-              :aria-pressed="statusFilter === option.value"
-              :class="['status-' + option.value, { on: statusFilter === option.value }]"
-              @click="$emit('update:statusFilter', option.value)"
-            >
-              {{ option.label }}<small>{{ statusCount(option.value) }}</small>
-            </button>
-          </template>
+          <button
+            v-for="option in statusOptions" :key="option.value"
+            type="button"
+            :aria-pressed="statusFilter === option.value"
+            :class="['status-' + option.value, { on: statusFilter === option.value }]"
+            @click="$emit('update:statusFilter', option.value)"
+          >
+            {{ option.label }}<small>{{ statusCount(option.value) }}</small>
+          </button>
         </div>
       </div>
 
@@ -306,8 +304,6 @@ function statusCount(value) {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 1px;
 }
-.status-group-break { border-top: 1px dashed var(--line); }
-.current-status-filter button.status-discarded.on { background: var(--cream); color: var(--theme-strong-text, var(--tea)); box-shadow: inset 0 0 0 1px var(--tea); }
 .current-status-filter button small {
   color: var(--ink-35);
 }

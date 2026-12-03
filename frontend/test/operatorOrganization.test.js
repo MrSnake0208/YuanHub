@@ -9,7 +9,9 @@ const catalog = Object.fromEntries(['a', 'retired'].map(id => [id, { games: ['�
 test('置顶跨状态提前，多个置顶遵守顺序，未置顶遵守自定义分组顺序', () => {
   const value = content(); value.pinned_ids = ['retired', 'graduate']; value.status_order = ['skip', 'graduated', 'active', 'discarded']
   const entries = [{ id: 'a', state: 'growing' }, { id: 'graduate', state: 'graduated' }, { id: 'b', state: 'inactive' }, { id: 'retired', state: 'skip' }]
-  const ranks = operatorOrganizationRanks(value)
+  const restored = operatorOrganizationContent(value)
+  assert.deepEqual(restored, { ...value, status_order: ['skip', 'graduated', 'active'] })
+  const ranks = operatorOrganizationRanks(restored)
   entries.sort((a, b) => compareOperatorOrganization(a.id, a.state, b.id, b.state, ranks))
   assert.deepEqual(entries.map(item => item.id), ['retired', 'graduate', 'b', 'a'])
   assert.equal(compareOperatorOrganization('a', 'growing', 'b', 'active', ranks), 0)

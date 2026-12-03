@@ -22,6 +22,12 @@ class ActivityCalendarSubscriptionRepository(@param:Qualifier("hubMongoTemplate"
 
     fun save(value: ActivityCalendarSubscription): ActivityCalendarSubscription = template.save(value)
 
+    fun countRewardPlayers(eventId: String, itemIds: List<String>): Int {
+        if (itemIds.isEmpty()) return 0
+        val query = Query(Criteria.where("eventId").`is`(eventId).and("rewardCollectedIds").`in`(itemIds))
+        return template.findDistinct(query, "userId", ActivityCalendarSubscription::class.java, String::class.java).size
+    }
+
     fun deleteAccount(userId: String, accountId: String) {
         template.remove(Query(owner(userId, accountId)), ActivityCalendarSubscription::class.java)
     }

@@ -21,14 +21,17 @@
               <input v-model="query" type="search" placeholder="输入问题或关键词" />
             </label>
             <p v-if="!results.length" role="status">没有匹配的问题，试试其他关键词。</p>
-            <ul v-else class="help-results">
-              <li v-for="article in results" :key="article.id">
-                <router-link :to="{ name: 'help-article', params: { id: article.id } }">
-                  <strong>{{ article.title }}</strong>
-                  <span v-if="article.aliases.length">{{ article.aliases.join(' · ') }}</span>
-                </router-link>
-              </li>
-            </ul>
+            <section v-for="group in groups" :key="group.id" class="help-category">
+              <h2>{{ group.name }}</h2>
+              <ul class="help-results">
+                <li v-for="article in group.articles" :key="article.id">
+                  <router-link :to="{ name: 'help-article', params: { id: article.id } }">
+                    <strong>{{ article.title }}</strong>
+                    <span v-if="article.aliases.length">{{ article.aliases.join(' · ') }}</span>
+                  </router-link>
+                </li>
+              </ul>
+            </section>
           </template>
         </div>
       </section>
@@ -50,6 +53,16 @@ const error = ref(false)
 const results = computed(() => {
   const term = query.value.trim().toLowerCase()
   return articles.value.filter(article => [article.title, ...article.aliases].some(text => text.toLowerCase().includes(term)))
+})
+
+const groups = computed(() => {
+  const byCategory = new Map()
+  for (const article of results.value) {
+    const id = article.category_id || 'uncategorized'
+    if (!byCategory.has(id)) byCategory.set(id, { id, name: article.category_name || '未分类', articles: [] })
+    byCategory.get(id).articles.push(article)
+  }
+  return [...byCategory.values()]
 })
 
 async function load() {
@@ -80,7 +93,9 @@ onMounted(load)
   color: var(--ink);
   font: 400 16px/1.4 var(--font-b);
 }
-.help-results { margin: 16px 0 0; padding: 0; list-style: none; }
+.help-category { margin-top: 18px; }
+.help-category h2 { margin: 0 0 8px; font: 800 17px/1.4 var(--font-b); }
+.help-results { margin: 0; padding: 0; list-style: none; }
 .help-results li { border-top: 1px solid var(--line); }
 .help-results a { display: grid; gap: 4px; padding: 12px 0; color: var(--ink); text-decoration: none; }
 .help-results a:hover strong { text-decoration: underline; text-underline-offset: 3px; }

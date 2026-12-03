@@ -19,5 +19,3 @@
   --ink-35: var(--theme-success-text, #276749);
   color: var(--theme-success-text, #276749);
 }
-.agent-ledger-card.status-discarded { border-left: 3px dashed var(--tea); }
-.ledger-status-menu.status-discarded .ledger-status-button { background: var(--cream); color: var(--theme-strong-text, var(--tea)); border: 1px dashed var(--tea); }

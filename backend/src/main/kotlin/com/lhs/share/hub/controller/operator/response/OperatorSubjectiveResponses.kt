@@ -2,6 +2,7 @@ package com.lhs.share.hub.controller.operator.response
 
 import com.lhs.share.hub.repository.entity.OperatorAnnotation
 import com.lhs.share.hub.repository.entity.OperatorGrowthTarget
+import com.lhs.share.hub.repository.entity.effectiveOperatorGrowthState
 import java.time.Instant
 
 data class OperatorAnnotationListResponse(val accountId: String, val items: List<OperatorAnnotationResponse>)
@@ -16,7 +17,7 @@ data class OperatorAnnotationResponse(
     companion object {
         fun of(value: OperatorAnnotation) = OperatorAnnotationResponse(
             value.operatorId,
-            value.growthState,
+            effectiveOperatorGrowthState(value.growthState),
             value.note,
             value.revision,
             value.updatedAt,

@@ -31,6 +31,8 @@
 
 导入库存时，服务端校验 `(entity_type,id)` 是否存在。调用方不应以名称反向猜 ID。
 
+本站手动养成道具也使用 `entity_type=item`：`chendengzhiying`（【陈登】之影）、`shizimiaozhiying`（【史子眇】之影）、`chuqiquegu`（触器·却谷）。前端定义在 `src/data/inventory/manualItems.js`，目录生成器始终保留；后端种子位于 `inventory/items.json`。它们不代表普通密探心纸，也不代表 MaaYuan 已支持识别。覆盖规则见[库存协议的手动维护道具](inventory-v2.md#手动维护道具)。
+
 ## 2. 密探目录 v1
 
 端点：`GET /v1/operator/catalog`，公开，无需认证。示例展示响应的 `data` 对象。

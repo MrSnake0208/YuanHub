@@ -35,3 +35,15 @@ export function markdownAnchorHash(hash) {
     return ''
   }
 }
+
+const imageDimensions = /(?:^|\s)#(\d+)px\s+#(\d+)px\s*$/i
+
+export function markdownImageAlt(value) {
+  const text = String(value || '')
+  const match = imageDimensions.exec(text)
+  if (!match) return { alt: text }
+  const width = Number(match[1])
+  const height = Number(match[2])
+  const alt = text.slice(0, match.index).trim()
+  return width > 0 && height > 0 && width <= 4096 && height <= 4096 ? { alt, width, height } : { alt }
+}

@@ -20,7 +20,7 @@
 
 普通紫/金五星未觉醒时，心纸按钮保持与星级同排，显示本密探库存/100。后端能力 `awakening_upgrade_supported=true` 时点击打开现有材料预览，列出心纸100与装金玻璃1，确认后同事务扣料、记录流水、保存 `stage25+awakened=true`；材料不足无法确认。铜钱30万仅估算，不扣库存。重复点击受执行锁保护，网络重试使用同一幂等键；版本冲突刷新预览后要求重新确认。账号/游戏切换、注销、卸载后忽略旧响应。
 
-旧后端能力缺失或false时仍打开人工校正；点击星级本身的校正和完整编辑始终不扣料。SP/隐密/阶段未知/已觉醒不提供快捷扣料。材料规则由公开资料与前后端材料表交叉核对。规划汇总对觉醒目标的保守估算仍沿用原行为，本次只接通共享快捷动作。
+旧后端能力缺失或false时仍打开人工校正；点击星级本身的校正和完整编辑始终不扣料。SP/隐密/阶段未知/已觉醒不提供快捷扣料。材料规则由公开资料与前后端材料表交叉核对。规划汇总与名册预览使用同一笔普通觉醒费用。
 
 最小回归：前端 `node --test test/operatorHuaji.test.js test/operatorRequirements.test.js`、`npm run test:behavior -- behavior/operatorEntryDefaults.spec.js`；后端 `./gradlew test --tests '*OperatorUpgradeServiceTest' --tests '*OperatorRequirementRulesTest'`、`./gradlew integrationTest --tests '*OperatorSharedGrowthMongoTest'`。Mongo测试仅使用TestMongo自建可丢弃容器。
 
@@ -62,7 +62,7 @@
 2. 记录弹层说明“仅记录在游戏中已完成的状态，不由 Hub 扣除材料”。保留取消、错误信息与焦点；保存中阻止重复点击/关闭；409 先同步，再由用户重新确认，不能自动覆盖。账号/游戏切换、组件卸载后丢弃旧响应。
 3. 培养目标可选“5 星”或“五星后·觉醒”。后者保存独立的 stage25+true；当前 false/null 时化极条显示 96%，不显示已完成。26 仅作视觉分母，未写入业务 stage。仅五星目标不强制觉醒。
 4. 自建计划与特别关注均在点击保存后写云端，保留 revision、冲突反馈及账号隔离；取消不写。旧31目标按连续最终目标读取，新增保存不再写31。
-5. 觉醒尚缺时显示“材料规则未知·暂不估算”，完整成本/ETA 不当作零或今天完成；已知等级、修为、化极材料仍参与排期。本体/SP 共享等级修为需求仍仅计一次。
+5. 普通密探的觉醒目标另计本人心纸 100、装金玻璃 1，五铢钱需求含 30 万估算。一旦确认已觉醒，规划便不再计这笔费用。SP 化极材料待确认。
 
 后端无需变更的源码证据：`OperatorHuajiRules.patch` 保留未提供的子字段；`OperatorService` 的 Current PATCH 校验 `expected_revision`、合并事实并保留无变化 revision；该路径不调用升级库存扣除。`OperatorUpgradeService` 只有 level/elite/huaji，化极上限 25，SP 仍返回 `sp_huaji_upgrade_not_supported`。自建计划 Validator 与 GrowthTarget 已接受 `huaji`，不需要新增接口或服务器约束。
 

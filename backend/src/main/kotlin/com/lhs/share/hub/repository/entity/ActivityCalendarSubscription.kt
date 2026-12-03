@@ -3,6 +3,7 @@ package com.lhs.share.hub.repository.entity
 import org.springframework.data.annotation.Id
 import org.springframework.data.annotation.Version
 import org.springframework.data.mongodb.core.index.CompoundIndex
+import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import java.time.Instant
 
@@ -12,7 +13,7 @@ data class ActivityCalendarSubscription(
     @Id val id: String,
     val userId: String,
     val accountId: String,
-    val eventId: String,
+    @Indexed val eventId: String,
     val game: String,
     val subscribed: Boolean = true,
     val completed: Boolean = false,
@@ -23,6 +24,7 @@ data class ActivityCalendarSubscription(
     val memoTitle: String = "本期备忘",
     val memoNote: String = "",
     val manualCompleted: Boolean? = null,
+    val rewardCollectedIds: List<String> = emptyList(),
 ) {
     fun isCompleted(): Boolean = manualCompleted == true
 }

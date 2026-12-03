@@ -2,15 +2,17 @@
 
 今日一览顶部「自定义首页」打开设置。手机档使用底部弹层和独立偏好，平板和电脑使用紧凑对话框并共享另一套偏好。活动模块的位置和当前偏好使用公共视口档位判定。可在任一设备编辑两套偏好。切换配置标签保留两套草稿，保存只提交当前标签。点击遮罩、关闭按钮、Escape 或离开路由时先确认放弃未保存修改。保存期间禁止关闭。
 
-六个模块依次为 `daily_rewards`（今日奖励）、`highlights`（今日重点）、`checklist`（今日待办，含活动 Checklist 与已加入的养成历练）、`activities`（游戏活动）、`training`（我的养成计划，含今日历练摘要）和 `private_items`（私人安排）。没有偏好时全部默认开启，仍遵守原有功能开关、登录/游戏账号与空数据规则。新模块只要不在隐藏列表就默认显示。可全部隐藏，导航、账号、自定义入口、建档与错误提示继续保留。恢复默认后点击保存即可恢复。
+今日奖励、今日重点、今日待办、游戏活动、我的养成计划和私人安排默认开启；兑换码在该功能开放时默认开启。各模块仍遵守登录、游戏账号与空数据规则。可全部隐藏，导航、账号、自定义入口、建档与错误提示继续保留。恢复默认后点击保存即可恢复。
+
+「近 7 天收获」默认关闭。在「自定义首页」勾选并保存后，卡片显示当前游戏子账号近 7 个业务日（含今天，以北京时间 05:00 换日）的白金币总价值（白金币 + 茱萸 × 50）、全部来源的心纸总数和获得量前三。「查看完整统计」打开库存的「据点收获统计」，预选「近 7 日」（`/inventory?tab=acquired&book=base&range=7d`）。卡片仅在可见且有有效子账号时请求既有库存汇总接口，不设轮询。
 
 关闭「今日奖励」只隐藏对应端的首页奖励区，仍可从首页「记一笔」录入，或到「库存追踪」记录今日奖励。若切换端时恰有今日奖励正在保存或等待确认，首页会保留该次写入的状态。账号切换仍等该次操作处理完成。
 
-隐藏只影响首页展示，不删除数据、不取消订阅、不改变站内提醒。页面仍保留原有业务控制器，避免切换布局/偏好时重建业务状态；活动待办、游戏活动和私人安排只在自身模块或「今日重点」需要时读取；两处都隐藏时暂缓读取，重新展示会补读已推迟的更新。首页的 `TodaySubscriptionSummary` 与 `TodayPrivateItems` 各保留一个数据实例，并向页面发布带用户、子账号和游戏标识的只读快照。`TodayActivitySummary` 同步提供公开活动列表。独立的 `TodayHighlights` 在工作台上方展示合并后的重点。隐藏游戏活动、活动待办或私人安排不影响重点，隐藏重点不影响其它模块或全站私人提醒弹窗。首页不增加重复请求，偏好 API 与 schema 保持不变。综合提醒规则与验收见 [今日重点](today-highlights.md)。
+隐藏只影响首页展示，不删除数据、不取消订阅、不改变站内提醒。原有业务控制器继续保留，避免切换布局或偏好时重建业务状态；活动待办、游戏活动和私人安排只在自身模块或「今日重点」需要时读取；两处都隐藏时暂缓读取，重新展示会补读已推迟的更新。首页的 `TodaySubscriptionSummary` 与 `TodayPrivateItems` 各保留一个数据实例，并向页面发布带用户、子账号和游戏标识的只读快照。`TodayActivitySummary` 同步提供公开活动列表。独立的 `TodayHighlights` 在工作台上方展示合并后的重点。隐藏游戏活动、活动待办或私人安排不影响重点，隐藏重点不影响其它模块或全站私人提醒弹窗。综合提醒规则与验收见 [今日重点](today-highlights.md)。
 
 ## API 与持久化
 
-历练摘要与历练待办共用一个数据实例：隐藏 `training` 不隐藏已加入待办；隐藏 `checklist` 会同时隐藏活动与历练待办，但不删除完成记录。养成摘要会提示待办已隐藏。详见 [首页今日历练与待办](today-training-todos.md)。模块 ID、偏好接口和存储格式保持兼容。
+历练摘要与历练待办共用一个数据实例：隐藏 `training` 不隐藏已加入待办；隐藏 `checklist` 会同时隐藏活动与历练待办，但不删除完成记录。养成摘要会提示待办已隐藏。详见 [首页今日历练与待办](today-training-todos.md)。
 
 需要 YuanHub JWT；所有者只来自 `AuthenticationHelper.requireUserId()`，与游戏子账号无关。
 
@@ -22,18 +24,20 @@
 `mode` 只允许 `desktop` / `mobile`。PUT JSON：
 
 ```json
-{"schema_version":1,"expected_version":0,"hidden_modules":["daily_rewards","private_items"]}
+{"schema_version":1,"expected_version":0,"hidden_modules":["daily_rewards","private_items"],"shown_modules":["recent_harvest"]}
 ```
 
 统一 `ApiResult` 成功数据：
 
 ```json
-{"layout_mode":"desktop","schema_version":1,"version":1,"hidden_modules":["daily_rewards","private_items"],"updated_at":"2026-10-16T00:00:00Z"}
+{"layout_mode":"desktop","schema_version":1,"version":1,"hidden_modules":["daily_rewards","private_items"],"shown_modules":["recent_harvest"],"updated_at":"2026-10-16T00:00:00Z"}
 ```
+
+`hidden_modules` 仍必填，只接受默认开启的模块 ID：`daily_rewards`、`highlights`、`checklist`、`activities`、`redeem_codes`、`training`、`private_items`。`shown_modules` 是可选字段，只接受默认关闭的模块 ID，目前为 `recent_harvest`。PUT 省略此字段会保留已保存的开启项，传 `[]` 会清空。成功响应始终返回 `shown_modules`；无记录、旧记录缺字段或前端读取到旧后端响应时，均按空列表处理。
 
 拒绝未知字段（包括 `user_id`、`account_id`）、未知/重复模块、错误类型、负数或非安全整数版本；JSON 请求体上限 4096 字节，包括无 Content-Length 的流式请求。格式错误返回 422，过大返回 413，同模式过期修订返回真实 HTTP 409。成功响应 `Cache-Control: no-store`。
 
-集合为 Hub 数据源下的 `hub_user_today_preferences`，字段为 `_id`、`userId`、`layoutMode`、`hiddenModules`、`schemaVersion`、`version`、`updatedAt`。`_id` 使用用户 UTF-8 的 URL-safe Base64 加 `:` 和模式，借助 Mongo 自带 `_id` 唯一索引避免首次建档竞争；后续按用户、模式、版本执行 `findAndModify` CAS。不改 `maa_user`，无需预建索引、迁移或多文档事务。配置格式版本和各端修订版本彼此独立。
+集合为 Hub 数据源下的 `hub_user_today_preferences`，字段为 `_id`、`userId`、`layoutMode`、`hiddenModules`、`shownModules`、`schemaVersion`、`version`、`updatedAt`。`_id` 使用用户 UTF-8 的 URL-safe Base64 加 `:` 和模式，借助 Mongo 自带 `_id` 唯一索引避免首次建档竞争；后续按用户、模式、版本执行 `findAndModify` CAS。不改 `maa_user`，无需预建索引、迁移或多文档事务。配置格式版本和各端修订版本彼此独立。
 
 ## 同步与失败恢复
 
@@ -45,15 +49,15 @@
 
 ## 部署与回滚
 
-必须先部署后端，再部署前端。已有配置继续使用 schema 1，原有隐藏项会保留，今日奖励默认显示。回滚时先回滚前端。若同时回滚后端，仍含 `daily_rewards` 的隐藏列表需要先移除该项才能再次保存，也可在旧前端恢复默认后保存。
+先部署后端，再部署前端：旧后端会拒绝带 `shown_modules` 的请求。已有配置继续使用 schema 1，原有隐藏项会保留。回滚时先回滚前端；旧前端不显示「近 7 天收获」，与新后端配合时仍可保存原有设置，不会清除已经开启的可选项。
 
 ## 最小验证与人工验收
 
-风险 **L3**：新增认证 API、用户级持久化、乐观锁及共享前端状态。非浏览器组件/单元/契约测试已新增；数据库竞争测试使用 `TestMongo` 自有可抛弃容器，禁止连接开发或生产库。
+现有测试覆盖偏好配置、用户隔离和双端乐观锁；数据库竞争测试使用 `TestMongo` 分配的随机隔离库，禁止连接开发或生产库。
 
 ```bash
 # 由用户执行，真实Mongo唯一性/CAS与跨用户、双端隔离
-cd BackEndV3-Share
+cd backend
 ./gradlew integrationTest --tests '*TodayPreferencesMongoTest' --console=plain
 ```
 
@@ -64,3 +68,5 @@ cd BackEndV3-Share
 3. 单独隐藏活动待办时，临期「今日重点」仍显示；反向隐藏重点时待办仍能勾选，站内提醒不变。
 4. 两设备同时编辑同一端，第二次保存应提示冲突；明确读取最新、核对再保存。断网读取或保存应显示失败和重试，不得提示同步成功。
 5. 在 320/390/768/1440px 及手机横屏检查入口、弹窗/Sheet、剩余模块收拢、原阅读顺序、Tab/Escape/焦点返回和底部安全区；保存或快速切换用户后不得出现上一用户偏好。
+
+在 390px 和 1440px 检查「近 7 天收获」默认关闭；勾选保存后核对数字、切换子账号后的加载／空态、读取失败后的重试，以及「查看完整统计」是否预选「近 7 日」。恢复默认并保存后卡片应消失。

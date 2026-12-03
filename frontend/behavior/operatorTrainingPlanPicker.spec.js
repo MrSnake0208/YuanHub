@@ -312,11 +312,11 @@ it('新建清单与添加成员区分，空工作区仍可创建且忙碌时禁�
   expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
 })
 
-it('已弃置及未知状态可读，保留清单成员和特别关注', async () => {
+it('旧状态显示为养成中，保留未知状态、清单成员和特别关注', async () => {
   const members = new Set([a.id]), favorites = new Set([a.id])
   const wrapper = render({ memberIds: members, favoriteIds: favorites, growthStates: { [a.id]: 'discarded', [b.id]: 'future' } })
   await open(wrapper)
-  expect(wrapper.find('[aria-label="养成状态：已弃置，特别关注"]').exists()).toBe(true)
+  expect(wrapper.find('[aria-label="养成状态：养成中，特别关注"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('不支持的养成状态：future')
   await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')[0][0].operatorIds).toEqual([a.id])

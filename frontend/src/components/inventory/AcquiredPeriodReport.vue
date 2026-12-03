@@ -87,13 +87,24 @@
             <button type="button" :aria-pressed="effectiveRankingMode === 'all'" :class="{ on: effectiveRankingMode === 'all' }" @click="rankingMode = 'all'">全部密探</button>
           </div>
         </header>
-        <label v-if="effectiveRankingMode === 'all'" class="ranking-rarity-checkbox">
-          <input v-model="goldOnly" type="checkbox" />
-          <span>只看金卡</span>
-        </label>
+        <div class="ranking-controls">
+          <div class="ranking-filters">
+            <label v-if="effectiveRankingMode === 'all'" class="ranking-rarity-checkbox ranking-checkbox">
+              <input v-model="goldOnly" type="checkbox" />
+              <span>只看金卡</span>
+            </label>
+            <label class="ranking-checkbox">
+              <input v-model="randomOnly" type="checkbox" :disabled="!!randomDropUnavailable && !randomOnly"
+                :aria-describedby="randomDropUnavailable ? 'random-drop-hint' : undefined" />
+              <span>只看随机掉落</span>
+            </label>
+          </div>
+          <p v-if="randomDropUnavailable" id="random-drop-hint" class="ranking-hint" role="status">{{ randomDropUnavailable }}</p>
+          <p v-else-if="randomOnly" class="ranking-hint">仅统计寿春派遣和据点情报的心纸。</p>
+        </div>
 
         <p v-if="favoriteLoading" class="ranking-state" role="status">正在同步特别关注名单…</p>
-        <p v-else-if="!agentTotalsAvailable" class="ranking-state">密探心纸汇总未能加载</p>
+        <p v-else-if="!agentTotalsAvailable" class="ranking-state">{{ randomOnly ? '随机掉落统计暂不可用' : '密探心纸汇总未能加载' }}</p>
         <p v-else-if="ranking.length === 0" class="ranking-state">{{ rankingEmptyText }}</p>
         <template v-else>
           <ol class="podium" aria-label="心纸获得量前三名">
@@ -134,6 +145,7 @@
         <p v-if="favoriteLoading" class="ranking-state" role="status">正在同步特别关注名单…</p>
         <p v-else-if="favoriteError" class="ranking-state is-error">特别关注名单同步失败，暂时无法生成关注统计。</p>
         <p v-else-if="!hasFavorites" class="ranking-state">还没有特别关注密探，先在密探清单中点亮星标。</p>
+        <p v-else-if="randomOnly && !agentTotalsAvailable" class="ranking-state">随机掉落统计暂不可用</p>
         <template v-else>
           <div class="coverage-line">
             <span>关注回应率</span>
@@ -193,12 +205,16 @@ const props = defineProps({
   itemTotalsAvailable: { type: Boolean, default: true },
   agentTotalsAvailable: { type: Boolean, default: true },
   recordsAvailable: { type: Boolean, default: true },
+  randomDropUnavailable: { type: String, default: '' },
+  agentHistoryComplete: { type: Boolean, default: true },
   favoriteLoading: { type: Boolean, default: false },
   favoriteError: { type: String, default: '' }
 })
 
 const rankingMode = ref('favorites')
 const goldOnly = ref(false)
+const randomOnly = defineModel('randomOnly', { type: Boolean, default: false })
+const heartPaperDetailsAvailable = computed(() => props.recordsAvailable && (!randomOnly.value || props.agentTotalsAvailable))
 const absenceSeal = import.meta.env.BASE_URL + 'longtimenosee.webp'
 const hasFavorites = computed(function () { return props.insights.agents.favoriteCount > 0 })
 const goldAgentIdSet = computed(function () { return new Set(props.goldAgentIds) })
@@ -239,11 +255,11 @@ const podium = computed(function () {
 const sameLuckyDay = computed(function () {
   const coin = props.insights.whiteCoin.bestDay
   const favorite = props.insights.agents.luckyDay
-  return props.recordsAvailable && !!(coin && favorite && coin.date === favorite.date)
+  return heartPaperDetailsAvailable.value && !!(coin && favorite && coin.date === favorite.date)
 })
 const luckyDays = computed(function () {
   const coin = props.recordsAvailable ? props.insights.whiteCoin.bestDay : null
-  const favorite = props.recordsAvailable ? props.insights.agents.luckyDay : null
+  const favorite = heartPaperDetailsAvailable.value ? props.insights.agents.luckyDay : null
   const rows = [
     {
       kind: 'coin',
@@ -272,6 +288,7 @@ const luckyDays = computed(function () {
 const absence = computed(function () {
   const agents = props.insights.agents
   if (!hasFavorites.value || props.favoriteError || !props.agentTotalsAvailable) return null
+  if (randomOnly.value && !props.agentHistoryComplete) return null
   const target = agents.absenceTarget
   if (target) {
     if (target.kind === 'never') {
@@ -294,13 +311,14 @@ const absence = computed(function () {
 const luckyCoframe = computed(function () { return props.insights.agents.luckyCoframes[0] || null })
 const coframeTypeCount = computed(function () { return luckyCoframe.value ? luckyCoframe.value.agents.length : 0 })
 const rankingEmptyText = computed(function () {
+  if (randomOnly.value) return '本期没有符合当前筛选的随机掉落'
   if (effectiveRankingMode.value === 'favorites') return '本期还没有获得特别关注密探的心纸'
   return goldOnly.value ? '本期还没有获得金卡密探的心纸' : '本期还没有心纸收获'
 })
 const favoriteLuckyEmptyText = computed(function () {
-  if (!props.recordsAvailable) return '明细暂不可用'
+  if (!heartPaperDetailsAvailable.value) return '明细暂不可用'
   if (!hasFavorites.value) return '特别关注后统计'
-  return '本期暂无收获'
+  return randomOnly.value ? '本期暂无随机掉落' : '本期暂无收获'
 })
 
 function formatNumber(value) {
@@ -397,9 +415,10 @@ function onImageError(event) {
 .ranking-switch button.on { background: var(--tea); color: var(--on-strong) }
 .ranking-switch button:disabled { opacity: .42; cursor: not-allowed }
 .ranking-switch button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 1px }
-.ranking-rarity-checkbox { color: var(--ink-60); font-weight: 800; cursor: pointer; user-select: none }
-.ranking-rarity-checkbox input { accent-color: var(--accent) }
-.ranking-rarity-checkbox input:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
+.ranking-checkbox { color: var(--ink-60); font-weight: 800; cursor: pointer; user-select: none }
+.ranking-checkbox:has(input:disabled) { opacity: .55; cursor: not-allowed }
+.ranking-checkbox input { accent-color: var(--accent) }
+.ranking-checkbox input:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
 .ranking-state { color: var(--ink-35); font-weight: 700 }
 .ranking-hint { color: var(--ink-35); font-weight: 700 }
 .ranking-hint.is-error, .ranking-state.is-error { color: var(--theme-danger-text, var(--rouge)) }

@@ -3,7 +3,7 @@
 自动计算接口 `/v1/operator/panel/**` 暂仅 `SUPER_ADMIN` 或 `PLATFORM_ADMIN`（`operator_panel:use`）可调用，普通用户、内测用户及历史 `OPERATOR_PANEL_USER` 不放行。历史角色绑定保留；未登录返回 401，未授权返回 403。公开 BOX 仅对有该权限的查看者计算面板，其他查看者获得手填/采集值，不返回自动计算结果。已有数据不删除；现有 Beta 和账号归属检查继续生效。用权角色不等同平台管理员，不授予管理能力或管理员专用集成 token 权限。
 
 
-YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计算服务。客户端只提交养成信息和本人星石实例引用；成长表、星石属性与命格系数保存在 Hub MongoDB。未启用规则时返回 `unsupported / rules_unavailable`，保留原有手动值与观测值，不在浏览器重算。
+YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计算服务。客户端只提交养成信息和本人星石实例引用，不接收规则文件。未启用规则时返回 `unsupported / rules_unavailable`，保留原有手动值与观测值，不在浏览器重算。
 
 ## 面板来源与自动补全
 
@@ -21,25 +21,11 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 
 开关控制默认显示与补全，计算服务仍可用于对比及明确选择自动的密探。计算失败或信息不足时回退录入值，不把失败当作 0。星石尚未录全的用户可保留游戏内面板，无需为使用手填面板先录完背包。
 
-## 私有数据准备
-
-`scripts/panel/convert-rules.mjs` 只解析源文件中的 JSON 赋值，不执行数据脚本。转换需要已审阅的 ID 映射清单；来源指纹变化则停止，必须重新核对。126 名源密探全部可存私有规则，其中 121 名绑定公共图鉴，额外 5 名不绑定也不开放查询。190 种星石通过已审阅的系列和品质映射到现有星石名称；名称变更需重新核对规则映射。
-
-```sh
-# 输出目录须预先创建在仓库外；生成包不得进入 Git、resources、public 或网站目录。
-node scripts/panel/convert-rules.mjs /private/source/panel_calc_fixed /private/review/id-mapping.json panel_20261021_v1 /private/output/bundle.json
-node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/review/id-mapping.json /private/output/cases.json
-./gradlew -I scripts/panel/source-parity.gradle panelSourceParity \
-  -PpanelBundle=/private/output/bundle.json -PpanelCases=/private/output/cases.json --console=plain
-```
-
-生成文件权限为 0600，拒绝覆盖已有文件。源对照脚本仅在显式离线验证时执行已核对 JS；应用及导入链路不会执行它。规则只保留常驻攻击/生命需要的四类属性，战斗增伤、抗性等不参与计算。
-
 ## 导入、启用与回退
 
 维护工具是独立 JavaExec 任务，无 HTTP 维护接口，也没有应用启动导入。`springBoot.mainClass` 固定为 `ShareApplicationKt`，避免维护工具的 main 干扰应用启动及打包。
 
-真实数据库写入应在确认环境、备份和授权后执行。以下命令已经实现，开发期没有向开发/生产数据库执行。
+使用维护者提供的已校验规则包。确认目标环境、备份和授权后再写入数据库；规则文件不得进入 Git 或静态资源目录。
 
 1. 设置私有环境变量 `PANEL_HUB_MONGO_URI`，明确包含目标 Hub 数据库名。不要把连接串写进命令示例、Git 或日志；工具不回退读取应用配置。
 2. 导入完整未启用版本：
@@ -104,19 +90,19 @@ node scripts/panel/source-cases.mjs /private/source/panel_calc_fixed /private/re
 
 批量返回 operatorId → 结果映射。公开分享通过既有分享范围检查后，向各密探条目的 `panel` 附加同样结果，同时返回 `display_panel: {attack,hp,attack_source,hp_source}`，按账号开关和密探偏好给出最终显示值（来源为 manual/observed/calculated/missing）。分享页使用该投影，空值不再自行补全；不公开偏好、签名或私有规则，不允许匿名提交任意养成参数；分享入口沿用限频。导出仍导出用户事实和既有逐项来源偏好，不包含自动结果或私有规则。
 
-## 数值及兼容边界
+## 兼容边界
 
 三星满 4★为 stage=19，无后续节点。历史超限值通过 `huaji_legacy` 保留、有效 stage 置未知；无关更新与导出不截断历史。两名已核对 SP 满五星后可记录觉醒，快捷扣料继续禁止，见[化极契约](./operator-huaji-compatibility.md)。
 
-星石实际突破次数、旧 PATCH、重建、恢复和完成事务见[星石突破契约](./star-breakthrough-state.md)。未知整数十级节点不得猜为未突破。核心最多三主星、三辅星，命格取组合最低品质。基础/等级/突破/化极/修为使用累计行，额外修为按 step 累加，百分比用万分比整数，最后一次向下取整，Long 运算检查溢出。
+星石实际突破次数、旧 PATCH、重建、恢复和完成事务见[星石突破契约](./star-breakthrough-state.md)。未知整数十级节点不得猜为未突破。
 
 前端已删除旧数值模块和本地公式，自动结果不写入手动/观测事实。编辑防抖 250ms，切换账号或输入立即使旧结果失效，迟到响应丢弃。卡片有未保存草稿时提示保存后更新自动面板。星石突破补录直接保存 StarState，成功后重新计算；它独立于密探编辑页的保存按钮。
 
-后端私有化阻止直接下载原始表，限频限制请求量；最终结果仍可被观察和推算，不能承诺完全杜绝枚举。过去已公开的旧数据无法通过本次删除收回。
+### 地宫探秘基础面板（管理员预览）
 
-## 验证与交付边界
+超级管理员和平台管理员可在 `/operator` 的「养成总览」打开密探的「完整编辑」，展开「地宫基础面板」预览限级场景。预览随草稿更新，不必先保存，也不写回档案。
 
-合成单元/契约测试覆盖计算、账号/实例归属、私有响应、异步失效；事务测试仅用 owned disposable TestMongo。14,466 组外部源对照证明已映射角色和星石组合的移植一致，不代替游戏可达性与实测。开发过程未导入真实库、未发布；真实 UI 和私有 YuanStar 源码往返由用户及源码拥有人验收。
+登录接口 `POST /v1/operator/panel/preview` 接受可选的 `scene`。省略或传 `"normal"` 使用普通面板，传 `"dungeon"` 预览地宫场景，其他取值返回 422。两种场景均检查 `operator_panel:use` 和账号归属，使用相同的结果与缺失字段格式。批量档案、公开 BOX 和作业导入沿用普通面板。
 
 ## 面板共建 API
 
@@ -197,3 +183,9 @@ COS 看图 URL 使用资产的实际 MIME，默认有效 300 秒。本地和 COS
 - `operator_panel_contribution` 单文档存窗口、默认游戏、顺序条目、配置版本、确认来源和确认时间。业务配置由显式保存创建。
 - `operator_panel_contribution_submission` 保存投稿人、提交时的名单项、选定目标、原养成快照、媒体引用及相应类别、沿用来源、核对结果和采用时的校正养成。沿用图保留原 `hub_media` ID，失败回收只处理本次上传产生的媒体。
 - 先更新后端，再更新前端。站务进入 `/operator?contribute=1` 并保存配置后，三处入口会在开放窗口内出现。
+
+## 配队入战面板计算器
+
+入战试算与云草稿在生产默认关闭，不影响密探面板、地宫基础面板和原配队。Vite 开发模式与后端 `local` profile 保留管理员预览。开启后，入口为玩家工具 → 入战面板计算器（`/tools/battle-panel`）；试算和草稿不写回图鉴养成或星石装备，云端草稿与原配队分开保存，无需迁移。
+
+准备开放时，先用 `SHARE_BATTLE_PANEL_ENGINE` 和 `SHARE_BATTLE_PANEL_RULES` 指定后端可读的私有运行组件和规则文件，再在后端设置 `SHARE_BATTLE_PANEL_ENABLED=true`。只加载维护者提供的运行组件；开启后文件缺失或无法加载，试算接口返回 503。确认后端可试算，再开启前端 `battlePanel` 构建开关并发布；两端仍要求管理员权限。

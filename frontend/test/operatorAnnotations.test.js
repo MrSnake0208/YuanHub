@@ -1,13 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { reconcileOperatorAnnotations, operatorAnnotationStatus, operatorAnnotationApiState, operatorAnnotationStatusLabel, matchesOperatorStatus, operatorEditableStatusOptions, assertOperatorStateWriteEnabled } from '../src/utils/operatorAnnotations.js'
+import { reconcileOperatorAnnotations, operatorAnnotationStatus, operatorAnnotationApiState, operatorAnnotationStatusLabel, matchesOperatorStatus, OPERATOR_STATUS_OPTIONS } from '../src/utils/operatorAnnotations.js'
 
-test('暂缓弃置只限制编辑和写入，仍能读取四态', () => {
-  assert.deepEqual(operatorEditableStatusOptions().map(option => option.value), ['growing', 'graduated', 'inactive'])
-  assert.throws(() => assertOperatorStateWriteEnabled('discarded'), /暂未开放/)
-  for (const state of ['active', 'graduated', 'skip', undefined]) assert.doesNotThrow(() => assertOperatorStateWriteEnabled(state))
-  assert.equal(operatorAnnotationStatusLabel('discarded'), '已弃置')
-  assert.equal(operatorAnnotationApiState('discarded'), 'discarded')
+test('旧状态读取为养成中，编辑提供三种状态', () => {
+  assert.deepEqual(OPERATOR_STATUS_OPTIONS.map(option => option.value), ['growing', 'graduated', 'inactive'])
+  assert.equal(operatorAnnotationStatusLabel('discarded'), '养成中')
+  assert.equal(operatorAnnotationApiState('discarded'), 'active')
+  assert.equal(matchesOperatorStatus('discarded', 'growing'), true)
 })
 
 test('标注刷新不会让保存中的密探回到旧状态，也不会覆盖已保存的新修订', () => {
@@ -39,10 +38,10 @@ test('标注刷新不会让保存中的密探回到旧状态，也不会覆盖�
 })
 
 
-test('四值双向映射，缺失默认，未知值保留并拒绝写入', () => {
+test('三态双向映射，缺失默认，未知值保留并拒绝写入', () => {
   for (const [ui, api, label] of [
     ['growing', 'active', '养成中'], ['graduated', 'graduated', '已毕业'],
-    ['inactive', 'skip', '养老中'], ['discarded', 'discarded', '已弃置'],
+    ['inactive', 'skip', '养老中'],
   ]) {
     assert.equal(operatorAnnotationStatus(api), ui)
     assert.equal(operatorAnnotationApiState(ui), api)
@@ -53,18 +52,17 @@ test('四值双向映射，缺失默认，未知值保留并拒绝写入', () =>
     assert.equal(operatorAnnotationStatus(unknown), unknown)
     assert.match(operatorAnnotationStatusLabel(unknown), /不支持/)
     assert.throws(() => operatorAnnotationApiState(unknown), /不支持/)
-    assert.equal(matchesOperatorStatus(unknown, 'registered'), false)
+    assert.equal(matchesOperatorStatus(unknown, 'growing'), false)
+    assert.equal(matchesOperatorStatus(unknown, 'all'), true)
   }
-  assert.equal(matchesOperatorStatus('discarded', 'registered'), false)
-  assert.equal(matchesOperatorStatus('discarded', 'all'), true)
-  assert.equal(matchesOperatorStatus('skip', 'registered'), true)
+  assert.equal(matchesOperatorStatus('skip', 'inactive'), true)
 })
 
-test('弃置缓存参与保存中及较新revision保护', () => {
+test('本地状态参与保存中及较新revision保护', () => {
   const remote = { statuses: { op: 'growing' }, remarks: { op: '备注' }, revisions: { op: 1 } }
-  const local = { statuses: { op: 'discarded' }, remarks: { op: '备注' }, revisions: { op: 2 } }
-  assert.equal(reconcileOperatorAnnotations(remote, local, new Set()).statuses.op, 'discarded')
-  assert.equal(reconcileOperatorAnnotations(remote, local, new Set(['op'])).statuses.op, 'discarded')
+  const local = { statuses: { op: 'graduated' }, remarks: { op: '备注' }, revisions: { op: 2 } }
+  assert.equal(reconcileOperatorAnnotations(remote, local, new Set()).statuses.op, 'graduated')
+  assert.equal(reconcileOperatorAnnotations(remote, local, new Set(['op'])).statuses.op, 'graduated')
   remote.statuses.op = 'inactive'; remote.revisions.op = 3
   assert.equal(reconcileOperatorAnnotations(remote, local, new Set()).statuses.op, 'inactive')
 })

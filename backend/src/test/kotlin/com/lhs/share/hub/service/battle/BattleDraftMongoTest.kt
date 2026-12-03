@@ -1,7 +1,9 @@
 package com.lhs.share.hub.service.battle
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.lhs.share.hub.repository.BattleDraftKind
 import com.lhs.share.hub.repository.BattleDraftRepository
 import com.lhs.share.hub.repository.entity.BattleDraft
 import com.lhs.share.hub.repository.entity.SubAccount
@@ -68,6 +70,83 @@ class BattleDraftMongoTest {
     }
 
     private fun code(block: () -> Unit) = assertThrows(InventoryApiException::class.java, block).code
+
+    private fun panelBody(title: String, revision: Long? = null): ObjectNode = mapper.createObjectNode().also { body ->
+        revision?.let { body.put("revision", it) }
+        body.set<ObjectNode>(
+            "draft",
+            mapper.readTree(
+                """{"format":"yuanhub-battle-panel-draft","version":1,"title":"","game":"代号鸢","rules_version":"2.2.1070",
+                "workspace":{"slots":[],"drafts":{},"imported":{},"active":0,"enemies":1,"starColor":"all","hanLayers":6}}""",
+            ) as ObjectNode,
+        )
+        (body["draft"] as ObjectNode).put("title", title)
+    }
+
+    @Test
+    fun `panel drafts isolate type owner and account and reject stale writes`() {
+        val kind = BattleDraftKind.PANEL
+        val id = service.create("u1", "a2", panelBody("配队甲"), kind)["id"].asText()
+        assertEquals(0, service.list("u1", "a2")["drafts"].size())
+        assertEquals("battle_draft_not_found", code { service.get("u1", "a2", id) })
+        assertEquals("battle_draft_not_found", code { service.get("u2", "b1", id, kind) })
+        assertEquals("account_not_found", code { service.get("u2", "a2", id, kind) })
+        assertEquals("battle_draft_not_found", code { service.delete("u1", "a1", id, kind) })
+        assertEquals("battle_draft_not_found", code { service.delete("u1", "a2", id) })
+        assertEquals(2, service.save("u1", "a2", id, panelBody("手机", 1), kind)["revision"].asLong())
+        assertEquals("battle_draft_revision_conflict", code { service.save("u1", "a2", id, panelBody("电脑", 1), kind) })
+        assertEquals("手机", service.get("u1", "a2", id, kind)["draft"]["title"].asText())
+        service.delete("u1", "a2", id, kind)
+        assertEquals("battle_draft_not_found", code { service.get("u1", "a2", id, kind) })
+    }
+
+    @Test
+    fun `panel drafts preserve incomplete inputs but reject malformed references and oversize payloads`() {
+        val kind = BattleDraftKind.PANEL
+        val body = panelBody("未填完")
+        val workspace = body["draft"]["workspace"] as ObjectNode
+        workspace.withArray("slots").add(46502)
+        (workspace["drafts"] as ObjectNode).set<JsonNode>(
+            "46502",
+            mapper.readTree(
+                """{"id":46502,"level":"","breakthrough":null,"potential":null,"star":null,"awakened":null,"discs":[],"oddities":{"2101":null},"stones":[{"id":null,"level":40,"breakthrough":null}],"base_override":null,"energy_cap":null,"entry_energy":1}""",
+            ),
+        )
+        val id = service.create("u1", "a2", body, kind)["id"].asText()
+        assertEquals(body["draft"], service.get("u1", "a2", id, kind)["draft"])
+        workspace.withArray("slots").add(46502)
+        assertEquals("battle_draft_invalid", code { service.create("u1", "a2", body, kind) })
+        val huge = panelBody("太大")
+        (huge["draft"] as ObjectNode).put("extra", "x".repeat(BattleDraftService.MAX_BYTES))
+        assertEquals("battle_draft_invalid", code { service.create("u1", "a2", huge, kind) })
+        assertEquals("battle_draft_invalid", code { service.create("u1", "a1", panelBody("错游戏"), kind) })
+        assertEquals(1, service.list("u1", "a2", kind)["drafts"].size())
+    }
+
+    @Test
+    fun `panel draft limit is atomic and independent of diagram drafts`() {
+        val kind = BattleDraftKind.PANEL
+        repeat(BattleDraftService.LIMIT - 2) { service.create("u1", "a2", panelBody("配队$it"), kind) }
+        val executor = Executors.newFixedThreadPool(4)
+        val barrier = CyclicBarrier(4)
+        val results = try {
+            (1..4).map { index ->
+                executor.submit(
+                    Callable {
+                        barrier.await(10, TimeUnit.SECONDS)
+                        runCatching { service.create("u1", "a2", panelBody("并发$index"), kind) }
+                    },
+                )
+            }.map { it.get(30, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+        }
+        assertEquals(2, results.count { it.isSuccess })
+        results.filter { it.isFailure }.forEach { assertEquals("battle_draft_limit", (it.exceptionOrNull() as InventoryApiException).code) }
+        service.create("u1", "a2", body("原配队表", "代号鸢"))
+        assertEquals(1, service.list("u1", "a2")["drafts"].size())
+        assertEquals(BattleDraftService.LIMIT, service.list("u1", "a2", kind)["drafts"].size())
+    }
 
     @Test
     fun `drafts are isolated by user and game account`() {

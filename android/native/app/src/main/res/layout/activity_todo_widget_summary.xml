@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:baselineAligned="true">
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@+id/activity_todo_remaining"
+            android:textSize="34sp"
+            android:textColor="@color/widget_title" />
+
+        <TextView
+            style="@style/WidgetText"
+            android:id="@+id/activity_todo_remaining_label"
+            android:layout_marginStart="3dp"
+            android:textSize="13sp"
+            android:textColor="@color/widget_muted"
+            android:text="项未完成" />
+    </LinearLayout>
+
+    <TextView
+        style="@style/WidgetText"
+        android:id="@+id/activity_todo_near_label"
+        android:layout_marginTop="5dp"
+        android:textColor="@color/widget_muted"
+        android:text="最近截止" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/activity_todo_name"
+        android:layout_width="match_parent"
+        android:layout_marginTop="2dp"
+        android:textSize="14sp" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/activity_todo_deadline"
+        android:textSize="13sp" />
+</LinearLayout>

@@ -1,4 +1,4 @@
-export const OPERATOR_ORGANIZATION_STATES = ['active', 'graduated', 'skip', 'discarded']
+export const OPERATOR_ORGANIZATION_STATES = ['active', 'graduated', 'skip']
 export const OPERATOR_ORGANIZATION_FORMAT = 'yuanhub.operator-organization'
 
 export function emptyOperatorOrganization() {
@@ -19,8 +19,8 @@ function ids(value, limit = 1000) {
 export function operatorOrganizationContent(value) {
   fields(value, ['schema_version', 'status_order', 'pinned_ids', 'tags', 'account_id', 'revision'])
   if (value.schema_version !== 1) throw new Error('不支持的分类数据版本')
-  const order = ids(value.status_order, 4)
-  if (order.length !== 4 || order.some(state => !OPERATOR_ORGANIZATION_STATES.includes(state))) throw new Error('养成分组顺序无效')
+  const order = ids(value.status_order, 4).filter(state => state !== 'discarded')
+  if (order.length !== OPERATOR_ORGANIZATION_STATES.length || order.some(state => !OPERATOR_ORGANIZATION_STATES.includes(state))) throw new Error('养成分组顺序无效')
   if (!Array.isArray(value.tags) || value.tags.length > 20) throw new Error('最多可创建 20 个标签')
   const tagIds = new Set(), names = new Set()
   const tags = value.tags.map(tag => {

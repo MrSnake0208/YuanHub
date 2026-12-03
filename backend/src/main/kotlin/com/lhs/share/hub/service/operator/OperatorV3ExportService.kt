@@ -10,6 +10,7 @@ import com.lhs.share.hub.repository.OperatorGrowthTargetRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.OperatorEntry
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.repository.entity.effectiveOperatorGrowthState
 import com.lhs.share.hub.repository.entity.oddityNumberNode
 import com.lhs.share.hub.repository.entity.withCatalogDiscNames
 import org.springframework.http.HttpStatus
@@ -195,7 +196,7 @@ class OperatorV3ExportService(
             val target = targets[operatorId]
             val node = objectMapper.createObjectNode()
                 .put("operator_id", operatorId)
-                .put("growth_state", annotation?.growthState ?: OperatorSubjectiveService.ACTIVE)
+                .put("growth_state", effectiveOperatorGrowthState(annotation?.growthState))
                 .put("favorite", operatorId in favorites)
             if (annotation?.note == null) node.putNull("note") else node.put("note", annotation.note)
             if (target == null) {

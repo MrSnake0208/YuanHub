@@ -186,7 +186,7 @@
                       <CheckCircle2 v-else :size="18" class="pcx-ready-icon" aria-hidden="true" />
                       <div>
                         <strong>{{ confirmedText }}</strong>
-                        <p v-if="selectedPending" class="pcx-muted">{{ selected.state === 'staff' ? '站务已整理，核对后用于复核，进度只计一次。' : '核对通过后会计入进度。' }}</p>
+                        <p v-if="selectedPending" class="pcx-muted">{{ pendingText }}</p>
                         <p v-else-if="selected.progress" class="pcx-muted">{{ contributionDate(selected.progress.at) }}确认</p>
                         <button v-if="selectedReceipt" type="button" class="pcx-text-btn touch-target" :disabled="uploading" @click="openReceipt(selectedReceipt)">查看投稿</button>
                       </div>
@@ -322,7 +322,7 @@ import ContributionReceipt from './ContributionReceipt.vue'
 import GroupGrid from './GroupGrid.vue'
 import ShotGuide from './ShotGuide.vue'
 import SubmitPanel from './SubmitPanel.vue'
-import { CONTRIBUTION_IMAGE_GROUPS, contributionRoute, fitOf, isFilled, mainKindOf, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, stepsOf, targetLabel } from './model.js'
+import { CONTRIBUTION_IMAGE_GROUPS, contributionRoute, coveredTargetLabels, fitOf, isFilled, mainKindOf, missingImageGroups, RECEIPT_LABEL, receiptTarget, requirementOf, segments, stepsOf, targetLabel } from './model.js'
 import '@/styles/skeleton.css'
 import './contribution.css'
 import './staff.css'
@@ -395,6 +395,15 @@ const selectedReceipt = computed(() => {
 const mobileView = computed(() => queryOperator.value && !staff.value ? 'op' : 'overview')
 const selectedFit = computed(() => selected.value ? fitOf(selected.value, active.value?.record) : 'unknown')
 const selectedPending = computed(() => !staff.value && selected.value?.status === 'pending')
+const pendingText = computed(() => {
+  const { id, state, submission } = selected.value
+  if (submission && submission.target_id !== id) {
+    const target = targetLabel(submission.target_id)
+    const preview = submission.target_id.startsWith('level-') ? target.replace(/面板$/, '升级预览') : target
+    return `已随 ${preview}一起提交：预览里「当前」一列就是 ${targetLabel(id)}，站务核对后一起确认。`
+  }
+  return state === 'staff' ? '站务已整理，核对后用于复核，进度只计一次。' : '核对通过后会计入进度。'
+})
 const fitText = { now: '按记录正好能拍', later: '按记录还没到这一步', past: '按记录已过这一步' }
 const distinctRequirement = computed(() => {
   if (!selected.value) return ''
@@ -454,10 +463,11 @@ async function withdrawReceipt() {
   const current = history.value
   const owner = contributionIdentity.value
   if (current?.status !== 'pending' || uploading.value || withdrawing.value) return
+  const covered = coveredTargetLabels(current, operatorFor(current))
   const confirmed = await dialog.confirm({
     type: 'danger',
     title: '撤回这份投稿？',
-    message: '撤回后站务不再核对这批截图，可以重新提交。',
+    message: `撤回后站务不再核对这批截图，${covered ? `${covered}也会一起撤回，` : ''}可以重新提交。`,
     confirmText: '确认撤回'
   })
   if (!confirmed || history.value !== current || owner !== contributionIdentity.value || uploading.value || withdrawing.value) return

@@ -6,6 +6,10 @@
         <div class="wrap">
           <router-link to="/help" class="page-header-back"><ArrowLeft :size="16" aria-hidden="true" />帮助中心</router-link>
           <h1 class="page-header-title">{{ article?.title || '帮助文章' }}</h1>
+          <p v-if="article" class="article-meta">
+            <span>{{ article.category_name || '未分类' }}</span>
+            <time v-if="article.published_at" :datetime="article.published_at">更新于 {{ formatDate(article.published_at) }}</time>
+          </p>
         </div>
       </header>
       <div class="wrap help-content" :aria-busy="loading">
@@ -16,9 +20,10 @@
             <p class="help-error">暂时无法读取文章，请稍后重试。</p>
             <button class="help-button" type="button" @click="load">重试</button>
           </div>
-          <HelpArticleBody v-else-if="article" :markdown="article.markdown" />
+          <HelpArticleBody v-else-if="article" :markdown="article.markdown" zoom @open-image="image = $event" />
         </article>
       </div>
+      <HelpImageLightbox :image="image" @close="image = null" />
     </main>
   </div>
 </template>
@@ -28,6 +33,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft } from '@lucide/vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
+import HelpImageLightbox from '@/components/help/HelpImageLightbox.vue'
 import HelpArticleBody from '@/components/help/HelpArticleBody.vue'
 import { getHelpArticle } from '@/api/helpArticles.js'
 import { markdownAnchorHash } from '@/utils/markdownDocument.js'
@@ -36,6 +42,8 @@ import './help.css'
 
 const route = useRoute()
 const article = ref(null)
+const image = ref(null)
+const formatDate = value => new Date(value).toLocaleDateString('zh-CN')
 const reading = ref(null)
 const loading = ref(true)
 const missing = ref(false)
@@ -46,6 +54,7 @@ async function load() {
   const id = route.params.id
   const current = ++requestId
   if (typeof id !== 'string' || route.name !== 'help-article') return
+  image.value = null
   article.value = null
   loading.value = true
   missing.value = false
@@ -78,6 +87,8 @@ onBeforeUnmount(() => { requestId += 1 })
 </script>
 
 <style scoped>
+.article-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 0; color: var(--ink-60); font-size: 13px; }
+.article-meta span { padding: 3px 9px; border-radius: 999px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); font-weight: 700; }
 .help-reading { max-width: 56rem; }
 .page-header-back { gap: 6px; }
 </style>

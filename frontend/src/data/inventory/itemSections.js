@@ -1,6 +1,9 @@
 // 保留区域与属性分组；各组只记录本站道具的展示顺序。
 export const GAME_BAG_ITEM_IDS = Object.freeze([
+  'chendengzhiying',
+  'shizimiaozhiying',
   'zhuangjinboli',
+  'chuqiquegu',
   'liutaobingshu',
   'bingshuquanjuan',
   'bingshucanjuan',
@@ -199,6 +202,11 @@ export function buildItemCategorySections(entries) {
       id: 'awakening',
       name: '觉醒材料',
       entries: entries.filter(function (entry) { return entry.id === 'zhuangjinboli' })
+    },
+    {
+      id: 'manual-development',
+      name: '养成道具（手动记录）',
+      entries: entries.filter(function (entry) { return entry.category === '手动养成道具' })
     }
   ]
 

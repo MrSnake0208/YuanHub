@@ -345,7 +345,7 @@ v2 原生记录没有 `combat_stats`，不承诺小数奇闻可无损降级为 v
 
 | 字段 | 值 | 说明 |
 |---|---|---|
-| `growth_state` | `active | graduated | skip | discarded` | 养成中、已毕业、养老中、已弃置 |
+| `growth_state` | `active | graduated | skip` | 养成中、已毕业、养老中。旧值 `discarded` 仅兼容输入 |
 | `favorite` | boolean | 特别关注；与 `growth_state` 正交 |
 | `note` | string 或 `null` | 用户备注；`null` 表示明确清除 |
 | `targets` | object 或 `null` | 养成目标；`null` 表示明确清除全部目标 |
@@ -490,8 +490,6 @@ v3 导出统一写 snake_case `star_level`，不再写旧 camelCase `starLevel`�
 6. 同一 `record_id` 重试不会重复写入；
 7. 修改公共图鉴第三项名称后，既有 `special.current` 不迁移，攻生签名不因纯展示名变化而失效。
 
-## 2026-10-03 v3 养成状态枚举扩展
+## 旧养成状态兼容
 
-`discarded` 表示已弃置，保留资料且可恢复；仅用于主观 annotation，不允许 scan 写回。三种旧值保留，skip 不迁移；缺失状态才使用既有默认值，未知非空值拒绝。listed 按字段合并，full 必须提供完整主观字段且文档外恢复默认；预览明确显示状态差异。
-
-本扩展保持 version=3，两份 schema 同步；旧 v3 校验器会拒绝含 discarded 的备份，不能声称完全向后兼容。示例 `discarded-listed.valid.json` 展示局部主观备份。
+`discarded` 已废弃。V3–V5 Schema 仍接受该值以兼容旧主观备份。listed 导入忽略该字段值并保留现有状态，full 导入沿用完整恢复语义，该项使用默认状态 `active`。同条记录的备注、关注和目标照常处理。历史数据在标注、分享、OpenAPI 和导出中按 `active` 读取，其它未知非空值继续拒绝。

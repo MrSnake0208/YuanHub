@@ -6,8 +6,8 @@
 
 ## 星石突破校准与养成计划（2026-12-01）
 
-- 当前正式来源为 `drifty13/fix/breakthrough-editor` 的 `bcc9ecacba6a3859b0eb4c725dc4d348c33f53a6`。在该提交的干净工作树执行 `build:embed`，通过 `scripts/sync-yuanstar-embed.mjs` 同步并校验 12 个资源。本次更新 JS 和 CSS，逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
-- 背包在可突破等级默认显示「未突破」。重复识别和确认截图重叠时继承已有校准，撤销首次校准时向云端写回该关口的默认次数。
+- 当前正式来源为 `fix/breakthrough-keep-unknown` 的 `6480a13f2621f1a10f5cc9409363d9633d37b374`。在该提交的干净工作树执行 `pnpm run build:embed`，通过 `scripts/sync-yuanstar-embed.mjs` 同步并校验 12 个资源。本次更新了 JS 和两个构建附属文件 `models/README.md`、`ort/.gitkeep`，CSS 未变。逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
+- 突破关口的次数未知时显示「未知」，不再默认显示「未突破」。保存、JSON 导入导出和本地恢复均原样传递未知值，区分缺字段和显式 `null`。重复识别和确认截图重叠时仍沿用可确认的旧校准；撤销已保存的校准时向云端显式写回 `null`。
 - 养成目标按品质限制为白 30、绿 40、蓝 50、紫与橙 60 级。确认完成时核对起点是否已突破只影响本次瓶子消耗，终点选择决定保存的突破状态。
 
 ## 星石背包与公开分享（2026-11-30）

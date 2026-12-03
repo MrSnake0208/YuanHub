@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
         OperatorController::class,
         com.lhs.share.hub.controller.operator.OperatorResetController::class,
         com.lhs.share.hub.controller.operator.OperatorPanelController::class,
+        com.lhs.share.hub.controller.operator.BattlePanelController::class,
         com.lhs.share.hub.controller.operator.OperatorRelationshipController::class,
         OperatorPlannerController::class,
         com.lhs.share.hub.controller.operator.OperatorCustomSpendTemplatesController::class,

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="48dp">
+
+    <LinearLayout
+        android:id="@+id/activity_todo_row"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_gravity="center_vertical"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/calendar_widget_state_card"
+        android:paddingStart="48dp"
+        android:paddingEnd="8dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/WidgetBold"
+                android:id="@+id/activity_todo_name"
+                android:layout_width="match_parent"
+                android:textSize="14sp" />
+
+            <TextView
+                style="@style/WidgetText"
+                android:id="@+id/activity_todo_event"
+                android:layout_width="match_parent"
+                android:layout_marginTop="1dp"
+                android:textColor="@color/widget_muted" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/WidgetTime"
+            android:id="@+id/activity_todo_deadline"
+            android:layout_marginStart="4dp"
+            android:ellipsize="none"
+            android:textSize="12sp"
+            android:minHeight="22dp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/widget_control"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="start|center_vertical">
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@+id/widget_control_text"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:textSize="13sp"
+            android:textColor="@color/widget_on_strong"
+            android:background="@drawable/widget_check_open"
+            android:importantForAccessibility="no" />
+
+        <ImageView
+            android:id="@+id/widget_control_lock"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_gravity="center"
+            android:src="@drawable/calendar_widget_icon_lock"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </FrameLayout>
+</FrameLayout>

@@ -82,7 +82,7 @@
           <div v-if="viewError" class="calendar-panel calendar-error" role="alert">
             <p>{{ viewError }}</p><button type="button" @click="retry">重试</button>
           </div>
-          <CalendarAgendaView :show-skeleton="showCalendarSkeleton" v-if="currentView === 'agenda'" ref="agendaView" :personal="mobileMine" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" @close-detail="clearDetailLink" @retry="retry" />
+          <CalendarAgendaView :show-skeleton="showCalendarSkeleton" v-if="currentView === 'agenda'" ref="agendaView" :personal="mobileMine" :compact-public="mobilePublic" :show-rewards="mine" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" @close-detail="clearDetailLink" @retry="retry" />
           <CalendarTimelineView :show-skeleton="showCalendarSkeleton" v-else-if="currentView === 'timeline'" ref="timelineView" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" :can-create="privateItems.ready.value && !mobilePublic" @select-date="setDate" @create-private="privateItems.open(null, $event)" @close-detail="clearDetailLink" @retry="retry">
             <template v-if="mobilePublic" #empty>
               <p>{{ publicEmptyMessage }}</p>
@@ -242,7 +242,7 @@ const viewError = computed(() => mine.value ? subscriptions.error.value || priva
 const showCalendarSkeleton = computed(() => viewLoading.value && !viewError.value &&
   (!mine.value || !!subscriptions.account.value) && !(mine.value ? subscriptions.records.value.length || privateItems.records.value.length : items.value.length))
 let locatedEvent = ''
-watch(() => [route.query.event, visibleItems.value, currentView.value, anchorDate.value, viewLoading.value, subscriptions.accountLoading.value], async () => {
+watch(() => [route.query.event, route.query.detail, visibleItems.value, currentView.value, anchorDate.value, viewLoading.value, subscriptions.accountLoading.value], async () => {
   const eventId = Array.isArray(route.query.event) ? route.query.event[0] : route.query.event
   if (!eventId) { locatedEvent = ''; return }
   if (locatedEvent === eventId) return
@@ -256,6 +256,12 @@ watch(() => [route.query.event, visibleItems.value, currentView.value, anchorDat
     locatedEvent = eventId
     return
   }
+  if (route.query.detail === '1') {
+    if (viewLoading.value || mine.value && subscriptions.accountLoading.value || !agendaView.value) return
+    agendaView.value.openEvent(eventId)
+    locatedEvent = eventId
+    return
+  }
   const card = [...document.querySelectorAll('article.calendar-event[data-event-id]')].find(node => node.dataset.eventId === eventId)
   // 链接定位只消费一次，后续选日或切视图由当前操作接管滚动。
   if (card) locatedEvent = eventId
@@ -264,7 +270,7 @@ watch(() => [route.query.event, visibleItems.value, currentView.value, anchorDat
 }, { flush: 'post' })
 function clearDetailLink() {
   if (!route.query.event) return
-  const query = { ...route.query }; delete query.event
+  const query = { ...route.query }; delete query.event; delete query.detail
   return router.replace({ query })
 }
 function retry() { if (mine.value) { void subscriptions.load(); void privateItems.load() } else void load() }

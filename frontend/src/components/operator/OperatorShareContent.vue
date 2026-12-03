@@ -302,7 +302,7 @@ import { batchImageDirective as vBatchImage } from '../../utils/batchImage.js'
 import { parseShareLink, sharePath } from '../../utils/shareLink.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
-import { operatorEditableStatusOptions, operatorAnnotationStatus, operatorAnnotationStatusLabel } from '../../utils/operatorAnnotations.js'
+import { OPERATOR_STATUS_OPTIONS, operatorAnnotationStatus, operatorAnnotationStatusLabel } from '../../utils/operatorAnnotations.js'
 import { normalizeDiscNames, discTargetSummary } from '../../utils/operatorDiscLoadouts.js'
 import { subProfList, subProfOptions as deriveSubProfOptions } from '../../utils/operatorFilters.js'
 import { starCardFallback, starCardHasIcon, starCardNode, starCardNumber } from '../../utils/operatorStarDisplay.js'
@@ -351,13 +351,13 @@ const STONE_SLOT_TYPES = ['main1', 'main2', 'main3', 'assist1', 'assist2', 'assi
 const availableSubProfOptions = computed(function () {
   return deriveSubProfOptions(entries.value)
 })
-const shareStatusOptions = [{ value: 'all', label: '全部' }, ...operatorEditableStatusOptions()]
+const shareStatusOptions = [{ value: 'all', label: '全部' }, ...OPERATOR_STATUS_OPTIONS]
 const shareStatusCounts = computed(function () {
   return entries.value.reduce(function (counts, entry) {
     const status = shareStatusClass(entry)
     if (Object.hasOwn(counts, status)) counts[status] += 1
     return counts
-  }, { growing: 0, graduated: 0, inactive: 0, discarded: 0 })
+  }, { growing: 0, graduated: 0, inactive: 0 })
 })
 const filteredEntries = computed(function () {
   return filterOperatorShareEntries(entries.value, searchQuery.value, profFilter.value, subProfFilter.value, statusFilter.value, tagFilter.value, { discStatus: discStatusFilter.value, awakenedOnly: awakenedOnly.value })
@@ -848,8 +848,6 @@ button.ghost:hover,button.ghost:focus-visible { color: var(--ink); background: v
     border-style: dashed;
   }
 }
-.agent-ledger-card.status-discarded { border-left: 3px dashed var(--tea); }
-.share-ledger-status.status-discarded { border-style: dashed; color: var(--theme-strong-text, var(--tea)); background: var(--cream); }
 </style>
 <style scoped src="./operatorShareOverrides4Desktop.css"></style>
 <style scoped src="./operatorShareOverrides4Mobile.css"></style>

@@ -67,7 +67,7 @@ class AdminAuthorizationServiceTest {
                 role in setOf(AdminRole.SUPER_ADMIN, AdminRole.PLATFORM_ADMIN),
                 service.hasPermission(userId, AdminPermission.OPERATOR_RELATIONSHIP_USE),
             )
-            for (permission in listOf(AdminPermission.OPERATOR_RESERVE_USE)) {
+            for (permission in listOf(AdminPermission.OPERATOR_RESERVE_USE, AdminPermission.OPERATOR_TRAINING_RUN_USE)) {
                 assertEquals(role in setOf(AdminRole.SUPER_ADMIN, AdminRole.PLATFORM_ADMIN), service.hasPermission(userId, permission))
             }
             if (role in setOf(AdminRole.ARCHIVE_USER, AdminRole.OPERATOR_PANEL_USER)) {
@@ -85,17 +85,19 @@ class AdminAuthorizationServiceTest {
         assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_PANEL_USE))
         assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_RELATIONSHIP_USE))
         assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_RESERVE_USE))
+        assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_TRAINING_RUN_USE))
         for (role in listOf(AdminRole.PLATFORM_ADMIN, AdminRole.SUPER_ADMIN)) {
             every { userService.get(role.name) } returns MaaUserInfo(role.name, "disabled", activated = false)
             assertFalse(service.hasPermission(role.name, AdminPermission.ARCHIVE_ACCESS))
             assertFalse(service.hasPermission(role.name, AdminPermission.OPERATOR_PANEL_USE))
             assertFalse(service.hasPermission(role.name, AdminPermission.OPERATOR_RELATIONSHIP_USE))
             assertFalse(service.hasPermission(role.name, AdminPermission.OPERATOR_RESERVE_USE))
+            assertFalse(service.hasPermission(role.name, AdminPermission.OPERATOR_TRAINING_RUN_USE))
         }
     }
 
     @Test
-    fun `平台管理员可维护公共图鉴和开发目标但不能治理角色或审核日志`() {
+    fun `平台管理员可维护公共图鉴但不能治理角色或审核日志`() {
         activeUser("platform")
         every { roleRepository.findById("platform") } returns Optional.of(binding("platform", AdminRole.PLATFORM_ADMIN))
 
@@ -105,7 +107,6 @@ class AdminAuthorizationServiceTest {
         assertTrue(service.hasPermission("platform", AdminPermission.ACHIEVEMENT_CATALOG_WRITE))
         assertTrue(service.hasPermission("platform", AdminPermission.RECRUITMENT_ACCESS_MANAGE))
         assertTrue(service.hasPermission("platform", AdminPermission.LEVEL_CATALOG_WRITE))
-        assertTrue(service.hasPermission("platform", AdminPermission.DEVELOPMENT_GOAL_MANAGE))
         assertTrue(service.hasPermission("platform", AdminPermission.ACTIVITY_CALENDAR_WRITE))
         assertFalse(service.hasPermission("platform", AdminPermission.ADMIN_ROLE_MANAGE))
         assertFalse(service.hasPermission("platform", AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE))
@@ -126,7 +127,6 @@ class AdminAuthorizationServiceTest {
         assertTrue(service.hasPermission("root", AdminPermission.ADMIN_ROLE_MANAGE))
         assertTrue(service.hasPermission("root", AdminPermission.CHANGELOG_WRITE))
         assertTrue(service.hasPermission("root", AdminPermission.CHANGELOG_REVIEW))
-        assertTrue(service.hasPermission("root", AdminPermission.DEVELOPMENT_GOAL_MANAGE))
         assertTrue(service.hasPermission("root", AdminPermission.ACTIVITY_CALENDAR_WRITE))
         assertEquals(FeedbackArea.all, service.manageableAreasFor("root"))
     }
@@ -181,7 +181,6 @@ class AdminAuthorizationServiceTest {
         assertTrue(service.hasPermission("editor", AdminPermission.CHANGELOG_WRITE))
         assertFalse(service.hasPermission("editor", AdminPermission.LEDGER_CATALOG_WRITE))
         assertFalse(service.hasPermission("editor", AdminPermission.CHANGELOG_REVIEW))
-        assertFalse(service.hasPermission("editor", AdminPermission.DEVELOPMENT_GOAL_MANAGE))
         assertTrue(service.hasPermission("reviewer", AdminPermission.CHANGELOG_REVIEW))
         assertFalse(service.hasPermission("reviewer", AdminPermission.CHANGELOG_WRITE))
     }
@@ -260,20 +259,27 @@ class AdminAuthorizationServiceTest {
     }
 
     @Test
-    fun `活动日历编辑员仅拥有日历写权限且停用后失效`() {
-        activeUser("calendar")
-        every { roleRepository.findById("calendar") } returns Optional.of(binding("calendar", AdminRole.ACTIVITY_CALENDAR_EDITOR))
-        every { feedbackRepository.findById("calendar") } returns Optional.empty()
+    fun `活动日历和奖励编辑员仅拥有各自写权限且停用后失效`() {
+        val permissionsByRole = mapOf(
+            AdminRole.ACTIVITY_CALENDAR_EDITOR to setOf(AdminPermission.ACTIVITY_CALENDAR_WRITE, AdminPermission.ACTIVITY_REWARD_WRITE),
+            AdminRole.ACTIVITY_REWARD_EDITOR to setOf(AdminPermission.ACTIVITY_REWARD_WRITE),
+        )
+        for ((role, permissions) in permissionsByRole) {
+            val userId = role.name
+            activeUser(userId)
+            every { roleRepository.findById(userId) } returns Optional.of(binding(userId, role))
+            every { feedbackRepository.findById(userId) } returns Optional.empty()
 
-        assertTrue(service.hasAnyAdminCapability("calendar"))
-        AdminPermission.entries.forEach { permission ->
-            assertEquals(permission == AdminPermission.ACTIVITY_CALENDAR_WRITE, service.hasPermission("calendar", permission))
+            assertTrue(service.hasAnyAdminCapability(userId))
+            AdminPermission.entries.forEach { permission ->
+                assertEquals(permission in permissions, service.hasPermission(userId, permission), "$role: ${permission.name}")
+            }
+            assertEquals(permissions.map { it.value }.toSet(), service.permissionsFor(userId))
+            assertEquals(emptySet<String>(), service.manageableAreasFor(userId))
+            every { userService.get(userId) } returns MaaUserInfo(userId, userId, activated = false)
+            assertTrue(service.permissionsFor(userId).isEmpty())
+            assertFalse(service.hasAnyAdminCapability(userId))
         }
-        assertEquals(setOf("activity_calendar:write"), service.permissionsFor("calendar"))
-        assertEquals(emptySet<String>(), service.manageableAreasFor("calendar"))
-        every { userService.get("calendar") } returns MaaUserInfo("calendar", "calendar", activated = false)
-        assertFalse(service.hasPermission("calendar", AdminPermission.ACTIVITY_CALENDAR_WRITE))
-        assertFalse(service.hasAnyAdminCapability("calendar"))
     }
 
     @Test

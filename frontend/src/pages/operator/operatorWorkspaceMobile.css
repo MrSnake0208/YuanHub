@@ -4037,7 +4037,6 @@
 .current-favorite-sort,.current-filter-reset { min-height:32px; }
 .current-batch-toggle { min-width:var(--control-h); }
 .node-chip,.stone-lv-chip { min-width:var(--control-h-sm);height:var(--control-h-sm); }
-.ledger-status-help { display: block; max-width: 220px; padding: 8px 10px; white-space: normal; }
 .operator-main > section { padding-top: 0; }
 .operator-mobile-tabs { display: none; }
 .panel:has(> .catalog-tools) { margin-top: 12px; }
@@ -4413,7 +4412,6 @@
   .operator-mobile-toolbar :deep(.pf-status-row .current-status-filter button:not(.on) small) {
     color: var(--ink-60);
   }
-  .operator-mobile-toolbar :deep(.status-group-break) { flex: 0 0 1px; align-self: stretch; margin: 4px; border: 0; background: var(--line); }
   .operator-mobile-toolbar.growth-overview-filters .current-favorite-sort {
     grid-area: 2 / 3;
     justify-self: end;

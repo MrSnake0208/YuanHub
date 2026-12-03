@@ -57,7 +57,15 @@ class OperatorPanelService(
     }
 
     fun preview(userId: String, request: JsonNode): OperatorPanelResponse {
-        fields(request, setOf("account_id", "operator_id", "level", "level_breakthrough_stage", "elite", "huaji", "oddities", "loadout"))
+        fields(
+            request,
+            setOf("account_id", "operator_id", "level", "level_breakthrough_stage", "elite", "huaji", "oddities", "loadout", "scene"),
+        )
+        val dungeonBase = when (request.get("scene")?.asText()) {
+            null, "normal" -> false
+            "dungeon" -> true
+            else -> invalid("scene")
+        }
         val account = accounts.requireAccount(userId, text(request, "account_id"))
         val id = text(request, "operator_id")
         val context = context(account, setOf(id))
@@ -96,6 +104,7 @@ class OperatorPanelService(
             context, id, integer(request, "level"), integer(request, "level_breakthrough_stage"), integer(request, "elite"), huaji,
             integer(oddities, "hp")?.toDouble(), integer(oddities, "attack")?.toDouble(), slots, strict = true,
             legacyStones = !request.has("loadout") && id !in context.loadouts && context.entries[id]?.starStones?.isNotEmpty() == true,
+            dungeonBase = dungeonBase,
         )
     }
 
@@ -130,6 +139,7 @@ class OperatorPanelService(
         slots: Map<String, String?>,
         strict: Boolean,
         legacyStones: Boolean,
+        dungeonBase: Boolean = false,
     ): OperatorPanelResponse {
         val bundle = context.rules ?: return unavailable(context, "rules_unavailable")
         if (!huaji.owned) return unavailable(context, "not_owned")
@@ -165,12 +175,20 @@ class OperatorPanelService(
                     ?: throw PanelInputException("loadout.$slot", "unsupported")
                 PanelStone(stone.sourceId, star.level, star.breakthroughStage)
             }
-            val values = OperatorPanelCalculator.calculate(
-                bundle,
-                id,
-                PanelCultivation(level!!, breakthrough, potential!!, stage!!, huaji.awakened, oddityHp.toInt(), oddityAttack!!.toInt()),
-                stones,
+            val cultivation = PanelCultivation(
+                level!!,
+                breakthrough,
+                potential!!,
+                stage!!,
+                huaji.awakened,
+                oddityHp.toInt(),
+                oddityAttack!!.toInt(),
             )
+            val values = if (dungeonBase) {
+                OperatorPanelCalculator.calculateDungeonBase(bundle, id, cultivation, stones)
+            } else {
+                OperatorPanelCalculator.calculate(bundle, id, cultivation, stones)
+            }
             return OperatorPanelResponse("calculated", values.attack, values.hp, ruleVersion = bundle.ruleSet.id)
         } catch (error: PanelInputException) {
             val field = when (error.field) {

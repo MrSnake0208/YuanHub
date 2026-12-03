@@ -1,6 +1,7 @@
 package com.lhs.share.handler
 
 import com.lhs.share.hub.controller.calendar.ActivityCalendarController
+import com.lhs.share.hub.controller.calendar.ActivityCalendarRewardController
 import com.lhs.share.hub.controller.calendar.ActivityCalendarSubscriptionController
 import com.lhs.share.hub.controller.calendar.ActivityCalendarSuggestionController
 import com.lhs.share.hub.controller.calendar.AdminActivityCalendarController
@@ -27,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException
     assignableTypes = [
         ActivityCalendarController::class, AdminActivityCalendarController::class,
         ActivityCalendarSubscriptionController::class,
+        ActivityCalendarRewardController::class,
         CalendarPrivateItemController::class,
         ActivityCalendarSuggestionController::class, AdminActivityCalendarSuggestionController::class,
         OpenApiCalendarController::class,

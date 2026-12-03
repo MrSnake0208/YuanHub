@@ -78,51 +78,58 @@
                   <span class="brand-outline">联合共建</span>
                   <button v-if="TUTORIALS_ENABLED" class="act-btn ghost maayuan-tutorial-entry" type="button" @click="beginMaaYuanTutorial()">连接教程</button>
                 </div>
-                <p>
-                  同步库存与密探采集结果，读取密探养成状态，支持仅扫描和更新“养成中”的密探。
+                <p class="app-guide app-wide">
+                  创建连接码后，填入 MaaYuan 主界面的
+                  <strong class="app-code-slot">YuanHub 连接码</strong>，即可在百宝箱运行对应任务。
                 </p>
-                <div
-                  class="app-capabilities"
-                  aria-label="MaaYuan 使用的数据能力"
-                >
-                  <span
-                    ><PackageOpen :size="15" aria-hidden="true" />上传库存</span
-                  >
-                  <span
-                    ><ScanLine
-                      :size="15"
-                      aria-hidden="true"
-                    />上传密探采集结果</span
-                  >
-                  <span
-                    ><Sparkles
-                      :size="15"
-                      aria-hidden="true"
-                    />自动同步星石背包</span
-                  >
-                  <span class="no-read"
-                    ><ShieldCheck
-                      :size="15"
-                      aria-hidden="true"
-                    />读取密探养成状态</span
-                  >
-                </div>
+                <p class="app-guide app-narrow">
+                  在 MaaYuan 的「百宝箱」任务里选择对应模式运行，结果会同步到连接码绑定的账号。
+                </p>
                 <div v-if="TUTORIALS_ENABLED" id="maayuan-tutorial-start" />
               </div>
-              <button
-                class="act-btn primary app-connect"
-                type="button"
-                data-tour="maayuan-sync"
-                :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_connect' }"
-                :disabled="busy"
-                :aria-expanded="showMaaYuanConnect"
-                aria-controls="maayuan-connect-panel"
-                @click="openMaaYuanConnect"
-              >
-                <Link2 :size="17" aria-hidden="true" />{{
-                  showMaaYuanConnect ? "收起" : "连接 MaaYuan"
-                }}
-              </button>
+              <ul class="app-task-map" role="list" aria-label="MaaYuan 使用的数据能力与对应任务">
+                <li
+                  v-for="task in MAAYUAN_SYNC_TASKS"
+                  :key="task.title"
+                  class="app-task"
+                  :class="{ 'no-read': task.readOnly }"
+                >
+                  <div class="app-task-head">
+                    <component :is="task.icon" :size="15" aria-hidden="true" />
+                    <span>{{ task.title }}</span>
+                    <span v-if="task.readOnly" class="app-task-role app-wide">仅读取</span>
+                  </div>
+                  <p class="app-task-path app-wide">
+                    <span>百宝箱 · {{ task.mode }}</span>
+                    <span v-if="task.option" class="app-task-option">{{ task.option }}</span>
+                  </p>
+                  <span class="app-task-mobile-mode app-narrow">{{ task.mobileMode || task.mode }}</span>
+                </li>
+              </ul>
+              <div class="app-actions">
+                <p class="app-narrow">连接码填在 MaaYuan 主界面「YuanHub 连接码」</p>
+                <a class="app-install-link" :href="MAAYUAN_INSTALL_URL" target="_blank" rel="noopener noreferrer">
+                  <span class="app-wide">还没装 MaaYuan？</span>
+                  <span class="app-narrow">还没安装 MaaYuan？</span>
+                  <span class="app-install-cta">
+                    下载与安装<ExternalLink class="app-wide" :size="13" aria-hidden="true" /><ArrowUpRight class="app-narrow" :size="14" aria-hidden="true" />
+                  </span>
+                </a>
+                <button
+                  class="act-btn primary app-connect"
+                  type="button"
+                  data-tour="maayuan-sync"
+                  :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_connect' }"
+                  :disabled="busy"
+                  :aria-expanded="showMaaYuanConnect"
+                  aria-controls="maayuan-connect-panel"
+                  @click="openMaaYuanConnect"
+                >
+                  <Link2 :size="17" aria-hidden="true" />{{
+                    showMaaYuanConnect ? "收起" : "连接 MaaYuan"
+                  }}
+                </button>
+              </div>
             </article>
 
             <form
@@ -242,13 +249,17 @@
                 </div>
               </div>
 
+              <label v-if="canPreviewTrainingRun" class="scope-option">
+                <input v-model="maaTrainingRun" type="checkbox" :disabled="creatingMode === 'maayuan'" />
+                按储备方案自动刷历练
+              </label>
+
               <p class="stable-token-note">
                 <KeyRound :size="17" aria-hidden="true" />以后更新权限仍需你确认，连接码无需重新填写。
               </p>
               <div class="scan-impact" role="note">
                 <p><TriangleAlert :size="17" aria-hidden="true" /><strong>完整扫描的数据影响</strong></p>
                 <p>将更新背包并清空旧佩戴；旧背包和未完成计划来源会保留。</p>
-                <p>计划继承处理暂未开放。</p>
               </div>
               <div class="panel-actions">
                 <button
@@ -457,6 +468,11 @@
                           <p>完整权限：{{ scopeDesc(tokenItem.scopes) }}</p>
                           <button v-if="!scopeKeys(tokenItem.scopes).length" class="text-btn" type="button" :disabled="busy" @click="loadTokens">重新读取连接</button>
                         </details>
+                        <label v-if="canPreviewTrainingRun && !group.deleted && scopeKeys(tokenItem.scopes).length" class="scope-option">
+                          <input type="checkbox" :checked="scopeKeys(tokenItem.scopes).includes(trainingRunScope)" :disabled="busy"
+                            @change="changeTrainingPermission(tokenItem, $event)" />
+                          按储备方案自动刷历练
+                        </label>
                         <p v-if="tokenItem.created_at" class="connection-created">
                           创建于 {{ formatCreateTime(tokenItem.created_at) }}
                         </p>
@@ -646,7 +662,7 @@
 <script setup>
 import { copyText } from "../../utils/copyText.js";
 import IntegrationReaderConnection from "../../components/IntegrationReaderConnection.vue";
-import { canManageAnyFeedback } from "../../utils/authPermissions.js";
+import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasPermission } from "../../utils/authPermissions.js";
 import OperatorMatchConnection from "../../components/OperatorMatchConnection.vue";
 import { TUTORIALS_ENABLED } from "../../config/features.js";
 import { useOnboardingStore } from '../../stores/onboarding.js'
@@ -657,9 +673,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Check,
   ChevronDown,
   Copy,
+  ExternalLink,
   KeyRound,
   Link2,
   PackageOpen,
@@ -699,6 +717,21 @@ import {
   scopeDesc as _scopeDesc,
   scopeKeys,
 } from "../../utils/openApiToken.js";
+
+const MAAYUAN_INSTALL_URL = "https://maayuan.com/Started/Install.html";
+const MAAYUAN_SYNC_TASKS = [
+  { title: "上传库存", mode: "自动识别背包", option: "打开「同步到YuanHub」", icon: PackageOpen },
+  { title: "上传密探采集结果", mode: "采集密探信息", option: "打开「同步至YuanHub」", icon: ScanLine },
+  { title: "自动同步星石背包", mode: "星石背包整理", icon: Sparkles },
+  {
+    title: "读取密探养成状态",
+    mode: "采集密探信息",
+    option: "「仅更新养成中的密探」",
+    mobileMode: "仅更新养成中的密探",
+    icon: ShieldCheck,
+    readOnly: true,
+  },
+];
 
 const onboarding = useOnboardingStore();
 const canReadDiagnostics = computed(() => {
@@ -784,11 +817,20 @@ const connectionHeading = ref(null);
 const addConnectionButton = ref(null);
 let connectionManagerScroll = 0;
 const maaAccountId = ref("");
+const maaTrainingRun = ref(false);
+const trainingRunScope = "operator:training-run:write";
+const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_TRAINING_RUN_USE));
+watch([maaAccountId, showMaaYuanConnect], () => { maaTrainingRun.value = false; });
 const customAccountId = ref("");
 const maaAccountChosen = ref(false);
 const customAccountChosen = ref(false);
 const maaSelectedAccount = computed(() => accounts.value.find(account => account.id === maaAccountId.value));
 const customScopes = ref([]);
+watch(canPreviewTrainingRun, allowed => {
+  if (allowed) return;
+  maaTrainingRun.value = false;
+  customScopes.value = customScopes.value.filter(scope => scope !== trainingRunScope);
+}, { flush: "sync" });
 const customRemark = ref("");
 const newToken = ref(null);
 const newTokenPanel = ref(null);
@@ -834,7 +876,7 @@ const permissionGroups = computed(function () {
       key: "operator",
       title: "密探数据",
       items: permissions.value.filter(function (permission) {
-        return permission.scope.startsWith("operator:");
+        return permission.scope.startsWith("operator:") && (canPreviewTrainingRun.value || permission.scope !== trainingRunScope);
       }),
     },
     {
@@ -865,6 +907,7 @@ const FRIENDLY_PERMISSION_TITLES = {
   "operator:export": "下载完整密探备份",
   "operator:scan:write": "上传密探自动采集结果",
   "operator:daily-tasks:write": "在手机小组件中记录今日历练完成",
+  "operator:training-run:write": "按储备方案自动刷历练",
   "star:sync:write": "完整星石扫描自动同步（重建背包）",
   "calendar:read": "查看活动日历与订阅",
 };
@@ -883,6 +926,7 @@ function scopeDesc(scope) {
   return (
     scopeKeys(scope)
       .map(function (key) {
+        if (key === trainingRunScope && !canPreviewTrainingRun.value) return "自动刷历练（需管理员权限）";
         return (
           FRIENDLY_PERMISSION_TITLES[key] ||
           _scopeDesc([key], permissions.value, FALLBACK_SCOPES)
@@ -1171,7 +1215,7 @@ async function createMaaYuanConnection() {
   try {
     const created = await generateOpenApiToken({
       accountId: maaAccountId.value,
-      scopes: MAAYUAN_REQUIRED_SCOPES.slice(),
+      scopes: maaTrainingRun.value ? [...MAAYUAN_REQUIRED_SCOPES, trainingRunScope] : MAAYUAN_REQUIRED_SCOPES.slice(),
       remark: "MaaYuan",
     });
     if (userId !== auth.userInfo?.id) return;
@@ -1234,6 +1278,33 @@ async function createAdvancedToken() {
   } finally {
     creatingMode.value = "";
     applyDefaultAccounts();
+  }
+}
+
+async function changeTrainingPermission(tokenItem, event) {
+  const enabled = event.target.checked;
+  event.target.checked = !enabled;
+  if (busy.value || !beta.canUseBetaFeatures || !canPreviewTrainingRun.value) return;
+  const owner = auth.userInfo?.id;
+  const scopes = scopeKeys(tokenItem.scopes);
+  const next = enabled ? mergeScopes(scopes, trainingRunScope) : scopes.filter(scope => scope !== trainingRunScope);
+  if (!next.length) { toast("这是连接的唯一权限，如需撤销请停止连接。", true); return; }
+  const action = enabled ? "允许" : "撤销";
+  if (!await dialog.confirm({
+    title: action + "自动刷历练权限？",
+    message: "将更新「" + (tokenItem.account_name || tokenItem.account_id) + "」的「" + tokenLabel(tokenItem) + "」连接码。",
+    confirmText: action
+  }) || owner !== auth.userInfo?.id || !canPreviewTrainingRun.value) return;
+  updatingTokenId.value = tokenItem.token_id;
+  try {
+    await updateOpenApiTokenScopes(tokenItem.token_id, next);
+    if (owner !== auth.userInfo?.id) return;
+    await loadTokens();
+    toast("自动刷历练权限已更新");
+  } catch (err) {
+    if (owner === auth.userInfo?.id) toast(humanErr(err, "权限更新失败，请稍后重试"), true);
+  } finally {
+    updatingTokenId.value = "";
   }
 }
 
@@ -1460,16 +1531,77 @@ onBeforeUnmount(function () {
   border: 1.5px solid var(--brand-blue);
   border-radius: 7px;
 }
-.app-copy > p {
+.app-guide {
   color: var(--ink-60);
 }
-.app-capabilities span {
+.app-seal {
+  transform: rotate(-2deg);
+}
+.app-seal img {
+  transform: rotate(2deg);
+}
+.app-title-row h3 {
+  font-family: var(--font-s);
+  font-weight: 900;
+}
+.brand-outline {
+  font-weight: 800;
+}
+.app-code-slot {
+  border-radius: 6px;
   background: var(--paper);
-  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 800;
+}
+.app-task-map {
+  list-style: none;
+}
+.app-task {
+  border: 1px solid var(--theme-wash-strong, transparent);
+  border-radius: 14px;
+  background: var(--paper);
   color: var(--ink);
 }
-.app-capabilities .no-read {
+.app-task.no-read {
+  border-color: var(--theme-success-line, transparent);
   background: var(--theme-success-wash, rgba(191, 220, 192, 0.45));
+}
+.app-task-head {
+  font-weight: 800;
+}
+.no-read .app-task-head svg {
+  color: var(--theme-success-text, var(--ink));
+}
+.app-task-role {
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--theme-success-text, var(--tea));
+}
+.app-task-path {
+  font-weight: 700;
+}
+.app-task-option {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-60);
+}
+.app-install-link {
+  color: var(--ink-60);
+  font-weight: 600;
+  text-decoration: none;
+}
+.app-install-cta {
+  color: var(--theme-accent-text, var(--accent-strong));
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.app-install-link:hover .app-install-cta {
+  color: var(--ink);
+}
+.app-pass .app-narrow {
+  display: none;
 }
 .connect-panel {
   background: var(--paper);
@@ -1929,12 +2061,6 @@ onBeforeUnmount(function () {
 @media (max-width: 640px) {
   .connection-card {
     border-radius: 20px;
-  }
-  .app-seal {
-    border-radius: 18px 18px 18px 7px;
-  }
-  .app-capabilities span {
-    border-radius: 9px;
   }
   .connection-icon {
     border-radius: 12px;

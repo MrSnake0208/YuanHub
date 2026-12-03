@@ -256,7 +256,7 @@
                   <button class="backup-import-text" type="button" :disabled="backupPreviewDisabled" @click="previewBackupImport">重试</button>
                 </div>
                 <BackupImportDetails>
-                  <p>分组顺序：{{ organizationImportPreview.content.status_order.filter(state => discardedEnabled || state !== 'discarded').map(operatorAnnotationStatusLabel).join(' → ') }}</p>
+                  <p>分组顺序：{{ organizationImportPreview.content.status_order.map(operatorAnnotationStatusLabel).join(' → ') }}</p>
                   <p v-if="organizationImportPreview.content.tags.length">标签：{{ organizationImportPreview.content.tags.map(tag => tag.name).join('、') }}</p>
                 </BackupImportDetails>
               </section>
@@ -694,7 +694,6 @@
                 <span>养成中 <b>{{ currentStatusCounts.growing }}</b></span>
                 <span>已毕业 <b>{{ currentStatusCounts.graduated }}</b></span>
                 <span>养老中 <b>{{ currentStatusCounts.inactive }}</b></span>
-                <span v-if="discardedEnabled" class="status-discarded">已弃置 <b>{{ currentStatusCounts.discarded }}</b></span>
               </div>
             </div>
 
@@ -904,7 +903,7 @@
                   v-if="auth.isLoggedIn && accountId" :key="accountId + ':' + gameFilter"
                   :value="organizationData" :account-id="accountId" :game="gameFilter" :catalog="catalogMap"
                   :ready="organizationReady" :loading="organizationLoading" :saving="organizationSaving" :error="organizationError"
-                  :discarded-enabled="discardedEnabled" :selected-ids="Array.from(batchSelectedIds)"
+                  :selected-ids="Array.from(batchSelectedIds)"
                   :save="saveOrganization" :reload="reloadOrganization"
                 />
                 <div
@@ -936,14 +935,14 @@
                 <div class="batch-status-actions">
                   <span class="batch-status-label">批量标注</span>
                   <button
-                    v-for="option in editableStatusOptions"
+                    v-for="option in OPERATOR_STATUS_OPTIONS"
                     :key="option.value"
                     type="button"
                     :class="['batch-status-action', option.value]"
                     :disabled="!batchSelectedCount || annotationBusyIds.size > 0 || batchStatusBusy"
                     @click="batchSetStatus(option.value)"
                   >
-                    {{ workbenchStatusFilter === 'discarded' && option.value !== 'discarded' ? '恢复为' : '设为' }}{{ option.label }}
+                    设为{{ option.label }}
                   </button>
                   <button
                     type="button"
@@ -970,7 +969,7 @@
             </OperatorFilterDossier>
 
             <div v-if="annotationUnsupportedStates.length" class="state err slim" role="alert">
-              存在不支持的养成状态（{{ annotationUnsupportedStates.join('、') }}），请刷新到最新版本；可在“{{ discardedEnabled ? '全部（含已弃置）' : '全部' }}”查看。
+              存在不支持的养成状态（{{ annotationUnsupportedStates.join('、') }}），请刷新到最新版本；可在“全部”查看。
             </div>
             <div v-if="annotationNotice" class="state slim" role="status" aria-live="polite">
               {{ annotationNotice }}
@@ -1019,7 +1018,7 @@
             <div v-else class="current-ledger" v-reveal>
               <div v-if="filteredCurrent.length === 0" class="state slim">
                 没有匹配{{ currentFilterSuffix }}的已招募密探
-                <button type="button" class="link" @click="resetCurrentFilters">{{ discardedEnabled ? '清除筛选，返回在册' : '清除筛选' }}</button>
+                <button type="button" class="link" @click="resetCurrentFilters">清除筛选</button>
               </div>
               <div v-else class="agent-ledger-grid" role="list">
                 <article
@@ -1166,7 +1165,7 @@
                             :aria-label="e.name + '养成状态选项'"
                           >
                             <button
-                              v-for="option in editableStatusOptions"
+                              v-for="option in OPERATOR_STATUS_OPTIONS"
                               :key="option.value"
                               type="button"
                               role="option"
@@ -1174,7 +1173,6 @@
                               :disabled="annotationBusyIds.has(e.id)"
                               @click="setOperatorStatusAndClose(e, option.value, $event)"
                             >{{ option.label }}</button>
-                            <small v-if="discardedEnabled" class="ledger-status-help">已弃置：移出日常养成，练度保留，可随时恢复</small>
                           </div>
                         </details>
                       </div>
@@ -2191,36 +2189,45 @@
           <div v-if="canUseRelationships && !visitedTabs.has('relationships')" id="operator-panel-relationships" role="tabpanel" aria-labelledby="operator-tab-relationships" hidden></div>
           <div v-if="canUseRelationships && visitedTabs.has('relationships')" id="operator-panel-relationships" role="tabpanel" aria-labelledby="operator-tab-relationships" tabindex="0"
             v-show="activeTab === 'relationships' && (!operatorEntryState || catalogEntryExpanded)" class="panel" :class="{ 'is-active': activeTab === 'relationships' }">
-            <OperatorFilterDossier compact searchable context-label="信赖与传闻" class="operator-mobile-toolbar is-simple-toolbar relationship-filters"
-              v-model:search-query="currentSearch" :result-count="filteredRelationships.length" :total-count="ownedCurrentEntries.length"
-              :rarity-options="rarityOptions" :prof-options="profOptions" :sub-prof-options="subProfOptions"
-              :status-options="workbenchStatusOptions" :status-counts="currentStatusCounts" :tag-options="organizationTagOptions"
-              v-model:tag-filter="organizationTagFilter" v-model:rarity-filter="rarityFilter" v-model:prof-filter="profFilter"
-              v-model:sub-prof-filter="subProfFilter" :status-filter="workbenchStatusFilter" :prof-icon="profIcon"
-              :has-filters="hasRelationshipFilters" v-model:growth-filters="growthFilters"
-              show-growth-filters :show-growth-presets="false" @update:status-filter="setWorkbenchStatusFilter" @reset="resetCurrentFilters">
-              <template v-if="upgradeReadyFilter" #extra-filters>
-                <button type="button" class="btn ghost" @click="upgradeReadyFilter = ''">{{ upgradeReadyFilter === 'huaji' ? '可提升化极' : '等级/修为可提升' }} · 取消筛选</button>
-              </template>
-              <template #mobile-filters>
-                <CatalogFilterSheet v-model="relationshipFilterState" context-label="信赖与传闻" :show-growth-presets="false"
-                  :context-key="`${accountId}:${gameFilter}:${activeTab}`" :prof-options="profOptions"
-                  :sub-prof-options="subProfOptions" :rarity-options="rarityOptions" :tag-options="organizationTagOptions"
-                  :total-count="ownedCurrentEntries.length" :count-results="countCurrentResults" :reset-filters="emptyCurrentFilterState" />
-              </template>
-              <template v-if="isPhone" #secondary-tool>
-                <label class="current-sort-field">
-                  <ArrowUpDown :size="15" aria-hidden="true" />
-                  <select :value="mobileCurrentSort" aria-label="信赖与传闻排序" @change="setMobileCurrentSort($event.target.value)">
-                    <option v-for="option in mobileCurrentSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                  </select>
-                </label>
-              </template>
-            </OperatorFilterDossier>
-            <OperatorRelationships ref="relationshipWorkspace" :entry-href="quickHref" :account-id="accountId" :account-name="currentAccount?.name" :game="gameFilter"
+            <OperatorRelationships ref="relationshipWorkspace" v-model:sort-by="relationshipSort"
+              :entry-href="quickHref" :account-id="accountId" :account-name="currentAccount?.name" :game="gameFilter"
               :user-id="auth.userInfo?.id || ''" :logged-in="auth.isLoggedIn" :all-operators="catalogOperators.filter(op => op.games?.includes(gameFilter))"
-              :operators="filteredRelationships.map(entry => ({ ...catalogMap[entry.id], id: entry.id }))" :owned-count="ownedCurrentEntries.length"
-              :prof-icon="profIcon" :favorite-ids="favoriteAgentIds" :favorite-busy-ids="favoriteBusyIds" :favorite-loading="favoriteLoading" :favorite-error="favoriteError" @favorite="toggleAgentFavorite" />
+              :operators="filteredRelationships" :owned-operators="ownedRelationshipOperators" :owned-loading="currentDataPending"
+              :prof-icon="profIcon" :favorite-ids="favoriteAgentIds" :favorite-busy-ids="favoriteBusyIds" :favorite-loading="favoriteLoading" :favorite-error="favoriteError"
+              @favorite="toggleAgentFavorite" @reset-filters="relationshipFilterState = emptyCurrentFilterState()">
+              <template #toolbar="{ resultCount, countStatusMatches, reset }">
+                <OperatorFilterDossier compact searchable context-label="信赖与传闻" class="operator-mobile-toolbar relationship-filters"
+                  v-model:search-query="currentSearch" :result-count="resultCount" :total-count="ownedCurrentEntries.length"
+                  search-placeholder="搜索密探"
+                  :rarity-options="rarityOptions" :prof-options="profOptions" :sub-prof-options="subProfOptions"
+                  :tag-options="organizationTagOptions" v-model:tag-filter="organizationTagFilter"
+                  v-model:rarity-filter="rarityFilter" v-model:prof-filter="profFilter" v-model:sub-prof-filter="subProfFilter" :prof-icon="profIcon"
+                  :has-filters="hasRelationshipToolbarFilters" :advanced-filter-count="0" v-model:growth-filters="growthFilters"
+                  show-growth-filters :show-growth-presets="false" @reset="reset">
+                  <template v-if="upgradeReadyFilter" #extra-filters>
+                    <button type="button" class="btn ghost" @click="upgradeReadyFilter = ''">{{ upgradeReadyFilter === 'huaji' ? '可提升化极' : '等级/修为可提升' }} · 取消筛选</button>
+                  </template>
+                  <template #mobile-filters>
+                    <CatalogFilterSheet v-model="relationshipFilterState" context-label="信赖与传闻" :show-growth-presets="false"
+                      :context-key="`${accountId}:${gameFilter}:${activeTab}`" :prof-options="profOptions"
+                      :sub-prof-options="subProfOptions" :rarity-options="rarityOptions" :tag-options="organizationTagOptions"
+                      :total-count="ownedCurrentEntries.length" :count-results="filters => countStatusMatches(currentResults(filters))"
+                      :reset-filters="() => ({ ...emptyCurrentFilterState(), statusFilter: 'all' })" />
+                  </template>
+                  <template #secondary-tool>
+                    <label class="relationship-sort">
+                      <ArrowUpDown :size="14" aria-hidden="true" />
+                      <select v-model="relationshipSort" aria-label="信赖与传闻排序">
+                        <option value="default">默认排序</option>
+                        <option value="coins-desc">可领白金币 高→低</option>
+                        <option value="trust-desc">信赖值 高→低</option>
+                        <option value="trust-asc">信赖值 低→高</option>
+                      </select>
+                    </label>
+                  </template>
+                </OperatorFilterDossier>
+              </template>
+            </OperatorRelationships>
           </div>
           <div
             v-if="growthTrackingEnabled && visitedTabs.has('tracking')"
@@ -2442,6 +2449,12 @@
                     <p>{{ editorPanelDifference }}</p>
                     <p>切换来源不会删除原值；星石尚未录全时可继续使用录入值。</p>
                   </details>
+                  <OperatorDungeonPanel
+                    v-if="canUseAutomaticPanel"
+                    :preview="panelPreviewInput"
+                    :breakthrough-stage="operatorLevelBreakthroughStage(editForm)"
+                    @confirm-breakthrough="editForm.levelBreakthroughStage = $event"
+                  />
                   <div
                     v-if="editorPanelHint"
                     class="editor-head-stats-toolbar"
@@ -3182,6 +3195,7 @@ const OperatorGrowthTracker = defineAsyncComponent(function () {
   return import("../../components/operator/OperatorGrowthTracker.vue");
 });
 const OperatorReserveTab = defineAsyncComponent(() => import("../../components/operator/OperatorReserveTab.vue"));
+const OperatorDungeonPanel = defineAsyncComponent(() => import("../../components/operator/OperatorDungeonPanel.vue"));
 const PanelContribution = defineAsyncComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
 const DrawResourceEntry = defineAsyncComponent(() => import("../../components/inventory/DrawResourceEntry.vue"));
 import {
@@ -3208,7 +3222,6 @@ import { avatarUrl } from "../../api/request.js";
 import { subscribeAccountEvents } from "../../store/accountEvents.js";
 import {
   OPERATOR_STATUS_OPTIONS,
-  operatorEditableStatusOptions,
   operatorAnnotationStatus,
   operatorAnnotationApiState,
   operatorAnnotationStatusLabel,
@@ -3365,9 +3378,7 @@ const rarityFilter = ref([]);
 const profFilter = ref([]);
 const subProfFilter = ref([]);
 const catalogSort = ref("rarity");
-const discardedEnabled = isFeatureEnabled(FEATURE_KEYS.OPERATOR_DISCARDED);
-const editableStatusOptions = operatorEditableStatusOptions();
-const defaultStatusFilter = discardedEnabled ? "registered" : "all";
+const defaultStatusFilter = "all";
 const workbenchStatusFilter = ref(defaultStatusFilter);
 const emptyGrowthFilters = () => ({
   levelMin: "", levelMax: "", levelEnabled: false,
@@ -3399,12 +3410,7 @@ const profOptions = AGENT_PROFS;
 const subProfOptions = computed(function () {
   return deriveSubProfOptions(catalogOperators.value);
 });
-const workbenchStatusOptions = computed(() => discardedEnabled ? [
-  { value: "registered", label: "在册" },
-  ...OPERATOR_STATUS_OPTIONS.map(option => ({ ...option, separateGroup: option.value === "discarded" }))
-    .sort((a, b) => organizationRanks.value.states.get(a.value) - organizationRanks.value.states.get(b.value)),
-  { value: "all", label: "全部（含已弃置）" },
-] : [{ value: "all", label: "全部" }, ...editableStatusOptions.slice()
+const workbenchStatusOptions = computed(() => [{ value: "all", label: "全部" }, ...OPERATOR_STATUS_OPTIONS.slice()
   .sort((a, b) => organizationRanks.value.states.get(a.value) - organizationRanks.value.states.get(b.value))]);
 const loading = ref(false);
 const catalogLoading = ref(false);
@@ -5563,17 +5569,15 @@ async function retryEntryData() {
 }
 
 const currentStatusCounts = computed(function () {
-  const counts = ownedCurrentEntries.value.reduce(
+  return ownedCurrentEntries.value.reduce(
     function (counts, entry) {
       const status = operatorStatus(entry);
       if (Object.prototype.hasOwnProperty.call(counts, status))
         counts[status] += 1;
       return counts;
     },
-    { growing: 0, graduated: 0, inactive: 0, discarded: 0 },
+    { growing: 0, graduated: 0, inactive: 0 },
   );
-  counts.registered = counts.growing + counts.graduated + counts.inactive;
-  return counts;
 });
 
 const CURRENT_PROF_ORDER = {
@@ -5624,7 +5628,6 @@ const upgradeReadyGroups = computed(function () {
   if (cardMaterialLoadedAccount.value !== accountId.value) return groups;
   ownedCurrentEntries.value.forEach(function (entry) {
     const status = operatorStatus(entry);
-    if (status === "discarded") return;
     if (status === "growing") {
       const levelReady = quickGrowthActionAvailable(entry, "level");
       const eliteReady = quickGrowthActionAvailable(entry, "elite");
@@ -5703,10 +5706,14 @@ function currentResults(filters) {
     matchesDiscStatus(entry.discLoadouts, filters.discStatusFilter));
 }
 function countCurrentResults(filters) { return currentResults(filters).length; }
+const relationshipSort = ref('default');
 const relationshipFilterState = computed({
-  get: () => ({ ...currentFilterState.value, discStatusFilter: 'all' }),
-  set: value => { currentFilterState.value = { ...value, discStatusFilter: discStatusFilter.value }; },
+  get: () => ({ ...currentFilterState.value, statusFilter: 'all', discStatusFilter: 'all' }),
+  set: value => {
+    currentFilterState.value = { ...value, statusFilter: workbenchStatusFilter.value, discStatusFilter: discStatusFilter.value };
+  },
 });
+const ownedRelationshipOperators = computed(() => ownedCurrentEntries.value.map(entry => catalogMap.value[entry.id] || entry));
 const filteredCurrent = computed(() => {
   const results = currentResults(currentFilterState.value);
   const draftUpgradeId = activeGrowthAction.value?.draftUpgradeId;
@@ -5715,9 +5722,7 @@ const filteredCurrent = computed(() => {
   return results.sort(currentSort.value.mode === 'default' ? compareCurrentEntries
     : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction));
 });
-const filteredRelationships = computed(() => currentResults({ ...currentFilterState.value, discStatusFilter: 'all' })
-  .sort(currentSort.value.mode === 'default' ? compareCurrentEntries
-    : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction)));
+const filteredRelationships = computed(() => currentResults(relationshipFilterState.value).sort(compareCurrentEntries));
 
 const boxImageReady = computed(() => auth.isLoggedIn && !accountsLoading.value && !accountError.value &&
   !loading.value && !error.value && !catalogLoading.value && !catalogError.value &&
@@ -5809,18 +5814,16 @@ const hasCurrentFilters = computed(function () {
     hasRelationshipFilters.value
   );
 });
-const hasRelationshipFilters = computed(function () {
-  return (
-    Boolean(currentSearch.value.trim()) ||
-    Boolean(organizationTagFilter.value) ||
-    rarityFilter.value.length > 0 ||
-    profFilter.value.length > 0 ||
-    subProfFilter.value.length > 0 ||
-    workbenchStatusFilter.value !== defaultStatusFilter ||
-    hasGrowthDrafts.value ||
-    Boolean(upgradeReadyFilter.value)
-  );
-});
+const hasRelationshipFilters = computed(() => hasRelationshipToolbarFilters.value || workbenchStatusFilter.value !== defaultStatusFilter);
+const hasRelationshipToolbarFilters = computed(() =>
+  Boolean(currentSearch.value.trim()) ||
+  Boolean(organizationTagFilter.value) ||
+  rarityFilter.value.length > 0 ||
+  profFilter.value.length > 0 ||
+  subProfFilter.value.length > 0 ||
+  hasGrowthDrafts.value ||
+  Boolean(upgradeReadyFilter.value)
+);
 
 function resetCurrentFilters() {
   discStatusFilter.value = "all";
@@ -5948,9 +5951,10 @@ function workbenchStorageKey(kind) {
 function readWorkbenchMap(kind) {
   if (typeof localStorage === "undefined") return {};
   try {
-    return (
-      JSON.parse(localStorage.getItem(workbenchStorageKey(kind)) || "{}") || {}
-    );
+    const values = JSON.parse(localStorage.getItem(workbenchStorageKey(kind)) || "{}") || {};
+    return kind === "statuses"
+      ? Object.fromEntries(Object.entries(values).map(([id, state]) => [id, operatorAnnotationStatus(state)]))
+      : values;
   } catch (_) {
     return {};
   }
@@ -6004,7 +6008,6 @@ async function migrateLocalAnnotations(targetAccount, remoteIds) {
       localRemarks[id] == null ? "" : String(localRemarks[id]).trim();
     return state !== "growing" || !!note;
   });
-  let deferred = false;
   for (const id of candidates) {
     if (accountId.value !== targetAccount || annotationScopeSeq !== scopeSeq) return;
     const state = localStatuses[id] || "growing";
@@ -6012,13 +6015,6 @@ async function migrateLocalAnnotations(targetAccount, remoteIds) {
       localRemarks[id] == null || String(localRemarks[id]).trim() === ""
         ? null
         : String(localRemarks[id]);
-    if (!discardedEnabled && operatorAnnotationStatus(state) === "discarded") {
-      // Keep the cache for migration after the paired software supports this state.
-      deferred = true;
-      workbenchStatuses.value = { ...workbenchStatuses.value, [id]: state };
-      workbenchRemarks.value = { ...workbenchRemarks.value, [id]: note || "" };
-      continue;
-    }
     const item = await putOperatorAnnotation({
       accountId: targetAccount,
       operatorId: id,
@@ -6031,7 +6027,7 @@ async function migrateLocalAnnotations(targetAccount, remoteIds) {
     if (accountId.value !== targetAccount || annotationScopeSeq !== scopeSeq) return;
     applyAnnotationItem(item);
   }
-  if (!deferred) localStorage.setItem(annotationMigrationKey(targetAccount), "done");
+  localStorage.setItem(annotationMigrationKey(targetAccount), "done");
 }
 
 async function loadOperatorAnnotations() {
@@ -6192,7 +6188,12 @@ function flattenInventoryCurrent(data) {
 }
 
 async function readReserveStock(account) {
-  return flattenInventoryCurrent(await getInventoryCurrent({ accountId: account, entityType: "item" }));
+  const rows = await getInventoryCurrent({ accountId: account, entityType: "item" }, { fresh: true });
+  if (!Array.isArray(rows) || rows.some(row =>
+    row?.account_id !== account || row.entity_type !== "item" || !row.entries || typeof row.entries !== "object" ||
+    Array.isArray(row.entries) || Object.values(row.entries).some(entry => !Number.isSafeInteger(entry?.count) || entry.count < 0)
+  )) throw new Error("当前账号的库存响应不完整，请重新读取");
+  return flattenInventoryCurrent(rows);
 }
 
 async function loadCardGrowthGoals() {
@@ -7529,24 +7530,21 @@ function showQuickNotice(id, message, duration) {
 }
 
 async function setOperatorStatus(entry, value, { batch = false } = {}) {
-  if (!editableStatusOptions.some(option => option.value === value)) return false;
+  if (!OPERATOR_STATUS_OPTIONS.some(option => option.value === value)) return false;
   if (!entry || !entry.id || !isOperatorOwned(entry) || annotationBusyIds.value.has(entry.id))
     return false;
   const targetAccount = accountId.value;
   const scopeSeq = annotationScopeSeq;
-  const previous = operatorStatus(entry);
   try {
     const saved = await saveOperatorAnnotation(entry, {
       growth_state: operatorAnnotationApiState(value),
     });
     if (accountId.value !== targetAccount || annotationScopeSeq !== scopeSeq || saved == null)
       return false;
-    const message = value === "discarded"
-      ? "已移至已弃置，练度保留，可随时恢复"
-      : previous === "discarded" ? "已恢复为" + statusLabel(value) : "已设为" + statusLabel(value);
+    const message = "已设为" + statusLabel(value);
     if (!batch) {
       annotationNotice.value = (entry.name || entry.id) + "：" + message;
-      annotationNoticeTarget.value = value === "discarded" ? "discarded" : value;
+      annotationNoticeTarget.value = value;
     }
     showQuickNotice(entry.id, message, 1800);
     return true;
@@ -7611,8 +7609,7 @@ async function batchSetStatus(value) {
   const failedIds = entries.filter((entry, index) => !results[index]).map(entry => entry.id);
   const succeededCount = entries.length - failedIds.length;
   batchSelectionBase.value = new Set(failedIds);
-  annotationNotice.value = "成功 " + succeededCount + " 位，失败 " + failedIds.length + " 位；" +
-    (value === "discarded" ? "成功项已移至已弃置，练度保留" : "成功项已设为" + statusLabel(value));
+  annotationNotice.value = "成功 " + succeededCount + " 位，失败 " + failedIds.length + " 位；成功项已设为" + statusLabel(value);
   annotationNoticeTarget.value = succeededCount ? value : "";
   if (failedIds.length) annotationError.value = failedIds.length + " 位养成状态保存失败，请重试（冲突项已同步最新状态）";
 }
@@ -10290,7 +10287,7 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   border-radius: 6px;
 }
 .editor-panel-source select:focus-visible,
-.editor-panel-comparison summary:focus-visible {
+.editor-panel-comparison :deep(summary:focus-visible) {
   outline: 2px solid var(--theme-focus, var(--tea));
   outline-offset: 2px;
 }
@@ -10298,8 +10295,8 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.editor-panel-comparison summary { cursor: pointer; }
-.editor-panel-comparison p { margin: 0.35rem 0; }
+.editor-panel-comparison :deep(summary) { cursor: pointer; }
+.editor-panel-comparison :deep(p) { margin: 0.35rem 0; }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* Page-owned workspaces only; other segmented controls keep their own hierarchy. */
 .operator-tabs-bar { display: contents; }
@@ -13449,9 +13446,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 @media (min-width: 1200px) {
   .operator-tabs .workspace-tabs-toggle:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 }
-.ledger-status-help { color: var(--ink-60); }
-.batch-status-action.discarded { border: 1px dashed var(--tea); background: var(--cream); color: var(--theme-strong-text, var(--tea)); }
-.current-status-index > .status-discarded::before { background: var(--tea); }
 
 .ledger-disc-target-summary { display: flex; align-items: center; gap: 3px; grid-column: 1 / -1; justify-self: start; width: fit-content; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 0; padding: 2px 3px; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 5px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); font: 600 11px/1.4 var(--font-b); text-align: left; white-space: nowrap; cursor: pointer; }
 .ledger-disc-target-summary:hover { border-color: var(--line); background: var(--surface); }
@@ -13527,7 +13521,63 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 .ledger-lack-label { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; writing-mode: horizontal-tb; }
 .current-workbench-summary { border-bottom: 1px solid var(--line); }
 .panel > .catalog-tools ~ .backpack > .tool-task-prompt { border: 0; background: transparent; }
+.relationship-filters.operator-mobile-toolbar {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.relationship-filters :deep(.current-filter-head) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.relationship-filters :deep(.current-filter-search) {
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 10px;
+}
+.relationship-filters :deep(.current-filter-search:focus-within) {
+  outline: 2px solid var(--theme-focus, var(--accent));
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.relationship-filters :deep(.current-filter-search input) { font-size: 13px; }
+.relationship-filters :deep(.current-filter-result),
+.relationship-filters :deep(.pf-status-row) { display: none; }
+.relationship-sort {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-60);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.relationship-sort select {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.relationship-sort:focus-within {
+  outline: 2px solid var(--theme-focus, var(--accent));
+  outline-offset: -2px;
+}
+@media (max-width: 767px) {
+  .relationship-filters.operator-mobile-toolbar { grid-template-columns: minmax(0, 1fr) 36px auto; }
+  .relationship-filters .relationship-sort { grid-area: 1 / 3; padding: 0 8px; }
+}
 @media (min-width: 768px) {
+  .relationship-filters :deep(.current-filter-secondary) { flex-basis: auto; }
+  .relationship-filters:not(:has(.pf-tag-row, .dossier-more[aria-expanded="true"])) :deep(.current-filter-rows) { display: none; }
   .is-catalog-toolbar :deep(.current-filter-secondary) { flex-basis: auto; }
   .catalog-portrait-grid .edit-icon-btn {
     inset: 0;

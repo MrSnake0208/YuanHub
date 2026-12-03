@@ -98,7 +98,7 @@ class StarStateMongoTransactionTest {
         client.close()
     }
 
-    @Test fun `legacy PATCH preserves breakthroughs explicit null clears and JSON import uses its submitted inventory`() {
+    @Test fun `legacy PATCH and JSON import preserve known breakthroughs and explicit null clears`() {
         val known = main("same").copy(level = 20, breakthroughStage = IntNode(2))
         stateService.rebuild("owner", "a", rebuild(0, 0, "pre_ocr_rebuild", listOf(known)))
         fun patch(revision: Long, entry: StarInventoryEntryRequest) = stateService.patch(
@@ -114,9 +114,24 @@ class StarStateMongoTransactionTest {
         assertEquals(null, cleared.state.inventory.single().breakthroughStage)
         patch(cleared.state.revision, known)
         val rebuilt = stateService.rebuild("owner", "a", rebuild(1, 3, "import_data_safety", listOf(legacy)))
-        assertEquals(1, rebuilt.state.inventory.single().breakthroughStage)
+        assertEquals(2, rebuilt.state.inventory.single().breakthroughStage)
         val restored = stateService.restore("owner", "a", rebuilt.recoveryPoint!!.recoveryPointId, StarStateRestoreRequest(2, 4))
         assertEquals(2, restored.state.inventory.single().breakthroughStage)
+
+        val changed = stateService.patch(
+            "owner",
+            "a",
+            StarStatePatchRequest(
+                restored.state.generation,
+                restored.state.revision,
+                listOf(legacy.copy(level = 30), main("new"), main("unique").copy(level = 21)),
+                emptyMap(),
+                StarWorkspaceExperienceRequest(),
+                StarWorkspaceBagRequest(),
+            ),
+        )
+        val changedStages = changed.state.inventory.associate { it.instanceId to it.breakthroughStage }
+        assertEquals(mapOf("same" to null, "new" to null, "unique" to 2), changedStages)
     }
 
     @Test fun `star quality limits and explicit impossible breakthroughs fail before persisting`() {
