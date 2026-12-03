@@ -132,13 +132,18 @@
         <footer class="mobile-drawer-foot">
           <router-link
             class="mobile-account-link"
+            :class="{ active: $route.path === '/user/profile' }"
             :to="isLoggedIn ? '/user/profile' : '/login'"
           >
-            <component :is="isLoggedIn ? UserRound : LogIn" :size="20" aria-hidden="true" />
-            <span>
+            <span class="mobile-account-avatar" aria-hidden="true">
+              <template v-if="isLoggedIn">{{ [...userName][0] }}</template>
+              <UserRound v-else :size="16" />
+            </span>
+            <span class="mobile-account-copy">
               <strong>{{ isLoggedIn ? userName : "登录 / 注册" }}</strong>
               <small>{{ isLoggedIn ? "账号与连接码" : "同步并管理你的数据" }}</small>
             </span>
+            <ChevronRight :size="16" class="mobile-account-arrow" aria-hidden="true" />
           </router-link>
           <button
             v-if="isLoggedIn"
@@ -732,12 +737,18 @@ const navBackdropClose = useBackdropClose(closeMenu);
   .mobile-account-link small {
     color: var(--ink-60);
   }
+  .mobile-account-link.active {
+    background: color-mix(in srgb, var(--yellow) 55%, var(--surface));
+  }
   .mobile-drawer-logout {
     border: 0;
     border-radius: 11px;
     background: transparent;
-    color: var(--theme-danger-text, var(--rouge));
+    color: var(--ink-60);
     cursor: pointer;
+  }
+  .mobile-drawer-logout:active {
+    color: var(--theme-danger-text, var(--rouge));
   }
   .mobile-drawer-enter-active,
   .mobile-drawer-leave-active {
