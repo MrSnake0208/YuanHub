@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.report
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.controller.response.user.MaaUserInfo
@@ -15,6 +17,7 @@ import com.lhs.share.hub.repository.entity.FeedbackCategory
 import com.lhs.share.hub.repository.entity.FeedbackMessage
 import com.lhs.share.hub.repository.entity.FeedbackMessageFile
 import com.lhs.share.hub.repository.entity.FeedbackMessageImage
+import com.lhs.share.hub.repository.entity.FeedbackParking
 import com.lhs.share.hub.repository.entity.FeedbackSpace
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
@@ -654,6 +657,33 @@ class FeedbackReportServiceTest {
     }
 
     @Test
+    fun `搁置对提交人不可见且补充后回到待回复`() {
+        val parked = openTicket().copy(
+            parking = FeedbackParking(Instant.EPOCH, "BACKLOG", "operator"),
+            messages = openTicket().messages + FeedbackMessage("rpm_reply", "ADMIN", "operator", "已有回复"),
+        )
+        prepareTicket(parked, "user", canManage = false)
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            PageImpl(listOf(parked))
+        every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
+        val mapper = jacksonObjectMapper().findAndRegisterModules()
+
+        val detail = service.getById("user", "rpt_1", adminMode = false)
+        val item = service.list("user", 1, 20, null, null, null, null, true, null, null, "createdAt", "desc").reports.single()
+        assertEquals("OPEN", detail.status)
+        assertEquals("OPEN", item.status)
+        assertFalse(mapper.valueToTree<JsonNode>(detail).has("parking"))
+        assertFalse(mapper.valueToTree<JsonNode>(item).has("parking"))
+
+        val result = service.appendMessage("user", "rpt_1", FeedbackMessageAppendRequest("新的情况", actorMode = "REPORTER"))
+        assertEquals("新的情况", result.messages.last().content)
+        verify(exactly = 1) {
+            queryRepository.saveIfUnchanged(parked, match { it.parking == null && FeedbackWorkflow.needsReply(it) })
+        }
+        verify(exactly = 1) { workflowEvents.save(match { it.action == "UNPARK" && it.note == "玩家回复" }) }
+    }
+
+    @Test
     fun `双角色显式提交人追加只产生提交人副作用`() {
         val ticket = openTicket()
         prepareTicket(ticket, "user", canManage = true)
@@ -804,8 +834,11 @@ class FeedbackReportServiceTest {
 
     @Test
     fun `双角色以管理员处理自己的反馈写处理字段并收到状态通知`() {
-        val ticket = openTicket()
+        val ticket = openTicket().copy(parking = FeedbackParking(Instant.EPOCH, null, "operator"))
         prepareTicket(ticket, "user", canManage = true)
+        var persisted = ticket
+        every { ticketRepository.findById("rpt_1") } answers { Optional.of(persisted) }
+        every { queryRepository.saveIfUnchanged(ticket, any()) } answers { secondArg<FeedbackTicket>().also { persisted = it } }
 
         val response = service.updateStatus(
             "user",
@@ -815,6 +848,11 @@ class FeedbackReportServiceTest {
 
         assertEquals("DISMISSED", response.status)
         assertEquals("user", response.handler?.id)
+        val playerDetail = service.getById("user", "rpt_1", adminMode = false)
+        assertEquals("DISMISSED", playerDetail.status)
+        assertEquals("明显无效", playerDetail.messages.last().content)
+        assertEquals("ADMIN", playerDetail.messages.last().senderKind)
+        assertNull(persisted.parking)
         verify {
             queryRepository.saveIfUnchanged(
                 any(),
@@ -828,7 +866,7 @@ class FeedbackReportServiceTest {
                 userId = "user",
                 kind = "FEEDBACK_STATUS_UPDATED",
                 title = any(),
-                body = "反馈摘要：${ticket.content.take(100)}\n管理员将你的反馈状态更新为: 已忽略",
+                body = "反馈摘要：${ticket.content.take(100)}\n管理员将你的反馈状态更新为: 已关闭",
                 refType = "FEEDBACK",
                 refId = "rpt_1",
             )

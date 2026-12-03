@@ -40,6 +40,7 @@ class FeedbackTicketQueryRepository(
         knownAreas: Set<String> = FeedbackArea.all,
         spaceIds: Set<String>? = null,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
+        managementQueue: Boolean = false,
     ): Page<FeedbackTicket> {
         val filters = mutableListOf<Criteria>()
         filters += diagnosticFilter?.criteria().orEmpty()
@@ -65,6 +66,17 @@ class FeedbackTicketQueryRepository(
                 assignedTo?.let { filters += Criteria.where("operatorAssigneeUserId").`is`(it) }
                 if (needsReply) filters += needsReplyCriteria()
             }
+            "PENDING", "FOLLOWING" -> {
+                filters += Criteria.where("status").`is`("OPEN")
+                filters += Criteria.where("mergedIntoId").`is`(null)
+                if (managementQueue) filters += Criteria.where("parking").`is`(null)
+                filters += needsReplyCriteria(expected = queue == "PENDING")
+            }
+            "PARKED" -> filters += Criteria().andOperator(
+                Criteria.where("status").`is`("OPEN"),
+                Criteria.where("mergedIntoId").`is`(null),
+                Criteria.where("parking.at").ne(null),
+            )
             "CLOSED" -> filters += Criteria().andOperator(
                 Criteria.where("status").ne("OPEN"),
                 Criteria.where("mergedIntoId").`is`(null),
@@ -72,6 +84,9 @@ class FeedbackTicketQueryRepository(
             "ALL" -> if (keyword.isNullOrBlank()) filters += Criteria.where("mergedIntoId").`is`(null)
             null -> Unit
             else -> throw IllegalArgumentException("Unknown workflow queue: $queue")
+        }
+        if (queue in setOf("PENDING", "FOLLOWING", "PARKED", "CLOSED", "ALL")) {
+            assignedTo?.let { filters += Criteria.where("operatorAssigneeUserId").`is`(it) }
         }
         status?.let { filters += Criteria.where("status").`is`(it) }
         type?.let { filters += typeCriteria(it) }
@@ -106,6 +121,7 @@ class FeedbackTicketQueryRepository(
                 Criteria.where("source").ne("maayuan_diagnostic"),
                 Criteria.where("status").`in`("OPEN", null),
                 Criteria.where("mergedIntoId").`is`(null),
+                Criteria.where("parking").`is`(null),
                 Criteria.where("teamReadReporterIndex").ne(null),
             ),
         )
@@ -114,26 +130,26 @@ class FeedbackTicketQueryRepository(
     }
 
     // Same last REPORTER/ADMIN message rule as FeedbackWorkflow.needsReply.
-    private fun needsReplyCriteria(): Criteria = Criteria.where("\$expr").`is`(
-        Document(
-            "\$eq",
+    private fun needsReplyCriteria(expected: Boolean = true): Criteria {
+        val lastSpeaker = Document(
+            "\$arrayElemAt",
             listOf(
                 Document(
-                    "\$arrayElemAt",
-                    listOf(
-                        Document(
-                            "\$filter",
-                            Document("input", Document("\$ifNull", listOf("\$messages.senderKind", emptyList<String>())))
-                                .append("as", "kind")
-                                .append("cond", Document("\$in", listOf("\$\$kind", listOf("REPORTER", "ADMIN")))),
-                        ),
-                        -1,
-                    ),
+                    "\$filter",
+                    Document("input", Document("\$ifNull", listOf("\$messages.senderKind", emptyList<String>())))
+                        .append("as", "kind")
+                        .append("cond", Document("\$in", listOf("\$\$kind", listOf("REPORTER", "ADMIN")))),
                 ),
-                "REPORTER",
+                -1,
             ),
-        ),
-    )
+        )
+        return Criteria.where("\$expr").`is`(
+            Document(
+                if (expected) "\$eq" else "\$ne",
+                listOf(Document("\$ifNull", listOf(lastSpeaker, "")), "REPORTER"),
+            ),
+        )
+    }
 
     private fun diagnosticCounts(criteria: Criteria): Map<String, Map<String, Long>> {
         val fields = mapOf(
@@ -223,7 +239,7 @@ class FeedbackTicketQueryRepository(
             FeedbackTicket::class.java,
         )
 
-    /** 定向写入合并指向;源记录保留。 */
+    /** 定向写入合并指向并取消搁置；源记录保留。 */
     fun setMergedInto(ticketId: String, targetTicketId: String): FeedbackTicket? = template.findAndModify(
         Query(
             Criteria().andOperator(
@@ -233,7 +249,7 @@ class FeedbackTicketQueryRepository(
                 Criteria.where("status").`is`("OPEN"),
             ),
         ),
-        Update().set("mergedIntoId", targetTicketId),
+        Update().set("mergedIntoId", targetTicketId).unset("parking"),
         FindAndModifyOptions.options().returnNew(true),
         FeedbackTicket::class.java,
     )
@@ -273,7 +289,7 @@ class FeedbackTicketQueryRepository(
     /** 原子累加主反馈的合并数量。 */
     fun incrementMergedCount(ticketId: String): FeedbackTicket? = template.findAndModify(
         Query(Criteria.where("_id").`is`(ticketId).and("mergedIntoId").`is`(null).and("status").`is`("OPEN")),
-        Update().inc("mergedCount", 1),
+        Update().inc("mergedCount", 1).unset("parking"),
         FindAndModifyOptions.options().returnNew(true),
         FeedbackTicket::class.java,
     )
@@ -356,6 +372,7 @@ class FeedbackTicketQueryRepository(
                 Criteria.where("mergedIntoId").`is`(previous.mergedIntoId),
                 Criteria.where("workflowStage").`is`(previous.workflowStage),
                 Criteria.where("operatorAssigneeUserId").`is`(previous.operatorAssigneeUserId),
+                Criteria.where("parking.at").`is`(previous.parking?.at),
                 messageBoundary,
                 Criteria().orOperator(
                     Criteria.where("updatedAt").`is`(previous.updatedAt),
@@ -378,6 +395,9 @@ class FeedbackTicketQueryRepository(
             .set("handlerUserId", updated.handlerUserId)
             .set("handledAt", updated.handledAt)
             .set("updatedAt", updated.updatedAt)
+        if (updated.parking != previous.parking) {
+            if (updated.parking == null) update.unset("parking") else update.set("parking", updated.parking)
+        }
         if (updated.publicStatus != previous.publicStatus || updated.completedAt != previous.completedAt ||
             updated.publicUpdatedAt != previous.publicUpdatedAt
         ) {

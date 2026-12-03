@@ -11,6 +11,7 @@ import com.lhs.share.hub.repository.ChangelogEntryRepository
 import com.lhs.share.hub.repository.FeedbackSupportRepository
 import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
 import com.lhs.share.hub.repository.FeedbackTicketRepository
+import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
 import com.lhs.share.hub.repository.entity.FeedbackSupport
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.service.notification.NotificationService
@@ -34,6 +35,7 @@ class FeedbackPublicAdministrationService(
     private val changelogEntryRepository: ChangelogEntryRepository,
     private val accessService: FeedbackAccessService,
     private val notificationService: NotificationService,
+    private val workflowEvents: FeedbackWorkflowEventRepository,
 ) {
     private val random = SecureRandom()
 
@@ -109,7 +111,7 @@ class FeedbackPublicAdministrationService(
     /**
      * 合并重复反馈:把 [sourceId] 合并到 [FeedbackMergeRequest.targetFeedbackId] 的最终主反馈。
      *
-     * 只写 source.mergedIntoId,源记录继续存在;禁止自合并、循环合并与把公开反馈并入未公开反馈。
+     * 源记录继续存在；合并后来源和主反馈均取消搁置。
      */
     @Transactional(transactionManager = "hubTransactionManager")
     fun merge(adminUserId: String, sourceId: String, request: FeedbackMergeRequest): FeedbackTicket {
@@ -141,6 +143,8 @@ class FeedbackPublicAdministrationService(
             ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "来源已变化，请刷新后重试")
         queryRepository.incrementMergedCount(targetId)
             ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "目标已变化，请刷新后重试")
+        if (source.parking != null) workflowEvents.save(FeedbackWorkflow.unparkEvent(sourceId, adminUserId, "工单合并"))
+        if (target.parking != null) workflowEvents.save(FeedbackWorkflow.unparkEvent(targetId, adminUserId, "工单合并"))
         autoSupport(target, source.reporterUserId)
         notificationService.clearFeedbackTasks(sourceId)
         return updated
