@@ -65,19 +65,21 @@ class RedeemCodeService(
     }
 
     fun setRedeemed(userId: String, accountId: String, codeId: String, redeemed: Boolean): RedeemCodeState = try {
-        checkNotNull(transaction.execute {
-            val owner = accounts.requireAccount(userId, accountId)
-            if (!accountRepository.fenceRecruitmentWrite(owner.userId, owner.accountId, owner.game)) throw conflict()
-            if (redeemed) {
-                val now = clock.instant()
-                val item = repository.find(codeId)?.takeIf { it.game == owner.game && status(it, now) == "available" }
-                    ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "redeem_code_unavailable", "该兑换码当前不可用")
-                repository.mark(RedeemCodeRecord("rcr_${UUID.randomUUID()}", owner.userId, owner.accountId, owner.game, item.id, now))
-            } else {
-                repository.unmark(owner.userId, owner.accountId, owner.game, codeId)
-            }
-            RedeemCodeState(codeId, redeemed)
-        })
+        checkNotNull(
+            transaction.execute {
+                val owner = accounts.requireAccount(userId, accountId)
+                if (!accountRepository.fenceRecruitmentWrite(owner.userId, owner.accountId, owner.game)) throw conflict()
+                if (redeemed) {
+                    val now = clock.instant()
+                    val item = repository.find(codeId)?.takeIf { it.game == owner.game && status(it, now) == "available" }
+                        ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "redeem_code_unavailable", "该兑换码当前不可用")
+                    repository.mark(RedeemCodeRecord("rcr_${UUID.randomUUID()}", owner.userId, owner.accountId, owner.game, item.id, now))
+                } else {
+                    repository.unmark(owner.userId, owner.accountId, owner.game, codeId)
+                }
+                RedeemCodeState(codeId, redeemed)
+            },
+        )
     } catch (e: RuntimeException) {
         if (e is DuplicateKeyException || RecruitmentService.isWriteConflict(e)) throw conflict()
         throw e

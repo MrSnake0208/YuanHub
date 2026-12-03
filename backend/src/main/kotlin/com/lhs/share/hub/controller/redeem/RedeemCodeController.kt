@@ -25,9 +25,8 @@ class RedeemCodeController(private val service: RedeemCodeService, private val h
         @RequestParam game: String,
         @RequestParam(name = "account_id", required = false) accountId: String?,
         @RequestParam(name = "event_id", required = false) eventId: String?,
-    ) =
-        ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(success(RedeemCodeList(service.list(game, helper.obtainUserId(), accountId, eventId))))
+    ) = ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(success(RedeemCodeList(service.list(game, helper.obtainUserId(), accountId, eventId))))
 
     @RequireJwt
     @PutMapping("/{id}/redemption")

@@ -41,7 +41,7 @@ internal object HelpMarkdown {
             generateSequence(node.lastChild) { it.previous }.forEach(remaining::addLast)
         }
         if (issues.isNotEmpty()) {
-            val summary = issues.entries.take(12).joinToString("、") { (line, kinds) -> "第 ${line} 行（${kinds.joinToString("、")}）" }
+            val summary = issues.entries.take(12).joinToString("、") { (line, kinds) -> "第 $line 行（${kinds.joinToString("、")}）" }
             throw HelpArticleApiException(
                 HttpStatus.UNPROCESSABLE_ENTITY,
                 "help_markdown_unsupported",

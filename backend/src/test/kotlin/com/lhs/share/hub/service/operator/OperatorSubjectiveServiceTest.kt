@@ -286,7 +286,9 @@ class OperatorSubjectiveServiceTest {
             "u1",
             "a1",
             "op1",
-            mapper.readTree("""{"growth_state":"discarded","expected_revision":$revision}""") as com.fasterxml.jackson.databind.node.ObjectNode,
+            mapper.readTree(
+                """{"growth_state":"discarded","expected_revision":$revision}""",
+            ) as com.fasterxml.jackson.databind.node.ObjectNode,
         )
         assertEquals("skip", ignored.growthState)
         assertEquals(revision, ignored.revision)

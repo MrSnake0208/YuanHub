@@ -176,7 +176,13 @@ class OperatorPanelService(
                 PanelStone(stone.sourceId, star.level, star.breakthroughStage)
             }
             val cultivation = PanelCultivation(
-                level!!, breakthrough, potential!!, stage!!, huaji.awakened, oddityHp.toInt(), oddityAttack!!.toInt(),
+                level!!,
+                breakthrough,
+                potential!!,
+                stage!!,
+                huaji.awakened,
+                oddityHp.toInt(),
+                oddityAttack!!.toInt(),
             )
             val values = if (dungeonBase) {
                 OperatorPanelCalculator.calculateDungeonBase(bundle, id, cultivation, stones)

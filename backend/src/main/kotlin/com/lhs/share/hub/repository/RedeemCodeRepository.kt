@@ -67,7 +67,10 @@ class RedeemCodeRepository(@param:Qualifier("hubMongoTemplate") private val temp
     }
 
     fun unmark(userId: String, accountId: String, game: String, codeId: String) {
-        template.remove(Query.query(owner(userId, accountId).and("game").`is`(game).and("codeId").`is`(codeId)), RedeemCodeRecord::class.java)
+        template.remove(
+            Query.query(owner(userId, accountId).and("game").`is`(game).and("codeId").`is`(codeId)),
+            RedeemCodeRecord::class.java,
+        )
     }
 
     fun deleteAccount(userId: String, accountId: String) {

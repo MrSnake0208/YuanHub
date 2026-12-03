@@ -58,13 +58,21 @@ class OperatorTrainingRunMongoTest {
         OperatorReserveWorkspaceRepository::class.java,
         RepositoryFragments.just(OperatorReserveWorkspaceRepositoryImpl(mongo)),
     )
-    private val accounts = factory.getRepository(SubAccountRepository::class.java, RepositoryFragments.just(SubAccountRepositoryImpl(mongo)))
+    private val accounts = factory.getRepository(
+        SubAccountRepository::class.java,
+        RepositoryFragments.just(SubAccountRepositoryImpl(mongo)),
+    )
     private val receipts = factory.getRepository(TrainingRunReceiptRepository::class.java)
     private val tokens = factory.getRepository(OpenApiTokenRepository::class.java)
     private val transactions = TransactionTemplate(MongoTransactionManager(mongo.mongoDatabaseFactory))
     private val mapper = jacksonObjectMapper()
     private val service = OperatorTrainingRunService(
-        OperatorReserveWorkspaceFixtures.accounts(accounts, workspaces, transactions), workspaces, receipts, mapper, mongo, transactions,
+        OperatorReserveWorkspaceFixtures.accounts(accounts, workspaces, transactions),
+        workspaces,
+        receipts,
+        mapper,
+        mongo,
+        transactions,
     )
     private val authorization = mockk<AdminAuthorizationService> {
         every { hasPermission(any(), AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns true
@@ -89,10 +97,28 @@ class OperatorTrainingRunMongoTest {
         mongo.createCollection(TrainingRunReceipt::class.java)
         for (account in listOf("a", "b")) {
             accounts.insert(SubAccount(userId = "owner", accountId = account, name = account, game = "如鸢"))
-            workspaces.insert(OperatorReserveWorkspace("owner:$account", "owner", account, "如鸢", """{"plans":[{"id":"p","name":"目标"}]}""", 1, Instant.now()))
+            workspaces.insert(
+                OperatorReserveWorkspace(
+                    "owner:$account",
+                    "owner",
+                    account,
+                    "如鸢",
+                    """{"plans":[{"id":"p","name":"目标"}]}""",
+                    1,
+                    Instant.now(),
+                ),
+            )
         }
         for ((secret, account, scope) in listOf(Triple("own", "a", 20006), Triple("other", "b", 20006), Triple("missing", "a", 20005))) {
-            tokens.insert(OpenApiToken(userId = "owner", accountId = account, token = OpenApiTokenCipher.digest(secret), scope = listOf(scope), remark = null))
+            tokens.insert(
+                OpenApiToken(
+                    userId = "owner",
+                    accountId = account,
+                    token = OpenApiTokenCipher.digest(secret),
+                    scope = listOf(scope),
+                    remark = null,
+                ),
+            )
         }
     }
 
@@ -102,7 +128,12 @@ class OperatorTrainingRunMongoTest {
         client.close()
     }
 
-    private fun call(request: MockHttpServletRequestBuilder, body: String? = null, token: String? = null, expected: Int = 200): com.fasterxml.jackson.databind.JsonNode {
+    private fun call(
+        request: MockHttpServletRequestBuilder,
+        body: String? = null,
+        token: String? = null,
+        expected: Int = 200,
+    ): com.fasterxml.jackson.databind.JsonNode {
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body)
         if (token != null) request.header("Authorization", "Bearer $token")
         val response = mvc.perform(request).andReturn().response
@@ -135,18 +166,27 @@ class OperatorTrainingRunMongoTest {
         call(get(api), token = "own", expected = 403)
         call(post("$api/batches"), claim, "own", 403)
         call(put("$api/batches/$execution/result"), result, "own", 403)
-        assertEquals(403, assertThrows(ApiResultException::class.java) {
-            tokenService.generate("owner", "a", listOf(training.key), null)
-        }.statusCode)
-        assertEquals(403, assertThrows(ApiResultException::class.java) {
-            tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key))
-        }.statusCode)
+        assertEquals(
+            403,
+            assertThrows(ApiResultException::class.java) {
+                tokenService.generate("owner", "a", listOf(training.key), null)
+            }.statusCode,
+        )
+        assertEquals(
+            403,
+            assertThrows(ApiResultException::class.java) {
+                tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key))
+            }.statusCode,
+        )
         assertEquals(listOf(training.key, daily.key), tokenService.updateScopes("owner", previewId, listOf(training.key, daily.key)).scopes)
         assertEquals("a", tokenService.validateAuthorization("Bearer own", daily).accountId)
         call(get(api), token = "own", expected = 403)
 
         every { authorization.hasPermission("owner", AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns true
-        assertEquals(listOf(daily.key, training.key), tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key)).scopes)
+        assertEquals(
+            listOf(daily.key, training.key),
+            tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key)).scopes,
+        )
         assertEquals(run, call(get(api), token = "missing").path("run").path("run_id").asText())
         call(post("$api/batches"), claim, "own")
         call(put("$api/batches/$execution/result"), result, "own")
@@ -179,16 +219,20 @@ class OperatorTrainingRunMongoTest {
         val barrier = CyclicBarrier(2)
         val pool = Executors.newFixedThreadPool(2)
         val results = try {
-            pool.invokeAll((1..2).map {
-                Callable {
-                    val id = UUID.randomUUID().toString()
-                    barrier.await()
-                    val response = mvc.perform(
-                        post("$api/batches").header("Authorization", "Bearer own").contentType(MediaType.APPLICATION_JSON).content(claim(run, id)),
-                    ).andReturn().response
-                    Triple(id, response.status, mapper.readTree(response.contentAsByteArray))
-                }
-            }).map { it.get() }
+            pool.invokeAll(
+                (1..2).map {
+                    Callable {
+                        val id = UUID.randomUUID().toString()
+                        barrier.await()
+                        val response = mvc.perform(
+                            post(
+                                "$api/batches",
+                            ).header("Authorization", "Bearer own").contentType(MediaType.APPLICATION_JSON).content(claim(run, id)),
+                        ).andReturn().response
+                        Triple(id, response.status, mapper.readTree(response.contentAsByteArray))
+                    }
+                },
+            ).map { it.get() }
         } finally {
             pool.shutdownNow()
         }

@@ -59,7 +59,10 @@ class OperatorTrainingRunService(
                 ?: reserveChanged()
             if (workspace.trainingRun?.openBatch != null) batchInProgress()
             val now = now()
-            save(workspace, OperatorTrainingRun(UUID.randomUUID().toString(), "active", planId, plan.path("name").textValue(), now, now, entries))
+            save(
+                workspace,
+                OperatorTrainingRun(UUID.randomUUID().toString(), "active", planId, plan.path("name").textValue(), now, now, entries),
+            )
         }
     }
 
@@ -90,7 +93,9 @@ class OperatorTrainingRunService(
             if (open != null) {
                 if (open.executionId == execution && open.instanceId == instance && open.groupId == group &&
                     open.stageLevel == level && open.runs == runs
-                ) return@write open
+                ) {
+                    return@write open
+                }
                 batchInProgress()
             }
             if (receipts.existsById(execution)) runChanged()
@@ -122,7 +127,14 @@ class OperatorTrainingRunService(
         return finish(user, account, uuid(execution), if (actual == 0) "not_started" else "completed", actual, manual = true)
     }
 
-    private fun finish(user: String, account: String, execution: String, status: String, actual: Int, manual: Boolean): OperatorTrainingRun = write {
+    private fun finish(
+        user: String,
+        account: String,
+        execution: String,
+        status: String,
+        actual: Int,
+        manual: Boolean,
+    ): OperatorTrainingRun = write {
         val workspace = workspaces.findByUserIdAndAccountId(user, account) ?: runChanged()
         val run = workspace.trainingRun ?: runChanged()
         val receipt = receipts.findByIdAndUserIdAndAccountId(execution, user, account) ?: runChanged()
@@ -141,7 +153,8 @@ class OperatorTrainingRunService(
             if (it.groupId == batch.groupId && it.stageLevel == batch.stageLevel) it.copy(completedRuns = it.completedRuns + actual) else it
         }
         val done = entries.all { it.plannedRuns == it.completedRuns }
-        val updated = save(workspace, run.copy(status = if (done) "completed" else "active", entries = entries, updatedAt = now(), openBatch = null))
+        val updated =
+            save(workspace, run.copy(status = if (done) "completed" else "active", entries = entries, updatedAt = now(), openBatch = null))
         receipts.save(receipt.copy(result = status, actualRuns = actual))
         updated
     }
@@ -195,7 +208,8 @@ class OperatorTrainingRunService(
 
     private fun now() = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 
-    private fun invalid(message: String): Nothing = throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", message)
+    private fun invalid(message: String): Nothing =
+        throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", message)
 
     private fun runChanged(): Nothing = throw OperatorApiException(HttpStatus.CONFLICT, "run_changed", "刷取计划或批次已变化，请重新读取")
 

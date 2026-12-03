@@ -68,7 +68,9 @@ internal object CalendarRewardText {
 
     fun reuseIds(previous: List<CalendarRewardGroup>, draft: List<CalendarRewardGroup>): List<CalendarRewardGroup> {
         val old = previous.flatMap { group -> group.items.map { item -> group.title to item } }
-        val exact = old.groupBy { (title, item) -> title to item.identity() }.mapValues { ArrayDeque(it.value.map { pair -> pair.second.id }) }
+        val exact = old.groupBy { (title, item) ->
+            title to item.identity()
+        }.mapValues { ArrayDeque(it.value.map { pair -> pair.second.id }) }
         val used = mutableSetOf<String>()
         val matched = draft.map { group ->
             group.copy(

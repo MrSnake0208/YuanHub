@@ -25,9 +25,10 @@ class OpenApiTrainingRunController(private val tokens: OpenApiTokenService, priv
     }
 
     @PostMapping("/batches")
-    fun claim(@RequestHeader("Authorization", required = false) authorization: String?, @RequestBody body: JsonNode) = principal(authorization).let {
-        success(service.claim(it.userId, it.accountId, body))
-    }
+    fun claim(@RequestHeader("Authorization", required = false) authorization: String?, @RequestBody body: JsonNode) =
+        principal(authorization).let {
+            success(service.claim(it.userId, it.accountId, body))
+        }
 
     @PutMapping("/batches/{execution_id}/result")
     fun result(
@@ -38,5 +39,6 @@ class OpenApiTrainingRunController(private val tokens: OpenApiTokenService, priv
         success(mapOf("run" to service.result(it.userId, it.accountId, execution, body)))
     }
 
-    private fun principal(authorization: String?) = tokens.validateAuthorization(authorization, OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE)
+    private fun principal(authorization: String?) =
+        tokens.validateAuthorization(authorization, OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE)
 }

@@ -8,7 +8,6 @@ import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.controller.media.response.MediaUploadResponse
 import com.lhs.share.hub.repository.entity.AdminAuditAction
 import com.lhs.share.hub.repository.entity.AdminAuditLog
-import com.lhs.share.hub.repository.entity.AdminAuditSnapshot
 import com.lhs.share.hub.service.admin.AdminAuditService
 import com.lhs.share.hub.service.help.HelpArticleService
 import com.lhs.share.hub.service.media.MediaStorageService
@@ -38,18 +37,20 @@ class HelpImageController(
     ): ApiResult<MediaUploadResponse> {
         val actor = helper.requireUserId()
         val snapshot = articles.imageAuditContext(actor, articleId)
-        val response = checkNotNull(transaction.execute {
-            val asset = media.upload(actor, file, publicImageOnly = true)
-            audit.record(
-                AdminAuditLog(
-                    actorUserId = actor,
-                    action = AdminAuditAction.HELP_IMAGE_UPLOADED,
-                    targetResource = asset.id,
-                    after = snapshot.copy(helpMediaId = asset.id),
-                ),
-            )
-            MediaUploadResponse.of(asset, properties.info.publicBaseUrl)
-        })
+        val response = checkNotNull(
+            transaction.execute {
+                val asset = media.upload(actor, file, publicImageOnly = true)
+                audit.record(
+                    AdminAuditLog(
+                        actorUserId = actor,
+                        action = AdminAuditAction.HELP_IMAGE_UPLOADED,
+                        targetResource = asset.id,
+                        after = snapshot.copy(helpMediaId = asset.id),
+                    ),
+                )
+                MediaUploadResponse.of(asset, properties.info.publicBaseUrl)
+            },
+        )
         return success(response)
     }
 }
