@@ -1,5 +1,11 @@
 .ticket-workspace.fw-split { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 14px; margin: 0; padding: 0; }
 .fw-list, .fw-detail { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.fw-detail {
+  --fw-thread-inset: 22px;
+  --fw-thread-inset-start: var(--fw-thread-inset);
+  --fw-thread-inset-end: var(--fw-thread-inset);
+  container-type: inline-size;
+}
 .fw-rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 0; }
 .fw-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; width: 100%; min-height: 62px; padding: 10px 14px 10px 16px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; cursor: pointer; font-family: var(--font-b); }
 .fw-row:hover { background: var(--theme-wash, var(--cream)); }
@@ -10,11 +16,10 @@
 .fw-row-unread { display: inline-block; width: 7px; height: 7px; margin: 0 5px 2px 0; border-radius: 50%; background: var(--theme-accent-text, var(--accent)); }
 .fw-row time { color: var(--ink-35); font: 12px var(--font-d); white-space: nowrap; }
 .fw-row-meta { grid-column: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--ink-60); font-size: 12px; white-space: nowrap; }
-.fw-row-meta > :is(.fw-row-name, .fw-tag, .fw-row-owner) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fw-row-meta > :is(.fw-row-name, .fw-tag) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fw-row-name { max-width: 34%; }
 .fw-tag { max-width: 45%; padding: 1px 6px; border-radius: 5px; background: var(--theme-info-wash, color-mix(in srgb, var(--brand-blue) 10%, transparent)); color: var(--theme-info-text, var(--slate-deep)); font-size: 11.5px; }
 .fw-row-icon { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--ink-35); font-family: var(--font-d); }
-.fw-row-owner { color: var(--ink-35); }
 .fw-row-state { justify-self: end; color: var(--theme-accent-text, var(--accent-strong)); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .fw-row-state.is-parked { color: var(--ink-35); font-weight: 500; }
 .fw-pager { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 6px 8px 6px 16px; border-top: 1px solid var(--line); color: var(--ink-60); font: 12px var(--font-d); }
@@ -33,21 +38,25 @@
 .fw-detail-skel i:nth-of-type(2) { width: 40%; height: 12px; }
 .fw-detail-skel i:nth-of-type(3) { width: 75%; height: 90px; }
 .fw-detail-empty { margin: auto; color: var(--ink-60); }
-.fw-d-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 22px 28px; }
+.fw-d-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-block: 20px 28px; padding-inline-start: var(--fw-thread-inset-start); }
 .fw-list-notice { position: absolute; z-index: var(--z-content-raised); inset-inline: 10px; bottom: 58px; }
 .fw-detail-notice { flex: none; padding: 6px 10px; }
 .fw-detail-notice:empty { display: none; }
 
 @media (max-width: 1199px) {
   .ticket-workspace.fw-split { grid-template-columns: 320px minmax(0, 1fr); }
-  .fw-d-body { padding: 16px; }
+  .fw-detail { --fw-thread-inset: 16px; }
+  .fw-d-body { padding-block: 16px; }
 }
 
 @media (max-width: 767px) {
   .ticket-workspace.fw-split { grid-template-columns: minmax(0, 1fr); }
   .fw-detail-placeholder { display: none; }
-  .fw-detail { position: fixed; z-index: var(--z-overlay-panel); inset: 0; border: 0; border-radius: 0; }
+  .fw-detail {
+    --fw-thread-inset-start: max(12px, env(safe-area-inset-left));
+    --fw-thread-inset-end: max(12px, env(safe-area-inset-right));
+    position: fixed; z-index: var(--z-overlay-panel); inset: 0; border: 0; border-radius: 0;
+  }
   .fw-detail.is-short-viewport { overflow-y: auto; overscroll-behavior: contain; }
   .fw-detail.is-short-viewport .fw-d-body { flex: 1 0 auto; overflow: visible; }
-  .fw-d-body { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
 }

@@ -1,26 +1,50 @@
-.is-workbench-thread { display: grid; gap: 18px; max-width: 760px; }
+.is-workbench-thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  /* 滚动条占宽时优先使用右侧留白，不让气泡偏离标题操作区。 */
+  width: min(100%, calc(100cqi - var(--fw-thread-inset-start) - var(--fw-thread-inset-end)));
+}
 .is-workbench-thread .detail-section { padding: 0; border: 0; }
+.is-workbench-thread .conversation-section { grid-template-columns: minmax(0, 1fr); }
 .is-workbench-thread details.detail-section { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
 .is-workbench-thread details summary { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
 .is-workbench-thread details summary::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-inline-end: 1px solid currentColor; border-block-end: 1px solid currentColor; transform: rotate(45deg); }
 .is-workbench-thread details[open] summary::after { transform: rotate(225deg); }
 .is-workbench-thread .detail-diagnostic { margin-top: 6px; color: var(--ink-60); }
-.is-workbench-thread .detail-message { width: 100%; min-width: 0; justify-self: start; }
-.is-workbench-thread .detail-message header { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 12.5px; }
+.is-workbench-thread .detail-message { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: start; justify-items: start; width: fit-content; min-width: 0; max-width: min(72%, 640px); }
+.is-workbench-thread .detail-message.is-mine { justify-self: end; justify-items: end; }
+.is-workbench-thread .detail-message header { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 12.5px; overflow-wrap: anywhere; }
+.is-workbench-thread .detail-message.is-mine header { justify-content: flex-end; text-align: end; }
 .is-workbench-thread .detail-message header strong { font-size: inherit; color: var(--ink); }
 .is-workbench-thread .detail-message header span,
 .is-workbench-thread .detail-message header time { font-size: 12px; color: var(--ink-35); }
-.is-workbench-thread .detail-message > p { width: auto; margin: 0; padding: 0; border: 0; background: transparent; font-size: 14.5px; line-height: 1.8; overflow-wrap: anywhere; }
-.is-workbench-thread .detail-message.is-reporter { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--cream); }
-.is-workbench-thread .detail-message.is-admin { padding: 2px 0 2px 16px; border-left: 2px solid var(--tea); }
-.is-workbench-thread .detail-message.is-admin > p { color: var(--ink-60); font-size: 14px; }
+.is-workbench-thread .is-teammate .fw-message-role { color: var(--theme-info-text, var(--slate-deep)); }
+.is-workbench-thread .fw-message-bubble { min-width: 0; max-width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 4px 12px 12px 12px; background: var(--cream); overflow-wrap: anywhere; }
+.is-workbench-thread .is-mine .fw-message-bubble {
+  border-color: var(--theme-line, color-mix(in srgb, var(--surface) 30%, var(--yellow-deep) 70%));
+  border-radius: 12px 4px 12px 12px;
+  background: var(--theme-accent-bg, color-mix(in srgb, var(--surface) 60%, var(--yellow) 40%));
+}
+.is-workbench-thread .is-teammate .fw-message-bubble {
+  border-color: var(--theme-info-line, color-mix(in srgb, var(--surface) 55%, var(--slate) 45%));
+  background: var(--theme-info-wash, color-mix(in srgb, var(--surface) 88%, var(--slate) 12%));
+}
+.is-workbench-thread .fw-message-bubble > p { color: var(--ink); font-size: 14.5px; line-height: 1.8; }
 .fw-new-divider { display: flex; align-items: center; gap: 10px; color: var(--theme-accent-text, var(--accent-strong)); font-size: 12px; font-weight: 700; }
 .fw-new-divider::before, .fw-new-divider::after { content: ''; flex: 1; border-top: 1px solid currentColor; opacity: .35; }
-.is-workbench-thread .detail-media-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.is-workbench-thread .detail-media-grid > button { width: min(220px, 100%); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-60); cursor: zoom-in; }
+.is-workbench-thread .detail-media-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.is-workbench-thread .detail-file-list { grid-template-columns: minmax(0, 1fr); }
+.is-workbench-thread .fw-message-bubble > :first-child { margin-top: 0; }
+.is-workbench-thread .is-mine .detail-media-grid { justify-content: flex-end; }
+.is-workbench-thread .detail-media-grid > button { width: 220px; max-width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-60); cursor: zoom-in; }
 .is-workbench-thread .detail-media-grid > button:hover:not(:disabled) { border-color: var(--accent); }
 .is-workbench-thread .detail-media-grid > button:disabled { min-height: var(--control-h); cursor: default; }
 .is-workbench-thread .detail-media-grid > button img { height: auto; }
+@media (max-width: 1199px) {
+  .is-workbench-thread .detail-message { max-width: min(80%, 600px); }
+}
 @media (max-width: 767px) {
-  .is-workbench-thread .detail-media-grid > button { width: min(220px, calc((100% - 10px) / 2)); }
+  .is-workbench-thread .detail-message { max-width: 88%; }
+  .is-workbench-thread .detail-media-grid > button:not(:only-child) { max-width: calc((100% - 10px) / 2); }
 }
