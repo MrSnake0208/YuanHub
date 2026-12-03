@@ -40,7 +40,9 @@ class FeedbackSpaceIsolationTest {
     private val queries = mockk<FeedbackTicketQueryRepository>(relaxed = true)
     private val access =
         FeedbackAccessService(
-            grants, users, authorization,
+            grants,
+            users,
+            authorization,
             mockk(
                 relaxed = true,
             ),

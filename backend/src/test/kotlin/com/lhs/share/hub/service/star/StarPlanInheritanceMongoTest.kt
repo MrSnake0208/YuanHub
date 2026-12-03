@@ -432,12 +432,19 @@ class StarPlanInheritanceMongoTest {
         val current = stateService.current("owner", "a")
         val id = current.inventory.single().instanceId
         val request = StarPlanInheritanceRequest(
-            UUID.randomUUID().toString(), source.sourceRecoveryPointId, current.generation, current.revision, mapOf(id to target),
+            UUID.randomUUID().toString(),
+            source.sourceRecoveryPointId,
+            current.generation,
+            current.revision,
+            mapOf(id to target),
         )
         val confirmed = service().resolveInheritance("owner", "a", "confirm", request)
         assertEquals(mapOf(id to 30), stateService.current("owner", "a").planTargets)
         val restored = stateService.restore(
-            "owner", "a", source.sourceRecoveryPointId, StarStateRestoreRequest(current.generation, confirmed.revision),
+            "owner",
+            "a",
+            source.sourceRecoveryPointId,
+            StarStateRestoreRequest(current.generation, confirmed.revision),
         )
         assertEquals(mapOf("old" to 30), restored.state.planTargets)
     }

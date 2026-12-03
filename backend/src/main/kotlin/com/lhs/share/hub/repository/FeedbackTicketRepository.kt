@@ -14,6 +14,7 @@ import org.springframework.data.mongodb.repository.Query
  */
 interface FeedbackTicketRepository : MongoRepository<FeedbackTicket, String> {
     fun findByMergedIntoId(mergedIntoId: String): List<FeedbackTicket>
+
     /**
      * 按提交人查询(按创建时间倒序)
      */

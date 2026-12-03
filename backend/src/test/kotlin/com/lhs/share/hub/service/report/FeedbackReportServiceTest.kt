@@ -920,14 +920,19 @@ class FeedbackReportServiceTest {
         verify(exactly = 0) { queryRepository.saveIfUnchanged(any(), any()) }
 
         val closed = service.updateStatus(
-            "admin", "rpt_1", FeedbackStatusUpdateRequest("DISMISSED", actorMode = "ADMIN", reason = "不支持此模式"),
+            "admin",
+            "rpt_1",
+            FeedbackStatusUpdateRequest("DISMISSED", actorMode = "ADMIN", reason = "不支持此模式"),
         )
         assertEquals("DISMISSED", closed.status)
         assertEquals("不支持此模式", closed.messages.last().content)
         verify(exactly = 1) {
-            queryRepository.saveIfUnchanged(ticket, match {
-                it.workflowStage == ticket.workflowStage && it.operatorAssigneeUserId == ticket.operatorAssigneeUserId
-            })
+            queryRepository.saveIfUnchanged(
+                ticket,
+                match {
+                    it.workflowStage == ticket.workflowStage && it.operatorAssigneeUserId == ticket.operatorAssigneeUserId
+                },
+            )
         }
     }
 

@@ -65,8 +65,12 @@ class FeedbackWorkflowService(
         notifications.clearFeedbackTasks(id)
         access.ticketOperatorUserIds(updated).forEach {
             notifications.create(
-                it, "FEEDBACK_ASSIGNED", "反馈板块已调整",
-                "反馈摘要：${updated.content.take(100)}\n调整说明：${reason.take(100)}", "FEEDBACK", id,
+                it,
+                "FEEDBACK_ASSIGNED",
+                "反馈板块已调整",
+                "反馈摘要：${updated.content.take(100)}\n调整说明：${reason.take(100)}",
+                "FEEDBACK",
+                id,
             )
         }
         return updated

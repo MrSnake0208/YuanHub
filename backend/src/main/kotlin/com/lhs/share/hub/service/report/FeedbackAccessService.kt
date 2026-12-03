@@ -88,8 +88,8 @@ class FeedbackAccessService(
 
     fun operatorAreas(userId: String): Set<String> = authorizationService.operatorAreasFor(userId)
 
-    fun canViewTicket(userId: String, ticket: FeedbackTicket): Boolean =
-        matchesSpace(ticket) && (
+    fun canViewTicket(userId: String, ticket: FeedbackTicket): Boolean = matchesSpace(ticket) &&
+        (
             authorizationService.hasRole(userId, AdminRole.SUPER_ADMIN) ||
                 FeedbackWorkflow.area(ticket) in operatorAreas(userId)
             )

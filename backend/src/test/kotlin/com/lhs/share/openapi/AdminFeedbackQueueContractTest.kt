@@ -92,7 +92,22 @@ class AdminFeedbackQueueContractTest {
             .andExpect(jsonPath("$.data.reports[0].operator_assignee_name").doesNotHaveJsonPath())
 
         verify {
-            reports.list("operator", 1, 20, null, null, null, null, false, null, null, "updatedAt", "desc", "PENDING", managementQueue = true)
+            reports.list(
+                "operator",
+                1,
+                20,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                "updatedAt",
+                "desc",
+                "PENDING",
+                managementQueue = true,
+            )
         }
         verify(exactly = 0) { users.findByUsersId(any()) }
     }
@@ -111,7 +126,22 @@ class AdminFeedbackQueueContractTest {
         every { helper.requireUserId() } returns "operator"
         val parked = listItem().copy(parking = FeedbackParkingResponse(Instant.EPOCH, "UPSTREAM", "operator", "运营"))
         every {
-            reports.list("operator", 1, 20, null, null, null, null, false, null, null, "updatedAt", "desc", "PARKED", managementQueue = true)
+            reports.list(
+                "operator",
+                1,
+                20,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                "updatedAt",
+                "desc",
+                "PARKED",
+                managementQueue = true,
+            )
         } returns FeedbackReportListResponse(listOf(parked), 1, 1, 20, false, "updatedAt", "desc")
 
         mvc.perform(get("/v1/admin/feedback/queue").param("queue", "PARKED"))

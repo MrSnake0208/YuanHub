@@ -114,14 +114,21 @@ class FeedbackWorkflowServiceTest {
         val repository = FeedbackTicketQueryRepository(template)
         val queues = listOf("PENDING", "FOLLOWING", "PARKED", "CLOSED", "ALL", "PENDING")
         queues.forEachIndexed { index, queue ->
-            repository.search(null, null, null, null, null, null, PageRequest.of(0, 20), queue = queue, managementQueue = index < queues.lastIndex)
+            repository.search(
+                null, null, null, null, null, null, PageRequest.of(0, 20), queue = queue,
+                managementQueue =
+                index < queues.lastIndex,
+            )
         }
 
         assertEquals(counts.map { it.queryObject }, lists.map { it.queryObject })
         val filters = counts.map { (it.queryObject["\$and"] as List<*>).filterIsInstance<Document>() }
         filters.take(2).forEach { assertTrue(Document("parking", null) in it) }
         assertTrue(
-            Document("\$and", listOf(Document("status", "OPEN"), Document("mergedIntoId", null), Document("parking.at", Document("\$ne", null)))) in
+            Document(
+                "\$and",
+                listOf(Document("status", "OPEN"), Document("mergedIntoId", null), Document("parking.at", Document("\$ne", null))),
+            ) in
                 filters[2],
         )
         counts.drop(3).forEach { assertFalse(it.queryObject.toJson().contains("parking")) }
@@ -223,9 +230,12 @@ class FeedbackWorkflowServiceTest {
         every { access.operatorAreas("alice") } returns setOf(FeedbackArea.OPERATOR)
 
         listOf("outsider", "alice").forEach { actor ->
-            assertEquals(403, assertThrows(ApiResultException::class.java) {
-                service.changeArea(actor, "rpt_1", FeedbackArea.STAR, "调整板块")
-            }.statusCode)
+            assertEquals(
+                403,
+                assertThrows(ApiResultException::class.java) {
+                    service.changeArea(actor, "rpt_1", FeedbackArea.STAR, "调整板块")
+                }.statusCode,
+            )
         }
         verify(exactly = 0) { query.saveIfUnchanged(any(), any()) }
     }
