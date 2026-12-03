@@ -6,6 +6,7 @@ import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.repository.BattleDraftKind
 import com.lhs.share.hub.service.battle.BattleDraftService
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.CacheControl
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ConditionalOnProperty(name = ["share.battle-panel.enabled"], havingValue = "true")
 @RequireJwt
 @RequestMapping("/v1/operator/panel/battle/drafts", produces = [MediaType.APPLICATION_JSON_VALUE])
 class BattlePanelDraftController(private val service: BattleDraftService, private val helper: AuthenticationHelper) {

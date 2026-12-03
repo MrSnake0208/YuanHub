@@ -325,6 +325,9 @@ const showManagement = computed(() =>
 );
 const showCalendar = computed(() => isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR));
 const showBattleImages = computed(() => isFeatureAccessible(FEATURE_KEYS.BATTLE_IMAGES, auth));
+const showBattlePanel = computed(() =>
+  isFeatureEnabled(FEATURE_KEYS.BATTLE_PANEL) && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE),
+);
 const showRecruitment = computed(() => isFeatureEnabled(FEATURE_KEYS.RECRUITMENT_ARCHIVE));
 const showAchievement = computed(() => isLoggedIn.value && isFeatureEnabled(FEATURE_KEYS.ACHIEVEMENT_ARCHIVE));
 const showBonds = computed(() => isLoggedIn.value && beta.canUseBetaFeatures && isFeatureEnabled(FEATURE_KEYS.BOND_ARCHIVE));
@@ -362,7 +365,7 @@ const navGroups = computed(() => {
       { id: 'cart', to: '/cart', label: '广陵账房', icon: ShoppingCart },
       { id: 'stronghold', to: '/stronghold', label: '据点速查', icon: Map },
       { id: 'taishan', to: '/taishan', label: '泰山府镇守', icon: Castle },
-      { id: 'battle_panel', to: '/tools/battle-panel', label: '入战面板计算器', icon: Calculator, available: hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE) },
+      { id: 'battle_panel', to: '/tools/battle-panel', label: '入战面板计算器', icon: Calculator, available: showBattlePanel.value },
       { id: 'battle_images', to: '/tools/battle-images', label: '配队与操作图', icon: Images, available: showBattleImages.value },
     ] },
     { id: 'records', label: '资料与记录', items: [

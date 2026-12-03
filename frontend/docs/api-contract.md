@@ -695,6 +695,8 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 
 ### 5.7 配队入战面板
 
+本节和 5.8 的接口在生产默认不注册；需配置私有引擎和规则文件后显式开启后端 `SHARE_BATTLE_PANEL_ENABLED`。
+
 以下接口需要 JWT 和 `operator_panel:use` 权限，沿用站内内测访问策略。响应使用 `Cache-Control: no-store`，接口不读取或修改玩家账号。
 
 - `GET /v1/operator/panel/battle/catalog`：返回试算可选项。
