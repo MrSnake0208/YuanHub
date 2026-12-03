@@ -20,10 +20,10 @@
             <p class="help-error">暂时无法读取文章，请稍后重试。</p>
             <button class="help-button" type="button" @click="load">重试</button>
           </div>
-          <HelpArticleBody v-else-if="article" :markdown="article.markdown" zoom @open-image="image = $event" />
+          <HelpArticleBody v-else-if="article" :markdown="article.markdown" zoom @open-image="imagePreview = $event" />
         </article>
       </div>
-      <HelpImageLightbox :image="image" @close="image = null" />
+      <ImageLightbox v-if="imagePreview" v-model:index="imagePreview.index" :images="imagePreview.images" />
     </main>
   </div>
 </template>
@@ -33,7 +33,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft } from '@lucide/vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
-import HelpImageLightbox from '@/components/help/HelpImageLightbox.vue'
+import ImageLightbox from '@/components/ImageLightbox.vue'
 import HelpArticleBody from '@/components/help/HelpArticleBody.vue'
 import { getHelpArticle } from '@/api/helpArticles.js'
 import { markdownAnchorHash } from '@/utils/markdownDocument.js'
@@ -42,7 +42,7 @@ import './help.css'
 
 const route = useRoute()
 const article = ref(null)
-const image = ref(null)
+const imagePreview = ref(null)
 const formatDate = value => new Date(value).toLocaleDateString('zh-CN')
 const reading = ref(null)
 const loading = ref(true)
@@ -54,7 +54,7 @@ async function load() {
   const id = route.params.id
   const current = ++requestId
   if (typeof id !== 'string' || route.name !== 'help-article') return
-  image.value = null
+  imagePreview.value = null
   article.value = null
   loading.value = true
   missing.value = false

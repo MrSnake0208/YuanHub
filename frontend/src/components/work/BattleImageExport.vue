@@ -9,13 +9,15 @@
       </div>
       <figure v-for="(image, index) in images" :key="image.url" class="battle-image-result">
         <figcaption v-if="images.length > 1 || busy"><span>{{ image.label }}</span><a :href="image.url" :download="image.filename">保存第 {{ index + 1 }} 张</a></figcaption>
-        <a :href="image.url" target="_blank" rel="noopener" :aria-label="`查看${image.label}原图（新窗口）`"><img :src="image.url" :alt="image.label" :style="{ '--image-ratio': image.ratio }" /></a>
+        <button class="battle-image-preview" type="button" aria-haspopup="dialog" :aria-label="`放大查看：${image.label}`" @click="openPreview(index, $event.currentTarget)">
+          <img :src="image.url" :alt="image.label" :style="{ '--image-ratio': image.ratio }" />
+        </button>
       </figure>
     </div>
     <footer class="battle-export-footer">
       <p v-if="error" role="alert" class="battle-error">{{ error }}</p>
       <p v-else-if="busy" class="battle-hint" role="status">正在生成第 {{ images.length + 1 }} 张…</p>
-      <p v-else-if="images.length" class="battle-hint" role="status">PNG · {{ images[0].width }}px，共 {{ images.length }} 张。点击图片查看原图，手机也可长按保存。</p>
+      <p v-else-if="images.length" class="battle-hint" role="status">PNG · {{ images[0].width }}px，共 {{ images.length }} 张。点击图片放大查看，手机也可长按保存。</p>
       <p v-else class="battle-hint">点击生成图片后在此保存。</p>
       <div v-if="kind === 'actions'" class="battle-export-option" role="group" aria-label="操作图样式">
         <span>样式</span>
@@ -36,6 +38,8 @@
         <button v-else class="battle-primary battle-export-save" type="button" :disabled="busy" @click="generate"><Download :size="17" aria-hidden="true" />{{ busy ? '正在生成…' : error ? '重新生成' : '生成图片' }}</button>
       </div>
     </footer>
+    <!-- 导出弹窗已经锁定页面滚动，由它统一恢复。 -->
+    <ImageLightbox v-model:index="previewIndex" :images="previewImages" :lock-scroll="false" />
     <Teleport to="body"><div v-if="sheetData" class="battle-image-staging" aria-hidden="true" inert><BattleImageSheet ref="sheet" v-bind="sheetData" /></div></Teleport>
   </section>
 </template>
@@ -43,6 +47,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Download, ImageOff, LoaderCircle } from '@lucide/vue'
+import ImageLightbox from '../ImageLightbox.vue'
 import BattleImageSheet from './BattleImageSheet.vue'
 import { battleFileName, battleImageError, battleImageGeometry, buildBattleImageModel } from '../../utils/battleImages.js'
 import { renderBattleImage } from '../../utils/battleImageCapture.js'
@@ -62,6 +67,14 @@ try {
 } catch { /* 沿用默认排版。 */ }
 const hasRemarks = computed(() => props.draft.rounds.some(round => String(round.remark || '').trim()))
 const busy = ref(false), error = ref(''), images = shallowRef([]), sheetData = shallowRef(null), sheet = ref(null)
+const previewIndex = ref(-1)
+const previewImages = computed(() => images.value.map(image => ({ src: image.url, alt: image.label, caption: image.label })))
+
+function openPreview(index, trigger) {
+  trigger.focus({ preventScroll: true })
+  previewIndex.value = index
+}
+
 watch(busy, value => emit('busy', value), { flush: 'sync' })
 let generation = 0
 let releasePortraits
@@ -69,6 +82,7 @@ function reset() {
   generation++
   releasePortraits?.()
   releasePortraits = null
+  previewIndex.value = -1
   images.value.forEach(image => URL.revokeObjectURL(image.url))
   images.value = []; sheetData.value = null; busy.value = false; error.value = ''
 }
@@ -167,6 +181,7 @@ defineExpose({ generate })
 .battle-image-result:last-child { margin-bottom: 0; }
 .battle-image-result figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 12px; color: var(--ink-60); }
 .battle-image-result figcaption a { color: var(--theme-accent-text, var(--tea)); text-underline-offset: 4px; }
+.battle-image-result .battle-image-preview { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 /* 预览按可视高度完整显示，不低于最小宽度，长图可滚动；只影响预览，不影响导出文件。 */
 .battle-image-result img { display: block; width: min(100%, max(520px, calc(100cqh * var(--image-ratio)))); max-width: 100%; height: auto; margin-inline: auto; box-shadow: 0 2px 8px rgba(73,59,44,.08); }
 .battle-export-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--surface); }

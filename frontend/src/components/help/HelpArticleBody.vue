@@ -1,6 +1,6 @@
 <template>
   <DocumentBody class="help-article-body" :class="{ 'help-qq-body': qqDraft }" :tokens="tokens" :resolve-link="resolveHelpLink" :resolve-image="resolveHelpImage"
-    :on-open-image="zoom ? image => $emit('open-image', image) : undefined" :anchor-headings="!embedded" :qq-issues="qqDraft?.byToken">
+    :on-open-image="zoom ? preview => $emit('open-image', preview) : undefined" :anchor-headings="!embedded" :qq-issues="qqDraft?.byToken">
     <template #qq-unsupported="{ issue }">
       <span class="qq-unsupported" :class="{ 'qq-unsupported--inline': issue.token.block === false }">
         {{ qqIssueLines(issue) }}包含{{ issue.label }}。QQ 不会显示这段内容，请在发布前改写。

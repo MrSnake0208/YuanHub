@@ -17,20 +17,10 @@
 .fw-new-divider { display: flex; align-items: center; gap: 10px; color: var(--theme-accent-text, var(--accent-strong)); font-size: 12px; font-weight: 700; }
 .fw-new-divider::before, .fw-new-divider::after { content: ''; flex: 1; border-top: 1px solid currentColor; opacity: .35; }
 .is-workbench-thread .detail-media-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.detail-media-grid > button { width: min(220px, 100%); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-60); cursor: zoom-in; }
-.detail-media-grid > button:hover:not(:disabled) { border-color: var(--accent); }
-.detail-media-grid > button:disabled { min-height: var(--control-h); cursor: default; }
-.detail-media-grid > button img { height: auto; }
-.fw-lightbox-mask { position: fixed; inset: 0; z-index: var(--z-overlay-raised); background: var(--theme-overlay, color-mix(in srgb, var(--ink) 80%, transparent)); }
-.fw-lightbox { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
-.fw-lightbox figure { min-width: 0; display: grid; gap: 10px; justify-items: center; }
-.fw-lightbox img { display: block; max-width: min(100%, 1080px); max-height: 80dvh; object-fit: contain; border-radius: 8px; }
-.fw-lightbox figcaption { color: var(--on-strong); font-size: 13px; }
-.fw-lightbox a { color: inherit; text-decoration: underline; }
-.fw-lightbox button { flex: none; width: var(--control-h-lg); height: var(--control-h-lg); display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--tea); color: var(--on-strong); cursor: pointer; }
-.fw-lightbox .fw-lightbox-close { position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+.is-workbench-thread .detail-media-grid > button { width: min(220px, 100%); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-60); cursor: zoom-in; }
+.is-workbench-thread .detail-media-grid > button:hover:not(:disabled) { border-color: var(--accent); }
+.is-workbench-thread .detail-media-grid > button:disabled { min-height: var(--control-h); cursor: default; }
+.is-workbench-thread .detail-media-grid > button img { height: auto; }
 @media (max-width: 767px) {
-  .detail-media-grid > button { width: min(220px, calc((100% - 10px) / 2)); }
-  .fw-lightbox { gap: 8px; padding: 8px; }
-  .fw-lightbox .fw-image-step { width: var(--control-h-sm); }
+  .is-workbench-thread .detail-media-grid > button { width: min(220px, calc((100% - 10px) / 2)); }
 }
