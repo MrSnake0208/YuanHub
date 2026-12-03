@@ -80,7 +80,7 @@
         </thead>
         <tbody>
           <template v-for="(row, rowIndex) in rows" :key="rowIndex">
-            <!-- 桌面端将回合标题与出手顺序放在当前回合行上方。 -->
+            <!-- 表内编辑时，回合标题与出手顺序放在当前回合行上方。 -->
             <tr v-if="!mobile && expanded && current === rowIndex" v-show="!outsideMatrix" class="battle-editor-row battle-editor-row-top"><td :colspan="displayColumns.length + 2"><div id="battle-editor-top" class="battle-inline-editor"></div></td></tr>
             <tr v-if="!mobile && expanded && current === rowIndex" v-show="!outsideMatrix" class="battle-record-tools-row">
               <td><span class="battle-composer-label">目标</span></td>
@@ -350,7 +350,7 @@ const editing = ref(null), removed = ref(null)
 const scroller = ref(null), overflowing = useHorizontalOverflow(scroller)
 const tableHead = ref(null)
 defineExpose({ tableHead, overflowing, displayColumns, filledColumnCount, portraits })
-const outsideMatrix = computed(() => !mobile.value && (isTablet.value || overflowing.value))
+const outsideMatrix = computed(() => !mobile.value && overflowing.value)
 const rows = computed(() => battleRoundRows(props.rounds, starters.value).map(row => ({
   ...row,
   entries: displayColumns.value.map(column => battleColumnEntries(row, column)),
@@ -518,6 +518,9 @@ async function selectCell(row, position, event, focusRemark = false) {
   if (!mobile.value && focusRemark) {
     remarkEl?.focus({ preventScroll: true })
     remarkEl?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
+  } else if (outsideMatrix.value && event) {
+    headingEl?.focus({ preventScroll: true })
+    scroller.value?.querySelector('tr.battle-row-current')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
   } else revealHeading()
 }
 function revealHeading(focusEl = headingEl) {
