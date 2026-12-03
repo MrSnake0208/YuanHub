@@ -220,35 +220,38 @@
             <button v-if="showBetaCommunityEntry" type="button" @click="openBetaCommunity">
               <UsersRound :size="20" aria-hidden="true" /><span>内测交流群</span>
             </button>
+            <p class="sidebar-more-version" :title="buildInfoLine">YuanHub {{ productVersionLabel }}</p>
           </div>
         </details>
       </div>
     </nav>
     <div class="island-foot">
       <div class="sidebar-utilities">
-        <details ref="accountMenu" class="sidebar-account-menu" @keydown.esc.stop.prevent="closeAccountMenu(true)">
-          <summary class="sidebar-account" aria-label="账号与外观设置" aria-controls="sidebar-account-panel">
-            <img src="/brand/yuanhub-logo.webp" alt="" width="30" height="30" />
-            <span class="sidebar-account-copy">
-              <strong>{{ isLoggedIn ? userName : "登录 / 注册" }}</strong>
-              <small>{{ isLoggedIn ? "账号与设置" : "登录与外观设置" }}</small>
-            </span>
-            <ChevronDown :size="14" class="account-chevron" aria-hidden="true" />
-          </summary>
-          <div id="sidebar-account-panel" class="sidebar-account-panel">
-            <router-link :to="isLoggedIn ? '/user/profile' : '/login'" @click="closeAccountMenu()">
-              <UserRound :size="18" aria-hidden="true" />{{ isLoggedIn ? "账号与连接码" : "登录 / 注册" }}
-            </router-link>
-            <span class="account-appearance-label">外观</span>
-            <ThemeSelector />
-            <button v-if="isLoggedIn" class="foot-logout" type="button" @click="onLogout"><LogOut :size="18" aria-hidden="true" />退出登录</button>
-            <span class="foot-version" :title="buildInfoLine">YuanHub {{ productVersionLabel }}</span>
-          </div>
-        </details>
+        <router-link
+          class="sidebar-account"
+          :class="{ active: $route.path === '/user/profile' }"
+          :to="isLoggedIn ? '/user/profile' : '/login'"
+        >
+          <span class="sidebar-account-avatar" aria-hidden="true">
+            <template v-if="isLoggedIn">{{ [...userName][0] }}</template>
+            <UserRound v-else :size="16" />
+          </span>
+          <span class="sidebar-account-copy">
+            <strong>{{ isLoggedIn ? userName : "登录 / 注册" }}</strong>
+            <small>{{ isLoggedIn ? "账号与连接码" : "同步并管理你的数据" }}</small>
+          </span>
+          <ChevronRight :size="16" class="sidebar-account-arrow" aria-hidden="true" />
+        </router-link>
         <router-link v-if="isLoggedIn" class="sidebar-notifications" to="/notifications" :class="{ active: $route.path === '/notifications' }" :aria-label="unreadCount > 0 ? `通知，${unreadCount > 99 ? '99+' : unreadCount} 条未读` : '通知'">
           <Bell :size="20" aria-hidden="true" />
           <span v-if="unreadCount > 0" class="sidebar-badge">{{ unreadCount > 99 ? "99+" : unreadCount }}</span>
         </router-link>
+      </div>
+      <div class="sidebar-account-tools">
+        <ThemeSelector variant="icons" />
+        <button v-if="isLoggedIn" class="sidebar-logout" type="button" @click="onLogout">
+          <LogOut :size="15" aria-hidden="true" /><span>退出</span>
+        </button>
       </div>
     </div>
   </aside>
@@ -270,6 +273,7 @@ import {
   BookOpen,
   Castle,
   ChevronDown,
+  ChevronRight,
   CircleHelp,
   Download,
   Gem,
@@ -396,7 +400,6 @@ const moreActive = computed(() => !managementActive.value && (
   helpActive.value || ["/beta", "/changelog", "/roadmap", "/install"].includes(route.path) || route.path.startsWith('/developers')
 ));
 const desktopMore = ref(null);
-const accountMenu = ref(null);
 const menuOpen = ref(false);
 const menuToggle = ref(null);
 const menuPanel = ref(null);
@@ -407,7 +410,6 @@ const mobileTitle = computed(() => contributionActive.value ? '面板共建' : (
 
 watch(() => route.fullPath, () => {
   cancelSwipe();
-  closeAccountMenu();
   menuOpen.value = false;
   void nextTick(() => {
     if (desktopMore.value) desktopMore.value.open = moreActive.value;
@@ -425,7 +427,6 @@ watch(menuOpen, (open) => {
 });
 
 watch(identity, () => {
-  closeAccountMenu();
   navPreferencesOpen.value = false;
 });
 watch([identity, navLayoutMode, () => route.fullPath], ([user, mode]) => {
@@ -434,8 +435,7 @@ watch([identity, navLayoutMode, () => route.fullPath], ([user, mode]) => {
 watch(shownNavGroups, () => { if (menuOpen.value) void nextTick(updateNavFade); });
 watch(isCompactNav, (compact) => {
   cancelSwipe();
-  if (compact) closeAccountMenu();
-  else menuOpen.value = false;
+  if (!compact) menuOpen.value = false;
 });
 
 function updateNavFade() {
@@ -444,7 +444,6 @@ function updateNavFade() {
 }
 
 async function onLogout() {
-  closeAccountMenu(true);
   const confirmed = await dialog.confirm({ title: '退出登录？', message: '退出后需要重新登录才能访问个人数据。', confirmText: '退出登录' });
   if (!confirmed) return;
   try {
@@ -517,16 +516,6 @@ function closeDesktopMore(restoreFocus = false) {
   if (restoreFocus) details.querySelector("summary")?.focus();
 }
 
-function closeAccountMenu(restoreFocus = false) {
-  if (!accountMenu.value?.open) return;
-  accountMenu.value.open = false;
-  if (restoreFocus) accountMenu.value.querySelector("summary")?.focus();
-}
-
-function closeAccountMenuIfOutside(event) {
-  if (!accountMenu.value?.contains(event.target)) closeAccountMenu();
-}
-
 function openBetaCommunity() {
   closeDesktopMore();
   menuOpen.value = false;
@@ -539,8 +528,6 @@ function openNavPreferences(event) {
 }
 
 onMounted(function () {
-  document.addEventListener("pointerdown", closeAccountMenuIfOutside);
-  document.addEventListener("focusin", closeAccountMenuIfOutside);
   document.addEventListener("touchstart", onTouchStart, { passive: true });
   document.addEventListener("touchmove", onTouchMove, { passive: true });
   document.addEventListener("touchend", onTouchEnd, { passive: true });
@@ -549,8 +536,6 @@ onMounted(function () {
 
 onBeforeUnmount(function () {
   window.removeEventListener("resize", updateNavFade);
-  document.removeEventListener("pointerdown", closeAccountMenuIfOutside);
-  document.removeEventListener("focusin", closeAccountMenuIfOutside);
   document.removeEventListener("touchstart", onTouchStart);
   document.removeEventListener("touchmove", onTouchMove);
   document.removeEventListener("touchend", onTouchEnd);
@@ -632,31 +617,15 @@ const navBackdropClose = useBackdropClose(closeMenu);
   border-color: transparent;
   background: var(--theme-wash);
 }
-.sidebar-utilities .sidebar-account {
-  border: 0;
-}
-.sidebar-account small { color: var(--ink-60); }
 .sidebar-utilities .sidebar-notifications {
   border: 0;
   border-radius: 10px;
 }
 .sidebar-notifications.active,
 .sidebar-notifications:hover { background: var(--yellow); }
-:where(.nav a, .nav-customize-button, .sidebar-more-trigger, .sidebar-more-panel > a, .sidebar-more-panel > button, .sidebar-account, .sidebar-notifications, .foot-logout, .mobile-drawer-section > a, .mobile-drawer-link, .mobile-account-link, .mobile-drawer-close, .mobile-drawer-logout):focus-visible {
+:where(.nav a, .nav-customize-button, .sidebar-more-trigger, .sidebar-more-panel > a, .sidebar-more-panel > button, .sidebar-account, .sidebar-notifications, .sidebar-logout, .mobile-drawer-section > a, .mobile-drawer-link, .mobile-account-link, .mobile-drawer-close, .mobile-drawer-logout):focus-visible {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 2px;
-}
-.foot-logout {
-  background: none;
-  border: none;
-  color: var(--ink-60);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  transition: color 0.25s;
-}
-.foot-logout:hover {
-  color: var(--theme-danger-text, var(--rouge));
 }
 .sidebar-badge {
   background: var(--rouge);
