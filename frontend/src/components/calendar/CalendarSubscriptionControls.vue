@@ -9,7 +9,13 @@
           <p v-if="record?.subscribed" class="calendar-activity-status"><Check v-if="variant === 'detail' && item?.completedForAccount" :size="15" class="calendar-completed-check" aria-hidden="true" /> {{ subscriptionCompleted(record) ? '本期已完成' : !item ? '活动不可用 · 本期未完成' : closed ? '已过期 · 本期未完成' : detail ? '本期未完成' : '本期待办' }}</p>
           <p v-else-if="detail && !closed" class="calendar-hint">直接标记完成也会订阅本期。</p>
           <button v-if="record?.subscribed || !closed" type="button" :class="{ 'calendar-completion-primary': detail && record?.subscribed && !subscriptionCompleted(record) }" :disabled="progressLocked" @click="changeCompletion">{{ record?.subscribed && subscriptionCompleted(record) ? '撤销完成' : '标记本期完成' }}</button>
-          <p v-if="!detail && record?.subscribed && (!editing || !item)" class="calendar-todo-card-summary">{{ subscriptionProgress(record) }}</p>
+          <p v-if="!detail && record?.subscribed && (!editing || !item)" class="calendar-todo-card-summary" :class="{ 'calendar-card-progress': showRewards && record.reward_total > 0 }">
+            <span>{{ subscriptionProgress(record) }}</span>
+            <template v-if="showRewards && record.reward_total > 0">
+              <span class="calendar-card-progress-separator" aria-hidden="true">·</span>
+              <span>奖励 {{ record.reward_collected_ids.length }}/{{ record.reward_total }}</span>
+            </template>
+          </p>
           <button v-if="!detail || !record?.subscribed" type="button" :class="{ 'calendar-completion-primary': detail && !closed }" :disabled="busy || context.loading.value || !!context.error.value || (!record?.subscribed && closed)" @click="changeSubscription">{{ record?.subscribed ? '取消订阅' : closed ? '本期已截止' : '订阅本期' }}</button>
           <button v-if="!detail && record?.subscribed" ref="editorToggle" type="button" :disabled="busy" :aria-expanded="editing" @click="toggleEditor()">{{ editing ? '收起待办' : item ? '编辑待办' : '查看待办' }}</button>
         </div>
@@ -74,7 +80,7 @@ import { Check } from '@lucide/vue'
 import { CALENDAR_SUBSCRIPTIONS, DEFAULT_MEMO_TITLE, progressDraft, subscriptionCompleted, subscriptionProgress } from '@/data/activityCalendarSubscriptions.js'
 import { calendarEnded, serverToday } from '@/data/activityCalendar.js'
 import { dialog } from '@/utils/dialog.js'
-const props = defineProps({ item: { type: Object, default: null }, unavailable: { type: Object, default: null }, variant: { type: String, default: 'card' } })
+const props = defineProps({ item: { type: Object, default: null }, unavailable: { type: Object, default: null }, variant: { type: String, default: 'card' }, showRewards: Boolean })
 const detail = computed(() => props.variant !== 'card')
 const context = inject(CALENDAR_SUBSCRIPTIONS, null)
 const id = computed(() => props.item?.id || props.unavailable?.event_id || '')
@@ -233,3 +239,13 @@ async function refresh() {
   finally { if (current(token)) busy.value = false }
 }
 </script>
+
+<style scoped>
+.calendar-card-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--ink-60);
+}
+.calendar-card-progress-separator { color: var(--ink-35); }
+</style>

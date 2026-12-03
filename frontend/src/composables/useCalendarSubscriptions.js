@@ -4,7 +4,7 @@ import { useAccountListUpdates } from '../store/accountList.js'
 import { auth } from '../store/auth.js'
 import { activeAccount } from '../store/activeAccount.js'
 import { listAccounts } from '../api/accounts.js'
-import { listCalendarSubscriptions, getCalendarSubscription, setCalendarSubscription, saveCalendarProgress, setCalendarCompletion } from '../api/activityCalendarSubscriptions.js'
+import { listCalendarSubscriptions, getCalendarSubscription, setCalendarSubscription, saveCalendarProgress, setCalendarCompletion, setCalendarRewardProgress } from '../api/activityCalendarSubscriptions.js'
 import { refreshAndroidActivityTodoWidget } from '../platform/androidWidgetBridge.js'
 import { CALENDAR_SUBSCRIPTIONS, subscriptionCompleted } from '../data/activityCalendarSubscriptions.js'
 import { useUnsavedChanges } from '../utils/useUnsavedChanges.js'
@@ -143,6 +143,23 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     refreshAndroidActivityTodoWidget()
     return result
   }
+  async function collectReward(id, itemId, collected) {
+    const context = ticket(), user = identity.value, owner = account.value?.id
+    if (!current(context)) throw new Error('请先选择游戏账号。')
+    const previous = byId.value[id] || await refreshOne(id)
+    if (!current(context)) return null
+    const result = await setCalendarRewardProgress(id, {
+      account_id: owner, expected_version: previous?.version ?? null, item_id: itemId, collected,
+    }, user, updateSource)
+    if (!current(context)) return null
+    if (result?.event_id !== id || !Number.isInteger(result.version) || result.version < (previous?.version ?? 0) ||
+      !result.subscribed || result.reward_collected_ids?.includes(itemId) !== collected) {
+      throw new Error('奖励记录需要确认，请读取最新状态。')
+    }
+    apply(result)
+    if (!previous?.subscribed) refreshAndroidActivityTodoWidget()
+    return result
+  }
   async function complete(id, version, completed) {
     const context = ticket(), user = identity.value, owner = account.value?.id
     if (!current(context)) throw new Error('请先选择游戏账号。')
@@ -162,7 +179,7 @@ export function useCalendarSubscriptions(enabled, range, category, privateDirty 
     return result
   }
   function discardDrafts() { epoch.value++; drafts.value = {} }
-  const state = { flushChanged, permitted, identity, account, accounts, accountError, accountLoading, loadAccounts, key, epoch, contextNotice, records, unavailable, count, byId, loading, error, now, dirty, confirmDiscard, switchAccount, discardDrafts, load, refreshOne, subscribe, progress, complete, accept: apply, remoteRevision: () => remoteRevision, setBusy: (control, value) => { if (value) busyControls.value.add(control); else busyControls.value.delete(control) }, setDirty: (id, value) => { drafts.value = { ...drafts.value, [id]: value } } }
+  const state = { flushChanged, permitted, identity, account, accounts, accountError, accountLoading, loadAccounts, key, epoch, contextNotice, records, unavailable, count, byId, loading, error, now, dirty, confirmDiscard, switchAccount, discardDrafts, load, refreshOne, subscribe, progress, complete, collectReward, accept: apply, remoteRevision: () => remoteRevision, setBusy: (control, value) => { if (value) busyControls.value.add(control); else busyControls.value.delete(control) }, setDirty: (id, value) => { drafts.value = { ...drafts.value, [id]: value } } }
   provide(CALENDAR_SUBSCRIPTIONS, state)
   onBeforeUnmount(() => { alive = false; generation++; accountGeneration++ })
   return state

@@ -6,6 +6,7 @@ import com.lhs.share.hub.service.calendar.calendarInvalid
 
 data class CalendarSubscribeRequest(val accountId: String, val expectedVersion: Long?, val subscribed: Boolean)
 data class CalendarCompletionRequest(val accountId: String, val expectedVersion: Long, val completed: Boolean)
+data class CalendarRewardProgressRequest(val accountId: String, val expectedVersion: Long?, val itemId: String, val collected: Boolean)
 data class CalendarProgressRequest(
     val accountId: String,
     val expectedVersion: Long,
@@ -18,6 +19,20 @@ data class CalendarProgressRequest(
 )
 
 object CalendarSubscriptionRequestDecoder {
+    fun rewardProgress(node: JsonNode): CalendarRewardProgressRequest {
+        fields(node, setOf("account_id", "expected_version", "item_id", "collected"))
+        return CalendarRewardProgressRequest(
+            string(node, "account_id"), version(node, true), string(node, "item_id"), boolean(node, "collected"),
+        )
+    }
+
+    fun rewardText(node: JsonNode): Pair<String, Long?> {
+        fields(node, setOf("text", "expected_version"))
+        val text = node.get("text")
+        if (!text.isTextual || text.textValue().length > 65_536) throw calendarInvalid("奖励文本须为纯文本且不超过 65536 字")
+        return text.textValue() to version(node, true)
+    }
+
     fun completion(node: JsonNode): CalendarCompletionRequest {
         fields(node, setOf("account_id", "expected_version", "completed"))
         return CalendarCompletionRequest(string(node, "account_id"), checkNotNull(version(node, false)), boolean(node, "completed"))

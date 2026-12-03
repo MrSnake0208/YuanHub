@@ -29,6 +29,7 @@ enum class AdminPermission(val value: String) {
     RECRUITMENT_ACCESS_MANAGE("recruitment_access:manage"),
     LEVEL_CATALOG_WRITE("level_catalog:write"),
     ACTIVITY_CALENDAR_WRITE("activity_calendar:write"),
+    ACTIVITY_REWARD_WRITE("activity_reward:write"),
     CHANGELOG_WRITE("changelog:write"),
     CHANGELOG_REVIEW("changelog:review"),
     HELP_CENTER_WRITE("help_center:write"),
@@ -98,6 +99,9 @@ class AdminAuthorizationService(
             AdminPermission.RECRUITMENT_CATALOG_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.RECRUITMENT_CATALOG_EDITOR in roles
             AdminPermission.LEVEL_CATALOG_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.LEVEL_CATALOG_EDITOR in roles
             AdminPermission.ACTIVITY_CALENDAR_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.ACTIVITY_CALENDAR_EDITOR in roles
+            AdminPermission.ACTIVITY_REWARD_WRITE -> roles.any {
+                it == AdminRole.ACTIVITY_REWARD_EDITOR || it == AdminRole.ACTIVITY_CALENDAR_EDITOR || it == AdminRole.PLATFORM_ADMIN
+            }
             AdminPermission.CHANGELOG_WRITE -> AdminRole.CHANGELOG_EDITOR in roles
             AdminPermission.CHANGELOG_REVIEW -> AdminRole.CHANGELOG_REVIEWER in roles
             AdminPermission.HELP_CENTER_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.HELP_CENTER_EDITOR in roles

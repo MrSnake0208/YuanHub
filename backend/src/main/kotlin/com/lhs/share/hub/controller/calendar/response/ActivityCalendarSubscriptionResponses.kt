@@ -13,6 +13,8 @@ data class CalendarSubscriptionResponse(
     val memoNote: String = "",
     val manualCompleted: Boolean? = null,
     val legacyCompleted: Boolean = false,
+    val rewardCollectedIds: List<String> = emptyList(),
+    val rewardTotal: Int = 0,
 )
 
 data class CalendarSubscriptionsResponse(
