@@ -2,7 +2,6 @@ package com.lhs.share.hub.repository
 
 import com.lhs.share.hub.repository.entity.RedeemCode
 import com.lhs.share.hub.repository.entity.RedeemCodeRecord
-import jakarta.annotation.PostConstruct
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.domain.Sort
 import org.springframework.data.domain.Sort.Direction.ASC
@@ -16,7 +15,6 @@ import java.time.Instant
 
 @Repository
 class RedeemCodeRepository(@param:Qualifier("hubMongoTemplate") private val template: MongoTemplate) {
-    @PostConstruct
     fun createIndexes() {
         template.indexOps(RedeemCode::class.java).createIndex(
             Index().on("game", ASC).on("code", ASC).named("redeem_code_game_code").unique(),

@@ -259,20 +259,27 @@ class AdminAuthorizationServiceTest {
     }
 
     @Test
-    fun `活动日历编辑员仅拥有日历写权限且停用后失效`() {
-        activeUser("calendar")
-        every { roleRepository.findById("calendar") } returns Optional.of(binding("calendar", AdminRole.ACTIVITY_CALENDAR_EDITOR))
-        every { feedbackRepository.findById("calendar") } returns Optional.empty()
+    fun `活动日历和奖励编辑员仅拥有各自写权限且停用后失效`() {
+        val permissionsByRole = mapOf(
+            AdminRole.ACTIVITY_CALENDAR_EDITOR to setOf(AdminPermission.ACTIVITY_CALENDAR_WRITE, AdminPermission.ACTIVITY_REWARD_WRITE),
+            AdminRole.ACTIVITY_REWARD_EDITOR to setOf(AdminPermission.ACTIVITY_REWARD_WRITE),
+        )
+        for ((role, permissions) in permissionsByRole) {
+            val userId = role.name
+            activeUser(userId)
+            every { roleRepository.findById(userId) } returns Optional.of(binding(userId, role))
+            every { feedbackRepository.findById(userId) } returns Optional.empty()
 
-        assertTrue(service.hasAnyAdminCapability("calendar"))
-        AdminPermission.entries.forEach { permission ->
-            assertEquals(permission == AdminPermission.ACTIVITY_CALENDAR_WRITE, service.hasPermission("calendar", permission))
+            assertTrue(service.hasAnyAdminCapability(userId))
+            AdminPermission.entries.forEach { permission ->
+                assertEquals(permission in permissions, service.hasPermission(userId, permission), "$role: ${permission.name}")
+            }
+            assertEquals(permissions.map { it.value }.toSet(), service.permissionsFor(userId))
+            assertEquals(emptySet<String>(), service.manageableAreasFor(userId))
+            every { userService.get(userId) } returns MaaUserInfo(userId, userId, activated = false)
+            assertTrue(service.permissionsFor(userId).isEmpty())
+            assertFalse(service.hasAnyAdminCapability(userId))
         }
-        assertEquals(setOf("activity_calendar:write"), service.permissionsFor("calendar"))
-        assertEquals(emptySet<String>(), service.manageableAreasFor("calendar"))
-        every { userService.get("calendar") } returns MaaUserInfo("calendar", "calendar", activated = false)
-        assertFalse(service.hasPermission("calendar", AdminPermission.ACTIVITY_CALENDAR_WRITE))
-        assertFalse(service.hasAnyAdminCapability("calendar"))
     }
 
     @Test
