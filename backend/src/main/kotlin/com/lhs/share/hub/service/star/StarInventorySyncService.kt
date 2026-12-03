@@ -165,7 +165,9 @@ class StarInventorySyncService(
                 val source = result.recoveryPoint?.let {
                     checkNotNull(points.findByUserIdAndAccountIdAndRecoveryPointId(userId, accountId, it.recoveryPointId))
                 }
-                val unfinished = source != null && StarBreakthroughRules.activeTargets(source.state.inventory, source.state.planTargets).isNotEmpty()
+                val unfinished =
+                    source != null &&
+                        StarBreakthroughRules.activeTargets(source.state.inventory, source.state.planTargets).isNotEmpty()
                 if (unfinished) {
                     checkNotNull(source)
                     points.save(source.copy(inheritanceProtected = true))
