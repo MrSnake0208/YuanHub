@@ -80,6 +80,14 @@ export function cloneResult(value) {
   return JSON.parse(JSON.stringify(value))
 }
 
+export function peekCachedRead(path, user, { allowStale = false } = {}) {
+  const scope = readScope(path)
+  if (!scope || !user) return undefined
+  const entry = entries.get(JSON.stringify([user, scope.account, scope.path]))
+  if (entry?.time == null || (!allowStale && Date.now() - entry.time >= STALE_MS)) return undefined
+  return cloneResult(entry.data)
+}
+
 function notify(entry) {
   for (const listener of entry.listeners) {
     try { listener() } catch (error) { console.error('读取缓存更新处理失败', error) }

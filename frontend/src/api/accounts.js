@@ -11,10 +11,20 @@
 // 前端兼容尚未返回 game 的旧后端，直到账号版本迁移完成。
 // id 就是 account_id，业务接口继续用该值传 account_id，无需任何迁移。
 import { request } from './request.js'
+import { peekCachedRead } from './readCache.js'
 import { auth } from '../store/auth.js'
 import { accountIdentityVersion, accountListChange } from '../store/accountList.js'
 
 const PATH = '/v1/accounts'
+
+export function findLoadedAccountName(accountId) {
+  const userId = auth.userInfo?.id
+  if (!userId || !accountId) return ''
+  const change = accountListChange.value
+  const accounts = peekCachedRead(PATH, userId, { allowStale: true }) ?? (change?.ownerId === userId ? change.accounts : [])
+  const name = Array.isArray(accounts) ? accounts.find(account => account?.id === accountId)?.name : undefined
+  return typeof name === 'string' ? name.trim() : ''
+}
 
 // 账号列表（需登录）——按创建时间升序
 // 返回 [{ id, name, game, operator_panel_auto_fill, created_at, updated_at }]
