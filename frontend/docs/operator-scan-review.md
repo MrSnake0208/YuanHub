@@ -42,7 +42,7 @@
 
 ```bash
 node --test test/operatorImportUx.test.js test/operatorV3Import.test.js test/operatorScanReview.test.js
-npm run test:behavior -- behavior/operatorScanReview.spec.js behavior/operatorEntryDefaults.spec.js behavior/operatorOddityCompletion.spec.js behavior/operatorDiscardedGroup.spec.js
+npm run test:behavior -- behavior/operatorScanReview.spec.js behavior/operatorEntryDefaults.spec.js behavior/operatorOddityCompletion.spec.js behavior/operatorWorkbenchStatus.spec.js
 ```
 
 集中浏览器验收覆盖：

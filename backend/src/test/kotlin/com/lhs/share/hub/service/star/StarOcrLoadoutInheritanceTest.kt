@@ -25,13 +25,13 @@ class StarOcrLoadoutInheritanceTest {
 
     @Test fun `scan keeps the guaranteed post-gate count in scan order and respects declared stages`() {
         val previous = listOf(star("a").copy(breakthroughStage = 4), star("b").copy(breakthroughStage = 4), star("c"))
-        val scanned = listOf(star("y"), star("z")).map { it.copy(breakthroughStage = 3) }
+        val scanned = listOf(star("y"), star("z"))
         val submitted = scanned.reversed().map { StarInventoryEntryRequest(it.instanceId, it.kind, it.name, it.quality, it.level) }
-        val inherited = service.inheritScannedBreakthroughs(previous, scanned, submitted)
-        assertEquals(mapOf("z" to 4, "y" to 3), inherited.associate { it.instanceId to it.breakthroughStage })
+        val inherited = service.inheritRebuildBreakthroughs(previous, scanned, submitted)
+        assertEquals(mapOf("z" to 4, "y" to null), inherited.associate { it.instanceId to it.breakthroughStage })
         val withKnown = scanned.map { if (it.instanceId == "y") it.copy(breakthroughStage = 4) else it }
         val explicit = submitted.map { if (it.instanceId == "y") it.copy(breakthroughStage = IntNode(4)) else it }
-        assertEquals(withKnown, service.inheritScannedBreakthroughs(previous, withKnown, explicit))
+        assertEquals(withKnown, service.inheritRebuildBreakthroughs(previous, withKnown, explicit))
     }
 
     @Test fun `all six slots inherit distinct new instances ignoring breakthrough stage`() {

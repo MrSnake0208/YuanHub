@@ -4,6 +4,7 @@ import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.help.AdminHelpArticleController
 import com.lhs.share.hub.controller.help.HelpArticleController
+import com.lhs.share.hub.controller.help.HelpImageController
 import com.lhs.share.hub.controller.help.response.HelpArticleError
 import com.lhs.share.hub.controller.help.response.HelpArticleErrorResponse
 import com.lhs.share.hub.service.help.HelpArticleApiException
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = [HelpArticleController::class, AdminHelpArticleController::class])
+@RestControllerAdvice(assignableTypes = [HelpArticleController::class, AdminHelpArticleController::class, HelpImageController::class])
 class HelpArticleExceptionHandler {
     @ExceptionHandler(ApiResultException::class)
     fun permission(error: ApiResultException): ResponseEntity<ApiResult<Nothing>> =
@@ -24,7 +25,7 @@ class HelpArticleExceptionHandler {
 
     @ExceptionHandler(HelpArticleApiException::class)
     fun api(error: HelpArticleApiException): ResponseEntity<HelpArticleErrorResponse> =
-        ResponseEntity.status(error.status).body(HelpArticleErrorResponse(HelpArticleError(error.code, error.message)))
+        ResponseEntity.status(error.status).body(HelpArticleErrorResponse(HelpArticleError(error.code, error.message, error.lines)))
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun invalid(): ResponseEntity<HelpArticleErrorResponse> = ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)

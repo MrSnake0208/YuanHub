@@ -21,6 +21,25 @@ class PanelInputException(val field: String, val reason: String) : IllegalArgume
 
 /** Only trusted, validated rule bundles enter this core; callers resolve account/catalog/slot restrictions. */
 object OperatorPanelCalculator {
+    private const val DUNGEON_LEVEL_CAP = 40
+    private const val DUNGEON_BREAKTHROUGH_CAP = 4
+
+    /** 地宫探秘限 40 级时的基础面板，取队长技等开场效果生效前的数值。 */
+    internal fun calculateDungeonBase(
+        bundle: PanelRuleBundle,
+        operatorId: String,
+        input: PanelCultivation,
+        stones: List<PanelStone>,
+    ): OperatorPanelValues {
+        val effective = if (input.level > DUNGEON_LEVEL_CAP) {
+            validateLevel(input)
+            input.copy(level = DUNGEON_LEVEL_CAP, breakthroughStage = DUNGEON_BREAKTHROUGH_CAP)
+        } else {
+            input
+        }
+        return calculate(bundle, operatorId, effective, stones)
+    }
+
     fun calculate(bundle: PanelRuleBundle, operatorId: String, input: PanelCultivation, stones: List<PanelStone>): OperatorPanelValues {
         val rule = bundle.operators.singleOrNull { it.operatorId == operatorId } ?: fail("operator_id", "unsupported")
         val attributes = operator(rule, input) + stones(bundle, stones)
@@ -30,11 +49,17 @@ object OperatorPanelCalculator {
         )
     }
 
-    private fun operator(rule: OperatorPanelRule, input: PanelCultivation): PanelAttributes {
+    private fun validateLevel(input: PanelCultivation) {
         if (input.level !in 1..100) fail("level", "invalid")
+        if (input.breakthroughStage != null && !OperatorLevelBreakthroughRules.valid(input.level, input.breakthroughStage)) {
+            fail("breakthrough_stage", "invalid")
+        }
+    }
+
+    private fun operator(rule: OperatorPanelRule, input: PanelCultivation): PanelAttributes {
+        validateLevel(input)
         val stage = input.breakthroughStage ?: OperatorLevelBreakthroughRules.inferred(input.level)
             ?: fail("breakthrough_stage", "missing")
-        if (!OperatorLevelBreakthroughRules.valid(input.level, stage)) fail("breakthrough_stage", "invalid")
         if (input.potential !in 0..17) fail("potential", "invalid")
         if (input.star !in 1..rule.maxStar || input.star !in rule.star) fail("star", "invalid")
         val awakened = input.awakened == true

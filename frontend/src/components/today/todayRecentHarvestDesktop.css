@@ -1,0 +1,15 @@
+@media (min-width: 768px) {
+  .today-recent-harvest { min-width: 0; padding: 16px; border-radius: 10px; }
+  .harvest-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
+  .harvest-heading h2, .harvest-heading a { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .harvest-heading h2 { font-size: 18px; }
+  .harvest-heading a { min-height: var(--control-h-sm); }
+  .harvest-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 10px 12px; }
+  .harvest-totals dd { margin: 2px 0 0; }
+  h3 { margin: 12px 0 4px; }
+  .harvest-ranking { margin: 0; padding-inline-start: 1.4em; }
+  .harvest-ranking li { padding-block: 4px; }
+  .harvest-ranking b { margin-inline-start: 8px; }
+  p { margin: 0; }
+  .harvest-error button { min-height: var(--control-h-sm); margin-top: 6px; padding: 0 10px; }
+}

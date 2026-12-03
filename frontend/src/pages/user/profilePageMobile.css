@@ -53,55 +53,42 @@
 }
 .app-pass {
   position: relative;
-  margin-top: 24px;
-  scroll-margin-top: 24px;
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
+  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-areas: "seal copy" "tasks tasks" "actions actions";
   align-items: center;
-  gap: 22px;
-  padding: 24px;
+  gap: 16px;
+  margin-top: 24px;
+  scroll-margin-top: calc(var(--mobile-shell-follow-top, 72px) + 12px);
+  padding: 20px;
   overflow: hidden;
-}
-.app-pass::after {
-  position: absolute;
-  right: 18px;
-  bottom: -9px;
-  font-family: var(--font-d);
-  font-size: 54px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  border-radius: 20px;
 }
 .app-seal {
-  position: relative;
-  z-index: 1;
-  width: 90px;
-  height: 90px;
+  grid-area: seal;
+  width: 72px;
+  height: 72px;
   display: grid;
   place-items: center;
-  transform: rotate(-2deg);
+  border-radius: 22px 22px 22px 9px;
 }
 .app-seal img {
-  width: 74px;
-  height: 74px;
+  width: 60px;
+  height: 60px;
   object-fit: contain;
-  transform: rotate(2deg);
 }
 .app-copy {
-  position: relative;
-  z-index: 1;
+  grid-area: copy;
+  min-width: 0;
 }
-.app-title-row,
-.connection-group-label-content,
-.connection-title-row {
+.app-title-row {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 .app-title-row h3 {
-  font-family: var(--font-s);
-  font-size: 26px;
-  font-weight: 900;
+  font-size: 23px;
   letter-spacing: 0.04em;
 }
 .brand-outline {
@@ -110,37 +97,99 @@
   min-height: 24px;
   padding: 2px 9px;
   font-size: 11px;
-  font-weight: 800;
   letter-spacing: 0.06em;
 }
-.app-copy > p {
-  margin-top: 7px;
-  max-width: 620px;
+.app-guide {
+  margin-top: 8px;
   font-size: 13.5px;
-  line-height: 1.75;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-.app-capabilities {
-  margin-top: 13px;
+.app-code-slot {
+  display: inline-block;
+  padding: 0 6px;
+  margin: 0 2px;
+}
+.app-task-map {
+  grid-area: tasks;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+.app-task {
+  min-width: 0;
+  padding: 12px 14px;
+}
+.app-task-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.app-task-head svg {
+  flex: none;
+}
+.app-task-role {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.app-task-path {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-}
-.app-capabilities span {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 700;
+  gap: 4px 8px;
+  margin-top: 6px;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 1.5;
 }
-.app-connect {
-  position: relative;
-  z-index: 1;
+.app-task-option {
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.app-actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  padding-top: 2px;
+}
+.app-actions .app-connect {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-width: 152px;
+  min-height: var(--control-h-lg);
+}
+.app-install-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.app-install-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.connection-group-label-content,
+.connection-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .connect-panel {
   margin-top: 14px;
@@ -705,30 +754,8 @@
   font-size: 12px;
 }
 
-@media (max-width: 1199px) {
-  .app-pass {
-    scroll-margin-top: calc(var(--mobile-shell-follow-top, 72px) + 12px);
-  }
-}
-
 .connection-card { container: connection-card / inline-size; }
 @container connection-card (max-width: 710px) {
-  .app-pass {
-    grid-template-columns: 76px minmax(0, 1fr);
-  }
-  .app-seal {
-    width: 72px;
-    height: 72px;
-    border-radius: 22px 22px 22px 9px;
-  }
-  .app-seal img {
-    width: 60px;
-    height: 60px;
-  }
-  .app-connect {
-    grid-column: 1/-1;
-    width: 100%;
-  }
   .paste-steps {
     grid-template-columns: 1fr;
   }
@@ -745,31 +772,6 @@
 @media (max-width: 640px) {
   .connection-card {
     padding: 20px 16px;
-  }
-  .app-pass {
-    grid-template-columns: 58px minmax(0, 1fr);
-    gap: 14px;
-    padding: 17px;
-  }
-  .app-pass::after {
-    display: none;
-  }
-  .app-seal {
-    width: 56px;
-    height: 56px;
-  }
-  .app-seal img {
-    width: 49px;
-    height: 49px;
-  }
-  .app-title-row h3 {
-    font-size: 21px;
-  }
-  .app-capabilities {
-    gap: 6px;
-  }
-  .app-capabilities span {
-    width: 100%;
   }
   .connect-panel {
     padding: 18px 14px;
@@ -855,20 +857,90 @@
   .connection-card:not(.is-adding) .advanced-zone,
   .connection-card.is-adding .connections-section,
   .connection-card.is-adding .mobile-add-connection { display: none; }
-  .app-pass { grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 16px 14px; margin-top: 18px; border-radius: 14px; align-items: start; }
-  .app-seal { width: 44px; height: 44px; border-radius: 13px; }
+  .app-pass {
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-areas: "seal title" "guide guide" "anchor anchor" "tasks tasks" "actions actions";
+    align-items: start;
+    gap: 0 12px;
+    margin-top: 18px;
+    padding: 17px;
+  }
+  .app-seal {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+  }
   .app-seal img { width: 38px; height: 38px; }
   .app-copy { display: contents; }
-  .app-title-row { min-width: 0; gap: 6px; align-self: center; }
-  .app-title-row h3 { font-size: 19px; letter-spacing: 0; overflow-wrap: anywhere; }
-  .app-copy > p, .app-capabilities, .app-connect, #maayuan-tutorial-start { grid-column: 1 / -1; }
-  .app-copy > p { margin: 0; font-size: 14px; }
+  .app-title-row {
+    grid-area: title;
+    align-self: center;
+    gap: 4px;
+  }
+  .app-title-row h3 { font-size: 19px; letter-spacing: 0; }
   .brand-outline { min-height: 20px; padding: 2px 5px; font-size: 10px; }
-  .app-capabilities { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; gap: 6px; }
-  .app-capabilities span { width: auto; min-width: 0; padding: 4px 0; background: transparent; border-radius: 0; font-size: 12px; }
-  .app-capabilities svg { flex: none; }
-  .app-capabilities .no-read { background: transparent; }
-  .app-connect { width: 100%; }
+  .app-title-row:has(.maayuan-tutorial-entry) { margin-inline: -5px -12px; }
+  .app-title-row .maayuan-tutorial-entry { padding-inline: 4px; font-size: 11px; }
+  .app-guide { grid-area: guide; margin-top: 10px; font-size: 13px; line-height: 1.65; }
+  #maayuan-tutorial-start { grid-area: anchor; }
+  .app-pass .app-wide { display: none; }
+  .app-pass .app-narrow { display: revert; }
+  .app-task-map {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: 14px;
+    border-radius: 12px;
+    background: var(--paper);
+  }
+  .app-task {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+  }
+  .app-task + .app-task { border-top: 1px solid var(--line); }
+  .app-task.no-read { border-radius: 0 0 12px 12px; }
+  .app-task-head { gap: 8px; font-size: inherit; }
+  .app-task-head svg,
+  .no-read .app-task-head svg { width: 16px; height: 16px; color: var(--ink-60); }
+  .app-task-mobile-mode { color: var(--ink-60); font-weight: 600; text-align: right; }
+  .app-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    margin-top: 12px;
+    padding-top: 0;
+    color: var(--ink-60);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  .app-install-link {
+    position: relative;
+    gap: 0;
+    color: var(--theme-accent-text, var(--accent-strong));
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .app-install-cta { gap: 2px; font-weight: inherit; }
+  .app-install-link::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0 -12px;
+  }
+  .app-actions .app-connect {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-h);
+    margin-top: 12px;
+  }
   .paste-steps { grid-template-columns: 1fr; }
   .connect-panel { padding: 16px 12px; border-radius: 14px; }
   .connections-section { margin-top: 20px; }

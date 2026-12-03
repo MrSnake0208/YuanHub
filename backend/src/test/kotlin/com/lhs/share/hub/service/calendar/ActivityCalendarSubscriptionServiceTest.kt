@@ -6,6 +6,7 @@ import com.lhs.share.hub.controller.calendar.request.CalendarSubscribeRequest
 import com.lhs.share.hub.controller.calendar.response.ActivityCalendarItem
 import com.lhs.share.hub.controller.calendar.response.ActivityCalendarResponse
 import com.lhs.share.hub.controller.calendar.response.ActivityCalendarSourceType
+import com.lhs.share.hub.repository.ActivityCalendarRewardRepository
 import com.lhs.share.hub.repository.ActivityCalendarSubscriptionRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
@@ -32,6 +33,10 @@ import java.time.ZoneOffset
 
 class ActivityCalendarSubscriptionServiceTest {
     private val repository = mockk<ActivityCalendarSubscriptionRepository>()
+    private val rewards = mockk<ActivityCalendarRewardRepository> {
+        every { find(any()) } returns null
+        every { findAll(any()) } returns emptyList()
+    }
     private val accounts = mockk<SubAccountRepository>()
     private val calendar = mockk<ActivityCalendarService>()
     private val transaction = TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true))
@@ -39,7 +44,7 @@ class ActivityCalendarSubscriptionServiceTest {
     private val day = LocalDate.parse("2026-10-05")
     private val owner = SubAccount(userId = "user", accountId = "account", name = "大号", game = "如鸢")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
-    private val service = ActivityCalendarSubscriptionService(repository, accounts, calendar, transaction, clock)
+    private val service = ActivityCalendarSubscriptionService(repository, accounts, calendar, transaction, rewards, clock)
     private fun item(id: String = "event", end: LocalDate = day.plusDays(2)) = ActivityCalendarItem(
         id,
         ActivityCalendarSourceType.MANUAL,
@@ -285,6 +290,7 @@ class ActivityCalendarSubscriptionServiceTest {
                 accounts,
                 calendar,
                 transaction,
+                rewards,
                 Clock.fixed(now.minusSeconds(1), ZoneOffset.UTC),
             )
         assertEquals(1, before.summary("user", "account").totalPending)
@@ -296,6 +302,7 @@ class ActivityCalendarSubscriptionServiceTest {
                 accounts,
                 calendar,
                 transaction,
+                rewards,
                 Clock.fixed(Instant.parse("2026-10-05T16:00:00Z"), ZoneOffset.UTC),
             )
         assertEquals(1, nextDay.summary("user", "account").totalPending)

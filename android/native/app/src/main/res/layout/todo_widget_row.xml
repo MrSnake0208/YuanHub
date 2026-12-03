@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/WidgetRow"
+    android:id="@+id/todo_row"
+    android:layout_height="@dimen/todo_widget_row_height"
+    android:layout_weight="0"
+    android:layout_marginTop="@dimen/todo_widget_row_gap"
+    android:paddingEnd="0dp">
+
+    <ImageView
+        android:id="@+id/todo_bar"
+        android:layout_width="3dp"
+        android:layout_height="16dp"
+        android:importantForAccessibility="no"
+        android:background="@drawable/calendar_widget_bar_ongoing" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:layout_marginStart="5dp">
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@+id/todo_name"
+            android:layout_width="match_parent"
+            android:textSize="12sp" />
+
+        <TextView
+            style="@style/WidgetText"
+            android:id="@+id/todo_count"
+            android:layout_width="match_parent"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/widget_muted" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/widget_control"
+        android:layout_width="48dp"
+        android:layout_height="48dp">
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@+id/widget_control_text"
+            android:layout_width="34dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:textSize="13sp"
+            android:importantForAccessibility="no" />
+
+        <ImageView
+            android:id="@+id/widget_control_lock"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_gravity="center"
+            android:src="@drawable/calendar_widget_icon_lock"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

@@ -7,6 +7,7 @@ object BetaAccessPolicy {
         "/v1/battle-drafts",
         "/v1/battle-presets",
         "/v1/activity-calendar",
+        "/v1/redeem-codes",
         "/v1/recruitment",
         "/v1/achievements",
         "/v1/bonds",
@@ -28,6 +29,7 @@ object BetaAccessPolicy {
                 "/v1/operator/catalog",
                 "/v1/recruitment/catalog",
                 "/v1/achievements/catalog",
+                "/v1/redeem-codes",
             )
         ) {
             return false

@@ -25,7 +25,7 @@ class BetaOpenApiGateTest {
     private val tokens = mockk<OpenApiTokenRepository> { every { findByToken(any()) } returns null }
     private val accounts = mockk<SubAccountRepository>()
     private val beta = mockk<BetaService>()
-    private val service = OpenApiTokenService(tokens, accounts, mockk(), beta)
+    private val service = OpenApiTokenService(tokens, accounts, mockk(), beta, mockk())
     private fun deny() = BetaApiException(HttpStatus.FORBIDDEN, "beta_access_required", "join beta first")
 
     @Test

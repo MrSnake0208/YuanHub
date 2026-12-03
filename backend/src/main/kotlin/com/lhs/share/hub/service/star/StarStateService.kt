@@ -119,7 +119,7 @@ class StarStateService(
         val expectedRevision = nonNegative(request.expectedRevision, "expected_revision")
         val reason = request.reason ?: throw invalid("reason is required")
         if (reason !in setOf("pre_ocr_rebuild", "import_data_safety", "restore_local")) throw invalid("Unknown rebuild reason")
-        val submitted = normalize(request.inventory, request.planTargets, request.experience, request.bag)
+        val next = normalize(request.inventory, request.planTargets, request.experience, request.bag)
         if (reason == "pre_ocr_rebuild" && !request.planTargets.isNullOrEmpty()) throw invalid("OCR rebuild must clear plan targets")
         return starCasConflictBoundary({ throw currentConflict(userId, accountId, expectedGeneration) }) {
             requireNotNull(
@@ -128,14 +128,9 @@ class StarStateService(
                     checkVersion(current, expectedGeneration, expectedRevision)
                     requireResolvedInheritance(userId, accountId)
                     val oldLoadout = loadouts.findByUserIdAndAccountId(userId, accountId)
-                    val next = if (reason == "pre_ocr_rebuild") {
-                        val previous = current?.inventory.orEmpty()
-                        val oldIds = previous.map { it.instanceId }.toSet()
-                        if (submitted.inventory.any { it.instanceId in oldIds }) throw invalid("OCR rebuild requires new instance IDs")
-                        val inventory = inheritScannedBreakthroughs(previous, submitted.inventory, request.inventory.orEmpty())
-                        submitted.copy(inventory = inventory)
-                    } else {
-                        submitted
+                    if (reason == "pre_ocr_rebuild") {
+                        val oldIds = current?.inventory.orEmpty().map { it.instanceId }.toSet()
+                        if (next.inventory.any { it.instanceId in oldIds }) throw invalid("OCR rebuild requires new instance IDs")
                     }
                     val now = Instant.now()
                     val point = current?.let {
@@ -154,7 +149,6 @@ class StarStateService(
                             now,
                         )
                     }
-                    val saved = save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration + 1, next, now)
                     val existingLoadouts = oldLoadout?.loadouts.orEmpty()
                     val kept = if (reason == "restore_local") {
                         filterLoadouts(
@@ -165,18 +159,26 @@ class StarStateService(
                     } else {
                         null
                     }
+                    val submitted = request.inventory.orEmpty()
+                    val wornStages = mutableMapOf<String, Int>()
                     val inherited = if (reason == "pre_ocr_rebuild" && current != null && oldLoadout?.generation == current.generation) {
                         val byId = next.inventory.associateBy { it.instanceId }
                         inheritOcrLoadouts(
                             existingLoadouts,
                             current.inventory,
-                            // normalize sorts IDs for storage; allocation follows submitted inventory order, never UUID order.
-                            request.inventory.orEmpty().map { byId.getValue(it.instanceId) },
+                            // Storage is sorted by ID; allocate in submitted order instead.
+                            submitted.map { byId.getValue(it.instanceId) },
                             operatorIds(userId, accountId, accounts.requireAccount(userId, accountId).game),
-                        )
+                        ) { old, newId -> StarBreakthroughRules.recordedStage(old)?.let { wornStages[newId] = it } }
                     } else {
                         emptyList()
                     }
+                    val snapshot = if (reason != "restore_local" && current != null) {
+                        next.copy(inventory = inheritRebuildBreakthroughs(current.inventory, next.inventory, submitted, wornStages))
+                    } else {
+                        next
+                    }
+                    val saved = save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration + 1, snapshot, now)
                     val updatedLoadout = replaceLoadout(userId, accountId, expectedGeneration + 1, kept?.loadouts ?: inherited, now)
                     val summary = kept?.let {
                         StarRecoverySummary(
@@ -302,13 +304,16 @@ class StarStateService(
         oldInventory: List<StarStateEntry>,
         newInventory: List<StarStateEntry>,
         presentOperators: Set<String>,
+        onMatch: (StarStateEntry, String) -> Unit = { _, _ -> },
     ): List<StarOperatorLoadout> {
         val valid = filterLoadouts(source.sortedBy { it.operatorId }, oldInventory, presentOperators).loadouts
         val oldById = oldInventory.associateBy { it.instanceId }
-        fun key(entry: StarStateEntry) = OcrWearKey(entry.kind, entry.name.trim(), entry.quality, entry.level)
-        val available = newInventory.groupBy(::key).mapValues { (_, entries) -> ArrayDeque(entries.map { it.instanceId }) }
+        val available = newInventory.groupBy(::rebuildKey).mapValues { (_, entries) -> ArrayDeque(entries.map { it.instanceId }) }
         return valid.mapNotNull { loadout ->
-            fun match(id: String?): String? = id?.let { oldById[it] }?.let { available[key(it)]?.removeFirstOrNull() }
+            fun match(id: String?): String? {
+                val old = id?.let { oldById[it] } ?: return null
+                return available[rebuildKey(old)]?.removeFirstOrNull()?.also { onMatch(old, it) }
+            }
             val slots = loadout.slots
             loadout.copy(
                 slots = StarLoadoutSlots(
@@ -323,30 +328,48 @@ class StarStateService(
         }
     }
 
-    private data class OcrWearKey(val kind: String, val name: String, val quality: String, val level: Int)
+    private data class RebuildKey(val kind: String, val name: String, val quality: String, val level: Int)
+    private fun rebuildKey(entry: StarStateEntry) = RebuildKey(entry.kind, entry.name.trim(), entry.quality, entry.level)
 
-    internal fun inheritScannedBreakthroughs(
+    internal fun inheritRebuildBreakthroughs(
         previous: List<StarStateEntry>,
         normalized: List<StarStateEntry>,
         submitted: List<StarInventoryEntryRequest>,
+        wornStages: Map<String, Int> = emptyMap(),
     ): List<StarStateEntry> {
-        fun key(star: StarStateEntry) = OcrWearKey(star.kind, star.name, star.quality, star.level)
-        val previousGroups = previous.groupBy(::key)
+        val previousGroups = previous.groupBy(::rebuildKey)
         val byId = normalized.associateBy { it.instanceId }
         val undeclared = submitted.filter { it.breakthroughStage == null }.map { it.instanceId }.toSet()
-        val inherited = mutableSetOf<String>()
-        // New IDs have no individual identity across scans. Keep only the minimum
-        // number of post-gate instances that must remain after possible removals.
-        for ((group, scanned) in submitted.map { byId.getValue(it.instanceId) }.groupBy(::key)) {
+        val inherited = mutableMapOf<String, Int>()
+        // New IDs have no individual identity across scans; only carry guaranteed counts.
+        for ((group, scanned) in submitted.map { byId.getValue(it.instanceId) }.groupBy(::rebuildKey)) {
             val stages = StarBreakthroughRules.allowed(group.level, group.quality)
             if (stages.first == stages.last) continue
-            val old = previousGroups[group].orEmpty()
+            val old = previousGroups[group] ?: continue
+            val candidates = scanned.filter { it.instanceId in undeclared }
+            if (candidates.isEmpty()) continue
             val removed = (old.size - scanned.size).coerceAtLeast(0)
-            val confirmed = scanned.count { it.breakthroughStage == stages.last }
-            val remaining = (old.count { it.breakthroughStage == stages.last } - removed - confirmed).coerceAtLeast(0)
-            inherited += scanned.filter { it.instanceId in undeclared }.take(remaining).map { it.instanceId }
+            val remaining = stages.associateWith { stage ->
+                val accounted = scanned.count {
+                    it.instanceId !in undeclared && (it.breakthroughStage == stage || it.breakthroughStage == null)
+                }
+                (old.count { it.breakthroughStage == stage } - removed - accounted).coerceAtLeast(0)
+            }.toMutableMap()
+            fun assign(entry: StarStateEntry, stage: Int) {
+                inherited[entry.instanceId] = stage
+                remaining[stage] = remaining.getValue(stage) - 1
+            }
+            for (entry in candidates) {
+                val stage = wornStages[entry.instanceId] ?: continue
+                if (remaining.getOrDefault(stage, 0) > 0) assign(entry, stage)
+            }
+            for (entry in candidates.sortedBy { it.instanceId in wornStages }) {
+                if (entry.instanceId in inherited) continue
+                val stage = stages.firstOrNull { remaining.getValue(it) > 0 } ?: break
+                assign(entry, stage)
+            }
         }
-        return normalized.map { if (it.instanceId in inherited) it.copy(breakthroughStage = it.level / 10) else it }
+        return normalized.map { entry -> inherited[entry.instanceId]?.let { entry.copy(breakthroughStage = it) } ?: entry }
     }
 
     private fun filterLoadouts(
@@ -506,7 +529,7 @@ class StarStateService(
                     throw invalid("star level exceeds its quality limit")
                 }
                 val stage = when {
-                    raw == null -> StarBreakthroughRules.defaultStage(level, entry.quality)
+                    raw == null -> StarBreakthroughRules.inferred(level, entry.quality)
                     raw.isNull -> null
                     raw.isIntegralNumber && raw.canConvertToInt() && raw.intValue() in allowed -> raw.intValue()
                     else -> throw invalid("breakthrough_stage must match star level and quality")

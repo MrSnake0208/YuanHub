@@ -15,7 +15,7 @@
   "account_id": "sub-account-id",
   "revision": 1,
   "schema_version": 1,
-  "status_order": ["skip", "active", "graduated", "discarded"],
+  "status_order": ["skip", "active", "graduated"],
   "pinned_ids": ["operator-id"],
   "tags": [{ "id": "main", "name": "主力", "operator_ids": ["operator-id"] }]
 }
@@ -27,7 +27,7 @@ PUT 提交整个快照内容，将响应的 `account_id`、`revision` 去掉，�
 | --- | --- |
 | `schema_version` | 整数 `1` |
 | `expected_revision` | 整数 `0..9007199254740990`，必须等于当前版本 |
-| `status_order` | `active/graduated/skip/discarded` 四态的完整、不重复排列；前端隐藏弃置时仍保留该值 |
+| `status_order` | `active/graduated/skip` 的完整、不重复排列。兼容接收旧排列中的 `discarded`，读取和保存时略去此项 |
 | `pinned_ids` | 有序、不重复，最多 1000 个密探 ID |
 | `tags` | 最多 20 个；稳定 ID 为 1–80 个 ASCII 字母、数字、下划线或连字符且唯一 |
 | `tags[].name` | 去除首尾空白后 1–40 字且唯一 |

@@ -24,7 +24,15 @@
   font: 600 11px/1.5 var(--font-b);
 }
 .nav-group-label::after { flex: 1; height: 1px; }
-.sidebar-more { flex: none; margin-top: 8px; }
+.sidebar-nav-utilities { flex: none; margin-top: 8px; }
+.sidebar-nav-utilities.has-customize { padding-top: 8px; border-top: 1px solid var(--line); }
+.nav-customize-button {
+  min-height: 34px;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font: 600 13px/1.4 var(--font-b);
+}
 .island-foot { position: relative; }
 .sidebar-more-trigger {
   display: flex;

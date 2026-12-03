@@ -225,7 +225,7 @@ class StarInventorySyncMongoTest {
         }
     }
 
-    @Test fun `MaaYuan v1 scan keeps a manual breakthrough and defaults newly observed gate stones`() {
+    @Test fun `MaaYuan v1 scan keeps a manual breakthrough and leaves uncalibrated gate stones unknown`() {
         val known = StarInventoryEntryRequest("old", "main", "天府", "orange", 20, breakthroughStage = IntNode(2))
         stateService.patch(
             "owner",
@@ -246,8 +246,8 @@ class StarInventorySyncMongoTest {
         )
         service().sync("owner", "a", StarInventorySyncRequest.fromWire(wire))
         val stars = stateService.current("owner", "a").inventory
-        assertEquals(listOf(1, 2), stars.filter { it.kind == "main" }.map { it.breakthroughStage }.sortedBy { it })
-        assertEquals(1, stars.single { it.kind == "support" }.breakthroughStage)
+        assertEquals(listOf(null, 2), stars.filter { it.kind == "main" }.map { it.breakthroughStage }.sortedBy { it })
+        assertEquals(null, stars.single { it.kind == "support" }.breakthroughStage)
     }
 
     @Test fun `optional bag capacity persists while legacy scans keep capacity unknown`() {
@@ -491,7 +491,7 @@ class StarInventorySyncMongoTest {
                 remark = null,
             ),
         )
-        val tokens = OpenApiTokenService(tokenRepo, accountsRepo, mockk(), mockk<BetaService>(relaxed = true))
+        val tokens = OpenApiTokenService(tokenRepo, accountsRepo, mockk(), mockk<BetaService>(relaxed = true), mockk())
         val controller = OpenApiStarInventorySyncController(tokens, service())
         val factory = TomcatServletWebServerFactory(0).apply {
             address = InetAddress.getByName("127.0.0.1")

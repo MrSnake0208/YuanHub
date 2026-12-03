@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:id="@android:id/background"
+    android:orientation="vertical"
+    android:background="@drawable/calendar_widget_background"
+    android:padding="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="20dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            style="@style/WidgetSeal"
+            android:id="@+id/widget_game"
+            android:text="@string/widget_daihao" />
+
+        <TextView
+            android:importantForAccessibility="no"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            style="@style/WidgetPill"
+            android:id="@+id/widget_meta" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:orientation="vertical"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:background="@drawable/calendar_widget_state_card"
+        android:layout_marginTop="8dp"
+        android:padding="7dp">
+
+        <ImageView
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:id="@+id/widget_state_icon"
+            android:src="@drawable/calendar_widget_icon_sync"
+            android:background="@drawable/calendar_widget_emblem_sync"
+            android:scaleType="center"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:layout_marginTop="3dp">
+
+            <TextView
+                style="@style/WidgetBold"
+                android:layout_width="match_parent"
+                android:id="@+id/widget_state_title"
+                android:textSize="13sp"
+                android:maxLines="2"
+                android:gravity="center"
+                android:text="@string/widget_open_to_update" />
+
+            <TextView
+                style="@style/WidgetText"
+                android:layout_width="match_parent"
+                android:id="@+id/widget_state_desc"
+                android:maxLines="4"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/widget_muted"
+                android:text="@string/widget_sync_desc" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/WidgetBold"
+            android:id="@+id/widget_state_cta"
+            android:background="@drawable/calendar_widget_cta_sync"
+            android:textColor="@color/widget_on_strong"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:layout_marginTop="4dp"
+            android:text="@string/widget_sync_cta" />
+    </LinearLayout>
+</LinearLayout>

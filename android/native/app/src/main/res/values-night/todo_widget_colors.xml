@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="todo_done_text">#B4DBB5</color>
+    <color name="todo_done_line">#60856A</color>
+    <color name="todo_done_bg">#293D2D</color>
+    <color name="todo_count_bg">#51412C</color>
+    <color name="todo_reserve_bar">#3E4C65</color>
+</resources>

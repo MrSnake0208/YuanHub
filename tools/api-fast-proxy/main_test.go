@@ -470,7 +470,6 @@ func TestRoutesPrivateReadsAllowlist(t *testing.T) {
 		"/v1/inventory/catalog",
 		"/hub/ledger/catalog",
 		"/v1/changelog",
-		"/v1/development-goals",
 		"/v1/level/catalog",
 		"/v1/level/catalog/main-1-1",
 		"/v1/beta/status",

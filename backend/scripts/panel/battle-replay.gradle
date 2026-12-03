@@ -1,0 +1,38 @@
+allprojects {
+    plugins.withId('org.jetbrains.kotlin.jvm') {
+        def privateRoot = layout.projectDirectory.dir('../.dev/battle-panel')
+        if (layout.buildDirectory.get().asFile == layout.projectDirectory.dir('build').asFile) {
+            layout.buildDirectory = privateRoot.dir('build')
+        }
+        kotlin.sourceSets.main.kotlin.srcDir(privateRoot.dir('src/main/kotlin'))
+        kotlin.sourceSets.test.kotlin.srcDir(privateRoot.dir('src/test/kotlin'))
+        tasks.matching { it.name in ['jar', 'bootJar', 'bootBuildImage'] }.configureEach {
+            doFirst { throw new GradleException('Do not package the application with the private engine init script') }
+        }
+
+        def engineJar = tasks.register('battlePanelEngineJar', Jar) {
+            dependsOn tasks.named('classes')
+            from(sourceSets.main.output) {
+                include 'com/lhs/share/hub/service/battlepanel/engine/**'
+            }
+            from(privateRoot.dir('src/main/resources'))
+            archiveFileName = 'engine.jar'
+            destinationDirectory = privateRoot
+            doFirst {
+                if (!privateRoot.file('src/main/resources/META-INF/services/com.lhs.share.hub.service.battlepanel.BattlePanelEngineProvider').asFile.isFile()) {
+                    throw new GradleException('Local battle panel engine sources are missing')
+                }
+            }
+        }
+
+        tasks.register('battlePanelReplay', JavaExec) {
+            dependsOn engineJar, tasks.named('testClasses')
+            classpath = sourceSets.test.runtimeClasspath
+            mainClass = 'com.lhs.share.hub.service.battlepanel.engine.BattlePanelReplay'
+            doFirst {
+                args project.property('battleRules'), project.property('battleCases'), project.property('battleOutput'),
+                    engineJar.get().archiveFile.get().asFile.absolutePath
+            }
+        }
+    }
+}

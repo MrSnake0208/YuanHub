@@ -35,7 +35,7 @@ class OpenApiOperatorControllerContractTest {
             OpenApiPrincipal("u1", "acc1")
         val expected = OperatorAnnotationListResponse(
             "acc1",
-            listOf(OperatorAnnotationResponse("op1", "discarded", "保留备注", 3, Instant.EPOCH)),
+            listOf(OperatorAnnotationResponse("op1", "active", "保留备注", 3, Instant.EPOCH)),
         )
         every { subjective.annotations("u1", "acc1") } returns expected
         assertEquals(expected, api.annotations("Bearer read").data)

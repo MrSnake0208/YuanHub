@@ -19,6 +19,7 @@ import { beta } from './beta.js'
 import * as userApi from '../api/user.js'
 import { getCurrentAdminAccess } from '../api/admin.js'
 import { hasAnyAdminCapability } from '../utils/authPermissions.js'
+import { initAndroidWidgetBridge, refreshAndroidWidgetSession, syncAndroidWidgetSession } from '../platform/androidWidgetBridge.js'
 
 const STORAGE_KEY = 'yh_auth'
 
@@ -52,7 +53,7 @@ function refreshIdentity(token) {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
     const { sub, jti, iat } = JSON.parse(atob(part))
     if (!sub || !Number.isFinite(iat)) return null
-    return { session: jti || `legacy-refresh:${sub}:${iat}`, issued: iat }
+    return { subject: sub, session: jti || `legacy-refresh:${sub}:${iat}`, issued: iat }
   } catch { return null }
 }
 
@@ -71,7 +72,22 @@ function adoptNewerRefresh() {
   auth.accessToken = latest.accessToken
   auth.refreshToken = latest.refreshToken
   auth.refreshRejected = false
+  void syncAndroidWidgetSession(auth)
   return true
+}
+
+// The retry window can issue a new access token with the same refresh token.
+function adoptNativeSession(data) {
+  const before = refreshIdentity(auth.refreshToken)
+  const after = refreshIdentity(data.refresh_token)
+  if (!before || !after || after.subject !== userId() || before.subject !== after.subject ||
+      before.session !== after.session || after.issued < before.issued) return
+  if (after.issued === before.issued &&
+      !(refreshIdentity(data.token)?.issued > refreshIdentity(auth.accessToken)?.issued)) return
+  auth.accessToken = data.token
+  auth.refreshToken = data.refresh_token
+  auth.refreshRejected = false
+  persist()
 }
 
 function persist() {
@@ -134,7 +150,7 @@ export const auth = reactive({
 
     const pending = (async function () {
       try {
-        const data = await userApi.refreshToken(token)
+        const data = await (refreshAndroidWidgetSession(auth) ?? userApi.refreshToken(token))
         if (!current()) return false
         if (adoptNewerRefresh()) return true
         const stored = loadSaved().refreshToken
@@ -216,6 +232,11 @@ export const auth = reactive({
     } catch (_e) {
       // 与 persist 同理：storage 不可用时不影响内存中的登出结果。
     }
+    const widgetSync = syncAndroidWidgetSession(auth)
+    if (widgetSync) {
+      await widgetSync
+      if (sessionGeneration !== generation) return
+    }
     if (typeof location !== 'undefined') {
       location.href = destination
     }
@@ -246,6 +267,7 @@ export function setTokens(payload, save = true) {
   auth.userInfo = user_info || auth.userInfo || null
   beta.setIdentity(auth.userInfo?.id || '')
   if (save) persist()
+  void syncAndroidWidgetSession(auth)
   return auth
 }
 
@@ -257,7 +279,7 @@ export function setTokens(payload, save = true) {
 // 因此不会因为这里的异步化造成权限绕过。
 export function init() {
   if (initRequest) return initRequest
-  initRequest = Promise.resolve()
+  initRequest = Promise.resolve(initAndroidWidgetBridge(auth, adoptNativeSession))
     .then(function () {
       if (!auth.accessToken) return null
       void auth.refreshAdminAccess({ suppressErrors: true })

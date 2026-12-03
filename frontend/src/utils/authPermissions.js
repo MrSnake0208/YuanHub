@@ -5,14 +5,15 @@ export const ADMIN_PERMISSIONS = Object.freeze({
   OPERATOR_PANEL_USE: 'operator_panel:use',
   OPERATOR_RELATIONSHIP_USE: 'operator_relationship:use',
   OPERATOR_RESERVE_USE: 'operator_reserve:use',
+  OPERATOR_TRAINING_RUN_USE: 'operator_training_run:use',
   OPERATOR_CATALOG_WRITE: 'operator_catalog:write',
   RECRUITMENT_CATALOG_WRITE: 'recruitment_catalog:write',
   ACHIEVEMENT_CATALOG_WRITE: 'achievement_catalog:write',
   BOND_CATALOG_WRITE: 'bond_catalog:write',
   RECRUITMENT_ACCESS_MANAGE: 'recruitment_access:manage',
   LEVEL_CATALOG_WRITE: 'level_catalog:write',
-  DEVELOPMENT_GOAL_MANAGE: 'development_goal:manage',
   ACTIVITY_CALENDAR_WRITE: 'activity_calendar:write',
+  ACTIVITY_REWARD_WRITE: 'activity_reward:write',
   CHANGELOG_WRITE: 'changelog:write',
   CHANGELOG_REVIEW: 'changelog:review',
   HELP_CENTER_WRITE: 'help_center:write',
@@ -21,7 +22,7 @@ export const ADMIN_PERMISSIONS = Object.freeze({
   AUDIT_READ: 'admin:audit:read'
 })
 
-export const ADMIN_ROLES = Object.freeze(['PLATFORM_ADMIN', 'CHANGELOG_EDITOR', 'CHANGELOG_REVIEWER', 'HELP_CENTER_EDITOR', 'ACTIVITY_CALENDAR_EDITOR', 'MAAYUAN_DIAGNOSTICS_READER', 'ARCHIVE_USER', 'OPERATOR_PANEL_USER', 'ACHIEVEMENT_CATALOG_EDITOR', 'BOND_CATALOG_EDITOR', 'LEDGER_CATALOG_EDITOR', 'OPERATOR_CATALOG_EDITOR', 'RECRUITMENT_CATALOG_EDITOR', 'LEVEL_CATALOG_EDITOR', 'SUPER_ADMIN'])
+export const ADMIN_ROLES = Object.freeze(['PLATFORM_ADMIN', 'CHANGELOG_EDITOR', 'CHANGELOG_REVIEWER', 'HELP_CENTER_EDITOR', 'ACTIVITY_CALENDAR_EDITOR', 'ACTIVITY_REWARD_EDITOR', 'MAAYUAN_DIAGNOSTICS_READER', 'ARCHIVE_USER', 'OPERATOR_PANEL_USER', 'ACHIEVEMENT_CATALOG_EDITOR', 'BOND_CATALOG_EDITOR', 'LEDGER_CATALOG_EDITOR', 'OPERATOR_CATALOG_EDITOR', 'RECRUITMENT_CATALOG_EDITOR', 'LEVEL_CATALOG_EDITOR', 'SUPER_ADMIN'])
 export const FEEDBACK_AREAS = Object.freeze([
   'INVENTORY',
   'OPERATOR',
@@ -103,6 +104,7 @@ export function hasAnyAdminCapability(access) {
     ((Array.isArray(access.permissions) && access.permissions.some(permission =>
       permission !== ADMIN_PERMISSIONS.ARCHIVE_ACCESS && permission !== ADMIN_PERMISSIONS.OPERATOR_PANEL_USE &&
       permission !== ADMIN_PERMISSIONS.OPERATOR_RELATIONSHIP_USE &&
-      permission !== ADMIN_PERMISSIONS.OPERATOR_RESERVE_USE)) || canManageAnyFeedback(access))
+      permission !== ADMIN_PERMISSIONS.OPERATOR_RESERVE_USE &&
+      permission !== ADMIN_PERMISSIONS.OPERATOR_TRAINING_RUN_USE)) || canManageAnyFeedback(access))
   )
 }

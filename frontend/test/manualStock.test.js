@@ -1,6 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildManualStockSnapshot, nextManualSnapshotTime, preserveHiddenStockEntries } from '../src/data/inventory/manualStock.js'
+import { MANUAL_ITEM_CATALOG } from '../src/data/inventory/manualItems.js'
+import { ITEM_CATALOG } from '../src/data/inventory/catalog.js'
+import { buildItemCategorySections } from '../src/data/inventory/itemSections.js'
+
+test('手动养成道具在现有分类展示，完整盘点保留明确零值并跳过未填写项', () => {
+  const entries = MANUAL_ITEM_CATALOG.map((item, index) => ({ ...item, count: [105, 0, ''][index] }))
+  for (const snapshotScope of ['full', 'listed']) {
+    const doc = buildManualStockSnapshot({ accountId: 'main', snapshotScope, entries })
+    assert.deepEqual(doc.records[0].entries, [
+      { id: 'chendengzhiying', name: '【陈登】之影', count: 105 },
+      { id: 'shizimiaozhiying', name: '【史子眇】之影', count: 0 },
+    ])
+  }
+  const section = buildItemCategorySections(ITEM_CATALOG).find(section => section.id === 'agent-development')
+  assert.deepEqual(section.subsections.find(section => section.id === 'manual-development').entries.map(item => item.id),
+    MANUAL_ITEM_CATALOG.map(item => item.id))
+  assert.throws(() => buildManualStockSnapshot({ snapshotScope: 'listed', entries: [{ id: 'chuqiquegu', count: '' }] }), /listed/)
+})
 
 test('手动调整生成 item full stock_snapshot 并省略 0 值', function () {
   const doc = buildManualStockSnapshot({

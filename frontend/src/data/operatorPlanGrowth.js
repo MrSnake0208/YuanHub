@@ -1,7 +1,7 @@
 import { operatorHuaji, operatorHuajiMax, operatorAwakeningSupported } from '../utils/operatorHuaji.js'
 import { operatorBaseId, isMovieOperator } from '../utils/operatorForms.js'
 import { getMaxEliteForLevel } from '../utils/operatorGrowthRules.js'
-import { calculateLevelRequirements, calculateXiuweiRequirements, calculateStarRequirements } from './operatorRequirements.js'
+import { calculateLevelRequirements, calculateXiuweiRequirements, calculateStarRequirements, calculateAwakeningRequirements, mergeRequirements } from './operatorRequirements.js'
 
 export function normalizeGrowthTarget(row, saved = {}) {
   const movie = isMovieOperator(row)
@@ -57,17 +57,19 @@ export function sharedPlanCalculations(catalog, currentById, selectedIds, target
         : { owned: false, stage: 0, awakened: null }
       const desired = targets[index].huaji
       const unknownStage = huaji.stage == null || desired?.stage == null
-      const awakeningUnsupported = desired?.awakened === true && huaji.awakened !== true
+      const movie = isMovieOperator(entry)
+      const needsAwakening = desired?.awakened === true && huaji.awakened !== true
+      const awakening = needsAwakening && !movie && operatorAwakeningSupported(entry) ? calculateAwakeningRequirements() : null
       const knownStar = unknownStage ? { heart: 0, money: 0, items: {} } : calculateStarRequirements(huaji.stage, desired.stage)
       result[entry.id] = {
         level: calculateLevelRequirements(current.level || 0, ownsCost ? levelTarget : current.level || 0, subProf, false, current.levelBreakthroughStage ?? current.level_breakthrough_stage),
         xiuwei: calculateXiuweiRequirements(current.elite || 0, ownsCost ? eliteTarget : current.elite || 0, job),
-        star: isMovieOperator(entry)
-          ? { heart: 0, money: 0, items: {}, unsupported: targets[index].starLevel > star }
-          : { ...knownStar, unsupported: unknownStage || awakeningUnsupported, awakeningUnsupported },
+        star: movie
+          ? { heart: 0, money: 0, items: {}, unsupported: targets[index].starLevel > star || needsAwakening }
+          : { ...knownStar, ...mergeRequirements(knownStar, awakening), unsupported: unknownStage || (needsAwakening && !awakening), awakening },
         sharedTarget: { level: levelTarget, elite: eliteTarget },
         sharedCostOwner: owner.name || owner.id,
-        sharedGrowth: forms.length > 1 || isMovieOperator(entry),
+        sharedGrowth: forms.length > 1 || movie,
         sharedUnsupported: !base,
       }
     })

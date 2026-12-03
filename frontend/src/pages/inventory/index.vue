@@ -1,10 +1,14 @@
 <template>
   <InventoryLayout>
-      <CompactToolHeader mobile-context class="inventory-header" title="库存">
+      <CompactToolHeader mobile-context class="inventory-header" title="库存" help-page-key="inventory">
         <template #account>
           <DataAccountContextBar compact :accounts="accounts" :account-id="accountId" :game="agentGameFilter"
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch"
             :switch-disabled="dailyBusy || drawResourceLocked || mailboxBusy || savingStock || !!pendingStockDocument || importing || rewardImportBusy || !!recordsBusyId" switch-disabled-reason="正在保存或确认入账，请处理完成后再切换账号。" />
+        </template>
+        <template #help>
+          <p>在「导入/导出」选择本站库存备份或其他工具导出的库存文件。</p>
+          <p v-for="source in inventoryImportSources" :key="source.title"><strong>{{ source.title }}</strong> · {{ source.from }}</p>
         </template>
         <template #primary-actions>
           <div class="inventory-actions">
@@ -605,7 +609,7 @@
                   v-for="e in visibleStockEditorEntries"
                   :key="e.id"
                   class="slot stock-edit-slot"
-                  :class="{ 'is-changed': isValidStockCount(stockDraft[e.id]) && Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0) }"
+                  :class="{ 'is-changed': isValidStockCount(stockDraft[e.id]) && (stockOriginal[e.id] === '' || Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0)) }"
                 >
                   <div
                     class="slot-ic"
@@ -629,7 +633,7 @@
                     />
                   </div>
                   <InventoryItemName :entry="e" />
-                  <span v-if="isValidStockCount(stockDraft[e.id]) && Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0)" class="stock-changed-mark" aria-label="已修改">已改</span>
+                  <span v-if="isValidStockCount(stockDraft[e.id]) && (stockOriginal[e.id] === '' || Number(stockDraft[e.id]) !== Number(stockOriginal[e.id] || 0))" class="stock-changed-mark" aria-label="已修改">已改</span>
                   <span
                     v-if="entityType === 'agent'"
                     class="slot-tag star"
@@ -638,7 +642,7 @@
                   >
                   <div
                     class="stock-stepper"
-                    :class="{ invalid: !isValidStockCount(stockDraft[e.id]) }"
+                    :class="{ invalid: !isBlankManualStock(e.id) && !isValidStockCount(stockDraft[e.id]) }"
                   >
                     <button
                       type="button"
@@ -654,6 +658,8 @@
                     </button>
                     <input
                       v-model="stockDraft[e.id]"
+                      :placeholder="entityType === 'item' && MANUAL_ITEM_IDS.has(e.id) ? '未填写' : undefined"
+                      :title="entityType === 'item' && MANUAL_ITEM_IDS.has(e.id) ? '手动记录；留空保留原值，填 0 表示没有' : undefined"
                       class="stock-count-input"
                       :type="e.id === 'baijinbi' ? 'text' : 'number'"
                       inputmode="numeric"
@@ -668,7 +674,7 @@
                       type="button"
                       :disabled="
                         stockInputsLocked ||
-                        !isValidStockCount(stockDraft[e.id]) ||
+                        (!isValidStockCount(stockDraft[e.id]) && !isBlankManualStock(e.id)) ||
                         Number(stockDraft[e.id]) >= 2147483647
                       "
                       :aria-label="'增加' + (e.name || e.id) + '库存'"
@@ -744,7 +750,7 @@
                       </div>
                       <InventoryItemName :entry="e" />
                       <span class="slot-count" :class="{ zero: !e.owned }">{{
-                        inventorySetupNeeded ? '—' : fmtCount(e.count)
+                        inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count)
                       }}</span>
                     </li>
                   </ul>
@@ -839,14 +845,14 @@
                                     @load="onImgLoad"
                                     @error="onImgError"
                                   />
-                                  <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span>
+                                  <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                                 </div>
                                 <InventoryItemName :entry="e" />
                                 <span
                                   v-if="section.subsectionLayout !== 'shelves'"
                                   class="slot-count"
                                   :class="{ zero: !e.owned }"
-                                  >{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span
+                                  >{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span
                                 >
                               </li>
                             </ul>
@@ -874,10 +880,10 @@
                                 @load="onImgLoad"
                                 @error="onImgError"
                               />
-                              <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span>
+                              <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                             </div>
                             <InventoryItemName :entry="e" />
-                            <span v-if="section.subsectionLayout !== 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded ? '—' : fmtCount(e.count) }}</span>
+                            <span v-if="section.subsectionLayout !== 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                           </li>
                         </ul>
                       </div>
@@ -1147,13 +1153,16 @@
             </div>
             <template v-else>
               <AcquiredPeriodReport
-                :insights="periodInsights"
+                v-model:random-only="randomOnly"
+                :insights="periodReportInsights"
                 :dispatch-duration="periodDispatchDuration"
                 :gold-agent-ids="goldAgentIdsForStats"
                 :agent-rarity-by-id="agentRarityById"
                 :item-totals-available="!acquiredTotalsErrors.item"
-                :agent-totals-available="!acquiredTotalsErrors.agent"
+                :agent-totals-available="randomOnly ? !randomDropUnavailable : !acquiredTotalsErrors.agent"
                 :records-available="!acquiredRecordsError"
+                :random-drop-unavailable="randomDropUnavailable"
+                :agent-history-complete="agentHistoryComplete"
                 :favorite-loading="favoriteLoading || agentCatalogLoading"
                 :favorite-error="favoriteError || agentCatalogError"
               >
@@ -1632,6 +1641,7 @@ import { usePersistedTab } from "../../utils/persistedTab.js";
 import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
 import { xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from "../../api/request.js";
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef } from "vue";
+import { useRoute } from "vue-router";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import {
   Archive,
@@ -1717,6 +1727,7 @@ import {
   mapsHaveSameCounts,
   summarizeDispatchDuration,
 } from "../../data/inventory/acquiredStats.js";
+import { BASE_INTEL_CHANNEL, SHOUCHUN_DISPATCH_CHANNEL } from "../../data/inventory/rewardChannels.js";
 import {
   agentMatchesGame,
   buildAgentGroups,
@@ -1740,6 +1751,7 @@ import {
   nextManualSnapshotTime,
   preserveHiddenStockEntries,
 } from "../../data/inventory/manualStock.js";
+import { MANUAL_ITEM_IDS } from "../../data/inventory/manualItems.js";
 import {
   staminaCostOf,
   validateInventoryExchangeDocument,
@@ -1752,11 +1764,14 @@ import {
   nextBusinessDayStartIso,
 } from "../../utils/businessDay.js";
 
+const initialQuery = useRoute()?.query;
+const openRecentHarvest = initialQuery?.tab === "acquired" && initialQuery.book === "base" && initialQuery.range === "7d";
 const activeTab = usePersistedTab(
   "inventory-tabs",
   "manifest",
   ["manifest", "acquired", "records"],
 );
+if (openRecentHarvest) activeTab.value = "acquired";
 const manifestPanel = ref(null);
 let manifestResizeObserver;
 const entityType = ref("item");
@@ -1852,11 +1867,11 @@ const currentEntries = computed(() => currentStockEntries.value.map(entry => ({
 })));
 const acquiredEntries = ref([]);
 const acquiredEntityType = ref("all");
-const rangeFrom = ref(addCalendarDays(businessDate(new Date()), -29));
-const rangeTo = ref(businessDate(new Date()));
-const rangePreset = ref("30d");
+const rangeTo = ref(businessDate());
+const rangeFrom = ref(addCalendarDays(rangeTo.value, openRecentHarvest ? -6 : -29));
+const rangePreset = ref(openRecentHarvest ? "7d" : "30d");
 const acquiredView = ref("overview");
-const reportBook = ref("resources");
+const reportBook = ref(openRecentHarvest ? "base" : "resources");
 const resourceReportRange = ref({ from: rangeFrom.value, to: rangeTo.value });
 const acquiredSearch = ref("");
 const acquiredSource = ref("all");
@@ -1871,6 +1886,11 @@ const acquiredRecordsError = ref("");
 const acquiredRecordsTruncated = ref(false);
 const acquiredAgentHistoryError = ref("");
 const acquiredAgentHistoryTruncated = ref(false);
+const randomOnly = ref(false);
+const randomDropUnavailable = computed(() => acquiredRecordsError.value
+  ? "奖励流水未能加载，暂时无法只看随机掉落。"
+  : acquiredRecordsTruncated.value ? "奖励流水不完整，暂时无法只看随机掉落。" : "");
+const agentHistoryComplete = computed(() => !acquiredAgentHistoryError.value && !acquiredAgentHistoryTruncated.value);
 const acquiredRecordProgress = ref({ pages: 0, records: 0 });
 const acquiredTotalsObject = ref({});
 const acquiredTotalsByType = ref({ item: {}, agent: {} });
@@ -2604,7 +2624,8 @@ const manifestBaseEntries = computed(function () {
   const stock = currentMap.value;
   return localCatalog.value.map(function (entry) {
     const count = stock[entry.id] != null ? stock[entry.id] : 0;
-    return Object.assign({}, entry, { count: count, owned: count > 0 });
+    const known = entityType.value !== 'item' || !MANUAL_ITEM_IDS.has(entry.id) || stock[entry.id] != null;
+    return Object.assign({}, entry, { count: count, owned: count > 0, known });
   });
 });
 const manifestEntries = computed(function () {
@@ -2631,7 +2652,7 @@ const manifestEntries = computed(function () {
   }
   return manifestBaseEntries.value.filter(function (e) {
     if (f === "owned" && !e.owned) return false;
-    if (f === "missing" && e.owned) return false;
+    if (f === "missing" && (e.owned || e.known === false)) return false;
     if (q) {
       const hay = [e.name, e.id, e.category, e.prof, e.subProf]
         .filter(Boolean)
@@ -2829,6 +2850,7 @@ const visibleStockEditorEntries = computed(function () {
 });
 const stockDraftError = computed(function () {
   const invalid = stockEditorEntries.value.find(function (item) {
+    if (isBlankManualStock(item.id)) return false;
     return !isValidStockCount(stockDraft.value[item.id]);
   });
   return invalid
@@ -2841,7 +2863,7 @@ const stockChangedCount = computed(function () {
     const value = stockDraft.value[item.id];
     return (
       isValidStockCount(value) &&
-      Number(value) !== Number(stockOriginal.value[item.id] || 0)
+      (stockOriginal.value[item.id] === '' || Number(value) !== Number(stockOriginal.value[item.id] || 0))
     );
   }).length;
 });
@@ -2922,11 +2944,24 @@ const periodInsights = computed(function () {
     itemRecords: acquiredItemRecords.value,
     agentRecords: acquiredAgentRecords.value,
     agentHistoryRecords: acquiredAgentHistoryRecords.value,
-    agentHistoryComplete:
-      !acquiredAgentHistoryError.value && !acquiredAgentHistoryTruncated.value,
+    agentHistoryComplete: agentHistoryComplete.value,
     favoriteAgents: favoriteAgentsForStats.value,
     rangeEnd: rangeTo.value,
   });
+});
+const periodReportInsights = computed(() => {
+  if (!randomOnly.value) return periodInsights.value;
+  const randomDrop = record => record.acquisition_channel === SHOUCHUN_DISPATCH_CHANNEL ||
+    record.acquisition_channel === BASE_INTEL_CHANNEL;
+  const available = !randomDropUnavailable.value;
+  const { agents } = buildRewardInsights({
+    agentRecords: available ? acquiredAgentRecords.value.filter(randomDrop) : [],
+    agentHistoryRecords: available ? acquiredAgentHistoryRecords.value.filter(randomDrop) : [],
+    agentHistoryComplete: available && agentHistoryComplete.value,
+    favoriteAgents: favoriteAgentsForStats.value,
+    rangeEnd: rangeTo.value,
+  });
+  return { ...periodInsights.value, agents };
 });
 const periodHasData = computed(function () {
   const totals = Object.values(acquiredTotalsByType.value.item || {}).concat(
@@ -3267,6 +3302,10 @@ function isValidStockCount(value) {
   return Number.isInteger(count) && count >= 0 && count <= 2147483647;
 }
 
+function isBlankManualStock(id) {
+  return entityType.value === 'item' && MANUAL_ITEM_IDS.has(id) && stockDraft.value[id] === '';
+}
+
 function adjustStockCount(id, delta) {
   const current = Number(stockDraft.value[id]);
   if (!Number.isInteger(current)) return;
@@ -3321,7 +3360,8 @@ async function startStockEdit(scopeEntries, scopeName) {
   pendingStockDocument.value = null;
   const draft = {};
   stockEditEntries.value.forEach(function (item) {
-    draft[item.id] = Number(currentMap.value[item.id]) || 0;
+    draft[item.id] = entityType.value === 'item' && MANUAL_ITEM_IDS.has(item.id) && currentMap.value[item.id] == null
+      ? '' : Number(currentMap.value[item.id]) || 0;
   });
   stockDraft.value = Object.assign({}, draft);
   stockOriginal.value = Object.assign({}, draft);
@@ -3409,7 +3449,7 @@ async function saveStockEdit() {
   try {
     if (!pendingStockDocument.value) {
       const snapshotScope = stockEditScopeIds.value ? "listed" : "full";
-      const visibleDraftEntries = stockEditorEntries.value.map(function (item) {
+      const visibleDraftEntries = stockEditorEntries.value.filter(item => !isBlankManualStock(item.id)).map(function (item) {
         return { id: item.id, name: item.name || item.id, count: Number(stockDraft.value[item.id]) };
       });
       const draftEntries = targetType === "item" && snapshotScope === "full"

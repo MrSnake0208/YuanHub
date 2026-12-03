@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/WidgetRow"
+    android:id="@+id/todo_row"
+    android:layout_height="24dp"
+    android:layout_weight="0"
+    android:layout_marginTop="4dp">
+
+    <ImageView
+        android:id="@+id/todo_bar"
+        android:layout_width="3dp"
+        android:layout_height="12dp"
+        android:importantForAccessibility="no"
+        android:background="@drawable/calendar_widget_bar_ongoing" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/todo_name"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_marginStart="5dp" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/todo_count"
+        android:textColor="@color/widget_pool_text"
+        android:layout_marginStart="3dp" />
+
+    <ImageView
+        android:id="@+id/widget_control_lock"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/widget_control_locked"
+        android:padding="3dp"
+        android:src="@drawable/calendar_widget_icon_lock"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+</LinearLayout>

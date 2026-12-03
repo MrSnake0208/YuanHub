@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/WidgetRow">
+
+    <TextView
+        android:layout_width="3dp"
+        android:layout_height="12dp"
+        android:id="@+id/widget_row_bar"
+        android:importantForAccessibility="no"
+        android:layout_marginEnd="5dp" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:layout_width="0dp"
+        android:id="@+id/widget_row_title"
+        android:layout_weight="1" />
+
+    <TextView
+        style="@style/WidgetBold"
+        android:id="@+id/widget_row_time"
+        android:layout_marginStart="4dp" />
+</LinearLayout>

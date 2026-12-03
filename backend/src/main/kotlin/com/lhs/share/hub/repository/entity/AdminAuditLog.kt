@@ -23,6 +23,19 @@ enum class AdminAuditAction {
     CHANGELOG_PUBLISHED,
     CHANGELOG_REJECTED,
     CHANGELOG_WITHDRAWN,
+    HELP_ARTICLE_CREATED,
+    HELP_ARTICLE_SAVED,
+    HELP_ARTICLE_PUBLISHED,
+    HELP_ARTICLE_WITHDRAWN,
+    HELP_ARTICLE_DELETED,
+    HELP_ARTICLE_RESTORED,
+    HELP_ARTICLE_HISTORY_RESTORED,
+    HELP_ARTICLE_CATEGORY_REMOVED,
+    HELP_CATEGORY_CREATED,
+    HELP_CATEGORY_RENAMED,
+    HELP_CATEGORY_REORDERED,
+    HELP_CATEGORY_DELETED,
+    HELP_IMAGE_UPLOADED,
 }
 
 data class AdminAuditSnapshot(
@@ -40,6 +53,13 @@ data class AdminAuditSnapshot(
     val feedbackCategoryOrder: List<String>? = null,
     val feedbackSpaceLabel: String? = null,
     val feedbackSpaceActive: Boolean? = null,
+    val helpArticleId: String? = null,
+    val helpVersion: Long? = null,
+    val helpSourceVersion: Long? = null,
+    val helpCategoryId: String? = null,
+    val helpCategoryName: String? = null,
+    val helpCategoryOrder: List<String>? = null,
+    val helpMediaId: String? = null,
 )
 
 @Document("admin_audit_logs")

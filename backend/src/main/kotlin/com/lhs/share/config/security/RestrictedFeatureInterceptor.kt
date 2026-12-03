@@ -28,6 +28,8 @@ class RestrictedFeatureInterceptor(
             path == "/v1/operator/relationships" || path.startsWith("/v1/operator/relationships/") ->
                 AdminPermission.OPERATOR_RELATIONSHIP_USE
             path == "/v1/operator/reserve-workspace" -> null
+            path == "/v1/operator/training-run" || path.startsWith("/v1/operator/training-run/") ->
+                AdminPermission.OPERATOR_TRAINING_RUN_USE
             else -> return true
         }
         response.setHeader("Cache-Control", "no-store")

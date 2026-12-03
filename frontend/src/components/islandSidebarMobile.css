@@ -243,7 +243,16 @@ details[open] > summary .more-chevron { transform: rotate(180deg); }
     font: 600 11px/1.5 var(--font-b);
   }
   .nav-group-label::after { flex: 1; height: 1px; }
-  .mobile-more { padding: 8px 0; }
+  .mobile-nav-utilities { padding-top: 8px; border-top: 1px solid var(--line); }
+  .nav-customize-button {
+    min-height: 44px;
+    gap: 12px;
+    padding: 8px 11px;
+    border-radius: 12px;
+    font: 700 13px/1.25 var(--font-b);
+  }
+  .nav-customize-button > svg { flex: none; color: currentColor; }
+  .mobile-more { padding-bottom: 8px; }
   .mobile-more > .mobile-drawer-section { margin-left: 11px; padding-left: 5px; border-left: 1px solid var(--line); }
   .mobile-drawer-section > a,
   .mobile-drawer-link {

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="todo_widget_row_height">48dp</dimen>
+    <dimen name="todo_widget_row_gap">4dp</dimen>
+
+    <string name="todo_widget_title">今日待办</string>
+    <string name="todo_widget_description">查看当前账号的今日历练、完成进度与剩余体力</string>
+    <string name="todo_widget_preview">查看今日历练</string>
+    <string name="todo_widget_preview_desc">添加后显示完成进度与剩余体力</string>
+    <string name="todo_widget_sign_in">登录后显示待办</string>
+    <string name="todo_widget_sign_in_desc">在 App 中登录，查看今日历练与完成进度</string>
+    <string name="todo_widget_no_plan">没有养成规划</string>
+    <string name="todo_widget_no_plan_desc">打开 App，在养成页新建规划后加入今日历练</string>
+    <string name="todo_widget_uncreated">今天还没生成待办</string>
+    <string name="todo_widget_uncreated_desc">打开 App 确认「%1$s」日程后即可加入今日历练</string>
+    <string name="todo_widget_expired_desc">登录令牌已过期，进入 App 重新同步今日历练与完成进度</string>
+    <string name="todo_widget_sync_desc">打开 App 同步当前账号的今日历练</string>
+    <string name="todo_widget_complete">今日历练已全部完成</string>
+    <string name="todo_widget_done_count">%1$s 完成</string>
+    <string name="todo_widget_complete_meta">%1$s · %2$d 项历练已收官 · 共 %3$d 体力</string>
+    <string name="todo_widget_complete_short">共 %1$d 体力</string>
+    <string name="todo_widget_reset">%1$s · 次日 05:00 换日</string>
+    <string name="todo_widget_reset_short">05:00 换日</string>
+    <string name="todo_widget_remaining_count">还有 %1$d 项历练</string>
+    <string name="todo_widget_remaining_tall">剩 %1$d 项待完成</string>
+    <string name="todo_widget_remaining_compact">还有 %1$d 项待完成</string>
+    <string name="todo_widget_stamina">剩 %1$d 体力</string>
+    <string name="todo_widget_stamina_short">剩%1$d体</string>
+    <string name="todo_widget_next">剩%1$d次</string>
+    <string name="todo_widget_reserve">储备</string>
+    <string name="todo_widget_reserve_tall">储备补足</string>
+    <string name="todo_widget_done">已完成</string>
+    <string name="todo_widget_uncreated_tag">未生成</string>
+    <string name="todo_widget_no_plan_tag">无规划</string>
+    <string name="todo_widget_create">去生成</string>
+    <string name="todo_widget_plan">去新建规划</string>
+    <string name="todo_widget_login">去登录</string>
+    <string name="todo_widget_sync">去同步</string>
+
+    <style name="TodoWidgetCost" parent="WidgetBold">
+        <item name="android:textColor">@color/widget_urgent</item>
+    </style>
+    <style name="TodoWidgetFraction" parent="WidgetBold">
+        <item name="android:textSize">22sp</item>
+        <item name="android:textColor">@color/widget_title</item>
+    </style>
+</resources>

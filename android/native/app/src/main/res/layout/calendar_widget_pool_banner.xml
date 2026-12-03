@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_pool_banner"
+    android:layout_width="match_parent"
+    android:layout_height="42dp"
+    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:background="@drawable/calendar_widget_hero">
+
+    <include layout="@layout/calendar_widget_pool_tall_content" />
+
+    <ProgressBar
+        style="@style/CalendarPoolProgress"
+        android:id="@+id/widget_pool_banner_progress"
+        android:layout_width="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginTop="3dp" />
+
+    <ProgressBar
+        style="@style/CalendarPoolProgress"
+        android:id="@+id/widget_pool_banner_progress_urgent"
+        android:layout_width="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginTop="3dp"
+        android:progressDrawable="@drawable/calendar_widget_progress_urgent" />
+</LinearLayout>

@@ -25,7 +25,7 @@
       <button type="button" @click="clearFilters">清除</button>
     </div>
     <!-- 自定义名称是低频补充，放在列表上方的折叠入口，避免沉到长列表底部找不到。 -->
-    <details class="battle-custom-toggle">
+    <details v-if="!catalogOnly" class="battle-custom-toggle">
       <summary><ChevronRight :size="14" aria-hidden="true" />图鉴中没有？使用自定义名称</summary>
       <form class="battle-custom-name" @submit.prevent="emit('choose', customName.trim())">
         <label>自定义名称<input v-model="customName" :aria-label="`${slot + 1}号位密探`" maxlength="40" placeholder="图鉴中没有的密探" @input="emit('pending-name', Boolean(customName.trim()))"></label>
@@ -55,10 +55,10 @@
     </div>
     <div v-else-if="search.trim() || activeFilters.length || (filters.recruit !== 'all' && !recruitUnavailable)" role="status" class="battle-picker-empty">
       <p v-if="!recruitUnavailable" class="battle-hint">{{ search.trim() ? `没有匹配“${search.trim()}”的密探。` : '没有符合条件的密探。' }}</p>
-      <button v-if="search.trim()" type="button" :disabled="busy" @click="emit('choose', search.trim())">使用“{{ search.trim() }}”作为自定义名称</button>
+      <button v-if="!catalogOnly && search.trim()" type="button" :disabled="busy" @click="emit('choose', search.trim())">使用“{{ search.trim() }}”作为自定义名称</button>
       <button v-if="activeFilters.length" type="button" @click="clearFilters">清除筛选</button>
     </div>
-    <p class="battle-hint">选人时有账号档案就带入档案；练度方案可在练度页手动带入。</p>
+    <p v-if="!catalogOnly" class="battle-hint">选人时有账号档案就带入档案；练度方案可在练度页手动带入。</p>
   </div>
 </template>
 
@@ -71,7 +71,7 @@ import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { BATTLE_STARTER_SLOTS, sameBattleOperator } from '../../utils/battleImages.js'
 import { OPERATOR_RARITY_OPTIONS, subProfOptions, matchesProfSubFilter, matchesOperatorSearch, tokens } from '../../utils/operatorFilters.js'
 import { matchesOperatorQuality } from '../../utils/operatorForms.js'
-const props = defineProps({ agents: { type: Array, required: true }, filters: { type: Object, required: true }, accountEntries: { type: Array, default: () => [] }, team: { type: Array, default: () => [] }, presets: { type: Array, default: () => [] }, slot: { type: Number, required: true }, busy: Boolean })
+const props = defineProps({ agents: { type: Array, required: true }, filters: { type: Object, required: true }, accountEntries: { type: Array, default: () => [] }, team: { type: Array, default: () => [] }, presets: { type: Array, default: () => [] }, slot: { type: Number, required: true }, busy: Boolean, catalogOnly: Boolean })
 const emit = defineEmits(['choose', 'pending-name', 'update:filters'])
 const search = ref(''), customName = ref(''), filtersOpen = ref(false)
 const filterPanelId = useId()
@@ -134,6 +134,7 @@ const cards = computed(() => {
 const placement = agent => sameBattleOperator(props.team[props.slot], agent) ? props.slot : props.team.findIndex(member => sameBattleOperator(member, agent))
 function status(position, entry) {
   if (position === props.slot) return '当前'
+  if (props.catalogOnly && position >= 0) return `在${position + 1}号位，选中${props.team[props.slot]?.name ? '互换' : '移至队尾'}`
   if (position >= 0) return `在${position + 1}号位，选中${position >= BATTLE_STARTER_SLOTS || props.slot >= BATTLE_STARTER_SLOTS ? '互换' : '移来'}`
   return entry ? '已有配置' : '需手动填写'
 }

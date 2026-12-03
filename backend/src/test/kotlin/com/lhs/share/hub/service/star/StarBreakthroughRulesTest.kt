@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Test
 class StarBreakthroughRulesTest {
     @Test fun `node ambiguity and terminal quality caps use completed count`() {
         assertEquals(0..1, StarBreakthroughRules.allowed(10, "orange"))
-        assertEquals(0, StarBreakthroughRules.defaultStage(10, "orange"))
-        assertEquals(1, StarBreakthroughRules.defaultStage(11, "orange"))
-        assertEquals(2, StarBreakthroughRules.defaultStage(30, "white"))
+        assertEquals(null, StarBreakthroughRules.inferred(10, "orange"))
+        assertEquals(1, StarBreakthroughRules.inferred(11, "orange"))
+        assertEquals(2, StarBreakthroughRules.inferred(30, "white"))
         assertThrows(IllegalArgumentException::class.java) { StarBreakthroughRules.allowed(31, "white") }
         assertThrows(IllegalArgumentException::class.java) { StarBreakthroughRules.completed(30, "white", true) }
     }

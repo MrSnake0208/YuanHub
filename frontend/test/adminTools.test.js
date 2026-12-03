@@ -78,13 +78,6 @@ test('招募独立访问配置入口退役，不再出现在管理工作台', ()
   assert.equal(getVisibleAdminTools(normalizeAdminAccess({ permissions: [ADMIN_PERMISSIONS.RECRUITMENT_ACCESS_MANAGE] })).some(tool => tool.to === '/admin/recruitment-access'), false)
 })
 
-test('开发目标入口软下线，原权限保留但不展示工具', () => {
-  const access = normalizeAdminAccess({ permissions: [ADMIN_PERMISSIONS.DEVELOPMENT_GOAL_MANAGE] })
-  assert.deepEqual(getVisibleAdminTools(access), [])
-  assert.equal(isManagementRoute('/co-creation/admin'), false)
-  assert.equal(ADMIN_PERMISSIONS.DEVELOPMENT_GOAL_MANAGE, 'development_goal:manage')
-})
-
 test('adds a single accessible workbench back link to management detail pages', function () {
   const backLink = readSource('../src/components/admin/AdminBackLink.vue')
   const workbench = readSource('../src/pages/admin/index.vue')
@@ -126,7 +119,7 @@ test('all registered administrative routes belong to management without absorbin
     assert.equal(isManagementRoute(path), true, path)
     assert.equal(isManagementRoute(path + '/'), true, path + '/')
   }
-  for (const path of ['/', '/today', '/calendar', '/calendar/suggestions', '/calendar/suggestions/new', '/operator', '/operator/quick', '/operator/share/box', '/recruitment', '/bonds', '/feedback', '/feedback/plaza', '/co-creation', '/changelog', '/star/scans', '/achievement/admin-other', undefined]) {
+  for (const path of ['/', '/today', '/calendar', '/calendar/suggestions', '/calendar/suggestions/new', '/operator', '/operator/quick', '/operator/share/box', '/recruitment', '/bonds', '/feedback', '/feedback/plaza', '/co-creation', '/co-creation/admin', '/changelog', '/star/scans', '/achievement/admin-other', undefined]) {
     assert.equal(isManagementRoute(path), false, path)
   }
 })

@@ -12,7 +12,7 @@
     <p v-if="errors.rewards" id="candidate-rewards-error">{{ errors.rewards }}</p>
     <button v-if="candidate.rewards !== null" type="button" :disabled="candidate.rewards.length >= items.length" @click="candidate.rewards.push({ item_key: '', name: '', quantity: 1 })">添加奖励</button>
     <label>目标数量（选填）<input id="candidate-target" :value="candidate.target" type="number" min="1" max="1000000000000" step="1" inputmode="numeric" :aria-invalid="!!errors.target" :aria-describedby="errors.target ? 'candidate-target-error' : undefined" @input="candidate.target = $event.target.value === '' ? null : Number($event.target.value)"><span v-if="errors.target" id="candidate-target-error">{{ errors.target }}</span></label>
-    <label>联动来源<select v-model="candidate.linked_metric"><option :value="null">无联动</option><option value="yuan_bond_variants">鸢报羁绊种数（尚未接入）</option></select></label>
+    <label>联动来源<select v-model="candidate.linked_metric"><option :value="null">无联动</option><option value="yuan_bond_variants">鸢报羁绊种数</option></select></label>
   </div>
 </template>
 <script setup>

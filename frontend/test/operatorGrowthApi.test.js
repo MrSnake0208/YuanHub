@@ -51,7 +51,7 @@ test('分类接口按当前子账号编码，独立发送快照和revision，不
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push({ url: String(url), options }); return success({ account_id: 'a b', revision: 1 }) })
   await getOperatorOrganization('a b')
-  const body = { schema_version: 1, status_order: ['active', 'graduated', 'skip', 'discarded'], pinned_ids: [], tags: [], expected_revision: 0 }
+  const body = { schema_version: 1, status_order: ['active', 'graduated', 'skip'], pinned_ids: [], tags: [], expected_revision: 0 }
   await putOperatorOrganization('a b', body)
   assert.equal(calls.length, 2)
   calls.forEach(call => assert.match(call.url, /\/v1\/operator\/organization\?account_id=a\+b$/))
@@ -193,7 +193,7 @@ test('密探主观数据与快捷提升 API 使用后端约定的路径、字段
   assert.match(calls[6].url, /\/v1\/operator\/export\?account_id=acc\+one&version=3$/)
 })
 
-test('暂缓弃置时阻止标注和原始/映射备份写入及预览，旧三态和仅备注仍可保存', async function () {
+test('旧备份和旧状态交由服务端兼容处理，三态和仅备注仍可保存', async function () {
   const originalFetch = globalThis.fetch
   const calls = []
   globalThis.fetch = async function (url, options) {
@@ -202,28 +202,31 @@ test('暂缓弃置时阻止标注和原始/映射备份写入及预览，旧三�
   }
   const document = {
     format: 'myshare-operator-exchange', version: 3,
-    records: [{ record_type: 'operator_annotation_snapshot', entries: [{ operator_id: 'd', growth_state: ' discarded ' }] }]
+    records: [{ record_type: 'operator_annotation_snapshot', entries: [{ operator_id: 'd', growth_state: 'discarded' }] }]
   }
   try {
-    assert.throws(() => putOperatorAnnotation({ accountId: 'a', operatorId: 'd', annotation: { growth_state: 'discarded' } }), /已弃置暂未开放/)
-    assert.throws(() => importOperator(document), /已弃置暂未开放/)
-    assert.throws(() => importOperator({ document, account_mapping: { local: 'a' } }), /已弃置暂未开放/)
-    assert.throws(() => previewOperatorImport({ document }), /已弃置暂未开放/)
-    assert.equal(calls.length, 0)
-    assert.equal(document.records[0].entries[0].growth_state, ' discarded ')
+    const wrapped = { document, account_mapping: { local: 'a' } }
+    const legacy = { growth_state: 'discarded', expected_revision: 0 }
+    await putOperatorAnnotation({ accountId: 'a', operatorId: 'd', annotation: legacy })
+    await importOperator(document)
+    await importOperator(wrapped)
+    await previewOperatorImport(wrapped)
+    assert.deepEqual(calls.map(call => JSON.parse(call.options.body)), [
+      legacy, document, wrapped, wrapped
+    ])
     const read = await getOperatorAnnotations('a')
     assert.equal(read.items[0].growth_state, 'discarded')
     for (const state of ['active', 'graduated', 'skip']) {
       await putOperatorAnnotation({ accountId: 'a', operatorId: 'd', annotation: { growth_state: state, expected_revision: 1 } })
     }
     await putOperatorAnnotation({ accountId: 'a', operatorId: 'd', annotation: { note: '保留状态', expected_revision: 2 } })
-    assert.deepEqual(calls.slice(1, 4).map(call => JSON.parse(call.options.body).growth_state), ['active', 'graduated', 'skip'])
-    assert.deepEqual(JSON.parse(calls[4].options.body), { note: '保留状态', expected_revision: 2 })
+    assert.deepEqual(calls.slice(5, 8).map(call => JSON.parse(call.options.body).growth_state), ['active', 'graduated', 'skip'])
+    assert.deepEqual(JSON.parse(calls[8].options.body), { note: '保留状态', expected_revision: 2 })
     const oldDocument = { ...document, records: [{ entries: [{ operator_id: 'd', growth_state: 'skip' }] }] }
     await previewOperatorImport({ document: oldDocument })
     await importOperator({ document: oldDocument })
     await importOperator({ format: 'myshare-operator-exchange', version: 2, records: [{ entries: [{ id: 'd', level: 90 }] }] })
-    assert.equal(calls.length, 8)
+    assert.equal(calls.length, 12)
   } finally {
     globalThis.fetch = originalFetch
   }

@@ -1,3 +1,5 @@
+import { Lexer } from 'marked'
+
 export const recognitionTutorialSteps = [
   { id: 'upload', title: '导入截图', body: '在网页中手动上传游戏截图。\n手动上传请使用原始截图，不要裁剪、拼接或涂改，并保留上下界面。', target: '.file-picker-panel', exampleAction: 'screenshots', exampleLabel: '查看截图示例' },
   { id: 'classify', title: '检查分类', body: '系统会自动推荐截图分类。\n如果分错了，拖到正确的池里即可。', target: '.import-pools' },
@@ -6,6 +8,22 @@ export const recognitionTutorialSteps = [
   { id: 'start', title: '开始识别', body: '完成前面的检查后，点击「开始识别」。', target: '[data-start-ocr]' },
   { id: 'progress', title: '查看识别进度', body: '识别进度会显示在这里。第一次模型下载会比较缓慢。\n完成后会进入背包整理，再核对识别结果。', target: '#import-progress-panel' },
 ]
+
+export const recognitionHelpArticleId = 'starstone-ocr'
+
+export function recognitionTutorialCopy(markdown) {
+  const sections = new Map()
+  let step = null
+  for (const token of Lexer.lex(markdown)) {
+    if (token.type === 'heading' && token.depth <= 2) {
+      step = token.depth === 2 ? recognitionTutorialSteps.find(item => item.title === token.text) : null
+      if (step) sections.set(step.id, '')
+    } else if (step) {
+      sections.set(step.id, sections.get(step.id) + token.raw)
+    }
+  }
+  return sections
+}
 
 export const recognitionTutorialExamples = {
   screenshots: [

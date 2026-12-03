@@ -1,6 +1,7 @@
 import { defineComponent, h } from 'vue'
 import { RouterLink } from 'vue-router'
 import DocumentCode from './DocumentCode.vue'
+import { markdownImageAlt } from '@/utils/markdownDocument.js'
 import './documentBody.css'
 
 // Marked only lexes: all output is Vue text or an explicitly selected element.
@@ -8,18 +9,24 @@ import './documentBody.css'
 export default defineComponent({
   props: {
     tokens: { type: Array, required: true },
-    resolveLink: { type: Function, required: true }
+    resolveLink: { type: Function, required: true },
+    resolveImage: Function,
+    onOpenImage: Function,
+    anchorHeadings: { type: Boolean, default: true },
+    qqIssues: Map
   },
-  setup(props) {
+  setup(props, { slots }) {
     const text = value => String(value || '').replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" })[entity])
-    function render(tokens) {
+    function render(tokens, insideLink = false) {
       return tokens.map(token => {
-        const children = () => token.tokens ? render(token.tokens) : text(token.text)
+        const issue = props.qqIssues?.get(token)
+        if (issue && slots.qqUnsupported) return slots.qqUnsupported({ issue })
+        const children = () => token.tokens ? render(token.tokens, insideLink) : text(token.text)
         switch (token.type) {
           case 'space': case 'def': return null
           case 'heading':
             if (token.coverTitle) return h('span', { id: token.id })
-            if (!token.id) return h(`h${Math.max(2, token.depth)}`, children())
+            if (!token.id || !props.anchorHeadings) return h(`h${Math.max(2, token.depth)}`, children())
             return h(`h${Math.max(2, token.depth)}`, { id: token.id, tabindex: -1 }, [
               h(RouterLink, { to: '#' + encodeURIComponent(token.id), class: 'document-heading-link', 'aria-label': '跳转到 ' + token.text }, { default: children })
             ])
@@ -44,10 +51,22 @@ export default defineComponent({
           case 'link': {
             const link = props.resolveLink(token.href)
             if (!link) return h('span', children())
-            if (link.internal) return h(RouterLink, { to: link.href }, { default: children })
-            return h('a', { href: link.href, ...(link.download ? { download: link.download } : { target: '_blank', rel: 'noopener noreferrer' }) }, children())
+            const linkChildren = () => token.tokens ? render(token.tokens, true) : text(token.text)
+            if (link.internal) return h(RouterLink, { to: link.href }, { default: linkChildren })
+            return h('a', { href: link.href, ...(link.download ? { download: link.download } : { target: '_blank', rel: 'noopener noreferrer' }) }, linkChildren())
           }
-          case 'image': return h('span', text(token.text))
+          case 'image': {
+            if (!props.resolveImage) return h('span', text(token.text))
+            const { alt, width, height } = markdownImageAlt(text(token.text))
+            const src = props.resolveImage(token.href)
+            if (!src) return h('span', alt)
+            const img = h('img', { src, alt, width, height, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
+            if (!props.onOpenImage || insideLink) return img
+            return h('button', {
+              class: 'help-image-button', type: 'button', 'aria-label': alt ? '查看大图：' + alt : '查看大图',
+              onClick: () => props.onOpenImage({ src, alt })
+            }, [img])
+          }
           case 'html': return h('span', token.text)
           default: return text(token.raw)
         }

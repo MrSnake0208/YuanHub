@@ -10,6 +10,8 @@
 
 ## CI
 
+后端 Gradle Wrapper 从 Gradle 官方源下载 8.13，并固定官方 SHA-256；分发包不匹配时应停止构建。
+
 `.github/workflows/ci.yml` 在 Push 到 main、PR 或手动触发时运行，按 ref 取消旧任务。路径过滤只运行受影响组件；修改 CI 文件或手动触发时两端都跑。
 
 - 后端（JDK 21）：在 `backend/` 执行 `./gradlew ktlintCheck test --console=plain`，失败时上传单元测试报告。默认 test 排除 integration、architecture、api-schema、realistic、stress，使用不可连接的数据库占位地址；CI 不启动 Mongo/Redis。
@@ -38,9 +40,11 @@ criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单�
 | LoginSessionMongoTest | 登录会话的持久化与隔离。 |
 | CalendarPrivateItemMongoTest | 私有日历事项的账号隔离与写入安全。 |
 | OperatorShareMongoTest | 分享写入不得复活已删除账号或覆盖生命周期隔离。 |
+| OperatorTrainingRunMongoTest | [自动刷历练](../../backend/docs/operator-training-run.md)的管理员预览、撤权、账号隔离和批次幂等。 |
 | StarInventorySyncMongoTest | 星石与库存同步的事务和账号隔离。 |
 | RecruitmentMongoTest | 招募持久化、事务与账号隔离。 |
 | ActivityCalendarSubscriptionMongoTest | 日历订阅的账号隔离与并发写入安全。 |
+| RedeemCodeServiceTest | 兑换码的账号隔离、可用性、级联清理与重复标记幂等。 |
 | InventoryRestoreMongoTest | 库存恢复的数据一致性与账号隔离。 |
 | DrawResourceMongoTest | 抽卡使用与兑换的补录时间边界、幂等和双资源原子写入。 |
 | OperatorResetMongoTest | 密探重置的批量数据安全。 |
@@ -58,3 +62,4 @@ criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单�
 - TestMongo 仅允许访问本 JVM 随机分配并注册的测试库；自动测试不得访问 MaaBackend/HubBackend、生产库或外部传入的数据库 URI。
 - TestRedis 使用 DB 15 与每 JVM 专属键序列化器，隔离普通键、Lua KEYS 和通配符清理；Spring StringRedisTemplate 使用同一序列化器，直接创建模板须用 `TestRedis.template(factory)`。不得绕过夹具或 flush Redis。
 - JVM 退出只清理自己注册的数据库与命名空间键；强制终止可能留下可丢弃数据，不得批量清理其他会话。普通单元测试仍使用不可连接的占位地址，不能改为开发数据库连接。
+- 兑换码唯一索引由非 `test` 应用在启动时创建；兑换码 Mongo 测试在分配到的隔离库中显式创建同一组索引。

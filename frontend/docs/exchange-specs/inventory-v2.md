@@ -57,6 +57,17 @@ Schema：[`schemas/inventory-exchange-v2.schema.json`](./schemas/inventory-excha
 
 示例：[物品全量快照](./examples/inventory-full-snapshot.json)、[心纸局部快照](./examples/inventory-listed-agent-snapshot.json)。
 
+### 手动维护道具
+
+`chendengzhiying`、`shizimiaozhiying`、`chuqiquegu` 是本站手动计数项，作为普通 `item` 存储，但不在自动背包扫描范围内：
+
+- `full` 或 `listed` 未列出时均保留原值；清零必须显式提交 `count: 0`。未记录不是零，网站盘点留空时省略该项。
+- 三项仅使用各自的 `listed_baseline_at`；站内 `full` 明确列出时也设置该项基线。自动扫描不推进它们的基线。较旧 `full` 可仅更新未被较新手动盘点覆盖的三项，其他物品与全量基线不回退。
+- 连接同步、`producer.platform=maayuan`（忽略大小写）或 `maayuan:` / `myshare:` 记录不允许显式写入三项；`myshare:export:` 网站备份记录除外。违规时整份请求返回 `422 manual_item_import_forbidden`，不修改原始记录或部分写入。`myshare:` 前缀区分沿用现有 MaaYuan 报告约定，不是权限凭证；所有者与账号权限照常校验。
+- 网站下载的备份包含已记录的三项及明确零值，使用网站导入恢复；通过连接上传备份同样禁止写入这些手动项。旧备份缺项时保留当前手动数量。
+
+普通物品的 `full` 未列出归零、`listed` 局部覆盖规则不变。此范围例外需要先部署支持它的后端，旧接收端不会提供手动项保护。
+
 ## 3. Entry
 
 | 字段 | 必填 | 说明 |

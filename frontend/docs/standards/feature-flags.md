@@ -32,6 +32,11 @@ enter when the campaign is open. Losing eligibility closes the workspace without
 deleting local drafts. Cloud draft APIs require authentication, Beta eligibility,
 and the existing account authorization. The work-system switch is independent.
 
+`battlePanel` enables the separate entry-phase calculator only in Vite development.
+Production hides its navigation entry and redirects direct visits to `/tools/battle-images`.
+Enabling it later requires a compatible backend with its private engine and rules;
+the calculator and its cloud drafts still require `operator_panel:use`.
+
 `achievementArchive` is built in and available to signed-in users with existing
 site eligibility; its navigation, player routes and APIs require no admin role or
 `archive:access`. The existing Beta gate and account ownership checks remain.
@@ -64,6 +69,10 @@ The independent archive build switches still allow disabling either archive sepa
 the cultivation reserve workspace for their selected subaccount. The backend
 requires authentication and checks subaccount ownership for reads and writes.
 The legacy `operator_reserve:use` permission remains defined for compatibility.
+Executing a reserve plan with MaaYuan is a separate preview. The workspace
+control, connection-code grants, and execution APIs require
+`operator_training_run:use` (platform or super administrator); plans and
+farming estimates remain available to ordinary eligible users.
 The old star scan review flag, route and dedicated permissions have been retired.
 Training planning, star backpack, browser screenshot OCR and completion remain
 available under their existing access rules.
@@ -86,32 +95,6 @@ Only `VITE_TUTORIALS_ENABLED=true` explicitly enables it. All tutorial mounts,
 controllers and tutorial persistence follow the derived `TUTORIALS_ENABLED`
 export. Business UI and ordinary help remain available. See
 [tutorial maintenance](../tutorials.md) for coverage, local opt-in and recovery checks.
-
-`operatorDiscarded` is explicitly `false` in both development and production
-until the paired MaaYuan version can read `discarded`. While disabled, single
-and batch menus offer only 养成中/已毕业/养老中, filters default/reset to 全部,
-and the discarded group, overview count and help are hidden. The public share
-filter also offers only the original statuses. Existing discarded/unknown
-values remain readable, including in shares and exports, and can be restored
-to an original status without deleting growth data or favorites.
-
-The frontend API wrapper rejects discarded annotation writes and backups
-containing discarded before preview/import requests. Local discarded cache
-migration is deferred with the cached value preserved and no completed marker,
-so migration can resume after reopening. Old-state and note-only writes remain
-available. Backend APIs and the four-value v3 schema remain compatible; this
-switch does not sanitize existing cloud values, block direct API clients, or
-change already-loaded old frontend builds.
-
-After MaaYuan compatibility is released, set only
-`[FEATURE_KEYS.OPERATOR_DISCARDED]` to `true`, update the default-off registry
-assertions, verify the affected tests and rebuild/deploy the frontend. Focused
-checks for the current default-off release:
-
-```bash
-node --test test/features.test.js test/operatorAnnotations.test.js test/operatorGrowthApi.test.js
-npm run test:behavior -- behavior/operatorDiscardedGroup.spec.js behavior/operatorSharePage.spec.js
-```
 
 - A standalone feature route declares `meta.feature` and may declare
   `meta.featureFallback`; the router redirects disabled routes to the fallback
@@ -136,3 +119,5 @@ strictly unavailable.
 `recruitmentArchive` controls `/recruitment` and both navigation entries and is explicitly `true`. The route requires authentication and the shared `requiresBeta` gate. Its workspace no longer polls independent recruitment access. `/admin/recruitment-access` redirects to `/manage`; the retired access settings and historical grants do not control current access. Public catalog GET remains public; private recruitment requests and shared account endpoints are protected by backend Beta policy. The timeline composes a paper-style Banner from each pool and its UP portraits whenever the workspace is visible. See [recruitment archive](../recruitment-archive.md#时间线横幅卡布局).
 
 `activityCalendar` is explicitly `true`. `/calendar` and both suggestion routes require authentication and shared Beta eligibility, without admin testing restrictions. Navigation exposes the feature entrance; routing and backend policy enforce access. Today summaries, subscriptions and private items work for ordinary eligible users. Management and suggestion review retain `activity_calendar:write`. Feature-disabled pages remain lazy and prevent API initialization. See [activity calendar](../activity-calendar.md).
+
+`redeemCodes` is explicitly `true`. It controls the Today card, its layout preference, and the `/redeem-codes/admin` entry in the management workspace. The API allows public catalog reads, requires JWT and Beta eligibility for redemption writes, and requires `activity_calendar:write` for management. See the redeem-code section of the [API contract](../api-contract.md).

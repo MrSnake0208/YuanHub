@@ -101,3 +101,12 @@ export function previewRelationshipImport(incoming, current, rules, overwrite = 
   }
   return { entries, conflicts, changes }
 }
+
+export function relationshipRewardTotals(progress) {
+  const totals = new Map()
+  for (const reward of progress.remaining ?? []) {
+    const previous = totals.get(reward.item_key)?.quantity ?? 0
+    totals.set(reward.item_key, { ...reward, quantity: previous + reward.quantity })
+  }
+  return [...totals.values()]
+}

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_paper">#F6EDD0</color>
+    <color name="widget_top">#FFF8EC</color>
+    <color name="widget_ink">#493B2C</color>
+    <color name="widget_muted">#C7493B2C</color>
+    <color name="widget_subtle">#9E493B2C</color>
+    <color name="widget_line">#4D9C7A4D</color>
+    <color name="widget_card">#FFFDF6</color>
+    <color name="widget_hero">#FFFDF6</color>
+    <color name="widget_gold_line">#DFB863</color>
+    <color name="widget_seal">#5A4633</color>
+    <color name="widget_seal_text">#FFF8EC</color>
+    <color name="widget_seal_line">#463624</color>
+    <color name="widget_title">#5A4633</color>
+    <color name="widget_pool_bg">#EFD28E</color>
+    <color name="widget_pool_text">#8F5112</color>
+    <color name="widget_urgent">#A6514A</color>
+    <color name="widget_urgent_bg">#A6514A</color>
+    <color name="widget_urgent_badge_text">#FFF8EC</color>
+    <color name="calendar_pool_urgent_surface">@color/widget_top</color>
+    <color name="calendar_pool_urgent_line">@color/widget_urgent</color>
+    <color name="widget_track">#F6EDD0</color>
+    <color name="widget_progress">#D78935</color>
+    <color name="widget_upcoming_bar">#5B6A8C</color>
+    <color name="widget_upcoming_bg">#C3CFDA</color>
+    <color name="widget_upcoming_text">#49546F</color>
+    <color name="widget_ongoing_bar">#D78935</color>
+    <color name="widget_ongoing_bg">#FFF8EC</color>
+    <color name="widget_avatar_first">#D78935</color>
+    <color name="widget_avatar_second">#5B6A8C</color>
+    <color name="widget_avatar_ring">#DFB863</color>
+    <color name="widget_on_strong">#FFF8EC</color>
+    <color name="widget_cta_sync">#5B6A8C</color>
+</resources>

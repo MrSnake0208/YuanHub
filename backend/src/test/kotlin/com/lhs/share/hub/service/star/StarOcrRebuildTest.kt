@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.star
 
+import com.fasterxml.jackson.databind.node.IntNode
+import com.fasterxml.jackson.databind.node.NullNode
 import com.lhs.share.hub.controller.star.request.StarInventoryEntryRequest
 import com.lhs.share.hub.controller.star.request.StarStateRebuildRequest
 import com.lhs.share.hub.controller.star.request.StarStateRestoreRequest
@@ -24,6 +26,7 @@ import com.lhs.share.hub.repository.entity.StarStateEntry
 import com.lhs.share.hub.repository.entity.StarStateExperience
 import com.lhs.share.hub.repository.entity.StarStateSnapshot
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.repository.entity.snapshot
 import com.lhs.share.hub.service.account.SubAccountService
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import io.mockk.every
@@ -171,6 +174,75 @@ class StarOcrRebuildTest {
     @Test fun `stale loadout generation cannot seed OCR inheritance`() {
         every { loadouts.findByUserIdAndAccountId("owner", "a") } returns oldWear.copy(generation = 3)
         assertTrue(service.rebuild("owner", "a", request()).loadout.loadouts.isEmpty())
+    }
+
+    private fun calibrated(vararg stages: Int?): StarStateCurrent {
+        val current = old.copy(
+            inventory = stages.mapIndexed { index, stage ->
+                old.inventory.first().copy(instanceId = "old${index + 1}", level = 20, breakthroughStage = stage)
+            },
+        )
+        every { states.findByUserIdAndAccountId("owner", "a") } returns current
+        return current
+    }
+
+    @Test fun `duplicate checkpoint stars retain only guaranteed legal stages in submitted order`() {
+        every { loadouts.findByUserIdAndAccountId("owner", "a") } returns oldWear.copy(loadouts = emptyList())
+        fun check(stages: List<Int?>, expected: List<Int?>) {
+            calibrated(*stages.toTypedArray())
+            val entries = expected.indices.map { StarInventoryEntryRequest("new${expected.size - it}", "main", " 天府 ", "orange", 20) }
+            val result = service.rebuild("owner", "a", request().copy(inventory = entries)).state.inventory.associateBy { it.instanceId }
+            assertEquals(expected, entries.map { result.getValue(it.instanceId).breakthroughStage })
+        }
+        check(listOf(2, 2), listOf(2, 2))
+        check(listOf(2, 2), listOf(2, 2, null))
+        check(listOf(1, 2), listOf(1, 2))
+        check(listOf(1, 2), listOf(null))
+        check(listOf(2, 2, null), listOf(2, null))
+        check(listOf(0, 2), listOf(2, null))
+    }
+
+    @Test fun `guaranteed breakthroughs follow the OCR slot match when duplicates wear different stages`() {
+        calibrated(1, 2)
+        every { loadouts.findByUserIdAndAccountId("owner", "a") } returns oldWear.copy(
+            loadouts = listOf(StarOperatorLoadout("op", StarLoadoutSlots(main1 = "old2", main2 = "old1"))),
+        )
+        val entries = request().inventory.orEmpty().map { it.copy(level = 20) }
+        val result = service.rebuild("owner", "a", request().copy(inventory = entries))
+        val stages = result.state.inventory.associate { it.instanceId to it.breakthroughStage }
+        val slots = result.loadout.loadouts.getValue("op")
+        assertEquals(2, stages[slots["main1"]])
+        assertEquals(1, stages[slots["main2"]])
+    }
+
+    @Test fun `JSON import accounts for explicit numbers and clears before filling missing stages`() {
+        val entry = StarInventoryEntryRequest("a", "main", "天府", "orange", 20)
+        val number = entry.copy(instanceId = "b", breakthroughStage = IntNode(2))
+        val clear = entry.copy(instanceId = "c", breakthroughStage = NullNode.instance)
+        fun importStages(vararg entries: StarInventoryEntryRequest) =
+            service.rebuild("owner", "a", request("import_data_safety").copy(inventory = entries.toList()))
+                .state.inventory.map { it.breakthroughStage }
+        calibrated(1, 2)
+        assertEquals(listOf(1, 2), importStages(entry, number))
+        assertEquals(listOf(null, null), importStages(entry, clear))
+        calibrated(2, 2, 2)
+        assertEquals(listOf(2, 2, null), importStages(entry, number, clear))
+        assertEquals(listOf(null), importStages(entry.copy(quality = "purple")))
+        assertEquals(listOf(2), importStages(entry.copy(level = 21)))
+    }
+
+    @Test fun `local restore and recovery point use only their own breakthrough facts`() {
+        val current = calibrated(1, 2)
+        val entries = request().inventory.orEmpty().map { it.copy(level = 20) }
+        val local = service.rebuild("owner", "a", request("restore_local").copy(inventory = entries))
+        assertEquals(listOf(null, null), local.state.inventory.map { it.breakthroughStage })
+        val historical = current.snapshot().copy(inventory = current.inventory.map { it.copy(breakthroughStage = null) })
+        every { points.findByUserIdAndAccountIdAndRecoveryPointId("owner", "a", "point") } returns StarRecoveryPoint(
+            id = "owner:a:point", userId = "owner", accountId = "a", recoveryPointId = "point", reason = "pre_ocr_rebuild",
+            createdAt = Instant.EPOCH, sourceGeneration = 3, state = historical, loadouts = emptyList(),
+        )
+        val restored = service.restore("owner", "a", "point", StarStateRestoreRequest(4, 9))
+        assertEquals(listOf(null, null), restored.state.inventory.map { it.breakthroughStage })
     }
 
     @Test fun `JSON replacement keeps clearing wear and local restore keeps ID based semantics`() {

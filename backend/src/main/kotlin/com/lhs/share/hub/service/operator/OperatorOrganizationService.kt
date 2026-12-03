@@ -2,9 +2,11 @@ package com.lhs.share.hub.service.operator
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.lhs.share.hub.repository.OperatorOrganizationRepository
 import com.lhs.share.hub.repository.SubAccountRepository
+import com.lhs.share.hub.repository.entity.RETIRED_OPERATOR_GROWTH_STATE
 import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.recruitment.RecruitmentService
 import org.springframework.beans.factory.annotation.Qualifier
@@ -27,6 +29,7 @@ class OperatorOrganizationService(
         requireAccount(userId, accountId)
         val stored = organizations.findByUserIdAndAccountId(userId, accountId)
         val payload = stored?.let { mapper.readTree(it.payloadJson) as ObjectNode } ?: empty()
+        removeRetiredState(payload)
         return payload.put("account_id", accountId).put("revision", stored?.revision ?: 0)
     }
 
@@ -42,7 +45,7 @@ class OperatorOrganizationService(
         if (!revision.isIntegralNumber || !revision.canConvertToLong() || revision.asLong() !in 0..9_007_199_254_740_990L) {
             invalid("expected_revision")
         }
-        val order = ids(request.path("status_order"), "status_order", 4)
+        val order = ids(request.path("status_order"), "status_order", 4).filterNot { it == RETIRED_OPERATOR_GROWTH_STATE }
         if (order.toSet() != STATES.toSet()) invalid("status_order")
         val referenced = ids(request.path("pinned_ids"), "pinned_ids").toMutableSet()
         val tags = request.path("tags")
@@ -62,7 +65,10 @@ class OperatorOrganizationService(
             val operator = catalog.getOperator(id) ?: invalid("operator_ids: $id")
             if (account.game !in operator.games) invalid("operator_ids: $id does not belong to account game")
         }
-        val content = request.deepCopy().also { it.remove("expected_revision") }
+        val content = request.deepCopy().also {
+            it.remove("expected_revision")
+            removeRetiredState(it)
+        }
         val saved = try {
             checkNotNull(
                 transaction.execute {
@@ -95,8 +101,14 @@ class OperatorOrganizationService(
         if (!node.isObject || node.fieldNames().asSequence().any { it !in allowed }) invalid("unknown field")
     }
 
+    private fun removeRetiredState(payload: ObjectNode) {
+        val order = payload.get("status_order") as? ArrayNode ?: return
+        val index = order.indexOfFirst { it.asText() == RETIRED_OPERATOR_GROWTH_STATE }
+        if (index != -1) order.remove(index)
+    }
+
     private fun empty() = mapper.readTree(
-        """{"schema_version":1,"status_order":["active","graduated","skip","discarded"],"pinned_ids":[],"tags":[]}""",
+        """{"schema_version":1,"status_order":["active","graduated","skip"],"pinned_ids":[],"tags":[]}""",
     ) as ObjectNode
 
     private fun invalid(field: String): Nothing =
@@ -106,6 +118,6 @@ class OperatorOrganizationService(
         throw OperatorApiException(HttpStatus.CONFLICT, "operator_organization_revision_conflict", "分类已在其他设备修改，请重新读取后再保存")
 
     companion object {
-        val STATES = listOf("active", "graduated", "skip", "discarded")
+        val STATES = listOf("active", "graduated", "skip")
     }
 }

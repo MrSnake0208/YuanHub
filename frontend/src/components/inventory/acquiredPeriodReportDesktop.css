@@ -20,7 +20,7 @@
 .report-body { display: grid; grid-template-columns: 25% minmax(0, 1.35fr) minmax(0, 1fr) }
 .report-body > section { min-width: 0; padding: 17px 18px 19px }
 .lucky-days { display: flex; min-height: 0; flex-direction: column }
-.heart-ranking { position: relative; display: grid; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto }
+.heart-ranking { display: grid; min-height: 0; grid-template-rows: auto auto minmax(0, 1fr) auto }
 .subsection-heading { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 10px }
 .subsection-heading > div { display: flex; align-items: center; gap: 7px }
 .subsection-heading h3 { margin: 0; font-size: 15px }
@@ -52,8 +52,9 @@
 .ranking-heading { align-items: flex-start }
 .ranking-switch { display: inline-flex; padding: 3px; border-radius: 8px }
 .ranking-switch button { min-height: 32px; padding: 5px 9px; border-radius: 5px; font-size: 10px }
-.ranking-rarity-checkbox { position: absolute; top: 52px; right: 18px; z-index: 2; display: inline-flex; min-height: 32px; align-items: center; gap: 5px; padding: 4px 0 4px 6px; font-size: 10px }
-.ranking-rarity-checkbox input { width: 15px; height: 15px; margin: 0 }
+.ranking-filters { display: flex; justify-content: flex-end; flex-wrap: wrap; column-gap: 10px }
+.ranking-checkbox { display: inline-flex; min-height: 32px; align-items: center; gap: 5px; padding-block: 4px; font-size: 10px; white-space: nowrap }
+.ranking-checkbox input { width: 15px; height: 15px; margin: 0 }
 .ranking-state { display: grid; min-height: 220px; place-items: center; font-size: 11px; text-align: center }
 .ranking-hint { margin-top: 12px; font-size: 10px; text-align: center }
 .podium { display: grid; min-height: 252px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 9px; padding-top: 10px }

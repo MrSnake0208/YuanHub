@@ -13,6 +13,8 @@ data class CalendarSubscriptionResponse(
     val memoNote: String = "",
     val manualCompleted: Boolean? = null,
     val legacyCompleted: Boolean = false,
+    val rewardCollectedIds: List<String> = emptyList(),
+    val rewardTotal: Int = 0,
 )
 
 data class CalendarSubscriptionsResponse(
@@ -20,6 +22,7 @@ data class CalendarSubscriptionsResponse(
     val unavailableItems: List<CalendarSubscriptionResponse>,
     val subscribedCount: Int,
     val totalPending: Int = (items + unavailableItems).count { !it.completed },
+    val game: String? = null,
 )
 
 data class CalendarSubscriptionSummaryResponse(

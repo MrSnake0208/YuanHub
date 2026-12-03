@@ -90,6 +90,7 @@ export const FALLBACK_DESCRIPTIONS = {
   'operator:scan:write': '密探自动采集写入',
   // 今日历练完成记录（对应后端 OpenApiPermission.OPERATOR_DAILY_TASKS_WRITE，code 20005）
   'operator:daily-tasks:write': '今日历练完成记录（写入）',
+  'operator:training-run:write': '按储备方案自动刷历练',
   // 活动日历（对应后端 OpenApiPermission.CALENDAR_READ，code 40001）
   'calendar:read': '活动日历读取'
 }

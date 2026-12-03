@@ -4,6 +4,8 @@ import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.repository.OpenApiTokenRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.OpenApiToken
+import com.lhs.share.hub.service.admin.AdminAuthorizationService
+import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.beta.BetaService
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import org.springframework.http.HttpStatus
@@ -22,14 +24,16 @@ class OpenApiTokenService(
     private val accountRepository: SubAccountRepository,
     private val cipher: OpenApiTokenCipher,
     private val beta: BetaService,
+    private val authorization: AdminAuthorizationService,
 ) {
     /**
      * 生成绑定统一子账号的第三方 API Token(每账号上限 [MAX_TOKENS_PER_ACCOUNT] 个)。
-     * 子账号由库存、密探共用;可访问的域完全由 scopes 决定(可混合 inventory:* 与 operator:*)。
+     * 子账号由库存、密探共用;可混合 inventory:* 与 operator:*，预览权限还须校验站内角色。
      */
     fun generate(userId: String, accountId: String, scopes: List<String>, remark: String?): OpenApiTokenCreatedResponse {
         val permissions = parseScopes(scopes)
         beta.requireAccess(userId)
+        requirePreviewScopeGrant(userId, permissions)
         val accountName = accountRepository.findByUserIdAndAccountId(userId, accountId)?.name
             ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "子账号不存在")
         if (tokenRepository.countByUserIdAndAccountId(userId, accountId) >= MAX_TOKENS_PER_ACCOUNT) {
@@ -75,7 +79,11 @@ class OpenApiTokenService(
      * 需要多个权限之一时用 [validateAnyAuthorization](如今日待办读取:operator:read 或 operator:daily-tasks:write)。
      */
     fun validateAuthorization(authorization: String?, permission: OpenApiPermission): OpenApiPrincipal =
-        validate(bearerToken(authorization), setOf(permission.code))
+        validate(bearerToken(authorization), setOf(permission.code)).also { principal ->
+            if (permission == OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE && !canPreviewTrainingRun(principal.userId)) {
+                throw InventoryApiException(HttpStatus.FORBIDDEN, "forbidden", TRAINING_RUN_PREVIEW_ONLY)
+            }
+        }
 
     /**
      * 校验 token 是否具备 [permissions] 中的**任意一个**权限。
@@ -124,6 +132,7 @@ class OpenApiTokenService(
         val permissions = parseScopes(scopes)
         val entity = tokenRepository.findByIdAndUserId(tokenId, userId)
             ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "token 不存在")
+        requirePreviewScopeGrant(userId, permissions, entity.scope)
         val accountName = accountRepository.findByUserIdAndAccountId(userId, entity.accountId)?.name
             ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "子账号不存在")
         val updated = entity.copy(scope = permissions.map { it.code })
@@ -195,6 +204,16 @@ class OpenApiTokenService(
         return permissions
     }
 
+    private fun canPreviewTrainingRun(userId: String) = authorization.hasPermission(userId, AdminPermission.OPERATOR_TRAINING_RUN_USE)
+
+    private fun requirePreviewScopeGrant(userId: String, permissions: List<OpenApiPermission>, existingCodes: List<Int> = emptyList()) {
+        val trainingRun = OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE
+        // An inactive preview scope does not stop its owner from editing other scopes on this connection.
+        if (trainingRun in permissions && trainingRun.code !in existingCodes && !canPreviewTrainingRun(userId)) {
+            throw ApiResultException(HttpStatus.FORBIDDEN.value(), TRAINING_RUN_PREVIEW_ONLY)
+        }
+    }
+
     private fun OpenApiToken.toListItemDto(accountName: String): OpenApiTokenListItemDto {
         val tokenId = checkNotNull(id) { "Token document has no id" }
         // 密文缺失或损坏时只省略这条连接的末四位。
@@ -216,6 +235,7 @@ class OpenApiTokenService(
         private const val BEARER_PREFIX = "Bearer "
         private const val MAX_TOKENS_PER_ACCOUNT = 5
         private const val DELETED_ACCOUNT_NAME = "已删除账号"
+        private const val TRAINING_RUN_PREVIEW_ONLY = "自动刷历练仅供管理员预览"
     }
 }
 

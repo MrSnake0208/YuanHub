@@ -125,14 +125,14 @@ Context 回答“当前在哪里/看谁的数据”：账号、游戏版本、�
 | 账号 /user/profile | user/profile.vue | 缩小 .hero，连接水印 | W | 局部迁移 | P2 | 展示背景/留白偏重 | 高：账号/连接码/锚点 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
 | 作业广场 /works | work/index.vue | 大 .hero + 四项KPI | D | 迁移，本轮样板 | P1 | KPI与重复标题推迟内容 | 中：分页/加载/空态 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
 | 我的反馈 /feedback | feedback/index.vue | .feedback-center 紧凑覆盖 | D | 局部迁移 | P2 | h1“反馈中心”任务不明确 | 高：弹窗/附件/工单 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 共建 /co-creation | co-creation/index.vue | 大 .feedback-hero | D | 迁移 | P1 | 桌面274px介绍区抢内容 | 中：目标/管理入口/旧链接 | 已迁移：紧凑身份 / Context，旧 Hero 退出 |
+| 旧共建 /co-creation | — | 大 .feedback-hero | D | 迁移 | P1 | 桌面274px介绍区抢内容 | 中：目标/管理入口/旧链接 | 页面已删除，旧链接跳转 `/changelog` |
 | 日志 /changelog | changelog/index.vue | 缩小 .hero + 版本胶囊 | D | 局部迁移 | P2 | 说明/副题/水印偏重 | 中：锚点/增量加载 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
 | 通知 /notifications | notifications/index.vue | 缩小 .hero + 全部已读 | D | 局部迁移 | P2 | 操作容器与水印偏重 | 中高：已读/失败/跳转 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
 | 我的建议 /calendar/suggestions | calendar/suggestions.vue | .calendar-header + 返回/入口 | D | 保留 | 保留 | 已紧凑；详情同路由切换 | 中：query/分页/焦点 | 保留专用流程；实测 52px 标题已局部对齐，返回与 768 同步收敛 |
 | 管理工作台 /manage | admin/index.vue | 大 .hero | A | 迁移，本轮样板 | P1 | 宣传级标题/水印 | 中：权限/工具分组 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
 | 反馈工作台 /feedback/manage | feedback/manage.vue | 紧凑 .feedback-center | A | 局部迁移 | P0 | h1 未说明管理任务 | 高：接单/分派/合并/公开 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
 | 反馈权限 /feedback/admin | feedback/admin.vue | 紧凑 .feedback-center | A | 局部迁移 | P0 | 权限任务藏在导航 | 高：授权/板块/通知 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 开发目标管理 /co-creation/admin | co-creation/admin.vue | 大 .feedback-hero + 返回 | A | 迁移 | P1 | 管理表单前的展示区偏重 | 高：验收/关联/立即公开 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
+| 旧开发目标管理 /co-creation/admin | — | 大 .feedback-hero + 返回 | A | 迁移 | P1 | 管理表单前的展示区偏重 | 高：验收/关联/立即公开 | 页面已删除，旧链接跳转 `/manage` |
 | 内测管理 /admin/beta | admin/beta.vue | 大 .hero | A | 迁移 | P1 | 运营配置不需大标题 | 高：扩容/开放/审计/重置 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
 | 角色 /admin/roles | admin/roles.vue | 大 .hero + 统计 | A | 迁移 | P1 | KPI抢占绑定列表 | 高：完整替换/超级管理员 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
 | 审计 /admin/audit | admin/audit.vue | 大 .hero + 分页统计 | A | 迁移 | P1 | 页码重复，内容延后 | 低中：分页/重试 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |

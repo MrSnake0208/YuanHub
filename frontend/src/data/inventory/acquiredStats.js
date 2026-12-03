@@ -195,6 +195,18 @@ function positiveCount(value) {
   return count > 0 ? count : 0
 }
 
+export function whiteCoinEquivalent(itemTotals) {
+  return positiveCount(itemTotals.baijinbi) + positiveCount(itemTotals.zhuyu) * 50
+}
+
+export function rankAcquiredAgents(totals, nameOf) {
+  return Object.entries(totals).map(function ([id, count]) {
+    return { id, name: nameOf(id) || id, count: positiveCount(count) }
+  }).filter(function (agent) { return agent.count > 0 }).sort(function (left, right) {
+    return right.count - left.count || left.name.localeCompare(right.name, 'zh-CN')
+  })
+}
+
 function rewardRecords(records) {
   return (Array.isArray(records) ? records : []).filter(function (record) {
     return record && record.record_type === 'reward_delta'
@@ -378,17 +390,13 @@ export function buildRewardInsights({
     })
   })
 
-  const ranking = Object.keys(resolvedAgentTotals).map(function (id) {
-    const meta = agentRecordMeta.get(id)
+  const ranking = rankAcquiredAgents(resolvedAgentTotals, id => agentNames.get(id)).map(function (agent) {
+    const meta = agentRecordMeta.get(agent.id)
     return {
-      id: id,
-      name: agentNames.get(id) || id,
-      count: positiveCount(resolvedAgentTotals[id]),
+      ...agent,
       recordCount: meta ? meta.recordIds.size : 0,
       lastDay: meta ? meta.lastDay : ''
     }
-  }).filter(function (agent) { return agent.count > 0 }).sort(function (left, right) {
-    return right.count - left.count || left.name.localeCompare(right.name, 'zh-CN')
   })
   const favoriteRanking = ranking.filter(function (agent) { return favoriteIds.has(agent.id) })
   const favoriteTotal = favoriteRanking.reduce(function (sum, agent) { return sum + agent.count }, 0)
@@ -453,7 +461,7 @@ export function buildRewardInsights({
       other: Math.max(0, direct - yuanbao - luoyang),
       zhuyu: zhuyu,
       luoyangZhuyu: Math.min(zhuyu, luoyangZhuyu),
-      equivalent: direct + zhuyu * 50,
+      equivalent: whiteCoinEquivalent(resolvedItemTotals),
       bestDay: bestDay(coinDayRows),
       longestStreak: longestDayStreak(Array.from(coinStreakDays))
     },

@@ -931,6 +931,7 @@
       }
     },
     "growthState": {
+      "description": "discarded is deprecated and accepted only in legacy inputs. Exports use active, graduated, or skip.",
       "enum": [
         "active",
         "graduated",

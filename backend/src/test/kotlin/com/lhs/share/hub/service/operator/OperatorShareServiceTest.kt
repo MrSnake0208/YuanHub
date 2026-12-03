@@ -162,7 +162,7 @@ class OperatorShareServiceTest {
         assertEquals(setOf("recruited"), view.entries.keys)
         assertEquals(27, view.entries.getValue("recruited").starLevel)
         assertEquals(9, view.entries.getValue("recruited").levelBreakthroughStage)
-        assertEquals(state, view.entries.getValue("recruited").growthState)
+        assertEquals(if (state == "discarded") "active" else state, view.entries.getValue("recruited").growthState)
         assertEquals(panel, view.entries.getValue("recruited").panel)
         verify(exactly = 1) { panels.saved("u1", "acc1", setOf("recruited")) }
         val json = jacksonObjectMapper()

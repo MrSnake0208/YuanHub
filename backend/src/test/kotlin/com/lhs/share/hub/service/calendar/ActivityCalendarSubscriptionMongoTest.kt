@@ -5,6 +5,7 @@ import com.lhs.share.hub.controller.calendar.request.CalendarCompletionRequest
 import com.lhs.share.hub.controller.calendar.request.CalendarProgressRequest
 import com.lhs.share.hub.controller.calendar.request.CalendarSubscribeRequest
 import com.lhs.share.hub.repository.ActivityCalendarRepository
+import com.lhs.share.hub.repository.ActivityCalendarRewardRepository
 import com.lhs.share.hub.repository.ActivityCalendarSubscriptionRepository
 import com.lhs.share.hub.repository.RecruitmentCatalogRepository
 import com.lhs.share.hub.repository.SubAccountRepository
@@ -57,6 +58,7 @@ class ActivityCalendarSubscriptionMongoTest {
     private val mongo = MongoTemplate(factory)
     private val transaction = TransactionTemplate(MongoTransactionManager(factory))
     private val repository = ActivityCalendarSubscriptionRepository(mongo)
+    private val rewards = ActivityCalendarRewardRepository(mongo)
     private val events = ActivityCalendarRepository(mongo)
     private val calendar = ActivityCalendarService(
         events,
@@ -68,7 +70,7 @@ class ActivityCalendarSubscriptionMongoTest {
     private val tokens = mockk<OpenApiTokenService>(relaxed = true)
     private val now = Instant.parse("2026-10-05T04:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
-    private val service = ActivityCalendarSubscriptionService(repository, accounts, calendar, transaction, clock)
+    private val service = ActivityCalendarSubscriptionService(repository, accounts, calendar, transaction, rewards, clock)
     private val lifecycle = SubAccountService(
         accountRepository = accounts, inventoryCurrentRepository = mockk(relaxed = true), inventoryRecordRepository = mockk(relaxed = true),
         inventoryDeletedRecordRepository = mockk(relaxed = true), favoriteRepository = mockk(relaxed = true),
@@ -221,7 +223,7 @@ class ActivityCalendarSubscriptionMongoTest {
             repository.save(firstArg())
             error("injected after write")
         }
-        val failing = ActivityCalendarSubscriptionService(broken, accounts, calendar, transaction, clock)
+        val failing = ActivityCalendarSubscriptionService(broken, accounts, calendar, transaction, rewards, clock)
         assertThrows(IllegalStateException::class.java) {
             failing.subscribe("owner", eventId, CalendarSubscribeRequest("account", null, true))
         }

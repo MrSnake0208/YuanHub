@@ -39,12 +39,12 @@ beforeEach(() => {
   saveTodayPreferences.mockImplementation(async (mode, body) => snapshot(mode, body.hidden_modules, body.expected_version + 1))
 })
 
-it('全新用户默认显示五模块，首次切换读取另一端且不重复请求', async () => {
+it('全新用户采用模块默认设置，首次切换读取另一端且不重复请求', async () => {
   const viewport = installViewport(1440)
   const { preferences: p } = render()
   expect(TODAY_MODULES.some(item => p.shown(item.id))).toBe(false)
   await flushPromises()
-  expect(TODAY_MODULES.every(item => p.shown(item.id))).toBe(true)
+  expect(TODAY_MODULES.every(item => p.shown(item.id) === !item.defaultOff)).toBe(true)
   for (const width of [390, 767, 768, 1440, 390]) {
     viewport.resize(width)
     expect(p.layoutMode.value).toBe(width < 768 ? 'mobile' : 'desktop')
@@ -198,7 +198,7 @@ it('面板默认当前布局，切换保留双草稿，保存只更新选中端�
   TODAY_MODULES.forEach(item => p.setShown('mobile', item.id, false)); await p.save('mobile')
   expect(TODAY_MODULES.every(item => !p.shown(item.id))).toBe(true)
   click('恢复默认'); await flushPromises(); click('保存设置'); await flushPromises()
-  expect(TODAY_MODULES.every(item => p.shown(item.id))).toBe(true)
+  expect(TODAY_MODULES.every(item => p.shown(item.id) === !item.defaultOff)).toBe(true)
 })
 
 it('关闭确认保留或放弃草稿，Escape走同一处理，焦点返回入口', async () => {

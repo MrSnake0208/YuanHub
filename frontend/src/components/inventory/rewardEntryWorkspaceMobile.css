@@ -30,7 +30,8 @@
 .training-group-options .outline-button { min-width: 0; min-height: 36px; padding: 7px 8px; font-size: 12px; font-weight: 600; }
 .training-stepper { display: flex; min-width: 0; overflow: hidden; }
 .training-stepper .outline-button { flex: 0 0 32px; min-width: 32px; min-height: 42px; padding: 6px; }
-.training-fields .training-stepper input { flex: 1; width: 0; min-height: 42px; text-align: center; padding: 8px 2px; }
+.training-fields .training-stepper input,
+.cost-stepper input { flex: 1; width: 0; min-height: 42px; text-align: center; padding: 8px 2px; }
 .training-entry-actions { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin-top: 14px; }
 .training-entry-actions .add-training { margin-top: 0; min-height: 36px; padding: 8px 12px; }
 .training-draft-rewards { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; font-size: 12px; }

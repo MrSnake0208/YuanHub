@@ -6,6 +6,10 @@ import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import java.time.Instant
 
+internal const val RETIRED_OPERATOR_GROWTH_STATE = "discarded"
+
+internal fun effectiveOperatorGrowthState(value: String?): String = value?.takeUnless { it == RETIRED_OPERATOR_GROWTH_STATE } ?: "active"
+
 @Document("operator_annotation")
 @CompoundIndex(
     name = "idx_operator_annotation_owner_unique",

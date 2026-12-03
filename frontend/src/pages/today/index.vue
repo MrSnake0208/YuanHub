@@ -1,5 +1,5 @@
 <template>
-  <TodayLayout :show-overview="calendarEnabled || trainingEnabled" :hide-overview="showTodaySkeleton">
+  <TodayLayout :show-overview="calendarEnabled || trainingEnabled || showRedeemCard || showRecentHarvest" :hide-overview="showTodaySkeleton">
     <template #lobby>
       <TodayLobby :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''" :status="lobbyStatus" :game="calendarGame">
         <template #actions>
@@ -63,7 +63,7 @@
       </RewardEntryWorkspace>
     </template>
     <template #highlights>
-      <TodayHighlights v-if="calendarEnabled && showHighlights" :key="highlightContext" :items="highlights" :sources="highlightSources" @retry="retryHighlights" @empty-focus="focusCustomize" />
+      <TodayHighlights v-if="showHighlights && (calendarEnabled || showRedeemCodes)" :key="highlightContext" :items="highlights" :sources="highlightSources" @retry="retryHighlights" @empty-focus="focusCustomize" />
     </template>
     <template #todos>
       <div id="today-training-todos"></div>
@@ -73,9 +73,15 @@
     </template>
     <template #activities>
       <TodayActivitySummary :read-enabled="moduleShown('activities') || showHighlights" v-if="calendarEnabled" ref="publicActivitySource" @highlight-state="publicActivityState = $event" :visible="moduleShown('activities')" :game="calendarGame" />
+      <TodayRedeemCodes v-if="showRedeemCard" ref="redeemSource" :key="highlightContext" :game="validAccountId ? accountGame : ''"
+        :account-id="validAccountId" :user-id="preferenceOwner" @highlight-state="redeemState = $event" />
     </template>
     <template #training>
       <TodayTrainingPlans :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
+    </template>
+    <template #harvest>
+      <TodayRecentHarvest v-if="showRecentHarvest" :key="highlightContext" ref="recentHarvest"
+        :account-id="validAccountId" :user-id="preferenceOwner" />
     </template>
     <template #notes>
       <TodayPrivateItems :read-enabled="moduleShown('private_items') || showHighlights" ref="privateSource" @highlight-state="privateState = $event" :visible="moduleShown('private_items')" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" hide-empty />
@@ -104,6 +110,7 @@ import { useAccountListUpdates } from '../../store/accountList.js'
 import TutorialEntry from '../../components/TutorialEntry.vue'
 import OnboardingGuide from '../../components/OnboardingGuide.vue'
 import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Gem, PackageOpen, Plus, SlidersHorizontal, Users } from '@lucide/vue'
 import RewardEntryWorkspace from '../../components/inventory/RewardEntryWorkspace.vue'
 import { dialog } from '../../utils/dialog.js'
@@ -115,8 +122,10 @@ import TodayLayout from '../../components/today/TodayLayout.vue'
 import TodayDataOnboarding from '../../components/today/TodayDataOnboarding.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import TodayActivitySummary from '../../components/today/TodayActivitySummary.vue'
+import TodayRedeemCodes from '../../components/today/TodayRedeemCodes.vue'
 import TodaySubscriptionSummary from '../../components/today/TodaySubscriptionSummary.vue'
 import TodayPrivateItems from '../../components/today/TodayPrivateItems.vue'
+import TodayRecentHarvest from '../../components/today/TodayRecentHarvest.vue'
 import TodayTrainingPlans from '../../components/today/TodayTrainingPlans.vue'
 import TodayLobby from '../../components/today/TodayLobby.vue'
 import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '../../config/features.js'
@@ -205,6 +214,8 @@ const recordBusy = computed(() => rewardBusy.value || drawResourceBusy.value || 
 const accountSwitchBusy = computed(() => recordBusy.value || dailyWorkspaceBusy.value)
 const subscriptionSource = ref(null), privateSource = ref(null), publicActivitySource = ref(null)
 const subscriptionState = ref(null), privateState = ref(null), publicActivityState = ref(null)
+const redeemSource = ref(null), redeemState = ref(null)
+const recentHarvest = ref(null)
 useAccountListUpdates(next => { accounts.value = next })
 const realSummary = ref({ ...EMPTY_SUMMARY })
 const accountLoading = ref(false)
@@ -244,7 +255,14 @@ const recordUnavailableReason = computed(() => {
 })
 const rewardEntryDisabled = computed(() => !!recordUnavailableReason.value)
 const calendarEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR) && auth.isLoggedIn && !accountLoading.value)
+const route = useRoute()
+const redeemAnchor = computed(() => route?.hash === '#today-redeem-codes')
+const redeemEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES) && !accountLoading.value)
+const showRedeemCodes = computed(() => redeemEnabled.value && (!preferenceActive.value.snapshot || moduleShown('redeem_codes')))
+const showRedeemCard = computed(() => showRedeemCodes.value || (redeemEnabled.value && redeemAnchor.value && import.meta.env?.MODE === 'android'))
 const showHighlights = computed(() => !!validAccountId.value && moduleShown('highlights'))
+const showRecentHarvest = computed(() => !!validAccountId.value && !accountLoading.value && !accountLoadFailed.value &&
+  !showTodaySkeleton.value && moduleShown('recent_harvest'))
 const trainingEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.OPERATOR_GROWTH_TRACKING) && auth.isLoggedIn && !accountLoading.value && (moduleShown('training') || moduleShown('checklist')))
 const calendarGame = computed(function () {
   return auth.isLoggedIn && accounts.value.some(account => account.id === accountId.value)
@@ -252,7 +270,19 @@ const calendarGame = computed(function () {
 })
 const highlightContext = computed(() => JSON.stringify([auth.isLoggedIn ? auth.userInfo?.id || '' : '', validAccountId.value, accountGame.value]))
 watch([highlightContext, calendarEnabled], () => { subscriptionState.value = null; privateState.value = null }, { flush: 'sync' })
+watch([highlightContext, showRedeemCard], () => { redeemState.value = null }, { flush: 'sync' })
 watch(highlightContext, () => { dailyWorkspaceBusy.value = false; recordMounted.value = false; rewardBusy.value = false; drawResourceBusy.value = false }, { flush: 'sync' })
+
+let locatedRedeemCard = false
+watch([redeemAnchor, showTodaySkeleton, showRedeemCard, () => redeemState.value?.visible], ([anchor, skeleton, shown, ready]) => {
+  if (!anchor) { locatedRedeemCard = false; return }
+  if (locatedRedeemCard || skeleton || !shown || !ready) return
+  const card = document.getElementById('today-redeem-codes')
+  if (!card) return
+  locatedRedeemCard = true
+  card.scrollIntoView?.({ block: 'start' })
+  card.focus({ preventScroll: true })
+}, { flush: 'post' })
 
 async function openRewardEntry(trigger) {
   if (rewardEntryDisabled.value || recordBusy.value) return
@@ -281,19 +311,28 @@ function onRewardImported(targetAccountId) {
   queueSummary(true, false)
 }
 const highlightSources = computed(() => [
-  { id: 'subscriptions', label: '订阅活动', state: subscriptionState.value, current: subscriptionState.value?.context === highlightContext.value },
-  { id: 'private', label: '私人事项', state: privateState.value, current: privateState.value?.context === highlightContext.value },
-  { id: 'public', label: '游戏活动', state: publicActivityState.value, current: publicActivityState.value?.game === calendarGame.value }
+  ...(calendarEnabled.value ? [
+    { id: 'subscriptions', label: '订阅活动', state: subscriptionState.value, current: subscriptionState.value?.context === highlightContext.value },
+    { id: 'private', label: '私人事项', state: privateState.value, current: privateState.value?.context === highlightContext.value },
+    { id: 'public', label: '游戏活动', state: publicActivityState.value, current: publicActivityState.value?.game === calendarGame.value }
+  ] : []),
+  ...(showRedeemCodes.value && validAccountId.value ? [{
+    id: 'redeem', label: '兑换码', state: redeemState.value,
+    current: redeemState.value?.accountId === validAccountId.value && redeemState.value?.game === accountGame.value &&
+      redeemState.value?.userId === preferenceOwner.value
+  }] : [])
 ].map(({ state, current, ...source }) => ({ ...source, ...(current ? state : { items: [], loading: true, error: '' }) })))
 const highlights = computed(() => {
-  const [subscriptions, privateItems, publicActivities] = highlightSources.value
+  const sources = Object.fromEntries(highlightSources.value.map(source => [source.id, source]))
+  const { subscriptions, private: privateItems, public: publicActivities, redeem } = sources
   // Wait for a subscription snapshot before treating public activities as unsubscribed.
-  const canDeduplicate = subscriptions.items.length || (!subscriptions.loading && !subscriptions.error)
+  const canDeduplicate = subscriptions && (subscriptions.items.length || (!subscriptions.loading && !subscriptions.error))
   return aggregateTodayHighlights({
-    subscriptions: subscriptions.items,
-    privateItems: privateItems.items,
-    publicActivities: canDeduplicate ? publicActivities.items : [],
-    now: Math.max(subscriptions.now || 0, publicActivities.now || 0) || Date.now(),
+    subscriptions: subscriptions?.items,
+    privateItems: privateItems?.items,
+    publicActivities: canDeduplicate ? publicActivities?.items : [],
+    redeemCodes: redeem?.items,
+    now: Math.max(subscriptions?.now || 0, publicActivities?.now || 0, redeem?.now || 0) || Date.now(),
     game: accountGame.value
   })
 })
@@ -301,6 +340,7 @@ function retryHighlights(source) {
   if (source === 'subscriptions') subscriptionSource.value?.reload()
   else if (source === 'private') privateSource.value?.reload()
   else if (source === 'public') publicActivitySource.value?.reload()
+  else if (source === 'redeem') redeemSource.value?.reload()
 }
 function focusCustomize() { document.querySelector('.today-customize')?.focus({ preventScroll: true }) }
 const dataReadiness = computed(function () { return getTodayDataReadiness(realSummary.value) })
@@ -507,7 +547,10 @@ function queueSummary(inventory, archive) {
   summaryTimer = setTimeout(() => {
     summaryTimer = undefined
     if (document.visibilityState === 'hidden' || recordBusy.value) return
-    if (inventoryDirty) void refreshInventory(true)
+    if (inventoryDirty) {
+      void refreshInventory(true)
+      if (showRecentHarvest.value) void recentHarvest.value?.reload()
+    }
     if (archiveDirty) void refreshArchive(true)
     inventoryDirty = archiveDirty = false
   }, 60)

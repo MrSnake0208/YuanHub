@@ -19,7 +19,9 @@ object StarBreakthroughRules {
         return (level - 1) / 10..minOf(level / 10, maximum / 10 - 1)
     }
 
-    fun defaultStage(level: Int, quality: String): Int = allowed(level, quality).first
+    fun inferred(level: Int, quality: String): Int? = allowed(level, quality).let { stages ->
+        stages.first.takeIf { it == stages.last }
+    }
 
     fun recordedStage(star: StarStateEntry): Int? {
         val stage = star.breakthroughStage ?: return null

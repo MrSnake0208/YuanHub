@@ -21,14 +21,15 @@ enum class AdminPermission(val value: String) {
     OPERATOR_PANEL_USE("operator_panel:use"),
     OPERATOR_RELATIONSHIP_USE("operator_relationship:use"),
     OPERATOR_RESERVE_USE("operator_reserve:use"),
+    OPERATOR_TRAINING_RUN_USE("operator_training_run:use"),
     OPERATOR_CATALOG_WRITE("operator_catalog:write"),
     RECRUITMENT_CATALOG_WRITE("recruitment_catalog:write"),
     ACHIEVEMENT_CATALOG_WRITE("achievement_catalog:write"),
     BOND_CATALOG_WRITE("bond_catalog:write"),
     RECRUITMENT_ACCESS_MANAGE("recruitment_access:manage"),
     LEVEL_CATALOG_WRITE("level_catalog:write"),
-    DEVELOPMENT_GOAL_MANAGE("development_goal:manage"),
     ACTIVITY_CALENDAR_WRITE("activity_calendar:write"),
+    ACTIVITY_REWARD_WRITE("activity_reward:write"),
     CHANGELOG_WRITE("changelog:write"),
     CHANGELOG_REVIEW("changelog:review"),
     HELP_CENTER_WRITE("help_center:write"),
@@ -85,9 +86,9 @@ class AdminAuthorizationService(
             AdminPermission.OPERATOR_PANEL_USE,
             AdminPermission.OPERATOR_RELATIONSHIP_USE,
             AdminPermission.OPERATOR_RESERVE_USE,
+            AdminPermission.OPERATOR_TRAINING_RUN_USE,
             AdminPermission.BETA_MANAGE,
             AdminPermission.RECRUITMENT_ACCESS_MANAGE,
-            AdminPermission.DEVELOPMENT_GOAL_MANAGE,
             -> AdminRole.PLATFORM_ADMIN in roles
             AdminPermission.ARCHIVE_ACCESS ->
                 AdminRole.PLATFORM_ADMIN in roles || AdminRole.ACHIEVEMENT_CATALOG_EDITOR in roles || AdminRole.BOND_CATALOG_EDITOR in roles
@@ -98,6 +99,9 @@ class AdminAuthorizationService(
             AdminPermission.RECRUITMENT_CATALOG_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.RECRUITMENT_CATALOG_EDITOR in roles
             AdminPermission.LEVEL_CATALOG_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.LEVEL_CATALOG_EDITOR in roles
             AdminPermission.ACTIVITY_CALENDAR_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.ACTIVITY_CALENDAR_EDITOR in roles
+            AdminPermission.ACTIVITY_REWARD_WRITE -> roles.any {
+                it == AdminRole.ACTIVITY_REWARD_EDITOR || it == AdminRole.ACTIVITY_CALENDAR_EDITOR || it == AdminRole.PLATFORM_ADMIN
+            }
             AdminPermission.CHANGELOG_WRITE -> AdminRole.CHANGELOG_EDITOR in roles
             AdminPermission.CHANGELOG_REVIEW -> AdminRole.CHANGELOG_REVIEWER in roles
             AdminPermission.HELP_CENTER_WRITE -> AdminRole.PLATFORM_ADMIN in roles || AdminRole.HELP_CENTER_EDITOR in roles

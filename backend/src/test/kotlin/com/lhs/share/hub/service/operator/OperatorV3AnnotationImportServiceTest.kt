@@ -18,6 +18,7 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
@@ -145,12 +146,21 @@ class OperatorV3AnnotationImportServiceTest {
     }
 
     @Test
-    fun `listed and full discarded imports preview state changes and preserve the imported value`() {
+    fun `deprecated growth state is ignored for listed imports and uses the default in full imports`() {
+        every { subjective.subjectiveState("u1", "a1", "op1") } returns linkedMapOf(
+            "growth_state" to "skip",
+            "favorite" to true,
+            "note" to "旧备注",
+            "targets" to mapOf("level" to 90),
+        )
         for (document in listOf(listedDocument(), fullDocument())) {
             val entry = document.path("records").first().path("entries").first() as com.fasterxml.jackson.databind.node.ObjectNode
             entry.put("growth_state", "discarded")
             val preview = service.previewBrowser("u1", wrapped(document))
-            assertEquals("discarded", preview.items.single().changes.getValue("growth_state").after)
+            val change = preview.items.single().changes["growth_state"]
+            val isFull = document.path("records").first().path("snapshot_scope").asText() == "full"
+            assertEquals(if (isFull) "active" else null, change?.after)
+            assertTrue(preview.items.single().changes.containsKey("note"))
             val captured = slot<com.fasterxml.jackson.databind.node.ObjectNode>()
             every { subjective.applyAnnotationEntry("u1", "a1", capture(captured)) } returns 3
             assertEquals(1, service.commitBrowser("u1", wrapped(document)).accepted)
@@ -159,9 +169,9 @@ class OperatorV3AnnotationImportServiceTest {
     }
 
     @Test
-    fun `objective snapshots and scans never write or reset a discarded annotation`() {
+    fun `objective snapshots and scans never write or reset a subjective annotation`() {
         every { subjective.subjectiveState("u1", "a1", "op1") } returns linkedMapOf(
-            "growth_state" to "discarded",
+            "growth_state" to "skip",
             "favorite" to true,
             "note" to "保留备注",
             "targets" to null,
@@ -182,7 +192,7 @@ class OperatorV3AnnotationImportServiceTest {
         )
         val doc = document(
             """
-            {"account_id":"source","record_id":"objective:discarded","record_type":"operator_snapshot",
+            {"account_id":"source","record_id":"objective:annotation-preserved","record_type":"operator_snapshot",
               "game":"如鸢","effective_at":"2026-08-23T12:00:00+08:00","snapshot_scope":"listed","source_kind":"scan",
               "coverage":{"complete":false,"record_count":1,"unmatched_count":0,"interrupted":false},
               "entries":[{"operator_id":"op1","level":90,"elite":15,"star_level":1}]}
@@ -192,7 +202,7 @@ class OperatorV3AnnotationImportServiceTest {
         objectiveService.commitScan("u1", "a1", doc)
         verify(exactly = 0) { subjective.applyAnnotationEntry(any(), any(), any()) }
         verify(exactly = 0) { subjective.resetFull(any(), any()) }
-        assertEquals("discarded", subjective.subjectiveState("u1", "a1", "op1")["growth_state"])
+        assertEquals("skip", subjective.subjectiveState("u1", "a1", "op1")["growth_state"])
     }
 
     private fun wrapped(document: com.fasterxml.jackson.databind.node.ObjectNode) = mapper.createObjectNode().also { root ->

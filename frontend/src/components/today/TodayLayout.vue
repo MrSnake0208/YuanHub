@@ -20,6 +20,7 @@
                 <Teleport :to="mobileActivities || 'body'" :disabled="!isPhone || !mobileActivities">
                   <slot name="activities" />
                 </Teleport>
+                <slot name="harvest" />
                 <slot name="notes" />
               </div>
             </div>
