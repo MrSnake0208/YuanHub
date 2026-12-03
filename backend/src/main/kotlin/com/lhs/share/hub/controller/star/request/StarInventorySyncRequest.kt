@@ -3,6 +3,7 @@ package com.lhs.share.hub.controller.star.request
 import com.fasterxml.jackson.annotation.JsonAnySetter
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonSetter
+import com.fasterxml.jackson.annotation.JsonValue
 import com.fasterxml.jackson.annotation.Nulls
 import com.fasterxml.jackson.databind.JsonNode
 import com.lhs.share.hub.service.inventory.InventoryApiException
@@ -18,6 +19,7 @@ data class StarInventorySyncRequest(
     val inventory: List<StarInventorySyncEntry>,
     val experience: StarInventorySyncExperience,
     @get:JsonInclude(JsonInclude.Include.NON_NULL) val bag: StarWorkspaceBagRequest? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val scope: StarInventoryScanScope? = null,
 ) {
     @JsonAnySetter fun rejectUnknownField(name: String, value: Any?) {
         throw IllegalArgumentException("Unknown inventory sync field: $name")
@@ -35,7 +37,14 @@ data class StarInventorySyncRequest(
             fun integer(node: JsonNode): Int = if (node.isIntegralNumber && node.canConvertToInt()) node.intValue() else invalid()
             fun nullableInteger(node: JsonNode): Int? = if (node.isNull) null else integer(node)
             val required = arrayOf("format", "version", "scan_id", "complete", "counts", "inventory", "experience")
-            fields(root, *(required + if (root.has("bag")) arrayOf("bag") else emptyArray()))
+            val optional = listOf("bag", "scope").filter { root.has(it) }
+            fields(root, *(required + optional))
+            val scope = if (root.has("scope")) {
+                val value = text(root.path("scope"))
+                StarInventoryScanScope.entries.singleOrNull { it.wireName == value } ?: invalid()
+            } else {
+                null
+            }
             val bag = if (root.has("bag")) {
                 val node = root.path("bag")
                 fields(node, "current_count", "capacity")
@@ -73,8 +82,21 @@ data class StarInventorySyncRequest(
                     nullableInteger(experience.path("white")),
                 ),
                 bag,
+                scope,
             )
         }
+    }
+}
+
+enum class StarInventoryScanScope(@get:JsonValue val wireName: String) {
+    ORANGE("orange"),
+    ORANGE_WITH_PURPLE_MAIN("orange_with_purple_main"),
+    ;
+
+    fun includes(kind: String, quality: String): Boolean = when (kind) {
+        "main" -> quality == "orange" || this == ORANGE_WITH_PURPLE_MAIN && quality == "purple"
+        "support" -> quality == "orange"
+        else -> false
     }
 }
 

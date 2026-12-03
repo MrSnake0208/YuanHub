@@ -1,6 +1,7 @@
 package com.lhs.share.hub.service.star
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.lhs.share.hub.controller.star.request.StarInventoryScanScope
 import com.lhs.share.hub.controller.star.request.StarInventorySyncCounts
 import com.lhs.share.hub.controller.star.request.StarInventorySyncEntry
 import com.lhs.share.hub.controller.star.request.StarInventorySyncExperience
@@ -9,6 +10,7 @@ import com.lhs.share.hub.controller.star.response.StarLoadoutCurrentResponse
 import com.lhs.share.hub.controller.star.response.StarRecoveryPointResponse
 import com.lhs.share.hub.controller.star.response.StarStateCommandResponse
 import com.lhs.share.hub.controller.star.response.StarStateCurrentResponse
+import com.lhs.share.hub.controller.star.response.StarStateEntryResponse
 import com.lhs.share.hub.repository.StarInventorySyncRepository
 import com.lhs.share.hub.repository.StarPlanInheritancePendingRepository
 import com.lhs.share.hub.repository.StarRecoveryPointRepository
@@ -117,6 +119,34 @@ class StarInventorySyncServiceTest {
         val item = StarPlanInheritancePending("owner:a", "owner", "a", "point", 5, result.scanId)
         every { pending.findByUserIdAndAccountId("owner", "a") } returns item
         assertEquals(snapshot, service().inheritanceSource("owner", "a")!!.sourceState)
+    }
+
+    @Test fun `scoped batch replaces all prior entries in the next generation and protects the old plan`() {
+        every { states.current("owner", "a") } returns StarStateCurrentResponse.empty("a").copy(
+            generation = 4,
+            revision = 9,
+            inventory = listOf(StarStateEntryResponse("old-purple", "support", "文曲", "purple", 20)),
+        )
+        val service = service()
+        for (scope in StarInventoryScanScope.entries) {
+            val scopedRequest = request().copy(version = 2, scope = scope)
+            val result = service.syncScoped("owner", "a", scopedRequest)
+            assertEquals(5L, result.generation)
+            assertTrue(result.inheritancePending)
+            assertEquals(result, service.syncScoped("owner", "a", scopedRequest))
+        }
+        verify(exactly = 2) {
+            states.rebuild(
+                "owner",
+                "a",
+                match {
+                    it.expectedGeneration == 4L && it.expectedRevision == 9L && it.reason == "pre_ocr_rebuild" &&
+                        it.planTargets!!.isEmpty() && it.inventory!!.size == 2 && it.inventory.all { star -> star.quality == "orange" }
+                },
+            )
+            points.save(source.copy(inheritanceProtected = true))
+            pending.save(match<StarPlanInheritancePending> { it.targetGeneration == 5L && it.sourceRecoveryPointId == "point" })
+        }
     }
 
     @Test fun `observed bag reaches rebuild and changed capacity cannot reuse a receipt`() {
