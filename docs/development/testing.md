@@ -10,6 +10,8 @@
 
 ## CI
 
+后端 Gradle Wrapper 从 Gradle 官方源下载 8.13，并固定官方 SHA-256；分发包不匹配时应停止构建。
+
 `.github/workflows/ci.yml` 在 Push 到 main、PR 或手动触发时运行，按 ref 取消旧任务。路径过滤只运行受影响组件；修改 CI 文件或手动触发时两端都跑。
 
 - 后端（JDK 21）：在 `backend/` 执行 `./gradlew ktlintCheck test --console=plain`，失败时上传单元测试报告。默认 test 排除 integration、architecture、api-schema、realistic、stress，使用不可连接的数据库占位地址；CI 不启动 Mongo/Redis。
