@@ -62,3 +62,4 @@ criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单�
 - TestMongo 仅允许访问本 JVM 随机分配并注册的测试库；自动测试不得访问 MaaBackend/HubBackend、生产库或外部传入的数据库 URI。
 - TestRedis 使用 DB 15 与每 JVM 专属键序列化器，隔离普通键、Lua KEYS 和通配符清理；Spring StringRedisTemplate 使用同一序列化器，直接创建模板须用 `TestRedis.template(factory)`。不得绕过夹具或 flush Redis。
 - JVM 退出只清理自己注册的数据库与命名空间键；强制终止可能留下可丢弃数据，不得批量清理其他会话。普通单元测试仍使用不可连接的占位地址，不能改为开发数据库连接。
+- 兑换码唯一索引由非 `test` 应用在启动时创建；兑换码 Mongo 测试在分配到的隔离库中显式创建同一组索引。
