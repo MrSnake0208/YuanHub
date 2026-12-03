@@ -33,7 +33,6 @@
   border-radius: 9px;
   font: 600 13px/1.4 var(--font-b);
 }
-.island-foot { position: relative; }
 .sidebar-more-trigger {
   display: flex;
   min-height: 38px;
@@ -63,6 +62,12 @@ details[open] > summary .more-chevron { transform: rotate(180deg); }
   text-align: left;
 }
 .sidebar-more-panel svg { flex: none; }
+.sidebar-more-version {
+  margin: 6px 10px 2px;
+  color: var(--ink-35);
+  font: 600 11px/1.4 var(--font-d);
+  letter-spacing: .02em;
+}
 .more-feedback-badge {
   display: inline-flex;
   min-width: 21px;
@@ -74,61 +79,61 @@ details[open] > summary .more-chevron { transform: rotate(180deg); }
   font: 900 10px/1 var(--font-b);
 }
 .sidebar-utilities { display: flex; align-items: center; gap: 4px; }
-.sidebar-account-menu { flex: 1; min-width: 0; }
 .sidebar-utilities .sidebar-account {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: 1;
   min-width: 0;
-  min-height: var(--control-h);
-  padding: 5px 4px;
-  color: var(--ink);
-  border-radius: 6px;
-  cursor: pointer;
-  list-style: none;
-}
-.sidebar-account img { flex: none; border-radius: 50%; }
-.sidebar-account-copy { display: grid; flex: 1; min-width: 0; gap: 3px; line-height: 1.3; }
-.sidebar-account strong, .sidebar-account small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar-account strong { font-size: 12px; font-weight: 600; }
-.sidebar-account small { font-size: 10px; }
-.account-chevron { flex: none; }
-details[open] .account-chevron { transform: rotate(180deg); }
-.sidebar-account-panel {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  width: 260px;
-  max-height: calc(100vh - 100px - var(--version-update-banner-height, 0px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 8px 28px rgba(var(--theme-shadow-rgb, 73, 59, 44), .12);
-}
-@supports (height: 100dvh) {
-  .sidebar-account-panel { max-height: calc(100dvh - 100px - var(--version-update-banner-height, 0px)); }
-}
-.island-foot .sidebar-account-panel > a, .sidebar-account-panel .foot-logout {
-  display: flex;
+  min-height: 44px;
   align-items: center;
   gap: 10px;
-  width: 100%;
-  min-height: 38px;
-  padding: 8px;
+  padding: 4px 8px 4px 6px;
   border: 0;
-  border-radius: 6px;
-  font: 400 13px/1.4 var(--font-b);
-  text-decoration: none;
-  text-align: left;
+  border-radius: 9px;
+  color: var(--ink);
 }
-.sidebar-account:hover, .sidebar-account-panel > a:hover, .sidebar-account-panel .foot-logout:hover { background: var(--theme-wash, rgba(73,59,44,.05)); }
-.sidebar-account-panel :is(a, button):focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
-.account-appearance-label { display: block; margin: 12px 8px 4px; font-size: 12px; color: var(--ink-60); }
-.sidebar-account-panel .foot-version { margin: 10px 8px 2px; }
+.sidebar-account:hover { background: var(--theme-wash-strong); }
+.sidebar-account.active { background: color-mix(in srgb, var(--yellow) 55%, var(--surface)); }
+.sidebar-account-avatar {
+  display: inline-flex;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--yellow);
+  color: var(--ink);
+  font: 800 14px/1 var(--font-d);
+}
+.sidebar-account-copy { display: grid; flex: 1; min-width: 0; gap: 2px; line-height: 1.3; }
+.sidebar-account strong, .sidebar-account small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-account strong { font: 600 13px/1.3 var(--font-b); }
+.sidebar-account small { font: 400 11px/1.3 var(--font-b); color: var(--ink-60); }
+.sidebar-account-arrow { flex: none; color: var(--ink-60); }
+.sidebar-account-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 0 2px 0 6px;
+}
+.sidebar-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-60);
+  font: 600 12px/1 var(--font-b);
+  cursor: pointer;
+}
+.sidebar-logout:hover {
+  background: var(--theme-wash);
+  color: var(--theme-danger-text, var(--rouge));
+}
 .sidebar-utilities .sidebar-notifications {
   position: relative;
   display: inline-flex;
@@ -161,19 +166,5 @@ details[open] .account-chevron { transform: rotate(180deg); }
   .island { overflow-y: auto; overscroll-behavior: contain; }
   .brand, .nav { flex: none; }
   .nav { overflow: visible; }
-  .sidebar-account-panel { position: static; width: 100%; max-height: none; margin-top: 8px; }
-  .sidebar-utilities { align-items: flex-start; }
-  .sidebar-account-panel :deep(.theme-selector) { flex-wrap: wrap; }
-
-}
-.foot-version {
-  display: block;
-  margin-top: 10px;
-  font-family: var(--font-d);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .02em;
-  line-height: 1.6;
-  white-space: nowrap;
 }
 }
