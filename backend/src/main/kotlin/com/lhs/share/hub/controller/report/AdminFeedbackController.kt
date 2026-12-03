@@ -9,6 +9,7 @@ import com.lhs.share.hub.controller.report.request.FeedbackPublicStatusRequest
 import com.lhs.share.hub.controller.report.request.FeedbackPublishRequest
 import com.lhs.share.hub.controller.report.request.FeedbackTypeUpdateRequest
 import com.lhs.share.hub.controller.report.request.FeedbackVersionRequest
+import com.lhs.share.hub.controller.report.response.AdminFeedbackDetailResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
 import com.lhs.share.hub.controller.report.response.FeedbackUnreadItem
@@ -18,9 +19,13 @@ import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
 import com.lhs.share.hub.service.report.FeedbackPublicAdministrationService
 import com.lhs.share.hub.service.report.FeedbackReportService
 import com.lhs.share.hub.service.report.FeedbackWorkflowService
+import com.lhs.share.service.UserService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
+import org.springframework.http.CacheControl
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -45,15 +50,30 @@ class AdminFeedbackController(
     private val feedbackReportService: FeedbackReportService,
     private val workflowService: FeedbackWorkflowService,
     private val helper: AuthenticationHelper,
+    private val userService: UserService,
 ) {
     data class AssignmentRequest(val targetUserId: String, val reason: String)
     data class ChangeAreaRequest(val workArea: String, val note: String)
+    data class ParkRequest(val reason: String? = null, @field:Size(max = 1000) val reply: String? = null)
     data class MarkReadRequest(val messageId: String)
 
+    @Operation(summary = "获取授权工单详情", description = "提交人邮箱仅在此后台详情返回，无邮箱时为 null。")
     @GetMapping("/{id}")
-    fun detail(@PathVariable id: String): ApiResult<FeedbackReportResponse> =
-        success(feedbackReportService.getById(helper.requireUserId(), id, adminMode = true))
+    fun detail(@PathVariable id: String): ResponseEntity<ApiResult<AdminFeedbackDetailResponse>> {
+        val detail = feedbackReportService.getById(helper.requireUserId(), id, adminMode = true, includeParking = true)
+        val reporterId = detail.reporter.id
+        val email = userService.findByUsersId(listOf(reporterId))[reporterId]?.email?.takeIf { it.isNotBlank() }
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .body(success(AdminFeedbackDetailResponse(detail, email)))
+    }
 
+    @Operation(
+        summary = "查询授权反馈队列",
+        description = "PENDING 为待回复、FOLLOWING 为无需回复；两者均排除搁置。PARKED 单独列出搁置工单。" +
+            "保留 UNASSIGNED、CLAIMED、CLOSED、ALL；mine 按负责人筛选（UNASSIGNED 除外）。" +
+            "needsReply 仍只用于 CLAIMED；队列计数使用相同筛选条件下的 total。",
+    )
     @GetMapping("/queue")
     fun queue(
         @RequestParam(defaultValue = "UNASSIGNED") queue: String,
@@ -90,6 +110,7 @@ class AdminFeedbackController(
             ).takeUnless { it == FeedbackDiagnosticFilter() },
             assignedToMe = mine,
             needsReply = needsReply,
+            managementQueue = true,
         ),
     )
 
@@ -120,6 +141,20 @@ class AdminFeedbackController(
     @GetMapping("/{id}/events")
     fun events(@PathVariable id: String): ApiResult<List<FeedbackWorkflowEvent>> =
         success(workflowService.events(helper.requireUserId(), id))
+
+    @PostMapping("/{id}/park")
+    fun park(@PathVariable id: String, @Valid @RequestBody(required = false) request: ParkRequest?): ApiResult<FeedbackReportResponse> {
+        val actor = helper.requireUserId()
+        workflowService.park(actor, id, request?.reason, request?.reply)
+        return success(feedbackReportService.getById(actor, id, adminMode = true, includeParking = true))
+    }
+
+    @PostMapping("/{id}/unpark")
+    fun unpark(@PathVariable id: String): ApiResult<FeedbackReportResponse> {
+        val actor = helper.requireUserId()
+        workflowService.unpark(actor, id)
+        return success(feedbackReportService.getById(actor, id, adminMode = true, includeParking = true))
+    }
 
     @PostMapping("/{id}/read")
     fun markRead(@PathVariable id: String, @RequestBody request: MarkReadRequest): ApiResult<Unit> {

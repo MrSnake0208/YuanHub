@@ -1,5 +1,7 @@
 package com.lhs.share.hub.controller.report.response
 
+import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonUnwrapped
 import com.lhs.share.hub.repository.entity.FeedbackDiagnosticSummary
 import java.time.Instant
 
@@ -106,6 +108,11 @@ data class FeedbackReportResponse(
     val diagnostics: DiagnosticsResponse? = null,
     val source: String? = null,
     val diagnosticReport: FeedbackDiagnosticSummary? = null,
+    /** 管理详情打开前、团队尚未读到的第一条玩家消息。 */
+    val firstUnreadMessageId: String? = null,
+    val handledAt: Instant? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val parking: FeedbackParkingResponse? = null,
 ) {
     data class QuotaInfo(
         val pendingCount: Int,
@@ -136,6 +143,14 @@ data class FeedbackReportResponse(
         val userName: String,
     )
 }
+
+/** Only returned by the authorized management detail GET. */
+data class AdminFeedbackDetailResponse(
+    @get:JsonUnwrapped val detail: FeedbackReportResponse,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS) val reporterEmail: String?,
+)
+
+data class FeedbackParkingResponse(val at: Instant, val reason: String?, val by: String, val byName: String?)
 
 /**
  * 反馈工单列表项
@@ -182,6 +197,11 @@ data class FeedbackReportListItem(
     val updatedAt: Instant,
     val source: String? = null,
     val diagnosticReport: FeedbackDiagnosticSummary? = null,
+    val title: String? = null,
+    val imageCount: Int? = null,
+    val messageCount: Int? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val parking: FeedbackParkingResponse? = null,
 )
 
 /**

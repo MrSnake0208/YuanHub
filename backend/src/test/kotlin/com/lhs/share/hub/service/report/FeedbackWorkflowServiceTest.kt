@@ -2,6 +2,7 @@ package com.lhs.share.hub.service.report
 
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.controller.response.user.MaaUserInfo
+import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
 import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
 import com.lhs.share.hub.repository.FeedbackTicketRepository
 import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
@@ -15,6 +16,7 @@ import com.lhs.share.hub.service.notification.NotificationService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.bson.Document
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -22,6 +24,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.query.Query
 import java.util.Optional
 
 class FeedbackWorkflowServiceTest {
@@ -32,7 +37,8 @@ class FeedbackWorkflowServiceTest {
     private val notifications = mockk<NotificationService>(relaxed = true)
     private val categories = mockk<FeedbackCategoryService>()
     private val userInfo = mockk<HubUserInfoService>()
-    private val service = FeedbackWorkflowService(tickets, query, events, access, notifications, categories, userInfo)
+    private val reports = mockk<FeedbackReportService>()
+    private val service = FeedbackWorkflowService(tickets, query, events, access, notifications, categories, userInfo, reports)
 
     init {
         every { categories.spaces() } returns listOf(FeedbackSpace("yuanhub", "YuanHub（主站）"))
@@ -71,6 +77,66 @@ class FeedbackWorkflowServiceTest {
         assertEquals(FeedbackArea.OPERATOR, FeedbackWorkflow.area(old))
         assertTrue(FeedbackWorkflow.needsReply(old))
         assertFalse(FeedbackWorkflow.needsReply(old.copy(messages = old.messages + FeedbackMessage("rpm_2", "ADMIN", "admin", "已回复"))))
+    }
+
+    @Test
+    fun `搁置和取消搁置只更新内部字段并记录事件`() {
+        val old = ticket()
+        var stored = old
+        every { tickets.findById("rpt_1") } answers { Optional.of(stored) }
+        every { access.canViewTicket("alice", any()) } returns true
+        every { access.canClaimTicket("alice", any()) } returns true
+        every { query.saveIfUnchanged(any(), any()) } answers { secondArg<FeedbackTicket>().also { stored = it } }
+
+        val parked = service.park("alice", "rpt_1", "UPSTREAM")
+        assertEquals("UPSTREAM", parked.parking?.reason)
+        assertEquals("alice", parked.parking?.by)
+        assertEquals(old, parked.copy(parking = null))
+        assertEquals(old, service.unpark("alice", "rpt_1"))
+        verify(exactly = 1) { events.save(match { it.action == "PARK" }) }
+        verify(exactly = 1) { events.save(match { it.action == "UNPARK" }) }
+        verify(exactly = 0) { notifications.create(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `只可查看不能搁置工单且可管理时回复失败也不搁置`() {
+        val old = ticket().copy(operatorAssigneeUserId = "bob")
+        every { tickets.findById("rpt_1") } returns Optional.of(old)
+        every { access.canViewTicket("alice", old) } returns true
+
+        assertEquals(403, assertThrows(ApiResultException::class.java) { service.park("alice", "rpt_1", null) }.statusCode)
+        verify(exactly = 0) { query.saveIfUnchanged(any(), any()) }
+        every { access.canControlTicket("alice", old) } returns true
+        every {
+            reports.appendMessage("alice", "rpt_1", FeedbackMessageAppendRequest(content = "请稍等", actorMode = "ADMIN"))
+        } throws ApiResultException(409, "回复冲突")
+
+        assertEquals(409, assertThrows(ApiResultException::class.java) { service.park("alice", "rpt_1", null, "请稍等") }.statusCode)
+        verify(exactly = 0) { query.saveIfUnchanged(any(), any()) }
+        verify(exactly = 0) { events.save(any()) }
+    }
+
+    @Test
+    fun `管理队列和总数用相同的搁置筛选且不改变旧队列`() {
+        val template = mockk<MongoTemplate>()
+        val counts = mutableListOf<Query>()
+        val lists = mutableListOf<Query>()
+        every { template.count(capture(counts), FeedbackTicket::class.java) } returns 0L
+        every { template.find(capture(lists), FeedbackTicket::class.java) } returns emptyList()
+        val repository = FeedbackTicketQueryRepository(template)
+        val queues = listOf("PENDING", "FOLLOWING", "PARKED", "UNASSIGNED", "CLAIMED", "ALL", "PENDING")
+        queues.forEachIndexed { index, queue ->
+            repository.search(null, null, null, null, null, null, PageRequest.of(0, 20), queue = queue, managementQueue = index < 6)
+        }
+
+        assertEquals(counts.map { it.queryObject }, lists.map { it.queryObject })
+        val filters = counts.map { (it.queryObject["\$and"] as List<*>).filterIsInstance<Document>() }
+        filters.take(2).forEach { assertTrue(Document("parking", null) in it) }
+        assertTrue(
+            Document("\$and", listOf(Document("status", "OPEN"), Document("mergedIntoId", null), Document("parking.at", Document("\$ne", null)))) in
+                filters[2],
+        )
+        counts.drop(3).forEach { assertFalse(it.queryObject.toJson().contains("parking")) }
     }
 
     @Test

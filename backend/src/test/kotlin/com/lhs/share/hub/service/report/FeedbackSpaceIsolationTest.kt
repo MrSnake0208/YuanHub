@@ -55,7 +55,7 @@ class FeedbackSpaceIsolationTest {
             mockk(relaxed = true), ShareProperties(), mockk(relaxed = true), categories,
         )
     private val workflow =
-        FeedbackWorkflowService(tickets, queries, mockk(relaxed = true), access, mockk(relaxed = true), categories, mockk(relaxed = true))
+        FeedbackWorkflowService(tickets, queries, mockk(relaxed = true), access, mockk(relaxed = true), categories, mockk(relaxed = true), reports)
     private val a =
         FeedbackTicket(
             id = "a",

@@ -1,9 +1,11 @@
 package com.lhs.share.hub.service.report
 
 import com.lhs.share.controller.response.ApiResultException
+import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
 import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
 import com.lhs.share.hub.repository.FeedbackTicketRepository
 import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
+import com.lhs.share.hub.repository.entity.FeedbackParking
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
 import com.lhs.share.hub.service.HubUserInfoService
@@ -22,6 +24,7 @@ class FeedbackWorkflowService(
     private val notifications: NotificationService,
     private val categories: FeedbackCategoryService,
     private val userInfo: HubUserInfoService,
+    private val reports: FeedbackReportService,
 ) {
     private fun userName(userId: String): String = userInfo.get(userId)?.userName?.takeIf { it.isNotBlank() } ?: userId
 
@@ -135,6 +138,49 @@ class FeedbackWorkflowService(
         val ticket = ticket(id)
         if (!access.canViewTicket(actor, ticket)) throw ApiResultException(HttpStatus.FORBIDDEN.value(), "无权查看内部记录")
         return events.findByTicketIdOrderByCreatedAtAsc(id)
+    }
+
+    @Transactional(transactionManager = "hubTransactionManager")
+    fun park(actor: String, id: String, reason: String?, reply: String? = null): FeedbackTicket {
+        val previous = parkingTarget(actor, id)
+        val code = reason?.trim()?.takeIf { it.isNotEmpty() }
+        val note = when (code) {
+            null -> ""
+            "BACKLOG" -> "需求池"
+            "NO_SOLUTION" -> "暂无方案"
+            "UPSTREAM" -> "等上游"
+            else -> throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "无效的搁置原因")
+        }
+        if (previous.parking != null) return previous
+        val content = reply?.trim()?.takeIf { it.isNotEmpty() }
+        val snapshot = if (content != null) {
+            reports.appendMessage(actor, id, FeedbackMessageAppendRequest(content = content, actorMode = "ADMIN"))
+            ticket(id)
+        } else {
+            previous
+        }
+        val updated = save(snapshot, snapshot.copy(parking = FeedbackParking(Instant.now(), code, actor)))
+        events.save(FeedbackWorkflowEvent(ticketId = id, action = "PARK", actorUserId = actor, note = note))
+        notifications.clearFeedbackTasks(id)
+        return updated
+    }
+
+    @Transactional(transactionManager = "hubTransactionManager")
+    fun unpark(actor: String, id: String): FeedbackTicket {
+        val previous = parkingTarget(actor, id)
+        if (previous.parking == null) return previous
+        val updated = save(previous, previous.copy(parking = null))
+        events.save(FeedbackWorkflow.unparkEvent(id, actor, "手动取消"))
+        return updated
+    }
+
+    private fun parkingTarget(actor: String, id: String): FeedbackTicket {
+        val previous = ticket(id)
+        if (!access.canViewTicket(actor, previous) || !FeedbackWorkflow.canManage(access, actor, previous)) {
+            throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有该工单的管理权限")
+        }
+        active(previous)
+        return previous
     }
 
     @Transactional(transactionManager = "hubTransactionManager")

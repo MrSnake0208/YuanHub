@@ -39,6 +39,7 @@ class FeedbackPublicAdministrationServiceTest {
         changelogEntryRepository,
         accessService,
         notificationService,
+        mockk(relaxed = true),
     )
 
     private fun changelogEntry(id: String, publishedLabel: String? = null, workingLabel: String? = null) = ChangelogEntry(

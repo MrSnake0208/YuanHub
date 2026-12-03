@@ -169,4 +169,8 @@ data class FeedbackTicket(
     val source: String? = null,
     val diagnosticReport: FeedbackDiagnosticSummary? = null,
     val diagnosticAccountId: String? = null,
+    /** 后台搁置独立于工单状态；历史记录缺省为未搁置。 */
+    val parking: FeedbackParking? = null,
 ) : Serializable
+
+data class FeedbackParking(val at: Instant, val reason: String?, val by: String) : Serializable

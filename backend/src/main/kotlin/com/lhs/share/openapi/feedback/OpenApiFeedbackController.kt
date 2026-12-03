@@ -112,7 +112,11 @@ class OpenApiFeedbackController(
     ): ApiResult<List<FeedbackAutomationEvent>> {
         val principal = integrationTokens.validateAuthorization(authorization, IntegrationScope.FEEDBACK_READ)
         reports.getByIdForAutomation(principal.ownerUserId, id, principal.feedbackAreas)
-        return success(workflow.events(principal.ownerUserId, id).map(FeedbackAutomationEvent::from))
+        return success(
+            workflow.events(principal.ownerUserId, id)
+                .filterNot { it.action == "PARK" || it.action == "UNPARK" }
+                .map(FeedbackAutomationEvent::from),
+        )
     }
 
     @GetMapping("/{id}/attachments/{mediaId}", produces = [MediaType.ALL_VALUE])

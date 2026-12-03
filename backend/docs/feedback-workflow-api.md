@@ -142,10 +142,17 @@ cd backend
 | --- | --- |
 | `UNASSIGNED` 待接单 | 开放、未合并、无运营负责人，阶段不是 PROCESSING |
 | `CLAIMED` 已接单 | 开放、未合并，阶段为 PROCESSING 或已有运营负责人，包含其他运营接的单 |
-| `CLOSED` 已结束 | 已结案或驳回，未合并 |
+| `PENDING` 待处理 | 开放、未合并、未搁置，最后一条玩家消息之后没有管理员回复 |
+| `FOLLOWING` 跟进中 | 开放、未合并、未搁置，且无需回复 |
+| `PARKED` 搁置 | 开放、未合并、已搁置；仅管理工作台可用 |
+| `CLOSED` 已结束 | 已结案或关闭，未合并 |
 | `ALL` 全部 | 授权范围内的所有状态，默认隐藏已合并来源，搜索时可查到来源 |
 
-`CLAIMED` 可叠加 `mine=true`（运营负责人为当前账号）和 `needsReply=true`（最后一条 REPORTER 消息之后没有 ADMIN 回复），两者默认 false，其他队列忽略。个人反馈接口 `GET /v1/reports?mine=true` 仍按提交人过滤。管理端返回 `reports`、`total`、`page`、`page_size`、`mine`、`sort_by`、`sort_order`（响应中的 `mine` 表示个人列表模式，管理队列恒为 false），列表项的 `operator_assignee_user_id`、`operator_assignee_name`、`needs_reply` 供界面显示。过滤条件同时作用于列表、分页和计数。开放 API 的两个参数为 `mine` 和 `needs_reply`，仍取令牌所有者、授权板块与令牌板块的交集。
+`CLAIMED`、`PENDING`、`FOLLOWING`、`PARKED`、`CLOSED`、`ALL` 可叠加 `mine=true`（运营负责人为当前账号）；`CLAIMED` 另接受 `needsReply=true`。个人反馈接口 `GET /v1/reports?mine=true` 仍按提交人过滤。管理端返回 `reports`、`total`、`page`、`page_size`、`mine`、`sort_by`、`sort_order`（响应中的 `mine` 表示个人列表模式，管理队列恒为 false）。`UNASSIGNED`、`CLAIMED`、`ALL` 保留原有筛选语义，仍可能包含搁置工单。OpenAPI 不提供搁置队列，原有筛选结果不因搁置而变化。
+
+`POST /v1/admin/feedback/{id}/park` 接受可选 `reason`（`BACKLOG`、`NO_SOLUTION`、`UPSTREAM`）和可选 `reply`（最多 1000 字符）。`POST /v1/admin/feedback/{id}/unpark` 无需请求体。两者沿用工单查看与管理权限，仅开放且未合并的工单可操作。非空回复和搁置在同一事务中处理，回复失败不搁置。已搁置时，管理端队列和详情返回 `parking`（`at`、`reason`、`by`、`by_name`）；缺少字段表示未搁置，无需数据迁移。搁置不会产生提醒，也不会在玩家、公开或 OpenAPI 响应中返回字段或处理事件。玩家补充、状态变更与合并会取消搁置并写入内部处理记录。
+
+关闭使用原状态值 `DISMISSED`。有关闭原因时，将原因作为管理员消息与关闭状态一同保存，玩家可在原对话中看到。
 
 先更新全部后端实例，再切换前端和 MCP 调用方。旧 DEV_HANDOFF 工单按运营负责人是否存在归入已接单或待接单，正常操作按新阶段写入。旧程序岗位在授权迁移后获得对应运营权限，迁移前编辑这类账号授权返回 409，以保护待合并的板块。
 
@@ -157,7 +164,7 @@ cd backend
 
 举报（`REPORT`，含旧 `FEEDBACK/category=REPORT`）仅供授权人员处理，发布返回业务 403。举报不允许通过类型更新改成普通工单，也不能与普通工单相互合并；已公开普通工单不能改为 REPORT。发布与类型写入的原子条件同样校验此边界，避免并发绕过。举报仍可由原有授权方查看、回复、流转、结案或取消误公开。
 
-待接单和已接单为主要入口，已结束和全部为次级入口。全管理范围已读不受当前筛选限制。
+工作台默认打开待处理队列。全管理范围已读不受当前筛选限制。
 
 ## 板块排序
 

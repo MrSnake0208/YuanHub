@@ -7,6 +7,7 @@ import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
 import com.lhs.share.hub.controller.report.request.FeedbackReportCreateRequest
 import com.lhs.share.hub.controller.report.request.FeedbackStatusUpdateRequest
 import com.lhs.share.hub.controller.report.response.FeedbackMessageResponse
+import com.lhs.share.hub.controller.report.response.FeedbackParkingResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportListItem
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
@@ -300,6 +301,7 @@ class FeedbackReportService(
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
         assignedToMe: Boolean = false,
         needsReply: Boolean = false,
+        managementQueue: Boolean = false,
     ): FeedbackReportListResponse = listInternal(
         currentUserId = currentUserId,
         page = page,
@@ -319,6 +321,7 @@ class FeedbackReportService(
         diagnosticFilter = diagnosticFilter,
         assignedToMe = assignedToMe,
         needsReply = needsReply,
+        managementQueue = managementQueue,
     )
 
     fun listForAutomation(
@@ -399,6 +402,7 @@ class FeedbackReportService(
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
         assignedToMe: Boolean = false,
         needsReply: Boolean = false,
+        managementQueue: Boolean = false,
     ): FeedbackReportListResponse {
         if (page < 1) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "page 必须大于等于 1")
@@ -420,7 +424,8 @@ class FeedbackReportService(
                 if (it !in categories.keys()) throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "无效的反馈板块")
             }
         }
-        if (!mine && queue != null && queue !in setOf("UNASSIGNED", "CLAIMED", "CLOSED", "ALL")) {
+        val queues = setOf("UNASSIGNED", "CLAIMED", "PENDING", "FOLLOWING", "CLOSED", "ALL")
+        if (!mine && queue != null && queue !in queues && !(managementQueue && queue == "PARKED")) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "无效的工作队列")
         }
         if (sortBy !in setOf("createdAt", "updatedAt")) {
@@ -461,10 +466,11 @@ class FeedbackReportService(
             knownAreas = categories.keys(),
             spaceIds = spaceIds,
             diagnosticFilter = diagnosticFilter,
+            managementQueue = managementQueue,
         )
         val userDict = hubUserInfoService.getDict(
             resultPage.content.flatMap {
-                listOfNotNull(it.reporterUserId, it.operatorAssigneeUserId)
+                listOfNotNull(it.reporterUserId, it.operatorAssigneeUserId, if (managementQueue) it.parking?.by else null)
             }.toSet(),
         )
         val items = resultPage.content.map { ticket ->
@@ -489,6 +495,14 @@ class FeedbackReportService(
                     reporterBoundary != null && reporterBoundary.index > (ticket.teamReadReporterIndex ?: reporterBoundary.index),
                 needsReply = !mine && FeedbackWorkflow.needsReply(ticket),
                 content = ticket.content.take(100),
+                title = ticket.title.takeUnless { mine },
+                imageCount = if (mine) null else ticket.messages.sumOf { it.images.size },
+                messageCount = if (mine) null else ticket.messages.size,
+                parking = if (managementQueue && !mine) {
+                    ticket.parking?.let { FeedbackParkingResponse(it.at, it.reason, it.by, userDict[it.by]?.userName) }
+                } else {
+                    null
+                },
                 hasAdminReply = ticket.hasAdminReply || ticket.messages.any { it.senderKind == "ADMIN" },
                 lastMessageSender = ticket.lastMessageSender,
                 lastReporterMessageId = reporterBoundary?.id,
@@ -516,7 +530,7 @@ class FeedbackReportService(
      * 获取工单详情
      */
     @Transactional(transactionManager = "hubTransactionManager")
-    fun getById(currentUserId: String, ticketId: String, adminMode: Boolean = false): FeedbackReportResponse {
+    fun getById(currentUserId: String, ticketId: String, adminMode: Boolean = false, includeParking: Boolean = false): FeedbackReportResponse {
         val ticket = requireViewableTicket(currentUserId, ticketId)
         if (adminMode && !feedbackAccessService.canViewTicket(currentUserId, ticket)) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有后台查看权限")
@@ -532,6 +546,20 @@ class FeedbackReportService(
             ticket
         }
         return toResponse(viewed, currentUserId, showWorkflow).copy(
+            parking = if (adminMode && includeParking) {
+                viewed.parking?.let { FeedbackParkingResponse(it.at, it.reason, it.by, hubUserInfoService.get(it.by)?.userName) }
+            } else {
+                null
+            },
+            firstUnreadMessageId = if (adminMode && FeedbackWorkflow.isActive(ticket)) {
+                ticket.teamReadReporterIndex?.let { cursor ->
+                    ticket.messages.withIndex().firstOrNull { (index, message) ->
+                        index > cursor && message.senderKind == "REPORTER"
+                    }?.value?.id
+                }
+            } else {
+                null
+            },
             mergedSourceIds = if (showWorkflow && viewed.mergedCount > 0 && feedbackAccessService.canViewTicket(currentUserId, viewed)) {
                 feedbackTicketRepository.findByMergedIntoId(ticketId).mapNotNull { it.id }
             } else {
@@ -609,8 +637,7 @@ class FeedbackReportService(
 
         val isReporter = ticket.reporterUserId == currentUserId
         val fields = normalizedTicketFields(ticket)
-        val isManager = feedbackAccessService.canControlTicket(currentUserId, ticket) ||
-            (FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED && feedbackAccessService.canClaimTicket(currentUserId, ticket))
+        val isManager = FeedbackWorkflow.canManage(feedbackAccessService, currentUserId, ticket)
         val actorMode = resolveActorMode(request.actorMode, isReporter, isManager)
 
         // 仅 OPEN 工单可追加
@@ -648,9 +675,11 @@ class FeedbackReportService(
         )
 
         val now = Instant.now()
+        val unparked = actorMode == ActorMode.REPORTER && ticket.parking != null
         val updatedMessages = ticket.messages + message
         val updatedTicket = ticket.copy(
             messages = updatedMessages,
+            parking = if (unparked) null else ticket.parking,
             lastMessageSender = senderKind,
             updatedAt = now,
             hasAdminReply = if (senderKind == "ADMIN") true else ticket.hasAdminReply,
@@ -689,6 +718,7 @@ class FeedbackReportService(
 
         // 提交人追加后, 给有该模块管理权限的管理员逐个生成通知
         if (actorMode == ActorMode.REPORTER) {
+            if (unparked) workflowEvents.save(FeedbackWorkflow.unparkEvent(ticketId, currentUserId, "玩家回复"))
             val recipients = if (FeedbackWorkflow.stage(saved) == FeedbackWorkflow.UNASSIGNED) {
                 feedbackAccessService.operatorUserIds(FeedbackWorkflow.area(saved))
             } else {
@@ -736,8 +766,7 @@ class FeedbackReportService(
 
         val isReporter = ticket.reporterUserId == currentUserId
         val fields = normalizedTicketFields(ticket)
-        val isManager = feedbackAccessService.canControlTicket(currentUserId, ticket) ||
-            (FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED && feedbackAccessService.canClaimTicket(currentUserId, ticket))
+        val isManager = FeedbackWorkflow.canManage(feedbackAccessService, currentUserId, ticket)
         val actorMode = resolveActorMode(request.actorMode, isReporter, isManager)
         if (ticket.mergedIntoId != null) throw ApiResultException(HttpStatus.CONFLICT.value(), "已合并来源不能独立处理")
 
@@ -757,7 +786,7 @@ class FeedbackReportService(
             if (newStatus == "DISMISSED" && FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED &&
                 request.reason.isNullOrBlank()
             ) {
-                throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "未接单工单驳回须填写原因")
+                throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "关闭工单须填写原因")
             }
         } else {
             // 提交人只能关闭自己的 OPEN 工单
@@ -775,10 +804,26 @@ class FeedbackReportService(
         }
 
         val now = Instant.now()
+        val closeReason = request.reason?.trim()?.takeIf { newStatus == "DISMISSED" && it.isNotEmpty() }
+        val closeReply = closeReason?.let {
+            FeedbackMessage(
+                id = generateId("rpm_"),
+                senderKind = "ADMIN",
+                authorUserId = currentUserId,
+                content = it,
+                createdAt = now,
+            )
+        }
         val completePublic = actorMode == ActorMode.ADMIN && newStatus == "RESOLVED" &&
             request.completePublicFeedback && FeedbackVisibility.isPublic(ticket.visibility)
         val updatedTicket = ticket.copy(
             status = newStatus,
+            parking = null,
+            messages = if (closeReply != null) ticket.messages + closeReply else ticket.messages,
+            lastMessageSender = closeReply?.senderKind ?: ticket.lastMessageSender,
+            hasAdminReply = closeReply != null || ticket.hasAdminReply,
+            adminReply = closeReason?.take(200) ?: ticket.adminReply,
+            teamReadReporterIndex = if (closeReply != null) FeedbackWorkflow.lastReporterIndex(ticket) else ticket.teamReadReporterIndex,
             publicStatus = if (completePublic) PublicFeedbackStatus.COMPLETED else ticket.publicStatus,
             completedAt = if (completePublic) ticket.completedAt ?: now else ticket.completedAt,
             publicUpdatedAt = if (completePublic) now else ticket.publicUpdatedAt,
@@ -812,6 +857,14 @@ class FeedbackReportService(
             ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已更新，请重新打开详情后重试")
         log.info { "反馈工单状态更新: ticketId=$ticketId, ${ticket.status} → $newStatus, by=$currentUserId" }
         if (newStatus != "OPEN") notificationService.clearFeedbackTasks(ticketId)
+        if (ticket.parking != null) {
+            val reason = when (newStatus) {
+                "RESOLVED" -> "工单结案"
+                "DISMISSED" -> "工单关闭"
+                else -> "工单重新打开"
+            }
+            workflowEvents.save(FeedbackWorkflow.unparkEvent(ticketId, currentUserId, reason))
+        }
 
         // 管理员改状态后, 给提交人生成通知 (状态有实际变化), 包括同账号场景
         if (actorMode == ActorMode.ADMIN) {
@@ -821,13 +874,13 @@ class FeedbackReportService(
                         ticketId = ticketId,
                         action = "DISMISS",
                         actorUserId = currentUserId,
-                        note = request.reason?.trim().orEmpty(),
+                        note = closeReason.orEmpty(),
                     ),
                 )
             }
             val statusLabel = when (newStatus) {
                 "RESOLVED" -> "已处理"
-                "DISMISSED" -> "已忽略"
+                "DISMISSED" -> "已关闭"
                 else -> newStatus
             }
             notificationService.create(
@@ -1070,13 +1123,7 @@ class FeedbackReportService(
         } else {
             0
         }
-        val isManager = adminMode && (
-            feedbackAccessService.canControlTicket(currentUserId, ticket) ||
-                (
-                    FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED &&
-                        feedbackAccessService.canClaimTicket(currentUserId, ticket)
-                    )
-            )
+        val isManager = adminMode && FeedbackWorkflow.canManage(feedbackAccessService, currentUserId, ticket)
         val canAppend = ticket.status == "OPEN" && ticket.mergedIntoId == null && isReporter && pendingCount < PENDING_LIMIT
 
         val messageResponses = ticket.messages.map { msg ->
@@ -1154,6 +1201,7 @@ class FeedbackReportService(
             viewerCanTakeOver = adminMode && ticket.status == "OPEN" && ticket.mergedIntoId == null &&
                 FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.PROCESSING &&
                 ticket.operatorAssigneeUserId != currentUserId && feedbackAccessService.canClaimTicket(currentUserId, ticket),
+            handledAt = ticket.handledAt.takeIf { adminMode },
             clientInfo = ticket.clientInfo?.let {
                 FeedbackReportResponse.ClientInfoResponse(
                     consent = ticket.clientInfoConsent,
