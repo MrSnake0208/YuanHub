@@ -51,20 +51,29 @@
       <div id="battle-external-remark"></div>
     </div>
     <div ref="scroller" class="battle-table-scroll" role="region" :aria-label="overflowing ? '回合操作表，左右滑动查看' : '回合操作表'" tabindex="0">
-      <table class="battle-matrix battle-action-matrix">
+      <table class="battle-matrix battle-action-matrix" :class="{ 'has-merged-slot': displayColumns.some(column => column.merged) }">
         <caption class="sr-only">回合行动表，数字为全队出手顺序，背景色与文字为目标</caption>
-        <colgroup v-if="!mobile" :style="{ '--battle-slot-count': starters.length, '--battle-filled-count': selectedStarterCount }">
+        <colgroup v-if="!mobile" :style="{ '--battle-slot-count': displayColumns.length, '--battle-filled-count': filledColumnCount }">
           <col class="battle-leading-column">
-          <col v-for="(member, index) in starters" :key="index" class="battle-slot-column" :class="{ 'is-filled-slot': member.name }">
+          <col v-for="column in displayColumns" :key="column.slots[0]" class="battle-slot-column" :class="{ 'is-filled-slot': column.name }">
           <col class="battle-remark-column">
         </colgroup>
         <thead ref="tableHead"><tr><th scope="col">回合</th>
-          <th v-for="(member, index) in starters" :key="index" scope="col" :class="{ 'is-active-column': expanded && (mobile || editingAction) && activeSlot === index, 'is-empty-slot': !member.name }">
-            <span class="battle-slot-number">{{ index + 1 }}号位</span>
-            <button type="button" class="battle-record-identity" :aria-label="member.name ? `更换${index + 1}号位密探（当前：${member.name}）` : `选择${index + 1}号位密探`" aria-haspopup="dialog" @click="emit('pick-member', index, $event.currentTarget)">
-              <img v-if="portraits[index]" :src="portraits[index]" alt="">
-              <Plus v-if="!mobile && !member.name" :size="18" class="battle-slot-plus" aria-hidden="true" />
-              <strong>{{ member.name || (isTablet ? '选择' : '选择密探') }}</strong>
+          <th v-for="column in displayColumns" :key="column.slots[0]" scope="col" :class="{ 'is-active-column': expanded && (mobile || editingAction) && activeSlot === column.slots[0], 'is-empty-slot': !column.name, 'is-merged-slot': column.merged }">
+            <span class="battle-slot-number">{{ column.position }}号位</span>
+            <div v-if="column.merged" class="battle-record-identity battle-pair-identity">
+              <span class="battle-pair-portraits">
+                <button v-for="(member, index) in column.operators" :key="column.slots[index]" type="button" :aria-label="`更换${column.slots[index] + 1}号位密探（当前：${member.name}）`" aria-haspopup="dialog" @click="emit('pick-member', column.slots[index], $event.currentTarget)">
+                  <img v-if="portraits[column.slots[index]]" :src="portraits[column.slots[index]]" alt="">
+                  <span v-else aria-hidden="true">{{ member.name.slice(-1) }}</span>
+                </button>
+              </span>
+              <strong>{{ column.name }}</strong>
+            </div>
+            <button v-else type="button" class="battle-record-identity" :aria-label="column.name ? `更换${column.position}号位密探（当前：${column.name}）` : `选择${column.position}号位密探`" aria-haspopup="dialog" @click="emit('pick-member', column.slots[0], $event.currentTarget)">
+              <img v-if="portraits[column.slots[0]]" :src="portraits[column.slots[0]]" alt="">
+              <Plus v-if="!mobile && !column.name" :size="18" class="battle-slot-plus" aria-hidden="true" />
+              <strong>{{ column.name || (isTablet ? '选择' : '选择密探') }}</strong>
             </button>
           </th>
           <th scope="col">备注</th></tr>
@@ -72,10 +81,10 @@
         <tbody>
           <template v-for="(row, rowIndex) in rows" :key="rowIndex">
             <!-- 桌面端将回合标题与出手顺序放在当前回合行上方。 -->
-            <tr v-if="!mobile && expanded && current === rowIndex" v-show="!outsideMatrix" class="battle-editor-row battle-editor-row-top"><td :colspan="starters.length + 2"><div id="battle-editor-top" class="battle-inline-editor"></div></td></tr>
+            <tr v-if="!mobile && expanded && current === rowIndex" v-show="!outsideMatrix" class="battle-editor-row battle-editor-row-top"><td :colspan="displayColumns.length + 2"><div id="battle-editor-top" class="battle-inline-editor"></div></td></tr>
             <tr v-if="!mobile && expanded && current === rowIndex" v-show="!outsideMatrix" class="battle-record-tools-row">
               <td><span class="battle-composer-label">目标</span></td>
-              <td :colspan="starters.length">
+              <td :colspan="displayColumns.length">
                 <Teleport defer to="#battle-external-target" :disabled="!outsideMatrix">
                   <BattleTargetRing :names="targets.map((_, i) => targetName(i))" :present="presentTargets" :active="activeTarget ?? target" :plain-index="usage.main" :disabled="activeSlot === BOX" @select="pickTarget" />
                 </Teleport>
@@ -90,7 +99,7 @@
               </td>
             </tr>
             <tr :class="{ 'battle-row-current': expanded && current === rowIndex, 'battle-row-source': !mobile && copyOpen && rowIndex >= copy.from - 1 && rowIndex < copy.to, 'is-alt': rowIndex % 2 === 1 }"><th scope="row"><button type="button" :aria-label="`编辑第${rowIndex + 1}回合`" :aria-expanded="expanded && current === rowIndex" @click="selectCell(rowIndex, slot, $event)">{{ rowIndex + 1 }}</button></th>
-              <td v-for="(actions, index) in row.slots" :key="index" :class="{ 'is-target-cell': expanded && current === rowIndex && (mobile || editingAction) && activeSlot === index, 'is-empty-slot': !starters[index].name }"><button type="button" class="battle-cell-button battle-action-cell" :disabled="!starters[index].name" :aria-label="`编辑第${rowIndex + 1}回合${index + 1}号位动作`" :aria-expanded="expanded && current === rowIndex" aria-controls="battle-action-detail" @click="selectCell(rowIndex, index, $event)"><span v-if="!actions.length" :class="starters[index].name ? 'battle-cell-empty' : 'battle-empty-value'">{{ starters[index].name ? '+' : '—' }}</span><span v-for="action in actions" :key="action.order" class="battle-action-mark" :data-order="action.order" :class="{ 'is-box': action.box, 'is-plain': !action.box && targetPlain(action.target) }" :style="action.box || targetPlain(action.target) ? null : { background: TARGET_COLORS[action.target], '--mark-color': TARGET_COLORS[action.target] }"><b>{{ action.order }}{{ action.symbol }}</b><span v-if="!action.box && !targetPlain(action.target)" class="sr-only">打{{ targetName(action.target) }}</span></span></button></td>
+              <td v-for="(column, index) in displayColumns" :key="column.slots[0]" :class="{ 'is-target-cell': expanded && current === rowIndex && (mobile || editingAction) && activeSlot === column.slots[0], 'is-empty-slot': !column.name }"><button type="button" class="battle-cell-button battle-action-cell" :disabled="!column.name" :aria-label="`编辑第${rowIndex + 1}回合${column.position}号位${column.merged ? column.name : ''}动作`" :aria-expanded="expanded && current === rowIndex" aria-controls="battle-action-detail" @click="selectCell(rowIndex, column.slots[0], $event)"><span v-if="!row.entries[index].length" :class="column.name ? 'battle-cell-empty' : 'battle-empty-value'">{{ column.name ? '+' : '—' }}</span><span v-for="action in row.entries[index]" :key="action.order" class="battle-action-mark" :data-order="action.order" :class="{ 'is-box': action.box, 'is-plain': !action.box && targetPlain(action.target) }" :style="action.box || targetPlain(action.target) ? null : { background: TARGET_COLORS[action.target], '--mark-color': TARGET_COLORS[action.target] }"><b>{{ action.order }}{{ action.symbol }}</b><span v-if="!action.box && !targetPlain(action.target)" class="sr-only">打{{ targetName(action.target) }}</span></span></button></td>
               <td v-if="!mobile && expanded && current === rowIndex" class="battle-remark-editor" :rowspan="matrixActions.length + 1">
                 <Teleport defer to="#battle-external-remark" :disabled="!outsideMatrix">
                   <textarea :ref="setRemark" v-model="round.remark" data-round-tool="remark" :aria-label="`第${current + 1}回合备注`" :rows="outsideMatrix ? 2 : matrixActions.length * 2 + 1" maxlength="2000" placeholder="控血、重开条件，或需要特别注意的操作"></textarea>
@@ -101,11 +110,11 @@
             <template v-if="!mobile && expanded && current === rowIndex">
               <tr v-for="(item, actionIndex) in matrixActions" :key="item.type" class="battle-action-input-row" :class="{ 'is-last': actionIndex === matrixActions.length - 1 }" :aria-label="`${editingAction ? `修改第${editing + 1}步` : '记录'}${item.label}`">
                 <td></td>
-                <td v-for="(member, index) in starters" :key="index" :class="{ 'is-empty-slot': !member.name }"><button v-if="item.type !== 'sp' || slotHasSpecial(index)" v-bind="actionButtonAttrs(index, item)" type="button" class="battle-record-action" @click="recordCell(index, item.type)"><b aria-hidden="true">{{ item.symbol }}</b><span>{{ item.label }}</span></button></td>
+                <td v-for="column in displayColumns" :key="column.slots[0]" :class="{ 'is-empty-slot': !column.name }"><button v-if="item.type !== 'sp' || columnHasSpecial(column)" v-bind="actionButtonAttrs(column, item)" type="button" class="battle-record-action" @click="recordCell(column, item.type)"><b aria-hidden="true">{{ item.symbol }}</b><span>{{ item.label }}</span></button></td>
               </tr>
             </template>
             <!-- 手机端隐藏备注列，有备注的回合在行下显示一条贯穿整行的备注带（与操作图一致）；桌面端由 CSS 隐藏，仍用备注列。 -->
-            <tr v-if="row.remark" class="battle-remark-row" :class="{ 'battle-row-current': expanded && current === rowIndex, 'is-alt': rowIndex % 2 === 1 }"><td :colspan="starters.length + (mobile ? 1 : 2)"><button type="button" class="battle-remark-band" :aria-label="`第${rowIndex + 1}回合备注：${row.remark}，点按编辑`" @click="selectCell(rowIndex, slot, $event)">{{ row.remark }}</button></td></tr>
+            <tr v-if="row.remark" class="battle-remark-row" :class="{ 'battle-row-current': expanded && current === rowIndex, 'is-alt': rowIndex % 2 === 1 }"><td :colspan="displayColumns.length + (mobile ? 1 : 2)"><button type="button" class="battle-remark-band" :aria-label="`第${rowIndex + 1}回合备注：${row.remark}，点按编辑`" @click="selectCell(rowIndex, slot, $event)">{{ row.remark }}</button></td></tr>
             <!-- 同一份编辑区随可用宽度移入矩阵外或手机底栏。 -->
             <EditorRow v-if="expanded && current === rowIndex">
             <Teleport defer :to="mobile ? '#battle-mobile-panel-body' : '#battle-external-detail'" :disabled="!mobile && !outsideMatrix">
@@ -151,13 +160,22 @@
                   </div>
                   <BattleTargetRing :names="targets.map((_, i) => targetName(i))" :present="presentTargets" :active="activeTarget ?? target" :plain-index="usage.main" :disabled="activeSlot === BOX" @select="pickTarget" />
                 </div>
-                <div v-if="mobile" class="battle-composer-row battle-composer-grid" role="group" :aria-label="editingAction ? `修改第${editing + 1}步动作` : '记录动作'">
+                <div v-if="mobile" class="battle-composer-row battle-composer-grid" :style="{ '--battle-slot-count': displayColumns.length }" role="group" :aria-label="editingAction ? `修改第${editing + 1}步动作` : '记录动作'">
                   <span class="battle-composer-label" aria-hidden="true"></span>
-                  <span v-for="(member, index) in starters" :key="index" class="battle-grid-heading"><img v-if="portraits[index]" :src="portraits[index]" alt=""><span>{{ member.name || `${index + 1}号位` }}</span></span>
+                  <span v-for="column in displayColumns" :key="column.slots[0]" class="battle-grid-heading">
+                    <span v-if="column.merged" class="battle-pair-portraits" aria-hidden="true">
+                      <span v-for="(member, index) in column.operators" :key="column.slots[index]">
+                        <img v-if="portraits[column.slots[index]]" :src="portraits[column.slots[index]]" alt="">
+                        <span v-else>{{ member.name.slice(-1) }}</span>
+                      </span>
+                    </span>
+                    <img v-else-if="portraits[column.slots[0]]" :src="portraits[column.slots[0]]" alt="">
+                    <span>{{ column.name || `${column.position}号位` }}</span>
+                  </span>
                   <template v-for="item in matrixActions" :key="item.type">
                     <span class="battle-composer-label">{{ item.label.slice(0, 2) }}</span>
-                    <template v-for="(_, index) in starters" :key="index">
-                      <button v-if="item.type !== 'sp' || slotHasSpecial(index)" v-bind="actionButtonAttrs(index, item)" type="button" @click="recordCell(index, item.type)"><b aria-hidden="true">{{ item.symbol }}</b></button>
+                    <template v-for="column in displayColumns" :key="column.slots[0]">
+                      <button v-if="item.type !== 'sp' || columnHasSpecial(column)" v-bind="actionButtonAttrs(column, item)" type="button" @click="recordCell(column, item.type)"><b aria-hidden="true">{{ item.symbol }}</b></button>
                       <span v-else aria-hidden="true"></span>
                     </template>
                   </template>
@@ -259,7 +277,7 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, NotebookPen, Pencil, Plus, Trash2, Undo2 } from '@lucide/vue'
 import BattleTargetRing from './BattleTargetRing.vue'
-import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_STARTER_SLOTS, TARGET_COLORS, battleOperatorHasSpecial, battleOperatorId, battleRoundRows, battleTargetUsage, isBattleInteraction } from '../../utils/battleImages.js'
+import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_STARTER_SLOTS, TARGET_COLORS, battleColumnEntries, battleDisplayColumns, battleOperatorHasSpecial, battleOperatorId, battleRoundRows, battleTargetUsage, isBattleInteraction } from '../../utils/battleImages.js'
 import { moveBattleAction } from '../../utils/battleEditor.js'
 import { dialog } from '../../utils/dialog.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
@@ -268,8 +286,15 @@ import { useViewportTier } from '../../composables/useViewportTier.js'
 import { modalFocusState } from '../../composables/useModalFocus.js'
 const props = defineProps({ operators: { type: Array, required: true }, catalog: { type: Array, default: () => [] }, rounds: { type: Array, required: true }, targets: { type: Array, required: true }, absentTargets: { type: Array, required: true }, exportDisabled: Boolean, tabTools: String, active: { type: Boolean, default: true } })
 const starters = computed(() => props.operators.slice(0, BATTLE_STARTER_SLOTS))
-const selectedStarterCount = computed(() => starters.value.filter(member => member.name).length)
-const hasStarters = computed(() => selectedStarterCount.value > 0)
+const displayColumns = computed(() => battleDisplayColumns(starters.value).map(column => ({
+  ...column,
+  position: column.slots.map(slot => slot + 1).join('–'),
+})))
+const filledColumnCount = computed(() => displayColumns.value.filter(column => column.name).length)
+const hasStarters = computed(() => filledColumnCount.value > 0)
+// 两个原号位都指向同一显示列，录入时用该列的左号位。
+const columnForSlot = slot => displayColumns.value.find(column => column.slots.includes(slot))
+const leftSlot = slot => columnForSlot(slot)?.slots[0] ?? slot
 // recording：编辑区是否展开，页面据此在手机端用回合栏替换底部生成栏。
 const emit = defineEmits(['recording', 'pick-member', 'export'])
 // BOX 仅表示修改箱步骤时的 activeSlot，不是可选的出手位。
@@ -284,7 +309,7 @@ let copyTrigger, copyUndoTimer
 const panelForm = computed(() => mobile.value && (noteMode.value || renaming.value || copyOpen.value))
 const enemyHeading = ref(null), desktopEnemy = ref(null), desktopEnemyButton = ref(null)
 const roundMenuOpen = ref(false), roundMenu = ref(null), roundMenuButton = ref(null)
-const EditorRow = (_, { slots }) => mobile.value ? slots.default() : h('tr', { class: 'battle-editor-row', hidden: outsideMatrix.value }, [h('td', { colspan: starters.value.length + 2 }, slots.default())])
+const EditorRow = (_, { slots }) => mobile.value ? slots.default() : h('tr', { class: 'battle-editor-row', hidden: outsideMatrix.value }, [h('td', { colspan: displayColumns.value.length + 2 }, slots.default())])
 const TARGET_POSITIONS = ['左二', '左一', '主位', '右一', '右二']
 const portraits = computed(() => starters.value.map(member => {
   const id = member.id || battleOperatorId(member.name)
@@ -324,9 +349,12 @@ const setRemark = el => { remarkEl = el }
 const editing = ref(null), removed = ref(null)
 const scroller = ref(null), overflowing = useHorizontalOverflow(scroller)
 const tableHead = ref(null)
-defineExpose({ tableHead, overflowing, starters, selectedStarterCount, portraits })
+defineExpose({ tableHead, overflowing, displayColumns, filledColumnCount, portraits })
 const outsideMatrix = computed(() => !mobile.value && (isTablet.value || overflowing.value))
-const rows = computed(() => battleRoundRows(props.rounds, starters.value))
+const rows = computed(() => battleRoundRows(props.rounds, starters.value).map(row => ({
+  ...row,
+  entries: displayColumns.value.map(column => battleColumnEntries(row, column)),
+})))
 // 与出图一致：主位动作无色，其余目标按位置上色。
 const usage = computed(() => battleTargetUsage(rows.value))
 const legendTargets = computed(() => mobile.value
@@ -336,9 +364,9 @@ const targetPlain = index => index === usage.value.main
 const targetBadgeStyle = index => targetPlain(index) ? null : { '--mark-color': TARGET_COLORS[index] }
 const round = computed(() => props.rounds[current.value])
 const editingAction = computed(() => editing.value === null ? null : round.value?.actions[editing.value] || null)
-const activeSlot = computed(() => editingAction.value ? (isBattleInteraction(editingAction.value) ? BOX : editingAction.value.slot) : slot.value)
-const slotHasSpecial = index => battleOperatorHasSpecial(starters.value[index]) || (editingAction.value?.type === 'sp' && editingAction.value.slot === index)
-const matrixActions = computed(() => ['ultimate', 'attack', 'defense', 'sp'].filter(type => type !== 'sp' || starters.value.some((_, index) => slotHasSpecial(index))).map(type => BATTLE_ACTIONS.find(item => item.type === type)))
+const activeSlot = computed(() => isBattleInteraction(editingAction.value) ? BOX : leftSlot(editingAction.value?.slot ?? slot.value))
+const columnHasSpecial = column => column.operators.some(battleOperatorHasSpecial) || (editingAction.value?.type === 'sp' && activeSlot.value === column.slots[0])
+const matrixActions = computed(() => ['ultimate', 'attack', 'defense', 'sp'].filter(type => type !== 'sp' || displayColumns.value.some(columnHasSpecial)).map(type => BATTLE_ACTIONS.find(item => item.type === type)))
 const legendActions = computed(() => BATTLE_ACTIONS.filter(item => item.type !== 'sp' || starters.value.some(battleOperatorHasSpecial) || props.rounds.some(round => round.actions.some(action => action.type === 'sp'))))
 const activeTarget = computed(() => editingAction.value ? editingAction.value.target : target.value)
 const removedHere = computed(() => removed.value && removed.value.round === round.value)
@@ -467,18 +495,17 @@ onMounted(() => {
 onBeforeUnmount(() => { alive = false; clearTimeout(copyUndoTimer); clearNoteViewportListener(); document.removeEventListener('pointerdown', onMenuPointerdown); document.removeEventListener('keydown', onRecorderKeydown); viewObserver?.disconnect(); panelObserver?.disconnect(); panelOwner?.style.removeProperty('--battle-panel-height'); if (expanded.value) emit('recording', false) })
 
 const targetName = index => props.targets[index] || `目标${index + 1}`
-const actorName = index => starters.value[index]?.name || `${index + 1}号位`
+const actorName = index => columnForSlot(index)?.name || `${index + 1}号位`
 const actionSymbol = type => BATTLE_ACTIONS.find(item => item.type === type)?.symbol || '?'
 const stepText = action => isBattleInteraction(action) ? `${BATTLE_INTERACTION.label}（${BATTLE_INTERACTION.symbol}）` : `${actorName(action.slot)} ${actionLabel(action.type)} ${targetName(action.target)}`
 const actionLabel = type => BATTLE_ACTIONS.find(item => item.type === type)?.label || '未知动作'
 
-function actionButtonAttrs(index, item) {
-  const member = starters.value[index]
+function actionButtonAttrs(column, item) {
   return {
     'data-action': item.type,
-    'aria-label': `${member.name || `${index + 1}号位`} ${item.label}`,
-    'aria-pressed': editingAction.value ? editingAction.value.slot === index && editingAction.value.type === item.type : undefined,
-    disabled: !member.name || (!editingAction.value && round.value.actions.length >= 50),
+    'aria-label': `${column.name || `${column.position}号位`} ${item.label}`,
+    'aria-pressed': editingAction.value ? activeSlot.value === column.slots[0] && editingAction.value.type === item.type : undefined,
+    disabled: !column.name || (!editingAction.value && round.value.actions.length >= 50),
   }
 }
 
@@ -486,7 +513,7 @@ async function selectCell(row, position, event, focusRemark = false) {
   copyOpen.value = false
   if (mobile.value && !expanded.value) recordingScrollY = window.scrollY
   opener = event?.currentTarget || opener
-  current.value = row; slot.value = position; editing.value = null; noteMode.value = false; expanded.value = true
+  current.value = row; slot.value = leftSlot(position); editing.value = null; noteMode.value = false; expanded.value = true
   await nextTick()
   if (!mobile.value && focusRemark) {
     remarkEl?.focus({ preventScroll: true })
@@ -577,8 +604,9 @@ async function dockNav(offset) {
   revealHeading(focused?.closest?.('.battle-round-dock') && !focused.disabled ? null : panel.value?.querySelector('.battle-round-dock button:not(:disabled)') || headingEl)
 }
 function toggleEdit(index) { editing.value = editing.value === index ? null : index }
-function recordCell(index, type) {
-  if (!starters.value[index]?.name || (type === 'sp' && !slotHasSpecial(index))) return
+function recordCell(column, type) {
+  if (!column.name || (type === 'sp' && !columnHasSpecial(column))) return
+  const index = column.slots[0]
   const action = editingAction.value
   if (action) {
     if (isBattleInteraction(action)) round.value.actions.splice(editing.value, 1, { slot: index, type, target: target.value })

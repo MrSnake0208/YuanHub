@@ -34,6 +34,7 @@ const BATTLE_IMAGE_BASE_WIDTH = 1080
 const BATTLE_IMAGE_SCALE = 4 / 3
 const agents = new Map(AGENT_CATALOG.map(agent => [agent.name, agent.id]))
 const ZHAOYUN_FIRE_FORM = { id: 'char_125_zhaoyun', disc: '火随风起' }
+const FENGGONG_IDS = new Set(['char_110_fenggongzhu', 'char_111_fenggongjiu'])
 
 export function battleTargetShortName(name) {
   if (/^作业目标\d+$/.test(name)) return name.slice(2)
@@ -46,6 +47,28 @@ export function battleOperatorId(name) {
 }
 
 export const battleOperatorHasSpecial = member => BATTLE_SPECIAL_OPERATOR_IDS.includes(member?.id || battleOperatorId(member?.name))
+
+// 操作记录和出图共用显示列，动作仍按原号位存储。
+export function battleDisplayColumns(operators, mergeFenggong = true) {
+  const ids = mergeFenggong ? operators.map(operator => operator.id || battleOperatorId(operator.name)) : []
+  const columns = []
+  for (let slot = 0; slot < operators.length; slot++) {
+    const operator = operators[slot]
+    const merged = FENGGONG_IDS.has(ids[slot]) && FENGGONG_IDS.has(ids[slot + 1]) && ids[slot] !== ids[slot + 1]
+    columns.push({
+      slots: merged ? [slot, slot + 1] : [slot],
+      operators: merged ? [operator, operators[slot + 1]] : [operator],
+      name: merged ? '酆公兄妹' : operator.name,
+      merged,
+    })
+    if (merged) slot++
+  }
+  return columns
+}
+
+export function battleColumnEntries(row, { slots, merged }) {
+  return merged ? slots.flatMap(slot => row.slots[slot]).sort((a, b) => a.order - b.order) : row.slots[slots[0]]
+}
 
 export const sameBattleOperator = (member, agent) => Boolean(member?.name) && (member.id ? member.id === agent.id : member.name === agent.name)
 

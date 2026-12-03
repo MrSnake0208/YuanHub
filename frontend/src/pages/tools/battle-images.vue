@@ -27,18 +27,24 @@
             <div class="wrap">
               <div class="battle-sticky-column-frame">
                 <table class="battle-sticky-column-table">
-                  <colgroup :style="{ '--battle-slot-count': battleRecorder.starters.length, '--battle-filled-count': battleRecorder.selectedStarterCount }">
+                  <colgroup :style="{ '--battle-slot-count': battleRecorder.displayColumns.length, '--battle-filled-count': battleRecorder.filledColumnCount }">
                     <col class="battle-leading-column">
-                    <col v-for="(member, index) in battleRecorder.starters" :key="index" class="battle-slot-column" :class="{ 'is-filled-slot': member.name }">
+                    <col v-for="column in battleRecorder.displayColumns" :key="column.slots[0]" class="battle-slot-column" :class="{ 'is-filled-slot': column.name }">
                     <col class="battle-remark-column">
                   </colgroup>
                   <tbody><tr>
                     <td class="battle-sticky-column-label">回合</td>
-                    <td v-for="(member, index) in battleRecorder.starters" :key="index" :class="{ 'is-empty-slot': !member.name }">
+                    <td v-for="column in battleRecorder.displayColumns" :key="column.slots[0]" :class="{ 'is-empty-slot': !column.name }">
                       <span class="battle-sticky-column-cell">
-                        <b>{{ index + 1 }}</b>
-                        <img v-if="member.name && battleRecorder.portraits[index]" :src="battleRecorder.portraits[index]" alt="">
-                        <strong v-if="member.name">{{ member.name }}</strong>
+                        <b>{{ column.position }}</b>
+                        <span v-if="column.merged" class="battle-pair-portraits">
+                          <span v-for="(member, index) in column.operators" :key="column.slots[index]">
+                            <img v-if="battleRecorder.portraits[column.slots[index]]" :src="battleRecorder.portraits[column.slots[index]]" alt="">
+                            <span v-else>{{ member.name.slice(-1) }}</span>
+                          </span>
+                        </span>
+                        <img v-else-if="column.name && battleRecorder.portraits[column.slots[0]]" :src="battleRecorder.portraits[column.slots[0]]" alt="">
+                        <strong v-if="column.name">{{ column.name }}</strong>
                         <span v-else>空</span>
                       </span>
                     </td>

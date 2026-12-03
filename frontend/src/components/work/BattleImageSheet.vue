@@ -23,20 +23,22 @@
     <div class="team-board" :class="{ 'action-board': kind === 'actions', 'is-simple': simple }" :style="boardStyle">
       <div v-if="kind === 'actions'" class="team-board-label action-corner">回合</div>
       <template v-if="remarksOnRight">
-        <div class="team-card" :style="{ gridColumn: 7 }" aria-hidden="true"></div>
-        <div class="team-board-label action-corner action-remark-head" :style="{ gridColumn: 7 }">备注<i class="action-remark-head-line" aria-hidden="true"></i></div>
+        <div class="team-card" :style="{ gridColumn: remarkColumn }" aria-hidden="true"></div>
+        <div class="team-board-label action-corner action-remark-head" :style="{ gridColumn: remarkColumn }">备注<i class="action-remark-head-line" aria-hidden="true"></i></div>
       </template>
-      <article v-for="(operator, index) in model.operators" :key="'card-' + index" class="team-card" :class="{ 'is-empty': !operator.name, 'is-idle': idleSlots[index] }" :style="{ gridColumn: index + 2 }" :data-prof="operator.prof" :data-slot="index">
+      <article v-for="(column, index) in displayColumns" :key="'card-' + column.slots[0]" class="team-card" :class="{ 'is-empty': !column.name, 'is-idle': idleSlots[index] }" :style="{ gridColumn: index + 2 }" :data-prof="column.operators[0].prof" :data-slot="column.slots[0]">
         <ExportCardFrame class="team-card-frame" />
       </article>
-      <header v-for="(operator, index) in model.operators" :key="'head-' + index" class="team-card-head" :class="{ 'is-empty': !operator.name, 'is-idle': idleSlots[index] }" :style="{ gridColumn: index + 2 }" :data-prof="operator.prof" :data-slot="index">
-        <div v-if="!simple" class="box-image-portrait" data-battle-portrait aria-hidden="true">
-          <img v-if="portraitUrls.has(operator.id)" :src="portraitUrls.get(operator.id)" data-battle-optional alt="" width="391" height="285" />
-          <span class="team-card-initial">{{ operator.name ? Array.from(operator.name)[0] : '空' }}</span>
-        </div>
-        <img v-if="kind === 'team' && profIcon(operator.prof)" class="team-card-prof" :src="profIcon(operator.prof)" :alt="operator.prof + '属性'" width="26" height="26" />
-        <h3 v-if="simple" class="action-card-name">{{ operator.name || '未指定' }}</h3>
-        <h3 v-else class="team-card-name" :class="nameClass(operator.name)" :aria-label="operator.name || '未指定'"><span v-for="(char, i) in Array.from(operator.name || '未指定')" :key="i" aria-hidden="true">{{ char }}</span></h3>
+      <header v-for="(column, index) in displayColumns" :key="'head-' + column.slots[0]" class="team-card-head" :class="{ 'is-empty': !column.name, 'is-idle': idleSlots[index], 'is-merged': column.merged }" :style="{ gridColumn: index + 2 }" :data-prof="column.operators[0].prof" :data-slot="column.slots[0]">
+        <template v-if="!simple">
+          <div v-for="(operator, portraitIndex) in column.operators" :key="portraitIndex" class="box-image-portrait" data-battle-portrait aria-hidden="true">
+            <img v-if="portraitUrls.has(operator.id)" :src="portraitUrls.get(operator.id)" data-battle-optional alt="" width="391" height="285" />
+            <span class="team-card-initial">{{ operator.name ? Array.from(operator.name)[0] : '空' }}</span>
+          </div>
+        </template>
+        <img v-if="kind === 'team' && profIcon(column.operators[0].prof)" class="team-card-prof" :src="profIcon(column.operators[0].prof)" :alt="column.operators[0].prof + '属性'" width="26" height="26" />
+        <h3 v-if="simple" class="action-card-name">{{ column.name || '未指定' }}</h3>
+        <h3 v-else class="team-card-name" :class="nameClass(column.name)" :aria-label="column.name || '未指定'"><span v-for="(char, i) in Array.from(column.name || '未指定')" :key="i" aria-hidden="true">{{ char }}</span></h3>
       </header>
       <template v-if="kind === 'team'"><template v-for="(row, rowIndex) in teamRows" :key="row.key">
         <div v-if="row.type !== 'stat'" class="team-stack-row" :class="{ 'is-last': rowIndex === teamRows.length - 1 }" :style="{ gridRow: rowIndex + 2, '--stack-row': rowIndex + 2, '--stack-lines': row.lines }">
@@ -65,14 +67,14 @@
       <template v-else><template v-for="(item, rowIndex) in actionRows" :key="item.key">
         <div v-if="item.type === 'round'" class="team-board-label action-round-label" :class="{ 'is-alt': item.alt }" :style="{ gridRow: `${rowIndex + 2} / span ${item.remark ? 2 : 1}` }"><strong>{{ item.row.round }}</strong></div>
         <template v-if="item.type === 'round'">
-          <div v-for="(entries, slot) in item.row.slots" :key="slot" class="team-card-cell action-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridColumn: slot + 2, gridRow: rowIndex + 2 }">
+          <div v-for="(entries, columnIndex) in item.entries" :key="columnIndex" class="team-card-cell action-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridColumn: columnIndex + 2, gridRow: rowIndex + 2 }">
             <span v-for="entry in entries" :key="entry.order" class="action-chip" :class="{ 'is-plain': plainEntry(entry) }" :style="plainEntry(entry) ? null : targetStyle(entry.target)"><b class="action-order">{{ entry.order }}</b><i class="action-symbol" :class="ARROW_CLASS[entry.symbol]"><template v-if="ARROW_CLASS[entry.symbol]"><span class="arrow-shaft"></span><span class="arrow-head"></span></template><template v-else>{{ entry.symbol }}</template></i></span>
           </div>
-          <div v-if="remarksOnRight" class="team-card-cell action-cell action-remark-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridColumn: 7, gridRow: rowIndex + 2 }">{{ String(item.row.remark || '').trim() }}</div>
+          <div v-if="remarksOnRight" class="team-card-cell action-cell action-remark-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridColumn: remarkColumn, gridRow: rowIndex + 2 }">{{ String(item.row.remark || '').trim() }}</div>
         </template>
         <template v-else>
           <p class="action-remark" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridRow: rowIndex + 2 }"><span>备注</span>{{ item.row.remark }}</p>
-          <div v-for="slot in 5" :key="slot" class="action-remark-rail" :class="{ 'is-last': item.last }" :style="{ gridColumn: slot + 1, gridRow: rowIndex + 2 }" aria-hidden="true"></div>
+          <div v-for="columnNumber in displayColumns.length" :key="columnNumber" class="action-remark-rail" :class="{ 'is-last': item.last }" :style="{ gridColumn: columnNumber + 1, gridRow: rowIndex + 2 }" aria-hidden="true"></div>
         </template>
       </template></template>
     </div>
@@ -87,12 +89,13 @@
 import { computed, onMounted, ref } from 'vue'
 import ExportCardFrame from '../ExportCardFrame.vue'
 import ExportStar from '../ExportStar.vue'
-import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_STARTER_SLOTS, TARGET_ACCENTS, TARGET_COLORS, battleTargetShortName, battleTargetUsage } from '../../utils/battleImages.js'
+import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_STARTER_SLOTS, TARGET_ACCENTS, TARGET_COLORS, battleColumnEntries, battleDisplayColumns, battleTargetShortName, battleTargetUsage } from '../../utils/battleImages.js'
 const props = defineProps({ model: { type: Object, required: true }, kind: { type: String, required: true }, rows: { type: Array, default: () => [] }, variant: { type: String, default: 'full' }, remarkPosition: { type: String, default: 'below', validator: value => ['below', 'right'].includes(value) }, partial: { type: Boolean, default: false }, portraitUrls: { type: Map, default: () => new Map() } })
 // 操作图两种样式：完整款卡头与配队图一致（立绘 + 竖排名），简化款只放横排名字。配队图不受影响。
 // 属性图标只在配队图显示；操作图两种样式都不画。
 const simple = computed(() => props.kind === 'actions' && props.variant === 'simple')
 const wideTeam = computed(() => props.kind === 'team' && props.model.operators.length > BATTLE_STARTER_SLOTS)
+const displayColumns = computed(() => battleDisplayColumns(props.model.operators, props.kind === 'actions'))
 // 配队图：角色卡按号位成列，数据按字段成行横向对齐；字段名只在左列写一次，未填写直接留白。
 // 必须/禁用命盘只要有一人填写才出现；星石同理。命盘与星石共享居中的内容轨道，首行齐平。
 const teamRows = computed(() => {
@@ -113,24 +116,32 @@ const teamRows = computed(() => {
   })
 })
 const remarksOnRight = computed(() => props.kind === 'actions' && props.remarkPosition === 'right' && props.rows.some(row => String(row.remark || '').trim()))
-// 操作图：每回合一行动作，隔行底色按回合交替；备注默认在回合下方横跨五列，选右侧时放在同一回合的独立列。
+const remarkColumn = computed(() => displayColumns.value.length + 2)
+// 操作图：每回合一行动作，隔行底色按回合交替；备注默认横跨显示列，选右侧时放在同一回合的独立列。
 // 角色卡从立绘一路延伸到表底，靠卡间纸色分列；隔行底色铺在回合号与卡内，按回合横向阅读不错行。
 const actionRows = computed(() => {
   const items = props.rows.flatMap((row, index) => {
     const alt = index % 2 === 1, remark = remarksOnRight.value ? '' : String(row.remark || '').trim()
-    return [{ key: 'r' + row.round, type: 'round', row, alt, remark: Boolean(remark) }, ...(remark ? [{ key: 'n' + row.round, type: 'remark', row: { ...row, remark }, alt }] : [])]
+    const entries = displayColumns.value.map(column => battleColumnEntries(row, column))
+    return [{ key: 'r' + row.round, type: 'round', row, entries, alt, remark: Boolean(remark) }, ...(remark ? [{ key: 'n' + row.round, type: 'remark', row: { ...row, remark }, alt }] : [])]
   })
   if (items.length) items.at(-1).last = true
   return items
 })
-// 操作图里本段全程无动作的密探收窄列宽、立绘淡化，把宽度让给有动作的列；全员无动作时保持等宽。
-const idleSlots = computed(() => props.model.operators.map((_, slot) => props.kind === 'actions' && props.rows.length > 0 && props.rows.every(row => !row.slots[slot]?.length)))
+// 本段全程无动作的列淡化立绘；只有存在动作时才收窄空闲列。
+const idleSlots = computed(() => displayColumns.value.map(({ slots }) => props.kind === 'actions' && props.rows.length > 0 && props.rows.every(row => slots.every(slot => !row.slots[slot]?.length))))
 const boardStyle = computed(() => {
   const style = { '--rows': props.kind === 'team' ? teamRows.value.length : actionRows.value.length }
-  if (props.kind === 'actions' && idleSlots.value.some(Boolean) && !idleSlots.value.every(Boolean)) {
-    style.gridTemplateColumns = '76px ' + idleSlots.value.map(idle => `minmax(0, ${idle ? '.62fr' : '1fr'})`).join(' ')
+  if (props.kind === 'actions') {
+    const narrowIdle = !idleSlots.value.every(Boolean)
+    const columns = displayColumns.value.map(({ merged }, index) => {
+      const idle = narrowIdle && idleSlots.value[index]
+      const width = merged ? (idle ? 1.1 : 1.4) : (idle ? 0.62 : 1)
+      return `minmax(0, ${width}fr)`
+    })
+    if (remarksOnRight.value) columns.push('minmax(0, 1.5fr)')
+    style.gridTemplateColumns = ['var(--sheet-label-width)', ...columns].join(' ')
   }
-  if (remarksOnRight.value) style.gridTemplateColumns = (style.gridTemplateColumns || '76px repeat(5, minmax(0, 1fr))') + ' minmax(0, 1.5fr)'
   return style
 })
 // 动作图例只列本张图实际出现的符号；只打主位时不显示站位图。
@@ -205,6 +216,8 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 /* 数据格与字段名都要定位：html2canvas 按定位层绘制，未定位的格子会被卡片底板盖住。 */
 .team-board > .team-card-head, .team-board > .team-card-cell, .team-board > .team-board-label { position: relative; z-index: 1; }
 .box-image-portrait { position: absolute; inset: 3px 3px 0; overflow: hidden; border-radius: 5px 5px 0 0; background: var(--portrait-tone); }
+.is-merged > .box-image-portrait { right: 50%; border-top-right-radius: 0; }
+.is-merged > .box-image-portrait + .box-image-portrait { left: 50%; right: 3px; border-top-left-radius: 0; border-top-right-radius: 5px; }
 /* 立绘中心右移到 61%：按 125 张立绘估算，这个裁切下右上角名字区明显偏暗的只有 9 张；回正到 52% 时文丑等人的深色饰物会落到名字后面。 */
 .box-image-portrait img { position: absolute; top: 0; left: 61%; display: block; width: auto; max-width: none; height: 100%; transform: translateX(-50%); }
 .box-image-portrait img[hidden], .box-image-portrait img:not([hidden]) + .team-card-initial { display: none; }
