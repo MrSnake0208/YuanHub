@@ -8,6 +8,7 @@ spring:
 
 share:
   battle-panel:
+    enabled: ${SHARE_BATTLE_PANEL_ENABLED:true}
     rules: ${SHARE_BATTLE_PANEL_RULES:../.dev/battle-panel/rules.json}
     engine: ${SHARE_BATTLE_PANEL_ENGINE:../.dev/battle-panel/engine.jar}
   info:

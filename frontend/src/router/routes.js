@@ -16,7 +16,7 @@ export const routes = [
     {
         path: '/tools/battle-panel', name: 'battle-panel', text: '入战面板计算器', display: true, module: 'tools', icon: 'calculator',
         component: () => import('/src/pages/tools/battle-panel.vue'),
-        meta: { title: '入战面板计算器 — YuanHub', requiresAuth: true, requiresBeta: true, requiredPermission: 'operator_panel:use' }
+        meta: { title: '入战面板计算器 — YuanHub', requiresAuth: true, requiresBeta: true, requiredPermission: 'operator_panel:use', feature: FEATURE_KEYS.BATTLE_PANEL, featureFallback: '/tools/battle-images' }
     },
     {
         path: '/tools/battle-images', name: 'battle-images', text: '配队与操作图', display: true, module: 'tools', icon: 'images',

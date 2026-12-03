@@ -5,6 +5,7 @@ import com.lhs.share.config.accesslimit.AccessLimit
 import com.lhs.share.config.doc.RequireJwt
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.service.battlepanel.BattlePanelService
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.CacheControl
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ConditionalOnProperty(name = ["share.battle-panel.enabled"], havingValue = "true")
 @RequestMapping("/v1/operator/panel/battle", produces = [MediaType.APPLICATION_JSON_VALUE])
 class BattlePanelController(private val panels: BattlePanelService) {
     @RequireJwt

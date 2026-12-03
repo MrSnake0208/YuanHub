@@ -1,5 +1,6 @@
 export const FEATURE_KEYS = Object.freeze({
   BATTLE_IMAGES: 'battleImages',
+  BATTLE_PANEL: 'battlePanel',
   STAR_COMPLETION: 'starCompletion',
   STAR_COMPLETION_DEMO: 'starCompletionDemo',
   TUTORIALS: 'tutorials',
@@ -18,6 +19,7 @@ const isViteDev = import.meta.env?.DEV === true
 
 export const FEATURE_FLAGS = Object.freeze({
   [FEATURE_KEYS.BATTLE_IMAGES]: true,
+  [FEATURE_KEYS.BATTLE_PANEL]: isViteDev,
   // Public feature available in both development and production.
   [FEATURE_KEYS.STAR_COMPLETION]: true,
   // Explicit development-only opt-in URL; no demo module is imported in a production build.

@@ -32,6 +32,11 @@ enter when the campaign is open. Losing eligibility closes the workspace without
 deleting local drafts. Cloud draft APIs require authentication, Beta eligibility,
 and the existing account authorization. The work-system switch is independent.
 
+`battlePanel` enables the separate entry-phase calculator only in Vite development.
+Production hides its navigation entry and redirects direct visits to `/tools/battle-images`.
+Enabling it later requires a compatible backend with its private engine and rules;
+the calculator and its cloud drafts still require `operator_panel:use`.
+
 `achievementArchive` is built in and available to signed-in users with existing
 site eligibility; its navigation, player routes and APIs require no admin role or
 `archive:access`. The existing Beta gate and account ownership checks remain.
