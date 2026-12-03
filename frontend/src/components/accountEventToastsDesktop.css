@@ -2,11 +2,9 @@
 @media not all and (max-width: 767px) {
 .account-event-toasts { max-height: calc(100vh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; padding: 4px 4px 12px; }
 .account-event-toasts { position: fixed; z-index: var(--z-toast); top: 22px; right: 24px; display: flex; width: min(340px, calc(100vw - 40px)); flex-direction: column; align-items: flex-end; gap: 10px }
-.account-event-history { max-width: 100%; max-height: 50vh; overflow: auto; font-size: 12px; }
-.account-event-history summary { min-height: var(--control-h); display: flex; align-items: center; padding: 5px 12px; font-weight: 400; }
-.account-event-history ul { max-height: 34vh; overflow: auto; margin: 0; padding: 0 12px 12px 28px; }
-.account-event-history li { margin-top: 8px; }
-.account-event-history small { display: block; overflow-wrap: anywhere; }
+.account-event-history { position: fixed; z-index: var(--z-sticky-controls); right: calc(16px + env(safe-area-inset-right)); bottom: calc(32px + var(--control-h-sm) + env(safe-area-inset-bottom)); }
+.account-event-history ul { position: absolute; right: 0; bottom: calc(100% + 8px); }
+:global(body:has(.planner-save-toast) .account-event-history) { bottom: calc(96px + var(--control-h-sm) + env(safe-area-inset-bottom)); }
 .account-event-toast { --toast-accent: var(--theme-accent-text, var(--yellow-deep)); position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) 44px; min-height: 64px; align-items: center; gap: 9px; padding: 10px 7px 10px 10px; font-size: 12.5px; line-height: 1.35 }
 .account-event-toast::after { position: absolute; right: 17px; bottom: -8px; width: 14px; height: 14px; transform: skewY(34deg) rotate(20deg) }
 .account-event-toast.is-capsule::after { display: none }
@@ -14,6 +12,7 @@
 .toast-agent-icon { width: 100%; height: 100%; object-fit: cover; }
 .toast-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px }
 .toast-copy b { overflow: hidden; font-size: 12.5px; font-weight: 900; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap }
+.account-event-toast.is-system .toast-copy b { white-space: normal; overflow-wrap: anywhere; }
 .toast-copy small { overflow: hidden; font-size: 11px; font-weight: 700; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap }
 .toast-kicker { overflow: hidden; font-family: var(--font-d); font-size: 9px; font-style: normal; font-weight: 900; letter-spacing: .11em; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap }
 .toast-stars { font-family: var(--font-d); font-size: 10px; letter-spacing: .03em; white-space: nowrap }
@@ -43,9 +42,10 @@
 .account-event-preview strong { padding: 0 7px; font-size: 10px; white-space: nowrap }
 .account-event-preview button { min-width: var(--control-h-sm); min-height: var(--control-h-sm); flex: none; padding: 4px 8px; font: 800 10.5px var(--font-b) }
 @media (min-width: 1200px) {
+  .account-event-history { right: calc(28px + env(safe-area-inset-right)); }
   :global(body:has(.version-update) .account-event-toasts) { top: calc(22px + var(--version-update-banner-height)); }
 }
 @media (max-width: 1199px) {
-  :global(body:has(.version-update) .account-event-toasts) { top: auto; bottom: calc(78px + env(safe-area-inset-bottom)); }
+  :global(body:has(.version-update) .account-event-toasts) { top: auto; right: calc(28px + var(--control-h-sm) + env(safe-area-inset-right)); bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 }

@@ -1,6 +1,7 @@
 import { invalidateReads } from '../api/readCache.js'
 import { reactive } from 'vue'
 import { openAccountEventStream } from '../api/accountEvents.js'
+import { findLoadedAccountName } from '../api/accounts.js'
 import { listRecords } from '../api/inventory.js'
 import { AGENT_CATALOG, ITEM_CATALOG } from '../data/inventory/catalog.js'
 import { activeAccount } from './activeAccount.js'
@@ -187,9 +188,10 @@ function notifyForEvent(message) {
       : '/operator'
     showToast({ kind: 'operator', tone: 'warning', title: name + '需要复核', detail: '部分内容可能已保存，请核对采集结果', reviewHref })
   } else if (message.event === 'star_inventory_synced') {
+    const accountName = findLoadedAccountName(data.account_id || data.accountId || activeAccount.id)
     showToast({
       kind: 'system',
-      title: '星石背包已同步',
+      title: accountName ? accountName + ' · 星石背包已同步' : '星石背包已同步',
       detail: data.inheritance_pending
         ? '旧养成计划来源已保留，继承处理功能将在后续开放。重新打开星石页面可读取新背包。'
         : '重新打开星石页面可读取新背包，旧背包恢复点已保留。'

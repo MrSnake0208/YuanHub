@@ -10,6 +10,7 @@ export interface SubAccount {
   updated_at?: string
 }
 
+export function findLoadedAccountName(accountId: string): string
 export function listAccounts(expectedUserId?: string, onRevalidated?: () => void): Promise<SubAccount[]>
 export function createAccount(name: string, game?: '代号鸢' | '如鸢'): Promise<SubAccount>
 export function updateAccount(accountId: string, patch: { name?: string; game?: '代号鸢' | '如鸢'; operator_panel_auto_fill?: boolean }): Promise<SubAccount>
