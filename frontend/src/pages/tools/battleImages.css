@@ -751,8 +751,7 @@
 }
 
 @media (min-width: 768px) and (max-width: 1199px) {
-  .battle-tool .battle-action-matrix,
-  .battle-tool:has(.battle-sticky-bar) .battle-external-round .battle-inline-heading > h3 { scroll-margin-top: var(--battle-sticky-scroll-margin); }
+  .battle-tool .battle-action-matrix { scroll-margin-top: var(--battle-sticky-scroll-margin); }
   .page-battle-images .battle-tool .compact-tool-header { padding-block: 8px; }
   .page-battle-images .compact-tool-header .compact-tool-row {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -782,7 +781,8 @@
   .battle-tool .battle-record-identity { flex-direction: column; gap: 6px; }
   .battle-team-matrix input:not([type=checkbox]):not([type=radio]) { min-height: var(--control-h); font-weight: 400; }
   .battle-action-matrix thead th:last-child { width: var(--battle-remark-width); }
-  .battle-tool .battle-action-input-row .battle-record-action { min-height: var(--control-h); white-space: normal; overflow-wrap: anywhere; }
+  .battle-record-tools-row .battle-target-ring { max-width: 100%; }
+  .battle-tool .battle-action-input-row .battle-record-action { min-height: var(--control-h); gap: 4px; white-space: normal; overflow-wrap: anywhere; }
 }
 
 @media (hover: hover) {
