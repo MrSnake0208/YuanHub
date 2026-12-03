@@ -221,7 +221,7 @@ import '@/styles/page-header.css'
 
 const PAGE_SIZE = 20
 const hasPublishedHelp = ref(false)
-const statusTabs = ['全部', '处理中', '已完成', '已驳回']
+const statusTabs = ['全部', '处理中', '已完成', '已关闭']
 const route = useRoute()
 const feedbacks = ref([])
 const access = ref({ availableAreas: [] })
@@ -314,7 +314,7 @@ function clearFilters() {
 }
 
 function statusParam() {
-  return { '处理中': 'OPEN', '已完成': 'RESOLVED', '已驳回': 'DISMISSED' }[filterStatus.value]
+  return { '处理中': 'OPEN', '已完成': 'RESOLVED', '已关闭': 'DISMISSED' }[filterStatus.value]
 }
 
 function categoryLabel(category) {
@@ -325,7 +325,7 @@ function categoryLabel(category) {
 function statusLabel(status, _hasAdminReply, item) {
   if (item?.mergedIntoId) return '已合并'
   if (status === 'OPEN') return '处理中'
-  return { RESOLVED: '已完成', DISMISSED: '已驳回' }[status] || status || '未知状态'
+  return { RESOLVED: '已完成', DISMISSED: '已关闭' }[status] || status || '未知状态'
 }
 
 function formatDate(value) {

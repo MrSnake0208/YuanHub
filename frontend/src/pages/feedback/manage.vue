@@ -22,79 +22,39 @@
           </div>
 
           <template v-else>
-            <p v-if="pageMessage" class="feedback-workflow-message feedback-page-message" role="status">{{ pageMessage }}</p>
-            <div class="feedback-work-controls">
-              <div class="feedback-queue-bar">
-                <div class="feedback-work-queues" role="group" aria-label="工作队列">
-                  <div class="feedback-primary-queues">
-                    <button v-for="status in primaryQueues" :key="status.key" type="button" :aria-pressed="filterStatus === status.key" :class="{ on: filterStatus === status.key }" @click="setFilter(status)">
-                      {{ status.label }} <span class="feedback-queue-count">{{ queueCounts[status.key] ?? '—' }}</span>
-                    </button>
-                  </div>
-                  <div class="feedback-secondary-queues" role="group" aria-label="其他队列">
-                    <button v-for="status in secondaryQueues" :key="status.key" type="button" :aria-pressed="filterStatus === status.key" :class="{ on: filterStatus === status.key }" @click="setFilter(status)">
-                      {{ status.label }} <span class="feedback-queue-count">{{ queueCounts[status.key] ?? '—' }}</span>
-                    </button>
+            <div class="fw-toolbar">
+              <div class="feedback-work-queues" role="group" aria-label="工作队列">
+                <button v-for="status in statusTabs" :key="status.key" type="button" :aria-pressed="filterStatus === status.key" :class="{ on: filterStatus === status.key }" @click="setFilter(status)">
+                  {{ status.label }} <span v-if="status.key !== 'PARKED'">{{ queueCounts[status.key] ?? '—' }}</span>
+                </button>
+              </div>
+              <span v-if="onlyMine" class="fw-filter-chip">只看我负责的 <button type="button" class="touch-target" aria-label="取消只看我负责的" @click="toggleMine"><X :size="13" aria-hidden="true" /></button></span>
+              <div class="fw-toolbar-filters">
+                <select class="fw-select" :value="filterCategory" aria-label="负责板块" @change="changeListOption('category', $event)">
+                  <option value="">全部板块</option>
+                  <option v-for="option in categoryOptions" :key="option.key" :value="option.key">{{ feedbackCategoryLabel(option) }}</option>
+                </select>
+                <select class="fw-select" :value="sort" aria-label="反馈排序" @change="changeListOption('sort', $event)">
+                  <option value="oldest">最早提交</option>
+                  <option value="updated">最近更新</option>
+                  <option value="latest">最新提交</option>
+                </select>
+                <button v-if="unreadCount" class="feedback-mark-read-button fw-unread" type="button" :disabled="markingAllRead || actionBusy || mergeBusy || feedbackUnreadState.loading" :title="markAllReadHint" @click="markAllUnreadFeedback">
+                  <CheckCheck :size="15" aria-hidden="true" />{{ markingAllRead ? '标记中…' : `${unreadCount} 条未读 · 全部已读` }}
+                </button>
+                <div class="fw-pop-anchor" data-workbench-popover="settings">
+                  <button class="fw-icon-btn touch-target" type="button" aria-label="列表设置" :aria-expanded="popover === 'settings'" @click="togglePopover('settings')"><SlidersHorizontal :size="17" aria-hidden="true" /></button>
+                  <div v-if="popover === 'settings'" class="fw-pop fw-pop-right" role="group" aria-label="列表设置">
+                    <label class="fw-pop-check"><input type="checkbox" :checked="onlyMine" @change="toggleMine($event)" />只看我负责的</label>
+                    <label class="fw-pop-field">每页显示<select class="fw-select" :value="pageSize" aria-label="每页显示数量" @change="changeListOption('pageSize', $event)">
+                      <option v-for="size in [20, 30, 50]" :key="size" :value="size">{{ size }} 条</option>
+                    </select></label>
+                    <p class="fw-pop-note">同一工单可能出现在多个队列，数量不可相加。</p>
                   </div>
                 </div>
-                <details class="feedback-queue-help">
-                  <summary aria-label="工作队列说明"><Info :size="16" aria-hidden="true" /></summary>
-                  <div class="feedback-queue-note">
-                    <p>同一工单可能出现在多个队列，数量不可相加。</p>
-                  </div>
-                </details>
-              </div>
-              <div v-if="filterStatus === 'CLAIMED'" class="feedback-claimed-filters" role="group" aria-label="已接单筛选">
-                <button type="button" class="feedback-button" :aria-pressed="onlyNeedsReply" @click="toggleClaimedFilter('needsReply')">只看待回复</button>
-                <button type="button" class="feedback-button" :aria-pressed="onlyMine" @click="toggleClaimedFilter('mine')">只看我的</button>
-              </div>
-              <p v-if="queueCountError" class="feedback-form-error feedback-queue-error" role="status">{{ queueCountError }} <button type="button" @click="loadQueueCounts">重试</button></p>
-
-              <div class="feedback-command-bar feedback-manage-toolbar">
-                <form class="feedback-search" role="search" @submit.prevent="searchFeedback">
-                  <Search :size="18" aria-hidden="true" />
-                  <input v-model="q" type="search" name="managed-feedback-search" aria-label="搜索待处理反馈" placeholder="搜索工单编号或反馈内容…" />
-                  <button type="submit" title="搜索" aria-label="搜索"><ArrowRight :size="16" /></button>
-                </form>
-                <label class="feedback-filter">
-                  <span>负责板块</span>
-                  <select :value="filterCategory" @change="changeListOption('category', $event)">
-                    <option value="">全部板块</option>
-                    <option v-for="option in categoryOptions" :key="option.key" :value="option.key">{{ feedbackCategoryLabel(option) }}</option>
-                  </select>
-                </label>
-                <label class="feedback-filter">
-                  <span>排序</span>
-                  <select :value="sort" aria-label="反馈排序" @change="changeListOption('sort', $event)">
-                    <option value="oldest">最早提交</option>
-                    <option value="updated">最近更新</option>
-                    <option value="latest">最新提交</option>
-                  </select>
-                </label>
-              </div>
-              <div class="feedback-list-settings">
-                <span class="feedback-result-meta">当前筛选共 {{ totalCount }} 条 · 第 {{ page }} / {{ totalPages }} 页</span>
-                <details class="feedback-management-settings" @keydown.esc="closeListSettings" @focusout="dismissListSettingsOnBlur">
-                  <summary class="feedback-button">管理操作与列表设置 <ChevronDown :size="15" aria-hidden="true" /></summary>
-                  <div class="feedback-management-settings-body">
-                    <label class="feedback-filter">
-                      <span>每页显示</span>
-                      <select :value="pageSize" aria-label="每页显示数量" @change="changeListOption('pageSize', $event)">
-                        <option v-for="size in [20, 30, 50]" :key="size" :value="size">{{ size }} 条</option>
-                      </select>
-                    </label>
-                    <div class="feedback-read-tools">
-                      <span>标为已读包含当前筛选之外的授权工单。</span>
-                      <button class="feedback-button feedback-mark-read-button" type="button" :disabled="markingAllRead || feedbackUnreadState.loading || unreadCount === 0" :title="markAllReadHint" :aria-label="markAllReadHint" @click="markAllUnreadFeedback">
-                        <CheckCheck :size="15" aria-hidden="true" />
-                        <span>{{ markingAllRead ? '标记中…' : '全部已读' }}</span>
-                        <span v-if="unreadCount > 0" class="feedback-mark-read-count" aria-hidden="true">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
-                      </button>
-                    </div>
-                  </div>
-                </details>
               </div>
             </div>
+            <p v-if="queueCountError" class="feedback-form-error fw-queue-error" role="status">{{ queueCountError }} <button type="button" @click="loadQueueCounts">重试</button></p>
 
             <FeedbackTicketWorkspace
               :items="feedbacks"
@@ -110,88 +70,177 @@
               :status-label="statusLabel"
               :format-date="formatDate"
               :unread-feedback-ids="unreadFeedbackIds"
-              :active-queue="filterStatus"
+              :viewer-user-id="currentUserId()"
+              :show-parking="filterStatus === 'ALL'"
               workflow
-              show-reporter
-              empty-message="暂无符合条件的授权工单"
+              :empty-message="filterStatus === 'PENDING' && !hasListFilters ? '待处理的都清空了' : '暂无符合条件的授权工单'"
               @select="selectTicket"
               @close="closeDetail"
+              @escape="closePopover(true) || closeDetail()"
               @retry="loadFeedback"
               @page="changePage"
             >
-              <template #detail="{ item }">
-                <FeedbackTicketDetail
-                  :item="item"
-                  :loading="detailLoading"
-                  :error="detailError"
-                  :format-date="formatDate"
-                  :viewer-user-id="currentUserId()"
-                  viewer-actor-mode="ADMIN"
-                  reporter-label="提交人"
-                >
-                  <template #management>
-                    <section v-if="item.mergedIntoId || item.mergedSourceIds?.length" class="feedback-admin-settings feedback-merge-relations" aria-label="反馈合并关系">
-                      <div v-if="item.mergedIntoId"><strong>已合并至</strong><router-link :to="{ path: '/feedback/manage', query: { id: item.mergedIntoId } }">{{ item.mergedIntoId }}</router-link></div>
-                      <div v-if="item.mergedSourceIds?.length"><strong>已归并 {{ item.mergedCount }} 条反馈</strong><ul><li v-for="sourceId in item.mergedSourceIds" :key="sourceId"><router-link :to="{ path: '/feedback/manage', query: { id: sourceId } }">{{ sourceId }}</router-link></li></ul></div>
-                    </section>
-                    <div v-if="canManageSettings(item)" class="feedback-management-summary" aria-label="反馈管理状态">
-                      <span>工单处理：{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
+              <template #search>
+                <form class="feedback-search fw-search" role="search" @submit.prevent="searchFeedback">
+                  <Search :size="16" aria-hidden="true" />
+                  <input v-model="q" type="search" name="managed-feedback-search" aria-label="搜索工单" placeholder="搜索工单号或内容" />
+                  <button type="submit" title="搜索" aria-label="搜索"><ArrowRight :size="16" aria-hidden="true" /></button>
+                </form>
+              </template>
+              <template #empty>
+                <button v-if="filterStatus === 'PENDING'" class="feedback-button fw-btn" type="button" @click="setFilter(statusTabs[1])">
+                  {{ queueCounts.FOLLOWING ? `看看跟进中的 ${queueCounts.FOLLOWING} 条` : '看看跟进中' }}
+                </button>
+              </template>
+              <template #notice>
+                <div v-if="pageMessage && pageMessage.userId === currentUserId()" class="feedback-page-message fw-snack" role="status">
+                  <span>{{ pageMessage.text }}</span>
+                  <button v-if="pageMessage.undoId" type="button" :disabled="actionBusy || mergeBusy || markingAllRead" @click="undoLastAction"><Undo2 :size="15" aria-hidden="true" />撤销</button>
+                  <button class="fw-snack-x" type="button" aria-label="关闭操作提示" @click="pageMessage = null"><X :size="15" aria-hidden="true" /></button>
+                </div>
+              </template>
+
+              <template #detail-header="{ item }">
+                <header class="fw-d-head">
+                  <div class="fw-d-top">
+                    <button class="fw-icon-btn fw-back touch-target" type="button" aria-label="返回列表" @click="closeDetail"><ArrowLeft :size="18" aria-hidden="true" /></button>
+                    <div class="fw-d-heading">
+                      <h2 id="ticket-detail-title" tabindex="-1" :title="item.title || item.content">{{ ticketTitle(item) }}</h2>
+                      <span v-if="item.status" class="fw-status" :class="item.status !== 'OPEN' || item.mergedIntoId || item.parking ? 'is-closed' : item.needsReply ? 'is-reply' : 'is-waiting'">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
                     </div>
+                    <div class="fw-d-actions">
+                      <template v-if="!detailLoading && item.status">
+                        <button v-if="isOpen(item) && item.viewerCanManage" class="feedback-button fw-btn" type="button" :title="item.workflowStage !== 'PROCESSING' ? '先接单或发送回复后再结案' : undefined" :disabled="actionBusy || mergeBusy || markingAllRead || item.workflowStage !== 'PROCESSING'" @click="updateStatus(item.id, 'RESOLVED')"><CheckCircle2 :size="16" aria-hidden="true" />标记完成</button>
+                        <button v-else-if="!item.mergedIntoId && item.status !== 'OPEN' && item.viewerCanManage" class="feedback-button fw-btn" type="button" :disabled="actionBusy || mergeBusy || markingAllRead" @click="updateStatus(item.id, 'OPEN')"><RotateCcw :size="16" aria-hidden="true" />重新打开</button>
+                        <div class="fw-pop-anchor" data-workbench-popover="more">
+                          <button ref="workflowMenuButton" class="fw-icon-btn touch-target" type="button" aria-label="更多操作" :aria-expanded="popover === 'more'" @click="togglePopover('more')"><Ellipsis :size="18" aria-hidden="true" /></button>
+                          <div v-if="popover === 'more'" class="fw-pop fw-pop-right" role="group" aria-label="工单操作">
+                            <span class="fw-menu-label">流转与归属</span>
+                            <button v-if="isOpen(item) && item.viewerCanManage && item.workflowStage === 'UNASSIGNED'" type="button" :disabled="actionBusy" @click="runWorkflow('claim', item)">接单</button>
+                            <button v-if="isOpen(item) && item.viewerCanTakeOver" type="button" :disabled="actionBusy" @click="openWorkflow('takeover')">接手…</button>
+                            <button v-if="isOpen(item) && canManageSettings(item)" type="button" :disabled="actionBusy" @click="openWorkflow('assign')">转交运营…</button>
+                            <button v-if="isOpen(item) && item.viewerCanManage && !item.parking" type="button" :disabled="actionBusy" @click="openWorkflow('park')">搁置…</button>
+                            <button v-if="isOpen(item) && item.viewerCanManage && item.parking" type="button" :disabled="actionBusy" @click="updateParking(item.id, false)">取消搁置</button>
+                            <button type="button" @click="openWorkflowHistory(item.id)">处理记录</button>
+                            <template v-if="canMergeFeedback(item)">
+                              <hr /><span class="fw-menu-label">整理归并</span>
+                              <button type="button" :disabled="actionBusy" @click="openMergeDialog">合并到其他反馈…</button>
+                            </template>
+                            <template v-if="isOpen(item) && item.viewerCanManage">
+                              <hr /><button class="danger" type="button" :disabled="actionBusy || markingAllRead" @click="openWorkflow('close')">关闭反馈…</button>
+                            </template>
+                          </div>
+                        </div>
+                      </template>
+                      <span class="fw-d-nav">
+                        <button class="fw-icon-btn" type="button" aria-label="上一条" title="上一条（K）" :disabled="!previousTicket || loading || actionBusy" @click="selectTicket(previousTicket.id)"><ChevronUp :size="17" aria-hidden="true" /></button>
+                        <button class="fw-icon-btn" type="button" aria-label="下一条" title="下一条（J）" :disabled="!nextTicket || loading || actionBusy" @click="selectTicket(nextTicket.id)"><ChevronDown :size="17" aria-hidden="true" /></button>
+                      </span>
+                    </div>
+                  </div>
+                  <div v-if="item.status && !detailLoading" class="fw-meta">
+                    <div class="fw-meta-group">
+                      <span class="fw-meta-item fw-reporter">
+                        <User :size="13" aria-hidden="true" /><strong>{{ reporterName(item) }}</strong>
+                        <span v-if="reporterContact?.userId === currentUserId()" class="fw-reporter-email">{{ reporterContact.email }}</span>
+                      </span>
+                      <div v-if="isOpen(item) && canManageSettings(item)" class="fw-pop-anchor" data-workbench-popover="area">
+                        <button class="fw-fact-btn touch-target" type="button" aria-label="调整板块" :aria-expanded="popover === 'area'" :disabled="actionBusy" @click="togglePopover('area')">{{ categoryLabel(item.workArea) }}<ChevronDown :size="13" aria-hidden="true" /></button>
+                        <div v-if="popover === 'area'" class="fw-pop" role="group" aria-label="调整板块">
+                          <button v-for="area in categoryOptions" :key="area.key" type="button" :aria-pressed="item.workArea === area.key" @click="runWorkflow('area', item, area.key)">
+                            <Check v-if="item.workArea === area.key" :size="14" aria-hidden="true" /><span v-else class="fw-check-gap" />{{ feedbackCategoryLabel(area) }}
+                          </button>
+                        </div>
+                      </div>
+                      <span v-else class="fw-tag">{{ categoryLabel(item.workArea) }}</span>
+                      <span v-if="!item.operatorAssigneeUserId || item.operatorAssigneeUserId !== currentUserId()" class="fw-meta-item"><span class="fw-meta-k">负责</span>{{ item.operatorAssigneeUserId ? item.operatorAssigneeName || item.operatorAssigneeUserId : '未接单' }}</span>
+                      <span v-if="item.createdAt" class="fw-meta-item"><span class="fw-meta-k">提交</span><time :datetime="item.createdAt">{{ formatDate(item.createdAt) }}</time></span>
+                    </div>
+                    <div class="fw-meta-group fw-meta-tech">
+                      <span v-if="diagnosticsLine(item)" class="detail-build fw-build" :title="[diagnosticsLine(item), item.diagnostics?.buildTime].filter(Boolean).join(' · ')">{{ diagnosticsLine(item) }}</span>
+                      <button class="fw-id-chip" type="button" :title="'复制工单号 ' + item.id" :aria-label="'复制工单号 ' + item.id" @click="copyTicketId(item.id)"><code>{{ shortTicketId(item.id) }}</code><Copy :size="12" aria-hidden="true" /></button>
+                    </div>
+                  </div>
+                </header>
+
+                <div v-if="item.mergedIntoId || item.mergedSourceIds?.length" class="fw-strip fw-merge-relations" aria-label="反馈合并关系">
+                  <GitMerge :size="14" aria-hidden="true" />
+                  <template v-if="item.mergedIntoId">
+                    <span>已合并至</span><button type="button" :title="item.mergedIntoId" @click="selectTicket(item.mergedIntoId)">{{ shortTicketId(item.mergedIntoId) }}</button>
                   </template>
-                </FeedbackTicketDetail>
+                  <template v-else>
+                    <span>已归并 {{ item.mergedCount }} 条：</span><button v-for="sourceId in item.mergedSourceIds" :key="sourceId" type="button" :title="sourceId" @click="selectTicket(sourceId)">{{ shortTicketId(sourceId) }}</button>
+                  </template>
+                </div>
+
+                <div v-if="item.parking" class="fw-strip fw-parking">
+                  <strong>已搁置</strong>
+                  <span v-if="item.parking.reason">· {{ parkingReasons[item.parking.reason] }}</span>
+                  <span>· <time :datetime="item.parking.at">{{ formatDate(item.parking.at) }}</time></span>
+                  <span>· {{ item.parking.byName || item.parking.by }}</span>
+                  <button v-if="item.viewerCanManage" class="feedback-button fw-btn" type="button" :disabled="actionBusy" @click="updateParking(item.id, false)">取消搁置</button>
+                </div>
+
+                <form v-if="workflowMode" class="fw-strip fw-inline-flow" :aria-label="workflowModeLabel(workflowMode)" @submit.prevent="submitWorkflow(item)">
+                  <strong>{{ workflowModeLabel(workflowMode) }}</strong>
+                  <template v-if="workflowMode === 'park' || workflowMode === 'close'">
+                    <div v-if="workflowMode === 'park'" class="fw-reason-chips" role="group" aria-label="搁置原因（选填）">
+                      <button v-for="(label, code) in parkingReasons" :key="code" class="feedback-button" type="button" :disabled="actionBusy" :aria-pressed="workflowTarget === code" @click="workflowTarget = workflowTarget === code ? '' : code">{{ label }}</button>
+                    </div>
+                    <div v-else class="fw-reason-chips" role="group" aria-label="常见关闭原因">
+                      <button v-for="(note, label) in closeReasons" :key="label" class="feedback-button" type="button" :disabled="actionBusy" :aria-pressed="workflowTarget === label" @click="fillCloseReason(label, note)">{{ label }}</button>
+                    </div>
+                    <p v-if="workflowMode === 'close' && workflowTarget === '重复反馈'" class="fw-flow-hint">
+                      可以合并时，建议通过「更多操作 → 合并到其他反馈」统一跟进。
+                    </p>
+                    <label class="fw-flow-text">
+                      {{ workflowMode === 'park' ? '同时回复玩家（选填）' : '关闭原因（玩家可见）' }}
+                      <textarea ref="workflowForm" v-model="workflowNote" class="fw-inline-note" rows="2" :maxlength="workflowMode === 'park' ? 1000 : undefined" :required="workflowMode === 'close'" :disabled="actionBusy" />
+                    </label>
+                  </template>
+                  <template v-else>
+                    <select v-if="workflowMode === 'assign'" v-model="workflowTarget" class="fw-select" aria-label="新负责人" required :disabled="workflowBusy || assigneesLoading || !!assigneesError || !workflowAssignees.length">
+                      <option value="">选择运营负责人</option><option v-for="assignee in workflowAssignees" :key="assignee.id" :value="assignee.id">{{ assignee.userName }}（{{ assignee.id }}）</option>
+                    </select>
+                    <span v-else class="fw-flow-owner">新负责人：我</span>
+                    <input ref="workflowForm" v-model.trim="workflowNote" class="fw-inline-note" type="text" maxlength="1000" required :disabled="workflowBusy" placeholder="交接说明（必填）" aria-label="交接说明" />
+                  </template>
+                  <button class="feedback-button fw-btn" type="button" :disabled="actionBusy" @click="cancelWorkflow">取消</button>
+                  <button class="feedback-button fw-btn" type="submit" :disabled="actionBusy || (workflowMode === 'assign' && (assigneesLoading || !workflowTarget)) || (workflowMode === 'close' && !workflowNote.trim())">{{ actionBusy ? '处理中…' : workflowSubmitLabel[workflowMode] }}</button>
+                  <template v-if="workflowMode === 'assign'">
+                    <p v-if="assigneesLoading" class="fw-flow-hint" role="status">正在加载可转交的运营负责人…</p>
+                    <p v-else-if="assigneesError" class="fw-flow-hint feedback-workflow-error" role="alert">{{ assigneesError }} <button type="button" @click="loadWorkflowAssignees(item.id)">重试</button></p>
+                    <p v-else-if="!workflowAssignees.length" class="fw-flow-hint">当前板块没有其他可转交的运营负责人。</p>
+                  </template>
+                </form>
+              </template>
+
+              <template #detail="{ item }">
+                <FeedbackTicketDetail v-if="!detailLoading" :item="item" :error="item.status ? '' : detailError" :format-date="formatDate" :viewer-user-id="currentUserId()" viewer-actor-mode="ADMIN" reporter-label="提交人" workflow />
+                <div v-else class="fw-detail-skel" role="status">
+                  <span class="sr-only skeleton-status">正在加载详情…</span><i v-for="i in 3" :key="i" class="skeleton-fill" aria-hidden="true" />
+                </div>
+                <button v-if="!detailLoading && !item.status && detailError" class="feedback-button fw-btn" type="button" @click="loadFeedbackDetail(item.id)">重新加载详情</button>
               </template>
               <template #detail-actions="{ item }">
-                <div v-if="!detailLoading && !item.mergedIntoId" class="detail-action-area">
-                  <div class="feedback-ticket-actions">
-                    <p v-if="workflowMessage" class="feedback-workflow-message" role="status">{{ workflowMessage }}</p>
-                    <p v-if="detailError" class="feedback-workflow-error" aria-hidden="true">{{ detailError }}</p>
-                    <div v-if="!workflowMode && replyTarget !== item.id" ref="workflowToolbar" class="feedback-detail-actions feedback-action-toolbar" role="group" aria-label="工单操作">
-                      <button v-if="item.status !== 'OPEN' && item.viewerCanManage" class="feedback-primary-action" type="button" :disabled="actionBusy" @click="updateStatus(item.id, 'OPEN')">重新打开</button>
-                      <button v-if="item.status === 'OPEN' && item.workflowStage === 'UNASSIGNED' && item.viewerCanManage" class="feedback-primary-action" type="button" :disabled="actionBusy" @click="runWorkflow('claim', item)">接单</button>
-                      <button v-if="item.status === 'OPEN' && item.viewerCanTakeOver" class="feedback-primary-action" type="button" :disabled="actionBusy" @click="openWorkflow('takeover')">接手</button>
-                      <button v-if="item.status === 'OPEN' && item.viewerCanManage" :class="item.workflowStage === 'UNASSIGNED' ? 'feedback-button' : 'feedback-primary-action'" type="button" :disabled="actionBusy" @click="showReplyForm(item.id)"><MessageSquarePlus :size="16" aria-hidden="true" />回复</button>
-                      <button v-if="item.status === 'OPEN' && item.viewerCanManage && item.workflowStage === 'PROCESSING'" class="feedback-button" type="button" :disabled="actionBusy" @click="updateStatus(item.id, 'RESOLVED')"><CheckCircle2 :size="16" aria-hidden="true" />标记完成</button>
-                      <button v-if="item.status === 'OPEN' && item.viewerCanManage && item.workflowStage === 'PROCESSING'" ref="workflowMenuButton" class="feedback-button" type="button" :disabled="actionBusy" :aria-expanded="workflowMenuOpen" :aria-controls="workflowMenuOpen ? 'feedback-workflow-options' : undefined" @click="toggleWorkflowMenu">工单流转<ChevronDown :size="16" aria-hidden="true" /></button>
-                      <button v-if="item.status !== 'OPEN' || !item.viewerCanManage || item.workflowStage !== 'PROCESSING'" ref="historyButton" class="feedback-button" type="button" @click="openWorkflowHistory(item.id)">处理记录</button>
-                      <button v-if="canMergeFeedback(item)" ref="managementMenuButton" class="feedback-button" type="button" :disabled="actionBusy" :aria-expanded="managementMenuOpen" :aria-controls="managementMenuOpen ? 'feedback-management-options' : undefined" @click="toggleManagementMenu">管理操作<ChevronDown :size="16" aria-hidden="true" /></button>
-                      <button v-if="item.status === 'OPEN' && item.viewerCanManage" class="feedback-button danger" type="button" :disabled="actionBusy" @click="updateStatus(item.id, 'DISMISSED')"><CircleX :size="16" aria-hidden="true" />驳回</button>
-                    </div>
-                    <div v-if="workflowMenuOpen && !workflowMode" id="feedback-workflow-options" class="feedback-workflow-options" role="group" aria-label="流转操作">
-                      <template v-if="item.viewerCanManage && item.workflowStage === 'PROCESSING'">
-                        <button class="feedback-button" type="button" @click="openWorkflow('assign')">转交运营</button>
-                        <button class="feedback-button" type="button" @click="openWorkflow('area')">调整板块</button>
-                      </template>
-                      <button class="feedback-button" type="button" @click="openWorkflowHistory(item.id)">处理记录</button>
-                    </div>
-                    <div v-if="managementMenuOpen && !workflowMode && canMergeFeedback(item)" id="feedback-management-options" class="feedback-workflow-options" role="group" aria-label="管理操作选项">
-                      <button class="feedback-button" type="button" @click="openMergeDialog">合并反馈</button>
-                    </div>
-                    <form v-if="workflowMode" ref="workflowForm" class="feedback-workflow-form" tabindex="-1" :aria-label="workflowModeLabel(workflowMode)" @submit.prevent="runWorkflow(workflowMode, item)">
-                      <strong>{{ workflowModeLabel(workflowMode) }}</strong>
-                      <label v-if="workflowMode === 'assign'">新运营负责人<select v-model="workflowTarget" required :disabled="assigneesLoading || !!assigneesError || !workflowAssignees.length"><option value="">选择运营负责人</option><option v-for="assignee in workflowAssignees" :key="assignee.id" :value="assignee.id">{{ assignee.userName }}（{{ assignee.id }}）</option></select></label>
-                      <p v-if="workflowMode === 'assign' && assigneesLoading" class="feedback-workflow-hint" role="status">正在加载可转交的运营负责人…</p>
-                      <p v-else-if="workflowMode === 'assign' && assigneesError" class="feedback-workflow-error" role="alert">{{ assigneesError }} <button type="button" @click="loadWorkflowAssignees(item.id)">重试</button></p>
-                      <p v-else-if="workflowMode === 'assign' && !workflowAssignees.length" class="feedback-workflow-hint">当前板块没有其他可转交的运营负责人。</p>
-                      <label v-if="workflowMode === 'area'">新的反馈板块<select v-model="workflowArea" required><option value="">选择板块</option><option v-for="area in categoryOptions" :key="area.key" :value="area.key">{{ feedbackCategoryLabel(area) }}</option></select></label>
-                      <label>处理说明<textarea v-model.trim="workflowNote" rows="3" required maxlength="1000" /></label>
-                      <div class="feedback-form-actions"><button class="feedback-button" type="button" @click="cancelWorkflow">取消</button><button class="feedback-primary-action" type="submit" :disabled="workflowBusy || (workflowMode === 'assign' && (assigneesLoading || !workflowTarget))">{{ workflowBusy ? '处理中…' : '确认' }}</button></div>
-                    </form>
-                  </div>
-                  <div v-if="replyTarget === item.id" class="feedback-reply-form">
-                    <div class="feedback-reply-tools">
-                      <button class="feedback-button" type="button" :disabled="replying" @click="insertCurrentVersion">插入当前版本</button>
-                      <code>{{ productVersionLabel }}</code>
-                    </div>
-                    <textarea ref="replyInput" v-model="replyContent" class="feedback-form-control" rows="3" maxlength="1000" aria-label="处理回复" placeholder="输入处理回复" @paste="handleReplyMediaPaste"></textarea>
-                    <FeedbackAttachmentPicker :media="replyMedia" :busy="replying" />
-                    <div class="feedback-form-actions">
-                      <button class="feedback-button" type="button" :disabled="replying" @click="discardReply">取消</button>
-                      <button class="feedback-primary-action" type="button" :disabled="replying || replyMedia.uploading || replyMedia.optimizing" @click="submitReply(item.id)">
-                        <Send :size="16" />{{ replying ? '发送中…' : '发送回复' }}
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <p v-if="item.status && detailError" class="fw-action-error feedback-workflow-error" role="alert">{{ detailError }}</p>
+                <FeedbackWorkbenchComposer
+                  v-if="!detailLoading && isOpen(item) && item.viewerCanManage"
+                  :key="item.id"
+                  v-model="replyContent"
+                  :reporter="reporterName(item)"
+                  :media="replyMedia"
+                  :busy="actionBusy || mergeBusy || markingAllRead"
+                  :sending="replying"
+                  :quick-open="popover === 'quick'"
+                  @toggle-quick="togglePopover('quick')"
+                  @close-quick="closePopover()"
+                  @submit="submitReply(item.id, $event)"
+                />
+                <footer v-else-if="!detailLoading && !item.mergedIntoId && (item.status === 'RESOLVED' || item.status === 'DISMISSED')" class="fw-closed-bar">
+                  <CheckCircle2 v-if="item.status === 'RESOLVED'" :size="16" aria-hidden="true" /><CircleX v-else :size="16" aria-hidden="true" />
+                  <strong>{{ statusLabel(item.status, item.hasAdminReply, item) }}</strong><span v-if="item.updatedAt">· <time :datetime="item.updatedAt">{{ formatDate(item.updatedAt) }}</time></span><span v-if="item.handler?.userName && item.handledAt === item.updatedAt">· {{ item.handler.userName }} {{ item.status === 'RESOLVED' ? '结案' : '关闭' }}</span>
+                </footer>
               </template>
             </FeedbackTicketWorkspace>
           </template>
@@ -229,13 +278,16 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { subscribeFeedbackNotificationRefresh } from '../../store/notificationRealtime.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteUpdate } from 'vue-router'
-import { useModalFocus } from '@/composables/useModalFocus.js'
+import { modalFocusState, useModalFocus } from '@/composables/useModalFocus.js'
 import { useUnsavedChanges } from '@/utils/useUnsavedChanges.js'
 import { dialog } from '@/utils/dialog.js'
-import { ArrowRight, CheckCheck, CheckCircle2, ChevronDown, CircleX, Info, MessageSquarePlus, Search, Send, ShieldAlert, X } from '@lucide/vue'
+import {
+  ArrowLeft, ArrowRight, Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, CircleX, Copy, Ellipsis,
+  GitMerge, RotateCcw, Search, ShieldAlert, SlidersHorizontal, Undo2, User, X
+} from '@lucide/vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminFeedbackMergeDialog from '@/components/feedback/AdminFeedbackMergeDialog.vue'
-import FeedbackAttachmentPicker from '@/components/feedback/FeedbackAttachmentPicker.vue'
+import FeedbackWorkbenchComposer from '@/components/feedback/FeedbackWorkbenchComposer.vue'
 import FeedbackTicketDetail from '@/components/feedback/FeedbackTicketDetail.vue'
 import FeedbackTicketWorkspace from '@/components/feedback/FeedbackTicketWorkspace.vue'
 import { feedbackCategoryLabel } from '@/utils/feedbackCategories.js'
@@ -251,21 +303,33 @@ import {
   getFeedbackQueueCounts,
   listWorkflowFeedback,
   mergeFeedback,
+  parkFeedback,
+  unparkFeedback,
   updateManagedFeedbackStatus
 } from '@/api/feedback.js'
 import { auth } from '@/store/auth.js'
 import * as feedbackUnreadStore from '@/store/feedbackUnread.js'
 import { useFeedbackMedia } from '@/utils/feedbackMedia.js'
-import { productVersionLabel } from '@/config/buildInfo.js'
+import { formatBuildInfo } from '@/config/buildInfo.js'
 import '@/styles/page-header.css'
 
 const { feedbackUnreadState, subscribeFeedbackUnread } = feedbackUnreadStore
 const statusTabs = [
-  { key: 'UNASSIGNED', label: '待接单' },
-  { key: 'CLAIMED', label: '已接单' },
+  { key: 'PENDING', label: '待处理' },
+  { key: 'FOLLOWING', label: '跟进中' },
+  { key: 'PARKED', label: '搁置' },
   { key: 'CLOSED', label: '已结束' },
   { key: 'ALL', label: '全部' }
 ]
+const defaultParkingReply = '已记下，暂时还没法处理，有进展会在这里告诉你。'
+const parkingReasons = { BACKLOG: '需求池', NO_SOLUTION: '暂无方案', UPSTREAM: '等上游' }
+const closeReasons = {
+  重复反馈: '这个问题和另一条反馈是同一件事，我们会在那边统一跟进，这条先关闭啦。',
+  设计如此: '这里目前是有意这样设计的：',
+  暂时无法复现: '我们这边暂时没能复现这个问题。如果再遇到，欢迎重新提交一条反馈并附上截图或操作步骤。',
+  不在处理范围: '这个不在 YuanHub 能处理的范围内，'
+}
+const workflowSubmitLabel = { takeover: '确认接手', assign: '确认转交', park: '确认搁置', close: '确认关闭' }
 const route = useRoute()
 const router = useRouter()
 const feedbacks = ref([])
@@ -285,43 +349,37 @@ const page = ref(1)
 const pageSize = ref(20)
 const totalCount = ref(0)
 const q = ref('')
-const sort = ref('latest')
+const searchKeyword = ref('')
+const sort = ref('oldest')
 const queueCounts = ref({})
 const queueCountError = ref('')
-const pageMessage = ref('')
-const filterStatus = ref('UNASSIGNED')
+const pageMessage = ref(null)
+const filterStatus = ref('PENDING')
 const filterCategory = ref('')
-const onlyNeedsReply = ref(false)
 const onlyMine = ref(false)
 const selectedId = ref('')
+const selectedListIndex = ref(-1)
 const selectedDetail = ref(null)
+const reporterContact = ref(null)
 const detailLoading = ref(false)
 const detailError = ref('')
-const replyTarget = ref('')
 const replyContent = ref('')
-const replyInput = ref(null)
 const replying = ref(false)
 const updatingStatus = ref(false)
 const markingAllRead = ref(false)
 const mergeOpen = ref(false)
 const mergeBusy = ref(false)
 const mergeError = ref('')
-const managementMenuOpen = ref(false)
-const managementMenuButton = ref(null)
+const popover = ref('')
 const workflowMode = ref('')
 const workflowTarget = ref('')
-const workflowArea = ref('')
 const workflowNote = ref('')
 const workflowBusy = ref(false)
-const workflowMenuOpen = ref(false)
 const workflowMenuButton = ref(null)
-const workflowToolbar = ref(null)
 const workflowForm = ref(null)
-const workflowMessage = ref('')
 const workflowHistoryOpen = ref(false)
 const workflowHistoryCloseButton = ref(null)
 const historyPanel = ref(null)
-const historyButton = ref(null)
 const workflowEvents = ref([])
 const workflowEventsLoading = ref(false)
 const workflowEventsError = ref('')
@@ -329,10 +387,11 @@ const workflowAssignees = ref([])
 const assigneesLoading = ref(false)
 const assigneesError = ref('')
 const replyMedia = useFeedbackMedia()
-const draftDirty = computed(() => Boolean(
-  (replyTarget.value && (replyContent.value.trim() || replyMedia.items.length)) ||
-  (workflowMode.value && workflowNote.value.trim())
-))
+const replyDirty = computed(() => Boolean(replyContent.value.trim() || replyMedia.items.length))
+const flowDirty = computed(() => Boolean(workflowMode.value && (
+  workflowTarget.value || workflowNote.value.trim() !== (workflowMode.value === 'park' ? defaultParkingReply : '')
+)))
+const draftDirty = computed(() => replyDirty.value || flowDirty.value)
 onBeforeRouteUpdate(() => !(workflowBusy.value || updatingStatus.value || replying.value || mergeBusy.value || markingAllRead.value))
 const confirmDraftDiscard = useUnsavedChanges(draftDirty, '回复或流转草稿')
 useModalFocus(() => workflowHistoryOpen.value, historyPanel, {
@@ -347,12 +406,9 @@ let detailRequestId = 0
 let workflowEventsRequestId = 0
 let assigneesRequestId = 0
 let queueCountRequestId = 0
-let feedbackRefreshTimer = null
 let stopFeedbackUnread = null
 
 const hasManagePermission = computed(() => access.value.superAdmin || access.value.operatorAreas.length > 0)
-const primaryQueues = statusTabs.slice(0, 2)
-const secondaryQueues = statusTabs.slice(2)
 const categoryOptions = computed(() => {
   const all = access.value.availableWorkAreas
   return access.value.superAdmin ? all : all.filter(option => access.value.operatorAreas.includes(option.key))
@@ -360,6 +416,10 @@ const categoryOptions = computed(() => {
 const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / pageSize.value)))
 const unreadFeedbackIds = computed(() => feedbackUnreadState.ids)
 const unreadCount = computed(() => unreadFeedbackIds.value.length)
+const hasListFilters = computed(() => onlyMine.value || filterCategory.value || searchKeyword.value)
+const currentIndex = computed(() => feedbacks.value.findIndex(item => item.id === selectedId.value))
+const previousTicket = computed(() => feedbacks.value[(currentIndex.value >= 0 ? currentIndex.value : selectedListIndex.value) - 1])
+const nextTicket = computed(() => feedbacks.value[currentIndex.value >= 0 ? currentIndex.value + 1 : Math.max(0, selectedListIndex.value)])
 const markAllReadHint = computed(() => unreadCount.value > 0
   ? `将全部 ${unreadCount.value} 条未读反馈标记为已读`
   : '当前没有未读反馈')
@@ -371,8 +431,36 @@ function categoryLabel(category) {
 
 function statusLabel(status, hasAdminReply, item) {
   if (item?.mergedIntoId) return '已合并'
-  if (status === 'OPEN') return { UNASSIGNED: '待接单', PROCESSING: '已接单' }[item?.workflowStage] || '待接单'
-  return { RESOLVED: '已完成', DISMISSED: '已驳回' }[status] || status || '未知状态'
+  if (item?.parking) return '已搁置'
+  if (status === 'OPEN') return item?.needsReply ? (item.operatorAssigneeUserId ? '待回复' : '新反馈') : '跟进中'
+  return { RESOLVED: '已完成', DISMISSED: '已关闭' }[status] || status || '未知状态'
+}
+
+function isOpen(item) {
+  return item?.status === 'OPEN' && !item.mergedIntoId
+}
+
+function reporterName(item) {
+  return item.reporterName || item.reporter?.userName || '未知用户'
+}
+
+function ticketTitle(item) {
+  return item.title || item.content?.slice(0, 100) || '工单 #' + item.id
+}
+
+function shortTicketId(id) {
+  return '#' + id.replace(/^rpt_/, '').slice(0, 8)
+}
+
+function diagnosticsLine(item) {
+  const info = item.diagnostics
+  const client = item.clientInfo ?? item.client_info
+  const agent = client?.consent ? client.userAgent ?? client.user_agent ?? '' : ''
+  const browser = agent.match(/(?:Edg(?:A|iOS)?|Chrome|CriOS|Firefox|FxiOS)\/[\d.]+/)?.[0]
+    ?.replace(/^Edg(?!e)\w*/, 'Edge').replace(/^CriOS/, 'Chrome').replace(/^FxiOS/, 'Firefox').replace('/', ' ')
+    || (/Safari\//.test(agent) ? 'Safari' : '')
+  const platform = /Android/.test(agent) ? 'Android' : agent.match(/iPhone|iPad|Windows|Mac OS X|Linux/)?.[0]
+  return [info?.productVersion ? formatBuildInfo(info) : '', browser, platform].filter(Boolean).join(' · ')
 }
 
 function canManageSettings(item) {
@@ -399,11 +487,10 @@ async function loadQueueCounts() {
   const userId = currentUserId()
   queueCountError.value = ''
   try {
-    const counts = await getFeedbackQueueCounts(statusTabs.map(tab => tab.key), {
+    const counts = await getFeedbackQueueCounts(statusTabs.filter(tab => tab.key !== 'PARKED').map(tab => tab.key), {
       mine: onlyMine.value,
-      needsReply: onlyNeedsReply.value,
       workArea: filterCategory.value || undefined,
-      q: q.value.trim() || undefined
+      q: searchKeyword.value || undefined
     })
     if (isMounted && requestId === queueCountRequestId && userId === currentUserId()) queueCounts.value = counts
   } catch (e) {
@@ -437,6 +524,7 @@ async function loadAccess() {
 async function loadFeedback({ background = false } = {}) {
   if (!isMounted || !hasManagePermission.value || (background && loading.value)) return
   const requestId = ++loadRequestId
+  const userId = currentUserId()
   if (!background) {
     loading.value = true
     error.value = ''
@@ -449,31 +537,25 @@ async function loadFeedback({ background = false } = {}) {
       pageSize: pageSize.value,
       queue: filterStatus.value,
       mine: onlyMine.value,
-      needsReply: onlyNeedsReply.value,
       workArea: filterCategory.value || undefined,
-      q: q.value.trim() || undefined,
+      q: searchKeyword.value || undefined,
       sortBy: sort.value === 'updated' ? 'updatedAt' : 'createdAt',
       sortOrder: sort.value === 'oldest' ? 'asc' : 'desc'
     })
-    if (requestId !== loadRequestId) return
+    if (!isMounted || requestId !== loadRequestId || userId !== currentUserId()) return
     totalCount.value = Number(data.total ?? data.items?.length ?? 0)
     if (page.value > totalPages.value) {
       page.value = totalPages.value
-      await loadFeedback({ background })
-      return
+      return await loadFeedback({ background })
     }
     feedbacks.value = data.items || []
+    if (currentIndex.value >= 0) selectedListIndex.value = currentIndex.value
+    return true
   } catch (e) {
-    if (requestId === loadRequestId && !await handleForbidden(e) && !background) error.value = e.message || '反馈加载失败'
+    if (requestId === loadRequestId && userId === currentUserId() && !await handleForbidden(e) && !background) error.value = e.message || '反馈加载失败'
   } finally {
     if (requestId === loadRequestId && !background) loading.value = false
   }
-}
-
-async function reloadFromFirstPage() {
-  if (!await closeDetail()) return
-  page.value = 1
-  await loadFeedback()
 }
 
 async function changeListOption(key, event) {
@@ -487,10 +569,10 @@ async function changeListOption(key, event) {
   await loadFeedback()
 }
 
-async function toggleClaimedFilter(key) {
+async function toggleMine(event) {
+  if (event?.target.type === 'checkbox') event.target.checked = onlyMine.value
   if (!await closeDetail()) return
-  const filter = key === 'mine' ? onlyMine : onlyNeedsReply
-  filter.value = !filter.value
+  onlyMine.value = !onlyMine.value
   page.value = 1
   await loadFeedback()
 }
@@ -503,27 +585,62 @@ async function setFilter(status) {
   await loadFeedback()
 }
 
-function closeListSettings(event) {
-  const settings = event.currentTarget
-  if (!settings.open) return
-  event.preventDefault()
-  event.stopPropagation()
-  settings.open = false
-  settings.querySelector('summary')?.focus()
+function togglePopover(name) {
+  popover.value = popover.value === name ? '' : name
 }
 
-function dismissListSettingsOnBlur(event) {
-  const settings = event.currentTarget
-  const next = event.relatedTarget
-  if (settings.open && next && !settings.contains(next) && !next.closest?.('[role="dialog"]')) settings.open = false
+function closePopover(restoreFocus = false) {
+  const name = popover.value
+  if (!name) return false
+  if (restoreFocus) document.querySelector(`[data-workbench-popover="${name}"] [aria-expanded], [data-workbench-popover="${name}"][aria-expanded]`)?.focus()
+  popover.value = ''
+  return true
 }
 
-function searchFeedback() {
-  reloadFromFirstPage()
+function dismissPopover(event) {
+  if (popover.value && event.target.closest?.('[data-workbench-popover]')?.dataset.workbenchPopover !== popover.value) closePopover()
+}
+
+function handleWorkbenchKeys(event) {
+  if (event.defaultPrevented || modalFocusState.active || dialog._state?.visible || mergeOpen.value) return
+  if (event.key === 'Escape' && closePopover(true)) {
+    event.preventDefault()
+    return
+  }
+  if (popover.value || event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey ||
+    event.target.closest?.('input, textarea, select, [contenteditable]') || loading.value || actionBusy.value) return
+  const key = event.key.toLowerCase()
+  const ticket = key === 'j' ? nextTicket.value : key === 'k' ? previousTicket.value : null
+  if (ticket && selectedId.value) {
+    event.preventDefault()
+    void selectTicket(ticket.id)
+  }
+}
+
+function showNotice(text, undo = {}) {
+  pageMessage.value = { text, userId: currentUserId(), ...undo }
+}
+
+async function copyTicketId(id) {
+  const userId = currentUserId()
+  try {
+    await navigator.clipboard.writeText(id)
+    if (isMounted && selectedId.value === id && currentUserId() === userId) showNotice('工单号已复制')
+  } catch {
+    if (isMounted && selectedId.value === id && currentUserId() === userId) showNotice(`无法复制，工单号：${id}`)
+  }
+}
+
+async function searchFeedback() {
+  const next = q.value.trim()
+  if (!await closeDetail()) return
+  searchKeyword.value = next
+  page.value = 1
+  await loadFeedback()
 }
 
 async function markAllUnreadFeedback() {
-  if (markingAllRead.value || feedbackUnreadState.loading || unreadCount.value === 0) return
+  if (markingAllRead.value || actionBusy.value || mergeBusy.value || feedbackUnreadState.loading || unreadCount.value === 0) return
   const markAllRead = feedbackUnreadStore.markAllManagedFeedbackRead
   if (typeof markAllRead !== 'function') return
   const userId = currentUserId()
@@ -536,10 +653,14 @@ async function markAllUnreadFeedback() {
       confirmText: '全部标为已读', cancelText: '取消'
     })
     if (!confirmed || !isMounted || userId !== currentUserId()) return
+    pageMessage.value = null
     await markAllRead()
-    if (isMounted && userId === currentUserId()) pageMessage.value = '全部未读反馈已标为已读，工单处理状态未改变。'
+    if (isMounted && userId === currentUserId()) {
+      showNotice('全部未读反馈已标为已读，工单处理状态未改变。')
+      void loadFeedback({ background: true })
+    }
   } catch (e) {
-    if (isMounted && userId === currentUserId()) pageMessage.value = e.message || '标为已读失败，请重试。'
+    if (isMounted && userId === currentUserId()) showNotice(e.message || '标为已读失败，请重试。')
   } finally {
     markingAllRead.value = false
   }
@@ -552,9 +673,9 @@ async function changePage(nextPage) {
   await loadFeedback()
 }
 
-async function selectTicket(id) {
+function selectTicket(id) {
   const nextId = String(id)
-  if (nextId !== selectedId.value) await changeSelectedTicket(nextId)
+  if (nextId !== selectedId.value) return changeSelectedTicket(nextId)
 }
 
 function replaceTicketQuery(id) {
@@ -568,13 +689,9 @@ function replaceTicketQuery(id) {
 function openTicket(id) {
   if (!id || !hasManagePermission.value) return
   selectedId.value = id
+  selectedListIndex.value = currentIndex.value
   selectedDetail.value = { id }
   void loadFeedbackDetail(id)
-}
-
-function handleReplyMediaPaste(event) {
-  if (replying.value) return
-  replyMedia.handlePaste(event)
 }
 
 function isCurrentDetail(requestId, id, userId) {
@@ -584,14 +701,17 @@ function isCurrentDetail(requestId, id, userId) {
 async function loadFeedbackDetail(id, { background = false } = {}) {
   const requestId = ++detailRequestId
   const userId = currentUserId()
-  if (!background) resetWorkflowHistory()
-  if (!background) detailLoading.value = true
-  detailError.value = ''
+  if (!background) {
+    resetWorkflowHistory()
+    detailLoading.value = true
+    detailError.value = ''
+  }
   try {
-    const detail = await getManagedFeedback(id)
+    const { reporterEmail, ...detail } = await getManagedFeedback(id)
     if (!isCurrentDetail(requestId, id, userId)) return
-    if (background) Object.assign(selectedDetail.value, detail)
-    else replaceTicket(detail)
+    reporterContact.value = reporterEmail ? { email: reporterEmail, userId } : null
+    replaceTicket(detail)
+    if (background) void loadFeedback({ background: true })
     await nextTick()
     if (!isCurrentDetail(requestId, id, userId)) return
     selectedId.value = id
@@ -605,21 +725,34 @@ async function loadFeedbackDetail(id, { background = false } = {}) {
 }
 
 function replaceTicket(detail) {
+  const previous = selectedDetail.value
+  if (previous?.id === detail.id) {
+    if (!detail.firstUnreadMessageId && detail.status === 'OPEN') detail.firstUnreadMessageId = previous.firstUnreadMessageId
+    if (detail.mergedCount && !detail.mergedSourceIds?.length) detail.mergedSourceIds = previous.mergedSourceIds
+    if (isOpen(detail) && detail.parking === undefined) detail.parking = previous.parking
+  }
   selectedDetail.value = detail
   const index = feedbacks.value.findIndex(item => item.id === detail.id)
-  if (index >= 0) feedbacks.value.splice(index, 1, detail)
+  if (index >= 0) {
+    feedbacks.value.splice(index, 1, detail)
+    selectedListIndex.value = index
+  }
 }
 
 function closeDetail() {
   return changeSelectedTicket('')
 }
 
-async function changeSelectedTicket(nextId) {
-  if (!nextId && !selectedId.value && !route.query.id) return true
+async function changeSelectedTicket(nextId, { afterStatus = false } = {}) {
   if (workflowBusy.value || mergeBusy.value || markingAllRead.value) return false
+  if (!nextId && !selectedId.value && !route.query.id) {
+    if (!afterStatus) pageMessage.value = null
+    return true
+  }
   const requestId = detailRequestId
   const userId = currentUserId()
-  if (draftDirty.value && (!await confirmDraftDiscard() || !isMounted || requestId !== detailRequestId || userId !== currentUserId())) return false
+  if (!afterStatus && draftDirty.value && (!await confirmDraftDiscard() || !isMounted || requestId !== detailRequestId || userId !== currentUserId())) return false
+  if (!afterStatus) pageMessage.value = null
   resetDetail()
   openTicket(nextId)
   if (nextId || route.query.id) await replaceTicketQuery(nextId)
@@ -628,82 +761,87 @@ async function changeSelectedTicket(nextId) {
 
 function resetDetail() {
   detailRequestId += 1
-  assigneesRequestId += 1
   detailLoading.value = false
   replying.value = false
   updatingStatus.value = false
   selectedId.value = ''
+  selectedListIndex.value = -1
   selectedDetail.value = null
+  reporterContact.value = null
   detailError.value = ''
   cancelReply()
   mergeOpen.value = false
   mergeBusy.value = false
-  workflowMode.value = ''
-  workflowMenuOpen.value = false
-  managementMenuOpen.value = false
-  workflowMessage.value = ''
+  clearWorkflow()
+  popover.value = ''
   resetWorkflowHistory()
-  workflowAssignees.value = []
-  assigneesLoading.value = false
-  assigneesError.value = ''
 }
 
-function openWorkflow(mode) {
-  assigneesRequestId += 1
-  workflowMenuOpen.value = false
-  managementMenuOpen.value = false
-  workflowMode.value = mode
-  workflowTarget.value = ''
-  workflowArea.value = selectedDetail.value?.workArea || ''
-  workflowNote.value = ''
-  workflowMessage.value = ''
-  detailError.value = ''
-  workflowAssignees.value = []
-  assigneesError.value = ''
-  assigneesLoading.value = false
-  if (mode === 'assign' && selectedId.value) void loadWorkflowAssignees(selectedId.value)
-  if (mode) nextTick(() => workflowForm.value?.focus())
-}
-
-async function cancelWorkflow() {
+async function openWorkflow(mode) {
+  if (workflowBusy.value || workflowMode.value === mode) return
   const requestId = detailRequestId
   const userId = currentUserId()
-  if (!await confirmDraftDiscard() || !isMounted || requestId !== detailRequestId || userId !== currentUserId()) return
-  openWorkflow('')
-  nextTick(() => workflowToolbar.value?.querySelector('button')?.focus())
+  if (flowDirty.value && (!await confirmDraftDiscard() || !isCurrentDetail(requestId, selectedId.value, userId))) return
+  closePopover(true)
+  clearWorkflow()
+  workflowMode.value = mode
+  if (mode === 'park') workflowNote.value = defaultParkingReply
+  detailError.value = ''
+  if (mode === 'assign') void loadWorkflowAssignees(selectedId.value)
+  if (mode) nextTick(() => workflowForm.value?.focus())
+  else nextTick(() => workflowMenuButton.value?.focus())
 }
 
-function toggleWorkflowMenu() {
-  const next = !workflowMenuOpen.value
-  openWorkflow('')
-  workflowMenuOpen.value = next
+function clearWorkflow() {
+  assigneesRequestId += 1
+  workflowMode.value = ''
+  workflowTarget.value = ''
+  workflowNote.value = ''
+  workflowAssignees.value = []
+  assigneesError.value = ''
+  assigneesLoading.value = false
 }
 
-function toggleManagementMenu() {
-  managementMenuOpen.value = !managementMenuOpen.value
-  workflowMenuOpen.value = false
+function cancelWorkflow() {
+  return openWorkflow('')
 }
 
 function workflowModeLabel(mode) {
-  return { takeover: '接手工单', assign: '转交运营', area: '调整板块' }[mode] || ''
+  return { takeover: '接手工单', assign: '转交运营', park: '搁置反馈', close: '关闭反馈' }[mode]
+}
+
+function fillCloseReason(label, note) {
+  workflowTarget.value = label
+  workflowNote.value = note
+  workflowForm.value?.focus()
+}
+
+function submitWorkflow(item) {
+  if (workflowMode.value === 'park') return updateParking(item.id, true)
+  if (workflowMode.value === 'close') return updateStatus(item.id, 'DISMISSED', { reason: workflowNote.value.trim() })
+  return runWorkflow(workflowMode.value, item)
 }
 
 async function loadWorkflowAssignees(id) {
   const requestId = ++assigneesRequestId
+  const userId = currentUserId()
   assigneesLoading.value = true
   assigneesError.value = ''
   try {
     const users = await listFeedbackAssignees(id)
-    if (requestId === assigneesRequestId && selectedId.value === id && workflowMode.value === 'assign') workflowAssignees.value = users
+    if (requestId === assigneesRequestId && userId === currentUserId() && selectedId.value === id && workflowMode.value === 'assign') workflowAssignees.value = users
   } catch (e) {
-    if (requestId === assigneesRequestId && selectedId.value === id && workflowMode.value === 'assign' && !await handleForbidden(e)) assigneesError.value = e.message || '运营负责人加载失败'
+    if (requestId === assigneesRequestId && userId === currentUserId() && selectedId.value === id && workflowMode.value === 'assign' && !await handleForbidden(e)) assigneesError.value = e.message || '运营负责人加载失败'
   } finally {
     if (requestId === assigneesRequestId) assigneesLoading.value = false
   }
 }
 
 function workflowActionLabel(action) {
-  return { CLAIM: '接单', ASSIGN: '转交运营', HANDOFF: '转程序', CHANGE_AREA: '调整板块', RETURN: '交回运营', WITHDRAW: '撤回交接', MIGRATE_WORKFLOW: '流转迁移', REQUEUE: '重新待接单', DISMISS: '驳回工单' }[action] || action
+  return {
+    CLAIM: '接单', ASSIGN: '转交运营', HANDOFF: '转程序', CHANGE_AREA: '调整板块', RETURN: '交回运营', WITHDRAW: '撤回交接',
+    MIGRATE_WORKFLOW: '流转迁移', REQUEUE: '重新待接单', PARK: '搁置', UNPARK: '取消搁置', DISMISS: '关闭工单'
+  }[action] || action
 }
 
 function resetWorkflowHistory() {
@@ -715,7 +853,7 @@ function resetWorkflowHistory() {
 }
 
 function openWorkflowHistory(id) {
-  workflowMenuOpen.value = false
+  closePopover(true)
   workflowHistoryOpen.value = true
   workflowEvents.value = []
   void loadWorkflowEvents(id)
@@ -726,7 +864,7 @@ function closeWorkflowHistory() {
   workflowEventsRequestId += 1
   workflowHistoryOpen.value = false
   workflowEventsLoading.value = false
-  nextTick(() => (historyButton.value || workflowMenuButton.value)?.focus())
+  nextTick(() => workflowMenuButton.value?.focus())
 }
 
 async function loadWorkflowEvents(id) {
@@ -747,44 +885,70 @@ async function loadWorkflowEvents(id) {
   }
 }
 
-async function runWorkflow(mode, item) {
-  if (workflowBusy.value || !item?.id) return
-  const note = workflowNote.value.trim()
+async function runWorkflow(mode, item, targetArea = '', { undo = false } = {}) {
+  if (actionBusy.value || mergeBusy.value || markingAllRead.value || !item?.id || item.id !== selectedId.value) return
+  const previousArea = item.workArea
+  if (mode === 'area' && targetArea === previousArea) {
+    closePopover(true)
+    return
+  }
+  const note = mode === 'area'
+    ? `${undo ? '撤销板块调整' : '调整板块'}：${categoryLabel(previousArea)} → ${categoryLabel(targetArea)}`
+    : workflowNote.value.trim()
   const actionLabel = { claim: '接单', takeover: '接手', assign: '转交运营', area: '调整板块' }[mode]
   if (mode !== 'claim' && !note) { detailError.value = '请填写处理说明'; return }
-  if (mode === 'assign' && !workflowAssignees.value.some(user => user.id === workflowTarget.value)) { detailError.value = '请选择可转交的运营负责人'; return }
-  if (mode === 'area' && !workflowArea.value) { detailError.value = '请选择反馈板块'; return }
-  if (mode !== 'claim' && !window.confirm(`${actionLabel}工单 ${item.id}？${mode === 'assign' ? `新负责人：${workflowTarget.value}` : ''}`)) return
-  const requestId = detailRequestId
+  const assignee = workflowAssignees.value.find(user => user.id === workflowTarget.value)
+  if (mode === 'assign' && !assignee) { detailError.value = '请选择可转交的运营负责人'; return }
+  if ((mode === 'assign' || mode === 'takeover') && !window.confirm(`${actionLabel}工单 ${item.id}？${assignee ? `新负责人：${assignee.userName}` : ''}`)) return
+  const requestId = ++detailRequestId
   const userId = currentUserId()
+  const previousNotice = pageMessage.value
+  closePopover(true)
   workflowBusy.value = true
   detailError.value = ''
   try {
+    if (mode === 'area' && flowDirty.value &&
+      (!await confirmDraftDiscard() || !isCurrentDetail(requestId, item.id, userId))) return
+    pageMessage.value = null
     const detail = mode === 'claim' ? await claimFeedback(item.id)
       : mode === 'takeover' ? await assignFeedback(item.id, userId, note)
-        : mode === 'assign' ? await assignFeedback(item.id, workflowTarget.value, note)
-          : await changeFeedbackWorkArea(item.id, workflowArea.value, note)
+        : mode === 'assign' ? await assignFeedback(item.id, assignee.id, note)
+          : await changeFeedbackWorkArea(item.id, targetArea, note)
     if (!isCurrentDetail(requestId, item.id, userId)) return
     replaceTicket(detail)
-    workflowMode.value = ''
-    workflowMenuOpen.value = false
-    workflowMessage.value = mode === 'claim' ? '接单成功，工单已移至「已接单」' : `${actionLabel}成功`
+    if (mode !== 'claim') clearWorkflow()
+    if (mode === 'area') {
+      if (undo) showNotice(`已恢复到「${categoryLabel(targetArea)}」`)
+      else showNotice(`已调整到「${categoryLabel(targetArea)}」`, { undoId: item.id, previousArea })
+    } else {
+      showNotice(`${actionLabel}成功`)
+    }
     void loadFeedback({ background: true })
   } catch (e) {
     if (isCurrentDetail(requestId, item.id, userId) && !await handleForbidden(e)) {
-      detailError.value = e.message || `${actionLabel}失败`
-      if (e.status === 409) { void loadFeedback({ background: true }); void loadFeedbackDetail(item.id) }
+      if (undo) pageMessage.value = { ...previousNotice, text: e.message || '撤销失败，请重试。' }
+      else detailError.value = e.message || `${actionLabel}失败`
+      if (e.status === 409) void loadFeedbackDetail(item.id, { background: true })
     }
   } finally {
     workflowBusy.value = false
   }
 }
 
+function undoLastAction() {
+  const notice = pageMessage.value
+  if (!notice?.undoId || notice.userId !== currentUserId()) return
+  if (notice.undoPark) return updateParking(notice.undoId, false, { undo: true })
+  if (notice.previousArea) {
+    if (notice.undoId === selectedId.value) return runWorkflow('area', selectedDetail.value, notice.previousArea, { undo: true })
+    return
+  }
+  return updateStatus(notice.undoId, 'OPEN', { undo: true })
+}
+
 function openMergeDialog() {
   if (!canMergeFeedback(selectedDetail.value)) return
-  managementMenuButton.value?.focus()
-  managementMenuOpen.value = false
-  workflowMessage.value = ''
+  closePopover(true)
   mergeError.value = ''
   mergeOpen.value = true
 }
@@ -792,16 +956,21 @@ function openMergeDialog() {
 async function confirmMerge(targetId) {
   const id = selectedId.value
   if (!id || mergeBusy.value) return
-  const requestId = detailRequestId
+  const requestId = ++detailRequestId
   const userId = currentUserId()
   mergeBusy.value = true
   mergeError.value = ''
   try {
+    if (draftDirty.value && (!await confirmDraftDiscard() || !isCurrentDetail(requestId, id, userId))) return
+    pageMessage.value = null
     const detail = await mergeFeedback(id, targetId)
     if (!isCurrentDetail(requestId, id, userId)) return
     replaceTicket(detail)
+    cancelReply()
+    clearWorkflow()
     mergeOpen.value = false
-    workflowMessage.value = '已合并到主反馈；后续进度统一跟随主反馈。'
+    showNotice('已合并到主反馈；后续进度统一跟随主反馈。')
+    void loadFeedback({ background: true })
   } catch (e) {
     if (isCurrentDetail(requestId, id, userId) && !await handleForbidden(e)) mergeError.value = e.message || '合并失败'
   } finally {
@@ -809,55 +978,29 @@ async function confirmMerge(targetId) {
   }
 }
 
-function showReplyForm(id) {
-  workflowMenuOpen.value = false
-  managementMenuOpen.value = false
-  detailError.value = ''
-  replyMedia.clear()
-  replyTarget.value = id
-  replyContent.value = ''
-  nextTick(() => replyInput.value?.focus())
-}
-
 function cancelReply() {
   replyMedia.clear()
-  replyTarget.value = ''
   replyContent.value = ''
 }
 
-function insertCurrentVersion() {
-  const input = replyInput.value
-  if (!input || replying.value) return
-  if (input.value.length - (input.selectionEnd - input.selectionStart) + productVersionLabel.length > input.maxLength) {
-    detailError.value = '插入版本后消息长度将超过 1000 字符，请先缩短回复或选中文字替换'
-    return
-  }
-  input.setRangeText(productVersionLabel, input.selectionStart, input.selectionEnd, 'end')
-  replyContent.value = input.value
-  detailError.value = ''
-  input.focus()
-}
-
-async function discardReply() {
-  const requestId = detailRequestId
-  const userId = currentUserId()
-  if (!await confirmDraftDiscard() || !isMounted || requestId !== detailRequestId || userId !== currentUserId()) return
-  cancelReply()
-  nextTick(() => workflowToolbar.value?.querySelector('button')?.focus())
-}
-
-async function submitReply(id) {
+async function submitReply(id, resolveAfterReply = false) {
   const content = replyContent.value.trim()
-  if (!content || replying.value || updatingStatus.value || detailLoading.value) return
+  const item = selectedDetail.value
+  if (!content || actionBusy.value || mergeBusy.value || markingAllRead.value || replyMedia.uploading || replyMedia.optimizing ||
+    item?.id !== id || !isOpen(item) || !item.viewerCanManage) return
   if (content.length > 1000) {
     detailError.value = '消息长度不能超过 1000 字符'
     return
   }
-  const requestId = detailRequestId
+  const index = currentIndex.value >= 0 ? currentIndex.value : selectedListIndex.value
+  const requestId = ++detailRequestId
   const userId = currentUserId()
   replying.value = true
   detailError.value = ''
   try {
+    if (resolveAfterReply && flowDirty.value && (!await confirmDraftDiscard() || !isCurrentDetail(requestId, id, userId))) return
+    pageMessage.value = null
+    closePopover()
     const mediaIds = await replyMedia.uploadAll()
     if (!isCurrentDetail(requestId, id, userId)) return
     const detail = await appendManagedFeedbackMessage(id, { content, mediaIds })
@@ -866,41 +1009,122 @@ async function submitReply(id) {
     cancelReply()
   } catch (e) {
     if (isCurrentDetail(requestId, id, userId) && !await handleForbidden(e)) detailError.value = e.message || '发送失败'
+    return
   } finally {
     if (isCurrentDetail(requestId, id, userId)) replying.value = false
   }
+  if (resolveAfterReply) {
+    if (!await updateStatus(id, 'RESOLVED', { replyIndex: index })) void loadFeedback({ background: true })
+  } else {
+    void loadFeedback({ background: true })
+  }
 }
 
-async function updateStatus(id, status) {
-  if (updatingStatus.value || replying.value || detailLoading.value) return
-  const requestId = detailRequestId
+async function advanceAfterAction(id, index) {
+  const stillListed = feedbacks.value.some(item => item.id === id)
+  const nextIndex = Math.max(0, stillListed ? index + 1 : index)
+  const next = feedbacks.value[Math.min(nextIndex, feedbacks.value.length - 1)]
+  if (next?.id !== id) {
+    await changeSelectedTicket(next ? String(next.id) : '', { afterStatus: true })
+    return next
+  }
+}
+
+async function updateParking(id, park, { undo = false } = {}) {
+  if (actionBusy.value || mergeBusy.value || markingAllRead.value) return
+  const contextId = selectedId.value
+  if (id !== contextId && !undo) return
+  const index = currentIndex.value >= 0 ? currentIndex.value : selectedListIndex.value
   const userId = currentUserId()
+  const requestId = ++detailRequestId
+  const isCurrent = () => isCurrentDetail(requestId, contextId, userId)
+  const reason = workflowTarget.value || null
+  const reply = workflowNote.value.trim() || null
+  closePopover(true)
   updatingStatus.value = true
   detailError.value = ''
   try {
-    const reason = status === 'DISMISSED' ? await dialog.prompt({
-      title: '驳回反馈', inputLabel: '驳回原因', placeholder: '请填写具体原因', maxLength: null,
-      message: '驳回后用户将无法继续补充，管理员仍可重新打开。', confirmText: '确认驳回', type: 'danger'
-    }) : null
-    if (!isCurrentDetail(requestId, id, userId)) return
-    if (status === 'DISMISSED' && !reason?.trim()) return
-    if (status !== 'DISMISSED') {
-      const confirmed = await dialog.confirm({
-        title: status === 'RESOLVED' ? '确认问题已解决？' : '重新打开反馈？',
-        message: status === 'RESOLVED' ? '结案后用户将无法继续补充，管理员仍可重新打开。请先确认问题已解决。' : '重新打开后，用户可以继续补充说明与附件。',
-        confirmText: status === 'RESOLVED' ? '标记完成' : '重新打开'
-      })
-      if (!confirmed || !isCurrentDetail(requestId, id, userId)) return
+    if ((park && replyDirty.value || undo && id !== contextId && draftDirty.value) &&
+      (!await confirmDraftDiscard() || !isCurrent())) return
+    pageMessage.value = null
+    const detail = park ? await parkFeedback(id, reason, reply) : await unparkFeedback(id)
+    if (!isCurrent()) return
+    if (id === contextId) replaceTicket(detail)
+    if (park || (undo && id !== contextId)) {
+      cancelReply()
+      clearWorkflow()
     }
-    await updateManagedFeedbackStatus(id, status, reason, true)
-    if (!isCurrentDetail(requestId, id, userId)) return
-    resetDetail()
-    pageMessage.value = { RESOLVED: '反馈已完成并结案。', DISMISSED: '反馈已驳回，原因已记录。', OPEN: '反馈已重新打开。' }[status]
-    await Promise.all([replaceTicketQuery(''), loadFeedback()])
+    if (park) showNotice('已搁置', { undoId: id, undoPark: true })
+    else showNotice(undo ? '已撤销搁置' : '已取消搁置')
+    void feedbackUnreadStore.refreshFeedbackUnread({ force: true })
+    const listLoaded = await loadFeedback()
+    if (!isCurrent()) return
+    if (undo && id !== contextId) await changeSelectedTicket(id, { afterStatus: true })
+    if (park && listLoaded) await advanceAfterAction(id, index)
   } catch (e) {
-    if (isCurrentDetail(requestId, id, userId) && !await handleForbidden(e)) detailError.value = e.message || '操作失败'
+    if (!isCurrent() || await handleForbidden(e)) return
+    if (undo) showNotice(e.message || '撤销失败，请重试。', { undoId: id, undoPark: true })
+    else detailError.value = e.message || (park ? '搁置失败' : '取消搁置失败')
   } finally {
-    if (isCurrentDetail(requestId, id, userId)) updatingStatus.value = false
+    if (isCurrent()) updatingStatus.value = false
+  }
+}
+
+async function updateStatus(id, status, { undo = false, replyIndex, reason = null } = {}) {
+  if (actionBusy.value || mergeBusy.value || markingAllRead.value) return
+  if (status === 'DISMISSED' && !reason) return
+  const index = replyIndex ?? (currentIndex.value >= 0 ? currentIndex.value : selectedListIndex.value)
+  const contextId = selectedId.value
+  const userId = currentUserId()
+  if (undo && (pageMessage.value?.undoId !== id || pageMessage.value.userId !== userId)) return
+  const requestId = ++detailRequestId
+  const isCurrent = () => isCurrentDetail(requestId, contextId, userId)
+  closePopover(true)
+  updatingStatus.value = true
+  detailError.value = ''
+  try {
+    const discardingDraft = status === 'DISMISSED' ? replyDirty.value : draftDirty.value
+    if (replyIndex === undefined && (status !== 'OPEN' || (undo && id !== contextId)) && discardingDraft) {
+      if (!await confirmDraftDiscard() || !isCurrent()) {
+        return false
+      }
+    }
+    if (status === 'OPEN' && !undo) {
+      const confirmed = await dialog.confirm({
+        title: '重新打开反馈？',
+        message: '重新打开后，用户可以继续补充说明与附件。',
+        confirmText: '重新打开'
+      })
+      if (!confirmed || !isCurrent()) return
+    }
+    pageMessage.value = null
+    const detail = await updateManagedFeedbackStatus(id, status, reason, true)
+    if (!isCurrent()) return
+    if (id === contextId) replaceTicket(detail)
+    if (status !== 'OPEN' || (undo && id !== contextId)) {
+      cancelReply()
+      clearWorkflow()
+    }
+    if (undo) showNotice('已撤销，工单重新打开')
+    else if (status === 'RESOLVED') showNotice('已标记完成', { undoId: id })
+    else showNotice(status === 'DISMISSED' ? '已关闭' : '反馈已重新打开。')
+    const listLoaded = await loadFeedback()
+    if (!isCurrent()) return
+    if (undo) {
+      if (id !== contextId) await changeSelectedTicket(id, { afterStatus: true })
+    } else if (status !== 'OPEN' && listLoaded) {
+      const next = await advanceAfterAction(id, index)
+      if (next && status === 'RESOLVED' && isMounted && selectedId.value === next.id && currentUserId() === userId) {
+        showNotice('已标记完成，已打开下一条', { undoId: id })
+      }
+    }
+    return true
+  } catch (e) {
+    if (!isCurrent() || await handleForbidden(e)) return
+    if (undo) showNotice(e.message || '撤销失败，请重试。', { undoId: id })
+    else detailError.value = replyIndex === undefined ? e.message || '操作失败' : `回复已发送，结案失败：${e.message || '请重试'}`
+  } finally {
+    if (isCurrent()) updatingStatus.value = false
   }
 }
 
@@ -917,13 +1141,24 @@ async function handleForbidden(value) {
 let stopNotificationRefresh = null
 
 async function refreshOpenFeedback(notification) {
-  if (!isMounted || detailLoading.value || selectedId.value !== String(notification.refId)) return false
+  if (!isMounted || !hasManagePermission.value) return false
+  if (selectedId.value !== String(notification.refId)) {
+    if (notification.kind === 'FEEDBACK_MESSAGE_FROM_REPORTER') {
+      void feedbackUnreadStore.refreshFeedbackUnread({ force: true })
+      void loadFeedback({ background: true })
+    }
+    return false
+  }
+  if (actionBusy.value) return false
   const id = selectedId.value
   return await loadFeedbackDetail(id, { background: true }) === true
 }
 
 onMounted(async () => {
   isMounted = true
+  document.addEventListener('pointerdown', dismissPopover)
+  document.addEventListener('focusin', dismissPopover)
+  window.addEventListener('keydown', handleWorkbenchKeys)
   stopNotificationRefresh = subscribeFeedbackNotificationRefresh(refreshOpenFeedback)
   stopFeedbackUnread = subscribeFeedbackUnread()
   await loadAccess()
@@ -932,9 +1167,6 @@ onMounted(async () => {
   await loadFeedback()
   if (!isMounted) return
   ready = true
-  feedbackRefreshTimer = setInterval(() => {
-    if (hasManagePermission.value) loadFeedback({ background: true })
-  }, 30000)
   if (route.query.id) openTicket(String(route.query.id))
 })
 
@@ -942,21 +1174,21 @@ watch(() => route.query.id, id => {
   if (!isMounted || !ready) return
   const nextId = id ? String(id) : ''
   if (nextId === selectedId.value) return
+  pageMessage.value = null
   resetDetail()
   openTicket(nextId)
 }, { flush: 'sync' })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', dismissPopover)
+  document.removeEventListener('focusin', dismissPopover)
+  window.removeEventListener('keydown', handleWorkbenchKeys)
   if (stopNotificationRefresh) stopNotificationRefresh()
   isMounted = false
   ready = false
   loadRequestId += 1
   detailRequestId += 1
   queueCountRequestId += 1
-  if (feedbackRefreshTimer) {
-    clearInterval(feedbackRefreshTimer)
-    feedbackRefreshTimer = null
-  }
   if (stopFeedbackUnread) stopFeedbackUnread()
 })
 const backdropClose = useBackdropClose(closeWorkflowHistory)
@@ -965,142 +1197,5 @@ const backdropClose = useBackdropClose(closeWorkflowHistory)
 <style src="../../styles/feedback-workspace.css"></style>
 <style src="../../styles/feedback-workspaceDesktop.css"></style>
 <style src="../../styles/feedback-workspaceMobile.css"></style>
-<style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.permission-state { border: 1px solid var(--feedback-line); background: var(--feedback-panel); color: var(--feedback-text-muted); }
-.permission-state strong { color: var(--feedback-text); }
-.permission-state .feedback-primary-action { text-decoration: none; }
-.feedback-merge-relations { border: 1px solid var(--feedback-line); border-radius: 8px; background: var(--feedback-panel); }
-.feedback-merge-relations strong { color: var(--feedback-text); }
-.feedback-merge-relations a { border: 1px solid var(--feedback-line); border-radius: 6px; background: var(--surface); color: var(--feedback-text); text-decoration: underline; text-underline-offset: 2px; }
-.feedback-merge-relations a:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.feedback-management-summary { color: var(--feedback-text-muted); }
-.feedback-queue-note, .feedback-read-tools { color: var(--feedback-text-muted); }
-.feedback-reply-tools code { color: var(--feedback-text-muted); }
-.feedback-reply-tools button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.feedback-workflow-options { border: 1px solid var(--feedback-line); border-radius: 8px; background: var(--feedback-panel); }
-.feedback-workflow-form { border: 1px solid var(--feedback-line); border-radius: 8px; background: var(--feedback-panel); }
-.feedback-workflow-form > strong { color: var(--feedback-text); }
-.feedback-workflow-form label { color: var(--feedback-text); }
-.feedback-workflow-form select, .feedback-workflow-form textarea { border: 1px solid var(--feedback-line); border-radius: 7px; background: var(--surface); color: var(--feedback-text); }
-.feedback-workflow-form select:focus-visible, .feedback-workflow-form textarea:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.feedback-workflow-hint, .feedback-workflow-error { color: var(--feedback-text-muted); }
-.feedback-workflow-error { color: var(--feedback-danger); }
-.feedback-workflow-error button { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
-.feedback-workflow-message { border-left: 3px solid var(--feedback-success); border-radius: 5px; background: var(--feedback-panel); color: var(--feedback-text); }
-.feedback-history-dialog .modal-head small { color: var(--feedback-text-dim); }
-.feedback-history-body > p { color: var(--feedback-text-muted); }
-.feedback-history-body > .feedback-workflow-error { color: var(--feedback-danger); }
-.feedback-workflow-events li { border: 1px solid var(--feedback-line); border-radius: 7px; background: var(--surface); }
-.feedback-workflow-events b { color: var(--feedback-text); }
-.feedback-workflow-events time, .feedback-workflow-events span { color: var(--feedback-text-dim); }
-.feedback-workflow-events p { color: var(--feedback-text-muted); }
-
-.feedback-manage-header.page-header.page-header--mobile-context { padding-block: 8px; }
-.feedback-manage-header .page-header-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.feedback-manage-header.page-header.page-header--keep-title .page-header-title { grid-column: 1; grid-row: 1; align-self: center; margin: 0; font-size: clamp(19px, 2vw, 24px); }
-.feedback-manage-header .page-header-back { margin: 0; white-space: nowrap; }
-
-.feedback-work-controls {
-  display: grid;
-  grid-template-areas: "queues" "settings" "toolbar";
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-}
-.feedback-work-controls:has(.feedback-queue-error) { grid-template-areas: "queues" "settings" "error" "toolbar"; }
-.feedback-queue-bar { grid-area: queues; min-width: 0; }
-.feedback-list-settings {
-  grid-area: settings;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 5px 10px;
-  min-width: 0;
-}
-.feedback-list-settings > .feedback-result-meta { flex: 0 1 auto; font-size: 12px; color: var(--ink-60); }
-.feedback-queue-error { grid-area: error; margin: 0; }
-.feedback-work-controls .feedback-manage-toolbar {
-  grid-area: toolbar;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-.feedback-manage-toolbar .feedback-filter { font-size: 12px; color: var(--ink-60); }
-.feedback-management-settings { position: relative; max-width: 100%; }
-.feedback-management-settings summary { width: fit-content; min-height: var(--control-h-sm); padding-inline: 10px; font-size: 12px; font-weight: 600; }
-.feedback-management-settings-body {
-  position: absolute;
-  z-index: var(--z-popover);
-  inset-block-start: calc(100% + 4px);
-  inset-inline-end: 0;
-  width: min(300px, calc(100vw - 36px));
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-}
-
-@media (min-width: 768px) {
-  .feedback-work-controls {
-    grid-template-areas: "queues settings" "toolbar toolbar";
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .feedback-work-controls:has(.feedback-queue-error) { grid-template-areas: "queues settings" "error error" "toolbar toolbar"; }
-  .feedback-manage-toolbar .feedback-filter select { max-inline-size: 240px; }
-}
-
-.detail-action-area {
-  position: sticky;
-  z-index: var(--z-sticky-low);
-  bottom: 0;
-  flex: none;
-  max-height: calc(var(--ticket-detail-height, 100vh) * .55);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  display: grid;
-  gap: 10px;
-  padding: 10px 16px 12px;
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 7px 7px;
-  background: var(--surface);
-}
-@supports (height: 100dvh) {
-  .detail-action-area { max-height: calc(var(--ticket-detail-height, 100dvh) * .55); }
-}
-.detail-action-area > :empty { display: none; }
-.detail-action-area:not(:has(button, [role="status"], .feedback-workflow-error)) { display: none; }
-.detail-action-area .feedback-reply-form { margin-top: 0; }
-.feedback-primary-queues:not(:empty) + .feedback-secondary-queues:not(:empty) { border-inline-start: 1px solid var(--line); }
-.feedback-work-queues button,
-.feedback-queue-help summary { border: 0; border-radius: 7px; background: transparent; color: var(--ink-60); cursor: pointer; }
-.feedback-work-queues button { font: 600 13px var(--font-b); color: var(--ink); }
-.feedback-queue-count { font: 400 12px var(--font-d); font-variant-numeric: tabular-nums; color: var(--ink-60); }
-.feedback-work-queues button:hover,
-.feedback-queue-help summary:hover,
-.feedback-queue-help[open] summary { background: var(--surface); color: var(--theme-accent-text, var(--accent-strong)); }
-.feedback-claimed-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.feedback-claimed-filters [aria-pressed="true"] { background: var(--feedback-accent-soft); border-color: var(--accent); color: var(--theme-accent-text, var(--accent-strong)); }
-.feedback-work-queues button.on { background: var(--feedback-accent-soft); color: var(--theme-accent-text, var(--accent-strong)); box-shadow: inset 0 -2px var(--accent); }
-.feedback-work-queues button.on .feedback-queue-count { color: inherit; }
-.feedback-work-queues button:focus-visible,
-.feedback-queue-help summary:focus-visible,
-.feedback-management-settings summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: -2px; }
-.feedback-queue-help summary,
-.feedback-management-settings summary { list-style: none; }
-.feedback-queue-help summary::-webkit-details-marker,
-.feedback-management-settings summary::-webkit-details-marker { display: none; }
-.feedback-queue-note,
-.feedback-management-settings-body { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.feedback-management-settings[open] summary svg { transform: rotate(180deg); }
-</style>
 <style scoped src="./feedbackManageDesktop.css"></style>
 <style scoped src="./feedbackManageMobile.css"></style>

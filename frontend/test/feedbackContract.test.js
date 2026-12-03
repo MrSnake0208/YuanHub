@@ -604,7 +604,7 @@ test('队列排序参数和计数使用完整服务端筛选，不从当前页�
   assert.equal(requests[0].searchParams.get('sortOrder'), 'asc')
   assert.equal(requests[1].searchParams.get('mine'), 'true')
   assert.equal(requests[1].searchParams.get('needsReply'), 'true')
-  assert.equal(requests[2].searchParams.has('mine'), false)
+  assert.equal(requests[2].searchParams.get('mine'), 'true')
   assert.equal(requests[2].searchParams.has('needsReply'), false)
   for (const url of requests.slice(1)) {
     assert.equal(url.searchParams.get('pageSize'), '1')

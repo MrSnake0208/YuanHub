@@ -169,6 +169,10 @@ export function normalizeFeedback(report) {
     operatorAssigneeName: report.operatorAssigneeName ?? report.operator_assignee_name ?? null,
     teamUnread: Boolean(report.teamUnread ?? report.team_unread),
     needsReply: Boolean(report.needsReply ?? report.needs_reply),
+    ...(report.parking && { parking: { ...report.parking, byName: report.parking.byName ?? report.parking.by_name } }),
+    firstUnreadMessageId: report.firstUnreadMessageId ?? report.first_unread_message_id ?? null,
+    imageCount: report.imageCount ?? report.image_count ?? null,
+    messageCount: report.messageCount ?? report.message_count ?? null,
     viewerCanTakeOver: Boolean(report.viewerCanTakeOver ?? report.viewer_can_take_over),
     publishedAt: report.publishedAt ?? report.published_at ?? null,
     publicUpdatedAt: report.publicUpdatedAt ?? report.public_updated_at ?? null,
@@ -178,6 +182,7 @@ export function normalizeFeedback(report) {
     completedVersionId: report.completedVersionId ?? report.completed_version_id ?? null,
     completedVersionLabel: report.completedVersionLabel ?? report.completed_version_label ?? null,
     createdAt: report.createdAt ?? report.created_at ?? null,
+    handledAt: report.handledAt ?? report.handled_at ?? null,
     updatedAt,
     mediaIds: report.mediaIds ?? report.media_ids ?? [],
     reporter,
@@ -252,7 +257,7 @@ export function listManagedFeedback(params = {}) {
 
 export function listWorkflowFeedback(params = {}) {
   const { queue = 'UNASSIGNED', mine, needsReply, ...filters } = params
-  return listFeedback({ ...filters, workflowQueue: queue, ...(queue === 'CLAIMED' && { mine, needsReply }) })
+  return listFeedback({ ...filters, workflowQueue: queue, ...(queue !== 'UNASSIGNED' && { mine }), ...(queue === 'CLAIMED' && { needsReply }) })
 }
 
 export async function getManagedFeedbackUnread(userId) {
@@ -340,8 +345,11 @@ export async function getFeedback(id) {
 }
 
 export async function getManagedFeedback(id) {
-  const data = await request(`/v1/admin/feedback/${encodeURIComponent(id)}`, { auth: true })
-  return normalizeFeedback(data)
+  const { reporter_email, reporterEmail, ...detail } = await request(
+    `/v1/admin/feedback/${encodeURIComponent(id)}`, { auth: true, cache: 'no-store' }
+  )
+  const report = normalizeFeedback(detail)
+  return { ...report, parking: report.parking ?? null, reporterEmail: reporterEmail ?? reporter_email ?? null }
 }
 
 export function downloadFeedbackAttachment(reportId, mediaId) {
@@ -404,6 +412,8 @@ async function workflowAction(id, action, body) {
 export const claimFeedback = id => workflowAction(id, 'claim')
 export const assignFeedback = (id, targetUserId, reason) => workflowAction(id, 'assign', { target_user_id: targetUserId, reason })
 export const changeFeedbackWorkArea = (id, workArea, note) => workflowAction(id, 'work-area', { work_area: workArea, note })
+export const parkFeedback = (id, reason, reply) => workflowAction(id, 'park', { reason, reply })
+export const unparkFeedback = async id => ({ ...await workflowAction(id, 'unpark'), parking: null })
 export const markManagedFeedbackRead = (id, messageId) => workflowAction(id, 'read', { message_id: messageId })
 export const listFeedbackWorkflowEvents = async id => (await request(`/v1/admin/feedback/${encodeURIComponent(id)}/events`, { auth: true }))
   .map(event => ({

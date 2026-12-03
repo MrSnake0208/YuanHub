@@ -79,7 +79,7 @@ let requestId = 0
 let mounted = true
 
 function statusText(candidate) {
-  return publicStatusLabel(candidate.publicStatus) || { OPEN: '处理中', RESOLVED: '已完成', DISMISSED: '已驳回' }[candidate.status] || '处理中'
+  return publicStatusLabel(candidate.publicStatus) || { OPEN: '处理中', RESOLVED: '已完成', DISMISSED: '已关闭' }[candidate.status] || '处理中'
 }
 
 async function search() {
