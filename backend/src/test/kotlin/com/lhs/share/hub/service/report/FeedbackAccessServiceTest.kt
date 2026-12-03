@@ -4,9 +4,6 @@ import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.controller.response.user.MaaUserInfo
 import com.lhs.share.hub.controller.report.request.FeedbackAccessUpdateRequest
 import com.lhs.share.hub.repository.FeedbackAccessGrantRepository
-import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
-import com.lhs.share.hub.repository.FeedbackTicketRepository
-import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
 import com.lhs.share.hub.repository.entity.AdminAuditAction
 import com.lhs.share.hub.repository.entity.AdminAuditLog
 import com.lhs.share.hub.repository.entity.AdminRole
@@ -14,11 +11,9 @@ import com.lhs.share.hub.repository.entity.FeedbackAccessGrant
 import com.lhs.share.hub.repository.entity.FeedbackCategory
 import com.lhs.share.hub.repository.entity.FeedbackSpace
 import com.lhs.share.hub.repository.entity.FeedbackTicket
-import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
 import com.lhs.share.hub.service.admin.AdminAuditService
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
-import com.lhs.share.hub.service.notification.NotificationService
 import com.lhs.share.repository.entity.MaaUser
 import com.lhs.share.service.UserService
 import io.mockk.every
@@ -37,10 +32,6 @@ class FeedbackAccessServiceTest {
     private val userService = mockk<UserService>()
     private val authorizationService = mockk<AdminAuthorizationService>()
     private val auditService = mockk<AdminAuditService>(relaxed = true)
-    private val tickets = mockk<FeedbackTicketRepository>()
-    private val ticketQueries = mockk<FeedbackTicketQueryRepository>()
-    private val events = mockk<FeedbackWorkflowEventRepository>(relaxed = true)
-    private val notifications = mockk<NotificationService>(relaxed = true)
     private val categories = mockk<FeedbackCategoryService>()
     private val service =
         FeedbackAccessService(
@@ -48,10 +39,6 @@ class FeedbackAccessServiceTest {
             userService,
             authorizationService,
             auditService,
-            tickets,
-            ticketQueries,
-            events,
-            notifications,
             categories,
         )
 
@@ -60,9 +47,7 @@ class FeedbackAccessServiceTest {
         every { categories.spaces() } returns listOf(FeedbackSpace("yuanhub", "YuanHub（主站）"))
         every { categories.requireSpace("yuanhub", any()) } returns FeedbackSpace("yuanhub", "YuanHub（主站）")
         every { categories.requireInSpace(any(), "yuanhub") } answers { FeedbackArea.requireValid(firstArg()) }
-        every { tickets.findByOperatorAssigneeUserIdAndStatusAndMergedIntoIdIsNull(any(), any()) } returns emptyList()
         every { authorizationService.operatorAreasFor(any()) } returns emptySet()
-        every { events.save(any()) } answers { firstArg<FeedbackWorkflowEvent>() }
         every { categories.list() } returns FeedbackArea.labels.map { (key, label) -> FeedbackCategory(key, label) }
         every { categories.keys() } returns FeedbackArea.all
         every { categories.requireValid(any()) } answers { FeedbackArea.requireValid(firstArg()) }
@@ -210,19 +195,18 @@ class FeedbackAccessServiceTest {
     }
 
     @Test
-    fun `日历运营可看同板块其他负责人的工单且不可越权控制`() {
+    fun `有板块授权即可控制历史上属于其他人的工单，越权仍拒绝`() {
         val ticket = FeedbackTicket(id = "rpt_cal", type = "EXPERIENCE", category = "CALENDAR", reporterUserId = "reporter", content = "测试")
         every { authorizationService.operatorAreasFor("operator") } returns setOf(FeedbackArea.CALENDAR)
         every { authorizationService.operatorAreasFor("other") } returns setOf(FeedbackArea.OPERATOR)
         every { authorizationService.hasRole(any(), AdminRole.SUPER_ADMIN) } returns false
 
         assertEquals(FeedbackArea.CALENDAR, FeedbackWorkflow.area(ticket))
-        assertTrue(service.canClaimTicket("operator", ticket))
-        val claimed = ticket.copy(operatorAssigneeUserId = "colleague", workflowStage = FeedbackWorkflow.PROCESSING)
+        assertTrue(service.canControlTicket("operator", ticket))
+        val claimed = ticket.copy(operatorAssigneeUserId = "colleague", workflowStage = "PROCESSING")
         assertTrue(service.canViewTicket("operator", claimed))
-        assertFalse(service.canControlTicket("operator", claimed))
+        assertTrue(service.canControlTicket("operator", claimed))
         assertFalse(service.canViewTicket("other", claimed))
-        assertFalse(service.canClaimTicket("other", ticket))
         assertFalse(service.canViewTicket("other", ticket))
         assertFalse(service.canControlTicket("other", ticket.copy(operatorAssigneeUserId = "other")))
         assertTrue(service.canControlTicket("operator", ticket.copy(operatorAssigneeUserId = "operator")))
@@ -275,11 +259,12 @@ class FeedbackAccessServiceTest {
 
     @Test
     fun `旧管理授权不自动授予新岗位`() {
+        every { authorizationService.hasRole("legacy", AdminRole.SUPER_ADMIN) } returns false
         every { authorizationService.operatorAreasFor("legacy") } returns emptySet()
         val ticket = FeedbackTicket(id = "rpt_1", type = "BUG", category = "OPERATOR", reporterUserId = "reporter", content = "反馈")
 
         assertFalse(service.canViewTicket("legacy", ticket))
-        assertFalse(service.canClaimTicket("legacy", ticket))
+        assertFalse(service.canControlTicket("legacy", ticket))
     }
 
     @Test
@@ -304,6 +289,11 @@ class FeedbackAccessServiceTest {
 
         assertTrue(service.canManage("root", FeedbackArea.LEDGER))
         assertEquals(FeedbackArea.all, service.manageableAreas("root"))
+        every { authorizationService.hasRole("root", AdminRole.SUPER_ADMIN) } returns true
+        val ticket = FeedbackTicket(id = "unowned", type = "BUG", workArea = "LEDGER", reporterUserId = "player", content = "反馈")
+        assertTrue(service.canViewTicket("root", ticket))
+        assertTrue(service.canControlTicket("root", ticket))
+        assertFalse(service.canControlTicket("root", ticket.copy(spaceId = "other-space")))
     }
 
     @Test
@@ -333,21 +323,18 @@ class FeedbackAccessServiceTest {
     }
 
     @Test
-    fun `转交候选人只包含当前板块已激活的其他运营`() {
+    fun `追加消息接收者包含当前板块所有已激活运营和超级管理员`() {
         val ticket =
             FeedbackTicket(
                 id = "rpt_1",
                 type = "BUG",
                 category = "OPERATOR",
                 workArea = "STAR",
-                workflowStage = FeedbackWorkflow.PROCESSING,
+                workflowStage = "PROCESSING",
                 operatorAssigneeUserId = "owner",
                 reporterUserId = "reporter",
                 content = "反馈",
             )
-        every { tickets.findById("rpt_1") } returns Optional.of(ticket)
-        every { authorizationService.hasRole("owner", AdminRole.SUPER_ADMIN) } returns false
-        every { authorizationService.operatorAreasFor("owner") } returns setOf("STAR")
         every { authorizationService.superAdminUserIds() } returns setOf("root")
         every { repository.findByOperatorAreasContaining("STAR") } returns listOf(
             FeedbackAccessGrant(userId = "owner", feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("STAR"), updatedBy = "root"),
@@ -365,31 +352,8 @@ class FeedbackAccessServiceTest {
         every { userService.get("disabled") } returns MaaUserInfo("disabled", "已停用", activated = false)
         every { userService.get("root") } returns MaaUserInfo("root", "超级管理员", activated = true)
 
-        assertEquals(setOf("active", "root"), service.assignees("owner", "rpt_1").map { it.id }.toSet())
-        verify(exactly = 0) { ticketQueries.saveIfUnchanged(any(), any()) }
-    }
-
-    @Test
-    fun `转交候选人拒绝非负责人和已结束工单`() {
-        val ticket =
-            FeedbackTicket(
-                id = "rpt_1",
-                type = "BUG",
-                category = "OPERATOR",
-                workArea = "STAR",
-                workflowStage = FeedbackWorkflow.PROCESSING,
-                operatorAssigneeUserId = "owner",
-                reporterUserId = "reporter",
-                content = "反馈",
-            )
-        every { tickets.findById("rpt_1") } returns Optional.of(ticket)
-        every { authorizationService.hasRole("other", AdminRole.SUPER_ADMIN) } returns false
-
-        assertEquals(403, assertThrows(ApiResultException::class.java) { service.assignees("other", "rpt_1") }.statusCode)
-
-        every { tickets.findById("rpt_1") } returns Optional.of(ticket.copy(status = "RESOLVED"))
-        every { authorizationService.hasRole("owner", AdminRole.SUPER_ADMIN) } returns true
-        assertEquals(409, assertThrows(ApiResultException::class.java) { service.assignees("owner", "rpt_1") }.statusCode)
+        assertEquals(setOf("owner", "active", "root"), service.ticketOperatorUserIds(ticket))
+        assertTrue(service.ticketOperatorUserIds(ticket.copy(spaceId = "different-space")).isEmpty())
     }
 
     @Test
@@ -424,76 +388,16 @@ class FeedbackAccessServiceTest {
     }
 
     @Test
-    fun `撤销运营板块时活动工单返回待接单池`() {
-        val oldGrant = FeedbackAccessGrant(
-            userId = "manager",
-            feedbackRoles = setOf("OPERATOR"),
-            operatorAreas = setOf("STAR"),
-            updatedBy = "root",
-        )
-        val assigned = FeedbackTicket(
-            id = "rpt_1",
-            type = "BUG",
-            category = "OPERATOR",
-            workArea = "STAR",
-            workflowStage = FeedbackWorkflow.PROCESSING,
+    fun `撤销板块授权后旧负责人也不能控制工单`() {
+        val ticket = FeedbackTicket(
+            id = "rpt_1", type = "BUG", workArea = "STAR", reporterUserId = "player", content = "反馈",
             operatorAssigneeUserId = "manager",
-            reporterUserId = "reporter",
-            content = "反馈",
         )
-        every { authorizationService.requirePermission("root", AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE) } returns Unit
-        every { userService.getRequired("manager") } returns MaaUserInfo("manager", "处理人", activated = true)
-        every { userService.get("manager") } returns MaaUserInfo("manager", "处理人", activated = true)
-        every { repository.findById("manager") } returns Optional.of(oldGrant)
-        every { repository.save(any()) } answers { firstArg() }
-        every { tickets.findByOperatorAssigneeUserIdAndStatusAndMergedIntoIdIsNull("manager", "OPEN") } returns listOf(assigned)
-        every { ticketQueries.saveIfUnchanged(assigned, any()) } answers { secondArg() }
+        every { authorizationService.hasRole("manager", AdminRole.SUPER_ADMIN) } returns false
+        every { authorizationService.operatorAreasFor("manager") } returnsMany listOf(setOf("STAR"), emptySet())
 
-        service.updateGrant("root", "manager", FeedbackAccessUpdateRequest(feedbackRoles = emptySet(), operatorAreas = emptySet()))
-
-        verify {
-            ticketQueries.saveIfUnchanged(
-                assigned,
-                match {
-                    it.workflowStage == FeedbackWorkflow.UNASSIGNED && it.operatorAssigneeUserId == null
-                },
-            )
-        }
-    }
-
-    @Test
-    fun `超级管理员修改运营板块或删除显式授权不退回已接单工单`() {
-        val grant = FeedbackAccessGrant(userId = "root", updatedBy = "root")
-        val assigned = FeedbackTicket(
-            id = "rpt_1",
-            type = "BUG",
-            workArea = "STAR",
-            workflowStage = FeedbackWorkflow.PROCESSING,
-            operatorAssigneeUserId = "root",
-            reporterUserId = "reporter",
-            content = "反馈",
-        )
-        every { authorizationService.requirePermission("root", AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE) } returns Unit
-        every { authorizationService.operatorAreasFor("root") } returns FeedbackArea.all
-        every { userService.getRequired("root") } returns MaaUserInfo("root", "超级管理员", activated = true)
-        every { userService.get("root") } returns MaaUserInfo("root", "超级管理员", activated = true)
-        every { repository.findById("root") } returns Optional.of(grant)
-        every { repository.save(any()) } answers { firstArg() }
-        every { repository.deleteById("root") } returns Unit
-        every { tickets.findByOperatorAssigneeUserIdAndStatusAndMergedIntoIdIsNull("root", "OPEN") } returns listOf(assigned)
-
-        service.updateGrant(
-            "root",
-            "root",
-            FeedbackAccessUpdateRequest(
-                feedbackRoles = emptySet(),
-                operatorAreas = emptySet(),
-            ),
-        )
-        service.deleteGrant("root", "root")
-
-        verify(exactly = 0) { ticketQueries.saveIfUnchanged(any(), any()) }
-        verify(exactly = 0) { events.save(any()) }
+        assertTrue(service.canControlTicket("manager", ticket))
+        assertFalse(service.canControlTicket("manager", ticket))
     }
 
     @Test

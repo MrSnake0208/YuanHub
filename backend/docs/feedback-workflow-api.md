@@ -25,7 +25,7 @@
 
 上述 stage/node 分支中，issue.node 为 `(direct)` 时回退 `stage:<stage>`，避免跨阶段合组；nodes 聚合时过滤该值（含已有列表），服务端字段校验仍接受它。operator/ocr_name 分组规则不变。
 
-管理端基路径 `/v1/admin/maayuan-diagnostics` 使用 JWT，复用 `FeedbackAccessService.operatorAreas(userId)` 包含 MAAYUAN 的判断，与原 UNASSIGNED 诊断工单的工作台可见规则一致（含超级管理员），不使用宽泛的旧 manageAreas 代替岗位授权。Integration Token 在 `/open-api/maayuan-diagnostics` 读取时逐请求校验当前账号的 `MAAYUAN_DIAGNOSTICS_READER` 角色或 MAAYUAN 运营资格，同时要求令牌具有 `diagnostics:read` 且板块显式包含 MAAYUAN。只有新角色时仅可签发该单一 scope、单一板块的个人令牌；完整清单和分析写入仍需运营资格，日志与状态更新仍走管理端。此角色不提供通用后台或 Beta 资格。按人授权前先更新所有后端实例，再发布前端，避免旧实例读取新角色枚举。开发者接入步骤见[开发者 API](../../frontend/docs/developers/api.md#让-ai-只读诊断)。
+管理端基路径 `/v1/admin/maayuan-diagnostics` 使用 JWT，复用 `FeedbackAccessService.operatorAreas(userId)` 包含 MAAYUAN 的判断，与反馈工作台的板块可见规则一致（含超级管理员），不使用宽泛的旧 manageAreas 代替岗位授权。Integration Token 在 `/open-api/maayuan-diagnostics` 读取时逐请求校验当前账号的 `MAAYUAN_DIAGNOSTICS_READER` 角色或 MAAYUAN 运营资格，同时要求令牌具有 `diagnostics:read` 且板块显式包含 MAAYUAN。只有新角色时仅可签发该单一 scope、单一板块的个人令牌；完整清单和分析写入仍需运营资格，日志与状态更新仍走管理端。此角色不提供通用后台或 Beta 资格。按人授权前先更新所有后端实例，再发布前端，避免旧实例读取新角色枚举。开发者接入步骤见[开发者 API](../../frontend/docs/developers/api.md#让-ai-只读诊断)。
 
 | 相对端点 | 功能 |
 |---|---|
@@ -130,33 +130,31 @@ cd backend
 
 用户和管理员的私有详情返回 `public_consent`。缺少字段的旧请求/旧文档视为未授权，不自动补授权。管理员发布接口 `PATCH /v1/admin/feedback/{id}/publish` 先校验原有管理权限，再要求工单 `public_consent=true`，未授权返回业务 403 且不写公开字段。管理员不能代替用户修改授权；已公开的历史记录仍可经管理员接口更新状态或取消公开。未授权的历史记录不能重新发布或修改公开摘要。
 
-运营在工单详情中执行接单、接手、转交运营和调整负责板块。工单状态由详情接口的 `workflow_stage` 返回；`PROCESSING` 表示已接单，重新打开详情不需要再次接单。
+### 按板块查看和处理工单
 
-`GET /v1/admin/feedback/{id}/assignees` 返回当前工单可转交的运营候选人：`[{"id":"user-id","user_name":"姓名"}]`。请求者须能控制该处理中工单。结果只包含当前负责板块有运营权限的已激活用户及已激活超级管理员，排除当前负责人。无候选人时返回空数组；权限不足返回 403，工单不可转交返回 409。提交转交时仍由 `POST /v1/admin/feedback/{id}/assign` 重新校验目标权限。
+持有工单所在板块的 `operatorAreas` 授权或属于超级管理员，即可查看和处理工单；工单、目录板块必须仍属于同一专区。调整板块使用 `POST /v1/admin/feedback/{id}/work-area`，需同时有来源和目标板块权限。历史分工字段不参与授权、不再写入、不迁移；处理记录保留。
 
-`POST /v1/admin/feedback/{id}/work-area` 调整负责板块。已移除 `POST /v1/admin/feedback/{id}/handoff` 和 `POST /v1/admin/feedback/{id}/return`（含撤回）。转交运营与接手仍生成 `FEEDBACK_ASSIGNED`，原负责人、新负责人和操作人按账号去重。历史流转记录及 `FEEDBACK_DEV_HANDOFF`、`FEEDBACK_DEV_RETURN` 通知保留原始标题、说明和时间，停止生成新的程序交接通知。
+移除 `POST /v1/admin/feedback/{id}/claim`、`POST /v1/admin/feedback/{id}/assign`、`GET /v1/admin/feedback/{id}/assignees`；旧 `handoff`、`return` 路径继续不提供。列表和详情不再返回 `workflow_stage`、`operator_assignee_user_id`、`operator_assignee_name`、`viewer_can_take_over`。
 
-`GET /v1/admin/feedback/queue` 接受 `queue`（默认 `UNASSIGNED`）、`page`（默认 1）、`pageSize`（默认 20，1–100）、`workArea`、`type`、`q`、`sortBy`（默认 `updatedAt`，仅 `createdAt`/`updatedAt`）和 `sortOrder`（默认 `desc`，仅 `asc`/`desc`，不区分大小写）。无效队列或排序返回业务 400。筛选、授权和队列条件在数据库分页前生效，返回的 `total` 是全部匹配数。管理员界面可用相同筛选、`page=1&pageSize=1` 获取每个可见队列数量。
+玩家追加消息时，通知该板块获授权的已激活账号及超级管理员，按账号去重并排除发送者。新反馈的通知规则不变。
+
+`GET /v1/admin/feedback/queue` 接受 `queue`（默认 `PENDING`）、`page`（默认 1）、`pageSize`（默认 20，1–100）、`workArea`、`type`、`q`、`sortBy`（默认 `updatedAt`，仅 `createdAt`/`updatedAt`）和 `sortOrder`（默认 `desc`，仅 `asc`/`desc`，不区分大小写）。授权和筛选在数据库分页前生效，计数使用相同条件的 `total`。
 
 | 队列 | 服务端条件 |
 | --- | --- |
-| `UNASSIGNED` 待接单 | 开放、未合并、无运营负责人，阶段不是 PROCESSING |
-| `CLAIMED` 已接单 | 开放、未合并，阶段为 PROCESSING 或已有运营负责人，包含其他运营接的单 |
 | `PENDING` 待处理 | 开放、未合并、未搁置，最后一条玩家消息之后没有管理员回复 |
 | `FOLLOWING` 跟进中 | 开放、未合并、未搁置，且无需回复 |
 | `PARKED` 搁置 | 开放、未合并、已搁置；仅管理工作台可用 |
 | `CLOSED` 已结束 | 已结案或关闭，未合并 |
 | `ALL` 全部 | 授权范围内的所有状态，默认隐藏已合并来源，搜索时可查到来源 |
 
-`CLAIMED`、`PENDING`、`FOLLOWING`、`PARKED`、`CLOSED`、`ALL` 可叠加 `mine=true`（运营负责人为当前账号）；`CLAIMED` 另接受 `needsReply=true`。个人反馈接口 `GET /v1/reports?mine=true` 仍按提交人过滤。管理端返回 `reports`、`total`、`page`、`page_size`、`mine`、`sort_by`、`sort_order`（响应中的 `mine` 表示个人列表模式，管理队列恒为 false）。`UNASSIGNED`、`CLAIMED`、`ALL` 保留原有筛选语义，仍可能包含搁置工单。OpenAPI 不提供搁置队列，原有筛选结果不因搁置而变化。
+管理队列和 OpenAPI 忽略旧的 `mine` 参数。为兼容旧客户端，`UNASSIGNED` 映射到 `PENDING`；`CLAIMED` 映射到 `FOLLOWING`，带 `needsReply=true`（OpenAPI 用 `needs_reply=true`）时映射到 `PENDING`。别名不再读取历史分工字段。OpenAPI 延续原有的令牌板块和专区约束，不暴露搁置队列或字段。个人反馈接口 `GET /v1/reports?mine=true` 仍按提交人过滤。
 
 `POST /v1/admin/feedback/{id}/park` 接受可选 `reason`（`BACKLOG`、`NO_SOLUTION`、`UPSTREAM`）和可选 `reply`（最多 1000 字符）。`POST /v1/admin/feedback/{id}/unpark` 无需请求体。两者沿用工单查看与管理权限，仅开放且未合并的工单可操作。非空回复和搁置在同一事务中处理，回复失败不搁置。已搁置时，管理端队列和详情返回 `parking`（`at`、`reason`、`by`、`by_name`）；缺少字段表示未搁置，无需数据迁移。搁置不会产生提醒，也不会在玩家、公开或 OpenAPI 响应中返回字段或处理事件。玩家补充、状态变更与合并会取消搁置并写入内部处理记录。
 
-关闭使用原状态值 `DISMISSED`。有关闭原因时，将原因作为管理员消息与关闭状态一同保存，玩家可在原对话中看到。
+关闭使用原状态值 `DISMISSED`，所有关闭请求均须提供非空原因。原因作为管理员消息与关闭状态一同保存，玩家可在原对话中看到。标记完成不需要先回复。
 
-先更新全部后端实例，再切换前端和 MCP 调用方。旧 DEV_HANDOFF 工单按运营负责人是否存在归入已接单或待接单，正常操作按新阶段写入。旧程序岗位在授权迁移后获得对应运营权限，迁移前编辑这类账号授权返回 409，以保护待合并的板块。
-
-从 backend/ 运行 `mongosh "$SHARE_MONGO_HUB_URI" --quiet --file scripts/migrations/20261123-feedback-operator-workflow.js` 预览工单编号、阶段、账号和板块。生产写入需另行确认。APPLY=1 时在同一事务内转换工单和授权，分别写入工单处理记录与管理员审计。仅原有 DEVELOPER 岗位可合并其程序板块，其他账号的残留字段不产生授权。历史 developerReturnedAt 保留在数据库，应用不读取或更新它。
+前后端应一起切换：旧前端仍调用已删除的分工接口；新前端依赖后台按板块判断操作权限。OpenAPI 调用可继续使用旧队列别名，应停止读取已删除的分工字段。
 
 ## 2026-10-16：取消可见反馈类型，保留底层兼容
 

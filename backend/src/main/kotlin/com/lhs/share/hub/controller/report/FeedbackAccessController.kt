@@ -9,7 +9,6 @@ import com.lhs.share.hub.controller.report.response.CurrentFeedbackAccessRespons
 import com.lhs.share.hub.controller.report.response.FeedbackAccessGrantResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAccessUserCandidateResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAreaOptionResponse
-import com.lhs.share.hub.controller.report.response.FeedbackAssigneeResponse
 import com.lhs.share.hub.repository.entity.FeedbackSpace
 import com.lhs.share.hub.service.report.FeedbackAccessService
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -64,10 +63,6 @@ class FeedbackAccessController(
         @PathVariable key: String,
         @RequestBody request: FeedbackCategoryVisibilityRequest,
     ): ApiResult<FeedbackAreaOptionResponse> = success(service.setCategoryHidden(helper.requireUserId(), key, request.hidden))
-
-    @GetMapping("/v1/admin/feedback/{id}/assignees")
-    fun assignees(@PathVariable id: String): ApiResult<List<FeedbackAssigneeResponse>> =
-        success(service.assignees(helper.requireUserId(), id))
 
     @GetMapping("/v1/admin/feedback-access/users")
     fun searchUsers(

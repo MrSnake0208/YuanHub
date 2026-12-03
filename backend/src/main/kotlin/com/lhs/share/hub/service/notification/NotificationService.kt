@@ -75,12 +75,6 @@ class NotificationService(
         if (reminders.isNotEmpty()) notificationRepository.saveAll(reminders.map { it.copy(readAt = Instant.now()) })
     }
 
-    fun clearFeedbackKinds(ticketId: String, kinds: Set<String>) {
-        val reminders = notificationRepository.findByRefTypeAndRefIdAndReadAtIsNull("FEEDBACK", ticketId)
-            .filter { it.kind in kinds }
-        if (reminders.isNotEmpty()) notificationRepository.saveAll(reminders.map { it.copy(readAt = Instant.now()) })
-    }
-
     /**
      * 查询通知列表
      *

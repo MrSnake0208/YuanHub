@@ -7,6 +7,7 @@ import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.handler.GlobalExceptionHandler
 import com.lhs.share.hub.controller.report.AdminFeedbackController
+import com.lhs.share.hub.controller.report.FeedbackAccessController
 import com.lhs.share.hub.controller.report.FeedbackReportController
 import com.lhs.share.hub.controller.report.response.FeedbackParkingResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportListItem
@@ -22,6 +23,7 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -32,10 +34,12 @@ class AdminFeedbackQueueContractTest {
     private val reports = mockk<FeedbackReportService>()
     private val helper = mockk<AuthenticationHelper>()
     private val users = mockk<UserService>()
-    private val mvc = MockMvcBuilders.standaloneSetup(
+    private val controllers = arrayOf(
         AdminFeedbackController(mockk(), reports, mockk(), helper, users),
         FeedbackReportController(reports, mockk(), helper),
+        FeedbackAccessController(mockk(), helper),
     )
+    private val mvc = MockMvcBuilders.standaloneSetup(*controllers)
         .setControllerAdvice(GlobalExceptionHandler())
         .setMessageConverters(
             MappingJackson2HttpMessageConverter(
@@ -45,12 +49,12 @@ class AdminFeedbackQueueContractTest {
         .build()
 
     @Test
-    fun `queue forwards filters and chosen sorting to the authorized service`() {
+    fun `queue ignores legacy mine and forwards board filters sorting and legacy needsReply`() {
         every { helper.requireUserId() } returns "operator"
         every {
             reports.list(
                 any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                assignedToMe = true, needsReply = true, managementQueue = true,
+                needsReply = true, managementQueue = true,
             )
         } returns
             FeedbackReportListResponse(emptyList(), 0, 2, 20, false, "createdAt", "asc")
@@ -66,7 +70,7 @@ class AdminFeedbackQueueContractTest {
         verify(exactly = 1) {
             reports.list(
                 "operator", 2, 20, null, "EXPERIENCE", "STAR", null, false, null, "保存", "createdAt", "asc", "CLAIMED",
-                assignedToMe = true, needsReply = true, managementQueue = true,
+                needsReply = true, managementQueue = true,
             )
         }
     }
@@ -83,11 +87,23 @@ class AdminFeedbackQueueContractTest {
             .andExpect(jsonPath("$.data.reports[0].id").value("rpt_1"))
             .andExpect(jsonPath("$.data.reports[0].reporter_email").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.reports[0].reporter.email").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.data.reports[0].workflow_stage").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.data.reports[0].operator_assignee_user_id").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.data.reports[0].operator_assignee_name").doesNotHaveJsonPath())
 
         verify {
-            reports.list("operator", 1, 20, null, null, null, null, false, null, null, "updatedAt", "desc", "UNASSIGNED", managementQueue = true)
+            reports.list("operator", 1, 20, null, null, null, null, false, null, null, "updatedAt", "desc", "PENDING", managementQueue = true)
         }
         verify(exactly = 0) { users.findByUsersId(any()) }
+    }
+
+    @Test
+    fun `assignment endpoints are no longer mapped`() {
+        val routes = MockMvcBuilders.standaloneSetup(*controllers).build()
+        listOf("claim", "assign", "handoff", "return").forEach {
+            routes.perform(post("/v1/admin/feedback/rpt_1/$it")).andExpect(status().isNotFound)
+        }
+        routes.perform(get("/v1/admin/feedback/rpt_1/assignees")).andExpect(status().isNotFound)
     }
 
     @Test
@@ -121,6 +137,10 @@ class AdminFeedbackQueueContractTest {
             .andExpect(jsonPath("$.data.reporter_email").value("reporter@example.test"))
             .andExpect(jsonPath("$.data.parking.reason").value("BACKLOG"))
             .andExpect(jsonPath("$.data.detail").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.data.workflow_stage").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.data.operator_assignee_user_id").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.data.operator_assignee_name").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.data.viewer_can_take_over").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.password").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.reporter.password").doesNotHaveJsonPath())
     }

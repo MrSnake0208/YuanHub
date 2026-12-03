@@ -6,11 +6,7 @@ import com.lhs.share.hub.controller.report.response.CurrentFeedbackAccessRespons
 import com.lhs.share.hub.controller.report.response.FeedbackAccessGrantResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAccessUserCandidateResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAreaOptionResponse
-import com.lhs.share.hub.controller.report.response.FeedbackAssigneeResponse
 import com.lhs.share.hub.repository.FeedbackAccessGrantRepository
-import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
-import com.lhs.share.hub.repository.FeedbackTicketRepository
-import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
 import com.lhs.share.hub.repository.entity.AdminAuditAction
 import com.lhs.share.hub.repository.entity.AdminAuditLog
 import com.lhs.share.hub.repository.entity.AdminAuditSnapshot
@@ -19,11 +15,9 @@ import com.lhs.share.hub.repository.entity.FeedbackAccessGrant
 import com.lhs.share.hub.repository.entity.FeedbackCategory
 import com.lhs.share.hub.repository.entity.FeedbackSpace
 import com.lhs.share.hub.repository.entity.FeedbackTicket
-import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
 import com.lhs.share.hub.service.admin.AdminAuditService
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
-import com.lhs.share.hub.service.notification.NotificationService
 import com.lhs.share.service.UserService
 import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpStatus
@@ -38,10 +32,6 @@ class FeedbackAccessService(
     private val userService: UserService,
     private val authorizationService: AdminAuthorizationService,
     private val auditService: AdminAuditService,
-    private val ticketRepository: FeedbackTicketRepository,
-    private val ticketQueryRepository: FeedbackTicketQueryRepository,
-    private val workflowEvents: FeedbackWorkflowEventRepository,
-    private val notificationService: NotificationService,
     private val categories: FeedbackCategoryService,
 ) {
     fun current(userId: String, spaceId: String? = null): CurrentFeedbackAccessResponse {
@@ -99,34 +89,19 @@ class FeedbackAccessService(
     fun operatorAreas(userId: String): Set<String> = authorizationService.operatorAreasFor(userId)
 
     fun canViewTicket(userId: String, ticket: FeedbackTicket): Boolean =
-        matchesSpace(ticket) && FeedbackWorkflow.area(ticket) in operatorAreas(userId)
-
-    fun canControlTicket(userId: String, ticket: FeedbackTicket): Boolean = matchesSpace(ticket) &&
-        (
+        matchesSpace(ticket) && (
             authorizationService.hasRole(userId, AdminRole.SUPER_ADMIN) ||
-                (ticket.operatorAssigneeUserId == userId && FeedbackWorkflow.area(ticket) in operatorAreas(userId))
+                FeedbackWorkflow.area(ticket) in operatorAreas(userId)
             )
 
-    fun canClaimTicket(userId: String, ticket: FeedbackTicket): Boolean =
-        matchesSpace(ticket) && FeedbackWorkflow.area(ticket) in operatorAreas(userId)
+    fun canControlTicket(userId: String, ticket: FeedbackTicket): Boolean = canViewTicket(userId, ticket)
 
     fun operatorUserIds(area: String): Set<String> = repository.findByOperatorAreasContaining(area)
         .filter { "OPERATOR" in it.feedbackRoles && userService.get(it.userId)?.activated == true }
         .mapTo(linkedSetOf()) { it.userId }
 
-    fun assignees(actor: String, ticketId: String): List<FeedbackAssigneeResponse> {
-        val ticket = ticketRepository.findById(ticketId).orElseThrow {
-            ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
-        }
-        if (!canControlTicket(actor, ticket)) throw ApiResultException(HttpStatus.FORBIDDEN.value(), "无权转交该工单")
-        if (!FeedbackWorkflow.isActive(ticket) || FeedbackWorkflow.stage(ticket) != FeedbackWorkflow.PROCESSING) {
-            throw ApiResultException(HttpStatus.CONFLICT.value(), "工单当前不可转交")
-        }
-        return (operatorUserIds(FeedbackWorkflow.area(ticket)) + authorizationService.superAdminUserIds())
-            .filter { it != ticket.operatorAssigneeUserId }
-            .mapNotNull { userId -> userService.get(userId)?.let { FeedbackAssigneeResponse(userId, it.userName) } }
-            .sortedWith(compareBy({ it.userName }, { it.id }))
-    }
+    fun ticketOperatorUserIds(ticket: FeedbackTicket): Set<String> =
+        if (matchesSpace(ticket)) operatorUserIds(FeedbackWorkflow.area(ticket)) + authorizationService.superAdminUserIds() else emptySet()
 
     fun listGrants(adminUserId: String): List<FeedbackAccessGrantResponse> {
         authorizationService.requirePermission(adminUserId, AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE)
@@ -269,7 +244,6 @@ class FeedbackAccessService(
             ),
         )
         authorizationService.invalidateGrant(userId)
-        requeueUnqualified(userId, adminUserId)
         auditService.record(
             AdminAuditLog(
                 actorUserId = adminUserId,
@@ -290,7 +264,6 @@ class FeedbackAccessService(
         val before = repository.findById(userId).orElse(null) ?: return
         repository.deleteById(userId)
         authorizationService.invalidateGrant(userId)
-        requeueUnqualified(userId, adminUserId)
         auditService.record(
             AdminAuditLog(
                 actorUserId = adminUserId,
@@ -310,32 +283,6 @@ class FeedbackAccessService(
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), e.message)
         }
     }.toSet()
-
-    private fun requeueUnqualified(userId: String, actorUserId: String) {
-        val retainedAreas = authorizationService.operatorAreasFor(userId)
-        ticketRepository.findByOperatorAssigneeUserIdAndStatusAndMergedIntoIdIsNull(userId, "OPEN")
-            .filter { FeedbackWorkflow.area(it) !in retainedAreas }
-            .forEach { ticket ->
-                ticketQueryRepository.saveIfUnchanged(
-                    ticket,
-                    ticket.copy(
-                        workflowStage = FeedbackWorkflow.UNASSIGNED,
-                        operatorAssigneeUserId = null,
-                        operatorAssignedAt = null,
-                        updatedAt = Instant.now(),
-                    ),
-                ) ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "负责人工单已变化，请刷新授权后重试")
-                notificationService.clearFeedbackTasks(checkNotNull(ticket.id))
-                workflowEvents.save(
-                    FeedbackWorkflowEvent(
-                        ticketId = checkNotNull(ticket.id),
-                        action = "REQUEUE",
-                        actorUserId = actorUserId,
-                        note = "运营权限已撤销，返回待接单池",
-                    ),
-                )
-            }
-    }
 
     private fun validateWorkAreas(areas: Set<String>): Set<String> = areas.map { it.trim().uppercase() }
         .also { normalized ->

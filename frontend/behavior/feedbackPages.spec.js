@@ -28,7 +28,7 @@ vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn(), prompt: v
 vi.mock('../src/api/feedback.js', () => ({
   getFeedback: vi.fn(), getManagedFeedback: vi.fn(), getFeedbackAccess: vi.fn(), listMyFeedback: vi.fn(), listManagedFeedback: vi.fn(), listWorkflowFeedback: vi.fn(), listFeedbackWorkflowEvents: vi.fn(),
   getFeedbackQueueCounts: vi.fn(),
-  claimFeedback: vi.fn(), assignFeedback: vi.fn(), changeFeedbackWorkArea: vi.fn(), listFeedbackAssignees: vi.fn(),
+  changeFeedbackWorkArea: vi.fn(),
   createFeedback: vi.fn(), appendMyFeedbackMessage: vi.fn(), appendManagedFeedbackMessage: vi.fn(),
   updateMyFeedbackStatus: vi.fn(), updateManagedFeedbackStatus: vi.fn(), downloadFeedbackAttachment: vi.fn(),
   mergeFeedback: vi.fn(), updateFeedbackVersions: vi.fn(),
@@ -113,15 +113,15 @@ it.each(['返回列表', 'Escape'])('管理员回复草稿在%s关闭时可保�
 })
 
 it('取消流转草稿须确认，拒绝后保留处理说明', async () => {
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING' })
+  api.getManagedFeedback.mockResolvedValue(ticket('rpt_a'))
   const wrapper = render(ManagedFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
   await more(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === '转交运营…').trigger('click')
-  await wrapper.get('.fw-inline-flow input[aria-label="交接说明"]').setValue('分类说明')
+  await wrapper.findAll('button').find(button => button.text() === '关闭反馈…').trigger('click')
+  await wrapper.get('.fw-inline-flow textarea').setValue('分类说明')
   dialog.confirm.mockResolvedValue(false)
-  await wrapper.get('.fw-inline-flow .feedback-button').trigger('click'); await flushPromises()
-  expect(wrapper.get('.fw-inline-flow input[aria-label="交接说明"]').element.value).toBe('分类说明')
+  await wrapper.findAll('.fw-inline-flow button').find(button => button.text() === '取消').trigger('click'); await flushPromises()
+  expect(wrapper.get('.fw-inline-flow textarea').element.value).toBe('分类说明')
   wrapper.unmount()
 })
 
@@ -183,19 +183,17 @@ it('工作台在详情复制完整工单编号并反馈结果', async () => {
   vi.unstubAllGlobals()
 })
 
-it('跟进中的负责人和板块筛选可以叠加并保留排序', async () => {
+it('跟进中保留板块筛选和排序', async () => {
   api.getFeedbackAccess.mockResolvedValue({ operator_areas: ['STAR'], available_categories: [{ key: 'STAR', label: '星石' }] })
   const wrapper = render(ManagedFeedback); await flushPromises()
   const claimed = wrapper.findAll('.feedback-work-queues button').find(tab => tab.text().startsWith('跟进中'))
   expect(claimed.text()).toContain('4')
   await claimed.trigger('click'); await flushPromises()
-  await settings(wrapper)
-  await wrapper.get('.fw-pop-check input').setValue(true); await flushPromises()
   await areaSelect(wrapper).setValue('STAR'); await flushPromises()
   await wrapper.get('[aria-label="反馈排序"]').setValue('updated'); await flushPromises()
-  expect(api.listWorkflowFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ queue: 'FOLLOWING', mine: true, workArea: 'STAR', sortBy: 'updatedAt', sortOrder: 'desc' }))
+  expect(api.listWorkflowFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ queue: 'FOLLOWING', workArea: 'STAR', sortBy: 'updatedAt', sortOrder: 'desc' }))
   await wrapper.get('[aria-label="反馈排序"]').setValue('latest'); await flushPromises()
-  expect(api.listWorkflowFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ queue: 'FOLLOWING', mine: true, workArea: 'STAR', sortBy: 'createdAt', sortOrder: 'desc' }))
+  expect(api.listWorkflowFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ queue: 'FOLLOWING', workArea: 'STAR', sortBy: 'createdAt', sortOrder: 'desc' }))
   expect(areaSelect(wrapper).findAll('option').some(option => option.element.value === 'STAR')).toBe(true)
   wrapper.unmount()
 })
@@ -218,7 +216,7 @@ it('较慢的旧筛选计数不能覆盖新筛选，失败不伪造零', async (
 it.each(['RESOLVED', 'DISMISSED'])('%s 成功后保留第2页和筛选并显示结果', async status => {
   const items = Array.from({ length: 65 }, (_, index) => summary(`rpt_${index}`))
   api.listWorkflowFeedback.mockImplementation(async ({ page, pageSize }) => ({ items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length }))
-  api.getManagedFeedback.mockImplementation(async id => ({ ...ticket(id), workflowStage: 'PROCESSING' }))
+  api.getManagedFeedback.mockImplementation(async id => ticket(id))
   api.updateManagedFeedbackStatus.mockResolvedValue({ ...ticket('rpt_20'), status })
   const wrapper = render(ManagedFeedback); await flushPromises()
   await areaSelect(wrapper).setValue('STAR'); await flushPromises()
@@ -246,7 +244,7 @@ it.each(['RESOLVED', 'DISMISSED'])('%s 成功后保留第2页和筛选并显示�
 it('重新打开确认期间切换工单不能将结果写到旧工单', async () => {
   const pending = deferred()
   dialog.confirm.mockReturnValue(pending.promise)
-  api.getManagedFeedback.mockImplementation(async id => ({ ...ticket(id), status: 'RESOLVED', workflowStage: 'PROCESSING' }))
+  api.getManagedFeedback.mockImplementation(async id => ({ ...ticket(id), status: 'RESOLVED' }))
   const wrapper = render(ManagedFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
   await wrapper.findAll('.fw-d-actions button').find(button => button.text() === '重新打开').trigger('click'); await flushPromises()
@@ -258,7 +256,7 @@ it('重新打开确认期间切换工单不能将结果写到旧工单', async (
 })
 
 it('重新打开确认取消或确认期间账号切换时不提交', async () => {
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), visibility: 'PUBLIC', status: 'RESOLVED', workflowStage: 'PROCESSING' })
+  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), visibility: 'PUBLIC', status: 'RESOLVED' })
   const wrapper = render(ManagedFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
   dialog.confirm.mockResolvedValue(false)
@@ -348,7 +346,7 @@ it('合并搜索变化立即清除旧目标，过期搜索不能恢复旧结果'
 it('手机全屏详情限制 Tab，按 Escape 关闭并恢复焦点', async () => {
   installViewport(390)
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING' })
+  api.getManagedFeedback.mockResolvedValue(ticket('rpt_a'))
   const wrapper = render(ManagedFeedback, { attachTo: document.body, global: { stubs: { teleport: false } } }); await flushPromises()
   const portal = selector => new DOMWrapper(document.querySelector(selector))
   const detail = () => portal(detailSelector)
@@ -366,7 +364,7 @@ it('手机全屏详情限制 Tab，按 Escape 关闭并恢复焦点', async () =
   wrapper.unmount()
 })
 
-it.each(['Desktop', 'Mobile'])('keeps reporter messages on the left and admin messages on the right: %s', end => {
+it.each(['Desktop', 'Mobile'])('玩家端对话按自己和对方对齐：%s', end => {
   const source = readFileSync(join(process.cwd(), 'src/components/feedback/FeedbackTicketDetail.vue'), 'utf8')
     + readFileSync(join(process.cwd(), `src/components/feedback/feedbackTicketDetail${end}.css`), 'utf8')
   const declarationsFor = selector => {
@@ -376,8 +374,6 @@ it.each(['Desktop', 'Mobile'])('keeps reporter messages on the left and admin me
     return matches.map(match => match[1]).join('\n')
   }
 
-  // 组件在 5822bc1 之后按「自己 / 对方」对齐气泡（对方靠左，自己靠右）。
-  // 管理员查看工单时，提交人 = is-other（左），管理员 = is-self（右），与本用例意图一致。
   expect(declarationsFor('.detail-message.is-other')).toContain('justify-self: start')
   expect(declarationsFor('.detail-message.is-self')).toContain('justify-self: end')
   expect(declarationsFor('.detail-message.is-self header')).toContain('flex-direction: row-reverse')
@@ -402,9 +398,6 @@ beforeEach(() => {
   markAllManagedFeedbackRead.mockReset().mockResolvedValue(0)
   auth.userInfo = { id: 'tester' }
   api.listFeedbackWorkflowEvents.mockReset().mockResolvedValue([])
-  api.listFeedbackAssignees.mockReset().mockResolvedValue([])
-  api.claimFeedback.mockReset()
-  api.assignFeedback.mockReset()
   api.changeFeedbackWorkArea.mockReset()
   api.appendMyFeedbackMessage.mockReset()
   api.appendManagedFeedbackMessage.mockReset()
@@ -638,62 +631,6 @@ it('管理员工作台默认待处理、最早提交，并可切回全部', asyn
   wrapper.unmount()
 })
 
-it('接单后仍在待处理，保持详情并可继续选择下一单', async () => {
-  let detail = { ...ticket('rpt_a'), workflowStage: 'UNASSIGNED', needsReply: true }
-  api.listWorkflowFeedback.mockImplementation(async () => ({ items: [detail, summary('rpt_b')], total: 2 }))
-  api.getManagedFeedback.mockImplementation(async id => id === detail.id ? detail : ticket(id))
-  api.claimFeedback.mockImplementation(async () => (detail = {
-    ...detail, workflowStage: 'PROCESSING', operatorAssigneeName: '测试运营', operatorAssigneeUserId: 'operator'
-  }))
-  const wrapper = render(ManagedFeedback); await flushPromises()
-  await choose(wrapper, 'rpt_a')
-  await more(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === '接单').trigger('click'); await flushPromises()
-  expect(api.claimFeedback).toHaveBeenCalledWith('rpt_a')
-  expect(api.listFeedbackWorkflowEvents).not.toHaveBeenCalled()
-  expect(wrapper.get('.fw-meta').text()).toContain('测试运营')
-  expect(api.listWorkflowFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ queue: 'PENDING' }))
-  expect(wrapper.findAll('.feedback-work-queues button').find(button => button.text().startsWith('待处理')).attributes('aria-pressed')).toBe('true')
-  expect(wrapper.get('.fw-pager').text()).toContain('共 2 条')
-  expect(wrapper.get('[data-ticket-id="rpt_a"] .fw-row-state').text()).toBe('待回复')
-  await close(wrapper)
-  await choose(wrapper, 'rpt_b')
-  expect(api.getManagedFeedback).toHaveBeenLastCalledWith('rpt_b')
-  wrapper.unmount()
-})
-
-it.each([20, 30, 50])('每页 %i 条时连续接单保持筛选、数量与有效页码', async pageSize => {
-  const unassigned = Array.from({ length: pageSize * 2 + 4 }, (_, index) => summary(`rpt_${index}`))
-  api.listWorkflowFeedback.mockImplementation(async ({ page, pageSize }) => ({
-    items: unassigned.slice((page - 1) * pageSize, page * pageSize), total: unassigned.length
-  }))
-  api.getManagedFeedback.mockImplementation(async id => ({ ...ticket(id), workflowStage: 'UNASSIGNED', workArea: 'STAR' }))
-  api.claimFeedback.mockImplementation(async id => {
-    return { ...ticket(id), workflowStage: 'PROCESSING', workArea: 'STAR', operatorAssigneeName: '测试运营', operatorAssigneeUserId: 'operator' }
-  })
-  const wrapper = render(ManagedFeedback); await flushPromises()
-  await wrapper.get('input[name="managed-feedback-search"]').setValue('待处理')
-  await wrapper.get('form[role="search"]').trigger('submit'); await flushPromises()
-  await areaSelect(wrapper).setValue('STAR'); await flushPromises()
-  await settings(wrapper)
-  await wrapper.get('[aria-label="每页显示数量"]').setValue(String(pageSize)); await flushPromises()
-  await wrapper.get('[aria-label="下一页"]').trigger('click'); await flushPromises()
-  const ids = [`rpt_${pageSize}`, `rpt_${pageSize + 1}`]
-  for (const id of ids) {
-    await choose(wrapper, id)
-    await more(wrapper)
-    await wrapper.findAll('button').find(button => button.text() === '接单').trigger('click'); await flushPromises()
-    expect(api.listWorkflowFeedback).toHaveBeenLastCalledWith(expect.objectContaining({
-      queue: 'PENDING', page: 2, pageSize, q: '待处理', workArea: 'STAR'
-    }))
-    expect(wrapper.get('.fw-meta').text()).toContain('测试运营')
-    await close(wrapper)
-  }
-  expect(api.claimFeedback.mock.calls).toEqual(ids.map(id => [id]))
-  expect(wrapper.get('.fw-pager').text()).toContain(`共 ${pageSize * 2 + 4} 条`)
-  wrapper.unmount()
-})
-
 it.each([30, 50])('切换到每页 %i 条重置页码，保留筛选并更新分页区间', async pageSize => {
   const items = Array.from({ length: 105 }, (_, index) => summary(`rpt_${index}`))
   api.listWorkflowFeedback.mockImplementation(async ({ page, pageSize }) => ({
@@ -726,10 +663,10 @@ it.each([20, 0])('末页关闭后剩余 %i 条时回退有效页码', async rema
   api.listWorkflowFeedback.mockImplementation(async ({ page, pageSize }) => ({
     items: unassigned.slice((page - 1) * pageSize, page * pageSize), total: unassigned.length
   }))
-  api.getManagedFeedback.mockImplementation(async id => ({ ...ticket(id), workflowStage: 'UNASSIGNED' }))
+  api.getManagedFeedback.mockImplementation(async id => ticket(id))
   api.updateManagedFeedbackStatus.mockImplementation(async () => {
     unassigned.length = remaining
-    return { ...ticket('rpt_a'), status: 'DISMISSED', workflowStage: 'UNASSIGNED' }
+    return { ...ticket('rpt_a'), status: 'DISMISSED' }
   })
   const wrapper = render(ManagedFeedback); await flushPromises()
   await wrapper.get('[aria-label="下一页"]').trigger('click'); await flushPromises()
@@ -751,66 +688,22 @@ it.each([20, 0])('末页关闭后剩余 %i 条时回退有效页码', async rema
   wrapper.unmount()
 })
 
-it('转交运营从当前板块候选人中选择并提交用户 ID', async () => {
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING', workArea: 'OPERATOR', operatorAssigneeUserId: 'tester', operatorAssigneeName: '当前运营' })
-  api.listFeedbackAssignees.mockResolvedValue([{ id: 'next', userName: '下一位运营' }])
-  api.assignFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING', workArea: 'OPERATOR', operatorAssigneeUserId: 'next', operatorAssigneeName: '下一位运营' })
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
-  const wrapper = render(ManagedFeedback); await flushPromises()
-  await choose(wrapper, 'rpt_a')
-  expect(wrapper.find('[aria-label="工单操作"]').exists()).toBe(false)
-  await more(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === '转交运营…').trigger('click')
-  await flushPromises()
-  expect(wrapper.get('.fw-inline-flow').exists()).toBe(true)
-  expect(api.listFeedbackAssignees).toHaveBeenCalledWith('rpt_a')
-  expect(wrapper.get('.fw-inline-flow').text()).toContain('下一位运营')
-  await wrapper.get('.fw-inline-flow select').setValue('next')
-  await wrapper.get('.fw-inline-flow input[aria-label="交接说明"]').setValue('请接手')
-  await wrapper.get('.fw-inline-flow').trigger('submit')
-  await flushPromises()
-  expect(api.assignFeedback).toHaveBeenCalledWith('rpt_a', 'next', '请接手')
-  wrapper.unmount()
-})
-
 it('取消流转表单不收起常驻回复区', async () => {
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING', workArea: 'OPERATOR' })
+  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workArea: 'OPERATOR' })
   const wrapper = render(ManagedFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
   await more(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === '转交运营…').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === '关闭反馈…').trigger('click')
   expect(wrapper.get('.fw-inline-flow').exists()).toBe(true)
   expect(wrapper.find('.fw-composer').exists()).toBe(true)
-  await wrapper.get('.fw-inline-flow .feedback-button').trigger('click'); await flushPromises()
+  await wrapper.findAll('.fw-inline-flow button').find(button => button.text() === '取消').trigger('click'); await flushPromises()
   expect(wrapper.find('.fw-inline-flow').exists()).toBe(false)
   expect(wrapper.find('.fw-composer').exists()).toBe(true)
   wrapper.unmount()
 })
 
-it('转交候选人加载失败时可重试，且旧工单结果不会进入新工单', async () => {
-  const pending = deferred()
-  api.getManagedFeedback.mockImplementation(async id => ({ ...ticket(id), workflowStage: 'PROCESSING', workArea: 'OPERATOR' }))
-  api.listFeedbackAssignees.mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error('加载失败')).mockResolvedValueOnce([{ id: 'next', userName: '可选运营' }])
-  const wrapper = render(ManagedFeedback); await flushPromises()
-  await choose(wrapper, 'rpt_a')
-  await more(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === '转交运营…').trigger('click')
-  await close(wrapper)
-  await choose(wrapper, 'rpt_b')
-  await more(wrapper)
-  await wrapper.findAll('button').find(button => button.text() === '转交运营…').trigger('click')
-  await flushPromises()
-  pending.resolve([{ id: 'stale', userName: '旧工单运营' }]); await flushPromises()
-  expect(wrapper.get('.fw-inline-flow').text()).toContain('加载失败')
-  expect(wrapper.get('.fw-inline-flow').text()).not.toContain('旧工单运营')
-  await wrapper.get('.feedback-workflow-error button').trigger('click')
-  await flushPromises()
-  expect(wrapper.get('.fw-inline-flow').text()).toContain('可选运营')
-  wrapper.unmount()
-})
-
 it('运营调整工单板块', async () => {
-  const detail = { ...ticket('rpt_a'), workflowStage: 'PROCESSING', workArea: 'OPERATOR', operatorAssigneeUserId: 'tester' }
+  const detail = { ...ticket('rpt_a'), workArea: 'OPERATOR' }
   api.getFeedbackAccess.mockResolvedValue({ super_admin: true, available_categories: [
     { key: 'OPERATOR', label: '密探养成' }, { key: 'INVENTORY', label: '仓库' }
   ] })
@@ -827,7 +720,7 @@ it('运营调整工单板块', async () => {
 })
 
 it('处理记录打开弹窗时才查询，并显示中文动作', async () => {
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING', workArea: 'OPERATOR' })
+  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workArea: 'OPERATOR' })
   api.listFeedbackWorkflowEvents.mockResolvedValue([{ id: 'event_1', action: 'CLAIM', actorUserId: '', note: '接单', createdAt: '2026-09-28T00:00:00Z' }])
   const wrapper = render(ManagedFeedback, { attachTo: document.body }); await flushPromises()
   await choose(wrapper, 'rpt_a')
@@ -849,7 +742,7 @@ it('处理记录打开弹窗时才查询，并显示中文动作', async () => {
 
 it('处理记录加载失败可重试，旧工单结果不会进入新工单', async () => {
   const pending = deferred()
-  api.getManagedFeedback.mockImplementation(async id => ({ ...ticket(id), workflowStage: 'PROCESSING' }))
+  api.getManagedFeedback.mockImplementation(async id => ticket(id))
   api.listFeedbackWorkflowEvents.mockRejectedValueOnce(new Error('加载失败'))
     .mockReturnValueOnce(pending.promise)
     .mockResolvedValueOnce([{ id: 'event_b', action: 'HANDOFF', note: 'B 的记录' }])
@@ -871,7 +764,7 @@ it('处理记录加载失败可重试，旧工单结果不会进入新工单', a
 })
 
 it('管理员详情隐藏关联版本入口与摘要，也不加载版本列表', async () => {
-  const detail = { ...ticket('rpt_a'), workflowStage: 'PROCESSING', targetVersionLabel: '1.0', completedVersionLabel: '1.1' }
+  const detail = { ...ticket('rpt_a'), targetVersionLabel: '1.0', completedVersionLabel: '1.1' }
   api.getManagedFeedback.mockResolvedValue(detail)
   const wrapper = render(ManagedFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
@@ -884,7 +777,7 @@ it('管理员详情隐藏关联版本入口与摘要，也不加载版本列表'
 })
 
 it('已结束工单保留重新打开，隐藏合并与其他处理按钮', async () => {
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), status: 'RESOLVED', workflowStage: 'PROCESSING' })
+  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), status: 'RESOLVED' })
   const wrapper = render(ManagedFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
   await more(wrapper)
@@ -898,8 +791,8 @@ it('已结束工单保留重新打开，隐藏合并与其他处理按钮', asyn
 })
 
 it('活动工单的合并入口复用原弹窗，已有子反馈时隐藏入口', async () => {
-  api.getManagedFeedback.mockResolvedValueOnce({ ...ticket('rpt_a'), workflowStage: 'PROCESSING' })
-    .mockResolvedValueOnce({ ...ticket('rpt_b'), workflowStage: 'PROCESSING', mergedCount: 2 })
+  api.getManagedFeedback.mockResolvedValueOnce(ticket('rpt_a'))
+    .mockResolvedValueOnce({ ...ticket('rpt_b'), mergedCount: 2 })
   const wrapper = render(ManagedFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
   await more(wrapper)
@@ -980,7 +873,7 @@ describe.each([
     const update = mode === 'personal' ? api.updateMyFeedbackStatus : api.updateManagedFeedbackStatus
     update.mockReturnValue(pending.promise)
     if (mode === 'managed') {
-      detailApi.mockImplementation(async id => ({ ...ticket(id), workflowStage: 'PROCESSING' }))
+      detailApi.mockImplementation(async id => ticket(id))
       vi.spyOn(window, 'confirm').mockReturnValue(true)
     }
     const wrapper = render(component); await flushPromises()
@@ -1158,7 +1051,7 @@ it('personal quota exhaustion explains why supplementing is unavailable without 
 
 it('escape inside the nested merge dialog closes only the merge dialog', async () => {
   // 焦点栈在 document 捕获键盘事件，真实挂载后验证二级弹窗的事件路径。
-  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING' })
+  api.getManagedFeedback.mockResolvedValue(ticket('rpt_a'))
   const wrapper = render(ManagedFeedback, { attachTo: document.body }); await flushPromises()
   await choose(wrapper, 'rpt_a')
   await more(wrapper)
@@ -1270,10 +1163,10 @@ it('我的反馈生命周期与历史管理员回复独立，历史不同类型�
   wrapper.unmount()
 })
 
-it('工作台按真实未读和待回复状态显示，隐藏本人的负责人标签', async () => {
+it('工作台按消息区分新反馈、待回复和跟进中并保留未读标记', async () => {
   api.listWorkflowFeedback.mockResolvedValue({ items: [
-    { ...summary('rpt_new'), workArea: 'STAR', workflowStage: 'UNASSIGNED', teamUnread: false, needsReply: true },
-    { ...summary('rpt_reply'), workArea: 'STAR', workflowStage: 'PROCESSING', operatorAssigneeUserId: 'tester', teamUnread: true, needsReply: true }
+    { ...summary('rpt_new'), workArea: 'STAR', teamUnread: false, needsReply: true },
+    { ...summary('rpt_reply'), workArea: 'STAR', hasAdminReply: true, teamUnread: true, needsReply: true }
   ], total: 2 })
   const wrapper = render(ManagedFeedback); await flushPromises()
   const queues = wrapper.findAll('.feedback-work-queues button')
@@ -1287,12 +1180,12 @@ it('工作台按真实未读和待回复状态显示，隐藏本人的负责人�
   expect(rows[1].get('.fw-row-state').text()).toBe('待回复')
   expect(rows[1].find('.fw-row-owner').exists()).toBe(false)
   api.listWorkflowFeedback.mockResolvedValueOnce({ items: [
-    { ...summary('rpt_answered'), workflowStage: 'PROCESSING', operatorAssigneeUserId: 'colleague', needsReply: false }
+    { ...summary('rpt_answered'), hasAdminReply: true, needsReply: false }
   ], total: 1 })
   await wrapper.findAll('.feedback-work-queues button').find(button => button.text().startsWith('跟进中')).trigger('click')
   await flushPromises()
   const following = wrapper.get(rowSelector)
-  expect(following.get('.fw-row-owner').text()).toBe('colleague 负责')
+  expect(following.find('.fw-row-owner').exists()).toBe(false)
   expect(following.find('.fw-row-state').exists()).toBe(false)
   wrapper.unmount()
 })
@@ -1310,7 +1203,7 @@ it.each([['用户', MyFeedback], ['管理员', ManagedFeedback]])('%s不选择�
     await wrapper.get('.page-header-action').trigger('click'); await flushPromises()
     expect(wrapper.findAll('.feedback-form-grid select option').some(option => option.element.value === 'OPERATOR')).toBe(false)
   } else {
-    api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), workflowStage: 'PROCESSING' })
+    api.getManagedFeedback.mockResolvedValue(ticket('rpt_a'))
     await choose(wrapper, 'rpt_a')
     await wrapper.get('button[aria-label="调整板块"]').trigger('click')
     expect(wrapper.get('[role="group"][aria-label="调整板块"]').text()).not.toContain('已隐藏的历史板块')
