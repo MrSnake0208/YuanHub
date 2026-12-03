@@ -296,8 +296,6 @@ test('管理员反馈未读仅用于管理详情，全站反馈入口不承载�
   assert.doesNotMatch(sidebar, /getUnreadNotificationCount/)
   assert.doesNotMatch(sidebar, /fetchUnreadCount|unreadPollTimer/)
   assert.match(managePage, /feedbackUnreadStore\.refreshFeedbackUnread\(\{ force: true \}\)/)
-  // 排序请求由 behavior/feedbackPages.spec.js 的 mounted tests 验证。
-  assert.match(managePage, /setInterval\([\s\S]*loadFeedback\(\{ background: true \}\)/)
   assert.match(managePage, /:selected-item="selectedDetail"/)
   assert.match(managePage, /:unread-feedback-ids="unreadFeedbackIds"/)
 })

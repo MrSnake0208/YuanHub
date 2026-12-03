@@ -32,9 +32,9 @@ afterEach(async () => {
 })
 
 describe('公共 Dialog 键盘行为', () => {
-  it('驳回原因可不限长度，下一次普通 prompt 恢复默认 64 字符', async () => {
+  it('长文本 prompt 可不限长度，下一次普通 prompt 恢复默认 64 字符', async () => {
     render(AppDialog)
-    const reason = dialog.prompt({ title: '驳回反馈', maxLength: null })
+    const reason = dialog.prompt({ title: '补充详细信息', maxLength: null })
     await flushPromises()
     const input = new DOMWrapper(document.body.querySelector('.dialog-field input'))
     expect(input.attributes('maxlength')).toBeUndefined()

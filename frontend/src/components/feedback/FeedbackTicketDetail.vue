@@ -1,21 +1,22 @@
 <template>
-  <div class="feedback-ticket-detail">
+  <div class="feedback-ticket-detail" :class="{ 'is-workbench-thread': workflow }">
     <div v-if="loading" class="detail-state" role="status">正在加载详情…</div>
     <div v-else-if="error" class="detail-state error" role="alert">{{ error }}</div>
 
-    <div v-if="showReporter" class="detail-reporter">
+    <div v-if="showReporter && !workflow" class="detail-reporter">
       <span>提交人</span>
       <strong>{{ item.reporterName || item.reporter?.userName || '未知用户' }}</strong>
       <code>{{ item.reporter?.id || item.reporterUserId || '' }}</code>
     </div>
 
     <!-- 应用诊断信息：版本与 Build 即使未勾选 consent 也会记录；旧工单没有该字段时不渲染。 -->
-    <p v-if="showReporter && diagnosticsLine" class="detail-build" :title="diagnosticsTitle">
+    <p v-if="showReporter && !workflow && diagnosticsLine" class="detail-build" :title="diagnosticsTitle">
       {{ diagnosticsLine }}
     </p>
 
-    <section v-if="item.diagnosticReport" class="detail-section" aria-label="MaaYuan 诊断摘要">
-      <h3>MaaYuan 百宝箱诊断</h3>
+    <component v-if="item.diagnosticReport" :is="workflow ? 'details' : 'section'" class="detail-section" aria-label="MaaYuan 诊断摘要">
+      <summary v-if="workflow"><Stethoscope :size="15" aria-hidden="true" />MaaYuan 百宝箱诊断 · {{ diagnosticLabel(diagnosticOutcomeLabels, item.diagnosticReport.outcome) }} · {{ diagnosticLabel(diagnosticResourceLabels, item.diagnosticReport.resource) || '未提供' }}</summary>
+      <h3 v-else>MaaYuan 百宝箱诊断</h3>
       <p class="detail-content detail-diagnostic">{{ diagnosticLabel(diagnosticOutcomeLabels, item.diagnosticReport.outcome) }} · {{ item.diagnosticReport.resourceVersion }}<br />
         资源：{{ diagnosticLabel(diagnosticResourceLabels, item.diagnosticReport.resource) || '未提供' }} · 界面文字：{{ diagnosticLabel(diagnosticUiScriptLabels, item.diagnosticReport.uiScript) || '未提供' }}<br />
         密探：{{ (item.diagnosticReport.operatorIds || []).join('、') || '未识别' }}
@@ -36,62 +37,75 @@
       <p v-else class="detail-content detail-diagnostic">
         错误码：{{ (item.diagnosticReport.issueCodes || []).map(diagnosticCodeLabel).join('、') }}
       </p>
-    </section>
+    </component>
 
-    <section v-if="!item.messages || !item.messages.length" class="detail-section">
+    <section v-if="(!workflow || item.content) && !item.messages?.length" class="detail-section" :class="{ 'detail-message is-reporter': workflow }">
       <h3>反馈内容</h3>
       <p class="detail-content">{{ item.content }}</p>
     </section>
 
     <section v-if="item.messages && item.messages.length" class="detail-section conversation-section">
-      <h3>沟通记录 <span>{{ item.messages.length }}</span></h3>
-      <article
-        v-for="msg in item.messages"
-        :key="msg.id"
-        class="detail-message"
-        :class="[msg.isAdmin ? 'is-admin' : 'is-reporter', isOwnMessage(msg) ? 'is-self' : 'is-other']"
-      >
-        <header>
-          <span v-if="msg.isAdmin" class="detail-admin-label">
-            <ShieldCheck :size="13" aria-hidden="true" />
-            <strong>管理员</strong>
-          </span>
-          <strong v-else>{{ isOwnMessage(msg) ? '我' : reporterLabel }}</strong>
-          <time :datetime="msg.createdAt">{{ formatDate(msg.createdAt) }}</time>
-        </header>
-        <p>{{ msg.content }}</p>
-        <div v-if="msg.images && msg.images.length" class="detail-media-grid">
-          <a v-for="image in msg.images" :key="image.id" :href="failedImages.has(imageKey(msg, image)) ? undefined : imageSource(image) || undefined" target="_blank" rel="noopener noreferrer">
-            <div v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</div>
-            <span v-else-if="image.privateStorage && !imageSource(image)" role="status">正在加载截图…</span>
-            <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
-          </a>
-        </div>
-        <div v-if="msg.files && msg.files.length" class="detail-file-list">
-          <div v-for="file in msg.files" :key="file.id" class="detail-file-row">
-            <component :is="fileIcon(file)" :size="20" aria-hidden="true" />
-            <span class="detail-file-copy">
-              <strong :title="file.name">{{ file.name }}</strong>
-              <small>{{ fileType(file) }} · {{ formatSize(file.size) }}</small>
-              <small v-if="downloadErrors[file.id]" class="detail-file-error" role="alert">{{ downloadErrors[file.id] }}</small>
+      <h3 v-if="!workflow">沟通记录 <span>{{ item.messages.length }}</span></h3>
+      <template v-for="msg in item.messages" :key="msg.id">
+        <div v-if="workflow && item.firstUnreadMessageId === msg.id" class="fw-new-divider">新消息</div>
+        <article class="detail-message" :class="[msg.isAdmin ? 'is-admin' : 'is-reporter', isOwnMessage(msg) ? 'is-self' : 'is-other']">
+          <header>
+            <template v-if="workflow">
+              <strong>{{ msg.author?.userName || (msg.isAdmin ? '管理员' : item.reporterName || reporterLabel) }}</strong>
+              <span>{{ msg.isAdmin ? '管理员' : '玩家' }}</span>
+            </template>
+            <span v-else-if="msg.isAdmin" class="detail-admin-label">
+              <ShieldCheck :size="13" aria-hidden="true" />
+              <strong>管理员</strong>
             </span>
-            <button
-              type="button"
-              :disabled="downloadingId === file.id"
-              :aria-label="`下载附件 ${file.name}`"
-              :title="downloadingId === file.id ? '正在下载' : '下载附件'"
-              @click="downloadFile(file)"
+            <strong v-else>{{ isOwnMessage(msg) ? '我' : reporterLabel }}</strong>
+            <time :datetime="msg.createdAt">{{ formatDate(msg.createdAt) }}</time>
+          </header>
+          <p>{{ msg.content }}</p>
+          <div v-if="msg.images && msg.images.length" class="detail-media-grid">
+            <component
+              v-for="image in msg.images"
+              :key="image.id"
+              :is="workflow ? 'button' : 'a'"
+              :type="workflow ? 'button' : undefined"
+              :disabled="workflow ? !imageReady(msg, image) : undefined"
+              :href="!workflow && imageReady(msg, image) ? imageSource(image) : undefined"
+              :target="workflow ? undefined : '_blank'"
+              :rel="workflow ? undefined : 'noopener noreferrer'"
+              :aria-label="workflow && imageReady(msg, image) ? '查看截图 ' + image.id : undefined"
+              @click="workflow && openLightbox(msg, image)"
             >
-              <LoaderCircle v-if="downloadingId === file.id" :size="17" class="is-spinning" aria-hidden="true" />
-              <Download v-else :size="17" aria-hidden="true" />
-            </button>
+              <div v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</div>
+              <span v-else-if="image.privateStorage && !imageSource(image)" role="status">正在加载截图…</span>
+              <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
+            </component>
           </div>
-        </div>
-      </article>
+          <div v-if="msg.files && msg.files.length" class="detail-file-list">
+            <div v-for="file in msg.files" :key="file.id" class="detail-file-row">
+              <component :is="fileIcon(file)" :size="20" aria-hidden="true" />
+              <span class="detail-file-copy">
+                <strong :title="file.name">{{ file.name }}</strong>
+                <small>{{ fileType(file) }} · {{ formatSize(file.size) }}</small>
+                <small v-if="downloadErrors[file.id]" class="detail-file-error" role="alert">{{ downloadErrors[file.id] }}</small>
+              </span>
+              <button
+                type="button"
+                :disabled="downloadingId === file.id"
+                :aria-label="`下载附件 ${file.name}`"
+                :title="downloadingId === file.id ? '正在下载' : '下载附件'"
+                @click="downloadFile(file)"
+              >
+                <LoaderCircle v-if="downloadingId === file.id" :size="17" class="is-spinning" aria-hidden="true" />
+                <Download v-else :size="17" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </article>
+      </template>
     </section>
 
     <section
-      v-if="!loading && (item.status === 'RESOLVED' || item.status === 'DISMISSED')"
+      v-if="!workflow && !loading && (item.status === 'RESOLVED' || item.status === 'DISMISSED')"
       class="detail-closure"
       :class="item.status === 'RESOLVED' ? 'is-resolved' : 'is-dismissed'"
       role="status"
@@ -99,11 +113,11 @@
       <CheckCircle2 v-if="item.status === 'RESOLVED'" :size="20" class="detail-closure-icon" aria-hidden="true" />
       <CircleX v-else :size="20" class="detail-closure-icon" aria-hidden="true" />
       <div>
-        <strong>{{ item.status === 'RESOLVED' ? '此反馈已处理完成' : '此反馈已结束处理' }}</strong>
+        <strong>{{ item.status === 'RESOLVED' ? '此反馈已处理完成' : '此反馈已关闭' }}</strong>
         <p>
           {{ item.status === 'RESOLVED'
             ? '当前工单已结案，无法继续补充；如仍有问题，请新建一条反馈。'
-            : '当前工单已结束，无法继续补充；如果情况有变化，可以重新提交反馈。' }}
+            : '当前工单已关闭，无法继续补充；如果情况有变化，可以重新提交反馈。' }}
         </p>
         <div v-if="item.handler?.userName" class="detail-closure-meta">
           <span>最近处理</span>
@@ -121,12 +135,28 @@
       <slot name="actions" :item="item" />
       <slot name="composer" :item="item" />
     </div>
+    <Teleport v-if="workflow" to="body">
+      <div v-if="activeImage" class="fw-lightbox-mask">
+        <section ref="lightboxPanel" class="fw-lightbox" role="dialog" aria-modal="true" aria-label="截图预览" tabindex="-1" v-on="lightboxBackdrop" @keydown.left.prevent="stepImage(-1)" @keydown.right.prevent="stepImage(1)">
+          <button ref="closeImageButton" class="fw-lightbox-close touch-target" type="button" aria-label="关闭预览" @click="closeLightbox"><X :size="22" aria-hidden="true" /></button>
+          <button v-if="lightboxImages.length > 1" class="fw-image-step touch-target" type="button" aria-label="上一张" @click="stepImage(-1)"><ChevronLeft :size="24" aria-hidden="true" /></button>
+          <figure>
+            <img :src="imageSource(activeImage.image)" :alt="'反馈截图 ' + (activeImageIndex + 1)" />
+            <figcaption><span aria-live="polite">{{ activeImageIndex + 1 }} / {{ lightboxImages.length }}</span> · <a :href="imageSource(activeImage.image)" target="_blank" rel="noopener noreferrer">原图</a></figcaption>
+          </figure>
+          <button v-if="lightboxImages.length > 1" class="fw-image-step touch-target" type="button" aria-label="下一张" @click="stepImage(1)"><ChevronRight :size="24" aria-hidden="true" /></button>
+        </section>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { CheckCircle2, CircleX, Download, File, FileArchive, FileJson, FileText, LoaderCircle, ShieldCheck } from '@lucide/vue'
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, Download, File, FileArchive, FileJson, FileText, LoaderCircle, ShieldCheck, Stethoscope, X } from '@lucide/vue'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
+import { useModalFocus } from '@/composables/useModalFocus.js'
 import { downloadFeedbackAttachment } from '@/api/feedback.js'
 import { downloadBlob } from '@/utils/downloadFile.js'
 import { formatBuildInfo } from '@/config/buildInfo.js'
@@ -137,6 +167,7 @@ const props = defineProps({
   item: { type: Object, required: true },
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
+  workflow: Boolean,
   showReporter: { type: Boolean, default: false },
   showClosedActions: { type: Boolean, default: false },
   reporterLabel: { type: String, default: '我' },
@@ -193,6 +224,39 @@ watch(() => [props.item?.id, ...(props.item?.messages || []).flatMap(message => 
 }, { immediate: true })
 const downloadingId = ref('')
 const downloadErrors = ref({})
+const lightboxImageKey = ref('')
+const lightboxPanel = ref(null)
+const closeImageButton = ref(null)
+const lightboxImages = computed(() => props.workflow ? (props.item.messages || []).flatMap(message =>
+  (message.images || []).filter(image => imageReady(message, image)).map(image => ({ key: imageKey(message, image), image }))
+) : [])
+const activeImageIndex = computed(() => lightboxImages.value.findIndex(entry => entry.key === lightboxImageKey.value))
+const activeImage = computed(() => lightboxImages.value[activeImageIndex.value])
+const lightboxOpen = computed(() => Boolean(activeImage.value))
+const lightboxBackdrop = useBackdropClose(closeLightbox)
+useBodyScrollLock(lightboxOpen)
+useModalFocus(lightboxOpen, lightboxPanel, {
+  initialFocus: () => closeImageButton.value,
+  onEscape: closeLightbox
+})
+
+function imageReady(message, image) {
+  return Boolean(imageSource(image)) && !failedImages.value.has(imageKey(message, image))
+}
+
+function openLightbox(message, image) {
+  if (imageReady(message, image)) lightboxImageKey.value = imageKey(message, image)
+}
+
+function closeLightbox() {
+  lightboxImageKey.value = ''
+}
+
+function stepImage(offset) {
+  const images = lightboxImages.value
+  if (images.length < 2) return
+  lightboxImageKey.value = images[(activeImageIndex.value + offset + images.length) % images.length].key
+}
 
 // 只在后端确实返回了产品版本时展示，避免旧工单或缺失字段出现占位版本号。
 const diagnosticsLine = computed(() => {
@@ -255,6 +319,7 @@ watch(() => props.item?.id, () => {
   failedImages.value = new Set()
   downloadingId.value = ''
   downloadErrors.value = {}
+  closeLightbox()
 })
 </script>
 
@@ -313,3 +378,4 @@ watch(() => props.item?.id, () => {
 </style>
 <style scoped src="./feedbackTicketDetailDesktop.css"></style>
 <style scoped src="./feedbackTicketDetailMobile.css"></style>
+<style scoped src="./feedbackTicketDetailWorkflow.css"></style>
