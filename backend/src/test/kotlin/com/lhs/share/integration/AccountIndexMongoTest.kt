@@ -241,12 +241,13 @@ class AccountIndexMongoTest {
     }
 
     @Test
-    fun `same owner and name conflicts even across game versions under the current backend model`() {
+    fun `same owner may reuse a name across games but not within one game`() {
         mongo.insert(TestFixtures.account())
+        mongo.insert(TestFixtures.account(accountId = "acc_test_b", game = "代号鸢"))
         assertThrows(DuplicateKeyException::class.java) {
-            mongo.insert(TestFixtures.account(accountId = "acc_test_b", game = "代号鸢"))
+            mongo.insert(TestFixtures.account(accountId = "acc_test_c", game = "代号鸢"))
         }
-        assertEquals(1L, mongo.count(Query(), SubAccount::class.java))
+        assertEquals(2L, mongo.count(Query(), SubAccount::class.java))
     }
 
     @Test

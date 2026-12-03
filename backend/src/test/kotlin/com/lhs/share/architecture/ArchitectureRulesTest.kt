@@ -52,14 +52,12 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    fun `current backend account-name uniqueness is owner-wide not game-scoped`() {
+    fun `account names are unique within each owners game`() {
         val indexes = SubAccount::class.java.getAnnotation(CompoundIndexes::class.java).value
-        val nameIndex = indexes.single { it.name == "idx_sub_user_account_name_unique" }
+        val nameIndex = indexes.single { it.name == "idx_sub_user_game_account_name_unique" }
         val keys = org.bson.Document.parse(nameIndex.def)
         assertTrue(nameIndex.unique)
-        assertEquals(setOf("userId", "name"), keys.keys)
-        assertFalse(keys.containsKey("game"))
-        // YuanStar's LOCAL unique name is instead (gameVersion, displayName).
-        // This test records existing backend semantics; it does not migrate indexes.
+        assertEquals(listOf("userId" to 1, "game" to 1, "name" to 1), keys.toList())
+        assertFalse(indexes.any { it.name == "idx_sub_user_account_name_unique" })
     }
 }
