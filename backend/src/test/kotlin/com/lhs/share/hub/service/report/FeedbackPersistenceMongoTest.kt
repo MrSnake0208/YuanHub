@@ -161,7 +161,12 @@ class FeedbackPersistenceMongoTest {
         )
         val replied = ticket("star_replied")
         mongo.insert(
-            replied.copy(workArea = "STAR", workflowStage = "DEV_HANDOFF", messages = replied.messages + message("reply").copy(senderKind = "ADMIN")),
+            replied.copy(
+                workArea = "STAR",
+                workflowStage = "DEV_HANDOFF",
+                messages =
+                replied.messages + message("reply").copy(senderKind = "ADMIN"),
+            ),
         )
         mongo.insert(ticket("other_claimed").copy(workArea = "OPERATOR", operatorAssigneeUserId = "other"))
         mongo.insert(ticket("star_legacy_pool").copy(workArea = "STAR", workflowStage = "DEV_HANDOFF", operatorAssigneeUserId = null))

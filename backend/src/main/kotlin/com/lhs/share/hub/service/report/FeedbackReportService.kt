@@ -524,7 +524,12 @@ class FeedbackReportService(
      * 获取工单详情
      */
     @Transactional(transactionManager = "hubTransactionManager")
-    fun getById(currentUserId: String, ticketId: String, adminMode: Boolean = false, includeParking: Boolean = false): FeedbackReportResponse {
+    fun getById(
+        currentUserId: String,
+        ticketId: String,
+        adminMode: Boolean = false,
+        includeParking: Boolean = false,
+    ): FeedbackReportResponse {
         val ticket = requireViewableTicket(currentUserId, ticketId)
         if (adminMode && !feedbackAccessService.canViewTicket(currentUserId, ticket)) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有后台查看权限")

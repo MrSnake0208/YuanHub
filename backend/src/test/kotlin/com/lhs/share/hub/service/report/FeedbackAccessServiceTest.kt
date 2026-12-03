@@ -390,7 +390,11 @@ class FeedbackAccessServiceTest {
     @Test
     fun `撤销板块授权后旧负责人也不能控制工单`() {
         val ticket = FeedbackTicket(
-            id = "rpt_1", type = "BUG", workArea = "STAR", reporterUserId = "player", content = "反馈",
+            id = "rpt_1",
+            type = "BUG",
+            workArea = "STAR",
+            reporterUserId = "player",
+            content = "反馈",
             operatorAssigneeUserId = "manager",
         )
         every { authorizationService.hasRole("manager", AdminRole.SUPER_ADMIN) } returns false
