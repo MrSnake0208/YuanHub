@@ -230,18 +230,43 @@ class SubAccountServiceTest {
     }
 
     @Test
-    fun `foreign account is hidden and duplicate name returns conflict`() {
+    fun `foreign account is hidden`() {
         every { accountRepository.findByUserIdAndAccountId("u1", "foreign") } returns null
-        every { accountRepository.countByUserId("u1") } returns 0
-        every { accountRepository.save(any()) } throws DuplicateKeyException("duplicate")
-
         val missing = assertThrows(InventoryApiException::class.java) { service.update("u1", "foreign", "名称", null) }
-        val conflict = assertThrows(InventoryApiException::class.java) { service.create("u1", "重复") }
-
         assertEquals(404, missing.status.value())
         assertEquals("account_not_found", missing.code)
-        assertEquals(409, conflict.status.value())
-        assertEquals("account_name_conflict", conflict.code)
+    }
+
+    @Test
+    fun `same name in different games has independent account identities`() {
+        every { accountRepository.countByUserId("u1") } returns 0
+        every { accountRepository.save(any()) } answers { firstArg() }
+
+        val first = service.create("u1", "大号", "代号鸢")
+        val second = service.create("u1", "大号", "如鸢")
+        assertEquals(first.name, second.name)
+        assertEquals(listOf("代号鸢", "如鸢"), listOf(first.game, second.game))
+        assertNotEquals(first.id, second.id)
+    }
+
+    @Test
+    fun `duplicate name on create rename or game switch returns the same conflict`() {
+        every { accountRepository.countByUserId("u1") } returns 2
+        every { accountRepository.save(any()) } throws DuplicateKeyException("duplicate")
+        every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
+            SubAccount(userId = "u1", accountId = "main", name = "大号", game = "代号鸢")
+        every { accountRepository.updateDetails("u1", "main", "小号", "代号鸢", any()) } throws DuplicateKeyException("duplicate")
+        every { accountRepository.updateDetails("u1", "main", "大号", "如鸢", any()) } throws DuplicateKeyException("duplicate")
+
+        val conflicts = listOf(
+            assertThrows(InventoryApiException::class.java) { service.create("u1", "大号", "代号鸢") },
+            assertThrows(InventoryApiException::class.java) { service.update("u1", "main", "小号", null) },
+            assertThrows(InventoryApiException::class.java) { service.update("u1", "main", null, "如鸢") },
+        )
+        conflicts.forEach {
+            assertEquals(HttpStatus.CONFLICT, it.status)
+            assertEquals("account_name_conflict", it.code)
+        }
     }
 
     @Test

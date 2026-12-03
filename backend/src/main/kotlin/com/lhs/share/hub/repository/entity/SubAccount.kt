@@ -7,6 +7,9 @@ import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import java.time.Instant
 
+internal const val SUB_ACCOUNT_NAME_INDEX = "idx_sub_user_game_account_name_unique"
+internal const val SUB_ACCOUNT_NAME_KEYS = "{'userId': 1, 'game': 1, 'name': 1}"
+
 /**
  * 统一子账号(HubBackend.sub_accounts)
  *
@@ -17,7 +20,7 @@ import java.time.Instant
 @Document("sub_accounts")
 @CompoundIndexes(
     CompoundIndex(name = "idx_sub_user_account_unique", def = "{'userId': 1, 'accountId': 1}", unique = true),
-    CompoundIndex(name = "idx_sub_user_account_name_unique", def = "{'userId': 1, 'name': 1}", unique = true),
+    CompoundIndex(name = SUB_ACCOUNT_NAME_INDEX, def = SUB_ACCOUNT_NAME_KEYS, unique = true),
 )
 data class SubAccount(
     @Id

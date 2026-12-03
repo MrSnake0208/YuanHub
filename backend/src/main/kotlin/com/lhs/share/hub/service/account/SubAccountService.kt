@@ -310,7 +310,7 @@ class SubAccountService(
     private fun nameConflict() = InventoryApiException(
         HttpStatus.CONFLICT,
         "account_name_conflict",
-        "An account with this name already exists",
+        "这个游戏里已有同名账号，请换一个名称",
     )
 
     companion object {
