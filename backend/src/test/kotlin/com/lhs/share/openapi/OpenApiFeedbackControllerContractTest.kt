@@ -53,7 +53,7 @@ class OpenApiFeedbackControllerContractTest {
                 "keyboard",
                 "updatedAt",
                 "desc",
-                "DEV",
+                "CLAIMED",
                 setOf("UI", "STAR"),
             )
         } returns FeedbackReportListResponse(emptyList(), 0, 2, 20, false, "updatedAt", "desc")
@@ -61,7 +61,8 @@ class OpenApiFeedbackControllerContractTest {
         mvc.perform(
             get("/open-api/feedback/queue")
                 .header("Authorization", "Bearer secret")
-                .param("queue", "DEV")
+                .param("queue", "CLAIMED")
+                .param("mine", "true")
                 .param("page", "2")
                 .param("work_area", "UI")
                 .param("type", "BUG")
@@ -81,7 +82,7 @@ class OpenApiFeedbackControllerContractTest {
                 "keyboard",
                 "updatedAt",
                 "desc",
-                "DEV",
+                "CLAIMED",
                 setOf("UI", "STAR"),
             )
         }
@@ -160,10 +161,7 @@ class OpenApiFeedbackControllerContractTest {
         category = "UI",
         area = "UI",
         status = "OPEN",
-        workflowStage = "PROCESSING",
         workArea = "UI",
-        operatorAssigneeUserId = "operator-secret-id",
-        operatorAssigneeName = "运营",
         content = "正文",
         messages = listOf(
             FeedbackMessageResponse(

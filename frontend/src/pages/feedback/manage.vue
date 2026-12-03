@@ -28,7 +28,6 @@
                   {{ status.label }} <span v-if="status.key !== 'PARKED'">{{ queueCounts[status.key] ?? '—' }}</span>
                 </button>
               </div>
-              <span v-if="onlyMine" class="fw-filter-chip">只看我负责的 <button type="button" class="touch-target" aria-label="取消只看我负责的" @click="toggleMine"><X :size="13" aria-hidden="true" /></button></span>
               <div class="fw-toolbar-filters">
                 <select class="fw-select" :value="filterCategory" aria-label="负责板块" @change="changeListOption('category', $event)">
                   <option value="">全部板块</option>
@@ -45,7 +44,6 @@
                 <div class="fw-pop-anchor" data-workbench-popover="settings">
                   <button class="fw-icon-btn touch-target" type="button" aria-label="列表设置" :aria-expanded="popover === 'settings'" @click="togglePopover('settings')"><SlidersHorizontal :size="17" aria-hidden="true" /></button>
                   <div v-if="popover === 'settings'" class="fw-pop fw-pop-right" role="group" aria-label="列表设置">
-                    <label class="fw-pop-check"><input type="checkbox" :checked="onlyMine" @change="toggleMine($event)" />只看我负责的</label>
                     <label class="fw-pop-field">每页显示<select class="fw-select" :value="pageSize" aria-label="每页显示数量" @change="changeListOption('pageSize', $event)">
                       <option v-for="size in [20, 30, 50]" :key="size" :value="size">{{ size }} 条</option>
                     </select></label>
@@ -70,7 +68,6 @@
               :status-label="statusLabel"
               :format-date="formatDate"
               :unread-feedback-ids="unreadFeedbackIds"
-              :viewer-user-id="currentUserId()"
               :show-parking="filterStatus === 'ALL'"
               workflow
               :empty-message="filterStatus === 'PENDING' && !hasListFilters ? '待处理的都清空了' : '暂无符合条件的授权工单'"
@@ -106,19 +103,16 @@
                     <button class="fw-icon-btn fw-back touch-target" type="button" aria-label="返回列表" @click="closeDetail"><ArrowLeft :size="18" aria-hidden="true" /></button>
                     <div class="fw-d-heading">
                       <h2 id="ticket-detail-title" tabindex="-1" :title="item.title || item.content">{{ ticketTitle(item) }}</h2>
-                      <span v-if="item.status" class="fw-status" :class="item.status !== 'OPEN' || item.mergedIntoId || item.parking ? 'is-closed' : item.needsReply ? 'is-reply' : 'is-waiting'">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
+                      <span v-if="item.status" class="fw-status" :class="item.status !== 'OPEN' || item.mergedIntoId || item.parking ? 'is-closed' : (!item.hasAdminReply || item.needsReply) ? 'is-reply' : 'is-waiting'">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
                     </div>
                     <div class="fw-d-actions">
                       <template v-if="!detailLoading && item.status">
-                        <button v-if="isOpen(item) && item.viewerCanManage" class="feedback-button fw-btn" type="button" :title="item.workflowStage !== 'PROCESSING' ? '先接单或发送回复后再结案' : undefined" :disabled="actionBusy || mergeBusy || markingAllRead || item.workflowStage !== 'PROCESSING'" @click="updateStatus(item.id, 'RESOLVED')"><CheckCircle2 :size="16" aria-hidden="true" />标记完成</button>
+                        <button v-if="isOpen(item) && item.viewerCanManage" class="feedback-button fw-btn" type="button" :disabled="actionBusy || mergeBusy || markingAllRead" @click="updateStatus(item.id, 'RESOLVED')"><CheckCircle2 :size="16" aria-hidden="true" />标记完成</button>
                         <button v-else-if="!item.mergedIntoId && item.status !== 'OPEN' && item.viewerCanManage" class="feedback-button fw-btn" type="button" :disabled="actionBusy || mergeBusy || markingAllRead" @click="updateStatus(item.id, 'OPEN')"><RotateCcw :size="16" aria-hidden="true" />重新打开</button>
                         <div class="fw-pop-anchor" data-workbench-popover="more">
                           <button ref="workflowMenuButton" class="fw-icon-btn touch-target" type="button" aria-label="更多操作" :aria-expanded="popover === 'more'" @click="togglePopover('more')"><Ellipsis :size="18" aria-hidden="true" /></button>
                           <div v-if="popover === 'more'" class="fw-pop fw-pop-right" role="group" aria-label="工单操作">
-                            <span class="fw-menu-label">流转与归属</span>
-                            <button v-if="isOpen(item) && item.viewerCanManage && item.workflowStage === 'UNASSIGNED'" type="button" :disabled="actionBusy" @click="runWorkflow('claim', item)">接单</button>
-                            <button v-if="isOpen(item) && item.viewerCanTakeOver" type="button" :disabled="actionBusy" @click="openWorkflow('takeover')">接手…</button>
-                            <button v-if="isOpen(item) && canManageSettings(item)" type="button" :disabled="actionBusy" @click="openWorkflow('assign')">转交运营…</button>
+                            <span class="fw-menu-label">处理工单</span>
                             <button v-if="isOpen(item) && item.viewerCanManage && !item.parking" type="button" :disabled="actionBusy" @click="openWorkflow('park')">搁置…</button>
                             <button v-if="isOpen(item) && item.viewerCanManage && item.parking" type="button" :disabled="actionBusy" @click="updateParking(item.id, false)">取消搁置</button>
                             <button type="button" @click="openWorkflowHistory(item.id)">处理记录</button>
@@ -144,16 +138,15 @@
                         <User :size="13" aria-hidden="true" /><strong>{{ reporterName(item) }}</strong>
                         <span v-if="reporterContact?.userId === currentUserId()" class="fw-reporter-email">{{ reporterContact.email }}</span>
                       </span>
-                      <div v-if="isOpen(item) && canManageSettings(item)" class="fw-pop-anchor" data-workbench-popover="area">
+                      <div v-if="isOpen(item) && item.viewerCanManage" class="fw-pop-anchor" data-workbench-popover="area">
                         <button class="fw-fact-btn touch-target" type="button" aria-label="调整板块" :aria-expanded="popover === 'area'" :disabled="actionBusy" @click="togglePopover('area')">{{ categoryLabel(item.workArea) }}<ChevronDown :size="13" aria-hidden="true" /></button>
                         <div v-if="popover === 'area'" class="fw-pop" role="group" aria-label="调整板块">
-                          <button v-for="area in categoryOptions" :key="area.key" type="button" :aria-pressed="item.workArea === area.key" @click="runWorkflow('area', item, area.key)">
+                          <button v-for="area in categoryOptions" :key="area.key" type="button" :aria-pressed="item.workArea === area.key" @click="changeTicketArea(item, area.key)">
                             <Check v-if="item.workArea === area.key" :size="14" aria-hidden="true" /><span v-else class="fw-check-gap" />{{ feedbackCategoryLabel(area) }}
                           </button>
                         </div>
                       </div>
                       <span v-else class="fw-tag">{{ categoryLabel(item.workArea) }}</span>
-                      <span v-if="!item.operatorAssigneeUserId || item.operatorAssigneeUserId !== currentUserId()" class="fw-meta-item"><span class="fw-meta-k">负责</span>{{ item.operatorAssigneeUserId ? item.operatorAssigneeName || item.operatorAssigneeUserId : '未接单' }}</span>
                       <span v-if="item.createdAt" class="fw-meta-item"><span class="fw-meta-k">提交</span><time :datetime="item.createdAt">{{ formatDate(item.createdAt) }}</time></span>
                     </div>
                     <div class="fw-meta-group fw-meta-tech">
@@ -183,35 +176,21 @@
 
                 <form v-if="workflowMode" class="fw-strip fw-inline-flow" :aria-label="workflowModeLabel(workflowMode)" @submit.prevent="submitWorkflow(item)">
                   <strong>{{ workflowModeLabel(workflowMode) }}</strong>
-                  <template v-if="workflowMode === 'park' || workflowMode === 'close'">
-                    <div v-if="workflowMode === 'park'" class="fw-reason-chips" role="group" aria-label="搁置原因（选填）">
-                      <button v-for="(label, code) in parkingReasons" :key="code" class="feedback-button" type="button" :disabled="actionBusy" :aria-pressed="workflowTarget === code" @click="workflowTarget = workflowTarget === code ? '' : code">{{ label }}</button>
-                    </div>
-                    <div v-else class="fw-reason-chips" role="group" aria-label="常见关闭原因">
-                      <button v-for="(note, label) in closeReasons" :key="label" class="feedback-button" type="button" :disabled="actionBusy" :aria-pressed="workflowTarget === label" @click="fillCloseReason(label, note)">{{ label }}</button>
-                    </div>
-                    <p v-if="workflowMode === 'close' && workflowTarget === '重复反馈'" class="fw-flow-hint">
-                      可以合并时，建议通过「更多操作 → 合并到其他反馈」统一跟进。
-                    </p>
-                    <label class="fw-flow-text">
-                      {{ workflowMode === 'park' ? '同时回复玩家（选填）' : '关闭原因（玩家可见）' }}
-                      <textarea ref="workflowForm" v-model="workflowNote" class="fw-inline-note" rows="2" :maxlength="workflowMode === 'park' ? 1000 : undefined" :required="workflowMode === 'close'" :disabled="actionBusy" />
-                    </label>
-                  </template>
-                  <template v-else>
-                    <select v-if="workflowMode === 'assign'" v-model="workflowTarget" class="fw-select" aria-label="新负责人" required :disabled="workflowBusy || assigneesLoading || !!assigneesError || !workflowAssignees.length">
-                      <option value="">选择运营负责人</option><option v-for="assignee in workflowAssignees" :key="assignee.id" :value="assignee.id">{{ assignee.userName }}（{{ assignee.id }}）</option>
-                    </select>
-                    <span v-else class="fw-flow-owner">新负责人：我</span>
-                    <input ref="workflowForm" v-model.trim="workflowNote" class="fw-inline-note" type="text" maxlength="1000" required :disabled="workflowBusy" placeholder="交接说明（必填）" aria-label="交接说明" />
-                  </template>
+                  <div v-if="workflowMode === 'park'" class="fw-reason-chips" role="group" aria-label="搁置原因（选填）">
+                    <button v-for="(label, code) in parkingReasons" :key="code" class="feedback-button" type="button" :disabled="actionBusy" :aria-pressed="workflowTarget === code" @click="workflowTarget = workflowTarget === code ? '' : code">{{ label }}</button>
+                  </div>
+                  <div v-else class="fw-reason-chips" role="group" aria-label="常见关闭原因">
+                    <button v-for="(note, label) in closeReasons" :key="label" class="feedback-button" type="button" :disabled="actionBusy" :aria-pressed="workflowTarget === label" @click="fillCloseReason(label, note)">{{ label }}</button>
+                  </div>
+                  <p v-if="workflowMode === 'close' && workflowTarget === '重复反馈'" class="fw-flow-hint">
+                    可以合并时，建议通过「更多操作 → 合并到其他反馈」统一跟进。
+                  </p>
+                  <label class="fw-flow-text">
+                    {{ workflowMode === 'park' ? '同时回复玩家（选填）' : '关闭原因（玩家可见）' }}
+                    <textarea ref="workflowForm" v-model="workflowNote" class="fw-inline-note" rows="2" :maxlength="workflowMode === 'park' ? 1000 : undefined" :required="workflowMode === 'close'" :disabled="actionBusy" />
+                  </label>
                   <button class="feedback-button fw-btn" type="button" :disabled="actionBusy" @click="cancelWorkflow">取消</button>
-                  <button class="feedback-button fw-btn" type="submit" :disabled="actionBusy || (workflowMode === 'assign' && (assigneesLoading || !workflowTarget)) || (workflowMode === 'close' && !workflowNote.trim())">{{ actionBusy ? '处理中…' : workflowSubmitLabel[workflowMode] }}</button>
-                  <template v-if="workflowMode === 'assign'">
-                    <p v-if="assigneesLoading" class="fw-flow-hint" role="status">正在加载可转交的运营负责人…</p>
-                    <p v-else-if="assigneesError" class="fw-flow-hint feedback-workflow-error" role="alert">{{ assigneesError }} <button type="button" @click="loadWorkflowAssignees(item.id)">重试</button></p>
-                    <p v-else-if="!workflowAssignees.length" class="fw-flow-hint">当前板块没有其他可转交的运营负责人。</p>
-                  </template>
+                  <button class="feedback-button fw-btn" type="submit" :disabled="actionBusy || (workflowMode === 'close' && !workflowNote.trim())">{{ actionBusy ? '处理中…' : workflowSubmitLabel[workflowMode] }}</button>
                 </form>
               </template>
 
@@ -293,11 +272,8 @@ import FeedbackTicketWorkspace from '@/components/feedback/FeedbackTicketWorkspa
 import { feedbackCategoryLabel } from '@/utils/feedbackCategories.js'
 import {
   appendManagedFeedbackMessage,
-  claimFeedback,
-  assignFeedback,
   changeFeedbackWorkArea,
   listFeedbackWorkflowEvents,
-  listFeedbackAssignees,
   getManagedFeedback,
   getFeedbackAccess,
   getFeedbackQueueCounts,
@@ -329,7 +305,7 @@ const closeReasons = {
   暂时无法复现: '我们这边暂时没能复现这个问题。如果再遇到，欢迎重新提交一条反馈并附上截图或操作步骤。',
   不在处理范围: '这个不在 YuanHub 能处理的范围内，'
 }
-const workflowSubmitLabel = { takeover: '确认接手', assign: '确认转交', park: '确认搁置', close: '确认关闭' }
+const workflowSubmitLabel = { park: '确认搁置', close: '确认关闭' }
 const route = useRoute()
 const router = useRouter()
 const feedbacks = ref([])
@@ -356,7 +332,6 @@ const queueCountError = ref('')
 const pageMessage = ref(null)
 const filterStatus = ref('PENDING')
 const filterCategory = ref('')
-const onlyMine = ref(false)
 const selectedId = ref('')
 const selectedListIndex = ref(-1)
 const selectedDetail = ref(null)
@@ -383,9 +358,6 @@ const historyPanel = ref(null)
 const workflowEvents = ref([])
 const workflowEventsLoading = ref(false)
 const workflowEventsError = ref('')
-const workflowAssignees = ref([])
-const assigneesLoading = ref(false)
-const assigneesError = ref('')
 const replyMedia = useFeedbackMedia()
 const replyDirty = computed(() => Boolean(replyContent.value.trim() || replyMedia.items.length))
 const flowDirty = computed(() => Boolean(workflowMode.value && (
@@ -404,7 +376,6 @@ let ready = false
 let loadRequestId = 0
 let detailRequestId = 0
 let workflowEventsRequestId = 0
-let assigneesRequestId = 0
 let queueCountRequestId = 0
 let stopFeedbackUnread = null
 
@@ -416,7 +387,7 @@ const categoryOptions = computed(() => {
 const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / pageSize.value)))
 const unreadFeedbackIds = computed(() => feedbackUnreadState.ids)
 const unreadCount = computed(() => unreadFeedbackIds.value.length)
-const hasListFilters = computed(() => onlyMine.value || filterCategory.value || searchKeyword.value)
+const hasListFilters = computed(() => filterCategory.value || searchKeyword.value)
 const currentIndex = computed(() => feedbacks.value.findIndex(item => item.id === selectedId.value))
 const previousTicket = computed(() => feedbacks.value[(currentIndex.value >= 0 ? currentIndex.value : selectedListIndex.value) - 1])
 const nextTicket = computed(() => feedbacks.value[currentIndex.value >= 0 ? currentIndex.value + 1 : Math.max(0, selectedListIndex.value)])
@@ -432,7 +403,7 @@ function categoryLabel(category) {
 function statusLabel(status, hasAdminReply, item) {
   if (item?.mergedIntoId) return '已合并'
   if (item?.parking) return '已搁置'
-  if (status === 'OPEN') return item?.needsReply ? (item.operatorAssigneeUserId ? '待回复' : '新反馈') : '跟进中'
+  if (status === 'OPEN') return !hasAdminReply ? '新反馈' : item?.needsReply ? '待回复' : '跟进中'
   return { RESOLVED: '已完成', DISMISSED: '已关闭' }[status] || status || '未知状态'
 }
 
@@ -463,13 +434,9 @@ function diagnosticsLine(item) {
   return [info?.productVersion ? formatBuildInfo(info) : '', browser, platform].filter(Boolean).join(' · ')
 }
 
-function canManageSettings(item) {
-  return Boolean(item?.viewerCanManage && item.workflowStage !== 'UNASSIGNED' && !item.mergedIntoId)
-}
-
 function canMergeFeedback(item) {
   if (item?.source === 'maayuan_diagnostic') return false
-  return canManageSettings(item) && item.status === 'OPEN' && !item.mergedCount
+  return item?.viewerCanManage && isOpen(item) && !item.mergedCount
 }
 
 function formatDate(value) {
@@ -488,7 +455,6 @@ async function loadQueueCounts() {
   queueCountError.value = ''
   try {
     const counts = await getFeedbackQueueCounts(statusTabs.filter(tab => tab.key !== 'PARKED').map(tab => tab.key), {
-      mine: onlyMine.value,
       workArea: filterCategory.value || undefined,
       q: searchKeyword.value || undefined
     })
@@ -536,7 +502,6 @@ async function loadFeedback({ background = false } = {}) {
       page: page.value,
       pageSize: pageSize.value,
       queue: filterStatus.value,
-      mine: onlyMine.value,
       workArea: filterCategory.value || undefined,
       q: searchKeyword.value || undefined,
       sortBy: sort.value === 'updated' ? 'updatedAt' : 'createdAt',
@@ -565,14 +530,6 @@ async function changeListOption(key, event) {
   input.value = String(model.value)
   if (!await closeDetail()) return
   model.value = key === 'pageSize' ? Number(next) : next
-  page.value = 1
-  await loadFeedback()
-}
-
-async function toggleMine(event) {
-  if (event?.target.type === 'checkbox') event.target.checked = onlyMine.value
-  if (!await closeDetail()) return
-  onlyMine.value = !onlyMine.value
   page.value = 1
   await loadFeedback()
 }
@@ -787,19 +744,14 @@ async function openWorkflow(mode) {
   workflowMode.value = mode
   if (mode === 'park') workflowNote.value = defaultParkingReply
   detailError.value = ''
-  if (mode === 'assign') void loadWorkflowAssignees(selectedId.value)
   if (mode) nextTick(() => workflowForm.value?.focus())
   else nextTick(() => workflowMenuButton.value?.focus())
 }
 
 function clearWorkflow() {
-  assigneesRequestId += 1
   workflowMode.value = ''
   workflowTarget.value = ''
   workflowNote.value = ''
-  workflowAssignees.value = []
-  assigneesError.value = ''
-  assigneesLoading.value = false
 }
 
 function cancelWorkflow() {
@@ -807,7 +759,7 @@ function cancelWorkflow() {
 }
 
 function workflowModeLabel(mode) {
-  return { takeover: '接手工单', assign: '转交运营', park: '搁置反馈', close: '关闭反馈' }[mode]
+  return { park: '搁置反馈', close: '关闭反馈' }[mode]
 }
 
 function fillCloseReason(label, note) {
@@ -819,22 +771,6 @@ function fillCloseReason(label, note) {
 function submitWorkflow(item) {
   if (workflowMode.value === 'park') return updateParking(item.id, true)
   if (workflowMode.value === 'close') return updateStatus(item.id, 'DISMISSED', { reason: workflowNote.value.trim() })
-  return runWorkflow(workflowMode.value, item)
-}
-
-async function loadWorkflowAssignees(id) {
-  const requestId = ++assigneesRequestId
-  const userId = currentUserId()
-  assigneesLoading.value = true
-  assigneesError.value = ''
-  try {
-    const users = await listFeedbackAssignees(id)
-    if (requestId === assigneesRequestId && userId === currentUserId() && selectedId.value === id && workflowMode.value === 'assign') workflowAssignees.value = users
-  } catch (e) {
-    if (requestId === assigneesRequestId && userId === currentUserId() && selectedId.value === id && workflowMode.value === 'assign' && !await handleForbidden(e)) assigneesError.value = e.message || '运营负责人加载失败'
-  } finally {
-    if (requestId === assigneesRequestId) assigneesLoading.value = false
-  }
 }
 
 function workflowActionLabel(action) {
@@ -885,21 +821,14 @@ async function loadWorkflowEvents(id) {
   }
 }
 
-async function runWorkflow(mode, item, targetArea = '', { undo = false } = {}) {
+async function changeTicketArea(item, targetArea, { undo = false } = {}) {
   if (actionBusy.value || mergeBusy.value || markingAllRead.value || !item?.id || item.id !== selectedId.value) return
   const previousArea = item.workArea
-  if (mode === 'area' && targetArea === previousArea) {
+  if (targetArea === previousArea) {
     closePopover(true)
     return
   }
-  const note = mode === 'area'
-    ? `${undo ? '撤销板块调整' : '调整板块'}：${categoryLabel(previousArea)} → ${categoryLabel(targetArea)}`
-    : workflowNote.value.trim()
-  const actionLabel = { claim: '接单', takeover: '接手', assign: '转交运营', area: '调整板块' }[mode]
-  if (mode !== 'claim' && !note) { detailError.value = '请填写处理说明'; return }
-  const assignee = workflowAssignees.value.find(user => user.id === workflowTarget.value)
-  if (mode === 'assign' && !assignee) { detailError.value = '请选择可转交的运营负责人'; return }
-  if ((mode === 'assign' || mode === 'takeover') && !window.confirm(`${actionLabel}工单 ${item.id}？${assignee ? `新负责人：${assignee.userName}` : ''}`)) return
+  const note = `${undo ? '撤销板块调整' : '调整板块'}：${categoryLabel(previousArea)} → ${categoryLabel(targetArea)}`
   const requestId = ++detailRequestId
   const userId = currentUserId()
   const previousNotice = pageMessage.value
@@ -907,27 +836,20 @@ async function runWorkflow(mode, item, targetArea = '', { undo = false } = {}) {
   workflowBusy.value = true
   detailError.value = ''
   try {
-    if (mode === 'area' && flowDirty.value &&
+    if (flowDirty.value &&
       (!await confirmDraftDiscard() || !isCurrentDetail(requestId, item.id, userId))) return
     pageMessage.value = null
-    const detail = mode === 'claim' ? await claimFeedback(item.id)
-      : mode === 'takeover' ? await assignFeedback(item.id, userId, note)
-        : mode === 'assign' ? await assignFeedback(item.id, assignee.id, note)
-          : await changeFeedbackWorkArea(item.id, targetArea, note)
+    const detail = await changeFeedbackWorkArea(item.id, targetArea, note)
     if (!isCurrentDetail(requestId, item.id, userId)) return
     replaceTicket(detail)
-    if (mode !== 'claim') clearWorkflow()
-    if (mode === 'area') {
-      if (undo) showNotice(`已恢复到「${categoryLabel(targetArea)}」`)
-      else showNotice(`已调整到「${categoryLabel(targetArea)}」`, { undoId: item.id, previousArea })
-    } else {
-      showNotice(`${actionLabel}成功`)
-    }
+    clearWorkflow()
+    if (undo) showNotice(`已恢复到「${categoryLabel(targetArea)}」`)
+    else showNotice(`已调整到「${categoryLabel(targetArea)}」`, { undoId: item.id, previousArea })
     void loadFeedback({ background: true })
   } catch (e) {
     if (isCurrentDetail(requestId, item.id, userId) && !await handleForbidden(e)) {
       if (undo) pageMessage.value = { ...previousNotice, text: e.message || '撤销失败，请重试。' }
-      else detailError.value = e.message || `${actionLabel}失败`
+      else detailError.value = e.message || '调整板块失败'
       if (e.status === 409) void loadFeedbackDetail(item.id, { background: true })
     }
   } finally {
@@ -940,7 +862,7 @@ function undoLastAction() {
   if (!notice?.undoId || notice.userId !== currentUserId()) return
   if (notice.undoPark) return updateParking(notice.undoId, false, { undo: true })
   if (notice.previousArea) {
-    if (notice.undoId === selectedId.value) return runWorkflow('area', selectedDetail.value, notice.previousArea, { undo: true })
+    if (notice.undoId === selectedId.value) return changeTicketArea(selectedDetail.value, notice.previousArea, { undo: true })
     return
   }
   return updateStatus(notice.undoId, 'OPEN', { undo: true })

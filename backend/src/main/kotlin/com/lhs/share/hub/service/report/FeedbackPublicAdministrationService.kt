@@ -25,7 +25,7 @@ import java.time.Instant
 /**
  * 反馈公开管理服务:发布 / 取消公开 / 修改公开状态 / 合并重复反馈。
  *
- * 所有写入按当前工单运营负责人授权。公开字段使用定向 update，合并在 Mongo 事务中完成。
+ * 所有写入按工单板块权限授权。公开字段使用定向 update，合并在 Mongo 事务中完成。
  */
 @Service
 class FeedbackPublicAdministrationService(
@@ -264,7 +264,7 @@ class FeedbackPublicAdministrationService(
 
     private fun requireManage(adminUserId: String, ticket: FeedbackTicket) {
         if (!accessService.canControlTicket(adminUserId, ticket)) {
-            throw ApiResultException(HttpStatus.FORBIDDEN.value(), "只有当前运营负责人可执行此操作")
+            throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有该工单的管理权限")
         }
     }
 

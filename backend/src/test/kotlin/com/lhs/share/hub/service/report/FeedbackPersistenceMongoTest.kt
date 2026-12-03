@@ -61,8 +61,7 @@ class FeedbackPersistenceMongoTest {
         }
         every { access.canManage("admin", any()) } returns true
         every { access.canControlTicket("admin", any()) } returns true
-        every { access.canClaimTicket("admin", any()) } returns true
-        every { access.operatorAreas("admin") } returns FeedbackWorkflow.areas
+        every { access.operatorAreas("admin") } returns FeedbackArea.all
         every { users.get(any()) } answers { MaaUserInfo(firstArg(), "Synthetic feedback user") }
     }
 
@@ -150,32 +149,35 @@ class FeedbackPersistenceMongoTest {
     }
 
     @Test
-    fun `工作队列按内部板块和阶段过滤且隐藏合并来源`() {
+    fun `工作队列按板块和消息过滤且隐藏合并来源`() {
         mongo.insert(
-            ticket("star_pool").copy(workArea = "STAR", workflowStage = FeedbackWorkflow.UNASSIGNED, operatorAssigneeUserId = null),
+            ticket("star_pool").copy(workArea = "STAR", workflowStage = "UNASSIGNED", operatorAssigneeUserId = null),
         )
-        mongo.insert(ticket("operator_pool").copy(workflowStage = FeedbackWorkflow.UNASSIGNED, operatorAssigneeUserId = null))
+        mongo.insert(ticket("operator_pool").copy(workflowStage = "UNASSIGNED", operatorAssigneeUserId = null))
         mongo.insert(
             ticket(
                 "merged_pool",
-            ).copy(workArea = "STAR", workflowStage = FeedbackWorkflow.UNASSIGNED, operatorAssigneeUserId = null, mergedIntoId = "main"),
+            ).copy(workArea = "STAR", workflowStage = "UNASSIGNED", operatorAssigneeUserId = null, mergedIntoId = "main"),
         )
-        mongo.insert(ticket("star_dev").copy(workArea = "STAR", workflowStage = "DEV_HANDOFF"))
+        val replied = ticket("star_replied")
+        mongo.insert(
+            replied.copy(workArea = "STAR", workflowStage = "DEV_HANDOFF", messages = replied.messages + message("reply").copy(senderKind = "ADMIN")),
+        )
         mongo.insert(ticket("other_claimed").copy(workArea = "OPERATOR", operatorAssigneeUserId = "other"))
         mongo.insert(ticket("star_legacy_pool").copy(workArea = "STAR", workflowStage = "DEV_HANDOFF", operatorAssigneeUserId = null))
         val pageable = PageRequest.of(0, 100)
 
-        val pool = queries.search(
+        val pending = queries.search(
             null, null, null, null, null, null, pageable,
-            workAreas = setOf("STAR"), queue = "UNASSIGNED",
+            workAreas = setOf("STAR"), queue = "PENDING",
         )
-        val claimed = queries.search(
+        val following = queries.search(
             null, null, null, null, null, null, pageable,
-            workAreas = setOf("STAR"), queue = "CLAIMED",
+            workAreas = setOf("STAR"), queue = "FOLLOWING",
         )
 
-        assertEquals(setOf("star_pool", "star_legacy_pool"), pool.content.mapNotNull { it.id }.toSet())
-        assertEquals(setOf("star_dev"), claimed.content.mapNotNull { it.id }.toSet())
+        assertEquals(setOf("star_pool", "star_legacy_pool"), pending.content.mapNotNull { it.id }.toSet())
+        assertEquals(setOf("star_replied"), following.content.mapNotNull { it.id }.toSet())
     }
 
     @Test
@@ -191,13 +193,13 @@ class FeedbackPersistenceMongoTest {
     }
 
     @Test
-    fun `需我回复按真实消息分页计数且隔离负责人板块结案和合并`() {
+    fun `待处理按真实消息分页计数，忽略旧负责人且隔离其他板块、结案和合并`() {
         val start = Instant.parse("2026-09-01T00:00:00Z")
         val base = ticket("waiting_old").copy(createdAt = start)
         mongo.insert(base.copy(lastMessageSender = "ADMIN")) // The messages, not this legacy preview, are authoritative.
         mongo.insert(base.copy(id = "waiting_new", createdAt = start.plusSeconds(60)))
         mongo.insert(base.copy(id = "answered", messages = base.messages + message("reply").copy(senderKind = "ADMIN")))
-        mongo.insert(base.copy(id = "another_owner", operatorAssigneeUserId = "other"))
+        mongo.insert(base.copy(id = "another_owner", operatorAssigneeUserId = "other", createdAt = start.plusSeconds(120)))
         mongo.insert(base.copy(id = "another_board", workArea = "STAR"))
         mongo.insert(base.copy(id = "closed", status = "RESOLVED"))
         mongo.insert(base.copy(id = "merged", mergedIntoId = "main"))
@@ -205,13 +207,13 @@ class FeedbackPersistenceMongoTest {
 
         val first = queries.search(
             null, null, null, null, null, null, PageRequest.of(0, 1, Sort.Direction.ASC, "createdAt"),
-            workAreas = setOf("OPERATOR"), queue = "CLAIMED", assignedTo = "admin", needsReply = true,
+            workAreas = setOf("OPERATOR"), queue = "PENDING",
         )
         val second = queries.search(
             null, null, null, null, null, null, PageRequest.of(1, 1, Sort.Direction.ASC, "createdAt"),
-            workAreas = setOf("OPERATOR"), queue = "CLAIMED", assignedTo = "admin", needsReply = true,
+            workAreas = setOf("OPERATOR"), queue = "PENDING",
         )
-        assertEquals(2L, first.totalElements)
+        assertEquals(3L, first.totalElements)
         assertEquals(listOf("waiting_old"), first.content.map { it.id })
         assertEquals(listOf("waiting_new"), second.content.map { it.id })
         assertTrue(first.content.all(FeedbackWorkflow::needsReply))
@@ -234,7 +236,7 @@ class FeedbackPersistenceMongoTest {
 
     @Test
     fun `合并来源条件更新只能成功一次且拒绝已有子反馈`() {
-        mongo.insert(ticket("source").copy(workflowStage = FeedbackWorkflow.UNASSIGNED, operatorAssigneeUserId = null))
+        mongo.insert(ticket("source").copy(workflowStage = "UNASSIGNED", operatorAssigneeUserId = null))
         mongo.insert(ticket("has_children").copy(mergedCount = 1))
 
         assertEquals("target", queries.setMergedInto("source", "target")?.mergedIntoId)
@@ -269,7 +271,7 @@ class FeedbackPersistenceMongoTest {
 
     @Test
     fun `合并事务失败会回滚来源指向与主单计数`() {
-        mongo.insert(ticket("source").copy(workflowStage = FeedbackWorkflow.UNASSIGNED, operatorAssigneeUserId = null))
+        mongo.insert(ticket("source").copy(workflowStage = "UNASSIGNED", operatorAssigneeUserId = null))
         mongo.insert(ticket("target"))
         val tx = TransactionTemplate(MongoTransactionManager(mongo.mongoDatabaseFactory))
 
@@ -447,7 +449,7 @@ class FeedbackPersistenceMongoTest {
         type = "BUG",
         category = "OPERATOR",
         area = "OPERATOR",
-        workflowStage = FeedbackWorkflow.PROCESSING,
+        workflowStage = "PROCESSING",
         operatorAssigneeUserId = "admin",
         reporterUserId = "reporter",
         content = "Synthetic feedback",

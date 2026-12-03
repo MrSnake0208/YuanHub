@@ -5,7 +5,6 @@ import com.lhs.share.hub.service.report.FeedbackArea
 import com.lhs.share.hub.service.report.FeedbackSpaces
 import com.lhs.share.hub.service.report.FeedbackType
 import com.lhs.share.hub.service.report.FeedbackVisibility
-import com.lhs.share.hub.service.report.FeedbackWorkflow
 import org.bson.Document
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.domain.Page
@@ -35,8 +34,6 @@ class FeedbackTicketQueryRepository(
         pageable: Pageable,
         workAreas: Set<String>? = null,
         queue: String? = null,
-        assignedTo: String? = null,
-        needsReply: Boolean = false,
         knownAreas: Set<String> = FeedbackArea.all,
         spaceIds: Set<String>? = null,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
@@ -50,22 +47,6 @@ class FeedbackTicketQueryRepository(
         manageableCategories?.let { filters += workAreaSetCriteria(it, knownAreas) }
         workAreas?.let { filters += workAreaSetCriteria(it, knownAreas) }
         when (queue) {
-            "UNASSIGNED" -> filters += Criteria().andOperator(
-                Criteria.where("status").`is`("OPEN"),
-                Criteria.where("workflowStage").ne("PROCESSING"),
-                Criteria.where("operatorAssigneeUserId").`in`(null, ""),
-                Criteria.where("mergedIntoId").`is`(null),
-            )
-            "CLAIMED" -> {
-                filters += Criteria.where("status").`is`("OPEN")
-                filters += Criteria.where("mergedIntoId").`is`(null)
-                filters += Criteria().orOperator(
-                    Criteria.where("workflowStage").`is`("PROCESSING"),
-                    Criteria.where("operatorAssigneeUserId").nin(null, ""),
-                )
-                assignedTo?.let { filters += Criteria.where("operatorAssigneeUserId").`is`(it) }
-                if (needsReply) filters += needsReplyCriteria()
-            }
             "PENDING", "FOLLOWING" -> {
                 filters += Criteria.where("status").`is`("OPEN")
                 filters += Criteria.where("mergedIntoId").`is`(null)
@@ -84,9 +65,6 @@ class FeedbackTicketQueryRepository(
             "ALL" -> if (keyword.isNullOrBlank()) filters += Criteria.where("mergedIntoId").`is`(null)
             null -> Unit
             else -> throw IllegalArgumentException("Unknown workflow queue: $queue")
-        }
-        if (queue in setOf("PENDING", "FOLLOWING", "PARKED", "CLOSED", "ALL")) {
-            assignedTo?.let { filters += Criteria.where("operatorAssigneeUserId").`is`(it) }
         }
         status?.let { filters += Criteria.where("status").`is`(it) }
         type?.let { filters += typeCriteria(it) }
@@ -370,8 +348,6 @@ class FeedbackTicketQueryRepository(
                 Criteria.where("_id").`is`(checkNotNull(previous.id)),
                 Criteria.where("status").`is`(previous.status),
                 Criteria.where("mergedIntoId").`is`(previous.mergedIntoId),
-                Criteria.where("workflowStage").`is`(previous.workflowStage),
-                Criteria.where("operatorAssigneeUserId").`is`(previous.operatorAssigneeUserId),
                 Criteria.where("parking.at").`is`(previous.parking?.at),
                 messageBoundary,
                 Criteria().orOperator(
@@ -386,12 +362,9 @@ class FeedbackTicketQueryRepository(
             .set("hasAdminReply", updated.hasAdminReply)
             .set("adminReply", updated.adminReply)
             .set("status", updated.status)
-            .set("workflowStage", FeedbackWorkflow.stage(updated))
             .set("workArea", updated.workArea)
             .set("category", updated.category)
             .set("area", updated.area)
-            .set("operatorAssigneeUserId", updated.operatorAssigneeUserId)
-            .set("operatorAssignedAt", updated.operatorAssignedAt)
             .set("handlerUserId", updated.handlerUserId)
             .set("handledAt", updated.handledAt)
             .set("updatedAt", updated.updatedAt)

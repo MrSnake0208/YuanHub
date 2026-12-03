@@ -9,10 +9,10 @@ import { dialog } from '../src/utils/dialog.js'
 vi.mock('../src/api/feedback.js', () => ({
   getFeedback: vi.fn(), getManagedFeedback: vi.fn(), getFeedbackAccess: vi.fn(),
   listMyFeedback: vi.fn(), listManagedFeedback: vi.fn(), listWorkflowFeedback: vi.fn(), getFeedbackQueueCounts: vi.fn(),
-  listFeedbackWorkflowEvents: vi.fn(), listFeedbackAssignees: vi.fn(), listFeedbackVersionOptions: vi.fn(),
+  listFeedbackWorkflowEvents: vi.fn(), listFeedbackVersionOptions: vi.fn(),
   createFeedback: vi.fn(), appendMyFeedbackMessage: vi.fn(), appendManagedFeedbackMessage: vi.fn(),
   updateMyFeedbackStatus: vi.fn(), updateManagedFeedbackStatus: vi.fn(), downloadFeedbackAttachment: vi.fn(),
-  claimFeedback: vi.fn(), assignFeedback: vi.fn(), changeFeedbackWorkArea: vi.fn(),
+  changeFeedbackWorkArea: vi.fn(),
   mergeFeedback: vi.fn()
 }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn(), prompt: vi.fn(), choose: vi.fn() } }))

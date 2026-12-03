@@ -34,10 +34,9 @@
               <span class="fw-tag" :title="categoryLabel(item.workArea)">{{ categoryLabel(item.workArea) }}</span>
               <span v-if="imageCount(item) > 0" class="fw-row-icon" :aria-label="imageCount(item) + ' 张截图'" :title="imageCount(item) + ' 张截图'"><ImageIcon :size="13" aria-hidden="true" />{{ imageCount(item) }}</span>
               <span v-if="messageCount(item) > 1" class="fw-row-icon" :aria-label="messageCount(item) + ' 条消息'" :title="messageCount(item) + ' 条消息'"><MessagesSquare :size="13" aria-hidden="true" />{{ messageCount(item) }}</span>
-              <span v-if="item.operatorAssigneeUserId && item.operatorAssigneeUserId !== viewerUserId" class="fw-row-owner" :title="ownerName(item) + ' 负责'">{{ ownerName(item) }} 负责</span>
             </span>
             <span v-if="item.parking && showParking" class="fw-row-state is-parked">搁置</span>
-            <span v-else-if="needsReply(item)" class="fw-row-state">{{ item.operatorAssigneeUserId ? '待回复' : '新反馈' }}</span>
+            <span v-else-if="needsReply(item)" class="fw-row-state">{{ item.hasAdminReply ? '待回复' : '新反馈' }}</span>
           </button>
         </li>
       </ul>
@@ -116,7 +115,7 @@
               <td class="ticket-area-cell" data-label="反馈板块"><span class="ticket-category">{{ categoryLabel(item.category) }}</span></td>
               <td v-if="showReporter" data-label="提交人">{{ reporterName(item) }}</td>
               <td class="ticket-status-cell" data-label="状态">
-                <span class="ticket-status" :class="['status-' + item.status, 'stage-' + item.workflowStage]">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
+                <span class="ticket-status" :class="'status-' + item.status">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
               </td>
               <td class="ticket-time" data-label="更新时间"><time :datetime="item.updatedAt || item.createdAt">{{ formatDate(item.updatedAt || item.createdAt) }}</time></td>
               <td class="ticket-operation" data-label="操作"><button type="button" @click.stop="$emit('select', item.id)"><MessageSquareText :size="16" aria-hidden="true" />查看反馈</button></td>
@@ -156,7 +155,7 @@
           <div ref="scrollBody" class="ticket-detail-scroll">
             <div class="ticket-detail-meta">
               <div class="ticket-detail-overview">
-                <span class="ticket-status ticket-detail-status" :class="['status-' + selectedItem.status, 'stage-' + selectedItem.workflowStage]">
+                <span class="ticket-status ticket-detail-status" :class="'status-' + selectedItem.status">
                   {{ statusLabel(selectedItem.status, selectedItem.hasAdminReply, selectedItem) }}
                 </span>
                 <span v-if="showReporter" class="ticket-detail-fact">
@@ -220,7 +219,6 @@ const props = defineProps({
   backdropBusy: Boolean,
   backdropDirty: Boolean,
   confirmBackdropDiscard: Function,
-  viewerUserId: { type: String, default: '' },
   unreadFeedbackIds: { type: Array, default: () => [] },
   categoryLabel: { type: Function, required: true },
   statusLabel: { type: Function, required: true },
@@ -312,11 +310,7 @@ function ticketTitle(item) {
 }
 
 function needsReply(item) {
-  return item.status === 'OPEN' && !item.mergedIntoId && !item.parking && item.needsReply
-}
-
-function ownerName(item) {
-  return item.operatorAssigneeName || item.operatorAssigneeUserId
+  return item.status === 'OPEN' && !item.mergedIntoId && !item.parking && (!item.hasAdminReply || item.needsReply)
 }
 
 function imageCount(item) {
@@ -384,7 +378,6 @@ async function copyId(id) {
 .ticket-unread-marker { border: 1px solid var(--rouge); border-radius: 5px; color: var(--theme-danger-text, var(--rouge)); }
 .ticket-operator { border: 1px solid var(--feedback-line-strong); border-radius: 5px; color: var(--feedback-text-muted); }
 .ticket-reply-marker { color: var(--feedback-warn); }
-.ticket-status.stage-PROCESSING { border-color: var(--brand-blue); color: var(--theme-info-text, var(--brand-blue)); }
 .ticket-table time { color: var(--feedback-text-dim); }
 .ticket-operation button { border: 0; background: transparent; color: var(--feedback-text); cursor: pointer; }
 .ticket-operation button:hover { color: var(--theme-accent-text, var(--accent-strong)); }

@@ -163,17 +163,13 @@ export function normalizeFeedback(report) {
     mergedIntoId: report.mergedIntoId ?? report.merged_into_id ?? null,
     mergedCount: Number(report.mergedCount ?? report.merged_count ?? 0),
     mergedSourceIds: report.mergedSourceIds ?? report.merged_source_ids ?? [],
-    workflowStage: String(report.workflowStage ?? report.workflow_stage ?? 'UNASSIGNED').toUpperCase(),
     workArea: report.workArea ?? report.work_area ?? category,
-    operatorAssigneeUserId: report.operatorAssigneeUserId ?? report.operator_assignee_user_id ?? null,
-    operatorAssigneeName: report.operatorAssigneeName ?? report.operator_assignee_name ?? null,
     teamUnread: Boolean(report.teamUnread ?? report.team_unread),
     needsReply: Boolean(report.needsReply ?? report.needs_reply),
     ...(report.parking && { parking: { ...report.parking, byName: report.parking.byName ?? report.parking.by_name } }),
     firstUnreadMessageId: report.firstUnreadMessageId ?? report.first_unread_message_id ?? null,
     imageCount: report.imageCount ?? report.image_count ?? null,
     messageCount: report.messageCount ?? report.message_count ?? null,
-    viewerCanTakeOver: Boolean(report.viewerCanTakeOver ?? report.viewer_can_take_over),
     publishedAt: report.publishedAt ?? report.published_at ?? null,
     publicUpdatedAt: report.publicUpdatedAt ?? report.public_updated_at ?? null,
     completedAt: report.completedAt ?? report.completed_at ?? null,
@@ -213,12 +209,11 @@ export async function listFeedback(params = {}) {
   if (params.type) qs.set('type', params.type)
   if (params.category) qs.set('category', params.category)
   else if (params.area) qs.set('area', params.area)
-  if (params.mine != null) qs.set('mine', String(params.mine))
+  if (!params.workflowQueue && params.mine != null) qs.set('mine', String(params.mine))
   if (params.reporterUserId) qs.set('reporterUserId', params.reporterUserId)
   if (params.q) qs.set('q', params.q)
   if (params.sortBy) qs.set('sortBy', params.sortBy)
   if (params.sortOrder) qs.set('sortOrder', params.sortOrder)
-  if (params.workflowQueue === 'CLAIMED' && params.needsReply) qs.set('needsReply', 'true')
   if (params.workflowQueue) qs.set('queue', params.workflowQueue)
   if (params.workArea) qs.set('workArea', params.workArea)
   for (const key of ['source', 'feature', 'outcome', 'issueCode', 'operatorId', 'resourceVersion', 'reason']) {
@@ -256,8 +251,8 @@ export function listManagedFeedback(params = {}) {
 }
 
 export function listWorkflowFeedback(params = {}) {
-  const { queue = 'UNASSIGNED', mine, needsReply, ...filters } = params
-  return listFeedback({ ...filters, workflowQueue: queue, ...(queue !== 'UNASSIGNED' && { mine }), ...(queue === 'CLAIMED' && { needsReply }) })
+  const { queue = 'PENDING', ...filters } = params
+  return listFeedback({ ...filters, workflowQueue: queue })
 }
 
 export async function getManagedFeedbackUnread(userId) {
@@ -409,8 +404,6 @@ async function workflowAction(id, action, body) {
   return normalizeFeedback(data)
 }
 
-export const claimFeedback = id => workflowAction(id, 'claim')
-export const assignFeedback = (id, targetUserId, reason) => workflowAction(id, 'assign', { target_user_id: targetUserId, reason })
 export const changeFeedbackWorkArea = (id, workArea, note) => workflowAction(id, 'work-area', { work_area: workArea, note })
 export const parkFeedback = (id, reason, reply) => workflowAction(id, 'park', { reason, reply })
 export const unparkFeedback = async id => ({ ...await workflowAction(id, 'unpark'), parking: null })
@@ -421,9 +414,6 @@ export const listFeedbackWorkflowEvents = async id => (await request(`/v1/admin/
     actorUserId: event.actorUserId ?? event.actor_user_id ?? '',
     createdAt: event.createdAt ?? event.created_at ?? null
   }))
-export const listFeedbackAssignees = async id => (await request(`/v1/admin/feedback/${encodeURIComponent(id)}/assignees`, { auth: true }))
-  .map(user => ({ id: user.id, userName: user.userName ?? user.user_name ?? user.id }))
-
 export async function mergeFeedback(id, targetFeedbackId) {
   const data = await request(`/v1/admin/feedback/${encodeURIComponent(id)}/merge`, {
     method: 'POST',

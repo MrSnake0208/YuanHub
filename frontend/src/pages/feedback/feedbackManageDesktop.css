@@ -34,8 +34,6 @@
 .fw-unread { align-self: stretch; display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--theme-accent-text, var(--accent-strong)); font: 700 12.5px var(--font-b); white-space: nowrap; cursor: pointer; }
 .fw-unread:hover:not(:disabled) { background: var(--theme-wash, var(--cream)); }
 .fw-unread:disabled { opacity: .55; cursor: default; }
-.fw-filter-chip { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 12.5px; white-space: nowrap; }
-.fw-filter-chip button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-60); cursor: pointer; }
 .fw-queue-error { font-size: 13px; }
 .fw-queue-error button, .feedback-workflow-error button { border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; }
 
@@ -57,8 +55,7 @@
 .fw-pop button.danger { color: var(--theme-danger-text, var(--rouge)); }
 .fw-pop hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 .fw-menu-label { padding: 6px 10px 2px; color: var(--ink-35); font-size: 12px; }
-.fw-pop-check, .fw-pop-field { min-height: var(--control-h); display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; }
-.fw-pop-check input { accent-color: var(--tea); }
+.fw-pop-field { min-height: var(--control-h); display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; }
 .fw-pop-field { justify-content: space-between; }
 .fw-pop-note { max-width: 258px; padding: 6px 10px 4px; border-top: 1px solid var(--line); color: var(--ink-60); font-size: 12px; line-height: 1.6; }
 .fw-check-gap { width: 14px; }

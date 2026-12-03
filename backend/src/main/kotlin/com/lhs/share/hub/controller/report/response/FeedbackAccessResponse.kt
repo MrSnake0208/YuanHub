@@ -11,11 +11,6 @@ data class FeedbackAreaOptionResponse(
     val spaceId: String = "yuanhub",
 )
 
-data class FeedbackAssigneeResponse(
-    val id: String,
-    val userName: String,
-)
-
 data class CurrentFeedbackAccessResponse(
     val superAdmin: Boolean,
     val receiveAreas: Set<String>,

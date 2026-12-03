@@ -14,9 +14,7 @@ import {
   listFeedbackVersionOptions,
   listManagedFeedback,
   listWorkflowFeedback,
-  listFeedbackAssignees,
   listFeedbackWorkflowEvents,
-  claimFeedback,
   markManagedFeedbackRead,
   listMyFeedback,
   listFeedback,
@@ -565,22 +563,21 @@ test('反馈授权接口区分接收模块和管理模块', async () => {
   })
 })
 
-test('后台队列、接单和团队已读使用独立管理接口', async () => {
+test('后台队列和团队已读使用独立管理接口', async () => {
   const requests = []
   await withFetch(async (url, options = {}) => {
     requests.push({ url: String(url), options })
-    return apiResponse(requests.length === 1 ? { reports: [{ id: 'rpt_1', status: 'OPEN', workflow_stage: 'UNASSIGNED', work_area: 'STAR', team_unread: true }], total: 1 } : {})
+    return apiResponse(requests.length === 1 ? { reports: [{ id: 'rpt_1', status: 'OPEN', work_area: 'STAR', team_unread: true }], total: 1 } : {})
   }, async () => {
-    const list = await listWorkflowFeedback({ queue: 'UNASSIGNED', workArea: 'STAR' })
+    const list = await listWorkflowFeedback({ queue: 'PENDING', workArea: 'STAR' })
     assert.equal(list.items[0].workArea, 'STAR')
     assert.equal(list.items[0].teamUnread, true)
-    await claimFeedback('rpt_1')
     await markManagedFeedbackRead('rpt_1', 'rpm_1')
   })
   assert.match(requests[0].url, /\/v1\/admin\/feedback\/queue\?/)
   assert.match(requests[0].url, /workArea=STAR/)
-  assert.match(requests[1].url, /\/rpt_1\/claim$/)
-  assert.deepEqual(JSON.parse(requests[2].options.body), { message_id: 'rpm_1' })
+  assert.match(requests[1].url, /\/rpt_1\/read$/)
+  assert.deepEqual(JSON.parse(requests[1].options.body), { message_id: 'rpm_1' })
 })
 
 test('管理员详情使用明确的后台身份路由', async () => {
@@ -594,35 +591,22 @@ test('队列排序参数和计数使用完整服务端筛选，不从当前页�
   await withFetch(async url => {
     const parsed = new URL(String(url), 'https://example.test')
     requests.push(parsed)
-    return apiResponse({ reports: [], total: parsed.searchParams.get('queue') === 'CLAIMED' ? 27 : 9 })
+    return apiResponse({ reports: [], total: parsed.searchParams.get('queue') === 'PENDING' ? 27 : 9 })
   }, async () => {
-    await listWorkflowFeedback({ queue: 'CLAIMED', sortBy: 'createdAt', sortOrder: 'asc' })
-    const counts = await getFeedbackQueueCounts(['CLAIMED', 'CLOSED'], { needsReply: true, mine: true, type: 'EXPERIENCE', workArea: 'STAR', q: '保存' })
-    assert.deepEqual(counts, { CLAIMED: 27, CLOSED: 9 })
+    await listWorkflowFeedback({ queue: 'PENDING', sortBy: 'createdAt', sortOrder: 'asc' })
+    const counts = await getFeedbackQueueCounts(['PENDING', 'CLOSED'], { type: 'EXPERIENCE', workArea: 'STAR', q: '保存' })
+    assert.deepEqual(counts, { PENDING: 27, CLOSED: 9 })
   })
   assert.equal(requests[0].searchParams.get('sortBy'), 'createdAt')
   assert.equal(requests[0].searchParams.get('sortOrder'), 'asc')
-  assert.equal(requests[1].searchParams.get('mine'), 'true')
-  assert.equal(requests[1].searchParams.get('needsReply'), 'true')
-  assert.equal(requests[2].searchParams.get('mine'), 'true')
-  assert.equal(requests[2].searchParams.has('needsReply'), false)
   for (const url of requests.slice(1)) {
+    assert.equal(url.searchParams.has('mine'), false)
+    assert.equal(url.searchParams.has('needsReply'), false)
     assert.equal(url.searchParams.get('pageSize'), '1')
     assert.equal(url.searchParams.get('type'), 'EXPERIENCE')
     assert.equal(url.searchParams.get('workArea'), 'STAR')
     assert.equal(url.searchParams.get('q'), '保存')
   }
-})
-
-test('转交候选人使用当前工单的鉴权接口', async () => {
-  let path = ''
-  const users = await withFetch(async url => {
-    path = String(url)
-    return apiResponse([{ id: 'operator_2', user_name: '运营二号' }])
-  }, () => listFeedbackAssignees('rpt/1'))
-  assert.match(path, /\/v1\/admin\/feedback\/rpt%2F1\/assignees$/)
-  assert.equal(users[0].id, 'operator_2')
-  assert.equal(users[0].userName, '运营二号')
 })
 
 test('内部流转事件归一化操作者和时间字段', async () => {

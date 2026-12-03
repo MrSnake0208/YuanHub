@@ -223,7 +223,6 @@ class FeedbackReportService(
             category = fields.category,
             area = fields.category,
             status = "OPEN",
-            workflowStage = FeedbackWorkflow.UNASSIGNED,
             workArea = fields.category,
             teamReadReporterIndex = -1,
             reporterUserId = userId,
@@ -260,7 +259,7 @@ class FeedbackReportService(
         return feedbackTicketRepository.insert(
             FeedbackTicket(
                 id = ticketId, type = "BUG", category = FeedbackArea.MAAYUAN, area = FeedbackArea.MAAYUAN,
-                workArea = FeedbackArea.MAAYUAN, workflowStage = FeedbackWorkflow.UNASSIGNED, teamReadReporterIndex = -1,
+                workArea = FeedbackArea.MAAYUAN, teamReadReporterIndex = -1,
                 reporterUserId = userId, content = content, visibility = FeedbackVisibility.PRIVATE,
                 source = "maayuan_diagnostic", diagnosticReport = summary, diagnosticAccountId = accountId,
                 spaceId = FeedbackSpaces.DEFAULT,
@@ -299,7 +298,6 @@ class FeedbackReportService(
         queue: String? = null,
         spaceId: String? = null,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
-        assignedToMe: Boolean = false,
         needsReply: Boolean = false,
         managementQueue: Boolean = false,
     ): FeedbackReportListResponse = listInternal(
@@ -319,7 +317,6 @@ class FeedbackReportService(
         allowedAreas = null,
         spaceId = spaceId,
         diagnosticFilter = diagnosticFilter,
-        assignedToMe = assignedToMe,
         needsReply = needsReply,
         managementQueue = managementQueue,
     )
@@ -340,7 +337,6 @@ class FeedbackReportService(
         allowedAreas: Set<String>? = null,
         spaceId: String = FeedbackSpaces.DEFAULT,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
-        assignedToMe: Boolean = false,
         needsReply: Boolean = false,
     ): FeedbackReportListResponse = listInternal(
         currentUserId = currentUserId,
@@ -359,7 +355,6 @@ class FeedbackReportService(
         allowedAreas = allowedAreas,
         spaceId = spaceId,
         diagnosticFilter = diagnosticFilter,
-        assignedToMe = assignedToMe,
         needsReply = needsReply,
     )
 
@@ -400,7 +395,6 @@ class FeedbackReportService(
         allowedAreas: Set<String>? = null,
         spaceId: String? = null,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
-        assignedToMe: Boolean = false,
         needsReply: Boolean = false,
         managementQueue: Boolean = false,
     ): FeedbackReportListResponse {
@@ -424,8 +418,13 @@ class FeedbackReportService(
                 if (it !in categories.keys()) throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "无效的反馈板块")
             }
         }
-        val queues = setOf("UNASSIGNED", "CLAIMED", "PENDING", "FOLLOWING", "CLOSED", "ALL")
-        if (!mine && queue != null && queue !in queues && !(managementQueue && queue == "PARKED")) {
+        val effectiveQueue = when (queue) {
+            "UNASSIGNED" -> "PENDING"
+            "CLAIMED" -> if (needsReply) "PENDING" else "FOLLOWING"
+            else -> queue ?: "ALL"
+        }
+        val queues = setOf("PENDING", "FOLLOWING", "CLOSED", "ALL")
+        if (!mine && effectiveQueue !in queues && !(managementQueue && effectiveQueue == "PARKED")) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "无效的工作队列")
         }
         if (sortBy !in setOf("createdAt", "updatedAt")) {
@@ -460,9 +459,7 @@ class FeedbackReportService(
             keyword = keyword,
             pageable = pageable,
             workAreas = if (mine) null else grantedAreas,
-            queue = if (mine) null else queue ?: "ALL",
-            assignedTo = currentUserId.takeIf { assignedToMe },
-            needsReply = needsReply,
+            queue = if (mine) null else effectiveQueue,
             knownAreas = categories.keys(),
             spaceIds = spaceIds,
             diagnosticFilter = diagnosticFilter,
@@ -470,7 +467,7 @@ class FeedbackReportService(
         )
         val userDict = hubUserInfoService.getDict(
             resultPage.content.flatMap {
-                listOfNotNull(it.reporterUserId, it.operatorAssigneeUserId, if (managementQueue) it.parking?.by else null)
+                listOfNotNull(it.reporterUserId, if (managementQueue) it.parking?.by else null)
             }.toSet(),
         )
         val items = resultPage.content.map { ticket ->
@@ -485,10 +482,7 @@ class FeedbackReportService(
                 category = fields.category,
                 area = fields.category,
                 status = ticket.status,
-                workflowStage = if (mine) "UNASSIGNED" else FeedbackWorkflow.stage(ticket),
                 workArea = if (mine) null else FeedbackWorkflow.area(ticket),
-                operatorAssigneeUserId = if (mine) null else ticket.operatorAssigneeUserId,
-                operatorAssigneeName = if (mine) null else ticket.operatorAssigneeUserId?.let { userDict[it]?.userName },
                 mergedIntoId = ticket.mergedIntoId,
                 mergedCount = ticket.mergedCount,
                 teamUnread = !mine && ticket.status == "OPEN" && ticket.mergedIntoId == null &&
@@ -637,7 +631,7 @@ class FeedbackReportService(
 
         val isReporter = ticket.reporterUserId == currentUserId
         val fields = normalizedTicketFields(ticket)
-        val isManager = FeedbackWorkflow.canManage(feedbackAccessService, currentUserId, ticket)
+        val isManager = feedbackAccessService.canControlTicket(currentUserId, ticket)
         val actorMode = resolveActorMode(request.actorMode, isReporter, isManager)
 
         // 仅 OPEN 工单可追加
@@ -684,27 +678,6 @@ class FeedbackReportService(
             updatedAt = now,
             hasAdminReply = if (senderKind == "ADMIN") true else ticket.hasAdminReply,
             adminReply = if (senderKind == "ADMIN") request.content.take(200) else ticket.adminReply,
-            workflowStage = if (senderKind == "ADMIN" &&
-                FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED
-            ) {
-                FeedbackWorkflow.PROCESSING
-            } else {
-                ticket.workflowStage
-            },
-            operatorAssigneeUserId = if (senderKind == "ADMIN" &&
-                FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED
-            ) {
-                currentUserId
-            } else {
-                ticket.operatorAssigneeUserId
-            },
-            operatorAssignedAt = if (senderKind == "ADMIN" &&
-                FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED
-            ) {
-                now
-            } else {
-                ticket.operatorAssignedAt
-            },
             teamReadReporterIndex = if (senderKind == "ADMIN") {
                 FeedbackWorkflow.lastReporterIndex(ticket)
             } else {
@@ -719,12 +692,7 @@ class FeedbackReportService(
         // 提交人追加后, 给有该模块管理权限的管理员逐个生成通知
         if (actorMode == ActorMode.REPORTER) {
             if (unparked) workflowEvents.save(FeedbackWorkflow.unparkEvent(ticketId, currentUserId, "玩家回复"))
-            val recipients = if (FeedbackWorkflow.stage(saved) == FeedbackWorkflow.UNASSIGNED) {
-                feedbackAccessService.operatorUserIds(FeedbackWorkflow.area(saved))
-            } else {
-                setOfNotNull(saved.operatorAssigneeUserId)
-            }
-            recipients
+            feedbackAccessService.ticketOperatorUserIds(saved)
                 .filter { it != currentUserId }
                 .forEach { managerId ->
                     notificationService.create(
@@ -766,7 +734,7 @@ class FeedbackReportService(
 
         val isReporter = ticket.reporterUserId == currentUserId
         val fields = normalizedTicketFields(ticket)
-        val isManager = FeedbackWorkflow.canManage(feedbackAccessService, currentUserId, ticket)
+        val isManager = feedbackAccessService.canControlTicket(currentUserId, ticket)
         val actorMode = resolveActorMode(request.actorMode, isReporter, isManager)
         if (ticket.mergedIntoId != null) throw ApiResultException(HttpStatus.CONFLICT.value(), "已合并来源不能独立处理")
 
@@ -780,12 +748,7 @@ class FeedbackReportService(
             if (newStatus !in ADMIN_ALLOWED_STATUSES) {
                 throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "管理员不允许设置状态: $newStatus")
             }
-            if (newStatus == "RESOLVED" && FeedbackWorkflow.stage(ticket) != FeedbackWorkflow.PROCESSING) {
-                throw ApiResultException(HttpStatus.CONFLICT.value(), "只有处理中工单可标记完成")
-            }
-            if (newStatus == "DISMISSED" && FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.UNASSIGNED &&
-                request.reason.isNullOrBlank()
-            ) {
+            if (newStatus == "DISMISSED" && request.reason.isNullOrBlank()) {
                 throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "关闭工单须填写原因")
             }
         } else {
@@ -827,27 +790,6 @@ class FeedbackReportService(
             publicStatus = if (completePublic) PublicFeedbackStatus.COMPLETED else ticket.publicStatus,
             completedAt = if (completePublic) ticket.completedAt ?: now else ticket.completedAt,
             publicUpdatedAt = if (completePublic) now else ticket.publicUpdatedAt,
-            workflowStage = if (actorMode == ActorMode.ADMIN && newStatus == "OPEN" && ticket.status != "OPEN") {
-                if (ticket.operatorAssigneeUserId != null &&
-                    FeedbackWorkflow.area(ticket) in feedbackAccessService.operatorAreas(ticket.operatorAssigneeUserId)
-                ) {
-                    FeedbackWorkflow.PROCESSING
-                } else {
-                    FeedbackWorkflow.UNASSIGNED
-                }
-            } else {
-                ticket.workflowStage
-            },
-            operatorAssigneeUserId = if (actorMode == ActorMode.ADMIN && newStatus == "OPEN" && ticket.status != "OPEN" &&
-                (
-                    ticket.operatorAssigneeUserId == null ||
-                        FeedbackWorkflow.area(ticket) !in feedbackAccessService.operatorAreas(ticket.operatorAssigneeUserId)
-                    )
-            ) {
-                null
-            } else {
-                ticket.operatorAssigneeUserId
-            },
             handlerUserId = if (actorMode == ActorMode.ADMIN) currentUserId else ticket.handlerUserId,
             handledAt = if (actorMode == ActorMode.ADMIN) now else ticket.handledAt,
             updatedAt = now,
@@ -1123,7 +1065,7 @@ class FeedbackReportService(
         } else {
             0
         }
-        val isManager = adminMode && FeedbackWorkflow.canManage(feedbackAccessService, currentUserId, ticket)
+        val isManager = adminMode && feedbackAccessService.canControlTicket(currentUserId, ticket)
         val canAppend = ticket.status == "OPEN" && ticket.mergedIntoId == null && isReporter && pendingCount < PENDING_LIMIT
 
         val messageResponses = ticket.messages.map { msg ->
@@ -1165,10 +1107,7 @@ class FeedbackReportService(
             category = fields.category,
             area = fields.category,
             status = ticket.status,
-            workflowStage = if (adminMode) FeedbackWorkflow.stage(ticket) else "UNASSIGNED",
             workArea = if (adminMode) FeedbackWorkflow.area(ticket) else null,
-            operatorAssigneeUserId = if (adminMode) ticket.operatorAssigneeUserId else null,
-            operatorAssigneeName = if (adminMode) ticket.operatorAssigneeUserId?.let { hubUserInfoService.get(it)?.userName } else null,
             teamUnread =
             adminMode && FeedbackWorkflow.lastReporterIndex(ticket).let { it >= 0 && it > (ticket.teamReadReporterIndex ?: it) },
             needsReply = adminMode && FeedbackWorkflow.needsReply(ticket),
@@ -1198,9 +1137,6 @@ class FeedbackReportService(
             ),
             viewerIsReporter = isReporter,
             viewerCanManage = isManager,
-            viewerCanTakeOver = adminMode && ticket.status == "OPEN" && ticket.mergedIntoId == null &&
-                FeedbackWorkflow.stage(ticket) == FeedbackWorkflow.PROCESSING &&
-                ticket.operatorAssigneeUserId != currentUserId && feedbackAccessService.canClaimTicket(currentUserId, ticket),
             handledAt = ticket.handledAt.takeIf { adminMode },
             clientInfo = ticket.clientInfo?.let {
                 FeedbackReportResponse.ClientInfoResponse(

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.data.domain.PageImpl
 import java.time.Instant
@@ -80,11 +81,9 @@ class FeedbackReportServiceTest {
         every { queryRepository.saveIfUnchanged(any(), any()) } answers { secondArg() }
         every { accessService.managerUserIds(any()) } returns emptySet()
         every { accessService.operatorUserIds(any()) } returns emptySet()
+        every { accessService.ticketOperatorUserIds(any()) } returns emptySet()
         every { accessService.operatorAreas(any()) } answers { accessService.manageableAreas(firstArg()) }
         every { accessService.canControlTicket(any(), any()) } answers {
-            accessService.canManage(firstArg(), FeedbackWorkflow.area(secondArg()))
-        }
-        every { accessService.canClaimTicket(any(), any()) } answers {
             accessService.canManage(firstArg(), FeedbackWorkflow.area(secondArg()))
         }
         every { accessService.canViewTicket(any(), any()) } answers {
@@ -321,16 +320,17 @@ class FeedbackReportServiceTest {
         }
     }
 
-    @Test
-    fun `需我回复接受共享类型筛选和排序且保留岗位范围`() {
+    @ParameterizedTest
+    @CsvSource("UNASSIGNED,false,PENDING", "CLAIMED,true,PENDING", "CLAIMED,false,FOLLOWING")
+    fun `旧队列名映射到按消息筛选的队列并保留授权范围`(legacy: String, needsReply: Boolean, expected: String) {
         every { accessService.operatorAreas("admin") } returns setOf(FeedbackArea.STAR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(emptyList<FeedbackTicket>())
         every { userInfoService.getDict(emptySet()) } returns emptyMap()
 
         val result = service.list(
-            "admin", 2, 20, null, "EXPERIENCE", "STAR", null, false, null, "保存", "createdAt", "asc", "CLAIMED",
-            assignedToMe = true, needsReply = true,
+            "admin", 2, 20, null, "EXPERIENCE", "STAR", null, false, null, "保存", "createdAt", "asc", legacy,
+            needsReply = needsReply,
         )
 
         assertEquals("createdAt", result.sortBy)
@@ -339,7 +339,7 @@ class FeedbackReportServiceTest {
             queryRepository.search(
                 null, null, null, "EXPERIENCE", "STAR", "保存",
                 match { it.pageNumber == 1 && it.sort.getOrderFor("createdAt")?.isAscending == true },
-                setOf(FeedbackArea.STAR), "CLAIMED", "admin", true, FeedbackArea.all, setOf("yuanhub"),
+                setOf(FeedbackArea.STAR), expected, FeedbackArea.all, setOf("yuanhub"),
             )
         }
     }
@@ -356,7 +356,7 @@ class FeedbackReportServiceTest {
             }
         }
         verify(exactly = 0) {
-            queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         }
     }
 
@@ -385,7 +385,7 @@ class FeedbackReportServiceTest {
         )
         val ticket = openTicket().copy(messages = listOf(firstReporter, adminReply, latestReporter))
         every { accessService.manageableAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(ticket))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
 
@@ -417,7 +417,7 @@ class FeedbackReportServiceTest {
             ),
         )
         every { accessService.manageableAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(ticket))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
 
@@ -439,7 +439,7 @@ class FeedbackReportServiceTest {
             ),
         )
         every { accessService.manageableAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(ticket))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
 
@@ -603,8 +603,8 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `提交人每次追加消息都通知对应模块管理员并排除提交人`() {
-        val ticket = openTicket()
+    fun `玩家追加通知板块全体管理员且不通知发送者或无权限旧负责人`() {
+        val ticket = openTicket().copy(operatorAssigneeUserId = "revoked", workflowStage = "PROCESSING")
         prepareTicket(ticket, "user", canManage = false)
         every { ticketRepository.findById("rpt_1") } returnsMany listOf(
             Optional.of(ticket),
@@ -619,7 +619,7 @@ class FeedbackReportServiceTest {
                 ),
             ),
         )
-        every { accessService.operatorUserIds(FeedbackArea.OPERATOR) } returns setOf("manager", "user")
+        every { accessService.ticketOperatorUserIds(any()) } returns setOf("manager", "colleague", "root", "user")
 
         service.appendMessage(
             "user",
@@ -632,17 +632,20 @@ class FeedbackReportServiceTest {
             FeedbackMessageAppendRequest("第二次补充", actorMode = "REPORTER"),
         )
 
-        verify(exactly = 2) {
-            notificationService.create(
-                userId = "manager",
-                kind = "FEEDBACK_MESSAGE_FROM_REPORTER",
-                title = any(),
-                body = any(),
-                refType = "FEEDBACK",
-                refId = "rpt_1",
-                messageIndex = any(),
-            )
+        for (recipient in listOf("manager", "colleague", "root")) {
+            verify(exactly = 2) {
+                notificationService.create(
+                    userId = recipient,
+                    kind = "FEEDBACK_MESSAGE_FROM_REPORTER",
+                    title = any(),
+                    body = any(),
+                    refType = "FEEDBACK",
+                    refId = "rpt_1",
+                    messageIndex = any(),
+                )
+            }
         }
+        verify(exactly = 6) { notificationService.create(any(), "FEEDBACK_MESSAGE_FROM_REPORTER", any(), any(), any(), any(), any()) }
         verify(exactly = 0) {
             notificationService.create(
                 userId = "user",
@@ -663,7 +666,7 @@ class FeedbackReportServiceTest {
             messages = openTicket().messages + FeedbackMessage("rpm_reply", "ADMIN", "operator", "已有回复"),
         )
         prepareTicket(parked, "user", canManage = false)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(parked))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
         val mapper = jacksonObjectMapper().findAndRegisterModules()
@@ -874,8 +877,8 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `管理员处理他人工单会通知且状态不变时不重复保存`() {
-        val ticket = openTicket().copy(workflowStage = FeedbackWorkflow.PROCESSING, operatorAssigneeUserId = "admin")
+    fun `板块管理员无需先回复即可结案且相同状态不重复保存`() {
+        val ticket = openTicket().copy(operatorAssigneeUserId = "colleague")
         prepareTicket(ticket, "admin", canManage = true)
 
         val response = service.updateStatus(
@@ -903,6 +906,29 @@ class FeedbackReportServiceTest {
         verify(exactly = 1) { queryRepository.saveIfUnchanged(any(), any()) }
         verify(exactly = 0) { ticketRepository.save(any()) }
         verify(exactly = 1) { notificationService.create(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `非历史负责人可以关闭但任何关闭都必须有玩家可见的原因`() {
+        val ticket = openTicket().copy(workflowStage = "PROCESSING", operatorAssigneeUserId = "colleague")
+        prepareTicket(ticket, "admin", canManage = true)
+
+        val denied = assertThrows(ApiResultException::class.java) {
+            service.updateStatus("admin", "rpt_1", FeedbackStatusUpdateRequest("DISMISSED", actorMode = "ADMIN", reason = " "))
+        }
+        assertEquals(400, denied.statusCode)
+        verify(exactly = 0) { queryRepository.saveIfUnchanged(any(), any()) }
+
+        val closed = service.updateStatus(
+            "admin", "rpt_1", FeedbackStatusUpdateRequest("DISMISSED", actorMode = "ADMIN", reason = "不支持此模式"),
+        )
+        assertEquals("DISMISSED", closed.status)
+        assertEquals("不支持此模式", closed.messages.last().content)
+        verify(exactly = 1) {
+            queryRepository.saveIfUnchanged(ticket, match {
+                it.workflowStage == ticket.workflowStage && it.operatorAssigneeUserId == ticket.operatorAssigneeUserId
+            })
+        }
     }
 
     @Test
@@ -1100,8 +1126,8 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `管理员回复未接单工单时原子接单并推进已处理消息边界`() {
-        val ticket = openTicket()
+    fun `非历史负责人可回复且保留分工字段和推进消息边界`() {
+        val ticket = openTicket().copy(workflowStage = "DEV_HANDOFF", operatorAssigneeUserId = "colleague")
         prepareTicket(ticket, "admin", canManage = true)
 
         service.appendMessage("admin", "rpt_1", FeedbackMessageAppendRequest("已收到", actorMode = "ADMIN"))
@@ -1110,8 +1136,8 @@ class FeedbackReportServiceTest {
             queryRepository.saveIfUnchanged(
                 ticket,
                 match {
-                    it.workflowStage == FeedbackWorkflow.PROCESSING &&
-                        it.operatorAssigneeUserId == "admin" &&
+                    it.workflowStage == ticket.workflowStage &&
+                        it.operatorAssigneeUserId == ticket.operatorAssigneeUserId &&
                         it.teamReadReporterIndex == 0
                 },
             )
@@ -1132,8 +1158,8 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `兼任运营的提交人仅在明确后台详情中看到内部阶段`() {
-        val ticket = openTicket().copy(workflowStage = FeedbackWorkflow.PROCESSING, operatorAssigneeUserId = "user")
+    fun `兼任运营的提交人仅在明确后台详情中获得管理操作`() {
+        val ticket = openTicket().copy(workflowStage = "PROCESSING", operatorAssigneeUserId = "user")
         prepareTicket(ticket, "user", canManage = true)
         every { accessService.canView("user", FeedbackArea.OPERATOR) } returns true
         every { queryRepository.advanceTeamRead("rpt_1", 0) } returns ticket.copy(teamReadReporterIndex = 0)
@@ -1141,9 +1167,7 @@ class FeedbackReportServiceTest {
         val personal = service.getById("user", "rpt_1")
         val managed = service.getById("user", "rpt_1", adminMode = true)
 
-        assertNull(personal.operatorAssigneeUserId)
         assertFalse(personal.viewerCanManage)
-        assertEquals("user", managed.operatorAssigneeUserId)
         assertTrue(managed.viewerCanManage)
     }
 
@@ -1172,7 +1196,7 @@ class FeedbackReportServiceTest {
                     visibility = visibility,
                     publicStatus = PublicFeedbackStatus.CONFIRMED,
                     publicUpdatedAt = publicUpdatedAt,
-                    workflowStage = FeedbackWorkflow.PROCESSING,
+                    workflowStage = "PROCESSING",
                     operatorAssigneeUserId = "admin",
                 )
                 prepareTicket(ticket, currentUser, canManage = actor == "ADMIN")
@@ -1207,7 +1231,7 @@ class FeedbackReportServiceTest {
             category = FeedbackArea.UI,
             area = FeedbackArea.UI,
             workArea = FeedbackArea.UI,
-            workflowStage = FeedbackWorkflow.PROCESSING,
+            workflowStage = "PROCESSING",
             operatorAssigneeUserId = "admin",
             teamReadReporterIndex = -1,
         )

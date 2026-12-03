@@ -44,7 +44,7 @@ class FeedbackSpaceIsolationTest {
             mockk(
                 relaxed = true,
             ),
-            tickets, queries, mockk(relaxed = true), mockk(relaxed = true), categories,
+            categories,
         )
     private val reports =
         FeedbackReportService(
@@ -55,7 +55,7 @@ class FeedbackSpaceIsolationTest {
             mockk(relaxed = true), ShareProperties(), mockk(relaxed = true), categories,
         )
     private val workflow =
-        FeedbackWorkflowService(tickets, queries, mockk(relaxed = true), access, mockk(relaxed = true), categories, mockk(relaxed = true), reports)
+        FeedbackWorkflowService(tickets, queries, mockk(relaxed = true), access, mockk(relaxed = true), categories, reports)
     private val a =
         FeedbackTicket(
             id = "a",
@@ -110,9 +110,9 @@ class FeedbackSpaceIsolationTest {
     fun `真实岗位授权隔离专区且不会从旧麻圆板块推断合作方`() {
         assertEquals(listOf("partner-a"), access.manageableSpaces("a-admin").map { it.id })
         assertTrue(access.canViewTicket("a-admin", a))
-        assertTrue(access.canClaimTicket("a-admin", a))
+        assertTrue(access.canControlTicket("a-admin", a))
         assertFalse(access.canViewTicket("a-admin", b))
-        assertFalse(access.canClaimTicket("a-admin", b))
+        assertFalse(access.canControlTicket("a-admin", b))
         assertFalse(access.canControlTicket("a-admin", b.copy(operatorAssigneeUserId = "a-admin")))
         assertFalse(access.canViewTicket("a-admin", a.copy(spaceId = null)))
         assertEquals("yuanhub", FeedbackSpaces.id(a.copy(spaceId = null, category = "MAAYUAN")))
@@ -134,7 +134,8 @@ class FeedbackSpaceIsolationTest {
                     FeedbackStatusUpdateRequest(status = "DISMISSED", actorMode = "ADMIN", reason = "test"),
                 )
             },
-            { workflow.claim("a-admin", "b") },
+            { workflow.park("a-admin", "b", null) },
+            { workflow.changeArea("a-admin", "b", "CUSTOM_A", "wrong space") },
             { workflow.events("a-admin", "b") },
             { workflow.markRead("a-admin", "b", "message") },
         )
@@ -147,9 +148,8 @@ class FeedbackSpaceIsolationTest {
     fun `专区不提升未授权账号权限且板块不可跨专区调整`() {
         assertFalse(access.canViewTicket("outsider", a))
         assertFalse(access.canControlTicket("outsider", a.copy(operatorAssigneeUserId = "outsider")))
-        assertFalse(access.canClaimTicket("outsider", a))
         every { tickets.findById("a") } returns
-            Optional.of(a.copy(workflowStage = FeedbackWorkflow.PROCESSING, operatorAssigneeUserId = "root"))
+            Optional.of(a.copy(workflowStage = "PROCESSING", operatorAssigneeUserId = "root"))
         assertEquals(
             400,
             assertThrows(ApiResultException::class.java) {
@@ -162,7 +162,7 @@ class FeedbackSpaceIsolationTest {
 
     @Test
     fun `队列搜索和统计请求将授权专区传入数据库且拒绝其他专区筛选`() {
-        every { queries.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queries.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(emptyList())
         reports.list("a-admin", 1, 1, null, null, null, null, false, null, "secret", "updatedAt", "desc", "ALL", "partner-a")
         val knownAreas = categories.keys()
@@ -172,7 +172,7 @@ class FeedbackSpaceIsolationTest {
                 setOf(
                     "CUSTOM_A",
                 ),
-                "ALL", null, false, knownAreas, setOf("partner-a"),
+                "ALL", knownAreas, setOf("partner-a"),
             )
         }
         assertEquals(

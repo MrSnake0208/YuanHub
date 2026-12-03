@@ -63,7 +63,7 @@ data class FeedbackTicket(
     /** 状态: OPEN / RESOLVED / DISMISSED */
     val status: String = "OPEN",
 
-    /** 内部处理阶段；旧 OPEN 工单缺失时按 UNASSIGNED 读取。 */
+    /** 历史分工字段，当前流程不读取或更新。 */
     val workflowStage: String? = null,
     val workArea: String? = null,
     val operatorAssigneeUserId: String? = null,

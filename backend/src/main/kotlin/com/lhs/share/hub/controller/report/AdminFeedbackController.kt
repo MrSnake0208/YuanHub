@@ -52,7 +52,6 @@ class AdminFeedbackController(
     private val helper: AuthenticationHelper,
     private val userService: UserService,
 ) {
-    data class AssignmentRequest(val targetUserId: String, val reason: String)
     data class ChangeAreaRequest(val workArea: String, val note: String)
     data class ParkRequest(val reason: String? = null, @field:Size(max = 1000) val reply: String? = null)
     data class MarkReadRequest(val messageId: String)
@@ -71,12 +70,11 @@ class AdminFeedbackController(
     @Operation(
         summary = "查询授权反馈队列",
         description = "PENDING 为待回复、FOLLOWING 为无需回复；两者均排除搁置。PARKED 单独列出搁置工单。" +
-            "保留 UNASSIGNED、CLAIMED、CLOSED、ALL；mine 按负责人筛选（UNASSIGNED 除外）。" +
-            "needsReply 仍只用于 CLAIMED；队列计数使用相同筛选条件下的 total。",
+            "旧值 UNASSIGNED 和 CLAIMED 作为兼容别名；mine 不再筛选。队列计数使用相同筛选条件下的 total。",
     )
     @GetMapping("/queue")
     fun queue(
-        @RequestParam(defaultValue = "UNASSIGNED") queue: String,
+        @RequestParam(defaultValue = "PENDING") queue: String,
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "20") pageSize: Int,
         @RequestParam(required = false) workArea: String?,
@@ -93,7 +91,6 @@ class AdminFeedbackController(
         @RequestParam(required = false) resourceVersion: String? = null,
         @RequestParam(defaultValue = "false") diagnosticCounts: Boolean = false,
         @RequestParam(required = false) reason: String? = null,
-        @RequestParam(defaultValue = "false") mine: Boolean = false,
         @RequestParam(defaultValue = "false") needsReply: Boolean = false,
     ): ApiResult<FeedbackReportListResponse> = success(
         feedbackReportService.list(
@@ -108,7 +105,6 @@ class AdminFeedbackController(
                 diagnosticCounts,
                 reason = reason,
             ).takeUnless { it == FeedbackDiagnosticFilter() },
-            assignedToMe = mine,
             needsReply = needsReply,
             managementQueue = true,
         ),
@@ -116,20 +112,6 @@ class AdminFeedbackController(
 
     @GetMapping("/queue/unread-summary")
     fun unreadSummary(): ApiResult<List<FeedbackUnreadItem>> = success(feedbackReportService.unreadSummary(helper.requireUserId()))
-
-    @PostMapping("/{id}/claim")
-    fun claim(@PathVariable id: String): ApiResult<FeedbackReportResponse> {
-        val actor = helper.requireUserId()
-        workflowService.claim(actor, id)
-        return success(feedbackReportService.getById(actor, id, adminMode = true))
-    }
-
-    @PostMapping("/{id}/assign")
-    fun assign(@PathVariable id: String, @RequestBody request: AssignmentRequest): ApiResult<FeedbackReportResponse> {
-        val actor = helper.requireUserId()
-        workflowService.assign(actor, id, request.targetUserId, request.reason)
-        return success(feedbackReportService.getById(actor, id, adminMode = true))
-    }
 
     @PostMapping("/{id}/work-area")
     fun changeArea(@PathVariable id: String, @RequestBody request: ChangeAreaRequest): ApiResult<FeedbackReportResponse> {
