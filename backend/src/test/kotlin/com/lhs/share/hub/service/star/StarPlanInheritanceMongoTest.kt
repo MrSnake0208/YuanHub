@@ -29,6 +29,7 @@ import com.lhs.share.hub.repository.entity.OperatorEntry
 import com.lhs.share.hub.repository.entity.StarLoadoutSlots
 import com.lhs.share.hub.repository.entity.StarOperatorLoadout
 import com.lhs.share.hub.repository.entity.StarRecoveryPoint
+import com.lhs.share.hub.repository.entity.StarStatePlanTarget
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.account.SubAccountService
@@ -414,6 +415,44 @@ class StarPlanInheritanceMongoTest {
         assertThrows(InventoryApiException::class.java) { service().resolveInheritance("owner", "a", "confirm", command()) }
         assertEquals(mapOf(id to 50), stateService.current("owner", "a").planTargets)
         assertEquals(null, pending.findByUserIdAndAccountId("owner", "a")!!.resolution)
+    }
+
+    @Test fun legacy_white_plan_uses_the_same_cap_for_source_confirmation_and_restore() {
+        seed()
+        val old = states.findByUserIdAndAccountId("owner", "a")!!
+        states.save(old.copy(inventory = old.inventory.map { it.copy(quality = "white") }))
+        val scan = request().copy(
+            counts = StarInventorySyncCounts(1, 0),
+            inventory = listOf(StarInventorySyncEntry("main", "天府", "white", 20)),
+        )
+        service().sync("owner", "a", scan)
+        val source = service().inheritanceSource("owner", "a")!!
+        val target = source.sourceState.planTargets.single().targetLevel
+        assertEquals(30, target)
+        val current = stateService.current("owner", "a")
+        val id = current.inventory.single().instanceId
+        val request = StarPlanInheritanceRequest(
+            UUID.randomUUID().toString(), source.sourceRecoveryPointId, current.generation, current.revision, mapOf(id to target),
+        )
+        val confirmed = service().resolveInheritance("owner", "a", "confirm", request)
+        assertEquals(mapOf(id to 30), stateService.current("owner", "a").planTargets)
+        val restored = stateService.restore(
+            "owner", "a", source.sourceRecoveryPointId, StarStateRestoreRequest(current.generation, confirmed.revision),
+        )
+        assertEquals(mapOf("old" to 30), restored.state.planTargets)
+    }
+
+    @Test fun empty_confirmation_preserves_a_legacy_current_revision_when_all_old_targets_are_already_achieved() {
+        val request = preparePending().copy(planTargets = emptyMap())
+        val stored = states.findByUserIdAndAccountId("owner", "a")!!
+        val first = stored.inventory.first()
+        val historicalTarget = StarStatePlanTarget(first.instanceId, first.level)
+        states.save(stored.copy(planTargets = listOf(historicalTarget)))
+        assertTrue(stateService.current("owner", "a").planTargets.isEmpty())
+        val result = service().resolveInheritance("owner", "a", "confirm", request)
+        assertEquals(stored.revision, result.revision)
+        assertEquals(listOf(historicalTarget), states.findByUserIdAndAccountId("owner", "a")!!.planTargets)
+        assertEquals(null, service().inheritanceSource("owner", "a"))
     }
 
     @Test fun empty_confirmation_unlocks_without_incrementing_or_changing_current_state() {

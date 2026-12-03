@@ -151,11 +151,27 @@ class StarCompletionServiceTest {
         verify(exactly = 1) { manager.commit(any()) }
     }
 
-    @Test fun `known breakthrough conflicting with cost choice is rejected without consuming inventory`() {
+    @Test fun `starting correction affects bottles and target correction is saved in the receipt`() {
         state = state.copy(inventory = state.inventory.map { if (it.instanceId == "s1") it.copy(breakthroughStage = 4) else it })
-        assertEquals("star_breakthrough_changed", assertThrows(InventoryApiException::class.java) { service.complete("u", request()) }.code)
-        assertEquals(7, revision)
-        assertTrue(history.isEmpty())
+        val selected = StarCompletionSelection("s1", 40, 50, startAlreadyBroken = false, targetAlsoBroken = true)
+        val result = service.complete("u", request(listOf(selected)))
+        assertEquals(5, state.inventory.first().breakthroughStage)
+        assertEquals(5, result.state.inventory.first().breakthroughStage)
+        assertEquals(result, service.receipt("u", "a", "op"))
+        assertEquals(8, revision)
+        assertEquals(1, history.size)
+    }
+
+    @Test fun `legacy white target of sixty is shown and completed at thirty`() {
+        state = state.copy(
+            inventory = listOf(StarStateEntry("s1", "main", "天府", "white", 20)),
+            planTargets = listOf(StarStatePlanTarget("s1", 60)),
+        )
+        assertEquals(30, service.context("u", "a").state.planTargets["s1"])
+        val result = service.complete("u", request(listOf(StarCompletionSelection("s1", 20, 30))))
+        assertEquals(30, result.state.inventory.single().level)
+        assertEquals(2, result.state.inventory.single().breakthroughStage)
+        assertTrue(result.state.planTargets.isEmpty())
     }
 
     @Test fun `multiple selected stars complete once with summed costs`() {

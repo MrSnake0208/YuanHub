@@ -53,22 +53,28 @@ export function samePlanInventory(left, right) {
   return stable([inventory(left), left.experience, left.bag]) === stable([inventory(right), right.experience, right.bag])
 }
 
-function businessSame(remote, expected, allowInherited = false) {
-  const inventory = (state, saved = []) => cloudInventory(state).map((star, index) => {
-    if (Object.hasOwn(star, 'breakthrough_stage')) return star
-    const options = starBreakthroughOptions(star)
-    const stage = saved[index]?.breakthrough_stage
-    return { ...star, breakthrough_stage: options.length === 1 ? options[0] : options.includes(stage) ? stage : null }
-  })
-  const actual = inventory(remote)
+function businessSame(remote, expected, readback) {
+  const actual = cloudInventory(remote)
+  const requested = cloudInventory(expected)
+  if (readback) {
+    const replies = new Map(actual.map(star => [star.instance_id, star]))
+    for (const star of requested) {
+      const reply = replies.get(star.instance_id)
+      if (Object.hasOwn(star, 'breakthrough_stage') || !reply || !Object.hasOwn(reply, 'breakthrough_stage')) continue
+      const options = starBreakthroughOptions(star)
+      const stage = reply.breakthrough_stage
+      star.breakthrough_stage = readback === 'inherited' && options.includes(stage)
+        ? stage : options.length === 1 ? options[0] : null
+    }
+  }
   return remote.generation === expected.generation &&
     stable([actual, remote.planTargets, remote.experience, remote.bag]) ===
-    stable([inventory(expected, allowInherited ? actual : undefined), expected.planTargets, expected.experience, expected.bag])
+    stable([requested, expected.planTargets, expected.experience, expected.bag])
 }
 
 function matchesRebuild(saved, expected) {
-  // Older pending records predate the reason field.
-  return saved.revision === expected.revision && businessSame(saved, expected, expected.reason !== 'restore_local')
+  const canInherit = expected.reason === 'pre_ocr_rebuild' || expected.reason === 'import_data_safety' || expected.scanned === true
+  return saved.revision === expected.revision && businessSame(saved, expected, canInherit ? 'inherited' : 'inferred')
 }
 
 // CAS metadata belongs to the coordinator; the product receives business only.
@@ -145,7 +151,7 @@ export function createStarCloudCoordinator({
         return businessState((await patchState(accountId, body)).state)
       },
       // The writer compares draft/base before saving and GET/draft when reconciling a lost PATCH.
-      body: stateBody, equals: (a, b) => businessSame(a, b, a === latestRead),
+      body: stateBody, equals: (a, b) => businessSame(a, b, a === latestRead ? 'inherited' : undefined),
       sameVersion: (a, b) => a.generation === b.generation && a.revision === b.revision, onChange: emit,
       onSaved: saved => { session.readOnlyReload = false; session.generation = saved.generation; emit() },
     })
@@ -170,7 +176,8 @@ export function createStarCloudCoordinator({
         if (!pendingRaw) continue
         const expected=JSON.parse(pendingRaw)
         const confirmed = prefix === 'yuanhub.star-rebuild-pending:' ? matchesRebuild(cloud, expected)
-          : cloud.revision === expected.revision && businessSame(cloud, expected, expected.reason === 'apply_recovered_plan')
+          : cloud.revision === expected.revision &&
+            businessSame(cloud, expected, expected.reason === 'apply_recovered_plan' ? 'inherited' : undefined)
         if (confirmed) storage.removeItem(prefix + accountId)
         else session.error=new Error('上次保存结果仍待确认，请重新加载核对，不要重复替换背包或登记完成。')
       }
@@ -239,7 +246,7 @@ export function createStarCloudCoordinator({
             if (!Object.hasOwn(star, 'breakthroughStage') && stage !== undefined) star.breakthroughStage = stage
           }
         }
-        if (!businessSame(remote, localState)) throw new Error('背包读取结果不一致，本机待保存记录已保留。')
+        if (!businessSame(remote, localState, 'inherited')) throw new Error('背包读取结果不一致，本机待保存记录已保留。')
       } })
     } finally { session.replacing = false; session.reloading = false; if (current(session)) emit() }
   }
@@ -262,6 +269,10 @@ export function createStarCloudCoordinator({
       if (reason === 'pre_ocr_rebuild') body.plan_targets = {}
       const expected = businessState({ generation: body.expected_generation + 1, revision: body.expected_revision + 1,
         inventory: body.inventory, plan_targets: body.plan_targets, experience: body.experience, bag: body.bag })
+      for (const star of expected.inventory) {
+        star.name = star.name.trim()
+        if (expected.planTargets[star.starInstanceId] === star.level) delete expected.planTargets[star.starInstanceId]
+      }
       expected.reason = reason
       const pendingKey='yuanhub.star-rebuild-pending:' + session.accountId
       const pendingRaw = JSON.stringify(expected)
@@ -472,7 +483,7 @@ export function createStarCloudCoordinator({
         const response = await patchState(session.accountId, stateBody(incoming, scope.revision))
         const saved = businessState(response.state)
         assertCurrent(session)
-        if (storage.getItem(pendingKey) !== pendingRaw || saved.generation !== scope.generation || !businessSame(saved, incoming, true)) {
+        if (storage.getItem(pendingKey) !== pendingRaw || saved.generation !== scope.generation || !businessSame(saved, incoming, 'inherited')) {
           throw new Error('计划保存结果尚未确认，请重新加载核对，不要重复继承。')
         }
         if (!session.writer.adopt(saved)) throw new Error('云端版本无法采用，请重新加载。')

@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.star
 
+import com.fasterxml.jackson.databind.node.IntNode
+import com.lhs.share.hub.controller.star.request.StarInventoryEntryRequest
 import com.lhs.share.hub.repository.entity.StarLoadoutSlots
 import com.lhs.share.hub.repository.entity.StarOperatorLoadout
 import com.lhs.share.hub.repository.entity.StarStateEntry
@@ -20,6 +22,17 @@ class StarOcrLoadoutInheritanceTest {
         source: List<StarOperatorLoadout> = listOf(StarOperatorLoadout("op.a", StarLoadoutSlots(main1 = "old"))),
         operators: Set<String> = setOf("op.a", "op.b"),
     ) = service.inheritOcrLoadouts(source, old, next, operators)
+
+    @Test fun `scan keeps the guaranteed post-gate count in scan order and respects declared stages`() {
+        val previous = listOf(star("a").copy(breakthroughStage = 4), star("b").copy(breakthroughStage = 4), star("c"))
+        val scanned = listOf(star("y"), star("z"))
+        val submitted = scanned.reversed().map { StarInventoryEntryRequest(it.instanceId, it.kind, it.name, it.quality, it.level) }
+        val inherited = service.inheritRebuildBreakthroughs(previous, scanned, submitted)
+        assertEquals(mapOf("z" to 4, "y" to null), inherited.associate { it.instanceId to it.breakthroughStage })
+        val withKnown = scanned.map { if (it.instanceId == "y") it.copy(breakthroughStage = 4) else it }
+        val explicit = submitted.map { if (it.instanceId == "y") it.copy(breakthroughStage = IntNode(4)) else it }
+        assertEquals(withKnown, service.inheritRebuildBreakthroughs(previous, withKnown, explicit))
+    }
 
     @Test fun `all six slots inherit distinct new instances ignoring breakthrough stage`() {
         val old = (1..6).map { star("old$it", if (it <= 3) "main" else "support", if (it <= 3) "天府" else "文曲") }

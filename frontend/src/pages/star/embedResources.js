@@ -48,8 +48,10 @@ function loadStylesheet(href) {
 
 export async function loadEmbedModule() {
   const resources = await resolveEmbedResources()
+  // An absolute URL avoids the Vite dev import query that bypasses public file serving.
+  const moduleUrl = new URL(resources.module, location.origin).href
   const [product] = await Promise.all([
-    import(/* @vite-ignore */ resources.module),
+    import(/* @vite-ignore */ moduleUrl),
     loadStylesheet(resources.stylesheet),
   ])
   return product

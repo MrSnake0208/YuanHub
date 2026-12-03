@@ -1,3 +1,5 @@
+import { starBreakthroughOptions } from '../../../domain/starBreakthrough.js'
+
 const copy = value => JSON.parse(JSON.stringify(value))
 const stable = value => JSON.stringify(value, (_k,v) => v && !Array.isArray(v) && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a],[b]) => a.localeCompare(b))) : v)
 const conflict = (code, message, status = 409) => Object.assign(new Error(message), {code,status})
@@ -47,7 +49,14 @@ export function createStarCompletionMock({ initial = completionFixture(), storag
         }
       }
       const next = copy(context)
-      for (const s of body.stars) { next.state.inventory.find(v=>v.instance_id===s.instance_id).level=s.target_level; delete next.state.plan_targets[s.instance_id] }
+      for (const s of body.stars) {
+        const star = next.state.inventory.find(v => v.instance_id === s.instance_id)
+        const stages = starBreakthroughOptions({ ...star, level: s.target_level })
+        if (!stages.length || (s.target_also_broken && stages.length !== 2)) throw conflict('star_completion_invalid_breakthrough', '目标等级或突破状态无效', 422)
+        star.level = s.target_level
+        star.breakthrough_stage = s.target_also_broken ? stages[1] : stages[0]
+        delete next.state.plan_targets[s.instance_id]
+      }
       for (const [id,n] of Object.entries(body.experience_consumed)) if (n) next.state.experience[id]-=n
       for (const [id,n] of Object.entries(body.bottles_consumed)) if (n) next.bottle_balances[id]-=n
       next.state.revision++; next.inventory_revision++
