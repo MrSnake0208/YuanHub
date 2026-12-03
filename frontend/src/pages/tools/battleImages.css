@@ -316,6 +316,11 @@
 .battle-tool .battle-record-identity { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; width: 100%; min-height: var(--control-h); padding: 0; border: 0; border-radius: 4px; background: transparent; font: inherit; color: inherit; cursor: pointer; }
 .battle-record-identity img { height: 48px; width: 38px; object-fit: cover; object-position: top; border-radius: 3px; }
 .battle-record-identity strong { font-size: 13px; }
+.battle-tool .battle-pair-identity { cursor: default; }
+.battle-pair-portraits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: var(--battle-pair-width, 64px); max-width: 100%; flex-shrink: 0; }
+.battle-tool .battle-pair-portraits > :is(button, span) { display: grid; place-items: center; min-width: 0; height: var(--battle-pair-height, 48px); padding: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--cream); }
+.battle-tool .battle-pair-portraits img { display: block; width: 100%; height: var(--battle-pair-height, 48px); object-fit: cover; object-position: top; border-radius: 0; }
+.battle-pair-portraits > button:focus-visible { outline-offset: -2px; }
 .battle-tool .battle-action-cell { flex-wrap: wrap; min-height: 54px; }
 .battle-action-mark { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; justify-content: center; padding: 3px 5px; border-radius: 3px; color: var(--on-pastel, #493b2c); }
 .battle-action-mark b { font: 500 16px/1.4 var(--font-d); }
@@ -528,6 +533,7 @@
   .battle-sticky-column-cell { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
   .battle-sticky-column-cell > img { flex: 0 0 26px; width: 26px; height: 34px; object-fit: cover; object-position: top; border-radius: 3px; }
   .battle-sticky-column-cell > :is(strong, span) { overflow: hidden; text-overflow: ellipsis; }
+  .battle-sticky-column-cell > .battle-pair-portraits { --battle-pair-width: 36px; --battle-pair-height: 34px; }
   .battle-sticky-column-cell > b {
     flex-shrink: 0;
     padding: 1px 5px;
@@ -782,7 +788,7 @@
 @media (hover: hover) {
   .battle-tool .battle-text-field > :is(input, textarea):hover { border-color: var(--battle-accent); }
   .battle-tool .battle-clear-draft:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--tea) 5%, transparent); }
-  .battle-tool .battle-record-identity:hover { background: var(--battle-selection); color: var(--battle-accent); }
+  .battle-tool button.battle-record-identity:hover, .battle-tool .battle-pair-portraits > button:hover { background: var(--battle-selection); color: var(--battle-accent); }
   .battle-tool .battle-disc-states > button:hover:not(:disabled):not([aria-pressed=true]) { background: var(--battle-selection); color: var(--battle-accent); }
   .battle-tool button:hover:not(:disabled), .battle-matrix input:hover:not(:disabled) { border-color: var(--battle-accent); }
   .battle-tool .battle-cell-button:hover:not(:disabled) { background: var(--battle-selection); }

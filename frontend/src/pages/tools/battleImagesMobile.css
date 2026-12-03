@@ -72,7 +72,7 @@
   .battle-tool .battle-disc-full { display: none; }
   .battle-tool .battle-disc-short { display: block; }
   .battle-tool .battle-cell-error { margin: 0 2px 6px; font-size: 10px; }
-  /* 手机备注独占可见六列，编辑区移出表格，避免隐藏的第七列占宽。 */
+  /* 手机备注横跨可见列，编辑区移出表格，隐藏右侧备注列。 */
   .battle-tool .battle-action-matrix tr:not(.battle-editor-row):not(.battle-remark-row) > :last-child { display: none; }
   .battle-tool .battle-action-matrix tr > :nth-last-child(2) { border-right: 0; }
   /* 图例收成一行：符号含义已写在录入按钮上，只留出手序号说明；目标只列表中用到的，单目标时不列。 */
@@ -86,6 +86,7 @@
   .battle-tool .battle-action-matrix thead th { position: sticky; top: calc(var(--mobile-shell-follow-top, calc(72px + env(safe-area-inset-top))) - 8px); z-index: var(--z-sticky-low, 30); padding: 4px 2px; }
   .battle-tool .battle-action-matrix tbody tr { scroll-margin-top: calc(var(--mobile-shell-follow-top, calc(72px + env(safe-area-inset-top))) - 8px + 68px); }
   .battle-tool .battle-action-matrix .battle-slot-number { display: none; }
+  .battle-tool .battle-action-matrix .is-merged-slot .battle-slot-number { display: block; margin-bottom: 2px; }
   .battle-tool .battle-record-identity { flex-direction: column; gap: 2px; }
   .battle-tool .battle-record-identity img { width: 32px; height: 40px; }
   .battle-tool .battle-record-identity strong { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.3; }
@@ -93,6 +94,11 @@
   .battle-tool.is-recording .battle-action-matrix .battle-record-identity { min-height: 36px; }
   .battle-tool.is-recording .battle-action-matrix .battle-record-identity img { display: none; }
   .battle-tool.is-recording .battle-action-matrix tbody tr { scroll-margin-top: calc(var(--mobile-shell-follow-top, calc(72px + env(safe-area-inset-top))) - 8px + 36px); }
+  .battle-tool .battle-action-matrix.has-merged-slot tbody tr { scroll-margin-top: calc(var(--mobile-shell-follow-top, calc(72px + env(safe-area-inset-top))) - 8px + 84px); }
+  .battle-tool.is-recording .battle-action-matrix.has-merged-slot tbody tr { scroll-margin-top: calc(var(--mobile-shell-follow-top, calc(72px + env(safe-area-inset-top))) - 8px + 58px); }
+  .battle-tool .battle-record-identity .battle-pair-portraits { --battle-pair-width: 54px; --battle-pair-height: 40px; }
+  .battle-tool.is-recording .battle-action-matrix .battle-pair-portraits { --battle-pair-height: 24px; }
+  .battle-tool.is-recording .battle-action-matrix .battle-pair-portraits img { display: block; }
   .battle-tool .battle-action-matrix tbody th > button, .battle-tool .battle-action-matrix .battle-cell-button { min-height: var(--control-h); }
   .battle-tool .battle-action-matrix tbody th > button { padding: 0; font-size: 13px; }
   .battle-tool .battle-matrix .battle-action-cell { flex-direction: row; flex-wrap: wrap; gap: 3px; padding-inline: 1px; }
@@ -185,7 +191,7 @@
   .battle-tool .battle-composer { grid-column: 1 / -1; order: 1; gap: 6px; padding-top: 0; }
   .battle-tool .battle-composer-row { display: grid; grid-template-columns: 24px repeat(5, minmax(0, 1fr)); gap: 6px; }
   /* 页面 16px 内边距加表格 1px 外框，与面板 10px 内边距对齐。 */
-  .battle-tool .battle-composer-grid { grid-template-columns: 40px repeat(5, minmax(0, 1fr)); column-gap: 0; margin-inline: 7px; }
+  .battle-tool .battle-composer-grid { grid-template-columns: 40px repeat(var(--battle-slot-count), minmax(0, 1fr)); column-gap: 0; margin-inline: 7px; }
   .battle-tool .battle-composer-ring { grid-template-columns: 52px minmax(0, 1fr); }
   .battle-enemy-controls { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
   .battle-tool .battle-enemy-settings { min-height: 32px; padding: 2px; border: 1px solid var(--battle-accent); border-radius: 5px; color: var(--battle-accent); font-size: 11px; white-space: nowrap; }
@@ -197,6 +203,7 @@
   .battle-grid-heading { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; align-self: stretch; gap: 2px; min-width: 0; text-align: center; font-size: 11px; font-weight: 400; line-height: 1.3; }
   .battle-grid-heading > img { width: 32px; height: 38px; object-fit: cover; object-position: top; border-radius: 3px; }
   .battle-grid-heading > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .battle-grid-heading > .battle-pair-portraits { --battle-pair-width: 54px; --battle-pair-height: 38px; }
   .battle-tool .battle-composer-grid > button { height: 40px; min-height: 40px; margin-inline: 3px; }
   .battle-tool .battle-composer-grid > button > b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; background: var(--action-color, var(--battle-accent)); color: var(--surface); font: 600 16px/1 var(--font-d); }
   .battle-tool .battle-composer-grid > button[aria-pressed=true] > b { background: var(--surface); color: var(--battle-accent); }
@@ -294,4 +301,5 @@
   .battle-target-ring { --ring-height: 68px; }
   .battle-tool .battle-composer-grid > button { height: 36px; min-height: 36px; }
   .battle-grid-heading > img { width: 28px; height: 32px; }
+  .battle-grid-heading > .battle-pair-portraits { --battle-pair-height: 32px; }
 }
