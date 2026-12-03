@@ -13,3 +13,5 @@ export const saveCalendarProgress = (id, body, userId, source) =>
   announceCalendarWrite(request(PATH + '/' + encodeURIComponent(id) + '/progress', { ...options(userId), headers: calendarWriteHeaders, method: 'PUT', body }), 'calendar-subscriptions-updated', options(userId).expectedUserId, body.account_id, source, body.expected_version)
 export const setCalendarCompletion = (id, body, userId, source) =>
   announceCalendarWrite(request(PATH + '/' + encodeURIComponent(id) + '/completion', { ...options(userId), headers: calendarWriteHeaders, method: 'PUT', body }), 'calendar-subscriptions-updated', options(userId).expectedUserId, body.account_id, source, body.expected_version)
+export const setCalendarRewardProgress = (id, body, userId, source) =>
+  announceCalendarWrite(request(PATH + '/' + encodeURIComponent(id) + '/rewards', { ...options(userId), headers: calendarWriteHeaders, method: 'PUT', body }), 'calendar-subscriptions-updated', options(userId).expectedUserId, body.account_id, source, body.expected_version)

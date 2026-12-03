@@ -1,4 +1,5 @@
 import { FEATURE_KEYS } from '../config/features.js'
+import { ADMIN_PERMISSIONS } from '../utils/authPermissions.js'
 
 // {
 //     path: '/',  访问路径
@@ -110,6 +111,11 @@ export const routes = [
         path: '/calendar', name: 'calendar', text: '活动日历', display: true, module: 'tools', icon: 'calendar-days',
         component: () => import('/src/pages/calendar/index.vue'),
         meta: { requiresAuth: true, requiresBeta: true, feature: FEATURE_KEYS.ACTIVITY_CALENDAR, featureFallback: '/', title: '活动日历 — 鸢鸢相抱 · YuanHub' }
+    },
+    {
+        path: '/calendar/rewards/:eventId', name: 'calendar-rewards', text: '编辑奖励清单', display: false, module: 'tools', icon: 'gift',
+        component: () => import('/src/pages/calendar/rewards.vue'),
+        meta: { requiresAuth: true, requiresBeta: true, requiredPermission: ADMIN_PERMISSIONS.ACTIVITY_REWARD_WRITE, feature: FEATURE_KEYS.ACTIVITY_CALENDAR, featureFallback: '/', title: '编辑奖励清单 — 鸢鸢相抱 · YuanHub' }
     },
     {
         path: '/calendar/suggestions/new', name: 'calendar-suggestion-new', text: '建议补充活动', display: false, module: 'tools', icon: 'calendar-plus',

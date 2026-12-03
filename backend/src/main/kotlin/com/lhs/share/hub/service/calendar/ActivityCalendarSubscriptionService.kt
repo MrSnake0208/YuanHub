@@ -2,14 +2,17 @@ package com.lhs.share.hub.service.calendar
 
 import com.lhs.share.hub.controller.calendar.request.CalendarCompletionRequest
 import com.lhs.share.hub.controller.calendar.request.CalendarProgressRequest
+import com.lhs.share.hub.controller.calendar.request.CalendarRewardProgressRequest
 import com.lhs.share.hub.controller.calendar.request.CalendarSubscribeRequest
 import com.lhs.share.hub.controller.calendar.response.ActivityCalendarItem
 import com.lhs.share.hub.controller.calendar.response.CalendarSubscriptionResponse
 import com.lhs.share.hub.controller.calendar.response.CalendarSubscriptionSummaryResponse
 import com.lhs.share.hub.controller.calendar.response.CalendarSubscriptionsResponse
+import com.lhs.share.hub.repository.ActivityCalendarRewardRepository
 import com.lhs.share.hub.repository.ActivityCalendarSubscriptionRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.ActivityCalendarCategory
+import com.lhs.share.hub.repository.entity.ActivityCalendarRewardList
 import com.lhs.share.hub.repository.entity.ActivityCalendarSubscription
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.AccountEventService
@@ -33,6 +36,7 @@ class ActivityCalendarSubscriptionService(
     private val accounts: SubAccountRepository,
     private val calendar: ActivityCalendarService,
     @param:Qualifier("hubTransactionTemplate") private val transaction: TransactionTemplate,
+    private val rewards: ActivityCalendarRewardRepository,
     private val clock: Clock = Clock.systemUTC(),
     private val accountEvents: AccountEventService? = null,
 ) {
@@ -111,18 +115,42 @@ class ActivityCalendarSubscriptionService(
             throw calendarInvalid("该活动已截止、停用或与当前账号游戏不符，无法订阅")
         }
         val now = clock.instant()
-        val next = current?.copy(subscribed = request.subscribed, updatedAt = now) ?: ActivityCalendarSubscription(
-            id = "acs_${UUID.randomUUID()}",
-            userId = userId,
-            accountId = owner.accountId,
-            eventId = eventId,
-            game = owner.game,
-            createdAt = now,
-            updatedAt = now,
-        )
+        val next = current?.copy(subscribed = request.subscribed, updatedAt = now) ?: newSubscription(owner, eventId, now)
         val saved = repository.save(next)
         publishChange(owner, origin)
         response(saved, item)
+    }
+
+    fun rewardProgress(
+        userId: String,
+        eventId: String,
+        request: CalendarRewardProgressRequest,
+        origin: String? = null,
+    ): CalendarSubscriptionResponse = write {
+        val owner = account(userId, request.accountId)
+        fence(owner)
+        val current = repository.find(userId, owner.accountId, eventId)
+        if (current?.version != request.expectedVersion) throw calendarConflict()
+        val item = source(owner, eventId)
+        if (item == null || current != null && current.game != item.game) throw calendarInvalid("该活动与当前账号不符或已停用")
+        val now = clock.instant()
+        if (current?.subscribed != true && (!request.collected || ended(item, now, today()))) {
+            throw calendarInvalid("未订阅时只能勾选尚未截止的活动奖励")
+        }
+        val rewardList = rewards.find(eventId)
+        val validIds = rewardList.itemIds()
+        if (request.itemId !in validIds) throw calendarConflict()
+
+        val base = current ?: newSubscription(owner, eventId, now)
+        val collected = base.rewardCollectedIds.filter { it in validIds }
+        val nextIds = if (request.collected) (collected + request.itemId).distinct() else collected - request.itemId
+        val saved = if (current?.subscribed == true && nextIds == current.rewardCollectedIds) {
+            current
+        } else {
+            repository.save(base.copy(subscribed = true, rewardCollectedIds = nextIds, updatedAt = now))
+        }
+        if (saved != current) publishChange(owner, origin)
+        response(saved, item, rewardList)
     }
 
     fun completion(
@@ -207,20 +235,36 @@ class ActivityCalendarSubscriptionService(
         val records = repository.list(userId, account.accountId)
         if (records.isEmpty()) return emptyList()
         val items = calendar.subscribedItems(account.game, records.map { it.eventId }.toSet()).items.associateBy { it.id }
-        return records.map { response(it, items[it.eventId]) }.sortedBy { it.eventId }
+        val rewardLists = rewards.findAll(items.keys).associateBy { it.eventId }
+        return records.map { response(it, items[it.eventId], rewardLists[it.eventId]) }.sortedBy { it.eventId }
     }
 
-    private fun response(record: ActivityCalendarSubscription, item: ActivityCalendarItem?) = CalendarSubscriptionResponse(
-        record.eventId,
-        checkNotNull(record.version),
-        record.subscribed,
-        record.isCompleted(),
-        record.checklist,
-        item?.takeIf { it.game == record.game },
-        record.memoTitle,
-        record.memoNote,
-        record.manualCompleted,
-        record.completed,
+    private fun response(
+        record: ActivityCalendarSubscription,
+        item: ActivityCalendarItem?,
+        rewardList: ActivityCalendarRewardList? = item?.let { rewards.find(it.id) },
+    ): CalendarSubscriptionResponse {
+        val resolved = item?.takeIf { it.game == record.game }
+        val ids = if (resolved == null) emptySet() else rewardList.itemIds()
+        return CalendarSubscriptionResponse(
+            record.eventId, checkNotNull(record.version), record.subscribed, record.isCompleted(), record.checklist,
+            resolved, record.memoTitle, record.memoNote, record.manualCompleted, record.completed,
+            rewardCollectedIds = record.rewardCollectedIds.filter { it in ids },
+            rewardTotal = ids.size,
+        )
+    }
+
+    private fun ActivityCalendarRewardList?.itemIds(): Set<String> =
+        this?.groups.orEmpty().flatMap { group -> group.items.map { it.id } }.toSet()
+
+    private fun newSubscription(owner: SubAccount, eventId: String, now: Instant) = ActivityCalendarSubscription(
+        id = "acs_${UUID.randomUUID()}",
+        userId = owner.userId,
+        accountId = owner.accountId,
+        eventId = eventId,
+        game = owner.game,
+        createdAt = now,
+        updatedAt = now,
     )
 
     private fun account(userId: String, accountId: String): SubAccount = accounts.findByUserIdAndAccountId(userId, accountId)

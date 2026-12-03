@@ -45,6 +45,8 @@ class ActivityCalendarService(
     fun subscribedItems(game: String, ids: Set<String>): ActivityCalendarResponse =
         ActivityCalendarResponse(entries(game, null, null, null, true, ids).map { it.item })
 
+    fun findPublicItem(id: String): ActivityCalendarItem? = entries(null, null, null, null, true, setOf(id)).singleOrNull()?.item
+
     fun containsEvent(game: String, id: String): Boolean = entries(game, null, null, null, null, setOf(id)).isNotEmpty()
 
     fun adminItems(
@@ -78,7 +80,7 @@ class ActivityCalendarService(
             repository.list(game, from, to, categories, enabled)
         } else {
             repository.findAll(ids.filterNot { it.startsWith("recruitment:") || it.startsWith(LEVEL_EVENT_PREFIX) })
-                .filter { it.game == game && (enabled == null || it.enabled == enabled) }
+                .filter { (game == null || it.game == game) && (enabled == null || it.enabled == enabled) }
         }.map(::adminItem)
         val pools = if (enabled != false && (categories.isEmpty() || ActivityCalendarCategory.RECRUITMENT in categories)) {
             val poolIds = ids?.filter { it.startsWith("recruitment:") }?.map { it.removePrefix("recruitment:") }
@@ -123,8 +125,11 @@ class ActivityCalendarService(
         val rows = if (ids == null) {
             levels.findAllByStatusAndCatOneIn(LevelStatus.ACTIVE, CALENDAR_SUBTYPES.keys)
         } else {
-            val prefix = "$LEVEL_EVENT_PREFIX$game:"
-            val keys = ids.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
+            val prefix = if (game == null) LEVEL_EVENT_PREFIX else "$LEVEL_EVENT_PREFIX$game:"
+            val keys = ids.filter { it.startsWith(prefix) }.map {
+                val suffix = it.removePrefix(prefix)
+                if (game == null) suffix.substringAfter(':', "") else suffix
+            }.filter { it.isNotEmpty() }.toSet()
             if (keys.isEmpty()) return emptyList()
             levels.findAllByStatusAndCatOneInAndLevelKeyIn(LevelStatus.ACTIVE, CALENDAR_SUBTYPES.keys, keys)
         }

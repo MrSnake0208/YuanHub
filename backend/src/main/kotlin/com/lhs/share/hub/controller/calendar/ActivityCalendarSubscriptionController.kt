@@ -63,5 +63,12 @@ class ActivityCalendarSubscriptionController(
         @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
     ) = success(service.progress(actor(), eventId, CalendarSubscriptionRequestDecoder.progress(body), origin))
 
+    @PutMapping("/{eventId}/rewards", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun rewards(
+        @PathVariable eventId: String,
+        @RequestBody body: JsonNode,
+        @RequestHeader(name = "X-Calendar-Origin", required = false) origin: String? = null,
+    ) = success(service.rewardProgress(actor(), eventId, CalendarSubscriptionRequestDecoder.rewardProgress(body), origin))
+
     private fun actor(): String = helper.requireUserId()
 }

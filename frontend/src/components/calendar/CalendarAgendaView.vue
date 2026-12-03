@@ -9,7 +9,7 @@
         <div class="calendar-event-list">
           <template v-for="item in group.items" :key="item.id">
             <CalendarPublicEventSummary v-if="summaryMode" :item="item" :today="today" @open="openDetail" />
-            <CalendarEventCard v-else :item="item" :today="today" :personal="personal" :heading-tag="personal && group.date === today ? 'h3' : 'h4'" />
+            <CalendarEventCard v-else :item="item" :today="today" :personal="personal" :heading-tag="personal && group.date === today ? 'h3' : 'h4'" :show-rewards="showRewards" openable @open-detail="openDetail(item.id, $event)" />
           </template>
         </div>
       </div>
@@ -26,21 +26,23 @@ import CalendarPublicEventSummary from './CalendarPublicEventSummary.vue'
 import CalendarDetailDialog from './CalendarDetailDialog.vue'
 import { CALENDAR_SUBSCRIPTIONS } from '@/data/activityCalendarSubscriptions.js'
 import { calendarDateLabel, groupCalendarItems } from '@/data/activityCalendar.js'
-const props = defineProps({ showSkeleton: Boolean, items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, locateRequest: Number, loading: Boolean, error: Boolean, personal: Boolean, compactPublic: Boolean, detailError: { type: String, default: '' } })
+const props = defineProps({ showSkeleton: Boolean, items: { type: Array, required: true }, detailItems: Array, today: { type: String, required: true }, anchorDate: { type: String, required: true }, locateRequest: Number, loading: Boolean, error: Boolean, personal: Boolean, compactPublic: Boolean, showRewards: Boolean, detailError: { type: String, default: '' } })
 const emit = defineEmits(['retry', 'close-detail'])
 const subscriptions = inject(CALENDAR_SUBSCRIPTIONS, null)
 const agenda = ref(null), selection = ref(null)
 // 跨断点时保留正在编辑的原卡片或详情，直到草稿安全结束。
-const summaryMode = computed(() => !!selection.value || props.compactPublic && !subscriptions?.dirty.value)
+const summaryMode = computed(() => selection.value?.summary ?? (props.compactPublic && !subscriptions?.dirty.value))
 let selectionRevision = 0
 async function openDetail(id, event) {
   const revision = selectionRevision
   const trigger = event.currentTarget
   if (subscriptions && !await subscriptions.confirmDiscard()) return
   if (revision !== selectionRevision) return
+  if (subscriptions?.dirty.value) subscriptions.discardDrafts()
   trigger.focus({ preventScroll: true })
-  selection.value = { id, date: props.anchorDate }
+  openEvent(id)
 }
+function openEvent(id) { selection.value = { id, date: props.anchorDate, summary: summaryMode.value } }
 async function closeDetail() {
   const previous = selection.value, revision = selectionRevision
   if (!previous || subscriptions && !await subscriptions.confirmDiscard()) return
@@ -52,7 +54,7 @@ async function closeDetail() {
 function resetDetail() { selectionRevision++; selection.value = null }
 watch(() => subscriptions?.key.value, resetDetail, { flush: 'sync' })
 watch(() => props.anchorDate, resetDetail, { flush: 'sync' })
-defineExpose({ resetDetail })
+defineExpose({ openEvent, resetDetail })
 const sections = computed(() => groupCalendarItems(props.items, props.today).filter(section => section.groups.length || props.personal && props.items.length && section.key === 'today' && !props.loading && !props.error).map(section => ({ ...section, count: section.groups.reduce((count, group) => count + group.items.length, 0) })))
 function locate() {
   const groups = [...(agenda.value?.querySelectorAll('[data-date]') || [])]
