@@ -21,7 +21,6 @@
 .detail-message > p { width: fit-content; max-width: 100%; padding: 11px 14px; }
 .detail-message.is-self > p { margin-left: auto; }
 .detail-media-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.detail-media-grid a { position: relative; display: block; overflow: hidden; aspect-ratio: 4 / 3; }
 .detail-media-grid img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .detail-media-fallback { width: 100%; height: 100%; display: grid; place-items: center; padding: 8px; font-size: 11px; text-align: center; }
 .detail-file-list { display: grid; gap: 7px; margin-top: 10px; }

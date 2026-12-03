@@ -249,7 +249,7 @@
                       </div>
                       <div v-if="editorView === 'web'" class="preview-web-frame">
                         <h3 class="preview-article-title">{{ form.title || '未填写问题标题' }}</h3>
-                        <HelpArticleBody v-if="form.markdown.trim()" :markdown="form.markdown" embedded zoom @open-image="image = $event" />
+                        <HelpArticleBody v-if="form.markdown.trim()" :markdown="form.markdown" embedded zoom @open-image="imagePreview = $event" />
                         <p v-else class="preview-placeholder">填写正文后可在此查看排版与图片。</p>
                       </div>
                       <div v-else class="preview-qq-wrap">
@@ -260,7 +260,7 @@
                           </div>
                           <div class="qq-bubble-body">
                             <p class="qq-doc-title">{{ form.title || '未填写问题标题' }}</p>
-                            <HelpArticleBody v-if="form.markdown.trim()" :markdown="form.markdown" :qq-draft="qqDraft" embedded zoom @open-image="image = $event" />
+                            <HelpArticleBody v-if="form.markdown.trim()" :markdown="form.markdown" :qq-draft="qqDraft" embedded zoom @open-image="imagePreview = $event" />
                             <p v-else class="preview-placeholder">填写正文后可预览 QQ 群机器人消息。</p>
                           </div>
                         </div>
@@ -301,7 +301,7 @@
       </template>
       <HelpCategoryManager v-if="owner" :open="categoriesOpen" :actor="owner" :categories="categories" :entries="entries"
         @close="categoriesOpen = false" @changed="onCategoriesChanged" />
-      <HelpImageLightbox :image="image" @close="image = null" />
+      <ImageLightbox v-if="imagePreview" v-model:index="imagePreview.index" :images="imagePreview.images" />
     </main>
   </div>
 </template>
@@ -313,8 +313,8 @@ import {
   Italic, Link2, List, ListOrdered, MessageSquare, Minus, Plus, Quote, RotateCcw, Search, Strikethrough, Trash2, TriangleAlert
 } from '@lucide/vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
+import ImageLightbox from '@/components/ImageLightbox.vue'
 import HelpArticleBody from '@/components/help/HelpArticleBody.vue'
-import HelpImageLightbox from '@/components/help/HelpImageLightbox.vue'
 import HelpCategoryManager from './HelpCategoryManager.vue'
 import HelpHistory from './HelpHistory.vue'
 import {
@@ -370,7 +370,7 @@ const editorView = ref('write')
 const selectedTemplate = ref(templates[0].name)
 const upload = shallowRef(null)
 const editorError = ref('')
-const image = ref(null)
+const imagePreview = ref(null)
 const listLoading = ref(false)
 const detailLoading = ref(false)
 const busy = ref(false)
@@ -414,12 +414,14 @@ const canPublish = computed(() => !!current.value && !['PUBLISHED', 'DELETED'].i
 const confirmDiscard = useUnsavedChanges(dirty, '帮助文章', { allowHashChange: true })
 const qqDraft = computed(() => inspectQqMarkdown(form.markdown))
 watch(() => form.markdown, () => {
+  imagePreview.value = null
   if (!invalidLines.value.length) return
   invalidLines.value = []
   actionError.value = ''
 })
 
 function clearEditor(id = null) {
+  imagePreview.value = null
   selectedId.value = id
   current.value = null
   historyOpen.value = false
@@ -788,7 +790,6 @@ watch(owner, actor => {
   categories.value = [uncategorized]
   pages.value = []
   categoriesOpen.value = false
-  image.value = null
   clearEditor()
   listLoading.value = detailLoading.value = busy.value = false
   listNotice.value = listActionError.value = ''

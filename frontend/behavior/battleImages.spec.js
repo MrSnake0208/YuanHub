@@ -233,10 +233,7 @@ it('第六回合生成到同一张完整图片，可打开原图并保存', asyn
   const snapshot = renderBattleImage.mock.calls.at(-1)[0]
   expect([...snapshot.querySelectorAll('.action-round-label')].map(node => node.textContent)).toEqual(['1', '2', '3', '4', '5', '6'])
   expect(snapshot.textContent).toContain('第六回合说明')
-  const original = wrapper.get('[aria-label="查看操作记录 · 第1—6回合原图（新窗口）"]')
-  expect(original.attributes('href')).toBe('blob:test-1')
-  expect(original.attributes('target')).toBe('_blank')
-  expect(original.attributes('rel')).toBe('noopener')
+  expect(wrapper.find('button[aria-label="放大查看：操作记录 · 第1—6回合"]').exists()).toBe(true)
   expect(wrapper.get('.battle-export-save').attributes('href')).toBe('blob:test-1')
   expect(wrapper.get('.battle-export-save').attributes('download')).toBe('YuanHub-操作记录 · 第1—6回合.png')
 })

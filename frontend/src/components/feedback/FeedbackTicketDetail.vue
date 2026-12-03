@@ -63,22 +63,19 @@
           </header>
           <p>{{ msg.content }}</p>
           <div v-if="msg.images && msg.images.length" class="detail-media-grid">
-            <component
+            <button
               v-for="image in msg.images"
               :key="image.id"
-              :is="workflow ? 'button' : 'a'"
-              :type="workflow ? 'button' : undefined"
-              :disabled="workflow ? !imageReady(msg, image) : undefined"
-              :href="!workflow && imageReady(msg, image) ? imageSource(image) : undefined"
-              :target="workflow ? undefined : '_blank'"
-              :rel="workflow ? undefined : 'noopener noreferrer'"
-              :aria-label="workflow && imageReady(msg, image) ? '查看截图 ' + image.id : undefined"
-              @click="workflow && openLightbox(msg, image)"
+              type="button"
+              :disabled="!imageReady(msg, image)"
+              :aria-label="imageReady(msg, image) ? '查看截图 ' + image.id : undefined"
+              aria-haspopup="dialog"
+              @click="openLightbox(msg, image, $event.currentTarget)"
             >
-              <div v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</div>
+              <span v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</span>
               <span v-else-if="image.privateStorage && !imageSource(image)" role="status">正在加载截图…</span>
               <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
-            </component>
+            </button>
           </div>
           <div v-if="msg.files && msg.files.length" class="detail-file-list">
             <div v-for="file in msg.files" :key="file.id" class="detail-file-row">
@@ -135,28 +132,14 @@
       <slot name="actions" :item="item" />
       <slot name="composer" :item="item" />
     </div>
-    <Teleport v-if="workflow" to="body">
-      <div v-if="activeImage" class="fw-lightbox-mask">
-        <section ref="lightboxPanel" class="fw-lightbox" role="dialog" aria-modal="true" aria-label="截图预览" tabindex="-1" v-on="lightboxBackdrop" @keydown.left.prevent="stepImage(-1)" @keydown.right.prevent="stepImage(1)">
-          <button ref="closeImageButton" class="fw-lightbox-close touch-target" type="button" aria-label="关闭预览" @click="closeLightbox"><X :size="22" aria-hidden="true" /></button>
-          <button v-if="lightboxImages.length > 1" class="fw-image-step touch-target" type="button" aria-label="上一张" @click="stepImage(-1)"><ChevronLeft :size="24" aria-hidden="true" /></button>
-          <figure>
-            <img :src="imageSource(activeImage.image)" :alt="'反馈截图 ' + (activeImageIndex + 1)" />
-            <figcaption><span aria-live="polite">{{ activeImageIndex + 1 }} / {{ lightboxImages.length }}</span> · <a :href="imageSource(activeImage.image)" target="_blank" rel="noopener noreferrer">原图</a></figcaption>
-          </figure>
-          <button v-if="lightboxImages.length > 1" class="fw-image-step touch-target" type="button" aria-label="下一张" @click="stepImage(1)"><ChevronRight :size="24" aria-hidden="true" /></button>
-        </section>
-      </div>
-    </Teleport>
+    <ImageLightbox v-model:index="activeImageIndex" :images="lightboxImages" original-link />
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, Download, File, FileArchive, FileJson, FileText, LoaderCircle, ShieldCheck, Stethoscope, X } from '@lucide/vue'
-import { useBackdropClose } from '@/composables/useBackdropClose.js'
-import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
-import { useModalFocus } from '@/composables/useModalFocus.js'
+import { CheckCircle2, CircleX, Download, File, FileArchive, FileJson, FileText, LoaderCircle, ShieldCheck, Stethoscope } from '@lucide/vue'
+import ImageLightbox from '@/components/ImageLightbox.vue'
 import { downloadFeedbackAttachment } from '@/api/feedback.js'
 import { downloadBlob } from '@/utils/downloadFile.js'
 import { formatBuildInfo } from '@/config/buildInfo.js'
@@ -225,37 +208,22 @@ watch(() => [props.item?.id, ...(props.item?.messages || []).flatMap(message => 
 const downloadingId = ref('')
 const downloadErrors = ref({})
 const lightboxImageKey = ref('')
-const lightboxPanel = ref(null)
-const closeImageButton = ref(null)
-const lightboxImages = computed(() => props.workflow ? (props.item.messages || []).flatMap(message =>
-  (message.images || []).filter(image => imageReady(message, image)).map(image => ({ key: imageKey(message, image), image }))
-) : [])
-const activeImageIndex = computed(() => lightboxImages.value.findIndex(entry => entry.key === lightboxImageKey.value))
-const activeImage = computed(() => lightboxImages.value[activeImageIndex.value])
-const lightboxOpen = computed(() => Boolean(activeImage.value))
-const lightboxBackdrop = useBackdropClose(closeLightbox)
-useBodyScrollLock(lightboxOpen)
-useModalFocus(lightboxOpen, lightboxPanel, {
-  initialFocus: () => closeImageButton.value,
-  onEscape: closeLightbox
+const lightboxImages = computed(() => (props.item.messages || []).flatMap(message =>
+  (message.images || []).filter(image => imageReady(message, image))
+    .map(image => ({ key: imageKey(message, image), src: imageSource(image), alt: '反馈截图 ' + image.id }))
+))
+const activeImageIndex = computed({
+  get: () => lightboxImages.value.findIndex(image => image.key === lightboxImageKey.value),
+  set: index => { lightboxImageKey.value = lightboxImages.value[index]?.key || '' }
 })
 
 function imageReady(message, image) {
   return Boolean(imageSource(image)) && !failedImages.value.has(imageKey(message, image))
 }
 
-function openLightbox(message, image) {
-  if (imageReady(message, image)) lightboxImageKey.value = imageKey(message, image)
-}
-
-function closeLightbox() {
-  lightboxImageKey.value = ''
-}
-
-function stepImage(offset) {
-  const images = lightboxImages.value
-  if (images.length < 2) return
-  lightboxImageKey.value = images[(activeImageIndex.value + offset + images.length) % images.length].key
+function openLightbox(message, image, trigger) {
+  trigger.focus({ preventScroll: true })
+  lightboxImageKey.value = imageKey(message, image)
 }
 
 // 只在后端确实返回了产品版本时展示，避免旧工单或缺失字段出现占位版本号。
@@ -319,7 +287,7 @@ watch(() => props.item?.id, () => {
   failedImages.value = new Set()
   downloadingId.value = ''
   downloadErrors.value = {}
-  closeLightbox()
+  lightboxImageKey.value = ''
 })
 </script>
 
@@ -353,8 +321,18 @@ watch(() => props.item?.id, () => {
 .detail-message.is-admin > p { border-color: var(--yellow-deep); background: var(--yellow); }
 .detail-message.is-admin.is-self > p { border-right: 3px solid var(--tea); }
 .detail-message.is-admin.is-other > p { border-left: 3px solid var(--tea); }
-.detail-media-grid a { border: 1px solid var(--feedback-line); border-radius: 6px; background: var(--feedback-panel); }
-.detail-media-grid a:has(.detail-media-fallback) { cursor: default; text-decoration: none; }
+.feedback-ticket-detail:not(.is-workbench-thread) .detail-media-grid > button {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 1px solid var(--feedback-line);
+  border-radius: 6px;
+  background: var(--feedback-panel);
+  color: var(--feedback-text-muted);
+  cursor: zoom-in;
+}
+.feedback-ticket-detail:not(.is-workbench-thread) .detail-media-grid > button:disabled { cursor: default; }
 .detail-media-fallback { color: var(--feedback-text-muted); }
 .detail-file-row { border: 1px solid var(--feedback-line); border-radius: 6px; background: var(--feedback-panel); color: var(--feedback-text-muted); }
 .detail-file-copy strong { color: var(--feedback-text); }
