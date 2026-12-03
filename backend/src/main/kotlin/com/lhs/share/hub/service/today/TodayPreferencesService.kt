@@ -56,15 +56,14 @@ class TodayPreferencesService(
         return response(record)
     }
 
-    private fun response(record: TodayPreferences) =
-        TodayPreferencesResponse(
-            layoutMode = record.layoutMode,
-            hiddenModules = record.hiddenModules,
-            schemaVersion = record.schemaVersion,
-            version = record.version,
-            updatedAt = record.updatedAt,
-            shownModules = record.shownModules,
-        )
+    private fun response(record: TodayPreferences) = TodayPreferencesResponse(
+        layoutMode = record.layoutMode,
+        hiddenModules = record.hiddenModules,
+        schemaVersion = record.schemaVersion,
+        version = record.version,
+        updatedAt = record.updatedAt,
+        shownModules = record.shownModules,
+    )
 
     private fun validateMode(mode: String) {
         if (mode !in modes) invalid("布局类型必须为desktop或mobile")

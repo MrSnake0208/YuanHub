@@ -51,7 +51,14 @@ class ActivityCalendarRewardService(
             }
         }
         return CalendarRewardEditorResponse(
-            event, current?.text.orEmpty(), current?.version, current?.updatedBy?.let { users.get(it)?.userName }, current?.updatedAt, sources,
+            event,
+            current?.text.orEmpty(),
+            current?.version,
+            current?.updatedBy?.let {
+                users.get(it)?.userName
+            },
+            current?.updatedAt,
+            sources,
         )
     }
 
@@ -106,8 +113,7 @@ class ActivityCalendarRewardService(
         if (it?.version != version) throw calendarConflict()
     }
 
-    private fun event(eventId: String): ActivityCalendarItem =
-        calendar.findPublicItem(eventId) ?: throw notFound("活动不存在或已停用")
+    private fun event(eventId: String): ActivityCalendarItem = calendar.findPublicItem(eventId) ?: throw notFound("活动不存在或已停用")
 
     private fun notFound(message: String) = ActivityCalendarApiException(HttpStatus.NOT_FOUND, "activity_calendar_not_found", message)
 }

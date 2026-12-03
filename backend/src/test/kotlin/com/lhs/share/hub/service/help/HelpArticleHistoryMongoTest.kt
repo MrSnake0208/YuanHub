@@ -78,9 +78,11 @@ class HelpArticleHistoryMongoTest {
         val mvc = MockMvcBuilders.standaloneSetup(AdminHelpArticleController(service, helper))
             .setControllerAdvice(com.lhs.share.handler.HelpArticleExceptionHandler())
             .build()
-        mvc.perform(post("/v1/admin/help/articles").contentType("application/json").content(
-            """{"id":"star-help","title":"星石","markdown":"说明"}""",
-        )).andExpect(status().isForbidden)
+        mvc.perform(
+            post("/v1/admin/help/articles").contentType("application/json").content(
+                """{"id":"star-help","title":"星石","markdown":"说明"}""",
+            ),
+        ).andExpect(status().isForbidden)
         assertFalse(articles.existsById(request.id))
         assertEquals(0L, revisions.count())
         assertEquals(0L, auditLogs.count())

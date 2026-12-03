@@ -177,9 +177,11 @@ class StarOcrRebuildTest {
     }
 
     private fun calibrated(vararg stages: Int?): StarStateCurrent {
-        val current = old.copy(inventory = stages.mapIndexed { index, stage ->
-            old.inventory.first().copy(instanceId = "old${index + 1}", level = 20, breakthroughStage = stage)
-        })
+        val current = old.copy(
+            inventory = stages.mapIndexed { index, stage ->
+                old.inventory.first().copy(instanceId = "old${index + 1}", level = 20, breakthroughStage = stage)
+            },
+        )
         every { states.findByUserIdAndAccountId("owner", "a") } returns current
         return current
     }

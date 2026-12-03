@@ -474,7 +474,8 @@ class OperatorV3ImportService(
                 if (entry.has(field)) after[field] = objectMapper.convertValue(entry.get(field), Any::class.java)
             }
             if (entry.path("growth_state").asText() == RETIRED_OPERATOR_GROWTH_STATE) {
-                after["growth_state"] = if (text(record, "snapshot_scope") == "full") OperatorSubjectiveService.ACTIVE else before["growth_state"]
+                after["growth_state"] =
+                    if (text(record, "snapshot_scope") == "full") OperatorSubjectiveService.ACTIVE else before["growth_state"]
             }
             val changes = linkedMapOf<String, OperatorV3FieldChange>()
             after.forEach { (field, value) -> if (before[field] != value) changes[field] = OperatorV3FieldChange(before[field], value) }

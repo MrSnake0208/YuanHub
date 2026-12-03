@@ -177,9 +177,11 @@ class StarStateService(
                     val snapshot = if (reason in setOf("pre_ocr_rebuild", "import_data_safety") && current != null) {
                         val omitted = submitted.filter { it.breakthroughStage == null }.map { it.instanceId }.toSet()
                         val stages = inheritBreakthroughs(current.inventory, ordered, omitted, wornStages)
-                        next.copy(inventory = next.inventory.map { entry ->
-                            stages[entry.instanceId]?.let { entry.copy(breakthroughStage = it) } ?: entry
-                        })
+                        next.copy(
+                            inventory = next.inventory.map { entry ->
+                                stages[entry.instanceId]?.let { entry.copy(breakthroughStage = it) } ?: entry
+                            },
+                        )
                     } else {
                         next
                     }

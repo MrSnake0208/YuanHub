@@ -27,6 +27,7 @@ class RedeemCodeExceptionHandler {
     @ExceptionHandler(ResponseStatusException::class)
     fun authentication(error: ResponseStatusException) = response(error.statusCode, "unauthorized", "请先登录")
 
-    private fun response(status: HttpStatusCode, code: String, message: String) =
-        ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(mapOf("error" to mapOf("code" to code, "message" to message)))
+    private fun response(status: HttpStatusCode, code: String, message: String) = ResponseEntity.status(
+        status,
+    ).cacheControl(CacheControl.noStore()).body(mapOf("error" to mapOf("code" to code, "message" to message)))
 }

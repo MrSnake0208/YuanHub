@@ -131,9 +131,14 @@ class HelpArticleService(
         find(id)
         if (page < 1 || size !in 1..100) invalid("请提供有效的页码和每页条数")
         val history = revisions.findByArticleIdOrderByVersionDesc(id, PageRequest.of(page - 1, size))
-        return PagedDTO(history.hasNext(), page, history.totalElements, history.content.map {
-            HelpRevisionItem(it.version, it.action, it.actor, it.createdAt)
-        })
+        return PagedDTO(
+            history.hasNext(),
+            page,
+            history.totalElements,
+            history.content.map {
+                HelpRevisionItem(it.version, it.action, it.actor, it.createdAt)
+            },
+        )
     }
 
     fun historyVersion(actor: String, id: String, version: Long): HelpArticleRevision {
@@ -158,10 +163,16 @@ class HelpArticleService(
     fun saveDraft(actor: String, id: String, request: HelpArticleDraftRequest): HelpArticleAdminDetail =
         change(actor, id, request.expectedVersion, HelpRevisionAction.SAVED) { article ->
             val old = article.working
-            article.copy(working = content(
-                request.title, request.aliases, request.markdown, request.categoryId ?: old.categoryId,
-                request.pageKeys ?: old.pageKeys, request.sortOrder ?: old.sortOrder,
-            ))
+            article.copy(
+                working = content(
+                    request.title,
+                    request.aliases,
+                    request.markdown,
+                    request.categoryId ?: old.categoryId,
+                    request.pageKeys ?: old.pageKeys,
+                    request.sortOrder ?: old.sortOrder,
+                ),
+            )
         }
 
     fun publish(actor: String, id: String, expectedVersion: Long?): HelpArticleAdminDetail =
@@ -170,7 +181,11 @@ class HelpArticleService(
             HelpMarkdown.validate(article.working.markdown)
             val revision = article.lastRevision + 1
             val published = HelpArticlePublication(
-                article.working, revision, Instant.now(), actor, checkNotNull(article.version) + 1,
+                article.working,
+                revision,
+                Instant.now(),
+                actor,
+                checkNotNull(article.version) + 1,
             )
             article.copy(published = published, lastRevision = revision, withdrawn = false)
         }
@@ -232,7 +247,9 @@ class HelpArticleService(
         entries.add(index + delta, previous)
         categories.save(catalog.copy(entries = entries))
         categoryAudit(
-            actor, AdminAuditAction.HELP_CATEGORY_REORDERED, id,
+            actor,
+            AdminAuditAction.HELP_CATEGORY_REORDERED,
+            id,
             AdminAuditSnapshot(helpCategoryOrder = catalog.entries.map { it.id }),
             AdminAuditSnapshot(helpCategoryOrder = entries.map { it.id }),
         )
@@ -247,7 +264,9 @@ class HelpArticleService(
         repository.findInCategory(id).forEach { article ->
             val published = article.published
             persist(
-                actor, HelpRevisionAction.CATEGORY_REMOVED, article,
+                actor,
+                HelpRevisionAction.CATEGORY_REMOVED,
+                article,
                 article.copy(
                     working = article.working.withoutCategory(id),
                     published = published?.copy(content = published.content.withoutCategory(id)),
@@ -258,8 +277,7 @@ class HelpArticleService(
         entries + UNCATEGORIZED
     }
 
-    private fun HelpArticleContent.withoutCategory(id: String) =
-        if (categoryId == id) copy(categoryId = HELP_UNCATEGORIZED) else this
+    private fun HelpArticleContent.withoutCategory(id: String) = if (categoryId == id) copy(categoryId = HELP_UNCATEGORIZED) else this
 
     private fun categoryAudit(
         actor: String,
@@ -293,10 +311,9 @@ class HelpArticleService(
 
     private fun categoryList() = catalog().entries + UNCATEGORIZED
 
-    private fun revision(id: String, version: Long): HelpArticleRevision =
-        revisions.findById("$id:$version").orElseThrow {
-            HelpArticleApiException(HttpStatus.NOT_FOUND, "help_revision_not_found", "找不到该历史版本")
-        }
+    private fun revision(id: String, version: Long): HelpArticleRevision = revisions.findById("$id:$version").orElseThrow {
+        HelpArticleApiException(HttpStatus.NOT_FOUND, "help_revision_not_found", "找不到该历史版本")
+    }
 
     private fun change(
         actor: String,
@@ -330,13 +347,7 @@ class HelpArticleService(
         return saved
     }
 
-    private fun append(
-        actor: String,
-        action: HelpRevisionAction,
-        before: HelpArticle?,
-        after: HelpArticle,
-        sourceVersion: Long? = null,
-    ) {
+    private fun append(actor: String, action: HelpRevisionAction, before: HelpArticle?, after: HelpArticle, sourceVersion: Long? = null) {
         revisions.insert(snapshot(after, action))
         audit.record(
             AdminAuditLog(
@@ -352,7 +363,13 @@ class HelpArticleService(
     private fun snapshot(article: HelpArticle, action: HelpRevisionAction): HelpArticleRevision {
         val version = checkNotNull(article.version)
         return HelpArticleRevision(
-            "${article.id}:$version", article.id, version, action, article.updatedBy, article.updatedAt, article.working,
+            "${article.id}:$version",
+            article.id,
+            version,
+            action,
+            article.updatedBy,
+            article.updatedAt,
+            article.working,
         )
     }
 
@@ -405,14 +422,15 @@ class HelpArticleService(
             return checkNotNull(transaction.execute { write() })
         } catch (error: RuntimeException) {
             if (error is OptimisticLockingFailureException || generateSequence<Throwable>(error) { it.cause }
-                .filterIsInstance<MongoException>().any { it.code == 112 || it.hasErrorLabel("TransientTransactionError") }
-            ) versionConflict()
+                    .filterIsInstance<MongoException>().any { it.code == 112 || it.hasErrorLabel("TransientTransactionError") }
+            ) {
+                versionConflict()
+            }
             throw error
         }
     }
 
-    private fun notFound(): Nothing =
-        throw HelpArticleApiException(HttpStatus.NOT_FOUND, "help_article_not_found", "帮助文章不存在或已下线")
+    private fun notFound(): Nothing = throw HelpArticleApiException(HttpStatus.NOT_FOUND, "help_article_not_found", "帮助文章不存在或已下线")
 
     private fun invalid(message: String): Nothing =
         throw HelpArticleApiException(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", message)

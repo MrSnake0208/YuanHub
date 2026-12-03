@@ -22,7 +22,10 @@ object CalendarSubscriptionRequestDecoder {
     fun rewardProgress(node: JsonNode): CalendarRewardProgressRequest {
         fields(node, setOf("account_id", "expected_version", "item_id", "collected"))
         return CalendarRewardProgressRequest(
-            string(node, "account_id"), version(node, true), string(node, "item_id"), boolean(node, "collected"),
+            string(node, "account_id"),
+            version(node, true),
+            string(node, "item_id"),
+            boolean(node, "collected"),
         )
     }
 
