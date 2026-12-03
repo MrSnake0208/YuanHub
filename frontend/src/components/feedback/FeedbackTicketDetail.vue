@@ -41,18 +41,20 @@
 
     <section v-if="(!workflow || item.content) && !item.messages?.length" class="detail-section" :class="{ 'detail-message is-reporter': workflow }">
       <h3>反馈内容</h3>
-      <p class="detail-content">{{ item.content }}</p>
+      <MessageBody :workflow="workflow">
+        <p class="detail-content">{{ item.content }}</p>
+      </MessageBody>
     </section>
 
     <section v-if="item.messages && item.messages.length" class="detail-section conversation-section">
       <h3 v-if="!workflow">沟通记录 <span>{{ item.messages.length }}</span></h3>
       <template v-for="msg in item.messages" :key="msg.id">
         <div v-if="workflow && item.firstUnreadMessageId === msg.id" class="fw-new-divider">新消息</div>
-        <article class="detail-message" :class="[msg.isAdmin ? 'is-admin' : 'is-reporter', isOwnMessage(msg) ? 'is-self' : 'is-other']">
+        <article class="detail-message" :class="messageClasses(msg)">
           <header>
             <template v-if="workflow">
               <strong>{{ msg.author?.userName || (msg.isAdmin ? '管理员' : item.reporterName || reporterLabel) }}</strong>
-              <span>{{ msg.isAdmin ? '管理员' : '玩家' }}</span>
+              <span class="fw-message-role">{{ msg.isAdmin ? '管理员' : '玩家' }}</span>
             </template>
             <span v-else-if="msg.isAdmin" class="detail-admin-label">
               <ShieldCheck :size="13" aria-hidden="true" />
@@ -61,42 +63,44 @@
             <strong v-else>{{ isOwnMessage(msg) ? '我' : reporterLabel }}</strong>
             <time :datetime="msg.createdAt">{{ formatDate(msg.createdAt) }}</time>
           </header>
-          <p>{{ msg.content }}</p>
-          <div v-if="msg.images && msg.images.length" class="detail-media-grid">
-            <button
-              v-for="image in msg.images"
-              :key="image.id"
-              type="button"
-              :disabled="!imageReady(msg, image)"
-              :aria-label="imageReady(msg, image) ? '查看截图 ' + image.id : undefined"
-              aria-haspopup="dialog"
-              @click="openLightbox(msg, image, $event.currentTarget)"
-            >
-              <span v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</span>
-              <span v-else-if="image.privateStorage && !imageSource(image)" role="status">正在加载截图…</span>
-              <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
-            </button>
-          </div>
-          <div v-if="msg.files && msg.files.length" class="detail-file-list">
-            <div v-for="file in msg.files" :key="file.id" class="detail-file-row">
-              <component :is="fileIcon(file)" :size="20" aria-hidden="true" />
-              <span class="detail-file-copy">
-                <strong :title="file.name">{{ file.name }}</strong>
-                <small>{{ fileType(file) }} · {{ formatSize(file.size) }}</small>
-                <small v-if="downloadErrors[file.id]" class="detail-file-error" role="alert">{{ downloadErrors[file.id] }}</small>
-              </span>
+          <MessageBody :workflow="workflow">
+            <p v-if="!workflow || msg.content">{{ msg.content }}</p>
+            <div v-if="msg.images && msg.images.length" class="detail-media-grid">
               <button
+                v-for="image in msg.images"
+                :key="image.id"
                 type="button"
-                :disabled="downloadingId === file.id"
-                :aria-label="`下载附件 ${file.name}`"
-                :title="downloadingId === file.id ? '正在下载' : '下载附件'"
-                @click="downloadFile(file)"
+                :disabled="!imageReady(msg, image)"
+                :aria-label="imageReady(msg, image) ? '查看截图 ' + image.id : undefined"
+                aria-haspopup="dialog"
+                @click="openLightbox(msg, image, $event.currentTarget)"
               >
-                <LoaderCircle v-if="downloadingId === file.id" :size="17" class="is-spinning" aria-hidden="true" />
-                <Download v-else :size="17" aria-hidden="true" />
+                <span v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</span>
+                <span v-else-if="image.privateStorage && !imageSource(image)" role="status">正在加载截图…</span>
+                <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
               </button>
             </div>
-          </div>
+            <div v-if="msg.files && msg.files.length" class="detail-file-list">
+              <div v-for="file in msg.files" :key="file.id" class="detail-file-row">
+                <component :is="fileIcon(file)" :size="20" aria-hidden="true" />
+                <span class="detail-file-copy">
+                  <strong :title="file.name">{{ file.name }}</strong>
+                  <small>{{ fileType(file) }} · {{ formatSize(file.size) }}</small>
+                  <small v-if="downloadErrors[file.id]" class="detail-file-error" role="alert">{{ downloadErrors[file.id] }}</small>
+                </span>
+                <button
+                  type="button"
+                  :disabled="downloadingId === file.id"
+                  :aria-label="`下载附件 ${file.name}`"
+                  :title="downloadingId === file.id ? '正在下载' : '下载附件'"
+                  @click="downloadFile(file)"
+                >
+                  <LoaderCircle v-if="downloadingId === file.id" :size="17" class="is-spinning" aria-hidden="true" />
+                  <Download v-else :size="17" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </MessageBody>
         </article>
       </template>
     </section>
@@ -137,7 +141,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { CheckCircle2, CircleX, Download, File, FileArchive, FileJson, FileText, LoaderCircle, ShieldCheck, Stethoscope } from '@lucide/vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { downloadFeedbackAttachment } from '@/api/feedback.js'
@@ -145,6 +149,12 @@ import { downloadBlob } from '@/utils/downloadFile.js'
 import { formatBuildInfo } from '@/config/buildInfo.js'
 import { diagnosticCodeLabel, diagnosticLabel, diagnosticOutcomeLabels, diagnosticReason, diagnosticResourceLabels, diagnosticStageLabels, diagnosticUiScriptLabels } from '@/data/maayuanDiagnostics.js'
 import { AGENT_CATALOG } from '@/data/inventory/catalog.js'
+
+const MessageBody = ({ workflow }, { slots }) => {
+  const content = slots.default()
+  return workflow ? h('div', { class: 'fw-message-bubble' }, content) : content
+}
+MessageBody.props = { workflow: Boolean }
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -181,6 +191,14 @@ function isOwnMessage(message) {
     authorId === viewerUserId &&
     senderKind === props.viewerActorMode
   )
+}
+
+function messageClasses(message) {
+  if (props.workflow) {
+    if (!message.isAdmin) return 'is-reporter'
+    return isOwnMessage(message) ? 'is-mine' : 'is-teammate'
+  }
+  return [message.isAdmin ? 'is-admin' : 'is-reporter', isOwnMessage(message) ? 'is-self' : 'is-other']
 }
 
 const failedImages = ref(new Set())
