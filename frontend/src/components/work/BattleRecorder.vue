@@ -113,6 +113,10 @@
                 'is-target-cell': expanded && current === row.index && (mobile || editingAction) && activeSlot === column.slots[0],
                 'is-empty-slot': !column.name && !isEmptyRowEntry(row, index),
               }">
+                <div v-if="!mobile && expanded && current === row.index" class="battle-cell-identity" :title="column.name || `${column.position}号位 · 空`">
+                  <img v-for="position in column.slots.filter(position => portraits[position])" :key="position" :src="portraits[position]" alt="">
+                  <span>{{ column.name || `${column.position}号位 · 空` }}</span>
+                </div>
                 <button type="button" class="battle-cell-button battle-action-cell" :disabled="!column.name && !isEmptyRowEntry(row, index)"
                   :aria-label="isEmptyRowEntry(row, index) ? `编辑${rowName(row)}` : `编辑${rowName(row)}${column.position}号位${column.merged ? column.name : ''}动作`"
                   :aria-expanded="expanded && current === row.index" aria-controls="battle-action-detail" @click="selectCell(row.index, column.slots[0], $event)">
@@ -159,14 +163,21 @@
                     <button :ref="setNoteButton" type="button" :aria-label="row.lineCount > 1 ? '编辑行标题与备注' : round.remark ? '编辑备注（已有备注）' : '编辑备注'" :title="row.lineCount > 1 ? '编辑行标题与备注' : '编辑备注'" @click="openNote()"><NotebookPen :size="18" aria-hidden="true" /><i v-if="row.label || row.remark" aria-hidden="true"></i></button>
                   </div>
                 </div>
-                <ol v-if="round.actions.length" class="battle-sequence-chips" :aria-label="row.lineCount > 1 ? '本行出手顺序' : '本回合出手顺序'">
-                  <li v-for="(action, index) in round.actions" :key="index">
+                <ol v-if="round.actions.length" class="battle-sequence-chips" :class="{ 'is-reordering': draggedStep !== null }" :aria-label="row.lineCount > 1 ? '本行出手顺序' : '本回合出手顺序'"
+                  @pointerdown="startStepDrag" @pointermove="moveStepDrag" @pointerup="endStepDrag" @pointercancel="cancelStepPointer" @lostpointercapture="cancelStepPointer" @pointerleave="leaveStepList"
+                  @touchmove="onStepTouchMove" @contextmenu="onStepContextMenu" @click.capture="suppressStepClick">
+                  <li v-for="(action, index) in round.actions" :key="index" :class="{
+                    'is-lifted': index === draggedStep,
+                    'is-insert-before': index === stepDestination && index < draggedStep,
+                    'is-insert-after': index === stepDestination && index > draggedStep,
+                  }">
                     <button type="button" :class="{ 'is-targeted': !isBattleInteraction(action) && !targetPlain(action.target) }" :style="!isBattleInteraction(action) && !targetPlain(action.target) ? { background: TARGET_COLORS[action.target], '--mark-color': TARGET_COLORS[action.target] } : null" :aria-pressed="editing === index" :aria-label="`第${index + 1}步：${stepText(action)}，点按修改`" @click="toggleEdit(index)">
                       <b>{{ index + 1 }}</b><template v-if="isBattleInteraction(action)"><span>{{ BATTLE_INTERACTION.label }}</span><strong>{{ BATTLE_INTERACTION.symbol }}</strong></template>
                       <template v-else><span>{{ actorName(action.slot) }}</span><strong>{{ actionSymbol(action.type) }}</strong></template>
                     </button>
                   </li>
                 </ol>
+                <span class="sr-only" role="status">{{ stepMoveNotice }}</span>
                 <div v-if="editingAction" class="battle-step-tools" role="group" :aria-label="`修改第${editing + 1}步：下方选择会直接改这一步`">
                   <span>修改第 {{ editing + 1 }} 步</span>
                   <button type="button" :disabled="editing === 0" :aria-label="`第${editing + 1}步提前`" :title="`第${editing + 1}步提前`" @click="moveEditing(-1)"><ArrowLeft :size="15" aria-hidden="true" /></button>
@@ -385,6 +396,8 @@ const setEnemyButton = el => { enemyButton = el }
 const setRemark = el => { remarkEl = el }
 // editing：正在修改的步骤序号；null 表示密探/目标/动作按钮用于追加新动作。
 const editing = ref(null), removed = ref(null)
+const draggedStep = ref(null), stepDestination = ref(null), stepMoveNotice = ref('')
+let stepPointer, stepHoldTimer, stepScrollFrame, suppressPointerClick = false
 const scroller = ref(null), overflowing = useHorizontalOverflow(scroller)
 const tableHead = ref(null)
 defineExpose({ tableHead, overflowing, displayColumns, filledColumnCount, portraits })
@@ -459,6 +472,10 @@ const canUndoCopy = computed(() => copyUndoIndex.value >= 0)
 const copyNotice = computed(() => canUndoCopy.value ? `已新增${roundRange(rows.value[copyUndoIndex.value].round - 1, copiedBatch.value.count)}` : '')
 watch(canUndoCopy, valid => { if (!valid) copiedBatch.value = null })
 watch(round, () => { editing.value = null; noteMode.value = false; roundMenuOpen.value = false; copyOpen.value = false })
+watch([current, () => round.value?.actions, () => round.value?.actions.length, expanded, mobile, outsideMatrix, panelForm, () => props.active], () => {
+  stopStepDrag()
+  stepMoveNotice.value = ''
+})
 watch(noteMode, value => { if (!value) clearNoteViewportListener() }, { flush: 'sync' })
 watch(expanded, value => {
   if (!value) {
@@ -527,6 +544,11 @@ function onMenuPointerdown(event) {
 }
 function onRecorderKeydown(event) {
   if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || modalFocusState.active) return
+  if (stepPointer) {
+    event.preventDefault()
+    stopStepDrag()
+    return
+  }
   if (copyOpen.value && props.active) {
     event.preventDefault()
     if (!event.repeat) closeCopy()
@@ -558,7 +580,7 @@ onMounted(() => {
   viewObserver.observe(el)
 })
 // 草稿替换会按 revision 重建本组件，卸载时撤销录入状态，避免页面生成栏一直隐藏。
-onBeforeUnmount(() => { alive = false; clearTimeout(copyUndoTimer); clearNoteViewportListener(); document.removeEventListener('pointerdown', onMenuPointerdown); document.removeEventListener('keydown', onRecorderKeydown); viewObserver?.disconnect(); panelObserver?.disconnect(); panelOwner?.style.removeProperty('--battle-panel-height'); if (expanded.value) emit('recording', false) })
+onBeforeUnmount(() => { alive = false; stopStepDrag(); clearTimeout(copyUndoTimer); clearNoteViewportListener(); document.removeEventListener('pointerdown', onMenuPointerdown); document.removeEventListener('keydown', onRecorderKeydown); viewObserver?.disconnect(); panelObserver?.disconnect(); panelOwner?.style.removeProperty('--battle-panel-height'); if (expanded.value) emit('recording', false) })
 
 const targetName = index => props.targets[index] || `目标${index + 1}`
 const actorName = index => columnForSlot(index)?.name || `${index + 1}号位`
@@ -673,7 +695,10 @@ async function dockNav(offset) {
   const focused = typeof document !== 'undefined' ? document.activeElement : null
   revealHeading(focused?.closest?.('.battle-round-dock') && !focused.disabled ? null : panel.value?.querySelector('.battle-round-dock button:not(:disabled)') || headingEl)
 }
-function toggleEdit(index) { editing.value = editing.value === index ? null : index }
+function toggleEdit(index) {
+  stepMoveNotice.value = ''
+  editing.value = editing.value === index ? null : index
+}
 function recordCell(column, type) {
   if (!column.name || (type === 'sp' && !columnHasSpecial(column))) return
   const index = column.slots[0]
@@ -710,9 +735,115 @@ async function flashAddedAction() {
     { outline: '2px solid transparent', outlineOffset: '2px' },
   ], { duration: 600, easing: 'ease-out' })
 }
+function startStepDrag(event) {
+  if (!event.isPrimary || event.button !== 0 || stepPointer) return
+  suppressPointerClick = false
+  const list = event.currentTarget
+  const chip = event.target.closest('button')?.parentElement
+  if (chip?.parentElement !== list || list.children.length < 2) return
+  const { clientX: x, clientY: y, pointerId: id, pointerType } = event
+  stepPointer = { list, chip, id, touch: pointerType === 'touch', from: Array.from(list.children).indexOf(chip), x, y, startX: x, startY: y }
+  if (stepPointer.touch) stepHoldTimer = setTimeout(liftStep, 450)
+}
+function liftStep() {
+  const { list, id, from } = stepPointer
+  list.setPointerCapture(id)
+  draggedStep.value = from
+  stepMoveNotice.value = ''
+  updateStepDestination()
+}
+function moveStepDrag(event) {
+  if (event.pointerId !== stepPointer?.id) return
+  const pointer = stepPointer
+  pointer.x = event.clientX
+  pointer.y = event.clientY
+  if (draggedStep.value !== null) updateStepDestination()
+  else if (Math.hypot(pointer.x - pointer.startX, pointer.y - pointer.startY) >= 6) {
+    if (pointer.touch) stopStepDrag()
+    else liftStep()
+  }
+}
+function updateStepDestination() {
+  const { list, chip, x, y } = stepPointer
+  const { left, right, top, bottom } = list.getBoundingClientRect()
+  // 步骤条只有一排高，横拖时手会上下飘；离开较远才算取消。
+  const slack = 48
+  if (x < left - slack || x > right + slack || y < top - slack || y > bottom + slack) {
+    stopStepDrag()
+    return
+  }
+  let to = 0
+  for (const item of list.children) {
+    if (item === chip) continue
+    const bounds = item.getBoundingClientRect()
+    if (x < bounds.left + bounds.width / 2) break
+    to++
+  }
+  stepDestination.value = to
+  const edge = Math.min(32, (right - left) / 4)
+  const speed = x < left + edge ? -8 : x > right - edge ? 8 : 0
+  const canScroll = speed < 0 ? list.scrollLeft > 0 : speed > 0 && list.scrollLeft < list.scrollWidth - list.clientWidth
+  if (!canScroll) {
+    cancelAnimationFrame(stepScrollFrame)
+    stepScrollFrame = null
+  } else if (!stepScrollFrame) {
+    stepScrollFrame = requestAnimationFrame(() => {
+      stepScrollFrame = null
+      const before = list.scrollLeft
+      list.scrollLeft += speed
+      if (list.scrollLeft !== before) updateStepDestination()
+    })
+  }
+}
+function stopStepDrag() {
+  clearTimeout(stepHoldTimer)
+  cancelAnimationFrame(stepScrollFrame)
+  stepScrollFrame = null
+  if (!stepPointer) return
+  const { list, id } = stepPointer
+  stepPointer = null
+  suppressPointerClick = draggedStep.value !== null
+  draggedStep.value = stepDestination.value = null
+  if (list.hasPointerCapture(id)) list.releasePointerCapture(id)
+}
+function endStepDrag(event) {
+  if (event.pointerId !== stepPointer?.id) return
+  if (draggedStep.value !== null) moveStepDrag(event)
+  const from = draggedStep.value, to = stepDestination.value
+  stopStepDrag()
+  if (from !== null && to !== null) reorderStep(from, to)
+}
+function cancelStepPointer(event) {
+  // 触摸的隐式捕获从按钮转移到列表时，按钮也会冒泡 lostpointercapture。
+  if (event.type === 'lostpointercapture' && event.target !== event.currentTarget) return
+  if (event.pointerId === stepPointer?.id) stopStepDrag()
+}
+function leaveStepList(event) {
+  if (draggedStep.value === null) cancelStepPointer(event)
+}
+function onStepTouchMove(event) {
+  // touch-action 在手势开始时就已确定，只在长按拿起后阻止原生滚动。
+  if (stepPointer?.touch && draggedStep.value !== null && event.cancelable) event.preventDefault()
+}
+function onStepContextMenu(event) {
+  if (stepPointer?.touch) event.preventDefault()
+}
+function suppressStepClick(event) {
+  if (!suppressPointerClick || event.detail === 0) return
+  suppressPointerClick = false
+  event.preventDefault()
+  event.stopPropagation()
+}
+function reorderStep(from, to) {
+  const actions = round.value.actions
+  const selected = editingAction.value
+  if (from === to || !moveBattleAction(actions, from, to)) return
+  editing.value = selected ? actions.indexOf(selected) : null
+  stepMoveNotice.value = `第 ${from + 1} 步已移到第 ${to + 1} 位`
+}
 function moveEditing(offset) {
-  const from = editing.value
-  if (from !== null && moveBattleAction(round.value.actions, from, from + offset)) editing.value = from + offset
+  stopStepDrag()
+  if (editing.value !== null) reorderStep(editing.value, editing.value + offset)
 }
 function removeAction(index) {
   const [action] = round.value.actions.splice(index, 1)
