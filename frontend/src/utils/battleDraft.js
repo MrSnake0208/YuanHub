@@ -1,4 +1,4 @@
-import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_MAX_TEAM_SLOTS, BATTLE_NOTES, BATTLE_STARTER_SLOTS, BATTLE_STATS, battleDraftDiscError } from './battleImages.js'
+import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_MAX_ROUND_ROWS, BATTLE_MAX_TEAM_SLOTS, BATTLE_NOTES, BATTLE_ROUND_LABEL_MAX_LENGTH, BATTLE_STARTER_SLOTS, BATTLE_STATS, battleDraftDiscError } from './battleImages.js'
 
 export const BATTLE_DRAFT_MAX_BYTES = 1024 * 1024
 export const battleStorageScope = (userId, accountId) => JSON.stringify(userId ? [String(userId), String(accountId || '')] : ['guest'])
@@ -43,8 +43,10 @@ export function validateBattleOperator(value) {
 export function validateBattleDraft(value) {
   const draft = object(value, '正文')
   if (!['如鸢', '代号鸢'].includes(draft.game)) fail('游戏')
-  const rounds = list(draft.rounds, 1, 50, '回合数').map(item => {
+  const hasSplit = Array.isArray(draft.rounds) && draft.rounds.some((row, index) => index > 0 && row?.joined === true)
+  const rounds = list(draft.rounds, 1, BATTLE_MAX_ROUND_ROWS, hasSplit ? '回合行数' : '回合数').map((item, rowIndex) => {
     const round = object(item, '回合')
+    if (round.joined !== undefined && typeof round.joined !== 'boolean') fail('回合续行标记')
     return {
       remark: text(round.remark, 2000, '回合备注'),
       actions: list(round.actions, 0, 50, '回合动作数').map(item => {
@@ -53,6 +55,8 @@ export function validateBattleDraft(value) {
         if (!BATTLE_ACTIONS.some(({ type }) => action.type === type)) fail('动作类型')
         return { slot: index(action.slot, BATTLE_STARTER_SLOTS - 1, '密探槽位'), type: action.type, target: index(action.target, 4, '目标槽位') }
       }),
+      ...(round.joined !== undefined ? { joined: rowIndex > 0 && round.joined } : {}),
+      ...(round.label !== undefined ? { label: text(round.label, BATTLE_ROUND_LABEL_MAX_LENGTH, '行标题（最多 20 字）') } : {}),
     }
   })
   const usedTargets = new Set(rounds.flatMap(round => round.actions.map(action => action.target)))

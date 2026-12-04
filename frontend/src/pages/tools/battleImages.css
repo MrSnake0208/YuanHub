@@ -86,7 +86,7 @@
 .battle-matrix { width: 100%; min-width: 800px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .battle-matrix th, .battle-matrix td { border-right: 1px solid var(--battle-border); border-bottom: 1px solid var(--battle-border); padding: 0; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: middle; }
 .battle-matrix tr > :last-child { border-right: 0; }
-.battle-matrix tbody tr:last-child > * { border-bottom: 0; }
+.battle-matrix tbody:last-child tr:last-child > * { border-bottom: 0; }
 .battle-matrix th:first-child { width: 100px; padding: 10px 8px; background: var(--cream); font-size: 13px; }
 .battle-matrix thead th { background: var(--cream); padding: 8px; }
 .battle-matrix tbody td { background: var(--surface); }
@@ -210,10 +210,13 @@
 /* 编辑区展开在当前回合行下方：外层单元格即容器，不再套一层卡片边框。横向滚动时贴左、宽度不超过可见区域。 */
 .battle-tool .battle-action-matrix tr.battle-editor-row > td { padding: 16px 18px 14px; text-align: left; white-space: normal; overflow-wrap: normal; vertical-align: top; background: var(--cream); }
 .battle-inline-editor { position: sticky; left: 18px; box-sizing: border-box; max-width: calc(var(--battle-view-width, 100%) - 36px); }
-.battle-inline-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.battle-inline-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 /* 上方留出被编辑的那一行，下方避开手机底部生成栏。 */
 .battle-inline-heading h3 { margin: 0; font-size: 16px; font-weight: 650; scroll-margin: var(--battle-sticky-scroll-margin, 88px) 0 140px; }
 .battle-inline-heading > button { border: 0; padding: 6px; font-size: 12px; }
+.battle-tool .battle-inline-heading > .battle-line-field { display: flex; flex-wrap: wrap; align-items: center; }
+.battle-tool .battle-inline-editor .battle-line-field > input { min-height: var(--control-h); border: 1px solid var(--battle-border); border-radius: 5px; background: var(--surface); padding: 6px 10px; text-align: left; font: 400 14px/1.5 var(--font-b); }
+.battle-tool .battle-inline-heading > .battle-line-field > input { width: 15rem; max-width: 100%; }
 .battle-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 0 10px; }
 .battle-section-heading h3 { margin: 0; font-size: 14px; }
 .battle-section-heading > span { color: var(--ink-60); font-size: 12px; }
@@ -328,7 +331,8 @@
 .battle-action-mark.is-plain { background: transparent; }
 .battle-action-mark:is(.is-plain, .is-box) { color: var(--ink); }
 .battle-cell-empty { color: var(--ink-60); opacity: .7; font-size: 16px; }
-.battle-tool .battle-remark-cell { justify-content: flex-start; text-align: left; font-size: 12px; line-height: 1.7; }
+.battle-tool .battle-remark-cell { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-align: left; font-size: 12px; line-height: 1.7; }
+.battle-line-label { color: var(--battle-accent); font-size: 12px; font-weight: 600; }
 .battle-round-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
 .battle-round-toolbar > span { margin-left: auto; font-size: 12px; color: var(--ink-60); }
 .battle-round-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -339,6 +343,9 @@
 .battle-action-matrix tbody tr.is-alt > td { background: color-mix(in srgb, var(--cream) 65%, var(--surface)); }
 .battle-action-matrix tbody tr.battle-row-current > :is(th, td) { background: var(--battle-selection); }
 .battle-action-matrix tbody tr.battle-row-current > td.is-target-cell { background: color-mix(in srgb, var(--yellow) 40%, var(--surface)); box-shadow: inset 0 0 0 2px var(--battle-accent); }
+.battle-tool .battle-action-matrix tbody .battle-round-number[rowspan] { vertical-align: top; background: var(--surface); }
+.battle-tool .battle-action-matrix tbody .is-alt > .battle-round-number[rowspan] { background: color-mix(in srgb, var(--cream) 65%, var(--surface)); }
+.battle-action-matrix tbody:last-child .battle-round-number[rowspan] { border-bottom: 0; }
 .battle-action-matrix td.is-target-cell .battle-cell-empty { color: var(--battle-accent); opacity: 1; }
 .battle-action-matrix thead th.is-active-column { box-shadow: inset 0 -3px var(--battle-accent); }
 .battle-action-matrix th.is-active-column .battle-record-identity strong { color: var(--battle-accent); font-weight: 700; }
@@ -639,7 +646,7 @@
   .battle-matrix th.is-empty-slot :is(.battle-slot-art, .battle-member-button small, .battle-record-identity img) { display: none; }
   .battle-matrix th.is-empty-slot strong { font-size: 13px; font-weight: 500; }
   .battle-slot-plus { flex-shrink: 0; color: var(--battle-accent); }
-  .battle-tool .battle-matrix tbody tr > td.is-empty-slot { background: color-mix(in srgb, var(--cream) 80%, var(--surface)); }
+  .battle-tool .battle-matrix tbody tr:not(.is-split) > td.is-empty-slot { background: color-mix(in srgb, var(--cream) 80%, var(--surface)); }
   .battle-tool .battle-matrix td.is-empty-slot input::placeholder { color: transparent; }
   .battle-matrix td.is-empty-slot :is(.battle-cell-placeholder, .battle-empty-value) { visibility: hidden; }
   .battle-tool .battle-record-identity { gap: 10px; }
@@ -657,6 +664,8 @@
   .battle-action-matrix tbody tr.battle-row-current > :is(th, td) { border-top: 2px solid var(--battle-accent); border-bottom: 0; }
   .battle-action-matrix tbody tr.battle-action-input-row > td { padding: 2px 0; border-bottom: 0; background: var(--battle-selection); }
   .battle-action-matrix tbody tr.battle-row-current > :first-child, .battle-action-matrix tbody tr.battle-action-input-row > :first-child { border-left: 2px solid var(--battle-accent); }
+  .battle-tool .battle-action-matrix tbody tr.battle-row-current > .battle-round-number[rowspan] { border-top: 0; border-left: 0; }
+  .battle-tool .battle-action-matrix tbody:not(:last-child) .battle-round-number[rowspan] { border-bottom: 1px solid var(--battle-border); }
   .battle-action-matrix tbody tr.battle-action-input-row > :last-child { border-right: 1px solid var(--battle-border); }
   .battle-action-matrix tbody tr.battle-action-input-row.is-last > td { padding-bottom: 6px; border-bottom: 2px solid var(--battle-accent); }
   .battle-action-matrix tbody tr.battle-row-current > td.battle-remark-editor { padding: 8px; border-right: 2px solid var(--battle-accent); border-bottom: 2px solid var(--battle-accent); vertical-align: top; }
