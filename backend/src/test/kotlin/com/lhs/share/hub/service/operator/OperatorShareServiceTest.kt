@@ -6,7 +6,10 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentEntryDto
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentResponse
 import com.lhs.share.hub.controller.operator.response.OperatorPanelResponse
+import com.lhs.share.hub.controller.operator.response.OperatorShareStarStone
 import com.lhs.share.hub.repository.OperatorAnnotationRepository
+import com.lhs.share.hub.repository.StarLoadoutCurrentRepository
+import com.lhs.share.hub.repository.StarStateCurrentRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.OperatorAnnotation
 import com.lhs.share.hub.repository.entity.OperatorCombatDisplayMode
@@ -15,6 +18,13 @@ import com.lhs.share.hub.repository.entity.OperatorDisc
 import com.lhs.share.hub.repository.entity.OperatorDiscLoadout
 import com.lhs.share.hub.repository.entity.OperatorOddityValue
 import com.lhs.share.hub.repository.entity.OperatorStarStone
+import com.lhs.share.hub.repository.entity.StarLoadoutCurrent
+import com.lhs.share.hub.repository.entity.StarLoadoutSlots
+import com.lhs.share.hub.repository.entity.StarOperatorLoadout
+import com.lhs.share.hub.repository.entity.StarStateBag
+import com.lhs.share.hub.repository.entity.StarStateCurrent
+import com.lhs.share.hub.repository.entity.StarStateEntry
+import com.lhs.share.hub.repository.entity.StarStateExperience
 import com.lhs.share.hub.repository.entity.SubAccount
 import io.mockk.every
 import io.mockk.mockk
@@ -39,6 +49,8 @@ class OperatorShareServiceTest {
     private val organizationService = mockk<OperatorOrganizationService>()
     private val authorization = mockk<com.lhs.share.hub.service.admin.AdminAuthorizationService>(relaxed = true)
     private val panels = mockk<OperatorPanelService>(relaxed = true)
+    private val starLoadouts = mockk<StarLoadoutCurrentRepository>(relaxed = true)
+    private val starStates = mockk<StarStateCurrentRepository>()
     private val service =
         OperatorShareService(
             accountRepository,
@@ -48,6 +60,8 @@ class OperatorShareServiceTest {
             organizationService,
             panels,
             authorization,
+            starLoadouts,
+            starStates,
         )
 
     @AfterEach
@@ -193,6 +207,68 @@ class OperatorShareServiceTest {
         verify { operatorService.current("u1", "acc1", "代号鸢") }
     }
 
+    @ParameterizedTest
+    @ValueSource(longs = [7, 8])
+    fun `operator only links expose equipped slots from the same account and generation`(inventoryGeneration: Long) {
+        every { accountRepository.findByShareToken("code") } returns account("code").copy(shareScopes = listOf("operator"))
+        every { catalogService.currentCatalogVersion() } returns "fixture"
+        val rows = mapOf("equipped" to entry(3), "cleared" to entry(3), "legacy" to entry(3), "unowned" to entry(0))
+        every { operatorService.current("u1", "acc1", any()) } returns listOf(
+            OperatorCurrentResponse("u1", "acc1", "fixture", null, rows, Instant.EPOCH),
+        )
+        every { starLoadouts.findByUserIdAndAccountId("u1", "acc1") } returns StarLoadoutCurrent(
+            userId = "u1",
+            accountId = "acc1",
+            generation = 7,
+            loadouts = listOf(
+                StarOperatorLoadout(
+                    "equipped",
+                    StarLoadoutSlots(main2 = "private-main", main3 = "missing", support1 = "wrong-kind", support2 = "private-support"),
+                ),
+                StarOperatorLoadout("cleared", StarLoadoutSlots()),
+                StarOperatorLoadout("unowned", StarLoadoutSlots(main1 = "private-unowned")),
+            ),
+        )
+        every { starStates.findByUserIdAndAccountId("u1", "acc1") } returns StarStateCurrent(
+            userId = "u1",
+            accountId = "acc1",
+            generation = inventoryGeneration,
+            revision = 1,
+            inventory = listOf(
+                StarStateEntry("private-main", "main", "Equipped main", "orange", 30),
+                StarStateEntry("private-support", "support", "Equipped support", "purple", 20),
+                StarStateEntry("wrong-kind", "main", "Wrong kind", "orange", 60),
+                StarStateEntry("private-unowned", "main", "Unowned operator stone", "orange", 50),
+                StarStateEntry("private-unequipped", "main", "Unequipped stone", "orange", 60),
+            ),
+            planTargets = emptyList(),
+            experience = StarStateExperience(),
+            bag = StarStateBag(),
+            updatedAt = Instant.EPOCH,
+        )
+
+        val view = service.view("code")
+        val expected = if (inventoryGeneration == 7L) {
+            listOf(OperatorShareStarStone("Equipped main", "main2", 30), OperatorShareStarStone("Equipped support", "assist2", 20))
+        } else {
+            emptyList()
+        }
+        assertEquals(expected, view.entries.getValue("equipped").starStones)
+        assertTrue(view.entries.getValue("cleared").starStones.isEmpty())
+        assertEquals(listOf(OperatorShareStarStone("攻击力", "main1", 60)), view.entries.getValue("legacy").starStones)
+        assertEquals(setOf("equipped", "cleared", "legacy"), view.entries.keys)
+        val mapper = jacksonObjectMapper().registerModule(JavaTimeModule()).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+        val json = mapper.valueToTree<com.fasterxml.jackson.databind.JsonNode>(view)
+        json.path("entries").path("equipped").path("star_stones").forEach { stone ->
+            assertEquals(setOf("name", "type", "level"), stone.fieldNames().asSequence().toSet())
+        }
+        assertTrue("Unequipped stone" !in json.toString())
+        assertTrue("Unowned operator stone" !in json.toString())
+        verify(exactly = 1) { starLoadouts.findByUserIdAndAccountId(any(), any()) }
+        verify(exactly = 1) { starStates.findByUserIdAndAccountId("u1", "acc1") }
+        verify(exactly = 1) { starStates.findByUserIdAndAccountId(any(), any()) }
+    }
+
     @Test
     fun `public view returns an empty response without current data`() {
         every { accountRepository.findByShareToken("code") } returns account("code")
@@ -259,6 +335,8 @@ class OperatorShareServiceTest {
         assertTrue(error.message!!.contains("not found"))
         verify(exactly = 0) { operatorService.current(any(), any(), any()) }
         verify(exactly = 0) { panels.saved(any(), any(), any()) }
+        verify(exactly = 0) { starLoadouts.findByUserIdAndAccountId(any(), any()) }
+        verify(exactly = 0) { starStates.findByUserIdAndAccountId(any(), any()) }
     }
 
     @Test
