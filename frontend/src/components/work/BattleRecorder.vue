@@ -42,236 +42,210 @@
       <button type="button" :class="mobile ? 'battle-note-done' : 'battle-primary'" @click="closeEnemySettings">完成</button>
     </div>
     </Teleport>
-    <div v-show="outsideMatrix && expanded" class="battle-external-round">
-      <div class="battle-external-controls" role="group" :aria-label="`${rowName(currentRow)}操作`">
-        <div id="battle-external-target"><span class="battle-composer-label">目标</span></div>
-        <div id="battle-external-actions"></div>
-      </div>
-      <div id="battle-external-detail"></div>
-      <div id="battle-external-remark"></div>
-    </div>
-    <div ref="scroller" class="battle-table-scroll" role="region" :aria-label="overflowing ? '回合操作表，左右滑动查看' : '回合操作表'" tabindex="0">
-      <table class="battle-matrix battle-action-matrix" :class="{ 'has-merged-slot': displayColumns.some(column => column.merged) }">
-        <caption class="sr-only">回合行动表，数字为{{ hasSplit ? '各行' : '全队' }}出手顺序，背景色与文字为目标</caption>
-        <colgroup v-if="!mobile" :style="{ '--battle-slot-count': displayColumns.length, '--battle-filled-count': filledColumnCount }">
-          <col class="battle-leading-column">
-          <col v-for="column in displayColumns" :key="column.slots[0]" class="battle-slot-column" :class="{ 'is-filled-slot': column.name }">
-          <col class="battle-remark-column">
-        </colgroup>
-        <thead ref="tableHead"><tr><th scope="col">回合</th>
-          <th v-for="column in displayColumns" :key="column.slots[0]" scope="col" :class="{ 'is-active-column': expanded && (mobile || editingAction) && activeSlot === column.slots[0], 'is-empty-slot': !column.name, 'is-merged-slot': column.merged }">
-            <span class="battle-slot-number">{{ column.position }}号位</span>
-            <div v-if="column.merged" class="battle-record-identity battle-pair-identity">
-              <span class="battle-pair-portraits">
-                <button v-for="(member, index) in column.operators" :key="column.slots[index]" type="button" :aria-label="`更换${column.slots[index] + 1}号位密探（当前：${member.name}）`" aria-haspopup="dialog" @click="emit('pick-member', column.slots[index], $event.currentTarget)">
-                  <img v-if="portraits[column.slots[index]]" :src="portraits[column.slots[index]]" alt="">
-                  <span v-else aria-hidden="true">{{ member.name.slice(-1) }}</span>
-                </button>
-              </span>
-              <strong>{{ column.name }}</strong>
-            </div>
-            <button v-else type="button" class="battle-record-identity" :aria-label="column.name ? `更换${column.position}号位密探（当前：${column.name}）` : `选择${column.position}号位密探`" aria-haspopup="dialog" @click="emit('pick-member', column.slots[0], $event.currentTarget)">
-              <img v-if="portraits[column.slots[0]]" :src="portraits[column.slots[0]]" alt="">
-              <Plus v-if="!mobile && !column.name" :size="18" class="battle-slot-plus" aria-hidden="true" />
-              <strong>{{ column.name || (isTablet ? '选择' : '选择密探') }}</strong>
-            </button>
-          </th>
-          <th scope="col">备注</th></tr>
-        </thead>
-        <tbody v-for="({ start, end }, groupIndex) in groups" :key="groupIndex">
-          <template v-for="(row, lineIndex) in rows.slice(start, end)" :key="lineIndex">
-            <!-- 续行上方的编辑工具也让出回合号栏。 -->
-            <tr v-if="!mobile && expanded && current === row.index" v-show="!outsideMatrix" class="battle-editor-row battle-editor-row-top"><td :colspan="displayColumns.length + (row.line > 1 ? 1 : 2)"><div id="battle-editor-top" class="battle-inline-editor"></div></td></tr>
-            <tr v-if="!mobile && expanded && current === row.index" v-show="!outsideMatrix" class="battle-record-tools-row">
-              <td v-if="row.line === 1"><span class="battle-composer-label">目标</span></td>
-              <td :colspan="displayColumns.length">
-                <span v-if="row.line > 1" class="sr-only">目标</span>
-                <Teleport defer to="#battle-external-target" :disabled="!outsideMatrix">
-                  <BattleTargetRing :names="targets.map((_, i) => targetName(i))" :present="presentTargets" :active="activeTarget ?? target" :plain-index="usage.main" :disabled="activeSlot === BOX" @select="pickTarget" />
-                </Teleport>
-              </td>
-              <td>
-                <Teleport defer to="#battle-external-actions" :disabled="!outsideMatrix">
-                  <div class="battle-sequence-actions">
-                    <button type="button" class="touch-target" data-round-tool="interaction" :aria-label="`${BATTLE_INTERACTION.label}（${BATTLE_INTERACTION.symbol}）`" :aria-pressed="editingAction ? isBattleInteraction(editingAction) : undefined" :disabled="!editingAction && round.actions.length >= 50" @click="recordInteraction"><b aria-hidden="true">{{ BATTLE_INTERACTION.symbol }}</b>{{ BATTLE_INTERACTION.label }}</button>
-                    <button type="button" data-round-tool="undo" :disabled="!round.actions.length" @click="undoLast"><Undo2 :size="14" aria-hidden="true" />撤回最后一步</button>
-                  </div>
-                </Teleport>
-              </td>
-            </tr>
-            <tr :data-battle-row="row.index" :class="{
-              'battle-row-current': expanded && current === row.index,
-              'battle-row-source': !mobile && copyOpen && row.round >= copy.from && row.round <= copy.to,
-              'is-alt': row.round % 2 === 0,
-              'is-split': row.lineCount > 1,
-            }">
-              <!-- 回合号跨本 tbody 的所有行，包括展开的编辑行和手机备注带。 -->
-              <th v-if="row.line === 1" class="battle-round-number" :scope="row.lineCount > 1 ? 'rowgroup' : 'row'" :rowspan="row.lineCount > 1 ? groupRowSpan(start, end) : undefined">
-                <button type="button" :aria-label="`编辑${rowName(row)}`" :aria-expanded="expanded && current === row.index" @click="selectCell(row.index, slot, $event)">{{ row.round }}</button>
-              </th>
-              <td v-for="(column, index) in displayColumns" :key="column.slots[0]" :class="{
-                'is-target-cell': expanded && current === row.index && (mobile || editingAction) && activeSlot === column.slots[0],
-                'is-empty-slot': !column.name && !isEmptyRowEntry(row, index),
-              }">
-                <div v-if="!mobile && expanded && current === row.index" class="battle-cell-identity" :title="column.name || `${column.position}号位 · 空`">
-                  <img v-for="position in column.slots.filter(position => portraits[position])" :key="position" :src="portraits[position]" alt="">
-                  <span>{{ column.name || `${column.position}号位 · 空` }}</span>
-                </div>
-                <button type="button" class="battle-cell-button battle-action-cell" :disabled="!column.name && !isEmptyRowEntry(row, index)"
-                  :aria-label="isEmptyRowEntry(row, index) ? `编辑${rowName(row)}` : `编辑${rowName(row)}${column.position}号位${column.merged ? column.name : ''}动作`"
-                  :aria-expanded="expanded && current === row.index" aria-controls="battle-action-detail" @click="selectCell(row.index, column.slots[0], $event)">
-                  <span v-if="!row.entries[index].length" :class="column.name || isEmptyRowEntry(row, index) ? 'battle-cell-empty' : 'battle-empty-value'">{{ column.name || isEmptyRowEntry(row, index) ? '+' : '—' }}</span>
-                  <span v-for="action in row.entries[index]" :key="action.order" class="battle-action-mark" :data-order="action.order" :class="{ 'is-box': action.box, 'is-plain': !action.box && targetPlain(action.target) }" :style="action.box || targetPlain(action.target) ? null : { background: TARGET_COLORS[action.target], '--mark-color': TARGET_COLORS[action.target] }"><b>{{ action.order }}{{ action.symbol }}</b><span v-if="!action.box && !targetPlain(action.target)" class="sr-only">打{{ targetName(action.target) }}</span></span>
-                </button>
-              </td>
-              <td v-if="!mobile && expanded && current === row.index" class="battle-remark-editor" :rowspan="matrixActions.length + 1">
-                <Teleport defer to="#battle-external-remark" :disabled="!outsideMatrix">
-                  <textarea :ref="setRemark" v-model="round.remark" data-round-tool="remark" :aria-label="`${rowName(row)}备注`" :rows="outsideMatrix ? 2 : matrixActions.length * 2 + 1" maxlength="2000" placeholder="控血、重开条件，或需要特别注意的操作"></textarea>
-                </Teleport>
-              </td>
-              <td v-else-if="!mobile"><button type="button" class="battle-cell-button battle-remark-cell" :aria-label="`编辑${rowName(row)}备注`" :aria-description="row.label || undefined" @click="selectCell(row.index, slot, $event, true)"><strong v-if="row.label" class="battle-line-label">{{ row.label }}</strong><span v-if="row.remark">{{ row.remark }}</span><span v-else-if="!row.label" class="battle-cell-empty">+</span></button></td>
-            </tr>
-            <template v-if="!mobile && expanded && current === row.index">
-              <tr v-for="(item, actionIndex) in matrixActions" :key="item.type" class="battle-action-input-row" :class="{ 'is-last': actionIndex === matrixActions.length - 1 }" :aria-label="`${editingAction ? `修改第${editing + 1}步` : '记录'}${item.label}`">
-                <td v-if="row.lineCount === 1"></td>
-                <td v-for="column in displayColumns" :key="column.slots[0]" :class="{ 'is-empty-slot': !column.name }"><button v-if="item.type !== 'sp' || columnHasSpecial(column)" v-bind="actionButtonAttrs(column, item)" type="button" class="battle-record-action" @click="recordCell(column, item.type)"><b aria-hidden="true">{{ item.symbol }}</b><span>{{ item.label }}</span></button></td>
-              </tr>
-            </template>
-            <tr v-if="(mobile || row.lineCount === 1) && (row.label || row.remark)" class="battle-remark-row" :class="{ 'battle-row-current': expanded && current === row.index, 'is-alt': row.round % 2 === 0 }">
-              <td :colspan="displayColumns.length + (row.lineCount > 1 ? 0 : mobile ? 1 : 2)">
-                <button type="button" class="battle-remark-band" :class="{ 'has-label': row.label }" :aria-label="`${rowName(row)}${row.label ? `：${row.label}${row.remark ? '；备注：' : ''}` : '备注：'}${row.remark}，点按编辑`" @click="selectCell(row.index, slot, $event, row.lineCount > 1)">
-                  <strong v-if="row.label" class="battle-line-label">{{ row.label }}</strong>{{ row.label && row.remark ? '｜' : '' }}{{ row.remark }}
-                </button>
-              </td>
-            </tr>
-            <!-- 同一份编辑区随可用宽度移入矩阵外或手机底栏。 -->
-            <EditorRow v-if="expanded && current === row.index" :merged="row.lineCount > 1">
-            <Teleport defer :to="mobile ? '#battle-mobile-panel-body' : '#battle-external-detail'" :disabled="!mobile && !outsideMatrix">
-            <section id="battle-action-detail" :ref="setSection" class="battle-inline-editor battle-inline-footer" :aria-label="`编辑${rowName(row)}`">
-              <Teleport defer to="#battle-editor-top" :disabled="mobile || outsideMatrix">
-              <header class="battle-inline-heading">
-                <h3 :ref="setHeading" tabindex="-1">{{ rowName(row, true) }}</h3>
-                <label v-if="!mobile && row.lineCount > 1" class="battle-line-field">行标题 <input v-model="round.label" data-round-tool="label" :maxlength="BATTLE_ROUND_LABEL_MAX_LENGTH" placeholder="选填，如 回溯前、情况A"></label>
-              </header>
-
-              <div v-show="!panelForm" class="battle-sequence">
-                <div class="battle-sequence-head">
-                  <span v-if="!mobile || !round.actions.length">出手顺序</span>
-                  <div v-if="mobile" class="battle-round-tools" role="group" aria-label="回合操作">
-                    <button type="button" data-round-tool="undo" aria-label="撤回最后一步" title="撤回最后一步" :disabled="!round.actions.length" @click="undoLast"><Undo2 :size="18" aria-hidden="true" /></button>
-                    <button type="button" data-round-tool="interaction" :aria-label="`${BATTLE_INTERACTION.label}（${BATTLE_INTERACTION.symbol}）`" :aria-pressed="editingAction ? isBattleInteraction(editingAction) : undefined" :disabled="!editingAction && round.actions.length >= 50" @click="recordInteraction">{{ BATTLE_INTERACTION.symbol }}</button>
-                    <button :ref="setNoteButton" type="button" :aria-label="row.lineCount > 1 ? '编辑行标题与备注' : round.remark ? '编辑备注（已有备注）' : '编辑备注'" :title="row.lineCount > 1 ? '编辑行标题与备注' : '编辑备注'" @click="openNote()"><NotebookPen :size="18" aria-hidden="true" /><i v-if="row.label || row.remark" aria-hidden="true"></i></button>
-                  </div>
-                </div>
-                <ol v-if="round.actions.length" class="battle-sequence-chips" :class="{ 'is-reordering': draggedStep !== null }" :aria-label="row.lineCount > 1 ? '本行出手顺序' : '本回合出手顺序'"
-                  @pointerdown="startStepDrag" @pointermove="moveStepDrag" @pointerup="endStepDrag" @pointercancel="cancelStepPointer" @lostpointercapture="cancelStepPointer" @pointerleave="leaveStepList"
-                  @touchmove="onStepTouchMove" @contextmenu="onStepContextMenu" @click.capture="suppressStepClick">
-                  <li v-for="(action, index) in round.actions" :key="index" :class="{
-                    'is-lifted': index === draggedStep,
-                    'is-insert-before': index === stepDestination && index < draggedStep,
-                    'is-insert-after': index === stepDestination && index > draggedStep,
-                  }">
-                    <button type="button" :class="{ 'is-targeted': !isBattleInteraction(action) && !targetPlain(action.target) }" :style="!isBattleInteraction(action) && !targetPlain(action.target) ? { background: TARGET_COLORS[action.target], '--mark-color': TARGET_COLORS[action.target] } : null" :aria-pressed="editing === index" :aria-label="`第${index + 1}步：${stepText(action)}，点按修改`" @click="toggleEdit(index)">
-                      <b>{{ index + 1 }}</b><template v-if="isBattleInteraction(action)"><span>{{ BATTLE_INTERACTION.label }}</span><strong>{{ BATTLE_INTERACTION.symbol }}</strong></template>
-                      <template v-else><span>{{ actorName(action.slot) }}</span><strong>{{ actionSymbol(action.type) }}</strong></template>
+    <div ref="workspace" class="battle-record-workspace">
+      <div class="battle-record-table">
+        <div ref="scroller" class="battle-table-scroll" role="region" :aria-label="overflowing ? '回合操作表，左右滑动查看' : '回合操作表'" tabindex="0">
+          <table class="battle-matrix battle-action-matrix" :class="{ 'has-merged-slot': displayColumns.some(column => column.merged) }">
+            <caption class="sr-only">回合行动表，数字为{{ hasSplit ? '各行' : '全队' }}出手顺序，背景色与文字为目标</caption>
+            <colgroup v-if="!mobile" :style="{ '--battle-slot-count': displayColumns.length, '--battle-filled-count': filledColumnCount }">
+              <col class="battle-leading-column">
+              <col v-for="column in displayColumns" :key="column.slots[0]" class="battle-slot-column" :class="{ 'is-filled-slot': column.name }">
+            </colgroup>
+            <thead ref="tableHead"><tr><th scope="col">回合</th>
+              <th v-for="column in displayColumns" :key="column.slots[0]" scope="col" :class="{ 'is-active-column': mobile ? expanded && activeSlot === column.slots[0] : editingColumn === column.slots[0], 'is-empty-slot': !column.name, 'is-merged-slot': column.merged }">
+                <span class="battle-slot-number">{{ column.position }}号位</span>
+                <div v-if="column.merged" class="battle-record-identity battle-pair-identity">
+                  <span class="battle-pair-portraits">
+                    <button v-for="(member, index) in column.operators" :key="column.slots[index]" type="button" :aria-label="`更换${column.slots[index] + 1}号位密探（当前：${member.name}）`" aria-haspopup="dialog" @click="emit('pick-member', column.slots[index], $event.currentTarget)">
+                      <img v-if="portraits[column.slots[index]]" :src="portraits[column.slots[index]]" alt="">
+                      <span v-else aria-hidden="true">{{ member.name.slice(-1) }}</span>
                     </button>
-                  </li>
-                </ol>
-                <span class="sr-only" role="status">{{ stepMoveNotice }}</span>
-                <div v-if="editingAction" class="battle-step-tools" role="group" :aria-label="`修改第${editing + 1}步：下方选择会直接改这一步`">
-                  <span>修改第 {{ editing + 1 }} 步</span>
-                  <button type="button" :disabled="editing === 0" :aria-label="`第${editing + 1}步提前`" :title="`第${editing + 1}步提前`" @click="moveEditing(-1)"><ArrowLeft :size="15" aria-hidden="true" /></button>
-                  <button type="button" :disabled="editing === round.actions.length - 1" :aria-label="`第${editing + 1}步延后`" :title="`第${editing + 1}步延后`" @click="moveEditing(1)"><ArrowRight :size="15" aria-hidden="true" /></button>
-                  <button type="button" class="battle-step-delete" :aria-label="`删除第${editing + 1}步`" :title="`删除第${editing + 1}步`" @click="removeAction(editing)"><Trash2 :size="15" aria-hidden="true" />删除</button>
-                  <button type="button" class="battle-step-done" @click="editing = null">完成</button>
-                </div>
-                <p v-if="removedHere" class="battle-hint battle-undo-note" role="status">已删除第 {{ removed.index + 1 }} 步。<button type="button" class="battle-link-button" @click="restoreRemoved">撤销删除</button></p>
-              </div>
-              </Teleport>
-
-              <div v-show="!panelForm" class="battle-composer">
-                <div v-if="mobile" class="battle-composer-row battle-composer-ring">
-                  <div class="battle-enemy-controls">
-                    <span class="battle-composer-label">目标</span>
-                    <button v-if="mobile" :ref="setEnemyButton" type="button" class="battle-enemy-settings" :aria-expanded="renaming" aria-controls="battle-target-fields" @click="openEnemySettings">敌方设置</button>
-                  </div>
-                  <BattleTargetRing :names="targets.map((_, i) => targetName(i))" :present="presentTargets" :active="activeTarget ?? target" :plain-index="usage.main" :disabled="activeSlot === BOX" @select="pickTarget" />
-                </div>
-                <div v-if="mobile" class="battle-composer-row battle-composer-grid" :style="{ '--battle-slot-count': displayColumns.length }" role="group" :aria-label="editingAction ? `修改第${editing + 1}步动作` : '记录动作'">
-                  <span class="battle-composer-label" aria-hidden="true"></span>
-                  <span v-for="column in displayColumns" :key="column.slots[0]" class="battle-grid-heading">
-                    <span v-if="column.merged" class="battle-pair-portraits" aria-hidden="true">
-                      <span v-for="(member, index) in column.operators" :key="column.slots[index]">
-                        <img v-if="portraits[column.slots[index]]" :src="portraits[column.slots[index]]" alt="">
-                        <span v-else>{{ member.name.slice(-1) }}</span>
-                      </span>
-                    </span>
-                    <img v-else-if="portraits[column.slots[0]]" :src="portraits[column.slots[0]]" alt="">
-                    <span>{{ column.name || `${column.position}号位` }}</span>
                   </span>
-                  <template v-for="item in matrixActions" :key="item.type">
-                    <span class="battle-composer-label">{{ item.label.slice(0, 2) }}</span>
-                    <template v-for="column in displayColumns" :key="column.slots[0]">
-                      <button v-if="item.type !== 'sp' || columnHasSpecial(column)" v-bind="actionButtonAttrs(column, item)" type="button" @click="recordCell(column, item.type)"><b aria-hidden="true">{{ item.symbol }}</b></button>
-                      <span v-else aria-hidden="true"></span>
-                    </template>
-                  </template>
+                  <strong>{{ column.name }}</strong>
                 </div>
-                <p v-if="!editingAction && !hasStarters" class="battle-hint">请先在配队表选择密探，再记录动作。</p>
-                <p v-else-if="!editingAction && round.actions.length >= 50" class="battle-hint">{{ row.lineCount > 1 ? '本行' : '本回合' }}已达 50 个动作上限。</p>
-              </div>
-
-              <div v-if="mobile" v-show="noteMode" class="battle-round-note" @focusin="keepNoteInputVisible">
-                <label v-if="row.lineCount > 1" class="battle-line-field">行标题<input v-model="round.label" data-round-tool="label" :maxlength="BATTLE_ROUND_LABEL_MAX_LENGTH" placeholder="选填，如 回溯前、情况A"></label>
-                <label>{{ rowName(row, true) }}备注<textarea v-model="round.remark" data-round-tool="remark" :aria-label="`${rowName(row)}备注`" rows="2" maxlength="2000" placeholder="控血、重开条件，或需要特别注意的操作"></textarea></label>
-              </div>
-              <button v-if="mobile && noteMode" type="button" class="battle-note-done" @click="finishNote">完成</button>
-              <div v-if="!mobile" class="battle-round-nav">
-                <button type="button" class="touch-target" :disabled="current === 0" data-nav="prev" @click="goRound(current - 1, 'prev')"><ChevronLeft :size="15" aria-hidden="true" />{{ prevLabel }}</button>
-                <button v-if="!atLast" type="button" class="touch-target" data-nav="next" @click="goRound(current + 1, 'next')">{{ nextLabel }}<ChevronRight :size="15" aria-hidden="true" /></button>
-                <button v-else type="button" class="touch-target" :disabled="atCapacity" :title="limitReason" @click="addRound">新增下一回合<Plus :size="15" aria-hidden="true" /></button>
-                <button type="button" class="battle-collapse" @click="close">收起<ChevronUp :size="15" aria-hidden="true" /></button>
-              </div>
-              <div v-if="!mobile" class="battle-sequence-tools">
-                <span v-if="atCapacity" role="status">{{ limitReason }}</span>
-                <span v-else-if="round.actions.length >= LIMIT_HINT">{{ round.actions.length }} / 50 个动作</span>
-                <button type="button" data-round-tool="copy" aria-haspopup="dialog" :aria-expanded="copyOpen" :aria-controls="copyOpen ? 'battle-copy-form' : undefined" :disabled="atCapacity" :title="limitReason" @click="copyOpen ? closeCopy() : openCopy($event)"><Copy :size="14" aria-hidden="true" />复制回合</button>
-                <button type="button" class="touch-target" :disabled="atCapacity" :title="limitReason" @click="addRoundLine"><Plus :size="14" aria-hidden="true" />本回合加一行</button>
-                <button type="button" :disabled="rounds.length === 1" @click="removeRound"><Trash2 :size="14" aria-hidden="true" />{{ deleteLabel }}</button>
-              </div>
-            </section>
-            </Teleport>
-            </EditorRow>
-          </template>
-        </tbody>
-      </table>
-    </div>
-    <p v-if="overflowing" class="battle-scroll-hint">左右滑动查看五位密探；点击单元格开始记录。</p>
-    <div class="battle-round-toolbar">
-      <button type="button" :disabled="atCapacity" :title="limitReason" @click="addRound"><Plus :size="16" aria-hidden="true" />新增回合</button>
-      <div v-if="!mobile" class="battle-round-symbols">
-        <span>符号</span> <span><b>数字</b> 出手顺序</span>
-        <span v-for="item in legendActions" :key="item.type"> · <b>{{ item.symbol }}</b> {{ item.label }}</span>
-        <span> · <b>{{ BATTLE_INTERACTION.symbol }}</b> {{ BATTLE_INTERACTION.label }}</span>
-      </div>
-      <span v-if="hasSplit || rounds.length >= LIMIT_HINT">{{ limitReason || capacityText(groups.length, rounds.length) }}</span>
-    </div>
-    <!-- 面板不锁页面滚动，仍可点表格其它回合直接切换。 -->
-    <div v-if="expanded" ref="panel" class="battle-mobile-panel">
-      <div id="battle-mobile-panel-body"></div>
-      <div v-show="!panelForm" class="battle-round-dock" role="group" aria-label="回合切换">
-        <button type="button" :aria-label="prevLabel" :title="prevLabel" :disabled="current === 0" @click="dockNav(-1)"><ChevronLeft :size="16" aria-hidden="true" /></button>
-        <button ref="roundMenuButton" type="button" class="battle-round-dock-title" aria-haspopup="menu" :aria-expanded="roundMenuOpen" :aria-label="`${rowName(currentRow)}操作，${dockDetail}`" @click="roundMenuOpen = !roundMenuOpen"><b aria-live="polite">第 {{ currentRow.round }} 回合</b><small>{{ dockDetail }}</small><component :is="roundMenuOpen ? ChevronDown : ChevronUp" :size="12" aria-hidden="true" /></button>
-        <button type="button" :class="{ 'battle-round-dock-add': atLast }" :aria-label="atLast ? '新回合' : nextLabel" :title="atLast ? limitReason || '新回合' : nextLabel" :disabled="atLast && atCapacity" @click="dockNav(1)"><component :is="atLast ? Plus : ChevronRight" :size="16" aria-hidden="true" /><span v-if="atLast">新回合</span></button>
-        <button type="button" class="battle-round-dock-close" aria-label="返回表格" @click="close"><ChevronDown :size="18" aria-hidden="true" /><span>返回<span class="battle-round-dock-close-detail">表格</span></span></button>
-        <button type="button" class="battle-primary battle-round-export" aria-label="生成操作图" :disabled="exportDisabled" @click="emit('export', $event.currentTarget)"><Download :size="16" aria-hidden="true" />生成图</button>
-        <div v-if="roundMenuOpen" ref="roundMenu" class="battle-round-menu" role="menu" :aria-label="`${rowName(currentRow)}操作`">
-          <button type="button" role="menuitem" aria-haspopup="dialog" :disabled="atCapacity" @click="openCopy">复制回合…</button>
-          <button type="button" role="menuitem" :disabled="atCapacity" @click="addRoundLine">本回合加一行</button>
-          <button type="button" role="menuitem" class="battle-round-delete" :disabled="rounds.length === 1" @click="removeRound">{{ deleteLabel }}</button>
-          <p v-if="atCapacity" class="battle-hint" role="status">{{ limitReason }}</p>
+                <button v-else type="button" class="battle-record-identity" :aria-label="column.name ? `更换${column.position}号位密探（当前：${column.name}）` : `选择${column.position}号位密探`" aria-haspopup="dialog" @click="emit('pick-member', column.slots[0], $event.currentTarget)">
+                  <img v-if="portraits[column.slots[0]]" :src="portraits[column.slots[0]]" alt="">
+                  <Plus v-if="!mobile && !column.name" :size="18" class="battle-slot-plus" aria-hidden="true" />
+                  <strong>{{ column.name || (isTablet ? '选择' : '选择密探') }}</strong>
+                </button>
+              </th>
+            </tr>
+            </thead>
+            <tbody v-for="({ start, end }, groupIndex) in groups" :key="groupIndex">
+              <template v-for="(row, lineIndex) in rows.slice(start, end)" :key="lineIndex">
+                <tr :data-battle-row="row.index" :class="{
+                  'battle-row-current': (!mobile || expanded) && current === row.index,
+                  'battle-row-source': !mobile && copyOpen && row.round >= copy.from && row.round <= copy.to,
+                  'is-alt': row.round % 2 === 0,
+                  'is-split': row.lineCount > 1,
+                }">
+                  <!-- 回合号跨本组的动作行和备注带。 -->
+                  <th v-if="row.line === 1" class="battle-round-number" :scope="row.lineCount > 1 || (!mobile && (row.label || row.remark)) ? 'rowgroup' : 'row'" :rowspan="row.lineCount > 1 || (!mobile && (row.label || row.remark)) ? groupRowSpan(start, end) : undefined">
+                    <button type="button" :aria-label="`编辑${rowName(row)}`" :aria-expanded="panelOpen && current === row.index" @click="selectCell(row.index, slot, $event)">{{ row.round }}</button>
+                  </th>
+                  <td v-for="(column, index) in displayColumns" :key="column.slots[0]" :class="{
+                    'is-target-cell': mobile && expanded && current === row.index && activeSlot === column.slots[0],
+                    'is-empty-slot': !column.name && !isEmptyRowEntry(row, index),
+                  }">
+                    <component :is="mobile || !row.entries[index].length ? 'button' : 'div'" class="battle-cell-button battle-action-cell"
+                      v-bind="mobile || !row.entries[index].length ? {
+                        type: 'button', disabled: !column.name && !isEmptyRowEntry(row, index),
+                        'aria-label': isEmptyRowEntry(row, index) ? `编辑${rowName(row)}` : `编辑${rowName(row)}${column.position}号位${column.merged ? column.name : ''}动作`,
+                        'aria-expanded': panelOpen && current === row.index, 'aria-controls': 'battle-action-detail',
+                      } : null" @click="selectCell(row.index, column.slots[0], $event)">
+                      <span v-if="!row.entries[index].length" :class="column.name || isEmptyRowEntry(row, index) ? 'battle-cell-empty' : 'battle-empty-value'">{{ column.name || isEmptyRowEntry(row, index) ? '+' : '—' }}</span>
+                      <template v-for="action in row.entries[index]" :key="action.order">
+                        <component :is="mobile ? 'span' : 'button'" class="battle-action-mark" :data-order="action.order"
+                          :class="{ 'is-box': action.box, 'is-plain': !action.box && targetPlain(action.target), 'is-picked': !mobile && current === row.index && editing === action.order - 1 }"
+                          :style="action.box || targetPlain(action.target) ? null : { background: TARGET_COLORS[action.target], '--mark-color': TARGET_COLORS[action.target] }"
+                          v-bind="mobile ? null : {
+                            type: 'button', 'aria-label': `${rowName(row)}第${action.order}步：${stepText(rounds[row.index].actions[action.order - 1])}，点按修改`,
+                            'aria-pressed': current === row.index && editing === action.order - 1,
+                            onClick: event => selectMark(row.index, column.slots[0], action.order - 1, event),
+                          }"><b>{{ action.order }}{{ action.symbol }}</b><span v-if="!action.box && !targetPlain(action.target)" class="sr-only">打{{ targetName(action.target) }}</span></component>
+                      </template>
+                    </component>
+                  </td>
+                </tr>
+                <tr v-if="row.label || row.remark" class="battle-remark-row" :class="{ 'battle-row-current': (!mobile || expanded) && current === row.index, 'is-alt': row.round % 2 === 0 }">
+                  <td :colspan="displayColumns.length + (mobile && row.lineCount === 1 ? 1 : 0)">
+                    <button type="button" class="battle-remark-band" :class="{ 'has-label': row.label }" :aria-label="`${rowName(row)}${row.label ? `：${row.label}${row.remark ? '；备注：' : ''}` : '备注：'}${row.remark}，点按编辑`" @click="selectCell(row.index, slot, $event, !mobile || row.lineCount > 1)">
+                      <strong v-if="row.label" class="battle-line-label">{{ row.label }}</strong>{{ mobile && row.label && row.remark ? '｜' : '' }}{{ row.remark }}
+                    </button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="overflowing" class="battle-scroll-hint">左右滑动查看五位密探；点击单元格开始记录。</p>
+        <div class="battle-round-toolbar">
+          <button type="button" :disabled="atCapacity" :title="limitReason" @click="addRound"><Plus :size="16" aria-hidden="true" />新增回合</button>
+          <div v-if="!mobile" class="battle-round-symbols">
+            <span>符号</span> <span><b>数字</b> 出手顺序</span>
+            <span v-for="item in legendActions" :key="item.type"> · <b>{{ item.symbol }}</b> {{ item.label }}</span>
+            <span> · <b>{{ BATTLE_INTERACTION.symbol }}</b> {{ BATTLE_INTERACTION.label }}</span>
+          </div>
+          <span v-if="hasSplit || rounds.length >= LIMIT_HINT">{{ limitReason || capacityText(groups.length, rounds.length) }}</span>
         </div>
       </div>
+      <!-- 面板不锁页面滚动，仍可点表格其它回合直接切换。 -->
+      <div v-if="panelOpen" ref="panel" class="battle-record-panel" :class="{ 'battle-mobile-panel': mobile }" :role="mobile ? undefined : 'region'" :aria-label="mobile ? undefined : '录入面板'">
+        <div :id="mobile ? 'battle-mobile-panel-body' : undefined" class="battle-record-panel-body">
+          <section id="battle-action-detail" :key="current" :ref="setSection" class="battle-inline-editor" :aria-label="`编辑${rowName(currentRow)}`">
+            <header class="battle-inline-heading">
+              <h3 :ref="setHeading" tabindex="-1">{{ rowName(currentRow, true) }}</h3>
+            </header>
+
+            <Teleport defer to="#battle-desktop-sequence" :disabled="mobile">
+            <div v-show="!panelForm" class="battle-sequence">
+              <div class="battle-sequence-head">
+                <span v-if="!mobile || round.actions.length !== 1" :class="{ 'has-drag-hint': round.actions.length >= 2 }">
+                  出手顺序<small v-if="!mobile || round.actions.length >= 2">{{ round.actions.length }} 步</small>
+                  <small v-if="round.actions.length >= 2">{{ mobile ? '长按拖动' : '可拖动排序' }}</small>
+                </span>
+                <div class="battle-round-tools" role="group" aria-label="回合操作">
+                  <button type="button" data-round-tool="undo" aria-label="撤回最后一步" title="撤回最后一步" :disabled="!round.actions.length" @click="undoLast"><Undo2 :size="mobile ? 18 : 15" aria-hidden="true" /><template v-if="!mobile">撤回</template></button>
+                  <button type="button" data-round-tool="interaction" :aria-label="`${BATTLE_INTERACTION.label}（${BATTLE_INTERACTION.symbol}）`" :aria-pressed="editingAction ? isBattleInteraction(editingAction) : undefined" :disabled="!editingAction && round.actions.length >= 50" @click="recordInteraction"><template v-if="mobile">{{ BATTLE_INTERACTION.symbol }}</template><template v-else><b aria-hidden="true">{{ BATTLE_INTERACTION.symbol }}</b>{{ BATTLE_INTERACTION.label }}</template></button>
+                  <button v-if="mobile" :ref="setNoteButton" type="button" :aria-label="currentRow.lineCount > 1 ? '编辑行标题与备注' : round.remark ? '编辑备注（已有备注）' : '编辑备注'" :title="currentRow.lineCount > 1 ? '编辑行标题与备注' : '编辑备注'" @click="openNote()"><NotebookPen :size="18" aria-hidden="true" /><i v-if="currentRow.label || currentRow.remark" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <ol v-if="round.actions.length" class="battle-sequence-chips" :class="{ 'is-reordering': draggedStep !== null }" :aria-label="currentRow.lineCount > 1 ? '本行出手顺序' : '本回合出手顺序'"
+                @pointerdown="startStepDrag" @pointermove="moveStepDrag" @pointerup="endStepDrag" @pointercancel="cancelStepPointer" @lostpointercapture="cancelStepPointer" @pointerleave="leaveStepList"
+                @touchmove="onStepTouchMove" @contextmenu="onStepContextMenu" @click.capture="suppressStepClick">
+                <li v-for="(action, index) in round.actions" :key="index" :class="{
+                  'is-lifted': index === draggedStep,
+                  'is-insert-before': index === stepDestination && index < draggedStep,
+                  'is-insert-after': index === stepDestination && index > draggedStep,
+                }">
+                  <button type="button" :class="{ 'is-targeted': !isBattleInteraction(action) && !targetPlain(action.target) }" :style="!isBattleInteraction(action) && !targetPlain(action.target) ? { background: TARGET_COLORS[action.target], '--mark-color': TARGET_COLORS[action.target] } : null" :aria-pressed="editing === index" :aria-label="`第${index + 1}步：${stepText(action)}，点按修改`" @click="toggleEdit(index)">
+                    <b>{{ index + 1 }}</b><template v-if="isBattleInteraction(action)"><span>{{ BATTLE_INTERACTION.label }}</span><strong>{{ BATTLE_INTERACTION.symbol }}</strong></template>
+                    <template v-else><span>{{ actorName(action.slot) }}</span><strong>{{ actionSymbol(action.type) }}</strong></template>
+                  </button>
+                </li>
+              </ol>
+              <p v-else-if="!mobile" class="battle-hint">先选目标，再点上面的动作键</p>
+              <span class="sr-only" role="status">{{ stepMoveNotice }}</span>
+              <div v-if="editingAction" class="battle-step-tools" role="group" :aria-label="`修改第${editing + 1}步：${mobile ? '下方选择' : '选择目标或动作'}会直接改这一步`">
+                <span>修改第 {{ editing + 1 }} 步</span>
+                <button type="button" :disabled="editing === 0" :aria-label="`第${editing + 1}步提前`" :title="`第${editing + 1}步提前`" @click="moveEditing(-1)"><ArrowLeft :size="15" aria-hidden="true" /></button>
+                <button type="button" :disabled="editing === round.actions.length - 1" :aria-label="`第${editing + 1}步延后`" :title="`第${editing + 1}步延后`" @click="moveEditing(1)"><ArrowRight :size="15" aria-hidden="true" /></button>
+                <button type="button" class="battle-step-delete" :aria-label="`删除第${editing + 1}步`" :title="`删除第${editing + 1}步`" @click="removeAction(editing)"><Trash2 :size="15" aria-hidden="true" />删除</button>
+                <button type="button" class="battle-step-done" @click="editing = null">完成</button>
+              </div>
+              <p v-if="removedHere" class="battle-hint battle-undo-note" role="status">已删除第 {{ removed.index + 1 }} 步。<button type="button" class="battle-link-button" @click="restoreRemoved">撤销删除</button></p>
+            </div>
+            </Teleport>
+
+            <div v-show="!panelForm" class="battle-composer">
+              <div class="battle-composer-row battle-composer-ring">
+                <div class="battle-enemy-controls">
+                  <span class="battle-composer-label">目标</span>
+                  <strong v-if="!mobile" :title="targetName(activeTarget ?? target)">{{ targetName(activeTarget ?? target) }}</strong>
+                  <label v-if="!mobile" class="battle-keep-target"><input v-model="keepTarget" type="checkbox">保持目标</label>
+                  <button v-if="!mobile" ref="collapseButton" type="button" class="battle-collapse" @click="close">收起<ChevronDown :size="15" aria-hidden="true" /></button>
+                  <button v-if="mobile" :ref="setEnemyButton" type="button" class="battle-enemy-settings" :aria-expanded="renaming" aria-controls="battle-target-fields" @click="openEnemySettings">敌方设置</button>
+                </div>
+                <BattleTargetRing :names="targets.map((_, i) => targetName(i))" :present="presentTargets" :active="activeTarget ?? target" :plain-index="usage.main" :disabled="activeSlot === BOX" @select="pickTarget" />
+              </div>
+              <div class="battle-composer-row battle-composer-grid" :style="{ '--battle-slot-count': displayColumns.length }" role="group" :aria-label="editingAction ? `修改第${editing + 1}步动作` : '记录动作'">
+                <span class="battle-composer-label" aria-hidden="true"></span>
+                <span v-for="column in displayColumns" :key="column.slots[0]" class="battle-grid-heading" :class="{ 'is-active': !mobile && editingColumn === column.slots[0] }">
+                  <span v-if="column.merged" class="battle-pair-portraits" aria-hidden="true">
+                    <span v-for="(member, index) in column.operators" :key="column.slots[index]">
+                      <img v-if="portraits[column.slots[index]]" :src="portraits[column.slots[index]]" alt="">
+                      <span v-else>{{ member.name.slice(-1) }}</span>
+                    </span>
+                  </span>
+                  <img v-else-if="portraits[column.slots[0]]" :src="portraits[column.slots[0]]" alt="">
+                  <span>{{ column.name || `${column.position}号位` }}</span>
+                </span>
+                <template v-for="item in matrixActions" :key="item.type">
+                  <span class="battle-composer-label">{{ item.label.slice(0, 2) }}</span>
+                  <template v-for="column in displayColumns" :key="column.slots[0]">
+                    <button v-if="item.type !== 'sp' || columnHasSpecial(column)" v-bind="actionButtonAttrs(column, item)" type="button" @click="recordCell(column, item.type)"><b aria-hidden="true">{{ item.symbol }}</b></button>
+                    <span v-else aria-hidden="true"></span>
+                  </template>
+                </template>
+              </div>
+              <p v-if="!editingAction && !hasStarters" class="battle-hint">请先在配队表选择密探，再记录动作。</p>
+              <p v-else-if="!editingAction && round.actions.length >= 50" class="battle-hint">{{ currentRow.lineCount > 1 ? '本行' : '本回合' }}已达 50 个动作上限。</p>
+            </div>
+
+            <div v-show="!mobile" id="battle-desktop-sequence"></div>
+            <div v-show="!mobile || noteMode" class="battle-round-note" @focusin="keepNoteInputVisible">
+              <label v-if="currentRow.lineCount > 1" class="battle-line-field">{{ mobile ? '行标题' : `第 ${currentRow.line} 行标题` }}<input v-model="round.label" data-round-tool="label" :maxlength="BATTLE_ROUND_LABEL_MAX_LENGTH" placeholder="选填，如 回溯前、情况A"></label>
+              <label>{{ mobile ? `${rowName(currentRow, true)}备注` : currentRow.lineCount > 1 ? '本行备注' : '备注' }}<textarea v-model="round.remark" data-round-tool="remark" :aria-label="`${rowName(currentRow)}备注`" :rows="mobile ? 2 : 3" maxlength="2000" placeholder="控血、重开条件，或需要特别注意的操作"></textarea></label>
+            </div>
+            <button v-if="mobile && noteMode" type="button" class="battle-note-done" @click="finishNote">完成</button>
+          </section>
+        </div>
+        <div v-if="!mobile" class="battle-round-manage" role="group" :aria-label="`${rowName(currentRow)}操作`">
+          <button type="button" aria-haspopup="dialog" :aria-expanded="copyOpen" :aria-controls="copyOpen ? 'battle-copy-form' : undefined" :disabled="atCapacity" :title="limitReason" @click="copyOpen ? closeCopy() : openCopy($event)"><Copy :size="14" aria-hidden="true" />复制回合…</button>
+          <button type="button" :disabled="atCapacity" :title="limitReason" @click="addRoundLine"><Plus :size="14" aria-hidden="true" />本回合加一行</button>
+          <button type="button" class="battle-round-delete" :disabled="rounds.length === 1" @click="removeRound"><Trash2 :size="14" aria-hidden="true" />{{ deleteLabel }}</button>
+          <p v-if="atCapacity" class="battle-hint" role="status">{{ limitReason }}</p>
+        </div>
+        <div v-show="!panelForm" class="battle-round-dock" role="group" aria-label="回合切换">
+          <button type="button" :aria-label="prevLabel" :title="prevLabel" :disabled="current === 0" @click="dockNav(-1)"><ChevronLeft :size="mobile ? 16 : 15" aria-hidden="true" /><span v-if="!mobile">{{ prevLabel }}</span></button>
+          <button v-if="mobile" ref="roundMenuButton" type="button" class="battle-round-dock-title" aria-haspopup="menu" :aria-expanded="roundMenuOpen" :aria-label="`更多：${rowName(currentRow)}操作，${dockDetail}`" @click="roundMenuOpen = !roundMenuOpen">
+            <b aria-live="polite">第 {{ currentRow.round }} 回合</b><small>{{ dockDetail }}</small><span class="battle-round-more">更多</span>
+          </button>
+          <div v-else class="battle-round-dock-title" aria-live="polite">
+            <b>{{ rowName(currentRow, true) }}</b><small>{{ round.actions.length }} 步</small>
+          </div>
+          <button type="button" :class="{ 'battle-round-dock-add': atLast }" :aria-label="atLast ? '新回合' : nextLabel" :title="atLast ? limitReason || '新回合' : nextLabel" :disabled="atLast && atCapacity" @click="dockNav(1)"><span v-if="!mobile">{{ atLast ? '新回合' : nextLabel }}</span><component :is="atLast ? Plus : ChevronRight" :size="mobile ? 16 : 15" aria-hidden="true" /><span v-if="mobile && atLast">新回合</span></button>
+          <button v-if="mobile" type="button" class="battle-round-dock-close" aria-label="返回表格" @click="close"><ChevronDown :size="18" aria-hidden="true" /><span>返回<span class="battle-round-dock-close-detail">表格</span></span></button>
+          <button v-if="mobile" type="button" class="battle-primary battle-round-export" aria-label="生成操作图" :disabled="exportDisabled" @click="emit('export', $event.currentTarget)"><Download :size="16" aria-hidden="true" />生成图</button>
+          <div v-if="mobile && roundMenuOpen" ref="roundMenu" class="battle-round-menu" role="menu" :aria-label="`${rowName(currentRow)}操作`">
+            <button type="button" role="menuitem" aria-haspopup="dialog" :disabled="atCapacity" @click="openCopy">复制回合…</button>
+            <button type="button" role="menuitem" :disabled="atCapacity" @click="addRoundLine">本回合加一行</button>
+            <button type="button" role="menuitem" class="battle-round-delete" :disabled="rounds.length === 1" @click="removeRound">{{ deleteLabel }}</button>
+            <p v-if="atCapacity" class="battle-hint" role="status">{{ limitReason }}</p>
+          </div>
+        </div>
+      </div>
+      <button v-else-if="!mobile" ref="resumeButton" type="button" class="battle-record-resume" @click="resumeRecording">{{ rowName(currentRow, true) }} · 继续录入<ChevronUp :size="15" aria-hidden="true" /></button>
     </div>
     <Teleport v-if="copyOpen" :to="mobile ? '#battle-mobile-panel-body' : recorder">
       <form id="battle-copy-form" ref="copyForm" class="battle-copy-form" :class="{ 'battle-copy-popover': !mobile }" role="dialog" aria-labelledby="battle-copy-title" :style="mobile ? null : copyPosition" @submit.prevent="copyRounds">
@@ -322,7 +296,7 @@
 </template>
 
 <script setup>
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, NotebookPen, Pencil, Plus, Trash2, Undo2 } from '@lucide/vue'
 import BattleTargetRing from './BattleTargetRing.vue'
 import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_MAIN_TARGET, BATTLE_MAX_ROUND_ROWS, BATTLE_ROUND_LABEL_MAX_LENGTH, BATTLE_STARTER_SLOTS, TARGET_COLORS, battleColumnEntries, battleDisplayColumns, battleOperatorHasSpecial, battleOperatorId, battleRoundGroups, battleRoundRows, battleTargetUsage, isBattleInteraction } from '../../utils/battleImages.js'
@@ -347,9 +321,19 @@ const leftSlot = slot => columnForSlot(slot)?.slots[0] ?? slot
 const emit = defineEmits(['recording', 'pick-member', 'export'])
 // BOX 仅表示修改箱步骤时的 activeSlot，不是可选的出手位。
 const BOX = 5
-const current = ref(0), slot = ref(0), target = ref(2), expanded = ref(false), renaming = ref(false)
+const current = ref(0), slot = ref(0), target = ref(BATTLE_MAIN_TARGET), expanded = ref(false), renaming = ref(false)
 const { isPhone: mobile, isTablet } = useViewportTier()
-const recorder = ref(null), panel = ref(null), noteMode = ref(false)
+const recorder = ref(null), workspace = ref(null), panel = ref(null), noteMode = ref(false)
+const sidePanel = ref(false), desktopCollapsed = ref(false), keepTarget = ref(true)
+const KEEP_TARGET_KEY = 'yuanhub:battle-keep-target'
+try { keepTarget.value = localStorage.getItem(KEEP_TARGET_KEY) !== 'false' }
+catch { /* 沿用默认目标行为。 */ }
+watch(keepTarget, value => {
+  try { localStorage.setItem(KEEP_TARGET_KEY, String(value)) }
+  catch { /* 保留本次选择。 */ }
+})
+const panelOpen = computed(() => mobile.value ? expanded.value : sidePanel.value || !desktopCollapsed.value)
+const collapseButton = ref(null), resumeButton = ref(null)
 const copyOpen = ref(false), copyForm = ref(null), copyHeading = ref(null), copyConfirm = ref(null), copyPosition = ref(null)
 const copy = ref({ from: 1, to: 1, times: 1, atEnd: false, remarks: false })
 const copiedBatch = ref(null)
@@ -357,8 +341,6 @@ let copyTrigger, copyUndoTimer
 const panelForm = computed(() => mobile.value && (noteMode.value || renaming.value || copyOpen.value))
 const enemyHeading = ref(null), desktopEnemy = ref(null), desktopEnemyButton = ref(null)
 const roundMenuOpen = ref(false), roundMenu = ref(null), roundMenuButton = ref(null)
-const EditorRow = ({ merged }, { slots }) => mobile.value ? slots.default() : h('tr', { class: 'battle-editor-row', hidden: outsideMatrix.value }, [h('td', { colspan: displayColumns.value.length + (merged ? 1 : 2) }, slots.default())])
-EditorRow.props = ['merged']
 const TARGET_POSITIONS = ['左二', '左一', '主位', '右一', '右二']
 const portraits = computed(() => starters.value.map(member => {
   const id = member.id || battleOperatorId(member.name)
@@ -384,8 +366,7 @@ function setTargetPresent(index, present) {
 }
 // 单行回合和动作接近上限才显示计数；拆行后一直显示回合与行的区别。
 const LIMIT_HINT = 40
-// 编辑区在 v-for 行内渲染，用函数 ref 取唯一的标题与区块元素。
-let headingEl = null, sectionEl = null, noteButton = null, enemyButton = null, remarkEl = null
+let headingEl = null, sectionEl = null, noteButton = null, enemyButton = null
 let noteViewportCleanup = null
 function clearNoteViewportListener() {
   noteViewportCleanup?.()
@@ -393,15 +374,12 @@ function clearNoteViewportListener() {
 }
 const setHeading = el => { headingEl = el }, setSection = el => { sectionEl = el }, setNoteButton = el => { noteButton = el }
 const setEnemyButton = el => { enemyButton = el }
-const setRemark = el => { remarkEl = el }
 // editing：正在修改的步骤序号；null 表示密探/目标/动作按钮用于追加新动作。
 const editing = ref(null), removed = ref(null)
 const draggedStep = ref(null), stepDestination = ref(null), stepMoveNotice = ref('')
 let stepPointer, stepHoldTimer, stepScrollFrame, suppressPointerClick = false
 const scroller = ref(null), overflowing = useHorizontalOverflow(scroller)
-const tableHead = ref(null)
-defineExpose({ tableHead, overflowing, displayColumns, filledColumnCount, portraits })
-const outsideMatrix = computed(() => !mobile.value && overflowing.value)
+const tableHead = ref(null), tableWidth = ref(0)
 const groups = computed(() => battleRoundGroups(props.rounds))
 const rows = computed(() => battleRoundRows(props.rounds, starters.value).map((row, index) => ({
   ...row, index,
@@ -412,11 +390,7 @@ const rowName = (row, spaced = false) => {
   const name = spaced ? `第 ${row.round} 回合` : `第${row.round}回合`
   return row.lineCount === 1 ? name : `${name} · 第${spaced ? ` ${row.line} ` : row.line}行`
 }
-// 不用 rowspan=0（部分浏览器按 1 处理）：逐行累加动作行、桌面编辑区的 3 行加录入行、手机备注带。
-const groupRowSpan = (start, end) => rows.value.slice(start, end).reduce((sum, row) => {
-  const editing = !mobile.value && expanded.value && current.value === row.index
-  return sum + 1 + (editing ? 3 + matrixActions.value.length : 0) + (mobile.value && (row.label || row.remark) ? 1 : 0)
-}, 0)
+const groupRowSpan = (start, end) => rows.value.slice(start, end).reduce((sum, row) => sum + (row.label || row.remark ? 2 : 1), 0)
 // 尚未选人时，手机续行仍要能从表格打开编辑。
 const isEmptyRowEntry = (row, column) => mobile.value && row.line > 1 && !hasStarters.value && column === 0
 // 与出图一致：主位动作无色，其余目标按位置上色。
@@ -429,6 +403,8 @@ const targetBadgeStyle = index => targetPlain(index) ? null : { '--mark-color': 
 const round = computed(() => props.rounds[current.value])
 const editingAction = computed(() => editing.value === null ? null : round.value?.actions[editing.value] || null)
 const activeSlot = computed(() => isBattleInteraction(editingAction.value) ? BOX : leftSlot(editingAction.value?.slot ?? slot.value))
+const editingColumn = computed(() => panelOpen.value && editingAction.value && activeSlot.value !== BOX ? activeSlot.value : null)
+defineExpose({ tableHead, tableWidth, overflowing, displayColumns, filledColumnCount, portraits, editingColumn })
 const columnHasSpecial = column => column.operators.some(battleOperatorHasSpecial) || (editingAction.value?.type === 'sp' && activeSlot.value === column.slots[0])
 const matrixActions = computed(() => ['ultimate', 'attack', 'defense', 'sp'].filter(type => type !== 'sp' || displayColumns.value.some(columnHasSpecial)).map(type => BATTLE_ACTIONS.find(item => item.type === type)))
 const legendActions = computed(() => BATTLE_ACTIONS.filter(item => item.type !== 'sp' || starters.value.some(battleOperatorHasSpecial) || props.rounds.some(round => round.actions.some(action => action.type === 'sp'))))
@@ -472,7 +448,7 @@ const canUndoCopy = computed(() => copyUndoIndex.value >= 0)
 const copyNotice = computed(() => canUndoCopy.value ? `已新增${roundRange(rows.value[copyUndoIndex.value].round - 1, copiedBatch.value.count)}` : '')
 watch(canUndoCopy, valid => { if (!valid) copiedBatch.value = null })
 watch(round, () => { editing.value = null; noteMode.value = false; roundMenuOpen.value = false; copyOpen.value = false })
-watch([current, () => round.value?.actions, () => round.value?.actions.length, expanded, mobile, outsideMatrix, panelForm, () => props.active], () => {
+watch([current, () => round.value?.actions, () => round.value?.actions.length, panelOpen, mobile, sidePanel, panelForm, () => props.active], () => {
   stopStepDrag()
   stepMoveNotice.value = ''
 })
@@ -486,9 +462,18 @@ watch(expanded, value => {
 })
 watch(() => props.active, active => {
   if (active) return
-  if (!mobile.value) renaming.value = false
+  if (!mobile.value) {
+    renaming.value = false
+    roundMenuOpen.value = false
+  }
   copyOpen.value = false
 })
+watch([sidePanel, () => props.active], ([side, active], _, onCleanup) => {
+  if (!side || !active) return
+  syncPanelTop()
+  window.addEventListener('scroll', syncPanelTop, { passive: true })
+  onCleanup(() => window.removeEventListener('scroll', syncPanelTop))
+}, { flush: 'post' })
 watch([copyOpen, mobile], ([open, phone], _, onCleanup) => {
   if (!open || phone) return
   window.addEventListener('scroll', placeCopy, true)
@@ -500,30 +485,36 @@ watch([copyOpen, mobile], ([open, phone], _, onCleanup) => {
 })
 watch([copySpan, copyError, atLastRound], placeCopy, { flush: 'post' })
 watch(() => round.value?.actions.length, () => { if (editing.value !== null && !editingAction.value) editing.value = null })
-watch([mobile, outsideMatrix], async ([phone], [wasPhone]) => {
+watch(mobile, async phone => {
   const focused = document.activeElement
   const tool = focused?.dataset?.roundTool
-  if (phone !== wasPhone) {
-    copyOpen.value = false
-    noteMode.value = phone && (tool === 'remark' || tool === 'label')
-    renaming.value = false
-    roundMenuOpen.value = false
-    if (phone && expanded.value) recordingScrollY = window.scrollY
-  }
-  if (!expanded.value || !recorder.value?.contains(focused)) return
+  copyOpen.value = false
+  noteMode.value = phone && (tool === 'remark' || tool === 'label')
+  renaming.value = false
+  roundMenuOpen.value = false
+  if (phone && expanded.value) recordingScrollY = window.scrollY
+  if (!panelOpen.value || !recorder.value?.contains(focused)) return
   await nextTick()
-  if (document.activeElement !== document.body || !expanded.value) return
+  if (document.activeElement !== document.body || !panelOpen.value) return
   const replacement = tool && recorder.value?.querySelector(`[data-round-tool="${tool}"]:not(:disabled)`)
   const target = focused.getClientRects().length ? focused : replacement || headingEl
   target?.focus({ preventScroll: true })
 })
-watch([() => round.value?.actions.length, editing, current, mobile, expanded], async () => {
-  if (!mobile.value || !expanded.value) return
+watch([() => round.value?.actions.length, editing, current, mobile, panelOpen], async ([actionCount, selectedStep], [previousCount]) => {
+  if (!panelOpen.value || !props.active) return
   await nextTick()
-  keepCurrentRowVisible()
-  const chips = sectionEl?.querySelector('.battle-sequence-chips')
-  const chip = editing.value === null ? chips?.lastElementChild : chips?.children[editing.value]
-  if (chip) chips.scrollTo?.({ left: chip.offsetLeft, behavior: 'auto' })
+  const chips = panel.value?.querySelector('.battle-sequence-chips')
+  if (mobile.value) {
+    keepCurrentRowVisible()
+    const chip = editing.value === null ? chips?.lastElementChild : chips?.children[editing.value]
+    if (chip) chips.scrollTo?.({ left: chip.offsetLeft, behavior: 'auto' })
+  } else if (chips && (selectedStep !== null || actionCount > previousCount)) {
+    const chip = selectedStep === null ? chips.lastElementChild : chips.children[selectedStep]
+    if (!chip) return
+    const bounds = chips.getBoundingClientRect(), item = chip.getBoundingClientRect()
+    if (item.top < bounds.top) chips.scrollTop += item.top - bounds.top - 2
+    else if (item.bottom > bounds.bottom - 2) chips.scrollTop += item.bottom - bounds.bottom + 2
+  }
 })
 watch(panel, el => {
   panelObserver?.disconnect()
@@ -559,29 +550,42 @@ function onRecorderKeydown(event) {
     if (!event.repeat) closeEnemySettings()
     return
   }
-  if (!expanded.value || !recorder.value || recorder.value.style.display === 'none') return
+  if (!panelOpen.value || !props.active || !recorder.value || recorder.value.style.display === 'none') return
   if (roundMenuOpen.value) {
     event.preventDefault()
     roundMenuOpen.value = false
     roundMenuButton.value?.focus({ preventScroll: true })
     return
   }
-  if (event.repeat) return
+  if (event.repeat || (!mobile.value && sidePanel.value)) return
   event.preventDefault()
   close()
 }
 onMounted(() => {
   document.addEventListener('pointerdown', onMenuPointerdown)
   document.addEventListener('keydown', onRecorderKeydown)
-  // 桌面编辑区随可见宽度贴左，不跟表格一起滑出视口。
-  const el = scroller.value
-  if (!el || typeof ResizeObserver !== 'function') return
-  viewObserver = new ResizeObserver(() => el.style.setProperty('--battle-view-width', `${el.clientWidth}px`))
-  viewObserver.observe(el)
+  function syncLayout() {
+    const width = scroller.value.getBoundingClientRect().width
+    if (!width) return
+    tableWidth.value = width
+    sidePanel.value = getComputedStyle(workspace.value).getPropertyValue('--battle-panel-side').trim() === '1'
+    if (sidePanel.value) syncPanelTop()
+    placeCopy()
+  }
+  syncLayout()
+  if (typeof ResizeObserver !== 'function') return
+  viewObserver = new ResizeObserver(syncLayout)
+  viewObserver.observe(recorder.value)
+  viewObserver.observe(scroller.value)
 })
 // 草稿替换会按 revision 重建本组件，卸载时撤销录入状态，避免页面生成栏一直隐藏。
 onBeforeUnmount(() => { alive = false; stopStepDrag(); clearTimeout(copyUndoTimer); clearNoteViewportListener(); document.removeEventListener('pointerdown', onMenuPointerdown); document.removeEventListener('keydown', onRecorderKeydown); viewObserver?.disconnect(); panelObserver?.disconnect(); panelOwner?.style.removeProperty('--battle-panel-height'); if (expanded.value) emit('recording', false) })
 
+function syncPanelTop() {
+  // 首屏从表格顶开始限高；滚到吸顶位置后，面板可用更多视口高度。
+  const workspaceTop = Math.max(0, Math.ceil(workspace.value.getBoundingClientRect().top))
+  workspace.value.style.setProperty('--battle-workspace-top', `${workspaceTop}px`)
+}
 const targetName = index => props.targets[index] || `目标${index + 1}`
 const actorName = index => columnForSlot(index)?.name || `${index + 1}号位`
 const actionSymbol = type => BATTLE_ACTIONS.find(item => item.type === type)?.symbol || '?'
@@ -601,24 +605,31 @@ async function selectCell(row, position, event, focusRemark = false) {
   copyOpen.value = false
   if (mobile.value && !expanded.value) recordingScrollY = window.scrollY
   opener = event?.currentTarget || opener
-  current.value = row; slot.value = leftSlot(position); editing.value = null; noteMode.value = false; expanded.value = true
+  current.value = row; slot.value = leftSlot(position); editing.value = null; noteMode.value = false
+  if (mobile.value) expanded.value = true
+  else {
+    desktopCollapsed.value = false
+    roundMenuOpen.value = false
+  }
   await nextTick()
   if (mobile.value && focusRemark) {
     openNote()
   } else if (focusRemark) {
-    remarkEl?.focus({ preventScroll: true })
-    remarkEl?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
-  } else if (outsideMatrix.value && event) {
-    headingEl?.focus({ preventScroll: true })
-    scroller.value?.querySelector('tr.battle-row-current')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
+    revealHeading(null)
+    sectionEl?.querySelector('[data-round-tool="remark"]')?.focus()
   } else revealHeading()
+}
+async function selectMark(row, position, index, event) {
+  event.stopPropagation()
+  const alreadySelected = current.value === row && editing.value === index
+  await selectCell(row, position, event)
+  if (!alreadySelected) toggleEdit(index)
 }
 function revealHeading(focusEl = headingEl) {
   focusEl?.focus({ preventScroll: true })
-  // 手机把当前回合行滚到吸顶表头下方，底部面板保持可见。
-  const row = mobile.value && scroller.value?.querySelector('tr.battle-row-current')
-  if (row) row.scrollIntoView?.({ block: 'start', behavior: 'auto' })
-  else if (!mobile.value) headingEl?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' })
+  // 手机保持原来的顶对齐；桌面只在当前行离开可见区域时滚动。
+  const row = scroller.value?.querySelector('tr.battle-row-current')
+  row?.scrollIntoView?.({ block: mobile.value ? 'start' : 'nearest', inline: 'nearest', behavior: 'auto' })
 }
 function keepCurrentRowVisible() {
   if (!mobile.value || !expanded.value || !panel.value) return
@@ -645,15 +656,29 @@ async function closeEnemySettings() {
   trigger?.focus({ preventScroll: true })
 }
 async function close() {
-  expanded.value = false; editing.value = null; noteMode.value = false; renaming.value = false
+  if (mobile.value) expanded.value = false
+  else {
+    desktopCollapsed.value = true
+    roundMenuOpen.value = false
+    copyOpen.value = false
+  }
+  editing.value = null; noteMode.value = false; renaming.value = false
   await nextTick()
-  if (mobile.value) window.scrollTo(0, recordingScrollY)
-  // 备注按钮会被替换，跨档时原入口也可能隐藏。
-  const remark = !mobile.value && opener?.classList.contains('battle-remark-cell')
+  if (!mobile.value) {
+    resumeButton.value?.focus({ preventScroll: true })
+    return
+  }
+  window.scrollTo(0, recordingScrollY)
   const row = scroller.value?.querySelector(`tr[data-battle-row="${current.value}"]`)
-  const fallback = (remark && row?.querySelector('.battle-remark-cell')) || row?.querySelector('button:not(:disabled)')
+  const fallback = row?.querySelector('button:not(:disabled)')
   const focusEl = opener?.getClientRects().length ? opener : fallback
   focusEl?.focus({ preventScroll: true })
+}
+async function resumeRecording() {
+  desktopCollapsed.value = false
+  await nextTick()
+  collapseButton.value?.focus({ preventScroll: true })
+  revealHeading(null)
 }
 async function openNote() {
   noteMode.value = true
@@ -677,13 +702,6 @@ function keepNoteInputVisible(event) {
 async function finishNote() {
   noteMode.value = false
   await nextTick(); (noteButton || headingEl || panel.value?.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true })
-}
-// 翻行时编辑区随行移动，焦点回到新位置的同一按钮。
-async function goRound(index, nav) {
-  if (index < 0 || index >= props.rounds.length) return
-  current.value = index
-  await nextTick()
-  revealHeading(sectionEl?.querySelector(`[data-nav="${nav}"]:not(:disabled)`) || headingEl)
 }
 // 回合栏不随编辑区重建，翻行后焦点留在栏内同一按钮。
 async function dockNav(offset) {
@@ -711,6 +729,7 @@ function recordCell(column, type) {
   if (round.value.actions.length >= 50) return
   slot.value = index
   round.value.actions.push({ slot: index, type, target: target.value })
+  if (!mobile.value && !keepTarget.value) target.value = BATTLE_MAIN_TARGET
   flashAddedAction()
 }
 function pickTarget(index) {
@@ -722,10 +741,12 @@ function recordInteraction() {
   if (editingAction.value) round.value.actions.splice(editing.value, 1, { type: BATTLE_INTERACTION.type })
   else if (round.value.actions.length < 50) {
     round.value.actions.push({ type: BATTLE_INTERACTION.type })
+    if (!mobile.value && !keepTarget.value) target.value = BATTLE_MAIN_TARGET
     flashAddedAction()
   }
 }
 async function flashAddedAction() {
+  if (!mobile.value) return
   const addedRound = round.value, order = addedRound.actions.length, action = addedRound.actions[order - 1]
   await nextTick()
   if (!alive || round.value !== addedRound || addedRound.actions[order - 1] !== action || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return
@@ -766,7 +787,7 @@ function moveStepDrag(event) {
 function updateStepDestination() {
   const { list, chip, x, y } = stepPointer
   const { left, right, top, bottom } = list.getBoundingClientRect()
-  // 步骤条只有一排高，横拖时手会上下飘；离开较远才算取消。
+  // 步骤条留出拖动容错；手机仍只按横轴排序，桌面多行先按行再按列。
   const slack = 48
   if (x < left - slack || x > right + slack || y < top - slack || y > bottom + slack) {
     stopStepDrag()
@@ -776,22 +797,27 @@ function updateStepDestination() {
   for (const item of list.children) {
     if (item === chip) continue
     const bounds = item.getBoundingClientRect()
-    if (x < bounds.left + bounds.width / 2) break
+    if (mobile.value ? x < bounds.left + bounds.width / 2
+      : y < bounds.top || (y <= bounds.bottom && x < bounds.left + bounds.width / 2)) break
     to++
   }
   stepDestination.value = to
-  const edge = Math.min(32, (right - left) / 4)
-  const speed = x < left + edge ? -8 : x > right - edge ? 8 : 0
-  const canScroll = speed < 0 ? list.scrollLeft > 0 : speed > 0 && list.scrollLeft < list.scrollWidth - list.clientWidth
+  const phone = mobile.value
+  const scrollAxis = phone ? 'scrollLeft' : 'scrollTop'
+  const extent = phone ? list.scrollWidth - list.clientWidth : list.scrollHeight - list.clientHeight
+  const start = phone ? left : top, end = phone ? right : bottom, pointer = phone ? x : y
+  const edge = Math.min(32, (end - start) / 4)
+  const speed = pointer < start + edge ? -8 : pointer > end - edge ? 8 : 0
+  const canScroll = speed < 0 ? list[scrollAxis] > 0 : speed > 0 && list[scrollAxis] < extent
   if (!canScroll) {
     cancelAnimationFrame(stepScrollFrame)
     stepScrollFrame = null
   } else if (!stepScrollFrame) {
     stepScrollFrame = requestAnimationFrame(() => {
       stepScrollFrame = null
-      const before = list.scrollLeft
-      list.scrollLeft += speed
-      if (list.scrollLeft !== before) updateStepDestination()
+      const before = list[scrollAxis]
+      list[scrollAxis] += speed
+      if (list[scrollAxis] !== before) updateStepDestination()
     })
   }
 }
@@ -882,7 +908,7 @@ function placeCopy() {
   const height = copyForm.value.scrollHeight + 2
   const opensAbove = above >= height || (below < height && above > below)
   copyPosition.value = {
-    right: `${document.documentElement.clientWidth - anchor.right}px`,
+    left: `${Math.max(8, Math.min(anchor.left, document.documentElement.clientWidth - copyForm.value.offsetWidth - 8))}px`,
     top: opensAbove ? 'auto' : `${Math.max(anchor.bottom, top) + 8}px`,
     bottom: opensAbove ? `${Math.max(0, viewport - anchor.top) + 8}px` : 'auto',
     maxHeight: `${Math.max(0, opensAbove ? above : below)}px`,
@@ -965,14 +991,3 @@ async function removeRound() {
   await nextTick(); revealHeading()
 }
 </script>
-
-<style scoped>
-@media (hover: none), (pointer: coarse) {
-  /* 避免热区覆盖相邻按钮或换行后的工具。 */
-  .battle-record-tools-row .touch-target::after,
-  .battle-round-nav .touch-target::after,
-  .battle-sequence-tools .touch-target::after {
-    height: max(100%, var(--control-h));
-  }
-}
-</style>
