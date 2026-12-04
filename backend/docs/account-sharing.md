@@ -2,6 +2,12 @@
 
 账号分享码由密探 BOX（`operator`）与星石背包（`star`）共用，两种授权独立。旧分享码缺少 scopes 时仅授权密探；旧密探撤销接口只关闭密探，账号级撤销和换码使两种旧链接失效。
 
+## 密探 BOX 的佩戴星石
+
+`GET /v1/operator/share/view/{code}` 在已公开密探的 `star_stones` 中返回同一账号最新保存的佩戴槽位。接口使用同一代云端星石状态与装配记录，仍只返回 `name`、`type` 和 `level`，辅星槽位沿用 `assist1` 至 `assist3`。保存空槽后不会显示旧档案里的星石；未保存过该密探装配的账号仍兼容旧档案中的佩戴数据。
+
+密探 BOX 的 `operator` 权限已包含这些佩戴星石，即使未开启 `star` 权限也可查看。完整背包仍由独立的 `star` 权限控制。原有密探链接在刷新时读取最新已保存的佩戴关系。
+
 ## 自定义标签主动公开
 
 - `PATCH /v1/accounts/share?account_id=...` 使用 `{ "scope": "operator_tags", "enabled": true }` 开启标签公开；关闭使用 `false`。仍要求 JWT、准入权限及账号归属。必须已开启 `operator`，否则返回 `422 share_scope_requires_operator`，不会自动开启 BOX。
