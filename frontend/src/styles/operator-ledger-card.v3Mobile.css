@@ -201,19 +201,24 @@
   }
 
   .agent-ledger-card--editable.agent-ledger-card--v3:has(.ledger-portrait) {
-    --ledger-growth-data-width: 136px;
+    --ledger-growth-data-width: 156px;
   }
 
   .agent-ledger-card--editable.agent-ledger-card--v3 .share-card-stats.is-enabled.is-editable {
-    max-width: calc(var(--ledger-growth-data-width) + 52px);
-    padding-right: 52px;
+    max-width: calc(var(--ledger-growth-data-width) + 66px);
+    padding-right: 66px;
   }
 
   .agent-ledger-card--editable.agent-ledger-card--v3 .share-card-stats :deep(.share-stats-toggle) {
     inset: 0 0 auto auto;
-    width: 48px;
+    width: 62px;
     min-height: 24px;
     padding: 2px 4px;
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    font-size: 11px;
+    white-space: nowrap;
   }
 
   .agent-ledger-card--editable.agent-ledger-card--v3 .share-card-stats :deep(.share-stats-next) {
@@ -513,10 +518,14 @@
     overflow-wrap: anywhere;
   }
 }
-
 @media (max-width: 359px) {
   .agent-ledger-card:is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 {
     --ledger-growth-data-width: 136px;
+  }
+
+  .agent-ledger-card--editable.agent-ledger-card--v3 .share-card-stats.is-enabled.is-editable {
+    max-width: var(--ledger-growth-data-width);
+    padding: 24px 0 0;
   }
 
   .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-node-label { display: none; }

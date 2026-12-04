@@ -654,7 +654,7 @@ class PanelContributionService(
         }
     }
 
-    private fun canManage(userId: String) = authorization.hasPermission(userId, AdminPermission.OPERATOR_PANEL_USE)
+    private fun canManage(userId: String) = authorization.hasPermission(userId, AdminPermission.PANEL_CONTRIBUTION_MANAGE)
 
     private fun requireManager(userId: String) {
         if (!canManage(userId)) throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有面板共建站务权限")

@@ -7,7 +7,6 @@ import { listAccounts } from '../api/accounts.js'
 import { getOperatorCatalog, getOperatorCurrent, getCurrentOperatorPanels } from '../api/operator.js'
 import { getCurrentStarState } from '../api/starState.js'
 import { getCurrentStarLoadout } from '../api/starLoadout.js'
-import { ADMIN_PERMISSIONS, hasPermission } from '../utils/authPermissions.js'
 import { AGENT_CATALOG } from '../data/inventory/catalog.js'
 import { battleAccountEntries } from '../utils/battleAccountSnapshot.js'
 
@@ -79,7 +78,7 @@ export function useBattleAccountSource({ includePanels = true } = {}) {
       ])
       if (!valid()) return
       let panels = {}, panelWarning = ''
-      if (includePanels && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE)) {
+      if (includePanels && auth.isLoggedIn) {
         try {
           const ids = [...new Set((Array.isArray(current) ? current : [current]).flatMap(row => Object.keys(row?.entries || {})))]
           if (ids.length) panels = await getCurrentOperatorPanels(selected.id, ids)

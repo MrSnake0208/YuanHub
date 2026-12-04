@@ -45,7 +45,7 @@
             <div class="roadmap-calculation">
               <article class="roadmap-feature roadmap-feature-inline">
                 <span class="roadmap-art art-panel" aria-hidden="true"></span>
-                <h4>密探面板自动计算</h4>
+                <h4>密探面板自动计算 <small class="roadmap-live">已上线</small></h4>
               </article>
               <ArrowRight class="roadmap-dependency" :size="24" aria-hidden="true" />
               <article class="roadmap-feature roadmap-feature-inline">
@@ -100,6 +100,7 @@ import { auth } from '@/store/auth.js'
 .roadmap-footer p a { text-decoration: underline; text-underline-offset: 3px; }
 .roadmap-home:hover, .roadmap-feedback:hover { text-decoration: underline; text-underline-offset: 4px; }
 .roadmap-page a:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 4px; border-radius: 3px; }
+.roadmap-live { color: var(--ink-60); font: 600 var(--fs-caption) var(--font-b); white-space: nowrap; }
 .roadmap-dependency { color: var(--ink-60); }
 .roadmap-art { background-image: url('/roadmap/illustrations.webp'); background-size: 300% 200%; background-repeat: no-repeat; }
 .art-achievement { background-position: 0 0; }

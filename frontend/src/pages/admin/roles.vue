@@ -275,7 +275,7 @@ function roleDescription(role) {
     SUPER_ADMIN: '继承全部平台能力，并管理角色、反馈授权与审计',
     MAAYUAN_DIAGNOSTICS_READER: '允许通过 AI 读取所有玩家上报的 MaaYuan 诊断问题、事件摘要及截图。原始日志、反馈工单和问题处理需要另行授权。',
     ARCHIVE_USER: '历史角色，当前不授予任何权限；管理目录请使用对应编辑员角色',
-    OPERATOR_PANEL_USER: '历史使用资格暂不生效，自动计算目前仅管理员可用',
+    OPERATOR_PANEL_USER: '密探面板自动计算已对所有登录玩家开放，此角色仅为历史保留',
     PLATFORM_ADMIN: '维护全部内容目录和帮助中心，并管理内测与招募资格',
     CHANGELOG_EDITOR: '编写更新日志并提交审核',
     HELP_CENTER_EDITOR: '编辑、预览、发布和撤下帮助文章',
@@ -326,6 +326,13 @@ onBeforeUnmount(function () { if (candidateTimer) clearTimeout(candidateTimer) }
 .role-table th { background: var(--tea); color: var(--on-strong) }
 .role-table td code,.role-table td time { color: var(--ink-60) }
 .role-tag,.status-tag { border-radius: 6px; background: var(--yellow); color: var(--ink) }
+@media (max-width: 767px) {
+  .role-table { table-layout: fixed; }
+  .role-table th:first-child { width: 106px; }
+  .role-table th:nth-child(2) { width: clamp(120px, calc(100vw - 214px), 235px); }
+  .role-table th:last-child { width: 58px; }
+  .role-table .role-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
 .role-tag.super { color: var(--theme-accent-text, var(--accent-strong)); background: transparent; border: 1px solid var(--accent) }
 .status-tag { background: var(--theme-success-wash, rgba(191,220,192,.6)) }
 .status-tag.inactive { color: var(--theme-danger-text, var(--rouge)); background: var(--theme-danger-wash, rgba(240,207,200,.55)) }

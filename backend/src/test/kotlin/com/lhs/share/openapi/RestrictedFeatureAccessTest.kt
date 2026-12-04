@@ -5,6 +5,7 @@ import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.config.security.BetaAccessInterceptor
 import com.lhs.share.config.security.RestrictedFeatureInterceptor
 import com.lhs.share.handler.BetaExceptionHandler
+import com.lhs.share.handler.GlobalExceptionHandler
 import com.lhs.share.handler.InventoryExceptionHandler
 import com.lhs.share.handler.OperatorExceptionHandler
 import com.lhs.share.hub.controller.achievement.AchievementCatalogAdminController
@@ -20,6 +21,7 @@ import com.lhs.share.hub.controller.operator.BattlePanelDraftController
 import com.lhs.share.hub.controller.operator.OperatorPanelController
 import com.lhs.share.hub.controller.operator.OperatorRelationshipController
 import com.lhs.share.hub.controller.operator.OperatorReserveWorkspaceController
+import com.lhs.share.hub.controller.operator.PanelContributionController
 import com.lhs.share.hub.controller.operator.response.OperatorPanelResponse
 import com.lhs.share.hub.repository.entity.BondPublication
 import com.lhs.share.hub.service.achievement.AchievementCatalogService
@@ -38,6 +40,7 @@ import com.lhs.share.hub.service.bond.BondSummary
 import com.lhs.share.hub.service.operator.OperatorPanelService
 import com.lhs.share.hub.service.operator.OperatorRelationshipService
 import com.lhs.share.hub.service.operator.OperatorReserveWorkspaceService
+import com.lhs.share.hub.service.operator.PanelContributionService
 import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
@@ -79,12 +82,17 @@ class RestrictedFeatureAccessTest {
         AchievementCatalogAdminController(mockk(), authorization, helper, mapper),
         BondCatalogAdminController(bondCatalog, authorization, helper, mapper),
         OperatorPanelController(panels, helper),
+        PanelContributionController(
+            PanelContributionService(mockk(), mockk(), mockk(), mockk(), mockk(), authorization, mockk(), mockk(), mockk(), mockk()),
+            mockk(),
+            helper,
+        ),
         BattlePanelController(battlePanels),
         BattlePanelDraftController(battleDrafts, helper),
         OperatorRelationshipController(relationships, helper),
         OperatorReserveWorkspaceController(reserves, helper),
     ).addInterceptors(RestrictedFeatureInterceptor(authorization, helper), BetaAccessInterceptor(beta, helper))
-        .setControllerAdvice(BetaExceptionHandler(), InventoryExceptionHandler(), OperatorExceptionHandler())
+        .setControllerAdvice(BetaExceptionHandler(), InventoryExceptionHandler(), OperatorExceptionHandler(), GlobalExceptionHandler())
         .setMessageConverters(ByteArrayHttpMessageConverter(), MappingJackson2HttpMessageConverter(mapper)).build()
 
     @Test
@@ -114,18 +122,20 @@ class RestrictedFeatureAccessTest {
             for (path in listOf("/v1/admin/achievement-catalogs", "/v1/admin/bonds/catalog")) {
                 mvc.perform(get(path).param("game", "如鸢")).andExpect(status().`is`(expected))
             }
-            mvc.perform(get("/v1/operator/panel/battle/catalog")).andExpect(status().`is`(expected))
-            val draftRoot = "/v1/operator/panel/battle/drafts"
-            mvc.perform(get(draftRoot).param("account_id", "a")).andExpect(status().`is`(expected))
-            mvc.perform(get("$draftRoot/id").param("account_id", "a")).andExpect(status().`is`(expected))
-            mvc.perform(post(draftRoot).param("account_id", "a").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().`is`(expected))
-            mvc.perform(put("$draftRoot/id").param("account_id", "a").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().`is`(expected))
-            mvc.perform(delete("$draftRoot/id").param("account_id", "a")).andExpect(status().`is`(expected))
-            for (suffix in listOf("preview", "current", "battle/preview")) {
-                mvc.perform(post("/v1/operator/panel/$suffix").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            if (user == null) {
+                mvc.perform(get("/v1/operator/panel/battle/catalog")).andExpect(status().`is`(expected))
+                val draftRoot = "/v1/operator/panel/battle/drafts"
+                mvc.perform(get(draftRoot).param("account_id", "a")).andExpect(status().`is`(expected))
+                mvc.perform(get("$draftRoot/id").param("account_id", "a")).andExpect(status().`is`(expected))
+                mvc.perform(post(draftRoot).param("account_id", "a").contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().`is`(expected))
+                mvc.perform(put("$draftRoot/id").param("account_id", "a").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().`is`(expected))
+                mvc.perform(delete("$draftRoot/id").param("account_id", "a")).andExpect(status().`is`(expected))
+                for (suffix in listOf("preview", "current", "battle/preview")) {
+                    mvc.perform(post("/v1/operator/panel/$suffix").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .andExpect(status().`is`(expected))
+                }
             }
             mvc.perform(get("/v1/operator/relationships/catalog").param("game", "如鸢"))
                 .andExpect(status().`is`(expected))
@@ -161,6 +171,23 @@ class RestrictedFeatureAccessTest {
     }
 
     @Test
+    fun `ordinary users can calculate panels but cannot manage panel contributions`() {
+        every { helper.obtainUserId() } returns "ordinary"
+        every { helper.requireUserId() } returns "ordinary"
+        every { authorization.hasPermission("ordinary", AdminPermission.PANEL_CONTRIBUTION_MANAGE) } returns false
+        every { panels.preview("ordinary", any()) } returns OperatorPanelResponse("calculated", 10, 20)
+        every { panels.current("ordinary", any()) } returns mapOf("op" to OperatorPanelResponse("calculated", 10, 20))
+
+        for (endpoint in listOf("preview", "current")) {
+            mvc.perform(post("/v1/operator/panel/$endpoint").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk)
+                .andExpect(header().string("Cache-Control", "no-store"))
+        }
+        mvc.perform(get("/v1/operator/panel-contribution/admin/reviews"))
+            .andExpect(jsonPath("$.statusCode").value(403))
+    }
+
+    @Test
     fun `grants are independent and revocation rejects the next request`() {
         every { helper.obtainUserId() } returns "member"
         every { helper.requireUserId() } returns "member"
@@ -172,13 +199,7 @@ class RestrictedFeatureAccessTest {
         mvc.perform(get("/v1/achievements/catalog").param("game", "如鸢")).andExpect(status().isOk)
         mvc.perform(get("/v1/bonds/catalog").param("game", "如鸢")).andExpect(status().isOk)
         mvc.perform(get("/v1/admin/bonds/catalog").param("game", "如鸢")).andExpect(status().isForbidden)
-        mvc.perform(post("/v1/operator/panel/preview").contentType(MediaType.APPLICATION_JSON).content("{}"))
-            .andExpect(status().isForbidden)
         every { authorization.hasPermission("member", AdminPermission.ARCHIVE_ACCESS) } returns false
-        every { authorization.hasPermission("member", AdminPermission.OPERATOR_PANEL_USE) } returns true
-        every { panels.preview("member", any()) } returns OperatorPanelResponse("calculated", 10, 20)
-        mvc.perform(post("/v1/operator/panel/preview").contentType(MediaType.APPLICATION_JSON).content("{}"))
-            .andExpect(status().isOk)
         mvc.perform(get("/v1/achievements/catalog").param("game", "如鸢")).andExpect(status().isOk)
         mvc.perform(get("/v1/bonds/catalog").param("game", "如鸢")).andExpect(status().isOk)
         every { authorization.hasPermission("member", AdminPermission.OPERATOR_RELATIONSHIP_USE) } returns true

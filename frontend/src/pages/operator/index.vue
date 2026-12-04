@@ -1290,24 +1290,27 @@
                           />
                         </button>
                       </div>
-                      <input
-                        class="ledger-combat-value"
-                        type="number"
-                        min="0"
-                        :value="
-                          ledgerCardIsV2
-                            ? cardCombatSimpleValue(e, kind)
-                            : cardCombatInputValue(e, kind)
-                        "
-                        :placeholder="
-                          ledgerCardIsV2 ? '—' : cardCombatDisplay(e, kind)
-                        "
-                        :aria-label="
-                          e.name + (kind === 'attack' ? '攻击力' : '生命力')
-                        "
-                        :disabled="cardSubmitStates[e.id] === 'submitting'"
-                        @input="setCardCombatValue(e, kind, $event)"
-                      />
+                      <span class="ledger-combat-number">
+                        <input
+                          class="ledger-combat-value"
+                          type="text"
+                          inputmode="numeric"
+                          :value="cardCombatFieldValue(e, kind)"
+                          :placeholder="ledgerCardIsV2 ? '—' : cardCombatDisplay(e, kind)"
+                          :aria-label="e.name + (kind === 'attack' ? '攻击力' : '生命力')"
+                          :disabled="cardSubmitStates[e.id] === 'submitting'"
+                          @focus="focusedCardCombatField = e.id + ':' + kind"
+                          @blur="focusedCardCombatField = ''"
+                          @input="setCardCombatValue(e, kind, $event)"
+                        />
+                        <Calculator
+                          v-if="ledgerCardIsV3 && cardCombatResult(e)[kind + 'Source'] === 'calculated' && cardCombatSimpleValue(e, kind) !== ''"
+                          class="ledger-combat-calculated"
+                          :size="10"
+                          role="img"
+                          aria-label="自动计算"
+                        />
+                      </span>
                       <small
                         v-if="!ledgerCardIsV2"
                         class="ledger-combat-source"
@@ -2423,109 +2426,15 @@
               </div>
             </div>
             <div class="editor-head-stats">
-              <Teleport defer to="#operator-editor-panel-slot" :disabled="!isPhone">
-                <div class="editor-panel-controls">
-                  <div v-if="canUseAutomaticPanel && compactStats" class="editor-source-field">
-                    <span id="editor-source-title" class="editor-source-title">面板来源</span>
-                    <div class="editor-source-segments" role="radiogroup" aria-labelledby="editor-source-title">
-                      <label v-for="option in editorPanelSourceOptions" :key="option.value" :class="{ on: editorPanelSource === option.value, disabled: option.disabled }">
-                        <input type="radio" name="editor-panel-source" :value="option.value" :checked="editorPanelSource === option.value" :disabled="option.disabled" @change="setEditorPanelSource(option.value)" />
-                        <span>{{ option.label }}</span>
-                      </label>
-                    </div>
-                    <p class="editor-source-desc">{{ editorPanelSourceDescription }}</p>
-                  </div>
-                  <label v-else-if="canUseAutomaticPanel" class="editor-panel-source">
-                    <span>面板来源</span>
-                    <select :value="editorPanelSource" aria-label="密探面板来源" @change="setEditorPanelSource($event.target.value)">
-                      <option value="follow">跟随账号（自动补全{{ panelAutoFillEnabled ? '开' : '关' }}）</option>
-                      <option value="manual">使用手填／采集</option>
-                      <option value="auto" :disabled="!calculatedCombatStats.automaticResultAvailable && editorPanelSource !== 'auto'">使用自动计算</option>
-                      <option v-if="editorPanelSource === 'mixed'" value="mixed" disabled>攻击／生命分别设置</option>
-                    </select>
-                  </label>
-                  <details v-if="editorPanelDifference" class="editor-panel-comparison">
-                    <summary>录入值与自动结果有差异，查看对比</summary>
-                    <p>{{ editorPanelDifference }}</p>
-                    <p>切换来源不会删除原值；星石尚未录全时可继续使用录入值。</p>
-                  </details>
-                  <OperatorDungeonPanel
-                    v-if="canUseAutomaticPanel"
-                    :preview="panelPreviewInput"
-                    :breakthrough-stage="operatorLevelBreakthroughStage(editForm)"
-                    @confirm-breakthrough="editForm.levelBreakthroughStage = $event"
-                  />
-                  <div
-                    v-if="editorPanelHint"
-                    class="editor-head-stats-toolbar"
-                  >
-                    <span class="editor-head-stats-note">{{
-                      editorPanelHint
-                    }}</span>
-                    <button v-if="panelPreviewState.status === 'failed'" type="button" class="btn small" @click="panelPreviewRequest.retry()">重试计算</button>
-                  </div>
-                </div>
-              </Teleport>
               <div class="editor-head-values">
                 <span
                   class="editor-head-live"
                   role="status"
                   aria-live="polite"
                   aria-atomic="true"
-                  >当前面板：生命力 {{ combatHpDisplayLabel }}，攻击力
-                  {{ combatAttackDisplayLabel }}</span
+                  >当前面板：攻击力 {{ combatAttackDisplayLabel }}，生命力
+                  {{ combatHpDisplayLabel }}</span
                 >
-                <label
-                  class="editor-head-stat"
-                  :class="{
-                    'is-manual':
-                      editForm.combatStats.manualHp != null &&
-                      !combatHpAutoVisible,
-                    'is-empty': calculatedCombatStats.hp == null,
-                  }"
-                >
-                  <span class="editor-head-stat-meta"
-                    ><strong>生命</strong><small>{{ combatHpSource }}</small
-                    ><button
-                      v-if="
-                        calculatedCombatStats.automaticHpAvailable &&
-                        editForm.combatStats.manualHp != null
-                      "
-                      type="button"
-                      class="manual-restore"
-                      :aria-label="
-                        combatHpAutoVisible
-                          ? '恢复原手动生命力校正'
-                          : '切换到自动计算生命力'
-                      "
-                      :title="
-                        combatHpAutoVisible
-                          ? '恢复原手动生命力校正值'
-                          : '切换到自动计算生命力'
-                      "
-                      @click.prevent.stop="toggleAutomaticCombatStat('hp')"
-                    >
-                      <RotateCcw
-                        v-if="combatHpAutoVisible"
-                        :size="11"
-                        aria-hidden="true"
-                      /><Calculator
-                        v-else
-                        :size="11"
-                        aria-hidden="true"
-                      /></button
-                  ></span>
-                  <input
-                    :value="combatHpInputValue"
-                    type="number"
-                    inputmode="numeric"
-                    min="0"
-                    :placeholder="compactStats && calculatedCombatStats.hp == null ? '点击填写' : combatHpDisplayLabel"
-                    aria-label="校正生命力，清空后按面板来源显示"
-                    title="直接输入校正值；清空后按面板来源显示"
-                    @input="setManualCombatStat('manualHp', $event)"
-                  />
-                </label>
                 <label
                   class="editor-head-stat"
                   :class="{
@@ -2571,12 +2480,85 @@
                     type="number"
                     inputmode="numeric"
                     min="0"
-                    :placeholder="compactStats && calculatedCombatStats.attack == null ? '点击填写' : combatAttackDisplayLabel"
+                    :placeholder="editorCombatPlaceholder('attack', combatAttackDisplayLabel)"
                     aria-label="校正攻击力，清空后按面板来源显示"
                     title="直接输入校正值；清空后按面板来源显示"
                     @input="setManualCombatStat('manualAttack', $event)"
                   />
                 </label>
+                <label
+                  class="editor-head-stat"
+                  :class="{
+                    'is-manual':
+                      editForm.combatStats.manualHp != null &&
+                      !combatHpAutoVisible,
+                    'is-empty': calculatedCombatStats.hp == null,
+                  }"
+                >
+                  <span class="editor-head-stat-meta"
+                    ><strong>生命</strong><small>{{ combatHpSource }}</small
+                    ><button
+                      v-if="
+                        calculatedCombatStats.automaticHpAvailable &&
+                        editForm.combatStats.manualHp != null
+                      "
+                      type="button"
+                      class="manual-restore"
+                      :aria-label="
+                        combatHpAutoVisible
+                          ? '恢复原手动生命力校正'
+                          : '切换到自动计算生命力'
+                      "
+                      :title="
+                        combatHpAutoVisible
+                          ? '恢复原手动生命力校正值'
+                          : '切换到自动计算生命力'
+                      "
+                      @click.prevent.stop="toggleAutomaticCombatStat('hp')"
+                    >
+                      <RotateCcw
+                        v-if="combatHpAutoVisible"
+                        :size="11"
+                        aria-hidden="true"
+                      /><Calculator
+                        v-else
+                        :size="11"
+                        aria-hidden="true"
+                      /></button
+                  ></span>
+                  <input
+                    :value="combatHpInputValue"
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    :placeholder="editorCombatPlaceholder('hp', combatHpDisplayLabel)"
+                    aria-label="校正生命力，清空后按面板来源显示"
+                    title="直接输入校正值；清空后按面板来源显示"
+                    @input="setManualCombatStat('manualHp', $event)"
+                  />
+                </label>
+              </div>
+              <div v-if="canUseAutomaticPanel" class="editor-panel-controls">
+                <div v-if="!editorPanelUnsupported" class="editor-source-field">
+                  <span id="editor-source-title" class="editor-source-title">面板来源</span>
+                  <div class="editor-source-segments" role="radiogroup" aria-labelledby="editor-source-title">
+                    <label v-for="option in editorPanelSourceOptions" :key="option.value" :class="{ on: editorPanelSource === option.value, disabled: option.disabled }">
+                      <input type="radio" name="editor-panel-source" :value="option.value" :checked="editorPanelSource === option.value" :disabled="option.disabled" @change="setEditorPanelSource(option.value)" />
+                      <span>{{ option.label }}</span>
+                    </label>
+                  </div>
+                  <p class="editor-source-desc" :class="{ 'is-active': combatAttackAutoVisible || combatHpAutoVisible }">{{ editorPanelSourceDescription }}</p>
+                </div>
+                <details v-if="editorPanelDifference" class="editor-panel-comparison">
+                  <summary>录入值与自动结果有差异，查看对比</summary>
+                  <p>{{ editorPanelDifference }}</p>
+                  <p>切换来源不会删除原值；星石尚未录全时可继续使用录入值。</p>
+                </details>
+                <div v-if="editorPanelHint" class="editor-head-stats-toolbar" :class="{ 'is-unsupported': editorPanelUnsupported }">
+                  <Info v-if="editorPanelUnsupported" :size="14" aria-hidden="true" />
+                  <span class="editor-head-stats-note">{{ editorPanelHint }}</span>
+                  <button v-if="panelPreviewState.status === 'failed'" type="button" class="btn small" @click="panelPreviewRequest.retry()">重试计算</button>
+                </div>
               </div>
             </div>
             <button
@@ -2800,7 +2782,6 @@
                 </div>
               </div>
               <div v-show="isPhone" class="editor-growth-other">
-                <div v-show="canUseAutomaticPanel || editorPanelDifference || editorPanelHint" id="operator-editor-panel-slot"></div>
                 <div id="operator-editor-reset-slot"></div>
               </div>
             </section>
@@ -3132,6 +3113,7 @@ import {
   CircleAlert,
   CircleCheck,
   Heart,
+  Info,
   Layers,
   ListChecks,
   Image as ImageIcon,
@@ -3195,7 +3177,6 @@ const OperatorGrowthTracker = defineAsyncComponent(function () {
   return import("../../components/operator/OperatorGrowthTracker.vue");
 });
 const OperatorReserveTab = defineAsyncComponent(() => import("../../components/operator/OperatorReserveTab.vue"));
-const OperatorDungeonPanel = defineAsyncComponent(() => import("../../components/operator/OperatorDungeonPanel.vue"));
 const PanelContribution = defineAsyncComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
 const DrawResourceEntry = defineAsyncComponent(() => import("../../components/inventory/DrawResourceEntry.vue"));
 import {
@@ -3531,6 +3512,7 @@ let annotationScopeSeq = 0;
 const cardCombatDrafts = ref({});
 const cardCombatModes = ref({});
 const cardCombatEditedKeys = ref(new Set());
+const focusedCardCombatField = ref("");
 const cardCombatSavingIds = ref(new Set());
 const cardGrowthDrafts = ref({});
 const cardPopoverKey = ref("");
@@ -3939,7 +3921,7 @@ const canUseReserve = computed(() => growthTrackingEnabled && auth.isLoggedIn &&
 watch(canUseReserve, allowed => {
   if (!allowed && activeTab.value === "reserve") activeTab.value = "catalog";
 }, { flush: "sync" });
-const canUseAutomaticPanel = computed(() => auth.isLoggedIn && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE));
+const canUseAutomaticPanel = computed(() => auth.isLoggedIn);
 const currentPanelAccount = computed(() => auth.isLoggedIn ? currentAccount.value : null);
 const panelAutoFillEnabled = computed(() => canUseAutomaticPanel.value && currentPanelAccount.value?.operator_panel_auto_fill !== false);
 const panelPreferenceSaving = ref(false);
@@ -4909,6 +4891,7 @@ const panelPreviewInput = computed(() => {
 watch(() => panelBatchInput.value?.key, () => panelBatchRequest.update(panelBatchInput.value), { immediate: true });
 watch(() => panelPreviewInput.value?.key, () => panelPreviewRequest.update(panelPreviewInput.value), { immediate: true });
 const editorPanelResult = computed(() => canUseAutomaticPanel.value && panelPreviewState.value.key === panelPreviewInput.value?.key ? panelPreviewState.value.result : null);
+const editorPanelUnsupported = computed(() => editorPanelResult.value?.status === "unsupported");
 const editorPanelHint = computed(() => {
   if (!canUseAutomaticPanel.value) return "";
   const result = editorPanelResult.value;
@@ -4963,7 +4946,7 @@ function setEditorPanelSource(source) {
 }
 const editorPanelSourceOptions = computed(() => [
   { value: "follow", label: "跟随账号" },
-  { value: "manual", label: "手填／采集" },
+  { value: "manual", label: "手填·采集" },
   { value: "auto", label: "自动计算", disabled: !calculatedCombatStats.value.automaticResultAvailable && editorPanelSource.value !== "auto" },
 ]);
 const editorPanelSourceDescription = computed(() => ({
@@ -4992,6 +4975,15 @@ const combatHpDisplayLabel = computed(function () {
     ? calculatedCombatStats.value.automaticHpLabel
     : calculatedCombatStats.value.hpLabel;
 });
+
+function editorCombatPlaceholder(kind, displayLabel) {
+  const result = calculatedCombatStats.value;
+  if (result[kind] != null) return displayLabel;
+  const reference = kind === "attack" ? result.automaticAttack : result.automaticHp;
+  return combatDisplayMode.value[kind] === "manual" && reference != null
+    ? `参考 ${reference.toLocaleString("zh-CN")}`
+    : "点击填写";
+}
 
 function selectedCombatSourceLabel(source) {
   return { manual: "手填面板", observed: "采集记录", calculated: "自动计算", missing: "尚未填写" }[source];
@@ -8187,6 +8179,13 @@ function cardCombatSimpleValue(entry, kind) {
   return cardCombatResult(entry)[kind] ?? "";
 }
 
+function cardCombatFieldValue(entry, kind) {
+  const value = ledgerCardIsV2 ? cardCombatSimpleValue(entry, kind) : cardCombatInputValue(entry, kind);
+  return value === "" || focusedCardCombatField.value === entry.id + ":" + kind
+    ? value
+    : value.toLocaleString("zh-CN");
+}
+
 function cardCombatSource(entry, kind) {
   if (!canUseAutomaticPanel.value) return "手填／采集面板";
   const mode = cardCombatMode(entry, kind);
@@ -8233,7 +8232,13 @@ function setCardCombatMode(entry, kind, mode) {
 function setCardCombatValue(entry, kind, event) {
   const card = ensureCardDraft(entry);
   const draft = cardCombatDraft(entry);
-  const raw = event && event.target ? event.target.value : "";
+  const input = event.target;
+  const raw = input.value.replace(/\D/g, "");
+  if (raw !== input.value) {
+    const caret = input.value.slice(0, input.selectionStart).replace(/\D/g, "").length;
+    input.value = raw;
+    input.setSelectionRange(caret, caret);
+  }
   draft[kind] = raw === "" ? null : Number(raw);
   cardCombatEditedKeys.value = new Set([
     ...cardCombatEditedKeys.value,
@@ -10269,24 +10274,36 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 .panel-preference-notice {
   margin: 0.5rem 0 0;
 }
-.editor-panel-source {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-  color: var(--ink);
+.editor-panel-controls { display: grid; gap: 5px; min-width: 0; }
+.editor-source-field { display: grid; gap: 5px; min-width: 0; }
+.editor-source-title { color: var(--ink-60); font-size: 12px; font-weight: 700; }
+.editor-source-segments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--paper) 64%, var(--surface));
 }
-.editor-panel-source select {
-  max-width: 100%;
-  min-width: 0;
-  padding: 0.3rem;
-  color: var(--ink);
-  background: var(--surface);
+.editor-source-segments label { position: relative; display: grid; min-width: 0; }
+.editor-source-segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.editor-source-segments span { display: grid; place-items: center; min-height: 30px; border-radius: 7px; color: var(--ink-60); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.editor-source-segments label.on span { background: var(--surface); box-shadow: 0 1px 3px rgba(var(--theme-shadow-rgb, 73, 59, 44), .12); color: var(--ink); font-weight: 700; }
+.editor-source-segments label.disabled span { opacity: .45; }
+.editor-source-segments label.disabled input { cursor: not-allowed; }
+.editor-source-segments input:focus-visible + span { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 1px; }
+.editor-source-desc { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ink-60); font-size: 12px; line-height: 1.4; }
+.editor-source-desc::before { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-35); content: ""; }
+.editor-source-desc.is-active::before { background: var(--accent); }
+.editor-head-stats-toolbar.is-unsupported {
+  padding: 6px 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink-60);
 }
-.editor-panel-source select:focus-visible,
+.editor-head-stats-toolbar.is-unsupported svg { flex: none; }
 .editor-panel-comparison :deep(summary:focus-visible) {
   outline: 2px solid var(--theme-focus, var(--tea));
   outline-offset: 2px;
@@ -11983,17 +12000,14 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 2px;
 }
+.ledger-combat-number { display: contents; }
 .ledger-combat-value {
+  font-variant-numeric: tabular-nums;
   border: 0;
   border-bottom: 1px dashed var(--accent);
   outline: none;
   background: transparent;
   color: var(--ink);
-  -moz-appearance: textfield;
-}
-.ledger-combat-value::-webkit-outer-spin-button,
-.ledger-combat-value::-webkit-inner-spin-button {
-  -webkit-appearance: none;
 }
 .ledger-combat-value::placeholder {
   color: var(--ink);
@@ -12769,12 +12783,10 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   color: var(--theme-accent-text, var(--accent-strong));
   opacity: 1;
 }
+.editor-head-stat.is-empty:not(:hover, :focus-within) { border-style: dashed; }
 .editor-head-stat.is-empty input::placeholder {
-  color: var(--ink-35);
-}
-.editor-head-stat input:focus::placeholder {
-  color: transparent;
-  opacity: 0;
+  color: var(--ink-60);
+  font: 500 var(--fs-secondary) var(--font-b);
 }
 .editor-head-stat input:focus-visible {
   outline: none;
