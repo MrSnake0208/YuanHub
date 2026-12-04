@@ -143,11 +143,7 @@ class OperatorDailyTasksService(
         }
     }
 
-    private fun completeTraining(
-        previous: List<OperatorTrainingTask>,
-        entry: String,
-        progress: (Int) -> Int,
-    ): List<OperatorTrainingTask> {
+    private fun completeTraining(previous: List<OperatorTrainingTask>, entry: String, progress: (Int) -> Int): List<OperatorTrainingTask> {
         val task = previous.find { it.id == entry } ?: invalid("历练待办不存在")
         val completed = progress(maxOf(task.count, task.completedCount))
         return previous.map { if (it.id == entry) it.copy(completedCount = completed) else it }
@@ -204,7 +200,16 @@ class OperatorDailyTasksService(
             if (adopting && exceedsDailyLimit(tasks + current?.reserveTasks.orEmpty())) {
                 conflict("同类历练每日最多 6 次，请先调整规划")
             }
-            val saved = repository.replace(user, account, plan, date, current?.version ?: 0L, tasks, clock.instant(), stage624) ?: conflict()
+            val saved = repository.replace(
+                user,
+                account,
+                plan,
+                date,
+                current?.version ?: 0L,
+                tasks,
+                clock.instant(),
+                stage624,
+            ) ?: conflict()
             publish(user, account, plan, date)
             response(account, plan, date, source, saved)
         }
@@ -255,8 +260,10 @@ class OperatorDailyTasksService(
         }
         val adopted = record?.scheduleAdopted == true
         val needsUpdate = adopted && source.status == "ready" &&
-            ((stage624?.count ?: 0) != (source.stage624?.count ?: 0) ||
-                tasks.filter { it.count > 0 }.map { it.copy(completedCount = 0) }.sortedBy { it.id } != source.items)
+            (
+                (stage624?.count ?: 0) != (source.stage624?.count ?: 0) ||
+                    tasks.filter { it.count > 0 }.map { it.copy(completedCount = 0) }.sortedBy { it.id } != source.items
+                )
         return OperatorDailyTasksResponse(
             account,
             plan,
