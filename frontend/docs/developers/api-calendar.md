@@ -1,4 +1,4 @@
-# 活动日历与每日历练 API
+# 活动日历与每日养成待办 API
 
 状态：所列 Token 能力正式支持。使用绑定账号，不接收 account_id 或 plan_id 来切换用户数据；成功响应为 `ApiResult`，私有快照使用 `Cache-Control: no-store`。
 
@@ -25,13 +25,15 @@ curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
 
 401 无效 Token；403 缺少 Scope；404 账号不存在；400/422 日期、类别或窗口不合法。
 
-## 每日历练读取
+## 每日养成待办读取
 
 `GET /open-api/operator/daily-tasks?date=YYYY-MM-DD`，需 Token，`operator:read` 或 `operator:daily-tasks:write` 任意其一。date 默认上海时区今天；只读取绑定账号的当前方案，缺少 active 时选择第一方案，没有可用方案仍返回 HTTP200、空 tasks、`source_status=no_schedule`。
 
-成功 data 含 `account_id,plan_id,plan_name,date,version,needs_update,source_status,tasks,schedule_revision,planned_tasks`。null 字段可能省略。tasks 是正式待办；planned_tasks 是规划候选，仅 `source_status=ready` 时有内容，不能把候选当成已保存待办。
+成功 data 含 `account_id,plan_id,plan_name,date,version,needs_update,source_status,tasks,schedule_revision,planned_tasks`。null 字段可能省略。历练的 `tasks` 是正式待办，`planned_tasks` 是规划候选，仅 `source_status=ready` 时有内容。
 
 tasks/planned_tasks 项含 `id,group_id,group_name,stage_level,count,completed_count,cost_per`。未知 group_name 允许为空，客户端以 group_id 兜底。
+
+6-24 单独返回：`stage624` 是正式待办，`planned_stage624` 是候选。两者的形状均为 `{"count":8,"completed_count":0,"cost_per":10}`，没有对应项目时省略；候选只在 `source_status=ready` 时返回。两条历练列表仍只含历练。即使它们为空，也可能有 6-24；`needs_update` 同时反映历练和 6-24 的目标变化。
 
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
@@ -46,7 +48,7 @@ curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
 {"date":"2026-10-18","expected_version":0,"expected_schedule_revision":0,"completed":true}
 ```
 
-版本数字仅为结构示例；提交时用最近读取的 `version/schedule_revision`，entryId 用正式待办 ID。版本必须为非负安全整数；额外字段不被接受。
+版本数字仅为结构示例；提交时用最近读取的 `version/schedule_revision`。历练用列表中的 ID，6-24 固定用 `stage624`。版本为 0 时，可用候选的 ID 在同一次请求中加入当日日程并勾选该项。版本必须为非负安全整数；额外字段不被接受。
 
 ```bash
 curl --fail-with-body -X PUT -H "Authorization: Bearer $OPENAPI_TOKEN" \

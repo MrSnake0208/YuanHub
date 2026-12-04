@@ -199,9 +199,9 @@ class OpenApiOperatorController(
     }
 
     @Operation(
-        summary = "读取今日密探历练待办",
+        summary = "读取今日养成待办",
         description = "需要 operator:read 或 operator:daily-tasks:write（任意其一）；账号由 Token 绑定，" +
-            "忽略客户端传入的 account_id/plan_id；无可用方案时返回空 tasks 与 no_schedule。",
+            "忽略客户端传入的 account_id/plan_id；6-24 使用独立字段；无可用方案时返回空 tasks 与 no_schedule。",
     )
     @ApiResponses(
         value = [
@@ -233,9 +233,10 @@ class OpenApiOperatorController(
     }
 
     @Operation(
-        summary = "勾选今日密探历练完成",
+        summary = "勾选今日养成待办完成",
         description = "需要 operator:daily-tasks:write;账号与方案由 Token 绑定,忽略客户端传入的 account_id/plan_id;" +
-            "请求体恰好为 date/expected_version/expected_schedule_revision/completed,版本冲突返回 409,字段或任务不合法返回 422。",
+            "6-24 的 entryId 为 stage624；请求体恰好为 date/expected_version/expected_schedule_revision/completed。" +
+            "版本冲突返回 409，字段或任务不合法返回 422。",
     )
     @ApiResponses(
         value = [
@@ -308,6 +309,8 @@ class OpenApiOperatorController(
             tasks = daily.tasks.map { OpenApiDailyTask.of(it) },
             scheduleRevision = daily.source.revision,
             plannedTasks = if (daily.source.status == "ready") daily.source.items.map { OpenApiDailyTask.of(it) } else emptyList(),
+            stage624 = daily.stage624,
+            plannedStage624 = daily.source.stage624.takeIf { daily.source.status == "ready" },
         )
     }
 

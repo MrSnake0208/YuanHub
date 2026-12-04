@@ -1,6 +1,7 @@
 package com.lhs.share.hub.repository
 
 import com.lhs.share.hub.repository.entity.OperatorDailyTasks
+import com.lhs.share.hub.repository.entity.OperatorStage624Task
 import com.lhs.share.hub.repository.entity.OperatorTrainingTask
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.mongodb.core.FindAndModifyOptions
@@ -33,7 +34,8 @@ class OperatorDailyTasksRepository(@param:Qualifier("hubMongoTemplate") private 
         expected: Long,
         tasks: List<OperatorTrainingTask>,
         now: Instant,
-    ): OperatorDailyTasks? = replaceTasks(user, account, plan, date, expected, tasks, now, reserve = false)
+        stage624: OperatorStage624Task? = null,
+    ): OperatorDailyTasks? = replaceTasks(user, account, plan, date, expected, tasks, now, reserve = false, stage624 = stage624)
 
     fun replaceReserve(
         user: String,
@@ -54,6 +56,7 @@ class OperatorDailyTasksRepository(@param:Qualifier("hubMongoTemplate") private 
         tasks: List<OperatorTrainingTask>,
         now: Instant,
         reserve: Boolean,
+        stage624: OperatorStage624Task? = null,
     ): OperatorDailyTasks? {
         if (expected == 0L) {
             return template.insert(
@@ -62,11 +65,15 @@ class OperatorDailyTasksRepository(@param:Qualifier("hubMongoTemplate") private 
                     if (reserve) emptyList() else tasks, 1, now,
                     reserveTasks = if (reserve) tasks else emptyList(),
                     scheduleAdopted = !reserve,
+                    stage624 = stage624,
                 ),
             )
         }
         val update = Update().set(if (reserve) "reserveTasks" else "tasks", tasks).set("updatedAt", now).inc("version", 1L)
-        if (!reserve) update.set("scheduleAdopted", true)
+        if (!reserve) {
+            update.set("scheduleAdopted", true)
+            if (stage624 == null) update.unset("stage624") else update.set("stage624", stage624)
+        }
         return template.findAndModify(
             Query(owner(user, account, plan, date).and("version").`is`(expected)),
             update,

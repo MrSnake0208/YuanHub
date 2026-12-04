@@ -19,7 +19,7 @@
 | 读取用户密探养成 | 每位用户 Token + `operator:read`；当前档案 DTO，非完整 V5 备份 | [密探 API](./api-operator.md) |
 | 读取用户背包库存 | 每位用户 Token + `inventory:read`；导出需独立 Scope | [库存 API](./api-inventory.md) |
 | 接入活动日历 | OpenAPI 活动和订阅接口均需用户 Token + `calendar:read` | [日历 API](./api-calendar.md) |
-| 读取用户每日历练 | 每位用户 Token；仅读取推荐 `operator:read` | [历练 API](./api-calendar.md#每日历练读取) |
+| 读取用户每日养成待办 | 每位用户 Token；仅读取推荐 `operator:read` | [养成待办 API](./api-calendar.md#每日养成待办读取) |
 
 尚未向第三方 Token 开放：完整密探 V5 备份、招募档案读写与备份、结构化星石背包等。站内 JWT 能力不等于第三方能力；不得让用户交出 JWT 补齐接口缺口。详见[缺口与后续任务](./gaps.md)。
 

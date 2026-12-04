@@ -22,7 +22,7 @@
 | 已发布成就目录 | 配置固定只读 Key 后启用 | [已发布成就目录](#已发布成就目录) |
 | 密探当前状态、标注、扫描与备份 | 部分支持（Token 完整备份缺失） | [密探及养成](./api-operator.md) |
 | 招募档案备份恢复 | JWT 正式支持；Token 尚未实现 | [招募档案](./api-recruitment.md) |
-| 活动日历与每日历练 | 正式支持所列受限能力 | [日历与历练](./api-calendar.md) |
+| 活动日历与每日养成待办 | 正式支持所列受限能力 | [日历与养成待办](./api-calendar.md) |
 | 星石临时截图上传 | 部分支持；不是背包数据 API | [星石采集](./api-star.md) |
 | Work V1 | 正式原生协议；Adapter 部分支持 | [作业与兼容性](./api-work.md) |
 | MaaYuan 百宝箱诊断 | 已实现，部署状态需另行确认；有效连接码即可 | 本页「MaaYuan 百宝箱诊断」 |
@@ -36,11 +36,11 @@
 | `inventory:read` | 当前库存读取 |
 | `inventory:write` | 库存 V2 导入 |
 | `inventory:export` | 库存 V2 导出 |
-| `operator:read` | 密探 current、annotations、每日历练读取 |
+| `operator:read` | 密探 current、annotations、每日养成待办读取 |
 | `operator:write` | 兼容密探 V2 导入 |
 | `operator:export` | 兼容密探 V2 导出 |
 | `operator:scan:write` | 密探 V3/V4/V5 受限扫描预览与提交 |
-| `operator:daily-tasks:write` | 每日历练读取与完成勾选 |
+| `operator:daily-tasks:write` | 每日养成待办读取与完成勾选 |
 | `operator:training-run:write` | 管理员预览：读取储备刷取计划、领取批次和提交实际完成次数 |
 | `star:sync:write` | 完整星石结构化同步，不上传截图 |
 | `calendar:read` | 绑定账号游戏的活动与订阅读取 |

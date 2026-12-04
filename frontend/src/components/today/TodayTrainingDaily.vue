@@ -1,8 +1,8 @@
 <template>
   <Teleport :to="previewTarget || 'body'" :disabled="!previewTarget">
     <div v-if="previewTarget" class="daily-preview" :aria-busy="loading || saving">
-      <header class="daily-heading"><h3>今日历练</h3><time :datetime="date">{{ dateLabel }}</time></header>
-      <p v-if="loading && !snapshot" role="status">正在读取今日历练…</p>
+      <header class="daily-heading"><h3>今日刷取</h3><time :datetime="date">{{ dateLabel }}</time></header>
+      <p v-if="loading && !snapshot" role="status">正在读取今日刷取安排…</p>
       <div v-if="error" class="daily-error" role="alert"><p>{{ error }}</p><button v-if="!denied" type="button" :disabled="loading || saving" @click="load(true)">读取最新状态</button></div>
       <template v-if="snapshot">
         <div v-if="sourceStatus === 'no_schedule'" class="daily-unsaved">
@@ -14,13 +14,17 @@
           <template v-if="!added || snapshot.needs_update">
             <ul class="daily-source-list">
               <li v-for="item in sourceItems" :key="item.id" class="daily-source-row">
-                <span class="daily-item-name"><b>{{ item.name }}</b><span class="daily-stage">{{ item.stage }}</span><span class="daily-count">×{{ item.count }}</span></span>
+                <span class="daily-item-name"><b>{{ item.name }}</b><span v-if="item.stage" class="daily-stage">{{ item.stage }}</span><span class="daily-count">×{{ item.count }}</span></span>
                 <strong class="daily-cost">−{{ item.count * item.cost_per }}</strong>
               </li>
             </ul>
             <p class="daily-total">共 <b>{{ totalCount }}</b> 次 · 预计消耗 <strong>{{ totalCost }}</strong> 体力</p>
           </template>
-          <p v-else class="daily-summary">今日历练 <b>{{ totalCount }}</b> 次 · <strong>{{ totalCost }}</strong> 体力</p>
+          <p v-else class="daily-summary">
+            <template v-if="trainingCount">历练 <b>{{ trainingCount }}</b> 次 · </template>
+            <template v-if="plannedStage624">6-24 <b>×{{ plannedStage624.count }}</b> · </template>
+            <strong>{{ totalCost }}</strong> 体力
+          </p>
         </template>
         <p v-if="snapshot.needs_update" class="daily-warning">今日规划已变化，待办仍保留原安排。更新会保留已完成次数。</p>
         <button v-if="sourceItems.length || snapshot.needs_update || added" type="button" class="daily-adopt" :class="{ 'is-added': added && !snapshot.needs_update }" :disabled="locked || (!snapshot.needs_update && added) || sourceStatus !== 'ready'" @click="adopt()">
@@ -28,7 +32,7 @@
           {{ saving ? '正在保存…' : snapshot.needs_update ? '更新今日待办' : added ? '已加入今日待办' : '加入今日待办' }}
         </button>
         <div class="daily-requirement">
-          <p v-if="required" class="daily-hint">{{ dutyActivity ? dutyActivity.title + '进行中 · ' : '' }}每日任务需 {{ required }} 次</p>
+          <p v-if="required" class="daily-hint">{{ dutyActivity ? dutyActivity.title + '进行中 · ' : '' }}每日任务需 {{ required }} 次历练</p>
           <p v-else-if="calendarError" class="daily-error" role="status">活动日历读取失败，暂时无法确认每日任务次数。 <button type="button" @click="calendarRefresh++">重试</button></p>
           <p v-else class="daily-hint" role="status">正在确认每日任务次数…</p>
         </div>
@@ -65,8 +69,8 @@
   </Teleport>
   <Teleport :to="todosTarget || 'body'" :disabled="!todosTarget" defer>
     <section v-if="showTodos && (tasks.length || error && !previewTarget)" class="daily-todos" aria-labelledby="daily-todos-title" :aria-busy="loading || saving">
-      <header class="daily-heading"><h2 id="daily-todos-title" ref="todoHeading" tabindex="-1"><ListChecks :size="19" aria-hidden="true" />今日待办</h2><span v-if="tasks.length" class="daily-progress" :aria-label="`已完成 ${completedTasks} 项，共 ${tasks.length} 项历练`">{{ completedTasks }}/{{ tasks.length }}</span></header>
-      <h3>养成历练</h3><p class="daily-hint">{{ planName }} · {{ dateLabel }}</p>
+      <header class="daily-heading"><h2 id="daily-todos-title" ref="todoHeading" tabindex="-1"><ListChecks :size="19" aria-hidden="true" />今日待办</h2><span v-if="tasks.length" class="daily-progress" :aria-label="`已完成 ${completedTasks} 项，共 ${tasks.length} 项待办`">{{ completedTasks }}/{{ tasks.length }}</span></header>
+      <h3>养成刷取</h3><p class="daily-hint">{{ planName }} · {{ dateLabel }}</p>
       <div v-if="contextError" class="daily-error" role="alert"><p>{{ contextError }}</p><button type="button" @click="emit('retry-context')">重新读取养成信息</button></div>
       <p v-else-if="!contextReady" class="daily-hint" role="status">正在同步养成信息…</p>
       <p v-if="snapshot?.needs_update" class="daily-warning">规划已变化，以下仍是原待办，请核对后更新。</p>
@@ -74,8 +78,8 @@
       <ul class="daily-task-list">
         <li v-for="task in tasks" :key="task.reserve ? 'reserve-' + task.id : task.id" :class="{ 'is-completed': task.done }">
           <label class="daily-task-row">
-            <input type="checkbox" :checked="task.done" :disabled="locked" :aria-label="`${task.reserve ? '储备补足 · ' : ''}${task.name} ${task.stage} ×${task.displayCount}，${task.done ? '已完成' : '待完成'}`" @change="toggle(task, $event)" />
-            <span class="daily-task-copy"><span class="daily-item-name"><b>{{ task.name }}</b><span class="daily-stage">{{ task.stage }}</span><span class="daily-count">×{{ task.displayCount }}</span><span v-if="task.reserve" class="daily-task-source">储备补足</span></span>
+            <input type="checkbox" :checked="task.done" :disabled="locked" :aria-label="`${task.reserve ? '储备补足 · ' : ''}${task.name}${task.stage ? ' ' + task.stage : ''} ×${task.displayCount}，${task.done ? '已完成' : '待完成'}`" @change="toggle(task, $event)" />
+            <span class="daily-task-copy"><span class="daily-item-name"><b>{{ task.name }}</b><span v-if="task.stage" class="daily-stage">{{ task.stage }}</span><span class="daily-count">×{{ task.displayCount }}</span><span v-if="task.reserve" class="daily-task-source">储备补足</span></span>
               <small v-if="task.remaining">{{ task.completed_count ? `已完成 ${task.completed_count} 次，还需 ${task.remaining} 次 · ` : '' }}预计消耗 {{ task.remaining * task.cost_per }} 体力</small>
               <small v-else-if="task.count < task.completed_count">保留已完成的 {{ task.completed_count }} 次</small>
             </span>
@@ -83,14 +87,14 @@
           </label>
           <div v-if="task.count > 1" class="daily-task-stepper">
             <button type="button" class="daily-task-step" :disabled="locked || task.completed_count === 0"
-              :aria-label="`${task.reserve ? '储备补足 · ' : ''}${task.name} ${task.stage} 少记一次`" @click="write(task, { completed_count: task.completed_count - 1 })">−</button>
+              :aria-label="`${task.reserve ? '储备补足 · ' : ''}${task.name}${task.stage ? ' ' + task.stage : ''} 少记一次`" @click="write(task, { completed_count: task.completed_count - 1 })">−</button>
             <span aria-live="polite">已完成 {{ task.completed_count }}/{{ task.count }}</span>
             <button type="button" class="daily-task-step" :disabled="locked || task.completed_count >= task.count"
-              :aria-label="`${task.reserve ? '储备补足 · ' : ''}${task.name} ${task.stage} 多记一次`" @click="write(task, { completed_count: task.completed_count + 1 })">+</button>
+              :aria-label="`${task.reserve ? '储备补足 · ' : ''}${task.name}${task.stage ? ' ' + task.stage : ''} 多记一次`" @click="write(task, { completed_count: task.completed_count + 1 })">+</button>
           </div>
         </li>
       </ul>
-      <p v-if="tasks.length" class="daily-total">{{ tasks.length === completedTasks ? '今日历练已全部完成' : `还有 ${tasks.length - completedTasks} 项历练待完成` }}</p>
+      <p v-if="tasks.length" class="daily-total">{{ tasks.length === completedTasks ? '养成刷取已全部完成' : `还有 ${tasks.length - completedTasks} 项待完成` }}</p>
       <p v-if="notice && !previewTarget" class="daily-notice" role="status">{{ notice }}</p>
       <p class="daily-footnote"><Info :size="14" aria-hidden="true" />勾选或调整次数仅记录完成进度</p>
     </section>
@@ -112,7 +116,7 @@ import { addCalendarDays, calendarTimeBounds, millisecondsUntilServerMidnight, n
 import { monthlyCardTrainingLimit } from '../../data/dailyStaminaSources.js'
 import { reservePlanRequirements, reserveTrainingPlan } from '../../data/operatorReservePlans.js'
 import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS } from '../../data/operatorTraining.js'
-import { dailyTrainingStatus, decodeDailyTraining, exceedsDailyTrainingLimit, recommendReserveTraining, sameTrainingTargets, trainingTaskView } from '../../data/todayTraining.js'
+import { STAGE_624_ENTRY_ID, dailyTrainingStatus, decodeDailyTraining, exceedsDailyTrainingLimit, recommendReserveTraining, sameTrainingTargets, stage624TaskView, trainingTaskView } from '../../data/todayTraining.js'
 import { businessDate, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import { dialog } from '../../utils/dialog.js'
 
@@ -129,12 +133,18 @@ const dateLabel = computed(() => `${Number(date.value.slice(5, 7))}月${Number(d
 const plannerTo = { path: '/operator', query: { tab: 'tracking' } }
 const reserveTo = { path: '/operator', query: { tab: 'reserve' } }
 const snapshot = ref(null), loading = ref(false), saving = ref(false), error = ref(''), denied = ref(false), notice = ref(''), confirming = ref(false)
-const sourceItems = computed(() => (snapshot.value?.source.items || []).map(trainingTaskView))
+const plannedStage624 = computed(() => snapshot.value?.source.stage624)
+const sourceItems = computed(() => [
+  ...(snapshot.value?.source.items || []).map(trainingTaskView),
+  ...(plannedStage624.value ? [stage624TaskView(plannedStage624.value)] : [])
+])
 const tasks = computed(() => [
   ...(snapshot.value?.tasks || []).map(trainingTaskView),
+  ...(snapshot.value?.stage624 ? [stage624TaskView(snapshot.value.stage624)] : []),
   ...(snapshot.value?.reserve_tasks || []).map(item => ({ ...trainingTaskView(item), reserve: true }))
 ])
-const totalCount = computed(() => sourceItems.value.reduce((sum, item) => sum + item.count, 0))
+const trainingCount = computed(() => (snapshot.value?.source.items || []).reduce((sum, item) => sum + item.count, 0))
+const totalCount = computed(() => trainingCount.value + (plannedStage624.value?.count || 0))
 const totalCost = computed(() => sourceItems.value.reduce((sum, item) => sum + item.count * item.cost_per, 0))
 const added = computed(() => snapshot.value?.schedule_adopted)
 const completedTasks = computed(() => tasks.value.filter(task => task.done).length)
@@ -154,7 +164,7 @@ const calendarDay = computed(() => serverToday(new Date(calendarNow.value)))
 const dutyActivity = computed(() => calendar.value?.find(item => item.start <= calendarNow.value && calendarNow.value < item.end))
 const required = computed(() => calendar.value ? (dutyActivity.value ? 5 : 3) : null)
 const missing = computed(() => snapshot.value && required.value
-  ? Math.max(0, required.value - (sourceStatus.value === 'ready' ? totalCount.value : 0)) : null)
+  ? Math.max(0, required.value - (sourceStatus.value === 'ready' ? trainingCount.value : 0)) : null)
 const needsReserve = computed(() => missing.value > 0)
 const reserveState = ref(null), reserveError = ref(''), reserveRefresh = ref(0)
 const recommendation = computed(() => {
@@ -191,7 +201,7 @@ const current = token => alive && token[0] === generation && token[1] === key.va
 function reject(errorValue) {
   denied.value = [401, 403].includes(errorValue?.status) || errorValue?.status === 404
   if (denied.value) snapshot.value = null
-  error.value = denied.value ? '账号、清单或权限已失效，请刷新首页后重试。' : errorValue?.message || '历练待办暂时无法读取，请重试。'
+  error.value = denied.value ? '账号、清单或权限已失效，请刷新首页后重试。' : errorValue?.message || '养成待办暂时无法读取，请重试。'
 }
 
 function syncCalendarClock() {
@@ -316,9 +326,11 @@ async function write(task, changes, reserveItems = null) {
     }
     if (!current(token)) return
     const result = decodeDailyTraining(raw, account, plan, day)
-    let matches = reserveItems ? result.version > 0 && sameTrainingTargets(reserveItems, result.reserve_tasks) : result.schedule_adopted && !result.needs_update
+    let matches = reserveItems ? result.version > 0 && sameTrainingTargets(reserveItems, result.reserve_tasks)
+      : result.schedule_adopted && !result.needs_update && (result.stage624?.count || 0) === (before.source.stage624?.count || 0)
     if (task) {
-      const updated = (task.reserve ? result.reserve_tasks : result.tasks).find(item => item.id === entry)
+      const updated = entry === STAGE_624_ENTRY_ID ? result.stage624
+        : (task.reserve ? result.reserve_tasks : result.tasks).find(item => item.id === entry)
       if (changes.completed) matches = !!updated && updated.completed_count >= updated.count
       else {
         const targetCount = changes.completed_count ?? 0
@@ -330,8 +342,9 @@ async function write(task, changes, reserveItems = null) {
     refreshAndroidTodoWidget()
     if (!entry) {
       const wasAdded = reserveItems ? before.reserve_tasks.some(item => item.count > 0) : before.schedule_adopted
-      const count = reserveItems ? reserveItems.length : result.tasks.length
-      notice.value = wasAdded ? '已更新待办，完成次数已保留' : `已加入 ${count} 项历练待办`
+      const includesStage624 = !reserveItems && !!result.stage624
+      const count = reserveItems ? reserveItems.length : result.tasks.length + Number(includesStage624)
+      notice.value = wasAdded ? '已更新待办，完成次数已保留' : `已加入 ${count} 项${includesStage624 ? '刷取' : '历练'}待办`
     }
   } catch (err) {
     if (current(token)) { reject(err); if (!denied.value) error.value += ' 请读取最新状态，确认后再操作。' }
@@ -356,7 +369,7 @@ async function adopt(reserve = false) {
     const token = ticket(), version = snapshot.value.version, revision = snapshot.value.source.revision
     confirming.value = true
     const accepted = await dialog.confirm({
-      title: reserve ? '更新储备补足待办' : '更新今日历练待办',
+      title: reserve ? '更新储备补足待办' : '更新今日刷取待办',
       message: reserve ? '将按当前推荐更新储备补足。已完成次数会保留，未完成项按新推荐调整。'
         : '将采用已保存的今日规划。保留已完成次数，新增次数记为待完成，移除不再需要的未完成项。',
       confirmText: '更新待办'
