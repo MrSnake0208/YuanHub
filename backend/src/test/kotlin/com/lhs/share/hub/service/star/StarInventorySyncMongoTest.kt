@@ -9,10 +9,12 @@ import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.handler.InventoryExceptionHandler
 import com.lhs.share.hub.controller.star.StarStateController
 import com.lhs.share.hub.controller.star.request.StarInventoryEntryRequest
+import com.lhs.share.hub.controller.star.request.StarInventoryScanScope
 import com.lhs.share.hub.controller.star.request.StarInventorySyncCounts
 import com.lhs.share.hub.controller.star.request.StarInventorySyncEntry
 import com.lhs.share.hub.controller.star.request.StarInventorySyncExperience
 import com.lhs.share.hub.controller.star.request.StarInventorySyncRequest
+import com.lhs.share.hub.controller.star.request.StarPlanInheritanceRequest
 import com.lhs.share.hub.controller.star.request.StarStatePatchRequest
 import com.lhs.share.hub.controller.star.request.StarStateRebuildRequest
 import com.lhs.share.hub.controller.star.request.StarStateRestoreRequest
@@ -191,6 +193,116 @@ class StarInventorySyncMongoTest {
             0,
             listOf(StarOperatorLoadout("op", StarLoadoutSlots(main1 = "old"))),
             java.time.Instant.now(),
+        )
+    }
+
+    @Test fun `each scope replaces the entire generation and uses the existing inheritance workflow`() {
+        seed()
+        stateService.patch(
+            "owner",
+            "a",
+            StarStatePatchRequest(
+                0,
+                1,
+                listOf(
+                    StarInventoryEntryRequest("old", "main", "天府", "orange", 20),
+                    StarInventoryEntryRequest("purple-main", "main", "武曲", "purple", 1),
+                    StarInventoryEntryRequest("purple-support", "support", "文曲", "purple", 20),
+                    StarInventoryEntryRequest("blue-main", "main", "天梁", "blue", 1),
+                ),
+                mapOf("old" to 60, "purple-support" to 40),
+                StarWorkspaceExperienceRequest(7, 8, 9),
+                StarWorkspaceBagRequest(4, 500),
+            ),
+        )
+        val originalWear = loadouts.findByUserIdAndAccountId("owner", "a")!!
+        loadouts.replaceForGeneration(
+            "owner",
+            "a",
+            originalWear.revision,
+            0,
+            listOf(StarOperatorLoadout("op", StarLoadoutSlots(main1 = "old", support1 = "purple-support"))),
+            java.time.Instant.now(),
+        )
+        val orange = request().copy(
+            version = 2,
+            counts = StarInventorySyncCounts(1, 1),
+            inventory = listOf(
+                StarInventorySyncEntry("main", "天府", "orange", 20),
+                StarInventorySyncEntry("support", "文昌", "orange", 1),
+            ),
+            experience = StarInventorySyncExperience(0, null, 3),
+            bag = StarWorkspaceBagRequest(15, 500),
+            scope = StarInventoryScanScope.ORANGE,
+        )
+        val syncs = service()
+        assertEquals(
+            "star_sync_invalid",
+            assertThrows(InventoryApiException::class.java) { syncs.sync("owner", "a", orange) }.code,
+        )
+        val receipt = syncs.syncScoped("owner", "a", orange)
+        val synced = stateService.current("owner", "a")
+        assertEquals(1L, receipt.generation)
+        assertEquals(receipt.generation, synced.generation)
+        assertTrue(receipt.inheritancePending)
+        assertEquals(2, synced.inventory.size)
+        assertTrue(synced.inventory.all { it.quality == "orange" })
+        val orangeMain = synced.inventory.single { it.kind == "main" }
+        val wear = loadouts.findByUserIdAndAccountId("owner", "a")!!
+        assertEquals(1L, wear.generation)
+        assertEquals(orangeMain.instanceId, wear.loadouts.single().slots.main1)
+        assertEquals(null, wear.loadouts.single().slots.support1)
+        assertTrue(synced.planTargets.isEmpty())
+        val source = syncs.inheritanceSource("owner", "a")!!
+        assertEquals(receipt.recoveryPointId, source.sourceRecoveryPointId)
+        assertEquals(1L, source.targetGeneration)
+        assertEquals(setOf("old", "purple-main", "purple-support", "blue-main"), source.sourceState.inventory.map { it.instanceId }.toSet())
+        assertEquals(
+            mapOf("old" to 60, "purple-support" to 40),
+            source.sourceState.planTargets.associate { it.instanceId to it.targetLevel },
+        )
+        assertEquals(15, synced.bag.currentCount)
+        assertEquals(listOf(0, null, 3), listOf(synced.experience.orange, synced.experience.purple, synced.experience.white))
+        assertEquals(receipt, syncs.syncScoped("owner", "a", orange))
+        assertEquals(receipt, syncs.status("owner", "a", orange.scanId))
+        assertEquals(synced, stateService.current("owner", "a"))
+
+        val withPurple = orange.copy(
+            scanId = UUID.randomUUID().toString(),
+            counts = StarInventorySyncCounts(2, 1),
+            inventory = orange.inventory + StarInventorySyncEntry("main", "天梁", "purple", 1),
+            scope = StarInventoryScanScope.ORANGE_WITH_PURPLE_MAIN,
+        )
+        assertEquals(
+            "star_plan_inheritance_pending",
+            assertThrows(InventoryApiException::class.java) { syncs.syncScoped("owner", "a", withPurple) }.code,
+        )
+        syncs.resolveInheritance(
+            "owner",
+            "a",
+            "confirm",
+            StarPlanInheritanceRequest(
+                UUID.randomUUID().toString(),
+                source.sourceRecoveryPointId,
+                synced.generation,
+                synced.revision,
+                mapOf(orangeMain.instanceId to 60),
+            ),
+        )
+        val updated = syncs.syncScoped("owner", "a", withPurple)
+        val after = stateService.current("owner", "a")
+        assertEquals(2L, updated.generation)
+        assertTrue(updated.inheritancePending)
+        assertEquals(3, after.inventory.size)
+        assertEquals("天梁", after.inventory.single { it.kind == "main" && it.quality == "purple" }.name)
+        assertTrue(after.inventory.filter { it.kind == "support" }.all { it.quality == "orange" })
+        val newWear = loadouts.findByUserIdAndAccountId("owner", "a")!!
+        assertEquals(2L, newWear.generation)
+        val newMain = after.inventory.single { it.kind == "main" && it.quality == "orange" }
+        assertEquals(newMain.instanceId, newWear.loadouts.single().slots.main1)
+        assertEquals(
+            listOf(StarStatePlanTarget(orangeMain.instanceId, 60)),
+            syncs.inheritanceSource("owner", "a")!!.sourceState.planTargets,
         )
     }
 

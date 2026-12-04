@@ -9,7 +9,7 @@
               @submit.prevent="applySearch" v-html="filterFields"></form>
             <section class="bag-summary" aria-label="背包数量与经验星曜摘要">
               <dl class="bag-counts">
-                <div><dt>背包数量</dt><dd class="bag-stock-input shared-bag-value">{{ share.bag?.current_count ?? share.inventory.length }}</dd></div>
+                <div><dt>背包数量</dt><dd class="bag-stock-input shared-bag-value">{{ share.bag ? (share.bag.current_count ?? '—') : share.inventory.length }}</dd></div>
                 <div><dt>背包容量</dt><dd class="bag-stock-input shared-bag-value">{{ share.bag?.capacity ?? '—' }}</dd></div>
               </dl>
               <div class="bag-experience">
