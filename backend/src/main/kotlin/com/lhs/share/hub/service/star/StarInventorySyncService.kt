@@ -167,7 +167,9 @@ class StarInventorySyncService(
                         },
                         emptyMap(),
                         StarWorkspaceExperienceRequest(request.experience.orange, request.experience.purple, request.experience.white),
-                        request.bag ?: StarWorkspaceBagRequest(currentCount = request.inventory.size),
+                        request.bag ?: StarWorkspaceBagRequest(
+                            currentCount = if (request.scope == null) request.inventory.size else null,
+                        ),
                         "pre_ocr_rebuild",
                     ),
                 )
