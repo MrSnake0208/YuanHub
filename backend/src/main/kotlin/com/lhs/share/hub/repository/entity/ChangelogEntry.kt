@@ -2,9 +2,17 @@ package com.lhs.share.hub.repository.entity
 
 import org.springframework.data.annotation.Id
 import org.springframework.data.annotation.Version
+import org.springframework.data.convert.ValueConverter
 import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal const val CHANGELOG_TIME_ZONE = "Asia/Shanghai"
+private val changelogZone = ZoneId.of(CHANGELOG_TIME_ZONE)
+
+internal fun Instant.toChangelogDate(): LocalDate = atZone(changelogZone).toLocalDate()
 
 enum class ChangelogRevisionState {
     DRAFT,
@@ -26,6 +34,9 @@ data class ChangelogWorkingRevision(
     val rejectionReason: String? = null,
     val rejectedBy: String? = null,
     val rejectedAt: Instant? = null,
+    @field:ValueConverter(ActivityCalendarDateConverter::class)
+    val releaseDate: LocalDate? = null,
+    val notify: Boolean = true,
 )
 
 data class ChangelogPublishedRevision(
@@ -40,7 +51,12 @@ data class ChangelogPublishedRevision(
     val approvedBy: String,
     @Indexed
     val publishedAt: Instant,
-)
+    @field:ValueConverter(ActivityCalendarDateConverter::class)
+    val releaseDate: LocalDate? = null,
+    val notify: Boolean = true,
+) {
+    fun effectiveReleaseDate(): LocalDate = releaseDate ?: publishedAt.toChangelogDate()
+}
 
 @Document("changelog_entries")
 data class ChangelogEntry(
@@ -56,4 +72,7 @@ data class ChangelogEntry(
     val withdrawnBy: String? = null,
     @Version
     val version: Long? = null,
-)
+) {
+    fun draftReleaseDate(): LocalDate =
+        workingRevision?.releaseDate ?: publishedRevision?.effectiveReleaseDate() ?: createdAt.toChangelogDate()
+}

@@ -4,6 +4,7 @@ import com.lhs.share.hub.repository.entity.ChangelogEntry
 import com.lhs.share.hub.repository.entity.ChangelogPublishedRevision
 import com.lhs.share.hub.repository.entity.ChangelogWorkingRevision
 import java.time.Instant
+import java.time.LocalDate
 
 data class ChangelogPublicResponse(
     val id: String,
@@ -12,6 +13,8 @@ data class ChangelogPublicResponse(
     val versionLabel: String,
     val body: Map<String, Any?>,
     val publishedAt: Instant,
+    val releaseDate: LocalDate,
+    val notify: Boolean,
 ) {
     companion object {
         fun of(entry: ChangelogEntry): ChangelogPublicResponse {
@@ -23,6 +26,8 @@ data class ChangelogPublicResponse(
                 revision.versionLabel,
                 revision.body,
                 revision.publishedAt,
+                revision.effectiveReleaseDate(),
+                revision.notify,
             )
         }
     }
@@ -42,9 +47,11 @@ data class ChangelogWorkingResponse(
     val rejectionReason: String?,
     val rejectedBy: String?,
     val rejectedAt: Instant?,
+    val releaseDate: LocalDate,
+    val notify: Boolean,
 ) {
     companion object {
-        fun of(value: ChangelogWorkingRevision) = ChangelogWorkingResponse(
+        fun of(value: ChangelogWorkingRevision, releaseDate: LocalDate) = ChangelogWorkingResponse(
             value.revision,
             value.state.name,
             value.title,
@@ -58,6 +65,8 @@ data class ChangelogWorkingResponse(
             value.rejectionReason,
             value.rejectedBy,
             value.rejectedAt,
+            releaseDate,
+            value.notify,
         )
     }
 }
@@ -72,6 +81,8 @@ data class ChangelogPublishedAdminResponse(
     val submittedAt: Instant,
     val approvedBy: String,
     val publishedAt: Instant,
+    val releaseDate: LocalDate,
+    val notify: Boolean,
 ) {
     companion object {
         fun of(value: ChangelogPublishedRevision) = ChangelogPublishedAdminResponse(
@@ -84,6 +95,8 @@ data class ChangelogPublishedAdminResponse(
             value.submittedAt,
             value.approvedBy,
             value.publishedAt,
+            value.effectiveReleaseDate(),
+            value.notify,
         )
     }
 }
@@ -108,7 +121,7 @@ data class ChangelogAdminResponse(
             entry.createdAt,
             entry.updatedBy,
             entry.updatedAt,
-            entry.workingRevision?.let(ChangelogWorkingResponse::of),
+            entry.workingRevision?.let { ChangelogWorkingResponse.of(it, entry.draftReleaseDate()) },
             entry.publishedRevision?.let(ChangelogPublishedAdminResponse::of),
             entry.withdrawnAt,
             entry.withdrawnBy,

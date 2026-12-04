@@ -71,6 +71,14 @@
             <div class="fields">
               <label>标题<input v-model="form.title" :disabled="!editable" maxlength="120" required @input="markDirty"></label>
               <label>版本标签<input v-model="form.versionLabel" :disabled="!editable" maxlength="40" required placeholder="例如 v1.6.0" @input="markDirty"></label>
+              <label>日期（北京时间）<input v-model="form.releaseDate" type="date" :max="today" :disabled="!editable" required @focus="refreshToday" @input="markDirty"></label>
+              <div class="notify-field">
+                <label class="notify-toggle">
+                  <input v-model="form.notify" type="checkbox" :disabled="!editable" aria-describedby="changelog-notify-help" @change="markDirty">
+                  在今日一览提醒玩家
+                </label>
+                <small id="changelog-notify-help">关闭后只出现在更新日志页</small>
+              </div>
             </div>
 
             <div class="editor-label"><div><span>正文</span><small>{{ editable ? '所见即所得编辑' : '只读预览' }}</small></div><button type="button" class="preview-toggle" :aria-pressed="preview" @click="preview = !preview">{{ preview ? '收起预览' : '预览' }}</button></div>
@@ -95,7 +103,11 @@
             <p v-if="actionError" class="notice error" role="alert">{{ actionError }}</p>
 
             <section v-if="preview" class="preview" aria-label="发布效果预览">
-              <header><span>{{ form.versionLabel || '版本标签' }}</span><h2>{{ form.title || '标题' }}</h2></header>
+              <header>
+                <span>{{ form.versionLabel || '版本标签' }}</span>
+                <p class="preview-meta"><time v-if="form.releaseDate" :datetime="form.releaseDate">{{ form.releaseDate }}</time>{{ form.releaseDate ? ' · ' : '' }}{{ form.notify ? '在今日一览提醒' : '不在今日一览提醒' }}</p>
+                <h2>{{ form.title || '标题' }}</h2>
+              </header>
               <ChangelogContent :body="editor ? editor.getJSON() : emptyChangelogBody()" />
             </section>
           </template>
@@ -126,6 +138,7 @@ import { productVersionLabel } from '../../config/buildInfo.js'
 import { IMAGE_UPLOAD_PROFILES, prepareImageUpload } from '../../utils/imageUpload.js'
 import { auth } from '../../store/auth.js'
 import { ADMIN_PERMISSIONS, hasPermission } from '../../utils/authPermissions.js'
+import { BUSINESS_TIMEZONE, dateInZone } from '../../utils/businessDay.js'
 import { changelogExtensions, emptyChangelogBody, isChangelogBodyEmpty } from '../../utils/changelogContent.js'
 import { useUnsavedChanges } from '../../utils/useUnsavedChanges.js'
 
@@ -144,7 +157,8 @@ const actionError = ref('')
 const page = ref(1)
 const hasNext = ref(false)
 const imageInput = ref(null)
-const form = reactive({ title: '', versionLabel: '' })
+const today = ref(dateInZone(BUSINESS_TIMEZONE))
+const form = reactive({ title: '', versionLabel: '', releaseDate: '', notify: true })
 let applyingContent = false
 let mounted = false
 let loadRequestId = 0
@@ -205,6 +219,7 @@ function formatTime(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('zh-CN', { hour12: false })
 }
 function markDirty() { dirty.value = true }
+function refreshToday() { today.value = dateInZone(BUSINESS_TIMEZONE) }
 
 async function load(nextPage, preferredId) {
   const requestId = ++loadRequestId
@@ -243,8 +258,11 @@ function applyEntry(entry) {
   const contentVersion = ++contentRevision
   selected.value = entry
   const revision = displayedRevision(entry)
+  refreshToday()
   form.title = revision?.title || ''
   form.versionLabel = revision?.versionLabel || ''
+  form.releaseDate = revision?.releaseDate || today.value
+  form.notify = revision?.notify !== false
   actionError.value = ''
   conflict.value = false
   preview.value = false
@@ -265,10 +283,13 @@ function startNew() {
 function validateForm() {
   if (!form.title.trim()) return '请填写标题'
   if (!form.versionLabel.trim()) return '请填写版本标签'
+  if (!form.releaseDate) return '请填写日期'
+  refreshToday()
+  if (form.releaseDate > today.value) return '日期不能晚于北京时间今天'
   if (!editor.value || isChangelogBodyEmpty(editor.value.getJSON())) return '请填写正文'
   return ''
 }
-function localPayload() { return { title: form.title, versionLabel: form.versionLabel, body: editor.value.getJSON(), expectedVersion: selected.value.version } }
+function localPayload() { return { ...form, body: editor.value.getJSON(), expectedVersion: selected.value.version } }
 function replaceEntry(entry) {
   const index = entries.value.findIndex(function (item) { return item.id === entry.id })
   if (index >= 0) entries.value.splice(index, 1, entry)
@@ -412,8 +433,11 @@ onBeforeUnmount(function () { mounted = false; loadRequestId += 1; operationId +
 .editor-title { color: var(--theme-strong-text, var(--tea)) }
 .panel-head small { color: var(--ink-60) }
 .fields label { color: var(--ink-60) }
-.fields input { border: 1px solid var(--line); border-radius: 9px; background: var(--paper); color: var(--ink); outline: none }
-.fields input:focus { border-color: var(--theme-focus, var(--accent)); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.16) }
+.fields input:not([type=checkbox]) { border: 1px solid var(--line); border-radius: 9px; background: var(--paper); color: var(--ink); outline: none }
+.fields input:not([type=checkbox]):focus { border-color: var(--theme-focus, var(--accent)); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.16) }
+.notify-toggle input { accent-color: var(--tea) }
+.notify-toggle input:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
+.notify-field small,.preview-meta { color: var(--ink-60) }
 .editor-label { color: var(--ink-60) }
 .preview-toggle { border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer }
 .preview-toggle[aria-pressed=true] { background: var(--paper); border-color: var(--accent) }

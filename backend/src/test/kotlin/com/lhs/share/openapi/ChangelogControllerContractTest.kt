@@ -31,6 +31,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import java.time.Instant
+import java.time.LocalDate
 
 class ChangelogControllerContractTest {
     private val service = mockk<ChangelogService>()
@@ -52,11 +53,11 @@ class ChangelogControllerContractTest {
 
     @Test
     fun `public response exposes only the published projection`() {
-        every { service.publicEntries(1, 10) } returns PagedDTO(
+        every { service.publicEntries(1, 10, false) } returns PagedDTO(
             false,
             1,
             1,
-            listOf(ChangelogPublicResponse("chg_1", 2, "新版", "2.0", body, Instant.EPOCH)),
+            listOf(ChangelogPublicResponse("chg_1", 2, "新版", "2.0", body, Instant.EPOCH, LocalDate.of(1970, 1, 1), true)),
         )
 
         mockMvc.perform(get("/v1/changelog"))
