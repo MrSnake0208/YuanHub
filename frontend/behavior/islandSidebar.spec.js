@@ -406,9 +406,9 @@ it('普通功能保持直达，更多默认收起且版本信息不重复跳转'
   }
   expect(wrapper.get('.sidebar-more').attributes('open')).toBeUndefined()
   expect(wrapper.get('.mobile-more').attributes('open')).toBeUndefined()
-  expect(wrapper.findAll('.sidebar-more-version, .foot-version')).toHaveLength(2)
-  const desktopVersion = wrapper.get('.sidebar-more-panel > .sidebar-more-version:last-child')
-  const mobileVersion = wrapper.get('.mobile-drawer .foot-version')
+  expect(wrapper.findAll('.sidebar-footer-version, .foot-version')).toHaveLength(2)
+  const desktopVersion = wrapper.get('.island-foot > .sidebar-account-tools + .sidebar-footer-version')
+  const mobileVersion = wrapper.get('.mobile-drawer-foot > .foot-version')
   expect(desktopVersion.element.tagName).toBe('P')
   expect(mobileVersion.element.tagName).toBe('SPAN')
   for (const version of [desktopVersion, mobileVersion]) {
