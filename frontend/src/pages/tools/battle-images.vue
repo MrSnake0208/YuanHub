@@ -23,35 +23,33 @@
               </button>
             </div>
           </div>
-          <div v-if="showStickyColumns" class="battle-sticky-column-strip" aria-hidden="true">
-            <div class="wrap">
-              <div class="battle-sticky-column-frame">
-                <table class="battle-sticky-column-table">
-                  <colgroup :style="{ '--battle-slot-count': battleRecorder.displayColumns.length, '--battle-filled-count': battleRecorder.filledColumnCount }">
-                    <col class="battle-leading-column">
-                    <col v-for="column in battleRecorder.displayColumns" :key="column.slots[0]" class="battle-slot-column" :class="{ 'is-filled-slot': column.name }">
-                    <col class="battle-remark-column">
-                  </colgroup>
-                  <tbody><tr>
-                    <td class="battle-sticky-column-label">回合</td>
-                    <td v-for="column in battleRecorder.displayColumns" :key="column.slots[0]" :class="{ 'is-empty-slot': !column.name }">
-                      <span class="battle-sticky-column-cell">
-                        <b>{{ column.position }}</b>
-                        <span v-if="column.merged" class="battle-pair-portraits">
-                          <span v-for="(member, index) in column.operators" :key="column.slots[index]">
-                            <img v-if="battleRecorder.portraits[column.slots[index]]" :src="battleRecorder.portraits[column.slots[index]]" alt="">
-                            <span v-else>{{ member.name.slice(-1) }}</span>
-                          </span>
+        </div>
+        <div v-if="showStickyColumns" class="battle-sticky-column-strip" aria-hidden="true">
+          <div class="wrap">
+            <div class="battle-sticky-column-frame" :style="{ width: `${battleRecorder.tableWidth}px` }">
+              <table class="battle-sticky-column-table">
+                <colgroup :style="{ '--battle-slot-count': battleRecorder.displayColumns.length, '--battle-filled-count': battleRecorder.filledColumnCount }">
+                  <col class="battle-leading-column">
+                  <col v-for="column in battleRecorder.displayColumns" :key="column.slots[0]" class="battle-slot-column" :class="{ 'is-filled-slot': column.name }">
+                </colgroup>
+                <tbody><tr>
+                  <td class="battle-sticky-column-label">回合</td>
+                  <td v-for="column in battleRecorder.displayColumns" :key="column.slots[0]" :class="{ 'is-empty-slot': !column.name, 'is-active-column': battleRecorder.editingColumn === column.slots[0] }">
+                    <span class="battle-sticky-column-cell">
+                      <b>{{ column.position }}</b>
+                      <span v-if="column.merged" class="battle-pair-portraits">
+                        <span v-for="(member, index) in column.operators" :key="column.slots[index]">
+                          <img v-if="battleRecorder.portraits[column.slots[index]]" :src="battleRecorder.portraits[column.slots[index]]" alt="">
+                          <span v-else>{{ member.name.slice(-1) }}</span>
                         </span>
-                        <img v-else-if="column.name && battleRecorder.portraits[column.slots[0]]" :src="battleRecorder.portraits[column.slots[0]]" alt="">
-                        <strong v-if="column.name">{{ column.name }}</strong>
-                        <span v-else>空</span>
                       </span>
-                    </td>
-                    <td class="battle-sticky-column-label">备注</td>
-                  </tr></tbody>
-                </table>
-              </div>
+                      <img v-else-if="column.name && battleRecorder.portraits[column.slots[0]]" :src="battleRecorder.portraits[column.slots[0]]" alt="">
+                      <strong v-if="column.name">{{ column.name }}</strong>
+                      <span v-else>空</span>
+                    </span>
+                  </td>
+                </tr></tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -297,7 +295,7 @@ const stickyStyle = computed(() => isPhone.value ? undefined : {
 })
 const showStickyBar = computed(() => !isPhone.value && headerPast.value)
 const actionTableHead = computed(() => !isPhone.value && kind.value === 'actions' ? battleRecorder.value?.tableHead : null)
-const showStickyColumns = computed(() => showStickyBar.value && actionTableHead.value && passedActionHead.value === actionTableHead.value && !battleRecorder.value.overflowing)
+const showStickyColumns = computed(() => showStickyBar.value && actionTableHead.value && passedActionHead.value === actionTableHead.value && battleRecorder.value.tableWidth > 0 && !battleRecorder.value.overflowing)
 const draftChip = ref(null), draftSheet = ref(null), draftSheetOpen = ref(false)
 const clearDraftButton = ref(null), undoButton = ref(null), undoExportButton = ref(null)
 const undoNotice = shallowRef(null), failedUndo = shallowRef(null)
