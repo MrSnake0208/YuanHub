@@ -37,8 +37,15 @@ class StarInventorySyncService(
     private val mapper: ObjectMapper,
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
 ) {
-    fun sync(userId: String, accountId: String, request: StarInventorySyncRequest): StarInventorySyncResponse =
-        synchronize(userId, accountId, request)
+    fun sync(userId: String, accountId: String, request: StarInventorySyncRequest): StarInventorySyncResponse {
+        if (request.scope != null) invalid("自定义扫描请使用范围同步接口")
+        return synchronize(userId, accountId, request)
+    }
+
+    fun syncScoped(userId: String, accountId: String, request: StarInventorySyncRequest): StarInventorySyncResponse {
+        if (request.scope == null) invalid("请指定自定义扫描范围")
+        return synchronize(userId, accountId, request)
+    }
 
     fun previewImport(
         userId: String,
@@ -46,6 +53,7 @@ class StarInventorySyncService(
         request: StarInventorySyncRequest,
         scope: StarInventoryImportScope,
     ): StarInventoryImportPreview {
+        if (request.scope != null) invalid("网页补传需要完整的星石背包")
         val account = accounts.requireAccount(userId, accountId)
         if (account.game != scope.game) conflict("star_sync_account_changed", "目标账号游戏版本已变化，请重新选择文件")
         validate(request, account.game)
@@ -66,6 +74,7 @@ class StarInventorySyncService(
         scope: StarInventoryImportScope,
     ): StarInventorySyncResponse {
         require(scope.generation != null && scope.revision != null)
+        if (request.scope != null) invalid("网页补传需要完整的星石背包")
         return synchronize(userId, accountId, request, scope)
     }
 
@@ -158,7 +167,9 @@ class StarInventorySyncService(
                         },
                         emptyMap(),
                         StarWorkspaceExperienceRequest(request.experience.orange, request.experience.purple, request.experience.white),
-                        request.bag ?: StarWorkspaceBagRequest(currentCount = request.inventory.size),
+                        request.bag ?: StarWorkspaceBagRequest(
+                            currentCount = if (request.scope == null) request.inventory.size else null,
+                        ),
                         "pre_ocr_rebuild",
                     ),
                 )
@@ -311,7 +322,10 @@ class StarInventorySyncService(
     companion object {
         fun validate(request: StarInventorySyncRequest, game: String) {
             if (game !in setOf("如鸢", "代号鸢")) invalid("绑定账号游戏版本无效")
-            if (request.format != "maayuan-star-inventory" || request.version != 1 || !request.complete) invalid("需要完整的星石扫描")
+            val expectedVersion = if (request.scope == null) 1 else 2
+            if (request.format != "maayuan-star-inventory" || request.version != expectedVersion || !request.complete) {
+                invalid("扫描范围或协议版本无效，且所选范围必须识别完整")
+            }
             if (!Regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$").matches(request.scanId)) invalid("scan_id 必须为 UUID")
             if (request.inventory.size > 1000 || request.counts.main < 0 || request.counts.support < 0 ||
                 request.counts.main != request.inventory.count { it.kind == "main" } ||
@@ -320,13 +334,15 @@ class StarInventorySyncService(
                 invalid("主辅星数量与条目不一致")
             }
             request.bag?.let {
-                if (it.currentCount != request.inventory.size ||
-                    it.capacity?.let { capacity -> capacity <= 0 || capacity < request.inventory.size } == true
+                val current = it.currentCount ?: invalid("背包当前数量无效")
+                if (current < request.inventory.size || request.scope == null && current != request.inventory.size ||
+                    it.capacity?.let { capacity -> capacity <= 0 || capacity < current } == true
                 ) {
                     invalid("背包数量或容量与条目不一致")
                 }
             }
             request.inventory.forEach {
+                if (request.scope?.includes(it.kind, it.quality) == false) invalid("星石条目超出所选扫描范围")
                 val names = when (it.kind) {
                     "main" -> StarStoneCatalog.MAIN_NAMES
                     "support" -> StarStoneCatalog.SUPPORT_NAMES

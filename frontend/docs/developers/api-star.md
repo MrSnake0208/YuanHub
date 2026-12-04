@@ -3,6 +3,8 @@
 星石完整识别结果直接复用结构化同步服务，不上传截图。
 
 - MaaYuan 自动同步：`POST /open-api/star/inventory-sync`，绑定账号连接码需要 `star:sync:write`（30003）。`GET /open-api/star/inventory-sync/{scan_id}` 查询持久回执。
+- MaaYuan 自定义范围使用 `POST /open-api/star/inventory-sync/scoped`，沿用同一连接码权限和回执查询。正文使用 `version: 2` 和 `scope`。`orange` 覆盖橙色主星与辅星，`orange_with_purple_main` 还覆盖紫色主星。`complete: true` 表示所选范围内的主星与辅星均已扫完，`counts` 统计该范围内的条目。可附上游戏显示的整包数量和容量，整包数量允许大于本次条目数。
+- MaaYuan 每个新批次都以本次上报的条目整体替换云端背包，生成一个新的 `generation`。例如仅橙星同步后，当前背包只包含本次上报的橙色主星与辅星。同步前的背包进入恢复点，佩戴匹配和旧养成计划继承沿用完整背包的流程。原批次重试会返回原回执。经验星曜与版本 1 使用相同的数量及 `null` 语义。
 - 网页手动补传：星石背包 → 页头「导入/导出」弹窗 → 导入页签选择 JSON 文件 → 核对字段表与风险 → 底栏「确认替换」。来源指引、错误与技术详情位于同一页签，正文不再展开导入区；桌面为共用 DataExchangeDialog，手机为底部弹层。自动区分原有 YuanHub 备份、MaaYuan `inventory.json`（schemaVersion 2 / local-shadow）和 `inventory-sync.json`（maayuan-star-inventory / version 1）。不按文件名判断。
 - 导出页签沿用「当前账号」范围及账号说明，底栏「下载备份」，备份包含星石背包、养成计划和经验星曜。页头依次显示「分享背包」「导入/导出」「帮助」「更多」。「分享背包」显示当前账号的星石公开状态，点击后可管理链接或生成图片。公开页复用背包整理的筛选区和网格，可切换星石明细与名称汇总。明细支持单组及全部展开或折叠，汇总固定按名称排序。两种视图均只显示当前等级，手机端通过主星、辅星页签切换。链接使用原分享码及独立权限，公开星石接口额外返回可空的 `bag` 与 `experience` 统计。弹窗关闭保留当前预览，不新增放弃确认；账号切换、重置或确认导入成功后关闭弹窗，读取文件或确认替换期间不能关闭或切换页签。
 - 手动补传使用当前用户 JWT：`POST /v1/star/inventory-sync/preview?account_id=...` 只校验、预览；`POST /v1/star/inventory-sync?account_id=...` 确认保存。正文为 `{document, game, source_format}`，确认额外要求 `expected_generation`、`expected_revision`；`source_format` 为 `local-ocr` 或 `compact`。`document` 仍是现有严格精简协议，不含诊断或内部身份字段。
