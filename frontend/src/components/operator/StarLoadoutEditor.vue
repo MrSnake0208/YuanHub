@@ -82,8 +82,15 @@
               </div>
               <label class="star-manual-field star-query">
                 <span>等级（1–{{ manualLevelMax }}）</span>
-                <input v-model.number="manualLevel" type="number" inputmode="numeric" min="1" :max="manualLevelMax" step="1" required />
+                <input :value="manualLevel" type="text" inputmode="numeric" @input="inputManualLevel" @blur="clampManualLevel" />
               </label>
+            </div>
+            <div class="star-manual-levels" role="group" aria-label="快捷等级">
+              <button v-for="level in manualLevelChoices" :key="level" type="button" class="chip touch-target"
+                :class="{ on: Number(manualLevel) === level }" :aria-pressed="Number(manualLevel) === level"
+                :disabled="manualAddSaving" @click="manualLevel = String(level)">
+                {{ level === manualLevelMax ? '满级 ' + level : level }}
+              </button>
             </div>
             <p class="star-manual-hint">添加后立即存入星石背包。</p>
             <p v-if="manualAddError" class="star-manual-error" role="alert">{{ manualAddError }}</p>
@@ -168,15 +175,19 @@ const manualAddError = ref('')
 const manualAddNotice = ref('')
 const manualName = ref('')
 const manualQuality = ref('orange')
-const manualLevel = ref(1)
+const manualLevel = ref('1')
 const manualNameOptions = computed(() => (activeKind.value === 'main' ? MAIN_STAR_OPTIONS : ASSIST_STAR_OPTIONS)
   .map(name => ({ value: name, label: name })))
 const manualQualityOptions = Object.entries(STAR_QUALITY_LABELS).map(([value, label]) => ({ value, label }))
 const manualLevelMax = computed(() => starMaximumLevel(manualQuality.value))
+const manualLevelChoices = computed(() => [1, ...Array.from({ length: manualLevelMax.value / 10 }, (_, index) => (index + 1) * 10)])
 let manualAddNoticeTimer
 let manualAddDisposed = false
 
 watch(activeKind, () => { manualName.value = ''; manualAddError.value = '' })
+watch(manualLevelMax, max => {
+  if (Number(manualLevel.value) > max) clampManualLevel()
+})
 onBeforeUnmount(() => {
   manualAddDisposed = true
   clearTimeout(manualAddNoticeTimer)
@@ -185,7 +196,7 @@ onBeforeUnmount(() => {
 async function openManualAdd() {
   manualName.value = ''
   manualQuality.value = 'orange'
-  manualLevel.value = 1
+  manualLevel.value = '1'
   manualAddError.value = ''
   manualAddNotice.value = ''
   manualAddOpen.value = true
@@ -201,8 +212,22 @@ async function closeManualAdd() {
   if (restoreFocus) manualAddButton.value?.focus()
 }
 
+function inputManualLevel(event) {
+  const input = event.target
+  const digits = input.value.replace(/\D/g, '')
+  if (digits !== input.value) input.value = digits
+  manualLevel.value = digits
+}
+
+function clampManualLevel() {
+  const level = Math.min(manualLevelMax.value, Math.max(1, Number(manualLevel.value)))
+  manualLevel.value = String(level)
+  return level
+}
+
 function submitManualAdd() {
   if (manualAddSaving.value) return
+  const level = clampManualLevel()
   const slot = targetSlot.value
   const kind = slotKind(slot)
   const name = manualName.value
@@ -216,7 +241,7 @@ function submitManualAdd() {
   }
   manualAddError.value = ''
   manualAddSaving.value = true
-  emit('add-star', { slot, kind, name, quality: manualQuality.value, level: manualLevel.value }, ({ error, equipped }) => {
+  emit('add-star', { slot, kind, name, quality: manualQuality.value, level }, ({ error, equipped }) => {
     if (manualAddDisposed) return
     manualAddSaving.value = false
     if (error) { manualAddError.value = error; return }
@@ -393,6 +418,12 @@ async function savePresets(next) {
 .star-manual-field input,
 .star-manual-field :deep(.planner-select-trigger) { min-height: var(--control-h); }
 .star-manual-field input { height: auto; }
+.star-manual-levels { display: flex; flex-wrap: wrap; gap: 8px; }
+.star-manual-levels .chip { min-width: 36px; min-height: 26px; padding: 2px 7px; font-size: 12px; }
+.star-manual-levels .chip:disabled { opacity: .55; cursor: not-allowed; }
+@media (hover: none), (pointer: coarse) {
+  .star-manual-levels .chip::after { height: calc(100% + 8px); }
+}
 .star-manual-hint, .star-manual-feedback, .star-manual-error { margin: 0; font-size: 12px; }
 .star-manual-hint { color: var(--ink-60); }
 .star-manual-error { color: var(--theme-danger-text); }
