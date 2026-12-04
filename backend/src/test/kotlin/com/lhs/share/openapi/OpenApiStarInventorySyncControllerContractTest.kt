@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.handler.InventoryExceptionHandler
+import com.lhs.share.hub.controller.star.request.StarInventoryScanScope
 import com.lhs.share.hub.controller.star.request.StarInventorySyncRequest
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import com.lhs.share.hub.service.star.StarInventorySyncResponse
@@ -128,6 +129,35 @@ class OpenApiStarInventorySyncControllerContractTest {
         bad.forEach { request -> assertThrows(InventoryApiException::class.java) { StarInventorySyncService.validate(request, "如鸢") } }
         assertThrows(InventoryApiException::class.java) { StarInventorySyncService.validate(valid, "unknown") }
         StarInventorySyncService.validate(valid, "代号鸢")
+    }
+
+    @Test fun `scoped HTTP accepts the versioned range with the existing bound account permission`() {
+        val wire = (mapper.readTree(body) as ObjectNode).put("version", 2).put("scope", "orange")
+        wire.putObject("bag").put("current_count", 10).put("capacity", 40)
+        val request = StarInventorySyncRequest.fromWire(wire)
+        assertEquals(StarInventoryScanScope.ORANGE, request.scope)
+        StarInventorySyncService.validate(request, "如鸢")
+        assertThrows(InventoryApiException::class.java) { StarInventorySyncService.validate(request.copy(version = 1), "如鸢") }
+        assertThrows(InventoryApiException::class.java) { StarInventorySyncService.validate(request.copy(scope = null), "如鸢") }
+        val purple = request.copy(inventory = request.inventory.map { it.copy(quality = "purple") })
+        assertThrows(InventoryApiException::class.java) { StarInventorySyncService.validate(purple, "如鸢") }
+        StarInventorySyncService.validate(purple.copy(scope = StarInventoryScanScope.ORANGE_WITH_PURPLE_MAIN), "如鸢")
+
+        val tokens = mockk<OpenApiTokenService>()
+        val service = mockk<StarInventorySyncService>()
+        every { tokens.validateAuthorization("Bearer sync", OpenApiPermission.STAR_SYNC_WRITE) } returns OpenApiPrincipal("owner", "bound")
+        every { tokens.validateAuthorization(null, OpenApiPermission.STAR_SYNC_WRITE) } throws
+            InventoryApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Missing token")
+        val receipt = StarInventorySyncResponse(request.scanId, "synced", "bound", 3, 6, "point", false)
+        every { service.syncScoped("owner", "bound", request) } returns receipt
+        val mvc = MockMvcBuilders.standaloneSetup(OpenApiStarInventorySyncController(tokens, service))
+            .setControllerAdvice(InventoryExceptionHandler())
+            .setMessageConverters(MappingJackson2HttpMessageConverter(mapper)).build()
+        val postScoped = post("/open-api/star/inventory-sync/scoped").contentType(MediaType.APPLICATION_JSON).content(wire.toString())
+        mvc.perform(postScoped).andExpect(status().isUnauthorized)
+        val response = mvc.perform(postScoped.header("Authorization", "Bearer sync")).andExpect(status().isOk).andReturn()
+        assertEquals("bound", mapper.readTree(response.response.contentAsString)["data"]["account_id"].asText())
+        verify(exactly = 1) { service.syncScoped("owner", "bound", request) }
     }
 
     @Test fun `HTTP uses dedicated permission and only the token bound owner`() {
