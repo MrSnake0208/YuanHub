@@ -9,6 +9,7 @@ import com.lhs.share.hub.controller.changelog.response.ChangelogPublicResponse
 import com.lhs.share.hub.repository.ChangelogEntryRepository
 import com.lhs.share.hub.repository.entity.AdminAuditAction
 import com.lhs.share.hub.repository.entity.AdminAuditLog
+import com.lhs.share.hub.repository.entity.AdminRole
 import com.lhs.share.hub.repository.entity.ChangelogEntry
 import com.lhs.share.hub.repository.entity.ChangelogPublishedRevision
 import com.lhs.share.hub.repository.entity.ChangelogRevisionState
@@ -197,7 +198,7 @@ class ChangelogService(
     private fun reviewable(entry: ChangelogEntry, actorUserId: String): ChangelogWorkingRevision {
         val working = entry.workingRevision ?: conflict("review_required", "没有待审核内容")
         if (working.state != ChangelogRevisionState.IN_REVIEW) conflict("review_required", "没有待审核内容")
-        if (working.authoredBy == actorUserId) {
+        if (working.authoredBy == actorUserId && !authorizationService.hasRole(actorUserId, AdminRole.SUPER_ADMIN)) {
             throw ChangelogApiException(HttpStatus.FORBIDDEN, "self_review_forbidden", "作者不能审核自己的内容")
         }
         return working

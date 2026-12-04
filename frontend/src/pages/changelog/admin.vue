@@ -166,7 +166,8 @@ const canEditDraft = computed(function () {
 })
 const editable = computed(() => canEditDraft.value && !operationLocked.value)
 const reviewable = computed(function () {
-  return canReview.value && working.value && working.value.state === 'IN_REVIEW' && working.value.authoredBy !== currentUserId.value
+  return canReview.value && working.value && working.value.state === 'IN_REVIEW' &&
+    (working.value.authoredBy !== currentUserId.value || auth.adminAccess?.superAdmin === true)
 })
 const canWithdraw = computed(function () {
   return canReview.value && selected.value && selected.value.publishedRevision && !selected.value.withdrawnAt

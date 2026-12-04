@@ -1065,7 +1065,7 @@ error_count / conflict_count / conflicts / errors / catalog_version
 正文是受限 Tiptap JSON，只允许段落、二/三级标题、粗体、斜体、列表、引用、链接、换行和图片。
 链接仅允许站内 `/` 路径及 HTTP(S)；图片必须引用 `/v1/media/upload` 返回的有效 JPG、PNG、WebP
 `media_id`。正文上限 200 KiB、1000 个节点。所有更新使用 Mongo 文档 `version` 作为并发令牌；
-过期版本返回 HTTP 409。作者自审返回 403，退回原因必填；发布、退回和撤回写入管理员审计日志。
+过期版本返回 HTTP 409。只有 `SUPER_ADMIN` 可以批准或退回自己写的更新日志，其他作者自审返回 HTTP 403；退回原因必填，发布、退回和撤回写入管理员审计日志。
 
 管理响应保留条目的 `created_by/created_at`、`updated_by/updated_at`；待审修订包含
 `authored_by`、`submitted_by/submitted_at`，发布快照继续保留提交人与提交时间，并增加
