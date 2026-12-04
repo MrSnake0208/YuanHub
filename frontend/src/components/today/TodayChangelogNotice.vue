@@ -2,7 +2,7 @@
   <section v-if="notice" class="changelog-notice" :class="{ 'is-expanded': expanded }" aria-label="最近更新">
     <div class="notice-meta">
       <span class="notice-tag">站点更新</span>
-      <time :datetime="notice.publishedAt">
+      <time :datetime="notice.releaseDate">
         <span class="notice-date">{{ notice.date }}</span>
         <span class="notice-short-date">{{ notice.shortDate }}</span>
       </time>
@@ -35,34 +35,33 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, ChevronDown, X } from '@lucide/vue'
 import { listChangelog } from '../../api/changelog.js'
+import { addCalendarDays, BUSINESS_TIMEZONE, dateInZone } from '../../utils/businessDay.js'
 import { changelogHighlights } from '../../utils/changelogContent.js'
 import { hasUnseenChangelog, markChangelogSeen } from '../../utils/changelogSeen.js'
 
-const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 const notice = ref(null)
 const expanded = ref(false)
 let disposed = false
 
 onMounted(async () => {
   try {
-    const { data: [entry] } = await listChangelog({ page: 1, size: 1 })
+    const { data: [entry] } = await listChangelog({ page: 1, size: 1, notify: true })
     if (disposed || !entry?.id || !hasUnseenChangelog(entry.id)) return
 
     const revision = entry.publishedRevision
     const title = revision?.title ?? entry.title
-    const publishedAt = revision?.publishedAt ?? entry.publishedAt
-    if (!title || !publishedAt) return
-    const date = new Date(publishedAt)
-    const age = Date.now() - date.getTime()
-    if (!(age >= 0 && age <= RECENT_WINDOW_MS)) return
+    const releaseDate = revision?.releaseDate ?? entry.releaseDate
+    const today = dateInZone(BUSINESS_TIMEZONE)
+    if (!title || !releaseDate || releaseDate < addCalendarDays(today, -7) || releaseDate > today) return
+    const date = new Date(releaseDate)
 
     notice.value = {
       id: entry.id,
       title,
       versionLabel: revision?.versionLabel || entry.versionLabel,
-      publishedAt,
-      date: date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' }),
-      shortDate: (date.getMonth() + 1) + '/' + date.getDate(),
+      releaseDate,
+      date: date.toLocaleDateString('zh-CN', { timeZone: 'UTC', month: 'long', day: 'numeric' }),
+      shortDate: (date.getUTCMonth() + 1) + '/' + date.getUTCDate(),
       highlights: changelogHighlights(revision?.body ?? entry.body, title)
     }
   } catch {

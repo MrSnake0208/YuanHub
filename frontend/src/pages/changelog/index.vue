@@ -15,7 +15,7 @@
         <p v-else-if="error && !entries.length" class="state error" role="alert">{{ error }} <button type="button" @click="load(1)">重试</button></p>
         <p v-else-if="!entries.length" class="state">还没有已发布的更新日志。</p>
         <article v-for="(entry, index) in entries" :id="'version-' + entry.id" :key="entry.id + '-' + entry.revision" class="changelog-card">
-          <header><span class="version">{{ index === 0 ? '最新公开日志 · ' : '' }}{{ entry.versionLabel }}</span><time :datetime="entry.publishedAt">{{ formatDate(entry.publishedAt) }}</time><h2>{{ entry.title }}</h2></header>
+          <header><span class="version">{{ index === 0 ? '最新公开日志 · ' : '' }}{{ entry.versionLabel }}</span><time :datetime="entry.releaseDate">{{ formatDate(entry.releaseDate) }}</time><h2>{{ entry.title }}</h2></header>
           <ul v-if="changelogHighlights(entry.body, entry.title).length" class="changelog-highlights" aria-label="更新摘要"><li v-for="(text, line) in changelogHighlights(entry.body, entry.title)" :key="line"><span>{{ text }}</span></li></ul>
           <details class="changelog-full" :open="index === 0">
             <summary>阅读完整更新</summary>
@@ -71,7 +71,10 @@ async function load(nextPage) {
       if (!mounted || current !== requestId) return
       if (result.page !== nextPage || (!result.data.length && result.hasNext)) throw new Error('日志分页响应异常，请重试。')
       entries.value = nextPage === 1 ? result.data : entries.value.concat(result.data)
-      if (nextPage === 1 && result.data[0]?.id) markChangelogSeen(result.data[0].id)
+      if (nextPage === 1) {
+        const latestNotifying = result.data.find(entry => entry.notify !== false)
+        if (latestNotifying?.id) markChangelogSeen(latestNotifying.id)
+      }
       page.value = result.page
       hasNext.value = result.hasNext
       if (!hash || window.location.hash !== hash) break
@@ -96,7 +99,7 @@ async function load(nextPage) {
 
 function formatDate(value) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('zh-CN', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' })
 }
 
 onMounted(function () { mounted = true; load(1) })

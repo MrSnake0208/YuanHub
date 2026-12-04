@@ -14,6 +14,7 @@ import com.lhs.share.hub.repository.entity.ChangelogEntry
 import com.lhs.share.hub.repository.entity.ChangelogPublishedRevision
 import com.lhs.share.hub.repository.entity.ChangelogRevisionState
 import com.lhs.share.hub.repository.entity.ChangelogWorkingRevision
+import com.lhs.share.hub.repository.entity.toChangelogDate
 import com.lhs.share.hub.service.admin.AdminAuditService
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
@@ -24,6 +25,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import java.util.UUID
 
 @Service
@@ -33,12 +36,13 @@ class ChangelogService(
     private val authorizationService: AdminAuthorizationService,
     private val auditService: AdminAuditService,
 ) {
-    fun publicEntries(page: Int, size: Int): PagedDTO<ChangelogPublicResponse> {
+    fun publicEntries(page: Int, size: Int, notifyOnly: Boolean): PagedDTO<ChangelogPublicResponse> {
         validatePage(page, size)
-        val result = repository.findByPublishedRevisionIsNotNullAndWithdrawnAtIsNull(
-            PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "publishedRevision.publishedAt")),
-        ).map(ChangelogPublicResponse::of)
-        return PagedDTO(result.hasNext(), page, result.totalElements, result.content)
+        val pageable = PageRequest.of(page - 1, size)
+        val excludedNotifyValues = if (notifyOnly) listOf(false) else emptyList()
+        val entries = repository.findPublicEntries(excludedNotifyValues, pageable).map(ChangelogPublicResponse::of)
+        val total = repository.countPublicEntries(excludedNotifyValues)
+        return PagedDTO(pageable.offset + entries.size < total, page, total, entries)
     }
 
     fun adminEntries(actorUserId: String, page: Int, size: Int): PagedDTO<ChangelogAdminResponse> {
@@ -52,8 +56,10 @@ class ChangelogService(
     @Transactional(transactionManager = "hubTransactionManager")
     fun create(actorUserId: String, request: ChangelogCreateRequest): ChangelogAdminResponse {
         requirePermission(actorUserId, AdminPermission.CHANGELOG_WRITE)
-        val content = content(request.body, actorUserId, emptySet())
         val now = Instant.now()
+        val today = now.toChangelogDate()
+        val releaseDate = parseReleaseDate(request.releaseDate, today) ?: today
+        val content = content(request.body, actorUserId, emptySet())
         val entry = ChangelogEntry(
             id = "chg_${UUID.randomUUID().toString().replace("-", "")}",
             createdBy = actorUserId,
@@ -70,6 +76,8 @@ class ChangelogService(
                 authoredBy = actorUserId,
                 updatedBy = actorUserId,
                 updatedAt = now,
+                releaseDate = releaseDate,
+                notify = request.notify ?: true,
             ),
         )
         return ChangelogAdminResponse.of(save(entry))
@@ -81,10 +89,11 @@ class ChangelogService(
         val entry = find(id)
         checkVersion(entry, request.expectedVersion)
         if (entry.workingRevision?.state == ChangelogRevisionState.IN_REVIEW) conflict("review_in_progress", "待审核内容不能编辑")
-        val retained = entry.workingRevision?.mediaIds.orEmpty() + entry.publishedRevision?.mediaIds.orEmpty()
-        val content = content(request.body, actorUserId, retained)
         val now = Instant.now()
         val previous = entry.workingRevision
+        val releaseDate = parseReleaseDate(request.releaseDate, now.toChangelogDate()) ?: entry.draftReleaseDate()
+        val retained = previous?.mediaIds.orEmpty() + entry.publishedRevision?.mediaIds.orEmpty()
+        val content = content(request.body, actorUserId, retained)
         val working = ChangelogWorkingRevision(
             revision = previous?.revision ?: ((entry.publishedRevision?.revision ?: 0) + 1),
             state = ChangelogRevisionState.DRAFT,
@@ -98,6 +107,8 @@ class ChangelogService(
             rejectionReason = previous?.rejectionReason,
             rejectedBy = previous?.rejectedBy,
             rejectedAt = previous?.rejectedAt,
+            releaseDate = releaseDate,
+            notify = request.notify ?: previous?.notify ?: entry.publishedRevision?.notify ?: true,
         )
         return ChangelogAdminResponse.of(save(entry.copy(workingRevision = working, updatedBy = actorUserId, updatedAt = now)))
     }
@@ -145,6 +156,8 @@ class ChangelogService(
                     checkNotNull(working.submittedAt),
                     actorUserId,
                     now,
+                    releaseDate = entry.draftReleaseDate(),
+                    notify = working.notify,
                 ),
                 workingRevision = null,
                 withdrawnAt = null,
@@ -225,6 +238,19 @@ class ChangelogService(
         val normalized = value.trim()
         if (normalized.isEmpty() || normalized.length > max) invalid(field, "$field 长度必须在 1..$max 之间")
         return normalized
+    }
+
+    private fun parseReleaseDate(value: String?, today: LocalDate): LocalDate? {
+        if (value == null) return null
+        if (value.length != 10) invalid("release_date", "日期格式须为 YYYY-MM-DD")
+        val date = try {
+            LocalDate.parse(value)
+        } catch (_: DateTimeParseException) {
+            invalid("release_date", "请填写有效日期（YYYY-MM-DD）")
+        }
+        if (date.year < 1) invalid("release_date", "请填写有效日期（YYYY-MM-DD）")
+        if (date.isAfter(today)) invalid("release_date", "日期不能晚于北京时间今天")
+        return date
     }
 
     private fun validatePage(page: Int, size: Int) {
