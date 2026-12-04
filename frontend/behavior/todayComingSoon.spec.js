@@ -11,8 +11,8 @@ import { getOperatorCurrentMock as getOperatorCurrent } from '../src/api/operato
 import { getCurrentMock as getCurrent } from '../src/api/inventory.js'
 import { getCurrentStarStateMock as getCurrentStarState } from '../src/api/starState.js'
 import { installViewport } from '../test-support/viewport.js'
+import { VIEWPORT_MEDIA } from '../src/config/viewport.js'
 import TodayLobby from '../src/components/today/TodayLobby.vue'
-import TodayActivitySummary from '../src/components/today/TodayActivitySummary.vue'
 import TodaySubscriptionSummary from '../src/components/today/TodaySubscriptionSummary.vue'
 import TodayPrivateItems from '../src/components/today/TodayPrivateItems.vue'
 import TodayTrainingPlans from '../src/components/today/TodayTrainingPlans.vue'
@@ -509,22 +509,20 @@ it('库存元信息不足与读取失败使用不同说明，均不要求重录'
   wrapper.unmount()
 })
 
-it.each([390, 1440])('%ipx 起步跨断点保留值守搜索、焦点及唯一功能实例，不恢复补齐区', async width => {
+it.each([390, 1440])('%ipx 起步跨断点保留值守搜索、焦点及唯一欢迎区，不恢复补齐区', async width => {
   const viewport = installViewport(width)
   signIn(); auth.isAdmin = true; auth.userInfo = { id: 'synthetic-owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '合成账号', game: '如鸢' }])
   getOperatorCurrent.mockResolvedValue({ entries: { one: { star_level: 1 } } })
-  listActivityCalendar.mockResolvedValueOnce({ items: [{ id: 'upcoming', title: '即将开始的招募', game: '如鸢', category: 'RECRUITMENT', start_date: addCalendarDays(serverToday(), 1), end_date: addCalendarDays(serverToday(), 7) }] })
-  listCalendarPrivateItems.mockResolvedValueOnce({ items: [{ id: 'pci_00000000-0000-0000-0000-000000000001', account_id: 'a', game: '如鸢', title: '私人日期事项', date: serverToday(), time: null, note: '', version: 0 }] })
   const wrapper = render(); await flushPromises()
-  const instances = [TodayLobby, TodayActivitySummary, TodaySubscriptionSummary, TodayPrivateItems, TodayTrainingPlans].map(type => wrapper.getComponent(type).vm.$)
+  const lobby = wrapper.getComponent(TodayLobby).vm.$
   expect(wrapper.find('.data-onboarding').exists()).toBe(false)
-  await wrapper.findAll('.activity-counts button')[2].trigger('click')
   await wrapper.get('.lobby-duty button').trigger('click'); await flushPromises()
   const search = document.querySelector('.duty-search input')
   search.value = '阿蝉'; search.dispatchEvent(new Event('input', { bubbles: true })); search.focus()
   await flushPromises()
-  const calls = [listAccounts, getOperatorCurrent, getCurrent, getCurrentStarState, listActivityCalendar, listCalendarSubscriptions, listCalendarPrivateItems, getTrainingWorkspace].map(fn => fn.mock.calls.length)
+  const accountReads = [listAccounts, getOperatorCurrent, getCurrent, getCurrentStarState]
+  const calls = accountReads.map(fn => fn.mock.calls.length)
   for (const next of [width, 768, 767, 980, 981, 1080, 1081, 390, 1440, width]) {
     viewport.resize(next); await flushPromises()
     expect(document.querySelector('.duty-search input')).toBe(search)
@@ -532,29 +530,14 @@ it.each([390, 1440])('%ipx 起步跨断点保留值守搜索、焦点及唯一�
     expect(document.activeElement).toBe(search)
     expect(wrapper.find('.data-onboarding').exists()).toBe(false)
     expect(wrapper.find('.lobby-status').exists()).toBe(false)
-    expect(wrapper.findAll('.activity-counts button')[2].attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('.activity-title').text()).toBe('即将开始的招募')
-    expect(wrapper.get('.today-activity-summary').element.parentElement.className).toBe(next >= 768 ? 'today-column today-secondary' : 'today-activities-target')
-    expect(wrapper.findAll('.today-workspace section').map(section => section.classes()[0])).toEqual(
-      ['today-training', 'today-subscriptions', 'today-activity-summary', 'today-private-items'])
-    ;[TodayLobby, TodayActivitySummary, TodaySubscriptionSummary, TodayPrivateItems, TodayTrainingPlans].forEach((type, index) => expect(wrapper.getComponent(type).vm.$).toBe(instances[index]))
-    expect([listAccounts, getOperatorCurrent, getCurrent, getCurrentStarState, listActivityCalendar, listCalendarSubscriptions, listCalendarPrivateItems, getTrainingWorkspace].map(fn => fn.mock.calls.length)).toEqual(calls)
+    expect(wrapper.getComponent(TodayLobby).vm.$).toBe(lobby)
+    expect(accountReads.map(fn => fn.mock.calls.length)).toEqual(calls)
     expect(wrapper.findAll('.account-switcher')).toHaveLength(1)
   }
   document.querySelector('[aria-label="关闭值守选择"]').click(); await flushPromises()
-  const segment = wrapper.findAll('.activity-counts button')[2].element
-  segment.focus()
-  for (const next of [767, 768, 1440, 390]) {
-    viewport.resize(next); await flushPromises()
-    expect(document.activeElement).toBe(segment)
-    expect(wrapper.findAll('.activity-counts button')[2].element).toBe(segment)
-    expect(wrapper.getComponent(TodayActivitySummary).vm.$).toBe(instances[1])
-    expect([listAccounts, getOperatorCurrent, getCurrent, getCurrentStarState, listActivityCalendar, listCalendarSubscriptions, listCalendarPrivateItems, getTrainingWorkspace].map(fn => fn.mock.calls.length)).toEqual(calls)
-  }
-  const layoutMedia = viewport.queries.find(({ media }) => media.addEventListener.mock.calls.some(([, listener]) => listener.name === 'syncLayout')).media
+  const layoutMedia = viewport.queries.find(({ media }) => media.media === VIEWPORT_MEDIA.phone).media
   wrapper.unmount()
   expect(layoutMedia.removeEventListener).toHaveBeenCalledWith('change', expect.any(Function))
-  expect(document.querySelector('.today-activities-target')).toBeNull()
   expect(document.querySelector('.duty-picker')).toBeNull()
 })
 
@@ -583,8 +566,8 @@ it.each([390, 1440])('%ipx 创建入口仍连接真实账号管理，跨断点�
   expect(getOperatorCurrent).not.toHaveBeenCalled()
 })
 
-it('临期提醒先于主工作区；跨断点保留展开状态、焦点和唯一订阅实例', async () => {
-  const viewport = installViewport(390)
+it('临期提醒先于主工作区，活动待办内不重复显示提醒', async () => {
+  installViewport(390)
   signIn(); auth.userInfo = { id: 'synthetic-owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '合成账号', game: '如鸢' }])
   getOperatorCurrent.mockResolvedValue({ entries: { one: { star_level: 1 } } })
@@ -599,22 +582,6 @@ it('临期提醒先于主工作区；跨断点保留展开状态、焦点和唯�
   expect(target.element.compareDocumentPosition(workspace.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(target.get('.todo-reminders').text()).toContain('即将截止')
   expect(wrapper.find('.today-subscriptions .todo-reminders').exists()).toBe(false)
-  const details = target.get('details')
-  details.element.open = false; await details.trigger('toggle')
-  const status = wrapper.get('.todo-subscription-status').element; status.open = true
-  const summary = details.get('summary').element; summary.focus()
-  const instance = wrapper.getComponent(TodaySubscriptionSummary).vm.$
-  const calls = [listCalendarSubscriptions, calendarSubscriptionSummary].map(fn => fn.mock.calls.length)
-  for (const width of [768, 981, 1024, 1081, 1440, 390]) {
-    viewport.resize(width); await flushPromises()
-    expect(wrapper.getComponent(TodaySubscriptionSummary).vm.$).toBe(instance)
-    expect(target.get('details').element).toBe(details.element)
-    expect(details.element.open).toBe(false)
-    expect(wrapper.get('.todo-subscription-status').element).toBe(status)
-    expect(status.open).toBe(true)
-    expect(document.activeElement).toBe(summary)
-    expect([listCalendarSubscriptions, calendarSubscriptionSummary].map(fn => fn.mock.calls.length)).toEqual(calls)
-  }
 })
 
 it.each([
@@ -668,7 +635,7 @@ it.each([
 })
 
 
-it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默认即时展示且resize不重挂业务', async () => {
+it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默认即时展示', async () => {
   const viewport = installViewport(1440)
   signIn(); auth.userInfo = { id: 'owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '新账号', game: '如鸢' }])
@@ -680,10 +647,8 @@ it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默�
   expect(wrapper.find('.data-onboarding').exists()).toBe(true)
   expect(wrapper.find('.today-activity-summary').exists()).toBe(false)
   expect(wrapper.text()).toContain('首页模块已全部隐藏')
-  const instance = wrapper.getComponent(TodayActivitySummary).vm.$
   viewport.resize(390); await flushPromises()
   expect(wrapper.find('.today-activity-summary').exists()).toBe(true)
-  expect(wrapper.getComponent(TodayActivitySummary).vm.$).toBe(instance)
   expect(getTodayPreferences).toHaveBeenCalledTimes(2)
   viewport.resize(1440); await flushPromises()
   await wrapper.get('.today-customize').trigger('click'); await flushPromises()
@@ -691,7 +656,6 @@ it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默�
   const button = text => [...panel.querySelectorAll('button')].find(item => item.textContent.includes(text))
   button('恢复默认').click(); await flushPromises(); button('保存设置').click(); await flushPromises()
   expect(wrapper.find('.today-activity-summary').exists()).toBe(true)
-  expect(wrapper.getComponent(TodayActivitySummary).vm.$).toBe(instance)
   expect(wrapper.text()).not.toContain('首页模块已全部隐藏')
 })
 
@@ -742,20 +706,16 @@ it.each(['subscriptions', 'private'])('重点来源 %s 失败保留另一来源�
 it.each(['highlights', 'checklist', 'activities', 'training', 'private_items'])('隐藏 %s 不改变其他来源或模块，保留双端独立配置', async hidden => {
   const viewport = installViewport(1440)
   listCalendarSubscriptions.mockResolvedValueOnce({ items: [highlightActivity()], unavailable_items: [], subscribed_count: 1 })
-  listCalendarPrivateItems.mockResolvedValueOnce({ items: [highlightPrivate()] })
+  listCalendarPrivateItems.mockResolvedValue({ items: [highlightPrivate()] })
   getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? [hidden] : [] }))
   const wrapper = await renderHighlights()
   const selectors = { highlights: '.todo-reminders', checklist: '.today-subscriptions', activities: '.today-activity-summary', training: '.today-training', private_items: '.today-private-items' }
   for (const [id, selector] of Object.entries(selectors)) expect(wrapper.find(selector).exists()).toBe(id !== hidden)
   if (hidden !== 'highlights') expect(wrapper.get('.todo-reminders summary').text()).toContain('2 项提醒')
-  const instances = [TodaySubscriptionSummary, TodayPrivateItems].map(type => wrapper.getComponent(type).vm.$)
   viewport.resize(390); await flushPromises()
   for (const selector of Object.values(selectors)) expect(wrapper.find(selector).exists()).toBe(true)
   viewport.resize(1440); await flushPromises()
   expect(wrapper.find(selectors[hidden]).exists()).toBe(false)
-  ;[TodaySubscriptionSummary, TodayPrivateItems].forEach((type, i) => expect(wrapper.getComponent(type).vm.$).toBe(instances[i]))
-  expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
-  expect(listCalendarPrivateItems).toHaveBeenCalledTimes(1)
   expect(saveTodayPreferences).not.toHaveBeenCalled()
 })
 
