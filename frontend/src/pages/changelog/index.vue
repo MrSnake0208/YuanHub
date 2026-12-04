@@ -39,6 +39,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { listChangelog } from '../../api/changelog.js'
 import { productVersionLabel } from '../../config/buildInfo.js'
 import { changelogHighlights } from '../../utils/changelogContent.js'
+import { markChangelogSeen } from '../../utils/changelogSeen.js'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import ChangelogContent from '../../components/changelog/ChangelogContent.vue'
@@ -70,6 +71,7 @@ async function load(nextPage) {
       if (!mounted || current !== requestId) return
       if (result.page !== nextPage || (!result.data.length && result.hasNext)) throw new Error('日志分页响应异常，请重试。')
       entries.value = nextPage === 1 ? result.data : entries.value.concat(result.data)
+      if (nextPage === 1 && result.data[0]?.id) markChangelogSeen(result.data[0].id)
       page.value = result.page
       hasNext.value = result.hasNext
       if (!hash || window.location.hash !== hash) break

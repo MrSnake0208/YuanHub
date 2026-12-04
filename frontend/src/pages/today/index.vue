@@ -28,6 +28,9 @@
         />
       </TodayLobby>
     </template>
+    <template #recent-update>
+      <TodayChangelogNotice />
+    </template>
     <template #status>
       <p v-if="preferenceOwner && preferenceActive.loading && !preferenceActive.snapshot" :class="showTodaySkeleton ? 'sr-only skeleton-status' : 'today-loading'" role="status">正在读取首页设置…</p>
       <div v-if="preferenceOwner && preferenceActive.error" class="today-alert" role="alert">
@@ -119,6 +122,7 @@ import TodayPreferencesPanel from '../../components/today/TodayPreferencesPanel.
 import TodayHighlights from '../../components/today/TodayHighlights.vue'
 import { aggregateTodayHighlights } from '../../data/todayHighlights.js'
 import TodayLayout from '../../components/today/TodayLayout.vue'
+import TodayChangelogNotice from '../../components/today/TodayChangelogNotice.vue'
 import TodayDataOnboarding from '../../components/today/TodayDataOnboarding.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import TodayActivitySummary from '../../components/today/TodayActivitySummary.vue'
