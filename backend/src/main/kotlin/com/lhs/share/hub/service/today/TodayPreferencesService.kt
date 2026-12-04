@@ -17,6 +17,7 @@ class TodayPreferencesService(
     private val modes = setOf("desktop", "mobile")
     private val modules = setOf("daily_rewards", "highlights", "checklist", "activities", "redeem_codes", "training", "private_items")
     private val optionalModules = setOf("recent_harvest")
+    private val sortableModules = (modules - setOf("daily_rewards", "highlights")) + optionalModules
 
     fun get(userId: String, mode: String): TodayPreferencesResponse {
         validateMode(mode)
@@ -28,7 +29,10 @@ class TodayPreferencesService(
         validateMode(mode)
         val fields = setOf("schema_version", "expected_version", "hidden_modules")
         val suppliedFields = body.fieldNames().asSequence().toSet()
-        if (!body.isObject || (suppliedFields != fields && suppliedFields != fields + "shown_modules")) invalid("请求字段不正确")
+        val allowedFields = fields + setOf("shown_modules", "module_columns")
+        if (!body.isObject || !suppliedFields.containsAll(fields) || !allowedFields.containsAll(suppliedFields)) {
+            invalid("请求字段不正确")
+        }
         val schema = body.path("schema_version")
         if (!schema.isIntegralNumber || schema.intValue() != 1 || !schema.canConvertToInt()) invalid("不支持的首页配置版本")
         val version = body.path("expected_version")
@@ -51,7 +55,22 @@ class TodayPreferencesService(
             if (shownIds.distinct().size != shownIds.size) invalid("显示模块不能重复")
             shownIds.sorted()
         }
-        val record = repository.replace(userId, mode, version.longValue(), ids.sorted(), clock.instant(), shown)
+        val columnCount = if (mode == "desktop") 2 else 1
+        val columns = body.get("module_columns")?.let { values ->
+            if (!values.isArray || (values.size() != 0 && values.size() != columnCount) || values.any { !it.isArray }) {
+                invalid("模块排序列数或格式不正确")
+            }
+            val seen = mutableSetOf<String>()
+            values.map { column ->
+                column.map { value ->
+                    if (!value.isTextual || value.textValue() !in sortableModules) invalid("排序模块不正确")
+                    val id = value.textValue()
+                    if (!seen.add(id)) invalid("排序模块不能重复")
+                    id
+                }
+            }
+        }
+        val record = repository.replace(userId, mode, version.longValue(), ids.sorted(), clock.instant(), shown, columns)
             ?: throw ResponseStatusException(HttpStatus.CONFLICT, "该端设置已在另一设备更新，请读取最新设置后核对并重试")
         return response(record)
     }
@@ -63,6 +82,7 @@ class TodayPreferencesService(
         version = record.version,
         updatedAt = record.updatedAt,
         shownModules = record.shownModules,
+        moduleColumns = record.moduleColumns,
     )
 
     private fun validateMode(mode: String) {

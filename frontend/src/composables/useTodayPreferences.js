@@ -18,29 +18,58 @@ export const TODAY_MODULES = Object.freeze([
 ])
 const MODES = ['desktop', 'mobile']
 const optionalModules = new Set(TODAY_MODULES.filter(item => item.defaultOff).map(item => item.id))
-// 草稿只记录偏离默认的模块：默认开的是隐藏项，默认关的是开启项。
-const freshState = () => ({ snapshot: null, draft: [], baseline: [], baseVersion: 0, loading: false, saving: false, error: '', saveError: '', conflict: false, notice: '', checkedAt: 0 })
+export const TODAY_FIXED_MODULES = ['daily_rewards', 'highlights']
+const sortableModules = new Set(TODAY_MODULES.map(item => item.id).filter(id => !TODAY_FIXED_MODULES.includes(id)))
+const desktopColumns = [
+  ['checklist', 'training'],
+  ['activities', 'redeem_codes', 'recent_harvest', 'private_items'].filter(id => sortableModules.has(id))
+]
+const defaultColumns = { desktop: desktopColumns, mobile: [desktopColumns.flat()] }
+// 显示草稿只记录偏离默认的模块：默认开的是隐藏项，默认关的是开启项。
+const freshState = mode => ({
+  snapshot: null, draft: [], baseline: [], draftColumns: defaultColumns[mode], baselineColumns: [],
+  baseVersion: 0, loading: false, saving: false, error: '', saveError: '', conflict: false, notice: '', checkedAt: 0
+})
 const same = (left, right) => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())
+const sameColumns = (left, right) => JSON.stringify(left) === JSON.stringify(right)
+
+function normalizeColumns(mode, columns) {
+  const defaults = defaultColumns[mode]
+  if (columns.length !== defaults.length) return defaults
+  const seen = new Set()
+  const layout = columns.map(column => column.filter(id => {
+    if (!sortableModules.has(id) || seen.has(id)) return false
+    seen.add(id)
+    return true
+  }))
+  defaults.forEach((column, index) => layout[index].push(...column.filter(id => !seen.has(id))))
+  return layout
+}
+
 function decode(value, mode) {
   const shown = value?.shown_modules === undefined ? [] : value.shown_modules
+  const columns = value?.module_columns === undefined ? [] : value.module_columns
   if (value?.layout_mode !== mode || value.schema_version !== 1 || !Number.isSafeInteger(value.version) || value.version < 0 ||
       !Array.isArray(value.hidden_modules) || value.hidden_modules.some(id => typeof id !== 'string') || new Set(value.hidden_modules).size !== value.hidden_modules.length ||
-      !Array.isArray(shown) || shown.some(id => !optionalModules.has(id)) || new Set(shown).size !== shown.length) {
+      !Array.isArray(shown) || shown.some(id => !optionalModules.has(id)) || new Set(shown).size !== shown.length ||
+      !Array.isArray(columns) || columns.some(column => !Array.isArray(column) || column.some(id => typeof id !== 'string'))) {
     throw new Error('首页设置响应格式不正确，请重试')
   }
-  return { ...value, hidden_modules: [...value.hidden_modules], shown_modules: [...shown] }
+  return { ...value, hidden_modules: [...value.hidden_modules], shown_modules: [...shown], module_columns: columns.map(column => [...column]) }
 }
 
 // 今日页面的唯一偏好控制器；游戏子账号不参与身份和请求键。
 export function useTodayPreferences() {
   const owner = computed(() => auth.isLoggedIn ? String(auth.userInfo?.id || '') : '')
-  const states = reactive({ desktop: freshState(), mobile: freshState() })
+  const states = reactive({ desktop: freshState('desktop'), mobile: freshState('mobile') })
   const { isPhone } = useViewportTier()
   const layoutMode = computed(() => isPhone.value ? 'mobile' : 'desktop')
   const active = computed(() => states[layoutMode.value])
+  const columns = computed(() => normalizeColumns(layoutMode.value, active.value.snapshot?.module_columns ?? []))
   const flights = new Map()
   let epoch = 0, alive = true
-  const dirty = mode => !same(states[mode].draft, states[mode].baseline)
+  const orderDirty = mode => !sameColumns(states[mode].draftColumns, normalizeColumns(mode, states[mode].baselineColumns))
+  const dirty = mode => !same(states[mode].draft, states[mode].baseline) || orderDirty(mode)
   const anyDirty = computed(() => MODES.some(dirty))
   const anySaving = computed(() => MODES.some(mode => states[mode].saving))
   const current = (user, ticket) => alive && owner.value === user && epoch === ticket
@@ -53,6 +82,8 @@ export function useTodayPreferences() {
   function adoptDraft(state, snapshot) {
     state.draft = [...snapshot.hidden_modules, ...snapshot.shown_modules]
     state.baseline = [...state.draft]
+    state.baselineColumns = snapshot.module_columns
+    state.draftColumns = normalizeColumns(snapshot.layout_mode, snapshot.module_columns)
     state.baseVersion = snapshot.version
     state.conflict = false; state.saveError = ''
   }
@@ -99,11 +130,14 @@ export function useTodayPreferences() {
     const expected = state.baseVersion
     const body = { schema_version: 1, expected_version: expected, hidden_modules: hidden }
     if (!same(shown, state.baseline.filter(id => optionalModules.has(id)))) body.shown_modules = shown
+    if (orderDirty(mode)) body.module_columns = sameColumns(state.draftColumns, defaultColumns[mode]) ? [] : state.draftColumns
+    const expectedColumns = body.module_columns ?? state.baselineColumns
     state.saving = true; state.saveError = ''; state.notice = ''
     try {
       const snapshot = decode(await saveTodayPreferences(mode, body, user), mode)
       if (!current(user, ticket)) return false
-      if (snapshot.version !== expected + 1 || !same(snapshot.hidden_modules, hidden) || !same(snapshot.shown_modules, shown)) {
+      if (snapshot.version !== expected + 1 || !same(snapshot.hidden_modules, hidden) || !same(snapshot.shown_modules, shown) ||
+          !sameColumns(snapshot.module_columns, expectedColumns)) {
         throw new Error('保存结果未确认，请读取最新设置后重试')
       }
       state.snapshot = snapshot; adoptDraft(state, snapshot); state.checkedAt = Date.now()
@@ -132,14 +166,21 @@ export function useTodayPreferences() {
     state.draft = overridesDefault ? [...new Set([...state.draft, id])] : state.draft.filter(item => item !== id)
     state.notice = ''
   }
-  function reset(mode) { states[mode].draft = []; states[mode].notice = '' }
+  function setColumns(mode, columns) {
+    states[mode].draftColumns = columns
+    states[mode].notice = ''
+  }
+  function reset(mode) {
+    states[mode].draft = []
+    setColumns(mode, defaultColumns[mode])
+  }
   function resume() {
     if (document.visibilityState === 'hidden') return
     void load(layoutMode.value, { ifStale: true })
   }
   watch(owner, () => {
     epoch++; flights.clear()
-    MODES.forEach(mode => { states[mode] = freshState() })
+    MODES.forEach(mode => { states[mode] = freshState(mode) })
     if (owner.value) void load(layoutMode.value)
   }, { immediate: true, flush: 'sync' })
   watch(layoutMode, mode => {
@@ -158,5 +199,5 @@ export function useTodayPreferences() {
     window.removeEventListener('pageshow', resume)
     window.removeEventListener('focus', resume)
   })
-  return { owner, states, layoutMode, active, shown, draftShown, dirty, anyDirty, anySaving, load, save, setShown, reset, discardDrafts }
+  return { owner, states, layoutMode, active, columns, shown, draftShown, dirty, anyDirty, anySaving, load, save, setShown, setColumns, reset, discardDrafts }
 }
