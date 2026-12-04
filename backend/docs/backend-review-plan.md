@@ -129,7 +129,7 @@
 - [ ] **17｜可视化更新日志**
 
   入口：`hub/service/changelog/ChangelogService.kt`、`ChangelogContentValidator.kt`。
-  检查草稿、提交、审核、退回和撤回状态流转、作者自审限制、已发布快照保持、乐观锁、Tiptap JSON 与图片引用校验。
+  检查草稿、提交、审核、退回和撤回状态流转、仅允许 `SUPER_ADMIN` 自审、已发布快照保持、乐观锁、Tiptap JSON 与图片引用校验。
 
 - [ ] **18｜广陵账房**
 

@@ -3,6 +3,7 @@ package com.lhs.share.hub.service.changelog
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.controller.changelog.request.ChangelogDraftRequest
 import com.lhs.share.hub.repository.ChangelogEntryRepository
+import com.lhs.share.hub.repository.entity.AdminRole
 import com.lhs.share.hub.repository.entity.ChangelogEntry
 import com.lhs.share.hub.repository.entity.ChangelogPublishedRevision
 import com.lhs.share.hub.repository.entity.ChangelogRevisionState
@@ -54,43 +55,32 @@ class ChangelogServiceTest {
 
     @Test
     fun `作者不能审核自己的内容`() {
-        val entry = publishedEntry().copy(
-            version = 3,
-            workingRevision = ChangelogWorkingRevision(
-                2,
-                ChangelogRevisionState.IN_REVIEW,
-                "新版",
-                "2.0",
-                body,
-                emptySet(),
-                "editor",
-                "editor",
-                Instant.EPOCH,
-            ),
-        )
-        every { authorization.hasPermission(any(), any()) } returns true
-        every { repository.findById("chg_1") } returns Optional.of(entry)
+        every { authorization.hasPermission("editor", AdminPermission.CHANGELOG_REVIEW) } returns true
+        every { authorization.hasRole("editor", AdminRole.SUPER_ADMIN) } returns false
+        every { repository.findById("chg_1") } returns Optional.of(inReviewEntry())
 
         val error = assertThrows(ChangelogApiException::class.java) { service.approve("editor", "chg_1", 3) }
         assertEquals("self_review_forbidden", error.code)
     }
 
     @Test
+    fun `超级管理员可以批准自己的稿件`() {
+        every { authorization.hasPermission("editor", AdminPermission.CHANGELOG_REVIEW) } returns true
+        every { authorization.hasRole("editor", AdminRole.SUPER_ADMIN) } returns true
+        every { repository.findById("chg_1") } returns Optional.of(inReviewEntry())
+        every { repository.save(any()) } answers { firstArg() }
+        every { audit.record(any()) } answers { firstArg() }
+
+        val approved = service.approve("editor", "chg_1", 3)
+
+        assertEquals("新版", approved.publishedRevision?.title)
+        assertEquals("editor", approved.publishedRevision?.approvedBy)
+        assertNull(approved.workingRevision)
+    }
+
+    @Test
     fun `退回后可编辑且撤回不删除公开快照`() {
-        var current = publishedEntry().copy(
-            version = 3,
-            workingRevision = ChangelogWorkingRevision(
-                2,
-                ChangelogRevisionState.IN_REVIEW,
-                "新版",
-                "2.0",
-                body,
-                emptySet(),
-                "editor",
-                "editor",
-                Instant.EPOCH,
-            ),
-        )
+        var current = inReviewEntry()
         every { authorization.hasPermission(any(), any()) } returns true
         every { repository.findById("chg_1") } answers { Optional.of(current) }
         every { repository.save(any()) } answers {
@@ -142,6 +132,23 @@ class ChangelogServiceTest {
 
         assertEquals("version_conflict", conflict.code)
     }
+
+    private fun inReviewEntry() = publishedEntry().copy(
+        version = 3,
+        workingRevision = ChangelogWorkingRevision(
+            2,
+            ChangelogRevisionState.IN_REVIEW,
+            "新版",
+            "2.0",
+            body,
+            emptySet(),
+            "editor",
+            "editor",
+            Instant.EPOCH,
+            submittedBy = "editor",
+            submittedAt = Instant.EPOCH,
+        ),
+    )
 
     private fun publishedEntry() = ChangelogEntry(
         id = "chg_1",
