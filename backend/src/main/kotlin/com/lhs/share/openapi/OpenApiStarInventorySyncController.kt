@@ -23,6 +23,11 @@ class OpenApiStarInventorySyncController(private val tokens: OpenApiTokenService
         principal(authorization).let { success(syncs.sync(it.userId, it.accountId, StarInventorySyncRequest.fromWire(request))) }
 
     @RequireOpenApiToken
+    @PostMapping("/scoped", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun syncScoped(@RequestHeader(value = "Authorization", required = false) authorization: String?, @RequestBody request: JsonNode) =
+        principal(authorization).let { success(syncs.syncScoped(it.userId, it.accountId, StarInventorySyncRequest.fromWire(request))) }
+
+    @RequireOpenApiToken
     @GetMapping("/{scanId}")
     fun status(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable scanId: String) =
         principal(authorization).let { success(syncs.status(it.userId, it.accountId, scanId)) }
