@@ -139,9 +139,11 @@
             >{{ cloudRecoveryBusy ? (cloudRecoveryMode === 'recover' ? '恢复中…' : '加载中…') : (cloudRecoveryAction === 'recover' ? '恢复云端' : '重新加载') }}</button>
           </p>
           <ToolTaskPrompt v-if="productReady && activeTab === 'review' && !summary.currentCount && !starBrowseEmpty && !cloudSyncError" class="star-empty" title="建立你的星石背包" description="图片识别过程仅在本机完成。">
-            <button type="button" class="btn primary star-import-action" @click="setTab('import')">导入截图</button>
+            <div class="star-empty-buttons">
+              <button type="button" class="btn primary star-import-action" @click="setTab('import')">导入截图</button>
+              <button type="button" class="btn ghost" @click="openManualStarAdd">手动添加星石</button>
+            </div>
             <button type="button" class="link" @click="helpExampleKind = 'screenshots'">查看支持的截图格式与说明</button>
-            <button type="button" class="link" @click="starBrowseEmpty = true">手动核对或恢复已有快照</button>
           </ToolTaskPrompt>
           <ToolTaskPrompt v-if="TUTORIALS_ENABLED && emptyBagTutorialOpen" class="star-empty-tutorial" title="背包暂时为空" description="建立背包后可查看使用教程。" role="status">
             <button type="button" class="btn primary" @click="dismissRecognitionTutorial(); setTab('import')">导入截图</button>
@@ -214,7 +216,7 @@ import { relabelStarArchive } from './starArchiveExport.js'
 import { onWorkspaceTabKeydown, onWorkspaceTabFocus } from "../../utils/workspaceTabs.js";
 import { starDiscPath, STAR_QUALITY_LABELS } from "../../data/starDiscs.js";
 import { usePersistedTab } from "../../utils/persistedTab.js";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import { Archive, CircleHelp, Check, Plus, Share2 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
@@ -858,6 +860,13 @@ function setWorkspaceView(view) {
   starReviewView.value = view;
   setTab('review');
 }
+async function openManualStarAdd() {
+  starBrowseEmpty.value = true;
+  setWorkspaceView('bag');
+  await nextTick();
+  const addButton = mountRoot.value?.querySelector('#add-current-row');
+  if (addButton && !addButton.disabled) addButton.click();
+}
 watch([() => auth.isLoggedIn, () => auth.userInfo?.id], resetStarImportState, { flush: 'sync' });
 watch([accountId, accountGame, () => auth.userInfo?.id, () => auth.isLoggedIn], () => {
   showShare.value = false;
@@ -988,6 +997,7 @@ onBeforeUnmount(function () {
 }
 .yuanstar-mount-error button:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 .star-import-action { border-radius: 8px; }
+.star-empty-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 .star-summary-row {
   display: grid;
