@@ -1,7 +1,9 @@
 const levelCaps = { white: 30, green: 40, blue: 50, purple: 60, orange: 60 }
 
+export const starMaximumLevel = quality => levelCaps[quality]
+
 export function starBreakthroughOptions(star) {
-  const maximum = levelCaps[star?.quality]
+  const maximum = starMaximumLevel(star?.quality)
   const level = star?.level
   if (!Number.isInteger(level) || level < 1 || !maximum || level > maximum) return []
   const lower = Math.floor((level - 1) / 10), upper = Math.min(Math.floor(level / 10), maximum / 10 - 1)
