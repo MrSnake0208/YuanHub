@@ -4,12 +4,12 @@
       v-if="enabled"
       type="button"
       class="share-stats-toggle"
-      :aria-label="`${name}：显示养成数据`"
-      :aria-pressed="showGrowth"
+      :aria-label="`${name}：${editable ? toggleLabel : '显示养成数据'}`"
+      :aria-pressed="editable ? undefined : showGrowth"
       :aria-controls="`${panelId}-combat ${panelId}-growth`"
       @click="toggle"
     >
-      <span class="share-stats-next"><span>{{ showGrowth ? '攻血' : '等级' }}</span><ArrowLeftRight :size="11" aria-hidden="true" /></span>
+      <span class="share-stats-next"><span>{{ toggleLabel }}</span><ArrowLeftRight :size="11" aria-hidden="true" /></span>
     </button>
     <div
       :id="`${panelId}-combat`"
@@ -33,7 +33,7 @@
 </template>
 
 <script setup>
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { ArrowLeftRight } from '@lucide/vue'
 
 const props = defineProps({
@@ -47,6 +47,10 @@ const emit = defineEmits(['change'])
 const panelId = useId()
 const showGrowth = ref(props.initialGrowth)
 const instant = ref(false)
+const toggleLabel = computed(() => {
+  if (props.editable) return showGrowth.value ? '看面板' : '看养成'
+  return showGrowth.value ? '攻血' : '等级'
+})
 
 function toggle(event) {
   instant.value = event.detail === 0

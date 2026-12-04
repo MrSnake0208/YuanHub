@@ -59,10 +59,9 @@ class AdminAuthorizationServiceTest {
                 ),
                 service.hasPermission(userId, AdminPermission.ARCHIVE_ACCESS),
             )
-            assertEquals(
-                role in setOf(AdminRole.SUPER_ADMIN, AdminRole.PLATFORM_ADMIN),
-                service.hasPermission(userId, AdminPermission.OPERATOR_PANEL_USE),
-            )
+            for (permission in listOf(AdminPermission.OPERATOR_PANEL_USE, AdminPermission.PANEL_CONTRIBUTION_MANAGE)) {
+                assertEquals(role in setOf(AdminRole.SUPER_ADMIN, AdminRole.PLATFORM_ADMIN), service.hasPermission(userId, permission))
+            }
             assertEquals(
                 role in setOf(AdminRole.SUPER_ADMIN, AdminRole.PLATFORM_ADMIN),
                 service.hasPermission(userId, AdminPermission.OPERATOR_RELATIONSHIP_USE),
@@ -83,6 +82,7 @@ class AdminAuthorizationServiceTest {
         every { roleRepository.findById("ordinary") } returns Optional.empty()
         assertFalse(service.hasPermission("ordinary", AdminPermission.ARCHIVE_ACCESS))
         assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_PANEL_USE))
+        assertFalse(service.hasPermission("ordinary", AdminPermission.PANEL_CONTRIBUTION_MANAGE))
         assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_RELATIONSHIP_USE))
         assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_RESERVE_USE))
         assertFalse(service.hasPermission("ordinary", AdminPermission.OPERATOR_TRAINING_RUN_USE))

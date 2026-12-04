@@ -21,10 +21,10 @@
           <h2 id="panel-sheet-title" tabindex="-1">{{ editingAgent ? `${editingAgent.name} · 面板校准` : '面板数值校准' }}</h2>
           <p class="tsf-sheet-sub">
             <template v-if="editingAgent">
-              手填数值仅用于当前账号的镇守排布，并保存在此浏览器。
+              手填只保存在本机浏览器，不改密探名册。
             </template>
             <template v-else>
-              面板读不到或与游戏内数值有偏差时，可手填覆盖后立即重排。
+              面板缺失或与游戏内数值有偏差时，可以手填后重排。手填只保存在本机浏览器，不改密探名册。
             </template>
           </p>
         </div>
@@ -60,15 +60,15 @@
         </div>
 
         <div v-if="editingAgent.needsPanel" class="tsf-inline-notice">
-          <AlertCircle :size="15" aria-hidden="true" />
-          <span>该密探自动面板读不到，手填攻击或生命后即可参与对应数值条件排布。</span>
+          <Info :size="15" aria-hidden="true" />
+          <span>{{ editingAgent.panelUnsupported ? '该密探暂不支持自动计算' : '该密探的面板尚未填全' }}，可手填缺少的攻击或生命。</span>
         </div>
 
         <div class="tsf-stat-fields">
           <label class="tsf-stat-field">
             <span class="tsf-stat-label">
               <strong>攻击力</strong>
-              <small>{{ editingAgent.autoAttack != null ? `自动读取：${formatNum(editingAgent.autoAttack)}` : '自动读取：读不到' }}</small>
+              <small>{{ rosterStatLabel(editingAgent, 'attack', editingAgent.autoAttack) }}</small>
             </span>
             <input
               v-model="atkInput"
@@ -85,7 +85,7 @@
           <label class="tsf-stat-field">
             <span class="tsf-stat-label">
               <strong>生命值</strong>
-              <small>{{ editingAgent.autoHp != null ? `自动读取：${formatNum(editingAgent.autoHp)}` : '自动读取：读不到' }}</small>
+              <small>{{ rosterStatLabel(editingAgent, 'hp', editingAgent.autoHp) }}</small>
             </span>
             <input
               v-model="hpInput"
@@ -120,9 +120,9 @@
           @click="resetSingle"
         >
           <RotateCcw :size="14" aria-hidden="true" />
-          恢复自动值
+          恢复名册面板
         </button>
-        <span v-else class="tsf-foot-hint">留空将保持自动读取结果</span>
+        <span v-else class="tsf-foot-hint">留空使用名册面板</span>
         <div class="tsf-sheet-actions">
           <button type="button" class="tsf-btn-ghost" @click="requestClose(closeOrBack)">{{ cameFromList ? '返回' : '取消' }}</button>
           <button type="button" class="tsf-btn-primary" @click="saveSingle">保存并重排</button>
@@ -181,7 +181,7 @@
             <button
               type="button"
               class="tsf-panel-row"
-              :class="{ 'is-missing': agent.needsPanel, 'is-manual': agent.isManual }"
+              :class="{ 'is-manual': agent.isManual }"
               :data-agent-id="agent.id"
               @click="openEditor(agent)"
             >
@@ -190,12 +190,14 @@
                 <span class="tsf-panel-name">
                   <strong>{{ agent.name }}</strong>
                   <span class="tsf-pick-lv">{{ levelLabel(agent.level) }}</span>
-                  <span v-if="agent.needsPanel" class="tsf-status-tag is-warn">读不到面板</span>
+                  <span v-if="agent.needsPanel" class="tsf-status-tag" :class="agent.panelUnsupported ? 'is-unsupported' : 'is-unfilled'">
+                    {{ agent.panelUnsupported ? '暂不支持自动计算' : '未填写' }}
+                  </span>
                   <span v-else-if="agent.isManual" class="tsf-status-tag is-manual">已手改</span>
                 </span>
                 <span class="tsf-panel-stats">
-                  <span>攻 <b>{{ agent.attack != null ? formatNum(agent.attack) : '待填' }}</b></span>
-                  <span>血 <b>{{ agent.hp != null ? formatNum(agent.hp) : '待填' }}</b></span>
+                  <span>攻 <b v-if="agent.attack != null">{{ formatNum(agent.attack) }}</b><span v-else class="tsf-stat-unfilled">待填</span></span>
+                  <span>血 <b v-if="agent.hp != null">{{ formatNum(agent.hp) }}</b><span v-else class="tsf-stat-unfilled">待填</span></span>
                 </span>
               </span>
               <span class="tsf-panel-action">
@@ -207,7 +209,7 @@
         </ul>
         <div v-else class="tsf-empty-inline">
           <SearchX :size="20" aria-hidden="true" />
-          <p>{{ tab === 'missing' ? '所有密探均已读取到面板数值' : tab === 'manual' ? '还没有手动修改过任何密探' : '没有匹配的密探' }}</p>
+          <p>{{ tab === 'missing' ? '没有需要补填的密探' : tab === 'manual' ? '还没有手动修改过任何密探' : '没有匹配的密探' }}</p>
         </div>
       </div>
 
@@ -219,7 +221,7 @@
           @click="resetAll"
         >
           <RotateCcw :size="14" aria-hidden="true" />
-          全部恢复自动值
+          全部恢复名册面板
         </button>
         <span v-else class="tsf-foot-hint">点任意密探改攻击、生命</span>
         <button type="button" class="tsf-btn-primary" @click="requestClose()">完成</button>
@@ -230,7 +232,7 @@
 
 <script setup>
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
-import { AlertCircle, ArrowLeft, ChevronRight, RotateCcw, Search, SearchX, Shield, X } from '@lucide/vue'
+import { ArrowLeft, ChevronRight, Info, RotateCcw, Search, SearchX, Shield, X } from '@lucide/vue'
 import { dialog } from '../../utils/dialog.js'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
 import { formatNum, levelLabel } from '../../utils/taishanPlanner.js'
@@ -239,6 +241,7 @@ import TaishanSheet from './TaishanSheet.vue'
 
 const props = defineProps({
   box: { type: Array, required: true },
+  missingIds: { type: Set, required: true },
   initialAgentId: { type: String, default: null },
   lineupIds: { type: Array, required: true },
   battleName: { type: String, required: true },
@@ -246,7 +249,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'save', 'reset', 'reset-all', 'toggle-lineup'])
 const query = ref('')
-const tab = ref('all')
+const tab = ref(!props.initialAgentId && props.missingIds.size ? 'missing' : 'all')
 const editingId = ref(props.initialAgentId)
 const cameFromList = !props.initialAgentId
 const atkInput = ref('')
@@ -256,7 +259,7 @@ let active = true
 onScopeDispose(() => { active = false })
 
 const ownedBox = computed(() => props.box)
-const missingCount = computed(() => ownedBox.value.filter(agent => agent.needsPanel).length)
+const missingCount = computed(() => props.missingIds.size)
 const manualCount = computed(() => ownedBox.value.filter(agent => agent.isManual).length)
 const editingAgent = computed(() => ownedBox.value.find(agent => agent.id === editingId.value))
 const inLineup = computed(() => props.lineupIds.includes(editingId.value))
@@ -265,7 +268,7 @@ const dirty = computed(() => !!editingAgent.value && (
   atkInput.value !== inputValue(editingAgent.value.attack) || hpInput.value !== inputValue(editingAgent.value.hp)
 ))
 const listAgents = computed(() => ownedBox.value
-  .filter(agent => (tab.value !== 'missing' || agent.needsPanel) &&
+  .filter(agent => (tab.value !== 'missing' || props.missingIds.has(agent.id)) &&
     (tab.value !== 'manual' || agent.isManual) && matchesOperatorSearch(agent, query.value))
   .sort((a, b) => Number(b.needsPanel) - Number(a.needsPanel) ||
     Number(b.isManual) - Number(a.isManual) || (b.level ?? 0) - (a.level ?? 0)))
@@ -277,6 +280,12 @@ watch(editingAgent, agent => {
   atkInput.value = inputValue(agent?.attack)
   hpInput.value = inputValue(agent?.hp)
 }, { immediate: true })
+
+function rosterStatLabel(agent, kind, value) {
+  if (value == null) return agent.panelUnsupported ? '暂不支持自动计算' : '未填写'
+  const source = agent[kind + 'Source'] === 'calculated' ? '自动计算' : '名册面板'
+  return `${source}：${formatNum(value)}`
+}
 
 function openEditor(agent) {
   editingId.value = agent.id
@@ -320,7 +329,7 @@ function resetSingle() {
 
 async function resetAll() {
   const confirmed = await dialog.confirm({
-    title: '将所有密探恢复为自动读取值？',
+    title: '将所有密探恢复为名册面板？',
     message: '当前账号在此浏览器手填的攻击和生命数值将被清除。',
     confirmText: '全部恢复',
     cancelText: '取消',

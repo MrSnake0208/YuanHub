@@ -1,6 +1,6 @@
 # 密探面板服务端计算与私有规则
 
-自动计算接口 `/v1/operator/panel/**` 暂仅 `SUPER_ADMIN` 或 `PLATFORM_ADMIN`（`operator_panel:use`）可调用，普通用户、内测用户及历史 `OPERATOR_PANEL_USER` 不放行。历史角色绑定保留；未登录返回 401，未授权返回 403。公开 BOX 仅对有该权限的查看者计算面板，其他查看者获得手填/采集值，不返回自动计算结果。已有数据不删除；现有 Beta 和账号归属检查继续生效。用权角色不等同平台管理员，不授予管理能力或管理员专用集成 token 权限。
+登录后即可调用自动计算接口 `/v1/operator/panel/**`，仍需满足站内 Beta 准入与账号归属校验；未登录返回 401。历史角色 `OPERATOR_PANEL_USER` 不再用于功能准入。公开 BOX 仅为已登录的查看者计算已授权分享条目的面板；匿名查看者仍看到手填或采集值。
 
 
 YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计算服务。客户端只提交养成信息和本人星石实例引用，不接收规则文件。未启用规则时返回 `unsupported / rules_unavailable`，保留原有手动值与观测值，不在浏览器重算。
@@ -98,15 +98,15 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 
 前端已删除旧数值模块和本地公式，自动结果不写入手动/观测事实。编辑防抖 250ms，切换账号或输入立即使旧结果失效，迟到响应丢弃。卡片有未保存草稿时提示保存后更新自动面板。星石突破补录直接保存 StarState，成功后重新计算；它独立于密探编辑页的保存按钮。
 
-### 地宫探秘基础面板（管理员预览）
+### 地宫探秘基础面板
 
-超级管理员和平台管理员可在 `/operator` 的「养成总览」打开密探的「完整编辑」，展开「地宫基础面板」预览限级场景。预览随草稿更新，不必先保存，也不写回档案。
+密探编辑器暂不展示地宫基础面板。后端保留限级场景的预览接口；试算不写回档案。
 
-登录接口 `POST /v1/operator/panel/preview` 接受可选的 `scene`。省略或传 `"normal"` 使用普通面板，传 `"dungeon"` 预览地宫场景，其他取值返回 422。两种场景均检查 `operator_panel:use` 和账号归属，使用相同的结果与缺失字段格式。批量档案、公开 BOX 和作业导入沿用普通面板。
+登录接口 `POST /v1/operator/panel/preview` 接受可选的 `scene`。省略或传 `"normal"` 使用普通面板，传 `"dungeon"` 预览地宫场景，其他取值返回 422。两种场景均检查 JWT、Beta 准入和账号归属，使用相同的结果与缺失字段格式。批量档案、公开 BOX 和作业导入沿用普通面板。
 
 ## 面板共建 API
 
-站内路径前缀为 `/v1/operator/panel-contribution`。所有接口沿用密探名册的 JWT 和 Beta 准入，返回 `Cache-Control: no-store`。JSON 沿用 `ApiResult` 和 snake_case 字段，错误检查 `status_code`。
+站内路径前缀为 `/v1/operator/panel-contribution`。所有接口沿用密探名册的 JWT 和 Beta 准入，返回 `Cache-Control: no-store`。JSON 沿用 `ApiResult` 和 snake_case 字段，错误检查 `status_code`。`panel_contribution:manage` 仅授予 `PLATFORM_ADMIN` 与 `SUPER_ADMIN`。
 
 | 方法与后缀 | 额外权限 | 用途 |
 | --- | --- | --- |
@@ -117,13 +117,13 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 | `POST /submissions/uploads` | 开放窗口 | `cos` 模式登记待上传截图并签发 PUT URL，按登录用户限频 5 次/60 秒 |
 | `POST /submissions/direct` | 开放窗口 | `cos` 模式提交 JSON 和已上传资产，按登录用户限频 5 次/60 秒 |
 | `POST /submissions/{id}/withdraw` | 本人 | 撤回待核对投稿，返回含 `withdrawn_at` 的回执。窗口结束后仍可撤回，按用户和投稿限频 5 次/60 秒。越权与缺失返回业务码 404，状态冲突返回 409 |
-| `GET /submissions/{id}/images/{index}` | 投稿本人或 `OPERATOR_PANEL_USE` | 返回本地截图流，COS 截图返回 307 临时跳转。下标从 0 开始，越权与缺失均返回 404 业务码 |
-| `GET /submissions/{id}/images/{index}/url` | 投稿本人或 `OPERATOR_PANEL_USE` | COS 截图返回 `{url, expires_at}`，本地截图的 URL 为空，越权与缺失均返回 404 业务码 |
-| `GET /admin/reviews?page=0` | `OPERATOR_PANEL_USE` | 分页读取待核对投稿、拍摄记录、可核对项及参考值 |
-| `POST /reviews/{id}/reference` | `OPERATOR_PANEL_USE` | 用请求体中的养成重新计算参考值 |
-| `PUT /admin/reviews/{id}` | `OPERATOR_PANEL_USE` | 核对待处理投稿，返回回执 |
-| `PUT /admin/config` | `OPERATOR_PANEL_USE` | 创建或替换配置，移除条目保留历史投稿 |
-| `PUT /admin/progress` | `OPERATOR_PANEL_USE` | 标记或撤回站务整理，可同时处理同一密探的多个项 |
+| `GET /submissions/{id}/images/{index}` | 投稿本人或 `panel_contribution:manage` | 返回本地截图流，COS 截图返回 307 临时跳转。下标从 0 开始，越权与缺失均返回 404 业务码 |
+| `GET /submissions/{id}/images/{index}/url` | 投稿本人或 `panel_contribution:manage` | COS 截图返回 `{url, expires_at}`，本地截图的 URL 为空，越权与缺失均返回 404 业务码 |
+| `GET /admin/reviews?page=0` | `panel_contribution:manage` | 分页读取待核对投稿、拍摄记录、可核对项及参考值 |
+| `POST /reviews/{id}/reference` | `panel_contribution:manage` | 用请求体中的养成重新计算参考值 |
+| `PUT /admin/reviews/{id}` | `panel_contribution:manage` | 核对待处理投稿，返回回执 |
+| `PUT /admin/config` | `panel_contribution:manage` | 创建或替换配置，移除条目保留历史投稿 |
+| `PUT /admin/progress` | `panel_contribution:manage` | 标记或撤回站务整理，可同时处理同一密探的多个项 |
 
 ### 配置与进度
 
@@ -188,4 +188,4 @@ COS 看图 URL 使用资产的实际 MIME，默认有效 300 秒。本地和 COS
 
 入战试算与云草稿在生产默认关闭，不影响密探面板、地宫基础面板和原配队。Vite 开发模式与后端 `local` profile 保留管理员预览。开启后，入口为玩家工具 → 入战面板计算器（`/tools/battle-panel`）；试算和草稿不写回图鉴养成或星石装备，云端草稿与原配队分开保存，无需迁移。
 
-准备开放时，先用 `SHARE_BATTLE_PANEL_ENGINE` 和 `SHARE_BATTLE_PANEL_RULES` 指定后端可读的私有运行组件和规则文件，再在后端设置 `SHARE_BATTLE_PANEL_ENABLED=true`。只加载维护者提供的运行组件；开启后文件缺失或无法加载，试算接口返回 503。确认后端可试算，再开启前端 `battlePanel` 构建开关并发布；两端仍要求管理员权限。
+准备开放时，先用 `SHARE_BATTLE_PANEL_ENGINE` 和 `SHARE_BATTLE_PANEL_RULES` 指定后端可读的私有运行组件和规则文件，再在后端设置 `SHARE_BATTLE_PANEL_ENABLED=true`。只加载维护者提供的运行组件；开启后文件缺失或无法加载，试算接口返回 503。确认后端可试算，再开启前端 `battlePanel` 构建开关并发布。前端入口和路由仍要求管理员权限；启用后的接口检查登录和 Beta 准入，云草稿另检查账号归属。

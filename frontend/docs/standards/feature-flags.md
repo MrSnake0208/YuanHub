@@ -35,7 +35,8 @@ and the existing account authorization. The work-system switch is independent.
 `battlePanel` enables the separate entry-phase calculator only in Vite development.
 Production hides its navigation entry and redirects direct visits to `/tools/battle-images`.
 Enabling it later requires a compatible backend with its private engine and rules;
-the calculator and its cloud drafts still require `operator_panel:use`.
+its navigation and page route still require `operator_panel:use`. The opt-in backend API
+requires JWT, Beta access, and account ownership for cloud drafts.
 
 `achievementArchive` is built in and available to signed-in users with existing
 site eligibility; its navigation, player routes and APIs require no admin role or
@@ -56,14 +57,11 @@ Ordinary users and Beta enrollment do not grant access to the restricted operato
 and OPERATOR_PANEL_USER bindings are preserved but currently grant no feature access.
 Catalog management still requires its existing write permission and configured data-owner identity.
 
-Automatic operator panels require `operator_panel:use`, also administrator-only.
-Unauthorized users keep manual/observed values and do not request automatic panels;
-public BOX views omit automatic results for unauthorized viewers. The backend enforces
-the same restrictions, including relationship catalog reads and record writes.
-Deploy the paired backend before the frontend. These are permission-gated features,
-not public rollout flags; reopening requires updating the corresponding backend
-permission policy and its role-matrix tests, then checking the frontend entry points.
-The independent archive build switches still allow disabling either archive separately.
+Automatic operator panels are available to signed-in users with existing Beta access
+and account ownership. Public BOX views omit automatic results for anonymous viewers.
+Panel contribution management remains administrator-only. Deploy the paired backend before
+the frontend. The separate operator relationship feature continues to enforce its own permission
+for catalog reads and record writes.
 
 `operatorReserve` defaults to `true` in all environments. Signed-in users can open
 the cultivation reserve workspace for their selected subaccount. The backend

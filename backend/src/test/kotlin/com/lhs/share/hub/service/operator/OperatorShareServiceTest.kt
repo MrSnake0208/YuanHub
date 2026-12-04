@@ -37,7 +37,6 @@ class OperatorShareServiceTest {
     private val catalogService = mockk<OperatorCatalogService>()
     private val annotationRepository = mockk<OperatorAnnotationRepository>(relaxed = true)
     private val organizationService = mockk<OperatorOrganizationService>()
-    private val authorization = mockk<com.lhs.share.hub.service.admin.AdminAuthorizationService>(relaxed = true)
     private val panels = mockk<OperatorPanelService>(relaxed = true)
     private val service =
         OperatorShareService(
@@ -47,7 +46,6 @@ class OperatorShareServiceTest {
             annotationRepository,
             organizationService,
             panels,
-            authorization,
         )
 
     @AfterEach
@@ -133,7 +131,6 @@ class OperatorShareServiceTest {
     @ParameterizedTest
     @ValueSource(strings = ["active", "graduated", "skip", "discarded"])
     fun `public view filters un recruited entries and omits private current fields`(state: String) {
-        every { authorization.hasPermission("viewer", com.lhs.share.hub.service.admin.AdminPermission.OPERATOR_PANEL_USE) } returns true
         val panel = OperatorPanelResponse("calculated", 123, 456, ruleVersion = "synthetic")
         every { panels.saved("u1", "acc1", setOf("recruited")) } returns mapOf("recruited" to panel)
         every { accountRepository.findByShareToken("code") } returns account("code")
@@ -225,7 +222,6 @@ class OperatorShareServiceTest {
         every { panels.saved("u1", "acc1", rows.keys) } returns rows.mapValues { (id, _) ->
             if (id == "unavailable") OperatorPanelResponse("incomplete") else OperatorPanelResponse("calculated", 1000, 2000)
         }
-        every { authorization.hasPermission("viewer", com.lhs.share.hub.service.admin.AdminPermission.OPERATOR_PANEL_USE) } returns true
         val entries = service.view("code", "viewer").entries
         fun values(id: String) = entries.getValue(id).displayPanel!!.let { it.attack to it.hp }
         assertEquals(9000L to 30000L, values("manual"))
@@ -237,13 +233,10 @@ class OperatorShareServiceTest {
         assertEquals("calculated", entries.getValue("auto").displayPanel!!.attackSource)
         assertEquals(9000L, entries.getValue("auto").combatStats!!.manualAttack)
         assertEquals("stale", rows.getValue("manual").combatStats!!.observedStatus)
-        every { authorization.hasPermission("viewer", com.lhs.share.hub.service.admin.AdminPermission.OPERATOR_PANEL_USE) } returns false
-        for (viewer in listOf(null, "viewer")) {
-            val restricted = service.view("code", viewer).entries
-            assertTrue(restricted.values.all { it.panel == null })
-            assertEquals(9000L, restricted.getValue("auto").displayPanel!!.attack)
-            assertEquals("manual", restricted.getValue("auto").displayPanel!!.attackSource)
-        }
+        val anonymous = service.view("code").entries
+        assertTrue(anonymous.values.all { it.panel == null })
+        assertEquals(9000L, anonymous.getValue("auto").displayPanel!!.attack)
+        assertEquals("manual", anonymous.getValue("auto").displayPanel!!.attackSource)
         verify(exactly = 1) { panels.saved("u1", "acc1", rows.keys) }
         verify(exactly = 0) { accountRepository.updateOperatorPanelAutoFill(any(), any(), any()) }
     }

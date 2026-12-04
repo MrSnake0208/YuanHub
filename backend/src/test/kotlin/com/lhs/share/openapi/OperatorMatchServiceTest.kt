@@ -22,8 +22,6 @@ import com.lhs.share.hub.repository.entity.StarStateCurrent
 import com.lhs.share.hub.repository.entity.StarStateEntry
 import com.lhs.share.hub.repository.entity.StarStateExperience
 import com.lhs.share.hub.repository.entity.SubAccount
-import com.lhs.share.hub.service.admin.AdminAuthorizationService
-import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.beta.BetaService
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import com.lhs.share.hub.service.operator.OperatorPanelService
@@ -45,10 +43,9 @@ class OperatorMatchServiceTest {
     private val accounts = mockk<SubAccountRepository>()
     private val operators = mockk<OperatorService>()
     private val panels = mockk<OperatorPanelService>()
-    private val permissions = mockk<AdminAuthorizationService>()
     private val stars = mockk<StarStateCurrentRepository>()
     private val loadouts = mockk<StarLoadoutCurrentRepository>()
-    private val service = OperatorMatchService(connections, accounts, operators, panels, permissions, stars, loadouts)
+    private val service = OperatorMatchService(connections, accounts, operators, panels, stars, loadouts)
     private val token = "ymatch_" + "a".repeat(32)
     private val connection = OperatorMatchConnection("c", "owner", token)
 
@@ -110,7 +107,7 @@ class OperatorMatchServiceTest {
     }
 
     @Test
-    fun `roster uses canonical huaji actual loadouts and permitted calculated panels`() {
+    fun `roster uses canonical huaji actual loadouts and calculated panels`() {
         every { repository.findByToken(token) } returns connection
         every { repository.findFirstByUserIdOrderByCreatedAtAscIdAsc("owner") } returns connection
         every { accounts.findByUserIdAndAccountId("owner", "a") } returns
@@ -124,7 +121,7 @@ class OperatorMatchServiceTest {
             listOf(OperatorCurrentResponse("owner", "a", "universal", null, mapOf("op" to entry), Instant.EPOCH))
         every { stars.findByUserIdAndAccountId("owner", "a") } returns null
         every { loadouts.findByUserIdAndAccountId("owner", "a") } returns null
-        every { permissions.hasPermission("owner", AdminPermission.OPERATOR_PANEL_USE) } returns false
+        every { panels.saved("owner", "a", setOf("op")) } returns mapOf("op" to OperatorPanelResponse("calculated", 123, 456))
         val first = service.roster("Bearer $token", "a")
         assertEquals("如鸢", first.account.game)
         assertEquals(2, first.operators.getValue("op").stars)
@@ -133,11 +130,8 @@ class OperatorMatchServiceTest {
         assertEquals("一", first.operators.getValue("op").discLoadouts.single().name)
         assertEquals(listOf("实际"), first.operators.getValue("op").discLoadouts.single().discs)
         assertNull(first.operators.getValue("op").starSlots)
-        assertNull(first.operators.getValue("op").panel.attack)
-        verify(exactly = 0) { panels.saved(any(), any(), any()) }
-        every { permissions.hasPermission("owner", AdminPermission.OPERATOR_PANEL_USE) } returns true
-        every { panels.saved("owner", "a", setOf("op")) } returns mapOf("op" to OperatorPanelResponse("calculated", 123, 456))
-        assertEquals(123L, service.roster("Bearer $token", "a").operators.getValue("op").panel.attack)
+        assertEquals(123L, first.operators.getValue("op").panel.attack)
+        verify(exactly = 1) { panels.saved("owner", "a", setOf("op")) }
         val state = StarStateCurrent(
             userId = "owner", accountId = "a", generation = 2, revision = 1,
             inventory = listOf(StarStateEntry("star1", "main", "天府", "orange", 1), StarStateEntry("star2", "main", "天府", "orange", 1)),

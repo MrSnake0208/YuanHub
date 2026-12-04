@@ -18,8 +18,6 @@ import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.repository.entity.effectiveOperatorGrowthState
 import com.lhs.share.hub.repository.entity.effectiveShareScopes
-import com.lhs.share.hub.service.admin.AdminAuthorizationService
-import com.lhs.share.hub.service.admin.AdminPermission
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -34,7 +32,6 @@ class OperatorShareService(
     private val annotationRepository: OperatorAnnotationRepository,
     private val organizationService: OperatorOrganizationService,
     private val panelService: OperatorPanelService,
-    private val authorization: AdminAuthorizationService,
 ) {
     fun get(userId: String, accountId: String): OperatorShareResponse = response(requireAccount(userId, accountId))
 
@@ -54,7 +51,7 @@ class OperatorShareService(
         val growthStates = annotationRepository.findAllByUserIdAndAccountIdOrderByOperatorIdAsc(account.userId, account.accountId)
             .associate { it.operatorId to it.growthState }
         val owned = current?.entries.orEmpty().filterValues { it.huaji?.owned ?: (it.starLevel > 0) }
-        val panels = if (viewerId != null && authorization.hasPermission(viewerId, AdminPermission.OPERATOR_PANEL_USE)) {
+        val panels = if (viewerId != null && owned.isNotEmpty()) {
             panelService.saved(account.userId, account.accountId, owned.keys)
         } else {
             emptyMap()

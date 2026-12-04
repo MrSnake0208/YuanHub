@@ -95,7 +95,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 `/operator?contribute=1` 打开面板共建，`contribute=<密探 ID>&contribute_game=<游戏>&item=<目标 ID>` 可定位目标。指定的密探已移出名单时，页面提示并回到未选中密探的总览。提交前校对 URL 中的游戏、密探和目标。窗口在切换路由或浏览器窗口重新获得焦点时刷新。倒计时和收集日期按北京时间显示，最后收集日取截止时刻前 1 毫秒所在的日期。推荐项和投稿的养成快照读取「我的密探」当前游戏账号的记录。
 
-面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。总览的 `upload_mode` 为 `cos` 时，浏览器经 `/submissions/uploads` 获取签名，用不带站内凭据的 PUT 直传 COS，再用 `/submissions/direct` 提交 `uploaded_assets`。`server` 模式走 multipart。同一批失败重试时保留图片、目标及请求 ID，PUT 失败后重试会申请新签名。增删或替换草稿图片后，下一次提交生成新的请求 ID。站务以 `operator_panel:use` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](../../../backend/docs/operator-panel-rules.md#面板共建-api)。
+面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。总览的 `upload_mode` 为 `cos` 时，浏览器经 `/submissions/uploads` 获取签名，用不带站内凭据的 PUT 直传 COS，再用 `/submissions/direct` 提交 `uploaded_assets`。`server` 模式走 multipart。同一批失败重试时保留图片、目标及请求 ID，PUT 失败后重试会申请新签名。增删或替换草稿图片后，下一次提交生成新的请求 ID。站务以 `panel_contribution:manage` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](../../../backend/docs/operator-panel-rules.md#面板共建-api)。
 
 投稿人和站务看图时先请求 `/submissions/{id}/images/{index}/url`。有签名 URL 时直接交给 `<img>`，图片加载失败会重新取一次签名。URL 为空时通过授权接口读取本地图片。回执在活动结束后仍可从直达链接打开。
 
@@ -117,7 +117,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 ## 站内登录面板计算
 
-新增 `POST /v1/operator/panel/preview` 和 `/current`，使用站内 JWT，不是 OpenAPI Token 接口。前者接收本人账号、密探养成和本人星石实例草稿；后者最多100个不同密探ID。只返回最终攻击/生命、状态、缺失字段和规则版本，禁止客户端系数。面板计算由后端执行，客户端不包含计算规则。公开分享在已授权条目中附加 `panel`，不开放匿名任意输入计算。
+新增 `POST /v1/operator/panel/preview` 和 `/current`，使用站内 JWT 并沿用 Beta 准入，无需管理员角色。不是 OpenAPI Token 接口。前者接收本人账号、密探养成和本人星石实例草稿；后者最多100个不同密探ID。只返回最终攻击/生命、状态、缺失字段和规则版本，禁止客户端系数。面板计算由后端执行，客户端不包含计算规则。公开分享只向已登录的查看者返回已授权条目的自动计算结果；匿名查看只显示手填或采集值。
 
 
 ### 觉醒默认值（2026-10-22）
@@ -154,7 +154,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 - 化极由 YuanHub 现有 canonical 规则解析普通/SP/旧 31 等记录，再投影整星；未知保留 null。等级未知不当 0，已记录的修为 0 保留。
 - `OperatorService.current` 合并 `*` / `universal` 和游戏专属记录，返回账号的实际游戏。命盘只取实际 `discs`，不读取目标配置，不拼盘。
 - 星石从当前背包实例与佩戴槽位解析，仅 generation 一致时投影；不导出完整背包或目标。缺失佩戴无法证明满足要求。
-- `panel` 返回 `status/attack/hp/reason`；只有持有 `OPERATOR_PANEL_USE` 权限且现有计算服务返回 `calculated` 才有数值。缺规则、缺输入或无权限不回退为零，也不使用可能过期的扫描/手动面板，不导出计算系数。
+- `panel` 返回 `status/attack/hp/reason`；已授权连接可读取其所属账号的计算结果，只有计算服务返回 `calculated` 才有数值。缺规则或缺输入不回退为零，也不使用可能过期的扫描/手动面板，不导出计算系数。
 - 撤销阻止后续服务器读取，不能远程抹除接入方已缓存的副本。作业站提供「断开并清除本地档案」。
 
 部署顺序：YuanHub 后端 → Share 后端 → 两站前端。生产默认上游 `https://api-hub.maayuan.com`；Share 服务端受控配置 `yuanhub.matcher.base-url` 可指定本地开发上游，客户端不能指定目标 URL。YuanHub 前端 `VITE_SHARE_URL` 仅控制打开作业站的链接。
@@ -167,7 +167,7 @@ roster 继续使用 `version: 1`，旧字段含义不变；每个密探增补：
 - `disc_loadouts: [{id, name, discs: string[]}]`：命盘方案标识、名称与实际词条，不输出目标命盘；接入方选择一套后导入，不能跨方案拼接。
 - `star_slots: {main1, main2, main3, support1, support2, support3} | null`：固定六槽，值为当前佩戴名称或空槽 `null`，允许同名星石。没有该密探佩戴记录、背包与佩戴 generation 不一致、或实例无法解析时整个字段为 `null`；不得将其解释为空装备。
 
-这两个字段复用既有只读养成授权。攻击/生命仍遵守原有面板权限和 `calculated` 条件，不回退到扫描或手填数值。接入方需在导入前展示缺失字段，导入为一次快照复制，不回写 YuanHub。旧接入方可忽略新增字段；新版分享站读取旧响应时可使用原 `discs`，但不能从 `main_stars` / `assist_stars` 推测空槽位置。
+这两个字段复用既有只读养成授权。攻击/生命仍要求连接归属校验通过且结果为 `calculated`，不回退到扫描或手填数值。接入方需在导入前展示缺失字段，导入为一次快照复制，不回写 YuanHub。旧接入方可忽略新增字段；新版分享站读取旧响应时可使用原 `discs`，但不能从 `main_stars` / `assist_stars` 推测空槽位置。
 
 ## 储备方案自动刷历练
 

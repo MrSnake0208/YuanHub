@@ -46,15 +46,6 @@
   min-width: 0;
 }
 
-.tsf-development-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-60);
-  font-size: var(--fs-caption);
-  line-height: 1.5;
-}
-
 .tsf-rule-label {
   color: var(--ink-60);
   font-size: var(--fs-secondary);
@@ -238,11 +229,6 @@
   text-align: start;
 }
 
-.tsf-entry-btn.has-alert {
-  border-color: var(--tsf-gap-line);
-  background: var(--tsf-gap-bg);
-}
-
 .tsf-entry-visual {
   display: inline-flex;
   align-items: center;
@@ -286,30 +272,14 @@
   white-space: nowrap;
 }
 
-.tsf-entry-copy small.is-warn {
-  color: var(--tsf-gap-text);
+.tsf-entry-copy small.is-pending {
+  color: var(--tsf-accent-text);
   font-weight: 700;
 }
 
 .tsf-entry-arrow {
   color: var(--ink-35);
   flex: none;
-}
-
-.tsf-entry-badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding-inline: 5px;
-  border-radius: 999px;
-  font: 800 11px/1 var(--font-d);
-  font-variant-numeric: tabular-nums;
-}
-
-.tsf-entry-badge.is-warn {
-  background: var(--tsf-gap-text);
-  color: var(--on-strong);
 }
 
 .tsf-inline-feedback {
@@ -1720,12 +1690,6 @@
   text-align: start;
 }
 
-.tsf-panel-row.is-missing {
-  border-style: dashed;
-  border-color: var(--tsf-gap-line);
-  background: var(--tsf-gap-bg);
-}
-
 .tsf-panel-row.is-manual {
   border-color: var(--tsf-accent-text);
 }
@@ -1763,10 +1727,16 @@
   font: 700 11px/1.4 var(--font-b);
 }
 
-.tsf-status-tag.is-warn {
+.tsf-status-tag.is-unsupported {
   background: var(--surface);
-  color: var(--tsf-gap-text);
-  border: 1px solid var(--tsf-gap-line);
+  color: var(--ink-60);
+  border: 1px solid var(--tsf-line);
+}
+
+.tsf-status-tag.is-unfilled {
+  background: var(--tsf-warm);
+  color: var(--tsf-accent-text);
+  border: 1px solid var(--tsf-line);
 }
 
 .tsf-status-tag.is-manual {
@@ -1781,6 +1751,8 @@
   color: var(--ink-60);
   font: 500 12px var(--font-b);
 }
+
+.tsf-stat-unfilled { color: var(--ink-35); }
 
 .tsf-panel-stats b {
   color: var(--ink);
@@ -1861,10 +1833,10 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--tsf-gap-line);
+  border: 1px solid var(--tsf-line);
   border-radius: 10px;
-  background: var(--tsf-gap-bg);
-  color: var(--tsf-gap-text);
+  background: var(--paper);
+  color: var(--ink-60);
   font: 600 12.5px/1.5 var(--font-b);
 }
 

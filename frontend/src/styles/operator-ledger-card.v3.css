@@ -155,6 +155,18 @@
   .agent-ledger-card--editable.agent-ledger-card--v3 :is(button, input, textarea, [role='button']):focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 }
 
+.agent-ledger-card--editable.agent-ledger-card--v3 .ledger-combat-number {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.agent-ledger-card--editable.agent-ledger-card--v3 .ledger-combat-number .ledger-combat-value { grid-column: 1; min-width: 0; width: 100%; }
+.agent-ledger-card--editable.agent-ledger-card--v3 .ledger-combat-calculated { color: var(--slate); opacity: .72; }
+
 /* Read-only cards use full-width rows: growth summary, combat, then loadouts. */
 @media (min-width: 641px) {
 
@@ -261,8 +273,7 @@
     background: transparent;
   }
 
-  .agent-ledger-card--editable.agent-ledger-card--v3:has(.ledger-portrait) .ledger-grow-label,
-  .agent-ledger-card--editable.agent-ledger-card--v3:has(.ledger-portrait) .share-card-stats :deep(.share-stats-toggle) {
+  .agent-ledger-card--editable.agent-ledger-card--v3:has(.ledger-portrait) .ledger-grow-label {
     border-radius: 3px;
     background: var(--ledger-control-paper);
   }

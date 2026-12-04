@@ -19,6 +19,7 @@ enum class AdminPermission(val value: String) {
     BETA_MANAGE("beta:manage"),
     ARCHIVE_ACCESS("archive:access"),
     OPERATOR_PANEL_USE("operator_panel:use"),
+    PANEL_CONTRIBUTION_MANAGE("panel_contribution:manage"),
     OPERATOR_RELATIONSHIP_USE("operator_relationship:use"),
     OPERATOR_RESERVE_USE("operator_reserve:use"),
     OPERATOR_TRAINING_RUN_USE("operator_training_run:use"),
@@ -82,8 +83,9 @@ class AdminAuthorizationService(
         val roles = rolesFor(userId)
         if (AdminRole.SUPER_ADMIN in roles) return true
         return when (permission) {
-            // Roadmap features stay administrator-only until their individual releases.
+            // The independent entry-phase calculator still uses this permission for its navigation and route.
             AdminPermission.OPERATOR_PANEL_USE,
+            AdminPermission.PANEL_CONTRIBUTION_MANAGE,
             AdminPermission.OPERATOR_RELATIONSHIP_USE,
             AdminPermission.OPERATOR_RESERVE_USE,
             AdminPermission.OPERATOR_TRAINING_RUN_USE,

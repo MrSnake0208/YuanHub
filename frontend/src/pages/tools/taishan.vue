@@ -13,10 +13,6 @@
 
       <div class="wrap tsf-content" :class="{ 'is-ready': viewState === 'ready' }">
         <aside class="tsf-sidebar" aria-label="排布总览">
-          <p class="tsf-development-note">
-            <Info :size="14" aria-hidden="true" />
-            本功能正在开发中，可能存在错误，一切以实际体验为准
-          </p>
           <div class="tsf-rule-context">
             <p v-if="ruleList.length === 1" class="tsf-rule-label">
               {{ currentRule.name }} · {{ currentRule.period }}
@@ -108,7 +104,6 @@
                 <button
                   type="button"
                   class="tsf-entry-btn"
-                  :class="{ 'has-alert': missingPanelCount > 0 }"
                   @click="openPanelSheet(null)"
                 >
                   <span class="tsf-entry-visual">
@@ -116,12 +111,11 @@
                   </span>
                   <span class="tsf-entry-copy">
                     <strong>面板校准</strong>
-                    <small v-if="missingPanelCount > 0" class="is-warn">{{ missingPanelCount }} 位读不到</small>
+                    <small v-if="missingPanelIds.size" class="is-pending">{{ missingPanelIds.size }} 位待补</small>
                     <small v-else-if="manualOverrideCount > 0">已手改 {{ manualOverrideCount }} 位</small>
                     <small v-else>攻 / 血微调</small>
                   </span>
-                  <span v-if="missingPanelCount > 0" class="tsf-entry-badge is-warn">{{ missingPanelCount }}</span>
-                  <ChevronRight v-else :size="15" class="tsf-entry-arrow" aria-hidden="true" />
+                  <ChevronRight :size="15" class="tsf-entry-arrow" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -559,6 +553,7 @@
     <PanelEditSheet
       v-if="panelSheetOpen && viewState === 'ready'"
       :box="effectiveBox"
+      :missing-ids="missingPanelIds"
       :initial-agent-id="panelEditAgentId"
       :lineup-ids="activeLineupIds"
       :battle-name="battleName"
@@ -576,7 +571,7 @@
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
   AlertCircle, AlertTriangle, ArrowRight, BookUser, Check, ChevronDown,
-  ChevronLeft, ChevronRight, ChevronUp, Info, Lock, Pin, RefreshCw, Shield, SlidersHorizontal, Sparkles,
+  ChevronLeft, ChevronRight, ChevronUp, Lock, Pin, RefreshCw, Shield, SlidersHorizontal, Sparkles,
 } from '@lucide/vue'
 import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
@@ -593,7 +588,6 @@ import { TAISHAN_RULES } from '../../data/taishanGarrison.js'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { activeAccount } from '../../store/activeAccount.js'
 import { auth } from '../../store/auth.js'
-import { ADMIN_PERMISSIONS, hasPermission } from '../../utils/authPermissions.js'
 import { battleStorageScope } from '../../utils/battleDraft.js'
 import { dialog } from '../../utils/dialog.js'
 import { calculateOperatorCombatStats, normalizeOperatorCombatStats } from '../../utils/operatorCombatStats.js'
@@ -680,7 +674,12 @@ const garrisonChanges = computed(() => {
   })
 })
 const changeNames = ids => ids.map(id => agentsById.value.get(id)?.name ?? id).join('、')
-const missingPanelCount = computed(() => effectiveBox.value.filter(agent => agent.needsPanel).length)
+const missingPanelIds = computed(() => {
+  const minLevel = Math.min(...clearedStagePlans.value.map(stage => stage.minLevel ?? 0))
+  return new Set(effectiveBox.value
+    .filter(agent => agent.needsPanel && (agent.level ?? 0) >= minLevel)
+    .map(agent => agent.id))
+})
 const manualOverrideCount = computed(() => effectiveBox.value.filter(agent => agent.isManual).length)
 const gapStagesSummary = computed(() => plan.value.stages
   .filter(stage => stage.missing).map(stage => `${stage.name}缺 ${stage.missing}`).join(' · '))
@@ -874,7 +873,7 @@ async function loadBox() {
     const entries = Object.assign(Object.create(null), ...snapshots.map(snapshot => snapshot.entries))
     const owned = Object.entries(entries).filter(([, entry]) => isOperatorOwned(entry))
     let panels = {}
-    if (owned.length && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE)) {
+    if (owned.length && auth.isLoggedIn) {
       panels = await getCurrentOperatorPanels(id, owned.map(([operatorId]) => operatorId)).catch(() => ({}))
     }
     if (!isCurrent()) return
@@ -883,7 +882,7 @@ async function loadBox() {
       const operator = metadata.get(operatorId)
       const stored = normalizeOperatorCombatStats(entry.combat_stats, operator?.oddity_schema)
       const stones = Object.fromEntries((entry.star_stones ?? []).map(({ type, name, level }) => [type, { name, level }]))
-      const { attack, hp } = calculateOperatorCombatStats({
+      const { attack, hp, attackSource, hpSource, panelStatus } = calculateOperatorCombatStats({
         stored,
         input: {
           operatorName: operator?.name || operatorId,
@@ -908,6 +907,9 @@ async function loadBox() {
         level: panelValue(entry.level) || null,
         attack,
         hp,
+        attackSource,
+        hpSource,
+        panelUnsupported: panelStatus === 'unsupported',
       }
     })
     if (owned.length) {

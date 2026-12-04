@@ -689,7 +689,7 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
   `disc_loadouts`、`star_stones`，以及 `combat_stats` 中的 `observed_attack`、`observed_hp`、
   `manual_attack`、`manual_hp`、`oddities`；不包含备注、关注、目标、库存或登录信息，也不包含
   `revision`、`listed_baseline_at`、观测来源/时间、签名和 `display_mode`。`entries` 的公共密探 ID 仅用于合并图鉴，页面不展示该 ID。
-- 每条分享密探另含 `display_panel: {attack,hp,attack_source,hp_source}`，后端按该账号与密探的来源偏好选择最终显示值；来源为 `manual`、`observed`、`calculated`、`missing`，空值保持为空，分享页不再自行补全。`panel` 继续提供原始计算结果供兼容使用；两者均不包含计算规则或系数。旧服务未提供 `display_panel` 时，前端回退为录入值优先。
+- 每条分享密探另含 `display_panel: {attack,hp,attack_source,hp_source}`，后端按该账号与密探的来源偏好选择最终显示值；来源为 `manual`、`observed`、`calculated`、`missing`，空值保持为空，分享页不再自行补全。`panel` 仅向已登录的查看者提供原始计算结果，匿名查看只使用手填或采集值；两者均不包含计算规则或系数。旧服务未提供 `display_panel` 时，前端回退为录入值优先。
 - 尚无 current 数据时返回 200、空 `entries` 和空 `updated_at`；成功响应设置 `Cache-Control: no-store`；
   无效、撤销或已删除代码统一返回 404 `share_not_found`。
 
@@ -697,7 +697,7 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 
 本节和 5.8 的接口在生产默认不注册；需配置私有引擎和规则文件后显式开启后端 `SHARE_BATTLE_PANEL_ENABLED`。
 
-以下接口需要 JWT 和 `operator_panel:use` 权限，沿用站内内测访问策略。响应使用 `Cache-Control: no-store`，接口不读取或修改玩家账号。
+以下接口需要 JWT，并沿用站内内测访问策略。前端工具路线仍需 `operator_panel:use`。响应使用 `Cache-Control: no-store`，接口不读取或修改玩家账号。
 
 - `GET /v1/operator/panel/battle/catalog`：返回试算可选项。
 - `POST /v1/operator/panel/battle/preview`：提交配队草稿，`data` 返回试算结果列表。未知值为 `null`，非法输入返回 422，规则不可用返回 503。
@@ -706,7 +706,7 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 
 ### 5.8 入战面板云草稿
 
-以下接口均需 JWT、内测资格及 `operator_panel:use` 权限，必须携带本人游戏账号的 `account_id` 查询参数，响应 `Cache-Control: no-store`。
+以下接口均需 JWT 和内测资格，必须携带本人游戏账号的 `account_id` 查询参数，响应 `Cache-Control: no-store`。
 
 | 方法与路径 | 用途 |
 | --- | --- |

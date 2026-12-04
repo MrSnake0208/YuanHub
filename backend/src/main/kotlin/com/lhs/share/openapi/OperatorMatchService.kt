@@ -4,8 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import com.lhs.share.hub.repository.StarLoadoutCurrentRepository
 import com.lhs.share.hub.repository.StarStateCurrentRepository
 import com.lhs.share.hub.repository.SubAccountRepository
-import com.lhs.share.hub.service.admin.AdminAuthorizationService
-import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import com.lhs.share.hub.service.operator.OperatorPanelService
 import com.lhs.share.hub.service.operator.OperatorService
@@ -19,7 +17,6 @@ class OperatorMatchService(
     private val accounts: SubAccountRepository,
     private val operators: OperatorService,
     private val panels: OperatorPanelService,
-    private val authorization: AdminAuthorizationService,
     private val starState: StarStateCurrentRepository,
     private val starLoadouts: StarLoadoutCurrentRepository,
 ) {
@@ -38,7 +35,7 @@ class OperatorMatchService(
             ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "account_not_found", "子账号不存在")
         val current = operators.current(userId, accountId, account.game).firstOrNull()
         val entries = current?.entries.orEmpty()
-        val calculated = if (authorization.hasPermission(userId, AdminPermission.OPERATOR_PANEL_USE) && entries.isNotEmpty()) {
+        val calculated = if (entries.isNotEmpty()) {
             panels.saved(userId, accountId, entries.keys)
         } else {
             emptyMap()
@@ -63,7 +60,7 @@ class OperatorMatchService(
                     status = panel?.status ?: "unavailable",
                     attack = panel?.attack?.takeIf { panel.status == "calculated" },
                     hp = panel?.hp?.takeIf { panel.status == "calculated" },
-                    reason = panel?.reason ?: if (panel == null) "panel_permission_required" else null,
+                    reason = panel?.reason,
                 ),
                 discs = entry.discLoadouts.map { loadout -> loadout.discs.map { it.otName } },
                 mainStars = stars("main"),

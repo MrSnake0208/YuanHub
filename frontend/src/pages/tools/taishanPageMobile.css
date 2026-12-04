@@ -54,7 +54,7 @@
   }
 
   @container (max-width: 306px) {
-    .tsf-entry-arrow, .tsf-entry-badge {
+    .tsf-entry-arrow {
       display: none;
     }
   }
