@@ -73,8 +73,8 @@
   .battle-tool .battle-disc-short { display: block; }
   .battle-tool .battle-cell-error { margin: 0 2px 6px; font-size: 10px; }
   /* 手机备注横跨可见列，编辑区移出表格，隐藏右侧备注列。 */
-  .battle-tool .battle-action-matrix tr:not(.battle-editor-row):not(.battle-remark-row) > :last-child { display: none; }
-  .battle-tool .battle-action-matrix tr > :nth-last-child(2) { border-right: 0; }
+  .battle-tool .battle-action-matrix thead th:last-child { display: none; }
+  .battle-tool .battle-action-matrix thead th:nth-last-child(2) { border-right: 0; }
   /* 图例收成一行：符号含义已写在录入按钮上，只留出手序号说明；目标只列表中用到的，单目标时不列。 */
   .battle-tool .battle-action-legend { flex-wrap: nowrap; gap: 6px; margin-bottom: 10px; overflow-x: auto; white-space: nowrap; }
   .battle-tool .battle-action-legend > span { flex-wrap: nowrap; flex-shrink: 0; gap: 6px; }
@@ -107,7 +107,7 @@
   .battle-tool .battle-action-matrix tr.battle-remark-row { display: table-row; }
   .battle-tool .battle-action-matrix tr.battle-remark-row > td { padding: 0; text-align: left; }
   .battle-tool .battle-remark-band { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; min-height: var(--control-h); padding: 8px 10px; border: 0; border-radius: 0; background: transparent; color: var(--ink-60); font-size: 12px; font-weight: 400; line-height: 1.5; text-align: left; white-space: pre-wrap; }
-  .battle-tool .battle-remark-band::before { content: '备注　'; color: var(--battle-accent); }
+  .battle-tool .battle-remark-band:not(.has-label)::before { content: '备注　'; color: var(--battle-accent); }
   .battle-tool .battle-inline-editor { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 4px; max-width: none; }
   .battle-tool #battle-target-fields { grid-template-columns: minmax(0, 1fr); margin: 0; padding: 6px 0; }
   .battle-tool #battle-target-fields > :is(h3, p) { margin: 0; }
@@ -181,7 +181,8 @@
   .battle-tool .battle-sequence > .battle-hint { margin: 4px 0; }
   .battle-tool .battle-step-tools { margin-top: 4px; }
   .battle-tool .battle-undo-note .battle-link-button { min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
-  .battle-tool .battle-round-note { grid-column: 1 / -1; order: 4; margin-top: 0; }
+  .battle-tool .battle-round-note { display: grid; grid-column: 1 / -1; order: 4; gap: 10px; margin-top: 0; }
+  .battle-tool .battle-round-note .battle-line-field input { font-size: 16px; }
   .battle-tool .battle-round-note textarea { min-height: 100px; max-height: 35vh; max-height: 35dvh; }
   .battle-tool .battle-round-note textarea:focus-visible { outline-offset: -2px; }
   .battle-tool .battle-note-done { grid-column: 1 / -1; order: 4; min-width: 64px; min-height: var(--control-h-lg); margin-top: 8px; }
@@ -271,10 +272,11 @@
   .battle-tool .battle-round-dock > .battle-round-dock-title { display: grid; flex: 1; grid-template-columns: minmax(0, max-content) 12px; column-gap: 2px; justify-content: center; justify-items: center; align-content: center; width: auto; min-width: 0; line-height: 1.3; }
   .battle-round-dock-title > svg { grid-column: 2; grid-row: 1 / 3; align-self: center; }
   .battle-round-dock-title > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/1.3 var(--font-d); }
-  .battle-round-dock-title > small { font-size: 11px; color: var(--ink-60); }
+  .battle-round-dock-title > small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ink-60); }
   .battle-round-menu { position: absolute; bottom: 100%; left: 44px; z-index: 1; max-width: calc(100% - 44px); padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 14px rgba(var(--theme-shadow-rgb, 73,59,44), .12); }
   .battle-tool .battle-round-menu > button { justify-content: flex-start; width: 100%; min-height: var(--control-h); border: 0; background: transparent; font-size: 13px; }
   .battle-tool .battle-round-menu > .battle-round-delete { color: var(--theme-danger-text, var(--rouge)); }
+  .battle-round-menu > .battle-hint { margin: 4px 10px; }
   /* 面板内的备注输入保留面板；页面其它输入仍避让软键盘。 */
   .battle-tool:has(:is(textarea, input:not([type=checkbox]):not([type=radio])):focus):not(:has(.battle-mobile-panel :focus)) :is(.battle-mobile-dock, .battle-mobile-panel) { display: none; }
   body:has(.battle-tool:not(.is-recording) .battle-mobile-dock):not(:has(.battle-tool :is(textarea, input):focus)) .back-to-top { bottom: calc(88px + env(safe-area-inset-bottom)); }

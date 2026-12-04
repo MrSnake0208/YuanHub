@@ -56,7 +56,7 @@ const props = defineProps({ draft: { type: Object, required: true }, kind: { typ
 const emit = defineEmits(['busy'])
 // 完整款：卡头与配队图一致；简化款：卡头只写名字，图更矮。切换后已生成的图片按新样式重新生成。
 const VARIANTS = [{ value: 'full', label: '完整款', hint: '卡头与配队图一致：立绘与名字' }, { value: 'simple', label: '简化款', hint: '卡头只显示密探名字' }]
-const REMARK_POSITIONS = [{ value: 'below', label: '备注在下', hint: '每回合下方整行显示备注' }, { value: 'right', label: '备注在右', hint: '表格右侧单独一列显示备注' }]
+const REMARK_POSITIONS = [{ value: 'below', label: '备注在下', hint: '在所属动作行下方显示备注' }, { value: 'right', label: '备注在右', hint: '表格右侧单独一列显示备注' }]
 const EXPORT_PREFS_KEY = 'yuanhub:battle-image-export-prefs'
 const variant = ref('full')
 const remarkPosition = ref('below')
@@ -65,7 +65,7 @@ try {
   if (VARIANTS.some(option => option.value === saved?.variant)) variant.value = saved.variant
   if (REMARK_POSITIONS.some(option => option.value === saved?.remarkPosition)) remarkPosition.value = saved.remarkPosition
 } catch { /* 沿用默认排版。 */ }
-const hasRemarks = computed(() => props.draft.rounds.some(round => String(round.remark || '').trim()))
+const hasRemarks = computed(() => props.draft.rounds.some(row => row.label?.trim() || row.remark.trim()))
 const busy = ref(false), error = ref(''), images = shallowRef([]), sheetData = shallowRef(null), sheet = ref(null)
 const previewIndex = ref(-1)
 const previewImages = computed(() => images.value.map(image => ({ src: image.url, alt: image.label, caption: image.label })))
@@ -103,11 +103,11 @@ async function generate() {
   const imageVariant = variant.value, imageRemarkPosition = remarkPosition.value
   const model = buildBattleImageModel(props.draft, props.catalog, kind)
   const title = props.draft.title
-  // 末尾没有动作也没有备注的回合不出图；中间的空回合保留，回合编号不断开。
-  const lastUsed = model.rows.findLastIndex(row => row.slots.some(entries => entries.length) || String(row.remark || '').trim())
-  const rounds = model.rows.slice(0, lastUsed + 1)
+  // 只裁掉末尾整组无内容的回合，拆开的回合保留全部行。
+  const lastUsed = model.rows.findLast(row => row.slots.some(entries => entries.length) || row.label || row.remark.trim())
+  const actionRows = lastUsed ? model.rows.filter(row => row.round <= lastUsed.round) : []
   // 操作图默认一张出完全部回合；只有超出单张像素上限时才对半拆分。
-  const queue = kind === 'team' ? [[]] : [rounds]
+  const queue = kind === 'team' ? [[]] : [actionRows]
   const portraitUrls = new Map()
   let cleanupPortraits
   try {
@@ -125,17 +125,21 @@ async function generate() {
     }
     while (queue.length && seq === generation) {
       const rows = queue.shift()
-      sheetData.value = { model, kind, rows, variant: imageVariant, remarkPosition: imageRemarkPosition, partial: rows.length !== rounds.length, portraitUrls }
+      sheetData.value = { model, kind, rows, variant: imageVariant, remarkPosition: imageRemarkPosition, partial: kind === 'actions' && rows.length !== actionRows.length, portraitUrls }
       await nextTick()
       if (seq !== generation) return
       let blob
       try { blob = await renderBattleImage(sheet.value.sheet) }
       catch (reason) {
         if (seq !== generation) return
-        if (reason.code === 'IMAGE_TOO_TALL' && rows.length > 1) {
-          const middle = Math.ceil(rows.length / 2)
-          queue.unshift(rows.slice(0, middle), rows.slice(middle))
-          continue
+        if (reason.code === 'IMAGE_TOO_TALL' && kind === 'actions') {
+          const first = rows[0].round, last = rows.at(-1).round
+          if (first < last) {
+            const middle = rows.findIndex(row => row.round > Math.floor((first + last) / 2))
+            queue.unshift(rows.slice(0, middle), rows.slice(middle))
+            continue
+          }
+          if (rows.length > 1) throw new Error(`第 ${first} 回合内容过长，请减少该回合的动作或备注后重试。`)
         }
         throw reason
       }

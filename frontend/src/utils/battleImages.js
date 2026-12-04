@@ -29,6 +29,8 @@ export const TARGET_ACCENTS = ['#5b8db8', '#d4a017', '#c8644f', '#6a9f55', '#8b6
 export const BATTLE_MAIN_TARGET = 2
 export const BATTLE_STARTER_SLOTS = 5
 export const BATTLE_MAX_TEAM_SLOTS = 10
+export const BATTLE_MAX_ROUND_ROWS = 50
+export const BATTLE_ROUND_LABEL_MAX_LENGTH = 20
 export const BATTLE_IMAGE_MAX_PIXELS = 16_000_000
 const BATTLE_IMAGE_BASE_WIDTH = 1080
 const BATTLE_IMAGE_SCALE = 4 / 3
@@ -111,25 +113,35 @@ export function battleFileName(title, suffix, extension) {
   return `YuanHub-${stem ? stem + '-' : ''}${suffix}.${extension}`
 }
 
-// 场景交互（互）显示在紧邻其前出手的密探格内，回合开头则跟随其后第一位出手的密探。
-// 整回合只有场景交互时放在前五位中第一位已选密探处，数据中仍是独立一步。
+// 场景交互（互）跟随同一行紧邻其前的密探，行开头则跟随其后第一位出手的密探。
+// 整行只有场景交互时放在前五位中第一位已选密探处，数据中仍是独立一步。
 function battleBoxHost(actions, index, fallback) {
   for (let i = index - 1; i >= 0; i--) if (!isBattleInteraction(actions[i])) return actions[i].slot
   for (let i = index + 1; i < actions.length; i++) if (!isBattleInteraction(actions[i])) return actions[i].slot
   return fallback
 }
 
+// 回合分组保留草稿中的行下标，end 不含在内。
+export function battleRoundGroups(rounds) {
+  const groups = []
+  for (const [index, row] of rounds.entries()) {
+    if (index === 0 || row.joined !== true) groups.push({ start: index, end: index + 1 })
+    else groups.at(-1).end = index + 1
+  }
+  return groups
+}
+
 export function battleRoundRows(rounds, operators = []) {
   const fallback = Math.max(0, operators.slice(0, BATTLE_STARTER_SLOTS).findIndex(operator => String(operator?.name || '').trim()))
-  return rounds.map((round, index) => {
-    const entries = round.actions.map((action, order) => isBattleInteraction(action)
-      ? { slot: battleBoxHost(round.actions, order, fallback), entry: { order: order + 1, symbol: BATTLE_INTERACTION.symbol, target: null, box: true } }
+  return battleRoundGroups(rounds).flatMap(({ start, end }, roundIndex) => rounds.slice(start, end).map((row, index) => {
+    const entries = row.actions.map((action, order) => isBattleInteraction(action)
+      ? { slot: battleBoxHost(row.actions, order, fallback), entry: { order: order + 1, symbol: BATTLE_INTERACTION.symbol, target: null, box: true } }
       : { slot: action.slot, entry: { order: order + 1, symbol: BATTLE_ACTIONS.find(item => item.type === action.type)?.symbol || '?', target: action.target } })
     return {
-      round: index + 1, remark: round.remark,
+      round: roundIndex + 1, line: index + 1, lineCount: end - start, label: row.label?.trim() || '', remark: row.remark,
       slots: Array.from({ length: BATTLE_STARTER_SLOTS }, (_, slot) => entries.filter(item => item.slot === slot).map(item => item.entry)),
     }
-  })
+  }))
 }
 
 // used 为用到的目标序号（升序）；主位固定无色，multi 表示存在需要上色的目标。
