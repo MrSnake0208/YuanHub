@@ -3,6 +3,8 @@ import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS, ZHAOYANG_TRAINING_DAILY_LIMIT } 
 
 const statuses = ['ready', 'no_schedule', 'no_day', 'invalid', 'needs_recalculation', 'unsupported', 'daily_limit']
 const integer = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max
+export const STAGE_624_ENTRY_ID = 'stage624'
+
 function validItems(items, source = false) {
   return Array.isArray(items) && items.length <= 44 && new Set(items.map(item => item?.id)).size === items.length && items.every(item => {
     const group = TRAINING_GROUPS.find(group => group.id === item?.group_id)
@@ -12,6 +14,12 @@ function validItems(items, source = false) {
   }) && (!source || TRAINING_GROUPS.every(group => groupAttempts(items, group.id) <= ZHAOYANG_TRAINING_DAILY_LIMIT))
 }
 
+function validStage624(item, source = false) {
+  return item == null || (item.cost_per === PLANNER_RULES.stage624Stamina &&
+    integer(item.count, 2147483647) && integer(item.completed_count, 2147483647) &&
+    (source ? item.count > 0 && item.completed_count === 0 : item.count > 0 || item.completed_count > 0))
+}
+
 export function decodeDailyTraining(value, account, plan, date) {
   const reserveTasks = value && Object.hasOwn(value, 'reserve_tasks') ? value.reserve_tasks : []
   const scheduleAdopted = value && Object.hasOwn(value, 'schedule_adopted') ? value.schedule_adopted : value?.version > 0
@@ -19,10 +27,11 @@ export function decodeDailyTraining(value, account, plan, date) {
       !integer(value.version, Number.MAX_SAFE_INTEGER) || typeof value.needs_update !== 'boolean' ||
       !statuses.includes(value.source?.status) || !integer(value.source?.revision, Number.MAX_SAFE_INTEGER) ||
       !validItems(value.source?.items, true) || !validItems(value.tasks) || !validItems(reserveTasks) ||
-      typeof scheduleAdopted !== 'boolean' || (!scheduleAdopted && (value.tasks.length || value.needs_update)) ||
+      !validStage624(value.source.stage624, true) || !validStage624(value.stage624) ||
+      typeof scheduleAdopted !== 'boolean' || (!scheduleAdopted && (value.tasks.length || value.stage624 || value.needs_update)) ||
       (!value.version && (scheduleAdopted || reserveTasks.length)) ||
       TRAINING_GROUPS.some(group => groupAttempts([...value.tasks, ...reserveTasks], group.id) > ZHAOYANG_TRAINING_DAILY_LIMIT)) {
-    throw new Error('历练待办的账号、日期或格式不匹配，请重新读取。')
+    throw new Error('养成待办的账号、日期或格式不匹配，请重新读取。')
   }
   return { ...value, reserve_tasks: reserveTasks, schedule_adopted: scheduleAdopted }
 }
@@ -77,9 +86,17 @@ export function recommendReserveTraining(plan, source, tasks, reserveTasks, miss
 
 export function trainingTaskView(item) {
   const group = TRAINING_GROUPS.find(group => group.id === item.group_id)
+  const stage = group.id === 'experience' ? group.stages[item.stage_level - 1].name.replace(/历练$/, '') : item.stage_level + ' 层'
+  return taskView(item, group.name + '历练', stage)
+}
+
+export function stage624TaskView(item) {
+  return taskView({ ...item, id: STAGE_624_ENTRY_ID }, '6-24', '')
+}
+
+function taskView(item, name, stage) {
   const remaining = Math.max(0, item.count - item.completed_count)
-  return { ...item, name: group.name + '历练', stage: group.id === 'experience' ? group.stages[item.stage_level - 1].name.replace(/历练$/, '') : item.stage_level + ' 层',
-    remaining, done: remaining === 0, displayCount: remaining || item.completed_count }
+  return { ...item, name, stage, remaining, done: remaining === 0, displayCount: remaining || item.completed_count }
 }
 
 export const dailyTrainingStatus = {

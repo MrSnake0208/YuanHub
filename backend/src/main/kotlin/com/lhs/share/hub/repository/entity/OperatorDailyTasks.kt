@@ -18,6 +18,7 @@ data class OperatorDailyTasks(
     val updatedAt: Instant,
     val reserveTasks: List<OperatorTrainingTask> = emptyList(),
     val scheduleAdopted: Boolean = true,
+    val stage624: OperatorStage624Task? = null,
 )
 
 data class OperatorTrainingTask(
@@ -28,3 +29,13 @@ data class OperatorTrainingTask(
     val costPer: Int = 20,
     val completedCount: Int = 0,
 )
+
+data class OperatorStage624Task(
+    val count: Int,
+    val completedCount: Int = 0,
+    val costPer: Int = 10,
+) {
+    companion object {
+        const val ENTRY_ID = "stage624"
+    }
+}

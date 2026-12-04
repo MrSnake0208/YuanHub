@@ -9,10 +9,10 @@ export const TODAY_LAYOUT_LABELS = Object.freeze({ desktop: '电脑和平板', m
 export const TODAY_MODULES = Object.freeze([
   { id: 'daily_rewards', label: '今日奖励', description: '勾选并记录已领取的每日固定奖励' },
   { id: 'highlights', label: '今日重点', description: '临期活动、活动待办与私人提醒' },
-  { id: 'checklist', label: '今日待办', description: '活动待办清单与已加入的养成历练' },
+  { id: 'checklist', label: '今日待办', description: '活动待办清单与已加入的养成刷取安排' },
   { id: 'activities', label: '游戏活动', description: '公开活动与招募日程' },
   ...(isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES) ? [{ id: 'redeem_codes', label: '兑换码', description: '查看可用兑换码并记录兑换状态' }] : []),
-  { id: 'training', label: '我的养成计划', description: '今日历练与密探培养清单摘要' },
+  { id: 'training', label: '我的养成计划', description: '今日刷取与密探培养清单摘要' },
   { id: 'recent_harvest', label: '近 7 天收获', description: '查看白金币价值、心纸总数和前三名', defaultOff: true },
   { id: 'private_items', label: '私人安排', description: '自己创建的日期事项' }
 ])
