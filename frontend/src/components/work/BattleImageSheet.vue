@@ -65,15 +65,20 @@
         </template>
       </template></template>
       <template v-else><template v-for="(item, rowIndex) in actionRows" :key="item.key">
-        <div v-if="item.labelSpan" class="team-board-label action-round-label" :class="{ 'is-alt': item.alt }" :style="{ gridRow: `${rowIndex + 2} / span ${item.labelSpan}` }"><strong>{{ item.row.round }}</strong></div>
+        <div v-if="item.labelSpan" class="team-board-label action-round-label" :class="{ 'is-alt': item.alt, 'is-signed': item.signed, 'is-wide-number': item.signed && item.row.round >= 10 }" :style="{ gridRow: `${rowIndex + 2} / span ${item.labelSpan}` }"><strong>{{ item.row.round }}</strong></div>
+        <!-- 拆行回合：备注在下时，每行在回合号列右缘贴一个圈码，与该行等高居中；标题和备注按编号收在回合末尾。 -->
+        <span v-if="item.type === 'round' && item.sign" class="action-line-sign" :style="{ gridRow: rowIndex + 2 }">{{ item.sign }}</span>
         <template v-if="item.type === 'round'">
           <div v-for="(entries, columnIndex) in item.entries" :key="columnIndex" class="team-card-cell action-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last, 'is-joined': item.row.line > 1 }" :style="{ gridColumn: columnIndex + 2, gridRow: rowIndex + 2 }">
             <span v-for="entry in entries" :key="entry.order" class="action-chip" :class="{ 'is-plain': plainEntry(entry) }" :style="plainEntry(entry) ? null : targetStyle(entry.target)"><b class="action-order">{{ entry.order }}</b><i class="action-symbol" :class="ARROW_CLASS[entry.symbol]"><template v-if="ARROW_CLASS[entry.symbol]"><span class="arrow-shaft"></span><span class="arrow-head"></span></template><template v-else>{{ entry.symbol }}</template></i></span>
           </div>
-          <div v-if="remarksOnRight" class="team-card-cell action-cell action-remark-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last, 'is-joined': item.row.line > 1, 'has-label': item.row.label }" :style="{ gridColumn: remarkColumn, gridRow: rowIndex + 2 }"><strong v-if="item.row.label">{{ item.row.label }}</strong><span v-if="item.row.remark">{{ item.row.remark }}</span></div>
+          <div v-if="remarksOnRight" class="team-card-cell action-cell action-remark-cell" :class="{ 'is-alt': item.alt, 'is-last': item.last, 'is-joined': item.row.line > 1, 'has-label': item.row.label }" :style="{ gridColumn: remarkColumn, gridRow: rowIndex + 2 }"><strong v-if="item.row.label" :class="{ 'action-note-title': item.row.lineCount > 1 }">{{ item.row.label }}</strong><span v-if="item.row.remark" :class="{ 'action-note-body': item.row.lineCount > 1 }">{{ item.row.remark }}</span></div>
         </template>
         <template v-else>
-          <p class="action-remark" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridRow: rowIndex + 2 }"><span>{{ item.row.label || '备注' }}</span>{{ item.row.remark }}</p>
+          <div v-if="item.notes" class="action-remark is-group" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridRow: rowIndex + 2 }">
+            <template v-for="note in item.notes" :key="note.sign"><strong class="action-note-title"><i class="action-line-sign">{{ note.sign }}</i>{{ note.label }}</strong><span class="action-note-body">{{ note.remark }}</span></template>
+          </div>
+          <p v-else class="action-remark" :class="{ 'is-alt': item.alt, 'is-last': item.last }" :style="{ gridRow: rowIndex + 2 }"><span>{{ item.row.label || '备注' }}</span>{{ item.row.remark }}</p>
           <div v-for="columnNumber in displayColumns.length" :key="columnNumber" class="action-remark-rail" :class="{ 'is-last': item.last, 'is-before-joined': item.row.line < item.row.lineCount }" :style="{ gridColumn: columnNumber + 1, gridRow: rowIndex + 2 }" aria-hidden="true"></div>
         </template>
       </template></template>
@@ -117,6 +122,7 @@ const teamRows = computed(() => {
 })
 const remarksOnRight = computed(() => props.kind === 'actions' && props.remarkPosition === 'right' && props.rows.some(row => row.label || row.remark.trim()))
 const remarkColumn = computed(() => displayColumns.value.length + 2)
+const LINE_SIGNS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩']
 // 回合号跨该回合的所有动作行和备注带；隔行底色按回合交替。
 const actionRows = computed(() => {
   const items = []
@@ -126,8 +132,17 @@ const actionRows = computed(() => {
     const alt = (row.round - props.rows[0].round) % 2 === 1
     const content = { ...row, remark: row.remark.trim() }
     const entries = displayColumns.value.map(column => battleColumnEntries(row, column))
-    items.push({ key: `r${row.round}-${row.line}`, type: 'round', row: content, entries, alt })
-    if (!remarksOnRight.value && (content.label || content.remark)) items.push({ key: `n${row.round}-${row.line}`, type: 'remark', row: content, alt })
+    // 备注在下时，用圈码把回合末尾的标题和备注对应到各行。
+    const group = props.remarkPosition === 'below' && row.lineCount > 1 ? props.rows.filter(item => item.round === row.round) : []
+    const signed = group.some(item => item.label || item.remark.trim())
+    const sign = signed ? LINE_SIGNS[row.line - 1] || String(row.line) : ''
+    items.push({ key: `r${row.round}-${row.line}`, type: 'round', row: content, entries, alt, sign, signed })
+    if (row.lineCount === 1) {
+      if (!remarksOnRight.value && (content.label || content.remark)) items.push({ key: `n${row.round}`, type: 'remark', row: content, alt })
+    } else if (row.line === row.lineCount && signed) {
+      const notes = group.filter(item => item.label || item.remark.trim()).map(item => ({ sign: LINE_SIGNS[item.line - 1] || String(item.line), label: item.label, remark: item.remark.trim() }))
+      items.push({ key: `n${row.round}`, type: 'remark', row: content, notes, alt })
+    }
     if (row.line === row.lineCount) items[groupStart].labelSpan = items.length - groupStart
   }
   if (items.length) items.at(-1).last = true
@@ -138,6 +153,7 @@ const idleSlots = computed(() => displayColumns.value.map(({ slots }) => props.k
 const boardStyle = computed(() => {
   const style = { '--rows': props.kind === 'team' ? teamRows.value.length : actionRows.value.length }
   if (props.kind === 'actions') {
+    if (actionRows.value.some(item => item.sign)) style['--sheet-label-width'] = '84px'
     const narrowIdle = !idleSlots.value.every(Boolean)
     const columns = displayColumns.value.map(({ merged }, index) => {
       const idle = narrowIdle && idleSlots.value[index]
@@ -320,6 +336,18 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .action-board .team-card-cell.action-cell.is-joined { border-top: 1px solid #e0cba2; }
 .action-board .team-card-cell.action-cell.is-last { margin-bottom: 1px; border-radius: 0 0 7px 7px; }
 .action-round-label strong { font: 600 32px/1.1 var(--font-s, serif); color: #3e3023; }
+/* 拆行回合：回合号左移给右缘编号签让位；两位数回合号略缩。 */
+.action-round-label.is-signed { position: relative; padding-right: 26px; }
+/* 回合号与右侧圈码之间一条浅竖线，免得「3 ②」读成一个词。 */
+.action-round-label.is-signed::after { content: ""; position: absolute; top: 14px; right: 33px; bottom: 14px; border-right: 1px solid #e0cba2; }
+.action-round-label.is-wide-number strong { font-size: 28px; }
+.action-line-sign { display: inline-block; color: #8a5a2b; font: 600 22px/1 var(--font-s, serif); font-style: normal; }
+.action-board > .action-line-sign { position: relative; z-index: 1; grid-column: 1; justify-self: end; align-self: center; margin-right: 6px; }
+.action-remark.is-group { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: baseline; gap: 8px 18px; }
+.action-note-title { display: inline-flex; align-items: center; gap: 8px; max-width: 220px; font: 600 18px/1.5 var(--font-s, serif); color: #3e3023; }
+.action-note-title > .action-line-sign { flex: none; align-self: center; }
+.action-note-body { font: 500 18px/1.5 var(--font-s, serif); color: #5d4a36; }
+.action-remark.is-group > .action-note-body { flex-shrink: 1; max-width: none; letter-spacing: 0; font-size: 18px; color: #5d4a36; }
 /* 动作块在格内水平、垂直居中换行：多数格只有一个动作，靠左会让每列右半空着。 */
 .team-card-cell.action-cell { flex-direction: row; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px 11px; min-height: 72px; padding: 12px 7px; }
 /* 主目标与场景交互只显示文字，其余目标的底色和描边与站位图一致。 */
@@ -347,6 +375,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .team-card-cell.action-remark-cell { flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 12px 16px; font: 500 19px/1.5 var(--font-s, serif); color: #3e3023; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .action-remark-cell.has-label { justify-content: flex-start; gap: 4px; }
 .team-card-cell.action-remark-cell > strong { font-size: 16px; color: #8a5a2b; }
+.team-card-cell.action-remark-cell > strong.action-note-title { font-size: 17px; color: #3e3023; }
 .legend, .range { font-size: 17px; color: #725c43; margin: 0; }
 .range { text-align: right; margin-top: 12px; }
 .sheet-note { border-top: 1px solid #d5c7b2; margin-top: 26px; padding-top: 20px; }
