@@ -175,9 +175,7 @@
   .battle-tool .battle-round-tools > button { position: relative; width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; border: 0; background: transparent; }
   .battle-tool .battle-round-tools > button[aria-pressed=true] { background: var(--battle-accent); color: var(--surface); }
   .battle-round-tools i { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--battle-accent); }
-  .battle-tool .battle-sequence-chips { position: relative; grid-column: 1; order: 2; min-width: 0; align-items: center; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin-top: 0; padding: 0 2px; }
-  .battle-tool .battle-sequence-chips > li { flex-shrink: 0; }
-  .battle-tool .battle-sequence-chips button { white-space: nowrap; }
+  .battle-tool .battle-sequence-chips { grid-column: 1; order: 2; align-items: center; margin-top: 0; padding-block: 0; }
   .battle-tool .battle-sequence > .battle-hint { margin: 4px 0; }
   .battle-tool .battle-step-tools { margin-top: 4px; }
   .battle-tool .battle-undo-note .battle-link-button { min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
