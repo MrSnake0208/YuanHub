@@ -4,25 +4,48 @@
       <section ref="panel" class="today-preferences" role="dialog" aria-modal="true" aria-labelledby="today-preferences-title" aria-describedby="today-preferences-note" tabindex="-1" :aria-busy="state.loading || state.saving">
         <header class="preferences-heading">
           <h2 id="today-preferences-title">自定义今日一览</h2>
-          <button type="button" aria-label="关闭首页设置" :disabled="preferences.anySaving.value || confirming" @click="close"><X :size="20" aria-hidden="true" /></button>
+          <button type="button" class="touch-target" aria-label="关闭首页设置" :disabled="preferences.anySaving.value || confirming" @click="close"><X :size="20" aria-hidden="true" /></button>
         </header>
-        <p id="today-preferences-note">选择{{ TODAY_LAYOUT_LABELS[selected] }}的首页模块，两套设置分别保存。</p>
+        <p id="today-preferences-note">可拖动或用按钮调整顺序。隐藏不会删除数据，两端设置分别保存。</p>
         <div class="preferences-modes" role="group" aria-label="编辑哪一端的首页设置">
-          <button v-for="mode in modes" :key="mode.id" type="button" :aria-pressed="selected === mode.id" @click="selected = mode.id">{{ mode.label }}<span v-if="preferences.dirty(mode.id)" class="preferences-draft"> · 未保存</span></button>
+          <button v-for="mode in modes" :key="mode.id" type="button" :aria-pressed="selected === mode.id" :disabled="dragging" @click="selected = mode.id">{{ mode.label }}<span v-if="preferences.dirty(mode.id)" class="preferences-draft"> · 未保存</span></button>
         </div>
-        <p v-if="state.loading" role="status">正在读取{{ TODAY_LAYOUT_LABELS[selected] }}的设置…</p>
-        <div v-if="state.error" class="preferences-error" role="alert">
-          <p>{{ state.error }}</p>
-          <button type="button" :disabled="state.loading || state.saving" @click="preferences.load(selected)">重试读取</button>
+        <div class="preferences-body">
+          <p v-if="state.loading" role="status">正在读取{{ TODAY_LAYOUT_LABELS[selected] }}的设置…</p>
+          <div v-if="state.error" class="preferences-error" role="alert">
+            <p>{{ state.error }}</p>
+            <button type="button" :disabled="state.loading || state.saving" @click="preferences.load(selected)">重试读取</button>
+          </div>
+          <fieldset class="preferences-modules" :disabled="blocked">
+            <legend class="sr-only">首页模块显示与顺序</legend>
+            <div class="preferences-groups">
+              <div v-for="{ label, ids, column } in groups" :key="label" class="preferences-group" :class="{ 'is-fixed': column == null }">
+                <h3>{{ label }}</h3>
+                <ul class="preferences-list" :data-column="column">
+                  <li v-for="(id, index) in ids" :key="id" class="preferences-module" :data-module-id="id"
+                    :class="{ 'is-hidden': !preferences.draftShown(selected, id) }">
+                    <span v-if="column != null" class="preferences-handle touch-target" aria-hidden="true"><GripVertical :size="18" /></span>
+                    <label class="preferences-module-label">
+                      <component :is="icons[id]" :size="21" aria-hidden="true" />
+                      <span class="preferences-module-copy"><strong>{{ modules[id].label }}</strong><small>{{ modules[id].description }}</small></span>
+                      <input type="checkbox" role="switch" :aria-label="'显示' + modules[id].label" :checked="preferences.draftShown(selected, id)"
+                        :disabled="dragging" @change="preferences.setShown(selected, id, $event.target.checked)" />
+                    </label>
+                    <div v-if="column != null" class="preferences-actions">
+                      <button type="button" class="touch-target" data-move="up" :title="'上移' + modules[id].label" :aria-label="'上移' + modules[id].label"
+                        :disabled="index === 0 || dragging" @click="moveWithButton(column, index, column, index - 1, $event)"><ArrowUp :size="16" aria-hidden="true" /></button>
+                      <button type="button" class="touch-target" data-move="down" :title="'下移' + modules[id].label" :aria-label="'下移' + modules[id].label"
+                        :disabled="index === ids.length - 1 || dragging" @click="moveWithButton(column, index, column, index + 1, $event)"><ArrowDown :size="16" aria-hidden="true" /></button>
+                      <button v-if="selected === 'desktop'" type="button" class="touch-target" data-move="across" :aria-label="'将' + modules[id].label + '移到' + columnLabels[1 - column]"
+                        :disabled="dragging" @click="moveWithButton(column, index, 1 - column, state.draftColumns[1 - column].length, $event)">移到{{ columnLabels[1 - column] }}</button>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </fieldset>
         </div>
-        <fieldset class="preferences-modules" :disabled="!state.snapshot || state.loading || state.saving || confirming || !!state.error || state.conflict">
-          <legend class="sr-only">首页模块显示开关</legend>
-          <label v-for="item in modules" :key="item.id" class="preferences-module">
-            <component :is="icons[item.id]" :size="21" aria-hidden="true" />
-            <span><strong>{{ item.label }}</strong><small>{{ item.description }}</small></span>
-            <input type="checkbox" role="switch" :aria-label="'显示' + item.label" :checked="preferences.draftShown(selected, item.id)" @change="preferences.setShown(selected, item.id, $event.target.checked)" />
-          </label>
-        </fieldset>
+        <p class="sr-only" aria-live="polite">{{ orderNotice }}</p>
         <div v-if="state.saveError" class="preferences-error" role="alert">
           <p>{{ state.saveError }}</p>
           <button type="button" :disabled="state.loading || state.saving || confirming" @click="reloadLatest">读取最新设置</button>
@@ -30,10 +53,9 @@
         <p v-if="state.notice" class="preferences-notice" role="status" aria-live="polite">{{ state.notice }}</p>
         <p v-else-if="state.saving" role="status">正在保存并同步设置…</p>
         <footer class="preferences-footer">
-          <button type="button" :disabled="!state.snapshot || state.loading || state.saving || !!state.error || state.conflict || confirming" @click="preferences.reset(selected)">恢复默认</button>
-          <button type="button" class="preferences-save" :disabled="!state.snapshot || state.loading || state.saving || !!state.error || state.conflict || confirming || !preferences.dirty(selected)" @click="preferences.save(selected)">{{ state.saving ? '保存中…' : state.saveError && !state.conflict ? '重试保存' : '保存设置' }}</button>
+          <button type="button" :disabled="blocked || dragging" @click="reset">恢复默认</button>
+          <button type="button" class="preferences-save" :disabled="blocked || dragging || !preferences.dirty(selected)" @click="preferences.save(selected)">{{ state.saving ? '保存中…' : state.saveError && !state.conflict ? '重试保存' : '保存设置' }}</button>
         </footer>
-        <p class="preferences-help">切换时保留草稿；隐藏模块不会删除数据或关闭提醒。空模块和未开放功能不显示，恢复默认后请保存。</p>
       </section>
     </div>
   </Teleport>
@@ -41,37 +63,120 @@
 
 <script setup>
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
-import { computed, inject, ref, watch } from 'vue'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
-import { BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, ListChecks, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
-import { TODAY_LAYOUT_LABELS, TODAY_MODULES } from '../../composables/useTodayPreferences.js'
+import { ArrowDown, ArrowUp, BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, GripVertical, ListChecks, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
+import Sortable from 'sortablejs'
+import { TODAY_FIXED_MODULES, TODAY_LAYOUT_LABELS, TODAY_MODULES } from '../../composables/useTodayPreferences.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
 
 const props = defineProps({ open: Boolean, preferences: { type: Object, required: true } })
 const emit = defineEmits(['update:open'])
-const modules = TODAY_MODULES
+const modules = Object.fromEntries(TODAY_MODULES.map(item => [item.id, item]))
+const columnLabels = ['左列', '右列']
 const modes = Object.entries(TODAY_LAYOUT_LABELS).map(([id, label]) => ({ id, label }))
 const icons = { daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, recent_harvest: ChartNoAxesColumnIncreasing, private_items: NotebookPen }
 const panel = ref(null), selected = ref('desktop'), confirming = ref(false)
+const orderNotice = ref(''), dragging = ref(false)
 let panelGeneration = 0
 const state = computed(() => props.preferences.states[selected.value])
+const groups = computed(() => [
+  { label: '固定在顶部', ids: TODAY_FIXED_MODULES },
+  ...state.value.draftColumns.map((ids, column) => ({
+    ids, column, label: selected.value === 'desktop' ? columnLabels[column] : '模块顺序'
+  }))
+])
+const blocked = computed(() => !props.open || !state.value.snapshot || state.value.loading || state.value.saving || confirming.value || !!state.value.error || state.value.conflict)
+let sortables = [], dragOrigin = null
+
+function moveModule(from, index, to, position) {
+  const columns = state.value.draftColumns.map(column => [...column])
+  const [id] = columns[from].splice(index, 1)
+  columns[to].splice(position, 0, id)
+  props.preferences.setColumns(selected.value, columns)
+  orderNotice.value = `${modules[id].label}已移到${selected.value === 'desktop' ? columnLabels[to] : ''}第 ${position + 1} 位`
+  return id
+}
+
+async function moveWithButton(from, index, to, position, event) {
+  const action = event.currentTarget.dataset.move
+  const id = moveModule(from, index, to, position)
+  await nextTick()
+  const row = panel.value?.querySelector(`[data-module-id="${id}"]`)
+  const button = row?.querySelector(`[data-move="${action}"]:not(:disabled)`) || row?.querySelector('button:not(:disabled)') || row?.querySelector('input:not(:disabled)')
+  button?.focus()
+}
+
+function finishDrag(event) {
+  const origin = dragOrigin
+  dragOrigin = null
+  dragging.value = false
+  if (!origin) return
+  // 让 Sortable 先还原 DOM，再由 Vue 按新顺序增删和移动节点。
+  event.from.insertBefore(event.item, origin.next)
+  if (blocked.value || event.originalEvent?.type.endsWith('cancel')) return
+  const from = Number(event.from.dataset.column), to = Number(event.to.dataset.column)
+  if (from !== to || event.oldDraggableIndex !== event.newDraggableIndex) {
+    moveModule(from, event.oldDraggableIndex, to, event.newDraggableIndex)
+  }
+}
+
+function cancelDrag() {
+  const item = Sortable.dragged
+  if (item && panel.value?.contains(item)) item.ownerDocument.dispatchEvent(new Event('touchcancel', { bubbles: true }))
+}
+
+watch([panel, selected], ([element, mode], _, onCleanup) => {
+  if (!element) return
+  sortables = Array.from(element.querySelectorAll('.preferences-list[data-column]'), list => new Sortable(list, {
+    group: mode === 'desktop' ? 'today-preferences-columns' : undefined,
+    draggable: '[data-module-id]', handle: '.preferences-handle', direction: 'vertical',
+    disabled: blocked.value, forceFallback: true, supportPointer: false, fallbackOnBody: true,
+    fallbackTolerance: 4, ghostClass: 'preferences-drag-gap', fallbackClass: 'preferences-drag-preview', scroll: true,
+    onStart(event) {
+      dragOrigin = { next: event.item.nextSibling }
+      dragging.value = true
+    },
+    onEnd: finishDrag
+  }))
+  onCleanup(() => {
+    sortables.forEach(sortable => sortable.destroy())
+    sortables = []
+  })
+}, { flush: 'post' })
+watch(blocked, value => {
+  if (value) cancelDrag()
+  sortables.forEach(sortable => sortable.option('disabled', value))
+}, { flush: 'sync' })
+onBeforeUnmount(cancelDrag)
+
 watch(() => props.open, open => {
   panelGeneration++
+  orderNotice.value = ''
   if (open) {
     selected.value = props.preferences.layoutMode.value
     void props.preferences.load(selected.value, { ifStale: true })
   }
 }, { flush: 'sync' })
 watch(selected, mode => {
+  cancelDrag()
+  orderNotice.value = ''
   if (props.open) void props.preferences.load(mode, { ifStale: true })
 }, { flush: 'sync' })
 watch(() => props.preferences.owner.value, () => { panelGeneration++; emit('update:open', false); confirming.value = false }, { flush: 'sync' })
-useModalFocus(() => props.open, panel, { initialFocus: () => panel.value?.querySelector('.preferences-modes button[aria-pressed="true"]'), onEscape: close })
+useModalFocus(() => props.open, panel, {
+  initialFocus: () => panel.value?.querySelector('.preferences-modes button[aria-pressed="true"]'),
+  onEscape: close,
+  preventRestoreScroll: true
+})
+useBodyScrollLock(() => props.open)
 if (inject(matchedRouteKey, null)) onBeforeRouteLeave(() => !props.open || close())
 
 async function close() {
   if (props.preferences.anySaving.value || confirming.value) return false
+  cancelDrag()
   const owner = props.preferences.owner.value, generation = panelGeneration
   if (props.preferences.anyDirty.value) {
     confirming.value = true
@@ -90,35 +195,70 @@ async function reloadLatest() {
   const discard = await dialog.confirm({ title: '读取最新设置', message: '将用服务器最新设置替换这一端的草稿。请核对后重新修改并保存，另一端草稿会保留。', confirmText: '读取并替换草稿', cancelText: '保留草稿' })
   if (owner !== props.preferences.owner.value || generation !== panelGeneration || !props.open) return false
   confirming.value = false
-  if (discard) await props.preferences.load(mode, { replaceDraft: true })
+  if (discard) {
+    orderNotice.value = ''
+    await props.preferences.load(mode, { replaceDraft: true })
+  }
+}
+function reset() {
+  props.preferences.reset(selected.value)
+  orderNotice.value = '模块顺序已恢复默认'
 }
 const backdropClose = useBackdropClose(close, { busy: () => props.preferences.anySaving.value || confirming.value })
 </script>
 
 <style scoped>
-.today-preferences { color: var(--ink); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 16px 48px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.18); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.today-preferences { display: flex; flex-direction: column; color: var(--ink); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 16px 48px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.18); }
+.today-preferences > :not(.preferences-body) { flex-shrink: 0; }
+.preferences-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .preferences-heading h2 { margin: 0; font: 800 22px/1.5 var(--font-s); color: var(--theme-strong-text, var(--tea)); }
-.preferences-heading button { border: 0; background: transparent; }
+.preferences-heading button { display: grid; place-items: center; width: var(--control-h-lg); height: var(--control-h-lg); flex: none; border: 0; background: transparent; }
 p { margin: 0; font-size: 13px; line-height: 1.7; }
+#today-preferences-note { color: var(--muted); }
 button { color: var(--theme-strong-text, var(--tea)); background: var(--cream); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; }
 button:hover:not(:disabled) { border-color: var(--tea); }
 button:disabled { opacity: .55; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+.preferences-modes, .preferences-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.preferences-footer { gap: 12px; }
 .preferences-modes { border: 1px solid var(--line); background: var(--cream); border-radius: 8px; }
 .preferences-modes button { border: 0; background: transparent; }
 .preferences-modes button[aria-pressed="true"], .preferences-save { color: var(--on-strong); background: var(--tea); }
 .preferences-draft { font-size: 11px; }
-.preferences-modules { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 0; }
-.preferences-module { cursor: pointer; }
+.preferences-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px; }
+.preferences-body > :not(:last-child) { margin-bottom: 8px; }
+.preferences-modules { position: relative; min-width: 0; border: 0; margin: 0; padding: 0; }
+.preferences-modules > legend.sr-only { top: 0; left: 0; margin: 0; border: 0; }
+.preferences-groups { display: grid; align-items: start; gap: 12px; }
+.preferences-group { min-width: 0; }
+.preferences-group h3 { margin: 0 0 6px; font: 700 13px/1.5 var(--font-b); color: var(--theme-strong-text, var(--tea)); }
+.preferences-list { list-style: none; border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 0; }
+.preferences-list[data-column] { min-height: 48px; }
+.preferences-module { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; column-gap: 8px; padding: 8px 12px; }
+.is-fixed .preferences-module { display: block; }
 .preferences-module + .preferences-module { border-top: 1px solid var(--line); }
+.preferences-module-label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.preferences-module-label > svg { flex: none; }
+.preferences-module-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .preferences-module strong { font-size: 14px; }
 .preferences-module small { font-size: 12px; line-height: 1.6; color: var(--muted); }
-.preferences-module input { accent-color: var(--tea); cursor: pointer; }
+.preferences-module input { flex: none; width: 18px; height: 18px; margin: 0 2px; accent-color: var(--tea); cursor: pointer; }
+.preferences-module.is-hidden .preferences-module-label { color: var(--muted); }
+.preferences-handle { display: grid; place-items: center; width: 32px; height: 32px; cursor: grab; touch-action: none; color: var(--muted); }
+.preferences-drag-gap { opacity: .35; }
+.preferences-drag-preview { background: var(--surface); border-radius: 8px; }
+.preferences-actions { grid-column: 2; display: flex; align-items: center; gap: 6px; }
+.preferences-actions button { display: grid; place-items: center; min-width: 32px; min-height: var(--control-h-sm); padding: 0 8px; font-size: 12px; white-space: nowrap; }
 .preferences-modules:disabled { opacity: .6; }
-.preferences-error { color: var(--theme-danger-text, var(--rouge)); }
+.preferences-modules:disabled .preferences-handle { cursor: default; }
+.preferences-error { display: grid; justify-items: start; gap: 6px; color: var(--theme-danger-text, var(--rouge)); }
 .preferences-error button { padding: 6px 10px; }
 .preferences-notice { color: var(--theme-strong-text, var(--tea)); }
-.preferences-help { font-size: 12px; color: var(--muted); }
+
+@media (hover: none), (pointer: coarse) {
+  .preferences-actions { gap: 12px; padding-block: 6px; }
+}
 </style>
 <style scoped src="./todayPreferencesDesktop.css"></style>
 <style scoped src="./todayPreferencesMobile.css"></style>

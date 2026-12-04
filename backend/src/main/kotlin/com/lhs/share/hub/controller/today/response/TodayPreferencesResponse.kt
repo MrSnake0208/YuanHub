@@ -9,4 +9,5 @@ data class TodayPreferencesResponse(
     val version: Long = 0,
     val updatedAt: Instant? = null,
     val shownModules: List<String> = emptyList(),
+    val moduleColumns: List<List<String>> = emptyList(),
 )

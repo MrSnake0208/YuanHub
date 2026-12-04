@@ -1284,7 +1284,7 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 | `src/api/helpArticles.js` | 帮助文章公开读取、草稿保存、发布与撤下 |
 | `src/api/openApi.js` | OpenAPI Token 管理 |
 | `src/api/ledger.js` | 广陵账房方案 CRUD |
-| `src/api/todayPreferences.js` | 读取和保存[分端首页模块偏好](today-preferences.md) |
+| `src/api/todayPreferences.js` | 读取和保存[分端首页模块偏好](#142-分端首页模块偏好) |
 | `src/api/navPreferences.js` | 读取和保存[分端侧边栏偏好](#141-分端侧边栏偏好) |
 | `src/api/feedback.js` | 个人反馈、反馈工作台、反馈权限管理与工单操作 |
 | `src/store/auth.js` | 登录态、持久化、刷新和退出 |
@@ -1316,6 +1316,14 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 可隐藏 ID 为 `operator`、`recruitment`、`inventory`、`star`、`cart`、`stronghold`、`taishan`、`battle_images`、`calendar`、`achievement`、`bonds`。Mongo 集合为 `hub_user_nav_preferences`。每个登录用户及端组合有一个文档，首次写入依赖 `_id` 唯一性，之后按该用户、端和 `expected_version` 原子更新并递增版本。
 
 客户端按用户和端缓存上次成功快照，首次读取可用它预填侧边栏。服务器响应为准，读取失败时保留当前显示，初次读取且无缓存时显示所有原本可用的入口。弹窗需重试读取成功后才能保存。当前端在首次进入或切换时读取，超过 30 秒后随路由切换后台更新。打开设置或切到另一端编辑时按需读取。保存失败保留草稿，冲突后可确认读取最新设置再编辑。发布时先部署后端，再部署前端。
+
+### 14.2 分端首页模块偏好
+
+`GET` 和 `PUT /v1/today/preferences/{mode}` 使用 YuanHub JWT；`mode` 为 `desktop` 或 `mobile`。PUT 必填 `schema_version: 1`、`expected_version`、`hidden_modules`，可任选 `shown_modules`、`module_columns`，省略的可选字段保留原值。
+
+`module_columns` 是按顺序排列的字符串二维数组。电脑端的外层为两列，手机端为一列；`[]` 表示恢复默认。可只传部分模块，但同一 ID 在整个数组中只能出现一次。可排序 ID 为 `checklist`、`training`、`activities`、`redeem_codes`、`recent_harvest`、`private_items`。今日奖励、今日重点不可排序。
+
+成功响应始终包含 `module_columns`，无记录或旧记录缺字段时为 `[]`。格式错误返回 422；乐观锁冲突返回 409，成功保存仍将当前端的 `version` 加一。完整请求与响应示例见[今日一览模块设置](today-preferences.md#api-与持久化)。先部署后端，再部署发送排序的前端。
 
 ## 15. 更新检查清单
 

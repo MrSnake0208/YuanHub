@@ -14,4 +14,5 @@ data class TodayPreferences(
     val version: Long = 1,
     val updatedAt: Instant,
     val shownModules: List<String> = emptyList(),
+    val moduleColumns: List<List<String>> = emptyList(),
 )

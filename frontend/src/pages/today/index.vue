@@ -1,5 +1,5 @@
 <template>
-  <TodayLayout :show-overview="calendarEnabled || trainingEnabled || showRedeemCard || showRecentHarvest" :hide-overview="showTodaySkeleton">
+  <TodayLayout :columns="columns" :show-overview="calendarEnabled || trainingEnabled || showRedeemCard || showRecentHarvest" :hide-overview="showTodaySkeleton">
     <template #lobby>
       <TodayLobby :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''" :status="lobbyStatus" :game="calendarGame">
         <template #actions>
@@ -65,25 +65,25 @@
     <template #highlights>
       <TodayHighlights v-if="showHighlights && (calendarEnabled || showRedeemCodes)" :key="highlightContext" :items="highlights" :sources="highlightSources" @retry="retryHighlights" @empty-focus="focusCustomize" />
     </template>
-    <template #todos>
+    <template #checklist>
       <div id="today-training-todos"></div>
-    </template>
-    <template #overview>
       <TodaySubscriptionSummary :read-enabled="moduleShown('checklist') || showHighlights" ref="subscriptionSource" @highlight-state="subscriptionState = $event" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" :show-checklist="moduleShown('checklist')" :show-reminders="false" />
     </template>
     <template #activities>
       <TodayActivitySummary :read-enabled="moduleShown('activities') || showHighlights" v-if="calendarEnabled" ref="publicActivitySource" @highlight-state="publicActivityState = $event" :visible="moduleShown('activities')" :game="calendarGame" />
+    </template>
+    <template #redeem_codes>
       <TodayRedeemCodes v-if="showRedeemCard" ref="redeemSource" :key="highlightContext" :game="validAccountId ? accountGame : ''"
         :account-id="validAccountId" :user-id="preferenceOwner" @highlight-state="redeemState = $event" />
     </template>
     <template #training>
-      <TodayTrainingPlans :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
+      <TodayTrainingPlans :key="checklistColumn" :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
     </template>
-    <template #harvest>
+    <template #recent_harvest>
       <TodayRecentHarvest v-if="showRecentHarvest" :key="highlightContext" ref="recentHarvest"
         :account-id="validAccountId" :user-id="preferenceOwner" />
     </template>
-    <template #notes>
+    <template #private_items>
       <TodayPrivateItems :read-enabled="moduleShown('private_items') || showHighlights" ref="privateSource" @highlight-state="privateState = $event" :visible="moduleShown('private_items')" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" hide-empty />
     </template>
     <template #onboarding>
@@ -196,7 +196,9 @@ const DATA_SETUP_CONFIG = Object.freeze([
 ])
 
 const preferences = useTodayPreferences()
-const { owner: preferenceOwner, layoutMode, active: preferenceActive, shown: moduleShown } = preferences
+const { owner: preferenceOwner, layoutMode, active: preferenceActive, columns, shown: moduleShown } = preferences
+// 待办跨列会重建目标节点，养成计划须重新绑定已有的 defer Teleport。
+const checklistColumn = computed(() => columns.value.findIndex(column => column.includes('checklist')))
 const allModulesHidden = computed(() => TODAY_MODULES.every(item => !moduleShown(item.id)))
 const customizeOpen = ref(false)
 const accounts = ref([])
