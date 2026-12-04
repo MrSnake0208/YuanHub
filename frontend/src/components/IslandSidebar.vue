@@ -125,7 +125,6 @@
           <section class="mobile-drawer-section mobile-appearance" aria-labelledby="mobile-appearance-label">
             <h2 id="mobile-appearance-label" class="nav-group-label">外观</h2>
             <ThemeSelector class="mobile-theme-selector" />
-            <span class="foot-version" :title="buildInfoLine">YuanHub {{ productVersionLabel }}</span>
           </section>
         </nav>
 
@@ -153,6 +152,7 @@
           >
             <LogOut :size="18" aria-hidden="true" /><span>退出</span>
           </button>
+          <span class="foot-version" :title="buildInfoLine">YuanHub {{ productVersionLabel }}</span>
         </footer>
       </aside>
     </div>
@@ -225,7 +225,6 @@
             <button v-if="showBetaCommunityEntry" type="button" @click="openBetaCommunity">
               <UsersRound :size="20" aria-hidden="true" /><span>内测交流群</span>
             </button>
-            <p class="sidebar-more-version" :title="buildInfoLine">YuanHub {{ productVersionLabel }}</p>
           </div>
         </details>
       </div>
@@ -258,6 +257,7 @@
           <LogOut :size="15" aria-hidden="true" /><span>退出</span>
         </button>
       </div>
+      <p class="sidebar-footer-version" :title="buildInfoLine">YuanHub {{ productVersionLabel }}</p>
     </div>
   </aside>
   <NavPreferencesPanel v-if="navPreferencesOpen" :preferences="navPreferences" :groups="editableNavGroups" @close="navPreferencesOpen = false" />
@@ -771,10 +771,6 @@ const navBackdropClose = useBackdropClose(closeMenu);
   .mobile-drawer-leave-active .mobile-drawer {
     transition: none;
   }
-}
-/* 版本信息不再重复跳转至更新日志。 */
-.foot-version {
-  color: var(--ink-60);
 }
 </style>
 <style scoped src="./islandSidebarDesktop.css"></style>

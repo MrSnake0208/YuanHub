@@ -62,12 +62,6 @@ details[open] > summary .more-chevron { transform: rotate(180deg); }
   text-align: left;
 }
 .sidebar-more-panel svg { flex: none; }
-.sidebar-more-version {
-  margin: 6px 10px 2px;
-  color: var(--ink-35);
-  font: 600 11px/1.4 var(--font-d);
-  letter-spacing: .02em;
-}
 .more-feedback-badge {
   display: inline-flex;
   min-width: 21px;
@@ -116,6 +110,12 @@ details[open] > summary .more-chevron { transform: rotate(180deg); }
   justify-content: space-between;
   margin-top: 6px;
   padding: 0 2px 0 6px;
+}
+.sidebar-footer-version {
+  margin: 3px 0 0 6px;
+  color: var(--ink-60);
+  font: 600 12px/1.4 var(--font-d);
+  letter-spacing: .02em;
 }
 .sidebar-logout {
   display: inline-flex;
