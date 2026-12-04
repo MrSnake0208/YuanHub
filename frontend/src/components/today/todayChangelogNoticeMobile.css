@@ -1,0 +1,39 @@
+@media (max-width: 767px) {
+  .changelog-notice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 8px;
+    margin-bottom: 10px;
+    padding: 4px 6px 4px 12px;
+    border-radius: 10px;
+  }
+  .notice-short-date { display: inline-block; font-family: var(--font-d); }
+  .notice-tag, .notice-date, .notice-version, .notice-ack { display: none; }
+  .notice-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .is-expanded .notice-title { white-space: normal; overflow-wrap: anywhere; }
+  .notice-toggle {
+    gap: 3px;
+    padding-inline: 2px;
+    color: var(--theme-info-text, var(--slate-deep));
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .is-expanded .notice-toggle svg { transform: rotate(180deg); }
+  .notice-details {
+    display: none;
+    grid-column: 1 / -1;
+    margin: 4px -6px -4px -12px;
+    padding: 8px 14px;
+    border-top: 1px dashed var(--line);
+  }
+  .is-expanded .notice-details { display: block; }
+  .notice-points + .notice-actions { margin-top: 6px; }
+}

@@ -5,6 +5,7 @@
       <slot name="lobby" />
       <section class="today-content" :data-tour="showOverview ? undefined : 'today-overview'">
         <div class="wrap today-wrap">
+          <slot name="recent-update" />
           <slot name="status" />
           <slot name="onboarding" />
           <div v-if="showOverview" v-show="!hideOverview" class="today-overview" data-tour="today-overview">
