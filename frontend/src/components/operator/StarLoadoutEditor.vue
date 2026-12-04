@@ -47,15 +47,16 @@
     </div>
 
     <div class="star-candidate-scroll"
-      :tabindex="inline && filteredCandidates.length ? 0 : undefined"
+      :tabindex="inline && (filteredCandidates.length || manualAddEnabled) ? 0 : undefined"
       :role="inline ? 'region' : undefined"
       :aria-label="inline ? '候选星石' : undefined">
       <div v-if="!filteredCandidates.length" class="star-empty-state" role="status">
         <component :is="inventoryEntries.length ? SearchX : PackageOpen" :size="40" aria-hidden="true" />
         <strong>{{ inventoryEntries.length ? '没有符合条件的星石。' : '暂无星石库存' }}</strong>
-        <p v-if="!inventoryEntries.length">先到星石背包添加星石，再回来装配。</p>
+        <p v-if="!inventoryEntries.length && !manualAddEnabled">先到星石背包添加星石，再回来装配。</p>
       </div>
-      <div v-else class="star-candidate-grid">
+      <div v-if="filteredCandidates.length || manualAddEnabled" class="star-candidate-grid"
+        :class="{ 'star-candidate-grid-after-empty': !filteredCandidates.length }">
         <button v-for="candidate in decoratedCandidates" :key="candidate.instanceId" type="button" class="star-candidate" :class="['quality-' + (candidate.quality || 'neutral'), { disabled: candidate.disabled }]" :disabled="candidate.disabled" :title="candidate.disabledReason" @click="select(candidate)">
           <span>{{ candidate.name }}</span><strong>Lv{{ candidate.level || 0 }}</strong>
           <small class="star-candidate-meta">
@@ -65,6 +66,36 @@
             </span>
           </small>
         </button>
+        <template v-if="manualAddEnabled">
+          <button v-if="!manualAddOpen" ref="manualAddButton" type="button" class="star-candidate star-manual-add touch-target" @click="openManualAdd">
+            <Plus :size="12" aria-hidden="true" /><span>手动添加星石</span>
+          </button>
+          <form v-else ref="manualAddForm" class="star-manual-form" :aria-busy="manualAddSaving || undefined" @submit.prevent="submitManualAdd">
+            <div class="star-manual-fields">
+              <div class="star-manual-field">
+                <span>星石名称</span>
+                <PlannerSelect v-model="manualName" :options="manualNameOptions" label="星石名称" soft manual-commit />
+              </div>
+              <div class="star-manual-field">
+                <span>品质</span>
+                <PlannerSelect v-model="manualQuality" :options="manualQualityOptions" label="品质" soft manual-commit />
+              </div>
+              <label class="star-manual-field star-query">
+                <span>等级（1–{{ manualLevelMax }}）</span>
+                <input v-model.number="manualLevel" type="number" inputmode="numeric" min="1" :max="manualLevelMax" step="1" required />
+              </label>
+            </div>
+            <p class="star-manual-hint">添加后立即存入星石背包。</p>
+            <p v-if="manualAddError" class="star-manual-error" role="alert">{{ manualAddError }}</p>
+            <div class="star-manual-actions">
+              <button type="button" class="btn ghost touch-target" :disabled="manualAddSaving" @click="closeManualAdd">取消</button>
+              <button type="submit" class="btn primary touch-target" :disabled="manualAddSaving">
+                {{ manualAddSaving ? '正在添加…' : '添加并装上' }}
+              </button>
+            </div>
+          </form>
+          <p v-if="manualAddNotice" class="star-manual-feedback" role="status">{{ manualAddNotice }}</p>
+        </template>
       </div>
     </div>
 
@@ -74,16 +105,18 @@
 
 <script setup>
 import { X, Plus, PackageOpen, SearchX } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
-import { assignInstanceToDraft, buildStarLoadoutCandidates, canAssignStarInstance, clearDraftSlot, emptyLoadout, groupSlots, nextGroupSlot, slotKind } from '../../domain/starLoadout.js'
-import { starBreakthroughOptions } from '../../domain/starBreakthrough.js'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS, isStarStoneAllowedForOperator } from '../../data/starStones.js'
+import { STAR_QUALITY_LABELS } from '../../data/starDiscs.js'
+import { assignInstanceToDraft, buildStarLoadoutCandidates, canAssignStarInstance, clearDraftSlot, emptyLoadout, groupContainsStarName, groupSlots, nextGroupSlot, slotKind } from '../../domain/starLoadout.js'
+import { starBreakthroughOptions, starMaximumLevel } from '../../domain/starBreakthrough.js'
 import { applySessionPreset, filterStarCandidates } from '../../domain/starLoadoutUi.js'
 import { starLoadoutPresetStore } from '../../domain/starLoadoutPresets.js'
 import PlannerSelect from './PlannerSelect.vue'
 import StarPresetManager from './StarPresetManager.vue'
 
-const props = defineProps({ targetOperator: Object, inventoryEntries: { type: Array, default: function () { return [] } }, draftLoadouts: { type: Object, default: function () { return {} } }, initialSlot: String, initialReplacement: Boolean, inline: Boolean, operatorDisplayNameMap: { type: Object, default: function () { return {} } } })
-const emit = defineEmits(['update:draftLoadouts'])
+const props = defineProps({ targetOperator: Object, inventoryEntries: { type: Array, default: function () { return [] } }, draftLoadouts: { type: Object, default: function () { return {} } }, initialSlot: String, initialReplacement: Boolean, inline: Boolean, allowManualAdd: Boolean, operatorDisplayNameMap: { type: Object, default: function () { return {} } } })
+const emit = defineEmits(['update:draftLoadouts', 'add-star'])
 const kinds = [{ id: 'main', label: '主星', slots: groupSlots('main') }, { id: 'support', label: '辅星', slots: groupSlots('support') }]
 const activeKind = ref('main')
 const replacementSlot = ref(null)
@@ -125,6 +158,78 @@ const decoratedCandidates = computed(function () {
   })
 })
 const selectionLabel = computed(function () { return targetSlot.value ? (slotEntry(targetSlot.value) ? '正在替换：' : '正在选择：') + slotLabel(targetSlot.value) : (activeKind.value === 'main' ? '主星' : '辅星') + '已选满，请选择要替换的槽位' })
+
+const manualAddEnabled = computed(() => props.inline && props.allowManualAdd)
+const manualAddButton = ref(null)
+const manualAddForm = ref(null)
+const manualAddOpen = ref(false)
+const manualAddSaving = ref(false)
+const manualAddError = ref('')
+const manualAddNotice = ref('')
+const manualName = ref('')
+const manualQuality = ref('orange')
+const manualLevel = ref(1)
+const manualNameOptions = computed(() => (activeKind.value === 'main' ? MAIN_STAR_OPTIONS : ASSIST_STAR_OPTIONS)
+  .map(name => ({ value: name, label: name })))
+const manualQualityOptions = Object.entries(STAR_QUALITY_LABELS).map(([value, label]) => ({ value, label }))
+const manualLevelMax = computed(() => starMaximumLevel(manualQuality.value))
+let manualAddNoticeTimer
+let manualAddDisposed = false
+
+watch(activeKind, () => { manualName.value = ''; manualAddError.value = '' })
+onBeforeUnmount(() => {
+  manualAddDisposed = true
+  clearTimeout(manualAddNoticeTimer)
+})
+
+async function openManualAdd() {
+  manualName.value = ''
+  manualQuality.value = 'orange'
+  manualLevel.value = 1
+  manualAddError.value = ''
+  manualAddNotice.value = ''
+  manualAddOpen.value = true
+  await nextTick()
+  manualAddForm.value?.scrollIntoView({ block: 'nearest' })
+  manualAddForm.value?.querySelector('[role="combobox"]')?.focus({ preventScroll: true })
+}
+
+async function closeManualAdd() {
+  const restoreFocus = manualAddForm.value?.contains(document.activeElement)
+  manualAddOpen.value = false
+  await nextTick()
+  if (restoreFocus) manualAddButton.value?.focus()
+}
+
+function submitManualAdd() {
+  if (manualAddSaving.value) return
+  const slot = targetSlot.value
+  const kind = slotKind(slot)
+  const name = manualName.value
+  const targetOperatorId = props.targetOperator?.id
+  if (!kind) { manualAddError.value = '请先选择要装上的槽位'; return }
+  if (!manualNameOptions.value.some(option => option.value === name)) { manualAddError.value = '请选择星石名称'; return }
+  if (!isStarStoneAllowedForOperator(name, props.targetOperator)) { manualAddError.value = '这颗星石无法装到当前密探'; return }
+  if (groupContainsStarName({ loadouts: props.draftLoadouts, targetOperatorId, targetSlot: slot, name, inventoryEntries: props.inventoryEntries })) {
+    manualAddError.value = '当前已装备同名星石，请选择其他星石或替换原槽位'
+    return
+  }
+  manualAddError.value = ''
+  manualAddSaving.value = true
+  emit('add-star', { slot, kind, name, quality: manualQuality.value, level: manualLevel.value }, ({ error, equipped }) => {
+    if (manualAddDisposed) return
+    manualAddSaving.value = false
+    if (error) { manualAddError.value = error; return }
+    if (equipped) {
+      if (replacementSlot.value === slot) replacementSlot.value = null
+      selectedPreset.value[kind] = ''
+    }
+    void closeManualAdd()
+    manualAddNotice.value = equipped ? '已加入星石背包' : '已加入星石背包，请重新选择槽位装上'
+    clearTimeout(manualAddNoticeTimer)
+    manualAddNoticeTimer = setTimeout(() => { manualAddNotice.value = '' }, 3500)
+  })
+}
 
 watch(function () { return [props.targetOperator?.id, props.initialSlot] }, function () {
   const kind = slotKind(props.initialSlot)
@@ -247,3 +352,54 @@ async function savePresets(next) {
 </style>
 <style scoped src="./starLoadoutEditorDesktop.css"></style>
 <style scoped src="./starLoadoutEditorMobile.css"></style>
+<style scoped>
+.star-candidate-grid-after-empty { margin-block-start: var(--candidate-gap); }
+.star-candidate.star-manual-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding-inline: 4px;
+  border-style: dashed;
+}
+.star-manual-add::before { content: none; }
+.star-manual-add > svg { flex: none; }
+.star-manual-add > span { white-space: normal; }
+.star-manual-form {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--theme-line);
+  border-radius: 8px;
+  background: var(--theme-surface);
+}
+.star-manual-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.star-manual-field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: var(--ink);
+  font: 700 12px var(--font-b, inherit);
+}
+.is-inline .star-manual-field.star-query {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+}
+.star-manual-field input,
+.star-manual-field :deep(.planner-select-trigger) { min-height: var(--control-h); }
+.star-manual-field input { height: auto; }
+.star-manual-hint, .star-manual-feedback, .star-manual-error { margin: 0; font-size: 12px; }
+.star-manual-hint { color: var(--ink-60); }
+.star-manual-error { color: var(--theme-danger-text); }
+.star-manual-feedback { grid-column: 1 / -1; color: var(--theme-success-text); }
+.star-manual-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.star-manual-actions > .btn { flex: none; }
+@media (max-width: 767px) {
+  .star-manual-fields { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1fr); }
+}
+</style>

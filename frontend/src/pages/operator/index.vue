@@ -2947,6 +2947,8 @@
                   :draft-loadouts="starLoadoutDrafts"
                   :initial-slot="starLoadoutInlineSlot"
                   :operator-display-name-map="starOperatorDisplayNames"
+                  :allow-manual-add="auth.isLoggedIn && Boolean(starStateSnapshot)"
+                  @add-star="addManualStar"
                   @update:draft-loadouts="starLoadoutDrafts = $event"
                 />
                 <StarBreakthroughEditor :account-id="accountId" :state="starStateSnapshot" :loadout="starLoadoutDrafts[editingOp?.id]" @saved="acceptStarBreakthroughState" />
@@ -3265,9 +3267,11 @@ import {
   addAgentFavorite,
   removeAgentFavorite,
 } from "../../api/inventory.js";
-import { getCurrentStarState } from "../../api/starState.js";
+import { getCurrentStarState, patchCurrentStarState } from "../../api/starState.js";
 import { getCurrentStarLoadout, putCurrentStarLoadout } from "../../api/starLoadout.js";
-import { emptyLoadout, normalizeLoadout } from "../../domain/starLoadout.js";
+import { assignInstanceToDraft, emptyLoadout, normalizeLoadout } from "../../domain/starLoadout.js";
+import { starBreakthroughPatch } from "../../domain/starBreakthrough.js";
+import { createUuid } from "../../utils/createUuid.js";
 import { starLoadoutPresetStore } from "../../domain/starLoadoutPresets.js";
 import { ITEM_CATALOG } from "../../data/inventory/catalog.js";
 import {
@@ -7717,6 +7721,50 @@ function acceptStarBreakthroughState(state) {
   if (state.account_id !== accountId.value) return;
   starStateSnapshot.value = state;
   starInventoryEntries.value = starSnapshotEntries(state);
+}
+
+async function addManualStar({ slot, kind, name, quality, level }, complete) {
+  const state = starStateSnapshot.value;
+  const targetAccount = accountId.value;
+  const targetOperatorId = editingOp.value?.id;
+  const originalSlot = starLoadoutDrafts.value[targetOperatorId]?.[slot];
+  const contextSeq = currentContextSeq;
+  const openSeq = editorOpenSeq;
+  const isCurrent = () => !operatorPageDisposed && auth.isLoggedIn && contextSeq === currentContextSeq &&
+    targetAccount === accountId.value;
+  const isSameEditor = () => isCurrent() && openSeq === editorOpenSeq && editingOp.value?.id === targetOperatorId;
+  if (!auth.isLoggedIn || !targetAccount || state?.account_id !== targetAccount || !targetOperatorId) {
+    complete({ error: "添加失败，请重试" });
+    return;
+  }
+  try {
+    const instanceId = createUuid();
+    const patch = starBreakthroughPatch(state, {});
+    patch.inventory.push({ instance_id: instanceId, kind, name, quality, level });
+    const { state: saved } = await patchCurrentStarState(targetAccount, patch);
+    if (!isCurrent()) return;
+    const current = starStateSnapshot.value;
+    if (!current || current.generation < saved.generation ||
+        (current.generation === saved.generation && current.revision <= saved.revision)) {
+      acceptStarBreakthroughState(saved);
+    }
+    if (!isSameEditor()) return;
+    if (starLoadoutDrafts.value[targetOperatorId]?.[slot] !== originalSlot) {
+      complete({ equipped: false });
+      return;
+    }
+    const next = assignInstanceToDraft({
+      loadouts: starLoadoutDrafts.value, targetOperatorId, targetSlot: slot, instanceId,
+      inventoryEntries: starInventoryEntries.value,
+    });
+    const equipped = next[targetOperatorId][slot] === instanceId;
+    if (equipped) starLoadoutDrafts.value = next;
+    complete({ equipped });
+  } catch (error) {
+    if (isSameEditor()) complete({
+      error: error.status === 409 ? "星石档案已变化，请重新打开编辑器后核对" : "添加失败，请重试",
+    });
+  }
 }
 
 function normalizeCloudLoadouts(snapshot) {
