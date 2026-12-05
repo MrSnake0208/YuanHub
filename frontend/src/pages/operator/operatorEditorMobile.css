@@ -44,7 +44,6 @@
   .disc-row { grid-template-columns: 52px minmax(0, 1fr); }
   .disc-chip { font-size: var(--fs-caption); }
   .disc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .disc-grid.with-desc { grid-template-columns: minmax(0, 1fr); }
   .ed-foot { flex-wrap: wrap; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .foot-status { font-size: var(--fs-caption); }
   .foot-status.error { flex-basis: 100%; }
@@ -54,4 +53,8 @@
   .conflict { flex-wrap: wrap; }
   .conflict strong { flex-basis: 100%; }
   .conflict .btn-sec { flex: 1; }
+}
+
+@media (max-width: 767px) and (hover: none) {
+  .disc-grid.with-desc { grid-template-columns: minmax(0, 1fr); }
 }
