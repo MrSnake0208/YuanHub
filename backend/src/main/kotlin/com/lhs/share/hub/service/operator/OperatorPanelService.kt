@@ -14,6 +14,7 @@ import com.lhs.share.hub.repository.entity.StarLoadoutSlots
 import com.lhs.share.hub.repository.entity.StarStateCurrent
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.SubAccountService
+import com.lhs.share.hub.service.star.StarWearRestrictions
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 
@@ -169,7 +170,9 @@ class OperatorPanelService(
                 val star = inventory[instance] ?: throw PanelInputException("loadout.$slot", "instance_unavailable")
                 val kind = if (slot.startsWith("main")) "main" else "support"
                 if (star.kind != kind) throw PanelInputException("loadout.$slot", "invalid_slot")
-                if (!allowed(star.name, catalog)) throw PanelInputException("loadout.$slot", "operator_restriction")
+                if (StarWearRestrictions.rejection(star.name, catalog) != null) {
+                    throw PanelInputException("loadout.$slot", "operator_restriction")
+                }
                 star
             }
             equipped.entries.firstOrNull { it.value.quality != "orange" }?.let { (slot, _) ->
@@ -212,20 +215,6 @@ class OperatorPanelService(
                 ruleVersion = bundle.ruleSet.id,
             )
         }
-    }
-
-    private fun allowed(name: String, catalog: OperatorCatalogEntity): Boolean = when (name) {
-        "紫微" -> catalog.subProf.any { it in setOf("龙盾", "longdun") }
-        "破军" -> catalog.subProf.any { it in setOf("破军", "pojun") }
-        "天机" -> catalog.subProf.any { it in setOf("神纪", "诡道", "shenji", "guidao") }
-        "文昌" -> catalog.subProf.any { it in setOf("岐黄", "qihuang") }
-        "天魁" -> "地" in catalog.prof
-        "天钺" -> "水" in catalog.prof
-        "左辅" -> "火" in catalog.prof
-        "右弼" -> "风" in catalog.prof
-        "天马" -> "阴" in catalog.prof
-        "擎羊" -> "阳" in catalog.prof
-        else -> true
     }
 
     private fun fields(node: JsonNode, allowed: Set<String>) {

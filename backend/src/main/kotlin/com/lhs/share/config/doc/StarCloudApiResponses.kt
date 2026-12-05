@@ -40,7 +40,7 @@ private const val JSON = "application/json"
         ),
         ApiResponse(
             responseCode = "422",
-            description = "schema_validation_failed or star_state_invalid_snapshot",
+            description = "schema_validation_failed, star_state_invalid_snapshot, or star_loadout_operator_restriction",
             content = [Content(mediaType = JSON, schema = Schema(implementation = InventoryErrorResponse::class))],
         ),
         ApiResponse(
@@ -85,7 +85,8 @@ annotation class StarStateWriteResponses
         ApiResponse(
             responseCode = "422",
             description = "star_loadout_invalid_snapshot, star_loadout_invalid_reference, star_loadout_invalid_operator, " +
-                "star_loadout_slot_kind_mismatch, star_loadout_instance_occupied, or star_loadout_inventory_required",
+                "star_loadout_slot_kind_mismatch, star_loadout_instance_occupied, star_loadout_inventory_required, " +
+                "or star_loadout_operator_restriction",
             content = [Content(mediaType = JSON, schema = Schema(implementation = InventoryErrorResponse::class))],
         ),
         ApiResponse(

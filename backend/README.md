@@ -185,7 +185,9 @@ GET   /v1/star-state/recovery-points?account_id=acc_xxx
 POST  /v1/star-state/recovery-points/{pointId}/restore?account_id=acc_xxx
 ```
 
-PATCH 带 `expected_generation` 与 `expected_revision`，仅编辑当前代；完整 OCR 与 JSON 替换通过 rebuild 创建下一代并清空佩戴，同时将旧状态与佩戴保存为恢复点。Loadout PUT 也带 generation 与 revision，并只接受当前背包里的实例。
+PATCH 带 `expected_generation` 与 `expected_revision`，仅编辑当前代。OCR 重建通过 rebuild 创建下一代和恢复点，并为匹配的新实例继承旧佩戴；历史恢复仍依据原记录。
+
+`PUT /v1/star-loadout/current` 使用 generation 与 revision 整体保存当前背包的六槽实例引用。新戴、换戴、移位，以及背包 PATCH 改变已戴实例的名称，均按目标密探自己的图鉴资料核对佩戴规则。不合规时返回 HTTP 422 `star_loadout_operator_restriction`，`error.entry_id` 为密探 ID，`error.details` 含 `slot`、`star_name` 和 `reason`。原样保留的旧槽位不会因此拒绝保存。删除后撤销可恢复原佩戴，服务端核对原密探、槽位、实例及星石名称，不允许借撤销新戴不合规星石。详见[星石 API](../frontend/docs/developers/api-star.md#密探佩戴)。
 
 ### 密探公共图鉴与管理员管理
 

@@ -202,7 +202,7 @@ import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { compareCatalogOrder } from '../../utils/operatorFilters.js'
 import { useBattleAccountSource } from '../../composables/useBattleAccountSource.js'
-import { battlePanelAccountEntries } from '../../utils/battlePanelAccount.js'
+import { battlePanelAccountEntries, battlePanelStarWearReason } from '../../utils/battlePanelAccount.js'
 import { useBattleDraft } from '../../composables/useBattleDraft.js'
 import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useBodyScrollLock } from '../../composables/useBodyScrollLock.js'
@@ -262,6 +262,7 @@ const viewColor = computed(() => starColor.value === 'all' ? 'blue' : starColor.
 const preview = ref({ status: 'idle' }), cases = ref([]), caseIndex = ref(0), importError = ref('')
 const colors = { blue: '蓝', purple: '紫', orange: '橙' }
 const byId = computed(() => new Map(catalog.value?.operators.map(op => [op.id, op])))
+const starsById = computed(() => new Map(catalog.value?.stones.map(stone => [stone.id, stone])))
 const showStarChoice = computed(() => slots.value.some(id => byId.value.get(id)?.stargazing))
 const counterOperator = computed(() => slots.value.map(id => byId.value.get(id))
   .find(op => op?.counter_min_stage != null && drafts.value[op.id]?.star >= op.counter_min_stage))
@@ -302,6 +303,11 @@ function memberIssue(m) {
   if (typeof m.awakened !== 'boolean') return ['awakened', '请确认是否觉醒。']
   if (Object.values(m.oddities).some(value => !Number.isInteger(value))) return ['oddities', '请补全奇闻数值。']
   if (imported.value[m.id]?.missing.length) return ['discs', '请核对未能对应的图鉴命盘词条。']
+  for (const stone of m.stones) {
+    const name = starsById.value.get(stone.id)?.name
+    const reason = battlePanelStarWearReason(name, byId.value.get(m.id))
+    if (reason) return ['stones', `「${name}」：${reason}。请更换或卸下后试算。`]
+  }
   if (m.stones.some(s => !s.id || s.breakthrough == null || !s.level)) return ['stones', '请补全星石与突破次数。']
   if (m.base_override && Object.values(m.base_override).some(v => !Number.isInteger(v))) return ['base', '请补全战斗基础四项。']
 }

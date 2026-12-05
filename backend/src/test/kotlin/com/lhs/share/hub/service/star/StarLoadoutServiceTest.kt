@@ -43,6 +43,7 @@ class StarLoadoutServiceTest {
         every { accountService.requireAccount("u1", "acc_a") } returns
             SubAccount(userId = "u1", accountId = "acc_a", name = "主号", game = "如鸢")
         every { stateService.operatorIds("u1", "acc_a", "如鸢") } returns setOf("operator.a")
+        every { stateService.requireWearEligibility(any(), any()) } returns Unit
         every { states.findByUserIdAndAccountId("u1", "acc_a") } answers {
             StarStateCurrent(
                 id = "u1:acc_a", userId = "u1", accountId = "acc_a", generation = generation,

@@ -12,4 +12,5 @@ data class InventoryError(
     val message: String,
     val recordId: String? = null,
     val entryId: String? = null,
+    val details: Map<String, String>? = null,
 )

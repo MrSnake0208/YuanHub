@@ -12,11 +12,13 @@ import com.lhs.share.hub.controller.star.response.StarRecoveryPointResponse
 import com.lhs.share.hub.controller.star.response.StarRecoverySummary
 import com.lhs.share.hub.controller.star.response.StarStateCommandResponse
 import com.lhs.share.hub.controller.star.response.StarStateCurrentResponse
+import com.lhs.share.hub.repository.OperatorCatalogRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
 import com.lhs.share.hub.repository.StarLoadoutCurrentRepository
 import com.lhs.share.hub.repository.StarPlanInheritancePendingRepository
 import com.lhs.share.hub.repository.StarRecoveryPointRepository
 import com.lhs.share.hub.repository.StarStateCurrentRepository
+import com.lhs.share.hub.repository.entity.StarLoadoutCurrent
 import com.lhs.share.hub.repository.entity.StarLoadoutSlots
 import com.lhs.share.hub.repository.entity.StarOperatorLoadout
 import com.lhs.share.hub.repository.entity.StarRecoveryPoint
@@ -26,6 +28,7 @@ import com.lhs.share.hub.repository.entity.StarStateEntry
 import com.lhs.share.hub.repository.entity.StarStateExperience
 import com.lhs.share.hub.repository.entity.StarStatePlanTarget
 import com.lhs.share.hub.repository.entity.StarStateSnapshot
+import com.lhs.share.hub.repository.entity.StarWearAssignment
 import com.lhs.share.hub.repository.entity.snapshot
 import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.account.SubAccountService
@@ -46,6 +49,7 @@ class StarStateService(
     private val operators: OperatorCurrentRepository,
     private val accounts: SubAccountService,
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
+    private val catalogs: OperatorCatalogRepository,
     private val accountEvents: AccountEventService? = null,
 ) {
     fun current(userId: String, accountId: String): StarStateCurrentResponse {
@@ -61,7 +65,7 @@ class StarStateService(
         expectedLoadoutRevision: Long? = request.expectedLoadoutRevision,
         recoveryReason: String? = null,
     ): StarStateCommandResponse {
-        accounts.requireAccount(userId, accountId)
+        val account = accounts.requireAccount(userId, accountId)
         val expectedGeneration = nonNegative(request.expectedGeneration, "expected_generation")
         val expectedRevision = nonNegative(request.expectedRevision, "expected_revision")
         return starCasConflictBoundary({ throw currentConflict(userId, accountId, expectedGeneration) }) {
@@ -69,9 +73,8 @@ class StarStateService(
                 transactions.execute {
                     val current = states.findByUserIdAndAccountId(userId, accountId)
                     checkVersion(current, expectedGeneration, expectedRevision)
-                    if (expectedLoadoutRevision != null &&
-                        expectedLoadoutRevision != (loadouts.findByUserIdAndAccountId(userId, accountId)?.revision ?: 0L)
-                    ) {
+                    val currentLoadout = loadouts.findByUserIdAndAccountId(userId, accountId)
+                    if (expectedLoadoutRevision != null && expectedLoadoutRevision != (currentLoadout?.revision ?: 0L)) {
                         throw InventoryApiException(HttpStatus.CONFLICT, "star_loadout_conflict", "佩戴关系已变化，请重新核对")
                     }
                     val incomingIds = request.inventory?.map { it.instanceId }?.toSet().orEmpty()
@@ -86,11 +89,22 @@ class StarStateService(
                             request.bag,
                             current?.inventory.orEmpty(),
                         )
-                    val oldKinds = current?.inventory.orEmpty().associate { it.instanceId to it.kind }
-                    if (request.restoreSlots.any { it.instanceId in oldKinds }) throw loadoutConflict()
-                    if (next.inventory.any { oldKinds[it.instanceId]?.let { oldKind -> oldKind != it.kind } == true }) {
+                    val oldInventory = current?.inventory.orEmpty().associateBy(StarStateEntry::instanceId)
+                    if (request.restoreSlots.any { it.instanceId in oldInventory }) throw loadoutConflict()
+                    if (next.inventory.any { oldInventory[it.instanceId]?.let { old -> old.kind != it.kind } == true }) {
                         throw invalid("Changing a star's kind in place is not allowed; delete and create a new instance")
                     }
+                    val nextInventory = next.inventory.associateBy(StarStateEntry::instanceId)
+                    val worn = wearAssignments(currentLoadout?.loadouts.orEmpty(), oldInventory)
+                    val undo = currentLoadout?.takeIf { it.generation == expectedGeneration }?.removedForUndo.orEmpty().toSet()
+                    val renamed = changedWearNames(currentLoadout?.loadouts.orEmpty(), oldInventory, nextInventory)
+                    val restored = request.restoreSlots.mapNotNull { slot ->
+                        nextInventory[slot.instanceId]?.let { StarWearAssignment(slot.operatorId, slot.slot, it.instanceId, it.name) }
+                    }
+                    requireWearEligibility(account.game, renamed + restored.filterNot(undo::contains))
+                    // The client may restore an old violation only if this exact assignment was removed on the server.
+                    val removed = worn.filter { it.instanceId !in nextInventory && StarWearRestrictions.isRestricted(it.starName) }
+                    val undoAfter = removed.ifEmpty { undo.filterNot { it.instanceId in nextInventory } }
                     val now = Instant.now()
                     val point = if (recoveryReason != null && current != null && current.snapshot() != next) {
                         checkpoint(userId, accountId, current, recoveryReason, null, now)
@@ -102,7 +116,7 @@ class StarStateService(
                     } else {
                         save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration, next, now)
                     }
-                    val pruned = reconcileLoadout(userId, accountId, next.inventory, now, request.restoreSlots)
+                    val pruned = reconcileLoadout(userId, accountId, currentLoadout, next.inventory, now, request.restoreSlots, undoAfter)
                     StarStateCommandResponse(
                         stateResponse(saved, accountId),
                         loadoutResponse(pruned, accountId),
@@ -151,11 +165,16 @@ class StarStateService(
                     }
                     val existingLoadouts = oldLoadout?.loadouts.orEmpty()
                     val kept = if (reason == "restore_local") {
+                        val game = accounts.requireAccount(userId, accountId).game
                         filterLoadouts(
                             existingLoadouts,
                             next.inventory,
-                            operatorIds(userId, accountId, accounts.requireAccount(userId, accountId).game),
-                        )
+                            operatorIds(userId, accountId, game),
+                        ).also { kept ->
+                            val oldInventory = current?.inventory.orEmpty().associateBy(StarStateEntry::instanceId)
+                            val nextInventory = next.inventory.associateBy(StarStateEntry::instanceId)
+                            requireWearEligibility(game, changedWearNames(kept.loadouts, oldInventory, nextInventory))
+                        }
                     } else {
                         null
                     }
@@ -262,14 +281,50 @@ class StarStateService(
         return (generic + specific).toSet()
     }
 
-    internal fun reconcileLoadout(
+    internal fun requireWearEligibility(game: String, assignments: List<StarWearAssignment>) {
+        val restricted = assignments.filter { StarWearRestrictions.isRestricted(it.starName) }
+        if (restricted.isEmpty()) return
+        val profiles = catalogs.findAllByOperatorIdIn(restricted.map { it.operatorId }.toSet())
+            .filter { game in it.games }.associateBy { it.operatorId }
+        for ((operatorId, slot, _, starName) in restricted) {
+            val profile = profiles[operatorId]
+            val reason = StarWearRestrictions.rejection(starName, profile) ?: continue
+            val slotLabel = (if (slot.startsWith("main")) "主星" else "辅星") + slot.lastOrNull()
+            throw InventoryApiException(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "star_loadout_operator_restriction",
+                "${profile?.name ?: operatorId}的$slotLabel「$starName」：$reason",
+                entryId = operatorId,
+                details = mapOf("slot" to slot, "star_name" to starName, "reason" to reason),
+            )
+        }
+    }
+
+    private fun wearAssignments(loadouts: List<StarOperatorLoadout>, inventory: Map<String, StarStateEntry>): List<StarWearAssignment> =
+        loadouts.flatMap { loadout ->
+            loadout.slots.values().mapNotNull { (slot, id) ->
+                val star = id?.let(inventory::get) ?: return@mapNotNull null
+                StarWearAssignment(loadout.operatorId, slot, star.instanceId, star.name)
+            }
+        }
+
+    private fun changedWearNames(
+        loadouts: List<StarOperatorLoadout>,
+        previous: Map<String, StarStateEntry>,
+        inventory: Map<String, StarStateEntry>,
+    ): List<StarWearAssignment> = wearAssignments(loadouts, inventory).filter {
+        previous[it.instanceId]?.name != it.starName
+    }
+
+    private fun reconcileLoadout(
         userId: String,
         accountId: String,
+        current: StarLoadoutCurrent?,
         inventory: List<StarStateEntry>,
         now: Instant,
         restoreSlots: List<StarSlotRestoreRequest> = emptyList(),
-    ): com.lhs.share.hub.repository.entity.StarLoadoutCurrent? {
-        val current = loadouts.findByUserIdAndAccountId(userId, accountId)
+        removedForUndo: List<StarWearAssignment>? = null,
+    ): StarLoadoutCurrent? {
         if (current == null) {
             if (restoreSlots.isNotEmpty()) throw loadoutConflict()
             return null
@@ -280,7 +335,7 @@ class StarStateService(
             operatorIds(userId, accountId, accounts.requireAccount(userId, accountId).game),
             restoreSlots,
         ).loadouts
-        if (clean == current.loadouts) return current
+        if (clean == current.loadouts && (removedForUndo == null || removedForUndo == current.removedForUndo)) return current
         return loadouts.replaceForGeneration(
             userId,
             accountId,
@@ -288,6 +343,7 @@ class StarStateService(
             states.findByUserIdAndAccountId(userId, accountId)?.generation ?: 0,
             clean,
             now,
+            removedForUndo,
         )
             ?: throw loadoutConflict()
     }
@@ -296,7 +352,8 @@ class StarStateService(
     fun pruneForOperatorCurrentChange(userId: String, accountId: String) {
         val state = states.findByUserIdAndAccountId(userId, accountId)
         if (state != null && !states.fenceLoadoutWrite(userId, accountId, state.generation, state.revision)) throw stateConflict()
-        reconcileLoadout(userId, accountId, state?.inventory.orEmpty(), Instant.now())
+        val current = loadouts.findByUserIdAndAccountId(userId, accountId)
+        reconcileLoadout(userId, accountId, current, state?.inventory.orEmpty(), Instant.now())
     }
 
     internal fun inheritOcrLoadouts(
@@ -468,7 +525,7 @@ class StarStateService(
         now: Instant,
     ): com.lhs.share.hub.repository.entity.StarLoadoutCurrent {
         val revision = loadouts.findByUserIdAndAccountId(userId, accountId)?.revision ?: 0
-        return loadouts.replaceForGeneration(userId, accountId, revision, generation, values, now) ?: throw loadoutConflict()
+        return loadouts.replaceForGeneration(userId, accountId, revision, generation, values, now, emptyList()) ?: throw loadoutConflict()
     }
 
     private fun save(

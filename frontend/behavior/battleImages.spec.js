@@ -377,7 +377,7 @@ it('旧草稿中的重复、违规或图鉴外星石保留为当前值并标注�
   localStorage.setItem(key, raw)
   const wrapper = page(); await flushPromises()
   await battleField(wrapper, '星石 / 辅星')
-  expect(wrapper.text()).toContain('主星2「紫微」仅限龙盾从属；主星3「武曲」与主星1重复')
+  expect(wrapper.text()).toContain('主星2「紫微」仅限龙盾密探；主星3「武曲」与主星1重复')
   const current = label => wrapper.get(`[aria-label="${label}名称"]`).find('option:checked').text()
   expect(current('主星2')).toBe('紫微（不符合佩戴规则）')
   expect(current('主星3')).toBe('武曲（不符合佩戴规则）')

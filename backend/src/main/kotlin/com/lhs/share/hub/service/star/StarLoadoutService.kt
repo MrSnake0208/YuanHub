@@ -7,6 +7,7 @@ import com.lhs.share.hub.repository.StarStateCurrentRepository
 import com.lhs.share.hub.repository.entity.StarLoadoutSlots
 import com.lhs.share.hub.repository.entity.StarOperatorLoadout
 import com.lhs.share.hub.repository.entity.StarStateEntry
+import com.lhs.share.hub.repository.entity.StarWearAssignment
 import com.lhs.share.hub.service.account.SubAccountService
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import org.springframework.beans.factory.annotation.Qualifier
@@ -47,7 +48,14 @@ class StarLoadoutService(
                             "A current star state is required before saving loadout",
                         )
                     if (state.generation != expectedGeneration) throw generationChanged()
-                    validateReferences(state.inventory, normalized.loadouts, stateService.operatorIds(userId, accountId, account.game))
+                    val current = repository.findByUserIdAndAccountId(userId, accountId)
+                    if ((current?.revision ?: 0L) != normalized.expectedRevision) throw conflict()
+                    val previous = current?.takeIf { it.generation == expectedGeneration }?.loadouts.orEmpty()
+                        .associate { it.operatorId to it.slots.asMap() }
+                    val changed = validateReferences(
+                        state.inventory, normalized.loadouts, stateService.operatorIds(userId, accountId, account.game), previous,
+                    )
+                    if (changed.isNotEmpty()) stateService.requireWearEligibility(account.game, changed)
                     if (!states.fenceLoadoutWrite(userId, accountId, state.generation, state.revision)) throw generationChanged()
                     val saved = starCasConflictBoundary({ throw conflict() }) {
                         repository.replaceForGeneration(
@@ -93,7 +101,12 @@ class StarLoadoutService(
         return NormalizedLoadouts(expected, normalized)
     }
 
-    private fun validateReferences(inventoryEntries: List<StarStateEntry>, loadouts: List<StarOperatorLoadout>, operatorIds: Set<String>) {
+    private fun validateReferences(
+        inventoryEntries: List<StarStateEntry>,
+        loadouts: List<StarOperatorLoadout>,
+        operatorIds: Set<String>,
+        previous: Map<String, Map<String, String?>>,
+    ): List<StarWearAssignment> {
         if (loadouts.any { it.operatorId !in operatorIds }) {
             throw InventoryApiException(
                 HttpStatus.UNPROCESSABLE_ENTITY,
@@ -106,7 +119,7 @@ class StarLoadoutService(
                 instanceId?.let { Assignment(loadout.operatorId, slot, it) }
             }
         }
-        if (assignments.isEmpty()) return
+        if (assignments.isEmpty()) return emptyList()
         if (inventoryEntries.isEmpty()) {
             throw InventoryApiException(
                 HttpStatus.UNPROCESSABLE_ENTITY,
@@ -116,14 +129,7 @@ class StarLoadoutService(
         }
         val byId = inventoryEntries.associateBy(StarStateEntry::instanceId)
         val occupied = HashSet<String>()
-        assignments.forEach { assignment ->
-            if (assignment.operatorId !in operatorIds) {
-                throw InventoryApiException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "star_loadout_invalid_operator",
-                    "Assigned operator_id does not exist in the current account",
-                )
-            }
+        return assignments.mapNotNull { assignment ->
             val entry = byId[assignment.instanceId] ?: throw InventoryApiException(
                 HttpStatus.UNPROCESSABLE_ENTITY,
                 "star_loadout_invalid_reference",
@@ -144,6 +150,8 @@ class StarLoadoutService(
                     "A star instance can be assigned only once per account",
                 )
             }
+            if (previous[assignment.operatorId]?.get(assignment.slot) == assignment.instanceId) null
+            else StarWearAssignment(assignment.operatorId, assignment.slot, assignment.instanceId, entry.name)
         }
     }
 

@@ -199,5 +199,5 @@ export const AGENT_CATALOG = [
   { id: 'char_122_zhangsong', name: '张松', rarity: 5, prof: '阳', subProf: '诡道' },
   { id: 'char_123_sunfu', name: '孙辅', rarity: 5, prof: '水', subProf: '诡道' },
   { id: 'char_124_simafu', name: '司马孚', rarity: 5, prof: '水', subProf: '破军' },
-  { id: 'char_125_zhaoyun', name: '赵云', rarity: 5, prof: '风', subProf: '破军' },
+  { id: 'char_125_zhaoyun', name: '赵云', rarity: 5, prof: '风、火', subProf: '破军' },
 ]

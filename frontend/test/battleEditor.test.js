@@ -58,10 +58,10 @@ test('星石佩戴规则：同一密探不能重复，限定从属／属性的�
   assert.match(battleStarNameError(value, 2, '武曲', yangxiu), /主星1已选择「武曲」/)
   assert.equal(battleStarNameError(value, 0, '武曲', yangxiu), '')
   assert.equal(battleStarNameError(value, 1, '天机', yangxiu), '')
-  assert.match(battleStarNameError(value, 1, '紫微', yangxiu), /仅限龙盾从属，杨修不能佩戴/)
+  assert.match(battleStarNameError(value, 1, '紫微', yangxiu), /仅限龙盾密探，杨修不能佩戴/)
   assert.match(battleStarNameError(value, 4, '天马', yangxiu), /仅限阴属性/)
   assert.equal(battleStarNameError(value, 4, '擎羊', yangxiu), '')
   // 图鉴外自定义密探没有从属／属性，不做限制；重复仍然禁止。
   assert.equal(battleStarNameError(value, 1, '紫微', null), '')
-  assert.deepEqual(battleStarConflicts('主星1：武曲\n主星2：紫微\n主星3：武曲', yangxiu), ['主星2「紫微」仅限龙盾从属', '主星3「武曲」与主星1重复'])
+  assert.deepEqual(battleStarConflicts('主星1：武曲\n主星2：紫微\n主星3：武曲', yangxiu), ['主星2「紫微」仅限龙盾密探', '主星3「武曲」与主星1重复'])
 })

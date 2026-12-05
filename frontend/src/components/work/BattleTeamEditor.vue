@@ -36,11 +36,14 @@
             <span v-if="battleDiscError(member.discs)" class="battle-cell-error">命盘待修正</span>
           </td></tr>
           <tr v-for="kind in ['主星', '辅星']" :key="kind"><th scope="row">{{ kind }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail === 'stars' && slot === index, 'is-empty-slot': !member.name }">
-            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位${kind}`" :aria-expanded="detail === 'stars' && slot === index" aria-controls="battle-member-detail" @click="open(index, 'stars', $event)">
+            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位${kind}`" :aria-expanded="detail === 'stars' && slot === index"
+              :aria-describedby="starReviews[index]?.[kind] ? `battle-star-review-${index}-${kind}` : undefined" aria-controls="battle-member-detail" @click="open(index, 'stars', $event)">
               <span v-if="starLabels(member.stars, kind)" :title="battleStarSummary(member.stars, kind) || undefined">{{ starLabels(member.stars, kind) }}</span>
               <span v-else class="battle-cell-placeholder" :title="battleStarSummary(member.stars, kind) || undefined">{{ member.name ? '选择' : '—' }}</span>
               <Pencil v-if="member.name" :size="13" aria-hidden="true" />
             </button>
+            <span v-if="starReviews[index]?.[kind]" :id="`battle-star-review-${index}-${kind}`" class="battle-cell-error"
+              :title="starReviews[index][kind]">{{ starReviews[index].label }}</span>
           </td></tr>
           <tr v-if="operators.some(member => otherStars(member.stars))"><th scope="row">星石其他说明</th><td v-for="(member, index) in operators" :key="index" :class="{ 'is-empty-slot': !member.name }">
             <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位星石说明`" @click="open(index, 'stars', $event)">
@@ -137,7 +140,7 @@ import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { findBattleCatalogOperator } from '../../utils/battleAccountSnapshot.js'
 import { BATTLE_MAX_TEAM_SLOTS, BATTLE_STARTER_SLOTS, BATTLE_STATS, battleOperatorId, createBattleOperator, battleDiscError, battleDiscNames, battleDiscTerms, battleHuajiLabel, battleStarStones, sameBattleOperator } from '../../utils/battleImages.js'
-import { battleStarSummary } from '../../utils/battleEditor.js'
+import { battleStarConflicts, battleStarSummary } from '../../utils/battleEditor.js'
 import { dialog } from '../../utils/dialog.js'
 import { useHorizontalOverflow } from '../../composables/useHorizontalOverflow.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -179,12 +182,23 @@ watch(dialogOpen, (isOpen, _, onCleanup) => {
 }, { immediate: true })
 const catalogAgent = computed(() => sortedAgents.value.find(agent => agent.id === operator.value.id || agent.name === operator.value.name) || null)
 const discTerms = computed(() => catalogAgent.value?.discs || [])
-// 星石佩戴限制按从属／属性判断；在线图鉴缺这两项时用本地图鉴补齐，图鉴外自定义密探不限制。
-const starAgent = computed(() => {
-  const local = AGENT_CATALOG.find(agent => agent.id === operator.value.id || agent.name === operator.value.name), remote = catalogAgent.value
+function starAgentOf(member) {
+  const matches = agent => member.id ? agent.id === member.id : agent.name === member.name
+  const local = AGENT_CATALOG.find(matches), remote = sortedAgents.value.find(matches)
   if (!local && !remote) return null
   return { ...local, ...remote, prof: remote?.prof || local?.prof, subProf: remote?.subProf || remote?.sub_prof || local?.subProf }
-})
+}
+const starAgent = computed(() => starAgentOf(operator.value))
+const starReviews = computed(() => props.operators.map(member => {
+  if (!member.name || !member.stars) return null
+  const agent = starAgentOf(member)
+  const issues = battleStarConflicts(member.stars, agent)
+  return {
+    主星: issues.filter(issue => issue.startsWith('主星')).join('；'),
+    辅星: issues.filter(issue => issue.startsWith('辅星')).join('；'),
+    label: agent ? '佩戴待核对' : '无法核验',
+  }
+}))
 const savedMember = computed(() => props.accountEntries.find(entry => entry.id === operator.value.id))
 const {
   records: presetRecords, loading: presetsLoading, busy: presetsBusy, error: presetError, scope: presetScope,

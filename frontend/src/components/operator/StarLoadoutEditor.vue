@@ -37,6 +37,7 @@
         </section>
       </div>
       <p v-if="unknownBreakthrough" class="bt-hint">整十级的星石要确认突破：点卡片上的「突破?」切换</p>
+      <p v-if="wearConflicts.length" class="star-loadout-notice" role="status">旧佩戴待修正：{{ wearConflicts.join('；') }}</p>
       <p v-if="notice || manualAddNotice" class="editor-star-notice" role="status">{{ notice || manualAddNotice }}</p>
     </template>
 
@@ -54,6 +55,7 @@
         </button>
       </div>
       <p v-if="notice" class="star-loadout-notice" role="status">{{ notice }}</p>
+      <p v-if="wearConflicts.length" class="star-loadout-notice" role="status">旧佩戴待修正：{{ wearConflicts.join('；') }}</p>
 
       <div class="star-slot-groups">
         <section v-for="kind in kinds" :key="kind.id" class="star-slot-group" :data-star-kind="kind.id" :class="{ active: activeKind === kind.id }" @click="activateKind(kind.id)">
@@ -116,6 +118,7 @@
               </label>
               <button type="button" class="text-btn" :disabled="manualAddSaving" @click="clear(targetSlot)">卸下</button>
             </div>
+            <p v-if="inline && pickedWearReason" class="star-loadout-notice" role="status">当前星石不符合佩戴规则：{{ pickedWearReason }}</p>
             <div v-if="inline" class="picker-filter">
               <div class="usage" role="group" aria-label="星石用途">
                 <button v-for="tag in usageSelectOptions" :key="tag.value" type="button" :class="{ on: usage === tag.value }"
@@ -124,6 +127,7 @@
               <label class="pk-search"><Search :size="15" aria-hidden="true" /><input v-model="query" aria-label="搜索星石名称" placeholder="搜星石名，如 天府" /></label>
               <label class="picker-check"><input v-model="hideEquipped" type="checkbox" />隐藏已佩戴</label>
             </div>
+            <p v-if="inline && notice || pickerRestrictionNotice" class="star-loadout-notice" role="status">{{ (inline && notice) || pickerRestrictionNotice }}</p>
             <div :class="inline ? 'cand-scroll' : 'star-candidate-scroll'" :tabindex="inline ? 0 : undefined"
                   :role="inline ? 'region' : undefined" :aria-label="inline ? '候选星石' : undefined">
               <p v-if="inline && !filteredCandidates.length" class="picker-empty" role="status">{{ inventoryEntries.length ? '没有符合条件的星石' : '暂无星石库存' }}</p>
@@ -179,6 +183,7 @@
           <fieldset ref="manualAddBody" class="star-manual-body" :disabled="manualAddSaving">
             <section class="star-manual-section">
               <h3 id="star-manual-name">名称</h3>
+              <p v-if="manualMissingReason" class="star-manual-error" role="status">{{ manualMissingReason }}</p>
               <div class="star-manual-names" role="group" aria-labelledby="star-manual-name">
                 <button v-for="option in manualNameOptions" :key="option.value" type="button" class="star-manual-name"
                   :class="{ 'is-unavailable': option.status }" :aria-pressed="manualName === option.value"
@@ -231,11 +236,11 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
-import { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS, STAR_STONE_RESTRICTIONS, isStarStoneAllowedForOperator } from '../../data/starStones.js'
+import { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS, starWearRestrictionReason } from '../../data/starStones.js'
 import { STAR_QUALITY_LABELS } from '../../data/starDiscs.js'
 import { assignInstanceToDraft, buildStarLoadoutCandidates, canAssignStarInstance, clearDraftSlot, emptyLoadout, groupContainsStarName, groupSlots, nextGroupSlot, slotKind } from '../../domain/starLoadout.js'
 import { starBreakthroughOptions, starMaximumLevel } from '../../domain/starBreakthrough.js'
-import { applySessionPreset, filterStarCandidates } from '../../domain/starLoadoutUi.js'
+import { applySessionPreset, filterStarCandidates, splitStarTokens } from '../../domain/starLoadoutUi.js'
 import { starLoadoutPresetStore } from '../../domain/starLoadoutPresets.js'
 import PlannerSelect from './PlannerSelect.vue'
 import StarPresetManager from './StarPresetManager.vue'
@@ -305,11 +310,23 @@ const decoratedCandidates = computed(function () {
       const duplicateReason = (activeKind.value === 'main' ? '当前主星' : '当前辅星') + '已选择「' + candidate.name + '」'
       return Object.assign({}, candidate, { disabled: Boolean(duplicateSlot), disabledReason: duplicateSlot ? duplicateReason : '' })
     }
-    const result = canAssignStarInstance({ loadouts: props.draftLoadouts, targetOperatorId: props.targetOperator?.id, targetSlot: targetSlot.value, instanceId: candidate.instanceId, inventoryEntries: props.inventoryEntries })
+    const result = canAssignStarInstance({ loadouts: props.draftLoadouts, targetOperator: props.targetOperator, targetOperatorId: props.targetOperator?.id, targetSlot: targetSlot.value, instanceId: candidate.instanceId, inventoryEntries: props.inventoryEntries })
     return Object.assign({}, candidate, { disabled: !result.allowed, disabledReason: result.reason })
   })
 })
 const pickedEntry = computed(() => targetSlot.value ? slotEntry(targetSlot.value) : null)
+const wearReason = name => starWearRestrictionReason(name, props.targetOperator)
+const pickedWearReason = computed(() => pickedEntry.value ? wearReason(pickedEntry.value.name) : '')
+const wearConflicts = computed(() => allSlots.flatMap(slot => {
+  const name = slotEntry(slot)?.name
+  const reason = wearReason(name)
+  return reason ? [`${slotLabel(slot)}「${name}」：${reason}`] : []
+}))
+const pickerRestrictionNotice = computed(() => {
+  const names = splitStarTokens(query.value)
+  const found = props.inventoryEntries.find(star => names.includes(star.name) && manualNameCatalog.value.includes(star.name) && wearReason(star.name))
+  return found ? `「${found.name}」：${wearReason(found.name)}` : manualMissingReason.value
+})
 const unknownBreakthrough = computed(() => allSlots.some(slot => starBreakthroughOptions(slotEntry(slot)).length === 2 && breakthroughState(slotEntry(slot)) === 'unknown'))
 function breakthroughState(star) {
   const [lower, upper] = starBreakthroughOptions(star)
@@ -364,16 +381,16 @@ const manualName = ref('')
 const manualQuality = ref('orange')
 const manualLevel = ref(1)
 const manualKindLabel = computed(() => activeKind.value === 'main' ? '主星' : '辅星')
-const manualNameOptions = computed(() => (activeKind.value === 'main' ? MAIN_STAR_OPTIONS : ASSIST_STAR_OPTIONS)
-  .map(name => {
-    const option = { value: name, label: name }
-    if (hasManualStarName(name, targetSlot.value)) return { ...option, status: '已装', reason: '当前密探的其他槽位已装备同名星石' }
-    if (isStarStoneAllowedForOperator(name, props.targetOperator)) return option
-    const { subProf, prof } = STAR_STONE_RESTRICTIONS[name] || {}
-    const reason = subProf?.length ? `仅限${subProf.join('、')}职业`
-      : prof?.length ? `仅限${prof.join('、')}属性` : '当前密探无法装备'
-    return { ...option, status: '不可装', reason }
-  }))
+const manualNameCatalog = computed(() => activeKind.value === 'main' ? MAIN_STAR_OPTIONS : ASSIST_STAR_OPTIONS)
+const manualMissingReason = computed(() => {
+  const missing = manualNameCatalog.value.map(wearReason).find(reason => reason.startsWith('缺少'))
+  return missing ? missing.split('，')[0] + '，暂不能选择有限制的星石。' : ''
+})
+const manualNameOptions = computed(() => manualNameCatalog.value.filter(name => !wearReason(name)).map(name =>
+  hasManualStarName(name, targetSlot.value)
+    ? { value: name, label: name, status: '已装', reason: '当前密探的其他槽位已装备同名星石' }
+    : { value: name, label: name }
+))
 const manualQualityOptions = Object.entries(STAR_QUALITY_LABELS).map(([value, label]) => ({ value, label }))
 const manualLevelMax = computed(() => starMaximumLevel(manualQuality.value))
 const manualLevelChoices = computed(() => [1, ...Array.from({ length: manualLevelMax.value / 10 }, (_, index) => (index + 1) * 10)])
@@ -439,8 +456,9 @@ function submitManualAdd() {
   const kind = slotKind(slot)
   const name = manualName.value
   if (!kind) { manualAddError.value = '请先选择要装上的槽位'; return }
-  if (!manualNameOptions.value.some(option => option.value === name)) { manualAddError.value = '请选择星石名称'; return }
-  if (!isStarStoneAllowedForOperator(name, props.targetOperator)) { manualAddError.value = '这颗星石无法装到当前密探'; return }
+  if (!manualNameCatalog.value.includes(name)) { manualAddError.value = '请选择星石名称'; return }
+  const reason = wearReason(name)
+  if (reason) { manualAddError.value = `「${name}」：${reason}`; return }
   if (hasManualStarName(name, slot)) {
     manualAddError.value = '当前已装备同名星石，请选择其他星石或替换原槽位'
     return
@@ -482,8 +500,13 @@ function clear(slot) { if (!props.targetOperator?.id) return; publish(clearDraft
 function select(candidate) {
   if (!props.targetOperator?.id) return
   if (!targetSlot.value) { notice.value = (activeKind.value === 'main' ? '主星' : '辅星') + '已选满，请先点上方星石选择要替换的位置'; return }
-  if (candidate.disabled) { notice.value = candidate.disabledReason; return }
-  const next = assignInstanceToDraft({ loadouts: props.draftLoadouts, targetOperatorId: props.targetOperator.id, targetSlot: targetSlot.value, instanceId: candidate.instanceId, inventoryEntries: props.inventoryEntries })
+  const assignment = {
+    loadouts: props.draftLoadouts, targetOperator: props.targetOperator, targetOperatorId: props.targetOperator.id,
+    targetSlot: targetSlot.value, instanceId: candidate.instanceId, inventoryEntries: props.inventoryEntries,
+  }
+  const result = canAssignStarInstance(assignment)
+  if (!result.allowed) { notice.value = result.reason; return }
+  const next = assignInstanceToDraft(assignment)
   const slot = targetSlot.value
   publish(next)
   if (props.inline) advancePicker(next, activeKind.value, slot)

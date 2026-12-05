@@ -101,27 +101,32 @@
         </label>
       </div>
       <p v-if="!catalog.stones.length">当前规则缺少星石数值，可在下方填写已知战斗基础。</p>
-      <div v-for="(stone, i) in member.stones" :key="i" class="bp-panel-stone bp-panel-fields">
-        <label :class="{ 'is-missing': !stone.id }">星石
-          <select v-model="stone.id" :aria-invalid="!stone.id || undefined" @change="stone.level = 1; stone.breakthrough = 0">
-            <option :value="null" disabled>选择星石与品质</option>
-            <optgroup v-for="kind in [1, 2]" :key="kind" :label="kind === 1 ? '主星' : '辅星'">
-              <option v-for="option in allowedStones.filter(s => s.kind === kind)" :key="option.id" :value="option.id">{{ option.name }} · {{ qualities[option.quality] }}</option>
-            </optgroup>
-          </select>
-        </label>
-        <label :class="{ 'is-missing': !stone.level }">等级
-          <input v-model.number="stone.level" type="number" min="1" :max="stoneMax(stone)" inputmode="numeric"
-            :aria-invalid="!stone.level || undefined" @input="changeStoneLevel(stone, $event.target.value)" />
-        </label>
-        <label :class="{ 'is-missing': stone.breakthrough == null }">已突破
-          <select v-model="stone.breakthrough" :aria-invalid="stone.breakthrough == null || undefined">
-            <option v-if="stoneBreaks(stone).length > 1" :value="null">请选择</option>
-            <option v-for="n in stoneBreaks(stone)" :key="n" :value="n">{{ n }} 次</option>
-          </select>
-        </label>
-        <button type="button" class="bp-panel-btn" :aria-label="'卸下第' + (i + 1) + '颗星石'" @click="member.stones.splice(i, 1)">卸下</button>
-      </div>
+      <template v-for="(stone, i) in member.stones" :key="i">
+        <p v-if="starConflicts[i]" class="bp-panel-notice" :id="'bp-star-conflict-' + i" role="status">{{ starConflicts[i] }}</p>
+        <div class="bp-panel-stone bp-panel-fields">
+          <label :class="{ 'is-missing': !stone.id || starConflicts[i] }">星石
+            <select v-model="stone.id" :aria-invalid="Boolean(!stone.id || starConflicts[i]) || undefined"
+              :aria-describedby="starConflicts[i] ? 'bp-star-conflict-' + i : undefined" @change="stone.level = 1; stone.breakthrough = 0">
+              <option :value="null" disabled>选择星石与品质</option>
+              <option v-if="starConflicts[i]" :value="stone.id" disabled>{{ stonesById.get(stone.id).name }} · {{ qualities[stonesById.get(stone.id).quality] }}（待修正）</option>
+              <optgroup v-for="kind in [1, 2]" :key="kind" :label="kind === 1 ? '主星' : '辅星'">
+                <option v-for="option in allowedStones.filter(s => s.kind === kind)" :key="option.id" :value="option.id">{{ option.name }} · {{ qualities[option.quality] }}</option>
+              </optgroup>
+            </select>
+          </label>
+          <label :class="{ 'is-missing': !stone.level }">等级
+            <input v-model.number="stone.level" type="number" min="1" :max="stoneMax(stone)" inputmode="numeric"
+              :aria-invalid="!stone.level || undefined" @input="changeStoneLevel(stone, $event.target.value)" />
+          </label>
+          <label :class="{ 'is-missing': stone.breakthrough == null }">已突破
+            <select v-model="stone.breakthrough" :aria-invalid="stone.breakthrough == null || undefined">
+              <option v-if="stoneBreaks(stone).length > 1" :value="null">请选择</option>
+              <option v-for="n in stoneBreaks(stone)" :key="n" :value="n">{{ n }} 次</option>
+            </select>
+          </label>
+          <button type="button" class="bp-panel-btn" :aria-label="'卸下第' + (i + 1) + '颗星石'" @click="member.stones.splice(i, 1)">卸下</button>
+        </div>
+      </template>
       <button v-if="catalog.stones.length && member.stones.length < 6" type="button" class="bp-panel-btn" @click="member.stones.push({ id: null, level: 1, breakthrough: 0 })">添加星石</button>
     </details>
     <details class="bp-panel-fold" :open="member.base_override != null || undefined">
@@ -154,7 +159,7 @@ import { computed } from 'vue'
 import { ArrowLeftRight, BookCheck, CircleAlert, PencilLine, Repeat2 } from '@lucide/vue'
 import BattlePanelResultDetails, { battlePanelStatusLabel, formatBattlePanelNumber as fmt } from './BattlePanelResultDetails.vue'
 import { starCardNode, starCardNumber } from '../../utils/operatorStarDisplay.js'
-import { isStarStoneAllowedForOperator } from '../../data/starStones.js'
+import { battlePanelStarWearReason } from '../../utils/battlePanelAccount.js'
 import { getMaxEliteForLevel, inferredLevelBreakthroughStage, isLevelBreakthroughBoundary } from '../../utils/operatorGrowthRules.js'
 
 const props = defineProps({
@@ -176,10 +181,16 @@ const props = defineProps({
 defineEmits(['pick', 'swap', 'remove', 'reimport', 'use-discs', 'accept-discs'])
 const qualities = ['', '白', '绿', '蓝', '紫', '橙']
 const allowedStones = computed(() => props.catalog.stones.filter(stone =>
-  isStarStoneAllowedForOperator(stone.name, { subProf: props.operator.profession_label, prof: props.operator.stone_elements })))
+  !battlePanelStarWearReason(stone.name, props.operator)))
+const stonesById = computed(() => new Map(props.catalog.stones.map(stone => [stone.id, stone])))
+const starConflicts = computed(() => props.member.stones.map(stone => {
+  const name = stonesById.value.get(stone.id)?.name
+  const reason = battlePanelStarWearReason(name, props.operator)
+  return reason ? `「${name}」：${reason}` : ''
+}))
 const oddityMissing = id => Object.hasOwn(props.member.oddities, id) && !Number.isInteger(props.member.oddities[id])
 const odditiesMissing = computed(() => Object.keys(props.member.oddities).some(oddityMissing))
-const stonesMissing = computed(() => props.member.stones.some(stone => !stone.id || stone.breakthrough == null || !stone.level))
+const stonesMissing = computed(() => starConflicts.value.some(Boolean) || props.member.stones.some(stone => !stone.id || stone.breakthrough == null || !stone.level))
 const odditySummary = computed(() => {
   const oddities = props.member.oddities
   const fields = Object.entries(props.catalog.oddity_fields)

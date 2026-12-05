@@ -1,4 +1,4 @@
-import { STAR_STONE_RESTRICTIONS, isStarStoneAllowedForOperator } from '../data/starStones.js'
+import { starWearRestrictionReason } from '../data/starStones.js'
 
 export const BATTLE_STAR_SLOTS = ['主星1', '主星2', '主星3', '辅星1', '辅星2', '辅星3']
 
@@ -31,22 +31,15 @@ export function battleStarFields(value) {
   })
 }
 
-// 佩戴规则与账号星石配装一致：同一密探的星石不能重复；部分星石仅限指定从属或属性（见 data/starStones.js）。
-// agent 缺少从属／属性信息（如图鉴外自定义密探）时不做限制。
-export function battleStarRestriction(name) {
-  const rule = STAR_STONE_RESTRICTIONS[name]
-  if (!rule) return ''
-  return rule.subProf ? `仅限${rule.subProf.join('／')}从属` : `仅限${rule.prof.join('／')}属性`
-}
-
 export function battleStarNameError(value, slot, name, agent) {
   const trimmed = String(name ?? '').trim()
   if (!trimmed) return ''
   const fields = battleStarFields(value)
   const other = fields.find((star, index) => index !== slot && star.name === trimmed)
   if (other) return `${other.label}已选择「${trimmed}」，同一密探的星石不能重复。`
-  if (!isStarStoneAllowedForOperator(trimmed, agent)) return `「${trimmed}」${battleStarRestriction(trimmed)}，${agent?.name || '该密探'}不能佩戴。`
-  return ''
+  // 图鉴外的自定义密探只记攻略，不写入账号装备。
+  const reason = agent ? starWearRestrictionReason(trimmed, agent) : ''
+  return reason ? `「${trimmed}」${reason}，${agent.name || '该密探'}不能佩戴。` : ''
 }
 
 // 旧草稿或账号带入的已有冲突：重复只在后出现的槽位报告一次。
@@ -56,7 +49,8 @@ export function battleStarConflicts(value, agent) {
     if (!star.name) return []
     const first = fields.findIndex(item => item.name === star.name)
     if (first !== index) return [`${star.label}「${star.name}」与${fields[first].label}重复`]
-    return isStarStoneAllowedForOperator(star.name, agent) ? [] : [`${star.label}「${star.name}」${battleStarRestriction(star.name)}`]
+    const reason = agent ? starWearRestrictionReason(star.name, agent) : '无法核验（图鉴外密探）'
+    return reason ? [`${star.label}「${star.name}」${reason}`] : []
   })
 }
 
