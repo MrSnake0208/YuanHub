@@ -53,7 +53,10 @@ class StarLoadoutService(
                     val previous = current?.takeIf { it.generation == expectedGeneration }?.loadouts.orEmpty()
                         .associate { it.operatorId to it.slots.asMap() }
                     val changed = validateReferences(
-                        state.inventory, normalized.loadouts, stateService.operatorIds(userId, accountId, account.game), previous,
+                        state.inventory,
+                        normalized.loadouts,
+                        stateService.operatorIds(userId, accountId, account.game),
+                        previous,
                     )
                     if (changed.isNotEmpty()) stateService.requireWearEligibility(account.game, changed)
                     if (!states.fenceLoadoutWrite(userId, accountId, state.generation, state.revision)) throw generationChanged()
@@ -150,8 +153,11 @@ class StarLoadoutService(
                     "A star instance can be assigned only once per account",
                 )
             }
-            if (previous[assignment.operatorId]?.get(assignment.slot) == assignment.instanceId) null
-            else StarWearAssignment(assignment.operatorId, assignment.slot, assignment.instanceId, entry.name)
+            if (previous[assignment.operatorId]?.get(assignment.slot) == assignment.instanceId) {
+                null
+            } else {
+                StarWearAssignment(assignment.operatorId, assignment.slot, assignment.instanceId, entry.name)
+            }
         }
     }
 
