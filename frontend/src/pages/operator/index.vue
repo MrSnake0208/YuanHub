@@ -1206,461 +1206,194 @@
       </nav>
 
       <!-- 单个密探编辑弹窗 -->
-      <div
-        v-if="editing"
-        class="editor-mask" v-on="backdropClose"
-        :class="{ 'is-short-viewport': editorShortViewport && !editorColumns && !editorLandscape, 'is-landscape-editor': editorLandscape }"
-        :style="editorViewportStyle"
-        @keydown.esc="closeEditor"
-      >
-        <div
-          ref="editorPanelEl"
-          @focusin="!editorColumns && revealEditorControl()"
-          class="editor-panel editor-workspace"
-          :class="{
-            'is-column-editor': editorColumns,
-            'is-disc-editor': !editorColumns && editorSection === 'discs',
-            'is-stars-editor': !editorColumns && editorSection === 'stars',
-          }"
-          role="dialog"
-          aria-modal="true"
-          :aria-labelledby="'operator-editor-title-' + editingId"
-          :aria-describedby="'operator-editor-context-' + editingId"
-          tabindex="-1"
-        >
-          <div ref="editorScrollEl" class="editor-scroll">
-          <OperatorEditorHead :editor-context="editorContext" @close="closeEditor" @favorite="toggleAgentFavorite"
-            @open-contribution="openContributionFromEditor" @retry-panel="panelPreviewRequest.retry"
-            @set-manual="setManualCombatStat" @toggle-automatic="toggleAutomaticCombatStat" @set-source="setEditorPanelSource" />
+      <div v-if="editing" class="agent-editor-mask" :style="editorViewportStyle">
+        <div ref="editorPanelEl" class="agent-editor" role="dialog" aria-modal="true"
+          :aria-labelledby="'operator-editor-title-' + editingId" :aria-describedby="'operator-editor-context-' + editingId"
+          tabindex="-1" @focusin="revealEditorControl">
+          <div ref="editorScrollEl" class="agent-editor-scroll" :inert="savingEdit || undefined">
+            <OperatorEditorHead :editor-context="editorContext" @favorite="toggleAgentFavorite"
+              @retry-panel="panelPreviewRequest.retry" @set-manual="setManualCombatStat" @toggle-automatic="toggleAutomaticCombatStat"
+              @set-source="setEditorPanelSource" @set-owned="setEditorOwned" />
 
-          <OperatorEditorNav v-if="!editorColumns" v-model="editorSection" :sections="editorSections" />
+            <ContributionEntry v-if="editForm.owned && contributionDetail?.now.length" class="editor-contribution"
+              :operator="contributionDetail" :receipts="contributionReceipts" @open="openContributionFromEditor" />
+            <OperatorEditorNav v-if="editForm.owned" :sections="editorSections" @jump="selectEditorSection" />
 
-          <div ref="editorBodyEl" class="editor-body" @focusin="activateEditorColumn" @click.capture="activateEditorColumn">
-            <section v-show="editorColumns || editorSection === 'growth'" id="operator-editor-growth" class="editor-row editor-growth-section"
-              :class="{ 'is-current': editorSection === 'growth' }" :role="editorColumns ? 'region' : 'tabpanel'"
-              :aria-labelledby="editorColumns ? 'operator-editor-heading-growth' : 'operator-editor-tab-growth'" tabindex="0" data-editor-section="growth">
-              <h4 v-if="editorColumns" id="operator-editor-heading-growth" class="editor-label"><component :is="editorSections.growth.icon" :size="23" aria-hidden="true" />{{ editorSections.growth.label }}</h4>
-              <Teleport defer to="#operator-editor-reset-slot" :disabled="!compactStats">
-                <div class="editor-reset-action">
-                  <div v-if="compactStats" class="editor-reset-copy">
-                    <strong>鞭子重置</strong>
-                    <span>{{ editorDirty ? '请先保存或取消修改' : '记录游戏内重置、返还库存或撤销记录' }}</span>
-                  </div>
-                  <button type="button" class="btn secondary sm" :disabled="savingEdit || editorDirty || !accountId" :title="editorDirty ? '请先保存或取消当前修改' : '记录游戏内重置、返还库存，或撤销已记录的重置'" :aria-label="compactStats ? '鞭子重置 / 记录' : undefined" @click="resetEntry = editingOp">{{ compactStats ? '记录' : '鞭子重置 / 记录' }}</button>
-                  <span v-if="editorDirty && !compactStats" class="hint">请先保存或取消修改</span>
-                </div>
-              </Teleport>
-              <div class="num-fields">
-                <div class="editor-level-block">
-                  <div class="editor-growth-heading">
-                    <h4>等级与修为</h4>
-                    <p class="editor-growth-note">记录游戏现状；保存不扣除库存。本体与 SP 共享。</p>
-                  </div>
-                  <div class="level-row">
-                    <div class="level-input-group">
-                      <label
-                        >等级
-                        <input
-                          type="number"
-                          v-model.number="editForm.level"
-                          inputmode="numeric"
-                          min="0"
-                          max="100"
-                          @focus="$event.target.select()"
-                          @change="normalizeEditGrowth"
-                      /></label>
-                      <OperatorLevelBreakthroughSelect inline v-model="editForm.levelBreakthroughStage" :level="Number(editForm.level) || 0" :disabled="savingEdit" />
+            <div class="mods-wrap" :class="{ 'is-unowned': !editForm.owned }">
+              <section v-if="!editForm.owned" class="unowned" aria-labelledby="editor-unowned-title">
+                <p id="editor-unowned-title" class="unowned-title">还没拥有{{ editingOp.name }}</p>
+                <p class="unowned-sub">拿到后点下面按钮，就能记录养成。</p>
+                <button type="button" class="btn-sec strong" @click="setEditorOwned(true); focusEditorOwnership()"><Check :size="16" aria-hidden="true" />标记为已拥有</button>
+              </section>
+              <div ref="editorBodyEl" class="mods" :inert="!editForm.owned || undefined" :aria-hidden="!editForm.owned || undefined">
+                <section id="operator-editor-level" class="mod mod-level" aria-labelledby="editor-heading-level" tabindex="-1">
+                  <header class="mod-head"><h3 id="editor-heading-level" title="记录游戏现状；保存不扣除库存。本体与 SP 共享等级和修为。">等级与修为</h3></header>
+                  <div class="level-grid">
+                    <div class="editor-field">
+                      <span class="field-label">等级<OperatorLevelBreakthroughSelect inline v-model="editForm.levelBreakthroughStage" :level="Number(editForm.level) || 0" :disabled="savingEdit" /></span>
+                      <OperatorStepper v-model="editForm.level" :max="100" label="等级" @update:model-value="normalizeEditGrowth" />
                     </div>
-                    <label
-                      >修为
-                      <input
-                        type="number"
-                        v-model.number="editForm.elite"
-                        inputmode="numeric"
-                        min="0"
-                        :max="maxEliteForLevel"
-                        @focus="$event.target.select()"
-                    /></label>
-                    <span class="elite-hint"
-                      >最高修为：{{ maxEliteForLevel }}</span
-                    >
-                  </div>
-                  <div class="editor-growth-actions">
-                    <button
-                      type="button"
-                      class="btn ghost editor-growth-preset"
-                      :disabled="savingEdit"
-                      title="仅填入等级和修为；点击保存后生效"
-                      @click="applyEditGrowthPreset(100, 17)"
-                    >100级 / 修为17</button>
-                    <button
-                      type="button"
-                      class="btn ghost editor-growth-preset"
-                      :disabled="savingEdit"
-                      title="仅填入等级和修为；点击保存后生效"
-                      @click="applyEditGrowthPreset(90, 15)"
-                    >90级 / 修为15</button>
-                    <button
-                      type="button"
-                      class="btn ghost editor-fill-max"
-                      aria-label="一键拉满等级/修为/漆园蝶"
-                      :disabled="savingEdit"
-                      title="将等级设为 100、修为设为 17、奇闻属性设为图鉴上限；点击保存后生效"
-                      @click="fillEditToMax()"
-                    ><span v-show="!compactStats">一键拉满等级/修为/漆园蝶</span><span v-show="compactStats">拉满含漆园蝶</span></button>
-                  </div>
-                </div>
-                <div
-                  class="star-card"
-                  :title="
-                    editingOp.spOf
-                      ? '0=未拥有 · 1~5=SP星级'
-                      : '1~4星及节点 → 五星 → 觉醒；人工记录不扣库存'
-                  "
-                >
-                  <div class="editor-growth-heading">
-                    <h4>化极</h4>
-                    <button type="button" class="ledger-history-link" :disabled="savingEdit || !accountId" :aria-label="(editingOp.name || editingOp.id) + '的化极历程'" title="查看或补录化极日期" @click="milestoneEntry = editingOp">查看历程 <ChevronRight :size="14" aria-hidden="true" /></button>
-                  </div>
-                  <div class="star-row">
-                    <span class="star-caption">星级</span>
-                    <span class="star-groups" :class="{ 'star-groups--awakening': operatorAwakeningSupported(editingOp) }" role="group" aria-label="化极星级">
-                      <button
-                        type="button"
-                        class="star-pill star-pill-unowned"
-                        :class="{ on: starGroupName === 'none' }"
-                        :aria-pressed="starGroupName === 'none'"
-                        @click="pickStarGroup('none')"
-                      >
-                        未拥有
-                        <Check v-if="starGroupName === 'none'" :size="14" aria-hidden="true" />
-                      </button>
-                      <button
-                        v-for="s in STAR_RANGE.filter(value => editingOp.spOf || value < 5 || Number(editingOp.rarity) !== 3)"
-                        :key="s"
-                        type="button"
-                        class="star-pill"
-                        :class="{ on: starGroupName === s }"
-                        :aria-pressed="starGroupName === s"
-                        @click="pickStarGroup(s)"
-                      >
-                        {{ s }}星
-                        <Check v-if="starGroupName === s" :size="14" aria-hidden="true" />
-                      </button>
-                      <button v-if="operatorAwakeningSupported(editingOp)" type="button" class="star-pill" :class="{ on: starGroupName === 'awaken' }" :aria-pressed="starGroupName === 'awaken'" @click="pickStarGroup('awaken')">
-                        觉醒
-                        <Check v-if="starGroupName === 'awaken'" :size="14" aria-hidden="true" />
-                      </button>
-                    </span>
-                  </div>
-                  <div
-                    v-if="
-                      !editingOp.spOf &&
-                      starGroupName !== 'none' &&
-                      starGroupName !== 'awaken' &&
-                      6 * (starGroupName - 1) + 1 < operatorHuajiMax(editingOp)
-                    "
-                    class="star-row"
-                  >
-                    <span class="star-caption">{{ isPhone ? '节点' : '化极节点' }}</span>
-                    <span class="star-nodes">
-                      <button
-                        v-for="n in NODE_RANGE"
-                        :key="n"
-                        type="button"
-                        class="node-chip"
-                        :class="{ on: starNode === n }"
-                        :aria-pressed="starNode === n"
-                        @click="pickStarNode(n)"
-                      >
-                        {{ starGroupName }}-{{ n }}
-                        <Check v-if="starNode === n" :size="14" aria-hidden="true" />
-                      </button>
-                    </span>
-                  </div>
-                  <p v-if="operatorHuaji({ ...editingOp, ...currentMap[editingOp.id] }).stage == null" class="huaji-review-note" role="status"><CircleAlert :size="16" aria-hidden="true" />历史化极待复核；可先保存其它养成，不会推断星级。</p>
-                </div>
-                <div class="oddity-editor">
-                  <div class="editor-growth-heading">
-                    <h4 class="oddity-caption">
-                      奇闻属性
-                      <small v-if="oddityCatalogIncomplete">图鉴待维护</small>
-                    </h4>
-                    <button
-                      type="button"
-                      class="btn ghost editor-fill-max oddity-fill-max"
-                      :disabled="savingEdit"
-                      title="仅将三项奇闻属性设为图鉴上限，保留等级、修为和化极；点击保存后生效"
-                      @click="fillEditToMax(true)"
-                    >奇闻全部拉满</button>
-                  </div>
-                  <div
-                    v-for="key in ODDITY_KEYS"
-                    :key="key"
-                    class="oddity-field"
-                  >
-                    <label class="oddity-name" :for="'operator-edit-oddity-' + key" :title="oddityFieldName(key)">{{
-                      oddityFieldName(key)
-                    }}</label>
-                    <span class="oddity-control">
-                      <input
-                        :id="'operator-edit-oddity-' + key"
-                        v-model.number="
-                          editForm.combatStats.oddities[key].current
-                        "
-                        type="number"
-                        :inputmode="key === 'special' ? 'decimal' : 'numeric'"
-                        :step="key === 'special' ? '0.1' : '1'"
-                        min="0"
-                        :max="editForm.combatStats.oddities[key].max"
-                        :aria-label="oddityInputLabel(key)"
-                        :data-oddity-key="key"
-                        :aria-invalid="editOddityErrorKey === key ? 'true' : undefined"
-                        :aria-describedby="editOddityErrorKey === key ? 'operator-oddity-error' : key === 'special' ? 'operator-oddity-precision' : undefined"
-                        @input="editOddityErrorKey = ''"
-                      />
-                      <span
-                        class="oddity-limit"
-                        :title="oddityLimitTitle(key)"
-                        aria-hidden="true"
-                        >{{ oddityLimitLabel(key) === '—' ? '暂无上限' : '上限 ' + oddityLimitLabel(key) }}</span
-                      >
-                      <button type="button" class="btn ghost oddity-fill-one"
-                        :disabled="savingEdit || oddityLimitLabel(key) === '—'"
-                        :aria-label="oddityFieldName(key) + '拉满'"
-                        :title="oddityLimitLabel(key) === '—' ? '公共图鉴暂无上限，暂不能拉满' : '仅填入此项上限，点击保存后生效'"
-                        @click="fillEditOddityToMax(key)">拉满</button>
-                    </span>
-                  </div>
-                  <small id="operator-oddity-precision" class="oddity-hint">{{ oddityFieldName('special') }}最多一位小数</small>
-                  <small v-if="editOddityErrorKey" id="operator-oddity-error" class="oddity-hint oddity-error" role="alert">{{ editNotice }}</small>
-                </div>
-              </div>
-              <div v-show="isPhone" class="editor-growth-other">
-                <div id="operator-editor-reset-slot"></div>
-              </div>
-            </section>
-
-            <section v-show="editorColumns || editorSection === 'discs'" id="operator-editor-discs" class="editor-row disc-editor-row"
-              :class="{ 'is-current': editorSection === 'discs' }" :role="editorColumns ? 'region' : 'tabpanel'"
-              :aria-labelledby="editorColumns ? 'operator-editor-heading-discs' : 'operator-editor-tab-discs'" tabindex="0" data-editor-section="discs">
-              <div class="editor-section-head"><h4 id="operator-editor-heading-discs" class="editor-label"><component :is="editorSections.discs.icon" :size="23" aria-hidden="true" />{{ editorSections.discs.label }}</h4></div>
-              <div class="disc-loadout-editor">
-                <div
-                  class="disc-loadout-tabs"
-                  role="tablist"
-                  aria-label="命盘组合"
-                >
-                  <button
-                    v-for="(loadout, index) in editForm.discLoadouts"
-                    :id="'disc-loadout-tab-' + index"
-                    :key="loadout.id"
-                    type="button"
-                    role="tab"
-                    :aria-selected="selectedDiscLoadoutIndex === index"
-                    :aria-controls="'disc-loadout-panel-' + index"
-                    :tabindex="selectedDiscLoadoutIndex === index ? 0 : -1"
-                    :class="{ on: selectedDiscLoadoutIndex === index }"
-                    @click="selectedDiscLoadoutIndex = index"
-                    @keydown.left.prevent="
-                      selectDiscLoadoutTab(index - 1, true)
-                    "
-                    @keydown.right.prevent="
-                      selectDiscLoadoutTab(index + 1, true)
-                    "
-                  >
-                    <CircleCheck v-if="selectedDiscLoadoutIndex === index" class="disc-combination-mark" :size="22" aria-hidden="true" /><Circle v-else class="disc-combination-mark" :size="22" aria-hidden="true" />
-                    <span class="disc-combination-label">组合 {{ index + 1 }} · {{ DISC_STATUSES[loadout.status] }}</span>
-                    <strong :title="loadout.name">{{ loadout.name || "未命名组合" }}</strong>
-                  </button>
-                </div>
-
-                <div
-                  v-if="selectedDiscLoadout"
-                  :id="'disc-loadout-panel-' + selectedDiscLoadoutIndex"
-                  class="disc-loadout-panel"
-                  role="tabpanel"
-                  :aria-labelledby="
-                    'disc-loadout-tab-' + selectedDiscLoadoutIndex
-                  "
-                >
-                  <div class="disc-loadout-toolbar" :class="{ 'is-auto-name': selectedDiscLoadout.nameMode !== 'manual' }">
-                    <label
-                      class="disc-loadout-name"
-                      :for="'disc-loadout-name-' + selectedDiscLoadoutIndex"
-                    >
-                      <span class="disc-loadout-name-head">
-                        <span>组合名称</span>
-                      </span>
-                      <input
-                        :id="'disc-loadout-name-' + selectedDiscLoadoutIndex"
-                        :value="selectedDiscLoadout.nameMode !== 'manual' && !selectedDiscLoadout.discNames.length ? '' : selectedDiscLoadout.name"
-                        placeholder="选择命盘后自动命名"
-                        type="text"
-                        maxlength="64"
-                        autocomplete="off"
-                        @input="
-                          setDiscLoadoutName(selectedDiscLoadoutIndex, $event)
-                        "
-                        @blur="ensureDiscLoadoutName(selectedDiscLoadoutIndex)"
-                      />
-                    </label>
-                    <label class="disc-auto-toggle">
-                      <input type="checkbox" role="switch"
-                        :checked="selectedDiscLoadout.nameMode !== 'manual'"
-                        @change="$event.target.checked ? resetDiscLoadoutName(selectedDiscLoadoutIndex) : selectedDiscLoadout.nameMode = 'manual'" />
-                      <span class="disc-toggle-track" aria-hidden="true"></span>
-                      <span>自动命名</span>
-                    </label>
-                    <div class="disc-status-field">
-                      <span>组合标记</span>
-                      <div class="disc-status-controls" role="group" aria-label="组合标记">
-                        <button v-for="(label, status) in DISC_STATUSES" :key="status" type="button" :aria-pressed="selectedDiscLoadout.status === status"
-                          :class="{ on: selectedDiscLoadout.status === status }" @click="selectedDiscLoadout.status = status">{{ label }}</button>
-                      </div>
+                    <div class="editor-field">
+                      <span class="field-label">修为<small>{{ editForm.elite >= maxEliteForLevel ? '已满' : '上限' }} {{ maxEliteForLevel }}</small></span>
+                      <OperatorStepper v-model="editForm.elite" :max="maxEliteForLevel" label="修为" />
                     </div>
                   </div>
+                  <div class="quick">
+                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 100 && editForm.elite === 17 }" @click="applyEditGrowthPreset(100, 17)">100/17</button>
+                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 90 && editForm.elite === 15 }" @click="applyEditGrowthPreset(90, 15)">90/15</button>
+                    <button type="button" class="mini-chip strong" title="等级 100、修为 17、奇闻全部拉满" @click="fillEditToMax()">全满含漆园蝶</button>
+                  </div>
+                  <div class="reset-row">
+                    <span v-if="editorDirty" class="reset-note">先保存或放弃修改</span>
+                    <button type="button" class="link-btn reset-link" :disabled="savingEdit || editorDirty || !accountId"
+                      title="记录游戏内重置、返还库存，或撤销已记录的重置" @click="resetEntry = editingOp"><RotateCcw :size="14" aria-hidden="true" />鞭子重置 / 记录</button>
+                  </div>
+                </section>
 
-                  <OperatorDiscComparison class="disc-editor-comparison" :current="selectedDiscLoadout.discNames" :target="selectedDiscLoadout.targetDiscNames" :catalog="editingDiscs" editable
-                    :selectable="compactStats" :active-side="editingDiscTarget ? 'target' : 'current'" @select="editingDiscTarget = $event === 'target'"
-                    @copy="copyCurrentDiscTarget" @remove="removeDiscTarget">
-                    <template #current-action>
-                      <button type="button" class="disc-edit-action" :aria-pressed="!editingDiscTarget" @click="editingDiscTarget = false">编辑当前</button>
-                    </template>
-                    <template #target-action>
-                      <button type="button" class="disc-edit-action" :aria-pressed="editingDiscTarget" @click="editingDiscTarget = true">编辑目标</button>
-                    </template>
-                  </OperatorDiscComparison>
-                  <div class="disc-editing-workspace">
-                    <div class="disc-options">
-                      <div class="disc-options-head">
-                        <h5>组合 {{ selectedDiscLoadoutIndex + 1 }} · {{ editingDiscTarget ? '编辑目标命盘' : '编辑当前命盘' }}</h5>
-                        <strong
-                          >已选 {{ selectedDiscNames.length }} / 3</strong
-                        >
+                <section id="operator-editor-huaji" class="mod" aria-labelledby="editor-heading-huaji" tabindex="-1">
+                  <header class="mod-head">
+                    <h3 id="editor-heading-huaji">化极<span class="mod-value">{{ editorHuajiLabel }}</span></h3>
+                    <button type="button" class="link-btn" :disabled="!accountId" :aria-label="(editingOp.name || editingId) + '的化极历程'"
+                      title="查看或补录化极日期" @click="milestoneEntry = editingOp">查看历程<ChevronRight :size="14" aria-hidden="true" /></button>
+                  </header>
+                  <div class="seg seg-star" role="group" aria-label="化极星级">
+                    <button v-for="s in STAR_RANGE.filter(value => editingOp.spOf || value < 5 || Number(editingOp.rarity) !== 3)"
+                      :key="s" type="button" :class="{ on: starGroupName === s }"
+                      :aria-pressed="starGroupName === s" @click="pickStarGroup(s)">{{ s }}星</button>
+                    <button v-if="operatorAwakeningSupported(editingOp)" type="button" class="seg-awaken" :class="{ on: starGroupName === 'awaken' }"
+                      :aria-pressed="starGroupName === 'awaken'" @click="pickStarGroup('awaken')">觉醒</button>
+                  </div>
+                  <div v-if="editorShowsStarNodes" class="seg seg-node" role="group" :aria-label="starGroupName + '星节点'">
+                    <button v-for="n in NODE_RANGE" :key="n" type="button" :class="{ on: starNode === n }"
+                      :aria-pressed="starNode === n" @click="pickStarNode(n)">{{ starGroupName }}-{{ n }}</button>
+                  </div>
+                  <p v-if="starGroupName === 'unknown'" class="editor-review-note" role="status"><CircleAlert :size="16" aria-hidden="true" />历史化极待复核；可先保存其它养成，不会推断星级。</p>
+                </section>
+
+                <section id="operator-editor-odd" class="mod" aria-labelledby="editor-heading-odd" tabindex="-1">
+                  <header class="mod-head">
+                    <h3 id="editor-heading-odd">奇闻<small v-if="oddityCatalogIncomplete" class="mod-value">图鉴待维护</small></h3>
+                    <button type="button" class="mini-chip strong" :disabled="editorOdditiesFull" @click="fillEditToMax(true)">{{ editorOdditiesFull ? '全部已满' : '全部拉满' }}</button>
+                  </header>
+                  <div class="odd-list">
+                    <div v-for="key in ODDITY_KEYS" :key="key" class="odd-row">
+                      <label :for="'operator-edit-oddity-' + key" :title="oddityFieldName(key)">{{ oddityFieldName(key) }}</label>
+                      <div class="odd-input" :class="{ full: editorOddityFull(key) }">
+                        <input :id="'operator-edit-oddity-' + key" v-model.number="editForm.combatStats.oddities[key].current"
+                          type="number" :inputmode="key === 'special' ? 'decimal' : 'numeric'" :step="key === 'special' ? '0.1' : '1'"
+                          min="0" :max="editForm.combatStats.oddities[key].max" :aria-label="oddityInputLabel(key)" :data-oddity-key="key"
+                          :aria-invalid="editOddityErrorKey === key || undefined"
+                          :aria-describedby="editOddityErrorKey === key ? 'operator-oddity-error' : key === 'special' ? 'operator-oddity-precision' : undefined"
+                          @input="editOddityErrorKey = ''" />
+                        <span :title="oddityLimitTitle(key)" aria-hidden="true">{{ oddityLimitLabel(key) === '—' ? '暂无上限' : '/ ' + oddityLimitLabel(key) }}</span>
                       </div>
-                      <p class="disc-options-help">最多选择 3 项，再次点击可取消</p>
-                      <div class="disc-options-grid">
-                        <p v-if="!editingDiscs.length" class="hint">
-                          该密探暂无命盘目录数据，可直接留空保存。
-                        </p>
-                        <div v-for="d in editingDiscs" :key="discKey(d)" class="disc-option-item">
-                          <label class="disc-option" :class="[discColorClass(d), { on: isDiscSelected(d) }]" @click="recentDiscKey = discKey(d)">
-                            <input
-                              type="checkbox"
-                              :checked="isDiscSelected(d)"
-                              @change="toggleDiscSelection(d, $event)"
-                            />
-                            <Check v-if="isDiscSelected(d)" class="disc-selected-check" :size="16" aria-hidden="true" />
-                            <span
-                              class="disc-name disc-term-label"
-                              tabindex="0"
-                              @mouseenter="!compactStats && showDiscTooltip($event, discDescription(d))"
-                              @mouseleave="hideDiscTooltip"
-                              @focus="!compactStats && showDiscTooltip($event, discDescription(d))"
-                              @blur="hideDiscTooltip"
-                            >{{ discKey(d) }}</span>
-                          </label>
-                          <button
-                            v-if="discDescription(d)"
-                            type="button"
-                            class="disc-description-trigger"
-                            :aria-label="`${discKey(d)}说明`"
-                            :aria-expanded="discExplanationKey === discKey(d)"
-                            @click="discExplanationKey = discExplanationKey === discKey(d) ? '' : discKey(d)"
-                          >说明</button>
-                          <p v-if="discExplanationKey === discKey(d)" class="disc-description-detail disc-option-detail" aria-live="polite">{{ discDescription(d) }}</p>
+                      <button type="button" class="max-btn" :disabled="oddityLimitLabel(key) === '—' || editorOddityFull(key)"
+                        :aria-label="oddityFieldName(key) + '拉满'" @click="fillEditOddityToMax(key)">满</button>
+                    </div>
+                  </div>
+                  <small id="operator-oddity-precision" class="sr-only">{{ oddityFieldName('special') }}最多一位小数</small>
+                  <small v-if="editOddityErrorKey" id="operator-oddity-error" class="editor-review-note" role="alert">{{ editNotice }}</small>
+                </section>
+
+                <section id="operator-editor-stars" class="mod mod-stars" aria-labelledby="editor-heading-stars" tabindex="-1">
+                  <StarLoadoutEditor inline :target-operator="editingOp" :inventory-entries="starInventoryEntries"
+                    :draft-loadouts="starLoadoutDrafts" :breakthrough-draft="starBreakthroughDraft"
+                    :operator-display-name-map="starOperatorDisplayNames" :allow-manual-add="auth.isLoggedIn && Boolean(starStateSnapshot)"
+                    @add-star="addManualStar" @change-breakthrough="setStarBreakthroughDraft" @update:draft-loadouts="starLoadoutDrafts = $event" />
+                </section>
+
+                <section v-if="selectedDiscLoadout" id="operator-editor-discs" class="mod mod-discs" aria-labelledby="editor-heading-discs" tabindex="-1">
+                  <header class="mod-head">
+                    <h3 id="editor-heading-discs">命盘</h3>
+                    <div class="head-actions">
+                      <div class="seg seg-combo" role="tablist" aria-label="命盘组合">
+                        <button v-for="(loadout, index) in editForm.discLoadouts" :id="'disc-loadout-tab-' + index" :key="loadout.id"
+                          type="button" role="tab" :aria-selected="selectedDiscLoadoutIndex === index" aria-controls="disc-loadout-panel"
+                          :tabindex="selectedDiscLoadoutIndex === index ? 0 : -1" :class="{ on: selectedDiscLoadoutIndex === index }"
+                          @click="selectDiscLoadoutTab(index)" @keydown.left.prevent="selectDiscLoadoutTab(index - 1, true)"
+                          @keydown.right.prevent="selectDiscLoadoutTab(index + 1, true)">组合 {{ index + 1 }}</button>
+                      </div>
+                      <button type="button" class="mini-chip" role="switch" :class="{ on: editorDiscTargetOpen }"
+                        :aria-checked="editorDiscTargetOpen" @click="toggleEditorDiscTarget"><Target :size="13" aria-hidden="true" />目标盘</button>
+                    </div>
+                  </header>
+
+                  <div id="disc-loadout-panel" class="disc-loadout-content" role="tabpanel" :aria-labelledby="'disc-loadout-tab-' + selectedDiscLoadoutIndex">
+                    <div class="combo-meta">
+                      <div v-if="!editorDiscRenaming" class="combo-name">
+                        <b :title="selectedDiscLoadout.name">{{ selectedDiscLoadout.name }}</b>
+                        <span v-if="selectedDiscLoadout.nameMode !== 'manual'" class="auto-tag">自动</span>
+                        <button ref="editorDiscRenameButton" type="button" class="icon-mini" aria-label="改组合名" @click="beginEditorDiscRename"><Pencil :size="14" aria-hidden="true" /></button>
+                      </div>
+                      <div v-else class="combo-rename">
+                        <input ref="editorDiscNameInput" :value="selectedDiscLoadout.name" aria-label="组合名称" type="text" maxlength="64"
+                          autocomplete="off" @input="setDiscLoadoutName(selectedDiscLoadoutIndex, $event)"
+                          @keydown.enter.prevent="finishEditorDiscRename()" />
+                        <button type="button" class="link-btn" @click="finishEditorDiscRename(true)">恢复自动</button>
+                        <button type="button" class="link-btn strong" @click="finishEditorDiscRename()">好</button>
+                      </div>
+                      <div class="seg seg-mark" role="group" aria-label="组合标记">
+                        <button v-for="(label, status) in DISC_STATUSES" :key="status" type="button" :class="{ on: selectedDiscLoadout.status === status }"
+                          :aria-pressed="selectedDiscLoadout.status === status" @click="selectedDiscLoadout.status = status">{{ label }}</button>
+                      </div>
+                    </div>
+                    <div class="disc-rows">
+                      <div v-for="row in editorDiscRows" :key="row.target" class="disc-row" :class="{ active: editingDiscTarget === row.target }"
+                        @click="editingDiscTarget = row.target">
+                        <button type="button" class="row-label" :aria-pressed="editingDiscTarget === row.target" @click.stop="editingDiscTarget = row.target">
+                          {{ row.label }} <small>{{ row.names.length }}/3</small>
+                        </button>
+                        <div class="row-chips">
+                          <span v-for="(name, index) in row.names" :key="name" class="disc-chip" :data-color="editingDiscs.find(d => discKey(d) === name)?.color" :title="name">
+                            <i>{{ index + 1 }}</i>{{ editingDiscs.find(d => discKey(d) === name)?.abbreviation || name }}
+                            <button type="button" :aria-label="'从' + row.label + '移除' + name" @click.stop="removeEditorDisc(row, index)"><X :size="12" aria-hidden="true" /></button>
+                          </span>
+                          <span v-if="!row.names.length" class="row-empty">{{ row.target ? '还没设目标' : '还没选命盘' }}</span>
+                          <button v-if="row.target && !row.names.length" type="button" class="link-btn strong" @click.stop="copyCurrentDiscTarget"><Copy :size="13" aria-hidden="true" />复制当前</button>
                         </div>
                       </div>
-                      <p v-if="discDescription(recentDisc)" v-show="compactStats" class="disc-option-detail" aria-live="polite">{{ discKey(recentDisc) }}：{{ discDescription(recentDisc) }}</p>
                     </div>
-                    <OperatorDiscPresets
-                      :key="editingId + ':' + selectedDiscLoadoutIndex + ':' + editingDiscTarget"
-                      :operator-id="editingId" :catalog="editingDiscs" :model-value="selectedDiscNames"
-                      :destination="'组合 ' + (selectedDiscLoadoutIndex + 1) + ' 的' + (editingDiscTarget ? '目标命盘' : '当前命盘')"
-                      :disabled="savingEdit" @update:model-value="applyDiscPresetNames"
-                    />
+                    <div class="disc-tools">
+                      <span v-if="editorDiscFullHint" class="full-hint" role="status">已选满 3 个，先点掉一个再换</span>
+                      <span v-else>点选填入<b>{{ editingDiscTarget ? '目标' : '当前' }}</b>（最多 3 个）</span>
+                      <OperatorDiscPresets :key="editingId + ':' + selectedDiscLoadoutIndex + ':' + editingDiscTarget"
+                        :operator-id="editingId" :catalog="editingDiscs" :model-value="selectedDiscNames"
+                        :destination="'组合 ' + (selectedDiscLoadoutIndex + 1) + ' 的' + (editingDiscTarget ? '目标命盘' : '当前命盘')"
+                        :disabled="savingEdit" @update:model-value="applyDiscPresetNames" />
+                      <label class="check"><input v-model="editorDiscDescriptions" type="checkbox" />说明</label>
+                    </div>
+                    <div v-if="editingDiscs.length" class="disc-grid" :class="{ 'with-desc': editorDiscDescriptions }">
+                      <button v-for="d in editingDiscs" :key="discKey(d)" type="button" class="editor-disc" :data-color="d.color"
+                        :class="{ on: isDiscSelected(d), full: !isDiscSelected(d) && selectedDiscNames.length >= 3 }"
+                        :aria-pressed="isDiscSelected(d)" :title="discKey(d)" @click="toggleDiscSelection(d)">
+                        <span class="disc-order" aria-hidden="true">{{ isDiscSelected(d) ? selectedDiscNames.indexOf(discKey(d)) + 1 : '' }}</span>
+                        <span class="disc-text"><b>{{ discKey(d) }}</b><small v-if="editorDiscDescriptions">{{ discDescription(d) }}</small></span>
+                      </button>
+                    </div>
+                    <p v-else class="editor-review-note">该密探暂无命盘目录数据，可直接留空保存。</p>
                   </div>
-                </div>
-
-                <p class="disc-storage-note">
-                  两套组合、标记和目标均保存到当前账号；目标不会替换实际命盘。
-                </p>
+                </section>
               </div>
-            </section>
-
-            <section v-show="editorColumns || editorSection === 'stars'" ref="editorStarsEl" id="operator-editor-stars" class="editor-row editor-stars-section"
-              :class="{ 'is-current': editorSection === 'stars' }" :role="editorColumns ? 'region' : 'tabpanel'"
-              :aria-labelledby="editorColumns ? 'operator-editor-heading-stars' : 'operator-editor-tab-stars'" tabindex="0" data-editor-section="stars">
-              <h4 v-if="editorColumns" id="operator-editor-heading-stars" class="editor-label"><component :is="editorSections.stars.icon" :size="23" aria-hidden="true" />{{ editorSections.stars.label }}</h4>
-              <div class="stone-editor">
-                <StarLoadoutEditor
-                  v-if="editingOp"
-                  inline
-                  :target-operator="editingOp"
-                  :inventory-entries="starInventoryEntries"
-                  :draft-loadouts="starLoadoutDrafts"
-                  :initial-slot="starLoadoutInlineSlot"
-                  :operator-display-name-map="starOperatorDisplayNames"
-                  :allow-manual-add="auth.isLoggedIn && Boolean(starStateSnapshot)"
-                  @add-star="addManualStar"
-                  @update:draft-loadouts="starLoadoutDrafts = $event"
-                />
-                <StarBreakthroughEditor :account-id="accountId" :state="starStateSnapshot" :loadout="starLoadoutDrafts[editingOp?.id]" @saved="acceptStarBreakthroughState" />
-              </div>
-            </section>
-          </div>
+            </div>
           </div>
 
-          <div class="editor-actions">
-            <div v-if="editConflictDraft" class="editor-conflict" role="alert">
+          <footer class="ed-foot">
+            <div v-if="editConflictDraft" class="conflict" role="alert">
               <strong>服务器数据已更新</strong>
-              <div class="editor-conflict-actions">
-                <button
-                  type="button"
-                  class="editor-conflict-btn"
-                  @click="discardConflictDraft"
-                >
-                  保留服务器数据
-                </button>
-                <button
-                  type="button"
-                  class="editor-conflict-btn primary"
-                  @click="restoreConflictDraft"
-                >
-                  恢复我的修改
-                </button>
-              </div>
+              <button type="button" class="btn-sec" @click="discardConflictDraft">保留服务器数据</button>
+              <button type="button" class="btn-sec strong" @click="restoreConflictDraft">恢复我的修改</button>
             </div>
-            <div
-              v-if="!editConflictDraft"
-              class="editor-action-status"
-              :class="{ err: editNoticeError && !!editorVisibleNotice, 'is-idle': !savingEdit && !editorVisibleNotice && !editorDirty }"
-              role="status"
-            >
-              {{ editorActionStatus }}
-            </div>
-            <div class="editor-action-buttons">
-              <button
-                class="btn editor-cancel"
-                type="button"
-                :disabled="savingEdit"
-                @click="closeEditor"
-              >
-                取消
+            <template v-else>
+              <p class="foot-status" :class="{ dirty: editorDirty, error: editNoticeError }" role="status">
+                <LoaderCircle v-if="savingEdit" :size="15" class="saving-spin" aria-hidden="true" />
+                <span v-else-if="editorDirty && !editNoticeError" class="foot-dot" aria-hidden="true"></span>{{ editorActionStatus }}
+              </p>
+              <button type="button" class="btn-cancel" :disabled="savingEdit" @click="closeEditor">{{ editorDirty ? '放弃修改' : '关闭' }}</button>
+              <button type="button" class="btn-save" :disabled="savingEdit || !editorDirty" @click="saveEdit">
+                <Save :size="16" aria-hidden="true" />{{ savingEdit ? '保存中…' : '保存' }}
               </button>
-              <button
-                class="btn primary editor-save"
-                type="button"
-                :disabled="savingEdit || !editorDirty"
-                :title="editorDirty ? '保存当前修改到云端' : '暂无需要保存的修改'"
-                @click="saveEdit"
-              >
-                <Save :size="16" aria-hidden="true" />
-                {{ savingEdit ? "保存中…" : "保存到云端" }}
-              </button>
-            </div>
-          </div>
+            </template>
+          </footer>
         </div>
       </div>
 
@@ -1726,7 +1459,7 @@
 
 <script setup>
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
-import { useBackdropClose } from '@/composables/useBackdropClose.js';
+import { modalFocusState, useModalFocus } from '@/composables/useModalFocus.js';
 import { downloadJson } from '../../utils/downloadFile.js';
 import { hasPendingBackupRestore, usePendingBackupRestore } from '../../utils/pendingBackupRestore.js';
 import { backupDownloadNotice, backupFilename, FULL_BACKUP_MAX_BYTES, unwrapFullBackup } from '../../utils/backupFile.js';
@@ -1758,7 +1491,7 @@ import {
   onMounted,
   defineAsyncComponent,
 } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import OperatorRelationships from "./OperatorRelationships.vue";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import { buildOperatorV2BrowserPreview } from "../../utils/operatorV2ImportPreview.js";
@@ -1768,17 +1501,18 @@ import {
   BookOpen,
   Calculator,
   Check,
+  Copy,
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Circle,
   CircleAlert,
-  CircleCheck,
   Hourglass,
   Layers,
   ListChecks,
   Image as ImageIcon,
   Pencil,
+  LoaderCircle,
+  RotateCcw,
   Save,
   Share2,
   SlidersHorizontal,
@@ -1787,6 +1521,7 @@ import {
   Users,
   Plus,
   Sparkles,
+  X,
 } from "@lucide/vue";
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
@@ -1816,7 +1551,7 @@ import { operatorImageFade as vFadeIn } from "../../utils/operatorImageFade.js";
 import StarLoadoutEditor from "../../components/operator/StarLoadoutEditor.vue";
 import OperatorEditorNav from "./OperatorEditorNav.vue";
 import OperatorEditorHead from "../../components/operator/OperatorEditorHead.vue";
-import OperatorDiscComparison from "../../components/operator/OperatorDiscComparison.vue";
+import OperatorStepper from "../../components/operator/editor/OperatorStepper.vue";
 import OperatorDiscPresets from "../../components/operator/OperatorDiscPresets.vue";
 import OperatorDiscTargetModal from "../../components/operator/OperatorDiscTargetModal.vue";
 import StarLoadoutModal from "../../components/operator/StarLoadoutModal.vue";
@@ -1864,7 +1599,6 @@ import {
   reconcileOperatorAnnotations,
 } from "../../utils/operatorAnnotations.js";
 import OperatorLevelBreakthroughSelect from "../../components/operator/OperatorLevelBreakthroughSelect.vue";
-import StarBreakthroughEditor from "../../components/operator/StarBreakthroughEditor.vue";
 import { auth } from "../../store/auth.js";
 import { ADMIN_PERMISSIONS, hasPermission } from "@/utils/authPermissions.js";
 import { activeAccount } from "../../store/activeAccount.js";
@@ -1963,12 +1697,10 @@ const failedPortraitIds = ref(new Set());
 const operatorPage = ref(null);
 const { isCompactNav, isPhone } = useViewportTier();
 const compactStats = ref(false);
-const editorColumns = ref(false);
 
 function syncOperatorLayout() {
   const style = getComputedStyle(operatorPage.value);
   compactStats.value = style.getPropertyValue("--operator-compact-stats").trim() === "1";
-  editorColumns.value = style.getPropertyValue("--operator-editor-columns").trim() === "1";
 }
 
 const route = useRoute();
@@ -2206,24 +1938,25 @@ const discTooltip = ref({
 // —— 单个密探编辑弹窗 ——
 const editing = ref(false);
 const editingId = ref("");
-const recentDiscKey = ref("");
-const discExplanationKey = ref("");
-watch(editingId, () => {
-  recentDiscKey.value = "";
-  discExplanationKey.value = "";
-});
 const editingOp = ref(null);
 const editorOpeningId = ref("");
 const showFloatingEditorLoading = ref(false);
 const editorOpenError = ref("");
 let editorOpenSeq = 0;
-const editorSections = {
-  growth: { label: '基础养成', icon: Sparkles },
-  discs: { label: '命盘', icon: Target },
-  stars: { label: '星石', icon: Star },
-};
-const editorSection = ref('growth');
-const editGame = ref("");
+const editorSections = [
+  { id: "level", label: "等级" }, { id: "huaji", label: "化极" }, { id: "odd", label: "奇闻" },
+  { id: "stars", label: "星石" }, { id: "discs", label: "命盘" },
+];
+const editorDiscTargetOpen = ref(false);
+const editorDiscRenaming = ref(false);
+const editorDiscDescriptions = ref(false);
+const editorDiscFullHint = ref(false);
+const editorDiscNameInput = ref(null);
+const editorDiscRenameButton = ref(null);
+let editorDiscTimer;
+const starBreakthroughDraft = ref({});
+const breakthroughPending = computed(() => Object.keys(starBreakthroughDraft.value).length > 0);
+const editorHuajiPicked = ref(false);
 const editForm = ref({
   elite: 1,
   starLevel: 0,
@@ -2249,25 +1982,32 @@ const savingEdit = ref(false);
 const editOriginalStoneSignature = ref("");
 const editConflictDraft = ref(null);
 const editBaseline = ref("");
+function editorDraftSignature() {
+  return JSON.stringify([editForm.value, combatDisplayMode.value, editForm.value.huaji?.stage == null && editorHuajiPicked.value]);
+}
 const editorDirty = computed(function () {
   return editing.value &&
-    (JSON.stringify([editForm.value, combatDisplayMode.value]) !== editBaseline.value || starLoadoutIsDirty());
+    (Boolean(editConflictDraft.value) || editorDraftSignature() !== editBaseline.value || starLoadoutIsDirty() || breakthroughPending.value);
 });
-const editorVisibleNotice = computed(() =>
-  compactStats.value && !editorDirty.value && editNotice.value.endsWith('请确认后保存') ? '' : editNotice.value
-);
-const editorActionStatus = computed(function () {
-  if (savingEdit.value) return '正在保存到云端…';
-  if (editNoticeError.value) return editorVisibleNotice.value;
-  if (editorDirty.value && editorVisibleNotice.value === '养成资料已保存') return '有未保存的修改，请确认后保存';
-  return editorVisibleNotice.value || (editorDirty.value ? '有未保存的修改，请确认后保存' : '尚未修改');
+const editorActionStatus = computed(() => {
+  if (savingEdit.value) return '保存中…';
+  if (editNoticeError.value) return editNotice.value;
+  return editorDirty.value ? '有改动，未保存' : editNotice.value || '已与云端同步';
 });
+let editorHistoryPosition;
+async function interceptEditorBack() {
+  if (!editing.value || !isPhone.value || !(router.options.history.state.position < editorHistoryPosition)) return true;
+  // Cancel the traversal so Vue Router keeps the roster and its scroll position.
+  if (modalFocusState.panel === editorPanelEl.value) await closeEditor();
+  return false;
+}
+onBeforeRouteLeave(interceptEditorBack);
+onBeforeRouteUpdate(interceptEditorBack);
 const confirmEditorDiscard = useUnsavedChanges(editorDirty, "密探编辑内容");
 // C2 source of truth: Current Inventory + Current Star Loadout only.
 const starLoadoutOpen = ref(false);
 const starLoadoutTarget = ref(null);
 const starLoadoutActiveSlot = ref("main1");
-const starLoadoutInlineSlot = ref("main1");
 const starInventoryEntries = ref([]);
 const starInventoryById = computed(() =>
   new Map(starInventoryEntries.value.map(star => [star.instance_id || star.instanceId, star])),
@@ -2285,14 +2025,18 @@ let starLoadoutLoadSeq = 0;
 let starLoadoutSaveSeq = 0;
 const editorPanelEl = ref(null);
 const editorBodyEl = ref(null);
-const editorStarsEl = ref(null);
 const editorScrollEl = ref(null);
-const editorFocusBody = computed(() => editorLandscape.value ? editorScrollEl.value : editorBodyEl.value);
-const editorFocusPanel = computed(() => editorLandscape.value ? editorScrollEl.value : editorPanelEl.value);
-const { viewportStyle: editorViewportStyle, shortViewport: editorShortViewport, revealFocusedControl: revealEditorControl } = useModalViewport(editing, editorFocusBody, editorFocusPanel);
-const editorLandscape = computed(() => {
-  const height = Number.parseFloat(editorViewportStyle.value.height);
-  return height <= 500 && !editorColumns.value && window.matchMedia('(orientation: landscape)').matches;
+const { viewportStyle: editorViewportStyle, revealFocusedControl: revealEditorControl } = useModalViewport(editing, editorScrollEl, editorScrollEl);
+useModalFocus(editing, editorPanelEl, {
+  initialFocus: () => editorPanelEl.value,
+  preventScroll: true,
+  preventRestoreScroll: true,
+  onEscape: () => {
+    const popover = editorPanelEl.value?.querySelector('[data-editor-popover][open]');
+    if (!popover) return closeEditor();
+    popover.open = false;
+    popover.querySelector('summary')?.focus();
+  },
 });
 let bodyOverflowBeforeEditor = "";
 let bodyLockedByEditor = false;
@@ -3070,7 +2814,6 @@ function sortDiscsForPicker(discs) {
 const editingDiscs = computed(function () {
   return sortDiscsForPicker((editingOp.value && editingOp.value.discs) || []);
 });
-const recentDisc = computed(() => editingDiscs.value.find(d => discKey(d) === recentDiscKey.value));
 
 function isMajorGoldDisc(disc) {
   if (!disc || disc.color !== "金") return false;
@@ -3087,9 +2830,6 @@ function copyCurrentDiscTarget() {
   selectedDiscLoadout.value.targetDiscNames = selectedDiscLoadout.value.discNames.slice();
   editingDiscTarget.value = true;
 }
-function removeDiscTarget(name) {
-  selectedDiscLoadout.value.targetDiscNames = selectedDiscLoadout.value.targetDiscNames.filter(item => item !== name);
-}
 async function editDiscTarget(index) {
   const id = discTargetEntryId.value;
   discTargetEntryId.value = "";
@@ -3098,7 +2838,8 @@ async function editDiscTarget(index) {
   if (editing.value && editingId.value === id) {
     selectedDiscLoadoutIndex.value = index;
     editingDiscTarget.value = true;
-    selectEditorSection('discs', '.disc-options-head');
+    editorDiscTargetOpen.value = true;
+    selectEditorSection('discs');
   }
 }
 
@@ -3110,6 +2851,12 @@ function syncDiscLoadoutAutoName(loadout) {
 function selectDiscLoadoutTab(index, focusTab) {
   const count = editForm.value.discLoadouts.length;
   if (!count) return;
+  if (editorDiscRenaming.value) {
+    ensureDiscLoadoutName(selectedDiscLoadoutIndex.value);
+    editorDiscRenaming.value = false;
+  }
+  editingDiscTarget.value = false;
+  clearEditorDiscFullHint();
   selectedDiscLoadoutIndex.value = ((Number(index) % count) + count) % count;
   if (focusTab) {
     nextTick(function () {
@@ -3142,6 +2889,35 @@ function resetDiscLoadoutName(index) {
   syncDiscLoadoutAutoName(loadout);
 }
 
+const editorDiscRows = computed(() => [
+  { target: false, label: '当前', names: selectedDiscLoadout.value?.discNames ?? [] },
+  ...(editorDiscTargetOpen.value ? [{ target: true, label: '目标', names: selectedDiscLoadout.value?.targetDiscNames ?? [] }] : []),
+]);
+function toggleEditorDiscTarget() {
+  editorDiscTargetOpen.value = !editorDiscTargetOpen.value;
+  editingDiscTarget.value = editorDiscTargetOpen.value;
+}
+function removeEditorDisc(row, index) {
+  row.names.splice(index, 1);
+  if (!row.target) syncDiscLoadoutAutoName(selectedDiscLoadout.value);
+  clearEditorDiscFullHint();
+}
+function beginEditorDiscRename() {
+  editorDiscRenaming.value = true;
+  nextTick(() => editorDiscNameInput.value?.select());
+}
+function finishEditorDiscRename(reset) {
+  if (reset) resetDiscLoadoutName(selectedDiscLoadoutIndex.value);
+  else ensureDiscLoadoutName(selectedDiscLoadoutIndex.value);
+  editorDiscRenaming.value = false;
+  nextTick(() => editorDiscRenameButton.value?.focus());
+}
+function clearEditorDiscFullHint() {
+  clearTimeout(editorDiscTimer);
+  editorDiscFullHint.value = false;
+}
+watch(editingDiscTarget, clearEditorDiscFullHint);
+
 function isDiscSelected(disc) {
   const loadout = selectedDiscLoadout.value;
   return !!loadout && selectedDiscNames.value.indexOf(discKey(disc)) !== -1;
@@ -3152,33 +2928,25 @@ function applyDiscPresetNames(names) {
   if (!loadout || savingEdit.value) return;
   loadout[editingDiscTarget.value ? 'targetDiscNames' : 'discNames'] = names.slice();
   if (!editingDiscTarget.value) syncDiscLoadoutAutoName(loadout);
-  if (editNotice.value === "每套命盘组合最多选择 3 个") {
-    editNotice.value = "";
-    editNoticeError.value = false;
-  }
+  clearEditorDiscFullHint();
 }
 
-function toggleDiscSelection(disc, event) {
-  const loadout = selectedDiscLoadout.value;
+function toggleDiscSelection(disc) {
   const key = discKey(disc);
-  if (!loadout || !key) return;
+  if (!selectedDiscLoadout.value || !key) return;
   const names = selectedDiscNames.value;
   const index = names.indexOf(key);
+  clearEditorDiscFullHint();
   if (index !== -1) {
     names.splice(index, 1);
   } else if (names.length >= 3) {
-    if (event && event.target) event.target.checked = false;
-    editNotice.value = "每套命盘组合最多选择 3 个";
-    editNoticeError.value = true;
+    editorDiscFullHint.value = true;
+    editorDiscTimer = setTimeout(clearEditorDiscFullHint, 2200);
     return;
   } else {
     names.push(key);
   }
-  if (!editingDiscTarget.value) syncDiscLoadoutAutoName(loadout);
-  if (editNotice.value === "每套命盘组合最多选择 3 个") {
-    editNotice.value = "";
-    editNoticeError.value = false;
-  }
+  if (!editingDiscTarget.value) syncDiscLoadoutAutoName(selectedDiscLoadout.value);
 }
 
 function initialDiscLoadoutState(existing) {
@@ -3298,65 +3066,17 @@ function normalizeEditGrowth() {
   }
 }
 
-function activateEditorColumn(event) {
-  if (!editorColumns.value) return;
-  const section = event.target.closest('[data-editor-section]');
-  if (section) editorSection.value = section.dataset.editorSection;
-}
-
 function selectEditorSection(section, targetSelector) {
-  editorSection.value = section;
-  if (!editorColumns.value) return;
-  nextTick(function () {
-    if (!editorColumns.value || editorSection.value !== section) return;
-    editorBodyEl.value?.querySelector('#operator-editor-' + section)
-      ?.querySelector(targetSelector)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  nextTick(() => {
+    const module = editorBodyEl.value?.querySelector('#operator-editor-' + section);
+    if (!module) return;
+    if (targetSelector) module.querySelector(targetSelector)?.focus({ preventScroll: true });
+    else module.focus({ preventScroll: true });
+    module.scrollIntoView({ block: 'start', inline: 'nearest' });
   });
 }
 
-function resetEditorScroll() {
-  if (editorLandscape.value && editorScrollEl.value) {
-    // 矮横屏先露出表单，向上滚动仍可查看页头。
-    editorScrollEl.value.scrollTop = editorScrollEl.value.querySelector(".editor-head").offsetHeight;
-  } else if (editorBodyEl.value) {
-    editorBodyEl.value.scrollTop = 0;
-  }
-}
-
-watch(editorSection, async function () {
-  if (editorColumns.value) return;
-  hideDiscTooltip();
-  await nextTick();
-  if (!editorColumns.value) resetEditorScroll();
-});
-
-watch([editorStarsEl, editorColumns, () => editingOp.value?.id], ([stars, columns], _, onCleanup) => {
-  if (!stars || !columns) return;
-  const stoneEditor = stars.querySelector('.stone-editor');
-  const controls = stoneEditor?.querySelector('.star-loadout-controls');
-  const support = controls?.querySelector('[data-star-kind="support"]');
-  if (!support) return;
-
-  function updateSupportOffset() {
-    const offset = Math.floor(support.getBoundingClientRect().top - stoneEditor.getBoundingClientRect().top);
-    stoneEditor.style.setProperty('--star-above-support-height', `${Math.max(0, offset)}px`);
-  }
-
-  const observer = new ResizeObserver(updateSupportOffset);
-  observer.observe(controls);
-  observer.observe(support);
-  updateSupportOffset();
-  onCleanup(() => {
-    observer.disconnect();
-    stoneEditor.style.removeProperty('--star-above-support-height');
-  });
-}, { flush: 'post' });
-
-watch(editorLandscape, (landscape) => {
-  if (landscape) resetEditorScroll();
-}, { flush: 'post' });
-
-watch(editing, async function (isOpen, _, onCleanup) {
+watch(editing, function (isOpen, _, onCleanup) {
   if (isOpen) {
     bodyOverflowBeforeEditor = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -3377,8 +3097,6 @@ watch(editing, async function (isOpen, _, onCleanup) {
         resume();
       });
     }
-    await nextTick();
-    editorPanelEl.value?.focus({ preventScroll: editorLandscape.value });
     return;
   }
   if (bodyLockedByEditor) {
@@ -3503,14 +3221,14 @@ function editorBreakthroughStage(form = editForm.value) {
 
 const combatStatsInput = computed(function () {
   const existing = currentEntries.value.find((entry) => entry.id === editingOp.value?.id);
-  const huaji = operatorHuajiDraft({ ...editingOp.value, ...existing, huaji: editForm.value.huaji }, editForm.value.starLevel);
+  const huaji = editorHuajiDraft({ ...editingOp.value, ...existing, huaji: editForm.value.huaji }, editForm.value.starLevel);
   return {
     operatorName: editingOp.value && editingOp.value.name,
     level: editForm.value.level,
     levelBreakthroughStage: editorBreakthroughStage(),
     elite: editForm.value.elite,
     starLevel: editForm.value.starLevel,
-    huaji: { ...huaji, awakened: huaji.owned ? editForm.value.awakened : null },
+    huaji: editForm.value.owned === false ? { owned: false, stage: 0, awakened: null } : { ...huaji, awakened: huaji.owned ? editForm.value.awakened : null },
     stones: inventoryPanelStones(editingOp.value?.id, starLoadoutDrafts.value) ?? editForm.value.stones,
     oddities: editForm.value.combatStats && editForm.value.combatStats.oddities,
   };
@@ -3627,6 +3345,12 @@ function oddityFieldName(key) {
   return (schema && schema[key] && schema[key].name) || key;
 }
 
+function editorOddityFull(key) {
+  const value = editForm.value.combatStats.oddities[key];
+  return value.max != null && value.current !== '' && value.current != null && Number(value.current) === Number(value.max);
+}
+const editorOdditiesFull = computed(() => ODDITY_KEYS.every(editorOddityFull));
+
 function oddityLimitLabel(key) {
   const oddity =
     editForm.value.combatStats && editForm.value.combatStats.oddities[key];
@@ -3701,18 +3425,15 @@ function boundedOddityValue(rawValue, maxValue) {
 
 function showEditOddityError(key, message) {
   const field = '[data-oddity-key="' + key + '"]';
-  selectEditorSection('growth', field);
   editOddityErrorKey.value = key;
   editNotice.value = oddityFieldName(key) + message;
   editNoticeError.value = true;
-  nextTick(function () {
-    editorPanelEl.value?.querySelector(field)?.focus();
-  });
+  selectEditorSection('odd', field);
 }
 
-function showEditGrowthError(message, targetSelector = '.editor-level-block') {
+function showEditGrowthError(message, section = 'level') {
   editNotice.value = message;
-  selectEditorSection('growth', targetSelector);
+  selectEditorSection(section);
   editNoticeError.value = true;
 }
 
@@ -3737,8 +3458,10 @@ function starLabel(v, spOf) {
 
 // 星级分段胶囊 + 节点胶囊：把一维 starLevel 拆成「星级分组 + 节点」二维状态
 const starGroupName = computed(function () {
-  const v = Number(editForm.value.starLevel) || 0;
-  if (v === 0) return editForm.value.owned ? "unknown" : "none";
+  const form = editForm.value;
+  const v = Number(form.starLevel) || 0;
+  if (form.owned && form.huaji?.stage == null && !editorHuajiPicked.value) return "unknown";
+  if (v === 0) return "none";
   if (editForm.value.owned && editForm.value.awakened === true && editorCanConfirmAwakening.value) return "awaken";
   if (editingOp.value && editingOp.value.spOf) return v;
   if (v === STAR_LEVEL_AWAKEN) return "unknown";
@@ -3752,7 +3475,34 @@ const starNode = computed(function () {
   return 0;
 });
 
+function editorHuajiDraft(entry, starLevel) {
+  if (editorHuajiPicked.value && operatorHuaji(entry).stage == null)
+    return operatorHuaji({ ...entry, huaji: null, starLevel });
+  return operatorHuajiDraft(entry, starLevel);
+}
+const editorShowsStarNodes = computed(() => typeof starGroupName.value === "number" && !editingOp.value?.spOf &&
+  starGroupName.value <= 4 && 6 * (starGroupName.value - 1) + 1 < operatorHuajiMax(editingOp.value));
+const editorHuajiLabel = computed(() => {
+  const group = starGroupName.value;
+  if (group === "awaken") return "已觉醒";
+  if (typeof group !== "number") return "";
+  return group + "星" + (editorShowsStarNodes.value ? ` · ${group}-${starNode.value}` : "");
+});
+function setEditorOwned(owned) {
+  const form = editForm.value;
+  form.owned = owned;
+  if (owned && !form.huaji.owned && !editorHuajiPicked.value) {
+    form.level = Math.max(1, Number(form.level));
+    form.elite = Math.max(1, Number(form.elite));
+    pickStarGroup(1);
+  }
+}
+function focusEditorOwnership() {
+  nextTick(() => editorPanelEl.value?.querySelector('.own-switch input')?.focus());
+}
+
 function pickStarGroup(g) {
+  editorHuajiPicked.value = true;
   if (g === "awaken") {
     if (!(Number(editForm.value.starLevel) > 0)) {
       if (editForm.value.level === 0) editForm.value.level = 1;
@@ -3765,11 +3515,6 @@ function pickStarGroup(g) {
   }
   if (editForm.value.awakened === true) {
     editForm.value.awakened = false;
-  }
-  editForm.value.owned = g !== "none";
-  if (g === "none") {
-    editForm.value.starLevel = 0;
-    return;
   }
   const s = Number(g);
   if (!(s >= 1 && s <= 5)) return;
@@ -3786,7 +3531,7 @@ function pickStarGroup(g) {
 
 function pickStarNode(n) {
   const s = starGroupName.value;
-  if (typeof s !== "number" || s >= 5) return;
+  if (!editorShowsStarNodes.value) return;
   editForm.value.starLevel = 6 * (s - 1) + Number(n) + 1;
 }
 
@@ -3830,7 +3575,7 @@ const {
   recordGame: () => currentAccount.value?.game || gameFilter.value,
 });
 const contributionDetail = computed(() => contributionWindow.value.phase === 'open' && !contributionError.value
-  ? contributionOperators.value.find(op => op.id === editingId.value && op.game === editGame.value)
+  ? contributionOperators.value.find(op => op.id === editingId.value && op.game === saveGame.value)
   : null);
 let contributionReturnScroll = 0;
 watch(showContribution, async open => {
@@ -6190,6 +5935,13 @@ function starSnapshotEntries(snapshot) {
   });
 }
 
+function setStarBreakthroughDraft(instanceId, stage) {
+  const star = starInventoryById.value.get(instanceId);
+  if (!star) return;
+  if ((star.breakthrough_stage ?? star.breakthroughStage) === stage) delete starBreakthroughDraft.value[instanceId];
+  else starBreakthroughDraft.value[instanceId] = stage;
+}
+
 function acceptStarBreakthroughState(state) {
   if (state.account_id !== accountId.value) return;
   starStateSnapshot.value = state;
@@ -6327,7 +6079,6 @@ async function prepareStarLoadout(operator, slot) {
     starLoadoutRevision.value = Number((Array.isArray(loadout) ? loadout[0] : loadout)?.revision || 0);
     starLoadoutTarget.value = operator;
     starLoadoutActiveSlot.value = slot;
-    starLoadoutInlineSlot.value = slot;
     starLoadoutAccountId.value = targetAccount;
     return true;
   } catch (err) {
@@ -6998,7 +6749,7 @@ async function refreshAfterReset() {
   await Promise.all([reloadCurrent(true), loadCardMaterialStock()]);
   if (operatorPageDisposed || seq !== currentContextSeq || !editing.value || editingId.value !== id || editorDirty.value || error.value) return;
   applyEditorEntry(currentMap.value[id], editingOp.value, id, false);
-  editBaseline.value = JSON.stringify([editForm.value, combatDisplayMode.value]);
+  editBaseline.value = editorDraftSignature();
 }
 
 async function openEdit(id, { floatingLoading = false } = {}) {
@@ -7029,14 +6780,20 @@ async function openEdit(id, { floatingLoading = false } = {}) {
   const existing = currentMap.value[id] || {};
   editingId.value = id;
   editingOp.value = op;
-  editorSection.value = 'growth';
+  editorHuajiPicked.value = false;
+  editorDiscTargetOpen.value = false;
   editingDiscTarget.value = false;
+  editorDiscRenaming.value = false;
+  editorDiscDescriptions.value = false;
+  clearEditorDiscFullHint();
+  starBreakthroughDraft.value = {};
   applyEditorEntry(existing, op, id, Object.keys(existing).length > 0);
   editConflictDraft.value = null;
   editNotice.value = "";
   editNoticeError.value = false;
   editOddityErrorKey.value = "";
-  editBaseline.value = JSON.stringify([editForm.value, combatDisplayMode.value]);
+  editBaseline.value = editorDraftSignature();
+  editorHistoryPosition = router.options.history.state.position;
   editing.value = true;
 }
 
@@ -7064,10 +6821,11 @@ function applyEditorEntry(existing, op, id, allowCache) {
       : normalizeOperatorCombatStats({}, op.odditySchema);
   ensureOperatorOddities(combatStats, op);
   const huaji = operatorHuaji({ ...op, ...existing });
+  editorHuajiPicked.value = false;
   editForm.value = {
-    owned: operatorHuaji({ ...op, ...existing }).owned,
-    awakened: operatorHuaji({ ...op, ...existing }).awakened,
-    huaji: operatorHuaji({ ...op, ...existing }),
+    owned: huaji.owned,
+    awakened: huaji.awakened,
+    huaji,
     elite: existing.elite != null ? existing.elite : 1,
     starLevel: huaji.stage == null ? Number(existing.starLevel) || 0 : op.spOf && huaji.stage > 0 ? (huaji.stage - 1) / 6 + 1 : huaji.stage,
     level: existing.level != null ? existing.level : 1,
@@ -7105,6 +6863,7 @@ function applyEditorEntry(existing, op, id, allowCache) {
 function restoreConflictDraft() {
   if (!editConflictDraft.value) return;
   editForm.value = JSON.parse(JSON.stringify(editConflictDraft.value.form));
+  editorHuajiPicked.value = editConflictDraft.value.huajiPicked;
   combatDisplayMode.value = editConflictDraft.value.displayMode || {
     attack: null,
     hp: null,
@@ -7120,6 +6879,9 @@ function restoreConflictDraft() {
 
 function discardConflictDraft() {
   editConflictDraft.value = null;
+  starBreakthroughDraft.value = {};
+  starLoadoutDrafts.value = validStarLoadoutDrafts(starLoadoutCurrent.value, starInventoryEntries.value);
+  editBaseline.value = editorDraftSignature();
   editNotice.value = "已采用服务器最新数据";
   editNoticeError.value = false;
 }
@@ -7131,10 +6893,12 @@ async function closeEditor() {
   editing.value = false;
   editingId.value = "";
   editingOp.value = null;
-  editGame.value = "";
   editNotice.value = "";
   editNoticeError.value = false;
   editConflictDraft.value = null;
+  clearEditorDiscFullHint();
+  starBreakthroughDraft.value = {};
+  starLoadoutDrafts.value = validStarLoadoutDrafts(starLoadoutCurrent.value, starInventoryEntries.value);
   nextTick(function () {
     if (trigger && document.contains(trigger))
       trigger.focus({ preventScroll: true });
@@ -7143,7 +6907,7 @@ async function closeEditor() {
 }
 
 async function saveEdit() {
-  if (!editingOp.value || !accountId.value) return;
+  if (savingEdit.value || editConflictDraft.value || !editingOp.value || !accountId.value) return;
   editOddityErrorKey.value = "";
   const targetAccount = accountId.value;
   const targetGame = saveGame.value;
@@ -7167,7 +6931,7 @@ async function saveEdit() {
   };
   const invalidLevelOrElite = !validInteger(rawLevel, level) || !validInteger(rawElite, elite);
   if (invalidLevelOrElite || !validInteger(rawStarLevel, starLevel)) {
-    showEditGrowthError("等级、修为和星级必须填写整数", invalidLevelOrElite ? '.editor-level-block' : '.star-row');
+    showEditGrowthError("等级、修为和星级必须填写整数", invalidLevelOrElite ? 'level' : 'huaji');
     return;
   }
   if (level < 0 || level > OPERATOR_LEVEL_MAX) {
@@ -7180,18 +6944,18 @@ async function saveEdit() {
   }
   const oldGrowth = currentMap.value[editingOp.value.id] || {};
   const oldHuaji = operatorHuaji({ ...editingOp.value, ...oldGrowth });
-  const stageHuaji = operatorHuajiDraft({ ...editingOp.value, ...oldGrowth }, starLevel);
+  const stageHuaji = editorHuajiDraft({ ...editingOp.value, ...oldGrowth }, starLevel);
   const starChanged = stageHuaji.stage !== oldHuaji.stage || stageHuaji.owned !== oldHuaji.owned;
-  if (editForm.value.awakened === true && oldHuaji.awakened !== true &&
+  if (editForm.value.owned && editForm.value.awakened === true && oldHuaji.awakened !== true &&
       (!operatorAwakeningSupported(editingOp.value) || !editorCanConfirmAwakening.value)) {
-    showEditGrowthError('请先核实五星化极，再确认游戏中已完成觉醒', '.star-row');
+    showEditGrowthError('请先核实五星化极，再确认游戏中已完成觉醒', 'huaji');
     return;
   }
   const starMax = editingOp.value.spOf ? 5 : operatorHuajiMax(editingOp.value);
   if (starChanged && (starLevel < 0 || starLevel > starMax)) {
     showEditGrowthError(editingOp.value.spOf
       ? "SP 密探星级需在 0..5 之间"
-      : "星级需在 0.." + starMax + " 之间（0=未拥有）", '.star-row');
+      : "星级需在 0.." + starMax + " 之间（0=未拥有）", 'huaji');
     return;
   }
   const maxElite = getMaxEliteForLevel(level);
@@ -7242,7 +7006,7 @@ async function saveEdit() {
     level_breakthrough_stage: editorBreakthroughStage(),
     elite: elite,
     star_level: starLevel,
-    disc_loadouts: discLoadouts,
+    ...(editForm.value.owned ? { disc_loadouts: discLoadouts } : {}),
     combat_stats: {
       manual_attack: normalizedManual(combatStats.manualAttack),
       manual_hp: normalizedManual(combatStats.manualHp),
@@ -7283,57 +7047,78 @@ async function saveEdit() {
     patch.huaji = editedHuaji;
     if (!operatorAwakeningSupported(op) && priorHuaji.awakened === true && editedHuaji.awakened === true) delete patch.huaji.awakened;
   }
-  const submittedSignature = JSON.stringify([editForm.value, combatDisplayMode.value]);
+  const submittedSignature = editorDraftSignature();
+  const breakthroughState = starStateSnapshot.value;
   savingEdit.value = true;
   editNotice.value = "";
   editNoticeError.value = false;
   try {
-    let response;
-    try {
-      response = await patchOperatorCurrent({
-        accountId: targetAccount,
-        operatorId: op.id,
-        game: targetGame,
-        patch: patch,
-      });
-    } catch (firstErr) {
-      // 旧后端不认识 display_mode 时，重试不带该可选字段；其余错误（尤其 409）继续原样处理。
-      const unsupportedDisplayMode =
-        firstErr &&
-        (firstErr.code === "unsupported_field" ||
-          /unsupported field.*display[_ ]?mode/i.test(firstErr.message || ""));
+    if (submittedSignature !== editBaseline.value) {
+      let response;
+      try {
+        response = await patchOperatorCurrent({
+          accountId: targetAccount,
+          operatorId: op.id,
+          game: targetGame,
+          patch: patch,
+        });
+      } catch (firstErr) {
+        // 旧后端不认识 display_mode 时，重试不带该可选字段；其余错误（尤其 409）继续原样处理。
+        const unsupportedDisplayMode =
+          firstErr &&
+          (firstErr.code === "unsupported_field" ||
+            /unsupported field.*display[_ ]?mode/i.test(firstErr.message || ""));
+        if (contextSeq !== currentContextSeq) return;
+        if (!unsupportedDisplayMode) throw firstErr;
+        const legacyPatch = JSON.parse(JSON.stringify(patch));
+        if (legacyPatch.combat_stats)
+          delete legacyPatch.combat_stats.display_mode;
+        response = await patchOperatorCurrent({
+          accountId: targetAccount,
+          operatorId: op.id,
+          game: targetGame,
+          patch: legacyPatch,
+        });
+        editNotice.value = "已保存；当前后端暂不支持跨设备记忆显示偏好";
+      }
       if (contextSeq !== currentContextSeq) return;
-      if (!unsupportedDisplayMode) throw firstErr;
-      const legacyPatch = JSON.parse(JSON.stringify(patch));
-      if (legacyPatch.combat_stats)
-        delete legacyPatch.combat_stats.display_mode;
-      response = await patchOperatorCurrent({
-        accountId: targetAccount,
-        operatorId: op.id,
-        game: targetGame,
-        patch: legacyPatch,
-      });
-      editNotice.value = "已保存；当前后端暂不支持跨设备记忆显示偏好";
+      persistCombatDisplayMode(op.id);
+      if (!applyPatchedCurrentEntry(op.id, response)) {
+        // 完整编辑从当前卡片打开；只有卡片在保存期间被外部刷新移除时，
+        // 才需要重新拉取整张台账。
+        resetCardDraftState(op.id);
+        await reloadCurrent(true);
+      }
+      if (contextSeq !== currentContextSeq) return;
+      editBaseline.value = submittedSignature;
     }
-    if (contextSeq !== currentContextSeq) return;
-    persistCombatDisplayMode(op.id);
-    if (!applyPatchedCurrentEntry(op.id, response)) {
-      // 完整编辑从当前卡片打开；只有卡片在保存期间被外部刷新移除时，
-      // 才需要重新拉取整张台账。
-      resetCardDraftState(op.id);
-      await reloadCurrent(true);
+    if (!editForm.value.owned) {
+      starBreakthroughDraft.value = {};
+      starLoadoutDrafts.value = validStarLoadoutDrafts(starLoadoutCurrent.value, starInventoryEntries.value);
     }
-    if (contextSeq !== currentContextSeq) return;
-    const starLoadoutSaved = await persistStarLoadout();
-    if (contextSeq !== currentContextSeq) return;
-    if (!starLoadoutSaved) {
+    if (breakthroughPending.value) {
+      try {
+        const { state: saved } = await patchCurrentStarState(targetAccount, starBreakthroughPatch(breakthroughState, starBreakthroughDraft.value));
+        if (contextSeq !== currentContextSeq) return;
+        acceptStarBreakthroughState(saved);
+        starBreakthroughDraft.value = {};
+      } catch (error) {
+        if (contextSeq !== currentContextSeq) return;
+        editNotice.value = error.status === 409
+          ? "养成已保存；星石档案已变化，请重新打开编辑器后核对突破。"
+          : "养成已保存；星石突破保存失败，可再次保存重试。";
+        editNoticeError.value = true;
+        return;
+      }
+    }
+    if (editForm.value.owned && !await persistStarLoadout()) {
+      if (contextSeq !== currentContextSeq) return;
       editNotice.value = starLoadoutError.value || "星石装配保存失败，已保留本次修改";
       editNoticeError.value = true;
       return;
     }
     await nextTick();
     if (contextSeq !== currentContextSeq) return;
-    editBaseline.value = submittedSignature;
     editNotice.value = "养成资料已保存";
     setTimeout(async function () {
       if (contextSeq === currentContextSeq && await closeEditor()) restoreCurrentLedgerCardPosition(op.id);
@@ -7346,6 +7131,7 @@ async function saveEdit() {
     ) {
       const localDraft = {
         form: JSON.parse(JSON.stringify(editForm.value)),
+        huajiPicked: editorHuajiPicked.value,
         selectedDiscLoadoutIndex: selectedDiscLoadoutIndex.value,
         originalStoneSignature: editOriginalStoneSignature.value,
         displayMode: JSON.parse(JSON.stringify(combatDisplayMode.value)),
@@ -7353,6 +7139,7 @@ async function saveEdit() {
       await reloadCurrent(true);
       if (contextSeq !== currentContextSeq) return;
       applyEditorEntry(currentMap.value[op.id] || {}, op, op.id, false);
+      editBaseline.value = editorDraftSignature();
       editConflictDraft.value = localDraft;
       editNotice.value = "";
     } else {
@@ -7572,7 +7359,7 @@ async function reloadCurrent(quiet) {
     });
     currentLoadedKey.value = targetKey;
     publishOperatorCurrentRead({ ownerId, accountId: targetAccount, game: targetGame, data });
-    void loadStarLoadoutSnapshot(targetAccount);
+    if (!editing.value) void loadStarLoadoutSnapshot(targetAccount);
   } catch (err) {
     if (!isCurrent()) return;
     currentLoadedKey.value = "";
@@ -8631,6 +8418,7 @@ onBeforeUnmount(function () {
   annotationScopeSeq += 1;
   annotationLoadSeq += 1;
   operatorPageDisposed = true;
+  clearEditorDiscFullHint();
   clearGrowthTargetEdit();
   currentContextSeq += 1;
   catalogLoadSeq += 1;
@@ -8649,11 +8437,10 @@ onBeforeUnmount(function () {
   if (bodyLockedByEditor)
     document.body.style.overflow = bodyOverflowBeforeEditor;
 });
-const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 
 const editorContext = {
-  currentAccountName, editingId, editingOp, isPhone, favoriteAgentIds, favoriteBusyIds, favoriteLoading,
-  profIcon, firstSubProf, contributionDetail, contributionReceipts,
+  currentAccountName, editingId, editingOp, favoriteAgentIds, favoriteBusyIds, favoriteLoading,
+  profIcon, firstSubProf, savingEdit, breakthroughPending,
   editForm, combatDisplayMode, calculatedCombatStats, combatAttackAutoVisible, combatHpAutoVisible,
   canUseAutomaticPanel, panelAutoFillEnabled, editorPanelResult, panelPreviewState, editingObservedStatus,
 };
@@ -10258,560 +10045,8 @@ p.editor-open-toast {
   outline-offset: 1px;
 }
 
-/* ---- 单个密探编辑弹窗 ---- */
-.editor-mask {
-  background: var(--theme-overlay, rgba(73, 59, 44, 0.42));
-  pointer-events: auto;
-}
-.editor-panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  box-shadow: 0 40px 100px -30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.5);
-  pointer-events: auto;
-}
-.editor-row {
-  border-bottom: 1px solid var(--line);
-}
-.editor-row:last-child {
-  border-bottom: 0;
-}
-.editor-label {
-  color: var(--theme-strong-text, var(--tea));
-}
-.game-pill {
-  cursor: pointer;
-  color: var(--ink-60);
-  background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 999px;
-  transition: all 0.25s;
-}
-.game-pill:has(input:checked) {
-  background: var(--yellow);
-  border-color: var(--yellow-deep);
-  color: var(--ink);
-}
-.editor-game .hint {
-  color: var(--ink-35);
-}
-.num-fields .level-row > label {
-  color: var(--ink-60);
-  background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-}
-.num-fields .level-row > label input {
-  border: none;
-  background: transparent;
-  color: var(--ink);
-  outline: none;
-  -moz-appearance: textfield;
-}
-.num-fields .level-row > label input::-webkit-outer-spin-button,
-.num-fields .level-row > label input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-}
-.num-fields .star-card {
-  background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-}
-.star-caption {
-  color: var(--ink);
-}
-@media (min-width: 768px), (hover: hover) {
-  .star-pill:hover,
-  .node-chip:hover {
-    border-color: var(--accent);
-    color: var(--theme-accent-text, var(--accent-strong));
-  }
-}
-.star-pill {
-  border: 1.5px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-60);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all 0.25s;
-}
-.star-pill.on {
-  background: var(--yellow);
-  border-color: var(--yellow-deep);
-  color: var(--ink);
-}
-.node-chip {
-  border: 1.5px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-60);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.25s;
-}
-.node-chip.on {
-  background: var(--yellow);
-  border-color: var(--yellow-deep);
-  color: var(--ink);
-}
-.num-fields .elite-hint {
-  color: var(--ink-35);
-}
-.oddity-editor {
-  border-top: 1px dashed var(--line);
-}
-.oddity-hint {
-  color: var(--ink-60);
-}
-.oddity-error {
-  color: var(--theme-danger-text, var(--rouge));
-}
-.oddity-control input[aria-invalid="true"] {
-  border-color: var(--rouge);
-}
-.oddity-caption {
-  color: var(--ink-60);
-}
-.oddity-caption small {
-  color: var(--theme-danger-text, var(--rouge));
-}
-.oddity-field {
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--cream);
-}
-.oddity-name {
-  color: var(--ink);
-}
-.oddity-control input {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  outline: none;
-  background: var(--surface);
-  color: var(--ink);
-  -moz-appearance: textfield;
-}
-.oddity-control input::-webkit-outer-spin-button,
-.oddity-control input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-}
-.oddity-control input:focus {
-  border-color: var(--theme-focus, var(--accent));
-}
-.oddity-control input:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-}
-.oddity-limit {
-  color: var(--ink-35);
-}
-.oddity-fill-one {
-  min-height: 0;
-  padding: 3px 8px;
-  font-size: 12px;
-}
-.disc-loadout-tabs {
-  border-radius: 8px;
-  background: var(--theme-wash, rgba(73, 59, 44, 0.07));
-}
-.disc-loadout-tabs button {
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--ink-60);
-  cursor: pointer;
-}
-.disc-loadout-tabs button > span {
-  color: var(--ink-35);
-}
-.disc-loadout-tabs button > strong {
-  color: inherit;
-}
-.disc-loadout-tabs button > small {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.disc-loadout-tabs button:hover {
-  color: var(--ink);
-}
-.disc-loadout-tabs button.on {
-  border-color: var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 2px 8px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.08);
-}
-.disc-loadout-tabs button:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 1px;
-}
-.disc-loadout-panel {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--cream);
-}
-.disc-loadout-toolbar {
-  border-bottom: 1px dashed var(--line);
-}
-.disc-loadout-name {
-  color: var(--ink-60);
-}
-.disc-loadout-name input {
-  border: 1.5px solid var(--line);
-  border-radius: 7px;
-  outline: none;
-  background: var(--surface);
-  color: var(--ink);
-}
-.disc-loadout-name input:focus {
-  border-color: var(--theme-focus, var(--accent));
-}
-.disc-auto-name {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink-60);
-}
-.disc-auto-name {
-  cursor: pointer;
-}
-.disc-auto-name:hover {
-  border-color: var(--accent);
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.disc-auto-name:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-}
-.disc-auto-status {
-  border-radius: 999px;
-  background: var(--theme-wash, rgba(215, 137, 53, 0.12));
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.disc-options-head {
-  color: var(--ink-60);
-}
-.disc-options-head strong {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.disc-options .hint {
-  color: var(--ink-35);
-}
-.disc-storage-note {
-  color: var(--ink-35);
-}
-.disc-option {
-  color: var(--ink-60);
-  background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all 0.25s;
-  user-select: none;
-}
-.disc-option:has(input:focus-visible) {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-}
-.disc-option.on {
-  background: var(--yellow);
-  border-color: var(--yellow-deep);
-  color: var(--ink);
-}
-.editor-workspace .disc-option {
-  position: relative;
-  transition: color .2s, background-color .2s, border-color .2s;
-}
-.editor-workspace .disc-options .disc-option { padding-inline-start: 30px; }
-.disc-selected-check {
-  position: absolute;
-  left: 8px;
-  color: inherit;
-  pointer-events: none;
-}
-.editor-workspace .disc-option .disc-name {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-/* 命盘品级色：金 / 紫 / 蓝（未选中=淡色底，选中=实色） */
-.disc-option.c-gold {
-  background: var(--theme-wash, rgba(215, 137, 53, 0.14));
-  border-color: var(--theme-line, rgba(215, 137, 53, 0.55));
-  color: var(--theme-accent-text, #8a5a1f);
-}
-.disc-option.c-gold.on {
-  background: var(--accent);
-  border-color: var(--theme-line, #b06f24);
-  color: var(--on-strong);
-}
-.disc-option.c-purple {
-  background: var(--theme-purple-wash, rgba(151, 130, 199, 0.16));
-  border-color: var(--theme-purple-line, rgba(151, 130, 199, 0.62));
-  color: var(--theme-purple-text, #6d56a0);
-}
-.disc-option.c-purple.on {
-  background: var(--theme-purple-bg, #8a72bd);
-  border-color: var(--theme-purple-line, #7a62ab);
-  color: var(--on-strong);
-}
-.disc-option.c-blue {
-  background: var(--theme-info-wash, rgba(110, 135, 184, 0.16));
-  border-color: var(--theme-info-line, rgba(110, 135, 184, 0.6));
-  color: var(--theme-info-text, #4f6387);
-}
-.disc-option.c-blue.on {
-  background: var(--theme-info-bg, #6e87b8);
-  border-color: var(--theme-info-line, #5f76a4);
-  color: var(--on-strong);
-}
-.stone-presets {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--cream);
-}
-.stone-preset-heading strong {
-  color: var(--ink);
-}
-.stone-preset-heading span {
-  color: var(--ink-35);
-}
-.stone-preset-item label {
-  color: var(--ink-60);
-}
-.stone-preset-item select {
-  border: 1.5px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink);
-  outline: none;
-}
-.stone-preset-item select:focus {
-  border-color: var(--theme-focus, var(--accent));
-}
-.stone-preset-item select:disabled {
-  color: var(--ink-35);
-  cursor: not-allowed;
-  opacity: 0.8;
-}
-.stone-preset-load {
-  border: 1px solid var(--tea);
-  border-radius: 7px;
-  background: var(--tea);
-  color: var(--on-strong);
-  cursor: pointer;
-}
-.stone-preset-load:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.stone-preset-load:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.stone-item {
-  background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-}
-.stone-name {
-  color: var(--ink);
-}
-.stone-current {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.stone-remove {
-  border: 1px solid var(--theme-danger-line, rgba(166, 81, 74, 0.35));
-  border-radius: 7px;
-  background: transparent;
-  color: var(--theme-danger-text, var(--rouge));
-  cursor: pointer;
-}
-.stone-remove:hover {
-  background: var(--theme-danger-wash, rgba(166, 81, 74, 0.12));
-}
-.stone-remove:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 1px;
-}
-.stone-select {
-  border: 1.5px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  background: var(--surface);
-  outline: none;
-  cursor: pointer;
-}
-.stone-select:focus {
-  border-color: var(--theme-focus, var(--accent));
-}
-.stone-level-field {
-  color: var(--ink-60);
-}
-.stone-item input {
-  border: 1.5px solid var(--line);
-  border-radius: 7px;
-  color: var(--ink);
-  background: var(--surface);
-  outline: none;
-  -moz-appearance: textfield;
-}
-.stone-item input:focus {
-  border-color: var(--theme-focus, var(--accent));
-}
-.stone-quick {
-  border-radius: 8px;
-  background: var(--theme-wash, rgba(73, 59, 44, 0.06));
-}
-.stone-quick > span {
-  color: var(--ink-35);
-}
-.stone-lv-chip {
-  border: 0;
-  background: transparent;
-  color: var(--ink-60);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.25s;
-}
-.stone-lv-chip:hover {
-  background: var(--surface);
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.stone-lv-chip.on {
-  background: var(--yellow);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--yellow-deep);
-}
-.editor-workspace .editor-stars-section {
-  container: operator-stars / inline-size;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  min-width: 0;
-}
-.editor-workspace.is-stars-editor :is(.editor-body, .editor-stars-section) {
-  flex: 1 1 0px;
-  min-height: 0;
-}
-.editor-workspace.is-stars-editor .editor-body { padding-block-end: 4px; }
-.stone-editor {
-  --operator-star-grid-columns: 2;
-  --operator-star-grid-gap: 6px;
-}
-.editor-stars-section .stone-editor {
-  display: grid;
-  flex: 0 1 auto;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr);
-  /* Reserve space for the controls and breakthrough before sizing the list. */
-  grid-template-rows: max-content minmax(64px, 1fr) max-content;
-  gap: 0;
-}
-.editor-stars-section .stone-editor:not(:has(.star-candidate-grid)) {
-  grid-template-rows: repeat(3, max-content);
-}
-.stone-editor > :deep(.star-loadout-editor) {
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  min-height: 0;
-}
-.is-stars-editor .stone-editor:has(.star-breakthrough) {
-  /* Let a long candidate list use any spare space above the breakthrough. */
-  --star-candidate-max-height: none;
-}
-.editor-stars-section :deep(.star-candidate-scroll) {
-  box-sizing: border-box;
-  min-height: 0;
-  max-height: var(--star-candidate-max-height, 300px);
-  overflow-y: auto;
-}
-.editor-stars-section :deep(.star-candidate-scroll:focus-visible) {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: -2px;
-}
-:is(.is-short-viewport, .is-landscape-editor) .editor-workspace.is-stars-editor .editor-stars-section {
-  flex: none;
-}
-:is(.is-short-viewport, .is-landscape-editor) .editor-stars-section :deep(.star-candidate-scroll:has(.star-candidate-grid)) {
-  max-height: 128px;
-}
-/* Shared columns leave room for an inline breakthrough label and control. */
-@container operator-stars (min-width: 342px) {
-  .stone-editor { --operator-star-grid-columns: 3; }
-}
-@container operator-stars (min-width: 458px) {
-  .stone-editor { --operator-star-grid-columns: 4; }
-}
-@container operator-stars (min-width: 574px) {
-  .stone-editor { --operator-star-grid-columns: 5; }
-}
-@container operator-stars (min-width: 690px) {
-  .stone-editor { --operator-star-grid-columns: 6; }
-}
-.stone-editor .hint {
-  color: var(--ink-35);
-}
-.editor-actions {
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: 0 -8px 18px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.06);
-}
-.editor-conflict {
-  border: 1px solid var(--theme-danger-line, rgba(166, 81, 74, 0.36));
-  border-radius: 9px;
-  background: var(--theme-danger-wash, rgba(166, 81, 74, 0.09));
-  color: var(--theme-danger-text, var(--rouge));
-}
-.editor-conflict-btn {
-  border: 1px solid var(--theme-danger-line, rgba(166, 81, 74, 0.35));
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--theme-danger-text, var(--rouge));
-  cursor: pointer;
-}
-.editor-conflict-btn.primary {
-  background: var(--rouge);
-  color: var(--on-strong);
-}
-.editor-conflict-btn:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 1px;
-}
-.editor-action-status {
-  border-radius: 9px;
-  background: var(--yellow);
-  color: var(--ink);
-}
-.editor-action-status.err {
-  background: var(--theme-danger-wash, rgba(166, 81, 74, 0.14));
-  color: var(--theme-danger-text, var(--rouge));
-}
-.editor-action-status.is-idle {
-  background: transparent;
-  color: var(--ink-60);
-  font-weight: 500;
-}
 </style>
-<style scoped src="../../components/operator/operatorEditorHeadBase.css"></style>
 <style scoped>
-.editor-cancel {
-  border: 0;
-  background: transparent;
-  color: var(--ink-60);
-}
-.editor-cancel:hover:not(:disabled) {
-  background: var(--paper);
-  color: var(--ink);
-}
-.editor-save {
-  border-radius: 10px;
-}
-.editor-save:disabled {
-  border-color: var(--line);
-  background: var(--line);
-  color: var(--ink-60);
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
 .edit-btn {
   border: 1.5px solid var(--line);
   background: var(--paper);
@@ -10870,22 +10105,6 @@ p.editor-open-toast {
   .current-ledger {
     border-radius: 16px;
   }
-  .editor-panel {
-    border: 0;
-    border-radius: 0;
-  }
-  .disc-auto-name {
-    border-width: 0 0 0 1px;
-    border-radius: 0 7px 7px 0;
-    background: transparent;
-  }
-  .stone-quick {
-    background: transparent;
-  }
-  .stone-lv-chip {
-    border: 1px solid var(--line);
-    background: var(--cream);
-  }
   .import-box {
     border-radius: 14px;
   }
@@ -10894,13 +10113,6 @@ p.editor-open-toast {
   }
 }
 
-/* 手机端养成卡片与编辑器的最后一层收口：窄屏不挤压文字，也不让弹层溢出视口。 */
-
-@media (max-width: 420px) {
-  .stone-quick {
-    background: transparent;
-  }
-}
 @media (max-width: 1199px) {
   .page-operator :deep(.workspace-summary) { background: var(--cream); }
   .page-operator :deep(.workspace-toggle) { background: var(--surface); border: 1px solid var(--line); border-radius: 11px; color: var(--theme-strong-text, var(--tea)); }
@@ -10912,47 +10124,9 @@ p.editor-open-toast {
 @media (min-width: 1200px) {
   .operator-tabs .workspace-tabs-toggle:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 }
-.editor-workspace .disc-editor-row { font-family: var(--font-b); }
-.editor-workspace .disc-loadout-toolbar { border: 0; }
-.disc-auto-toggle { display: inline-flex; position: relative; align-items: center; gap: 8px; color: var(--theme-strong-text, var(--tea)); font-size: 13px; cursor: pointer; white-space: nowrap; }
-.disc-auto-toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.disc-toggle-track { width: 34px; height: 20px; padding: 3px; box-sizing: border-box; border-radius: 12px; background: var(--ink-60); }
-.disc-toggle-track::after { content: ''; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); }
-.disc-auto-toggle input:checked + .disc-toggle-track { background: var(--accent-strong); }
-.disc-auto-toggle input:checked + .disc-toggle-track::after { transform: translateX(14px); }
-.disc-auto-toggle input:focus-visible + .disc-toggle-track { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
-.disc-status-field, .disc-status-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.disc-status-field { color: var(--ink); font-size: 13px; font-weight: 600; }
-.disc-status-controls button, .disc-edit-action { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--theme-strong-text, var(--tea)); font: 600 12px var(--font-b); cursor: pointer; }
-.disc-status-controls button.on, .disc-edit-action[aria-pressed="true"] { border-color: var(--accent); background: var(--cream); color: var(--theme-accent-text, var(--accent-strong)); }
-.disc-status-controls button:focus-visible, .disc-edit-action:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.disc-editor-comparison :deep(.disc-comparison-arrow) { display: none; }
-.disc-editor-comparison :deep(.disc-comparison-side:has([aria-pressed="true"])) { border-color: var(--accent); background: var(--cream); }
-.disc-editor-comparison :deep(.disc-comparison-term) { border-radius: 7px; }
-.disc-editing-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 14px; }
-.editor-workspace .disc-editing-workspace .disc-options, .disc-editing-workspace :deep(.disc-presets) { display: block; margin: 0; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box; }
-.editor-workspace .disc-options-head { gap: 8px; flex-wrap: wrap; color: var(--ink); }
-.disc-options-head h5 { margin: 0; font: inherit; }
-.disc-options-help { margin: 6px 0 12px; font-size: 12px; color: var(--ink-60); line-height: 1.5; }
-.disc-options-grid > .hint { grid-column: 1 / -1; }
-.disc-options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; }
-.disc-description-detail { display: none; }
-@media (hover: none), (pointer: coarse) {
-  .editor-workspace .disc-options-grid .disc-option-item .disc-option { grid-column: 1; min-width: 0; min-height: var(--control-h); }
-  .disc-description-detail { display: block; grid-column: 1 / -1; margin: 4px 0 0; color: var(--ink-60); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-  .disc-options-grid:has(.disc-description-detail) + .disc-option-detail { display: none; }
-}
 @media (max-width: 640px) {
   .page-operator { --operator-compact-stats: 1; }
 }
-.editor-workspace .disc-options-grid .disc-option { min-height: 40px; padding: 8px 10px 8px 30px; border-radius: 8px; }
-.editor-workspace .disc-options-grid .disc-option.on { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
-.editor-workspace .disc-options-grid .disc-option.c-gold.on { color: var(--theme-accent-text, #8a5a1f); background: var(--cream); }
-.editor-workspace .disc-options-grid .disc-option.c-purple.on { color: var(--theme-purple-text, #6d56a0); background: var(--theme-purple-wash, rgba(151, 130, 199, .16)); }
-.editor-workspace .disc-options-grid .disc-option.c-blue.on { color: var(--theme-info-text, #4f6387); background: var(--theme-info-wash, rgba(110, 135, 184, .16)); }
-.disc-editing-workspace :deep(.disc-preset-action) { padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px; }
-.disc-editing-workspace :deep(.disc-preset) { padding: 9px; gap: 8px; }
-.disc-editing-workspace :deep(.disc-preset-terms) { gap: 3px 8px; }
 /* Page owns metadata and filters; cards retain their existing presentation. */
 .roster-header .btn { border-radius: 10px; text-decoration: none; }
 .roster-header .roster-share small { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; }
@@ -11044,7 +10218,6 @@ p.editor-open-toast {
 <style scoped src="./operatorWorkspaceMobile.css"></style>
 <style scoped src="./operatorEditorDesktop.css"></style>
 <style scoped src="./operatorEditorMobile.css"></style>
-<style scoped src="../../components/operator/operatorEditorHeadMobileOverrides.css"></style>
 <style scoped>
 @media not all and (max-width: 640px) {
   .agent-ledger-grid.is-editable-ledger.has-v3-cards { row-gap: 8px; }
