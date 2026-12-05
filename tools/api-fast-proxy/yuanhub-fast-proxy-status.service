@@ -1,0 +1,17 @@
+[Unit]
+Description=YuanHub public service status from the local connection pool
+After=yuanhub-fast-proxy.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 /opt/yuanhub-fast-proxy/publish-service-status.py
+DynamicUser=yes
+RuntimeDirectory=yuanhub-fast-proxy-status
+RuntimeDirectoryMode=0755
+UMask=0022
+RestrictAddressFamilies=AF_INET
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target
