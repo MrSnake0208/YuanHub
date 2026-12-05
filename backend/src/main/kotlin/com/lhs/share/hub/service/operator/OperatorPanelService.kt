@@ -1,6 +1,7 @@
 package com.lhs.share.hub.service.operator
 
 import com.fasterxml.jackson.databind.JsonNode
+import com.lhs.share.hub.controller.operator.response.GarrisonOptionsResponse
 import com.lhs.share.hub.controller.operator.response.OperatorPanelResponse
 import com.lhs.share.hub.repository.OperatorCatalogRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
@@ -39,22 +40,63 @@ class OperatorPanelService(
     /** Also used after the existing share scope check; no public arbitrary-input share calculator. */
     fun saved(userId: String, accountId: String, operatorIds: Set<String>): Map<String, OperatorPanelResponse> {
         val context = context(accounts.requireAccount(userId, accountId), operatorIds)
-        return operatorIds.associateWith { id ->
-            val catalog = context.catalog[id]
-            val entry = context.entries[id]
-            if (catalog == null || entry == null) {
-                unavailable(context, "operator_unavailable")
+        return operatorIds.associateWith { id -> savedPanel(context, id, context.loadouts[id].orEmpty()) }
+    }
+
+    private fun savedPanel(context: Context, id: String, slots: Map<String, String?>): OperatorPanelResponse {
+        val catalog = context.catalog[id] ?: return unavailable(context, "operator_unavailable")
+        val entry = context.entries[id] ?: return unavailable(context, "operator_unavailable")
+        return calculate(
+            context, id, entry.level, entry.levelBreakthroughStage, entry.elite, OperatorHuajiRules.read(entry, catalog),
+            entry.combatStats?.oddities?.get("hp")?.current ?: 0.0,
+            entry.combatStats?.oddities?.get("attack")?.current ?: 0.0,
+            slots, strict = false, legacyStones = entry.starStones.isNotEmpty() && id !in context.loadouts,
+        )
+    }
+
+    fun garrisonOptions(userId: String, request: JsonNode): GarrisonOptionsResponse {
+        fields(request, setOf("account_id", "targets", "max_options_per_target"))
+        val nodes = request.path("targets")
+        if (!nodes.isArray || nodes.size() !in 1..40) invalid("targets")
+        val targets = nodes.map { node ->
+            fields(node, setOf("operator_id", "stat", "threshold"))
+            val stat = text(node, "stat")
+            if (stat != "attack" && stat != "hp") invalid("stat")
+            val threshold = integer(node, "threshold")?.takeIf { it > 0 } ?: invalid("threshold")
+            GarrisonTarget(text(node, "operator_id"), stat, threshold)
+        }
+        val limit = if (request.has("max_options_per_target")) {
+            integer(request, "max_options_per_target")?.takeIf { it in 1..16 } ?: invalid("max_options_per_target")
+        } else {
+            8
+        }
+        val context = context(accounts.requireAccount(userId, text(request, "account_id")), targets.map { it.id }.toSet())
+        val bundle = context.rules
+        val state = context.stars
+        val reason = when {
+            state == null -> "star_state_unavailable"
+            !context.loadoutGenerationValid -> "generation_mismatch"
+            bundle == null -> "rules_unavailable"
+            else -> null
+        }
+        val distinctTargets = targets.distinct()
+        val search = if (reason == null) {
+            GarrisonSearch(checkNotNull(bundle), context.inventory, context.loadouts, limit, distinctTargets.size)
+        } else {
+            null
+        }
+        val results = distinctTargets.associateWith { target ->
+            if (search == null) {
+                target.unavailable(checkNotNull(reason))
             } else {
-                val huaji = OperatorHuajiRules.read(entry, catalog)
-                calculate(
-                    context, id, entry.level, entry.levelBreakthroughStage, entry.elite, huaji,
-                    entry.combatStats?.oddities?.get("hp")?.current ?: 0.0,
-                    entry.combatStats?.oddities?.get("attack")?.current ?: 0.0,
-                    context.loadouts[id].orEmpty(), strict = false,
-                    legacyStones = entry.starStones.isNotEmpty() && id !in context.loadouts,
-                )
+                search.options(target, context.catalog[target.id]) { slots -> savedPanel(context, target.id, slots) }
             }
         }
+        return GarrisonOptionsResponse(
+            bundle?.ruleSet?.id, state?.generation ?: 0L, state?.revision ?: 0L, context.loadoutGeneration,
+            context.loadoutRevision, bundle != null && GarrisonSearch.supportAffectsPanel(bundle),
+            search?.stonePool.orEmpty(), targets.map(results::getValue),
+        )
     }
 
     fun preview(userId: String, request: JsonNode): OperatorPanelResponse {
@@ -125,6 +167,8 @@ class OperatorPanelService(
             state,
             equipped?.loadouts.orEmpty().associate { it.operatorId to it.slots.asMap() },
             equipped == null || equipped.generation == (state?.generation ?: 0),
+            equipped?.generation ?: 0L,
+            equipped?.revision ?: 0L,
         )
     }
 
@@ -163,11 +207,10 @@ class OperatorPanelService(
         if (missing.isNotEmpty()) return OperatorPanelResponse("incomplete", missingFields = missing, ruleVersion = bundle.ruleSet.id)
         try {
             if (oddityHp!! % 1.0 != 0.0 || oddityAttack!! % 1.0 != 0.0) throw PanelInputException("oddities", "invalid")
-            val inventory = context.stars?.inventory.orEmpty().associateBy { it.instanceId }
             val assigned = slots.filterValues { it != null }
             if (assigned.values.distinct().size != assigned.size) throw PanelInputException("loadout", "duplicate_instance")
             val equipped = assigned.mapValues { (slot, instance) ->
-                val star = inventory[instance] ?: throw PanelInputException("loadout.$slot", "instance_unavailable")
+                val star = context.inventory[instance] ?: throw PanelInputException("loadout.$slot", "instance_unavailable")
                 val kind = if (slot.startsWith("main")) "main" else "support"
                 if (star.kind != kind) throw PanelInputException("loadout.$slot", "invalid_slot")
                 if (StarWearRestrictions.rejection(star.name, catalog) != null) {
@@ -179,7 +222,7 @@ class OperatorPanelService(
                 throw PanelInputException("loadout.$slot", "quality_unsupported")
             }
             val stones = equipped.map { (slot, star) ->
-                val stone = bundle.stars.singleOrNull { it.name == star.name && it.quality == 5 && it.kind == star.kind }
+                val stone = context.orangeRules[star.name]?.takeIf { it.kind == star.kind }
                     ?: throw PanelInputException("loadout.$slot", "unsupported")
                 PanelStone(stone.sourceId, star.level, star.breakthroughStage)
             }
@@ -240,7 +283,12 @@ class OperatorPanelService(
         val stars: StarStateCurrent?,
         val loadouts: Map<String, Map<String, String?>>,
         val loadoutGenerationValid: Boolean,
-    )
+        val loadoutGeneration: Long,
+        val loadoutRevision: Long,
+    ) {
+        val inventory by lazy { stars?.inventory.orEmpty().associateBy { it.instanceId } }
+        val orangeRules by lazy { rules?.stars.orEmpty().filter { it.quality == 5 }.associateBy { it.name } }
+    }
 
     companion object {
         private val SLOT_KEYS = StarLoadoutSlots().asMap().keys

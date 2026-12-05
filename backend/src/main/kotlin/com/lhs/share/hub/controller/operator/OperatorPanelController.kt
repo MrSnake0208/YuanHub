@@ -28,4 +28,10 @@ class OperatorPanelController(private val panels: OperatorPanelService, private 
     @PostMapping("/current", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun current(@RequestBody request: JsonNode) = ResponseEntity.ok().cacheControl(CacheControl.noStore())
         .body(success(panels.current(helper.requireUserId(), request)))
+
+    @RequireJwt
+    @AccessLimit(times = 10, second = 60)
+    @PostMapping("/garrison-options", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun garrisonOptions(@RequestBody request: JsonNode) = ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(success(panels.garrisonOptions(helper.requireUserId(), request)))
 }

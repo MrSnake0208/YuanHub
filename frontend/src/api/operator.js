@@ -25,6 +25,15 @@ export function previewOperatorPanel(body) {
   return request(PATH + '/panel/preview', { method: 'POST', auth: true, body })
 }
 
+export function getGarrisonOptions({ accountId, userId, targets }) {
+  return request(PATH + '/panel/garrison-options', {
+    method: 'POST', auth: true, expectedUserId: userId, body: {
+      account_id: accountId,
+      targets: targets.map(({ operatorId, stat, threshold }) => ({ operator_id: operatorId, stat, threshold })),
+    },
+  })
+}
+
 export async function getCurrentOperatorPanels(accountId, operatorIds) {
   const batches = []
   for (let start = 0; start < operatorIds.length; start += 100) {

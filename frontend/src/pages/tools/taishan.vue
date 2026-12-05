@@ -1,299 +1,128 @@
 <template>
-  <div class="page-taishan">
+  <div class="page-taishan" @click="closeMenuOnOutside">
     <IslandSidebar />
-    <main id="main-content">
-      <CompactToolHeader mobile-context title="泰山府镇守">
-        <template v-if="auth.isLoggedIn" #account>
+    <main id="main-content" class="tsf-content">
+      <!-- 极简顶栏：只留标题 + 出战 + 更多 -->
+      <header class="v4-header">
+        <div class="v4-header-left">
+          <h1>泰山府镇守</h1>
+          <span class="v4-rule-sub">{{ currentRule.name }} · {{ battleSummary }}</span>
+        </div>
+
+        <div class="v4-header-actions">
           <DataAccountContextBar
-            compact :accounts="accounts || []" :account-id="account?.id || ''" :game="game || ''"
+            v-if="auth.isLoggedIn"
+            class="v4-account-tag"
+            compact :accounts="accounts || []" :account-id="accountId || ''" :game="game || ''"
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError"
           />
+
+          <button
+            type="button"
+            class="v4-lineup-btn touch-target"
+            :disabled="viewState !== 'ready'"
+            @click="lineupSheetOpen = true"
+          >
+            <span v-if="lineupAgents.length" class="tsf-avatar-stack" aria-hidden="true">
+              <TaishanAvatar v-for="ag in lineupAgents.slice(0, 3)" :key="ag.id" :agent="ag" :size="20" />
+            </span>
+            <Shield v-else :size="15" aria-hidden="true" />
+            <span>{{ battleName }}出战</span>
+            <span class="v4-lineup-count">{{ lineupAgents.length }}人</span>
+          </button>
+
+          <div ref="moreWrapRef" class="v4-more-wrap" @keydown.esc.stop.prevent="closeMoreMenu()" @focusout="onMoreFocusOut">
+            <button
+              type="button"
+              ref="moreButton"
+              class="v4-more-btn touch-target"
+              :disabled="viewState !== 'ready'"
+              :aria-expanded="moreMenuOpen"
+              aria-controls="tsf-more-actions"
+              :aria-label="moreHasBadge ? '更多，有待处理事项' : undefined"
+              @click.stop="moreMenuOpen = !moreMenuOpen"
+            >
+              <span>更多</span>
+              <span class="v4-more-dot" :class="{ 'is-hidden': !moreHasBadge }" aria-hidden="true"></span>
+              <MoreHorizontal :size="15" aria-hidden="true" />
+            </button>
+
+            <div v-if="moreMenuOpen" id="tsf-more-actions" class="v4-more-menu" role="group" aria-label="更多操作" @click.stop>
+              <button type="button" class="v4-more-item" @click="onMoreAction('panel')">
+                <span class="v4-more-item-left"><SlidersHorizontal :size="14" aria-hidden="true" />面板校准</span>
+                <small v-if="missingPanelIds.size" class="is-alert">{{ missingPanelIds.size }} 待核</small>
+                <small v-else-if="manualOverrideCount">已改 {{ manualOverrideCount }}</small>
+              </button>
+
+              <button type="button" class="v4-more-item" @click="onMoreAction('advice')">
+                <span class="v4-more-item-left"><Sparkles :size="14" aria-hidden="true" />培养建议</span>
+                <small v-if="suggestions.length" class="is-alert">{{ suggestions.length }} 条</small>
+                <small v-else>无</small>
+              </button>
+
+              <button type="button" class="v4-more-item" @click="onMoreAction('changes')">
+                <span class="v4-more-item-left"><ArrowLeftRight :size="14" aria-hidden="true" />换人清单</span>
+                <small>{{ garrisonChanges.length ? `${garrisonChanges.length} 项` : '无变动' }}</small>
+              </button>
+
+              <button
+                type="button"
+                class="v4-more-item"
+                :disabled="!pinCount"
+                @click="onMoreAction('clear-pins')"
+              >
+                <span class="v4-more-item-left"><PinOff :size="14" aria-hidden="true" />清除指定</span>
+                <small>{{ pinCount ? `${pinCount} 格` : '无' }}</small>
+              </button>
+
+              <button
+                v-for="rule in otherRules" :key="rule.id"
+                type="button" class="v4-more-item" @click="switchRule(rule)"
+              ><span class="v4-more-item-left">{{ rule.name }}</span><small>{{ rule.period }}</small></button>
+
+              <div class="v4-more-sep" role="separator"></div>
+
+              <button
+                type="button"
+                class="v4-more-item"
+                @click="onMoreAction('relock')"
+              >
+                <span class="v4-more-item-left"><Lock :size="14" aria-hidden="true" />调整已通关关数</span>
+                <small>已通 {{ clearedStages }} 关</small>
+              </button>
+
+              <button type="button" class="v4-more-item" @click="onMoreAction('new-period')">
+                <span class="v4-more-item-left"><RotateCcw :size="14" aria-hidden="true" />开始新一期</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div v-if="notice" class="v4-toast" role="status">{{ notice }}</div>
+
+      <div v-if="viewState !== 'ready'" class="v4-body v4-states">
+        <template v-if="viewState === 'loading'">
+          <span class="sr-only" role="status">正在读取密探记录</span>
+          <div class="v4-stage-tabs" :style="{ '--tsf-stage-count': currentRule.stages.length }" aria-hidden="true">
+            <div v-for="stage in currentRule.stages" :key="stage.name" class="skeleton-fill v4-stage-tab"></div>
+          </div>
+          <div class="tsf-stage-card v4-stage-card" aria-hidden="true">
+            <div class="skeleton-fill skeleton-title"></div>
+            <div class="tsf-cols">
+              <div v-for="n in currentRule.stages[0].slots.length" :key="n" class="tsf-col">
+                <div class="skeleton-fill skeleton-line"></div>
+                <div class="skeleton-fill skeleton-line"></div>
+                <div class="tsf-col-seats">
+                  <div v-for="copy in currentRule.perCondition" :key="copy" class="tsf-col-seat">
+                    <span class="skeleton-fill tsf-col-av"></span>
+                    <span class="skeleton-fill skeleton-line skeleton-short"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </template>
-      </CompactToolHeader>
-
-      <div class="wrap tsf-content" :class="{ 'is-ready': viewState === 'ready' }">
-        <aside class="tsf-sidebar" aria-label="排布总览">
-          <div class="tsf-rule-context">
-            <p v-if="ruleList.length === 1" class="tsf-rule-label">
-              {{ currentRule.name }} · {{ currentRule.period }}
-            </p>
-            <div
-              v-else-if="viewState === 'ready' || viewState === 'empty'"
-              class="tsf-rule-switch"
-              role="group"
-              aria-label="选择泰山府规则"
-            >
-              <button
-                v-for="r in ruleList"
-                :key="r.id"
-                type="button"
-                class="tsf-rule-btn touch-target"
-                :aria-pressed="currentRule.id === r.id"
-                @click="switchRule(r.id)"
-              >
-                <strong>{{ r.name }}</strong>
-                <small>{{ r.period }}</small>
-              </button>
-            </div>
-            <select
-              v-if="viewState === 'ready'" class="tsf-progress-select" aria-label="已通关关卡"
-              :value="clearedStages" @change="changeProgress"
-            >
-              <option :value="0">尚未通关</option>
-              <option v-for="n in currentRule.stages.length" :key="n" :value="n">已通关第 {{ n }} 关</option>
-            </select>
-          </div>
-
-          <section v-if="viewState === 'ready'" class="tsf-overview" aria-labelledby="tsf-verdict-heading">
-            <div class="tsf-overview-top">
-              <div class="tsf-verdict">
-                <div class="tsf-verdict-main">
-                  <span
-                    class="tsf-status-stamp"
-                    :class="plan.isFull ? 'is-full' : 'is-gap'"
-                  >
-                    <Check v-if="plan.isFull" :size="14" :stroke-width="3" aria-hidden="true" />
-                    <AlertCircle v-else :size="14" aria-hidden="true" />
-                    {{ !plan.totalSeats ? '无需镇守' : plan.isFull ? '已排满' : `差 ${plan.missingTotal} 席` }}
-                  </span>
-                  <h2 id="tsf-verdict-heading" :class="plan.totalSeats ? 'tsf-verdict-count' : 'sr-only'">
-                    <template v-if="plan.totalSeats">
-                      <strong>{{ plan.filledTotal }}</strong>
-                      <span>/ {{ plan.totalSeats }} 席</span>
-                    </template>
-                    <template v-else>当前无需镇守</template>
-                  </h2>
-                </div>
-
-                <p class="tsf-verdict-sub">
-                  <template v-if="!plan.isFull">
-                    <span class="tsf-gap-summary">{{ gapStagesSummary }}</span>
-                    <span class="tsf-dot" aria-hidden="true">·</span>
-                  </template>
-                  <span>{{ battleSummary }}</span>
-                  <template v-if="currentRule.pending">
-                    <span class="tsf-dot" aria-hidden="true">·</span>
-                    <span class="tsf-pending-note">{{ currentRule.pending }}</span>
-                  </template>
-                </p>
-                <p v-if="finalPreview" class="tsf-verdict-sub">
-                  最终战预计 {{ finalPreview.filledTotal }}/{{ finalPreview.totalSeats }} 席
-                  {{ finalPreview.isFull ? '，可排满' : `，差 ${finalPreview.missingTotal} 席` }}
-                </p>
-              </div>
-
-              <div class="tsf-quick-entries">
-                <button
-                  type="button"
-                  class="tsf-entry-btn"
-                  @click="lineupSheetOpen = true"
-                >
-                  <span class="tsf-entry-visual">
-                    <span v-if="lineupAgents.length" class="tsf-avatar-stack" aria-hidden="true">
-                      <TaishanAvatar v-for="ag in lineupAgents.slice(0, 3)" :key="ag.id" :agent="ag" :size="22" />
-                    </span>
-                    <Shield v-else :size="16" aria-hidden="true" />
-                  </span>
-                  <span class="tsf-entry-copy">
-                    <strong>{{ battleName }}出战</strong>
-                    <small>{{ lineupAgents.length ? `已选 ${lineupAgents.length} 人` : '选择出战密探' }}</small>
-                  </span>
-                  <ChevronRight :size="15" class="tsf-entry-arrow" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  class="tsf-entry-btn"
-                  @click="openPanelSheet(null)"
-                >
-                  <span class="tsf-entry-visual">
-                    <SlidersHorizontal :size="16" aria-hidden="true" />
-                  </span>
-                  <span class="tsf-entry-copy">
-                    <strong>面板校准</strong>
-                    <small v-if="missingPanelIds.size" class="is-pending">{{ missingPanelIds.size }} 位待补</small>
-                    <small v-else-if="manualOverrideCount > 0">已手改 {{ manualOverrideCount }} 位</small>
-                    <small v-else>攻 / 血微调</small>
-                  </span>
-                  <ChevronRight :size="15" class="tsf-entry-arrow" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <p v-if="notice && !rosterNotice" class="action-feedback tsf-inline-feedback" role="status">{{ notice }}</p>
-
-            <!-- 四关 / 五关 进度矩阵导航条（手机 4/5 列一排，即总览又切换关卡） -->
-            <div
-              class="tsf-stage-strip"
-              :class="{ 'is-five': plan.stages.length === 5 }"
-              :style="{ '--tsf-stage-count': plan.stages.length }"
-              role="group"
-              aria-label="各关排布进度"
-            >
-              <button
-                v-for="st in plan.stages"
-                :key="st.idx"
-                type="button"
-                class="tsf-stage-cell"
-                :class="{
-                  'is-active': activeStageIdx === st.idx && !showAllMobile && !onlyGaps,
-                  'is-focused-desktop': focusedStageIdx === st.idx,
-                  'is-gap': st.missing > 0,
-                  'is-full': !st.locked && st.missing === 0,
-                  'is-locked': st.locked,
-                }"
-                :disabled="st.locked"
-                :aria-pressed="isPhone ? activeStageIdx === st.idx && !showAllMobile && !onlyGaps : focusedStageIdx === st.idx"
-                @click="onSelectStage(st.idx)"
-              >
-                <span class="tsf-stage-cell-top">
-                  <strong>{{ st.name }}</strong>
-                  <Lock v-if="st.locked" :size="13" class="tsf-cell-lock" aria-hidden="true" />
-                  <span v-else-if="st.missing === 0" class="tsf-cell-tick" aria-label="已排满">
-                    <Check :size="12" :stroke-width="3" aria-hidden="true" />
-                  </span>
-                  <span v-else class="tsf-cell-gap-dot"><span class="tsf-cell-gap-prefix">缺</span>{{ st.missing }}</span>
-                </span>
-                <span class="tsf-stage-cell-mid">
-                  <span v-if="st.locked" class="tsf-cell-locked-label">未通关</span>
-                  <template v-else>
-                    <b class="tsf-cell-num">{{ st.filled }}/{{ st.total }}</b>
-                    <small v-if="st.minLevel">Lv{{ st.minLevel }}+</small>
-                  </template>
-                </span>
-                <span class="tsf-cell-bar" aria-hidden="true">
-                  <span v-if="!st.locked" :style="{ width: `${Math.round((st.filled / st.total) * 100)}%` }"></span>
-                </span>
-              </button>
-            </div>
-
-            <!-- 下一步培养建议（仅在有空缺时展示；默认展开，可收起） -->
-            <div v-if="!plan.isFull && plan.suggestions.length" class="tsf-advice" :class="{ 'is-open': adviceOpen }">
-              <button
-                type="button"
-                class="tsf-advice-toggle"
-                :aria-expanded="adviceOpen"
-                aria-controls="tsf-advice-panel"
-                @click="adviceOpen = !adviceOpen"
-              >
-                <Sparkles :size="16" class="tsf-advice-icon" aria-hidden="true" />
-                <span class="tsf-advice-toggle-copy">
-                  <strong>下一步培养建议</strong>
-                  <small>{{ adviceHeadline }}</small>
-                </span>
-                <span class="tsf-advice-toggle-action">
-                  {{ adviceOpen ? '收起' : '展开' }}
-                  <ChevronUp v-if="adviceOpen" :size="14" aria-hidden="true" />
-                  <ChevronDown v-else :size="14" aria-hidden="true" />
-                </span>
-              </button>
-
-              <div v-show="adviceOpen" id="tsf-advice-panel" class="tsf-advice-panel">
-                <ol class="tsf-advice-list">
-                  <li v-for="(item, idx) in visibleSuggestions" :key="item.id" class="tsf-advice-row">
-                    <span class="tsf-advice-rank" :class="{ 'is-first': idx === 0 }" aria-hidden="true">{{ idx + 1 }}</span>
-                    <TaishanAvatar v-if="item.agent" class="tsf-advice-av" :agent="item.agent" :size="34" />
-                    <span v-else class="tsf-advice-av is-placeholder" aria-hidden="true">?</span>
-
-                    <div class="tsf-advice-main">
-                      <div class="tsf-advice-title">
-                        <strong v-if="item.agent">{{ item.agent.name }}</strong>
-                        <span v-if="item.agent" class="tsf-advice-sub">{{ [item.agent.prof.join('/'), item.agent.subProf.join('/')].filter(Boolean).join('·') }}</span>
-                        <b class="tsf-advice-action-text" :class="`is-${item.kind}`">{{ item.actionText }}</b>
-                      </div>
-                      <p class="tsf-advice-meta">
-                        <span>{{ item.stageName }} · {{ item.condTitle }}</span>
-                        <template v-if="item.gapDetail">
-                          <span class="tsf-dot" aria-hidden="true">·</span>
-                          <span>{{ item.gapDetail }}</span>
-                        </template>
-                      </p>
-                    </div>
-
-                    <div class="tsf-advice-cta">
-                      <button
-                        v-if="item.kind === 'missing-panel' && item.agent"
-                        type="button"
-                        class="tsf-mini-btn is-accent touch-target"
-                        @click="openPanelSheet(item.agent.id)"
-                      >填数值</button>
-                      <button
-                        v-else
-                        type="button"
-                        class="tsf-mini-btn touch-target"
-                        @click="locateSeat(item.stageIdx, item.seatKey)"
-                      >看位置</button>
-                    </div>
-                  </li>
-                </ol>
-
-                <button
-                  v-if="plan.suggestions.length > 3"
-                  type="button"
-                  class="tsf-more-btn touch-target"
-                  @click="showAllAdvice = !showAllAdvice"
-                >
-                  {{ showAllAdvice ? '只看前 3 条建议' : `查看全部 ${plan.suggestions.length} 条建议` }}
-                </button>
-              </div>
-            </div>
-
-            <div v-if="plan.totalSeats" class="tsf-garrison-record">
-              <div v-if="garrisonChanges.length" class="tsf-garrison-changes">
-                <h3>换人清单</h3>
-                <ul>
-                  <li v-for="change in garrisonChanges" :key="change.key">
-                    <strong>{{ change.stageName }} · {{ change.title }}</strong>
-                    <span v-if="change.removed.length">换下 {{ changeNames(change.removed) }}</span>
-                    <span v-if="change.removed.length && change.added.length" aria-hidden="true"> → </span>
-                    <span v-if="change.added.length">
-                      {{ change.removed.length ? '换上' : '补入' }} {{ changeNames(change.added) }}
-                    </span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                type="button" class="tsf-btn-ghost"
-                :disabled="hasRecordedGarrison && !garrisonChanges.length"
-                @click="recordGarrison"
-              >{{ hasRecordedGarrison && !garrisonChanges.length ? '已记录实际镇守' : '我已按此镇守' }}</button>
-            </div>
-          </section>
-        </aside>
-
-        <section v-if="viewState === 'loading'" class="tsf-skeleton" aria-busy="true">
-          <span class="sr-only skeleton-status" role="status">正在读取密探记录并计算泰山府镇守排布…</span>
-          <div class="skeleton-panel tsf-sk-overview">
-            <div class="tsf-sk-top">
-              <div class="tsf-sk-verdict">
-                <div class="skeleton-fill tsf-sk-badge"></div>
-                <div class="skeleton-fill skeleton-title"></div>
-                <div class="skeleton-fill skeleton-line skeleton-short"></div>
-              </div>
-              <div class="tsf-sk-actions">
-                <div class="skeleton-fill tsf-sk-pill"></div>
-                <div class="skeleton-fill tsf-sk-pill"></div>
-              </div>
-            </div>
-            <div class="tsf-sk-stages" :style="{ '--tsf-stage-count': currentRule.stages.length }">
-              <div v-for="n in currentRule.stages.length" :key="n" class="skeleton-fill tsf-sk-stage-cell"></div>
-            </div>
-          </div>
-
-          <div class="tsf-stages-grid">
-            <div v-for="n in currentRule.stages.length" :key="n" class="skeleton-panel tsf-sk-stage-card">
-              <div class="skeleton-fill skeleton-title"></div>
-              <div v-for="m in currentRule.stages[0].slots.length" :key="m" class="tsf-sk-cond">
-                <div class="skeleton-fill skeleton-line skeleton-short"></div>
-                <div class="tsf-sk-pair" :style="{ '--tsf-condition-seats': currentRule.perCondition }">
-                  <div v-for="copy in currentRule.perCondition" :key="copy" class="skeleton-fill tsf-sk-seat"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================== 状态 2：读取失败 ===================== -->
         <section v-else-if="viewState === 'error'" class="tsf-state-card is-error" role="alert">
           <div class="tsf-state-icon is-error" aria-hidden="true">
             <AlertTriangle :size="24" />
@@ -311,7 +140,6 @@
           </div>
         </section>
 
-        <!-- ===================== 状态 3：零数据（账号未录入密探） ===================== -->
         <template v-else-if="viewState === 'empty'">
           <section class="tsf-state-card">
             <div class="tsf-state-icon" aria-hidden="true">
@@ -355,84 +183,68 @@
           </section>
         </template>
 
-        <section v-else-if="!clearedStages" class="tsf-roster-section" aria-labelledby="tsf-roster-heading">
-          <div class="tsf-roster-bar">
-            <div class="tsf-roster-heading">
-              <h2 id="tsf-roster-heading">镇守名单</h2>
-            </div>
-          </div>
-          <p class="tsf-roster-footnote">第 1 关不需要镇守，直接出战即可。打完后再回来排第一关的镇守。</p>
-        </section>
+      </div>
 
-        <section v-else class="tsf-roster-section" aria-labelledby="tsf-roster-heading">
-          <div class="tsf-roster-bar">
-            <div class="tsf-roster-heading">
-              <h2 id="tsf-roster-heading">镇守名单</h2>
-              <small class="tsf-desktop-only">
-                {{ onlyGaps ? '仅显示有空缺的关卡' : `已通关 ${clearedStages}/${plan.stages.length} 关 · ${plan.totalSeats} 席` }}
-              </small>
-              <small class="tsf-mobile-only">
-                {{ onlyGaps ? '仅显示空缺' : showAllMobile ? `已展开全部 ${clearedStages} 关` : `正在查看 ${plan.stages[activeStageIdx]?.name}` }}
-              </small>
-            </div>
+      <div v-else class="v4-body">
+        <!-- 关卡页签一条：切关 + 点锁住的关解锁通关 -->
+        <nav class="v4-stage-tabs" aria-label="镇守关卡" :style="{ '--tsf-stage-count': stages.length }">
+          <button
+            v-for="st in stages"
+            :key="st.idx"
+            type="button"
+            class="v4-stage-tab"
+            :class="{
+              'is-selected': !st.locked && activeStageIdx === st.idx,
+              'is-done': st.done,
+              'is-locked': st.locked,
+            }"
+            :aria-current="!st.locked && activeStageIdx === st.idx ? 'step' : undefined"
+            :aria-haspopup="st.locked ? 'dialog' : undefined"
+            :aria-label="st.locked ? `${st.name}，解锁` : `${st.name}，${stageTopStatus(st)}`"
+            @click="onClickStageTab(st)"
+          >
+            <span>{{ st.name }}</span>
+            <Lock v-if="st.locked" :size="12" aria-hidden="true" />
+            <span v-else-if="st.done" class="v4-tab-check" aria-label="已完成">
+              <Check :size="11" :stroke-width="3" aria-hidden="true" />
+            </span>
+            <span v-else-if="st.canPass" class="v4-tab-ready">可完成</span>
+            <span v-else class="v4-tab-gap">差{{ st.gapCount }}</span>
+          </button>
+        </nav>
 
-            <div class="tsf-roster-controls">
-              <button
-                v-if="pinCount"
-                type="button"
-                class="tsf-chip-btn touch-target"
-                @click="clearPins"
-              >清除指定（{{ pinCount }}）</button>
+        <!-- 主舞台：只放当前这一关的一张干净卡片 -->
+        <div class="v4-card-wrap">
+          <article v-if="!activeStage" class="tsf-stage-card v4-stage-card">
+            <p class="tsf-roster-footnote">第 1 关打完后再排镇守。点上方「第一关」解锁。</p>
+          </article>
 
-              <button
-                v-if="!plan.isFull"
-                type="button"
-                class="tsf-chip-btn touch-target"
-                :aria-pressed="onlyGaps"
-                @click="toggleOnlyGaps"
-              >只看空缺（{{ plan.missingTotal }}）</button>
-
-              <button
-                v-if="!onlyGaps"
-                type="button"
-                class="tsf-chip-btn tsf-mobile-only touch-target"
-                :aria-pressed="showAllMobile"
-                @click="showAllMobile = !showAllMobile"
-              >{{ showAllMobile ? '单关查看' : `展开全 ${clearedStages} 关` }}</button>
-            </div>
-          </div>
-
-          <p v-if="notice && rosterNotice" class="action-feedback tsf-inline-feedback" role="status">{{ notice }}</p>
-
-          <!-- 关卡列表（桌面 2 列网格展示全关；手机默认只展当前选中的 1 关，彻底告别 40 人长列表） -->
-          <div class="tsf-stages-grid">
-            <article
-              v-for="st in renderedStages"
-              :id="`stage-${st.idx}`"
-              :key="st.idx"
-              class="tsf-stage-card"
-              :class="{
-                'is-mobile-hidden': !showAllMobile && !onlyGaps && st.idx !== activeStageIdx,
-                'is-highlighted': focusedStageIdx === st.idx,
-              }"
-            >
-              <header class="tsf-stage-head">
-                <div class="tsf-stage-title">
-                  <h3>{{ st.name }}</h3>
-                  <span v-if="st.minLevel" class="tsf-req-pill">Lv≥{{ st.minLevel }}</span>
-                  <span v-else class="tsf-req-pill">每席条件须同时满足</span>
+          <article
+            v-else
+            :id="`stage-${activeStage.idx}`"
+            class="tsf-stage-card v4-stage-card"
+            :class="{ 'is-done': activeStage.done }"
+          >
+            <div class="v4-card-scroll">
+              <!-- 精简元信息行（不重复关卡大标题） -->
+              <div class="v4-card-meta">
+                <div class="v4-card-meta-left">
+                  <span v-if="activeStage.minLevel" class="tsf-req-pill">Lv≥{{ activeStage.minLevel }}</span>
+                  <span
+                    class="v4-card-status"
+                    :class="activeStage.done || activeStage.canPass ? 'is-ok' : 'is-gap'"
+                  >{{ stageTopStatus(activeStage) }}</span>
                 </div>
-                <span class="tsf-stage-tally" :class="st.missing === 0 ? 'is-full' : 'is-gap'">
-                  {{ st.missing === 0 ? `${st.filled}/${st.total} 已满` : `${st.filled}/${st.total} · 缺 ${st.missing}` }}
-                </span>
-              </header>
+                <span class="v4-card-hint">{{ activeStage.done ? '撤回后可以换人' : '点格子可换人或校准面板' }}</span>
+              </div>
 
-              <div class="tsf-cols" :style="{ '--tsf-col-count': st.conditions.length }">
+              <!-- 5 列生产头像网格：只留头像、名字、一行数值（需换星石在数值后加小星标） -->
+              <div class="tsf-cols" :style="{ '--tsf-col-count': activeStage.conditions.length }">
                 <section
-                  v-for="cond in visibleColumns(st)"
+                  v-for="cond in visibleColumns(activeStage)"
                   :key="cond.key"
                   class="tsf-col"
-                  :class="{ 'has-gap': cond.missing > 0 }"
+                  :class="{ 'has-gap': cond.missing > 0 || (!activeStage.done && cond.hasShort) }"
                   :aria-label="[cond.name || '职业/属性无要求', ...cond.reqs.map(req => req.long)].join('，')"
                 >
                   <div class="tsf-col-cond">
@@ -463,66 +275,118 @@
                         'is-manual': seat.agent?.isManual,
                         'is-empty': !seat.filled,
                         'is-pinned': seat.pinned,
-                        'is-unmet': seat.unmet,
+                        'is-borrowed': !activeStage.done && seat.seatKind === 'borrow',
+                        'is-short': !activeStage.done && seat.seatKind === 'short',
+                        'is-pending': !activeStage.done && seat.seatKind === 'pending',
                         'is-flash': highlightedSeatKey === seat.key,
                       }"
-                      :aria-label="seat.filled
-                        ? `${seat.agent.name}，${seat.verifyText}${seat.agent.isManual ? '，手填面板' : ''}${seat.pinned ? '，已指定' : ''}${seat.unmet ? '，未达标' : ''}，选择镇守密探`
-                        : `${st.name} · ${conditionName(seat.requirement)}，空缺，${vacancyHint(seat.suggestion)}，选择镇守密探`"
+                      :aria-label="seatAriaLabel(activeStage, seat)"
                       aria-haspopup="dialog"
-                      @click="pickingSeat = seat"
+                      @click="openSeatPicker(seat)"
                     >
                       <span class="tsf-col-av" aria-hidden="true">
-                        <TaishanAvatar v-if="seat.filled" :agent="seat.agent" :size="48" lazy />
+                        <TaishanAvatar v-if="seat.filled" :agent="seat.agent" :size="64" lazy />
                         <template v-else>空</template>
                         <span v-if="seat.pinned" class="tsf-pin-badge"><Pin :size="9" :stroke-width="2.6" /></span>
                       </span>
                       <span class="tsf-col-agent">{{ seat.filled ? seat.agent.name : '空缺' }}</span>
                       <small class="tsf-col-stat">
-                        <template v-if="seat.filled">{{ seat.unmet ? '未达标' : seat.primaryStat }}</template>
-                        <template v-else>{{ vacancyHint(seat.suggestion) }}</template>
+                        <span>{{ seatStatText(activeStage, seat) }}</span>
+                        <Sparkles
+                          v-if="!activeStage.done && seat.seatKind === 'borrow'"
+                          :size="10"
+                          :stroke-width="2.4"
+                          class="v4-stat-star"
+                          aria-hidden="true"
+                        />
                       </small>
                     </button>
                   </div>
                 </section>
               </div>
-            </article>
-          </div>
 
-          <!-- 手机单关模式下的底部上一关/下一关快捷翻页 -->
-          <nav
-            v-if="!showAllMobile && !onlyGaps"
-            class="tsf-mobile-stage-pager tsf-mobile-only"
-            aria-label="切换关卡"
-          >
-            <button
-              type="button"
-              class="tsf-pager-btn"
-              :disabled="activeStageIdx <= 0"
-              @click="onSelectStage(activeStageIdx - 1, true)"
-            >
-              <ChevronLeft :size="15" aria-hidden="true" />
-              {{ activeStageIdx > 0 ? plan.stages[activeStageIdx - 1].name : '已是第一关' }}
-            </button>
-            <span class="tsf-pager-pos">{{ activeStageIdx + 1 }} / {{ clearedStages }}</span>
-            <button
-              type="button"
-              class="tsf-pager-btn"
-              :disabled="activeStageIdx >= clearedStages - 1"
-              @click="onSelectStage(activeStageIdx + 1, true)"
-            >
-              {{ activeStageIdx < clearedStages - 1 ? plan.stages[activeStageIdx + 1].name : '已是最后一关' }}
-              <ChevronRight :size="15" aria-hidden="true" />
-            </button>
-          </nav>
+              <section v-if="activeStarRows.length" class="v4-swap-section" aria-labelledby="tsf-star-heading">
+                <div class="v4-swap-head">
+                  <strong id="tsf-star-heading">攻血格的主星</strong>
+                  <small>只有主星影响攻血，点行可换人或校准</small>
+                </div>
+                <ul class="v4-swap-list">
+                  <li v-for="row in activeStarRows" :key="row.seat.key">
+                    <button type="button" class="v4-swap-row" :class="`is-${row.tone}`" aria-haspopup="dialog" @click="openSeatPicker(row.seat)">
+                      <span class="v4-swap-left">
+                        <span v-if="row.tone === 'borrow'" class="v4-swap-badge">要换</span>
+                        <b>{{ row.seat.agent.name }}：</b>
+                        <span class="v4-swap-stones">{{ row.stonesText }}</span>
+                      </span>
+                      <span class="v4-swap-result">→ {{ row.resultText }}</span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
 
-          <p class="tsf-roster-footnote">
-            同一密探仅镇守一个席位。点位置可指定镇守密探或校准面板。
-          </p>
-        </section>
+              <p v-if="activeStage.degraded" class="v4-degrade-note">
+                星石暂时算不了，先按现有面板排。
+              </p>
+
+            </div>
+
+            <!-- 桌面/平板底栏：唯一主按钮「这关放好了」或「撤回」 -->
+            <footer class="v4-card-foot">
+              <p class="v4-foot-msg" :class="footerTone(activeStage)">{{ footerText(activeStage) }}</p>
+
+              <button
+                v-if="activeStage.done"
+                type="button"
+                class="v4-revoke-btn touch-target"
+                @click="revokeStageDone(activeStage.idx)"
+              >
+                <RotateCcw :size="13" aria-hidden="true" />
+                撤回
+              </button>
+              <button
+                v-else
+                type="button"
+                class="v4-primary-btn touch-target"
+                :class="{ 'is-soft': !activeStage.canPass }"
+                :disabled="activeStage.filled < activeStage.total"
+                @click="confirmStageDone(activeStage.idx)"
+              >
+                <Check :size="15" :stroke-width="2.6" aria-hidden="true" />
+                这关放好了
+              </button>
+            </footer>
+          </article>
+        </div>
       </div>
+
+      <!-- 手机底部固定栏：唯一主按钮「这关放好了」或「撤回」 -->
+      <footer v-if="viewState === 'ready' && activeStage" class="v4-mobile-foot" aria-label="本关操作">
+        <p class="v4-foot-msg" :class="footerTone(activeStage)">{{ mobileFooterText(activeStage) }}</p>
+
+        <button
+          v-if="activeStage.done"
+          type="button"
+          class="v4-revoke-btn touch-target"
+          @click="revokeStageDone(activeStage.idx)"
+        >
+          <RotateCcw :size="13" aria-hidden="true" />
+          撤回
+        </button>
+        <button
+          v-else
+          type="button"
+          class="v4-primary-btn touch-target"
+          :class="{ 'is-soft': !activeStage.canPass }"
+          :disabled="activeStage.filled < activeStage.total"
+          @click="confirmStageDone(activeStage.idx)"
+        >
+          <Check :size="14" :stroke-width="2.6" aria-hidden="true" />
+          这关放好了
+        </button>
+      </footer>
     </main>
 
+    <!-- 复用生产弹层：出战名单 -->
     <ReserveSheet
       v-if="lineupSheetOpen && viewState === 'ready'"
       :key="battleKey"
@@ -531,60 +395,81 @@
       :battle-name="battleName"
       :cleared-stages="clearedStages"
       :actual-garrison="actualGarrison"
+      :completed="completed"
+      :recorded-agent="recordedAgent"
+      :completed-characters="completedCharacters"
+      :star-data="borrowData"
+      :final-preview="finalPreview"
       :pins="pins"
       :lineup-ids="activeLineupIds"
       @close="lineupSheetOpen = false"
       @apply="applyLineup"
     />
 
+    <!-- 点格子或主星行打开换人弹层 -->
     <SeatPickSheet
-      v-if="pickedSeat && viewState === 'ready'"
-      :seat="pickedSeat"
-      :title="seatTitle(pickedSeat)"
+      v-if="pickedContext"
+      :seat="pickedContext.seat"
+      :title="seatTitle(pickedContext.seat)"
       :candidates="seatCandidates"
-      @close="pickingSeat = null"
+      :can-edit-panel="agentsById.has(pickedContext.seat.agent?.id)"
+      :star-hint="seatStarHint(pickedContext.seat)"
+      :stage-done="pickedContext.stage.done"
+      @close="closePicker()"
       @pick="pinSeat"
       @auto="unpinSeat"
       @edit-panel="editPickedPanel"
       @show-suggestion="showPickedSuggestion"
     />
 
-    <!-- 弹层 2：面板数值校准 -->
+    <!-- 复用生产弹层：面板校准 -->
     <PanelEditSheet
-      v-if="panelSheetOpen && viewState === 'ready'"
+      v-if="panelSheetOpen"
       :box="effectiveBox"
       :missing-ids="missingPanelIds"
       :initial-agent-id="panelEditAgentId"
       :lineup-ids="activeLineupIds"
       :battle-name="battleName"
       :assigned-map="plan.assignedMap"
+      :completed-characters="completedCharacters"
       @close="closePanelSheet"
       @save="savePanelOverride"
       @reset="resetPanelOverride"
       @reset-all="resetAllPanelOverrides"
       @toggle-lineup="toggleLineupAgent"
     />
+
+    <!-- 从「更多」打开的培养建议 / 换人清单弹层 -->
+    <MoreInfoSheet
+      v-if="moreSheetMode"
+      :mode="moreSheetMode"
+      :suggestions="suggestions"
+      :garrison-changes="garrisonChanges"
+      :change-names="changeNames"
+      @close="closeMoreSheet()"
+      @open-panel="onMoreOpenPanel"
+      @locate-seat="onMoreLocateSeat"
+    />
+
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
-  AlertCircle, AlertTriangle, ArrowRight, BookUser, Check, ChevronDown,
-  ChevronLeft, ChevronRight, ChevronUp, Lock, Pin, RefreshCw, Shield, SlidersHorizontal, Sparkles,
+  AlertTriangle, ArrowLeftRight, ArrowRight, BookUser, Check, Lock, MoreHorizontal, Pin, PinOff,
+  RefreshCw, RotateCcw, Shield, SlidersHorizontal, Sparkles,
 } from '@lucide/vue'
 import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
 import { avatarUrl } from '../../api/request.js'
-import { operatorPanelHint } from '../../utils/operatorPanelRequest.js'
-import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
+import MoreInfoSheet from '../../components/taishan/MoreInfoSheet.vue'
 import PanelEditSheet from '../../components/taishan/PanelEditSheet.vue'
 import ReserveSheet from '../../components/taishan/ReserveSheet.vue'
 import SeatPickSheet from '../../components/taishan/SeatPickSheet.vue'
 import TaishanAvatar from '../../components/taishan/TaishanAvatar.vue'
-import { useViewportTier } from '../../composables/useViewportTier.js'
 import { TAISHAN_RULES } from '../../data/taishanGarrison.js'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { activeAccount } from '../../store/activeAccount.js'
@@ -595,13 +480,17 @@ import { calculateOperatorCombatStats, normalizeOperatorCombatStats } from '../.
 import { isOperatorOwned, subProfList, tokens } from '../../utils/operatorFilters.js'
 import { operatorLevelBreakthroughStage } from '../../utils/operatorGrowthRules.js'
 import { operatorHuaji } from '../../utils/operatorHuaji.js'
+import { operatorPanelHint } from '../../utils/operatorPanelRequest.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import {
-  applyPanelOverrides, canJoinBattle, characterIdOf, conditionChips, getDeficits,
+  applyPanelOverrides, canJoinBattle, characterIdOf, conditionChips, formatNum, getDeficits,
   lineupCharacterIds, panelValue, primaryStat, solveGarrison, vacancyHint,
 } from '../../utils/taishanPlanner.js'
+import {
+  allocateStageStars, borrowingTargets, cachedTaishanStars, equippedStoneText, fetchTaishanStars, manualPanel, readTaishanStars,
+  starChoices, statField, stoneLabels, targetKey,
+} from '../../utils/taishanStars.js'
 
-const { isPhone } = useViewportTier()
 const owner = computed(() => auth.isLoggedIn ? auth.userInfo?.id : null)
 const accounts = shallowRef(null)
 const account = computed(() => accounts.value?.find(item => item.id === activeAccount.id))
@@ -612,10 +501,11 @@ const accountError = ref('')
 const storageKey = computed(() => owner.value && accountId.value
   ? 'yh_taishan:v1:' + battleStorageScope(owner.value, accountId.value) : '')
 const rawBox = shallowRef([])
-const characterIdsByCard = shallowRef(new Map())
+const catalogById = shallowRef(new Map())
 const savedProgress = ref(null)
 const battleLineups = shallowRef({})
 const recordedGarrisons = shallowRef({})
+const completedGarrisons = shallowRef({})
 const pinnedGarrisons = shallowRef({})
 const panelOverrides = shallowRef({})
 const boxState = ref('loading')
@@ -628,76 +518,223 @@ const viewState = computed(() => {
 
 const ruleList = Object.values(TAISHAN_RULES).filter(rule => rule.enabled)
 const currentRule = shallowRef(ruleList[0])
+const otherRules = computed(() => ruleList.filter(rule => rule !== currentRule.value))
 const clearedStages = computed(() => Math.min(savedProgress.value ?? currentRule.value.stages.length, currentRule.value.stages.length))
 const isFinalBattle = computed(() => clearedStages.value === currentRule.value.stages.length)
 const battleKey = computed(() => isFinalBattle.value ? 'final' : String(clearedStages.value + 1))
-const battleName = computed(() => isFinalBattle.value ? '最终战' : `第 ${battleKey.value} 关`)
+const battleName = computed(() => isFinalBattle.value ? '最终战' : `第${battleKey.value}关`)
 const battleSummary = computed(() => {
-  if (isFinalBattle.value) return currentRule.value.note
-  const { battleAllow } = currentRule.value
-  const restriction = battleAllow ? `，只允许${battleAllow.join('、')}属性出战` : ''
-  return `下一场是${battleName.value}，只排已通关的关卡${restriction}`
+  const allowed = currentRule.value.battleAllow
+  return allowed?.length ? `${battleName.value}限${allowed.join('、')}属性` : currentRule.value.note
 })
 const actualGarrison = computed(() => recordedGarrisons.value[currentRule.value.id] ?? {})
+const completed = computed(() => completedGarrisons.value[currentRule.value.id] ?? {})
 const pins = computed(() => pinnedGarrisons.value[currentRule.value.id] ?? {})
-const pinCount = computed(() => Object.values(pins.value).reduce((count, ids) => count + ids.length, 0))
+const pinCount = computed(() => Object.values(pins.value).flat().filter(Boolean).length)
 const effectiveBox = computed(() => applyPanelOverrides(rawBox.value, panelOverrides.value))
-const agentsById = computed(() => new Map(rawBox.value.map(agent => [agent.id, agent])))
-const pinCharacter = id => characterIdsByCard.value.get(id) ?? id
+const agentsById = computed(() => new Map(effectiveBox.value.map(agent => [agent.id, agent])))
+const characterFor = id => {
+  const operator = catalogById.value.get(id)
+  return operator?.sp_of || operator?.spOf || id
+}
+
+function recordedAgent(id) {
+  const operator = catalogById.value.get(id)
+  return {
+    id, characterId: characterFor(id), name: operator?.name || id,
+    avatar: operator?.avatar ? avatarUrl(operator.avatar) : resolveOperatorPortrait(id, operator),
+    prof: tokens(operator?.prof), subProf: subProfList(operator),
+    level: null, attack: null, hp: null,
+  }
+}
+
+const completedCharacters = computed(() => new Set(Object.entries(actualGarrison.value).flatMap(([key, ids]) =>
+  completed.value[key.split('-')[0]] ? ids.map(characterFor) : [],
+)))
 const lineupIds = computed(() => battleLineups.value[battleKey.value] ?? [])
-const lineupAgents = computed(() => lineupIds.value.map(id => agentsById.value.get(id)).filter(Boolean))
-const activeLineupIds = computed(() => lineupAgents.value.map(agent => agent.id))
+const activeLineupIds = computed(() => {
+  const seen = new Set(completedCharacters.value)
+  return lineupIds.value.filter(id => {
+    const character = characterFor(id)
+    if (!agentsById.value.has(id) || seen.has(character)) return false
+    seen.add(character)
+    return true
+  })
+})
+const lineupAgents = computed(() => activeLineupIds.value.map(id => agentsById.value.get(id)))
 const lineupCharacters = computed(() => lineupCharacterIds(rawBox.value, activeLineupIds.value))
+const planSettings = () => ({
+  clearedStages: clearedStages.value, actualGarrison: actualGarrison.value, completed: completed.value, pins: pins.value, recordedAgent,
+})
+const starSnapshot = shallowRef()
+const borrowData = shallowRef(null)
+const borrowState = ref('idle')
+const snapshotCache = new Map()
+const borrowOptions = (agent, requirement) => starChoices(borrowData.value, agent, requirement)
+const basePlan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
+  ...planSettings(), includeSuggestions: false,
+}))
 const plan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
-  clearedStages: clearedStages.value, actualGarrison: actualGarrison.value, pins: pins.value,
+  ...planSettings(), borrowOptions,
 }))
 const finalPreview = computed(() => {
   const finalIds = battleLineups.value.final
   if (isFinalBattle.value || !finalIds?.some(id => agentsById.value.has(id))) return null
-  return solveGarrison(currentRule.value, effectiveBox.value, finalIds, { includeSuggestions: false, pins: pins.value })
-})
-const clearedStagePlans = computed(() => plan.value.stages.filter(stage => !stage.locked))
-const clearedConditions = computed(() => clearedStagePlans.value
-  .flatMap(stage => stage.conditions.map(condition => ({
-    key: condition.key,
-    stageName: stage.name,
-    title: condition.title,
-    ids: condition.seats.flatMap(seat => seat.agent ? [seat.agent.id] : []),
-  }))))
-const hasRecordedGarrison = computed(() => Object.keys(actualGarrison.value).length > 0)
-const garrisonChanges = computed(() => {
-  if (!hasRecordedGarrison.value) return []
-  return clearedConditions.value.flatMap(condition => {
-    const previous = actualGarrison.value[condition.key] ?? []
-    const removed = previous.filter(id => !condition.ids.includes(id))
-    const added = condition.ids.filter(id => !previous.includes(id))
-    return removed.length || added.length ? [{ ...condition, removed, added }] : []
+  return solveGarrison(currentRule.value, effectiveBox.value, finalIds, {
+    ...planSettings(), clearedStages: currentRule.value.stages.length, includeSuggestions: false,
   })
 })
-const changeNames = ids => ids.map(id => agentsById.value.get(id)?.name ?? id).join('、')
+const starTargets = computed(() => {
+  if (viewState.value !== 'ready' || currentRule.value.id !== 'jiaozhi') return []
+  return borrowingTargets(effectiveBox.value, basePlan.value, new Set([...lineupCharacters.value, ...completedCharacters.value]))
+})
+
+watch([starSnapshot, starTargets], ([snapshot, targets], _, onCleanup) => {
+  borrowData.value = null
+  if (!snapshot?.hasBorrowableStones || !targets.length) {
+    borrowState.value = snapshot === false ? 'unavailable' : targets.length && snapshot === undefined ? 'loading' : 'idle'
+    return
+  }
+  const scope = storageKey.value
+  const userId = owner.value
+  const id = accountId.value
+  let cache = snapshotCache.get(scope)
+  if (cache?.key !== snapshot.key) {
+    cache = { key: snapshot.key, results: new Map(), pending: Promise.resolve() }
+    snapshotCache.set(scope, cache)
+  }
+  function applyBorrowData(data) {
+    if (data?.pool.size === 0) {
+      borrowState.value = 'idle'
+      return
+    }
+    borrowData.value = data
+    borrowState.value = data && [...data.results.values()].some(row => row.status !== 'unavailable') ? 'ready' : 'unavailable'
+  }
+  const cached = cachedTaishanStars(cache, snapshot, targets)
+  if (cached) {
+    applyBorrowData(cached)
+    return
+  }
+  let cancelled = false
+  const isCurrent = () => !cancelled && scope === storageKey.value && snapshot === starSnapshot.value
+  borrowState.value = 'loading'
+  const timer = setTimeout(() => {
+    cache.pending = cache.pending.then(async () => {
+      if (!isCurrent()) return
+      try {
+        const data = await fetchTaishanStars(cache, snapshot, targets, userId, id, isCurrent)
+        if (!isCurrent()) return
+        applyBorrowData(data)
+      } catch {
+        if (isCurrent()) borrowState.value = 'unavailable'
+      }
+    })
+  }, 150)
+  onCleanup(() => { cancelled = true; clearTimeout(timer) })
+})
+
+const stages = computed(() => plan.value.stages.map(stage => {
+  const allocation = allocateStageStars(stage, borrowData.value)
+  let shortCount = 0
+  let hasStatShort = false
+  let incompleteStarData = false
+  let swapCount = 0
+  const conditions = stage.conditions.map(condition => {
+    const seats = condition.seats.map(seat => {
+      if (!seat.agent || stage.done) return seat
+      const option = allocation.get(seat.key)
+      const stat = statField(seat.requirement)
+      const deficit = seat.deficits?.[0]
+      const row = stat && borrowData.value?.results.get(targetKey(seat.agent.id, stat, seat.requirement[stat]))
+      const borrowed = option?.changes > 0
+      const unmet = !option && !!seat.unmet
+      if (unmet) shortCount += 1
+      if (unmet && stat && seat.deficits?.some(gap => gap.field === stat)) {
+        hasStatShort = true
+        if (row?.status === 'unavailable') incompleteStarData = true
+      }
+      const result = {
+        ...seat,
+        unmet,
+        seatKind: borrowed ? 'borrow' : unmet ? (row?.currentUnknown || deficit?.current == null ? 'pending' : 'short') : 'normal',
+        displayStat: option ? (borrowed ? formatNum(option.value) : `${stat === 'attack' ? '攻' : '血'} ${formatNum(option.value)}`) : seat.primaryStat,
+        starRow: row,
+      }
+      if (borrowed) {
+        const label = stat === 'attack' ? '攻' : '血'
+        const stonesText = stoneLabels(option.stones, [...borrowData.value.pool.values()]).join('、')
+        result.borrowedStonesText = stonesText
+        result.starHint = {
+          text: `需要星石：${stonesText} → 预计${label} ${formatNum(option.value)}（门槛 ${formatNum(seat.requirement[stat])}）`,
+          tone: 'info',
+        }
+        swapCount += 1
+      }
+      return result
+    })
+    return { ...condition, seats, hasShort: seats.some(seat => seat.unmet) }
+  })
+  const gapCount = stage.missing + shortCount
+  const degraded = hasStatShort && currentRule.value.id === 'jiaozhi' && (
+    borrowState.value === 'unavailable' || (borrowState.value === 'ready' && incompleteStarData)
+  )
+  return { ...stage, conditions, gapCount, shortCount, swapCount, degraded, canPass: !stage.locked && !stage.done && !gapCount }
+}))
+const activeStageIdx = ref(0)
+const activeStage = computed(() => clearedStages.value ? stages.value[Math.min(activeStageIdx.value, clearedStages.value - 1)] : null)
+const activeStarRows = computed(() => {
+  const stage = activeStage.value
+  if (!stage || stage.locked || stage.done) return []
+  return stage.conditions.flatMap(condition => condition.seats.flatMap(seat => {
+    const stat = statField(seat.requirement)
+    if (!stat || !seat.agent) return []
+    const label = stat === 'attack' ? '攻' : '血'
+    if (seat.seatKind === 'borrow') {
+      return [{ seat, tone: 'borrow', stonesText: seat.borrowedStonesText, resultText: `${label} ${seat.displayStat}` }]
+    }
+    const deficit = seat.unmet && seat.deficits.find(gap => gap.field === stat)
+    let resultText = seatStatText(stage, seat)
+    if (deficit) {
+      resultText = deficit.current == null || seat.starRow?.currentUnknown ? '待核' : `${label}差 ${formatNum(deficit.target - deficit.current)}`
+    }
+    return [{
+      seat, tone: seat.unmet ? 'gap' : 'current',
+      stonesText: equippedStoneText(starSnapshot.value, seat.agent), resultText,
+    }]
+  }))
+})
+const suggestions = computed(() => plan.value.suggestions)
 const missingPanelIds = computed(() => {
-  const minLevel = Math.min(...clearedStagePlans.value.map(stage => stage.minLevel ?? 0))
+  const minLevel = Math.min(...stages.value.filter(stage => !stage.locked && !stage.done).map(stage => stage.minLevel ?? 0))
   return new Set(effectiveBox.value
     .filter(agent => agent.needsPanel && (agent.level ?? 0) >= minLevel)
     .map(agent => agent.id))
 })
 const manualOverrideCount = computed(() => effectiveBox.value.filter(agent => agent.isManual).length)
-const gapStagesSummary = computed(() => plan.value.stages
-  .filter(stage => stage.missing).map(stage => `${stage.name}缺 ${stage.missing}`).join(' · '))
+const moreHasBadge = computed(() => !!missingPanelIds.value.size || !!suggestions.value.length)
+const garrisonChanges = computed(() => {
+  if (!Object.keys(actualGarrison.value).length) return []
+  return stages.value.filter(stage => !stage.locked).flatMap(stage => stage.conditions.flatMap(condition => {
+    const current = condition.seats.flatMap(seat => seat.agent ? [seat.agent.id] : [])
+    const previous = actualGarrison.value[condition.key] ?? []
+    const removed = previous.filter(id => !current.includes(id))
+    const added = current.filter(id => !previous.includes(id))
+    return removed.length || added.length ? [{ key: condition.key, stageName: stage.name, title: condition.title, removed, added }] : []
+  }))
+})
+const changeNames = ids => ids.map(id => agentsById.value.get(id)?.name ?? recordedAgent(id).name).join('、')
 
-const activeStageIdx = ref(null)
-const focusedStageIdx = ref(null)
-const highlightedSeatKey = ref('')
-const showAllMobile = ref(false)
-const onlyGaps = ref(false)
-const adviceOpen = ref(true)
-const showAllAdvice = ref(false)
+const moreMenuOpen = ref(false)
+const moreWrapRef = ref(null)
+const moreButton = ref(null)
+const moreSheetMode = ref(null)
 const lineupSheetOpen = ref(false)
-const pickingSeat = shallowRef(null)
+const pickingSeatKey = ref(null)
 const panelSheetOpen = ref(false)
 const panelEditAgentId = ref(null)
+const highlightedSeatKey = ref('')
 const notice = ref('')
-const rosterNotice = ref(false)
 let accountsRead = 0
 let boxRead = 0
 let noticeTimer
@@ -709,24 +746,21 @@ onScopeDispose(() => {
   clearTimeout(flashTimer)
 })
 
-const adviceHeadline = computed(() => {
-  const first = plan.value.suggestions[0]
-  return first?.agent ? `优先：${first.agent.name} ${first.actionText}` : first?.actionText
+const pickedContext = computed(() => {
+  const key = pickingSeatKey.value
+  if (!key) return null
+  const stage = stages.value[Number(key.split('-')[0])]
+  const seat = stage?.conditions.flatMap(condition => condition.seats).find(seat => seat.key === key)
+  return seat ? { stage, seat } : null
 })
-const visibleSuggestions = computed(() => showAllAdvice.value ? plan.value.suggestions : plan.value.suggestions.slice(0, 3))
-const renderedStages = computed(() => onlyGaps.value ? clearedStagePlans.value.filter(stage => stage.missing) : clearedStagePlans.value)
-const pickedCondition = computed(() => {
-  const seat = pickingSeat.value
-  return seat && plan.value.stages[seat.stageIdx]?.conditions.find(condition => condition.key === seat.conditionKey)
-})
-const pickedSeat = computed(() => pickedCondition.value?.seats.find(seat => seat.key === pickingSeat.value?.key))
 const seatCandidates = computed(() => {
-  const seat = pickedSeat.value
-  if (!seat) return []
+  if (!pickedContext.value || pickedContext.value.stage.done) return []
+  const { seat } = pickedContext.value
   const { requirement } = seat
-  const field = requirement.attack ? 'attack' : requirement.hp ? 'hp' : 'level'
+  const field = statField(requirement) ?? 'level'
   return effectiveBox.value.flatMap(agent => {
-    if (lineupCharacters.value.has(characterIdOf(agent))) return []
+    const character = characterIdOf(agent)
+    if (lineupCharacters.value.has(character) || completedCharacters.value.has(character)) return []
     const deficits = getDeficits(agent, requirement)
     if (deficits == null) return []
     const assigned = plan.value.assignedMap.get(agent.id)
@@ -750,11 +784,8 @@ function conditionName({ attr, job, attack, hp }) {
 const seatTitle = seat => `${seat.stageName} · ${conditionName(seat.requirement)}`
 
 function visibleColumns(stage) {
-  return stage.conditions.map((cond, index) => {
-    const slot = stage.slots[index]
-    const { attr, job = [], level, attack, hp } = cond.seats[0]?.requirement ?? {
-      ...slot, level: Math.max(stage.minLevel || 0, slot.level || 0),
-    }
+  return stage.conditions.map(cond => {
+    const { attr, job = [], level, attack, hp } = cond.seats[0].requirement
     const reqs = []
     if (level) reqs.push({ long: `等级≥${level}`, short: `Lv≥${level}` })
     if (attack) reqs.push({ long: `攻击≥${attack}`, short: `攻≥${attack}` })
@@ -766,7 +797,60 @@ function visibleColumns(stage) {
       name: [attr && `属性${attr.join('/')}`, job.join('/')].filter(Boolean).join('·'),
       reqs,
     }
-  }).filter(cond => !onlyGaps.value || cond.missing > 0)
+  })
+}
+
+function stageTopStatus(stage) {
+  if (stage.done) return '已完成 ✓'
+  return `${stage.filled}/${stage.total} · ${stage.canPass ? '可以完成' : `差 ${stage.gapCount} 格`}`
+}
+
+function seatStatText(stage, seat) {
+  if (!seat.filled) return seat.suggestion ? vacancyHint(seat.suggestion) : '空缺'
+  if (stage.done) return seat.primaryStat
+  if (seat.seatKind === 'pending') return '待核'
+  if (seat.seatKind === 'short') {
+    const { field, target, current } = seat.deficits[0]
+    const gap = formatNum(target - current)
+    return field === 'level' ? `差 ${gap} 级` : `${field === 'attack' ? '攻' : '血'}差 ${gap}`
+  }
+  return seat.displayStat
+}
+
+function seatAriaLabel(stage, seat) {
+  if (!seat.filled) return `${stage.name} · ${conditionName(seat.requirement)}，空缺，点击选人`
+  return [
+    seat.agent.name, seatStatText(stage, seat), seat.starHint && '需换星石', seat.pinned && '已指定',
+    stage.done ? '已完成' : '点击换人或校准',
+  ].filter(Boolean).join('，')
+}
+
+function seatStarHint(seat) {
+  if (seat.starHint) return seat.starHint
+  if (seat.unmet && seat.starRow && ['options', 'not_found', 'current_pass'].includes(seat.starRow.status) && !seat.starRow.currentUnknown) {
+    return { text: '现有星石凑不够', tone: 'gap' }
+  }
+  if (seat.agent && !seat.completed && !seat.unmet && statField(seat.requirement)) {
+    const text = equippedStoneText(starSnapshot.value, seat.agent)
+    return { text: manualPanel(seat.agent) ? text : `现戴主星：${text}`, tone: 'muted' }
+  }
+  return null
+}
+
+const footerTone = stage => stage.done || stage.canPass ? 'is-ok' : stage.missing ? 'is-gap' : ''
+function footerText(stage) {
+  if (stage.done) {
+    const source = stage.doneSource === 'auto' ? '自动计算达标' : '按游戏结果确认'
+    return `已完成（${source}）· 人选不变，星石可给别的关用`
+  }
+  if (stage.missing) return `还差 ${stage.missing} 人，补齐后才能点完成`
+  if (stage.canPass) return stage.swapCount ? `换好上面 ${stage.swapCount} 人的星石，就能在游戏里放好` : '人齐了，在游戏里核对主星后放好'
+  return `差 ${stage.shortCount} 格，游戏里放好也可点完成`
+}
+function mobileFooterText(stage) {
+  if (stage.done) return stage.doneSource === 'auto' ? '已完成 · 自动计算达标' : '已完成 · 按游戏结果确认'
+  if (stage.canPass) return stage.swapCount ? '人齐了，游戏里放好就点完成' : '人齐了，核对主星后放好'
+  return footerText(stage)
 }
 
 function applyAccounts(rows) {
@@ -798,6 +882,7 @@ function readPreferences(key) {
   savedProgress.value = null
   battleLineups.value = {}
   recordedGarrisons.value = {}
+  completedGarrisons.value = {}
   pinnedGarrisons.value = {}
   panelOverrides.value = {}
   if (!key) return
@@ -814,7 +899,18 @@ function readPreferences(key) {
       id, readIdLists(saved?.actualGarrison?.[id], condition => /^\d+-\d+$/.test(condition)),
     ]))
     pinnedGarrisons.value = Object.fromEntries(Object.entries(TAISHAN_RULES).map(([id, rule]) => [
-      id, readIdLists(saved?.pinnedGarrison?.[id], condition => /^\d+-\d+$/.test(condition), rule.perCondition),
+      id, Object.fromEntries(Object.entries(saved?.pinnedGarrison?.[id] ?? {})
+        .filter(([key, ids]) => /^\d+-\d+$/.test(key) && Array.isArray(ids))
+        .map(([key, ids]) => [key, ids.slice(0, rule.perCondition).map(id => typeof id === 'string' && id ? id : null)])),
+    ]))
+    completedGarrisons.value = Object.fromEntries(Object.entries(TAISHAN_RULES).map(([id, rule]) => [
+      id, Object.fromEntries(rule.stages.flatMap((stage, index) => {
+        const source = saved?.completedGarrison?.[id]?.[index]
+        if (!['auto', 'player'].includes(source) || index >= (savedProgress.value ?? rule.stages.length)) return []
+        const ids = stage.slots.flatMap((_, column) => recordedGarrisons.value[id][`${index}-${column}`] ?? [])
+        const full = stage.slots.every((_, column) => recordedGarrisons.value[id][`${index}-${column}`]?.length === rule.perCondition)
+        return full && new Set(ids).size === ids.length ? [[index, source]] : []
+      })),
     ]))
     if (saved?.panelOverrides && typeof saved.panelOverrides === 'object' && !Array.isArray(saved.panelOverrides)) {
       panelOverrides.value = saved.panelOverrides
@@ -828,10 +924,10 @@ function uniqueIds(values) {
   return [...new Set(values.filter(id => typeof id === 'string' && id))]
 }
 
-function readIdLists(value, validKey, limit = Infinity) {
+function readIdLists(value, validKey) {
   return Object.fromEntries(Object.entries(value ?? {})
     .filter(([key, ids]) => validKey(key) && Array.isArray(ids))
-    .map(([key, ids]) => [key, uniqueIds(ids).slice(0, limit)]))
+    .map(([key, ids]) => [key, uniqueIds(ids)]))
 }
 
 function savePreferences() {
@@ -841,6 +937,7 @@ function savePreferences() {
       clearedStages: savedProgress.value ?? clearedStages.value,
       battleLineups: battleLineups.value,
       actualGarrison: recordedGarrisons.value,
+      completedGarrison: completedGarrisons.value,
       pinnedGarrison: pinnedGarrisons.value,
       panelOverrides: panelOverrides.value,
     }))
@@ -856,7 +953,8 @@ async function loadBox() {
   const read = ++boxRead
   const isCurrent = () => read === boxRead && user === owner.value && id === accountId.value && version === game.value
   rawBox.value = []
-  characterIdsByCard.value = new Map()
+  catalogById.value = new Map()
+  starSnapshot.value = undefined
   boxState.value = 'loading'
   if (!user || !id) return
   try {
@@ -878,7 +976,7 @@ async function loadBox() {
       panels = await getCurrentOperatorPanels(id, owned.map(([operatorId]) => operatorId)).catch(() => ({}))
     }
     if (!isCurrent()) return
-    characterIdsByCard.value = new Map([...metadata].map(([id, operator]) => [id, operator?.sp_of || operator?.spOf || id]))
+    catalogById.value = metadata
     rawBox.value = owned.map(([operatorId, entry]) => {
       const operator = metadata.get(operatorId)
       const stored = normalizeOperatorCombatStats(entry.combat_stats, operator?.oddity_schema)
@@ -901,7 +999,7 @@ async function loadBox() {
       })
       return {
         id: operatorId,
-        characterId: pinCharacter(operatorId),
+        characterId: characterFor(operatorId),
         name: operator?.name || operatorId,
         avatar: operator?.avatar ? avatarUrl(operator.avatar) : resolveOperatorPortrait(operatorId, operator),
         prof: tokens(operator?.prof),
@@ -917,7 +1015,19 @@ async function loadBox() {
     })
     if (owned.length) {
       boxState.value = 'ready'
-      selectFirstGap()
+      const initialStages = basePlan.value.stages
+      activeStageIdx.value = initialStages.find(stage => !stage.locked && !stage.done && stage.missing)?.idx ??
+        initialStages.find(stage => !stage.locked && !stage.done)?.idx ?? Math.max(0, clearedStages.value - 1)
+      const rule = Object.values(panels).find(panel => panel?.rule_version)?.rule_version
+      // 面板照常先显示；星石只补算，不阻塞原配排布。
+      void readTaishanStars(id).then(snapshot => {
+        if (!isCurrent()) return
+        const rosterVersion = snapshots.map(({ game, updated_at }) => [game, updated_at])
+        starSnapshot.value = {
+          ...snapshot, rule,
+          key: JSON.stringify([version, catalog.catalog_version, rosterVersion, rule, snapshot.versions]),
+        }
+      }).catch(() => { if (isCurrent()) starSnapshot.value = false })
     } else {
       boxState.value = 'empty'
     }
@@ -939,213 +1049,274 @@ watch([storageKey, game], ([key], previous) => {
   if (key !== previous?.[0]) readPreferences(key)
   lineupSheetOpen.value = false
   closePanelSheet()
+  moreSheetMode.value = null
+  moreMenuOpen.value = false
+  pickingSeatKey.value = null
   notice.value = ''
-  showAllMobile.value = false
-  resetStageView()
+  activeStageIdx.value = 0
   void loadBox()
 }, { immediate: true, flush: 'sync' })
-watch(() => viewState.value === 'ready' && plan.value.isFull, full => {
-  if (full) onlyGaps.value = false
-})
-watch([lineupCharacters, currentRule, viewState], () => {
-  const message = removeLineupPins()
-  if (!message) return
-  savePreferences()
-  showNotice(message)
-})
 
 function retry() {
   if (accountError.value) void loadAccounts()
   else void loadBox()
 }
 
-function showNotice(message, atRoster = false) {
+function showNotice(message) {
   clearTimeout(noticeTimer)
-  rosterNotice.value = atRoster
   notice.value = message
-  noticeTimer = setTimeout(() => { notice.value = '' }, 3600)
+  noticeTimer = setTimeout(() => { notice.value = '' }, 2800)
 }
 
-function resetStageView() {
-  pickingSeat.value = null
-  activeStageIdx.value = clearedStages.value ? 0 : null
-  focusedStageIdx.value = null
-  highlightedSeatKey.value = ''
-  onlyGaps.value = false
-  adviceOpen.value = true
-  showAllAdvice.value = false
+function closeMoreMenu(restoreFocus = true) {
+  moreMenuOpen.value = false
+  if (restoreFocus) moreButton.value?.focus({ preventScroll: true })
+}
+function closeMenuOnOutside(event) {
+  if (moreMenuOpen.value && !moreWrapRef.value?.contains(event.target)) closeMoreMenu(false)
+}
+function onMoreFocusOut(event) {
+  if (event.relatedTarget && !moreWrapRef.value?.contains(event.relatedTarget)) closeMoreMenu(false)
 }
 
-function selectFirstGap() {
-  const stages = clearedStagePlans.value
-  const fallback = isFinalBattle.value ? stages[0] : stages.at(-1)
-  activeStageIdx.value = (stages.find(stage => stage.missing) ?? fallback)?.idx ?? null
-}
-
-function changeProgress(event) {
-  savedProgress.value = Number(event.target.value)
-  const cancelled = removeLineupPins()
-  resetStageView()
-  selectFirstGap()
+function setProgress(count) {
+  savedProgress.value = count
+  setCompleted(Object.fromEntries(Object.entries(completed.value).filter(([stage]) => Number(stage) < count)))
+  activeStageIdx.value = Math.max(0, count - 1)
   savePreferences()
-  if (cancelled) showNotice(cancelled)
 }
 
-function switchRule(id) {
-  const rule = ruleList.find(option => option.id === id)
-  if (!rule || rule === currentRule.value) return
-  currentRule.value = rule
-  resetStageView()
-  if (viewState.value === 'ready') selectFirstGap()
-}
-
-function scrollToItem(id, block) {
-  nextTick(() => {
-    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    document.getElementById(id)?.scrollIntoView({ behavior, block })
+async function onClickStageTab(stage) {
+  if (!stage.locked) {
+    activeStageIdx.value = stage.idx
+    return
+  }
+  const scope = storageKey.value
+  const rule = currentRule.value
+  const count = stage.idx + 1
+  const ok = await dialog.confirm({
+    title: `${stage.name}打过了吗？`,
+    message: count > clearedStages.value + 1 ? `会一起解锁到第 ${count} 关。` : `解锁后就能排${stage.name}的镇守名单。`,
+    confirmText: `打过了，解锁${stage.name}`, cancelText: '还没打',
   })
+  if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
+  setProgress(count)
+  showNotice(`已解锁${stage.name}`)
 }
 
-function onSelectStage(idx, fromPager = false) {
-  const stage = clearedStagePlans.value[idx]
-  if (!stage) return
-  activeStageIdx.value = idx
-  focusedStageIdx.value = idx
-  if (!stage.missing) onlyGaps.value = false
-  if (!isPhone.value || fromPager || showAllMobile.value || onlyGaps.value) {
-    scrollToItem(`stage-${idx}`, fromPager ? 'start' : 'nearest')
+function switchRule(rule) {
+  closeMoreMenu()
+  currentRule.value = rule
+  activeStageIdx.value = Math.max(0, clearedStages.value - 1)
+}
+
+async function onMoreAction(action) {
+  closeMoreMenu()
+  if (action === 'panel') openPanelSheet(null)
+  else if (action === 'advice' || action === 'changes') moreSheetMode.value = action
+  else if (action === 'clear-pins') await clearPins()
+  else if (action === 'new-period') await startNewPeriod()
+  else if (action === 'relock') {
+    const scope = storageKey.value
+    const rule = currentRule.value
+    const { value } = await dialog.choose({
+      title: '调整已通关关数',
+      message: '调低后，重新锁住的关会撤回完成标记，人选仍保留。',
+      choices: [{ value: 0, label: '尚未通关' }, ...rule.stages.map(({ name }, i) => ({
+        value: i + 1, label: `已通关 · ${name}`,
+      }))],
+    })
+    if (value != null && value !== clearedStages.value && scope === storageKey.value && rule === currentRule.value) {
+      setProgress(value)
+      showNotice(value ? `已调整为通关第 ${value} 关` : '已调整为尚未通关')
+    }
   }
 }
 
-function toggleOnlyGaps() {
-  onlyGaps.value = !onlyGaps.value
-  if (onlyGaps.value) selectFirstGap()
+function setCompleted(next) {
+  completedGarrisons.value = { ...completedGarrisons.value, [currentRule.value.id]: next }
 }
-
-function locateSeat(stageIdx, seatKey) {
-  onlyGaps.value = false
-  activeStageIdx.value = stageIdx
-  focusedStageIdx.value = stageIdx
-  highlightedSeatKey.value = seatKey
-  clearTimeout(flashTimer)
-  flashTimer = setTimeout(() => { highlightedSeatKey.value = '' }, 2400)
-  scrollToItem(`seat-${seatKey}`, 'center')
-}
-
-function onClickEmptySeat(seat) {
-  const suggestion = seat.suggestion
-  if (suggestion?.kind === 'missing-panel') openPanelSheet(suggestion.agent.id)
-  else {
-    adviceOpen.value = true
-    showAllAdvice.value = true
-    scrollToItem('tsf-advice-panel', 'nearest')
+function recordStages(chosenStages) {
+  const roster = Object.fromEntries(chosenStages.flatMap(stage => stage.conditions.map(condition => [
+    condition.key, condition.seats.flatMap(seat => seat.agent ? [seat.agent.id] : []),
+  ])))
+  recordedGarrisons.value = {
+    ...recordedGarrisons.value, [currentRule.value.id]: { ...actualGarrison.value, ...roster },
   }
+}
+
+async function confirmStageDone(idx) {
+  const stage = stages.value[idx]
+  if (!stage || stage.locked || stage.done || stage.missing) return
+  const scope = storageKey.value
+  const rule = currentRule.value
+  const ok = await dialog.confirm(stage.canPass ? {
+    title: `${stage.name}在游戏里放好了吗？`,
+    message: '这些密探会继续占名额，星石可以拆给别的关用。',
+    confirmText: '放好了', cancelText: '再看看',
+  } : {
+    title: `按游戏结果记为${stage.name}已完成？`,
+    message: `站内算出来还差 ${stage.shortCount} 格。以你在游戏里的结果为准，确认后这些密探继续占名额，星石可给别的关用。`,
+    confirmText: '游戏里放好了，确认完成', cancelText: '再看看',
+  })
+  if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
+  recordStages([stage])
+  setCompleted({ ...completed.value, [idx]: stage.canPass ? 'auto' : 'player' })
+  savePreferences()
+  showNotice(`${stage.name}已完成`)
+}
+
+async function revokeStageDone(idx) {
+  const stage = stages.value[idx]
+  if (!stage?.done) return
+  const scope = storageKey.value
+  const rule = currentRule.value
+  const ok = await dialog.confirm({
+    title: `撤回${stage.name}的完成标记？`,
+    message: '人选会保留，再按当前面板和星石排布。',
+    confirmText: '撤回',
+  })
+  if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
+  const next = { ...completed.value }
+  delete next[idx]
+  setCompleted(next)
+  savePreferences()
+  showNotice(`已撤回${stage.name}`)
+}
+
+async function startNewPeriod() {
+  const scope = storageKey.value
+  const rule = currentRule.value
+  const ok = await dialog.confirm({
+    title: '开始新一期泰山府？',
+    message: '只清掉各关的完成标记，保留镇守名单和手动指定。',
+    confirmText: '开始新一期',
+  })
+  if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
+  setCompleted({})
+  savePreferences()
+  showNotice('新一期开始了，名单已保留')
 }
 
 function filterPins(keep) {
   return Object.fromEntries(Object.entries(pins.value)
-    .map(([key, ids]) => [key, ids.filter(keep)])
-    .filter(([, ids]) => ids.length))
+    .map(([key, ids]) => [key, ids.map(id => id && keep(id) ? id : null)])
+    .filter(([, ids]) => ids.some(Boolean)))
 }
 
 function setPins(next) {
   pinnedGarrisons.value = { ...pinnedGarrisons.value, [currentRule.value.id]: next }
 }
 
-function removeLineupPins() {
-  const characters = lineupCharacters.value
-  if (viewState.value !== 'ready' || !characters.size || !pinCount.value) return ''
-  const cancelled = new Set()
-  const next = filterPins(id => {
-    if (!characters.has(pinCharacter(id))) return true
-    cancelled.add(id)
-    return false
-  })
-  if (!cancelled.size) return ''
-  setPins(next)
-  return [...cancelled].map(id => `已取消 ${agentsById.value.get(id)?.name ?? id} 的镇守指定（已选为出战）`).join(' · ')
+function openSeatPicker(seat) {
+  pickingSeatKey.value = seat.key
+}
+async function closePicker() {
+  const key = pickingSeatKey.value
+  pickingSeatKey.value = null
+  await nextTick()
+  if (key) document.getElementById(`seat-${key}`)?.focus({ preventScroll: true })
 }
 
 function pinSeat(agent) {
-  const seat = pickedSeat.value
-  if (!seat || seat.agent?.id === agent.id) return
-  const keep = id => pinCharacter(id) !== characterIdOf(agent)
-  const next = filterPins(keep)
-  const ids = pickedCondition.value.seats.filter(item => item.pinned).map(item => item.agent.id)
-  const replaceId = seat.pinned ? seat.agent.id : null
-  next[seat.conditionKey] = ids.filter(id => id === replaceId || keep(id)).map(id => id === replaceId ? agent.id : id)
-  if (!replaceId) next[seat.conditionKey].push(agent.id)
-  pickingSeat.value = null
-  setPins(next)
+  const { stage, seat } = pickedContext.value ?? {}
+  if (!seat || stage.done || seat.agent?.id === agent.id ||
+      lineupCharacters.value.has(characterIdOf(agent)) || completedCharacters.value.has(characterIdOf(agent))) return
+  const next = filterPins(id => characterFor(id) !== characterIdOf(agent))
+  const ids = next[seat.conditionKey] ?? []
+  ids[Number(seat.key.split('-').at(-1))] = agent.id
+  setPins({ ...next, [seat.conditionKey]: ids })
+  void closePicker()
   savePreferences()
-  showNotice(`已指定 ${agent.name} 镇守 ${seatTitle(seat)} · ${planStatus()}`, true)
+  showNotice(`已指定 ${agent.name}`)
 }
 
 function unpinSeat() {
-  const seat = pickedSeat.value
-  if (!seat?.pinned) return
-  const next = { ...pins.value, [seat.conditionKey]: pins.value[seat.conditionKey].filter(id => id !== seat.agent.id) }
-  pickingSeat.value = null
+  const { stage, seat } = pickedContext.value ?? {}
+  if (!seat?.pinned || stage.done) return
+  const next = { ...pins.value }
+  const ids = [...next[seat.conditionKey]]
+  ids[Number(seat.key.split('-').at(-1))] = null
+  if (ids.some(Boolean)) next[seat.conditionKey] = ids
+  else delete next[seat.conditionKey]
   setPins(next)
+  void closePicker()
   savePreferences()
-  showNotice(`已将 ${seatTitle(seat)} 的 ${seat.agent.name} 席位交给自动排 · ${planStatus()}`, true)
+  showNotice('已交给自动排')
 }
 
 async function clearPins() {
-  const key = storageKey.value
+  const scope = storageKey.value
   const rule = currentRule.value
-  const confirmed = await dialog.confirm({
-    title: '清除本规则的全部镇守指定？',
-    message: '清除后，所有席位将交给自动排。',
+  const ok = await dialog.confirm({
+    title: '清除全部手动指定？',
+    message: '未完成的关会重新排，已完成的名单不变。',
     confirmText: '清除指定',
   })
-  if (!confirmed || key !== storageKey.value || rule !== currentRule.value) return
+  if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
   setPins({})
   savePreferences()
-  showNotice(`已清除镇守指定 · ${planStatus()}`, true)
+  showNotice('已清除手动指定')
 }
 
 async function editPickedPanel() {
-  const seat = pickedSeat.value
-  if (!seat?.agent) return
-  await closePickerAndFocusSeat(seat)
-  openPanelSheet(seat.agent.id)
+  const agent = pickedContext.value?.seat.agent
+  if (!agent || !agentsById.value.has(agent.id)) return
+  await closePicker()
+  openPanelSheet(agent.id)
 }
 
 async function showPickedSuggestion() {
-  const seat = pickedSeat.value
-  if (!seat) return
-  await closePickerAndFocusSeat(seat)
-  onClickEmptySeat(seat)
+  const suggestion = pickedContext.value?.seat.suggestion
+  await closePicker()
+  if (suggestion?.kind === 'missing-panel' && suggestion.agent) openPanelSheet(suggestion.agent.id)
+  else moreSheetMode.value = 'advice'
 }
 
-async function closePickerAndFocusSeat(seat) {
-  pickingSeat.value = null
+function closeMoreSheet() {
+  moreSheetMode.value = null
+}
+
+async function onMoreOpenPanel(agentId) {
+  closeMoreSheet()
   await nextTick()
-  document.getElementById(`seat-${seat.key}`)?.focus({ preventScroll: true })
+  openPanelSheet(agentId)
+}
+
+async function onMoreLocateSeat({ stageIdx, seatKey }) {
+  closeMoreSheet()
+  activeStageIdx.value = stageIdx
+  highlightedSeatKey.value = seatKey
+  clearTimeout(flashTimer)
+  flashTimer = setTimeout(() => { highlightedSeatKey.value = '' }, 2200)
+  await nextTick()
+  document.getElementById(`seat-${seatKey}`)?.focus()
 }
 
 function saveLineup(ids) {
-  battleLineups.value = { ...battleLineups.value, [battleKey.value]: ids }
-  const cancelled = removeLineupPins()
+  const characters = new Set()
+  const validIds = ids.filter(id => {
+    const character = characterFor(id)
+    if (completedCharacters.value.has(character) || characters.has(character)) return false
+    characters.add(character)
+    return true
+  })
+  battleLineups.value = { ...battleLineups.value, [battleKey.value]: validIds }
+  const removed = []
+  setPins(filterPins(id => {
+    if (!characters.has(characterFor(id))) return true
+    removed.push(agentsById.value.get(id)?.name ?? id)
+    return false
+  }))
   savePreferences()
-  return cancelled
+  return removed.length ? `；已取消 ${removed.join('、')} 的镇守指定` : ''
 }
 
-function applyLineup(nextIds) {
-  const cancelled = saveLineup([...lineupIds.value.filter(id => !agentsById.value.has(id)), ...nextIds])
+function applyLineup(ids) {
+  const saved = new Set(lineupIds.value.filter(id => !agentsById.value.has(id)))
+  const cancelled = saveLineup([...ids, ...saved])
   lineupSheetOpen.value = false
-  showNotice([`已更新${battleName.value}出战名单（${nextIds.length} 人）`, planStatus(), cancelled].filter(Boolean).join(' · '))
-}
-
-function recordGarrison() {
-  const recorded = Object.fromEntries(clearedConditions.value.map(({ key, ids }) => [key, ids]))
-  recordedGarrisons.value = {
-    ...recordedGarrisons.value,
-    [currentRule.value.id]: { ...actualGarrison.value, ...recorded },
-  }
-  savePreferences()
-  showNotice('已记录当前实际镇守')
+  showNotice(`已更新${battleName.value}出战（${activeLineupIds.value.length} 人）${cancelled}`)
 }
 
 function openPanelSheet(agentId) {
@@ -1158,12 +1329,6 @@ function closePanelSheet() {
   panelEditAgentId.value = null
 }
 
-function planStatus() {
-  const { filledTotal, totalSeats, missingTotal, isFull } = plan.value
-  if (!totalSeats) return '当前无需镇守'
-  return isFull ? '镇守已排满' : `当前 ${filledTotal}/${totalSeats}，差 ${missingTotal} 席`
-}
-
 function savePanelOverride({ id, attack, hp }) {
   if (attack == null && hp == null) {
     resetPanelOverride(id)
@@ -1171,8 +1336,7 @@ function savePanelOverride({ id, attack, hp }) {
   }
   panelOverrides.value = { ...panelOverrides.value, [id]: { attack, hp } }
   savePreferences()
-  const agent = rawBox.value.find(item => item.id === id)
-  showNotice(`已校准 ${agent.name} 面板 · ${planStatus()}`)
+  showNotice(`已校准 ${agentsById.value.get(id)?.name ?? id} 的面板`)
 }
 
 function resetPanelOverride(id) {
@@ -1181,23 +1345,25 @@ function resetPanelOverride(id) {
   delete next[id]
   panelOverrides.value = next
   savePreferences()
-  showNotice(`已恢复自动读取面板 · ${planStatus()}`)
+  showNotice('已恢复自动面板')
 }
 
 function resetAllPanelOverrides() {
   panelOverrides.value = {}
   savePreferences()
-  showNotice(`已恢复当前账号全部自动面板 · ${planStatus()}`)
+  showNotice('已恢复自动面板')
 }
 
 function toggleLineupAgent(id) {
-  const selected = lineupIds.value.includes(id)
-  const cancelled = saveLineup(selected ? lineupIds.value.filter(item => item !== id) : [...lineupIds.value, id])
-  const agent = rawBox.value.find(item => item.id === id)
-  showNotice([`已将 ${agent.name} ${selected ? '移出' : '加入'}${battleName.value}出战名单`, planStatus(), cancelled].filter(Boolean).join(' · '))
+  if (completedCharacters.value.has(characterFor(id))) return
+  const selected = activeLineupIds.value.includes(id)
+  const otherIds = lineupIds.value.filter(item => characterFor(item) !== characterFor(id))
+  const cancelled = saveLineup(selected ? otherIds : [...otherIds, id])
+  showNotice(`已将 ${agentsById.value.get(id)?.name ?? id} ${selected ? '移出' : '加入'}${battleName.value}出战${cancelled}`)
 }
 </script>
 
 <style src="./taishanPage.css"></style>
 <style src="./taishanPageDesktop.css"></style>
 <style src="./taishanPageMobile.css"></style>
+<style src="./taishanPageSingle.css"></style>
