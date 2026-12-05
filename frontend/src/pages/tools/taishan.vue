@@ -576,6 +576,7 @@ import {
 import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
 import { avatarUrl } from '../../api/request.js'
+import { operatorPanelHint } from '../../utils/operatorPanelRequest.js'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
@@ -882,6 +883,7 @@ async function loadBox() {
       const operator = metadata.get(operatorId)
       const stored = normalizeOperatorCombatStats(entry.combat_stats, operator?.oddity_schema)
       const stones = Object.fromEntries((entry.star_stones ?? []).map(({ type, name, level }) => [type, { name, level }]))
+      const serverResult = panels[operatorId]
       const { attack, hp, attackSource, hpSource, panelStatus } = calculateOperatorCombatStats({
         stored,
         input: {
@@ -894,7 +896,7 @@ async function loadBox() {
           stones,
           oddities: stored.oddities,
         },
-        serverResult: panels[operatorId],
+        serverResult,
         allowAutomatic: account.value.operator_panel_auto_fill !== false,
       })
       return {
@@ -910,6 +912,7 @@ async function loadBox() {
         attackSource,
         hpSource,
         panelUnsupported: panelStatus === 'unsupported',
+        panelHint: serverResult?.reason === 'quality_unsupported' ? operatorPanelHint(serverResult) : '',
       }
     })
     if (owned.length) {

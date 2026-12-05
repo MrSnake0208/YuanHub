@@ -61,7 +61,8 @@
 
         <div v-if="editingAgent.needsPanel" class="tsf-inline-notice">
           <Info :size="15" aria-hidden="true" />
-          <span>{{ editingAgent.panelUnsupported ? '该密探暂不支持自动计算' : '该密探的面板尚未填全' }}，可手填缺少的攻击或生命。</span>
+          <span v-if="editingAgent.panelHint">{{ editingAgent.panelHint }}</span>
+          <span v-else>{{ editingAgent.panelUnsupported ? '该密探暂不支持自动计算' : '该密探的面板尚未填全' }}，可手填缺少的攻击或生命。</span>
         </div>
 
         <div class="tsf-stat-fields">
@@ -191,7 +192,7 @@
                   <strong>{{ agent.name }}</strong>
                   <span class="tsf-pick-lv">{{ levelLabel(agent.level) }}</span>
                   <span v-if="agent.needsPanel" class="tsf-status-tag" :class="agent.panelUnsupported ? 'is-unsupported' : 'is-unfilled'">
-                    {{ agent.panelUnsupported ? '暂不支持自动计算' : '未填写' }}
+                    {{ agent.panelHint ? '含非橙色星石' : agent.panelUnsupported ? '暂不支持自动计算' : '未填写' }}
                   </span>
                   <span v-else-if="agent.isManual" class="tsf-status-tag is-manual">已手改</span>
                 </span>

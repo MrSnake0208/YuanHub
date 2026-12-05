@@ -78,6 +78,8 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 
 `loadout` 缺失使用已保存配装；提供时作为完整草稿，未填槽位为空。实例只能来自本人账号，后端核对主/辅槽位、职业/属性、品质等级、同实例与同系列重复及 generation。旧档案仅有名称星石而没有稳定实例配装时要求核对配装，不静默当作空配装。
 
+自动计算仅支持橙色星石。配装含非橙色星石时返回 `incomplete`，`reason` 为 `quality_unsupported`，`missing_fields` 指向对应槽位（如 `loadout.main1`）；不忽略该星石，也不返回攻击或生命数值。各品质仍可录入和装配，全橙配装的命格加成沿用现有规则。
+
 等级、修为、突破、奇闻必须是整数或允许的 null，不接受数字字符串/小数；未知字段（包括 user_id、game、extra、系数、源 ID）拒绝。缺失养成返回 `incomplete`；格式、越界、非法组合返回 422。`huaji.owned` 必须为布尔；未拥有时 stage=0，awakened 不得 true。本体/SP 共享等级、突破、修为的既有档案语义不变。
 
 觉醒是五星后的可选阶段：`awakened` 缺失、null 或 false 均按未觉醒计算，不出现在 `missing_fields` 中；true 叠加觉醒加成，必须为 stage=25。已确认觉醒且 stage 缺失/null 的历史记录按五星读取；明确传入低于五星的 stage 与 true 组合返回 422。编辑降星须同时清除觉醒；PATCH 未提供 awakened 仍保留已有记录。规则包不需要因此重新导入。

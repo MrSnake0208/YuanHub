@@ -119,6 +119,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 新增 `POST /v1/operator/panel/preview` 和 `/current`，使用站内 JWT 并沿用 Beta 准入，无需管理员角色。不是 OpenAPI Token 接口。前者接收本人账号、密探养成和本人星石实例草稿；后者最多100个不同密探ID。只返回最终攻击/生命、状态、缺失字段和规则版本，禁止客户端系数。面板计算由后端执行，客户端不包含计算规则。公开分享只向已登录的查看者返回已授权条目的自动计算结果；匿名查看只显示手填或采集值。
 
+自动计算仅支持橙色星石。配装含非橙色星石时，`status` 为 `incomplete`，`reason` 为 `quality_unsupported`，`missing_fields` 指向对应槽位（如 `loadout.main1`）。已登录的分享查看者会收到相同的计算结果。
 
 ### 觉醒默认值（2026-10-22）
 
@@ -154,7 +155,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 - 化极由 YuanHub 现有 canonical 规则解析普通/SP/旧 31 等记录，再投影整星；未知保留 null。等级未知不当 0，已记录的修为 0 保留。
 - `OperatorService.current` 合并 `*` / `universal` 和游戏专属记录，返回账号的实际游戏。命盘只取实际 `discs`，不读取目标配置，不拼盘。
 - 星石从当前背包实例与佩戴槽位解析，仅 generation 一致时投影；不导出完整背包或目标。缺失佩戴无法证明满足要求。
-- `panel` 返回 `status/attack/hp/reason`；已授权连接可读取其所属账号的计算结果，只有计算服务返回 `calculated` 才有数值。缺规则或缺输入不回退为零，也不使用可能过期的扫描/手动面板，不导出计算系数。
+- `panel` 返回 `status/attack/hp/reason`；已授权连接可读取其所属账号的计算结果，只有计算服务返回 `calculated` 才有数值。配装含非橙色星石时返回 `incomplete / quality_unsupported`。缺规则或缺输入不回退为零，也不使用可能过期的扫描/手动面板，不导出计算系数。
 - 撤销阻止后续服务器读取，不能远程抹除接入方已缓存的副本。作业站提供「断开并清除本地档案」。
 
 部署顺序：YuanHub 后端 → Share 后端 → 两站前端。生产默认上游 `https://api-hub.maayuan.com`；Share 服务端受控配置 `yuanhub.matcher.base-url` 可指定本地开发上游，客户端不能指定目标 URL。YuanHub 前端 `VITE_SHARE_URL` 仅控制打开作业站的链接。
