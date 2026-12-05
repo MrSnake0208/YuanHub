@@ -165,13 +165,18 @@ class OperatorPanelService(
             val inventory = context.stars?.inventory.orEmpty().associateBy { it.instanceId }
             val assigned = slots.filterValues { it != null }
             if (assigned.values.distinct().size != assigned.size) throw PanelInputException("loadout", "duplicate_instance")
-            val stones = assigned.map { (slot, instance) ->
+            val equipped = assigned.mapValues { (slot, instance) ->
                 val star = inventory[instance] ?: throw PanelInputException("loadout.$slot", "instance_unavailable")
                 val kind = if (slot.startsWith("main")) "main" else "support"
                 if (star.kind != kind) throw PanelInputException("loadout.$slot", "invalid_slot")
                 if (!allowed(star.name, catalog)) throw PanelInputException("loadout.$slot", "operator_restriction")
-                val quality = listOf("white", "green", "blue", "purple", "orange").indexOf(star.quality) + 1
-                val stone = bundle.stars.singleOrNull { it.name == star.name && it.quality == quality && it.kind == kind }
+                star
+            }
+            equipped.entries.firstOrNull { it.value.quality != "orange" }?.let { (slot, _) ->
+                throw PanelInputException("loadout.$slot", "quality_unsupported")
+            }
+            val stones = equipped.map { (slot, star) ->
+                val stone = bundle.stars.singleOrNull { it.name == star.name && it.quality == 5 && it.kind == star.kind }
                     ?: throw PanelInputException("loadout.$slot", "unsupported")
                 PanelStone(stone.sourceId, star.level, star.breakthroughStage)
             }
@@ -199,7 +204,7 @@ class OperatorPanelService(
                     "loadout.${slots.filterValues { it != null }.keys.elementAt(match.groupValues[1].toInt())}"
                 }
             }
-            if (strict && error.reason !in setOf("missing", "unsupported")) invalid(field)
+            if (strict && error.reason !in setOf("missing", "unsupported", "quality_unsupported")) invalid(field)
             return OperatorPanelResponse(
                 "incomplete",
                 missingFields = listOf(field),
