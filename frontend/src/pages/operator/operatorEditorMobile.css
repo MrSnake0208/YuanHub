@@ -2,6 +2,27 @@
   .agent-editor-mask { padding: 16px; }
   .agent-editor { height: 100%; }
   .agent-editor-scroll { scroll-padding-top: 50px; }
+  .unowned {
+    --unowned-offset: 112px;
+    /* 抵消卡片的初始下移量，吸顶后卡片距滚动区顶部仍为 16px。 */
+    position: sticky;
+    top: calc(16px - var(--unowned-offset));
+    left: auto;
+    transform: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: auto;
+    height: 0;
+    overflow: visible;
+  }
+  .unowned-card {
+    width: min(420px, calc(100% - 48px));
+    margin-top: var(--unowned-offset);
+    padding: 24px 20px;
+    border-style: solid;
+    box-shadow: 0 12px 32px rgba(var(--theme-shadow-rgb, 73, 59, 44), .18);
+  }
   .mods { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; padding-top: 14px; }
   .mod-discs { grid-column: 1 / -1; }
   .disc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -14,7 +35,8 @@
   .mods { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px max(12px, env(safe-area-inset-right)) 24px max(12px, env(safe-area-inset-left)); }
   .mod { gap: 10px; padding: 14px 12px; border-radius: 14px; scroll-margin-top: 4px; }
   .mod-head h3 { font-size: 18px; }
-  .unowned { top: 16px; transform: translateX(-50%); }
+  .unowned { --unowned-offset: 120px; }
+  .unowned-card { width: min(360px, calc(100% - 48px)); padding: 22px 18px; }
   .seg-node button { font-size: var(--fs-caption); }
   .odd-row { grid-template-columns: 52px minmax(0, 1fr) 40px; gap: 8px; }
   .mod-discs .mod-head { flex-wrap: wrap; }

@@ -30,6 +30,8 @@
 
 .hero-panel .stat-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hero-panel { position: relative; display: grid; gap: 8px; min-width: 0; padding: 16px 0; }
+.hero-panel[inert] { opacity: .32; filter: grayscale(.5); pointer-events: none; user-select: none; }
+.hero-panel[inert] :is(.hero-warn, .src-hint, .src-btn em) { visibility: hidden; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .stat-cell { display: grid; gap: 2px; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .stat-cell.editing { border-color: var(--accent); }

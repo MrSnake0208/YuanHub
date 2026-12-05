@@ -23,7 +23,7 @@
       </div>
     </div>
 
-    <div v-if="editForm.owned" class="hero-panel">
+    <div class="hero-panel" :inert="!editForm.owned || undefined" :aria-hidden="!editForm.owned || undefined">
       <span class="stat-live" role="status" aria-atomic="true">{{ announcedPanel }}</span>
       <div class="stats">
         <div v-for="stat in stats" :key="stat.key" class="stat-cell" :class="{ editing: inputFocus?.kind === stat.key }">
@@ -46,7 +46,8 @@
       </div>
       <div class="src-row">
         <button v-if="editorPanelUnsupported" type="button" class="src-btn" disabled>面板来源 <b>手填</b></button>
-        <details v-else ref="sourceMenu" class="source-select" data-editor-popover @focusout="!$event.currentTarget.contains($event.relatedTarget) && ($event.currentTarget.open = false)"
+        <details v-else ref="sourceMenu" class="source-select" data-editor-popover :open="editForm.owned ? undefined : false"
+          @focusout="!$event.currentTarget.contains($event.relatedTarget) && ($event.currentTarget.open = false)"
           @keydown.esc.stop="sourceMenu.open = false; sourceMenu.querySelector('summary').focus()">
           <summary class="src-btn">
             <SlidersHorizontal :size="14" aria-hidden="true" />面板来源 <b>{{ sourceLabel }}</b>
@@ -89,7 +90,12 @@ const {
   canUseAutomaticPanel, panelAutoFillEnabled, editorPanelResult, panelPreviewState, editingObservedStatus,
 } = props.editorContext;
 
-const editorPanelUnsupported = computed(() => !canUseAutomaticPanel.value || editorPanelResult.value?.status === "unsupported");
+const editorPanelUnsupported = computed(() => {
+  const result = editorPanelResult.value;
+  if (!canUseAutomaticPanel.value) return true;
+  if (!editForm.value.owned && result?.reason === "not_owned") return false;
+  return result?.status === "unsupported";
+});
 const editorPanelHint = computed(() => {
   if (!canUseAutomaticPanel.value) return "";
   const result = editorPanelResult.value;
@@ -148,7 +154,7 @@ function startCombatInput(kind) {
 
 function editorCombatPlaceholder(kind, displayLabel) {
   const result = calculatedCombatStats.value;
-  if (result[kind] != null) return displayLabel;
+  if (!editForm.value.owned || result[kind] != null) return displayLabel;
   const reference = kind === "attack" ? result.automaticAttack : result.automaticHp;
   return combatDisplayMode.value[kind] === "manual" && reference != null
     ? `参考 ${reference.toLocaleString("zh-CN")}`
