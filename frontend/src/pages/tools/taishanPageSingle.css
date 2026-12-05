@@ -291,6 +291,11 @@
   font: 700 11.5px/1 var(--font-b);
 }
 
+.v4-tab-waiting {
+  color: var(--ink-60);
+  font: 700 11.5px/1 var(--font-b);
+}
+
 /* 悬浮短反馈（9.1 不推挤主卡片） */
 .v4-toast {
   position: fixed;
@@ -761,6 +766,11 @@
   .v4-tab-gap,
   .v4-tab-ready {
     display: none;
+  }
+
+  .v4-stage-tab.is-waiting {
+    flex-direction: column;
+    gap: 2px;
   }
 
   .v4-stage-card {
