@@ -1050,29 +1050,36 @@
         "
         @input="setOperatorRemarkDraft(e, $event.target.value)"
       ></textarea>
-      <small v-if="dirty" class="ledger-card-save-hint">仅修改养成记录，不扣除库存</small>
-      <small v-if="dirty && upgradeBlock" class="ledger-card-save-hint">{{ upgradeBlock }}</small>
-      <div class="ledger-card-actions" :class="{ 'has-upgrade-preview': dirty }">
-        <template v-if="dirty"
-          ><button
+      <div class="ledger-card-actions" :class="{ 'is-editing': dirty }">
+        <template v-if="dirty">
+          <button
             class="ledger-card-cancel"
             type="button"
             :disabled="identity.submitState === 'submitting'"
             @click="emit('cancel', e)"
           >
-            取消</button
-          ><button
+            取消
+          </button>
+          <button
             class="ledger-card-cancel ledger-popover-trigger"
             type="button"
-            :disabled="Boolean(upgradeBlock)"
-            @click="emit('preview-upgrade', e)"
+            aria-label="扣库存保存"
+            :disabled="identity.submitState === 'submitting'"
+            :aria-disabled="Boolean(upgradeBlock)"
+            :title="upgradeBlock ? '扣库存保存：' + upgradeBlock : '保存并扣除库存'"
+            :aria-describedby="upgradeBlock ? 'ledger-upgrade-reason-' + e.id : undefined"
+            @click="previewOrExplainUpgrade"
+            @blur="hideUpgradeReason"
+            @keydown.esc="hideUpgradeReason"
           >
-            保存并扣除库存</button
-          ><button
+            <span>扣库存<span class="ledger-stock-save-suffix">保存</span></span>
+          </button>
+          <button
             class="ledger-card-save"
             type="button"
             aria-label="保存"
-            title="保存"
+            :title="saveDescription"
+            :aria-describedby="'ledger-save-description-' + e.id"
             :disabled="
               !catalogReady || identity.submitState === 'submitting' ||
               identity.annotationBusy
@@ -1080,8 +1087,12 @@
             @click="emit('save', e)"
           >
             <Save :size="13" aria-hidden="true" /><span class="ledger-save-label">保存</span>
-          </button></template
-        ><button
+          </button>
+          <span :id="'ledger-save-description-' + e.id" class="sr-only">{{ saveDescription }}</span>
+          <span v-if="upgradeBlock" :id="'ledger-upgrade-reason-' + e.id"
+            :class="visibleUpgradeReason === upgradeBlock ? 'ledger-upgrade-reason' : 'sr-only'">{{ upgradeBlock }}</span>
+        </template>
+        <button
           v-else
           class="ledger-full-edit"
           type="button"
@@ -1202,6 +1213,23 @@ const selected = computed(() => isCardSelected(e.value.id));
 const statusText = computed(() => operatorAnnotationStatusLabel(identity.value.status));
 const dirty = computed(() => cardHasDraft(e.value));
 const upgradeBlock = computed(() => cardDraftUpgradeBlock(e.value));
+const saveDescription = "仅修改养成记录，不扣除库存";
+const visibleUpgradeReason = ref("");
+let upgradeReasonTimer;
+function hideUpgradeReason() {
+  clearTimeout(upgradeReasonTimer);
+  visibleUpgradeReason.value = "";
+}
+function previewOrExplainUpgrade() {
+  hideUpgradeReason();
+  if (upgradeBlock.value) {
+    visibleUpgradeReason.value = upgradeBlock.value;
+    upgradeReasonTimer = setTimeout(hideUpgradeReason, 3500);
+    return;
+  }
+  emit("preview-upgrade", e.value);
+}
+onBeforeUnmount(() => clearTimeout(upgradeReasonTimer));
 const growth = computed(() => ensureCardDraft(e.value));
 const popover = computed(() => {
   const prefix = e.value.id + ":";
@@ -2108,6 +2136,53 @@ label.ledger-disc-option.c-blue.is-checked {
 .ledger-full-edit-label {
   inline-size: 4em;
   white-space: nowrap;
+}
+.ledger-card-actions.is-editing {
+  position: relative;
+  column-gap: 4px;
+}
+.ledger-card-actions.is-editing button {
+  white-space: nowrap;
+}
+.ledger-card-actions button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ledger-upgrade-reason {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: calc(100% + 4px);
+  z-index: var(--z-popover);
+  width: max-content;
+  max-width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font: 12px/1.5 var(--font-b);
+  pointer-events: none;
+}
+@media (min-width: 641px) {
+  .ledger-card-actions.is-editing button { padding: 0 4px; }
+}
+@media (max-width: 640px) {
+  .ledger-card-actions.is-editing button { position: relative; min-inline-size: 44px; }
+  /* Keep the hit width of the original seven-character stock action. */
+  .ledger-card-actions.is-editing .ledger-popover-trigger { min-inline-size: calc(7em + 14px); }
+  .ledger-card-actions.is-editing button::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0 auto;
+    min-height: 44px;
+    height: 100%;
+  }
+}
+@media (max-width: 360px) {
+  .ledger-card-actions.is-editing button.ledger-popover-trigger {
+    min-inline-size: 44px;
+    padding-inline: 4px;
+  }
+  .ledger-stock-save-suffix { display: none; }
 }
 .agent-ledger-card--editable.agent-ledger-card--v2.is-stat-focused {
   box-shadow: none;

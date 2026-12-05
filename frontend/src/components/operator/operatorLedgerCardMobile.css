@@ -614,10 +614,6 @@
   width: 42px;
   text-align: center;
 }
-.ledger-card-save-hint {
-  font-size: 12px;
-  line-height: 1.5;
-}
 .ledger-material-list {
   display: flex !important;
   flex-direction: column;

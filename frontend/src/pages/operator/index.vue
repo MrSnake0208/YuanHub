@@ -194,8 +194,8 @@
             :is-logged-in="auth.isLoggedIn"
             :game="gameFilter"
             :image-entries="boxImageEntries"
-            :image-filtered-ids="filteredCurrent.map(entry => entry.id)"
-            :image-selected-ids="batchImageSelectedIds"
+            :image-filtered-ids="imageFilteredIds"
+            :image-selected-ids="batchSelectedIdList"
             :selected-only="shareSelectedOnly"
             :image-ready="boxImageReady"
             :image-error="accountError || error || catalogError"
@@ -434,8 +434,8 @@
                 :rarity-options="rarityOptions"
                 :prof-options="profOptions"
                 :sub-prof-options="subProfOptions"
-                :status-options="manifestOwnershipKnown ? manifestStatusOptions : []"
-                :status-counts="manifestOwnershipKnown ? { owned: manifestOwned, missing: manifestMissing } : {}"
+                :status-options="manifestOwnershipKnown ? manifestStatusOptions : EMPTY_LIST"
+                :status-counts="manifestStatusCounts"
                 v-model:rarity-filter="rarityFilter"
                 v-model:prof-filter="profFilter"
                 v-model:sub-prof-filter="subProfFilter"
@@ -902,7 +902,7 @@
                   v-if="auth.isLoggedIn && accountId" :key="accountId + ':' + gameFilter"
                   :value="organizationData" :account-id="accountId" :game="gameFilter" :catalog="catalogMap"
                   :ready="organizationReady" :loading="organizationLoading" :saving="organizationSaving" :error="organizationError"
-                  :selected-ids="Array.from(batchSelectedIds)"
+                  :selected-ids="batchSelectedIdList"
                   :save="saveOrganization" :reload="reloadOrganization"
                 />
                 <div
@@ -1690,7 +1690,7 @@
           数据仅供参考，请以游戏内实际养成为准
         </template>
       </SiteFooter>
-      <OperatorDiscTargetModal :entry="discTargetEntry" :catalog="catalogMap[discTargetEntryId]?.discs || []"
+      <OperatorDiscTargetModal :entry="discTargetEntry" :catalog="catalogMap[discTargetEntryId]?.discs || EMPTY_LIST"
         @close="discTargetEntryId = ''" @edit="editDiscTarget" />
       <StarLoadoutModal
         :open="starLoadoutOpen"
@@ -1949,6 +1949,7 @@ import {
 import { operatorReviewCanClose, operatorReviewField, operatorReviewFieldLabel, operatorReviewIssueText, operatorReviewReceiptItem, operatorReviewSource, operatorReviewValueLabel } from "../../utils/operatorScanReview.js";
 
 const ODDITY_KEYS = OPERATOR_ODDITY_KEYS;
+const EMPTY_LIST = Object.freeze([]);
 const growthTrackingEnabled = isFeatureEnabled(
   FEATURE_KEYS.OPERATOR_GROWTH_TRACKING,
 );
@@ -3919,6 +3920,9 @@ const manifestMissing = computed(function () {
 const manifestOwnershipKnown = computed(() => !auth.isLoggedIn ||
   (!!currentAccount.value && !accountsLoading.value && !accountError.value && !error.value &&
     currentLoadedKey.value === accountId.value + ":" + gameFilter.value));
+const manifestStatusCounts = computed(() => manifestOwnershipKnown.value
+  ? { owned: manifestOwned.value, missing: manifestMissing.value }
+  : {});
 
 // 图鉴展示列表：在全量基础上叠加品质 / 属性 / 职业 / 搜索 / 拥有状态 / 养成条件
 const catalogFilterState = computed({
@@ -4178,6 +4182,20 @@ function compareCurrentEntries(a, b) {
   return String(a.name || a.id).localeCompare(String(b.name || b.id), "zh-CN");
 }
 
+const upgradeCandidates = computed(function () {
+  const candidates = [];
+  if (cardMaterialLoadedAccount.value !== accountId.value) return candidates;
+  for (const entry of ownedCurrentEntries.value) {
+    if (!entry?.id) continue;
+    const growing = operatorStatus(entry) === "growing";
+    const level = growing && quickGrowthRequirementReady(entry, "level");
+    const elite = growing && quickGrowthRequirementReady(entry, "elite");
+    const huaji = quickGrowthRequirementReady(entry, "star");
+    if (level || elite || huaji) candidates.push({ entry, level, elite, huaji });
+  }
+  return candidates;
+});
+
 const upgradeReadyGroups = computed(function () {
   const groups = {
     growth: [],
@@ -4186,22 +4204,18 @@ const upgradeReadyGroups = computed(function () {
     huaji: [],
     favoriteHuaji: [],
   };
-  if (cardMaterialLoadedAccount.value !== accountId.value) return groups;
-  ownedCurrentEntries.value.forEach(function (entry) {
-    const status = operatorStatus(entry);
-    if (status === "growing") {
-      const levelReady = quickGrowthActionAvailable(entry, "level");
-      const eliteReady = quickGrowthActionAvailable(entry, "elite");
-      if (levelReady) groups.level.push(entry);
-      if (eliteReady) groups.elite.push(entry);
-      if (levelReady || eliteReady) groups.growth.push(entry);
-    }
-    if (quickGrowthActionAvailable(entry, "star", 1)) {
+  for (const { entry, level, elite, huaji } of upgradeCandidates.value) {
+    if (cardSubmitStates.value[entry.id] === "submitting" ||
+        (cardDraftBaselines.value[entry.id] && cardHasDraft(entry))) continue;
+    if (level) groups.level.push(entry);
+    if (elite) groups.elite.push(entry);
+    if (level || elite) groups.growth.push(entry);
+    if (huaji) {
       groups.huaji.push(entry);
       if (favoriteAgentIds.value.has(entry.id))
         groups.favoriteHuaji.push(entry);
     }
-  });
+  }
   return groups;
 });
 
@@ -4220,10 +4234,10 @@ const growthReadySummary = computed(function () {
     " 位"
   );
 });
-const favoriteHuajiNames = computed(function () {
-  return upgradeReadyGroups.value.favoriteHuaji.map(function (entry) {
-    return entry.name || entry.id;
-  });
+const favoriteHuajiNames = computed(function (previous) {
+  const names = upgradeReadyGroups.value.favoriteHuaji.map(entry => entry.name || entry.id);
+  return previous && previous.length === names.length && names.every((name, i) => name === previous[i])
+    ? previous : names;
 });
 const activeUpgradeReadyIds = computed(function () {
   const entries =
@@ -4284,6 +4298,7 @@ const filteredCurrent = computed(() => {
     : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction));
 });
 const filteredRelationships = computed(() => currentResults(relationshipFilterState.value).sort(compareCurrentEntries));
+const imageFilteredIds = computed(() => filteredCurrent.value.map(entry => entry.id));
 
 const boxImageReady = computed(() => auth.isLoggedIn && !accountsLoading.value && !accountError.value &&
   !loading.value && !error.value && !catalogLoading.value && !catalogError.value &&
@@ -4320,7 +4335,7 @@ const batchSelectedIds = computed(function () {
       }),
   );
 });
-const batchImageSelectedIds = computed(() => Array.from(batchSelectedIds.value));
+const batchSelectedIdList = computed(() => Array.from(batchSelectedIds.value));
 const batchSelectedCount = computed(function () {
   return batchSelectedIds.value.size;
 });
@@ -5699,13 +5714,6 @@ function quickGrowthRequirementReady(entry, field) {
   )
     return false;
   return true;
-}
-
-function quickGrowthActionAvailable(entry, field) {
-  if (!entry || !entry.id || cardSubmitStates.value[entry.id] === "submitting")
-    return false;
-  if (cardDraftBaselines.value[entry.id] && cardHasDraft(entry)) return false;
-  return quickGrowthRequirementReady(entry, field);
 }
 
 function growthActionState(entry, field, target, readyLabel = "可升级") {
