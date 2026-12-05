@@ -88,8 +88,8 @@
 
     <Teleport to="body" :disabled="!inline">
       <div v-if="!inline || pickerOpen" :class="inline ? 'sheet-mask' : 'star-picker-flow'" :style="inline ? pickerViewportStyle : undefined" @click.self="inline && !manualAddOpen && closePicker()">
-        <div ref="pickerPanel" :class="inline ? 'sheet' : 'star-picker-flow'"
-          :role="inline ? 'dialog' : undefined" :aria-modal="inline || undefined" :aria-labelledby="inline ? 'star-picker-title' : undefined">
+        <div ref="pickerPanel" :class="inline ? 'sheet' : 'star-picker-flow'" :inert="manualAddOpen"
+          :role="inline ? 'dialog' : undefined" :aria-modal="inline && !manualAddOpen || undefined" :aria-labelledby="inline ? 'star-picker-title' : undefined">
           <template v-if="inline">
             <span class="sheet-grip" aria-hidden="true"></span>
             <div class="sheet-slots" role="group" aria-label="装配槽位">
@@ -154,40 +154,9 @@
                 </template>
               </div>
                 <template v-if="manualAddEnabled">
-                  <button v-if="!manualAddOpen" ref="manualAddButton" type="button" class="manual-open" @click="openManualAdd">
+                  <button ref="manualAddButton" type="button" class="manual-open" aria-haspopup="dialog" @click="openManualAdd">
                     <Plus :size="15" aria-hidden="true" />库存里没有？手动添加一颗{{ activeKind === 'main' ? '主星' : '辅星' }}
                   </button>
-                  <form v-else ref="manualAddForm" class="star-manual-form" :aria-busy="manualAddSaving || undefined" @submit.prevent="submitManualAdd">
-                    <div class="star-manual-fields">
-                      <div class="star-manual-field">
-                        <span>星石名称</span>
-                        <PlannerSelect v-model="manualName" :options="manualNameOptions" label="星石名称" soft manual-commit />
-                      </div>
-                      <div class="star-manual-field">
-                        <span>品质</span>
-                        <PlannerSelect v-model="manualQuality" :options="manualQualityOptions" label="品质" soft manual-commit />
-                      </div>
-                      <label class="star-manual-field star-query">
-                        <span>等级（1–{{ manualLevelMax }}）</span>
-                        <input :value="manualLevel" type="text" inputmode="numeric" @input="inputManualLevel" @blur="clampManualLevel" />
-                      </label>
-                    </div>
-                    <div class="star-manual-levels" role="group" aria-label="快捷等级">
-                      <button v-for="level in manualLevelChoices" :key="level" type="button" class="chip touch-target"
-                        :class="{ on: Number(manualLevel) === level }" :aria-pressed="Number(manualLevel) === level"
-                        :disabled="manualAddSaving" @click="manualLevel = String(level)">
-                        {{ level === manualLevelMax ? '满级 ' + level : level }}
-                      </button>
-                    </div>
-                    <p class="star-manual-hint">添加后立即存入星石背包。</p>
-                    <p v-if="manualAddError" class="star-manual-error" role="alert">{{ manualAddError }}</p>
-                    <div class="star-manual-actions">
-                      <button type="button" class="btn ghost touch-target" :disabled="manualAddSaving" @click="closeManualAdd">取消</button>
-                      <button type="submit" class="btn primary touch-target" :disabled="manualAddSaving">
-                        {{ manualAddSaving ? '正在添加…' : '添加并装上' }}
-                      </button>
-                    </div>
-                  </form>
                   <p v-if="manualAddNotice" class="star-manual-feedback" role="status">{{ manualAddNotice }}</p>
                 </template>
 
@@ -195,6 +164,60 @@
 
           </div>
         </div>
+      </div>
+      <div v-if="manualAddOpen" class="star-manual-mask" :style="manualViewportStyle"
+        @pointerdown.capture="manualBackdrop.pointerdownCapture" @pointermove.capture="manualBackdrop.pointermoveCapture"
+        @pointerup.capture="manualBackdrop.pointerupCapture" @pointercancel.capture="manualBackdrop.pointercancelCapture"
+        @click.self="manualBackdrop.click">
+        <form ref="manualAddForm" class="star-manual-form" :class="{ 'is-short': manualShortViewport }" role="dialog"
+          aria-modal="true" aria-labelledby="star-manual-title" aria-describedby="star-manual-hint" tabindex="-1"
+          :aria-busy="manualAddSaving || undefined" @focusin="revealManualControl" @submit.prevent="submitManualAdd">
+          <header class="star-manual-head">
+            <h2 id="star-manual-title">手动添加 · {{ manualKindLabel }} {{ targetSlot?.slice(-1) }}</h2>
+            <p id="star-manual-hint">添加后立即存入星石背包</p>
+          </header>
+          <fieldset ref="manualAddBody" class="star-manual-body" :disabled="manualAddSaving">
+            <section class="star-manual-section">
+              <h3 id="star-manual-name">名称</h3>
+              <div class="star-manual-names" role="group" aria-labelledby="star-manual-name">
+                <button v-for="option in manualNameOptions" :key="option.value" type="button" class="star-manual-name"
+                  :class="{ 'is-unavailable': option.status }" :aria-pressed="manualName === option.value"
+                  :disabled="Boolean(option.status)" :title="option.reason" @click="manualName = option.value">
+                  <span>{{ option.label }}</span><small v-if="option.status">{{ option.status }}</small>
+                </button>
+              </div>
+            </section>
+            <section class="star-manual-section">
+              <h3 id="star-manual-quality">品质</h3>
+              <div class="star-manual-qualities" role="group" aria-labelledby="star-manual-quality">
+                <button v-for="quality in manualQualityOptions" :key="quality.value" type="button" :data-quality="quality.value"
+                  :aria-pressed="manualQuality === quality.value" @click="setManualQuality(quality.value)">
+                  <i aria-hidden="true"></i>{{ quality.label }}
+                </button>
+              </div>
+            </section>
+            <section class="star-manual-section">
+              <div class="star-manual-level-head">
+                <h3>等级</h3>
+                <OperatorStepper :model-value="manualLevel" class="star-manual-stepper" :min="1" :max="manualLevelMax"
+                  label="等级" @update:model-value="setManualLevel" />
+              </div>
+              <div class="star-manual-levels" role="group" aria-label="快捷等级">
+                <button v-for="level in manualLevelChoices" :key="level" type="button" :class="{ 'is-max': level === manualLevelMax }"
+                  :aria-pressed="manualLevel === level" @click="setManualLevel(level)">
+                  {{ level === manualLevelMax ? '满级 ' + level : level }}
+                </button>
+              </div>
+            </section>
+          </fieldset>
+          <p v-if="manualAddError" class="star-manual-error" role="alert">{{ manualAddError }}</p>
+          <footer class="star-manual-actions">
+            <button type="button" class="star-manual-cancel" :disabled="manualAddSaving" @click="closeManualAdd">取消</button>
+            <button type="submit" class="star-manual-submit" :disabled="!manualName || manualAddSaving">
+              {{ manualAddSaving ? '正在添加…' : manualName ? `添加 ${manualName} Lv${manualLevel} 并装上` : '先选一颗' + manualKindLabel }}
+            </button>
+          </footer>
+        </form>
       </div>
     </Teleport>
 
@@ -205,9 +228,10 @@
 <script setup>
 import { ChevronDown, X, Plus, PackageOpen, Search, SearchX, Settings2 } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
-import { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS, isStarStoneAllowedForOperator } from '../../data/starStones.js'
+import { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS, STAR_STONE_RESTRICTIONS, isStarStoneAllowedForOperator } from '../../data/starStones.js'
 import { STAR_QUALITY_LABELS } from '../../data/starDiscs.js'
 import { assignInstanceToDraft, buildStarLoadoutCandidates, canAssignStarInstance, clearDraftSlot, emptyLoadout, groupContainsStarName, groupSlots, nextGroupSlot, slotKind } from '../../domain/starLoadout.js'
 import { starBreakthroughOptions, starMaximumLevel } from '../../domain/starBreakthrough.js'
@@ -215,6 +239,7 @@ import { applySessionPreset, filterStarCandidates } from '../../domain/starLoado
 import { starLoadoutPresetStore } from '../../domain/starLoadoutPresets.js'
 import PlannerSelect from './PlannerSelect.vue'
 import StarPresetManager from './StarPresetManager.vue'
+import OperatorStepper from './editor/OperatorStepper.vue'
 
 const props = defineProps({ targetOperator: Object, inventoryEntries: { type: Array, default: function () { return [] } }, draftLoadouts: { type: Object, default: function () { return {} } }, initialSlot: String, initialReplacement: Boolean, inline: Boolean, allowManualAdd: Boolean, breakthroughDraft: { type: Object, default: () => ({}) }, operatorDisplayNameMap: { type: Object, default: function () { return {} } } })
 const emit = defineEmits(['update:draftLoadouts', 'add-star', 'change-breakthrough'])
@@ -229,9 +254,9 @@ const { viewportStyle: pickerViewportStyle, revealFocusedControl: revealPickerCo
 useModalFocus(pickerOpen, pickerPanel, {
   initialFocus: () => pickerDone.value,
   onEscape: () => {
+    if (manualAddOpen.value) return
     const menu = pickerPanel.value?.querySelector(':popover-open')
     if (menu) menu.hidePopover()
-    else if (manualAddOpen.value && !manualAddSaving.value) void closeManualAdd()
     else closePicker()
   },
   afterFocus: revealPickerControl,
@@ -330,60 +355,81 @@ const selectionLabel = computed(function () { return targetSlot.value ? (slotEnt
 const manualAddEnabled = computed(() => props.inline && props.allowManualAdd)
 const manualAddButton = ref(null)
 const manualAddForm = ref(null)
+const manualAddBody = ref(null)
 const manualAddOpen = ref(false)
 const manualAddSaving = ref(false)
 const manualAddError = ref('')
 const manualAddNotice = ref('')
 const manualName = ref('')
 const manualQuality = ref('orange')
-const manualLevel = ref('1')
+const manualLevel = ref(1)
+const manualKindLabel = computed(() => activeKind.value === 'main' ? '主星' : '辅星')
 const manualNameOptions = computed(() => (activeKind.value === 'main' ? MAIN_STAR_OPTIONS : ASSIST_STAR_OPTIONS)
-  .map(name => ({ value: name, label: name })))
+  .map(name => {
+    const option = { value: name, label: name }
+    if (hasManualStarName(name, targetSlot.value)) return { ...option, status: '已装', reason: '当前密探的其他槽位已装备同名星石' }
+    if (isStarStoneAllowedForOperator(name, props.targetOperator)) return option
+    const { subProf, prof } = STAR_STONE_RESTRICTIONS[name] || {}
+    const reason = subProf?.length ? `仅限${subProf.join('、')}职业`
+      : prof?.length ? `仅限${prof.join('、')}属性` : '当前密探无法装备'
+    return { ...option, status: '不可装', reason }
+  }))
 const manualQualityOptions = Object.entries(STAR_QUALITY_LABELS).map(([value, label]) => ({ value, label }))
 const manualLevelMax = computed(() => starMaximumLevel(manualQuality.value))
 const manualLevelChoices = computed(() => [1, ...Array.from({ length: manualLevelMax.value / 10 }, (_, index) => (index + 1) * 10)])
+const { viewportStyle: manualViewportStyle, shortViewport: manualShortViewport, revealFocusedControl: revealManualControl } =
+  useModalViewport(manualAddOpen, manualAddBody, manualAddForm)
+const manualBackdrop = useBackdropClose(closeManualAdd, { busy: manualAddSaving })
+useModalFocus(manualAddOpen, manualAddForm, {
+  initialFocus: () => manualAddForm.value?.querySelector('.star-manual-name:not(:disabled)'),
+  onEscape: closeManualAdd,
+  blocking: true,
+  preventRestoreScroll: true,
+})
+let manualLevelTouched = false
 let manualAddNoticeTimer
 let manualAddDisposed = false
 
 watch(activeKind, () => { manualName.value = ''; manualAddError.value = '' })
-watch(manualLevelMax, max => {
-  if (Number(manualLevel.value) > max) clampManualLevel()
-})
 onBeforeUnmount(() => {
   manualAddDisposed = true
   clearTimeout(manualAddNoticeTimer)
 })
 
-async function openManualAdd() {
+function openManualAdd() {
   manualName.value = ''
   manualQuality.value = 'orange'
-  manualLevel.value = '1'
+  manualLevel.value = manualLevelMax.value
+  manualLevelTouched = false
   manualAddError.value = ''
   manualAddNotice.value = ''
+  manualAddButton.value?.focus({ preventScroll: true })
   manualAddOpen.value = true
-  await nextTick()
-  manualAddForm.value?.scrollIntoView({ block: 'nearest' })
-  manualAddForm.value?.querySelector('[role="combobox"]')?.focus({ preventScroll: true })
 }
 
-async function closeManualAdd() {
-  const restoreFocus = manualAddForm.value?.contains(document.activeElement)
-  manualAddOpen.value = false
-  await nextTick()
-  if (restoreFocus) manualAddButton.value?.focus()
+function closeManualAdd() {
+  if (!manualAddSaving.value) manualAddOpen.value = false
 }
 
-function inputManualLevel(event) {
-  const input = event.target
-  const digits = input.value.replace(/\D/g, '')
-  if (digits !== input.value) input.value = digits
-  manualLevel.value = digits
+function setManualLevel(level) {
+  manualLevel.value = level
+  manualLevelTouched = true
+}
+
+function setManualQuality(quality) {
+  manualQuality.value = quality
+  if (manualLevelTouched) clampManualLevel()
+  else manualLevel.value = manualLevelMax.value
 }
 
 function clampManualLevel() {
   const level = Math.min(manualLevelMax.value, Math.max(1, Number(manualLevel.value)))
-  manualLevel.value = String(level)
+  manualLevel.value = level
   return level
+}
+
+function hasManualStarName(name, slot) {
+  return groupContainsStarName({ loadouts: props.draftLoadouts, targetOperatorId: props.targetOperator?.id, targetSlot: slot, name, inventoryEntries: props.inventoryEntries })
 }
 
 function submitManualAdd() {
@@ -392,11 +438,10 @@ function submitManualAdd() {
   const slot = targetSlot.value
   const kind = slotKind(slot)
   const name = manualName.value
-  const targetOperatorId = props.targetOperator?.id
   if (!kind) { manualAddError.value = '请先选择要装上的槽位'; return }
   if (!manualNameOptions.value.some(option => option.value === name)) { manualAddError.value = '请选择星石名称'; return }
   if (!isStarStoneAllowedForOperator(name, props.targetOperator)) { manualAddError.value = '这颗星石无法装到当前密探'; return }
-  if (groupContainsStarName({ loadouts: props.draftLoadouts, targetOperatorId, targetSlot: slot, name, inventoryEntries: props.inventoryEntries })) {
+  if (hasManualStarName(name, slot)) {
     manualAddError.value = '当前已装备同名星石，请选择其他星石或替换原槽位'
     return
   }
@@ -407,7 +452,7 @@ function submitManualAdd() {
     manualAddSaving.value = false
     if (error) { manualAddError.value = error; return }
     if (equipped) selectedPreset.value[kind] = ''
-    void closeManualAdd()
+    closeManualAdd()
     if (props.inline && equipped) nextTick(() => advancePicker(props.draftLoadouts, kind, slot))
     manualAddNotice.value = equipped ? '已加入星石背包' : '已加入星石背包，请重新选择槽位装上'
     clearTimeout(manualAddNoticeTimer)
@@ -550,59 +595,3 @@ async function savePresets(next) {
 </style>
 <style scoped src="./starLoadoutEditorDesktop.css"></style>
 <style scoped src="./starLoadoutEditorMobile.css"></style>
-<style scoped>
-.star-candidate.star-manual-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding-inline: 4px;
-  border-style: dashed;
-}
-.star-manual-add::before { content: none; }
-.star-manual-add > svg { flex: none; }
-.star-manual-add > span { white-space: normal; }
-.star-manual-form {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--theme-line);
-  border-radius: 8px;
-  background: var(--theme-surface);
-}
-.star-manual-fields {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.star-manual-field {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  color: var(--ink);
-  font: 700 12px var(--font-b, inherit);
-}
-.is-inline .star-manual-field.star-query {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto;
-}
-.star-manual-field input,
-.star-manual-field :deep(.planner-select-trigger) { min-height: var(--control-h); }
-.star-manual-field input { height: auto; }
-.star-manual-levels { display: flex; flex-wrap: wrap; gap: 8px; }
-.star-manual-levels .chip { min-width: 36px; min-height: 26px; padding: 2px 7px; font-size: 12px; }
-.star-manual-levels .chip:disabled { opacity: .55; cursor: not-allowed; }
-@media (hover: none), (pointer: coarse) {
-  .star-manual-levels .chip::after { height: calc(100% + 8px); }
-}
-.star-manual-hint, .star-manual-feedback, .star-manual-error { margin: 0; font-size: 12px; }
-.star-manual-hint { color: var(--ink-60); }
-.star-manual-error { color: var(--theme-danger-text); }
-.star-manual-feedback { grid-column: 1 / -1; color: var(--theme-success-text); }
-.star-manual-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
-.star-manual-actions > .btn { flex: none; }
-@media (max-width: 767px) {
-  .star-manual-fields { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1fr); }
-}
-</style>
