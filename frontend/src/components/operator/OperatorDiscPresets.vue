@@ -1,30 +1,24 @@
 <template>
-  <section v-if="presets.length" class="disc-presets" aria-label="常用命盘">
-    <h5>常用命盘</h5>
-    <p>填入{{ destination }}，保存后生效</p>
-    <div class="disc-preset-list">
-      <button v-for="names in presets" :key="discSelectionSignature(names)" type="button"
-        class="disc-preset" :class="{ 'is-matched': matches(names) }"
-        :aria-pressed="matches(names)" :disabled="disabled"
-        :aria-label="(matches(names) ? '已匹配：' : '填入' + destination + '：') + names.join('、')"
-        @click="apply(names)">
-        <span class="disc-preset-terms">
-          <span v-for="name in names" :key="name" :class="termClass(name)">{{ name }}</span>
-        </span>
-        <span class="disc-preset-action">{{ matches(names) ? '已匹配' : '填入' }}</span>
-      </button>
-    </div>
-    <div class="disc-preset-feedback" role="status" aria-live="polite">
-      <template v-if="undoNames !== null">
-        <span>已填入{{ destination }}</span>
-        <button type="button" :disabled="disabled" @click="undo">撤销</button>
-      </template>
-    </div>
-  </section>
+  <div v-if="presets.length" class="disc-presets">
+    <details ref="menu" class="disc-preset-menu" data-editor-popover
+      @focusout="!$event.currentTarget.contains($event.relatedTarget) && ($event.currentTarget.open = false)">
+      <summary>预设<ChevronDown :size="14" aria-hidden="true" /></summary>
+      <div class="disc-preset-list" aria-label="常用命盘">
+        <button v-for="names in presets" :key="discSelectionSignature(names)" type="button"
+          class="disc-preset" :class="{ 'is-matched': matches(names) }"
+          :aria-pressed="matches(names)" :disabled="disabled"
+          :aria-label="(matches(names) ? '已匹配：' : '填入' + destination + '：') + names.join('、')" @click="apply(names)">
+          <span>{{ names.join(' · ') }}</span><Check v-if="matches(names)" :size="15" aria-hidden="true" />
+        </button>
+      </div>
+    </details>
+    <button v-if="undoNames !== null" type="button" class="discard-preset" :disabled="disabled" @click="undo">撤销预设</button>
+  </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { Check, ChevronDown } from '@lucide/vue'
 import presetData from '../../data/operatorDiscPresets.json'
 import { discNameOf, discSelectionSignature } from '../../utils/operatorDiscLoadouts.js'
 
@@ -36,6 +30,7 @@ const props = defineProps({
   disabled: Boolean,
 })
 const emit = defineEmits(['update:modelValue'])
+const menu = ref(null)
 const undoNames = ref(null)
 const appliedSignature = ref('')
 const presets = computed(() => {
@@ -45,15 +40,13 @@ const presets = computed(() => {
   ).slice(0, 3)
 })
 function matches(names) { return discSelectionSignature(names) === discSelectionSignature(props.modelValue) }
-function termClass(name) {
-  const color = props.catalog.find(disc => discNameOf(disc) === name)?.color
-  return { 'is-gold': color === '金', 'is-purple': color === '紫', 'is-blue': color === '蓝' }
-}
 function apply(names) {
   if (props.disabled || matches(names)) return
   undoNames.value = props.modelValue.slice()
   appliedSignature.value = discSelectionSignature(names)
   emit('update:modelValue', names.slice())
+  menu.value.open = false
+  menu.value.querySelector('summary').focus()
 }
 function undo() {
   if (props.disabled || undoNames.value === null) return
@@ -69,21 +62,26 @@ watch(() => [props.operatorId, props.destination], () => { undoNames.value = nul
 </script>
 
 <style scoped>
-.disc-presets { min-width: 0; margin-top: 14px; }
-.disc-presets h5 { margin: 0; color: var(--ink); font-size: 15px; }
-.disc-presets p { margin: 5px 0 10px; color: var(--theme-strong-text, var(--tea)); font-size: 12px; line-height: 1.5; }
-.disc-preset-list { display: grid; gap: 8px; }
-.disc-preset { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: var(--control-h); padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.disc-preset.is-matched { border-color: var(--accent); background: var(--cream); }
-.disc-preset-terms { display: flex; flex-wrap: wrap; gap: 5px 10px; min-width: 0; font-size: 13px; line-height: 1.6; }
-.disc-preset-terms > span { max-width: 100%; padding: 2px 6px; box-sizing: border-box; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 5px; overflow-wrap: anywhere; }
-.disc-preset-terms .is-gold { color: var(--theme-accent-text, #8a5a1f); background: var(--theme-wash, rgba(215, 137, 53, .1)); }
-.disc-preset-terms .is-purple { color: var(--theme-purple-text, #6d56a0); background: var(--theme-purple-wash, rgba(151, 130, 199, .1)); }
-.disc-preset-terms .is-blue { color: var(--theme-info-text, #4f6387); background: var(--theme-info-wash, rgba(110, 135, 184, .1)); }
-.disc-preset-action { color: var(--theme-strong-text, var(--tea)); font-size: 12px; white-space: nowrap; }
-.disc-preset-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--theme-strong-text, var(--tea)); font-size: 12px; }
-.disc-preset-feedback button { min-height: var(--control-h-sm); padding: 0 8px; border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); font: inherit; text-decoration: underline; cursor: pointer; }
-.disc-presets button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.disc-presets button:disabled { opacity: .6; cursor: not-allowed; }
-@media (hover: hover) { .disc-preset:not(:disabled):hover { border-color: var(--accent); } }
+.disc-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.disc-preset-menu { position: relative; }
+.disc-preset-menu summary, .discard-preset {
+  position: relative; display: inline-flex; align-items: center; gap: 3px; padding: 0;
+  border: 0; background: none; color: var(--ink-60); font: 700 var(--fs-secondary) var(--font-b);
+  white-space: nowrap; list-style: none; cursor: pointer;
+}
+.disc-preset-menu summary::-webkit-details-marker { display: none; }
+.disc-preset-menu summary::after, .discard-preset::after { position: absolute; inset: -8px -4px; content: ""; }
+.discard-preset { color: var(--accent-strong); }
+.disc-preset-list {
+  position: absolute; inset: calc(100% + 6px) 0 auto auto; z-index: 5; display: grid;
+  width: min(230px, 65vw); padding: 6px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); box-shadow: 0 10px 28px rgba(var(--theme-shadow-rgb, 73, 59, 44), .16);
+}
+.disc-preset {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--control-h);
+  padding: 6px 10px; border: 0; border-radius: 9px; background: none; color: var(--ink);
+  font: 700 var(--fs-secondary) var(--font-b); text-align: left; cursor: pointer;
+}
+.disc-preset:hover { background: var(--paper); }
+.disc-preset.is-matched { color: var(--accent-strong); }
 </style>
