@@ -1,0 +1,26 @@
+@media (max-width: 767px) {
+  .operator-mobile-toolbar :deep(.current-filter-search:focus-within),
+  .operator-mobile-toolbar .current-sort-field:has(select:focus-visible),
+  .roster-mobile-entry:focus-visible,
+  .editor-favorite:focus-visible { box-shadow: none; outline: 2px solid var(--accent); outline-offset: 1px; }
+  .editor-workspace .editor-identity-tag,
+  .editor-workspace .disc-options-head strong,
+  .disc-editor-comparison :deep(.disc-comparison-term > small) {
+    font-size: var(--fs-caption);
+  }
+  .editor-workspace .editor-head-stat-meta strong,
+  .editor-growth-heading .ledger-history-link,
+  .editor-workspace .editor-growth-actions .btn,
+  .editor-workspace .oddity-name,
+  .editor-workspace .oddity-fill-one,
+  .editor-workspace .oddity-fill-max,
+  .editor-workspace .disc-loadout-tabs button > .disc-combination-label,
+  .disc-status-controls button,
+  .disc-edit-action,
+  .editor-workspace .disc-description-trigger,
+  .disc-editor-comparison :deep(.disc-copy-current),
+  .disc-editing-workspace :deep(.disc-preset-action),
+  .disc-editing-workspace :deep(.disc-preset-feedback button) {
+    font-size: var(--fs-secondary);
+  }
+}

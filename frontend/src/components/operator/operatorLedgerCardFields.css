@@ -1,0 +1,195 @@
+/* 名册、规划备注和完整编辑共用的字段。 */
+.ledger-history-link { border: 0; background: transparent; color: var(--theme-accent-text, var(--accent-strong)); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+.ledger-history-link:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+.disc-term,
+.disc-term-label {
+  cursor: help;
+}
+.disc-term:focus-visible,
+.disc-term-label:focus-visible {
+  outline: 2px solid var(--theme-focus, var(--brand-blue));
+  outline-offset: 2px;
+}
+.ledger-card-footer textarea {
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+}
+.ledger-card-footer textarea:focus {
+  border-bottom-color: var(--theme-focus, var(--accent));
+}
+.ledger-card-footer textarea::placeholder {
+  color: var(--ink-35);
+}
+.sr-only {
+  border: 0;
+}
+.ledger-card-actions button {
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    opacity 0.18s ease;
+}
+.ledger-card-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ledger-card-cancel {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-60);
+}
+.ledger-card-cancel:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.ledger-card-save {
+  border: 1px solid var(--tea);
+  background: var(--tea);
+  color: var(--on-strong);
+}
+.ledger-card-save:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.star-awakening-hint {
+  color: var(--ink-60);
+}
+.disc-option-item { display: contents; }
+.disc-description-trigger { display: none; }
+@media (hover: none), (pointer: coarse) {
+  .disc-option-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 4px; }
+  .disc-description-trigger { display: block; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--theme-strong-text, var(--tea)); font: 700 12px var(--font-b); }
+  .disc-description-trigger:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+}
+
+@media (min-width: 1200px) {
+.disc-term,
+.disc-term-label {
+  position: relative;
+}
+.ledger-card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 0;
+  padding-top: 4px;
+}
+.ledger-card-footer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 36px;
+  padding: 4px 0;
+  font: 10.5px/1.45 var(--font-b);
+}
+.growth-card-remark { margin-top: 6px; }
+.growth-card-remark textarea { height: 28px; min-height: 28px; resize: none; }
+.growth-card-remark textarea:focus, .growth-card-remark textarea:not(:placeholder-shown) { height: 64px; }
+.ledger-card-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 30px;
+}
+.ledger-card-actions:has(.ledger-popover-trigger) { flex-wrap: wrap; }
+.ledger-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.ledger-card-actions button:active {
+  transform: scale(0.97);
+}
+.star-awakening-hint {
+  padding-inline: 2px;
+  font: 12px/1.7 var(--font-b);
+  overflow-wrap: anywhere;
+}
+.ledger-card-actions button { min-height:var(--control-h); }
+}
+
+@media (max-width: 1199px) {
+.disc-term,
+.disc-term-label {
+  position: relative;
+}
+.ledger-card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 0;
+  padding-top: 4px;
+}
+.ledger-card-footer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 36px;
+  padding: 4px 0;
+  font: 10.5px/1.45 var(--font-b);
+}
+.growth-card-remark { margin-top: 6px; }
+.growth-card-remark textarea { height: 28px; min-height: 28px; resize: none; }
+.growth-card-remark textarea:focus, .growth-card-remark textarea:not(:placeholder-shown) { height: 64px; }
+@media (max-width: 640px) {
+  .growth-card-remark textarea { height: 32px; min-height: 32px; padding: 3px 0; font-size: 16px; }
+  .growth-card-remark .ledger-card-actions button { min-height: var(--control-h); font-size: 12px; }
+}
+.ledger-card-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 30px;
+}
+.ledger-card-actions:has(.ledger-popover-trigger) { flex-wrap: wrap; }
+.ledger-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.ledger-card-actions button:active {
+  transform: scale(0.97);
+}
+.star-awakening-hint {
+  padding-inline: 2px;
+  font: 12px/1.7 var(--font-b);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .ledger-card-footer textarea {
+    font-size: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .ledger-card-footer textarea {
+    min-height: var(--control-h);
+    font-weight: 400;
+    font-size: 16px;
+  }
+  .ledger-card-actions {
+    justify-content: stretch;
+  }
+  .ledger-card-actions button {
+    flex: 1;
+    min-height: 40px;
+  }
+}
+.ledger-card-actions button { min-height:var(--control-h); }
+}

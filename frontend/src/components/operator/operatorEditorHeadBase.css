@@ -1,0 +1,23 @@
+.btn {
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.35s var(--ease);
+  border: none;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (min-width: 1200px), (max-width: 1199px) {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    font-size: 13px;
+    font-weight: 800;
+    font-family: var(--font-b);
+  }
+}

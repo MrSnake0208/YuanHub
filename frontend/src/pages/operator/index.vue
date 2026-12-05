@@ -1021,1170 +1021,15 @@
                 <button type="button" class="link" @click="resetCurrentFilters">清除筛选</button>
               </div>
               <div v-else class="agent-ledger-grid" role="list">
-                <article
-                  v-for="e in filteredCurrent"
-                  :key="e.id"
-                  :ref="(element) => setCurrentLedgerCardElement(e.id, element)"
-                  class="agent-ledger-card agent-ledger-card--editable"
-                  :class="[
-                    {
-                      'is-batch-selected': batchSelectedIds.has(e.id),
-                      'is-scan-new': scanEffectById[e.id] === 'new',
-                      'is-scan-updated': scanEffectById[e.id] === 'updated',
-                      'is-draft': cardHasDraft(e),
-                      'is-submit-success': cardSubmitStates[e.id] === 'success',
-                      'is-popover-open':
-                        cardPopoverKey.indexOf(e.id + ':') === 0,
-                    },
-                    'rarity-r' + (e.rarity || 3),
-                    'status-' + operatorStatus(e),
-                    ledgerCardVersionClass,
-                  ]"
-                  :aria-busy="cardSubmitStates[e.id] === 'submitting' || annotationBusyIds.has(e.id)"
-                  role="listitem"
-                >
-                  <picture
-                    v-if="ledgerCardIsV3 && resolveOperatorPortrait(e.id, catalogMap[e.id]) && !failedPortraitIds.has(e.id)"
-                    class="ledger-portrait"
-                    aria-hidden="true"
-                  >
-                    <img
-                      :key="resolveOperatorPortrait(e.id, catalogMap[e.id])"
-                      v-batch-image.eager="resolveOperatorPortrait(e.id, catalogMap[e.id])"
-                      v-fade-in="true"
-                      alt=""
-                      width="480"
-                      height="350"
-                      decoding="async"
-                      @error="failedPortraitIds.add(e.id)"
-                    />
-                  </picture>
-                  <header class="ledger-card-head">
-                    <label
-                      v-if="batchSelectMode"
-                      class="ledger-batch-select"
-                      :aria-label="
-                        (batchSelectedIds.has(e.id) ? '取消选择' : '选择') +
-                        (e.name || e.id)
-                      "
-                    >
-                      <input
-                        type="checkbox"
-                        :checked="batchSelectedIds.has(e.id)"
-                        :disabled="annotationBusyIds.has(e.id)"
-                        @change="toggleBatchSelected(e.id, $event)"
-                      />
-                    </label>
-                    <div class="ledger-name-tab">
-                      <OperatorAvatar fade-in :avatar="avOf(e.id)" :name="e.name || e.id" :rarity="Number(e.rarity) || 3">
-                        <button
-                          class="ledger-favorite"
-                          :class="{ on: favoriteAgentIds.has(e.id) }"
-                          type="button"
-                          :aria-label="
-                            favoriteAgentIds.has(e.id)
-                              ? '取消特别关注' + e.name
-                              : '特别关注' + e.name
-                          "
-                          :aria-pressed="favoriteAgentIds.has(e.id)"
-                          :disabled="favoriteBusyIds.has(e.id) || favoriteLoading"
-                          @click="toggleAgentFavorite(e)"
-                        >
-                          <Star
-                            :size="14"
-                            :fill="
-                              favoriteAgentIds.has(e.id) ? 'currentColor' : 'none'
-                            "
-                            aria-hidden="true"
-                          />
-                        </button>
-                      </OperatorAvatar>
-                      <h3
-                        :class="{
-                          'is-three-char-name': Array.from(e.name || e.id).length === 3,
-                          'is-long-name': Array.from(e.name || e.id).length > 3,
-                          'is-single-column-name': e.name === '史子眇·赴烛',
-                        }"
-                        :title="e.name || e.id"
-                      ><template v-if="ledgerCardIsV3 && e.name === '陈登·黍王'">陈登·<span class="ledger-name-continuation ledger-name-continuation--natural">黍王</span></template><template v-else-if="ledgerCardIsV3 && e.name === '史子眇·赴烛'">史子眇·<span class="ledger-name-continuation">赴烛</span></template><template v-else>{{ e.name || e.id }}</template></h3>
-                    </div>
-                    <div class="ledger-identity">
-                      <div class="ledger-name-row">
-                        <h3 :title="e.name || e.id">{{ e.name || e.id }}</h3>
-                        <span
-                          v-if="ledgerCardIsV2"
-                          class="ledger-prof-tab"
-                          :class="{
-                            'ledger-prof-tab--fuzhu': e.id === 'char_085_shizimiaosp',
-                            'ledger-prof-tab--sp': Boolean(e.spOf),
-                          }"
-                        >
-                          <img
-                            v-if="profIcon(e.prof)"
-                            :src="profIcon(e.prof)"
-                            :alt="(e.prof || '未知') + '属性'"
-                            :title="(e.prof || '未知') + '属性'"
-                          />
-                          <span v-if="firstSubProf(e)">{{ firstSubProf(e) }}</span>
-                        </span>
-                        <div v-if="ledgerCardIsV2" class="ledger-name-combat">
-                          <span v-for="kind in ['attack', 'hp']" :key="kind">
-                            <Swords v-if="kind === 'attack'" :size="12" aria-hidden="true" />
-                            <Heart v-else :size="12" aria-hidden="true" />
-                            <span class="sr-only">{{ kind === 'attack' ? '攻击' : '生命' }}</span>
-                            <b>{{ cardCombatSimpleValue(e, kind) === '' ? '—' : cardCombatSimpleValue(e, kind) }}</b>
-                          </span>
-                        </div>
-                        <span class="ledger-mobile-prof"
-                          ><img
-                            v-if="profIcon(e.prof)"
-                            :src="profIcon(e.prof)"
-                            alt=""
-                            aria-hidden="true"
-                          />{{ e.prof || "未知" }} ·
-                          {{ firstSubProf(e) || "未标注职业" }}</span
-                        >
-                        <details
-                          class="ledger-status-menu"
-                          :class="'status-' + operatorStatus(e)"
-                        >
-                          <summary
-                            class="ledger-status-button"
-                            :aria-label="
-                              e.name +
-                              '养成状态：' +
-                              statusLabel(operatorStatus(e))
-                            "
-                          >
-                            <span>{{ annotationBusyIds.has(e.id) ? "保存中…" : statusLabel(operatorStatus(e)) }}</span>
-                            <ChevronDown v-if="ledgerCardIsV2" class="ledger-status-chevron" :size="14" aria-hidden="true" />
-                          </summary>
-                          <div
-                            class="ledger-status-options"
-                            role="listbox"
-                            :aria-label="e.name + '养成状态选项'"
-                          >
-                            <button
-                              v-for="option in OPERATOR_STATUS_OPTIONS"
-                              :key="option.value"
-                              type="button"
-                              role="option"
-                              :aria-selected="operatorStatus(e) === option.value"
-                              :disabled="annotationBusyIds.has(e.id)"
-                              @click="setOperatorStatusAndClose(e, option.value, $event)"
-                            >{{ option.label }}</button>
-                          </div>
-                        </details>
-                      </div>
-                      <span class="ledger-prof"
-                        ><span class="ledger-prof-copy"
-                          ><img
-                            v-if="profIcon(e.prof)"
-                            :src="profIcon(e.prof)"
-                            alt=""
-                            aria-hidden="true"
-                          />{{ e.prof || "未知" }} ·
-                          {{ firstSubProf(e) || "未标注职业" }}</span
-                        ><small
-                          v-if="quickNotices[e.id]"
-                          class="ledger-notice"
-                          role="status"
-                          >{{ quickNotices[e.id] }}
-                          <OperatorUpgradeUndo v-if="lastUpgrade?.operatorId === e.id" :account-id="accountId" :transaction-id="lastUpgrade.transactionId" :name="e.name" @undone="onUpgradeUndone" /></small
-                        ></span
-                      >
-                    </div>
-                  </header>
-
-                  <OperatorOrganizationCard v-if="auth.isLoggedIn" :operator-id="e.id" :name="e.name || e.id"
-                    :pinned="organizationRanks.pins.has(e.id)" :tags="organizationData.tags" :disabled="!organizationReady"
-                    @pin="toggleOperatorPin(e.id)" @tag="(tagId, add) => setOperatorTag([e.id], tagId, add)" />
-
-                  <!-- 暂时隐藏漆园蝶完成状态
-                  <div v-if="oddityCompletions[e.id]" class="ledger-oddity-completion">
-                    <span class="oddity-completion-badge" :class="'is-' + oddityCompletions[e.id].status">
-                      <Sparkles aria-hidden="true" />{{ oddityCompletions[e.id].label }}
-                    </span>
-                    <small v-if="oddityCompletions[e.id].reason" class="oddity-completion-reason">{{ oddityCompletions[e.id].reason }}</small>
-                  </div>
-                  -->
-
-                  <ShareCardStats
-                    :enabled="ledgerCardIsV3 && compactStats"
-                    :name="e.name || e.id"
-                    editable
-                    initial-growth
-                    @change="cardPopoverKey = ''"
-                  >
-                    <template #combat>
-                  <section
-                    class="ledger-combat"
-                    aria-label="战斗面板与奇闻属性"
-                  >
-                    <div
-                      v-for="kind in ['attack', 'hp']"
-                      :key="kind"
-                      class="ledger-combat-stat"
-                      :class="{
-                        'is-manual':
-                          !ledgerCardIsV2 &&
-                          cardCombatMode(e, kind) === 'manual',
-                        'is-stale':
-                          !ledgerCardIsV2 &&
-                          combatObservedStatus(e) === 'stale',
-                        'is-saving': cardCombatSavingIds.has(e.id),
-                      }"
-                    >
-                      <div class="ledger-combat-head">
-                        <span
-                          :aria-label="
-                            ledgerCardIsV2
-                              ? kind === 'attack'
-                                ? '攻击'
-                                : '生命'
-                              : undefined
-                          "
-                          ><Swords
-                            v-if="kind === 'attack'"
-                            :size="12"
-                            aria-hidden="true"
-                          /><Heart v-else :size="12" aria-hidden="true" /><template
-                            v-if="!ledgerCardIsV2"
-                            >{{ kind === "attack" ? "攻击" : "生命" }}</template
-                          ></span
-                        >
-                        <button
-                          v-if="!ledgerCardIsV2"
-                          class="ledger-combat-mode"
-                          type="button"
-                          :class="{
-                            'is-auto': cardCombatMode(e, kind) === 'auto',
-                            'is-manual': cardCombatMode(e, kind) === 'manual',
-                            'is-disabled': !cardCombatModeSwitchAllowed(
-                              e,
-                              kind,
-                            ),
-                          }"
-                          :aria-label="combatModeLabel(e, kind)"
-                          :title="combatModeLabel(e, kind)"
-                          :disabled="
-                            !cardCombatModeSwitchAllowed(e, kind) ||
-                            cardSubmitStates[e.id] === 'submitting'
-                          "
-                          @click="toggleCardCombatMode(e, kind)"
-                        >
-                          <Calculator
-                            v-if="
-                              cardCombatMode(e, kind) === 'auto' &&
-                              cardCombatAutoAvailable(e, kind)
-                            "
-                            :size="12"
-                            stroke-width="2.2"
-                            aria-hidden="true"
-                          />
-                          <ScanLine
-                            v-else
-                            :size="12"
-                            stroke-width="2.2"
-                            aria-hidden="true"
-                          />
-                        </button>
-                      </div>
-                      <span class="ledger-combat-number">
-                        <input
-                          class="ledger-combat-value"
-                          type="text"
-                          inputmode="numeric"
-                          :value="cardCombatFieldValue(e, kind)"
-                          :placeholder="ledgerCardIsV2 ? '—' : cardCombatDisplay(e, kind)"
-                          :aria-label="e.name + (kind === 'attack' ? '攻击力' : '生命力')"
-                          :disabled="cardSubmitStates[e.id] === 'submitting'"
-                          @focus="focusedCardCombatField = e.id + ':' + kind"
-                          @blur="focusedCardCombatField = ''"
-                          @input="setCardCombatValue(e, kind, $event)"
-                        />
-                        <Calculator
-                          v-if="ledgerCardIsV3 && cardCombatResult(e)[kind + 'Source'] === 'calculated' && cardCombatSimpleValue(e, kind) !== ''"
-                          class="ledger-combat-calculated"
-                          :size="10"
-                          role="img"
-                          aria-label="自动计算"
-                        />
-                      </span>
-                      <small
-                        v-if="!ledgerCardIsV2"
-                        class="ledger-combat-source"
-                        >{{
-                        cardSubmitStates[e.id] === "submitting"
-                          ? "保存中…"
-                          : cardCombatSource(e, kind)
-                      }}</small
-                      >
-                      <label class="ledger-oddity"
-                        :class="{ 'is-full': cardOddityMax(e, kind) > 0 && cardOddityValue(e, kind) >= cardOddityMax(e, kind) }"
-                        ><Sparkles class="ledger-oddity-icon" aria-hidden="true" /><input
-                          type="number"
-                          inputmode="numeric"
-                          step="1"
-                          min="0"
-                          :max="
-                            cardOddityMax(e, kind) === ''
-                              ? undefined
-                              : cardOddityMax(e, kind)
-                          "
-                          :value="cardOddityValue(e, kind)"
-                          :placeholder="cardOddityMax(e, kind)"
-                          :aria-label="
-                            e.name +
-                            (kind === 'attack'
-                              ? '奇闻属性攻击力'
-                              : '奇闻属性生命值')
-                          "
-                          :disabled="!catalogReady || cardSubmitStates[e.id] === 'submitting'"
-                          @input="setCardOddityValue(e, kind, $event)"
-                        /><span
-                          >{{ ledgerCardIsV3 && compactStats ? "最大 " : "/ " }}{{ cardOddityMax(e, kind) || "—" }}</span
-                        ></label
-                      >
-                    </div>
-                  </section>
-
-                    </template>
-                    <template #growth>
-                  <section class="ledger-growth" aria-label="核心养成">
-                    <div class="ledger-growth-row">
-                      <span class="ledger-grow-label">等级</span>
-                      <label class="ledger-inline-field" title="等级"
-                        ><span class="sr-only">等级</span
-                        ><input
-                          class="ledger-editable ledger-inline-input"
-                          type="number"
-                          inputmode="numeric"
-                          min="0"
-                          max="100"
-                          :value="cardGrowthValue(e, 'level')"
-                          :disabled="cardSubmitStates[e.id] === 'submitting'"
-                          aria-label="等级"
-                          @input="setGrowthInput(e, 'level', $event)"
-                          @change="clampCardEliteForLevel(e)"
-                      /></label>
-                      <div class="ledger-step-actions">
-                        <button
-                          v-if="cardGrowthValue(e, 'level') < 100"
-                          type="button"
-                          class="ledger-popover-trigger ledger-sync-growth"
-                          :class="growthActionClass(e, 'level')"
-                          :disabled="!catalogReady || cardSubmitStates[e.id] === 'submitting' || isGrowthExecuteBusy(e, 'level')"
-                          :aria-label="e.name + '等级：' + growthSyncTitle('level', growthActionLabel(e, 'level'))"
-                          :title="growthSyncTitle('level', growthActionLabel(e, 'level'))"
-                          @click="openGrowthAction(e, 'level')"
-                        ><span>{{ growthActionLabel(e, 'level') }}</span></button
-                        ><button
-                          v-else
-                          type="button"
-                          class="is-complete"
-                          disabled
-                          :aria-label="ledgerCardIsV2 ? '等级已满级' : undefined"
-                          :title="ledgerCardIsV2 ? '等级已满级' : undefined"
-                        >
-                          <template v-if="ledgerCardIsV2"
-                            ><Check :size="14" aria-hidden="true" /><span
-                              class="sr-only"
-                              >已满级</span
-                            ></template
-                          ><template v-else>已满级</template>
-                        </button>
-                      </div>
-                      <div
-                        v-if="cardPopoverKey === e.id + ':level'"
-                        class="ledger-popover ledger-upgrade-popover"
-                        aria-live="polite"
-                        @keydown.esc.stop="closeGrowthAction(e, 'level')"
-                      >
-                        <p class="ledger-upgrade-heading" tabindex="-1">
-                          <label>
-                            升至
-                            <input
-                              v-bind="growthTargetInput(e, 'level')"
-                              class="ledger-upgrade-target"
-                              type="number"
-                              inputmode="numeric"
-                              step="1"
-                              aria-label="游戏里的实际等级"
-                              :disabled="isGrowthExecuteBusy(e, 'level')"
-                              @input="changeGrowthTarget(e, 'level', $event)"
-                              @change="changeGrowthTarget(e, 'level', $event)"
-                              @keydown.enter.prevent="$event.target.blur()"
-                            />级
-                          </label>
-                          <button type="button" class="ledger-upgrade-cancel" :disabled="isGrowthExecuteBusy(e, 'level')" @click="closeGrowthAction(e, 'level')">取消</button>
-                        </p>
-                        <label
-                          v-if="showLevelBreakthroughOption(e)"
-                          class="ledger-breakthrough-toggle"
-                          ><input
-                            type="checkbox"
-                            :checked="cardLevelBreakthrough(e)"
-                            :disabled="
-                              operatorLevelBreakthroughStage(ensureCardDraft(e)) != null ||
-                              isGrowthPreviewBusy(e, 'level') ||
-                              isGrowthExecuteBusy(e, 'level')
-                            "
-                            @change="setCardLevelBreakthrough(e, $event)"
-                          /><span
-                            >已突破？<small>不计突破材料</small></span
-                          ></label
-                        >
-                        <div
-                          v-if="isGrowthPreviewBusy(e, 'level')"
-                          class="ledger-popover-state"
-                        >
-                          正在核对库存与养成版本…
-                        </div>
-                        <div
-                          v-else-if="growthPreviewError(e, 'level')"
-                          class="ledger-popover-state is-error"
-                        >
-                          {{ growthPreviewError(e, "level")
-                          }}<button
-                            type="button"
-                            @click="refreshGrowthAction(e, 'level')"
-                          >
-                            重试
-                          </button>
-                        </div>
-                        <template v-else-if="growthPreviewData(e, 'level')"
-                          ><div class="ledger-material-list">
-                            <span
-                              v-for="item in growthPreviewDisplayRequirements(
-                                e,
-                                'level',
-                              )"
-                              :key="
-                                (item.entity_type || item.entityType) +
-                                ':' +
-                                item.id
-                              "
-                              :class="{
-                                'is-lack':
-                                  growthRequirementValue(
-                                    item,
-                                    'balance_after',
-                                  ) < 0,
-                              }"
-                              >{{ growthRequirementName(item, e) }} ×{{
-                                growthRequirementValue(item, "required")
-                              }}<small>{{
-                                growthRequirementBalanceLabel(item)
-                              }}</small></span
-                            ><em
-                              v-if="
-                                !growthPreviewDisplayRequirements(e, 'level')
-                                  .length
-                              "
-                              >无需扣除库存道具</em
-                            >
-                          </div>
-                          <em
-                            v-for="reason in growthPreviewBlockingReasons(
-                              e,
-                              'level',
-                            )"
-                            :key="reason.code + ':' + reason.message"
-                            class="ledger-popover-blocked"
-                            >{{ growthReasonMessage(reason) }}</em
-                          >
-                          <div
-                            v-if="growthPreviewAvailable(e, 'level')"
-                            class="ledger-popover-actions"
-                          >
-                            <button
-                              type="button"
-                              :disabled="isGrowthExecuteBusy(e, 'level') || growthTargetEdit !== null"
-                              @click="executeGrowthAction(e, 'level')"
-                            >
-                              {{
-                                isGrowthExecuteBusy(e, "level")
-                                  ? "正在提升…"
-                                  : "确认提升并扣除库存"
-                              }}
-                            </button>
-                          </div>
-                          <em
-                            v-else-if="
-                              !growthPreviewBlockingReasons(e, 'level')
-                                .length &&
-                              !growthPreviewHasMaterialGap(e, 'level')
-                            "
-                            class="ledger-popover-blocked"
-                            >当前状态无法提升</em
-                          ></template
-                        >
-                      </div>
-                    </div>
-                    <div class="ledger-growth-row">
-                      <span class="ledger-grow-label">修为</span>
-                      <label class="ledger-inline-field" title="修为"
-                        ><span class="sr-only">修为</span
-                        ><input
-                          class="ledger-editable ledger-inline-input"
-                          type="number"
-                          inputmode="numeric"
-                          min="0"
-                          :max="
-                            getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                          "
-                          :value="cardGrowthValue(e, 'elite')"
-                          :disabled="cardSubmitStates[e.id] === 'submitting'"
-                          aria-label="修为"
-                          @input="setGrowthInput(e, 'elite', $event)"
-                      /></label>
-                      <button
-                        class="ledger-smart-action ledger-popover-trigger"
-                        :class="[
-                          growthActionClass(e, 'elite'),
-                          { 'ledger-sync-growth': cardGrowthValue(e, 'elite') < getMaxEliteForLevel(cardGrowthValue(e, 'level')) },
-                        ]"
-                        type="button"
-                        :disabled="
-                          !catalogReady || cardSubmitStates[e.id] === 'submitting' || isGrowthExecuteBusy(e, 'elite') ||
-                          cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                        "
-                        :aria-label="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                          ? '修为已满级' : e.name + '修为：' + growthSyncTitle('elite', growthActionLabel(e, 'elite'))"
-                        :title="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))
-                          ? '修为已满级' : growthSyncTitle('elite', growthActionLabel(e, 'elite'))"
-                        @click="openGrowthAction(e, 'elite')"
-                      >
-                        <template v-if="cardGrowthValue(e, 'elite') >= getMaxEliteForLevel(cardGrowthValue(e, 'level'))">
-                          <template v-if="ledgerCardIsV2"><Check :size="14" aria-hidden="true" /><span class="sr-only">已满级</span></template>
-                          <template v-else>已满级</template>
-                        </template>
-                        <span v-else>{{ growthActionLabel(e, 'elite') }}</span>
-                      </button>
-                      <div
-                        v-if="cardPopoverKey === e.id + ':elite'"
-                        class="ledger-popover ledger-upgrade-popover"
-                        aria-live="polite"
-                        @keydown.esc.stop="closeGrowthAction(e, 'elite')"
-                      >
-                        <p class="ledger-upgrade-heading" tabindex="-1">
-                          <label>
-                            升至
-                            <input
-                              v-bind="growthTargetInput(e, 'elite')"
-                              class="ledger-upgrade-target"
-                              type="number"
-                              inputmode="numeric"
-                              step="1"
-                              aria-label="游戏里的实际修为"
-                              :disabled="isGrowthExecuteBusy(e, 'elite')"
-                              @input="changeGrowthTarget(e, 'elite', $event)"
-                              @change="changeGrowthTarget(e, 'elite', $event)"
-                              @keydown.enter.prevent="$event.target.blur()"
-                            />
-                          </label>
-                          <button type="button" class="ledger-upgrade-cancel" :disabled="isGrowthExecuteBusy(e, 'elite')" @click="closeGrowthAction(e, 'elite')">取消</button>
-                        </p>
-                        <div
-                          v-if="isGrowthPreviewBusy(e, 'elite')"
-                          class="ledger-popover-state"
-                        >
-                          正在核对库存与养成版本…
-                        </div>
-                        <div
-                          v-else-if="growthPreviewError(e, 'elite')"
-                          class="ledger-popover-state is-error"
-                        >
-                          {{ growthPreviewError(e, "elite")
-                          }}<button
-                            type="button"
-                            @click="refreshGrowthAction(e, 'elite')"
-                          >
-                            重试
-                          </button>
-                        </div>
-                        <template v-else-if="growthPreviewData(e, 'elite')"
-                          ><div class="ledger-material-list">
-                            <span
-                              v-for="item in growthPreviewDisplayRequirements(
-                                e,
-                                'elite',
-                              )"
-                              :key="
-                                (item.entity_type || item.entityType) +
-                                ':' +
-                                item.id
-                              "
-                              :class="{
-                                'is-lack':
-                                  growthRequirementValue(
-                                    item,
-                                    'balance_after',
-                                  ) < 0,
-                              }"
-                              >{{ growthRequirementName(item, e) }} ×{{
-                                growthRequirementValue(item, "required")
-                              }}<small>{{
-                                growthRequirementBalanceLabel(item)
-                              }}</small></span
-                            ><em
-                              v-if="
-                                !growthPreviewDisplayRequirements(e, 'elite')
-                                  .length
-                              "
-                              >无需扣除库存道具</em
-                            >
-                          </div>
-                          <em
-                            v-for="reason in growthPreviewBlockingReasons(
-                              e,
-                              'elite',
-                            )"
-                            :key="reason.code + ':' + reason.message"
-                            class="ledger-popover-blocked"
-                            >{{ growthReasonMessage(reason) }}</em
-                          >
-                          <div
-                            v-if="growthPreviewAvailable(e, 'elite')"
-                            class="ledger-popover-actions"
-                          >
-                            <button
-                              type="button"
-                              :disabled="isGrowthExecuteBusy(e, 'elite') || growthTargetEdit !== null"
-                              @click="executeGrowthAction(e, 'elite')"
-                            >
-                              {{
-                                isGrowthExecuteBusy(e, "elite")
-                                  ? "正在提升…"
-                                  : "确认提升并扣除库存"
-                              }}
-                            </button>
-                          </div>
-                          <em
-                            v-else-if="
-                              !growthPreviewBlockingReasons(e, 'elite')
-                                .length &&
-                              !growthPreviewHasMaterialGap(e, 'elite')
-                            "
-                            class="ledger-popover-blocked"
-                            >当前状态无法提升</em
-                          ></template
-                        >
-                      </div>
-                    </div>
-                    <div class="ledger-growth-row">
-                      <span class="ledger-grow-label ledger-milestone-label">化极 <button type="button" class="ledger-history-link" :aria-label="(e.name || e.id) + '的化极历程'" @click="milestoneEntry = e">历程</button></span>
-                      <button
-                        class="ledger-editable ledger-huaji-value ledger-popover-trigger"
-                        :class="{ 'is-terminal': operatorHuajiAction(e).kind !== 'upgrade' || cardGrowthValue(e, 'star') >= operatorHuajiMax(e) }"
-                        type="button"
-                        :aria-label="'化极：' + operatorHuajiDisplayLabel({ ...e, huaji: cardHuaji(e) })"
-                        title="化极"
-                        :disabled="!catalogReady"
-                        :aria-expanded="cardPopoverKey === e.id + ':star-edit'"
-                        @click="openCardPopover(e, 'star-edit')"
-                      >
-                        <span v-if="cardHuaji(e).awakened === true">觉醒</span>
-                        <template
-                          v-else-if="starCardHasIcon(cardGrowthValue(e, 'star'))"
-                          ><span>{{
-                            starCardNumber(cardGrowthValue(e, "star"), e.spOf)
-                          }}</span
-                          ><Star
-                            :size="12"
-                            fill="currentColor"
-                            aria-hidden="true"
-                          /><span v-if="!e.spOf && cardGrowthValue(e, 'star') < 25"
-                            >
-                            {{ starCardNode(cardGrowthValue(e, "star")) }}
-                            <span class="ledger-node-label">&nbsp;节点</span></span
-                          ></template
-                        ><template v-else>{{
-                          starCardFallback(cardGrowthValue(e, "star"))
-                        }}</template>
-                      </button>
-                      <button
-                        v-if="!e.spOf && operatorHuajiAction(e).kind === 'upgrade' && cardGrowthValue(e, 'star') < operatorHuajiMax(e)"
-                        class="ledger-next-action ledger-popover-trigger"
-                        :class="growthActionClass(e, 'star', 1)"
-                        type="button"
-                        :disabled="
-                          !catalogReady || cardSubmitStates[e.id] === 'submitting'
-                        "
-                        :aria-label="'化极：' + operatorHuajiAction(e).label"
-                        :title="operatorHuajiAction(e).label"
-                        @click="openGrowthAction(e, 'star', 1)"
-                      >
-                        <template v-if="ledgerCardIsV2"
-                          ><span
-                            v-if="!growthMaterialsReady(e, 'star', 1)"
-                            class="ledger-lack-label"
-                            aria-hidden="true"
-                            >{{ growthShortageCount(e, 'star', 1) ? '缺' + growthShortageCount(e, 'star', 1) : growthActionLabel(e, 'star', 1, '下一节点') }}</span
-                          /><span v-else class="ledger-upgrade-label" aria-hidden="true"
-                            >提升</span
-                          /><span class="sr-only">{{
-                            growthActionLabel(e, "star", 1, "下一节点")
-                          }}</span></template
-                        ><template v-else
-                          ><ChevronUp
-                            v-if="
-                              growthMaterialsReady(e, 'star', 1)
-                            "
-                            :size="13"
-                            aria-hidden="true"
-                          />{{
-                            growthActionLabel(e, "star", 1, "下一节点")
-                          }}</template
-                        >
-                      </button>
-                      <button
-                        v-else-if="operatorHuajiAction({ ...e, huaji: cardHuaji(e) }).kind === 'awakening'"
-                        class="ledger-next-action ledger-heart-stock ledger-popover-trigger"
-                        type="button"
-                        :disabled="!catalogReady"
-                        :class="operatorAwakeningUpgradeSupported(e) ? growthActionClass(e, 'star', 1) : ''"
-                        :aria-label="(operatorAwakeningUpgradeSupported(e) ? '快捷觉醒：' : '心纸库存/觉醒参考需求：') + cardAwakeningHeartLabel(e) + '，查看材料'"
-                        :title="(operatorAwakeningUpgradeSupported(e) ? '查看觉醒材料并确认扣除库存' : '查看心纸库存与觉醒参考需求') + '：' + cardAwakeningHeartLabel(e)"
-                        :aria-expanded="cardPopoverKey === e.id + (operatorAwakeningUpgradeSupported(e) ? ':star' : ':star-edit')"
-                        @click="operatorAwakeningUpgradeSupported(e) ? openGrowthAction(e, 'star', 1) : openCardPopover(e, 'star-edit')"
-                      >
-                        <span
-                          v-if="ledgerCardIsV2"
-                          :class="cardAwakeningHeartGapLabel(e) === '觉醒' ? 'ledger-upgrade-label' : 'ledger-lack-label'"
-                          aria-hidden="true"
-                        >{{ cardAwakeningHeartGapLabel(e) }}</span>
-                        <span v-else class="ledger-action-ratio">{{ cardAwakeningHeartLabel(e) }}</span>
-                      </button>
-                      <div
-                        v-if="cardPopoverKey === e.id + ':star-edit'"
-                        class="ledger-popover ledger-star-popover"
-                      >
-                        <p>
-                          <CircleAlert
-                            :size="13"
-                            aria-hidden="true"
-                          />校正星级、节点与觉醒
-                        </p>
-                        <small v-if="operatorAwakeningSupported(e) && cardHuaji(e).stage === 25" class="star-awakening-hint">
-                          觉醒需 100 心纸、1 个装金玻璃。此处仅校正游戏内状态，不扣库存；快捷觉醒在材料确认后扣料。
-                        </small>
-                        <div class="ledger-star-controls">
-                          <select
-                            :value="starDraftGroup(e)"
-                            aria-label="快捷设置星级与觉醒"
-                            @change="setStarDraftGroup(e, $event)"
-                          >
-                            <option v-if="operatorHuaji(e).owned && operatorHuaji(e).stage == null" value="-1" disabled>化极待确认（历史 {{ e.starLevel }}）</option>
-                            <option value="0">未拥有</option>
-                            <option
-                              v-for="group in [1, 2, 3, 4, 5].filter(value => e.spOf || value < 5 || Number(e.rarity) !== 3)"
-                              :key="group"
-                              :value="group"
-                            >
-                              {{ group }} 星
-                            </option>
-                            <option v-if="operatorAwakeningSupported(e)" value="awakening">觉醒</option>
-</select
-                          ><select
-                            v-if="
-                              !e.spOf &&
-                              starDraftGroup(e) > 0 &&
-                              6 * (starDraftGroup(e) - 1) + 1 < operatorHuajiMax(e)
-                            "
-                            :value="starDraftNode(e)"
-                            @change="setStarDraftNode(e, $event)"
-                          >
-                            <option
-                              v-for="node in 6"
-                              :key="node - 1"
-                              :value="node - 1"
-                            >
-                              节点 {{ node - 1 }}
-                            </option>
-                          </select>
-                        </div>
-                        <div class="ledger-popover-actions">
-                          <button type="button" @click="cardPopoverKey = ''">
-                            完成校正
-                          </button>
-                        </div>
-                      </div>
-                      <div
-                        v-if="!e.spOf && cardPopoverKey === e.id + ':star'"
-                        class="ledger-popover ledger-upgrade-popover"
-                        aria-live="polite"
-                      >
-                        <p>
-                          <CircleAlert :size="13" aria-hidden="true" />{{
-                            growthTargetLabel(e, "star")
-                          }}
-                        </p>
-                        <div
-                          v-if="isGrowthPreviewBusy(e, 'star')"
-                          class="ledger-popover-state"
-                        >
-                          正在核对库存与养成版本…
-                        </div>
-                        <div
-                          v-else-if="growthPreviewError(e, 'star')"
-                          class="ledger-popover-state is-error"
-                        >
-                          {{ growthPreviewError(e, "star")
-                          }}<button
-                            type="button"
-                            @click="openGrowthAction(e, 'star', 1)"
-                          >
-                            重试
-                          </button>
-                        </div>
-                        <template v-else-if="growthPreviewData(e, 'star')"
-                          ><div class="ledger-material-list">
-                            <span
-                              v-for="item in growthPreviewDisplayRequirements(
-                                e,
-                                'star',
-                              )"
-                              :key="
-                                (item.entity_type || item.entityType) +
-                                ':' +
-                                item.id
-                              "
-                              :class="{
-                                'is-lack':
-                                  growthRequirementValue(
-                                    item,
-                                    'balance_after',
-                                  ) < 0,
-                              }"
-                              >{{ growthRequirementName(item, e) }} ×{{
-                                growthRequirementValue(item, "required")
-                              }}<small>{{
-                                growthRequirementBalanceLabel(item)
-                              }}</small></span
-                            ><em
-                              v-if="
-                                !growthPreviewDisplayRequirements(e, 'star')
-                                  .length
-                              "
-                              >无需扣除库存道具</em
-                            >
-                          </div>
-                          <em
-                            v-for="reason in growthPreviewBlockingReasons(
-                              e,
-                              'star',
-                            )"
-                            :key="reason.code + ':' + reason.message"
-                            class="ledger-popover-blocked"
-                            >{{ growthReasonMessage(reason) }}</em
-                          >
-                          <div
-                            v-if="growthPreviewAvailable(e, 'star')"
-                            class="ledger-popover-actions"
-                          >
-                            <button
-                              type="button"
-                              :disabled="isGrowthExecuteBusy(e, 'star')"
-                              @click="executeGrowthAction(e, 'star')"
-                            >
-                              {{
-                                isGrowthExecuteBusy(e, "star")
-                                  ? "正在提升…"
-                                  : isQuickAwakening(e) ? "确认觉醒并扣除库存" : "确认提升并扣除库存"
-                              }}
-                            </button>
-                          </div>
-                          <em
-                            v-else-if="
-                              !growthPreviewBlockingReasons(e, 'star').length &&
-                              !growthPreviewHasMaterialGap(e, 'star')
-                            "
-                            class="ledger-popover-blocked"
-                            >当前状态无法提升</em
-                          ></template
-                        >
-                      </div>
-                    </div>
-                  </section>
-
-                    </template>
-                  </ShareCardStats>
-
-                  <div class="ledger-loadouts">
-                  <div
-                    class="ledger-destiny fate-trait-style-a"
-                  >
-                    <div
-                      v-for="index in 2"
-                      :key="index"
-                      class="ledger-destiny-row ledger-popover-trigger"
-                      role="button"
-                      :tabindex="catalogReady ? 0 : -1"
-                      :aria-disabled="!catalogReady"
-                      :aria-label="'编辑命盘' + (index === 1 ? '一' : '二')"
-                      :title="'命盘' + (index === 1 ? '一' : '二')"
-                      :aria-expanded="
-                        cardPopoverKey === e.id + ':disc-' + (index - 1)
-                      "
-                      @click="openCardPopover(e, 'disc-' + (index - 1))"
-                      @keydown.enter.self.prevent="
-                        openCardPopover(e, 'disc-' + (index - 1))
-                      "
-                      @keydown.space.self.prevent="
-                        openCardPopover(e, 'disc-' + (index - 1))
-                      "
-                    >
-                      <span>命盘{{ index === 1 ? "一" : "二" }}</span>
-                      <svg v-if="ledgerCardIsV2" class="ledger-destiny-marker" width="6" height="16" viewBox="0 0 6 16" aria-hidden="true">
-                        <circle v-for="dot in index" :key="dot" cx="3" :cy="index === 1 ? 8 : dot === 1 ? 5 : 11" r="2" fill="currentColor" />
-                      </svg>
-                      <div class="ledger-destiny-values">
-                        <template v-if="cardLoadoutDiscs(e, index - 1).length">
-                          <em
-                            v-for="disc in cardLoadoutDiscs(e, index - 1)"
-                            :key="disc"
-                            class="disc-term"
-                            :class="[
-                              cardDiscRarityClass(e, disc),
-                              {
-                                'has-description': cardDiscDescription(
-                                  e,
-                                  disc,
-                                ),
-                              },
-                            ]"
-                            :aria-label="ledgerCardIsV2 ? disc : undefined"
-                            tabindex="0"
-                            @mouseenter.stop="
-                              showDiscTooltip(
-                                $event,
-                                cardDiscDescription(e, disc),
-                              )
-                            "
-                            @mouseleave="hideDiscTooltip"
-                            @focus="
-                              showDiscTooltip(
-                                $event,
-                                cardDiscDescription(e, disc),
-                              )
-                            "
-                            @blur="hideDiscTooltip"
-                            >{{
-                              ledgerCardIsV2
-                                ? cardDiscAbbreviation(e, disc)
-                                : disc
-                            }}</em>
-                        </template>
-                        <em
-                          v-if="cardLoadoutNeedsPlaceholder(e, index - 1)"
-                          class="empty"
-                          >+ 命盘</em
-                        >
-                      </div>
-                      <div
-                        v-if="cardPopoverKey === e.id + ':disc-' + (index - 1)"
-                        class="ledger-popover ledger-disc-popover"
-                        @click.stop
-                        @keydown.esc.stop="cardPopoverKey = ''"
-                      >
-                        <div class="ledger-loadout-editor-head">
-                          <p>
-                            <CircleAlert :size="13" aria-hidden="true" />编辑命盘{{ index === 1 ? "一" : "二" }}
-                            <span class="ledger-loadout-legacy-detail">（最多 3 个）</span>
-                          </p>
-                          <span class="ledger-loadout-editor-count" aria-live="polite">
-                            已选 {{ cardLoadoutDiscs(e, index - 1).length }} / 3
-                          </span>
-                          <button
-                            class="ledger-loadout-editor-close"
-                            type="button"
-                            aria-label="关闭命盘编辑"
-                            @click.stop="cardPopoverKey = ''"
-                          ><X :size="18" aria-hidden="true" /></button>
-                        </div>
-                        <div class="ledger-disc-options">
-                          <div v-for="disc in cardDiscOptions(e)" :key="discKey(disc)" class="disc-option-item">
-                            <label class="ledger-disc-option" :class="discColorClass(disc)" @click.stop>
-                              <input
-                                type="checkbox"
-                                :aria-label="discKey(disc)"
-                                :checked="cardDiscSelected(e, index - 1, disc)"
-                                @change.stop="toggleCardDisc(e, index - 1, disc, $event)"
-                              />
-                              <span
-                                class="disc-term-label"
-                                tabindex="0"
-                                @mouseenter.stop="showDiscTooltip($event, discDescription(disc))"
-                                @mouseleave="hideDiscTooltip"
-                                @focus="showDiscTooltip($event, discDescription(disc))"
-                                @blur="hideDiscTooltip"
-                              >{{ cardDiscAbbreviation(e, discKey(disc)) }}</span>
-                            </label>
-                            <button
-                              v-if="discDescription(disc)"
-                              type="button"
-                              class="disc-description-trigger"
-                              :aria-label="`${discKey(disc)}说明`"
-                              :aria-describedby="discTooltip.visible && discTooltip.text === discDescription(disc) ? 'disc-floating-tooltip' : undefined"
-                              @click="showDiscTooltip($event, discDescription(disc))"
-                              @blur="hideDiscTooltip"
-                            ><CircleAlert :size="16" aria-hidden="true" /></button>
-                          </div>
-                        </div>
-                        <div class="ledger-popover-actions ledger-loadout-editor-actions">
-                          <span class="ledger-loadout-editor-hint">修改后在卡片保存</span>
-                          <button
-                            class="ledger-loadout-editor-done"
-                            type="button"
-                            @click.stop="cardPopoverKey = ''"
-                          >完成</button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button v-if="cardDiscTargetSummary(e)" class="ledger-disc-target-summary" type="button" aria-haspopup="dialog" :disabled="!catalogReady"
-                    :aria-label="e.name + '：' + cardDiscTargetSummary(e) + '，查看命盘目标'" @click.stop="discTargetEntryId = e.id">
-                    <span v-for="(item, index) in cardDiscTargetSummaryItems(e)" :key="index"
-                      class="ledger-disc-target-state" :class="'is-' + item.status">
-                      <Check v-if="item.status === 'perfect'" :size="11" aria-hidden="true" />
-                      <RotateCcw v-else :size="11" aria-hidden="true" />
-                      <span>{{ item.label }}</span>
-                    </span>
-                    <ChevronRight class="ledger-disc-target-arrow" :size="11" aria-hidden="true" />
-                  </button>
-
-                  <div class="ledger-stones" aria-label="已装备星石">
-                    <span class="ledger-stone-row-label" aria-hidden="true">主星</span>
-                    <span class="ledger-stone-row-label" aria-hidden="true">辅星</span>
-                    <button
-                      v-for="(stone, index) in cardStoneSlots(e)"
-                      :key="index"
-                      type="button"
-                      class="stone-slot ledger-popover-trigger"
-                      :class="{ 'is-empty': !stone }"
-                      :aria-label="
-                        stoneSlots[index].label + '，' + (stone
-                          ? stone.name + '，等级 ' + (stone.level || 0)
-                          : starStateSnapshot ? '未装备' : '星石尚未同步')
-                      "
-                      @click="openStarLoadout(e, stoneSlots[index].type.replace('assist', 'support'))"
-                    >
-                      <template v-if="stone"
-                        ><strong>{{ stone.name || "星石" }}</strong
-                        ><small>{{ stone.level || 0 }}</small></template
-                      ><span v-else>{{ starStateSnapshot ? '+' : '—' }}</span>
-                    </button>
-                  </div>
-
-                  </div>
-                  <div class="ledger-card-footer">
-                    <textarea
-                      :value="operatorRemark(e)"
-                      rows="2"
-                      maxlength="1000"
-                      :aria-label="e.name + '备忘'"
-                      placeholder="添加备忘…"
-                      :disabled="
-                        cardSubmitStates[e.id] === 'submitting' ||
-                        annotationBusyIds.has(e.id)
-                      "
-                      @input="setOperatorRemarkDraft(e, $event.target.value)"
-                    ></textarea>
-                    <small v-if="cardHasDraft(e)" class="ledger-card-save-hint">仅修改养成记录，不扣除库存</small>
-                    <small v-if="cardHasDraft(e) && cardDraftUpgradeBlock(e)" class="ledger-card-save-hint">{{ cardDraftUpgradeBlock(e) }}</small>
-                    <div class="ledger-card-actions">
-                      <template v-if="cardHasDraft(e)"
-                        ><button
-                          class="ledger-card-cancel"
-                          type="button"
-                          :disabled="cardSubmitStates[e.id] === 'submitting'"
-                          @click="cancelCardDraft(e)"
-                        >
-                          取消</button
-                        ><button
-                          class="ledger-card-cancel ledger-popover-trigger"
-                          type="button"
-                          :disabled="Boolean(cardDraftUpgradeBlock(e))"
-                          @click="previewCardDraftUpgrade(e)"
-                        >
-                          保存并扣除库存</button
-                        ><button
-                          class="ledger-card-save"
-                          type="button"
-                          aria-label="保存"
-                          title="保存"
-                          :disabled="
-                            !catalogReady || cardSubmitStates[e.id] === 'submitting' ||
-                            annotationBusyIds.has(e.id)
-                          "
-                          @click="saveCardDraft(e)"
-                        >
-                          <Save :size="13" aria-hidden="true" /><span class="ledger-save-label">保存</span>
-                        </button></template
-                      ><button
-                        v-else
-                        class="ledger-full-edit"
-                        type="button"
-                        :disabled="!catalogReady || editorOpeningId === e.id"
-                        :aria-busy="editorOpeningId === e.id"
-                        @click.stop="openEdit(e.id)"
-                      >
-                        <Pencil :size="14" aria-hidden="true" />完整编辑
-                      </button>
-                    </div>
-                  </div>
-                  <div
-                    v-if="cardSubmitStates[e.id]"
-                    class="ledger-submit-overlay"
-                    :class="cardSubmitStates[e.id]"
-                  >
-                    <div class="ledger-submit-message">
-                      <div class="ledger-submit-icon">
-                        <span
-                          v-if="cardSubmitStates[e.id] === 'submitting'"
-                          class="ledger-submit-spinner"
-                        ></span
-                        ><span v-else-if="cardSubmitStates[e.id] === 'success'"
-                          ><Check :size="16" aria-hidden="true" /></span
-                        ><span v-else><CircleAlert :size="16" aria-hidden="true" /></span>
-                      </div>
-                      <strong>{{
-                        cardSubmitStates[e.id] === "submitting"
-                          ? "正在提交"
-                          : cardSubmitStates[e.id] === "success"
-                            ? "已保存"
-                            : "保存失败"
-                      }}</strong>
-                      <p>
-                        {{
-                          cardSubmitStates[e.id] === "submitting"
-                            ? "正在保存本次修改…"
-                            : cardSubmitStates[e.id] === "success"
-                              ? "本次修改已更新"
-                              : quickNotices[e.id] || "本次修改尚未更新"
-                        }}
-                      </p>
-                      <div
-                        v-if="cardSubmitStates[e.id] === 'error'"
-                        class="ledger-submit-actions"
-                      >
-                        <button type="button" @click="clearCardSubmitState(e)">
-                          继续编辑</button
-                        ><button
-                          type="button"
-                          class="ledger-card-save"
-                          :disabled="!catalogReady"
-                          @click="saveCardDraft(e)"
-                        >
-                          重试
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </article>
+                <OperatorLedgerCard v-for="entry in filteredCurrent" :key="entry.id"
+                  :entry="entry" :card-context="cardContext"
+                  @register-element="setCurrentLedgerCardElement" @select="toggleBatchSelected"
+                  @favorite="toggleAgentFavorite" @set-status="setOperatorStatusAndClose"
+                  @pin="toggleOperatorPin" @tag="setOperatorTag" @upgrade-undone="onUpgradeUndone"
+                  @portrait-error="markPortraitFailed" @close-popover="closeCardPopover" @open-milestone="openMilestone"
+                  @open-disc-target="openDiscTarget" @open-stars="openStarLoadout"
+                  @open-editor="openEdit" @cancel="cancelCardDraft" @preview-upgrade="previewCardDraftUpgrade"
+                  @save="saveCardDraft" @clear-submit="clearCardSubmitState" />
               </div>
             </div>
           </div>
@@ -2385,198 +1230,9 @@
           tabindex="-1"
         >
           <div ref="editorScrollEl" class="editor-scroll">
-          <div ref="editorHeadEl" class="editor-head">
-            <div class="editor-identity">
-              <span class="editor-kicker">
-                <span>正在编辑 {{ currentAccountName }} 的密探</span>
-              </span>
-              <div class="editor-title-line">
-                <h3 :id="'operator-editor-title-' + editingId">
-                  {{ editingOp.name || editingOp.id }}
-                </h3>
-                <button v-if="isPhone" class="editor-favorite touch-target" type="button"
-                  :aria-label="(favoriteAgentIds.has(editingId) ? '取消特别关注' : '特别关注') + (editingOp.name || editingId)"
-                  :aria-pressed="favoriteAgentIds.has(editingId)" :aria-busy="favoriteBusyIds.has(editingId)"
-                  :disabled="favoriteLoading || favoriteBusyIds.has(editingId)" @click="toggleAgentFavorite({ id: editingId })">
-                  <Star :size="16" :fill="favoriteAgentIds.has(editingId) ? 'currentColor' : 'none'" aria-hidden="true" />
-                </button>
-                <div
-                  :id="'operator-editor-context-' + editingId"
-                  class="editor-identity-tags"
-                >
-                  <span class="editor-identity-tag rarity"
-                    >稀有度 {{ editingOp.rarity }} 星</span
-                  >
-                  <span v-if="editingOp.prof" class="editor-identity-tag">
-                    <img
-                      v-if="profIcon(editingOp.prof)"
-                      :src="profIcon(editingOp.prof)"
-                      alt=""
-                      aria-hidden="true"
-                    />
-                    {{ editingOp.prof }}
-                  </span>
-                  <span
-                    v-if="firstSubProf(editingOp)"
-                    class="editor-identity-tag profession"
-                    >{{ firstSubProf(editingOp) }}</span
-                  >
-                </div>
-                <span v-if="isPhone" class="editor-kicker-account" aria-hidden="true">{{ currentAccountName }}</span>
-              </div>
-            </div>
-            <div class="editor-head-stats">
-              <div class="editor-head-values">
-                <span
-                  class="editor-head-live"
-                  role="status"
-                  aria-live="polite"
-                  aria-atomic="true"
-                  >当前面板：攻击力 {{ combatAttackDisplayLabel }}，生命力
-                  {{ combatHpDisplayLabel }}</span
-                >
-                <label
-                  class="editor-head-stat"
-                  :class="{
-                    'is-manual':
-                      editForm.combatStats.manualAttack != null &&
-                      !combatAttackAutoVisible,
-                    'is-empty': calculatedCombatStats.attack == null,
-                  }"
-                >
-                  <span class="editor-head-stat-meta"
-                    ><strong>攻击</strong><small>{{ combatAttackSource }}</small
-                    ><button
-                      v-if="
-                        calculatedCombatStats.automaticAttackAvailable &&
-                        editForm.combatStats.manualAttack != null
-                      "
-                      type="button"
-                      class="manual-restore"
-                      :aria-label="
-                        combatAttackAutoVisible
-                          ? '恢复原手动攻击力校正'
-                          : '切换到自动计算攻击力'
-                      "
-                      :title="
-                        combatAttackAutoVisible
-                          ? '恢复原手动攻击力校正值'
-                          : '切换到自动计算攻击力'
-                      "
-                      @click.prevent.stop="toggleAutomaticCombatStat('attack')"
-                    >
-                      <RotateCcw
-                        v-if="combatAttackAutoVisible"
-                        :size="11"
-                        aria-hidden="true"
-                      /><Calculator
-                        v-else
-                        :size="11"
-                        aria-hidden="true"
-                      /></button
-                  ></span>
-                  <input
-                    :value="combatAttackInputValue"
-                    type="number"
-                    inputmode="numeric"
-                    min="0"
-                    :placeholder="editorCombatPlaceholder('attack', combatAttackDisplayLabel)"
-                    aria-label="校正攻击力，清空后按面板来源显示"
-                    title="直接输入校正值；清空后按面板来源显示"
-                    @input="setManualCombatStat('manualAttack', $event)"
-                  />
-                </label>
-                <label
-                  class="editor-head-stat"
-                  :class="{
-                    'is-manual':
-                      editForm.combatStats.manualHp != null &&
-                      !combatHpAutoVisible,
-                    'is-empty': calculatedCombatStats.hp == null,
-                  }"
-                >
-                  <span class="editor-head-stat-meta"
-                    ><strong>生命</strong><small>{{ combatHpSource }}</small
-                    ><button
-                      v-if="
-                        calculatedCombatStats.automaticHpAvailable &&
-                        editForm.combatStats.manualHp != null
-                      "
-                      type="button"
-                      class="manual-restore"
-                      :aria-label="
-                        combatHpAutoVisible
-                          ? '恢复原手动生命力校正'
-                          : '切换到自动计算生命力'
-                      "
-                      :title="
-                        combatHpAutoVisible
-                          ? '恢复原手动生命力校正值'
-                          : '切换到自动计算生命力'
-                      "
-                      @click.prevent.stop="toggleAutomaticCombatStat('hp')"
-                    >
-                      <RotateCcw
-                        v-if="combatHpAutoVisible"
-                        :size="11"
-                        aria-hidden="true"
-                      /><Calculator
-                        v-else
-                        :size="11"
-                        aria-hidden="true"
-                      /></button
-                  ></span>
-                  <input
-                    :value="combatHpInputValue"
-                    type="number"
-                    inputmode="numeric"
-                    min="0"
-                    :placeholder="editorCombatPlaceholder('hp', combatHpDisplayLabel)"
-                    aria-label="校正生命力，清空后按面板来源显示"
-                    title="直接输入校正值；清空后按面板来源显示"
-                    @input="setManualCombatStat('manualHp', $event)"
-                  />
-                </label>
-              </div>
-              <div v-if="canUseAutomaticPanel" class="editor-panel-controls">
-                <div v-if="!editorPanelUnsupported" class="editor-source-field">
-                  <span id="editor-source-title" class="editor-source-title">面板来源</span>
-                  <div class="editor-source-segments" role="radiogroup" aria-labelledby="editor-source-title">
-                    <label v-for="option in editorPanelSourceOptions" :key="option.value" :class="{ on: editorPanelSource === option.value, disabled: option.disabled }">
-                      <input type="radio" name="editor-panel-source" :value="option.value" :checked="editorPanelSource === option.value" :disabled="option.disabled" @change="setEditorPanelSource(option.value)" />
-                      <span>{{ option.label }}</span>
-                    </label>
-                  </div>
-                  <p class="editor-source-desc" :class="{ 'is-active': combatAttackAutoVisible || combatHpAutoVisible }">{{ editorPanelSourceDescription }}</p>
-                </div>
-                <details v-if="editorPanelDifference" class="editor-panel-comparison">
-                  <summary>录入值与自动结果有差异，查看对比</summary>
-                  <p>{{ editorPanelDifference }}</p>
-                  <p>切换来源不会删除原值；星石尚未录全时可继续使用录入值。</p>
-                </details>
-                <div v-if="editorPanelHint" class="editor-head-stats-toolbar" :class="{ 'is-unsupported': editorPanelUnsupported }">
-                  <Info v-if="editorPanelUnsupported" :size="14" aria-hidden="true" />
-                  <span class="editor-head-stats-note">{{ editorPanelHint }}</span>
-                  <button v-if="panelPreviewState.status === 'failed'" type="button" class="btn small" @click="panelPreviewRequest.retry()">重试计算</button>
-                </div>
-              </div>
-            </div>
-            <button
-              class="editor-close"
-              type="button"
-              aria-label="关闭编辑"
-              title="关闭编辑"
-              @click="closeEditor"
-            >
-              <X :size="19" aria-hidden="true" />
-            </button>
-            <div v-if="calculatedCombatStats.changedSinceObservation || editingObservedStatus === 'stale'" class="editor-panel-notice" role="status">
-              <CircleAlert :size="20" aria-hidden="true" />
-              <strong>面板待核对</strong>
-              <span>养成信息已变化，原录入值仍保留；请按游戏内面板核对。</span>
-            </div>
-            <ContributionEntry v-if="contributionDetail" :operator="contributionDetail" :receipts="contributionReceipts" @open="openContributionFromEditor" />
-          </div>
+          <OperatorEditorHead :editor-context="editorContext" @close="closeEditor" @favorite="toggleAgentFavorite"
+            @open-contribution="openContributionFromEditor" @retry-panel="panelPreviewRequest.retry"
+            @set-manual="setManualCombatStat" @toggle-automatic="toggleAutomaticCombatStat" @set-source="setEditorPanelSource" />
 
           <OperatorEditorNav v-if="!editorColumns" v-model="editorSection" :sections="editorSections" />
 
@@ -3074,7 +1730,7 @@ import BackupExportPanel from '../../components/BackupExportPanel.vue';
 import BackupImportPanel from '../../components/BackupImportPanel.vue';
 import BackupImportSummary from '../../components/BackupImportSummary.vue';
 import BackupImportDetails from '../../components/BackupImportDetails.vue';
-import { operatorHuaji, operatorHuajiMax, operatorHuajiDisplayLabel, operatorHuajiAction, operatorAwakeningSupported, operatorAwakeningUpgradeSupported, operatorHuajiDraft } from '../../utils/operatorHuaji.js';
+import { operatorHuaji, operatorHuajiMax, operatorHuajiAction, operatorAwakeningSupported, operatorAwakeningUpgradeSupported, operatorHuajiDraft } from '../../utils/operatorHuaji.js';
 import { compareOperatorEntries } from '../../utils/operatorSort.js';
 import OperatorMilestoneDialog from '../../components/operator/OperatorMilestoneDialog.vue';
 import OperatorUpgradeUndo from '../../components/operator/OperatorUpgradeUndo.vue';
@@ -3114,22 +1770,16 @@ import {
   Circle,
   CircleAlert,
   CircleCheck,
-  Heart,
-  Info,
   Layers,
   ListChecks,
   Image as ImageIcon,
   Pencil,
-  RotateCcw,
   Save,
   Share2,
-  ScanLine,
   SlidersHorizontal,
   Star,
-  Swords,
   Target,
   Users,
-  X,
   Plus,
   Sparkles,
 } from "@lucide/vue";
@@ -3147,13 +1797,12 @@ import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import OperatorFilterDossier from "../../components/operator/OperatorFilterDossier.vue";
 import CatalogFilterSheet from "../../components/operator/CatalogFilterSheet.vue";
 import OperatorOrganizationManager from "../../components/operator/OperatorOrganizationManager.vue";
-import OperatorOrganizationCard from "../../components/operator/OperatorOrganizationCard.vue";
+import OperatorLedgerCard from "../../components/operator/OperatorLedgerCard.vue";
 import { useOperatorOrganization } from "../../composables/useOperatorOrganization.js";
 import { OPERATOR_ORGANIZATION_FORMAT, compareOperatorOrganization, operatorOrganizationBackup, operatorOrganizationContent, operatorOrganizationRanks, readOperatorOrganizationBackup, updateOperatorTag } from "../../utils/operatorOrganization.js";
 import OperatorBoxViewer from "../../components/operator/OperatorBoxViewer.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import { operatorBoxImageEntry } from "../../utils/operatorBoxImage.js";
-import OperatorAvatar from "../../components/operator/OperatorAvatar.vue";
 import ContributionEntry from "../../components/operator/contribution/ContributionEntry.vue";
 import { useContributionPage } from "../../components/operator/contribution/useContributionPage.js";
 import { contributionIdentity, contributionView, contributionWindow } from "../../store/operatorContribution.js";
@@ -3161,13 +1810,11 @@ import OperatorSkeleton from "../../components/operator/OperatorSkeleton.vue";
 import { operatorImageFade as vFadeIn } from "../../utils/operatorImageFade.js";
 import StarLoadoutEditor from "../../components/operator/StarLoadoutEditor.vue";
 import OperatorEditorNav from "./OperatorEditorNav.vue";
+import OperatorEditorHead from "../../components/operator/OperatorEditorHead.vue";
 import OperatorDiscComparison from "../../components/operator/OperatorDiscComparison.vue";
 import OperatorDiscPresets from "../../components/operator/OperatorDiscPresets.vue";
 import OperatorDiscTargetModal from "../../components/operator/OperatorDiscTargetModal.vue";
 import StarLoadoutModal from "../../components/operator/StarLoadoutModal.vue";
-import ShareCardStats from "../../components/operator/ShareCardStats.vue";
-import { resolveOperatorPortrait } from "../../utils/operatorPortrait.js";
-import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
 import { BOOK_VALUES, bookExperience, levelBookGapBundle } from "../../data/operatorTraining.js";
 import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from "../../config/features.js";
 import {
@@ -3250,17 +1897,9 @@ import {
   createDiscLoadout,
   DISC_STATUSES,
   discLoadoutPayload,
-  discTargetSummary,
-  discTargetSummaryItems,
   matchesDiscStatus,
   DISC_FILTER_OPTIONS,
 } from "../../utils/operatorDiscLoadouts.js";
-import {
-  starCardFallback,
-  starCardHasIcon,
-  starCardNode,
-  starCardNumber,
-} from "../../utils/operatorStarDisplay.js";
 import {
   getCurrent as getInventoryCurrent,
   listAgentFavorites,
@@ -3287,7 +1926,6 @@ import {
   OPERATOR_ODDITY_KEYS,
   calculateOperatorCombatStats,
   combatInputSignature,
-  combatStatsSourceLabel,
   fillOperatorDraftToMax,
   fillOperatorOdditiesToMax,
   normalizeOperatorCombatStats,
@@ -3516,7 +2154,7 @@ let annotationScopeSeq = 0;
 const cardCombatDrafts = ref({});
 const cardCombatModes = ref({});
 const cardCombatEditedKeys = ref(new Set());
-const focusedCardCombatField = ref("");
+const cardCombatPanels = new WeakMap();
 const cardCombatSavingIds = ref(new Set());
 const cardGrowthDrafts = ref({});
 const cardPopoverKey = ref("");
@@ -3541,6 +2179,7 @@ const cardMaterialLoadedAccount = ref("");
 const cardSubmitStates = ref({});
 const cardSubmitTimers = new Map();
 const cardDraftBaselines = ref({});
+const cardDirtyByEntry = new WeakMap();
 const cardHeartStock = ref({});
 const cardLevelBreakthroughs = ref({});
 const growthPreviews = ref({});
@@ -3622,6 +2261,9 @@ const starLoadoutTarget = ref(null);
 const starLoadoutActiveSlot = ref("main1");
 const starLoadoutInlineSlot = ref("main1");
 const starInventoryEntries = ref([]);
+const starInventoryById = computed(() =>
+  new Map(starInventoryEntries.value.map(star => [star.instance_id || star.instanceId, star])),
+);
 const starStateSnapshot = ref(null);
 const starLoadoutCurrent = ref({});
 const starLoadoutDrafts = ref({});
@@ -3637,7 +2279,6 @@ const editorPanelEl = ref(null);
 const editorBodyEl = ref(null);
 const editorStarsEl = ref(null);
 const editorScrollEl = ref(null);
-const editorHeadEl = ref(null);
 const editorFocusBody = computed(() => editorLandscape.value ? editorScrollEl.value : editorBodyEl.value);
 const editorFocusPanel = computed(() => editorLandscape.value ? editorScrollEl.value : editorPanelEl.value);
 const { viewportStyle: editorViewportStyle, shortViewport: editorShortViewport, revealFocusedControl: revealEditorControl } = useModalViewport(editing, editorFocusBody, editorFocusPanel);
@@ -4312,35 +2953,27 @@ async function toggleAgentFavorite(entry) {
   )
     return;
   const wasFavorite = favoriteAgentIds.value.has(id);
-  const next = new Set(favoriteAgentIds.value);
-  if (wasFavorite) next.delete(id);
-  else next.add(id);
-  favoriteAgentIds.value = next;
-  favoriteBusyIds.value = new Set(favoriteBusyIds.value).add(id);
+  if (wasFavorite) favoriteAgentIds.value.delete(id);
+  else favoriteAgentIds.value.add(id);
+  favoriteBusyIds.value.add(id);
   favoriteError.value = "";
   try {
     const data = wasFavorite
       ? await removeAgentFavorite(targetAccount, id)
       : await addAgentFavorite(targetAccount, id);
     if (accountId.value !== targetAccount) return;
-    const confirmed = new Set(favoriteAgentIds.value);
     const confirmedFavorite =
       data && typeof data.favorite === "boolean" ? data.favorite : !wasFavorite;
-    if (confirmedFavorite) confirmed.add(id);
-    else confirmed.delete(id);
-    favoriteAgentIds.value = confirmed;
+    if (confirmedFavorite) favoriteAgentIds.value.add(id);
+    else favoriteAgentIds.value.delete(id);
   } catch (err) {
     if (accountId.value !== targetAccount) return;
-    const rollback = new Set(favoriteAgentIds.value);
-    if (wasFavorite) rollback.add(id);
-    else rollback.delete(id);
-    favoriteAgentIds.value = rollback;
+    if (wasFavorite) favoriteAgentIds.value.add(id);
+    else favoriteAgentIds.value.delete(id);
     favoriteError.value = humanErr(err, "关注状态保存失败，请重试");
   } finally {
     if (accountId.value === targetAccount) {
-      const busy = new Set(favoriteBusyIds.value);
-      busy.delete(id);
-      favoriteBusyIds.value = busy;
+      favoriteBusyIds.value.delete(id);
     }
   }
 }
@@ -4448,12 +3081,6 @@ function copyCurrentDiscTarget() {
 }
 function removeDiscTarget(name) {
   selectedDiscLoadout.value.targetDiscNames = selectedDiscLoadout.value.targetDiscNames.filter(item => item !== name);
-}
-function cardDiscTargetSummary(entry) {
-  return discTargetSummary(cardGrowthDrafts.value[entry.id]?.discLoadouts || entry.discLoadouts);
-}
-function cardDiscTargetSummaryItems(entry) {
-  return discTargetSummaryItems(cardGrowthDrafts.value[entry.id]?.discLoadouts || entry.discLoadouts);
 }
 async function editDiscTarget(index) {
   const id = discTargetEntryId.value;
@@ -4682,7 +3309,7 @@ function selectEditorSection(section, targetSelector) {
 function resetEditorScroll() {
   if (editorLandscape.value && editorScrollEl.value) {
     // 矮横屏先露出表单，向上滚动仍可查看页头。
-    editorScrollEl.value.scrollTop = editorHeadEl.value.offsetHeight;
+    editorScrollEl.value.scrollTop = editorScrollEl.value.querySelector(".editor-head").offsetHeight;
   } else if (editorBodyEl.value) {
     editorBodyEl.value.scrollTop = 0;
   }
@@ -4895,32 +3522,6 @@ const panelPreviewInput = computed(() => {
 watch(() => panelBatchInput.value?.key, () => panelBatchRequest.update(panelBatchInput.value), { immediate: true });
 watch(() => panelPreviewInput.value?.key, () => panelPreviewRequest.update(panelPreviewInput.value), { immediate: true });
 const editorPanelResult = computed(() => canUseAutomaticPanel.value && panelPreviewState.value.key === panelPreviewInput.value?.key ? panelPreviewState.value.result : null);
-const editorPanelUnsupported = computed(() => editorPanelResult.value?.status === "unsupported");
-const editorPanelHint = computed(() => {
-  if (!canUseAutomaticPanel.value) return "";
-  const result = editorPanelResult.value;
-  if (result?.status === 'unsupported' && result.reason !== 'not_owned') return '暂不支持自动计算，可在顶部手动填写';
-  return operatorPanelHint(result, panelPreviewState.value.status);
-});
-
-function cardPanelDraftChanged(entry) {
-  const draft = operatorPanelPreviewBody(accountId.value, entry.id, cardCombatInput(entry));
-  const saved = operatorPanelPreviewBody(accountId.value, entry.id, {
-    level: entry.level, levelBreakthroughStage: breakthroughStageOrDefault(entry), elite: entry.elite,
-    huaji: operatorHuaji(entry), oddities: entry.combatStats?.oddities,
-  });
-  return JSON.stringify(draft) !== JSON.stringify(saved);
-}
-function cardPanelResult(entry) {
-  if (!canUseAutomaticPanel.value || cardPanelDraftChanged(entry) || panelBatchState.value.key !== panelBatchInput.value?.key) return null;
-  return panelBatchState.value.result?.[entry.id];
-}
-function cardPanelHint(entry) {
-  if (!canUseAutomaticPanel.value) return "";
-  if (cardPanelDraftChanged(entry)) return "保存养成后更新自动面板";
-  return operatorPanelHint(cardPanelResult(entry), panelBatchState.value.status);
-}
-
 const calculatedCombatStats = computed(function () {
   return calculateOperatorCombatStats({
     stored: editForm.value.combatStats,
@@ -4938,63 +3539,12 @@ const combatAttackAutoVisible = computed(function () {
 const combatHpAutoVisible = computed(function () {
   return calculatedCombatStats.value.hpSource === "calculated";
 });
-const editorPanelSource = computed(() => {
-  const { attack, hp } = combatDisplayMode.value;
-  return attack === hp ? attack || "follow" : "mixed";
-});
 function setEditorPanelSource(source) {
   if (!["follow", "manual", "auto"].includes(source)) return;
   if (source === "auto" && !calculatedCombatStats.value.automaticResultAvailable) return;
   const mode = source === "follow" ? null : source;
   combatDisplayMode.value = { attack: mode, hp: mode };
 }
-const editorPanelSourceOptions = computed(() => [
-  { value: "follow", label: "跟随账号" },
-  { value: "manual", label: "手填·采集" },
-  { value: "auto", label: "自动计算", disabled: !calculatedCombatStats.value.automaticResultAvailable && editorPanelSource.value !== "auto" },
-]);
-const editorPanelSourceDescription = computed(() => ({
-  follow: `按账号的自动补全设置显示，当前已${panelAutoFillEnabled.value ? "开启" : "关闭"}`,
-  manual: "显示手动填写或采集的面板",
-  auto: "显示根据养成数据计算的面板",
-  mixed: "攻击和生命来源不同，选择一项可统一",
-})[editorPanelSource.value]);
-const editorPanelDifference = computed(() => {
-  const result = calculatedCombatStats.value;
-  if (!result.automaticResultAvailable) return "";
-  const stats = editForm.value.combatStats;
-  return [["攻击", stats.manualAttack ?? stats.attack, result.automaticAttack], ["生命", stats.manualHp ?? stats.hp, result.automaticHp]]
-    .filter(([, saved, automatic]) => saved != null && saved !== automatic)
-    .map(([label, saved, automatic]) => `${label}：录入 ${saved.toLocaleString('zh-CN')}，自动 ${automatic.toLocaleString('zh-CN')}`).join("；");
-});
-
-const combatAttackDisplayLabel = computed(function () {
-  return combatAttackAutoVisible.value
-    ? calculatedCombatStats.value.automaticAttackLabel
-    : calculatedCombatStats.value.attackLabel;
-});
-
-const combatHpDisplayLabel = computed(function () {
-  return combatHpAutoVisible.value
-    ? calculatedCombatStats.value.automaticHpLabel
-    : calculatedCombatStats.value.hpLabel;
-});
-
-function editorCombatPlaceholder(kind, displayLabel) {
-  const result = calculatedCombatStats.value;
-  if (result[kind] != null) return displayLabel;
-  const reference = kind === "attack" ? result.automaticAttack : result.automaticHp;
-  return combatDisplayMode.value[kind] === "manual" && reference != null
-    ? `参考 ${reference.toLocaleString("zh-CN")}`
-    : "点击填写";
-}
-
-function selectedCombatSourceLabel(source) {
-  return { manual: "手填面板", observed: "采集记录", calculated: "自动计算", missing: "尚未填写" }[source];
-}
-const combatAttackSource = computed(() => selectedCombatSourceLabel(calculatedCombatStats.value.attackSource));
-const combatHpSource = computed(() => selectedCombatSourceLabel(calculatedCombatStats.value.hpSource));
-
 const oddityCatalogIncomplete = computed(function () {
   const op = editingOp.value;
   if (!op) return false;
@@ -5014,22 +3564,6 @@ function setManualCombatStat(key, event) {
   editForm.value.combatStats.source = "manual";
   if (raw !== "") markCombatCorrectionCurrent();
 }
-
-const combatAttackInputValue = computed(function () {
-  if (combatAttackAutoVisible.value) return "";
-  return editForm.value.combatStats &&
-    editForm.value.combatStats.manualAttack != null
-    ? editForm.value.combatStats.manualAttack
-    : "";
-});
-
-const combatHpInputValue = computed(function () {
-  if (combatHpAutoVisible.value) return "";
-  return editForm.value.combatStats &&
-    editForm.value.combatStats.manualHp != null
-    ? editForm.value.combatStats.manualHp
-    : "";
-});
 
 function markCombatCorrectionCurrent() {
   const signature = combatInputSignature(combatStatsInput.value);
@@ -5855,10 +4389,6 @@ function monogram(e) {
 }
 
 // 养成卡（currentEntries 系列快照）没有目录字段，按 id 回查目录拿到头像
-function avOf(id) {
-  const op = catalogMap.value[id];
-  return (op && op.avatar) || "";
-}
 
 function slotTitle(e) {
   const parts = [e.name || e.id];
@@ -5974,15 +4504,9 @@ function applyAnnotationItem(item) {
   if (!id) return;
   const apiState = item.growth_state || item.growthState || "active";
   const note = item.note == null ? "" : String(item.note);
-  workbenchStatuses.value = Object.assign({}, workbenchStatuses.value, {
-    [id]: operatorAnnotationStatus(apiState),
-  });
-  workbenchRemarks.value = Object.assign({}, workbenchRemarks.value, {
-    [id]: note,
-  });
-  annotationRevisions.value = Object.assign({}, annotationRevisions.value, {
-    [id]: annotationRevision(item),
-  });
+  workbenchStatuses.value[id] = operatorAnnotationStatus(apiState);
+  workbenchRemarks.value[id] = note;
+  annotationRevisions.value[id] = annotationRevision(item);
 }
 
 async function migrateLocalAnnotations(targetAccount, remoteIds) {
@@ -6079,7 +4603,7 @@ async function saveOperatorAnnotation(entry, fields) {
   const targetAccount = accountId.value;
   const scopeSeq = annotationScopeSeq;
   const id = entry.id;
-  annotationBusyIds.value = new Set(annotationBusyIds.value).add(id);
+  annotationBusyIds.value.add(id);
   annotationError.value = "";
   let revisionConflict = false;
   try {
@@ -6104,9 +4628,7 @@ async function saveOperatorAnnotation(entry, fields) {
     throw err;
   } finally {
     if (accountId.value === targetAccount && annotationScopeSeq === scopeSeq) {
-      const next = new Set(annotationBusyIds.value);
-      next.delete(id);
-      annotationBusyIds.value = next;
+      annotationBusyIds.value.delete(id);
       if (revisionConflict) {
         await loadOperatorAnnotations();
         if (accountId.value === targetAccount && annotationScopeSeq === scopeSeq && !annotationError.value)
@@ -6319,26 +4841,22 @@ function ensureCardDraft(entry) {
       {},
       cardCombatModes.value[entry.id] || stats.displayMode || {},
     );
-    cardGrowthDrafts.value = Object.assign({}, cardGrowthDrafts.value, {
-      [entry.id]: {
-        revision: Number(entry.revision) || 0,
-        level: Number(entry.level) || 0,
-        levelBreakthroughStage: operatorLevelBreakthroughStage(entry),
-        elite: Number(entry.elite) || 0,
-        star: cardStarLevel(entry),
-        awakened: operatorHuaji(entry).awakened,
-        discLoadouts: normalizeCardDiscLoadouts(entry),
-        starStones: normalizeCardStarStones(entry),
-        remark: operatorRemark(entry),
-        modes: modes,
-      },
-    });
+    cardGrowthDrafts.value[entry.id] = {
+      revision: Number(entry.revision) || 0,
+      level: Number(entry.level) || 0,
+      levelBreakthroughStage: operatorLevelBreakthroughStage(entry),
+      elite: Number(entry.elite) || 0,
+      star: cardStarLevel(entry),
+      awakened: operatorHuaji(entry).awakened,
+      discLoadouts: normalizeCardDiscLoadouts(entry),
+      starStones: normalizeCardStarStones(entry),
+      remark: operatorRemark(entry),
+      modes: modes,
+    };
   }
   cardCombatDraft(entry);
   if (!cardDraftBaselines.value[entry.id])
-    cardDraftBaselines.value = Object.assign({}, cardDraftBaselines.value, {
-      [entry.id]: cardDraftSnapshot(entry),
-    });
+    cardDraftBaselines.value[entry.id] = cardDraftSnapshot(entry);
   return cardGrowthDrafts.value[entry.id];
 }
 
@@ -6441,17 +4959,19 @@ function cardGrowthValue(entry, field) {
   return draft[field];
 }
 
-function cardHuaji(entry) {
-  const draft = ensureCardDraft(entry);
+function cardHuaji(entry, draft = ensureCardDraft(entry)) {
   const huaji = operatorHuajiDraft(entry, draft.star);
   return { ...huaji, awakened: huaji.owned ? draft.awakened : null };
 }
 
 function cardHasDraft(entry) {
-  const draft = cardGrowthDrafts.value[entry.id];
-  if (!draft) return false;
-  const baseline = cardDraftBaselines.value[entry.id];
-  return baseline !== cardDraftSnapshot(entry);
+  let dirty = cardDirtyByEntry.get(entry);
+  if (!dirty) {
+    dirty = computed(() => Boolean(cardGrowthDrafts.value[entry.id]) &&
+      cardDraftBaselines.value[entry.id] !== cardDraftSnapshot(entry));
+    cardDirtyByEntry.set(entry, dirty);
+  }
+  return dirty.value;
 }
 
 function setGrowthInput(entry, field, event) {
@@ -6577,13 +5097,7 @@ function setCardLevelBreakthrough(entry, event) {
     return;
   }
   const checked = Boolean(event && event.target && event.target.checked);
-  cardLevelBreakthroughs.value = Object.assign(
-    {},
-    cardLevelBreakthroughs.value,
-    {
-      [entry.id]: checked ? Number(cardGrowthValue(entry, "level")) : null,
-    },
-  );
+  cardLevelBreakthroughs.value[entry.id] = checked ? Number(cardGrowthValue(entry, "level")) : null;
   refreshGrowthAction(entry, "level");
 }
 
@@ -6819,15 +5333,11 @@ function uuid() {
 function resetCardDraftState(id) {
   [cardGrowthDrafts, cardDraftBaselines, cardCombatDrafts, cardCombatModes].forEach(
     function (state) {
-      const next = Object.assign({}, state.value);
-      delete next[id];
-      state.value = next;
+      delete state.value[id];
     },
   );
-  const editedKeys = new Set(cardCombatEditedKeys.value);
-  editedKeys.delete(id + ":attack");
-  editedKeys.delete(id + ":hp");
-  cardCombatEditedKeys.value = editedKeys;
+  cardCombatEditedKeys.value.delete(id + ":attack");
+  cardCombatEditedKeys.value.delete(id + ":hp");
 }
 
 async function openGrowthAction(entry, field, target, { retriedAfterRefresh = false, nextElite, draftUpgradeId } = {}) {
@@ -6835,9 +5345,7 @@ async function openGrowthAction(entry, field, target, { retriedAfterRefresh = fa
   const contextSeq = currentContextSeq;
   ensureCardDraft(entry);
   if (cardHasDraft(entry)) {
-    quickNotices.value = Object.assign({}, quickNotices.value, {
-      [entry.id]: "请先保存或取消卡片中的手动修改",
-    });
+    quickNotices.value[entry.id] = "请先保存或取消卡片中的手动修改";
     return;
   }
   if (field === 'star') {
@@ -6868,11 +5376,9 @@ async function openGrowthAction(entry, field, target, { retriedAfterRefresh = fa
   const isCurrent = () => contextSeq === currentContextSeq &&
     cardPopoverKey.value === key &&
     growthPreviewRequestSequences.get(key) === requestSequence;
-  growthPreviewBusyKeys.value = new Set(growthPreviewBusyKeys.value).add(key);
+  growthPreviewBusyKeys.value.add(key);
   growthExecutionKeys.delete(key);
-  growthPreviews.value = Object.assign({}, growthPreviews.value, {
-    [key]: { data: null, error: "" },
-  });
+  growthPreviews.value[key] = { data: null, error: "" };
   try {
     const data = await previewOperatorUpgrade({
       accountId: accountId.value,
@@ -6889,9 +5395,7 @@ async function openGrowthAction(entry, field, target, { retriedAfterRefresh = fa
         (field === "level" && cardLevelBreakthrough(entry))
     )
       return;
-    growthPreviews.value = Object.assign({}, growthPreviews.value, {
-      [key]: { data: data, error: "" },
-    });
+    growthPreviews.value[key] = { data: data, error: "" };
   } catch (err) {
     if (!isCurrent()) return;
     if (err && err.code === "operator_state_stale" && !retriedAfterRefresh) {
@@ -6905,14 +5409,10 @@ async function openGrowthAction(entry, field, target, { retriedAfterRefresh = fa
       );
       return;
     }
-    growthPreviews.value = Object.assign({}, growthPreviews.value, {
-      [key]: { data: null, error: humanErr(err, "提升预览失败") },
-    });
+    growthPreviews.value[key] = { data: null, error: humanErr(err, "提升预览失败") };
   } finally {
     if (contextSeq === currentContextSeq && growthPreviewRequestSequences.get(key) === requestSequence) {
-      const next = new Set(growthPreviewBusyKeys.value);
-      next.delete(key);
-      growthPreviewBusyKeys.value = next;
+      growthPreviewBusyKeys.value.delete(key);
     }
   }
 }
@@ -6925,19 +5425,11 @@ function applyUpgradeConsumption(consumed) {
       Number(
         item.balance_after != null ? item.balance_after : item.balanceAfter,
       ) || 0;
-    if (type === "agent")
-      cardHeartStock.value = Object.assign({}, cardHeartStock.value, {
-        [id]: balance,
-      });
-    else
-      cardMaterialStock.value = Object.assign({}, cardMaterialStock.value, {
-        [id]: balance,
-      });
+    if (type === "agent") cardHeartStock.value[id] = balance;
+    else cardMaterialStock.value[id] = balance;
   });
   const stock = cardMaterialStock.value;
-  cardMaterialStock.value = Object.assign({}, stock, {
-    __experience__: bookExperience(stock),
-  });
+  stock.__experience__ = bookExperience(stock);
 }
 
 async function refreshAwakeningEntry(id) {
@@ -6977,9 +5469,7 @@ function applyUpgradeOperator(entry, raw) {
     draft.elite = entry.elite;
     draft.star = cardStarLevel(entry);
     draft.awakened = operatorHuaji(entry).awakened;
-    cardDraftBaselines.value = Object.assign({}, cardDraftBaselines.value, {
-      [entry.id]: cardDraftSnapshot(entry),
-    });
+    cardDraftBaselines.value[entry.id] = cardDraftSnapshot(entry);
   }
 }
 
@@ -7008,7 +5498,7 @@ async function executeGrowthAction(entry, field) {
   const previewToken = preview.preview_token || preview.previewToken;
   const idempotencyKey = growthExecutionKeys.get(key) || uuid();
   growthExecutionKeys.set(key, idempotencyKey);
-  growthExecuteBusyKeys.value = new Set(growthExecuteBusyKeys.value).add(key);
+  growthExecuteBusyKeys.value.add(key);
   try {
     const result = await executeOperatorUpgrade({
       accountId: accountId.value,
@@ -7065,9 +5555,7 @@ async function executeGrowthAction(entry, field) {
     return false;
   } finally {
     if (contextSeq === currentContextSeq) {
-      const next = new Set(growthExecuteBusyKeys.value);
-      next.delete(key);
-      growthExecuteBusyKeys.value = next;
+      growthExecuteBusyKeys.value.delete(key);
     }
   }
 }
@@ -7186,20 +5674,16 @@ function quickGrowthRequirementReady(entry, field) {
 function quickGrowthActionAvailable(entry, field) {
   if (!entry || !entry.id || cardSubmitStates.value[entry.id] === "submitting")
     return false;
-  const draft = cardGrowthDrafts.value[entry.id];
-  const baseline = cardDraftBaselines.value[entry.id];
-  if (draft && baseline && baseline !== cardDraftSnapshot(entry)) return false;
+  if (cardDraftBaselines.value[entry.id] && cardHasDraft(entry)) return false;
   return quickGrowthRequirementReady(entry, field);
 }
 
-function growthActionClass(entry, field, target) {
-  if (field === "star" && entry.spOf) return "is-ready";
-  const materials = growthMaterials(entry, field, target);
-  return materials.some(function (item) {
-    return item.lack > 0;
-  })
-    ? "is-lack"
-    : "is-ready";
+function growthActionState(entry, field, target, readyLabel = "可升级") {
+  const shortage = growthMaterials(entry, field, target).find(item => item.lack > 0);
+  return {
+    ready: !shortage, className: shortage ? "is-lack" : "is-ready", shortage: shortage?.lack || 0,
+    label: !shortage ? readyLabel : field === "star" ? shortage.owned + "/" + shortage.required : "缺材料",
+  };
 }
 
 function growthMaterialsReady(entry, field, target) {
@@ -7208,16 +5692,6 @@ function growthMaterialsReady(entry, field, target) {
   });
 }
 
-function growthActionLabel(entry, field, target, readyLabel = "可升级") {
-  if (field !== "star") return growthActionClass(entry, field, target) === "is-lack" ? "缺材料" : readyLabel;
-  if (entry.spOf) return readyLabel;
-  const shortage = growthMaterials(entry, field, target).find(item => item.lack > 0);
-  return shortage ? shortage.owned + "/" + shortage.required : readyLabel;
-}
-function growthShortageCount(entry, field, step) {
-  const shortage = growthMaterials(entry, field, step).find(item => item.lack > 0);
-  return shortage ? shortage.lack : 0;
-}
 
 function cardAwakeningHeartLabel(entry) {
   const ready = accountId.value && !cardMaterialLoading.value &&
@@ -7257,16 +5731,17 @@ function plannerQuickUpgradeState(row, field, target, readyLabel) {
   const levelLimited = complete && field === "elite" && max < OPERATOR_ELITE_MAX;
   const awakening = field === "star" && isQuickAwakening(entry);
   const fieldLabel = field === "level" ? "等级" : field === "elite" ? "修为" : "化极";
+  const action = complete ? null : growthActionState(entry, field, target, readyLabel);
   const label = complete
     ? (levelLimited ? "等级受限" : "已满级")
     : awakening
-      ? (growthMaterialsReady(entry, field, target) ? "觉醒" : "查看觉醒材料")
-      : growthActionLabel(entry, field, target, readyLabel);
+      ? (action.ready ? "觉醒" : "查看觉醒材料")
+      : action.label;
   return {
     visible: true,
     disabled: cardSubmitStates.value[entry.id] === "submitting" || isGrowthExecuteBusy(entry, field) || complete,
-    className: complete ? "is-complete" : growthActionClass(entry, field, target),
-    icon: complete ? "check" : growthMaterialsReady(entry, field, target) ? "up" : "alert",
+    className: complete ? "is-complete" : action.className,
+    icon: complete ? "check" : action.ready ? "up" : "alert",
     label: label,
     title: complete
       ? (levelLimited ? "已达当前等级修为上限，先提升等级" : fieldLabel + "已满级")
@@ -7452,35 +5927,27 @@ function cancelCardDraft(entry) {
       (entry.combatStats && entry.combatStats.displayMode) ||
       {},
   );
-  workbenchRemarks.value = Object.assign({}, workbenchRemarks.value, {
-    [entry.id]: draft.remark,
-  });
-  cardCombatModes.value = Object.assign({}, cardCombatModes.value, {
-    [entry.id]: Object.assign({}, draft.modes),
-  });
+  workbenchRemarks.value[entry.id] = draft.remark;
+  cardCombatModes.value[entry.id] = Object.assign({}, draft.modes);
   const stats = entry.combatStats || normalizeOperatorCombatStats({});
-  cardCombatDrafts.value = Object.assign({}, cardCombatDrafts.value, {
-    [entry.id]: {
-      attack: Object.prototype.hasOwnProperty.call(baseline, "attack")
-        ? baseline.attack
-        : stats.manualAttack,
-      hp: Object.prototype.hasOwnProperty.call(baseline, "hp")
-        ? baseline.hp
-        : stats.manualHp,
-      oddityAttack:
-        baseline.oddityAttack == null
-          ? stats.oddities.attack.current
-          : baseline.oddityAttack,
-      oddityHp:
-        baseline.oddityHp == null
-          ? stats.oddities.hp.current
-          : baseline.oddityHp,
-    },
-  });
-  const editedKeys = new Set(cardCombatEditedKeys.value);
-  editedKeys.delete(entry.id + ":attack");
-  editedKeys.delete(entry.id + ":hp");
-  cardCombatEditedKeys.value = editedKeys;
+  cardCombatDrafts.value[entry.id] = {
+    attack: Object.prototype.hasOwnProperty.call(baseline, "attack")
+      ? baseline.attack
+      : stats.manualAttack,
+    hp: Object.prototype.hasOwnProperty.call(baseline, "hp")
+      ? baseline.hp
+      : stats.manualHp,
+    oddityAttack:
+      baseline.oddityAttack == null
+        ? stats.oddities.attack.current
+        : baseline.oddityAttack,
+    oddityHp:
+      baseline.oddityHp == null
+        ? stats.oddities.hp.current
+        : baseline.oddityHp,
+  };
+  cardCombatEditedKeys.value.delete(entry.id + ":attack");
+  cardCombatEditedKeys.value.delete(entry.id + ":hp");
   cardPopoverKey.value = "";
   if (draft.revision !== (Number(entry.revision) || 0))
     mergePatchedCurrentEntry(entry, entry);
@@ -7489,7 +5956,6 @@ function cancelCardDraft(entry) {
 
 function clearCardSubmitState(entry) {
   delete cardSubmitStates.value[entry.id];
-  cardSubmitStates.value = Object.assign({}, cardSubmitStates.value);
 }
 
 function handleCardPopoverOutside(event) {
@@ -7515,13 +5981,11 @@ function handleCardPopoverOutside(event) {
 }
 
 function showQuickNotice(id, message, duration) {
-  quickNotices.value = Object.assign({}, quickNotices.value, { [id]: message });
+  quickNotices.value[id] = message;
   if (!duration) return;
   window.setTimeout(function () {
     if (quickNotices.value[id] !== message) return;
-    const next = Object.assign({}, quickNotices.value);
-    delete next[id];
-    quickNotices.value = next;
+    delete quickNotices.value[id];
   }, duration);
 }
 
@@ -7568,11 +6032,9 @@ function toggleBatchSelectMode() {
 }
 
 function toggleBatchSelected(id, event) {
-  const next = new Set(batchSelectionBase.value);
   const checked = event && event.target ? event.target.checked : false;
-  if (checked) next.add(id);
-  else next.delete(id);
-  batchSelectionBase.value = next;
+  if (checked) batchSelectionBase.value.add(id);
+  else batchSelectionBase.value.delete(id);
 }
 
 function batchToggleAll(event) {
@@ -7654,7 +6116,7 @@ async function quickCorrect(entry, field, rawValue) {
     reason: "manual_correction",
   };
   patch[field === "star" ? "star_level" : field] = value;
-  quickSavingIds.value = new Set([...quickSavingIds.value, entry.id]);
+  quickSavingIds.value.add(entry.id);
   try {
     const response = await patchOperatorCurrent({
       accountId: accountId.value,
@@ -7665,47 +6127,21 @@ async function quickCorrect(entry, field, rawValue) {
     if (!applyPatchedCurrentEntry(entry.id, response)) {
       await reloadCurrent(true);
     }
-    quickNotices.value = Object.assign({}, quickNotices.value, {
-      [entry.id]: "已保存",
-    });
+    quickNotices.value[entry.id] = "已保存";
     quickEditorKey.value = "";
     quickConfirmKey.value = "";
     await nextTick();
     restoreCurrentLedgerCardPosition(entry.id);
     window.setTimeout(function () {
-      const next = Object.assign({}, quickNotices.value);
-      delete next[entry.id];
-      quickNotices.value = next;
+      delete quickNotices.value[entry.id];
     }, 1800);
   } catch (err) {
-    quickNotices.value = Object.assign({}, quickNotices.value, {
-      [entry.id]: humanErr(err, "保存失败"),
-    });
+    quickNotices.value[entry.id] = humanErr(err, "保存失败");
   } finally {
-    const next = new Set(quickSavingIds.value);
-    next.delete(entry.id);
-    quickSavingIds.value = next;
+    quickSavingIds.value.delete(entry.id);
   }
 }
 
-function cardLoadoutDiscs(entry, index) {
-  const draft = ensureCardDraft(entry);
-  const loadout = draft && draft.discLoadouts && draft.discLoadouts[index];
-  return loadout && Array.isArray(loadout.discNames)
-    ? loadout.discNames.slice(0, 3)
-    : [];
-}
-
-function cardLoadoutNeedsPlaceholder(entry, index) {
-  const count = cardLoadoutDiscs(entry, index).length;
-  return ledgerCardIsV2 ? count < 3 : count === 0;
-}
-
-function cardStoneSlots(entry) {
-  return stoneSlots.value.map(function (slot) {
-    return starLoadoutSlotEntry(entry && entry.id, slot.type.replace("assist", "support"));
-  });
-}
 
 function starSnapshotEntries(snapshot) {
   const rows = Array.isArray(snapshot) ? snapshot : snapshot ? [snapshot] : [];
@@ -7977,51 +6413,6 @@ async function requestCloseStarLoadout() {
   if (await persistStarLoadout()) closeStarLoadout();
 }
 
-function cardDiscOptions(entry) {
-  const catalog = catalogMap.value[entry && entry.id];
-  return sortDiscsForPicker(catalog && catalog.discs);
-}
-
-function cardDiscCatalogItem(entry, name) {
-  return cardDiscOptions(entry).find(function (item) {
-    return discKey(item) === name;
-  });
-}
-
-function cardDiscAbbreviation(entry, name) {
-  const disc = cardDiscCatalogItem(entry, name);
-  const abbreviation =
-    disc && typeof disc.abbreviation === "string"
-      ? disc.abbreviation.trim()
-      : "";
-  return abbreviation || name;
-}
-
-const DISC_RARITY_CLASS = Object.freeze({
-  金: "rarity-gold",
-  紫: "rarity-purple",
-  蓝: "rarity-blue",
-  gold: "rarity-gold",
-  purple: "rarity-purple",
-  blue: "rarity-blue",
-});
-
-function cardDiscRarityClass(entry, name) {
-  const disc = cardDiscCatalogItem(entry, name);
-  return (disc && DISC_RARITY_CLASS[disc.color]) || "";
-}
-
-function cardDiscDescription(entry, name) {
-  const disc = cardDiscCatalogItem(entry, name);
-  return discDescription(disc);
-}
-
-function cardDiscSelected(entry, loadoutIndex, disc) {
-  const draft = ensureCardDraft(entry);
-  const loadout =
-    draft && draft.discLoadouts && draft.discLoadouts[loadoutIndex];
-  return !!loadout && loadout.discNames.indexOf(discKey(disc)) !== -1;
-}
 
 function toggleCardDisc(entry, loadoutIndex, disc, event) {
   const draft = ensureCardDraft(entry);
@@ -8036,16 +6427,14 @@ function toggleCardDisc(entry, loadoutIndex, disc, event) {
     loadout.discNames.push(key);
   } else {
     if (event && event.target) event.target.checked = false;
-    quickNotices.value = Object.assign({}, quickNotices.value, {
-      [entry.id]: "每套命盘最多选择 3 个",
-    });
+    quickNotices.value[entry.id] = "每套命盘最多选择 3 个";
   }
 }
 
 function operatorRemark(entry) {
-  if (Object.prototype.hasOwnProperty.call(workbenchRemarks.value, entry.id))
-    return workbenchRemarks.value[entry.id];
-  return entry.remark || entry.note || "";
+  const remarks = workbenchRemarks.value;
+  const note = remarks[entry.id];
+  return Object.hasOwn(remarks, entry.id) ? note : entry.remark || entry.note || "";
 }
 
 function trackerRemarkEntry(row) {
@@ -8080,9 +6469,7 @@ function setOperatorRemarkDraft(entry, value) {
   entry = currentMap.value[entry?.id];
   if (!entry) return;
   const draft = ensureCardDraft(entry);
-  workbenchRemarks.value = Object.assign({}, workbenchRemarks.value, {
-    [entry.id]: value,
-  });
+  workbenchRemarks.value[entry.id] = value;
   if (draft) draft.remark = value;
 }
 
@@ -8092,18 +6479,18 @@ function saveOperatorRemark(entry) {
 }
 
 function inventoryPanelStones(operatorId, loadouts) {
+  const loadout = loadouts[operatorId];
   if (!Object.hasOwn(loadouts, operatorId)) return null;
-  const byId = new Map(starInventoryEntries.value.map(star => [star.instance_id || star.instanceId, star]));
-  return Object.fromEntries(Object.entries(loadouts[operatorId] || {}).filter(([, id]) => id && byId.has(id)).map(([slot, id]) => {
+  const byId = starInventoryById.value;
+  return Object.fromEntries(Object.entries(loadout || {}).filter(([, id]) => id && byId.has(id)).map(([slot, id]) => {
     const star = byId.get(id);
     return [slot, { name: star.name, level: star.level, quality: star.quality, breakthroughStage: star.breakthrough_stage ?? null }];
   }));
 }
 
-function cardCombatStones(entry) {
+function cardCombatStones(entry, draft) {
   const equipped = inventoryPanelStones(entry.id, starLoadoutCurrent.value);
   if (equipped) return equipped;
-  const draft = ensureCardDraft(entry);
   const stones =
     draft && Array.isArray(draft.starStones)
       ? draft.starStones
@@ -8124,25 +6511,21 @@ function cardCombatStones(entry) {
 function cardCombatDraft(entry) {
   if (!cardCombatDrafts.value[entry.id]) {
     const stats = entry.combatStats || normalizeOperatorCombatStats({});
-    cardCombatDrafts.value = Object.assign({}, cardCombatDrafts.value, {
-      [entry.id]: {
-        attack: stats.manualAttack,
-        hp: stats.manualHp,
-        oddityAttack:
-          stats.oddities && stats.oddities.attack
-            ? stats.oddities.attack.current
-            : 0,
-        oddityHp:
-          stats.oddities && stats.oddities.hp ? stats.oddities.hp.current : 0,
-      },
-    });
+    cardCombatDrafts.value[entry.id] = {
+      attack: stats.manualAttack,
+      hp: stats.manualHp,
+      oddityAttack:
+        stats.oddities && stats.oddities.attack
+          ? stats.oddities.attack.current
+          : 0,
+      oddityHp:
+        stats.oddities && stats.oddities.hp ? stats.oddities.hp.current : 0,
+    };
   }
   return cardCombatDrafts.value[entry.id];
 }
 
-function cardCombatInput(entry) {
-  const draft = cardCombatDraft(entry);
-  const growth = ensureCardDraft(entry);
+function cardCombatInput(entry, growth, draft) {
   return {
     operatorName: entry.name,
     spOf: entry.spOf || "",
@@ -8150,8 +6533,8 @@ function cardCombatInput(entry) {
     levelBreakthroughStage: breakthroughStageOrDefault(growth),
     elite: Number(growth.elite) || 0,
     starLevel: Number(growth.star) || 0,
-    huaji: cardHuaji(entry),
-    stones: cardCombatStones(entry),
+    huaji: cardHuaji(entry, growth),
+    stones: cardCombatStones(entry, growth),
     oddities: {
       attack: { current: draft.oddityAttack },
       hp: { current: draft.oddityHp },
@@ -8167,103 +6550,58 @@ function cardCombatInput(entry) {
   };
 }
 
-function cardCombatResult(entry) {
-  const stats = entry.combatStats || normalizeOperatorCombatStats({});
-  const draft = cardCombatDraft(entry);
-  return calculateOperatorCombatStats({
-    stored: Object.assign({}, stats, {
-      manualAttack: draft.attack,
-      manualHp: draft.hp,
-      oddities: Object.assign({}, stats.oddities, {
-        attack: { current: draft.oddityAttack },
-        hp: { current: draft.oddityHp },
-      }),
-    }),
-    input: cardCombatInput(entry),
-    serverResult: cardPanelResult(entry),
-    allowAutomatic: panelAutoFillEnabled.value,
-    displayMode: cardCombatModes.value[entry.id] || stats.displayMode,
+function cardCombatPanel(entry) {
+  const id = entry.id;
+  const cached = cardCombatPanels.get(entry);
+  if (cached && cached.growth === cardGrowthDrafts.value[id] && cached.draft === cardCombatDrafts.value[id]) {
+    return cached;
+  }
+
+  // Initialize drafts before creating the read-only computed values.
+  const growth = ensureCardDraft(entry);
+  const draft = cardCombatDrafts.value[id];
+  const input = computed(() => cardCombatInput(entry, growth, draft));
+  // Replacing the modes map should only recalculate cards whose mode changed.
+  const displayMode = computed(() => cardCombatModes.value[id]);
+  const draftChanged = computed(() => {
+    const preview = operatorPanelPreviewBody(accountId.value, id, input.value);
+    const saved = operatorPanelPreviewBody(accountId.value, id, {
+      level: entry.level, levelBreakthroughStage: breakthroughStageOrDefault(entry), elite: entry.elite,
+      huaji: operatorHuaji(entry), oddities: entry.combatStats?.oddities,
+    });
+    return JSON.stringify(preview) !== JSON.stringify(saved);
   });
+  const serverResult = computed(() => {
+    if (!canUseAutomaticPanel.value || draftChanged.value || panelBatchState.value.key !== panelBatchInput.value?.key) return null;
+    return panelBatchState.value.result?.[id];
+  });
+  const hint = computed(() => {
+    if (!canUseAutomaticPanel.value) return "";
+    if (draftChanged.value) return "保存养成后更新自动面板";
+    return operatorPanelHint(serverResult.value, panelBatchState.value.status);
+  });
+  const result = computed(() => {
+    const stats = entry.combatStats || normalizeOperatorCombatStats({});
+    return calculateOperatorCombatStats({
+      stored: Object.assign({}, stats, {
+        manualAttack: draft.attack,
+        manualHp: draft.hp,
+        oddities: Object.assign({}, stats.oddities, {
+          attack: { current: draft.oddityAttack },
+          hp: { current: draft.oddityHp },
+        }),
+      }),
+      input: input.value,
+      serverResult: serverResult.value,
+      allowAutomatic: panelAutoFillEnabled.value,
+      displayMode: displayMode.value || stats.displayMode,
+    });
+  });
+  const panel = { growth, draft, result, hint };
+  cardCombatPanels.set(entry, panel);
+  return panel;
 }
 
-function cardCombatAutoAvailable(entry, kind) {
-  const result = cardCombatResult(entry);
-  return kind === "attack"
-    ? result.automaticAttackAvailable
-    : result.automaticHpAvailable;
-}
-
-function cardCombatModeSwitchAllowed(entry, kind) {
-  return cardCombatAutoAvailable(entry, kind);
-}
-
-function cardCombatMode(entry, kind) {
-  return cardCombatResult(entry)[kind + "Source"] === "calculated" ? "auto" : "manual";
-}
-
-function cardCombatAutoVisible(entry, kind) {
-  return (
-    cardCombatMode(entry, kind) === "auto" &&
-    cardCombatAutoAvailable(entry, kind)
-  );
-}
-
-function cardCombatDisplay(entry, kind) {
-  const result = cardCombatResult(entry);
-  return kind === "attack" ? result.attackLabel : result.hpLabel;
-}
-
-function cardCombatInputValue(entry, kind) {
-  if (cardCombatMode(entry, kind) !== "manual") return "";
-  const value = cardCombatDraft(entry)[kind];
-  return value == null ? "" : value;
-}
-
-function cardCombatSimpleValue(entry, kind) {
-  if (cardCombatEditedKeys.value.has(entry.id + ":" + kind)) {
-    const draftValue = cardCombatDraft(entry)[kind];
-    return draftValue == null ? "" : draftValue;
-  }
-  return cardCombatResult(entry)[kind] ?? "";
-}
-
-function cardCombatFieldValue(entry, kind) {
-  const value = ledgerCardIsV2 ? cardCombatSimpleValue(entry, kind) : cardCombatInputValue(entry, kind);
-  return value === "" || focusedCardCombatField.value === entry.id + ":" + kind
-    ? value
-    : value.toLocaleString("zh-CN");
-}
-
-function cardCombatSource(entry, kind) {
-  if (!canUseAutomaticPanel.value) return "手填／采集面板";
-  const mode = cardCombatMode(entry, kind);
-  const result = cardCombatResult(entry);
-  const stale =
-    combatObservedStatus(entry) === "stale" ? " · 录入值待核对" : "";
-  if (mode === "auto") return "当前使用自动计算，可切回录入值" + stale;
-  if (mode === "manual") {
-    return cardCombatAutoAvailable(entry, kind)
-      ? "可切换为自动计算值" + stale
-      : (cardPanelHint(entry) || "自动面板暂无结果") + stale;
-  }
-  return combatStatsSourceLabel(result.source, result.status);
-}
-
-function combatModeLabel(entry, kind) {
-  const name = kind === "attack" ? "攻击力" : "生命力";
-  if (!canUseAutomaticPanel.value) return name + "使用手填／采集值";
-  const mode = cardCombatMode(entry, kind);
-  if (!cardCombatAutoAvailable(entry, kind))
-    return name + "使用手动校正（暂无自动计算）";
-  return mode === "auto" ? "切换为手动校正" + name : "切换为自动计算" + name;
-}
-
-function toggleCardCombatMode(entry, kind) {
-  const current = cardCombatMode(entry, kind);
-  const next = current === "auto" ? "manual" : "auto";
-  if (next === "auto" && !cardCombatAutoAvailable(entry, kind)) return;
-  setCardCombatMode(entry, kind, next);
-}
 
 function setCardCombatMode(entry, kind, mode) {
   const draft = ensureCardDraft(entry);
@@ -8271,9 +6609,7 @@ function setCardCombatMode(entry, kind, mode) {
   const next = Object.assign({}, draft?.modes, cardCombatModes.value[entry.id], {
     [kind]: mode,
   });
-  cardCombatModes.value = Object.assign({}, cardCombatModes.value, {
-    [entry.id]: next,
-  });
+  cardCombatModes.value[entry.id] = next;
   if (draft) draft.modes = Object.assign({}, next);
 }
 
@@ -8288,23 +6624,14 @@ function setCardCombatValue(entry, kind, event) {
     input.setSelectionRange(caret, caret);
   }
   draft[kind] = raw === "" ? null : Number(raw);
-  cardCombatEditedKeys.value = new Set([
-    ...cardCombatEditedKeys.value,
-    entry.id + ":" + kind,
-  ]);
+  cardCombatEditedKeys.value.add(entry.id + ":" + kind);
   const next = Object.assign({}, card?.modes, cardCombatModes.value[entry.id], {
     [kind]: raw === "" ? null : "manual",
   });
-  cardCombatModes.value = Object.assign({}, cardCombatModes.value, {
-    [entry.id]: next,
-  });
+  cardCombatModes.value[entry.id] = next;
   if (card) card.modes = Object.assign({}, next);
 }
 
-function cardOddityValue(entry, kind) {
-  const draft = cardCombatDraft(entry);
-  return kind === "attack" ? draft.oddityAttack : draft.oddityHp;
-}
 
 function cardOddityMax(entry, kind) {
   const oddity =
@@ -8349,18 +6676,11 @@ function cardPatch(entry) {
     const error = operatorOddityCurrentError(key, value, cardOddityMax(entry, key));
     if (error) throw new Error((key === "attack" ? "攻击力奇闻" : "生命值奇闻") + error);
   }
-  const input = Object.assign({}, cardCombatInput(entry), {
+  const input = Object.assign({}, cardCombatInput(entry, growth, combat), {
     level: growth.level,
     elite: growth.elite,
     starLevel: growth.star,
   });
-  const result = cardCombatResult(
-    Object.assign({}, entry, {
-      level: growth.level,
-      elite: growth.elite,
-      starLevel: growth.star,
-    }),
-  );
   const modes = growth.modes || cardCombatModes.value[entry.id] || {};
   const patch = {
     expected_revision: growth.revision,
@@ -8449,9 +6769,7 @@ async function saveCardDraft(entry) {
   const targetGame = saveGame.value;
   const contextSeq = currentContextSeq;
   cardPopoverKey.value = "";
-  cardSubmitStates.value = Object.assign({}, cardSubmitStates.value, {
-    [entry.id]: "submitting",
-  });
+  cardSubmitStates.value[entry.id] = "submitting";
   try {
     clampCardEliteForLevel(entry);
     const changes = cardDraftChanges(entry);
@@ -8468,9 +6786,7 @@ async function saveCardDraft(entry) {
       const objectiveBaseline = parsedCardDraftSnapshot(entry);
       objectiveBaseline.remark =
         changes.baseline.remark == null ? "" : changes.baseline.remark;
-      cardDraftBaselines.value = Object.assign({}, cardDraftBaselines.value, {
-        [entry.id]: JSON.stringify(objectiveBaseline),
-      });
+      cardDraftBaselines.value[entry.id] = JSON.stringify(objectiveBaseline);
     }
     const draft = ensureCardDraft(entry);
     if (changes.note && draft) {
@@ -8480,12 +6796,8 @@ async function saveCardDraft(entry) {
     }
     if (contextSeq !== currentContextSeq) return;
     persistWorkbenchMap("combat-modes", cardCombatModes.value);
-    cardDraftBaselines.value = Object.assign({}, cardDraftBaselines.value, {
-      [entry.id]: cardDraftSnapshot(entry),
-    });
-    cardSubmitStates.value = Object.assign({}, cardSubmitStates.value, {
-      [entry.id]: "success",
-    });
+    cardDraftBaselines.value[entry.id] = cardDraftSnapshot(entry);
+    cardSubmitStates.value[entry.id] = "success";
     const timer = cardSubmitTimers.get(entry.id);
     if (timer) clearTimeout(timer);
     cardSubmitTimers.set(
@@ -8496,12 +6808,8 @@ async function saveCardDraft(entry) {
     );
   } catch (err) {
     if (contextSeq !== currentContextSeq) return;
-    quickNotices.value = Object.assign({}, quickNotices.value, {
-      [entry.id]: humanErr(err, "保存失败"),
-    });
-    cardSubmitStates.value = Object.assign({}, cardSubmitStates.value, {
-      [entry.id]: "error",
-    });
+    quickNotices.value[entry.id] = humanErr(err, "保存失败");
+    cardSubmitStates.value[entry.id] = "error";
   }
 }
 
@@ -8526,29 +6834,21 @@ function mergePatchedCurrentEntry(entry, payload) {
     growth.starStones = normalizeCardStarStones(normalized);
     growth.modes = Object.assign({}, stats.displayMode || {});
   }
-  cardCombatModes.value = Object.assign({}, cardCombatModes.value, {
-    [entry.id]: Object.assign({}, stats.displayMode || {}),
-  });
-  cardCombatDrafts.value = Object.assign({}, cardCombatDrafts.value, {
-    [entry.id]: {
-      attack: stats.manualAttack,
-      hp: stats.manualHp,
-      oddityAttack:
-        stats.oddities && stats.oddities.attack
-          ? stats.oddities.attack.current
-          : 0,
-      oddityHp:
-        stats.oddities && stats.oddities.hp ? stats.oddities.hp.current : 0,
-    },
-  });
-  const editedKeys = new Set(cardCombatEditedKeys.value);
-  editedKeys.delete(entry.id + ":attack");
-  editedKeys.delete(entry.id + ":hp");
-  cardCombatEditedKeys.value = editedKeys;
+  cardCombatModes.value[entry.id] = Object.assign({}, stats.displayMode || {});
+  cardCombatDrafts.value[entry.id] = {
+    attack: stats.manualAttack,
+    hp: stats.manualHp,
+    oddityAttack:
+      stats.oddities && stats.oddities.attack
+        ? stats.oddities.attack.current
+        : 0,
+    oddityHp:
+      stats.oddities && stats.oddities.hp ? stats.oddities.hp.current : 0,
+  };
+  cardCombatEditedKeys.value.delete(entry.id + ":attack");
+  cardCombatEditedKeys.value.delete(entry.id + ":hp");
   if (growth)
-    cardDraftBaselines.value = Object.assign({}, cardDraftBaselines.value, {
-      [entry.id]: cardDraftSnapshot(entry),
-    });
+    cardDraftBaselines.value[entry.id] = cardDraftSnapshot(entry);
 }
 
 function applyPatchedCurrentEntry(operatorId, payload) {
@@ -8575,8 +6875,9 @@ function applyPatchedCurrentEntry(operatorId, payload) {
 
 async function saveCardCombat(entry) {
   if (!accountId.value || cardCombatSavingIds.value.has(entry.id)) return;
-  const draft = cardCombatDraft(entry);
-  const input = cardCombatInput(entry);
+  const growth = ensureCardDraft(entry);
+  const draft = cardCombatDrafts.value[entry.id];
+  const input = cardCombatInput(entry, growth, draft);
   const signature = combatInputSignature(input);
   const modes =
     cardCombatModes.value[entry.id] ||
@@ -8633,7 +6934,7 @@ async function saveCardCombat(entry) {
       equipped_star_stones_signature: signature,
     };
   }
-  cardCombatSavingIds.value = new Set([...cardCombatSavingIds.value, entry.id]);
+  cardCombatSavingIds.value.add(entry.id);
   try {
     const response = await patchOperatorCurrent({
       accountId: accountId.value,
@@ -8642,22 +6943,14 @@ async function saveCardCombat(entry) {
       patch: patch,
     });
     mergePatchedCurrentEntry(entry, response);
-    quickNotices.value = Object.assign({}, quickNotices.value, {
-      [entry.id]: "已保存",
-    });
+    quickNotices.value[entry.id] = "已保存";
     window.setTimeout(function () {
-      const next = Object.assign({}, quickNotices.value);
-      if (next[entry.id] === "已保存") delete next[entry.id];
-      quickNotices.value = next;
+      if (quickNotices.value[entry.id] === "已保存") delete quickNotices.value[entry.id];
     }, 1400);
   } catch (err) {
-    quickNotices.value = Object.assign({}, quickNotices.value, {
-      [entry.id]: humanErr(err, "战斗属性保存失败"),
-    });
+    quickNotices.value[entry.id] = humanErr(err, "战斗属性保存失败");
   } finally {
-    const next = new Set(cardCombatSavingIds.value);
-    next.delete(entry.id);
-    cardCombatSavingIds.value = next;
+    cardCombatSavingIds.value.delete(entry.id);
   }
 }
 
@@ -9176,7 +7469,7 @@ async function beforeAccountSwitch() {
   if (organizationDirty.value && !(await confirmOrganizationDiscard())) return false;
   if (!(await confirmDrawDraft())) return false;
   if (contextSeq !== currentContextSeq || accountSwitchBusy.value) return false;
-  const dirtyCards = currentEntries.value.some(entry => cardDraftBaselines.value[entry.id] && cardDraftBaselines.value[entry.id] !== cardDraftSnapshot(entry));
+  const dirtyCards = currentEntries.value.some(entry => cardDraftBaselines.value[entry.id] && cardHasDraft(entry));
   if (rewardEntryWorkspace.value?.hasDraft() || dirtyCards || starLoadoutIsDirty() || (!selectedScanReview.value && importText.value.trim() && !importResult.value)) {
     if (!(await dialog.confirm({ title: '放弃当前账号的未保存内容？', message: '切换账号会关闭当前草稿与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
   }
@@ -9482,13 +7775,9 @@ function flashScanOperator(operatorId, effect) {
   if (!operatorId) return;
   const existingTimer = scanEffectTimers.get(operatorId);
   if (existingTimer != null) clearTimeout(existingTimer);
-  scanEffectById.value = Object.assign({}, scanEffectById.value, {
-    [operatorId]: "",
-  });
+  scanEffectById.value[operatorId] = "";
   nextTick(function () {
-    scanEffectById.value = Object.assign({}, scanEffectById.value, {
-      [operatorId]: effect,
-    });
+    scanEffectById.value[operatorId] = effect;
     const hasExtendedEffect =
       operatorId === "char_084_chendengsp" ||
       operatorId === "char_085_shizimiaosp";
@@ -9500,9 +7789,7 @@ function flashScanOperator(operatorId, effect) {
     scanEffectTimers.set(
       operatorId,
       setTimeout(function () {
-        const next = Object.assign({}, scanEffectById.value);
-        delete next[operatorId];
-        scanEffectById.value = next;
+        delete scanEffectById.value[operatorId];
         scanEffectTimers.delete(operatorId);
       }, effectDuration),
     );
@@ -10316,52 +8603,58 @@ onBeforeUnmount(function () {
     document.body.style.overflow = bodyOverflowBeforeEditor;
 });
 const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
+
+const editorContext = {
+  currentAccountName, editingId, editingOp, isPhone, favoriteAgentIds, favoriteBusyIds, favoriteLoading,
+  profIcon, firstSubProf, contributionDetail, contributionReceipts,
+  editForm, combatDisplayMode, calculatedCombatStats, combatAttackAutoVisible, combatHpAutoVisible,
+  canUseAutomaticPanel, panelAutoFillEnabled, editorPanelResult, panelPreviewState, editingObservedStatus,
+};
+
+function readCardIdentity(entry) {
+  const id = entry.id;
+  return {
+    catalog: catalogMap.value[id], status: operatorStatus(entry), subProfession: firstSubProf(entry),
+    professionIcon: profIcon(entry.prof), portraitFailed: failedPortraitIds.value.has(id),
+    scanEffect: scanEffectById.value[id], favorite: favoriteAgentIds.value.has(id),
+    favoriteDisabled: favoriteLoading.value || favoriteBusyIds.value.has(id),
+    annotationBusy: annotationBusyIds.value.has(id), pinned: organizationRanks.value.pins.has(id),
+    tags: organizationData.value.tags, organizationReady: organizationReady.value,
+    notice: quickNotices.value[id], submitState: cardSubmitStates.value[id], combatSaving: cardCombatSavingIds.value.has(id),
+    lastUpgrade: lastUpgrade.value?.operatorId === id ? lastUpgrade.value : null,
+    editorOpening: editorOpeningId.value === id,
+  };
+}
+const isCardSelected = id => batchSelectedIds.value.has(id);
+const isCombatFieldEdited = (id, kind) => cardCombatEditedKeys.value.has(id + ":" + kind);
+const markPortraitFailed = id => failedPortraitIds.value.add(id);
+const closeCardPopover = () => { cardPopoverKey.value = ""; };
+const openMilestone = entry => { milestoneEntry.value = entry; };
+const openDiscTarget = id => { discTargetEntryId.value = id; };
+
+// Keep reactive reads inside the card rather than in the roster's v-for.
+const cardContext = {
+  ledgerCardVersionClass, ledgerCardIsV2, ledgerCardIsV3, compactStats, catalogReady, accountId,
+  readCardIdentity, batchSelectMode, isCardSelected, cardHasDraft, cardDraftUpgradeBlock,
+  ensureCardDraft, cardCombatPanel, isCombatFieldEdited,
+  canUseAutomaticPanel, combatObservedStatus, cardOddityMax, setCardCombatValue, setCardCombatMode, setCardOddityValue,
+  cardPopoverKey, openCardPopover, cardHuaji, setGrowthInput, clampCardEliteForLevel,
+  growthActionState, growthSyncTitle, cardAwakeningHeartLabel, cardAwakeningHeartGapLabel,
+  starDraftGroup, starDraftNode, setStarDraftGroup, setStarDraftNode,
+  openGrowthAction, closeGrowthAction, refreshGrowthAction, executeGrowthAction, isGrowthExecuteBusy,
+  growthTargetEdit, growthTargetInput, growthTargetLabel, changeGrowthTarget,
+  cardLevelBreakthrough, showLevelBreakthroughOption, setCardLevelBreakthrough, isGrowthPreviewBusy,
+  growthPreviewFor, growthPreviewDisplayRequirements,
+  growthPreviewBlockingReasons, growthRequirementValue, growthRequirementName, growthRequirementBalanceLabel, growthReasonMessage,
+  sortDiscsForPicker, discKey, discDescription, discColorClass, discTooltip, showDiscTooltip, hideDiscTooltip, toggleCardDisc,
+  stoneSlots, starStateSnapshot, starLoadoutSlotEntry, operatorRemark, setOperatorRemarkDraft,
+};
 </script>
 
 <style scoped>
 .panel-preference-notice {
   margin: 0.5rem 0 0;
 }
-.editor-panel-controls { display: grid; gap: 5px; min-width: 0; }
-.editor-source-field { display: grid; gap: 5px; min-width: 0; }
-.editor-source-title { color: var(--ink-60); font-size: 12px; font-weight: 700; }
-.editor-source-segments {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--paper) 64%, var(--surface));
-}
-.editor-source-segments label { position: relative; display: grid; min-width: 0; }
-.editor-source-segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.editor-source-segments span { display: grid; place-items: center; min-height: 30px; border-radius: 7px; color: var(--ink-60); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.editor-source-segments label.on span { background: var(--surface); box-shadow: 0 1px 3px rgba(var(--theme-shadow-rgb, 73, 59, 44), .12); color: var(--ink); font-weight: 700; }
-.editor-source-segments label.disabled span { opacity: .45; }
-.editor-source-segments label.disabled input { cursor: not-allowed; }
-.editor-source-segments input:focus-visible + span { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 1px; }
-.editor-source-desc { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ink-60); font-size: 12px; line-height: 1.4; }
-.editor-source-desc::before { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-35); content: ""; }
-.editor-source-desc.is-active::before { background: var(--accent); }
-.editor-head-stats-toolbar.is-unsupported {
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--paper);
-  color: var(--ink-60);
-}
-.editor-head-stats-toolbar.is-unsupported svg { flex: none; }
-.editor-panel-comparison :deep(summary:focus-visible) {
-  outline: 2px solid var(--theme-focus, var(--tea));
-  outline-offset: 2px;
-}
-.editor-panel-comparison {
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.editor-panel-comparison :deep(summary) { cursor: pointer; }
-.editor-panel-comparison :deep(p) { margin: 0.35rem 0; }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* Page-owned workspaces only; other segmented controls keep their own hierarchy. */
 .operator-tabs-bar { display: contents; }
@@ -10727,36 +9020,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
     box-shadow: 0 0 0 0 rgba(215, 137, 53, 0);
   }
 }
-@keyframes operator-ledger-card-ring {
-  0% {
-    opacity: 0;
-    transform: scale(0.985);
-  }
-  32% {
-    opacity: 0.9;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.018);
-  }
-}
-@keyframes operator-ledger-card-sweep {
-  0% {
-    opacity: 0;
-    transform: scaleX(0);
-  }
-  12% {
-    opacity: 1;
-  }
-  78% {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scaleX(1);
-  }
-}
 @keyframes operator-scanner-line {
   0% {
     transform: translateY(0);
@@ -11107,10 +9370,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   }
   .build-row.is-scan-updated,
   .build-row.is-scan-new,
-  .agent-ledger-card.is-scan-new::before,
-  .agent-ledger-card.is-scan-new::after,
-  .agent-ledger-card.is-scan-updated::before,
-  .agent-ledger-card.is-scan-updated::after,
   .slot.is-scan-new .slot-ic,
   .slot.is-scan-updated .slot-ic,
   .slot.is-scan-new .slot-ic::before,
@@ -11418,17 +9677,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 }
 .state.slim {
   border-radius: 14px;
-}
-
-.btn {
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.35s var(--ease);
-  border: none;
-}
-.btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .btn.ghost {
   background: var(--paper);
@@ -11813,499 +10061,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   background: linear-gradient(145deg, var(--tea), var(--tea-deep));
   box-shadow: 0 20px 40px -24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.55);
 }
-.agent-ledger-card {
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-top: 2px solid var(--ledger-rarity-accent);
-  border-radius: 12px;
-  background: linear-gradient(180deg, var(--surface), var(--cream));
-  box-shadow:
-    0 8px 24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.18),
-    inset 0 1px 0 rgba(var(--theme-shadow-rgb, 255, 255, 255), 0.8);
-  transition:
-    transform 0.35s var(--ease),
-    box-shadow 0.35s var(--ease);
-}
-.agent-ledger-card:hover {
-  box-shadow:
-    0 18px 30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.25),
-    inset 0 1px 0 rgba(var(--theme-shadow-rgb, 255, 255, 255), 0.8);
-}
-.agent-ledger-card.is-scan-new::before,
-.agent-ledger-card.is-scan-updated::before {
-  border: 1.5px solid color-mix(in srgb, var(--ledger-scan-accent) 72%, var(--surface));
-  border-radius: inherit;
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  animation: operator-ledger-card-ring 0.84s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.agent-ledger-card.is-scan-new::after,
-.agent-ledger-card.is-scan-updated::after {
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--ledger-scan-accent) 68%, var(--surface)),
-    transparent
-  );
-  box-shadow: 0 0 12px color-mix(in srgb, var(--ledger-scan-accent) 58%, transparent);
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  animation: operator-ledger-card-sweep 0.72s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.agent-ledger-card.is-scan-updated::before {
-  animation-duration: 0.68s;
-}
-.agent-ledger-card.is-scan-updated::after {
-  animation-duration: 0.62s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .agent-ledger-card.is-scan-new::before,
-  .agent-ledger-card.is-scan-new::after,
-  .agent-ledger-card.is-scan-updated::before,
-  .agent-ledger-card.is-scan-updated::after {
-    animation: none !important;
-    opacity: 0;
-  }
-}
-.agent-ledger-card.status-growing {
-  border-left: 3px solid var(--theme-success-line, #6f9f76);
-}
-.agent-ledger-card.status-graduated {
-  border-left: 3px solid var(--yellow-deep);
-}
-.agent-ledger-card.status-inactive {
-  border-left: 3px solid var(--theme-line, rgba(73, 59, 44, 0.35));
-}
-.agent-ledger-card.is-batch-selected {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 2px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.22),
-    0 10px 26px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.22),
-    inset 0 1px 0 rgba(var(--theme-shadow-rgb, 255, 255, 255), 0.8);
-}
-.ledger-batch-select {
-  cursor: pointer;
-}
-.ledger-batch-select input {
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.ledger-batch-select input:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 1px;
-}
-.ledger-avatar {
-  border: 2px solid var(--ledger-rarity-accent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--ledger-rarity-accent) 16%, var(--paper));
-}
-.ledger-avatar img {
-  border-radius: 8px;
-}
-.ledger-avatar > span {
-  color: var(--ink-35);
-}
-.ledger-favorite {
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--ink-35);
-  cursor: pointer;
-  box-shadow: 0 2px 5px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.18);
-}
-.ledger-favorite.on {
-  color: var(--theme-accent-text, var(--accent));
-  border-color: var(--accent);
-}
-.ledger-favorite:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-}
-.ledger-status-menu {
-  color: var(--ink);
-}
-.ledger-status-button {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--yellow);
-  color: var(--ink);
-  cursor: pointer;
-  user-select: none;
-}
-.ledger-status-button::after {
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  content: "";
-}
-.ledger-status-button:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 1px;
-}
-.ledger-status-options {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 10px 24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.22);
-}
-.ledger-status-options button {
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink-60);
-  cursor: pointer;
-}
-.ledger-status-options button:hover,
-.ledger-status-options button[aria-selected="true"] {
-  border-color: var(--line);
-  background: var(--cream);
-  color: var(--ink);
-}
-.ledger-status-options button:first-child[aria-selected="true"] {
-  border-color: var(--theme-success-line, rgba(111, 159, 118, 0.45));
-  background: var(--theme-success-bg, #bfdcc0);
-  color: var(--theme-success-text, #315f38);
-}
-.ledger-status-options button:nth-child(2)[aria-selected="true"] {
-  border-color: var(--theme-line, rgba(239, 210, 142, 0.85));
-  background: var(--yellow);
-  color: var(--ink);
-}
-.ledger-status-options button:nth-child(3)[aria-selected="true"] {
-  border-color: var(--theme-line, rgba(73, 59, 44, 0.22));
-  background: var(--theme-wash, rgba(73, 59, 44, 0.12));
-  color: var(--ink-60);
-}
-.ledger-prof {
-  color: var(--ink-60);
-}
-.ledger-combat-stat {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-.ledger-combat-stat.is-saving {
-  opacity: 0.72;
-}
-.ledger-combat-stat.is-saving::after {
-  border: 1px solid var(--line);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  content: "";
-  animation: ledger-combat-spin 0.7s linear infinite;
-}
-@keyframes ledger-combat-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.ledger-combat-stat:focus-within {
-  border-color: var(--theme-focus, var(--accent));
-  box-shadow: 0 0 0 2px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.1);
-}
-.ledger-combat-stat.is-manual {
-  border-color: var(--theme-line, rgba(215, 137, 53, 0.58));
-  background: var(--cream);
-}
-.ledger-combat-stat.is-stale {
-  border-color: var(--theme-danger-line, rgba(166, 81, 74, 0.42));
-}
-.ledger-combat-head {
-  color: var(--ink-60);
-}
-.ledger-combat-mode {
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ink-35);
-  cursor: pointer;
-  outline: none;
-  transition:
-    color 0.18s ease,
-    background 0.18s ease;
-}
-.ledger-combat-mode:hover:not(:disabled) {
-  background: var(--theme-wash, rgba(215, 137, 53, 0.12));
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.ledger-combat-mode.is-auto {
-  color: var(--theme-info-text, var(--brand-blue));
-}
-.ledger-combat-mode.is-manual {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.ledger-combat-mode.is-disabled {
-  color: var(--ink-35);
-  cursor: not-allowed;
-  opacity: 0.68;
-}
-.ledger-combat-mode:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-}
-.ledger-combat-number { display: contents; }
-.ledger-combat-value {
-  font-variant-numeric: tabular-nums;
-  border: 0;
-  border-bottom: 1px dashed var(--accent);
-  outline: none;
-  background: transparent;
-  color: var(--ink);
-}
-.ledger-combat-value::placeholder {
-  color: var(--ink);
-  opacity: 1;
-}
-.ledger-combat-value:focus::placeholder {
-  color: transparent;
-}
-.ledger-combat-source {
-  color: var(--ink-35);
-}
-.ledger-oddity {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.ledger-oddity-icon {
-  color: var(--ink-60);
-}
-.ledger-oddity input {
-  border: 0;
-  border-bottom: 1px dashed var(--line);
-  outline: none;
-  background: transparent;
-  color: var(--ink-60);
-  -moz-appearance: textfield;
-}
-.ledger-oddity input::-webkit-outer-spin-button,
-.ledger-oddity input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-}
-.ledger-oddity span {
-  color: var(--ink-35);
-}
-.ledger-growth {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--theme-wash-strong, rgba(255, 255, 255, 0.62));
-}
-.ledger-grow-label {
-  color: var(--ink-60);
-}
-.ledger-history-link { border: 0; background: transparent; color: var(--theme-accent-text, var(--accent-strong)); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
-.ledger-history-link:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
-.ledger-editable {
-  border: 0;
-  border-bottom: 1px dashed var(--accent);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.ledger-editable:hover {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.ledger-step-actions button,
-.ledger-next-action {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-}
-.ledger-step-actions button:hover,
-.ledger-next-action:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--yellow);
-}
-.ledger-smart-action {
-  border: 1px solid var(--theme-success-line, rgba(74, 138, 65, 0.35));
-  border-radius: 4px;
-  background: var(--theme-success-bg, #e8f4e9);
-  color: var(--theme-success-text, #378b3a);
-  cursor: pointer;
-}
-.ledger-step-actions button:disabled,
-.ledger-smart-action:disabled,
-.ledger-next-action:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.ledger-popover {
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 10px 25px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.22);
-}
-.ledger-popover::before {
-  border-left: 1px solid var(--accent);
-  border-top: 1px solid var(--accent);
-  background: var(--surface);
-  content: "";
-}
-.ledger-popover p {
-  color: var(--theme-info-text, var(--brand-blue));
-}
-.ledger-popover .ledger-upgrade-cancel {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-60);
-}
-.ledger-sync-growth > span {
-  display: block;
-  font-size: 10px;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-.ledger-breakthrough-toggle {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--cream);
-  color: var(--ink-60);
-  cursor: pointer;
-}
-.ledger-breakthrough-toggle small {
-  color: var(--ink-35);
-}
-.ledger-popover .ledger-breakthrough-toggle input {
-  accent-color: var(--accent);
-}
-.ledger-breakthrough-toggle:has(input:checked) {
-  border-color: var(--theme-line, rgba(215, 137, 53, 0.45));
-  background: var(--theme-wash-strong, rgba(239, 210, 142, 0.3));
-  color: var(--theme-strong-text, var(--tea));
-}
-.ledger-breakthrough-toggle:has(input:disabled) {
-  cursor: wait;
-  opacity: 0.68;
-}
-.ledger-popover input {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--cream);
-  color: var(--ink);
-  outline: none;
-}
-.ledger-popover input:focus {
-  border-color: var(--theme-focus, var(--accent));
-}
-.ledger-popover button {
-  border: 0;
-  border-radius: 4px;
-  background: var(--accent);
-  color: #fff;
-  cursor: pointer;
-}
-.ledger-popover.is-confirm::before {
-  border-top: 0;
-  border-left: 0;
-  border-right: 1px solid var(--accent);
-  border-bottom: 1px solid var(--accent);
-}
-.ledger-popover.is-confirm p {
-  color: var(--ink-60);
-}
-.ledger-popover.is-confirm .cancel {
-  background: var(--paper);
-  color: var(--ink-60);
-}
-.ledger-stats > div {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-}
-.ledger-stats span {
-  color: var(--ink-60);
-}
-.ledger-stats strong {
-  color: var(--ink);
-}
-.ledger-stats small {
-  color: var(--ink-35);
-}
-.ledger-destiny-row {
-  cursor: pointer;
-}
-.ledger-destiny-row:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.ledger-destiny-row > span {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.ledger-destiny-row em {
-  border: 1px solid var(--theme-line, rgba(215, 137, 53, 0.28));
-  border-radius: 4px;
-  background: var(--theme-wash, rgba(215, 137, 53, 0.12));
-  color: var(--ink);
-}
-.ledger-disc-option {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--cream);
-  color: var(--ink-60);
-  cursor: pointer;
-}
-.ledger-disc-option:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--theme-wash, rgba(215, 137, 53, 0.12));
-  color: var(--ink);
-}
-.ledger-disc-option.c-gold {
-  border-color: var(--theme-line, rgba(215, 137, 53, 0.55));
-  background: var(--theme-wash, rgba(215, 137, 53, 0.1));
-  color: var(--theme-accent-text, #8a5a1f);
-}
-.ledger-disc-option.c-gold:has(input:checked) {
-  border-color: var(--theme-line, #b06f24);
-  background: var(--accent);
-  color: var(--on-strong);
-}
-.ledger-disc-option.c-gold input {
-  accent-color: #b06f24;
-}
-.ledger-disc-option.c-purple {
-  border-color: var(--theme-purple-line, rgba(151, 130, 199, 0.62));
-  background: var(--theme-purple-wash, rgba(151, 130, 199, 0.16));
-  color: var(--theme-purple-text, #6d56a0);
-}
-.ledger-disc-option.c-purple:has(input:checked) {
-  border-color: var(--theme-purple-line, #7a62ab);
-  background: var(--theme-purple-bg, #8a72bd);
-  color: var(--on-strong);
-}
-.ledger-disc-option.c-purple input {
-  accent-color: #8a72bd;
-}
-.ledger-disc-option.c-blue {
-  border-color: var(--theme-info-line, rgba(110, 135, 184, 0.6));
-  background: var(--theme-info-wash, rgba(110, 135, 184, 0.16));
-  color: var(--theme-info-text, #4f6387);
-}
-.ledger-disc-option.c-blue:has(input:checked) {
-  border-color: var(--theme-info-line, #5f76a4);
-  background: var(--theme-info-bg, #6e87b8);
-  color: var(--on-strong);
-}
-.ledger-disc-option.c-blue input {
-  accent-color: #6e87b8;
-}
-.ledger-disc-option input {
-  accent-color: var(--accent);
-}
-.disc-term,
-.disc-term-label {
-  cursor: help;
-}
-.disc-term:focus-visible,
-.disc-term-label:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-}
 .disc-floating-tooltip {
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -12335,285 +10090,8 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
     opacity: 1;
   }
 }
-.ledger-destiny-row em.empty {
-  border-style: dashed;
-  background: transparent;
-  color: var(--ink-35);
-}
-.ledger-destiny-row:nth-child(1) > span {
-  color: var(--theme-accent-text, #a66c2b);
-}
-.ledger-destiny-row:nth-child(1) em {
-  border-color: var(--theme-line, #e7c89c);
-  background: var(--theme-surface, #faf1e4);
-}
-.ledger-destiny-row:nth-child(1) em.empty {
-  border-color: var(--theme-line, #e7c89c);
-  background: transparent;
-  color: var(--theme-accent-text, #a66c2b);
-}
-.ledger-destiny-row:nth-child(2) > span {
-  color: var(--theme-muted, #7e7a72);
-}
-.ledger-destiny-row:nth-child(2) em {
-  border-color: var(--theme-line, #d8d3cb);
-  background: var(--theme-surface, #f5f2ed);
-  color: var(--theme-muted, #7e7a72);
-}
-.ledger-destiny-row:nth-child(2) em.empty {
-  border-color: var(--theme-line, #d8d3cb);
-  background: transparent;
-  color: var(--theme-muted, #7e7a72);
-}
-.ledger-stones > .stone-slot {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-}
-.ledger-stones > .stone-slot:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--cream);
-}
-.ledger-stones > .stone-slot.is-empty {
-  background: transparent;
-  color: var(--line);
-}
-.ledger-stones strong {
-  color: var(--ink);
-}
-.ledger-stones small {
-  color: var(--ink-60);
-}
-.ledger-card-footer textarea {
-  border: 0;
-  border-bottom: 1px dashed var(--line);
-  outline: none;
-  background: transparent;
-  color: var(--ink);
-}
-.ledger-card-footer textarea:focus {
-  border-bottom-color: var(--theme-focus, var(--accent));
-}
-.ledger-card-footer textarea::placeholder {
-  color: var(--ink-35);
-}
 .growth-remark-error, .growth-remark-notice { color: var(--ink-60); }
 .growth-remark-error { color: var(--theme-danger-text, var(--rouge)); }
-.ledger-inline-input {
-  cursor: text;
-  -moz-appearance: textfield;
-}
-.ledger-inline-input::-webkit-outer-spin-button,
-.ledger-inline-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-}
-.sr-only {
-  border: 0;
-}
-.ledger-card-actions button {
-  border-radius: 6px;
-  cursor: pointer;
-  transition:
-    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    opacity 0.18s ease;
-}
-.ledger-card-actions button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.ledger-card-cancel {
-  border: 1px solid var(--line);
-  background: var(--paper);
-  color: var(--ink-60);
-}
-.ledger-card-cancel:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--ink);
-}
-.ledger-card-save {
-  border: 1px solid var(--tea);
-  background: var(--tea);
-  color: var(--on-strong);
-}
-.ledger-card-save:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-.ledger-material-list span {
-  border: 1px solid var(--theme-line, rgba(73, 59, 44, 0.12));
-  border-radius: 4px;
-  background: var(--cream);
-  color: var(--ink);
-}
-.ledger-material-list span.is-lack {
-  border-color: var(--theme-danger-line, rgba(166, 81, 74, 0.35));
-  background: var(--theme-danger-wash, rgba(240, 207, 200, 0.35));
-  color: var(--theme-danger-text, var(--rouge));
-}
-.ledger-material-list small {
-  color: var(--ink-60);
-}
-.ledger-material-list .is-lack small {
-  color: var(--theme-danger-text, var(--rouge));
-}
-.ledger-material-list em {
-  color: var(--ink-35);
-}
-.ledger-popover-state {
-  border: 1px dashed var(--line);
-  border-radius: 7px;
-  color: var(--ink-60);
-}
-.ledger-popover-state.is-error {
-  border-color: var(--theme-danger-line, rgba(166, 81, 74, 0.35));
-  background: var(--theme-danger-wash, rgba(240, 207, 200, 0.24));
-  color: var(--theme-danger-text, var(--rouge));
-}
-.ledger-upgrade-summary {
-  color: var(--ink-60);
-}
-.ledger-popover-blocked {
-  color: var(--theme-danger-text, var(--rouge));
-}
-.ledger-popover-actions .cancel {
-  background: var(--paper);
-  color: var(--ink-60);
-}
-.ledger-step-actions button.is-ready,
-.ledger-smart-action.is-ready,
-.ledger-next-action.is-ready {
-  border-color: var(--theme-success-line, #c9d8c5);
-  background: var(--theme-success-bg, #eef5ec);
-  color: var(--theme-muted, #6f846b);
-}
-.ledger-step-actions button.is-lack,
-.ledger-smart-action.is-lack,
-.ledger-next-action.is-lack {
-  border-color: var(--theme-line, #e4c49c);
-  background: var(--theme-surface, #fbf1e3);
-  color: var(--theme-accent-text, #a66f2e);
-}
-.ledger-step-actions button.is-complete,
-.ledger-smart-action:disabled {
-  border-color: var(--line);
-  background: var(--theme-wash, rgba(73, 59, 44, 0.08));
-  color: var(--ink-60);
-  opacity: 0.72;
-  cursor: default;
-}
-.ledger-star-controls select {
-  appearance: none;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--cream);
-  color: var(--ink);
-  outline: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--ink-60) 50%),
-    linear-gradient(135deg, var(--ink-60) 50%, transparent 50%);
-  background-position:
-    calc(100% - 13px) 18px,
-    calc(100% - 8px) 18px;
-  background-size:
-    5px 5px,
-    5px 5px;
-  background-repeat: no-repeat;
-}
-.ledger-star-controls select:focus {
-  border-color: var(--theme-focus, var(--accent));
-  box-shadow: 0 0 0 2px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.12);
-}
-.ledger-submit-overlay {
-  border-radius: inherit;
-  background: var(--theme-surface, rgba(255, 253, 246, 0.74));
-  backdrop-filter: blur(3px);
-  opacity: 1;
-  pointer-events: auto;
-  transition: opacity 0.18s ease;
-}
-.ledger-submit-message {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--theme-surface, rgba(255, 255, 255, 0.9));
-  box-shadow: 0 12px 30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.16);
-  animation: ledger-submit-enter 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes ledger-submit-enter {
-  to {
-    transform: none;
-  }
-}
-.ledger-submit-icon {
-  border-radius: 50%;
-  background: var(--blue-soft);
-  color: var(--theme-info-text, var(--brand-blue));
-}
-.ledger-submit-overlay.success .ledger-submit-icon {
-  background: var(--theme-success-bg, #e8f4e9);
-  color: var(--theme-success-text, #4f8758);
-  border: 1px solid var(--theme-success-line, rgba(111, 159, 118, 0.35));
-}
-.ledger-submit-overlay.error .ledger-submit-icon {
-  background: var(--theme-danger-wash, rgba(240, 207, 200, 0.42));
-  color: var(--theme-danger-text, var(--rouge));
-  border: 1px solid var(--theme-danger-line, rgba(166, 81, 74, 0.35));
-}
-.ledger-submit-message strong {
-  color: var(--ink);
-}
-.ledger-submit-message p {
-  color: var(--ink-60);
-}
-.ledger-submit-spinner {
-  border: 2px solid var(--theme-info-line, rgba(91, 106, 140, 0.22));
-  border-top-color: var(--brand-blue);
-  border-radius: 50%;
-  animation: ledger-submit-spin 0.8s linear infinite;
-}
-@keyframes ledger-submit-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.ledger-submit-actions button {
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--paper);
-  color: var(--ink-60);
-  cursor: pointer;
-}
-.ledger-submit-actions .ledger-card-save {
-  border-color: var(--tea);
-  background: var(--tea);
-  color: var(--on-strong);
-}
-.agent-ledger-card.is-draft {
-  box-shadow:
-    0 10px 28px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.2),
-    inset 0 0 0 1px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.18);
-}
-.agent-ledger-card.is-submit-success {
-  box-shadow:
-    0 12px 30px rgba(111, 159, 118, 0.2),
-    inset 0 0 0 1px rgba(111, 159, 118, 0.2);
-}
-.ledger-full-edit {
-  border: 0;
-  border-radius: 6px;
-  background: var(--theme-control-bg, var(--ink));
-  color: var(--on-strong);
-  cursor: pointer;
-}
-.ledger-full-edit:hover {
-  background: var(--accent);
-}
-.ledger-notice {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
 .bp-head {
   border-bottom: 1.5px dashed var(--line);
 }
@@ -12725,142 +10203,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   box-shadow: 0 40px 100px -30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.5);
   pointer-events: auto;
 }
-.editor-head {
-  border-bottom: 1.5px dashed var(--line);
-  background: var(--surface);
-}
-.editor-kicker {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.editor-kicker-account {
-  border-left: 1px solid var(--line);
-  color: var(--ink-60);
-}
-.editor-head h3 {
-  color: var(--ink);
-}
-.editor-identity-tag {
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper);
-  color: var(--ink-60);
-}
-.editor-identity-tag.rarity {
-  border-color: var(--yellow-deep);
-  background: var(--yellow);
-  color: var(--ink);
-}
-.editor-identity-tag.profession {
-  background: transparent;
-  color: var(--theme-strong-text, var(--tea));
-}
-.editor-identity-tag.stale {
-  border-color: var(--theme-danger-line, rgba(166, 81, 74, 0.45));
-  background: var(--theme-danger-wash, rgba(166, 81, 74, 0.12));
-  color: var(--theme-danger-text, var(--rouge));
-}
-.editor-head-stats-note {
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--cream);
-  color: var(--ink-35);
-}
-.editor-head-stats-note::before {
-  border-radius: 50%;
-  background: var(--accent);
-  content: "";
-}
-.editor-head-stat {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: linear-gradient(145deg, var(--cream), var(--paper));
-  cursor: text;
-  transition:
-    border-color 0.2s,
-    background-color 0.2s,
-    box-shadow 0.2s;
-}
-.editor-head-stat::after {
-  background: var(--theme-wash-strong, rgba(215, 137, 53, 0.3));
-  content: "";
-  transition: transform 0.2s;
-}
-.editor-head-stat:hover {
-  border-color: var(--theme-line, rgba(215, 137, 53, 0.58));
-}
-.editor-head-stat:focus-within {
-  border-color: var(--theme-focus, var(--accent));
-  background: var(--cream);
-  box-shadow: 0 0 0 2px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.12);
-}
-.editor-head-stat-meta strong {
-  color: var(--ink-60);
-}
-.editor-head-stat small {
-  border-radius: 999px;
-  background: var(--theme-wash, rgba(73, 59, 44, 0.07));
-  color: var(--ink-35);
-}
-.editor-head-stat.is-manual small {
-  background: var(--theme-wash, rgba(215, 137, 53, 0.13));
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.manual-restore {
-  border: 1px solid var(--theme-line, rgba(215, 137, 53, 0.38));
-  border-radius: 50%;
-  background: transparent;
-  color: var(--theme-accent-text, var(--accent-strong));
-  cursor: pointer;
-}
-.manual-restore:hover {
-  border-color: var(--accent);
-  background: var(--yellow);
-}
-.manual-restore:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 1px;
-}
-.editor-head-stat input {
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--theme-accent-text, var(--accent-strong));
-  -moz-appearance: textfield;
-}
-.editor-head-stat input::placeholder {
-  color: var(--theme-accent-text, var(--accent-strong));
-  opacity: 1;
-}
-.editor-head-stat.is-empty:not(:hover, :focus-within) { border-style: dashed; }
-.editor-head-stat.is-empty input::placeholder {
-  color: var(--ink-60);
-  font: 500 var(--fs-secondary) var(--font-b);
-}
-.editor-head-stat input:focus-visible {
-  outline: none;
-}
-.editor-head-stat input::-webkit-outer-spin-button,
-.editor-head-stat input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-}
-.editor-close {
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--ink-60);
-  cursor: pointer;
-  transition:
-    color 0.25s,
-    background-color 0.25s;
-}
-.editor-close:hover {
-  color: var(--theme-danger-text, var(--rouge));
-  background: var(--theme-danger-wash, rgba(166, 81, 74, 0.08));
-}
-.editor-close:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--brand-blue));
-  outline-offset: 2px;
-}
 .editor-row {
   border-bottom: 1px solid var(--line);
 }
@@ -12907,9 +10249,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   background: var(--paper);
   border: 1.5px solid var(--line);
   border-radius: 12px;
-}
-.star-awakening-hint {
-  color: var(--ink-60);
 }
 .star-caption {
   color: var(--ink);
@@ -13383,6 +10722,9 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   color: var(--ink-60);
   font-weight: 500;
 }
+</style>
+<style scoped src="../../components/operator/operatorEditorHeadBase.css"></style>
+<style scoped>
 .editor-cancel {
   border: 0;
   background: transparent;
@@ -13461,9 +10803,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   .current-ledger {
     border-radius: 16px;
   }
-  .ledger-mobile-prof {
-    color: var(--ink-60);
-  }
   .editor-panel {
     border: 0;
     border-radius: 0;
@@ -13506,19 +10845,6 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 @media (min-width: 1200px) {
   .operator-tabs .workspace-tabs-toggle:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 }
-
-.ledger-disc-target-summary { display: flex; align-items: center; gap: 3px; grid-column: 1 / -1; justify-self: start; width: fit-content; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 0; padding: 2px 3px; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 5px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); font: 600 11px/1.4 var(--font-b); text-align: left; white-space: nowrap; cursor: pointer; }
-.ledger-disc-target-summary:hover { border-color: var(--line); background: var(--surface); }
-.ledger-disc-target-summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.ledger-disc-target-state { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
-.ledger-disc-target-state + .ledger-disc-target-state { padding-left: 3px; border-left: 1px solid var(--line); }
-.ledger-disc-target-state.is-perfect { color: var(--theme-text, #52694e); }
-.ledger-disc-target-state.is-reroll { color: var(--theme-accent-text, var(--accent-strong)); }
-.ledger-disc-target-state > svg, .ledger-disc-target-arrow { flex: none; }
-.ledger-disc-target-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ledger-disc-target-arrow { color: var(--ink-35); }
-.ledger-disc-target-state + .ledger-disc-target-state + .ledger-disc-target-arrow { display: none; }
-.ledger-disc-target-summary ~ .ledger-stones > .stone-slot.is-empty:not(:hover):not(:focus-visible) { border-color: color-mix(in srgb, var(--line) 65%, transparent); }
 .editor-workspace .disc-editor-row { font-family: var(--font-b); }
 .editor-workspace .disc-loadout-toolbar { border: 0; }
 .disc-auto-toggle { display: inline-flex; position: relative; align-items: center; gap: 8px; color: var(--theme-strong-text, var(--tea)); font-size: 13px; cursor: pointer; white-space: nowrap; }
@@ -13543,23 +10869,14 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 .disc-options-help { margin: 6px 0 12px; font-size: 12px; color: var(--ink-60); line-height: 1.5; }
 .disc-options-grid > .hint { grid-column: 1 / -1; }
 .disc-options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; }
-.disc-option-item { display: contents; }
-.disc-description-trigger, .disc-description-detail { display: none; }
+.disc-description-detail { display: none; }
 @media (hover: none), (pointer: coarse) {
-  .disc-option-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 4px; }
   .editor-workspace .disc-options-grid .disc-option-item .disc-option { grid-column: 1; min-width: 0; min-height: var(--control-h); }
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-disc-popover .ledger-disc-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
-  .ledger-disc-popover .disc-option-item .ledger-disc-option { min-height: var(--control-h); }
-  .disc-description-trigger { display: block; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--theme-strong-text, var(--tea)); font: 700 12px var(--font-b); }
-  .disc-description-trigger:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
   .disc-description-detail { display: block; grid-column: 1 / -1; margin: 4px 0 0; color: var(--ink-60); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
   .disc-options-grid:has(.disc-description-detail) + .disc-option-detail { display: none; }
 }
 @media (max-width: 640px) {
   .page-operator { --operator-compact-stats: 1; }
-}
-@media (max-width: 1199px) {
-  .agent-ledger-card--v2 :is(.ledger-disc-popover, .ledger-stone-popover) { overflow-y: auto; }
 }
 .editor-workspace .disc-options-grid .disc-option { min-height: 40px; padding: 8px 10px 8px 30px; border-radius: 8px; }
 .editor-workspace .disc-options-grid .disc-option.on { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
@@ -13569,16 +10886,12 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
 .disc-editing-workspace :deep(.disc-preset-action) { padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px; }
 .disc-editing-workspace :deep(.disc-preset) { padding: 9px; gap: 8px; }
 .disc-editing-workspace :deep(.disc-preset-terms) { gap: 3px 8px; }
-@media (max-width: 640px) {
-  :is(.agent-ledger-card--v2, .agent-ledger-card--v3) .ledger-loadouts > .ledger-disc-target-summary { grid-row: 3; }
-}
 /* Page owns metadata and filters; cards retain their existing presentation. */
 .roster-header .btn { border-radius: 10px; text-decoration: none; }
 .roster-header .roster-share small { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; }
 .roster-share small::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-60); }
 .roster-share small.is-sharing::before { background: var(--theme-success-bg, #6f9f76); box-shadow: 0 0 0 3px rgba(111, 159, 118, .14); }
 .current-manage-items { display: contents; }
-.ledger-lack-label { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; writing-mode: horizontal-tb; }
 .current-workbench-summary { border-bottom: 1px solid var(--line); }
 .panel > .catalog-tools ~ .backpack > .tool-task-prompt { border: 0; background: transparent; }
 .relationship-filters.operator-mobile-toolbar {
@@ -13658,18 +10971,36 @@ const backdropClose = useBackdropClose(closeEditor, { busy: savingEdit });
   }
 }
 </style>
+<style scoped src="../../components/operator/operatorLedgerCardFields.css"></style>
 <style scoped src="./operatorPortraitGrid.css"></style>
 <style scoped src="./operatorWorkspaceDesktop.css"></style>
 <style scoped src="./operatorWorkspaceMobile.css"></style>
 <style scoped src="./operatorEditorDesktop.css"></style>
 <style scoped src="./operatorEditorMobile.css"></style>
-<style scoped src="../../styles/operator-ledger-card.reading.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v1.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v1Desktop.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v1Mobile.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v2.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v2Desktop.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v2Mobile.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v3.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v3Desktop.css"></style>
-<style scoped src="../../styles/operator-ledger-card.v3Mobile.css"></style>
+<style scoped src="../../components/operator/operatorEditorHeadMobileOverrides.css"></style>
+<style scoped>
+@media not all and (max-width: 640px) {
+  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v3) { row-gap: 8px; }
+}
+@media (min-width: 641px) {
+  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v3) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+    gap: 10px;
+    align-items: start;
+  }
+}
+@media (max-width: 640px) {
+  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 8px 0;
+  }
+  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) .current-ledger-meta,
+  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) .current-ledger-meta span:last-child {
+    color: var(--ink-60);
+  }
+  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v2) { gap: 38px; padding-top: 26px; }
+  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v3) { row-gap: 8px; column-gap: 14px; padding-top: 0; }
+}
+</style>
