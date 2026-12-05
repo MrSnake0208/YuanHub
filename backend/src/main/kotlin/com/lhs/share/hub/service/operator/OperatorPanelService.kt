@@ -93,9 +93,14 @@ class OperatorPanelService(
             }
         }
         return GarrisonOptionsResponse(
-            bundle?.ruleSet?.id, state?.generation ?: 0L, state?.revision ?: 0L, context.loadoutGeneration,
-            context.loadoutRevision, bundle != null && GarrisonSearch.supportAffectsPanel(bundle),
-            search?.stonePool.orEmpty(), targets.map(results::getValue),
+            bundle?.ruleSet?.id,
+            state?.generation ?: 0L,
+            state?.revision ?: 0L,
+            context.loadoutGeneration,
+            context.loadoutRevision,
+            bundle != null && GarrisonSearch.supportAffectsPanel(bundle),
+            search?.stonePool.orEmpty(),
+            targets.map(results::getValue),
         )
     }
 
