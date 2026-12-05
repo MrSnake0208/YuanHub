@@ -1221,9 +1221,11 @@
 
             <div class="mods-wrap" :class="{ 'is-unowned': !editForm.owned }">
               <section v-if="!editForm.owned" class="unowned" aria-labelledby="editor-unowned-title">
-                <p id="editor-unowned-title" class="unowned-title">还没拥有{{ editingOp.name }}</p>
-                <p class="unowned-sub">拿到后点下面按钮，就能记录养成。</p>
-                <button type="button" class="btn-sec strong" @click="setEditorOwned(true); focusEditorOwnership()"><Check :size="16" aria-hidden="true" />标记为已拥有</button>
+                <div class="unowned-card">
+                  <p id="editor-unowned-title" class="unowned-title">还没拥有{{ editingOp.name }}</p>
+                  <p class="unowned-sub">拿到后点下面按钮，就能记录养成。</p>
+                  <button type="button" class="btn-sec strong" @click="setEditorOwned(true); focusEditorOwnership()"><Check :size="16" aria-hidden="true" />标记为已拥有</button>
+                </div>
               </section>
               <div ref="editorBodyEl" class="mods" :inert="!editForm.owned || undefined" :aria-hidden="!editForm.owned || undefined">
                 <section id="operator-editor-level" class="mod mod-level" aria-labelledby="editor-heading-level" tabindex="-1">
