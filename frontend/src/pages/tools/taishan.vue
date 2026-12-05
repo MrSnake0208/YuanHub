@@ -197,6 +197,7 @@
               'is-selected': !st.locked && activeStageIdx === st.idx,
               'is-done': st.done,
               'is-locked': st.locked,
+              'is-waiting': st.waiting,
             }"
             :aria-current="!st.locked && activeStageIdx === st.idx ? 'step' : undefined"
             :aria-label="st.locked ? `${st.name}，解锁` : `${st.name}，${stageTopStatus(st)}`"
@@ -207,6 +208,7 @@
             <span v-else-if="st.done" class="v4-tab-check" aria-label="已完成">
               <Check :size="11" :stroke-width="3" aria-hidden="true" />
             </span>
+            <span v-else-if="st.waiting" class="v4-tab-waiting">{{ st.waitingLabel }}</span>
             <span v-else-if="st.canPass" class="v4-tab-ready">可完成</span>
             <span v-else class="v4-tab-gap">差{{ st.gapCount }}</span>
           </button>
@@ -231,7 +233,7 @@
                   <span v-if="activeStage.minLevel" class="tsf-req-pill">Lv≥{{ activeStage.minLevel }}</span>
                   <span
                     class="v4-card-status"
-                    :class="activeStage.done || activeStage.canPass ? 'is-ok' : 'is-gap'"
+                    :class="activeStage.waiting ? '' : activeStage.done || activeStage.canPass ? 'is-ok' : 'is-gap'"
                   >{{ stageTopStatus(activeStage) }}</span>
                 </div>
                 <span class="v4-card-hint">{{ activeStage.done ? '撤回后可以换人' : '点格子可换人或校准面板' }}</span>
@@ -347,11 +349,11 @@
                 type="button"
                 class="v4-primary-btn touch-target"
                 :class="{ 'is-soft': !activeStage.canPass }"
-                :disabled="activeStage.filled < activeStage.total"
+                :disabled="activeStage.waiting || activeStage.filled < activeStage.total"
                 @click="confirmStageDone(activeStage.idx)"
               >
-                <Check :size="15" :stroke-width="2.6" aria-hidden="true" />
-                这关放好了
+                <Check v-if="!activeStage.waiting" :size="15" :stroke-width="2.6" aria-hidden="true" />
+                {{ activeStage.completeLabel }}
               </button>
             </footer>
           </article>
@@ -376,11 +378,11 @@
           type="button"
           class="v4-primary-btn touch-target"
           :class="{ 'is-soft': !activeStage.canPass }"
-          :disabled="activeStage.filled < activeStage.total"
+          :disabled="activeStage.waiting || activeStage.filled < activeStage.total"
           @click="confirmStageDone(activeStage.idx)"
         >
-          <Check :size="14" :stroke-width="2.6" aria-hidden="true" />
-          这关放好了
+          <Check v-if="!activeStage.waiting" :size="14" :stroke-width="2.6" aria-hidden="true" />
+          {{ activeStage.completeLabel }}
         </button>
       </footer>
     </main>
@@ -633,7 +635,9 @@ watch([starSnapshot, starTargets], ([snapshot, targets], _, onCleanup) => {
   onCleanup(() => { cancelled = true; clearTimeout(timer) })
 })
 
-const stages = computed(() => plan.value.stages.map(stage => {
+const stages = computed(() => plan.value.stages.map((stage, index, stagePlans) => {
+  const firstIncomplete = stagePlans.find(item => !item.done)
+  const waiting = !stage.locked && !stage.done && firstIncomplete.idx < stage.idx
   const allocation = allocateStageStars(stage, borrowData.value)
   let shortCount = 0
   let hasStatShort = false
@@ -678,7 +682,12 @@ const stages = computed(() => plan.value.stages.map(stage => {
   const degraded = hasStatShort && currentRule.value.id === 'jiaozhi' && (
     borrowState.value === 'unavailable' || (borrowState.value === 'ready' && incompleteStarData)
   )
-  return { ...stage, conditions, gapCount, shortCount, swapCount, degraded, canPass: !stage.locked && !stage.done && !gapCount }
+  return {
+    ...stage, conditions, gapCount, shortCount, swapCount, degraded, waiting,
+    waitingLabel: waiting ? `待${stagePlans[index - 1].name}` : '',
+    completeLabel: waiting ? `先完成${firstIncomplete.name}` : '这关放好了',
+    canPass: !stage.locked && !stage.done && !waiting && !gapCount,
+  }
 }))
 const activeStageIdx = ref(0)
 const activeStage = computed(() => clearedStages.value ? stages.value[Math.min(activeStageIdx.value, clearedStages.value - 1)] : null)
@@ -801,6 +810,7 @@ function visibleColumns(stage) {
 
 function stageTopStatus(stage) {
   if (stage.done) return '已完成 ✓'
+  if (stage.waiting) return stage.waitingLabel
   return `${stage.filled}/${stage.total} · ${stage.canPass ? '可以完成' : `差 ${stage.gapCount} 格`}`
 }
 
@@ -838,6 +848,7 @@ function seatStarHint(seat) {
 
 const footerTone = stage => stage.done || stage.canPass ? 'is-ok' : stage.missing ? 'is-gap' : ''
 function footerText(stage) {
+  if (stage.waiting) return ''
   if (stage.done) {
     const source = stage.doneSource === 'auto' ? '自动计算达标' : '按游戏结果确认'
     return `已完成（${source}）· 人选不变，星石可给别的关用`
@@ -1139,7 +1150,7 @@ function recordStages(chosenStages) {
 
 async function confirmStageDone(idx) {
   const stage = stages.value[idx]
-  if (!stage || stage.locked || stage.done || stage.missing) return
+  if (!stage || stage.locked || stage.done || stage.waiting || stage.missing) return
   const scope = storageKey.value
   const rule = currentRule.value
   const ok = await dialog.confirm(stage.canPass ? {
@@ -1170,15 +1181,15 @@ async function revokeStageDone(idx) {
   if (!stage?.done) return
   const scope = storageKey.value
   const rule = currentRule.value
+  const laterDone = stages.value.filter(item => item.idx > idx && item.done).map(item => item.name)
   const ok = await dialog.confirm({
     title: `撤回${stage.name}的完成标记？`,
-    message: '人选会保留，再按当前面板和星石排布。',
+    message: '人选会保留，再按当前面板和星石排布。' +
+      (laterDone.length ? `后面已完成的${laterDone.join('、')}也会一起撤回。` : ''),
     confirmText: '撤回',
   })
   if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
-  const next = { ...completed.value }
-  delete next[idx]
-  setCompleted(next)
+  setCompleted(Object.fromEntries(Object.entries(completed.value).filter(([stage]) => Number(stage) < idx)))
   savePreferences()
   showNotice(`已撤回${stage.name}`)
 }
