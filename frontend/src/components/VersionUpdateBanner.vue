@@ -1,5 +1,5 @@
 <template>
-  <div v-if="updateAvailable" class="version-update" role="status" aria-live="polite">
+  <div v-if="updateAvailable" v-version-update-body class="version-update" role="status" aria-live="polite">
     <div class="version-update__inner">
       <span class="version-update__icon" aria-hidden="true"><RefreshCw :size="16" /></span>
       <p class="version-update__text">
@@ -17,6 +17,11 @@ import { RefreshCw } from '@lucide/vue'
 import { useVersionUpdate } from '@/composables/useVersionUpdate.js'
 
 const { currentVersion, latestVersion, updateAvailable, reload } = useVersionUpdate()
+
+const vVersionUpdateBody = {
+  mounted() { document.body.classList.add('has-version-update') },
+  unmounted() { document.body.classList.toggle('has-version-update', Boolean(document.querySelector('.version-update'))) },
+}
 
 // 只有两端版本都存在时才展示对比，避免出现残缺的 “→” 文案。
 const versionLine = computed(() =>

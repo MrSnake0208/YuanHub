@@ -572,7 +572,7 @@
     <PlannerCustomSpendManager ref="templateManagerRef" :templates="commonSpendTemplates" :owner="templateOwner" :busy="templateState.saving || templatesLoading" :error="templateError" :resources="yieldResourceOptions" :resource-name="resourceName" @save="saveCommonSpends" @retry="recoverCommonSpends('retry', $event)" @discard="recoverCommonSpends('discard', $event)" />
     <PlannerCustomDailySpend ref="customDailyRef" :rules="customRules" :templates="commonSpendTemplates" :today="plannerToday" :date="selectedDate" :last-date="customDailyLastDate" :context-key="customDailyContext" :disabled="scheduleActionBlocked || goalMode" :resource-name="resourceName" :resources="yieldResourceOptions" @preview="previewCustomDaily" @apply="applyCustomDaily" />
     <Teleport to="body">
-      <div v-if="props.active && props.isLoggedIn && props.accountId && workspace.activePlanId && scheduleSaveStatus" class="planner-save-toast" :class="'is-' + scheduleSaveStatus">
+      <div v-if="props.active && props.isLoggedIn && props.accountId && workspace.activePlanId && scheduleSaveStatus" v-planner-save-toast-body class="planner-save-toast" :class="'is-' + scheduleSaveStatus">
         <RefreshCw v-if="scheduleSaveStatus === 'saving'" class="planner-save-icon spin" :size="22" aria-hidden="true" />
         <Check v-else-if="scheduleSaveStatus === 'saved'" class="planner-save-icon is-success" :size="22" aria-hidden="true" />
         <CircleAlert v-else class="planner-save-icon is-error" :size="22" aria-hidden="true" />
@@ -700,6 +700,11 @@ const trainingPlanPickerRef = ref(null)
 const { workspace, snapshot: cloudSnapshot, workspaceState, scheduleState, cloudLoading, scheduleLoading, cloudError,
   migration, migrationBusy, cloudBlocked, workspacePending, schedulePending, loadCloud, saveWorkspace, saveSchedule,
   removeMember, prepareMigration, importLocal, keepCloud, compareMigrationAgain, recover, refreshCloud } = useOperatorPlannerCloud(props, targets, emit)
+const vPlannerSaveToastBody = {
+  mounted() { document.body.classList.add('has-planner-save-toast') },
+  unmounted() { document.body.classList.toggle('has-planner-save-toast', Boolean(document.querySelector('.planner-save-toast'))) },
+}
+
 const scheduleSaved = ref(false)
 let scheduleSavedTimer = null
 let discardingSchedule = false
@@ -2414,7 +2419,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .tracker-dialog-enter-active, .tracker-dialog-leave-active { transition: opacity .2s var(--ease); }
 .tracker-dialog-enter-active .tracker-remove-dialog, .tracker-dialog-leave-active .tracker-remove-dialog { transition: transform .2s var(--ease); }
 .tracker-dialog-enter-from, .tracker-dialog-leave-to { opacity: 0; }
-.tracker-remove-dialog-mask { background: var(--theme-overlay, rgba(73, 59, 44, .5)); backdrop-filter: blur(3px); }
+.tracker-remove-dialog-mask { background: var(--theme-overlay, rgba(73, 59, 44, .5)); }
 .tracker-remove-dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 30px 70px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.3); }
 .tracker-remove-dialog-head h3 { color: var(--ink); }
 .tracker-dialog-close { border: 0; border-radius: 8px; background: transparent; color: var(--planner-muted); }
@@ -2493,7 +2498,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .tracker-popover-actions button { border: 1px solid transparent; border-radius: 5px; background: var(--theme-control-bg, var(--planner-deep)); color: var(--on-strong); }
 .tracker-popover-actions button.cancel { background: var(--paper); color: var(--ink-60); }
 .tracker-popover-actions button:hover:not(:disabled) { border-color: var(--accent); }
-.schedule-action-dialog::backdrop { background: var(--theme-wash-strong, rgba(73, 59, 44, .5)); backdrop-filter: blur(3px); }
+.schedule-action-dialog::backdrop { background: var(--theme-wash-strong, rgba(73, 59, 44, .5)); }
 .workspace-return { color: var(--ink); }
 .workspace-return:hover { border-color: var(--rouge); color: var(--theme-danger-text, var(--rouge)); }
 .roster-remove { border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--planner-muted); }

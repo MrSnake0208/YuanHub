@@ -1,0 +1,39 @@
+@media screen {
+  .agent-ledger-grid {
+    --ledger-editable-height: 432px;
+    --ledger-share-height: 320px;
+  }
+  .agent-ledger-grid.has-v3-cards {
+    --ledger-editable-height: 418px;
+    --ledger-share-height: 312px;
+  }
+  .agent-ledger-card--editable { contain-intrinsic-block-size: auto var(--ledger-editable-height); }
+  .agent-ledger-card--share { contain-intrinsic-block-size: auto var(--ledger-share-height); }
+
+  /* Scrollable grids use real card heights. Only the locked editor backdrop may skip cards. */
+  .agent-ledger-grid[data-editor-backdrop] > .agent-ledger-card:not(:focus-within, .is-popover-open, .is-status-open, .is-scan-new, .is-scan-updated) {
+    content-visibility: auto;
+    /* The mobile V2 nameplate projects 29px above the card. */
+    overflow-clip-margin: 40px;
+  }
+}
+@media screen and (min-width: 641px) and (max-width: 1199px) {
+  .agent-ledger-grid {
+    --ledger-editable-height: 440px;
+    --ledger-share-height: 332px;
+  }
+  .agent-ledger-grid.has-v3-cards {
+    --ledger-editable-height: 420px;
+    --ledger-share-height: 324px;
+  }
+}
+@media screen and (max-width: 640px) {
+  .agent-ledger-grid {
+    --ledger-editable-height: 240px;
+    --ledger-share-height: 288px;
+  }
+  .agent-ledger-grid.has-v3-cards {
+    --ledger-editable-height: 240px;
+    --ledger-share-height: 144px;
+  }
+}

@@ -35,7 +35,7 @@
 .island-foot{flex:none;padding-top:10px;font-size:12px;line-height:1.4}
 .island-foot a{font-weight:700}
 .island-foot .grp{margin-top:6px;font-size:11px}
-body:has(.version-update) .island{top:calc(12px + var(--version-update-banner-height))}
+body.has-version-update .island{top:calc(12px + var(--version-update-banner-height))}
 @media (max-height:760px){
   .island{padding-top:16px;padding-bottom:10px}
   .brand{padding-bottom:12px}

@@ -97,7 +97,7 @@
   justify-content: flex-end;
   min-height: 30px;
 }
-.ledger-card-actions:has(.ledger-popover-trigger) { flex-wrap: wrap; }
+.ledger-card-actions.has-upgrade-preview { flex-wrap: wrap; }
 .ledger-card-actions button {
   display: inline-flex;
   align-items: center;
@@ -152,7 +152,7 @@
   justify-content: flex-end;
   min-height: 30px;
 }
-.ledger-card-actions:has(.ledger-popover-trigger) { flex-wrap: wrap; }
+.ledger-card-actions.has-upgrade-preview { flex-wrap: wrap; }
 .ledger-card-actions button {
   display: inline-flex;
   align-items: center;

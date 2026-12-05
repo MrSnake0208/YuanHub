@@ -8,8 +8,14 @@
         'is-scan-new': identity.scanEffect === 'new',
         'is-scan-updated': identity.scanEffect === 'updated',
         'is-draft': dirty,
+        'is-stat-focused': Boolean(focusedKind),
         'is-submit-success': identity.submitState === 'success',
         'is-popover-open': Boolean(popover),
+        'has-portrait': hasPortrait,
+        'is-favorite': identity.favorite,
+        'is-status-open': statusOpen,
+        'is-three-char-name': nameLength === 3,
+        'is-long-name': nameLength > 3,
       },
       'rarity-r' + (e.rarity || 3),
       'status-' + identity.status,
@@ -19,7 +25,7 @@
     role="listitem"
   >
     <picture
-      v-if="ledgerCardIsV3 && portrait && !identity.portraitFailed"
+      v-if="hasPortrait"
       class="ledger-portrait"
       aria-hidden="true"
     >
@@ -34,7 +40,7 @@
         @error="emit('portrait-error', e.id)"
       />
     </picture>
-    <header class="ledger-card-head">
+    <header class="ledger-card-head" :class="{ 'has-notice': identity.notice }">
       <label
         v-if="batchSelectMode"
         class="ledger-batch-select"
@@ -76,8 +82,8 @@
         </OperatorAvatar>
         <h3
           :class="{
-            'is-three-char-name': Array.from(e.name || e.id).length === 3,
-            'is-long-name': Array.from(e.name || e.id).length > 3,
+            'is-three-char-name': nameLength === 3,
+            'is-long-name': nameLength > 3,
             'is-single-column-name': e.name === '史子眇·赴烛',
           }"
           :title="e.name || e.id"
@@ -121,6 +127,7 @@
           >
           <details
             class="ledger-status-menu"
+            @toggle="statusOpen = $event.currentTarget.open"
             :class="'status-' + identity.status"
           >
             <summary
@@ -151,7 +158,7 @@
             </div>
           </details>
         </div>
-        <span class="ledger-prof"
+        <span class="ledger-prof" :class="{ 'has-notice': identity.notice }"
           ><span class="ledger-prof-copy"
             ><img
               v-if="identity.professionIcon"
@@ -185,6 +192,7 @@
     -->
 
     <ShareCardStats
+      :class="{ 'has-growth-popover': popover === 'level' || popover === 'elite' || popover === 'star-edit' || (!e.spOf && popover === 'star') }"
       :enabled="ledgerCardIsV3 && compactStats"
       :name="e.name || e.id"
       editable
@@ -313,6 +321,8 @@
                 : '奇闻属性生命值')
             "
             :disabled="!catalogReady || identity.submitState === 'submitting'"
+            @focus="focusedKind = 'oddity-' + kind"
+            @blur="focusedKind = ''"
             @input="setCardOddityValue(e, kind, $event)"
           /><span
             >{{ ledgerCardIsV3 && compactStats ? "最大 " : "/ " }}{{ combat[kind].max || "—" }}</span
@@ -324,7 +334,7 @@
       </template>
       <template #growth>
     <section class="ledger-growth" aria-label="核心养成">
-      <div class="ledger-growth-row">
+      <div class="ledger-growth-row" :class="{ 'has-sync-growth': growth.level < 100 }">
         <span class="ledger-grow-label">等级</span>
         <label class="ledger-inline-field" title="等级"
           ><span class="sr-only">等级</span
@@ -340,7 +350,7 @@
             @input="setGrowthInput(e, 'level', $event)"
             @change="clampCardEliteForLevel(e)"
         /></label>
-        <div class="ledger-step-actions">
+        <div class="ledger-step-actions" :class="{ 'has-sync-growth': growth.level < 100 }">
           <button
             v-if="growth.level < 100"
             type="button"
@@ -393,15 +403,11 @@
           </p>
           <label
             v-if="showLevelBreakthroughOption(e)"
-            class="ledger-breakthrough-toggle"
+            class="ledger-breakthrough-toggle" :class="{ 'is-checked': breakthroughChecked, 'is-disabled': breakthroughDisabled }"
             ><input
               type="checkbox"
-              :checked="cardLevelBreakthrough(e)"
-              :disabled="
-                operatorLevelBreakthroughStage(growth) != null ||
-                isGrowthPreviewBusy(e, 'level') ||
-                isGrowthExecuteBusy(e, 'level')
-              "
+              :checked="breakthroughChecked"
+              :disabled="breakthroughDisabled"
               @change="setCardLevelBreakthrough(e, $event)"
             /><span
               >已突破？<small>不计突破材料</small></span
@@ -488,7 +494,7 @@
           >
         </div>
       </div>
-      <div class="ledger-growth-row">
+      <div class="ledger-growth-row" :class="{ 'has-sync-growth': growth.elite < maxElite }">
         <span class="ledger-grow-label">修为</span>
         <label class="ledger-inline-field" title="修为"
           ><span class="sr-only">修为</span
@@ -637,7 +643,7 @@
         <span class="ledger-grow-label ledger-milestone-label">化极 <button type="button" class="ledger-history-link" :aria-label="(e.name || e.id) + '的化极历程'" @click="emit('open-milestone', e)">历程</button></span>
         <button
           class="ledger-editable ledger-huaji-value ledger-popover-trigger"
-          :class="{ 'is-terminal': savedHuajiAction.kind !== 'upgrade' || growth.star >= maxHuaji }"
+          :class="{ 'is-terminal': savedHuajiAction.kind !== 'upgrade' || growth.star >= maxHuaji, 'has-next-action': showNextHuaji || draftHuajiAction.kind === 'awakening' }"
           type="button"
           :aria-label="'化极：' + huajiLabel"
           title="化极"
@@ -665,7 +671,7 @@
           }}</template>
         </button>
         <button
-          v-if="!e.spOf && savedHuajiAction.kind === 'upgrade' && growth.star < maxHuaji"
+          v-if="showNextHuaji"
           class="ledger-next-action ledger-popover-trigger"
           :class="starAction.className"
           type="button"
@@ -894,7 +900,7 @@
         <svg v-if="ledgerCardIsV2" class="ledger-destiny-marker" width="6" height="16" viewBox="0 0 6 16" aria-hidden="true">
           <circle v-for="dot in index" :key="dot" cx="3" :cy="index === 1 ? 8 : dot === 1 ? 5 : 11" r="2" fill="currentColor" />
         </svg>
-        <div class="ledger-destiny-values">
+        <div class="ledger-destiny-values" :class="{ 'has-third-term': ledgerCardIsV2 && loadouts[index - 1].length >= 2 }">
           <template v-if="loadouts[index - 1].length">
             <em
               v-for="disc in loadouts[index - 1]"
@@ -957,11 +963,11 @@
           </div>
           <div class="ledger-disc-options">
             <div v-for="disc in discOptions" :key="discKey(disc)" class="disc-option-item">
-              <label class="ledger-disc-option" :class="discColorClass(disc)" @click.stop>
+              <label class="ledger-disc-option" :class="[discColorClass(disc), { 'is-checked': isDiscChecked(index - 1, disc) }]" @click.stop>
                 <input
                   type="checkbox"
                   :aria-label="discKey(disc)"
-                  :checked="growth.discLoadouts[index - 1]?.discNames.includes(discKey(disc))"
+                  :checked="isDiscChecked(index - 1, disc)"
                   @change.stop="toggleCardDisc(e, index - 1, disc, $event)"
                 />
                 <span
@@ -1046,7 +1052,7 @@
       ></textarea>
       <small v-if="dirty" class="ledger-card-save-hint">仅修改养成记录，不扣除库存</small>
       <small v-if="dirty && upgradeBlock" class="ledger-card-save-hint">{{ upgradeBlock }}</small>
-      <div class="ledger-card-actions">
+      <div class="ledger-card-actions" :class="{ 'has-upgrade-preview': dirty }">
         <template v-if="dirty"
           ><button
             class="ledger-card-cancel"
@@ -1083,7 +1089,8 @@
           :aria-busy="identity.editorOpening"
           @click.stop="emit('open-editor', e.id)"
         >
-          <Pencil :size="14" aria-hidden="true" />完整编辑
+          <component :is="identity.editorOpening ? Hourglass : Pencil" :size="14" aria-hidden="true" />
+          <span class="ledger-full-edit-label">{{ identity.editorOpening ? "正在读取" : "完整编辑" }}</span>
         </button>
       </div>
     </div>
@@ -1139,8 +1146,9 @@
 </template>
 
 <script setup>
+import '../../styles/operator-ledger-card.visibility.css';
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { Calculator, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Heart, Pencil, RotateCcw, Save, ScanLine, Sparkles, Star, Swords, X } from "@lucide/vue";
+import { Calculator, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Heart, Hourglass, Pencil, RotateCcw, Save, ScanLine, Sparkles, Star, Swords, X } from "@lucide/vue";
 import OperatorAvatar from "./OperatorAvatar.vue";
 import OperatorOrganizationCard from "./OperatorOrganizationCard.vue";
 import OperatorUpgradeUndo from "./OperatorUpgradeUndo.vue";
@@ -1187,6 +1195,9 @@ onBeforeUnmount(() => emit("register-element", e.value.id, null));
 
 const identity = computed(() => readCardIdentity(e.value));
 const portrait = computed(() => resolveOperatorPortrait(e.value.id, identity.value.catalog));
+const hasPortrait = computed(() => Boolean(ledgerCardIsV3 && portrait.value && !identity.value.portraitFailed));
+const statusOpen = ref(false);
+const nameLength = computed(() => Array.from(e.value.name || e.value.id).length);
 const selected = computed(() => isCardSelected(e.value.id));
 const statusText = computed(() => operatorAnnotationStatusLabel(identity.value.status));
 const dirty = computed(() => cardHasDraft(e.value));
@@ -1238,8 +1249,12 @@ const huajiLabel = computed(() => operatorHuajiDisplayLabel(draftEntry.value));
 const supportsAwakening = computed(() => operatorAwakeningSupported(e.value));
 const canUpgradeAwakening = computed(() => operatorAwakeningUpgradeSupported(e.value));
 const quickAwakening = computed(() => canUpgradeAwakening.value && savedHuajiAction.value.kind === "awakening");
+const breakthroughChecked = computed(() => cardLevelBreakthrough(e.value));
+const breakthroughDisabled = computed(() => operatorLevelBreakthroughStage(growth.value) != null ||
+  isGrowthPreviewBusy(e.value, "level") || isGrowthExecuteBusy(e.value, "level"));
 const maxElite = computed(() => getMaxEliteForLevel(growth.value.level));
 const maxHuaji = computed(() => operatorHuajiMax(e.value));
+const showNextHuaji = computed(() => !e.value.spOf && savedHuajiAction.value.kind === 'upgrade' && growth.value.star < maxHuaji.value);
 const starGroup = computed(() => starDraftGroup(e.value));
 const starNode = computed(() => starDraftNode(e.value));
 const heartLabel = computed(() => cardAwakeningHeartLabel(e.value));
@@ -1252,6 +1267,9 @@ const previewBlockingReasons = computed(() => growthPreviewBlockingReasons(e.val
 const preview = computed(() => growthPreviewFor(e.value, popover.value));
 const previewHasGap = computed(() => previewRequirements.value.some(item => growthRequirementValue(item, "balance_after") < 0));
 
+function isDiscChecked(index, disc) {
+  return growth.value.discLoadouts[index]?.discNames.includes(discKey(disc));
+}
 const discOptions = computed(() => sortDiscsForPicker(identity.value.catalog?.discs));
 const DISC_RARITY_CLASS = Object.freeze({
   金: "rarity-gold",
@@ -1679,12 +1697,12 @@ const stones = computed(() => stoneSlots.value.map(slot => starLoadoutSlotEntry(
 .ledger-popover .ledger-breakthrough-toggle input {
   accent-color: var(--accent);
 }
-.ledger-breakthrough-toggle:has(input:checked) {
+label.ledger-breakthrough-toggle.is-checked {
   border-color: var(--theme-line, rgba(215, 137, 53, 0.45));
   background: var(--theme-wash-strong, rgba(239, 210, 142, 0.3));
   color: var(--theme-strong-text, var(--tea));
 }
-.ledger-breakthrough-toggle:has(input:disabled) {
+label.ledger-breakthrough-toggle.is-disabled {
   cursor: wait;
   opacity: 0.68;
 }
@@ -1756,7 +1774,7 @@ const stones = computed(() => stoneSlots.value.map(slot => starLoadoutSlotEntry(
   color: var(--ink-60);
   cursor: pointer;
 }
-.ledger-disc-option:has(input:checked) {
+label.ledger-disc-option.is-checked {
   border-color: var(--accent);
   background: var(--theme-wash, rgba(215, 137, 53, 0.12));
   color: var(--ink);
@@ -1766,7 +1784,7 @@ const stones = computed(() => stoneSlots.value.map(slot => starLoadoutSlotEntry(
   background: var(--theme-wash, rgba(215, 137, 53, 0.1));
   color: var(--theme-accent-text, #8a5a1f);
 }
-.ledger-disc-option.c-gold:has(input:checked) {
+label.ledger-disc-option.c-gold.is-checked {
   border-color: var(--theme-line, #b06f24);
   background: var(--accent);
   color: var(--on-strong);
@@ -1779,7 +1797,7 @@ const stones = computed(() => stoneSlots.value.map(slot => starLoadoutSlotEntry(
   background: var(--theme-purple-wash, rgba(151, 130, 199, 0.16));
   color: var(--theme-purple-text, #6d56a0);
 }
-.ledger-disc-option.c-purple:has(input:checked) {
+label.ledger-disc-option.c-purple.is-checked {
   border-color: var(--theme-purple-line, #7a62ab);
   background: var(--theme-purple-bg, #8a72bd);
   color: var(--on-strong);
@@ -1792,7 +1810,7 @@ const stones = computed(() => stoneSlots.value.map(slot => starLoadoutSlotEntry(
   background: var(--theme-info-wash, rgba(110, 135, 184, 0.16));
   color: var(--theme-info-text, #4f6387);
 }
-.ledger-disc-option.c-blue:has(input:checked) {
+label.ledger-disc-option.c-blue.is-checked {
   border-color: var(--theme-info-line, #5f76a4);
   background: var(--theme-info-bg, #6e87b8);
   color: var(--on-strong);
@@ -2086,3 +2104,41 @@ const stones = computed(() => stoneSlots.value.map(slot => starLoadoutSlotEntry(
 <style scoped src="../../styles/operator-ledger-card.v3.css"></style>
 <style scoped src="../../styles/operator-ledger-card.v3Desktop.css"></style>
 <style scoped src="../../styles/operator-ledger-card.v3Mobile.css"></style>
+<style scoped>
+.ledger-full-edit-label {
+  inline-size: 4em;
+  white-space: nowrap;
+}
+.agent-ledger-card--editable.agent-ledger-card--v2.is-stat-focused {
+  box-shadow: none;
+  transition-property: transform;
+}
+.agent-ledger-card--v2.is-stat-focused:is(.is-scan-new, .is-scan-updated)::after {
+  box-shadow: none;
+}
+@media (min-width: 641px) {
+  .agent-ledger-card--v2.is-stat-focused.is-batch-selected {
+    outline: 2px solid rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.22);
+  }
+  .agent-ledger-card--v2.is-stat-focused.is-draft {
+    outline: 1px solid rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.18);
+    outline-offset: -2px;
+  }
+  .agent-ledger-card--v2.is-stat-focused.is-submit-success {
+    outline: 1px solid rgba(111, 159, 118, 0.2);
+    outline-offset: -2px;
+  }
+  .agent-ledger-card--v3.is-stat-focused.is-favorite {
+    outline: 1px solid var(--ledger-favorite-gold);
+    outline-color: color-mix(in srgb, var(--ledger-favorite-gold) 60%, transparent);
+  }
+  .agent-ledger-card--v3.is-stat-focused:is(.is-draft, .is-batch-selected) {
+    outline: 1px solid var(--accent);
+    outline-offset: 0;
+  }
+  .agent-ledger-card--v3.is-stat-focused.is-submit-success {
+    outline: 2px solid #6f9f76;
+    outline-offset: 0;
+  }
+}
+</style>

@@ -119,20 +119,23 @@
         <button type="button" @click="clearFilters">清空条件</button>
       </div>
 
-      <div v-else class="current-ledger share-ledger">
+      <div v-else class="current-ledger share-ledger" :class="{ 'has-v3-cards': ledgerCardIsV3 }">
         <div class="current-ledger-meta">
           <span>版本「{{ share.game || '—' }}」 · {{ filteredEntries.length }} 位密探</span>
         </div>
-        <div class="operator-grid agent-ledger-grid" role="list">
+        <div class="operator-grid agent-ledger-grid is-share-ledger" :class="{ 'has-v3-cards': ledgerCardIsV3 }" role="list">
           <article
             v-for="entry in filteredEntries"
             :key="entry.id"
             class="operator-card agent-ledger-card agent-ledger-card--share"
-            :class="['status-' + shareStatusClass(entry), ledgerCardVersionClass, { ['rarity-r' + (entry.rarity || 3)]: ledgerCardIsV3 }]"
+            :class="['status-' + shareStatusClass(entry), ledgerCardVersionClass, {
+              ['rarity-r' + (entry.rarity || 3)]: ledgerCardIsV3, 'has-portrait': hasPortrait(entry),
+              'is-three-char-name': entry.nameLength === 3, 'is-long-name': entry.nameLength > 3,
+            }]"
             role="listitem"
           >
             <picture
-              v-if="ledgerCardIsV3 && entry.portrait && !failedPortraitIds.has(entry.id)"
+              v-if="hasPortrait(entry)"
               class="ledger-portrait"
               aria-hidden="true"
             >
@@ -141,8 +144,8 @@
             <header
               class="ledger-card-head"
               :class="{
-                'share-identity--two-char': Array.from(entry.name).length === 2,
-                'share-identity--three-char': Array.from(entry.name).length === 3,
+                'share-identity--two-char': entry.nameLength === 2,
+                'share-identity--three-char': entry.nameLength === 3,
                 'share-identity--chendeng-sp': entry.id === 'char_084_chendengsp' && entry.name === '陈登·黍王',
                 'share-identity--shizimiao-sp': entry.id === 'char_085_shizimiaosp' && entry.name === '史子眇·赴烛',
               }"
@@ -155,8 +158,8 @@
                 <div class="ledger-name-row ledger-name-tab">
                   <h3
                     :class="{
-                      'is-three-char-name': Array.from(entry.name).length === 3,
-                      'is-long-name': Array.from(entry.name).length > 3,
+                      'is-three-char-name': entry.nameLength === 3,
+                      'is-long-name': entry.nameLength > 3,
                     }"
                     :title="entry.name"
                   ><template v-if="ledgerCardIsV3 && entry.name === '陈登·黍王'"><span class="ledger-name-prefix">陈登·</span><span class="ledger-name-continuation">黍王</span></template><template v-else-if="ledgerCardIsV3 && entry.name === '史子眇·赴烛'"><span class="ledger-name-prefix">史子眇·</span><span class="ledger-name-continuation">赴烛</span></template><template v-else>{{ entry.name }}</template></h3>
@@ -286,6 +289,7 @@
 </template>
 
 <script setup>
+import '../../styles/operator-ledger-card.visibility.css'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { operatorHuaji, operatorHuajiDisplayLabel } from '../../utils/operatorHuaji.js'
 function shareHuajiValue(entry) { const value = operatorHuaji({ ...entry, ...entry.growth }); return value.stage == null ? null : entry.sp_of ? value.stage > 0 ? (value.stage - 1) / 6 + 1 : 0 : value.stage }
@@ -330,6 +334,7 @@ function syncCompactStats() {
 }
 
 const failedPortraitIds = ref(new Set())
+function hasPortrait(entry) { return Boolean(ledgerCardIsV3 && entry.portrait && !failedPortraitIds.value.has(entry.id)) }
 const failedAvatarIds = ref(new Set())
 const inputValue = ref('')
 const inputError = ref('')
@@ -409,7 +414,7 @@ function clearFilters() {
 const beginCatalog = useCatalogUpdates('operator', (catalog, refreshed) => {
   const catalogById = new Map((catalog?.operators || []).map(operator => [operator.id, operator]))
   entries.value = mergeOperatorShareEntries(share.value, catalog).map(entry => ({
-    ...entry, portrait: resolveOperatorPortrait(entry.id, catalogById.get(entry.id))
+    ...entry, nameLength: Array.from(entry.name).length, portrait: resolveOperatorPortrait(entry.id, catalogById.get(entry.id))
   }))
   if (!refreshed && tagFilter.value && !entries.value.some(entry => entry.tags.some(tag => tag.id === tagFilter.value))) tagFilter.value = ''
   status.value = entries.value.length ? 'ready' : 'empty'
@@ -770,14 +775,14 @@ button.ghost:hover,button.ghost:focus-visible { color: var(--ink); background: v
     color: var(--fate-series-accent);
   }
 
-  .share-ledger:has(.agent-ledger-card--v3) {
+  .share-ledger.has-v3-cards {
     border: 0;
     background: transparent;
     box-shadow: none;
   }
 
-  .share-ledger:has(.agent-ledger-card--v3) .current-ledger-meta,
-  .share-ledger:has(.agent-ledger-card--v3) .current-ledger-meta span:last-child {
+  .share-ledger.has-v3-cards .current-ledger-meta,
+  .share-ledger.has-v3-cards .current-ledger-meta span:last-child {
     color: var(--ink-60);
   }
 
