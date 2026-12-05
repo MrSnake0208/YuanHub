@@ -1,0 +1,886 @@
+/* 单关排布；站点导航和更新横幅仍在正常文档流中。 */
+#app:has(> .page-taishan) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.page-taishan {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-taishan > .tsf-content {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.page-taishan .v4-states {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.page-taishan .v4-account-tag .context-selector {
+  min-width: 0;
+  max-width: 140px;
+}
+
+.v4-account-tag .selector-game,
+.v4-account-tag .selector-game + span,
+.v4-account-tag.is-compact .context-error {
+  display: none;
+}
+
+.tsf-content,
+.tsf-mask {
+  --tsf-info-line: var(--theme-info-line, color-mix(in srgb, var(--slate) 38%, transparent));
+}
+
+/* ===================== 极简顶栏：标题 + 出战 + 更多 ===================== */
+.v4-header {
+  flex: none;
+  width: 100%;
+  max-width: 1040px;
+  margin-inline: auto;
+  padding: 12px 20px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.v4-header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.v4-header-left h1 {
+  margin: 0;
+  color: var(--tsf-strong);
+  font: 900 20px/1.2 var(--font-s);
+  white-space: nowrap;
+}
+
+.v4-rule-sub {
+  color: var(--ink-60);
+  font: 500 12.5px/1.3 var(--font-b);
+  white-space: nowrap;
+}
+
+.v4-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.v4-account-tag {
+  min-width: 0;
+  color: var(--ink-60);
+  font: 600 12px/1.2 var(--font-b);
+  white-space: nowrap;
+}
+
+/* 出战显眼入口 */
+.v4-lineup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 11px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 700 13px/1.2 var(--font-b);
+  white-space: nowrap;
+}
+
+.v4-lineup-btn .tsf-avatar-stack > * {
+  width: 20px;
+  height: 20px;
+}
+
+.v4-lineup-btn .tsf-avatar-stack > :nth-child(3) {
+  display: none;
+}
+
+.v4-lineup-count {
+  color: var(--ink-60);
+  font: 600 12px/1 var(--font-b);
+}
+
+/* 「更多」按钮与浮层菜单（9.1 浮层不推挤布局） */
+.v4-more-wrap {
+  position: relative;
+  flex: none;
+}
+
+.v4-more-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-60);
+  font: 600 13px/1 var(--font-b);
+  white-space: nowrap;
+}
+
+.v4-more-btn[aria-expanded="true"] {
+  border-color: var(--tsf-strong);
+  color: var(--tsf-strong);
+}
+
+.v4-more-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tsf-accent-text);
+}
+
+.v4-more-dot.is-hidden {
+  visibility: hidden;
+}
+
+.v4-more-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: var(--z-popover);
+  min-width: 196px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  display: grid;
+  gap: 2px;
+  max-height: min(60dvh, 360px);
+  overflow-y: auto;
+}
+
+.v4-more-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  font: 600 13px/1.2 var(--font-b);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.v4-more-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.v4-more-item small {
+  color: var(--ink-60);
+  font: 600 11.5px/1 var(--font-b);
+}
+
+.v4-more-item small.is-alert {
+  color: var(--tsf-accent-text);
+}
+
+.v4-more-sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--tsf-line);
+}
+
+/* ===================== 主体容器 ===================== */
+.v4-body {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 1040px;
+  margin-inline: auto;
+  padding: 4px 20px max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ===================== 关卡页签一条（无套娃外卡） ===================== */
+.v4-stage-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(var(--tsf-stage-count, 4), minmax(0, 1fr));
+  gap: 8px;
+}
+
+.v4-stage-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--ink-60);
+  font: 700 13.5px/1.2 var(--font-s);
+  white-space: nowrap;
+}
+
+.v4-stage-tab.is-selected {
+  border-color: var(--tsf-strong);
+  background: var(--tsf-warm);
+  color: var(--tsf-strong);
+}
+
+.v4-stage-tab.is-done {
+  color: var(--tsf-ok-text);
+}
+
+.v4-stage-tab.is-done.is-selected {
+  border-color: var(--tsf-ok-line);
+  background: var(--tsf-ok-bg);
+  color: var(--tsf-ok-text);
+}
+
+.v4-stage-tab.is-locked {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-35);
+}
+
+.v4-tab-check {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--tsf-ok-bg);
+  color: var(--tsf-ok-text);
+  flex: none;
+}
+
+.v4-tab-gap {
+  color: var(--tsf-gap-text);
+  font: 700 11.5px/1 var(--font-b);
+}
+
+.v4-tab-ready {
+  color: var(--tsf-ok-text);
+  font: 700 11.5px/1 var(--font-b);
+}
+
+/* 悬浮短反馈（9.1 不推挤主卡片） */
+.v4-toast {
+  position: fixed;
+  inset-block-start: 74px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font: 600 12.5px/1.3 var(--font-b);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ===================== 主角：单张当前关卡卡片 ===================== */
+.v4-card-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v4-stage-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  gap: 14px;
+  padding: 16px 18px 14px;
+}
+
+.v4-card-scroll {
+  min-height: 0;
+  display: grid;
+  gap: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.v4-stage-card.is-done {
+  border-color: var(--tsf-ok-line);
+}
+
+.v4-stage-card.is-done .tsf-cols {
+  opacity: 0.9;
+}
+
+.v4-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.v4-card-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v4-card-status {
+  font: 700 13px/1.2 var(--font-b);
+  color: var(--ink-60);
+}
+
+.v4-card-status.is-ok {
+  color: var(--tsf-ok-text);
+}
+
+.v4-card-status.is-gap {
+  color: var(--tsf-gap-text);
+}
+
+.v4-card-hint {
+  color: var(--ink-35);
+  font: 500 12px/1.2 var(--font-b);
+}
+
+/* 5 列头像网格：桌面宽敞大头像，保持清爽 */
+.v4-stage-card .tsf-cols {
+  gap: 0 10px;
+}
+
+.v4-stage-card .tsf-col {
+  padding: 12px 8px 10px;
+}
+
+.v4-stage-card .tsf-col-seats {
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.v4-stage-card .tsf-col-av {
+  width: min(100%, 66px);
+}
+
+.v4-stage-card .tsf-col-agent {
+  font-size: 13px;
+}
+
+.v4-stage-card .tsf-col-stat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
+}
+
+/* 换星石格子：仅数值标蓝 + 后置小星标，头像只加淡蓝边，清爽无额外角标 */
+.v4-stage-card .tsf-col-seat.is-borrowed .tsf-col-av {
+  border-color: var(--tsf-info-text);
+}
+
+.v4-stage-card .tsf-col-seat.is-borrowed .tsf-col-stat {
+  color: var(--tsf-info-text);
+  font-weight: 700;
+}
+
+.v4-stat-star {
+  color: var(--tsf-info-text);
+  flex: none;
+}
+
+/* 未达标 / 凑不够：红字直写「攻差 160」 */
+.v4-stage-card .tsf-col-seat.is-short .tsf-col-av {
+  border-color: var(--tsf-gap-line);
+}
+
+.v4-stage-card .tsf-col-seat.is-short .tsf-col-stat {
+  color: var(--tsf-gap-text);
+  font-family: var(--font-b);
+  font-weight: 700;
+}
+
+/* 待核 */
+.v4-stage-card .tsf-col-seat.is-pending .tsf-col-av {
+  border-style: dashed;
+  border-color: var(--ink-35);
+}
+
+.v4-stage-card .tsf-col-seat.is-pending .tsf-col-stat {
+  color: var(--tsf-gap-text);
+  font-family: var(--font-b);
+  font-weight: 700;
+}
+
+/* 卡片下方直列本关攻血格的主星 */
+.v4-swap-section {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.v4-swap-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v4-swap-head strong {
+  flex: none;
+  color: var(--tsf-strong);
+  font: 700 12.5px/1.3 var(--font-b);
+}
+
+.v4-swap-head small {
+  color: var(--ink-35);
+  font: 500 11.5px/1.3 var(--font-b);
+  text-align: end;
+}
+
+.v4-swap-list {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.v4-swap-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 10px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 9px;
+  background: var(--cream);
+  text-align: start;
+}
+
+.v4-swap-row.is-borrow {
+  border-color: var(--tsf-info-line);
+}
+
+.v4-swap-row.is-gap {
+  border-color: var(--tsf-gap-line);
+}
+
+.v4-swap-left {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 500 12.5px/1.4 var(--font-b);
+  color: var(--ink);
+}
+
+.v4-swap-left b {
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.v4-swap-badge {
+  display: inline-block;
+  margin-inline-end: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--tsf-info-bg);
+  color: var(--tsf-info-text);
+  font-size: 0.9em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.v4-swap-stones {
+  color: var(--ink-60);
+}
+
+.v4-swap-result {
+  flex: none;
+  color: var(--ink-60);
+  font: 800 12.5px/1.2 var(--font-d);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v4-swap-row.is-borrow .v4-swap-result {
+  color: var(--tsf-info-text);
+}
+
+.v4-swap-row.is-gap .v4-swap-result {
+  color: var(--tsf-gap-text);
+}
+
+.v4-degrade-note {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  color: var(--ink-60);
+  font: 500 12px/1.45 var(--font-b);
+}
+
+/* ===================== 底部唯一主动作栏 ===================== */
+.v4-card-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tsf-line);
+}
+
+.v4-foot-msg {
+  color: var(--ink-60);
+  font: 500 12.5px/1.45 var(--font-b);
+  min-width: 0;
+}
+
+.v4-foot-msg.is-ok {
+  color: var(--tsf-ok-text);
+}
+
+.v4-foot-msg.is-gap {
+  color: var(--tsf-gap-text);
+}
+
+.v4-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-height: 38px;
+  padding: 0 20px;
+  border: 1px solid var(--tea);
+  border-radius: 10px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font: 700 13.5px/1 var(--font-b);
+  white-space: nowrap;
+}
+
+.v4-primary-btn.is-soft {
+  border-color: var(--line);
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.v4-revoke-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--ink-60);
+  font: 600 12.5px/1 var(--font-b);
+  white-space: nowrap;
+}
+
+/* ===================== 换人弹层单行星石提示 ===================== */
+.tsf-seat-star-line {
+  margin: 0 16px 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 10px;
+  background: var(--cream);
+  color: var(--ink-60);
+  font: 600 12px/1.45 var(--font-b);
+}
+
+.tsf-seat-star-line.is-info {
+  border-color: var(--tsf-info-line);
+  background: var(--tsf-info-bg);
+  color: var(--tsf-info-text);
+}
+
+.tsf-seat-star-line.is-gap {
+  border-color: var(--tsf-gap-line);
+  background: var(--tsf-gap-bg);
+  color: var(--tsf-gap-text);
+}
+
+.tsf-v4-empty {
+  padding: 16px;
+  border: 1px dashed var(--tsf-line);
+  border-radius: 10px;
+  background: var(--cream);
+  color: var(--ink-60);
+  font: 500 13px/1.5 var(--font-b);
+  text-align: center;
+}
+
+/* ===================== 手机/平板底部固定单按钮栏 ===================== */
+.v4-mobile-foot {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--tsf-line);
+  background: var(--surface);
+}
+
+/* ===================== 悬停态 ===================== */
+@media (hover: hover) {
+  .v4-lineup-btn:hover,
+  .v4-more-btn:hover,
+  .v4-stage-tab:hover:not(.is-selected),
+  .v4-swap-row:hover {
+    border-color: var(--ink-35);
+  }
+
+  .v4-more-item:hover:not(:disabled),
+  .v4-revoke-btn:hover {
+    background: var(--paper);
+  }
+
+  .v4-primary-btn:hover:not(:disabled) {
+    background: var(--tea-deep);
+  }
+
+  .v4-primary-btn.is-soft:hover:not(:disabled) {
+    background: var(--paper);
+  }
+}
+
+/* ===================== 平板（768px–1199px） ===================== */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .v4-header,
+  .v4-body {
+    max-width: 768px;
+    padding-inline: 24px;
+  }
+
+  .v4-stage-card .tsf-col-av {
+    width: min(100%, 54px);
+  }
+}
+
+/* ===================== 手机（≤767px）：390×844 宽松一屏 ===================== */
+@media (max-width: 767px) {
+  .v4-header {
+    padding: 8px 12px 4px;
+    gap: 6px;
+  }
+
+  .v4-header-left {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .v4-header-actions {
+    width: 100%;
+  }
+
+  .v4-account-tag {
+    flex: 1 1 auto;
+  }
+
+  .page-taishan .v4-account-tag .context-selector {
+    max-width: 100%;
+    padding-inline: 4px;
+    border-color: transparent;
+  }
+
+  .v4-lineup-btn .tsf-avatar-stack {
+    display: none;
+  }
+
+  .v4-card-hint {
+    display: none;
+  }
+
+  .v4-lineup-btn {
+    min-height: 34px;
+    padding: 3px 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .v4-more-btn {
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .v4-body {
+    padding: 4px 12px 8px;
+    gap: 8px;
+  }
+
+  .v4-stage-tabs {
+    gap: 5px;
+  }
+
+  .v4-stage-tab {
+    min-height: 36px;
+    padding: 0 4px;
+    gap: 3px;
+    border-radius: 9px;
+    font-size: 12px;
+  }
+
+  .v4-tab-gap,
+  .v4-tab-ready {
+    display: none;
+  }
+
+  .v4-stage-card {
+    padding: 11px 9px 10px;
+    gap: 9px;
+    border-radius: 13px;
+  }
+
+  .v4-card-meta {
+    padding-bottom: 6px;
+  }
+
+  /* 手机 390px 下短门槛防最右列裁切 */
+  .v4-stage-card .tsf-cols {
+    gap: 0 4px;
+  }
+
+  .v4-stage-card .tsf-col {
+    padding: 7px 2px 6px;
+  }
+
+  .v4-stage-card .tsf-col-name {
+    font-size: 11px;
+  }
+
+  .v4-stage-card .tsf-col-reqs {
+    margin: 4px 0 0;
+    padding-top: 4px;
+    font-size: 10.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .v4-stage-card .tsf-req-long {
+    display: none;
+  }
+
+  .v4-stage-card .tsf-req-short {
+    display: inline;
+  }
+
+  .v4-stage-card .tsf-col-seats {
+    gap: 7px;
+    margin-top: 6px;
+  }
+
+  .v4-stage-card .tsf-col-av {
+    width: min(100%, 44px);
+  }
+
+  .v4-stage-card .tsf-col-agent {
+    font-size: 11.5px;
+  }
+
+  .v4-stage-card .tsf-col-stat {
+    font-size: 10.5px;
+  }
+
+  .v4-swap-section {
+    padding-top: 8px;
+    gap: 5px;
+  }
+
+  .v4-swap-row {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .v4-swap-left {
+    font-size: 11.5px;
+  }
+
+  .v4-swap-result {
+    font-size: 11.5px;
+  }
+
+  /* 手机端把底栏固定在视口底部，卡内底栏隐藏 */
+  .v4-card-foot {
+    display: none;
+  }
+
+  .v4-mobile-foot {
+    display: flex;
+  }
+
+  .tsf-seat-star-line {
+    margin-inline: 12px;
+  }
+}
+
+/* 桌面矮屏（如 1280×800）：收紧卡片，保证「这关放好了」不用滚动就能看到 */
+@media (min-width: 1200px) and (max-height: 860px) {
+  .v4-stage-card {
+    gap: 10px;
+    padding: 12px 16px 12px;
+  }
+
+  .v4-stage-card .tsf-col {
+    padding: 8px 6px 8px;
+  }
+
+  .v4-stage-card .tsf-col-seats {
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .v4-stage-card .tsf-col-av {
+    width: min(100%, 54px);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .v4-header :is(.v4-lineup-btn, .v4-more-btn)::after {
+    width: 100%;
+  }
+}
+
+@container (max-width: 280px) {
+  .v4-stage-card .tsf-col-stat {
+    font-size: 10px;
+    letter-spacing: -.2px;
+  }
+}

@@ -720,6 +720,44 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 
 跨用户／账号读取、更新或删除返回404；旧版本更新返回409 `battle_draft_revision_conflict`，达到数量上限返回409 `battle_draft_limit`，非法正文返回400 `battle_draft_invalid`。草稿与原配队表分集合保存，不改变名册养成或星石装备。客户端即时缓存并自动同步，冲突时保留未同步副本供用户选择。
 
+### 5.9 泰山府镇守借主星
+
+`POST /v1/operator/panel/garrison-options`：需要 JWT、Beta 准入和本人账号，只返回建议。请求形如：
+
+```json
+{"account_id":"a","targets":[{"operator_id":"char_001_yangxiu","stat":"attack","threshold":15000}],"max_options_per_target":8}
+```
+
+每次 1–40 个目标，`stat` 为 `attack` 或 `hp`，`threshold` 为正的 32 位整数。`max_options_per_target` 可省略，默认 8，范围 1–16。成功响应的 `data` 示例：
+
+```json
+{
+  "rule_version": "panel_v1",
+  "star_state_generation": 2, "star_state_revision": 11,
+  "star_loadout_generation": 2, "star_loadout_revision": 7,
+  "support_search_skipped": false,
+  "stone_pool": [
+    {"key":"天府|30|3","name":"天府","quality":"orange","level":30,"breakthrough_stage":3,"count":2}
+  ],
+  "results": [{
+    "operator_id": "char_001_yangxiu", "stat": "attack", "threshold": 15000,
+    "current_value": 14300, "status": "options", "reason": null,
+    "options": [{
+      "value": 15024, "attack": 15024, "hp": 63000, "change_count": 1,
+      "stones": [{"key":"天府|30|3","name":"天府","quality":"orange","level":30,"breakthrough_stage":3}]
+    }]
+  }]
+}
+```
+
+`stone_pool` 按 `name|level|breakthrough_stage` 合计账号全部可用橙主星，不区分当前位置。`results` 与输入顺序相同。目标可佩戴的每个系列最多取三个最强 key，组合 1–3 颗不同系列的主星；辅星不变，`support_search_skipped=true` 表示换辅星可能影响攻血但未纳入搜索。
+
+`current_value` 为原配正式计算值，不可算为 null。`current_pass` 包含零改动方案，`options` 表示有其它达标配装，`not_found` 表示当前范围未找到。原配主星含非橙或突破未知时，分别标记 `current_main_quality_unsupported` 或 `current_main_breakthrough_unknown`；此时若返回零改动方案，其 `stones: []` 表示原配规格待核，不能当作已确认不占星石。`unavailable` 表示资料待核或规则不可用。没有佩戴记录可正常搜索；已有佩戴记录与背包不同代时返回 `unavailable / generation_mismatch`。
+
+每请求最多计算 60,000 次面板，剩余额度按尚未处理的不同目标均分，每目标至少 1,500 次。`reason: search_budget_exhausted` 可与 `current_pass`、`options` 或 `not_found` 同时出现：已返回的方案仍然达标，只是可能还有未找到的方案。照常使用 `options`；需要更多候选时可缩小批次再请求。
+
+每个方案的 `stones` 列出最终配装的全部主星。`change_count` 是按 key 比较原配后需更换的颗数，同规格互换不计。候选按改动少、超出门槛少排序，并保留不同 key 的备选组合。同关按 key 累加所选方案的全部主星（含原配），总数不得超过该池条目的 `count`；跨关可复用，已完成关卡不占用。账号、养成或快照变化后重新请求。详见[后端面板契约](../../backend/docs/operator-panel-rules.md#泰山府镇守主星借用候选)。
+
 ## 6. 反馈工单与权限管理（/v1/reports）
 
 反馈工单接口需要登录 JWT。个人反馈页面固定使用 mine=true，反馈工作台固定使用 mine=false；后端会按归一化后的 category 校验管理范围，不能依赖前端隐藏筛选项提供安全保障。

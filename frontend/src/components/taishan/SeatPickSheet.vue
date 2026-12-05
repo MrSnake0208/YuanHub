@@ -3,7 +3,7 @@
     <header class="tsf-sheet-head">
       <div>
         <h2 id="seat-pick-title">{{ title }}</h2>
-        <p class="tsf-sheet-sub">{{ thresholds }}。选中的密探会固定镇守这个位置，其余位置自动补齐。</p>
+        <p class="tsf-sheet-sub">{{ thresholds }}。{{ stageDone ? '撤回完成标记后可以换人。' : '指定这格的人选，其余位置自动补齐。' }}</p>
       </div>
       <button class="tsf-icon-btn touch-target" type="button" aria-label="关闭" @click="requestClose()">
         <X :size="18" aria-hidden="true" />
@@ -17,14 +17,14 @@
           <span class="tsf-seat-current-name">
             <strong>{{ seat.agent.name }}</strong>
             <span class="tsf-seat-state" :class="{ 'is-pinned': seat.pinned, 'is-unmet': seat.unmet }">
-              {{ seat.unmet ? '已指定 · 未达标' : seat.pinned ? '已指定' : '自动排' }}
+              {{ stageDone ? '已完成' : seat.pinned ? '已指定' : '自动排' }}
             </span>
           </span>
           <small>{{ seat.primaryStat }}</small>
         </div>
         <div class="tsf-seat-current-actions">
-          <button v-if="seat.pinned" type="button" class="tsf-mini-btn touch-target" @click="emit('auto')">交给自动排</button>
-          <button type="button" class="tsf-mini-btn touch-target" @click="emit('edit-panel')">面板校准</button>
+          <button v-if="seat.pinned && !stageDone" type="button" class="tsf-mini-btn touch-target" @click="emit('auto')">交给自动排</button>
+          <button v-if="canEditPanel" type="button" class="tsf-mini-btn touch-target" @click="emit('edit-panel')">面板校准</button>
         </div>
       </template>
       <template v-else>
@@ -39,14 +39,16 @@
       </template>
     </div>
 
-    <div class="tsf-sheet-toolbar">
+    <p v-if="starHint" class="tsf-seat-star-line" :class="`is-${starHint.tone}`">{{ starHint.text }}</p>
+
+    <div v-if="!stageDone" class="tsf-sheet-toolbar">
       <label class="tsf-search">
         <Search :size="15" aria-hidden="true" />
         <input v-model.trim="query" type="search" aria-label="搜索密探" placeholder="搜密探名" autocomplete="off">
       </label>
     </div>
 
-    <div :ref="setScrollBody" class="tsf-sheet-body tsf-seat-pick-body">
+    <div v-if="!stageDone" :ref="setScrollBody" class="tsf-sheet-body tsf-seat-pick-body">
       <section v-for="section in sections" :key="section.title" class="tsf-pick-section">
         <h3 class="tsf-pick-heading"><span>{{ section.title }}</span><small>{{ section.items.length }} 位</small></h3>
         <ul class="tsf-pick-grid">
@@ -85,7 +87,7 @@
         <SearchX :size="20" aria-hidden="true" />
         <p>{{ query ? `没有找到符合「${query}」的密探` : '暂无可指定的密探' }}</p>
       </div>
-      <p class="tsf-pick-foot">本场出战名单里的密探不会出现在这里。选择已在别处镇守的密探后，原位置会重新排布。</p>
+      <p class="tsf-pick-foot">出战和已完成镇守的人不在这里。选中其他关的人后，原位置会重新排。</p>
     </div>
   </TaishanSheet>
 </template>
@@ -102,6 +104,9 @@ const props = defineProps({
   seat: { type: Object, required: true },
   title: { type: String, required: true },
   candidates: { type: Array, required: true },
+  starHint: { type: Object, default: null },
+  stageDone: Boolean,
+  canEditPanel: { type: Boolean, default: true },
 })
 const emit = defineEmits(['close', 'pick', 'auto', 'edit-panel', 'show-suggestion'])
 const query = ref('')
@@ -120,7 +125,7 @@ const sections = computed(() => {
 
 function deficitText(deficits) {
   return [...new Set(deficits.map(({ field, current, target }) => {
-    if (current == null) return field === 'level' ? '等级待补录' : '面板读不到'
+    if (current == null) return field === 'level' ? '等级待补录' : '待核'
     const gap = formatNum(target - current)
     if (field === 'level') return `差 ${gap} 级`
     return `${field === 'attack' ? '攻' : '血'}差 ${gap}`

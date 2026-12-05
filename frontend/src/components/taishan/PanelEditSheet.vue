@@ -105,10 +105,11 @@
           <button
             type="button"
             class="tsf-switch-reserve-btn"
+            :disabled="completedCharacters.has(characterIdOf(editingAgent))"
             @click="$emit('toggle-lineup', editingAgent.id)"
           >
             <Shield :size="15" aria-hidden="true" />
-            <span>{{ inLineup ? '移出下一场出战名单' : '下一场要出战' }}</span>
+            <span>{{ completedCharacters.has(characterIdOf(editingAgent)) ? '已完成镇守，不能出战' : inLineup ? '移出下一场出战名单' : '下一场要出战' }}</span>
           </button>
         </div>
       </div>
@@ -236,7 +237,7 @@ import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { ArrowLeft, ChevronRight, Info, RotateCcw, Search, SearchX, Shield, X } from '@lucide/vue'
 import { dialog } from '../../utils/dialog.js'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
-import { formatNum, levelLabel } from '../../utils/taishanPlanner.js'
+import { characterIdOf, formatNum, levelLabel } from '../../utils/taishanPlanner.js'
 import TaishanAvatar from './TaishanAvatar.vue'
 import TaishanSheet from './TaishanSheet.vue'
 
@@ -247,6 +248,7 @@ const props = defineProps({
   lineupIds: { type: Array, required: true },
   battleName: { type: String, required: true },
   assignedMap: { type: Map, required: true },
+  completedCharacters: { type: Set, default: () => new Set() },
 })
 const emit = defineEmits(['close', 'save', 'reset', 'reset-all', 'toggle-lineup'])
 const query = ref('')

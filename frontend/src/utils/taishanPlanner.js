@@ -227,10 +227,18 @@ function buildSuggestions(seats, candidates, current, available) {
 
 export function solveGarrison(rule, box, lineupIds, {
   clearedStages = rule.stages.length, actualGarrison = {}, includeSuggestions = true, pins = {},
+  completed = {}, recordedAgent, borrowOptions,
 } = {}) {
   const lineupCharacters = lineupCharacterIds(box, lineupIds)
   const available = box.filter(agent => !lineupCharacters.has(characterIdOf(agent)))
   const availableById = new Map(available.map(agent => [agent.id, agent]))
+  const boxById = new Map(box.map(agent => [agent.id, agent]))
+  const fixed = new Map()
+  for (const [key, ids] of Object.entries(actualGarrison)) {
+    if (!completed[key.split('-')[0]]) continue
+    fixed.set(key, ids.map(id => boxById.get(id) ?? recordedAgent?.(id)).filter(Boolean))
+  }
+  const completedCharacters = new Set([...fixed.values()].flat().map(characterIdOf))
   const pinnedCharacters = new Set()
   const assignedMap = new Map()
   const seats = []
@@ -245,6 +253,7 @@ export function solveGarrison(rule, box, lineupIds, {
 
   const stages = rule.stages.map((stage, stageIdx) => {
     const locked = stageIdx >= clearedStages
+    const doneSource = completed[stageIdx]
     const conditions = stage.slots.map((slot, index) => {
       const key = `${stageIdx}-${index}`
       const chips = conditionChips(slot)
@@ -253,50 +262,80 @@ export function solveGarrison(rule, box, lineupIds, {
       const positions = Array.from({ length: locked ? 0 : rule.perCondition }, (_, copy) => ({
         key: `${key}-${copy}`, conditionKey: key, stageIdx, stageName: stage.name, condTitle: title, requirement,
       }))
-      let pinnedCount = 0
-      const pinnedIds = pins?.[key]
-      for (const id of Array.isArray(pinnedIds) ? pinnedIds : []) {
-        if (pinnedCount >= positions.length) break
-        const agent = availableById.get(id)
-        if (!agent || pinnedCharacters.has(characterIdOf(agent))) continue
+      positions.forEach((seat, copy) => {
+        if (doneSource) {
+          const agent = fixed.get(key)?.[copy]
+          seat.completed = true
+          if (agent) {
+            seat.pinned = pins[key]?.[copy] === agent.id
+            assign(seat, agent)
+          }
+          return
+        }
+        const agent = availableById.get(pins?.[key]?.[copy])
+        if (!agent || completedCharacters.has(characterIdOf(agent)) || pinnedCharacters.has(characterIdOf(agent))) return
         const deficits = getDeficits(agent, requirement)
-        if (deficits == null) continue
-        const seat = positions[pinnedCount++]
+        if (deficits == null) return
         Object.assign(seat, { pinned: true, unmet: deficits.length > 0, deficits })
         assign(seat, agent)
         pinnedCharacters.add(characterIdOf(agent))
-      }
+      })
       seats.push(...positions)
       return { key, title, chips, seats: positions, total: rule.perCondition }
     })
-    return { ...stage, idx: stageIdx, conditions, locked, total: stage.slots.length * rule.perCondition }
+    return { ...stage, idx: stageIdx, conditions, locked, done: !!doneSource, doneSource, total: stage.slots.length * rule.perCondition }
   })
 
-  const autoSeats = seats.filter(seat => !seat.pinned)
-  const autoAgents = available.filter(agent => !pinnedCharacters.has(characterIdOf(agent)))
+  const autoSeats = seats.filter(seat => !seat.pinned && !seat.completed)
+  const autoAgents = available.filter(agent => !pinnedCharacters.has(characterIdOf(agent)) && !completedCharacters.has(characterIdOf(agent)))
   const candidates = autoSeats.map(({ requirement }) => autoAgents.flatMap(agent => {
     const deficits = getDeficits(agent, requirement)
     return deficits ? [{ agent, deficits, training: trainingCost(deficits, agent) }] : []
   }))
-  const exact = candidates.map((options, index) => options
-    .filter(({ deficits }) => !deficits.length)
-    .map(option => ({
-      ...option,
-      cost: surplusCost(option.agent, autoSeats[index].requirement),
-    })))
+  const exact = candidates.map((options, index) => options.flatMap(option => {
+    const { requirement, stageIdx } = autoSeats[index]
+    const { deficits, agent } = option
+    if (!deficits.length) return [{ ...option, cost: surplusCost(agent, requirement) }]
+    if (deficits.length !== 1 || deficits[0].field === 'level') return []
+    const choices = borrowOptions?.(agent, requirement, stageIdx) ?? []
+    if (!choices.length) return []
+    const choice = choices.reduce((best, next) =>
+      next.changes < best.changes || (next.changes === best.changes && next.value < best.value) ? next : best)
+    const projected = { ...agent, [deficits[0].field]: choice.value }
+    return [{ ...option, borrowCost: choice.changes, cost: surplusCost(projected, requirement) }]
+  }))
   const battlePenalty = Math.max(0, ...exact.flat().map(option => option.cost)) * autoSeats.length + 1
   // 少换一人优先于所有已填席位的属性和门槛费用之和。
   const replacementPenalty = battlePenalty * (autoSeats.length + 1)
+  const borrowPenalty = replacementPenalty * (autoSeats.length + 1)
   const assignment = minCostMatch(exact.map((options, index) => options.map(option => ({
     ...option,
-    cost: option.cost + (canJoinBattle(rule, option.agent) ? battlePenalty : 0) +
+    cost: option.cost + (option.borrowCost ? borrowPenalty : 0) + (canJoinBattle(rule, option.agent) ? battlePenalty : 0) +
       (actualGarrison[autoSeats[index].conditionKey]?.includes(option.agent.id) ? 0 : replacementPenalty),
   }))), autoAgents)
 
   autoSeats.forEach((seat, index) => {
-    const agent = assignment[index]?.agent
-    if (agent) assign(seat, agent)
+    const option = assignment[index]
+    if (!option) return
+    assign(seat, option.agent)
+    if (option.deficits.length) Object.assign(seat, { deficits: option.deficits, unmet: true })
   })
+  // 旧名单只是偏好；自动排不满时保留仍可用的旧人选，玩家可以按游戏结果确认。
+  const usedCharacters = new Set([...assignedMap.values()].map(({ agent }) => characterIdOf(agent)))
+  for (const [index, seat] of autoSeats.entries()) {
+    if (seat.filled) continue
+    for (const id of actualGarrison[seat.conditionKey] ?? []) {
+      const agent = availableById.get(id)
+      if (!agent || usedCharacters.has(characterIdOf(agent)) || completedCharacters.has(characterIdOf(agent))) continue
+      const deficits = getDeficits(agent, seat.requirement)
+      if (!deficits) continue
+      assign(seat, agent)
+      Object.assign(seat, { deficits, unmet: deficits.length > 0 })
+      assignment[index] = { agent, deficits }
+      usedCharacters.add(characterIdOf(agent))
+      break
+    }
+  }
   const missingTotal = seats.length - filledTotal
   const suggestions = missingTotal && includeSuggestions ? buildSuggestions(autoSeats, candidates, assignment, autoAgents) : []
   const firstSuggestion = new Map()

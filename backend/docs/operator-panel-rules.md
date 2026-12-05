@@ -44,7 +44,7 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
    ```
 4. 回退时用同一 activate 命令切回已校验旧版本，不覆盖或删除规则，也不修改用户档案。首次上线没有旧规则版本时，先在隔离环境完成验证再启用。
 
-工具在导入/启用前读取目标公共图鉴，拒绝缺失映射、重复 ID、稀有度/星级上限冲突；不会新增图鉴角色。源规则和适用游戏需要人工审核，目录匹配不等于游戏实测。
+工具在导入/启用前读取目标公共图鉴，拒绝缺失映射、重复 ID、稀有度/星级上限冲突；不会新增图鉴角色。规则和适用游戏需要人工审核，目录匹配不能证明数值与游戏内面板一致。
 
 | 集合 | 内容与约束 |
 | --- | --- |
@@ -56,7 +56,7 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 
 ## 登录计算 API
 
-成功沿用 `ApiResult`，结果在 `data`；失败沿用 operator 错误 envelope。两个接口需要 JWT，身份只取登录上下文；账号不存在或不属于当前用户返回 404。游戏来自账号。预览只读取所选密探的图鉴，批量计算一次读取所请求的密探 ID，再核对账号游戏的可用性。成功响应 `Cache-Control: no-store`。
+成功沿用 `ApiResult`，结果在 `data`；失败沿用 operator 错误 envelope。接口需要 JWT，身份只取登录上下文；账号不存在或不属于当前用户返回 404。游戏来自账号。预览只读取所选密探的图鉴，批量计算一次读取所请求的密探 ID，再核对账号游戏的可用性。成功响应 `Cache-Control: no-store`。
 
 | 接口 | 请求 | 限制 |
 | --- | --- | --- |
@@ -91,6 +91,30 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 - `unsupported`：未拥有、游戏图鉴不支持、规则未映射或尚未启用；不返回伪造数值。
 
 批量返回 operatorId → 结果映射。公开分享通过既有分享范围检查后，向各密探条目的 `panel` 附加同样结果，同时返回 `display_panel: {attack,hp,attack_source,hp_source}`，按账号开关和密探偏好给出最终显示值（来源为 manual/observed/calculated/missing）。分享页使用该投影，空值不再自行补全；不公开偏好、签名或私有规则，不允许匿名提交任意养成参数；分享入口沿用限频。导出仍导出用户事实和既有逐项来源偏好，不包含自动结果或私有规则。
+
+### 泰山府镇守：主星借用候选
+
+`POST /v1/operator/panel/garrison-options` 只读本人账号，10 次/60 秒。请求示例：
+
+```json
+{"account_id":"a","targets":[{"operator_id":"char_001_yangxiu","stat":"attack","threshold":15000}],"max_options_per_target":8}
+```
+
+`targets` 为 1–40 项；`stat` 为 `attack` 或 `hp`，`threshold` 为正的 32 位整数。每目标返回条数默认 8，允许 1–16；超界、类型错误或未知字段返回 422。响应按输入顺序排列，相同的密探、指标和门槛只搜索一次。
+
+`data` 返回 `rule_version`、`star_state_generation`、`star_state_revision`、`star_loadout_generation`、`star_loadout_revision`、`support_search_skipped`、`stone_pool` 和 `results`。没有记录的快照版本为 0，没有启用规则时规则版本为 null。无佩戴记录时按空配装搜索；缺少背包、未启用规则或已有佩戴记录与背包不同代时不搜索，池为空，目标为 `unavailable`。辅星保持目标原样；若规则中辅星影响攻血或参与命格，`support_search_skipped=true`。
+
+`stone_pool[]` 收录账号里规则支持、突破次数已记录且合法的全部橙色主星，不区分当前位置。每项为 `{key,name,quality:"orange",level,breakthrough_stage,count}`；`key = name|level|breakthrough_stage`，`count` 是可用颗数。数量是账号总数，不因某个目标的佩戴限制或搜索剪枝而减少。
+
+每项结果含 `operator_id, stat, threshold, current_value, status, reason, options`。`current_value` 只取原配的正式计算值，无法计算则为 null。原配达标返回 `current_pass`，其零改动方案列出当前主星。原配含非橙主星或未记录突破时，`reason` 分别为 `current_main_quality_unsupported`、`current_main_breakthrough_unknown`；若正式计算仍能确认原配达标，零改动方案的 `stones` 为 `[]`，不把未知规格计成已知。其它可计算组合仍可返回。目标养成、旧佩戴或固定辅星不足以计算时，返回 `unavailable` 及原因。
+
+每个方案只返回 `{value,attack,hp,stones,change_count}`。`stones` 是最终要佩戴的全部主星，包含保留的原主星，每颗的字段与池条目一致但没有 `count`。`change_count` 为原配和新配装两者中较大的主星颗数减去按 key 可保留的颗数：同规格替换或仅交换槽位不计改动。
+
+先按目标的佩戴限制筛选，再分别试算每个 key 单颗佩戴时的目标指标，合并考虑固定值与百分比。每系列最多保留最高的三个 key，取 1–3 个不同系列组合，用正式面板计算器逐项判定是否达标。按改动颗数少、超出门槛少排序；超过返回条数时，先保留排名靠前的一半（向上取整），余下名额优先选较少重复使用已选 key 的方案，再按同一规则排序。
+
+每请求最多计算 60,000 次面板，含原配、固定辅星和借用配装。每个不同目标可用次数为剩余预算除以剩余目标数（向下取整）；最多 40 个目标，每个至少分到 1,500 次，未用额度留给后续目标。
+
+预算不足以继续搜索时，`reason` 优先返回 `search_budget_exhausted`，保留已找到的达标方案。原配达标为 `current_pass`，仅新配装达标为 `options`，尚无达标方案为 `not_found`。前端负责同关 4 个数值格的数量分配和 10 人匹配：每个 key 的总用量不得超过 `stone_pool.count`，原配同样占用数量；跨关可复用，已完成关卡不占用。
 
 ## 兼容边界
 

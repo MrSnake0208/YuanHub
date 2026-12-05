@@ -10,8 +10,9 @@
         <h2 id="reserve-sheet-title">{{ battleName }}出战</h2>
         <p class="tsf-sheet-sub">
           <template v-if="battleAllow.length">只允许{{ battleAllow.join('、') }}属性出战。 </template>
-          已选密探会留给本场出战，已通关的关卡用其余密探重排。
+          已完成镇守的人不能出战，其他关卡会重新排。
         </p>
+        <p v-if="finalPreview" class="tsf-sheet-sub">按当前面板，最终战镇守可排 {{ finalPreview.filledTotal }}/{{ finalPreview.totalSeats }} 人。</p>
       </div>
       <button
         class="tsf-icon-btn touch-target"
@@ -102,6 +103,7 @@
                 type="button"
                 class="tsf-pick-card"
                 :class="{ 'is-picked': draftSet.has(agent.id) }"
+                :disabled="completedCharacters.has(characterIdOf(agent))"
                 :aria-pressed="draftSet.has(agent.id)"
                 @click="toggle(agent.id)"
               >
@@ -117,8 +119,9 @@
                       :class="{ 'is-final': isBattleAllowed(agent) }"
                     >{{ agent.prof.join('/') }}</span>
                     <span>{{ agent.subProf.join('/') }}</span>
+                    <span v-if="completedCharacters.has(characterIdOf(agent))" class="tsf-in-stage">镇守已完成</span>
                     <span
-                      v-if="!draftSet.has(agent.id) && previewPlan.assignedMap.has(agent.id)"
+                      v-else-if="!draftSet.has(agent.id) && previewPlan.assignedMap.has(agent.id)"
                       class="tsf-in-stage"
                     >{{ previewPlan.assignedMap.get(agent.id).stageName.slice(1) }}</span>
                   </span>
@@ -139,8 +142,8 @@
 
     <footer class="tsf-sheet-foot">
       <div class="tsf-preview-impact" aria-live="polite">
-        <span class="tsf-impact-badge" :class="previewPlan.isFull ? 'is-ok' : 'is-gap'">
-          {{ !previewPlan.totalSeats ? '当前无需镇守' : previewPlan.isFull ? '已通关关卡可排满' : `镇守会缺 ${previewPlan.missingTotal} 席` }}
+        <span class="tsf-impact-badge" :class="previewGaps ? 'is-gap' : 'is-ok'">
+          {{ !previewPlan.totalSeats ? '当前无需镇守' : previewGaps ? `镇守还差 ${previewGaps} 格` : '已通关关卡可排满' }}
         </span>
         <span v-if="previewPlan.totalSeats" class="tsf-impact-num">{{ previewPlan.filledTotal }} / {{ previewPlan.totalSeats }}</span>
       </div>
@@ -158,7 +161,8 @@
 import { computed, ref } from 'vue'
 import { Check, Search, SearchX, X } from '@lucide/vue'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
-import { canJoinBattle, levelLabel, solveGarrison } from '../../utils/taishanPlanner.js'
+import { canJoinBattle, characterIdOf, levelLabel, solveGarrison } from '../../utils/taishanPlanner.js'
+import { allocateStageStars, starChoices } from '../../utils/taishanStars.js'
 import TaishanAvatar from './TaishanAvatar.vue'
 import TaishanSheet from './TaishanSheet.vue'
 
@@ -168,31 +172,42 @@ const props = defineProps({
   battleName: { type: String, required: true },
   clearedStages: { type: Number, required: true },
   actualGarrison: { type: Object, required: true },
+  completed: { type: Object, default: () => ({}) },
+  completedCharacters: { type: Set, default: () => new Set() },
+  recordedAgent: Function,
+  starData: { type: Object, default: null },
+  finalPreview: { type: Object, default: null },
   pins: { type: Object, default: () => ({}) },
   lineupIds: { type: Array, required: true },
 })
 const emit = defineEmits(['close', 'apply'])
 const query = ref('')
 const attrFilter = ref('all')
+const initialIds = new Set(props.lineupIds)
 const draftSet = ref(new Set(props.lineupIds))
 const draftIds = computed(() => [...draftSet.value])
 const dirty = computed(() => draftSet.value.size !== props.lineupIds.length ||
   props.lineupIds.some(id => !draftSet.value.has(id)))
-const draftAgents = computed(() => {
-  const byId = new Map(props.box.map(agent => [agent.id, agent]))
-  return draftIds.value.map(id => byId.get(id)).filter(Boolean)
-})
+const byId = computed(() => new Map(props.box.map(agent => [agent.id, agent])))
+const draftAgents = computed(() => draftIds.value.map(id => byId.value.get(id)).filter(Boolean))
 
 const battleAllow = computed(() => props.rule.battleAllow ?? [])
 const isBattleAllowed = agent => canJoinBattle(props.rule, agent)
 const priorityCount = computed(() => props.box.filter(isBattleAllowed).length)
 const previewPlan = computed(() => solveGarrison(props.rule, props.box, draftIds.value, {
   clearedStages: props.clearedStages, actualGarrison: props.actualGarrison, pins: props.pins, includeSuggestions: false,
+  completed: props.completed, recordedAgent: props.recordedAgent,
+  borrowOptions: (agent, requirement) => starChoices(props.starData, agent, requirement),
 }))
+const previewGaps = computed(() => previewPlan.value.missingTotal + previewPlan.value.stages.reduce((count, stage) => {
+  const allocation = allocateStageStars(stage, props.starData)
+  return count + stage.conditions.flatMap(condition => condition.seats)
+    .filter(seat => seat.unmet && !allocation.has(seat.key)).length
+}, 0))
 const sections = computed(() => {
   const list = props.box
     .filter(agent => matchesOperatorSearch(agent, query.value))
-    .sort((a, b) => Number(draftSet.value.has(b.id)) - Number(draftSet.value.has(a.id)) ||
+    .sort((a, b) => Number(initialIds.has(b.id)) - Number(initialIds.has(a.id)) ||
       (b.level ?? 0) - (a.level ?? 0) || (b.attack ?? 0) - (a.attack ?? 0))
   if (!battleAllow.value.length) return list.length ? [{ key: 'all', title: '', items: list }] : []
   const priority = list.filter(isBattleAllowed)
@@ -209,7 +224,15 @@ const sections = computed(() => {
 
 function toggle(id) {
   if (draftSet.value.has(id)) draftSet.value.delete(id)
-  else draftSet.value.add(id)
+  else {
+    const agent = byId.value.get(id)
+    if (!agent || props.completedCharacters.has(characterIdOf(agent))) return
+    const character = characterIdOf(agent)
+    for (const member of draftAgents.value) {
+      if (characterIdOf(member) === character) draftSet.value.delete(member.id)
+    }
+    draftSet.value.add(id)
+  }
 }
 
 function clearAll() {
