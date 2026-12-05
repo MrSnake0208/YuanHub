@@ -1018,6 +1018,9 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.disc-floating-tooltip.is-editor {
+  z-index: var(--z-overlay-raised);
+}
 .disc-floating-tooltip.is-top {
   transform: translate(-50%, -100%);
 }

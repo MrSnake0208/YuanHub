@@ -1367,7 +1367,13 @@
                     <div v-if="editingDiscs.length" class="disc-grid" :class="{ 'with-desc': editorDiscDescriptions }">
                       <button v-for="d in editingDiscs" :key="discKey(d)" type="button" class="editor-disc" :data-color="d.color"
                         :class="{ on: isDiscSelected(d), full: !isDiscSelected(d) && selectedDiscNames.length >= 3 }"
-                        :aria-pressed="isDiscSelected(d)" :title="discKey(d)" @click="toggleDiscSelection(d)">
+                        :aria-pressed="isDiscSelected(d)"
+                        :aria-describedby="discTooltip.visible && discTooltip.editorDiscKey === discKey(d) ? 'disc-floating-tooltip' : undefined"
+                        @pointerenter="$event.pointerType === 'mouse' && showDiscTooltip($event, discDescription(d), discKey(d))"
+                        @pointerleave="hideDiscTooltip"
+                        @focus="$event.currentTarget.matches(':focus-visible') && showDiscTooltip($event, discDescription(d), discKey(d))"
+                        @blur="hideDiscTooltip"
+                        @click="toggleDiscSelection(d)">
                         <span class="disc-order" aria-hidden="true">{{ isDiscSelected(d) ? selectedDiscNames.indexOf(discKey(d)) + 1 : '' }}</span>
                         <span class="disc-text"><b>{{ discKey(d) }}</b><small v-if="editorDiscDescriptions">{{ discDescription(d) }}</small></span>
                       </button>
@@ -1409,7 +1415,7 @@
           v-if="discTooltip.visible"
           id="disc-floating-tooltip"
           class="disc-floating-tooltip"
-          :class="'is-' + discTooltip.placement"
+          :class="['is-' + discTooltip.placement, { 'is-editor': discTooltip.editorDiscKey !== null }]"
           :style="{ left: discTooltip.x + 'px', top: discTooltip.y + 'px' }"
           role="tooltip"
         >
@@ -1936,6 +1942,7 @@ const discTooltip = ref({
   x: 0,
   y: 0,
   placement: "top",
+  editorDiscKey: null,
 });
 
 // —— 单个密探编辑弹窗 ——
@@ -2744,7 +2751,7 @@ function discDescription(disc) {
   return String(disc.desp || disc.description || disc.desc || "").trim();
 }
 
-function showDiscTooltip(event, description) {
+function showDiscTooltip(event, description, editorDiscKey = null) {
   const text = String(description || "").trim();
   const target = event && event.currentTarget;
   if (!text || !(target && target.getBoundingClientRect)) {
@@ -2767,6 +2774,7 @@ function showDiscTooltip(event, description) {
     x,
     y: placement === "top" ? rect.top - 8 : rect.bottom + 8,
     placement,
+    editorDiscKey,
   };
 }
 
@@ -2774,6 +2782,8 @@ function hideDiscTooltip() {
   if (!discTooltip.value.visible) return;
   discTooltip.value = Object.assign({}, discTooltip.value, { visible: false });
 }
+
+watch(editingId, hideDiscTooltip);
 
 function discObject(key) {
   const d = ((editingOp.value && editingOp.value.discs) || []).find(

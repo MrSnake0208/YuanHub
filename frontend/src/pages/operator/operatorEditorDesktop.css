@@ -20,7 +20,6 @@
 #operator-oddity-error { color: var(--rouge); }
 .odd-input:has([aria-invalid="true"]) { border-color: var(--rouge); }
 .disc-loadout-content { display: grid; min-width: 0; gap: 10px; }
-.disc-grid.with-desc .editor-disc.on small { color: inherit; }
 .full-hint, .foot-status.error { color: var(--rouge); }
 .row-label { justify-self: start; border: 0; padding: 0; background: none; cursor: pointer; white-space: nowrap; }
 .disc-chip { max-width: 100%; overflow-wrap: anywhere; }
@@ -143,8 +142,15 @@
 .disc-text { display: grid; gap: 2px; min-width: 0; }
 .disc-text b { overflow: hidden; font: 700 var(--fs-secondary) var(--font-b); white-space: nowrap; text-overflow: ellipsis; }
 .disc-text small { color: var(--ink-60); font-size: var(--fs-caption); line-height: 1.45; }
-.disc-grid.with-desc .editor-disc { align-items: start; }
-.disc-grid.with-desc .disc-text b { white-space: normal; }
+
+@media (hover: hover) and (pointer: fine) {
+  .disc-tools > .check, .editor-disc .disc-text small { display: none; }
+}
+@media (hover: none) {
+  .disc-grid.with-desc .editor-disc { align-items: start; }
+  .disc-grid.with-desc .disc-text b { white-space: normal; }
+  .disc-grid.with-desc .editor-disc.on small { color: inherit; }
+}
 
 .ed-foot { display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--surface); }
 .foot-status { display: flex; flex: 1; align-items: center; gap: 8px; margin: 0; color: var(--ink-35); font-size: var(--fs-secondary); font-weight: 700; }
