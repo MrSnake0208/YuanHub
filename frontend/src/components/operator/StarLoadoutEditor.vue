@@ -89,34 +89,25 @@
     </div>
 
     <Teleport to="body" :disabled="!inline">
-      <div v-if="!inline || pickerOpen" :class="inline ? 'sheet-mask' : 'star-picker-flow'" :style="inline ? pickerViewportStyle : undefined" @click.self="inline && !manualAddOpen && closePicker()">
+      <div v-if="!inline || pickerOpen" :class="inline ? 'sheet-mask' : 'star-picker-flow'" :style="inline ? pickerViewportStyle : undefined" @click.self="inline && !manualAddOpen && !pickerConfirm && closePicker()">
         <div ref="pickerPanel" :class="inline ? 'sheet' : 'star-picker-flow'" :inert="manualAddOpen"
-          :role="inline ? 'dialog' : undefined" :aria-modal="inline && !manualAddOpen || undefined" :aria-labelledby="inline ? 'star-picker-title' : undefined">
+          :role="inline ? 'dialog' : undefined" :aria-modal="inline && !manualAddOpen && !pickerConfirm || undefined" :aria-labelledby="inline ? 'star-picker-title' : undefined">
           <template v-if="inline">
             <span class="sheet-grip" aria-hidden="true"></span>
-            <div class="sheet-slots" role="group" aria-label="装配槽位">
+            <div class="sheet-slots" role="group" aria-label="装配槽位" :inert="Boolean(pickerConfirm)">
               <button v-for="slot in allSlots" :key="slot" type="button" class="sheet-slot" :data-q="slotEntry(slot)?.quality"
                 :class="{ active: targetSlot === slot }" :aria-label="slotLabel(slot) + '：' + (slotEntry(slot)?.name || '空')"
                 :aria-pressed="targetSlot === slot" :disabled="manualAddSaving" @click="pickSlot(slot)">
-                <small>{{ slotKind(slot) === 'main' ? '主' : '辅' }}{{ slot.slice(-1) }}</small><b>{{ slotEntry(slot)?.name || '空' }}</b>
+                <small>{{ slotLabel(slot) }}</small><b>{{ slotEntry(slot)?.name || '空' }}</b>
               </button>
             </div>
           </template>
-          <div ref="pickerBody" :class="inline ? 'sheet-body' : 'star-picker-flow'" @focusin="inline && revealPickerControl()">
+          <div ref="pickerBody" :class="inline ? 'sheet-body' : 'star-picker-flow'" :inert="Boolean(pickerConfirm)" @focusin="inline && revealPickerControl()">
             <div v-if="inline" class="picker-head">
               <div class="picker-title">
-                <strong id="star-picker-title">选择{{ slotKind(targetSlot) === 'main' ? '主星' : '辅星' }} {{ targetSlot?.slice(-1) }}</strong><span>点一下就装上，自动跳到下一个空槽</span>
+                <strong id="star-picker-title">选择{{ targetSlot ? slotLabel(targetSlot) : '星石' }}</strong><span>点星石装上，再点一次卸下</span>
               </div>
               <button ref="pickerDone" type="button" class="text-btn strong" :disabled="manualAddSaving" @click="closePicker">完成</button>
-            </div>
-            <div v-if="inline && pickedEntry" class="picker-current">
-              <span class="q-bar" :data-q="pickedEntry.quality" aria-hidden="true"></span>
-              当前 <b>{{ pickedEntry.name }}</b> Lv{{ pickedEntry.level }}
-              <label v-if="starBreakthroughOptions(pickedEntry).length === 2" class="picker-check">
-                <input type="checkbox" :disabled="manualAddSaving" :checked="breakthroughState(pickedEntry) === 'yes'"
-                  :indeterminate="breakthroughState(pickedEntry) === 'unknown'" @change="toggleBreakthrough(pickedEntry)" />已突破
-              </label>
-              <button type="button" class="text-btn" :disabled="manualAddSaving" @click="clear(targetSlot)">卸下</button>
             </div>
             <p v-if="inline && pickedWearReason" class="star-loadout-notice" role="status">当前星石不符合佩戴规则：{{ pickedWearReason }}</p>
             <div v-if="inline" class="picker-filter">
@@ -125,11 +116,10 @@
                   :aria-pressed="usage === tag.value" @click="usage = tag.value">{{ tag.label }}</button>
               </div>
               <label class="pk-search"><Search :size="15" aria-hidden="true" /><input v-model="query" aria-label="搜索星石名称" placeholder="搜星石名，如 天府" /></label>
-              <label class="picker-check"><input v-model="hideEquipped" type="checkbox" />隐藏已佩戴</label>
+              <label class="picker-check"><input v-model="hideEquipped" type="checkbox" />隐藏其他密探佩戴的</label>
             </div>
             <p v-if="inline && notice || pickerRestrictionNotice" class="star-loadout-notice" role="status">{{ (inline && notice) || pickerRestrictionNotice }}</p>
-            <div :class="inline ? 'cand-scroll' : 'star-candidate-scroll'" :tabindex="inline ? 0 : undefined"
-                  :role="inline ? 'region' : undefined" :aria-label="inline ? '候选星石' : undefined">
+            <div :class="inline ? 'star-picker-flow' : 'star-candidate-scroll'">
               <p v-if="inline && !filteredCandidates.length" class="picker-empty" role="status">{{ inventoryEntries.length ? '没有符合条件的星石' : '暂无星石库存' }}</p>
               <div v-else-if="!inline && !filteredCandidates.length" class="star-empty-state" role="status">
                 <component :is="inventoryEntries.length ? SearchX : PackageOpen" :size="40" aria-hidden="true" />
@@ -139,10 +129,10 @@
               <div v-if="filteredCandidates.length" :class="inline ? 'cand-grid' : 'star-candidate-grid'">
                 <template v-if="inline">
                   <button v-for="candidate in decoratedCandidates" :key="candidate.instanceId" type="button" class="cand"
-                    :data-q="candidate.quality" :class="{ mine: candidate.occupiedBy?.operatorId === targetOperator?.id, worn: candidate.occupiedBy && candidate.occupiedBy.operatorId !== targetOperator?.id }"
-                    :disabled="candidate.disabled || manualAddSaving" :title="candidate.disabledReason" @click="select(candidate)">
+                    :data-q="candidate.quality" :data-state="candidate.state.kind" :aria-pressed="candidate.state.kind === 'here'"
+                    @click="pickCandidate(candidate, $event.currentTarget)">
                     <span class="cand-top"><b>{{ candidate.name }}</b><span>Lv{{ candidate.level }}</span></span>
-                    <span class="cand-meta"><small>{{ ownerLabel(candidate) }}</small><em v-if="isBrokenAtCurrentLevel(candidate)">已突破</em></span>
+                    <span class="cand-meta"><small>{{ candidate.state.text }}</small><em v-if="isBrokenAtCurrentLevel(candidate)">已突破</em></span>
                   </button>
                 </template>
                 <template v-else>
@@ -167,7 +157,19 @@
             </div>
 
           </div>
+          <div v-if="pickerConfirm" class="picker-confirm-scrim">
+            <div ref="pickerConfirmPanel" class="picker-confirm" role="alertdialog" aria-modal="true"
+              aria-labelledby="star-picker-confirm-title" aria-describedby="star-picker-confirm-desc">
+              <strong id="star-picker-confirm-title">{{ pickerConfirm.title }}</strong>
+              <p id="star-picker-confirm-desc">{{ pickerConfirm.desc }}</p>
+              <div class="picker-confirm-actions">
+                <button type="button" class="picker-confirm-cancel" @click="dismissPickerConfirm">取消</button>
+                <button type="button" class="picker-confirm-submit" @click="confirmCandidate">{{ pickerConfirm.ok }}</button>
+              </div>
+            </div>
+          </div>
         </div>
+        <p v-if="inline && pickerToast" class="picker-toast" role="status">{{ pickerToast }}</p>
       </div>
       <div v-if="manualAddOpen" class="star-manual-mask" :style="manualViewportStyle"
         @pointerdown.capture="manualBackdrop.pointerdownCapture" @pointermove.capture="manualBackdrop.pointermoveCapture"
@@ -232,7 +234,7 @@
 
 <script setup>
 import { ChevronDown, X, Plus, PackageOpen, Search, SearchX, Settings2 } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
@@ -254,6 +256,11 @@ const pickerOpen = ref(false)
 const pickerPanel = ref(null)
 const pickerBody = ref(null)
 const pickerDone = ref(null)
+const pickerConfirm = shallowRef(null)
+const pickerConfirmPanel = ref(null)
+const pickerToast = ref('')
+const pinnedId = ref(null)
+let pickerToastTimer
 const presetMenu = ref(null)
 const { viewportStyle: pickerViewportStyle, revealFocusedControl: revealPickerControl } = useModalViewport(pickerOpen, pickerBody, pickerBody)
 useModalFocus(pickerOpen, pickerPanel, {
@@ -265,6 +272,12 @@ useModalFocus(pickerOpen, pickerPanel, {
     else closePicker()
   },
   afterFocus: revealPickerControl,
+  preventRestoreScroll: true,
+})
+useModalFocus(() => Boolean(pickerConfirm.value), pickerConfirmPanel, {
+  initialFocus: () => pickerConfirmPanel.value?.querySelector('.picker-confirm-cancel'),
+  onEscape: dismissPickerConfirm,
+  blocking: true,
   preventRestoreScroll: true,
 })
 const activeKind = ref('main')
@@ -299,12 +312,21 @@ const loadout = computed(function () { return props.draftLoadouts?.[props.target
 const instanceMap = computed(function () { return Object.fromEntries(props.inventoryEntries.map(function (item) { return [item.instance_id || item.instanceId || item.id, item] })) })
 const selectedRepresentativeSlot = computed(function () { return activeKind.value === 'main' ? 'main1' : 'support1' })
 const candidates = computed(function () { return buildStarLoadoutCandidates({ inventoryEntries: props.inventoryEntries, loadouts: props.draftLoadouts, targetOperator: props.targetOperator, selectedSlot: selectedRepresentativeSlot.value, hideEquipped: hideEquipped.value, operatorDisplayNameMap: props.operatorDisplayNameMap, resolveOperatorName: function () { return '其他密探' } }) })
-const filteredCandidates = computed(function () { return filterStarCandidates(candidates.value, { usage: usage.value, query: query.value }) })
+const filteredCandidates = computed(() => {
+  const filtered = filterStarCandidates(candidates.value, { usage: usage.value, query: query.value })
+  if (!props.inline) return filtered
+  // Keep the unequip action reachable even when its card doesn't match the usage filter.
+  const keep = splitStarTokens(query.value).length ? null : loadout.value[targetSlot.value]
+  const shown = new Set(filtered)
+  return candidates.value.filter(candidate => candidate.instanceId === keep || shown.has(candidate))
+    .sort((a, b) => Number(b.instanceId === pinnedId.value) - Number(a.instanceId === pinnedId.value))
+})
 const usageOptions = computed(function () { return activeKind.value === 'main' ? ['攻击', '生命', '其它'] : ['增伤', '抗性', '治疗', '免伤'] })
 const usageSelectOptions = computed(() => [{ value: '', label: '全部' }, ...usageOptions.value.map(tag => ({ value: tag, label: tag }))])
 const targetSlot = computed(function () { return props.inline ? replacementSlot.value : nextGroupSlot({ loadout: loadout.value, kind: activeKind.value, replacementSlot: replacementSlot.value }) })
 const decoratedCandidates = computed(function () {
   return filteredCandidates.value.map(function (candidate) {
+    if (props.inline) return { ...candidate, state: candidateState(candidate) }
     if (!targetSlot.value) {
       const duplicateSlot = groupSlots(activeKind.value).find(function (slot) { return slotEntry(slot)?.name === candidate.name })
       const duplicateReason = (activeKind.value === 'main' ? '当前主星' : '当前辅星') + '已选择「' + candidate.name + '」'
@@ -346,6 +368,7 @@ function openPicker(slot) {
   pickerOpen.value = true
 }
 function pickSlot(slot) {
+  if (!pickerOpen.value || slot !== targetSlot.value) pinnedId.value = loadout.value[slot]
   activeKind.value = slotKind(slot)
   replacementSlot.value = slot
   notice.value = ''
@@ -353,6 +376,8 @@ function pickSlot(slot) {
 }
 function closePicker() {
   if (manualAddSaving.value) return
+  clearTimeout(pickerToastTimer)
+  pickerToast.value = ''
   pickerOpen.value = false
   replacementSlot.value = null
 }
@@ -411,6 +436,7 @@ watch(activeKind, () => { manualName.value = ''; manualAddError.value = '' })
 onBeforeUnmount(() => {
   manualAddDisposed = true
   clearTimeout(manualAddNoticeTimer)
+  clearTimeout(pickerToastTimer)
 })
 
 function openManualAdd() {
@@ -471,7 +497,7 @@ function submitManualAdd() {
     if (error) { manualAddError.value = error; return }
     if (equipped) selectedPreset.value[kind] = ''
     closeManualAdd()
-    if (props.inline && equipped) nextTick(() => advancePicker(props.draftLoadouts, kind, slot))
+    if (equipped) flashPicker(`已装到${slotLabel(slot)}`)
     manualAddNotice.value = equipped ? '已加入星石背包' : '已加入星石背包，请重新选择槽位装上'
     clearTimeout(manualAddNoticeTimer)
     manualAddNoticeTimer = setTimeout(() => { manualAddNotice.value = '' }, 3500)
@@ -497,32 +523,120 @@ function activateKind(kind) { activeKind.value = kind; replacementSlot.value = n
 function chooseReplacement(slot) { activeKind.value = slotKind(slot); replacementSlot.value = replacementSlot.value === slot ? null : slot; notice.value = '' }
 function publish(next) { emit('update:draftLoadouts', next) }
 function clear(slot) { if (!props.targetOperator?.id) return; publish(clearDraftSlot({ loadouts: props.draftLoadouts, targetOperatorId: props.targetOperator.id, targetSlot: slot })); if (!props.inline) replacementSlot.value = null; selectedPreset.value[slotKind(slot)] = '' }
-function select(candidate) {
-  if (!props.targetOperator?.id) return
-  if (!targetSlot.value) { notice.value = (activeKind.value === 'main' ? '主星' : '辅星') + '已选满，请先点上方星石选择要替换的位置'; return }
-  const assignment = {
+function assignmentFor(candidate) {
+  return {
     loadouts: props.draftLoadouts, targetOperator: props.targetOperator, targetOperatorId: props.targetOperator.id,
     targetSlot: targetSlot.value, instanceId: candidate.instanceId, inventoryEntries: props.inventoryEntries,
   }
+}
+function select(candidate) {
+  if (!props.targetOperator?.id) return
+  if (!targetSlot.value) { notice.value = (activeKind.value === 'main' ? '主星' : '辅星') + '已选满，请先点上方星石选择要替换的位置'; return }
+  const assignment = assignmentFor(candidate)
   const result = canAssignStarInstance(assignment)
   if (!result.allowed) { notice.value = result.reason; return }
-  const next = assignInstanceToDraft(assignment)
-  const slot = targetSlot.value
-  publish(next)
-  if (props.inline) advancePicker(next, activeKind.value, slot)
-  else replacementSlot.value = null
+  publish(assignInstanceToDraft(assignment))
+  replacementSlot.value = null
   selectedPreset.value[activeKind.value] = ''
   notice.value = ''
 }
-function advancePicker(next, kind, slot) {
-  const slots = groupSlots(kind)
-  const index = slots.indexOf(slot)
-  const selected = next[props.targetOperator.id]
-  const empty = [...slots.slice(index + 1), ...slots.slice(0, index)].find(item => !selected[item])
-  if (empty) {
-    pickSlot(empty)
-    nextTick(() => pickerDone.value?.focus({ preventScroll: true }))
-  } else closePicker()
+
+function sameNameSlots(candidate) {
+  return groupSlots(candidate.kind).filter(slot => slot !== targetSlot.value &&
+    loadout.value[slot] !== candidate.instanceId && slotEntry(slot)?.name?.trim() === candidate.name)
+}
+
+function candidateState(candidate) {
+  if (loadout.value[targetSlot.value] === candidate.instanceId) return { kind: 'here', text: '已装 · 再点卸下' }
+  const owner = candidate.occupiedBy
+  if (owner && owner.operatorId === props.targetOperator?.id) return { kind: 'mine', text: '装在' + slotLabel(owner.slot) }
+  if (owner) return { kind: 'other', text: ownerLabel(candidate) }
+  const [dup] = sameNameSlots(candidate)
+  if (dup) return { kind: 'dup', text: slotLabel(dup).replace('星', '') + '有同名' }
+  return { kind: 'free', text: '未佩戴' }
+}
+
+function pickCandidate(candidate, trigger) {
+  const slot = targetSlot.value
+  if (!props.targetOperator?.id || !slot || manualAddSaving.value || pickerConfirm.value) return
+  const here = slotLabel(slot)
+  const { kind } = candidate.state
+  notice.value = ''
+  if (kind === 'here') {
+    clear(slot)
+    flashPicker(`已卸下${here}`)
+    nextTick(() => { if (!trigger.isConnected) pickerDone.value?.focus({ preventScroll: true }) })
+    return
+  }
+  if (kind === 'free') {
+    equipCandidate(candidate, [], null)
+    return
+  }
+
+  const from = kind === 'mine' ? candidate.occupiedBy.slot : null
+  const duplicates = sameNameSlots(candidate)
+  const prev = slotEntry(slot)
+  const moving = `${candidate.name} Lv${candidate.level}`
+  const duplicateNames = duplicates.map(item => {
+    const old = slotEntry(item)
+    return `${slotLabel(item)}的${old.name} Lv${old.level}`
+  }).join('、')
+  let copy
+  if (from) {
+    const source = slotLabel(from)
+    copy = prev
+      ? { title: `${source}和${here}互换？`, desc: `${moving} 换到${here}，${prev.name} Lv${prev.level} 换到${source}。`, ok: '互换' }
+      : { title: `把${candidate.name}从${source}换到${here}？`, desc: `${source}会空出来。`, ok: '换过来' }
+    if (duplicateNames) copy.desc += `${duplicateNames}也会卸下。`
+  } else if (kind === 'other') {
+    const owner = candidate.occupiedBy.operatorName || '其他密探'
+    const operator = props.targetOperator.name || '当前密探'
+    const extra = (duplicateNames ? `${duplicateNames}会卸下。` : '') + (prev ? `${here}原来的${prev.name}会卸下。` : '')
+    copy = { title: `${moving} 正被${owner}佩戴`, desc: `换到${operator}的${here}后，${owner}那边会空出来。${extra}`, ok: '拿过来' }
+  } else {
+    const also = prev ? `，${here}原来的${prev.name}也会卸下` : ''
+    copy = { title: '同名星石只能装一颗', desc: `${moving} 装到${here}，${duplicateNames} 会卸下${also}。`, ok: '换上这颗' }
+  }
+  trigger.focus({ preventScroll: true })
+  pickerConfirm.value = { ...copy, candidate, duplicates, from, slot, loadouts: props.draftLoadouts }
+}
+
+function dismissPickerConfirm() { pickerConfirm.value = null }
+
+function confirmCandidate() {
+  const { candidate, duplicates, from, slot, loadouts } = pickerConfirm.value
+  dismissPickerConfirm()
+  if (loadouts !== props.draftLoadouts || slot !== targetSlot.value) {
+    notice.value = '星石装配已变化，请重新选择。'
+    return
+  }
+  equipCandidate(candidate, duplicates, from)
+}
+
+function equipCandidate(candidate, duplicates, from) {
+  const assignment = assignmentFor(candidate)
+  const previousId = loadout.value[assignment.targetSlot]
+  for (const slot of duplicates) {
+    assignment.loadouts = clearDraftSlot({ ...assignment, targetSlot: slot })
+  }
+  const result = canAssignStarInstance(assignment)
+  if (!result.allowed) { notice.value = result.reason; return }
+  let next = assignInstanceToDraft(assignment)
+  if (from && previousId) {
+    const swap = { ...assignment, loadouts: next, targetSlot: from, instanceId: previousId }
+    const allowed = canAssignStarInstance(swap)
+    if (!allowed.allowed) { notice.value = allowed.reason; return }
+    next = assignInstanceToDraft(swap)
+  }
+  publish(next)
+  selectedPreset.value[activeKind.value] = ''
+  flashPicker(`已装到${slotLabel(assignment.targetSlot)}`)
+}
+
+function flashPicker(message) {
+  pickerToast.value = message
+  clearTimeout(pickerToastTimer)
+  pickerToastTimer = setTimeout(() => { pickerToast.value = '' }, 1800)
 }
 function isBrokenAtCurrentLevel(candidate) {
   const options = starBreakthroughOptions(candidate)
