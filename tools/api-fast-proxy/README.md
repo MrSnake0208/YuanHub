@@ -99,6 +99,12 @@ docker run --rm -v "$PWD:/src" -w /src \
    ```
 3. **验证恢复**：确认普通与带凭据 API 请求均直接命中原回源 upstream，核对恢复后的 Nginx 配置哈希、symlink、属主及权限。
 
+## 站内服务慢提示
+
+独立的 `yuanhub-fast-proxy-status.service` 每 10 秒读取一次本机 `/health`。仅当连续观测到 `503` 且 `ready: 0` 满 30 秒时发布 `degraded`；恢复有可用连接满 60 秒才转回 `normal`。健康接口不可达、响应不匹配或读取失败时发布 `unknown`，不把采样故障当成空池。
+
+发布器原子写入 `/run/yuanhub-fast-proxy-status/status.json`，只包含 `status` 和 Unix 毫秒时间戳 `checkedAt`。它不触发新连接探测、不向东京请求，也不公开 `/health`。发布器与快池独立启停，不必重启快池或重跑代理的灰度部署。Nginx 与前端上线顺序见[站内服务慢提示部署](../../frontend/docs/deployment.md#站内服务慢提示)。
+
 ## 主要命令行参数
 
 | 参数 | 默认值 | 说明 |

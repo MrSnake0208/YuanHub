@@ -19,6 +19,7 @@
   </RouterView>
   <BackToTop />
   <AccountEventToasts />
+  <ServiceSlowNotice v-if="isWebBuild" />
   <MobileInstallPrompt
     v-if="TUTORIALS_ENABLED && isWebBuild"
     :route-loading="routeLoadingState.active"
@@ -34,6 +35,7 @@ import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppDialog from '@/components/AppDialog.vue'
 import BackToTop from '@/components/BackToTop.vue'
+import ServiceSlowNotice from '@/components/ServiceSlowNotice.vue'
 import VersionUpdateBanner from '@/components/VersionUpdateBanner.vue'
 import CalendarReminderDialog from '@/components/calendar/CalendarReminderDialog.vue'
 import AccountEventToasts from '@/components/AccountEventToasts.vue'
