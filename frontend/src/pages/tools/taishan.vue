@@ -199,7 +199,6 @@
               'is-locked': st.locked,
             }"
             :aria-current="!st.locked && activeStageIdx === st.idx ? 'step' : undefined"
-            :aria-haspopup="st.locked ? 'dialog' : undefined"
             :aria-label="st.locked ? `${st.name}，解锁` : `${st.name}，${stageTopStatus(st)}`"
             @click="onClickStageTab(st)"
           >
@@ -1086,22 +1085,15 @@ function setProgress(count) {
   savePreferences()
 }
 
-async function onClickStageTab(stage) {
+function onClickStageTab(stage) {
   if (!stage.locked) {
     activeStageIdx.value = stage.idx
     return
   }
-  const scope = storageKey.value
-  const rule = currentRule.value
   const count = stage.idx + 1
-  const ok = await dialog.confirm({
-    title: `${stage.name}打过了吗？`,
-    message: count > clearedStages.value + 1 ? `会一起解锁到第 ${count} 关。` : `解锁后就能排${stage.name}的镇守名单。`,
-    confirmText: `打过了，解锁${stage.name}`, cancelText: '还没打',
-  })
-  if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
+  const skippedStages = count > clearedStages.value + 1
   setProgress(count)
-  showNotice(`已解锁${stage.name}`)
+  showNotice(skippedStages ? `已解锁到${stage.name}` : `已解锁${stage.name}`)
 }
 
 function switchRule(rule) {
@@ -1162,8 +1154,15 @@ async function confirmStageDone(idx) {
   if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
   recordStages([stage])
   setCompleted({ ...completed.value, [idx]: stage.canPass ? 'auto' : 'player' })
-  savePreferences()
-  showNotice(`${stage.name}已完成`)
+  const nextIdx = idx + 1
+  const nextStage = rule.stages[nextIdx]
+  if (nextStage && nextIdx >= clearedStages.value) {
+    setProgress(nextIdx + 1)
+  } else {
+    if (nextStage) activeStageIdx.value = nextIdx
+    savePreferences()
+  }
+  showNotice(nextStage ? `${stage.name}已完成，已切到${nextStage.name}` : `${stage.name}已完成`)
 }
 
 async function revokeStageDone(idx) {
