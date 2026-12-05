@@ -49,6 +49,7 @@ jobs:
                   args = ['git', 'diff', '--name-only', '--no-renames', '-z', revision, '--']
               for path in subprocess.check_output(args).split(b'\0'):
                   frontend |= path.startswith(b'frontend/') or path == b'.github/workflows/ci.yml'
+                  frontend |= path == b'backend/src/main/resources/star/wear-restrictions.json'
                   backend |= path.startswith(b'backend/') or path == b'.github/workflows/ci.yml'
                   backend |= path.startswith(b'frontend/scripts/portraits/references/') or path in {
                       b'frontend/scripts/portraits/normalize.py', b'frontend/scripts/portraits/config.json',

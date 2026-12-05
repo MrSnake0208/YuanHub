@@ -72,7 +72,7 @@ class StarStateMongoTransactionTest {
     private val operators = mockk<OperatorCurrentRepository>()
     private val accounts = mockk<SubAccountService>()
     private val tx = TransactionTemplate(MongoTransactionManager(template.mongoDatabaseFactory))
-    private val stateService = StarStateService(states, points, pending, loadouts, operators, accounts, tx)
+    private val stateService = StarStateService(states, points, pending, loadouts, operators, accounts, tx, mockk())
     private val loadoutService = StarLoadoutService(loadouts, states, accounts, stateService, tx)
     private val now = Instant.parse("2026-09-19T00:00:00Z")
     private val account = SubAccount(userId = "owner", accountId = "a", name = "test", game = "如鸢")
@@ -370,7 +370,7 @@ class StarStateMongoTransactionTest {
                     if (it != null) stateWritten = true
                 }
         }
-        val service = StarStateService(observedStates, points, pending, loadouts, operators, accounts, tx)
+        val service = StarStateService(observedStates, points, pending, loadouts, operators, accounts, tx, mockk())
         val error = assertThrows(DataAccessException::class.java) {
             service.rebuild("owner", "a", rebuild(1, 1, "pre_ocr_rebuild", matchingOcrInventory()))
         }
@@ -675,7 +675,7 @@ class StarStateMongoTransactionTest {
             )
         }
         val racingLoadout = StarLoadoutService(loadouts, loadoutStates, accounts, stateService, tx)
-        val racingState = StarStateService(mutationStates, points, pending, loadouts, operators, accounts, tx)
+        val racingState = StarStateService(mutationStates, points, pending, loadouts, operators, accounts, tx, mockk())
         val executor = Executors.newFixedThreadPool(2)
         try {
             val loadoutResult = executor.submit(

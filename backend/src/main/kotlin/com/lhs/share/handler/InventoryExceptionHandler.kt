@@ -68,6 +68,7 @@ class InventoryExceptionHandler {
         e.message,
         e.recordId,
         e.entryId,
+        e.details,
     )
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
@@ -120,8 +121,9 @@ class InventoryExceptionHandler {
         message: String,
         recordId: String? = null,
         entryId: String? = null,
+        details: Map<String, String>? = null,
     ): ResponseEntity<InventoryErrorResponse> = ResponseEntity.status(status).body(
-        InventoryErrorResponse(InventoryError(code, message, recordId, entryId)),
+        InventoryErrorResponse(InventoryError(code, message, recordId, entryId, details)),
     )
 
     private fun HttpServletRequest.snapshotValidationCode(): String {

@@ -1,5 +1,6 @@
 import { agentMatchesGame } from '../data/inventory/agentManifest.js'
 import { STAR_QUALITY_LABELS } from '../data/starDiscs.js'
+import { starWearRestrictionReason } from '../data/starStones.js'
 import { STAR_LOADOUT_SLOTS, normalizeStarInventoryEntry } from '../domain/starLoadout.js'
 import { createDiscLoadoutState } from './operatorDiscLoadouts.js'
 import { operatorLevelBreakthroughStage } from './operatorGrowthRules.js'
@@ -7,6 +8,10 @@ import { operatorHuaji } from './operatorHuaji.js'
 
 const number = value => value === '' || value == null || !Number.isFinite(Number(value)) ? null : Number(value)
 const term = value => String(value || '').normalize('NFKC').replace(/\s+/g, '')
+
+export function battlePanelStarWearReason(name, operator) {
+  return starWearRestrictionReason(name, { subProf: operator?.profession_label, prof: operator?.stone_elements })
+}
 
 export function battlePanelAccountEntries({ catalog, current, state, loadout, account }, rules) {
   if (!rules || account.game !== '代号鸢') return []

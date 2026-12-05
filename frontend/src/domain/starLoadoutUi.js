@@ -1,4 +1,5 @@
 import { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS } from '../data/starCatalog.js'
+import { starWearRestrictionReason } from '../data/starStones.js'
 import { starUsageTags } from '../data/starUsageTags.js'
 import { assignInstanceToDraft, chooseBestMatchingInstance, slotKind } from './starLoadout.js'
 
@@ -43,10 +44,15 @@ export function applySessionPreset({ names, kind, draftLoadouts, targetOperator,
     const name = selected[replaceAll ? index : nameIndex]
     if (!name) return
     nameIndex += 1
+    const restriction = starWearRestrictionReason(name, targetOperator)
+    if (restriction) {
+      messages.push(name + '：' + restriction)
+      return
+    }
     const found = chooseBestMatchingInstance({ inventoryEntries, loadouts, targetOperator, targetOperatorId: targetOperator.id, requiredKind: kind, requiredName: name, hideEquipped })
-    if (!found) messages.push(name + '：没有可用星石，或不适合当前密探')
+    if (!found) messages.push(name + '：没有可用星石')
     else {
-      loadouts = assignInstanceToDraft({ loadouts, targetOperatorId: targetOperator.id, targetSlot: slot, instanceId: found.instanceId, inventoryEntries })
+      loadouts = assignInstanceToDraft({ loadouts, targetOperator, targetOperatorId: targetOperator.id, targetSlot: slot, instanceId: found.instanceId, inventoryEntries })
     }
   })
   return { loadouts, message: messages.length ? messages.join('；') : '' }

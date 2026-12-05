@@ -17,3 +17,24 @@
 旧 `/open-api/star/captures*`、`/open-api/star/scans*`、`/v1/star/captures*`、`/v1/star/scans*` 接口与 `/star/scans` 页面已退役，权限 30001/30002 不复用。应用不再读写旧临时截图或扫描报告；本次不删除历史集合和文件。
 
 网页手动上传截图、分类、重叠标记、本机 OCR 模型/Worker、人工核对、快照、分享及原有 JSON 备份导入导出继续保留。正式嵌入资源未改写；当前实际备份解析器仍使用 schemaVersion 1，不能把本地 OCR schemaVersion 2 当作备份格式。
+
+## 密探佩戴
+
+图鉴「星石」里的背包选择、手动添加并装上、套用预设均按这位密探自己的从属和属性判断。本体与 SP 分开判断；多属性命中其一即可，混沌是已知属性。[佩戴规则 JSON](../../../backend/src/main/resources/star/wear-restrictions.json)随前后端一起构建，目录变化会在 CI 和默认发布准备时选中两端。
+
+`PUT /v1/star-loadout/current?account_id=...` 整体替换账号佩戴，要求当前 `expected_generation`、`expected_revision` 和六槽 `loadouts`。新增、替换或移动受限星石时必须匹配，缺少所需图鉴资料也不允许。当前同一密探、同一槽位、同一实例可原样保存；图鉴会提示旧佩戴待修正，可以卸下或换成合法星石。不符合当前密探佩戴条件的星石仍可留在背包。
+
+保存佩戴或修改已戴星石的名称违反规则时，返回 HTTP 422：
+
+```json
+{
+  "error": {
+    "code": "star_loadout_operator_restriction",
+    "message": "杨修的辅星1「阴煞」：仅限地/水属性密探",
+    "entry_id": "char_001_yangxiu",
+    "details": { "slot": "support1", "star_name": "阴煞", "reason": "仅限地/水属性密探" }
+  }
+}
+```
+
+OCR 匹配、历史恢复及撤销最近一次删除可保留原有佩戴；撤销不允许借 `restore_slots` 新增不合规的配装。配队会提示导入或套用的星石冲突，图鉴外密探标为「无法核验」，原稿仍可保存。入战面板草稿也可照常保存，页面会请玩家先修正不合规装备再试算。

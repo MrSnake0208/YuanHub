@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath, URL } from 'node:url'
@@ -67,6 +67,12 @@ export function buildDevServerConfig(mode, env = {}) {
     port: Number(env.YUANHUB_FRONTEND_PORT || 5173),
     host: isTunnel || isAgentTest ? '127.0.0.1' : env.YUANHUB_FRONTEND_PORT ? '0.0.0.0' : true,
     allowedHosts: isAgentTest ? ['127.0.0.1'] : Array.from(new Set([DEFAULT_TUNNEL_HOST, tunnelHost].filter(Boolean))),
+    fs: {
+      allow: [
+        searchForWorkspaceRoot(process.cwd()),
+        fileURLToPath(new URL('../backend/src/main/resources/star/wear-restrictions.json', import.meta.url))
+      ]
+    },
     ...(isAgentTest || env.YUANHUB_FRONTEND_PORT ? { strictPort: true } : {})
   }
 

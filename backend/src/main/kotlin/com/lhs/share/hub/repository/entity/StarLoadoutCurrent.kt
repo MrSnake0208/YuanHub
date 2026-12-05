@@ -28,7 +28,10 @@ data class StarLoadoutCurrent(
     val revision: Long = 1,
     val updatedAt: Instant = Instant.now(),
     val generation: Long = 0,
+    val removedForUndo: List<StarWearAssignment> = emptyList(),
 )
+
+data class StarWearAssignment(val operatorId: String, val slot: String, val instanceId: String, val starName: String)
 
 data class StarOperatorLoadout(val operatorId: String, val slots: StarLoadoutSlots)
 

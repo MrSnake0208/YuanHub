@@ -63,7 +63,7 @@ class StarOcrRebuildTest {
             rollbacks++
         }
     })
-    private val service = StarStateService(states, points, pending, loadouts, operators, accounts, tx)
+    private val service = StarStateService(states, points, pending, loadouts, operators, accounts, tx, mockk())
     private val old = StarStateCurrent(
         userId = "owner", accountId = "a", generation = 4, revision = 9,
         inventory = listOf(StarStateEntry("old1", "main", "天府", "orange", 40), StarStateEntry("old2", "main", "天府", "orange", 40)),
@@ -111,7 +111,7 @@ class StarOcrRebuildTest {
             val snapshot = arg<StarStateSnapshot>(5)
             old.copy(generation = 5, revision = 10, inventory = snapshot.inventory, planTargets = snapshot.planTargets)
         }
-        every { loadouts.replaceForGeneration("owner", "a", 3, 5, any(), any()) } answers {
+        every { loadouts.replaceForGeneration("owner", "a", 3, 5, any(), any(), emptyList()) } answers {
             oldWear.copy(generation = 5, revision = 4, loadouts = arg(4))
         }
     }
@@ -133,7 +133,7 @@ class StarOcrRebuildTest {
         assertEquals(4, rollbacks)
         verify(exactly = 0) { states.replace(any(), any(), any(), any(), any(), any(), any()) }
         verify(exactly = 0) { points.insert(any<StarRecoveryPoint>()) }
-        verify(exactly = 0) { loadouts.replaceForGeneration(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { loadouts.replaceForGeneration(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun `resolved pending does not block the next generation`() {
@@ -159,7 +159,7 @@ class StarOcrRebuildTest {
         assertEquals("a-second", result.loadout.loadouts["op"]?.get("main2"))
         assertEquals(5, result.loadout.generation)
         verify(exactly = 1) { states.replace("owner", "a", 4, 9, 5, any(), any()) }
-        verify(exactly = 1) { loadouts.replaceForGeneration("owner", "a", 3, 5, any(), any()) }
+        verify(exactly = 1) { loadouts.replaceForGeneration("owner", "a", 3, 5, any(), any(), emptyList()) }
         verify {
             points.insert(
                 match<StarRecoveryPoint> {
@@ -284,7 +284,7 @@ class StarOcrRebuildTest {
     }
 
     @Test fun `loadout CAS failure signals rollback instead of returning a partial success`() {
-        every { loadouts.replaceForGeneration("owner", "a", 3, 5, any(), any()) } returns null
+        every { loadouts.replaceForGeneration("owner", "a", 3, 5, any(), any(), emptyList()) } returns null
         assertEquals(
             "star_loadout_revision_conflict",
             assertThrows(InventoryApiException::class.java) {
@@ -303,7 +303,7 @@ class StarOcrRebuildTest {
             }.code,
         )
         verify(exactly = 0) { points.insert(any<StarRecoveryPoint>()) }
-        verify(exactly = 0) { loadouts.replaceForGeneration(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { loadouts.replaceForGeneration(any(), any(), any(), any(), any(), any(), any()) }
         assertEquals(1, rollbacks)
     }
 
@@ -315,7 +315,7 @@ class StarOcrRebuildTest {
                 service.rebuild("owner", "a", request())
             }.code,
         )
-        verify(exactly = 0) { loadouts.replaceForGeneration(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { loadouts.replaceForGeneration(any(), any(), any(), any(), any(), any(), any()) }
         assertEquals(1, rollbacks)
         assertEquals(0, commits)
     }

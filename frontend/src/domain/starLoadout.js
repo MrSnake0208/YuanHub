@@ -1,4 +1,4 @@
-import { isStarStoneAllowedForOperator } from '../data/starStones.js'
+import { isStarStoneAllowedForOperator, starWearRestrictionReason } from '../data/starStones.js'
 import { sortYuanStarInventoryEntries } from '../data/starInventoryOrder.js'
 
 export const STAR_LOADOUT_SLOTS = Object.freeze([
@@ -118,7 +118,7 @@ export function groupContainsStarName({ loadouts, targetOperatorId, targetSlot, 
   })
 }
 
-export function canAssignStarInstance({ loadouts, targetOperatorId, targetSlot, instanceId: nextInstanceId, inventoryEntries }) {
+export function canAssignStarInstance({ loadouts, targetOperator, targetOperatorId, targetSlot, instanceId: nextInstanceId, inventoryEntries }) {
   const id = instanceId(nextInstanceId)
   const kind = slotKind(targetSlot)
   if (!id || !kind) return { allowed: false, reason: '请选择有效星石槽位' }
@@ -126,6 +126,10 @@ export function canAssignStarInstance({ loadouts, targetOperatorId, targetSlot, 
   if (!entry?.name) return { allowed: false, reason: '星石已不在当前背包中，请刷新后重试。' }
   if (entry.kind !== kind) return { allowed: false, reason: '星石大类与目标槽位不匹配，请重新选择。' }
   const name = entry.name
+  if (loadouts?.[targetOperatorId]?.[targetSlot] !== id) {
+    const reason = starWearRestrictionReason(name, targetOperator)
+    if (reason) return { allowed: false, reason: `「${name}」：${reason}` }
+  }
   if (groupContainsStarName({ loadouts, targetOperatorId, targetSlot, name, instanceId: id, inventoryEntries })) {
     return { allowed: false, reason: '当前' + (kind === 'main' ? '主星' : '辅星') + '已选择「' + name + '」' }
   }
@@ -176,14 +180,14 @@ function dedupeLoadouts(loadouts, preferred) {
   return loadouts
 }
 
-export function assignInstanceToDraft({ loadouts, targetOperatorId, targetSlot, instanceId: nextInstanceId, inventoryEntries }) {
+export function assignInstanceToDraft({ loadouts, targetOperator, targetOperatorId, targetSlot, instanceId: nextInstanceId, inventoryEntries }) {
   const targetId = String(targetOperatorId || '').trim()
   const id = instanceId(nextInstanceId)
   if (!targetId) throw new TypeError('targetOperatorId is required')
   if (!slotKind(targetSlot)) throw new TypeError('targetSlot must be one of the six star loadout slots')
   const draft = normalizeLoadouts(loadouts)
   if (!draft[targetId]) draft[targetId] = emptyLoadout()
-  const allowed = canAssignStarInstance({ loadouts: draft, targetOperatorId: targetId, targetSlot, instanceId: id, inventoryEntries })
+  const allowed = canAssignStarInstance({ loadouts: draft, targetOperator, targetOperatorId: targetId, targetSlot, instanceId: id, inventoryEntries })
   if (id && !allowed.allowed) return dedupeLoadouts(draft)
   if (id) {
     Object.keys(draft).forEach(function (operatorId) {

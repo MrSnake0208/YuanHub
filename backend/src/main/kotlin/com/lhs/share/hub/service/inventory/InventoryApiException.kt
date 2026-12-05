@@ -8,4 +8,5 @@ class InventoryApiException(
     override val message: String,
     val recordId: String? = null,
     val entryId: String? = null,
+    val details: Map<String, String>? = null,
 ) : RuntimeException(message)

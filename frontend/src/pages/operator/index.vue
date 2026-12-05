@@ -1650,6 +1650,7 @@ import {
 import { getCurrentStarState, patchCurrentStarState } from "../../api/starState.js";
 import { getCurrentStarLoadout, putCurrentStarLoadout } from "../../api/starLoadout.js";
 import { assignInstanceToDraft, emptyLoadout, normalizeLoadout } from "../../domain/starLoadout.js";
+import { starWearRestrictionReason } from "../../data/starStones.js";
 import { starBreakthroughPatch } from "../../domain/starBreakthrough.js";
 import { createUuid } from "../../utils/createUuid.js";
 import { starLoadoutPresetStore } from "../../domain/starLoadoutPresets.js";
@@ -5964,6 +5965,11 @@ async function addManualStar({ slot, kind, name, quality, level }, complete) {
     complete({ error: "添加失败，请重试" });
     return;
   }
+  const restriction = starWearRestrictionReason(name, editingOp.value);
+  if (restriction) {
+    complete({ error: `「${name}」：${restriction}` });
+    return;
+  }
   try {
     const instanceId = createUuid();
     const patch = starBreakthroughPatch(state, {});
@@ -5981,7 +5987,7 @@ async function addManualStar({ slot, kind, name, quality, level }, complete) {
       return;
     }
     const next = assignInstanceToDraft({
-      loadouts: starLoadoutDrafts.value, targetOperatorId, targetSlot: slot, instanceId,
+      loadouts: starLoadoutDrafts.value, targetOperator: editingOp.value, targetOperatorId, targetSlot: slot, instanceId,
       inventoryEntries: starInventoryEntries.value,
     });
     const equipped = next[targetOperatorId][slot] === instanceId;

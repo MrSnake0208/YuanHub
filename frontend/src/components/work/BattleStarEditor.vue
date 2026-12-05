@@ -1,7 +1,7 @@
 <template>
   <div class="battle-star-editor">
     <p class="battle-hint">等级未知可留空；同一密探的星石不能重复，部分星石仅限指定从属或属性。仅修改本攻略，不会自动重算生命与攻击。</p>
-    <p v-if="conflicts.length" role="alert" class="battle-error">当前配置不符合佩戴规则：{{ conflicts.join('；') }}。请更换或清空对应槽位。</p>
+    <p v-if="conflicts.length" role="status" class="battle-error">星石佩戴核对：{{ conflicts.join('；') }}。</p>
     <!-- 主星、辅星各一组，列标题只出现一次；每个输入仍有独立的可访问名称。 -->
     <div class="battle-star-slots">
       <fieldset v-for="group in groups" :key="group.kind">
