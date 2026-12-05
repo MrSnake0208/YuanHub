@@ -74,7 +74,6 @@
         </template>
         <template #summary>
           <p v-if="panelPreferenceNotice" class="action-feedback panel-preference-notice" :role="panelPreferenceError ? 'alert' : 'status'">{{ panelPreferenceNotice }}</p>
-          <p v-if="editorOpeningId || editorOpenError" class="action-feedback panel-preference-notice operator-editor-open-status" :role="editorOpenError ? 'alert' : 'status'">{{ editorOpenError || '正在读取密探编辑资料…' }}</p>
         </template>
       </CompactToolHeader>
 
@@ -657,7 +656,7 @@
                       :aria-busy="editorOpeningId === e.id"
                       @click.stop="openEdit(e.id)"
                     >
-                      <Pencil :size="15" aria-hidden="true" />
+                      <component :is="editorOpeningId === e.id ? Hourglass : Pencil" :size="15" aria-hidden="true" />
                     </button>
                   </div>
                   <span class="slot-name">{{ e.name || e.id }}</span>
@@ -1015,12 +1014,12 @@
                 </button></template
               >
             </div>
-            <div v-else class="current-ledger" v-reveal>
+            <div v-else class="current-ledger is-editable-ledger" :class="{ 'has-v2-cards': ledgerCardIsV2 && filteredCurrent.length > 0 }" v-reveal>
               <div v-if="filteredCurrent.length === 0" class="state slim">
                 没有匹配{{ currentFilterSuffix }}的已招募密探
                 <button type="button" class="link" @click="resetCurrentFilters">清除筛选</button>
               </div>
-              <div v-else class="agent-ledger-grid" role="list">
+              <div v-else ref="currentLedgerGrid" class="agent-ledger-grid is-editable-ledger" :class="{ 'has-v2-cards': ledgerCardIsV2, 'has-v3-cards': ledgerCardIsV3 }" role="list">
                 <OperatorLedgerCard v-for="entry in filteredCurrent" :key="entry.id"
                   :entry="entry" :card-context="cardContext"
                   @register-element="setCurrentLedgerCardElement" @select="toggleBatchSelected"
@@ -1666,6 +1665,11 @@
       </div>
 
       <Teleport to="body">
+        <p role="status" :class="editorOpeningId && showFloatingEditorLoading ? 'action-feedback editor-open-toast' : 'sr-only'">{{ editorOpeningId ? '正在读取密探编辑资料…' : '' }}</p>
+        <p v-if="editorOpenError" class="action-feedback editor-open-toast" role="alert">
+          {{ editorOpenError }}
+          <button type="button" @click="editorOpenError = ''">关闭提示</button>
+        </p>
         <div
           v-if="discTooltip.visible"
           id="disc-floating-tooltip"
@@ -1770,6 +1774,7 @@ import {
   Circle,
   CircleAlert,
   CircleCheck,
+  Hourglass,
   Layers,
   ListChecks,
   Image as ImageIcon,
@@ -2120,6 +2125,7 @@ let scanFocusSeq = 0;
 let finishPendingScanScroll = null;
 const scanEffectTimers = new Map();
 const operatorSlotElements = new Map();
+const currentLedgerGrid = ref(null);
 const currentLedgerCardElements = new Map();
 
 // 当前养成台账卡的交互状态。状态与备忘以云端 annotation 为真相源；
@@ -2153,7 +2159,7 @@ let annotationLoadSeq = 0;
 let annotationScopeSeq = 0;
 const cardCombatDrafts = ref({});
 const cardCombatModes = ref({});
-const cardCombatEditedKeys = ref(new Set());
+const cardCombatEditedFields = ref(Object.create(null));
 const cardCombatPanels = new WeakMap();
 const cardCombatSavingIds = ref(new Set());
 const cardGrowthDrafts = ref({});
@@ -2207,6 +2213,7 @@ watch(editingId, () => {
 });
 const editingOp = ref(null);
 const editorOpeningId = ref("");
+const showFloatingEditorLoading = ref(false);
 const editorOpenError = ref("");
 let editorOpenSeq = 0;
 const editorSections = {
@@ -2457,7 +2464,7 @@ watch(
     annotationRevisions.value = {};
     annotationError.value = "";
     cardCombatModes.value = readWorkbenchMap("combat-modes");
-    cardCombatEditedKeys.value = new Set();
+    cardCombatEditedFields.value = Object.create(null);
     favoriteFirst.value = readFavoriteFirstPreference();
     currentSort.value = readCurrentSortPreference();
     cardLevelBreakthroughs.value = {};
@@ -3086,7 +3093,7 @@ async function editDiscTarget(index) {
   const id = discTargetEntryId.value;
   discTargetEntryId.value = "";
   await nextTick();
-  await openEdit(id);
+  await openEdit(id, { floatingLoading: true });
   if (editing.value && editingId.value === id) {
     selectedDiscLoadoutIndex.value = index;
     editingDiscTarget.value = true;
@@ -3348,11 +3355,27 @@ watch(editorLandscape, (landscape) => {
   if (landscape) resetEditorScroll();
 }, { flush: 'post' });
 
-watch(editing, async function (isOpen) {
+watch(editing, async function (isOpen, _, onCleanup) {
   if (isOpen) {
     bodyOverflowBeforeEditor = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     bodyLockedByEditor = true;
+    const grid = currentLedgerGrid.value;
+    if (grid?.clientWidth && CSS.supports("content-visibility", "auto")) {
+      // Keep the real row heights under the dialog, even on the first visit to the bottom.
+      grid.style.gridTemplateRows = getComputedStyle(grid).gridTemplateRows;
+      grid.setAttribute("data-editor-backdrop", "");
+      const width = window.innerWidth;
+      const resume = () => resumeLedgerLayout(grid);
+      const onResize = () => { if (window.innerWidth !== width) resume(); };
+      const stop = watch(filteredCurrent, resume, { once: true });
+      window.addEventListener("resize", onResize);
+      onCleanup(() => {
+        stop();
+        window.removeEventListener("resize", onResize);
+        resume();
+      });
+    }
     await nextTick();
     editorPanelEl.value?.focus({ preventScroll: editorLandscape.value });
     return;
@@ -3492,6 +3515,13 @@ const combatStatsInput = computed(function () {
   };
 });
 
+const editorCombatSignature = computed(() => combatInputSignature(combatStatsInput.value));
+const manualObservation = computed(() => ({
+  level: editForm.value.level,
+  levelBreakthroughStage: editorBreakthroughStage(),
+  signature: editorCombatSignature.value,
+}));
+
 const panelPreviewState = ref({ key: "", status: "idle", result: null });
 const panelBatchState = ref({ key: "", status: "idle", result: null });
 const panelPreviewRequest = createOperatorPanelRequest({
@@ -3566,11 +3596,12 @@ function setManualCombatStat(key, event) {
 }
 
 function markCombatCorrectionCurrent() {
-  const signature = combatInputSignature(combatStatsInput.value);
-  editForm.value.combatStats.observedInputs = { level: editForm.value.level, levelBreakthroughStage: editorBreakthroughStage(), signature: signature };
-  editForm.value.combatStats.combatInputSignature = signature;
-  editForm.value.combatStats.frontendObservedSignature = signature;
-  editForm.value.combatStats.observedStatus = editorBreakthroughStage() == null ? "unverified" : "valid";
+  const stats = editForm.value.combatStats;
+  const observation = manualObservation.value;
+  if (toRaw(stats.observedInputs) !== observation) stats.observedInputs = observation;
+  stats.combatInputSignature = observation.signature;
+  stats.frontendObservedSignature = observation.signature;
+  stats.observedStatus = observation.levelBreakthroughStage == null ? "unverified" : "valid";
 }
 
 function toggleAutomaticCombatStat(key) {
@@ -5336,8 +5367,7 @@ function resetCardDraftState(id) {
       delete state.value[id];
     },
   );
-  cardCombatEditedKeys.value.delete(id + ":attack");
-  cardCombatEditedKeys.value.delete(id + ":hp");
+  delete cardCombatEditedFields.value[id];
 }
 
 async function openGrowthAction(entry, field, target, { retriedAfterRefresh = false, nextElite, draftUpgradeId } = {}) {
@@ -5946,8 +5976,7 @@ function cancelCardDraft(entry) {
         ? stats.oddities.hp.current
         : baseline.oddityHp,
   };
-  cardCombatEditedKeys.value.delete(entry.id + ":attack");
-  cardCombatEditedKeys.value.delete(entry.id + ":hp");
+  delete cardCombatEditedFields.value[entry.id];
   cardPopoverKey.value = "";
   if (draft.revision !== (Number(entry.revision) || 0))
     mergePatchedCurrentEntry(entry, entry);
@@ -6624,7 +6653,9 @@ function setCardCombatValue(entry, kind, event) {
     input.setSelectionRange(caret, caret);
   }
   draft[kind] = raw === "" ? null : Number(raw);
-  cardCombatEditedKeys.value.add(entry.id + ":" + kind);
+  const edited = cardCombatEditedFields.value[entry.id];
+  if (edited) edited[kind] = true;
+  else cardCombatEditedFields.value[entry.id] = { [kind]: true };
   const next = Object.assign({}, card?.modes, cardCombatModes.value[entry.id], {
     [kind]: raw === "" ? null : "manual",
   });
@@ -6845,8 +6876,7 @@ function mergePatchedCurrentEntry(entry, payload) {
     oddityHp:
       stats.oddities && stats.oddities.hp ? stats.oddities.hp.current : 0,
   };
-  cardCombatEditedKeys.value.delete(entry.id + ":attack");
-  cardCombatEditedKeys.value.delete(entry.id + ":hp");
+  delete cardCombatEditedFields.value[entry.id];
   if (growth)
     cardDraftBaselines.value[entry.id] = cardDraftSnapshot(entry);
 }
@@ -6963,7 +6993,7 @@ async function refreshAfterReset() {
   editBaseline.value = JSON.stringify([editForm.value, combatDisplayMode.value]);
 }
 
-async function openEdit(id) {
+async function openEdit(id, { floatingLoading = false } = {}) {
   if (!auth.isLoggedIn || !accountId.value) {
     await dialog.alert({ message: "请先登录并选择子账号" });
     return;
@@ -6977,6 +7007,7 @@ async function openEdit(id) {
     document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
+  showFloatingEditorLoading.value = floatingLoading;
   editorOpeningId.value = id;
   editorOpenError.value = "";
   const ready = await prepareStarLoadout(op, "main1");
@@ -7037,7 +7068,7 @@ function applyEditorEntry(existing, op, id, allowCache) {
     stones: stones,
     combatStats: combatStats,
   };
-  const currentSignature = combatInputSignature(combatStatsInput.value);
+  const currentSignature = editorCombatSignature.value;
   const observedInputs = combatStats.observedInputs || {};
   if (
     (combatStats.observedStatus !== "stale" && combatStats.observedStatus !== "unverified" &&
@@ -7192,7 +7223,7 @@ async function saveEdit() {
     return value === "" || value == null ? null : Number(value);
   };
   const oddities = combatStats.oddities || {};
-  const currentCombatSignature = combatInputSignature(combatStatsInput.value);
+  const currentCombatSignature = editorCombatSignature.value;
   const manualCorrectionAtCurrentInput =
     (combatStats.manualAttack != null || combatStats.manualHp != null) &&
     (combatStats.combatInputSignature === currentCombatSignature ||
@@ -7662,11 +7693,18 @@ function setCurrentLedgerCardElement(operatorId, element) {
   else currentLedgerCardElements.delete(operatorId);
 }
 
+function resumeLedgerLayout(grid) {
+  if (!grid.hasAttribute("data-editor-backdrop")) return;
+  grid.removeAttribute("data-editor-backdrop");
+  grid.style.removeProperty("grid-template-rows");
+}
+
 function restoreCurrentLedgerCardPosition(operatorId) {
   if (!operatorId) return;
   nextTick(function () {
     const element = currentLedgerCardElements.get(operatorId);
     if (!element || !document.contains(element)) return;
+    resumeLedgerLayout(element.parentElement);
     const rect = element.getBoundingClientRect();
     const isVisible = rect.top >= 96 && rect.bottom <= window.innerHeight - 96;
     if (isVisible) return;
@@ -7759,6 +7797,7 @@ async function focusAndFlashScanOperator(operatorId, effect, targetTab = "catalo
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
+  if (nextTab === "current") resumeLedgerLayout(target.parentElement);
   if (!scanTargetIsVisible(target)) {
     target.scrollIntoView({
       behavior: reducedMotion ? "auto" : "smooth",
@@ -8626,7 +8665,7 @@ function readCardIdentity(entry) {
   };
 }
 const isCardSelected = id => batchSelectedIds.value.has(id);
-const isCombatFieldEdited = (id, kind) => cardCombatEditedKeys.value.has(id + ":" + kind);
+const isCombatFieldEdited = (id, kind) => cardCombatEditedFields.value[id]?.[kind] === true;
 const markPortraitFailed = id => failedPortraitIds.value.add(id);
 const closeCardPopover = () => { cardPopoverKey.value = ""; };
 const openMilestone = entry => { milestoneEntry.value = entry; };
@@ -8654,6 +8693,27 @@ const cardContext = {
 <style scoped>
 .panel-preference-notice {
   margin: 0.5rem 0 0;
+}
+p.editor-open-toast {
+  position: fixed;
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + 12px);
+  inset-inline: 12px;
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+}
+.editor-open-toast button {
+  flex: none;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* Page-owned workspaces only; other segmented controls keep their own hierarchy. */
@@ -10193,7 +10253,6 @@ const cardContext = {
 /* ---- 单个密探编辑弹窗 ---- */
 .editor-mask {
   background: var(--theme-overlay, rgba(73, 59, 44, 0.42));
-  backdrop-filter: blur(4px);
   pointer-events: auto;
 }
 .editor-panel {
@@ -10980,27 +11039,27 @@ const cardContext = {
 <style scoped src="../../components/operator/operatorEditorHeadMobileOverrides.css"></style>
 <style scoped>
 @media not all and (max-width: 640px) {
-  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v3) { row-gap: 8px; }
+  .agent-ledger-grid.is-editable-ledger.has-v3-cards { row-gap: 8px; }
 }
 @media (min-width: 641px) {
-  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v3) {
+  .agent-ledger-grid.is-editable-ledger.has-v3-cards {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
     gap: 10px;
     align-items: start;
   }
 }
 @media (max-width: 640px) {
-  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) {
+  .current-ledger.is-editable-ledger.has-v2-cards {
     border: 0;
     background: transparent;
     box-shadow: none;
     padding: 8px 0;
   }
-  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) .current-ledger-meta,
-  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) .current-ledger-meta span:last-child {
+  .current-ledger.is-editable-ledger.has-v2-cards .current-ledger-meta,
+  .current-ledger.is-editable-ledger.has-v2-cards .current-ledger-meta span:last-child {
     color: var(--ink-60);
   }
-  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v2) { gap: 38px; padding-top: 26px; }
-  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v3) { row-gap: 8px; column-gap: 14px; padding-top: 0; }
+  .agent-ledger-grid.is-editable-ledger.has-v2-cards { gap: 38px; padding-top: 26px; }
+  .agent-ledger-grid.is-editable-ledger.has-v3-cards { row-gap: 8px; column-gap: 14px; padding-top: 0; }
 }
 </style>

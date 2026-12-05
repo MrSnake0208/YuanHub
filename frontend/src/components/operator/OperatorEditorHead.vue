@@ -46,8 +46,7 @@
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          >当前面板：攻击力 {{ combatAttackDisplayLabel }}，生命力
-          {{ combatHpDisplayLabel }}</span
+          >{{ announcedPanel }}</span
         >
         <label
           class="editor-head-stat"
@@ -94,7 +93,8 @@
             type="number"
             inputmode="numeric"
             min="0"
-            :placeholder="editorCombatPlaceholder('attack', combatAttackDisplayLabel)"
+            :placeholder="inputFocus?.kind === 'attack' ? inputFocus.placeholder : editorCombatPlaceholder('attack', combatAttackDisplayLabel)"
+            @focus="startCombatInput('attack', $event)" @blur="inputFocus = null"
             aria-label="校正攻击力，清空后按面板来源显示"
             title="直接输入校正值；清空后按面板来源显示"
             @input="emit('set-manual', 'manualAttack', $event)"
@@ -145,7 +145,8 @@
             type="number"
             inputmode="numeric"
             min="0"
-            :placeholder="editorCombatPlaceholder('hp', combatHpDisplayLabel)"
+            :placeholder="inputFocus?.kind === 'hp' ? inputFocus.placeholder : editorCombatPlaceholder('hp', combatHpDisplayLabel)"
+            @focus="startCombatInput('hp', $event)" @blur="inputFocus = null"
             aria-label="校正生命力，清空后按面板来源显示"
             title="直接输入校正值；清空后按面板来源显示"
             @input="emit('set-manual', 'manualHp', $event)"
@@ -155,7 +156,7 @@
       <div v-if="canUseAutomaticPanel" class="editor-panel-controls">
         <div v-if="!editorPanelUnsupported" class="editor-source-field">
           <span id="editor-source-title" class="editor-source-title">面板来源</span>
-          <div class="editor-source-segments" role="radiogroup" aria-labelledby="editor-source-title">
+          <div v-memo="[editorPanelSource, autoOptionDisabled]" class="editor-source-segments" role="radiogroup" aria-labelledby="editor-source-title">
             <label v-for="option in editorPanelSourceOptions" :key="option.value" :class="{ on: editorPanelSource === option.value, disabled: option.disabled }">
               <input type="radio" name="editor-panel-source" :value="option.value" :checked="editorPanelSource === option.value" :disabled="option.disabled" @change="emit('set-source', option.value)" />
               <span>{{ option.label }}</span>
@@ -163,9 +164,9 @@
           </div>
           <p class="editor-source-desc" :class="{ 'is-active': combatAttackAutoVisible || combatHpAutoVisible }">{{ editorPanelSourceDescription }}</p>
         </div>
-        <details v-if="editorPanelDifference" class="editor-panel-comparison">
+        <details v-if="settledDifference" ref="comparison" class="editor-panel-comparison" @toggle="comparisonOpen = $event.currentTarget.open">
           <summary>录入值与自动结果有差异，查看对比</summary>
-          <p>{{ editorPanelDifference }}</p>
+          <p>{{ comparisonOpen ? editorPanelDifference : settledDifference }}</p>
           <p>切换来源不会删除原值；星石尚未录全时可继续使用录入值。</p>
         </details>
         <div v-if="editorPanelHint" class="editor-head-stats-toolbar" :class="{ 'is-unsupported': editorPanelUnsupported }">
@@ -194,7 +195,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { Calculator, CircleAlert, Info, RotateCcw, Star, X } from "@lucide/vue";
 import { operatorPanelHint } from "../../utils/operatorPanelRequest.js";
 import ContributionEntry from "./contribution/ContributionEntry.vue";
@@ -221,10 +222,11 @@ const editorPanelSource = computed(() => {
   return attack === hp ? attack || "follow" : "mixed";
 });
 
+const autoOptionDisabled = computed(() => !calculatedCombatStats.value.automaticResultAvailable && editorPanelSource.value !== "auto");
 const editorPanelSourceOptions = computed(() => [
   { value: "follow", label: "跟随账号" },
   { value: "manual", label: "手填·采集" },
-  { value: "auto", label: "自动计算", disabled: !calculatedCombatStats.value.automaticResultAvailable && editorPanelSource.value !== "auto" },
+  { value: "auto", label: "自动计算", disabled: autoOptionDisabled.value },
 ]);
 const editorPanelSourceDescription = computed(() => ({
   follow: `按账号的自动补全设置显示，当前已${panelAutoFillEnabled.value ? "开启" : "关闭"}`,
@@ -252,6 +254,21 @@ const combatHpDisplayLabel = computed(function () {
     ? calculatedCombatStats.value.automaticHpLabel
     : calculatedCombatStats.value.hpLabel;
 });
+
+const inputFocus = shallowRef(null);
+const comparison = ref(null);
+const comparisonOpen = ref(false);
+const panelAnnouncement = computed(() => `当前面板：攻击力 ${combatAttackDisplayLabel.value}，生命力 ${combatHpDisplayLabel.value}`);
+const announcedPanel = computed(() => inputFocus.value?.announcement ?? panelAnnouncement.value);
+const settledDifference = computed(() => inputFocus.value?.difference ?? editorPanelDifference.value);
+
+function startCombatInput(kind, event) {
+  comparisonOpen.value = Boolean(comparison.value?.open);
+  inputFocus.value = {
+    kind, placeholder: event.currentTarget.placeholder,
+    announcement: panelAnnouncement.value, difference: editorPanelDifference.value,
+  };
+}
 
 function editorCombatPlaceholder(kind, displayLabel) {
   const result = calculatedCombatStats.value;

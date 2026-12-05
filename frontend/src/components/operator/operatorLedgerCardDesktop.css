@@ -69,7 +69,7 @@
   align-items: center;
   min-width: 0;
 }
-.ledger-card-head:has(.ledger-status-menu[open]) {
+.agent-ledger-card.is-status-open > .ledger-card-head {
   z-index: var(--z-popover);
 }
 .ledger-batch-select {
@@ -425,14 +425,14 @@
 .ledger-popover input.ledger-upgrade-target { width: 4.5em; min-height: 30px; font-size: 16px; }
 .ledger-upgrade-heading .ledger-upgrade-cancel { min-height: 30px; }
 @media (min-width: 641px) {
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-growth > .ledger-growth-row:has(.ledger-sync-growth) {
+  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-growth > .ledger-growth-row.has-sync-growth {
     grid-template-columns: auto minmax(16px, 1fr) 42px;
   }
-  .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-growth > .ledger-growth-row:has(.ledger-sync-growth) {
+  .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-growth > .ledger-growth-row.has-sync-growth {
     grid-template-columns: 20px minmax(16px, 1fr) 42px;
     margin-inline: -5px;
   }
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-growth-row :is(.ledger-step-actions:has(.ledger-sync-growth), button.ledger-sync-growth) {
+  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-growth-row :is(.ledger-step-actions.has-sync-growth, button.ledger-sync-growth) {
     width: 42px;
     min-width: 42px;
     padding-inline: 0;

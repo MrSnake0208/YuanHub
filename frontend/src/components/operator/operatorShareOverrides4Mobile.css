@@ -53,7 +53,7 @@
     display: block;
   }
 
-  .share-ledger:has(.agent-ledger-card--v3) {
+  .share-ledger.has-v3-cards {
     margin-inline: 0;
     padding: 8px 0;
   }

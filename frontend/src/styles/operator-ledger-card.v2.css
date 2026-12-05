@@ -123,14 +123,14 @@
 
 /* Mobile nameplates: one growth row, fate loadouts beside six stone slots. */
 @media (max-width: 640px) {
-  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) {
+  .current-ledger.is-editable-ledger.has-v2-cards {
     border: 0;
     background: transparent;
     box-shadow: none;
   }
 
-  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) .current-ledger-meta,
-  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) .current-ledger-meta span:last-child {
+  .current-ledger.is-editable-ledger.has-v2-cards .current-ledger-meta,
+  .current-ledger.is-editable-ledger.has-v2-cards .current-ledger-meta span:last-child {
     color: var(--ink-60);
   }
 
@@ -405,7 +405,7 @@
     color: var(--ink);
   }
 
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-disc-option:has(input:checked) {
+  .agent-ledger-card--editable.agent-ledger-card--v2 label.ledger-disc-option.is-checked {
     border-color: var(--option-accent);
     background: var(--option-bg);
     color: var(--ink);

@@ -142,7 +142,7 @@ function toggle(event) {
   padding-right: 22px;
 }
 .is-enabled.is-editable::before { bottom: 0; }
-.is-enabled.is-editable:has(.ledger-popover) { z-index: 4; }
+.is-enabled.is-editable.has-growth-popover { z-index: 4; }
 .is-editable .share-stats-toggle {
   left: auto;
   right: -2px;

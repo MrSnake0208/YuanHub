@@ -516,11 +516,11 @@
 .agent-ledger-card--editable .ledger-stone-name-label,
 .agent-ledger-card--editable .ledger-stone-presets-label { display: none; }
 @media (max-width: 640px) {
-  .current-ledger:has(.agent-ledger-card--editable.agent-ledger-card--v2) {
+  .current-ledger.is-editable-ledger.has-v2-cards {
     padding: 8px 0;
   }
 
-  .agent-ledger-grid:has(.agent-ledger-card--editable.agent-ledger-card--v2) {
+  .agent-ledger-grid.is-editable-ledger.has-v2-cards {
     gap: 38px;
     padding-top: 26px;
   }
@@ -553,7 +553,7 @@
     padding-right: 34px;
   }
 
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-card-head:has(.ledger-notice) {
+  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-card-head.has-notice {
     flex-wrap: wrap;
   }
   .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-card-head::after {
@@ -765,7 +765,7 @@
     flex: none;
   }
 
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-prof:has(.ledger-notice) {
+  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-prof.has-notice {
     display: flex;
     order: 3;
     flex-basis: 100%;
@@ -1230,7 +1230,7 @@
     font-size: var(--fs-badge);
   }
 
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-destiny-values:has(> em:nth-child(3)) > em {
+  .agent-ledger-card--editable.agent-ledger-card--v2 div.ledger-destiny-values.has-third-term > em {
     white-space: nowrap;
   }
 }

@@ -355,7 +355,7 @@ button:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-ac
 :disabled { opacity: .55; cursor: not-allowed; }
 
 .plan-dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.28); }
-.plan-dialog::backdrop { background: var(--theme-wash-strong, rgba(73,59,44,.38)); backdrop-filter: blur(2px); }
+.plan-dialog::backdrop { background: var(--theme-wash-strong, rgba(73,59,44,.38)); }
 .plan-dialog.plan-discard-dialog { width: min(380px, calc(100vw - 32px)); padding: 16px; }
 .plan-discard-dialog h3 { margin: 0; font: 900 19px/1.25 var(--font-s); }
 .plan-discard-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
