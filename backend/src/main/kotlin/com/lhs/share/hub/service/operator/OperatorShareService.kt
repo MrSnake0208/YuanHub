@@ -14,6 +14,8 @@ import com.lhs.share.hub.controller.operator.response.OperatorShareStarStone
 import com.lhs.share.hub.controller.operator.response.OperatorShareTag
 import com.lhs.share.hub.controller.operator.response.OperatorShareViewResponse
 import com.lhs.share.hub.repository.OperatorAnnotationRepository
+import com.lhs.share.hub.repository.StarLoadoutCurrentRepository
+import com.lhs.share.hub.repository.StarStateCurrentRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.repository.entity.effectiveOperatorGrowthState
@@ -32,6 +34,8 @@ class OperatorShareService(
     private val annotationRepository: OperatorAnnotationRepository,
     private val organizationService: OperatorOrganizationService,
     private val panelService: OperatorPanelService,
+    private val starLoadouts: StarLoadoutCurrentRepository,
+    private val starStates: StarStateCurrentRepository,
 ) {
     fun get(userId: String, accountId: String): OperatorShareResponse = response(requireAccount(userId, accountId))
 
@@ -56,8 +60,9 @@ class OperatorShareService(
         } else {
             emptyMap()
         }
+        val equippedStones = sharedStarStones(account, owned.keys)
         val entries = owned.mapValues { (operatorId, entry) ->
-            entry.toShareEntry(effectiveOperatorGrowthState(growthStates[operatorId])).copy(
+            entry.toShareEntry(effectiveOperatorGrowthState(growthStates[operatorId]), equippedStones[operatorId]).copy(
                 panel = panels[operatorId],
                 displayPanel = entry.displayPanel(panels[operatorId], account.operatorPanelAutoFill),
             )
@@ -206,34 +211,54 @@ class OperatorShareService(
         return OperatorDisplayPanelResponse(attack.first, hp.first, attack.second, hp.second)
     }
 
-    private fun OperatorCurrentEntryDto.toShareEntry(growthState: String) = OperatorShareEntryDto(
-        level = level,
-        levelBreakthroughStage = OperatorLevelBreakthroughRules.read(level, levelBreakthroughStage),
-        elite = elite,
-        starLevel = starLevel,
-        huaji = huaji,
-        growthState = growthState,
-        discLoadouts = discLoadouts.map { loadout ->
-            OperatorShareDiscLoadout(
-                id = loadout.id,
-                name = loadout.name,
-                status = loadout.status,
-                discs = loadout.discs.map { disc ->
-                    OperatorShareDisc(disc.otName, disc.abbreviation, disc.color, disc.desp)
-                },
-            )
-        },
-        starStones = starStones.map { stone -> OperatorShareStarStone(stone.name, stone.type, stone.level) },
-        combatStats = combatStats?.let {
-            OperatorShareCombatStats(
-                observedAttack = it.observedAttack,
-                observedHp = it.observedHp,
-                manualAttack = it.manualAttack,
-                manualHp = it.manualHp,
-                oddities = it.oddities.mapValues { (_, oddity) -> OperatorShareOddityValue(oddity.current) },
-            )
-        },
-    )
+    private fun sharedStarStones(account: SubAccount, operatorIds: Set<String>): Map<String, List<OperatorShareStarStone>> {
+        if (operatorIds.isEmpty()) return emptyMap()
+        val current = starLoadouts.findByUserIdAndAccountId(account.userId, account.accountId) ?: return emptyMap()
+        val loadouts = current.loadouts.filter { it.operatorId in operatorIds }
+        if (loadouts.isEmpty()) return emptyMap()
+        val inventory = starStates.findByUserIdAndAccountId(account.userId, account.accountId)
+            ?.takeIf { it.generation == current.generation }
+            ?.inventory.orEmpty().associateBy { it.instanceId }
+        return loadouts.associate { loadout ->
+            loadout.operatorId to loadout.slots.values().mapNotNull { (slot, instanceId) ->
+                val star = instanceId?.let { inventory[it] } ?: return@mapNotNull null
+                val kind = if (slot.startsWith("main")) "main" else "support"
+                if (star.kind != kind) return@mapNotNull null
+                // The public card's existing slot names are main1..3 and assist1..3.
+                OperatorShareStarStone(star.name, slot.replace("support", "assist"), star.level)
+            }
+        }
+    }
+
+    private fun OperatorCurrentEntryDto.toShareEntry(growthState: String, equippedStones: List<OperatorShareStarStone>?) =
+        OperatorShareEntryDto(
+            level = level,
+            levelBreakthroughStage = OperatorLevelBreakthroughRules.read(level, levelBreakthroughStage),
+            elite = elite,
+            starLevel = starLevel,
+            huaji = huaji,
+            growthState = growthState,
+            discLoadouts = discLoadouts.map { loadout ->
+                OperatorShareDiscLoadout(
+                    id = loadout.id,
+                    name = loadout.name,
+                    status = loadout.status,
+                    discs = loadout.discs.map { disc ->
+                        OperatorShareDisc(disc.otName, disc.abbreviation, disc.color, disc.desp)
+                    },
+                )
+            },
+            starStones = equippedStones ?: starStones.map { stone -> OperatorShareStarStone(stone.name, stone.type, stone.level) },
+            combatStats = combatStats?.let {
+                OperatorShareCombatStats(
+                    observedAttack = it.observedAttack,
+                    observedHp = it.observedHp,
+                    manualAttack = it.manualAttack,
+                    manualHp = it.manualHp,
+                    oddities = it.oddities.mapValues { (_, oddity) -> OperatorShareOddityValue(oddity.current) },
+                )
+            },
+        )
 
     companion object {
         private const val MAX_GENERATION_ATTEMPTS = 3
