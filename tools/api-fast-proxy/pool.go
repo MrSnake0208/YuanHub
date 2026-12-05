@@ -17,6 +17,8 @@ import (
 
 var errSlotClosed = errors.New("screened slot connection closed")
 
+const emptyPoolProbeCooldown = 15 * time.Second
+
 type AcquireStatus int
 
 const (
@@ -359,15 +361,26 @@ func (p *Pool) healthyCountLocked(now time.Time) int {
 	return count
 }
 
+func (p *Pool) probeCooldownUntilLocked(ready int) time.Time {
+	if ready == 0 {
+		retryAt := p.lastProbeAt.Add(emptyPoolProbeCooldown)
+		if retryAt.Before(p.cooldownUntil) {
+			return retryAt
+		}
+	}
+	return p.cooldownUntil
+}
+
 func (p *Pool) nextProbeDelay(now time.Time) (bool, time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.healthyCountLocked(now) >= p.cfg.PoolSize {
+	ready := p.healthyCountLocked(now)
+	if ready >= p.cfg.PoolSize {
 		return false, 0
 	}
-	if now.Before(p.cooldownUntil) {
-		return true, p.cooldownUntil.Sub(now)
+	if until := p.probeCooldownUntilLocked(ready); now.Before(until) {
+		return true, until.Sub(now)
 	}
 
 	var wait time.Duration
@@ -398,11 +411,12 @@ func (p *Pool) ProbeOnce(ctx context.Context) bool {
 		p.mu.Unlock()
 		return false
 	}
-	if p.healthyCountLocked(now) >= p.cfg.PoolSize {
+	ready := p.healthyCountLocked(now)
+	if ready >= p.cfg.PoolSize {
 		p.mu.Unlock()
 		return false
 	}
-	if now.Before(p.cooldownUntil) {
+	if now.Before(p.probeCooldownUntilLocked(ready)) {
 		p.mu.Unlock()
 		return false
 	}
@@ -804,14 +818,10 @@ func (p *Pool) Snapshot() PoolSnapshot {
 		ProbesSucceeded: p.probesSucceeded.Load(),
 		ProbesRejected:  p.probesRejected.Load(),
 		Breaker: BreakerSnapshot{
-			InCooldown:       now.Before(p.cooldownUntil),
 			Tripped:          p.breakerTripped,
 			ConsecProbeFails: p.consecProbeFails,
 			Trips:            p.breakerTrips.Load(),
 		},
-	}
-	if snap.Breaker.InCooldown {
-		snap.Breaker.CooldownRemainingMs = p.cooldownUntil.Sub(now).Milliseconds()
 	}
 
 	for _, s := range p.slots {
@@ -839,6 +849,11 @@ func (p *Pool) Snapshot() PoolSnapshot {
 			TTLRemainingS:  ttlRem,
 			LocalAddr:      localAddr,
 		})
+	}
+
+	if until := p.probeCooldownUntilLocked(snap.Ready); now.Before(until) {
+		snap.Breaker.InCooldown = true
+		snap.Breaker.CooldownRemainingMs = until.Sub(now).Milliseconds()
 	}
 	return snap
 }

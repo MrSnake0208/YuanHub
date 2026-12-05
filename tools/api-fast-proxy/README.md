@@ -9,7 +9,7 @@
    - 严格校验服务端证书（`ServerName: api-hub.maayuan.top`、`InsecureSkipVerify: false`、`NextProtos: ["h2", "http/1.1"]`），固定拨号 `origin.invalid:443`。
    - 自定义 `DialTLSContext` 通过 `atomic.Bool` 保证每个 `slot` 最多只拨号 1 次；断开或收到 HTTP/2 `GOAWAY` 后禁止底层静默重连到未筛选慢路径，直接返回 `errSlotClosed` 并排空移除。
    - 串行候选探测（全局并发 1、间隔 ≥ 2s、60s 滑动窗口硬上限 10 次）：同一候选 `slot` 连续发两次 `GET /version`，第 1 次建连+握手（1200ms 超时），第 2 次校验 HTTP 200 且复用 TTFB ≤ `-probe-max-ms`（默认 90ms）且 `dialCount == 1`。HTTP/2 单槽并发上限 `6`，HTTP/1.1 为 `1`。
-   - 晚高峰熔断冷却：连续 10 次探测未达标进入 `90s` 冷却（冷却后首探仍失败则延长至 `120s`）；冷却期停探，空池请求零等待直接 `X-Accel-Redirect` 回退原路。
+   - 熔断冷却：连续 10 次探测未达标进入冷却。有可用槽时按配置等候（默认 `90s`，冷却后复探失败默认 `120s`）；空池时可在上次探测结束 15 秒后提前复探，仍遵守串行、频率上限和入池门槛。空池请求不等待探测，直接回退原回源链路。`/health` 显示实际生效的探测冷却时间。
    - 错峰轮换与防黑洞：每槽寿命 `30m + rand(0..30m)`；到期或连续失败 ≥ 2 次立即标记 `draining` 移出调度，在途归零后释放；后台每 15s 巡检清理并对空闲 > 25s 的健康槽发送轻量 `GET /version` 保活。
    - 抗队头阻塞调度：在健康、未 `draining`、未满载的槽中按轮询游标 + 最小 `inFlight` 选择，并支持排除指定槽 ID 以配合对冲。
 
@@ -112,8 +112,8 @@ docker run --rm -v "$PWD:/src" -w /src \
 | `-max-probes-per-min` | `10` | 60 秒滑动窗口探测上限 |
 | `-probe-max-ms` | `90` | 复用探测 TTFB 准入门槛（ms） |
 | `-breaker-threshold` | `10` | 连续探测失败触发熔断次数 |
-| `-breaker-cooldown` | `90s` | 首次熔断冷却时长 |
-| `-breaker-repeat-cooldown` | `120s` | 冷却后复探仍失败的冷却时长 |
+| `-breaker-cooldown` | `90s` | 首次熔断冷却时长，空池时最多 15 秒 |
+| `-breaker-repeat-cooldown` | `120s` | 复探失败后的冷却时长，空池时最多 15 秒 |
 | `-header-timeout` | `220ms` | 仅限响应头的超时阈值 |
 | `-body-idle-timeout` | `5s` | 流式正文读空闲看门狗超时 |
 | `-private-reads` | `false` | 是否开启登录只读白名单（亦支持 `YUANHUB_PRIVATE_READS=1`） |
