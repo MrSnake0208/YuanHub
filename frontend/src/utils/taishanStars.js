@@ -99,7 +99,10 @@ function readOptions(response, batch, cache, snapshot) {
           !Number.isSafeInteger(option.change_count) || option.change_count < 0 ||
           !Array.isArray(option.stones) || option.stones.length > 3) return []
       const stones = option.stones.map(stone => pool.get(stone?.key))
-      return stones.every(Boolean) ? [{ value: option.value, changes: option.change_count, stones }] : []
+      return stones.every(Boolean) ? [{
+        value: option.value, changes: option.change_count, stones,
+        estimated: Array.isArray(option.assumed_fields) && option.assumed_fields.length > 0,
+      }] : []
     })
     // 搜索超限时 reason 会变，但有佩戴记录的空原配仍是规格待核。
     const currentUnknown = (row.reason?.startsWith('current_main_') || snapshot.equipped.get(operatorId)?.length > 0) &&

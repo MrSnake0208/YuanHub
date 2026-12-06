@@ -210,9 +210,17 @@ class OperatorPanelService(
             if (legacyStones || !context.loadoutGenerationValid) add("loadout")
         }
         if (missing.isNotEmpty()) return OperatorPanelResponse("incomplete", missingFields = missing, ruleVersion = bundle.ruleSet.id)
+        val assigned = slots.filterValues { it != null }
+        fun fieldPath(field: String) = when (field) {
+            "breakthrough_stage" -> "level_breakthrough_stage"
+            "star" -> "huaji.stage"
+            "awakened" -> "huaji.awakened"
+            else -> STONE_FIELD.replace(field) { match ->
+                "loadout.${assigned.keys.elementAt(match.groupValues[1].toInt())}"
+            }
+        }
         try {
             if (oddityHp!! % 1.0 != 0.0 || oddityAttack!! % 1.0 != 0.0) throw PanelInputException("oddities", "invalid")
-            val assigned = slots.filterValues { it != null }
             if (assigned.values.distinct().size != assigned.size) throw PanelInputException("loadout", "duplicate_instance")
             val equipped = assigned.mapValues { (slot, instance) ->
                 val star = context.inventory[instance] ?: throw PanelInputException("loadout.$slot", "instance_unavailable")
@@ -245,16 +253,13 @@ class OperatorPanelService(
             } else {
                 OperatorPanelCalculator.calculate(bundle, id, cultivation, stones)
             }
-            return OperatorPanelResponse("calculated", values.attack, values.hp, ruleVersion = bundle.ruleSet.id)
+            return OperatorPanelResponse(
+                "calculated", values.attack, values.hp,
+                ruleVersion = bundle.ruleSet.id,
+                assumedFields = values.assumedFields.map(::fieldPath),
+            )
         } catch (error: PanelInputException) {
-            val field = when (error.field) {
-                "breakthrough_stage" -> "level_breakthrough_stage"
-                "star" -> "huaji.stage"
-                "awakened" -> "huaji.awakened"
-                else -> error.field.replace(Regex("stones\\[(\\d+)]")) { match ->
-                    "loadout.${slots.filterValues { it != null }.keys.elementAt(match.groupValues[1].toInt())}"
-                }
-            }
+            val field = fieldPath(error.field)
             if (strict && error.reason !in setOf("missing", "unsupported", "quality_unsupported")) invalid(field)
             return OperatorPanelResponse(
                 "incomplete",
@@ -297,5 +302,6 @@ class OperatorPanelService(
 
     companion object {
         private val SLOT_KEYS = StarLoadoutSlots().asMap().keys
+        private val STONE_FIELD = Regex("stones\\[(\\d+)]")
     }
 }

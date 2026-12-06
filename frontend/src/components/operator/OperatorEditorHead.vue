@@ -78,6 +78,7 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef } from "vue";
 import { Calculator, Check, ChevronDown, CircleAlert, Pencil, RotateCcw, SlidersHorizontal, Star } from "@lucide/vue";
+import { automaticPanelSourceLabel } from "../../utils/operatorCombatStats.js";
 import { operatorPanelHint } from "../../utils/operatorPanelRequest.js";
 import { resolveOperatorPortrait } from "../../utils/operatorPortrait.js";
 
@@ -109,14 +110,16 @@ const editorPanelSource = computed(() => {
 });
 
 const autoOptionDisabled = computed(() => !calculatedCombatStats.value.automaticResultAvailable && editorPanelSource.value !== "auto");
+const estimated = computed(() => calculatedCombatStats.value.assumedFields.length > 0);
 const editorPanelSourceOptions = computed(() => [
   { value: "follow", label: "跟随账号", desc: `按账号的自动补全设置显示，当前已${panelAutoFillEnabled.value ? "开启" : "关闭"}` },
   { value: "manual", label: "手填·采集", desc: "显示手动填写或采集的面板" },
-  { value: "auto", label: "自动计算", desc: "根据当前养成数据计算", disabled: autoOptionDisabled.value },
+  { value: "auto", label: automaticPanelSourceLabel(calculatedCombatStats.value.assumedFields), desc: "根据当前养成数据计算", disabled: autoOptionDisabled.value },
 ]);
 const sourceLabel = computed(() => {
   if (editorPanelUnsupported.value) return "手填";
   if (combatAttackSource.value !== combatHpSource.value || editorPanelSource.value === "mixed") return "混合";
+  if (estimated.value && combatAttackAutoVisible.value && combatHpAutoVisible.value) return "按未突破估算";
   return editorPanelSourceOptions.value.find(option => option.value === editorPanelSource.value)?.label;
 });
 const editorPanelDifference = computed(() => {
@@ -125,7 +128,7 @@ const editorPanelDifference = computed(() => {
   const stats = editForm.value.combatStats;
   return [["攻击", stats.manualAttack ?? stats.attack, result.automaticAttack], ["生命", stats.manualHp ?? stats.hp, result.automaticHp]]
     .filter(([, saved, automatic]) => saved != null && saved !== automatic)
-    .map(([label, saved, automatic]) => `${label}：录入 ${saved.toLocaleString('zh-CN')}，自动 ${automatic.toLocaleString('zh-CN')}`).join("；");
+    .map(([label, saved, automatic]) => `${label}：录入 ${saved.toLocaleString('zh-CN')}，${estimated.value ? "估算" : "自动"} ${automatic.toLocaleString('zh-CN')}`).join("；");
 });
 
 const combatAttackDisplayLabel = computed(function () {
@@ -157,12 +160,12 @@ function editorCombatPlaceholder(kind, displayLabel) {
   if (!editForm.value.owned || result[kind] != null) return displayLabel;
   const reference = kind === "attack" ? result.automaticAttack : result.automaticHp;
   return combatDisplayMode.value[kind] === "manual" && reference != null
-    ? `参考 ${reference.toLocaleString("zh-CN")}`
+    ? `${estimated.value ? "估算" : "参考"} ${reference.toLocaleString("zh-CN")}`
     : "点击填写";
 }
 
 function selectedCombatSourceLabel(source) {
-  return { manual: "手填", observed: "采集", calculated: "自动", missing: "未填" }[source];
+  return { manual: "手填", observed: "采集", calculated: estimated.value ? "估算" : "自动", missing: "未填" }[source];
 }
 const combatAttackSource = computed(() => selectedCombatSourceLabel(calculatedCombatStats.value.attackSource));
 const combatHpSource = computed(() => selectedCombatSourceLabel(calculatedCombatStats.value.hpSource));

@@ -330,6 +330,7 @@ export function calculateOperatorCombatStats({ stored, input, serverResult, allo
     hpLabel: valueLabel(hp.value),
     panelStatus: serverResult?.status || 'idle',
     missingFields: serverResult?.missing_fields || [],
+    assumedFields: automaticAvailable ? serverResult.assumed_fields || [] : [],
     reason: serverResult?.reason,
     automaticAttack: automaticAvailable ? serverResult.attack : null,
     automaticHp: automaticAvailable ? serverResult.hp : null,
@@ -346,8 +347,12 @@ export function calculateOperatorCombatStats({ stored, input, serverResult, allo
   }
 }
 
+export function automaticPanelSourceLabel(assumedFields) {
+  return assumedFields?.length ? '自动计算 · 按未突破估算' : '自动计算'
+}
+
 export function combatStatsSourceLabel(source, status) {
-  if (status === 'calculated') return '自动计算'
+  if (status === 'calculated') return automaticPanelSourceLabel()
   if (status === 'manual') return '手动修正'
   if (status === 'unverified') return '突破待核对'
   if (status === 'stale') return '扫描值待重算'

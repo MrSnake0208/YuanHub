@@ -1,5 +1,6 @@
 package com.lhs.share.hub.service.operator
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.lhs.share.hub.controller.operator.response.OperatorOddityRules
 import com.lhs.share.hub.repository.entity.OperatorPanelRule
 import com.lhs.share.hub.repository.entity.PanelAttributes
@@ -16,7 +17,11 @@ data class PanelCultivation(
 )
 
 data class PanelStone(val sourceId: String, val level: Int, val breakthroughStage: Int?)
-data class OperatorPanelValues(val hp: Long, val attack: Long)
+data class OperatorPanelValues(
+    val hp: Long,
+    val attack: Long,
+    @get:JsonIgnore val assumedFields: List<String> = emptyList(),
+)
 class PanelInputException(val field: String, val reason: String) : IllegalArgumentException("$field: $reason")
 
 /** Only trusted, validated rule bundles enter this core; callers resolve account/catalog/slot restrictions. */
@@ -42,10 +47,12 @@ object OperatorPanelCalculator {
 
     fun calculate(bundle: PanelRuleBundle, operatorId: String, input: PanelCultivation, stones: List<PanelStone>): OperatorPanelValues {
         val rule = bundle.operators.singleOrNull { it.operatorId == operatorId } ?: fail("operator_id", "unsupported")
-        val attributes = operator(rule, input) + stones(bundle, stones)
+        val assumedFields = mutableListOf<String>()
+        val attributes = operator(rule, input, assumedFields) + stones(bundle, stones, assumedFields)
         return OperatorPanelValues(
             Math.multiplyExact(attributes.hp, Math.addExact(10_000L, attributes.hpPercent)) / 10_000L,
             Math.multiplyExact(attributes.attack, Math.addExact(10_000L, attributes.attackPercent)) / 10_000L,
+            assumedFields,
         )
     }
 
@@ -56,10 +63,10 @@ object OperatorPanelCalculator {
         }
     }
 
-    private fun operator(rule: OperatorPanelRule, input: PanelCultivation): PanelAttributes {
+    private fun operator(rule: OperatorPanelRule, input: PanelCultivation, assumedFields: MutableList<String>): PanelAttributes {
         validateLevel(input)
         val stage = input.breakthroughStage ?: OperatorLevelBreakthroughRules.inferred(input.level)
-            ?: fail("breakthrough_stage", "missing")
+            ?: ((input.level - 1) / 10).also { assumedFields.add("breakthrough_stage") }
         if (input.potential !in 0..17) fail("potential", "invalid")
         if (input.star !in 1..rule.maxStar || input.star !in rule.star) fail("star", "invalid")
         val awakened = input.awakened == true
@@ -76,7 +83,7 @@ object OperatorPanelCalculator {
             PanelAttributes(hp = input.oddityHp.toLong(), attack = input.oddityAttack.toLong())
     }
 
-    private fun stones(bundle: PanelRuleBundle, input: List<PanelStone>): PanelAttributes {
+    private fun stones(bundle: PanelRuleBundle, input: List<PanelStone>, assumedFields: MutableList<String>): PanelAttributes {
         if (input.size > 6) fail("stones", "too_many")
         val rules = bundle.stars.associateBy { it.sourceId }
         val selected = input.map { rules[it.sourceId] ?: fail("stones", "unsupported") }
@@ -88,7 +95,7 @@ object OperatorPanelCalculator {
             if (stone.level !in 1..rule.maxLevel) fail("$field.level", "invalid")
             val minimum = (stone.level - 1) / 10
             val maximum = minOf(stone.level / 10, rule.maxLevel / 10 - 1)
-            val stage = stone.breakthroughStage ?: if (minimum == maximum) minimum else fail("$field.breakthrough_stage", "missing")
+            val stage = stone.breakthroughStage ?: minimum.also { if (minimum != maximum) assumedFields.add(field) }
             if (stage !in minimum..maximum) fail("$field.breakthrough_stage", "invalid")
             total += rule.levels.getValue(stone.level) + rule.breakthrough.getValue(stage)
         }

@@ -2,7 +2,7 @@ import { matchesDiscStatus } from './operatorDiscLoadouts.js'
 import { operatorHuaji } from './operatorHuaji.js'
 import { operatorAnnotationStatus, operatorAnnotationApiState } from './operatorAnnotations.js'
 import { matchesProfSubFilter } from './operatorFilters.js'
-import { calculateOperatorCombatStats, normalizeOperatorCombatStats } from './operatorCombatStats.js'
+import { automaticPanelSourceLabel, calculateOperatorCombatStats, normalizeOperatorCombatStats } from './operatorCombatStats.js'
 import { OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from './operatorGrowthRules.js'
 
 function text(value) {
@@ -203,7 +203,8 @@ export function operatorShareCombatResult(entry) {
       attack: display.attack, hp: display.hp,
       attackLabel: label(display.attack), hpLabel: label(display.hp),
       attackSource: display.attack_source || display.attackSource,
-      hpSource: display.hp_source || display.hpSource
+      hpSource: display.hp_source || display.hpSource,
+      assumedFields: growth.panel?.assumed_fields || [],
     }
   }
   return calculateOperatorCombatStats({
@@ -215,19 +216,20 @@ export function operatorShareCombatResult(entry) {
 
 export function operatorShareCombatValue(entry, key) {
   const result = operatorShareCombatResult(entry)
-  return key === 'hp' ? result.hpLabel : result.attackLabel
+  const label = key === 'hp' ? result.hpLabel : result.attackLabel
+  return result[key + 'Source'] === 'calculated' && result.assumedFields.length ? '≈' + label : label
 }
 
 export function operatorShareCombatSource(entry, key) {
   const result = operatorShareCombatResult(entry)
   const selectedSource = result[key === 'hp' ? 'hpSource' : 'attackSource']
   if (selectedSource === 'manual') return '手动校正'
-  if (selectedSource === 'calculated') return '自动计算'
+  if (selectedSource === 'calculated') return automaticPanelSourceLabel(result.assumedFields)
   if (selectedSource === 'observed') return '观测记录'
   if (selectedSource === 'missing') return '暂无可用面板数据'
   const automaticAvailable = key === 'hp' ? result.automaticHpAvailable : result.automaticAttackAvailable
   if (result.status === 'manual') return '手动校正'
-  if (automaticAvailable && result.status === 'calculated') return '自动计算'
+  if (automaticAvailable && result.status === 'calculated') return automaticPanelSourceLabel(result.assumedFields)
   if (result.status === 'observed') return '观测记录'
   if (result.status === 'stale') return '观测记录（待更新）'
   return result.reason || '暂无可用面板数据'

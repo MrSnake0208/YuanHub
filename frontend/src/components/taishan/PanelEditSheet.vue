@@ -59,7 +59,7 @@
           </div>
         </div>
 
-        <div v-if="editingAgent.needsPanel || editingAgent.panelReason === 'incomplete' || editingAgent.panelReason === 'quality'" class="tsf-inline-notice">
+        <div v-if="editingAgent.needsPanel || ['incomplete', 'quality', 'estimated'].includes(editingAgent.panelReason)" class="tsf-inline-notice">
           <Info :size="15" aria-hidden="true" />
           <div class="tsf-inline-notice-content">
             <span role="status">{{ retrying ? '正在重新计算面板…' : editingAgent.panelHint || '可手填缺少的攻击或生命。' }}</span>
@@ -71,11 +71,11 @@
               @click="emit('retry')"
             >重试</button>
             <button
-              v-else-if="editingAgent.panelReason === 'incomplete'"
+              v-else-if="editingAgent.panelReason === 'incomplete' || editingAgent.panelReason === 'estimated'"
               type="button"
               class="tsf-text-btn"
               @click="requestClose(goToOperator)"
-            >去密探页补全</button>
+            >{{ editingAgent.panelReason === 'estimated' ? '去密探页补录' : '去密探页补全' }}</button>
           </div>
         </div>
 
@@ -210,6 +210,7 @@
                     {{ panelStatusLabels[agent.panelReason] || '未填写' }}
                   </span>
                   <span v-else-if="agent.isManual" class="tsf-status-tag is-manual">已手改</span>
+                  <span v-else-if="agent.panelReason === 'estimated'" class="tsf-status-tag">按未突破估算</span>
                 </span>
                 <span class="tsf-panel-stats">
                   <span>攻 <b v-if="agent.attack != null">{{ formatNum(agent.attack) }}</b><span v-else class="tsf-stat-unfilled">待填</span></span>
@@ -251,6 +252,7 @@ import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { ArrowLeft, ChevronRight, Info, RotateCcw, Search, SearchX, Shield, X } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import { dialog } from '../../utils/dialog.js'
+import { automaticPanelSourceLabel } from '../../utils/operatorCombatStats.js'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
 import { characterIdOf, formatNum, levelLabel } from '../../utils/taishanPlanner.js'
 import TaishanAvatar from './TaishanAvatar.vue'
@@ -313,7 +315,7 @@ watch(editingAgent, (agent, previous) => {
 
 function rosterStatLabel(agent, kind, value) {
   if (value == null) return agent.panelReason === 'unsupported' ? panelStatusLabels.unsupported : '未填写'
-  const source = agent[kind + 'Source'] === 'calculated' ? '自动计算' : '名册面板'
+  const source = agent[kind + 'Source'] === 'calculated' ? automaticPanelSourceLabel(agent.assumedFields) : '名册面板'
   return `${source}：${formatNum(value)}`
 }
 

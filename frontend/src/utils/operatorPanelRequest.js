@@ -27,6 +27,9 @@ export function createOperatorPanelRequest({ request, publish, delay = 250 }) {
 export function operatorPanelHint(result, requestStatus) {
   if (requestStatus === 'loading') return '正在计算面板…'
   if (requestStatus === 'failed') return '面板计算失败，请重试'
+  if (result?.status === 'calculated' && result.assumed_fields?.length) {
+    return '突破未记录，按未突破估算；如果已突破，可以手填实际面板或补录突破。'
+  }
   if (result?.status === 'incomplete') {
     if (result.reason === 'quality_unsupported') return '只支持橙色星石。卸下非橙色星石后可自动计算，也可手动填写。'
     const fields = result.missing_fields || []

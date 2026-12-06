@@ -7,11 +7,12 @@
         <template v-if="result?.status === 'calculated'">
           生命 <strong>{{ result.hp.toLocaleString('zh-CN') }}</strong>
           · 攻击 <strong>{{ result.attack.toLocaleString('zh-CN') }}</strong>
+          <template v-if="result.assumed_fields?.length"> · 按未突破估算</template>
         </template>
         <template v-else>{{ operatorPanelHint(result, state.status) || '正在读取养成与配装…' }}</template>
       </p>
       <OperatorLevelBreakthroughSelect
-        v-if="preview && result?.missing_fields?.includes('level_breakthrough_stage')"
+        v-if="preview && (result?.missing_fields?.includes('level_breakthrough_stage') || result?.assumed_fields?.includes('level_breakthrough_stage'))"
         :level="preview.input.level"
         :model-value="breakthroughStage"
         @update:model-value="$emit('confirm-breakthrough', $event)"

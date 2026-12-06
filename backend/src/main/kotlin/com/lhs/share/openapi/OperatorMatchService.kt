@@ -61,6 +61,7 @@ class OperatorMatchService(
                     attack = panel?.attack?.takeIf { panel.status == "calculated" },
                     hp = panel?.hp?.takeIf { panel.status == "calculated" },
                     reason = panel?.reason,
+                    assumedFields = panel?.assumedFields.orEmpty(),
                 ),
                 discs = entry.discLoadouts.map { loadout -> loadout.discs.map { it.otName } },
                 mainStars = stars("main"),
@@ -105,4 +106,11 @@ data class OperatorMatchEntry(
     val starSlots: Map<String, String?>? = null,
 )
 data class OperatorMatchDiscLoadout(val id: String, val name: String, val discs: List<String>)
-data class OperatorMatchPanel(val status: String, val attack: Long?, val hp: Long?, val reason: String?)
+data class OperatorMatchPanel(
+    val status: String,
+    val attack: Long?,
+    val hp: Long?,
+    val reason: String?,
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val assumedFields: List<String> = emptyList(),
+)
