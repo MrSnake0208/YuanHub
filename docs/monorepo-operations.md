@@ -22,6 +22,16 @@
 
 生产 env 不进入源码树；前端私有 env 由用户自行准备。共享 Cloudflare Tunnel 不支持多树自动复用，本启动器拒绝 tunnel 子命令。
 
+## 生产 MongoDB 异机备份
+
+生产机用 [备份脚本](../backend/deploy/backup-mongodb-cos.py) 依次导出 `HubBackend` 和 `MaaBackend`。每个库在导出时用 OpenSSL 3 的 CMS AES-256-GCM 加密，再打包上传到私有 COS 桶的 `yuanhub/mongodb/`。这是在线逻辑备份，集合可能来自导出窗口内的不同时间点。重建服务所需的生产配置和 `YUANHUB_OPENAPI_STORAGE_KEY` 另行保管。
+
+在生产用户的 `~/.config/yuanhub-backup/`（0700）放置脚本、`backup-recipient.pem` 公钥和 `target.json`，目标文件设置 `bucket` 和 `region`。用 `python3 -m venv` 建立同目录的 `venv`，安装 `cos-python-sdk-v5==1.9.46`。在生产用户的交互终端运行 `venv/bin/python backup-mongodb-cos.py --set-upload-key`，隐藏输入专用上传子账号的凭据。该子账号只需此备份前缀的 `cos:PutObject` 权限。
+
+生产用户的每日 cron 在服务器当地时间 04:20 执行 `venv/bin/python backup-mongodb-cos.py`，实际条目使用绝对路径，日志写入 `backup.log`。登记后需要用同一命令真实上传一次。检查 `last-success.json` 的 `uploadedAt`、对象路径和大小可确认最新成功上传。配置 COS 生命周期时只选择 `yuanhub/mongodb/` 前缀，将当前版本过期设为 30 天。若桶使用版本控制，也需配置历史版本清理，天数从对象变成历史版本时开始计算。
+
+恢复时下载 `.tar`、取出两个 `.archive.gz.cms`，用 `openssl cms -decrypt -inform DER -inkey backup-private.pem` 解密，再用 `mongorestore --uri "$RESTORE_URI" --gzip --archive` 导入。先确认 `RESTORE_URI` 指向隔离实例。加密私钥和恢复口令独立于生产机保管。由 COS 回读恢复成功后再用备份救援正式库。
+
 ## Orca 自动预览（Mac 执行、Windows 访问）
 
 根目录 `orca.yaml` 为新工作树添加「开发预览」终端，自动运行 `./dev.sh preview`；第一个终端留给 Agent。Orca 项目设置需允许运行共享 YAML 命令（本项目目前为 run-by-default，且无本地 setup 覆盖）。配置必须进入新工作树所基于的版本才会自动生效；不会同步已有工作树，也不自动提交、合并或修改主工作区。现有工作树可由 Agent 创建一次预览终端，无需 Windows 手动 SSH 转发。
