@@ -1,47 +1,47 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="modal-mask help-page help-category-mask">
-      <section ref="panel" class="modal cat-modal" role="dialog" aria-modal="true" aria-labelledby="help-category-title" tabindex="-1">
-        <header class="modal-head">
+    <div v-if="open" class="adm-mask help-category-mask">
+      <section ref="panel" class="adm-dialog help-category-dialog" role="dialog" aria-modal="true" aria-labelledby="help-category-title" tabindex="-1">
+        <header class="adm-dialog-head">
           <h2 id="help-category-title">分类管理</h2>
-          <button ref="closeButton" class="help-icon-btn touch-target" type="button" aria-label="关闭分类管理" :disabled="busy" @click="close">
+          <button ref="closeButton" class="adm-icon adm-icon-lg adm-btn-quiet touch-target" type="button" aria-label="关闭分类管理" :disabled="busy" @click="close">
             <X :size="18" aria-hidden="true" />
           </button>
         </header>
-        <div class="cat-modal-body">
-          <form class="cat-create-row" @submit.prevent="create">
+        <div class="adm-dialog-body">
+          <form class="help-cat-create-row adm-field" @submit.prevent="create">
             <input v-model="name" aria-label="新分类名称" maxlength="24" placeholder="输入新分类名称" :disabled="busy" />
-            <button class="help-button help-button--primary" type="submit" :disabled="busy || !!editing || !name.trim()">
+            <button class="adm-btn adm-btn-primary" type="submit" :disabled="busy || !!editing || !name.trim()">
               <Plus :size="14" aria-hidden="true" />新建
             </button>
           </form>
-          <p v-if="error" class="help-error" role="alert">{{ error }}</p>
-          <ul class="cat-list">
-            <li v-for="(category, index) in categories" :key="category.id" class="cat-item">
-              <span class="cat-order" aria-hidden="true">{{ index + 1 }}</span>
-              <form v-if="editing === category.id" class="cat-item-main" @submit.prevent="rename(category)">
-                <input :id="'help-rename-' + category.id" v-model="editName" class="cat-inline-input" aria-label="分类名称" maxlength="24" :disabled="busy" />
-                <div class="cat-inline-actions">
-                  <button class="help-button help-button--primary" type="submit" :disabled="busy || !editName.trim()">保存</button>
-                  <button class="help-button" type="button" :disabled="busy" @click="cancelRename">取消</button>
+          <p v-if="error" class="adm-alert help-category-alert" role="alert">{{ error }}</p>
+          <ul class="help-cat-list">
+            <li v-for="(category, index) in categories" :key="category.id" class="help-cat-item">
+              <span class="help-cat-order" aria-hidden="true">{{ index + 1 }}</span>
+              <form v-if="editing === category.id" class="help-cat-item-main adm-field" @submit.prevent="rename(category)">
+                <input :id="'help-rename-' + category.id" v-model="editName" aria-label="分类名称" maxlength="24" :disabled="busy" />
+                <div class="help-cat-inline-actions">
+                  <button class="adm-btn adm-btn-primary" type="submit" :disabled="busy || !editName.trim()">保存</button>
+                  <button class="adm-btn" type="button" :disabled="busy" @click="cancelRename">取消</button>
                 </div>
               </form>
-              <div v-else class="cat-item-main">
-                <strong class="cat-name">{{ category.name }}</strong><span class="cat-count">{{ counts[category.id] || 0 }} 篇</span>
+              <div v-else class="help-cat-item-main">
+                <strong class="help-cat-name">{{ category.name }}</strong><span class="help-cat-count">{{ counts[category.id] || 0 }} 篇</span>
               </div>
-              <div v-if="category.id !== 'uncategorized' && editing !== category.id" class="cat-item-ops">
-                <button :id="'help-category-edit-' + category.id" class="help-icon-btn touch-target" type="button"
+              <div v-if="category.id !== 'uncategorized' && editing !== category.id" class="help-cat-item-ops">
+                <button :id="'help-category-edit-' + category.id" class="adm-icon help-category-icon touch-target" type="button"
                   :aria-label="'重命名' + category.name" :disabled="busy || !!editing" @click="startRename(category)"><Pencil :size="14" /></button>
-                <button class="help-icon-btn touch-target" type="button" :aria-label="'上移' + category.name" :disabled="busy || !!editing || index === 0"
+                <button class="adm-icon help-category-icon touch-target" type="button" :aria-label="'上移' + category.name" :disabled="busy || !!editing || index === 0"
                   @click="operate(() => moveHelpCategory(actor, category.id, -1))"><ChevronUp :size="15" /></button>
-                <button class="help-icon-btn touch-target" type="button" :aria-label="'下移' + category.name"
+                <button class="adm-icon help-category-icon touch-target" type="button" :aria-label="'下移' + category.name"
                   :disabled="busy || !!editing || index >= categories.length - 2" @click="operate(() => moveHelpCategory(actor, category.id, 1))"><ChevronDown :size="15" /></button>
-                <button class="help-icon-btn cat-delete touch-target" type="button" :aria-label="'删除分类' + category.name"
+                <button class="adm-icon help-category-icon help-cat-delete touch-target" type="button" :aria-label="'删除分类' + category.name"
                   :disabled="busy || !!editing" @click="remove(category)"><Trash2 :size="14" /></button>
               </div>
             </li>
           </ul>
-          <p class="cat-foot-note">分类顺序也用于帮助中心目录。删除分类会将其中的文章移到「未分类」。</p>
+          <p class="help-cat-foot-note">分类顺序也用于帮助中心目录。删除分类会将其中的文章移到「未分类」。</p>
         </div>
       </section>
     </div>
@@ -144,26 +144,24 @@ async function remove(category) {
 
 <style scoped>
 .help-category-mask { align-items: center; }
-.cat-modal { width: min(100%, 570px); max-width: 570px; box-shadow: none; max-height: min(82dvh, 680px); overflow: hidden; display: flex; flex-direction: column; }
-.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-.modal-head h2 { margin: 0; font: 800 18px/1.4 var(--font-b); }
-.cat-modal-body { padding: 16px 20px; overflow: auto; overscroll-behavior: contain; }
-.cat-create-row, form.cat-item-main { padding: 0; }
-.cat-create-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.cat-create-row input, .cat-inline-input { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--cream); color: var(--ink); font: 400 16px/1.4 var(--font-b); }
-.cat-item .help-button { padding: 4px 8px; font-size: 13px; }
-.cat-list { margin: 14px 0 0; padding: 0; list-style: none; }
-.cat-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 50px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.cat-item-main { display: grid; gap: 4px; overflow-wrap: anywhere; }
-.cat-item-ops, .cat-inline-actions { display: flex; gap: 4px; flex-wrap: wrap; }
-.cat-order, .cat-count, .cat-foot-note { color: var(--ink-60); font-size: 13px; }
-.help-icon-btn { display: inline-grid; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm); border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-.help-icon-btn:disabled { opacity: .45; cursor: default; }
-.cat-delete { color: var(--theme-danger-text, var(--rouge)); }
+.help-category-dialog { width: min(100%, 570px); margin: 0; max-height: min(82dvh, 680px); }
+.help-category-dialog .adm-dialog-head { align-items: center; }
+.help-cat-create-row, form.help-cat-item-main { padding: 0; }
+.help-cat-create-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.help-category-alert { margin-top: 10px; }
+.help-cat-item .adm-btn { min-height: var(--control-h-sm); padding: 0 8px; font-size: 13px; }
+.help-cat-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.help-cat-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 50px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.help-cat-item-main { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.help-cat-item-ops, .help-cat-inline-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.help-cat-order, .help-cat-count, .help-cat-foot-note { color: var(--ink-60); font-size: 13px; }
+.help-cat-foot-note { margin-top: 10px; }
+.help-category-icon { width: var(--control-h-sm); min-height: var(--control-h-sm); }
+.help-cat-delete { color: var(--theme-danger-text, var(--rouge)); }
 @media (max-width: 767px) {
-  .help-category-mask { align-items: flex-end; }
-  .cat-modal { border-radius: 16px 16px 0 0; max-height: 82dvh; }
-  .cat-modal-body { padding: 14px 14px max(16px, env(safe-area-inset-bottom)); }
-  .cat-item-ops .touch-target::after { inset-inline: 0; }
+  .help-category-mask { align-items: flex-end; padding: 0; }
+  .help-category-dialog { width: 100%; border-radius: 12px 12px 0 0; }
+  .help-category-dialog .adm-dialog-body { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .help-cat-item-ops .touch-target::after { inset-inline: 0; }
 }
 </style>

@@ -1,34 +1,19 @@
-/* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (max-width: 1199px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
-.page-admin-audit > main { margin-left: 0; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 48px; min-width: 0; }
-@media (max-width: 767px) { .wrap { width: 100%; max-width: none; padding-inline: 16px; } }
-@media (min-width: 768px) and (max-width: 1199px) { .wrap { padding-inline: 32px; } }
-.page-admin-audit { min-height: 100vh; min-height: 100dvh }
-.audit-content { padding-top: 12px; padding-bottom: 56px }
-.audit-toolbar { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-family: var(--font-d); font-size: 12px }
-.icon-command { width: var(--control-h-sm); height: var(--control-h-sm); display: inline-grid; place-items: center }
-.icon-command { flex: none; margin-left: auto }
-.state button { min-height: var(--control-h) }
-.state { padding: 52px 0; text-align: center }
-.audit-table-wrap { overflow-x: auto }
-.audit-table { width: 100%; min-width: 1050px }
-.audit-table th,.audit-table td { padding: 14px; text-align: left; vertical-align: top }
-.audit-table th { font-size: 12px }
-.audit-table code,.audit-table time { display: block; max-width: 210px; font-family: var(--font-d); font-size: 11px; overflow-wrap: anywhere }
-.audit-table time { font-size: 12px }
-@media (min-width: 768px) {
-  .audit-table { min-width: 0; table-layout: fixed; }
-  .audit-table th, .audit-table td { padding: 10px 6px; overflow-wrap: anywhere; }
-  .audit-table th:first-child { width: 17%; }
-  .audit-table th:nth-child(2) { width: 14%; }
-  .audit-table th:nth-child(3), .audit-table th:nth-child(4) { width: 12%; }
-  .audit-table .action-tag { max-width: 100%; white-space: normal; }
+@media (max-width: 1199px) {
+  .adm-audit-snapshots { grid-template-columns: minmax(0, 1fr); }
 }
-.action-tag { display: inline-flex; padding: 3px 8px; font-size: 11px; font-weight: 800 }
-.snapshot-line { display: block; max-width: 250px; margin-bottom: 4px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere }
-.empty-row { text-align: center !important }
-.pager { display: flex; align-items: center; justify-content: center; gap: 16px; padding-top: 20px }
-.pager span { font-family: var(--font-d); font-size: 12px }
-.command { min-height: var(--control-h); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 16px; font-weight: 800 }
+@media (max-width: 767px) {
+  .adm-audit-split { padding-bottom: 24px; }
+  .adm-audit-table thead { display: none; }
+  .adm-audit-table, .adm-audit-table tbody { display: block; }
+  .adm-audit-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); }
+  .adm-audit-table tr:last-child { border-bottom: 0; }
+  .adm-audit-table .adm-audit-selected { box-shadow: inset 3px 0 var(--accent); background: color-mix(in srgb, var(--yellow) 26%, var(--surface)); }
+  .adm-audit-table td { display: block; padding: 0; border: 0; }
+  .adm-audit-table .adm-audit-selected td { background: transparent; }
+  .adm-audit-table .adm-audit-selected td:first-child { box-shadow: none; }
+  .adm-audit-table tbody tr:first-child { border-radius: 9px 9px 0 0; }
+  .adm-audit-table td:first-child { grid-column: 2; grid-row: 1; align-self: center; text-align: right; }
+  .adm-audit-table td:nth-child(2) { grid-column: 1; grid-row: 1; }
+  .adm-audit-table td:last-child { grid-column: 1 / -1; }
+  .adm-audit-mobile-label { display: inline-block; margin-right: 6px; color: var(--ink-60); font-size: 12px; }
 }

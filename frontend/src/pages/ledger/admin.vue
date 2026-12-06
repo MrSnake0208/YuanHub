@@ -1,145 +1,227 @@
 <template>
-  <div class="ledger-admin">
+  <div>
     <IslandSidebar />
-    <main id="main-content">
-      <header ref="pageHeader" class="page-header page-header--mobile-context page-header--keep-description"><div class="wrap">
-        <router-link class="page-header-back" to="/manage"><ArrowLeft :size="16" aria-hidden="true" /> 返回管理工作台</router-link>
-        <h1 class="page-header-title">广陵账房管理</h1>
-        <p class="page-header-description">维护公共数据。保存后，用户刷新账房即可读取；私人方案仍使用原快照。</p>
-      </div></header>
-      <div class="wrap ledger-content">
-        <p v-if="!permitted" role="alert" class="ledger-panel">需要广陵账房公共数据维护权限。</p>
+    <DraftGuard v-if="guardReady" ref="draftGuard" :dirty="dirty || saving" :busy="saving" />
+    <main id="main-content" class="adm-catalog adm-main ledger-admin" :class="{ 'adm-main-workspace': isCatalog, 'adm-show-detail': isCatalog && mobileDetail }">
+      <div class="adm-wrap">
+        <AdminPageHeader title="广陵账房管理">
+          <template v-if="permitted && data && isCatalog" #context>共 <b>{{ catalogEntries.length }}</b> 条</template>
+          <template v-if="permitted" #actions>
+            <RouterLink to="/cart" target="_blank" rel="noopener" class="ledger-public-preview touch-target" aria-label="打开公开账房预览（新标签页）" title="公开账房预览">
+              <span>公开账房预览</span><ArrowUpRight :size="16" aria-hidden="true" />
+            </RouterLink>
+            <button type="button" class="adm-icon touch-target" aria-label="刷新" title="刷新" :disabled="loading || saving" @click="load()">
+              <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
+            </button>
+            <button v-if="isCatalog" ref="newButton" class="adm-btn adm-btn-primary touch-target" type="button"
+              :aria-label="newLabel" :disabled="loading || saving || !data" @click="open()">
+              <Plus :size="16" aria-hidden="true" /><span class="adm-btn-label">{{ newLabel }}</span>
+            </button>
+          </template>
+        </AdminPageHeader>
+
+        <div v-if="!permitted" class="adm-empty" role="alert">
+          <strong>需要广陵账房公共数据维护权限。</strong>
+          <RouterLink class="adm-btn" to="/user/profile">返回个人中心</RouterLink>
+        </div>
         <template v-else>
-          <div ref="workspaceTools" class="ledger-workspace-tools">
-            <nav class="ledger-actions ledger-nav" aria-label="账房管理工作区">
-              <button v-for="item in workspaces" :key="item.key" type="button" :aria-pressed="workspace === item.key" :disabled="saving" @click="switchWorkspace(item.key)">{{ item.label }}</button>
-              <router-link to="/cart" target="_blank" rel="noopener">打开公开账房预览 <ArrowUpRight :size="16" aria-hidden="true" /></router-link>
+          <div class="adm-toolbar">
+            <nav class="adm-seg ledger-views" aria-label="账房管理工作区">
+              <button v-for="item in workspaces" :key="item.key" type="button" :aria-pressed="workspace === item.key"
+                :disabled="saving" @click="switchWorkspace(item.key)">{{ item.label }}</button>
             </nav>
-            <div v-show="!form || (!compact && isCatalog)">
-              <div class="ledger-workspace-head">
-                <h2>{{ workspaces.find(w => w.key === workspace).label }}</h2>
-                <div class="ledger-actions">
-                  <button type="button" :disabled="loading || saving" @click="load">刷新</button>
-                  <button v-if="isCatalog" ref="newButton" class="ledger-primary" type="button" :disabled="loading || saving || !data" @click="open()">{{ workspace === 'packages' ? '新增礼包' : '新增活动' }}</button>
-                </div>
-              </div>
-              <div v-if="isCatalog" class="ledger-panel ledger-filters">
-                <label>搜索<input v-model.trim="filters.search" type="search" placeholder="名称 / ID" aria-label="搜索名称或ID"></label>
-                <details><summary>筛选条件</summary><div class="ledger-fields">
-                  <label>游戏<select v-model="filters.game"><option value="">全部游戏</option><option value="daihao">代号鸢 · USD</option><option value="ru">如鸢 · CNY</option></select></label>
-                  <label>状态<select v-model="filters.status"><option value="">全部状态</option><template v-if="workspace === 'packages'"><option value="enabled">已启用</option><option value="disabled">已停用</option></template><template v-else><option value="draft">草稿</option><option value="published">已发布</option><option value="disabled">已停用</option></template></select></label>
-                  <label v-if="workspace === 'packages'">分类<select v-model="filters.category"><option value="">全部分类</option><option v-for="category in categories" :key="category">{{ category }}</option></select></label>
-                </div></details>
-              </div>
-            </div>
-            <p v-if="loadError" class="ledger-panel ledger-error" role="alert">{{ loadError }}</p>
-            <p v-if="notice" class="ledger-panel" role="status">{{ notice }}</p>
-            <p v-if="loading" role="status">正在读取公共数据…</p>
+            <template v-if="isCatalog">
+              <label class="adm-search ledger-search"><Search :size="16" aria-hidden="true" />
+                <input v-model.trim="filters.search" type="search" placeholder="搜索名称 / ID" aria-label="搜索名称或ID">
+              </label>
+              <select v-model="filters.game" class="adm-select" aria-label="按游戏筛选">
+                <option value="">全部游戏</option><option value="daihao">代号鸢 · USD</option><option value="ru">如鸢 · CNY</option>
+              </select>
+              <select v-model="filters.status" class="adm-select" aria-label="按状态筛选">
+                <option value="">全部状态</option>
+                <template v-if="workspace === 'packages'"><option value="enabled">已启用</option><option value="disabled">已停用</option></template>
+                <template v-else><option value="draft">草稿</option><option value="published">已发布</option><option value="disabled">已停用</option></template>
+              </select>
+              <select v-if="workspace === 'packages'" v-model="filters.category" class="adm-select ledger-category" aria-label="按分类筛选">
+                <option value="">全部分类</option><option v-for="category in categories" :key="category">{{ category }}</option>
+              </select>
+              <span class="adm-count" aria-live="polite">显示 <b>{{ data ? entries.length : '—' }}</b> / 共 {{ data ? catalogEntries.length : '—' }}</span>
+            </template>
           </div>
-          <div :class="{ 'ledger-catalog-workspace': isCatalog }" :style="isCatalog ? { '--ledger-top-height': workspaceOffset + 'px' } : undefined">
-            <section v-if="isCatalog" v-show="!compact || !form" ref="listRegion" class="ledger-list" :aria-label="workspace === 'packages' ? '礼包目录列表' : '累充活动列表'" tabindex="-1">
-              <p v-if="!loading && !entries.length && data" class="ledger-list-empty">没有符合条件的数据。</p>
-              <button v-for="entry in entries" :key="entry.id" type="button" class="ledger-row"
-                :aria-current="form?.id === entry.id ? 'true' : undefined" :disabled="loading || saving" @click="open(entry)">
-                <span class="ledger-row-heading"><span class="ledger-badge">{{ gameLabel(entry.game) }}</span><strong>{{ entry.name }}</strong></span>
-                <span class="ledger-hint">ID {{ entry.content_id ?? entry.id }} · {{ workspace === 'packages' ? (entry.enabled ? '已启用' : '已停用') : statusLabels[entry.status] }}</span>
-                <template v-if="workspace === 'packages'">
-                  <span>{{ entry.game === 'daihao' ? '$' + entry.price_usd : '¥' + entry.price_cny }} · {{ entry.draws }} 抽 · {{ entry.points }} 分</span>
-                  <span class="ledger-hint">{{ entry.category }} · 限购 {{ entry.limit }} · 排序 {{ entry.sort_id }}</span>
+
+          <div :class="isCatalog ? 'adm-split' : 'ledger-settings'">
+            <section v-if="isCatalog" ref="listRegion" class="adm-pane adm-pane-list"
+              :aria-label="workspace === 'packages' ? '礼包目录列表' : '累充活动列表'" tabindex="-1">
+              <div ref="listBody" class="adm-pane-body">
+                <template v-if="loading && !data">
+                  <p class="adm-sr-only" role="status">正在读取公共数据…</p>
+                  <ul class="adm-catalog-list" aria-hidden="true">
+                    <li v-for="n in 8" :key="n" class="adm-catalog-row adm-return-target adm-catalog-skeleton adm-catalog-skeleton-compact"><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /></li>
+                  </ul>
                 </template>
-                <template v-else>
-                  <span>{{ entry.tiers.length }} 个档位 · {{ progress(entry).label }}</span>
-                  <span class="ledger-hint">{{ formatLedgerTime(entry.starts_at, entry.time_zone) }} — {{ formatLedgerTime(entry.ends_at, entry.time_zone) }} · {{ entry.time_zone }}</span>
-                </template>
-              </button>
-            </section>
-            <section v-else-if="!form && data" class="ledger-panel"><p>公共 USD→CNY 默认参考汇率：<b>{{ data.settings.exchange_rate }}</b></p><p class="ledger-hint">仅用于用户尚未修改汇率的新预算。如鸢直接按人民币计价；已保存方案的汇率保持原值。</p><button type="button" :disabled="loading" @click="open(data.settings)">修改默认汇率</button></section>
-            <section v-if="form" ref="editor" class="ledger-editor" :class="{ 'ledger-panel': isCatalog && !compact }" tabindex="-1" aria-labelledby="ledger-editor-title">
-              <div class="ledger-editor-head">
-                <button v-if="compact || !isCatalog" type="button" :disabled="saving" @click="close()">返回列表</button>
-                <h2 id="ledger-editor-title">{{ form.id ? '编辑' : '新增' }}{{ workspaces.find(w => w.key === workspace).label }}</h2>
-                <span class="ledger-hint">{{ dirty ? '有未保存修改' : '尚未修改' }}</span>
+                <div v-else-if="loadError && !data" class="adm-empty" role="alert">
+                  <TriangleAlert :size="28" aria-hidden="true" /><strong>{{ loadError }}</strong>
+                  <button class="adm-btn adm-btn-sm" type="button" @click="load()">重试</button>
+                </div>
+                <div v-else-if="!entries.length" class="adm-empty">
+                  <SearchX :size="28" aria-hidden="true" /><strong>{{ hasFilters ? '没有符合条件的数据' : workspace === 'packages' ? '目录中暂无礼包' : '暂无累充活动' }}</strong>
+                  <button v-if="hasFilters" class="adm-btn adm-btn-sm" type="button" @click="clearFilters">清除筛选</button>
+                  <button v-else class="adm-btn adm-btn-sm" type="button" :disabled="loading || saving || !data" @click="open()">{{ newLabel }}</button>
+                </div>
+                <ul v-else class="adm-catalog-list">
+                  <li v-for="entry in entries" :key="entry.id">
+                    <button type="button" class="adm-catalog-row adm-return-target" :data-ledger-id="entry.id" :aria-pressed="form?.id === entry.id"
+                      :disabled="loading || saving" @click="open(entry)">
+                      <span class="adm-catalog-title">
+                        <strong class="adm-trunc" :title="entry.name">{{ entry.name }}</strong>
+                        <span v-if="workspace === 'packages' ? !entry.enabled : entry.status !== 'published'" class="adm-badge"
+                          :class="entry.status === 'draft' ? 'adm-badge-info' : 'adm-badge-danger'">{{ entry.status === 'draft' ? '草稿' : '已停用' }}</span>
+                        <span v-if="form?.id === entry.id && dirty" class="adm-dirty-dot" role="img" aria-label="有未保存修改" />
+                      </span>
+                      <span class="adm-catalog-meta adm-catalog-path">
+                        <span class="adm-catalog-game">{{ gameLabel(entry.game) }}</span>
+                        <template v-if="workspace === 'packages'">
+                          <span class="adm-trunc" :title="entry.category">{{ entry.category }}</span>
+                          <span v-if="entry.sort_id" class="adm-catalog-order ledger-order" title="排序值">#{{ entry.sort_id }}</span>
+                        </template>
+                        <span v-else class="adm-trunc" :title="progress(entry).label">{{ entry.tiers.length }} 个档位 · {{ progress(entry).label }}</span>
+                      </span>
+                      <span v-if="workspace === 'packages'" class="adm-mono adm-catalog-meta adm-trunc" :title="'ID ' + (entry.content_id ?? entry.id) + ' · 限购 ' + entry.limit">
+                        ID {{ entry.content_id ?? entry.id }} · {{ entry.game === 'daihao' ? '$' + entry.price_usd : '¥' + entry.price_cny }} · {{ entry.draws }} 抽 · {{ entry.points }} 分
+                      </span>
+                      <span v-else class="adm-mono adm-catalog-meta adm-trunc" :title="campaignPeriod(entry)">{{ campaignPeriod(entry, true) }}</span>
+                    </button>
+                  </li>
+                </ul>
               </div>
-              <form class="ledger-panel ledger-editor-form" novalidate @submit.prevent="save">
-                <div ref="editorBody" class="ledger-editor-body">
-                  <div v-if="error" ref="errorSummary" class="ledger-panel ledger-error" role="alert" tabindex="-1">
-                    <p>{{ error }}</p>
-                    <ul v-if="Object.keys(fieldErrors).length"><li v-for="(message, key) in fieldErrors" :key="key"><a :href="'#ledger-' + key" @click.prevent="focusField(key)">{{ message }}</a></li></ul>
-                  </div>
-                  <fieldset :disabled="saving">
-                    <legend>编辑信息</legend>
-                    <div v-if="workspace !== 'settings'" class="ledger-fields">
-                      <label>游戏 / 币种<select id="ledger-game" v-model="form.game" :disabled="!!form.id"><option value="daihao">代号鸢 · USD</option><option value="ru">如鸢 · CNY</option></select></label>
-                      <label>名称<input id="ledger-name" v-model="form.name" maxlength="120" :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'ledger-error-name' : undefined"><small v-if="fieldErrors.name" id="ledger-error-name">{{ fieldErrors.name }}</small></label>
-                    </div>
-                    <div v-if="workspace === 'packages'" class="ledger-fields">
-                      <label v-for="field in packageFields" :key="field.key">{{ field.label === 'price' ? '价格（' + (form.game === 'daihao' ? 'USD' : 'CNY') + '）' : field.label }}<input :id="'ledger-' + field.key" v-model="form[field.key]" :type="field.type" :step="field.step" :min="field.min" :max="field.max" :maxlength="field.maxlength" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
-                      <label class="ledger-check"><input v-model="form.enabled" type="checkbox">启用（保存后立即作为公共商品显示）</label>
-                    </div>
-                    <template v-if="workspace === 'campaigns'">
-                      <p class="ledger-hint">时间必须含时区偏移，例如 2026-10-11T12:00:00+08:00。按下面的 IANA 时区展示。新活动必须填写开始和结束；不延长历史活动。</p>
-                      <p v-if="form.source_note" class="ledger-hint">{{ form.source_note }}</p>
-                      <div class="ledger-fields">
-                        <label v-for="field in campaignFields" :key="field.key">{{ field.label }}<input :id="'ledger-' + field.key" v-model="form[field.key]" :placeholder="field.placeholder" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
-                        <label>状态<select id="ledger-status" v-model="form.status"><option value="draft">草稿</option><option value="published">发布</option><option value="disabled">停用</option></select></label>
-                      </div>
-                      <h3>奖励档位</h3>
-                      <small v-if="fieldErrors.tiers" id="ledger-tiers" role="alert" tabindex="-1">{{ fieldErrors.tiers }}</small>
-                      <article v-for="(tier, index) in form.tiers" :key="index" class="ledger-tier">
-                        <div class="ledger-fields">
-                          <label>第 {{ index + 1 }} 档 · 积分门槛<input v-model.number="tier.points" type="number" min="1" max="10000000" step="1" :aria-label="'第' + (index + 1) + '档积分门槛'"></label>
-                          <label>顺序<input v-model.number="tier.sort_id" type="number" min="0" max="1000000" step="1" :aria-label="'第' + (index + 1) + '档顺序'"></label>
-                          <label class="ledger-check"><input v-model="tier.enabled" type="checkbox" :aria-label="'启用第' + (index + 1) + '档'">启用档位（取消以停用）</label>
-                        </div>
-                        <div v-for="(reward, ri) in tier.rewards" :key="ri" class="ledger-fields ledger-reward">
-                          <label>奖励名称<input v-model="reward.name" maxlength="120" :aria-label="'第' + (index + 1) + '档奖励' + (ri + 1) + '名称'"></label>
-                          <label>数量<input v-model.number="reward.count" type="number" min="1" max="10000000" step="1" :aria-label="'第' + (index + 1) + '档奖励' + (ri + 1) + '数量'"></label>
-                          <button type="button" :aria-label="'移除第' + (index + 1) + '档奖励' + (ri + 1)" @click="tier.rewards.splice(ri, 1)">移除奖励</button>
-                        </div>
-                        <button type="button" @click="tier.rewards.push({ name: '', count: 1 })">添加奖励</button>
-                        <button v-if="!form.id" type="button" @click="form.tiers.splice(index, 1)">移除未保存档位</button>
-                      </article>
-                      <button type="button" @click="form.tiers.push(newTier(form.tiers.length))">添加档位</button>
-                    </template>
-                    <label v-if="workspace === 'settings'">USD→CNY 默认参考汇率<input id="ledger-exchange_rate" v-model="form.exchange_rate" type="number" min="0.0001" max="10000" step="any" :aria-invalid="!!fieldErrors.exchange_rate" :aria-describedby="fieldErrors.exchange_rate ? 'ledger-error-exchange_rate' : undefined"><small v-if="fieldErrors.exchange_rate" id="ledger-error-exchange_rate">{{ fieldErrors.exchange_rate }}</small></label>
-                  </fieldset>
-                  <section class="ledger-preview" aria-label="发布数据预览">
-                    <h3>公开数据预览</h3>
-                    <template v-if="workspace === 'packages'"><p>{{ gameLabel(form.game) }} · {{ form.name || '未命名礼包' }} · {{ form.game === 'daihao' ? 'USD' : 'CNY' }} {{ form.price }} · {{ form.draws }} 抽 · {{ form.points }} 分</p><p>{{ form.enabled ? '保存后立即公开' : '已停用，不再作为新商品展示' }} · {{ form.extra }}</p></template>
-                    <template v-else-if="workspace === 'campaigns'"><p>{{ gameLabel(form.game) }} · {{ form.name }} · {{ progress(form).label }}</p><p>{{ formatLedgerTime(form.starts_at, form.time_zone) }} — {{ formatLedgerTime(form.ends_at, form.time_zone) }} · {{ form.time_zone }}</p><p v-for="(tier, i) in form.tiers" :key="i">{{ tier.enabled ? '' : '已停用 · ' }}{{ tier.points }} 分：{{ tier.rewards.map(r => r.name + ' ×' + r.count).join('、') }}</p><p class="ledger-hint">未开始、结束、停用活动仅供预算或历史参考，不表示当前可领取。</p></template>
-                    <p v-else>新预算默认：1 USD = {{ form.exchange_rate }} CNY；用户自选和历史汇率优先。</p>
-                  </section>
-                </div>
-                <div class="ledger-actions ledger-editor-footer">
-                  <button class="ledger-primary" type="submit" :disabled="saving || loading || conflict">{{ saving ? '保存中…' : '确认预览并保存' }}</button>
-                  <button type="button" :disabled="saving" @click="close()">取消编辑</button>
-                  <button v-if="conflict" type="button" :disabled="saving || loading" @click="close(true)">放弃修改并刷新</button>
-                </div>
-              </form>
             </section>
-            <p v-else-if="isCatalog && !compact" class="ledger-panel ledger-editor-empty">{{ loading ? '正在读取公共数据…' : workspace === 'packages' ? '选择左侧礼包进行编辑，或新增礼包。' : '选择左侧活动进行编辑，或新增活动。' }}</p>
+            <section v-else-if="!form" class="adm-pane" aria-labelledby="ledger-settings-title">
+              <div class="adm-pane-head"><h2 id="ledger-settings-title">默认参考汇率</h2></div>
+              <div v-if="data" class="adm-form">
+                <p>1 USD = <b>{{ data.settings.exchange_rate }}</b> CNY</p>
+                <p class="ledger-hint">{{ exchangeRateHint }}</p>
+                <div><button ref="settingsButton" type="button" class="adm-btn" :disabled="loading" @click="open(data.settings)">修改默认汇率</button></div>
+              </div>
+              <div v-else-if="loadError" class="adm-empty" role="alert">
+                <strong>{{ loadError }}</strong><button class="adm-btn adm-btn-sm" type="button" @click="load()">重试</button>
+              </div>
+              <p v-else class="adm-empty" role="status">正在读取公共数据…</p>
+            </section>
+
+            <section v-if="isCatalog || form" class="adm-pane" :class="{ 'adm-pane-detail': isCatalog }" :aria-label="isCatalog ? '账房目录编辑' : '编辑默认参考汇率'">
+              <div v-if="loading && !data" class="adm-pane-body adm-editor-skeleton" aria-hidden="true">
+                <i class="skeleton-fill skeleton-title" /><i v-for="n in 6" :key="n" class="skeleton-fill skeleton-control" />
+              </div>
+              <div v-else-if="!form" class="adm-empty">
+                <MousePointerClick :size="28" aria-hidden="true" /><strong>{{ workspace === 'packages' ? '从左侧选择一个礼包' : '从左侧选择一项活动' }}</strong>
+              </div>
+              <template v-else>
+                <button v-if="isCatalog" ref="backTrigger" class="adm-back" type="button" :disabled="saving" @click="close()">
+                  <ArrowLeft :size="18" aria-hidden="true" />返回列表
+                </button>
+                <div class="adm-pane-head">
+                  <div class="ledger-heading">
+                    <h2 ref="editor" tabindex="-1">{{ isCatalog ? (form.id ? form.name || '未命名' : newLabel) : '编辑默认参考汇率' }}</h2>
+                    <p v-if="isCatalog && form.id" class="adm-pane-sub">
+                      {{ gameLabel(form.game) }} · ID {{ form.content_id ?? form.id }}
+                      <template v-if="workspace === 'packages'"> · {{ form.category }} · 限购 {{ form.limit }} · 排序 {{ form.sort_id }}</template>
+                    </p>
+                    <p v-else-if="!isCatalog" class="adm-pane-sub">{{ exchangeRateHint }}</p>
+                  </div>
+                  <span v-if="isCatalog && form.id && (workspace === 'packages' ? !form.enabled : form.status !== 'published')" class="adm-badge"
+                    :class="form.status === 'draft' ? 'adm-badge-info' : 'adm-badge-danger'">{{ form.status === 'draft' ? '草稿' : '已停用' }}</span>
+                </div>
+                <div ref="editorBody" class="adm-pane-body">
+                  <div v-if="error" ref="errorSummary" class="adm-alert ledger-error" role="alert" tabindex="-1">
+                    <TriangleAlert :size="16" aria-hidden="true" />
+                    <span>
+                      {{ error }}
+                      <template v-if="conflict && form.version != null"> 本地版本 r{{ form.version }}，服务器版本 {{ latestVersion != null && latestVersion !== form.version ? 'r' + latestVersion : '未读取' }}。</template>
+                      <ul v-if="Object.keys(fieldErrors).length"><li v-for="(message, key) in fieldErrors" :key="key"><a :href="'#ledger-' + key" @click.prevent="focusField(key)">{{ message }}</a></li></ul>
+                    </span>
+                    <button v-if="conflict" type="button" class="adm-btn adm-btn-sm" :disabled="saving || loading" @click="close(true)">放弃修改并刷新</button>
+                  </div>
+                  <form id="ledger-admin-form" class="adm-form" :class="{ 'adm-form-busy': saving }" novalidate @submit.prevent="save">
+                    <fieldset class="adm-fieldset" :disabled="saving || loading">
+                      <legend v-if="isCatalog">编辑信息</legend>
+                      <div v-if="workspace !== 'settings'" class="adm-grid-2 ledger-fields">
+                        <label class="adm-field"><span>游戏 / 币种</span><select id="ledger-game" v-model="form.game" :disabled="!!form.id"><option value="daihao">代号鸢 · USD</option><option value="ru">如鸢 · CNY</option></select></label>
+                        <label class="adm-field"><span>名称</span><input id="ledger-name" v-model="form.name" maxlength="120" :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'ledger-error-name' : undefined"><small v-if="fieldErrors.name" id="ledger-error-name">{{ fieldErrors.name }}</small></label>
+                      </div>
+                      <div v-if="workspace === 'packages'" class="adm-grid-2 ledger-fields">
+                        <label v-for="field in packageFields" :key="field.key" class="adm-field"><span>{{ field.label === 'price' ? '价格（' + (form.game === 'daihao' ? 'USD' : 'CNY') + '）' : field.label }}</span><input :id="'ledger-' + field.key" v-model="form[field.key]" :type="field.type" :step="field.step" :min="field.min" :max="field.max" :maxlength="field.maxlength" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
+                        <label class="ledger-check"><input v-model="form.enabled" type="checkbox">启用（保存后立即作为公共商品显示）</label>
+                      </div>
+                      <template v-if="workspace === 'campaigns'">
+                        <p class="ledger-hint">时间必须含时区偏移，例如 2026-10-11T12:00:00+08:00。按下面的 IANA 时区展示。新活动必须填写开始和结束；不延长历史活动。</p>
+                        <p v-if="form.source_note" class="ledger-hint">{{ form.source_note }}</p>
+                        <div class="adm-grid-2 ledger-fields">
+                          <label v-for="field in campaignFields" :key="field.key" class="adm-field"><span>{{ field.label }}</span><input :id="'ledger-' + field.key" v-model="form[field.key]" :placeholder="field.placeholder" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
+                          <label class="adm-field"><span>状态</span><select id="ledger-status" v-model="form.status"><option value="draft">草稿</option><option value="published">发布</option><option value="disabled">停用</option></select></label>
+                        </div>
+                        <h3>奖励档位</h3>
+                        <small v-if="fieldErrors.tiers" id="ledger-tiers" role="alert" tabindex="-1">{{ fieldErrors.tiers }}</small>
+                        <article v-for="(tier, index) in form.tiers" :key="index" class="ledger-tier">
+                          <div class="adm-grid-2 ledger-fields">
+                            <label class="adm-field"><span>第 {{ index + 1 }} 档 · 积分门槛</span><input v-model.number="tier.points" type="number" min="1" max="10000000" step="1" :aria-label="'第' + (index + 1) + '档积分门槛'"></label>
+                            <label class="adm-field"><span>顺序</span><input v-model.number="tier.sort_id" type="number" min="0" max="1000000" step="1" :aria-label="'第' + (index + 1) + '档顺序'"></label>
+                            <label class="ledger-check"><input v-model="tier.enabled" type="checkbox" :aria-label="'启用第' + (index + 1) + '档'">启用档位（取消以停用）</label>
+                          </div>
+                          <div v-for="(reward, ri) in tier.rewards" :key="ri" class="ledger-fields ledger-reward">
+                            <label class="adm-field"><span>奖励名称</span><input v-model="reward.name" maxlength="120" :aria-label="'第' + (index + 1) + '档奖励' + (ri + 1) + '名称'"></label>
+                            <label class="adm-field"><span>数量</span><input v-model.number="reward.count" type="number" min="1" max="10000000" step="1" :aria-label="'第' + (index + 1) + '档奖励' + (ri + 1) + '数量'"></label>
+                            <button class="adm-btn adm-btn-sm" type="button" :aria-label="'移除第' + (index + 1) + '档奖励' + (ri + 1)" @click="tier.rewards.splice(ri, 1)">移除奖励</button>
+                          </div>
+                          <button class="adm-btn adm-btn-sm" type="button" @click="tier.rewards.push({ name: '', count: 1 })">添加奖励</button>
+                          <button v-if="!form.id" class="adm-btn adm-btn-sm" type="button" @click="form.tiers.splice(index, 1)">移除未保存档位</button>
+                        </article>
+                        <button class="adm-btn adm-btn-sm" type="button" @click="form.tiers.push(newTier(form.tiers.length))">添加档位</button>
+                      </template>
+                      <label v-if="workspace === 'settings'" class="adm-field"><span>USD→CNY 默认参考汇率</span><input id="ledger-exchange_rate" v-model="form.exchange_rate" type="number" min="0.0001" max="10000" step="any" :aria-invalid="!!fieldErrors.exchange_rate" :aria-describedby="fieldErrors.exchange_rate ? 'ledger-error-exchange_rate' : undefined"><small v-if="fieldErrors.exchange_rate" id="ledger-error-exchange_rate">{{ fieldErrors.exchange_rate }}</small></label>
+                    </fieldset>
+                    <section class="ledger-preview" aria-label="发布数据预览">
+                      <h3>公开数据预览</h3>
+                      <template v-if="workspace === 'packages'"><p>{{ gameLabel(form.game) }} · {{ form.name || '未命名礼包' }} · {{ form.game === 'daihao' ? 'USD' : 'CNY' }} {{ form.price }} · {{ form.draws }} 抽 · {{ form.points }} 分</p><p>{{ form.enabled ? '保存后立即公开' : '已停用，不再作为新商品展示' }}<template v-if="form.extra"> · {{ form.extra }}</template></p></template>
+                      <template v-else-if="workspace === 'campaigns'"><p>{{ gameLabel(form.game) }} · {{ form.name }} · {{ progress(form).label }}</p><p>{{ formatLedgerTime(form.starts_at, form.time_zone) }} — {{ formatLedgerTime(form.ends_at, form.time_zone) }} · {{ form.time_zone }}</p><p v-for="(tier, i) in form.tiers" :key="i">{{ tier.enabled ? '' : '已停用 · ' }}{{ tier.points }} 分：{{ tier.rewards.map(r => r.name + ' ×' + r.count).join('、') }}</p><p class="ledger-hint">未开始、结束、停用活动仅供预算或历史参考，不表示当前可领取。</p></template>
+                      <p v-else>新预算默认：1 USD = {{ form.exchange_rate }} CNY；用户自选和历史汇率优先。</p>
+                    </section>
+                  </form>
+                </div>
+                <footer class="adm-pane-foot adm-save-wrap-mobile">
+                  <span class="adm-save-state adm-save-state-fluid" :class="{ 'adm-save-state-dirty': dirty && !saving }" role="status">
+                    {{ form.version > 0 ? 'r' + form.version + ' · ' : '' }}{{ saving ? '正在保存…' : dirty ? '有未保存修改' : isNew ? '尚未创建' : '已保存' }}
+                  </span>
+                  <button v-if="isNew || dirty || conflict" type="button" class="adm-btn touch-target" :disabled="saving || loading" @click="close()">放弃修改</button>
+                  <button class="adm-btn adm-btn-primary touch-target" type="submit" form="ledger-admin-form"
+                    :disabled="!canSave" :aria-label="saving ? '正在保存' : undefined">
+                    <LoaderCircle v-if="saving" :size="16" class="adm-btn-spinner adm-spin" aria-hidden="true" />
+                    <span :class="{ 'adm-btn-saving-label': saving }">确认预览并保存</span>
+                  </button>
+                </footer>
+              </template>
+            </section>
           </div>
         </template>
       </div>
-      <SiteFooter />
+      <p v-if="loadError && data" class="adm-notice" role="alert">{{ loadError }}</p>
+      <p v-else-if="notice" class="adm-notice" role="status">{{ notice }}</p>
     </main>
   </div>
 </template>
 
 <script setup>
-import { ArrowLeft, ArrowUpRight } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { ArrowLeft, ArrowUpRight, LoaderCircle, MousePointerClick, Plus, RefreshCw, Search, SearchX, TriangleAlert } from '@lucide/vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import IslandSidebar from '@/components/IslandSidebar.vue'
-import SiteFooter from '@/components/SiteFooter.vue'
 import { auth } from '@/store/auth.js'
 import { ADMIN_PERMISSIONS, hasPermission } from '@/utils/authPermissions.js'
 import { useUnsavedChanges } from '@/utils/useUnsavedChanges.js'
 import { dialog } from '@/utils/dialog.js'
 import { ledgerCampaignProgress, formatLedgerTime } from '@/utils/ledgerCatalog.js'
 import { getAdminLedgerCatalog, saveLedgerPackage, saveLedgerCampaign, saveLedgerSettings, previewLedgerCampaign } from '@/api/ledgerCatalog.js'
-import '@/styles/page-header.css'
 
 const workspaces = [{ key: 'packages', label: '礼包目录' }, { key: 'campaigns', label: '累充活动' }, { key: 'settings', label: '默认设置' }]
 const statusLabels = { draft: '草稿', published: '已发布', disabled: '已停用' }
@@ -150,21 +232,40 @@ const workspace = ref('packages'), data = ref(null), form = ref(null), baseline 
 const loading = ref(false), saving = ref(false), error = ref(''), notice = ref(''), fieldErrors = ref({}), conflict = ref(false)
 const loadError = ref('')
 const isCatalog = computed(() => workspace.value !== 'settings')
-const { isCompactNav: compact } = useViewportTier()
-const pageHeader = ref(null), workspaceTools = ref(null), workspaceOffset = ref(360)
+const { isPhone } = useViewportTier()
+const mobileDetail = ref(false)
+const newLabel = computed(() => workspace.value === 'packages' ? '新增礼包' : '新增活动')
+const exchangeRateHint = '仅用于用户尚未修改汇率的新预算。如鸢直接按人民币计价；已保存方案的汇率保持原值。'
 const errorSummary = ref(null), editor = ref(null), editorBody = ref(null)
-const listRegion = ref(null), newButton = ref(null)
-let listScrollY = 0
+const listRegion = ref(null), listBody = ref(null), newButton = ref(null), settingsButton = ref(null), backTrigger = ref(null)
+let listScrollY = 0, listScrollTop = 0
 const filters = reactive({ game: '', category: '', status: '', search: '' })
 const categories = computed(() => [...new Set((data.value?.packages || []).map(p => p.category))])
-const entries = computed(() => (data.value?.[workspace.value] || []).filter(entry =>
+const hasFilters = computed(() => !!(filters.game || filters.category || filters.status || filters.search))
+const catalogEntries = computed(() => isCatalog.value ? data.value?.[workspace.value] || [] : [])
+const entries = computed(() => catalogEntries.value.filter(entry =>
   (!filters.game || entry.game === filters.game) && (!filters.search || `${entry.name} ${entry.content_id ?? entry.id}`.toLowerCase().includes(filters.search.toLowerCase())) &&
   (!filters.status || (workspace.value === 'packages' ? (entry.enabled ? 'enabled' : 'disabled') : entry.status) === filters.status) &&
   (workspace.value !== 'packages' || !filters.category || entry.category === filters.category)))
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== baseline.value)
-onBeforeRouteLeave(() => !saving.value)
-onBeforeRouteUpdate(() => !saving.value)
-const discard = useUnsavedChanges(computed(() => dirty.value || saving.value), '账房公共数据')
+const isNew = computed(() => isCatalog.value && !!form.value && !form.value.id)
+const canSave = computed(() => permitted.value && !!form.value && !loading.value && !saving.value && !conflict.value && (isNew.value || dirty.value))
+const latestVersion = computed(() => (isCatalog.value
+  ? catalogEntries.value.find(entry => entry.id === form.value?.id)
+  : data.value?.settings)?.version)
+const guardReady = ref(false), draftGuard = ref(null)
+const DraftGuard = defineComponent({
+  props: { dirty: Boolean, busy: Boolean },
+  setup(props, { expose }) {
+    onBeforeRouteLeave(() => !props.busy)
+    onBeforeRouteUpdate(() => !props.busy)
+    expose({ confirm: useUnsavedChanges(toRef(props, 'dirty'), '账房公共数据') })
+    return () => null
+  }
+})
+// Register after the startup router callback has finished mounting the app.
+onMounted(() => { guardReady.value = true })
+const discard = () => draftGuard.value.confirm()
 let generation = 0, alive = true
 const current = token => alive && permitted.value && token === generation
 const packageFields = [
@@ -179,13 +280,21 @@ const packageFields = [
 const campaignFields = [{ key: 'starts_at', label: '开始时间（含偏移）', placeholder: '2026-10-11T12:00:00+08:00' }, { key: 'ends_at', label: '结束时间（含偏移）', placeholder: '2026-10-18T23:59:59+08:00' }, { key: 'time_zone', label: '展示时区（IANA）', placeholder: 'Asia/Shanghai' }]
 const newTier = index => ({ points: 100, sort_id: index, enabled: true, rewards: [{ name: '', count: 1 }] })
 function progress(entry) { return ledgerCampaignProgress([{ ...entry, tiers: entry.tiers || [] }], entry.game, 0, Date.now())[0] }
+function campaignPeriod(entry, compact = false) {
+  const time = value => {
+    const formatted = formatLedgerTime(value, entry.time_zone)
+    return compact && value ? formatted.slice(0, 16).replaceAll('/', '-') : formatted
+  }
+  return time(entry.starts_at) + ' — ' + time(entry.ends_at) + (compact ? '' : ' · ' + entry.time_zone)
+}
+function clearFilters() { Object.assign(filters, { game: '', category: '', status: '', search: '' }) }
 function focusField(key) { document.getElementById('ledger-' + key)?.focus() }
 async function fail(message, token = generation) {
   error.value = message
   await nextTick()
   if (current(token)) errorSummary.value?.focus()
 }
-async function load() {
+async function load({ keepDraft = false } = {}) {
   if (!permitted.value || loading.value) return
   const token = generation
   loading.value = true; loadError.value = ''
@@ -193,6 +302,11 @@ async function load() {
     const result = await getAdminLedgerCatalog()
     if (!current(token)) return
     data.value = result
+    if (!keepDraft && !dirty.value && !conflict.value) {
+      if (isCatalog.value && (!form.value || form.value.id)) {
+        selectEntry(catalogEntries.value.find(entry => entry.id === form.value?.id) || entries.value[0])
+      } else if (!isCatalog.value && form.value) selectEntry(result.settings)
+    }
     return result
   } catch (err) {
     if (current(token)) loadError.value = err.message || '读取失败，请重试'
@@ -211,53 +325,76 @@ function setForm(entry) {
   else form.value = { ...entry }
   baseline.value = JSON.stringify(form.value)
 }
+function selectEntry(entry) {
+  resetEditor()
+  if (entry) setForm(entry)
+  if (editorBody.value) editorBody.value.scrollTop = 0
+}
+
 async function open(entry) {
   if (!permitted.value || loading.value || saving.value) return
-  if (entry?.id && entry.id === form.value?.id) {
-    editor.value?.focus({ preventScroll: true })
-    return
-  }
   const token = generation, kind = workspace.value, draft = form.value
-  if (draft && !await discard()) return
-  if (!current(token) || workspace.value !== kind || form.value !== draft || saving.value || loading.value) return
-  if (!draft) listScrollY = window.scrollY
-  resetEditor()
-  notice.value = ''
-  setForm(entry)
+  if (!entry?.id || entry.id !== draft?.id) {
+    if (draft && !await discard()) return
+    if (!current(token) || workspace.value !== kind || form.value !== draft || saving.value || loading.value) return
+    resetEditor()
+    setForm(entry)
+    notice.value = ''
+    if (editorBody.value) editorBody.value.scrollTop = 0
+  }
+  if (isCatalog.value) {
+    listScrollY = window.scrollY
+    listScrollTop = listBody.value?.scrollTop || 0
+    mobileDetail.value = true
+  }
   await nextTick()
   if (!current(token) || !form.value || workspace.value !== kind) return
-  if (editorBody.value) editorBody.value.scrollTop = 0
-  if (compact.value) editor.value?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
-  editor.value?.focus({ preventScroll: true })
+  if (isCatalog.value && isPhone.value) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    backTrigger.value?.focus({ preventScroll: true })
+  } else editor.value?.focus({ preventScroll: true })
 }
+
 async function restoreList(id, token, kind) {
+  mobileDetail.value = false
   await nextTick()
-  if (!current(token) || !isCatalog.value || workspace.value !== kind || form.value) return
-  const index = entries.value.findIndex(entry => entry.id === id)
-  const row = listRegion.value?.querySelectorAll('.ledger-row')[index]
-  if (compact.value) window.scrollTo({ top: listScrollY, behavior: 'instant' })
+  if (!current(token) || workspace.value !== kind) return
+  if (!isCatalog.value) {
+    settingsButton.value?.focus({ preventScroll: true })
+    return
+  }
+  if (isPhone.value && listBody.value) listBody.value.scrollTop = listScrollTop
+  const row = id && listRegion.value?.querySelector(`[data-ledger-id="${CSS.escape(id)}"]`)
   const target = row || (id ? listRegion.value : newButton.value)
+  if (isPhone.value) {
+    window.scrollTo({ top: listScrollY, behavior: 'instant' })
+    row?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' })
+  }
   const focusTarget = target && !target.disabled ? target : listRegion.value
-  if (compact.value) row?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' })
   focusTarget?.focus({ preventScroll: true })
 }
+
 async function close(refresh = false) {
-  if (saving.value || !form.value || (refresh && loading.value)) return
+  if (saving.value || !form.value || loading.value) return
   const token = generation, kind = workspace.value, draft = form.value
-  if (!await discard() || !current(token) || draft !== form.value || saving.value) return
-  if (refresh && loading.value) return
-  resetEditor()
-  if (refresh) await load()
+  if (!await discard() || !current(token) || draft !== form.value || saving.value || loading.value) return
+  if (refresh && !await load({ keepDraft: true })) return
+  if (!current(token) || draft !== form.value || workspace.value !== kind) return
+  selectEntry(isCatalog.value ? catalogEntries.value.find(entry => entry.id === draft.id) || entries.value[0] : null)
   await restoreList(draft.id, token, kind)
 }
+
 async function switchWorkspace(key) {
   if (saving.value || workspace.value === key) return
   const token = generation, kind = workspace.value, draft = form.value
   if (draft && !await discard()) return
   if (!current(token) || workspace.value !== kind || form.value !== draft || saving.value) return
-  resetEditor()
   workspace.value = key; filters.status = ''; filters.category = ''; notice.value = ''
+  mobileDetail.value = false; listScrollY = 0; listScrollTop = 0
+  if (listBody.value) listBody.value.scrollTop = 0
+  selectEntry(entries.value[0])
 }
+
 function payload() {
   const f = form.value, errors = {}
   const number = (key, min, max, integer = false) => {
@@ -287,7 +424,7 @@ function payload() {
   return Object.keys(errors).length ? null : body
 }
 async function save() {
-  if (!permitted.value || !form.value || loading.value || saving.value || conflict.value) return
+  if (!canSave.value) return
   const body = payload()
   if (!body) return fail('请修正以下字段后重试；编辑内容已保留。')
   const token = generation, id = form.value.id, kind = workspace.value
@@ -307,47 +444,38 @@ async function save() {
     if (!current(token)) return
     savedId = id ?? result?.id
     baseline.value = JSON.stringify(form.value)
-    const refreshed = await load()
+    const refreshed = await load({ keepDraft: true })
     if (!current(token)) return
-    if (kind !== 'settings' && !compact.value && savedId != null) {
+    if (kind === 'settings') resetEditor()
+    else {
       const refreshedEntry = refreshed?.[kind]?.find(entry => entry.id === savedId)
       const savedEntry = refreshedEntry ?? (!refreshed && result?.id === savedId ? result : null)
-      if (savedEntry) setForm(savedEntry)
-      else resetEditor()
-    } else resetEditor()
+      selectEntry(savedEntry || entries.value[0])
+    }
     notice.value = '已保存公共数据；用户刷新账房后生效，私人快照保留原值。'
   } catch (err) {
     if (current(token)) { conflict.value = err.status === 409; await fail(err.message || '保存失败，编辑内容已保留', token) }
     return
   } finally { if (current(token)) saving.value = false }
-  if (!form.value) await restoreList(savedId, token, kind)
+  if (isPhone.value || !form.value) await restoreList(savedId, token, kind)
 }
 watch([identity, permitted], () => {
-  generation++; data.value = null; loading.value = false; saving.value = false; loadError.value = ''; notice.value = ''; listScrollY = 0
+  generation++; data.value = null; loading.value = false; saving.value = false; loadError.value = ''; notice.value = ''; listScrollY = 0; listScrollTop = 0; mobileDetail.value = false
   resetEditor()
   if (permitted.value) load()
 }, { immediate: true, flush: 'sync' })
-watch(workspaceTools, (tools, _, onCleanup) => {
-  if (!tools || !pageHeader.value || typeof ResizeObserver === 'undefined') return
-  const observer = new ResizeObserver(() => {
-    workspaceOffset.value = Math.ceil(tools.getBoundingClientRect().bottom + window.scrollY) + 16
-  })
-  observer.observe(pageHeader.value)
-  observer.observe(tools)
-  onCleanup(() => observer.disconnect())
-}, { flush: 'post' })
+watch(filters, () => {
+  if (!data.value || !isCatalog.value || loading.value || saving.value || dirty.value || conflict.value || (form.value && !form.value.id)) return
+  if (!entries.value.some(entry => entry.id === form.value?.id)) {
+    selectEntry(entries.value[0])
+    if (!form.value) mobileDetail.value = false
+  }
+})
 onBeforeUnmount(() => {
   alive = false
   generation++
 })
 </script>
 
-<style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.ledger-panel{background:var(--surface);border:1px solid var(--line);border-radius:16px}.ledger-admin h2,.ledger-admin h3{color:var(--ink)}.ledger-nav{background:var(--surface);border:1px solid var(--line);border-radius:12px}.ledger-nav [aria-pressed=true]{background:var(--yellow);box-shadow:inset 0 -2px var(--tea)}.ledger-admin button,.ledger-nav a,.ledger-admin summary{cursor:pointer;color:var(--ink);border:1px solid var(--line);border-radius:10px;background:var(--surface)}.ledger-admin button:disabled{opacity:.55;cursor:default}.ledger-admin .ledger-primary{background:var(--tea);color:var(--on-strong)}.ledger-admin :focus-visible{outline:2px solid var(--theme-focus, var(--tea));outline-offset:2px}.ledger-admin input,.ledger-admin select{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}.ledger-admin small,.ledger-error{color:var(--theme-danger-text, var(--rouge))}.ledger-admin [aria-invalid=true]{border-color:var(--rouge)}.ledger-hint{color:var(--ink-60)}.ledger-badge{border:1px solid var(--line);border-radius:20px}.ledger-admin fieldset{border:0}.ledger-tier,.ledger-preview{border:1px solid var(--line);border-radius:12px;background:var(--cream)}.ledger-admin a{color:var(--theme-strong-text, var(--tea))}
-.ledger-row:hover:not(:disabled), .ledger-row[aria-current="true"] { background: var(--cream); }
-.ledger-row[aria-current="true"] { box-shadow: inset 3px 0 var(--accent); }
-.ledger-admin .ledger-row:focus-visible { outline-offset: -3px; }
-</style>
 <style scoped src="./ledgerAdminDesktop.css"></style>
 <style scoped src="./ledgerAdminMobile.css"></style>

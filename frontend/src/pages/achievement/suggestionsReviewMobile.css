@@ -1,0 +1,5 @@
+@media (max-width: 767px) {
+  .adm-suggestions-review .adm-review-fields :deep(.candidate-fields) { grid-template-columns: minmax(0, 1fr); }
+  .adm-review-state { order: -1; }
+  .adm-suggestions-review .adm-show-detail .adm-notice { bottom: calc(98px + env(safe-area-inset-bottom)); }
+}

@@ -1,124 +1,196 @@
 <template>
-  <div class="calendar-page calendar-admin" :class="{ 'calendar-directory-active': workspace === 'directory' }">
+  <div>
     <IslandSidebar />
-    <main id="main-content">
-      <header class="page-header page-header--mobile-context"><div class="wrap">
-        <router-link class="page-header-back" to="/manage" aria-label="返回管理工作台"><ArrowLeft :size="16" aria-hidden="true" /> 返回管理工作台</router-link>
-        <h1 class="page-header-title">活动日历管理</h1>
-        <p class="page-header-description">维护公共活动日程，处理用户补充建议。</p>
-      </div></header>
-      <div class="wrap calendar-content">
-        <p v-if="!permitted" class="calendar-panel" role="alert">需要活动日历维护权限。</p>
-        <template v-else>
-          <nav class="calendar-actions calendar-workspace-nav" aria-label="活动管理工作区"><button type="button" :aria-pressed="workspace === 'directory'" @click="switchWorkspace('directory')">活动目录</button><button type="button" :aria-pressed="workspace === 'suggestions'" @click="switchWorkspace('suggestions')">用户建议</button></nav>
-          <CalendarSuggestionsReview v-if="workspace === 'suggestions'" ref="suggestionsReview" />
-          <template v-else>
-          <section v-show="showDirectory" class="calendar-directory-controls" aria-labelledby="calendar-list-title">
-            <header class="calendar-workspace-head">
-              <h2 id="calendar-list-title">活动目录</h2>
-              <div class="calendar-actions"><button type="button" :disabled="exporting" @click="exportAll">{{ exporting ? '导出中…' : '导出全部' }}</button><button type="button" :disabled="loading || saving" @click="classificationImporting = true">导入更新分类</button><button type="button" :disabled="loading || saving" @click="importing = true">批量导入</button><button ref="newButton" type="button" class="calendar-primary" :disabled="loading || (saving && editing)" @click="open()">新建活动</button></div>
-            </header>
-            <form class="calendar-panel calendar-form" @submit.prevent="load()">
-              <div class="calendar-fields">
-                <label>游戏<select v-model="filters.game"><option value="">全部游戏</option><option v-for="game in CALENDAR_GAMES" :key="game">{{ game }}</option></select></label>
-                <label>类型<select v-model="displayGroup"><option value="">全部类型</option><option v-for="(label, key) in CALENDAR_DISPLAY_GROUPS" :key="key" :value="key">{{ label }}</option></select></label>
-                <label>启用状态<select v-model="filters.enabled"><option value="">全部状态</option><option value="true">已启用</option><option value="false">已停用</option></select></label>
-                <label>搜索标题<input v-model.trim="filters.search" type="search" maxlength="120" placeholder="输入活动标题"></label>
-                <label>日期范围起点<input v-model="filters.from" type="date"></label>
-                <label>日期范围终点<input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
-                <label>排序<select v-model="sortOrder"><option value="desc">开始日期：由新到旧</option><option value="asc">开始日期：由旧到新</option></select></label>
-              </div>
-              <div class="calendar-actions"><button type="submit" :disabled="loading || saving">{{ loading ? '读取中…' : '筛选 / 刷新' }}</button><button type="button" :disabled="loading || saving" @click="clearFilters">清空筛选</button></div>
-            </form>
-            <p v-if="listError" ref="listErrorSummary" class="calendar-panel calendar-error" role="alert" tabindex="-1">{{ listError }}</p>
-            <p v-if="notice && !form" class="calendar-panel" role="status">{{ notice }}</p>
-          </section>
-
-          <div class="calendar-catalog-workspace">
-            <section v-show="showDirectory" ref="listRegion" class="calendar-list calendar-catalog-list" aria-label="活动目录列表" tabindex="-1">
-              <p v-if="loading && !sortedEntries.length" role="status">正在读取活动目录…</p>
-              <p v-else-if="!sortedEntries.length && !listError" class="calendar-panel">没有符合条件的活动。</p>
-              <button v-for="entry in sortedEntries" :key="entry.item.id" type="button" class="calendar-catalog-row"
-                :aria-current="selectedId === entry.item.id ? 'true' : undefined" :disabled="loading || (saving && editing)" @click="open(entry)">
-                <span class="calendar-badges"><span class="calendar-game">{{ entry.item.game }}</span><span class="calendar-category">{{ calendarDisplay(entry.item).path }}</span><span class="calendar-state">{{ entry.enabled ? '已启用' : '已停用' }}</span></span>
-                <strong>{{ entry.item.title }}</strong>
-                <span class="calendar-range">{{ calendarRangeLabel(entry.item) }} · {{ entry.item.time_zone }}</span>
-                <span class="calendar-hint">{{ entry.read_only ? readOnlySource(entry) : '手工整理' }} · 最近修改：{{ modifiedLabel(entry.updated_at) }}</span>
-                <span v-if="(!calendarDisplay(entry.item).key || calendarDisplay(entry.item).preserved) && !entry.read_only" class="calendar-hint">原分类：{{ calendarDisplay(entry.item).original }}</span>
-                <span v-if="entry.source_note" class="calendar-hint calendar-catalog-note">来源备注：{{ entry.source_note }}</span>
+    <main id="main-content" class="adm-catalog adm-main" :class="{ 'adm-main-workspace': workspace === 'directory', 'adm-show-detail': mobileDetail }">
+      <div class="adm-wrap">
+        <AdminPageHeader title="活动日历管理">
+          <template v-if="permitted && workspace === 'directory'" #context>活动 <b>{{ loading || listError ? '—' : entries.length }}</b> 条</template>
+          <template v-if="permitted && workspace === 'directory'" #actions>
+            <button class="adm-icon touch-target" type="button" aria-label="筛选并刷新活动" title="筛选并刷新活动" :disabled="loading || busy" @click="applyFilters">
+              <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
+            </button>
+            <div ref="menuAnchor" class="adm-pop-anchor" @focusout="onMenuFocusOut" @keydown.esc.stop.prevent="closeMenu(true)">
+              <button ref="menuTrigger" class="adm-icon touch-target" type="button" aria-label="活动目录更多操作" title="活动目录更多操作" :aria-expanded="showMenu" aria-controls="adm-calendar-menu" :disabled="loading || busy" @click="toggleMenu">
+                <Ellipsis :size="16" aria-hidden="true" />
               </button>
+              <div v-show="showMenu" id="adm-calendar-menu" class="adm-pop">
+                <button type="button" @click="openImport('activity')"><FileUp :size="16" aria-hidden="true" />批量导入</button>
+                <button type="button" @click="openImport('classification')"><ListTree :size="16" aria-hidden="true" />导入更新分类</button>
+                <button type="button" :disabled="exporting" @click="exportAll"><FileDown :size="16" aria-hidden="true" />{{ exporting ? '导出中…' : '导出全部' }}</button>
+              </div>
+            </div>
+            <button ref="newButton" class="adm-btn adm-btn-primary touch-target" type="button" aria-label="新建活动" :disabled="loading || busy" @click="open()">
+              <Plus :size="16" aria-hidden="true" /><span class="adm-btn-label">新建活动</span>
+            </button>
+          </template>
+        </AdminPageHeader>
+
+        <p v-if="!permitted" class="adm-alert" role="alert">需要活动日历维护权限。</p>
+        <template v-else>
+          <form class="adm-toolbar adm-calendar-toolbar" @submit.prevent="applyFilters">
+            <nav class="adm-seg" aria-label="活动管理工作区">
+              <button type="button" :aria-pressed="workspace === 'directory'" @click="switchWorkspace('directory')">活动目录</button>
+              <button type="button" :aria-pressed="workspace === 'suggestions'" :disabled="busy" @click="switchWorkspace('suggestions')">用户建议</button>
+            </nav>
+            <template v-if="workspace === 'directory'">
+              <label class="adm-search"><Search :size="16" aria-hidden="true" /><input v-model.trim="filters.search" type="search" maxlength="120" aria-label="搜索标题" placeholder="搜索活动标题"></label>
+              <div class="adm-calendar-selects">
+                <select v-model="filters.game" class="adm-select" aria-label="按游戏筛选"><option value="">全部游戏</option><option v-for="game in CALENDAR_GAMES" :key="game">{{ game }}</option></select>
+                <select v-model="displayGroup" class="adm-select" aria-label="按类型筛选"><option value="">全部类型</option><option v-for="(label, key) in CALENDAR_DISPLAY_GROUPS" :key="key" :value="key">{{ label }}</option></select>
+                <select v-model="filters.enabled" class="adm-select" aria-label="按启用状态筛选"><option value="">全部状态</option><option value="true">已启用</option><option value="false">已停用</option></select>
+              </div>
+              <details ref="advancedFilters" class="adm-calendar-filters adm-pop-anchor" @keydown.esc.stop.prevent="advancedFilters.open = false; advancedFilters.querySelector('summary').focus()">
+                <summary class="adm-btn"><SlidersHorizontal :size="15" aria-hidden="true" />日期与排序</summary>
+                <div class="adm-calendar-filter-pop">
+                  <label class="adm-field"><span>日期范围起点</span><input v-model="filters.from" type="date"></label>
+                  <label class="adm-field"><span>日期范围终点</span><input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
+                  <label class="adm-field"><span>排序</span><select v-model="sortOrder"><option value="desc">开始日期：由新到旧</option><option value="asc">开始日期：由旧到新</option></select></label>
+                  <div class="adm-calendar-filter-actions">
+                    <button class="adm-btn adm-btn-sm" type="button" :disabled="loading || busy || !hasFilters" @click="clearFilters">清空筛选</button>
+                    <button class="adm-btn adm-btn-sm adm-btn-primary" type="submit" :disabled="loading || busy">应用筛选</button>
+                  </div>
+                </div>
+              </details>
+              <button class="adm-btn" type="submit" :disabled="loading || busy">筛选</button>
+              <span class="adm-count" aria-live="polite">显示 <b>{{ loading || listError ? '—' : sortedEntries.length }}</b> / 共 {{ loading || listError ? '—' : entries.length }}</span>
+            </template>
+          </form>
+
+          <div v-if="workspace === 'suggestions'" class="calendar-page adm-calendar-review">
+            <CalendarSuggestionsReview ref="suggestionsReview" />
+          </div>
+          <div v-else class="adm-split">
+            <section class="adm-pane adm-pane-list" aria-label="活动目录列表">
+              <div ref="listRegion" class="adm-pane-body" tabindex="-1">
+                <p v-if="loading && !sortedEntries.length" class="adm-sr-only" role="status">正在读取活动目录…</p>
+                <ul v-if="loading && !sortedEntries.length" class="adm-catalog-list" aria-hidden="true">
+                  <li v-for="n in 10" :key="n" class="adm-catalog-row adm-catalog-skeleton"><i v-for="line in 3" :key="line" class="skeleton-fill skeleton-line" /></li>
+                </ul>
+                <div v-else-if="listError" ref="listErrorSummary" class="adm-alert adm-calendar-error" role="alert" tabindex="-1">
+                  <TriangleAlert :size="16" aria-hidden="true" /><span>{{ listError }}</span>
+                </div>
+                <div v-if="!loading && !sortedEntries.length && !listError" class="adm-empty">
+                  <SearchX :size="28" aria-hidden="true" /><strong>{{ hasFilters ? '没有符合条件的活动' : '目录中暂无活动' }}</strong>
+                  <button v-if="hasFilters" class="adm-btn adm-btn-sm" type="button" @click="clearFilters">清空筛选</button>
+                </div>
+                <ul v-if="sortedEntries.length" class="adm-catalog-list">
+                  <li v-for="entry in sortedEntries" :key="entry.item.id">
+                    <button type="button" class="adm-catalog-row" :data-calendar-id="entry.item.id" :aria-pressed="selectedId === entry.item.id" :disabled="loading || busy" @click="open(entry)">
+                      <span class="adm-catalog-title">
+                        <strong class="adm-trunc" :title="entry.item.title">{{ entry.item.title }}</strong>
+                        <span v-if="!entry.enabled" class="adm-badge">已停用</span>
+                        <span v-else-if="entry.read_only" class="adm-badge adm-badge-line" :title="readOnlySource(entry)">只读</span>
+                        <span v-if="selectedId === entry.item.id && dirty" class="adm-dirty-dot" role="img" aria-label="有未保存修改" />
+                      </span>
+                      <span class="adm-catalog-meta adm-catalog-path">
+                        <span class="adm-catalog-game">{{ entry.item.game }}</span><span class="adm-trunc" :title="pathOf(entry.item)">{{ pathOf(entry.item) }}</span>
+                        <time class="adm-trunc adm-calendar-row-date" :datetime="entry.item.start_date" :title="calendarRangeLabel(entry.item) + ' · ' + entry.item.time_zone">{{ entry.item.start_date }}</time>
+                      </span>
+                      <span class="adm-mono adm-trunc adm-catalog-id" :title="entry.item.id">{{ entry.item.id }}</span>
+                    </button>
+                  </li>
+                </ul>
+              </div>
             </section>
 
-            <section v-if="editing" ref="editor" class="calendar-panel calendar-editor calendar-catalog-editor" aria-labelledby="calendar-editor-title" tabindex="-1">
-              <div class="calendar-editor-identity">
-                <button v-if="compact" type="button" :disabled="saving" @click="requestClose()">返回活动目录</button>
-                <template v-if="form">
-                  <p v-if="form.id" class="page-header-context">编辑活动</p>
-                  <h2 id="calendar-editor-title">{{ form.id ? (form.title || '未命名活动') : '新建活动' }}</h2>
-                  <p class="calendar-hint calendar-draft-status">{{ dirty ? '有未保存修改' : '尚未修改' }}</p>
-                </template>
-                <template v-else>
-                  <p class="page-header-context">{{ readOnlySource(readOnlyEntry) }}</p>
-                  <h2 id="calendar-editor-title">{{ readOnlyEntry.item.title }}</h2>
-                </template>
+            <section ref="editor" class="adm-pane adm-pane-detail" aria-label="活动详情" tabindex="-1">
+              <div v-if="loading && !editing" class="adm-pane-body adm-editor-skeleton" aria-hidden="true">
+                <i class="skeleton-fill skeleton-title" /><i v-for="n in 6" :key="n" class="skeleton-fill skeleton-control" />
               </div>
-              <form v-if="form" class="calendar-form calendar-editor-form" novalidate @submit.prevent="save">
-                <div ref="editorBody" class="calendar-editor-body">
-                  <div v-if="error" ref="errorSummary" class="calendar-panel calendar-error" role="alert" tabindex="-1">
-                    <p>{{ error }}</p>
-                    <ul v-if="Object.keys(fieldErrors).length">
+              <div v-else-if="!editing" class="adm-empty"><strong>{{ listError ? '暂无可显示的活动' : '没有符合条件的活动' }}</strong></div>
+              <template v-else>
+                <button class="adm-back" type="button" :disabled="busy" @click="requestClose"><ArrowLeft :size="18" aria-hidden="true" />返回列表</button>
+                <div class="adm-pane-head">
+                  <div class="adm-calendar-heading">
+                    <h2>
+                      <span>{{ isNew ? '新建活动' : form?.title || readOnlyEntry?.item.title || '未命名活动' }}</span>
+                      <span v-if="!isNew" class="adm-badge" :class="{ 'adm-badge-info': editingEntry.enabled }">{{ editingEntry.enabled ? '已启用' : '已停用' }}</span>
+                    </h2>
+                    <p v-if="!isNew" class="adm-pane-sub">
+                      {{ form?.game || readOnlyEntry.item.game }}<template v-if="pathOf(form || readOnlyEntry.item)"> · {{ pathOf(form || readOnlyEntry.item) }}</template><template v-if="readOnlyEntry"> · {{ readOnlySource(readOnlyEntry) }}</template>
+                    </p>
+                  </div>
+                </div>
+                <div ref="editorBody" class="adm-pane-body">
+                  <div v-if="error" ref="errorSummary" class="adm-alert adm-calendar-error" role="alert" tabindex="-1">
+                    <TriangleAlert :size="16" aria-hidden="true" />
+                    <span>{{ conflict && form?.version != null ? '本地基于 r' + form.version + '。' : '' }}{{ error }}</span>
+                    <ul v-if="Object.keys(fieldErrors).length" class="adm-calendar-error-fields">
                       <li v-for="(message, key) in fieldErrors" :key="key"><a v-if="key !== 'version'" :href="'#calendar-' + key" @click.prevent="focusField(key)">{{ fieldLabels[key] }}：{{ message }}</a><span v-else>{{ message }}</span></li>
                     </ul>
+                    <button v-if="conflict" class="adm-btn adm-btn-sm" type="button" :disabled="busy" @click="readLatest">{{ reloading ? '读取中…' : '读取最新' }}</button>
                   </div>
-                  <fieldset :disabled="saving">
-                    <legend>活动信息</legend>
-                    <div class="calendar-fields">
-                      <label>游戏<select id="calendar-game" v-model="form.game" :aria-invalid="!!fieldErrors.game" :aria-describedby="fieldErrors.game ? 'error-game' : undefined"><option v-for="game in CALENDAR_GAMES" :key="game">{{ game }}</option></select><small v-if="fieldErrors.game" id="error-game">{{ fieldErrors.game }}</small></label>
-                      <CalendarClassificationFields :form="form" :errors="fieldErrors" />
-                      <label v-for="field in basicFields" :key="field.key" :class="{ 'calendar-wide': field.key === 'title' }">{{ field.label }}
-                        <input :id="'calendar-' + field.key" v-model="form[field.key]" :type="field.type" :maxlength="field.max" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'error-' + field.key : field.key === 'end_date' ? 'calendar-end-date-hint' : undefined" :required="field.key !== 'end_date'">
-                        <small v-if="field.key === 'end_date'" id="calendar-end-date-hint">留空表示持续进行，后续可补填。</small>
-                        <small v-if="fieldErrors[field.key]" :id="'error-' + field.key">{{ fieldErrors[field.key] }}</small>
+                  <form v-if="form" id="adm-calendar-form" class="adm-form adm-calendar-form" :class="{ 'adm-form-busy': busy }" novalidate @submit.prevent="save">
+                    <fieldset class="adm-fieldset" :disabled="busy">
+                      <legend>活动与分类</legend>
+                      <label class="adm-field">
+                        <span>标题</span><input id="calendar-title" v-model="form.title" type="text" maxlength="120" :aria-invalid="!!fieldErrors.title" :aria-describedby="fieldErrors.title ? 'error-title' : undefined" required>
+                        <small v-if="fieldErrors.title" id="error-title">{{ fieldErrors.title }}</small>
                       </label>
+                      <div class="adm-grid-3 adm-calendar-classification">
+                        <label class="adm-field"><span>游戏</span><select id="calendar-game" v-model="form.game" :aria-invalid="!!fieldErrors.game" :aria-describedby="fieldErrors.game ? 'error-game' : undefined"><option v-for="game in CALENDAR_GAMES" :key="game">{{ game }}</option></select><small v-if="fieldErrors.game" id="error-game">{{ fieldErrors.game }}</small></label>
+                        <CalendarClassificationFields :form="form" :errors="fieldErrors" />
+                      </div>
+                    </fieldset>
+                    <fieldset class="adm-fieldset" :disabled="busy">
+                      <legend>日历时间</legend>
+                      <div class="adm-grid-2">
+                        <label v-for="field in dateFields" :key="field.key" class="adm-field">
+                          <span>{{ field.label }}</span>
+                          <input :id="'calendar-' + field.key" v-model="form[field.key]" type="date" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'error-' + field.key : field.key === 'end_date' ? 'calendar-end-date-hint' : undefined" :required="field.key !== 'end_date'">
+                          <small v-if="field.key === 'end_date'" id="calendar-end-date-hint" class="adm-calendar-hint">留空表示持续进行，后续可补填。</small>
+                          <small v-if="fieldErrors[field.key]" :id="'error-' + field.key">{{ fieldErrors[field.key] }}</small>
+                        </label>
+                      </div>
+                      <label class="adm-calendar-check"><input v-model="form.precise" type="checkbox">填写精确时间</label>
+                      <p class="adm-calendar-hint">按 {{ form.time_zone }} 记录；不填时间则只记录日期。</p>
+                      <div v-if="form.precise" class="adm-grid-2">
+                        <label v-for="key in (form.end_date ? ['start_time', 'end_time'] : ['start_time'])" :key="key" class="adm-field"><span>{{ fieldLabels[key] }}</span><input :id="'calendar-' + key" v-model="form[key]" type="time" required :aria-invalid="!!fieldErrors[key]" :aria-describedby="fieldErrors[key] ? 'error-' + key : undefined"><small v-if="fieldErrors[key]" :id="'error-' + key">{{ fieldErrors[key] }}</small></label>
+                      </div>
+                    </fieldset>
+                    <fieldset class="adm-fieldset" :disabled="busy">
+                      <legend>说明与公开状态</legend>
+                      <label class="adm-field"><span>简短说明</span><textarea id="calendar-description" v-model="form.description" rows="3" maxlength="1000" :aria-invalid="!!fieldErrors.description" :aria-describedby="fieldErrors.description ? 'error-description' : undefined"></textarea><small v-if="fieldErrors.description" id="error-description">{{ fieldErrors.description }}</small></label>
+                      <label class="adm-field"><span>来源链接</span><input id="calendar-source_url" v-model.trim="form.source_url" type="url" maxlength="2048" placeholder="https://…" :aria-invalid="!!fieldErrors.source_url" :aria-describedby="fieldErrors.source_url ? 'error-source_url' : undefined"><small v-if="fieldErrors.source_url" id="error-source_url">{{ fieldErrors.source_url }}</small></label>
+                      <label class="adm-field"><span>来源备注（仅管理端）</span><textarea id="calendar-source_note" v-model="form.source_note" rows="2" maxlength="1000" :aria-invalid="!!fieldErrors.source_note" :aria-describedby="fieldErrors.source_note ? 'error-source_note' : undefined"></textarea><small v-if="fieldErrors.source_note" id="error-source_note">{{ fieldErrors.source_note }}</small></label>
+                      <label class="adm-calendar-check"><input v-model="form.enabled" type="checkbox">启用活动（取消后不在公共日历展示）</label>
+                    </fieldset>
+                    <div v-if="editingEntry" class="adm-calendar-meta">
+                      <p>手工整理 · 最近修改：{{ modifiedLabel(editingEntry.updated_at) }}</p>
+                      <p class="adm-mono">{{ form.id }}</p>
                     </div>
-                    <label class="calendar-checkbox"><input v-model="form.precise" type="checkbox">填写精确时间</label>
-                    <p class="calendar-hint">日期和时间按 {{ form.time_zone }} 记录；未填写时间时不补造具体时刻。</p>
-                    <div v-if="form.precise" class="calendar-fields">
-                      <label v-for="key in (form.end_date ? ['start_time', 'end_time'] : ['start_time'])" :key="key">{{ fieldLabels[key] }}<input :id="'calendar-' + key" v-model="form[key]" type="time" required :aria-invalid="!!fieldErrors[key]" :aria-describedby="fieldErrors[key] ? 'error-' + key : undefined"><small v-if="fieldErrors[key]" :id="'error-' + key">{{ fieldErrors[key] }}</small></label>
-                    </div>
-                    <div class="calendar-fields">
-                      <label class="calendar-wide">简短说明<textarea id="calendar-description" v-model="form.description" rows="3" maxlength="1000" :aria-invalid="!!fieldErrors.description" :aria-describedby="fieldErrors.description ? 'error-description' : undefined"></textarea><small v-if="fieldErrors.description" id="error-description">{{ fieldErrors.description }}</small></label>
-                      <label class="calendar-wide">来源链接<input id="calendar-source_url" v-model.trim="form.source_url" type="url" maxlength="2048" placeholder="https://…" :aria-invalid="!!fieldErrors.source_url" :aria-describedby="fieldErrors.source_url ? 'error-source_url' : undefined"><small v-if="fieldErrors.source_url" id="error-source_url">{{ fieldErrors.source_url }}</small></label>
-                      <label class="calendar-wide">来源备注（仅管理端）<textarea id="calendar-source_note" v-model="form.source_note" rows="2" maxlength="1000" :aria-invalid="!!fieldErrors.source_note" :aria-describedby="fieldErrors.source_note ? 'error-source_note' : undefined"></textarea><small v-if="fieldErrors.source_note" id="error-source_note">{{ fieldErrors.source_note }}</small></label>
-                    </div>
-                    <label class="calendar-checkbox"><input v-model="form.enabled" type="checkbox">启用活动（取消后不在公共日历展示）</label>
-                  </fieldset>
+                  </form>
+                  <div v-else class="adm-form">
+                    <section class="adm-calendar-read-only" aria-label="活动时间与来源">
+                      <p>{{ calendarRangeLabel(readOnlyEntry.item) }} · {{ readOnlyEntry.item.time_zone }}</p>
+                      <p v-if="readOnlyEntry.item.description" class="adm-calendar-description">{{ readOnlyEntry.item.description }}</p>
+                      <p class="adm-calendar-hint">最近修改：{{ modifiedLabel(readOnlyEntry.updated_at) }}</p>
+                      <p v-if="readOnlyEntry.source_note" class="adm-calendar-hint">来源备注：{{ readOnlyEntry.source_note }}</p>
+                      <p class="adm-mono">{{ readOnlyEntry.item.id }}</p>
+                      <template v-if="readOnlyEntry.item.source_type === 'LEVEL'">
+                        <p class="adm-calendar-hint">关卡派生项只读，请在关卡管理修改。</p>
+                        <RouterLink v-if="canManageLevels" class="adm-btn" to="/level/admin">去关卡管理 <ExternalLink :size="16" aria-hidden="true" /></RouterLink>
+                      </template>
+                      <RouterLink v-else-if="canManageRecruitment" class="adm-btn" to="/recruitment/admin">去招募卡池管理 <ExternalLink :size="16" aria-hidden="true" /></RouterLink>
+                      <p v-else class="adm-calendar-hint">请由有招募卡池管理权限的成员维护。</p>
+                    </section>
+                  </div>
                 </div>
-                <footer class="calendar-editor-footer">
-                  <p v-if="notice" role="status">{{ notice }}</p>
-                  <div class="calendar-actions"><button type="submit" class="calendar-primary" :disabled="saving || conflict">{{ saving ? '保存中…' : '保存活动' }}</button><button v-if="conflict" type="button" @click="requestClose(true)">返回目录并刷新</button><button type="button" :disabled="saving" @click="requestClose()">取消编辑</button></div>
+                <footer v-if="form" class="adm-pane-foot adm-save-wrap-mobile">
+                  <span class="adm-save-state" :class="{ 'adm-save-state-dirty': !saving && (dirty || conflict) }" role="status">
+                    {{ saving ? '正在保存…' : dirty || conflict ? '有未保存修改' : isNew ? '尚未创建' : form.version > 0 ? 'r' + form.version + ' · 已保存' : '已保存' }}
+                  </span>
+                  <button v-if="dirty || isNew || conflict" class="adm-btn touch-target" type="button" :disabled="busy" @click="discardChanges">放弃修改</button>
+                  <button class="adm-btn adm-btn-primary touch-target" type="submit" form="adm-calendar-form" :disabled="busy || conflict || (!dirty && !isNew)" :aria-label="saving ? '正在保存' : undefined">
+                    <LoaderCircle v-if="saving" :size="16" class="adm-spin adm-btn-spinner" aria-hidden="true" /><span :class="{ 'adm-btn-saving-label': saving }">{{ isNew ? '创建活动' : '保存活动' }}</span>
+                  </button>
                 </footer>
-              </form>
-              <div v-else ref="editorBody" class="calendar-editor-body">
-                <div class="calendar-badges"><span class="calendar-game">{{ readOnlyEntry.item.game }}</span><span class="calendar-category">{{ calendarDisplay(readOnlyEntry.item).path }}</span><span class="calendar-state">{{ readOnlyEntry.enabled ? '已启用' : '已停用' }}</span></div>
-                <p class="calendar-range">{{ calendarRangeLabel(readOnlyEntry.item) }} · {{ readOnlyEntry.item.time_zone }}</p>
-                <p v-if="readOnlyEntry.item.description" class="calendar-description">{{ readOnlyEntry.item.description }}</p>
-                <p class="calendar-hint">最近修改：{{ modifiedLabel(readOnlyEntry.updated_at) }}</p>
-                <p v-if="readOnlyEntry.source_note" class="calendar-hint">来源备注：{{ readOnlyEntry.source_note }}</p>
-                <template v-if="readOnlyEntry.item.source_type === 'LEVEL'">
-                  <p class="calendar-hint">关卡派生项只读，请在关卡管理修改</p>
-                  <router-link v-if="canManageLevels" class="calendar-source-link" to="/level/admin">去关卡管理 <ExternalLink :size="16" aria-hidden="true" /></router-link>
-                </template>
-                <router-link v-else-if="canManageRecruitment" class="calendar-source-link" to="/recruitment/admin">去招募卡池管理 <ExternalLink :size="16" aria-hidden="true" /></router-link>
-                <p v-else class="calendar-hint">请由有招募卡池管理权限的成员维护。</p>
-              </div>
+              </template>
             </section>
-            <p v-else-if="!compact" class="calendar-panel calendar-catalog-empty">选择左侧活动进行编辑，或新建活动</p>
           </div>
-          </template>
+          <p v-if="notice" class="adm-notice" role="status">{{ notice }}</p>
         </template>
       </div>
-      <SiteFooter />
       <CalendarClassificationImportDialog v-if="permitted && classificationImporting" :key="identity" @close="classificationImporting = false" @updated="load()" />
       <CalendarImportDialog v-if="permitted && importing" :key="identity" @close="importing = false" @imported="load()" />
     </main>
@@ -126,12 +198,11 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
-import { ExternalLink, ArrowLeft } from '@lucide/vue'
+import { ArrowLeft, Ellipsis, ExternalLink, FileDown, FileUp, ListTree, LoaderCircle, Plus, RefreshCw, Search, SearchX, SlidersHorizontal, TriangleAlert } from '@lucide/vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
-import SiteFooter from '@/components/SiteFooter.vue'
-import '@/styles/page-header.css'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import CalendarSuggestionsReview from '@/components/calendar/CalendarSuggestionsReview.vue'
 import CalendarClassificationFields from '@/components/calendar/CalendarClassificationFields.vue'
 import { CALENDAR_DISPLAY_GROUPS, calendarDisplay } from '@/data/activityCalendarTypes.js'
@@ -155,24 +226,29 @@ const filters = reactive({ game: '', category: '', enabled: '', from: '', to: ''
 const workspace = ref('directory'), suggestionsReview = ref(null)
 const importing = ref(false), classificationImporting = ref(false), exporting = ref(false), displayGroup = ref('')
 const entries = ref([]), form = ref(null), baseline = ref(''), originalEnabled = ref(true)
-const readOnlyEntry = ref(null)
+const editingEntry = ref(null), readOnlyEntry = computed(() => editingEntry.value?.read_only ? editingEntry.value : null)
+const isNew = computed(() => !!form.value && !form.value.id)
 const selectedId = computed(() => form.value?.id || readOnlyEntry.value?.item.id)
 const editing = computed(() => !!(form.value || readOnlyEntry.value))
-const { isCompactNav: compact } = useViewportTier()
-const showDirectory = computed(() => !compact.value || !editing.value)
-let listScrollY = 0
+const { isPhone } = useViewportTier()
+const mobileDetail = ref(false)
+let listScrollY = 0, listScrollTop = 0, previousId, noticeTimer
 const sortOrder = ref('desc')
 const sortedEntries = computed(() => entries.value.filter(entry => !displayGroup.value || calendarDisplay(entry.item).group === displayGroup.value).sort((a, b) => {
   const order = a.item.start_date.localeCompare(b.item.start_date) || (a.item.start_time || '').localeCompare(b.item.start_time || '')
   return order * (sortOrder.value === 'asc' ? 1 : -1) || a.item.id.localeCompare(b.item.id)
 }))
-const loading = ref(false), saving = ref(false), error = ref(''), notice = ref(''), fieldErrors = ref({}), conflict = ref(false)
+const loading = ref(false), saving = ref(false), reloading = ref(false), error = ref(''), notice = ref(''), fieldErrors = ref({}), conflict = ref(false)
+const busy = computed(() => saving.value || reloading.value)
+const hasFilters = computed(() => Object.values(filters).some(Boolean) || displayGroup.value || sortOrder.value !== 'desc')
+const menuAnchor = ref(null), menuTrigger = ref(null), showMenu = ref(false), advancedFilters = ref(null)
 const listError = ref(''), listErrorSummary = ref(null)
 const errorSummary = ref(null), editor = ref(null), editorBody = ref(null), listRegion = ref(null), newButton = ref(null)
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== baseline.value)
 const confirmDiscard = useUnsavedChanges(dirty, '活动修改')
+const pathOf = item => calendarDisplay(item).path?.split(' · ').filter(part => part && part !== '无').join(' · ')
 const fieldLabels = { game: '游戏', category: '展示分组', subtype: '细分类别', subtype_detail: '关联细目', title: '标题', start_date: '开始日期', end_date: '结束日期', start_time: '开始时间', end_time: '结束时间', description: '简短说明', source_url: '来源链接', source_note: '来源备注' }
-const basicFields = [{ key: 'title', label: '标题', type: 'text', max: 120 }, { key: 'start_date', label: '开始日期', type: 'date' }, { key: 'end_date', label: '结束日期', type: 'date' }]
+const dateFields = [{ key: 'start_date', label: '开始日期' }, { key: 'end_date', label: '结束日期' }]
 let generation = 0, readGeneration = 0, alive = true
 const capture = () => ({ generation, identity: identity.value })
 const current = token => alive && permitted.value && token.generation === generation && token.identity === identity.value
@@ -183,40 +259,58 @@ function modifiedLabel(value) {
 }
 async function showError(message) { error.value = message; await nextTick(); errorSummary.value?.focus() }
 function focusField(key) { document.getElementById('calendar-' + key)?.focus() }
-function resetEditor() {
-  form.value = null; readOnlyEntry.value = null; baseline.value = ''
-  fieldErrors.value = {}; error.value = ''; conflict.value = false; notice.value = ''
+function selectEntry(entry, create = false) {
+  editingEntry.value = entry || null
+  form.value = null; baseline.value = ''
+  fieldErrors.value = {}; error.value = ''; conflict.value = false
+  if (!entry?.read_only && (entry || create)) setForm(entry)
+  if (editorBody.value) editorBody.value.scrollTop = 0
 }
-async function restoreListScroll(id, token) {
+function syncSelection() {
+  if (dirty.value || isNew.value || conflict.value) return
+  selectEntry(sortedEntries.value.find(entry => entry.item.id === selectedId.value) || sortedEntries.value[0])
+  if (!editing.value) mobileDetail.value = false
+}
+async function restoreListScroll(id) {
+  mobileDetail.value = false
   await nextTick()
-  if (!current(token) || workspace.value !== 'directory' || editing.value) return
-  if (compact.value) window.scrollTo({ top: listScrollY, behavior: 'instant' })
-  const index = sortedEntries.value.findIndex(entry => entry.item.id === id)
-  const row = listRegion.value?.querySelectorAll('.calendar-catalog-row')[index]
-  const target = id ? row : newButton.value
-  const focusTarget = target && !target.disabled ? target : listRegion.value
-  focusTarget?.focus({ preventScroll: true })
+  if (workspace.value !== 'directory') return
+  if (listRegion.value) listRegion.value.scrollTop = listScrollTop
+  if (isPhone.value) window.scrollTo({ top: listScrollY, behavior: 'instant' })
+  const row = id && listRegion.value?.querySelector(`[data-calendar-id="${CSS.escape(id)}"]`)
+  const target = row || newButton.value || listRegion.value
+  target?.focus({ preventScroll: true })
 }
-async function requestClose(refresh = false) {
-  if (saving.value) return
-  const token = capture()
-  if (!await confirmDiscard() || !current(token) || saving.value) return
-  const id = selectedId.value
-  resetEditor()
-  const refreshRequest = refresh ? load() : null
-  await restoreListScroll(id, token)
-  if (refreshRequest) {
-    await refreshRequest
-    await restoreListScroll(id, token)
-  }
+function restoreDraft() {
+  if (isNew.value) selectEntry(sortedEntries.value.find(entry => entry.item.id === previousId) || sortedEntries.value[0])
+  else if (conflict.value) {
+    selectEntry(null)
+    mobileDetail.value = false
+    void load()
+  } else if (dirty.value || error.value) selectEntry(editingEntry.value)
+}
+async function requestClose() {
+  if (busy.value) return
+  const token = capture(), id = selectedId.value
+  if (!await confirmDiscard() || !current(token) || busy.value) return
+  restoreDraft()
+  await restoreListScroll(id)
+}
+async function discardChanges() {
+  if (busy.value) return
+  const closeDetail = isNew.value || conflict.value
+  restoreDraft()
+  if (isPhone.value && closeDetail) await restoreListScroll()
 }
 async function switchWorkspace(value) {
-  if (value === workspace.value || saving.value) return
+  if (value === workspace.value || busy.value) return
   const token = capture()
   if (workspace.value === 'directory' && !await confirmDiscard()) return
   if (workspace.value === 'suggestions' && !await suggestionsReview.value?.requestClose()) return
-  if (!current(token) || saving.value) return
-  resetEditor()
+  if (!current(token) || busy.value) return
+  selectEntry(null)
+  mobileDetail.value = false
+  readGeneration++; loading.value = false
   workspace.value = value
   if (value === 'directory') await load()
 }
@@ -227,26 +321,67 @@ function setForm(entry) {
   originalEnabled.value = entry?.enabled !== false
 }
 async function open(entry = null) {
-  if (!permitted.value || saving.value || loading.value) return
-  if (entry && selectedId.value === entry.item.id) {
-    editor.value?.focus({ preventScroll: true })
-    return
-  }
+  if (!permitted.value || busy.value || loading.value) return
   const token = capture()
-  if (!await confirmDiscard() || !current(token) || saving.value || loading.value || workspace.value !== 'directory') return
-  if (compact.value && !editing.value) listScrollY = window.scrollY
-  resetEditor()
-  if (entry?.read_only) readOnlyEntry.value = entry
-  else setForm(entry)
+  if (!entry || selectedId.value !== entry.item.id) {
+    if (!await confirmDiscard() || !current(token) || busy.value || loading.value || workspace.value !== 'directory') return
+    if (entry && !entries.value.includes(entry)) return
+    if (!entry && !isNew.value) previousId = selectedId.value
+    selectEntry(entry, !entry)
+  }
+  if (isPhone.value && !mobileDetail.value) {
+    listScrollY = window.scrollY
+    listScrollTop = listRegion.value?.scrollTop || 0
+    mobileDetail.value = true
+  }
   await nextTick()
   if (!current(token) || workspace.value !== 'directory') return
-  if (editorBody.value) editorBody.value.scrollTop = 0
-  if (compact.value) editor.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  if (isPhone.value) window.scrollTo({ top: 0, behavior: 'instant' })
   editor.value?.focus({ preventScroll: true })
 }
-async function clearFilters() { Object.keys(filters).forEach(key => { filters[key] = '' }); sortOrder.value = 'desc'; displayGroup.value = ''; await load() }
+async function applyFilters() {
+  if (advancedFilters.value?.open) {
+    const panel = advancedFilters.value
+    if (panel.contains(document.activeElement)) panel.querySelector('summary')?.focus()
+    panel.open = false
+  }
+  await load()
+}
+async function clearFilters() {
+  Object.keys(filters).forEach(key => { filters[key] = '' })
+  sortOrder.value = 'desc'; displayGroup.value = ''
+  await applyFilters()
+}
+function showNotice(message) {
+  notice.value = message
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => { notice.value = '' }, 3500)
+}
+async function toggleMenu() {
+  if (showMenu.value) { closeMenu(); return }
+  showMenu.value = true
+  await nextTick()
+  menuAnchor.value?.querySelector('.adm-pop button:not(:disabled)')?.focus()
+}
+function closeMenu(restore = false) {
+  showMenu.value = false
+  if (restore) menuTrigger.value?.focus()
+}
+function onMenuFocusOut(event) {
+  if (!menuAnchor.value?.contains(event.relatedTarget)) closeMenu()
+}
+function onOutsidePointer(event) {
+  if (!menuAnchor.value?.contains(event.target)) closeMenu()
+  if (advancedFilters.value?.open && !advancedFilters.value.contains(event.target)) advancedFilters.value.open = false
+}
+function openImport(kind) {
+  closeMenu(true)
+  if (kind === 'classification') classificationImporting.value = true
+  else importing.value = true
+}
 async function exportAll() {
   if (!permitted.value || exporting.value) return
+  closeMenu(true)
   const token = capture()
   exporting.value = true; listError.value = ''
   try {
@@ -258,7 +393,7 @@ async function exportAll() {
 async function showListError(message, token, focus = true) {
   listError.value = message
   await nextTick()
-  if (focus && current(token) && workspace.value === 'directory' && showDirectory.value) listErrorSummary.value?.focus()
+  if (focus && current(token) && workspace.value === 'directory' && !mobileDetail.value) listErrorSummary.value?.focus()
 }
 function normalizeEntry(entry) {
   const item = normalizeCalendarItem(entry?.item)
@@ -273,7 +408,7 @@ async function load(afterSave = false) {
   listError.value = ''
   if ((filters.from && !isCalendarDate(filters.from)) || (filters.to && !isCalendarDate(filters.to)) || (filters.from && filters.to && filters.to < filters.from)) {
     loading.value = false
-    if (!afterSave) entries.value = []
+    if (!afterSave) { entries.value = []; syncSelection() }
     await showListError('请填写有效日期范围，终点不能早于起点。', token, !afterSave)
     return
   }
@@ -282,16 +417,48 @@ async function load(afterSave = false) {
     const result = await listAdminActivityCalendar({ ...filters })
     if (!current(token) || read !== readGeneration) return
     entries.value = (result?.items || []).map(normalizeEntry).filter(Boolean)
+    if (!afterSave) syncSelection()
     return entries.value
   } catch (err) {
     if (current(token) && read === readGeneration) {
-      if (!afterSave) entries.value = []
+      if (!afterSave) { entries.value = []; syncSelection() }
       await showListError(err.message || '活动目录读取失败，请筛选 / 刷新后重试。', token, !afterSave)
     }
   } finally { if (current(token) && read === readGeneration) loading.value = false }
 }
+async function readLatest() {
+  if (busy.value || !conflict.value || !form.value?.id) return
+  const token = capture(), draft = form.value, original = JSON.parse(baseline.value)
+  reloading.value = true
+  try {
+    // Read independently of the active filters; a server edit may have moved the activity out of them.
+    const result = await listAdminActivityCalendar()
+    if (!current(token) || draft !== form.value) return
+    const latest = normalizeEntry(result?.items?.find(entry => entry.item.id === draft.id))
+    if (!latest || latest.read_only) { await showError('无法读取该活动的最新可编辑版本，本地修改仍保留。'); return }
+    const listIndex = entries.value.findIndex(entry => entry.item.id === draft.id)
+    if (listIndex !== -1) entries.value[listIndex] = latest
+    selectEntry(latest)
+    // Keep interdependent classification and time fields together when rebasing.
+    const fieldGroups = [
+      ['category', 'subtype', 'subtype_detail'],
+      ['start_date', 'end_date', 'precise', 'start_time', 'end_time', 'time_zone'],
+      ['game'], ['title'], ['description'], ['source_url'], ['source_note'], ['enabled'],
+    ]
+    for (const keys of fieldGroups) {
+      if (keys.some(key => draft[key] !== original[key])) {
+        for (const key of keys) form.value[key] = draft[key]
+      }
+    }
+    showNotice('已读取最新版本，本地修改仍在表单中。')
+  } catch (err) {
+    if (current(token)) await showError(err.message || '读取最新版本失败，请重试。')
+  } finally {
+    if (current(token)) reloading.value = false
+  }
+}
 async function save() {
-  if (!permitted.value || !form.value || saving.value || conflict.value) return
+  if (!permitted.value || !form.value || busy.value || conflict.value || (!isNew.value && !dirty.value)) return
   fieldErrors.value = validateCalendarForm(form.value)
   if (Object.keys(fieldErrors.value).length) { await showError('请检查以下字段后再保存。'); return }
   const token = capture(), draft = form.value
@@ -310,26 +477,32 @@ async function save() {
     if (!current(token)) return
     // 保存后活动可能被当前筛选排除，仍可用服务器返回的新版本继续编辑。
     const savedEntry = id && (refreshed?.find(entry => entry.item.id === id) || normalizeEntry(result))
-    resetEditor()
-    if (!compact.value && savedEntry && !savedEntry.read_only) setForm(savedEntry)
-    notice.value = '活动已保存。'
-    if (!form.value) await restoreListScroll(id, token)
+    selectEntry(savedEntry || sortedEntries.value[0])
+    showNotice('活动已保存。')
+    if (isPhone.value) {
+      saving.value = false
+      await restoreListScroll(id)
+    }
   } catch (err) {
     if (!current(token)) return
-    if (err.status === 409) { conflict.value = true; await showError('内容已被其他人修改，请刷新后重试。') }
+    if (err.status === 409) { conflict.value = true; await showError('服务器版本已变更，本地修改仍保留。读取最新后请核对修改再保存。') }
     else await showError(err.message || '活动保存失败，请检查后重试。')
   } finally { if (current(token)) saving.value = false }
 }
 watch([identity, permitted], () => {
   importing.value = false; classificationImporting.value = false; exporting.value = false
   generation++; readGeneration++
-  resetEditor()
-  entries.value = []; loading.value = false; saving.value = false; listError.value = ''; listScrollY = 0
+  selectEntry(null); closeMenu()
+  mobileDetail.value = false; notice.value = ''
+  entries.value = []; loading.value = false; saving.value = false; reloading.value = false; listError.value = ''; listScrollY = 0; listScrollTop = 0
   if (permitted.value) void load()
 }, { immediate: true })
-watch(compact, value => { if (value) listScrollY = window.scrollY })
+watch(displayGroup, syncSelection)
+onMounted(() => document.addEventListener('pointerdown', onOutsidePointer))
 onBeforeUnmount(() => {
   alive = false; generation++; readGeneration++
+  document.removeEventListener('pointerdown', onOutsidePointer)
+  clearTimeout(noticeTimer)
 })
 </script>
 
@@ -337,32 +510,38 @@ onBeforeUnmount(() => {
 <style src="./calendarDesktop.css"></style>
 <style src="./calendarMobile.css"></style>
 <style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.calendar-editor-identity h2 { color: var(--theme-strong-text, var(--tea)); }
-.calendar-admin :is(button,a):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
-.calendar-admin .calendar-catalog-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 3px;
-  width: 100%;
-  min-width: 0;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-weight: 400;
+.adm-calendar-selects { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-calendar-selects .adm-select { width: 96px; }
+.adm-calendar-filters summary::-webkit-details-marker { display: none; }
+.adm-calendar-filter-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: var(--z-popover); width: 240px;
+  display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 14%, transparent);
 }
-.calendar-catalog-row strong { font: 800 17px/1.4 var(--font-s); }
-.calendar-catalog-row :is(.calendar-range, .calendar-hint) { margin: 0; }
-.calendar-catalog-row .calendar-hint { font-size: 12px; }
-.calendar-catalog-row .calendar-catalog-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.calendar-admin .calendar-catalog-row[aria-current="true"] {
-  background: var(--cream);
-  border-color: var(--theme-focus, var(--accent));
-  box-shadow: inset 3px 0 var(--theme-focus, var(--accent));
+.adm-calendar-filter-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.adm-calendar-row-date { flex: none; margin-left: auto; font: 12px var(--font-d); }
+.adm-calendar-heading { min-width: 0; }
+.adm-calendar-heading h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adm-calendar-error { margin: 12px 16px 0; }
+.adm-calendar-error-fields { flex-basis: 100%; padding-inline-start: 20px; }
+.adm-calendar-error-fields a { color: var(--theme-danger-text, var(--rouge)); }
+.adm-calendar-classification :deep(label:not(.adm-field)) {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--ink-60);
 }
-.calendar-admin .calendar-catalog-row:focus-visible { outline-offset: -3px; }
-.calendar-editor-body > .calendar-error { margin-bottom: 12px; }
-.calendar-editor-identity .calendar-draft-status { margin: 0; }
+.adm-calendar-classification :deep(label:not(.adm-field) select) {
+  width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--ink); font: 400 14px var(--font-b);
+}
+.adm-calendar-classification :deep(p) { grid-column: 1 / -1; font-size: 13px; color: var(--ink-60); overflow-wrap: anywhere; }
+.adm-calendar-form :deep(small:not(.adm-calendar-hint)) { color: var(--theme-danger-text, var(--rouge)); }
+.adm-calendar-form :deep([aria-invalid="true"]) { border-color: var(--theme-danger-text, var(--rouge)); }
+.adm-calendar-check { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h-sm); font-size: 14px; }
+.adm-calendar-check input { flex: none; accent-color: var(--tea); }
+.adm-calendar-hint, .adm-calendar-meta { font-size: 13px; color: var(--ink-60); overflow-wrap: anywhere; }
+.adm-calendar-meta { display: grid; gap: 4px; }
+.adm-calendar-read-only { display: grid; justify-items: start; gap: 12px; overflow-wrap: anywhere; }
+.adm-calendar-description { white-space: pre-line; }
+.adm-calendar-review { padding-bottom: 24px; }
 </style>
 <style scoped src="./calendarAdminDesktop.css"></style>
 <style scoped src="./calendarAdminMobile.css"></style>

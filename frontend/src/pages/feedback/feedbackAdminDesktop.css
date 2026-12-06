@@ -1,51 +1,67 @@
-/* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (min-width: 1200px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
-.feedback-page > main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.wrap { max-width: 1320px; margin: 0 auto; padding: 0 48px; min-width: 0; }
-.page-feedback-access { min-height: 100vh; min-height: 100dvh }
-.category-panel { margin-top: 24px; padding: 20px }
-.category-panel h2 { margin: 0 0 6px; font-size: 18px }
-.category-panel p { margin: 0 0 14px }
-.category-create, .category-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
-.category-create input, .category-list input { min-height: 40px; padding: 0 10px }
-.category-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none }
-.category-list li { padding: 7px 10px }
-.category-list button { min-height: 32px }
-.access-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px }
-.access-heading h2 { margin: 0; font: 900 22px/1.4 var(--font-s) }
-.access-create { flex: none; min-height: var(--control-h-lg); white-space: nowrap }
-.access-toolbar { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-bottom: 14px }
-.access-search { display: flex; align-items: center; gap: 8px; width: min(480px, 55%); padding: 0 12px; height: 48px }
-.access-search input { width: 100% }
-.access-count { font: 11px var(--font-d) }
-.icon-command { width: var(--control-h-sm); height: var(--control-h-sm); display: inline-grid; place-items: center }
-.state { padding: 40px 0; text-align: center }
-.access-table-wrap { overflow-x: auto; margin-bottom: 48px; scrollbar-gutter: stable }
-.access-table { width: 100%; min-width: 980px }
-.access-preview { margin-top: 16px; font-size: 12px; line-height: 1.6 }
-.access-preview p + p { margin-top: 8px }
-.legacy-permissions { margin-top: 14px }
-.legacy-permissions summary { display: list-item; min-height: var(--control-h); padding-block: 7px; font-weight: 700 }
-.access-table th,.access-table td { padding: 14px 16px; text-align: left; vertical-align: top }
-.access-table th { font-size: 11px }
-.access-table td strong,.access-table td code { display: block }
-.access-table td small { display: block; margin-top: 4px; font-size: 11px }
-.access-table td code { margin-top: 3px; font-size: 11px }
-.access-table .ops { width: 92px; white-space: nowrap; text-align: right }
-.area-tag { display: inline-block; margin: 0 5px 5px 0; padding: 2px 7px; font-size: 11px; font-weight: 700 }
-.access-modal { width: min(640px, calc(100vw - 28px)); max-height: min(760px, calc(100vh - 32px)); max-height: min(760px, calc(100dvh - 32px)); overflow-y: auto }
-.access-modal-body { padding: 20px }
-.user-picker label { display: grid; gap: 6px; font-size: 12px; font-weight: 700 }
-.user-picker input { height: var(--control-h); padding: 0 12px; font-weight: 400; }
-.picker-state { padding: 10px; font-size: 12px }
-.user-result { width: 100%; display: flex; justify-content: space-between; padding: 10px 12px }
-.user-result span,.selected-user span { display: grid; gap: 3px; text-align: left }
-.user-result small,.selected-user small { font-size: 11px }
-.selected-user { display: flex; justify-content: space-between; padding: 12px }
-.permission-group { margin-top: 18px; padding: 0 }
-.permission-group legend { margin-bottom: 9px; font-weight: 800 }
-.area-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
-.area-grid label { min-height: var(--control-h-sm); display: flex; align-items: center; gap: 8px; padding: 6px 10px; white-space: nowrap }
-.modal-foot { display: flex; justify-content: flex-end; gap: 10px }
-.command { min-height: var(--control-h); display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; font-weight: 700 }
+.adm-feedback-content { max-width: 1240px; padding-bottom: 40px; }
+.adm-feedback-content-categories { max-width: 720px; }
+.adm-feedback-pane { display: block; }
+.adm-feedback-table th:first-child { width: 19%; }
+.adm-feedback-table th:nth-child(2) { width: 11%; }
+.adm-feedback-table th:nth-child(3) { width: 25%; }
+.adm-feedback-table th:nth-child(5) { width: 150px; }
+.adm-feedback-table .adm-feedback-ops { width: 122px; }
+.adm-feedback-table time { font: 13px var(--font-d); }
+.adm-feedback-table small { display: block; color: var(--ink-60); font-size: 12px; }
+.adm-feedback-user strong { display: block; }
+.adm-feedback-id {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; max-width: 100%; padding: 0;
+  border: 0; background: transparent; color: var(--ink-60); cursor: pointer;
+}
+.adm-feedback-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.adm-feedback-chips .adm-badge { white-space: normal; }
+.adm-feedback-mobile-label { display: none; }
+.adm-feedback-selected td { background: color-mix(in srgb, var(--yellow) 26%, var(--surface)); }
+.adm-feedback-row-actions { display: flex; align-items: center; gap: 4px; }
+.adm-feedback-row-actions .adm-icon { width: var(--control-h-sm); min-height: var(--control-h-sm); }
+.adm-feedback-danger { color: var(--theme-danger-text, var(--rouge)); }
+.adm-feedback-skeleton { display: block; width: 70%; }
+.adm-feedback-category-form { display: flex; align-items: center; gap: 8px; }
+.adm-feedback-category-form input { background: var(--surface); }
+.adm-feedback-help { color: var(--ink-60); font-size: 13px; line-height: 1.6; }
+.adm-feedback-content > .adm-feedback-help { margin-bottom: 10px; }
+.adm-feedback-content .adm-feedback-alert { margin-bottom: 10px; }
+.adm-feedback-categories :is(th, td):not(:first-child) { width: 96px; }
+.adm-feedback-categories td:first-child .adm-badge { margin-inline-start: 8px; }
+.adm-feedback-categories td:first-child input { max-width: 320px; }
+
+.adm-feedback-dialog { width: min(760px, 100%); }
+.adm-feedback-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; }
+.adm-feedback-who small { color: var(--ink-60); }
+.adm-feedback-options { display: grid; gap: 14px; }
+.adm-feedback-group { border: 0; min-width: 0; }
+.adm-feedback-group legend { margin-bottom: 6px; color: var(--ink-60); font-size: 12px; font-weight: 700; }
+.adm-feedback-grid { gap: 6px; }
+.adm-feedback-option {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px;
+  padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+}
+.adm-feedback-option:has(:checked) {
+  border-color: var(--theme-accent-text, var(--accent-strong)); background: color-mix(in srgb, var(--yellow) 22%, var(--surface));
+}
+.adm-feedback-option:has(:disabled) { opacity: .65; cursor: default; }
+.adm-feedback-option input { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--theme-accent-text, var(--tea)); }
+.adm-feedback-option span { min-width: 0; overflow-wrap: anywhere; }
+.adm-feedback-option b { display: block; font-size: 14px; }
+.adm-feedback-option small, .adm-feedback-candidate small { display: block; font-size: 12px; line-height: 1.5; color: var(--ink-60); }
+.adm-feedback-legacy { border-top: 1px solid var(--line); }
+.adm-feedback-legacy summary { display: list-item; min-height: var(--control-h); padding-block: 8px; color: var(--ink-60); font-size: 13px; cursor: pointer; }
+.adm-feedback-legacy .adm-feedback-group { margin-top: 10px; }
+.adm-feedback-picker { display: grid; gap: 6px; font-size: 13px; color: var(--ink-60); }
+.adm-feedback-picker .adm-search { max-width: none; }
+.adm-feedback-candidate {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--control-h);
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
+  text-align: left; font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.adm-feedback-dialog .adm-feedback-alert { margin-top: 12px; }
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .adm-feedback-id:hover { color: var(--ink); }
+  .adm-feedback-candidate:hover { background: var(--cream); }
 }

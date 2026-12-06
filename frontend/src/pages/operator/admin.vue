@@ -1,92 +1,89 @@
 <template>
-  <div class="page-operator page-admin-op">
+  <div>
     <IslandSidebar />
-
-    <main id="main-content" class="operator-main">
-      <header class="page-header page-header--mobile-context">
-        <div class="wrap">
-          <router-link class="page-header-back" to="/manage" aria-label="返回管理工作台"><ArrowLeft :size="16" aria-hidden="true" /> 返回管理工作台</router-link>
-          <h1 class="page-header-title">公共密探图鉴</h1>
-          <p class="page-header-description">维护全站公共密探目录与导入校验数据。</p>
-        </div>
-      </header>
-
-      <section class="catalog-content">
-        <div class="wrap">
-          <!-- 非管理员 / 未授权提示 -->
-          <div v-if="forbidden" class="state err banner" role="alert" v-reveal>
-            <b>仅管理员可访问</b>：{{ forbidden }} · 请用管理员账号登录后再试
-          </div>
-
-          <!-- 目录管理工具条 -->
-          <div v-else v-show="!compact || !editing" class="admin-bar" v-reveal>
-            <label class="adm-search-wrap">
-              <Search :size="18" aria-hidden="true" />
-              <input v-model.trim="search" class="adm-search" type="search" aria-label="搜索密探图鉴" placeholder="搜索名称、别名、ID 或属性" />
-            </label>
-            <span v-if="!loading && !error" class="result-count" aria-live="polite">{{ filteredRows.length }} 位密探</span>
-            <span class="sp"></span>
-            <button class="btn ghost" type="button" :disabled="busy || checkingLeave" @click="openNew">
-              <Plus :size="17" aria-hidden="true" />
-              新增密探
+    <main id="main-content" class="adm-catalog adm-main adm-main-workspace operator-admin" :class="{ 'adm-show-detail': editing }">
+      <div class="adm-wrap">
+        <AdminPageHeader title="公共密探图鉴">
+          <template v-if="!forbidden && !loading && !error" #context>
+            共 <b>{{ rows.length }}</b> 位<span class="adm-context-sep">·</span>SP 形态 <b>{{ spCount }}</b><span class="adm-context-sep">·</span>奇闻待维护 <b>{{ missingOddityCount }}</b>
+          </template>
+          <template v-if="!forbidden" #actions>
+            <button class="adm-icon touch-target" type="button" aria-label="刷新目录" title="刷新目录" :disabled="loading || busy || checkingLeave" @click="load()">
+              <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
             </button>
+            <button ref="newButton" class="adm-btn adm-btn-primary touch-target" type="button" aria-label="新增密探" :disabled="loading || busy || checkingLeave" @click="openNew">
+              <Plus :size="16" aria-hidden="true" /><span class="adm-btn-label">新增密探</span>
+            </button>
+          </template>
+        </AdminPageHeader>
+        <p v-if="forbidden" class="adm-alert" role="alert"><span><b>仅管理员可访问</b>：{{ forbidden }} · 请用管理员账号登录后再试</span></p>
+
+        <template v-else>
+          <div class="adm-toolbar">
+            <label class="adm-search"><Search :size="16" aria-hidden="true" /><input v-model.trim="search" type="search" aria-label="搜索密探图鉴" placeholder="搜索名称、别名、ID 或属性" /></label>
+            <span class="adm-count" aria-live="polite">显示 <b>{{ loading || error ? '—' : filteredRows.length }}</b> / 共 {{ loading || error ? '—' : rows.length }}</span>
           </div>
 
-          <p v-if="!forbidden" v-show="!compact || !editing" class="catalog-summary">共 {{ rows.length }} 位 · SP 形态 {{ spCount }} 位 · <span :class="{ warn: missingOddityCount }">奇闻待维护 {{ missingOddityCount }} 位</span></p>
-
-          <!-- 列表 -->
-          <div v-if="loading && !rows.length && !editing" class="state" role="status" aria-live="polite">正在加载密探公共图鉴…</div>
-          <div v-if="error" class="state err" role="alert">
-             {{ error }}<button class="state-retry" type="button" :disabled="loading || busy || checkingLeave" @click="load">重试</button>
+          <div class="adm-split">
+            <section class="adm-pane adm-pane-list" aria-label="公共密探目录列表">
+              <div ref="listPanel" class="adm-pane-body" tabindex="-1">
+                <div v-if="error" class="adm-alert operator-load-error" role="alert">
+                  <TriangleAlert :size="16" aria-hidden="true" /><span>{{ error }}</span>
+                  <button class="adm-btn adm-btn-sm" type="button" :disabled="loading || busy || checkingLeave" @click="load()">重试</button>
+                </div>
+                <template v-if="loading && !rows.length">
+                  <p class="adm-sr-only" role="status">正在加载密探公共图鉴…</p>
+                  <ul class="adm-catalog-list" aria-hidden="true">
+                    <li v-for="n in 10" :key="n" class="adm-catalog-row operator-catalog-row adm-return-target"><i class="skeleton-fill operator-list-avatar" /><span class="operator-row-content adm-catalog-skeleton adm-catalog-skeleton-compact"><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /></span></li>
+                  </ul>
+                </template>
+                <div v-else-if="!error && !filteredRows.length" class="adm-empty">
+                  <SearchX :size="28" aria-hidden="true" /><strong>{{ search ? '没有匹配「' + search + '」的密探' : '公共图鉴暂无密探' }}</strong>
+                  <button v-if="search" class="adm-btn adm-btn-sm" type="button" @click="search = ''">清除筛选</button>
+                </div>
+                <ul v-else-if="filteredRows.length" class="adm-catalog-list">
+                  <li v-for="r in filteredRows" :key="r.id">
+                    <button class="adm-catalog-row operator-catalog-row adm-return-target" type="button" :aria-pressed="editing && !isNew && selectedId === r.id" :disabled="loading || busy || checkingLeave" @click="openEdit(r)">
+                      <img v-if="r.avatar && !failedAvatars.has(catalogAvatarSrc(r.avatar))" class="operator-list-avatar" :src="catalogAvatarSrc(r.avatar)" alt="" loading="lazy" width="40" height="40" @error="failedAvatars.add($event.target.getAttribute('src'))" />
+                      <span v-else class="operator-list-avatar operator-list-placeholder" :class="'s' + Math.min(5, r.rarity || 5)" aria-hidden="true">{{ monogram(r) }}</span>
+                      <span class="operator-row-content">
+                        <span class="adm-catalog-title">
+                          <strong class="adm-trunc" :title="r.name">{{ r.name || r.id }}</strong>
+                          <span v-if="isMissingOddity(r)" class="adm-badge adm-badge-warn">奇闻待维护</span>
+                          <span v-if="selectedId === r.id && dirty" class="adm-dirty-dot" role="img" aria-label="有未保存修改" />
+                        </span>
+                        <span class="adm-catalog-meta adm-trunc" :title="rowMeta(r)">{{ rowMeta(r) }}</span>
+                        <span class="adm-mono adm-catalog-id adm-trunc" :title="r.id">{{ r.id }}</span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </section>
+            <OperatorCatalogEditor v-if="editorReady" ref="editor" :rows="rows" :compact="isPhone" :loading="loading" :reload="load" :avatar-src="catalogAvatarSrc" :on-forbidden="leaveIfForbidden" @back="restoreListScroll" @avatar-updated="refreshAvatar" />
+            <section v-if="!editing" class="adm-pane adm-pane-detail" aria-label="密探编辑">
+              <div v-if="loading" class="adm-pane-body adm-editor-skeleton" aria-hidden="true">
+                <i class="skeleton-fill skeleton-title" /><i v-for="n in 6" :key="n" class="skeleton-fill skeleton-control" />
+              </div>
+              <div v-else class="adm-empty"><MousePointerClick :size="28" aria-hidden="true" /><strong>选择一位密探，或新增密探</strong></div>
+            </section>
           </div>
-          <div v-if="!forbidden" class="catalog-workspace">
-            <div v-show="!compact || !editing" ref="listPanel" class="catalog-list" aria-label="公共密探目录列表">
-              <p v-if="!loading && !error && !filteredRows.length" class="state">{{ search ? '没有匹配「' + search + '」的密探' : '公共图鉴暂无密探' }}</p>
-              <button v-for="r in filteredRows" :key="r.id" class="catalog-row" type="button" :aria-current="editing && !isNew && selectedId === r.id ? 'true' : undefined" :disabled="busy || checkingLeave" @click="openEdit(r)">
-                <span class="catalog-row-heading">
-                  <img v-if="r.avatar && !failedAvatars.has(catalogAvatarSrc(r.avatar))" class="op-avatar" :src="catalogAvatarSrc(r.avatar)" alt="" loading="lazy" width="40" height="40" @error="failedAvatars.add($event.target.getAttribute('src'))" />
-                  <span v-else class="op-ph" :class="'s' + Math.min(5, r.rarity || 5)" aria-hidden="true">{{ monogram(r) }}</span>
-                  <span class="op-name"><b>{{ r.name || r.id }}</b><small>{{ r.id }}</small></span>
-                  <span class="rarity" :class="'s' + Math.min(5, r.rarity || 5)">{{ r.rarity || 5 }}星</span>
-                </span>
-                <span class="cell-tag-flow">
-                  <span v-for="p in r.prof" :key="'prof-' + p" class="tag-prof" :style="profStyle(p)">{{ p }}</span>
-                  <span v-for="career in r.subProf" :key="'career-' + career" class="tag-subprof">{{ subProfLabel(career) }}</span>
-                  <span v-for="g in r.games" :key="g" class="tag-station">{{ g }}</span>
-                </span>
-                <span class="catalog-row-status"><span v-if="r.spOf" class="tag-sp">SP</span><span v-if="!r.specialOddityName || r.incompleteFields.includes('special_oddity_name')" class="oddity-missing">奇闻待维护</span><span>命盘 {{ r.discs.length }} · 星石 {{ r.starStones.length }}</span></span>
-              </button>
-            </div>
-            <OperatorCatalogEditor ref="editor" :rows="rows" :compact="compact" :reload="load" :avatar-src="catalogAvatarSrc" :on-forbidden="leaveIfForbidden" @back="restoreListScroll" @avatar-updated="refreshAvatar" />
-            <p v-if="!editing && !compact" class="state editor-empty">{{ loading ? '正在加载密探公共图鉴…' : '选择一位密探，或新增密探' }}</p>
-          </div>
-        </div>
-      </section>
-
-      <SiteFooter>
-        <template #big>密探公共图鉴<br><span>管理端</span></template>
-        <template #fine>
-          <b>YuanHub</b> · 密探公共图鉴管理<br>
-          仅具有公共图鉴写入权限的管理员可增删改查 · 与个人密探养成档案隔离<br>
-          改动即时生效，请谨慎操作
         </template>
-      </SiteFooter>
+      </div>
     </main>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Search, ArrowLeft } from '@lucide/vue'
+import { MousePointerClick, Plus, RefreshCw, Search, SearchX, TriangleAlert } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
-import SiteFooter from '../../components/SiteFooter.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import OperatorCatalogEditor from '../../components/operator/OperatorCatalogEditor.vue'
-import '../../styles/page-header.css'
 import { listAdminOperatorCatalog } from '../../api/operator.js'
 import { avatarUrl } from '../../api/request.js'
 import { adminCatalogEntries, compareOperatorIdDesc } from '../../utils/operatorAdmin.js'
-import { elementAppearance } from '../../data/inventory/elementColors.js'
 import { normalizeOperatorOdditySchema } from '../../utils/operatorCombatStats.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 
@@ -97,10 +94,13 @@ const error = ref('')
 const forbidden = ref('')
 const search = ref('')
 const editor = ref(null)
+const editorReady = ref(false)
 const listPanel = ref(null)
+const newButton = ref(null)
 const failedAvatars = ref(new Set())
 const avatarVersions = ref(new Map())
-const { isCompactNav: compact } = useViewportTier()
+const { isPhone } = useViewportTier()
+const dirty = computed(() => editor.value?.dirty || false)
 const editing = computed(function () { return editor.value?.editing || false })
 const isNew = computed(function () { return editor.value?.isNew || false })
 const selectedId = computed(function () { return editor.value?.selectedId || '' })
@@ -145,9 +145,7 @@ const spCount = computed(function () {
   return rows.value.filter(function (r) { return r.spOf }).length
 })
 const missingOddityCount = computed(function () {
-  return rows.value.filter(function (r) {
-    return !r.specialOddityName || r.incompleteFields.indexOf('special_oddity_name') !== -1
-  }).length
+  return rows.value.filter(isMissingOddity).length
 })
 
 const filteredRows = computed(function () {
@@ -180,19 +178,16 @@ function subProfLabel(value) {
   return { shenji: '神纪', guidao: '诡道', pojun: '破军', qihuang: '岐黄', longdun: '龙盾' }[text] || text
 }
 
-function profStyle(prof) {
-  const appearance = elementAppearance(prof)
-  if (!appearance) return null
-  return {
-    '--element-color': appearance.color,
-    '--element-text-color': appearance.darkInk
-      ? 'color-mix(in srgb, var(--element-color) 40%, var(--ink))'
-      : 'color-mix(in srgb, var(--element-color) 60%, var(--ink))'
-  }
+function isMissingOddity(row) {
+  return !row.specialOddityName || row.incompleteFields.includes('special_oddity_name')
+}
+
+function rowMeta(row) {
+  return [`${row.rarity || 5} 星`, row.subProf.map(subProfLabel).join('、'), row.games.join('、')].filter(Boolean).join(' · ')
 }
 
 function rememberListScroll() {
-  if (!compact.value || editing.value) return
+  if (!isPhone.value || editing.value) return
   listScrollY = window.scrollY
   listScrollTop = listPanel.value?.scrollTop || 0
 }
@@ -210,9 +205,12 @@ async function openEdit(row) {
 async function restoreListScroll(id) {
   await nextTick()
   if (listPanel.value) listPanel.value.scrollTop = listScrollTop
-  window.scrollTo({ top: listScrollY })
+  window.scrollTo({ top: listScrollY, behavior: 'instant' })
   const index = filteredRows.value.findIndex(function (row) { return row.id === id })
-  listPanel.value?.querySelectorAll('.catalog-row')[index]?.focus({ preventScroll: true })
+  const row = listPanel.value?.querySelectorAll('.operator-catalog-row')[index]
+  row?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  const focusTarget = row || (id ? listPanel.value : newButton.value)
+  focusTarget?.focus({ preventScroll: true })
 }
 
 // —— 加载 ——
@@ -227,7 +225,7 @@ async function load() {
     if (entries === null) throw new Error('管理接口响应格式异常，请刷新后重试')
     rows.value = entries.map(normalizeRow).sort(compareOperatorIdDesc)
     await nextTick()
-    if (!compact.value && !editing.value && filteredRows.value.length) await editor.value?.selectRow(filteredRows.value[0])
+    if (!isPhone.value && !editing.value && filteredRows.value.length) await editor.value?.selectRow(filteredRows.value[0], { focus: false })
     return true
   } catch (err) {
     if (disposed || permissionRedirect) return false
@@ -267,66 +265,38 @@ function humanErr(err, fallback) {
   return msg
 }
 
-watch(compact, async function (value) {
+watch(isPhone, async function (value) {
   if (value) {
     listScrollY = window.scrollY
     listScrollTop = listPanel.value?.scrollTop || 0
   } else if (!editing.value && filteredRows.value.length) {
-    await editor.value?.selectRow(filteredRows.value[0])
+    await editor.value?.selectRow(filteredRows.value[0], { focus: false })
   }
 })
 onBeforeUnmount(function () {
   disposed = true
 })
 
-load()
+onMounted(() => {
+  // The editor registers its route guard once the startup route is mounted.
+  editorReady.value = true
+  load()
+})
 </script>
 
 <style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-/* —— 复用全局 CSS 变量，对齐密探页（operator/index.vue）版式与配色规范 —— */
-.catalog-summary { color: var(--ink-60) }
-.catalog-summary .warn { color: var(--theme-danger-text, var(--rouge)) }
+.operator-catalog-row { grid-template-columns: 40px minmax(0, 1fr); align-content: normal; align-items: center; gap: 10px; }
+.operator-row-content { display: grid; gap: 2px; min-width: 0; }
+.operator-row-content.adm-catalog-skeleton { --adm-skeleton-first: 55%; }
+.operator-list-avatar { width: 40px; height: 40px; border-radius: 8px; background: var(--cream); object-fit: cover; }
 
-.banner { background: var(--theme-danger-wash, rgba(166, 81, 74, .08)) }
+.operator-list-placeholder { display: grid; place-items: center; background: var(--tea); color: var(--on-strong); font-weight: 800; }
+.operator-list-placeholder.s3 { background: var(--yellow); color: var(--ink); }
+.operator-list-placeholder.s4 { background: var(--accent); color: var(--ink); }
+.operator-load-error { margin: 12px 16px; }
 
-.admin-bar { border-block: 1px solid var(--line) }
-.adm-search-wrap { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink-35); background: var(--paper); transition: border-color .25s, box-shadow .25s }
-.adm-search-wrap:focus-within { border-color: var(--theme-focus, var(--accent)); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.14) }
-.adm-search { border: 0; color: var(--ink); background: transparent; outline: none }
-.adm-search::placeholder { color: var(--ink-35) }
-.result-count { color: var(--ink-60) }
-
-.catalog-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px }
-.catalog-row { border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font-family: var(--font-b); cursor: pointer }
-.catalog-row:last-child { border-bottom: 0 }
-.catalog-row:hover:not(:disabled) { background: var(--cream) }
-.catalog-row[aria-current="true"] { background: var(--cream); box-shadow: inset 3px 0 var(--accent) }
-.catalog-row:disabled { cursor: not-allowed; opacity: .65 }
-.op-ph, :deep(.editor-head-avatar.op-ph) { border-radius: 10px; color: var(--on-strong) }
-.op-avatar { border-radius: 10px; background: var(--paper); border: 1.5px solid var(--line) }
-.op-ph.s3 { background: var(--yellow-deep); color: var(--ink) }
-.op-ph.s4 { background: var(--accent) }
-.op-ph.s5 { background: var(--tea) }
-
-.op-name small { color: var(--ink-35) }
-.rarity.s3 { color: var(--theme-accent-text, var(--yellow-deep)) }
-.rarity.s4 { color: var(--theme-accent-text, var(--accent)) }
-.rarity.s5 { color: var(--theme-strong-text, var(--tea)) }
-.tag-prof { border: 1px solid var(--element-color, var(--yellow-deep)); border-radius: 6px; background: var(--surface); color: var(--ink); box-shadow: inset 3px 0 var(--element-color, var(--yellow-deep)) }
-.tag-subprof { border: 1px solid var(--yellow-deep); border-radius: 6px; background: var(--yellow); color: var(--ink) }
-.tag-station { border: 1.5px solid var(--line); color: var(--ink); border-radius: 6px }
-.tag-sp { background: var(--tea); color: var(--on-strong); border-radius: 6px }
-:deep(.oddity-missing) { color: var(--theme-danger-text, var(--rouge)) }
+:deep(.editor-head-avatar) { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 8px; background: var(--tea); color: var(--on-strong); font-weight: 800; object-fit: cover; }
 :deep(.editor-panel .muted) { color: var(--ink-35) }
-.catalog-row-status { color: var(--ink-60) }
-
-/* 同页编辑器，保留当前页面主题。 */
-:deep(.editor-panel) { background: var(--surface); border: 1px solid var(--line); border-radius: 14px }
-:deep(.editor-head-avatar) { border-radius: 12px; background: var(--tea) }
-:deep(.editor-head) { border-bottom: 1px dashed var(--line) }
-:deep(.editor-head h2) { color: var(--ink) }
-:deep(.editor-sub) { color: var(--ink-60) }
 :deep(.sp-picker-label) { color: var(--ink-60) }
 :deep(.sp-picker-trigger) { border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer }
 :deep(.sp-picker-trigger.sp-missing) { border-color: var(--theme-danger-line, var(--rouge)); color: var(--theme-danger-text, var(--rouge)) }
@@ -341,25 +311,24 @@ load()
 :global(.operator-sp-picker-search::placeholder) { color: var(--ink-35); opacity: 1 }
 :global(.operator-sp-picker-search:focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 1px }
 :global(.operator-sp-picker-option) { border-radius: 7px; cursor: pointer }
-:global(.operator-sp-picker-option:hover), :global(.operator-sp-picker-option.active) { background: var(--cream) }
+:global(.operator-sp-picker-option.active) { background: var(--cream) }
 :global(.operator-sp-picker-option.active) { outline: 1px solid var(--theme-focus, var(--accent)); outline-offset: -1px }
 :global(.operator-sp-picker-option[aria-selected='true']) { background: var(--cream); box-shadow: inset 3px 0 var(--accent) }
 :global(.operator-sp-picker-rarity), :global(.operator-sp-picker-empty) { color: var(--ink-60) }
 :deep(.editor-text-button) { border: 0; border-radius: 4px; background: transparent; color: var(--ink-60); cursor: pointer }
 :deep(.editor-text-button:disabled) { opacity: .4; cursor: not-allowed }
-:deep(.editor-text-button:hover:not(:disabled)) { background: var(--cream); color: var(--ink) }
-:deep(.editor-text-button.danger), :deep(.editor-text-button.danger:hover:not(:disabled)) { color: var(--theme-danger-text, var(--rouge)) }
+:deep(.editor-text-button.danger) { color: var(--theme-danger-text, var(--rouge)) }
 :deep(.aliases-toggle) { color: var(--ink) }
 :deep(.aliases-toggle.muted) { color: var(--ink-35) }
 :deep(.aliases-toggle[aria-expanded='true']) { background: var(--cream); text-decoration: underline; text-underline-offset: 4px }
 :deep(.editor-label) { color: var(--ink) }
 :deep(.fields-2col label), :deep(.disc-aliases), :deep(.compact-label) { color: var(--ink-60) }
-:deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--paper) }
+:deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--cream) }
 :deep(.editor-body input::placeholder), :deep(.editor-body textarea::placeholder) { color: var(--ink-35); opacity: 1 }
 :deep(.editor-body input:focus-visible), :deep(.editor-body select:focus-visible), :deep(.editor-body textarea:focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
 :deep(.editor-nav) { border-bottom: 1px solid var(--line) }
 :deep(.editor-nav button) { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ink-60); cursor: pointer }
-:deep(.editor-nav button.active) { border-bottom-color: var(--accent); color: var(--ink) }
+:deep(.editor-nav button[aria-current="true"]) { border-bottom-color: var(--accent); color: var(--ink) }
 :deep(.fields-2col input[readonly]) { opacity: .55 }
 :deep(.oddity-choice-field) { border: 0; color: var(--ink-60) }
 :deep(.oddity-choice-field legend b) { color: var(--theme-danger-text, var(--rouge)) }
@@ -397,39 +366,18 @@ load()
 :deep(.disc-alias-panel) { background: var(--cream); border-radius: 8px }
 :deep(.disc-columns), :deep(.stone-columns), :deep(.disc-number) { color: var(--ink-60) }
 :deep(.sub-del) { border: none; border-radius: 8px; background: transparent; color: var(--ink-35); cursor: pointer }
-:deep(.sub-del:hover) { color: var(--theme-danger-text, var(--rouge)) }
 :deep(.editor-panel .hint) { color: var(--ink-35) }
 
-:deep(.editor-notice) { border-radius: 12px; background: var(--theme-success-wash, rgba(167, 209, 169, .25)); color: var(--ink) }
-:deep(.editor-notice.err) { background: var(--theme-danger-wash, rgba(166, 81, 74, .1)); color: var(--theme-danger-text, var(--rouge)) }
-:deep(.editor-actions) { border-top: 1px solid var(--line); background: var(--surface) }
-:deep(.editor-status) { color: var(--ink-60) }
 :deep(.avatar-notice) { color: var(--ink) }
 :deep(.avatar-notice.err), .btn.danger, :deep(.editor-panel .btn.danger), :deep(.sub-del.danger) { color: var(--theme-danger-text, var(--rouge)) }
 
-.btn, :deep(.editor-panel .btn) { border-radius: 12px; cursor: pointer; transition: all .35s var(--ease); border: none }
-.btn:disabled, :deep(.editor-panel .btn:disabled) { opacity: .45; cursor: not-allowed }
-:deep(.editor-body:disabled button) { opacity: .45; cursor: not-allowed }
-.btn.ghost, :deep(.editor-panel .btn.ghost) { background: var(--paper); border: 1.5px solid var(--line); color: var(--ink) }
-.btn.ghost.danger, :deep(.editor-panel .btn.ghost.danger) { color: var(--theme-danger-text, var(--rouge)) }
-.btn.ghost:hover:not(:disabled), :deep(.editor-panel .btn.ghost:hover:not(:disabled)) { background: var(--cream) }
-.btn.primary, :deep(.editor-panel .btn.primary) { background: var(--tea); color: var(--on-strong) }
-:deep(.editor-buttons .btn.primary:disabled) { opacity: .4 }
-.btn.primary:hover:not(:disabled), :deep(.editor-panel .btn.primary:hover:not(:disabled)) { background: var(--tea-deep) }
-
-.state { color: var(--ink-60); background: var(--surface); border: 1px solid var(--line); border-radius: 18px }
-.state.err { color: var(--theme-danger-text, var(--rouge)) }
-.state-retry { border: 0; background: transparent; color: var(--theme-accent-text, var(--accent-strong)); text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
-.state-retry:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-
-.admin-bar button:focus-visible,
-.catalog-row:focus-visible,
-:deep(.editor-panel button:focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-
-@media (max-width: 1199px) {
-  :deep(.disc-editor-item) { background: var(--cream); border: 1px solid var(--line); border-radius: 10px }
-  :deep(.disc-alias-panel) { border-top: 1px solid var(--line) }
-}
+:deep(.editor-panel .btn) { border-radius: 8px; cursor: pointer; border: 0 }
+:deep(.editor-panel .btn:disabled), :deep(.editor-body:disabled button) { opacity: .45; cursor: not-allowed }
+:deep(.editor-panel .btn.ghost) { background: var(--paper); border: 1px solid var(--line); color: var(--ink) }
+:deep(.editor-panel .btn.primary) { background: var(--tea); color: var(--on-strong) }
+:deep(.editor-panel .hint), :deep(.editor-panel .field-error), :deep(.avatar-notice) { margin: 0; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere }
+:deep(.operator-editor-notice) { margin: 8px 16px; }
+:deep(.adm-notice) { bottom: calc(90px + env(safe-area-inset-bottom)); }
 </style>
 <style scoped src="./operatorAdminDesktop.css"></style>
 <style scoped src="./operatorAdminMobile.css"></style>

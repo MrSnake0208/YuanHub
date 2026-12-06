@@ -2,18 +2,18 @@
   <div class="feedback-page feedback-center manage-feedback">
     <IslandSidebar />
 
-    <main id="main-content">
-      <header class="page-header page-header--mobile-context page-header--keep-title feedback-manage-header">
-        <div class="wrap">
-          <div class="page-header-row">
-            <h1 class="page-header-title">反馈工作台</h1>
-            <router-link class="page-header-back page-header-mobile-actions" to="/maayuan-diagnostics">MaaYuan 诊断</router-link>
-          </div>
-        </div>
-      </header>
+    <main id="main-content" class="adm-main">
+      <div class="adm-wrap adm-wrap-full">
+        <AdminPageHeader title="反馈工作台">
+          <template v-if="hasManagePermission && queueCounts.ALL != null" #context>
+            共 <b>{{ queueCounts.ALL }}</b> 条工单
+          </template>
+          <template #actions>
+            <RouterLink class="adm-btn adm-btn-sm adm-btn-quiet" to="/maayuan-diagnostics">MaaYuan 诊断</RouterLink>
+          </template>
+        </AdminPageHeader>
 
-      <section class="feedback-content">
-        <div class="wrap">
+        <section class="feedback-content">
           <div v-if="loadingAccess" class="permission-state" role="status">正在检查反馈权限…</div>
           <div v-else-if="!hasManagePermission" class="permission-state" role="alert">
             <ShieldAlert :size="24" aria-hidden="true" />
@@ -223,8 +223,8 @@
               </template>
             </FeedbackTicketWorkspace>
           </template>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
 
     <AdminFeedbackMergeDialog
@@ -287,7 +287,7 @@ import { auth } from '@/store/auth.js'
 import * as feedbackUnreadStore from '@/store/feedbackUnread.js'
 import { useFeedbackMedia } from '@/utils/feedbackMedia.js'
 import { formatBuildInfo } from '@/config/buildInfo.js'
-import '@/styles/page-header.css'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 
 const { feedbackUnreadState, subscribeFeedbackUnread } = feedbackUnreadStore
 const statusTabs = [

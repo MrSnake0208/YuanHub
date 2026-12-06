@@ -1,38 +1,40 @@
 <template>
-  <section v-if="editing" ref="editorPanel" class="editor-panel" aria-labelledby="catalog-editor-title" :aria-busy="busy">
-    <div class="editor-head">
-      <button v-if="compact" class="btn ghost mini editor-back" type="button" :disabled="busy || checkingLeave" @click="backToList"><ArrowLeft :size="16" aria-hidden="true" />返回列表</button>
+  <section v-if="editing" ref="editorPanel" class="adm-pane adm-pane-detail editor-panel" aria-labelledby="catalog-editor-title" :aria-busy="busy">
+    <button class="adm-back" type="button" :disabled="locked" @click="backToList"><ArrowLeft :size="18" aria-hidden="true" />返回列表</button>
+    <header class="adm-pane-head operator-editor-head">
       <img v-if="headerAvatarSrc && headerAvatarSrc !== failedAvatarSrc" :src="headerAvatarSrc" class="editor-head-avatar" alt="" width="56" height="56" @error="failedAvatarSrc = $event.target.getAttribute('src')" />
-      <span v-else class="editor-head-avatar op-ph" aria-hidden="true">{{ monogram(form) }}</span>
+      <span v-else class="editor-head-avatar" aria-hidden="true">{{ monogram(form) }}</span>
       <div class="editor-heading">
         <h2 id="catalog-editor-title" tabindex="-1">{{ isNew ? '新增密探' : (form.name || form.id) }}</h2>
-        <p class="editor-sub" :title="selectedRow?.catalogVersion ? '目录版本：' + selectedRow.catalogVersion : undefined">{{ isNew ? '新增密探 · 尚未保存' : form.id + ' · ' + form.rarity + '星' + (selectedRow?.createdAt ? ' · 更新于 ' + fmtTime(selectedRow.createdAt) : '') }}</p>
-        <div class="avatar-actions" title="头像、心纸与立绘单独上传，上传后立即生效，无需点保存">
-          <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" class="avatar-file" :disabled="busy || checkingLeave" @change="onAvatarPick" />
-          <button class="editor-text-button" type="button" :disabled="busy || checkingLeave" @click="pickAvatar">{{ avatarOptimizing ? '优化中…' : '更换头像' }}</button>
-          <button v-if="form.avatar" class="editor-text-button danger" type="button" :disabled="busy || checkingLeave" @click="removeAvatar">删除头像</button>
-          <template v-if="form.avatarPick">
-            <button class="editor-text-button" type="button" :disabled="busy || checkingLeave" @click="uploadAvatar">{{ avatarUploading ? '上传中…' : '上传新头像' }}</button>
-            <button class="editor-text-button" type="button" :disabled="busy || checkingLeave" @click="discardAvatar">放弃</button>
-          </template>
-          <span v-if="avatarNotice" class="avatar-notice" :class="{ err: avatarNoticeError }" :role="avatarNoticeError ? 'alert' : 'status'">{{ avatarNotice }}</span>
-          <img v-if="headerXinzhiSrc && headerXinzhiSrc !== failedXinzhiSrc" :src="headerXinzhiSrc" class="editor-xinzhi-preview xinzhi-icon" :data-rarity="form.rarity" alt="心纸预览" width="36" height="36" @error="failedXinzhiSrc = $event.target.getAttribute('src')" />
-          <input ref="xinzhiInput" type="file" accept="image/png" class="avatar-file" :disabled="busy || checkingLeave || isNew" @change="onXinzhiPick" />
-          <button class="editor-text-button" type="button" :disabled="busy || checkingLeave || isNew" @click="pickXinzhi">{{ xinzhiUploading ? '处理中…' : '更换心纸' }}</button>
-          <button v-if="form.xinzhi" class="editor-text-button danger" type="button" :disabled="busy || checkingLeave" @click="removeXinzhi">删除心纸</button>
-          <input ref="portraitInput" type="file" accept="image/png" class="avatar-file" :disabled="busy || checkingLeave || isNew" aria-label="选择密探立绘" @change="onPortraitPick" />
-          <button class="editor-text-button" type="button" :disabled="busy || checkingLeave || isNew" @click="pickPortrait">{{ portraitUploading ? '处理中…' : '更换立绘' }}</button>
-          <button v-if="form.portrait" class="editor-text-button danger" type="button" :disabled="busy || checkingLeave" @click="removePortrait">删除立绘</button>
-          <span v-if="isNew" class="avatar-notice">保存密探后可上传心纸与立绘</span>
-          <span v-if="xinzhiNotice" class="avatar-notice" :class="{ err: xinzhiNoticeError }" :role="xinzhiNoticeError ? 'alert' : 'status'">{{ xinzhiNotice }}</span>
-        </div>
+        <p v-if="!isNew" class="adm-pane-sub" :title="selectedRow?.catalogVersion ? '目录版本：' + selectedRow.catalogVersion : undefined">{{ form.id + ' · ' + form.rarity + '星' + (selectedRow?.createdAt ? ' · 更新于 ' + fmtTime(selectedRow.createdAt) : '') }}</p>
       </div>
-      <button v-if="!isNew && selectedRow" class="editor-text-button catalog-delete danger" type="button" :disabled="busy || checkingLeave" @click="onDelete(selectedRow)"><Trash2 :size="14" aria-hidden="true" />删除密探</button>
-    </div>
+      <div v-if="!isNew && selectedRow" class="adm-pane-tools">
+        <button class="adm-btn adm-btn-sm adm-btn-quiet touch-target catalog-delete" type="button" :disabled="locked" @click="onDelete(selectedRow)"><Trash2 :size="15" aria-hidden="true" />删除密探</button>
+      </div>
+      <div class="avatar-actions operator-editor-assets" title="头像、心纸与立绘单独上传，上传后立即生效，无需点保存">
+        <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" class="avatar-file" :disabled="locked" @change="onAvatarPick" />
+        <button class="editor-text-button" type="button" :disabled="locked" @click="pickAvatar">{{ avatarOptimizing ? '优化中…' : '更换头像' }}</button>
+        <button v-if="form.avatar" class="editor-text-button danger" type="button" :disabled="locked" @click="removeAvatar">删除头像</button>
+        <template v-if="form.avatarPick">
+          <button class="editor-text-button" type="button" :disabled="locked" @click="uploadAvatar">{{ avatarUploading ? '上传中…' : '上传新头像' }}</button>
+          <button class="editor-text-button" type="button" :disabled="locked" @click="discardAvatar">放弃</button>
+        </template>
+        <span v-if="avatarNotice" class="avatar-notice" :class="{ err: avatarNoticeError }" :role="avatarNoticeError ? 'alert' : 'status'">{{ avatarNotice }}</span>
+        <img v-if="headerXinzhiSrc && headerXinzhiSrc !== failedXinzhiSrc" :src="headerXinzhiSrc" class="editor-xinzhi-preview xinzhi-icon" :data-rarity="form.rarity" alt="心纸预览" width="36" height="36" @error="failedXinzhiSrc = $event.target.getAttribute('src')" />
+        <input ref="xinzhiInput" type="file" accept="image/png" class="avatar-file" :disabled="locked || isNew" @change="onXinzhiPick" />
+        <button class="editor-text-button" type="button" :disabled="locked || isNew" @click="pickXinzhi">{{ xinzhiUploading ? '处理中…' : '更换心纸' }}</button>
+        <button v-if="form.xinzhi" class="editor-text-button danger" type="button" :disabled="locked" @click="removeXinzhi">删除心纸</button>
+        <input ref="portraitInput" type="file" accept="image/png" class="avatar-file" :disabled="locked || isNew" aria-label="选择密探立绘" @change="onPortraitPick" />
+        <button class="editor-text-button" type="button" :disabled="locked || isNew" @click="pickPortrait">{{ portraitUploading ? '处理中…' : '更换立绘' }}</button>
+        <button v-if="form.portrait" class="editor-text-button danger" type="button" :disabled="locked" @click="removePortrait">删除立绘</button>
+        <span v-if="isNew" class="avatar-notice">保存密探后可上传心纸与立绘</span>
+        <span v-if="xinzhiNotice" class="avatar-notice" :class="{ err: xinzhiNoticeError }" :role="xinzhiNoticeError ? 'alert' : 'status'">{{ xinzhiNotice }}</span>
+      </div>
+    </header>
     <nav class="editor-nav" aria-label="编辑器段落">
-      <button v-for="section in ['基础', '奇闻', '命盘', '星石']" :key="section" type="button" :class="{ active: activeSection === section }" @click="scrollToSection(section)">{{ section }}{{ section === '命盘' ? ' ' + form.discs.length : section === '星石' ? ' ' + form.starStones.length : '' }}</button>
+      <button v-for="section in ['基础', '奇闻', '命盘', '星石']" :key="section" type="button" :aria-current="activeSection === section ? 'true' : undefined" @click="scrollToSection(section)">{{ section }}{{ section === '命盘' ? ' ' + form.discs.length : section === '星石' ? ' ' + form.starStones.length : '' }}</button>
     </nav>
-    <fieldset ref="editorBody" class="editor-body" aria-label="密探资料" :disabled="busy || checkingLeave" @focusin="onEditorFocus">
+    <fieldset ref="editorBody" class="adm-pane-body editor-body" :class="{ 'adm-form-busy': busy }" aria-label="密探资料" :disabled="locked" @focusin="onEditorFocus">
       <section ref="portraitPanel" class="editor-portrait-panel" aria-label="立绘预览">
         <div class="editor-portrait-previews">
           <figure>
@@ -102,7 +104,7 @@
           <div ref="spPicker" class="sp-picker-field">
             <span id="catalog-sp-label" class="sp-picker-label">SP 本体</span>
             <div class="sp-picker-control">
-              <button ref="spTrigger" class="sp-picker-trigger" :class="{ 'sp-missing': form.spOf && !spSelectedRow }" type="button" :disabled="busy || checkingLeave" aria-haspopup="listbox" :aria-expanded="spOpen" aria-controls="catalog-sp-options" aria-labelledby="catalog-sp-label catalog-sp-value" @click="toggleSpPicker" @keydown.down.prevent="openSpPicker(1)" @keydown.up.prevent="openSpPicker(-1)">
+              <button ref="spTrigger" class="sp-picker-trigger" :class="{ 'sp-missing': form.spOf && !spSelectedRow }" type="button" :disabled="locked" aria-haspopup="listbox" :aria-expanded="spOpen" aria-controls="catalog-sp-options" aria-labelledby="catalog-sp-label catalog-sp-value" @click="toggleSpPicker" @keydown.down.prevent="openSpPicker(1)" @keydown.up.prevent="openSpPicker(-1)">
                 <template v-if="spSelectedRow">
                   <img v-if="spAvatar(spSelectedRow) && !spAvatarFailures.has(spAvatar(spSelectedRow))" class="sp-picker-avatar" :src="spAvatar(spSelectedRow)" alt="" width="30" height="30" @error="spAvatarFailures.add($event.target.getAttribute('src'))" />
                   <span v-else class="sp-picker-avatar sp-picker-placeholder" aria-hidden="true">{{ monogram(spSelectedRow) }}</span>
@@ -199,14 +201,19 @@
       </section>
     </fieldset>
 
-    <footer class="editor-actions">
-      <div class="editor-status"><p role="status">{{ isNew ? '尚未保存' : dirty ? '有未保存的修改' : '已与公共图鉴一致' }}</p><p v-if="notice" class="editor-notice" :class="{ err: noticeError }" :role="noticeError ? 'alert' : 'status'">{{ notice }}</p></div>
-      <div class="editor-buttons">
-        <button class="btn ghost" type="button" :disabled="busy || checkingLeave || (!dirty && !isNew)" @click="discardChanges">放弃修改</button>
-        <button class="btn primary" type="button" :disabled="busy || checkingLeave || (!dirty && !isNew)" @click="save">
-          {{ saving ? '保存中…' : (isNew ? '新增到公共图鉴' : '保存修改') }}
-        </button>
-      </div>
+    <div v-if="notice && noticeError" class="adm-alert operator-editor-notice" role="alert">
+      <TriangleAlert :size="16" aria-hidden="true" /><span>{{ notice }}</span>
+    </div>
+    <p v-else-if="notice" class="adm-notice" role="status">{{ notice }}</p>
+    <footer class="adm-pane-foot">
+      <span class="adm-save-state" :class="{ 'adm-save-state-dirty': dirty && !saving }" role="status">
+        <span>{{ saving ? '正在保存…' : dirty ? '有未保存修改' : isNew ? '尚未创建' : '已保存' }}</span>
+      </span>
+      <button v-if="isNew || dirty" class="adm-btn touch-target" type="button" :disabled="locked" @click="discardChanges">放弃修改</button>
+      <button class="adm-btn adm-btn-primary touch-target" type="button" :disabled="locked || (!dirty && !isNew)" :aria-label="saving ? '正在保存' : undefined" @click="save">
+        <LoaderCircle v-if="saving" :size="16" class="adm-btn-spinner adm-spin" aria-hidden="true" />
+        <span :class="{ 'adm-btn-saving-label': saving }">{{ isNew ? '新增到公共图鉴' : '保存' }}</span>
+      </button>
     </footer>
     <Teleport to="body">
       <div v-if="spOpen" ref="spPopup" class="operator-sp-picker-popup" :style="spPosition" @keydown="onSpKeydown">
@@ -232,7 +239,7 @@
 <script setup>
 import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { Plus, Trash2, ArrowLeft, Check, ChevronDown } from '@lucide/vue'
+import { Plus, Trash2, ArrowLeft, Check, ChevronDown, LoaderCircle, TriangleAlert } from '@lucide/vue'
 import { createAdminOperatorCatalog, updateAdminOperatorCatalog, deleteAdminOperatorCatalog, uploadAdminOperatorAvatar, deleteAdminOperatorAvatar, uploadXinzhi, deleteXinzhi, previewOperatorPortrait, uploadOperatorPortrait, deleteOperatorPortrait } from '../../api/operator.js'
 import { xinzhiUrl } from '../../api/request.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
@@ -245,6 +252,7 @@ import { generateOperatorAlias } from '../../utils/operatorAlias.js'
 const props = defineProps({
   rows: { type: Array, required: true },
   compact: Boolean,
+  loading: Boolean,
   reload: { type: Function, required: true },
   avatarSrc: { type: Function, required: true },
   onForbidden: { type: Function, required: true }
@@ -276,6 +284,7 @@ const expandedAliases = ref(new Set())
 const activeSection = ref('基础')
 const checkingLeave = ref(false)
 const busy = computed(function () { return saving.value || avatarUploading.value || avatarOptimizing.value || xinzhiUploading.value || portraitUploading.value })
+const locked = computed(() => busy.value || checkingLeave.value || props.loading)
 const dirty = computed(function () { return editing.value && (Boolean(portraitFile.value) || snapshot() !== initialSnapshot.value) })
 let previousId = ''
 let permissionRedirect = false
@@ -556,7 +565,7 @@ async function canLeave() {
   }
 }
 
-async function resetEditor() {
+async function resetEditor(focus = true) {
   closeSpPicker()
   aliasAuto.value = !form.value.alias || form.value.alias === generatedAlias.value
   notice.value = ''
@@ -576,8 +585,10 @@ async function resetEditor() {
   await nextTick()
   resizeDescriptions()
   if (editorBody.value) editorBody.value.scrollTop = 0
-  editorPanel.value?.querySelector('h2')?.focus({ preventScroll: true })
-  if (compact.value) editorPanel.value?.scrollIntoView({ block: 'start' })
+  if (focus) {
+    editorPanel.value?.querySelector('h2')?.focus({ preventScroll: true })
+    if (compact.value) window.scrollTo({ top: 0, behavior: 'instant' })
+  }
 }
 
 async function openNew() {
@@ -596,12 +607,12 @@ async function openEdit(r) {
   await selectRow(r)
 }
 
-async function selectRow(r) {
+async function selectRow(r, { focus = true } = {}) {
   revokeAvatarPreview()
   selectedId.value = r.id
   isNew.value = false
   form.value = fillForm(r)
-  await resetEditor()
+  await resetEditor(focus)
 }
 
 function clearEditor() {
@@ -649,8 +660,12 @@ function onBeforeUnload(event) {
 
 function scrollToSection(name) {
   activeSection.value = name
+  const body = editorBody.value
+  const section = body?.querySelector('[id="catalog-' + name + '"]')
+  if (!section) return
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-  editorBody.value?.querySelector('[id="catalog-' + name + '"]')?.scrollIntoView({ block: 'start', behavior })
+  const top = body.scrollTop + section.getBoundingClientRect().top - body.getBoundingClientRect().top
+  body.scrollTo({ top: top - 16, behavior })
 }
 
 function onEditorFocus(event) {
@@ -1175,17 +1190,23 @@ window.addEventListener('scroll', updateSpPosition, true)
 window.visualViewport?.addEventListener('resize', updateSpPosition)
 window.visualViewport?.addEventListener('scroll', updateSpPosition)
 document.addEventListener('pointerdown', onSpPointerDown, true)
-watch([busy, checkingLeave], function ([working, checking]) {
-  if (working || checking) closeSpPicker()
+watch(locked, function (working) {
+  if (working) closeSpPicker()
 })
 watch(spOptions, function (options) {
   spActiveIndex.value = Math.min(spActiveIndex.value, options.length - 1)
 })
 watch(rows, async function () {
-  if (editing.value && !isNew.value && !dirty.value && !busy.value && selectedRow.value) await selectRow(selectedRow.value)
+  if (editing.value && !isNew.value && !dirty.value && !busy.value && selectedRow.value) await selectRow(selectedRow.value, { focus: false })
 })
 watch(dirty, function (value) {
   if (value && !noticeError.value) notice.value = ''
+})
+watch([notice, noticeError], ([message, failed], _previous, onCleanup) => {
+  if (message && !failed) {
+    const timer = setTimeout(() => { notice.value = '' }, 5500)
+    onCleanup(() => clearTimeout(timer))
+  }
 })
 watch(compact, async function () {
   await nextTick()
@@ -1205,7 +1226,7 @@ onBeforeUnmount(function () {
   discardPortrait()
   revokeAvatarPreview()
 })
-defineExpose({ canLeave, openNew, openEdit, selectRow, clearEditor, leaveIfForbidden, editing, isNew, selectedId, busy, checkingLeave })
+defineExpose({ canLeave, openNew, openEdit, selectRow, clearEditor, leaveIfForbidden, editing, isNew, selectedId, busy, checkingLeave, dirty })
 </script>
 
 <style scoped>

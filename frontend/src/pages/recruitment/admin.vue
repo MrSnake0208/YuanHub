@@ -1,127 +1,119 @@
 <template>
-  <div class="page-recruitment-admin">
+  <div>
     <IslandSidebar />
-    <main id="main-content">
-      <header class="page-header page-header--mobile-context">
-        <div class="wrap">
-          <router-link class="page-header-back" to="/manage" aria-label="返回管理工作台"><ArrowLeft :size="16" aria-hidden="true" /> 返回管理工作台</router-link>
-          <h1 class="page-header-title">招募卡池管理</h1>
-          <p class="page-header-description">维护公共卡池、当前 UP 与历史映射。</p>
-        </div>
-      </header>
-
-      <div class="wrap catalog-content">
-        <p v-if="!permitted" class="card" role="alert">需要招募卡池管理权限。</p>
+    <DraftGuard v-if="guardReady" ref="draftGuard" :dirty="dirty" />
+    <main id="main-content" class="adm-catalog adm-main adm-main-workspace recruitment-admin" :class="{ 'adm-show-detail': mobileDetail && form }">
+      <div class="adm-wrap">
+        <AdminPageHeader title="招募卡池管理">
+          <template v-if="permitted && !loading && !listError" #context>共 <b>{{ pools.length }}</b> 个卡池</template>
+          <template v-if="permitted" #actions>
+            <button class="adm-icon touch-target" type="button" aria-label="刷新目录" title="刷新目录" :disabled="busy" @click="load()">
+              <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
+            </button>
+            <div ref="menuAnchor" class="adm-pop-anchor" @focusout="onMenuFocusOut" @keydown.esc.stop.prevent="closeMenu(true)">
+              <button ref="menuTrigger" class="adm-icon touch-target" type="button" aria-label="高级维护" title="高级维护" :aria-expanded="showMenu" aria-controls="recruitment-admin-menu" :disabled="busy" @click="toggleMenu">
+                <Ellipsis :size="16" aria-hidden="true" />
+              </button>
+              <div v-show="showMenu" id="recruitment-admin-menu" class="adm-pop">
+                <button type="button" :disabled="busy" @click="openImportDialog"><FileUp :size="16" aria-hidden="true" />批量导入 JSON</button>
+              </div>
+            </div>
+            <button ref="newButton" class="adm-btn adm-btn-primary touch-target" type="button" aria-label="新建卡池" :disabled="busy" @click="openPool()">
+              <Plus :size="16" aria-hidden="true" /><span class="adm-btn-label">新建卡池</span>
+            </button>
+          </template>
+        </AdminPageHeader>
+        <p v-if="!permitted" class="adm-alert" role="alert">需要招募卡池管理权限。</p>
 
         <template v-else>
-          <p v-if="listError" ref="listErrorSummary" class="card error" role="alert" tabindex="-1">{{ listError }}</p>
-          <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-          <p v-if="loading" class="notice" role="status">正在读取公共卡池和密探图鉴…</p>
-
-          <section v-show="showDirectory" class="catalog-controls" aria-labelledby="catalog-list-title">
-            <header class="workspace-head">
-              <div>
-                <h2 id="catalog-list-title">公共卡池</h2>
-              </div>
-              <button ref="newButton" class="primary" type="button" :disabled="loading || importing || saving" @click="openPool()">新建卡池</button>
-            </header>
-
-            <div class="toolbar" aria-label="卡池筛选">
-              <label>游戏
-                <select v-model="filterGame">
-                  <option value="">全部</option>
-                  <option>代号鸢</option>
-                  <option>如鸢</option>
-                </select>
-              </label>
-              <label>状态
-                <select v-model="filterStatus">
-                  <option value="">全部</option>
-                  <option value="enabled">正常</option>
-                  <option value="disabled">已停用</option>
-                  <option value="hidden">已隐藏</option>
-                </select>
-              </label>
-              <label class="pool-search">搜索卡池
-                <input v-model.trim="search" type="search" placeholder="名称或 ID">
-              </label>
-              <button type="button" :disabled="loading || importing || saving" @click="load()">刷新目录</button>
+          <div class="adm-toolbar" aria-label="卡池筛选">
+            <label class="adm-search"><Search :size="16" aria-hidden="true" /><input v-model.trim="search" type="search" aria-label="搜索卡池" placeholder="搜索卡池名称或 ID" /></label>
+            <select v-model="filterGame" class="adm-select" aria-label="按游戏筛选">
+              <option value="">全部游戏</option>
+              <option>代号鸢</option>
+              <option>如鸢</option>
+            </select>
+            <div class="adm-seg" role="group" aria-label="按状态筛选">
+              <button v-for="(label, value) in statusFilters" :key="value" type="button" :aria-pressed="filterStatus === value" @click="filterStatus = value">{{ label }}</button>
             </div>
+            <span class="adm-count" aria-live="polite">显示 <b>{{ loading || listError ? '—' : filteredPools.length }}</b> / 共 {{ loading || listError ? '—' : pools.length }}</span>
+          </div>
 
-            <details class="maintenance-tools">
-              <summary>高级维护</summary>
-              <div class="maintenance-body">
-                <div>
-                  <strong>批量导入 JSON</strong>
-                  <p id="catalog-import-hint" class="hint">只新增数据库中不存在的 pool_id，不覆盖已有卡池；兼容旧目录 JSON 与带 up_agents 的目录 JSON。</p>
+          <div class="adm-split">
+            <section class="adm-pane adm-pane-list" aria-label="卡池目录列表">
+              <div ref="listRegion" class="adm-pane-body" tabindex="-1">
+                <div v-if="listError" ref="listErrorSummary" class="adm-alert recruitment-error" role="alert" tabindex="-1">
+                  <TriangleAlert :size="16" aria-hidden="true" /><span>{{ listError }}</span>
+                  <button class="adm-btn adm-btn-sm" type="button" :disabled="busy" @click="load()">重试</button>
                 </div>
-                <button type="button" :disabled="loading || importing || saving" aria-describedby="catalog-import-hint" @click="openImport">{{ importing ? '导入中…' : '选择 JSON 文件' }}</button>
+                <template v-if="loading && !pools.length">
+                  <p class="adm-sr-only" role="status">正在读取公共卡池和密探图鉴…</p>
+                  <ul class="adm-catalog-list" aria-hidden="true">
+                    <li v-for="n in 10" :key="n" class="adm-catalog-row recruitment-pool-row adm-return-target adm-catalog-skeleton"><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /></li>
+                  </ul>
+                </template>
+                <div v-else-if="!filteredPools.length && !listError" class="adm-empty">
+                  <SearchX :size="28" aria-hidden="true" /><strong>{{ hasFilters ? '没有符合条件的卡池' : '目录中暂无卡池' }}</strong>
+                  <button v-if="hasFilters" class="adm-btn adm-btn-sm" type="button" @click="clearFilters">清除筛选</button>
+                </div>
+                <ul v-else-if="filteredPools.length" class="adm-catalog-list">
+                  <li v-for="{ pool, slots, names } in filteredPoolRows" :key="pool.pool_id">
+                    <button :ref="element => rememberPoolRow(pool.pool_id, element)" class="adm-catalog-row recruitment-pool-row adm-return-target" type="button"
+                      :aria-pressed="selectedPoolId === pool.pool_id" :disabled="busy" @click="openPool(pool)">
+                      <span class="adm-catalog-title">
+                        <strong class="adm-trunc" :title="pool.name">{{ pool.name }}</strong>
+                        <span v-if="pool.hidden" class="adm-badge">已隐藏</span>
+                        <span v-else-if="!pool.enabled" class="adm-badge adm-badge-info">已停用</span>
+                        <span v-if="selectedPoolId === pool.pool_id && dirty" class="adm-dirty-dot" role="img" aria-label="有未保存修改" />
+                      </span>
+                      <span class="adm-catalog-meta adm-catalog-path">
+                        <span class="adm-catalog-game">{{ pool.game }}</span>
+                        <span class="adm-trunc" :title="poolSummary(pool)">{{ poolSummary(pool) }}</span>
+                      </span>
+                      <span class="recruitment-up-summary" :title="names ? '当前 UP：' + names : '没有启用中的 UP 名额'">
+                        <template v-for="slot in slots" :key="slot.id">
+                          <img v-if="slot.avatar" class="recruitment-up-avatar" :src="slot.avatar" alt="" loading="lazy" />
+                          <span v-else class="recruitment-up-avatar" aria-hidden="true">{{ Array.from(slot.name)[0] }}</span>
+                        </template>
+                        <span v-if="names" class="adm-trunc"><span class="adm-sr-only">当前 UP：</span>{{ names }}</span>
+                        <span v-else>无当前 UP</span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
               </div>
-            </details>
-            <input ref="importInput" class="file-input" type="file" accept="application/json,.json" @change="importFile">
-          </section>
-
-          <div class="catalog-workspace">
-            <section v-show="showDirectory" ref="listRegion" class="pool-list" aria-label="卡池目录列表" tabindex="-1">
-              <p v-if="!loading && !listError && !filteredPools.length" class="card empty-state">没有符合条件的卡池。</p>
-              <button v-for="pool in filteredPools" :key="pool.pool_id" :ref="element => rememberPoolRow(pool.pool_id, element)"
-                class="card pool-row" type="button" :aria-current="selectedPoolId === pool.pool_id ? 'true' : undefined"
-                :disabled="loading || importing || saving" @click="openPool(pool)">
-                <span class="pool-title-row">
-                  <strong>{{ pool.name }}</strong>
-                  <span class="status-badge" :class="{ muted: pool.hidden || !pool.enabled }">{{ statusLabel(pool) }}</span>
-                </span>
-                <span class="pool-meta">{{ pool.game }} · {{ recruitmentPoolType(pool.pool_type).label }} · {{ recruitmentPoolDateLabel(pool) }}</span>
-                <span v-if="activePoolSlots(pool).length" class="up-summary" role="group" aria-label="当前 UP">
-                  <span v-for="slot in activePoolSlots(pool)" :key="slot.id" class="up-summary-item">
-                    <img v-if="operatorAvatar(operatorById(slot.operator_id))" class="up-summary-avatar"
-                      :src="avatarUrl(operatorAvatar(operatorById(slot.operator_id)))" alt="" loading="lazy">
-                    <span v-else class="up-summary-avatar" aria-hidden="true">{{ Array.from(slotLabel(slot))[0] }}</span>
-                    <span class="up-summary-name">{{ slotLabel(slot) }}</span>
-                  </span>
-                </span>
-                <span v-else class="hint">当前没有启用中的 UP 名额。</span>
-              </button>
             </section>
 
-            <section v-if="form" ref="editor" class="editor-workspace" aria-labelledby="catalog-editor-title" tabindex="-1">
-              <div :key="form.pool_id" class="editor-body">
-                <div class="editor-topbar">
-                  <button v-if="compact" class="quiet" type="button" :disabled="saving" @click="requestCloseEditor"><ArrowLeft :size="16" aria-hidden="true" /> 返回卡池目录</button>
-                  <div class="editor-state">
-                    <span class="status-badge" :class="{ muted: form.hidden || !form.enabled }">{{ isNew ? '新建卡池' : statusLabel(form) }}</span>
-                    <span v-if="dirty" class="dirty-badge">有未保存修改</span>
-                    <span v-else class="saved-badge">已保存</span>
-                  </div>
+            <section v-if="form" ref="editor" class="adm-pane adm-pane-detail recruitment-editor adm-return-target" aria-labelledby="catalog-editor-title" tabindex="-1">
+              <button class="adm-back" type="button" :disabled="busy" @click="requestCloseEditor"><ArrowLeft :size="18" aria-hidden="true" />返回列表</button>
+              <header class="adm-pane-head">
+                <div class="recruitment-editor-title">
+                  <h2 id="catalog-editor-title">
+                    <span class="adm-trunc" :title="form.name">{{ isNew ? '新建卡池' : form.name || '未命名卡池' }}</span>
+                    <span v-if="!isNew" class="adm-badge" :class="{ 'adm-badge-info': form.enabled && !form.hidden }">{{ statusLabel(form) }}</span>
+                  </h2>
+                  <p v-if="!isNew" class="adm-pane-sub">{{ form.game }} · {{ poolSummary(form) }}</p>
                 </div>
+              </header>
 
-                <header class="editor-header">
-                  <p class="eyebrow">{{ isNew ? '创建公开卡池' : '维护公开卡池' }}</p>
-                  <h2 id="catalog-editor-title">{{ form.name || '未命名卡池' }}</h2>
-                  <p v-if="!isNew" class="hint">修改不会改变既有抽数事实；历史名额的稳定身份会继续保留。</p>
-                </header>
-
-                <p v-if="error" ref="errorSummary" class="card error" role="alert" tabindex="-1">{{ error }}</p>
-                <section v-if="conflict" class="card conflict-panel" aria-label="版本冲突核对">
-                  <p role="status">草稿仍在编辑器中。先读取最新目录核对；不会覆盖其他管理员的修改。</p>
-                  <button type="button" :disabled="saving || loading || importing" @click="readLatest">读取最新版本供核对</button>
-                  <div v-if="latestPool">
-                    <p>服务器版本 {{ latestPool.revision }} · {{ statusLabel(latestPool) }}</p>
-                    <p>{{ latestPool.name }} · {{ latestPool.pool_type || '类型未填' }} · {{ recruitmentPoolDateLabel(latestPool) }}</p>
-                    <p>UP：{{ latestPool.up_agents.map(slot => slot.name + (slot.active ? '' : '（已退役）')).join('、') || '无' }}</p>
-                    <p class="hint">核对后可复制需保留的草稿，再取消编辑、刷新目录并重新打开卡池。</p>
-                  </div>
+              <div :key="form.pool_id" class="adm-pane-body">
+                <div v-if="error || conflict" ref="errorSummary" class="adm-alert recruitment-error" role="alert" tabindex="-1">
+                  <TriangleAlert :size="16" aria-hidden="true" />
+                  <span>{{ error }}<template v-if="conflict"> 草稿基于 r{{ form.revision }}<template v-if="latestPool">，服务器为 r{{ latestPool.revision }}</template>。</template></span>
+                  <button v-if="conflict" class="adm-btn adm-btn-sm" type="button" :disabled="busy" @click="readLatest">读取最新</button>
+                </div>
+                <section v-if="conflict && latestPool" class="recruitment-conflict-review" aria-label="最新版本核对">
+                  <p>{{ statusLabel(latestPool) }} · {{ latestPool.name }} · {{ latestPool.pool_type || '类型未填' }} · {{ recruitmentPoolDateLabel(latestPool) }}</p>
+                  <p>UP：{{ latestPool.up_agents.map(slot => slot.name + (slot.active ? '' : '（已退役）')).join('、') || '无' }}</p>
+                  <p class="hint">核对后可复制需保留的草稿，再放弃修改、刷新目录并重新打开卡池。</p>
                 </section>
-                <form id="catalog-editor-form" @submit.prevent="save">
-                  <section class="card section-card" aria-labelledby="pool-basic-title">
-                    <div class="section-head">
-                      <div>
-                        <h3 id="pool-basic-title">基础信息</h3>
-                        <p class="hint">这些字段决定用户在招募档案里看到的卡池名称、类型与有效时间。</p>
-                      </div>
-                    </div>
-                    <p v-if="!isNew" class="hint identity-hint">卡池 ID：{{ form.pool_id }}。所属游戏和 ID 不可修改；录错时先隐藏错误卡池，再新建正确卡池。</p>
-                    <div class="fields">
+                <form id="catalog-editor-form" class="adm-form" :class="{ 'adm-form-busy': saving }" @submit.prevent="save">
+                  <section class="adm-fieldset" aria-labelledby="pool-basic-title">
+                    <div class="section-head"><h3 id="pool-basic-title">基础信息</h3></div>
+                    <div class="fields recruitment-basics">
+                      <label>卡池名称
+                        <input v-model.trim="form.name" required maxlength="128" :disabled="saving">
+                      </label>
                       <label>游戏
                         <select v-model="form.game" :disabled="!isNew || saving || form.up_agents.length > 0">
                           <option>代号鸢</option>
@@ -129,18 +121,11 @@
                         </select>
                         <small v-if="isNew && form.up_agents.length">已有 UP 名额时不能切换游戏；先移除这些名额再切换。</small>
                       </label>
-                      <label>卡池名称
-                        <input v-model.trim="form.name" required maxlength="128" :disabled="saving">
-                      </label>
                       <label>卡池类型
                         <input v-model.trim="form.pool_type" maxlength="64" placeholder="如：限定 / 常驻" :disabled="saving">
                       </label>
-                      <label class="wish-mode"><span><input v-model="form.allow_custom_up" type="checkbox" :disabled="saving"> 允许自选心愿 UP</span>
-                        <small>用户可从本游戏全部绝密密探中选2位，各账号独立保存；开启后个人心愿替代下方固定 UP。</small>
-                      </label>
-                      <label class="wish-mode"><span><input v-model="form.allow_cumulative_choice" type="checkbox" :disabled="saving"> 允许累抽自选（每 300 抽一次，最多 3 次）</span>
-                        <small>用户可按 300/600/900 档标记本游戏绝密密探，允许重复选择，各账号独立保存，不计入抽卡统计。</small>
-                      </label>
+                    </div>
+                    <div class="fields">
                       <label>开始日期
                         <input v-model="form.start_date" type="date" :disabled="saving">
                       </label>
@@ -148,15 +133,24 @@
                         <input v-model="form.end_date" type="date" :min="form.start_date" :disabled="saving">
                       </label>
                     </div>
+                    <p v-if="!isNew" class="hint identity-hint">卡池 ID：{{ form.pool_id }}。游戏和 ID 不可修改；录错请先隐藏原卡池，再新建正确卡池。</p>
+                    <div class="fields">
+                      <label class="wish-mode"><span><input v-model="form.allow_custom_up" type="checkbox" :disabled="saving"> 允许自选心愿 UP</span>
+                        <small>用户可从本游戏全部绝密密探中选2位，各账号独立保存；开启后个人心愿替代下方固定 UP。</small>
+                      </label>
+                      <label class="wish-mode"><span><input v-model="form.allow_cumulative_choice" type="checkbox" :disabled="saving"> 允许累抽自选（每 300 抽一次，最多 3 次）</span>
+                        <small>用户可按 300/600/900 档标记本游戏绝密密探，允许重复选择，各账号独立保存，不计入抽卡统计。</small>
+                      </label>
+                    </div>
                   </section>
 
-                  <section class="card section-card" aria-labelledby="pool-up-title">
+                  <section class="adm-fieldset" aria-labelledby="pool-up-title">
                     <div class="section-head">
                       <div>
                         <h3 id="pool-up-title">当前 UP</h3>
                         <p class="hint">已关联密探的名称随图鉴更新。</p>
                       </div>
-                      <button type="button" :disabled="saving || activeSlots.length >= 120" @click="addSlot"><Plus :size="16" aria-hidden="true" /> 添加 UP 名额</button>
+                      <button class="adm-btn adm-btn-sm touch-target" type="button" :disabled="saving || activeSlots.length >= 120" @click="addSlot"><Plus :size="16" aria-hidden="true" /> 添加 UP 名额</button>
                     </div>
 
                     <p v-if="!activeSlots.length" class="empty-inline">这个卡池目前没有 UP。</p>
@@ -172,7 +166,7 @@
                               <small>{{ slot.operator_id ? '已对应图鉴，沿用固定历史身份' : '占位密探，可先开放记录后再补图鉴映射' }}</small>
                             </div>
                           </div>
-                          <button class="danger ghost" type="button" :disabled="saving" @click="removeOrRetireSlot(slot)">{{ isUnsavedSlot(slot) ? '移除' : '退役' }}</button>
+                          <button class="adm-btn adm-btn-sm adm-btn-quiet recruitment-slot-danger touch-target" type="button" :disabled="saving" @click="removeOrRetireSlot(slot)">{{ isUnsavedSlot(slot) ? '移除' : '退役' }}</button>
                         </div>
 
                         <div class="slot-fields">
@@ -206,7 +200,7 @@
                       <p class="hint">退役名额不会出现在用户的新录入选项中，但既有记录仍引用它们。已绑定图鉴的历史身份不可换绑；错配请保留旧名额，添加正确的新名额。</p>
                       <article v-for="slot in retiredSlots" :key="slot.id" class="history-slot">
                         <div class="slot-head">
-                          <div class="slot-identity compact">
+                          <div class="slot-identity recruitment-slot-compact">
                             <OperatorAvatar class="slot-avatar" :avatar="operatorAvatar(operatorById(slot.operator_id))" :name="slotLabel(slot)" :rarity="Number(operatorById(slot.operator_id)?.rarity) || 5" />
                             <div>
                               <span class="slot-index">已退役</span>
@@ -215,8 +209,8 @@
                             </div>
                           </div>
                           <div class="history-actions">
-                            <button v-if="canUndoRetire(slot)" type="button" :disabled="saving" @click="undoRetire(slot)">撤销本次退役</button>
-                            <button v-else type="button" :disabled="saving" @click="toggleHistoricalEdit(slot)">{{ editingHistoricalSlotId === slot.id ? '完成修正' : '修正历史映射' }}</button>
+                            <button v-if="canUndoRetire(slot)" class="adm-btn adm-btn-sm touch-target" type="button" :disabled="saving" @click="undoRetire(slot)">撤销本次退役</button>
+                            <button v-else class="adm-btn adm-btn-sm touch-target" type="button" :disabled="saving" @click="toggleHistoricalEdit(slot)">{{ editingHistoricalSlotId === slot.id ? '完成修正' : '修正历史映射' }}</button>
                           </div>
                         </div>
 
@@ -237,7 +231,7 @@
                     </details>
                   </section>
 
-                  <section class="card section-card status-section" aria-labelledby="pool-status-title">
+                  <section class="adm-fieldset" aria-labelledby="pool-status-title">
                     <div class="section-head">
                       <div>
                         <h3 id="pool-status-title">卡池状态</h3>
@@ -245,7 +239,7 @@
                       </div>
                     </div>
                     <fieldset class="status-options">
-                      <legend class="visually-hidden">选择卡池状态</legend>
+                      <legend class="adm-sr-only">选择卡池状态</legend>
                       <label v-for="option in statusOptions" :key="option.value" class="status-option" :class="{ selected: poolState === option.value }">
                         <input v-model="poolState" type="radio" :value="option.value" :disabled="saving">
                         <span><strong>{{ option.label }}</strong><small>{{ option.description }}</small></span>
@@ -256,22 +250,47 @@
                   </section>
                 </form>
               </div>
-              <footer class="editor-actions" aria-label="卡池编辑操作">
-                <div class="save-state">
-                  <span>{{ dirty ? '当前修改尚未保存' : '没有待保存修改' }}</span>
-                  <p v-if="saveNotice" role="status">{{ saveNotice }}</p>
-                </div>
-                <div class="editor-buttons">
-                  <button type="button" :disabled="saving" @click="requestCloseEditor">取消</button>
-                  <button class="primary" type="submit" form="catalog-editor-form" :disabled="saving || loading || importing || conflict || !dirty">{{ saving ? '保存中…' : (isNew ? '创建卡池' : '保存修改') }}</button>
-                </div>
+
+              <footer class="adm-pane-foot" aria-label="卡池编辑操作">
+                <span class="adm-save-state" :class="{ 'adm-save-state-dirty': dirty && !saving }" role="status">
+                  <span>{{ form.revision > 0 ? `r${form.revision} · ` : '' }}{{ saving ? '正在保存…' : isNew ? '尚未创建' : dirty ? '有未保存修改' : '已保存' }}</span>
+                </span>
+                <button v-if="isNew || dirty || conflict" class="adm-btn touch-target" type="button" :disabled="busy" @click="requestCloseEditor">放弃修改</button>
+                <button class="adm-btn adm-btn-primary touch-target" type="submit" form="catalog-editor-form" :disabled="busy || conflict || !dirty" :aria-label="saving ? '正在保存' : undefined">
+                  <LoaderCircle v-if="saving" :size="16" class="adm-btn-spinner adm-spin" aria-hidden="true" />
+                  <span :class="{ 'adm-btn-saving-label': saving }">{{ isNew ? '创建卡池' : '保存' }}</span>
+                </button>
               </footer>
             </section>
-            <p v-else-if="!compact" class="card editor-empty">选择左侧卡池进行编辑，或新建卡池</p>
+            <section v-else class="adm-pane adm-pane-detail" aria-label="卡池编辑">
+              <div v-if="loading" class="adm-pane-body adm-editor-skeleton" aria-hidden="true">
+                <i class="skeleton-fill skeleton-title" /><i v-for="n in 6" :key="n" class="skeleton-fill skeleton-control" />
+              </div>
+              <div v-else class="adm-empty"><MousePointerClick :size="28" aria-hidden="true" /><strong>选择左侧卡池进行编辑，或新建卡池</strong></div>
+            </section>
           </div>
         </template>
       </div>
-      <SiteFooter />
+
+      <Teleport to="body">
+        <div v-if="showImport" class="adm-mask" :class="{ 'adm-mask-short': shortViewport }" :style="viewportStyle">
+          <section ref="importPanel" class="adm-dialog" role="dialog" aria-modal="true" aria-labelledby="recruitment-import-title" tabindex="-1" @focusin="revealFocusedControl">
+            <header class="adm-dialog-head">
+              <h2 id="recruitment-import-title">批量导入卡池 JSON</h2>
+              <button class="adm-icon adm-icon-lg adm-btn-quiet touch-target" type="button" aria-label="关闭" @click="showImport = false"><X :size="18" aria-hidden="true" /></button>
+            </header>
+            <div ref="importBody" class="adm-dialog-body">
+              <p id="recruitment-import-hint">选择文件后立即开始导入。只新增数据库中不存在的 pool_id，不覆盖已有卡池；兼容旧目录 JSON 与带 up_agents 的目录 JSON。</p>
+              <input ref="importInput" class="recruitment-file-input" type="file" accept="application/json,.json" @change="importFile" />
+            </div>
+            <footer class="adm-dialog-foot">
+              <button class="adm-btn touch-target" type="button" @click="showImport = false">取消</button>
+              <button class="adm-btn adm-btn-primary touch-target" type="button" :disabled="busy" aria-describedby="recruitment-import-hint" @click="openImport">选择 JSON 文件</button>
+            </footer>
+          </section>
+        </div>
+      </Teleport>
+      <p v-if="notice || importing" class="adm-notice" role="status">{{ importing ? '正在导入卡池…' : notice }}</p>
     </main>
   </div>
 </template>
@@ -279,15 +298,17 @@
 <script setup>
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { createRecruitmentId } from './createRecruitmentId.js'
-import { ArrowLeft, Plus } from '@lucide/vue'
+import { ArrowLeft, Ellipsis, FileUp, LoaderCircle, MousePointerClick, Plus, RefreshCw, Search, SearchX, TriangleAlert, X } from '@lucide/vue'
 import { isRecruitmentOperator } from '../../utils/operatorForms.js'
 
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, defineComponent, nextTick, onMounted, onScopeDispose, ref, toRef, watch } from 'vue'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
+import { useModalFocus } from '@/composables/useModalFocus.js'
+import { useModalViewport } from '@/composables/useModalViewport.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useRouter } from 'vue-router'
 import IslandSidebar from '../../components/IslandSidebar.vue'
-import SiteFooter from '../../components/SiteFooter.vue'
-import '@/styles/page-header.css'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { isPermanentRecruitmentPool, recruitmentPoolDateLabel, recruitmentPoolType } from '../../data/recruitmentPoolTypes.js'
@@ -306,25 +327,37 @@ const operators = ref([])
 const loading = ref(false)
 const saving = ref(false)
 const importing = ref(false)
+const busy = computed(() => loading.value || saving.value || importing.value)
 const error = ref('')
 const listError = ref('')
 const operatorError = ref('')
 const notice = ref('')
-const saveNotice = ref('')
 const filterGame = ref('')
 const filterStatus = ref('')
 const search = ref('')
 const form = ref(null)
 const isNew = ref(false)
 const selectedPoolId = computed(() => isNew.value ? '' : form.value?.pool_id)
-const { isCompactNav: compact } = useViewportTier()
-const showDirectory = computed(() => !compact.value || !form.value)
+const { isPhone } = useViewportTier()
+const mobileDetail = ref(false)
 const editor = ref(null)
 const errorSummary = ref(null)
 const listErrorSummary = ref(null)
 const listRegion = ref(null)
 const newButton = ref(null)
 const importInput = ref(null)
+const menuAnchor = ref(null)
+const menuTrigger = ref(null)
+const showMenu = ref(false)
+const showImport = ref(false)
+const importPanel = ref(null)
+const importBody = ref(null)
+const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(showImport, importBody, importPanel)
+useBodyScrollLock(showImport)
+useModalFocus(() => showImport.value, importPanel, {
+  initialFocus: () => importPanel.value?.querySelector('.adm-dialog-head button'),
+  onEscape: () => { showImport.value = false },
+})
 const formBaseline = ref('')
 const originalSlotIds = ref(new Set())
 const originalBoundSlotIds = ref(new Set())
@@ -333,6 +366,7 @@ const originalEnabled = ref(true)
 const originalHidden = ref(false)
 const conflict = ref(false)
 const latestPool = ref(null)
+const statusFilters = { '': '全部', enabled: '正常', disabled: '已停用', hidden: '已隐藏' }
 const statusOptions = [
   { value: 'enabled', label: '正常显示', description: '公共时间线显示，允许新增招募记录。' },
   { value: 'disabled', label: '停用但显示', description: '仍在时间线显示，仅维护已有历史，不新增出货。' },
@@ -352,6 +386,7 @@ const attemptedSave = ref(false)
 
 const identity = computed(() => auth.accessToken && auth.userInfo?.id ? String(auth.userInfo.id) : '')
 const permitted = computed(() => !!identity.value && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.RECRUITMENT_CATALOG_WRITE))
+const hasFilters = computed(() => !!(filterGame.value || filterStatus.value || search.value))
 const filteredPools = computed(() => pools.value.filter(pool => {
   if (filterGame.value && pool.game !== filterGame.value) return false
   if (filterStatus.value && stateOf(pool) !== filterStatus.value) return false
@@ -367,14 +402,35 @@ const dirty = computed(() => {
   return JSON.stringify(comparableForm(form.value)) !== formBaseline.value
 })
 
-const confirmEditorDiscard = useUnsavedChanges(dirty, '卡池修改')
+const guardReady = ref(false)
+const draftGuard = ref(null)
+const DraftGuard = defineComponent({
+  props: { dirty: Boolean },
+  setup(props, { expose }) {
+    expose({ confirm: useUnsavedChanges(toRef(props, 'dirty'), '卡池修改') })
+    return () => null
+  },
+})
+const confirmEditorDiscard = () => draftGuard.value?.confirm() ?? !dirty.value
 const operatorById = id => operators.value.find(operator => operator.id === id)
 const operatorAvatar = operator => operator?.avatar || operator?.avatar_url || resolveOperatorPortrait(operator?.id, operator)
-const activePoolSlots = pool => pool.up_agents.filter(slot => slot.active)
+const poolSummary = pool => `${recruitmentPoolType(pool.pool_type).label} · ${recruitmentPoolDateLabel(pool).replace('常驻 · ', '')}`
+const filteredPoolRows = computed(() => filteredPools.value.map(pool => {
+  const active = pool.up_agents.filter(slot => slot.active)
+  return {
+    pool,
+    slots: active.slice(0, 4).map(slot => {
+      const avatar = operatorAvatar(operatorById(slot.operator_id))
+      return { id: slot.id, name: slotLabel(slot), avatar: avatar ? avatarUrl(avatar) : '' }
+    }),
+    names: active.map(slotLabel).join('、'),
+  }
+}))
 let generation = 0
 let alive = true
 let returnPoolId = ''
 let listScrollY = 0
+let listScrollTop = 0
 const poolRows = new Map()
 
 function rememberPoolRow(id, element) {
@@ -423,11 +479,11 @@ function resetEditorTracking(pool) {
 
 function resetEditor() {
   returnPoolId = ''
+  mobileDetail.value = false
   form.value = null
   isNew.value = false
   resetEditorTracking(null)
   error.value = ''
-  saveNotice.value = ''
 }
 
 async function closeEditor() {
@@ -437,9 +493,10 @@ async function closeEditor() {
   await nextTick()
   if (!current(token) || form.value) return
   const row = poolRows.get(poolId)
-  if (compact.value) {
-    if (row) row.scrollIntoView?.({ block: 'center', behavior: 'instant' })
-    else window.scrollTo({ top: listScrollY, behavior: 'instant' })
+  if (isPhone.value) {
+    if (listRegion.value) listRegion.value.scrollTop = listScrollTop
+    window.scrollTo({ top: listScrollY, behavior: 'instant' })
+    row?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }
   const target = poolId ? row : newButton.value
   const focusTarget = target && !target.disabled ? target : listRegion.value
@@ -447,14 +504,46 @@ async function closeEditor() {
 }
 
 async function requestCloseEditor() {
-  if (saving.value) return
+  if (busy.value) return
   const token = capture()
   const draft = form.value
-  if (await confirmEditorDiscard() && current(token) && !saving.value && form.value === draft) await closeEditor()
+  if (await confirmEditorDiscard() && current(token) && !busy.value && form.value === draft) await closeEditor()
+}
+
+function clearFilters() {
+  filterGame.value = ''
+  filterStatus.value = ''
+  search.value = ''
+}
+
+async function toggleMenu() {
+  if (showMenu.value) return closeMenu()
+  showMenu.value = true
+  await nextTick()
+  menuAnchor.value?.querySelector('.adm-pop button:not(:disabled)')?.focus()
+}
+
+function closeMenu(restore = false) {
+  if (!showMenu.value) return
+  showMenu.value = false
+  if (restore) menuTrigger.value?.focus()
+}
+
+function onMenuFocusOut(event) {
+  if (!menuAnchor.value?.contains(event.relatedTarget)) closeMenu()
+}
+
+function onOutsidePointer(event) {
+  if (!menuAnchor.value?.contains(event.target)) closeMenu()
+}
+
+function openImportDialog() {
+  closeMenu(true)
+  showImport.value = true
 }
 
 function openImport() {
-  if (permitted.value && !loading.value && !saving.value && !importing.value) importInput.value?.click()
+  if (permitted.value && !busy.value) importInput.value?.click()
 }
 
 async function importFile(event) {
@@ -462,6 +551,7 @@ async function importFile(event) {
   event.target.value = ''
   if (!file || !permitted.value || loading.value || saving.value || importing.value) return
   const token = capture()
+  showImport.value = false
   importing.value = true
   listError.value = ''
   notice.value = ''
@@ -491,7 +581,7 @@ async function showError(message) {
 async function showListError(message, token) {
   listError.value = message
   await nextTick()
-  if (current(token) && showDirectory.value && !saving.value) listErrorSummary.value?.focus()
+  if (current(token) && !(isPhone.value && mobileDetail.value) && !saving.value) listErrorSummary.value?.focus()
 }
 
 const beginOperators = useCatalogUpdates('operator', data => {
@@ -522,6 +612,7 @@ async function load() {
       operators.value = []
       operatorError.value = err.message
     }
+    if (!isPhone.value && !form.value && filteredPools.value.length) setEditorPool(filteredPools.value[0])
     return catalog.pools
   } catch (err) {
     if (!current(token)) return
@@ -543,16 +634,19 @@ async function openPool(pool) {
   const draft = form.value
   if (!pool || pool.pool_id !== selectedPoolId.value) {
     if (!await confirmEditorDiscard() || !current(token) || form.value !== draft || saving.value || loading.value || importing.value) return
-    if (compact.value && !draft) listScrollY = window.scrollY
     if (pool) setEditorPool(pool)
     else setNewPool()
     notice.value = ''
-    saveNotice.value = ''
   }
+  if (!mobileDetail.value && isPhone.value) {
+    listScrollY = window.scrollY
+    listScrollTop = listRegion.value?.scrollTop || 0
+  }
+  mobileDetail.value = true
   const opened = form.value
   await nextTick()
   if (!current(token) || form.value !== opened) return
-  if (compact.value) editor.value?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+  if (isPhone.value) editor.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
   editor.value?.focus({ preventScroll: true })
 }
 
@@ -721,7 +815,6 @@ async function save() {
     }
     error.value = ''
     notice.value = ''
-    saveNotice.value = ''
     const result = isNew.value
       ? await createAdminRecruitmentPool(body)
       : await updateAdminRecruitmentPool(body.pool_id, body)
@@ -739,14 +832,14 @@ async function save() {
     if (!current(token) || form.value !== draft) return
 
     const message = '卡池已保存；已有记录继续沿用原来的固定身份。'
-    if (compact.value) {
+    if (isPhone.value && mobileDetail.value) {
       returnPoolId = poolId
       saving.value = false
       notice.value = message
       await closeEditor()
     } else {
       setEditorPool(refreshed?.find(pool => pool.pool_id === poolId) || result)
-      saveNotice.value = message
+      notice.value = message
     }
   } catch (err) {
     if (!current(token)) return
@@ -777,6 +870,9 @@ watch([identity, permitted], () => {
   generation++
   resetEditor()
   listScrollY = 0
+  listScrollTop = 0
+  closeMenu()
+  showImport.value = false
   pools.value = []
   operators.value = []
   loading.value = false
@@ -788,26 +884,96 @@ watch([identity, permitted], () => {
   if (permitted.value) load()
 }, { immediate: true, flush: 'sync' })
 
-watch(compact, value => { if (value) listScrollY = window.scrollY })
+watch(isPhone, phone => {
+  if (phone && dirty.value) mobileDetail.value = true
+  if (!phone && !loading.value && !form.value && filteredPools.value.length) setEditorPool(filteredPools.value[0])
+})
+watch(notice, (message, _previous, onCleanup) => {
+  if (message) {
+    const timer = setTimeout(() => { notice.value = '' }, 5500)
+    onCleanup(() => clearTimeout(timer))
+  }
+})
+onMounted(() => {
+  // Register the guard after RouterView has finished mounting the startup route.
+  guardReady.value = true
+  document.addEventListener('pointerdown', onOutsidePointer, true)
+})
 onScopeDispose(() => {
   alive = false
   generation++
+  document.removeEventListener('pointerdown', onOutsidePointer, true)
 })
 </script>
 
 <style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.fields .wish-mode > span { display: flex; align-items: center; gap: 8px; }
-.fields .wish-mode input { width: auto; flex: none; }
-.card{background:var(--surface);border:1px solid var(--line);border-radius:16px}.error{color:var(--theme-danger-text, var(--rouge))}.eyebrow{color:var(--ink-60)}.hint,label small,.pool-meta,.slot-identity small,.bound-name small{color:var(--ink-60)}button{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);cursor:pointer}.primary{background:var(--tea);color:var(--on-strong)}.quiet{background:transparent}.danger{color:var(--theme-danger-text, var(--rouge));border-color:var(--theme-danger-line, rgba(166,81,74,.45))}.ghost{background:transparent}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:3px}input:not([type=radio]),select{border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--cream)}.visually-hidden{border:0!important}.toolbar{border:0;border-radius:0;background:transparent;box-shadow:none}.maintenance-tools{border:1px solid var(--line);border-radius:12px;background:var(--theme-surface, rgba(255,253,246,.72))}.maintenance-tools summary{cursor:pointer}.empty-state,.empty-inline{color:var(--ink-60)}.status-badge,.dirty-badge,.saved-badge{border-radius:999px}.status-badge{background:var(--theme-wash-strong, rgba(239,210,142,.42));color:var(--ink)}.status-badge.muted{background:var(--theme-wash, rgba(73,59,44,.08));color:var(--ink-60)}.dirty-badge{background:var(--theme-wash, rgba(215,137,53,.14));color:var(--theme-accent-text, var(--accent))}.saved-badge{background:var(--theme-wash, rgba(73,59,44,.08));color:var(--ink-60)}.up-summary-item{border:1px solid var(--line);border-radius:999px;background:var(--cream)}.up-summary-avatar{border-radius:50%;background:var(--surface)}.up-slot-card,.history-slot{border:1px solid var(--line);border-radius:14px;background:var(--cream)}.slot-index{color:var(--theme-accent-text, var(--accent))}.slot-identity :deep(.slot-avatar){border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}.bound-name{border:1px dashed var(--line);border-radius:10px;background:var(--surface)}.slot-error{color:var(--theme-danger-text, var(--rouge))}.inline-warning{border-left:3px solid var(--accent);background:var(--theme-wash, rgba(215,137,53,.08))}.history-section{border-top:1px solid var(--line)}.history-section summary{cursor:pointer}.history-slot{background:var(--surface)}
+.recruitment-pool-row { padding-block: 7px; }
+.recruitment-editor:focus-visible { outline-offset: -3px; }
+.adm-catalog-title { min-height: 22px; }
+.adm-catalog-title strong { line-height: 20px; }
+.adm-catalog-path { line-height: 16px; }
+.adm-catalog-game { line-height: 14px; }
+.recruitment-up-summary {
+  display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 18px;
+  color: var(--ink-60); font-size: 12px; line-height: 16px;
+}
+.recruitment-up-avatar {
+  display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--cream); object-fit: cover; font-size: 10px; font-weight: 700;
+}
+.recruitment-editor-title { min-width: 0; }
+.recruitment-editor-title h2 { display: flex; align-items: center; gap: 8px; }
+.recruitment-error { margin: 12px 16px; }
+.recruitment-conflict-review {
+  display: grid; gap: 4px; margin: 12px 16px 0; padding: 10px 12px; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
+}
+.recruitment-file-input { display: none; }
+.recruitment-admin .adm-notice { bottom: calc(90px + env(safe-area-inset-bottom)); }
 
-.pool-row[aria-current="true"] { background: var(--cream); box-shadow: inset 3px 0 var(--accent); }
-.pool-row:focus-visible, .pool-list:focus-visible, .editor-workspace:focus-visible { outline-offset: -3px; }
-.pool-title-row strong { font: 800 17px/1.4 var(--font-s); }
-.up-summary-avatar { display: grid; place-items: center; flex: none; object-fit: cover; font-weight: 800; }
-.save-state p { margin: 4px 0 0; }
-
-.status-options{border:0}.status-option{border:1px solid var(--line);border-radius:12px;background:var(--cream);cursor:pointer}.status-option.selected{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.editor-actions{border:1px solid var(--line);border-radius:14px;background:var(--theme-surface, rgba(255,253,246,.96));box-shadow:0 10px 28px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.12);backdrop-filter:blur(8px)}.save-state{color:var(--ink-60)}
+.section-head, .slot-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.section-head h3 { font-size: 13px; font-weight: 700; }
+.section-head > div, .slot-identity > div { min-width: 0; }
+.section-head .hint { margin-top: 4px; }
+.hint, label small, .slot-identity small, .bound-name small, .empty-inline {
+  color: var(--ink-60); font-size: 13px; font-weight: 400; line-height: 1.6;
+}
+.identity-hint { overflow-wrap: anywhere; }
+.fields, .slot-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fields > label, .slot-fields > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--ink-60); font-size: 13px; font-weight: 600; }
+.fields :is(input:not([type="checkbox"]), select), .slot-fields :is(input, select) {
+  width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--ink); font: 14px var(--font-b);
+}
+.wish-mode > span { display: flex; align-items: flex-start; gap: 8px; }
+.wish-mode input { flex: none; margin-top: 2px; }
+.slot-list { display: grid; gap: 12px; }
+.up-slot-card, .history-slot { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--cream); }
+.slot-head { align-items: center; }
+.slot-identity { display: flex; align-items: center; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.slot-identity strong, .slot-identity small, .slot-index { display: block; }
+.slot-index { font-size: 12px; font-weight: 700; color: var(--theme-accent-text, var(--accent-strong)); }
+.slot-identity :deep(.slot-avatar) { width: 56px; height: 56px; flex: none; overflow: hidden; border-radius: 8px; background: var(--surface); }
+.slot-identity :deep(.slot-avatar img) { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.slot-fields { margin-top: 12px; }
+.bound-name { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--surface); overflow-wrap: anywhere; }
+.bound-name > span { font-size: 13px; font-weight: 600; }
+.recruitment-slot-danger, .slot-error { color: var(--theme-danger-text, var(--rouge)); }
+.slot-error { margin-top: 8px; font-size: 13px; }
+.inline-warning { padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--theme-wash, var(--cream)); font-size: 13px; line-height: 1.6; }
+.history-section { padding-top: 8px; border-top: 1px solid var(--line); }
+.history-section summary { display: list-item; align-content: center; min-height: var(--control-h-sm); font-weight: 700; cursor: pointer; }
+.history-slot { margin-top: 8px; background: var(--surface); }
+.recruitment-slot-compact :deep(.slot-avatar) { width: 44px; height: 44px; }
+.history-actions { flex: none; }
+.status-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.status-option {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--cream);
+}
+.status-option.selected { border-color: var(--theme-accent-text, var(--accent-strong)); }
+.status-option input { flex: none; margin-top: 3px; }
+.status-option strong, .status-option small { display: block; }
 </style>
 <style scoped src="./recruitmentAdminDesktop.css"></style>
 <style scoped src="./recruitmentAdminMobile.css"></style>
