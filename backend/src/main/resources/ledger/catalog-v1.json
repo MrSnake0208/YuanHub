@@ -1096,7 +1096,7 @@
       "name": "密探特训37期",
       "points": 780,
       "limit": 1,
-      "draws": 0,
+      "draws": 21,
       "price_usd": 12.99,
       "category": "超值",
       "sort_id": 50
@@ -1108,7 +1108,7 @@
       "name": "密探特训38期",
       "points": 780,
       "limit": 1,
-      "draws": 0,
+      "draws": 21,
       "price_usd": 12.99,
       "category": "超值",
       "sort_id": 50
@@ -1621,10 +1621,10 @@
       "content_id": 30,
       "game": "ru",
       "name": "密探特训",
-      "points": 780,
+      "points": 880,
       "limit": 1,
-      "draws": 0,
-      "price_cny": 78,
+      "draws": 21,
+      "price_cny": 88,
       "category": "超值",
       "sort_id": 50
     },
