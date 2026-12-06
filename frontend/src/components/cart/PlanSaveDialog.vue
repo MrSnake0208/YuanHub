@@ -3,7 +3,7 @@
     <div class="modal-mask is-raised" v-on="backdropClose">
       <div ref="panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="cart-save-title" tabindex="-1">
         <div class="modal-head">
-          <h3 id="cart-save-title">保存方案</h3>
+          <h3 id="cart-save-title">{{ asNew ? '另存为新方案' : '保存方案' }}</h3>
           <button type="button" aria-label="关闭保存方案弹窗" @click="$emit('close')"><X :size="20" /></button>
         </div>
         <form @submit.prevent="submitSave(existing)">
@@ -51,6 +51,7 @@ import { useModalFocus } from '../../composables/useModalFocus.js'
 
 const props = defineProps({
   name: { type: String, default: '' },
+  asNew: Boolean,
   existing: { type: Boolean, default: false },
   saving: { type: Boolean, default: false },
   loggedIn: { type: Boolean, default: false },
@@ -62,10 +63,10 @@ const panel = ref(null)
 const nameInput = ref(null)
 useModalFocus(ref(true), panel, { initialFocus: () => nameInput.value, onEscape: () => emit('close') })
 
-const draftName = ref(props.name)
+const draftName = ref(props.asNew ? '' : props.name)
 watch(() => props.name, (v) => { draftName.value = v })
 const backdropClose = useBackdropClose(() => emit('close'), {
-  dirty: () => draftName.value !== props.name,
+  dirty: () => draftName.value !== (props.asNew ? '' : props.name),
   busy: () => props.saving,
 })
 

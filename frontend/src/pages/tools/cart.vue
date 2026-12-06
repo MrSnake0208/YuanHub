@@ -2,111 +2,183 @@
   <div class="page-cart">
     <IslandSidebar />
 
-    <main id="main-content" class="cart-main" :class="{ 'has-receipt-drawer': receiptDrawer }">
-      <CompactToolHeader mobile-context mobile-description title="礼包计算器" description="作者：binary · 独立创作">
+    <main id="main-content" class="cart-main">
+      <CompactToolHeader class="cart-header" mobile-context mobile-description title="礼包计算器" description="作者：binary · 独立创作">
         <template #account>
-          <DataAccountContextBar v-if="auth.isLoggedIn && (account || accountsLoading || accountError)" compact
-            :accounts="accounts" :account-id="accountId" :game="account?.game || ''" :is-logged-in="auth.isLoggedIn"
-            :loading="accountsLoading" :error="accountError" :switch-disabled="planSaving" switch-disabled-reason="正在保存方案，请等待完成后再切换账号。" />
-          <div v-if="!account && !accountsLoading" class="cart-header-context">
-            <select class="cart-version-selector" :value="version" aria-label="游戏版本" @change="setVersion($event.target.value)">
-              <option value="daihao">代号鸢{{ daihaoCount ? ' · ' + daihaoCount + ' 件' : '' }}</option>
-              <option value="ru">如鸢{{ ruCount ? ' · ' + ruCount + ' 件' : '' }}</option>
-            </select>
+          <div class="cth-context">
+            <DataAccountContextBar v-if="auth.isLoggedIn" compact
+              :accounts="accounts" :account-id="accountId" :game="account?.game || ''" :is-logged-in="auth.isLoggedIn"
+              :loading="accountsLoading" :error="accountError" :switch-disabled="planSaving" switch-disabled-reason="正在保存方案，请等待完成后再切换账号。" />
+            <div v-else class="ver-switch" role="group" aria-label="游戏版本切换">
+              <button type="button" class="ver-btn" :class="{ on: version === 'daihao' }"
+                :aria-pressed="version === 'daihao'" @click="setVersion('daihao')">
+                代号鸢 <span v-if="daihaoCount" class="ver-count">{{ daihaoCount }}</span>
+              </button>
+              <button type="button" class="ver-btn" :class="{ on: version === 'ru' }"
+                :aria-pressed="version === 'ru'" @click="setVersion('ru')">
+                如鸢 <span v-if="ruCount" class="ver-count">{{ ruCount }}</span>
+              </button>
+            </div>
+            <button type="button" class="plan-status" :class="{ 'is-dirty': isDirty }"
+              :title="isDirty ? '有修改尚未保存，刷新或切换账号前请先保存。点击打开我的方案' : '点击打开我的方案'"
+              aria-haspopup="dialog" @click="$event.currentTarget.focus({ preventScroll: true }); openPlanList()">
+              <span class="plan-status-dot" aria-hidden="true"></span>
+              <span class="plan-status-name">{{ currentPlan.name || '未命名草稿' }}</span>
+              <span v-if="isDirty" class="plan-status-tag">未保存</span>
+              <span v-else-if="currentPlan.id" class="plan-status-tag is-saved">已保存</span>
+            </button>
           </div>
         </template>
         <template #actions>
-          <div ref="planMenu" class="cart-plan-menu" @keydown.esc="closePlanMenu">
-            <button ref="planTrigger" type="button" class="cart-plan-trigger tool-utility" :aria-expanded="planMenuOpen" aria-controls="cart-plan-actions" @click="planMenuOpen = !planMenuOpen"><FolderOpen :size="15" aria-hidden="true" />方案<ChevronDown :size="15" aria-hidden="true" /></button>
-            <div id="cart-plan-actions" class="cart-plan-actions" :class="{ 'is-open': planMenuOpen }" @click="planMenuOpen = false">
-              <button type="button" class="cart-plan-save tool-utility" @click="openPlanSave"><Save :size="15" aria-hidden="true" />保存方案</button>
-              <button type="button" class="cart-plan-new tool-utility" @click="newBlankPlan"><Plus :size="15" aria-hidden="true" />新建</button>
-              <button type="button" class="cart-plan-list tool-utility" @click="openPlanList"><FolderOpen :size="15" aria-hidden="true" />我的方案</button>
-            </div>
+          <div class="popover-anchor is-grow">
+            <button ref="pricingTriggerRef" type="button" class="pricing-trigger" :aria-expanded="pricingOpen"
+              aria-haspopup="dialog" :aria-label="`计价设置：${pricingBadgeText}`" @click="pricingOpen ? closePricing() : pricingOpen = true">
+              <Calculator :size="14" aria-hidden="true" />
+              <span class="pricing-trigger-text">{{ pricingBadgeText }}</span>
+              <ChevronDown :size="13" class="pricing-trigger-chev" aria-hidden="true" />
+            </button>
+            <Teleport to="body">
+              <div v-if="pricingOpen" ref="pricingPopRef" class="pricing-pop-wrap">
+                <PricingPopover :pricing="currentPricing" :usd-rate="exchangeRate" :legacy-usd="version === 'daihao'"
+                  :usd-draft="String(rateDraft)" :usd-error="version === 'daihao' ? rateError : ''"
+                  @update:pricing="pricingByVersion[version] = $event" @update:usd-rate="updateRateDraft" @close="closePricing" />
+              </div>
+            </Teleport>
+          </div>
+          <div class="popover-anchor">
+            <button ref="planTriggerRef" type="button" class="plan-trigger"
+              :aria-expanded="planMenuOpen" @click="planMenuOpen ? closePlanMenu() : planMenuOpen = true">
+              <FolderOpen :size="14" aria-hidden="true" />方案<ChevronDown :size="13" aria-hidden="true" />
+            </button>
+            <Teleport to="body">
+              <div v-if="planMenuOpen" ref="planDropRef" class="plan-dropdown" role="group" aria-label="方案操作">
+                <button type="button" class="plan-drop-item is-strong" :disabled="!!pricingMessage" @click="closePlanMenu(); openPlanSave()">
+                  <Save :size="14" />保存方案<span v-if="isDirty" class="plan-drop-dot" aria-hidden="true"></span>
+                </button>
+                <button v-if="currentPlan.id" type="button" class="plan-drop-item" :disabled="!!pricingMessage" @click="closePlanMenu(); openPlanSave(true)">
+                  <Copy :size="14" />另存为…
+                </button>
+                <button type="button" class="plan-drop-item" @click="closePlanMenu(); resetPlan()"><Plus :size="14" />新建空白方案</button>
+                <button type="button" class="plan-drop-item" :disabled="!allPackagesReady" @click="closePlanMenu(); resetPlan(true)">
+                  <Gift :size="14" />全部礼包<span class="plan-drop-hint">按限购放满</span>
+                </button>
+                <div class="plan-drop-sep" role="separator"></div>
+                <button type="button" class="plan-drop-item" @click="closePlanMenu(); openPlanList()"><FolderOpen :size="14" />我的方案</button>
+              </div>
+            </Teleport>
           </div>
         </template>
       </CompactToolHeader>
 
-      <section>
-        <div class="wrap">
-          <details class="cart-pricing-toolbar">
-            <summary class="cart-pricing-summary">
-              <Calculator :size="18" aria-hidden="true" />
-              <span class="cart-pricing-overview"><strong>计价设置</strong><span>{{ currencyNames[currentPricing.currency] }} {{ currentPricing.currency }} · {{ discountSummary }}</span></span>
-              <span class="cart-pricing-toggle"><span class="when-closed">展开</span><span class="when-open">收起</span><ChevronDown :size="16" aria-hidden="true" /></span>
-            </summary>
-            <div class="cart-pricing-body">
-              <div class="cart-pricing-settings">
-                <label>显示币种<select v-model="currentPricing.currency" aria-label="预算显示币种"><option v-for="currency in ledgerCurrencies" :key="currency" :value="currency">{{ currencyNames[currency] }} {{ currency }}</option></select></label>
-                <label>支付比例（按原价的百分比计算）<span class="cart-percent-input"><input v-model="currentPricing.discount_percent" aria-label="支付原价的百分比" type="number" min="0.01" max="100" step="any" /><span aria-hidden="true">%</span></span></label>
-                <div class="cart-discount-actions"><button type="button" :aria-pressed="Number(currentPricing.discount_percent) === 100" @click="currentPricing.discount_percent = 100">不打折</button><button type="button" :aria-pressed="Number(currentPricing.discount_percent) === 95" @click="currentPricing.discount_percent = 95">九五折</button></div>
-              </div>
-              <details class="cart-rate-settings">
-                <summary><Calculator :size="16" aria-hidden="true" />汇率设置</summary>
-                <p class="cart-rate-hint">折扣由你设定，仅影响预算支出；不参与优惠或已填写实付价的礼包请取消「参与方案折扣」。</p>
+      <!-- ==================== 双栏主体工作区 ==================== -->
+      <section class="cart-workspace">
+        <div class="cart-wrap">
+          <div ref="cartLayout" class="ws-grid">
+            <!-- 左栏：高密度选品目录 -->
+            <div class="catalog-panel">
+              <!-- 工具栏：搜索 + 排序 + 筛选 + 自定义 -->
+              <div class="catalog-toolbar">
+                <div class="toolbar-top">
+                  <div class="search-box">
+                    <Search :size="15" aria-hidden="true" />
+                    <input
+                      v-model.trim="query"
+                      type="search"
+                      placeholder="搜索礼包、恋念或角色名…"
+                      aria-label="搜索礼包名称"
+                    />
+                    <button
+                      v-if="query"
+                      type="button"
+                      class="search-clear"
+                      aria-label="清除搜索"
+                      @click="query = ''"
+                    >
+                      <X :size="13" />
+                    </button>
+                  </div>
 
-                <div
-                  v-if="version === 'daihao'"
-                  class="rate-bar"
-                  style="border: none; background: transparent; padding: 0"
-                >
-                  <Calculator :size="16" class="ic" />
-                  <span class="lb" style="font-size: 12.5px">汇率 USD→CNY</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    :value="rateDraft"
-                    min="0"
-                    :aria-invalid="rateError ? 'true' : undefined"
-                    :aria-describedby="rateError ? 'cart-rate-error' : undefined"
-                    @input="updateRateDraft($event.target.value)"
-                    aria-label="美元兑人民币汇率"
-                  />
-                  <span class="cart-rate-hint">参考汇率，可修改</span>
+                  <div class="toolbar-controls">
+                    <label class="sort-select-wrap">
+                      <ArrowUpDown :size="13" aria-hidden="true" />
+                      <span v-if="isPhone" class="sort-select-label" aria-hidden="true">{{ sortLabels[sortMode] }}</span>
+                      <ChevronDown v-if="isPhone" :size="13" aria-hidden="true" />
+                      <select v-model="sortMode" aria-label="排序方式">
+                        <option v-for="(label, value) in sortLabels" :key="value" :value="value">{{ label }}</option>
+                      </select>
+                    </label>
+
+                    <button
+                      type="button"
+                      class="filter-pill"
+                      :class="{ on: selectedOnly }"
+                      :aria-pressed="selectedOnly"
+                      @click="selectedOnly = !selectedOnly"
+                    >
+                      仅看已选
+                    </button>
+
+                    <button
+                      type="button"
+                      class="filter-pill"
+                      :class="{ on: drawsOnly }"
+                      :aria-pressed="drawsOnly"
+                      @click="drawFilter = drawsOnly ? 'all' : 'hasDraws'"
+                    >
+                      含抽数
+                    </button>
+
+                    <button
+                      type="button"
+                      class="add-custom-btn"
+                      @click="$event.currentTarget.focus({ preventScroll: true }); openCustom()"
+                    >
+                      <Plus :size="14" aria-hidden="true" />
+                      <span>自定义</span>
+                    </button>
+                  </div>
                 </div>
-                <div class="cart-pricing-settings">
-                  <label v-for="currency in (version === 'daihao' ? ['HKD', 'JPY'] : ['USD', 'HKD', 'JPY'])" :key="currency">1 {{ currency }} = 多少 CNY
-                    <input v-model="currentPricing.rates[currency]" :aria-label="`${currencyNames[currency]}兑人民币参考汇率`" type="number" min="0.000001" max="1000000" step="any" placeholder="手动填写" />
-                  </label>
-                </div>
-                <p class="cart-rate-hint">仅需填写选中礼包或预算币种用到的汇率；港币、日元不提供实时汇率。修改预算币种不会改写礼包标价。</p>
-              </details>
-            </div>
-          </details>
-          <p v-if="budgetError" class="cart-rate-error" role="alert">{{ budgetError }}；补全后才可保存或导出。</p>
 
-          <p v-if="version === 'daihao' && rateError" id="cart-rate-error" class="cart-rate-error" role="alert">{{ rateError }}；当前仍按 {{ exchangeRate }} 换算。</p>
-
-          <p v-if="hasDraftContent" class="cart-draft-hint">刷新、关闭或切换账号前，请先保存方案。</p>
-          <p v-if="!account && (daihaoCount || ruCount)" class="cart-version-hint">另一个版本「{{ version === 'daihao' ? '如鸢' : '代号鸢' }}」购物车有 {{ version === 'daihao' ? ruCount : daihaoCount }} 件礼包；切换版本不会清空。</p>
-          <p v-if="operationMessage" class="cart-operation-message" :role="operationError ? 'alert' : 'status'">{{ operationMessage }}</p>
-
-          <div ref="cartLayout" class="cart-layout">
-            <div class="cart-catalog">
-              <div class="cart-filters" v-reveal>
-                <div class="cart-search-row">
-                  <label class="cart-search"><Search :size="18" aria-hidden="true" /><input v-model="query" type="search" aria-label="搜索礼包" placeholder="搜索礼包名称" /></label>
-                  <label class="cart-category"><span>分类</span><select aria-label="分类" :value="activeCategory" @change="setCategory($event.target.value)"><option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option></select></label>
-                  <label class="cart-sort"><span>排序</span><select aria-label="排序" v-model="sortMode"><option value="default">默认</option><option value="drawCost">每抽最低</option><option value="price">价格最低</option></select></label>
-                  <details class="cart-more-filters">
-                    <summary><SlidersHorizontal :size="15" aria-hidden="true" />筛选<span v-if="activeFilterCount"> · {{ activeFilterCount }}</span></summary>
-                    <div class="cart-advanced-content">
-                      <label class="cart-source"><span>礼包来源</span><select v-model="currentPricing.custom_only" aria-label="礼包来源"><option :value="false">全部礼包</option><option :value="true">仅自定义</option></select></label>
-                      <label class="cart-selected"><input v-model="selectedOnly" type="checkbox" />仅看已选</label>
-                      <div class="row" role="group" aria-label="礼包抽数筛选">
-                        <span class="f-dot"></span>
-                        <button
-                          v-for="f in drawFilters"
-                          :key="f.id"
-                          class="chip"
-                          :class="{ on: drawFilter === f.id }"
-                          @click="drawFilter = f.id"
-                        >
-                          {{ f.label }}
-                        </button>
-                      </div>
+                <!-- 分类快速切换条 -->
+                <div class="catalog-category-row">
+                  <div class="cat-strip" role="group" aria-label="礼包分类快速切换">
+                    <button
+                      type="button"
+                      class="cat-pill"
+                      :aria-pressed="activeCategory === '全部'"
+                      @click="selectCategory('全部')"
+                    >
+                      <span>全部</span>
+                      <span class="cat-num">{{ allPackagesCount }}</span>
+                    </button>
+                    <button
+                      v-for="cat in categoryStats"
+                      :key="cat.name"
+                      type="button"
+                      class="cat-pill"
+                      :aria-pressed="activeCategory === cat.name"
+                      @click="selectCategory(cat.name)"
+                    >
+                      <span>{{ cat.name }}</span>
+                      <span class="cat-num">{{ cat.total }}</span>
+                      <span v-if="cat.selectedTypes > 0" class="cat-sel-dot">{{ cat.selectedTypes }}</span>
+                    </button>
+                  </div>
+                  <button ref="filterTriggerRef" type="button" class="filter-more" aria-label="更多筛选" title="更多筛选"
+                    :aria-expanded="filterOpen" :class="{ on: currentPricing.custom_only || drawFilter === 'noDraws' }"
+                    @click="filterOpen ? closeFilter() : filterOpen = true">
+                    <SlidersHorizontal :size="14" />
+                  </button>
+                  <Teleport to="body">
+                    <div v-if="filterOpen" ref="filterPopRef" class="plan-dropdown catalog-filter-pop" role="group" aria-label="更多筛选">
+                      <label>礼包来源<select v-model="currentPricing.custom_only" aria-label="礼包来源">
+                        <option :value="false">全部礼包</option><option :value="true">仅自定义</option>
+                      </select></label>
+                      <label>抽数<select v-model="drawFilter" aria-label="礼包抽数">
+                        <option value="all">全部</option><option value="hasDraws">含抽数</option><option value="noDraws">无抽数</option>
+                      </select></label>
                     </div>
-                  </details>
+                  </Teleport>
                 </div>
               </div>
 
@@ -114,43 +186,228 @@
                 <p :role="catalogError ? 'alert' : 'status'">{{ catalogLoading ? '正在读取公共目录…' : catalogMessage }}</p>
                 <button v-if="catalogError" type="button" class="btn ghost" :disabled="catalogLoading" @click="loadPublicCatalog">重试读取目录</button>
               </div>
-              <div class="pkg-grid">
-                <PackageCard
-                  v-for="pkg in filteredPackages"
-                  :key="pkg.id"
-                  :pkg="pkg"
-                  :qty="currentCart[pkg.id] || 0"
-                  :is-custom="isCustomPkg(pkg.id)"
-                  :show-usd="version === 'daihao'"
-                  :currency="currentPricing.currency"
-                  :discount-active="Number(currentPricing.discount_percent) !== 100"
-                  @edit-custom="openCustom(pkg, true)"
-                  @copy-custom="openCustom(pkg)"
-                  @discount="setPackageDiscount(pkg, $event)"
-                  @add="addToCart(pkg)"
-                  @remove="removeFromCart(pkg)"
-                  @remove-custom="deleteCustom(pkg.id)"
-                />
-                <div v-if="filteredPackages.length === 0" class="cart-filter-empty" role="status">
-                  <p>{{ selectedOnly ? '当前条件下没有已选礼包。' : '没有符合条件的礼包。' }}</p>
-                  <button type="button" class="btn ghost" @click="resetFilters">清除筛选</button>
+
+              <!-- 桌面/平板列头标尺（与 CatalogRow 严格对齐：常规 5 列；1200–1399 合并单价/每抽为 4 列） -->
+              <div class="catalog-colhead" aria-hidden="true">
+                <span class="colhead-qty">数量</span>
+                <span>礼包名称 / 积分 · 抽数 · 限购</span>
+                <span class="is-r colhead-cost">每抽成本</span>
+                <span class="is-r colhead-price-full">单价 / 原币</span>
+                <span class="is-r colhead-price-merged">单价 / 每抽</span>
+                <span></span>
+              </div>
+
+              <!-- 列表内容 -->
+              <div class="catalog-body">
+                <!-- 空筛选态 -->
+                <div v-if="filteredFlatList.length === 0" class="catalog-empty" role="status">
+                  <p>{{ selectedOnly ? '当前条件下还没有已选礼包。' : '没有找到匹配的礼包。' }}</p>
+                  <button type="button" class="reset-filter-btn" @click="resetFilters">清除筛选条件</button>
                 </div>
-                <button class="pkg-add-card" @click="openCustom()">
-                  <span class="ic"><Plus :size="22" /></span>
-                  <span>自定义礼包</span>
+
+                <!-- 情况 A：全局排序模式（每抽最低 / 价格最低） -->
+                <template v-else-if="sortMode !== 'grouped'">
+                  <div class="group-bar is-sort-banner">
+                    <span class="group-bar-title">
+                      {{ sortMode === 'drawCost' ? '按每抽成本从低到高' : '按单价从低到高' }}
+                    </span>
+                    <span class="group-bar-meta">共 {{ filteredFlatList.length }} 款 · 点上方分类可缩小范围</span>
+                  </div>
+                  <div class="row-list">
+                    <CatalogRow
+                      v-for="pkg in filteredFlatList"
+                      :key="pkg.id"
+                      :pkg="pkg"
+                      :qty="currentCart[pkg.id] || 0"
+                      :currency="currentPricing.currency"
+                      :discount-active="discountActive"
+                      :is-custom="isCustomPkg(pkg.id)"
+                      :is-best-value="pkg.id === bestPerDrawId"
+                      show-category
+                      :category-label="pkgCategory(pkg)"
+                      :menu-open="openRowMenuId === pkg.id"
+                      @set-qty="setQty(pkg, $event)"
+                      @limit="showLimit"
+                      @toggle-menu="openRowMenuId = $event"
+                      @close-menu="openRowMenuId = null"
+                      @toggle-discount="setPackageDiscount($event, $event.discountEligible === false)"
+                      @copy-custom="openCustom($event)"
+                      @edit-custom="openCustom($event, true)"
+                      @delete-custom="deleteCustom($event.id)"
+                    />
+                  </div>
+                </template>
+
+                <!-- 情况 B：按分类分组（默认视图，恋念按期折叠） -->
+                <template v-else>
+                  <div
+                    v-for="group in groupedCatalog"
+                    :key="group.name"
+                    class="cat-group"
+                  >
+                    <!-- 分组头 -->
+                    <div class="group-bar">
+                      <button
+                        type="button"
+                        class="group-toggle"
+                        :aria-expanded="!collapsedGroups[group.name]"
+                        @click="toggleGroup(group.name)"
+                      >
+                        <ChevronRight
+                          :size="14"
+                          class="group-arrow"
+                          :class="{ open: !collapsedGroups[group.name] }"
+                          aria-hidden="true"
+                        />
+                        <span class="group-bar-title">{{ group.name }}</span>
+                        <span class="group-bar-count">
+                          {{ group.name === '恋念' ? `${group.liannianSeries.length} 期 · ${group.items.length} 款` : `${group.items.length} 款` }}
+                        </span>
+                      </button>
+
+                      <div class="group-bar-right">
+                        <span v-if="group.selectedQty > 0" class="group-selected-tag">
+                          已选 {{ group.selectedQty }} 件 · {{ formatMoney(group.subtotal, currentPricing.currency) }}
+                        </span>
+
+                        <!-- 恋念组：全部展开/收起 -->
+                        <button
+                          v-if="group.name === '恋念' && !collapsedGroups[group.name]"
+                          type="button"
+                          class="group-mini-action"
+                          @click="toggleAllLiannian(group.liannianSeries)"
+                        >
+                          {{ areAllLiannianExpanded(group.liannianSeries) ? '收起全部期' : '展开全部期' }}
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- 恋念分组：按男主快速筛 + 19 期折叠列表 -->
+                    <template v-if="group.name === '恋念' && !collapsedGroups[group.name]">
+                      <div v-if="liannianCharacters.length > 1" class="liannian-char-bar">
+                        <button
+                          type="button"
+                          class="char-chip"
+                          :class="{ on: liannianCharFilter === '全部' }"
+                          :aria-pressed="liannianCharFilter === '全部'"
+                          @click="liannianCharFilter = '全部'"
+                        >
+                          全部男主
+                        </button>
+                        <button
+                          v-for="ch in liannianCharacters"
+                          :key="ch"
+                          type="button"
+                          class="char-chip"
+                          :class="{ on: liannianCharFilter === ch }"
+                          :aria-pressed="liannianCharFilter === ch"
+                          @click="liannianCharFilter = ch"
+                        >
+                          {{ ch }}
+                        </button>
+                      </div>
+
+                      <div class="liannian-list">
+                        <div
+                          v-for="series in visibleLiannianSeries(group.liannianSeries)"
+                          :key="series.key"
+                          class="series-block"
+                          :class="{ 'has-sel': series.selectedQty > 0, 'is-open': isSeriesExpanded(series) }"
+                        >
+                          <button
+                            type="button"
+                            class="series-head"
+                            :aria-expanded="isSeriesExpanded(series)"
+                            @click="toggleSeries(series)"
+                          >
+                            <ChevronRight
+                              :size="14"
+                              class="series-arrow"
+                              :class="{ open: isSeriesExpanded(series) }"
+                              aria-hidden="true"
+                            />
+                            <span class="series-title">{{ series.title }}</span>
+                            <span v-if="series.extraTopic" class="series-extra">{{ series.extraTopic }}</span>
+                            <span class="series-tiers">{{ series.items.length }} 档</span>
+                            <span class="series-right">
+                              <template v-if="series.selectedQty > 0">
+                                <span class="series-sel-badge">
+                                  已选 {{ series.selectedQty }} · {{ formatMoney(series.subtotal, currentPricing.currency) }}
+                                </span>
+                              </template>
+                              <template v-else-if="series.minPrice != null">
+                                <span class="series-min-price">{{ formatMoney(series.minPrice, currentPricing.currency) }} 起</span>
+                              </template>
+                            </span>
+                          </button>
+
+                          <div v-if="isSeriesExpanded(series)" class="series-rows">
+                            <CatalogRow
+                              v-for="pkg in series.items"
+                              :key="pkg.id"
+                              :pkg="pkg"
+                              :short-name="nestedLiannianName(pkg)"
+                              :qty="currentCart[pkg.id] || 0"
+                              :currency="currentPricing.currency"
+                              :discount-active="discountActive"
+                              :is-custom="isCustomPkg(pkg.id)"
+                              :is-best-value="pkg.id === bestPerDrawId"
+                              nested
+                              :menu-open="openRowMenuId === pkg.id"
+                              @set-qty="setQty(pkg, $event)"
+                              @limit="showLimit"
+                              @toggle-menu="openRowMenuId = $event"
+                              @close-menu="openRowMenuId = null"
+                              @toggle-discount="setPackageDiscount($event, $event.discountEligible === false)"
+                              @copy-custom="openCustom($event)"
+                              @edit-custom="openCustom($event, true)"
+                              @delete-custom="deleteCustom($event.id)"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </template>
+
+                    <!-- 普通分类：紧凑行 -->
+                    <div v-else-if="!collapsedGroups[group.name]" class="row-list">
+                      <CatalogRow
+                        v-for="pkg in group.items"
+                        :key="pkg.id"
+                        :pkg="pkg"
+                        :qty="currentCart[pkg.id] || 0"
+                        :currency="currentPricing.currency"
+                        :discount-active="discountActive"
+                        :is-custom="isCustomPkg(pkg.id)"
+                        :is-best-value="pkg.id === bestPerDrawId"
+                        :menu-open="openRowMenuId === pkg.id"
+                        @set-qty="setQty(pkg, $event)"
+                        @limit="showLimit"
+                        @toggle-menu="openRowMenuId = $event"
+                        @close-menu="openRowMenuId = null"
+                        @toggle-discount="setPackageDiscount($event, $event.discountEligible === false)"
+                        @copy-custom="openCustom($event)"
+                        @edit-custom="openCustom($event, true)"
+                        @delete-custom="deleteCustom($event.id)"
+                      />
+                    </div>
+                  </div>
+                </template>
+
+                <!-- 列表尾极轻自定义入口 -->
+                <button type="button" class="catalog-tail-add" @click="$event.currentTarget.focus({ preventScroll: true }); openCustom()">
+                  <Plus :size="15" aria-hidden="true" />
+                  <span>没找到想要的礼包？新建自定义礼包</span>
                 </button>
               </div>
             </div>
 
-            <!-- 清单 -->
-            <ReceiptWorkspace :drawer="receiptDrawer" :open="showReceipt" @close="showReceipt = false" @focus-trigger="receiptTrigger?.focus({ preventScroll: true })">
-              <ReceiptPanel
-                v-bind="receiptProps"
-                :export-busy="exportBusy"
-                @clear="clearCart"
-                @export="exportReceipt"
-                @update-initial="setInitialPoints"
-                @save-plan="openPlanSave"
+            <ReceiptWorkspace :drawer="!isDesktop" :open="showReceipt && !isDesktop"
+              @close="showReceipt = false" @focus-trigger="receiptTrigger?.focus({ preventScroll: true })">
+              <ReceiptWorkbench
+                v-bind="workbenchProps" :style="{ '--wb-top': wbTopOffset + 'px' }" :drawer="!isDesktop" :is-dirty="isDirty" :export-busy="exportBusy"
+                @close="showReceipt = false" @set-qty="setReceiptQty" @limit="showLimit"
+                @update-initial="setInitialPoints" @save-plan="openPlanSave()"
+                @export="exportReceipt" @clear="clearCart"
               />
             </ReceiptWorkspace>
           </div>
@@ -168,18 +425,34 @@
       </SiteFooter>
     </main>
 
-    <!-- 移动端底栏 -->
-    <div v-show="receiptDrawer" class="cart-mbar">
-      <div class="sum" :class="{ 'is-cart-empty': cartItems.length === 0 }">
-        <div class="k">合计金额</div>
-        <div class="v">{{ formatMoney(totalAmount, currentPricing.currency) }}</div>
-      </div>
-      <div class="btns">
-        <button ref="receiptTrigger" class="mbtn primary touch-target" :class="{ 'is-cart-empty': cartItems.length === 0 }" aria-haspopup="dialog" :aria-expanded="showReceipt" @click="$event.currentTarget.focus({ preventScroll: true }); showReceipt = true">
-          <Receipt :size="15" aria-hidden="true" />查看清单 · {{ version === 'daihao' ? daihaoCount : ruCount }}
+    <div class="mobile-bar" role="region" aria-label="预算汇总底栏">
+      <button type="button" class="mobile-bar-sum" data-receipt-trigger aria-haspopup="dialog" :aria-expanded="showReceipt" @click="openReceipt">
+        <span class="mobile-bar-top">
+          <strong class="mobile-bar-total" :class="{ 'is-empty': !cartItems.length }">
+            {{ budgetTotalStatus || formatMoney(totalAmount, currentPricing.currency) }}
+          </strong>
+          <span class="mobile-bar-meta">{{ formatDraws(totalDraws) }}抽 · {{ formatCompactNumber(totalPoints) }}分</span>
+        </span>
+        <span v-if="activeCampaign" class="mobile-bar-goal">
+          <span class="mobile-bar-dot" aria-hidden="true"></span>
+          <template v-if="activeCampaign.nextTier">
+            差 {{ formatCompactNumber(activeCampaign.remaining) }} 分达 {{ formatCompactNumber(activeCampaign.nextTier.points) }} 档
+          </template>
+          <template v-else>{{ activeCampaign.name }} 已全解锁</template>
+        </span>
+      </button>
+
+      <div class="mobile-bar-btns">
+        <button type="button" class="mobile-bar-save" :disabled="!!pricingMessage"
+          @click="$event.currentTarget.focus({ preventScroll: true }); openPlanSave()"><Save :size="14" aria-hidden="true" />保存</button>
+        <button ref="receiptTrigger" type="button" class="mobile-bar-open" :class="{ 'is-empty': !cartItems.length }"
+          data-receipt-trigger aria-haspopup="dialog" :aria-expanded="showReceipt" @click="openReceipt">
+          <Receipt :size="15" aria-hidden="true" />清单 · {{ version === 'daihao' ? daihaoCount : ruCount }}
         </button>
       </div>
     </div>
+
+    <p v-if="operationMessage" class="cart-operation-message" :role="operationError ? 'alert' : 'status'">{{ operationMessage }}</p>
 
     <Teleport to="body">
       <div v-if="exportSnapshot" class="cart-export-view" data-theme="light" aria-hidden="true" inert>
@@ -199,7 +472,8 @@
     <PlanSaveDialog
       v-if="showPlanSave"
       :name="currentPlan.name"
-      :existing="!!currentPlan.id"
+      :as-new="saveAsNew"
+      :existing="!!currentPlan.id && !saveAsNew"
       :saving="planSaving"
       :logged-in="auth.isLoggedIn"
       :account="account"
@@ -221,13 +495,14 @@
       @rename="renamePlan"
       @remove="removePlan"
       @remove-guest="removeGuestPlan"
+      @rename-guest="renameGuestPlan"
       @login="goLogin"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, toRefs, computed, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, reactive, toRefs, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import {
   Plus,
   Receipt,
@@ -237,11 +512,18 @@ import {
   SlidersHorizontal,
   Save,
   FolderOpen,
+  Gift, ArrowUpDown, ChevronRight, Copy, X,
 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
-import PackageCard from "../../components/cart/PackageCard.vue";
+import CatalogRow from "../../components/cart/CatalogRow.vue";
+import PricingPopover from "../../components/cart/PricingPopover.vue";
+import ReceiptWorkbench from "../../components/cart/ReceiptWorkbench.vue";
+import { useCartPopover } from "../../components/cart/useCartPopover.js";
+import {
+  CATEGORY_ORDER, formatMoney, formatDraws, formatCompactNumber, groupLiannianSeries, parseLiannianMeta, savedDrafts,
+} from "../../components/cart/cartUtils.js";
 import ReceiptPanel from "../../components/cart/ReceiptPanel.vue";
 import ReceiptWorkspace from "../../components/cart/ReceiptWorkspace.vue";
 import CustomPackageModal from "../../components/cart/CustomPackageModal.vue";
@@ -249,7 +531,7 @@ import PlanSaveDialog from "../../components/cart/PlanSaveDialog.vue";
 import PlanListDialog from "../../components/cart/PlanListDialog.vue";
 import { useReceiptExport } from "../../composables/useReceiptExport.js";
 import { useViewportTier } from "../../composables/useViewportTier.js";
-import { mergePackageSnapshots, parseReferenceRate, displayPackages } from "../../utils/cartBudget.js";
+import { mergePackageSnapshots, parseReferenceRate } from "../../utils/cartBudget.js";
 import { getLedgerCatalog } from "../../api/ledgerCatalog.js";
 import { bundledLedgerCatalog, normalizeLedgerCatalog, ledgerCampaignProgress, LEDGER_CACHE_KEY } from "../../utils/ledgerCatalog.js";
 import {
@@ -260,7 +542,7 @@ import {
   deletePlan,
 } from "../../api/ledger.js";
 import { auth } from "../../store/auth.js";
-import { defaultPricing, ledgerCurrencies, currencyNames, finiteNumber, packagePrice, pricePackage, referenceRate, pricingError, pricingPayload, formatMoney } from "../../utils/ledgerPricing.js";
+import { defaultPricing, ledgerCurrencies, finiteNumber, packagePrice, pricePackage, referenceRate, pricingError, pricingPayload } from "../../utils/ledgerPricing.js";
 import { selectCartDraftAccount, useCartDraft } from "../../store/cartDraft.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import { listAccounts } from "../../api/accounts.js";
@@ -279,6 +561,7 @@ const customSeed = ref(null);
 const editingCustomId = ref(null);
 const publicCatalog = ref(bundledLedgerCatalog);
 const catalogLoading = ref(false);
+const allPackagesReady = computed(() => !catalogLoading.value && publicCatalog.value.packages[version.value].length > 0);
 const catalogMessage = ref("正在更新礼包信息，暂用备用资料，价格可能不是最新。");
 const catalogError = ref(false);
 let catalogSequence = 0;
@@ -287,37 +570,60 @@ const showCustomForm = ref(false);
 const activeCategory = ref("全部");
 const drawFilter = ref("all");
 const query = ref("");
-const sortMode = ref("default");
+const sortMode = ref("grouped");
 const selectedOnly = ref(false);
+const drawsOnly = computed(() => drawFilter.value === 'hasDraws');
+const liannianCharFilter = ref("全部");
+const collapsedGroups = reactive({});
+const expandedSeries = reactive({});
+const openRowMenuId = ref(null);
 const showReceipt = ref(false);
-const { isDesktop } = useViewportTier();
-const cartLayout = ref(null), receiptTrigger = ref(null), cartLayoutWidth = ref(0);
-const receiptDrawer = computed(() => showReceipt.value || !isDesktop.value || (cartLayoutWidth.value > 0 && cartLayoutWidth.value < 780));
-let cartLayoutObserver;
-onMounted(() => {
-  const measure = () => { cartLayoutWidth.value = cartLayout.value.clientWidth; };
-  measure();
-  cartLayoutObserver = new ResizeObserver(measure);
-  cartLayoutObserver.observe(cartLayout.value);
+const { isDesktop, isPhone } = useViewportTier();
+const sortLabels = computed(() => ({
+  grouped: isPhone.value ? "按分类" : "按分类分组",
+  drawCost: "每抽最低",
+  price: "价格最低",
+}));
+const cartLayout = ref(null);
+const receiptTrigger = ref(null);
+const wbTopOffset = ref(82);
+let layoutObserver;
+let layoutFrame = 0;
+function syncWorkbenchHeight() {
+  layoutFrame = 0;
+  const column = cartLayout.value?.querySelector('.cart-receipt-column');
+  if (column) wbTopOffset.value = Math.max(14, Math.round(column.getBoundingClientRect().top));
+}
+function scheduleWorkbenchSync() {
+  if (!layoutFrame) layoutFrame = requestAnimationFrame(syncWorkbenchHeight);
+}
+function openReceipt(event) {
+  event.currentTarget.focus({ preventScroll: true });
+  showReceipt.value = true;
+}
+watch(isDesktop, desktop => {
+  if (desktop) showReceipt.value = false;
+  nextTick(scheduleWorkbenchSync);
 });
-onBeforeUnmount(() => cartLayoutObserver?.disconnect());
-const planMenu = ref(null);
-const planTrigger = ref(null);
+
+const pricingOpen = ref(false);
 const planMenuOpen = ref(false);
-function closePlanMenu() {
-  if (!planMenuOpen.value) return;
-  planMenuOpen.value = false;
-  planTrigger.value?.focus();
-}
-function onPlanPointerDown(event) {
-  if (!planMenu.value?.contains(event.target)) planMenuOpen.value = false;
-}
+const filterOpen = ref(false);
+const { trigger: pricingTriggerRef, panel: pricingPopRef, dismiss: closePricing } =
+  useCartPopover(pricingOpen, () => { pricingOpen.value = false; }, true);
+const { trigger: planTriggerRef, panel: planDropRef, dismiss: closePlanMenu } =
+  useCartPopover(planMenuOpen, () => { planMenuOpen.value = false; });
+const { trigger: filterTriggerRef, panel: filterPopRef, dismiss: closeFilter } =
+  useCartPopover(filterOpen, () => { filterOpen.value = false; });
+
 const now = ref(Date.now());
 const operationMessage = ref("");
 const operationError = ref(false);
+let operationTimer;
 
 // ---- 方案管理状态（广陵账房云存储） ----
 const currentPlan = computed(() => plansByVersion.value[version.value]);
+const saveAsNew = ref(false);
 const showPlanSave = ref(false); // 保存对话框开关
 const showPlanList = ref(false); // 方案列表抽屉/弹层开关
 const myPlans = ref([]); // 云端方案列表（PlanListItemDto[]）
@@ -398,7 +704,12 @@ watch(cloudIdentity, () => {
   showResult("账号已变化，当前草稿已清空；可从「我的方案」重新加载。");
 }, { flush: "sync" });
 onMounted(() => {
-  document.addEventListener("pointerdown", onPlanPointerDown);
+  layoutObserver = new ResizeObserver(scheduleWorkbenchSync);
+  layoutObserver.observe(cartLayout.value);
+  layoutObserver.observe(cartLayout.value.closest('main').querySelector('.cart-header'));
+  window.addEventListener('scroll', scheduleWorkbenchSync, { passive: true });
+  window.addEventListener('resize', scheduleWorkbenchSync, { passive: true });
+  scheduleWorkbenchSync();
   timer = setInterval(() => {
     now.value = Date.now();
   }, 1000);
@@ -407,7 +718,11 @@ onMounted(() => {
   guestPlans.value = readGuestPlans(); // 恢复游客本地暂存（改动点 E5）
 });
 onBeforeUnmount(() => {
-  document.removeEventListener("pointerdown", onPlanPointerDown);
+  layoutObserver?.disconnect();
+  window.removeEventListener('scroll', scheduleWorkbenchSync);
+  window.removeEventListener('resize', scheduleWorkbenchSync);
+  cancelAnimationFrame(layoutFrame);
+  clearTimeout(operationTimer);
   // 已选预算离页后沿用当时汇率，避免新目录默认值悄悄改变合计。
   if (daihaoCount.value) rateOwned.value = true;
   alive = false;
@@ -424,12 +739,17 @@ const discountSummary = computed(() => {
   if (!Number.isFinite(percent) || percent <= 0 || percent > 100) return "支付比例待修正";
   return percent === 100 ? "不打折" : `支付原价 ${percent}%`;
 });
-const activeFilterCount = computed(() => Number(currentPricing.value.custom_only) + Number(selectedOnly.value) + Number(drawFilter.value !== 'all'));
+const pricingBadgeText = computed(() => {
+  const rate = referenceRate('USD', currentPricing.value, exchangeRate.value);
+  return `${currentPricing.value.currency} · ${discountSummary.value} · ${rate === null ? '待填汇率' : '$1=¥' + rate}`;
+});
 const daihaoCount = computed(() => Object.values(cartDaihao.value).reduce((sum, qty) => sum + qty, 0));
 const ruCount = computed(() => Object.values(cartRu.value).reduce((sum, qty) => sum + qty, 0));
 function showResult(message, error = false) {
   operationMessage.value = message;
   operationError.value = error;
+  clearTimeout(operationTimer);
+  if (!error) operationTimer = setTimeout(() => { operationMessage.value = ""; }, 3500);
 }
 const currentInitialPoints = computed(() =>
   version.value === "daihao"
@@ -466,26 +786,134 @@ const processedPackages = computed(() => {
     });
 });
 
-// ---- 分类 ----
-const categories = computed(() => {
-  const cats = new Set(processedPackages.value.map((p) => p.category));
-  if (currentCustoms.value.length > 0) cats.add("自定义");
-  return ["全部", ...Array.from(cats)];
+const targetRate = computed(() => referenceRate(currentPricing.value.currency, currentPricing.value, exchangeRate.value));
+const discountActive = computed(() => Number(currentPricing.value.discount_percent) < 100);
+const allPackages = computed(() => processedPackages.value.map(pkg => {
+  const sourceRate = referenceRate(pkg.originalCurrency, currentPricing.value, exchangeRate.value);
+  return {
+    ...pkg,
+    perDraw: pkg.draws > 0 && pkg.calculatedPrice !== null ? pkg.calculatedPrice / pkg.draws : null,
+    displayOriginalPrice: sourceRate !== null && targetRate.value ? pkg.originalPrice * sourceRate / targetRate.value : null,
+  };
+}));
+function pkgCategory(pkg) {
+  return isCustomPkg(pkg.id) ? (pkg.category || "自定义") : (pkg.category || "其他");
+}
+function nestedLiannianName(pkg) {
+  return parseLiannianMeta(pkg)?.shortLabel || pkg.name;
+}
+function categoryOrder(category) {
+  const index = CATEGORY_ORDER.indexOf(category);
+  return index === -1 ? CATEGORY_ORDER.length : index;
+}
+const listedPackages = computed(() => allPackages.value.filter(pkg => !currentPricing.value.custom_only || isCustomPkg(pkg.id)));
+const allPackagesCount = computed(() => listedPackages.value.length);
+const categoryStats = computed(() => {
+  const stats = new Map();
+  for (const pkg of listedPackages.value) {
+    const names = new Set([pkgCategory(pkg), ...(isCustomPkg(pkg.id) ? ["自定义"] : [])]);
+    for (const name of names) {
+      if (!stats.has(name)) stats.set(name, { name, total: 0, selectedTypes: 0 });
+      const entry = stats.get(name);
+      entry.total++;
+      if (currentCart.value[pkg.id] > 0) entry.selectedTypes++;
+    }
+  }
+  return [...stats.values()].sort((a, b) => categoryOrder(a.name) - categoryOrder(b.name));
+});
+watch(categoryStats, values => {
+  if (activeCategory.value !== "全部" && !values.some(value => value.name === activeCategory.value)) activeCategory.value = "全部";
 });
 
-// ---- 筛选 ----
-const filteredPackages = computed(() => displayPackages(processedPackages.value, {
-  query: query.value, category: activeCategory.value, drawFilter: drawFilter.value,
-  selectedOnly: selectedOnly.value, sortMode: sortMode.value, cart: currentCart.value,
-  customIds: new Set(currentCustoms.value.map(pkg => pkg.id)), customOnly: currentPricing.value.custom_only,
-}));
-watch(categories, values => { if (!values.includes(activeCategory.value)) activeCategory.value = "全部"; });
+const filteredFlatList = computed(() => {
+  const needle = query.value.toLowerCase();
+  const category = activeCategory.value;
+  const list = listedPackages.value.filter(pkg => {
+    const cat = pkgCategory(pkg);
+    if (category === "自定义" ? !isCustomPkg(pkg.id) : category !== "全部" && cat !== category) return false;
+    if (selectedOnly.value && !(currentCart.value[pkg.id] > 0)) return false;
+    if (drawFilter.value === "hasDraws" && !(pkg.draws > 0)) return false;
+    if (drawFilter.value === "noDraws" && pkg.draws !== 0) return false;
+    return !needle || `${pkg.name} ${pkg.extra || ''} ${cat}`.toLowerCase().includes(needle);
+  });
+  const price = pkg => pkg.calculatedPrice ?? Infinity;
+  if (sortMode.value === "price") list.sort((a, b) => price(a) - price(b));
+  if (sortMode.value === "drawCost") list.sort((a, b) => {
+    const cost = pkg => pkg.perDraw ?? Infinity;
+    return (cost(a) - cost(b)) || (price(a) - price(b));
+  });
+  return list;
+});
+
+const bestPerDrawId = computed(() => {
+  let best = null;
+  for (const pkg of allPackages.value) {
+    if (pkg.perDraw !== null && (!best || pkg.perDraw < best.perDraw)) best = pkg;
+  }
+  return best?.id;
+});
+
+const groupedCatalog = computed(() => {
+  if (sortMode.value !== "grouped") return [];
+  const groups = new Map();
+  for (const pkg of filteredFlatList.value) {
+    const name = pkgCategory(pkg);
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(pkg);
+  }
+  return [...groups].sort(([a], [b]) => categoryOrder(a) - categoryOrder(b)).map(([name, items]) => {
+    let selectedQty = 0;
+    let subtotal = 0;
+    for (const pkg of items) {
+      const qty = currentCart.value[pkg.id] || 0;
+      if (!qty) continue;
+      selectedQty += qty;
+      subtotal = pkg.calculatedPrice == null || subtotal == null ? null : subtotal + pkg.calculatedPrice * qty;
+    }
+    return { name, items, selectedQty, subtotal,
+      liannianSeries: name === "恋念" ? groupLiannianSeries(items, currentCart.value) : [] };
+  });
+});
+const liannianCharacters = computed(() => [...new Set(
+  (groupedCatalog.value.find(group => group.name === "恋念")?.liannianSeries || []).map(series => series.character),
+)]);
+watch(liannianCharacters, chars => {
+  if (sortMode.value === "grouped" && !chars.includes(liannianCharFilter.value)) liannianCharFilter.value = "全部";
+});
+function visibleLiannianSeries(list) {
+  return liannianCharFilter.value === "全部" ? list : list.filter(series => series.character === liannianCharFilter.value);
+}
+function isSeriesExpanded(series) {
+  return expandedSeries[series.key] ?? Boolean(query.value || (selectedOnly.value && series.selectedQty));
+}
+function toggleSeries(series) {
+  expandedSeries[series.key] = !isSeriesExpanded(series);
+}
+function areAllLiannianExpanded(list) {
+  return visibleLiannianSeries(list).every(isSeriesExpanded);
+}
+function toggleAllLiannian(list) {
+  const shouldExpand = !areAllLiannianExpanded(list);
+  for (const series of visibleLiannianSeries(list)) expandedSeries[series.key] = shouldExpand;
+}
+function toggleGroup(name) {
+  collapsedGroups[name] = !collapsedGroups[name];
+}
+function selectCategory(category) {
+  if (category === "全部") currentPricing.value.custom_only = false;
+  activeCategory.value = category;
+  collapsedGroups[category] = false;
+}
 function resetFilters() {
   currentPricing.value.custom_only = false;
   query.value = "";
   activeCategory.value = "全部";
+  liannianCharFilter.value = "全部";
   drawFilter.value = "all";
+  sortMode.value = "grouped";
   selectedOnly.value = false;
+  for (const key of Object.keys(collapsedGroups)) delete collapsedGroups[key];
+  for (const key of Object.keys(expandedSeries)) delete expandedSeries[key];
 }
 function updateRateDraft(value) {
   rateOwned.value = true;
@@ -502,9 +930,22 @@ function validCurrentRate() {
 
 // ---- 购物车计算 ----
 const cartItems = computed(() =>
-  processedPackages.value.filter((pkg) => currentCart.value[pkg.id] > 0),
+  allPackages.value.filter((pkg) => currentCart.value[pkg.id] > 0),
 );
-const hasDraftContent = computed(() => cartItems.value.length > 0 || currentCustoms.value.length > 0 || Boolean(currentInitialPoints.value));
+const isDirty = computed(() => {
+  const baseline = savedDrafts.get(currentPlan.value);
+  if (baseline !== undefined) return baseline !== draftSignature();
+  const pricing = currentPricing.value;
+  return Boolean(cartItems.value.length || currentCustoms.value.length || currentInitialPoints.value ||
+    pricing.currency !== 'CNY' || pricing.discount_percent !== 100 || Object.keys(pricing.rates).length ||
+    (version.value === 'daihao' && rateError.value));
+});
+function draftSignature() {
+  return JSON.stringify([buildPayload(""), version.value === 'daihao' && String(rateDraft.value)]);
+}
+function markPlanSaved() {
+  savedDrafts.set(currentPlan.value, draftSignature());
+}
 const cartPoints = computed(() =>
   cartItems.value.reduce((s, p) => s + p.points * currentCart.value[p.id], 0),
 );
@@ -515,7 +956,11 @@ const totalDraws = computed(() =>
   cartItems.value.reduce((s, p) => s + p.draws * currentCart.value[p.id], 0),
 );
 const budgetError = computed(() => pricingError(currentPricing.value, cartItems.value, version.value, exchangeRate.value, currentCart.value));
-const targetRate = computed(() => referenceRate(currentPricing.value.currency, currentPricing.value, exchangeRate.value));
+const budgetTotalStatus = computed(() => {
+  if (!budgetError.value) return "";
+  return budgetError.value.includes("参考汇率") ? "待填汇率" : "待修正计价";
+});
+const pricingMessage = computed(() => budgetError.value || (version.value === 'daihao' ? rateError.value : ''));
 const totalCny = computed(() =>
   cartItems.value.some(p => p.calculatedPriceCny === null) ? null : cartItems.value.reduce(
     (s, p) => s + p.calculatedPriceCny * currentCart.value[p.id],
@@ -589,6 +1034,17 @@ async function loadPublicCatalog() {
   }
 }
 
+const activeCampaigns = computed(() => campaigns.value.filter(campaign => campaign.active).map(campaign => {
+  const currentTier = campaign.unlocked.reduce((highest, tier) => !highest || tier.points > highest.points ? tier : highest, null);
+  const nextTier = campaign.tiers.find(tier => tier.points === campaign.next);
+  const maxPoints = Math.max(0, ...campaign.tiers.map(tier => tier.points));
+  return { ...campaign, currentTier, nextTier, maxPoints, allUnlocked: !nextTier,
+    remaining: nextTier ? nextTier.points - totalPoints.value : 0,
+    percentToNext: nextTier ? Math.min(100, totalPoints.value / nextTier.points * 100) : 100 };
+}));
+const activeCampaign = computed(() => activeCampaigns.value[0]);
+const historyCampaigns = computed(() => campaigns.value.filter(campaign => !campaign.active));
+
 const receiptProps = computed(() => ({
   cartItems: cartItems.value, cart: currentCart.value, initialPoints: currentInitialPoints.value,
   totalDraws: totalDraws.value, priceForDraws: priceForDraws.value,
@@ -600,56 +1056,59 @@ const receiptProps = computed(() => ({
   displayDrawCost: priceForDraws.value === null || !targetRate.value ? null : priceForDraws.value / targetRate.value,
   discountPercent: finiteNumber(currentPricing.value.discount_percent),
   referenceRates: pricingPayload(currentPricing.value, exchangeRate.value).rates,
-  pricingMessage: budgetError.value || (version.value === 'daihao' ? rateError.value : ''),
+  pricingMessage: pricingMessage.value,
 }));
+const workbenchProps = computed(() => {
+  const { campaigns: _campaigns, version: _version, exchangeRate: _exchangeRate, priceForDraws: _priceForDraws,
+    displayDrawCost, ...summary } = receiptProps.value;
+  return { ...summary, activeCampaigns: activeCampaigns.value, historyCampaigns: historyCampaigns.value,
+    budgetTotalStatus: budgetTotalStatus.value,
+    avgDrawCost: displayDrawCost !== null && totalDraws.value > 0 ? displayDrawCost / totalDraws.value : null };
+});
 const { exportReceipt: captureReceipt, exportBusy, exportSnapshot, exportPanel } = useReceiptExport(receiptProps, showResult);
 function exportReceipt() { if (validCurrentRate()) return captureReceipt(); }
 
 // ---- 操作 ----
-const drawFilters = [
-  { id: "all", label: "全部" },
-  { id: "hasDraws", label: "含抽数" },
-  { id: "noDraws", label: "无抽数" },
-];
-
 function setVersion(v) {
+  if (version.value === v || auth.isLoggedIn) return;
   planLoadSequence++;
   version.value = v;
   showCustomForm.value = false;
-}
-function setCategory(c) {
-  activeCategory.value = c;
+  openRowMenuId.value = null;
 }
 function isCustomPkg(id) {
   return currentCustoms.value.some((p) => p.id === id);
 }
 
-function addToCart(pkg) {
-  const cart = version.value === "daihao" ? cartDaihao : cartRu;
-  const cur = cart.value[pkg.id] || 0;
-  if (cur < pkg.limit) {
-    if (packagePrice(pkg, version.value).currency === 'USD' && currentPricing.value.rates.USD == null) {
-      currentPricing.value.rates.USD = exchangeRate.value;
-      rateOwned.value = true;
-    }
-    if (!isCustomPkg(pkg.id) && !builtinSnapshots.value[version.value].some(p => p.id === pkg.id)) {
-      const { calculatedPriceCny, ...snapshot } = pkg;
-      builtinSnapshots.value[version.value].push(snapshot);
-    }
-    cart.value = { ...cart.value, [pkg.id]: cur + 1 };
+function pinCartUsdRate(packages) {
+  if (currentPricing.value.rates.USD == null && packages.some(pkg => packagePrice(pkg, version.value).currency === 'USD')) {
+    currentPricing.value.rates.USD = exchangeRate.value;
+    rateOwned.value = true;
   }
 }
 
-function removeFromCart(pkg) {
+function setQty(pkg, qty) {
   const cart = version.value === "daihao" ? cartDaihao : cartRu;
-  const cur = cart.value[pkg.id] || 0;
-  if (cur > 1) {
-    cart.value = { ...cart.value, [pkg.id]: cur - 1 };
+  if ((cart.value[pkg.id] || 0) === qty) return;
+  const next = { ...cart.value };
+  if (qty > 0) {
+    pinCartUsdRate([pkg]);
+    const snapshots = builtinSnapshots.value[version.value];
+    if (!isCustomPkg(pkg.id) && !snapshots.some(p => p.id === pkg.id)) {
+      snapshots.push({ ...currentBuiltins.value.find(p => p.id === pkg.id) });
+    }
+    next[pkg.id] = qty;
   } else {
-    const next = { ...cart.value };
     delete next[pkg.id];
-    cart.value = next;
   }
+  cart.value = next;
+}
+function setReceiptQty(id, qty) {
+  const pkg = cartItems.value.find(item => item.id === id);
+  if (pkg) setQty(pkg, qty);
+}
+function showLimit(limit) {
+  showResult(`已调至数量上限 ${limit} 件。`);
 }
 
 async function clearCart() {
@@ -721,7 +1180,8 @@ function setPackageDiscount(pkg, eligible) {
   }
 }
 
-async function newBlankPlan() {
+async function resetPlan(useAllPackages = false) {
+  if (useAllPackages && !allPackagesReady.value) return;
   const identity = cloudContext();
   const game = version.value;
   const draftState = () => JSON.stringify([buildPayload(currentPlan.value.name), currentPricing.value, rateDraft.value]);
@@ -729,21 +1189,33 @@ async function newBlankPlan() {
   if (cartItems.value.length || currentCustoms.value.length || currentPlan.value.id || currentInitialPoints.value ||
       currentPricing.value.discount_percent !== 100 || currentPricing.value.currency !== 'CNY' ||
       Object.keys(currentPricing.value.rates).length || (game === 'daihao' && rateDraft.value !== String(publicCatalog.value.exchangeRate))) {
-    if (!await dialog.confirm({ title: '新建空白方案', message: '当前游戏的未保存编辑将清空；已保存方案和另一个游戏不受影响。请先保存需要保留的编辑。', confirmText: '新建空白方案' })) return;
+    const title = useAllPackages ? '用全部礼包新建' : '新建空白方案';
+    if (!await dialog.confirm({ title, message: '当前游戏的未保存编辑将清空；已保存方案和另一个游戏不受影响。请先保存需要保留的编辑。', confirmText: title })) return;
   }
   if (!alive || identity !== cloudContext() || version.value !== game || draftState() !== before) return;
+  if (useAllPackages && !allPackagesReady.value) {
+    showResult('公共目录尚未就绪', true);
+    return;
+  }
+  const packages = useAllPackages ? publicCatalog.value.packages[game] : [];
+  const cart = Object.fromEntries(packages.map(pkg => [pkg.id, pkg.limit === 999 ? 1 : pkg.limit]));
   planLoadSequence++;
   if (game === 'daihao') {
-    cartDaihao.value = {}; customPackagesDaihao.value = []; initialPointsDaihao.value = 0;
+    customPackagesDaihao.value = []; initialPointsDaihao.value = 0;
     exchangeRate.value = publicCatalog.value.exchangeRate; rateDraft.value = String(exchangeRate.value); rateError.value = '';
-  } else { cartRu.value = {}; customPackagesRu.value = []; initialPointsRu.value = 0; }
+  } else { customPackagesRu.value = []; initialPointsRu.value = 0; }
   resetFilters();
-  pricingByVersion.value[game] = { ...defaultPricing(), custom_only: true };
-  builtinSnapshots.value[game] = [];
+  pricingByVersion.value[game] = { ...defaultPricing(), custom_only: !useAllPackages };
+  builtinSnapshots.value[game] = packages.map(pkg => ({ ...pkg }));
+  if (useAllPackages) pinCartUsdRate(packages);
+  if (game === 'daihao') cartDaihao.value = cart;
+  else cartRu.value = cart;
   plansByVersion.value[game] = { id: null, name: '', isLocal: false };
   showCustomForm.value = false;
   showPlanSave.value = false;
-  showResult('已新建空白方案，可添加自定义礼包；需要公共礼包时在「筛选」中切换「礼包来源」。');
+  showResult(useAllPackages
+    ? `已加入全部 ${packages.length} 种礼包，可用行首减号删减。`
+    : '已新建空白方案，可添加自定义礼包；需要公共礼包时点「全部」或在更多筛选中切换礼包来源。');
 }
 
 async function deleteCustom(id) {
@@ -898,6 +1370,7 @@ async function onConfirmSave(payload) {
     try {
       upsertGuestPlan(body, overwrite);
       savingPlan.name = body.name;
+      markPlanSaved();
       showPlanSave.value = false;
       showResult(`方案「${body.name}」已暂存在本机浏览器。`);
     } catch (_err) {
@@ -926,6 +1399,7 @@ async function onConfirmSave(payload) {
     }
     Object.assign(savingPlan, { id: saved.id, isLocal: false, name: saved.name });
     applyPlan(saved);
+    markPlanSaved();
     showPlanSave.value = false;
     showResult(`方案「${saved.name}」已保存到云端。`);
   } catch (err) {
@@ -1069,6 +1543,7 @@ async function loadPlan(plan) {
     if (!alive || identity !== cloudContext() || sequence !== planLoadSequence || version.value !== requestedVersion) return;
     applyPlan(full);
     Object.assign(plansByVersion.value[full.version], { id: full.id, isLocal: false, name: full.name });
+    markPlanSaved();
     showPlanList.value = false;
   } catch (err) {
     if (alive && identity === cloudContext() && sequence === planLoadSequence) showResult(humanErr(err, "加载方案失败"), true);
@@ -1091,6 +1566,7 @@ function loadGuestPlan(rec) {
     updated_at: rec.updated_at,
   });
   Object.assign(plansByVersion.value[rec.version], { id: rec._localId, isLocal: true, name: rec.name });
+  markPlanSaved();
   showPlanList.value = false;
 }
 
@@ -1183,6 +1659,22 @@ function upsertGuestPlan(payload, overwrite) {
   Object.assign(state, { id: rec._localId, isLocal: true });
 }
 
+function renameGuestPlan(rec, name) {
+  const plans = readGuestPlans();
+  const saved = plans.find(plan => plan._localId === rec._localId);
+  if (!saved) return;
+  try {
+    saved.name = name;
+    saved.updated_at = new Date().toISOString();
+    writeGuestPlans(plans);
+    const state = plansByVersion.value[rec.version];
+    if (state.isLocal && state.id === rec._localId) state.name = name;
+    showResult(`本机方案已重命名为「${name}」。`);
+  } catch {
+    showResult("本机方案重命名失败，请检查浏览器存储后重试。", true);
+  }
+}
+
 function removeGuestPlan(rec) {
   if (!confirm("删除本地方案「" + rec.name + "」？此操作不可恢复")) return;
   writeGuestPlans(
@@ -1195,89 +1687,13 @@ function removeGuestPlan(rec) {
 }
 
 // ---- G：打开保存对话框（游客时对话框内提示登录 + 本地暂存兜底） ----
-function openPlanSave() {
+function openPlanSave(asNew = false) {
   if (!validCurrentRate()) return;
+  saveAsNew.value = asNew;
   showPlanSave.value = true;
 }
 </script>
-
 <style src="../../styles/cart-workspace.css"></style>
 <style src="../../styles/cart-workspaceDesktop.css"></style>
 <style src="../../styles/cart-workspaceMobile.css"></style>
-
-<style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.cart-main :deep(.compact-tool-description) { color: var(--ink); }
-.cart-search,.cart-sort,.cart-selected{color:var(--ink)}
-.cart-search,.cart-sort select{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
-.cart-search input{border:0;background:transparent;color:var(--ink)}
-.cart-search:focus-within{outline:2px solid var(--theme-focus, var(--accent));outline-offset:2px}
-.cart-selected{cursor:pointer}
-.cart-selected input{accent-color:var(--tea)}
-.cart-rate-hint{color:var(--ink-60);font-size:12px}
-.cart-pricing-toolbar{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.cart-percent-input{position:relative;display:block}
-.cart-percent-input input{padding-right:32px}
-.cart-percent-input>span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--ink-60)}
-.cart-discount-actions button[aria-pressed="true"]{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--on-surface)}
-.cart-catalog{background:var(--surface);border:1px solid var(--line);border-radius:14px}
-.page-cart{background:color-mix(in srgb,var(--cream) 90%,transparent)}
-.cart-pricing-settings label{display:flex;flex-direction:column;gap:5px;flex:1 1 160px;min-width:0;font-size:13px}
-.cart-pricing-settings input,.cart-pricing-settings select{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface);color:var(--ink)}
-.cart-discount-actions{display:flex;flex-wrap:wrap;gap:6px}
-.cart-discount-actions button{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:8px;cursor:pointer}
-.cart-pricing-settings :focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:2px}
-.cart-rate-error{color:var(--theme-danger-text, var(--rouge))}
-.cart-filter-empty{border:1px dashed var(--line);border-radius:18px;background:var(--surface)}
-.cart-export-view{pointer-events:none}
-.cart-version-hint{color:var(--ink-60)}
-.cart-operation-message{border-radius:10px;background:var(--yellow);color:var(--ink);box-shadow:0 8px 24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.2)}
-.cart-operation-message[role="alert"]{background:var(--surface);color:var(--theme-danger-text, var(--rouge));border:1px solid var(--rouge)}
-.tool-utility { border: 0; background: transparent; color: var(--ink-60); cursor: pointer; }
-.tool-utility:hover { color: var(--theme-strong-text, var(--tea)); }
-.tool-utility:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.cart-plan-menu, .cart-plan-actions { display: contents; }
-.cart-plan-menu .cart-plan-trigger { display: none; }
-.cart-version-selector { border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--cream) 65%, transparent); color: var(--ink-60); cursor: pointer; }
-.cart-version-selector:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.cart-currency { color: var(--ink-60); }
-.cart-rate-settings { color: var(--ink-60); }
-.cart-rate-settings > summary, .cart-more-filters > summary { cursor: pointer; }
-.cart-rate-modify { text-decoration: underline; text-underline-offset: 3px; }
-.cart-pricing-summary { cursor: pointer; list-style: none; }
-.cart-pricing-summary::-webkit-details-marker,.cart-more-filters > summary::-webkit-details-marker { display: none; }
-.cart-pricing-summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.cart-pricing-overview > span,.cart-draft-hint { color: var(--ink-60); }
-.cart-pricing-toolbar .when-open,.cart-pricing-toolbar[open] .when-closed { display: none; }
-.cart-pricing-toolbar[open] .when-open { display: inline; }
-.cart-pricing-toolbar[open] .cart-pricing-toggle svg { transform: rotate(180deg); }
-.cart-pricing-body { border-top: 1px solid var(--line); }
-.cart-more-filters > summary { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.cart-more-filters[open] > summary { border-color: var(--accent-strong); }
-.cart-mbar .mbtn.primary { background: var(--accent-strong); color: var(--on-surface); }
-.cart-mbar .mbtn.primary.is-cart-empty { background: var(--paper); border: 1px solid var(--line); color: var(--ink); }
-.cart-mbar { display: flex; }
-.cart-main.has-receipt-drawer { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
-.has-receipt-drawer .cart-layout { grid-template-columns: minmax(0, 1fr); }
-.has-receipt-drawer .cart-operation-message { bottom: calc(88px + env(safe-area-inset-bottom)); }
-@media (min-width: 1200px) {
-  .cart-mbar { left: 292px; }
-}
-.cart-rate-settings > summary:focus-visible, .cart-more-filters > summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.cart-category select,.cart-source select { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
-.cart-advanced-content { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--tea) 12%, transparent); }
-.cart-layout :deep(.receipt) { border-radius: 14px; box-shadow: none; }
-.cart-layout :deep(.receipt-head) { border-bottom: 1px solid var(--line); background: var(--cream); color: var(--theme-strong-text, var(--tea)); }
-.cart-layout :deep(.receipt-head .en) { color: var(--ink-60); }
-.cart-layout :deep(.cart-actions .btn) { border-radius: 8px; }
-
-</style>
-<style scoped src="./cartPageDesktop.css"></style>
-<style scoped src="./cartPageMobile.css"></style>
-
-<style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.cart-catalog-status{color:var(--ink-60)}.cart-catalog-status [role="alert"]{color:var(--theme-danger-text, var(--rouge))}
-</style>
-<style scoped src="./cartPageOverrides1Desktop.css"></style>
-<style scoped src="./cartPageOverrides1Mobile.css"></style>
+<style scoped src="./cartPageWorkspace.css"></style>
