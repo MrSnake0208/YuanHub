@@ -1,0 +1,46 @@
+@media (max-width: 1199px) {
+  .adm-main { margin-left: 0; }
+}
+
+@media (min-width: 768px) and (max-width: 1199px) {
+  /* MobileHeader is a sticky sibling in normal flow. */
+  .adm-main-workspace { --adm-shell-height: calc(64px + env(safe-area-inset-top)); }
+  .adm-split { --adm-list-width: 290px; }
+}
+
+@media (max-width: 767px) {
+  .adm-main .adm-wrap { padding-inline: 16px; }
+  .adm-main .adm-head { align-items: flex-start; gap: 8px; min-height: 0; padding: 10px 0 8px; margin-bottom: 10px; }
+  .adm-title { flex-wrap: wrap; }
+  .adm-head .adm-title h1 { font-size: 20px; }
+  .adm-title .adm-context { width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .adm-actions .adm-btn-label { display: none; }
+  .adm-actions .adm-btn { width: var(--control-h); padding-inline: 0; }
+  .adm-toolbar .adm-search { flex-basis: 100%; max-width: none; }
+  .adm-toolbar .adm-count { margin-left: 0; }
+  .adm-main .adm-split { display: block; }
+  .adm-split > .adm-pane { border-radius: 10px; }
+  .adm-split > .adm-pane-detail, .adm-show-detail :is(.adm-pane-list, .adm-head, .adm-toolbar) { display: none; }
+  .adm-show-detail .adm-split > .adm-pane-detail { display: flex; }
+  .adm-show-detail .adm-wrap { padding-top: 8px; }
+  .adm-main.adm-catalog:not(.adm-show-detail) { padding-bottom: 16px; }
+  .adm-catalog .adm-pane-list { overflow: clip; }
+  .adm-pane.adm-detail-fill { min-height: calc(100dvh - 72px - env(safe-area-inset-top)); }
+  .adm-return-target { scroll-margin-top: calc(72px + env(safe-area-inset-top)); }
+  .adm-pane .adm-back {
+    display: flex; align-items: center; gap: 6px; min-height: var(--control-h-lg); padding: 0 16px;
+    border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink);
+    font: 600 14px var(--font-b); cursor: pointer; text-align: left;
+  }
+  .adm-split .adm-pane-body { overflow: visible; }
+  .adm-pane .adm-pane-foot {
+    position: sticky; bottom: 0; z-index: var(--z-sticky-low); padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .adm-pane-foot .adm-btn { padding-inline: 9px; }
+  .adm-save-wrap-mobile { flex-wrap: wrap; }
+  .adm-save-state-fluid { flex: 1 1 80px; }
+  .adm-save-state-full { flex-basis: 100%; }
+  .adm-form :is(.adm-grid-2, .adm-grid-3) { grid-template-columns: minmax(0, 1fr); }
+  .adm-dialog .adm-dialog-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  body:has(.adm-show-detail) .back-to-top { bottom: calc(80px + env(safe-area-inset-bottom)); }
+}

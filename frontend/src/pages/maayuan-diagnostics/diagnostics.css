@@ -1,18 +1,12 @@
 .diagnostic-page { color: var(--ink); }
-.diagnostic-page .wrap { min-width: 0; }
-.diagnostic-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 18px 0 0; }
-.diagnostic-stats dt, .diagnostic-muted, .diagnostic-environment dt { color: var(--ink-60); }
-.diagnostic-stats dt { font-size: 12px; }
-.diagnostic-stats dd { margin: 3px 0 0; font: 600 24px var(--font-d); }
+.diagnostic-muted, .diagnostic-environment dt { color: var(--ink-60); }
 .diagnostic-content { padding-bottom: 40px; }
-.diagnostic-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
-.diagnostic-toolbar label { display: grid; gap: 5px; min-width: 0; font-size: 12px; }
-.diagnostic-toolbar input, .diagnostic-toolbar select, .diagnostic-note textarea { width: 100%; min-width: 0; padding: 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
-.diagnostic-search { flex: 1 1 180px; }
+.diagnostic-toolbar .adm-select { max-width: min(160px, 100%); }
+.diagnostic-toolbar .adm-search { flex-basis: 200px; }
+.diagnostic-segments { flex-wrap: wrap; max-width: 100%; }
 .diagnostic-version-note { overflow-wrap: anywhere; font-size: 12px; line-height: 1.7; }
-.diagnostic-toolbar button, .diagnostic-pagination button, .diagnostic-detail button, .diagnostic-zoom button, .diagnostic-state button { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
-.diagnostic-segments { display: flex; flex-wrap: wrap; gap: 4px; }
-.diagnostic-segments button[aria-pressed="true"], .diagnostic-event-list button[aria-pressed="true"] { border-color: var(--tea); background: var(--yellow); color: var(--ink); }
+.diagnostic-pagination button, .diagnostic-detail button, .diagnostic-zoom button, .diagnostic-state button { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.diagnostic-event-list button[aria-pressed="true"] { border-color: var(--tea); background: var(--yellow); color: var(--ink); }
 .diagnostic-page button:disabled, .diagnostic-detail button:disabled { opacity: .5; cursor: default; }
 .diagnostic-page :focus-visible, .diagnostic-zoom :focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
 .diagnostic-state { display: grid; justify-items: start; gap: 12px; padding: 32px 0; color: var(--ink-60); }
@@ -57,7 +51,7 @@
 .diagnostic-detail-footer p { margin: 8px 0 0; font-size: 13px; }
 .diagnostic-action-link { color: var(--theme-strong-text, var(--tea)); font-size: 13px; }
 .diagnostic-note { display: grid; gap: 6px; margin: 0 0 8px; font-size: 13px; }
-.diagnostic-note textarea { resize: vertical; min-height: 52px; max-height: 20vh; max-height: 20dvh; font-size: 16px; }
+.diagnostic-note textarea { width: 100%; min-width: 0; padding: 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font: inherit; resize: vertical; min-height: 52px; max-height: 20vh; max-height: 20dvh; font-size: 16px; }
 .diagnostic-note textarea:focus { min-height: 96px; }
 .diagnostic-key-info { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; font-size: 12px; line-height: 1.7; }
 .diagnostic-key-info div { display: flex; flex-wrap: wrap; gap: 6px; }

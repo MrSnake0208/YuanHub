@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="calendar-page calendar-import-mask" v-on="backdropClose">
+    <div class="calendar-page calendar-import-mask">
       <section ref="panel" class="calendar-import-dialog" role="dialog" aria-modal="true" aria-labelledby="classification-import-title" tabindex="-1" :aria-busy="busy">
         <header class="calendar-import-head"><h2 id="classification-import-title" ref="heading" tabindex="-1">导入更新分类</h2><button type="button" :disabled="busy" @click="close">关闭</button></header>
         <div class="calendar-import-body">
@@ -39,7 +39,6 @@
 </template>
 
 <script setup>
-import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { previewCalendarClassification, commitCalendarClassification } from '@/api/activityCalendar.js'
 import { readClassificationFile, checkClassificationText } from '@/data/activityCalendarClassificationExchange.js'
@@ -101,7 +100,6 @@ async function commit() {
   } finally { if (alive) operation.value = '' }
 }
 onBeforeUnmount(() => { alive = false; document.body.style.overflow = bodyOverflow; document.documentElement.style.overflow = rootOverflow })
-const backdropClose = useBackdropClose(close, { busy })
 </script>
 
 <style src="../../pages/calendar/calendar.css"></style>

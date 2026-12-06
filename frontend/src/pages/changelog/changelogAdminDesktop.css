@@ -1,52 +1,34 @@
-/* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (min-width: 1200px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
-.page-changelog-admin > main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 48px; min-width: 0; }
-.page-changelog-admin { min-height: 100vh; min-height: 100dvh }
-.workspace { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 22px; padding-block: 12px 60px }
-.entry-list { min-width: 0; align-self: start; overflow: hidden }
-.list-head,.panel-head,.actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px }
-.list-head strong { font-family: var(--font-s); font-size: 18px }
-.entry-button { width: 100%; display: grid; gap: 7px; padding: 14px 18px; text-align: left }
-.entry-title { font-weight: 800; overflow-wrap: anywhere }
-.entry-button span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px }
-.entry-button i,.status { padding: 3px 8px; font-style: normal; font-size: 11px; font-weight: 800 }
-.list-state,.empty-panel { padding: 48px 18px; text-align: center }
-.list-state button { display: block; margin: 10px auto 0 }
-.pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; font-size: 11px }
-.editor-panel { min-width: 0; align-self: start; overflow: hidden }
-.editor-identity { min-width: 0 }
-.editor-title { margin: 0 0 6px; font: 900 20px/1.4 var(--font-s); overflow-wrap: anywhere }
-.editor-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
-.panel-head > .button { flex: none }
-.fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; padding: 20px 20px 0 }
-.fields label { display: grid; gap: 7px; font-size: 12px; font-weight: 800 }
-.fields input:not([type=checkbox]) { width: 100%; min-width: 0; padding: 10px 12px; font: inherit }
-.fields .notify-toggle { display: flex; align-items: center; min-height: var(--control-h-sm) }
-.notify-toggle input { flex: none; margin: 0 }
-.notify-field { align-self: end }
-.notify-field small { display: block; font-size: 12px }
-.editor-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px 8px; font-size: 12px; font-weight: 800 }
-.editor-label > div { display: grid; gap: 3px }
-.editor-label small { font-size: 11px; font-weight: 400 }
-.preview-toggle { min-height: var(--control-h-sm); padding: 0 12px; font: 700 12px var(--font-b); white-space: nowrap }
-.toolbar { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 20px }
-.toolbar button { min-height: var(--control-h); padding: 0 10px }
-.editor-surface { margin: 0 20px 20px }
-.editor-surface :deep(.tiptap) { overflow-wrap: anywhere; min-height: 360px; padding: 18px; line-height: 1.8 }
-.editor-surface :deep(h2),.editor-surface :deep(h3) { margin: 1.2em 0 .5em; font-family: var(--font-s) }
-.editor-surface :deep(ul),.editor-surface :deep(ol) { padding-left: 1.6em }
-.editor-surface :deep(blockquote) { padding-left: 1em }
-.editor-surface :deep(img) { max-width: 100%; height: auto }
-.notice { margin: 14px 20px 0; padding: 10px 12px }
-.preview { margin: 20px; padding: 24px }
-.preview header { margin-bottom: 16px; padding-bottom: 12px }
-.preview header span { display: inline-block; margin-bottom: 8px; padding: 3px 9px; font-size: 11px; font-weight: 800 }
-.preview-meta { margin: 0 0 8px; font-size: 12px }
-.preview h2 { font-family: var(--font-s) }
-.actions { justify-content: flex-end; flex-wrap: wrap }
-.button { white-space: nowrap; min-height: var(--control-h-lg); padding: 0 16px; font-weight: 800 }
-.button.compact { min-height: var(--control-h); padding-inline: 12px }
-.pager button,.list-state button { min-height: var(--control-h) }
-.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; clip: rect(0,0,0,0); overflow: hidden; white-space: nowrap }
+.adm-changelog .adm-changelog-pager { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); font-size: 13px; color: var(--ink-60); }
+.adm-changelog-heading { min-width: 0; }
+.adm-changelog-heading h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.adm-changelog-heading h2 > span:first-child { max-width: 100%; }
+.adm-changelog .adm-pop .adm-changelog-danger { color: var(--theme-danger-text, var(--rouge)); }
+.adm-changelog-feedback { margin: 12px 16px 0; }
+.adm-changelog-mobile-error { display: none; }
+.adm-changelog-fields { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.adm-changelog-notify { display: grid; align-content: end; gap: 5px; font-size: 13px; color: var(--ink-60); }
+.adm-changelog-notify label { display: flex; align-items: center; gap: 8px; min-height: var(--control-h-sm); font-weight: 600; }
+.adm-changelog-notify input { accent-color: var(--tea); }
+.adm-changelog-notify small { font-size: 12px; }
+.adm-changelog-notice { font-size: 13px; color: var(--theme-danger-text, var(--rouge)); }
+.adm-changelog-editor { min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.adm-changelog-editor-head, .adm-changelog-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.adm-changelog-editor-head { justify-content: space-between; font-size: 14px; background: var(--cream); border-radius: 7px 7px 0 0; }
+.adm-changelog-editor-head small { margin-inline-start: 4px; font-size: 12px; color: var(--ink-60); }
+.adm-changelog-toolbar { flex-wrap: wrap; }
+.adm-changelog-toolbar button {
+  display: inline-flex; align-items: center; justify-content: center; min-width: var(--control-h-sm); min-height: var(--control-h-sm); padding: 0 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
 }
+.adm-changelog-toolbar button[aria-pressed="true"] { border-color: var(--tea); background: var(--tea); color: var(--on-strong); }
+.adm-changelog-toolbar button:disabled { opacity: .55; cursor: default; }
+.adm-changelog-editor-surface :deep(.tiptap) { min-height: 320px; padding: 14px; color: var(--ink); line-height: 1.8; }
+.adm-changelog-editor-surface :deep(.tiptap:focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: -2px; }
+.adm-changelog-editor-surface :deep(:is(h2, h3)) { margin: 1.2em 0 .5em; font-family: var(--font-s); }
+.adm-changelog-editor-surface :deep(:is(ol, ul)) { padding-inline-start: 1.6em; }
+.adm-changelog-editor-surface :deep(blockquote) { border-inline-start: 3px solid var(--accent); padding-inline-start: 1em; }
+.adm-changelog-editor-surface :deep(img) { max-width: 100%; height: auto; border-radius: 8px; }
+.adm-changelog-preview { padding: 16px; }
+.adm-changelog-preview header { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.adm-changelog-preview header p { margin-block: 4px; font-size: 13px; color: var(--ink-60); }
+.adm-changelog-preview h2 { font: 800 19px/1.35 var(--font-s); }

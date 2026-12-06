@@ -1,57 +1,95 @@
 <template>
-  <div class="page-admin-audit">
+  <div>
     <IslandSidebar />
-    <main id="main-content">
-      <header class="page-header page-header--mobile-context">
-        <div class="wrap">
-          <router-link class="page-header-back" to="/manage" aria-label="返回管理工作台"><ArrowLeft :size="16" aria-hidden="true" /> 返回管理工作台</router-link>
-          <h1 class="page-header-title">审计记录</h1>
-          <p class="page-header-description">查看管理员角色、授权和管理操作的变更记录。</p>
-        </div>
-      </header>
+    <main id="main-content" class="adm-main adm-main-workspace" :class="{ 'adm-show-detail': mobileDetail }">
+      <div class="adm-wrap">
+        <AdminPageHeader title="审计记录">
+          <template v-if="!error && (!loading || logs.length)" #context>共 <b>{{ total }}</b> 条</template>
+          <template #actions>
+            <button class="adm-icon touch-target" type="button" aria-label="刷新审计记录" title="刷新审计记录" :disabled="loading" @click="load(page)">
+              <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
+            </button>
+          </template>
+        </AdminPageHeader>
 
-      <section class="wrap audit-content">
-        <div class="audit-toolbar">
-          <span v-if="!loading && !error" class="audit-summary">第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条</span>
-          <button class="icon-command" type="button" title="刷新审计记录" :disabled="loading" @click="load(page)"><RefreshCw :size="17" aria-hidden="true" /></button>
-        </div>
+        <div class="adm-split adm-audit-split">
+          <section class="adm-pane adm-pane-list" aria-label="审计记录列表">
+            <div ref="listBody" class="adm-pane-body" :aria-busy="loading">
+              <p v-if="loading" class="adm-sr-only" role="status">正在加载审计记录…</p>
+              <div v-if="error" class="adm-empty" role="alert">
+                <TriangleAlert :size="28" aria-hidden="true" /><strong>{{ error }}</strong>
+                <button class="adm-btn adm-btn-sm" type="button" @click="load(page)">重试</button>
+              </div>
+              <div v-else-if="!loading && !logs.length" class="adm-empty"><History :size="28" aria-hidden="true" /><strong>暂无审计记录</strong></div>
+              <table v-else class="adm-table adm-audit-table" role="table">
+                <thead role="rowgroup"><tr role="row">
+                  <th scope="col">发生时间</th><th scope="col">动作</th><th scope="col">操作者</th><th scope="col">目标</th><th scope="col">请求 ID</th>
+                </tr></thead>
+                <tbody v-if="loading && !logs.length" aria-hidden="true">
+                  <tr v-for="n in 9" :key="n"><td v-for="col in 5" :key="col"><i class="adm-audit-skeleton skeleton-fill skeleton-line" /></td></tr>
+                </tbody>
+                <tbody v-else role="rowgroup">
+                  <tr v-for="log in logs" :key="log.id" role="row" :class="{ 'adm-audit-selected': selectedId === log.id }" @click="openDetail(log, $event)">
+                    <td role="cell"><time :datetime="log.occurredAt || undefined">{{ formatTime(log.occurredAt) }}</time></td>
+                    <td role="cell">
+                      <button type="button" class="adm-audit-open" :aria-pressed="selectedId === log.id" @click.stop="openDetail(log, $event)">{{ actionLabel(log.action) }}</button>
+                    </td>
+                    <td role="cell"><span class="adm-audit-mobile-label">操作者</span><code class="adm-mono" :title="log.actorUserId">{{ shortId(log.actorUserId) }}</code></td>
+                    <td role="cell"><span class="adm-audit-mobile-label">目标</span><code class="adm-mono" :title="targetOf(log)">{{ shortId(targetOf(log)) }}</code></td>
+                    <td role="cell"><span class="adm-audit-mobile-label">请求 ID</span><code class="adm-mono" :title="log.requestId">{{ shortId(log.requestId) }}</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
-        <div v-if="loading" class="state" role="status">正在加载审计记录…</div>
-        <div v-else-if="error" class="state error" role="alert">{{ error }} <button class="command secondary" type="button" @click="load(page)">重试</button></div>
-        <div v-else class="audit-table-wrap" role="region" aria-label="审计记录列表" tabindex="0">
-          <table class="audit-table">
-            <thead><tr><th>发生时间</th><th>动作</th><th>操作者</th><th>目标</th><th>变更前</th><th>变更后</th></tr></thead>
-            <tbody>
-              <tr v-for="log in logs" :key="log.id">
-                <td><time>{{ formatTime(log.occurredAt) }}</time><code v-if="log.requestId">{{ log.requestId }}</code></td>
-                <td><span class="action-tag">{{ actionLabel(log.action) }}</span></td>
-                <td><code>{{ log.actorUserId }}</code></td>
-                <td><code>{{ log.targetUserId || log.targetResource || '无' }}</code></td>
-                <td><span v-for="part in snapshotParts(log.before)" :key="part" class="snapshot-line">{{ part }}</span></td>
-                <td><span v-for="part in snapshotParts(log.after)" :key="part" class="snapshot-line">{{ part }}</span></td>
-              </tr>
-              <tr v-if="logs.length === 0"><td colspan="6" class="empty-row">暂无审计记录</td></tr>
-            </tbody>
-          </table>
-        </div>
+            <footer class="adm-audit-pager" aria-label="审计记录分页">
+              <button class="adm-btn adm-btn-sm" type="button" :disabled="loading || page <= 1" @click="load(page - 1)"><ChevronLeft :size="16" aria-hidden="true" />上一页</button>
+              <span class="adm-mono" aria-live="polite">第 {{ page }} / {{ totalPages }} 页</span>
+              <button class="adm-btn adm-btn-sm" type="button" :disabled="loading || !hasNext" @click="load(page + 1)">下一页<ChevronRight :size="16" aria-hidden="true" /></button>
+            </footer>
+          </section>
 
-        <footer class="pager">
-          <button class="command secondary" type="button" :disabled="loading || page <= 1" @click="load(page - 1)"><ChevronLeft :size="17" aria-hidden="true" />上一页</button>
-          <span>{{ page }} / {{ totalPages }}</span>
-          <button class="command secondary" type="button" :disabled="loading || !hasNext" @click="load(page + 1)">下一页<ChevronRight :size="17" aria-hidden="true" /></button>
-        </footer>
-      </section>
+          <section class="adm-pane adm-pane-detail" aria-label="审计详情">
+            <div v-if="loading && !selectedLog" class="adm-audit-detail-skeleton" aria-hidden="true">
+              <i class="skeleton-fill skeleton-title" /><i v-for="n in 4" :key="n" class="skeleton-fill skeleton-line" />
+            </div>
+            <template v-else-if="selectedLog && !error">
+              <button ref="backTrigger" class="adm-back" type="button" @click="returnToList"><ArrowLeft :size="18" aria-hidden="true" />返回列表</button>
+              <div class="adm-pane-head">
+                <div>
+                  <h2>{{ actionLabel(selectedLog.action) }}</h2>
+                  <p class="adm-pane-sub">{{ formatTime(selectedLog.occurredAt) }}</p>
+                </div>
+              </div>
+              <div ref="detailBody" class="adm-pane-body adm-audit-detail">
+                <dl class="adm-audit-meta">
+                  <dt>操作者</dt><dd><code>{{ selectedLog.actorUserId || '无' }}</code></dd>
+                  <dt>目标</dt><dd><code>{{ targetOf(selectedLog) }}</code></dd>
+                  <dt>请求 ID</dt><dd><code>{{ selectedLog.requestId || '无' }}</code></dd>
+                </dl>
+                <div class="adm-audit-snapshots">
+                  <section v-for="snapshot in snapshots" :key="snapshot.label" class="adm-audit-snapshot">
+                    <h3>{{ snapshot.label }}</h3>
+                    <ul><li v-for="(part, index) in snapshot.parts" :key="index">{{ part }}</li></ul>
+                  </section>
+                </div>
+              </div>
+            </template>
+          </section>
+        </div>
+      </div>
     </main>
   </div>
 </template>
 
 <script setup>
 import { betaAuditSnapshotParts } from '../../utils/betaAccess.js'
-import { computed, onMounted, ref } from 'vue'
-import { ChevronLeft, ChevronRight, RefreshCw, ArrowLeft } from '@lucide/vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { ArrowLeft, ChevronLeft, ChevronRight, History, RefreshCw, TriangleAlert } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import IslandSidebar from '../../components/IslandSidebar.vue'
-import '../../styles/page-header.css'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import '@/styles/skeleton.css'
 import { listAdminAuditLogs } from '../../api/admin.js'
 
 const PAGE_SIZE = 20
@@ -77,6 +115,18 @@ const ACTION_LABELS = {
 }
 const router = useRouter()
 const logs = ref([])
+const selectedId = ref('')
+const mobileDetail = ref(false)
+const listBody = ref(null)
+const detailBody = ref(null)
+const backTrigger = ref(null)
+let listScrollY = 0
+let rowTrigger = null
+const selectedLog = computed(() => logs.value.find(log => log.id === selectedId.value))
+const snapshots = computed(() => selectedLog.value ? [
+  { label: '变更前', parts: snapshotParts(selectedLog.value.before) },
+  { label: '变更后', parts: snapshotParts(selectedLog.value.after) }
+] : [])
 const loading = ref(true)
 const error = ref('')
 const page = ref(1)
@@ -89,7 +139,13 @@ async function load(nextPage) {
   error.value = ''
   try {
     const result = await listAdminAuditLogs({ page: nextPage, size: PAGE_SIZE })
+    const changedPage = result.page !== page.value
     logs.value = result.data
+    if (changedPage || !selectedLog.value) selectedId.value = logs.value[0]?.id || ''
+    if (changedPage) {
+      listBody.value?.scrollTo({ top: 0, behavior: 'instant' })
+      if (isPhone()) window.scrollTo({ top: 0, behavior: 'instant' })
+    }
     page.value = result.page
     total.value = result.total
     hasNext.value = result.hasNext
@@ -104,6 +160,35 @@ async function load(nextPage) {
   }
 }
 
+function isPhone() {
+  return window.matchMedia('(max-width: 767px)').matches
+}
+
+async function openDetail(log, event) {
+  const phone = isPhone()
+  if (phone) {
+    rowTrigger = event.currentTarget.closest('tr')?.querySelector('button')
+    listScrollY = window.scrollY
+  }
+  mobileDetail.value = phone
+  selectedId.value = log.id
+  await nextTick()
+  detailBody.value?.scrollTo({ top: 0, behavior: 'instant' })
+  if (phone) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    backTrigger.value?.focus({ preventScroll: true })
+  }
+}
+
+async function returnToList() {
+  mobileDetail.value = false
+  await nextTick()
+  window.scrollTo({ top: listScrollY, behavior: 'instant' })
+  rowTrigger?.focus({ preventScroll: true })
+}
+
+function targetOf(log) { return log.targetUserId || log.targetResource || '无' }
+function shortId(id) { return !id ? '无' : id.length > 12 ? id.slice(0, 6) + '…' + id.slice(-4) : id }
 function actionLabel(action) { return ACTION_LABELS[action] || action || '未知动作' }
 function roleLabel(role) {
   return {
@@ -154,26 +239,5 @@ function formatTime(value) {
 onMounted(function () { load(1) })
 </script>
 
-<style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.audit-toolbar { border-block: 1px solid var(--line); color: var(--ink-60) }
-.icon-command { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); cursor: pointer }
-.command:focus-visible,.icon-command:focus-visible,.state button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-.state { color: var(--ink-60) }
-.state.error { color: var(--theme-danger-text, var(--rouge)) }
-.audit-table-wrap:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-.audit-table { border-collapse: collapse; background: var(--surface) }
-.audit-table th,.audit-table td { border-bottom: 1px solid var(--line) }
-.audit-table th { background: var(--tea); color: var(--on-strong) }
-.audit-table code,.audit-table time { color: var(--ink-60) }
-.audit-table time { color: var(--ink) }
-.action-tag { background: var(--yellow); border-radius: 6px }
-.snapshot-line { color: var(--ink-60) }
-.empty-row { color: var(--ink-60) }
-.pager span { color: var(--ink-60) }
-.command { border: 1px solid var(--line); border-radius: 8px; cursor: pointer }
-.command.secondary { background: var(--surface); color: var(--ink) }
-.command:disabled,.icon-command:disabled { opacity: .5; cursor: default }
-</style>
 <style scoped src="./adminAuditDesktop.css"></style>
 <style scoped src="./adminAuditMobile.css"></style>

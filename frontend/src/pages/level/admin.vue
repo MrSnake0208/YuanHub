@@ -1,257 +1,213 @@
 <template>
-  <div class="page-level-admin">
+  <div>
     <IslandSidebar />
+    <main id="main-content" class="adm-catalog adm-main adm-main-workspace" :class="{ 'adm-show-detail': mobileDetail }">
+      <div class="adm-wrap">
+        <AdminPageHeader title="关卡管理">
+          <template v-if="catalogVersion" #context>
+            共 <b>{{ rows.length }}</b> 条<span class="adm-context-sep">·</span>目录版本 <time :title="catalogVersion">{{ catalogVersionLabel }}</time>
+          </template>
+          <template #actions>
+            <button class="adm-icon touch-target" type="button" aria-label="刷新目录" title="刷新目录" :disabled="busy || loading" @click="load()">
+              <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
+            </button>
+            <div ref="menuAnchor" class="adm-pop-anchor" @focusout="onMenuFocusOut" @keydown.esc.stop.prevent="closeMenu(true)">
+              <button ref="menuTrigger" class="adm-icon touch-target" type="button" aria-label="导入、导出与分类树" title="导入、导出与分类树" :aria-expanded="showMenu" aria-controls="adm-level-menu" :disabled="busy || loading" @click="toggleMenu">
+                <Ellipsis :size="16" aria-hidden="true" />
+              </button>
+              <div v-show="showMenu" id="adm-level-menu" class="adm-pop">
+                <button type="button" @click="openDialog('import')"><FileUp :size="16" aria-hidden="true" />批量导入<small>先预览</small></button>
+                <button type="button" :disabled="exporting" @click="downloadExport"><FileDown :size="16" aria-hidden="true" />{{ exporting ? '导出中…' : '导出 JSON' }}</button>
+                <button type="button" :disabled="!!error" @click="openDialog('tree')"><ListTree :size="16" aria-hidden="true" />查看分类树</button>
+              </div>
+            </div>
+            <button ref="newTrigger" class="adm-btn adm-btn-primary touch-target" type="button" aria-label="新建关卡" :disabled="busy || loading" @click="openNew">
+              <Plus :size="16" aria-hidden="true" /><span class="adm-btn-label">新建关卡</span>
+            </button>
+          </template>
+        </AdminPageHeader>
 
-    <main id="main-content">
-      <header class="page-header page-header--mobile-context">
-        <div class="wrap">
-          <router-link class="page-header-back" to="/manage" aria-label="返回管理工作台"><ArrowLeft :size="16" aria-hidden="true" /> 返回管理工作台</router-link>
-          <h1 class="page-header-title">关卡管理</h1>
-          <p class="page-header-description">维护公共关卡目录、分类与开放状态。</p>
-        </div>
-      </header>
-
-      <section class="level-content">
-        <div class="wrap">
-          <div v-if="error" class="state error" role="alert">
-            {{ error }}
-            <button class="state-retry" type="button" @click="load">重试</button>
+        <div class="adm-toolbar adm-level-toolbar">
+          <label class="adm-search"><Search :size="16" aria-hidden="true" /><input v-model.trim="filters.q" type="search" placeholder="搜索名称、Stage ID、Level ID" aria-label="搜索关卡名称或 ID" /></label>
+          <div class="adm-level-selects">
+            <select v-model="filters.game" class="adm-select" aria-label="按游戏筛选">
+              <option value="">全部游戏</option><option v-for="game in GAME_OPTIONS" :key="game" :value="game">{{ game }}</option>
+            </select>
+            <select v-model="filters.catOne" class="adm-select" aria-label="按一级分类筛选">
+              <option value="">全部分类</option><option v-for="category in categoryOptions" :key="category" :value="category">{{ category }}</option>
+            </select>
           </div>
+          <div class="adm-seg" role="group" aria-label="目录状态">
+            <button v-for="(label, status) in STATUS_FILTERS" :key="status" type="button" :aria-pressed="filters.status === status" @click="filters.status = status">{{ label }}</button>
+          </div>
+          <span class="adm-count" aria-live="polite">显示 <b>{{ loading || error ? '—' : filteredRows.length }}</b> / 共 {{ loading || error ? '—' : rows.length }}</span>
+        </div>
 
-          <template v-else>
-            <div class="level-toolbar">
-              <label>
-                <span>游戏</span>
-                <select v-model="filters.game" aria-label="按游戏筛选">
-                  <option value="">全部游戏</option>
-                  <option v-for="game in GAME_OPTIONS" :key="game" :value="game">{{ game }}</option>
-                </select>
-              </label>
-              <label>
-                <span>一级分类</span>
-                <select v-model="filters.catOne" aria-label="按一级分类筛选">
-                  <option value="">全部分类</option>
-                  <option v-for="category in categoryOptions" :key="category" :value="category">{{ category }}</option>
-                </select>
-              </label>
-              <label>
-                <span>目录状态</span>
-                <select v-model="filters.status" aria-label="按目录状态筛选">
-                  <option value="">全部状态</option>
-                  <option value="ACTIVE">有效</option>
-                  <option value="ARCHIVED">已归档</option>
-                </select>
-              </label>
-              <label class="level-search">
-                <span class="sr-only">搜索关卡</span>
-                <Search :size="17" aria-hidden="true" />
-                <input v-model.trim="filters.q" type="search" placeholder="搜索名称、Stage ID、Level ID" aria-label="搜索关卡名称或 ID" />
-              </label>
-              <div class="level-tools">
-                <button class="command secondary" type="button" :disabled="loading" title="刷新关卡目录" @click="load">
-                  <RefreshCw :size="16" aria-hidden="true" />刷新
-                </button>
-                <button class="command secondary" type="button" :disabled="exporting" @click="downloadExport">
-                  <Download :size="16" aria-hidden="true" />{{ exporting ? '导出中…' : '导出 JSON' }}
-                </button>
-                <button class="command primary" type="button" @click="openNew">
-                  <Plus :size="17" aria-hidden="true" />新建关卡
-                </button>
+        <div class="adm-split">
+          <section class="adm-pane adm-pane-list" aria-label="关卡列表">
+            <div ref="listBody" class="adm-pane-body">
+              <p v-if="loading" class="adm-sr-only" role="status">正在加载公共关卡库…</p>
+              <ul v-if="loading" class="adm-catalog-list" aria-hidden="true">
+                <li v-for="n in 10" :key="n" class="adm-catalog-row adm-return-target adm-catalog-skeleton"><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /><i class="skeleton-fill skeleton-line" /></li>
+              </ul>
+              <div v-else-if="error" class="adm-empty" role="alert">
+                <TriangleAlert :size="28" aria-hidden="true" /><strong>{{ error }}</strong>
+                <button class="adm-btn adm-btn-sm" type="button" @click="load()">重试</button>
               </div>
+              <div v-else-if="!filteredRows.length" class="adm-empty">
+                <SearchX :size="28" aria-hidden="true" /><strong>{{ hasFilters ? '没有符合条件的关卡' : '目录中暂无关卡' }}</strong>
+                <button v-if="hasFilters" class="adm-btn adm-btn-sm" type="button" @click="clearFilters">清除筛选</button>
+              </div>
+              <ul v-else class="adm-catalog-list">
+                <li v-for="row in filteredRows" :key="row.id">
+                  <button class="adm-catalog-row adm-return-target" type="button" :data-level-id="row.id" :aria-pressed="row.id === form?.id" :disabled="busy" @click="openEdit(row)">
+                    <span class="adm-catalog-title">
+                      <strong class="adm-trunc" :title="row.name">{{ row.name || '未命名' }}</strong>
+                      <span v-if="row.status === 'ARCHIVED'" class="adm-badge">已归档</span>
+                      <span v-else-if="!row.isOpen" class="adm-badge adm-badge-info">未开放</span>
+                      <span v-if="row.id === form?.id && dirty" class="adm-dirty-dot" role="img" aria-label="有未保存修改" />
+                    </span>
+                    <span class="adm-catalog-meta adm-catalog-path">
+                      <span class="adm-catalog-game">{{ row.game || '—' }}</span><span class="adm-trunc" :title="pathOf(row)">{{ pathOf(row) }}</span>
+                      <span v-if="row.sortOrder" class="adm-catalog-order" title="排序值">#{{ row.sortOrder }}</span>
+                    </span>
+                    <span class="adm-catalog-id adm-mono adm-trunc" :title="row.levelId">{{ row.stageId || '—' }}</span>
+                  </button>
+                </li>
+              </ul>
             </div>
+          </section>
 
-            <div v-if="loading" class="state" role="status" aria-live="polite">
-              <LoaderCircle :size="20" aria-hidden="true" />正在加载公共关卡库…
+          <section class="adm-pane adm-pane-detail" aria-label="关卡编辑">
+            <div v-if="loading && !form" class="adm-pane-body adm-editor-skeleton" aria-hidden="true">
+              <i class="skeleton-fill skeleton-title" /><i v-for="n in 6" :key="n" class="skeleton-fill skeleton-control" />
             </div>
-
+            <div v-else-if="!form" class="adm-empty"><MousePointerClick :size="28" aria-hidden="true" /><strong>从左侧选择一条关卡</strong></div>
             <template v-else>
-              <div class="list-summary" aria-live="polite">
-                <span>显示 {{ filteredRows.length }} / {{ rows.length }} 条</span>
-                <span class="catalog-version">目录版本 {{ catalogVersion || '—' }}</span>
-                <span v-if="notice" class="notice-text" role="status">{{ notice }}</span>
+              <button ref="backTrigger" class="adm-back" type="button" :disabled="busy" @click="returnToList"><ArrowLeft :size="18" aria-hidden="true" />返回列表</button>
+              <div class="adm-pane-head">
+                <div class="adm-level-heading">
+                  <h2>
+                    <span class="adm-trunc" :title="form.name">{{ isNew ? '新建关卡' : form.name || '未命名' }}</span>
+                    <span v-if="!isNew" class="adm-badge" :class="{ 'adm-badge-info': form.status !== 'ARCHIVED' }">{{ statusLabel(form.status) }}</span>
+                  </h2>
+                  <p v-if="!isNew" class="adm-pane-sub adm-trunc" :title="pathOf(form)">{{ form.game }} · {{ pathOf(form) }}</p>
+                </div>
+                <div v-if="!isNew" class="adm-pane-tools">
+                  <button class="adm-btn adm-btn-sm touch-target" type="button" :class="{ 'adm-btn-quiet': form.status !== 'ARCHIVED' }" :disabled="busy || !!conflict" @click="changeArchiveState">
+                    <component :is="form.status === 'ARCHIVED' ? ArchiveRestore : Archive" :size="15" aria-hidden="true" />{{ form.status === 'ARCHIVED' ? '恢复' : '归档' }}
+                  </button>
+                </div>
               </div>
 
-              <p class="archive-note">归档只隐藏目录条目，不会让已有作业引用失效。</p>
-              <div class="level-table-wrap" role="region" aria-label="公共关卡目录列表" tabindex="0">
-                <table class="level-table">
-                  <caption class="sr-only">公共关卡库管理列表</caption>
-                  <thead>
-                    <tr>
-                      <th>游戏</th><th>一级分类</th><th>二级分类</th><th>三级分类</th>
-                      <th>名称</th><th>Stage ID</th><th>Level ID</th><th>状态</th>
-                      <th>开放</th><th>排序</th><th>修订</th><th>结束时间</th><th class="ops-col"><span class="sr-only">操作</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="row in filteredRows" :key="row.id">
-                      <td><span class="game-tag">{{ row.game || '—' }}</span></td>
-                      <td>{{ row.catOne || '—' }}</td>
-                      <td>{{ row.catTwo || '—' }}</td>
-                      <td>{{ row.catThree || '—' }}</td>
-                      <td><strong>{{ row.name || '未命名' }}</strong></td>
-                      <td><code>{{ row.stageId || '—' }}</code></td>
-                      <td><code>{{ row.levelId || '—' }}</code></td>
-                      <td><span class="status-tag" :class="row.status.toLowerCase()">{{ statusLabel(row.status) }}</span></td>
-                      <td><span class="open-tag" :class="{ closed: !row.isOpen }">{{ row.isOpen ? '开放' : '未开放' }}</span></td>
-                      <td>{{ row.sortOrder }}</td>
-                      <td>{{ row.revision }}</td>
-                      <td class="time-cell">{{ formatTime(row.endTime) || '—' }}</td>
-                      <td class="ops-col">
-                        <button class="table-action" type="button" :aria-label="'编辑 ' + row.name" @click="openEdit(row)"><Pencil :size="15" aria-hidden="true" />编辑</button>
-                        <button v-if="row.status !== 'ARCHIVED'" class="table-action danger" type="button" :aria-label="'归档 ' + row.name" @click="changeArchiveState(row)">归档</button>
-                        <button v-else class="table-action" type="button" :aria-label="'恢复 ' + row.name" @click="changeArchiveState(row)">恢复</button>
-                      </td>
-                    </tr>
-                    <tr v-if="filteredRows.length === 0"><td colspan="13" class="empty-row">没有符合条件的关卡</td></tr>
-                  </tbody>
-                </table>
+              <div ref="editorBody" class="adm-pane-body">
+                <div v-if="conflict || editorError" ref="editorErrorSummary" class="adm-alert adm-level-error" role="alert" tabindex="-1">
+                  <TriangleAlert :size="16" aria-hidden="true" />
+                  <span v-if="conflict">
+                    这条关卡的服务器版本为 {{ conflict.latest ? `r${conflict.latest.revision}` : '未知' }}，你的改动基于 r{{ form.revision }}。读取最新后再保存，本地改动会保留。
+                    <template v-if="editorError"> {{ editorError }}</template>
+                  </span>
+                  <span v-else>{{ editorError }}</span>
+                  <button v-if="conflict" type="button" class="adm-btn adm-btn-sm" :disabled="busy" @click="reloadAfterConflict">读取最新</button>
+                </div>
+                <LevelEditor
+                  :form="form" :is-new="isNew" :busy="busy" :games="GAME_OPTIONS" :before-leave="canLeave"
+                  :show-calendar="showCalendarSchedules" :schedules="visibleSchedules" :default-schedule-end="defaultScheduleEnd"
+                  @save="save"
+                />
               </div>
 
-              <div class="level-mobile-list">
-                <article v-for="row in filteredRows" :key="row.id" class="level-mobile-card">
-                  <header>
-                    <div><span class="game-tag">{{ row.game || '—' }}</span><strong>{{ row.name || '未命名' }}</strong></div>
-                    <span class="status-tag" :class="row.status.toLowerCase()">{{ statusLabel(row.status) }}</span>
-                  </header>
-                  <dl>
-                    <div><dt>分类</dt><dd>{{ [row.catOne, row.catTwo, row.catThree].filter(Boolean).join(' / ') || '—' }}</dd></div>
-                    <div><dt>Stage ID</dt><dd><code>{{ row.stageId || '—' }}</code></dd></div>
-                    <div><dt>Level ID</dt><dd><code>{{ row.levelId || '—' }}</code></dd></div>
-                    <div><dt>状态</dt><dd>{{ row.isOpen ? '开放' : '未开放' }} · 修订 {{ row.revision }}</dd></div>
+              <footer class="adm-pane-foot">
+                <span class="adm-save-state" :class="{ 'adm-save-state-dirty': dirty && !saving }" role="status">
+                  <span>{{ form.revision > 0 ? `r${form.revision} · ` : '' }}{{ saving ? '正在保存…' : dirty ? '有未保存修改' : isNew ? '尚未创建' : '已保存' }}</span>
+                </span>
+                <button v-if="isNew || dirty || conflict" class="adm-btn touch-target" type="button" :disabled="busy" @click="discardChanges">放弃修改</button>
+                <button form="adm-level-form" class="adm-btn adm-btn-primary touch-target" type="submit" :disabled="busy || !!conflict || (!isNew && !dirty)" :aria-label="saving ? '正在保存' : undefined">
+                  <LoaderCircle v-if="saving" :size="16" class="adm-btn-spinner adm-spin" aria-hidden="true" />
+                  <span :class="{ 'adm-btn-saving-label': saving }">{{ isNew ? '创建关卡' : '保存' }}</span>
+                </button>
+              </footer>
+            </template>
+          </section>
+        </div>
+      </div>
+
+      <Teleport to="body">
+        <div v-if="activeDialog" class="adm-mask" :class="{ 'adm-mask-short': shortViewport }" :style="viewportStyle">
+          <section ref="dialogPanel" class="adm-dialog adm-level-dialog" role="dialog" aria-modal="true" aria-labelledby="adm-level-dialog-title" tabindex="-1" @focusin="revealFocusedControl">
+            <header class="adm-dialog-head">
+              <h2 id="adm-level-dialog-title">{{ activeDialog === 'import' ? '批量导入关卡' : '分类树预览' }}</h2>
+              <button class="adm-icon adm-icon-lg adm-btn-quiet touch-target" type="button" aria-label="关闭" :disabled="importLoading" @click="closeDialog"><X :size="18" aria-hidden="true" /></button>
+            </header>
+            <div ref="dialogBody" class="adm-dialog-body">
+              <template v-if="activeDialog === 'import'">
+                <label class="adm-field">
+                  <span>粘贴导出的 JSON 或 <code>{ levels: [...] }</code><em>预览不会写入</em></span>
+                  <textarea v-model="importText" class="adm-mono" rows="6" aria-label="关卡导入 JSON" placeholder='{ "levels": [] }' :disabled="importLoading" @input="previewResult = null" />
+                </label>
+                <div class="adm-level-import-preview">
+                  <button type="button" class="adm-btn adm-btn-sm" :disabled="importLoading || !importText.trim()" @click="previewImport"><Search :size="15" aria-hidden="true" />{{ importLoading ? '处理中…' : '预览导入' }}</button>
+                </div>
+                <p v-if="importError" class="adm-alert" role="alert">{{ importError }}</p>
+                <template v-if="previewResult">
+                  <dl class="adm-level-stats" aria-live="polite">
+                    <div v-for="item in importStats" :key="item.key"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div>
                   </dl>
-                  <footer>
-                    <button class="table-action" type="button" @click="openEdit(row)"><Pencil :size="15" aria-hidden="true" />编辑</button>
-                    <button v-if="row.status !== 'ARCHIVED'" class="table-action danger" type="button" @click="changeArchiveState(row)">归档</button>
-                    <button v-else class="table-action" type="button" @click="changeArchiveState(row)">恢复</button>
-                  </footer>
-                </article>
-                <p v-if="filteredRows.length === 0" class="empty-row">没有符合条件的关卡</p>
-              </div>
-
-              <div class="level-lower-grid">
-                <section class="tree-panel" aria-labelledby="level-tree-title">
-                  <header class="panel-head">
-                    <div><h2 id="level-tree-title">分类树预览</h2></div>
-                    <span>{{ categoryNodeCount }} 个节点</span>
-                  </header>
-                  <p class="panel-hint">分类树由当前目录列表派生，仅用于检查层级，不支持拖拽编辑。</p>
-                  <div v-if="catalogTree.length" class="catalog-tree">
+                  <ul v-if="previewResult.errorDetails.length || previewResult.conflictDetails.length" class="adm-level-import-details">
+                    <li v-for="(detail, index) in previewResult.errorDetails.concat(previewResult.conflictDetails)" :key="index">{{ detailText(detail) }}</li>
+                  </ul>
+                </template>
+              </template>
+              <template v-else>
+                <p class="adm-level-tree-help">{{ categoryNodeCount }} 个节点 · 仅供检查目录层级</p>
+                <ul v-if="catalogTree.length" class="adm-level-tree">
+                  <li v-for="game in catalogTree" :key="game.label">
+                    <strong>{{ game.label }}</strong>
                     <ul>
-                      <li v-for="game in catalogTree" :key="game.label">
-                        <strong>{{ game.label }}</strong>
+                      <li v-for="one in game.children" :key="one.label">
+                        {{ one.label }}
                         <ul>
-                          <li v-for="one in game.children" :key="one.label">
-                            <span>{{ one.label }}</span>
+                          <li v-for="two in one.children" :key="two.label">
+                            {{ two.label }}
                             <ul>
-                              <li v-for="two in one.children" :key="two.label">
-                                <span>{{ two.label }}</span>
-                                <ul>
-                                  <li v-for="three in two.children" :key="three.label"><span>{{ three.label }}</span><small>{{ three.count }} 条</small></li>
-                                </ul>
-                              </li>
+                              <li v-for="three in two.children" :key="three.label">{{ three.label }} <small>{{ three.count }} 条</small></li>
                             </ul>
                           </li>
                         </ul>
                       </li>
                     </ul>
-                  </div>
-                  <p v-else class="panel-empty">暂无可预览的分类。</p>
-                </section>
-
-                <section class="import-panel" aria-labelledby="level-import-title">
-                  <header class="panel-head">
-                    <div><h2 id="level-import-title">批量导入</h2></div>
-                    <span>先预览，再确认</span>
-                  </header>
-                  <p class="panel-hint">粘贴导出 JSON 或 <code>{ levels: [...] }</code> 文档。预览不会写入数据库。</p>
-                  <textarea v-model="importText" aria-label="关卡导入 JSON" placeholder="{\n  &quot;levels&quot;: []\n}" @input="previewResult = null"></textarea>
-                  <div class="import-actions">
-                    <button class="command secondary" type="button" :disabled="importLoading || !importText.trim()" @click="previewImport"><Search :size="16" aria-hidden="true" />{{ importLoading ? '处理中…' : '预览导入' }}</button>
-                    <button class="command primary" type="button" :disabled="importLoading || !previewResult || previewResult.invalid > 0 || previewResult.conflicts > 0" @click="commitImport"><Upload :size="16" aria-hidden="true" />确认导入</button>
-                  </div>
-                  <p v-if="importError" class="inline-error" role="alert">{{ importError }}</p>
-                  <div v-if="previewResult" class="import-preview" aria-live="polite">
-                    <div v-for="item in importStats" :key="item.key" class="import-stat"><strong>{{ item.value }}</strong><span>{{ item.label }}</span></div>
-                    <ul v-if="previewResult.errorDetails.length || previewResult.conflictDetails.length" class="import-details">
-                      <li v-for="(detail, index) in previewResult.errorDetails.concat(previewResult.conflictDetails)" :key="index">{{ detailText(detail) }}</li>
-                    </ul>
-                  </div>
-                </section>
-              </div>
-            </template>
-          </template>
-        </div>
-      </section>
-
-      <Teleport to="body">
-        <div v-if="editing" class="editor-mask" role="presentation" v-on="backdropClose">
-          <section class="editor-panel" role="dialog" aria-modal="true" aria-labelledby="level-editor-title">
-            <header class="editor-head">
-              <div><span class="eyebrow">LEVEL CATALOG</span><h2 id="level-editor-title">{{ isNew ? '新建关卡' : '编辑关卡' }}</h2><p>{{ isNew ? '新关卡将自动分配编号。' : '保存前会检查是否有他人更新；冲突时请先核对最新内容。' }}</p></div>
-              <button class="icon-command" type="button" title="关闭编辑器" :disabled="saving" @click="closeEditor"><X :size="19" aria-hidden="true" /></button>
-            </header>
-            <div v-if="editorError" ref="editorErrorSummary" class="editor-error" role="alert" tabindex="-1">{{ editorError }}<button v-if="revisionConflict" type="button" @click="reloadAfterConflict">重新加载</button></div>
-            <div class="editor-fields">
-              <label><span>游戏</span><select v-model="form.game"><option v-for="game in GAME_OPTIONS" :key="game" :value="game">{{ game }}</option></select></label>
-              <label><span>一级分类</span><input v-model.trim="form.catOne" autocomplete="off" /></label>
-              <label><span>二级分类</span><input v-model.trim="form.catTwo" autocomplete="off" /></label>
-              <label><span>三级分类</span><input v-model.trim="form.catThree" autocomplete="off" /></label>
-              <label class="wide"><span>名称</span><input v-model.trim="form.name" autocomplete="off" /></label>
-              <label><span>Stage ID</span><input v-model.trim="form.stageId" autocomplete="off" /></label>
-              <label><span>Level ID</span><input v-model.trim="form.levelId" autocomplete="off" /></label>
-              <label><span>开放状态</span><select v-model="form.isOpen"><option :value="true">开放</option><option :value="false">未开放</option></select></label>
-              <label><span>目录状态</span><select v-model="form.status" :disabled="!isNew" :title="isNew ? '' : '编辑已有关卡时请使用列表中的归档/恢复操作'"><option value="ACTIVE">有效</option><option value="ARCHIVED">已归档</option></select></label>
-              <label><span>排序值</span><input v-model.number="form.sortOrder" type="number" min="0" step="1" /></label>
-              <label class="wide"><span>结束时间（可选，需带时区）</span><input v-model.trim="form.endTime" autocomplete="off" placeholder="2026-09-07T23:59:59+08:00" /></label>
+                  </li>
+                </ul>
+                <p v-else class="adm-level-tree-help">暂无可预览的分类。</p>
+              </template>
             </div>
-            <fieldset v-if="showCalendarSchedules" class="level-calendar-schedules" :disabled="saving">
-              <legend>日历时间</legend>
-              <p>使用北京时间。每个游戏可单独设置，留空两端日期可取消该设置。</p>
-              <p v-if="form.catOne === '白鹄'">未设置日历时间时，按关卡名称中的年月生成当月日历。</p>
-              <fieldset v-for="schedule in visibleSchedules" :key="schedule.game" class="level-calendar-game">
-                <legend>{{ schedule.game }}</legend>
-                <div class="editor-fields">
-                  <label><span>开始日期</span><input v-model="schedule.startDate" type="date" /></label>
-                  <label><span>开始时间</span><input :value="schedule.startTime ?? '05:00'" type="time" @input="schedule.startTime = $event.target.value" /></label>
-                  <label><span>结束日期</span><input v-model="schedule.endDate" type="date" :min="schedule.startDate || undefined" /></label>
-                  <label><span>结束时间</span><input :value="schedule.endTime ?? defaultScheduleEnd" type="time" @input="schedule.endTime = $event.target.value" /></label>
-                  <label v-if="form.catOne === '活动'" class="wide"><span>日历分类</span>
-                    <select v-model="schedule.subtype">
-                      <option value="LARGE_EVENT">{{ CALENDAR_SUBTYPES.LARGE_EVENT.label }}</option>
-                      <option value="SIGN_IN">{{ CALENDAR_SUBTYPES.SIGN_IN.label }}</option>
-                    </select>
-                  </label>
-                </div>
-              </fieldset>
-            </fieldset>
-            <p v-if="!isNew" class="revision-note">当前 revision：{{ form.revision }}</p>
-            <footer class="editor-actions">
-              <button class="command secondary" type="button" :disabled="saving" @click="closeEditor">取消</button>
-              <button class="command primary" type="button" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存关卡' }}</button>
+            <footer v-if="activeDialog === 'import'" class="adm-dialog-foot">
+              <button type="button" class="adm-btn touch-target" :disabled="importLoading" @click="closeDialog">取消</button>
+              <button type="button" class="adm-btn adm-btn-primary touch-target" :disabled="!canCommitImport" @click="commitImport"><FileUp :size="15" aria-hidden="true" />确认导入</button>
             </footer>
           </section>
         </div>
       </Teleport>
-
-      <SiteFooter>
-        <template #big>公共关卡库<br><span>管理端</span></template>
-        <template #fine><b>YuanHub</b> · 公共关卡库管理<br>仅具有关卡目录写入权限的管理员可编辑<br>目录变更会即时影响公共 API</template>
-      </SiteFooter>
+      <p v-if="notice" class="adm-notice" :role="noticeIsError ? 'alert' : 'status'">{{ notice }}</p>
     </main>
   </div>
 </template>
 
 <script setup>
-import { useBackdropClose } from '@/composables/useBackdropClose.js'
-import { downloadBlob } from '../../utils/downloadFile.js'
-import { computed, nextTick, reactive, ref } from 'vue'
-import { Download, LoaderCircle, Pencil, Plus, RefreshCw, Search, Upload, X, ArrowLeft } from '@lucide/vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { Archive, ArchiveRestore, ArrowLeft, Ellipsis, FileDown, FileUp, ListTree, LoaderCircle, MousePointerClick, Plus, RefreshCw, Search, SearchX, TriangleAlert, X } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
-import SiteFooter from '../../components/SiteFooter.vue'
+import LevelEditor from './LevelEditor.vue'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
+import { useModalFocus } from '@/composables/useModalFocus.js'
+import { useModalViewport } from '@/composables/useModalViewport.js'
+import { useViewportTier } from '@/composables/useViewportTier.js'
 import { CALENDAR_GAMES, isCalendarDate } from '../../data/activityCalendar.js'
-import { CALENDAR_SUBTYPES } from '../../data/activityCalendarTypes.js'
-import '../../styles/page-header.css'
+import { BUSINESS_TIMEZONE } from '@/utils/businessDay.js'
+import { dialog } from '@/utils/dialog.js'
+import { downloadBlob } from '../../utils/downloadFile.js'
 import {
   archiveAdminLevel,
   commitAdminLevelImport,
@@ -259,7 +215,6 @@ import {
   exportAdminLevelCatalog,
   isLevelRevisionConflict,
   listAdminLevelCatalog,
-  normalizeLevel,
   normalizeLevelImportPreview,
   previewAdminLevelImport,
   restoreAdminLevel,
@@ -267,45 +222,88 @@ import {
   updateAdminLevel
 } from '../../api/level.js'
 
-const GAME_OPTIONS = Object.freeze(['代号鸢', '如鸢', '通用'])
+const GAME_OPTIONS = ['代号鸢', '如鸢', '通用']
+const STATUS_FILTERS = { '': '全部', ACTIVE: '有效', ARCHIVED: '已归档' }
 const CALENDAR_LEVEL_TYPES = new Set(['活动', '地宫', '洞窟', '家具', '白鹄'])
 const router = useRouter()
+const route = useRoute()
+const { isPhone } = useViewportTier()
 const rows = ref([])
 const catalogVersion = ref('')
+const catalogVersionLabel = computed(() => {
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(catalogVersion.value)) return catalogVersion.value
+  const date = new Date(catalogVersion.value)
+  return Number.isNaN(date.getTime()) ? catalogVersion.value : date.toLocaleString('zh-CN', {
+    timeZone: BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+  }).replaceAll('/', '-')
+})
 const loading = ref(true)
 const error = ref('')
 const notice = ref('')
+const noticeIsError = ref(false)
 const exporting = ref(false)
 const filters = reactive({ game: '', catOne: '', status: '', q: '' })
 
-const editing = ref(false)
-const editingMode = ref('new')
-const form = ref(blankForm())
+const form = ref(null)
+let initialForm = null
 const saving = ref(false)
-let initialForm = ''
-const backdropClose = useBackdropClose(closeEditor, { dirty: () => JSON.stringify(form.value) !== initialForm, busy: saving })
+const archiving = ref(false)
+const reloading = ref(false)
 const editorError = ref('')
 const editorErrorSummary = ref(null)
-const revisionConflict = ref(false)
+const conflict = ref(null)
+let confirming = false
+let leavingForPermission = false
 
+const mobileDetail = ref(false)
+const listBody = ref(null)
+const editorBody = ref(null)
+const newTrigger = ref(null)
+const backTrigger = ref(null)
+let listScrollY = 0
+let listScrollTop = 0
+let returnRowId = ''
+let previousRowId = ''
+let noticeTimer
+
+const menuAnchor = ref(null)
+const menuTrigger = ref(null)
+const showMenu = ref(false)
+const activeDialog = ref('')
+const dialogPanel = ref(null)
+const dialogBody = ref(null)
 const importText = ref('')
 const importLoading = ref(false)
 const importError = ref('')
 const importDocument = ref(null)
 const previewResult = ref(null)
+const canCommitImport = computed(() => !importLoading.value && !!previewResult.value && !previewResult.value.invalid && !previewResult.value.conflicts)
+const dialogVisible = computed(() => Boolean(activeDialog.value))
+const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(dialogVisible, dialogBody, dialogPanel)
+useBodyScrollLock(dialogVisible)
+useModalFocus(() => dialogVisible.value, dialogPanel, {
+  initialFocus: () => dialogPanel.value?.querySelector('.adm-dialog-head button'),
+  onEscape: closeDialog,
+  preventScroll: true,
+  preventRestoreScroll: true
+})
 
-function blankForm() {
+const isNew = computed(() => !!form.value && !form.value.id)
+const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== JSON.stringify(initialForm))
+const busy = computed(() => saving.value || archiving.value || reloading.value || importLoading.value)
+const showCalendarSchedules = computed(() => CALENDAR_LEVEL_TYPES.has(form.value?.catOne))
+const visibleSchedules = computed(() => form.value.calendarSchedules.filter(schedule => form.value.game === '通用' || schedule.game === form.value.game))
+const defaultScheduleEnd = computed(() => ['洞窟', '白鹄'].includes(form.value?.catOne) ? '04:59' : '23:59')
+
+function makeForm(row) {
   return {
-    id: '', game: '通用', catOne: '', catTwo: '', catThree: '', name: '',
-    levelId: '', stageId: '', status: 'ACTIVE', isOpen: true, sortOrder: 0,
-    endTime: '', revision: 0, calendarSchedules: scheduleDrafts()
+    id: row?.id ?? '', game: row?.game ?? '通用', catOne: row?.catOne ?? '', catTwo: row?.catTwo ?? '',
+    catThree: row?.catThree ?? '', name: row?.name ?? '', levelId: row?.levelId ?? '', stageId: row?.stageId ?? '',
+    status: row?.status ?? 'ACTIVE', isOpen: row?.isOpen ?? true, sortOrder: row?.sortOrder ?? 0,
+    endTime: row?.endTime ?? '', revision: row?.revision ?? 0,
+    calendarSchedules: scheduleDrafts(row?.calendar_schedules ?? row?.calendarSchedules)
   }
 }
-
-const isNew = computed(function () { return editingMode.value === 'new' })
-const showCalendarSchedules = computed(() => CALENDAR_LEVEL_TYPES.has(form.value.catOne))
-const visibleSchedules = computed(() => form.value.calendarSchedules.filter(schedule => form.value.game === '通用' || schedule.game === form.value.game))
-const defaultScheduleEnd = computed(() => ['洞窟', '白鹄'].includes(form.value.catOne) ? '04:59' : '23:59')
 
 function scheduleDrafts(schedules = []) {
   return CALENDAR_GAMES.map(game => {
@@ -321,9 +319,10 @@ function scheduleDrafts(schedules = []) {
   })
 }
 
-const filteredRows = computed(function () {
-  const query = filters.q.trim().toLowerCase()
-  return rows.value.filter(function (row) {
+const hasFilters = computed(() => Object.values(filters).some(Boolean))
+const filteredRows = computed(() => {
+  const query = filters.q.toLowerCase()
+  return rows.value.filter(row => {
     if (filters.game && row.game !== filters.game) return false
     if (filters.catOne && row.catOne !== filters.catOne) return false
     if (filters.status && row.status !== filters.status) return false
@@ -332,10 +331,9 @@ const filteredRows = computed(function () {
       .filter(Boolean).join(' ').toLowerCase().includes(query)
   })
 })
-
-const categoryOptions = computed(function () {
-  return Array.from(new Set(rows.value.map(function (row) { return row.catOne }).filter(Boolean))).sort()
-})
+const categoryOptions = computed(() => [...new Set(rows.value.map(row => row.catOne).filter(Boolean))].sort())
+function clearFilters() { Object.assign(filters, { game: '', catOne: '', status: '', q: '' }) }
+function pathOf(row) { return [row.catOne, row.catTwo, row.catThree].filter(segment => segment && segment !== '无').join(' › ') || '—' }
 
 function treeNode(label) {
   return { label: label || '未分类', count: 0, children: [] }
@@ -391,12 +389,6 @@ function statusLabel(status) {
   return status === 'ARCHIVED' ? '已归档' : '有效'
 }
 
-function formatTime(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('zh-CN', { hour12: false })
-}
-
 function detailText(value) {
   if (typeof value === 'string') return value
   if (!value || typeof value !== 'object') return String(value)
@@ -410,72 +402,181 @@ function humanError(err, fallback) {
 }
 
 async function leaveIfForbidden(err) {
-  if (!err || err.status !== 403) return false
+  if (err?.status !== 403) return false
+  leavingForPermission = true
   await router.replace({ path: '/forbidden', query: { from: '/level/admin' } })
   return true
 }
 
-function latestUpdatedAt(levels) {
-  return levels.map(function (row) { return row.updatedAt }).filter(Boolean).sort().pop() || ''
+function showNotice(message, failed = false) {
+  clearTimeout(noticeTimer)
+  notice.value = message
+  noticeIsError.value = failed
+  noticeTimer = setTimeout(() => { notice.value = '' }, 3500)
 }
 
-async function load() {
+async function readCatalog() {
+  const data = await listAdminLevelCatalog()
+  rows.value = data.levels.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+  catalogVersion.value = data.catalogVersion || rows.value.map(row => row.updatedAt).filter(Boolean).sort().pop() || ''
+}
+
+async function load(preferredId = '') {
   loading.value = true
   error.value = ''
   try {
-    const data = await listAdminLevelCatalog()
-    rows.value = (data.levels || []).map(normalizeLevel).sort(function (a, b) {
-      return a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
-    })
-    catalogVersion.value = data.catalogVersion || latestUpdatedAt(rows.value)
+    await readCatalog()
+    if (dirty.value || isNew.value || conflict.value) return
+    const id = preferredId || form.value?.id || route.query.id
+    const match = rows.value.find(row => row.id === id)
+    selectRow(match || filteredRows.value[0])
   } catch (err) {
     if (await leaveIfForbidden(err)) return
-    rows.value = []
     error.value = humanError(err, '公共关卡库加载失败')
+    if (mobileDetail.value) showNotice(error.value, true)
   } finally {
     loading.value = false
   }
 }
 
-function openNew() {
-  editingMode.value = 'new'
-  form.value = blankForm()
-  initialForm = JSON.stringify(form.value)
+function selectRow(row, creating = false) {
+  initialForm = (row || creating) ? makeForm(row) : null
+  form.value = initialForm ? makeForm(initialForm) : null
   editorError.value = ''
-  revisionConflict.value = false
-  editing.value = true
+  conflict.value = null
+  if (editorBody.value) editorBody.value.scrollTop = 0
 }
 
-function openEdit(row) {
-  editingMode.value = 'edit'
-  form.value = {
-    ...normalizeLevel(row),
-    endTime: row.endTime || '',
-    calendarSchedules: scheduleDrafts(row.calendar_schedules ?? row.calendarSchedules)
+watch(() => [filters.game, filters.catOne, filters.status, filters.q], () => {
+  if (dirty.value || isNew.value || conflict.value || busy.value) return
+  if (!filteredRows.value.some(row => row.id === form.value?.id)) selectRow(filteredRows.value[0])
+})
+
+async function mayDiscard() {
+  if (confirming) return false
+  if (!dirty.value) return true
+  confirming = true
+  try {
+    return await dialog.confirm({ title: '放弃关卡修改？', message: '当前关卡有未保存的修改。继续会丢弃这些修改。', confirmText: '放弃修改' })
+  } finally {
+    confirming = false
   }
-  initialForm = JSON.stringify(form.value)
-  editorError.value = ''
-  revisionConflict.value = false
-  editing.value = true
 }
 
-function closeEditor(force = false) {
-  if (saving.value && !force) return
-  editing.value = false
-  editorError.value = ''
-  revisionConflict.value = false
+function canLeave() { return leavingForPermission || (!busy.value && mayDiscard()) }
+
+async function openNew() {
+  if (busy.value || !(await mayDiscard())) return
+  previousRowId = form.value?.id || previousRowId
+  selectRow(null, true)
+  await showDetail()
+}
+
+async function openEdit(row) {
+  if (busy.value) return
+  if (form.value?.id === row.id) {
+    if (!isPhone.value) return
+  } else {
+    if (!(await mayDiscard())) return
+    selectRow(row)
+  }
+  await showDetail(row.id)
+}
+
+async function showDetail(id = '') {
+  if (!isPhone.value) return
+  listScrollY = window.scrollY
+  listScrollTop = listBody.value?.scrollTop || 0
+  returnRowId = id
+  mobileDetail.value = true
+  await nextTick()
+  window.scrollTo({ top: 0, behavior: 'instant' })
+  backTrigger.value?.focus({ preventScroll: true })
+}
+
+async function restoreListScroll(id) {
+  mobileDetail.value = false
+  await nextTick()
+  if (listBody.value) listBody.value.scrollTop = listScrollTop
+  window.scrollTo({ top: listScrollY, behavior: 'instant' })
+  const row = id && listBody.value?.querySelector(`[data-level-id="${CSS.escape(id)}"]`)
+  if (row && id !== returnRowId) row.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  const focusTarget = row || newTrigger.value
+  focusTarget?.focus({ preventScroll: true })
+}
+
+async function returnToList() {
+  if (busy.value || !(await mayDiscard())) return
+  const id = form.value?.id
+  if (isNew.value) selectRow(rows.value.find(row => row.id === previousRowId) || filteredRows.value[0])
+  else if (dirty.value || conflict.value) selectRow(rows.value.find(row => row.id === id) || filteredRows.value[0])
+  await restoreListScroll(id)
+}
+async function discardChanges() {
+  if (busy.value) return
+  if (mobileDetail.value && isNew.value) {
+    selectRow(rows.value.find(row => row.id === previousRowId) || filteredRows.value[0])
+    await restoreListScroll('')
+  } else {
+    const id = isNew.value ? previousRowId : form.value?.id
+    selectRow(rows.value.find(row => row.id === id) || filteredRows.value[0])
+  }
+}
+
+function isRevisionConflict(err) {
+  // The API also uses 409 for duplicate Stage/Level IDs, which have no revision to reload.
+  return isLevelRevisionConflict(err) && (!err.code || err.code === 'level_revision_conflict')
+}
+
+async function findConflictVersion() {
+  try {
+    await readCatalog()
+    conflict.value.latest = rows.value.find(row => row.id === form.value.id) || null
+  } catch (err) {
+    if (await leaveIfForbidden(err)) return
+    editorError.value = humanError(err, '读取服务器版本失败，请重试。')
+  }
+}
+
+async function showConflict() {
+  conflict.value = { latest: null }
+  await findConflictVersion()
 }
 
 async function reloadAfterConflict() {
-  closeEditor()
-  await load()
-  notice.value = '已重新加载最新目录，请重新打开关卡后再保存。'
+  if (!conflict.value || busy.value) return
+  reloading.value = true
+  editorError.value = ''
+  try {
+    await findConflictVersion()
+    const latest = conflict.value.latest
+    if (!latest) {
+      editorError.value ||= '服务器未返回这条关卡，暂时无法恢复保存。'
+      return
+    }
+    // Rebase only changed fields so a full replacement does not undo unrelated server edits.
+    const merge = (base, draft, server) => Object.fromEntries(Object.entries(server).map(([key, value]) => [
+      key, draft[key] === base[key] ? value : draft[key]
+    ]))
+    const server = makeForm(latest)
+    const draft = form.value
+    const merged = merge(initialForm, draft, server)
+    merged.calendarSchedules = server.calendarSchedules.map((schedule, index) => merge(
+      initialForm.calendarSchedules[index], draft.calendarSchedules[index], schedule
+    ))
+    initialForm = server
+    form.value = merged
+    conflict.value = null
+    showNotice('已读取最新版本，本地改动仍在表单中。')
+  } finally {
+    reloading.value = false
+  }
 }
 
 async function save() {
+  if (!form.value || busy.value || conflict.value || (!isNew.value && !dirty.value)) return
   saving.value = true
   editorError.value = ''
-  revisionConflict.value = false
   try {
     const schedules = showCalendarSchedules.value
       ? visibleSchedules.value.filter(schedule => schedule.startDate || schedule.endDate)
@@ -493,20 +594,19 @@ async function save() {
       return { game, startDate, startTime, endDate, endTime, subtype: form.value.catOne === '活动' ? schedule.subtype : undefined }
     })
     const payload = { ...form.value, calendarSchedules }
-    if (isNew.value) await createAdminLevel(payload)
-    else await updateAdminLevel(payload.id, payload)
-    closeEditor(true)
-    await load()
-    notice.value = '关卡已保存，目录版本已刷新。'
+    const saved = isNew.value ? await createAdminLevel(payload) : await updateAdminLevel(payload.id, payload)
+    const listOffset = listBody.value?.scrollTop || 0
+    selectRow(saved)
+    await load(saved.id)
+    if (!error.value && !filteredRows.value.some(row => row.id === saved.id)) clearFilters()
+    await nextTick()
+    if (listBody.value) listBody.value.scrollTop = listOffset
+    if (!isPhone.value) listBody.value?.querySelector(`[data-level-id="${CSS.escape(saved.id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    showNotice(error.value ? '关卡已保存，目录读取失败，请刷新列表。' : '关卡已保存。', !!error.value)
   } catch (err) {
-    if (isLevelRevisionConflict(err)) {
-      revisionConflict.value = true
-      editorError.value = '此关卡已被其他管理员修改，请重新加载最新数据后再保存。'
-    } else if (await leaveIfForbidden(err)) {
-      closeEditor(true)
-    } else {
-      editorError.value = humanError(err, '保存失败')
-    }
+    if (!isNew.value && isRevisionConflict(err)) await showConflict()
+    else if (await leaveIfForbidden(err)) return
+    else editorError.value = err?.code === 'level_conflict' ? 'Stage ID 或 Level ID 已被使用。' : humanError(err, '保存失败')
     await nextTick()
     editorErrorSummary.value?.focus()
   } finally {
@@ -514,18 +614,60 @@ async function save() {
   }
 }
 
-async function changeArchiveState(row) {
-  const restoring = row.status === 'ARCHIVED'
-  if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(restoring ? '确认恢复该关卡？' : '确认归档该关卡？归档不会删除历史引用。')) return
+async function changeArchiveState() {
+  if (busy.value || confirming || conflict.value || !form.value?.id) return
+  const { id, status, revision, name } = initialForm
+  const restoring = status === 'ARCHIVED'
+  archiving.value = true
+  editorError.value = ''
   try {
-    if (restoring) await restoreAdminLevel(row.id, row.revision)
-    else await archiveAdminLevel(row.id, row.revision)
-    await load()
-    notice.value = restoring ? '关卡已恢复。' : '关卡已归档。'
+    const confirmed = await dialog.confirm({
+      title: restoring ? '恢复关卡？' : '归档关卡？',
+      message: restoring ? `「${name}」将重新出现在有效目录中。` : `「${name}」归档后将从玩家目录隐藏，已有作业引用不会失效。`,
+      confirmText: restoring ? '恢复关卡' : '归档关卡'
+    })
+    if (!confirmed) return
+    const updated = restoring ? await restoreAdminLevel(id, revision) : await archiveAdminLevel(id, revision)
+    // Archive only changes the status and revision; leave any form edits untouched.
+    initialForm = makeForm(updated)
+    form.value.status = updated.status
+    form.value.revision = updated.revision
+    await load(id)
+    showNotice(restoring ? '关卡已恢复。' : '关卡已归档。')
   } catch (err) {
-    if (await leaveIfForbidden(err)) return
-    error.value = humanError(err, restoring ? '恢复失败' : '归档失败')
+    if (isRevisionConflict(err)) await showConflict()
+    else if (await leaveIfForbidden(err)) return
+    else editorError.value = humanError(err, restoring ? '恢复失败' : '归档失败')
+    await nextTick()
+    editorErrorSummary.value?.focus()
+  } finally {
+    archiving.value = false
   }
+}
+
+async function toggleMenu() {
+  if (showMenu.value) return closeMenu()
+  showMenu.value = true
+  await nextTick()
+  menuAnchor.value?.querySelector('.adm-pop button:not(:disabled)')?.focus()
+}
+function closeMenu(restore = false) {
+  if (!showMenu.value) return
+  showMenu.value = false
+  if (restore) menuTrigger.value?.focus()
+}
+function onMenuFocusOut(event) {
+  if (!menuAnchor.value?.contains(event.relatedTarget)) closeMenu()
+}
+function onOutsidePointer(event) {
+  if (!menuAnchor.value?.contains(event.target)) closeMenu()
+}
+function openDialog(name) {
+  closeMenu(true)
+  activeDialog.value = name
+}
+function closeDialog() {
+  if (!importLoading.value) activeDialog.value = ''
 }
 
 function parseImport() {
@@ -539,6 +681,7 @@ function parseImport() {
 }
 
 async function previewImport() {
+  if (importLoading.value) return
   importLoading.value = true
   importError.value = ''
   previewResult.value = null
@@ -554,15 +697,16 @@ async function previewImport() {
 }
 
 async function commitImport() {
-  if (!importDocument.value || !previewResult.value) return
+  if (!canCommitImport.value) return
   importLoading.value = true
   importError.value = ''
   try {
     await commitAdminLevelImport(importDocument.value)
     previewResult.value = null
     importDocument.value = null
+    activeDialog.value = ''
     await load()
-    notice.value = '导入已确认，目录列表已刷新。'
+    showNotice('导入已确认。')
   } catch (err) {
     if (await leaveIfForbidden(err)) return
     importError.value = humanError(err, '导入确认失败')
@@ -572,116 +716,52 @@ async function commitImport() {
 }
 
 async function downloadExport() {
+  closeMenu(true)
   exporting.value = true
   try {
     const exported = await exportAdminLevelCatalog()
     const document = toLevelImportDocument(exported)
     const blob = new Blob([JSON.stringify(document, null, 2) + '\n'], { type: 'application/json;charset=utf-8' })
     downloadBlob(blob, 'level-catalog.json')
-    notice.value = '已导出当前关卡目录。'
+    showNotice('已导出当前关卡目录。')
   } catch (err) {
     if (await leaveIfForbidden(err)) return
-    error.value = humanError(err, '导出失败')
+    showNotice(humanError(err, '导出失败'), true)
   } finally {
     exporting.value = false
   }
 }
 
-load()
+onMounted(() => {
+  document.addEventListener('pointerdown', onOutsidePointer)
+  load()
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onOutsidePointer)
+  clearTimeout(noticeTimer)
+})
 </script>
 
 <style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.sr-only { border: 0 }
-.level-toolbar { border-block: 1px solid var(--line) }
-.level-toolbar label { color: var(--ink-60) }
-.level-toolbar select, .level-search input { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper) }
-.level-toolbar select:focus, .level-search:focus-within { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-.level-search { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink-35) !important; background: var(--paper) }
-.level-search input { border: 0; background: transparent; outline: none }
-.command { border: 0; border-radius: 10px; cursor: pointer; text-decoration: none; transition: background-color .25s, transform .25s, opacity .25s }
-.command:disabled { opacity: .45; cursor: not-allowed }
-.command.primary { color: var(--on-strong); background: var(--tea) }
-.command.primary:hover:not(:disabled) { background: var(--tea-deep) }
-.command.secondary { color: var(--ink); background: var(--paper); border: 1.5px solid var(--line) }
-.command.secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--cream) }
-.state { color: var(--ink-60); background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
-.state.error { color: var(--theme-danger-text, var(--rouge)) }
-.state-retry { border: 0; color: var(--theme-accent-text, var(--accent-strong)); background: transparent; text-decoration: underline; cursor: pointer }
-.list-summary { color: var(--ink-60) }
-.archive-note { color: var(--ink-60) }
-.level-table-wrap:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-.notice-text { color: var(--theme-accent-text, var(--accent-strong)) }
-.level-table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 18px }
-.level-table { border-collapse: separate; border-spacing: 0 }
-.level-table th { color: var(--ink-60); border-bottom: 1px dashed var(--line) }
-.level-table td { border-bottom: 1px solid var(--theme-line, rgba(156, 122, 77, .13)) }
-.level-table tbody tr:last-child td { border-bottom: 0 }
-.level-table tbody tr:hover { background: var(--theme-wash, rgba(156, 122, 77, .05)) }
-.level-table code, .level-mobile-card code { color: var(--ink-60) }
-.game-tag, .status-tag, .open-tag { border-radius: 7px }
-.game-tag { color: var(--ink); background: var(--yellow) }
-.status-tag { color: var(--ink); background: var(--theme-success-bg, rgba(191, 220, 192, .85)) }
-.status-tag.archived { color: var(--theme-danger-text, var(--rouge)); background: var(--theme-danger-wash, rgba(166, 81, 74, .12)) }
-.open-tag { color: var(--theme-accent-text, var(--accent-strong)); background: var(--theme-wash, rgba(215, 137, 53, .12)) }
-.open-tag.closed { color: var(--ink-60); background: var(--theme-wash, rgba(73, 59, 44, .08)) }
-.time-cell { color: var(--ink-60) }
-.ops-col { background: var(--surface); box-shadow: -10px 0 16px -17px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.8) }
-.level-table tbody tr:hover .ops-col { background: color-mix(in srgb, var(--surface) 95%, var(--tea)) }
-.table-action { border: 1.5px solid var(--line); border-radius: 8px; color: var(--ink-60); background: transparent; cursor: pointer }
-.table-action:hover { color: var(--ink); border-color: var(--ink) }
-.table-action.danger { color: var(--theme-danger-text, var(--rouge)); border-color: var(--theme-danger-line, rgba(166, 81, 74, .35)) }
-.empty-row { color: var(--ink-35) }
-.tree-panel, .import-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px }
-.panel-head { border-bottom: 1px dashed var(--line) }
-.panel-head h2 { color: var(--ink) }
-.panel-head > span { color: var(--ink-35) }
-.eyebrow { color: var(--theme-accent-text, var(--accent-strong)) }
-.panel-hint { color: var(--ink-60) }
-.panel-hint code { color: var(--theme-accent-text, var(--accent-strong)) }
-.catalog-tree ul { border-left: 1px solid var(--line) }
-.catalog-tree > ul { border-left: 0 }
-.catalog-tree li { color: var(--ink) }
-.catalog-tree small { color: var(--ink-35) }
-.panel-empty { color: var(--ink-35) }
-.import-panel textarea { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); outline: none }
-.import-panel textarea:focus { border-color: var(--theme-focus, var(--accent)) }
-.inline-error, .editor-error { color: var(--theme-danger-text, var(--rouge)) }
-.import-stat { border: 1px solid var(--line); border-radius: 8px; background: var(--cream) }
-.import-stat strong { color: var(--ink) }
-.import-stat span { color: var(--ink-60) }
-.import-details { color: var(--theme-danger-text, var(--rouge)) }
-.editor-mask { background: var(--theme-overlay, rgba(73, 59, 44, .34)); backdrop-filter: blur(2px) }
-.editor-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 32px 80px -24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.4) }
-.editor-head { border-bottom: 1px dashed var(--line) }
-.editor-head h2 { color: var(--ink) }
-.editor-head p { color: var(--ink-60) }
-.icon-command { border: 0; border-radius: 10px; color: var(--ink-60); background: transparent; cursor: pointer }
-.icon-command:hover { color: var(--ink); background: var(--paper) }
-.editor-error { border-radius: 10px; background: var(--theme-danger-wash, rgba(166, 81, 74, .1)) }
-.editor-error button { border: 1px solid var(--theme-danger-line, rgba(166, 81, 74, .35)); border-radius: 8px; color: var(--theme-danger-text, var(--rouge)); background: transparent; cursor: pointer }
-.editor-fields label { color: var(--ink-60) }
-.editor-fields input, .editor-fields select { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); outline: none }
-.editor-fields input:focus, .editor-fields select:focus { border-color: var(--theme-focus, var(--accent)) }
-.level-calendar-schedules { min-width: 0; margin: 18px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
-.level-calendar-schedules legend { padding: 0 4px; color: var(--ink); font-weight: 800 }
-.level-calendar-schedules p { margin: 0 0 8px; font-size: 13px; color: var(--ink-60) }
-.level-calendar-game { min-width: 0; margin: 0; padding: 8px 0 0; border: 0 }
-.level-calendar-game + .level-calendar-game { margin-top: 12px }
-.level-calendar-game .editor-fields { padding-top: 0 }
-.level-calendar-game label { min-width: 0 }
-.level-calendar-game input { min-width: 0; box-sizing: border-box }
-.revision-note { color: var(--ink-35) }
-.editor-actions { border-top: 1px dashed var(--line) }
-.table-action:focus-visible, .command:focus-visible, .icon-command:focus-visible, .editor-error button:focus-visible, .level-toolbar select:focus-visible, .editor-fields input:focus-visible, .editor-fields select:focus-visible, .import-panel textarea:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-
-@media (max-width: 767px) {
-  .level-mobile-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px }
-  .level-mobile-card dl { border-top: 1px dashed var(--line) }
-  .level-mobile-card dt { color: var(--ink-35) }
-  .level-mobile-card dd { color: var(--ink) }
-  .level-mobile-card footer { border-top: 1px solid var(--theme-line, rgba(156, 122, 77, .13)) }
+.adm-level-selects { display: flex; gap: 8px; }
+.adm-level-selects .adm-select { width: 112px; }
+.adm-level-heading { min-width: 0; }
+.adm-level-heading h2 { display: flex; align-items: center; gap: 8px; }
+.adm-level-heading .adm-badge { flex: none; }
+.adm-level-error { margin: 12px 16px 0; }
+.adm-level-dialog > .adm-dialog-head { align-items: center; }
+.adm-level-import-preview { display: flex; justify-content: flex-end; margin-block: 10px; }
+.adm-level-stats {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--ink-60);
 }
+.adm-level-stats > div { display: flex; flex-direction: column-reverse; }
+.adm-level-stats dd { font: 700 20px var(--font-d); color: var(--ink); }
+.adm-level-import-details { margin-top: 8px; padding-inline-start: 18px; color: var(--ink-60); font-size: 13px; overflow-wrap: anywhere; }
+.adm-level-tree, .adm-level-tree ul { list-style: none; }
+.adm-level-tree ul { padding-inline-start: 16px; border-inline-start: 1px solid var(--line); }
+.adm-level-tree li { padding: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.adm-level-tree-help, .adm-level-tree small { color: var(--ink-60); font-size: 13px; }
+.adm-level-tree-help { margin-bottom: 10px; }
 </style>
-<style scoped src="./levelAdminDesktop.css"></style>
 <style scoped src="./levelAdminMobile.css"></style>

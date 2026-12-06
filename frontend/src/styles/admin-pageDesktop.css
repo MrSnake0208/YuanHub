@@ -1,0 +1,18 @@
+@media (min-width: 1200px) {
+  .adm-main { margin-left: 244px; }
+  .adm-main-workspace { --adm-shell-height: 0px; }
+  body.has-version-update .adm-main-workspace { --adm-shell-height: var(--version-update-banner-height); }
+}
+
+@media (min-width: 768px) {
+  .adm-main.adm-main-workspace { display: flex; flex-direction: column; height: calc(100dvh - var(--adm-shell-height)); min-height: 340px; }
+  .adm-main-workspace > .adm-wrap { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; padding-bottom: 24px; }
+  .adm-main-workspace :is(.adm-head, .adm-toolbar) { flex: none; }
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .adm-catalog-row[aria-pressed="false"]:not(:disabled):hover,
+  .adm-pop-link:not(.adm-btn):hover {
+    background: var(--theme-wash, color-mix(in srgb, var(--ink) 5%, transparent));
+  }
+}

@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="calendar-page calendar-import-mask" v-on="backdropClose">
+    <div class="calendar-page calendar-import-mask">
       <section ref="panel" class="calendar-import-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-import-title" tabindex="-1" :aria-busy="busy">
         <header class="calendar-import-head">
           <h2 id="calendar-import-title" ref="heading" tabindex="-1">批量导入活动</h2>
@@ -52,7 +52,6 @@
 </template>
 
 <script setup>
-import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { calendarDisplay } from '@/data/activityCalendarTypes.js'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { previewActivityCalendarImport, commitActivityCalendarImport } from '@/api/activityCalendar.js'
@@ -128,7 +127,6 @@ async function commit() {
 }
 async function changePage(offset) { page.value += offset; await nextTick(); summary.value?.focus() }
 onBeforeUnmount(() => { alive = false; restoreScroll() })
-const backdropClose = useBackdropClose(close, { busy })
 </script>
 
 <style src="../../pages/calendar/calendar.css"></style>

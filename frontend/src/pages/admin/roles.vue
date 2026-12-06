@@ -1,108 +1,170 @@
 <template>
-  <div class="page-admin-roles">
+  <div>
     <IslandSidebar />
-    <main id="main-content">
-      <header class="page-header page-header--mobile-context">
-        <div class="wrap">
-          <router-link class="page-header-back" to="/manage" aria-label="返回管理工作台"><ArrowLeft :size="16" aria-hidden="true" /> 返回管理工作台</router-link>
-          <h1 class="page-header-title">角色管理</h1>
-          <p class="page-header-description">管理平台管理员与超级管理员角色绑定。</p>
-        </div>
-      </header>
+    <main id="main-content" class="adm-main">
+      <div class="adm-wrap">
+        <AdminPageHeader title="角色管理">
+          <template v-if="!loading && !error" #context>
+            绑定 <b>{{ users.length }}</b> 人<span class="adm-context-sep">·</span>超级管理员 <b>{{ superAdminCount }}</b><span class="adm-context-sep">·</span>未激活 <b>{{ inactiveCount }}</b>
+          </template>
+          <template #actions>
+            <button class="adm-icon touch-target" type="button" aria-label="刷新角色列表" title="刷新角色列表" :disabled="loading" @click="load">
+              <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
+            </button>
+            <button class="adm-btn adm-btn-primary touch-target" type="button" aria-label="新增角色绑定" :disabled="loading || !!error" @click="openNew">
+              <Plus :size="16" aria-hidden="true" /><span class="adm-btn-label">新增角色绑定</span>
+            </button>
+          </template>
+        </AdminPageHeader>
 
-      <section class="wrap role-content">
-        <p v-if="!loading && !error" class="role-summary">当前绑定 {{ users.length }} 人 · 超级管理员 {{ superAdminCount }} 人 · 未激活 {{ inactiveCount }} 人</p>
-        <div class="role-toolbar">
-          <label class="search-box">
-            <Search :size="17" aria-hidden="true" />
-            <input v-model.trim="filter" type="search" placeholder="筛选用户名或用户 ID" aria-label="筛选角色绑定" />
-          </label>
-          <span class="count">{{ filteredUsers.length }} 条</span>
-          <button class="icon-command" type="button" title="刷新角色列表" :disabled="loading" @click="load">
-            <RefreshCw :size="17" aria-hidden="true" />
-          </button>
-          <button class="command primary" type="button" @click="openNew">
-            <Plus :size="17" aria-hidden="true" />新增角色绑定
-          </button>
-        </div>
-
-        <div v-if="loading" class="state" role="status">正在加载角色绑定…</div>
-        <div v-else-if="error" class="state error" role="alert">{{ error }} <button class="command secondary" type="button" @click="load">重试</button></div>
-        <div v-else class="role-table-wrap" role="region" aria-label="角色绑定列表" tabindex="0">
-          <table class="role-table">
-            <thead><tr><th>用户</th><th>当前角色</th><th>状态</th><th>首次授予</th><th>最近修改</th><th><span class="sr-only">操作</span></th></tr></thead>
-            <tbody>
-              <tr v-for="user in filteredUsers" :key="user.userId">
-                <td><strong>{{ user.userName || '未知用户' }}</strong><code>{{ user.userId }}</code></td>
-                <td><span v-for="role in user.roles" :key="role" class="role-tag" :class="{ super: role === 'SUPER_ADMIN' }">{{ roleLabel(role) }}</span></td>
-                <td><span class="status-tag" :class="{ inactive: !user.activated }">{{ user.activated ? '已激活' : '未激活' }}</span></td>
-                <td><strong>{{ user.grantedBy || '无' }}</strong><time>{{ formatTime(user.grantedAt) }}</time></td>
-                <td><strong>{{ user.updatedBy || '无' }}</strong><time>{{ formatTime(user.updatedAt) }}</time></td>
-                <td class="ops"><button class="icon-command" type="button" title="编辑角色" :aria-label="'编辑 ' + (user.userName || user.userId) + ' 的角色'" @click="openEdit(user)"><Pencil :size="16" aria-hidden="true" /></button></td>
-              </tr>
-              <tr v-if="filteredUsers.length === 0"><td colspan="6" class="empty-row">没有匹配的角色绑定</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+        <section class="adm-roles-content" aria-label="角色绑定列表">
+          <div class="adm-toolbar">
+            <label class="adm-search"><Search :size="16" aria-hidden="true" /><input v-model.trim="filter" type="search" placeholder="筛选用户名或用户 ID" aria-label="筛选角色绑定" /></label>
+            <span class="adm-count" aria-live="polite"><b>{{ loading || error ? '—' : displayedUsers.length }}</b> 人</span>
+          </div>
+          <div class="adm-pane">
+            <p v-if="loading" class="adm-sr-only" role="status">正在加载角色绑定…</p>
+            <div v-if="error" class="adm-empty" role="alert">
+              <TriangleAlert :size="28" aria-hidden="true" /><strong>{{ error }}</strong>
+              <button type="button" class="adm-btn adm-btn-sm" @click="load">重试</button>
+            </div>
+            <div v-else-if="!loading && !displayedUsers.length" class="adm-empty">
+              <SearchX :size="28" aria-hidden="true" /><strong>{{ filter ? '没有匹配的用户' : '暂无角色绑定' }}</strong>
+              <span>这里只列出已有角色的用户；给新用户授权请用「新增角色绑定」。</span>
+            </div>
+            <table v-else class="adm-table adm-roles-table" role="table">
+              <thead role="rowgroup"><tr role="row">
+                <th scope="col">用户</th><th scope="col">当前角色</th>
+                <th scope="col" class="adm-roles-granted">首次授予</th><th scope="col" class="adm-roles-updated">最近修改</th>
+                <th scope="col" class="adm-roles-op"><span class="adm-sr-only">操作</span></th>
+              </tr></thead>
+              <tbody v-if="loading" aria-hidden="true">
+                <tr v-for="n in 9" :key="n">
+                  <td><i class="adm-roles-skeleton skeleton-fill skeleton-line" /><i class="adm-roles-skeleton skeleton-fill skeleton-line" /></td>
+                  <td><i class="adm-roles-skeleton skeleton-fill skeleton-line" /></td>
+                  <td class="adm-roles-granted"><i class="adm-roles-skeleton skeleton-fill skeleton-line" /></td>
+                  <td class="adm-roles-updated"><i class="adm-roles-skeleton skeleton-fill skeleton-line" /></td>
+                  <td class="adm-roles-op" />
+                </tr>
+              </tbody>
+              <tbody v-else role="rowgroup">
+                <tr v-for="{ user, roles } in displayedUsers" :key="user.userId" role="row" :class="{ 'adm-roles-selected': editor?.userId === user.userId }">
+                  <td class="adm-roles-user" role="cell">
+                    <span class="adm-roles-name"><strong>{{ user.userName || '未知用户' }}</strong><span v-if="!user.activated" class="adm-badge adm-badge-danger">未激活</span></span>
+                    <button class="adm-roles-id" type="button" :aria-label="'复制用户 ID：' + user.userId" :title="user.userId" @click="copyId(user.userId)">
+                      <span class="adm-mono">{{ shortId(user.userId) }}</span><Copy :size="12" aria-hidden="true" />
+                    </button>
+                  </td>
+                  <td role="cell">
+                    <span class="adm-roles-chips">
+                      <span v-for="role in roles.slice(0, 4)" :key="role" class="adm-badge" :class="{ 'adm-badge-warn': role === 'SUPER_ADMIN' }">{{ roleLabel(role) }}</span>
+                      <span v-if="roles.length > 4" class="adm-badge adm-badge-line" :title="roles.slice(4).map(roleLabel).join('、')">+{{ roles.length - 4 }}</span>
+                      <span v-if="!roles.length">—</span>
+                    </span>
+                  </td>
+                  <td class="adm-roles-granted" role="cell"><time :datetime="user.grantedAt || undefined" :title="user.grantedAt">{{ formatTime(user.grantedAt) }}</time><small :title="user.grantedBy">{{ actorName(user.grantedBy) }}</small></td>
+                  <td class="adm-roles-updated" role="cell">
+                    <span class="adm-roles-mobile-label">最近修改</span>
+                    <time :datetime="user.updatedAt || undefined" :title="user.updatedAt">{{ formatTime(user.updatedAt) }}</time><small :title="user.updatedBy">{{ actorName(user.updatedBy) }}</small>
+                  </td>
+                  <td class="adm-roles-op" role="cell">
+                    <button class="adm-btn adm-btn-sm touch-target" type="button" :aria-label="'编辑 ' + (user.userName || user.userId) + ' 的角色'" @click="openEdit(user)">
+                      <Pencil :size="14" aria-hidden="true" />编辑
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
 
       <Teleport to="body">
-        <div v-if="editor" class="modal-layer" role="presentation" v-on="backdropClose">
-          <section class="role-modal" role="dialog" aria-modal="true" aria-labelledby="role-editor-title">
-            <header class="modal-head">
-              <div><span class="eyebrow">ROLE BINDING</span><h2 id="role-editor-title">{{ editor.isNew ? '新增角色绑定' : '编辑管理员角色' }}</h2></div>
-              <button class="icon-command" type="button" title="关闭" :disabled="saving" @click="closeEditor"><X :size="18" aria-hidden="true" /></button>
+        <div v-if="editor" class="adm-mask adm-roles-mask" :class="{ 'adm-mask-short': shortViewport }" :style="viewportStyle">
+          <section ref="editorPanel" class="adm-dialog adm-roles-dialog" role="dialog" aria-modal="true" aria-labelledby="adm-roles-title" tabindex="-1" @focusin="revealFocusedControl">
+            <header class="adm-dialog-head">
+              <div>
+                <h2 id="adm-roles-title">{{ editor.isNew ? '新增角色绑定' : '编辑管理员角色' }}</h2>
+                <p v-if="editor.userId" class="adm-roles-who">
+                  <b>{{ editor.userName || '未知用户' }}</b><span class="adm-mono">{{ editor.userId }}</span>
+                  <span class="adm-badge" :class="{ 'adm-badge-danger': !editor.activated }">{{ editor.activated ? '已激活' : '未激活，只能清空现有角色' }}</span>
+                </p>
+              </div>
+              <button class="adm-icon adm-icon-lg adm-btn-quiet touch-target" type="button" aria-label="关闭" :disabled="saving" @click="closeEditor"><X :size="18" aria-hidden="true" /></button>
             </header>
 
-            <div v-if="editor.isNew && !editor.userId" class="user-picker">
-              <label for="role-user-search">搜索已激活用户</label>
-              <div class="search-box wide"><Search :size="17" aria-hidden="true" /><input id="role-user-search" v-model="candidateQuery" autocomplete="off" placeholder="用户名或完整邮箱" /></div>
-              <p v-if="candidateLoading" class="picker-state">正在搜索…</p>
-              <p v-else-if="candidateQuery.trim() && !candidates.length" class="picker-state">没有找到已激活用户</p>
-              <button v-for="candidate in candidates" :key="candidate.id" class="candidate" type="button" @click="selectCandidate(candidate)">
-                <span><strong>{{ candidate.userName }}</strong><small>{{ candidate.email }}</small></span><code>{{ candidate.id }}</code>
-              </button>
+            <div ref="editorBody" class="adm-dialog-body">
+              <div v-if="!editor.userId" class="adm-roles-picker">
+                <label for="adm-roles-user-search">搜索已激活用户</label>
+                <span class="adm-search">
+                  <Search :size="16" aria-hidden="true" />
+                  <input id="adm-roles-user-search" ref="candidateInput" v-model="candidateQuery" type="search" autocomplete="off" placeholder="用户名或完整邮箱" />
+                </span>
+                <p v-if="candidateLoading" role="status">正在搜索…</p>
+                <p v-else-if="candidateQuery.trim() && !candidates.length && !editorError" role="status">没有找到已激活用户</p>
+                <button v-for="candidate in candidates" :key="candidate.id" class="adm-roles-candidate" type="button" @click="selectCandidate(candidate)">
+                  <span><strong>{{ candidate.userName }}</strong><small>{{ candidate.email }}</small></span>
+                  <code class="adm-mono" :title="candidate.id">{{ shortId(candidate.id) }}</code>
+                </button>
+              </div>
+              <form v-else id="adm-roles-form" class="adm-roles-options" :class="{ 'adm-form-busy': saving }" @submit.prevent="saveRoles">
+                <fieldset v-for="group in roleGroups" :key="group.label" class="adm-roles-group" :class="{ 'adm-roles-legacy': group.legacy }" :disabled="saving">
+                  <legend>{{ group.label }}</legend>
+                  <div class="adm-roles-grid">
+                    <label v-for="role in group.roles" :key="role" class="adm-roles-option">
+                      <input v-model="editor.roles" type="checkbox" :value="role" :disabled="!editor.activated && !editor.roles.includes(role)" />
+                      <span><b>{{ roleLabel(role) }}</b><small>{{ roleDescription(role) }}</small></span>
+                    </label>
+                  </div>
+                </fieldset>
+              </form>
+              <p v-if="editorError" class="adm-alert adm-roles-error" role="alert">{{ editorError }}</p>
             </div>
 
-            <template v-else>
-              <div class="selected-user">
-                <span><strong>{{ editor.userName || '未知用户' }}</strong><small>{{ editor.activated ? '已激活' : '未激活，只能清空现有角色' }}</small></span>
-                <code>{{ editor.userId }}</code>
-              </div>
-              <p class="role-replace-note">保存会完整替换所选用户的角色；取消勾选将撤销对应角色，全部取消将清空全部平台角色。</p>
-              <fieldset class="role-options">
-                <legend>实际存储的角色</legend>
-                <label v-for="role in ADMIN_ROLES" :key="role" :class="{ selected: editor.roles.includes(role) }">
-                  <input v-model="editor.roles" type="checkbox" :value="role" :disabled="saving || (!editor.activated && !editor.roles.includes(role))" />
-                  <span><strong>{{ roleLabel(role) }}</strong><small>{{ roleDescription(role) }}</small></span>
-                </label>
-              </fieldset>
-              <p v-if="editorError" class="editor-error" role="alert">{{ editorError }}</p>
-              <footer class="modal-actions">
-                <button class="command secondary" type="button" :disabled="saving" @click="closeEditor">取消</button>
-                <button class="command primary" type="button" :disabled="saving" @click="saveRoles"><Save :size="17" aria-hidden="true" />{{ saving ? '正在保存…' : '保存角色' }}</button>
-              </footer>
-            </template>
+            <footer class="adm-dialog-foot adm-save-wrap-mobile">
+              <span v-if="editor.userId" class="adm-save-state adm-save-state-full" :class="{ 'adm-save-state-dirty': dirty && !saving }" role="status">
+                {{ saving ? '正在保存…' : dirty ? '保存会替换该用户的全部角色' : `已选 ${editor.roles.length} 个角色` }}
+              </span>
+              <button class="adm-btn touch-target" type="button" :disabled="saving" @click="closeEditor">取消</button>
+              <button
+                v-if="editor.userId" form="adm-roles-form" class="adm-btn touch-target" type="submit"
+                :class="clearing ? 'adm-btn-danger' : 'adm-btn-primary'" :disabled="saving || !dirty || (editor.isNew && !editor.roles.length)" :aria-label="saving ? '正在保存' : undefined"
+              >
+                <LoaderCircle v-if="saving" :size="16" class="adm-btn-spinner adm-spin" aria-hidden="true" />
+                <span :class="{ 'adm-btn-saving-label': saving }">{{ clearing ? '移除全部角色' : editor.isNew ? '添加绑定' : '保存角色' }}</span>
+              </button>
+            </footer>
           </section>
         </div>
       </Teleport>
+      <p v-if="copyNotice" class="adm-notice" role="status">{{ copyNotice }}</p>
     </main>
   </div>
 </template>
 
 <script setup>
-import { useBackdropClose } from '@/composables/useBackdropClose.js'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Pencil, Plus, RefreshCw, Save, Search, X, ArrowLeft } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Copy, LoaderCircle, Pencil, Plus, RefreshCw, Search, SearchX, TriangleAlert, X } from '@lucide/vue'
 import { useRouter } from 'vue-router'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
-import '../../styles/page-header.css'
 import { listAdminRoleUsers, replaceAdminRoles } from '../../api/admin.js'
 import { searchFeedbackAccessUsers } from '../../api/user.js'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
+import { useModalFocus } from '@/composables/useModalFocus.js'
+import { useModalViewport } from '@/composables/useModalViewport.js'
 import { auth } from '../../store/auth.js'
 import { ADMIN_PERMISSIONS, ADMIN_ROLES, hasPermission } from '../../utils/authPermissions.js'
+import { copyText } from '@/utils/copyText.js'
 import { dialog } from '../../utils/dialog.js'
 
+const roleGroups = [
+  { label: '平台', roles: ['SUPER_ADMIN', 'PLATFORM_ADMIN'] },
+  { label: '内容编辑', roles: ADMIN_ROLES.filter(role => role.endsWith('_EDITOR') || role === 'CHANGELOG_REVIEWER') },
+  { label: '诊断', roles: ['MAAYUAN_DIAGNOSTICS_READER'] },
+  { label: '历史角色', roles: ['ARCHIVE_USER', 'OPERATOR_PANEL_USER'], legacy: true }
+]
+const roleOrder = roleGroups.flatMap(group => group.legacy ? [] : group.roles)
 const router = useRouter()
 const users = ref([])
 const loading = ref(true)
@@ -111,41 +173,54 @@ const filter = ref('')
 const editor = ref(null)
 const editorError = ref('')
 const saving = ref(false)
-const backdropClose = useBackdropClose(closeEditor, {
-  dirty: () => {
-    const current = editor.value
-    return !!current && (current.isNew && !!current.userId ||
-      current.roles.length !== current.originalRoles.length ||
-      current.roles.some(role => !current.originalRoles.includes(role)))
-  },
-  busy: saving,
-})
+const editorPanel = ref(null)
+const editorBody = ref(null)
+const candidateInput = ref(null)
 const candidateQuery = ref('')
 const candidates = ref([])
 const candidateLoading = ref(false)
-let candidateTimer = null
+const copyNotice = ref('')
+let copyTimer
+let candidateTimer
 let candidateSequence = 0
+let confirming = false
 
-const filteredUsers = computed(function () {
+const displayedUsers = computed(() => {
   const query = filter.value.toLowerCase()
-  if (!query) return users.value
-  return users.value.filter(function (user) {
-    return user.userName.toLowerCase().includes(query) || user.userId.toLowerCase().includes(query)
-  })
+  return users.value
+    .filter(user => !query || user.userName.toLowerCase().includes(query) || user.userId.toLowerCase().includes(query))
+    .map(user => ({ user, roles: roleOrder.filter(role => user.roles.includes(role)) }))
 })
-const superAdminCount = computed(function () { return users.value.filter(function (user) { return user.roles.includes('SUPER_ADMIN') }).length })
-const inactiveCount = computed(function () { return users.value.filter(function (user) { return !user.activated }).length })
+const superAdminCount = computed(() => users.value.filter(user => user.roles.includes('SUPER_ADMIN')).length)
+const inactiveCount = computed(() => users.value.filter(user => !user.activated).length)
 const currentUserId = computed(function () {
   const user = auth.userInfo || {}
   return user.id || user.user_id || user.userId || ''
 })
-
-watch(candidateQuery, function (value) {
-  if (candidateTimer) clearTimeout(candidateTimer)
-  candidates.value = []
-  if (!value.trim()) { candidateLoading.value = false; return }
-  candidateTimer = setTimeout(function () { searchCandidates(value) }, 250)
+const dirty = computed(() => {
+  const value = editor.value
+  return !!value && (value.roles.length !== value.originalRoles.length || value.roles.some(role => !value.originalRoles.includes(role)))
 })
+const clearing = computed(() => dirty.value && !editor.value.isNew && !editor.value.roles.length)
+const editorVisible = computed(() => !!editor.value)
+const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(editorVisible, editorBody, editorPanel)
+useBodyScrollLock(editorVisible)
+useModalFocus(() => editorVisible.value, editorPanel, {
+  initialFocus: () => candidateInput.value,
+  onEscape: closeEditor,
+  preventScroll: true,
+  preventRestoreScroll: true
+})
+
+watch(candidateQuery, value => {
+  clearTimeout(candidateTimer)
+  const sequence = ++candidateSequence
+  const query = value.trim()
+  candidates.value = []
+  editorError.value = ''
+  candidateLoading.value = Boolean(query)
+  if (query) candidateTimer = setTimeout(() => searchCandidates(query, sequence), 250)
+}, { flush: 'sync' })
 
 async function load() {
   loading.value = true
@@ -161,10 +236,9 @@ async function load() {
 }
 
 function openNew() {
-  editor.value = { isNew: true, userId: '', userName: '', activated: true, roles: [], originalRoles: [] }
-  editorError.value = ''
   candidateQuery.value = ''
-  candidates.value = []
+  editorError.value = ''
+  editor.value = { isNew: true, userId: '', userName: '', activated: true, roles: [], originalRoles: [] }
 }
 
 function openEdit(user) {
@@ -172,26 +246,37 @@ function openEdit(user) {
   editorError.value = ''
 }
 
-function closeEditor() {
-  if (saving.value) return
+async function closeEditor() {
+  if (saving.value || confirming) return
+  if (dirty.value) {
+    confirming = true
+    const confirmed = await dialog.confirm({ title: '放弃角色修改？', message: '未保存的角色修改将丢弃。', confirmText: '放弃修改' })
+    confirming = false
+    if (!confirmed) return
+  }
   editor.value = null
+  candidateQuery.value = ''
   editorError.value = ''
 }
 
-function selectCandidate(candidate) {
-  editor.value = { isNew: true, userId: candidate.id, userName: candidate.userName, activated: candidate.activated, roles: [], originalRoles: [] }
-  candidates.value = []
+async function selectCandidate(candidate) {
+  if (!candidate.activated) return
+  const bound = users.value.find(user => user.userId === candidate.id)
+  if (bound) openEdit(bound)
+  else editor.value = { isNew: true, userId: candidate.id, userName: candidate.userName, activated: candidate.activated, roles: [], originalRoles: [] }
+  candidateQuery.value = ''
+  await nextTick()
+  editorPanel.value?.querySelector('input[type="checkbox"]:not(:disabled)')?.focus()
 }
 
-async function searchCandidates(query) {
-  const sequence = ++candidateSequence
-  candidateLoading.value = true
+async function searchCandidates(query, sequence) {
   try {
     const result = await searchFeedbackAccessUsers({ q: query, page: 1, size: 10 })
-    if (sequence === candidateSequence) candidates.value = result.filter(function (candidate) { return candidate.activated })
+    if (sequence === candidateSequence) candidates.value = result.filter(candidate => candidate.activated)
   } catch (err) {
+    if (sequence !== candidateSequence) return
     if (err && err.status === 403) return leaveAfterPermissionChange()
-    if (sequence === candidateSequence) editorError.value = humanError(err, '用户搜索失败')
+    editorError.value = humanError(err, '用户搜索失败')
   } finally {
     if (sequence === candidateSequence) candidateLoading.value = false
   }
@@ -199,7 +284,7 @@ async function searchCandidates(query) {
 
 async function saveRoles() {
   const value = editor.value
-  if (!value || !value.userId) return
+  if (!value?.userId || !dirty.value || saving.value || confirming || (value.isNew && !value.roles.length)) return
   if (!value.activated && value.roles.length) {
     editorError.value = '未激活用户不能保留或新增管理员角色'
     return
@@ -209,13 +294,15 @@ async function saveRoles() {
   if (value.originalRoles.includes('SUPER_ADMIN') && !value.roles.includes('SUPER_ADMIN')) reasons.push('回收超级管理员角色')
   if (value.userId === currentUserId.value) reasons.push('修改当前登录用户自己的角色')
   if (reasons.length) {
+    confirming = true
     const confirmed = await dialog.confirm({
       title: '确认角色变更',
       message: reasons.join('；') + '。保存后权限会立即生效。',
-      confirmText: '确认保存',
+      confirmText: clearing.value ? '移除全部角色' : '确认保存',
       cancelText: '取消',
       type: 'danger'
     })
+    confirming = false
     if (!confirmed) return
   }
 
@@ -248,6 +335,25 @@ async function saveRoles() {
 
 async function leaveAfterPermissionChange() {
   await router.replace({ path: '/forbidden', query: { from: '/admin/roles' } })
+}
+
+const namesById = computed(() => new Map(users.value.map(user => [user.userId, user.userName])))
+function shortId(id) { return id.length > 12 ? id.slice(0, 8) + '…' + id.slice(-4) : id }
+function actorName(id) {
+  if (!id) return '无'
+  if (id.startsWith('manual:')) return '系统初始化'
+  return namesById.value.get(id) || shortId(id)
+}
+
+async function copyId(id) {
+  clearTimeout(copyTimer)
+  try {
+    await copyText(id)
+    copyNotice.value = '已复制完整用户 ID'
+  } catch (_) {
+    copyNotice.value = '复制失败，可在编辑弹窗中手动复制完整 ID'
+  }
+  copyTimer = setTimeout(() => { copyNotice.value = '' }, 2500)
 }
 
 function roleLabel(role) {
@@ -293,64 +399,67 @@ function roleDescription(role) {
 function formatTime(value) {
   if (!value) return '无'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', {
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
+  })
 }
 function humanError(err, fallback) { return err && err.message ? err.message : fallback }
 
 onMounted(load)
-onBeforeUnmount(function () { if (candidateTimer) clearTimeout(candidateTimer) })
+onBeforeUnmount(() => {
+  candidateSequence++
+  clearTimeout(candidateTimer)
+  clearTimeout(copyTimer)
+})
 </script>
 
 <style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.role-summary { color: var(--ink-60) }
-.role-replace-note { color: var(--ink-60) }
-.role-toolbar { border-block: 1px solid var(--line) }
-.search-box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--ink-60) }
-.search-box input { border: 0; outline: 0; background: transparent; color: var(--ink) }
-.count { color: var(--ink-60) }
-.command,.icon-command { border: 1px solid var(--line); border-radius: 8px; cursor: pointer }
-.command:focus-visible,.icon-command:focus-visible,.candidate:focus-visible,.role-options input:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-.search-box:focus-within { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-.icon-command { background: var(--surface); color: var(--ink) }
-.command.primary { background: var(--tea); border-color: var(--tea); color: var(--on-strong) }
-.command.secondary { background: var(--surface); color: var(--ink) }
-.command:disabled,.icon-command:disabled { opacity: .5; cursor: default }
-.state { color: var(--ink-60) }
-.state.error,.editor-error { color: var(--theme-danger-text, var(--rouge)) }
-.role-table-wrap:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
-.role-table .ops { background: var(--surface) }
-.role-table th:last-child { background: var(--tea) }
-.role-table { border-collapse: collapse; background: var(--surface) }
-.role-table th,.role-table td { border-bottom: 1px solid var(--line) }
-.role-table th { background: var(--tea); color: var(--on-strong) }
-.role-table td code,.role-table td time { color: var(--ink-60) }
-.role-tag,.status-tag { border-radius: 6px; background: var(--yellow); color: var(--ink) }
-@media (max-width: 767px) {
-  .role-table { table-layout: fixed; }
-  .role-table th:first-child { width: 106px; }
-  .role-table th:nth-child(2) { width: clamp(120px, calc(100vw - 214px), 235px); }
-  .role-table th:last-child { width: 58px; }
-  .role-table .role-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.adm-roles-content { max-width: 1240px; padding-bottom: 40px; }
+.adm-roles-table { table-layout: fixed; }
+.adm-roles-table td { padding-block: 12px; }
+.adm-roles-table th:first-child { width: 22%; }
+.adm-roles-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.adm-roles-id {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0;
+  border: 0; background: transparent; color: var(--ink-35); cursor: pointer;
 }
-.role-tag.super { color: var(--theme-accent-text, var(--accent-strong)); background: transparent; border: 1px solid var(--accent) }
-.status-tag { background: var(--theme-success-wash, rgba(191,220,192,.6)) }
-.status-tag.inactive { color: var(--theme-danger-text, var(--rouge)); background: var(--theme-danger-wash, rgba(240,207,200,.55)) }
-.empty-row { color: var(--ink-60) }
-.modal-layer { background: var(--theme-wash-strong, rgba(73,59,44,.28)) }
-.role-modal { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 24px 70px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.28) }
-.eyebrow { color: var(--theme-accent-text, var(--accent-strong)) }
-.user-picker>label { color: var(--ink-60) }
-.picker-state { color: var(--ink-60) }
-.candidate { border: 0; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer }
-.candidate small,.selected-user small { color: var(--ink-60) }
-.candidate code,.selected-user code { color: var(--ink-60) }
-.selected-user { background: var(--cream); border: 1px solid var(--line); border-radius: 8px }
-.role-options { border: 0 }
-.role-options label { border: 1px solid var(--line); border-radius: 8px; cursor: pointer }
-.role-options label.selected { background: var(--theme-wash-strong, rgba(239,210,142,.28)); border-color: var(--accent) }
-.role-options input { accent-color: var(--accent) }
-.role-options small { color: var(--ink-60) }
+.adm-roles-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.adm-roles-chips .adm-badge { max-width: 100%; white-space: normal; }
+.adm-roles-table :is(.adm-roles-granted, .adm-roles-updated) { width: 150px; }
+.adm-roles-table time { font: 13px var(--font-d); }
+.adm-roles-table small { display: block; font-size: 12px; color: var(--ink-60); }
+.adm-roles-table .adm-roles-op { width: 88px; text-align: right; }
+.adm-roles-selected td { background: color-mix(in srgb, var(--yellow) 26%, var(--surface)); }
+.adm-roles-mobile-label { display: none; }
+.adm-roles-skeleton { display: block; width: 56%; }
+.adm-roles-skeleton + .adm-roles-skeleton { width: 40%; margin-top: 6px; }
+
+.adm-roles-dialog { width: min(760px, 100%); }
+.adm-roles-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; }
+.adm-roles-options { display: grid; gap: 14px; }
+.adm-roles-group { border: 0; min-width: 0; }
+.adm-roles-group legend { margin-bottom: 6px; font-size: 12px; font-weight: 700; color: var(--ink-60); }
+.adm-roles-legacy { opacity: .75; }
+.adm-roles-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.adm-roles-option {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px;
+  padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+}
+.adm-roles-option:has(:checked), .adm-roles-candidate:focus-visible {
+  border-color: var(--theme-accent-text, var(--accent-strong)); background: color-mix(in srgb, var(--yellow) 22%, var(--surface));
+}
+.adm-roles-option:has(:disabled):not(:has(:checked)) { cursor: default; opacity: .65; }
+.adm-roles-option input { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--theme-accent-text, var(--tea)); }
+.adm-roles-option b { display: block; font-size: 14px; }
+.adm-roles-option small, .adm-roles-candidate small { display: block; font-size: 12px; line-height: 1.5; color: var(--ink-60); }
+.adm-roles-picker { display: grid; gap: 6px; font-size: 13px; color: var(--ink-60); }
+.adm-roles-picker .adm-search { max-width: none; }
+.adm-roles-candidate {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--control-h);
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
+  text-align: left; font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.adm-roles-error { margin-top: 12px; }
 </style>
 <style scoped src="./adminRolesDesktop.css"></style>
 <style scoped src="./adminRolesMobile.css"></style>

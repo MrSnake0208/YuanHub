@@ -1,74 +1,79 @@
 <template>
-  <header class="page-header page-header--mobile-context page-header--keep-title">
-    <div class="wrap">
-      <button type="button" class="page-header-back help-link-btn" @click="emit('back')"><ArrowLeft :size="16" aria-hidden="true" />返回文章编辑</button>
-      <h1 ref="heading" class="page-header-title" tabindex="-1">历史版本 · {{ article.working.title }}</h1>
-      <p class="page-header-description">选择两个版本对比。恢复旧版本会写回草稿，核对后可手动发布。</p>
-    </div>
-  </header>
-  <div class="wrap help-content history-workspace">
-    <section class="help-panel history-list-panel" aria-labelledby="help-history-list">
-      <header class="panel-header"><h2 id="help-history-list">版本记录 <small class="panel-count">{{ total }}</small></h2></header>
-      <p v-if="listError" class="help-error" role="alert">{{ listError }}</p>
-      <p v-if="listBusy" role="status">正在读取版本…</p>
-      <p v-else-if="!listError && !versions.length">暂无历史记录。下次修改时会记录当前内容和新的快照。</p>
-      <ul class="history-list">
-        <li v-for="item in versions" :key="item.version" class="history-row" :class="{ 'is-base': item.version === base, 'is-target': item.version === target }">
-          <div class="history-row-top">
-            <strong class="history-ver">v{{ item.version }}</strong>
-            <span class="help-badge" :class="item.action === 'PUBLISHED' ? 'help-badge--success' : 'help-badge--info'">{{ labels[item.action] }}</span>
-            <span v-if="item.version === article.published?.history_version" class="history-flag history-flag--pub">当前公开</span>
-            <span v-else-if="item.version === article.version" class="history-flag">最新记录</span>
-          </div>
-          <div class="history-row-meta">{{ item.actor || '未记录修改人' }} <time v-if="item.created_at" :datetime="item.created_at">{{ formatTime(item.created_at) }}</time></div>
-          <div class="history-row-actions">
-            <button class="history-pick-btn touch-target" type="button" :class="{ 'is-picked': base === item.version }" @click="base = item.version">{{ base === item.version ? '已选为基准' : '设为基准' }}</button>
-            <button class="history-pick-btn touch-target" type="button" :class="{ 'is-picked': target === item.version }" @click="target = item.version">{{ target === item.version ? '已选为对比' : '设为对比' }}</button>
-          </div>
-        </li>
-      </ul>
-      <button v-if="hasNext || listError" class="help-button help-button--sm" type="button" :disabled="listBusy" @click="loadMore">{{ listError ? '重试' : '加载更早的版本' }}</button>
-    </section>
-    <section class="help-panel history-diff-panel" aria-label="版本差异对比" :aria-busy="loading">
-      <div v-if="versions.length" class="history-diff-head">
-        <div class="history-diff-selectors">
-          <label class="history-select-field">基准版本
-            <select v-model.number="base"><option v-for="item in versions" :key="item.version" :value="item.version">v{{ item.version }} · {{ labels[item.action] }}</option></select>
-          </label>
-          <span class="history-vs" aria-hidden="true">→</span>
-          <label class="history-select-field">对比版本
-            <select v-model.number="target"><option v-for="item in versions" :key="item.version" :value="item.version">v{{ item.version }} · {{ labels[item.action] }}</option></select>
-          </label>
-        </div>
-        <div class="history-diff-toolbar">
-          <div v-if="diff" class="history-diff-stats" aria-live="polite"><span class="diff-stat--add">+{{ diff.added }} 行</span><span class="diff-stat--del">-{{ diff.removed }} 行</span></div>
-          <div class="seg-control" role="group" aria-label="差异显示方式">
-            <button type="button" :aria-pressed="!changesOnly" @click="changesOnly = false">全部行</button>
-            <button type="button" :aria-pressed="changesOnly" @click="changesOnly = true">仅变化</button>
-          </div>
-          <button class="help-button help-button--primary help-button--sm" type="button"
-            :disabled="locked || loading || !pair || article.status === 'DELETED'" @click="emit('restore', target)"><RotateCcw :size="14" aria-hidden="true" />恢复对比版到草稿</button>
-        </div>
+  <AdminPageHeader title="历史版本">
+    <template #context>{{ article.working.title }}</template>
+    <template #actions>
+      <button ref="heading" type="button" class="adm-btn touch-target" aria-label="返回文章编辑" @click="emit('back')">
+        <ArrowLeft :size="16" aria-hidden="true" /><span class="adm-btn-label">返回文章编辑</span>
+      </button>
+    </template>
+  </AdminPageHeader>
+  <div class="adm-split help-history-workspace">
+    <section class="adm-pane" aria-labelledby="help-history-list">
+      <header class="adm-pane-head"><h2 id="help-history-list">版本记录 <small class="adm-context">{{ total }}</small></h2></header>
+      <div class="adm-pane-body help-history-content">
+        <p v-if="listError" class="adm-alert" role="alert">{{ listError }}</p>
+        <p v-if="listBusy" role="status">正在读取版本…</p>
+        <p v-else-if="!listError && !versions.length">暂无历史记录。下次修改时会记录当前内容和新的快照。</p>
+        <ul class="help-history-list">
+          <li v-for="item in versions" :key="item.version" class="help-history-row" :class="{ 'is-base': item.version === base, 'is-target': item.version === target }">
+            <div class="help-history-row-top">
+              <strong class="help-history-ver">v{{ item.version }}</strong>
+              <span class="adm-badge" :class="item.action === 'PUBLISHED' ? 'adm-badge-line' : 'adm-badge-info'">{{ labels[item.action] }}</span>
+              <span v-if="item.version === article.published?.history_version" class="help-history-flag help-history-flag--pub">当前公开</span>
+              <span v-else-if="item.version === article.version" class="help-history-flag">最新记录</span>
+            </div>
+            <div class="help-history-row-meta">{{ item.actor || '未记录修改人' }} <time v-if="item.created_at" :datetime="item.created_at">{{ formatTime(item.created_at) }}</time></div>
+            <div class="help-history-row-actions">
+              <button class="help-history-pick-btn touch-target" type="button" :class="{ 'is-picked': base === item.version }" @click="base = item.version">{{ base === item.version ? '已选为基准' : '设为基准' }}</button>
+              <button class="help-history-pick-btn touch-target" type="button" :class="{ 'is-picked': target === item.version }" @click="target = item.version">{{ target === item.version ? '已选为对比' : '设为对比' }}</button>
+            </div>
+          </li>
+        </ul>
+        <button v-if="hasNext || listError" class="adm-btn adm-btn-sm" type="button" :disabled="listBusy" @click="loadMore">{{ listError ? '重试' : '加载更早的版本' }}</button>
       </div>
-      <p v-if="actionError" class="help-error" role="alert">{{ actionError }}</p>
-      <p v-if="loading" role="status">正在读取版本内容…</p>
-      <div v-else-if="error" role="alert"><p class="help-error">{{ error }}</p><button class="help-button" type="button" @click="compare">重试</button></div>
-      <template v-else-if="pair">
-        <div v-if="metadata.length" class="history-meta-diff">
-          <div v-for="field in metadata" :key="field.label" class="history-meta-diff-row">
-            <strong class="history-meta-diff-label">{{ field.label }}</strong>
-            <span class="history-meta-old">{{ field.before }}</span><span aria-hidden="true">→</span><span class="history-meta-new">{{ field.after }}</span>
+    </section>
+    <section v-if="versions.length" class="adm-pane" aria-label="版本差异对比" :aria-busy="loading">
+      <div class="adm-pane-body help-history-content">
+        <div class="help-history-diff-head">
+          <div class="help-history-diff-selectors">
+            <label class="help-history-select-field">基准版本
+              <select class="adm-select" v-model.number="base"><option v-for="item in versions" :key="item.version" :value="item.version">v{{ item.version }} · {{ labels[item.action] }}</option></select>
+            </label>
+            <span class="help-history-vs" aria-hidden="true">→</span>
+            <label class="help-history-select-field">对比版本
+              <select class="adm-select" v-model.number="target"><option v-for="item in versions" :key="item.version" :value="item.version">v{{ item.version }} · {{ labels[item.action] }}</option></select>
+            </label>
+          </div>
+          <div class="help-history-diff-toolbar">
+            <div v-if="diff" class="help-history-diff-stats" aria-live="polite"><span class="help-diff-stat--add">+{{ diff.added }} 行</span><span class="help-diff-stat--del">-{{ diff.removed }} 行</span></div>
+            <div class="adm-seg" role="group" aria-label="差异显示方式">
+              <button type="button" :aria-pressed="!changesOnly" @click="changesOnly = false">全部行</button>
+              <button type="button" :aria-pressed="changesOnly" @click="changesOnly = true">仅变化</button>
+            </div>
+            <button class="adm-btn adm-btn-primary adm-btn-sm" type="button"
+              :disabled="locked || loading || !pair || article.status === 'DELETED'" @click="emit('restore', target)"><RotateCcw :size="14" aria-hidden="true" />恢复对比版到草稿</button>
           </div>
         </div>
-        <p v-if="!rows.length" class="history-empty-diff">正文没有变化。</p>
-        <div v-else class="diff-view" role="region" tabindex="0" aria-label="Markdown 正文差异">
-          <div v-for="(line, index) in rows.slice(0, visibleRows)" :key="index" class="diff-line" :class="'diff-line--' + line.type">
-            <span class="diff-ln">{{ line.oldLine }}</span><span class="diff-ln">{{ line.newLine }}</span>
-            <span class="diff-sign">{{ { add: '+', remove: '−' }[line.type] }}</span><span class="diff-text">{{ line.text }}</span>
+        <p v-if="actionError" class="adm-alert" role="alert">{{ actionError }}</p>
+        <p v-if="loading" role="status">正在读取版本内容…</p>
+        <div v-else-if="error" role="alert"><p class="adm-alert">{{ error }}</p><button class="adm-btn" type="button" @click="compare">重试</button></div>
+        <template v-else-if="pair">
+          <div v-if="metadata.length" class="help-history-meta-diff">
+            <div v-for="field in metadata" :key="field.label" class="help-history-meta-diff-row">
+              <strong class="help-history-meta-diff-label">{{ field.label }}</strong>
+              <span class="help-history-meta-old">{{ field.before }}</span><span aria-hidden="true">→</span><span class="help-history-meta-new">{{ field.after }}</span>
+            </div>
           </div>
-        </div>
-        <button v-if="visibleRows < rows.length" class="help-button help-button--sm" type="button" @click="visibleRows += 400">显示更多行</button>
-      </template>
+          <p v-if="!rows.length" class="help-history-empty-diff">正文没有变化。</p>
+          <div v-else class="help-diff-view" role="region" tabindex="0" aria-label="Markdown 正文差异">
+            <div v-for="(line, index) in rows.slice(0, visibleRows)" :key="index" class="help-diff-line" :class="'help-diff-line--' + line.type">
+              <span class="help-diff-ln">{{ line.oldLine }}</span><span class="help-diff-ln">{{ line.newLine }}</span>
+              <span class="help-diff-sign">{{ { add: '+', remove: '−' }[line.type] }}</span><span class="help-diff-text">{{ line.text }}</span>
+            </div>
+          </div>
+          <button v-if="visibleRows < rows.length" class="adm-btn adm-btn-sm" type="button" @click="visibleRows += 400">显示更多行</button>
+        </template>
+      </div>
     </section>
   </div>
 </template>
@@ -76,6 +81,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, RotateCcw } from '@lucide/vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import { getHelpRevision, listHelpRevisions } from '@/api/helpArticles.js'
 import { helpLineDiff } from './helpLineDiff.js'
 

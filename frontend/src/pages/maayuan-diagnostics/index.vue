@@ -1,30 +1,30 @@
 <template>
   <div class="diagnostic-page">
     <IslandSidebar />
-    <main id="main-content">
-      <header class="page-header page-header--mobile-context page-header--keep-title">
-        <div class="wrap">
-          <router-link class="page-header-back" to="/feedback/manage">返回反馈工作台</router-link>
-          <h1 class="page-header-title">MaaYuan 诊断</h1>
-          <dl v-if="data && !forbidden" class="diagnostic-stats">
-            <div><dt>待处理组数</dt><dd>{{ data.pendingCount }}</dd></div>
-            <div><dt>近 7 天事件数</dt><dd>{{ data.recentEventCount }}</dd></div>
-            <div><dt>修复后复发组数</dt><dd>{{ data.regressedCount }}</dd></div>
-          </dl>
-        </div>
-      </header>
-      <section class="wrap diagnostic-content" aria-label="诊断问题与详情">
+    <main id="main-content" class="adm-main">
+      <section class="adm-wrap adm-wrap-full diagnostic-content" aria-label="诊断问题与详情">
+        <AdminPageHeader title="MaaYuan 诊断">
+          <template v-if="data && !forbidden" #context>
+            待处理 <b>{{ data.pendingCount }}</b> · 近 7 天事件 <b>{{ data.recentEventCount }}</b> · 修复后复发 <b>{{ data.regressedCount }}</b>
+          </template>
+          <template #actions>
+            <RouterLink class="adm-btn adm-btn-sm adm-btn-quiet" to="/feedback/manage">反馈工作台</RouterLink>
+          </template>
+        </AdminPageHeader>
         <div v-if="forbidden" class="diagnostic-state" role="alert">你没有 MaaYuan 区诊断的查看权限。<router-link to="/feedback/manage">返回反馈工作台</router-link></div>
         <template v-else>
-          <div class="diagnostic-toolbar">
-            <label><span>资源版本</span><select :value="resourceVersion" @change="setFilter('resourceVersion', $event.target.value, $event)"><option value="">全部版本</option><option v-for="([version, count]) in versionOptions" :key="version" :value="version">{{ version }}（{{ count }} 组）</option></select></label>
-            <div class="diagnostic-segments" role="group" aria-label="问题状态">
+          <div class="adm-toolbar diagnostic-toolbar">
+            <div class="adm-seg diagnostic-segments" role="group" aria-label="问题状态">
               <button v-for="key in statuses" :key="key" type="button" :aria-pressed="status === key" @click="setFilter('status', key)">{{ diagnosticStatusLabels[key] }} <span>{{ statusCount(key) }}</span></button>
             </div>
-            <label><span>功能</span><select :value="feature" @change="setFilter('feature', $event.target.value, $event)"><option value="">全部功能</option><option value="operator_info_collection">密探信息采集</option><option value="inventory_bag_scan">背包识别</option><option value="star_backpack_scan">星石背包识别</option></select></label>
-            <label><span>原因</span><select :value="reason" @change="setFilter('reason', $event.target.value, $event)"><option value="">全部原因</option><option v-for="([key, count]) in reasonOptions" :key="key" :value="key">{{ diagnosticReason(key, feature === 'star_backpack_scan').label }}（{{ count }}）</option></select></label>
-            <label class="diagnostic-search"><span>搜索</span><input v-model="searchText" type="search" maxlength="100" placeholder="密探名 / 节点 / OCR 文本" /></label>
-            <label><span>排序</span><select :value="sort" @change="setFilter('sort', $event.target.value, $event)"><option value="lastSeen">最近出现</option><option value="count">出现次数</option><option value="firstSeen">首次出现</option></select></label>
+            <select class="adm-select" :value="resourceVersion" aria-label="资源版本" @change="setFilter('resourceVersion', $event.target.value, $event)"><option value="">全部版本</option><option v-for="([version, count]) in versionOptions" :key="version" :value="version">{{ version }}（{{ count }} 组）</option></select>
+            <select class="adm-select" :value="feature" aria-label="功能" @change="setFilter('feature', $event.target.value, $event)"><option value="">全部功能</option><option value="operator_info_collection">密探信息采集</option><option value="inventory_bag_scan">背包识别</option><option value="star_backpack_scan">星石背包识别</option></select>
+            <select class="adm-select" :value="reason" aria-label="原因" @change="setFilter('reason', $event.target.value, $event)"><option value="">全部原因</option><option v-for="([key, count]) in reasonOptions" :key="key" :value="key">{{ diagnosticReason(key, feature === 'star_backpack_scan').label }}（{{ count }}）</option></select>
+            <select class="adm-select" :value="sort" aria-label="排序" @change="setFilter('sort', $event.target.value, $event)"><option value="lastSeen">最近出现</option><option value="count">出现次数</option><option value="firstSeen">首次出现</option></select>
+            <div class="adm-search">
+              <Search :size="16" aria-hidden="true" />
+              <input v-model="searchText" type="search" maxlength="100" aria-label="搜索诊断问题" placeholder="密探名 / 节点 / OCR 文本" />
+            </div>
           </div>
           <p v-if="resourceVersion" class="diagnostic-muted diagnostic-version-note">当前查看资源版本 {{ resourceVersion }} 涉及的问题；状态、累计次数与出现时间按跨版本问题组记录，近 7 天事件数和详情发生记录按所选版本统计。</p>
           <div class="diagnostic-workspace">
@@ -59,14 +59,15 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { Search } from '@lucide/vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import IslandSidebar from '@/components/IslandSidebar.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import MaayuanDiagnosticDetail from '@/components/diagnostics/MaayuanDiagnosticDetail.vue'
 import { listDiagnosticIssues } from '@/api/maayuanDiagnostics.js'
 import { diagnosticStatusLabels } from '@/data/maayuanDiagnostics.js'
 import { diagnosticIssueTitle, diagnosticReason } from '@/components/diagnostics/starDiagnostics.js'
 import { auth } from '@/store/auth.js'
-import '@/styles/page-header.css'
 
 const statuses = ['NEW', 'FIXED', 'IGNORED', 'ALL']
 const status = ref('NEW'), reason = ref(''), q = ref(''), sort = ref('lastSeen'), page = ref(1)

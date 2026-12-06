@@ -1,13 +1,6 @@
-@media (max-width: 1199px) {
-  .bond-admin-workspace { display: block; }
-
-  .bond-admin-rows {
-    max-height: max(240px, 60vh);
-    max-height: max(240px, 60dvh);
-    overflow-y: auto;
-  }
-
-  .bond-admin-back { padding-bottom: 0; }
-  .bond-admin-panel button, .bond-admin-list-controls input { min-height: var(--control-h); }
-  .bond-admin-list-controls input { font-size: 16px; font-weight: 400; }
+@media (max-width: 767px) {
+  .adm-main.adm-show-detail { min-height: 0; }
+  .adm-bond-version { display: none; }
+  .adm-search input, .adm-form .adm-field :is(input, select) { font-size: 16px; }
+  .adm-show-detail .adm-notice { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }

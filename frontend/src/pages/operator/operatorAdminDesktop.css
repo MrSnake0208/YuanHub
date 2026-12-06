@@ -1,112 +1,91 @@
-/* 宽屏列表与编辑器各自滚动，操作栏留在面板内。 */
-@media (min-width: 1200px) {
-  .operator-main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0 }
-  .wrap { max-width: 1640px; margin: 0 auto; padding: 0 24px; min-width: 0 }
-  .catalog-content { padding-top: 12px }
-  .admin-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 12px 0 }
-  .admin-bar .sp { flex: 1 }
-  .adm-search-wrap { width: 280px; min-height: var(--control-h); display: flex; align-items: center; gap: 8px; padding: 0 12px }
-  .adm-search { min-width: 0; flex: 1; padding: 9px 0; font: 14px var(--font-b) }
-  .result-count, .catalog-summary { font-size: 12px }
-  .catalog-summary { margin: 10px 0; line-height: 1.7 }
-  .catalog-workspace { --catalog-panel-height: max(320px, calc(100vh - 300px)); display: grid; grid-template-columns: clamp(280px, 26vw, 340px) minmax(0, 1fr); align-items: start; gap: 16px; margin-top: 12px }
-  @supports (height: 100dvh) {
-    .catalog-workspace { --catalog-panel-height: max(320px, calc(100dvh - 300px)); }
-  }
-  .catalog-list, :deep(.editor-panel) { position: sticky; top: 16px; max-height: var(--catalog-panel-height); min-width: 0 }
-  .catalog-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable }
-  .catalog-row { width: 100%; padding: 14px; display: flex; flex-direction: column; gap: 8px; text-align: left }
-  .catalog-row-heading { display: flex; align-items: center; gap: 10px; min-width: 0 }
-  .catalog-row-heading .rarity { margin-left: auto; font-size: 12px }
-  .op-avatar, .op-ph { width: 40px; height: 40px; flex: none; object-fit: cover }
-  .op-ph, :deep(.editor-head-avatar.op-ph) { display: grid; place-items: center; font-weight: 800 }
-  .op-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere }
-  .op-name b { font-size: 15px }
-  .op-name small { font: 11px var(--font-d) }
-  .cell-tag-flow, .catalog-row-status { display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
-  .catalog-row-status { font-size: 12px }
-  .tag-prof, .tag-subprof, .tag-station, .tag-sp { padding: 2px 7px; font-size: 11px }
-  :deep(.editor-panel) { display: flex; flex-direction: column; height: var(--catalog-panel-height); overflow: hidden }
-  :deep(.editor-head) { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 14px; flex: none }
-  :deep(.editor-head-avatar) { width: 56px; height: 56px; flex: none; object-fit: cover }
-  :deep(.editor-heading) { min-width: 0; overflow-wrap: anywhere }
-  :deep(.editor-heading h2) { font: 800 20px/1.2 var(--font-s); margin: 0 }
-  :deep(.editor-sub) { font-size: 12px; line-height: 1.35; margin: 1px 0 0 }
-  :deep(.editor-text-button) { display: inline-flex; width: auto; height: auto; min-height: 20px; flex: none; align-items: center; justify-content: center; gap: 4px; padding: 0 2px; white-space: nowrap; font: 12px/1.5 var(--font-b) }
-  :deep(.editor-head .catalog-delete) { width: auto; min-width: 0; max-width: none; flex: none; align-self: start; justify-self: end; padding: 3px 2px }
-  :deep(.editor-nav) { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; flex: none; overflow-x: auto }
-  :deep(.editor-nav button) { width: auto; min-width: max-content; height: 36px; min-height: 36px; flex: none; padding: 4px 10px; white-space: nowrap; font: 13px var(--font-b) }
-  :deep(.editor-body) { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin: 0; padding: 16px; border: 0; display: flex; flex-direction: column; gap: 24px }
-  :deep(.editor-row) { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px }
-  :deep(.editor-label) { margin: 0; font-size: 16px; font-weight: 800 }
-  :deep(.avatar-actions) { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; margin-top: 1px }
-  :deep(.avatar-file) { display: none }
-  :deep(.fields-2col) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
-  :deep(.sp-picker-field) { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 700 }
-  :deep(.sp-picker-control) { display: flex; align-items: center; gap: 8px; min-width: 0 }
-  :deep(.sp-picker-trigger) { display: flex; flex: 1; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: var(--control-h); padding: 6px 8px; font: 13px/1.5 var(--font-b); text-align: left; overflow-wrap: anywhere }
-  :deep(.sp-picker-clear) { min-height: var(--control-h-sm) }
-  :deep(.sp-picker-chevron) { margin-left: auto; flex: none }
-  :deep(.sp-picker-avatar), :global(.operator-sp-picker-popup .sp-picker-avatar) { width: 30px; height: 30px; flex: none; object-fit: cover }
-  :deep(.sp-picker-placeholder), :global(.operator-sp-picker-popup .sp-picker-placeholder) { display: grid; place-items: center; font-size: 13px; font-weight: 700 }
-  :deep(.sp-picker-identity), :global(.operator-sp-picker-popup .sp-picker-identity) { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 1px; overflow-wrap: anywhere }
-  :deep(.sp-picker-identity b), :global(.operator-sp-picker-popup .sp-picker-identity b) { font-size: 13px; font-weight: 700 }
-  :deep(.sp-picker-identity small), :global(.operator-sp-picker-popup .sp-picker-identity small) { font: 11px/1.4 var(--font-d) }
-  :global(.operator-sp-picker-popup) { position: fixed; z-index: var(--z-popover); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: hidden; font: 13px/1.5 var(--font-b) }
-  :global(.operator-sp-picker-search) { flex: none; box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; font: 16px/1.5 var(--font-b) }
-  :global(.operator-sp-picker-options) { min-height: 0; max-height: 280px; overflow-y: auto; overscroll-behavior: contain }
-  :global(.operator-sp-picker-option) { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); padding: 6px 8px; box-sizing: border-box }
-  :global(.operator-sp-picker-rarity) { margin-left: auto; font-size: 12px; flex: none }
-  :global(.operator-sp-picker-check) { margin-left: auto; flex: none }
-  :global(.operator-sp-picker-empty) { margin: 0; padding: 12px 8px; font-size: 12px }
-  :deep(.fields-2col > label), :deep(.oddity-custom-field), :deep(.disc-aliases) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; min-width: 0 }
-  :deep(.alias-hint) { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; overflow-wrap: anywhere }
-  :deep(.alias-hint .alias-regenerate) { align-self: flex-start; max-width: 100%; white-space: normal; text-align: left }
-  :deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 10px; font: 14px/1.6 var(--font-b) }
-  :deep(.editor-body textarea) { resize: vertical }
-  :deep(.multi-field) { grid-column: 1 / -1 }
-  :deep(.multi-field), :deep(.version-field), :deep(.oddity-choice-field) { min-width: 0; margin: 0; padding: 0; border: 0 }
-  :deep(.multi-field legend), :deep(.version-field legend), :deep(.oddity-choice-field legend) { font-size: 13px; font-weight: 700; margin-bottom: 8px }
-  :deep(.multi-pick), :deep(.games-pick) { display: flex; flex-wrap: wrap; gap: 8px }
-  :deep(.multi-pick label), :deep(.games-pick label), :deep(.oddity-choice-grid label) { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 7px 10px; font-size: 13px }
-  :deep(.multi-pick input), :deep(.games-pick input), :deep(.oddity-choice-grid input) { width: 16px; height: 16px; flex: none }
-  :deep(.oddity-choice-field) { display: flex; flex-direction: column; gap: 8px }
-  :deep(.oddity-choice-grid) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
-  :deep(.oddity-schema-preview) { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; font-size: 13px }
-  :deep(.oddity-schema-preview > div) { display: flex; gap: 6px }
-  :deep(.oddity-schema-preview dd) { margin: 0 }
-  :deep(.sub-editor) { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
-  :deep(.disc-columns), :deep(.disc-row) { display: grid; grid-template-columns: 24px minmax(100px, 1fr) 96px 110px minmax(180px, 2.4fr) 64px 40px; gap: 8px; align-items: start }
-  :deep(.disc-columns), :deep(.stone-columns) { font-size: 12px; font-weight: 700; padding-bottom: 4px }
-  :deep(.disc-row > label) { display: block; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; align-self: start; line-height: normal }
-  :deep(.disc-number) { padding-top: 10px; font: 12px var(--font-d) }
-  :deep(.aliases-toggle) { min-height: 28px; justify-self: start; padding: 4px }
-  :deep(.editor-body .disc-row input:not([type='radio'])), :deep(.editor-body .stone-row input), :deep(.editor-body .stone-row select) { display: block; height: 40px; min-height: 40px; margin: 0; padding: 8px 6px; font-size: 13px }
-  :deep(.disc-color) { display: flex; gap: 4px; align-items: start }
-  :deep(.disc-color-choice) { position: relative; display: block; flex: none; width: 34px; margin: 0; padding: 0; font: 13px/1 var(--font-b) }
-  :deep(.disc-color-input) { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap }
-  :deep(.disc-color-swatch) { display: grid; place-items: center; box-sizing: border-box; width: 34px; height: 40px }
-  :deep(.editor-body .disc-description textarea) { display: block; field-sizing: content; min-height: 40px; max-height: none; margin: 0; padding: 8px 6px; font-size: 13px; overflow-y: hidden; resize: none }
-  :deep(.disc-editor-item) { min-width: 0; padding-bottom: 4px }
-  :deep(.disc-alias-panel) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; margin-top: 8px }
-  :deep(.disc-alias-panel .hint) { grid-column: 1 / -1 }
-  :deep(.editor-body .compact-label) { display: none }
-  :deep(.stone-columns), :deep(.stone-row) { display: grid; grid-template-columns: minmax(0, 1fr) 200px 40px; gap: 8px; align-items: start; width: 100%; max-width: 560px }
-  :deep(.stone-row) { flex: none; min-height: 0; height: auto; margin: 0; padding: 0 }
-  :deep(.stone-row label) { display: block; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; align-self: start; line-height: normal }
-  :deep(.sub-del) { display: grid; place-items: center; width: 40px; min-height: 40px }
-  :deep(.editor-panel .hint), :deep(.editor-panel .field-error), :deep(.avatar-notice) { margin: 0; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere }
-  :deep(.editor-actions) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; flex: none; padding: 10px 14px }
-  :deep(.editor-status) { flex: 1; min-width: 160px; font-size: 12px; overflow-wrap: anywhere }
-  :deep(.editor-status p) { margin: 0; line-height: 1.6 }
-  :deep(.editor-notice) { margin-top: 4px !important }
-  :deep(.editor-buttons) { display: flex; flex: none; flex-wrap: nowrap; gap: 8px }
-  :deep(.editor-buttons .btn) { flex: none; width: auto; min-width: max-content; height: 40px }
-  .btn, :deep(.editor-panel .btn) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 14px; white-space: nowrap; font: 700 13px var(--font-b) }
-  .btn.mini, :deep(.editor-panel .btn.mini) { padding: 6px 10px; align-self: flex-start; font-size: 12px }
-  .state { padding: 32px 16px; text-align: center; font-size: 14px }
-  .state-retry { min-height: 40px; padding: 4px 8px; font: inherit }
-  /* 窄桌面保留双栏，命盘区域允许局部横向滚动。 */
-  :deep(.sub-editor) { overflow-x: auto }
-  :deep(.disc-columns), :deep(.disc-row) { min-width: 762px }
+/* 分栏统一使用 admin-page；这里保留密探编辑器内部布局。 */
+:deep(.operator-editor-head) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 6px 10px; }
+:deep(.operator-editor-head .adm-pane-tools) { align-self: start; }
+:deep(.editor-heading) { min-width: 0; overflow-wrap: anywhere; }
+:deep(.editor-heading h2) { width: fit-content; max-width: 100%; }
+:deep(.operator-editor-assets) { grid-column: 1 / -1; }
+:deep(.operator-editor-head .catalog-delete) { color: var(--theme-danger-text, var(--rouge)); }
+:deep(.editor-text-button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: var(--control-h-sm); padding: 0 4px; white-space: nowrap; font: 13px var(--font-b);
+}
+:deep(.editor-nav) { display: flex; gap: 8px; flex: none; padding: 0 16px; overflow-x: auto; }
+:deep(.editor-nav button) {
+  min-height: var(--control-h); flex: none; padding: 0 10px; white-space: nowrap; font: 13px var(--font-b);
+}
+:deep(.editor-body) {
+  display: flex; flex-direction: column; gap: 24px; min-width: 0; margin: 0; padding: 16px; border: 0; border-radius: 0;
+}
+:deep(.editor-panel .btn) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-h-sm);
+  padding: 0 10px; white-space: nowrap; font: 600 13px var(--font-b);
+}
+:deep(.editor-row) { display: flex; flex-direction: column; gap: 12px }
+:deep(.editor-label) { margin: 0; font-size: 13px; font-weight: 800 }
+:deep(.avatar-actions) { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; margin-top: 1px }
+:deep(.avatar-file) { display: none }
+:deep(.fields-2col) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+:deep(.sp-picker-field) { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 700 }
+:deep(.sp-picker-control) { display: flex; align-items: center; gap: 8px; min-width: 0 }
+:deep(.sp-picker-trigger) { display: flex; flex: 1; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: var(--control-h); padding: 6px 8px; font: 13px/1.5 var(--font-b); text-align: left; overflow-wrap: anywhere }
+:deep(.sp-picker-clear) { min-height: var(--control-h-sm) }
+:deep(.sp-picker-chevron) { margin-left: auto; flex: none }
+:deep(.sp-picker-avatar), :global(.operator-sp-picker-popup .sp-picker-avatar) { width: 30px; height: 30px; flex: none; object-fit: cover }
+:deep(.sp-picker-placeholder), :global(.operator-sp-picker-popup .sp-picker-placeholder) { display: grid; place-items: center; font-size: 13px; font-weight: 700 }
+:deep(.sp-picker-identity), :global(.operator-sp-picker-popup .sp-picker-identity) { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 1px; overflow-wrap: anywhere }
+:deep(.sp-picker-identity b), :global(.operator-sp-picker-popup .sp-picker-identity b) { font-size: 13px; font-weight: 700 }
+:deep(.sp-picker-identity small), :global(.operator-sp-picker-popup .sp-picker-identity small) { font: 11px/1.4 var(--font-d) }
+:global(.operator-sp-picker-popup) { position: fixed; z-index: var(--z-popover); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: hidden; font: 13px/1.5 var(--font-b) }
+:global(.operator-sp-picker-search) { flex: none; box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; font: 16px/1.5 var(--font-b) }
+:global(.operator-sp-picker-options) { min-height: 0; max-height: 280px; overflow-y: auto; overscroll-behavior: contain }
+:global(.operator-sp-picker-option) { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); padding: 6px 8px; box-sizing: border-box }
+:global(.operator-sp-picker-rarity) { margin-left: auto; font-size: 12px; flex: none }
+:global(.operator-sp-picker-check) { margin-left: auto; flex: none }
+:global(.operator-sp-picker-empty) { margin: 0; padding: 12px 8px; font-size: 12px }
+:deep(.fields-2col > label), :deep(.oddity-custom-field), :deep(.disc-aliases) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; min-width: 0 }
+:deep(.alias-hint) { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+:deep(.alias-hint .alias-regenerate) { align-self: flex-start; max-width: 100%; white-space: normal; text-align: left }
+:deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--control-h); padding: 5px 10px; font: 14px/1.6 var(--font-b) }
+:deep(.editor-body textarea) { resize: vertical }
+:deep(.multi-field) { grid-column: 1 / -1 }
+:deep(.multi-field), :deep(.version-field), :deep(.oddity-choice-field) { min-width: 0; margin: 0; padding: 0; border: 0 }
+:deep(.multi-field legend), :deep(.version-field legend), :deep(.oddity-choice-field legend) { font-size: 13px; font-weight: 700; margin-bottom: 8px }
+:deep(.multi-pick), :deep(.games-pick) { display: flex; flex-wrap: wrap; gap: 8px }
+:deep(.multi-pick label), :deep(.games-pick label), :deep(.oddity-choice-grid label) { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 7px 10px; font-size: 13px }
+:deep(.multi-pick input), :deep(.games-pick input), :deep(.oddity-choice-grid input) { width: 16px; height: 16px; flex: none }
+:deep(.oddity-choice-field) { display: flex; flex-direction: column; gap: 8px }
+:deep(.oddity-choice-grid) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+:deep(.oddity-schema-preview) { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; font-size: 13px }
+:deep(.oddity-schema-preview > div) { display: flex; gap: 6px }
+:deep(.oddity-schema-preview dd) { margin: 0 }
+:deep(.sub-editor) { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+:deep(.disc-columns), :deep(.disc-row) { display: grid; grid-template-columns: 24px minmax(100px, 1fr) 96px 110px minmax(180px, 2.4fr) 64px 40px; gap: 8px; align-items: start }
+:deep(.disc-columns), :deep(.stone-columns) { font-size: 12px; font-weight: 700; padding-bottom: 4px }
+:deep(.disc-row > label) { display: block; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; align-self: start; line-height: normal }
+:deep(.disc-number) { padding-top: 10px; font: 12px var(--font-d) }
+:deep(.aliases-toggle) { min-height: var(--control-h-sm); justify-self: start; padding: 4px }
+:deep(.editor-body .disc-row input:not([type='radio'])), :deep(.editor-body .stone-row input), :deep(.editor-body .stone-row select) { display: block; height: 40px; min-height: 40px; margin: 0; padding: 8px 6px; font-size: 13px }
+:deep(.disc-color) { display: flex; gap: 4px; align-items: start }
+:deep(.disc-color-choice) { position: relative; display: block; flex: none; width: 34px; margin: 0; padding: 0; font: 13px/1 var(--font-b) }
+:deep(.disc-color-input) { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap }
+:deep(.disc-color-swatch) { display: grid; place-items: center; box-sizing: border-box; width: 34px; height: 40px }
+:deep(.editor-body .disc-description textarea) { display: block; field-sizing: content; min-height: 40px; max-height: none; margin: 0; padding: 8px 6px; font-size: 13px; overflow-y: hidden; resize: none }
+:deep(.disc-editor-item) { min-width: 0; padding-bottom: 4px }
+:deep(.disc-alias-panel) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; margin-top: 8px }
+:deep(.disc-alias-panel .hint) { grid-column: 1 / -1 }
+:deep(.editor-body .compact-label) { display: none }
+:deep(.stone-columns), :deep(.stone-row) { display: grid; grid-template-columns: minmax(0, 1fr) 200px 40px; gap: 8px; align-items: start; width: 100%; max-width: 560px }
+:deep(.stone-row) { flex: none; min-height: 0; height: auto; margin: 0; padding: 0 }
+:deep(.stone-row label) { display: block; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; align-self: start; line-height: normal }
+:deep(.sub-del) { display: grid; place-items: center; width: 40px; min-height: 40px }
+
+@media (min-width: 768px) {
+  .operator-admin .adm-toolbar { min-height: calc(var(--control-h) + 14px); }
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  :deep(.sub-del:hover) { color: var(--theme-danger-text, var(--rouge)); }
+  :deep(.editor-text-button:hover:not(:disabled)), :deep(.editor-panel .btn.ghost:hover:not(:disabled)),
+  :global(.operator-sp-picker-option:hover) { background: var(--cream); }
+  :deep(.editor-panel .btn.primary:hover:not(:disabled)) { background: var(--tea-deep); }
 }

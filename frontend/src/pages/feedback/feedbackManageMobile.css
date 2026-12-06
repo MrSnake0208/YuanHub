@@ -1,5 +1,6 @@
 @media (max-width: 1199px) {
-  .manage-feedback #main-content { margin-left: 0; height: calc(100dvh - 64px - env(safe-area-inset-top)); padding: 12px 18px 14px; }
+  .manage-feedback #main-content { height: calc(100dvh - 64px - env(safe-area-inset-top)); }
+  .manage-feedback .adm-wrap { padding-bottom: 14px; }
   .fw-d-head { padding: 14px 16px 12px; }
   .fw-d-top { gap: 8px; }
   .fw-d-actions { gap: 4px; }
@@ -19,10 +20,9 @@
 }
 
 @media (max-width: 767px) {
-  .manage-feedback #main-content { padding: 8px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); gap: 8px; }
-  .manage-feedback .feedback-manage-header.page-header { padding-block: 0; }
-  .manage-feedback .feedback-manage-header .page-header-title { font-size: 22px; }
-  .feedback-content > .wrap { gap: 8px; }
+  .manage-feedback .adm-main .adm-wrap { padding: 0 max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
+  .manage-feedback :deep(.adm-actions .adm-btn) { width: auto; padding-inline: 10px; }
+  .feedback-content { gap: 8px; }
   .fw-toolbar { flex-wrap: wrap; gap: 8px; }
   .feedback-work-queues { width: 100%; overflow-x: auto; }
   .feedback-work-queues button { flex: 1 0 auto; justify-content: center; padding-inline: 8px; }
