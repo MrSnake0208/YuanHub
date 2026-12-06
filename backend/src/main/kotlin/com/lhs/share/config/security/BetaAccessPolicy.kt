@@ -18,6 +18,7 @@ object BetaAccessPolicy {
         "/v1/star-loadout-presets",
         "/v1/star/inventory-sync",
         "/hub/ledger/plan",
+        "/hub/ledger/purchases",
     )
 
     fun requiresBeta(method: String, path: String): Boolean {

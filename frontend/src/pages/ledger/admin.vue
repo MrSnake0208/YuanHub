@@ -150,6 +150,11 @@
                       </div>
                       <div v-if="workspace === 'packages'" class="adm-grid-2 ledger-fields">
                         <label v-for="field in packageFields" :key="field.key" class="adm-field"><span>{{ field.label === 'price' ? '价格（' + (form.game === 'daihao' ? 'USD' : 'CNY') + '）' : field.label }}</span><input :id="'ledger-' + field.key" v-model="form[field.key]" :type="field.type" :step="field.step" :min="field.min" :max="field.max" :maxlength="field.maxlength" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
+                        <label class="adm-field">
+                          <span>限购批次</span>
+                          <input id="ledger-quota_batch" v-model.trim="form.quota_batch" maxlength="120" aria-describedby="ledger-quota-batch-hint">
+                          <small id="ledger-quota-batch-hint">仅在确认当前销售批次后填写；限购重置时换用新值。留空则已购记录不参与扣减。</small>
+                        </label>
                         <label class="ledger-check"><input v-model="form.enabled" type="checkbox">启用（保存后立即作为公共商品显示）</label>
                       </div>
                       <template v-if="workspace === 'campaigns'">
@@ -320,7 +325,7 @@ function resetEditor() {
   conflict.value = false
 }
 function setForm(entry) {
-  if (workspace.value === 'packages') form.value = entry ? { ...entry, price: entry.game === 'daihao' ? entry.price_usd : entry.price_cny } : { game: 'daihao', name: '', price: 0, points: 0, draws: 0, limit: 1, category: '', sort_id: 0, extra: '', enabled: true }
+  if (workspace.value === 'packages') form.value = entry ? { ...entry, quota_batch: entry.quota_batch ?? '', price: entry.game === 'daihao' ? entry.price_usd : entry.price_cny } : { game: 'daihao', name: '', price: 0, points: 0, draws: 0, limit: 1, category: '', sort_id: 0, extra: '', quota_batch: '', enabled: true }
   else if (workspace.value === 'campaigns') form.value = entry ? JSON.parse(JSON.stringify(entry)) : { game: 'daihao', name: '', starts_at: '', ends_at: '', time_zone: 'Asia/Shanghai', status: 'draft', tiers: [newTier(0)] }
   else form.value = { ...entry }
   baseline.value = JSON.stringify(form.value)
@@ -407,7 +412,8 @@ function payload() {
   if (workspace.value !== 'settings' && (!f.name.trim() || f.name.length > 120)) errors.name = '名称必填且最多120字'
   if (workspace.value === 'packages') {
     body = { game: f.game, name: f.name, points: number('points', 0, 10000000, true), draws: number('draws', 0, 1000000), limit: number('limit', 1, 9999, true), category: f.category, sort_id: number('sort_id', 0, 1000000, true), extra: f.extra || '', enabled: f.enabled,
-      price_usd: f.game === 'daihao' ? number('price', 0, 10000000) : null, price_cny: f.game === 'ru' ? number('price', 0, 10000000) : null }
+      price_usd: f.game === 'daihao' ? number('price', 0, 10000000) : null, price_cny: f.game === 'ru' ? number('price', 0, 10000000) : null,
+      quota_batch: f.quota_batch || null }
     if (!f.category.trim() || f.category.length > 40) errors.category = '分类必填且最多40字'
   } else if (workspace.value === 'campaigns') {
     for (const key of ['starts_at', 'ends_at']) {

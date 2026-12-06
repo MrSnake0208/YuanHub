@@ -21,6 +21,7 @@ data class LedgerPackageWrite(
     val extra: String = "",
     val enabled: Boolean = true,
     val expectedVersion: Long? = null,
+    val quotaBatch: String? = null,
 )
 data class LedgerCampaignWrite(
     val game: String,
@@ -54,7 +55,7 @@ class LedgerCatalogDecoder(mapper: ObjectMapper) {
         if (node.isArray) node.forEach(::validateStrings)
         if (!node.isObject) return
         node.fields().forEach { (key, value) ->
-            if (key in setOf("game", "name", "category", "extra", "starts_at", "ends_at", "time_zone", "status") &&
+            if (key in setOf("game", "name", "category", "extra", "starts_at", "ends_at", "time_zone", "status", "quota_batch", "quota_key", "account_id") &&
                 !value.isNull && !value.isTextual
             ) {
                 throw ledgerInvalid("$key 必须是字符串")

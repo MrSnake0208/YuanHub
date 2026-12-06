@@ -31,10 +31,11 @@ export function normalizeLedgerCatalog(value) {
     if (!packages[item.game] || !Number.isSafeInteger(item.content_id) || item.content_id < 1 || seen.has(key) ||
         typeof item.name !== 'string' || !item.name.trim() || typeof item.category !== 'string' ||
         !Number.isInteger(item.points) || item.points < 0 || !Number.isFinite(item.draws) || item.draws < 0 ||
-        !Number.isInteger(item.limit) || item.limit < 1 || !Number.isFinite(price) || price < 0 || item.enabled === false) throw new Error('公共礼包数据不完整')
+        !Number.isInteger(item.limit) || item.limit < 1 || !Number.isFinite(price) || price < 0 || item.enabled === false ||
+        (item.quota_batch != null && typeof item.quota_batch !== 'string')) throw new Error('公共礼包数据不完整')
     seen.add(key)
     packages[item.game].push({ id: item.content_id, name: item.name, points: item.points, draws: item.draws,
-      limit: item.limit, category: item.category, sortId: item.sort_id, extra: item.extra,
+      limit: item.limit, category: item.category, sortId: item.sort_id, extra: item.extra, quotaBatch: item.quota_batch || null,
       priceUsd: item.price_usd, priceCny: item.price_cny })
   }
   const campaignIds = new Set()
