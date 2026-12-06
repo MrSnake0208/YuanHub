@@ -648,12 +648,16 @@ const stages = computed(() => plan.value.stages.map((stage, index, stagePlans) =
   let swapCount = 0
   const conditions = stage.conditions.map(condition => {
     const seats = condition.seats.map(seat => {
-      if (!seat.agent || stage.done) return seat
-      const option = allocation.get(seat.key)
+      if (!seat.agent) return seat
       const stat = statField(seat.requirement)
+      const rosterEstimated = stat != null && seat.agent.panelReason === 'estimated' &&
+        seat.agent[stat + 'Source'] === 'calculated' && seat.agent[stat === 'attack' ? 'manualAttack' : 'manualHp'] == null
+      if (stage.done) return { ...seat, estimated: rosterEstimated }
+      const option = allocation.get(seat.key)
       const deficit = seat.deficits?.[0]
       const row = stat && borrowData.value?.results.get(targetKey(seat.agent.id, stat, seat.requirement[stat]))
       const borrowed = option?.changes > 0
+      const estimated = option ? option.estimated : rosterEstimated
       const unmet = !option && !!seat.unmet
       if (unmet) shortCount += 1
       if (unmet && stat && seat.deficits?.some(gap => gap.field === stat)) {
@@ -663,8 +667,9 @@ const stages = computed(() => plan.value.stages.map((stage, index, stagePlans) =
       const result = {
         ...seat,
         unmet,
-        seatKind: borrowed ? 'borrow' : unmet ? (row?.currentUnknown || deficit?.current == null ? 'pending' : 'short') : 'normal',
+        seatKind: borrowed ? 'borrow' : unmet ? (deficit?.current == null ? 'pending' : 'short') : 'normal',
         displayStat: option ? (borrowed ? formatNum(option.value) : `${stat === 'attack' ? '攻' : '血'} ${formatNum(option.value)}`) : seat.primaryStat,
+        estimated,
         starRow: row,
       }
       if (borrowed) {
@@ -672,7 +677,7 @@ const stages = computed(() => plan.value.stages.map((stage, index, stagePlans) =
         const stonesText = stoneLabels(option.stones, [...borrowData.value.pool.values()]).join('、')
         result.borrowedStonesText = stonesText
         result.starHint = {
-          text: `需要星石：${stonesText} → 预计${label} ${formatNum(option.value)}（门槛 ${formatNum(seat.requirement[stat])}）`,
+          text: `需要星石：${stonesText} → 预计${label} ${formatNum(option.value)}（门槛 ${formatNum(seat.requirement[stat])}）${estimated ? ' · 按未突破估算' : ''}`,
           tone: 'info',
         }
         swapCount += 1
@@ -702,12 +707,12 @@ const activeStarRows = computed(() => {
     if (!stat || !seat.agent) return []
     const label = stat === 'attack' ? '攻' : '血'
     if (seat.seatKind === 'borrow') {
-      return [{ seat, tone: 'borrow', stonesText: seat.borrowedStonesText, resultText: `${label} ${seat.displayStat}` }]
+      return [{ seat, tone: 'borrow', stonesText: seat.borrowedStonesText, resultText: `${label} ${seatStatText(stage, seat)}` }]
     }
     const deficit = seat.unmet && seat.deficits.find(gap => gap.field === stat)
     let resultText = seatStatText(stage, seat)
     if (deficit) {
-      resultText = deficit.current == null || seat.starRow?.currentUnknown ? '待核' : `${label}差 ${formatNum(deficit.target - deficit.current)}`
+      resultText = deficit.current == null ? '待核' : `${seat.estimated ? '≈' : ''}${label}差 ${formatNum(deficit.target - deficit.current)}`
     }
     return [{
       seat, tone: seat.unmet ? 'gap' : 'current',
@@ -819,20 +824,20 @@ function stageTopStatus(stage) {
 
 function seatStatText(stage, seat) {
   if (!seat.filled) return seat.suggestion ? vacancyHint(seat.suggestion) : '空缺'
-  if (stage.done) return seat.primaryStat
+  if (stage.done) return seat.estimated ? `≈${seat.primaryStat}` : seat.primaryStat
   if (seat.seatKind === 'pending') return '待核'
   if (seat.seatKind === 'short') {
     const { field, target, current } = seat.deficits[0]
     const gap = formatNum(target - current)
-    return field === 'level' ? `差 ${gap} 级` : `${field === 'attack' ? '攻' : '血'}差 ${gap}`
+    return field === 'level' ? `差 ${gap} 级` : `${seat.estimated ? '≈' : ''}${field === 'attack' ? '攻' : '血'}差 ${gap}`
   }
-  return seat.displayStat
+  return seat.estimated ? `≈${seat.displayStat}` : seat.displayStat
 }
 
 function seatAriaLabel(stage, seat) {
   if (!seat.filled) return `${stage.name} · ${conditionName(seat.requirement)}，空缺，点击选人`
   return [
-    seat.agent.name, seatStatText(stage, seat), seat.starHint && '需换星石', seat.pinned && '已指定',
+    seat.agent.name, seatStatText(stage, seat), seat.estimated && '按未突破估算', seat.starHint && '需换星石', seat.pinned && '已指定',
     stage.done ? '已完成' : '点击换人或校准',
   ].filter(Boolean).join('，')
 }
@@ -959,11 +964,12 @@ function savePreferences() {
   }
 }
 
-function panelFeedback(result, failed) {
+function panelFeedback(result, failed, usesEstimate) {
   if (failed) return { panelReason: 'failed', panelHint: '面板计算失败，可重试或先手填。' }
   if (result?.status === 'unsupported') {
     return { panelReason: 'unsupported', panelHint: '该密探暂不支持自动计算，可手填缺少的攻击或生命。' }
   }
+  if (usesEstimate) return { panelReason: 'estimated', panelHint: operatorPanelHint(result) }
   if (result?.status !== 'incomplete') return { panelReason: null, panelHint: '' }
   if (result.reason === 'quality_unsupported') {
     return { panelReason: 'quality', panelHint: operatorPanelHint(result) }
@@ -1023,7 +1029,7 @@ async function loadBox({ refresh = false } = {}) {
       const stored = normalizeOperatorCombatStats(entry.combat_stats, operator?.oddity_schema)
       const stones = Object.fromEntries((entry.star_stones ?? []).map(({ type, name, level }) => [type, { name, level }]))
       const serverResult = panels?.[operatorId]
-      const { attack, hp, attackSource, hpSource } = calculateOperatorCombatStats({
+      const { attack, hp, attackSource, hpSource, assumedFields } = calculateOperatorCombatStats({
         stored,
         input: {
           operatorName: operator?.name || operatorId,
@@ -1038,6 +1044,7 @@ async function loadBox({ refresh = false } = {}) {
         serverResult,
         allowAutomatic: account.value.operator_panel_auto_fill !== false,
       })
+      const usesEstimate = assumedFields.length > 0 && (attackSource === 'calculated' || hpSource === 'calculated')
       return {
         id: operatorId,
         characterId: characterFor(operatorId),
@@ -1050,7 +1057,8 @@ async function loadBox({ refresh = false } = {}) {
         hp,
         attackSource,
         hpSource,
-        ...panelFeedback(serverResult, panels === null),
+        assumedFields,
+        ...panelFeedback(serverResult, panels === null, usesEstimate),
       }
     })
     if (owned.length) {

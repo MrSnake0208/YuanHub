@@ -1,5 +1,6 @@
 package com.lhs.share.hub.controller.operator.response
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonUnwrapped
 
 data class GarrisonOptionsResponse(
@@ -21,6 +22,8 @@ data class GarrisonTargetResult(
     val currentValue: Long? = null,
     val reason: String? = null,
     val options: List<GarrisonOption> = emptyList(),
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val assumedFields: List<String> = emptyList(),
 )
 
 data class GarrisonOption(
@@ -29,6 +32,8 @@ data class GarrisonOption(
     val hp: Long,
     val stones: List<GarrisonStone>,
     val changeCount: Int,
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val assumedFields: List<String> = emptyList(),
 )
 
 data class GarrisonStone(val name: String, val level: Int, val breakthroughStage: Int) {

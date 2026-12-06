@@ -189,7 +189,7 @@
                         <Heart v-else :size="12" aria-hidden="true" />
                       </span>
                     </div>
-                    <strong class="ledger-combat-value">{{ combatValue(entry, kind) }}</strong>
+                    <strong class="ledger-combat-value" :title="operatorShareCombatSource(entry, kind)">{{ combatValue(entry, kind) }}</strong>
                     <div class="ledger-oddity" :aria-label="(kind === 'attack' ? '攻击' : '生命') + '奇闻数值'">
                       <span class="stat-icon">
                         <Sparkles class="ledger-oddity-icon" aria-hidden="true" />
@@ -313,6 +313,7 @@ import { starCardFallback, starCardHasIcon, starCardNode, starCardNumber } from 
 import {
   filterOperatorShareEntries,
   mergeOperatorShareEntries,
+  operatorShareCombatSource,
   operatorShareCombatValue,
   operatorShareGrowthState,
   operatorShareStarLabel,

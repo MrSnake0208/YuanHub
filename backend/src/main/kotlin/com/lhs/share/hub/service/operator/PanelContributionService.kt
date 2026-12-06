@@ -212,7 +212,7 @@ class PanelContributionService(
                     oddityAttack = state.oddityAttack ?: 0,
                 ),
                 emptyList(),
-            )
+            ).takeIf { it.assumedFields.isEmpty() } // 共建审核不以估算值核对实测样本。
         } catch (_: PanelInputException) {
             null
         }

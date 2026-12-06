@@ -752,9 +752,9 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 }
 ```
 
-`stone_pool` 按 `name|level|breakthrough_stage` 合计账号全部可用橙主星，不区分当前位置。`results` 与输入顺序相同。目标可佩戴的每个系列最多取三个最强 key，组合 1–3 颗不同系列的主星；辅星不变，`support_search_skipped=true` 表示换辅星可能影响攻血但未纳入搜索。
+`stone_pool` 按 `name|level|breakthrough_stage` 合计账号所有规则支持、突破已记录的橙主星，不区分当前位置。`results` 与输入顺序相同。目标可佩戴的每个系列最多取三个最强 key，组合 1–3 颗不同系列的主星；辅星不变，`support_search_skipped=true` 表示换辅星可能影响攻血但未纳入搜索。
 
-`current_value` 为原配正式计算值，不可算为 null。`current_pass` 包含零改动方案，`options` 表示有其它达标配装，`not_found` 表示当前范围未找到。原配主星含非橙或突破未知时，分别标记 `current_main_quality_unsupported` 或 `current_main_breakthrough_unknown`；此时若返回零改动方案，其 `stones: []` 表示原配规格待核，不能当作已确认不占星石。`unavailable` 表示资料待核或规则不可用。没有佩戴记录可正常搜索；已有佩戴记录与背包不同代时返回 `unavailable / generation_mismatch`。
+`current_value` 为原配计算值，不可算为 null。原配或某个方案按未突破估算时，在相应结果或方案上返回 `assumed_fields`。`current_pass` 包含零改动方案，`options` 表示有其它达标配装，`not_found` 表示当前范围未找到。原配主星含非橙或突破未知时，分别标记 `current_main_quality_unsupported` 或 `current_main_breakthrough_unknown`；此时若返回零改动方案，其 `stones: []` 表示原配规格待核，不能当作已确认不占星石。`unavailable` 表示资料待核或规则不可用。没有佩戴记录可正常搜索；已有佩戴记录与背包不同代时返回 `unavailable / generation_mismatch`。
 
 每请求最多计算 60,000 次面板，剩余额度按尚未处理的不同目标均分，每目标至少 1,500 次。`reason: search_budget_exhausted` 可与 `current_pass`、`options` 或 `not_found` 同时出现：已返回的方案仍然达标，只是可能还有未找到的方案。照常使用 `options`；需要更多候选时可缩小批次再请求。
 

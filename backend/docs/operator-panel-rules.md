@@ -84,13 +84,13 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 
 觉醒是五星后的可选阶段：`awakened` 缺失、null 或 false 均按未觉醒计算，不出现在 `missing_fields` 中；true 叠加觉醒加成，必须为 stage=25。已确认觉醒且 stage 缺失/null 的历史记录按五星读取；明确传入低于五星的 stage 与 true 组合返回 422。编辑降星须同时清除觉醒；PATCH 未提供 awakened 仍保留已有记录。规则包不需要因此重新导入。
 
-结果只有 `status, attack, hp, missing_fields, reason, rule_version`：
+结果字段为 `status, attack, hp, missing_fields, reason, rule_version`，使用估算时另有 `assumed_fields`：
 
-- `calculated`：最终整数攻击/生命。
-- `incomplete`：需要确认等级突破、化极、奇闻或星石突破等；`missing_fields` 定位对应输入。
+- `calculated`：最终整数攻击/生命。等级或星石突破未记录时，先按唯一合法档计算；整十级有两个合法档时，按本次未突破的较低档估算。仅估算字段出现在 `assumed_fields`，如 `["level_breakthrough_stage","loadout.main1"]`；没有估算时省略该字段。
+- `incomplete`：缺少等级、修为、化极、奇闻或有效配装等输入；`missing_fields` 定位需要核对的字段。
 - `unsupported`：未拥有、游戏图鉴不支持、规则未映射或尚未启用；不返回伪造数值。
 
-批量返回 operatorId → 结果映射。公开分享通过既有分享范围检查后，向各密探条目的 `panel` 附加同样结果，同时返回 `display_panel: {attack,hp,attack_source,hp_source}`，按账号开关和密探偏好给出最终显示值（来源为 manual/observed/calculated/missing）。分享页使用该投影，空值不再自行补全；不公开偏好、签名或私有规则，不允许匿名提交任意养成参数；分享入口沿用限频。导出仍导出用户事实和既有逐项来源偏好，不包含自动结果或私有规则。
+批量返回 operatorId → 结果映射。公开分享通过既有分享范围检查后，向各密探条目的 `panel` 附加同样结果，同时返回 `display_panel: {attack,hp,attack_source,hp_source}`，按账号开关和密探偏好给出最终显示值（来源为 manual/observed/calculated/missing）。分享页使用该投影，空值不再自行补全；不公开偏好、签名或私有规则，不允许匿名提交任意养成参数；分享入口沿用限频。档案 JSON 导出只含用户事实和既有逐项来源偏好，不包含自动结果或私有规则。
 
 ### 泰山府镇守：主星借用候选
 
@@ -106,9 +106,9 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 
 `stone_pool[]` 收录账号里规则支持、突破次数已记录且合法的全部橙色主星，不区分当前位置。每项为 `{key,name,quality:"orange",level,breakthrough_stage,count}`；`key = name|level|breakthrough_stage`，`count` 是可用颗数。数量是账号总数，不因某个目标的佩戴限制或搜索剪枝而减少。
 
-每项结果含 `operator_id, stat, threshold, current_value, status, reason, options`。`current_value` 只取原配的正式计算值，无法计算则为 null。原配达标返回 `current_pass`，其零改动方案列出当前主星。原配含非橙主星或未记录突破时，`reason` 分别为 `current_main_quality_unsupported`、`current_main_breakthrough_unknown`；若正式计算仍能确认原配达标，零改动方案的 `stones` 为 `[]`，不把未知规格计成已知。其它可计算组合仍可返回。目标养成、旧佩戴或固定辅星不足以计算时，返回 `unavailable` 及原因。
+每项结果含 `operator_id, stat, threshold, current_value, status, reason, options`。`current_value` 使用原配的计算值，无法计算则为 null；按未突破估算时另带原配的 `assumed_fields`。辅星突破未记录不会单独阻塞搜索。原配达标返回 `current_pass`，零改动方案列出当前主星；若主星规格没有完整记录，`stones` 为 `[]`，不把未知规格当作可借用星石。原配含非橙主星或未记录突破时，`reason` 分别为 `current_main_quality_unsupported`、`current_main_breakthrough_unknown`，其它可计算组合仍可返回。目标养成、旧佩戴或固定辅星有其它问题而无法计算时，返回 `unavailable` 及原因。
 
-每个方案只返回 `{value,attack,hp,stones,change_count}`。`stones` 是最终要佩戴的全部主星，包含保留的原主星，每颗的字段与池条目一致但没有 `count`。`change_count` 为原配和新配装两者中较大的主星颗数减去按 key 可保留的颗数：同规格替换或仅交换槽位不计改动。
+每个方案返回 `{value,attack,hp,stones,change_count}`，使用估算时另有该方案的 `assumed_fields`。`stones` 是最终要佩戴的全部已知规格主星，包含保留的原主星，每颗的字段与池条目一致但没有 `count`。`change_count` 为原配和新配装两者中较大的主星颗数减去按 key 可保留的颗数：同规格替换或仅交换槽位不计改动。
 
 先按目标的佩戴限制筛选，再分别试算每个 key 单颗佩戴时的目标指标，合并考虑固定值与百分比。每系列最多保留最高的三个 key，取 1–3 个不同系列组合，用正式面板计算器逐项判定是否达标。按改动颗数少、超出门槛少排序；超过返回条数时，先保留排名靠前的一半（向上取整），余下名额优先选较少重复使用已选 key 的方案，再按同一规则排序。
 
@@ -120,7 +120,7 @@ YuanHub 编辑预览、已保存档案卡片和公开分享使用同一后端计
 
 三星满 4★为 stage=19，无后续节点。历史超限值通过 `huaji_legacy` 保留、有效 stage 置未知；无关更新与导出不截断历史。两名已核对 SP 满五星后可记录觉醒，快捷扣料继续禁止，见[化极契约](./operator-huaji-compatibility.md)。
 
-星石实际突破次数、旧 PATCH、重建、恢复和完成事务见[星石突破契约](./star-breakthrough-state.md)。未知整数十级节点不得猜为未突破。
+星石实际突破次数、旧 PATCH、重建、恢复和完成事务见[星石突破契约](./star-breakthrough-state.md)。整十级按未突破估算仅用于面板计算，不写回密探档案或星石状态，也不改变保存、扫描和借用池的规则。
 
 前端已删除旧数值模块和本地公式，自动结果不写入手动/观测事实。编辑防抖 250ms，切换账号或输入立即使旧结果失效，迟到响应丢弃。卡片有未保存草稿时提示保存后更新自动面板。星石突破补录直接保存 StarState，成功后重新计算；它独立于密探编辑页的保存按钮。
 

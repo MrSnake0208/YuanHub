@@ -3278,7 +3278,11 @@ const panelPreviewInput = computed(() => {
   if (!canUseAutomaticPanel.value || !editing.value || !editingOp.value?.id || !accountId.value || starLoadoutLoading.value) return null;
   const draft = starLoadoutAccountId.value === accountId.value ? starLoadoutDrafts.value[editingOp.value.id] : undefined;
   const loadout = Object.hasOwn(starLoadoutCurrent.value, editingOp.value.id) || Object.values(draft || {}).some(Boolean) ? draft : undefined;
-  const input = operatorPanelPreviewBody(accountId.value, editingOp.value.id, combatStatsInput.value, loadout);
+  // 预览保留未知突破，由服务端估算并标记来源。
+  const input = operatorPanelPreviewBody(accountId.value, editingOp.value.id, {
+    ...combatStatsInput.value,
+    levelBreakthroughStage: operatorLevelBreakthroughStage(editForm.value),
+  }, loadout);
   return { key: JSON.stringify([starPresetUserScope(), gameFilter.value, input, starInventoryEntries.value]), input };
 });
 watch(() => panelBatchInput.value?.key, () => panelBatchRequest.update(panelBatchInput.value), { immediate: true });

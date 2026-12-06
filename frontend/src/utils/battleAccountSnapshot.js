@@ -53,10 +53,13 @@ export function battleAccountEntries({ catalog, current, state, loadout, panels 
     }
     member.stars = lines.join('\n')
     const stored = normalizeOperatorCombatStats(raw.combat_stats, op.oddity_schema)
+    const panel = panels[op.id]
     const result = calculateOperatorCombatStats({
       stored, input: { operatorName: op.name, level: raw.level, elite: raw.elite, starLevel: raw.star_level,
         huaji, levelBreakthroughStage: operatorLevelBreakthroughStage(raw), stones, oddities: stored.oddities },
-      serverResult: panels[op.id], allowAutomatic: account.operator_panel_auto_fill !== false,
+      // 攻略草稿会保存导入的数值，不把估算值作为实际面板导入。
+      serverResult: panel?.assumed_fields?.length ? null : panel,
+      allowAutomatic: account.operator_panel_auto_fill !== false,
     })
     member.hp = String(result.hp ?? '')
     member.attack = String(result.attack ?? '')

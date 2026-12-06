@@ -147,13 +147,13 @@ class OperatorPanelServiceTest {
         }
     }
 
-    @Test fun `unknown node states and legacy invalid history never manufacture values`() {
+    @Test fun `unknown breakthrough nodes return marked estimates while missing huaji stays incomplete`() {
         every { stars.findByUserIdAndAccountId("u", "a") } returns
             state.copy(inventory = state.inventory.map { it.copy(breakthroughStage = null) })
-        val result = service.preview("u", preview())
-        assertEquals("incomplete", result.status)
-        assertEquals(listOf("loadout.main1.breakthrough_stage"), result.missingFields)
-        assertEquals(null, result.attack)
+        val result = service.preview("u", preview().put("level", 10))
+        assertEquals("calculated", result.status)
+        assertEquals(listOf("level_breakthrough_stage", "loadout.main1"), result.assumedFields)
+        assertEquals(62L, result.attack)
         val unknown = preview().apply { (get("huaji") as ObjectNode).putNull("stage") }
         assertTrue("huaji.stage" in service.preview("u", unknown).missingFields)
     }

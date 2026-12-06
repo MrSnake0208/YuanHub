@@ -113,7 +113,7 @@
               <Swords v-if="kind === 'attack'" :size="12" aria-hidden="true" />
               <Heart v-else :size="12" aria-hidden="true" />
               <span class="sr-only">{{ kind === 'attack' ? '攻击' : '生命' }}</span>
-              <b>{{ combat[kind].value === '' ? '—' : combat[kind].value }}</b>
+              <b :title="combat[kind].estimated ? combat[kind].source : undefined">{{ combat[kind].estimated ? '≈' : '' }}{{ combat[kind].value === '' ? '—' : combat[kind].value }}</b>
             </span>
           </div>
           <span class="ledger-mobile-prof"
@@ -288,7 +288,7 @@
             class="ledger-combat-calculated"
             :size="10"
             role="img"
-            aria-label="自动计算"
+            :aria-label="combat[kind].estimated ? '自动计算 · 按未突破估算' : '自动计算'"
           />
         </span>
         <small
@@ -1244,18 +1244,22 @@ function combatField(kind) {
   const attack = kind === "attack";
   const name = attack ? "攻击力" : "生命力";
   const auto = result.value[kind + "Source"] === "calculated";
+  const edited = isCombatFieldEdited(e.value.id, kind);
+  const estimated = auto && result.value.assumedFields.length > 0 && !edited;
   const available = attack ? result.value.automaticAttackAvailable : result.value.automaticHpAvailable;
   const manual = draft[kind] ?? "";
-  const value = isCombatFieldEdited(e.value.id, kind) ? manual : result.value[kind] ?? "";
+  const value = edited ? manual : result.value[kind] ?? "";
   const field = ledgerCardIsV2 ? value : auto ? "" : manual;
   const stale = observedStale.value ? " · 录入值待核对" : "";
   const source = !canUseAutomaticPanel.value ? "手填／采集面板"
+    : estimated ? "按未突破估算" + stale
     : auto ? "当前使用自动计算，可切回录入值" + stale
-    : available ? "可切换为自动计算值" + stale : (hint.value || "自动面板暂无结果") + stale;
+    : available ? (result.value.assumedFields.length ? "可切换为估算值" : "可切换为自动计算值") + stale
+      : (hint.value || "自动面板暂无结果") + stale;
   const modeLabel = !canUseAutomaticPanel.value ? name + "使用手填／采集值"
     : !available ? name + "使用手动校正（暂无自动计算）" : (auto ? "切换为手动校正" : "切换为自动计算") + name;
   return {
-    auto, available, value, source, modeLabel,
+    auto, estimated, available, value, source, modeLabel,
     fieldValue: field === "" || focusedKind.value === kind ? field : field.toLocaleString("zh-CN"),
     label: attack ? result.value.attackLabel : result.value.hpLabel,
     oddity: attack ? draft.oddityAttack : draft.oddityHp,

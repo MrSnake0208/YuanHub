@@ -19,8 +19,8 @@ class OperatorPanelCalculatorTest {
         assertEquals(OperatorPanelValues(285, 13), calculate(panelInput().copy(potential = 6)))
     }
 
-    @Test fun `integer level boundaries require explicit breakthrough state`() {
-        invalid("breakthrough_stage", "missing") { calculate(panelInput().copy(level = 10)) }
+    @Test fun `integer level boundaries estimate until breakthrough is recorded`() {
+        assertEquals(OperatorPanelValues(148, 12, listOf("breakthrough_stage")), calculate(panelInput().copy(level = 10)))
         assertEquals(OperatorPanelValues(148, 12), calculate(panelInput().copy(level = 10, breakthroughStage = 0)))
         assertEquals(OperatorPanelValues(253, 13), calculate(panelInput().copy(level = 10, breakthroughStage = 1)))
         invalid("breakthrough_stage", "invalid") { calculate(panelInput().copy(level = 100, breakthroughStage = 0)) }
@@ -62,7 +62,10 @@ class OperatorPanelCalculatorTest {
     @Test fun `stones use completed breakthrough counts and lowest combo quality`() {
         val pair = listOf(PanelStone("1025", 1, null), PanelStone("1033", 1, null))
         assertEquals(OperatorPanelValues(254, 24), calculate(panelInput(), pair))
-        invalid("stones[0].breakthrough_stage", "missing") { calculate(panelInput(), listOf(PanelStone("1025", 10, null))) }
+        assertEquals(
+            OperatorPanelValues(254, 63, listOf("stones[0]")),
+            calculate(panelInput(), listOf(PanelStone("1025", 10, null))),
+        )
         assertEquals(OperatorPanelValues(254, 63), calculate(panelInput(), listOf(PanelStone("1025", 10, 0))))
         assertEquals(OperatorPanelValues(254, 83), calculate(panelInput(), listOf(PanelStone("1025", 10, 1))))
         assertEquals(OperatorPanelValues(254, 83), calculate(panelInput(), listOf(PanelStone("1021", 30, null))))

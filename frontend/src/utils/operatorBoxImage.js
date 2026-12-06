@@ -17,6 +17,10 @@ export function operatorBoxImageEntry(entry, catalog = {}, combat = {}, status) 
   const loadouts = entry.discLoadouts?.length ? entry.discLoadouts : [{ discs: entry.discs || [] }]
   const huaji = operatorHuaji(entry)
   const state = operatorAnnotationStatus(status)
+  const statLabel = kind => {
+    const label = (combat[kind + 'Label'] || '—').replaceAll(',', '')
+    return combat[kind + 'Source'] === 'calculated' && combat.assumedFields?.length ? '≈' + label : label
+  }
   return {
     rarity: entry.rarity || 3,
     status: state,
@@ -36,8 +40,8 @@ export function operatorBoxImageEntry(entry, catalog = {}, combat = {}, status) 
     level: entry.level ?? '—',
     elite: entry.elite ?? '—',
     huaji: operatorHuajiDisplayLabel(entry).replace(' 星', '★'),
-    attack: (combat.attackLabel || '—').replaceAll(',', ''),
-    hp: (combat.hpLabel || '—').replaceAll(',', ''),
+    attack: statLabel('attack'),
+    hp: statLabel('hp'),
     oddities: Object.fromEntries(['attack', 'hp'].map(kind => {
       const oddity = entry.combatStats?.oddities?.[kind]
       return [kind, { current: oddity?.current ?? '—', max: oddity?.max ?? '—' }]

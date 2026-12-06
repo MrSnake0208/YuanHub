@@ -49,9 +49,6 @@ internal class GarrisonSearch(
         val original = loadouts[target.id].orEmpty()
         if (original.values.filterNotNull().any { it !in inventory }) return target.unavailable("instance_unavailable")
         val support = original.filterKeys { it !in MAIN }
-        if (support.values.filterNotNull().any { inventory.getValue(it).breakthroughStage == null }) {
-            return target.unavailable("support_breakthrough_unknown")
-        }
         remaining--
         val base = panel(support)
         if (base.status != "calculated") {
@@ -77,7 +74,7 @@ internal class GarrisonSearch(
         val options = mutableListOf<GarrisonOption>()
         if (currentValue != null && currentPass) {
             val stones = if (currentIssue == null) originalKeys else emptyList()
-            options += GarrisonOption(currentValue, current.attack!!, current.hp!!, stones, 0)
+            options += GarrisonOption(currentValue, current.attack!!, current.hp!!, stones, 0, current.assumedFields)
         }
 
         var exhausted = false
@@ -96,7 +93,7 @@ internal class GarrisonSearch(
             val kept = stones.count { it in originalKeys }
             val changes = maxOf(originalIds.size, stones.size) - kept
             if (changes == 0 && currentPass) return
-            options += GarrisonOption(value, result.attack!!, result.hp!!, stones, changes)
+            options += GarrisonOption(value, result.attack!!, result.hp!!, stones, changes, result.assumedFields)
         }
 
         // A single-stone panel ranks flat and percentage bonuses in the target's own units.
@@ -135,7 +132,9 @@ internal class GarrisonSearch(
             status == "not_found" -> "no_matching_option"
             else -> null
         }
-        return GarrisonTargetResult(target.id, target.stat, target.threshold, status, currentValue, reason, diverseOptions(options))
+        return GarrisonTargetResult(
+            target.id, target.stat, target.threshold, status, currentValue, reason, diverseOptions(options), current.assumedFields,
+        )
     }
 
     private fun combinations(stones: List<GarrisonStone>): Sequence<List<GarrisonStone>> = sequence {
