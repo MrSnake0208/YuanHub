@@ -133,7 +133,14 @@ internal class GarrisonSearch(
             else -> null
         }
         return GarrisonTargetResult(
-            target.id, target.stat, target.threshold, status, currentValue, reason, diverseOptions(options), current.assumedFields,
+            target.id,
+            target.stat,
+            target.threshold,
+            status,
+            currentValue,
+            reason,
+            diverseOptions(options),
+            current.assumedFields,
         )
     }
 

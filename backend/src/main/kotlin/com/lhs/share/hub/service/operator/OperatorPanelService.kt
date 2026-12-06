@@ -254,7 +254,9 @@ class OperatorPanelService(
                 OperatorPanelCalculator.calculate(bundle, id, cultivation, stones)
             }
             return OperatorPanelResponse(
-                "calculated", values.attack, values.hp,
+                "calculated",
+                values.attack,
+                values.hp,
                 ruleVersion = bundle.ruleSet.id,
                 assumedFields = values.assumedFields.map(::fieldPath),
             )
