@@ -130,6 +130,9 @@
                   </div>
                   <span v-if="isCatalog && form.id && (workspace === 'packages' ? !form.enabled : form.status !== 'published')" class="adm-badge"
                     :class="form.status === 'draft' ? 'adm-badge-info' : 'adm-badge-danger'">{{ form.status === 'draft' ? '草稿' : '已停用' }}</span>
+                  <div v-if="workspace === 'campaigns' && form.id" class="adm-pane-tools">
+                    <button class="adm-btn adm-btn-sm touch-target" type="button" :disabled="loading || saving" @click="copyCampaign">复制为新一期</button>
+                  </div>
                 </div>
                 <div ref="editorBody" class="adm-pane-body">
                   <div v-if="error" ref="errorSummary" class="adm-alert ledger-error" role="alert" tabindex="-1">
@@ -158,6 +161,7 @@
                         <label class="ledger-check"><input v-model="form.enabled" type="checkbox">启用（保存后立即作为公共商品显示）</label>
                       </div>
                       <template v-if="workspace === 'campaigns'">
+                        <p v-if="copiedFromId" class="ledger-hint">已带入原活动的档位和奖励，请按本期内容核对。</p>
                         <p class="ledger-hint">时间必须含时区偏移，例如 2026-10-11T12:00:00+08:00。按下面的 IANA 时区展示。新活动必须填写开始和结束；不延长历史活动。</p>
                         <p v-if="form.source_note" class="ledger-hint">{{ form.source_note }}</p>
                         <div class="adm-grid-2 ledger-fields">
@@ -239,6 +243,7 @@ const loadError = ref('')
 const isCatalog = computed(() => workspace.value !== 'settings')
 const { isPhone } = useViewportTier()
 const mobileDetail = ref(false)
+const copiedFromId = ref(null)
 const newLabel = computed(() => workspace.value === 'packages' ? '新增礼包' : '新增活动')
 const exchangeRateHint = '仅用于用户尚未修改汇率的新预算。如鸢直接按人民币计价；已保存方案的汇率保持原值。'
 const errorSummary = ref(null), editor = ref(null), editorBody = ref(null)
@@ -320,6 +325,7 @@ async function load({ keepDraft = false } = {}) {
 function resetEditor() {
   form.value = null
   baseline.value = ''
+  copiedFromId.value = null
   error.value = ''
   fieldErrors.value = {}
   conflict.value = false
@@ -336,7 +342,12 @@ function selectEntry(entry) {
   if (editorBody.value) editorBody.value.scrollTop = 0
 }
 
-async function open(entry) {
+function copyCampaign() {
+  const { id, game, time_zone, tiers } = JSON.parse(baseline.value)
+  return open({ game, name: '', starts_at: '', ends_at: '', time_zone, status: 'draft', tiers }, id)
+}
+
+async function open(entry, sourceId = null) {
   if (!permitted.value || loading.value || saving.value) return
   const token = generation, kind = workspace.value, draft = form.value
   if (!entry?.id || entry.id !== draft?.id) {
@@ -344,12 +355,15 @@ async function open(entry) {
     if (!current(token) || workspace.value !== kind || form.value !== draft || saving.value || loading.value) return
     resetEditor()
     setForm(entry)
+    copiedFromId.value = sourceId
     notice.value = ''
     if (editorBody.value) editorBody.value.scrollTop = 0
   }
   if (isCatalog.value) {
-    listScrollY = window.scrollY
-    listScrollTop = listBody.value?.scrollTop || 0
+    if (!sourceId || !mobileDetail.value) {
+      listScrollY = window.scrollY
+      listScrollTop = listBody.value?.scrollTop || 0
+    }
     mobileDetail.value = true
   }
   await nextTick()
@@ -385,8 +399,9 @@ async function close(refresh = false) {
   if (!await discard() || !current(token) || draft !== form.value || saving.value || loading.value) return
   if (refresh && !await load({ keepDraft: true })) return
   if (!current(token) || draft !== form.value || workspace.value !== kind) return
-  selectEntry(isCatalog.value ? catalogEntries.value.find(entry => entry.id === draft.id) || entries.value[0] : null)
-  await restoreList(draft.id, token, kind)
+  const returnId = draft.id || copiedFromId.value
+  selectEntry(isCatalog.value ? catalogEntries.value.find(entry => entry.id === returnId) || entries.value[0] : null)
+  await restoreList(returnId, token, kind)
 }
 
 async function switchWorkspace(key) {
@@ -458,7 +473,9 @@ async function save() {
       const savedEntry = refreshedEntry ?? (!refreshed && result?.id === savedId ? result : null)
       selectEntry(savedEntry || entries.value[0])
     }
-    notice.value = '已保存公共数据；用户刷新账房后生效，私人快照保留原值。'
+    notice.value = kind === 'campaigns' && body.status === 'draft'
+      ? '草稿已保存，发布后才会在广陵账房展示。'
+      : '已保存公共数据；用户刷新账房后生效，私人快照保留原值。'
   } catch (err) {
     if (current(token)) { conflict.value = err.status === 409; await fail(err.message || '保存失败，编辑内容已保留', token) }
     return
