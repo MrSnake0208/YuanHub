@@ -174,9 +174,45 @@
       <!-- Tab 1：可删改单行清单 -->
       <div v-if="activeTab === 'items'" class="wb-items-pane" role="tabpanel" id="cart-pane-items" aria-labelledby="cart-tab-items">
         <div v-if="cartItems.length === 0" class="wb-empty">
-          <ShoppingCart :size="28" class="wb-empty-ic" aria-hidden="true" />
+          <ShoppingCart :size="26" class="wb-empty-ic" aria-hidden="true" />
           <p class="wb-empty-title">清单还是空的</p>
-          <p class="wb-empty-sub">在礼包目录点加号或输入份数，账目与累充进度会实时同步。</p>
+          <p class="wb-empty-sub">在礼包目录点加号逐项挑选，或直接以整套礼包起步再删减。</p>
+
+          <div class="wb-empty-starts">
+            <button
+              type="button"
+              class="wb-start-btn"
+              :disabled="!allPackagesReady"
+              @click="$emit('start-all')"
+            >
+              <span class="wb-start-main">
+                <Gift :size="14" aria-hidden="true" />
+                <strong>用全部礼包新建</strong>
+              </span>
+              <span class="wb-start-meta">按限购放满</span>
+            </button>
+
+            <button
+              type="button"
+              class="wb-start-btn"
+              :disabled="!!remainingReason"
+              :title="remainingReason || undefined"
+              @click="$emit('start-remaining')"
+            >
+              <span class="wb-start-main">
+                <Check :size="14" aria-hidden="true" />
+                <strong>按剩余可购新建</strong>
+              </span>
+              <span class="wb-start-meta">
+                {{ remainingMeta }}
+              </span>
+            </button>
+
+            <div v-if="purchaseStatus === 'error'" class="wb-start-error" role="alert">
+              <span>已购记录读取失败</span>
+              <button type="button" class="wb-retry-btn" @click="$emit('retry-purchases')">重试</button>
+            </div>
+          </div>
         </div>
 
         <template v-else>
@@ -425,9 +461,13 @@ const props = defineProps({
   activeCampaigns: { type: Array, required: true },
   historyCampaigns: { type: Array, default: () => [] },
   isDirty: { type: Boolean, default: false },
+  allPackagesReady: Boolean,
+  remainingReason: String,
+  remainingMeta: String,
+  purchaseStatus: String,
 })
 
-const emit = defineEmits(['close', 'set-qty', 'update-initial', 'limit', 'save-plan', 'export', 'clear'])
+const emit = defineEmits(['close', 'set-qty', 'update-initial', 'limit', 'save-plan', 'export', 'clear', 'start-all', 'start-remaining', 'retry-purchases'])
 
 const activeTab = ref('items')
 const activeCampaign = computed(() => props.activeCampaigns[0])
@@ -870,7 +910,7 @@ function moveTabFocus(event) {
 }
 
 .wb-empty {
-  padding: 36px 20px;
+  padding: 28px 18px;
   text-align: center;
   color: var(--ink-60);
   display: flex;
@@ -890,6 +930,82 @@ function moveTabFocus(event) {
   font-size: 12px;
   line-height: 1.5;
   max-width: 24ch;
+}
+
+.wb-empty-starts {
+  margin-top: 10px;
+  width: 100%;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.wb-start-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-b);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.14s var(--ease), background-color 0.14s var(--ease);
+}
+.wb-start-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--theme-strong-text, var(--tea));
+}
+.wb-start-main strong {
+  font-weight: 700;
+}
+.wb-start-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-60);
+  white-space: nowrap;
+}
+.wb-start-btn:disabled {
+  opacity: 0.5;
+  background: var(--surface);
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  .wb-start-btn:hover:not(:disabled) {
+    border-color: var(--tea);
+    background: var(--paper);
+  }
+}
+.wb-start-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--theme-danger-line, color-mix(in srgb, var(--rouge) 35%, var(--line)));
+  border-radius: 8px;
+  background: var(--theme-danger-bg, color-mix(in srgb, var(--rouge) 8%, var(--surface)));
+  color: var(--theme-danger-text, var(--rouge));
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.wb-retry-btn {
+  padding: 2px 9px;
+  border: 1px solid var(--theme-danger-line, color-mix(in srgb, var(--rouge) 40%, var(--line)));
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--theme-danger-text, var(--rouge));
+  font-family: var(--font-b);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* 单行可删改清单 */

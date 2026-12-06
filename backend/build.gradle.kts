@@ -182,6 +182,7 @@ val criticalTestClasses = listOf(
     "OperatorUpgradeUndoMongoTest",
     "StrongholdRecordMongoTest",
     "HelpArticleHistoryMongoTest",
+    "LedgerPurchaseMongoTest",
 )
 val criticalTest = isolatedSuite("criticalTest", "integration")
 integrationTest.configure {

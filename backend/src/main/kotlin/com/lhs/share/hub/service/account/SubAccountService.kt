@@ -10,6 +10,7 @@ import com.lhs.share.hub.repository.InventoryDeletedRecordRepository
 import com.lhs.share.hub.repository.InventoryRecordRepository
 import com.lhs.share.hub.repository.InventoryRevisionRepository
 import com.lhs.share.hub.repository.LedgerPlanRepository
+import com.lhs.share.hub.repository.LedgerPurchaseRepository
 import com.lhs.share.hub.repository.OperatorAnnotationRepository
 import com.lhs.share.hub.repository.OperatorCorrectionRecordRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
@@ -101,6 +102,7 @@ class SubAccountService(
     private val strongholdRecords: StrongholdRecordRepository? = null,
     private val redeemCodes: RedeemCodeRepository? = null,
     private val trainingRunReceipts: TrainingRunReceiptRepository? = null,
+    private val ledgerPurchases: LedgerPurchaseRepository? = null,
 ) {
     fun create(userId: String, name: String, game: String? = null): SubAccountResponse {
         val normalizedGame = normalizeGame(game ?: DEFAULT_GAME)
@@ -172,6 +174,9 @@ class SubAccountService(
                     if (nextGame != account.game) {
                         if (ledgerPlans?.existsByUserIdAndAccountId(userId, accountId) == true) {
                             throw InventoryApiException(HttpStatus.CONFLICT, "ledger_plan_game_locked", "已有广陵账房方案，不能修改所属游戏；请使用另一个游戏账号")
+                        }
+                        if (ledgerPurchases?.existsByUserIdAndAccountId(userId, accountId) == true) {
+                            throw InventoryApiException(HttpStatus.CONFLICT, "ledger_purchase_game_locked", "已有礼包已购记录，不能修改所属游戏")
                         }
                         if (operatorRelationships?.hasSubstantiveData(userId, accountId) == true) {
                             throw InventoryApiException(HttpStatus.CONFLICT, "operator_relationship_game_locked", "已有信赖与传闻记录，不能修改所属游戏")
@@ -248,6 +253,7 @@ class SubAccountService(
                 val account = requireAccount(userId, accountId)
                 fenceAccount(account)
                 ledgerPlans?.deleteAllByUserIdAndAccountId(userId, accountId)
+                ledgerPurchases?.deleteAllByUserIdAndAccountId(userId, accountId)
                 mailboxHistory?.deleteAllByUserIdAndAccountId(userId, accountId)
                 mailboxDeliveries?.deleteAllByUserIdAndAccountId(userId, accountId)
                 inventoryCurrentRepository.deleteAllByUserIdAndAccountId(userId, accountId)

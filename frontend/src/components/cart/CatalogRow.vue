@@ -5,6 +5,7 @@
       'is-selected': qty > 0,
       'is-nested': nested,
       'is-menu-open': menuOpen,
+      'is-purchased-full': purchaseState === 'full',
     }"
   >
     <!-- 列1：数量步进器（桌面/平板行首；手机重排至下层右侧） -->
@@ -47,6 +48,21 @@
         <span v-if="isBestValue" class="crow-flag is-best">最划算</span>
         <span v-if="isCustom && (!showCategory || categoryLabel !== '自定义')" class="crow-flag is-custom">自定义</span>
         <span v-if="pkg.discountEligible === false" class="crow-flag is-nodisc">不打折</span>
+        <button
+          v-if="!isCustom"
+          type="button"
+          class="crow-purchase-btn is-desktop touch-target"
+          :class="[`is-${purchaseState}`, { 'is-disabled': purchaseDisabled }]"
+          :aria-disabled="purchaseDisabled"
+          :title="purchaseTooltip"
+          :aria-label="`${pkg.name}：${purchaseLabel}，${purchaseTooltip}`"
+          @click.stop="onPurchaseClick"
+        >
+          <Info v-if="purchaseState === 'unverified'" :size="11" :stroke-width="2.4" aria-hidden="true" />
+          <Check v-else-if="purchaseState !== 'none'" :size="11" :stroke-width="2.8" aria-hidden="true" />
+          <Check v-else :size="11" :stroke-width="2.2" class="crow-purchase-ghost-ic" aria-hidden="true" />
+          <span class="crow-purchase-text">{{ purchaseLabel }}</span>
+        </button>
       </div>
       <div class="crow-meta">
         <span>{{ pkg.points }} 积分</span>
@@ -68,6 +84,21 @@
         {{ formatMoney(pkg.perDraw, currency, 2) }}/抽
       </span>
       <span v-else class="crow-cost-empty" aria-hidden="true">—</span>
+      <button
+        v-if="!isCustom"
+        type="button"
+        class="crow-purchase-btn is-mobile touch-target"
+        :class="[`is-${purchaseState}`, { 'is-disabled': purchaseDisabled }]"
+        :aria-disabled="purchaseDisabled"
+        :title="purchaseTooltip"
+        :aria-label="`${pkg.name}：${purchaseLabel}，${purchaseTooltip}`"
+        @click.stop="onPurchaseClick"
+      >
+        <Info v-if="purchaseState === 'unverified'" :size="11" :stroke-width="2.4" aria-hidden="true" />
+        <Check v-else-if="purchaseState !== 'none'" :size="11" :stroke-width="2.8" aria-hidden="true" />
+        <Check v-else :size="11" :stroke-width="2.2" class="crow-purchase-ghost-ic" aria-hidden="true" />
+        <span class="crow-purchase-text">{{ purchaseLabel }}</span>
+      </button>
     </div>
 
     <!-- 列4：单价与原币 -->
@@ -140,6 +171,20 @@
               <Copy :size="14" />复制自定义礼包
             </button>
 
+            <template v-if="!isCustom">
+              <button type="button" class="crow-menu-item" :disabled="!!purchase.reason"
+                @click="dismissMenu(); $emit('edit-purchase', pkg)">
+                <Check :size="14" />
+                <span>{{ purchasedQty > 0 ? '修改已购件数' : '记录已购' }}</span>
+                <span v-if="purchasedQty > 0" class="crow-menu-hint">{{ purchaseState === 'full' ? '已购满' : `${purchasedQty} 件` }}</span>
+              </button>
+              <p v-if="purchase.reason" class="crow-menu-note">{{ purchase.reason }}</p>
+              <button v-if="purchase.qty > 0" type="button" class="crow-menu-item" :disabled="!!purchase.reason"
+                @click="dismissMenu(); $emit('clear-purchase', pkg)">
+                <RotateCcw :size="14" />清除已购
+              </button>
+            </template>
+
             <button
               type="button"
               class="crow-menu-item"
@@ -181,7 +226,7 @@
 
 <script setup>
 import { computed, toRef } from 'vue'
-import { Minus, Plus, X, MoreHorizontal, Copy, Pencil, Trash2, Check, RotateCcw, ChevronsUp } from '@lucide/vue'
+import { Minus, Plus, X, MoreHorizontal, Copy, Pencil, Trash2, Check, RotateCcw, ChevronsUp, Info } from '@lucide/vue'
 import { formatMoney, parseLiannianMeta } from './cartUtils.js'
 import CartQuantityInput from './CartQuantityInput.vue'
 import { useCartPopover } from './useCartPopover.js'
@@ -198,6 +243,7 @@ const props = defineProps({
   nested: { type: Boolean, default: false },
   shortName: { type: String, default: '' },
   menuOpen: { type: Boolean, default: false },
+  purchase: { type: Object, default: () => ({ qty: null, reason: '已购记录不可用' }) },
 })
 
 const emit = defineEmits([
@@ -209,10 +255,44 @@ const emit = defineEmits([
   'copy-custom',
   'edit-custom',
   'delete-custom',
+  'quick-purchase',
+  'purchase-blocked',
+  'edit-purchase',
+  'clear-purchase',
 ])
 
 const displayName = computed(() => props.shortName || props.pkg.name)
 const flatTier = computed(() => props.showCategory && props.pkg.category === '恋念' && parseLiannianMeta(props.pkg))
+const purchaseDisabled = computed(() => Boolean(props.purchase.reason))
+const purchasedQty = computed(() => props.purchase.qty ?? 0)
+const oneTapPurchase = computed(() => Boolean(props.purchase.batch) && props.purchase.limit === 1)
+const purchaseState = computed(() => {
+  const { batch, limit } = props.purchase
+  if (purchasedQty.value <= 0) return 'none'
+  if (!batch) return 'unverified'
+  return limit !== 999 && purchasedQty.value >= limit ? 'full' : 'partial'
+})
+const purchaseLabel = computed(() => {
+  const qty = purchasedQty.value
+  if (purchaseState.value === 'none') return '记已购'
+  if (purchaseState.value === 'unverified') return `已记录 ${qty} 件 · 周期未核实`
+  if (purchaseState.value === 'full') return '已购满'
+  if (props.purchase.limit === 999) return `已购 ${qty} 件`
+  return `已购 ${qty}/${props.purchase.limit}`
+})
+const purchaseTooltip = computed(() => {
+  if (purchaseDisabled.value) return props.purchase.reason
+  if (purchaseState.value === 'unverified') return '该礼包刷新周期尚未核实，按剩余可购新建时不扣减；点击修改或清除'
+  if (oneTapPurchase.value) return purchasedQty.value > 0 ? '点击恢复未购状态' : '点击一键标记已购满'
+  return purchasedQty.value > 0 ? '点击修改或清除已购件数' : '点击记录已购件数'
+})
+
+function onPurchaseClick(event) {
+  if (purchaseDisabled.value) return emit('purchase-blocked', props.purchase.reason)
+  if (oneTapPurchase.value) return emit('quick-purchase', props.pkg, purchasedQty.value > 0 ? 0 : 1)
+  event.currentTarget.focus({ preventScroll: true })
+  emit('edit-purchase', props.pkg)
+}
 
 const subPriceText = computed(() => {
   const parts = []
@@ -262,6 +342,21 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/* 已购满轻降噪：不禁用整行（仍可加减/复制），未选入清单时仅柔化名称与价目便于扫读 */
+.crow.is-purchased-full:not(.is-selected) {
+  background: color-mix(in srgb, var(--paper) 38%, var(--surface));
+}
+.crow.is-purchased-full:not(.is-selected) .crow-name {
+  color: var(--ink-60);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--ink-35);
+}
+.crow.is-purchased-full:not(.is-selected) .crow-price,
+.crow.is-purchased-full:not(.is-selected) .crow-cost-pill {
+  opacity: 0.72;
+}
+
 @media (hover: hover) {
   .crow:hover {
     background: color-mix(in srgb, var(--yellow) 26%, var(--surface));
@@ -289,6 +384,12 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
   }
   .crow:hover .crow-stepper:not(.has-qty) .crow-step-btn:not(:disabled),
   .crow:hover .crow-stepper:not(.has-qty) .crow-qty-input {
+    color: var(--ink-60);
+  }
+  .crow:hover .crow-purchase-btn.is-none:not(.is-disabled) {
+    border-style: solid;
+    border-color: var(--line);
+    background: var(--surface);
     color: var(--ink-60);
   }
 }
@@ -378,6 +479,92 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
 .crow-meta-limit.is-max {
   color: var(--theme-accent-text, var(--accent-strong));
   font-weight: 700;
+}
+/* 行内已购标记与直达操作胶囊（原位切换状态，行高零跳动） */
+.crow-purchase-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-family: var(--font-b);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+.crow-purchase-btn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -4px;
+  right: -4px;
+  width: auto;
+  height: 40px;
+  transform: translateY(-50%);
+}
+.crow-purchase-btn.is-desktop {
+  margin-left: auto;
+  flex: 0 1 auto;
+}
+.crow-purchase-btn.is-mobile {
+  display: none;
+}
+.crow-purchase-btn svg { flex: none; }
+.crow-purchase-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crow-purchase-btn.is-none {
+  border: 1px dashed color-mix(in srgb, var(--line) 85%, transparent);
+  background: transparent;
+  color: var(--ink-35);
+}
+.crow-purchase-ghost-ic {
+  opacity: 0.72;
+}
+.crow-purchase-btn.is-full {
+  border: 1px solid var(--theme-success-line, color-mix(in srgb, #47704b 64%, transparent));
+  background: var(--theme-success-bg, color-mix(in srgb, #47704b 12%, transparent));
+  color: var(--theme-success-text, #47704b);
+  font-weight: 700;
+}
+.crow-purchase-btn.is-partial {
+  border: 1px solid var(--theme-info-line, color-mix(in srgb, var(--brand-blue) 38%, transparent));
+  background: var(--theme-info-wash, color-mix(in srgb, var(--brand-blue) 10%, transparent));
+  color: var(--theme-info-text, var(--brand-blue));
+  font-weight: 700;
+}
+.crow-purchase-btn.is-unverified {
+  border: 1px dashed var(--line);
+  background: var(--paper);
+  color: var(--ink-60);
+  font-weight: 600;
+}
+.crow-purchase-btn.is-disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  .crow-purchase-btn.is-none:not(.is-disabled):hover {
+    border-style: solid;
+    border-color: var(--ink-60);
+    background: var(--cream);
+    color: var(--ink);
+  }
+  .crow-purchase-btn.is-full:not(.is-disabled):hover,
+  .crow-purchase-btn.is-partial:not(.is-disabled):hover,
+  .crow-purchase-btn.is-unverified:not(.is-disabled):hover {
+    filter: brightness(0.96);
+  }
 }
 
 /* 每抽成本列 */
@@ -776,6 +963,7 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
   .crow-cost {
     grid-area: cost;
     justify-content: flex-start;
+    gap: 6px;
   }
   .crow-cost-empty {
     display: none;
@@ -783,6 +971,7 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
   .crow-cost-pill {
     padding: 1px 6px;
     font-size: 11.5px;
+    flex: none;
   }
   .crow-qty {
     grid-area: stepper;
@@ -802,6 +991,24 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
   }
   .crow-meta > span {
     flex: none;
+  }
+  .crow-purchase-btn.is-desktop {
+    display: none;
+  }
+  .crow-purchase-btn.is-mobile {
+    display: inline-flex;
+    flex: 0 1 auto;
+    height: 23px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .crow-purchase-btn.is-mobile::after {
+    top: -8px;
+    bottom: -13px;
+    left: -3px;
+    right: -2px;
+    height: auto;
+    transform: none;
   }
   .crow-meta > span + span::before {
     margin-right: 6px;
@@ -847,7 +1054,8 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
   .crow-step-btn,
   .crow-zero-btn,
   .crow-more-btn,
-  .crow-menu-item {
+  .crow-menu-item,
+  .crow-purchase-btn {
     -webkit-tap-highlight-color: transparent;
   }
 }

@@ -59,9 +59,14 @@
                   <Copy :size="14" />另存为…
                 </button>
                 <button type="button" class="plan-drop-item" @click="closePlanMenu(); resetPlan()"><Plus :size="14" />新建空白方案</button>
-                <button type="button" class="plan-drop-item" :disabled="!allPackagesReady" @click="closePlanMenu(); resetPlan(true)">
-                  <Gift :size="14" />全部礼包<span class="plan-drop-hint">按限购放满</span>
+                <button type="button" class="plan-drop-item" :disabled="!allPackagesReady" @click="closePlanMenu(); resetPlan('all')">
+                  <Gift :size="14" />用全部礼包新建<span class="plan-drop-hint">按限购放满</span>
                 </button>
+                <button type="button" class="plan-drop-item" :disabled="!!remainingReason" @click="closePlanMenu(); resetPlan('remaining')">
+                  <Gift :size="14" />按剩余可购新建
+                </button>
+                <p v-if="remainingReason" class="purchase-menu-hint">{{ remainingReason }}</p>
+                <button v-if="purchaseStatus === 'error'" type="button" class="plan-drop-item" @click="closePlanMenu(); reloadPurchases()">重试读取已购</button>
                 <div class="plan-drop-sep" role="separator"></div>
                 <button type="button" class="plan-drop-item" @click="closePlanMenu(); openPlanList()"><FolderOpen :size="14" />我的方案</button>
               </div>
@@ -187,6 +192,12 @@
                 <button v-if="catalogError" type="button" class="btn ghost" :disabled="catalogLoading" @click="loadPublicCatalog">重试读取目录</button>
               </div>
 
+              <PlanStartStrip
+                :empty="cartItems.length === 0" :all-ready="allPackagesReady" :remaining-reason="remainingReason"
+                :purchase-status="purchaseUiStatus" :purchased-count="purchasedPackages.length" :verified-purchased-count="verifiedPurchasedCount"
+                @start="resetPlan" @retry="reloadPurchases"
+              />
+
               <!-- 桌面/平板列头标尺（与 CatalogRow 严格对齐：常规 5 列；1200–1399 合并单价/每抽为 4 列） -->
               <div class="catalog-colhead" aria-hidden="true">
                 <span class="colhead-qty">数量</span>
@@ -226,6 +237,7 @@
                       show-category
                       :category-label="pkgCategory(pkg)"
                       :menu-open="openRowMenuId === pkg.id"
+                      :purchase="purchaseInfo(pkg.id)"
                       @set-qty="setQty(pkg, $event)"
                       @limit="showLimit"
                       @toggle-menu="openRowMenuId = $event"
@@ -234,6 +246,10 @@
                       @copy-custom="openCustom($event)"
                       @edit-custom="openCustom($event, true)"
                       @delete-custom="deleteCustom($event.id)"
+                      @edit-purchase="editPurchase"
+                      @clear-purchase="clearPurchase"
+                      @quick-purchase="quickPurchase"
+                      @purchase-blocked="showResult($event, true)"
                     />
                   </div>
                 </template>
@@ -354,6 +370,7 @@
                               :is-best-value="pkg.id === bestPerDrawId"
                               nested
                               :menu-open="openRowMenuId === pkg.id"
+                              :purchase="purchaseInfo(pkg.id)"
                               @set-qty="setQty(pkg, $event)"
                               @limit="showLimit"
                               @toggle-menu="openRowMenuId = $event"
@@ -362,6 +379,10 @@
                               @copy-custom="openCustom($event)"
                               @edit-custom="openCustom($event, true)"
                               @delete-custom="deleteCustom($event.id)"
+                              @edit-purchase="editPurchase"
+                              @clear-purchase="clearPurchase"
+                              @quick-purchase="quickPurchase"
+                              @purchase-blocked="showResult($event, true)"
                             />
                           </div>
                         </div>
@@ -380,6 +401,7 @@
                         :is-custom="isCustomPkg(pkg.id)"
                         :is-best-value="pkg.id === bestPerDrawId"
                         :menu-open="openRowMenuId === pkg.id"
+                        :purchase="purchaseInfo(pkg.id)"
                         @set-qty="setQty(pkg, $event)"
                         @limit="showLimit"
                         @toggle-menu="openRowMenuId = $event"
@@ -388,6 +410,10 @@
                         @copy-custom="openCustom($event)"
                         @edit-custom="openCustom($event, true)"
                         @delete-custom="deleteCustom($event.id)"
+                        @edit-purchase="editPurchase"
+                        @clear-purchase="clearPurchase"
+                        @quick-purchase="quickPurchase"
+                        @purchase-blocked="showResult($event, true)"
                       />
                     </div>
                   </div>
@@ -405,9 +431,12 @@
               @close="showReceipt = false" @focus-trigger="receiptTrigger?.focus({ preventScroll: true })">
               <ReceiptWorkbench
                 v-bind="workbenchProps" :style="{ '--wb-top': wbTopOffset + 'px' }" :drawer="!isDesktop" :is-dirty="isDirty" :export-busy="exportBusy"
+                :all-packages-ready="allPackagesReady" :remaining-reason="remainingReason"
+                :remaining-meta="remainingMeta" :purchase-status="purchaseUiStatus"
                 @close="showReceipt = false" @set-qty="setReceiptQty" @limit="showLimit"
                 @update-initial="setInitialPoints" @save-plan="openPlanSave()"
                 @export="exportReceipt" @clear="clearCart"
+                @start-all="startFromReceipt('all')" @start-remaining="startFromReceipt('remaining')" @retry-purchases="reloadPurchases"
               />
             </ReceiptWorkspace>
           </div>
@@ -452,7 +481,13 @@
       </div>
     </div>
 
-    <p v-if="operationMessage" class="cart-operation-message" :role="operationError ? 'alert' : 'status'">{{ operationMessage }}</p>
+    <div v-if="operationMessage && operationUndo && !modalFocusState.active" class="purchase-toast-wrap">
+      <div class="purchase-toast">
+        <span class="purchase-toast-msg" role="status">{{ operationMessage }}</span>
+        <button type="button" class="purchase-undo" :disabled="purchaseStatus === 'saving'" @click="operationUndo()">撤销</button>
+      </div>
+    </div>
+    <p v-else-if="operationMessage && !operationUndo" class="cart-operation-message" :role="operationError ? 'alert' : 'status'">{{ operationMessage }}</p>
 
     <Teleport to="body">
       <div v-if="exportSnapshot" class="cart-export-view" data-theme="light" aria-hidden="true" inert>
@@ -467,6 +502,16 @@
       :editing="editingCustomId !== null"
       @close="showCustomForm = false"
       @submit="addCustomPackage"
+    />
+
+    <PurchaseQuantityDialog
+      v-if="purchaseEditor"
+      :pkg="purchaseEditor.pkg"
+      :quantity="purchaseEditor.qty"
+      :busy="purchaseStatus === 'saving'"
+      :error="purchaseEditorError"
+      @close="purchaseEditor = null"
+      @save="savePurchaseEditor"
     />
 
     <PlanSaveDialog
@@ -518,6 +563,7 @@ import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import CatalogRow from "../../components/cart/CatalogRow.vue";
+import PlanStartStrip from "../../components/cart/PlanStartStrip.vue";
 import PricingPopover from "../../components/cart/PricingPopover.vue";
 import ReceiptWorkbench from "../../components/cart/ReceiptWorkbench.vue";
 import { useCartPopover } from "../../components/cart/useCartPopover.js";
@@ -527,10 +573,12 @@ import {
 import ReceiptPanel from "../../components/cart/ReceiptPanel.vue";
 import ReceiptWorkspace from "../../components/cart/ReceiptWorkspace.vue";
 import CustomPackageModal from "../../components/cart/CustomPackageModal.vue";
+import PurchaseQuantityDialog from "../../components/cart/PurchaseQuantityDialog.vue";
 import PlanSaveDialog from "../../components/cart/PlanSaveDialog.vue";
 import PlanListDialog from "../../components/cart/PlanListDialog.vue";
 import { useReceiptExport } from "../../composables/useReceiptExport.js";
 import { useViewportTier } from "../../composables/useViewportTier.js";
+import { modalFocusState } from "../../composables/useModalFocus.js";
 import { mergePackageSnapshots, parseReferenceRate } from "../../utils/cartBudget.js";
 import { getLedgerCatalog } from "../../api/ledgerCatalog.js";
 import { bundledLedgerCatalog, normalizeLedgerCatalog, ledgerCampaignProgress, LEDGER_CACHE_KEY } from "../../utils/ledgerCatalog.js";
@@ -544,6 +592,7 @@ import {
 import { auth } from "../../store/auth.js";
 import { defaultPricing, ledgerCurrencies, finiteNumber, packagePrice, pricePackage, referenceRate, pricingError, pricingPayload } from "../../utils/ledgerPricing.js";
 import { selectCartDraftAccount, useCartDraft } from "../../store/cartDraft.js";
+import { useCartPurchases } from "../../store/cartPurchases.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import { listAccounts } from "../../api/accounts.js";
 import { activeAccount } from "../../store/activeAccount.js";
@@ -619,6 +668,7 @@ const { trigger: filterTriggerRef, panel: filterPopRef, dismiss: closeFilter } =
 const now = ref(Date.now());
 const operationMessage = ref("");
 const operationError = ref(false);
+const operationUndo = ref(null);
 let operationTimer;
 
 // ---- 方案管理状态（广陵账房云存储） ----
@@ -647,6 +697,50 @@ let accountsLoadSequence = 0;
 const account = computed(() => auth.isLoggedIn && !accountError.value
   ? accounts.value.find(item => item.id === activeAccount.id) || accounts.value[0] || null : null);
 const accountId = computed(() => account.value?.id || "");
+const purchaseScope = computed(() => {
+  const game = version.value;
+  if (!auth.isLoggedIn) return { key: game, userId: '', game };
+  const userId = String(auth.userInfo?.id || '');
+  const expectedGame = game === 'daihao' ? '代号鸢' : '如鸢';
+  if (!userId || account.value?.game !== expectedGame || !accountId.value) return null;
+  return { key: JSON.stringify([userId, accountId.value, game]), userId, accountId: accountId.value, game };
+});
+const { status: purchaseStatus, reload: reloadPurchases, quantity: purchaseQuantity, setQuantity: setPurchasedQuantity } =
+  useCartPurchases(purchaseScope);
+const purchaseEditor = ref(null);
+const purchaseEditorError = ref('');
+const currentPublicPackages = computed(() => new Map(publicCatalog.value.packages[version.value].map(pkg => [pkg.id, pkg])));
+const purchaseReason = computed(() => {
+  if (purchaseStatus.value === 'unavailable') return accountsLoading.value ? '正在读取游戏子账号…' : '请先选择游戏子账号，才能使用已购记录。';
+  if (purchaseStatus.value === 'error') return '已购读取失败，请点方案起点旁的「重试」。';
+  if (purchaseStatus.value === 'loading') return '正在读取已购记录…';
+  if (purchaseStatus.value === 'saving') return '正在保存已购记录…';
+  return '';
+});
+const purchaseCatalogReason = computed(() => catalogLoading.value ? '正在读取公共礼包目录…'
+  : catalogError.value || !catalogHasLive ? '公共礼包目录尚未更新，请重试读取目录。' : '');
+const remainingReason = computed(() => purchaseReason.value || purchaseCatalogReason.value ||
+  (!allPackagesReady.value ? '当前游戏没有可售的公共礼包。' : ''));
+const purchaseUiStatus = computed(() => {
+  if (purchaseStatus.value === 'unavailable' && accountsLoading.value) return 'loading';
+  if (purchaseStatus.value === 'ready' && purchaseCatalogReason.value) return 'loading';
+  return purchaseStatus.value;
+});
+const purchasedPackages = computed(() => purchaseUiStatus.value === 'ready'
+  ? [...currentPublicPackages.value.values()].filter(pkg => purchaseQuantity(pkg) > 0) : []);
+const verifiedPurchasedCount = computed(() => purchasedPackages.value.filter(pkg => pkg.limit !== 999 && pkg.quotaBatch).length);
+const remainingMeta = computed(() => {
+  if (purchaseUiStatus.value === 'unavailable') return '未选子账号';
+  if (purchaseUiStatus.value === 'error') return '读取失败';
+  if (purchaseUiStatus.value === 'saving') return '保存中';
+  if (purchaseUiStatus.value === 'loading') return catalogError.value ? '目录未就绪' : '读取中';
+  if (!allPackagesReady.value) return '暂无礼包';
+  return verifiedPurchasedCount.value > 0 ? `扣 ${verifiedPurchasedCount.value} 款已购` : '扣除已购';
+});
+watch(purchaseScope, () => {
+  purchaseEditor.value = null;
+  if (operationUndo.value) showResult('');
+});
 function acceptAccounts(next) {
   accounts.value = next;
   activeAccount.syncAccounts(next);
@@ -745,11 +839,15 @@ const pricingBadgeText = computed(() => {
 });
 const daihaoCount = computed(() => Object.values(cartDaihao.value).reduce((sum, qty) => sum + qty, 0));
 const ruCount = computed(() => Object.values(cartRu.value).reduce((sum, qty) => sum + qty, 0));
-function showResult(message, error = false) {
+function showResult(message, error = false, undo = null) {
   operationMessage.value = message;
   operationError.value = error;
+  operationUndo.value = undo;
   clearTimeout(operationTimer);
-  if (!error) operationTimer = setTimeout(() => { operationMessage.value = ""; }, 3500);
+  if (message && !error) operationTimer = setTimeout(() => {
+    operationMessage.value = "";
+    operationUndo.value = null;
+  }, undo ? 8000 : 3500);
 }
 const currentInitialPoints = computed(() =>
   version.value === "daihao"
@@ -1180,16 +1278,98 @@ function setPackageDiscount(pkg, eligible) {
   }
 }
 
-async function resetPlan(useAllPackages = false) {
+function purchaseInfo(id) {
+  const pkg = currentPublicPackages.value.get(id);
+  const reason = purchaseReason.value || purchaseCatalogReason.value || (!pkg ? '此礼包已不在公共目录。' : '');
+  return {
+    pkg,
+    reason,
+    qty: pkg && !purchaseCatalogReason.value ? purchaseQuantity(pkg) : null,
+    batch: pkg?.quotaBatch,
+    limit: pkg?.limit,
+  };
+}
+
+function editPurchase(row) {
+  const { pkg, reason, qty } = purchaseInfo(row.id);
+  if (reason) return;
+  purchaseEditorError.value = '';
+  purchaseEditor.value = { pkg, qty };
+}
+
+function quickPurchase(row, qty) {
+  const { pkg, reason } = purchaseInfo(row.id);
+  if (reason) return showResult(reason, true);
+  if (pkg.limit === 1 && pkg.quotaBatch) return savePurchase(pkg, qty);
+  return editPurchase(row);
+}
+
+function clearPurchase(row) {
+  const { pkg, reason } = purchaseInfo(row.id);
+  if (!reason) return savePurchase(pkg, 0);
+}
+
+function savePurchaseEditor(qty) {
+  if (purchaseEditor.value) return savePurchase(purchaseEditor.value.pkg, qty);
+}
+
+async function savePurchase(pkg, qty, undoing = false) {
+  const selected = purchaseScope.value;
+  const editor = purchaseEditor.value;
+  const current = purchaseInfo(pkg.id);
+  const editorIsOpen = () => editor && purchaseEditor.value === editor;
+  function report(message) {
+    if (editorIsOpen()) purchaseEditorError.value = message;
+    else showResult(message, true);
+  }
+  if (current.reason) return report(current.reason);
+  if (pkg.quotaBatch !== current.pkg.quotaBatch || qty > current.pkg.limit) {
+    return report('礼包限购已变化，请关闭窗口后重新记录。');
+  }
+  if (current.qty === qty) {
+    if (editorIsOpen()) purchaseEditor.value = null;
+    return;
+  }
+  purchaseEditorError.value = '';
+  try {
+    if (!await setPurchasedQuantity(current.pkg, qty) || !alive || purchaseScope.value !== selected) return;
+    if (editorIsOpen()) purchaseEditor.value = null;
+    let message = `已记录「${pkg.name}」 ${qty} 件。`;
+    if (undoing) message = '已撤销本次修改。';
+    else if (qty === 0) message = `已清除「${pkg.name}」的已购记录。`;
+    else if (current.pkg.limit === 1 && current.pkg.quotaBatch) message = `已标记「${pkg.name}」已购满。`;
+    showResult(message, false, undoing ? null : () => {
+      if (purchaseScope.value === selected) return savePurchase(pkg, current.qty, true);
+    });
+  } catch (error) {
+    if (!alive || purchaseScope.value !== selected) return;
+    if (selected.userId) {
+      reloadPurchases();
+      if (error.status === 409) loadPublicCatalog();
+    }
+    report(humanErr(error, '已购记录保存失败'));
+  }
+}
+
+function startFromReceipt(mode) {
+  showReceipt.value = false;
+  return resetPlan(mode);
+}
+
+async function resetPlan(mode = 'empty') {
+  const useAllPackages = mode !== 'empty';
+  const remainingOnly = mode === 'remaining';
   if (useAllPackages && !allPackagesReady.value) return;
+  if (remainingOnly && remainingReason.value) return;
   const identity = cloudContext();
+  const selected = purchaseScope.value;
   const game = version.value;
   const draftState = () => JSON.stringify([buildPayload(currentPlan.value.name), currentPricing.value, rateDraft.value]);
   const before = draftState();
   if (cartItems.value.length || currentCustoms.value.length || currentPlan.value.id || currentInitialPoints.value ||
       currentPricing.value.discount_percent !== 100 || currentPricing.value.currency !== 'CNY' ||
       Object.keys(currentPricing.value.rates).length || (game === 'daihao' && rateDraft.value !== String(publicCatalog.value.exchangeRate))) {
-    const title = useAllPackages ? '用全部礼包新建' : '新建空白方案';
+    const title = remainingOnly ? '按剩余可购新建' : useAllPackages ? '用全部礼包新建' : '新建空白方案';
     if (!await dialog.confirm({ title, message: '当前游戏的未保存编辑将清空；已保存方案和另一个游戏不受影响。请先保存需要保留的编辑。', confirmText: title })) return;
   }
   if (!alive || identity !== cloudContext() || version.value !== game || draftState() !== before) return;
@@ -1197,8 +1377,17 @@ async function resetPlan(useAllPackages = false) {
     showResult('公共目录尚未就绪', true);
     return;
   }
+  if (remainingOnly && (purchaseScope.value !== selected || remainingReason.value)) {
+    showResult(remainingReason.value || '游戏账号已变更，请重新选择方案操作。', true);
+    return;
+  }
   const packages = useAllPackages ? publicCatalog.value.packages[game] : [];
-  const cart = Object.fromEntries(packages.map(pkg => [pkg.id, pkg.limit === 999 ? 1 : pkg.limit]));
+  const cart = Object.fromEntries(packages.map(pkg => {
+    if (pkg.limit === 999) return [pkg.id, 1];
+    const qty = remainingOnly && pkg.quotaBatch ? Math.max(0, pkg.limit - purchaseQuantity(pkg)) : pkg.limit;
+    return [pkg.id, qty];
+  }).filter(([, qty]) => qty > 0));
+  const added = remainingOnly ? packages.filter(pkg => cart[pkg.id] > 0) : packages;
   planLoadSequence++;
   if (game === 'daihao') {
     customPackagesDaihao.value = []; initialPointsDaihao.value = 0;
@@ -1206,13 +1395,18 @@ async function resetPlan(useAllPackages = false) {
   } else { customPackagesRu.value = []; initialPointsRu.value = 0; }
   resetFilters();
   pricingByVersion.value[game] = { ...defaultPricing(), custom_only: !useAllPackages };
-  builtinSnapshots.value[game] = packages.map(pkg => ({ ...pkg }));
-  if (useAllPackages) pinCartUsdRate(packages);
+  builtinSnapshots.value[game] = added.map(pkg => ({ ...pkg }));
+  if (useAllPackages) pinCartUsdRate(added);
   if (game === 'daihao') cartDaihao.value = cart;
   else cartRu.value = cart;
   plansByVersion.value[game] = { id: null, name: '', isLocal: false };
   showCustomForm.value = false;
   showPlanSave.value = false;
+  if (remainingOnly) {
+    const unknown = packages.filter(pkg => pkg.limit !== 999 && !pkg.quotaBatch).length;
+    showResult(`已按剩余可购加入 ${added.length} 款礼包。${unknown ? `${unknown} 款周期未核实，未扣减。` : ''}`);
+    return;
+  }
   showResult(useAllPackages
     ? `已加入全部 ${packages.length} 种礼包，可用行首减号删减。`
     : '已新建空白方案，可添加自定义礼包；需要公共礼包时点「全部」或在更多筛选中切换礼包来源。');
@@ -1693,6 +1887,53 @@ function openPlanSave(asNew = false) {
   showPlanSave.value = true;
 }
 </script>
+<style scoped>
+.purchase-menu-hint { padding: 0 9px 5px; color: var(--ink-60); font-size: 12px; }
+.purchase-toast-wrap {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+}
+.purchase-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 10px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 8px 22px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.22);
+}
+.purchase-toast-msg { line-height: 1.35; overflow-wrap: anywhere; }
+.purchase-undo {
+  pointer-events: auto;
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--cream);
+  color: var(--theme-accent-text, var(--accent-strong));
+  font-family: var(--font-b);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .purchase-undo:hover:not(:disabled) { background: var(--yellow); color: var(--ink); }
+}
+@media (max-width: 1199px) {
+  .purchase-toast-wrap { bottom: calc(74px + env(safe-area-inset-bottom)); }
+}
+</style>
 <style src="../../styles/cart-workspace.css"></style>
 <style src="../../styles/cart-workspaceDesktop.css"></style>
 <style src="../../styles/cart-workspaceMobile.css"></style>

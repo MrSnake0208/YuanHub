@@ -22,6 +22,7 @@ data class LedgerCatalogPackage(
     val enabled: Boolean = true,
     @Version val version: Long? = null,
     val updatedAt: Instant = Instant.now(),
+    val quotaBatch: String? = null,
 )
 
 data class LedgerReward(val name: String, val count: Int)

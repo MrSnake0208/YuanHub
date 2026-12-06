@@ -48,11 +48,12 @@ class LedgerCatalogService(
         repository.settings() ?: throw LedgerCatalogException(HttpStatus.SERVICE_UNAVAILABLE, "公共目录尚未初始化"),
     )
 
-    fun savePackage(actor: String, id: String?, input: LedgerPackageWrite): LedgerCatalogPackage {
+    fun savePackage(actor: String, id: String?, input: LedgerPackageWrite, keepQuotaBatch: Boolean = false): LedgerCatalogPackage {
         game(input.game)
         text(input.name, 120, "礼包名称")
         text(input.category, 40, "分类")
         if (input.extra.length > 1000) throw ledgerInvalid("补充说明最多1000字")
+        if ((input.quotaBatch?.length ?: 0) > 120) throw ledgerInvalid("限购批次最多120字")
         if (input.points !in 0..10000000 || !input.draws.isFinite() || input.draws !in 0.0..1000000.0 ||
             input.limit !in 1..9999 || input.sortId !in 0..1000000
         ) {
@@ -72,6 +73,7 @@ class LedgerCatalogService(
             old?.id ?: "${input.game}:$contentId", input.game, contentId, input.name.trim(), input.points, input.draws,
             input.limit, input.priceUsd, input.priceCny, input.category.trim(), input.sortId, input.extra.trim(),
             input.enabled, old?.version,
+            quotaBatch = if (keepQuotaBatch) old?.quotaBatch else input.quotaBatch?.trim()?.ifEmpty { null },
         )
         val saved = cas { if (old == null) repository.insert(next) else repository.save(next) }
         reads.ledger.invalidate(Unit)

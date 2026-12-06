@@ -7,6 +7,19 @@
 import { request } from './request.js'
 
 const PATH = '/hub/ledger/plan'
+const PURCHASES_PATH = '/hub/ledger/purchases'
+
+export function listLedgerPurchases({ userId, accountId, game }) {
+  const query = new URLSearchParams({ account_id: accountId, game })
+  return request(PURCHASES_PATH + '?' + query, { auth: true, expectedUserId: userId, cache: 'no-store', dedupe: false })
+}
+
+export function setLedgerPurchase({ userId, accountId, game }, { content_id, quota_key, purchased_qty }) {
+  return request(PURCHASES_PATH, {
+    method: 'PUT', auth: true, expectedUserId: userId,
+    body: { account_id: accountId, game, content_id, quota_key, purchased_qty },
+  })
+}
 
 // 创建方案（POST）——返回全量快照，自定义礼包 id 以响应为准
 export function createPlan({ name, version, exchangeRate, initialPoints, cartItems, customPackages, pricing, accountId }) {
