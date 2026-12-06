@@ -28,6 +28,7 @@
                     v-model="renameDraft"
                     class="rename-input"
                     maxlength="50"
+                    aria-label="新方案名"
                     placeholder="新方案名"
                     @keyup.enter="commitRename(p)"
                     @keyup.esc="cancelRename"
@@ -59,12 +60,28 @@
             <div v-if="guestPlans.length === 0" class="plan-empty">暂无本地暂存方案</div>
             <div v-else class="plan-list">
               <div v-for="p in guestPlans" :key="p._localId" class="plan-item">
-                <button type="button" class="plan-main" @click="$emit('load-guest', p)">
-                  <b>{{ p.name }}</b>
-                  <span class="meta">{{ p.version === 'daihao' ? '代号鸢' : '如鸢' }} · 本机暂存</span>
-                </button>
-                <button type="button" class="pbtn plan-load" :aria-label="`加载本机方案「${p.name}」`" @click="$emit('load-guest', p)">加载</button>
-                <button type="button" class="pbtn danger" title="删除" @click="$emit('remove-guest', p)"><Trash2 :size="14" /></button>
+                <template v-if="renamingId === p._localId">
+                  <input
+                    v-model="renameDraft"
+                    class="rename-input"
+                    maxlength="50"
+                    aria-label="新方案名"
+                    placeholder="新方案名"
+                    @keyup.enter="commitRename(p)"
+                    @keyup.esc="cancelRename"
+                  />
+                  <button type="button" class="pbtn ok" title="确认重命名" @click="commitRename(p)"><Check :size="14" /></button>
+                  <button type="button" class="pbtn" title="取消" @click="cancelRename"><X :size="14" /></button>
+                </template>
+                <template v-else>
+                  <button type="button" class="plan-main" @click="$emit('load-guest', p)">
+                    <b>{{ p.name }}</b>
+                    <span class="meta">{{ p.version === 'daihao' ? '代号鸢' : '如鸢' }} · 本机暂存</span>
+                  </button>
+                  <button type="button" class="pbtn plan-load" :aria-label="`加载本机方案「${p.name}」`" @click="$emit('load-guest', p)">加载</button>
+                  <button type="button" class="pbtn" title="重命名" @click="startRename(p)"><Pencil :size="14" /></button>
+                  <button type="button" class="pbtn danger" title="删除" @click="$emit('remove-guest', p)"><Trash2 :size="14" /></button>
+                </template>
               </div>
             </div>
           </div>
@@ -83,7 +100,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { X, Cloud, HardDrive, LogIn, Loader2, Pencil, Trash2, Check } from '@lucide/vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -106,7 +123,7 @@ const cloudGroups = computed(() => {
   return groups
 })
 
-const emit = defineEmits(['close', 'load', 'load-guest', 'rename', 'remove', 'remove-guest', 'login'])
+const emit = defineEmits(['close', 'load', 'load-guest', 'rename', 'rename-guest', 'remove', 'remove-guest', 'login'])
 const panel = ref(null)
 const closeButton = ref(null)
 useModalFocus(ref(true), panel, { initialFocus: () => closeButton.value, onEscape: () => {
@@ -124,8 +141,9 @@ const backdropClose = useBackdropClose(() => emit('close'), {
 })
 
 function startRename(p) {
-  renamingId.value = p.id
+  renamingId.value = p._localId ?? p.id
   renameDraft.value = initialName = p.name
+  nextTick(() => panel.value?.querySelector(".rename-input")?.focus())
 }
 function cancelRename() {
   renamingId.value = null
@@ -135,7 +153,7 @@ function commitRename(p) {
   const name = (renameDraft.value || '').trim()
   cancelRename()
   if (!name || name === p.name) return
-  emit('rename', p, name)
+  emit(p._localId ? 'rename-guest' : 'rename', p, name)
 }
 </script>
 

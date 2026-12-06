@@ -1,10 +1,17 @@
-/* 本端持有实际布局、密度与空间；原内容断点保持。 */
-.cart-receipt-mask{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:16px;z-index:var(--z-overlay)}
-.cart-receipt-drawer{width:min(100%,560px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
-.cart-receipt-heading{position:sticky;top:-16px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-16px -16px 14px;padding:12px 16px;z-index:1}
-.cart-receipt-heading h2{font-family:var(--font-s);font-size:18px}
-.cart-receipt-heading button{min-height:var(--control-h-lg)}
-.cart-receipt-drawer :deep(.cart-line){gap:12px;flex-wrap:wrap}
-.cart-receipt-drawer :deep(.cart-line .nm){min-width:0;overflow-wrap:anywhere}
-.cart-receipt-drawer :deep(.cart-actions){flex-wrap:wrap}
-@media(max-width:767px){.cart-receipt-mask{padding:0}.cart-receipt-drawer{max-height:100vh;max-height:100dvh}.cart-receipt-drawer :deep(.cart-actions){flex-direction:column}}
+.cart-receipt-mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay-panel);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.cart-receipt-drawer {
+  width: min(100%, 560px);
+  height: min(86dvh, 720px);
+  border-radius: 18px 18px 0 0;
+  overflow: hidden;
+}
+@media (max-width: 767px) {
+  .cart-receipt-drawer { height: min(90dvh, 720px); }
+}
