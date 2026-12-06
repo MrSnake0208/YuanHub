@@ -4,7 +4,7 @@
 
     <main id="main-content" class="profile-main">
       <header class="page-header page-header--mobile-context">
-        <div class="wrap">
+        <div class="profile-wrap">
           <section class="game-account-summary" aria-label="游戏账号" :aria-busy="accountsLoading">
             <span id="game-accounts" class="account-summary-anchor" aria-hidden="true" />
             <div class="profile-title-row">
@@ -24,7 +24,7 @@
               </template>
               <p v-else>尚未创建游戏账号</p>
             </div>
-            <button class="act-btn ghost account-summary-manage" :class="{ 'account-summary-manage-existing': accounts.length > 0 }" type="button" data-tour="account-create"
+            <button class="account-summary-manage" :class="{ 'account-summary-manage-existing': accounts.length > 0 }" type="button" data-tour="account-create"
               aria-haspopup="dialog" :aria-expanded="!!accountManagerView" :disabled="accountsLoading || !!accountLoadError"
               @click="openAccountManager(accounts.length ? 'list' : 'create', $event)">
               {{ accountsLoading || accountLoadError || accounts.length ? '管理游戏账号' : '创建游戏账号' }}
@@ -33,619 +33,199 @@
         </div>
       </header>
 
-      <section>
-        <div class="wrap">
-          <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['today-first-data', 'operator-first-entry', 'inventory-first-baseline', 'account-create', 'maayuan-first-sync']" :target="maaTutorialTarget" />
+      <div class="profile-wrap profile-content">
+        <OnboardingGuide v-if="TUTORIALS_ENABLED"
+          :tasks="['today-first-data', 'operator-first-entry', 'inventory-first-baseline', 'account-create', 'maayuan-first-sync']" :target="maaTutorialTarget" />
 
-          <GameAccountManager
-            v-if="accountManagerView"
-            presentation="dialog"
-            :initial-view="accountManagerView"
-            :accounts="accounts"
-            :loading="accountsLoading"
-            :load-error="accountLoadError"
-            @reload="loadAccounts"
-            @close="accountManagerView = ''"
-          />
-
-          <div class="connection-card" :class="{ 'is-adding': addingConnection }" v-reveal>
-            <button v-if="addingConnection" class="mobile-connection-back text-btn" type="button" :disabled="!!creatingMode" @click="showConnectionManager">
-              <ArrowLeft :size="16" aria-hidden="true" />返回连接管理
-            </button>
-            <div class="card-head">
-              <div>
-                <h2 ref="connectionHeading" tabindex="-1"><span class="desktop-connection-title">应用与数据连接</span><span class="mobile-connection-title">{{ addingConnection ? '添加连接' : '现有连接' }}</span></h2>
-                <p class="card-sub">
-                  连接码仅用于授权工具访问，你可以随时停止连接。
-                </p>
-                <p class="mobile-connection-hint">{{ addingConnection ? '选择要连接的应用，确认账号与访问权限。' : '以下展示全部游戏账号的连接。' }}</p>
-              </div>
-              <button ref="addConnectionButton" class="mobile-add-connection act-btn ghost" type="button" @click="openConnectionSetup"><Plus :size="16" aria-hidden="true" />添加连接</button>
+        <section class="conn-card" aria-labelledby="connect-apps-heading" :aria-busy="initialTokenLoad">
+          <header class="conn-card-head">
+            <h2 id="connect-apps-heading" tabindex="-1">连接应用</h2>
+            <p class="conn-safety-line">
+              <ShieldCheck :size="14" aria-hidden="true" />连接码不是登录密码，请仅提供给你信任的工具。
+            </p>
+          </header>
+          <div v-if="initialTokenLoad" class="conn-skeleton">
+            <span class="sr-only skeleton-status" role="status">正在加载应用与连接列表…</span>
+            <div v-for="n in 3" :key="n" class="app-row skeleton-row" aria-hidden="true">
+              <div class="skeleton-fill sk-icon" />
+              <div class="sk-copy"><div class="skeleton-fill sk-title" /><div class="skeleton-fill sk-desc" /></div>
+              <div class="skeleton-fill sk-btn" />
             </div>
-
-            <article
-              class="app-pass connection-setup"
-              aria-labelledby="maayuan-app-title"
-            >
-              <div class="app-seal" aria-hidden="true">
-                <img src="/icons/maa.webp" alt="" />
-              </div>
-              <div class="app-copy">
-                <div class="app-title-row">
-                  <h3 id="maayuan-app-title" tabindex="-1">
-                    MaaYuan 同步
-                  </h3>
-                  <span class="brand-outline">联合共建</span>
-                  <button v-if="TUTORIALS_ENABLED" class="act-btn ghost maayuan-tutorial-entry" type="button" @click="beginMaaYuanTutorial()">连接教程</button>
-                </div>
-                <p class="app-guide app-wide">
-                  创建连接码后，填入 MaaYuan 主界面的
-                  <strong class="app-code-slot">YuanHub 连接码</strong>，即可在百宝箱运行对应任务。
-                </p>
-                <p class="app-guide app-narrow">
-                  在 MaaYuan 的「百宝箱」任务里选择对应模式运行，结果会同步到连接码绑定的账号。
-                </p>
-                <div v-if="TUTORIALS_ENABLED" id="maayuan-tutorial-start" />
-              </div>
-              <ul class="app-task-map" role="list" aria-label="MaaYuan 使用的数据能力与对应任务">
-                <li
-                  v-for="task in MAAYUAN_SYNC_TASKS"
-                  :key="task.title"
-                  class="app-task"
-                  :class="{ 'no-read': task.readOnly }"
-                >
-                  <div class="app-task-head">
-                    <component :is="task.icon" :size="15" aria-hidden="true" />
-                    <span>{{ task.title }}</span>
-                    <span v-if="task.readOnly" class="app-task-role app-wide">仅读取</span>
-                  </div>
-                  <p class="app-task-path app-wide">
-                    <span>百宝箱 · {{ task.mode }}</span>
-                    <span v-if="task.option" class="app-task-option">{{ task.option }}</span>
-                  </p>
-                  <span class="app-task-mobile-mode app-narrow">{{ task.mobileMode || task.mode }}</span>
-                </li>
-              </ul>
-              <div class="app-actions">
-                <p class="app-narrow">连接码填在 MaaYuan 主界面「YuanHub 连接码」</p>
-                <a class="app-install-link" :href="MAAYUAN_INSTALL_URL" target="_blank" rel="noopener noreferrer">
-                  <span class="app-wide">还没装 MaaYuan？</span>
-                  <span class="app-narrow">还没安装 MaaYuan？</span>
-                  <span class="app-install-cta">
-                    下载与安装<ExternalLink class="app-wide" :size="13" aria-hidden="true" /><ArrowUpRight class="app-narrow" :size="14" aria-hidden="true" />
-                  </span>
-                </a>
-                <button
-                  class="act-btn primary app-connect"
-                  type="button"
-                  data-tour="maayuan-sync"
-                  :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_connect' }"
-                  :disabled="busy"
-                  :aria-expanded="showMaaYuanConnect"
-                  aria-controls="maayuan-connect-panel"
-                  @click="openMaaYuanConnect"
-                >
-                  <Link2 :size="17" aria-hidden="true" />{{
-                    showMaaYuanConnect ? "收起" : "连接 MaaYuan"
-                  }}
-                </button>
-              </div>
-            </article>
-
-            <form
-              v-if="showMaaYuanConnect"
-              ref="maaYuanConnectPanel"
-              tabindex="-1"
-              id="maayuan-connect-panel"
-              class="connect-panel connection-setup"
-              aria-labelledby="connect-panel-title"
-              @submit.prevent="createMaaYuanConnection"
-            >
-              <div v-if="TUTORIALS_ENABLED" id="maayuan-tutorial-form" />
-              <div class="panel-title">
-                <span class="step-mark">1</span>
-                <div>
-                  <h3 id="connect-panel-title">选择数据保存到哪个账号</h3>
-                  <p>连接码只会绑定一个游戏账号，不能访问你的其他账号。</p>
-                </div>
-              </div>
-              <p v-if="cameFromToday" class="today-connect-note" role="note">
-                以后可从「账号与连接码」管理连接。
-              </p>
-
-              <div
-                v-if="accountsLoading"
-                class="account-inline-state"
-                role="status"
-              >
-                正在加载游戏账号…
-              </div>
-              <div
-                v-else-if="accountLoadError"
-                class="account-inline-state error"
-                role="alert"
-              >
-                <span>{{ accountLoadError }}</span>
-                <button class="text-btn" type="button" @click="loadAccounts">
-                  重新加载
-                </button>
-              </div>
-              <template v-else-if="accounts.length">
-                <label class="field-label" for="maayuan-account"
-                  >游戏账号</label
-                >
-                <select
-                  id="maayuan-account"
-                  ref="maaAccountSelect"
-                  v-model="maaAccountId"
-                  @change="chooseMaaAccount"
-                  class="form-control"
-                  :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_account' }"
-                  :disabled="creatingMode === 'maayuan'"
-                  aria-describedby="maayuan-account-help"
-                >
-                  <option v-if="maaGuideActive && !onboarding.maaYuan.accountId" value="" disabled>请选择游戏账号</option>
-                  <option
-                    v-for="account in accounts"
-                    :key="account.id"
-                    :value="account.id"
-                  >
-                    {{ connectionAccountLabel(account) }}
-                  </option>
-                </select>
-                <p id="maayuan-account-help" class="field-help">
-                  本次连接将绑定：{{ connectionAccountLabel(maaSelectedAccount) }}。采集数据仅保存到此账号。
-                </p>
-              </template>
-              <section
-                v-else
-                class="quick-account"
-                aria-labelledby="quick-account-title"
-              >
-                <div class="quick-account-heading">
-                  <h4 id="quick-account-title">还没有游戏账号</h4>
-                  <p>创建完成后这里会自动出现可绑定账号。</p>
-                </div>
-                <button class="act-btn primary quick-account-manage-link" type="button" aria-haspopup="dialog"
-                  @click="openAccountManager('create', $event)">创建游戏账号</button>
-              </section>
-
-              <div class="panel-title grant-title">
-                <span class="step-mark">2</span>
-                <div>
-                  <h3>确认 MaaYuan 可以做什么</h3>
-                  <p>读取密探状态，用于按养成状态筛选。</p>
-                </div>
-              </div>
-
-              <div class="grant-review">
-                <div class="grant-column allow">
-                  <h4>将会允许</h4>
-                  <p>
-                    <Check :size="17" aria-hidden="true" />上传并更新游戏库存
-                  </p>
-                  <p>
-                    <Check
-                      :size="17"
-                      aria-hidden="true"
-                    />上传自动采集到的密探数据
-                  </p>
-                  <p>
-                    <Check :size="17" aria-hidden="true" />读取当前密探数据与养成状态
-                  </p>
-                  <p>
-                    <Check :size="17" aria-hidden="true" />自动同步星石背包（保留旧背包及计划来源，清空旧佩戴）
-                  </p>
-                </div>
-                <div class="grant-column deny">
-                  <h4>不会允许</h4>
-                  <p>
-                    <X :size="17" aria-hidden="true" />读取 YuanHub 中已有的库存
-                  </p>
-                  <p>
-                    <X :size="17" aria-hidden="true" />导出完整密探备份
-                  </p>
-                  <p><X :size="17" aria-hidden="true" />访问其他游戏账号</p>
-                </div>
-              </div>
-
-              <label v-if="canPreviewTrainingRun" class="scope-option">
-                <input v-model="maaTrainingRun" type="checkbox" :disabled="creatingMode === 'maayuan'" />
-                按储备方案自动刷历练
-              </label>
-
-              <p class="stable-token-note">
-                <KeyRound :size="17" aria-hidden="true" />以后更新权限仍需你确认，连接码无需重新填写。
-              </p>
-              <div class="scan-impact" role="note">
-                <p><TriangleAlert :size="17" aria-hidden="true" /><strong>完整扫描的数据影响</strong></p>
-                <p>将更新背包并清空旧佩戴；旧背包和未完成计划来源会保留。</p>
-              </div>
-              <div class="panel-actions">
-                <button
-                  class="act-btn ghost"
-                  type="button"
-                  :disabled="creatingMode === 'maayuan'"
-                  @click="closeMaaYuanForm"
-                >
-                  取消
-                </button>
-                <button
-                  class="act-btn primary"
-                  type="submit"
-                  :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_create' }"
-                  :disabled="creatingMode === 'maayuan' || !maaAccountId"
-                >
-                  {{
-                    creatingMode === "maayuan"
-                      ? "正在创建…"
-                      : "创建 MaaYuan 连接码"
-                  }}
-                </button>
-              </div>
-            </form>
-
-            <section
-              v-if="newToken"
-              ref="newTokenPanel"
-              class="new-token"
-              aria-labelledby="new-token-title"
-              tabindex="-1"
-            >
-              <div v-if="TUTORIALS_ENABLED && newTokenKind === 'maayuan'" id="maayuan-tutorial-copy" />
-              <div class="success-heading">
-                <span class="success-icon"
-                  ><Check :size="20" aria-hidden="true"
-                /></span>
-                <div>
-                  <h3 id="new-token-title">
-                    {{
-                      newTokenKind === "maayuan"
-                        ? "MaaYuan 连接码已创建"
-                        : "API 访问凭证已创建"
-                    }}
-                  </h3>
-                  <p>
-                    连接码只会在页面完整显示这一次。以后可在“现有连接”中再次复制。
-                  </p>
-                </div>
-              </div>
-              <p v-if="newTokenKind === 'maayuan'" class="paste-steps">复制连接码后，前往 MaaYuan 开启同步。仅创建连接码不表示同步成功。</p>
-              <details v-if="newTokenKind === 'maayuan' && tokenCopied" class="paste-steps">
-                <summary>现在去 MaaYuan 完成设置</summary>
-                <p>打开「百宝箱 · 自动识别背包」，开启「同步至 YuanHub」，在「YuanHub 连接码」粘贴刚复制的内容，运行一次任务，然后回到 YuanHub 检查库存。</p>
-                <p>星石 → YuanHub 网页端先导入截图；MaaYuan 自动采集接入中。</p>
-              </details>
-              <div class="nt-row">
-                <code class="nt-code">{{ newToken.token }}</code>
-                <button
-                  class="t-btn copy"
-                  type="button"
-                  @click="copyToken(newToken.token)"
-                  :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_copy' && onboarding.maaYuan.connectionId === newToken.token_id }"
-                >
-                  <Copy :size="16" aria-hidden="true" />{{
-                    tokenCopied ? "已复制" : "复制连接码"
-                  }}
-                </button>
-              </div>
-              <div class="nt-footer">
-                <p>
-                  保存到：<b>{{
-                    newToken.account_name || newToken.account_id
-                  }}</b>
-                </p>
-                <button class="text-btn" type="button" @click="finishNewToken">
-                  {{ newTokenKind === "maayuan" ? "收起填写说明" : "我已保存" }}
-                </button>
-              </div>
-            </section>
-
-            <div
-              v-if="notice"
-              class="notice-line"
-              :class="{ err: noticeError }"
-              :role="noticeError ? 'alert' : 'status'"
-            >
-              <span>{{ notice }}</span>
-              <button type="button" aria-label="关闭提示" @click="dismissNotice"><X :size="16" aria-hidden="true" /></button>
+          </div>
+          <div v-if="error" class="conn-error-state" role="alert">
+            <div class="conn-error-copy">
+              <AlertCircle :size="18" aria-hidden="true" />
+              <div><strong>连接列表读取失败</strong><p>{{ error }}</p></div>
             </div>
-            <details v-if="recentFailures.length" class="failure-history">
-              <summary>最近失败记录（{{ recentFailures.length }}）</summary>
-              <ul><li v-for="(failure, index) in recentFailures" :key="index">{{ failure }}</li></ul>
-            </details>
-
-            <OperatorMatchConnection
-              :key="auth.userInfo?.id || 'guest'"
-              :user-id="auth.userInfo?.id"
-              :enabled="beta.canUseBetaFeatures"
-              :mobile-view="addingConnection ? 'add' : 'manage'"
-            />
-
-            <section
-              class="connections-section"
-              aria-labelledby="connections-title"
-            >
-              <div class="subsection-head">
-                <div>
-                  <h3 id="connections-title"><span class="desktop-connection-title">现有连接</span><span class="mobile-connection-title">同步与 API 连接</span></h3>
-                </div>
-                <span v-if="!loading && !error" class="connection-count">{{ tokenCount }} 条</span>
-              </div>
-
-              <div v-if="TUTORIALS_ENABLED" id="maayuan-tutorial-connection" />
-              <div v-if="loading" class="state">正在加载连接…</div>
-              <div v-else-if="error" class="state err">
-                {{ error
-                }}<button class="link" type="button" @click="loadTokens">
-                  重试
-                </button>
-              </div>
-              <div v-else-if="tokens.length === 0" class="state empty-state">
-                <Link2 :size="25" aria-hidden="true" />
-                <strong>还没有连接任何工具</strong>
-                <span
-                  >连接码只会访问所选账号。</span
-                >
-                <button
-                  class="act-btn primary"
-                  type="button"
-                  @click="openMaaYuanConnect"
-                >
-                  连接 MaaYuan
-                </button>
-              </div>
-              <div v-else class="connection-groups">
-                <div v-for="group in connectionGroups" :key="group.key">
-                  <h4 class="connection-group-heading">
-                    <component
-                      :is="canCollapseConnectionGroups ? 'button' : 'span'"
-                      class="connection-group-label"
-                      :class="{ 'connection-group-toggle': canCollapseConnectionGroups }"
-                      :type="canCollapseConnectionGroups ? 'button' : undefined"
-                      :aria-expanded="canCollapseConnectionGroups ? !isConnectionGroupCollapsed(group.key) : undefined"
-                      :aria-controls="canCollapseConnectionGroups ? connectionGroupListId(group.key) : undefined"
-                      @click="toggleConnectionGroup(group.key)"
-                    >
-                      <span class="connection-group-label-content">
-                        <span>{{ group.name }}</span>
-                        <span
-                          v-if="group.game"
-                          class="status-tag connection-game"
-                          :class="{
-                            'is-daihao': group.game === '代号鸢',
-                            'is-ruyuan': group.game === '如鸢',
-                          }"
-                        >
-                          {{ group.game }}
-                        </span>
-                        <span v-if="!group.deleted || isConnectionGroupCollapsed(group.key)" class="connection-group-count">
-                          <template v-if="!group.deleted">{{ group.tokens.length }} 条</template>
-                          <template v-if="isConnectionGroupCollapsed(group.key)">{{ group.deleted ? "已折叠" : " · 已折叠" }}</template>
-                        </span>
-                      </span>
-                      <ChevronDown v-if="canCollapseConnectionGroups" class="connection-group-chevron" :size="18" aria-hidden="true" />
-                    </component>
-                  </h4>
-                  <ul :id="connectionGroupListId(group.key)" v-show="!isConnectionGroupCollapsed(group.key)" class="token-list">
-                    <li
-                      v-for="tokenItem in group.tokens"
-                      :key="tokenItem.token_id"
-                      class="token-item"
-                    >
-                      <div
-                        class="connection-icon"
-                        :class="{ maayuan: supportsMaaYuan(tokenItem) }"
-                        aria-hidden="true"
-                      >
-                        <img
-                          v-if="supportsMaaYuan(tokenItem)"
-                          src="/icons/maa.webp"
-                          alt=""
-                        />
-                        <KeyRound v-else :size="21" />
-                      </div>
-                      <div class="connection-main">
-                        <div
-                          v-if="TUTORIALS_ENABLED && maaConnectionTutorialOutletId && onboarding.maaYuan.connectionId === tokenItem.token_id"
-                          :id="maaConnectionTutorialOutletId"
-                        />
-                        <div class="connection-title-row">
-                          <h5>{{ tokenLabel(tokenItem) }}</h5>
-                          <span v-if="tokenItem.token_hint" class="connection-code-hint">尾号 {{ tokenItem.token_hint }}</span>
-                          <span
-                            v-if="supportsMaaYuan(tokenItem)"
-                            class="status-tag ready"
-                            >已授权 MaaYuan</span
-                          >
-                          <span v-else class="status-tag">自定义权限</span>
-                        </div>
-                        <p class="connection-scope connection-scope-desktop">
-                          可以：{{ scopeDesc(tokenItem.scopes) }}
-                        </p>
-                        <details class="connection-permissions">
-                          <summary>{{ scopeSummary(tokenItem.scopes) }}<ChevronDown :size="15" aria-hidden="true" /></summary>
-                          <p>完整权限：{{ scopeDesc(tokenItem.scopes) }}</p>
-                          <button v-if="!scopeKeys(tokenItem.scopes).length" class="text-btn" type="button" :disabled="busy" @click="loadTokens">重新读取连接</button>
-                        </details>
-                        <label v-if="canPreviewTrainingRun && !group.deleted && scopeKeys(tokenItem.scopes).length" class="scope-option">
-                          <input type="checkbox" :checked="scopeKeys(tokenItem.scopes).includes(trainingRunScope)" :disabled="busy"
-                            @change="changeTrainingPermission(tokenItem, $event)" />
-                          按储备方案自动刷历练
-                        </label>
-                        <p v-if="tokenItem.created_at" class="connection-created">
-                          创建于 {{ formatCreateTime(tokenItem.created_at) }}
-                        </p>
-                      </div>
-                      <div class="connection-actions">
-                        <button
-                          class="t-btn copy"
-                          type="button"
-                          :disabled="busy"
-                          @click="copyExistingToken(tokenItem)"
-                          :class="{ 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_copy' && onboarding.maaYuan.connectionId === tokenItem.token_id }"
-                        >
-                          <Copy :size="15" aria-hidden="true" />{{ copyingTokenId === tokenItem.token_id ? "正在复制…" : "复制连接码" }}
-                        </button>
-                        <button
-                          class="t-btn del"
-                          type="button"
-                          :disabled="busy"
-                          @click="removeToken(tokenItem)"
-                        >
-                          停止连接
-                        </button>
-                        <button
-                          v-if="canUpgradeForMaaYuan(tokenItem)"
-                          class="t-btn update"
-                          type="button"
-                          :disabled="busy"
-                          @click="upgradeForMaaYuan(tokenItem)"
-                        >
-                          {{ updatingTokenId === tokenItem.token_id ? "正在更新…" : "补齐 MaaYuan 同步权限" }}
-                        </button>
-                      </div>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </section>
-
-            <details class="advanced-zone" @focusin="addingConnection = true">
-              <summary>
-                <span class="advanced-icon"
-                  ><KeyRound :size="19" aria-hidden="true"
-                /></span>
-                <span
-                  ><b>开发者与第三方 API</b
-                  ><small
-                    >为自建脚本或尚未适配的平台手动配置访问权限</small
-                  ></span
-                >
-                <ChevronDown
-                  class="advanced-chevron"
-                  :size="18"
-                  aria-hidden="true"
-                />
-              </summary>
-              <form class="advanced-form" @submit.prevent="createAdvancedToken">
-                <div class="advanced-warning">
-                  这里会展示 API
-                  权限名称，适合清楚第三方工具实际需要哪些权限的用户。
-                </div>
-                <label class="field-label" for="advanced-account"
-                  >绑定游戏账号</label
-                >
-                <select
-                  id="advanced-account"
-                  v-model="customAccountId"
-                  @change="customAccountChosen = true"
-                  class="form-control"
-                  :disabled="!accounts.length || creatingMode === 'advanced'"
-                >
-                  <option v-if="!accounts.length" value="">暂无可用账号</option>
-                  <option
-                    v-for="account in accounts"
-                    :key="account.id"
-                    :value="account.id"
-                  >
-                    {{ connectionAccountLabel(account) }}
-                  </option>
-                </select>
-
-                <fieldset class="scope-fieldset">
-                  <legend>这个工具可以做什么</legend>
-                  <p v-if="permissionsLoading" class="permission-state">
-                    正在加载可用权限…
-                  </p>
-                  <div
-                    v-else-if="permissionError"
-                    class="permission-state error"
-                  >
-                    {{ permissionError }}
-                    <button
-                      class="text-btn"
-                      type="button"
-                      @click="loadPermissions"
-                    >
-                      重新加载
-                    </button>
+            <button type="button" class="btn-outline" @click="loadTokens"><RefreshCw :size="14" aria-hidden="true" />重试</button>
+          </div>
+          <div v-if="!initialTokenLoad" class="conn-list">
+            <template v-for="group in connectionSections" :key="group.kind">
+              <OperatorMatchConnection v-if="group.kind === 'match'"
+                :key="auth.userInfo?.id || 'guest'" :user-id="auth.userInfo?.id" :enabled="beta.canUseBetaFeatures"
+                @feedback="toast" />
+              <component :is="group.kind === 'advanced' ? 'details' : 'div'" v-else
+                class="app-block" :class="{ 'dev-details': group.kind === 'advanced' }"
+                v-bind="group.kind === 'advanced' ? { open: devOpen } : {}" @toggle.self="onDevToggle">
+                <component :is="group.kind === 'advanced' ? 'summary' : 'div'" class="app-row"
+                  :class="{ 'dev-summary': group.kind === 'advanced' }">
+                  <div class="app-icon" :class="group.iconClass" aria-hidden="true">
+                    <img v-if="group.icon" :src="group.icon" alt="" />
+                    <KeyRound v-else :size="19" />
                   </div>
-                  <template v-else>
-                    <div
-                      v-for="group in permissionGroups"
-                      :key="group.key"
-                      class="scope-group"
-                    >
-                      <h4>{{ group.title }}</h4>
-                      <label
-                        v-for="permission in group.items"
-                        :key="permission.scope"
-                        class="scope-option"
-                      >
-                        <input
-                          v-model="customScopes"
-                          type="checkbox"
-                          :value="permission.scope"
-                        />
-                        <span
-                          ><b>{{ friendlyPermissionTitle(permission.scope) }}</b
-                          ><small>{{ permissionMeta(permission) }}</small></span
-                        >
-                      </label>
+                  <div class="app-copy">
+                    <div class="app-title-line">
+                      <h3 :id="group.kind === 'maayuan' ? 'maayuan-app-title' : undefined">{{ group.title }}</h3>
+                      <span v-if="group.kind === 'maayuan'" class="brand-tag">联合共建</span>
+                      <span v-else-if="group.kind === 'advanced' && tokensLoaded" class="count-pill">{{ group.items.length }} 条</span>
+                      <button v-if="TUTORIALS_ENABLED && group.kind === 'maayuan'" type="button" class="btn-text-muted"
+                        @click="beginMaaYuanTutorial">连接教程</button>
                     </div>
-                  </template>
-                </fieldset>
+                    <p class="app-desc">
+                      <span>{{ group.description }}</span>
+                      <a v-if="group.kind === 'maayuan'" class="app-inline-link" :href="MAAYUAN_INSTALL_URL" target="_blank" rel="noopener noreferrer">
+                        下载 MaaYuan<ExternalLink :size="12" aria-hidden="true" />
+                      </a>
+                    </p>
+                    <div v-if="TUTORIALS_ENABLED && group.kind === 'maayuan'" id="maayuan-tutorial-start" />
+                  </div>
+                  <div class="row-actions">
+                    <span v-if="group.kind === 'advanced'" class="fold-indicator" aria-hidden="true">
+                      <span class="fold-closed">展开</span><span class="fold-open">收起</span>
+                      <ChevronDown class="fold-chev" :size="16" />
+                    </span>
+                    <template v-else>
+                      <span v-if="group.accountCount" class="connected-count">已连接 {{ group.accountCount }} 个账号</span>
+                      <button :id="group.kind === 'maayuan' ? 'profile-connect-maayuan' : undefined"
+                        class="btn-primary btn-connect" type="button" aria-haspopup="dialog"
+                        :data-tour="group.kind === 'maayuan' ? 'maayuan-sync' : undefined"
+                        :class="{ 'tutorial-target': group.kind === 'maayuan' && maaGuideActive && onboarding.waitingFor === 'maa_connect' }"
+                        :aria-expanded="dialogMode === group.kind" :disabled="busy"
+                        @click="openConnectDialog(group.kind, $event.currentTarget)">连接</button>
+                    </template>
+                  </div>
+                </component>
 
-                <label class="field-label" for="advanced-remark"
-                  >连接名称 <span>可选</span></label
-                >
-                <input
-                  id="advanced-remark"
-                  v-model.trim="customRemark"
-                  class="form-control"
-                  autocomplete="off"
-                  placeholder="例如：自建库存脚本"
-                />
-                <div class="panel-actions">
-                  <button
-                    class="act-btn primary"
-                    type="submit"
-                    :disabled="
-                      creatingMode === 'advanced' ||
-                      !customAccountId ||
-                      !customScopes.length ||
-                      permissionsLoading ||
-                      !!permissionError
-                    "
-                  >
-                    {{
-                      creatingMode === "advanced"
-                        ? "正在创建…"
-                        : "创建 API 访问凭证"
-                    }}
+                <ul v-if="group.items.length" class="sub-list" :class="{ 'is-dev-list': group.kind === 'advanced' }"
+                  :aria-label="group.title + '已有连接'" role="list">
+                  <li v-for="item in group.items" :key="item.token_id" class="sub-row"
+                    :class="{ 'is-highlighted': highlightedTokenId === item.token_id }">
+                    <div class="sub-copy">
+                      <div v-if="TUTORIALS_ENABLED && maaConnectionTutorialOutletId && onboarding.maaYuan.connectionId === item.token_id"
+                        id="maayuan-tutorial-connection"><div :id="maaConnectionTutorialOutletId" /></div>
+                      <div class="sub-primary-line">
+                        <strong v-if="group.kind === 'advanced'" class="sub-account">{{ tokenLabel(item) }}</strong>
+                        <span v-if="item.deleted" class="game-badge is-daihao">已删除账号</span>
+                        <strong v-else-if="group.kind !== 'advanced'" class="sub-account">{{ item.accountName }}</strong>
+                        <span v-else class="sub-owner">{{ item.accountName }}</span>
+                        <span v-if="item.game" class="game-badge" :class="item.game === '如鸢' ? 'is-ruyuan' : 'is-daihao'">{{ item.game }}</span>
+                        <span v-if="item.token_hint" class="sub-hint">尾号 {{ item.token_hint }}</span>
+                        <span v-if="highlightedTokenId === item.token_id" class="new-badge">新连接</span>
+                      </div>
+
+                      <div class="sub-meta-line">
+                        <template v-if="item.created_at">
+                          <span>创建于 {{ formatCreateTime(item.created_at) }}</span><span class="meta-dot" aria-hidden="true">·</span>
+                        </template>
+                        <div class="perm-anchor" @click.stop @keydown.esc.stop="closePermissions(true)">
+                          <button :id="permissionPanelId(item.token_id) + '-trigger'" class="perm-trigger" type="button"
+                            :aria-expanded="openPermTokenId === item.token_id" :aria-controls="openPermTokenId === item.token_id ? permissionPanelId(item.token_id) : undefined"
+                            @click="openPermTokenId = openPermTokenId === item.token_id ? '' : item.token_id">
+                            权限 ({{ item.scopeList.length }})<ChevronDown class="perm-chev" :size="13" aria-hidden="true" />
+                          </button>
+                          <div v-if="openPermTokenId === item.token_id" :id="permissionPanelId(item.token_id)" class="perm-popover" role="region" aria-label="已授权权限详情">
+                            <div class="perm-pop-head">
+                              <strong>已授权能力（{{ item.scopeList.length }} 项）</strong>
+                              <button type="button" class="perm-pop-close" aria-label="关闭权限详情" @click="closePermissions(true)"><X :size="13" aria-hidden="true" /></button>
+                            </div>
+                            <ul v-if="item.scopeList.length" class="perm-pop-list" role="list">
+                              <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}</li>
+                            </ul>
+                            <p v-else class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
+                          </div>
+                        </div>
+                        <template v-if="group.kind === 'maayuan' && canPreviewTrainingRun && !item.deleted">
+                          <span class="meta-dot" aria-hidden="true">·</span>
+                          <label class="training-switch">
+                            <input type="checkbox" role="switch" :checked="item.scopeList.includes(trainingRunScope)" :disabled="busy"
+                              @change="changeTrainingPermission(item, $event)" />
+                            <span class="switch-track" aria-hidden="true" />按储备方案自动刷历练
+                          </label>
+                        </template>
+                      </div>
+                    </div>
+                    <div class="sub-actions">
+                      <button v-if="group.kind === 'advanced' && canUpgradeForMaaYuan(item)" class="btn-upgrade"
+                        type="button" :disabled="busy" @click="upgradeForMaaYuan(item)">
+                        {{ updatingTokenId === item.token_id ? '正在更新…' : '补齐 MaaYuan 同步权限' }}
+                      </button>
+                      <button class="btn-outline btn-copy" type="button" :disabled="busy"
+                        :class="{ 'is-copied': copiedTokenId === item.token_id, 'tutorial-target': maaGuideActive && onboarding.waitingFor === 'maa_copy' && onboarding.maaYuan.connectionId === item.token_id }"
+                        @click="copyExistingToken(item)">
+                        <component :is="copiedTokenId === item.token_id ? Check : Copy" :size="14" aria-hidden="true" />
+                        {{ copyingTokenId === item.token_id ? '正在复制…' : copiedTokenId === item.token_id ? '已复制' : '复制连接码' }}
+                      </button>
+                      <button class="btn-text-danger btn-stop" type="button" :disabled="busy" @click="removeToken(item)">停止连接</button>
+                    </div>
+                  </li>
+                </ul>
+
+                <div v-if="group.kind === 'advanced'" class="dev-footer-row">
+                  <span v-if="tokensLoaded && !group.items.length" class="dev-empty-note">暂无自定义 API 访问凭证。</span>
+                  <button class="btn-outline btn-create-api" type="button" aria-haspopup="dialog"
+                    :aria-expanded="dialogMode === 'advanced'" :disabled="busy" @click="openConnectDialog('advanced', $event.currentTarget)">
+                    <Plus :size="14" aria-hidden="true" />创建 API 访问凭证
                   </button>
                 </div>
-              </form>
-            </details>
-            <p class="connection-safety"><ShieldCheck :size="15" aria-hidden="true" />连接码不是登录密码，请仅提供给你信任的工具。</p>
+              </component>
+            </template>
           </div>
-          <AccountBackupCard id="backup-restore" :account="!accountsLoading && !accountLoadError ? currentAccount : undefined" />
-          <IntegrationReaderConnection
-            v-if="auth.userInfo?.id && canManageAnyFeedback(auth.adminAccess)"
-            :key="'feedback-' + auth.userInfo.id"
-            scope="feedback:read"
-            :user-id="auth.userInfo.id"
-          />
-          <IntegrationReaderConnection
-            v-if="auth.userInfo?.id && canReadDiagnostics"
-            :key="'diagnostics-' + auth.userInfo.id"
-            scope="diagnostics:read"
-            :user-id="auth.userInfo.id"
-          />
-        </div>
-      </section>
 
+          <details v-if="recentFailures.length" class="failures-bar">
+            <summary class="failures-summary">
+              <span class="failures-left"><AlertCircle :size="14" aria-hidden="true" />最近失败记录（{{ recentFailures.length }}）</span>
+              <ChevronDown class="failures-chev" :size="15" aria-hidden="true" />
+            </summary>
+            <div class="failures-body">
+              <ul class="failures-list"><li v-for="(failure, index) in recentFailures" :key="index">{{ failure }}</li></ul>
+              <button class="btn-text-muted" type="button" @click="clearFailures">清空记录</button>
+            </div>
+          </details>
+        </section>
+
+        <AccountBackupCard id="backup-restore" :account="!accountsLoading && !accountLoadError ? currentAccount : undefined" />
+        <section v-if="auth.userInfo?.id && (canReadFeedback || canReadDiagnostics)" class="conn-card admin-card" aria-labelledby="admin-ai-heading">
+          <header class="conn-card-head admin-card-head">
+            <h2 id="admin-ai-heading">管理员 AI 接入</h2><span class="count-pill">仅管理员可见</span>
+          </header>
+          <IntegrationReaderConnection v-if="canReadFeedback" :key="'feedback-' + auth.userInfo.id"
+            scope="feedback:read" :user-id="auth.userInfo.id" />
+          <IntegrationReaderConnection v-if="canReadDiagnostics" :key="'diagnostics-' + auth.userInfo.id"
+            scope="diagnostics:read" :user-id="auth.userInfo.id" />
+        </section>
+      </div>
+
+      <ProfileConnectionDialog :open="!!dialogMode" :mode="dialogMode" :accounts="accounts"
+        v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="customScopes" v-model:remark="customRemark"
+        :accounts-loading="accountsLoading" :account-error="accountLoadError" :from-today="cameFromToday"
+        :can-preview-training-run="canPreviewTrainingRun" :maayuan-tasks="MAAYUAN_SYNC_TASKS"
+        :permission-groups="permissionGroups" :permissions-loading="permissionsLoading" :permission-error="permissionError"
+        :result="newToken" :submitting="!!creatingMode" :copied="tokenCopied" :error="createError"
+        :tutorial-step="maaGuideActive && dialogMode === 'maayuan' ? onboarding.waitingFor : ''"
+        @close="closeConnectDialog" @submit="createConnection" @copy="copyCreatedToken" @choose-account="chooseDialogAccount"
+        @retry-accounts="loadAccounts" @retry-permissions="loadPermissions" @create-account="openAccountManager('create', $event)" />
+
+      <GameAccountManager v-if="accountManagerView" presentation="dialog" :initial-view="accountManagerView"
+        :accounts="accounts" :loading="accountsLoading" :load-error="accountLoadError" @reload="loadAccounts" @close="accountManagerView = ''" />
+
+      <Teleport to="body">
+        <div v-if="notice" class="profile-toast-wrap">
+          <div class="profile-toast-pill" :class="{ 'is-err': noticeError }" :role="noticeError ? 'alert' : 'status'">
+            <span>{{ notice }}</span>
+            <button type="button" class="profile-toast-close" aria-label="关闭提示" @click="dismissNotice"><X :size="14" aria-hidden="true" /></button>
+          </div>
+        </div>
+      </Teleport>
       <SiteFooter>
         <template #big
           >账号与连接码<br /><span>应用 · 账号 · 安全连接</span></template
@@ -660,244 +240,191 @@
 </template>
 
 <script setup>
-import { copyText } from "../../utils/copyText.js";
-import IntegrationReaderConnection from "../../components/IntegrationReaderConnection.vue";
-import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasPermission } from "../../utils/authPermissions.js";
-import OperatorMatchConnection from "../../components/OperatorMatchConnection.vue";
-import { TUTORIALS_ENABLED } from "../../config/features.js";
-import { useOnboardingStore } from '../../stores/onboarding.js'
-import { recordMaaYuanAction, refreshTutorialBusiness, tutorialBusiness } from '../../utils/onboardingTour.js'
-import { useAccountListUpdates } from '../../store/accountList.js'
-import '@/styles/page-header.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  Check,
-  ChevronDown,
-  Copy,
-  ExternalLink,
-  KeyRound,
-  Link2,
-  PackageOpen,
-  Plus,
-  ScanLine,
-  ShieldCheck,
-  Sparkles,
-  TriangleAlert,
-  X,
-} from "@lucide/vue";
+import { AlertCircle, Check, ChevronDown, Copy, ExternalLink, KeyRound, Plus, RefreshCw, ShieldCheck, X } from "@lucide/vue";
+import AccountBackupCard from "../../components/account/AccountBackupCard.vue";
+import AccountSwitcher from "../../components/AccountSwitcher.vue";
+import GameAccountManager from "../../components/GameAccountManager.vue";
+import IntegrationReaderConnection from "../../components/IntegrationReaderConnection.vue";
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import OnboardingGuide from "../../components/OnboardingGuide.vue";
-import TutorialEntry from "../../components/TutorialEntry.vue";
+import OperatorMatchConnection from "../../components/OperatorMatchConnection.vue";
+import ProfileConnectionDialog from "../../components/ProfileConnectionDialog.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
+import TutorialEntry from "../../components/TutorialEntry.vue";
+import { listAccounts } from "../../api/accounts.js";
+import { deleteOpenApiToken, generateOpenApiToken, getOpenApiTokenSecret, getOpenApiPermissions, getOpenApiTokens, updateOpenApiTokenScopes } from "../../api/openApi.js";
+import { TUTORIALS_ENABLED } from "../../config/features.js";
+import { useAccountListUpdates } from "../../store/accountList.js";
+import { activeAccount, normalizeAccountGame } from "../../store/activeAccount.js";
 import { auth } from "../../store/auth.js";
 import { beta } from "../../store/beta.js";
-import AccountSwitcher from "../../components/AccountSwitcher.vue";
-import AccountBackupCard from "../../components/account/AccountBackupCard.vue";
-import GameAccountManager from "../../components/GameAccountManager.vue";
-import { listAccounts } from "../../api/accounts.js";
-import {
-  deleteOpenApiToken,
-  generateOpenApiToken,
-  getOpenApiTokenSecret,
-  getOpenApiPermissions,
-  getOpenApiTokens,
-  updateOpenApiTokenScopes,
-} from "../../api/openApi.js";
-import { activeAccount, normalizeAccountGame } from "../../store/activeAccount.js";
+import { useOnboardingStore } from "../../stores/onboarding.js";
+import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasPermission } from "../../utils/authPermissions.js";
+import { copyText } from "../../utils/copyText.js";
 import { dialog } from "../../utils/dialog.js";
-import {
-  FALLBACK_DESCRIPTIONS as FALLBACK_SCOPES,
-  MAAYUAN_REQUIRED_SCOPES,
-  formatCreateTime as _formatCreateTime,
-  hasEveryScope,
-  mergeScopes,
-  scopeDesc as _scopeDesc,
-  scopeKeys,
-} from "../../utils/openApiToken.js";
+import { recordMaaYuanAction, refreshTutorialBusiness, tutorialBusiness } from "../../utils/onboardingTour.js";
+import { FALLBACK_DESCRIPTIONS, MAAYUAN_REQUIRED_SCOPES, YUANASSIST_REQUIRED_SCOPES, descByKey, formatCreateTime, hasEveryScope, mergeScopes, scopeKeys } from "../../utils/openApiToken.js";
+import "@/styles/page-header.css";
+import "@/styles/skeleton.css";
 
 const MAAYUAN_INSTALL_URL = "https://maayuan.com/Started/Install.html";
 const MAAYUAN_SYNC_TASKS = [
-  { title: "上传库存", mode: "自动识别背包", option: "打开「同步到YuanHub」", icon: PackageOpen },
-  { title: "上传密探采集结果", mode: "采集密探信息", option: "打开「同步至YuanHub」", icon: ScanLine },
-  { title: "自动同步星石背包", mode: "星石背包整理", icon: Sparkles },
-  {
-    title: "读取密探养成状态",
-    mode: "采集密探信息",
-    option: "「仅更新养成中的密探」",
-    mobileMode: "仅更新养成中的密探",
-    icon: ShieldCheck,
-    readOnly: true,
-  },
+  { title: "上传库存", mode: "自动识别背包", option: "打开「同步到YuanHub」" },
+  { title: "上传密探采集结果", mode: "采集密探信息", option: "打开「同步至YuanHub」" },
+  { title: "自动同步星石背包", mode: "星石背包整理" },
+  { title: "读取密探养成状态", mode: "采集密探信息", option: "「仅更新养成中的密探」", readOnly: true },
 ];
-
+const trainingRunScope = "operator:training-run:write";
+const route = useRoute();
 const onboarding = useOnboardingStore();
-const canReadDiagnostics = computed(() => {
-  const access = auth.adminAccess;
-  return access?.roles?.includes('MAAYUAN_DIAGNOSTICS_READER') || access?.superAdmin || access?.operatorAreas?.includes('MAAYUAN');
-});
-onboarding.initialize(String(auth.userInfo?.id || 'guest'));
-const maaGuideActive = computed(() => onboarding.active && onboarding.tutorialTask === 'maayuan-first-sync' && onboarding.ownerId === String(auth.userInfo?.id || 'guest'));
-const maaTutorialTarget = computed(() => {
-  if (onboarding.tutorialTask !== 'maayuan-first-sync') return '';
-  if (showMaaYuanConnect.value && ['maa_account', 'maa_create'].includes(onboarding.waitingFor)) return '#maayuan-tutorial-form';
-  if (['maa_copy', 'maa_sync', 'verified'].includes(onboarding.waitingFor)) {
-    if (newToken.value?.token_id === onboarding.maaYuan.connectionId) return '#maayuan-tutorial-copy';
-    if (maaConnectionTutorialOutletId.value) return `[id="${maaConnectionTutorialOutletId.value}"]`;
-    if (tokens.value.some(token => token.token_id === onboarding.maaYuan.connectionId)) return '#maayuan-tutorial-connection';
-  }
-  return '#maayuan-tutorial-start';
-});
+onboarding.initialize(String(auth.userInfo?.id || "guest"));
+
 const tokens = ref([]);
 const permissions = ref([]);
 const accounts = ref([]);
-const connectionGroups = computed(() => {
-  const accountsById = new Map(accounts.value.map(account => [account.id, account]));
-  const groups = new Map();
-  // 列表已按创建时间倒序，首次遇到的连接决定该组的位置。
-  for (const tokenItem of tokens.value) {
-    const account = accountsById.get(tokenItem.account_id);
-    const deleted = !account && tokenItem.account_name === "已删除账号";
-    const key = deleted ? "deleted" : `account:${tokenItem.account_id}`;
-    if (!groups.has(key)) {
-      groups.set(key, {
-        key,
-        deleted,
-        name: account?.name || tokenItem.account_name || tokenItem.account_id,
-        game: account?.game,
-        tokens: [],
-      });
-    }
-    groups.get(key).tokens.push(tokenItem);
-  }
-  const deletedGroup = groups.get("deleted");
-  groups.delete("deleted");
-  return deletedGroup ? [...groups.values(), deletedGroup] : [...groups.values()];
-});
-const canCollapseConnectionGroups = computed(() => connectionGroups.value.length >= 2);
-const collapsedConnectionGroups = ref(readCollapsedConnectionGroups(auth.userInfo?.id));
-useAccountListUpdates(next => {
-  invalidateAccountLoad();
-  accounts.value = next;
-});
 const accountsLoading = ref(true);
 const accountLoadError = ref("");
-const loading = ref(false);
-const permissionsLoading = ref(false);
+const accountManagerView = ref("");
+const initialTokenLoad = ref(true);
+const tokensLoaded = ref(false);
 const error = ref("");
-const maaTutorialGroupKey = computed(() => {
-  if (!maaGuideActive.value || loading.value || error.value) return "";
-  if (!["maa_copy", "maa_sync", "verified"].includes(onboarding.waitingFor)) return "";
-  const tokenId = onboarding.maaYuan.connectionId;
-  const group = connectionGroups.value.find(group => group.tokens.some(token => token.token_id === tokenId));
-  return group?.key || "";
-});
-const maaConnectionTutorialOutletId = computed(() => {
-  const key = maaTutorialGroupKey.value;
-  if (!key || isConnectionGroupCollapsed(key)) return "";
-  return `maayuan-tutorial-connection-${encodeURIComponent(key)}-${encodeURIComponent(onboarding.maaYuan.connectionId)}`;
-});
+const permissionsLoading = ref(false);
 const permissionError = ref("");
 const creatingMode = ref("");
+const createError = ref("");
 const updatingTokenId = ref("");
 const copyingTokenId = ref("");
+const copiedTokenId = ref("");
+const highlightedTokenId = ref("");
+const openPermTokenId = ref("");
+const devOpen = ref(null);
 const notice = ref("");
 const noticeError = ref(false);
 const recentFailures = ref([]);
-let noticeTimer = null;
-let layoutFrame = null;
-let accountLoadVersion = 0;
+let noticeTimer, highlightTimer, copyTimer;
+let accountLoadVersion = 0, tokenLoadVersion = 0, ownerVersion = 0, connectionContextVersion = 0;
 let profileAlive = true;
 
-const showMaaYuanConnect = ref(false);
-const addingConnection = ref(false);
-const connectionHeading = ref(null);
-const addConnectionButton = ref(null);
-let connectionManagerScroll = 0;
-const maaAccountId = ref("");
-const maaTrainingRun = ref(false);
-const trainingRunScope = "operator:training-run:write";
-const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_TRAINING_RUN_USE));
-watch([maaAccountId, showMaaYuanConnect], () => { maaTrainingRun.value = false; });
-const customAccountId = ref("");
-const maaAccountChosen = ref(false);
-const customAccountChosen = ref(false);
-const maaSelectedAccount = computed(() => accounts.value.find(account => account.id === maaAccountId.value));
-const customScopes = ref([]);
-watch(canPreviewTrainingRun, allowed => {
-  if (allowed) return;
-  maaTrainingRun.value = false;
-  customScopes.value = customScopes.value.filter(scope => scope !== trainingRunScope);
-}, { flush: "sync" });
-const customRemark = ref("");
+const dialogMode = ref("");
 const newToken = ref(null);
-const newTokenPanel = ref(null);
-const newTokenKind = ref("maayuan");
 const tokenCopied = ref(false);
-const maaAccountSelect = ref(null);
-const maaYuanConnectPanel = ref(null);
-const route = useRoute();
-
-const accountManagerView = ref("");
+const maaAccountId = ref("");
+const maaAccountChosen = ref(false);
+const maaTrainingRun = ref(false);
+const yaAccountId = ref("");
+const yaAccountChosen = ref(false);
+const customAccountId = ref("");
+const customAccountChosen = ref(false);
+const customScopes = ref([]);
+const customRemark = ref("");
+const accountSelections = { maayuan: maaAccountId, yuanassist: yaAccountId, advanced: customAccountId };
+const accountChoices = { maayuan: maaAccountChosen, yuanassist: yaAccountChosen, advanced: customAccountChosen };
+const dialogAccountId = computed({
+  get: () => accountSelections[dialogMode.value]?.value || "",
+  set: id => { if (dialogMode.value) accountSelections[dialogMode.value].value = id; },
+});
+const yaSelectedAccount = computed(() => accounts.value.find(account => account.id === yaAccountId.value));
 const currentAccount = computed(() => accounts.value.find(account => account.id === activeAccount.id));
+const canReadFeedback = computed(() => canManageAnyFeedback(auth.adminAccess));
+const canReadDiagnostics = computed(() => {
+  const access = auth.adminAccess;
+  return access?.roles?.includes("MAAYUAN_DIAGNOSTICS_READER") || access?.superAdmin || access?.operatorAreas?.includes("MAAYUAN");
+});
+const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_TRAINING_RUN_USE));
+const cameFromToday = computed(() => route.query.connect === "maayuan" && route.query.from === "today");
+const busy = computed(() => initialTokenLoad.value || !!creatingMode.value || !!updatingTokenId.value || !!copyingTokenId.value);
+const maaGuideTask = computed(() => onboarding.tutorialTask === "maayuan-first-sync" && onboarding.ownerId === String(auth.userInfo?.id || "guest"));
+const maaGuideActive = computed(() => maaGuideTask.value && onboarding.active);
+
+const permissionGroups = computed(() => [
+  { key: "inventory", title: "库存数据" },
+  { key: "operator", title: "密探数据" },
+  { key: "star", title: "星石采集" },
+  { key: "calendar", title: "活动日历" },
+].map(group => ({
+  ...group,
+  items: permissions.value.filter(permission => permission.scope.startsWith(group.key + ":") && permission.scope !== trainingRunScope)
+    .map(permission => ({ ...permission, title: friendlyPermissionTitle(permission.scope), description: permissionMeta(permission) })),
+})).filter(group => group.items.length));
+
+const groupedTokens = computed(() => {
+  const accountsById = new Map(accounts.value.map(account => [account.id, account]));
+  const groups = { maayuan: [], yuanassist: [], advanced: [] };
+  for (const token of tokens.value) {
+    if (token.token_id === newToken.value?.token_id) continue;
+    const account = accountsById.get(token.account_id);
+    const kind = supportsYuanAssist(token) ? "yuanassist" : supportsMaaYuan(token) ? "maayuan" : "advanced";
+    groups[kind].push({
+      ...token,
+      accountName: account?.name || token.account_name || token.account_id,
+      deleted: !account && token.account_name === "已删除账号",
+      game: account ? normalizeAccountGame(account.game) : "",
+      scopeList: scopeKeys(token.scopes),
+    });
+  }
+  return groups;
+});
+const otherTokens = computed(() => groupedTokens.value.advanced);
+const connectionSections = computed(() => [
+  { kind: "maayuan", title: "MaaYuan 同步", icon: "/icons/maa.webp", iconClass: "is-maa", description: "连接码填在 MaaYuan 主界面的 YuanHub 连接码" },
+  { kind: "yuanassist", title: "YuanAssist", icon: "/icons/yuanassist.webp", iconClass: "is-ya", description: "在 YuanAssist 中绑定 YuanHub 时粘贴" },
+  { kind: "match" },
+  { kind: "advanced", title: "其他连接与开发者 API", description: "为自建脚本或第三方工具手动配置权限与访问凭证" },
+].map(group => {
+  const items = groupedTokens.value[group.kind];
+  return items ? { ...group, items, accountCount: new Set(items.filter(item => !item.deleted).map(item => item.account_id)).size } : group;
+}));
+
+const tutorialConnection = computed(() => {
+  if (!maaGuideTask.value || !["maa_copy", "maa_sync", "verified"].includes(onboarding.waitingFor)) return null;
+  return tokens.value.find(token => token.token_id === onboarding.maaYuan.connectionId);
+});
+const maaConnectionTutorialOutletId = computed(() => {
+  if (!tutorialConnection.value) return "";
+  if (!devOpen.value && otherTokens.value.some(item => item.token_id === tutorialConnection.value.token_id)) return "";
+  return "maayuan-tutorial-connection-" + encodeURIComponent(tutorialConnection.value.token_id);
+});
+const maaTutorialTarget = computed(() => {
+  if (!maaGuideTask.value) return "";
+  if (dialogMode.value === "maayuan") {
+    if (newToken.value) return "#maayuan-tutorial-copy";
+    return "#maayuan-tutorial-form";
+  }
+  if (maaConnectionTutorialOutletId.value) return `[id="${maaConnectionTutorialOutletId.value}"]`;
+  return "#maayuan-tutorial-start";
+});
 
 function openAccountManager(view, event) {
   if (accountsLoading.value || accountLoadError.value || !beta.canUseBetaFeatures || accountManagerView.value) return;
-  event.currentTarget.focus();
+  event.currentTarget?.focus();
   accountManagerView.value = view;
 }
 
-const tokenCount = computed(function () {
-  return tokens.value.length;
-});
-const busy = computed(function () {
-  return (
-    loading.value ||
-    !!creatingMode.value ||
-    !!updatingTokenId.value ||
-    !!copyingTokenId.value
-  );
-});
-const cameFromToday = computed(function () {
-  return route.query.connect === "maayuan" && route.query.from === "today";
-});
-const permissionGroups = computed(function () {
-  return [
-    {
-      key: "inventory",
-      title: "库存数据",
-      items: permissions.value.filter(function (permission) {
-        return permission.scope.startsWith("inventory:");
-      }),
-    },
-    {
-      key: "operator",
-      title: "密探数据",
-      items: permissions.value.filter(function (permission) {
-        return permission.scope.startsWith("operator:") && (canPreviewTrainingRun.value || permission.scope !== trainingRunScope);
-      }),
-    },
-    {
-      key: "star",
-      title: "星石采集",
-      items: permissions.value.filter(function (permission) {
-        return permission.scope.startsWith("star:");
-      }),
-    },
-    {
-      key: "calendar",
-      title: "活动日历",
-      items: permissions.value.filter(function (permission) {
-        return permission.scope.startsWith("calendar:");
-      }),
-    },
-  ].filter(function (group) {
-    return group.items.length;
-  });
-});
+function onDevToggle(event) {
+  devOpen.value = event.currentTarget.open;
+}
 
+function permissionPanelId(tokenId) {
+  return "profile-permissions-" + encodeURIComponent(tokenId);
+}
+function closePermissions(restoreFocus = false) {
+  const tokenId = openPermTokenId.value;
+  if (!tokenId) return;
+  openPermTokenId.value = "";
+  if (restoreFocus === true) document.getElementById(permissionPanelId(tokenId) + "-trigger")?.focus();
+}
+async function clearFailures() {
+  recentFailures.value = [];
+  await nextTick();
+  document.querySelector("#connect-apps-heading")?.focus({ preventScroll: true });
+}
+
+function permissionTitle(scope) {
+  if (scope === trainingRunScope && !canPreviewTrainingRun.value) return "自动刷历练（需管理员权限）";
+  return FRIENDLY_PERMISSION_TITLES[scope] || descByKey(scope, permissions.value, FALLBACK_DESCRIPTIONS);
+}
 const FRIENDLY_PERMISSION_TITLES = {
   "inventory:read": "查看当前库存",
   "inventory:write": "导入并更新库存",
@@ -922,37 +449,19 @@ function permissionMeta(permission) {
     ? description + " · " + permission.scope
     : permission.scope;
 }
-function scopeDesc(scope) {
-  return (
-    scopeKeys(scope)
-      .map(function (key) {
-        if (key === trainingRunScope && !canPreviewTrainingRun.value) return "自动刷历练（需管理员权限）";
-        return (
-          FRIENDLY_PERMISSION_TITLES[key] ||
-          _scopeDesc([key], permissions.value, FALLBACK_SCOPES)
-        );
-      })
-      .join("、") || "权限信息无法识别"
-  );
-}
-function scopeSummary(scopes) {
-  const keys = scopeKeys(scopes);
-  if (!keys.length) return "权限信息无法识别";
-  return scopeDesc(keys.slice(0, 2)) + (keys.length > 2 ? ` 等 ${keys.length} 项权限` : "");
-}
 function supportsMaaYuan(tokenItem) {
   return hasEveryScope(tokenItem && tokenItem.scopes, MAAYUAN_REQUIRED_SCOPES);
 }
+function supportsYuanAssist(tokenItem) {
+  return tokenItem.remark === "YuanAssist" && hasEveryScope(tokenItem.scopes, YUANASSIST_REQUIRED_SCOPES);
+}
 function canUpgradeForMaaYuan(tokenItem) {
-  if (supportsMaaYuan(tokenItem)) return false;
+  if (tokenItem.remark === "YuanAssist" || supportsMaaYuan(tokenItem)) return false;
   const scopes = scopeKeys(tokenItem.scopes);
   return ["inventory:write", "operator:scan:write", "star:sync:write"].some(scope => scopes.includes(scope));
 }
 function tokenLabel(tokenItem) {
   return tokenItem.remark || "自定义 API 连接";
-}
-function formatCreateTime(value) {
-  return _formatCreateTime(value);
 }
 
 function toast(text, isError) {
@@ -980,7 +489,11 @@ function applyDefaultAccounts() {
   const defaultId = accounts.value.find(account => account.id === activeAccount.id)?.id || accounts.value[0]?.id || "";
   if (creatingMode.value !== "maayuan") {
     if (!accounts.value.some(account => account.id === maaAccountId.value)) maaAccountChosen.value = false;
-    if (!maaAccountChosen.value) maaAccountId.value = maaGuideActive.value && !onboarding.maaYuan.accountId ? "" : defaultId;
+    if (!maaAccountChosen.value) maaAccountId.value = maaGuideActive.value ? accounts.value.find(account => account.id === onboarding.maaYuan.accountId)?.id || "" : defaultId;
+  }
+  if (creatingMode.value !== "yuanassist") {
+    if (!yaSelectedAccount.value) yaAccountChosen.value = false;
+    if (!yaAccountChosen.value) yaAccountId.value = defaultId;
   }
   if (creatingMode.value !== "advanced") {
     if (!accounts.value.some(account => account.id === customAccountId.value)) customAccountChosen.value = false;
@@ -988,22 +501,21 @@ function applyDefaultAccounts() {
   }
 }
 
-function connectionAccountLabel(account) {
-  return account ? normalizeAccountGame(account.game) + " · " + account.name : "未选择游戏账号";
-}
-
 async function loadTokens() {
+  const version = ++tokenLoadVersion;
   const userId = auth.userInfo?.id;
-  loading.value = true;
+  const isCurrent = () => profileAlive && version === tokenLoadVersion && userId === auth.userInfo?.id;
   error.value = "";
   try {
     const data = await getOpenApiTokens();
-    if (userId !== auth.userInfo?.id) return;
+    if (!isCurrent()) return;
     tokens.value = Array.isArray(data) ? data : [];
+    tokensLoaded.value = true;
+    devOpen.value ??= otherTokens.value.some(canUpgradeForMaaYuan);
   } catch (err) {
-    if (userId === auth.userInfo?.id) error.value = humanErr(err, "连接列表加载失败，请稍后重试");
+    if (isCurrent()) error.value = humanErr(err, "连接列表加载失败，请稍后重试");
   } finally {
-    loading.value = false;
+    if (isCurrent()) initialTokenLoad.value = false;
   }
 }
 
@@ -1060,232 +572,161 @@ async function loadPermissions() {
   }
 }
 
-function beginMaaYuanTutorial(connection) {
+function beginMaaYuanTutorial() {
   if (!TUTORIALS_ENABLED) return;
-  onboarding.initialize(String(auth.userInfo?.id || 'guest'));
-  if (connection && connection.token_id !== onboarding.maaYuan.connectionId) onboarding.setMaaYuanCheckpoint({ connectionId: connection.token_id, accountId: connection.account_id, phase: 'token-created' });
-  onboarding.start('maayuan-first-sync');
-  tutorialBusiness.maaFormOpen = showMaaYuanConnect.value;
-  if (showMaaYuanConnect.value && !onboarding.maaYuan.connectionId && !onboarding.maaYuan.accountId) {
-    if (maaAccountChosen.value && maaAccountId.value) recordMaaYuanAction('account', { accountId: maaAccountId.value });
-    else maaAccountId.value = '';
+  onboarding.initialize(String(auth.userInfo?.id || "guest"));
+  onboarding.start("maayuan-first-sync");
+  tutorialBusiness.maaFormOpen = dialogMode.value === "maayuan" && !newToken.value;
+  if (!onboarding.maaYuan.accountId) {
+    if (tutorialBusiness.maaFormOpen && maaAccountChosen.value && maaAccountId.value) {
+      recordMaaYuanAction("account", { accountId: maaAccountId.value });
+    } else {
+      maaAccountChosen.value = false;
+      applyDefaultAccounts();
+    }
   }
   void refreshTutorialBusiness();
 }
 
-function chooseMaaAccount() {
-  maaAccountChosen.value = true;
-  recordMaaYuanAction('account', { accountId: maaAccountId.value });
+function chooseDialogAccount() {
+  const kind = dialogMode.value;
+  if (!kind) return;
+  accountChoices[kind].value = true;
+  if (kind === "maayuan") recordMaaYuanAction("account", { accountId: maaAccountId.value });
 }
 
-function closeMaaYuanForm() {
-  showMaaYuanConnect.value = false;
-  recordMaaYuanAction('connect', { open: false });
-}
-
-async function openConnectionSetup() {
-  connectionManagerScroll = window.scrollY;
-  addingConnection.value = true;
-  await nextTick();
-  connectionHeading.value?.scrollIntoView({ block: 'start', behavior: 'auto' });
-  connectionHeading.value?.focus({ preventScroll: true });
-}
-
-async function showConnectionManager() {
-  addingConnection.value = false;
-  await nextTick();
-  window.scrollTo({ top: connectionManagerScroll, behavior: 'auto' });
-  addConnectionButton.value?.focus({ preventScroll: true });
-}
-
-function openMaaYuanConnect() {
+function openConnectDialog(kind, trigger) {
   if (!beta.canUseBetaFeatures) { toast("请先前往内测页面确认体验资格。", true); return; }
-  showMaaYuanConnect.value = !showMaaYuanConnect.value;
-  if (showMaaYuanConnect.value) {
-    addingConnection.value = true;
-    applyDefaultAccounts();
-    if (maaGuideActive.value && !onboarding.maaYuan.accountId) maaAccountId.value = "";
-    void nextTick(() => {
-      maaAccountSelect.value?.scrollIntoView({ block: 'center', behavior: 'auto' });
-      maaAccountSelect.value?.focus({ preventScroll: true });
-    });
-  }
-  recordMaaYuanAction('connect', { open: showMaaYuanConnect.value });
-}
-
-async function revealMaaYuanConnect() {
-  if (!beta.canUseBetaFeatures) return;
-  addingConnection.value = true;
-  showMaaYuanConnect.value = true;
+  if (dialogMode.value || creatingMode.value) return;
+  trigger?.focus({ preventScroll: true });
+  closePermissions();
+  createError.value = "";
+  customScopes.value = [];
+  customRemark.value = "";
+  maaTrainingRun.value = false;
   applyDefaultAccounts();
-  await nextTick();
-
-  const panel = maaYuanConnectPanel.value;
-  if (!panel) return;
-  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  panel.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-  (maaAccountSelect.value || panel).focus({ preventScroll: true });
+  dialogMode.value = kind;
+  if (kind === "maayuan") recordMaaYuanAction("connect", { open: true });
 }
 
-async function openMaaYuanFromRoute() {
-  if (route.query.connect === "maayuan") await revealMaaYuanConnect();
-}
-
-function connectionGroupListId(key) {
-  return `profile-connection-group-${encodeURIComponent(key)}`;
-}
-
-function collapsedConnectionGroupsStorageKey(userId) {
-  return `yuanhub:profile:collapsed-connection-groups:${userId}`;
-}
-
-function readCollapsedConnectionGroups(userId) {
-  if (!userId) return new Set();
-  try {
-    const keys = JSON.parse(localStorage.getItem(collapsedConnectionGroupsStorageKey(userId)));
-    if (Array.isArray(keys)) return new Set(keys.filter(key => typeof key === "string"));
-  } catch {
-    // 存储不可用或内容损坏时默认展开。
-  }
-  return new Set();
-}
-
-function isConnectionGroupCollapsed(key) {
-  return canCollapseConnectionGroups.value && collapsedConnectionGroups.value.has(key);
-}
-
-function setConnectionGroupCollapsed(key, collapsed) {
-  const keys = collapsedConnectionGroups.value;
-  if (keys.has(key) === collapsed) return;
-  if (collapsed) keys.add(key);
-  else keys.delete(key);
-  const userId = auth.userInfo?.id;
-  if (!userId) return;
-  try {
-    localStorage.setItem(collapsedConnectionGroupsStorageKey(userId), JSON.stringify([...keys]));
-  } catch {
-    // 存储不可用时仍可在当前页面折叠。
+function openMaaYuanFromRoute() {
+  if (route.query.connect === "maayuan" && beta.canUseBetaFeatures) {
+    openConnectDialog("maayuan", document.getElementById("profile-connect-maayuan"));
   }
 }
 
-function toggleConnectionGroup(key) {
-  if (canCollapseConnectionGroups.value) setConnectionGroupCollapsed(key, !isConnectionGroupCollapsed(key));
-}
-
-function showCreatedToken(created, kind, accountId) {
-  if (created?.token_id) setConnectionGroupCollapsed(`account:${accountId}`, false);
-  newToken.value = created || null;
-  newTokenKind.value = kind;
+function resetDialog() {
+  if (dialogMode.value === "maayuan") {
+    recordMaaYuanAction("connect", { open: false });
+    tutorialBusiness.maaFormOpen = false;
+  }
+  dialogMode.value = "";
+  newToken.value = null;
   tokenCopied.value = false;
+  createError.value = "";
 }
 
-async function focusCreatedToken() {
-  await nextTick();
-  const panel = newTokenPanel.value;
-  if (!panel) return;
-  const reduceMotion =
-    window.matchMedia &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  panel.scrollIntoView({
-    behavior: reduceMotion ? "auto" : "smooth",
-    block: "start",
-  });
-  panel.focus({ preventScroll: true });
+function highlightToken(id) {
+  clearTimeout(highlightTimer);
+  highlightedTokenId.value = id;
+  highlightTimer = setTimeout(() => { highlightedTokenId.value = ""; }, 2600);
 }
 
-function keepFocusedTokenVisible() {
-  const panel = newTokenPanel.value;
-  if (!panel || document.activeElement !== panel) return;
-  if (layoutFrame) cancelAnimationFrame(layoutFrame);
-  layoutFrame = requestAnimationFrame(function () {
-    panel.scrollIntoView({ behavior: "auto", block: "start" });
-  });
-}
-
-async function createMaaYuanConnection() {
-  if (!beta.canUseBetaFeatures) { toast("请先前往内测页面确认体验资格。", true); return; }
+function closeConnectDialog() {
   if (creatingMode.value) return;
-  if (!maaAccountId.value) {
-    toast("请先选择数据要保存到哪个游戏账号", true);
-    return;
-  }
-  creatingMode.value = "maayuan";
+  const created = newToken.value;
+  resetDialog();
+  if (!created) return;
+  // Keep the application rows in place while the result is open; retain only metadata afterward.
+  const { token, ...item } = created;
+  tokens.value = [{ ...item, token_hint: token.slice(-4) }, ...tokens.value.filter(entry => entry.token_id !== item.token_id)];
+  if (otherTokens.value.some(entry => entry.token_id === item.token_id)) devOpen.value = true;
+  highlightToken(item.token_id);
+  void loadTokens();
+}
+
+async function createConnection() {
+  if (!beta.canUseBetaFeatures || creatingMode.value || newToken.value) return;
+  const kind = dialogMode.value;
+  const targetAccountId = dialogAccountId.value;
+  if (!kind || accountsLoading.value || accountLoadError.value || !accounts.value.some(account => account.id === targetAccountId)) return;
+  const isMaa = kind === "maayuan";
+  const advanced = kind === "advanced";
+  const remark = advanced ? customRemark.value || null : isMaa ? "MaaYuan" : "YuanAssist";
+  const scopes = advanced ? customScopes.value.slice() : [...(isMaa ? MAAYUAN_REQUIRED_SCOPES : YUANASSIST_REQUIRED_SCOPES)];
+  if (isMaa && canPreviewTrainingRun.value && maaTrainingRun.value) scopes.push(trainingRunScope);
+  if (!scopes.length || (advanced && (permissionsLoading.value || permissionError.value))) return;
+
+  const version = connectionContextVersion;
   const userId = auth.userInfo?.id;
-  const targetAccountId = maaAccountId.value;
+  const isCurrent = () => profileAlive && version === connectionContextVersion && userId === auth.userInfo?.id && beta.canUseBetaFeatures;
+  const label = advanced ? "API 访问凭证" : remark + " 连接码";
+  creatingMode.value = kind;
+  createError.value = "";
   try {
-    const created = await generateOpenApiToken({
-      accountId: maaAccountId.value,
-      scopes: maaTrainingRun.value ? [...MAAYUAN_REQUIRED_SCOPES, trainingRunScope] : MAAYUAN_REQUIRED_SCOPES.slice(),
-      remark: "MaaYuan",
-    });
-    if (userId !== auth.userInfo?.id) return;
-    if (!created?.token_id || typeof created.token !== 'string' || !created.token || (created.account_id && created.account_id !== targetAccountId)) throw new Error('连接码响应无效，请重新读取现有连接');
-    showCreatedToken(created, "maayuan", targetAccountId);
-    recordMaaYuanAction('created', { connectionId: created.token_id, accountId: targetAccountId });
-    showMaaYuanConnect.value = false;
-    addingConnection.value = false;
-    await focusCreatedToken();
-    if (userId !== auth.userInfo?.id) return;
-    toast("MaaYuan 连接码已创建");
-    await loadTokens();
-  } catch (err) {
-    if (userId === auth.userInfo?.id) {
-      maaAccountId.value = targetAccountId;
-      maaAccountChosen.value = true;
-      toast(humanErr(err, "MaaYuan 连接码创建失败"), true);
+    const created = await generateOpenApiToken({ accountId: targetAccountId, scopes, remark });
+    if (!isCurrent()) return;
+    if (!created?.token_id || typeof created.token !== "string" || !created.token || created.account_id !== targetAccountId) {
+      throw new Error("连接码响应无效，请重新读取现有连接");
     }
+    newToken.value = created;
+    tokenCopied.value = false;
+    if (isMaa) {
+      recordMaaYuanAction("created", { connectionId: created.token_id, accountId: targetAccountId });
+      tutorialBusiness.maaFormOpen = false;
+    }
+    toast(label + "已创建");
+  } catch (err) {
+    if (!isCurrent()) return;
+    const selection = accountSelections[kind];
+    selection.value = targetAccountId;
+    accountChoices[kind].value = true;
+    createError.value = humanErr(err, label + "创建失败");
+    toast(createError.value, true);
   } finally {
-    creatingMode.value = "";
-    applyDefaultAccounts();
+    if (isCurrent()) {
+      creatingMode.value = "";
+      applyDefaultAccounts();
+    }
   }
 }
 
-async function createAdvancedToken() {
-  if (!beta.canUseBetaFeatures) { toast("请先前往内测页面确认体验资格。", true); return; }
-  if (creatingMode.value) return;
-  if (!customAccountId.value) {
-    toast("请先选择要绑定的游戏账号", true);
-    return;
-  }
-  if (!customScopes.value.length) {
-    toast("请至少选择一项权限", true);
-    return;
-  }
-  creatingMode.value = "advanced";
-  const userId = auth.userInfo?.id;
-  const targetAccountId = customAccountId.value;
-  try {
-    const created = await generateOpenApiToken({
-      accountId: customAccountId.value,
-      scopes: customScopes.value.slice(),
-      remark: customRemark.value || null,
-    });
-    if (userId !== auth.userInfo?.id) return;
-    showCreatedToken(created, "advanced", targetAccountId);
-    addingConnection.value = false;
-    await focusCreatedToken();
-    if (userId !== auth.userInfo?.id) return;
-    customScopes.value = [];
-    customRemark.value = "";
-    toast("API 访问凭证已创建");
-    await loadTokens();
-  } catch (err) {
-    if (userId === auth.userInfo?.id) {
-      customAccountId.value = targetAccountId;
-      customAccountChosen.value = true;
-      toast(humanErr(err, "API 访问凭证创建失败"), true);
-    }
-  } finally {
-    creatingMode.value = "";
-    applyDefaultAccounts();
-  }
+function recordExistingCopy(item) {
+  copiedTokenId.value = item.token_id;
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { copiedTokenId.value = ""; }, 2000);
+  recordMaaYuanAction("copied", { connectionId: item.token_id, accountId: item.account_id });
+  toast("连接码已复制");
 }
 
+async function copyCreatedToken(token) {
+  const created = newToken.value;
+  const kind = dialogMode.value;
+  const userId = auth.userInfo?.id;
+  const isCurrent = () => profileAlive && userId === auth.userInfo?.id && newToken.value === created && beta.canUseBetaFeatures;
+  try {
+    await copyText(token);
+  } catch {
+    if (isCurrent()) {
+      createError.value = "复制失败，请手动选择连接码复制";
+      toast(createError.value, true);
+    }
+    return;
+  }
+  if (!isCurrent()) return;
+  createError.value = "";
+  tokenCopied.value = true;
+  if (kind === "maayuan") recordMaaYuanAction("copied", { connectionId: created.token_id, accountId: created.account_id });
+  const app = kind === "maayuan" ? "MaaYuan" : kind === "yuanassist" ? "YuanAssist" : "";
+  toast(app ? `连接码已复制，可以去 ${app} 中粘贴了` : "连接码已复制");
+}
 async function changeTrainingPermission(tokenItem, event) {
   const enabled = event.target.checked;
   event.target.checked = !enabled;
   if (busy.value || !beta.canUseBetaFeatures || !canPreviewTrainingRun.value) return;
   const owner = auth.userInfo?.id;
+  const version = ownerVersion;
+  const isCurrent = () => profileAlive && version === ownerVersion && owner === auth.userInfo?.id;
   const scopes = scopeKeys(tokenItem.scopes);
   const next = enabled ? mergeScopes(scopes, trainingRunScope) : scopes.filter(scope => scope !== trainingRunScope);
   if (!next.length) { toast("这是连接的唯一权限，如需撤销请停止连接。", true); return; }
@@ -1294,17 +735,17 @@ async function changeTrainingPermission(tokenItem, event) {
     title: action + "自动刷历练权限？",
     message: "将更新「" + (tokenItem.account_name || tokenItem.account_id) + "」的「" + tokenLabel(tokenItem) + "」连接码。",
     confirmText: action
-  }) || owner !== auth.userInfo?.id || !canPreviewTrainingRun.value) return;
+  }) || !isCurrent() || !beta.canUseBetaFeatures || !canPreviewTrainingRun.value) return;
   updatingTokenId.value = tokenItem.token_id;
   try {
     await updateOpenApiTokenScopes(tokenItem.token_id, next);
-    if (owner !== auth.userInfo?.id) return;
+    if (!isCurrent()) return;
     await loadTokens();
-    toast("自动刷历练权限已更新");
+    if (isCurrent()) toast("自动刷历练权限已更新");
   } catch (err) {
-    if (owner === auth.userInfo?.id) toast(humanErr(err, "权限更新失败，请稍后重试"), true);
+    if (isCurrent()) toast(humanErr(err, "权限更新失败，请稍后重试"), true);
   } finally {
-    updatingTokenId.value = "";
+    if (isCurrent()) updatingTokenId.value = "";
   }
 }
 
@@ -1313,6 +754,8 @@ async function upgradeForMaaYuan(tokenItem) {
   const id = tokenItem && tokenItem.token_id;
   if (!id || updatingTokenId.value) return;
   const ownerId = auth.userInfo?.id;
+  const version = ownerVersion;
+  const isCurrent = () => profileAlive && version === ownerVersion && ownerId === auth.userInfo?.id;
   const nextScopes = mergeScopes(tokenItem.scopes, MAAYUAN_REQUIRED_SCOPES);
   const label = tokenLabel(tokenItem);
   if (!(await dialog.confirm({
@@ -1322,25 +765,28 @@ async function upgradeForMaaYuan(tokenItem) {
         "”补齐 MaaYuan 的库存上传、密探采集上传、密探读取和星石截图上传权限。连接码不会变化，原有权限也会保留。",
       type: "danger",
       confirmText: "补齐权限",
-    })) || auth.userInfo?.id !== ownerId) return;
+    })) || !isCurrent() || !beta.canUseBetaFeatures) return;
   updatingTokenId.value = id;
   try {
     await updateOpenApiTokenScopes(id, nextScopes);
+    if (!isCurrent()) return;
     toast("MaaYuan 权限已补全，原连接码无需重新填写");
     await loadTokens();
   } catch (err) {
-    toast(humanErr(err, "权限更新失败，请稍后重试"), true);
+    if (isCurrent()) toast(humanErr(err, "权限更新失败，请稍后重试"), true);
   } finally {
-    updatingTokenId.value = "";
+    if (isCurrent()) updatingTokenId.value = "";
   }
 }
 
 async function removeToken(tokenItem) {
   const id = tokenItem && tokenItem.token_id;
-  if (!id) return;
+  if (!id || busy.value) return;
   const label = tokenLabel(tokenItem);
   const account = tokenItem.account_name || tokenItem.account_id;
   const ownerId = auth.userInfo?.id;
+  const version = ownerVersion;
+  const isCurrent = () => profileAlive && version === ownerVersion && ownerId === auth.userInfo?.id;
   if (!(await dialog.confirm({
       title: "停止连接",
       message: "停止“" +
@@ -1350,13 +796,18 @@ async function removeToken(tokenItem) {
         "”后，使用这条连接码的工具将立即无法继续上传或读取数据。",
       type: "danger",
       confirmText: "停止连接",
-    })) || auth.userInfo?.id !== ownerId) return;
+    })) || !isCurrent()) return;
+  updatingTokenId.value = id;
   try {
     await deleteOpenApiToken(id);
+    if (!isCurrent()) return;
+    tokens.value = tokens.value.filter(token => token.token_id !== id);
     toast("连接已停止");
     await loadTokens();
   } catch (err) {
-    toast(humanErr(err, "停止连接失败，请稍后重试"), true);
+    if (isCurrent()) toast(humanErr(err, "停止连接失败，请稍后重试"), true);
+  } finally {
+    if (isCurrent()) updatingTokenId.value = "";
   }
 }
 
@@ -1364,10 +815,12 @@ async function copyExistingToken(tokenItem) {
   const id = tokenItem?.token_id;
   if (!id || copyingTokenId.value) return;
   const ownerId = auth.userInfo?.id;
+  const version = ownerVersion;
+  const isCurrent = () => profileAlive && version === ownerVersion && ownerId === auth.userInfo?.id;
   copyingTokenId.value = id;
   try {
     const tokenPromise = getOpenApiTokenSecret(id).then(function (result) {
-      if (auth.userInfo?.id !== ownerId) throw new Error("登录用户已切换");
+      if (!isCurrent()) throw new Error("登录用户已切换");
       if (typeof result?.token !== "string" || !result.token) throw new Error("连接码响应无效");
       return result.token;
     });
@@ -1386,686 +839,103 @@ async function copyExistingToken(tokenItem) {
           }),
         ]);
         await tokenPromise;
-        if (auth.userInfo?.id !== ownerId) return;
-        recordMaaYuanAction('copied', { connectionId: id, accountId: tokenItem.account_id });
-        toast("连接码已复制");
+        if (!isCurrent()) return;
+        recordExistingCopy(tokenItem);
         return;
       } catch (_clipboardError) {
-        if (auth.userInfo?.id !== ownerId) return;
+        if (!isCurrent()) return;
       }
     }
     const token = await tokenPromise;
-    if (auth.userInfo?.id !== ownerId) return;
-    if (await copyToken(token, true)) recordMaaYuanAction('copied', { connectionId: id, accountId: tokenItem.account_id });
-  } catch (err) {
-    if (auth.userInfo?.id === ownerId) toast(humanErr(err, "连接码复制失败"), true);
-  } finally {
-    copyingTokenId.value = "";
-  }
-}
-
-async function copyToken(token, existing = false) {
-  const ownerId = auth.userInfo?.id;
-  const connectionId = newToken.value?.token_id;
-  const accountId = newToken.value?.account_id || maaAccountId.value;
-  try {
+    if (!isCurrent()) return;
     await copyText(token);
-  } catch (_err) {
-    toast(existing ? "复制失败，请检查剪贴板权限" : "复制失败，请手动选择连接码复制", true);
-    return false;
+    if (isCurrent()) recordExistingCopy(tokenItem);
+  } catch (err) {
+    if (isCurrent()) toast(humanErr(err, "连接码复制失败"), true);
+  } finally {
+    if (isCurrent()) copyingTokenId.value = "";
   }
-  if (auth.userInfo?.id !== ownerId || !profileAlive) return false;
-  if (!existing) {
-    tokenCopied.value = true;
-    if (newTokenKind.value === 'maayuan') recordMaaYuanAction('copied', { connectionId, accountId });
-  }
-  toast(existing ? "连接码已复制" : "连接码已复制，可以去 MaaYuan 中粘贴了");
-  return true;
 }
 
-function finishNewToken() {
-  newToken.value = null;
-  tokenCopied.value = false;
-}
-
-watch(() => beta.canUseBetaFeatures, () => {
-  if (!beta.canUseBetaFeatures) { showMaaYuanConnect.value = false; newToken.value = null; accountManagerView.value = ""; }
-  void loadAccounts();
+useAccountListUpdates(next => {
+  invalidateAccountLoad();
+  accounts.value = next;
 });
-watch(() => auth.userInfo?.id, userId => {
-  collapsedConnectionGroups.value = readCollapsedConnectionGroups(userId);
-  accountLoadVersion++;
-  accounts.value = [];
-  accountManagerView.value = "";
-  addingConnection.value = false;
-  showMaaYuanConnect.value = false;
-  dismissNotice(); recentFailures.value = []; newToken.value = null;
-  tokens.value = [];
-  onboarding.initialize(String(auth.userInfo?.id || 'guest'));
+
+watch([accounts, () => activeAccount.id], applyDefaultAccounts);
+watch(maaAccountId, () => { maaTrainingRun.value = false; });
+watch(canPreviewTrainingRun, allowed => { if (!allowed) maaTrainingRun.value = false; }, { flush: "sync" });
+watch(() => beta.canUseBetaFeatures, allowed => {
+  if (!allowed) {
+    connectionContextVersion++;
+    resetDialog();
+    creatingMode.value = "";
+    accountManagerView.value = "";
+  }
   void loadAccounts();
 }, { flush: "sync" });
-watch([accounts, () => activeAccount.id], function () {
-  applyDefaultAccounts();
-});
+watch(() => auth.userInfo?.id, userId => {
+  ownerVersion++;
+  connectionContextVersion++;
+  tokenLoadVersion++;
+  accountLoadVersion++;
+  resetDialog();
+  for (const id of Object.values(accountSelections)) id.value = "";
+  for (const chosen of Object.values(accountChoices)) chosen.value = false;
+  accounts.value = [];
+  tokens.value = [];
+  initialTokenLoad.value = !!userId;
+  tokensLoaded.value = false;
+  creatingMode.value = "";
+  copyingTokenId.value = "";
+  updatingTokenId.value = "";
+  copiedTokenId.value = "";
+  highlightedTokenId.value = "";
+  closePermissions();
+  devOpen.value = null;
+  accountManagerView.value = "";
+  dismissNotice();
+  recentFailures.value = [];
+  onboarding.initialize(String(userId || "guest"));
+  if (userId) {
+    void loadTokens();
+    void loadAccounts();
+  }
+}, { flush: "sync" });
+
 if (TUTORIALS_ENABLED) {
-  watch([maaTutorialGroupKey, () => onboarding.maaYuan.connectionId, () => onboarding.waitingFor, addingConnection], ([key]) => {
-    if (key) setConnectionGroupCollapsed(key, false);
-  }, { immediate: true });
-  watch([maaTutorialTarget, () => onboarding.waitingFor, addingConnection], async ([target, step]) => {
-    if (step !== "maa_copy" || !maaConnectionTutorialOutletId.value || target === "#maayuan-tutorial-copy") return;
+  watch([tutorialConnection, () => onboarding.waitingFor, dialogMode], async ([connection, step, mode]) => {
+    if (!connection || mode) return;
+    if (otherTokens.value.some(item => item.token_id === connection.token_id)) devOpen.value = true;
+    if (step !== "maa_copy") return;
     await nextTick();
-    if (target !== maaTutorialTarget.value || onboarding.waitingFor !== step) return;
-    document.getElementById(maaConnectionTutorialOutletId.value)?.closest(".token-item")?.scrollIntoView({ block: "nearest" });
+    if (onboarding.waitingFor === step && !dialogMode.value) {
+      document.getElementById(maaConnectionTutorialOutletId.value)?.closest(".sub-row")?.scrollIntoView({ block: "nearest" });
+    }
   }, { flush: "post" });
 }
-watch(
-  () => route.query.connect,
-  function (value) {
-    if (value === "maayuan") void openMaaYuanFromRoute();
-  },
-);
-onMounted(function () {
-  window.addEventListener("resize", keepFocusedTokenVisible);
-  Promise.all([loadPermissions(), loadTokens()]);
-  void beta.loadMe().then(async function () {
-    await loadAccounts();
-    await openMaaYuanFromRoute();
-  });
+
+watch(() => route.query.connect, openMaaYuanFromRoute, { flush: "post" });
+onMounted(async () => {
+  window.addEventListener("click", closePermissions);
+  void loadPermissions();
+  const listLoad = loadTokens();
+  await beta.loadMe();
+  if (!profileAlive) return;
+  await loadAccounts();
+  await listLoad;
+  await nextTick();
+  if (profileAlive) openMaaYuanFromRoute();
 });
-onBeforeUnmount(function () {
+onBeforeUnmount(() => {
   profileAlive = false;
   tutorialBusiness.maaFormOpen = false;
-  accountLoadVersion++;
-  window.removeEventListener("resize", keepFocusedTokenVisible);
-  if (layoutFrame) cancelAnimationFrame(layoutFrame);
-  if (noticeTimer) clearTimeout(noticeTimer);
+  window.removeEventListener("click", closePermissions);
+  clearTimeout(noticeTimer);
+  clearTimeout(highlightTimer);
+  clearTimeout(copyTimer);
 });
 </script>
 
-<style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.mobile-connection-back, .mobile-add-connection, .mobile-connection-title, .mobile-connection-hint, .connection-permissions { display: none; }
-.scan-impact { margin-top: 16px; padding: 14px; border: 1px solid var(--theme-danger-text, var(--rouge)); border-radius: 12px; background: var(--surface); color: var(--theme-danger-text, var(--rouge)); font-size: 13px; line-height: 1.7; }
-.scan-impact p { margin: 0; }
-.scan-impact p:first-child { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
-.scan-impact svg { flex: none; }
-.tutorial-target { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
-.maayuan-other-tasks summary, details.paste-steps summary { cursor: pointer; }
-.connection-safety { color: var(--ink-60); }
-.account-summary-copy h2 { color: var(--theme-strong-text, var(--tea)); }
-.account-summary-copy p { color: var(--ink-60); }
-.account-summary-copy .account-summary-current { color: var(--ink); }
-.account-summary-error p { color: var(--theme-danger-text, var(--rouge)); }
-.account-summary-manage:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
-.section-kicker {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.connection-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-}
-.card-head h2 {
-  color: var(--ink);
-}
-.card-sub {
-  color: var(--ink-60);
-}
-.app-pass {
-  background: linear-gradient(135deg, var(--cream), var(--surface));
-  border: 1.5px solid var(--line);
-  border-radius: 22px;
-}
-.app-pass::after {
-  content: none;
-  color: var(--theme-muted, rgba(73, 59, 44, 0.045));
-  pointer-events: none;
-}
-.app-seal {
-  background: var(--yellow);
-  border: 1px solid var(--line);
-  border-radius: 28px 28px 28px 10px;
-}
-.brand-outline {
-  color: var(--theme-info-text, var(--brand-blue));
-  border: 1.5px solid var(--brand-blue);
-  border-radius: 7px;
-}
-.app-guide {
-  color: var(--ink-60);
-}
-.app-seal {
-  transform: rotate(-2deg);
-}
-.app-seal img {
-  transform: rotate(2deg);
-}
-.app-title-row h3 {
-  font-family: var(--font-s);
-  font-weight: 900;
-}
-.brand-outline {
-  font-weight: 800;
-}
-.app-code-slot {
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: 800;
-}
-.app-task-map {
-  list-style: none;
-}
-.app-task {
-  border: 1px solid var(--theme-wash-strong, transparent);
-  border-radius: 14px;
-  background: var(--paper);
-  color: var(--ink);
-}
-.app-task.no-read {
-  border-color: var(--theme-success-line, transparent);
-  background: var(--theme-success-wash, rgba(191, 220, 192, 0.45));
-}
-.app-task-head {
-  font-weight: 800;
-}
-.no-read .app-task-head svg {
-  color: var(--theme-success-text, var(--ink));
-}
-.app-task-role {
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--theme-success-text, var(--tea));
-}
-.app-task-path {
-  font-weight: 700;
-}
-.app-task-option {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink-60);
-}
-.app-install-link {
-  color: var(--ink-60);
-  font-weight: 600;
-  text-decoration: none;
-}
-.app-install-cta {
-  color: var(--theme-accent-text, var(--accent-strong));
-  font-weight: 800;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.app-install-link:hover .app-install-cta {
-  color: var(--ink);
-}
-.app-pass .app-narrow {
-  display: none;
-}
-.connect-panel {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-}
-.panel-title h3 {
-  color: var(--ink);
-}
-.panel-title p {
-  color: var(--ink-60);
-}
-.today-connect-note {
-  border: 1px solid var(--theme-line, rgba(215, 137, 53, 0.24));
-  border-radius: 10px;
-  background: var(--theme-wash, rgba(239, 210, 142, 0.14));
-  color: var(--ink-60);
-}
-.step-mark {
-  background: var(--tea);
-  border-radius: 9px;
-  color: var(--on-strong);
-}
-.grant-title {
-  border-top: 1px dashed var(--line);
-}
-.field-label {
-  color: var(--ink);
-}
-.field-label span {
-  color: var(--ink-60);
-}
-.form-control {
-  color: var(--ink);
-  background: var(--surface);
-  border: 1.5px solid var(--line);
-  border-radius: 11px;
-}
-.form-control:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.field-help {
-  color: var(--ink-60);
-}
-.field-help a {
-  color: var(--theme-accent-text, var(--accent-strong));
-  text-underline-offset: 3px;
-}
-.account-inline-state {
-  color: var(--ink-60);
-  background: var(--surface);
-  border: 1px dashed var(--line);
-  border-radius: 12px;
-}
-.account-inline-state.error {
-  color: var(--theme-danger-text, var(--rouge));
-  border-color: var(--theme-danger-line, rgba(166, 81, 74, 0.35));
-}
-.quick-account {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-.quick-account-heading h4 {
-  color: var(--ink);
-}
-.quick-account-heading p {
-  color: var(--ink-60);
-}
-.game-choice {
-  border: 0;
-}
-.game-choice legend {
-  color: var(--ink);
-}
-.game-options label {
-  color: var(--ink-60);
-  background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  cursor: pointer;
-  transition:
-    color 0.2s var(--ease),
-    background-color 0.2s var(--ease),
-    border-color 0.2s var(--ease);
-}
-.game-options label.selected {
-  color: var(--ink);
-  background: var(--yellow);
-  border-color: var(--yellow-deep);
-}
-.game-options label:focus-within {
-  outline: 3px solid var(--theme-info-line, rgba(91, 106, 140, 0.3));
-  outline-offset: 2px;
-}
-.game-options input {
-  opacity: 0;
-}
-.game-options input:disabled + span {
-  opacity: 0.5;
-}
-.field-error {
-  color: var(--theme-danger-text, var(--rouge));
-}
-.grant-column {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-.grant-column h4 {
-  color: var(--ink);
-}
-.grant-column p {
-  color: var(--ink-60);
-}
-.grant-column.allow p svg {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.grant-column.deny p svg {
-  color: var(--theme-info-text, var(--brand-blue));
-}
-.stable-token-note {
-  color: var(--ink);
-  background: var(--theme-wash-strong, rgba(239, 210, 142, 0.45));
-  border-radius: 11px;
-}
-.act-btn {
-  color: var(--ink);
-  background: var(--paper);
-  border: 1.5px solid var(--line);
-  border-radius: 999px;
-  cursor: pointer;
-  transition:
-    color 0.3s var(--ease),
-    background-color 0.3s var(--ease),
-    border-color 0.3s var(--ease),
-    transform 0.3s var(--ease);
-}
-.act-btn.primary {
-  color: var(--on-strong);
-  background: var(--tea);
-  border-color: transparent;
-}
-.act-btn.primary:hover:not(:disabled) {
-  color: var(--on-strong);
-  background: var(--accent);
-}
-.act-btn.ghost:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--cream);
-  border-color: var(--ink);
-}
-.act-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.new-token {
-  background: var(--yellow);
-  border: 1px solid var(--theme-line, rgba(73, 59, 44, 0.14));
-  border-radius: 18px;
-}
-.new-token:focus {
-  outline: 3px solid var(--theme-line, rgba(215, 137, 53, 0.55));
-  outline-offset: 3px;
-}
-.success-icon {
-  color: var(--on-strong);
-  background: var(--tea);
-  border-radius: 11px;
-}
-.success-heading h3 {
-  color: var(--ink);
-}
-.success-heading p {
-  color: var(--ink-60);
-}
-.paste-steps li {
-  color: var(--ink);
-  background: var(--theme-surface, rgba(255, 253, 246, 0.68));
-  border-radius: 10px;
-}
-.paste-step-copy small {
-  color: var(--ink-60);
-}
-.paste-steps li span {
-  color: var(--on-strong);
-  background: var(--tea);
-  border-radius: 50%;
-}
-.nt-code {
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.nt-footer {
-  color: var(--ink-60);
-}
-.text-btn {
-  color: var(--theme-accent-text, var(--accent-strong));
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.notice-line {
-  color: var(--ink);
-  background: var(--yellow);
-  border-radius: 12px;
-}
-.notice-line button { border: 0; background: transparent; color: inherit; cursor: pointer; }
-.failure-history { color: var(--ink-60); }
-.failure-history summary { cursor: pointer; }
-.notice-line.err {
-  color: var(--theme-danger-text, var(--rouge));
-  background: var(--theme-danger-wash, rgba(166, 81, 74, 0.14));
-}
-.connections-section {
-  border-top: 0;
-}
-.subsection-head h3 {
-  color: var(--ink);
-}
-.connection-count {
-  color: var(--ink-60);
-}
-.state {
-  color: var(--ink-60);
-  background: var(--surface);
-  border: 1.5px dashed var(--line);
-  border-radius: 18px;
-}
-.state.err {
-  color: var(--ink-60);
-}
-.state .link {
-  color: var(--theme-accent-text, var(--accent-strong));
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.empty-state strong {
-  color: var(--ink);
-}
-.token-item {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  transition:
-    border-color 0.3s var(--ease),
-    box-shadow 0.35s var(--ease),
-    transform 0.35s var(--ease);
-}
-.token-item:hover {
-  border-color: var(--theme-line, rgba(73, 59, 44, 0.24));
-  box-shadow: 0 16px 30px -24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.3);
-}
-.connection-icon {
-  color: var(--ink-60);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-.connection-icon.maayuan {
-  background: var(--yellow);
-}
-.connection-group-heading,
-.connection-title-row h5 {
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.connection-group-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.connection-group-label-content {
-  flex: 1;
-  min-width: 0;
-}
-.connection-group-toggle {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.connection-group-toggle:hover {
-  color: var(--theme-accent-text, var(--accent-strong));
-}
-.connection-group-toggle:focus-visible {
-  outline: 2px solid var(--theme-focus, var(--accent));
-  outline-offset: 3px;
-}
-.connection-group-chevron {
-  flex: none;
-  color: var(--ink-60);
-}
-.connection-group-toggle[aria-expanded="false"] .connection-group-chevron {
-  transform: rotate(-90deg);
-}
-.status-tag {
-  color: var(--ink-60);
-  background: var(--paper);
-  border-radius: 6px;
-}
-.status-tag.ready {
-  color: var(--theme-accent-text, var(--accent-strong));
-  background: var(--theme-wash-strong, rgba(239, 210, 142, 0.58));
-}
-.connection-group-count {
-  color: var(--ink-60);
-  font-size: 12px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.status-tag.connection-game {
-  white-space: nowrap;
-}
-.status-tag.connection-game.is-daihao {
-  color: var(--tea);
-  background: color-mix(in srgb, var(--tea) 12%, transparent);
-}
-.status-tag.connection-game.is-ruyuan {
-  color: var(--slate-deep);
-  background: color-mix(in srgb, var(--slate) 14%, transparent);
-}
-.connection-scope {
-  color: var(--ink-60);
-}
-.connection-created {
-  color: var(--ink-60);
-}
-.connection-code-hint {
-  color: var(--ink-60);
-  font-size: 12px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.t-btn {
-  color: var(--ink-60);
-  background: transparent;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  cursor: pointer;
-  transition:
-    color 0.3s var(--ease),
-    background-color 0.3s var(--ease),
-    border-color 0.3s var(--ease);
-}
-.t-btn.copy {
-  color: var(--ink);
-  background: var(--surface);
-  border-color: var(--line);
-}
-.t-btn.copy:hover:not(:disabled) {
-  color: var(--on-strong);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.t-btn.update {
-  color: var(--theme-accent-text, var(--accent-strong));
-  background: transparent;
-  border-color: transparent;
-}
-.t-btn.update:hover:not(:disabled) {
-  background: var(--yellow);
-  border-color: var(--yellow-deep);
-}
-.t-btn.del { color: var(--theme-danger-text, var(--rouge)); border-color: transparent; }
-.t-btn.del:hover:not(:disabled) {
-  color: var(--theme-danger-text, var(--rouge));
-  border-color: var(--rouge);
-}
-.t-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.advanced-zone {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--cream);
-}
-.advanced-zone > summary {
-  cursor: pointer;
-}
-.advanced-icon {
-  color: var(--theme-info-text, var(--brand-blue));
-  border: 1.5px solid var(--brand-blue);
-  border-radius: 12px;
-}
-.advanced-zone summary b {
-  color: var(--ink);
-}
-.advanced-zone summary small {
-  color: var(--ink-60);
-}
-.advanced-chevron {
-  color: var(--ink-35);
-  transition: transform 0.25s var(--ease);
-}
-.advanced-form {
-  border-top: 1px dashed var(--line);
-}
-.advanced-warning {
-  color: var(--ink-60);
-  background: var(--paper);
-  border-radius: 10px;
-}
-.scope-fieldset {
-  border: 0;
-}
-.scope-fieldset legend {
-  color: var(--ink);
-}
-.scope-group h4 {
-  color: var(--ink-60);
-}
-.scope-option {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  cursor: pointer;
-}
-.scope-option:has(input:checked) {
-  background: var(--theme-wash-strong, rgba(239, 210, 142, 0.32));
-  border-color: var(--yellow-deep);
-}
-.scope-option input {
-  accent-color: var(--accent);
-}
-.scope-option b {
-  color: var(--ink);
-}
-.scope-option small {
-  color: var(--ink-60);
-}
-.permission-state {
-  color: var(--ink-60);
-  background: var(--surface);
-  border: 1px dashed var(--line);
-  border-radius: 11px;
-}
-.permission-state.error {
-  color: var(--theme-danger-text, var(--rouge));
-}
-
-@media (max-width: 640px) {
-  .connection-card {
-    border-radius: 20px;
-  }
-  .connection-icon {
-    border-radius: 12px;
-  }
-}
-</style>
-<style scoped src="./profilePageDesktop.css"></style>
-<style scoped src="./profilePageMobile.css"></style>
+<style src="./profilePageDesktop.css"></style>
+<style src="./profilePageMobile.css"></style>
