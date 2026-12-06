@@ -19,9 +19,11 @@
   .lobby-portrait { position: absolute; z-index: 0; right: 0; bottom: 0; width: 150px; height: 120px; overflow: hidden; }
   .lobby-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 0; transform: scale(1.15); transform-origin: center top; }
   .lobby-art-error { padding: 12px 4px; font-size: 12px; text-align: center; }
-.duty-picker { display: flex; flex-direction: column; width: min(100%, 560px); max-height: min(640px, 85vh); max-height: min(640px, 85dvh); padding: 20px; border-radius: 20px; }
+.duty-picker { display: flex; flex-direction: column; width: min(100%, 560px); height: 640px; max-height: min(640px, 85vh); max-height: min(640px, 85dvh); padding: 20px; border-radius: 20px; }
 .duty-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .duty-picker-heading button { display: grid; flex: none; width: var(--control-h-lg); height: var(--control-h-lg); border-radius: 9px; }
+.duty-rotation { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.duty-switch { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); padding-inline: 2px; }
 #duty-picker-note, .duty-result-count { font-size: 12px; }
 .duty-search-label { flex: none; margin: 16px 0 6px; }
 .duty-search { display: flex; flex: none; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; }

@@ -15,12 +15,13 @@
           <p class="lobby-greeting">{{ greeting }}，殿下</p>
           <p v-if="status" class="lobby-status" role="status">{{ status }}</p>
           <div class="lobby-duty">
-            <span><strong>{{ companion.name }}</strong> · 值守中</span>
+            <span v-if="companion"><strong>{{ companion.name }}</strong> · 值守中</span>
+            <span v-else role="status">正在读取值守密探…</span>
             <button type="button" aria-haspopup="dialog" @click="openPicker">更换值守</button>
           </div>
           <p v-if="saveNotice" class="lobby-save-notice" role="status">{{ saveNotice }}</p>
         </div>
-        <div class="lobby-portrait">
+        <div v-if="companion" class="lobby-portrait">
           <img v-if="!imageFailed" :key="companion.id" :src="resolveOperatorPortrait(companion.id, companion)" :alt="companion.name + '的值守立绘'" width="480" height="350" decoding="async" fetchpriority="high" @error="imageFailed = true" />
           <p v-else class="lobby-art-error">立绘暂未加载<br />可以更换值守</p>
         </div>
@@ -33,20 +34,27 @@
       <section ref="panel" class="duty-picker" role="dialog" aria-modal="true" aria-labelledby="duty-picker-title" aria-describedby="duty-picker-note" tabindex="-1">
         <header class="duty-picker-heading">
           <h2 id="duty-picker-title">更换值守密探</h2>
-          <button type="button" aria-label="关闭值守选择" @click="pickerOpen = false"><X :size="20" aria-hidden="true" /></button>
+          <button type="button" class="touch-target" aria-label="关闭值守选择" @click="closePicker"><X :size="20" aria-hidden="true" /></button>
         </header>
-        <p id="duty-picker-note">选定一位陪你看今日事项，选择会保留在此浏览器。</p>
+        <div class="duty-rotation">
+          <button type="button" class="duty-switch touch-target" role="switch" :aria-checked="rotation.on" @click="saveRotation({ ...rotation, on: !rotation.on })">
+            <span class="duty-switch-track" aria-hidden="true"></span>随机轮换
+          </button>
+          <span role="status">{{ rotation.on && (!game || catalog) ? '已选 ' + rotationPool.length + ' 位' : '' }}</span>
+        </div>
+        <p id="duty-picker-note">{{ rotation.on ? '每次进入随机选一位，没勾选就用固定值守。' : '选定一位陪你看今日事项，选择会保留在此浏览器。' }}</p>
         <label class="duty-search-label" for="duty-search-input">选择值守密探</label>
         <div class="duty-search">
           <Search :size="17" aria-hidden="true" />
           <input id="duty-search-input" ref="searchInput" v-model="query" type="search" placeholder="名字、拼音或首字母" autocomplete="off" />
         </div>
         <p v-if="catalogError && game" class="duty-result-count" role="alert">密探目录读取失败：{{ catalogError }} <button type="button" class="duty-retry" @click="loadCatalog">重试</button></p>
+        <p v-else-if="rotationChanged && saveNotice" class="duty-result-count lobby-save-notice" role="status">{{ saveNotice }}</p>
         <p v-else class="duty-result-count" role="status">{{ catalogLoading && game ? '正在读取密探目录…' : candidates.length + ' 位可选' }}</p>
         <div class="duty-candidates">
-          <button v-for="entry in candidates" :key="entry.id" type="button" :aria-label="'选择' + entry.name + '值守'" :aria-pressed="entry.id === companion.id" @click="selectCompanion(entry.id)">
+          <button v-for="entry in candidates" :key="entry.id" type="button" :aria-label="'选择' + entry.name + '值守'" :aria-pressed="selectedIds.has(entry.id)" @click="selectCompanion(entry.id)">
             <span>{{ entry.name }}</span>
-            <Check v-if="entry.id === companion.id" :size="16" aria-hidden="true" />
+            <Check :size="16" aria-hidden="true" />
           </button>
           <p v-if="!candidates.length && !(game && (catalogLoading || catalogError))">没有找到密探，试试名字或拼音。</p>
         </div>
@@ -73,11 +81,22 @@ const localRoster = AGENT_CATALOG.filter(entry => resolveOperatorPortrait(entry.
 const catalog = ref(null), catalogLoading = ref(false), catalogError = ref('')
 const roster = computed(() => (catalog.value || (props.game ? [] : localRoster))
   .filter(entry => resolveOperatorPortrait(entry.id, entry) && agentMatchesGame(entry, props.game)))
-const defaultId = 'char_014_achan'
-const storageKey = computed(() => 'yh_today_companion:' + (props.ownerId ? 'user:' + props.ownerId : 'guest'))
-const companionId = ref(defaultId), pickerOpen = ref(false), query = ref(''), saveNotice = ref(''), imageFailed = ref(false)
+const defaultCompanion = localRoster.find(entry => entry.id === 'char_014_achan')
+const owner = computed(() => props.ownerId ? 'user:' + props.ownerId : 'guest')
+const storageKey = computed(() => 'yh_today_companion:' + owner.value)
+const rotationKey = computed(() => 'yh_today_companion_rotation:' + owner.value)
+const rotationLastKey = computed(() => 'yh_today_companion_rotation_last:' + owner.value)
+const fixedId = ref(null), rotatedId = ref(null), rotationPending = ref(false)
+const rotation = ref({ on: false, ids: [] }), rotationChanged = ref(false)
+let lastRotationId
+const pickerOpen = ref(false), query = ref(''), saveNotice = ref(''), imageFailed = ref(false)
 const panel = ref(null), searchInput = ref(null), now = ref(new Date())
-const companion = computed(() => roster.value.find(entry => entry.id === companionId.value) || localRoster.find(entry => entry.id === defaultId))
+const fixedCompanion = computed(() => roster.value.find(entry => entry.id === (fixedId.value || defaultCompanion.id)) || defaultCompanion)
+const companion = computed(() => rotationPending.value && !catalogError.value
+  ? null
+  : roster.value.find(entry => entry.id === rotatedId.value) || fixedCompanion.value)
+const selectedIds = computed(() => new Set(rotation.value.on ? rotation.value.ids : [fixedCompanion.value.id]))
+const rotationPool = computed(() => roster.value.filter(entry => rotation.value.ids.includes(entry.id)))
 const candidates = computed(() => roster.value.filter(entry => matchesOperatorSearch(entry, query.value)))
 const greeting = computed(() => {
   const hour = now.value.getHours()
@@ -95,13 +114,27 @@ watch(storageKey, () => {
   pickerOpen.value = false
   saveNotice.value = ''
   imageFailed.value = false
-  let saved
-  try { saved = localStorage.getItem(storageKey.value) } catch { /* The default remains usable without storage. */ }
-  companionId.value = Boolean(resolveOperatorPortrait(saved, catalog.value?.find(entry => entry.id === saved))) ? saved : defaultId
-}, { immediate: true, flush: 'sync' })
+  fixedId.value = null
+  rotatedId.value = null
+  rotation.value = { on: false, ids: [] }
+  rotationChanged.value = false
+  lastRotationId = null
+  try { fixedId.value = localStorage.getItem(storageKey.value) } catch { /* 无法读取时沿用默认值守。 */ }
+  try {
+    lastRotationId = localStorage.getItem(rotationLastKey.value)
+    const saved = JSON.parse(localStorage.getItem(rotationKey.value))
+    if (typeof saved?.on === 'boolean' && Array.isArray(saved.ids) && saved.ids.every(id => typeof id === 'string')) {
+      rotation.value = { on: saved.on, ids: saved.ids }
+    }
+  } catch { /* 损坏或不可读的设置按未开启处理。 */ }
+  applyRotation()
+}, { immediate: true })
 watch(() => props.game, game => { if (game && !catalog.value) loadCatalog() }, { immediate: true })
+watch([catalog, () => props.game], () => {
+  if (rotationPending.value && !rotationChanged.value) applyRotation()
+})
 watch(companion, () => { imageFailed.value = false })
-useModalFocus(pickerOpen, panel, { initialFocus: () => searchInput.value, onEscape: () => { pickerOpen.value = false } })
+useModalFocus(pickerOpen, panel, { initialFocus: () => searchInput.value, onEscape: closePicker })
 
 async function loadCatalog() {
   if (catalogLoading.value) return
@@ -118,9 +151,59 @@ async function loadCatalog() {
   }
 }
 function openPicker() { query.value = ''; pickerOpen.value = true }
+function closePicker() {
+  pickerOpen.value = false
+  if (!rotationChanged.value) return
+  rotationChanged.value = false
+  applyRotation(true)
+}
+function applyRotation(keepCurrent = false) {
+  if (!rotation.value.on || !rotation.value.ids.length) {
+    rotationPending.value = false
+    rotatedId.value = null
+    return
+  }
+  if (props.game && !catalog.value) {
+    // 等可用目录再抽，避免先显示默认立绘。
+    rotationPending.value = true
+    return
+  }
+  const currentId = keepCurrent ? companion.value?.id : null
+  rotationPending.value = false
+  const pool = rotationPool.value
+  if (keepCurrent && pool.some(entry => entry.id === currentId)) {
+    rotatedId.value = currentId
+  } else {
+    const previousId = keepCurrent ? currentId : lastRotationId
+    const choices = pool.length > 1 ? pool.filter(entry => entry.id !== previousId) : pool
+    rotatedId.value = choices.length ? choices[Math.floor(Math.random() * choices.length)].id : null
+  }
+  if (!rotatedId.value || rotatedId.value === lastRotationId) return
+  lastRotationId = rotatedId.value
+  try {
+    localStorage.setItem(rotationLastKey.value, lastRotationId)
+  } catch {
+    saveNotice.value ||= '本次轮换记录暂时无法保存。'
+  }
+}
+function saveRotation(next) {
+  rotation.value = next
+  rotationChanged.value = true
+  try {
+    localStorage.setItem(rotationKey.value, JSON.stringify(next))
+    saveNotice.value = ''
+  } catch {
+    saveNotice.value = '轮换设置本次有效，暂时无法保存。'
+  }
+}
 function selectCompanion(id) {
   if (!roster.value.some(entry => entry.id === id)) return
-  companionId.value = id
+  if (rotation.value.on) {
+    const ids = selectedIds.value.has(id) ? rotation.value.ids.filter(value => value !== id) : [...rotation.value.ids, id]
+    saveRotation({ on: true, ids })
+    return
+  }
+  fixedId.value = id
   imageFailed.value = false
   try {
     localStorage.setItem(storageKey.value, id)
@@ -128,7 +211,7 @@ function selectCompanion(id) {
   } catch {
     saveNotice.value = '已更换，本次选择暂时无法保存。'
   }
-  pickerOpen.value = false
+  closePicker()
 }
 let clock = null
 function updateTime() { now.value = new Date() }
@@ -143,7 +226,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible)
   window.removeEventListener('pageshow', updateTime)
 })
-const backdropClose = useBackdropClose(() => { pickerOpen.value = false })
+const backdropClose = useBackdropClose(closePicker)
 </script>
 
 <style scoped>
@@ -171,13 +254,19 @@ const backdropClose = useBackdropClose(() => { pickerOpen.value = false })
 .duty-picker { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .duty-picker-heading h2 { font: 900 22px/1.5 var(--font-s); }
 .duty-picker-heading button { border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
+.duty-switch { border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); font: 700 14px/1.5 var(--font-b); cursor: pointer; }
+.duty-switch-track { display: flex; align-items: center; width: 32px; height: 18px; padding: 2px; border: 1px solid currentColor; border-radius: 999px; }
+.duty-switch-track::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.duty-switch[aria-checked="true"] .duty-switch-track { justify-content: flex-end; background: var(--tea); color: var(--on-strong); border-color: var(--tea); }
 #duty-picker-note, .duty-result-count { color: var(--ink-60); line-height: 1.7; }
+.duty-result-count.lobby-save-notice { color: var(--theme-danger-text, var(--rouge)); }
 .duty-search { border: 1px solid var(--line); background: var(--cream); }
 .duty-search-label { color: var(--theme-strong-text, var(--tea)); font: 700 13px/1.5 var(--font-b); }
 .duty-search input { border: 0; background: transparent; color: var(--ink); font: 14px var(--font-b); }
 .duty-retry { border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); text-decoration: underline; cursor: pointer; }
 .duty-candidates button { border: 1px solid var(--line); background: var(--surface); color: var(--theme-strong-text, var(--tea)); font: 700 14px/1.5 var(--font-b); cursor: pointer; }
 .duty-candidates button:hover, .duty-candidates button[aria-pressed="true"] { background: var(--cream); border-color: var(--tea); }
+.duty-candidates button[aria-pressed="false"] svg { visibility: hidden; }
 .duty-candidates > p { line-height: 1.7; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
 </style>
