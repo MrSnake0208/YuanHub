@@ -1845,6 +1845,18 @@
   margin-top: 2px;
 }
 
+.tsf-inline-notice-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+}
+
+.tsf-inline-notice-content .tsf-text-btn {
+  min-height: var(--control-h-sm);
+}
+
 .tsf-stat-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
