@@ -88,7 +88,9 @@ class DrawResourceService(
                     request.occurredAt?.let { time ->
                         if (time.isAfter(now)) invalid("发生时间不能晚于现在")
                         val (change, cutoff) = changes.map { change ->
-                            change to (earliestBackfillAt(userId, request.accountId, stock, change.id) ?: unknownBalance(resourceName(change)))
+                            val cutoff = earliestBackfillAt(userId, request.accountId, stock, change.id)
+                                ?: unknownBalance(resourceName(change))
+                            change to cutoff
                         }.maxBy { it.second }
                         if (!time.isAfter(cutoff)) {
                             conflict("draw_resource_backfill_too_early", "${resourceName(change)}的发生时间须晚于 $cutoff（最近一次盘点或变动）")

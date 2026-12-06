@@ -26,10 +26,9 @@ class DrawResourceController(private val service: DrawResourceService, private v
     fun context(
         @RequestParam("account_id") accountId: String,
         @RequestParam("agent_ids", required = false) agentIds: String? = null,
-    ): ResponseEntity<ApiResult<DrawResourceContextResponse>> =
-        ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
-            success(service.context(helper.requireUserId(), accountId, agentIds?.split(','))),
-        )
+    ): ResponseEntity<ApiResult<DrawResourceContextResponse>> = ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+        success(service.context(helper.requireUserId(), accountId, agentIds?.split(','))),
+    )
 
     @PostMapping
     fun execute(@RequestBody body: JsonNode): ResponseEntity<ApiResult<InventoryRecordListItemDto>> =

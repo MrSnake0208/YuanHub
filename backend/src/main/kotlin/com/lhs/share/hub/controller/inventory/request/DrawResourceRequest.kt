@@ -55,7 +55,14 @@ data class DrawResourceRequest(
                 else -> invalid("资源类型必须为 item 或 agent")
             }
             val common = setOf(
-                "account_id", "game", "operation_id", "expected_inventory_revision", "action", "channel", "occurred_at", "entity_type",
+                "account_id",
+                "game",
+                "operation_id",
+                "expected_inventory_revision",
+                "action",
+                "channel",
+                "occurred_at",
+                "entity_type",
             )
             val fields = if (entityType == "agent") common + "entries" else common + setOf("ticket_id", "quantity")
             if (body.fieldNames().asSequence().any { it !in fields }) invalid()
