@@ -22,6 +22,16 @@
 
 生产 env 不进入源码树；前端私有 env 由用户自行准备。共享 Cloudflare Tunnel 不支持多树自动复用，本启动器拒绝 tunnel 子命令。
 
+## 生产 MongoDB 异机备份
+
+
+
+
+
+
+
+恢复时下载 `.tar`、取出两个 `.archive.gz.cms`，用 `openssl cms -decrypt -inform DER -inkey backup-private.pem` 解密，再用 `mongorestore --uri "$RESTORE_URI" --gzip --archive` 导入。先确认 `RESTORE_URI` 指向隔离实例。加密私钥和恢复口令独立于生产机保管。由 COS 回读恢复成功后再用备份救援正式库。
+
 ## Orca 自动预览（Mac 执行、Windows 访问）
 
 根目录 `orca.yaml` 为新工作树添加「开发预览」终端，自动运行 `./dev.sh preview`；第一个终端留给 Agent。Orca 项目设置需允许运行共享 YAML 命令（本项目目前为 run-by-default，且无本地 setup 覆盖）。配置必须进入新工作树所基于的版本才会自动生效；不会同步已有工作树，也不自动提交、合并或修改主工作区。现有工作树可由 Agent 创建一次预览终端，无需 Windows 手动 SSH 转发。
