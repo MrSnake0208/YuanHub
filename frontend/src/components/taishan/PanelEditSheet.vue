@@ -18,7 +18,7 @@
           <ArrowLeft :size="18" aria-hidden="true" />
         </button>
         <div>
-          <h2 id="panel-sheet-title" tabindex="-1">{{ editingAgent ? `${editingAgent.name} · 面板校准` : '面板数值校准' }}</h2>
+          <h2 id="panel-sheet-title" tabindex="-1">{{ editingAgent ? `${editingAgent.name} · ${editingAgent.needsPanel ? '补填面板' : '面板校准'}` : '面板数值校准' }}</h2>
           <p class="tsf-sheet-sub">
             <template v-if="editingAgent">
               手填只保存在本机浏览器，不改密探名册。
@@ -59,10 +59,24 @@
           </div>
         </div>
 
-        <div v-if="editingAgent.needsPanel" class="tsf-inline-notice">
+        <div v-if="editingAgent.needsPanel || editingAgent.panelReason === 'incomplete' || editingAgent.panelReason === 'quality'" class="tsf-inline-notice">
           <Info :size="15" aria-hidden="true" />
-          <span v-if="editingAgent.panelHint">{{ editingAgent.panelHint }}</span>
-          <span v-else>{{ editingAgent.panelUnsupported ? '该密探暂不支持自动计算' : '该密探的面板尚未填全' }}，可手填缺少的攻击或生命。</span>
+          <div class="tsf-inline-notice-content">
+            <span role="status">{{ retrying ? '正在重新计算面板…' : editingAgent.panelHint || '可手填缺少的攻击或生命。' }}</span>
+            <button
+              v-if="editingAgent.panelReason === 'failed'"
+              type="button"
+              class="tsf-text-btn"
+              :disabled="retrying"
+              @click="emit('retry')"
+            >重试</button>
+            <button
+              v-else-if="editingAgent.panelReason === 'incomplete'"
+              type="button"
+              class="tsf-text-btn"
+              @click="requestClose(goToOperator)"
+            >去密探页补全</button>
+          </div>
         </div>
 
         <div class="tsf-stat-fields">
@@ -192,8 +206,8 @@
                 <span class="tsf-panel-name">
                   <strong>{{ agent.name }}</strong>
                   <span class="tsf-pick-lv">{{ levelLabel(agent.level) }}</span>
-                  <span v-if="agent.needsPanel" class="tsf-status-tag" :class="agent.panelUnsupported ? 'is-unsupported' : 'is-unfilled'">
-                    {{ agent.panelHint ? '含非橙色星石' : agent.panelUnsupported ? '暂不支持自动计算' : '未填写' }}
+                  <span v-if="agent.needsPanel" class="tsf-status-tag" :class="agent.panelReason === 'unsupported' ? 'is-unsupported' : 'is-unfilled'">
+                    {{ panelStatusLabels[agent.panelReason] || '未填写' }}
                   </span>
                   <span v-else-if="agent.isManual" class="tsf-status-tag is-manual">已手改</span>
                 </span>
@@ -235,6 +249,7 @@
 <script setup>
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { ArrowLeft, ChevronRight, Info, RotateCcw, Search, SearchX, Shield, X } from '@lucide/vue'
+import { useRouter } from 'vue-router'
 import { dialog } from '../../utils/dialog.js'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
 import { characterIdOf, formatNum, levelLabel } from '../../utils/taishanPlanner.js'
@@ -249,8 +264,16 @@ const props = defineProps({
   battleName: { type: String, required: true },
   assignedMap: { type: Map, required: true },
   completedCharacters: { type: Set, default: () => new Set() },
+  retrying: Boolean,
 })
-const emit = defineEmits(['close', 'save', 'reset', 'reset-all', 'toggle-lineup'])
+const emit = defineEmits(['close', 'retry', 'save', 'reset', 'reset-all', 'toggle-lineup'])
+const router = useRouter()
+const panelStatusLabels = {
+  incomplete: '缺养成信息',
+  quality: '含非橙色星石',
+  unsupported: '暂不支持自动计算',
+  failed: '计算失败',
+}
 const query = ref('')
 const tab = ref(!props.initialAgentId && props.missingIds.size ? 'missing' : 'all')
 const editingId = ref(props.initialAgentId)
@@ -279,13 +302,17 @@ const listAgents = computed(() => ownedBox.value
 const inputValue = value => value == null ? '' : String(value)
 const sanitizeDigits = value => value.replace(/\D/g, '').slice(0, 6)
 
-watch(editingAgent, agent => {
-  atkInput.value = inputValue(agent?.attack)
-  hpInput.value = inputValue(agent?.hp)
+watch(editingAgent, (agent, previous) => {
+  if (agent?.id !== previous?.id || atkInput.value === inputValue(previous?.attack)) {
+    atkInput.value = inputValue(agent?.attack)
+  }
+  if (agent?.id !== previous?.id || hpInput.value === inputValue(previous?.hp)) {
+    hpInput.value = inputValue(agent?.hp)
+  }
 }, { immediate: true })
 
 function rosterStatLabel(agent, kind, value) {
-  if (value == null) return agent.panelUnsupported ? '暂不支持自动计算' : '未填写'
+  if (value == null) return agent.panelReason === 'unsupported' ? panelStatusLabels.unsupported : '未填写'
   const source = agent[kind + 'Source'] === 'calculated' ? '自动计算' : '名册面板'
   return `${source}：${formatNum(value)}`
 }
@@ -293,6 +320,10 @@ function rosterStatLabel(agent, kind, value) {
 function openEditor(agent) {
   editingId.value = agent.id
   nextTick(() => backButton.value?.focus())
+}
+
+function goToOperator() {
+  void router.push({ name: 'operator', query: { tab: 'current', focus: editingId.value } })
 }
 
 function closeOrBack() {

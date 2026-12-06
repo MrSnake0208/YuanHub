@@ -433,7 +433,9 @@
       :battle-name="battleName"
       :assigned-map="plan.assignedMap"
       :completed-characters="completedCharacters"
+      :retrying="panelsRetrying"
       @close="closePanelSheet"
+      @retry="loadBox({ refresh: true })"
       @save="savePanelOverride"
       @reset="resetPanelOverride"
       @reset-all="resetAllPanelOverrides"
@@ -510,6 +512,7 @@ const completedGarrisons = shallowRef({})
 const pinnedGarrisons = shallowRef({})
 const panelOverrides = shallowRef({})
 const boxState = ref('loading')
+const panelsRetrying = ref(false)
 const viewState = computed(() => {
   if (!owner.value || accountError.value) return 'error'
   if (accountsLoading.value) return 'loading'
@@ -956,16 +959,44 @@ function savePreferences() {
   }
 }
 
-async function loadBox() {
+function panelFeedback(result, failed) {
+  if (failed) return { panelReason: 'failed', panelHint: '面板计算失败，可重试或先手填。' }
+  if (result?.status === 'unsupported') {
+    return { panelReason: 'unsupported', panelHint: '该密探暂不支持自动计算，可手填缺少的攻击或生命。' }
+  }
+  if (result?.status !== 'incomplete') return { panelReason: null, panelHint: '' }
+  if (result.reason === 'quality_unsupported') {
+    return { panelReason: 'quality', panelHint: operatorPanelHint(result) }
+  }
+  const fields = result.missing_fields || []
+  const fieldAliases = {
+    potential: ['elite'],
+    oddities: ['oddities.attack', 'oddities.hp'],
+    oddity_attack: ['oddities.attack'],
+    oddity_hp: ['oddities.hp'],
+    stones: ['loadout'],
+  }
+  const hint = fields.length
+    ? operatorPanelHint({ ...result, missing_fields: fields.flatMap(field => fieldAliases[field] ?? [field]) })
+    : '请核对养成信息'
+  const loadoutHint = !result.reason && fields.includes('loadout') ? '星石配装未与当前扫描记录同步。' : ''
+  return { panelReason: 'incomplete', panelHint: `${hint}。${loadoutHint}补全后可自动计算，也可先手填。` }
+}
+
+async function loadBox({ refresh = false } = {}) {
   const user = owner.value
   const id = accountId.value
   const version = game.value
+  if (refresh && (panelsRetrying.value || boxState.value !== 'ready' || !user || !id)) return
   const read = ++boxRead
   const isCurrent = () => read === boxRead && user === owner.value && id === accountId.value && version === game.value
-  rawBox.value = []
-  catalogById.value = new Map()
-  starSnapshot.value = undefined
-  boxState.value = 'loading'
+  panelsRetrying.value = refresh
+  if (!refresh) {
+    rawBox.value = []
+    catalogById.value = new Map()
+    starSnapshot.value = undefined
+    boxState.value = 'loading'
+  }
   if (!user || !id) return
   try {
     const [catalog, snapshots] = await Promise.all([
@@ -983,7 +1014,7 @@ async function loadBox() {
     const owned = Object.entries(entries).filter(([, entry]) => isOperatorOwned(entry))
     let panels = {}
     if (owned.length && auth.isLoggedIn) {
-      panels = await getCurrentOperatorPanels(id, owned.map(([operatorId]) => operatorId)).catch(() => ({}))
+      panels = await getCurrentOperatorPanels(id, owned.map(([operatorId]) => operatorId)).catch(() => null)
     }
     if (!isCurrent()) return
     catalogById.value = metadata
@@ -991,8 +1022,8 @@ async function loadBox() {
       const operator = metadata.get(operatorId)
       const stored = normalizeOperatorCombatStats(entry.combat_stats, operator?.oddity_schema)
       const stones = Object.fromEntries((entry.star_stones ?? []).map(({ type, name, level }) => [type, { name, level }]))
-      const serverResult = panels[operatorId]
-      const { attack, hp, attackSource, hpSource, panelStatus } = calculateOperatorCombatStats({
+      const serverResult = panels?.[operatorId]
+      const { attack, hp, attackSource, hpSource } = calculateOperatorCombatStats({
         stored,
         input: {
           operatorName: operator?.name || operatorId,
@@ -1019,16 +1050,17 @@ async function loadBox() {
         hp,
         attackSource,
         hpSource,
-        panelUnsupported: panelStatus === 'unsupported',
-        panelHint: serverResult?.reason === 'quality_unsupported' ? operatorPanelHint(serverResult) : '',
+        ...panelFeedback(serverResult, panels === null),
       }
     })
     if (owned.length) {
       boxState.value = 'ready'
-      const initialStages = basePlan.value.stages
-      activeStageIdx.value = initialStages.find(stage => !stage.locked && !stage.done && stage.missing)?.idx ??
-        initialStages.find(stage => !stage.locked && !stage.done)?.idx ?? Math.max(0, clearedStages.value - 1)
-      const rule = Object.values(panels).find(panel => panel?.rule_version)?.rule_version
+      if (!refresh) {
+        const initialStages = basePlan.value.stages
+        activeStageIdx.value = initialStages.find(stage => !stage.locked && !stage.done && stage.missing)?.idx ??
+          initialStages.find(stage => !stage.locked && !stage.done)?.idx ?? Math.max(0, clearedStages.value - 1)
+      }
+      const rule = Object.values(panels ?? {}).find(panel => panel?.rule_version)?.rule_version
       // 面板照常先显示；星石只补算，不阻塞原配排布。
       void readTaishanStars(id).then(snapshot => {
         if (!isCurrent()) return
@@ -1042,7 +1074,9 @@ async function loadBox() {
       boxState.value = 'empty'
     }
   } catch {
-    if (isCurrent()) boxState.value = 'error'
+    if (isCurrent() && !refresh) boxState.value = 'error'
+  } finally {
+    if (isCurrent()) panelsRetrying.value = false
   }
 }
 
