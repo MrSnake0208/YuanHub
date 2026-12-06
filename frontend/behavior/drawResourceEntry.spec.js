@@ -131,7 +131,7 @@ it('弹窗内通过资源单选卡录入，使用和兑换各自保留草稿', a
   expect(wrapper.find('summary').exists()).toBe(false)
   expect(wrapper.findAll('select')).toHaveLength(0)
   const resourceChoices = () => wrapper.findAll('input[name="draw-resource"]').map(input => input.element.value)
-  expect(resourceChoices()).toEqual(['fuchuan', 'tianjifuchuan', 'baijinbi'])
+  expect(resourceChoices()).toEqual(['fuchuan', 'tianjifuchuan', 'baijinbi', 'jizhi', 'xinzhi'])
   await wrapper.get('input[name="draw-resource"][value="baijinbi"]').setValue()
   await wrapper.get('input[aria-label="白金币数量"]').setValue('2')
   expect(wrapper.text()).toContain('白金币 −2')

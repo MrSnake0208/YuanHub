@@ -17,33 +17,61 @@ data class DrawResourceRequest(
     val operationId: String,
     val expectedInventoryRevision: Long,
     val action: String,
-    val ticketId: String,
-    val quantity: Long,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val ticketId: String?,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val quantity: Long?,
     val channel: String,
     // An omitted time must serialize exactly like the original eight-field retry identity.
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     @get:JsonSerialize(using = ToStringSerializer::class)
     val occurredAt: Instant? = null,
+    // Null is the canonical item identity, including retries written before entity_type existed.
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val entityType: String? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val entries: List<DrawResourceEntry>? = null,
 ) {
     companion object {
+        const val MAX_AGENT_ENTRIES = 100
         private val timestamp = Regex("""\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:[Zz]|[+-]\d{2}:\d{2})""")
 
         fun parse(body: JsonNode): DrawResourceRequest {
-            val fields =
-                setOf("account_id", "game", "operation_id", "expected_inventory_revision", "action", "ticket_id", "quantity", "channel")
-            val expected = if (body.has("occurred_at")) fields + "occurred_at" else fields
-            if (!body.isObject || body.fieldNames().asSequence().toSet() != expected) invalid()
-            fun text(key: String): String {
-                val node = body[key]
+            if (!body.isObject) invalid()
+            fun text(key: String, from: JsonNode = body): String {
+                val node = from[key]
                 if (node == null || !node.isTextual || node.textValue().isBlank() || node.textValue().length > 128) invalid()
                 return node.textValue()
             }
-            fun number(key: String): Long {
-                val node = body[key]
+            fun number(key: String, from: JsonNode = body): Long {
+                val node = from[key]
                 if (node == null || !node.isIntegralNumber || !node.canConvertToLong()) invalid()
                 return node.longValue()
             }
             val action = text("action")
+            val entityType = when (val type = body["entity_type"]?.let { text("entity_type") }) {
+                null, "item" -> null
+                "agent" -> type
+                else -> invalid("资源类型必须为 item 或 agent")
+            }
+            val common = setOf(
+                "account_id", "game", "operation_id", "expected_inventory_revision", "action", "channel", "occurred_at", "entity_type",
+            )
+            val fields = if (entityType == "agent") common + "entries" else common + setOf("ticket_id", "quantity")
+            if (body.fieldNames().asSequence().any { it !in fields }) invalid()
+            val entries = if (entityType == "agent") {
+                val list = body["entries"]
+                if (list == null || !list.isArray || list.size() !in 1..MAX_AGENT_ENTRIES) invalid("请选择 1–100 位密探")
+                val ids = mutableSetOf<String>()
+                list.map { entry ->
+                    if (!entry.isObject || entry.fieldNames().asSequence().toSet() != setOf("id", "quantity")) invalid()
+                    val id = text("id", entry)
+                    if (!ids.add(id)) invalid("密探 $id 重复")
+                    DrawResourceEntry(id, number("quantity", entry))
+                }
+            } else {
+                null
+            }
             val occurredAt = body["occurred_at"]?.let {
                 if (action != "use" && action != "exchange") invalid("仅使用和兑换支持补录时间")
                 val value = it.textValue().orEmpty()
@@ -62,10 +90,12 @@ data class DrawResourceRequest(
                 text("operation_id"),
                 number("expected_inventory_revision"),
                 action,
-                text("ticket_id"),
-                number("quantity"),
+                if (entries == null) text("ticket_id") else null,
+                if (entries == null) number("quantity") else null,
                 text("channel"),
                 occurredAt,
+                entityType,
+                entries,
             )
         }
 
@@ -76,3 +106,5 @@ data class DrawResourceRequest(
         )
     }
 }
+
+data class DrawResourceEntry(val id: String, val quantity: Long)
