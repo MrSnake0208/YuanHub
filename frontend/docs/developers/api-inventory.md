@@ -82,9 +82,13 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 ## 站内抽卡资源记账（本人 JWT）
 
-`GET /v1/inventory/draw-resources?account_id=…` 返回账号、游戏、`inventory_revision`、`balances` 和同一版本下的 `earliest_backfill_at`。后两个对象均以 `baijinbi`、`fuchuan`、`tianjifuchuan`、`zhuyu` 为键。每种资源的补录边界取覆盖它的最近盘点与现存相关库存流水中较晚的发生时间；从未盘点时为 `null`。
+`GET /v1/inventory/draw-resources?account_id=…` 返回账号、游戏、`inventory_revision`、`balances` 和同一版本下的 `earliest_backfill_at`。默认两张映射包含 `baijinbi`、`fuchuan`、`tianjifuchuan`、`zhuyu`、`jizhi`。可用 `agent_ids`（逗号分隔的 1–100 个不重复 ID）只查所选密探；仅接受当前账号游戏的目录密探。每种资源的补录边界取覆盖它的最近盘点与现存相关库存流水中较晚的发生时间；从未盘点时余额和边界均为 `null`。
 
-`POST /v1/inventory/draw-resources` 要求 `account_id`、`game`、`operation_id`、`expected_inventory_revision`、`action`、`ticket_id`、`quantity` 和 `channel`。使用（`use`）与兑换（`exchange`）可追加 `occurred_at`，例如 `2026-10-19T15:20:08+08:00`。省略时用服务端现在。显式时间须带时区，精确到毫秒比较，严格晚于每种受影响资源的边界，且不晚于现在。兑换两侧在同一事务中生效。成功回执的 `effective_at` 是发生时间，`received_at` 是服务端接收时间。
+`POST /v1/inventory/draw-resources` 要求 `account_id`、`game`、`operation_id`、`expected_inventory_revision`、`action` 和 `channel`。使用（`use`）与兑换（`exchange`）可追加 `occurred_at`，例如 `2026-10-19T15:20:08+08:00`。省略时用服务端现在。显式时间须带时区，精确到毫秒比较，严格晚于每种受影响资源的边界，且不晚于现在。兑换两侧在同一事务中生效。成功回执的 `effective_at` 是发生时间，`received_at` 是服务端接收时间。
+
+`entity_type` 默认 `item`；显式 `item` 与省略的重试含义相同。道具必填 `ticket_id`、`quantity`。传 `agent` 时只允许 `use`，改传 `entries: [{id, quantity}]`，不可同时传 `ticket_id` 或顶层 `quantity`。明细限 1–100 条，密探 ID 不重复，数量为正整数且不超过已知余额。`channel` 为去掉首尾空白后 1–64 字的共同用途（如「化极」「觉醒」或自填描述）。补录须晚于所选密探中最晚的边界，冲突会指出限制补录的密探。
+
+整批交易写为一条 `entity_type: agent` 的 `resource_delta`，每个条目数量为负，`acquisition_channel` 形如「心纸使用 · 化极」。记账、整笔删除和恢复仅影响库存，不改密探养成状态。
 
 边界冲突返回 409 `draw_resource_backfill_too_early`，消息给出限制资源与排他边界；缺少盘点返回 409 `draw_resource_inventory_unknown`。未知字段、无效或未来时间、显式 `null`、为 `gain` 指定时间均返回 422。结果未知须连同原操作编号、版本及时间原样重试。等价时区偏移匹配同一请求，同一编号改时间返回 409。发布时先升级全部后端实例，再发布前端。
 

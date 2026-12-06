@@ -67,7 +67,7 @@ class DrawResourceMongoTest {
     private val catalog = mockk<EntityCatalogService>()
     private val inventory = InventoryService(accounts, current, records, deleted, catalog, template, tx, revisions)
     private val mapper = jacksonObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-    private val service = DrawResourceService(accounts, current, revisions, records, deleted, mapper, tx)
+    private val service = DrawResourceService(accounts, current, revisions, records, deleted, mapper, tx, mockk())
 
     @BeforeEach
     fun seed() {
@@ -311,7 +311,7 @@ class DrawResourceMongoTest {
             records.findByUserIdAndAccountIdAndRecordId(firstArg(), secondArg(), thirdArg())
         }
         every { failingRecords.insert(any<InventoryRecord>()) } throws IllegalStateException("forced insertion failure")
-        val failingService = DrawResourceService(accounts, current, revisions, failingRecords, deleted, jacksonObjectMapper(), tx)
+        val failingService = DrawResourceService(accounts, current, revisions, failingRecords, deleted, jacksonObjectMapper(), tx, mockk())
         val before = service.context("owner", "main")
         assertThrows(IllegalStateException::class.java) { failingService.execute("owner", request("rollback")) }
         assertEquals(before, service.context("owner", "main"))

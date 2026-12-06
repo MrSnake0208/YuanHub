@@ -23,8 +23,13 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/v1/inventory/draw-resources")
 class DrawResourceController(private val service: DrawResourceService, private val helper: AuthenticationHelper) {
     @GetMapping
-    fun context(@RequestParam("account_id") accountId: String): ResponseEntity<ApiResult<DrawResourceContextResponse>> =
-        ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(success(service.context(helper.requireUserId(), accountId)))
+    fun context(
+        @RequestParam("account_id") accountId: String,
+        @RequestParam("agent_ids", required = false) agentIds: String? = null,
+    ): ResponseEntity<ApiResult<DrawResourceContextResponse>> =
+        ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+            success(service.context(helper.requireUserId(), accountId, agentIds?.split(','))),
+        )
 
     @PostMapping
     fun execute(@RequestBody body: JsonNode): ResponseEntity<ApiResult<InventoryRecordListItemDto>> =

@@ -6,22 +6,33 @@ export const DRAW_TICKETS = [
 ]
 const RESOURCE_NAMES = { baijinbi: '白金币', zhuyu: '茱萸', jizhi: '鸡炙' }
 const MAX = 2147483647
+export const MAX_HEART_PAPER_AGENTS = 100
 
 export function drawResourceName(id) {
   return RESOURCE_NAMES[id] || DRAW_TICKETS.find(ticket => ticket.id === id)?.name
 }
 
-export function drawResourceChanges({ action, ticketId, quantity, channel }) {
+function positiveCount(quantity, name = '') {
+  const count = Number(quantity)
+  if (!/^[1-9]\d*$/.test(String(quantity)) || !Number.isSafeInteger(count) || count > MAX) throw new Error(`${name}数量须为有效正整数`)
+  return count
+}
+
+export function drawResourceChanges({ action, ticketId, quantity, channel, entityType, entries }) {
+  if (entityType === 'agent') {
+    if (action !== 'use' || !entries?.length || entries.length > MAX_HEART_PAPER_AGENTS) throw new Error('请选择 1–100 位要扣减心纸的密探')
+    if (!channel?.trim() || channel.trim().length > 64) throw new Error('请填写 1–64 字的心纸用途')
+    return entries.map(({ id, name, quantity }) => ({ id, name: name + '心纸', count: -positiveCount(quantity, name + '心纸') }))
+  }
   if (!DRAW_TICKETS.some(ticket => ticket.id === ticketId) &&
     !(ticketId === 'baijinbi' && action === 'use') &&
     !(ticketId === 'jizhi' && action === 'use' && ['use', OFFICIAL_AFFAIRS_CHANNEL].includes(channel)) &&
     !(ticketId === 'zhuyu' && action === 'exchange' && channel === 'standard')) throw new Error('请选择适用于该操作的资源')
-  if (!/^[1-9]\d*$/.test(String(quantity)) || !Number.isSafeInteger(Number(quantity)) || Number(quantity) > MAX) throw new Error('数量须为有效正整数')
-  const count = Number(quantity)
+  const count = positiveCount(quantity)
   if (ticketId === 'baijinbi') {
     const purpose = typeof channel === 'string' ? channel.trim() : ''
     if (!purpose || purpose.length > 64) throw new Error('请填写 1–64 字的白金币用途')
-    return [{ id: 'baijinbi', count: -count }]
+    return [{ id: ticketId, count: -count }]
   }
   if (ticketId === 'zhuyu') {
     if (count * 50 > MAX) throw new Error('兑换所得超过支持上限')
@@ -42,7 +53,7 @@ export function drawResourceChanges({ action, ticketId, quantity, channel }) {
 export function drawResourcePreview(draft, balances) {
   return drawResourceChanges(draft).map(change => {
     const balance = balances?.[change.id]
-    const name = drawResourceName(change.id)
+    const name = change.name || drawResourceName(change.id)
     if (!Number.isInteger(balance) || balance < 0) throw new Error(`请先盘点${name}库存`)
     const after = balance + change.count
     if (after < 0) throw new Error(`${name}库存不足（当前 ${balance.toLocaleString()}，需要 ${Math.abs(change.count).toLocaleString()}），请减少数量`)
@@ -52,10 +63,10 @@ export function drawResourcePreview(draft, balances) {
 }
 
 // A full or listed snapshot is required for every side, including the currency received.
-export function drawBackfillCutoff({ action, ticketId }, cutoffs) {
-  const ids = action === 'exchange' ? [ticketId, 'baijinbi'] : [ticketId]
+export function drawBackfillCutoff({ action, ticketId, entityType, entries }, cutoffs) {
+  const ids = entityType === 'agent' ? entries.map(entry => entry.id) : action === 'exchange' ? [ticketId, 'baijinbi'] : [ticketId]
   const times = ids.map(id => Date.parse(cutoffs?.[id]))
-  return times.every(Number.isFinite) ? Math.max(...times) : null
+  return times.length && times.every(Number.isFinite) ? Math.max(...times) : null
 }
 
 export function resourceEntrySummary(entries, recordType) {

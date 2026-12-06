@@ -14,6 +14,7 @@ import com.lhs.share.hub.repository.entity.ProducerInfo
 import com.lhs.share.hub.repository.entity.RecordEntry
 import com.lhs.share.hub.repository.entity.StockEntry
 import com.lhs.share.hub.service.account.AccountEventService
+import com.lhs.share.hub.service.operator.OperatorCatalogService
 import com.mongodb.MongoException
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DuplicateKeyException
@@ -32,18 +33,28 @@ class DrawResourceService(
     private val deleted: InventoryDeletedRecordRepository,
     private val mapper: ObjectMapper,
     @param:Qualifier("hubTransactionTemplate") private val transactions: TransactionTemplate,
+    private val catalog: OperatorCatalogService,
     private val events: AccountEventService? = null,
 ) {
-    fun context(userId: String, accountId: String): DrawResourceContextResponse = checkNotNull(
+    fun context(userId: String, accountId: String, agentIds: List<String>? = null): DrawResourceContextResponse = checkNotNull(
         transactions.execute {
             val account = requireAccount(userId, accountId)
-            val stock = inventories.findByUserIdAndAccountIdAndEntityType(userId, accountId, "item")
+            if (agentIds != null) {
+                if (agentIds.size !in 1..DrawResourceRequest.MAX_AGENT_ENTRIES ||
+                    agentIds.any { it.isBlank() || it.length > 128 } || agentIds.distinct().size != agentIds.size
+                ) {
+                    invalid("请选择 1–100 位不重复的密探")
+                }
+                agentIds.forEach { requireAgentName(it, account.game) }
+            }
+            val ids = agentIds ?: RESOURCE_NAMES.keys
+            val stock = inventories.findByUserIdAndAccountIdAndEntityType(userId, accountId, if (agentIds == null) "item" else "agent")
             DrawResourceContextResponse(
                 accountId,
                 account.game,
                 revisions.findByUserIdAndAccountId(userId, accountId)?.revision ?: 0L,
-                RESOURCE_NAMES.mapValues { (id, _) -> knownBalance(stock, id) },
-                RESOURCE_NAMES.mapValues { (id, _) -> earliestBackfillAt(userId, accountId, stock, id) },
+                ids.associateWith { id -> knownBalance(stock, id) },
+                ids.associateWith { id -> earliestBackfillAt(userId, accountId, stock, id) },
             )
         },
     )
@@ -57,41 +68,44 @@ class DrawResourceService(
         }
         val identity = mapper.writeValueAsString(request)
         existing(userId, request, identity)?.let { return it }
-        val changes = changes(request)
+        val entityType = request.entityType ?: "item"
         try {
             return checkNotNull(
                 transactions.execute {
                     existing(userId, request, identity)?.let { return@execute it }
                     val account = requireAccount(userId, request.accountId)
                     if (account.game != request.game) conflict("account_state_stale", "游戏版本已变更，请重新读取")
+                    val changes = changes(request)
+                    fun resourceName(change: RecordEntry) = if (entityType == "agent") "${change.name}心纸" else checkNotNull(change.name)
                     if (!accounts.fenceRecruitmentWrite(userId, request.accountId, request.game)) {
                         conflict("account_state_stale", "游戏账号已变更，请重新读取")
                     }
                     if (deleted.findByUserIdAndAccountIdAndRecordId(userId, request.accountId, recordId(request)) != null) {
                         conflict("draw_resource_operation_deleted", "这笔操作已删除，请到操作历史恢复")
                     }
-                    val stock = inventories.findByUserIdAndAccountIdAndEntityType(userId, request.accountId, "item")
+                    val stock = inventories.findByUserIdAndAccountIdAndEntityType(userId, request.accountId, entityType)
                     val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
                     request.occurredAt?.let { time ->
                         if (time.isAfter(now)) invalid("发生时间不能晚于现在")
-                        val (id, cutoff) = changes.map { change ->
-                            change.id to (earliestBackfillAt(userId, request.accountId, stock, change.id) ?: unknownBalance(change.id))
+                        val (change, cutoff) = changes.map { change ->
+                            change to (earliestBackfillAt(userId, request.accountId, stock, change.id) ?: unknownBalance(resourceName(change)))
                         }.maxBy { it.second }
                         if (!time.isAfter(cutoff)) {
-                            conflict("draw_resource_backfill_too_early", "${RESOURCE_NAMES[id]}的发生时间须晚于 $cutoff（最近一次盘点或变动）")
+                            conflict("draw_resource_backfill_too_early", "${resourceName(change)}的发生时间须晚于 $cutoff（最近一次盘点或变动）")
                         }
                     }
                     val entries = stock?.entries.orEmpty().toMutableMap()
                     changes.forEach { change ->
                         val balance = knownBalance(stock, change.id)
-                            ?: unknownBalance(change.id)
+                            ?: unknownBalance(resourceName(change))
                         val baseline = baselineAt(stock, change.id)
                         if (baseline != null && !now.isAfter(baseline)) {
-                            conflict("draw_resource_baseline_ahead", "库存盘点时间尚未过去，请核对后重试")
+                            val name = if (entityType == "agent") resourceName(change) else ""
+                            conflict("draw_resource_baseline_ahead", "${name}库存盘点时间尚未过去，请核对后重试")
                         }
                         val next = balance + change.count
-                        if (next < 0) conflict("insufficient_inventory", "${RESOURCE_NAMES[change.id]}库存不足")
-                        if (next > Int.MAX_VALUE) invalid("${RESOURCE_NAMES[change.id]}库存超过支持上限")
+                        if (next < 0) conflict("insufficient_inventory", "${resourceName(change)}库存不足")
+                        if (next > Int.MAX_VALUE) invalid("${resourceName(change)}库存超过支持上限")
                         entries[change.id] = (entries[change.id] ?: StockEntry()).copy(count = next)
                     }
                     if (revisions.compareAndIncrement(userId, request.accountId, request.expectedInventoryRevision, now) == null) {
@@ -101,11 +115,12 @@ class DrawResourceService(
                     records.insert(
                         InventoryRecord(
                             recordId = recordId(request), userId = userId, accountId = request.accountId,
-                            recordType = if (request.action == "gain") "reward_delta" else "resource_delta", entityType = "item",
+                            recordType = if (request.action == "gain") "reward_delta" else "resource_delta", entityType = entityType,
                             acquisitionChannel = when (request.action) {
-                                "use" -> when (request.ticketId) {
-                                    "baijinbi" -> "白金币使用 · ${request.channel.trim()}"
-                                    "jizhi" -> if (request.channel == "待办公务") "鸡炙使用 · 待办公务" else "鸡炙使用"
+                                "use" -> when {
+                                    entityType == "agent" -> "心纸使用 · ${request.channel.trim()}"
+                                    request.ticketId == "baijinbi" -> "白金币使用 · ${request.channel.trim()}"
+                                    request.ticketId == "jizhi" -> if (request.channel == "待办公务") "鸡炙使用 · 待办公务" else "鸡炙使用"
                                     else -> "符传使用"
                                 }
                                 "exchange" -> if (request.ticketId ==
@@ -144,31 +159,41 @@ class DrawResourceService(
     }
 
     private fun changes(request: DrawResourceRequest): List<RecordEntry> {
-        if (request.ticketId !in RESOURCE_NAMES ||
-            request.quantity !in 1..Int.MAX_VALUE.toLong() ||
-            (request.ticketId == "baijinbi" && request.action != "use") ||
-            (request.ticketId == "jizhi" && (request.action != "use" || request.channel !in setOf("use", "待办公务"))) ||
-            (request.ticketId == "zhuyu" && (request.action != "exchange" || request.channel != "standard"))
+        if (request.entityType == "agent") {
+            if (request.action != "use") invalid("密探心纸仅支持记录使用")
+            if (request.channel.trim().length !in 1..64) invalid("请填写 1–64 字的心纸用途")
+            return checkNotNull(request.entries).map { entry ->
+                val name = requireAgentName(entry.id, request.game)
+                if (entry.quantity !in 1..Int.MAX_VALUE.toLong()) invalid("${name}心纸数量必须为有效正整数")
+                RecordEntry(entry.id, name, -entry.quantity)
+            }
+        }
+        val ticketId = checkNotNull(request.ticketId)
+        val amount = checkNotNull(request.quantity)
+        if (ticketId !in RESOURCE_NAMES ||
+            amount !in 1..Int.MAX_VALUE.toLong() ||
+            (ticketId == "baijinbi" && request.action != "use") ||
+            (ticketId == "jizhi" && (request.action != "use" || request.channel !in setOf("use", "待办公务"))) ||
+            (ticketId == "zhuyu" && (request.action != "exchange" || request.channel != "standard"))
         ) {
             invalid("请选择适用于该操作的资源，数量必须为有效正整数")
         }
-        val amount = request.quantity
-        val ticket = RecordEntry(request.ticketId, RESOURCE_NAMES[request.ticketId], amount)
+        val ticket = RecordEntry(ticketId, RESOURCE_NAMES[ticketId], amount)
         return when (request.action) {
             "gain" -> {
                 if (request.channel.isBlank() || request.channel.length > 64 || request.channel.contains("派遣")) invalid("请填写有效的奖励来源")
                 listOf(ticket)
             }
             "use" -> {
-                if (request.ticketId == "baijinbi") {
+                if (ticketId == "baijinbi") {
                     if (request.channel.isBlank() || request.channel.length > 64) invalid("请填写 1–64 字的白金币用途")
-                } else if (request.ticketId != "jizhi" && request.channel != "use") {
+                } else if (ticketId != "jizhi" && request.channel != "use") {
                     invalid("符传使用渠道无效")
                 }
                 listOf(ticket.copy(count = -amount))
             }
             "exchange" -> {
-                if (request.ticketId == "zhuyu") {
+                if (ticketId == "zhuyu") {
                     val coins = amount * 50L
                     if (coins > Int.MAX_VALUE) invalid("兑换所得超过支持上限")
                     return listOf(ticket.copy(count = -amount), RecordEntry("baijinbi", "白金币", coins))
@@ -176,7 +201,7 @@ class DrawResourceService(
                 val coins = when (request.channel) {
                     "standard" -> amount * 200L
                     "monthly-shop" -> {
-                        if (request.ticketId != "fuchuan" || amount % 10 != 0L) invalid("月卡商店仅支持每份10张普通符传")
+                        if (ticketId != "fuchuan" || amount % 10 != 0L) invalid("月卡商店仅支持每份10张普通符传")
                         amount / 10 * 1600L
                     }
                     else -> invalid("兑换渠道无效")
@@ -198,18 +223,25 @@ class DrawResourceService(
         listOfNotNull(stock?.fullBaselineAt, stock?.entries?.get(id)?.listedBaselineAt).maxOrNull()
 
     private fun earliestBackfillAt(userId: String, accountId: String, stock: InventoryCurrent?, id: String): Instant? {
+        if (stock == null) return null
         val baseline = baselineAt(stock, id) ?: return null
-        // Full snapshots cover even missing IDs through the baseline. All other changes name the item in entries.
+        // Full snapshots cover even missing IDs through the baseline. All other changes name the resource in entries.
         return records.findFirstByUserIdAndAccountIdAndEntityTypeAndEntriesIdAndEffectiveAtAfterOrderByEffectiveAtDesc(
             userId,
             accountId,
-            "item",
+            stock.entityType,
             id,
             baseline,
         )?.effectiveAt ?: baseline
     }
 
-    private fun unknownBalance(id: String): Nothing = conflict("draw_resource_inventory_unknown", "请先盘点${RESOURCE_NAMES[id]}库存")
+    private fun requireAgentName(id: String, game: String): String {
+        val agent = catalog.getOperatorReadOnly(id) ?: invalid("密探 $id 不在当前图鉴中")
+        if (agent.games.isNotEmpty() && game !in agent.games) invalid("${agent.name}不适用于当前游戏")
+        return agent.name
+    }
+
+    private fun unknownBalance(name: String): Nothing = conflict("draw_resource_inventory_unknown", "请先盘点${name}库存")
     private fun knownBalance(stock: InventoryCurrent?, id: String): Long? =
         if (baselineAt(stock, id) != null) stock?.entries?.get(id)?.count ?: 0L else null
     private fun requireAccount(userId: String, accountId: String) = accounts.findByUserIdAndAccountId(userId, accountId)

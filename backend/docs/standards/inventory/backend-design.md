@@ -330,9 +330,13 @@ POST /v1/inventory/records/{recordId}/restore?account_id=...
 
 密探重置及撤销也使用内部 `resource_delta`，由独立密探事务控制，关联流水不可单独删除或恢复，不计入奖励获得量；不统计鞭子，不扩展交换协议。接口、返还与撤销边界见 [密探重置](../../operator-reset.md)。
 
-JWT专用 `GET /v1/inventory/draw-resources?account_id=...` 返回 `{account_id,game,inventory_revision,balances:{baijinbi,fuchuan,tianjifuchuan}}`。每项余额须有 full/listed 快照基准；无基准返回null，不把奖励合计视为已盘点库存。读取不写入且禁止缓存。
+JWT专用 `GET /v1/inventory/draw-resources?account_id=...` 返回 `{account_id,game,inventory_revision,balances,earliest_backfill_at}`。默认返回白金币、符传、天机符传、茱萸、鸡炙；追加 `agent_ids`（逗号分隔的 1–100 个不重复密探 ID）时，仅返回所选心纸的数据。每项余额须有 full/listed 快照基准；无基准返回 null，不把奖励合计视为已盘点库存。读取不写入且禁止缓存。
 
-`POST /v1/inventory/draw-resources` 正文严格为 `{account_id,game,operation_id,expected_inventory_revision,action,ticket_id,quantity,channel}`；action为gain/use/exchange，ticket_id仅fuchuan/tianjifuchuan，quantity为正整数张数。gain的channel为1–64字符奖励来源（不含派遣），use固定use；exchange的channel仅standard（200白金币/张）或monthly-shop（仅普通符传，数量须为10的倍数，每10张1600白金币）。禁止客户端价格、user_id、发生时间和其他扩展字段。成功返回 `ApiResult<InventoryRecordListItemDto>`；错误沿用库存错误契约。
+`POST /v1/inventory/draw-resources` 正文要求 `{account_id,game,operation_id,expected_inventory_revision,action,channel}`。可选 `entity_type` 默认 `item`；道具用 `ticket_id` 和正整数 `quantity`。普通符传和天机符传支持获得、使用与兑换，白金币、鸡炙可记录使用，茱萸可兑换白金币。使用与兑换可传带时区的 `occurred_at`，须不晚于现在且严格晚于各相关资源自身的盘点与最近变动时间。禁止客户端价格、user_id 和其他扩展字段。成功返回 `ApiResult<InventoryRecordListItemDto>`；错误沿用库存错误契约。
+
+记录符传获得时，`channel` 为 1–64 字的奖励来源（不含派遣）；使用符传时为 `use`。兑换符传按 `standard` 每张 200 白金币；`monthly-shop` 仅适用于普通符传，每 10 张 1600 白金币，数量须为 10 的倍数。
+
+`entity_type=agent` 仅允许 `use`。用 `entries: [{id, quantity}]` 替代顶层 `ticket_id` 和 `quantity`，限 1–100 条，ID 不重复且须属于当前账号游戏的密探目录。`channel` 是去掉首尾空白后 1–64 字的共同用途。每项校验已知余额、足量及自己的补录边界；最晚的边界约束整笔。全部条目写成一条 `resource_delta`，每项数量为负，渠道为「心纸使用 · 用途」。记账和整笔重放不修改养成状态；显式 `item` 和省略类型共用旧命令的幂等身份。
 
 整笔命令在Hub事务内校验账号生命周期fence、游戏版本、inventory revision CAS和各资源余额，所有结果限制在0..Int.MAX_VALUE。使用服务端毫秒时间；不允许尚未过去的快照覆盖本次操作。gain写reward_delta，use/exchange写内部resource_delta（有符号entries），兑换两边为同一条记录，不计入获得量。无需新集合/索引。库存读仍直接读取current。
 
