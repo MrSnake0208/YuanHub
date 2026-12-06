@@ -18,6 +18,13 @@ export const MAAYUAN_REQUIRED_SCOPES = Object.freeze([
   'star:sync:write'
 ])
 
+// YuanAssist 默认权限：查看、更新库存，以及上传密探自动采集结果。
+export const YUANASSIST_REQUIRED_SCOPES = Object.freeze([
+  'inventory:read',
+  'inventory:write',
+  'operator:scan:write'
+])
+
 export function hasEveryScope(scope, required) {
   const current = new Set(scopeKeys(scope))
   return scopeKeys(required).every(function (key) { return current.has(key) })

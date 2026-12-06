@@ -1,49 +1,64 @@
 <template>
-  <section ref="card" class="connection-card account-backup" aria-labelledby="account-backup-heading" :aria-busy="backingUp || reading">
-    <h2 id="account-backup-heading">备份与恢复</h2>
-    <p>把当前账号的密探、库存、羁绊、招募、成就、信赖与传闻一次存成一个文件。</p>
-    <p v-if="!canUse">{{ identity ? '请先选择一个游戏账号。' : '请先登录并选择一个游戏账号。' }}</p>
-    <div class="account-backup-actions">
-      <button type="button" class="btn primary" :disabled="!canUse || busy" @click="exportBackup">{{ backingUp ? '正在备份…' : exportError ? '重试备份' : '备份全部数据' }}</button>
-      <button type="button" class="btn ghost" :disabled="!canUse || busy" @click="fileInput.click()">{{ reading ? '正在读取…' : '从备份恢复' }}</button>
-      <input ref="fileInput" type="file" hidden accept=".json,application/json" @change="selectBackup" />
+  <section ref="card" class="conn-card account-backup" aria-labelledby="account-backup-heading" :aria-busy="backingUp || reading">
+    <div class="app-row">
+      <div class="app-icon" aria-hidden="true"><Archive :size="20" /></div>
+      <div class="app-copy">
+        <div class="app-title-line">
+          <h2 id="account-backup-heading">备份与恢复</h2>
+          <span v-if="canUse" class="count-pill">{{ normalizeAccountGame(account.game) }} · {{ account.name }}</span>
+        </div>
+        <p class="app-desc">把当前账号的密探、库存、羁绊、招募、成就、信赖与传闻一次存成一个文件。</p>
+        <p class="app-desc account-backup-star">
+          <span>星石不在全部数据备份里，请到星石页单独下载。</span>
+          <BackupProfileLink class="app-inline-link" :to="{ name: 'star' }">前往星石页<ExternalLink :size="12" aria-hidden="true" /></BackupProfileLink>
+        </p>
+      </div>
+      <div class="row-actions backup-actions">
+        <button type="button" class="btn-outline btn-backup-restore" :disabled="!canUse || busy" @click="fileInput.click()">
+          <Upload :size="14" aria-hidden="true" />{{ reading ? '正在读取…' : '从备份恢复' }}
+        </button>
+        <button type="button" class="btn-primary btn-backup-export" :disabled="!canUse || busy" @click="exportBackup">
+          <Download :size="14" aria-hidden="true" />{{ backingUp ? '正在备份…' : exportError ? '重试备份' : '备份全部数据' }}
+        </button>
+        <input ref="fileInput" type="file" hidden accept=".json,application/json" @change="selectBackup" />
+      </div>
     </div>
-    <p v-if="exportError" class="action-feedback" role="alert">{{ exportError }}</p>
-    <div v-if="receipt" role="status">
-      <p class="action-feedback">{{ receipt.notice }}</p>
-      <p>已包含：{{ receipt.included }}</p>
-      <p v-if="receipt.missing.length">未包含：{{ receipt.missing.map(item => `${BACKUP_PARTS[item.key].label}（${item.reason}）`).join('、') }}</p>
-    </div>
-    <p class="account-backup-star">
-      <span>星石不在全部数据备份里，请到星石页单独下载。</span>
-      <BackupProfileLink :to="{ name: 'star' }">前往星石页</BackupProfileLink>
-    </p>
-    <p v-if="restoreError" class="action-feedback" role="alert">{{ restoreError }}</p>
-    <div v-if="canUse && restoreSession" aria-live="polite">
-      <p>将恢复到当前账号「{{ targetName }}」，打开后先显示预览，确认后才写入。</p>
-      <p v-if="sourceName !== targetName">这份备份来自「{{ sourceName }}」。</p>
-      <p v-if="!includedParts.length">这份备份没有可恢复的记录。</p>
-      <ul class="restore-parts" v-else>
-        <li v-for="key in includedParts" :key="key">
-          <div>
-            <strong>{{ BACKUP_PARTS[key].label }}</strong>
-            <p>{{ sourceName }} · {{ sourceDate }}</p>
-          </div>
-          <div class="restore-part-actions">
-            <small v-if="restoreSession.openedParts.has(key)">已打开过</small>
-            <button type="button" class="btn ghost" :aria-label="`去恢复${BACKUP_PARTS[key].label}`" :disabled="busy" @click="goRestore(key)">去恢复</button>
-          </div>
-        </li>
-      </ul>
-      <div class="account-backup-actions">
-        <button type="button" class="btn ghost" :disabled="busy" @click="fileInput.click()">换一个备份文件</button>
-        <button type="button" class="btn ghost" :disabled="busy" @click="clearRestoreList">清除</button>
+    <div v-if="!canUse || exportError || receipt || restoreError || restoreSession" class="backup-details">
+      <p v-if="!canUse">{{ identity ? '请先选择一个游戏账号。' : '请先登录并选择一个游戏账号。' }}</p>
+      <p v-if="exportError" class="action-feedback" role="alert">{{ exportError }}</p>
+      <div v-if="receipt" role="status">
+        <p class="action-feedback">{{ receipt.notice }}</p>
+        <p>已包含：{{ receipt.included }}</p>
+        <p v-if="receipt.missing.length">未包含：{{ receipt.missing.map(item => `${BACKUP_PARTS[item.key].label}（${item.reason}）`).join('、') }}</p>
+      </div>
+      <p v-if="restoreError" class="action-feedback" role="alert">{{ restoreError }}</p>
+      <div v-if="canUse && restoreSession" aria-live="polite">
+        <p>将恢复到当前账号「{{ targetName }}」，打开后先显示预览，确认后才写入。</p>
+        <p v-if="sourceName !== targetName">这份备份来自「{{ sourceName }}」。</p>
+        <p v-if="!includedParts.length">这份备份没有可恢复的记录。</p>
+        <ul class="restore-parts" v-else>
+          <li v-for="key in includedParts" :key="key">
+            <div>
+              <strong>{{ BACKUP_PARTS[key].label }}</strong>
+              <p>{{ sourceName }} · {{ sourceDate }}</p>
+            </div>
+            <div class="restore-part-actions">
+              <small v-if="restoreSession.openedParts.has(key)">已打开过</small>
+              <button type="button" class="btn-outline btn-sm" :aria-label="`去恢复${BACKUP_PARTS[key].label}`" :disabled="busy" @click="goRestore(key)">去恢复</button>
+            </div>
+          </li>
+        </ul>
+        <div class="account-backup-actions">
+          <button type="button" class="btn-outline btn-sm" :disabled="busy" @click="fileInput.click()">换一个备份文件</button>
+          <button type="button" class="btn-outline btn-sm" :disabled="busy" @click="clearRestoreList">清除</button>
+        </div>
       </div>
     </div>
   </section>
 </template>
 
 <script setup>
+import { Archive, Download, ExternalLink, Upload } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { exportAchievements } from '../../api/achievement.js'
@@ -211,19 +226,10 @@ async function goRestore(key) {
 </script>
 
 <style scoped>
-.connection-card.account-backup { margin-block: 20px; overflow-wrap: anywhere; scroll-margin-top: 90px; }
-.account-backup h2 { margin: 5px 0 0; color: var(--ink); font: 900 26px/1.4 var(--font-s); letter-spacing: .04em; }
-.account-backup p { margin-block: 8px; }
-.account-backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
-.account-backup .btn { flex: none; min-height: var(--control-h-lg); max-width: 100%; }
-.account-backup-star { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; color: var(--ink-60); font-size: 13px; }
 .restore-parts { list-style: none; margin: 12px 0; padding: 0; }
 .restore-parts li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-block: 10px; border-block-start: 1px solid var(--line); }
 .restore-parts li > div:first-child { flex: 1; min-width: min(100%, 180px); }
 .restore-parts li p { margin: 4px 0 0; color: var(--ink-60); }
 .restore-part-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
 .restore-part-actions small { color: var(--ink-60); font-size: 12px; }
-@media (max-width: 767px) {
-  .account-backup h2 { margin-top: 0; font-size: 22px; letter-spacing: 0; }
-}
 </style>
