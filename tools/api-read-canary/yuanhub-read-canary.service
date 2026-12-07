@@ -6,6 +6,8 @@ StartLimitBurst=3
 
 [Service]
 Type=exec
+# YUANHUB_ORIGIN_IP=<origin-ip>
+EnvironmentFile=/etc/yuanhub-read-canary.env
 ExecStart=/usr/bin/node /opt/yuanhub-read-canary/pool.mjs
 DynamicUser=yes
 NoNewPrivileges=yes

@@ -1,10 +1,10 @@
 import http from 'node:http'
 import https from 'node:https'
+import { isIP } from 'node:net'
 import { performance } from 'node:perf_hooks'
 import { pathToFileURL } from 'node:url'
 
 const host = 'api-hub.maayuan.top'
-const address = process.env.YUANHUB_ORIGIN_IP || 'origin.invalid'
 const maxConnections = 4
 const originBudget = 420
 const headerBudget = 230
@@ -78,8 +78,14 @@ function requestOrigin(origin, agent, path, headers, signal, timing) {
   }).finally(() => clearTimeout(stageTimer))
 }
 
+function configuredOrigin() {
+  const address = process.env.YUANHUB_ORIGIN_IP ?? ''
+  if (!isIP(address)) throw new Error('YUANHUB_ORIGIN_IP must be an IP address')
+  return { host: address, servername: host, port: 443, rejectUnauthorized: true }
+}
+
 export function createPool({
-  origin = { host: address, servername: host, port: 443, rejectUnauthorized: true },
+  origin = configuredOrigin(),
   privateReads = false,
   allow = request => eligible(request, privateReads),
   probePath = '/version',

@@ -57,9 +57,6 @@ type PoolConfig struct {
 }
 
 func (c PoolConfig) withDefaults() PoolConfig {
-	if c.OriginAddr == "" {
-		c.OriginAddr = "origin.invalid:443"
-	}
 	if c.OriginHost == "" {
 		c.OriginHost = "api-hub.maayuan.top"
 	}

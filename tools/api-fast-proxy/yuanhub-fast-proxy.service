@@ -7,9 +7,10 @@ StartLimitBurst=3
 
 [Service]
 Type=exec
+# YUANHUB_ORIGIN_ADDR=<origin-host>:<port>
+EnvironmentFile=/etc/yuanhub-fast-proxy.env
 ExecStart=/opt/yuanhub-fast-proxy/api-fast-proxy \
   -listen 127.0.0.1:18786 \
-  -origin-addr ${YUANHUB_ORIGIN_ADDR} \
   -origin-host api-hub.maayuan.top \
   -pool-size 6 \
   -max-streams-per-conn 8 \

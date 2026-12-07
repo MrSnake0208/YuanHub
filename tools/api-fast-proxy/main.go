@@ -35,7 +35,7 @@ func main() {
 
 	var (
 		listenAddr            = flag.String("listen", "127.0.0.1:18786", "loopback listen address")
-		originAddr            = flag.String("origin-addr", os.Getenv("YUANHUB_ORIGIN_ADDR"), "fixed origin host:port to dial")
+		originAddr            = flag.String("origin-addr", os.Getenv("YUANHUB_ORIGIN_ADDR"), "origin host:port to dial (or set YUANHUB_ORIGIN_ADDR)")
 		originHost            = flag.String("origin-host", "api-hub.maayuan.top", "origin TLS SNI and HTTP Host header")
 		probePath             = flag.String("probe-path", "/version", "lightweight probe path")
 		poolSize              = flag.Int("pool-size", 4, "target healthy connection pool size")
@@ -64,6 +64,11 @@ func main() {
 		hedgeMaxRatio         = flag.Float64("hedge-max-ratio", 0.10, "max fraction of fast-pool requests allowed to trigger hedging")
 	)
 	flag.Parse()
+
+	host, port, err := net.SplitHostPort(*originAddr)
+	if err != nil || host == "" || port == "" {
+		log.Fatal("set -origin-addr or YUANHUB_ORIGIN_ADDR to the origin host:port")
+	}
 
 	if err := validateLoopbackListen(*listenAddr); err != nil {
 		log.Fatal(err)
@@ -137,7 +142,7 @@ func main() {
 	log.Printf("yuanhub api-fast-proxy listening on %s -> %s (%s), pool=%d, private_reads=%v, fast_writes=%v, hedge=%v",
 		*listenAddr, *originAddr, *originHost, *poolSize, *privateReads, *fastWrites, *hedgeEnabled)
 
-	err := srv.ListenAndServe()
+	err = srv.ListenAndServe()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		signal.Stop(sigCh)
 		close(sigCh)

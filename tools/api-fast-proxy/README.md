@@ -6,7 +6,7 @@
 
 1. **单次拨号与 HTTP/2 多路复用（`pool.go`）**
    - 每个 `slot` 独立持有一个 `*http.Transport`（`ForceAttemptHTTP2: true`、`MaxConnsPerHost: 1`、`MaxIdleConnsPerHost: 1`、`DisableCompression: true`）。
-   - 严格校验服务端证书（`ServerName: api-hub.maayuan.top`、`InsecureSkipVerify: false`、`NextProtos: ["h2", "http/1.1"]`），固定拨号 `origin.invalid:443`。
+   - 严格校验服务端证书（`ServerName: api-hub.maayuan.top`、`InsecureSkipVerify: false`、`NextProtos: ["h2", "http/1.1"]`），拨号地址由部署配置指定。
    - 自定义 `DialTLSContext` 通过 `atomic.Bool` 保证每个 `slot` 最多只拨号 1 次；断开或收到 HTTP/2 `GOAWAY` 后禁止底层静默重连到未筛选慢路径，直接返回 `errSlotClosed` 并排空移除。
    - 串行候选探测（全局并发 1、间隔 ≥ 2s、60s 滑动窗口硬上限 10 次）：同一候选 `slot` 连续发两次 `GET /version`，第 1 次建连+握手（1200ms 超时），第 2 次校验 HTTP 200 且复用 TTFB ≤ `-probe-max-ms`（默认 90ms）且 `dialCount == 1`。HTTP/2 单槽并发上限 `6`，HTTP/1.1 为 `1`。
    - 熔断冷却：连续 10 次探测未达标进入冷却。有可用槽时按配置等候（默认 `90s`，冷却后复探失败默认 `120s`）；空池时可在上次探测结束 15 秒后提前复探，仍遵守串行、频率上限和入池门槛。空池请求不等待探测，直接回退原回源链路。`/health` 显示实际生效的探测冷却时间。
@@ -56,7 +56,7 @@ docker run --rm -v "$PWD:/src" -w /src \
 ## 部署步骤（与现有灰度体系兼容）
 
 1. **备份现状**：在目标机确认当前 API Nginx vhost 的 symlink、文件哈希、属主和权限，并制作 root 所有的只读备份。
-2. **安装二进制与 systemd 单元**：
+2. **配置源站并安装服务**：先创建仅 root 可读的 `/etc/yuanhub-fast-proxy.env`，写入 `YUANHUB_ORIGIN_ADDR=<源站地址>:<端口>`（替换占位符）。手动启动时也可用 `-origin-addr` 覆盖；未配置时服务拒绝启动。
    ```bash
    sudo install -d -m 0755 /opt/yuanhub-fast-proxy
    sudo install -m 0755 dist/api-fast-proxy /opt/yuanhub-fast-proxy/api-fast-proxy
@@ -110,7 +110,7 @@ docker run --rm -v "$PWD:/src" -w /src \
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `-listen` | `127.0.0.1:18786` | 仅允许回环地址监听 |
-| `-origin-addr` | `origin.invalid:443` | 固定直连源站 IP:端口 |
+| `-origin-addr` | `$YUANHUB_ORIGIN_ADDR` | 固定直连源站 IP:端口 |
 | `-origin-host` | `api-hub.maayuan.top` | TLS SNI 与 HTTP `Host` |
 | `-pool-size` | `4` | 目标健康连接槽数（建议 4–6） |
 | `-max-streams-per-conn` | `6` | HTTP/2 单连接最大并发流数（HTTP/1.1 恒为 1） |
