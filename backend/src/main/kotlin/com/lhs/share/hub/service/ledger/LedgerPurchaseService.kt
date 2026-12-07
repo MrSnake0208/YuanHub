@@ -27,7 +27,11 @@ class LedgerPurchaseService(
         val currentKeys = catalog.packages().filter { it.enabled && it.game == game }
             .associate { it.contentId to it.quotaBatch.orEmpty() }
         return purchases.list(userId, accountId, game).mapNotNull {
-            if (it.quotaKey == currentKeys[it.contentId]) LedgerPurchaseResponse(it.contentId, it.quotaKey, it.purchasedQty, it.updatedAt) else null
+            if (it.quotaKey == currentKeys[it.contentId]) {
+                LedgerPurchaseResponse(it.contentId, it.quotaKey, it.purchasedQty, it.updatedAt)
+            } else {
+                null
+            }
         }
     }
 

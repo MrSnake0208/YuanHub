@@ -75,8 +75,14 @@ class AdminLedgerCatalogController(
         ),
     )
     @PutMapping("/packages/{id}")
-    fun updatePackage(@PathVariable id: String, @RequestBody body: JsonNode) =
-        success(service.savePackage(actor(), id, decoder.read(body, LedgerPackageWrite::class.java), keepQuotaBatch = !body.has("quota_batch")))
+    fun updatePackage(@PathVariable id: String, @RequestBody body: JsonNode) = success(
+        service.savePackage(
+            actor(),
+            id,
+            decoder.read(body, LedgerPackageWrite::class.java),
+            keepQuotaBatch = !body.has("quota_batch"),
+        ),
+    )
 
     @Operation(
         summary = "只读校验活动预览，不写入",

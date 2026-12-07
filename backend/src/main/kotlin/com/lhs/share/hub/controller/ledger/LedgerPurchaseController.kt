@@ -36,8 +36,7 @@ class LedgerPurchaseController(
 
     @PutMapping
     @AccessLimit(times = 100, second = 60)
-    fun setQuantity(@RequestBody body: JsonNode) =
-        success(service.setQuantity(helper.requireUserId(), decode(body)))
+    fun setQuantity(@RequestBody body: JsonNode) = success(service.setQuantity(helper.requireUserId(), decode(body)))
 
     private fun decode(body: JsonNode): LedgerPurchaseWrite = try {
         decoder.read(body, LedgerPurchaseWrite::class.java)
