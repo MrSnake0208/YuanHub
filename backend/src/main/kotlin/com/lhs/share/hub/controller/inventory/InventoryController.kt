@@ -10,6 +10,7 @@ import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.controller.inventory.request.InventoryAnnotationRequest
+import com.lhs.share.hub.controller.inventory.request.InventoryEntryCorrectionRequest
 import com.lhs.share.hub.controller.inventory.request.InventoryImportRequest
 import com.lhs.share.hub.controller.inventory.response.InventoryAcquiredResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryAcquiredSummaryResponse
@@ -18,6 +19,7 @@ import com.lhs.share.hub.controller.inventory.response.InventoryAgentFavoriteRes
 import com.lhs.share.hub.controller.inventory.response.InventoryAnnotationPreview
 import com.lhs.share.hub.controller.inventory.response.InventoryCatalogResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryCurrentResponse
+import com.lhs.share.hub.controller.inventory.response.InventoryEntryCorrectionResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryExportResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryImportResult
 import com.lhs.share.hub.controller.inventory.response.InventoryItemSummaryResponse
@@ -33,6 +35,7 @@ import jakarta.validation.Valid
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
@@ -252,6 +255,34 @@ class InventoryController(
         inventoryService.deleteRecord(helper.requireUserId(), accountId, recordId)
         return success(true)
     }
+
+    @Operation(summary = "修正一次心纸快照中的持有数")
+    @InventoryWriteResponses
+    @RequireJwt
+    @AccessLimit(times = 100, second = 60)
+    @PatchMapping("/records/{recordId}/entries/{entryId}")
+    fun correctEntry(
+        @PathVariable recordId: String,
+        @PathVariable entryId: String,
+        @RequestParam(name = "account_id") accountId: String,
+        @RequestBody body: InventoryEntryCorrectionRequest,
+    ): ApiResult<InventoryEntryCorrectionResponse> = success(
+        inventoryService.correctEntry(helper.requireUserId(), accountId, recordId, entryId, body.expectedValue(), body.countValue()),
+    )
+
+    @Operation(summary = "撤销心纸修正，恢复扫描原值")
+    @InventoryWriteResponses
+    @RequireJwt
+    @AccessLimit(times = 100, second = 60)
+    @DeleteMapping("/records/{recordId}/entries/{entryId}")
+    fun undoEntryCorrection(
+        @PathVariable recordId: String,
+        @PathVariable entryId: String,
+        @RequestParam(name = "account_id") accountId: String,
+        @RequestParam(name = "expected_count") expectedCount: Long,
+    ): ApiResult<InventoryEntryCorrectionResponse> = success(
+        inventoryService.correctEntry(helper.requireUserId(), accountId, recordId, entryId, expectedCount, null),
+    )
 
     @Operation(summary = "恢复已删除的库存记录并重放重建库存")
     @InventoryWriteResponses

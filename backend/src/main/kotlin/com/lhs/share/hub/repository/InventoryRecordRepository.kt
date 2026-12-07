@@ -3,9 +3,12 @@ package com.lhs.share.hub.repository
 import com.lhs.share.hub.repository.entity.InventoryRecord
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
+import org.springframework.data.mongodb.repository.Aggregation
+import org.springframework.data.mongodb.repository.Meta
 import org.springframework.data.mongodb.repository.MongoRepository
 import org.springframework.data.mongodb.repository.Query
 import java.time.Instant
+import java.util.stream.Stream
 
 /**
  * 库存/奖励流水仓储(HubBackend.inventory_records)
@@ -43,6 +46,26 @@ interface InventoryRecordRepository : MongoRepository<InventoryRecord, String> {
     fun findByUserIdAndAccountIdOrderByEffectiveAtAsc(userId: String, accountId: String): List<InventoryRecord>
 
     @Query(
+        value = "{'userId': ?0, 'accountId': ?1, 'entityType': ?2, 'recordType': 'resource_delta', 'transactionId': /^upgrade_/}",
+        fields = "{'transactionId': 1, '_id': 0}",
+    )
+    fun replayUndoIds(userId: String, accountId: String, entityType: String): List<InventoryUndoId>
+
+    // Sort only keys, then fetch each indexed document in replay order; never buffer the account's snapshot bodies.
+    @Meta(cursorBatchSize = 32, allowDiskUse = true)
+    @Aggregation(
+        "{'\$match': {'userId': ?0, 'accountId': ?1, 'entityType': ?2}}",
+        "{'\$project': {'effectiveAt': 1, 'resourceRevision': 1, 'rank': {'\$switch': { 'branches': [" +
+            "{'case': {'\$in': ['\$recordType', ['reward_delta', 'resource_delta']]}, 'then': 0}," +
+            "{'case': {'\$eq': ['\$recordType', 'stock_snapshot']}, 'then': 1}], 'default': 2}}}}",
+        "{'\$sort': {'effectiveAt': 1, 'rank': 1, 'resourceRevision': 1, '_id': 1}}",
+        "{'\$lookup': {'from': 'inventory_records', 'localField': '_id', 'foreignField': '_id', 'as': 'record'}}",
+        "{'\$unwind': '\$record'}",
+        "{'\$replaceRoot': {'newRoot': '\$record'}}",
+    )
+    fun streamForReplay(userId: String, accountId: String, entityType: String): Stream<InventoryRecord>
+
+    @Query(
         "{'userId': ?0, 'accountId': ?1, 'recordType': 'reward_delta', 'effectiveAt': {'\$gte': ?2, '\$lte': ?3}}",
         sort = "{'effectiveAt': 1}",
     )
@@ -77,3 +100,5 @@ interface InventoryRecordRepository : MongoRepository<InventoryRecord, String> {
 }
 
 data class InventoryRecordTime(val effectiveAt: Instant)
+
+data class InventoryUndoId(val transactionId: String)

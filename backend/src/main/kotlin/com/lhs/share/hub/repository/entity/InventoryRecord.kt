@@ -33,6 +33,10 @@ import java.time.Instant
     name = "idx_user_account_type_effective",
     def = "{'userId': 1, 'accountId': 1, 'recordType': 1, 'effectiveAt': 1}",
 )
+@CompoundIndex(
+    name = "idx_user_account_entity_effective",
+    def = "{'userId': 1, 'accountId': 1, 'entityType': 1, 'effectiveAt': 1}",
+)
 data class InventoryRecord(
     @Id
     val id: String? = null,
@@ -138,4 +142,6 @@ data class RecordEntry(
      * resource_delta 为非零有符号变动，兑换的两项变动属于同一条记录。
      */
     val count: Long,
+    /** 首次修正前的扫描值；改回原值后清除。 */
+    val originalCount: Long? = null,
 )

@@ -175,6 +175,19 @@ export async function listRecords({ accountId, entityType, from, to, cursor, lim
   return deserializeInventoryRecordPage(page)
 }
 
+export async function changeHeartPaperCount(accountId, { recordId, agentId, value, expectedCount }, expectedUserId) {
+  const path = PATH + '/records/' + encodeURIComponent(recordId) + '/entries/' + encodeURIComponent(agentId)
+  const params = new URLSearchParams({ account_id: accountId })
+  const undo = value === null
+  if (undo) params.set('expected_count', String(expectedCount))
+  const result = await request(path + '?' + params, {
+    method: undo ? 'DELETE' : 'PATCH', auth: true, expectedUserId,
+    ...(undo ? {} : { body: { count: value, expected_count: expectedCount } })
+  })
+  notifyInventoryUpdated(String(expectedUserId), [accountId])
+  return result
+}
+
 // 删除单条记录（DELETE，需登录）——删除后后端全量重放剩余记录重建库存
 // 返回 true；不存在/越权抛 404
 export async function deleteRecord(recordId, accountId) {

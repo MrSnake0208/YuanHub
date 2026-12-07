@@ -8,6 +8,8 @@ import com.lhs.share.hub.controller.inventory.response.InventoryCatalogResponse
 import com.lhs.share.hub.repository.InventoryCurrentRepository
 import com.lhs.share.hub.repository.InventoryDeletedRecordRepository
 import com.lhs.share.hub.repository.InventoryRecordRepository
+import com.lhs.share.hub.repository.InventoryRevisionRepository
+import com.lhs.share.hub.repository.InventoryRevisionRepositoryImpl
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.SubAccountRepositoryImpl
 import com.lhs.share.hub.repository.entity.InventoryCurrent
@@ -31,6 +33,7 @@ import org.springframework.data.mongodb.MongoTransactionManager
 import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory
+import org.springframework.data.repository.core.support.RepositoryComposition.RepositoryFragments
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
@@ -43,11 +46,15 @@ class InventoryRestoreMongoTest {
     private val factory = MongoRepositoryFactory(template)
     private val accounts = factory.getRepository(
         SubAccountRepository::class.java,
-        org.springframework.data.repository.core.support.RepositoryComposition.RepositoryFragments.just(SubAccountRepositoryImpl(template)),
+        RepositoryFragments.just(SubAccountRepositoryImpl(template)),
     )
     private val current = factory.getRepository(InventoryCurrentRepository::class.java)
     private val records = factory.getRepository(InventoryRecordRepository::class.java)
     private val deleted = factory.getRepository(InventoryDeletedRecordRepository::class.java)
+    private val revisions = factory.getRepository(
+        InventoryRevisionRepository::class.java,
+        RepositoryFragments.just(InventoryRevisionRepositoryImpl(template)),
+    )
     private val catalog = mockk<EntityCatalogService>()
     private val service = InventoryService(
         accounts,
@@ -57,6 +64,7 @@ class InventoryRestoreMongoTest {
         catalog,
         template,
         TransactionTemplate(MongoTransactionManager(template.mongoDatabaseFactory)),
+        revisions,
     )
 
     @AfterEach
@@ -224,6 +232,62 @@ class InventoryRestoreMongoTest {
     }
 
     @Test
+    fun `correction replays absolute stock but retries compare the first scanned count`() {
+        prepare()
+        every { catalog.exists(any(), any()) } returns true
+        every { catalog.agentMatchesGame(any(), any()) } returns true
+        val id = "char_038_luxun"
+        val scan = InventoryRecordRequest(
+            accountId = "main", recordId = "scan", recordType = "stock_snapshot", entityType = "agent",
+            snapshotScope = "listed", effectiveAt = "2026-09-27T10:00:00Z", entries = listOf(InventoryEntryRequest(id, count = 0)),
+        )
+        val request = InventoryImportRequest(
+            "myshare-inventory-exchange", 2, scan.effectiveAt, ProducerDto("maayuan"), records = listOf(scan),
+        )
+        fun send(document: InventoryImportRequest) = service.importFromConnection("owner", "main", "connection", document)
+        fun correct(expected: Long, value: Long?) = service.correctEntry("owner", "main", "scan", id, expected, value)
+        fun held() = current.findByUserIdAndAccountIdAndEntityType("owner", "main", "agent")?.entries?.get(id)?.count
+        send(request)
+        val initial = checkNotNull(revisions.findByUserIdAndAccountId("owner", "main")).revision
+        val corrected = correct(0, 185)
+        assertEquals(initial + 1, corrected.inventoryRevision)
+        assertEquals(0L, corrected.entry.originalCount)
+        assertEquals(185L, held())
+        assertEquals(1, send(request).duplicates)
+        val changed = scan.copy(entries = listOf(InventoryEntryRequest(id, count = 185)))
+        val conflict = assertThrows(InventoryApiException::class.java) { send(request.copy(records = listOf(changed))) }
+        assertEquals("record_conflict", conflict.code)
+        assertEquals("entry_count_changed", assertThrows(InventoryApiException::class.java) { correct(0, null) }.code)
+        assertEquals("account_not_found", assertThrows(InventoryApiException::class.java) {
+            service.correctEntry("other", "main", "scan", id, 185, 20)
+        }.code)
+        assertEquals(0L, correct(185, 190).entry.originalCount)
+        assertNull(correct(190, null).entry.originalCount)
+        assertEquals(0L, held())
+        correct(0, 185)
+        assertEquals(false, correct(185, 0).entry.corrected)
+        assertEquals(1, send(request).duplicates)
+    }
+
+    @Test
+    fun `correction that cannot cover a later consumption rolls back stock scan and revision`() {
+        prepare()
+        every { catalog.agentMatchesGame(any(), any()) } returns true
+        val scan = reward("scan", 10).copy(entityType = "agent", recordType = "stock_snapshot", snapshotScope = "full")
+        records.save(scan)
+        records.save(scan.copy(recordId = "consume", recordType = "consumption_delta", effectiveAt = scan.effectiveAt.plusSeconds(1)))
+        current.save(
+            InventoryCurrent(userId = "owner", accountId = "main", entityType = "agent", entries = mapOf("baijinbi" to StockEntry(0))),
+        )
+        assertEquals("entry_replay_conflict", assertThrows(InventoryApiException::class.java) {
+            service.correctEntry("owner", "main", "scan", "baijinbi", 10, 2)
+        }.code)
+        assertEquals(scan.entries, records.findByUserIdAndAccountIdAndRecordId("owner", "main", "scan")?.entries)
+        assertEquals(0L, current.findByUserIdAndAccountIdAndEntityType("owner", "main", "agent")?.entries?.get("baijinbi")?.count)
+        assertNull(revisions.findByUserIdAndAccountId("owner", "main"))
+    }
+
+    @Test
     fun `export filters rewards by owner account type and optional time range`() {
         prepare()
         every { catalog.catalog() } returns InventoryCatalogResponse(catalogVersion = "test", entities = emptyList())
@@ -248,7 +312,7 @@ class InventoryRestoreMongoTest {
     }
 
     private fun prepare() {
-        listOf("sub_accounts", "inventory_current", "inventory_records", "inventory_deleted_records").forEach {
+        listOf("sub_accounts", "inventory_current", "inventory_records", "inventory_deleted_records", "inventory_revision").forEach {
             template.createCollection(it)
         }
         accounts.insert(SubAccount(userId = "owner", accountId = "main", name = "owned"))
