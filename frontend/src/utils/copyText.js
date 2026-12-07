@@ -21,8 +21,12 @@ export async function copyText(text) {
     parent.appendChild(textarea)
     textarea.focus({ preventScroll: true })
     textarea.select()
-    if (!document.execCommand('copy')) throw new Error('Clipboard unavailable')
-    return true
+    try {
+      if (document.execCommand('copy')) return true
+    } catch {
+      // Some browsers throw instead of returning false when copy is denied.
+    }
+    throw new Error('浏览器没有允许复制，请检查剪贴板权限后重试')
   } finally {
     textarea.remove()
     focused?.focus({ preventScroll: true })
