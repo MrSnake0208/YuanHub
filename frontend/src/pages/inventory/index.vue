@@ -4774,6 +4774,25 @@ onBeforeUnmount(function () {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 2px;
 }
+.agent-controls :is(
+  .agent-control-search input,
+  .agent-controls-toggle,
+  .agent-filter-panel > summary,
+  .agent-favorite-mode,
+  .agent-menu-control > summary,
+  .agent-sort-direction,
+  .agent-reset
+) {
+  block-size: var(--control-h);
+  min-block-size: var(--control-h);
+}
+.agent-controls .agent-sort-direction {
+  min-inline-size: var(--control-h);
+}
+.agent-controls .agent-favorite-mode button {
+  min-block-size: 0;
+  padding-block: 0;
+}
 .agent-menu-control summary {
   border: 1.5px solid var(--line);
   border-radius: 8px;
