@@ -1,7 +1,7 @@
 @media not all and (min-width: 768px) {
   .todo-reminders { min-width: 0; padding: 10px 12px; border-radius: 10px; }
   summary { display: flex; align-items: center; gap: 6px; font-size: 14px; }
-  summary span { margin-left: auto; font-size: 12px; }
+  .highlight-count { margin-left: auto; font-size: 12px; }
   summary svg { flex: none; }
   .reminder-scope { margin: 6px 0; }
   .reminder-list { margin: 0; padding: 0; }

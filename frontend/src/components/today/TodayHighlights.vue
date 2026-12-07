@@ -1,12 +1,7 @@
 <template>
-  <details v-if="items.length || loading || errors.length" ref="root" class="todo-reminders" :aria-busy="loading" :open="open" @toggle="open = $event.target.open">
-    <summary><BellRing :size="18" aria-hidden="true" /> 今日重点<span aria-live="polite">{{ items.length }} 项提醒</span><ChevronDown class="highlight-chevron" :size="14" aria-hidden="true" /></summary>
+  <details v-if="items.length || errors.length" ref="root" class="todo-reminders" :aria-busy="loading" :open="open" @toggle="open = $event.target.open">
+    <summary><BellRing :size="18" aria-hidden="true" /> 今日重点<span class="highlight-count" aria-live="polite">{{ items.length }} 项提醒</span><ChevronDown class="highlight-chevron" :size="14" aria-hidden="true" /><TodayCardLoading :loading="loading" :has-snapshot="!!items.length" :rows="0" label="正在刷新今日重点…" /></summary>
     <p class="reminder-scope"><template v-if="sources.some(source => source.id === 'public')">临期活动与待办 · 已开启的私人提醒 · </template><template v-if="sources.some(source => source.id === 'redeem')">临期兑换码 · </template>北京时间</p>
-    <p v-if="loading" class="reminder-scope" role="status">正在更新重点，当前数量可能不完整…</p>
-    <div v-for="source in errors" :key="source.id" class="highlight-error" role="alert">
-      <span>{{ source.label }}读取失败，{{ items.length ? '已读取的重点仍可查看；原有内容可能尚未更新。' : '暂时无法确认是否有重点。' }}</span>
-      <button type="button" :disabled="source.loading || source.denied" @click="$emit('retry', source.id)">{{ source.denied ? '请重新登录或选择账号' : '重试读取' }}</button>
-    </div>
     <ul v-if="items.length" id="today-highlight-list" class="reminder-list">
       <li v-for="entry in visibleItems" :key="entry.id">
         <a v-if="entry.kind === 'redeem'" :href="entry.to.hash" class="highlight-link" :data-highlight-id="entry.id">
@@ -27,15 +22,26 @@
       </li>
     </ul>
     <button v-if="items.length > 3" ref="more" class="highlight-more" type="button" :aria-expanded="expanded" aria-controls="today-highlight-list" @click="toggleExpanded">{{ expanded ? '收起重点' : `展开全部 ${items.length} 项重点` }}</button>
+    <div v-if="errors.length" :class="{ 'today-card-feedback': items.length }" role="alert">
+      <div v-for="source in errors" :key="source.id" class="highlight-error">
+        <span>{{ source.label }}读取失败，{{ items.length ? '已读取的重点仍可查看；原有内容可能尚未更新。' : '暂时无法确认是否有重点。' }}</span>
+        <button type="button" :disabled="source.loading || source.denied" @click="$emit('retry', source.id)">{{ source.denied ? '请重新登录或选择账号' : '重试读取' }}</button>
+      </div>
+    </div>
   </details>
+  <div v-else-if="reserve" class="skeleton-panel today-highlight-placeholder">
+    <span class="sr-only skeleton-status" role="status">正在读取今日重点…</span>
+    <div class="skeleton-article" aria-hidden="true"><div class="skeleton-fill skeleton-title"></div><div class="skeleton-fill skeleton-short"></div></div>
+  </div>
 </template>
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { BellRing, ChevronDown, ChevronRight } from '@lucide/vue'
 import { highlightDateLabel } from '../../data/todayHighlights.js'
+import TodayCardLoading from './TodayCardLoading.vue'
 
-const props = defineProps({ items: { type: Array, default: () => [] }, sources: { type: Array, default: () => [] } })
+const props = defineProps({ items: { type: Array, default: () => [] }, sources: { type: Array, default: () => [] }, reserve: Boolean })
 const emit = defineEmits(['retry', 'empty-focus'])
 const kindLabels = { activity: '订阅活动', public: '游戏活动', private: '私人事项' }
 const root = ref(null), more = ref(null), open = ref(true), expanded = ref(false)
@@ -60,11 +66,11 @@ watch(() => [props.items.map(entry => entry.id), loading.value, errors.value.len
 </script>
 
 <style scoped>
-.todo-reminders { border: 1px solid color-mix(in srgb, var(--rouge) 45%, var(--line)); background: color-mix(in srgb, var(--rouge) 5%, var(--surface)); color: var(--theme-strong-text, var(--tea)); }
+.todo-reminders { position: relative; border: 1px solid color-mix(in srgb, var(--rouge) 45%, var(--line)); background: color-mix(in srgb, var(--rouge) 5%, var(--surface)); color: var(--theme-strong-text, var(--tea)); }
 summary { color: var(--theme-danger-text, var(--rouge)); font: 800 16px/1.5 var(--font-s); cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 .todo-reminders[open] .highlight-chevron { transform: rotate(180deg); }
-summary span { font-weight: 400; }
+.highlight-count { font-weight: 400; }
 .reminder-scope, .highlight-pending, time { color: var(--theme-strong-text, var(--tea)); font-size: 12px; line-height: 1.6; }
 .reminder-list { list-style: none; }
 .reminder-list li + li { border-top: 1px solid var(--line); }

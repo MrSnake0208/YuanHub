@@ -1,5 +1,5 @@
 <template>
-  <section v-if="visible && (!hideEmpty || !identity || !accountId || loading && !loaded || error || items.length)" class="today-private-items" aria-labelledby="today-private-title" :aria-busy="loading">
+  <section v-if="visible && (!hideEmpty || !identity || !accountId || error || items.length)" class="today-private-items" aria-labelledby="today-private-title" :aria-busy="loading">
     <header class="private-heading">
       <h2 id="today-private-title"><NotebookPen :size="18" aria-hidden="true" /> 私人安排</h2>
       <router-link :to="calendarTo()">{{ empty ? '去添加' : '查看全部' }}</router-link>
@@ -7,8 +7,8 @@
     <p class="private-hint private-scope" title="进行中及未来 7 天的私人安排"><span v-if="items.length">{{ items.length }} 项事项 · </span>仅当前账号可见</p>
     <p v-if="!identity || !accountId">登录并选择游戏账号后，可查看自己的事项与备注。</p>
     <template v-else>
-      <p v-if="loading && !items.length" role="status">正在读取私人事项…</p>
-      <div v-if="error" class="private-error" role="alert">
+      <TodayCardLoading :loading="loading" :has-snapshot="loaded" :rows="error ? 0 : 1" label="正在读取私人事项…" />
+      <div v-if="error" class="private-error" :class="{ 'today-card-feedback': items.length }" role="alert">
         <p>{{ error }}</p>
         <p v-if="items.length" class="private-hint">下方保留上次读取内容。</p>
         <button v-if="!denied" type="button" :disabled="loading" @click="load(true)">重试读取</button>
@@ -37,6 +37,7 @@ import { auth } from '../../store/auth.js'
 import { listTodayPrivateItems } from '../../api/calendarPrivateItems.js'
 import { CALENDAR_PRIVATE_ITEMS_UPDATED, privateCalendarItem } from '../../data/calendarPrivateItems.js'
 import { addCalendarDays, calendarRangeLabel, millisecondsUntilServerMidnight, serverToday } from '../../data/activityCalendar.js'
+import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({ readEnabled: { type: Boolean, default: true }, accountId: { type: String, default: '' }, game: { type: String, default: '' }, hideEmpty: Boolean, visible: { type: Boolean, default: true } })
 const emit = defineEmits(['highlight-state'])
@@ -44,7 +45,7 @@ const identity = computed(() => auth.isLoggedIn ? auth.userInfo?.id || '' : '')
 const key = computed(() => JSON.stringify([identity.value, props.accountId, props.game]))
 const items = ref([]), loading = ref(false), error = ref(''), denied = ref(false)
 const loaded = ref(false)
-const empty = computed(() => Boolean(identity.value && props.accountId && !loading.value && !error.value && !items.value.length))
+const empty = computed(() => loaded.value && !error.value && !items.value.length)
 let generation = 0, timer = null, lastVisible = 0, lastLoadedDay = ''
 function calendarTo(item) {
   return { path: '/calendar', query: { scope: 'mine', task: 'todo', game: props.game, view: 'list', date: item && item.start_date > serverToday() ? item.start_date : serverToday(), ...(item ? { event: item.id } : {}) } }
@@ -59,7 +60,7 @@ async function load(fresh = false) {
   lastVisible = Date.now()
   lastLoadedDay = from
   clearTimeout(timer)
-  loading.value = true; error.value = ''
+  loading.value = true
   try {
     const result = await listTodayPrivateItems(account.id, from, identity.value, fresh ? undefined : () => { if (token === generation) void load() }, fresh)
     if (token !== generation) return
@@ -68,6 +69,7 @@ async function load(fresh = false) {
     items.value = values.filter(item => item.end_date >= from && item.start_date <= to)
       .sort((a, b) => a.start_date.localeCompare(b.start_date) || (a.start_time || '').localeCompare(b.start_time || '') || a.id.localeCompare(b.id))
     loaded.value = true
+    error.value = ''
   } catch (err) {
     if (token !== generation) return
     if ([401, 403].includes(err?.status) || err?.status === 404 && err?.code === 'account_not_found') {
@@ -110,7 +112,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.today-private-items { border: 1px solid var(--line); background: var(--cream); color: var(--ink); }
+.today-private-items { position: relative; border: 1px solid var(--line); background: var(--cream); color: var(--ink); }
 h2 { color: var(--theme-strong-text, var(--tea)); font: 900 20px/1.5 var(--font-s); }
 p { line-height: 1.7; }
 .private-hint { color: var(--ink-60); }

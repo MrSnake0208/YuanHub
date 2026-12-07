@@ -1,9 +1,11 @@
 <template>
   <TodayLayout :columns="columns" :show-overview="calendarEnabled || trainingEnabled || showRedeemCard || showRecentHarvest" :hide-overview="showTodaySkeleton">
     <template #lobby>
-      <TodayLobby :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''" :status="lobbyStatus" :game="calendarGame">
+      <TodayLobby :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''" :status="lobbyStatus"
+        :reserve-status-row="auth.isLoggedIn" :status-loading="lobbyStatusLoading" :game="calendarGame">
         <template #actions>
           <div class="today-actions">
+            <span v-if="preferenceRefreshing || summaryRefreshing" class="refresh-bar" aria-hidden="true"></span>
             <button v-if="auth.isLoggedIn" type="button" class="today-record" aria-haspopup="dialog" aria-controls="reward-entry-panel"
               :aria-expanded="!!rewardEntryWorkspace?.mode" :disabled="rewardEntryDisabled || recordBusy" :title="recordUnavailableReason || '记录获得、使用与兑换'"
               @click="openRewardEntry($event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
@@ -32,18 +34,19 @@
       <TodayChangelogNotice />
     </template>
     <template #status>
-      <p v-if="preferenceOwner && preferenceActive.loading && !preferenceActive.snapshot" :class="showTodaySkeleton ? 'sr-only skeleton-status' : 'today-loading'" role="status">正在读取首页设置…</p>
-      <div v-if="preferenceOwner && preferenceActive.error" class="today-alert" role="alert">
-        <span>首页设置读取失败：{{ preferenceActive.error }}{{ preferenceActive.snapshot ? '（保留上次设置）' : '' }}</span>
-        <button type="button" :disabled="preferenceActive.loading" @click="preferences.load(layoutMode)">重试读取设置</button>
+      <p class="sr-only skeleton-status" role="status">{{ todayLoadingStatus }}</p>
+      <div v-if="preferenceActive.error || errorMessage || summaryError" class="today-alerts" :class="{ 'is-floating': !initialReadError }">
+        <div v-if="preferenceOwner && preferenceActive.error" class="today-alert" role="alert">
+          <span>首页设置读取失败：{{ preferenceActive.error }}{{ preferenceActive.snapshot ? '（保留上次设置）' : '' }}</span>
+          <button type="button" :disabled="preferenceActive.loading" @click="preferences.load(layoutMode)">重试读取设置</button>
+        </div>
+        <div v-if="errorMessage || summaryError" class="today-alert" role="alert">
+          <span>{{ errorMessage || summaryError }}</span>
+          <button type="button" :disabled="accountLoading || summaryLoading" @click="errorMessage ? loadDashboard(!validAccountId) : retrySummary()">重试</button>
+        </div>
       </div>
       <p v-if="preferenceActive.snapshot && allModulesHidden" class="today-loading" role="status">当前端的首页模块已全部隐藏，可从「自定义首页」恢复默认并保存。</p>
-      <div v-if="errorMessage || summaryError" class="today-alert" role="alert">
-        <span>{{ errorMessage || summaryError }}</span>
-        <button type="button" :disabled="summaryLoading" @click="accountLoadFailed ? loadDashboard() : retrySummary()">重试</button>
-      </div>
 
-      <p v-if="accountLoading" :class="showTodaySkeleton ? 'sr-only skeleton-status' : 'today-loading'" role="status">正在读取游戏账号…</p>
       <TodaySkeleton v-if="showTodaySkeleton" />
       <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['today-first-data']" />
       <TodayPreferencesPanel v-model:open="customizeOpen" :preferences="preferences" />
@@ -66,7 +69,8 @@
       </RewardEntryWorkspace>
     </template>
     <template #highlights>
-      <TodayHighlights v-if="showHighlights && (calendarEnabled || showRedeemCodes)" :key="highlightContext" :items="highlights" :sources="highlightSources" @retry="retryHighlights" @empty-focus="focusCustomize" />
+      <TodayHighlights v-if="showHighlights && (calendarEnabled || showRedeemCodes)" :key="highlightContext" :items="highlights" :sources="highlightSources"
+        :reserve="overviewTimedOut && !highlightsSettled && rememberedHighlights === '1'" @retry="retryHighlights" @empty-focus="focusCustomize" />
     </template>
     <template #checklist>
       <div id="today-training-todos"></div>
@@ -80,7 +84,7 @@
         :account-id="validAccountId" :user-id="preferenceOwner" @highlight-state="redeemState = $event" />
     </template>
     <template #training>
-      <TodayTrainingPlans :key="checklistColumn" :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
+      <TodayTrainingPlans ref="trainingSource" :key="checklistColumn" :visible="moduleShown('training')" v-if="trainingEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" todos-target="#today-training-todos" :show-todos="moduleShown('checklist')" />
     </template>
     <template #recent_harvest>
       <TodayRecentHarvest v-if="showRecentHarvest" :key="highlightContext" ref="recentHarvest"
@@ -91,7 +95,7 @@
     </template>
     <template #onboarding>
       <TodayDataOnboarding
-        v-if="showDataOnboarding"
+        v-if="showDataOnboarding" v-show="!showTodaySkeleton"
         :onboarding-title="onboardingTitle"
         :onboarding-description="onboardingDescription"
         :onboarding-note="onboardingNote"
@@ -118,6 +122,7 @@ import { Gem, PackageOpen, Plus, SlidersHorizontal, Users } from '@lucide/vue'
 import RewardEntryWorkspace from '../../components/inventory/RewardEntryWorkspace.vue'
 import { dialog } from '../../utils/dialog.js'
 import { TODAY_MODULES, useTodayPreferences } from '../../composables/useTodayPreferences.js'
+import { useDelayedLoading } from '../../composables/useDelayedLoading.js'
 import TodayPreferencesPanel from '../../components/today/TodayPreferencesPanel.vue'
 import TodayHighlights from '../../components/today/TodayHighlights.vue'
 import { aggregateTodayHighlights } from '../../data/todayHighlights.js'
@@ -155,8 +160,14 @@ const DrawResourceEntry = computed(() => {
   const attempt = drawFormAttempt.value
   return defineAsyncComponent({
     loader: () => import('../../components/inventory/DrawResourceEntry.vue'),
-    loadingComponent: () => h('p', { role: 'status' }, '正在加载资源表单…'),
-    errorComponent: () => h('button', { type: 'button', onClick: () => { drawFormAttempt.value = attempt + 1 } }, '资源表单加载失败，点击重试')
+    delay: 0,
+    loadingComponent: () => h('div', [
+      h('span', { class: 'sr-only skeleton-status', role: 'status' }, '正在加载资源表单…'),
+      h('div', { class: 'skeleton-form', 'aria-hidden': 'true' }, Array.from({ length: 4 }, () => h('div', { class: 'skeleton-fill' })))
+    ]),
+    errorComponent: () => h('div', { role: 'alert' }, [
+      h('button', { type: 'button', onClick: () => { drawFormAttempt.value = attempt + 1 } }, '资源表单加载失败，点击重试')
+    ])
   })
 })
 const EMPTY_SUMMARY = Object.freeze({ operatorCount: null, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, starCount: null })
@@ -221,19 +232,22 @@ const accountSwitchBusy = computed(() => recordBusy.value || dailyWorkspaceBusy.
 const subscriptionSource = ref(null), privateSource = ref(null), publicActivitySource = ref(null)
 const subscriptionState = ref(null), privateState = ref(null), publicActivityState = ref(null)
 const redeemSource = ref(null), redeemState = ref(null)
-const recentHarvest = ref(null)
+const recentHarvest = ref(null), trainingSource = ref(null)
 useAccountListUpdates(next => { accounts.value = next })
 const realSummary = ref({ ...EMPTY_SUMMARY })
 const accountLoading = ref(false)
 const inventoryLoading = ref(false)
 const archiveLoading = ref(false)
 const summaryLoading = computed(() => inventoryLoading.value || archiveLoading.value)
+const summarySettled = ref(false)
 const inventoryError = ref(false)
 const archiveError = ref(false)
 const summaryError = computed(() => inventoryError.value || archiveError.value
   ? '部分状态暂时读取失败，已读取的数据仍可查看。' : '')
 const errorMessage = ref('')
 const accountLoadFailed = ref(false)
+const preferenceRefreshing = useDelayedLoading(computed(() => preferenceActive.value.loading && !!preferenceActive.value.snapshot))
+const summaryRefreshing = useDelayedLoading(computed(() => summaryLoading.value && Object.values(realSummary.value).some(value => value != null)))
 let loadSequence = 0
 let inventorySequence = 0, archiveSequence = 0
 let unsubscribeSummaryEvents
@@ -245,10 +259,20 @@ const accountId = computed(function () { return activeAccount.id })
 const accountGame = computed(function () { return activeAccount.gameFor(accountId.value) })
 const validAccountId = computed(() => auth.isLoggedIn && accountsOwner.value === auth.userInfo?.id &&
   accounts.value.some(account => account.id === accountId.value) ? accountId.value : '')
-const showTodaySkeleton = computed(() => auth.isLoggedIn && !errorMessage.value && !preferenceActive.value.error &&
+watch(summaryLoading, loading => { if (!loading && validAccountId.value) summarySettled.value = true })
+const initialReadError = computed(() => accountLoadFailed.value || (preferenceActive.value.error && !preferenceActive.value.snapshot))
+const overviewPending = ref(false), overviewTimedOut = ref(false)
+const rememberedHighlights = ref(null), highlightsSettled = ref(false)
+const showTodaySkeleton = computed(() => auth.isLoggedIn && !initialReadError.value &&
   !(preferenceActive.value.snapshot && allModulesHidden.value) &&
-  (accountLoading.value && !validAccountId.value || !!validAccountId.value && !!preferenceOwner.value &&
-    preferenceActive.value.loading && !preferenceActive.value.snapshot))
+  (accountLoading.value && !validAccountId.value || !!validAccountId.value &&
+    (preferenceActive.value.loading && !preferenceActive.value.snapshot || overviewPending.value)))
+const todayLoadingStatus = computed(() => {
+  if (accountLoading.value) return '正在读取游戏账号…'
+  if (preferenceActive.value.loading) return '正在读取首页设置…'
+  if (showTodaySkeleton.value) return '正在读取今日一览…'
+  return summaryLoading.value ? '正在读取当前账号状态…' : ''
+})
 const currentAccountName = computed(() => accounts.value.find(account => account.id === validAccountId.value)?.name || '当前账号')
 const recordUnavailableReason = computed(() => {
   if (!auth.isLoggedIn) return '登录后可记一笔'
@@ -256,7 +280,7 @@ const recordUnavailableReason = computed(() => {
   if (accountLoadFailed.value) return '账号读取失败，请先重试'
   if (!validAccountId.value) return '请先创建或选择游戏账号'
   if (inventoryLoading.value) return '正在读取库存状态…'
-  if (realSummary.value.inventoryRecorded == null) return '库存状态未确认，请先重试'
+  if (inventoryError.value || realSummary.value.inventoryRecorded == null) return '库存状态未确认，请先重试'
   return ''
 })
 const rewardEntryDisabled = computed(() => !!recordUnavailableReason.value)
@@ -275,9 +299,25 @@ const calendarGame = computed(function () {
     ? accountGame.value : ''
 })
 const highlightContext = computed(() => JSON.stringify([auth.isLoggedIn ? auth.userInfo?.id || '' : '', validAccountId.value, accountGame.value]))
+const highlightStorageKey = computed(() => 'yh_today_highlights:' + highlightContext.value)
 watch([highlightContext, calendarEnabled], () => { subscriptionState.value = null; privateState.value = null }, { flush: 'sync' })
 watch([highlightContext, showRedeemCard], () => { redeemState.value = null }, { flush: 'sync' })
 watch(highlightContext, () => { dailyWorkspaceBusy.value = false; recordMounted.value = false; rewardBusy.value = false; drawResourceBusy.value = false }, { flush: 'sync' })
+let overviewTimer
+// 开始等待后，概览继续挂载；同一账号后续的刷新不再打开首屏闸门。
+watch(highlightContext, () => {
+  clearTimeout(overviewTimer)
+  overviewPending.value = !!validAccountId.value
+  overviewTimedOut.value = false
+  highlightsSettled.value = false
+  rememberedHighlights.value = null
+  if (!validAccountId.value) return
+  try { rememberedHighlights.value = localStorage.getItem(highlightStorageKey.value) } catch { /* 本机存储不可用。 */ }
+  overviewTimer = setTimeout(() => {
+    overviewTimedOut.value = true
+    overviewPending.value = false
+  }, 1000)
+}, { immediate: true, flush: 'sync' })
 
 let locatedRedeemCard = false
 watch([redeemAnchor, showTodaySkeleton, showRedeemCard, () => redeemState.value?.visible], ([anchor, skeleton, shown, ready]) => {
@@ -332,7 +372,7 @@ const highlights = computed(() => {
   const sources = Object.fromEntries(highlightSources.value.map(source => [source.id, source]))
   const { subscriptions, private: privateItems, public: publicActivities, redeem } = sources
   // Wait for a subscription snapshot before treating public activities as unsubscribed.
-  const canDeduplicate = subscriptions && (subscriptions.items.length || (!subscriptions.loading && !subscriptions.error))
+  const canDeduplicate = subscriptions?.ready
   return aggregateTodayHighlights({
     subscriptions: subscriptions?.items,
     privateItems: privateItems?.items,
@@ -342,6 +382,32 @@ const highlights = computed(() => {
     game: accountGame.value
   })
 })
+const highlightsPending = computed(() => highlightSources.value.some(source => source.loading))
+watch([showHighlights, highlightsPending, highlightSources, highlights], ([shown, pending, sources, items]) => {
+  if (!shown || accountLoading.value || pending || !sources.length) return
+  highlightsSettled.value = true
+  if (sources.some(source => source.error)) return
+  const present = items.length ? '1' : '0'
+  if (rememberedHighlights.value === present) return
+  try {
+    localStorage.setItem(highlightStorageKey.value, present)
+    rememberedHighlights.value = present
+  } catch { /* 本机存储不可用。 */ }
+})
+const overviewReady = computed(() => {
+  if (accountLoading.value || !preferenceActive.value.snapshot) return false
+  if (showHighlights.value && highlightsPending.value) return false
+  if (calendarEnabled.value && moduleShown('checklist') && subscriptionState.value?.checklistLoading !== false) return false
+  if (calendarEnabled.value && moduleShown('private_items') && privateState.value?.loading !== false) return false
+  if (showRedeemCard.value && redeemState.value?.loading !== false) return false
+  if (trainingEnabled.value && (trainingSource.value?.context !== highlightContext.value || trainingSource.value?.firstReadPending)) return false
+  return !summaryLoading.value || !(moduleShown('checklist') || moduleShown('training'))
+})
+watch([overviewPending, overviewReady], ([pending, ready]) => {
+  if (!pending || !ready) return
+  clearTimeout(overviewTimer)
+  overviewPending.value = false
+}, { flush: 'post' })
 function retryHighlights(source) {
   if (source === 'subscriptions') subscriptionSource.value?.reload()
   else if (source === 'private') privateSource.value?.reload()
@@ -360,15 +426,16 @@ const onboardingStage = computed(function () {
 })
 const showDataOnboarding = computed(function () {
   if (isReturningUser.value) return false
-  if (auth.isLoggedIn && (accountLoadFailed.value || accountLoading.value || summaryLoading.value || (accounts.value.length && !validAccountId.value))) return false
+  if (auth.isLoggedIn && (accountLoadFailed.value || accountLoading.value || summaryLoading.value && !summarySettled.value ||
+    (accounts.value.length && !validAccountId.value))) return false
   return shouldShowTodayDataOnboarding({
     isLoggedIn: auth.isLoggedIn,
     hasAccounts: accounts.value.length > 0,
     summary: realSummary.value
   })
 })
-const isFreshAccount = computed(() => showDataOnboarding.value && onboardingStage.value === 'data'
-  && Object.values(dataReadiness.value).every(status => status === 'empty'))
+const isFreshAccount = computed(() => !isReturningUser.value && (summaryLoading.value && !summarySettled.value ||
+  showDataOnboarding.value && onboardingStage.value === 'data' && Object.values(dataReadiness.value).every(status => status === 'empty')))
 const dataSetupItems = computed(function () {
   return DATA_SETUP_CONFIG.map(function (item) {
     const status = dataReadiness.value[item.key]
@@ -425,9 +492,10 @@ const onboardingDescription = computed(function () {
 const onboardingNote = computed(function () {
   return '按需录入 · 无需全部填写'
 })
+const lobbyStatusLoading = computed(() => auth.isLoggedIn && (accountLoading.value || summaryLoading.value && !summarySettled.value))
 const lobbyStatus = computed(() => {
   if (!auth.isLoggedIn) return '登录后，一起看看你的今日事项。'
-  if (accountLoading.value || summaryLoading.value) return '正在为你整理当前账号状态…'
+  if (lobbyStatusLoading.value) return ''
   if (accountLoadFailed.value) return '账号暂时无法读取，请稍后重试。'
   if (!accounts.value.length) return '先建一个游戏账号，从这里开始。'
   if (!validAccountId.value) return '选一个游戏账号，看看今天的状态。'
@@ -448,6 +516,7 @@ function readableError(error, fallback) {
   if (!error || !error.message) return fallback
   return /Failed to fetch|NetworkError|fetch/i.test(error.message) ? '网络异常，请稍后重试' : error.message
 }
+const accountAccessLost = error => [401, 403, 404].includes(error?.status) || error?.code === 'account_not_found'
 
 async function loadDashboard(reset = true) {
   const sequence = ++loadSequence
@@ -471,8 +540,8 @@ async function loadDashboard(reset = true) {
     if (!validAccountId.value) activeAccount.set(accounts.value[0]?.id)
   } catch (error) {
     if (sequence === loadSequence) {
-      accountLoadFailed.value = true
-      accounts.value = []
+      accountLoadFailed.value = reset || !validAccountId.value || accountAccessLost(error)
+      if (accountLoadFailed.value) accounts.value = []
       errorMessage.value = readableError(error, '游戏账号读取失败，请重试')
     }
   } finally {
@@ -492,11 +561,13 @@ async function refreshInventory(fresh = false) {
       onRevalidated: () => { if (sequence === inventorySequence) void refreshInventory() }
     })
     if (sequence !== inventorySequence) return
-    realSummary.value = { ...realSummary.value, ...inventory }
     inventoryError.value = inventory.inventoryRecorded == null
-  } catch {
+    if (!inventoryError.value || realSummary.value.inventoryRecorded == null) realSummary.value = { ...realSummary.value, ...inventory }
+  } catch (error) {
     if (sequence !== inventorySequence) return
-    realSummary.value = { ...realSummary.value, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null }
+    if (accountAccessLost(error)) {
+      realSummary.value = { ...realSummary.value, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null }
+    }
     inventoryError.value = true
   } finally {
     if (sequence === inventorySequence) inventoryLoading.value = false
@@ -513,14 +584,16 @@ async function refreshArchive(fresh = false) {
   archiveLoading.value = true
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null
   let operatorCount = null, starCount = null
+  let clearOperator = false, clearStar = false
   try {
     const data = await getTodaySummary(account, options)
     if (data?.account_id === account) {
       operatorCount = count(data.operator_count)
       starCount = count(data.star_count)
-    }
+    } else if (data?.account_id != null) clearOperator = clearStar = true
   } catch (error) {
     if (sequence !== archiveSequence) return
+    clearOperator = clearStar = accountAccessLost(error)
     const resource = 'v1/accounts/' + encodeURIComponent(account) + '/today-summary'
     if (error?.status === 404 && !error.code &&
       [resource, '/' + resource].some(path => error.message === '请求资源 ' + path + ' 不存在')) {
@@ -530,10 +603,14 @@ async function refreshArchive(fresh = false) {
       ])
       operatorCount = operator.status === 'fulfilled' ? count(operator.value) : null
       starCount = star.status === 'fulfilled' ? count(star.value) : null
+      clearOperator = operator.status === 'rejected' && accountAccessLost(operator.reason)
+      clearStar = star.status === 'rejected' && accountAccessLost(star.reason)
     }
   }
   if (sequence !== archiveSequence) return
-  realSummary.value = { ...realSummary.value, operatorCount, starCount }
+  realSummary.value = { ...realSummary.value,
+    operatorCount: clearOperator ? null : operatorCount ?? realSummary.value.operatorCount,
+    starCount: clearStar ? null : starCount ?? realSummary.value.starCount }
   archiveError.value = operatorCount == null || starCount == null
   archiveLoading.value = false
 }
@@ -571,6 +648,7 @@ watch([highlightContext, accountLoading], () => {
   inventorySequence++
   archiveSequence++
   realSummary.value = { ...EMPTY_SUMMARY }
+  summarySettled.value = false
   inventoryLoading.value = archiveLoading.value = false
   inventoryError.value = archiveError.value = false
   if (!auth.isLoggedIn) return
@@ -606,6 +684,7 @@ onMounted(() => {
 watch(() => [auth.isLoggedIn, auth.userInfo?.id], () => loadDashboard(), { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => {
   clearTimeout(summaryTimer)
+  clearTimeout(overviewTimer)
   loadSequence++
   inventorySequence++
   archiveSequence++
@@ -624,7 +703,9 @@ onBeforeUnmount(() => {
 .today-customize:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 /* 刻意共享的字段外观，不持有双端布局。 */
 
-.today-alert { border: 1px solid var(--rouge); color: var(--theme-danger-text, var(--rouge)); line-height: 1.7; }
+.today-actions { position: relative; }
+.today-alert { border: 1px solid var(--rouge); background: var(--surface); color: var(--theme-danger-text, var(--rouge)); line-height: 1.7; overflow-wrap: anywhere; }
+.today-alerts.is-floating { position: fixed; z-index: var(--z-popover); inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; width: min(28rem, calc(100% - 24px)); }
 .today-alert button { border: 1px solid currentColor; background: var(--surface); color: inherit; cursor: pointer; }
 .today-loading { color: var(--theme-strong-text, var(--tea)); line-height: 1.7; }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }

@@ -13,13 +13,22 @@
       <div class="lobby-scene">
         <div class="lobby-copy">
           <p class="lobby-greeting">{{ greeting }}，殿下</p>
-          <p v-if="status" class="lobby-status" role="status">{{ status }}</p>
+          <p v-if="reserveStatusRow || status" class="lobby-status-row" role="status">
+            <span v-if="statusLoading" class="lobby-status">
+              <span class="skeleton-fill lobby-status-skeleton" aria-hidden="true"></span>
+              <span class="sr-only skeleton-status">正在为你整理当前账号状态…</span>
+            </span>
+            <span v-else-if="status" class="lobby-status">{{ status }}</span>
+          </p>
           <div class="lobby-duty">
             <span v-if="companion"><strong>{{ companion.name }}</strong> · 值守中</span>
-            <span v-else role="status">正在读取值守密探…</span>
+            <template v-else>
+              <span class="skeleton-fill duty-placeholder" aria-hidden="true"></span>
+              <span class="sr-only skeleton-status" role="status">正在读取值守密探…</span>
+            </template>
             <button type="button" aria-haspopup="dialog" @click="openPicker">更换值守</button>
           </div>
-          <p v-if="saveNotice" class="lobby-save-notice" role="status">{{ saveNotice }}</p>
+          <p v-if="saveNotice" class="lobby-save-notice today-card-feedback" role="status">{{ saveNotice }}</p>
         </div>
         <div v-if="companion" class="lobby-portrait">
           <img v-if="!imageFailed" :key="companion.id" :src="resolveOperatorPortrait(companion.id, companion)" :alt="companion.name + '的值守立绘'" width="480" height="350" decoding="async" fetchpriority="high" @error="imageFailed = true" />
@@ -31,7 +40,7 @@
 
   <Teleport to="body">
     <div v-if="pickerOpen" class="modal-mask" v-on="backdropClose">
-      <section ref="panel" class="duty-picker" role="dialog" aria-modal="true" aria-labelledby="duty-picker-title" aria-describedby="duty-picker-note" tabindex="-1">
+      <section ref="panel" class="duty-picker" role="dialog" aria-modal="true" aria-labelledby="duty-picker-title" aria-describedby="duty-picker-note" :aria-busy="catalogLoading" tabindex="-1">
         <header class="duty-picker-heading">
           <h2 id="duty-picker-title">更换值守密探</h2>
           <button type="button" class="touch-target" aria-label="关闭值守选择" @click="closePicker"><X :size="20" aria-hidden="true" /></button>
@@ -50,8 +59,10 @@
         </div>
         <p v-if="catalogError && game" class="duty-result-count" role="alert">密探目录读取失败：{{ catalogError }} <button type="button" class="duty-retry" @click="loadCatalog">重试</button></p>
         <p v-else-if="rotationChanged && saveNotice" class="duty-result-count lobby-save-notice" role="status">{{ saveNotice }}</p>
-        <p v-else class="duty-result-count" role="status">{{ catalogLoading && game ? '正在读取密探目录…' : candidates.length + ' 位可选' }}</p>
-        <div class="duty-candidates">
+        <p v-else class="duty-result-count" role="status">{{ game && !catalog ? '' : candidates.length + ' 位可选' }}</p>
+        <TodayCardLoading :loading="catalogLoading" :has-snapshot="!!catalog" :rows="0" label="正在读取密探目录…" />
+        <div v-if="catalogLoading && game && !catalog" class="skeleton-list" aria-hidden="true"><div v-for="row in 3" :key="row" class="skeleton-fill"></div></div>
+        <div v-else class="duty-candidates">
           <button v-for="entry in candidates" :key="entry.id" type="button" :aria-label="'选择' + entry.name + '值守'" :aria-pressed="selectedIds.has(entry.id)" @click="selectCompanion(entry.id)">
             <span>{{ entry.name }}</span>
             <Check :size="16" aria-hidden="true" />
@@ -65,6 +76,7 @@
 
 <script setup>
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
+import TodayCardLoading from './TodayCardLoading.vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Search, X } from '@lucide/vue'
@@ -76,7 +88,7 @@ import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { calendarDateLabel, serverToday } from '../../data/activityCalendar.js'
 
-const props = defineProps({ title: { type: String, default: '今日一览' }, ownerId: { type: String, default: '' }, status: { type: String, required: true }, game: { type: String, default: '' } })
+const props = defineProps({ title: { type: String, default: '今日一览' }, ownerId: { type: String, default: '' }, status: { type: String, required: true }, reserveStatusRow: Boolean, statusLoading: Boolean, game: { type: String, default: '' } })
 const localRoster = AGENT_CATALOG.filter(entry => resolveOperatorPortrait(entry.id, entry))
 const catalog = ref(null), catalogLoading = ref(false), catalogError = ref('')
 const roster = computed(() => (catalog.value || (props.game ? [] : localRoster))
@@ -236,8 +248,10 @@ const backdropClose = useBackdropClose(closePicker)
 .lobby-heading h1 { color: var(--theme-strong-text, var(--tea)); font: 900 14px/1.5 var(--font-s); letter-spacing: .08em; }
 .lobby-heading time { color: var(--ink-60); line-height: 1.5; }
 .lobby-greeting { color: var(--theme-strong-text, var(--tea)); font: 900 clamp(21px, 5.5vw, 26px)/1.5 var(--font-s); }
-.lobby-status { line-height: 1.7; }
+.lobby-status-row { margin-top: 3px; min-block-size: 1.7em; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.lobby-status-skeleton { display: inline-block; inline-size: min(8em, 100%); block-size: 1em; vertical-align: middle; }
 .lobby-duty { line-height: 1.6; }
+.duty-placeholder { width: min(100%, 6em); height: 1em; }
 .lobby-duty strong { font-weight: 750; }
 .lobby-duty button { border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--theme-strong-text, var(--tea)); font: 700 12px/1.5 var(--font-b); cursor: pointer; }
 .lobby-duty button:hover { color: var(--theme-accent-text, var(--accent-strong)); border-color: currentColor; }
@@ -260,6 +274,8 @@ const backdropClose = useBackdropClose(closePicker)
 .duty-switch[aria-checked="true"] .duty-switch-track { justify-content: flex-end; background: var(--tea); color: var(--on-strong); border-color: var(--tea); }
 #duty-picker-note, .duty-result-count { color: var(--ink-60); line-height: 1.7; }
 .duty-result-count.lobby-save-notice { color: var(--theme-danger-text, var(--rouge)); }
+.duty-result-count { min-block-size: 1.6em; }
+.duty-picker { position: relative; }
 .duty-search { border: 1px solid var(--line); background: var(--cream); }
 .duty-search-label { color: var(--theme-strong-text, var(--tea)); font: 700 13px/1.5 var(--font-b); }
 .duty-search input { border: 0; background: transparent; color: var(--ink); font: 14px var(--font-b); }

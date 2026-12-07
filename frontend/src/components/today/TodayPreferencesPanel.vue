@@ -11,12 +11,12 @@
           <button v-for="mode in modes" :key="mode.id" type="button" :aria-pressed="selected === mode.id" :disabled="dragging" @click="selected = mode.id">{{ mode.label }}<span v-if="preferences.dirty(mode.id)" class="preferences-draft"> · 未保存</span></button>
         </div>
         <div class="preferences-body">
-          <p v-if="state.loading" role="status">正在读取{{ TODAY_LAYOUT_LABELS[selected] }}的设置…</p>
+          <TodayCardLoading :loading="state.loading" :has-snapshot="!!state.snapshot" :rows="state.error ? 0 : 4" :label="`正在读取${TODAY_LAYOUT_LABELS[selected]}的设置…`" />
           <div v-if="state.error" class="preferences-error" role="alert">
             <p>{{ state.error }}</p>
             <button type="button" :disabled="state.loading || state.saving" @click="preferences.load(selected)">重试读取</button>
           </div>
-          <fieldset class="preferences-modules" :disabled="blocked">
+          <fieldset v-show="state.snapshot" class="preferences-modules" :disabled="blocked">
             <legend class="sr-only">首页模块显示与顺序</legend>
             <div class="preferences-groups">
               <div v-for="{ label, ids, column } in groups" :key="label" class="preferences-group" :class="{ 'is-fixed': column == null }">
@@ -46,15 +46,16 @@
           </fieldset>
         </div>
         <p class="sr-only" aria-live="polite">{{ orderNotice }}</p>
-        <div v-if="state.saveError" class="preferences-error" role="alert">
-          <p>{{ state.saveError }}</p>
-          <button type="button" :disabled="state.loading || state.saving || confirming" @click="reloadLatest">读取最新设置</button>
-        </div>
-        <p v-if="state.notice" class="preferences-notice" role="status" aria-live="polite">{{ state.notice }}</p>
-        <p v-else-if="state.saving" role="status">正在保存并同步设置…</p>
         <footer class="preferences-footer">
           <button type="button" :disabled="blocked || dragging" @click="reset">恢复默认</button>
-          <button type="button" class="preferences-save" :disabled="blocked || dragging || !preferences.dirty(selected)" @click="preferences.save(selected)">{{ state.saving ? '保存中…' : state.saveError && !state.conflict ? '重试保存' : '保存设置' }}</button>
+          <button type="button" class="preferences-save" :class="{ 'is-busy': state.saving }" :aria-label="saveLabel" :aria-busy="state.saving" :disabled="blocked || dragging || !preferences.dirty(selected)" @click="preferences.save(selected)">
+            <span class="btn-label">{{ saveLabel }}</span><Loader2 v-if="state.saving" class="btn-spinner" :size="16" aria-hidden="true" />
+          </button>
+          <div v-if="state.saveError" class="preferences-error today-card-feedback preferences-feedback" role="alert">
+            <p>{{ state.saveError }}</p>
+            <button type="button" :disabled="state.loading || state.saving || confirming" @click="reloadLatest">读取最新设置</button>
+          </div>
+          <p :class="state.notice ? 'today-card-feedback preferences-feedback' : 'sr-only'" role="status">{{ state.saving ? '正在保存并同步设置…' : state.notice }}</p>
         </footer>
       </section>
     </div>
@@ -66,11 +67,12 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
-import { ArrowDown, ArrowUp, BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, GripVertical, ListChecks, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
+import { ArrowDown, ArrowUp, BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, GripVertical, ListChecks, Loader2, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
 import Sortable from 'sortablejs'
 import { TODAY_FIXED_MODULES, TODAY_LAYOUT_LABELS, TODAY_MODULES } from '../../composables/useTodayPreferences.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
+import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({ open: Boolean, preferences: { type: Object, required: true } })
 const emit = defineEmits(['update:open'])
@@ -82,6 +84,7 @@ const panel = ref(null), selected = ref('desktop'), confirming = ref(false)
 const orderNotice = ref(''), dragging = ref(false)
 let panelGeneration = 0
 const state = computed(() => props.preferences.states[selected.value])
+const saveLabel = computed(() => state.value.saveError && !state.value.conflict ? '重试保存' : '保存设置')
 const groups = computed(() => [
   { label: '固定在顶部', ids: TODAY_FIXED_MODULES },
   ...state.value.draftColumns.map((ids, column) => ({
@@ -221,12 +224,12 @@ button:hover:not(:disabled) { border-color: var(--tea); }
 button:disabled { opacity: .55; cursor: default; }
 button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 .preferences-modes, .preferences-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-.preferences-footer { gap: 12px; }
+.preferences-footer { position: relative; gap: 12px; }
 .preferences-modes { border: 1px solid var(--line); background: var(--cream); border-radius: 8px; }
 .preferences-modes button { border: 0; background: transparent; }
 .preferences-modes button[aria-pressed="true"], .preferences-save { color: var(--on-strong); background: var(--tea); }
 .preferences-draft { font-size: 11px; }
-.preferences-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px; }
+.preferences-body { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px; }
 .preferences-body > :not(:last-child) { margin-bottom: 8px; }
 .preferences-modules { position: relative; min-width: 0; border: 0; margin: 0; padding: 0; }
 .preferences-modules > legend.sr-only { top: 0; left: 0; margin: 0; border: 0; }
@@ -254,7 +257,7 @@ button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outlin
 .preferences-modules:disabled .preferences-handle { cursor: default; }
 .preferences-error { display: grid; justify-items: start; gap: 6px; color: var(--theme-danger-text, var(--rouge)); }
 .preferences-error button { padding: 6px 10px; }
-.preferences-notice { color: var(--theme-strong-text, var(--tea)); }
+.preferences-feedback[role] { inset: auto 0 calc(100% + 8px); max-block-size: min(12rem, 30dvh); overflow-y: auto; }
 
 @media (hover: none), (pointer: coarse) {
   .preferences-actions { gap: 12px; padding-block: 6px; }

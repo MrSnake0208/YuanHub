@@ -1,10 +1,11 @@
 <template>
   <section v-if="visible" :id="eventId ? undefined : 'today-redeem-codes'" ref="card" class="today-redeem"
-    :class="{ 'is-all-redeemed': allRedeemed, 'is-event-detail': eventId }" :tabindex="eventId ? undefined : -1" aria-label="兑换码">
+    :class="{ 'is-all-redeemed': allRedeemed, 'is-event-detail': eventId }" :tabindex="eventId ? undefined : -1" aria-label="兑换码" :aria-busy="loading">
     <component :is="eventId ? 'h3' : 'h2'" class="redeem-heading"><Ticket :size="20" aria-hidden="true" />兑换码</component>
+    <TodayCardLoading :loading="loading" :has-snapshot="loaded" :rows="0" label="正在读取兑换码…" />
     <p v-if="available.length && !accountId" class="redeem-sign-in">{{ eventId && userId ? '选择' + game + '账号后可记录' : '登录并选择游戏账号后可记录' }}</p>
-    <div v-if="readError" class="redeem-actions" role="alert">
-      <span>兑换码读取失败</span><button type="button" :disabled="loading" @click="load">{{ loading ? '读取中…' : '重试' }}</button>
+    <div v-if="readError" class="redeem-actions" :class="{ 'today-card-feedback': available.length }" role="alert">
+      <span>兑换码读取失败</span><button type="button" :class="{ 'is-busy': loading }" aria-label="重试" :aria-busy="loading" :disabled="loading" @click="load"><span class="btn-label">重试</span><Loader2 v-if="loading" class="btn-spinner" :size="14" aria-hidden="true" /></button>
     </div>
     <template v-for="group in groups" :key="group.redeemed">
       <button v-if="group.redeemed && group.items.length" ref="foldButton" type="button" class="redeem-fold"
@@ -44,26 +45,27 @@
         </li>
       </ul>
     </template>
-    <p class="redeem-feedback" role="status">{{ notice }}</p>
-    <p v-if="actionError" class="redeem-feedback" role="alert">{{ actionError }}</p>
+    <p :class="notice ? 'redeem-feedback today-card-feedback' : 'sr-only skeleton-status'" role="status">{{ notice }}</p>
+    <p v-if="actionError" class="redeem-feedback today-card-feedback" role="alert">{{ actionError }}</p>
   </section>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ChevronDown, Copy, Ticket } from '@lucide/vue'
+import { ChevronDown, Copy, Loader2, Ticket } from '@lucide/vue'
 import { listRedeemCodes, setRedeemCodeRedeemed } from '../../api/redeemCodes.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { CALENDAR_ENDING_WINDOW_MS, SERVER_TIME_ZONE } from '../../data/activityCalendar.js'
 import { refreshAndroidActivityTodoWidget } from '../../platform/androidWidgetBridge.js'
 import { ACCOUNT_GAMES } from '../../store/activeAccount.js'
 import { copyText } from '../../utils/copyText.js'
+import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({ game: String, accountId: String, userId: String, eventId: String })
 const emit = defineEmits(['highlight-state'])
 const calendarEnabled = isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)
 const card = ref(null), foldButton = ref([])
-const items = ref([]), expanded = ref(false), loading = ref(false), readError = ref(false)
+const items = ref([]), expanded = ref(false), loading = ref(true), loaded = ref(false), readError = ref(false)
 const notice = ref(''), actionError = ref('')
 const pending = reactive(new Set())
 const now = ref(Date.now())
@@ -95,6 +97,7 @@ async function load() {
     })))
     if (read !== controller) return
     items.value = responses.flatMap(result => result.items)
+    loaded.value = true
     now.value = Date.now()
     readError.value = false
   } catch {
@@ -181,13 +184,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.today-redeem { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); }
+.today-redeem { position: relative; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); }
 .today-redeem:not(.is-event-detail) { scroll-margin-block-start: 16px; }
 .redeem-heading { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--theme-strong-text, var(--tea)); font: 800 19px/1.5 var(--font-s); }
 .today-redeem.is-all-redeemed { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding-block: 8px; }
 .is-all-redeemed > .redeem-heading { grid-area: 1 / 1; }
 .is-all-redeemed > .redeem-fold { grid-area: 1 / 2; }
-.is-all-redeemed > :not(.redeem-heading, .redeem-fold) { grid-column: 1 / -1; }
+.is-all-redeemed > .redeem-list { grid-column: 1 / -1; }
 .today-redeem.is-event-detail { margin-top: 12px; padding: 12px 0 0; border-width: 1px 0 0; border-radius: 0; background: transparent; }
 .is-event-detail .redeem-heading { font: 700 14px/1.5 var(--font-b); }
 .redeem-list { margin: 0; padding: 0; list-style: none; }

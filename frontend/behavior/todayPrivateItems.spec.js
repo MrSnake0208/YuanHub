@@ -70,7 +70,6 @@ it('首页空安排读取成功后不占区域，加载和失败仍可见且可�
   const pending = deferred()
   listCalendarPrivateItems.mockReturnValueOnce(pending.promise)
   const wrapper = render({ accountId: 'a', game: '如鸢', hideEmpty: true })
-  expect(wrapper.get('[role=status]').text()).toContain('正在读取')
   pending.resolve({ items: [] }); await flushPromises()
   expect(wrapper.find('section').exists()).toBe(false)
   listCalendarPrivateItems.mockRejectedValueOnce(new Error('私人安排离线'))

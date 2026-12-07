@@ -6,13 +6,13 @@
         查看完整统计<ArrowRight :size="14" aria-hidden="true" />
       </router-link>
     </header>
-    <p v-if="loading" role="status">正在读取近 7 天的收获…</p>
-    <div v-else-if="error" class="harvest-error" role="alert">
+    <TodayCardLoading :loading="loading" :has-snapshot="!!summary" :rows="error ? 0 : 2" label="正在读取近 7 天的收获…" />
+    <div v-if="error" class="harvest-error" :class="{ 'today-card-feedback': summary }" role="alert">
       <p>{{ error }}</p>
-      <button type="button" @click="reload">重试读取</button>
+      <button type="button" :disabled="loading" @click="reload">重试读取</button>
     </div>
-    <p v-else-if="!summary.whiteCoin && !summary.heartPaperCount" role="status">近 7 天没有白金币、茱萸或心纸收获。</p>
-    <template v-else>
+    <p v-if="summary && !summary.whiteCoin && !summary.heartPaperCount" role="status">近 7 天没有白金币、茱萸或心纸收获。</p>
+    <template v-else-if="summary">
       <dl class="harvest-totals">
         <div><dt>白金币总价值</dt><dd>{{ formatCount(summary.whiteCoin) }}</dd></div>
         <div><dt>心纸总数</dt><dd>{{ formatCount(summary.heartPaperCount) }}<small> 张</small></dd></div>
@@ -36,6 +36,7 @@ import { getAcquired } from '../../api/inventory.js'
 import { rankAcquiredAgents, whiteCoinEquivalent } from '../../data/inventory/acquiredStats.js'
 import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
 import { addCalendarDays, businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
+import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({
   accountId: { type: String, required: true },
@@ -67,7 +68,6 @@ async function reload() {
   }
   const options = { fresh: true, expectedUserId: props.userId }
   loading.value = true
-  error.value = ''
   try {
     const [items, agents] = await Promise.all([
       readTotals(params, options, 'item'),
@@ -80,8 +80,11 @@ async function reload() {
       heartPaperCount: ranking.reduce((total, agent) => total + agent.count, 0),
       top: ranking.slice(0, 3)
     }
-  } catch {
-    if (ticket === sequence) error.value = '收获统计暂时无法读取，请重试。'
+    error.value = ''
+  } catch (err) {
+    if (ticket !== sequence) return
+    if ([401, 403, 404].includes(err?.status) || err?.code === 'account_not_found') summary.value = null
+    error.value = '收获统计暂时无法读取，请重试。'
   } finally {
     if (ticket === sequence) loading.value = false
   }
@@ -93,7 +96,7 @@ defineExpose({ reload })
 </script>
 
 <style scoped>
-.today-recent-harvest { color: var(--ink); border: 1px solid var(--line); background: var(--surface); }
+.today-recent-harvest { position: relative; color: var(--ink); border: 1px solid var(--line); background: var(--surface); }
 .harvest-heading h2 { color: var(--theme-strong-text, var(--tea)); font-family: var(--font-s); }
 .harvest-heading a { color: var(--theme-accent-text, var(--accent-strong)); }
 .harvest-heading a, .harvest-error button { font-size: 13px; font-weight: 700; }

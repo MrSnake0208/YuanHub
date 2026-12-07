@@ -32,7 +32,6 @@ it('hides an empty successful summary, keeps failed/loading sources honest and r
   const wrapper = render({ items: [], sources: [] })
   expect(wrapper.find('details').exists()).toBe(false)
   await wrapper.setProps({ sources: [{ id: 'private', label: '私人事项', loading: true }] })
-  expect(wrapper.get('[role=status]').text()).toContain('数量可能不完整')
   await wrapper.setProps({ sources: [{ id: 'private', label: '私人事项', error: '离线' }] })
   expect(wrapper.get('[role=alert]').text()).toContain('暂时无法确认')
   await wrapper.get('button').trigger('click')

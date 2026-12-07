@@ -1,9 +1,9 @@
 <template>
   <Teleport :to="previewTarget || 'body'" :disabled="!previewTarget">
-    <div v-if="previewTarget" class="daily-preview" :aria-busy="loading || saving">
+    <div v-if="previewTarget" class="daily-preview" :aria-busy="previewLoading || saving">
       <header class="daily-heading"><h3>今日刷取</h3><time :datetime="date">{{ dateLabel }}</time></header>
-      <p v-if="loading && !snapshot" role="status">正在读取今日刷取安排…</p>
-      <div v-if="error" class="daily-error" role="alert"><p>{{ error }}</p><button v-if="!denied" type="button" :disabled="loading || saving" @click="load(true)">读取最新状态</button></div>
+      <TodayCardLoading :loading="previewLoading" :has-snapshot="!!snapshot" :rows="error || contextError ? 0 : 2" label="正在读取今日刷取安排…" />
+      <div v-if="error" class="daily-error" :class="{ 'today-card-feedback': snapshot }" role="alert"><p>{{ error }}</p><button v-if="!denied" type="button" :disabled="loading || saving" @click="load(true)">读取最新状态</button></div>
       <template v-if="snapshot">
         <div v-if="sourceStatus === 'no_schedule'" class="daily-unsaved">
           <p><strong>尚未保存体力日程</strong>，首页暂不显示刷取安排。</p>
@@ -31,22 +31,23 @@
           </p>
         </template>
         <p v-if="snapshot.needs_update" class="daily-warning">今日规划已变化，待办仍保留原安排。更新会保留已完成次数。</p>
-        <button v-if="!planInactive && (sourceItems.length || snapshot.needs_update || added)" type="button" class="daily-adopt" :class="{ 'is-added': added && !snapshot.needs_update }" :disabled="locked || (!snapshot.needs_update && added) || sourceStatus !== 'ready'" @click="adopt()">
-          <Check v-if="added && !snapshot.needs_update" :size="18" aria-hidden="true" /><Plus v-else :size="18" aria-hidden="true" />
-          {{ saving ? '正在保存…' : snapshot.needs_update ? '更新今日待办' : added ? '已加入今日待办' : '加入今日待办' }}
+        <button v-if="!planInactive && (sourceItems.length || snapshot.needs_update || added)" type="button" class="daily-adopt" :class="{ 'is-added': added && !snapshot.needs_update }" :aria-busy="saving && savingAdoption === 'source'" :disabled="locked || (!snapshot.needs_update && added) || sourceStatus !== 'ready'" @click="adopt()">
+          <Loader2 v-if="saving && savingAdoption === 'source'" class="btn-spinner" :size="18" aria-hidden="true" /><Check v-else-if="added && !snapshot.needs_update" :size="18" aria-hidden="true" /><Plus v-else :size="18" aria-hidden="true" />
+          {{ snapshot.needs_update ? '更新今日待办' : added ? '已加入今日待办' : '加入今日待办' }}
         </button>
         <div v-if="!planInactive" class="daily-requirement">
           <p v-if="required" class="daily-hint">{{ dutyActivity ? dutyActivity.title + '进行中 · ' : '' }}每日任务需 {{ required }} 次历练</p>
-          <p v-else-if="calendarError" class="daily-error" role="status">活动日历读取失败，暂时无法确认每日任务次数。 <button type="button" @click="calendarRefresh++">重试</button></p>
-          <p v-else class="daily-hint" role="status">正在确认每日任务次数…</p>
+          <p v-if="calendarError" class="daily-error" :class="{ 'today-card-feedback': required }" role="alert">活动日历读取失败，暂时无法确认每日任务次数。 <button type="button" :disabled="calendarLoading" @click="calendarRefresh++">重试</button></p>
+          <TodayCardLoading v-else-if="!required" :loading="true" label="正在确认每日任务次数…" />
         </div>
         <section v-if="missing > 0" class="daily-reserve" aria-labelledby="daily-reserve-title">
           <h4 id="daily-reserve-title">储备补足 · 还差 {{ missing }} 次</h4>
           <p v-if="sourceStatus === 'no_schedule'" class="daily-hint">仅按每日任务所需次数补足。</p>
-          <p v-if="reserveMessage" :class="reserveError ? 'daily-error' : 'daily-hint'" role="status">
+          <p v-if="reserveError" class="daily-error" :class="{ 'today-card-feedback': reserveState }" role="alert">{{ reserveError }} <button type="button" :disabled="reserveLoading || calendarLoading" @click="reserveRefresh++">重试</button></p>
+          <TodayCardLoading v-else-if="!reserveState && !calendarError" :loading="true" label="正在读取储备方案和库存…" />
+          <p v-if="reserveMessage" class="daily-hint" role="status">
             {{ reserveMessage }}
             <router-link v-if="reserveState?.status === 'no_plan'" :to="reserveTo">前往培养储备</router-link>
-            <button v-if="reserveError" type="button" @click="reserveRefresh++">重试</button>
           </p>
           <ul v-if="recommendations.length" class="daily-source-list">
             <li v-for="item in recommendations" :key="item.id" class="daily-source-row">
@@ -56,29 +57,29 @@
           </ul>
           <button v-if="reserveAction" type="button" class="daily-adopt"
             :class="{ 'is-added': reserveMatches, 'is-secondary': sourceStatus === 'ready' && (snapshot.needs_update || !added && sourceItems.length) }"
-            :disabled="locked || reserveMatches" aria-describedby="daily-reserve-title" @click="adopt(true)">
-            <Check v-if="reserveMatches" :size="18" aria-hidden="true" /><Plus v-else :size="18" aria-hidden="true" />
-            {{ saving ? '正在保存…' : reserveMatches ? '已加入今日待办' : reserveAdded ? '更新今日待办' : '加入今日待办' }}
+            :aria-busy="saving && savingAdoption === 'reserve'" :disabled="locked || reserveMatches || reserveUnconfirmed" aria-describedby="daily-reserve-title" @click="adopt(true)">
+            <Loader2 v-if="saving && savingAdoption === 'reserve'" class="btn-spinner" :size="18" aria-hidden="true" /><Check v-else-if="reserveMatches" :size="18" aria-hidden="true" /><Plus v-else :size="18" aria-hidden="true" />
+            {{ reserveMatches ? '已加入今日待办' : reserveAdded ? '更新今日待办' : '加入今日待办' }}
           </button>
         </section>
         <p v-else-if="missing === 0 && reserveAdded" class="daily-hint">
-          今日规划已够每日要求。 <button type="button" :disabled="locked" @click="adopt(true)">更新储备补足</button>
+          今日规划已够每日要求。 <button type="button" :disabled="locked || reserveUnconfirmed" @click="adopt(true)">更新储备补足</button>
         </p>
       </template>
-      <p v-if="notice" class="daily-notice" role="status">{{ notice }}</p>
+      <p :class="notice ? 'daily-notice today-card-feedback' : 'sr-only skeleton-status'" role="status">{{ notice }}</p>
       <p v-if="tasks.length && !showTodos" class="daily-hint">首页待办已隐藏，可在「自定义首页」中开启。</p>
-      <router-link v-if="sourceStatus !== 'no_schedule' && !planInactive" class="daily-details" :to="plannerTo">查看完整规划<ChevronRight :size="15" aria-hidden="true" /></router-link>
+      <router-link v-if="snapshot && sourceStatus !== 'no_schedule' && !planInactive" class="daily-details" :to="plannerTo">查看完整规划<ChevronRight :size="15" aria-hidden="true" /></router-link>
       <p v-if="snapshot" class="daily-cloud">北京时间 05:00 换日</p>
     </div>
   </Teleport>
   <Teleport :to="todosTarget || 'body'" :disabled="!todosTarget" defer>
-    <section v-if="showTodos && (tasks.length || error && !previewTarget)" class="daily-todos" aria-labelledby="daily-todos-title" :aria-busy="loading || saving">
+    <section v-if="showTodos && (tasks.length || error && !previewTarget)" class="daily-todos" aria-labelledby="daily-todos-title" :aria-busy="readBusy || saving">
       <header class="daily-heading"><h2 id="daily-todos-title" ref="todoHeading" tabindex="-1"><ListChecks :size="19" aria-hidden="true" />今日待办</h2><span v-if="tasks.length" class="daily-progress" :aria-label="`已完成 ${completedTasks} 项，共 ${tasks.length} 项待办`">{{ completedTasks }}/{{ tasks.length }}</span></header>
       <h3>养成刷取</h3><p class="daily-hint">{{ planName }} · {{ dateLabel }}</p>
-      <div v-if="contextError" class="daily-error" role="alert"><p>{{ contextError }}</p><button type="button" @click="emit('retry-context')">重新读取养成信息</button></div>
-      <p v-else-if="!contextReady" class="daily-hint" role="status">正在同步养成信息…</p>
+      <div v-if="contextError" class="daily-error" :class="{ 'today-card-feedback': snapshot }" role="alert"><p>{{ contextError }}</p><button type="button" @click="emit('retry-context')">重新读取养成信息</button></div>
+      <TodayCardLoading :loading="readBusy" :has-snapshot="!!snapshot" :rows="0" label="正在同步养成待办…" />
       <p v-if="snapshot?.needs_update" class="daily-warning">规划已变化，以下仍是原待办，请核对后更新。</p>
-      <div v-if="error" class="daily-error" role="alert"><p>{{ error }}</p><button v-if="!denied" type="button" :disabled="loading || saving" @click="load(true)">读取最新状态</button></div>
+      <div v-if="error" class="daily-error" :class="{ 'today-card-feedback': snapshot && !contextError }" role="alert"><p>{{ error }}</p><button v-if="!denied" type="button" :disabled="loading || saving" @click="load(true)">读取最新状态</button></div>
       <ul class="daily-task-list">
         <li v-for="task in tasks" :key="task.reserve ? 'reserve-' + task.id : task.id" :class="{ 'is-completed': task.done }">
           <label class="daily-task-row">
@@ -99,7 +100,7 @@
         </li>
       </ul>
       <p v-if="tasks.length" class="daily-total">{{ tasks.length === completedTasks ? '养成刷取已全部完成' : `还有 ${tasks.length - completedTasks} 项待完成` }}</p>
-      <p v-if="notice && !previewTarget" class="daily-notice" role="status">{{ notice }}</p>
+      <p v-if="!previewTarget" :class="notice ? 'daily-notice today-card-feedback' : 'sr-only skeleton-status'" role="status">{{ notice }}</p>
       <p class="daily-footnote"><Info :size="14" aria-hidden="true" />勾选或调整次数仅记录完成进度</p>
     </section>
   </Teleport>
@@ -107,7 +108,8 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, ChevronRight, Info, ListChecks, Plus } from '@lucide/vue'
+import { Check, ChevronRight, Info, ListChecks, Loader2, Plus } from '@lucide/vue'
+import TodayCardLoading from './TodayCardLoading.vue'
 import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { listTodayActivities } from '../../api/activityCalendar.js'
@@ -138,6 +140,10 @@ const dateLabel = computed(() => `${Number(date.value.slice(5, 7))}月${Number(d
 const plannerTo = { path: '/operator', query: { tab: 'tracking' } }
 const reserveTo = { path: '/operator', query: { tab: 'reserve' } }
 const snapshot = ref(null), loading = ref(false), saving = ref(false), error = ref(''), denied = ref(false), notice = ref(''), confirming = ref(false)
+const savingAdoption = ref('')
+const firstReadPending = computed(() => !snapshot.value && !error.value && !props.contextError)
+const readBusy = computed(() => loading.value || firstReadPending.value || (!props.contextReady && !props.contextError))
+defineExpose({ firstReadPending })
 const plannedStage624 = computed(() => snapshot.value?.source.stage624)
 const sourceItems = computed(() => [
   ...(snapshot.value?.source.items || []).map(trainingTaskView),
@@ -172,14 +178,16 @@ const sourceMessage = computed(() => {
 const locked = computed(() => !owner.value || !props.contextReady || !snapshot.value || loading.value || saving.value || confirming.value || !!error.value || denied.value)
 
 const previewVisible = computed(() => !!(owner.value && props.previewTarget))
-const calendar = ref(null), calendarError = ref(false), calendarNow = ref(Date.now()), calendarRefresh = ref(0)
+const calendar = ref(null), calendarLoading = ref(false), calendarError = ref(false), calendarNow = ref(Date.now()), calendarRefresh = ref(0)
 const calendarDay = computed(() => serverToday(new Date(calendarNow.value)))
 const dutyActivity = computed(() => calendar.value?.find(item => item.start <= calendarNow.value && calendarNow.value < item.end))
 const required = computed(() => calendar.value ? (dutyActivity.value ? 5 : 3) : null)
 const missing = computed(() => snapshot.value && !planInactive.value && required.value
   ? Math.max(0, required.value - (sourceStatus.value === 'ready' ? trainingCount.value : 0)) : null)
 const needsReserve = computed(() => missing.value > 0)
-const reserveState = ref(null), reserveError = ref(''), reserveRefresh = ref(0)
+const reserveState = ref(null), reserveLoading = ref(false), reserveError = ref(''), reserveRefresh = ref(0)
+const reserveUnconfirmed = computed(() => calendarLoading.value || calendarError.value || reserveLoading.value || !!reserveError.value)
+const previewLoading = computed(() => readBusy.value || calendarLoading.value || reserveLoading.value)
 const recommendation = computed(() => {
   if (missing.value === 0) return []
   if (!needsReserve.value || !reserveState.value) return null
@@ -193,8 +201,7 @@ const reserveAdded = computed(() => snapshot.value?.reserve_tasks.some(item => i
 const reserveMatches = computed(() => recommendation.value !== null && sameTrainingTargets(recommendation.value, snapshot.value.reserve_tasks))
 const reserveAction = computed(() => recommendations.value.length || reserveAdded.value && recommendation.value !== null)
 const reserveMessage = computed(() => {
-  if (reserveError.value) return reserveError.value
-  if (!reserveState.value) return '正在读取储备方案和库存…'
+  if (!reserveState.value) return ''
   if (reserveState.value.status === 'no_plan') return '在培养储备添加方案和培养目标后，可获得历练推荐。'
   const plan = reserveState.value.plan
   if (!plan.gapCount) return '储备材料已满足。'
@@ -206,6 +213,7 @@ const reserveMessage = computed(() => {
 })
 
 let generation = 0, alive = true, refreshTimer = null, dayTimer = null, unsubscribe = null, refreshAgain = false
+let noticeTimer
 let initialLoadPending = false, calendarTimer = null, reserveTimer = null
 let lastCalendarRead = 0
 let tasksChangedWhileHidden = false, reserveChangedWhileHidden = false
@@ -225,10 +233,11 @@ function syncCalendarClock() {
   const changes = (calendar.value || []).flatMap(item => [item.start, item.end]).filter(time => time > now)
   calendarTimer = setTimeout(syncCalendarClock, Math.min(millisecondsUntilServerMidnight(new Date(now)), ...changes.map(time => time - now)) + 25)
 }
-watch([key, previewVisible, calendarDay, () => props.refreshVersion, calendarRefresh], async ([, show, day], _, onCleanup) => {
+watch([key, previewVisible, calendarDay, () => props.refreshVersion, calendarRefresh], async ([context, show, day], previous, onCleanup) => {
   let stale = false
   onCleanup(() => { stale = true })
-  calendar.value = null; calendarError.value = false
+  if (!show || context !== previous?.[0] || day !== previous?.[2]) { calendar.value = null; calendarError.value = false }
+  calendarLoading.value = show
   syncCalendarClock()
   if (!show) return
   lastCalendarRead = Date.now()
@@ -245,25 +254,27 @@ watch([key, previewVisible, calendarDay, () => props.refreshVersion, calendarRef
       throw new Error('查岗活动时间不完整')
     }
     calendar.value = activities.map(item => ({ title: item.title, ...calendarTimeBounds(item) }))
+    calendarError.value = false
     syncCalendarClock()
   } catch {
     if (!stale) calendarError.value = true
+  } finally {
+    if (!stale) calendarLoading.value = false
   }
 }, { immediate: true })
 
-watch([key, previewVisible, needsReserve, dailyLimit, () => props.contextReady, () => props.refreshVersion, reserveRefresh], ([, show, needs, , ready], _, onCleanup) => {
+watch([key, previewVisible, needsReserve, dailyLimit, () => props.contextReady, () => props.refreshVersion, reserveRefresh, calendarLoading, calendarError], ([context, show, needs, , ready], previous, onCleanup) => {
   let stale = false
   onCleanup(() => {
     stale = true
     clearTimeout(reserveTimer)
     reserveTimer = null
   })
-  if (!show || !needs) {
+  if (context !== previous?.[0] || !show || !needs) {
     reserveState.value = null; reserveError.value = ''
-    return
   }
-  if (!ready) return
-  reserveState.value = null; reserveError.value = ''
+  reserveLoading.value = show && needs && ready && !calendarLoading.value && !calendarError.value
+  if (!reserveLoading.value) return
   reserveTimer = setTimeout(async () => {
     reserveTimer = null
     if (stale) return
@@ -280,6 +291,7 @@ watch([key, previewVisible, needsReserve, dailyLimit, () => props.contextReady, 
       if (!plan && (workspace.plans.length || workspace.active_plan_id != null)) throw new Error('找不到正在使用的储备方案')
       if (!plan || Array.isArray(plan.demands) && !plan.demands.length) {
         reserveState.value = { status: 'no_plan' }
+        reserveError.value = ''
         return
       }
       failure = '当前库存读取失败'
@@ -299,8 +311,13 @@ watch([key, previewVisible, needsReserve, dailyLimit, () => props.contextReady, 
         throw new Error('历练层数暂不可用')
       }
       reserveState.value = { plan: reserveTrainingPlan(calculation.shortage, levels, dailyLimit.value) }
+      reserveError.value = ''
     } catch (err) {
-      if (!stale) reserveError.value = failure + (err?.message ? `，${err.message}。` : '。')
+      if (stale) return
+      if ([401, 403].includes(err?.status) || err?.code === 'account_not_found') reserveState.value = null
+      reserveError.value = failure + (err?.message ? `，${err.message}。` : '。')
+    } finally {
+      if (!stale) reserveLoading.value = false
     }
   }, 80)
 }, { immediate: true })
@@ -324,6 +341,7 @@ async function write(task, changes, reserveItems = null) {
   const entry = task?.id
   const before = snapshot.value
   const focused = document.activeElement
+  savingAdoption.value = task ? '' : reserveItems ? 'reserve' : 'source'
   saving.value = true; notice.value = ''
   try {
     const version = { expected_version: before.version }
@@ -358,6 +376,8 @@ async function write(task, changes, reserveItems = null) {
       const includesStage624 = !reserveItems && !!result.stage624
       const count = reserveItems ? reserveItems.length : result.tasks.length + Number(includesStage624)
       notice.value = wasAdded ? '已更新待办，完成次数已保留' : `已加入 ${count} 项${includesStage624 ? '刷取' : '历练'}待办`
+      clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => { notice.value = '' }, 3500)
     }
   } catch (err) {
     if (current(token)) { reject(err); if (!denied.value) error.value += ' 请读取最新状态，确认后再操作。' }
@@ -376,7 +396,7 @@ async function write(task, changes, reserveItems = null) {
 }
 async function adopt(reserve = false) {
   if (locked.value) return
-  if (reserve ? !reserveAction.value || reserveMatches.value : sourceStatus.value !== 'ready') return
+  if (reserve ? !reserveAction.value || reserveMatches.value || reserveUnconfirmed.value : sourceStatus.value !== 'ready') return
   const items = reserve ? recommendation.value : null
   if (reserve ? reserveAdded.value : snapshot.value.needs_update) {
     const token = ticket(), version = snapshot.value.version, revision = snapshot.value.source.revision
@@ -389,7 +409,7 @@ async function adopt(reserve = false) {
     })
     if (!current(token)) return
     confirming.value = false
-    const recommendationChanged = reserve && (!recommendation.value || !sameTrainingTargets(items, recommendation.value))
+    const recommendationChanged = reserve && (reserveUnconfirmed.value || !recommendation.value || !sameTrainingTargets(items, recommendation.value))
     if (!accepted || version !== snapshot.value?.version || revision !== snapshot.value?.source.revision ||
         (reserve ? recommendationChanged : sourceStatus.value !== 'ready')) {
       if (refreshAgain) { refreshAgain = false; refresh() }
@@ -417,7 +437,7 @@ function refresh() {
 }
 watch([key, () => props.contextReady, () => props.refreshVersion], ([context, ready], previous) => {
   if (context !== previous?.[0]) {
-    generation++; clearTimeout(refreshTimer); refreshTimer = null; refreshAgain = false
+    generation++; clearTimeout(refreshTimer); clearTimeout(noticeTimer); refreshTimer = null; refreshAgain = false
     snapshot.value = null; loading.value = false; saving.value = false; confirming.value = false; error.value = ''; denied.value = false; notice.value = ''
     const token = ticket()
     initialLoadPending = true
@@ -448,11 +468,11 @@ onMounted(() => {
     }
   })
 })
-onBeforeUnmount(() => { alive = false; generation++; document.removeEventListener('visibilitychange', onCalendarVisible); clearTimeout(refreshTimer); clearTimeout(dayTimer); clearTimeout(calendarTimer); clearTimeout(reserveTimer); unsubscribe?.() })
+onBeforeUnmount(() => { alive = false; generation++; document.removeEventListener('visibilitychange', onCalendarVisible); clearTimeout(refreshTimer); clearTimeout(dayTimer); clearTimeout(calendarTimer); clearTimeout(reserveTimer); clearTimeout(noticeTimer); unsubscribe?.() })
 </script>
 
 <style scoped>
-.daily-preview, .daily-todos { min-width: 0; color: var(--ink); }
+.daily-preview, .daily-todos { position: relative; min-width: 0; color: var(--ink); }
 .daily-preview { border-top: 1px solid var(--line); }
 .daily-todos { border: 1px solid var(--line); background: var(--surface); }
 .daily-heading, .daily-item-name, .daily-details, .daily-cloud, .daily-footnote { display: flex; align-items: center; gap: 8px; }
@@ -472,8 +492,8 @@ ul { list-style: none; padding: 0; }
 .daily-adopt { width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; background: var(--tea); color: var(--on-surface); font-weight: 700; }
 .daily-adopt.is-secondary { background: var(--cream); color: var(--theme-strong-text, var(--tea)); }
 .daily-adopt.is-added { background: var(--theme-success-bg, #e5eee5); color: var(--theme-success-text, #365b43); border-color: var(--theme-success-line, #b4cbb5); }
-.daily-requirement { margin-top: 10px; }
-.daily-reserve { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.daily-requirement { position: relative; margin-top: 10px; }
+.daily-reserve { position: relative; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .daily-reserve h4 { margin: 0 0 4px; color: var(--theme-strong-text, var(--tea)); font: 700 14px/1.5 var(--font-b); }
 .daily-reserve a { display: inline-block; color: var(--theme-strong-text, var(--tea)); padding-block: 4px; }
 .daily-task-source { padding: 2px 6px; border-radius: 5px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); white-space: nowrap; font-size: 12px; }

@@ -51,3 +51,40 @@
 .skeleton-control { height: 34px; }
 .skeleton-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .skeleton-controls > .skeleton-fill { width: 56px; height: 26px; }
+
+.skeleton-list, .skeleton-article, .skeleton-form, .skeleton-inline { display: grid; gap: 8px; }
+.skeleton-list > .skeleton-fill { min-block-size: var(--skeleton-row-height, 36px); }
+.skeleton-article > .skeleton-fill, .skeleton-inline > .skeleton-fill { min-block-size: 12px; }
+.skeleton-form > :nth-child(odd) { width: 40%; min-block-size: 12px; }
+.skeleton-form > :nth-child(even) { min-block-size: var(--control-h, 34px); margin-block-end: 4px; }
+
+.refresh-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.refresh-bar::before {
+  content: '';
+  display: block;
+  width: 38%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent), var(--yellow-deep), transparent);
+  animation: refresh-sweep .9s linear infinite;
+}
+@keyframes refresh-sweep { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
+
+button.is-busy:has(> .btn-label):has(> .btn-spinner) { position: relative; display: inline-grid; place-items: center; }
+button.is-busy > .btn-label { visibility: hidden; }
+button.is-busy:has(> .btn-label) > .btn-spinner { position: absolute; inset: 0; margin: auto; }
+.btn-spinner { animation: busy-spin .8s linear infinite; }
+@keyframes busy-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh-bar { background: var(--accent); }
+  .refresh-bar::before, .btn-spinner { animation: none; }
+  .refresh-bar::before { display: none; }
+}

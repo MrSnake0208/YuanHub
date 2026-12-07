@@ -181,3 +181,7 @@ V3 名册与分享卡立绘挂载后主动排队加载，与库存图片共用�
 ### 局部操作反馈
 
 `p.action-feedback` 为显式接入的紧凑反馈样式，沿用主题底色、正文色和边线，长文本自然换行。提示放在所属工具栏或表单区域，保留原有 `status` / `alert` 语义；不要把普通说明文字全部转成反馈块。密探自动补全及编辑读取反馈归入页头内容区，与工具栏内容对齐。
+
+- 首次读取用 `.skeleton-list`、`.skeleton-article`、`.skeleton-form` 或 `.skeleton-inline` 配合 `.skeleton-fill`，按内容配行；另用 `.sr-only.skeleton-status` 播报。
+- 已有内容刷新用 `useDelayedLoading` 控制定位卡片内的 `.refresh-bar`，细条标记 `aria-hidden`，不占内容空间。
+- 原生按钮保留可访问名称，用 `aria-busy` 和禁用或防重复逻辑。有图标时原位换同尺寸 `Loader2`；纯文字按钮用 `.btn-label` 保留占宽，`.is-busy` 时叠放 `.btn-spinner`。

@@ -1,5 +1,5 @@
 <template>
-  <section v-if="visible && (!hideEmpty || !snapshot || error || activePlan || plans.length || otherNotes.length)" class="today-training" aria-labelledby="today-training-title" :aria-busy="loading">
+  <section v-if="visible && (!hideEmpty || error || activePlan || plans.length || otherNotes.length)" class="today-training" aria-labelledby="today-training-title" :aria-busy="loading">
     <header class="training-heading">
       <div class="training-heading-copy">
         <h2 id="today-training-title"><UsersRound :size="19" aria-hidden="true" /> 我的养成计划</h2>
@@ -9,8 +9,8 @@
     </header>
     <p v-if="!identity || !accountId">登录并选择游戏账号后，可查看养成计划。</p>
     <template v-else>
-      <p v-if="loading && !snapshot" role="status">正在读取养成计划…</p>
-      <div v-if="error" class="training-error" role="alert">
+      <TodayCardLoading :loading="loading" :has-snapshot="!!snapshot" :rows="error ? 0 : 2" label="正在读取养成计划…" />
+      <div v-if="error" class="training-error" :class="{ 'today-card-feedback': snapshot }" role="alert">
         <p>{{ error }}</p>
         <p v-if="snapshot" class="training-hint">下方保留上次读取内容。</p>
         <button v-if="!denied" type="button" :disabled="loading" @click="load">重试读取</button>
@@ -45,7 +45,7 @@
       </template>
     </template>
   </section>
-  <TodayTrainingDaily v-if="activePlan" :account-id="accountId" :game="game" :plan-id="activePlan.id" :plan-name="activePlan.name" :training-levels="snapshot.trainingLevels" :monthly-card="snapshot.workspace.staminaSources?.monthlyCard" :context-ready="!loading && !error" :refresh-version="refreshVersion" :context-error="error" :preview-target="dailyPreview" :todos-target="todosTarget" :show-todos="showTodos" @retry-context="load" />
+  <TodayTrainingDaily v-if="activePlan" ref="dailyTraining" :account-id="accountId" :game="game" :plan-id="activePlan.id" :plan-name="activePlan.name" :training-levels="snapshot.trainingLevels" :monthly-card="snapshot.workspace.staminaSources?.monthlyCard" :context-ready="!loading && !error" :refresh-version="refreshVersion" :context-error="error" :preview-target="dailyPreview" :todos-target="todosTarget" :show-todos="showTodos" @retry-context="load" />
 </template>
 
 <script setup>
@@ -54,6 +54,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, UsersRound } from '@lucide/vue'
 import OperatorAvatar from '../operator/OperatorAvatar.vue'
 import TodayTrainingDaily from './TodayTrainingDaily.vue'
+import TodayCardLoading from './TodayCardLoading.vue'
 import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { getTrainingWorkspace } from '../../api/operatorPlanner.js'
@@ -67,10 +68,13 @@ const props = defineProps({ accountId: { type: String, default: '' }, game: { ty
 const identity = computed(() => auth.isLoggedIn ? auth.userInfo?.id || '' : '')
 const key = computed(() => JSON.stringify([identity.value, props.accountId, props.game]))
 const catalog = new Map(AGENT_CATALOG.map(entry => [entry.id, entry]))
-const snapshot = ref(null), loading = ref(false), error = ref(''), denied = ref(false)
-const dailyPreview = ref(null)
+const snapshot = ref(null), loading = ref(true), error = ref(''), denied = ref(false)
+const dailyPreview = ref(null), dailyTraining = ref(null)
 const refreshVersion = ref(0)
 const activePlan = computed(() => snapshot.value?.workspace.plans.find(plan => plan.id === snapshot.value.workspace.activePlanId))
+const firstReadPending = computed(() => !error.value && (!snapshot.value || props.showTodos && !!activePlan.value &&
+  dailyTraining.value?.firstReadPending !== false))
+defineExpose({ context: key, firstReadPending })
 let generation = 0, refreshTimer = null, unsubscribe = null, refreshAgain = false, lastLoadAt = 0
 const operatorTo = id => ({ path: '/operator', query: { tab: 'current', focus: id } })
 function member(id) {
@@ -113,7 +117,7 @@ async function load() {
   lastLoadAt = Date.now()
   const token = ++generation, account = props.accountId
   const acceptCatalog = beginCatalog(() => token === generation)
-  loading.value = true; error.value = ''
+  loading.value = true
   try {
     const onRevalidated = () => { if (token === generation) refresh() }
     const workspaceRead = getTrainingWorkspace(account, { onRevalidated })
@@ -129,6 +133,7 @@ async function load() {
     if (cardReads.length) acceptCatalog(operatorCatalog)
     snapshot.value = { workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: new Set(favorites?.agent_ids),
       notes: Object.fromEntries(notes.map(item => [item.operator_id, item.note || ''])) }
+    error.value = ''
     refreshVersion.value++
   } catch (err) {
     if (token !== generation) return
@@ -146,7 +151,7 @@ async function load() {
 watch(key, () => {
   const token = ++generation
   clearTimeout(refreshTimer); refreshTimer = null; refreshAgain = false; lastLoadAt = 0
-  snapshot.value = null; loading.value = false; error.value = ''; denied.value = false
+  snapshot.value = null; loading.value = Boolean(identity.value && props.accountId); error.value = ''; denied.value = false
   nextTick(() => { if (token === generation) void load() })
 }, { immediate: true, flush: 'sync' })
 watch(() => props.visible, () => { void load() })
@@ -184,7 +189,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.today-training { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.today-training { position: relative; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 h2 { color: var(--theme-strong-text, var(--tea)); font: 800 20px/1.5 var(--font-s); }
 h3 { color: var(--theme-strong-text, var(--tea)); font: 700 15px/1.5 var(--font-b); }
 p { line-height: 1.7; }
