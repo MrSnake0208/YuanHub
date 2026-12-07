@@ -46,6 +46,7 @@ class OperatorPlannerValidator(
                 "training_levels",
                 "plans",
                 "stamina_sources",
+                "routine_defaults",
                 "expected_revision",
                 "client_features",
             ),
@@ -55,6 +56,12 @@ class OperatorPlannerValidator(
         if (request.has("client_features")) stringIds(request.path("client_features"), "client_features")
         levels(request.path("training_levels"))
         if (request.has("stamina_sources")) staminaSources(request.path("stamina_sources"))
+        if (request.has("routine_defaults")) {
+            val defaults = request.path("routine_defaults")
+            fields(defaults, routineFields)
+            if (!routineFields.all { defaults.has(it) }) invalid("Expected all routine settings", "routine_defaults")
+            routineSettings(defaults)
+        }
         val plans = array(request.path("plans"), "plans")
         val ids = mutableSetOf<String>()
         plans.forEach { plan ->

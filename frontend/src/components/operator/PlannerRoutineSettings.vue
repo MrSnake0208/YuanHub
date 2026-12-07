@@ -15,7 +15,7 @@
     </div>
 
     <slot />
-    <PlannerSettingsPanel :open="Boolean(editor)" :title="editor === 'preferences' ? '派遣与购买体力' : '目前能刷的关卡'" :description="editor === 'preferences' ? '仅更新当前清单；手工安排的次数不变，派遣体力按新设置计算。' : '选择已经通关、能够稳定刷取的最高关卡，保存为这个账号的设置。'" :save-label="editor === 'preferences' && today ? prepared ? '确认保存每日安排' : '预览影响' : '保存设置'" :dirty="dirty" :busy="busy" :error="localError || (stale ? '当前设置已更新，请关闭后重新打开，再进行修改。' : '')" :save-disabled="disabled || stale || !dirty" @close="close" @save="save">
+    <PlannerSettingsPanel :open="Boolean(editor)" :title="editor === 'preferences' ? '派遣与购买体力' : '目前能刷的关卡'" :description="editor === 'preferences' ? '手工安排的次数不变，派遣体力按新设置计算。' : '选择已经通关、能够稳定刷取的最高关卡，保存为这个账号的设置。'" :save-label="editor === 'preferences' && today ? prepared ? '确认保存每日安排' : '预览影响' : '保存设置'" :dirty="dirty" :busy="busy" :error="localError || (stale ? '当前设置已更新，请关闭后重新打开，再进行修改。' : '')" :save-disabled="disabled || stale || !dirty" @close="close" @save="save">
       <fieldset v-if="editor === 'preferences'" class="routine-fields" :disabled="disabled || busy || stale">
         <legend class="sr-only">派遣与购买体力</legend>
         <details v-if="preferences.routinePeriods?.length"><summary>已设置的日期安排</summary><button v-for="(period, index) in preferences.routinePeriods" :key="period.fromDate" type="button" class="routine-period" :disabled="period.fromDate > lastDate || (preferences.routinePeriods[index + 1]?.fromDate || '9999-12-31') <= today" @click="selectPeriod(index)">{{ period.fromDate }} 起 · {{ dispatchSummary(routineForDate(period)) }} · 购买 {{ period.purchaseCount }} 次</button></details>
@@ -119,7 +119,7 @@ function save() {
     if (type === 'preferences' && props.today && (fromDate.value < props.today || fromDate.value > props.lastDate || endDate.value > props.lastDate)) throw new Error('请选择当前90天内的日期')
     value = type === 'preferences' ? props.today ? withRoutineRange(props.preferences, normalizePlannerPreferences(draftPreferences.value), fromDate.value, endDate.value) : normalizePlannerPreferences(draftPreferences.value) : { ...draftLevels.value }
   } catch (err) { localError.value = err.message; return }
-  const context = { accountId: props.accountId, planId: props.planId, revision: loadedRevision.value, base: base.value, fromDate: fromDate.value }
+  const context = { accountId: props.accountId, planId: props.planId, revision: loadedRevision.value, base: base.value, fromDate: fromDate.value, endDate: endDate.value }
   if (type === 'preferences' && props.today && !prepared.value) { prepared.value = true; return }
   busy.value = true
   emit(type === 'preferences' ? 'save-preferences' : 'save-levels', value, context, saved => {

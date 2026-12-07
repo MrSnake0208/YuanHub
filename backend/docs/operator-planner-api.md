@@ -40,6 +40,18 @@ MongoDB 新增 `operator_training_workspace`、`operator_stamina_schedule`、`op
 
 完整快照条件更新；成功 revision 加 1，过期版本返回 409 `training_workspace_revision_conflict`，不自动重试覆盖。删除清单通过工作区 PUT，关联日程暂留但不可从该清单 API 访问；当前页面撤销恢复原 UUID 后可恢复日程。子账号删除时一并清理工作区、所有日程和导入回执。
 
+### 子账号派遣与购买默认值
+
+工作区可包含 `routine_defaults`，提供时须包含以下六个字段：
+
+```json
+{"luoyang":1,"shouchun":2,"purchase_count":0,"luoyang_hours":8,"shouchun_hours":10,"feiyun_location":"luoyang"}
+```
+
+两地次数为 0–4 的整数，购买次数为 0–8 的整数，两地时长为 1–24 的整数，飞云派驻为 `none`、`luoyang` 或 `shouchun`。工作区 PUT 沿用原有 revision 校验；省略此字段时原样保留旧值，不要求新增 `client_features`。旧工作区无需迁移。
+
+前端从今天起持续生效的安排先保存当前清单，再单独保存默认值；默认值写入失败不回滚日程。默认值仅用于初始化无固定日程、无日期分段的清单，不改写已有快照。先发布支持该字段的后端，再发布前端。
+
 ## 体力日程
 
 ### 子账号每日来源（可选扩展）

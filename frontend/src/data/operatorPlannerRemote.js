@@ -11,7 +11,7 @@ const fields = ['activePlanId', 'trainingLevels', 'operatorIds', 'excludedOperat
   'manualPlans', 'startDate', 'baselineDate', 'initialState', 'requiredState', 'progressRows', 'plannedYield',
   'etaDays', 'lastProgressDay', 'costPer', 'groupId', 'stageLevel', 'colorKey', 'defaultValue', 'costCoins',
   'totalCoins', 'initialExtra', 'dailyCoins', 'beforePercent', 'todayPercent', 'startRemaining', 'planBaselines', 'awaitingRecalculation',
-  'displayStartDate', 'fromDate', 'completionDays', 'agentDays', 'staminaSources', 'monthlyCard', 'fixedSources',
+  'displayStartDate', 'fromDate', 'completionDays', 'agentDays', 'staminaSources', 'routineDefaults', 'monthlyCard', 'fixedSources',
   'dailyEnabled', 'shopEnabled', 'dailyAmount', 'shopAmount', 'endDate', 'sourcePeriods', 'customSpendRules', 'customSpendOverrides', 'routinePeriods',
   'luoyangHours', 'shouchunHours', 'feiyunLocation', 'pausedAt', 'pausePeriods']
 const snake = Object.fromEntries(fields.map(key => [key, key.replace(/[A-Z]/g, c => '_' + c.toLowerCase())]))
@@ -26,6 +26,7 @@ export function workspaceBody(workspace, revision = workspace.revision) {
   return { schema_version: 1, expected_revision: revision, client_features: [ROUTINE_PERIODS_FEATURE, PLAN_LIFECYCLE_FEATURE], ...mapFields({
     activePlanId: workspace.activePlanId, trainingLevels: workspace.trainingLevels,
     ...(workspace.staminaSources ? { staminaSources: workspace.staminaSources } : {}),
+    ...(workspace.routineDefaults ? { routineDefaults: workspace.routineDefaults } : {}),
     plans: workspace.plans.map(({ status, ...plan }) => ({ ...plan, ...(status && status !== 'active' ? { status } : {}), targets: plan.source === 'favorites' ? {} : Object.fromEntries(
       Object.entries(plan.targets).map(([id, target]) => [id, { level: target.level, elite: target.elite, ...(target.huaji ? { huaji: target.huaji } : { starLevel: target.starLevel }) }])) }))
   }, snake) }
