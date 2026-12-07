@@ -1,0 +1,89 @@
+@media (max-width: 767px) {
+  .gs-card {
+    padding: 12px 12px;
+    margin-bottom: 10px;
+  }
+
+  .gs-title {
+    font-size: 15px;
+  }
+
+  .gs-auth-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .gs-auth-actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+
+  .gs-step {
+    gap: 8px;
+    padding: 4px 6px;
+  }
+
+  .gs-step.is-current {
+    padding: 8px 8px;
+  }
+
+  .gs-step.is-done {
+    grid-template-columns: 22px minmax(0, 1fr);
+    min-height: 28px;
+    padding: 3px 6px;
+  }
+
+  .gs-step.is-current .gs-step-hint {
+    display: none;
+  }
+
+  .gs-step.is-done .gs-step-body {
+    flex-wrap: nowrap;
+  }
+
+  .gs-step.is-done .gs-step-name {
+    flex: none;
+  }
+
+  .gs-step-fact {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gs-step:not(.is-current):not(.is-done):not(.is-unknown) .gs-step-hint {
+    color: var(--ink-35);
+  }
+
+  .gs-step-name {
+    font-size: 13.5px;
+  }
+
+  .gs-btn {
+    min-height: var(--control-h);
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  .gs-dismiss,
+  .gs-text-link {
+    position: relative;
+  }
+
+  .gs-dismiss::after,
+  .gs-text-link::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+
+  .gs-shortcut.is-primary {
+    justify-content: space-between;
+  }
+
+  .gs-shortcut-desc {
+    font-size: 12.5px;
+  }
+}

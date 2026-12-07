@@ -9,3 +9,14 @@
 .tool-task-actions :deep(.link) { padding: 8px; }
 @media (min-width: 768px) { .tool-task-prompt { padding-block: 40px; } .tool-task-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; } }
 }
+
+@media (min-width: 768px) {
+  .tool-empty {
+    padding: 40px 28px 34px;
+    border-radius: 16px;
+  }
+
+  .tool-empty-title {
+    font-size: 21px;
+  }
+}

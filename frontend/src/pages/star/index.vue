@@ -140,13 +140,10 @@
               @click="recoverStarCloud"
             >{{ cloudRecoveryBusy ? (cloudRecoveryMode === 'recover' ? '恢复中…' : '加载中…') : (cloudRecoveryAction === 'recover' ? '恢复云端' : '重新加载') }}</button>
           </p>
-          <ToolTaskPrompt v-if="productReady && activeTab === 'review' && !summary.currentCount && !starBrowseEmpty && !cloudSyncError" class="star-empty" title="建立你的星石背包" description="图片识别过程仅在本机完成。">
-            <div class="star-empty-buttons">
-              <button type="button" class="btn primary star-import-action" @click="setTab('import')">导入截图</button>
-              <button type="button" class="btn ghost" @click="openManualStarAdd">手动添加星石</button>
-            </div>
-            <button type="button" class="link" @click="helpExampleKind = 'screenshots'">查看支持的截图格式与说明</button>
-          </ToolTaskPrompt>
+          <ToolTaskPrompt v-if="productReady && activeTab === 'review' && !summary.currentCount && !starBrowseEmpty && !cloudSyncError"
+            class="star-empty" :icon="Gem" title="建立你的星石背包" description="截图识别只在本机完成。"
+            :primary="{ label: '导入截图' }" :secondary="{ label: '手动添加星石' }" :help="{ label: '截图怎么拍' }"
+            @primary="setTab('import')" @secondary="openManualStarAdd" @help="helpExampleKind = 'screenshots'" />
           <div v-show="summary.currentCount || starBrowseEmpty || activeTab === 'import' || cloudSyncError" class="star-workbench">
           <div class="star-workbench-header">
           <div class="star-tabs tool-workspace-tabs" role="tablist" aria-label="星石工作区" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
@@ -209,7 +206,7 @@ import { starDiscPath, STAR_QUALITY_LABELS } from "../../data/starDiscs.js";
 import { usePersistedTab } from "../../utils/persistedTab.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
-import { Archive, CircleHelp, Check, Plus, Share2 } from "@lucide/vue";
+import { Archive, CircleHelp, Check, Gem, Plus, Share2 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
 import RecognitionExampleModal from "./RecognitionExampleModal.vue";
@@ -873,7 +870,6 @@ onBeforeUnmount(function () {
 }
 .yuanstar-mount-error button:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 .star-import-action { border-radius: 8px; }
-.star-empty-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 .star-summary-row {
   display: grid;

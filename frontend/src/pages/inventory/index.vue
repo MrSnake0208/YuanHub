@@ -36,16 +36,10 @@
 
       <section>
         <div class="wrap" :class="{ 'skeleton-space': activeTab === 'manifest' && showStockSkeleton }">
-          <ToolTaskPrompt v-if="!editingStock && inventoryPromptTitle" class="inventory-setup" :title="inventoryPromptTitle" :description="inventoryPromptDescription" :error="!!(error || accountError)">
-            <router-link v-if="!auth.isLoggedIn" class="btn primary" :to="{ path: '/login', query: { redirect: '/inventory' } }">登录</router-link>
-            <button v-else-if="accountError || error" class="btn primary" type="button" @click="retryInventoryRead">重试</button>
-            <router-link v-else-if="!inventoryAccountReady && !accountsLoading" class="btn primary" to="/user/profile#game-accounts">创建或选择账号</router-link>
-            <template v-else-if="inventorySetupNeeded">
-              <button class="btn primary inventory-entry" type="button" :disabled="stockEntryDisabled" @click="openStockEntry">手动盘点</button>
-              <router-link class="btn ghost" :to="maayuanSyncRoute">MaaYuan 同步</router-link>
-              <button class="btn ghost" type="button" :disabled="inventoryExchangeDisabled" aria-haspopup="dialog" @click="openInventoryExchange">导入库存文件</button>
-            </template>
-          </ToolTaskPrompt>
+          <ToolTaskPrompt v-if="!editingStock && inventoryPrompt" class="inventory-task-prompt" v-bind="inventoryPrompt"
+            @primary="inventoryPrompt.error ? retryInventoryRead() : openStockEntry()" />
+          <ToolTaskPrompt v-else-if="!editingStock && auth.isLoggedIn && accountsLoading" class="inventory-setup"
+            title="正在读取游戏账号" />
 
           <div v-if="inventoryAccountReady" class="inventory-quickbar">
             <RewardEntryWorkspace ref="dailyRewards" :key="'daily:' + (auth.userInfo?.id || '')" compact-daily
@@ -1700,10 +1694,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CircleAlert,
   Info,
+  KeyRound,
   Layers3,
   ListFilter,
   Minus,
+  PackageOpen,
   Pencil,
   Plus,
   RefreshCw,
@@ -1711,11 +1708,13 @@ import {
   Search,
   Star,
   Upload,
+  Users,
   X,
   CircleHelp,
 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
+import { helpArticleRoute } from "../../config/helpArticles.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportGuide from "../../components/ImportGuide.vue";
@@ -2094,16 +2093,29 @@ const inventoryAccountReady = computed(() => auth.isLoggedIn && !!accountId.valu
   !accountsLoading.value && !accountError.value && accounts.value.some(account => account.id === accountId.value));
 const inventorySetupNeeded = computed(() => inventoryAccountReady.value && !loading.value && !error.value &&
   currentLoadedContext.value === stockContext.value && !currentFullBaselineAt.value && !currentEntries.value.length);
-const inventoryPromptTitle = computed(() => {
-  if (!auth.isLoggedIn) return '登录后管理库存';
-  if (accountsLoading.value) return '正在读取游戏账号';
-  if (accountError.value || error.value) return '库存数据读取失败';
-  if (!inventoryAccountReady.value) return '请选择游戏账号';
-  if (inventorySetupNeeded.value) return entityType.value === 'agent' ? '尚未建立心纸库存' : '尚未建立库存';
-  return '';
+const inventoryHelpTo = helpArticleRoute('inventory');
+const inventoryPrompt = computed(() => {
+  if (!auth.isLoggedIn) return {
+    icon: KeyRound, title: '登录后使用库存', description: '数据保存在你的 YuanHub 账号里。',
+    primary: { label: '登录', to: { path: '/login', query: { redirect: '/inventory' } } }
+  };
+  if (accountsLoading.value) return null;
+  if (accountError.value || error.value) return {
+    icon: CircleAlert, title: '库存暂时读取不到', description: '网络或服务波动，已有数据不会丢失。', error: true,
+    primary: { label: '重试', disabled: loading.value }
+  };
+  if (!inventoryAccountReady.value) return {
+    icon: Users, title: '先建一个游戏账号', description: '按游戏存档分开记录。',
+    primary: { label: '创建或选择账号', to: '/user/profile#game-accounts' }
+  };
+  if (!inventorySetupNeeded.value) return null;
+  return {
+    icon: PackageOpen, title: '记下你的第一份库存', description: '盘点一次背包，之后只记增减。',
+    primary: { label: '手动盘点', disabled: stockEntryDisabled.value },
+    secondary: { label: 'MaaYuan 同步', to: { ...maayuanSyncRoute, hash: '#maayuan-app-title' } },
+    help: inventoryHelpTo ? { label: '怎么盘点库存', to: inventoryHelpTo } : null
+  };
 });
-const inventoryPromptDescription = computed(() => accountError.value || error.value ||
-  (inventorySetupNeeded.value ? '还没有库存数据。可以手动盘点、用 MaaYuan 同步，或导入其他工具导出的库存文件。' : '当前账号的材料与心纸库存会保存在对应游戏账号下。'));
 const stockContext = computed(function () {
   return JSON.stringify([auth.isLoggedIn, auth.userInfo?.id || "", accountId.value, entityType.value, agentGameFilter.value]);
 });

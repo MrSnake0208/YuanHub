@@ -120,7 +120,7 @@ it('库存读取失败重试恢复，星石失败不阻止已有库存记账', a
   getTodaySummary.mockImplementation(async account => ({ account_id: account, operator_count: 0, star_count: null }))
   const { wrapper } = await render()
   expect(wrapper.get('.today-record').element.disabled).toBe(true)
-  await wrapper.get('.today-alert button').trigger('click'); await flushPromises()
+  await wrapper.get('[aria-label="重试读取库存"]').trigger('click'); await flushPromises()
   expect(wrapper.get('.today-record').element.disabled).toBe(false)
   await addReward(wrapper)
   expect(panel().textContent).toContain('测试大号')
@@ -129,7 +129,7 @@ it('库存读取失败重试恢复，星石失败不阻止已有库存记账', a
 
 it('首页获得写入当前账号，成功刷新资料，关闭恢复入口焦点且不跳转', async () => {
   const { wrapper, router } = await render()
-  expect(wrapper.find('.data-onboarding').exists()).toBe(true)
+  expect(wrapper.find('.gs-card').exists()).toBe(true)
   await addReward(wrapper)
   getCurrent.mockResolvedValue([{ account_id: 'a', entity_type: 'item', entries: { baijinbi: { count: 25 } } }])
   const reads = getCurrent.mock.calls.length
@@ -138,7 +138,7 @@ it('首页获得写入当前账号，成功刷新资料，关闭恢复入口焦�
   expect(importInventory.mock.lastCall[0].records[0]).toMatchObject({ account_id: 'a', record_type: 'reward_delta', entries: [{ id: 'baijinbi', count: 25 }] })
   expect(getCurrent.mock.calls.length).toBe(reads + 1)
   expect(panel().textContent).toContain('奖励已入簿')
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.get('.gs-step.is-current .gs-btn-primary').text()).toBe('手动录入')
   await closeRecord()
   expect(panel()).toBeNull()
   expect(document.activeElement).toBe(wrapper.get('.today-record').element)

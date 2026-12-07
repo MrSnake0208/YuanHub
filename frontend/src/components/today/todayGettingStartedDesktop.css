@@ -1,0 +1,76 @@
+@media (min-width: 768px) {
+  .gs-card {
+    padding: 14px 18px;
+  }
+
+  .gs-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .gs-step,
+  .gs-step.is-current,
+  .gs-step.is-done,
+  .gs-step.is-unknown {
+    grid-template-columns: 22px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 10px;
+    min-height: 112px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  .gs-step.is-current {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    box-shadow: inset 0 3px 0 var(--accent);
+    background: var(--cream);
+  }
+
+  .gs-step.is-unknown {
+    border-style: dashed;
+    border-color: var(--theme-info-line, color-mix(in srgb, var(--brand-blue) 34%, transparent));
+  }
+
+  .gs-step-body {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .gs-step.is-done .gs-step-name,
+  .gs-step-name {
+    font-size: 14px;
+  }
+
+  .gs-step:not(.is-current) .gs-step-hint {
+    color: var(--ink-35);
+  }
+
+  .gs-step-action {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+    justify-content: flex-start;
+  }
+
+  .gs-step-fact {
+    overflow-wrap: anywhere;
+  }
+
+  .gs-step-action .gs-text-link {
+    margin-left: -6px;
+  }
+
+  /* MaaYuan 作为卡片页脚：文字在左，按钮对齐右边缘 */
+  .gs-shortcut.is-primary {
+    justify-content: space-between;
+  }
+
+  /* 三张小卡已有边框，页脚不再加虚线分隔 */
+  .gs-shortcut {
+    padding-top: 2px;
+    border-top: 0;
+  }
+}

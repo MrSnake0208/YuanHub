@@ -20,20 +20,19 @@
         <RecruitmentSkeleton v-if="showArchiveSkeleton" />
         <template v-if="state.archive">
           <p v-if="state.archive.game_mismatch" class="card error" role="alert">档案所属游戏为 {{ state.archive.game_snapshot }}，与账号当前游戏不一致。可以查看和导出，请核对账号；暂不能修改或导入。</p>
-          <section class="account-overview" aria-label="当前账号招募摘要">
+          <ToolTaskPrompt v-if="archiveEmpty" :icon="Layers3" title="记下第一笔抽卡" description="选一个卡池，记下出货和抽数。"
+            :primary="{ label: '选择卡池记一笔', disabled: !writable || !state.archive.pools.some(canRecordPool) }"
+            :help="recruitmentHelpTo ? { label: '怎么记抽卡', to: recruitmentHelpTo } : null"
+            @primary="focusPoolChoices" />
+          <section v-else class="account-overview" aria-label="当前账号招募摘要">
             <header class="overview-heading"><h2>抽卡概览</h2></header>
-            <div v-if="archiveEmpty" class="overview-empty">
-              <strong>还没有招募记录</strong>
-              <p>在下方卡池点「记一笔」开始。</p>
-              <button type="button" :disabled="!writable" @click="exchangePanel?.openImport()">导入备份</button>
-            </div>
-            <RecruitmentGoldStatistics v-else class="summary" :summary="state.archive.summary" account :context-version="state.contextVersion">
+            <RecruitmentGoldStatistics class="summary" :summary="state.archive.summary" account :context-version="state.contextVersion">
               <div class="summary-item"><dt><span class="summary-icon" aria-hidden="true"><BookOpen :size="18" /></span><span class="summary-label-full">已知累计抽数</span><span class="summary-label-short" aria-hidden="true">累计抽数</span></dt><dd class="summary-number"><strong>{{ state.archive.summary.known_total_pulls.toLocaleString() }}</strong><small class="number-unit">抽</small></dd></div>
               <div class="summary-item"><dt title="提前金：距上一金 30 抽内出金"><span class="summary-icon" aria-hidden="true"><Gem :size="18" /></span><span class="summary-label-full">提前金 / 绝密次数</span><span class="summary-label-short" aria-hidden="true">提前金/绝密</span></dt><dd class="summary-number"><strong class="summary-gold-count">{{ state.archive.summary.early_gold_count ?? '—' }}<span class="summary-count-separator"> / </span>{{ state.archive.summary.event_count - (state.archive.summary.four_star_count || 0) }}</strong><small class="number-unit">次</small></dd></div>
               <div class="summary-item summary-average"><dt><span class="summary-icon" aria-hidden="true"><ChartNoAxesColumn :size="18" /></span><span class="summary-label-full">平均出绝密抽数</span><span class="summary-label-short" aria-hidden="true">平均出金</span></dt><dd class="summary-number"><strong>{{ state.archive.summary.average_gold_pulls?.toFixed(2) ?? '—' }}</strong><small v-if="state.archive.summary.average_gold_pulls != null" class="number-unit">抽</small></dd></div>
               <div class="summary-item summary-permanent"><dt><span class="summary-icon" aria-hidden="true"><Layers3 :size="18" /></span><span class="summary-label-full">常驻池已知抽数</span><span class="summary-label-short" aria-hidden="true">常驻抽数</span></dt><dd class="summary-number"><strong>{{ state.archive.summary.permanent_known_total_pulls?.toLocaleString() ?? '—' }}</strong><small v-if="state.archive.summary.permanent_known_total_pulls != null" class="number-unit">抽</small></dd></div>
             </RecruitmentGoldStatistics>
-            <section v-if="!archiveEmpty" class="recruitment-highlights" :class="{ 'highlights-empty': highlightsEmpty, 'highlights-open': highlightsOpen }" aria-label="抽卡趣闻">
+            <section class="recruitment-highlights" :class="{ 'highlights-empty': highlightsEmpty, 'highlights-open': highlightsOpen }" aria-label="抽卡趣闻">
               <header class="overview-heading"><h3>抽卡趣闻</h3><p v-if="highlightsEmpty">暂无记录，记录后查看抽卡趣闻</p><button v-if="!highlightsEmpty" type="button" class="highlights-toggle" :aria-expanded="highlightsOpen" aria-controls="recruitment-highlight-grid" @click="highlightsOpen = !highlightsOpen">{{ highlightsOpen ? '收起' : `展开 ${goldAgentHighlights.length} 项` }}</button></header>
               <div v-if="!highlightsEmpty" id="recruitment-highlight-grid" class="highlight-grid">
                 <div v-for="metric in goldAgentHighlights" :key="metric.key" class="summary-item summary-agent" :class="'summary-' + metric.key">
@@ -48,8 +47,8 @@
               </div>
             </section>
           </section>
-          <RecruitmentTimeline ref="timeline" :pools="state.archive.pools" :catalog="state.catalog || []" :agents="agents" :pool-summaries="state.archive.pool_summaries || {}" :previews="previews.pools" @load-preview="loadPreview" :busy="state.loading || state.busy" :context-version="state.contextVersion" @select="openPool" />
-          <div v-if="!state.archive.pools.length" class="actions"><button type="button" :disabled="!writable" @click="exchangePanel?.openImport()">导入备份</button></div>
+          <RecruitmentTimeline ref="timeline" tabindex="-1" :pools="state.archive.pools" :catalog="state.catalog || []" :agents="agents" :pool-summaries="state.archive.pool_summaries || {}" :previews="previews.pools" @load-preview="loadPreview" :busy="state.loading || state.busy" :context-version="state.contextVersion" @select="openPool" />
+          <div v-if="!archiveEmpty && !state.archive.pools.length" class="actions"><button type="button" :disabled="!writable" @click="exchangePanel?.openImport()">导入备份</button></div>
         </template>
       </div>
       <SiteFooter />
@@ -71,6 +70,8 @@ import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
+import ToolTaskPrompt from '../../components/ToolTaskPrompt.vue'
+import { helpArticleRoute } from '../../config/helpArticles.js'
 import PoolEditor from './PoolEditor.vue'
 import RecruitmentExchange from './RecruitmentExchange.vue'
 import RecruitmentTimeline from './RecruitmentTimeline.vue'
@@ -83,6 +84,7 @@ import { isOperatorOwned } from '../../utils/operatorFilters.js'
 import { dialog } from '../../utils/dialog.js'
 import { useRecruitment } from './useRecruitment.js'
 
+const recruitmentHelpTo = helpArticleRoute('recruitment')
 const enabled = isFeatureEnabled(FEATURE_KEYS.RECRUITMENT_ARCHIVE)
 // Disabled routes do not initialize personal reads even if mounted directly.
 const model = enabled ? useRecruitment() : null
@@ -116,6 +118,11 @@ async function beforeAccountSwitch() {
     return discard && !state.busy && !savingPool.value && !exchangePanel.value?.isBusy?.();
   }
   return true;
+}
+function focusPoolChoices() {
+  const choices = timeline.value?.$el
+  choices?.focus({ preventScroll: true })
+  choices?.scrollIntoView({ block: 'start' })
 }
 function openPool(poolId) {
   if (state.loading || state.busy || savingPool.value || !state.archive?.pools.some(pool => pool.pool_id === poolId)) return
@@ -264,7 +271,7 @@ button{border:1px solid var(--line);border-radius:10px;color:var(--ink);backgrou
 @media(prefers-reduced-motion:reduce){.archive-toggle{transition:none}}
 
 .account-overview{container-type:inline-size;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface) 94%,transparent)}
-.overview-empty{font-size:13px;line-height:1.6}.overview-empty p{margin:4px 0 10px;color:var(--ink-60)}.overview-empty button{padding:8px 14px;font:inherit}
+.pool-timeline { scroll-margin-top: var(--mobile-shell-follow-top, 0px); }
 .overview-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin-bottom:10px}.overview-heading h2,.overview-heading h3{margin:0;font:900 22px/1.4 var(--font-s);color:var(--theme-strong-text,var(--tea))}.overview-heading p{margin:0;font-size:12px;color:var(--ink-60)}
 .overview-heading h3{font-size:18px}.summary-label-short,.highlights-toggle{display:none}
 .recruitment-highlights{border-top:1px solid var(--line)}.summary-item{min-width:0}.summary-item>div{min-width:0}.summary-item dt{margin:0}.summary-item dd{margin:4px 0 0}.summary-item dt,.summary-item small{font-size:12px;line-height:1.5}.summary-icon{flex:none}.summary-number{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}.summary-number strong{color:var(--theme-strong-text,var(--tea));font:800 24px/1.25 var(--font-d);white-space:nowrap}.summary-item .number-unit{white-space:nowrap}

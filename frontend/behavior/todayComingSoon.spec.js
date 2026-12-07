@@ -177,31 +177,32 @@ it('账号加载不显示建账号或缺数据提示；无账号时只显示创�
   const wrapper = render()
   expect(wrapper.text()).toContain('正在读取游戏账号')
   expect(wrapper.get('.lobby-status').text()).toContain('正在为你整理')
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.find('.gs-card').exists()).toBe(false)
   expect(getOperatorCurrent).not.toHaveBeenCalled()
   pending.resolve([]); await flushPromises()
-  expect(wrapper.get('.data-onboarding').text()).toContain('创建游戏账号')
+  expect(wrapper.get('.gs-card').text()).toContain('创建游戏账号')
   expect(wrapper.get('.lobby-status').text()).toContain('先建一个游戏账号')
-  expect(wrapper.find('.data-readiness-grid').exists()).toBe(false)
+  expect(wrapper.findAll('.gs-step')).toHaveLength(3)
+  expect(wrapper.findAll('.gs-card .gs-btn-primary')).toHaveLength(1)
   expect(getOperatorCurrent).not.toHaveBeenCalled()
 })
 
-it('全部为空保留首次建档，读取全失败保留unknown而不宣称已准备', async () => {
+it('全部为空提供同步，读取全失败只提供重试', async () => {
   signIn()
   listAccounts.mockResolvedValue([{ id: 'a', name: '账号', game: '如鸢' }])
   const wrapper = render(); await flushPromises()
-  expect(wrapper.get('section.data-onboarding').text()).toContain('第一次建档')
   expect(wrapper.get('.lobby-status').text()).toBe('当前账号尚未建档，先从第一份资料开始吧。')
-  expect(wrapper.findAll('.readiness-action')).toHaveLength(3)
+  expect(wrapper.findAll('.gs-step-action a')).toHaveLength(1)
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
   expect(wrapper.find('footer').exists()).toBe(false)
   getOperatorCurrent.mockRejectedValue(new Error('失败'))
   getCurrent.mockRejectedValue(new Error('失败'))
   getCurrentStarState.mockRejectedValue(new Error('失败'))
   activeAccount.setGame('代号鸢', 'a'); await flushPromises()
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.findAll('.gs-step.is-unknown button')).toHaveLength(2)
+  expect(wrapper.find('.gs-card .gs-btn-primary').exists()).toBe(false)
   expect(wrapper.vm.dataReadiness).toEqual({ operator: 'unknown', inventory: 'unknown', star: 'unknown' })
-  expect(wrapper.get('.lobby-status').text()).toContain('密探、库存、星石状态待确认')
+  expect(wrapper.find('.lobby-status').exists()).toBe(false)
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
 })
 
@@ -209,14 +210,13 @@ it('全新账号先展示紧凑引导，确认读取为空后隐藏业务空卡�
   signIn(); auth.userInfo = { id: 'owner-a' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '新账号', game: '如鸢' }])
   const wrapper = render(); await flushPromises()
-  const onboarding = wrapper.get('.data-onboarding')
+  const onboarding = wrapper.get('.gs-card')
   const overview = wrapper.get('.today-overview')
   expect(onboarding.element.compareDocumentPosition(overview.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(onboarding.get('h2').text()).toBe('从一份资料开始')
-  expect(wrapper.findAll('.readiness-action')).toHaveLength(3)
-  expect(wrapper.findAllComponents(RouterLinkStub).filter(link => link.classes().includes('readiness-action')).map(link => link.props('to')))
-    .toEqual(['/operator?tab=current', '/inventory', '/star'])
-  expect(wrapper.get('.sync-recommendation').getComponent(RouterLinkStub).props('to')).toEqual({
+  expect(onboarding.findAll('.gs-step')).toHaveLength(3)
+  expect(onboarding.get('.gs-step-action').getComponent(RouterLinkStub).props('to')).toBe('/operator?tab=current')
+  expect(onboarding.findAll('.gs-btn-primary')).toHaveLength(1)
+  expect(onboarding.get('.gs-shortcut').getComponent(RouterLinkStub).props('to')).toEqual({
     path: '/user/profile', query: { connect: 'maayuan', from: 'today' }, hash: '#maayuan-app-title'
   })
   expect(wrapper.find('.today-subscriptions').exists()).toBe(false)
@@ -241,7 +241,7 @@ it('新账号的业务读取失败仍显示错误和重试入口，不隐藏为�
   getTrainingWorkspace.mockRejectedValueOnce(new Error('养成离线'))
   listCalendarPrivateItems.mockRejectedValueOnce(new Error('事项离线'))
   const wrapper = render(); await flushPromises()
-  expect(wrapper.find('.data-onboarding').exists()).toBe(true)
+  expect(wrapper.find('.gs-card').exists()).toBe(true)
   for (const [selector, message] of [['.today-subscriptions', '待办离线'], ['.today-training', '养成离线'], ['.today-private-items', '事项离线']]) {
     const card = wrapper.get(selector)
     expect(card.get('[role=alert]').text()).toContain(message)
@@ -258,7 +258,7 @@ it('全新账号已有订阅清单时继续显示真实待办，不被资料引�
     item: { id: 'event-a', title: '今日活动', start_date: serverToday(), end_date: serverToday() }
   }], unavailable_items: [], subscribed_count: 1 })
   const wrapper = render(); await flushPromises()
-  expect(wrapper.find('.data-onboarding').exists()).toBe(true)
+  expect(wrapper.find('.gs-card').exists()).toBe(true)
   expect(wrapper.get('.today-subscriptions').text()).toContain('先领取奖励')
   expect(wrapper.get('.today-subscriptions input').element.checked).toBe(false)
 })
@@ -283,7 +283,7 @@ it('A→B立即清空旧摘要，迟到A不能覆盖B；清空与失效id不发�
   expect(wrapper.vm.realSummary.operatorCount).toBeNull()
   activeAccount.set('not-owned'); await flushPromises()
   expect(getOperatorCurrent).toHaveBeenCalledTimes(calls)
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.find('.gs-card').exists()).toBe(false)
 })
 
 it('账号读取失败不会伪装成无账号，重试后恢复且卸载不应用迟到列表', async () => {
@@ -291,7 +291,7 @@ it('账号读取失败不会伪装成无账号，重试后恢复且卸载不应�
   listAccounts.mockRejectedValue(new Error('账号网络失败'))
   const wrapper = render(); await flushPromises()
   expect(wrapper.get('.today-alert').text()).toContain('账号网络失败')
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.find('.gs-card').exists()).toBe(false)
   const late = deferred()
   listAccounts.mockReturnValue(late.promise)
   await wrapper.get('.today-alert button').trigger('click')
@@ -326,14 +326,13 @@ it('切换登录身份时旧列表与旧摘要失效，不把上个用户数据�
   expect(wrapper.vm.realSummary.operatorCount).toBe(2)
   auth.isLoggedIn = false; await flushPromises()
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
-  expect(wrapper.get('.data-onboarding').text()).toContain('登录并继续')
+  expect(wrapper.get('.gs-card .gs-auth-actions').findAllComponents(RouterLinkStub)).toHaveLength(2)
 })
 
 it('访客只在建档区登录，不使用假演示标签或欢迎Hero', async () => {
   const wrapper = render()
   await flushPromises()
   expect(wrapper.get('h1').text()).toBe('今日一览')
-  expect(wrapper.text()).toContain('先登录，再开始建立今日一览')
   expect(wrapper.text()).not.toContain('演示数据')
   expect(wrapper.text()).not.toContain('今天也来啦')
   expect(wrapper.find('.hero-actions').exists()).toBe(false)
@@ -373,7 +372,7 @@ it('已有数据时展示账号状态，不显示常用工具且初始化只请�
   expect(wrapper.findAll('.today-activity-summary')).toHaveLength(1)
   expect(aside.text()).not.toContain('账号详情')
   expect(wrapper.find('.today-subscriptions .todo-reminders').exists()).toBe(false)
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.find('.gs-card').exists()).toBe(false)
   expect(wrapper.find('.today-coming-soon').exists()).toBe(false)
   expect(getOperatorCurrent).toHaveBeenCalledTimes(1)
   expect(getCurrent).toHaveBeenCalledTimes(1)
@@ -409,7 +408,7 @@ it('尚未录入游戏数据也展示私人备注，私人事项慢请求不阻�
   const wrapper = render(); await flushPromises()
   expect(wrapper.find('.today-primary > .today-subscriptions').exists()).toBe(false)
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
-  expect(wrapper.find('section.data-onboarding').exists()).toBe(true)
+  expect(wrapper.find('section.gs-card').exists()).toBe(false)
   pending.resolve({ items: [{ id: 'pci_00000000-0000-0000-0000-000000000001', account_id: 'a', game: '如鸢', title: '我的计划', date: serverToday(), time: null, note: '先整理备注', version: 0 }] })
   await flushPromises()
   expect(wrapper.get('.today-private-items').text()).toContain('先整理备注')
@@ -435,7 +434,7 @@ it('尚未录入游戏数据也展示养成清单，慢请求不阻塞其他个�
   expect(wrapper.get('.today-activity-summary').text()).not.toContain('培养主队')
 })
 
-it('已有部分数据时不展示补齐区、缺项提醒或账号详情，保留真实录入状态', async () => {
+it('已有密探时只为缺少的库存提供录入，保留真实录入状态', async () => {
   signIn()
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '测试大号', game: '代号鸢' }])
   getOperatorCurrent.mockResolvedValue({ entries: { '1001': { star_level: 1, level: 1 } } })
@@ -445,12 +444,12 @@ it('已有部分数据时不展示补齐区、缺项提醒或账号详情，保�
 
   expect(getOperatorCurrent).toHaveBeenCalled()
   expect(getCurrentStarState).toHaveBeenCalled()
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.get('.gs-card .gs-step.is-current').getComponent(RouterLinkStub).props('to')).toBe('/inventory')
+  expect(wrapper.get('.gs-card .gs-shortcut a').classes()).not.toContain('gs-btn-primary')
   expect(wrapper.find('.lobby-status').exists()).toBe(false)
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
   expect(wrapper.vm.realSummary.operatorCount).toBe(1)
   expect(wrapper.vm.dataReadiness.star).toBe('empty')
-  expect(wrapper.find('.readiness-action').exists()).toBe(false)
 })
 
 it('只缺星石数据时也不展示缺项提醒或可选补齐入口', async () => {
@@ -459,7 +458,7 @@ it('只缺星石数据时也不展示缺项提醒或可选补齐入口', async (
   getOperatorCurrent.mockResolvedValue({ entries: { one: { star_level: 1 } } })
   getCurrent.mockResolvedValue({ entries: { coin: { count: 3 } } })
   const wrapper = render(); await flushPromises()
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  expect(wrapper.find('.gs-card').exists()).toBe(false)
   expect(wrapper.find('.lobby-status').exists()).toBe(false)
   expect(wrapper.vm.realSummary.operatorCount).toBe(1)
   expect(wrapper.vm.realSummary.inventoryKindCount).toBe(1)
@@ -467,54 +466,48 @@ it('只缺星石数据时也不展示缺项提醒或可选补齐入口', async (
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
 })
 
-it('完整零库存基准不被引导重新录入，部分零录入不宣称完整盘点', async () => {
+it('完整或部分零库存基准都不要求重复录入', async () => {
   signIn()
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '测试大号', game: '代号鸢' }])
-  for (const [inventory, label] of [
-    [[{ full_baseline_at: '2026-10-04T08:00:00Z', entries: {} }], '已盘点，当前库存为零'],
-    [[{ entries: { coin: { count: 0, listed_baseline_at: '2026-10-04T08:00:00Z' } } }], '已有录入，当前库存为零']
+  for (const [inventory, full] of [
+    [[{ full_baseline_at: '2026-10-04T08:00:00Z', entries: {} }], true],
+    [[{ entries: { coin: { count: 0, listed_baseline_at: '2026-10-04T08:00:00Z' } } }], false]
   ]) {
     getCurrent.mockResolvedValue(inventory)
     const wrapper = render(); await flushPromises()
-    const item = wrapper.vm.dataSetupItems.find(item => item.key === 'inventory')
-    expect(item.statusLabel).toBe(label)
-    expect(item.status).toBe('ready')
-    expect(wrapper.find('.readiness-action').exists()).toBe(false)
-    expect(wrapper.find('.data-onboarding').exists()).toBe(false)
-    if (label.startsWith('已有')) expect(item.description).not.toContain('完整库存基准')
+    expect(wrapper.vm.realSummary.inventoryHasFullBaseline).toBe(full)
+    expect(wrapper.vm.dataReadiness.inventory).toBe('ready')
+    const card = wrapper.findAll('.gs-step')[2]
+    expect(card.classes()).toContain('is-done')
+    expect(card.find('.gs-step-action').exists()).toBe(false)
     wrapper.unmount()
   }
 })
 
-it('库存元信息不足与读取失败使用不同说明，均不要求重录', async () => {
+it('库存元信息不足或读取失败都只在对应步骤提供重试', async () => {
   signIn()
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '测试大号', game: '代号鸢' }])
   getCurrent.mockResolvedValue({ entries: {} })
-  let wrapper = render(); await flushPromises()
-  expect(wrapper.get('.onboarding-kicker').text()).toBe('数据状态待确认')
+  const wrapper = render(); await flushPromises()
   expect(wrapper.vm.isFreshAccount).toBe(false)
-  let card = wrapper.findAll('.data-readiness-card').find(card => card.get('h3').text() === '库存')
-  expect(card.text()).toContain('录入状态待确认')
-  expect(card.text()).not.toContain('读取失败')
-  expect(card.find('.readiness-action').exists()).toBe(false)
-  wrapper.unmount()
+  const card = wrapper.findAll('.gs-step')[2]
+  expect(card.classes()).toContain('is-unknown')
+  expect(card.find('.gs-step-action a').exists()).toBe(false)
   getCurrent.mockRejectedValue(new Error('synthetic failure'))
-  wrapper = render(); await flushPromises()
-  card = wrapper.findAll('.data-readiness-card').find(card => card.get('h3').text() === '库存')
-  expect(card.text()).toContain('暂时无法读取')
-  expect(card.text()).toContain('不会要求你重新录入')
-  expect(card.find('.readiness-action').exists()).toBe(false)
+  await card.get('button').trigger('click'); await flushPromises()
+  expect(card.classes()).toContain('is-unknown')
+  expect(card.find('.gs-step-action a').exists()).toBe(false)
   wrapper.unmount()
 })
 
-it.each([390, 1440])('%ipx 起步跨断点保留值守搜索、焦点及唯一欢迎区，不恢复补齐区', async width => {
+it.each([390, 1440])('%ipx 起步跨断点保留值守搜索、焦点及唯一引导卡', async width => {
   const viewport = installViewport(width)
   signIn(); auth.isAdmin = true; auth.userInfo = { id: 'synthetic-owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '合成账号', game: '如鸢' }])
   getOperatorCurrent.mockResolvedValue({ entries: { one: { star_level: 1 } } })
   const wrapper = render(); await flushPromises()
   const lobby = wrapper.getComponent(TodayLobby).vm.$
-  expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+  const guide = wrapper.get('.gs-card').element
   await wrapper.get('.lobby-duty button').trigger('click'); await flushPromises()
   const search = document.querySelector('.duty-search input')
   search.value = '阿蝉'; search.dispatchEvent(new Event('input', { bubbles: true })); search.focus()
@@ -526,7 +519,7 @@ it.each([390, 1440])('%ipx 起步跨断点保留值守搜索、焦点及唯一�
     expect(document.querySelector('.duty-search input')).toBe(search)
     expect(search.value).toBe('阿蝉')
     expect(document.activeElement).toBe(search)
-    expect(wrapper.find('.data-onboarding').exists()).toBe(false)
+    expect(wrapper.get('.gs-card').element).toBe(guide)
     expect(wrapper.find('.lobby-status').exists()).toBe(false)
     expect(wrapper.getComponent(TodayLobby).vm.$).toBe(lobby)
     expect(accountReads.map(fn => fn.mock.calls.length)).toEqual(calls)
@@ -543,7 +536,7 @@ it.each([390, 1440])('%ipx 创建入口仍连接真实账号管理，跨断点�
   const viewport = installViewport(width)
   signIn()
   const wrapper = render(); await flushPromises()
-  const opener = wrapper.get('.account-management-action')
+  const opener = wrapper.get('.gs-create-account')
   await opener.trigger('click'); await flushPromises()
   const input = document.querySelector('input[placeholder="例如：大鸟大号"]')
   expect(input).not.toBeNull()
@@ -642,7 +635,7 @@ it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默�
   expect(wrapper.find('nav').exists()).toBe(true)
   expect(wrapper.find('.lobby-context').exists()).toBe(true)
   expect(wrapper.find('.today-customize').exists()).toBe(true)
-  expect(wrapper.find('.data-onboarding').exists()).toBe(true)
+  expect(wrapper.find('.gs-card').exists()).toBe(true)
   expect(wrapper.find('.today-activity-summary').exists()).toBe(false)
   expect(wrapper.text()).toContain('首页模块已全部隐藏')
   viewport.resize(390); await flushPromises()

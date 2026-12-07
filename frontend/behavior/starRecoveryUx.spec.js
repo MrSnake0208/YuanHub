@@ -91,13 +91,12 @@ it('空背包直接引导导入，养成计划只改变展示，不新增持久�
   await flushPromises()
   await loadStylesheet()
   expect(wrapper.get('.star-empty').text()).toContain('建立你的星石背包')
-  expect(wrapper.get('.star-empty').text()).toContain('图片识别过程仅在本机完成')
   expect(wrapper.get('#product-root').classes()).toContain('is-empty-view')
   const root = wrapper.get('#product-root').element
   root.innerHTML = '<p class="review-overview"><span class="inconsistent-warning">未能确认截图中的背包数量或容量，请核对后填写。</span></p>'
   expect(wrapper.get('#product-root').isVisible()).toBe(false)
   expect(wrapper.get('.inconsistent-warning').isVisible()).toBe(false)
-  await wrapper.get('.star-empty .btn.ghost').trigger('click')
+  await wrapper.get('.star-empty .tool-empty-btn.is-secondary').trigger('click')
   expect(wrapper.find('.star-empty').exists()).toBe(false)
   expect(wrapper.get('#product-root').element).toBe(root)
   expect(wrapper.get('#product-root').isVisible()).toBe(true)
@@ -155,7 +154,7 @@ it('手动核对空背包后切换账号，新账号重新显示导入引导', a
   ])
   const wrapper = render({ attachTo: document.body })
   await flushPromises(); await loadStylesheet()
-  await wrapper.get('.star-empty .btn.ghost').trigger('click')
+  await wrapper.get('.star-empty .tool-empty-btn.is-secondary').trigger('click')
   expect(wrapper.get('#product-root').isVisible()).toBe(true)
   activeAccount.set('acc-2')
   await flushPromises()

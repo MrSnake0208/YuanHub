@@ -4,7 +4,6 @@ import {
   getTodayDataReadiness,
   getTodayOnboardingStage,
   hasTodayAccountData,
-  shouldShowTodayDataOnboarding,
   summarizeTodayData
 } from '../src/data/todayData.js'
 
@@ -41,7 +40,7 @@ test('partial ready data enters daily overview without requiring all features', 
   assert.equal(hasTodayAccountData({ operatorCount: 0, inventoryRecorded: false, starCount: 0 }), false)
 })
 
-test('derives three onboarding stages and checks operator inventory and star independently', function () {
+test('onboarding requires only operator and inventory after creating an account', function () {
   assert.equal(getTodayOnboardingStage({
     isLoggedIn: false,
     hasAccounts: false,
@@ -64,7 +63,7 @@ test('derives three onboarding stages and checks operator inventory and star ind
     isLoggedIn: true,
     hasAccounts: true,
     summary: { operatorCount: 2, inventoryKindCount: 4, inventoryRecorded: true, starCount: 0 }
-  }), 'data')
+  }), 'ready')
 
   assert.equal(getTodayOnboardingStage({
     isLoggedIn: true,
@@ -89,13 +88,13 @@ test('does not turn read failures into fake empty data', function () {
     isLoggedIn: true,
     hasAccounts: true,
     summary: { operatorCount: null, inventoryKindCount: 1, inventoryRecorded: true, starCount: 2 }
-  }), 'ready')
+  }), 'data')
 
-  assert.equal(shouldShowTodayDataOnboarding({
+  assert.equal(getTodayOnboardingStage({
     isLoggedIn: true,
     hasAccounts: true,
     summary: { operatorCount: 1, inventoryKindCount: 0, inventoryRecorded: false, starCount: null }
-  }), true)
+  }), 'data')
 })
 
 test('full zero baseline is recorded independently from positive inventory count', function () {
