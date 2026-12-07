@@ -47,6 +47,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, re
+          from scripts.release import check_baseline_ancestor
           from scripts.release_gate import command, version
           sha = os.environ['CANDIDATE']
           assert re.fullmatch('[0-9a-f]{40}', sha), 'full SHA required'
@@ -59,7 +60,7 @@ jobs:
           for baseline in baselines.values():
               version(baseline['version'])
               assert re.fullmatch('[0-9a-f]{40}', baseline['commit'])
-              command('git', 'merge-base', '--is-ancestor', baseline['commit'], sha)
+              check_baseline_ancestor(baseline['commit'], sha)
           for key in ('FRONTEND', 'BACKEND'):
               if os.environ[key]:
                   assert version(os.environ[key]) == os.environ[key]

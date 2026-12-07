@@ -63,10 +63,21 @@ def next_patch(value):
     return f'{major}.{minor}.{int(patch) + 1}'
 
 
+def check_baseline_ancestor(commit, sha):
+    try:
+        command('git', 'cat-file', '-e', commit)
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 1:
+            raise
+        mapping = json.loads((ROOT / 'scripts/release-baseline-map.json').read_text())
+        commit = mapping.get(commit, commit)
+    command('git', 'cat-file', '-e', commit + '^{commit}')
+    command('git', 'merge-base', '--is-ancestor', commit, sha)
+    return commit
+
+
 def changed(component, baseline, sha):
-    base = baseline['commit']
-    command('git', 'cat-file', '-e', base + '^{commit}')
-    command('git', 'merge-base', '--is-ancestor', base, sha)
+    base = check_baseline_ancestor(baseline['commit'], sha)
     paths = command('git', 'diff', '--name-only', '--no-renames', base, sha, '--').splitlines()
     selected = [p for p in paths if p.startswith(component + '/') or
                 not p.startswith(('frontend/', 'backend/', 'docs/')) or
