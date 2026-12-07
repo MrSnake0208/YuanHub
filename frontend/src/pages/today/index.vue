@@ -11,7 +11,7 @@
               @click="openRewardEntry($event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
           </div>
         </template>
-        <template v-if="auth.isLoggedIn" #utilities>
+        <template #utilities>
           <button type="button" class="today-customize" aria-label="自定义首页" title="自定义首页" aria-haspopup="dialog" @click="customizeOpen = true"><SlidersHorizontal :size="16" aria-hidden="true" /><span class="customize-desktop-label">自定义首页</span><span class="customize-mobile-label" aria-hidden="true">自定义</span></button>
         </template>
         <DataAccountContextBar
@@ -92,17 +92,14 @@
       <TodayPrivateItems :read-enabled="moduleShown('private_items') || showHighlights" ref="privateSource" @highlight-state="privateState = $event" :visible="moduleShown('private_items')" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" hide-empty />
     </template>
     <template #onboarding>
-      <TodayDataOnboarding
-        v-if="showDataOnboarding" v-show="!showTodaySkeleton"
-        :onboarding-title="onboardingTitle"
-        :onboarding-description="onboardingDescription"
-        :onboarding-note="onboardingNote"
-        :onboarding-stage="onboardingStage"
-        :data-setup-items="dataSetupItems"
-        :auto-sync-missing-items="autoSyncMissingItems"
-        :auto-sync-missing-label="autoSyncMissingLabel"
-        :data-readiness="dataReadiness"
+      <TodayGettingStarted
+        v-if="showGettingStarted"
+        :stage="onboardingStage"
+        :step-states="gettingStartedSteps"
         :maa-yuan-connect-to="maaYuanConnectTo"
+        :retrying="summaryLoading"
+        @dismiss="dismissGettingStarted"
+        @retry="retrySummary"
         @create-account="accountContext?.openManager('create', $event)"
       />
     </template>
@@ -114,7 +111,7 @@ import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Gem, PackageOpen, Plus, SlidersHorizontal, Users } from '@lucide/vue'
+import { Plus, SlidersHorizontal } from '@lucide/vue'
 import RewardEntryWorkspace from '../../components/inventory/RewardEntryWorkspace.vue'
 import { dialog } from '../../utils/dialog.js'
 import { TODAY_MODULES, useTodayPreferences } from '../../composables/useTodayPreferences.js'
@@ -124,7 +121,7 @@ import TodayHighlights from '../../components/today/TodayHighlights.vue'
 import { aggregateTodayHighlights } from '../../data/todayHighlights.js'
 import TodayLayout from '../../components/today/TodayLayout.vue'
 import TodayChangelogNotice from '../../components/today/TodayChangelogNotice.vue'
-import TodayDataOnboarding from '../../components/today/TodayDataOnboarding.vue'
+import TodayGettingStarted from '../../components/today/TodayGettingStarted.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import TodayActivitySummary from '../../components/today/TodayActivitySummary.vue'
 import TodayRedeemCodes from '../../components/today/TodayRedeemCodes.vue'
@@ -145,7 +142,6 @@ import {
   getTodayDataReadiness,
   getTodayOnboardingStage,
   hasTodayAccountData,
-  shouldShowTodayDataOnboarding,
   operatorRecordingCount,
   summarizeTodayInventory,
   summarizeTodayStarState
@@ -167,47 +163,8 @@ const DrawResourceEntry = computed(() => {
   })
 })
 const EMPTY_SUMMARY = Object.freeze({ operatorCount: null, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, starCount: null })
-const DATA_SETUP_CONFIG = Object.freeze([
-  {
-    key: 'operator',
-    title: '密探',
-    countKey: 'operatorCount',
-    unit: '位',
-    icon: Users,
-    manualTo: '/operator?tab=current',
-    manualLabel: '去密探名册录入',
-    emptyDescription: '还没有密探养成数据。可以从密探名册手动录入，也可以让 MaaYuan 自动采集。',
-    readyDescription: '密探数据已录入，可在密探名册查看和继续维护。',
-    autoSync: true
-  },
-  {
-    key: 'inventory',
-    title: '库存',
-    countKey: 'inventoryKindCount',
-    unit: '种',
-    icon: PackageOpen,
-    manualTo: '/inventory',
-    manualLabel: '去库存追踪录入',
-    emptyDescription: '还没有库存数据。可以从库存追踪手动维护，也可以让 MaaYuan 自动识别背包。',
-    readyDescription: '库存数据已录入，可在库存追踪查看和继续维护。',
-    autoSync: true
-  },
-  {
-    key: 'star',
-    title: '星石',
-    countKey: 'starCount',
-    unit: '颗',
-    icon: Gem,
-    manualTo: '/star',
-    manualLabel: '去星石背包录入',
-    emptyDescription: '还没有星石数据。当前先从星石背包录入；MaaYuan 星石自动同步仍在接入中。',
-    readyDescription: '星石数据已经可用于背包整理和密探搭配。',
-    autoSync: false
-  }
-])
-
 const preferences = useTodayPreferences()
-const { owner: preferenceOwner, layoutMode, active: preferenceActive, columns, shown: moduleShown } = preferences
+const { owner: preferenceOwner, layoutMode, active: preferenceActive, columns, shown: moduleShown, gettingStartedShown } = preferences
 // 待办跨列会重建目标节点，养成计划须重新绑定已有的 defer Teleport。
 const checklistColumn = computed(() => columns.value.findIndex(column => column.includes('checklist')))
 const allModulesHidden = computed(() => TODAY_MODULES.every(item => !moduleShown(item.id)))
@@ -238,8 +195,6 @@ const summaryLoading = computed(() => inventoryLoading.value || archiveLoading.v
 const summarySettled = ref(false)
 const inventoryError = ref(false)
 const archiveError = ref(false)
-const summaryError = computed(() => inventoryError.value || archiveError.value
-  ? '部分状态暂时读取失败，已读取的数据仍可查看。' : '')
 const errorMessage = ref('')
 const accountLoadFailed = ref(false)
 const preferenceRefreshing = useDelayedLoading(computed(() => preferenceActive.value.loading && !!preferenceActive.value.snapshot))
@@ -411,82 +366,45 @@ function retryHighlights(source) {
   else if (source === 'redeem') redeemSource.value?.reload()
 }
 function focusCustomize() { document.querySelector('.today-customize')?.focus({ preventScroll: true }) }
-const dataReadiness = computed(function () { return getTodayDataReadiness(realSummary.value) })
-const isReturningUser = computed(() => !!validAccountId.value && hasTodayAccountData(realSummary.value))
-const onboardingStage = computed(function () {
-  return getTodayOnboardingStage({
-    isLoggedIn: auth.isLoggedIn,
-    hasAccounts: accounts.value.length > 0,
-    summary: realSummary.value
-  })
+const dataReadiness = computed(() => getTodayDataReadiness(realSummary.value))
+// 各模块仍按原先的规则隐藏自己的空状态，概览本身不依赖引导卡。
+const isFreshAccount = computed(() => !!validAccountId.value && (summaryLoading.value && !summarySettled.value ||
+  Object.values(dataReadiness.value).every(status => status === 'empty')))
+const onboardingStage = computed(() => getTodayOnboardingStage({
+  isLoggedIn: auth.isLoggedIn,
+  hasAccounts: accounts.value.length > 0,
+  summary: realSummary.value
+}))
+function dismissGettingStarted() {
+  preferences.setGettingStartedShown(false)
+  focusCustomize()
+}
+const showGettingStarted = computed(() => {
+  if (!gettingStartedShown.value || showTodaySkeleton.value) return false
+  if (!auth.isLoggedIn) return true
+  if (accountLoadFailed.value || accountLoading.value) return false
+  if (accounts.value.length && (!validAccountId.value || !summarySettled.value)) return false
+  return onboardingStage.value !== 'ready'
 })
-const showDataOnboarding = computed(function () {
-  if (isReturningUser.value) return false
-  if (auth.isLoggedIn && (accountLoadFailed.value || accountLoading.value || summaryLoading.value && !summarySettled.value ||
-    (accounts.value.length && !validAccountId.value))) return false
-  return shouldShowTodayDataOnboarding({
-    isLoggedIn: auth.isLoggedIn,
-    hasAccounts: accounts.value.length > 0,
-    summary: realSummary.value
-  })
-})
-const isFreshAccount = computed(() => !isReturningUser.value && (summaryLoading.value && !summarySettled.value ||
-  showDataOnboarding.value && onboardingStage.value === 'data' && Object.values(dataReadiness.value).every(status => status === 'empty')))
-const dataSetupItems = computed(function () {
-  return DATA_SETUP_CONFIG.map(function (item) {
-    const status = dataReadiness.value[item.key]
-    const count = realSummary.value[item.countKey]
-    const zeroInventory = item.key === 'inventory' && status === 'ready' && count === 0
-    const hasFullBaseline = realSummary.value.inventoryHasFullBaseline === true
-    return {
-      ...item,
-      status,
-      statusLabel: status === 'ready'
-        ? zeroInventory
-          ? (hasFullBaseline ? '已盘点' : '已有录入') + '，当前库存为零'
-          : '已录入 ' + count + ' ' + item.unit
-        : status === 'unknown'
-          ? count == null ? '暂时无法读取' : '录入状态待确认'
-          : '尚未录入',
-      description: status === 'ready'
-        ? zeroInventory && hasFullBaseline ? '已建立完整库存基准，不需要重复录入。可在库存追踪查看和继续维护。' : item.readyDescription
-        : status === 'unknown'
-          ? count == null
-            ? '这项数据暂时读取失败，不会要求你重新录入。'
-            : '暂时无法确认这项数据的录入状态，不会要求你重新录入。'
-          : item.emptyDescription
+const gettingStartedSteps = computed(() => {
+  const hasAccount = !!validAccountId.value
+  const { operatorCount, inventoryKindCount, inventoryHasFullBaseline } = realSummary.value
+  return {
+    account: { status: hasAccount ? 'ready' : 'empty', fact: `${currentAccountName.value}（${accountGame.value}）` },
+    operator: { status: hasAccount ? dataReadiness.value.operator : 'empty', fact: `已录入 ${operatorCount} 位` },
+    inventory: {
+      status: hasAccount ? dataReadiness.value.inventory : 'empty',
+      fact: inventoryKindCount === 0
+        ? (inventoryHasFullBaseline ? '已盘点' : '已有录入') + '，当前库存为零'
+        : `已录入 ${inventoryKindCount} 种`
     }
-  })
-})
-const missingDataItems = computed(function () {
-  return dataSetupItems.value.filter(function (item) { return item.status === 'empty' })
-})
-const unknownDataItems = computed(() => dataSetupItems.value.filter(item => item.status === 'unknown'))
-const unknownDataLabel = computed(() => unknownDataItems.value.map(item => item.title).join('、'))
-const autoSyncMissingItems = computed(function () {
-  return missingDataItems.value.filter(function (item) { return item.autoSync })
-})
-const autoSyncMissingLabel = computed(function () {
-  return autoSyncMissingItems.value.map(function (item) { return item.title }).join('、')
-})
-const onboardingTitle = computed(function () {
-  if (onboardingStage.value === 'auth') return '先登录，再开始建立今日一览'
-  if (onboardingStage.value === 'account') return '先建立你的游戏子账号'
-  return unknownDataItems.value.length ? '部分资料状态待确认' : '从一份资料开始'
-})
-const onboardingDescription = computed(function () {
-  if (onboardingStage.value === 'auth') {
-    return '登录后，查看你的今日事项。'
   }
-  if (onboardingStage.value === 'account') {
-    return '为你的游戏存档分别记录密探、库存和星石。'
-  }
-  return unknownDataItems.value.length
-    ? '仅对确认缺少的数据提供录入入口；状态待确认的资料无需重新录入。'
-    : '任选一项录入即可开始，也可以连接 MaaYuan 自动同步密探和库存。'
 })
-const onboardingNote = computed(function () {
-  return '按需录入 · 无需全部填写'
+const summaryError = computed(() => {
+  const retryInCard = showGettingStarted.value && onboardingStage.value === 'data'
+  const inventoryFailed = inventoryError.value && !(retryInCard && dataReadiness.value.inventory === 'unknown')
+  const archiveFailed = archiveError.value && !(retryInCard && dataReadiness.value.operator === 'unknown')
+  return inventoryFailed || archiveFailed ? '部分状态暂时读取失败，已读取的数据仍可查看。' : ''
 })
 const lobbyStatusLoading = computed(() => auth.isLoggedIn && (accountLoading.value || summaryLoading.value && !summarySettled.value))
 const lobbyStatus = computed(() => {
@@ -495,11 +413,10 @@ const lobbyStatus = computed(() => {
   if (accountLoadFailed.value) return '账号暂时无法读取，请稍后重试。'
   if (!accounts.value.length) return '先建一个游戏账号，从这里开始。'
   if (!validAccountId.value) return '选一个游戏账号，看看今天的状态。'
-  if (unknownDataItems.value.length) return `${unknownDataLabel.value}状态待确认，无需重复录入。`
-  if (!isReturningUser.value) return '当前账号尚未建档，先从第一份资料开始吧。'
-  return missingDataItems.value.length
-    ? ''
-    : '当前账号资料已就绪，今天也辛苦了。'
+  const statuses = Object.values(dataReadiness.value)
+  if (statuses.includes('unknown')) return ''
+  if (!hasTodayAccountData(realSummary.value)) return '当前账号尚未建档，先从第一份资料开始吧。'
+  return statuses.every(status => status === 'ready') ? '当前账号资料已就绪，今天也辛苦了。' : ''
 })
 const maaYuanConnectTo = computed(function () {
   return {

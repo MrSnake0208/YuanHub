@@ -823,14 +823,13 @@ it('空档案引导出现在默认图鉴筛选前，养成筛选不占用首屏'
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
   const guide = wrapper.get('.operator-entry-guide')
-  expect(guide.text()).toContain('还没有密探档案')
-  expect(guide.text()).toContain('补录一位密探')
+  expect(guide.findAll('.tool-empty-btn')).toHaveLength(2)
   expect(guide.element.compareDocumentPosition(wrapper.get('.catalog-tools input[type="search"]').element) & 4).toBe(4)
   expect(wrapper.getComponent({ name: 'OperatorFilterDossier' }).props('contextLabel')).toBe('密探图鉴')
   expect(wrapper.find('#operator-panel-current .operator-filter-dossier').exists()).toBe(false)
   expect(wrapper.get('.operator-tabs').isVisible()).toBe(false)
   expect(wrapper.get('.catalog-tools input[type="search"]').isVisible()).toBe(false)
-  await guide.findAll('button').find(button => button.text() === '从图鉴补录一位密探').trigger('click')
+  await wrapper.get('.operator-catalog-entry').trigger('click')
   await flushPromises()
   expect(wrapper.get('.operator-tabs').isVisible()).toBe(true)
   expect(wrapper.get('.catalog-tools input[type="search"]').isVisible()).toBe(true)
@@ -841,7 +840,7 @@ it('工作区方向键不切换视图，即将上线仍只打开说明', async (
   vi.spyOn(features, 'isFeatureEnabled').mockReturnValue(false)
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
-  await wrapper.findAll('.operator-entry-guide button').find(button => button.text() === '从图鉴补录一位密探').trigger('click')
+  await wrapper.get('.operator-catalog-entry').trigger('click')
   const catalog = wrapper.get('#operator-tab-catalog')
   const current = wrapper.get('#operator-tab-current')
   catalog.element.focus()
@@ -1046,24 +1045,24 @@ it('更多筛选仅统计高级条件，关闭面板仍保留条件与结果', a
 })
 
 it.each([
-  ['logged-out', '登录后可维护'],
-  ['no-account', '创建并选择'],
-  ['unowned', '暂无可展示的已招募'],
-  ['error', '读取失败'],
-])('录入引导区分%s', async (state, text) => {
+  ['logged-out', 'status', 1],
+  ['no-account', 'status', 1],
+  ['unowned', 'status', 2],
+  ['error', 'alert', 1],
+])('录入引导区分%s', async (state, role, actionCount) => {
   if (state === 'logged-out') auth.isLoggedIn = false
   if (state === 'no-account') operatorApi.listOperatorAccounts.mockResolvedValue([])
   if (state === 'unowned') operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 0 } } }])
   if (state === 'error') operatorApi.getOperatorCurrent.mockRejectedValue(new Error('synthetic read error'))
   const wrapper = renderPage()
   await flushPromises()
-  expect(wrapper.get('.operator-entry-guide').text()).toContain(text)
+  expect(wrapper.get('.operator-entry-guide').attributes('role')).toBe(role)
+  expect(wrapper.findAll('.operator-entry-guide .tool-empty-btn')).toHaveLength(actionCount)
   if (state === 'error') {
-    expect(wrapper.get('.operator-entry-guide').text()).not.toContain('首次建档')
     operatorApi.getOperatorCurrent.mockResolvedValue([])
     await wrapper.findAll('.operator-entry-guide button').find(button => button.text() === '重试').trigger('click')
     await flushPromises()
-    expect(wrapper.get('.operator-entry-guide').text()).toContain('还没有密探档案')
+    expect(wrapper.findAll('.operator-entry-guide .tool-empty-btn')).toHaveLength(2)
   }
 })
 
@@ -1102,7 +1101,7 @@ it('单角色入口复用图鉴并聚焦搜索', async () => {
   operatorApi.getOperatorCatalog.mockResolvedValue({ operators: [operator] })
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
-  await wrapper.findAll('.operator-entry-guide button').find(button => button.text() === '从图鉴补录一位密探').trigger('click')
+  await wrapper.get('.operator-catalog-entry').trigger('click')
   await flushPromises()
   expect(document.activeElement).toBe(wrapper.get('.catalog-tools input[type="search"]').element)
   expect(operatorApi.importOperator).not.toHaveBeenCalled()

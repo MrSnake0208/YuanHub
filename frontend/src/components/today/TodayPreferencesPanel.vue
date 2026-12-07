@@ -1,13 +1,13 @@
 <template>
   <Teleport to="body">
     <div v-if="open" class="modal-mask today-preferences-mask" v-on="backdropClose">
-      <section ref="panel" class="today-preferences" role="dialog" aria-modal="true" aria-labelledby="today-preferences-title" aria-describedby="today-preferences-note" tabindex="-1" :aria-busy="state.loading || state.saving">
+      <section ref="panel" class="today-preferences" role="dialog" aria-modal="true" aria-labelledby="today-preferences-title" :aria-describedby="preferences.owner.value ? 'today-preferences-note' : undefined" tabindex="-1">
         <header class="preferences-heading">
           <h2 id="today-preferences-title">自定义今日一览</h2>
           <button type="button" class="touch-target" aria-label="关闭首页设置" :disabled="preferences.anySaving.value || confirming" @click="close"><X :size="20" aria-hidden="true" /></button>
         </header>
-        <p id="today-preferences-note">可拖动或用按钮调整顺序。隐藏不会删除数据，两端设置分别保存。</p>
-        <div class="preferences-modes" role="group" aria-label="编辑哪一端的首页设置">
+        <p v-if="preferences.owner.value" id="today-preferences-note">可拖动或用按钮调整顺序。隐藏不会删除数据，其他模块的两端设置分别保存。</p>
+        <div v-if="preferences.owner.value" class="preferences-modes" role="group" aria-label="编辑哪一端的首页设置">
           <button v-for="mode in modes" :key="mode.id" type="button" :aria-pressed="selected === mode.id" :disabled="dragging" @click="selected = mode.id">{{ mode.label }}<span v-if="preferences.dirty(mode.id)" class="preferences-draft"> · 未保存</span></button>
         </div>
         <div class="preferences-body">
@@ -16,28 +16,28 @@
             <p>{{ state.error }}</p>
             <button type="button" :disabled="state.loading || state.saving" @click="preferences.load(selected)">重试读取</button>
           </div>
-          <fieldset v-show="state.snapshot" class="preferences-modules" :disabled="blocked">
+          <fieldset class="preferences-modules">
             <legend class="sr-only">首页模块显示与顺序</legend>
             <div class="preferences-groups">
-              <div v-for="{ label, ids, column } in groups" :key="label" class="preferences-group" :class="{ 'is-fixed': column == null }">
+              <div v-for="{ label, ids, column } in groups" v-show="column == null || state.snapshot" :key="label" class="preferences-group" :class="{ 'is-fixed': column == null }">
                 <h3>{{ label }}</h3>
                 <ul class="preferences-list" :data-column="column">
-                  <li v-for="(id, index) in ids" :key="id" class="preferences-module" :data-module-id="id"
-                    :class="{ 'is-hidden': !preferences.draftShown(selected, id) }">
+                  <li v-for="(id, index) in ids" v-show="id === gettingStartedId || state.snapshot" :key="id" class="preferences-module" :data-module-id="id"
+                    :class="{ 'is-hidden': !draftShown(id), 'is-blocked': moduleBlocked(id) }">
                     <span v-if="column != null" class="preferences-handle touch-target" aria-hidden="true"><GripVertical :size="18" /></span>
                     <label class="preferences-module-label">
                       <component :is="icons[id]" :size="21" aria-hidden="true" />
                       <span class="preferences-module-copy"><strong>{{ modules[id].label }}</strong><small>{{ modules[id].description }}</small></span>
-                      <input type="checkbox" role="switch" :aria-label="'显示' + modules[id].label" :checked="preferences.draftShown(selected, id)"
-                        :disabled="dragging" @change="preferences.setShown(selected, id, $event.target.checked)" />
+                      <input type="checkbox" role="switch" :aria-label="'显示' + modules[id].label" :checked="draftShown(id)"
+                        :disabled="moduleBlocked(id) || dragging" @change="setShown(id, $event.target.checked)" />
                     </label>
                     <div v-if="column != null" class="preferences-actions">
                       <button type="button" class="touch-target" data-move="up" :title="'上移' + modules[id].label" :aria-label="'上移' + modules[id].label"
-                        :disabled="index === 0 || dragging" @click="moveWithButton(column, index, column, index - 1, $event)"><ArrowUp :size="16" aria-hidden="true" /></button>
+                        :disabled="blocked || index === 0 || dragging" @click="moveWithButton(column, index, column, index - 1, $event)"><ArrowUp :size="16" aria-hidden="true" /></button>
                       <button type="button" class="touch-target" data-move="down" :title="'下移' + modules[id].label" :aria-label="'下移' + modules[id].label"
-                        :disabled="index === ids.length - 1 || dragging" @click="moveWithButton(column, index, column, index + 1, $event)"><ArrowDown :size="16" aria-hidden="true" /></button>
+                        :disabled="blocked || index === ids.length - 1 || dragging" @click="moveWithButton(column, index, column, index + 1, $event)"><ArrowDown :size="16" aria-hidden="true" /></button>
                       <button v-if="selected === 'desktop'" type="button" class="touch-target" data-move="across" :aria-label="'将' + modules[id].label + '移到' + columnLabels[1 - column]"
-                        :disabled="dragging" @click="moveWithButton(column, index, 1 - column, state.draftColumns[1 - column].length, $event)">移到{{ columnLabels[1 - column] }}</button>
+                        :disabled="blocked || dragging" @click="moveWithButton(column, index, 1 - column, state.draftColumns[1 - column].length, $event)">移到{{ columnLabels[1 - column] }}</button>
                     </div>
                   </li>
                 </ul>
@@ -46,7 +46,7 @@
           </fieldset>
         </div>
         <p class="sr-only" aria-live="polite">{{ orderNotice }}</p>
-        <footer class="preferences-footer">
+        <footer v-if="preferences.owner.value" class="preferences-footer">
           <button type="button" :disabled="blocked || dragging" @click="reset">恢复默认</button>
           <button type="button" class="preferences-save" :class="{ 'is-busy': state.saving }" :aria-label="saveLabel" :aria-busy="state.saving" :disabled="blocked || dragging || !preferences.dirty(selected)" @click="preferences.save(selected)">
             <span class="btn-label">{{ saveLabel }}</span><Loader2 v-if="state.saving" class="btn-spinner" :size="16" aria-hidden="true" />
@@ -67,7 +67,7 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
-import { ArrowDown, ArrowUp, BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, GripVertical, ListChecks, Loader2, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
+import { ArrowDown, ArrowUp, BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, GripVertical, ListChecks, ListStart, Loader2, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
 import Sortable from 'sortablejs'
 import { TODAY_FIXED_MODULES, TODAY_LAYOUT_LABELS, TODAY_MODULES } from '../../composables/useTodayPreferences.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -76,22 +76,30 @@ import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({ open: Boolean, preferences: { type: Object, required: true } })
 const emit = defineEmits(['update:open'])
+const gettingStartedId = 'getting_started'
 const modules = Object.fromEntries(TODAY_MODULES.map(item => [item.id, item]))
+modules[gettingStartedId] = { label: '开始使用', description: '仅在此浏览器生效，无需保存' }
 const columnLabels = ['左列', '右列']
 const modes = Object.entries(TODAY_LAYOUT_LABELS).map(([id, label]) => ({ id, label }))
-const icons = { daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, recent_harvest: ChartNoAxesColumnIncreasing, private_items: NotebookPen }
+const icons = { [gettingStartedId]: ListStart, daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, recent_harvest: ChartNoAxesColumnIncreasing, private_items: NotebookPen }
 const panel = ref(null), selected = ref('desktop'), confirming = ref(false)
 const orderNotice = ref(''), dragging = ref(false)
 let panelGeneration = 0
 const state = computed(() => props.preferences.states[selected.value])
 const saveLabel = computed(() => state.value.saveError && !state.value.conflict ? '重试保存' : '保存设置')
 const groups = computed(() => [
-  { label: '固定在顶部', ids: TODAY_FIXED_MODULES },
+  { label: '固定在顶部', ids: [gettingStartedId, ...TODAY_FIXED_MODULES] },
   ...state.value.draftColumns.map((ids, column) => ({
     ids, column, label: selected.value === 'desktop' ? columnLabels[column] : '模块顺序'
   }))
 ])
 const blocked = computed(() => !props.open || !state.value.snapshot || state.value.loading || state.value.saving || confirming.value || !!state.value.error || state.value.conflict)
+const moduleBlocked = id => id === gettingStartedId ? confirming.value : blocked.value
+const draftShown = id => id === gettingStartedId ? props.preferences.gettingStartedShown.value : props.preferences.draftShown(selected.value, id)
+function setShown(id, shown) {
+  if (id === gettingStartedId) props.preferences.setGettingStartedShown(shown)
+  else props.preferences.setShown(selected.value, id, shown)
+}
 let sortables = [], dragOrigin = null
 
 function moveModule(from, index, to, position) {
@@ -170,7 +178,9 @@ watch(selected, mode => {
 }, { flush: 'sync' })
 watch(() => props.preferences.owner.value, () => { panelGeneration++; emit('update:open', false); confirming.value = false }, { flush: 'sync' })
 useModalFocus(() => props.open, panel, {
-  initialFocus: () => panel.value?.querySelector('.preferences-modes button[aria-pressed="true"]'),
+  initialFocus: () => panel.value?.querySelector(props.preferences.owner.value
+    ? '.preferences-modes button[aria-pressed="true"]'
+    : `[data-module-id="${gettingStartedId}"] input`),
   onEscape: close,
   preventRestoreScroll: true
 })
@@ -253,8 +263,8 @@ button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outlin
 .preferences-drag-preview { background: var(--surface); border-radius: 8px; }
 .preferences-actions { grid-column: 2; display: flex; align-items: center; gap: 6px; }
 .preferences-actions button { display: grid; place-items: center; min-width: 32px; min-height: var(--control-h-sm); padding: 0 8px; font-size: 12px; white-space: nowrap; }
-.preferences-modules:disabled { opacity: .6; }
-.preferences-modules:disabled .preferences-handle { cursor: default; }
+.preferences-module.is-blocked { opacity: .6; }
+.preferences-module.is-blocked .preferences-handle { cursor: default; }
 .preferences-error { display: grid; justify-items: start; gap: 6px; color: var(--theme-danger-text, var(--rouge)); }
 .preferences-error button { padding: 6px 10px; }
 .preferences-feedback[role] { inset: auto 0 calc(100% + 8px); max-block-size: min(12rem, 30dvh); overflow-y: auto; }

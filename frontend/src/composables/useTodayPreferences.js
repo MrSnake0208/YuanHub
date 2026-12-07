@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { auth } from '../store/auth.js'
 import { getTodayPreferences, saveTodayPreferences } from '../api/todayPreferences.js'
 import { useViewportTier } from './useViewportTier.js'
@@ -17,6 +17,7 @@ export const TODAY_MODULES = Object.freeze([
   { id: 'private_items', label: '私人安排', description: '自己创建的日期事项' }
 ])
 const MODES = ['desktop', 'mobile']
+const gettingStartedSession = new Map()
 const optionalModules = new Set(TODAY_MODULES.filter(item => item.defaultOff).map(item => item.id))
 export const TODAY_FIXED_MODULES = ['daily_rewards', 'highlights']
 const sortableModules = new Set(TODAY_MODULES.map(item => item.id).filter(id => !TODAY_FIXED_MODULES.includes(id)))
@@ -61,6 +62,33 @@ function decode(value, mode) {
 // 今日页面的唯一偏好控制器；游戏子账号不参与身份和请求键。
 export function useTodayPreferences() {
   const owner = computed(() => auth.isLoggedIn ? String(auth.userInfo?.id || '') : '')
+  const gettingStartedKey = computed(() => {
+    const scope = auth.isLoggedIn ? owner.value : 'guest'
+    return scope ? 'yuanhub:today-getting-started-dismissed:v1:' + scope : ''
+  })
+  const gettingStartedShown = ref(true)
+  watch(gettingStartedKey, key => {
+    gettingStartedShown.value = true
+    if (!key) return
+    if (gettingStartedSession.has(key)) {
+      gettingStartedShown.value = gettingStartedSession.get(key)
+      return
+    }
+    try { gettingStartedShown.value = localStorage.getItem(key) !== '1' } catch { /* 本机存储不可用。 */ }
+  }, { immediate: true, flush: 'sync' })
+  function setGettingStartedShown(shown) {
+    const key = gettingStartedKey.value
+    if (!key) return
+    gettingStartedShown.value = shown
+    try {
+      if (shown) localStorage.removeItem(key)
+      else localStorage.setItem(key, '1')
+      gettingStartedSession.delete(key)
+    } catch {
+      gettingStartedSession.set(key, shown)
+    }
+  }
+
   const states = reactive({ desktop: freshState('desktop'), mobile: freshState('mobile') })
   const { isPhone } = useViewportTier()
   const layoutMode = computed(() => isPhone.value ? 'mobile' : 'desktop')
@@ -199,5 +227,5 @@ export function useTodayPreferences() {
     window.removeEventListener('pageshow', resume)
     window.removeEventListener('focus', resume)
   })
-  return { owner, states, layoutMode, active, columns, shown, draftShown, dirty, anyDirty, anySaving, load, save, setShown, setColumns, reset, discardDrafts }
+  return { owner, states, layoutMode, active, columns, shown, draftShown, dirty, anyDirty, anySaving, load, save, setShown, setColumns, reset, discardDrafts, gettingStartedShown, setGettingStartedShown }
 }

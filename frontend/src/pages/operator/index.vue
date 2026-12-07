@@ -24,6 +24,7 @@
           </div>
         </template>
         <template #actions>
+          <button v-if="showOperatorCatalogEntry" type="button" class="act-btn operator-catalog-entry" @click="focusCatalogEntry">密探图鉴</button>
           <router-link v-if="isPhone && showMobileEntry" class="roster-mobile-entry touch-target" :to="quickSupplementHref" @click="hideBackupImport">
             <Plus :size="15" aria-hidden="true" />录入
           </router-link>
@@ -98,18 +99,8 @@
             <p class="sr-only" role="status">{{ operatorEntryMessage }}</p>
             <OperatorSkeleton :variant="activeTab === 'current' ? 'ledger' : 'grid'" />
           </template>
-          <ToolTaskPrompt v-else-if="operatorEntryState && !showWideEntrySkeleton && !currentPanelOwnsLoading" class="operator-entry-guide" :title="operatorEntryTitle"
-            :description="operatorEntryMessage" :error="operatorEntryState.endsWith('error')">
-            <router-link v-if="operatorEntryState === 'logged-out'" class="btn primary" :to="{ path: '/login', query: { redirect: '/operator' } }">登录</router-link>
-            <router-link v-else-if="operatorEntryState === 'no-account'" class="btn primary" to="/user/profile#game-accounts">创建或选择账号</router-link>
-            <template v-else-if="operatorEntryState === 'empty' || operatorEntryState === 'unowned'">
-              <router-link class="btn primary" :to="quickHref">开始录入密探</router-link>
-              <router-link class="link" :to="quickSupplementHref">快速补录</router-link>
-              <button class="link" type="button" @click="focusCatalogEntry">从图鉴补录一位密探</button>
-            </template>
-            <button v-else-if="operatorEntryState.endsWith('error')" class="btn primary" type="button" :disabled="accountsLoading || loading" @click="retryEntryData">重试</button>
-            <button v-if="['logged-out', 'no-account'].includes(operatorEntryState)" class="link" type="button" @click="focusCatalogEntry">先浏览密探图鉴</button>
-          </ToolTaskPrompt>
+          <ToolTaskPrompt v-else-if="operatorEntryState && !showWideEntrySkeleton && !currentPanelOwnsLoading" class="operator-entry-guide"
+            v-bind="operatorEntryPrompt" @primary="retryEntryData" />
           <div v-if="isPhone && showOperatorTabs" ref="operatorTabsAnchor" aria-hidden="true"></div>
           <div ref="operatorTabsBar" v-show="showOperatorTabs" class="operator-tabs-bar" :class="{ 'is-stuck': operatorTabsStuck }">
             <div
@@ -1512,6 +1503,7 @@ import {
   ChevronUp,
   CircleAlert,
   Hourglass,
+  KeyRound,
   Layers,
   ListChecks,
   Image as ImageIcon,
@@ -1536,6 +1528,7 @@ import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
 import OperatorScanReviewForm from "../../components/operator/OperatorScanReviewForm.vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
+import { helpArticleRoute } from "../../config/helpArticles.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import OperatorFilterDossier from "../../components/operator/OperatorFilterDossier.vue";
 import CatalogFilterSheet from "../../components/operator/CatalogFilterSheet.vue";
@@ -3848,26 +3841,33 @@ watch([operatorTabsEl, activeTab, showOperatorTabs, canUseReserve, canUseRelatio
   revealOperatorTab(operatorTabsEl.value?.querySelector('[role="tab"][aria-selected="true"]'));
   updateTabsOverflow();
 });
-const operatorEntryTitle = computed(() => ({
-  'logged-out': '登录后管理密探',
-  'accounts-loading': '正在读取游戏账号',
-  'accounts-error': '账号读取失败',
-  'no-account': '请选择游戏账号',
-  loading: '正在读取密探档案',
-  'data-error': '密探数据读取失败',
-  empty: '还没有密探档案',
-  unowned: '还没有已招募的密探',
-})[operatorEntryState.value] || '密探档案');
-const operatorEntryMessage = computed(() => ({
-  'logged-out': '登录后可维护自己的密探档案；现在仍可浏览图鉴。',
-  'accounts-loading': '正在读取游戏账号…',
-  'accounts-error': accountError.value,
-  'no-account': '请先创建并选择游戏账号，再录入密探。',
-  loading: '正在读取当前账号的养成档案…',
-  'data-error': '养成档案读取失败：' + error.value,
-  empty: '录入自己已经拥有的密探，即可管理养成、命盘、星石与资源规划。',
-  unowned: '当前档案暂无可展示的已招募密探，可从图鉴选择密探并设置星阶。',
-})[operatorEntryState.value] || '');
+const operatorEntryMessage = computed(() => operatorEntryState.value === 'accounts-loading'
+  ? '正在读取游戏账号…' : '正在读取当前账号的养成档案…');
+const operatorHelpTo = helpArticleRoute('operator');
+const showOperatorCatalogEntry = computed(() =>
+  ['logged-out', 'no-account', 'empty', 'unowned'].includes(operatorEntryState.value));
+const operatorEntryPrompt = computed(() => {
+  const state = operatorEntryState.value;
+  if (state === 'logged-out') return {
+    icon: KeyRound, title: '登录后使用密探名册', description: '数据保存在你的 YuanHub 账号里。',
+    primary: { label: '登录', to: { path: '/login', query: { redirect: '/operator' } } }
+  };
+  if (state === 'no-account') return {
+    icon: Users, title: '先建一个游戏账号', description: '按游戏存档分开记录。',
+    primary: { label: '创建或选择账号', to: '/user/profile#game-accounts' }
+  };
+  if (state.endsWith('error')) return {
+    icon: CircleAlert, title: '密探名册暂时读取不到', description: '网络或服务波动，已有数据不会丢失。', error: true,
+    primary: { label: '重试', disabled: accountsLoading.value || loading.value }
+  };
+  if (state === 'empty' || state === 'unowned') return {
+    icon: Users, title: '录入你的第一位密探', description: '先录常用的几位，之后随时补。',
+    primary: { label: '开始录入密探', to: quickHref.value },
+    secondary: { label: '快速补录', to: quickSupplementHref.value },
+    help: operatorHelpTo ? { label: '怎么录入密探', to: operatorHelpTo } : null
+  };
+  return { title: state === 'accounts-loading' ? '正在读取游戏账号' : '正在读取密探档案', description: operatorEntryMessage.value };
+});
 
 async function focusCatalogEntry() {
   catalogEntryExpanded.value = true;

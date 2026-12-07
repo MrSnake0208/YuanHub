@@ -78,12 +78,8 @@ export function getTodayDataReadiness(summary = {}) {
 export function getTodayOnboardingStage({ isLoggedIn, hasAccounts, summary } = {}) {
   if (!isLoggedIn) return 'auth'
   if (!hasAccounts) return 'account'
-  const readiness = getTodayDataReadiness(summary)
-  return Object.values(readiness).includes('empty') ? 'data' : 'ready'
-}
-
-export function shouldShowTodayDataOnboarding(options = {}) {
-  return getTodayOnboardingStage(options) !== 'ready'
+  const { operator, inventory } = getTodayDataReadiness(summary)
+  return operator === 'ready' && inventory === 'ready' ? 'ready' : 'data'
 }
 
 // Readiness is per feature: using one tool does not require filling every tool.
