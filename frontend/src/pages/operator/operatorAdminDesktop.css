@@ -45,7 +45,7 @@
 :deep(.fields-2col > label), :deep(.oddity-custom-field), :deep(.disc-aliases) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; min-width: 0 }
 :deep(.alias-hint) { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; overflow-wrap: anywhere }
 :deep(.alias-hint .alias-regenerate) { align-self: flex-start; max-width: 100%; white-space: normal; text-align: left }
-:deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--control-h); padding: 5px 10px; font: 14px/1.6 var(--font-b) }
+:deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--control-h); padding: 5px var(--field-native-end, 10px) 5px 10px; font: 14px/1.6 var(--font-b) }
 :deep(.editor-body textarea) { resize: vertical }
 :deep(.multi-field) { grid-column: 1 / -1 }
 :deep(.multi-field), :deep(.version-field), :deep(.oddity-choice-field) { min-width: 0; margin: 0; padding: 0; border: 0 }
@@ -64,7 +64,7 @@
 :deep(.disc-row > label) { display: block; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; align-self: start; line-height: normal }
 :deep(.disc-number) { padding-top: 10px; font: 12px var(--font-d) }
 :deep(.aliases-toggle) { min-height: var(--control-h-sm); justify-self: start; padding: 4px }
-:deep(.editor-body .disc-row input:not([type='radio'])), :deep(.editor-body .stone-row input), :deep(.editor-body .stone-row select) { display: block; height: 40px; min-height: 40px; margin: 0; padding: 8px 6px; font-size: 13px }
+:deep(.editor-body .disc-row input:not([type='radio'])), :deep(.editor-body .stone-row input), :deep(.editor-body .stone-row select) { display: block; height: 40px; min-height: 40px; margin: 0; padding: 8px var(--field-native-end, 6px) 8px 6px; font-size: 13px }
 :deep(.disc-color) { display: flex; gap: 4px; align-items: start }
 :deep(.disc-color-choice) { position: relative; display: block; flex: none; width: 34px; margin: 0; padding: 0; font: 13px/1 var(--font-b) }
 :deep(.disc-color-input) { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap }

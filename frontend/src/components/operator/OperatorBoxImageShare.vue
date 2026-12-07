@@ -120,7 +120,7 @@ async function generate(full) {
 .box-image-share h3 { margin: 0; font: 800 16px/1.4 var(--font-s); }
 .box-image-help { margin: 8px 0 12px; color: var(--ink-60); font-size: 13px; line-height: 1.7; }
 .box-image-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
-.box-image-scope select { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.box-image-scope select { min-width: 0; padding: 8px var(--field-select-end) 8px 10px; color: var(--ink); font: inherit; }
 .box-image-pages,.box-image-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .box-image-actions { display: grid; align-items: start; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
 .box-image-action { display: grid; align-content: start; gap: 8px; min-width: 0; }

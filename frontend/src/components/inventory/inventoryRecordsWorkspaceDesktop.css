@@ -21,6 +21,6 @@
   @media (max-width: 900px) {
     .inventory-records-workspace { gap: 8px; }
     .records-filter { display: none; }
-    .records-filter-select { display: block; grid-column: 2; grid-row: 1; justify-self: end; box-sizing: border-box; width: min(100%, 200px); min-width: 0; min-height: 38px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: 700 12px/1.5 var(--font-b); }
+    .records-filter-select { display: block; grid-column: 2; grid-row: 1; justify-self: end; box-sizing: border-box; width: min(100%, 200px); min-width: 0; min-height: 38px; padding: 6px var(--field-select-end) 6px 8px; color: var(--ink); font: 700 12px/1.5 var(--font-b); }
   }
 }

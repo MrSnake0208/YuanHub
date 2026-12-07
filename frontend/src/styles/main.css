@@ -5,6 +5,7 @@
 @import './footer-layout.css';
 @import './tools-workspace.css';
 @import './touch-controls.css';
+@import './form-controls.css';
 @font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-SemiBold-ext.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
 @font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-Bold-ext.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
 @font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-Black-ext.woff2') format('woff2');font-weight:900;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
@@ -52,7 +53,7 @@
   --yellow:var(--theme-accent-bg, #E8C15B);
   --yellow-deep:var(--theme-accent-bg, #D9A93B);
 }
-*{margin:0;padding:0;box-sizing:border-box}
+@layer reset{*{margin:0;padding:0;box-sizing:border-box}}
 .lucide{display:inline-block;vertical-align:middle;flex-shrink:0}
 .xinzhi-icon[data-rarity="5"]{--xinzhi-bg:url(/assets/quality-bg/q5.webp)}
 .xinzhi-icon[data-rarity="4"]{--xinzhi-bg:url(/assets/quality-bg/q4.webp)}
@@ -365,8 +366,7 @@ section[id]{scroll-margin-top:84px}
 .modal .fgrid .full{grid-column:1/-1}
 .modal label{display:block;font-size:12.5px;font-weight:700;color:var(--ink-60);margin-bottom:6px}
 .modal label em{color:var(--theme-danger-text, var(--rouge));font-style:normal}
-.modal input{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;font-family:var(--font-b);color:var(--ink);background:var(--paper);outline:none;transition:border-color .3s,background-color .3s}
-.modal input:focus{border-color:var(--theme-focus, var(--accent));background:var(--surface)}
+.modal input:not([type=checkbox], [type=radio]){width:100%;padding:8px 12px}
 .modal-foot{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line);padding:14px 20px}
 .modal-foot .btn{padding:10px 22px;font-size:13px;border-radius:12px}
 
@@ -378,7 +378,7 @@ section[id]{scroll-margin-top:84px}
 button,a,input,select,textarea{touch-action:manipulation}
 button{-webkit-tap-highlight-color:rgba(239,210,142,.4)}
 button:active:not(:disabled){transform:scale(.98);transition-duration:.08s}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+button:focus-visible,a:focus-visible{
   outline:3px solid var(--theme-line, rgba(215,137,53,.55));outline-offset:3px;
 }
 img{max-width:100%}
@@ -460,7 +460,7 @@ main,.wrap,.hero-stats>div,.work>*{min-width:0}
   .modal form{padding:16px}
   .modal .fgrid{grid-template-columns:1fr;gap:12px}
   .modal .fgrid .full{grid-column:auto}
-  .modal input{min-height:var(--control-h);padding-block:5px;font-size:16px;font-weight:400}
+  .modal input:not([type=checkbox], [type=radio]){min-height:var(--control-h);padding-block:5px;font-size:16px;font-weight:400}
   .modal-foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
   .modal-foot .btn{flex:1}
   .rv{transform:translateY(8px);transition-duration:.3s}

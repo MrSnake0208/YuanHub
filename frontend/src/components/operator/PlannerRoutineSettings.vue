@@ -144,7 +144,7 @@ defineExpose({ open })
 .routine-feiyun { display: flex; flex-wrap: wrap; gap: 4px 20px; min-width: 0; border: 0; padding: 0; margin: 0; }
 .routine-feiyun legend { padding: 0; font-size: 14px; }
 .routine-feiyun label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
-.routine-feiyun input[type="radio"] { min-height: 0; margin: 0; padding: 0; accent-color: var(--tea); }
+.routine-feiyun input[type="radio"] { min-height: 0; margin: 0; padding: 0; }
 label { font-size: 14px; line-height: 1.5; }
 .routine-counter { display: flex; align-items: center; gap: 6px; }
 .routine-counter input { width: 64px; min-width: 0; text-align: center; }
@@ -155,7 +155,7 @@ button { cursor: pointer; }
 .training-level-select { width: 100%; }
 .routine-help { color: var(--ink-60); font-size: 12px; line-height: 1.6; margin: 0; }
 
-:is(input, button):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 :disabled { opacity: .55; cursor: default; }
 fieldset:disabled { opacity: 1; }
 @media (max-width: 767px) {

@@ -268,7 +268,7 @@ const backdropClose = useBackdropClose(closePicker)
 .duty-candidates button:hover, .duty-candidates button[aria-pressed="true"] { background: var(--cream); border-color: var(--tea); }
 .duty-candidates button[aria-pressed="false"] svg { visibility: hidden; }
 .duty-candidates > p { line-height: 1.7; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
 </style>
 <style scoped src="./todayLobbyDesktop.css"></style>
 <style scoped src="./todayLobbyMobile.css"></style>

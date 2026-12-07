@@ -341,12 +341,13 @@ p { margin: 6px 0; }
 p, label, input, select, button, span, strong { font-size: 14px; line-height: 1.6; }
 p, label, input, select, button { font-family: var(--font-b); }
 #reset-help { color: var(--ink-60); overflow-wrap: anywhere; }
-button, input, select { border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; background: var(--cream); color: var(--ink); }
+button { border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px 7px 12px; background: var(--cream); color: var(--ink); }
+input, select { padding: 7px var(--field-native-end, 12px) 7px 12px; }
 button { cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
 button:hover:not(:disabled) { border-color: var(--tea); }
 .primary { background: var(--tea); color: var(--on-strong); font-weight: 700; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .icon-button { flex: 0 0 auto; padding: 7px; border-color: transparent; background: transparent; display: inline-flex; }
 .icon-button svg { width: 21px; height: 21px; }
 .history-entry { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: 3px; white-space: nowrap; }
@@ -392,7 +393,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .preview-status { color: var(--ink); }
 .reset-footer { flex-shrink: 0; padding: 14px 24px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .confirmation { display: flex; align-items: flex-start; gap: 8px; }
-.confirmation input { flex-shrink: 0; margin-top: 4px; accent-color: var(--tea); }
+.confirmation input { flex-shrink: 0; margin-top: 4px; }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .confirmation + .actions, .confirm-hint + .actions { margin-top: 12px; }
 .confirm-hint { margin-left: 22px; font-size: 12px; }

@@ -8,7 +8,7 @@
   .achievement-page .compact-tool-actions { gap: 8px; }
   .achievement-workspace { padding-block: 6px 32px; }
   .achievement-main button { min-height: 32px; padding: 5px 10px; font: inherit; font-size: 13px; }
-  .achievement-main input:not([type="checkbox"]), .achievement-main select, .achievement-main textarea { min-width: 0; max-width: 100%; padding: 7px 9px; }
+  .achievement-main input:not([type="checkbox"]), .achievement-main select, .achievement-main textarea { min-width: 0; max-width: 100%; padding: 7px var(--field-native-end, 9px) 7px 9px; }
   .achievement-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; padding-block: 14px; font-size: 12px; }
   .achievement-stat { padding-inline: 12px; }
   .achievement-stat b { display: block; font-size: 27px; line-height: 1.2; margin-top: 3px; }

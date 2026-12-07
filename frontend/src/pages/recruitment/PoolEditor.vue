@@ -1451,9 +1451,6 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .progress-saved { color: var(--editor-green); font-size: 12px; white-space: nowrap; }
 .progress-saved-leave-active { transition: opacity .2s var(--ease); }
 .progress-saved-leave-to { opacity: 0; }
-.pool-editor:not([data-practice]) .remaining-input input { appearance: textfield; }
-.pool-editor:not([data-practice]) .remaining-input input::-webkit-inner-spin-button,
-.pool-editor:not([data-practice]) .remaining-input input::-webkit-outer-spin-button { -webkit-appearance: none; }
 .entry-section { border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--cream) 35%, var(--surface)); }
 .quick-up-button, .add-record {
   border-color: transparent;
@@ -1469,8 +1466,7 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .pool-editor:not([data-practice]) :is(.quick-up-button, .add-record, .cumulative-choice-tag).is-selected { border-color: var(--theme-focus, var(--tea)); background: var(--theme-highlight, var(--cream)); }
 .pull-stepper { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .pull-stepper button { border: 0; background: transparent; }
-.pull-stepper input { border: 0; border-radius: 0; appearance: textfield; }
-.pull-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.pull-stepper input { border: 0; border-radius: 0; }
 .pool-editor:not([data-practice]) .pull-stepper:focus-within {
   border-color: var(--theme-focus, var(--tea));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-focus, var(--tea)) 22%, transparent);
@@ -1541,12 +1537,12 @@ button { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); b
 button:not(:disabled):hover { border-color: var(--ink-35); background: var(--cream); }
 .primary { border-color: var(--tea); background: var(--tea); color: var(--on-strong); }
 .primary:not(:disabled):hover { border-color: var(--tea); background: color-mix(in srgb, var(--tea) 90%, var(--surface)); }
-input { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+input { color: var(--ink); }
 input[aria-invalid="true"] { border-color: var(--rouge); }
 button:disabled, input:disabled { cursor: not-allowed; opacity: .55; }
 .is-autosaving :is(button, input):disabled:not(.primary, .entry-placeholder *) { opacity: 1; cursor: progress; }
 .is-autosaving .composer-actions > .primary:disabled { padding-inline: 0; font-size: 12px; cursor: progress; }
-button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .form-error { color: var(--theme-danger-text, var(--rouge)); }
 .pool-editor .save-retry { border-color: transparent; background: transparent; color: inherit; font-size: inherit; text-decoration: underline; }
 .state-note, .change-note, .save-result { border: 1px solid var(--line); border-radius: 8px; background: var(--cream); }

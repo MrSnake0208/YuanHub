@@ -219,7 +219,7 @@ p { margin: 0; font-size: 13px; line-height: 1.7; }
 button { color: var(--theme-strong-text, var(--tea)); background: var(--cream); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; }
 button:hover:not(:disabled) { border-color: var(--tea); }
 button:disabled { opacity: .55; cursor: default; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 .preferences-modes, .preferences-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .preferences-footer { gap: 12px; }
 .preferences-modes { border: 1px solid var(--line); background: var(--cream); border-radius: 8px; }
@@ -243,7 +243,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus
 .preferences-module-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .preferences-module strong { font-size: 14px; }
 .preferences-module small { font-size: 12px; line-height: 1.6; color: var(--muted); }
-.preferences-module input { flex: none; width: 18px; height: 18px; margin: 0 2px; accent-color: var(--tea); cursor: pointer; }
+.preferences-module input { flex: none; width: 18px; height: 18px; margin: 0 2px; cursor: pointer; }
 .preferences-module.is-hidden .preferences-module-label { color: var(--muted); }
 .preferences-handle { display: grid; place-items: center; width: 32px; height: 32px; cursor: grab; touch-action: none; color: var(--muted); }
 .preferences-drag-gap { opacity: .35; }

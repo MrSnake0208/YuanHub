@@ -111,12 +111,11 @@ function stop() {
 .schedule-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .schedule-options label { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; cursor: pointer; }
 .schedule-options label.selected { border-color: var(--theme-strong-text, var(--tea)); background: var(--cream); }
-.schedule-options input[type=radio] { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--theme-control-bg, var(--tea)); }
+.schedule-options input[type=radio] { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: none; }
 .schedule-footnote { margin-top: 12px; }
 .schedule-note { margin: 0; color: var(--ink-60); font-size: 12px; line-height: 1.6; }
 .schedule-error { margin: 0; color: var(--theme-danger-text, var(--rouge)); font-size: 13px; }
 .schedule-stop { font-size: 12px; color: var(--ink-60); }
-:is(button, input, select):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
-.schedule-number input:focus-visible { outline: 0; }
+button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 @media (max-width: 380px) { .mail-schedule h4 { font-size: 18px; } .schedule-options label { gap: 5px; } }
 </style>

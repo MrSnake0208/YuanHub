@@ -13,7 +13,7 @@
     </div>
     <label v-if="mode === 'batch'" class="adm-field"><span>粘贴兑换码</span>
       <textarea v-model="form.batchText" required rows="5" maxlength="225000" spellcheck="false" aria-describedby="redeem-batch-format"></textarea>
-      <span id="redeem-batch-format">每行填写「兑换码 奖励说明」，也可以只填兑换码。每批最多 200 行。</span>
+      <small id="redeem-batch-format" class="field-help">每行填写「兑换码 奖励说明」，也可以只填兑换码。每批最多 200 行。</small>
     </label>
     <label class="redeem-admin-check"><input v-model="form.enabled" type="checkbox">启用</label>
   </fieldset>

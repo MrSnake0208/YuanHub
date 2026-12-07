@@ -8,7 +8,6 @@
 .adm-changelog-fields { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .adm-changelog-notify { display: grid; align-content: end; gap: 5px; font-size: 13px; color: var(--ink-60); }
 .adm-changelog-notify label { display: flex; align-items: center; gap: 8px; min-height: var(--control-h-sm); font-weight: 600; }
-.adm-changelog-notify input { accent-color: var(--tea); }
 .adm-changelog-notify small { font-size: 12px; }
 .adm-changelog-notice { font-size: 13px; color: var(--theme-danger-text, var(--rouge)); }
 .adm-changelog-editor { min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }

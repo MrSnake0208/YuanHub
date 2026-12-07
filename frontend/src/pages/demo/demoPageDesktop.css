@@ -102,7 +102,7 @@
 .demo-target-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
 .demo-target-edit label{display:flex;flex-direction:column;gap:5px;font-size:9px;font-weight:700}
 .demo-target-edit label:last-child{grid-column:1 / -1}
-.demo-target-edit input,.demo-target-edit select{width:100%;min-width:0;min-height:var(--control-h);padding:5px 7px;font:400 12px var(--font-d); font-weight: 400;}
+.demo-target-edit input,.demo-target-edit select{width:100%;min-width:0;min-height:var(--control-h);padding:5px var(--field-native-end, 7px) 5px 7px;font:400 12px var(--font-d); font-weight: 400;}
 .demo-icon-button{display:grid;place-items:center;width:var(--control-h-sm);height:var(--control-h-sm)}
 .demo-callout{display:flex;align-items:flex-start;gap:9px;margin-top:16px;padding:13px 15px;font-size:11px;line-height:1.65}
 .demo-callout svg{flex:none;margin-top:2px}

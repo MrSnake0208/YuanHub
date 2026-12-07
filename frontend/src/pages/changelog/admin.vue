@@ -515,10 +515,11 @@ function approve() {
     entry => approveChangelog(entry.id, entry.version)
   )
 }
-function reject() {
+async function reject() {
   if (operationLocked.value || conflict.value || !reviewable.value) return
-  const reason = window.prompt('请填写退回原因')
-  if (reason?.trim()) return mutate(() => rejectChangelog(selected.value.id, selected.value.version, reason.trim()))
+  const entry = selected.value
+  const reason = await promptForEntry({ title: '退回草稿', inputLabel: '退回原因', confirmText: '退回草稿' })
+  if (reason && reviewable.value && !conflict.value) return mutate(() => rejectChangelog(entry.id, entry.version, reason))
 }
 function withdraw() {
   if (operationLocked.value || conflict.value || !canWithdraw.value) return
@@ -542,13 +543,20 @@ async function confirmTransition(options, action, { discard = false } = {}) {
 }
 function reloadSelected() { return switchEditor(() => load(page.value, selected.value?.id)) }
 
-function setLink() {
+async function promptForEntry(options) {
+  const userId = identity.value
+  const revision = contentRevision
+  const value = await dialog.prompt({ maxLength: null, ...options })
+  return mounted && userId === identity.value && revision === contentRevision && !operationLocked.value ? value : null
+}
+
+async function setLink() {
   if (!editable.value) return
   const current = editor.value.getAttributes('link').href || ''
-  const href = window.prompt('请输入链接地址（http/https 或站内 / 路径）', current)
-  if (href === null) return
-  if (!href.trim()) editor.value.chain().focus().extendMarkRange('link').unsetLink().run()
-  else editor.value.chain().focus().extendMarkRange('link').setLink({ href: href.trim() }).run()
+  const href = await promptForEntry({ title: '编辑链接', message: '请输入 http/https 或站内 / 路径。清空地址可移除链接。', inputLabel: '链接地址', value: current })
+  if (href === null || !editable.value) return
+  if (!href) editor.value.chain().focus().extendMarkRange('link').unsetLink().run()
+  else editor.value.chain().focus().extendMarkRange('link').setLink({ href }).run()
 }
 function chooseImage() { if (editable.value) imageInput.value?.click() }
 async function uploadImage(event) {
@@ -556,8 +564,8 @@ async function uploadImage(event) {
   event.target.value = ''
   if (!file || !editable.value || !selected.value) return
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { actionError.value = '仅支持 JPG、PNG、WebP 图片'; return }
-  const alt = window.prompt('请填写图片说明，便于无法查看图片的用户理解内容', '')
-  if (alt === null) return
+  const alt = await promptForEntry({ title: '添加图片', message: '请填写图片说明，便于无法查看图片的用户理解内容。', inputLabel: '图片说明', confirmText: '上传图片' })
+  if (alt === null || !editable.value) return
   const requestId = ++operationId
   const entry = selected.value
   const userId = identity.value
@@ -583,10 +591,10 @@ async function uploadImage(event) {
     }
   }
 }
-function editImageAlt() {
+async function editImageAlt() {
   if (!editable.value) return
-  const alt = window.prompt('图片说明', editor.value.getAttributes('image').alt || '')
-  if (alt !== null) editor.value.chain().focus().updateAttributes('image', { alt: alt.trim() }).run()
+  const alt = await promptForEntry({ title: '编辑图片说明', inputLabel: '图片说明', value: editor.value.getAttributes('image').alt || '' })
+  if (alt !== null && editable.value) editor.value.chain().focus().updateAttributes('image', { alt }).run()
 }
 
 watch(identity, function () {

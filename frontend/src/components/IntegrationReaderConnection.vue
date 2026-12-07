@@ -166,5 +166,5 @@ async function copyInstructions() {
 .reader-content ul { list-style: none; padding: 0; margin: 0; }
 .reader-content li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding: 8px 0; }
 .reader-content li span { min-width: 0; }
-.reader-content input, .reader-content textarea { display: block; width: 100%; margin: 6px 0 10px; padding: 8px; color: var(--ink); background: var(--cream); border: 1px solid var(--line); border-radius: 8px; }
+.reader-content input, .reader-content textarea { display: block; width: 100%; margin: 6px 0 10px; padding: 8px; color: var(--ink); }
 </style>

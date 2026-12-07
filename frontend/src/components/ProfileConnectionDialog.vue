@@ -494,10 +494,7 @@ watch(() => props.result, result => {
 .cd-input {
   width: 100%;
   min-height: 38px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--cream);
+  padding: 8px var(--field-native-end, 12px) 8px 12px;
   color: var(--ink);
   font-family: var(--font-b);
   font-size: 13.5px;
@@ -634,7 +631,6 @@ watch(() => props.result, result => {
 .cd-check-row input {
   width: 15px;
   height: 15px;
-  accent-color: var(--tea);
 }
 
 .cd-admin-pill {
@@ -730,7 +726,6 @@ watch(() => props.result, result => {
   width: 15px;
   height: 15px;
   flex: none;
-  accent-color: var(--tea);
 }
 
 .cd-scope-text {

@@ -2,8 +2,7 @@
 /* Public reading views; the management workspace keeps calendar.css. */
 /* div 增加一档类型权重，避免通用日历分块后加载时覆盖，同时保留页面专用规则的优先级。 */
 .calendar-public .calendar-task-filter { color: var(--theme-strong-text, var(--tea)); }
-.calendar-public .calendar-task-filter select { border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); }
-.calendar-public .calendar-task-filter select:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+.calendar-public .calendar-task-filter select { color: var(--ink); }
 .calendar-public > main { background: color-mix(in srgb, var(--surface) 42%, transparent); }
 .calendar-public .calendar-contribution { border-top: 1px solid var(--line); }
 .calendar-public .calendar-contribution-actions .calendar-contribution-secondary { border-color: transparent; background: transparent; color: var(--ink-60); text-decoration: underline; text-underline-offset: 4px; }
@@ -127,9 +126,8 @@ div.calendar-public button.calendar-timeline-bar { border-radius: 8px; backgroun
 .calendar-public .calendar-subscription-toolbar > .calendar-chips button { border-radius: 10px; }
 .calendar-subscription { border-top: 1px solid var(--line); }
 .calendar-checklist fieldset { border: 0; }
-:is(.calendar-check-row, .calendar-quick-checklist) input[type="checkbox"] { accent-color: var(--tea); }
 .calendar-check-target { cursor: pointer; }
-.calendar-checklist .calendar-check-row input[type="text"] { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+.calendar-checklist .calendar-check-row input[type="text"] { color: var(--ink); }
 .calendar-quick-checklist { display: grid; gap: 8px; margin: 8px 0; padding: 0; list-style: none; }
 .calendar-quick-checklist label { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); cursor: pointer; overflow-wrap: anywhere; }
 .calendar-quick-checklist input { flex: none; width: 18px; height: 18px; margin: 0; }
@@ -137,7 +135,7 @@ div.calendar-public button.calendar-timeline-bar { border-radius: 8px; backgroun
 .calendar-quick-checklist .is-complete > span { text-decoration: line-through; }
 
 .calendar-todo-card-summary { color: var(--theme-strong-text, var(--tea)); }
-.calendar-subscription :is(input, button, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+.calendar-subscription :is(button, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .calendar-subscription .calendar-todo-delete { border-color: transparent; background: transparent; color: var(--theme-strong-text, var(--tea)); }
 .calendar-subscription .calendar-todo-save:not(:disabled) { background: var(--tea); color: var(--on-strong); border-color: var(--tea); }
 .calendar-todo-status { color: var(--theme-strong-text, var(--tea)); }

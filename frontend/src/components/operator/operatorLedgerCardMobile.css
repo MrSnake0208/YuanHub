@@ -690,7 +690,7 @@
   width: 100%;
   min-width: 0;
   min-height: var(--control-h);
-  padding: 5px 26px 5px 9px;
+  padding: 5px var(--field-select-end) 5px 9px;
   font: 400 12px var(--font-b);
   text-align: center;
   text-align-last: center;

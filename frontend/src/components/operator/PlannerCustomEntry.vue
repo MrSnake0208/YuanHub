@@ -55,15 +55,13 @@ const formatAmount = value => Number(value).toLocaleString('zh-CN', { maximumFra
 .spend .custom-entry-total b { color: var(--theme-danger-text, var(--rouge)); }
 .custom-entry-remove { border: 0; border-radius: 6px; background: transparent; color: var(--ink-60); cursor: pointer; }
 .custom-entry-fields label { color: var(--ink-60); }
-.custom-entry input { border: 1px solid var(--planner-line, var(--line)); border-radius: 6px; background: var(--surface); color: var(--ink); }
-.custom-entry input[type="number"] { appearance: textfield; }
-.custom-entry input::-webkit-inner-spin-button, .custom-entry input::-webkit-outer-spin-button { -webkit-appearance: none; }
+.custom-entry input { color: var(--ink); }
 .custom-entry-yields { border-top: 1px dashed var(--planner-line, var(--line)); }
 .custom-yields-heading { color: var(--ink-60); }
 .custom-yield-row > label { color: var(--ink); }
 .custom-yield-hint { margin: 0; color: var(--ink-60); font: 12px/1.5 var(--font-b); }
 .custom-entry-actions { margin-top: 8px; }
-.custom-entry :is(button, input):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+.custom-entry button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .custom-entry :is(button, input):disabled { opacity: .5; cursor: default; }
 @media (hover: hover) { .custom-entry-remove:hover:not(:disabled) { color: var(--theme-danger-text, var(--rouge)); background: var(--surface); } }
 </style>

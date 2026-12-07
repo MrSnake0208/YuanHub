@@ -528,15 +528,15 @@ onBeforeUnmount(() => {
 .adm-calendar-classification :deep(label:not(.adm-field)) {
   display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--ink-60);
 }
+.adm-calendar-classification { --field-fill: var(--field-bg-form); }
 .adm-calendar-classification :deep(label:not(.adm-field) select) {
-  width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 10px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--ink); font: 400 14px var(--font-b);
+  width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 var(--field-select-end) 0 10px; color: var(--ink); font: 400 14px var(--font-b);
 }
 .adm-calendar-classification :deep(p) { grid-column: 1 / -1; font-size: 13px; color: var(--ink-60); overflow-wrap: anywhere; }
 .adm-calendar-form :deep(small:not(.adm-calendar-hint)) { color: var(--theme-danger-text, var(--rouge)); }
 .adm-calendar-form :deep([aria-invalid="true"]) { border-color: var(--theme-danger-text, var(--rouge)); }
 .adm-calendar-check { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h-sm); font-size: 14px; }
-.adm-calendar-check input { flex: none; accent-color: var(--tea); }
+.adm-calendar-check input { flex: none; }
 .adm-calendar-hint, .adm-calendar-meta { font-size: 13px; color: var(--ink-60); overflow-wrap: anywhere; }
 .adm-calendar-meta { display: grid; gap: 4px; }
 .adm-calendar-read-only { display: grid; justify-items: start; gap: 12px; overflow-wrap: anywhere; }

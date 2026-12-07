@@ -338,7 +338,7 @@ const backdropClose = useBackdropClose(closePanel, { busy })
 .primary-action { border-color: var(--yellow-deep); background: var(--yellow); color: var(--ink); }
 .secondary-action { background: var(--surface); color: var(--theme-strong-text, var(--tea)); }
 button:disabled { opacity: .55; cursor: not-allowed; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .manager-state, .empty-state { color: var(--ink-60); }
 .empty-state h3 { color: var(--theme-strong-text, var(--tea)); }
 .text-button { border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); cursor: pointer; text-decoration: underline; }
@@ -350,7 +350,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus
 .name-field > span, .game-choice legend { color: var(--theme-strong-text, var(--tea)); }
 .game-choice { border: 0; }
 .account-panel .game-options label { color: var(--ink); cursor: pointer; }
-.account-panel .game-options input { accent-color: var(--tea); }
 .form-hint, .id-content > p:not(.panel-identity) { color: var(--ink-60); }
 .more-actions button { border: 0; border-radius: 6px; background: transparent; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
 .more-actions button:hover { background: var(--cream); }

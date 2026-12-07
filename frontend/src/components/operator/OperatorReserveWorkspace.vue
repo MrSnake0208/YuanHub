@@ -218,6 +218,7 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
+import { dialog } from '@/utils/dialog.js'
 import { ChevronDown, Layers, Pencil, Plus, Save, Sparkles, Trash2 } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import PlannerSelect from './PlannerSelect.vue'
@@ -408,7 +409,7 @@ function beforeLeave(event) {
   event.preventDefault(); event.returnValue = ''
 }
 window.addEventListener('beforeunload', beforeLeave)
-if (inject(matchedRouteKey, null)) onBeforeRouteLeave(() => !dirty.value || window.confirm('储备方案有未保存的修改，离开将丢失草稿。确定离开？'))
+if (inject(matchedRouteKey, null)) onBeforeRouteLeave(() => !dirty.value || dialog.confirm({ title: '放弃储备方案草稿？', message: '离开后，当前修改不会保存。', type: 'danger', confirmText: '放弃草稿', cancelText: '继续编辑' }))
 onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', beforeLeave) })
 </script>
 
@@ -420,7 +421,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-workspace button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; padding: 7px 12px; border: 1px solid var(--planner-line, var(--line)); background: var(--surface); border-radius: 7px; white-space: normal; touch-action: manipulation; }
 .reserve-workspace button:disabled { cursor: default; opacity: .6; }
 .reserve-workspace .reserve-primary { background: var(--theme-control-bg, var(--accent-strong)); color: var(--on-strong); border-color: transparent; font-weight: 600; }
-.reserve-workspace input { min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--planner-line, var(--line)); border-radius: 7px; background: var(--surface); }
+.reserve-workspace input { min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 10px; }
 .reserve-workspace :focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
 .reserve-workspace [tabindex="-1"] { scroll-margin-block: 24px; }
 .reserve-toolbar, .reserve-actions, .reserve-demand header, .reserve-save, .reserve-section-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

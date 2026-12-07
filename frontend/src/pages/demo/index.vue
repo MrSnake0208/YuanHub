@@ -256,8 +256,8 @@ function hideBrokenImage(event) { event.target.style.display = 'none' }
 .demo-target-values{color:var(--ink)}
 .demo-target-values small{color:var(--demo-muted)}
 .demo-target-edit label{color:var(--demo-muted)}
-.demo-target-edit input,.demo-target-edit select{border:1px solid var(--demo-line);border-radius:7px;background:var(--paper);color:var(--ink);outline:none}
-.demo-target-edit input:focus,.demo-target-edit select:focus{border-color:var(--theme-focus, var(--accent));background:var(--surface);box-shadow:0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.13)}
+.demo-target-edit input,.demo-target-edit select{color:var(--ink)}
+.demo-target-edit input:focus,.demo-target-edit select:focus{border-color:var(--theme-focus, var(--accent))}
 .demo-icon-button{border:1px solid var(--demo-line);border-radius:9px;background:transparent;color:var(--ink);cursor:pointer}
 .demo-icon-button:hover{border-color:var(--accent);background:var(--yellow)}
 .demo-callout{border:1px dashed var(--theme-line, rgba(215,137,53,.55));border-radius:10px;background:var(--theme-wash-strong, rgba(239,210,142,.17));color:var(--demo-muted)}

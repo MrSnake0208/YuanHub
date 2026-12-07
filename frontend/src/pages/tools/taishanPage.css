@@ -35,7 +35,7 @@
   cursor: default;
 }
 
-:where(.tsf-content, .tsf-sheet) :is(a, button, input, select):focus-visible {
+:where(.tsf-content, .tsf-sheet) :is(a, button):focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: 2px;
 }
@@ -1889,9 +1889,6 @@
   width: 100%;
   height: var(--control-h-lg);
   padding: 0 12px;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  background: var(--cream);
   color: var(--ink);
   font: 800 16px var(--font-d);
   font-variant-numeric: tabular-nums;

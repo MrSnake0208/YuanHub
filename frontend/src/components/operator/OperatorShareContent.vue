@@ -665,8 +665,8 @@ watch(status, async value => {
 .section-kicker { color: var(--theme-accent-text, var(--accent-strong)) }
 .share-entry > p,.share-state p { color: var(--ink-60) }
 .share-entry label { color: var(--ink-60) }
-.share-entry input { border: 1.5px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--paper); outline: none }
-.share-entry input:focus { border-color: var(--theme-focus, var(--accent)); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.13) }
+.share-entry input { color: var(--ink) }
+.share-entry input:focus { border-color: var(--theme-focus, var(--accent)) }
 .share-entry button,.share-state button,.share-toolbar button { border: 1px solid var(--tea); border-radius: 999px; color: var(--on-strong); background: var(--tea); cursor: pointer }
 .share-entry button:focus-visible,.share-state button:focus-visible,.share-toolbar button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px }
 .share-entry button:hover,.share-state button:hover,.share-toolbar button:hover,.share-entry button:focus-visible,.share-state button:focus-visible,.share-toolbar button:focus-visible { border-color: var(--theme-focus, var(--accent)); background: var(--accent) }

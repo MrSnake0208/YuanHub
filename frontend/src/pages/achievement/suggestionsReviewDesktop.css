@@ -1,3 +1,4 @@
+.adm-suggestions-review .adm-review-fields { --field-fill: var(--field-bg-form); }
 .adm-suggestions-review .adm-review-error { flex: none; margin-bottom: 12px; }
 .adm-suggestions-review .adm-review-error a { display: block; color: inherit; }
 .adm-suggestions-review .adm-review-content { font-size: 14px; overflow-wrap: anywhere; }
@@ -13,12 +14,11 @@
 .adm-suggestions-review .adm-review-fields :deep(.candidate-fields > :is(p, div, label:has(textarea))) { grid-column: 1 / -1; }
 .adm-suggestions-review .adm-review-fields :deep(label) { color: var(--ink-60); font-size: 13px; font-weight: 600; }
 .adm-suggestions-review .adm-review-fields :deep(:is(input, select, textarea)) {
-  width: 100%; min-width: 0; min-height: var(--control-h); padding-inline: 10px; border: 1px solid var(--line);
-  border-radius: 8px; background: var(--cream); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400;
+  width: 100%; min-width: 0; min-height: var(--control-h); padding-inline: 10px var(--field-native-end, 10px); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400;
 }
 .adm-suggestions-review .adm-review-fields :deep(textarea) { padding-block: 8px; min-height: 88px; resize: vertical; }
 .adm-suggestions-review .adm-review-fields :deep([aria-invalid="true"]) { border-color: var(--theme-danger-text, var(--rouge)); }
-.adm-suggestions-review .adm-review-fields :deep(:is(textarea, button):focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+.adm-suggestions-review .adm-review-fields :deep(button:focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .adm-suggestions-review .adm-review-fields :deep(.candidate-fields button) {
   justify-self: start; min-height: var(--control-h-sm); padding-inline: 10px; border: 1px solid var(--line);
   border-radius: 8px; background: var(--surface); color: var(--ink); font: 600 13px var(--font-b); cursor: pointer;

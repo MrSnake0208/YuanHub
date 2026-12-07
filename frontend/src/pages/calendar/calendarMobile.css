@@ -6,7 +6,7 @@
 .calendar-page .calendar-panel { padding: 18px; min-width: 0; }
 .calendar-page .calendar-hint { font-size: 14px; line-height: 1.7; margin-top: 8px; overflow-wrap: anywhere; }
 .calendar-page p { line-height: 1.7; overflow-wrap: anywhere; }
-.calendar-page button, .calendar-page select, .calendar-page input:not([type=checkbox]), .calendar-page textarea { min-height: var(--control-h); font: inherit; padding: 7px 12px; max-width: 100%; }
+.calendar-page button, .calendar-page select, .calendar-page input:not([type=checkbox]), .calendar-page textarea { min-height: var(--control-h); font: inherit; padding: 7px var(--field-native-end, 12px) 7px 12px; max-width: 100%; }
 .calendar-page :is(select, textarea, input:not([type=checkbox])) { font-size: 16px; font-weight: 400; }
 .calendar-page button { font-weight: 700; }
 .calendar-page .calendar-chips button { min-height: var(--control-h-sm); }

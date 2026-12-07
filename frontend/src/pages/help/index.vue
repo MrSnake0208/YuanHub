@@ -86,9 +86,6 @@ onMounted(load)
   min-width: 0;
   width: 100%;
   padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--cream);
   color: var(--ink);
   font: 400 16px/1.4 var(--font-b);
 }

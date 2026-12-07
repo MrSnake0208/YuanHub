@@ -126,15 +126,15 @@ const backdropClose = useBackdropClose(state.close, { busy: () => draft.value?.b
 header h2 { color: var(--theme-strong-text, var(--tea)); }
 button { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
 button:disabled { opacity: .6; cursor: default; }
-:is(button, input, textarea, select, summary, a):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
-input, textarea, select { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
+:is(button, summary, a):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+input, textarea, select { color: var(--ink); }
 summary { cursor: pointer; }
 .calendar-private-repeat { min-width: 0; padding: 0; margin: 12px 0 0; border: 0; }
 .calendar-private-repeat legend { font-weight: 700; margin-bottom: 6px; }
 .calendar-private-repeat-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .calendar-private-repeat-options label { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; min-height: var(--control-h-sm); padding: 6px 10px; margin: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; box-sizing: border-box; }
 .calendar-private-repeat-options .is-selected { border-color: var(--theme-accent-text, var(--accent)); background: var(--cream); }
-.calendar-private-repeat-options input { width: 18px; min-height: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--tea); }
+.calendar-private-repeat-options input { width: 18px; min-height: 18px; height: 18px; margin: 0; padding: 0; }
 .calendar-private-repeat-hint { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--cream); }
 .calendar-private-repeat-hint svg { flex: none; margin-top: 2px; }
 .calendar-private-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0; font-size: 13px; }

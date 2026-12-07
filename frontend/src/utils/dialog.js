@@ -19,6 +19,7 @@
 //   title / message / type('info'|'danger'|'success') /
 //   confirmText / cancelText / placeholder / value / inputLabel / requiredValue / maxLength（prompt 默认 64，null 表示不限）
 //   requireInput（prompt 禁止空白提交）/ selectValue（prompt 默认选中初始值）
+//   target: { label, meta? }（确认前展示的对象名称和关键数据）
 import { reactive } from 'vue'
 
 const state = reactive({
@@ -27,6 +28,7 @@ const state = reactive({
   type: 'info', // 'info' | 'danger' | 'success'
   title: '',
   message: '',
+  target: null,
   confirmText: '',
   cancelText: '',
   placeholder: '',
@@ -49,12 +51,14 @@ function normalize(options) {
 }
 
 function open(opts) {
+  // 全局只有一个弹窗；重复路由守卫不能覆盖尚未结算的确认。
+  if (resolveFn) return Promise.resolve(cancelResult(opts.mode, Boolean(opts.checkboxChecked)))
   Object.assign(state, {
-    visible: true,
     mode: opts.mode || 'alert',
     type: opts.type || 'info',
     title: opts.title || '',
     message: opts.message || '',
+    target: opts.target || null,
     confirmText: opts.confirmText || (opts.mode === 'alert' ? '知道了' : '确定'),
     cancelText: opts.cancelText || '取消',
     placeholder: opts.placeholder || '',
@@ -71,6 +75,7 @@ function open(opts) {
   })
   return new Promise(function (resolve) {
     resolveFn = resolve
+    state.visible = true
   })
 }
 
@@ -91,11 +96,15 @@ function choose(value) {
   return settle({ value: value, checked: state.checkboxChecked })
 }
 
+function cancelResult(mode, checked = false) {
+  if (mode === 'alert') return true
+  if (mode === 'confirm') return false
+  if (mode === 'choice') return { value: null, checked }
+  return null
+}
+
 function cancel() {
-  if (state.mode === 'alert') return settle(true) // 纯提示：关闭即视为已读
-  if (state.mode === 'confirm') return settle(false)
-  if (state.mode === 'choice') return settle({ value: null, checked: state.checkboxChecked })
-  return settle(null) // prompt：取消
+  settle(cancelResult(state.mode, state.checkboxChecked))
 }
 
 export const dialog = {

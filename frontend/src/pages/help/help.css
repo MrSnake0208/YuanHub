@@ -26,7 +26,7 @@
 }
 .help-page .help-button--danger,
 .help-page .help-error { color: var(--theme-danger-text, var(--rouge)); }
-.help-page :where(a, button, input, textarea, summary, [tabindex]):focus-visible {
+.help-page :where(a, button, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: 2px;
 }

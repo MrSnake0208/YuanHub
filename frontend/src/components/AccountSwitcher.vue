@@ -220,7 +220,7 @@ footer { border-top: 1px solid var(--line); }
 footer button { border: 0; border-radius: 6px; background: transparent; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
 .switch-search { color: var(--ink-60); }
 .switch-search input { border: 1px solid var(--line); border-radius: 6px; background: var(--cream); color: var(--ink); }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 @media (min-width: 768px) {
   .account-switch-mask { background: transparent; }
   .account-switch-panel { border-radius: 10px; box-shadow: 0 4px 16px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.08); }

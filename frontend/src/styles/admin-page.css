@@ -35,8 +35,8 @@
 .adm-btn:disabled, .adm-icon:disabled { opacity: .55; cursor: default; }
 .adm-btn-spinner { position: absolute; inset: 0; margin: auto; }
 .adm-btn-saving-label { visibility: hidden; }
-.adm-main :is(button, a, input, select, summary):focus-visible,
-.adm-dialog :is(button, input, select, textarea):focus-visible,
+.adm-main :is(button, a, summary):focus-visible,
+.adm-dialog button:focus-visible,
 .adm-alert:focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px;
 }
@@ -77,12 +77,8 @@
 .adm-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; }
 .adm-search { position: relative; display: flex; align-items: center; flex: 1 1 260px; max-width: 360px; min-width: 0; }
 .adm-search svg { position: absolute; left: 10px; color: var(--ink-35); pointer-events: none; }
-.adm-search input, .adm-select, .adm-field :is(input, select, textarea) {
-  min-width: 0; min-height: var(--control-h); padding: 0 10px; border: 1px solid var(--line);
-  border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px;
-}
 .adm-search input { width: 100%; padding-left: 32px; }
-.adm-select { max-width: 100%; }
+.adm-select { --field-select-end: 24px; --field-chevron-offset: 8px; max-width: 100%; padding-inline-start: 10px; }
 .adm-seg {
   display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
 }
@@ -185,10 +181,10 @@
 .adm-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .adm-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @container (max-width: 620px) { .adm-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.adm-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.adm-field { --field-fill: var(--field-bg-form); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .adm-field > span { font-size: 13px; font-weight: 600; color: var(--ink-60); }
 .adm-field em { margin-left: 4px; font-style: normal; font-weight: 400; color: var(--ink-35); }
-.adm-field :is(input, select, textarea) { width: 100%; background: var(--cream); }
+.adm-field :is(input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea) { width: 100%; }
 .adm-field textarea { padding-block: 8px; min-height: 96px; resize: vertical; }
 .adm-form-busy { opacity: .6; }
 .adm-mono { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-60); }

@@ -47,7 +47,7 @@
 .mailbox-claim-form .has-reward .mail-claim-totals { color: var(--theme-accent-text, var(--accent-strong)); }
 .mailbox-claim-form .panel-actions { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 10px; }
 .mailbox-claim-form .panel-actions .btn { min-width: 0; min-height: var(--control-h-lg); padding: 10px 8px; }
-.mailbox-container :is(button,input):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+.mailbox-container button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .mailbox-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .mailbox-row > button { grid-column: 1 / -1; justify-self: start; }
 @media (max-width: 380px) {
@@ -57,8 +57,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 }
 .mail-count-field { display: grid; gap: 6px; min-width: 0; }
 .mail-stepper { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; gap: 4px; }
-.mail-stepper input { width: 100%; min-width: 0; padding-inline: 4px; text-align: center; appearance: textfield; }
-.mail-stepper input::-webkit-inner-spin-button, .mail-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.mail-stepper input { width: 100%; min-width: 0; padding-inline: 4px; text-align: center; }
 .mail-stepper button { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--ink); font: inherit; cursor: pointer; }
 }
 

@@ -19,7 +19,7 @@ legend small { margin-left: 8px; font-weight: 400; }
 .invalid-disc { align-items: flex-start; padding: 8px; }
 .invalid-disc-hint { display: block; }
 .number-field, .huaji-fields label, .loadout > label:first-child { display: grid; gap: 6px; min-width: 0; }
-input:not([type="checkbox"]), select { box-sizing: border-box; width: 100%; min-width: 0; padding: 8px; }
+input:not([type="checkbox"]), select { box-sizing: border-box; width: 100%; min-width: 0; padding: 8px var(--field-native-end, 8px) 8px 8px; }
 .number-field { max-width: 320px; }
 .huaji-fields, .loadouts { display: grid; gap: 12px; }
 .values { margin: 4px 0; white-space: pre-line; }

@@ -13,7 +13,7 @@
   .fw-toolbar, .fw-toolbar-filters { gap: 6px; }
   .feedback-work-queues { flex: 0 1 auto; min-width: 0; overflow-x: auto; }
   .feedback-work-queues button { gap: 3px; padding-inline: 6px; }
-  .fw-toolbar-filters > .fw-select { max-width: 112px; padding-inline: 6px; }
+  .fw-toolbar-filters > .fw-select { max-width: 112px; padding-inline: 6px var(--field-select-end); }
   .fw-unread { padding-inline: 4px; }
   .fw-unread svg { display: none; }
   .fw-d-heading { flex-direction: column; gap: 2px; }
@@ -27,7 +27,7 @@
   .feedback-work-queues { width: 100%; overflow-x: auto; }
   .feedback-work-queues button { flex: 1 0 auto; justify-content: center; padding-inline: 8px; }
   .fw-toolbar-filters { flex: 1 1 auto; justify-content: flex-end; gap: 6px; }
-  .fw-toolbar-filters > .fw-select { flex: 1 1 74px; max-width: 100%; padding-inline: 6px; }
+  .fw-toolbar-filters > .fw-select { flex: 1 1 74px; max-width: 100%; padding-inline: 6px var(--field-select-end); }
   .fw-unread { gap: 4px; padding-inline: 0; }
   .fw-unread svg { display: none; }
   .fw-toolbar-filters:has(.fw-unread) { flex-basis: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -25,8 +25,8 @@
 .achievement-main button { color: var(--ink); border: 1px solid var(--achievement-line, var(--line)); border-radius: 8px; background: var(--surface); cursor: pointer; }
 .achievement-main button:hover:not(:disabled) { border-color: var(--theme-accent-text, var(--tea)); }
 .achievement-main button:disabled { opacity: .5; cursor: not-allowed; }
-.achievement-main :is(button, input, textarea, select, summary, a):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
-.achievement-main :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; color: var(--ink); background: var(--surface); border: 1px solid var(--achievement-line, var(--line)); border-radius: 8px; font: inherit; }
+.achievement-main :is(button, summary, a):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
+.achievement-main :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; color: var(--ink); font: inherit; }
 .achievement-main a { color: var(--theme-strong-text, var(--tea)); }
 .achievement-summary, .achievement-hint, .achievement-results { color: var(--ink-60); }
 .achievement-summary { background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--achievement-line); border-radius: 9px; }
@@ -59,7 +59,6 @@
 .achievement-group-heading > span { color: var(--ink-60); font-variant-numeric: tabular-nums; }
 .achievement-search { border: 1px solid var(--achievement-line); border-radius: 8px; background: var(--surface); color: var(--ink-60); box-shadow: 0 2px 5px rgba(var(--theme-shadow-rgb, 73, 59, 44), .025); }
 .achievement-search:focus-within { border-color: var(--theme-focus, var(--accent)); }
-.achievement-main input[type="checkbox"] { accent-color: var(--achievement-gold); }
 .achievement-check input { width: 16px; height: 16px; margin: 0; }
 .achievement-main input::placeholder, .achievement-main textarea::placeholder { color: var(--ink-60); opacity: 1; }
 .achievement-main .achievement-search input { border: 0; background: transparent; }

@@ -89,7 +89,7 @@ button {
 }
 .primary { background: var(--tea); color: var(--on-strong); }
 button:disabled { opacity: .5; cursor: not-allowed; }
-:is(button, input):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 </style>
 <style scoped src="./recruitmentRosterPromptDesktop.css"></style>
 <style scoped src="./recruitmentRosterPromptMobile.css"></style>

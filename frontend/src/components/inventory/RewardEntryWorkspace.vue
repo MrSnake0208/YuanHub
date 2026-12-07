@@ -366,7 +366,7 @@
         <p v-if="!rows.length" class="empty-search">报告中没有可补传的库存记录。</p>
         <ul v-else class="preview-list"><li v-for="row in rows" :key="row.key" :class="{ invalid: row.error, selected: row.selected }">
           <div v-if="row.record" class="preview-record">
-            <label v-if="mode === 'report'" class="record-checkbox"><input v-model="row.selected" type="checkbox" :disabled="!!row.error || locked || !!result" :aria-label="`选择 ${row.record.acquisition_channel || '库存记录'} ${row.record.effective_at}`" /><span class="checkbox-art"><Check :size="13" aria-hidden="true" /></span></label>
+            <label v-if="mode === 'report'" class="record-checkbox"><input v-model="row.selected" class="field-unstyled" type="checkbox" :disabled="!!row.error || locked || !!result" :aria-label="`选择 ${row.record.acquisition_channel || '库存记录'} ${row.record.effective_at}`" /><span class="checkbox-art"><Check :size="13" aria-hidden="true" /></span></label>
             <div class="record-date"><small>{{ new Date(row.record.effective_at).getFullYear() }}</small><b>{{ displayDay(row.record.effective_at) }}</b><time :datetime="row.record.effective_at" :title="row.record.effective_at">{{ displayClock(row.record.effective_at) }}</time></div>
             <div class="record-body"><div class="record-title"><b>{{ row.record.acquisition_channel || '未注明渠道' }}</b><span class="record-status">{{ row.record.record_type === 'stock_snapshot' ? `库存快照 · ${row.record.snapshot_scope === 'full' ? '完整库存' : '列出条目'}` : '奖励增量' }}</span><span class="record-status" :class="{ failed: row.status?.includes('失败') }">{{ statusLabel(row.status) }}</span><span v-if="row.record.stamina_cost !== undefined" class="record-stamina"><Flame :size="12" aria-hidden="true" />{{ row.record.stamina_cost }}</span></div><div class="record-rewards"><span v-for="entry in row.record.entries" :key="entry.id"><span v-if="mode === 'manual' && row.record.acquisition_channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ (entry.name || entry.id).slice(0, 1) }}</span></span>{{ entry.name || entry.id }}<b>{{ row.record.record_type === 'stock_snapshot' ? '=' : '+' }} {{ entry.count }}</b></span></div></div>
             <button type="button" class="record-info" :aria-label="`查看${row.record.acquisition_channel || '库存记录'}记录详情`" :aria-expanded="expandedRows.has(row.key)" @click="toggleDetails(row.key)"><ChevronDown :size="16" :class="{ rotated: expandedRows.has(row.key) }" aria-hidden="true" /></button>
@@ -1658,8 +1658,7 @@ onBeforeUnmount(() => {
 .daily-quick-option { border: 1px solid var(--line); border-radius: 9px; background: var(--cream); cursor: pointer; }
 .daily-quick-option:not(.recorded):has(input:checked) { border-color: var(--theme-accent-text, var(--tea)); background: color-mix(in srgb, var(--yellow) 24%, var(--surface)); }
 .daily-quick-option.recorded { background: var(--surface); cursor: default; }
-.daily-quick input { accent-color: var(--tea); }
-.daily-quick :is(button, input, select, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+.daily-quick :is(button, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .quick-feedback { overflow-wrap: anywhere; }
 .manual-contents { display: contents; }
 
@@ -1696,9 +1695,8 @@ onBeforeUnmount(() => {
 .ledger-channel-extra .stamina-field > span:first-child { margin: 0; }
 .ledger-channel-extra .stamina-input { width: 160px; max-width: 100%; gap: 8px; padding: 0; border: 0; background: transparent; }
 .ledger-channel-extra .stamina-input > :is(svg, span) { flex: none; }
-.ledger-channel-extra .stamina-input input { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.ledger-channel-extra .stamina-input input { padding: 5px 8px; }
 .ledger-channel-extra .stamina-input:focus-within { outline: none; }
-.ledger-channel-extra .stamina-input input:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .ledger-dispatch-purpose .whitecoin-purpose { gap: 8px; margin: 0; }
 .ledger-dispatch-purpose .shortcut-note { margin-top: 8px; color: var(--ink-60); }
 .compact-manual .training-mode-section { padding: 0 0 12px; }
@@ -1776,18 +1774,15 @@ onBeforeUnmount(() => {
 .reward-workspace, .reward-dialog-mask { color: var(--ink); }
 .whitecoin-shortcuts { border-bottom: 1px solid var(--line); }
 .shortcut-options [aria-pressed="true"], .training-group-options [aria-pressed="true"] { background: var(--cream); border-color: var(--reward-gold); }
-.whitecoin-purpose select { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.monthly-tier-field select { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--surface); }
+.monthly-tier-field select { color: var(--ink); }
 .shortcut-note { color: var(--ink-60); }
 .training-mode-section { border-bottom: 1px solid var(--line); }
 .training-replace { border: 1px solid var(--reward-gold); border-radius: 9px; background: var(--cream); }
-.training-fields input, .training-fields select { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .training-level-settings { border: 1px solid var(--line); border-radius: 9px; }
 .training-level-settings summary { cursor: pointer; }
 .training-level-settings summary span { color: var(--ink-60); }
 .training-level-options label { border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .training-level-options label.selected { border-color: var(--reward-gold); background: var(--cream); }
-.training-level-options input, .training-show-all input { appearance: auto; accent-color: var(--accent); }
 .training-show-all { cursor: pointer; }
 .training-selection { border-top: 1px solid var(--line); }
 .reward-item-icon { border-radius: 6px; background: var(--cream); color: var(--ink-60); }
@@ -1795,9 +1790,8 @@ onBeforeUnmount(() => {
 button, input, select, textarea { color: inherit; }
 button { appearance: none; border: 0; cursor: pointer; background: transparent; transition: background .16s, border-color .16s, box-shadow .16s; }
 button:disabled { opacity: .45; cursor: not-allowed; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .error-message:focus, .dialog-lock-note:focus, .result:focus { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+button:focus-visible, .error-message:focus, .dialog-lock-note:focus, .result:focus { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 h3:focus { outline: none; }
-input, textarea { appearance: none; border-radius: 0; }
 input:disabled { cursor: not-allowed; }
 .entry-button, .outline-button, .primary-button { border: 1px solid var(--line); border-radius: 10px; }
 .entry-button { background: var(--surface); box-shadow: 0 3px 8px -6px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.3); }
@@ -1830,7 +1824,6 @@ fieldset { border: 0; }
 .channel-option.selected > svg { color: var(--theme-strong-text, var(--tea)); }
 .channel-check { border-radius: 50%; background: var(--tea); color: var(--on-strong); border: 2px solid var(--surface); }
 .custom-channel-field small { color: var(--ink-60); }
-.custom-channel-field input { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); outline: none; }
 .custom-channel-field input:focus { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .legacy-manual :is(.reward-picker, .reward-receipt) { border-top: 1px solid var(--line); }
 .picker-heading > span { color: var(--ink-60); }
@@ -1840,7 +1833,6 @@ fieldset { border: 0; }
 .rarity-options, .type-options { border-radius: 8px; background: var(--cream); border: 1px solid var(--line); }
 .rarity-options button, .type-options button { border-radius: 5px; }
 .rarity-options .selected, .type-options .selected { background: var(--surface); color: var(--theme-strong-text, var(--tea)); box-shadow: 0 1px 4px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.1); }
-.prof-filter select { border: 1px solid var(--line); border-radius: 8px; background: var(--cream); }
 .reward-grid { scrollbar-color: var(--reward-gold-soft) transparent; }
 .reward-tile { border: 1px solid transparent; border-radius: 12px; }
 .reward-tile:hover:not(:disabled) { background: var(--cream); border-color: var(--line); }
@@ -1892,7 +1884,6 @@ fieldset { border: 0; }
 .import-notes { color: var(--ink-60); }
 .import-notes svg { color: var(--reward-gold); }
 .paste-toggle { color: var(--ink-60); }
-.paste-area textarea { background: var(--cream); border: 1px solid var(--line); border-radius: 10px; }
 .preview-section { border-top: 1px solid var(--line); }
 .preview-count { color: var(--ink-60); }
 .preview-count b { color: var(--ink); }
@@ -1950,7 +1941,6 @@ fieldset { border: 0; }
 .training-fields .training-stepper input,
 .cost-stepper input { border: 0; border-radius: 0; background: transparent; }
 .training-stepper:focus-within { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
-.training-stepper input:focus-visible { outline: none; }
 .training-stepper button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: -4px; }
 .training-stepper.cost-stepper { width: 10rem; max-width: 100%; overflow: visible; }
 .cost-stepper .outline-button { position: relative; }

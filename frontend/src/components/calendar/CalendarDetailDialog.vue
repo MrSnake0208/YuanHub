@@ -107,7 +107,7 @@ const backdropClose = useBackdropClose(() => emit('close'), { busy: () => editin
 .calendar-detail-mask.is-editing-todo header .calendar-hint { display: none; }
 .calendar-detail-dialog p { margin: 6px 0; overflow-wrap: anywhere; }
 .calendar-detail-dialog button { font: inherit; cursor: pointer; }
-.calendar-detail-dialog :is(button, a, input):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+.calendar-detail-dialog :is(button, a):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 .calendar-detail-done { margin-left: auto; background: var(--tea); color: var(--on-surface); }
 .calendar-detail-dialog :deep(.calendar-event.is-detail) { border: 0; border-radius: 0; padding: 0; background: transparent; }
 .calendar-detail-dialog :deep(.calendar-event.is-day) { padding: 12px; border-radius: 12px; background: var(--cream); }

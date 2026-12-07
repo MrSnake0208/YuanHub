@@ -323,9 +323,8 @@ onMounted(() => {
 :deep(.aliases-toggle[aria-expanded='true']) { background: var(--cream); text-decoration: underline; text-underline-offset: 4px }
 :deep(.editor-label) { color: var(--ink) }
 :deep(.fields-2col label), :deep(.disc-aliases), :deep(.compact-label) { color: var(--ink-60) }
-:deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--cream) }
+:deep(.editor-body input:not([type='checkbox']):not([type='radio'])), :deep(.editor-body select), :deep(.editor-body textarea) { color: var(--ink) }
 :deep(.editor-body input::placeholder), :deep(.editor-body textarea::placeholder) { color: var(--ink-35); opacity: 1 }
-:deep(.editor-body input:focus-visible), :deep(.editor-body select:focus-visible), :deep(.editor-body textarea:focus-visible) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
 :deep(.editor-nav) { border-bottom: 1px solid var(--line) }
 :deep(.editor-nav button) { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ink-60); cursor: pointer }
 :deep(.editor-nav button[aria-current="true"]) { border-bottom-color: var(--accent); color: var(--ink) }
@@ -335,8 +334,7 @@ onMounted(() => {
 :deep(.oddity-choice-grid label) { border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink-60); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s }
 :deep(.oddity-choice-grid label.on) { border-color: var(--yellow-deep); background: var(--yellow); color: var(--ink) }
 :deep(.oddity-choice-grid label:focus-within) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
-:deep(.oddity-choice-grid input) { accent-color: var(--accent) }
-:deep(.oddity-custom-field input) { border: 1.5px solid var(--line); border-radius: 10px; outline: none; background: var(--paper); color: var(--ink); transition: border-color .25s, box-shadow .25s }
+:deep(.oddity-custom-field input) { color: var(--ink) }
 :deep(.oddity-custom-field input:focus) { border-color: var(--theme-focus, var(--accent)); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.14) }
 :deep(.oddity-custom-field input[aria-invalid="true"]) { border-color: var(--rouge) }
 :deep(.editor-panel .field-error) { color: var(--theme-danger-text, var(--rouge)) }
@@ -347,13 +345,11 @@ onMounted(() => {
 :deep(.multi-pick label) { border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink-60); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s }
 :deep(.multi-pick label.on) { border-color: var(--yellow-deep); background: var(--yellow); color: var(--ink) }
 :deep(.multi-pick label:focus-within) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
-:deep(.fields-2col .multi-pick input) { border: 0; background: transparent; accent-color: var(--accent) }
+:deep(.fields-2col .multi-pick input) { border: 0; background: transparent }
 :deep(.multi-pick .prof-option) { border-color: var(--line); border-left: 3px solid var(--element-color, var(--yellow-deep)); background: var(--paper); color: var(--element-text-color, var(--ink)) }
 :deep(.multi-pick .prof-option.on) { border-color: var(--line); border-left-color: var(--element-color, var(--yellow-deep)); background: var(--paper); color: var(--element-text-color, var(--ink)) }
-:deep(.multi-pick .prof-option input) { accent-color: var(--element-color, var(--accent)) }
 :deep(.games-pick label) { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink-60); cursor: pointer; transition: all .25s; background: var(--paper) }
 :deep(.games-pick label.on) { background: var(--yellow); color: var(--ink); border-color: var(--yellow-deep) }
-:deep(.games-pick input) { accent-color: var(--accent) }
 :deep(.disc-editor-item) { border-bottom: 1px solid var(--line) }
 :deep(.disc-color-choice[data-color='金']) { --disc-option-color: var(--theme-accent-text, #8a5a1f) }
 :deep(.disc-color-choice[data-color='紫']) { --disc-option-color: var(--theme-purple-text, #6d56a0) }

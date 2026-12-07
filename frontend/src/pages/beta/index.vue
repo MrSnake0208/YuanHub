@@ -361,6 +361,7 @@ import SiteFooter from '../../components/SiteFooter.vue'
 import { auth } from '../../store/auth.js'
 import { beta } from '../../store/beta.js'
 import { betaCommunity } from '../../store/betaCommunity.js'
+import { dialog } from '../../utils/dialog.js'
 import { BETA_INTENTS, betaEntryTarget, betaStatusCopy, formatBetaDay, safeBetaRedirect } from '../../utils/betaAccess.js'
 
 const STATUS_LABELS = {
@@ -489,7 +490,8 @@ async function join() {
 }
 
 async function withdraw() {
-  if (!window.confirm('确定取消候补吗？再次报名会重新排到队尾。')) return
+  const token = auth.accessToken
+  if (!await dialog.confirm({ title: '取消候补？', message: '再次报名会重新排到队尾。', type: 'danger', confirmText: '取消候补', cancelText: '保留候补' }) || token !== auth.accessToken || submitting.value) return
   refreshMessage.value = ''
   submitting.value = true
   submitMessage.value = ''
@@ -508,7 +510,8 @@ async function withdraw() {
 
 async function resetLocalTest() {
   if (resetting.value) return
-  if (!window.confirm('重置本地内测？会清空本地活动的报名、资格和相关通知，并立即重新开放；不影响正式内测。')) return
+  const token = auth.accessToken
+  if (!await dialog.confirm({ title: '重置本地内测？', message: '会清空本地活动的报名、资格和相关通知，并立即重新开放；不影响正式内测。', type: 'danger', confirmText: '重置本地内测' }) || token !== auth.accessToken || !canResetLocalTest.value || resetting.value) return
   resetting.value = true
   resetMessage.value = ''
   resetFailed.value = false
@@ -783,7 +786,6 @@ onBeforeUnmount(() => { unsubscribe?.(); clearInterval(clockTimer) })
 .rules-details summary { cursor: pointer; }
 .rules-body { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .rules-consent { color: var(--ink); cursor: pointer; }
-.rules-consent input { accent-color: var(--tea); }
 
 .beta-text-button:disabled {
   opacity: .5;

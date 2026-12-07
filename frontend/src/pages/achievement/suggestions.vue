@@ -134,7 +134,7 @@
           </template>
           <form v-if="mode === 'new' && !review || review && detail?.suggestion.status === 'PENDING'" novalidate @submit.prevent="send">
             <h2>{{ review ? '修订后采纳' : '候选新成就' }}</h2>
-            <label v-if="!review">游戏<select :value="game" :disabled="busy || !!attempt" @change="switchGame($event.target.value)"><option v-for="name in games" :key="name">{{ name }}</option></select></label>
+            <label v-if="!review">游戏<select :value="game" :disabled="busy || !!attempt" @change="switchGame($event)"><option v-for="name in games" :key="name">{{ name }}</option></select></label>
             <p v-if="optionsLoading" role="status">正在读取分类与奖励…</p>
             <p v-if="options?.compatibility_issues?.length" role="alert">目录含旧资料兼容问题，请先在目录管理中核对。</p>
             <button v-if="!options && !optionsLoading" type="button" :disabled="busy" @click="loadOptions">重新读取分类</button>
@@ -191,7 +191,11 @@ const dirty = computed(() => !!attempt.value || JSON.stringify(candidate.value) 
 let generation = 0, listTurn = 0, detailTurn = 0, optionsTurn = 0
 async function fail(e) { error.value = e.message || '读取失败，请重试。'; await nextTick(); errorSummary.value?.focus() }
 function focusField(field) { document.getElementById('candidate-' + field)?.focus() }
-function canLeave() { return !dirty.value || window.confirm('有未提交资料或尚未确定的提交结果，确定离开？') }
+async function canLeave() {
+  if (!dirty.value) return true
+  const session = generation
+  return await dialog.confirm({ title: '离开当前投稿？', message: '有未提交的资料，或尚未确定的提交结果。', type: 'danger', confirmText: '离开投稿', cancelText: '继续处理' }) && session === generation
+}
 async function canLeaveReview() {
   if (busy.value || reviewConfirming) return false
   if (!dirty.value) return true
@@ -242,7 +246,7 @@ async function loadList(page = 1) {
   finally { if (turn === listTurn && session === generation) loading.value = false }
 }
 async function select(id) {
-  if (props.review ? !(await canLeaveReview()) : !canLeave()) return
+  if (!await (props.review ? canLeaveReview() : canLeave())) return
   const turn = ++detailTurn, session = generation
   if (props.review) reviewSelection.value = id
   busy.value = true; error.value = ''; errors.value = {}; detail.value = null; options.value = null
@@ -322,13 +326,16 @@ async function reject() {
   finally { if (session === generation) busy.value = false }
 }
 async function changeMode(value) {
-  if (mode.value === value || !canLeave()) return
+  if (mode.value === value || !await canLeave()) return
   mode.value = value; error.value = ''; errors.value = {}
   if (value === 'new') { candidate.value = newCandidate(game.value); baseline.value = JSON.stringify(candidate.value); sourceUrl.value = ''; submissionNote.value = ''; attempt.value = null; await loadOptions() }
   else await loadList(1)
 }
-async function switchGame(value) {
-  if (!canLeave()) return
+async function switchGame(event) {
+  const select = event.target
+  const value = select.value
+  select.value = game.value
+  if (!await canLeave()) return
   game.value = value; candidate.value = newCandidate(value); baseline.value = JSON.stringify(candidate.value); options.value = null; errors.value = {}; await loadOptions()
 }
 watch([identity, allowed, () => props.review], () => {

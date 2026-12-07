@@ -63,8 +63,6 @@ input {
   font: 800 17px var(--font-d);
   text-align: center;
   outline: none;
-  -moz-appearance: textfield;
 }
-input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 .num-stepper.is-max input { color: var(--accent-strong); }
 </style>

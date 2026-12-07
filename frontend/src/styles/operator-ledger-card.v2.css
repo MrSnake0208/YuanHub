@@ -412,10 +412,6 @@
     box-shadow: inset 0 0 0 1px var(--option-accent);
   }
 
-  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-disc-option input {
-    accent-color: var(--option-accent);
-  }
-
   .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-disc-option > span {
     cursor: pointer;
   }

@@ -171,14 +171,13 @@ defineExpose({ focus: () => panel.value?.focus(), focusField, hasField: id => ro
 <style scoped>
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .scan-review-form { color: var(--ink); outline: none; }
-button, input, select { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+button { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 button { cursor: pointer; }
 button:disabled { opacity: .55; cursor: not-allowed; }
 .primary { background: var(--tea); color: var(--on-strong); }
 a { color: var(--theme-strong-text, var(--tea)); text-decoration: underline; }
-:is(a, button, input, select, summary):focus-visible, fieldset:focus-visible, .errors:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
+:is(a, button, summary):focus-visible, fieldset:focus-visible, .errors:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 fieldset { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.check input { accent-color: var(--tea); }
 .field-error, .errors { color: var(--theme-danger-text, var(--rouge)); }
 .invalid-disc { color: var(--theme-danger-text, var(--rouge)); border: 1px solid var(--rouge); border-radius: 8px; }
 .errors { border: 1px solid var(--rouge); border-radius: 8px; }

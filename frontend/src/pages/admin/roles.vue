@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
   border-color: var(--theme-accent-text, var(--accent-strong)); background: color-mix(in srgb, var(--yellow) 22%, var(--surface));
 }
 .adm-roles-option:has(:disabled):not(:has(:checked)) { cursor: default; opacity: .65; }
-.adm-roles-option input { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--theme-accent-text, var(--tea)); }
+.adm-roles-option input { width: 16px; height: 16px; margin-top: 3px; }
 .adm-roles-option b { display: block; font-size: 14px; }
 .adm-roles-option small, .adm-roles-candidate small { display: block; font-size: 12px; line-height: 1.5; color: var(--ink-60); }
 .adm-roles-picker { display: grid; gap: 6px; font-size: 13px; color: var(--ink-60); }

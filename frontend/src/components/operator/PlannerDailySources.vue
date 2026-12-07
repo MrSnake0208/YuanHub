@@ -212,7 +212,8 @@ label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
 .amount-input { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .amount-input input { flex: 1; width: 0; }
 .amount-input > span:last-child { flex: none; color: var(--ink-60); font-size: 12px; }
-input, select, button { min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 8px; font: inherit; }
+button { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
+input:not([type=checkbox]), select, button { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 8px var(--field-native-end, 8px) 8px 8px; font: inherit; }
 input:not([type="checkbox"]), select { width: 100%; min-height: 38px; font-size: 14px; }
 input[type="date"] {
   display: block;
@@ -222,7 +223,7 @@ input[type="date"] {
   -webkit-appearance: none;
 }
 input[type="date"]::-webkit-date-and-time-value { min-height: 1em; text-align: start; }
-input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--tea); }
+input[type="checkbox"] { flex: none; margin: 0; }
 button { cursor: pointer; font-size: 13px; line-height: 1.5; }
 .source-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .source-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; }
@@ -251,7 +252,7 @@ summary + p { margin-top: 8px; }
 .overwrite-option { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.6; }
 .overwrite-option input { margin-top: 4px; }
 .source-primary { border-color: var(--tea); color: var(--on-strong); background: var(--tea); }
-:is(input, select, button, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+:is(button, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 :disabled { opacity: .55; cursor: default; }
 fieldset:disabled { opacity: 1; }
 @media (min-width: 400px) { .source-fields:not(.date-fields) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

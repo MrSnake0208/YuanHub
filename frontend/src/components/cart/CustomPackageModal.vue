@@ -120,5 +120,5 @@ function submit() {
 .custom-error{color:var(--theme-danger-text, var(--rouge))}
 .custom-discount{display:flex;align-items:center;gap:6px}
 .custom-discount input{width:auto}
-.fgrid select{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface);color:var(--ink)}
+.fgrid select{width:100%;min-width:0;padding:8px var(--field-select-end) 8px 8px;color:var(--ink)}
 </style>

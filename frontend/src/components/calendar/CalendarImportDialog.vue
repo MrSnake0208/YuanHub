@@ -140,7 +140,7 @@ onBeforeUnmount(() => { alive = false; restoreScroll() })
 .calendar-import-body a { color: var(--theme-info-text, var(--brand-blue)); text-underline-offset: 3px; }
 .calendar-import-rows summary { cursor: pointer; }
 .calendar-import-footer { border-top: 1px solid var(--line); }
-.calendar-import-dialog :is(button, a, input, textarea, select, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+.calendar-import-dialog :is(button, a, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 </style>
 <style scoped src="./calendarImportDialogDesktop.css"></style>
 <style scoped src="./calendarImportDialogMobile.css"></style>

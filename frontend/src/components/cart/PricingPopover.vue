@@ -205,10 +205,7 @@ function onExtraRate(code, raw) {
 .pricing-rates-grid input {
   width: 100%;
   min-height: 34px;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  padding: 5px var(--field-native-end, 10px) 5px 10px;
   color: var(--ink);
   font-family: var(--font-b);
   font-size: 13px;

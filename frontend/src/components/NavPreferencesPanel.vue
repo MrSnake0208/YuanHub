@@ -175,7 +175,7 @@ async function reloadLatest() {
 }
 .nav-preferences button:disabled, .nav-preferences fieldset:disabled { opacity: .6; }
 .nav-preferences button:disabled { cursor: default; }
-.nav-preferences :is(button, input):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+.nav-preferences button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .nav-preferences .nav-preferences-close {
   display: grid;
   place-items: center;
@@ -207,7 +207,7 @@ async function reloadLatest() {
 }
 .nav-preferences-option + .nav-preferences-option { border-top: 1px solid var(--line); }
 .nav-preferences-option svg { color: var(--theme-strong-text, var(--tea)); }
-.nav-preferences-option input { width: 18px; height: 18px; margin: 0; accent-color: var(--tea); }
+.nav-preferences-option input { width: 18px; height: 18px; margin: 0; }
 .nav-preferences-footer, .nav-preferences-error { display: grid; gap: 8px; }
 .nav-preferences-error { justify-items: start; color: var(--theme-danger-text, var(--rouge)); }
 

@@ -9,7 +9,7 @@
   .achievement-main::before { height: 260px; mask-size: auto 260px; mask-position: right top; }
   .achievement-workspace { padding-block: 4px 26px; }
   .achievement-main button { min-height: 36px; padding: 7px 9px; font: inherit; font-size: 13px; }
-  .achievement-main input:not([type="checkbox"]), .achievement-main select, .achievement-main textarea { min-width: 0; width: 100%; max-width: 100%; padding: 8px; }
+  .achievement-main input:not([type="checkbox"]), .achievement-main select, .achievement-main textarea { min-width: 0; width: 100%; max-width: 100%; padding: 8px var(--field-native-end, 8px) 8px 8px; }
   .achievement-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; padding-block: 10px; font-size: 12px; }
   .achievement-stat { padding-inline: 4px; }
   .achievement-stat b { display: block; font-size: 24px; line-height: 1.2; margin-top: 3px; }

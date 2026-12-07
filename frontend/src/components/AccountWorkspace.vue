@@ -39,7 +39,7 @@
           <div class="account-game-options" role="radiogroup" aria-label="当前账号所属游戏">
             <label v-for="option in gameOptions" :key="option" :class="{ on: game === option }">
               <input
-                type="radio"
+                class="field-unstyled" type="radio"
                 :name="gameInputName"
                 :value="option"
                 :checked="game === option"
@@ -245,8 +245,8 @@ function submitCreate() {
 .account-heading p { color: var(--ink-60) }
 .section-kicker { color: var(--theme-accent-text, var(--accent-strong)) }
 .ac-label { color: var(--ink-60) }
-.account-selector select { border: 1.5px solid var(--line); border-radius: 11px; color: var(--ink); background: var(--paper); outline: none; cursor: pointer; transition: border-color .3s, box-shadow .3s }
-.account-selector select:focus { border-color: var(--theme-focus, var(--accent)); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.13) }
+.account-selector select { color: var(--ink); cursor: pointer }
+.account-selector select:focus { border-color: var(--theme-focus, var(--accent)) }
 .account-soft-trigger { border: 1.5px solid var(--line); border-radius: 11px; color: var(--ink); background: var(--paper); cursor: pointer; transition: border-color .2s var(--ease), background-color .2s var(--ease), box-shadow .2s var(--ease) }
 .account-soft-trigger::after { border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; content: ''; opacity: .72; transition: transform .2s var(--ease) }
 .account-soft-trigger:hover:not(:disabled),.account-soft-trigger:focus-visible { border-color: var(--theme-focus, var(--accent)); background: var(--cream); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.13); outline: 0 }
@@ -273,7 +273,7 @@ function submitCreate() {
 .account-mgr { border-top: 1px dashed var(--line); background: var(--cream) }
 .account-mgr-head p { color: var(--ink-60) }
 .account-count { border: 1px solid var(--line); border-radius: 999px; color: var(--ink-60) }
-.ac-new input { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); outline: none; transition: border-color .3s }
+.ac-new input { color: var(--ink) }
 .ac-new input:focus { border-color: var(--theme-focus, var(--accent)) }
 .ac-item { border: 1px solid var(--line); border-radius: 12px; background: var(--paper) }
 .ac-item.selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent) }

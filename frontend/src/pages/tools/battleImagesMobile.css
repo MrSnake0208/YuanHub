@@ -34,7 +34,7 @@
     }
   }
   .battle-tool .battle-game-field { min-width: 0; gap: 0; font-size: 0; }
-  .battle-tool .battle-header-account .battle-game-field select { box-sizing: border-box; height: 44px; min-height: 44px; min-width: 0; border: 0; box-shadow: none; background: var(--cream); border-radius: 10px; padding: 8px 10px; font: 600 13px/1.5 var(--font-b); color: var(--theme-strong-text, var(--tea)); }
+  .battle-tool .battle-header-account .battle-game-field select { box-sizing: border-box; height: 44px; min-height: 44px; min-width: 0; padding: 8px var(--field-select-end) 8px 10px; font: 600 13px/1.5 var(--font-b); color: var(--theme-strong-text, var(--tea)); }
   .battle-tool { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   .battle-tool .battle-document { display: flex; flex-direction: column; }
   .battle-meta-heading { margin: 16px 0 10px; padding-top: 12px; }

@@ -538,7 +538,6 @@ onScopeDispose(() => {
 .adm-bond-error { margin: 12px 16px 0; }
 .adm-bond-options { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .adm-bond-options label { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h-sm); font-size: 14px; }
-.adm-bond-options input { accent-color: var(--tea); }
 .adm-form .adm-mono { overflow-wrap: anywhere; }
 .adm-bond-dialog .adm-dialog-body { display: grid; gap: 12px; overflow-wrap: anywhere; font-size: 14px; }
 .adm-bond-dialog .adm-field input { padding-block: 6px; }
