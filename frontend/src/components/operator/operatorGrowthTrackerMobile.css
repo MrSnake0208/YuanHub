@@ -150,7 +150,6 @@ button { touch-action: manipulation; }
 .growth-material-note { margin-top: 8px; font-size: 11px; line-height: 1.6; }
 .tracker-editable { min-height: 28px; padding: 2px; font: 700 13px var(--font-d); }
 .tracker-number-input { width: 4ch; min-width: 32px; text-align: center; }
-.tracker-number-input::-webkit-outer-spin-button, .tracker-number-input::-webkit-inner-spin-button { margin: 0; }
 .target-star-select { width: 100%; }
 .tracker-star-anchor { position: relative; }
 .tracker-star-trigger { white-space: nowrap; }
@@ -159,7 +158,7 @@ button { touch-action: manipulation; }
 .tracker-popover-title { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1.5; }
 .tracker-popover-title svg { flex: none; }
 .tracker-star-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.tracker-star-controls select { width: 100%; min-width: 0; min-height: 40px; padding: 6px; font-size: 10px; }
+.tracker-star-controls select { width: 100%; min-width: 0; min-height: 40px; padding: 6px var(--field-select-end) 6px 6px; font-size: 10px; }
 .tracker-popover-actions { display: flex; justify-content: space-between; gap: 8px; }
 .tracker-popover-actions button { min-height: 32px; padding: 5px 10px; font-size: 10px; font-weight: 800; }
 .growth-tracker.planner-expanded { display: flex; flex-direction: column; }
@@ -190,7 +189,6 @@ button { touch-action: manipulation; }
 .goal-days-field { min-width: 0; }
 .goal-days-input-wrap { position: relative; display: flex; min-width: 0; align-items: center; }
 .goal-days-input-wrap > input { flex: 1; width: 100%; height: var(--control-h); min-height: var(--control-h); padding: 0 10px; font: 13px 'Archivo', var(--font-b); font-weight: 400; font-size: 16px; }
-.goal-days-input-wrap > input::-webkit-outer-spin-button, .goal-days-input-wrap > input::-webkit-inner-spin-button { margin: 0; }
 .goal-date-trigger { display: inline-flex; width: var(--control-h); min-width: var(--control-h); height: var(--control-h); min-height: var(--control-h); align-items: center; justify-content: center; padding: 0; }
 .goal-date-popover { position: absolute; z-index: var(--z-popover); top: calc(100% + 8px); left: -1px; width: calc(100% + 2px); min-width: 0; box-sizing: border-box; padding: 10px; }
 .goal-date-popover button { display: inline-flex; min-width: var(--control-h); min-height: var(--control-h); align-items: center; justify-content: center; padding: 0; font: inherit; }

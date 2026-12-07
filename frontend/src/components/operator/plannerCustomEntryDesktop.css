@@ -13,7 +13,6 @@
 .custom-entry-fields label > span { white-space: nowrap; }
 .custom-entry input { width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: 7px 8px; font: 600 14px/1.5 var(--font-b); }
 .custom-entry input[type="number"] { padding-right: 4px; padding-left: 4px; text-align: center; font-family: var(--font-d); font-variant-numeric: tabular-nums; }
-.custom-entry input::-webkit-inner-spin-button, .custom-entry input::-webkit-outer-spin-button { margin: 0; }
 .custom-entry-yields { display: grid; gap: 6px; margin-top: 10px; padding-top: 6px; }
 .custom-yields-heading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; font: 12px/1.5 var(--font-b); }
 .custom-yield-add { width: 116px; flex: none; }

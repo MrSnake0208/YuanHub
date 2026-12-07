@@ -6,7 +6,7 @@
 .cart-switch button:hover:not(.on){color:var(--ink)}
 .rate-bar{background:var(--surface);border:1px solid var(--line);border-radius:16px}
 .rate-bar .lb{color:var(--ink)}
-.rate-bar input{border:1.5px solid var(--line);background:var(--paper);border-radius:10px;color:var(--ink);outline:none;transition:border-color .3s}
+.rate-bar input{color:var(--ink)}
 .rate-bar input:focus{border-color:var(--theme-focus, var(--accent))}
 .rate-bar .hint{color:var(--ink-60)}
 .rate-bar .ic{color:var(--theme-accent-text, var(--accent))}
@@ -39,7 +39,7 @@
 .initial-row{background:var(--paper);border:1px solid var(--line);border-radius:12px}
 .initial-row .lb{color:var(--ink)}
 .initial-row .lb .ic{color:var(--theme-accent-text, var(--accent))}
-.initial-row input{border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface);outline:none;transition:border-color .3s}
+.initial-row input{color:var(--ink)}
 .initial-row input:focus{border-color:var(--theme-focus, var(--accent))}
 .receipt-empty{color:var(--ink-60);border-bottom:1px solid var(--line)}
 .receipt-empty .ic{color:var(--ink-35);opacity:.5}

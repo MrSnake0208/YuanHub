@@ -1,0 +1,170 @@
+/* 原生字段与自绘下拉共用外壳，局部布局可以覆盖零特异性默认值。 */
+:root, [data-theme="light"] {
+  --field-bg: var(--surface);
+  --field-bg-form: var(--cream);
+  --field-bg-focus: var(--field-bg-form);
+  --field-bg-disabled: var(--paper);
+  --field-pop-bg: var(--surface);
+  --field-line: var(--line);
+  --field-line-hover: var(--ink-35);
+  --field-focus: var(--theme-focus, var(--accent));
+  --field-ring: color-mix(in srgb, var(--field-focus) 18%, transparent);
+  --field-option-hover: var(--cream);
+  --field-select-end: 34px;
+  --field-chevron-offset: 12px;
+  --field-on: var(--tea);
+  --field-check-ink: var(--on-strong);
+  --field-danger: var(--theme-danger-text, var(--rouge));
+  --field-danger-line: var(--theme-danger-line, var(--rouge));
+  --field-radius: 8px;
+  --field-shadow: 0 14px 32px -12px rgba(var(--theme-shadow-rgb, 73, 59, 44), .28);
+  --field-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236f604f' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --field-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFF8EC' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17 19 7.5'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] {
+  /* 暗色三层：输入槽 --paper < 卡片 --surface < 浮层 --cream；实色 --line 柔化到 52% */
+  --field-bg: var(--paper);
+  --field-bg-form: var(--paper);
+  --field-bg-focus: var(--surface);
+  --field-bg-disabled: var(--theme-wash);
+  --field-pop-bg: var(--cream);
+  --field-line: color-mix(in srgb, var(--line) 52%, transparent);
+  --field-line-hover: color-mix(in srgb, var(--line) 86%, transparent);
+  --field-ring: color-mix(in srgb, var(--field-focus) 22%, transparent);
+  --field-option-hover: var(--theme-wash-strong);
+  --field-shadow: 0 14px 30px -12px rgba(var(--theme-shadow-rgb), .56);
+  --field-on: var(--theme-focus);
+  --field-check-ink: var(--paper);
+  --field-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23d2c4b2' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --field-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23211e1a' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17 19 7.5'/%3E%3C/svg%3E");
+}
+
+:where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button], [type=submit], [type=reset], [type=image], [type=hidden]), select, textarea, .field-control):where(:not(.field-unstyled, .sr-only)) {
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--field-radius);
+  background-color: var(--field-fill, var(--field-bg));
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  transition: border-color .16s, box-shadow .16s, background-color .16s;
+}
+:where(textarea:not(.field-unstyled)) { padding-block: 8px; min-height: 88px; resize: vertical; }
+:where(input, textarea)::placeholder { color: var(--ink-35); }
+:where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button], [type=submit], [type=reset], [type=image], [type=hidden]), select, textarea, .field-control):where(:not(.field-unstyled, .sr-only)) {
+  &:where(:hover:not(:disabled)) { border-color: var(--field-line-hover); }
+  &:where(:focus-visible, [aria-expanded="true"]) {
+    border-color: var(--field-focus);
+    background-color: var(--field-bg-focus);
+    box-shadow: 0 0 0 3px var(--field-ring);
+    outline: 0;
+  }
+  &:where(:disabled) {
+    background-color: var(--field-bg-disabled);
+    color: var(--ink-35);
+    cursor: not-allowed;
+  }
+  &:where([aria-invalid="true"]) { border-color: var(--field-danger-line); }
+  &:where([aria-invalid="true"]:focus-visible) {
+    box-shadow: 0 0 0 3px var(--theme-danger-wash, color-mix(in srgb, var(--rouge) 14%, transparent));
+  }
+}
+
+:where(select:not([multiple], [size]:not([size="1"]), .field-unstyled), .field-select) {
+  appearance: none;
+  padding-inline-end: var(--field-select-end);
+  background-image: var(--field-chevron);
+  background-repeat: no-repeat;
+  background-position: right var(--field-chevron-offset) center;
+  background-size: 12px;
+  cursor: pointer;
+}
+:where(select:not([multiple], [size]:not([size="1"]), .field-unstyled)) { --field-native-end: var(--field-select-end); }
+:where(select:disabled:not(.field-unstyled)) { opacity: .7; }
+:where(input[type=number]) { appearance: textfield; font-variant-numeric: tabular-nums; }
+:where(input[type=number])::-webkit-inner-spin-button,
+:where(input[type=number])::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+:where(input:is([type=checkbox], [type=radio]):not(.field-unstyled, .sr-only)) {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--field-line-hover);
+  border-radius: 5px;
+  background-color: var(--field-bg);
+  cursor: pointer;
+  transition: border-color .14s, background-color .14s, box-shadow .14s;
+
+  &:where([type=radio]) { border-radius: 50%; }
+  &::after { content: ''; position: absolute; inset: -9px; }
+  &:where(:hover:not(:disabled)) { border-color: var(--field-on); }
+  &:where([type=checkbox]:checked, [type=checkbox]:indeterminate) {
+    border-color: var(--field-on);
+    background: var(--field-on) var(--field-check) center / var(--field-check-size, 13px) no-repeat;
+  }
+  &:where([type=checkbox]:indeterminate) {
+    background-image: linear-gradient(var(--field-check-ink), var(--field-check-ink));
+    background-size: 9px 2px;
+  }
+  &:where([type=radio]:checked) {
+    border-color: var(--field-on);
+    background: radial-gradient(circle closest-side, var(--field-on) 55%, var(--field-bg) 61%);
+  }
+  &:where([aria-invalid="true"]) { border-color: var(--field-danger-line); }
+  &:where(:focus-visible) { outline: 0; box-shadow: 0 0 0 3px var(--field-ring); }
+  &:where(:disabled) { opacity: .45; cursor: not-allowed; }
+}
+
+:where(.field-options) {
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  padding: 4px;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  background: var(--field-pop-bg);
+  box-shadow: var(--field-shadow);
+}
+:where(.field-option) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+:where(.field-option:hover, .field-option:focus-visible) { background: var(--field-option-hover); }
+:where(.field-option[aria-selected="true"]) { font-weight: 700; }
+:where(.field-option > svg) { flex: none; color: var(--field-on); }
+
+:where(.field-help, .field-error) { margin: 0; color: var(--ink-60); font-size: 12.5px; line-height: 1.5; }
+:where(.field-error) { color: var(--field-danger); }
+
+@media (max-width: 767px) {
+  :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button], [type=submit], [type=reset], [type=image], [type=hidden]), select, .field-control):where(:not(.field-unstyled, .sr-only)) { min-height: 42px; font-size: 16px; }
+  :where(textarea:not(.field-unstyled)) { font-size: 16px; }
+  :where(.field-option) { min-height: 42px; font-size: 15px; }
+  :where(input:is([type=checkbox], [type=radio]):not(.field-unstyled, .sr-only)) { width: 20px; height: 20px; --field-check-size: 14px; }
+}
+
+@media (forced-colors: active) {
+  :where(input:is([type=checkbox], [type=radio]):not(.field-unstyled), select:not(.field-unstyled)) {
+    appearance: auto;
+    background-image: none;
+  }
+  :where(input, select, textarea, .field-control):where(:focus-visible):where(:not(.field-unstyled)) { outline: 2px solid Highlight; }
+}

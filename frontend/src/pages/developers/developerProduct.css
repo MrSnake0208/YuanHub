@@ -34,7 +34,7 @@
 .developer-security { padding: 12px 14px; background: var(--cream); border-radius: 6px; font-size: 14px; }
 .developer-prompt-preview summary, .developer-faqs summary { padding: 10px 0; font-weight: 700; cursor: pointer; }
 .developer-prompt-preview label { display: block; margin-bottom: 6px; font-size: 13px; }
-.developer-prompt-preview textarea { display: block; width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); resize: vertical; font: 14px/1.75 var(--font-b); }
+.developer-prompt-preview textarea { display: block; width: 100%; min-width: 0; padding: 12px; color: var(--ink); resize: vertical; font: 14px/1.75 var(--font-b); }
 .developer-field-list { margin: 16px 0; font-size: 14px; }
 .developer-field-list dt { font-weight: 700; margin-top: 12px; }
 .developer-field-list dd { margin: 4px 0 0; color: var(--ink-60); }
@@ -43,5 +43,5 @@
 .developer-faqs p { font-size: 14px; }
 .developer-product-footer { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; }
 .developer-product-footer a { display: inline-flex; align-items: center; gap: 6px; }
-.developer-product :where(a, button, summary, textarea, [tabindex]):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+.developer-product :where(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 .developer-product .page-header-back { min-height: 0; margin-block: 4px 8px; }

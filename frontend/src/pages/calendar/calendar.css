@@ -3,7 +3,7 @@
 .calendar-page .calendar-kicker { color: var(--theme-strong-text, var(--tea)); }
 .calendar-page .calendar-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
 .calendar-page .calendar-hint { color: var(--ink-60); }
-.calendar-page button, .calendar-page select, .calendar-page input:not([type=checkbox]), .calendar-page textarea { color: var(--ink); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.calendar-page button { color: var(--ink); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .calendar-page button { cursor: pointer; }
 .calendar-page button:hover { border-color: var(--tea); }
 .calendar-page button:disabled { opacity: .6; cursor: default; }
@@ -19,7 +19,6 @@
 .calendar-page .calendar-error { color: var(--theme-danger-text, var(--rouge)); }
 .calendar-page .calendar-fields small { color: var(--theme-danger-text, var(--rouge)); }
 .calendar-page .calendar-fields [aria-invalid=true] { border-color: var(--rouge); }
-.calendar-page .calendar-checkbox input { accent-color: var(--tea); }
 .calendar-page .calendar-error a { color: inherit; }
 .calendar-page .calendar-actions [aria-pressed=true] { background: var(--yellow); border-color: var(--tea); }
 
@@ -32,7 +31,6 @@
 .calendar-page .calendar-workspace-nav button { border-color: transparent; background: transparent; }
 .calendar-page .calendar-workspace-nav button[aria-pressed=true] { background: var(--surface); border-color: var(--tea); }
 .calendar-community .calendar-header p { color: var(--ink-60); }
-.calendar-community .calendar-fields :is(input, select, textarea) { background: var(--cream); }
 .calendar-community .calendar-checkbox { border: 1px solid var(--line); border-radius: 12px; background: var(--cream); }
 .calendar-community .calendar-hint a { color: var(--theme-info-text, var(--brand-blue)); text-underline-offset: 3px; }
 .calendar-community .calendar-form > .calendar-actions { border-top: 1px solid var(--line); }

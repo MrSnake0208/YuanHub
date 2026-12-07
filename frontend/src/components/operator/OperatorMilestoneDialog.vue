@@ -113,7 +113,7 @@ button { cursor: pointer; padding: 6px 10px; }
 button.primary { background: var(--tea); color: var(--on-strong); }
 button.primary:disabled { background: var(--line); color: var(--ink-60); opacity: 1; }
 button:disabled { opacity: .6; cursor: default; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .error { color: var(--theme-danger-text, var(--rouge)); }
 .hint, .elapsed { color: var(--ink-60); }
 .elapsed strong { color: var(--ink); font-weight: 600; }

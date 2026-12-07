@@ -106,8 +106,6 @@
                   <div class="toolbar-controls">
                     <label class="sort-select-wrap">
                       <ArrowUpDown :size="13" aria-hidden="true" />
-                      <span v-if="isPhone" class="sort-select-label" aria-hidden="true">{{ sortLabels[sortMode] }}</span>
-                      <ChevronDown v-if="isPhone" :size="13" aria-hidden="true" />
                       <select v-model="sortMode" aria-label="排序方式">
                         <option v-for="(label, value) in sortLabels" :key="value" :value="value">{{ label }}</option>
                       </select>
@@ -1418,7 +1416,14 @@ async function deleteCustom(id) {
   const pkg = currentCustoms.value.find((item) => item.id === id);
   if (!pkg) return;
   const qty = currentCart.value[id] || 0;
-  if (!await dialog.confirm({ title: "删除自定义礼包", message: `确定删除「${pkg.name}」吗？${qty ? `购物车中的 ${qty} 件也会移除。` : ""}`, type: "danger", confirmText: "删除" })) return;
+  const { amount, currency } = packagePrice(pkg, selectedVersion);
+  if (!await dialog.confirm({
+    title: "删除自定义礼包？",
+    target: { label: pkg.name, meta: `${amount} ${currency} · ${pkg.draws} 抽 · ${pkg.points} 分` },
+    message: qty ? `购物车中的 ${qty} 件也会移除。` : "礼包将从本游戏的自定义列表中移除。",
+    type: "danger",
+    confirmText: "删除礼包",
+  })) return;
   if (!alive || identity !== cloudContext()) return;
   if (selectedVersion === "daihao") {
     customPackagesDaihao.value = customPackagesDaihao.value.filter(
@@ -1547,11 +1552,11 @@ async function onConfirmSave(payload) {
   if (planSaving.value || !validCurrentRate()) return;
   const name = payload.name || "";
   if (!name || !name.trim()) {
-    alert("请填写方案名（最长 50 字）");
+    await dialog.alert("请填写方案名（最长 50 字）");
     return;
   }
   if (name.trim().length > 50) {
-    alert("方案名最长 50 字");
+    await dialog.alert("方案名最长 50 字");
     return;
   }
   const savingVersion = version.value;
@@ -1790,8 +1795,13 @@ async function renamePlan(plan, newName) {
 
 async function removePlan(plan) {
   const identity = cloudContext();
-  if (!confirm("删除方案「" + plan.name + "」？此操作不可恢复")) return;
-  if (identity !== cloudContext()) return;
+  if (!await dialog.confirm({
+    title: "删除方案？",
+    target: { label: plan.name, meta: plan.version === "daihao" ? "代号鸢 · 云端方案" : "如鸢 · 云端方案" },
+    message: "删除后无法恢复。",
+    type: "danger",
+    confirmText: "删除方案",
+  }) || !alive || identity !== cloudContext()) return;
   planListWrites.value++;
   try {
     await deletePlan(plan.id);
@@ -1869,8 +1879,14 @@ function renameGuestPlan(rec, name) {
   }
 }
 
-function removeGuestPlan(rec) {
-  if (!confirm("删除本地方案「" + rec.name + "」？此操作不可恢复")) return;
+async function removeGuestPlan(rec) {
+  if (!await dialog.confirm({
+    title: "删除本机方案？",
+    target: { label: rec.name, meta: rec.version === "daihao" ? "代号鸢 · 本机方案" : "如鸢 · 本机方案" },
+    message: "删除后无法恢复。",
+    type: "danger",
+    confirmText: "删除本机方案",
+  }) || !alive) return;
   writeGuestPlans(
     readGuestPlans().filter(function (p) {
       return String(p._localId) !== String(rec._localId);

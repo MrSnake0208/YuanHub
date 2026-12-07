@@ -11,11 +11,11 @@
 .battle-tool button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; border: 1px solid var(--battle-border); border-radius: 6px; background: var(--surface); color: var(--ink); font: 500 13px/1.5 var(--font-b); cursor: pointer; }
 .battle-tool button:disabled { opacity: .5; cursor: not-allowed; }
 .battle-tool .battle-primary { background: var(--theme-control-bg, #985e16); color: var(--on-strong); border-color: transparent; font-weight: 600; }
-.battle-tool :is(button, input, select, textarea, summary, a, [tabindex]):focus-visible { outline: 2px solid var(--theme-focus, var(--battle-accent)); outline-offset: 3px; }
+.battle-tool :is(button, summary, a, [tabindex]):focus-visible { outline: 2px solid var(--theme-focus, var(--battle-accent)); outline-offset: 3px; }
 .battle-tool label { display: grid; gap: 6px; min-width: 0; font-size: 12px; color: var(--ink-60); }
-.battle-tool :is(input:not([type=radio]):not([type=checkbox]), select, textarea) { box-sizing: border-box; min-width: 0; width: 100%; border: 1px solid var(--battle-border); border-radius: 5px; background: var(--surface); color: var(--ink); padding: 8px 10px; font: 400 14px/1.5 var(--font-b); }
+.battle-tool :is(input:not([type=radio]):not([type=checkbox]), select, textarea) { box-sizing: border-box; min-width: 0; width: 100%; color: var(--ink); padding: 8px var(--field-native-end, 10px) 8px 10px; font: 400 14px/1.5 var(--font-b); }
 .battle-tool :is(input, textarea)::placeholder { color: var(--ink-60); opacity: .8; }
-.battle-tool :is(input[type=radio], input[type=checkbox]) { accent-color: var(--battle-accent); width: 17px; height: 17px; flex-shrink: 0; margin: 0; }
+.battle-tool :is(input[type=radio], input[type=checkbox]) { width: 17px; height: 17px; flex-shrink: 0; margin: 0; }
 .battle-tool textarea { resize: vertical; }
 .battle-tool summary { cursor: pointer; font-size: 13px; }
 .battle-save-status { font-size: 12px; color: var(--ink-60); }
@@ -207,7 +207,7 @@
 .battle-pending-tag { justify-self: start; margin: 0; padding: 4px 10px; border-radius: 5px; background: color-mix(in srgb, var(--yellow) 30%, var(--surface)); color: var(--battle-accent); font-size: 12px; line-height: 1.6; }
 .battle-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-60); }
 .battle-tool .battle-dialog-footer .battle-primary { min-width: 96px; min-height: 40px; }
-.battle-tool .battle-inline-editor .battle-line-field > input { min-height: var(--control-h); border: 1px solid var(--battle-border); border-radius: 5px; background: var(--surface); padding: 6px 10px; text-align: left; font: 400 14px/1.5 var(--font-b); }
+.battle-tool .battle-inline-editor .battle-line-field > input { min-height: var(--control-h); padding: 6px 10px; text-align: left; font: 400 14px/1.5 var(--font-b); }
 .battle-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 0 10px; }
 .battle-section-heading h3 { margin: 0; font-size: 14px; }
 .battle-section-heading > span { color: var(--ink-60); font-size: 12px; }
@@ -227,7 +227,7 @@
 .battle-picker-filters > button { justify-self: end; }
 .battle-picker-filter-tags { margin-bottom: 12px; }
 .battle-member-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.battle-tool .battle-member-source { width: 9em; max-width: 100%; min-height: var(--control-h); padding: 4px 8px; text-overflow: ellipsis; }
+.battle-tool .battle-member-source { width: 9em; max-width: 100%; min-height: var(--control-h); padding: 4px var(--field-select-end) 4px 8px; text-overflow: ellipsis; }
 .battle-tool :is(.battle-member-actions, .battle-config-tools) > button { border-color: transparent; padding-inline: 8px; font-size: 12px; }
 .battle-tool .battle-member-actions > .battle-danger-text { color: var(--theme-danger-text, var(--rouge)); }
 .battle-tool .battle-config-tools > .battle-back-button { gap: 2px; padding-left: 4px; font-size: 13px; color: var(--battle-accent); }
@@ -390,7 +390,7 @@
 .battle-copy-field { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 8px; }
 .battle-copy-field > span, .battle-copy-repeat > small { color: var(--ink-60); font-size: 12px; }
 .battle-copy-range, .battle-copy-repeat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.battle-tool .battle-copy-range > select { width: 56px; height: var(--control-h-sm); padding: 0 8px; font: 500 13px var(--font-d); }
+.battle-tool .battle-copy-range > select { --field-select-end: 23px; --field-chevron-offset: 7px; min-height: 0; width: 56px; height: var(--control-h-sm); padding: 0 var(--field-select-end) 0 8px; font: 500 13px var(--font-d); }
 .battle-copy-stepper { display: inline-grid; grid-template-columns: 32px 40px 32px; height: var(--control-h-sm); border: 1px solid var(--battle-border); border-radius: 5px; }
 .battle-tool .battle-copy-stepper > button { padding: 0; border: 0; background: transparent; color: var(--ink-60); font-size: 16px; }
 .battle-copy-stepper > output { display: grid; place-items: center; border-inline: 1px solid var(--battle-border); font: 600 13px var(--font-d); }

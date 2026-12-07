@@ -198,8 +198,7 @@ function commitRename(p) {
 .pbtn:hover{color:var(--ink);border-color:var(--ink)}
 .pbtn.ok{background:var(--yellow);border-color:var(--yellow-deep);color:var(--ink)}
 .pbtn.danger:hover{color:var(--theme-danger-text, var(--rouge));border-color:var(--rouge);background:var(--theme-danger-wash, rgba(166,81,74,.08))}
-.rename-input{border:1.5px solid var(--line);border-radius:9px;color:var(--ink);
-  background:var(--paper);outline:none;
+.rename-input{color:var(--ink);
 }
 .rename-input:focus{border-color:var(--theme-focus, var(--accent))}
 

@@ -3,7 +3,7 @@
 .bp-panel p { margin: 0; line-height: 1.6; }
 :where(.bp-panel, .bp-panel-sheet) :is(button, input, select) { font: inherit; color: inherit; }
 .bp-panel button, .bp-panel summary, .bp-panel-sheet button { cursor: pointer; }
-.bp-panel :is(button, input, select, summary):focus-visible, .bp-panel-sheet :is(button, input):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+.bp-panel :is(button, summary):focus-visible, .bp-panel-sheet button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .bp-panel-hint { color: var(--ink-60); font-size: .82rem; }
 .bp-panel-spin { animation: bp-panel-spin 1s linear infinite; }
 @keyframes bp-panel-spin { to { transform: rotate(1turn); } }
@@ -24,7 +24,7 @@
 .bp-panel-meta { display: flex; align-items: center; gap: 4px; color: var(--ink-60); font-size: .76rem; }
 .bp-panel-plan-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: var(--z-popover); display: grid; gap: 12px; width: min(400px, calc(100vw - 32px)); padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px color-mix(in srgb, var(--tea-deep) 16%, transparent); }
 .bp-panel-rename { display: grid; gap: 4px; color: var(--ink-60); font-size: .78rem; }
-.bp-panel-rename input { min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 1rem; }
+.bp-panel-rename input { min-height: 38px; padding: 6px 10px; color: var(--ink); font-size: 1rem; }
 .bp-panel-plan-list { display: grid; max-height: 200px; overflow-y: auto; margin: 0 -6px; }
 .bp-panel-plan-list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
 .bp-panel-plan-list button:hover { background: var(--theme-wash, var(--cream)); }
@@ -82,7 +82,7 @@
 .bp-panel-source .bp-panel-seg button { min-width: 0; min-height: 24px; padding: 0 8px; font-size: .76rem; }
 .bp-panel-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .bp-panel-fields label { display: grid; gap: 2px; min-width: 0; color: var(--ink-60); font-size: .74rem; }
-.bp-panel-fields :is(input, select) { width: 100%; min-width: 0; min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: .95rem; }
+.bp-panel-fields :is(input, select) { width: 100%; min-width: 0; min-height: 36px; padding: 4px var(--field-native-end, 8px) 4px 8px; color: var(--ink); font-size: .95rem; }
 .bp-panel-fields .is-missing :is(input, select) { border-color: var(--theme-accent-text, var(--accent-strong)); box-shadow: 0 0 0 1px var(--theme-accent-text, var(--accent-strong)); }
 .bp-panel-fields .is-missing { color: var(--theme-accent-text, var(--accent-strong)); }
 .bp-panel-discs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; }
@@ -165,7 +165,7 @@
 .bp-panel-btn.is-danger-text { border-color: transparent; background: transparent; color: var(--theme-danger-text, var(--rouge)); }
 .bp-panel-swap { position: relative; display: inline-flex; align-items: center; }
 .bp-panel-swap svg { position: absolute; left: 10px; color: var(--ink-60); pointer-events: none; }
-.bp-panel-swap select { min-height: 34px; padding: 4px 10px 4px 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: .9rem; }
+.bp-panel-swap select { min-height: 34px; padding: 4px var(--field-select-end) 4px 30px; color: var(--ink); font-size: .9rem; }
 .bp-panel-source .bp-panel-link { margin-left: 4px; }
 
 @media (min-width: 768px) {
@@ -191,7 +191,7 @@
 .bp-panel-sheet .bp-picker .battle-picker-grid { max-height: none; overflow: visible; }
 .bp-panel-sheet .bp-picker button { min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .bp-panel-sheet .bp-picker [aria-pressed=true] { border-color: var(--tea); background: var(--cream); }
-.bp-panel-sheet .bp-picker input { min-height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.bp-panel-sheet .bp-picker input { min-height: 40px; color: var(--ink); }
 .bp-panel-sheet .bp-picker .battle-picker-grid > .slot { min-height: 0; padding: 2px; border-color: transparent; background: transparent; }
 
 
@@ -255,7 +255,6 @@
 .bp-panel-fold .bp-panel-fields { margin-block: 8px; }
 .bp-panel-fields.bp-panel-stone { grid-template-columns: minmax(0, 1fr) minmax(0, .65fr) minmax(0, .8fr) auto; align-items: end; }
 .bp-panel-check { display: flex; align-items: center; gap: 6px; margin-block: 6px; font-size: .86rem; }
-.bp-panel-check input { accent-color: var(--tea); }
 .bp-panel-result-details :is(summary, ul) { font-size: .84rem; }
 .bp-panel-result-details summary { padding-block: 4px; }
 .bp-panel-result-details ul { padding-inline-start: 20px; }
@@ -272,7 +271,7 @@
 .bp-panel-rail-loading > span + span { width: min(66%, 28px); }
 .bp-panel-foot label { display: grid; gap: 4px; margin-block: 8px; max-width: 42em; }
 .bp-panel-foot :is(input, select) { min-width: 0; }
-.bp-panel-foot select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.bp-panel-foot select { padding: 4px var(--field-select-end) 4px 8px; }
 .bp-panel-summary > details[open] { flex-basis: 100%; }
 .bp-panel-summary > details ul { overflow-wrap: anywhere; }
 .bp-panel-sheet .battle-picker-toolbar { flex-wrap: wrap; }

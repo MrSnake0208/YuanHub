@@ -2482,7 +2482,7 @@ onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventList
 .fixed-ledger-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-block: 10px; border-bottom: 1px solid var(--planner-line); }
 .fixed-ledger-row > span { flex: 1; }
 .fixed-ledger-row label { display: flex; align-items: center; gap: 8px; }
-.fixed-ledger-row input { width: 70px; padding: 8px; color: var(--ink); background: var(--cream); border: 1px solid var(--planner-line); border-radius: 6px; }
+.fixed-ledger-row input { width: 70px; padding: 8px; color: var(--ink); }
 
 .planner-daily-view { display: grid; gap: 12px; min-width: 0; }
 .planner-display-switch { display: flex; width: min(100%, 400px); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -2523,7 +2523,7 @@ onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventList
 .planner-heading h2 { color: var(--ink); }
 .planner-heading p { color: var(--ink-60); }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 .planner-refresh { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
 .planner-refresh:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-accent-text, var(--accent-strong)); }
 .planner-refresh:disabled { opacity: .55; cursor: wait; }
@@ -2648,13 +2648,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .tracker-editable:focus { border-bottom-color: var(--accent-strong); background: var(--surface); }
 .growth-progress-label .tracker-editable:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 .tracker-editable:disabled, .tracker-star-popover :disabled { opacity: .58; cursor: wait; }
-.tracker-number-input { appearance: textfield; cursor: text; }
-.tracker-number-input::-webkit-outer-spin-button, .tracker-number-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.tracker-number-input { cursor: text; }
 .tracker-star-trigger { cursor: pointer; }
 .tracker-star-popover { border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); box-shadow: 0 10px 25px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.22); }
 .tracker-star-popover::before { border-top: 1px solid var(--accent); border-left: 1px solid var(--accent); background: var(--surface); content: ''; }
 .tracker-popover-title { color: var(--theme-info-text, var(--brand-blue)); }
-.tracker-star-controls select { border: 1px solid var(--planner-line); border-radius: 7px; background: var(--cream); color: var(--ink); }
+.tracker-star-controls select { color: var(--ink); }
 .tracker-popover-actions button { border: 1px solid transparent; border-radius: 5px; background: var(--theme-control-bg, var(--planner-deep)); color: var(--on-strong); }
 .tracker-popover-actions button.cancel { background: var(--paper); color: var(--ink-60); }
 .tracker-popover-actions button:hover:not(:disabled) { border-color: var(--accent); }
@@ -2677,11 +2676,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .planning-mode button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 1px; }
 .planning-condition-summary { color: var(--ink-60); }
  .goal-conditions label { color: var(--ink); }
-.goal-conditions input { border: 1px solid var(--planner-line); border-radius: 7px; background: var(--cream); color: var(--ink); }
+.goal-conditions input { color: var(--ink); }
 .goal-days-input-wrap { border: 1px solid var(--planner-line); border-radius: 9px; background: var(--cream); }
 .goal-days-input-wrap:focus-within { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
-.goal-days-input-wrap > input { border: 0; border-radius: 8px; background: transparent; appearance: textfield; }
-.goal-days-input-wrap > input::-webkit-outer-spin-button, .goal-days-input-wrap > input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.goal-days-input-wrap > input { border: 0; border-radius: 8px; background: transparent; }
 .goal-date-trigger { border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
 .goal-date-trigger:hover:not(:disabled) { background: var(--paper); }
 .goal-date-trigger:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 1px; }
@@ -2708,7 +2706,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .reserve-initial { border-right: 1px solid var(--planner-line); }
 .reserve-initial > label { color: var(--ink); }
 .reserve-amount span { color: var(--ink-60); }
-.reserve-management input { border: 1px solid var(--planner-line); border-radius: 7px; background: var(--cream); color: var(--ink); }
+.reserve-management input { color: var(--ink); }
 @media (max-width: 640px) {.reserve-initial { border-right: 0; border-bottom: 1px solid var(--planner-line); } }
 .planner-edit-toolbar > div:first-child > span { color: var(--ink); }
 .planner-edit-toolbar > div:first-child small { color: var(--planner-muted); }
@@ -2744,7 +2742,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .spend-inline-error { color: var(--theme-danger-text, var(--rouge)); }
 .spend-inline-error a { color: inherit; text-decoration: underline; }
 .spend-added { outline: 1px solid var(--theme-focus, var(--accent)); outline-offset: -1px; background: var(--theme-surface, #f7eddc); border-radius: 8px; }
-.spend-add-area :is(button, input, a):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+.spend-add-area :is(button, a):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .spend-add-area button:disabled, .spend-ledger-row :is(button, input):disabled { opacity: .55; cursor: default; }
 @media (hover: hover) { .spend-channel-grid > button:hover:not(:disabled), .spend-stage-grid > button:hover:not(:disabled) { border-color: var(--theme-focus, var(--accent)); } }
 .schedule-plan-note { color: var(--ink-60); }

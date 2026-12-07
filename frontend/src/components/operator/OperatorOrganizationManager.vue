@@ -224,7 +224,7 @@ h3 { font-size: 14px; font-weight: 650; line-height: 1.5; }
 .organization-tag-meta small { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .organization-delete { min-height: var(--control-h); min-width: var(--control-h); color: var(--theme-danger-text, var(--rouge)); background: transparent; border-color: transparent; }
 .organization-add { justify-self: stretch; width: 100%; min-height: 36px; border-style: dashed; background: transparent; }
-input:not([type="file"]), select { width: 100%; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 7px 9px; }
+input:not([type="file"]), select { width: 100%; min-width: 0; max-width: 100%; color: var(--ink); padding: 7px var(--field-native-end, 9px) 7px 9px; }
 .organization-batch select { width: auto; }
 input[aria-invalid="true"] { border-color: var(--rouge); }
 p, small { margin: 0; color: var(--ink-60); overflow-wrap: anywhere; }
@@ -239,7 +239,7 @@ small { font-size: 12px; }
 .organization-error { margin: 8px 0; }
 .operator-organization > .organization-error { margin: 0 14px 12px; }
 .organization-warning { padding: 9px 12px; background: var(--paper); border-radius: 7px; }
-button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 @container operator-organization (min-width: 700px) {
   .organization-editor-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
 }

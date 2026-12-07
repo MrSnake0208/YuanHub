@@ -147,7 +147,7 @@
                         <template v-if="group.kind === 'maayuan' && canPreviewTrainingRun && !item.deleted">
                           <span class="meta-dot" aria-hidden="true">·</span>
                           <label class="training-switch">
-                            <input type="checkbox" role="switch" :checked="item.scopeList.includes(trainingRunScope)" :disabled="busy"
+                            <input class="field-unstyled" type="checkbox" role="switch" :checked="item.scopeList.includes(trainingRunScope)" :disabled="busy"
                               @change="changeTrainingPermission(item, $event)" />
                             <span class="switch-track" aria-hidden="true" />按储备方案自动刷历练
                           </label>

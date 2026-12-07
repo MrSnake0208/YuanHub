@@ -648,10 +648,7 @@ async function save() {
 .re-copy-wrap select {
   min-height: var(--control-h-sm);
   max-width: 240px;
-  padding: 5px 10px 5px 30px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--cream);
+  padding: 5px var(--field-select-end) 5px 30px;
   color: var(--ink);
   font: 600 13px/1.4 var(--font-b);
   cursor: pointer;
@@ -731,14 +728,10 @@ async function save() {
   width: 100%;
   min-height: 430px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--cream);
   color: var(--ink);
   font: 14.5px/1.8 var(--font-b);
   font-variant-numeric: tabular-nums;
   resize: vertical;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 .re-textarea:focus-visible {
   outline: 2px solid var(--theme-focus, var(--tea));

@@ -44,7 +44,7 @@
   border-color: var(--theme-accent-text, var(--accent-strong)); background: color-mix(in srgb, var(--yellow) 22%, var(--surface));
 }
 .adm-feedback-option:has(:disabled) { opacity: .65; cursor: default; }
-.adm-feedback-option input { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--theme-accent-text, var(--tea)); }
+.adm-feedback-option input { width: 16px; height: 16px; margin-top: 3px; }
 .adm-feedback-option span { min-width: 0; overflow-wrap: anywhere; }
 .adm-feedback-option b { display: block; font-size: 14px; }
 .adm-feedback-option small, .adm-feedback-candidate small { display: block; font-size: 12px; line-height: 1.5; color: var(--ink-60); }

@@ -20,7 +20,7 @@
         <label v-for="option in options" :key="option.scope" class="share-scope">
           <span v-if="compact" class="share-scope-icon" aria-hidden="true"><component :is="option.scope === 'operator' ? Users : Gem" :size="22" /></span>
           <span class="share-scope-copy">{{ option.label }}<template v-if="!compact">分享</template><small class="share-scope-description">{{ option.scope === 'operator' ? '公开此账号中已持有密探的档案与佩戴星石' : '公开云端已保存的全部星石、背包情况与经验星曜数量' }}</small><small class="share-scope-status" :class="{ 'is-enabled': scopes.includes(option.scope) }">{{ busy ? '更新中…' : scopes.includes(option.scope) ? '已开启' : '未开启' }}</small></span>
-          <input type="checkbox" role="switch" :aria-label="option.label + '分享'" :checked="scopes.includes(option.scope)"
+          <input type="checkbox" role="switch" :class="{ 'field-unstyled': compact }" :aria-label="option.label + '分享'" :checked="scopes.includes(option.scope)"
             :disabled="!accountId || busy" @change="toggleScope(option.scope, $event)" />
         </label>
       </div>
@@ -28,7 +28,7 @@
       <label v-if="scopes.includes('operator')" class="share-scope share-tag-sharing">
         <span v-if="compact" class="share-scope-icon" aria-hidden="true"><Tags :size="22" /></span>
         <span class="share-scope-copy">公开自定义标签<small class="share-scope-description">默认不公开；开启后，所有持有分享链接的人可查看已公开密探的标签并筛选。关闭密探 BOX 会同时关闭此项。</small><small class="share-scope-status" :class="{ 'is-enabled': scopes.includes('operator_tags') }">{{ busy ? '更新中…' : scopes.includes('operator_tags') ? '已开启' : '未开启' }}</small></span>
-        <input type="checkbox" role="switch" aria-label="公开自定义标签" :checked="scopes.includes('operator_tags')"
+        <input type="checkbox" role="switch" :class="{ 'field-unstyled': compact }" aria-label="公开自定义标签" :checked="scopes.includes('operator_tags')"
           :disabled="!accountId || busy" @change="toggleScope('operator_tags', $event)" />
       </label>
       <template v-if="share?.active && share.share_code">
@@ -162,7 +162,7 @@ onBeforeUnmount(() => { requestSeq++; loadSeq++ })
 .section-kicker { display: block; margin-bottom: 6px; color: var(--theme-accent-text, var(--accent-strong)); font-size: 11px; font-weight: 800; letter-spacing: .14em }
 .share-scopes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 14px }
 .share-scope { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-height: var(--control-h); padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 12.5px; color: var(--ink); cursor: pointer }
-.share-scope input { flex: none; width: 18px; height: 18px; accent-color: var(--tea) }
+.share-scope input { flex: none; width: 18px; height: 18px }
 .share-scope-copy { min-width: 0; overflow-wrap: anywhere }
 .share-scope-description { display: block; margin-top: 2px; color: var(--ink-60); font-size: 12px; font-weight: 400; line-height: 1.6 }
 .share-scope-status { display: block; margin-top: 2px; color: var(--ink-60); font-size: 11px; font-weight: 400 }
@@ -172,7 +172,7 @@ onBeforeUnmount(() => { requestSeq++; loadSeq++ })
 .share-scope-note { margin-top: 4px }
 .share-values { display: grid; gap: 8px; margin-top: 14px; min-width: 0 }
 .share-values label { display: grid; gap: 6px; min-width: 0; color: var(--ink-60); font-size: 11.5px; font-weight: 800 }
-.share-values input { width: 100%; min-width: 0; min-height: var(--control-h); box-sizing: border-box; padding: 5px 12px; border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper); font: 12px var(--font-d); font-weight: 400; }
+.share-values input { width: 100%; min-width: 0; min-height: var(--control-h); box-sizing: border-box; padding: 5px 12px; color: var(--ink); font: 12px var(--font-d); font-weight: 400; }
 .share-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
 .share-code-actions { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line) }
 .share-button { min-height: var(--control-h); border: 1px solid var(--tea); border-radius: 999px; padding: 7px 12px; color: var(--on-strong); background: var(--tea); font: 700 12.5px var(--font-b); cursor: pointer }

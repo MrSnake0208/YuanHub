@@ -202,7 +202,6 @@ onBeforeUnmount(() => {
 .redeem-event-link { display: inline-flex; align-items: center; min-height: var(--control-h-sm); color: var(--theme-strong-text, var(--tea)); font-size: 13px; }
 .redeem-urgent { color: var(--theme-danger-text, var(--rouge)); font-weight: 700; }
 .redeem-check { display: inline-flex; align-items: center; gap: 5px; min-height: var(--control-h-sm); color: var(--ink); font-size: 13px; }
-.redeem-check input { accent-color: var(--tea); }
 .redeem-copy span, .redeem-fold, .redeem-actions button {
   display: inline-flex; align-items: center; gap: 5px; padding-inline: 10px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--cream);

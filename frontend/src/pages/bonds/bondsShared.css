@@ -2,11 +2,12 @@
 .bonds-main { min-width: 0; }
 .bond-workspace { padding-block: 16px 40px; }
 .bonds-page button, .bonds-page input, .bonds-page select, .bonds-page textarea { font: inherit; }
-.bonds-page button, .bonds-page select, .bonds-page input:not([type=checkbox]), .bonds-page textarea { border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; color: var(--ink); background: var(--surface); max-width: 100%; min-width: 0; box-sizing: border-box; }
+.bonds-page button { border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--surface); }
+.bonds-page button, .bonds-page select, .bonds-page input:not([type=checkbox]), .bonds-page textarea { padding: 7px var(--field-native-end, 10px) 7px 10px; max-width: 100%; min-width: 0; box-sizing: border-box; }
 .bonds-page button { cursor: pointer; }
 .bonds-page button:disabled { opacity: .55; cursor: default; }
 .bonds-page button[aria-pressed=true] { background: var(--tea); color: var(--on-strong); border-color: var(--tea); }
-.bonds-page :is(button, input, select, textarea, summary, a):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
+.bonds-page :is(button, summary, a):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
 .bond-error { color: var(--theme-danger-text, var(--rouge)); }
 .bond-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 14px; }
 .bond-toolbar label, .bond-exchange > label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -28,7 +29,7 @@
 .bonds-codex .bond-header-action { font-size: 13px; white-space: nowrap; }
 .bonds-codex :where(.bonds-main) button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .bonds-codex :where(.bonds-main) button:not(:disabled) { transition: background-color .15s, border-color .15s; }
-.bonds-codex :is(input[type=checkbox], progress) { accent-color: var(--tea); }
+.bonds-codex progress { accent-color: var(--tea); }
 .bond-tabs { display: inline-flex; flex-wrap: wrap; gap: 8px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .bonds-codex .bond-tabs button { min-height: var(--control-h-sm); padding-inline: 14px; border: 1px solid transparent; }
 .bonds-codex .bond-tabs button[aria-selected=true] { border-color: var(--line); background: color-mix(in srgb, var(--yellow) 45%, var(--surface)); color: var(--theme-strong-text, var(--tea)); font-weight: 700; }
@@ -50,7 +51,7 @@
 .bond-search-row { display: flex; gap: 12px; }
 .bonds-codex .bond-search { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding-inline: 12px; border: 1px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--paper) 40%, var(--surface)); }
 .bonds-codex .bond-search:focus-within { border-color: var(--theme-focus, var(--accent)); }
-.bonds-codex .bond-search input { width: 100%; padding: 10px 0; border: 0; background: transparent; }
+.bonds-codex .bond-search input { box-shadow: none; width: 100%; padding: 10px 0; border: 0; background: transparent; }
 .bond-search svg { flex: none; }
 .bond-search-row > button { flex: none; font-size: 13px; }
 .bond-search-help { display: none; margin: 6px 0 0; color: var(--bond-muted); font-size: 12px; line-height: 1.6; }

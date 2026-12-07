@@ -50,12 +50,12 @@
 .feedback-status-tabs button:hover { border-color: var(--yellow-deep); color: var(--ink); }
 .feedback-status-tabs button.on { border-color: var(--yellow-deep); background: var(--yellow); color: var(--ink); }
 .feedback-filter { color: var(--ink-60); }
-.feedback-filter select { border: 1px solid var(--line); border-radius: 7px; outline: 0; background: var(--surface); color: var(--ink); }
+.feedback-filter select { color: var(--ink); }
 .feedback-filter select:focus { border-color: var(--theme-focus, var(--accent)); }
 .feedback-result-meta { color: var(--ink-35); }
 .feedback-mark-read-count { border-radius: 999px; background: var(--yellow); color: var(--ink); }
 
-.feedback-form-control { border: 1px solid var(--line); border-radius: 7px; outline: 0; background: var(--surface); color: var(--ink); }
+.feedback-form-control { color: var(--ink); }
 .feedback-form-control:focus { border-color: var(--theme-focus, var(--accent)); box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.1); }
 .feedback-form-control::placeholder { color: var(--ink-35); }
 .feedback-media-field { border-radius: 7px; transition: background-color .16s ease, outline-color .16s ease; }

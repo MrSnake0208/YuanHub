@@ -109,7 +109,7 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
 .rarity-options button { min-height: 32px; padding: 5px 10px; border-radius: 5px; font-size: 11px; }
 .rarity-options [aria-pressed="true"] { background: var(--surface); color: var(--theme-strong-text, var(--tea)); box-shadow: 0 1px 4px rgba(var(--theme-shadow-rgb, 73, 59, 44), .1); font-weight: 800; }
 .prof-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }
-.prof-filter select { min-width: 44px; min-height: var(--control-h); padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--ink); font-size: 16px; font-weight: 400; }
+.prof-filter select { min-width: 44px; min-height: var(--control-h); padding: 0 var(--field-select-end) 0 8px; color: var(--ink); font-size: 16px; font-weight: 400; }
 .picker-results { block-size: min(276px, 42dvh); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--reward-gold-soft) transparent; }
 .reward-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; padding: 4px; }
 .reward-tile-wrap { position: relative; min-width: 0; --tile-size: 62px; --tile-half: 31px; --tile-padding: 8px; }

@@ -1503,7 +1503,7 @@ onBeforeUnmount(() => {
 /* —— 复用全局 CSS 变量（不新增色值），对齐密探页版式 —— */
 .quick-mode-context { color: var(--ink-60); }
 .quick-save-guidance { color: var(--ink-60); }
-.quick-main button:focus-visible, .quick-main input:focus-visible, .quick-main summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
+.quick-main button:focus-visible, .quick-main summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
 .quick-session-summary { color: var(--ink-60); }
 .entry-mode .btn { border: 1px solid var(--line); background: var(--surface); color: var(--theme-strong-text, var(--tea)); }
 .entry-mode .btn[aria-pressed="true"] { background: var(--tea); color: var(--on-strong); }
@@ -1645,11 +1645,6 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--ink);
   outline: none;
-  -moz-appearance: textfield;
-}
-.bf input::-webkit-outer-spin-button,
-.bf input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
 }
 .bf i {
   color: var(--ink-35);
@@ -1680,12 +1675,7 @@ onBeforeUnmount(() => {
 
 /* ---- 搜索 ---- */
 .op-search-input {
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
   color: var(--ink);
-  background: var(--paper);
-  outline: none;
-  transition: border-color 0.3s;
 }
 .op-search-input:focus {
   border-color: var(--theme-focus, var(--accent));
@@ -1753,7 +1743,6 @@ onBeforeUnmount(() => {
   border-color: var(--yellow-deep);
 }
 .op-check {
-  accent-color: var(--accent-strong);
   cursor: pointer;
 }
 .op-ph {

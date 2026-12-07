@@ -7,7 +7,7 @@
   .records-count { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; gap: 3px; padding: 7px 8px; border-radius: 20px; background: var(--cream); white-space: nowrap; font-size: 11px; }
   .records-count strong { font: 700 13px/1.5 var(--font-d); }
   .records-count small { font-size: 10px; }
-  .records-filter-select { grid-column: 2; grid-row: 1; min-width: 0; width: 100%; min-height: 34px; padding: 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: 600 12px/1.4 var(--font-b); }
+  .records-filter-select { grid-column: 2; grid-row: 1; min-width: 0; width: 100%; min-height: 34px; padding: 6px var(--field-select-end) 6px 6px; color: var(--ink); font: 600 12px/1.4 var(--font-b); }
   .records-report-entry { grid-column: 3; grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; padding: 6px 8px; border-radius: 9px; font: 700 12px/1.5 var(--font-b); }
   .records-head > .act-btn { display: none; }
   .load-more { display: block; justify-self: center; margin: 8px auto; padding: 8px 24px; border-radius: 20px; font-size: 13px; }

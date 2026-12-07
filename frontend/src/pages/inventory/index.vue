@@ -3423,7 +3423,7 @@ async function startStockEdit(scopeEntries, scopeName) {
     return;
   }
   if (!accountId.value) {
-    alert("请先创建并选择一个子账号");
+    await dialog.alert("请先创建并选择一个子账号");
     return;
   }
   const context = stockContext.value;
@@ -4360,7 +4360,7 @@ async function fillExample() {
       importError.value = "";
     }
   } catch (err) {
-    if (!inventoryDisposed && contextSeq === inventoryContextSeq && exchangeSeq === inventoryExchangeSeq) alert(humanErr(err, "加载示例失败"));
+    if (!inventoryDisposed && contextSeq === inventoryContextSeq && exchangeSeq === inventoryExchangeSeq) await dialog.alert(humanErr(err, "加载示例失败"));
   } finally {
     if (contextSeq === inventoryContextSeq && exchangeSeq === inventoryExchangeSeq) loadingExample.value = false;
   }
@@ -4382,7 +4382,7 @@ async function doExport(allAccounts = false) {
     downloadJson(data, filename);
     exportNotice.value = backupDownloadNotice(filename);
   } catch (err) {
-    if (current()) alert(humanErr(err, "导出失败"));
+    if (current()) await dialog.alert(humanErr(err, "导出失败"));
   } finally {
     if (exchangeSeq === inventoryExchangeSeq) exporting.value = false;
   }
@@ -4857,25 +4857,17 @@ onBeforeUnmount(function () {
 }
 .agent-controls select,
 .agent-control-search input {
-  border: 1.5px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
   color: var(--ink);
-  outline: none;
 }
 .agent-select-control > svg {
   color: var(--ink-60);
   pointer-events: none;
 }
 .agent-select-control select {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
   cursor: pointer;
 }
 .agent-select-control:hover select {
   border-color: var(--accent);
-  background: var(--paper);
 }
 .agent-controls select:focus,
 .agent-control-search input:focus {
@@ -4883,7 +4875,6 @@ onBeforeUnmount(function () {
 }
 .agent-select-control select:focus {
   border-color: var(--theme-focus, var(--accent));
-  background: var(--paper);
 }
 .agent-control-search > svg {
   color: var(--ink-35);
@@ -4976,9 +4967,6 @@ onBeforeUnmount(function () {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 2px;
 }
-.agent-gold-filter input {
-  accent-color: var(--tea);
-}
 .agent-filter-group {
   border-bottom: 1px solid var(--line);
 }
@@ -5011,9 +4999,6 @@ onBeforeUnmount(function () {
 .agent-filter-options label:focus-within {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 1px;
-}
-.agent-filter-options input {
-  accent-color: var(--tea);
 }
 .agent-sort-direction,
 .agent-reset {
@@ -5126,12 +5111,7 @@ onBeforeUnmount(function () {
   color: var(--ink-35);
 }
 .range input {
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
   color: var(--ink);
-  background: var(--paper);
-  outline: none;
-  transition: border-color 0.3s;
 }
 .range input:focus {
   border-color: var(--theme-focus, var(--accent));
@@ -5262,11 +5242,7 @@ onBeforeUnmount(function () {
 }
 .acquired-filters select,
 .acquired-filters input {
-  border: 1.5px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
   color: var(--ink);
-  outline: none;
 }
 .acquired-filters select {
   cursor: pointer;
@@ -5304,7 +5280,6 @@ onBeforeUnmount(function () {
   outline-offset: 2px;
 }
 .acquired-rarity-filter input {
-  accent-color: var(--tea);
   cursor: pointer;
 }
 .acquired-overview .slot-ic:not(.is-agent) {
@@ -5642,13 +5617,6 @@ onBeforeUnmount(function () {
   background: var(--surface);
   color: var(--ink);
   outline: none;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.stock-count-input::-webkit-inner-spin-button,
-.stock-count-input::-webkit-outer-spin-button {
-  appearance: none;
-  -webkit-appearance: none;
 }
 .stock-stepper.invalid .stock-count-input {
   color: var(--theme-danger-text, var(--rouge));
@@ -5931,9 +5899,6 @@ onBeforeUnmount(function () {
 .stock-baseline-confirmation {
   color: var(--ink);
 }
-.stock-baseline-confirmation input {
-  accent-color: var(--tea);
-}
 
 @media (min-width: 1200px) {
   .manifest-toolbar {
@@ -6028,7 +5993,6 @@ onBeforeUnmount(function () {
   .acquired-filters select,
   .acquired-filters input {
     border-radius: 8px;
-    background: var(--paper);
   }
   .acquired-ledger {
     border-radius: 12px;

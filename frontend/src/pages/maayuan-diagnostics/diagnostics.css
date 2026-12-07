@@ -51,7 +51,7 @@
 .diagnostic-detail-footer p { margin: 8px 0 0; font-size: 13px; }
 .diagnostic-action-link { color: var(--theme-strong-text, var(--tea)); font-size: 13px; }
 .diagnostic-note { display: grid; gap: 6px; margin: 0 0 8px; font-size: 13px; }
-.diagnostic-note textarea { width: 100%; min-width: 0; padding: 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font: inherit; resize: vertical; min-height: 52px; max-height: 20vh; max-height: 20dvh; font-size: 16px; }
+.diagnostic-note textarea { width: 100%; min-width: 0; padding: 10px; color: var(--ink); font: inherit; resize: vertical; min-height: 52px; max-height: 20vh; max-height: 20dvh; font-size: 16px; }
 .diagnostic-note textarea:focus { min-height: 96px; }
 .diagnostic-key-info { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; font-size: 12px; line-height: 1.7; }
 .diagnostic-key-info div { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -10,7 +10,7 @@
 .ledger-heading { min-width: 0; }
 .ledger-error { margin: 12px 16px 0; }
 .ledger-error ul { padding-inline-start: 18px; }
-.ledger-error a, .ledger-admin small { color: var(--theme-danger-text, var(--rouge)); }
+.ledger-error a { color: var(--theme-danger-text, var(--rouge)); }
 .ledger-admin [aria-invalid="true"] { border-color: var(--rouge); }
 .ledger-hint { color: var(--ink-60); font-size: 13px; }
 .ledger-check { display: flex; align-items: center; gap: 8px; min-height: var(--control-h-sm); font-size: 14px; }

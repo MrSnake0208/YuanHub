@@ -942,8 +942,7 @@ onScopeDispose(() => {
 .fields, .slot-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .fields > label, .slot-fields > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--ink-60); font-size: 13px; font-weight: 600; }
 .fields :is(input:not([type="checkbox"]), select), .slot-fields :is(input, select) {
-  width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 10px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--ink); font: 14px var(--font-b);
+  width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 var(--field-native-end, 10px) 0 10px; color: var(--ink); font: 14px var(--font-b);
 }
 .wish-mode > span { display: flex; align-items: flex-start; gap: 8px; }
 .wish-mode input { flex: none; margin-top: 2px; }

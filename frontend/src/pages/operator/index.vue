@@ -9328,9 +9328,6 @@ p.editor-open-toast {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.export-option input {
-  accent-color: var(--accent);
-}
 .export-option b {
   color: var(--ink);
 }
@@ -9357,12 +9354,7 @@ p.editor-open-toast {
   color: var(--ink-60);
 }
 .import-box textarea {
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
   color: var(--ink);
-  background: var(--paper);
-  outline: none;
-  transition: border-color 0.3s;
 }
 .import-box textarea:focus {
   border-color: var(--theme-focus, var(--accent));
@@ -9390,9 +9382,6 @@ p.editor-open-toast {
   background: var(--cream);
   color: var(--ink);
   cursor: pointer;
-}
-.import-review-confirm input {
-  accent-color: var(--accent);
 }
 .import-preview-warning {
   color: var(--theme-danger-text, var(--rouge));
@@ -9798,7 +9787,6 @@ p.editor-open-toast {
   background: var(--yellow);
   color: var(--theme-strong-text, var(--tea));
 }
-.current-sort-field select:focus-visible,
 .current-sort-direction:focus-visible,
 .current-favorite-sort:focus-visible {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
@@ -9857,7 +9845,6 @@ p.editor-open-toast {
   user-select: none;
 }
 .batch-select-all input {
-  accent-color: var(--accent);
   cursor: pointer;
 }
 .batch-select-all.disabled {
@@ -10196,8 +10183,9 @@ p.editor-open-toast {
   gap: 6px;
 }
 .relationship-sort select {
+  min-height: 0;
   border: 0;
-  background: transparent;
+  background-color: transparent;
   color: var(--ink);
   font-size: 12.5px;
   font-weight: 700;

@@ -66,7 +66,7 @@
 .field-label { display: flex; align-items: center; gap: 8px; color: var(--ink-60); font-size: var(--fs-secondary); font-weight: 700; }
 .field-label small { color: var(--ink-35); font-size: var(--fs-caption); font-weight: 600; }
 .check { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-60); font: 600 var(--fs-secondary) var(--font-b); white-space: nowrap; cursor: pointer; }
-.check input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent-strong); }
+.check input { width: 15px; height: 15px; margin: 0; }
 .level-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
 .seg { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 2px; padding: 3px; border-radius: 10px; background: var(--paper); }
@@ -83,8 +83,7 @@
 .odd-row label { color: var(--ink-60); font-size: var(--fs-secondary); font-weight: 700; }
 .odd-input { display: flex; align-items: center; height: var(--control-h-sm); padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .odd-input:focus-within { border-color: var(--accent); }
-.odd-input input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: 800 15px var(--font-d); outline: none; -moz-appearance: textfield; }
-.odd-input input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.odd-input input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: 800 15px var(--font-d); outline: none; }
 .odd-input span { flex: none; color: var(--ink-35); font: 700 var(--fs-caption) var(--font-d); }
 .odd-input.full input { color: var(--accent-strong); }
 .max-btn { position: relative; height: var(--control-h-sm); border: 1px solid var(--yellow-deep); border-radius: 999px; background: var(--yellow); color: var(--ink); font: 800 var(--fs-caption) var(--font-b); cursor: pointer; }

@@ -289,7 +289,7 @@ h2 { color: var(--theme-strong-text, var(--tea)); font: 900 20px/1.5 var(--font-
 p, span, time { color: var(--theme-strong-text, var(--tea)); line-height: 1.7; }
 ul { list-style: none; }
 .todo-check { cursor: pointer; }
-.todo-check input { accent-color: var(--tea); cursor: inherit; }
+.todo-check input { cursor: inherit; }
 .todo-check.is-disabled { opacity: .6; cursor: wait; }
 .todo-title { font-weight: 700; }
 .is-complete .todo-title { text-decoration: line-through; font-weight: 400; }
@@ -305,7 +305,7 @@ a, button { color: var(--theme-strong-text, var(--tea)); font-weight: 700; }
 .todo-heading a:hover, .todo-event-link:hover, .todo-add:hover { text-decoration: underline; }
 button { border: 1px solid var(--line); background: var(--cream); cursor: pointer; }
 button:disabled { opacity: .6; cursor: wait; }
-a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 </style>
 <style scoped src="./todaySubscriptionDesktop.css"></style>
 <style scoped src="./todaySubscriptionMobile.css"></style>

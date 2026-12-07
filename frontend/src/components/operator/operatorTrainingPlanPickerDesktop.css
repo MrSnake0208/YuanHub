@@ -17,7 +17,7 @@
 .plan-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .plan-heading-actions > button { min-height: 40px; padding: 0 10px; white-space: nowrap; }
 button, select, input { font-family: var(--font-b); }
-button, select { min-height: 40px; padding: 8px 12px; }
+button, select { min-height: 40px; padding: 8px var(--field-native-end, 12px) 8px 12px; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; font-weight: 750; }
 
 .plan-dialog { margin: auto; width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: visible; padding: 0; }

@@ -151,6 +151,14 @@ V3 名册与分享卡立绘挂载后主动排队加载，与库存图片共用�
 - 下层弹窗不得越过上层弹窗响应 Escape：顶层弹窗打开时，详情层必须让出 Escape，只关闭最上层。
 - 弹窗复用 `useModalFocus`：同步记录打开前的焦点，待 DOM 与模板 ref 更新后再把焦点移入弹窗；重渲染时保留已在弹窗内的焦点，包括录入字段和校验错误摘要；关闭后恢复到发起入口，嵌套弹窗保留父层焦点约束。
 
+### 5.6 表单控件与危险确认
+
+原生文本框、数字框、下拉、复选框和单选框默认使用 [form-controls.css](../../src/styles/form-controls.css) 的外壳与焦点态；常用自绘下拉使用 [SoftSelect](../../src/components/ui/SoftSelect.vue)。管理端 `.adm-field` 使用奶油底，工具栏和玩家筛选使用默认底；暗色输入槽使用较深的纸底。原生下拉展开沿用浏览器面板。
+
+页面局部样式优先只设置宽度、间距和组合方式。混合输入与下拉的紧凑布局可用 `var(--field-native-end, 原右内边距)` 给原生下拉留箭头空间。自绘开关及由外部容器管理焦点的组合输入可用 `.field-unstyled` 保留自身外观与焦点反馈。说明用 `.field-help`；错误用 `.field-error`，并用 `aria-invalid` 和 `aria-describedby` 将错误关联到字段。
+
+确认、提示与短文本输入使用 [dialog](../../src/utils/dialog.js)，等待结果后再执行操作。危险确认使用 `type: 'danger'`，按钮写明动作；可用 `target: { label, meta }` 展示对象名称与关键数据。危险确认默认聚焦取消。
+
 ---
 
 ## 6. 响应式与跨设备约束

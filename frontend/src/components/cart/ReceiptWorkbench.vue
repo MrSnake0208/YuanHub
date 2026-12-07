@@ -735,9 +735,6 @@ function moveTabFocus(event) {
   width: 86px;
   height: 28px;
   padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
   color: var(--ink);
   text-align: right;
   font-family: var(--font-d);

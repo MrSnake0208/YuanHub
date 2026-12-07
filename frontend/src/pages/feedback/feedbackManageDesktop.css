@@ -26,7 +26,7 @@
 .feedback-work-queues button span { color: var(--ink-35); font: 700 12px var(--font-d); }
 .feedback-work-queues button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 0 var(--line); }
 .feedback-work-queues button.on span { color: var(--theme-accent-text, var(--accent-strong)); }
-.fw-select, .fw-inline-note { min-width: 0; height: var(--control-h); padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: 13px var(--font-b); }
+.fw-select, .fw-inline-note { min-width: 0; height: var(--control-h); padding: 0 var(--field-native-end, 10px) 0 10px; color: var(--ink); font: 13px var(--font-b); }
 .fw-toolbar-filters > .fw-select { max-width: 156px; }
 .fw-unread { align-self: stretch; display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--theme-accent-text, var(--accent-strong)); font: 700 12.5px var(--font-b); white-space: nowrap; cursor: pointer; }
 .fw-unread:hover:not(:disabled) { background: var(--theme-wash, var(--cream)); }
@@ -113,4 +113,4 @@
 .feedback-history-body > .feedback-workflow-error { color: var(--theme-danger-text, var(--rouge)); }
 .feedback-workflow-events li { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
 
-:where(.manage-feedback, .feedback-history-dialog) :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: -2px; }
+:where(.manage-feedback, .feedback-history-dialog) button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: -2px; }

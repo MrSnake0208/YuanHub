@@ -299,7 +299,7 @@
 .agent-select-control select {
   width: 100%;
   min-width: 112px;
-  padding: 8px 28px 8px 32px;
+  padding: 8px var(--field-select-end) 8px 32px;
 }
 .agent-control-search input {
   width: 210px;
@@ -758,7 +758,7 @@
   font-size: 12px;
 }
 .acquired-filters select {
-  padding: 7px 30px 7px 10px;
+  padding: 7px var(--field-select-end) 7px 10px;
 }
 .acquired-filters input {
   width: 172px;
@@ -1428,9 +1428,6 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-align: center;
-}
-.stock-count-input::-webkit-inner-spin-button, .stock-count-input::-webkit-outer-spin-button {
-  margin: 0;
 }
 .slot {
   display: flex;

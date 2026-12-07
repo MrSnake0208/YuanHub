@@ -2,7 +2,7 @@
   <Teleport to="body">
     <Transition name="dialog">
       <div v-if="state.visible" class="dialog-mask" :class="{ 'is-short-viewport': shortViewport }" :style="viewportStyle">
-        <div ref="dialogEl" @focusin="revealFocusedControl" class="dialog" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message" tabindex="-1">
+        <div ref="dialogEl" @focusin="revealFocusedControl" class="dialog" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" :aria-describedby="state.target ? 'app-dialog-target app-dialog-message' : 'app-dialog-message'" tabindex="-1">
           <div class="dialog-head">
             <span id="app-dialog-title" class="dialog-title">
               <span class="dialog-ic" :class="'ic-' + state.type" aria-hidden="true">
@@ -16,6 +16,10 @@
           </div>
 
           <div ref="scrollBody" class="dialog-body">
+            <div v-if="state.target" id="app-dialog-target" class="dialog-target">
+              <strong>{{ state.target.label }}</strong>
+              <span v-if="state.target.meta">{{ state.target.meta }}</span>
+            </div>
             <p id="app-dialog-message" class="dialog-msg">{{ state.message }}</p>
             <div v-if="state.mode === 'choice'" class="dialog-choices">
               <button
@@ -185,8 +189,21 @@ useModalFocus(() => state.visible, dialogEl, {
   transition: color .2s ease, background-color .2s ease;
 }
 .dialog-close:hover { color: var(--ink); background: var(--paper) }
-.dialog-msg {
-  color: var(--ink-60);
+.dialog-msg { color: var(--ink-60); }
+.dialog-target {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--theme-danger-line, color-mix(in srgb, var(--rouge) 35%, transparent));
+  border-radius: var(--field-radius);
+  background: var(--theme-danger-wash, color-mix(in srgb, var(--rouge) 6%, transparent));
+  overflow-wrap: anywhere;
+}
+.dialog-target strong { font-size: 14px; }
+.dialog-target span { color: var(--ink-60); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) {
+  .dialog-target, .dialog-target + .dialog-msg { margin-inline-start: 44px; }
 }
 .dialog-choice {
   border: 1px solid var(--line);
@@ -205,8 +222,6 @@ useModalFocus(() => state.visible, dialogEl, {
   color: var(--ink-60);
   cursor: pointer;
 }
-.dialog-check input { accent-color: var(--accent); }
-.dialog-check input:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
   .dialog-choice:hover { border-color: var(--accent); background: var(--surface); }
   .dialog-choice.is-primary:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
@@ -214,15 +229,6 @@ useModalFocus(() => state.visible, dialogEl, {
 .dialog-field-label {
   color: var(--ink);
 }
-.dialog-field input {
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  color: var(--ink);
-  background: var(--paper);
-  outline: none;
-  transition: border-color .2s ease, background-color .2s ease;
-}
-.dialog-field input:focus { border-color: var(--theme-focus, var(--accent)); background: var(--surface) }
 .dlg-btn {
   border-radius: 12px;
   cursor: pointer;

@@ -86,10 +86,9 @@ defineExpose({ open })
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .saved-period { display: block; width: 100%; text-align: left; }
 .daily-field { display: grid; grid-template-columns: 1fr minmax(120px, 1fr); align-items: center; gap: 12px; margin: 16px 0; }
-.daily-field input { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.daily-field input { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
 .daily-toggle { display: flex; align-items: center; gap: 8px; }
-.daily-toggle input { accent-color: var(--accent); }
 .daily-preview { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
 .daily-link { border: 0; padding: 8px 0; background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer; }
-input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

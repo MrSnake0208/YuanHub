@@ -417,8 +417,6 @@ function onImageError(event) {
 .ranking-switch button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 1px }
 .ranking-checkbox { color: var(--ink-60); font-weight: 800; cursor: pointer; user-select: none }
 .ranking-checkbox:has(input:disabled) { opacity: .55; cursor: not-allowed }
-.ranking-checkbox input { accent-color: var(--accent) }
-.ranking-checkbox input:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
 .ranking-state { color: var(--ink-35); font-weight: 700 }
 .ranking-hint { color: var(--ink-35); font-weight: 700 }
 .ranking-hint.is-error, .ranking-state.is-error { color: var(--theme-danger-text, var(--rouge)) }

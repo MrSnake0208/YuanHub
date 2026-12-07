@@ -49,15 +49,14 @@
 .picker-quality { width: 74px; }
 .picker-view { width: 118px; }
 .picker-sort { width: 102px; }
-.picker-filter :deep(.soft-select-trigger) { box-sizing: border-box; height: var(--control-h-sm); min-height: var(--control-h-sm); padding: 0 20px 2px 8px; font-size: var(--fs-caption); }
-.picker-filter :deep(.soft-select-trigger::after) { right: 8px; width: 6px; height: 6px; }
+.picker-filter { --field-select-end: 25px; --field-chevron-offset: 8px; }
+.picker-filter :deep(.soft-select-trigger) { padding-inline-start: 8px; }
 /* Keep options inside the dialog's focus trap, but outside its overflow clipping. */
 .picker-filter :deep(.soft-select .soft-select-listbox) {
   position: fixed; box-sizing: border-box; inset: var(--picker-menu-y) auto auto var(--picker-menu-left);
   width: var(--picker-menu-width); max-height: var(--picker-menu-height); transform: translateY(var(--picker-menu-shift));
   overscroll-behavior: contain;
 }
-.picker-filter :deep(.soft-select-option) { min-height: var(--control-h-sm); padding: 4px 8px; }
 .usage { display: flex; gap: 6px; }
 .usage button { position: relative; height: var(--control-h-sm); padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-60); font: 700 var(--fs-caption) var(--font-b); white-space: nowrap; cursor: pointer; }
 .usage button::after { position: absolute; inset: -8px -3px; content: ""; }
@@ -66,7 +65,7 @@
 .pk-search svg { flex: none; }
 .pk-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: 500 var(--fs-secondary) var(--font-b); outline: none; }
 .picker-check { display: inline-flex; align-items: center; gap: 5px; min-height: var(--control-h-sm); color: var(--ink-60); font: 600 var(--fs-secondary) var(--font-b); white-space: nowrap; cursor: pointer; }
-.picker-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent-strong); }
+.picker-check input { width: 15px; height: 15px; margin: 0; }
 .cand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .cand {
   display: grid; align-content: start; gap: 3px; min-width: 0; padding: 8px 6px;

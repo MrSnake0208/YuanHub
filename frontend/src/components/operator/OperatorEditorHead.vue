@@ -17,7 +17,7 @@
         <span v-if="editingOp.prof" class="agent-tag"><img v-if="profIcon(editingOp.prof)" :src="profIcon(editingOp.prof)" alt="" />{{ editingOp.prof }}</span>
         <span v-if="firstSubProf(editingOp)" class="agent-tag">{{ firstSubProf(editingOp) }}</span>
         <label class="own-switch" :class="{ off: !editForm.owned }">
-          <input type="checkbox" role="switch" aria-label="已拥有" :checked="editForm.owned" :disabled="savingEdit" @change="emit('set-owned', $event.target.checked)" />
+          <input class="field-unstyled" type="checkbox" role="switch" aria-label="已拥有" :checked="editForm.owned" :disabled="savingEdit" @change="emit('set-owned', $event.target.checked)" />
           <span class="own-track" aria-hidden="true"></span>{{ editForm.owned ? '已拥有' : '未拥有' }}
         </label>
       </div>

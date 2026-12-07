@@ -164,10 +164,9 @@ function toggleRange(key, event) {
 .growth-filter-range legend { color: var(--theme-strong-text, var(--tea)); }
 .growth-filter-range legend small { color: var(--ink-60); }
 .growth-filter-enable { color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
-.growth-filter-enable input { accent-color: var(--accent); }
 .growth-filter-bounds label { color: var(--ink-60); }
-.growth-filter-bounds input, .growth-filter-bounds select, .growth-filter-awakened-select { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
-.growth-filter-range input:focus-visible, .growth-filter-bounds select:focus-visible, .growth-filter-awakened-select:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 1px; }
+.growth-filter-bounds input, .growth-filter-bounds select, .growth-filter-awakened-select { color: var(--ink); }
+.growth-filter-awakened-select:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 1px; }
 .growth-filter-error { color: var(--theme-danger-text, var(--rouge)); }
 </style>
 <style scoped src="./operatorGrowthFiltersDesktop.css"></style>

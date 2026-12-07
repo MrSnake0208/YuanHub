@@ -135,7 +135,7 @@ async function generate(full) {
 .box-image-share p { margin: 8px 0 12px; color: var(--ink-60); font-size: 13px; }
 .box-image-share .image-error { color: var(--theme-danger-text, var(--rouge)); }
 .image-scope, .image-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
-.image-scope select { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 8px; font: inherit; }
+.image-scope select { color: var(--ink); padding: 8px var(--field-select-end) 8px 8px; font: inherit; }
 .image-actions button[aria-pressed="true"] { border-color: var(--tea); background: var(--tea); color: var(--on-strong); }
 .image-download { display: inline-flex; }
 .image-preview { display: block; width: 100%; height: auto; margin-top: 10px; border-radius: 8px; }

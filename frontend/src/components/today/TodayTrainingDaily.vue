@@ -482,7 +482,7 @@ ul { list-style: none; padding: 0; }
 .daily-unsaved .daily-details { font-weight: 700; }
 .daily-cloud { justify-content: center; border-top: 1px dashed var(--line); flex-wrap: wrap; }
 .daily-task-row { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
-.daily-task-row input { flex: none; width: 22px; height: 22px; accent-color: #527d5b; margin: 2px 0 0; cursor: pointer; }
+.daily-task-row input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; cursor: pointer; }
 .daily-task-row input:disabled { cursor: default; }
 .daily-task-copy { flex: 1; min-width: 0; }
 .daily-task-copy small { display: block; margin-top: 5px; line-height: 1.6; }
@@ -497,7 +497,7 @@ button:not(.daily-adopt) { background: var(--cream); color: var(--theme-strong-t
 button.daily-task-step { flex: none; padding: 0; font-size: 16px; line-height: 1; }
 button:disabled { cursor: default; opacity: .65; }
 .daily-adopt.is-added:disabled { opacity: 1; }
-a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 .daily-progress { font-family: var(--font-d); color: var(--theme-strong-text, var(--tea)); }
 @media (hover: hover) { .daily-details:hover { text-decoration: underline; text-underline-offset: 3px; } }
 </style>

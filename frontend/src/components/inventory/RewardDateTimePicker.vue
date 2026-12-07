@@ -3,14 +3,14 @@
     <span class="field-label"><template v-if="!inline">发生时间 </template><small>{{ timezone }}</small></span>
     <div class="datetime-inputs">
       <div class="date-input">
-        <input :value="date" type="text" inputmode="numeric" aria-label="发生日期" placeholder="YYYY-MM-DD" maxlength="10" :disabled="disabled" @input="$emit('update:date', $event.target.value)" />
+        <input class="field-unstyled" :value="date" type="text" inputmode="numeric" aria-label="发生日期" placeholder="YYYY-MM-DD" maxlength="10" :disabled="disabled" @input="$emit('update:date', $event.target.value)" />
         <button ref="dateTrigger" type="button" :disabled="disabled" aria-label="选择发生日期" :aria-expanded="calendarOpen" aria-controls="reward-calendar" @click="toggleCalendar"><CalendarDays :size="17" aria-hidden="true" /></button>
       </div>
       <div class="clock-input">
         <div class="clock-segments" role="group" aria-label="发生时刻">
           <template v-for="(column, index) in timeColumns" :key="column.label">
             <span v-if="index" aria-hidden="true">:</span>
-            <input :value="timePart(index)" :data-clock-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :aria-label="column.label" :aria-invalid="!validTimePart(index)" :disabled="disabled" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter="normalizeTimePart(index)" />
+            <input class="field-unstyled" :value="timePart(index)" :data-clock-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :aria-label="column.label" :aria-invalid="!validTimePart(index)" :disabled="disabled" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter="normalizeTimePart(index)" />
           </template>
         </div>
         <button ref="timeTrigger" type="button" :disabled="disabled" aria-label="选择发生时刻" :aria-expanded="timeOpen" aria-controls="reward-timepicker" @click="toggleTime"><Clock3 :size="15" aria-hidden="true" /></button>
@@ -30,7 +30,7 @@
       <div class="time-columns">
         <label v-for="(column, index) in timeColumns" :key="column.label" class="time-column">
           <span class="time-column-label">{{ column.label }}</span>
-          <input :value="timePart(index)" :data-time-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :disabled="disabled" :aria-invalid="!validTimePart(index)" aria-describedby="reward-time-hint" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter.stop.prevent="finishTime" />
+          <input class="field-unstyled" :value="timePart(index)" :data-time-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :disabled="disabled" :aria-invalid="!validTimePart(index)" aria-describedby="reward-time-hint" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter.stop.prevent="finishTime" />
           <small>00–{{ column.max }}</small>
         </label>
       </div>

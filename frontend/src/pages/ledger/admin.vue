@@ -149,14 +149,14 @@
                       <legend v-if="isCatalog">编辑信息</legend>
                       <div v-if="workspace !== 'settings'" class="adm-grid-2 ledger-fields">
                         <label class="adm-field"><span>游戏 / 币种</span><select id="ledger-game" v-model="form.game" :disabled="!!form.id"><option value="daihao">代号鸢 · USD</option><option value="ru">如鸢 · CNY</option></select></label>
-                        <label class="adm-field"><span>名称</span><input id="ledger-name" v-model="form.name" maxlength="120" :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'ledger-error-name' : undefined"><small v-if="fieldErrors.name" id="ledger-error-name">{{ fieldErrors.name }}</small></label>
+                        <label class="adm-field"><span>名称</span><input id="ledger-name" v-model="form.name" maxlength="120" :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'ledger-error-name' : undefined"><small class="field-error" v-if="fieldErrors.name" id="ledger-error-name">{{ fieldErrors.name }}</small></label>
                       </div>
                       <div v-if="workspace === 'packages'" class="adm-grid-2 ledger-fields">
-                        <label v-for="field in packageFields" :key="field.key" class="adm-field"><span>{{ field.label === 'price' ? '价格（' + (form.game === 'daihao' ? 'USD' : 'CNY') + '）' : field.label }}</span><input :id="'ledger-' + field.key" v-model="form[field.key]" :type="field.type" :step="field.step" :min="field.min" :max="field.max" :maxlength="field.maxlength" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
+                        <label v-for="field in packageFields" :key="field.key" class="adm-field"><span>{{ field.label === 'price' ? '价格（' + (form.game === 'daihao' ? 'USD' : 'CNY') + '）' : field.label }}</span><input :id="'ledger-' + field.key" v-model="form[field.key]" :type="field.type" :step="field.step" :min="field.min" :max="field.max" :maxlength="field.maxlength" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small class="field-error" v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
                         <label class="adm-field">
                           <span>限购批次</span>
                           <input id="ledger-quota_batch" v-model.trim="form.quota_batch" maxlength="120" aria-describedby="ledger-quota-batch-hint">
-                          <small id="ledger-quota-batch-hint">仅在确认当前销售批次后填写；限购重置时换用新值。留空则已购记录不参与扣减。</small>
+                          <small id="ledger-quota-batch-hint" class="field-help">仅在确认当前销售批次后填写；限购重置时换用新值。留空则已购记录不参与扣减。</small>
                         </label>
                         <label class="ledger-check"><input v-model="form.enabled" type="checkbox">启用（保存后立即作为公共商品显示）</label>
                       </div>
@@ -165,11 +165,11 @@
                         <p class="ledger-hint">时间必须含时区偏移，例如 2026-10-11T12:00:00+08:00。按下面的 IANA 时区展示。新活动必须填写开始和结束；不延长历史活动。</p>
                         <p v-if="form.source_note" class="ledger-hint">{{ form.source_note }}</p>
                         <div class="adm-grid-2 ledger-fields">
-                          <label v-for="field in campaignFields" :key="field.key" class="adm-field"><span>{{ field.label }}</span><input :id="'ledger-' + field.key" v-model="form[field.key]" :placeholder="field.placeholder" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
+                          <label v-for="field in campaignFields" :key="field.key" class="adm-field"><span>{{ field.label }}</span><input :id="'ledger-' + field.key" v-model="form[field.key]" :placeholder="field.placeholder" :aria-invalid="!!fieldErrors[field.key]" :aria-describedby="fieldErrors[field.key] ? 'ledger-error-' + field.key : undefined"><small class="field-error" v-if="fieldErrors[field.key]" :id="'ledger-error-' + field.key">{{ fieldErrors[field.key] }}</small></label>
                           <label class="adm-field"><span>状态</span><select id="ledger-status" v-model="form.status"><option value="draft">草稿</option><option value="published">发布</option><option value="disabled">停用</option></select></label>
                         </div>
                         <h3>奖励档位</h3>
-                        <small v-if="fieldErrors.tiers" id="ledger-tiers" role="alert" tabindex="-1">{{ fieldErrors.tiers }}</small>
+                        <small class="field-error" v-if="fieldErrors.tiers" id="ledger-tiers" role="alert" tabindex="-1">{{ fieldErrors.tiers }}</small>
                         <article v-for="(tier, index) in form.tiers" :key="index" class="ledger-tier">
                           <div class="adm-grid-2 ledger-fields">
                             <label class="adm-field"><span>第 {{ index + 1 }} 档 · 积分门槛</span><input v-model.number="tier.points" type="number" min="1" max="10000000" step="1" :aria-label="'第' + (index + 1) + '档积分门槛'"></label>
@@ -186,7 +186,7 @@
                         </article>
                         <button class="adm-btn adm-btn-sm" type="button" @click="form.tiers.push(newTier(form.tiers.length))">添加档位</button>
                       </template>
-                      <label v-if="workspace === 'settings'" class="adm-field"><span>USD→CNY 默认参考汇率</span><input id="ledger-exchange_rate" v-model="form.exchange_rate" type="number" min="0.0001" max="10000" step="any" :aria-invalid="!!fieldErrors.exchange_rate" :aria-describedby="fieldErrors.exchange_rate ? 'ledger-error-exchange_rate' : undefined"><small v-if="fieldErrors.exchange_rate" id="ledger-error-exchange_rate">{{ fieldErrors.exchange_rate }}</small></label>
+                      <label v-if="workspace === 'settings'" class="adm-field"><span>USD→CNY 默认参考汇率</span><input id="ledger-exchange_rate" v-model="form.exchange_rate" type="number" min="0.0001" max="10000" step="any" :aria-invalid="!!fieldErrors.exchange_rate" :aria-describedby="fieldErrors.exchange_rate ? 'ledger-error-exchange_rate' : undefined"><small class="field-error" v-if="fieldErrors.exchange_rate" id="ledger-error-exchange_rate">{{ fieldErrors.exchange_rate }}</small></label>
                     </fieldset>
                     <section class="ledger-preview" aria-label="发布数据预览">
                       <h3>公开数据预览</h3>

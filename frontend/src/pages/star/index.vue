@@ -1036,17 +1036,11 @@ onBeforeUnmount(function () {
 .star-display-mode {
   grid-column: 2;
   justify-self: end;
-  --control-h: 32px;
+  --field-select-end: 25px;
+  --field-chevron-offset: 8px;
 }
-.star-display-mode :deep(.soft-select-trigger),
-.star-display-mode :deep(.soft-select-option) {
-  align-items: center;
-  font-size: 13px;
-  line-height: 1.25;
-}
-.star-display-mode :deep(.soft-select-trigger) { padding: 4px 26px 4px 10px; }
-.star-display-mode :deep(.soft-select-option) { padding: 4px 6px; }
-.star-display-mode :deep(.soft-select-trigger::after) { right: 10px; }
+.star-display-mode :deep(.soft-select-trigger) { padding-inline-start: 8px; }
+.star-display-mode :deep(.soft-select-listbox) { inset-inline-start: auto; width: max-content; min-width: 100%; }
 .page-star #product-root :deep(.review-toolbar) { border: 0; border-radius: 0; background: transparent; }
 .page-star #product-root :deep(.is-bag-view .bag-filters) { border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); }
 .page-star #product-root :deep(.filter-strip) { border: 0; }

@@ -6,7 +6,7 @@
 .developer-directory nav { padding: 12px; }
 .developer-tutorial-link { display: block; margin-bottom: 12px; font-size: 13px; color: var(--theme-strong-text, var(--tea)); }
 .developer-search { display: grid; gap: 6px; font-size: 12px; color: var(--ink-60); }
-.developer-search input { min-width: 0; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--cream); color: var(--ink); font: inherit; }
+.developer-search input { min-width: 0; width: 100%; padding: 8px; color: var(--ink); font: inherit; }
 .developer-nav-group { margin-top: 16px; }
 .developer-nav-group h2 { margin: 0 0 5px; font: 700 12px/1.6 var(--font-b); color: var(--ink-60); }
 .developer-nav-group a { display: block; padding: 6px 8px; border-radius: 4px; color: var(--ink); font-size: 13px; line-height: 1.6; text-decoration: none; overflow-wrap: anywhere; }
@@ -23,4 +23,4 @@
 .developer-state button { margin-right: 16px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--cream); color: var(--ink); font: inherit; cursor: pointer; }
 .developer-anchor-status { font-size: 13px; color: var(--theme-danger-text, var(--rouge)); }
 .developer-reading-footer { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; }
-.page-developers :where(a, button, input, summary, [tabindex]):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
+.page-developers :where(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }

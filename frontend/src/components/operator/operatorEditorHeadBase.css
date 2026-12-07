@@ -85,8 +85,6 @@
 .hero-account { overflow-wrap: anywhere; }
 .source-select summary { list-style: none; }
 .source-select summary::-webkit-details-marker { display: none; }
-.stat-input { -moz-appearance: textfield; }
-.stat-input::-webkit-inner-spin-button, .stat-input::-webkit-outer-spin-button { -webkit-appearance: none; }
 @media (min-width: 1200px) {
   .agent-editor-hero { position: sticky; top: 0; grid-row: 1 / span 2; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; padding: 0 20px 20px; background: none; z-index: 2; }
   .agent-editor-hero:has(.source-select[open]) { z-index: var(--z-popover); }

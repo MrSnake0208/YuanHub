@@ -232,8 +232,9 @@ async function loadLevels() {
   catch (_) { levels.value = []; levelLoadError.value = true }
 }
 
-function reloadLatest() {
-  if (window.confirm('重新载入会丢弃当前本地修改，确定继续吗？')) void load()
+async function reloadLatest() {
+  const id = savedId.value
+  if (await dialog.confirm({ title: '重新载入作业？', message: '重新载入会丢弃当前本地修改。', type: 'danger', confirmText: '重新载入', cancelText: '继续编辑' }) && id === savedId.value) await load()
 }
 
 function selectLevel() {
@@ -334,10 +335,18 @@ async function mutateStatus(action, success, fallback, confirmation) {
 function publish() { void mutateStatus(publishWork, '作业已发布。', '发布失败', '确认发布作业') }
 function unpublish() { void mutateStatus(unpublishWork, '作业已取消发布。', '取消发布失败', '确认取消发布') }
 async function remove() {
-  if (!window.confirm('删除后作业将不再显示，确定继续吗？')) return
+  const id = savedId.value
+  const expectedRevision = revision.value
+  if (!await dialog.confirm({
+    title: '删除作业？',
+    target: { label: document.doc.title || '未命名作业', meta: [document.game, document.stage_name].filter(Boolean).join(' · ') },
+    message: '删除后作业将不再显示。',
+    type: 'danger',
+    confirmText: '删除作业',
+  }) || id !== savedId.value || expectedRevision !== revision.value || busy.value) return
   busy.value = true
   try {
-    await deleteWork(savedId.value, revision.value)
+    await deleteWork(id, expectedRevision)
     dirty.value = false
     await router.replace('/works')
   } catch (error) { handleMutationError(error, '删除失败') }
@@ -359,9 +368,12 @@ function previewCompatibility() {
 }
 
 function beforeUnload(event) { if (dirty.value) { event.preventDefault(); event.returnValue = '' } }
-onBeforeRouteLeave(function () { return !dirty.value || window.confirm('当前有未保存修改，确定离开吗？') })
-onBeforeRouteUpdate(function () {
-  if (dirty.value && !window.confirm('当前有未保存修改，确定离开吗？')) return false
+function confirmLeave() {
+  return !dirty.value || dialog.confirm({ title: '放弃未保存的作业修改？', message: '离开后，当前修改不会保存。', type: 'danger', confirmText: '放弃修改', cancelText: '继续编辑' })
+}
+onBeforeRouteLeave(confirmLeave)
+onBeforeRouteUpdate(async function () {
+  if (!await confirmLeave()) return false
   dirty.value = false
 })
 watch(document, function () { if (!applying) { dirty.value = true; conflict.value = false } }, { deep: true })
@@ -400,9 +412,10 @@ onBeforeUnmount(function () { window.removeEventListener('beforeunload', beforeU
 .section-head { border-bottom: 1px solid var(--line); }
 .section-head > span { border-radius: 50%; background: var(--yellow); }
 .section-head p { color: var(--ink-60); }
+.editor-section { --field-fill: var(--field-bg-form); }
 label, fieldset { color: var(--ink-60); }
-input, select, textarea { border: 1px solid var(--line); border-radius: 10px; background: var(--cream); color: var(--ink); }
-input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+input, select, textarea { color: var(--ink); }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .round-editor { border: 1px solid var(--line); border-radius: 16px; background: var(--cream); }
 .action-editor { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .action-order { border-radius: 50%; background: var(--yellow); }

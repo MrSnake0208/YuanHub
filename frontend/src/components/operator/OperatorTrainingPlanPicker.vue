@@ -377,8 +377,8 @@ onBeforeUnmount(() => {
 .plan-start-options, .plan-start-date, .plan-start label { display: flex; align-items: center; gap: 5px; }
 .plan-start-options { flex-wrap: wrap; column-gap: 8px; }
 .plan-start label { min-height: var(--control-h-sm); font-size: 13px; white-space: nowrap; }
-.plan-start input[type="radio"] { flex: none; margin: 0; accent-color: var(--accent-strong); }
-.plan-start input[type="date"] { box-sizing: border-box; width: 116px; min-width: 0; min-height: var(--control-h-sm); padding: 0 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); appearance: none; }
+.plan-start input[type="radio"] { flex: none; margin: 0; }
+.plan-start input[type="date"] { box-sizing: border-box; width: 116px; min-width: 0; min-height: var(--control-h-sm); padding: 0 4px; appearance: none; }
 .plan-start input[type="date"]:disabled { visibility: hidden; }
 .plan-title-empty { color: var(--ink-60); }
 .plan-picker-help { color: var(--ink-60); }
@@ -387,10 +387,10 @@ onBeforeUnmount(() => {
 .plan-text-action { border-color: transparent; background: transparent; color: var(--ink-60); }
 .plan-text-action:hover:not(:disabled) { background: var(--paper); color: var(--theme-strong-text, var(--tea)); }
 button, select, input { color: var(--ink); }
-button, select { border: 1px solid var(--line); border-radius: 9px; background: var(--cream); }
+button { border: 1px solid var(--line); border-radius: 9px; background: var(--cream); }
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-accent-text, var(--accent-strong)); }
-:is(button, input, select, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
+:is(button, summary):focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
 :disabled { opacity: .55; cursor: not-allowed; }
 
 .plan-dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.28); }
@@ -415,7 +415,6 @@ button:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-ac
 .plan-source-choice legend { color: var(--theme-strong-text, var(--tea)); }
 .plan-source-choice label { border: 1px solid transparent; border-radius: 9px; background: color-mix(in srgb, var(--cream) 72%, var(--surface)); cursor: pointer; }
 .plan-source-choice label.selected { border-color: var(--accent); background: color-mix(in srgb, var(--yellow) 26%, var(--surface)); }
-.plan-source-choice input { accent-color: var(--accent-strong); }
 .plan-source-choice small { color: var(--ink-60); }
 
 .plan-name-row { border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--cream) 58%, var(--surface)); }
@@ -427,7 +426,6 @@ button:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-ac
 .plan-inline-delete { border-color: color-mix(in srgb, var(--rouge) 38%, var(--line)); background: var(--surface); color: var(--theme-danger-text, var(--rouge)); }
 .plan-inline-delete:hover:not(:disabled) { border-color: var(--rouge); background: color-mix(in srgb, var(--rouge) 6%, var(--surface)); color: var(--theme-danger-text, var(--rouge)); }
 .plan-search > svg { color: var(--ink-60); pointer-events: none; }
-.plan-search input { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .plan-picker-help small { color: var(--ink-60); }
 .plan-filter-toggle { background: var(--surface); color: var(--ink-60); }
 .plan-filter-toggle.on { border-color: var(--accent); color: var(--ink); }
@@ -459,7 +457,6 @@ button:hover:not(:disabled) { border-color: var(--accent); color: var(--theme-ac
 .plan-candidate.selected { border-color: color-mix(in srgb, var(--accent) 58%, var(--line)); background: color-mix(in srgb, var(--yellow) 16%, var(--surface)); }
 .plan-candidate.is-unpicked .plan-candidate-avatar,
 .plan-candidate.is-unpicked .plan-candidate-copy { opacity: .5; }
-.plan-candidate input { accent-color: var(--accent-strong); }
 .plan-candidate-prof { filter: drop-shadow(0 1px 1px rgba(73,59,44,.22)); }
 .plan-candidate-favorite { color: var(--theme-accent-text, var(--accent)); }
 .plan-candidate-label { border: 1px solid var(--line); border-radius: 999px; color: var(--ink-60); }

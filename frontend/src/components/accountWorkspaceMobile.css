@@ -13,7 +13,7 @@
 .account-context { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(190px, .82fr); align-items: start; gap: 12px }
 .account-selector { display: flex; min-width: 0; flex-direction: column; gap: 6px }
 .ac-label { font-size: 11.5px; font-weight: 800; letter-spacing: .08em }
-.account-selector select { width: 100%; padding: 11px 13px; font-size: 14px; font-family: var(--font-b); min-width: 160px }
+.account-selector select { width: 100%; padding: 11px var(--field-select-end) 11px 13px; font-size: 14px; font-family: var(--font-b); min-width: 160px }
 .account-soft-dropdown { position: relative; width: 100%; min-width: 0; font-family: var(--font-b); font-size: 14px }
 .account-soft-trigger { position: relative; display: flex; width: 100%; min-width: 160px; min-height: var(--control-h); align-items: center; padding: 7px 34px 7px 13px; overflow: hidden; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap }
 .account-soft-trigger::after { position: absolute; top: 50%; right: 14px; width: 7px; height: 7px; transform: translateY(-65%) rotate(45deg) }
@@ -117,7 +117,7 @@
   .account-workspace .account-context { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 0 }
   .account-workspace .account-selector { gap: 4px }
   .account-workspace .account-game legend { margin-bottom: 4px }
-  .account-workspace .account-selector select { min-height: 46px; padding: 9px 8px }
+  .account-workspace .account-selector select { min-height: 46px; padding: 9px var(--field-select-end) 9px 8px }
   .account-workspace .account-soft-trigger { min-width: 0; padding: 9px 28px 9px 8px }
   .account-workspace .account-bar.with-actions > :deep(.star-sync-action) { width: 100%; min-width: 0; min-height: var(--control-h-lg); padding: 8px 10px; transform: none }
   .account-workspace .account-game-options { padding: 1px; gap: 1px }

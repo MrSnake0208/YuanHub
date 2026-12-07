@@ -449,7 +449,7 @@ function signed(value) { return value > 0 ? '+' + number(value) : value < 0 ? '�
 <style scoped>
 /* —— 账簿 —— */
 button { color: var(--ink); font: inherit; cursor: pointer }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px }
+button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 .hp-report { margin-top: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface) }
 .report-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 20px 13px; border-bottom: 1px solid var(--line) }
@@ -563,7 +563,7 @@ h2, h3, h4 { margin: 0; font-family: var(--font-s); font-weight: 900 }
 .agents-tools { display: flex; align-items: center; gap: 10px }
 .search-field input { width: 160px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px }
 .sort-field { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-60); font-size: 12px }
-.sort-field select { min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit }
+.sort-field select { min-height: 30px; padding: 4px var(--field-select-end) 4px 8px; color: var(--ink); font: inherit }
 .agents-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 16px }
 .list-empty { margin: 0; padding: 20px; border: 1px dashed var(--line); border-radius: 12px; color: var(--ink-60); font-size: 12px; text-align: center }
 .agent-list { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; list-style: none; overflow: hidden }

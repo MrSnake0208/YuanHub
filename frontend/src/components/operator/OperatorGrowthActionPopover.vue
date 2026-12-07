@@ -81,7 +81,6 @@ const emit = defineEmits(['retry', 'execute', 'breakthrough-change', 'target-cha
 .growth-action-popover .growth-action-cancel { border: 1px solid var(--line); background: var(--surface); color: var(--ink-60); }
 .ledger-breakthrough-toggle { border: 1px solid var(--line); border-radius: 6px; background: var(--cream); color: var(--ink-60); cursor: pointer; }
 .ledger-breakthrough-toggle small { color: var(--ink-35); }
-.ledger-breakthrough-toggle input { accent-color: var(--accent); }
 .ledger-breakthrough-toggle:has(input:checked) { border-color: var(--theme-line, rgba(215, 137, 53, .45)); background: var(--theme-wash-strong, rgba(239, 210, 142, .3)); color: var(--theme-strong-text, var(--tea)); }
 .ledger-breakthrough-toggle:has(input:disabled) { cursor: wait; opacity: .68; }
 .growth-action-popover button { border: 0; border-radius: 4px; background: var(--accent); color: #fff; cursor: pointer; }
