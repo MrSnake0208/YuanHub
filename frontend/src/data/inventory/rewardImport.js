@@ -114,7 +114,10 @@ function parseBlock(block, entities) {
       const match = line.match(/^(.+?)\s+×\s+(\d+)$/)
       if (!match) throw new TypeError(`无法解析奖励行：${line}`)
       const name = match[1].trim()
-      const matches = entities.filter(entity => entity.entity_type === group.entity_type && (entity.name === name || entity.id === name))
+      const candidates = entities.filter(entity => entity.entity_type === group.entity_type)
+      const idMatch = group.entity_type === 'item' && candidates.find(entity => entity.id === name)
+      const matches = idMatch ? [idMatch] : candidates.filter(entity =>
+        entity.id === name || entity.name === name || (entity.entity_type === 'item' && entity.aliases?.includes(name)))
       if (matches.length !== 1) throw new TypeError(`奖励「${name}」${matches.length ? '存在多个匹配' : '不在当前目录中'}，无法确定 ID`)
       group.entries.push({ id: matches[0].id, name, count: Number(match[2]) })
     }

@@ -58,11 +58,11 @@
                 <div class="resource-head" aria-hidden="true"><span>材料名称</span><span>{{ view === 'undo' ? '扣回数量' : '本次返还数量' }}</span><span>库存变化（当前 → {{ view === 'undo' ? '撤销后' : '返还后' }}）</span></div>
                 <div v-for="row in displayData.resources" :key="row.id" class="resource-row">
                   <span v-if="view === 'undo'" class="resource-name">
-                    <img v-if="!failedIcons.has(row.id)" :src="itemIcon(row.id)" alt="" width="32" height="32" @error="failedIcons.add(row.id)" />
+                    <img v-if="!failedIcons.has(itemIcon(row.id))" :src="itemIcon(row.id)" alt="" width="32" height="32" @error="fallbackItemIcon($event) || failedIcons.add(itemIcon(row.id))" />
                     <span>{{ itemName(row.id) }}</span>
                   </span>
                   <label v-else class="resource-name" :for="'reset-count-' + row.id">
-                    <img v-if="!failedIcons.has(row.id)" :src="itemIcon(row.id)" alt="" width="32" height="32" @error="failedIcons.add(row.id)" />
+                    <img v-if="!failedIcons.has(itemIcon(row.id))" :src="itemIcon(row.id)" alt="" width="32" height="32" @error="fallbackItemIcon($event) || failedIcons.add(itemIcon(row.id))" />
                     <span>{{ itemName(row.id) }}</span>
                   </label>
                   <strong v-if="view === 'undo'" class="resource-count">{{ Math.abs(row.count) }}</strong>
@@ -123,7 +123,7 @@ import { createUuid } from '../../utils/createUuid.js'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, CheckCircle2, History, ScrollText, X } from '@lucide/vue'
 import { previewOperatorReset, executeOperatorReset, listOperatorResets, previewOperatorResetUndo, undoOperatorReset } from '../../api/operatorResets.js'
-import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
+import { fallbackItemIcon, itemName, itemIconUrl as itemIcon, useItemCatalog } from '../../store/itemCatalog.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
 import { readResetRecovery, saveResetRecovery, clearResetRecovery } from '../../utils/operatorResetRecovery.js'
@@ -146,11 +146,9 @@ const current = () => active && context.every((value, index) => value === [props
 function invalidateRequest() { clearTimeout(previewTimer); previewSeq++; previewBusy.value = false }
 watch(() => [props.userId, props.accountId, props.game, props.entry.id], () => { active = false; invalidateRequest(); emit('close') }, { flush: 'sync' })
 onScopeDispose(() => { active = false; invalidateRequest() })
-const names = new Map(ITEM_CATALOG.map(item => [item.id, item.name]))
-const itemName = id => names.get(id) || id
-const itemIcon = id => `${import.meta.env.BASE_URL}inventory-icons/items/${encodeURIComponent(id)}.webp`
+const { items } = useItemCatalog()
 const failedIcons = ref(new Set())
-const readable = message => [...names].reduce((text, [id, name]) => text.replaceAll(id, name), message)
+const readable = message => items.value.reduce((text, item) => text.replaceAll(item.id, item.name), message)
 const operatorName = id => props.operators.find(op => op.id === id)?.name || (id === props.entry.id ? props.entry.name : id)
 const sourceGrowth = computed(() => data.value?.before[props.entry.id] || Object.values(data.value?.before || {})[0] || {})
 const needsStage = computed(() => sourceGrowth.value.level_breakthrough_stage == null && sourceGrowth.value.level % 10 === 0 && sourceGrowth.value.level < 100)

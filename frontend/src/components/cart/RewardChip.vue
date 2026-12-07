@@ -7,14 +7,15 @@
       width="15"
       height="15"
       class="rchip-icon"
-      @error="imgFailed = true"
+      @error="fallbackItemIcon($event) || (imgFailed = true)"
     />
-    <span class="rchip-text">{{ reward.name }}×{{ formatRewardCount(reward.count) }}</span>
+    <span class="rchip-text">{{ itemName(itemIdByName(reward.name), reward.name) }}×{{ formatRewardCount(reward.count) }}</span>
   </span>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { fallbackItemIcon, itemIdByName, itemName } from '../../store/itemCatalog.js'
 import { getItemIconUrl, formatRewardCount } from './cartUtils.js'
 
 const props = defineProps({

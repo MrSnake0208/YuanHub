@@ -12,6 +12,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.core.io.Resource
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import org.springframework.core.io.support.ResourcePatternResolver
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -21,7 +22,7 @@ private val log = KotlinLogging.logger { }
 /**
  * 对象目录服务(HubBackend.entity_catalog)
  *
- * 目录为全局只读字典,向后端校验 (entity_type, id) 与向前端展示统一对象名称。
+ * 目录为全局字典，向后端校验 (entity_type, id) 与向前端提供统一展示信息。
  * 道具首次访问时从 classpath inventory/items.json 补齐，保留已维护的元数据。
  * 密探直接读取公共图鉴；entity_catalog 中遗留的 agent 行不再作为可写目录。
  */
@@ -43,6 +44,7 @@ class EntityCatalogService(
      */
     @Volatile
     private var seeded: Boolean = false
+    private var seedCategories: Map<String, String> = emptyMap()
 
     /**
      * 返回完整对象目录；首次补齐公共目录的写入独立于调用方的库存读取快照。
@@ -51,19 +53,35 @@ class EntityCatalogService(
     fun catalog(): InventoryCatalogResponse {
         ensureSeeded()
         val operators = operatorCatalogService.catalog()
-        val items = reads.items.get(Unit) {
-            repository.findByEntityTypeOrderByEntityIdAsc("item").map { entity ->
-                EntityCatalogItemDto("item", entity.entityId, entity.name, entity.category)
-            }
-        }
+        val items = reads.items.get(Unit, ::itemRows)
         val agents = operators.operators.map { operator ->
             EntityCatalogItemDto("agent", operator.id, operator.name)
         }
+        val itemVersion = items.mapNotNull { it.updatedAt }.maxOrNull()?.toString().orEmpty()
         return InventoryCatalogResponse(
-            catalogVersion = maxOf(currentCatalogVersion(), operators.catalogVersion),
-            entities = items + agents,
+            catalogVersion = maxOf(currentCatalogVersion(), operators.catalogVersion, itemVersion),
+            entities = items.map(::publicItem) + agents,
         )
     }
+
+    internal fun itemRows(): List<EntityCatalogEntity> {
+        ensureSeeded()
+        return repository.findByEntityTypeOrderByEntityIdAsc("item")
+    }
+
+    internal fun itemCategories(rows: List<EntityCatalogEntity> = itemRows()): List<String> =
+        (seedCategories.values + rows.mapNotNull { it.category } + UNCATEGORIZED).distinct()
+
+    internal fun publicItem(entity: EntityCatalogEntity): EntityCatalogItemDto = EntityCatalogItemDto(
+        entityType = "item",
+        id = entity.entityId,
+        name = entity.name,
+        category = entity.category ?: seedCategories[entity.entityId] ?: UNCATEGORIZED,
+        aliases = entity.aliases.filterNot { it == entity.name }.takeIf { it.isNotEmpty() },
+        iconUrl = entity.iconRevision?.let { "/v1/inventory/catalog/icons/${entity.entityId}/$it.png" },
+    )
+
+    internal fun itemChanged() = reads.items.clear()
 
     /** 新导入与新增关注只接受当前公共目录的 ID。 */
     fun exists(entityType: String, entityId: String): Boolean {
@@ -108,7 +126,8 @@ class EntityCatalogService(
     internal fun seedFromResources(itemResource: Resource?) {
         val items = itemResource?.let { parseCatalog(it, "item") }.orEmpty()
         try {
-            upsertAll(items)
+            insertMissing(items)
+            seedCategories = items.associate { it.entityId to (it.category ?: UNCATEGORIZED) }
         } finally {
             reads.items.invalidate(Unit)
         }
@@ -155,18 +174,15 @@ class EntityCatalogService(
         return entities
     }
 
-    /**
-     * 逐条 upsert:不存在则插入；已存在时只补齐新增的可选分类元数据，
-     * 不覆盖运维维护过的名称或已有分类。依靠唯一索引保证幂等。
-     */
-    private fun upsertAll(entities: List<EntityCatalogEntity>) {
+    /** 只插入缺项；旧行缺分类时只在读取时应用默认值。 */
+    private fun insertMissing(entities: List<EntityCatalogEntity>) {
         entities.forEach { entity ->
-            val existing = repository.findByEntityTypeAndEntityId(entity.entityType, entity.entityId)
-            when {
-                existing == null -> repository.save(entity)
-                existing.category == null && entity.category != null -> repository.save(
-                    existing.copy(category = entity.category, catalogVersion = entity.catalogVersion),
-                )
+            if (repository.findByEntityTypeAndEntityId(entity.entityType, entity.entityId) == null) {
+                try {
+                    repository.save(entity)
+                } catch (_: DuplicateKeyException) {
+                    // 另一个实例已插入此 ID。
+                }
             }
         }
     }
@@ -184,7 +200,8 @@ class EntityCatalogService(
     }
 
     companion object {
-        private val ITEM_ID = Regex("^[a-z0-9_]+$")
+        internal val ITEM_ID = Regex("^[a-z0-9_]+$")
+        private const val UNCATEGORIZED = "未分类"
         private val AGENT_ID = Regex("^char_[0-9]+_[a-z0-9_]+$")
 
         private fun idPattern(entityType: String): Regex = when (entityType) {

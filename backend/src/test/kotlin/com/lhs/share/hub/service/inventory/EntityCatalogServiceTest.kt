@@ -79,7 +79,7 @@ class EntityCatalogServiceTest {
     }
 
     @Test
-    fun `catalog seeding fills missing category without overriding maintained metadata`() {
+    fun `catalog seeding only inserts missing IDs and reads legacy categories without writing them`() {
         rows["item" to "baijinbi"] = EntityCatalogEntity(
             entityType = "item",
             entityId = "baijinbi",
@@ -106,7 +106,9 @@ class EntityCatalogServiceTest {
             ),
         )
 
-        assertEquals("货币", rows.getValue("item" to "baijinbi").category)
+        val legacy = rows.getValue("item" to "baijinbi")
+        assertNull(legacy.category)
+        assertEquals("货币", service.publicItem(legacy).category)
         assertEquals("运维名称", rows.getValue("item" to "fuchuan").name)
         assertEquals("运维分类", rows.getValue("item" to "fuchuan").category)
         assertNull(rows.getValue("item" to "mazi").category)

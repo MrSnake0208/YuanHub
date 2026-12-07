@@ -121,7 +121,7 @@
               </Teleport>
               <template v-if="!ledgerMode || operation === 'gain'">
                 <div v-if="catalogLoading" class="loading-state" role="status">正在准备奖励目录…</div>
-                <button v-else-if="!entities.length" type="button" class="outline-button retry-catalog" :disabled="busy" @click="loadCatalog">重新加载奖励目录</button>
+                <button v-else-if="!entities.length || mode === 'manual' && manual.entityType === 'agent' && agentCatalogUnavailable" type="button" class="outline-button retry-catalog" :disabled="busy" @click="loadCatalog">重新加载奖励目录</button>
               </template>
 
       <div v-if="resourceOpened" v-show="operation !== 'gain'" class="resource-entry-pane"><slot name="resource-entry" :operation="operation" /></div>
@@ -223,7 +223,7 @@
                   <label for="training-runs">{{ trainingRunsFieldLabel }}<span class="training-stepper"><button type="button" class="outline-button" :aria-label="`减少${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(-1)" @click="adjustTrainingRuns(-1)">−</button><input id="training-runs" v-model="manual.training.draft.runs" type="text" inputmode="numeric" :aria-invalid="!!error && trainingInputError.field === 'runs'" :aria-describedby="error && trainingInputError.field === 'runs' ? (mainStage ? 'training-error' : 'training-error training-note') : (mainStage ? undefined : 'training-note')" @input="changeTrainingDraft" /><button type="button" class="outline-button" :aria-label="`增加${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(1)" @click="adjustTrainingRuns(1)">+</button></span><span v-if="error && trainingInputError.field === 'runs'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
                 </div>
                 <p v-if="trainingInputError.field === 'catalog' || trainingInputError.field === 'game'" class="row-error">{{ trainingInputError.error }}</p>
-                <div v-if="trainingDraftResult.entries.length" class="training-draft-rewards" aria-label="本条预计获得"><span v-for="entry in trainingDraftResult.entries" :key="entry.id" class="training-reward-chip"><span class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="24" height="24" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }} <strong>+{{ entry.count }}</strong></span></span></div>
+                <div v-if="trainingDraftResult.entries.length" class="training-draft-rewards" aria-label="本条预计获得"><span v-for="entry in trainingDraftResult.entries" :key="entry.id" class="training-reward-chip"><span class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="24" height="24" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }} <strong>+{{ entry.count }}</strong></span></span></div>
                 <div class="training-entry-actions"><button v-if="manual.training.editingKey != null || manual.training.dirty" type="button" class="text-button" @click="cancelTrainingEdit">{{ manual.training.editingKey == null ? '清除本条' : '取消修改' }}</button><button type="button" class="outline-button add-training" :disabled="!trainingPending" @click="addTrainingSelection"><Plus v-if="manual.training.editingKey == null" :size="14" aria-hidden="true" />{{ manual.training.editingKey == null ? '加入本次记录' : '保存修改' }}</button></div>
                 <p class="shortcut-note">{{ trainingPending ? `当前输入会参与预览，加入相同${officialAffairs ? '档位' : '关卡'}将合并次数。` : '已加入清单，修改后可继续添加。' }}</p>
               </div>
@@ -250,7 +250,7 @@
               <div class="reward-grid" :class="{ 'agent-grid': manual.entityType === 'agent', 'luoyang-grid': manual.channel === '派遣-洛阳' }">
                 <div v-for="entity in visibleOptions" :key="rewardKey(entity)" class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
                   <button type="button" class="reward-tile" :disabled="!!manual.presets.length" :class="{ chosen: selectedReward(entity), 'is-agent': entity.entity_type === 'agent' }" :aria-label="`添加${entity.name}，${selectedCountLabel(entity)}`" @click="addReward(entity)">
-                    <span class="tile-image"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entity))" :src="iconSrc(entity)" :data-rarity="xinzhiRarity(entity.id, entity.rarity)" alt="" loading="lazy" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entity))" /><span v-else class="image-fallback">{{ entity.name.slice(0, 1) }}</span><span class="tile-plus" aria-hidden="true"><Plus :size="12" /></span></span>
+                    <span class="tile-image"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entity))" :src="iconSrc(entity)" :data-rarity="xinzhiRarity(entity.id, entity.rarity)" alt="" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entity))" /><span v-else class="image-fallback">{{ entity.name.slice(0, 1) }}</span><span class="tile-plus" aria-hidden="true"><Plus :size="12" /></span></span>
                     <span class="tile-name">{{ entity.name }}</span><span v-if="!editableTileCount && selectedReward(entity)" class="tile-count">{{ tileCountText(entity) || '—' }}</span>
                   </button>
                   <button v-if="selectedReward(entity)" type="button" class="tile-minus" :aria-label="`减少${entity.name}，${selectedCountLabel(entity)}`" @click="decreaseRewardFromTile(entity, $event)"><span><Minus :size="12" aria-hidden="true" /></span></button>
@@ -312,7 +312,7 @@
               <div v-if="!compact || dailyMode" class="receipt-heading"><span class="eyebrow">本次入账</span><span class="receipt-mark" aria-hidden="true"><ScrollText :size="20" /></span><h4>奖励清单</h4></div>
               <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length" type="button" class="text-button" @click="clearBasket">清空</button></div>
               <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : mainStage ? '请选择主线关卡并填写扫荡次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? '从左侧选取本次奖励' : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
-              <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc({ id: entry.itemId || entry.id, entity_type: entry.entity_type || 'item' })" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
+              <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
               <p v-if="officialCostRow" class="shortcut-note" role="status">{{ officialUse?.completed ? '已同时扣减' : '同时扣减' }}：鸡炙 −{{ Math.abs(officialCostRow.count).toLocaleString() }}（{{ officialCostRow.before.toLocaleString() }} → {{ officialCostRow.after.toLocaleString() }}）</p>
               <p v-if="officialCostError" class="row-error" role="status">{{ officialCostError }}</p>
               <p v-if="manual.presets.length" class="shortcut-note">合计 {{ dailyRewardTotal }}，分别保存 {{ manual.presets.length }} 条来源流水。</p>
@@ -368,7 +368,7 @@
           <div v-if="row.record" class="preview-record">
             <label v-if="mode === 'report'" class="record-checkbox"><input v-model="row.selected" class="field-unstyled" type="checkbox" :disabled="!!row.error || locked || !!result" :aria-label="`选择 ${row.record.acquisition_channel || '库存记录'} ${row.record.effective_at}`" /><span class="checkbox-art"><Check :size="13" aria-hidden="true" /></span></label>
             <div class="record-date"><small>{{ new Date(row.record.effective_at).getFullYear() }}</small><b>{{ displayDay(row.record.effective_at) }}</b><time :datetime="row.record.effective_at" :title="row.record.effective_at">{{ displayClock(row.record.effective_at) }}</time></div>
-            <div class="record-body"><div class="record-title"><b>{{ row.record.acquisition_channel || '未注明渠道' }}</b><span class="record-status">{{ row.record.record_type === 'stock_snapshot' ? `库存快照 · ${row.record.snapshot_scope === 'full' ? '完整库存' : '列出条目'}` : '奖励增量' }}</span><span class="record-status" :class="{ failed: row.status?.includes('失败') }">{{ statusLabel(row.status) }}</span><span v-if="row.record.stamina_cost !== undefined" class="record-stamina"><Flame :size="12" aria-hidden="true" />{{ row.record.stamina_cost }}</span></div><div class="record-rewards"><span v-for="entry in row.record.entries" :key="entry.id"><span v-if="mode === 'manual' && row.record.acquisition_channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(rewardKey(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackXinzhiIcon($event) || failedImages.add(rewardKey(entry))" /><span v-else>{{ (entry.name || entry.id).slice(0, 1) }}</span></span>{{ entry.name || entry.id }}<b>{{ row.record.record_type === 'stock_snapshot' ? '=' : '+' }} {{ entry.count }}</b></span></div></div>
+            <div class="record-body"><div class="record-title"><b>{{ row.record.acquisition_channel || '未注明渠道' }}</b><span class="record-status">{{ row.record.record_type === 'stock_snapshot' ? `库存快照 · ${row.record.snapshot_scope === 'full' ? '完整库存' : '列出条目'}` : '奖励增量' }}</span><span class="record-status" :class="{ failed: row.status?.includes('失败') }">{{ statusLabel(row.status) }}</span><span v-if="row.record.stamina_cost !== undefined" class="record-stamina"><Flame :size="12" aria-hidden="true" />{{ row.record.stamina_cost }}</span></div><div class="record-rewards"><span v-for="entry in row.record.entries" :key="entry.id"><span v-if="mode === 'manual' && row.record.acquisition_channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ (entry.name || entry.id).slice(0, 1) }}</span></span>{{ entry.name || entry.id }}<b>{{ row.record.record_type === 'stock_snapshot' ? '=' : '+' }} {{ entry.count }}</b></span></div></div>
             <button type="button" class="record-info" :aria-label="`查看${row.record.acquisition_channel || '库存记录'}记录详情`" :aria-expanded="expandedRows.has(row.key)" @click="toggleDetails(row.key)"><ChevronDown :size="16" :class="{ rotated: expandedRows.has(row.key) }" aria-hidden="true" /></button>
           </div>
           <div v-if="row.record && expandedRows.has(row.key)" class="record-details"><span>{{ row.record.effective_at }}</span><span>{{ row.status }}</span><span>{{ row.record.record_id }}</span></div>
@@ -419,6 +419,7 @@ import { getDrawResources, recordDrawResources } from '../../api/drawResources.j
 import { hasLiveAccountEvents, subscribeAccountEvents } from '../../store/accountEvents.js'
 import { auth } from '../../store/auth.js'
 import { getRewardCatalog } from '../../api/rewardCatalog.js'
+import { fallbackItemIcon, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from '../../store/itemCatalog.js'
 import { getTrainingWorkspace, putTrainingWorkspace } from '../../api/operatorPlanner.js'
 import { workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRemote.js'
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'
@@ -477,7 +478,7 @@ let monthlyPreferenceSeq = 0, monthlyTierTouched = false
 let cloudMonthlyTier, quickEditCloudMonthlyTier
 const monthlyTiers = computed(() => monthlyCardTiers(props.game))
 const mailboxMonthlyCoins = ref(null)
-const dailyPresets = computed(() => DAILY_REWARD_PRESETS.map(preset => ({ ...preset, ...(preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? { itemId: 'baijinbi', itemName: '白金币' } : {}), count: (preset.id === 'monthly-card' ? mailboxMonthlyCoins.value : null) ?? manual.value.presets.find(entry => entry.id === preset.id)?.count ?? quickCounts.value[preset.id] ?? (preset.id === 'monthly-card' ? (mailboxMonthlyCoins.value ?? monthlyCardTier(monthlyTier.value, props.game).coins) : preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? 50 : preset.count) })))
+const dailyPresets = computed(() => DAILY_REWARD_PRESETS.map(preset => ({ ...preset, ...(preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? { itemId: 'baijinbi' } : {}), count: (preset.id === 'monthly-card' ? mailboxMonthlyCoins.value : null) ?? manual.value.presets.find(entry => entry.id === preset.id)?.count ?? quickCounts.value[preset.id] ?? (preset.id === 'monthly-card' ? (mailboxMonthlyCoins.value ?? monthlyCardTier(monthlyTier.value, props.game).coins) : preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? 50 : preset.count) })).map(preset => ({ ...preset, itemName: itemName(preset.itemId, preset.itemName) })))
 const recordableDaily = computed(() => dailyPresets.value.filter(preset => preset.count !== 0 || dailyRecorded.value.has(preset.id)))
 const recordedCount = computed(() => recordableDaily.value.filter(preset => dailyRecorded.value.has(preset.id)).length)
 const allDailyRecorded = computed(() => !dailyLoading.value && !dailyStatusError.value && recordableDaily.value.length > 0 && recordedCount.value === recordableDaily.value.length)
@@ -546,6 +547,8 @@ async function loadMonthlyPreference(joinPending = false) {
 }
 let switchDraftBaseline = ''
 const entities = ref([])
+const agentCatalogUnavailable = ref(false)
+let itemCatalogNeedsCheck = false
 const agentRarityById = computed(() => new Map(entities.value.filter(entity => entity.entity_type === 'agent').map(entity => [entity.id, entity.rarity])))
 const catalogLoading = ref(false)
 const busy = ref(false)
@@ -992,7 +995,7 @@ async function saveQuickEdit() {
     }
     quickCounts.value[edit.id] = count
     const selected = manual.value.presets.find(entry => entry.id === edit.id)
-    if (selected) { if (!count) removeReward(edit.id); else { selected.count = count; selected.itemId = edit.itemId; selected.itemName = edit.id === 'daily-zhuyu' ? (edit.itemId === 'baijinbi' ? '白金币' : '茱萸') : edit.itemName; selected.name = `${selected.itemName} · ${selected.channel}` } }
+    if (selected) { if (!count) removeReward(edit.id); else { selected.count = count; selected.itemId = edit.itemId; selected.itemName = itemName(edit.itemId, edit.itemName); selected.name = `${selected.itemName} · ${selected.channel}` } }
     clearPreview(); quickPanel.value = ''; quickEdit.value = null
   } catch (err) {
     if (!disposed && props.accountId === account && token === monthlyPreferenceSeq) {
@@ -1064,7 +1067,14 @@ async function submitDaily() {
 }
 
 const entryOptions = computed(() => rewardOptionsForChannel(manual.value.channel, entities.value, manual.value.entityType))
-const visibleOptions = computed(() => entryOptions.value.filter(entity => (!rarity.value || entity.rarity === rarity.value) && (!agentProf.value || (Array.isArray(entity.prof) ? entity.prof.includes(agentProf.value) : entity.prof === agentProf.value)) && (!search.value.trim() || entity.name.includes(search.value.trim()) || entity.id.toLowerCase().includes(search.value.trim().toLowerCase()))))
+const visibleOptions = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  return entryOptions.value.filter(entity =>
+    (!rarity.value || entity.rarity === rarity.value) &&
+    (!agentProf.value || (Array.isArray(entity.prof) ? entity.prof.includes(agentProf.value) : entity.prof === agentProf.value)) &&
+    (!query || (entity.entity_type === 'item' ? itemMatchesQuery(entity, query)
+      : entity.name.toLowerCase().includes(query) || entity.id.toLowerCase().includes(query))))
+})
 const requiresStamina = computed(() => manual.value.channel.includes('派遣') || (manual.value.channel === '手动补录' && manual.value.customChannel.trim().includes('派遣')))
 const manualBeforeLatestSnapshot = computed(() => {
   if (officialAffairs.value && !ledgerBackfillSelected.value) return false
@@ -1082,7 +1092,7 @@ function selectedCountLabel(entity) {
   return count === '' ? '数量待填写' : `当前已选 ${count}`
 }
 const qualityColor = rarity => ({ 5: 'var(--accent)', 4: 'var(--brand-blue)', 3: 'var(--line)' })[rarity] || 'var(--line)'
-const iconSrc = entity => entity.entity_type === 'agent' ? xinzhiIconUrl(entity.id) : `${import.meta.env.BASE_URL}inventory-icons/items/${encodeURIComponent(entity.id)}.webp`
+const iconSrc = entity => entity.entity_type === 'agent' ? xinzhiIconUrl(entity.id) : itemIconUrl(entity.itemId || entity.id)
 let bodyOverflowBefore = ''
 let rootOverflowBefore = ''
 let bodyPaddingRightBefore = ''
@@ -1161,16 +1171,28 @@ async function loadCatalog() {
   const targetAccount = props.accountId
   const targetGame = props.game
   const targetMode = mode.value
-  catalogLoading.value = true
+  const manualDisplay = targetMode === 'manual'
+  catalogLoading.value = !manualDisplay
+  agentCatalogUnavailable.value = false
+  itemCatalogNeedsCheck = manualDisplay
   clearPreview()
-  entities.value = []
+  if (manualDisplay) {
+    const { items } = useItemCatalog()
+    entities.value = items.value
+  } else entities.value = []
   try {
-    const catalog = await getRewardCatalog()
+    let unavailable
+    const catalog = await getRewardCatalog(manualDisplay ? { onUnavailable: status => { unavailable = status } } : undefined)
     if (disposed || seq !== catalogSeq || props.accountId !== targetAccount || props.game !== targetGame || mode.value !== targetMode) return
     if (!catalog.length) throw new Error('奖励目录为空，请稍后重试')
-    entities.value = mode.value === 'report' ? catalog : catalog.filter(entity => entity.entity_type !== 'agent' || agentMatchesGame(entity, props.game))
+    agentCatalogUnavailable.value = !!unavailable?.agent
+    itemCatalogNeedsCheck = !!(unavailable?.item || unavailable?.agent)
+    entities.value = manualDisplay ? catalog.filter(entity => entity.entity_type !== 'agent' || agentMatchesGame(entity, props.game)) : catalog
   } catch (err) {
-    if (!disposed && seq === catalogSeq && props.accountId === targetAccount && props.game === targetGame && mode.value === targetMode) await showError(err.message || '奖励目录加载失败')
+    if (!disposed && seq === catalogSeq && props.accountId === targetAccount && props.game === targetGame && mode.value === targetMode) {
+      entities.value = []
+      await showError(err.message || '奖励目录加载失败')
+    }
   }
   finally { if (seq === catalogSeq) catalogLoading.value = false }
 }
@@ -1423,12 +1445,13 @@ async function previewManual() {
   const targetUser = auth.userInfo?.id
   const draft = manual.value
   try {
-    if (props.compactDaily) {
+    if (props.compactDaily || itemCatalogNeedsCheck) {
       checkingBaseline.value = true
       const catalog = await getRewardCatalog()
       if (disposed || seq !== previewSeq || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== draft || props.disabled) return
       if (!catalog.length) throw new Error('奖励目录为空，请稍后重试')
-      entities.value = catalog
+      entities.value = catalog.filter(entity => entity.entity_type !== 'agent' || agentMatchesGame(entity, props.game))
+      itemCatalogNeedsCheck = false
     }
     if (trainingByRuns.value && trainingCalculation.value.error) throw new TypeError(trainingCalculation.value.error)
     validateOfficialCost()

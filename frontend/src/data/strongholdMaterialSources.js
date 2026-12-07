@@ -1,18 +1,18 @@
-import { ITEM_CATALOG } from './inventory/catalog.js'
+import { computed } from 'vue'
+import { itemIdByName } from '../store/itemCatalog.js'
 import { cities } from './stronghold.js'
 
-const itemIdByName = new Map(ITEM_CATALOG.map(item => [item.name, item.id]))
-const citiesById = new Map()
-
-for (const city of cities) {
-  for (const reward of new Set(city.rewards.flat())) {
-    const id = itemIdByName.get(reward)
-    if (!id) continue
-    if (!citiesById.has(id)) citiesById.set(id, [])
-    citiesById.get(id).push(city.name)
+const citiesById = computed(() => {
+  const index = new Map()
+  for (const city of cities) {
+    for (const id of new Set(city.rewards.flat().map(itemIdByName).filter(Boolean))) {
+      if (!index.has(id)) index.set(id, [])
+      index.get(id).push(city.name)
+    }
   }
-}
+  return index
+})
 
 export function strongholdMaterialCities(id) {
-  return citiesById.get(id) || []
+  return citiesById.value.get(id) || []
 }

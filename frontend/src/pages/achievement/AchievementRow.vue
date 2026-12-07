@@ -12,7 +12,7 @@
       </div>
       <div class="achievement-reward">
         <template v-if="entry.rewards?.length">
-          <span v-for="reward in entry.rewards" :key="reward.item_key" class="achievement-reward-item"><AchievementRewardIcon :reward="reward" /><span>{{ reward.name }} × {{ reward.quantity }}</span></span>
+          <span v-for="reward in entry.rewards" :key="reward.item_key" class="achievement-reward-item"><AchievementRewardIcon :reward="reward" /><span>{{ achievementRewardName(reward) }} × {{ reward.quantity }}</span></span>
         </template>
         <span v-else>{{ rewardText(entry, legacyReward) }}</span>
       </div>
@@ -56,6 +56,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Ban, Check, Circle, LoaderCircle, NotebookPen, Pencil, Star } from '@lucide/vue'
 import { completionStatus, hasQuantifiedProgress, linkedProgress, progressValidationError, rewardText, STATUS_FILTER_LABELS } from './rules.js'
 import AchievementRewardIcon from './AchievementRewardIcon.vue'
+import { achievementRewardName } from './rewardImages.js'
 const props = defineProps({ entry: Object, linkedMetrics: Array, legacyReward: String, record: Object, editor: Object, writable: Boolean, recordReady: Boolean, saving: Boolean, error: String, pendingRemoval: String, batchMode: Boolean, selected: Boolean })
 const completed = computed(() => completionStatus(props.record) === 'completed')
 const linked = computed(() => linkedProgress(props.entry, props.linkedMetrics))

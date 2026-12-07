@@ -63,7 +63,7 @@
             :class="['is-' + item.slug, { 'is-zero': item.quantity === 0 }]"
           >
             <div class="ledger-icon-wrap" :class="'seal-' + item.slug">
-              <img v-if="item.icon" :src="item.icon" alt="" class="ledger-item-img" />
+              <img v-if="item.icon" :src="item.icon" alt="" class="ledger-item-img" @load="showItemIcon" @error="hideFailedItemIcon" />
               <span v-else class="ledger-seal-text" aria-hidden="true">{{ item.seal }}</span>
             </div>
             <div class="ledger-cell-info">
@@ -219,6 +219,7 @@
   </section>
 </template>
 <script setup>
+import { hideFailedItemIcon, itemIconUrl, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, ref, watch } from 'vue'
 import { CircleAlert, CircleCheck, Link2, SearchX, Star } from '@lucide/vue'
 import { avatarUrl } from '../../api/request.js'
@@ -272,16 +273,18 @@ const owner = id => relationshipOwner(id, 'trust', rules.value)
 const domain = (id, kind) => rules.value[relationshipOwner(id, kind, rules.value)]?.[kind]
 const formatNum = number => number.toLocaleString('zh-CN')
 const rewardItems = [
-  { slug: 'baijinbi', name: '白金币', icon: '/inventory-icons/items/baijinbi.webp' },
+  { slug: 'baijinbi' },
   { slug: 'yinfu_yi', name: '阴符·异', seal: '异' },
   { slug: 'yinfu', name: '阴符', seal: '符' },
-  { slug: 'bingshucanjuan', name: '兵书残卷', icon: '/inventory-icons/items/bingshucanjuan.webp' },
+  { slug: 'bingshucanjuan' },
 ]
 const ownedOperators = computed(() => props.ownedOperators ?? props.operators)
 const summary = computed(() => relationshipSummary(ownedOperators.value, records.value, rules.value))
 const rewardCards = computed(() => {
   const quantities = new Map(summary.value.rewards.map(item => [item.item_key, item.quantity]))
-  return rewardItems.map(item => ({ ...item, quantity: quantities.get('item:' + item.slug) ?? 0 }))
+  return rewardItems.map(item => ({ ...item,
+    ...(item.seal ? {} : { name: itemName(item.slug), icon: itemIconUrl(item.slug) }),
+    quantity: quantities.get('item:' + item.slug) ?? 0 }))
 })
 
 const sharedNames = computed(() => {

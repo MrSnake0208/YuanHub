@@ -10,10 +10,7 @@ import java.time.Instant
 /**
  * 对象目录条目(HubBackend.entity_catalog)
  *
- * 跨平台主键为 (entityType, entityId);name/category 为展示信息,不得用中文名代替稳定 id
- * 做主键。数据来源:item 取 agent/items.json 的 id/name/category,agent 取
- * agent/operators.json 的 formal id/name;首次启动时由 EntityCatalogService
- * 从 classpath 加载并 upsert,之后作为只读字典供校验与目录查询。
+ * 跨平台主键为 (entityType, entityId)；名称、分类与图标是可维护的展示信息。
  */
 @Document("entity_catalog")
 @CompoundIndex(
@@ -46,4 +43,9 @@ data class EntityCatalogEntity(
      */
     val catalogVersion: String,
     val createdAt: Instant = Instant.now(),
+    val aliases: Set<String> = emptySet(),
+    val iconRevision: String? = null,
+    val iconBytes: ByteArray? = null,
+    val updatedBy: String? = null,
+    val updatedAt: Instant? = null,
 ) : Serializable

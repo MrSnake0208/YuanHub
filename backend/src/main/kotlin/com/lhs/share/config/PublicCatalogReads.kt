@@ -1,8 +1,8 @@
 package com.lhs.share.config
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.lhs.share.hub.controller.inventory.response.EntityCatalogItemDto
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogResponse
+import com.lhs.share.hub.repository.entity.EntityCatalogEntity
 import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
 import com.lhs.share.hub.repository.entity.level.LevelCatalogEntity
 import com.lhs.share.hub.service.account.SubAccountService
@@ -15,7 +15,7 @@ import java.util.Optional
 class PublicCatalogReads(@Value("\${share.perf.catalog-cache-ttl-seconds:60}") ttlSeconds: Long) {
     internal val operators = LocalReadCache<Unit, OperatorCatalogResponse>(ttlSeconds, 1)
     internal val operatorById = LocalReadCache<String, Optional<OperatorCatalogEntity>>(ttlSeconds, 2_048)
-    internal val items = LocalReadCache<Unit, List<EntityCatalogItemDto>>(ttlSeconds, 1)
+    internal val items = LocalReadCache<Unit, List<EntityCatalogEntity>>(ttlSeconds, 1)
     internal val recruitment = LocalReadCache<String, JsonNode>(ttlSeconds, 2)
     internal val levels = LocalReadCache<Unit, List<LevelCatalogEntity>>(ttlSeconds, 1)
     internal val ledger = LocalReadCache<Unit, LedgerCatalogResponse>(ttlSeconds, 1)

@@ -1,40 +1,14 @@
 import { reactive } from 'vue'
+import { itemIdByName, itemIconUrl } from '../../store/itemCatalog.js'
 import { formatMoney as formatLedgerMoney } from '../../utils/ledgerPricing.js'
 
 export const savedDrafts = reactive(new WeakMap())
 
 export const CATEGORY_ORDER = ['超值', '卡池', '贤士', '恋念', '其他', '自定义']
 
-/**
- * 与 frontend/src/data/inventory/catalog.js (ITEM_CATALOG) 名称对齐，
- * 仅映射 frontend/public/inventory-icons/items/<id>.webp 实际存在的图标。
- * 未匹配到的奖励仅显示文字，不出现裂图。
- */
-export const ITEM_ICON_MAP = {
-  符传: 'fuchuan',
-  天机符传: 'tianjifuchuan',
-  白金币: 'baijinbi',
-  善恶簿: 'shanebu',
-  功过格: 'gongguoge',
-  骨算筹: 'gusuanchou',
-  金算筹: 'jinsuanchou',
-  兵书残卷: 'bingshucanjuan',
-  兵书全卷: 'bingshuquanjuan',
-  六韬兵书: 'liutaobingshu',
-  蒹葭: 'jianjia',
-  解谪瓶: 'jiezheping',
-  解殃瓶: 'jieyangping',
-  解注瓶: 'jiezhuping',
-  醉骨草: 'zuigucao',
-  紫云英: 'ziyunying',
-  鸢羽: 'yuanyu',
-}
-
 export function getItemIconUrl(name) {
-  const id = ITEM_ICON_MAP[name]
-  if (!id) return null
-  const base = (import.meta.env && import.meta.env.BASE_URL) || '/'
-  return `${base}inventory-icons/items/${id}.webp`
+  const id = itemIdByName(name)
+  return id ? itemIconUrl(id) : null
 }
 
 export function formatRewardCount(count) {

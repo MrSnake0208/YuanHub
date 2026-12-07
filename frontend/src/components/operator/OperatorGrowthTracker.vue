@@ -196,7 +196,7 @@
                         <summary :aria-label="row.name + '的突破材料：' + row.calculation.breakthroughMaterials.length + ' 项'">突破 <span>{{ row.calculation.breakthroughMaterials.length }} 项<ChevronDown :size="13" aria-hidden="true" /></span></summary>
                         <div class="growth-material-chips">
                           <div v-for="material in row.calculation.breakthroughMaterials" :key="material.id" class="growth-material-chip growth-breakthrough-chip">
-                            <img class="growth-material-icon" :src="resourceIcon(material.id)" alt="" loading="lazy" />
+                            <img class="growth-material-icon" :src="resourceIcon(material.id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" />
                             <b>{{ itemName(material.id) }}</b>
                             <dl class="growth-breakthrough-counts">
                               <div><dt>需要</dt><dd>{{ formatNumber(material.required) }}</dd></div>
@@ -241,7 +241,7 @@
                       <summary>目标总需求<ChevronDown :size="13" aria-hidden="true" /></summary>
                       <div class="growth-material-chips">
                         <template v-for="(count, id) in row.calculation.xiuwei.items" :key="id">
-                          <div v-if="count > 0" class="growth-material-chip"><img class="growth-material-icon" :src="resourceIcon(id)" alt="" loading="lazy" /><b>{{ itemName(id) }}</b><em>{{ formatNumber(count) }}</em></div>
+                          <div v-if="count > 0" class="growth-material-chip"><img class="growth-material-icon" :src="resourceIcon(id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" /><b>{{ itemName(id) }}</b><em>{{ formatNumber(count) }}</em></div>
                         </template>
                       </div>
                       <p class="growth-material-note">以上为目标总需求，未扣除库存。</p>
@@ -262,7 +262,7 @@
                 </div>
                 <p v-else-if="loading || !inventoryReady || error" class="materials-clear">{{ loading ? '库存同步中…' : '库存未同步' }}</p>
                 <p v-else-if="!rowGapCount(row) && !row.calculation.star.unsupported && !row.calculation.sharedUnsupported" class="materials-clear">当前目标材料已备齐</p>
-                <details v-else class="growth-materials growth-row-materials"><summary>查看缺口 <span>{{ rowGapCount(row) }} 项<ChevronDown :size="13" aria-hidden="true" /></span></summary><div v-if="row.calculation.star.unsupported || row.calculation.sharedUnsupported" class="materials-clear">部分材料规则未确认，以下仅列已知需求</div><div v-else-if="!row.calculation.gaps.length && !row.calculation.experienceGap && !row.calculation.heartGap" class="materials-clear">当前目标材料已备齐</div><div v-if="row.calculation.gaps.length || row.calculation.experienceGap || row.calculation.heartGap" class="growth-material-chips"><span v-for="gap in row.calculation.gaps" :key="gap.id" class="growth-material-chip"><img class="growth-material-icon" :src="resourceIcon(gap.id)" alt="" loading="lazy" /><b>{{ itemName(gap.id) }}</b><em>缺 {{ formatNumber(gap.gap) }}<small v-if="materialEtaLabel(row, gap)" class="growth-material-eta">{{ materialEtaLabel(row, gap) }}</small></em></span><span v-if="row.calculation.experienceGap" class="growth-material-chip experience-chip"><img class="growth-material-icon" :src="resourceIcon('bingshuquanjuan')" alt="" loading="lazy" /><b>经验</b><em>缺 {{ formatNumber(row.calculation.experienceGap) }}<small class="growth-material-eta">{{ experienceEtaLabel(row.calculation.experienceGap) }}</small></em></span><div v-if="row.calculation.heartGap" class="growth-material-chip heart-chip"><img class="growth-material-icon xinzhi-icon" :src="operatorIcon(row)" :data-rarity="xinzhiRarity(row.id, row.rarity)" alt="" loading="lazy" @load="onXinzhiLoad" @error="fallbackXinzhiIcon" /><b>心纸</b><em>缺 {{ formatNumber(row.calculation.heartGap) }}</em><span class="heart-history" role="img" :aria-label="heartHistorySummary(row)"><span class="heart-history-label" aria-hidden="true"><span>近 30 日获取</span><small v-if="heartHistoryError">暂不可用</small><small v-else-if="!heartHistoryReady">同步中…</small></span><span v-if="heartHistoryReady && !heartHistoryError && heartHasRecentAcquisition(row)" class="heart-history-bars" aria-hidden="true"><i v-for="point in heartSeries(row)" :key="point.date" class="heart-history-bar" :style="{ height: heartBarHeight(row, point) }"></i></span><span v-else-if="heartHistoryReady && !heartHistoryError" class="heart-history-empty" aria-hidden="true">暂无心纸获取记录</span></span></div></div><p class="growth-material-note">已扣除清单共用库存。单项耗时按只刷该项材料估算。</p></details>
+                <details v-else class="growth-materials growth-row-materials"><summary>查看缺口 <span>{{ rowGapCount(row) }} 项<ChevronDown :size="13" aria-hidden="true" /></span></summary><div v-if="row.calculation.star.unsupported || row.calculation.sharedUnsupported" class="materials-clear">部分材料规则未确认，以下仅列已知需求</div><div v-else-if="!row.calculation.gaps.length && !row.calculation.experienceGap && !row.calculation.heartGap" class="materials-clear">当前目标材料已备齐</div><div v-if="row.calculation.gaps.length || row.calculation.experienceGap || row.calculation.heartGap" class="growth-material-chips"><span v-for="gap in row.calculation.gaps" :key="gap.id" class="growth-material-chip"><img class="growth-material-icon" :src="resourceIcon(gap.id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" /><b>{{ itemName(gap.id) }}</b><em>缺 {{ formatNumber(gap.gap) }}<small v-if="materialEtaLabel(row, gap)" class="growth-material-eta">{{ materialEtaLabel(row, gap) }}</small></em></span><span v-if="row.calculation.experienceGap" class="growth-material-chip experience-chip"><img class="growth-material-icon" :src="resourceIcon('bingshuquanjuan')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" /><b>经验</b><em>缺 {{ formatNumber(row.calculation.experienceGap) }}<small class="growth-material-eta">{{ experienceEtaLabel(row.calculation.experienceGap) }}</small></em></span><div v-if="row.calculation.heartGap" class="growth-material-chip heart-chip"><img class="growth-material-icon xinzhi-icon" :src="operatorIcon(row)" :data-rarity="xinzhiRarity(row.id, row.rarity)" alt="" loading="lazy" @load="onXinzhiLoad" @error="fallbackXinzhiIcon" /><b>心纸</b><em>缺 {{ formatNumber(row.calculation.heartGap) }}</em><span class="heart-history" role="img" :aria-label="heartHistorySummary(row)"><span class="heart-history-label" aria-hidden="true"><span>近 30 日获取</span><small v-if="heartHistoryError">暂不可用</small><small v-else-if="!heartHistoryReady">同步中…</small></span><span v-if="heartHistoryReady && !heartHistoryError && heartHasRecentAcquisition(row)" class="heart-history-bars" aria-hidden="true"><i v-for="point in heartSeries(row)" :key="point.date" class="heart-history-bar" :style="{ height: heartBarHeight(row, point) }"></i></span><span v-else-if="heartHistoryReady && !heartHistoryError" class="heart-history-empty" aria-hidden="true">暂无心纸获取记录</span></span></div></div><p class="growth-material-note">已扣除清单共用库存。单项耗时按只刷该项材料估算。</p></details>
                 <slot name="remark" :row="row" />
                 </div>
                 </div>
@@ -652,7 +652,7 @@ import { getCurrent, listRecords } from '../../api/inventory.js'
 import { avatarUrl, xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { getOperatorGrowthTargets, putOperatorGrowthTarget } from '../../api/operator.js'
-import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
+import { getItem, hideFailedItemIcon, itemIconUrl, useItemCatalog, showItemIcon } from '../../store/itemCatalog.js'
 import { mergeRequirements, netRequirement, starLabelForStage, starStageFromLevel } from '../../data/operatorRequirements.js'
 import { defaultOperatorUpgradeTarget, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 import { buildRecentAcquisitionHistory, recentBusinessDayKeys } from '../../data/inventory/acquiredStats.js'
@@ -937,7 +937,8 @@ const activeMemberIds = computed(() => {
   return new Set([...members].filter(id => known.has(id)))
 })
 const currentMap = computed(() => Object.fromEntries(props.currentEntries.map(entry => [entry.id, entry])))
-const itemMap = computed(() => { const map = Object.fromEntries(ITEM_CATALOG.map(item => [item.id, item.name])); props.catalogEntries.forEach(item => { if (item.id) map[item.id] = item.name || map[item.id] || item.id }); return map })
+const { items: catalogItems } = useItemCatalog()
+const itemMap = computed(() => Object.fromEntries([...props.catalogEntries, ...catalogItems.value].filter(item => item.id && item.name).map(item => [item.id, item.name])))
 const starStages = [{ value: 0, label: '未拥有' }].concat(Array.from({ length: 24 }, (_, index) => { const value = index + 1; return { value, label: starLabelForStage(starStageFromLevel(value)).replace(/^.+星升/, '升') } }), [{ value: 25, label: '五星' }])
 
 function defaultTarget() { return { level: 100, elite: 17, starLevel: 7, revision: 0 } }
@@ -1412,9 +1413,9 @@ const aggregateMoneyLabel = computed(() => {
   return `${hasUnknownRequirements.value ? '已知部分' : '目标'}五铢钱需求 ${formatNumber(money)}${estimate}`
 })
 function plannerStateTotal(state) { return Object.values(aggregatePlannerState(state || {})).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0) }
-function resourceIcon(id) { const key = id === '__xp__' ? 'bingshuquanjuan' : id; return ITEM_CATALOG.some(item => item.id === key) ? (import.meta.env?.BASE_URL || '/') + 'inventory-icons/items/' + encodeURIComponent(key) + '.webp' : '' }
+function resourceIcon(id) { const key = id === '__xp__' ? 'bingshuquanjuan' : id; return getItem(key) ? itemIconUrl(key) : '' }
 function operatorIcon(row) { return xinzhiIconUrl(row?.id) }
-function resourceName(id) { return PLANNER_RESOURCE_LABELS[id] || itemMap.value[id] || id }
+function resourceName(id) { return itemMap.value[id] || PLANNER_RESOURCE_LABELS[id] || id }
 function addDays(dateText, amount) { return addCalendarDays(dateText, amount) }
 function normalizedGoalDays(value = goalDays.value) { const parsed = Math.trunc(Number(value)); return Math.min(PLANNER_RULES.maxEtaDays, Math.max(1, Number.isFinite(parsed) ? parsed : 1)) }
 function calendarDayOffset(fromDate, toDate) {

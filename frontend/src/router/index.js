@@ -11,6 +11,7 @@ import { isRouteAccessAllowed, needsAdminAccess } from '@/utils/routeAccess.js'
 import { isNavigationCancelled } from '@/utils/navigationCancellation.js'
 import { refreshSubscribedNotifications } from '@/store/notificationRealtime.js'
 import { refreshSubscribedFeedbackUnread } from '@/store/feedbackUnread.js'
+import { markItemCatalogNavigation } from '@/store/itemCatalog.js'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -134,6 +135,7 @@ router.afterEach((to, from, failure) => {
   if (!failure && to.path !== from.path) {
     void refreshSubscribedNotifications()
     void refreshSubscribedFeedbackUnread()
+    markItemCatalogNavigation()
   }
 })
 

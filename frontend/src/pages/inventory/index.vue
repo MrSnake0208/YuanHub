@@ -557,11 +557,6 @@
               >
             </div>
 
-            <div v-if="catalogLoading" class="inventory-inline-state" role="status">正在同步对象目录…</div>
-            <div v-else-if="catalogError" class="inventory-inline-state is-error" role="alert">
-              {{ catalogError }}，当前仍可查看本地目录。
-              <button type="button" class="link" @click="loadCatalog">重试同步</button>
-            </div>
             <div v-if="entityType === 'agent' && agentCatalogError" class="inventory-inline-state is-error" role="alert">
               {{ agentCatalogError }}，暂不能查看或编辑心纸。
               <button type="button" class="link" @click="loadAgentCatalog">重试同步</button>
@@ -793,18 +788,18 @@
                           </button>
                           <div v-if="subcategory.id === 'draw-resources'" class="resource-summary">
                             <p class="resource-equivalent is-fuchuan">
-                              <span>符传</span>
+                              <span>{{ itemName("fuchuan") }}</span>
                               <strong>约<b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.fuchuanPity) }}</b>个保底</strong>
                             </p>
                             <p class="resource-equivalent is-tianji">
-                              <span>天机符传</span>
+                              <span>{{ itemName("tianjifuchuan") }}</span>
                               <strong>约<b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.tianjiPity) }}</b>个保底</strong>
                             </p>
                           </div>
                           <div v-else-if="subcategory.id === 'bird-food-pack'" class="resource-summary">
                             <p class="resource-equivalent is-zhuyu">
-                              <span>茱萸折合</span>
-                              <strong><b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.zhuyuWhiteCoin) }}</b>白金币</strong>
+                              <span>{{ itemName("zhuyu") }}折合</span>
+                              <strong><b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.zhuyuWhiteCoin) }}</b>{{ itemName("baijinbi") }}</strong>
                             </p>
                           </div>
                         </div>
@@ -1747,13 +1742,13 @@ import InventoryLayout from "../../components/inventory/InventoryLayout.vue";
 import InventoryWorkspaceTabs from "../../components/inventory/InventoryWorkspaceTabs.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import {
-  getCatalog,
   getCurrent,
   getAcquired,
   exportInventory,
   importInventory,
   listRecords,
   deleteRecord,
+import { fallbackItemIcon, getItem, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from "../../store/itemCatalog.js";
   restoreRecord,
   changeHeartPaperCount,
   listAccounts,
@@ -1773,7 +1768,6 @@ import {
 import { activeAccount } from "../../store/activeAccount.js";
 import {
   CATALOG_VERSION,
-  ITEM_CATALOG,
   AGENT_CATALOG,
   AGENT_PROFS,
 } from "../../data/inventory/catalog.js";
@@ -1913,12 +1907,11 @@ let accountEventRefreshTimer = null;
 let inventoryEventRefreshPending = false;
 let inventoryReportRefreshPending = false;
 let mailboxRefreshPending = false;
+  category: entityType.value === "item" ? getItem(entry.id)?.category || "" : "",
 let lastInventoryResume = 0;
 const mailboxReportRevision = ref(0);
 let unsubscribeAccountEvents = null;
-const catalog = ref({ entities: [] });
-const catalogLoading = ref(false);
-const catalogError = ref("");
+const { items: itemCatalog, catalogSnapshot } = useItemCatalog();
 const currentStockEntries = ref([]);
 const currentEntries = computed(() => currentStockEntries.value.map(entry => ({
   ...entry, name: nameOf(entry.id, entry.name),
@@ -2123,7 +2116,7 @@ const stockContext = computed(function () {
 });
 const stockReading = computed(() => accountsLoading.value || loading.value ||
   (inventoryAccountReady.value && !error.value && currentLoadedContext.value !== stockContext.value));
-const showStockSkeleton = computed(() => auth.isLoggedIn && !error.value && !accountError.value && !catalogError.value &&
+const showStockSkeleton = computed(() => auth.isLoggedIn && !error.value && !accountError.value &&
   (entityType.value !== 'agent' || !agentCatalogError.value) &&
   (accountsLoading.value && !accounts.value.length ||
     inventoryAccountReady.value && (stockReading.value && currentLoadedContext.value !== stockContext.value &&
@@ -2504,21 +2497,9 @@ function fmtCount(n) {
   return v.toLocaleString("zh-CN");
 }
 
-// —— 背包格图标约定 ——
-const ICON_EXT = "webp";
-
 function iconSrc(e) {
-  const type = e && e.entity_type ? e.entity_type : entityType.value;
-  if (type === "agent") return xinzhiIconUrl(e.id);
-  return (
-    import.meta.env.BASE_URL +
-    "inventory-icons/" +
-    "items" +
-    "/" +
-    encodeURIComponent(e.id) +
-    "." +
-    ICON_EXT
-  );
+  const type = e.entity_type || entityType.value;
+  return type === "agent" ? xinzhiIconUrl(e.id) : itemIconUrl(e.id);
 }
 
 function onImgLoad(ev) {
@@ -2530,7 +2511,7 @@ function onImgLoad(ev) {
 }
 
 function onImgError(ev) {
-  if (fallbackXinzhiIcon(ev)) return;
+  if (fallbackItemIcon(ev) || fallbackXinzhiIcon(ev)) return;
   const img = ev && ev.currentTarget;
   if (!img) return;
   img.hidden = true;
@@ -2545,11 +2526,10 @@ function monogram(e) {
 function nameOf(id, name, requestedType) {
   const type = requestedType || entityType.value;
   const local =
-    type === "agent" ? agentNameById.value.get(id) : LOCAL_NAME.item.get(id);
+    type === "agent" ? agentNameById.value.get(id) : getItem(id)?.name;
   if (local) return local;
   if (name && name !== id) return name;
-  if (!catalog.value.entities.length) return id;
-  const hit = catalog.value.entities.find(function (e) {
+  const hit = catalogSnapshot.value?.entities.find(function (e) {
     return e.id === id && e.entity_type === type;
   });
   return hit && hit.name ? hit.name : id;
@@ -2602,9 +2582,9 @@ function applyAcquiredEntityType() {
         });
 }
 
-watch([catalog, operatorCatalog], applyAcquiredEntityType);
+watch([itemCatalog, catalogSnapshot, operatorCatalog], applyAcquiredEntityType);
 
-const visibleItemCatalog = visibleInventoryItems(ITEM_CATALOG);
+const visibleItemCatalog = computed(() => visibleInventoryItems(itemCatalog.value));
 const visibleAgentCatalog = computed(function () {
   return visibleAgentEntries(operatorCatalog.value);
 });
@@ -2624,19 +2604,9 @@ const agentVersionFavoriteCount = computed(function () {
     );
   }).length;
 });
-const stockCatalogSections = buildItemCategorySections(
-  sortItemsByGameOrder(visibleItemCatalog),
-);
-const stockCatalogSubsections = new Map(
-  stockCatalogSections
-    .flatMap(function (section) {
-      return section.subsections || [];
-    })
-    .map(function (subsection) {
-      return [subsection.id, subsection];
-    }),
-);
-const itemCatalogCount = visibleItemCatalog.length;
+const stockCatalogSubsections = computed(() => new Map(buildItemCategorySections(visibleItemCatalog.value)
+  .flatMap(section => section.subsections.map(subsection => [subsection.id, subsection]))));
+const itemCatalogCount = computed(() => visibleItemCatalog.value.length);
 const agentSubProfs = computed(function () {
   return Array.from(
     new Set(
@@ -2660,13 +2630,6 @@ const agentSortDirectionButtonLabel = computed(function () {
   return agentSortDirection.value === "desc" ? "切换为升序" : "切换为降序";
 });
 
-const LOCAL_NAME = {
-  item: new Map(
-    ITEM_CATALOG.map(function (e) {
-      return [e.id, e.name];
-    }),
-  ),
-};
 const agentNameById = computed(function () {
   return new Map(
     visibleAgentCatalog.value.map(function (e) {
@@ -2674,15 +2637,10 @@ const agentNameById = computed(function () {
     }),
   );
 });
-const LOCAL_ITEM = new Map(
-  ITEM_CATALOG.map(function (e) {
-    return [e.id, e];
-  }),
-);
 const localCatalog = computed(function () {
   return entityType.value === "agent"
     ? agentCatalogEntries.value
-    : visibleItemCatalog;
+    : visibleItemCatalog.value;
 });
 const visibleCurrentEntries = computed(function () {
   return entityType.value === "item"
@@ -2732,14 +2690,7 @@ const manifestEntries = computed(function () {
   return manifestBaseEntries.value.filter(function (e) {
     if (f === "owned" && !e.owned) return false;
     if (f === "missing" && (e.owned || e.known === false)) return false;
-    if (q) {
-      const hay = [e.name, e.id, e.category, e.prof, e.subProf]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      if (hay.indexOf(q) === -1) return false;
-    }
-    return true;
+    return !q || itemMatchesQuery(e, q);
   });
 });
 const manifestGameEntries = computed(function () {
@@ -2868,7 +2819,7 @@ const stockEditEntries = computed(function () {
   const baseCatalog =
     entityType.value === "agent"
       ? agentCatalogEntries.value
-      : visibleItemCatalog;
+      : visibleItemCatalog.value;
   const ids = new Set(
     baseCatalog.map(function (item) {
       return item.id;
@@ -2887,9 +2838,12 @@ const stockEditEntries = computed(function () {
     : sortStockEditItems(entries);
 });
 const stockEditorEntries = computed(function () {
-  if (!stockEditScopeIds.value) return stockEditEntries.value;
+  const entries = editingStock.value && entityType.value === "item"
+    ? stockEditEntries.value.filter(item => Object.hasOwn(stockDraft.value, item.id))
+    : stockEditEntries.value;
+  if (!stockEditScopeIds.value) return entries;
   const scopeIds = new Set(stockEditScopeIds.value);
-  return stockEditEntries.value.filter(function (item) {
+  return entries.filter(function (item) {
     return scopeIds.has(item.id);
   });
 });
@@ -3109,12 +3063,13 @@ const selectedDayLabel = computed(function () {
     : selectedDay.value;
 });
 const detailsTitle = computed(function () {
+  if (type === "item") return itemMatchesQuery(entry, query);
   if (selectedEntity.value) return selectedEntity.value.name + "的获得明细";
   if (selectedDay.value) return selectedDayLabel.value + "的奖励流水";
   return "奖励流水明细";
 });
 
-function entryMatchesQuery(entry, query) {
+function entryMatchesQuery(entry, query, type = entry.entity_type) {
   if (!query) return true;
   const name = entry.name || acquiredNameOf(entry.id, null);
   return [entry.id, name]
@@ -3224,7 +3179,7 @@ const filteredRewardRecords = computed(function () {
       if (
         query &&
         !entries.some(function (entry) {
-          return entryMatchesQuery(entry, query);
+          return entryMatchesQuery(entry, query, record.entity_type);
         })
       )
         return false;
@@ -3249,7 +3204,7 @@ const sourceRows = computed(function () {
     const entries = (
       Array.isArray(record.entries) ? record.entries : []
     ).filter(function (entry) {
-      return entryMatchesQuery(entry, query);
+      return entryMatchesQuery(entry, query, record.entity_type);
     });
     if (query && entries.length === 0) return;
     if (!sourceMap.has(source))
@@ -3393,7 +3348,7 @@ function adjustStockCount(id, delta) {
 }
 
 function startSubsectionStockEdit(subcategory) {
-  const subsection = stockCatalogSubsections.get(subcategory.id);
+  const subsection = stockCatalogSubsections.value.get(subcategory.id);
   startStockEdit(
     subsection ? subsection.entries : subcategory.entries,
     subcategory.name,
@@ -3537,7 +3492,7 @@ async function saveStockEdit() {
       pendingStockDocument.value = buildManualStockSnapshot({
         accountId: targetAccount,
         entityType: targetType,
-        catalogVersion: CATALOG_VERSION,
+        catalogVersion: catalogSnapshot.value?.catalog_version || CATALOG_VERSION,
         effectiveAt: manualSnapshotTime(),
         recordId: manualRecordId(),
         snapshotScope,
@@ -3630,12 +3585,10 @@ async function reloadCurrent(quiet, preserveContent, fresh = false) {
     currentStockEntries.value = Object.keys(entriesObj)
       .map(function (id) {
         const se = entriesObj[id] || {};
-        const item = entityType.value === "item" ? LOCAL_ITEM.get(id) : null;
         return {
           id: id,
           name: se.name || "",
           count: Number(se.count) || 0,
-          category: item ? item.category : "",
           listedBaselineAt: se.listed_baseline_at || null,
         };
       })
@@ -3779,7 +3732,7 @@ function visibleRecordEntries(record) {
   const entries = Array.isArray(record && record.entries) ? record.entries : [];
   return entries.filter(function (entry) {
     if (selectedEntityId.value) return entry.id === selectedEntityId.value;
-    return entryMatchesQuery(entry, query);
+    return entryMatchesQuery(entry, query, record.entity_type);
   });
 }
 
@@ -4437,34 +4390,12 @@ function loadAgentCatalog() {
   return agentCatalogRequest;
 }
 
-const beginInventory = useCatalogUpdates('inventory', data => {
-  if (!Array.isArray(data?.entities)) throw new Error("对象目录响应无效");
-  catalog.value = { entities: data.entities };
-})
-
-async function loadCatalog() {
-  if (inventoryDisposed || catalogLoading.value) return;
-  const acceptInventory = beginInventory()
-  catalogLoading.value = true;
-  catalogError.value = "";
-  try {
-    const data = await getCatalog();
-    if (inventoryDisposed) return;
-    acceptInventory(data)
-  } catch (_error) {
-    if (!inventoryDisposed) catalogError.value = "对象目录同步失败";
-  } finally {
-    if (!inventoryDisposed) catalogLoading.value = false;
-  }
-}
-
 onMounted(async function () {
   syncAgentControlsLayout();
   manifestResizeObserver = new ResizeObserver(syncAgentControlsLayout);
   manifestResizeObserver.observe(manifestPanel.value);
   window.visualViewport?.addEventListener("resize", positionAgentFilterMenu);
   window.visualViewport?.addEventListener("scroll", positionAgentFilterMenu);
-  void loadCatalog();
   await loadAccounts();
   if (inventoryDisposed) return;
   inventoryPageReady = true;

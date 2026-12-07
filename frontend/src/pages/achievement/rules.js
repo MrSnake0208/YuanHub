@@ -1,5 +1,6 @@
 import { downloadJson } from '../../utils/downloadFile.js'
 import { backupFilename } from '../../utils/backupFile.js'
+import { achievementRewardSearchNames } from './rewardImages.js'
 
 export const STATUS_LABELS = Object.freeze({ incomplete: '未完成', completed: '已完成', abandoned: '已放弃' })
 export const STATUS_FILTER_LABELS = Object.freeze({ ...STATUS_LABELS, unreviewed: '未核对' })
@@ -20,7 +21,8 @@ function rewardType(reward) {
 }
 
 function matchesReward(reward, value) {
-  return ['称号', '头像框', '头像'].includes(value) ? rewardType(reward) === value : reward.name.trim().toLocaleLowerCase() === value.toLocaleLowerCase()
+  return ['称号', '头像框', '头像'].includes(value) ? rewardType(reward) === value
+    : achievementRewardSearchNames(reward).some(name => name.trim().toLocaleLowerCase() === value.toLocaleLowerCase())
 }
 
 export function achievementRewardOptions(catalog) {
@@ -34,7 +36,8 @@ export function pointRewardSources(catalog, filters) {
   return (catalog?.point_tracks || []).flatMap(track => {
     const category = catalog.categories.find(item => item.category_id === track.category_id)
     if (!category || (filters.category && filters.category !== category.category_id)) return []
-    return track.tiers.filter(tier => (!query || tier.name.toLocaleLowerCase().includes(query)) && (!reward || matchesReward(tier, reward)))
+    return track.tiers.filter(tier => (!query || achievementRewardSearchNames(tier).some(name => name.toLocaleLowerCase().includes(query))) &&
+      (!reward || matchesReward(tier, reward)))
       .map(tier => ({ ...tier, category_id: category.category_id, category_name: category.name }))
   })
 }
@@ -67,7 +70,7 @@ export function filterAchievements(entries, records, filters, categories = [], l
       (!filters.favorite || record.favorite) &&
       (!filters.hidden || entry.is_hidden === true) &&
       (!reward || (filters.rewardExclude ? rewardKnown && !rewardMatches : rewardMatches)) &&
-      (!query || [entry.name, entry.condition, ...(entry.rewards?.map(item => item.name) || []), legacyReward]
+      (!query || [entry.name, entry.condition, ...(entry.rewards?.flatMap(achievementRewardSearchNames) || []), legacyReward]
         .join(' ').toLocaleLowerCase().includes(query))
   }).sort((a, b) =>
     (categories.findIndex(c => c.category_id === a.category_id) - categories.findIndex(c => c.category_id === b.category_id)) ||

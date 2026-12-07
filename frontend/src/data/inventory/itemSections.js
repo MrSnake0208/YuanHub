@@ -75,10 +75,10 @@ export const BIRD_FOOD_ORDER_PRESETS = Object.freeze([
 const GAME_BAG_POSITION = new Map(GAME_BAG_ITEM_IDS.map(function (id, index) { return [id, index] }))
 const STOCK_EDIT_LEADING_RESOURCE_IDS = ['tianjifuchuan', 'fuchuan', 'baijinbi']
 const RESOURCE_SUBCATEGORIES = Object.freeze([
-  { id: 'draw-resources', name: '抽卡资源', itemIds: ['fuchuan', 'tianjifuchuan', 'baijinbi'] },
-  { id: 'bird-food-pack', name: '鸟食礼包', itemIds: BIRD_FOOD_ORDER_PRESETS[0].itemIds },
-  { id: 'divination-stone', name: '命盘&星石', itemIds: ['gongguoge', 'shanebu', 'gusuanchou', 'jinsuanchou', 'jieyangping', 'jiezheping', 'jiezhuping'] },
-  { id: 'agent-experience', name: '密探经验', itemIds: ['liutaobingshu', 'bingshuquanjuan', 'bingshucanjuan'] }
+  { id: 'draw-resources', name: '抽卡资源', categories: ['招募道具', '货币'] },
+  { id: 'bird-food-pack', name: '鸟食礼包', categories: ['鸟食'] },
+  { id: 'divination-stone', name: '命盘&星石', categories: ['命盘材料', '星石材料'] },
+  { id: 'agent-experience', name: '密探经验', categories: ['密探突破材料'], itemIds: ['liutaobingshu', 'bingshuquanjuan', 'bingshucanjuan'] }
 ])
 const CULTIVATION_SUBGROUPS = Object.freeze([
   { id: 'fire-wind', name: '火&风', itemIds: ['beihuifengshan', 'xianmenshan', 'yushan', 'jinsishan', 'cuishan', 'juanshan'] },
@@ -150,12 +150,12 @@ export function groupItemsByCategory(entries, categoryOrder, categoryAliases) {
 
 export function buildItemCategorySections(entries) {
   entries = sortItemsByGameOrder(entries)
-  const entryById = new Map(entries.map(function (entry) { return [entry.id, entry] }))
   const resourceSubsections = RESOURCE_SUBCATEGORIES.map(function (subcategory) {
     return {
       id: subcategory.id,
       name: subcategory.name,
-      entries: sortItemsByGameOrder(subcategory.itemIds.map(function (id) { return entryById.get(id) }).filter(Boolean))
+      entries: entries.filter(entry => subcategory.categories.includes(entry.category) &&
+        (!subcategory.itemIds || subcategory.itemIds.includes(entry.id)))
     }
   })
   const cultivationEntries = entries.filter(function (entry) { return entry.category === '修为进阶材料' })
@@ -163,9 +163,11 @@ export function buildItemCategorySections(entries) {
     return {
       id: subgroup.id,
       name: subgroup.name,
-      entries: sortItemsByGameOrder(subgroup.itemIds.map(function (id) { return entryById.get(id) }).filter(Boolean))
+      entries: cultivationEntries.filter(entry => subgroup.itemIds.includes(entry.id))
     }
-  }).filter(function (subgroup) { return subgroup.entries.length > 0 })
+  })
+  const otherCultivation = cultivationEntries.filter(entry => !CULTIVATION_SUBGROUPS.some(group => group.itemIds.includes(entry.id)))
+  if (otherCultivation.length) cultivationSubgroups.push({ id: 'other', name: '其他', entries: otherCultivation })
   const levelBreakthroughEntries = entries.filter(function (entry) {
     return entry.category === '密探突破材料' && !AGENT_EXPERIENCE_IDS.has(entry.id)
   })
@@ -173,7 +175,7 @@ export function buildItemCategorySections(entries) {
     return {
       id: subgroup.id,
       name: subgroup.name,
-      entries: sortItemsByGameOrder(subgroup.itemIds.map(function (id) { return entryById.get(id) }).filter(Boolean))
+      entries: levelBreakthroughEntries.filter(entry => subgroup.itemIds.includes(entry.id))
     }
   })
   const groupedLevelIds = new Set(LEVEL_BREAKTHROUGH_SUBGROUPS.flatMap(function (subgroup) { return subgroup.itemIds }))
@@ -185,7 +187,7 @@ export function buildItemCategorySections(entries) {
       id: 'cultivation',
       name: '修为进阶材料',
       entries: cultivationEntries,
-      subgroups: cultivationSubgroups
+      subgroups: cultivationSubgroups.filter(subgroup => subgroup.entries.length > 0)
     },
     {
       id: 'level-breakthrough',
@@ -201,7 +203,7 @@ export function buildItemCategorySections(entries) {
     {
       id: 'awakening',
       name: '觉醒材料',
-      entries: entries.filter(function (entry) { return entry.id === 'zhuangjinboli' })
+      entries: entries.filter(function (entry) { return entry.id === 'zhuangjinboli' && (!entry.category || entry.category === '未分类') })
     },
     {
       id: 'manual-development',
@@ -209,6 +211,8 @@ export function buildItemCategorySections(entries) {
       entries: entries.filter(function (entry) { return entry.category === '手动养成道具' })
     }
   ]
+  const groupedIds = new Set([...resourceSubsections, ...developmentSubsections].flatMap(section => section.entries.map(entry => entry.id)))
+  resourceSubsections.push(...groupItemsByCategory(entries.filter(entry => !groupedIds.has(entry.id))))
 
   return [
     {

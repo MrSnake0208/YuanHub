@@ -3,7 +3,7 @@
     <div class="progress-heading"><h3>当天材料进展</h3><div v-if="visibleRows.length" class="material-legend"><span><i class="legend-before" aria-hidden="true"></i>当日开始时已有</span><span><i class="legend-today" aria-hidden="true"></i>当日新增</span></div></div>
     <div class="resource-list" aria-live="polite">
       <article v-for="item in visibleRows" :key="item.id" class="resource" :class="{ complete: item.required > 0 && item.remaining <= 0 }">
-        <span class="resource-icon" aria-hidden="true"><img v-if="item.icon && !failedIcons.has(item.icon)" :src="item.icon" alt="" width="42" height="42" loading="lazy" draggable="false" @error="failedIcons.add(item.icon)" /><span v-else>{{ (item.name || item.id).slice(0, 1) }}</span></span>
+        <span class="resource-icon" aria-hidden="true"><img v-if="item.icon && !failedIcons.has(item.icon)" :src="item.icon" alt="" width="42" height="42" loading="lazy" draggable="false" @error="fallbackItemIcon($event) || failedIcons.add(item.icon)" /><span v-else>{{ (item.name || item.id).slice(0, 1) }}</span></span>
         <div class="resource-body">
         <div class="resource-head"><div class="resource-title"><b>{{ item.name }}</b><div class="resource-summary">产出 <strong>+{{ number(item.produced) }}</strong><span> · 还差 <b>{{ number(item.remaining) }}</b></span></div></div><span class="resource-percent">{{ item.percent == null ? '伴随产出' : item.percent + '%' }}</span></div>
         <div v-if="item.required" class="track" role="progressbar" :aria-label="item.name + '目标满足度'" :aria-valuenow="item.percent" aria-valuemin="0" aria-valuemax="100">
@@ -19,6 +19,7 @@
 </template>
 
 <script setup>
+import { fallbackItemIcon } from '../../store/itemCatalog.js'
 import { computed, reactive, ref } from 'vue'
 const props = defineProps({ rows: { type: Array, required: true }, dateLabel: { type: String, default: '' } })
 const failedIcons = reactive(new Set())

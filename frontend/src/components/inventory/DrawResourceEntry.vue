@@ -25,11 +25,11 @@
                   <input v-model="fields.ticketId" type="radio" name="draw-resource" :value="resource.id" />
                   <span class="resource-option-icon" aria-hidden="true">
                     <FileText v-if="resource.id === 'xinzhi'" :size="20" />
-                    <img v-else-if="!failedResourceIcons.has(resource.id)" :src="resourceIcon(resource.id)" alt="" width="40" height="40" @error="failedResourceIcons.add(resource.id)" />
-                    <span v-else>{{ resource.name.slice(0, 1) }}</span>
+                    <img v-else-if="!failedResourceIcons.has(resourceIcon(resource.id))" :src="resourceIcon(resource.id)" alt="" width="40" height="40" @error="fallbackItemIcon($event) || failedResourceIcons.add(resourceIcon(resource.id))" />
+                    <span v-else>{{ itemName(resource.id, resource.name).slice(0, 1) }}</span>
                   </span>
                   <span class="resource-option-copy">
-                    <b>{{ resource.id === 'zhuyu' ? '茱萸换白金币' : resource.name }}</b>
+                    <b>{{ resource.id === 'zhuyu' ? itemName('zhuyu') + '换' + itemName('baijinbi') : itemName(resource.id, resource.name) }}</b>
                     <small>{{ resource.id === 'xinzhi' ? '按密探扣减' : resourceBalanceLabel(resource.id) }}</small>
                   </span>
                   <span class="option-check" aria-hidden="true"><Check :size="11" /></span>
@@ -38,7 +38,7 @@
             </fieldset>
             <label v-else>{{ resourceLabel }}
               <select v-model="fields.ticketId">
-                <option v-for="resource in resourceOptions" :key="resource.id" :value="resource.id">{{ resource.name }}</option>
+                <option v-for="resource in resourceOptions" :key="resource.id" :value="resource.id">{{ resource.id === 'zhuyu' ? itemName('zhuyu') + '换' + itemName('baijinbi') : itemName(resource.id, resource.name) }}</option>
               </select>
             </label>
             <div v-if="!heartUse">
@@ -128,7 +128,7 @@
                   <template v-if="embedded">
                     <img v-if="heartUse" class="xinzhi-icon" :src="xinzhiIconUrl(row.id)" :data-rarity="xinzhiRarity(row.id, agentOptionsById.get(row.id)?.rarity)"
                       alt="" width="28" height="28" @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || ($event.currentTarget.hidden = true)" />
-                    <img v-else :src="resourceIcon(row.id)" alt="" width="28" height="28" />
+                    <img v-else :src="resourceIcon(row.id)" alt="" width="28" height="28" @load="showItemIcon" @error="hideFailedItemIcon" />
                     <strong class="draw-row-heading"><span>{{ row.name }}</span> <span class="draw-delta" :class="{ 'is-increase': row.count > 0 }">{{ row.count > 0 ? '+' : '−' }}{{ Math.abs(row.count).toLocaleString() }}</span></strong>
                     <span class="draw-flow">{{ row.before.toLocaleString() }} → {{ row.after.toLocaleString() }}</span>
                   </template>
@@ -166,6 +166,7 @@ import { getCurrent } from '../../api/inventory.js'
 import { getOperatorCatalog } from '../../api/operator.js'
 import { fallbackXinzhiIcon, onXinzhiLoad, xinzhiIconUrl } from '../../api/request.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
+import { fallbackItemIcon, hideFailedItemIcon, itemIconUrl as resourceIcon, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { DRAW_TICKETS, drawBackfillCutoff, drawResourceName, drawResourcePreview, resourceEntrySummary } from '../../data/inventory/drawResources.js'
 import { manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
@@ -318,7 +319,6 @@ const saveHint = computed(() => {
   if (!context.value || conflict.value || showPurposeError.value) return ''
   return purposeError.value && preview.value.error === purposeError.value ? '填写用途后可记账' : ''
 })
-const resourceIcon = id => `${import.meta.env.BASE_URL}inventory-icons/items/${id}.webp`
 function resourceBalanceLabel(id) {
   const balance = context.value?.balances?.[id]
   return Number.isInteger(balance) && balance >= 0 ? `现有 ${balance.toLocaleString()}` : '未盘点'

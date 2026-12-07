@@ -30,7 +30,7 @@
             <table>
               <caption class="capacity-sr-only">{{ group.name }}修为 {{ from }} 到 {{ to }} 的材料用量与培养下一人的缺口</caption>
               <thead><tr><th scope="col">材料</th><th scope="col">单人需要</th><th scope="col">当前库存</th><th scope="col">培养 {{ format(group.count) }} 人后剩余</th><th scope="col">再养 1 人缺口</th></tr></thead>
-              <tbody><tr v-for="item in group.materials" :key="item.id"><th scope="row"><span class="capacity-material"><img :src="itemIcon(item.id)" alt="" @error="$event.target.style.visibility = 'hidden'" /><span>{{ itemName(item.id) }}</span></span></th><td class="capacity-required">{{ format(item.required) }}</td><td class="capacity-owned">{{ format(item.owned) }}</td><td class="capacity-remaining">{{ format(item.remaining) }}</td><td class="capacity-gap" :class="{ shortage: item.nextGap > 0 }"><span class="capacity-mobile-label">{{ item.nextGap ? '还缺 ' : '已足够' }}</span><span v-if="item.nextGap">{{ format(item.nextGap) }}</span><span v-else class="capacity-desktop-dash">—</span></td></tr></tbody>
+              <tbody><tr v-for="item in group.materials" :key="item.id"><th scope="row"><span class="capacity-material"><img :src="itemIcon(item.id)" alt="" @load="showItemIcon" @error="hideFailedItemIcon" /><span>{{ itemName(item.id) }}</span></span></th><td class="capacity-required">{{ format(item.required) }}</td><td class="capacity-owned">{{ format(item.owned) }}</td><td class="capacity-remaining">{{ format(item.remaining) }}</td><td class="capacity-gap" :class="{ shortage: item.nextGap > 0 }"><span class="capacity-mobile-label">{{ item.nextGap ? '还缺 ' : '已足够' }}</span><span v-if="item.nextGap">{{ format(item.nextGap) }}</span><span v-else class="capacity-desktop-dash">—</span></td></tr></tbody>
             </table>
             <p class="capacity-next"><Info :size="17" aria-hidden="true" /><span>{{ group.count ? '再培养 1 人' : '培养第 1 人' }}，还缺{{ shortageSummary(group) }}。</span></p>
             <p v-if="expandedGroup === group.id && trainingAdvice" class="capacity-training"><Swords :size="17" aria-hidden="true" /><span>{{ trainingAdvice }}</span></p>
@@ -53,7 +53,7 @@ import PlannerSelect from './PlannerSelect.vue'
 import { TRAINING_DAILY_LIMIT, trainingSchedule } from '../../data/operatorTraining.js'
 import { formatXiuweiTrainingAdvice } from '../../data/operatorTrainingAdvice.js'
 import { calculateXiuweiCapacity } from '../../data/operatorXiuweiCapacity.js'
-import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
+import { hideFailedItemIcon, itemIconUrl as itemIcon, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { OPERATOR_ELITE_MAX } from '../../utils/operatorGrowthRules.js'
 
 const props = defineProps({
@@ -75,8 +75,6 @@ const calculation = computed(() => calculateXiuweiCapacity(from.value, to.value,
 const inventoryError = computed(() => props.error || calculation.value.error)
 const attributeIcons = { 风: Leaf, 火: Flame, 地: Mountain, 水: Droplet, 阴: Moon, 阳: Sun }
 const format = value => value.toLocaleString('zh-CN')
-const itemName = id => ITEM_CATALOG.find(item => item.id === id)?.name || id
-const itemIcon = id => (import.meta.env.BASE_URL || '/') + 'inventory-icons/items/' + encodeURIComponent(id) + '.webp'
 const shortageSummary = group => group.materials.filter(item => item.nextGap > 0).map(item => itemName(item.id) + ' ' + format(item.nextGap)).join('、')
 const trainingAdvice = computed(() => {
   const group = calculation.value.groups.find(group => group.id === expandedGroup.value)
