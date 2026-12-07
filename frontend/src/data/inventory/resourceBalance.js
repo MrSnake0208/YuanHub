@@ -37,11 +37,7 @@ export function buildResourceBalance(records, from, to, basis = 'actual', mailbo
       if (!Number.isFinite(stock) || stock < 0) { stock = null; continue }
       days.set(day, { day, stock, state })
     }
-    const points = [...days.values()].map((point, index, all) => ({
-      ...point,
-      delta: index ? point.stock - all[index - 1].stock : null,
-      previousDay: index ? all[index - 1].day : null
-    }))
+    const points = compareStockPoints([...days.values()])
     return { ...resource, points, latest: points.at(-1) || null,
       net: points.length > 1 ? points.at(-1).stock - points[0].stock : null }
   })
@@ -64,7 +60,7 @@ export function buildResourceBalance(records, from, to, basis = 'actual', mailbo
     const withZhuyu = index === 0 && includeZhuyu
     const days = [...new Set([...resource.points, ...(withZhuyu ? zhuyu.points : []), ...(includeMailbox ? mailPoints : [])].map(p => p.day))].sort()
     let missingDays = 0
-    const points = days.flatMap(day => {
+    const points = compareStockPoints(days.flatMap(day => {
       const stock = resourceCalendarValue(resource.points, day).stock
       const z = withZhuyu ? resourceCalendarValue(zhuyu.points, day).stock : 0
       const mail = includeMailbox ? mailPoints.findLast(p => p.day <= day) : null
@@ -74,7 +70,7 @@ export function buildResourceBalance(records, from, to, basis = 'actual', mailbo
       if (includeMailbox) components.mailbox = reserved
       return [{ day, stock: stock + z * 50 + reserved, state: '基于最近记录折算', components,
         notes: mail?.day === day ? [...new Set(mail.notes)] : [] }]
-    }).map((point, i, all) => ({ ...point, delta: i ? point.stock - all[i - 1].stock : null, previousDay: i ? all[i - 1].day : null }))
+    }))
     const additions = [withZhuyu && '茱萸', includeMailbox && '邮箱'].filter(Boolean).join('与')
     balances[index] = { ...resource, name: `${resource.name}${withZhuyu ? '等价值' : ''}（含${additions}）`, points, missingDays,
       latest: points.at(-1) || null, net: points.length > 1 ? points.at(-1).stock - points[0].stock : null }
@@ -99,4 +95,12 @@ export function resourceCalendarValue(points, day) {
   const point = points.findLast(p => p.day <= day)
   if (!point) return { stock: null, delta: null, recordedDay: null }
   return { stock: point.stock, delta: point.day === day ? point.delta : null, recordedDay: point.day }
+}
+
+export function compareStockPoints(points) {
+  return points.map((point, i) => ({
+    ...point,
+    delta: i ? point.stock - points[i - 1].stock : null,
+    previousDay: i ? points[i - 1].day : null
+  }))
 }
