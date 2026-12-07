@@ -257,11 +257,12 @@ import { bindStarExchangePreview, isStarExchangePreviewCurrent } from "./starExc
 import { loadEmbedModule } from "./embedResources.js";
 import { observeLocalOcrProgressCopy } from "./localOcrProgressCopy.js";
 import { observeBagNameGroups } from "./bagNameGroups.js";
+import { observeGrowthPlanFilter } from "./growthPlanFilter.js";
 
 const bagDiscQualities = Object.fromEntries(Object.entries(STAR_QUALITY_LABELS).map(([key, label]) => [label, key]));
 const completionDemo = import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO);
 const mountRoot = ref(null);
-let bagNameGroups;
+let bagNameGroups, growthPlanFilter;
 const mountError = ref("");
 const mountBusy = ref(false);
 const accounts = ref([]);
@@ -904,6 +905,7 @@ if (TUTORIALS_ENABLED) {
 }
 onMounted(function () {
   bagNameGroups = observeBagNameGroups(mountRoot.value, closeBagEditorIfAllowed);
+  growthPlanFilter = observeGrowthPlanFilter(mountRoot.value);
   document.addEventListener('click', stepYuanStarLevelFromOne, true);
   if (completionDemo) { void mountProduct(); return; }
   // Draft restoration may finish after the first summary. Recheck on the
@@ -922,6 +924,7 @@ onMounted(function () {
 });
 onBeforeUnmount(function () {
   bagNameGroups?.disconnect();
+  growthPlanFilter?.disconnect();
   document.removeEventListener('click', stepYuanStarLevelFromOne, true);
   localOcrProgressObserver?.disconnect();
   tutorialStatusObserver?.disconnect();
