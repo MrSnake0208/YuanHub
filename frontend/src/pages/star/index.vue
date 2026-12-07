@@ -267,6 +267,7 @@ const bagDiscQualities = Object.fromEntries(Object.entries(STAR_QUALITY_LABELS).
 const completionDemo = import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO);
 const mountRoot = ref(null);
 let bagNameGroups, growthPlanFilter, starDetailSort;
+let embedProduct;
 const mountError = ref("");
 const mountBusy = ref(false);
 const accounts = ref([]);
@@ -770,6 +771,7 @@ async function mountProduct() {
       const { mountStarCompletionDemo, loadStarCompletionDemoProduct } = await import('./dev/starCompletionDemo.js');
       const product = await loadStarCompletionDemoProduct(loadEmbedModule);
       if (unmounted || !mountRoot.value) return;
+      embedProduct = product;
       handle = await mountStarCompletionDemo(product, mountRoot.value, next => { summary.value = next; });
       productReady.value = true; activeTab.value = 'review'; starReviewView.value = 'plan';
       return;
@@ -785,6 +787,7 @@ async function mountProduct() {
       await migrateLegacyYuanStarHostAccount(initialHostAccount);
     if (unmounted || !mountRoot.value) return;
     if (identity !== accountIdentityVersion || context !== starContextVersion) throw new Error("账号已切换，请重新加载星石背包。");
+    embedProduct = product;
     const mountedHandle = product.mountYuanStar(mountRoot.value, {
       completion: createStarCompletionPort({
         api: createStarCompletionApi({ userId: String(auth.userInfo?.id || '') }), coordinator: starCloud,
@@ -911,7 +914,7 @@ if (TUTORIALS_ENABLED) {
 onMounted(function () {
   bagNameGroups = observeBagNameGroups(mountRoot.value, closeBagEditorIfAllowed);
   growthPlanFilter = observeGrowthPlanFilter(mountRoot.value);
-  starDetailSort = observeStarDetailSort(mountRoot.value);
+  starDetailSort = observeStarDetailSort(mountRoot.value, select => embedProduct?.syncSoftDropdownControl?.(select));
   document.addEventListener('click', stepYuanStarLevelFromOne, true);
   if (completionDemo) { void mountProduct(); return; }
   // Draft restoration may finish after the first summary. Recheck on the
