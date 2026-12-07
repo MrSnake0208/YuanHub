@@ -1,7 +1,4 @@
-// Keep the existing tutorial implementation covered through explicit opt-in.
-vi.hoisted(() => vi.stubEnv('VITE_TUTORIALS_ENABLED', 'true'))
-afterAll(() => vi.unstubAllEnvs())
-import { afterAll, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { DOMWrapper, mount, flushPromises } from '@vue/test-utils'
 import PoolEditor from '../src/pages/recruitment/PoolEditor.vue'
 import { dialog } from '../src/utils/dialog.js'
@@ -34,21 +31,19 @@ it('心愿仅可选两位绝密，选择草稿用于新记录UP推导且失败�
   expect(wrapper.findAll('.agent-choice').map(agent => agent.attributes('data-agent-id'))).not.toContain('four')
   await wrapper.get('.agent-choice[data-agent-id="a"]').trigger('click')
   expect(wrapper.find('.compact-entry-row').exists()).toBe(false)
-  await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')).toBeUndefined()
-  expect(wrapper.text()).toContain('请选择两位不同的绝密心愿密探')
   await openWish(wrapper, 1)
   expect(wrapper.get('.agent-choice[data-agent-id="a"]').element.disabled).toBe(true)
   await wrapper.get('.agent-choice[data-agent-id="b"]').trigger('click')
-  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(wrapper.emitted('save')).toHaveLength(1))
   const saved = wrapper.emitted('save')[0][0]
   expect(saved.data).toMatchObject({ entries: [], remaining_pulls: null, wish_agent_ids: ['a', 'b'] })
   await wrapper.setProps({ serverError: '保存失败' })
   expect(wishNames(wrapper)).toEqual(['甲', '乙'])
   await wrapper.setProps({ serverError: '', saveReceipt: { ...saved.data, revision: 4 } })
-  expect(wrapper.get('.footer-state').text()).not.toContain('已保存并核对')
+  expect(wrapper.get('.save-result').text()).toContain('结果尚未确认')
   await wrapper.setProps({ pool: { ...pool, wish_agent_ids: ['a', 'b'] }, recordsRevision: 4 })
-  expect(wrapper.get('.footer-state').text()).toContain('已保存并核对')
+  expect(wrapper.find('.save-result').exists()).toBe(false)
   await register(wrapper, 'a', 17)
   await wrapper.get('form').trigger('submit')
   const next = wrapper.emitted('save').at(-1)[0]
@@ -94,9 +89,9 @@ it('直接搜名字启用手机紧凑选人，清空后恢复筛选，已有分�
   const wrapper = render({ agents, records: [] }, false)
   await flushPromises()
   const ui = new DOMWrapper(document.body)
-  expect(ui.get('.pool-editor').classes()).not.toContain('is-choosing-agent')
+  expect(ui.find('.agent-picker').exists()).toBe(false)
   await ui.get('.add-record').trigger('click')
-  expect(ui.get('.pool-editor').classes()).toContain('is-choosing-agent')
+  expect(ui.find('.agent-picker').exists()).toBe(true)
   const picker = ui.get('.agent-picker')
   const search = ui.get('.agent-search input')
   expect(picker.classes()).not.toContain('is-name-search')
@@ -116,7 +111,7 @@ it('直接搜名字启用手机紧凑选人，清空后恢复筛选，已有分�
   await search.setValue('甲')
   await ui.get('.agent-choice[data-agent-id="a"]').trigger('click')
   expect(ui.find('.agent-picker').exists()).toBe(false)
-  expect(ui.get('.pool-editor').classes()).not.toContain('is-choosing-agent')
+  expect(ui.find('.agent-picker').exists()).toBe(false)
   await ui.get('.composer-actions .primary').trigger('click')
   await ui.get('form').trigger('submit')
   expect(wrapper.emitted('save')[0][0].data.entries[0]).toMatchObject({ agent_id: 'a', pull_span: null })
@@ -275,7 +270,7 @@ it('公共目录无头像时按真实密探ID回退本地密探图，进入录�
   const choice = wrapper.get('.agent-choice[data-agent-id="char_001_yangxiu"]')
   expect(choice.get('img').attributes('src')).toContain('/assets/operator-portraits/char_001_yangxiu.webp')
   await choice.trigger('click')
-  expect(wrapper.get('footer').classes()).toContain('is-entry-active')
+  expect(wrapper.get('.entry-composer').exists()).toBe(true)
   expect(wrapper.get('.add-record').text()).toContain('杨修')
   expect(wrapper.get('.add-record img').attributes('src')).toContain('/assets/operator-portraits/char_001_yangxiu.webp')
   expect(document.activeElement).toBe(wrapper.get('.pull-count-field input').element)
@@ -365,9 +360,7 @@ it('普通录入不提供日期、备注或历史位置，旧数据编辑后原�
   expect(wrapper.find('input[type="date"], textarea, .position-picker, .position-toggle').exists()).toBe(false)
   await wrapper.get('.pull-count-field input').setValue('18')
   await wrapper.get('.composer-actions .primary').trigger('click')
-  expect(wrapper.emitted('save')).toBeUndefined()
-  expect(wrapper.get('.footer-state').text()).toContain('1 项未保存')
-  await wrapper.get('form').trigger('submit')
+  expect(wrapper.emitted('save')).toHaveLength(1)
   expect(wrapper.emitted('save')[0][0].data.entries).toEqual([expect.objectContaining({ event_id: 'old', pull_span: 18, acquired_date: '2023-04-01', note: '保留的旧备注', up_status: 'unknown' })])
 })
 
@@ -392,30 +385,6 @@ it('焦点恢复：校验错误关联输入，后续避让不抢焦点，父级�
   expect(input.attributes('aria-describedby')).toBe(summary.attributes('id'))
   expect(ui.find('.entry-composer').exists()).toBe(true)
   expect(wrapper.emitted('save')).toBeUndefined()
-})
-
-it.each(['record', 'maintain'])('%s教程和普通模式使用同一先加入草稿、再统一保存机制', async topic => {
-  const normal = render(), guided = render()
-  guided.vm.startGuide(topic, false)
-  await flushPromises()
-  for (const wrapper of [normal, guided]) {
-    if (topic === 'record') {
-      await wrapper.get('.add-record').trigger('click')
-      await wrapper.get('.agent-choice[data-agent-id="a"]').trigger('click')
-    } else await wrapper.get('.record-detail').trigger('click')
-    expect(wrapper.get('.composer-actions .primary').text()).toBe(topic === 'record' ? '加入' : '完成')
-    await wrapper.get('.pull-count-field input').setValue('20')
-    await wrapper.get('.composer-actions .primary').trigger('click')
-    expect(wrapper.emitted('save')).toBeUndefined()
-    expect(wrapper.text()).toContain('待保存')
-    await wrapper.get('form').trigger('submit')
-    expect(wrapper.emitted('save')).toHaveLength(1)
-  }
-  const ordinary = normal.emitted('save')[0][0], tutorial = guided.emitted('save')[0][0]
-  expect(tutorial.operation).toBe(ordinary.operation)
-  expect(tutorial.revision).toBe(ordinary.revision)
-  expect(tutorial.data).toEqual({ ...ordinary.data, entries: ordinary.data.entries.map(entry => ({ ...entry, event_id: tutorial.data.entries[0].event_id })) })
-  expect(tutorial.guide).toBeUndefined()
 })
 
 it('跨卡池沿用填写偏好，只加载新池进度，不携带上个池的未保存抽数', async () => {
@@ -474,21 +443,6 @@ it('本地存储读写失败时仍可切换并在重开弹窗后沿用当前选�
   expect(button(wrapper, '已垫').attributes('aria-pressed')).toBe('true')
   expect(wrapper.get('.remaining-field input').element.value).toBe('7')
   expect(wrapper.vm.hasDraft()).toBe(false)
-  wrapper.unmount()
-})
-
-it('练习不读取或覆盖正式填写偏好', async () => {
-  localStorage.setItem(progressModeKey, '已垫')
-  const read = vi.spyOn(Storage.prototype, 'getItem')
-  const write = vi.spyOn(Storage.prototype, 'setItem')
-  const wrapper = render({ practice: true })
-  await button(wrapper, '还没出绝密').trigger('click')
-  expect(button(wrapper, '距保底').attributes('aria-pressed')).toBe('true')
-  await button(wrapper, '已垫').trigger('click')
-  await button(wrapper, '距保底').trigger('click')
-  expect(read).not.toHaveBeenCalled()
-  expect(write).not.toHaveBeenCalled()
-  expect(localStorage[progressModeKey]).toBe('已垫')
   wrapper.unmount()
 })
 
@@ -621,7 +575,7 @@ it.each([
   expect(search.element.value).toBe(query)
   expect(wrapper.emitted('save')).toBeUndefined()
   await ui.get('.agent-picker-cancel').trigger('click')
-  expect(ui.get('.pool-editor').classes()).not.toContain('is-choosing-agent')
+  expect(ui.find('.agent-picker').exists()).toBe(false)
   wrapper.unmount()
 })
 
@@ -776,10 +730,9 @@ it('4星录入允许保底未知，提交null保留未知而非编造40抽保底
   await wrapper.setProps({ recordsRevision: 4, saveReceipt: { ...submitted, revision: 4 }, records: [{ ...recruitmentEvent(entry.event_id, null), up_status: entry.up_status, agent_snapshot: { agent_id: 'four', name: '机密甲', rarity: 4 } }] })
   await flushPromises()
   expect(wrapper.find('.save-result').exists()).toBe(false)
-  expect(wrapper.get('.footer-state').text()).toContain('已保存并核对')
   expect(wrapper.get('.progress-number strong').text()).toBe('—')
   expect(wrapper.get('.progress-number small').text()).toBe('进度未知')
-  expect(wrapper.get('.gacha-record').text()).toContain('本笔已保存')
+  expect(wrapper.get('.gacha-record .record-detail').attributes('aria-label')).toContain('本笔已保存')
 })
 
 it.each(['距保底', '已垫'])('%s允许保底留空新增5星，未知间隔和保底均不猜值且重试沿用原请求', async mode => {
@@ -787,15 +740,16 @@ it.each(['距保底', '已垫'])('%s允许保底留空新增5星，未知间隔�
   await button(wrapper, mode).trigger('click')
   expect(wrapper.get('.progress-card h3').text()).toContain('选填')
   await register(wrapper, 'a', '')
-  await wrapper.get('form').trigger('submit')
   const first = wrapper.emitted('save')[0][0]
   expect(first.data).toMatchObject({ remaining_pulls: null, entries: [{ agent_id: 'a', pull_span: null }] })
-  await wrapper.get('form').trigger('submit')
+  await wrapper.setProps({ serverError: '保存失败' })
+  await wrapper.get('.save-retry').trigger('click')
+  await wrapper.setProps({ serverError: '' })
   expect(wrapper.emitted('save')[1][0]).toEqual(first)
   const entry = first.data.entries[0]
   await wrapper.setProps({ recordsRevision: 4, saveReceipt: { ...first.data, revision: 4 }, records: [{ ...recruitmentEvent(entry.event_id, null), up_status: entry.up_status, agent_snapshot: { agent_id: 'a', name: '甲', rarity: 5 } }] })
   await flushPromises()
-  expect(wrapper.get('.footer-state').text()).toContain('已保存并核对')
+  expect(wrapper.find('.save-result').exists()).toBe(false)
   expect(wrapper.get('.progress-number strong').text()).toBe('—')
   expect(wrapper.vm.hasDraft()).toBe(false)
   wrapper.unmount()
@@ -819,35 +773,31 @@ it.each(['编辑', '删除'])('保底留空%s5星保留原进度，回读后显�
   const records = action === '删除' ? [] : [{ ...recruitmentEvent('old', 20), up_status: submitted.entries[0].up_status, agent_snapshot: { agent_id: 'a', name: '甲', rarity: 5 } }]
   await wrapper.setProps({ recordsRevision: 4, saveReceipt: { ...submitted, revision: 4 }, records })
   await flushPromises()
-  expect(wrapper.get('.footer-state').text()).toContain('已保存并核对')
+  expect(wrapper.find('.save-result').exists()).toBe(false)
   expect(wrapper.get('.progress-number strong').text()).toBe('7')
   expect(wrapper.get('.remaining-field input').element.value).toBe('7')
   expect(wrapper.vm.hasDraft()).toBe(false)
   wrapper.unmount()
 })
 
-it.each(['UP', '其他密探'])('没有crypto.randomUUID时仍能选择%s、连续加入和稳定重试', async route => {
+it.each(['UP', '其他密探'])('没有 crypto.randomUUID 时仍可选择 %s 并以同一请求重试', async route => {
   vi.stubGlobal('crypto', { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) })
   const wrapper = render({ records: [], catalog: [{ ...recruitmentCatalog().pools[0], up_agents: [{ id: 'catalog-a:up:a', name: '甲', operator_id: 'a', active: true }] }] })
-  for (const span of ['20', '']) {
-    if (route === 'UP') await wrapper.get('.quick-up-button').trigger('click')
-    else {
-      await wrapper.get('.add-record').trigger('click')
-      await wrapper.get('.agent-choice[data-agent-id="b"]').trigger('click')
-    }
-    expect(wrapper.get(route === 'UP' ? '.quick-up-button[aria-pressed=true]' : '.add-record').text()).toContain(route === 'UP' ? '甲' : '乙')
-    await wrapper.get('.pull-count-field input').setValue(span)
-    await wrapper.get('.composer-actions .primary').trigger('click')
+  if (route === 'UP') await wrapper.get('.quick-up-button').trigger('click')
+  else {
+    await wrapper.get('.add-record').trigger('click')
+    await wrapper.get('.agent-choice[data-agent-id="b"]').trigger('click')
   }
-  expect(wrapper.emitted('save')).toBeUndefined()
-  expect(wrapper.get('.footer-state').text()).toContain('2 项未保存')
-  await wrapper.get('form').trigger('submit')
+  expect(wrapper.get(route === 'UP' ? '.quick-up-button[aria-pressed=true]' : '.add-record').text()).toContain(route === 'UP' ? '甲' : '乙')
+  await wrapper.get('.pull-count-field input').setValue('20')
+  await wrapper.get('.composer-actions .primary').trigger('click')
   const first = wrapper.emitted('save')[0][0]
-  expect(first.data.entries.map(entry => entry.pull_span)).toEqual([20, null])
-  const ids = [first.requestId, ...first.data.entries.map(entry => entry.event_id)]
-  expect(new Set(ids).size).toBe(3)
-  for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
-  await wrapper.get('form').trigger('submit')
+  expect(first.data.entries).toEqual([expect.objectContaining({ pull_span: 20 })])
+  const ids = [first.requestId, first.data.entries[0].event_id]
+  expect(new Set(ids).size).toBe(2)
+  for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+  await wrapper.setProps({ serverError: '保存失败' })
+  await wrapper.get('.save-retry').trigger('click')
   expect(wrapper.emitted('save')[1][0]).toEqual(first)
 })
 
@@ -864,21 +814,21 @@ it('没有crypto.randomUUID时仅修改保底也能保存，重试沿用请求ID
   expect(wrapper.emitted('save')[1][0]).toEqual(first)
 })
 
-it('抽数增减遵守1–40边界，未知恢复为明确的1抽，加入仅更新草稿', async () => {
+it('抽数增减遵守1–40边界，未知恢复为明确的1抽后可保存', async () => {
   const wrapper = render()
   await wrapper.get('.record-detail').trigger('click')
   await wrapper.get('.pull-count-field input').setValue('39')
   await wrapper.get('[aria-label="增加本次出货抽数"]').trigger('click')
   expect(wrapper.get('.pull-count-field input').element.value).toBe('40')
   expect(wrapper.get('[aria-label="增加本次出货抽数"]').element.disabled).toBe(true)
-  await wrapper.get('.unknown-pulls').trigger('click')
+  await wrapper.get('.set-unknown').trigger('click')
   expect(wrapper.get('.pull-count-field input').element.value).toBe('')
   await wrapper.get('[aria-label="增加本次出货抽数"]').trigger('click')
   expect(wrapper.get('.pull-count-field input').element.value).toBe('1')
   expect(wrapper.get('[aria-label="减少本次出货抽数"]').element.disabled).toBe(true)
   await wrapper.get('.composer-actions .primary').trigger('click')
   expect(wrapper.get('.pull-result b').text()).toBe('1')
-  expect(wrapper.emitted('save')).toBeUndefined()
+  expect(wrapper.emitted('save')[0][0].data.entries).toEqual([expect.objectContaining({ pull_span: 1 })])
 })
 
 
@@ -938,15 +888,6 @@ it('保底校验错误自动展开并聚焦字段，保留草稿且不保存', a
   expect(wrapper.get('.remaining-field input').element.value).toBe('41')
   expect(wrapper.emitted('save')).toBeUndefined()
 })
-
-it('教程保持保底字段展开，不随列表滚动收起', async () => {
-  const wrapper = render({ guided: true })
-  wrapper.get('.editor-body').element.scrollTop = 160
-  await wrapper.get('.editor-body').trigger('scroll')
-  expect(wrapper.get('.pool-editor').classes()).toContain('is-progress-expanded')
-  expect(wrapper.get('.pool-editor').classes()).not.toContain('is-header-compact')
-})
-
 
 it('浏览器原生数字校验失败也展开保底字段，避免隐藏的无效输入阻止保存', async () => {
   const wrapper = render()

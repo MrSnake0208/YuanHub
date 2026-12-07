@@ -315,7 +315,7 @@ describe('路由守卫的登录态 / 管理权限分层', function () {
     expect(backend.count(ACCESS_ME)).toBe(0)
   })
 
-  it('教程取消后，晚到资格结果不会重定向或打断仍在等待的新导航', async function () {
+  it('导航取消后，晚到资格结果不会重定向或打断仍在等待的新导航', async function () {
     installFetch([])
     const router = createGuardRouter()
     await router.push('/login')

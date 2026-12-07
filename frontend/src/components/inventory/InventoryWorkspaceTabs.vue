@@ -1,7 +1,6 @@
 <template>
   <div
     class="inventory-tabs tool-workspace-tabs"
-    data-tour="inventory-workspace"
     role="tablist"
     @keydown="onWorkspaceTabKeydown"
     @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus"

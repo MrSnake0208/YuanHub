@@ -42,7 +42,7 @@ vi.mock('../src/api/openApi.js', () => ({
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 
 const token = { token_id: 'tok-a', account_id: 'acc-a', account_name: '大号', remark: '旧连接', scopes: [] }
-const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { OnboardingGuide: true, AccountBackupCard: true, OperatorMatchConnection: true, IntegrationReaderConnection: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
+const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { AccountBackupCard: true, OperatorMatchConnection: true, IntegrationReaderConnection: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -82,13 +82,13 @@ it('摘要仅展示真实当前账号与总数，管理按需打开共享 Dialog
   expect(summary.text()).toContain('代号鸢·已改名')
   expect(summary.find('.account-summary-copy').exists()).toBe(false)
   expect(summary.text()).not.toContain('小号')
-  await summary.get('[data-tour="account-create"]').trigger('click')
+  await summary.get('.account-summary-manage').trigger('click')
   const manager = wrapper.findComponent({ name: 'GameAccountManager' })
   expect(manager.props()).toMatchObject({ presentation: 'dialog', initialView: 'list', accounts: expect.any(Array) })
-  expect(summary.get('[data-tour="account-create"]').attributes('aria-expanded')).toBe('true')
+  expect(summary.get('.account-summary-manage').attributes('aria-expanded')).toBe('true')
   manager.vm.$emit('close'); await flushPromises()
   expect(wrapper.findComponent({ name: 'GameAccountManager' }).exists()).toBe(false)
-  expect(summary.get('[data-tour="account-create"]').attributes('aria-expanded')).toBe('false')
+  expect(summary.get('.account-summary-manage').attributes('aria-expanded')).toBe('false')
   activeAccount.id = 'deleted'; await flushPromises()
   expect(summary.text()).toContain('尚未选择当前账号')
   expect(summary.text()).not.toContain('已改名')
@@ -106,7 +106,7 @@ it('loading 不显示零账号；错误不伪装空态，重试后沿用现有�
   expect(summary.get('[role="status"]').text()).toContain('正在读取游戏账号')
   expect(summary.text()).not.toContain('0 个')
   expect(summary.text()).not.toContain('尚未创建')
-  expect(summary.get('[data-tour="account-create"]').attributes()).toHaveProperty('disabled')
+  expect(summary.get('.account-summary-manage').attributes()).toHaveProperty('disabled')
   fail(new Error('游戏账号读取失败')); await flushPromises()
   expect(summary.get('[role="alert"]').text()).toContain('游戏账号读取失败')
   expect(summary.text()).not.toContain('尚未创建')
@@ -126,7 +126,7 @@ it('旧 hash 保留摘要目标但不自动打开 Dialog，空态入口直接打
   expect(wrapper.get('.game-account-summary').text()).toContain('尚未创建游戏账号')
   expect(wrapper.get('#game-accounts').exists()).toBe(true)
   expect(wrapper.findComponent({ name: 'GameAccountManager' }).exists()).toBe(false)
-  await wrapper.get('.game-account-summary [data-tour="account-create"]').trigger('click')
+  await wrapper.get('.game-account-summary .account-summary-manage').trigger('click')
   expect(wrapper.findComponent({ name: 'GameAccountManager' }).props()).toMatchObject({ presentation: 'dialog', initialView: 'create' })
   wrapper.unmount()
 })

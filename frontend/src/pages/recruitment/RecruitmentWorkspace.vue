@@ -1,25 +1,22 @@
 <template>
   <div class="page-recruitment">
     <IslandSidebar />
-    <main id="main-content" class="recruitment-main" @keydown.esc="onPageEscape">
+    <main id="main-content" class="recruitment-main">
       <CompactToolHeader mobile-context title="招募档案">
         <template v-if="enabled" #account>
           <div class="account-controls">
-          <DataAccountContextBar data-guide-target="account" compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :before-switch="beforeAccountSwitch" :switch-disabled="state.busy || !!savingPool || !!exchangePanel?.isBusy?.()" switch-disabled-reason="正在保存招募档案，请等待完成后再切换账号。" description="本页记录、进度与备份均归属此账号。" />
+          <DataAccountContextBar compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :before-switch="beforeAccountSwitch" :switch-disabled="state.busy || !!savingPool || !!exchangePanel?.isBusy?.()" switch-disabled-reason="正在保存招募档案，请等待完成后再切换账号。" description="本页记录、进度与备份均归属此账号。" />
           </div>
         </template>
         <template v-if="enabled" #actions>
-          <div v-if="TUTORIALS_ENABLED" class="guide-entry-wrap"><button ref="guideEntry" type="button" class="recruitment-tutorial-entry" :aria-expanded="guidePicker" @click="openGuide"><CircleHelp :size="15" aria-hidden="true" />{{ guideActive ? '退出教程' : '使用教程' }}</button>
-          <RecruitmentGuideChoice v-if="guidePicker" @record="startGuide" @practice="openPractice" @close="dismissPageGuide" /></div>
           <button v-if="state.archive" type="button" class="act-btn archive-toggle" aria-haspopup="dialog" @click="showArchive = true"><Archive :size="15" aria-hidden="true" />导入/导出</button>
         </template>
       </CompactToolHeader>
       <div v-if="!enabled" class="wrap"><p class="card">招募档案暂未开放。</p></div>
       <div v-else class="wrap recruitment-content">
-        <RecruitmentGuideHint v-if="TUTORIALS_ENABLED && guideActive && !editorOpen && pageGuideTarget !== 'pools'" :target="pageGuideTarget" :message="pageGuideMessage"><button type="button" @click="openPractice">先练习一下</button></RecruitmentGuideHint>
-        <p data-guide-target="login" v-if="!identity" class="card">请先登录再使用招募档案。</p>
-        <p data-guide-target="account-setup" v-else-if="!state.accountsLoading && !state.accounts.length && !state.error" class="card">还没有游戏账号。<router-link to="/user/profile#game-accounts">先创建游戏账号</router-link></p>
-        <div data-guide-target="archive-state" class="feedback" aria-live="polite"><p v-if="state.error" class="error" role="alert">{{ state.error }}</p><p v-if="state.catalogError">{{ state.catalogError }}</p><p v-if="state.notice" role="status">{{ state.notice }}</p><p v-if="showArchiveSkeleton" class="sr-only skeleton-status" role="status">正在读取档案…</p><button v-if="state.error" type="button" :disabled="state.loading || state.accountsLoading" @click="available ? refresh() : loadAccounts()">重新读取</button></div>
+        <p v-if="!identity" class="card">请先登录再使用招募档案。</p>
+        <p v-else-if="!state.accountsLoading && !state.accounts.length && !state.error" class="card">还没有游戏账号。<router-link to="/user/profile#game-accounts">先创建游戏账号</router-link></p>
+        <div class="feedback" aria-live="polite"><p v-if="state.error" class="error" role="alert">{{ state.error }}</p><p v-if="state.catalogError">{{ state.catalogError }}</p><p v-if="state.notice" role="status">{{ state.notice }}</p><p v-if="showArchiveSkeleton" class="sr-only skeleton-status" role="status">正在读取档案…</p><button v-if="state.error" type="button" :disabled="state.loading || state.accountsLoading" @click="available ? refresh() : loadAccounts()">重新读取</button></div>
         <RecruitmentSkeleton v-if="showArchiveSkeleton" />
         <template v-if="state.archive">
           <p v-if="state.archive.game_mismatch" class="card error" role="alert">档案所属游戏为 {{ state.archive.game_snapshot }}，与账号当前游戏不一致。可以查看和导出，请核对账号；暂不能修改或导入。</p>
@@ -51,15 +48,14 @@
               </div>
             </section>
           </section>
-          <RecruitmentTimeline ref="timeline" :guide-active="TUTORIALS_ENABLED && guideActive && !editorOpen && pageGuideTarget === 'pools'" :pools="state.archive.pools" :catalog="state.catalog || []" :agents="agents" :pool-summaries="state.archive.pool_summaries || {}" :previews="previews.pools" @load-preview="loadPreview" :busy="state.loading || state.busy" :context-version="state.contextVersion" @select="openPool" @practice="openPractice" />
+          <RecruitmentTimeline ref="timeline" :pools="state.archive.pools" :catalog="state.catalog || []" :agents="agents" :pool-summaries="state.archive.pool_summaries || {}" :previews="previews.pools" @load-preview="loadPreview" :busy="state.loading || state.busy" :context-version="state.contextVersion" @select="openPool" />
           <div v-if="!state.archive.pools.length" class="actions"><button type="button" :disabled="!writable" @click="exchangePanel?.openImport()">导入备份</button></div>
         </template>
       </div>
       <SiteFooter />
       <RecruitmentExchange v-if="enabled && state.archive" ref="exchangePanel" v-model:open="showArchive" :account-id="accountId" :account-name="state.accounts.find(account => account.id === accountId)?.name" :identity="identity" :revision="state.archive.archive_revision" :game="state.archive.game_snapshot" :read-only="state.archive.game_mismatch" :busy="state.busy" :context-version="state.contextVersion" :request-version="state.requestVersion" @busy="state.busy = $event" @committed="refresh" />
     </main>
-    <RecruitmentPractice v-if="TUTORIALS_ENABLED && practiceOpen" @close="practiceOpen = false" />
-    <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool" :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading || !!savingPool || !!rosterPrompt" :read-only="!available || !!state.archive?.game_mismatch" :server-error="poolSaveError || state.error" :request-version="state.requestVersion" :guided="TUTORIALS_ENABLED && guideActive" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" @guide-dismiss="guideActive = false" @guide-start="guideActive = true" @practice="openPractice" />
+    <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool" :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading || !!savingPool || !!rosterPrompt" :read-only="!available || !!state.archive?.game_mismatch" :server-error="poolSaveError || state.error" :request-version="state.requestVersion" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" />
     <RecruitmentRosterPrompt v-if="rosterPrompt && matches(rosterPrompt.token) && !state.archive?.game_mismatch"
       :agents="rosterPrompt.agents" v-model:selected="rosterPrompt.selected" :busy="rosterPrompt.busy"
       :writable="writable" :failed="rosterPrompt.failed" :added="rosterPrompt.added"
@@ -70,20 +66,17 @@
 <script setup>
 import RecruitmentSkeleton from '@/components/skeleton/RecruitmentSkeleton.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { Archive, BookOpen, ChartNoAxesColumn, CircleHelp, Crown, Gem, Layers3, Shuffle } from '@lucide/vue'
+import { Archive, BookOpen, ChartNoAxesColumn, Crown, Gem, Layers3, Shuffle } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import PoolEditor from './PoolEditor.vue'
-import RecruitmentGuideChoice from './RecruitmentGuideChoice.vue'
-import RecruitmentGuideHint from './RecruitmentGuideHint.vue'
-import RecruitmentPractice from './RecruitmentPractice.vue'
 import RecruitmentExchange from './RecruitmentExchange.vue'
 import RecruitmentTimeline from './RecruitmentTimeline.vue'
 import RecruitmentGoldStatistics from './RecruitmentGoldStatistics.vue'
 import RecruitmentRosterPrompt from './RecruitmentRosterPrompt.vue'
-import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '../../config/features.js'
+import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { poolAgentOptions, recruitmentPoolCatalog, resolveRecruitmentAgent } from './rules.js'
 import { getOperatorCurrent, patchOperatorCurrent } from '../../api/operator.js'
 import { isOperatorOwned } from '../../utils/operatorFilters.js'
@@ -96,7 +89,7 @@ const model = enabled ? useRecruitment() : null
 const { state, accountId, identity, game, available, writable, agents, capture, matches, refresh, command, loadPoolRecords, loadAccounts, previews, loadPreview } = model || { state: {}, accountId: '', identity: '', game: '', available: false, writable: false, agents: [], refresh() {} }
 const editorOpen = ref(false), selectedPoolId = ref(''), showArchive = ref(false)
 const expandedGoldHighlights = ref({}), highlightsOpen = ref(false)
-const saveReceipt = ref(null), guideActive = ref(false), practiceOpen = ref(false), guidePicker = ref(false), guideEntry = ref(null)
+const saveReceipt = ref(null)
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
 const savingPool = shallowRef(null), poolSaveError = ref('')
 const rosterPrompt = ref(null)
@@ -114,42 +107,7 @@ const canRecordPool = pool => {
   const directory = recruitmentPoolCatalog(pool, state.catalog || [])
   return !!pool?.snapshot.catalog_pool_id && !!directory?.enabled && !directory.hidden && !state.catalogError
 }
-const pageGuideTarget = computed(() => {
-  if (!identity.value) return 'login'
-  if (state.error || state.loading || state.accountsLoading || !state.archive && available.value) return 'archive-state'
-  if (!state.accounts.length) return 'account-setup'
-  if (!available.value) return 'account'
-  return 'pools'
-})
-const pageGuideMessage = computed(() => {
-  if (!identity.value) return '登录后记录自己的抽卡，也可以先练习。'
-  if (state.error) return '读取失败不代表没有记录。请重新读取，或先练习。'
-  if (state.loading || state.accountsLoading) return '正在读取招募档案，请稍候。'
-  if (!state.accounts.length) return '先添加你实际玩的游戏账号，已有账号不需要重建。'
-  if (!available.value) return '在这里选择你实际使用的游戏账号。'
-  return '正在读取档案，已有记录无需重复录入。'
-})
-function openGuide() {
-  if (!TUTORIALS_ENABLED) return
-  if (editorOpen.value) return poolEditor.value?.openGuide()
-  if (guideActive.value) return dismissPageGuide()
-  guidePicker.value = !guidePicker.value
-}
-function startGuide() { if (!TUTORIALS_ENABLED) return; guidePicker.value = false; guideActive.value = true }
-function openPractice() {
-  if (!TUTORIALS_ENABLED) return
-  if (state.busy) return
-  guidePicker.value = false; guideActive.value = false; practiceOpen.value = true
-}
-function onPageEscape(event) {
-  if (editorOpen.value || (!guidePicker.value && !guideActive.value)) return
-  event.preventDefault(); event.stopPropagation(); dismissPageGuide()
-}
-function dismissPageGuide() {
-  guidePicker.value = false; guideActive.value = false
-  nextTick(() => guideEntry.value?.focus({ preventScroll: true }))
-}
-watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = ''; guidePicker.value = false; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
+watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = ''; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
 watch(() => state.archive?.game_mismatch, mismatch => { if (mismatch) rosterPrompt.value = null })
 async function beforeAccountSwitch() {
   if (state.busy || savingPool.value || exchangePanel.value?.isBusy?.()) return false;
@@ -300,8 +258,6 @@ async function addToRoster() {
 
 <style scoped>
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-:deep([data-guide-active]){outline:2px solid var(--theme-focus, var(--accent));outline-offset:4px}
-.recruitment-tutorial-entry{border:0;border-radius:8px;background:transparent;color:var(--ink-60)}
 
 .archive-toggle{border:1.5px solid var(--line);border-radius:999px;background:transparent;color:var(--ink-60);transition:border-color .2s var(--ease),color .2s var(--ease),background-color .2s var(--ease)}.archive-toggle:hover{border-color:var(--accent);color:var(--ink);background:var(--cream)}.card{background:var(--surface);border:1px solid var(--line);border-radius:16px}.archive-toggle{border:0;border-radius:6px;background:transparent}.account-note{color:var(--ink)}.account-note{margin:4px 0 0;font-size:12px;line-height:1.6}
 button{border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--surface);cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:3px}.error{color:var(--theme-danger-text, var(--rouge))}

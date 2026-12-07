@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import '../test-support/enableTutorials.js'
 
 function createStorage() {
   const values = new Map()
@@ -86,7 +85,7 @@ function installFakeBrowser(mobileQuery) {
   }
 }
 
-test('updates the main install prompt state when viewport crosses the mobile breakpoint', async function () {
+test('keeps native installation available across viewport changes', async function () {
   const mobileQuery = '(max-width: 1080px)'
   const browser = installFakeBrowser(mobileQuery)
   try {
@@ -94,33 +93,19 @@ test('updates the main install prompt state when viewport crosses the mobile bre
     install.initPwaInstall()
     install.initPwaInstall()
 
-    assert.equal(install.PWA_MOBILE_VIEWPORT_QUERY, mobileQuery)
-    assert.equal(browser.mobileMedia.listeners.size, 1, 'breakpoint listener should only be registered once')
-    assert.equal(install.pwaInstallState.mobile, false)
-
+    assert.equal(browser.mobileMedia.listeners.size, 0)
     browser.fireWindow('beforeinstallprompt', { preventDefault() {}, async prompt() {}, userChoice: Promise.resolve({ outcome: 'accepted' }) })
-    assert.equal(install.pwaInstallState.installable, true)
-    assert.equal(install.shouldShowPwaInstallPrompt(), false, 'desktop viewport should still suppress the mobile prompt')
-
-    browser.mobileMedia.setMatches(true)
-    assert.equal(install.pwaInstallState.viewportMobile, true)
-    assert.equal(install.pwaInstallState.mobile, true)
-    assert.equal(install.shouldShowPwaInstallPrompt(), true, 'desktop → mobile should show without a reload')
-
-    browser.mobileMedia.setMatches(false)
-    assert.equal(install.pwaInstallState.viewportMobile, false)
-    assert.equal(install.pwaInstallState.mobile, false)
-    assert.equal(install.shouldShowPwaInstallPrompt(), false, 'mobile → desktop should hide immediately')
-
-    install.dismissPwaInstallPrompt(1_000)
-    browser.mobileMedia.setMatches(true)
-    assert.equal(install.shouldShowPwaInstallPrompt(1_001), false, 'dismissal cooldown must survive later breakpoint changes')
+    for (const mobile of [false, true, false]) {
+      browser.mobileMedia.setMatches(mobile)
+      assert.equal(install.pwaInstallState.installable, true)
+    }
+    assert.equal((await install.requestPwaInstall()).outcome, 'accepted')
   } finally {
     browser.restore()
   }
 })
 
-test('keeps the main permission fallback visible when the native install prompt fails', async function () {
+test('reports native permission failure without claiming installation', async function () {
   const mobileQuery = '(max-width: 1080px)'
   const browser = installFakeBrowser(mobileQuery)
   try {
@@ -136,10 +121,8 @@ test('keeps the main permission fallback visible when the native install prompt 
     const result = await install.requestPwaInstall()
     assert.equal(result.outcome, 'failed')
     assert.match(result.error.message, /permission denied/)
-    assert.equal(install.pwaInstallState.installHelpNeeded, true)
-    assert.equal(install.pwaInstallState.nativeCancelledThisSession, false)
-    assert.equal(install.shouldShowPwaInstallPrompt(), false, 'recovery is not a new automatic invitation')
-    assert.equal(install.shouldShowPwaInstallRecovery(), true, 'failed installs should retain recovery guidance')
+    assert.equal(install.pwaInstallState.phase, 'failed')
+    assert.equal(install.pwaInstallState.installed, false)
   } finally {
     browser.restore()
   }

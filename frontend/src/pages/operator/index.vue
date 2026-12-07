@@ -68,7 +68,6 @@
                 @click="togglePanelAutoFill">
                 <Calculator :size="15" aria-hidden="true" />自动补全面板：{{ panelPreferenceSaving ? '保存中' : panelAutoFillEnabled ? '开' : '关' }}
               </button>
-              <TutorialEntry v-if="TUTORIALS_ENABLED" task="operator-first-entry" />
             </div>
           </details>
         </template>
@@ -81,7 +80,6 @@
       <section>
         <div class="wrap">
           <ContributionEntry v-if="activeTab === 'current' && contributionWindow.phase === 'open'" />
-          <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['operator-first-entry', 'today-first-data']" />
           <section v-if="scanReviews.length || scanReviewError" class="scan-review-panel" aria-label="待复核采集结果">
             <h2>待复核采集结果 <span>{{ scanReviews.length }}</span></h2>
             <p class="tip">同一密探只显示最新待核结果，新采集会替换旧的待核内容。核对并保存后，点「已完成复核」消除该结果及更早的提醒；后续新结果仍会提示。</p>
@@ -120,7 +118,6 @@
               :class="{ 'has-more-tabs': isPhone && tabsOverflowRight }"
               role="group"
               aria-label="密探工作区"
-              data-tour="operator-workspace"
               @scroll.passive="updateTabsOverflow"
               @focusin="isPhone && revealOperatorTab($event.target)"
               v-reveal
@@ -1538,8 +1535,6 @@ import ImportGuide from "../../components/ImportGuide.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
 import OperatorScanReviewForm from "../../components/operator/OperatorScanReviewForm.vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
-import TutorialEntry from "../../components/TutorialEntry.vue";
-import OnboardingGuide from "../../components/OnboardingGuide.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import OperatorFilterDossier from "../../components/operator/OperatorFilterDossier.vue";
@@ -1564,7 +1559,7 @@ import OperatorDiscPresets from "../../components/operator/OperatorDiscPresets.v
 import OperatorDiscTargetModal from "../../components/operator/OperatorDiscTargetModal.vue";
 import StarLoadoutModal from "../../components/operator/StarLoadoutModal.vue";
 import { BOOK_VALUES, bookExperience, levelBookGapBundle } from "../../data/operatorTraining.js";
-import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from "../../config/features.js";
+import { FEATURE_KEYS, isFeatureEnabled } from "../../config/features.js";
 import {
   ACTIVE_OPERATOR_LEDGER_CARD_VERSION,
   OPERATOR_LEDGER_CARD_VERSIONS,
@@ -1611,7 +1606,7 @@ import { auth } from "../../store/auth.js";
 import { ADMIN_PERMISSIONS, hasPermission } from "@/utils/authPermissions.js";
 import { activeAccount } from "../../store/activeAccount.js";
 import { dialog } from "../../utils/dialog.js";
-import { operatorUpdateFromEvent, publishOperatorCurrentRead } from "../../utils/operatorEvents.js";
+import { operatorUpdateFromEvent } from "../../utils/operatorEvents.js";
 import {
   OPERATOR_LEVEL_MAX,
   OPERATOR_ELITE_MAX,
@@ -7373,7 +7368,6 @@ async function reloadCurrent(quiet) {
       if (!Object.hasOwn(combined, id)) resetCardDraftState(id);
     });
     currentLoadedKey.value = targetKey;
-    publishOperatorCurrentRead({ ownerId, accountId: targetAccount, game: targetGame, data });
     if (!editing.value) void loadStarLoadoutSnapshot(targetAccount);
   } catch (err) {
     if (!isCurrent()) return;

@@ -62,7 +62,7 @@ async function render() {
   await router.push('/'); await router.isReady()
   const wrapper = mount({ template: '<router-view />' }, { attachTo: document.body, global: {
     plugins: [createPinia(), router], stubs: {
-      IslandSidebar: true, TutorialEntry: true, OnboardingGuide: true, TodayPreferencesPanel: true,
+      IslandSidebar: true, TodayPreferencesPanel: true,
       TodayHighlights: true, TodaySubscriptionSummary: true, TodayTrainingPlans: true,
       TodayActivitySummary: true, TodayPrivateItems: true
     }

@@ -23,7 +23,6 @@
         </header>
 
         <div v-if="result" ref="body" class="cd-body">
-          <div v-if="isMaa && TUTORIALS_ENABLED" id="maayuan-tutorial-copy" />
           <div class="cd-result-banner">
             <span class="cd-result-check" aria-hidden="true"><Check :size="16" /></span>
             <div class="cd-result-copy">
@@ -38,7 +37,7 @@
             </div>
             <div class="cd-code-row">
               <code class="cd-code-val">{{ result.token }}</code>
-              <button type="button" class="cd-btn-copy" :class="{ 'is-copied': copied, 'tutorial-target': tutorialStep === 'maa_copy' }"
+              <button type="button" class="cd-btn-copy" :class="{ 'is-copied': copied }"
                 @click="emit('copy', result.token)">
                 <component :is="copied ? Check : Copy" :size="14" aria-hidden="true" />
                 {{ copied ? '已复制' : '复制连接码' }}
@@ -78,7 +77,6 @@
           <p v-if="isMaa && fromToday" class="cd-inline-state" role="note">以后可从「账号与连接码」管理连接。</p>
           <p v-if="isApi" class="cd-api-intro">这里会展示 API 权限名称，适合清楚第三方工具或自建脚本实际需要哪些权限的用户。</p>
           <section v-if="!isMatch" class="cd-step">
-            <div v-if="isMaa && TUTORIALS_ENABLED" id="maayuan-tutorial-form" />
             <div v-if="!isApi" class="cd-step-head">
               <span class="cd-step-num" aria-hidden="true">1</span>
               <div>
@@ -93,9 +91,9 @@
             </div>
             <template v-else-if="accounts.length">
               <label class="cd-label" :for="accountInputId">{{ isApi ? '绑定游戏账号' : '游戏账号' }}</label>
-              <select :id="accountInputId" ref="accountInput" v-model="accountId" class="cd-select" :disabled="submitting"
-                :class="{ 'tutorial-target': tutorialStep === 'maa_account' }" @change="emit('choose-account')">
-                <option v-if="!accountId || tutorialStep === 'maa_account'" disabled value="">请选择游戏账号</option>
+              <select :id="accountInputId" v-model="accountId" class="cd-select" :disabled="submitting"
+                @change="emit('choose-account')">
+                <option v-if="!accountId" disabled value="">请选择游戏账号</option>
                 <option v-for="account in accounts" :key="account.id" :value="account.id">{{ accountLabel(account) }}</option>
               </select>
               <p v-if="!isApi && selectedAccount" class="cd-help">本次连接将绑定「{{ accountLabel(selectedAccount) }}」，采集数据仅保存到此账号。</p>
@@ -167,9 +165,8 @@
           <button v-if="result" type="button" class="cd-btn-primary" :disabled="submitting" @click="requestClose">完成</button>
           <template v-else>
             <button type="button" class="cd-btn-ghost" :disabled="submitting" @click="requestClose">取消</button>
-            <button type="submit" class="cd-btn-primary" :form="formId" :disabled="submitDisabled"
-              :class="{ 'tutorial-target': tutorialStep === 'maa_create' }">
-              {{ submitting ? '正在创建…' : isApi ? '创建 API 访问凭证' : isMaa && tutorialStep ? '创建 MaaYuan 连接码' : '创建连接码' }}
+            <button type="submit" class="cd-btn-primary" :form="formId" :disabled="submitDisabled">
+              {{ submitting ? '正在创建…' : isApi ? '创建 API 访问凭证' : '创建连接码' }}
             </button>
           </template>
         </footer>
@@ -181,7 +178,6 @@
 <script setup>
 import { computed, ref, useId, watch } from 'vue'
 import { Check, ChevronDown, Copy, KeyRound, TriangleAlert, X } from '@lucide/vue'
-import { TUTORIALS_ENABLED } from '../config/features.js'
 import { normalizeAccountGame } from '../store/activeAccount.js'
 import { useBackdropClose } from '../composables/useBackdropClose.js'
 import { useBodyScrollLock } from '../composables/useBodyScrollLock.js'
@@ -201,7 +197,6 @@ const props = defineProps({
   canPreviewTrainingRun: Boolean,
   maayuanTasks: Array,
   fromToday: Boolean,
-  tutorialStep: String,
   submitting: Boolean,
   result: Object,
   copied: Boolean,
@@ -218,7 +213,7 @@ const titleId = instanceId + '-title'
 const formId = instanceId + '-form'
 const accountInputId = instanceId + '-account'
 const remarkInputId = instanceId + '-remark'
-const panel = ref(null), body = ref(null), heading = ref(null), accountInput = ref(null)
+const panel = ref(null), body = ref(null), heading = ref(null)
 const isMaa = computed(() => props.mode === 'maayuan')
 const isApi = computed(() => props.mode === 'advanced')
 const isMatch = computed(() => props.mode === 'match')
@@ -278,7 +273,7 @@ const visible = () => props.open
 const backdropClose = useBackdropClose(requestClose, { busy: () => props.submitting })
 const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(visible, body, panel)
 useModalFocus(visible, panel, {
-  initialFocus: () => props.tutorialStep === 'maa_account' ? accountInput.value : heading.value,
+  initialFocus: () => heading.value,
   onEscape: requestClose,
   preventRestoreScroll: true,
 })
@@ -1086,6 +1081,5 @@ watch(() => props.result, result => {
 .cd-panel.cd-short { overflow-y: auto; overscroll-behavior: contain; }
 .cd-short .cd-body { flex: none; overflow: visible; }
 .cd-close:disabled, .cd-btn-ghost:disabled, .cd-btn-copy:disabled { opacity: .48; cursor: not-allowed; }
-.tutorial-target { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 :global(body:has(.profile-connect-mask) .account-panel-mask.is-manager-dialog) { z-index: var(--z-overlay-raised); }
 </style>

@@ -1,7 +1,4 @@
-// Keep the existing tutorial implementation covered through explicit opt-in.
-vi.hoisted(() => vi.stubEnv('VITE_TUTORIALS_ENABLED', 'true'))
-afterAll(() => vi.unstubAllEnvs())
-import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { deferred } from '../test-support/factories.js'
 
@@ -27,37 +24,57 @@ async function render({ ios = false, standalone = false } = {}) {
     window.dispatchEvent(event)
     return event
   }
-  async function begin() { await wrapper.get('.install-now').trigger('click'); await flushPromises() }
-  return { wrapper, install, offer, display, begin }
+  return { wrapper, install, offer, display }
 }
 
-it('阅读与直接使用不开始教程、不调用系统、不标记完成', async () => {
+it('阅读安装说明和返回网页版不会调用系统安装', async () => {
   const { wrapper, install, offer } = await render()
   const event = offer()
   await flushPromises()
-  expect(wrapper.text()).toContain('跟着做一次')
+  expect(wrapper.text()).toContain('安装方法')
   expect(wrapper.text()).toContain('直接使用网页版')
-  expect(install.pwaInstallState.guideActive).toBe(false)
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
   await wrapper.get('a').trigger('click')
-  expect(install.pwaInstallState.dismissedForNow).toBe(true)
   expect(install.pwaInstallState.installed).toBe(false)
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
   expect(event.prompt).not.toHaveBeenCalled()
   expect(fetch).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+it.each([390, 1440])('安装页在%s起步跨断点保留安装入口且不触发系统提示', async width => {
+  const originalWidth = window.innerWidth
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+  const { wrapper, install } = await render()
+  try {
+    const prompt = vi.fn()
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt, userChoice: new Promise(() => {}) })); await flushPromises()
+    const button = wrapper.get('.install-now').element
+    button.focus()
+    const phase = install.pwaInstallState.phase
+    for (const nextWidth of [640, 641, 767, 768, 1080, 1081, width]) {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: nextWidth })
+      window.dispatchEvent(new Event('resize')); await flushPromises()
+      expect(wrapper.get('.install-now').element).toBe(button)
+      expect(document.activeElement).toBe(button)
+      expect(install.pwaInstallState.phase).toBe(phase)
+      expect(wrapper.findAll('.install-now')).toHaveLength(1)
+    }
+    expect(prompt).not.toHaveBeenCalled()
+    expect(install.pwaInstallState.installed).toBe(false)
+  } finally {
+    wrapper.unmount()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
+  }
 })
 
 it.each(['accepted', 'dismissed', 'failed', 'unavailable'])('%s 使用真实结果而不伪造安装', async outcome => {
-  const { wrapper, install, offer, begin } = await render()
+  const { wrapper, install, offer } = await render()
   if (outcome !== 'unavailable') offer(outcome, vi.fn(async () => { if (outcome === 'failed') throw new Error('native failed') }))
-  await begin()
   if (outcome !== 'unavailable') await wrapper.get('.install-now').trigger('click')
   else await install.requestPwaInstall()
   await flushPromises()
   expect(install.pwaInstallState.installed).toBe(false)
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
   expect(wrapper.find('.installed-banner').exists()).toBe(false)
-  expect(wrapper.find('.shortcut-permission-help').exists()).toBe(outcome === 'failed')
+  expect(wrapper.get('.shortcut-permission-help').element.open).toBe(outcome === 'failed')
   if (outcome === 'accepted') expect(wrapper.get('.install-feedback').text()).toContain('正在等待系统完成安装')
   if (outcome === 'dismissed') {
     expect(wrapper.get('.install-feedback').text()).toContain('本次安装已取消')
@@ -65,96 +82,54 @@ it.each(['accepted', 'dismissed', 'failed', 'unavailable'])('%s 使用真实结�
     await flushPromises()
     expect(wrapper.find('.install-now').exists()).toBe(true)
   }
-  await wrapper.get('.exit-guide').trigger('click')
-  expect(install.pwaInstallState.guideActive).toBe(false)
-  expect(wrapper.text()).toContain('继续实操教程')
-  expect(document.activeElement).toBe(wrapper.get('.install-now').element)
+  wrapper.unmount()
 })
 
 it('accepted 后 appinstalled 才完成，普通窗口不宣称从桌面运行', async () => {
-  const { wrapper, install, offer, begin, display } = await render()
+  const { wrapper, install, offer, display } = await render()
   offer()
-  await begin()
   await wrapper.get('.install-now').trigger('click'); await flushPromises()
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
+  expect(install.pwaInstallState.installed).toBe(false)
   window.dispatchEvent(new Event('appinstalled')); await flushPromises()
-  expect(install.pwaInstallState.tutorialCompleted).toBe(true)
   expect(wrapper.get('.installed-banner').text()).toContain('系统已确认 YuanHub 安装完成')
   expect(wrapper.text()).not.toContain('你现在正从桌面版 YuanHub 运行')
   display.matches = true
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
   expect(wrapper.get('.installed-banner').text()).toContain('你现在正从桌面版 YuanHub 运行')
+  wrapper.unmount()
 })
 
-it('原生提示未结束也可以 Esc 退出；迟到结果只更新真实任务', async () => {
-  const { wrapper, install, offer, begin } = await render()
+it('原生提示未结束时禁止重复调用，接受后显示等待安装', async () => {
+  const { wrapper, install, offer } = await render()
   const pending = deferred()
   const event = offer('accepted', vi.fn(() => pending.promise))
-  await begin()
   await wrapper.get('.install-now').trigger('click')
   expect(wrapper.get('.install-now').attributes('disabled')).toBeDefined()
   await wrapper.get('.install-now').trigger('click')
   expect(event.prompt).toHaveBeenCalledTimes(1)
-  expect(wrapper.get('.exit-guide').attributes('disabled')).toBeUndefined()
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await flushPromises()
-  expect(wrapper.text()).toContain('教程已暂停')
   pending.resolve(); await flushPromises()
   expect(install.pwaInstallState.phase).toBe('waiting-for-install')
-  expect(install.pwaInstallState.guideActive).toBe(false)
   expect(event.prompt).toHaveBeenCalledTimes(1)
-  await wrapper.get('.install-now').trigger('click'); await flushPromises()
   expect(wrapper.get('.install-feedback').text()).toContain('正在等待系统完成安装')
+  wrapper.unmount()
 })
 
-it('iOS 当前环境直接给分享动作，等待与浏览器返回均不确认安装', async () => {
-  const { wrapper, install, begin, display } = await render({ ios: true })
-  await begin()
-  expect(wrapper.get('.install-feedback').text()).toContain('打开 Safari 的“分享”菜单')
+it('iOS 显示 Safari 分享路径，只有独立运行后才确认', async () => {
+  const { wrapper, display } = await render({ ios: true })
+  expect(wrapper.text()).toContain('打开 Safari 的“分享”菜单')
   expect(wrapper.text()).not.toContain('立即添加到桌面')
-  await wrapper.get('.install-now').trigger('click')
   window.dispatchEvent(new Event('focus')); await flushPromises()
-  expect(install.pwaInstallState.phase).toBe('waiting-for-install')
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
   expect(wrapper.find('.installed-banner').exists()).toBe(false)
   display.matches = true
   document.dispatchEvent(new Event('visibilitychange')); await flushPromises()
-  expect(install.pwaInstallState.tutorialCompleted).toBe(true)
   expect(wrapper.get('.installed-banner').text()).toContain('你现在正从桌面版 YuanHub 运行')
-})
-
-it('有 standalone 成果直接显示真实状态，不强迫重做或把未参加者算完成', async () => {
-  const { wrapper, install } = await render({ ios: true, standalone: true })
-  expect(wrapper.get('.installed-banner').text()).toContain('你现在正从桌面版 YuanHub 运行')
-  expect(wrapper.get('.install-now').text()).toBe('查看安装教程')
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
-  await wrapper.get('.install-now').trigger('click'); await flushPromises()
-  expect(install.pwaInstallState.tutorialCompleted).toBe(true)
-  expect(fetch).not.toHaveBeenCalled()
-})
-
-it('禁用自动教程仍可手动参加；卸载即暂停而不完成', async () => {
-  const { wrapper, install, offer } = await render()
-  await wrapper.get('.guide-preference button').trigger('click')
-  expect(install.pwaInstallState.disableAutoGuide).toBe(true)
-  offer(); await flushPromises()
-  await wrapper.get('.install-now').trigger('click')
-  expect(install.pwaInstallState.guideActive).toBe(true)
   wrapper.unmount()
-  expect(install.pwaInstallState.guideActive).toBe(false)
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
 })
 
-
-it('暂停后 appinstalled 不算教程完成；手动继续复用真实成果立即完成', async () => {
-  const { wrapper, install, offer, begin } = await render()
-  offer()
-  await begin()
-  await wrapper.get('.exit-guide').trigger('click')
-  window.dispatchEvent(new Event('appinstalled')); await flushPromises()
-  expect(wrapper.get('.installed-banner').text()).toContain('系统已确认')
-  expect(install.pwaInstallState.tutorialCompleted).toBe(false)
-  await wrapper.get('.install-now').trigger('click'); await flushPromises()
-  expect(install.pwaInstallState.tutorialCompleted).toBe(true)
-  expect(wrapper.get('.installed-banner').text()).toContain('实操教程已完成')
-  expect(wrapper.get('.install-now').text()).toBe('查看安装教程')
+it('已经从桌面打开时显示独立运行状态，不显示安装按钮', async () => {
+  const { wrapper } = await render({ ios: true, standalone: true })
+  expect(wrapper.get('.installed-banner').text()).toContain('你现在正从桌面版 YuanHub 运行')
+  expect(wrapper.find('.install-now').exists()).toBe(false)
+  expect(fetch).not.toHaveBeenCalled()
+  wrapper.unmount()
 })

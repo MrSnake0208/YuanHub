@@ -30,7 +30,6 @@
     <div
       v-else-if="onboardingStage === 'account'"
       class="inline-account-card account-management-card"
-      data-tour="today-create-account"
       aria-labelledby="inline-account-title"
     >
       <div class="inline-account-intro">
@@ -49,7 +48,7 @@
       </button>
     </div>
 
-    <div v-else-if="onboardingStage === 'data'" class="entry-choice-wrap" data-tour="today-entry-choice">
+    <div v-else-if="onboardingStage === 'data'" class="entry-choice-wrap">
       <div class="data-readiness-grid" aria-label="当前账号的数据准备状态">
         <article
           v-for="item in dataSetupItems"

@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { reactive } from 'vue'
-const tutorialFeature = vi.hoisted(() => ({ enabled: true }))
-vi.mock('../src/config/features.js', async original => ({ ...(await original()), get TUTORIALS_ENABLED() { return tutorialFeature.enabled } }))
 import StarPage from '../src/pages/star/index.vue'
 import { getCurrent as getCurrentInventory, importInventory } from '../src/api/inventory.js'
 import { auth } from '../src/store/auth.js'
@@ -16,7 +14,7 @@ import { dialog } from '../src/utils/dialog.js'
 import { subscribeAccountEvents } from '../src/store/accountEvents.js'
 
 const navigation = vi.hoisted(() => ({ route: null, replace: vi.fn() }))
-vi.mock('vue-router', () => ({ useRoute: () => navigation.route, useRouter: () => ({ replace: navigation.replace }) }))
+vi.mock('vue-router', () => ({ useRoute: () => navigation.route, useRouter: () => ({ replace: navigation.replace }), onBeforeRouteLeave: vi.fn() }))
 vi.mock('../src/store/auth.js', () => ({ auth: reactive({ isLoggedIn: false }) }))
 vi.mock('../src/api/inventory.js', () => ({ getCurrent: vi.fn(), importInventory: vi.fn() }))
 vi.mock('../src/api/starInventoryImport.js', () => ({ previewStarInventoryImport: vi.fn(), confirmStarInventoryImport: vi.fn() }))
@@ -64,7 +62,6 @@ async function loadStylesheet() {
 beforeEach(() => {
   vi.clearAllMocks()
   patchCurrentStarState.mockReset()
-  tutorialFeature.enabled = true
   navigation.route = reactive({ path: '/star', query: {}, hash: '' })
   auth.isLoggedIn = false
   auth.userInfo = null
@@ -119,7 +116,6 @@ it('空背包直接引导导入，养成计划只改变展示，不新增持久�
   expect(wrapper.get('#product-root').attributes('aria-labelledby')).toBe('star-tab-plan')
   expect(wrapper.get('#star-tab-plan').attributes('tabindex')).toBe('0')
   expect(wrapper.find('.star-import-action').exists()).toBe(false)
-  expect(wrapper.find('.star-workbench-actions').exists()).toBe(false)
   expect(wrapper.find('.star-import-heading').exists()).toBe(false)
   expect(embedMount.mock.results[0].value.setReviewView).toHaveBeenLastCalledWith('plan')
   expect(localStorage.getItem('star-tabs')).toBe('review')
@@ -131,7 +127,7 @@ it('空背包直接引导导入，养成计划只改变展示，不新增持久�
   wrapper.unmount()
 })
 
-it('默认进入背包，导入不再显示冗余标题且保留识别教程与隐私说明', async () => {
+it('默认进入背包，导入不显示冗余标题并保留隐私说明', async () => {
   const wrapper = render()
   await flushPromises()
   expect(wrapper.get('.star-tabs [role="tab"]').attributes('aria-selected')).toBe('true')
@@ -142,14 +138,10 @@ it('默认进入背包，导入不再显示冗余标题且保留识别教程与�
   await loadStylesheet()
   expect(wrapper.find('.star-import-heading').exists()).toBe(false)
   expect(wrapper.find('.star-import-stage').exists()).toBe(false)
-  expect(wrapper.get('.star-tutorial-replay').text()).toContain('重新查看识别教程')
   expect(wrapper.findAll('.star-tabs [role="tab"]')).toHaveLength(2)
   expect(wrapper.get('.star-privacy-note').text()).toContain('本机识别')
   expect(wrapper.get('.star-privacy-note').attributes('title')).toBe('图片识别在本机完成。手动截图由浏览器读取。登录后同步背包数据。')
   expect(wrapper.find('.star-availability-note').exists()).toBe(false)
-  await wrapper.get('.star-tutorial-replay').trigger('click')
-  await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')?.textContent).toContain('导入截图')
   wrapper.unmount()
   document.getElementById('yuanstar-embed-styles')?.remove()
 })
@@ -198,299 +190,33 @@ it('OCR 自动切换通知更新共享 tab 高亮，用户手动切换仍调用 
   expect(handle.setActiveTab).toHaveBeenCalledWith('import')
   expect(wrapper.find('.star-import-heading').exists()).toBe(false)
   expect(wrapper.find('.star-import-stage').exists()).toBe(false)
-  expect(wrapper.get('.star-tutorial-replay').text()).toContain('重新查看识别教程')
   expect(backpack.attributes('aria-selected')).toBe('false')
   wrapper.unmount()
 })
 
-function enableTutorialStatus(identity, hasHistory = false) {
-  localStorage.setItem("star-tabs", "import")
-  auth.isLoggedIn = true
-  auth.userInfo = { id: identity }
-  activeAccount.set('acc-1')
-  embedMount.mockImplementation(() => ({
-    setHostAccount: vi.fn().mockResolvedValue(undefined), setActiveTab: vi.fn(),
-    getCloudBusinessSnapshot: vi.fn().mockResolvedValue(emptySnapshot),
-    applyCloudBusinessSnapshot: vi.fn().mockResolvedValue(undefined),
-    getRecognitionTutorialStatus: vi.fn(() => ({ ready: true, hasHistory })),
-    dispose: vi.fn().mockResolvedValue(undefined),
-  }))
-}
-
-it('empty user auto starts only after hydration, dismissal persists, replay ignores seen and restarts at step 1', async () => {
-  function tourText(stage) {
-    const element = document.querySelector('.recognition-tour-card')
-    expect(element, stage).not.toBeNull()
-    return element.textContent
-  }
-  enableTutorialStatus('recognition-new-user')
-  const wrapper = render()
-  await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  await loadStylesheet()
-  await flushPromises()
-  expect(tourText('initial automatic display')).toContain('1 / 6')
-  document.querySelector('.recognition-tour-next').click()
-  await flushPromises()
-  expect(tourText('manual next')).toContain('2 / 6')
-  await wrapper.get('.star-tutorial-replay').trigger('click')
-  await flushPromises()
-  expect(document.querySelector('.recognition-tour-card'), 'replay after close mounts the tutorial').not.toBeNull()
-  expect(tourText('replay while open')).toContain('1 / 6')
-  document.querySelector('[aria-label="关闭识别教程"]').click()
-  await flushPromises()
-  expect(localStorage.getItem('yuanhub:star-recognition:v1:recognition-new-user')).toBe('seen')
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  await wrapper.get('.star-tutorial-replay').trigger('click')
-  await flushPromises()
-  expect(tourText('replay after dismissal')).toContain('1 / 6')
-  wrapper.unmount()
-  document.getElementById('yuanstar-embed-styles')?.remove()
-  const remount = render()
-  await flushPromises(); await loadStylesheet()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  expect(remount.find('.star-tutorial-replay').exists()).toBe(true)
-})
-
-it.each([['local-history', true, 0], ['remote-history', false, 2]])('experienced %s user stays quiet but can manually replay', async (name, hasHistory, revision) => {
-  enableTutorialStatus('recognition-' + name, hasHistory)
-  getCurrentStarState.mockResolvedValue({ ...emptyRemote, revision })
-  const wrapper = render()
-  await flushPromises(); await loadStylesheet()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  await wrapper.get('.star-tutorial-replay').trigger('click')
-  await flushPromises()
-  expect(document.querySelector('.recognition-tour-card').textContent).toContain('1 / 6')
-})
-
-it('cloud failure does not auto introduce a potentially experienced user', async () => {
-  enableTutorialStatus('recognition-cloud-failure')
-  getCurrentStarState.mockRejectedValue(new Error('offline'))
-  const wrapper = render()
-  await flushPromises(); await loadStylesheet()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  await wrapper.get('.star-tutorial-replay').trigger('click')
-  await flushPromises()
-  expect(document.querySelector('.recognition-tour-card').textContent).toContain('1 / 6')
-})
-
-it('draft readiness arriving after the first summary is rechecked on embed rendering', async () => {
-  vi.useFakeTimers()
-  enableTutorialStatus('recognition-delayed-draft')
-  const wrapper = render()
-  await flushPromises()
-  const link = document.getElementById('yuanstar-embed-styles')
-  link.dispatchEvent(new Event('load'))
-  await flushPromises()
-  const handle = embedMount.mock.results[0].value
-  // Close the initial test mount; delayed readiness must work for an unseen identity.
-  document.querySelector('[aria-label="关闭识别教程"]')?.click()
-  await flushPromises()
-  handle.getRecognitionTutorialStatus.mockReturnValue({ ready: false, hasHistory: false })
-  auth.userInfo = { id: 'recognition-delayed-draft-fresh' }
-  await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  handle.getRecognitionTutorialStatus.mockReturnValue({ ready: true, hasHistory: false })
-  wrapper.get('#product-root').element.append(document.createElement('div'))
-  await vi.advanceTimersByTimeAsync(100)
-  await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).not.toBeNull()
-})
-
-it('first OCR waits for persisted review, auto starts bag, dismissal stays seen and both replay entries work', async () => {
-  vi.useFakeTimers()
-  enableTutorialStatus('bag-first-ocr-host')
-  const wrapper = render()
-  await flushPromises(); await loadStylesheet()
-  const options = embedMount.mock.calls[0][1], handle = embedMount.mock.results[0].value
-  rebuildStarState.mockResolvedValue({ state: { ...emptyRemote, revision: 1, generation: 1 } })
-  await options.onOcrRebuild(emptySnapshot, null)
-  options.onSummaryChange({ currentCount: 1, planCount: 0, gameVersion: '如鸢' })
-  handle.getRecognitionTutorialStatus.mockReturnValue({ ready: true, hasHistory: true })
-  options.onActiveTabChange('review')
-  await flushPromises()
-  expect(document.querySelector('[aria-label="使用教程"]')).toBeNull()
-  wrapper.get('#product-root').element.innerHTML = '<section class="ocr-review"><button class="ocr-summary"><em>已保存识别结果，可再次核对</em></button><section data-review-image="first-ocr"></section></section>'
-  await vi.advanceTimersByTimeAsync(100); await flushPromises()
-  expect(document.querySelector('[aria-label="使用教程"]').textContent).toContain('1 / 6')
-  expect(wrapper.get('.star-tutorial-replay').text()).toContain('重新查看使用教程')
-  await wrapper.get('.compact-tool-help').trigger('click');await flushPromises()
-  expect(wrapper.get('.star-help-tutorial').text()).toContain('重新查看使用教程')
-  document.querySelector('[aria-label="关闭使用教程"]').click(); await flushPromises()
-  expect(localStorage.getItem('yuanhub:star-bag:v1:bag-first-ocr-host')).toBe('seen')
-  wrapper.get('#product-root').element.append(document.createElement('span'))
-  await vi.advanceTimersByTimeAsync(100); await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  await wrapper.get('.star-help-tutorial').trigger('click'); await flushPromises()
-  expect(document.querySelector('.recognition-tour-card').textContent).toContain('1 / 6')
-  document.querySelector('[aria-label="关闭使用教程"]').click(); await flushPromises()
-  await wrapper.get('.star-import-action').trigger('click'); await flushPromises()
-  expect(wrapper.get('.star-tutorial-replay').text()).toContain('重新查看识别教程')
-  await wrapper.get('.star-tutorial-replay').trigger('click'); await flushPromises()
-  expect(document.querySelector('.recognition-tour-card').textContent).toContain('1 / 6')
-})
-
-it.each(['empty', 'failed-ocr', 'json', 'local-restore', 'unpersisted-review', 'after-ocr-json', 'after-ocr-local-restore', 'after-ocr-history-restore'])('%s cannot substitute for a saved first OCR', async source => {
-  vi.useFakeTimers()
-  const user = 'bag-non-ocr-' + source
-  enableTutorialStatus(user)
-  localStorage.setItem('star-tabs', 'review')
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
-  const options = embedMount.mock.calls[0][1], handle = embedMount.mock.results[0].value
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  rebuildStarState.mockResolvedValue({ state: { ...emptyRemote, revision: 1, generation: 1 } })
-  // The cloud callback precedes the local OCR commit. A later import/restore must
-  // not reuse its pending signal if that local commit never reached review.
-  if (source.startsWith('after-ocr-')) await options.onOcrRebuild(emptySnapshot, null)
-  if (source === 'failed-ocr') {
-    rebuildStarState.mockRejectedValueOnce(Error('save failed'))
-    await expect(options.onOcrRebuild(emptySnapshot, null)).rejects.toThrow('还无法确认新背包是否保存成功')
-  } else if (source === 'json' || source === 'after-ocr-json') await options.onReplacementImport(emptySnapshot)
-  else if (source === 'local-restore' || source === 'after-ocr-local-restore') await options.onRestoreLocalPoint(emptySnapshot)
-  else if (source === 'after-ocr-history-restore') {
-    const { restoreStarRecoveryPoint } = await import('../src/api/starState.js')
-    restoreStarRecoveryPoint.mockResolvedValueOnce({ state: { ...emptyRemote, revision: 2, generation: 2 } })
-    await options.onRestoreRecoveryPoint('fixture-point')
-  }
-  else if (source === 'unpersisted-review') await options.onOcrRebuild(emptySnapshot, null)
-  if (source !== 'empty') {
-    options.onSummaryChange({ currentCount: 1, planCount: 0, gameVersion: '如鸢' })
-    handle.getRecognitionTutorialStatus.mockReturnValue({ ready: true, hasHistory: true })
-    wrapper.get('#product-root').element.innerHTML = `<section class="ocr-review"><button class="ocr-summary"><em>${source === 'unpersisted-review' ? '识别后补充检查' : '已保存识别结果，可再次核对'}</em></button><section data-review-image="fixture"></section></section>`
-  }
-  await vi.advanceTimersByTimeAsync(100); await flushPromises()
-  expect(document.querySelector('[aria-label="使用教程"]')).toBeNull()
-  expect(localStorage.getItem(`yuanhub:star-bag:v1:${user}`)).toBeNull()
-  expect(localStorage.getItem(`yuanhub:star-plan:v1:${user}`)).toBeNull()
-})
-
-it('recognition keeps ownership until review handoff; only the dismissed tour is marked seen', async () => {
-  vi.useFakeTimers()
-  enableTutorialStatus('bag-no-stacked-tours')
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
-  const options = embedMount.mock.calls[0][1], handle = embedMount.mock.results[0].value
-  expect(document.querySelector('[aria-label="识别教程"]')).not.toBeNull()
-  rebuildStarState.mockResolvedValue({ state: { ...emptyRemote, revision: 1, generation: 1 } })
-  await options.onOcrRebuild(emptySnapshot, null)
-  options.onSummaryChange({ currentCount: 1, planCount: 0, gameVersion: '如鸢' })
-  wrapper.get('#product-root').element.innerHTML = '<section class="ocr-review"><button class="ocr-summary"><em>已保存识别结果，可再次核对</em></button><section data-review-image="fixture"></section></section>'
-  await vi.advanceTimersByTimeAsync(100); await flushPromises()
-  expect(document.querySelectorAll('.recognition-tour-card')).toHaveLength(1)
-  expect(document.querySelector('[aria-label="识别教程"]')).not.toBeNull()
-  expect(localStorage.getItem('yuanhub:star-recognition:v1:bag-no-stacked-tours')).toBeNull()
-  handle.getRecognitionTutorialStatus.mockReturnValue({ ready: true, hasHistory: true })
-  options.onActiveTabChange('review')
-  await vi.advanceTimersByTimeAsync(100); await flushPromises()
-  expect(document.querySelectorAll('.recognition-tour-card')).toHaveLength(1)
-  expect(document.querySelector('[aria-label="使用教程"]').textContent).toContain('1 / 6')
-  expect(localStorage.getItem('yuanhub:star-recognition:v1:bag-no-stacked-tours')).toBe('seen')
-  for (const mode of ['bag', 'plan']) expect(localStorage.getItem(`yuanhub:star-${mode}:v1:bag-no-stacked-tours`)).toBeNull()
-})
-
-it('historical bag owner never auto starts even after another OCR, but manual bag replay ignores seen', async () => {
-  vi.useFakeTimers()
-  enableTutorialStatus('bag-historical-host', true)
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
-  const options = embedMount.mock.calls[0][1]
-  options.onSummaryChange({ currentCount: 1, planCount: 0, gameVersion: '如鸢' })
-  rebuildStarState.mockResolvedValue({ state: { ...emptyRemote, revision: 1, generation: 1 } })
-  await options.onOcrRebuild(emptySnapshot, null)
-  wrapper.get('#product-root').element.innerHTML = '<section class="ocr-review"><button class="ocr-summary"><em>已保存识别结果，可再次核对</em></button><section data-review-image="old-ocr"></section></section>'
-  options.onActiveTabChange('review')
-  await vi.advanceTimersByTimeAsync(100); await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  await wrapper.get('.compact-tool-help').trigger('click');await flushPromises()
-  await wrapper.get('.star-help-tutorial').trigger('click'); await flushPromises()
-  expect(document.querySelector('.recognition-tour-card').textContent).toContain('1 / 6')
-})
-
-it('bag replay reveals the current workspace and filters, and account changes close the old tour', async () => {
-  enableTutorialStatus('bag-current-workspace', true)
-  localStorage.setItem('star-tabs', 'review')
-  listAccounts.mockResolvedValue([{ id: 'acc-1', name: '测试账号', game: '如鸢' }, { id: 'acc-2', name: '另一个', game: '如鸢' }])
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
-  embedMount.mock.calls[0][1].onSummaryChange({ currentCount: 1, planCount: 0, gameVersion: '如鸢' }); await flushPromises()
-  await wrapper.findAll('[role="tab"]')[1].trigger('click')
-  expect(wrapper.get('#product-root').classes()).toContain('is-plan-view')
-  await wrapper.get('.compact-tool-help').trigger('click');await flushPromises()
-  await wrapper.get('.star-help-tutorial').trigger('click'); await flushPromises()
-  expect(wrapper.get('#product-root').classes()).not.toContain('is-plan-view')
-  expect(wrapper.get('#product-root').classes()).not.toContain('is-empty-view')
-  for (let index = 0; index < 2; index++) {
-    document.querySelector('.recognition-tour-next').click(); await flushPromises()
-  }
-  expect(wrapper.get('#product-root').classes()).toContain('filters-open')
-  activeAccount.set('acc-2'); await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  expect(localStorage.getItem('yuanhub:star-bag:v1:bag-current-workspace')).toBe('seen')
-})
-
-it('places screenshot import after the workspace tabs and keeps each tutorial reachable',async()=>{
-  enableTutorialStatus('growth-replay-host',true)
+it('places screenshot import after the workspace tabs',async()=>{
   localStorage.setItem('star-tabs','review')
   const wrapper=render();await flushPromises();await loadStylesheet()
   const options=embedMount.mock.calls[0][1]
   options.onSummaryChange({currentCount:3,planCount:2,gameVersion:'如鸢'});await flushPromises()
   expect(wrapper.get('.star-workbench-header .star-tabs').exists()).toBe(true)
   expect(wrapper.get('.star-workbench-header > .star-import-action:last-child').text()).toBe('导入截图')
-  expect(wrapper.find('.star-workbench-header .star-tutorial-replay').exists()).toBe(false)
-  expect(wrapper.get('.star-workbench-actions .star-tutorial-replay').text()).toBe('重新查看使用教程')
-  expect(wrapper.findAll('.star-tutorial-replay').map(button=>button.text())).toEqual(['重新查看使用教程'])
-  await wrapper.get('.star-workbench-actions .star-tutorial-replay').trigger('click');await flushPromises()
-  expect(document.querySelector('[aria-label="使用教程"]')).not.toBeNull()
-  expect(embedMount.mock.results[0].value.setActiveTab).toHaveBeenLastCalledWith('review')
-  document.querySelector('[aria-label="关闭使用教程"]').click();await flushPromises()
-  await wrapper.findAll('.star-tabs [role="tab"]')[1].trigger('click');await flushPromises()
-  expect(wrapper.get('.star-workbench-header .star-tutorial-replay').text()).toBe('重新查看养成教程')
-  expect(wrapper.find('.star-workbench-actions').exists()).toBe(false)
-  await wrapper.get('.star-tutorial-replay').trigger('click');await flushPromises()
-  expect(document.querySelector('[aria-label="养成教程"]').textContent).toContain('1 / 6')
+  await wrapper.get('#star-tab-plan').trigger('click')
   expect(wrapper.get('#product-root').classes()).toContain('is-plan-view')
-  document.querySelector('.recognition-tour-next').click();await flushPromises()
-  expect(document.querySelector('[aria-label="养成教程"]').textContent).toContain('核对现有资源')
-  expect(wrapper.get('#product-root').classes()).toContain('is-plan-view')
-  await wrapper.findAll('.star-tabs [role="tab"]')[0].trigger('click');await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  expect(localStorage.getItem('yuanhub:star-plan:v1:growth-replay-host')).toBe('seen')
-  await wrapper.get('.star-import-action').trigger('click');await flushPromises()
-  expect(wrapper.get('.star-workbench-header .star-tutorial-replay').text()).toBe('重新查看识别教程')
-  expect(wrapper.find('.star-workbench-actions').exists()).toBe(false)
-  await wrapper.get('.star-tutorial-replay').trigger('click');await flushPromises()
-  expect(document.querySelector('[aria-label="识别教程"]').textContent).toContain('1 / 6')
+  await wrapper.get('#star-tab-bag').trigger('click')
+  await wrapper.get('.star-workbench-header .star-import-action').trigger('click')
+  expect(wrapper.get('#product-root').attributes('aria-label')).toBe('截图识别')
+  wrapper.unmount()
 })
 
-it('a tutorial status resolved after an account switch cannot open the old account tour', async () => {
-  enableTutorialStatus('recognition-stale-account')
-  listAccounts.mockResolvedValue([{ id: 'acc-1', name: '测试账号', game: '如鸢' }, { id: 'acc-2', name: '另一个', game: '如鸢' }])
-  const pending = deferred(), status = vi.fn(() => pending.promise)
-  const createHandle = embedMount.getMockImplementation()
-  embedMount.mockImplementation(() => ({ ...createHandle(), getRecognitionTutorialStatus: status }))
-  const wrapper = render(); await flushPromises()
-  await loadStylesheet()
-  status.mockReturnValue({ ready: false, hasHistory: false })
-  activeAccount.set('acc-2'); await flushPromises()
-  pending.resolve({ ready: true, hasHistory: false }); await flushPromises()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-})
-
-it('disabled tutorials preserve all read records, initialize no tutorial observer and leave the business workspace usable', async () => {
-  tutorialFeature.enabled = false
-  enableTutorialStatus('tutorials-disabled-owner')
-  const records = ['recognition:v1', 'bag:v1', 'plan:v1', 'onboarding:v2'].map(kind => `yuanhub:star-${kind}:tutorials-disabled-owner`)
-  for (const key of records) localStorage.setItem(key, 'seen')
-  const observe = vi.spyOn(MutationObserver.prototype, 'observe')
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
+it('help keeps screenshot examples, focus restoration and import available', async () => {
+  const wrapper = render({ attachTo: document.body }); await flushPromises(); await loadStylesheet()
   const handle = embedMount.mock.results[0].value
-  expect(handle.getRecognitionTutorialStatus).not.toHaveBeenCalled()
-  // The host copy adapter remains active; the tutorial observer must stay off.
-  expect(observe).toHaveBeenCalledExactlyOnceWith(wrapper.get('#product-root').element, { childList: true, subtree: true, characterData: true })
-  expect(wrapper.find('.star-tutorial-replay, .star-help-tutorial').exists()).toBe(false)
-  await wrapper.get('.compact-tool-help').trigger('click')
+  wrapper.get('.tool-more').element.open = true
+  await wrapper.get('.tool-more-content button').trigger('click')
   expect(wrapper.get('.compact-tool-help-content').text()).toContain('核对识别结果')
   expect(wrapper.get('.compact-tool-help-content').text()).toContain('同一账号、同一次背包查看过程的完整原始截图')
   const examples = wrapper.findAll('.star-help-examples button')
-  document.body.append(wrapper.element)
-  examples[0].element.closest('details').open = true
   examples[0].element.focus()
   await examples[0].trigger('click'); await flushPromises()
   expect(document.querySelector('.recognition-example-panel img').getAttribute('src')).toBe('/tutorial/star/recognition-main-example.webp')
@@ -502,63 +228,8 @@ it('disabled tutorials preserve all read records, initialize no tutorial observe
   await wrapper.findAll('[role="tab"]')[0].trigger('click')
   await wrapper.get('.star-import-action').trigger('click')
   expect(handle.setActiveTab).toHaveBeenLastCalledWith('import')
-  expect(document.querySelector('.recognition-tour, .bag-tutorial-demo')).toBeNull()
-  for (const key of records) expect(localStorage.getItem(key)).toBe('seen')
   expect(embedMount.mock.calls[0][1].completion.enabled).toBe(true)
-})
-
-it('empty bag replay explains import without creating fixtures, changing pages or performing writes', async () => {
-  enableTutorialStatus('empty-bag-replay', true)
-  localStorage.setItem('star-tabs', 'review')
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
-  const handle = embedMount.mock.results[0].value
-  const switches = handle.setActiveTab.mock.calls.length
-  await wrapper.get('.compact-tool-help').trigger('click')
-  await wrapper.get('.star-help-tutorial').trigger('click')
-  expect(wrapper.get('.star-empty-tutorial').text()).toContain('建立背包后可查看使用教程')
-  expect(wrapper.get('.star-empty').isVisible()).toBe(true)
-  expect(document.querySelector('.recognition-tour-card, .bag-tutorial-demo')).toBeNull()
-  expect(handle.setActiveTab).toHaveBeenCalledTimes(switches)
-  expect(wrapper.get('.tool-summary').text()).toContain('当前背包 0 颗')
-  expect(rebuildStarState).not.toHaveBeenCalled()
-  expect(importInventory).not.toHaveBeenCalled()
-  const api = await import('../src/api/starState.js')
-  expect(api.patchCurrentStarState).not.toHaveBeenCalled()
-  expect(api.restoreStarRecoveryPoint).not.toHaveBeenCalled()
-  await wrapper.get('.star-empty-tutorial .link').trigger('click')
-  expect(wrapper.find('.star-empty-tutorial').exists()).toBe(false)
-  await wrapper.get('.star-help-tutorial').trigger('click')
-  expect(wrapper.find('.star-empty-tutorial').exists()).toBe(true)
-  await wrapper.get('.star-empty-tutorial .primary').trigger('click')
-  expect(handle.setActiveTab).toHaveBeenLastCalledWith('import')
-})
-
-it('legacy main recognition preference suppresses auto replay without marking bag or plan read', async () => {
-  enableTutorialStatus('main-preference-owner')
-  localStorage.setItem('yuanhub:star-onboarding:v2:main-preference-owner', 'seen')
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  for (const mode of ['recognition', 'bag', 'plan']) expect(localStorage.getItem(`yuanhub:star-${mode}:v1:main-preference-owner`)).toBeNull()
-  await wrapper.get('.star-tutorial-replay').trigger('click')
-  expect(document.querySelector('.recognition-tour-card').textContent).toContain('1 / 6')
-})
-
-it.each(['throw', 'unknown-history', 'running'])('unsafe %s status never auto opens a tutorial and explicit manual paging stays available', async kind => {
-  enableTutorialStatus('unsafe-status-' + kind)
-  const createHandle = embedMount.getMockImplementation()
-  embedMount.mockImplementation(root => ({ ...createHandle(),
-    setActiveTab: vi.fn(() => { if (kind === 'running') root.innerHTML = '<button data-start-ocr>取消识别</button>' }),
-    getRecognitionTutorialStatus: vi.fn(() => {
-      if (kind === 'throw') throw Error('status unavailable')
-      return { ready: true, ...(kind === 'unknown-history' ? {} : { hasHistory: false }) }
-    }),
-  }))
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
-  expect(document.querySelector('.recognition-tour-card')).toBeNull()
-  if (kind !== 'running') {
-    await wrapper.get('.star-tutorial-replay').trigger('click')
-    expect(document.querySelector('.recognition-tour-card').textContent).toContain('1 / 6')
-  }
+  wrapper.unmount()
 })
 
 it('样式加载失败可重试，失败链接不会阻挡下一次加载', async () => {

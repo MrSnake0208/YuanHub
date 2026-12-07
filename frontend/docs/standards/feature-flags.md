@@ -88,12 +88,6 @@ Deploy a compatible Backend containing all three completion endpoints and the Mo
 transaction/receipt implementation before releasing the enabled frontend. Backend
 deployment readiness must be confirmed separately; a frontend build does not prove it.
 
-`tutorials` is disabled in both ordinary development and production builds.
-Only `VITE_TUTORIALS_ENABLED=true` explicitly enables it. All tutorial mounts,
-controllers and tutorial persistence follow the derived `TUTORIALS_ENABLED`
-export. Business UI and ordinary help remain available. See
-[tutorial maintenance](../tutorials.md) for coverage, local opt-in and recovery checks.
-
 - A standalone feature route declares `meta.feature` and may declare
   `meta.featureFallback`; the router redirects disabled routes to the fallback
   or `/cart`, except for the explicitly allowed `battleImages` administrator preview.
@@ -107,7 +101,7 @@ export. Business UI and ordinary help remain available. See
 
 ## Development and production behavior
 
-Growth planning, recruitment and calendar use explicit `true` values in all builds. The star-completion demo remains DEV-only and tutorials require explicit opt-in. Release switches are build-time values; changes require rebuilding and deploying the frontend.
+Growth planning, recruitment and calendar use explicit `true` values in all builds. The star-completion demo remains DEV-only. Release switches are build-time values; changes require rebuilding and deploying the frontend.
 
 The flag only controls frontend visibility and interaction. It is not an
 authentication, authorization, or data-protection boundary; backend APIs and

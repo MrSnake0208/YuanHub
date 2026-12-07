@@ -20,7 +20,7 @@ Dialog 内「新建账号」位于列表标题旁；点击后打开表单，列�
 
 编辑以现有 `updateAccount` 的一次 PATCH 提交变更的名称与游戏，避免分步保存导致部分成功；后端活动订阅历史和招募档案的游戏锁定规则保持，失败时保留输入并展示原错误。创建后仍采用新账号作为当前账号；删除保持原危险确认与级联说明，删除普通账号保留当前账号，删除当前账号回退到首个剩余账号，删空则清除当前账号。异步确认和返回结果受登录身份及组件生命周期保护，删除回退使用返回时的当前 Context；列表旧请求不能覆盖 CRUD 结果或更新后的列表。
 
-前次列表收敛是局部 L2 改动，实施顺序为：核对管理与切换调用及后端限制 → 收敛列表与弹层 → 补齐 CRUD / 列表请求边界 → 定向组件检查与手机、平板、桌面布局验证。最小行为检查为 `npx vitest run behavior/accountUx.spec.js behavior/gameAccountManager.spec.js behavior/profileConnectionsUx.spec.js`，引导文案检查为 `node --test test/onboarding.test.js`，不要求全量 CI。真实移动设备软键盘与服务端级联删除仍由用户/CI 验证。
+前次列表收敛是局部 L2 改动，实施顺序为：核对管理与切换调用及后端限制 → 收敛列表与弹层 → 补齐 CRUD / 列表请求边界 → 定向组件检查与手机、平板、桌面布局验证。最小行为检查为 `npx vitest run behavior/accountUx.spec.js behavior/gameAccountManager.spec.js behavior/profileConnectionsUx.spec.js`，不要求全量 CI。真实移动设备软键盘与服务端级联删除仍由用户/CI 验证。
 
 「已授权 MaaYuan」只表示权限符合要求，不表示收到采集数据。创建后按说明填写并运行任务，再切换至绑定游戏账号的库存或密探页确认数据。页面不显示未经验证的同步成功时间。星石自动采集接入中的限制在能力介绍中提前说明。
 
@@ -43,9 +43,9 @@ AccountSwitcher 的新建/管理和非紧凑 Context Bar 的管理按钮直接�
 
 Profile 按需挂载 `GameAccountManager`，传入 `presentation="dialog"` 与 `initial-view="list"`／`"create"`，CRUD、危险确认、当前账号同步及焦点／Mobile Sheet 行为均由原组件负责。通过现有 `useAccountListUpdates` 接收 CRUD 结果，并失效在途列表加载；MaaYuan／高级连接选项继续复用这一列表和原有绑定选择规则。
 
-`/user/profile#game-accounts` 始终定位摘要区，不自动打开 Dialog。现有路由 hash 滚动固定 `top: 0`，因此 Profile 的兼容锚点在摘要上方 84px，避免移动导航遮挡；不修改共享路由或耦合弹窗状态。现有密探、快捷录入、库存、招募无账号链接继续有效，后续可局部迁移为原地 Dialog，本轮不扩张处理。教程 `account-create` 锚点位于摘要按钮，说明同步为管理／创建弹窗入口；今日一览创建和 MaaYuan 连接深链接行为保持。
+`/user/profile#game-accounts` 始终定位摘要区，不自动打开 Dialog。现有路由 hash 滚动固定 `top: 0`，因此 Profile 的兼容锚点在摘要上方 84px，避免移动导航遮挡；不修改共享路由或耦合弹窗状态。现有密探、快捷录入、库存、招募无账号链接继续有效，后续可局部迁移为原地 Dialog，本轮不扩张处理。今日一览创建和 MaaYuan 连接深链接行为保持。
 
-本轮风险 L2（Profile 局部交互与既有账号订阅接入），未改共享 store、Dialog、Switcher、路由或后端。最小定向验证：`npx vitest run behavior/profileConnectionsUx.spec.js`、`node --test test/onboarding.test.js`；真实账号端到端、手机软键盘及全量回归仍由用户／CI 负责。
+本轮风险 L2（Profile 局部交互与既有账号订阅接入），未改共享 store、Dialog、Switcher、路由或后端。最小定向验证：`npx vitest run behavior/profileConnectionsUx.spec.js`；真实账号端到端、手机软键盘及全量回归仍由用户／CI 负责。
 
 ## 账号连接页精修（2026-10-31）
 
@@ -61,4 +61,4 @@ Profile 按需挂载 `GameAccountManager`，传入 `presentation="dialog"` 与 `
 
 非浏览器验证：`npx vitest run behavior/profileConnectionsUx.spec.js behavior/operatorMatchConnection.spec.js`，以及 `node --test test/openApiToken.test.js test/maayuanConnection.test.js`。真实布局与触控仍需手动验收：320 / 390 / 430px 检查管理与添加、长名称、完整权限展开、失败重试和返回；768 / 1024 / 1440px 检查桌面原路径及跨断点草稿保留。
 
-页头快捷切换复用共享 `AccountSwitcher`，读取失败不提供旧账号切换，连接处理期间禁用切换。沿用既有表单默认绑定规则；手动选择的连接目标不随当前账号改变。连接列表继续展示当前登录用户的全部连接，不按当前游戏账号过滤，也不修改既有连接绑定。`#game-accounts` 现在定位页头，管理教程入口保留。此段取代前文历史摘要布局描述，历史数据安全约束继续有效。
+页头快捷切换复用共享 `AccountSwitcher`，读取失败不提供旧账号切换，连接处理期间禁用切换。沿用既有表单默认绑定规则；手动选择的连接目标不随当前账号改变。连接列表继续展示当前登录用户的全部连接，不按当前游戏账号过滤，也不修改既有连接绑定。`#game-accounts` 现在定位页头。此段取代前文历史摘要布局描述，历史数据安全约束继续有效。

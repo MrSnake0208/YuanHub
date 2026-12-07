@@ -59,7 +59,7 @@ describe.each([1440, 390])('操作历史 %ipx', width => {
 
 function render(stubs = {}, directives = {}) {
   return mount(InventoryPage, { global: { plugins: [createPinia()],
-    stubs: { OnboardingGuide: true,
+    stubs: {
       RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true,
       AccountWorkspace: true, DataAccountContextBar: true,
       ResourceBalanceReport: true, AcquiredPeriodReport: true, RewardEntryWorkspace: true,

@@ -69,7 +69,7 @@ vi.mock('../src/api/activityCalendar.js', () => ({ listActivityCalendar: vi.fn(a
 vi.mock('../src/api/activityCalendarSubscriptions.js', () => ({ calendarSubscriptionSummary: vi.fn(async () => ({ items: [], subscribed_count: 0, total_pending: 0 })), listCalendarSubscriptions: vi.fn(async () => ({ items: [], unavailable_items: [], subscribed_count: 0 })), getCalendarSubscription: vi.fn(), saveCalendarProgress: vi.fn() }))
 vi.mock('../src/api/calendarPrivateItems.js', () => ({ listTodayPrivateItems: vi.fn() }))
 
-const render = () => mount(TodayPage, { attachTo: document.body, global: { plugins: [createPinia()], provide: { [routeLocationKey]: { fullPath: '/today' } }, stubs: { OnboardingGuide: true, RouterLink: RouterLinkStub } } })
+const render = () => mount(TodayPage, { attachTo: document.body, global: { plugins: [createPinia()], provide: { [routeLocationKey]: { fullPath: '/today' } }, stubs: { RouterLink: RouterLinkStub } } })
 
 function signIn() {
   auth.isLoggedIn = true
@@ -154,7 +154,7 @@ it.each(['.private-title', '.private-heading a', '.activity-link'])('今日一�
   // 使用真实 out-in 生命周期；jsdom 不验证 CSS 动画或浏览器布局。
   const host = defineComponent({ template: '<RouterView v-slot="{ Component }"><Transition name="fade" mode="out-in"><component :is="Component" /></Transition></RouterView>' })
   const wrapper = mount(host, { attachTo: document.body, global: {
-    plugins: [createPinia(), router], stubs: { OnboardingGuide: true, transition: false }
+    plugins: [createPinia(), router], stubs: { transition: false }
   } })
   await flushPromises()
   await wrapper.get(selector).trigger('click')
@@ -340,7 +340,7 @@ it('访客只在建档区登录，不使用假演示标签或欢迎Hero', async 
   expect(wrapper.find('.data-account-context-bar').exists()).toBe(false)
   expect(wrapper.find('.today-tools').exists()).toBe(false)
   expect(wrapper.find('nav[aria-label="今日一览的工具入口"]').exists()).toBe(false)
-  expect(wrapper.find('[data-tour="today-overview"]').exists()).toBe(true)
+  expect(wrapper.find('.today-content').exists()).toBe(true)
   expect(listAccounts).not.toHaveBeenCalled()
   expect(getOperatorCurrent).not.toHaveBeenCalled()
 })

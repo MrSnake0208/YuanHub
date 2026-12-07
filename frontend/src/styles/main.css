@@ -470,7 +470,6 @@ main,.wrap,.hero-stats>div,.work>*{min-width:0}
 @keyframes mobile-modal-in{from{opacity:0;transform:translateY(18px)}}
 
 /* Non-blocking teaching reserves space and joins the active product dialog. */
-.tutorial-modal-outlet{flex-shrink:0;min-width:0;background:var(--surface)}
 
 @media (max-width:360px){
   .hero::after{right:-34px;top:-70px;font-size:148px}

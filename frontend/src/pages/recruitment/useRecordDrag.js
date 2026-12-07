@@ -41,7 +41,6 @@ export function useRecordDrag(list, blocked, context, reorder, announce) {
     sortable?.destroy()
     sortable = element ? new Sortable(element, {
       draggable: '[data-event-id]', dataIdAttr: 'data-event-id', handle: '.gacha-record, .record-handle',
-      filter: '.guide-hint', preventOnFilter: false,
       disabled: !!blocked.value, forceFallback: true, supportPointer: false, fallbackOnBody: true,
       delay: 300, delayOnTouchOnly: true, touchStartThreshold: 5, fallbackTolerance: 4,
       animation: motion?.matches ? 0 : 160, ghostClass: 'record-drag-gap',

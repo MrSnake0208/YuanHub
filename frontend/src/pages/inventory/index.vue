@@ -19,7 +19,6 @@
           </div>
         </template>
         <template #actions>
-          <TutorialEntry v-if="TUTORIALS_ENABLED" task="inventory-first-baseline" label="盘点教程" />
           <button type="button" class="act-btn archive-toggle" :disabled="inventoryExchangeDisabled" aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="openInventoryExchange">
             <Archive :size="15" aria-hidden="true" /><span class="archive-toggle-label">导入/导出</span>
           </button>
@@ -37,7 +36,6 @@
 
       <section>
         <div class="wrap" :class="{ 'skeleton-space': activeTab === 'manifest' && showStockSkeleton }">
-          <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['inventory-first-baseline', 'today-first-data']" :target="editingStock ? '#inventory-tutorial-editor' : ''" />
           <ToolTaskPrompt v-if="!editingStock && inventoryPromptTitle" class="inventory-setup" :title="inventoryPromptTitle" :description="inventoryPromptDescription" :error="!!(error || accountError)">
             <router-link v-if="!auth.isLoggedIn" class="btn primary" :to="{ path: '/login', query: { redirect: '/inventory' } }">登录</router-link>
             <button v-else-if="accountError || error" class="btn primary" type="button" @click="retryInventoryRead">重试</button>
@@ -136,7 +134,6 @@
             ref="manifestPanel"
             class="panel"
           >
-            <div v-if="TUTORIALS_ENABLED && editingStock" id="inventory-tutorial-editor" />
             <div class="manifest-toolbar">
               <div
                 class="type-switch manifest-type-switch"
@@ -1686,7 +1683,6 @@ import BackupExportPanel from "../../components/BackupExportPanel.vue";
 import BackupImportPanel from "../../components/BackupImportPanel.vue";
 import BackupImportSummary from "../../components/BackupImportSummary.vue";
 import BackupImportDetails from "../../components/BackupImportDetails.vue";
-import { TUTORIALS_ENABLED } from "../../config/features.js";
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { usePersistedTab } from "../../utils/persistedTab.js";
 import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
@@ -1719,10 +1715,7 @@ import {
   CircleHelp,
 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
-import TutorialEntry from "../../components/TutorialEntry.vue";
-import OnboardingGuide from "../../components/OnboardingGuide.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
-import { inventoryCurrentRead } from '../../utils/inventoryEvents.js';
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportGuide from "../../components/ImportGuide.vue";
@@ -1748,7 +1741,6 @@ import {
   importInventory,
   listRecords,
   deleteRecord,
-import { fallbackItemIcon, getItem, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from "../../store/itemCatalog.js";
   restoreRecord,
   changeHeartPaperCount,
   listAccounts,
@@ -1756,6 +1748,7 @@ import { fallbackItemIcon, getItem, itemIconUrl, itemMatchesQuery, itemName, use
   addAgentFavorite,
   removeAgentFavorite,
 } from "../../api/inventory.js";
+import { fallbackItemIcon, getItem, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from "../../store/itemCatalog.js";
 import { getOperatorCatalog } from "../../api/operator.js";
 import { OPERATOR_RARITY_LABELS } from "../../utils/operatorFilters.js";
 import { auth } from "../../store/auth.js";
@@ -1907,7 +1900,6 @@ let accountEventRefreshTimer = null;
 let inventoryEventRefreshPending = false;
 let inventoryReportRefreshPending = false;
 let mailboxRefreshPending = false;
-  category: entityType.value === "item" ? getItem(entry.id)?.category || "" : "",
 let lastInventoryResume = 0;
 const mailboxReportRevision = ref(0);
 let unsubscribeAccountEvents = null;
@@ -1915,6 +1907,7 @@ const { items: itemCatalog, catalogSnapshot } = useItemCatalog();
 const currentStockEntries = ref([]);
 const currentEntries = computed(() => currentStockEntries.value.map(entry => ({
   ...entry, name: nameOf(entry.id, entry.name),
+  category: entityType.value === "item" ? getItem(entry.id)?.category || "" : "",
 })));
 const acquiredEntries = ref([]);
 const acquiredEntityType = ref("all");
@@ -3063,7 +3056,6 @@ const selectedDayLabel = computed(function () {
     : selectedDay.value;
 });
 const detailsTitle = computed(function () {
-  if (type === "item") return itemMatchesQuery(entry, query);
   if (selectedEntity.value) return selectedEntity.value.name + "的获得明细";
   if (selectedDay.value) return selectedDayLabel.value + "的奖励流水";
   return "奖励流水明细";
@@ -3071,6 +3063,7 @@ const detailsTitle = computed(function () {
 
 function entryMatchesQuery(entry, query, type = entry.entity_type) {
   if (!query) return true;
+  if (type === "item") return itemMatchesQuery(entry, query);
   const name = entry.name || acquiredNameOf(entry.id, null);
   return [entry.id, name]
     .filter(Boolean)
@@ -3597,7 +3590,6 @@ async function reloadCurrent(quiet, preserveContent, fresh = false) {
       });
     currentLoadedContext.value = context;
     error.value = "";
-    if (entityType.value === 'item') inventoryCurrentRead.value = { ownerId: String(auth.userInfo?.id || ''), accountId: accountId.value, data };
   } catch (err) {
     if (seq === currentLoadSeq && context === stockContext.value) {
       currentLoadedContext.value = "";

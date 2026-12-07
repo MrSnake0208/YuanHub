@@ -1,9 +1,8 @@
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { mountYuanStar } from '../public/yuanstar-embed/yuanstar-embed.js'
-import RecognitionTutorial from '../src/pages/star/RecognitionTutorial.vue'
 import { mountStarCompletionDemo } from '../src/pages/star/dev/starCompletionDemo.js'
 import { DEMO_ACCOUNT, DEMO_USER, completionFixture } from '../src/pages/star/dev/starCompletionMock.js'
 
@@ -39,12 +38,10 @@ async function openCompletion() {
   expect(dialog(), root.textContent.slice(-1200)).not.toBeNull()
 }
 
-it('real vendored completion dialog edits only drafts, retains bottle costs and yields the tutorial overlay', async () => {
+it('real vendored completion dialog edits only drafts and retains bottle costs', async () => {
   await setup()
-  mount(RecognitionTutorial, { props: { open: true, mode: 'plan', root }, attachTo: document.body }); await settle()
   await openCompletion()
   expect(dialog().textContent).toContain('隔离演示')
-  expect(document.querySelector('.recognition-tour').style.display).toBe('none')
   expect(dialog().querySelector('[data-completion-bottle="jiezheping"]').textContent).toBe('50')
   expect(dialog().querySelector('[data-completion-bottle="jieyangping"]').textContent).toBe('20')
   change('orange', '67'); change('purple', '0'); change('white', '0')
@@ -54,7 +51,6 @@ it('real vendored completion dialog edits only drafts, retains bottle costs and 
   expect((await handle.getCloudBusinessSnapshot()).planTargets['demo.tianfu.1']).toBe(50)
   dialog().querySelector('[data-completion-close]').click(); await settle()
   expect(dialog()).toBeNull()
-  expect(document.querySelector('.recognition-tour').style.display).toBe('')
   expect(server()).toBeNull()
 })
 

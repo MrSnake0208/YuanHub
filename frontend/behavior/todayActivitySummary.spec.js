@@ -70,7 +70,7 @@ function signIn(values = accounts) {
   auth.userInfo = { id: 'synthetic-owner', user_name: '测试殿下' }
   listAccounts.mockResolvedValue(values)
 }
-const render = (component = TodayPage, props = {}) => mount(component, { attachTo: document.body, props, global: { provide: { [routeLocationKey]: { fullPath: '/today' } }, stubs: { OnboardingGuide: true, RouterLink: RouterLinkStub } } })
+const render = (component = TodayPage, props = {}) => mount(component, { attachTo: document.body, props, global: { provide: { [routeLocationKey]: { fullPath: '/today' } }, stubs: { RouterLink: RouterLinkStub } } })
 const card = wrapper => wrapper.get('.today-activity-summary')
 const link = wrapper => card(wrapper).getComponent(RouterLinkStub)
 
@@ -113,7 +113,7 @@ it('无子账号管理员读全部游戏当日摘要，保留导航与建档', a
   // The lobby redesign leaves tool navigation in IslandSidebar, outside this calendar suite.
   expect(wrapper.findComponent({ name: 'IslandSidebar' }).exists()).toBe(true)
   expect(wrapper.get('header h1').text()).toBe('今日一览')
-  expect(wrapper.get('[data-tour="today-overview"]').exists()).toBe(true)
+  expect(wrapper.get('.today-content').exists()).toBe(true)
   expect(wrapper.get('.data-onboarding').text()).toContain('先建立你的游戏子账号')
   const sections = wrapper.findAll('.today-content section')
   expect(sections.findIndex(node => node.classes().includes('data-onboarding'))).toBeLessThan(sections.findIndex(node => node.classes().includes('today-activity-summary')))

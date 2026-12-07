@@ -23,7 +23,7 @@
 
       <section class="demo-content">
         <div class="wrap demo-wrap">
-          <nav class="demo-tabs" aria-label="演示视图" data-tour="today-overview">
+          <nav class="demo-tabs" aria-label="演示视图">
             <button v-for="item in viewItems" :key="item.id" type="button" :class="{ active: view === item.id }" :aria-current="view === item.id ? 'page' : undefined" @click="setView(item.id)">
               <component :is="item.icon" :size="16" aria-hidden="true" />
               <span>{{ item.label }}</span>

@@ -50,7 +50,6 @@ function render(options = {}, realRewards = false) {
   const { stubs = {}, ...mountOptions } = options
   return mount(InventoryPage, { ...mountOptions, global: { plugins: [createPinia()],
     stubs: {
-      OnboardingGuide: true,
       RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true,
       AccountWorkspace: true, DataAccountContextBar: true,
       AcquiredPeriodReport: true, RewardEntryWorkspace: realRewards ? false : rewardStub,

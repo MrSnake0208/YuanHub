@@ -199,10 +199,10 @@ it('桌面触控及现有弹窗期间不打开目录，卸载清理触控监听'
   for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) expect(remove).toHaveBeenCalledWith(type, expect.any(Function))
 })
 
-it('移动导航关闭时仍提供教程末步的可达菜单目标', () => {
+it('移动导航关闭时仍提供可达的导航按钮', () => {
   const wrapper = render()
   expect(wrapper.find('.mobile-drawer-layer').exists()).toBe(false)
-  const target = wrapper.get('[data-tour="replay-menu"]')
+  const target = wrapper.get('.mobile-menu-button')
   expect(target.attributes('aria-label')).toBe('打开导航')
   expect(target.attributes('aria-expanded')).toBe('false')
 })
@@ -254,7 +254,6 @@ it('手机导航明确标出当前页，展开后可发现首尾入口和内测�
   expect(toggle.attributes('aria-label')).toBe('关闭导航')
   expect(wrapper.get('#mobile-main-nav').isVisible()).toBe(true)
   expect(wrapper.get('#mobile-main-nav').text()).toContain('内测')
-  expect(wrapper.get('#mobile-main-nav').text()).not.toContain('实操教程')
   await wrapper.get('.mobile-more > summary').trigger('click')
   expect(wrapper.get('.mobile-more').attributes('open')).toBeDefined()
   const betaLink = wrapper.findAllComponents(RouterLinkStub).find(link => link.props('to') === '/beta' && link.element.closest('#mobile-main-nav'))
@@ -528,14 +527,10 @@ it('桌面流内更多可用 Escape 关闭并恢复焦点，点击外部保留�
   expect(detail.element.open).toBe(false)
 })
 
-it('更多不再打开全局教程选择器；内测群保持原动作', async () => {
+it('移动导航的内测群入口打开弹窗并收起导航', async () => {
   Object.assign(auth, { accessToken: 'test-only', userInfo: { id: 'user-a' } })
   Object.assign(beta.mine, { canUseBetaFeatures: true, enrollmentStatus: 'ACTIVE' })
   const wrapper = render()
-  const desktop = wrapper.get('.sidebar-more')
-  expect(wrapper.get('.sidebar-more > summary').attributes('data-tour')).toBe('replay-entry')
-  await desktop.get('summary').trigger('click')
-  expect(desktop.text()).not.toContain('实操教程')
   await wrapper.get('.mobile-menu-button').trigger('click')
   await wrapper.get('.mobile-more > summary').trigger('click')
   await wrapper.get('.mobile-more').findAll('button').find(button => button.text() === '内测交流群').trigger('click')

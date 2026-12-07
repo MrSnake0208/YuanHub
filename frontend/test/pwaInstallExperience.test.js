@@ -16,14 +16,8 @@ test('registers the public install guide route without primary desktop navigatio
   assert.match(route.meta.title, /添加到桌面/)
 })
 
-test('mounts the non-blocking invitation and keeps a stable manual entry', function () {
-  const app = readSource('../src/App.vue')
-  const prompt = readSource('../src/components/MobileInstallPrompt.vue')
-  assert.match(app, /<MobileInstallPrompt\b/)
-  assert.match(prompt, /role="region"/)
-  assert.match(prompt, /to="\/install"/)
+test('keeps a stable manual install entry in site navigation', function () {
   assert.match(readSource('../src/components/IslandSidebar.vue'), /to="\/install"/)
-  assert.doesNotMatch(prompt, /role="dialog"|aria-modal="true"/)
 })
 
 test('uses a stable manifest identity for the installed YuanHub app', function () {
