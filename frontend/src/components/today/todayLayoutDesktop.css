@@ -1,8 +1,6 @@
 /* 桌面：两列独立流动，短卡后直接衔接辅助内容。 */
 @media (min-width: 768px) {
   .today-page, .today-main { min-height: 100vh; min-height: 100dvh; }
-  .today-main { margin-left: 0; }
-  .today-wrap { max-width: 1400px; padding-inline: clamp(20px, 2.2vw, 32px); }
   .today-content { padding: 18px 0 28px; }
   .today-overview { display: grid; gap: 16px; min-width: 0; }
   .today-workspace { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; gap: 16px; min-width: 0; }
@@ -10,8 +8,4 @@
   .today-reminders-target { min-width: 0; }
   .today-workspace:not(:has(section)), .today-reminders-target:not(:has(> details)), .today-column:not(:has(section)) { display: none; }
   .today-workspace:not(:has(.today-primary section)), .today-workspace:not(:has(.today-secondary section)) { grid-template-columns: minmax(0, 1fr); }
-}
-@media (min-width: 1200px) {
-  .today-main { margin-left: 244px; }
-  .today-wrap { max-width: 1600px; margin-inline: 0; padding-inline: 32px; }
 }

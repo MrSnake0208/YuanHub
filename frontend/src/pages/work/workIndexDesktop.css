@@ -1,7 +1,5 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (min-width: 1200px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
-.works-page > main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 48px; min-width: 0; }
+@media (min-width: 1200px) {
 .list{margin-top:28px;display:flex;flex-direction:column;gap:16px;padding-bottom:8px}
 .works-content { padding: 12px 0 8px; }
 .works-summary { margin: 0 0 12px; font-size: 13px; line-height: 1.7; }

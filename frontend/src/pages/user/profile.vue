@@ -4,7 +4,7 @@
 
     <main id="main-content" class="profile-main">
       <header class="page-header page-header--mobile-context">
-        <div class="profile-wrap">
+        <div class="wrap profile-wrap">
           <section class="game-account-summary" aria-label="游戏账号" :aria-busy="accountsLoading">
             <span id="game-accounts" class="account-summary-anchor" aria-hidden="true" />
             <div class="profile-title-row">
@@ -33,7 +33,7 @@
         </div>
       </header>
 
-      <div class="profile-wrap profile-content">
+      <div class="wrap profile-wrap profile-content">
         <OnboardingGuide v-if="TUTORIALS_ENABLED"
           :tasks="['today-first-data', 'operator-first-entry', 'inventory-first-baseline', 'account-create', 'maayuan-first-sync']" :target="maaTutorialTarget" />
 

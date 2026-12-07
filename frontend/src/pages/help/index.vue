@@ -81,7 +81,6 @@ onMounted(load)
 </script>
 
 <style scoped>
-.help-directory { max-width: 52rem; }
 .help-search { display: grid; max-width: 28rem; gap: 6px; font-weight: 700; }
 .help-search input {
   min-width: 0;

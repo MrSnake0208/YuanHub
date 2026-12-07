@@ -1,9 +1,5 @@
 /* Keep both star inventory routes at the same available grid width. */
-.star-main { margin-left: 0; min-width: 0; min-height: 100vh; min-height: 100dvh; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 48px; min-width: 0; }
-@media (max-width: 767px) { .wrap { width: 100%; max-width: none; padding-inline: 16px; } }
-@media (min-width: 768px) and (max-width: 1199px) { .wrap { padding-inline: 32px; } }
-@media (min-width: 1200px) { .star-main { margin-left: 292px; } }
+.star-main { min-width: 0; min-height: 100vh; min-height: 100dvh; }
 #product-root {
   min-width: 0;
   --bg-surface: var(--surface);

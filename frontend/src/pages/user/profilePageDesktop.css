@@ -1,5 +1,3 @@
-.page-profile > .profile-main { margin-left: 0; min-width: 0; }
-.page-profile .profile-wrap { width: 100%; max-width: 1280px; margin-inline: auto; padding-inline: 32px; }
 .page-profile .page-header { padding-block: 26px 18px; }
 .page-profile .page-header-title { font: 900 28px/1.25 var(--font-s); letter-spacing: .02em; }
 .page-profile .game-account-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; position: relative; padding: 0; }
@@ -28,10 +26,6 @@
 .page-profile .account-summary-error .text-btn { color: inherit; background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
 .page-profile #maayuan-app-title { scroll-margin-top: calc(var(--mobile-shell-follow-top, 0px) + 16px); }
 .page-profile .tutorial-target { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
-
-@media (min-width: 1200px) {
-  .page-profile > .profile-main { margin-left: 244px; }
-}
 
 .profile-content {
   .conn-card {

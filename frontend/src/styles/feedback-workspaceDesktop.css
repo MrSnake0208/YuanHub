@@ -17,7 +17,6 @@
 }
 
 .feedback-page #main-content { min-height: 100vh; min-height: 100dvh; }
-.feedback-page .wrap { max-width: 1320px; }
 .feedback-page .feedback-hero {
   position: relative;
   isolation: isolate;

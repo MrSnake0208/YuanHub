@@ -99,7 +99,7 @@ onBeforeUnmount(() => { sequence++ })
 <style scoped>
 .share-main { padding-bottom: 0 }.share-content { padding-top: 12px; padding-bottom: 24px }
 .share-entry,.share-state { border: 1px solid var(--line); border-radius: 20px; background: var(--surface); padding: 28px; color: var(--ink) }
-.share-entry { max-width: 780px; margin: 0 auto }.share-state { text-align: center }
+.share-state { text-align: center }
 .share-entry h2,.share-state h2 { font: 900 24px var(--font-s) }.share-entry p,.share-state p { margin-top: 8px; color: var(--ink-60); font-size: 13px; line-height: 1.8 }
 .section-kicker { display: block; margin-bottom: 8px; color: var(--theme-accent-text, var(--accent-strong)); font-size: 12px; font-weight: 800 }
 .share-entry label { display: block; margin-top: 24px; color: var(--ink-60); font-size: 12px; font-weight: 800 }

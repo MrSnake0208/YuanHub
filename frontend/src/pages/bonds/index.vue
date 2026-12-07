@@ -165,7 +165,7 @@
       <BondExchange v-model:open="exchangeOpen" :identity="identity" :account-id="accountId" :account-name="account?.name || ''" :game="game" :revision="state.archive?.revision" :catalog-version="state.catalog?.catalog_version" :generation="state.generation" :accounts="state.accounts" :can-use="!state.busy && available && !!state.archive && !!state.catalog && !state.loading && !state.error && !state.catalogError" @busy="state.busy = $event" @target="activeAccount.set($event)" @committed="acceptImport" />
       <SiteFooter />
     </main>
-    <main v-else id="main-content" class="bonds-main"><p role="status">请先登录并确认内测资格后使用羁绊图鉴。</p></main>
+    <main v-else id="main-content" class="bonds-main"><p class="wrap archive-access-state" role="status">请先登录并确认内测资格后使用羁绊图鉴。</p></main>
   </div>
 </template>
 

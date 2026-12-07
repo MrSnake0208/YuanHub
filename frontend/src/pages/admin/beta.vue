@@ -93,29 +93,31 @@
               </div>
             </section>
 
-            <section class="adm-pane adm-beta-panel" aria-labelledby="adm-beta-snapshot-title">
-              <header class="adm-pane-head"><h2 id="adm-beta-snapshot-title">{{ data.campaign.localTestMode ? '本地模拟快照' : 'Share 固定快照' }}</h2></header>
-              <div class="adm-beta-details">
-                <dl><dt>状态</dt><dd>{{ data.snapshotStatus }}</dd><dt>版本</dt><dd>{{ data.snapshotId || '尚未配置' }}</dd><dt>名单条目</dt><dd>{{ data.campaign.localTestMode ? '全部已激活账号（模拟）' : data.snapshotCount }}</dd><dt>对应时点</dt><dd>{{ time(data.campaign.snapshotAt) }}</dd><dt>锁定时间</dt><dd>{{ time(data.snapshotLockedAt) }}</dd><dt>来源依据</dt><dd>{{ data.snapshotSourceNote || '尚未提供' }}</dd></dl>
-                <p v-if="data.campaign.localTestMode">本地测试把所有已激活账号视为预留资格用户，只用于覆盖预留与公开名额逻辑；不会读取正式 Share 快照。</p>
-                <p v-else>名单锁定后不可追加。条目数量不代表人人都有名额，首批共同预留仅 {{ data.campaign.reservedInitial }} 个。</p>
-              </div>
-            </section>
+            <div class="adm-beta-information">
+              <section class="adm-pane adm-beta-panel" aria-labelledby="adm-beta-snapshot-title">
+                <header class="adm-pane-head"><h2 id="adm-beta-snapshot-title">{{ data.campaign.localTestMode ? '本地模拟快照' : 'Share 固定快照' }}</h2></header>
+                <div class="adm-beta-details">
+                  <dl><dt>状态</dt><dd>{{ data.snapshotStatus }}</dd><dt>版本</dt><dd>{{ data.snapshotId || '尚未配置' }}</dd><dt>名单条目</dt><dd>{{ data.campaign.localTestMode ? '全部已激活账号（模拟）' : data.snapshotCount }}</dd><dt>对应时点</dt><dd>{{ time(data.campaign.snapshotAt) }}</dd><dt>锁定时间</dt><dd>{{ time(data.snapshotLockedAt) }}</dd><dt>来源依据</dt><dd>{{ data.snapshotSourceNote || '尚未提供' }}</dd></dl>
+                  <p v-if="data.campaign.localTestMode">本地测试把所有已激活账号视为预留资格用户，只用于覆盖预留与公开名额逻辑；不会读取正式 Share 快照。</p>
+                  <p v-else>名单锁定后不可追加。条目数量不代表人人都有名额，首批共同预留仅 {{ data.campaign.reservedInitial }} 个。</p>
+                </div>
+              </section>
 
-            <section class="adm-pane adm-beta-panel" aria-labelledby="adm-beta-maintenance-title">
-              <header class="adm-pane-head"><h2 id="adm-beta-maintenance-title">期限维护</h2></header>
-              <div class="adm-beta-details">
-                <dl>
-                  <dt>开始</dt><dd>{{ time(data.campaign.startsAt) }}</dd>
-                  <dt>预留结束</dt><dd>{{ time(data.campaign.reservedUntil) }}</dd>
-                  <dt>已释放预留</dt><dd>{{ data.releasedCount }}</dd>
-                  <dt>释放记录</dt><dd>{{ time(data.releasedAt) }}</dd>
-                  <dt>本实例最近维护</dt><dd>{{ time(data.lastMaintenanceAt) }}</dd>
-                  <dt>正式开放记录</dt><dd>{{ time(data.publicOpenedAt) }}</dd>
-                </dl>
-                <p v-if="data.lastMaintenanceError" class="adm-beta-error">{{ data.lastMaintenanceError }}</p>
-              </div>
-            </section>
+              <section class="adm-pane adm-beta-panel" aria-labelledby="adm-beta-maintenance-title">
+                <header class="adm-pane-head"><h2 id="adm-beta-maintenance-title">期限维护</h2></header>
+                <div class="adm-beta-details">
+                  <dl>
+                    <dt>开始</dt><dd>{{ time(data.campaign.startsAt) }}</dd>
+                    <dt>预留结束</dt><dd>{{ time(data.campaign.reservedUntil) }}</dd>
+                    <dt>已释放预留</dt><dd>{{ data.releasedCount }}</dd>
+                    <dt>释放记录</dt><dd>{{ time(data.releasedAt) }}</dd>
+                    <dt>本实例最近维护</dt><dd>{{ time(data.lastMaintenanceAt) }}</dd>
+                    <dt>正式开放记录</dt><dd>{{ time(data.publicOpenedAt) }}</dd>
+                  </dl>
+                  <p v-if="data.lastMaintenanceError" class="adm-beta-error">{{ data.lastMaintenanceError }}</p>
+                </div>
+              </section>
+            </div>
           </template>
         </section>
       </div>

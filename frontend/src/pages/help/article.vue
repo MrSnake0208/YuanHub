@@ -89,6 +89,5 @@ onBeforeUnmount(() => { requestId += 1 })
 <style scoped>
 .article-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 0; color: var(--ink-60); font-size: 13px; }
 .article-meta span { padding: 3px 9px; border-radius: 999px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); font-weight: 700; }
-.help-reading { max-width: 56rem; }
 .page-header-back { gap: 6px; }
 </style>

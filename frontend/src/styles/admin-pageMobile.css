@@ -3,13 +3,14 @@
 }
 
 @media (min-width: 768px) and (max-width: 1199px) {
+  .adm-main .adm-wrap { padding-inline: var(--page-gutter-tablet); }
   /* MobileHeader is a sticky sibling in normal flow. */
   .adm-main-workspace { --adm-shell-height: calc(64px + env(safe-area-inset-top)); }
   .adm-split { --adm-list-width: 290px; }
 }
 
 @media (max-width: 767px) {
-  .adm-main .adm-wrap { padding-inline: 16px; }
+  .adm-main .adm-wrap { padding-inline: var(--page-gutter-mobile); }
   .adm-main .adm-head { align-items: flex-start; gap: 8px; min-height: 0; padding: 10px 0 8px; margin-bottom: 10px; }
   .adm-title { flex-wrap: wrap; }
   .adm-head .adm-title h1 { font-size: 20px; }

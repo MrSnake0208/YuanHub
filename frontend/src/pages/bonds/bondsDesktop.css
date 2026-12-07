@@ -1,11 +1,9 @@
 @media (min-width: 768px) {
-  .bonds-page .wrap { padding-inline: 32px; }
   .bond-toolbar input[type=search] { min-width: 210px; }
   .bond-admin-workspace { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 20px; }
   .bond-admin-list { max-height: 65vh; max-height: 65dvh; overflow-y: auto; }
 }
 @media (min-width: 768px) {
-  .bonds-codex .compact-tool-header > .wrap { padding-inline: 32px; }
   .bonds-codex .bond-condition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bonds-codex .bond-browser { container: bond-results / inline-size; }
   @container bond-results (min-width: 520px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

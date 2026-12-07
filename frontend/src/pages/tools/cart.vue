@@ -77,7 +77,7 @@
 
       <!-- ==================== 双栏主体工作区 ==================== -->
       <section class="cart-workspace">
-        <div class="cart-wrap">
+        <div class="wrap cart-wrap">
           <div ref="cartLayout" class="ws-grid">
             <!-- 左栏：高密度选品目录 -->
             <div class="catalog-panel">

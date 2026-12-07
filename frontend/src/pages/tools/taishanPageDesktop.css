@@ -5,21 +5,12 @@
 }
 
 @media (min-width: 768px) and (max-width: 1199px) {
-  .tsf-content {
-    padding-inline: 32px;
-  }
-
   .tsf-rule-context {
     justify-self: end;
   }
 }
 
 @media (min-width: 1200px) {
-  .tsf-content, .page-taishan > main > .compact-tool-header > .wrap {
-    max-width: 1240px;
-    padding-inline: 20px;
-  }
-
   .tsf-content.is-ready, .tsf-skeleton {
     grid-template-columns: 340px minmax(0, 1fr);
     align-items: start;

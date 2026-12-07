@@ -10,9 +10,9 @@
 }
 
 .pcx-shell {
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 24px 28px 72px;
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding: 24px var(--page-gutter) 72px;
   display: grid;
   gap: 16px;
 }
@@ -1391,7 +1391,7 @@
 /* ───────── 平板 768–1199 ───────── */
 @media (min-width: 768px) and (max-width: 1199px) {
   .pcx-shell {
-    padding: 20px 20px 56px;
+    padding: 20px var(--page-gutter-tablet) 56px;
   }
   .pcx-roster-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

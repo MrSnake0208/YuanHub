@@ -1,5 +1,4 @@
 @media (max-width: 767px) {
-  .page-profile .profile-wrap { padding-inline: 16px; }
   .page-profile .page-header { padding-block: 12px 8px; }
   .page-profile .game-account-summary { column-gap: 8px; }
   .page-profile .profile-title-row .account-switcher { width: 100%; }
