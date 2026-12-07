@@ -61,6 +61,8 @@ Push 到 main 和 PR 由 `.github/workflows/ci.yml` 按组件路径自动运行�
 
 prepare 读取当前生产前端 deploy-meta.json、后端 /version 的实际版本与完整 SHA，比较各自已部署提交至当前 main 的差异，选择需要发布的组件。默认在各组件实际已部署版本上递增 patch；不修改 VERSION、不提交、不创建正式标签。计划和候选保存于本树忽略的 `.dev/release/candidate.json`，包含完整 SHA、两端版本、线上基线、变更文件、request/run ID、本地测试结果及前端预构建 run。后续 main 的 Push 不改变这个候选。选中前端时，GitHub runner 使用 Node 22 从冻结 SHA 构建并压缩 dist，经 SSH 一次发送到服务器 A。腾讯云校验 SHA-256、内置版本和提交，再将解压目录原子移入 releases；传输中断可重试。prepare 保持 current 指向线上旧版本。`--status` 显示本地测试结果、release-check 与前端预构建状态及 Actions 链接，只有完整成功且证据有效才报告可继续发布。
 
+历史重写后，prepare 和 release-check 仅在本库缺少线上报告的 SHA 时，使用 `scripts/release-baseline-map.json` 中的对应提交做 Git 比较；候选凭据和发布复查仍使用线上报告的真实 SHA。前后端都发布新版本且线上均报告新历史中的 SHA 后，可移除映射及对应换算逻辑。
+
 独立版本与范围可明确指定：
 
 ```bash
