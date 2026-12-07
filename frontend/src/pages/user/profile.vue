@@ -83,8 +83,8 @@
                     </div>
                     <p class="app-desc">
                       <span>{{ group.description }}</span>
-                      <a v-if="group.kind === 'maayuan'" class="app-inline-link" :href="MAAYUAN_INSTALL_URL" target="_blank" rel="noopener noreferrer">
-                        下载 MaaYuan<ExternalLink :size="12" aria-hidden="true" />
+                      <a v-if="group.downloadUrl" class="app-inline-link" :href="group.downloadUrl" target="_blank" rel="noopener noreferrer">
+                        {{ group.downloadLabel }}<ExternalLink :size="12" aria-hidden="true" />
                       </a>
                     </p>
                     <div v-if="TUTORIALS_ENABLED && group.kind === 'maayuan'" id="maayuan-tutorial-start" />
@@ -270,6 +270,7 @@ import "@/styles/page-header.css";
 import "@/styles/skeleton.css";
 
 const MAAYUAN_INSTALL_URL = "https://maayuan.com/Started/Install.html";
+const YUANASSIST_DOWNLOAD_URL = "https://dl.yuanassist.online/";
 const MAAYUAN_SYNC_TASKS = [
   { title: "上传库存", mode: "自动识别背包", option: "打开「同步到YuanHub」" },
   { title: "上传密探采集结果", mode: "采集密探信息", option: "打开「同步至YuanHub」" },
@@ -369,8 +370,16 @@ const groupedTokens = computed(() => {
 });
 const otherTokens = computed(() => groupedTokens.value.advanced);
 const connectionSections = computed(() => [
-  { kind: "maayuan", title: "MaaYuan 同步", icon: "/icons/maa.webp", iconClass: "is-maa", description: "连接码填在 MaaYuan 主界面的 YuanHub 连接码" },
-  { kind: "yuanassist", title: "YuanAssist", icon: "/icons/yuanassist.webp", iconClass: "is-ya", description: "在 YuanAssist 中绑定 YuanHub 时粘贴" },
+  {
+    kind: "maayuan", title: "MaaYuan 同步", icon: "/icons/maa.webp", iconClass: "is-maa",
+    description: "连接码填在 MaaYuan 主界面的 YuanHub 连接码",
+    downloadUrl: MAAYUAN_INSTALL_URL, downloadLabel: "下载电脑版",
+  },
+  {
+    kind: "yuanassist", title: "YuanAssist", icon: "/icons/yuanassist.webp", iconClass: "is-ya",
+    description: "在 YuanAssist 中绑定 YuanHub 时粘贴",
+    downloadUrl: YUANASSIST_DOWNLOAD_URL, downloadLabel: "下载安卓版",
+  },
   { kind: "match" },
   { kind: "advanced", title: "其他连接与开发者 API", description: "为自建脚本或第三方工具手动配置权限与访问凭证" },
 ].map(group => {
