@@ -253,13 +253,14 @@ it.each([false, true])('月卡保存直接同步并等待云端确认，目标�
   expect(plannerApi.putTrainingWorkspace.mock.calls[0][1].stamina_sources.monthly_card).toMatchObject({ tier: 'zhaoyang', daily_amount: 60, shop_amount: 20 })
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(1)
   expect(settings.get('.settings-save').text()).toBe('保存中…')
-  expect(settings.find('.source-note[role="status"]').exists()).toBe(false)
+  const syncNotice = '.daily-sources > .source-note[role="status"]'
+  expect(settings.find(syncNotice).exists()).toBe(false)
   expect(plannerApi.putStaminaSchedule.mock.calls[0].slice(0, 2)).toEqual(['acc', 'plan'])
   expect(sent.schedule.result.timeline[0].totals.gains).toBe(488)
   expect(sent.preferences.source_periods[0].sources.monthly_card.tier).toBe('zhaoyang')
   finish({ ...sent, account_id: 'acc', plan_id: 'plan', revision: 1 }); await flushPromises()
   expect(settings.find('form').exists()).toBe(false)
-  expect(settings.text()).toContain('已同步当前方案')
+  expect(settings.get(syncNotice).text()).toContain('已同步当前方案')
   expect(dialog.confirm).not.toHaveBeenCalled()
   await settings.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
   expect(settings.get('.settings-save').element.disabled).toBe(false)
@@ -471,7 +472,6 @@ it('电影目标使用直接星级，不显示普通心纸和节点，并保留�
   const card = wrapper.get('.growth-card')
   expect(card.text()).toContain('2 星')
   expect(card.text()).toContain('按本体路径计入')
-  expect(card.text()).toContain('电影星级材料暂不支持估算')
   expect(card.text()).not.toContain('心纸')
   expect(card.find('.tracker-star-trigger').exists()).toBe(false)
   const input = card.get('[aria-label="电影形态的目标星级"]')
@@ -483,7 +483,7 @@ it('电影目标使用直接星级，不显示普通心纸和节点，并保留�
 })
 
 it.each([
-  ['尚未录入', null, true],
+  ['尚未录入，按 1 星 0 节点估算', null, false],
   ['历史阶段未知', 32, true],
   ['已知且有缺口', 1, false],
   ['已知且无缺口', 7, false],
@@ -513,7 +513,9 @@ it.each([
     } else {
       expect(note.text()).toContain('心纸')
       expect(note.text()).not.toContain('待确认')
-      expect(Number(card.get('.heart-gap-number').text())).toBeGreaterThan(0)
+      const gap = Number(card.get('.heart-gap-number').text())
+      if (starLevel == null) expect(gap).toBe(25)
+      else expect(gap).toBeGreaterThan(0)
     }
   }
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
