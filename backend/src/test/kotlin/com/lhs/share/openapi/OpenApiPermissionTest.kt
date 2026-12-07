@@ -38,7 +38,7 @@ class OpenApiPermissionTest {
     fun listAll_returns_key_code_desc_entries() {
         val list = OpenApiPermission.listAll()
 
-        assertEquals(11, list.size)
+        assertEquals(15, list.size)
         val read = list.first { it.scope == "inventory:read" }
         assertEquals("库存数据读取", read.description)
 
@@ -50,6 +50,12 @@ class OpenApiPermissionTest {
         assertEquals(null, OpenApiPermission.codeByKey("star:capture:write"))
         assertEquals(null, OpenApiPermission.codeByKey("star:scan:write"))
         assertEquals(30003, OpenApiPermission.codeByKey("star:sync:write"))
+        assertEquals(30004, OpenApiPermission.codeByKey("star:inventory:read"))
+        assertEquals(30005, OpenApiPermission.codeByKey("star:inventory:write"))
+        assertEquals(OpenApiPermission.STAR_INVENTORY_READ, OpenApiPermission.byKey("star:inventory:read"))
+        assertEquals(OpenApiPermission.STAR_INVENTORY_WRITE, OpenApiPermission.byKey("star:inventory:write"))
+        assertEquals("星石背包读取", list.first { it.scope == "star:inventory:read" }.description)
+        assertEquals("星石背包逐颗修改", list.first { it.scope == "star:inventory:write" }.description)
 
         assertEquals(40001, OpenApiPermission.codeByKey("calendar:read"))
         assertEquals("calendar:read", OpenApiPermission.CALENDAR_READ.key)
@@ -57,6 +63,13 @@ class OpenApiPermissionTest {
 
         assertEquals(20005, OpenApiPermission.codeByKey("operator:daily-tasks:write"))
         assertEquals("今日历练完成记录", list.first { it.scope == "operator:daily-tasks:write" }.description)
+
+        assertEquals(50001, OpenApiPermission.codeByKey("recruitment:read"))
+        assertEquals(50002, OpenApiPermission.codeByKey("recruitment:write"))
+        assertEquals(OpenApiPermission.RECRUITMENT_READ, OpenApiPermission.byKey("recruitment:read"))
+        assertEquals(OpenApiPermission.RECRUITMENT_WRITE, OpenApiPermission.byKey("recruitment:write"))
+        assertEquals("招募档案读取", list.first { it.scope == "recruitment:read" }.description)
+        assertEquals("招募档案写入", list.first { it.scope == "recruitment:write" }.description)
     }
 
     @Test

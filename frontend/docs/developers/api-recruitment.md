@@ -1,6 +1,6 @@
 # 招募档案 API
 
-状态：备份与恢复正式支持，全部私有操作需 JWT、账号所有权和当前 Beta 资格。没有招募 OpenAPI Token Scope，不能用连接码调用下列私有接口。
+招募档案的私有操作同时支持 JWT 和 OpenAPI Token（连接码），均需当前 Beta 资格。JWT 通过 `/v1/recruitment` 访问自有账号；连接码通过 `/open-api/recruitment` 访问绑定子账号。
 
 ## 公共目录
 
@@ -10,6 +10,37 @@
 curl --fail-with-body --get --data-urlencode 'game=如鸢' \
   "$BASE_URL/v1/recruitment/catalog"
 ```
+
+## OpenAPI Token
+
+用 `Authorization: Bearer <OPENAPI_TOKEN>` 请求。服务端只使用连接码绑定的子账号：忽略查询串中的 `account_id`；JSON 请求体不必传顶层 `account_id`，即使传了也会被绑定账号覆盖。备份文档中的 `source_account` 只记录来源。卡池目录仍使用上面的公开接口。
+
+以下路径均以 `/open-api/recruitment` 为前缀。读写 Scope 独立；需要两类操作时授予两项权限。
+
+| 方法与路径 | Scope | 参数 / 请求 | 成功 data |
+|---|---|---|---|
+| `GET /archive` | `recruitment:read` | 无 | 档案、卡池、统计和 `archive_revision` |
+| `GET /events` | `recruitment:read` | 可选 `pool_id`、`cursor`、`limit`、`date_from`、`date_to`、`order` | `items`、`next_cursor`、`archive_revision` |
+| `GET /batches` | `recruitment:read` | 可选 `pool_id`、`cursor`、`limit` | `items`、`next_cursor`、`archive_revision` |
+| `GET /export` | `recruitment:read` | 无 | 完整 `yuanhub.recruitment.v1` 对象 |
+| `POST /commands` | `recruitment:write` | `{expected_revision,request_id,operation,data}`；命令同 JWT 版 | 新 `archive_revision` 及本次操作的记录 ID |
+| `POST /import/preview` | `recruitment:write` | `{document,options?}` | 预览凭据、目标版本、差异、风险及 `can_commit` |
+| `POST /import/commit` | `recruitment:write` | 原预览体加 `preview_token`、`document_hash`、`expected_revision`、`request_id` | 新 `archive_revision` 及导入记录 ID |
+
+成功响应与 JWT 版相同，使用 `{status_code:200,data:...}`。分页每页 1～100 条，默认 50；日期用 `YYYY-MM-DD`，事件排序为 `asc` 或 `desc`（默认）。继续分页时保持筛选不变；档案变更后从第一页重读。
+
+命令的 `expected_revision` 取读取到的 `archive_revision`（新档案为 0）；导入提交取预览返回的 `target_revision`。每次新操作使用新的 `request_id`。提交结果未知时以同一连接码重发相同请求；服务端返回已成功的结果，不重复写入。同账号同 ID 改了正文会返回冲突；版本过期时先读最新档案，导入需重新预览。
+
+| HTTP | 错误码 | 处理方式 |
+|---|---|---|
+| 401 | `unauthorized` | 检查连接码是否缺失、无效或已撤销 |
+| 403 | `forbidden`、`beta_access_required`、`beta_service_closed` | 检查 Scope 和当前 Beta 资格 |
+| 404 | `account_not_found`、`recruitment_*_not_found` | 检查绑定账号和引用的记录 |
+| 409 | `recruitment_revision_conflict`、`recruitment_request_conflict`、`recruitment_preview_expired`、`recruitment_preview_mismatch`、`recruitment_game_mismatch` 等 | 刷新档案、核对幂等 ID 或游戏，或重新预览 |
+| 422 | `recruitment_validation_failed` | 修正字段、引用或文件 |
+| 429 | `status_code:429` | 按 `Retry-After` 等待后重试 |
+
+领域错误返回 `{error:{code,message}}`。各 POST 端点每 60 秒最多 100 次。
 
 ## 备份与恢复
 
@@ -23,9 +54,9 @@ curl --fail-with-body --get --data-urlencode 'game=如鸢' \
 
 | 方法与路径 | 认证 / Scope | 参数 / 请求 | 成功 data |
 |---|---|---|---|
-| `GET /v1/recruitment/export` | JWT / 无 Token Scope | 必填 `account_id` | 完整 `yuanhub.recruitment.v1` 对象 |
-| `POST /v1/recruitment/import/preview` | JWT / 无 Token Scope | `{account_id,document,options?}` | preview_token、document_hash、target_revision、expires_at、items、stats、risks、can_commit 等 |
-| `POST /v1/recruitment/import/commit` | JWT / 无 Token Scope | 原预览体加 preview_token、document_hash、expected_revision、request_id | `{archive_revision,event_ids,pool_id,agent_id,batch_id}` |
+| `GET /v1/recruitment/export` | JWT | 必填 `account_id` | 完整 `yuanhub.recruitment.v1` 对象 |
+| `POST /v1/recruitment/import/preview` | JWT | `{account_id,document,options?}` | preview_token、document_hash、target_revision、expires_at、items、stats、risks、can_commit 等 |
+| `POST /v1/recruitment/import/commit` | JWT | 原预览体加 preview_token、document_hash、expected_revision、request_id | `{archive_revision,event_ids,pool_id,agent_id,batch_id}` |
 
 export 与库存/密探不同，有 `data` 包装。保存备份时提取 `data`；不要将整个 ApiResult 作为协议文件。
 
@@ -44,6 +75,6 @@ preview token 绑定用户、目标账号、文档、选项和 revision，有效
 
 ## 错误与恢复
 
-401 未登录；403 Beta 限制；404 无账号或无权访问；409 revision/预览过期/预览不匹配/同 request_id 不同正文；422 Schema、目录、游戏、引用、文件超过上限等语义不合法。
+JWT 的认证和账号错误为 401 未登录、403 Beta 限制、404 无账号或无权访问。备份业务错误见上面的 409、422。
 
 提交结果未知时使用完全相同正文和 request_id 重试；成功请求即使预览过期或服务重启也可读取持久化结果。409 保留草稿、读取当前状态并重新预览。恢复不会覆盖删除目标独有记录，也不自动判断两个文件是否描述同一段现实抽卡历史。

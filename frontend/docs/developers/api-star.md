@@ -18,6 +18,48 @@
 
 网页手动上传截图、分类、重叠标记、本机 OCR 模型/Worker、人工核对、快照、分享及原有 JSON 备份导入导出继续保留。正式嵌入资源未改写；当前实际备份解析器仍使用 schemaVersion 1，不能把本地 OCR schemaVersion 2 当作备份格式。
 
+## OpenAPI Token：星石背包读写
+
+使用 `Authorization: Bearer <OPENAPI_TOKEN>`。服务端只操作连接码绑定的子账号，并检查当前 Beta 资格。查询参数中的 `account_id` 不会切换账号；请求正文不接受 `account_id`。
+
+| 端点 | Scope | 成功响应的 `data` |
+|---|---|---|
+| `GET /open-api/star/inventory` | `star:inventory:read`（30004） | 与 `GET /v1/star-state/current` 相同：`account_id`、`generation`、`revision`、`inventory`、`plan_targets`、`experience`、`bag`、`updated_at` |
+| `POST /open-api/star/inventory/ops` | `star:inventory:write`（30005） | 保存后的 `generation`、`revision`，以及按新增顺序排列的 `added_instance_ids` |
+
+每颗星石包含 `instance_id`、`kind`（`main` 主星或 `support` 辅星）、`name`、`quality`、`level` 和 `breakthrough_stage`（实际突破次数，未知为 `null` 或省略）。读写权限独立。新建 YuanAssist 连接默认包含两项权限，已有连接不会自动补授权。
+
+写入使用 `Content-Type: application/json`。将读取结果的版本和要改动的星石 ID 带入请求：
+
+```json
+{
+  "expected_generation": 2,
+  "expected_revision": 7,
+  "ops": [
+    {"op":"add","kind":"main","name":"天府","quality":"orange","level":20,"breakthrough_stage":1},
+    {"op":"update","instance_id":"star.17","level":21,"breakthrough_stage":2},
+    {"op":"remove","instance_id":"star.25"}
+  ]
+}
+```
+
+- `ops` 为 1–100 条，按顺序执行；任意一条失败，整批不写入。背包沿用 1000 颗上限。
+- `add` 必填 `kind`、`name`、`quality`、`level`，不传 `instance_id`。可提交 `breakthrough_stage`；省略时能从等级唯一推断才记录。
+- `update` 必填 `instance_id`，其余字段只提交要改的值。不能原地将主星改成辅星或反过来。修改等级或品质后，若原突破次数不再合法，须显式提交新次数或 `null`（设为未知）。
+- `remove` 只传目标 `instance_id`，同时移除对应养成目标、清空引用它的佩戴槽。更新时沿用网页规则：目标超过新品质上限就下调，达到当前等级就移除；改名仍受佩戴限制。其余养成目标、经验星曜和背包计数保持原值。
+- 成功写入不改变 `generation`；状态变化时才递增 `revision`。收到 409，重新 GET 并核对改动后再提交。没有 `request_id` 幂等；网络结果不明时先读取核对，避免重复新增。
+
+| HTTP | 错误码 |
+|---|---|
+| 400 | `invalid_json` |
+| 401 / 403 | `unauthorized` / `forbidden`；无 Beta 资格时可返回 `beta_access_required` 或 `beta_service_closed` |
+| 404 | `account_not_found`（绑定账号不存在） |
+| 409 | `star_generation_changed`、`star_state_revision_conflict`、`star_loadout_revision_conflict` |
+| 422 | `star_state_invalid_snapshot`（字段、目标 ID 或星石状态不合法）、`schema_validation_failed`（缺少请求正文）、`star_loadout_operator_restriction` |
+| 429 / 503 | 写入触发限流 / `beta_temporarily_unavailable` |
+
+整包同步（重建）仍使用 `star:sync:write`。逐颗写入不创建恢复点，也不提供完整备份导出。
+
 ## 密探佩戴
 
 图鉴「星石」里的背包选择、手动添加并装上、套用预设均按这位密探自己的从属和属性判断。本体与 SP 分开判断；多属性命中其一即可，混沌是已知属性。[佩戴规则 JSON](../../../backend/src/main/resources/star/wear-restrictions.json)随前后端一起构建，目录变化会在 CI 和默认发布准备时选中两端。

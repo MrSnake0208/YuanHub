@@ -265,7 +265,7 @@ import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasPermission } from "../../ut
 import { copyText } from "../../utils/copyText.js";
 import { dialog } from "../../utils/dialog.js";
 import { recordMaaYuanAction, refreshTutorialBusiness, tutorialBusiness } from "../../utils/onboardingTour.js";
-import { FALLBACK_DESCRIPTIONS, MAAYUAN_REQUIRED_SCOPES, YUANASSIST_REQUIRED_SCOPES, descByKey, formatCreateTime, hasEveryScope, mergeScopes, scopeKeys } from "../../utils/openApiToken.js";
+import { FALLBACK_DESCRIPTIONS, MAAYUAN_REQUIRED_SCOPES, YUANASSIST_BASE_SCOPES, YUANASSIST_REQUIRED_SCOPES, descByKey, formatCreateTime, hasEveryScope, mergeScopes, scopeKeys } from "../../utils/openApiToken.js";
 import "@/styles/page-header.css";
 import "@/styles/skeleton.css";
 
@@ -343,6 +343,7 @@ const permissionGroups = computed(() => [
   { key: "operator", title: "密探数据" },
   { key: "star", title: "星石采集" },
   { key: "calendar", title: "活动日历" },
+  { key: "recruitment", title: "招募档案" },
 ].map(group => ({
   ...group,
   items: permissions.value.filter(permission => permission.scope.startsWith(group.key + ":") && permission.scope !== trainingRunScope)
@@ -436,7 +437,11 @@ const FRIENDLY_PERMISSION_TITLES = {
   "operator:daily-tasks:write": "在手机小组件中记录今日历练完成",
   "operator:training-run:write": "按储备方案自动刷历练",
   "star:sync:write": "完整星石扫描自动同步（重建背包）",
+  "star:inventory:read": "查看星石背包",
+  "star:inventory:write": "逐颗新增、修改或删除星石",
   "calendar:read": "查看活动日历与订阅",
+  "recruitment:read": "查看招募记录并导出备份",
+  "recruitment:write": "新增、修改、删除或导入招募记录",
 };
 
 function friendlyPermissionTitle(scope) {
@@ -453,7 +458,7 @@ function supportsMaaYuan(tokenItem) {
   return hasEveryScope(tokenItem && tokenItem.scopes, MAAYUAN_REQUIRED_SCOPES);
 }
 function supportsYuanAssist(tokenItem) {
-  return tokenItem.remark === "YuanAssist" && hasEveryScope(tokenItem.scopes, YUANASSIST_REQUIRED_SCOPES);
+  return tokenItem.remark === "YuanAssist" && hasEveryScope(tokenItem.scopes, YUANASSIST_BASE_SCOPES);
 }
 function canUpgradeForMaaYuan(tokenItem) {
   if (tokenItem.remark === "YuanAssist" || supportsMaaYuan(tokenItem)) return false;

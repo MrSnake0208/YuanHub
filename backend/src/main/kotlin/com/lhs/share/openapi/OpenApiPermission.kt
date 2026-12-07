@@ -33,11 +33,16 @@ enum class OpenApiPermission(
 
     // Retired codes 30001/30002 must never be reused.
     STAR_SYNC_WRITE(code = 30003, key = "star:sync:write", desc = "星石背包自动同步（完整及自定义范围）"),
+    STAR_INVENTORY_READ(code = 30004, key = "star:inventory:read", desc = "星石背包读取"),
+    STAR_INVENTORY_WRITE(code = 30005, key = "star:inventory:write", desc = "星石背包逐颗修改"),
 
     /**
      * 活动日历读取
      */
     CALENDAR_READ(code = 40001, key = "calendar:read", desc = "活动日历读取"),
+
+    RECRUITMENT_READ(code = 50001, key = "recruitment:read", desc = "招募档案读取"),
+    RECRUITMENT_WRITE(code = 50002, key = "recruitment:write", desc = "招募档案写入"),
     ;
 
     companion object {

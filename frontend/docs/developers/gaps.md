@@ -9,8 +9,7 @@
 | 正式第三方应用授权 / OAuth | 当前仅用户手动创建并提供账号绑定 Token，没有一键授权或自动换取 Token |
 | Token 完整密探 V5 导出 | `/open-api/operator/export` 固定 V2；不能表达完整突破、双命盘和主观数据 |
 | Token 完整密探恢复和主观写入 | V3/V4/V5 仅单来源 `scan + listed` 客观记录 |
-| Token 招募档案读取、导入和导出 | 无招募 OpenAPI Scope；现有备份接口只接受 JWT |
-| Token 星石背包结构化 CRUD/导出 | 完整识别背包可经 inventory-sync 重建；尚无 Token 任意 CRUD/完整备份导出 |
+| Token 星石完整备份与恢复点 | 支持读取和逐颗增删改；完整识别背包可经 inventory-sync 重建。尚无完整备份导出或恢复点接口 |
 | Token Work 创作及通用目标导出 | 原生创作需 JWT；Adapter 只返回确认无损的目标文档 |
 
 ## 部分支持

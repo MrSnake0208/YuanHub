@@ -2,6 +2,14 @@
 
 本页记录文件格式、兼容约定及开发者 API 的变化，区别于[普通用户更新日志](/changelog)。以下日期按协议记录整理，不表示线上发布时间。
 
+## 2026-12-07 · 星石背包连接码
+
+新增 `star:inventory:read` 和 `star:inventory:write`。连接码可以读取绑定账号的星石背包，逐颗新增、修改或删除星石。新建 YuanAssist 连接默认包含两项权限，旧连接不自动追加。详见[星石 API](./api-star.md)。
+
+## 2026-12-07 · 招募档案连接码
+
+新增 `recruitment:read` 和 `recruitment:write`。连接码可以读取、修改、导入和导出绑定子账号的招募档案。JWT 接口与备份格式不变。详见[招募档案 API](./api-recruitment.md#openapi-token)。
+
 ## 2026-11-19 · MaaYuan 诊断只读授权
 
 新增可按人授予的「MaaYuan 诊断只读」角色。开发者可在个人中心创建和撤销专用集成令牌，交给 AI 读取诊断问题、事件摘要与截图。见[只读接入步骤](./api.md#让-ai-只读诊断)。
@@ -44,7 +52,7 @@ V3–V5 曾允许在主观备份中使用 `growth_state: discarded`。该值现�
 
 [库存 V2](../exchange-specs/inventory-v2.md)：区分 `reward_delta` 与 `stock_snapshot`，区分快照 `full/listed`，保留稳定 `record_id`。
 
-[招募 V1](./recruitment-v1.md)：完整历史备份，JWT 预览/提交、版本控制及抽数风险确认；不覆盖删除目标独有记录。
+[招募 V1](./recruitment-v1.md)：完整历史备份，JWT 与 Token 均支持预览/提交、版本控制及抽数风险确认；不覆盖删除目标独有记录。
 
 [Work V1](../exchange-specs/work-v1.md)：原生语义协议、服务端创作与公开读取已实现。Adapter 持续按[兼容规则](../exchange-specs/work-adapters-v1.md)报告 exact/partial/unsupported，不因协议正式而承诺任意 Pipeline 可转换。
 

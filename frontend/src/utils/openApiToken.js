@@ -18,11 +18,19 @@ export const MAAYUAN_REQUIRED_SCOPES = Object.freeze([
   'star:sync:write'
 ])
 
-// YuanAssist 默认权限：查看、更新库存，以及上传密探自动采集结果。
-export const YUANASSIST_REQUIRED_SCOPES = Object.freeze([
+// YuanAssist 已有连接仍按原有权限识别，不要求重新授权。
+export const YUANASSIST_BASE_SCOPES = Object.freeze([
   'inventory:read',
   'inventory:write',
   'operator:scan:write'
+])
+
+export const YUANASSIST_REQUIRED_SCOPES = Object.freeze([
+  ...YUANASSIST_BASE_SCOPES,
+  'recruitment:read',
+  'recruitment:write',
+  'star:inventory:read',
+  'star:inventory:write'
 ])
 
 export function hasEveryScope(scope, required) {
@@ -88,6 +96,8 @@ export function scopeDomain(scope) {
 // 内置权限兜底描述（后端权限列表不可用或离线时使用）
 export const FALLBACK_DESCRIPTIONS = {
   'star:sync:write': '完整星石扫描自动同步（重建背包）',
+  'star:inventory:read': '星石背包读取',
+  'star:inventory:write': '星石背包逐颗修改',
   'inventory:read': '库存数据读取（只读）',
   'inventory:write': '库存数据写入（只写）',
   'inventory:export': '库存数据导出',
@@ -95,6 +105,8 @@ export const FALLBACK_DESCRIPTIONS = {
   'operator:write': '密探数据写入（只写）',
   'operator:export': '密探数据导出',
   'operator:scan:write': '密探自动采集写入',
+  'recruitment:read': '招募档案读取',
+  'recruitment:write': '招募档案写入',
   // 今日历练完成记录（对应后端 OpenApiPermission.OPERATOR_DAILY_TASKS_WRITE，code 20005）
   'operator:daily-tasks:write': '今日历练完成记录（写入）',
   'operator:training-run:write': '按储备方案自动刷历练',

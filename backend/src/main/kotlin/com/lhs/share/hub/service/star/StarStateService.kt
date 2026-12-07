@@ -1,5 +1,8 @@
 package com.lhs.share.hub.service.star
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.IntNode
+import com.fasterxml.jackson.databind.node.NullNode
 import com.lhs.share.hub.controller.star.request.StarInventoryEntryRequest
 import com.lhs.share.hub.controller.star.request.StarSlotRestoreRequest
 import com.lhs.share.hub.controller.star.request.StarStatePatchRequest
@@ -64,10 +67,80 @@ class StarStateService(
         request: StarStatePatchRequest,
         expectedLoadoutRevision: Long? = request.expectedLoadoutRevision,
         recoveryReason: String? = null,
+    ): StarStateCommandResponse = patch(
+        userId, accountId, request.expectedGeneration, request.expectedRevision,
+        expectedLoadoutRevision, recoveryReason, request.restoreSlots,
+    ) { current ->
+        val incomingIds = request.inventory?.map { it.instanceId }?.toSet().orEmpty()
+        val removedIds = current?.inventory.orEmpty().map { it.instanceId }.toSet() - incomingIds
+        normalize(
+            request.inventory,
+            request.planTargets?.filterKeys { it !in removedIds },
+            request.experience,
+            request.bag,
+            current?.inventory.orEmpty(),
+        )
+    }
+
+    fun patchInventory(
+        userId: String,
+        accountId: String,
+        expectedGeneration: Long,
+        expectedRevision: Long,
+        operations: List<StarInventoryOperation>,
+    ): StarStateCurrentResponse = patch(userId, accountId, expectedGeneration, expectedRevision) { current ->
+        val snapshot = current?.snapshot() ?: emptySnapshot()
+        val inventory = snapshot.inventory.associateByTo(mutableMapOf(), StarStateEntry::instanceId)
+        val targets = snapshot.planTargets.associateByTo(mutableMapOf(), StarStatePlanTarget::instanceId)
+        for (op in operations) {
+            when (op) {
+                is StarInventoryOperation.Add -> {
+                    val entry = normalizeEntry(op.entry, null)
+                    if (inventory.putIfAbsent(entry.instanceId, entry) != null) throw invalid("instance_id must be unique")
+                    if (inventory.size > 1000) throw invalid("inventory exceeds 1000 entries")
+                }
+                is StarInventoryOperation.Update -> {
+                    val id = op.instanceId
+                    val old = inventory[id] ?: throw invalid("instance_id not found in current inventory: $id")
+                    val entry = normalizeEntry(
+                        StarInventoryEntryRequest(
+                            id, op.kind ?: old.kind, op.name ?: old.name, op.quality ?: old.quality, op.level ?: old.level,
+                            op.breakthroughStage ?: old.breakthroughStage?.let(::IntNode) ?: NullNode.instance,
+                        ),
+                        old,
+                    )
+                    requireUnchangedKind(old, entry)
+                    inventory[id] = entry
+                    targets[id]?.let { target ->
+                        // The web editor clamps the target to the quality cap and removes completed targets.
+                        val active = StarBreakthroughRules.activeTargets(listOf(entry), listOf(target)).singleOrNull()
+                        if (active == null) targets.remove(id) else targets[id] = active
+                    }
+                }
+                is StarInventoryOperation.Remove -> {
+                    if (inventory.remove(op.instanceId) == null) {
+                        throw invalid("instance_id not found in current inventory: ${op.instanceId}")
+                    }
+                    targets.remove(op.instanceId)
+                }
+            }
+        }
+        snapshot.copy(inventory = inventory.values.sortedBy { it.instanceId }, planTargets = targets.values.sortedBy { it.instanceId })
+    }.state
+
+    private fun patch(
+        userId: String,
+        accountId: String,
+        generation: Long?,
+        revision: Long?,
+        expectedLoadoutRevision: Long? = null,
+        recoveryReason: String? = null,
+        restoreSlots: List<StarSlotRestoreRequest> = emptyList(),
+        prepare: (StarStateCurrent?) -> StarStateSnapshot,
     ): StarStateCommandResponse {
         val account = accounts.requireAccount(userId, accountId)
-        val expectedGeneration = nonNegative(request.expectedGeneration, "expected_generation")
-        val expectedRevision = nonNegative(request.expectedRevision, "expected_revision")
+        val expectedGeneration = nonNegative(generation, "expected_generation")
+        val expectedRevision = nonNegative(revision, "expected_revision")
         return starCasConflictBoundary({ throw currentConflict(userId, accountId, expectedGeneration) }) {
             requireNotNull(
                 transactions.execute {
@@ -77,28 +150,15 @@ class StarStateService(
                     if (expectedLoadoutRevision != null && expectedLoadoutRevision != (currentLoadout?.revision ?: 0L)) {
                         throw InventoryApiException(HttpStatus.CONFLICT, "star_loadout_conflict", "佩戴关系已变化，请重新核对")
                     }
-                    val incomingIds = request.inventory?.map { it.instanceId }?.toSet().orEmpty()
-                    val removedIds = current?.inventory.orEmpty().map { it.instanceId }.toSet() - incomingIds
-                    val next =
-                        normalize(
-                            request.inventory,
-                            request.planTargets?.filterKeys {
-                                it !in removedIds
-                            },
-                            request.experience,
-                            request.bag,
-                            current?.inventory.orEmpty(),
-                        )
+                    val next = prepare(current)
                     val oldInventory = current?.inventory.orEmpty().associateBy(StarStateEntry::instanceId)
-                    if (request.restoreSlots.any { it.instanceId in oldInventory }) throw loadoutConflict()
-                    if (next.inventory.any { oldInventory[it.instanceId]?.let { old -> old.kind != it.kind } == true }) {
-                        throw invalid("Changing a star's kind in place is not allowed; delete and create a new instance")
-                    }
+                    if (restoreSlots.any { it.instanceId in oldInventory }) throw loadoutConflict()
+                    next.inventory.forEach { entry -> oldInventory[entry.instanceId]?.let { requireUnchangedKind(it, entry) } }
                     val nextInventory = next.inventory.associateBy(StarStateEntry::instanceId)
                     val worn = wearAssignments(currentLoadout?.loadouts.orEmpty(), oldInventory)
                     val undo = currentLoadout?.takeIf { it.generation == expectedGeneration }?.removedForUndo.orEmpty().toSet()
                     val renamed = changedWearNames(currentLoadout?.loadouts.orEmpty(), oldInventory, nextInventory)
-                    val restored = request.restoreSlots.mapNotNull { slot ->
+                    val restored = restoreSlots.mapNotNull { slot ->
                         nextInventory[slot.instanceId]?.let { StarWearAssignment(slot.operatorId, slot.slot, it.instanceId, it.name) }
                     }
                     requireWearEligibility(account.game, renamed + restored.filterNot(undo::contains))
@@ -116,7 +176,7 @@ class StarStateService(
                     } else {
                         save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration, next, now)
                     }
-                    val pruned = reconcileLoadout(userId, accountId, currentLoadout, next.inventory, now, request.restoreSlots, undoAfter)
+                    val pruned = reconcileLoadout(userId, accountId, currentLoadout, next.inventory, now, restoreSlots, undoAfter)
                     StarStateCommandResponse(
                         stateResponse(saved, accountId),
                         loadoutResponse(pruned, accountId),
@@ -125,6 +185,10 @@ class StarStateService(
                 },
             )
         }
+    }
+
+    private fun requireUnchangedKind(old: StarStateEntry, entry: StarStateEntry) {
+        if (old.kind != entry.kind) throw invalid("Changing a star's kind in place is not allowed; delete and create a new instance")
     }
 
     fun rebuild(userId: String, accountId: String, request: StarStateRebuildRequest): StarStateCommandResponse {
@@ -564,35 +628,8 @@ class StarStateService(
         val seen = HashSet<String>()
         val previousById = previousInventory.associateBy { it.instanceId }
         val normalizedEntries = entries.map { entry ->
-            if (!INSTANCE_ID.matches(entry.instanceId) || !seen.add(entry.instanceId)) throw invalid("instance_id must be unique and valid")
-            if (entry.kind !in setOf("main", "support")) throw invalid("star kind is invalid")
-            val name = entry.name.trim()
-            if (name.isEmpty() || name.length > 256) throw invalid("star name is invalid")
-            if (entry.quality !in setOf("orange", "purple", "blue", "green", "white")) throw invalid("star quality is invalid")
-            val level = entry.level ?: throw invalid("star level is required")
-            if (level !in 1..60) throw invalid("star level is invalid")
-            val previous = previousById[entry.instanceId]
-            val unchanged = previous != null && previous.kind == entry.kind && previous.name == name &&
-                previous.quality == entry.quality && previous.level == level
-            val raw = entry.breakthroughStage
-            // Keep historical facts during unrelated legacy PATCHes, including values needing review.
-            val legacyOverCap = level > StarBreakthroughRules.maximumLevel(entry.quality)
-            if (unchanged && (raw == null || legacyOverCap && raw.isNull)) {
-                previous!!
-            } else {
-                val allowed = try {
-                    StarBreakthroughRules.allowed(level, entry.quality)
-                } catch (_: IllegalArgumentException) {
-                    throw invalid("star level exceeds its quality limit")
-                }
-                val stage = when {
-                    raw == null -> StarBreakthroughRules.inferred(level, entry.quality)
-                    raw.isNull -> null
-                    raw.isIntegralNumber && raw.canConvertToInt() && raw.intValue() in allowed -> raw.intValue()
-                    else -> throw invalid("breakthrough_stage must match star level and quality")
-                }
-                StarStateEntry(entry.instanceId, entry.kind, name, entry.quality, level, stage)
-            }
+            if (!seen.add(entry.instanceId)) throw invalid("instance_id must be unique and valid")
+            normalizeEntry(entry, previousById[entry.instanceId])
         }.sortedBy { it.instanceId }
         val plan = targets ?: throw invalid("plan_targets is required")
         if (plan.size > 1000) throw invalid("plan_targets exceeds 1000 entries")
@@ -619,6 +656,37 @@ class StarStateService(
             StarStateExperience(exp.orange, exp.purple, exp.white),
             StarStateBag(requestedBag.currentCount, requestedBag.capacity),
         )
+    }
+
+    private fun normalizeEntry(entry: StarInventoryEntryRequest, previous: StarStateEntry?): StarStateEntry {
+        if (!INSTANCE_ID.matches(entry.instanceId)) throw invalid("instance_id must be unique and valid")
+        if (entry.kind !in setOf("main", "support")) throw invalid("star kind is invalid")
+        val name = entry.name.trim()
+        if (name.isEmpty() || name.length > 256) throw invalid("star name is invalid")
+        if (entry.quality !in setOf("orange", "purple", "blue", "green", "white")) throw invalid("star quality is invalid")
+        val level = entry.level ?: throw invalid("star level is required")
+        if (level !in 1..60) throw invalid("star level is invalid")
+        val unchanged = previous != null && previous.kind == entry.kind && previous.name == name &&
+            previous.quality == entry.quality && previous.level == level
+        val raw = entry.breakthroughStage
+        // Keep historical facts during unrelated legacy PATCHes, including values needing review.
+        val legacyOverCap = level > StarBreakthroughRules.maximumLevel(entry.quality)
+        return if (unchanged && (raw == null || legacyOverCap && raw.isNull)) {
+            previous!!
+        } else {
+            val allowed = try {
+                StarBreakthroughRules.allowed(level, entry.quality)
+            } catch (_: IllegalArgumentException) {
+                throw invalid("star level exceeds its quality limit")
+            }
+            val stage = when {
+                raw == null -> StarBreakthroughRules.inferred(level, entry.quality)
+                raw.isNull -> null
+                raw.isIntegralNumber && raw.canConvertToInt() && raw.intValue() in allowed -> raw.intValue()
+                else -> throw invalid("breakthrough_stage must match star level and quality")
+            }
+            StarStateEntry(entry.instanceId, entry.kind, name, entry.quality, level, stage)
+        }
     }
 
     private fun nonNegative(value: Long?, field: String): Long = value?.takeIf { it >= 0 } ?: throw invalid("$field must be nonnegative")
@@ -653,4 +721,19 @@ class StarStateService(
     companion object {
         private val INSTANCE_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
     }
+}
+
+sealed interface StarInventoryOperation {
+    data class Add(val entry: StarInventoryEntryRequest) : StarInventoryOperation
+
+    data class Update(
+        val instanceId: String,
+        val kind: String?,
+        val name: String?,
+        val quality: String?,
+        val level: Int?,
+        val breakthroughStage: JsonNode?,
+    ) : StarInventoryOperation
+
+    data class Remove(val instanceId: String) : StarInventoryOperation
 }
