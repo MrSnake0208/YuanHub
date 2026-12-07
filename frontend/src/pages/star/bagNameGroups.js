@@ -1,4 +1,4 @@
-const summarySelector = ':is(#current-rows, #plan-rows)[data-bag-view="summary"]'
+const summarySelector = '.bag-star-regions[data-bag-view="summary"]'
 const groupSelector = '.bag-star-region > .bag-name-group'
 const headingButtonClass = 'bag-name-group-toggle'
 const bulkButtonClass = 'bag-name-toggle-all'
@@ -13,7 +13,7 @@ export function observeBagNameGroups(root, closeBagEditor) {
   }
 
   function bulkGroups(rows, groups) {
-    if (rows.id === 'current-rows') return groups
+    if (rows.id !== 'plan-rows') return groups
     const kind = rows.parentElement.dataset.activeKind
     return groups.filter(group => group.parentElement.dataset.bagKind === kind)
   }
@@ -68,7 +68,7 @@ export function observeBagNameGroups(root, closeBagEditor) {
   function toggle(rows, groups) {
     const keys = groups.map(group => groupKey(rows, group))
     const expand = keys.some(key => collapsed.has(key))
-    if (!expand && groups.some(group => group.querySelector('.bag-stone.is-selected')) && !closeBagEditor()) return
+    if (!expand && groups.some(group => group.querySelector('.bag-stone.is-selected')) && closeBagEditor?.() === false) return
     for (const key of keys) {
       if (expand) collapsed.delete(key)
       else collapsed.add(key)
@@ -101,7 +101,7 @@ export function observeBagNameGroups(root, closeBagEditor) {
   }
 
   const observer = new MutationObserver(sync)
-  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-active-kind'] })
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-active-kind', 'data-bag-view'] })
   root.addEventListener('click', onClick)
   sync()
   return {

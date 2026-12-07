@@ -1,5 +1,5 @@
 <template>
-  <div id="product-root" class="is-bag-view">
+  <div id="product-root" ref="sharedBagRoot" class="is-bag-view">
     <div class="product-shell yuanstar-embedded-shell">
       <div id="page-content" class="review-page is-bag-view" aria-label="只读背包整理">
         <div class="review-workspace-card">
@@ -31,6 +31,7 @@
                     <component :is="expanded ? ChevronUp : ChevronDown" :size="14" aria-hidden="true" /><span>{{ toggleLabel }}</span>
                   </button>
                 </div>
+                <div v-else-if="viewMode === 'summary'" class="bag-inventory-actions"></div>
                 <div class="bag-category-tabs" role="tablist" aria-label="星石类别">
                   <button v-for="[key, label] in renderer.BAG_CATEGORIES" :id="'bag-tab-' + key" :key="key" role="tab" type="button"
                     :aria-selected="key === activeKind" :tabindex="key === activeKind ? 0 : -1" :aria-controls="'bag-region-' + key"
@@ -53,19 +54,21 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ChevronDown, ChevronUp } from '@lucide/vue'
 import StarShareInventoryGrid from './StarShareInventoryGrid.vue'
 import { sharedStarRows } from '../../domain/starShare.js'
 import { STAR_QUALITY_LABELS, starDiscPath } from '../../data/starDiscs.js'
 import { loadEmbedModule } from '../../pages/star/embedResources.js'
+import { observeBagNameGroups } from '../../pages/star/bagNameGroups.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 
 const props = defineProps({ share: { type: Object, required: true } })
 const experienceColors = [['orange', '橙'], ['purple', '紫'], ['white', '白']]
 const qualityValues = Object.fromEntries(Object.entries(STAR_QUALITY_LABELS).map(([key, label]) => [label, key]))
 const quality = ref('全部'), searchDraft = ref(''), search = ref(''), sort = ref('catalog'), activeKind = ref('main')
-const viewMode = ref('detail'), filterForm = ref(null)
+const viewMode = ref('detail'), filterForm = ref(null), sharedBagRoot = ref(null)
+let nameGroups
 const { isPhone } = useViewportTier()
 const regions = ref(null), renderer = shallowRef(null), loading = ref(true), loadFailed = ref(false), collapsed = ref(new Set())
 const inventory = computed(() => sharedStarRows(props.share.inventory).filter(row => Number.isInteger(row.level)).map(row => ({
@@ -146,7 +149,11 @@ async function loadRenderer() {
     loading.value = false
   }
 }
-onMounted(loadRenderer)
+onMounted(() => {
+  nameGroups = observeBagNameGroups(sharedBagRoot.value)
+  void loadRenderer()
+})
+onBeforeUnmount(() => nameGroups?.disconnect())
 function regionElements() {
   return [...(regions.value?.querySelectorAll('[data-bag-kind]') ?? [])]
 }

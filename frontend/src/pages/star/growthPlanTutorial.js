@@ -1,6 +1,6 @@
 const inventoryStep = {
   id: 'plan-bag', title: '认识计划背包',
-  paragraphs: ['这里可以查看当前账号的星石，以及为它们设置的养成目标。', '可以切换「星石明细」和「名称汇总」，也可以开启「仅看待养成」，只显示还没有达到目标等级的星石。'],
+  paragraphs: ['这里可以查看当前账号的星石，以及为它们设置的养成目标。', '可以切换「星石明细」和「名称汇总」，也可以开启「仅看计划」，只显示还没有达到目标等级的星石。'],
   target: '.growth-inventory', relatedTargets: '.growth-filters button#view-mode-toggle, .growth-filters .soft-dropdown:has(#view-mode-toggle) .soft-dropdown-trigger, .pending-only-toggle',
 }
 const resourcesStep = {
