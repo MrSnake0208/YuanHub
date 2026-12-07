@@ -26,7 +26,7 @@
 
 ## 部署与回退
 
-1. 检查当前生产 vhost 的 symlink、文件哈希、属主及模式，确认原回源和 ESA 普通请求正常。以当前文件制作 root 所有的备份。将 `pool.mjs` 放入 `/opt/yuanhub-read-canary/`，安装同名 systemd 单元并启动该单元。只访问回环的 `/health` 记录就绪连接和计数。没有健康连接时先停在本步。
+1. 检查当前生产 vhost 的 symlink、文件哈希、属主及模式，确认原回源和 ESA 普通请求正常。以当前文件制作 root 所有的备份。将 `pool.mjs` 放入 `/opt/yuanhub-read-canary/`，在仅 root 可读的 `/etc/yuanhub-read-canary.env` 写入 `YUANHUB_ORIGIN_IP=<源站 IP>`（只填 IP，不含端口），再安装并启动 systemd 单元。只访问回环的 `/health` 记录就绪连接和计数。没有健康连接时先停在本步。
 2. 在 HTTP 上下文引入 `nginx-http.conf`，在 API HTTPS server 引入 `nginx-server.conf`。将该 server 的现有 `location /` 复制为 `location @yuanhub_read_origin`，只在此灰度回退 location 增设 `proxy_next_upstream off;` 和 `proxy_set_header X-YuanHub-Read-Canary "";`。在原 `location /` 增设下列三行。替换配置前再次确认当前哈希，保留 symlink 和目标的元数据，原子替换目标。`nginx -t` 成功才平滑 reload。
 
    ```nginx
@@ -41,7 +41,7 @@
 
 ## 连接上限与观测
 
-代理固定访问东京 `origin.invalid:443`，验证 `api-hub.maayuan.top` 的证书及 SNI。每个候选用同一条 TLS socket 完成两次只读筛选，第二次的完整响应须在 100 ms 内。代理最多保留 4 条连接，同时筛选至多 1 条，每 1.5 秒检查空位。候选预算为响应头 230 ms、正文空闲 230 ms、总耗时 420 ms。代理使用 HTTP 标准库，完整收齐最多 512 KiB 才向 Nginx 返回，源站正常状态和缓存头透传。无健康连接或饱和时立即原路，优选传输失败时走一次原 upstream。代理拒连或无响应由 Nginx 本地处理器兜底。
+代理固定访问配置的东京源站（443 端口），验证 `api-hub.maayuan.top` 的证书及 SNI。每个候选用同一条 TLS socket 完成两次只读筛选，第二次的完整响应须在 100 ms 内。代理最多保留 4 条连接，同时筛选至多 1 条，每 1.5 秒检查空位。候选预算为响应头 230 ms、正文空闲 230 ms、总耗时 420 ms。代理使用 HTTP 标准库，完整收齐最多 512 KiB 才向 Nginx 返回，源站正常状态和缓存头透传。无健康连接或饱和时立即原路，优选传输失败时走一次原 upstream。代理拒连或无响应由 Nginx 本地处理器兜底。
 
 专用日志按请求 ID 记录分流选择、最终状态和耗时。只有回环 upstream 表示优选响应，有回环和东京两项表示回退，只有东京表示原路。代理健康端点另计响应头超时、正文空闲超时、正文达到总预算、传输错误和客户端取消。隔离采样可通过 `observe` 记录响应头、首段正文、正文空闲和总耗时，数据不含 URI、身份或正文。正式窗口后轮转专用日志。
 

@@ -45,9 +45,6 @@ func (c ProxyConfig) withDefaults(pool *Pool) ProxyConfig {
 			c.RootCAs = pool.cfg.RootCAs
 		}
 	}
-	if c.OriginAddr == "" {
-		c.OriginAddr = "origin.invalid:443"
-	}
 	if c.OriginHost == "" {
 		c.OriginHost = "api-hub.maayuan.top"
 	}
