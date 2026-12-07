@@ -30,7 +30,7 @@ on:
         description: "目标 tag（prepare 使用新 tag；release 使用已有 tag）"
         required: true
       phase:
-        description: "prepare 仅构建；release 在 CI 成功后激活"
+        description: "prepare 构建并上传候选，不切流；release 激活已验证的候选"
         type: choice
         options: [release, prepare]
         default: release

@@ -238,11 +238,20 @@ class InventoryRestoreMongoTest {
         every { catalog.agentMatchesGame(any(), any()) } returns true
         val id = "char_038_luxun"
         val scan = InventoryRecordRequest(
-            accountId = "main", recordId = "scan", recordType = "stock_snapshot", entityType = "agent",
-            snapshotScope = "listed", effectiveAt = "2026-09-27T10:00:00Z", entries = listOf(InventoryEntryRequest(id, count = 0)),
+            accountId = "main",
+            recordId = "scan",
+            recordType = "stock_snapshot",
+            entityType = "agent",
+            snapshotScope = "listed",
+            effectiveAt = "2026-09-27T10:00:00Z",
+            entries = listOf(InventoryEntryRequest(id, count = 0)),
         )
         val request = InventoryImportRequest(
-            "myshare-inventory-exchange", 2, scan.effectiveAt, ProducerDto("maayuan"), records = listOf(scan),
+            "myshare-inventory-exchange",
+            2,
+            scan.effectiveAt,
+            ProducerDto("maayuan"),
+            records = listOf(scan),
         )
         fun send(document: InventoryImportRequest) = service.importFromConnection("owner", "main", "connection", document)
         fun correct(expected: Long, value: Long?) = service.correctEntry("owner", "main", "scan", id, expected, value)
@@ -258,9 +267,12 @@ class InventoryRestoreMongoTest {
         val conflict = assertThrows(InventoryApiException::class.java) { send(request.copy(records = listOf(changed))) }
         assertEquals("record_conflict", conflict.code)
         assertEquals("entry_count_changed", assertThrows(InventoryApiException::class.java) { correct(0, null) }.code)
-        assertEquals("account_not_found", assertThrows(InventoryApiException::class.java) {
-            service.correctEntry("other", "main", "scan", id, 185, 20)
-        }.code)
+        assertEquals(
+            "account_not_found",
+            assertThrows(InventoryApiException::class.java) {
+                service.correctEntry("other", "main", "scan", id, 185, 20)
+            }.code,
+        )
         assertEquals(0L, correct(185, 190).entry.originalCount)
         assertNull(correct(190, null).entry.originalCount)
         assertEquals(0L, held())
@@ -279,9 +291,12 @@ class InventoryRestoreMongoTest {
         current.save(
             InventoryCurrent(userId = "owner", accountId = "main", entityType = "agent", entries = mapOf("baijinbi" to StockEntry(0))),
         )
-        assertEquals("entry_replay_conflict", assertThrows(InventoryApiException::class.java) {
-            service.correctEntry("owner", "main", "scan", "baijinbi", 10, 2)
-        }.code)
+        assertEquals(
+            "entry_replay_conflict",
+            assertThrows(InventoryApiException::class.java) {
+                service.correctEntry("owner", "main", "scan", "baijinbi", 10, 2)
+            }.code,
+        )
         assertEquals(scan.entries, records.findByUserIdAndAccountIdAndRecordId("owner", "main", "scan")?.entries)
         assertEquals(0L, current.findByUserIdAndAccountIdAndEntityType("owner", "main", "agent")?.entries?.get("baijinbi")?.count)
         assertNull(revisions.findByUserIdAndAccountId("owner", "main"))

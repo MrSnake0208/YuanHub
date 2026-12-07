@@ -917,7 +917,13 @@ class InventoryService(
                         try {
                             rebuildCurrent(userId, accountId, ENTITY_AGENT)
                         } catch (e: IllegalStateException) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "entry_replay_conflict", "后续库存操作依赖这次持有数，无法保存", recordId, entryId)
+                            throw InventoryApiException(
+                                HttpStatus.CONFLICT,
+                                "entry_replay_conflict",
+                                "后续库存操作依赖这次持有数，无法保存",
+                                recordId,
+                                entryId,
+                            )
                         }
                         val nextRevision = checkNotNull(bumpInventoryRevision(userId, accountId))
                         events?.publishChange(userId, accountId, "inventory_changed")
