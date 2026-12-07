@@ -11,10 +11,10 @@
           <div v-if="$slots['primary-actions']" class="compact-tool-primary"><slot name="primary-actions" /></div>
           <div class="compact-tool-utilities">
             <slot name="before-help" />
-            <button v-if="helpPageKey || $slots.help" type="button" class="compact-tool-help" :aria-expanded="helpOpen" :aria-controls="helpId" @click="helpOpen = !helpOpen">
+            <button v-if="!helpInActions && (helpPageKey || $slots.help)" type="button" class="compact-tool-help" :aria-expanded="helpOpen" :aria-controls="helpId" @click="toggleHelp">
               <CircleHelp :size="15" aria-hidden="true" />帮助
             </button>
-            <slot name="actions" />
+            <slot name="actions" :help-open="helpOpen" :help-id="helpId" :toggle-help="toggleHelp" />
           </div>
         </div>
       </div>
@@ -33,9 +33,13 @@ import { ref, useId } from 'vue'
 import { CircleHelp } from '@lucide/vue'
 import ToolPageHelp from '@/components/help/ToolPageHelp.vue'
 
-defineProps({ title: { type: String, required: true }, description: { type: String, default: '' }, mobileContext: Boolean, mobileDescription: Boolean, helpPageKey: String })
+defineProps({ title: { type: String, required: true }, description: { type: String, default: '' }, mobileContext: Boolean, mobileDescription: Boolean, helpPageKey: String, helpInActions: Boolean })
 const helpOpen = ref(false)
 const helpId = useId()
+
+function toggleHelp() {
+  helpOpen.value = !helpOpen.value
+}
 </script>
 
 <style scoped>
