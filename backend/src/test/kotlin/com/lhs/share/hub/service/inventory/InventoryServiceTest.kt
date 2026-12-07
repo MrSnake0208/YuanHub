@@ -172,13 +172,15 @@ class InventoryServiceTest {
             records.values.filter {
                 it.userId == firstArg<String>() && it.accountId == secondArg<String>() && it.entityType == thirdArg<String>()
             }
-                .sortedWith(compareBy<InventoryRecord> { it.effectiveAt }.thenBy {
-                    when (it.recordType) {
-                        "reward_delta", "resource_delta" -> 0
-                        "stock_snapshot" -> 1
-                        else -> 2
-                    }
-                }.thenBy { it.resourceRevision }.thenBy { it.id }).stream()
+                .sortedWith(
+                    compareBy<InventoryRecord> { it.effectiveAt }.thenBy {
+                        when (it.recordType) {
+                            "reward_delta", "resource_delta" -> 0
+                            "stock_snapshot" -> 1
+                            else -> 2
+                        }
+                    }.thenBy { it.resourceRevision }.thenBy { it.id },
+                ).stream()
         }
         every { recordRepository.findRewardsForExport(any(), any(), any(), any()) } answers {
             records.values.filter {

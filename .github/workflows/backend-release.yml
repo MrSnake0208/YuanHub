@@ -20,7 +20,7 @@ on:
         description: "Backend tag (prepare uses a new tag; release uses an existing tag)"
         required: true
       phase:
-        description: "Prepare uploads only; release activates after successful CI"
+        description: "prepare 安装已验证的 JAR，不切流；release 通过健康检查后切流"
         type: choice
         options: [release, prepare]
         default: release
