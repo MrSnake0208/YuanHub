@@ -5,8 +5,8 @@ import { assignInstanceToDraft, chooseBestMatchingInstance, slotKind } from './s
 
 const catalogFor = { main: MAIN_STAR_OPTIONS, support: ASSIST_STAR_OPTIONS }
 
-export function splitStarTokens(value) {
-  return String(value || '').split(/[\s,，]+/).map(function (token) { return token.trim() }).filter(Boolean).slice(0, 3)
+export function splitStarTokens(value, limit = 3) {
+  return String(value || '').split(/[\s,，]+/).map(function (token) { return token.trim() }).filter(Boolean).slice(0, limit)
 }
 
 export function canonicalPresetNames(value, kind) {
@@ -23,11 +23,12 @@ export function canonicalPresetNames(value, kind) {
   return { names, invalid, valid: names.length >= 1 && names.length <= 3 && !invalid.length }
 }
 
-export function filterStarCandidates(candidates, { usage = '', query = '' } = {}) {
-  const tokens = splitStarTokens(query)
+export function filterStarCandidates(candidates, { usage = '', query = '', tokenLimit, quality = '', exactName = '' } = {}) {
+  const tokens = splitStarTokens(query, tokenLimit)
   return (candidates || []).filter(function (candidate) {
     return (!usage || starUsageTags(candidate.name).includes(usage))
-      && (!tokens.length || tokens.some(function (token) { return candidate.name.includes(token) }))
+      && (!quality || candidate.quality === quality)
+      && (exactName ? candidate.name === exactName : !tokens.length || tokens.some(function (token) { return candidate.name.includes(token) }))
   })
 }
 

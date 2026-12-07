@@ -8,7 +8,7 @@
         <div class="star-share-list" tabindex="0" role="region" :aria-label="region.label + '星石列表，可独立滚动'">
         <ul v-if="region.rows.length" class="star-share-grid" :aria-label="region.label + '星石列表'">
           <li v-for="stone in region.rows" :key="stone.key" class="star-share-stone" :aria-label="stone.name + '，' + qualityLabel(stone.quality) + '色' + region.label + '，' + stone.level + '级'">
-            <div class="star-share-disc" :style="{ '--disc-bottom-inset': discBottomInset(stone) }">
+            <div class="star-share-disc" :style="{ '--disc-bottom-inset': starDiscBottomInset(stone) }">
               <img v-if="starDiscPath(stone.kind, stone.quality) && !failed.has(stone.key)" :src="starDiscPath(stone.kind, stone.quality)" alt="" loading="lazy" decoding="async" width="512" height="512" @error="failed.add(stone.key)" />
               <span v-else class="star-share-disc-fallback">{{ qualityLabel(stone.quality) }}色{{ region.label }}</span>
               <span class="star-share-level" aria-hidden="true">Lv.{{ stone.level }}</span>
@@ -26,17 +26,13 @@
 import { computed, ref, useId, watch } from 'vue'
 import StarShareControls from './StarShareControls.vue'
 import { sharedStarRows, filterSharedStars } from '../../domain/starShare.js'
-import { starDiscPath, STAR_QUALITY_LABELS } from '../../data/starDiscs.js'
+import { starDiscBottomInset, starDiscPath, STAR_QUALITY_LABELS } from '../../data/starDiscs.js'
 const props = defineProps({ inventory: { type: Array, default: () => [] } })
 const id = 'star-share-' + useId()
 const quality = defineModel('quality', { default: 'all' })
 const search = defineModel('search', { default: '' })
 const sort = defineModel('sort', { default: 'catalog' })
 const failed = ref(new Set())
-// Visible disc bottoms measured from the unchanged 1254px PNGs (alpha > 96).
-// Remove the transparent footer from layout only; the entire image still renders.
-const discBottom = { main: { orange: 1131, purple: 1136, blue: 1116, green: 1127, white: 1104 }, support: { orange: 1142, purple: 1111, blue: 1118, green: 1082, white: 1104 } }
-const discBottomInset = stone => starDiscPath(stone.kind, stone.quality) ? (1254 - discBottom[stone.kind][stone.quality]) / 1254 : 0
 const rows = computed(() => sharedStarRows(props.inventory))
 const filtered = computed(() => filterSharedStars(rows.value, { quality: quality.value, search: search.value, sort: sort.value }))
 const regions = computed(() => [{ kind: 'main', label: '主星' }, { kind: 'support', label: '辅星' }].map(region => ({ ...region, rows: filtered.value.filter(stone => stone.kind === region.kind) })))

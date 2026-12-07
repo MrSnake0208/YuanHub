@@ -102,21 +102,42 @@
               </button>
             </div>
           </template>
-          <div ref="pickerBody" :class="inline ? 'sheet-body' : 'star-picker-flow'" :inert="Boolean(pickerConfirm)" @focusin="inline && revealPickerControl()">
+          <div ref="pickerBody" :class="inline ? 'sheet-body' : 'star-picker-flow'" :inert="Boolean(pickerConfirm)" @focusin="onPickerFocus" @scroll.self="inline && repositionPickerMenu()">
             <div v-if="inline" class="picker-head">
               <div class="picker-title">
-                <strong id="star-picker-title">选择{{ targetSlot ? slotLabel(targetSlot) : '星石' }}</strong><span>点星石装上，再点一次卸下</span>
+                <strong id="star-picker-title">选择{{ targetSlot ? slotLabel(targetSlot) : '星石' }}</strong><span>{{ summaryView ? '点名称查看同名星石' : '点星石装上，再点一次卸下' }}</span>
               </div>
               <button ref="pickerDone" type="button" class="text-btn strong" :disabled="manualAddSaving" @click="closePicker">完成</button>
             </div>
             <p v-if="inline && pickedWearReason" class="star-loadout-notice" role="status">当前星石不符合佩戴规则：{{ pickedWearReason }}</p>
-            <div v-if="inline" class="picker-filter">
-              <div class="usage" role="group" aria-label="星石用途">
-                <button v-for="tag in usageSelectOptions" :key="tag.value" type="button" :class="{ on: usage === tag.value }"
-                  :aria-pressed="usage === tag.value" @click="usage = tag.value">{{ tag.label }}</button>
+            <div v-if="inline" class="picker-filter" @click.capture="preparePickerMenu" @keydown.capture="preparePickerMenu">
+              <div class="picker-filter-top">
+                <div class="usage" role="group" aria-label="星石用途">
+                  <button v-for="tag in usageSelectOptions" :key="tag.value" type="button" :class="{ on: usage === tag.value }"
+                    :aria-pressed="usage === tag.value" @click="usage = tag.value">{{ tag.label }}</button>
+                </div>
+                <SoftSelect v-model="pickerDisplay" class="picker-display" :options="pickerDisplayOptions" aria-label="星石视图" />
               </div>
-              <label class="pk-search"><Search :size="15" aria-hidden="true" /><input v-model="query" aria-label="搜索星石名称" placeholder="搜星石名，如 天府" /></label>
-              <label class="picker-check"><input v-model="hideEquipped" type="checkbox" />隐藏其他密探佩戴的</label>
+              <div class="picker-filter-fields">
+                <label class="pk-search">
+                  <Search :size="15" aria-hidden="true" />
+                  <input v-model="query" type="search" aria-label="搜索星石名称" placeholder="搜星石名，空格或逗号分隔" @input="drillDownName = ''" />
+                </label>
+                <div class="picker-field picker-quality">
+                  <span>品质</span>
+                  <SoftSelect v-model="pickerQuality" :options="pickerQualityOptions" aria-label="品质" />
+                </div>
+                <div class="picker-field picker-view">
+                  <span>视图</span>
+                  <SoftSelect :model-value="pickerView" :options="pickerViewOptions" aria-label="视图" @update:model-value="changePickerView" />
+                </div>
+                <div class="picker-field picker-sort">
+                  <span>排序</span>
+                  <SoftSelect :model-value="summaryView ? 'name' : pickerSort" :options="STAR_SHARE_SORTS" aria-label="排序"
+                    :disabled="summaryView" :title="summaryView ? '名称汇总固定使用名称排序' : undefined" @update:model-value="pickerSort = $event" />
+                </div>
+                <label class="picker-check"><input v-model="hideEquipped" type="checkbox" />隐藏其他密探佩戴的</label>
+              </div>
             </div>
             <p v-if="inline && notice || pickerRestrictionNotice" class="star-loadout-notice" role="status">{{ (inline && notice) || pickerRestrictionNotice }}</p>
             <div :class="inline ? 'star-picker-flow' : 'star-candidate-scroll'">
@@ -126,16 +147,44 @@
                 <strong>{{ inventoryEntries.length ? '没有符合条件的星石。' : '暂无星石库存' }}</strong>
                 <p v-if="!inventoryEntries.length && !manualAddEnabled">先到星石背包添加星石，再回来装配。</p>
               </div>
-              <div v-if="filteredCandidates.length" :class="inline ? 'cand-grid' : 'star-candidate-grid'">
-                <template v-if="inline">
-                  <button v-for="candidate in decoratedCandidates" :key="candidate.instanceId" type="button" class="cand"
-                    :data-q="candidate.quality" :data-state="candidate.state.kind" :aria-pressed="candidate.state.kind === 'here'"
-                    @click="pickCandidate(candidate, $event.currentTarget)">
-                    <span class="cand-top"><b>{{ candidate.name }}</b><span>Lv{{ candidate.level }}</span></span>
-                    <span class="cand-meta"><small>{{ candidate.state.text }}</small><em v-if="isBrokenAtCurrentLevel(candidate)">已突破</em></span>
+              <template v-if="inline && filteredCandidates.length">
+                <div v-if="pickerDisplay === 'images'" class="cand-grid">
+                  <button v-for="row in pickerRows" :key="summaryView ? row.name : row.instanceId" type="button" class="cand"
+                    :data-state="row.state?.kind" :aria-pressed="summaryView ? undefined : row.state.kind === 'here'"
+                    @click="activatePickerRow(row, $event.currentTarget)">
+                    <span class="cand-disc" :style="{ '--disc-bottom-inset': starDiscBottomInset(row) }">
+                      <img v-if="starDiscPath(row.kind, row.quality)" :src="starDiscPath(row.kind, row.quality)"
+                        :alt="STAR_QUALITY_LABELS[row.quality] + '色'" width="80" height="80" loading="lazy" decoding="async" />
+                      <span v-else class="cand-disc-fallback">未知品质</span>
+                      <span v-if="row.level != null" class="cand-level">Lv.{{ row.level }}</span>
+                    </span>
+                    <b>{{ row.name }}</b>
+                    <span v-if="summaryView" class="cand-meta"><small>×{{ row.count }}</small></span>
+                    <span v-else class="cand-meta"><small>{{ row.state.text }}</small><em v-if="isBrokenAtCurrentLevel(row)">已突破</em></span>
                   </button>
-                </template>
-                <template v-else>
+                </div>
+                <table v-else class="cand-table" :class="{ 'is-summary': summaryView }" :aria-label="summaryView ? '星石名称汇总' : '星石明细'">
+                  <colgroup><col /><col /><col /><col /></colgroup>
+                  <thead>
+                    <tr><th scope="col">名称</th><th scope="col">{{ summaryView ? '数量' : '等级' }}</th>
+                      <th scope="col">{{ summaryView ? '最高等级' : '品质' }}</th><th scope="col">{{ summaryView ? '未佩戴数' : '状态' }}</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in pickerRows" :key="summaryView ? row.name : row.instanceId" :data-state="row.state?.kind"
+                      @click="activatePickerRow(row, $event.currentTarget.querySelector('button'))">
+                      <th scope="row">
+                        <button type="button" :aria-pressed="summaryView ? undefined : row.state.kind === 'here'"
+                          :aria-label="summaryView ? '查看同名星石：' + row.name : row.name + '，' + row.state.text">{{ row.name }}</button>
+                      </th>
+                      <td>{{ summaryView ? '×' + row.count : row.level ?? '—' }}</td>
+                      <td>{{ summaryView ? row.level ?? '—' : STAR_QUALITY_LABELS[row.quality] || '未知' }}</td>
+                      <td v-if="summaryView">{{ row.unworn }}</td>
+                      <td v-else class="cand-meta"><small>{{ row.state.text }}</small><em v-if="isBrokenAtCurrentLevel(row)">已突破</em></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </template>
+              <div v-else-if="!inline && filteredCandidates.length" class="star-candidate-grid">
                 <button v-for="candidate in decoratedCandidates" :key="candidate.instanceId" type="button" class="star-candidate" :class="['quality-' + (candidate.quality || 'neutral'), { disabled: candidate.disabled }]" :disabled="candidate.disabled" :title="candidate.disabledReason" @click="select(candidate)">
                   <span>{{ candidate.name }}</span><strong>Lv{{ candidate.level || 0 }}</strong>
                   <small class="star-candidate-meta">
@@ -145,7 +194,6 @@
                     </span>
                   </small>
                 </button>
-                </template>
               </div>
                 <template v-if="manualAddEnabled">
                   <button ref="manualAddButton" type="button" class="manual-open" aria-haspopup="dialog" @click="openManualAdd">
@@ -239,11 +287,14 @@ import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
 import { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS, starWearRestrictionReason } from '../../data/starStones.js'
-import { STAR_QUALITY_LABELS } from '../../data/starDiscs.js'
+import { STAR_QUALITIES, STAR_QUALITY_LABELS, starDiscBottomInset, starDiscPath } from '../../data/starDiscs.js'
 import { assignInstanceToDraft, buildStarLoadoutCandidates, canAssignStarInstance, clearDraftSlot, emptyLoadout, groupContainsStarName, groupSlots, nextGroupSlot, slotKind } from '../../domain/starLoadout.js'
 import { starBreakthroughOptions, starMaximumLevel } from '../../domain/starBreakthrough.js'
 import { applySessionPreset, filterStarCandidates, splitStarTokens } from '../../domain/starLoadoutUi.js'
 import { starLoadoutPresetStore } from '../../domain/starLoadoutPresets.js'
+import { compareSharedStars, STAR_SHARE_SORTS } from '../../domain/starShare.js'
+import { usePersistedTab } from '../../utils/persistedTab.js'
+import SoftSelect from '../ui/SoftSelect.vue'
 import PlannerSelect from './PlannerSelect.vue'
 import StarPresetManager from './StarPresetManager.vue'
 import OperatorStepper from './editor/OperatorStepper.vue'
@@ -267,6 +318,12 @@ useModalFocus(pickerOpen, pickerPanel, {
   initialFocus: () => pickerDone.value,
   onEscape: () => {
     if (manualAddOpen.value) return
+    const selectTrigger = pickerPanel.value?.querySelector('.soft-select.is-open .soft-select-trigger')
+    if (selectTrigger) {
+      selectTrigger.click()
+      selectTrigger.focus({ preventScroll: true })
+      return
+    }
     const menu = pickerPanel.value?.querySelector(':popover-open')
     if (menu) menu.hidePopover()
     else closePicker()
@@ -280,11 +337,64 @@ useModalFocus(() => Boolean(pickerConfirm.value), pickerConfirmPanel, {
   blocking: true,
   preventRestoreScroll: true,
 })
+watch(pickerViewportStyle, repositionPickerMenu, { flush: 'post' })
+
+function onPickerFocus(event) {
+  if (props.inline && !event.target.closest('.soft-select-listbox')) revealPickerControl()
+}
+
+function preparePickerMenu(event) {
+  const trigger = event.target.closest('.soft-select-trigger')
+  if (trigger && (event.type === 'click' || ['ArrowDown', 'ArrowUp'].includes(event.key))) positionPickerMenu(trigger)
+}
+
+function repositionPickerMenu() {
+  const trigger = pickerPanel.value?.querySelector('.soft-select.is-open .soft-select-trigger')
+  if (!trigger) return
+  const rect = trigger.getBoundingClientRect(), body = pickerBody.value.getBoundingClientRect()
+  if (rect.bottom <= body.top || rect.top >= body.bottom) {
+    trigger.click()
+    pickerPanel.value.querySelector('.sheet-slot.active')?.focus({ preventScroll: true })
+  } else positionPickerMenu(trigger, rect)
+}
+
+function positionPickerMenu(trigger, rect = trigger.getBoundingClientRect()) {
+  const viewport = window.visualViewport
+  const top = (viewport?.offsetTop || 0) + 8
+  const left = (viewport?.offsetLeft || 0) + 8
+  const height = viewport?.height || window.innerHeight
+  const availableWidth = (viewport?.width || document.documentElement.clientWidth) - 16
+  const width = Math.min(Math.max(rect.width, 132), availableWidth)
+  const above = rect.top - top - 5
+  const below = top + height - 16 - rect.bottom - 5
+  const preferredHeight = Math.min(220, height * 0.4)
+  const upwards = below < preferredHeight && above > below
+  const style = trigger.parentElement.style
+  style.setProperty('--picker-menu-left', `${Math.min(Math.max(rect.left, left), left + availableWidth - width)}px`)
+  style.setProperty('--picker-menu-width', `${width}px`)
+  style.setProperty('--picker-menu-y', `${upwards ? rect.top - 5 : rect.bottom + 5}px`)
+  style.setProperty('--picker-menu-shift', upwards ? '-100%' : '0')
+  style.setProperty('--picker-menu-height', `${Math.max(0, Math.min(preferredHeight, upwards ? above : below))}px`)
+}
+
 const activeKind = ref('main')
 const replacementSlot = ref(null)
 const usage = ref('')
 const query = ref('')
 const hideEquipped = ref(false)
+const pickerQuality = ref('')
+const pickerQualityOptions = [{ value: '', label: '全部' }, ...STAR_QUALITIES.map(value => ({ value, label: STAR_QUALITY_LABELS[value] }))]
+const pickerDisplayOptions = [{ value: 'images', label: '图片视图' }, { value: 'table', label: '表格视图' }]
+const pickerDisplay = props.inline ? usePersistedTab('star-picker-display', 'images', ['images', 'table']) : ref('images')
+const pickerView = props.inline ? usePersistedTab('star-picker-view', 'detail', ['detail', 'summary']) : ref('detail')
+const pickerSort = props.inline ? usePersistedTab('star-picker-sort', 'catalog', STAR_SHARE_SORTS.map(option => option.value)) : ref('catalog')
+const summaryView = computed(() => pickerView.value === 'summary')
+const drillDownOrigin = ref(null)
+const drillDownName = ref('')
+const pickerViewOptions = computed(() => [
+  { value: 'detail', label: '星石明细' },
+  { value: 'summary', label: drillDownOrigin.value === null ? '名称汇总' : '返回名称汇总' },
+])
 const notice = ref('')
 const selectedPreset = ref({ main: '', support: '' })
 const presetManaging = ref(false)
@@ -313,13 +423,16 @@ const instanceMap = computed(function () { return Object.fromEntries(props.inven
 const selectedRepresentativeSlot = computed(function () { return activeKind.value === 'main' ? 'main1' : 'support1' })
 const candidates = computed(function () { return buildStarLoadoutCandidates({ inventoryEntries: props.inventoryEntries, loadouts: props.draftLoadouts, targetOperator: props.targetOperator, selectedSlot: selectedRepresentativeSlot.value, hideEquipped: hideEquipped.value, operatorDisplayNameMap: props.operatorDisplayNameMap, resolveOperatorName: function () { return '其他密探' } }) })
 const filteredCandidates = computed(() => {
-  const filtered = filterStarCandidates(candidates.value, { usage: usage.value, query: query.value })
-  if (!props.inline) return filtered
-  // Keep the unequip action reachable even when its card doesn't match the usage filter.
-  const keep = splitStarTokens(query.value).length ? null : loadout.value[targetSlot.value]
-  const shown = new Set(filtered)
+  if (!props.inline) return filterStarCandidates(candidates.value, { usage: usage.value, query: query.value })
+  const exactName = drillDownName.value
+  const shown = new Set(filterStarCandidates(candidates.value, {
+    usage: usage.value, query: query.value, tokenLimit: Infinity, quality: pickerQuality.value, exactName,
+  }))
+  // A drill-down must still reach the equipped stone if its group appeared through this exception.
+  const protectCurrent = exactName ? pickedEntry.value?.name?.trim() === exactName : !splitStarTokens(query.value, Infinity).length
+  const keep = protectCurrent ? loadout.value[targetSlot.value] : null
   return candidates.value.filter(candidate => candidate.instanceId === keep || shown.has(candidate))
-    .sort((a, b) => Number(b.instanceId === pinnedId.value) - Number(a.instanceId === pinnedId.value))
+    .sort((a, b) => Number(b.instanceId === pinnedId.value) - Number(a.instanceId === pinnedId.value) || compareSharedStars(a, b, pickerSort.value))
 })
 const usageOptions = computed(function () { return activeKind.value === 'main' ? ['攻击', '生命', '其它'] : ['增伤', '抗性', '治疗', '免伤'] })
 const usageSelectOptions = computed(() => [{ value: '', label: '全部' }, ...usageOptions.value.map(tag => ({ value: tag, label: tag }))])
@@ -336,6 +449,20 @@ const decoratedCandidates = computed(function () {
     return Object.assign({}, candidate, { disabled: !result.allowed, disabledReason: result.reason })
   })
 })
+const pickerRows = computed(() => {
+  if (!summaryView.value) return decoratedCandidates.value
+  const groups = new Map()
+  for (const { name, kind, quality, level, occupiedBy } of filteredCandidates.value) {
+    if (!groups.has(name)) groups.set(name, { name, kind, quality, level, count: 0, unworn: 0 })
+    const group = groups.get(name)
+    group.count++
+    if (!occupiedBy) group.unworn++
+    if (level != null && (group.level == null || level > group.level)) group.level = level
+    const rank = STAR_QUALITIES.indexOf(quality)
+    if (rank !== -1 && (!STAR_QUALITIES.includes(group.quality) || rank < STAR_QUALITIES.indexOf(group.quality))) group.quality = quality
+  }
+  return [...groups.values()].sort((a, b) => compareSharedStars(a, b, 'name'))
+})
 const pickedEntry = computed(() => targetSlot.value ? slotEntry(targetSlot.value) : null)
 const wearReason = name => starWearRestrictionReason(name, props.targetOperator)
 const pickedWearReason = computed(() => pickedEntry.value ? wearReason(pickedEntry.value.name) : '')
@@ -345,7 +472,7 @@ const wearConflicts = computed(() => allSlots.flatMap(slot => {
   return reason ? [`${slotLabel(slot)}「${name}」：${reason}`] : []
 }))
 const pickerRestrictionNotice = computed(() => {
-  const names = splitStarTokens(query.value)
+  const names = splitStarTokens(query.value, props.inline ? Infinity : 3)
   const found = props.inventoryEntries.find(star => names.includes(star.name) && manualNameCatalog.value.includes(star.name) && wearReason(star.name))
   return found ? `「${found.name}」：${wearReason(found.name)}` : manualMissingReason.value
 })
@@ -380,6 +507,25 @@ function closePicker() {
   pickerToast.value = ''
   pickerOpen.value = false
   replacementSlot.value = null
+}
+function changePickerView(view) {
+  if (view === 'summary' && drillDownOrigin.value !== null) {
+    query.value = drillDownOrigin.value
+    drillDownOrigin.value = null
+    drillDownName.value = ''
+  }
+  pickerView.value = view
+}
+function activatePickerRow(row, trigger) {
+  if (!summaryView.value) {
+    pickCandidate(row, trigger)
+    return
+  }
+  drillDownOrigin.value = query.value
+  drillDownName.value = row.name
+  query.value = row.name
+  pickerView.value = 'detail'
+  nextTick(() => pickerPanel.value?.querySelector('.picker-view .soft-select-trigger')?.focus({ preventScroll: true }))
 }
 function choosePreset(kind, id) {
   applySelectedPreset(kind, id)
@@ -510,6 +656,9 @@ watch(function () { return [props.targetOperator?.id, props.initialSlot] }, func
   replacementSlot.value = kind && props.initialReplacement ? props.initialSlot : null
   usage.value = ''
   query.value = ''
+  pickerQuality.value = ''
+  drillDownOrigin.value = null
+  drillDownName.value = ''
   hideEquipped.value = false
   notice.value = ''
   selectedPreset.value = { main: '', support: '' }
