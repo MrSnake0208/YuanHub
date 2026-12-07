@@ -3,8 +3,7 @@
 @import './admin-pageMobile.css';
 
 .adm-main { min-width: 0; min-height: 100dvh; }
-.adm-wrap { box-sizing: border-box; max-width: 1640px; margin: 0 auto; padding: 0 24px; min-width: 0; }
-.adm-wrap-full { max-width: none; }
+.adm-wrap { box-sizing: border-box; max-width: var(--page-max); min-width: 0; margin-inline: auto; padding-inline: var(--page-gutter); }
 
 .adm-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px 16px;
@@ -95,7 +94,7 @@
 .adm-count { margin-left: auto; white-space: nowrap; }
 
 .adm-split {
-  display: grid; grid-template-columns: var(--adm-list-width, clamp(300px, 26vw, 360px)) minmax(0, 1fr);
+  display: grid; grid-template-columns: var(--adm-list-width) minmax(0, 1fr);
   gap: 16px; min-height: 0; flex: 1;
 }
 .adm-pane {

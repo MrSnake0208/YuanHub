@@ -1,7 +1,7 @@
 @media (max-width: 767px) {
   .adm-beta-campaign { display: block; }
   .adm-beta-campaign .adm-context-sep { display: none; }
-  .adm-beta-content { padding-bottom: 24px; }
+  .adm-beta-content { max-width: 720px; padding-bottom: 24px; }
   .adm-beta-metrics { column-gap: 12px; }
   .adm-beta-capacity-form .adm-field { flex: 1 1 150px; }
   .adm-beta-form .adm-field :is(input, textarea) { font-size: 16px; }

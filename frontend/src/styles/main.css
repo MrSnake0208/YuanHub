@@ -34,6 +34,11 @@
   --control-h-sm:32px;
   --control-h:36px;
   --control-h-lg:40px;
+  --page-offset:244px;
+  --page-max:1344px;
+  --page-gutter:32px;
+  --page-gutter-tablet:32px;
+  --page-gutter-mobile:16px;
   --version-update-banner-height:53px;
   /* 普通内容 < 卡片浮起 < sticky < dropdown/popover < 遮罩 < dialog < toast。
      局部装饰可用 0–9；全站浮层只引用已登记的语义刻度。 */
@@ -100,8 +105,8 @@ body::before{
 .src-tag{display:inline-flex;align-items:center;justify-content:center;background:var(--slate);color:#fff;border-radius:6px;padding:1px 8px;font-size:11px;line-height:1.2;margin-right:6px;vertical-align:middle}
 
 /* ---------------- 主区 ---------------- */
-main{margin-left:292px;min-height:100vh;min-height:100dvh}
-.wrap{max-width:1180px;margin:0 auto;padding:0 48px}
+main{margin-left:var(--page-offset);min-height:100vh;min-height:100dvh}
+.wrap{box-sizing:border-box;max-width:var(--page-max);margin-inline:auto;padding-inline:var(--page-gutter)}
 
 /* ---------------- HERO ---------------- */
 .hero{position:relative;isolation:isolate;background:linear-gradient(160deg,var(--yellow) 0%,var(--yellow-deep) 130%);border-radius:0 0 40px 40px;padding:74px 0 0;overflow:hidden}
@@ -388,7 +393,7 @@ main,.wrap,.hero-stats>div,.work>*{min-width:0}
 }
 
 @media (max-width:767px){
-  .wrap{width:100%;max-width:none;padding-inline:16px}
+  .wrap{width:100%;max-width:none;padding-inline:var(--page-gutter-mobile)}
   .hero{padding-top:28px;border-radius:0 0 24px 24px}
   .hero::after{right:-24px;top:-64px;font-size:180px}
   .page-detail .hero::after{right:-24px;top:-58px;font-size:190px}
@@ -474,7 +479,7 @@ main,.wrap,.hero-stats>div,.work>*{min-width:0}
 }
 
 @media (min-width:768px) and (max-width: 1199px){
-  .wrap{padding-inline:32px}
+  .wrap{padding-inline:var(--page-gutter-tablet)}
   .hero{padding-top:52px}
   .hero::after{right:-26px;top:-68px;font-size:300px}
   .page-detail .hero::after{right:-34px;top:-58px;font-size:330px}

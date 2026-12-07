@@ -3,7 +3,7 @@
     <IslandSidebar />
 
     <main id="main-content">
-      <div class="auth-wrap">
+      <div class="wrap auth-wrap">
         <!-- 极简页头：小品牌标 + 标题 + 一句副题（去掉 hero 渐变/胶囊/水印） -->
         <header class="auth-head">
           <div class="auth-brand">

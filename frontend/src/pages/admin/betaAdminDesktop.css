@@ -1,4 +1,9 @@
-.adm-beta-content { display: grid; gap: 14px; max-width: 720px; padding-bottom: 40px; overflow-wrap: anywhere; }
+.adm-beta-content { display: grid; gap: 14px; padding-bottom: 40px; overflow-wrap: anywhere; }
+.adm-beta-information { display: grid; gap: 14px; min-width: 0; }
+@media (min-width: 1200px) {
+  .adm-beta-content { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+  .adm-beta-content > :is(.adm-alert, .adm-beta-notice, .adm-beta-skeleton) { grid-column: 1 / -1; }
+}
 .adm-beta-notice {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 12px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-60); font-size: 13px;

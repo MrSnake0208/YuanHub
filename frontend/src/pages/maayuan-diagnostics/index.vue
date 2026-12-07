@@ -2,7 +2,7 @@
   <div class="diagnostic-page">
     <IslandSidebar />
     <main id="main-content" class="adm-main">
-      <section class="adm-wrap adm-wrap-full diagnostic-content" aria-label="诊断问题与详情">
+      <section class="adm-wrap diagnostic-content" aria-label="诊断问题与详情">
         <AdminPageHeader title="MaaYuan 诊断">
           <template v-if="data && !forbidden" #context>
             待处理 <b>{{ data.pendingCount }}</b> · 近 7 天事件 <b>{{ data.recentEventCount }}</b> · 修复后复发 <b>{{ data.regressedCount }}</b>

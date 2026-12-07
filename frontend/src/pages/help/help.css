@@ -30,10 +30,9 @@
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: 2px;
 }
-@media (max-width: 1199px) {
-  .help-page .wrap { padding-inline: 32px; }
+@media (min-width: 1200px) {
+  .help-page :is(.help-directory, .help-reading) { max-width: 832px; }
 }
 @media (max-width: 767px) {
-  .help-page .wrap { padding-inline: 16px; }
   .help-page .help-panel { padding: 14px; }
 }

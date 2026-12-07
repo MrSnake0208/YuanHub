@@ -2,7 +2,7 @@
   <div>
   <IslandSidebar />
   <main id="main-content" class="re-page">
-    <div class="re-shell">
+    <div class="wrap re-shell">
       <div class="re-top">
         <RouterLink class="re-back" :to="returnTarget">
           <ArrowLeft :size="16" aria-hidden="true" />
@@ -219,7 +219,7 @@
 
     <!-- 固定底栏：仅一个主按钮「保存」 -->
     <footer v-if="source" class="re-footer">
-      <div class="re-footer-inner">
+      <div class="wrap re-footer-inner">
         <div v-if="pageError || previewError || saveError || conflict" class="re-status re-inline-err" role="alert">
           <span>{{ pageError || previewError || saveError || '清单已被修改，草稿仍保留。' }}</span>
           <button v-if="conflict" type="button" class="re-btn-subtle" :disabled="loading || copying || saving" @click="load({ preserveDraft: true })">读取最新版本</button>
@@ -462,9 +462,7 @@ async function save() {
   flex: 1 0 auto;
   box-sizing: border-box;
   width: 100%;
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 18px 24px 28px;
+  padding-block: 18px 28px;
 }
 
 .re-top {
@@ -937,9 +935,7 @@ async function save() {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
+  padding-block: 12px calc(12px + env(safe-area-inset-bottom));
 }
 .re-status {
   display: inline-flex;

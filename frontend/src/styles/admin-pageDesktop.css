@@ -1,5 +1,5 @@
 @media (min-width: 1200px) {
-  .adm-main { margin-left: 244px; }
+  .adm-main { margin-left: var(--page-offset); --adm-list-width: clamp(300px, 26vw, 400px); }
   .adm-main-workspace { --adm-shell-height: 0px; }
   body.has-version-update .adm-main-workspace { --adm-shell-height: var(--version-update-banner-height); }
 }

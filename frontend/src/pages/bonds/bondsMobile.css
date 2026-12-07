@@ -2,6 +2,7 @@
 
 @media (max-width: 767px) {
   .bonds-page .wrap { padding-inline: 12px; }
+  .bonds-page .archive-access-state { padding-inline: 0; }
   .bond-toolbar { gap: 8px; }
   .bond-toolbar label { flex: 1 1 135px; }
   .bond-toolbar input[type=search] { width: 100%; }

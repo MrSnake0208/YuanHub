@@ -1,14 +1,7 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (min-width: 1200px) {
-.page-auth > main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-
 .auth-wrap {
-  max-width: 560px;
-  margin: 0 auto;
-  padding: 72px 24px 0;
-}
-.auth-head {
-  text-align: center;
+  padding-top: 72px;
 }
 .auth-brand {
   display: inline-flex;
@@ -41,6 +34,7 @@
   font-size: 13px;
 }
 .auth-sec {
+  max-width: 512px;
   padding: 36px 0 0;
 }
 .auth-card {
@@ -50,7 +44,6 @@
 .auth-foot {
   margin-top: 72px;
   padding: 20px 0 44px;
-  text-align: center;
   font-size: 12px;
   line-height: 1.9;
 }

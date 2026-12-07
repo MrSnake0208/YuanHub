@@ -419,7 +419,7 @@
 .battle-tool .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 768px) {
   .page-battle-images .battle-tool {
-    --battle-record-gutter: 32px;
+    --battle-record-gutter: var(--page-gutter-tablet);
     --battle-sticky-top: 0px;
     --battle-sticky-column-height: 42px;
     --battle-sticky-scroll-margin: calc(var(--battle-sticky-top) + var(--battle-sticky-height) + var(--battle-sticky-visible-columns-height, 0px) + 8px);
@@ -866,7 +866,7 @@
 }
 
 @media (min-width: 1200px) {
-  .page-battle-images .battle-tool { --battle-record-gutter: 48px; }
+  .page-battle-images .battle-tool { --battle-record-gutter: var(--page-gutter); }
   .battle-common-note { order: 1; margin-top: 20px; }
 }
 

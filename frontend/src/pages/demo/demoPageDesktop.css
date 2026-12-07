@@ -1,7 +1,5 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (min-width: 1200px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
-.demo-main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.wrap { max-width: 1240px; margin: 0 auto; padding: 0 48px; min-width: 0; }
+@media (min-width: 1200px) {
 :global(:root){
   --demo-line:var(--theme-line, rgba(156,122,77,.28));
   --demo-muted:var(--theme-muted, rgba(73,59,44,.64));
@@ -10,8 +8,7 @@
 }
 
 .demo-page{min-height:100vh; min-height:100dvh;font-family:var(--font-b)}
-.demo-main{min-height:100vh; min-height:100dvh;margin-left:292px;overflow:hidden}
-.demo-wrap{max-width:1240px}
+.demo-main{min-height:100vh; min-height:100dvh;overflow:hidden}
 .demo-hero{position:relative;isolation:isolate;overflow:hidden;padding:42px 0 34px}
 .demo-hero::before{position:absolute;inset:0;z-index:1}
 .demo-hero::after{position:absolute;z-index:0;right:10px;top:-82px;font-family:var(--font-s);font-size:380px;font-weight:900;line-height:1}

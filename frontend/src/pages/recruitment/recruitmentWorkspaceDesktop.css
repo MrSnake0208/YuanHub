@@ -1,7 +1,6 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (min-width: 1200px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
-.recruitment-main { margin-left: 292px; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 48px; min-width: 0; }.guide-entry-wrap{position:relative}.guide-entry-wrap>.guide-choice{position:absolute;right:0;top:100%;width:min(240px,calc(100vw - 32px));z-index:var(--z-popover)}
+@media (min-width: 1200px) {
+.guide-entry-wrap{position:relative}.guide-entry-wrap>.guide-choice{position:absolute;right:0;top:100%;width:min(240px,calc(100vw - 32px));z-index:var(--z-popover)}
 .archive-toggle{width:auto;min-width:0}.recruitment-content :deep(.timeline-heading h2){font-size:24px}
 .recruitment-tutorial-entry{display:inline-flex;align-items:center;gap:5px;padding:0 4px;font:12px/1.5 var(--font-b);white-space:nowrap}
 

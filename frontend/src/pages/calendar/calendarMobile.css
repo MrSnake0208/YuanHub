@@ -57,7 +57,6 @@
 .calendar-page .calendar-submission-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-h); padding: 7px 16px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .calendar-page .calendar-workspace-nav { width: fit-content; max-width: 100%; padding: 6px; }
 .calendar-page .calendar-workspace-nav button { flex: 1; }
-.calendar-community > main > .wrap { max-width: 1080px; }
 .calendar-community .calendar-header { display: grid; gap: 12px; }
 .calendar-community .calendar-header h1, .calendar-community .calendar-header p { margin: 0; }
 .calendar-community .calendar-header > .calendar-source-link { justify-self: start; }

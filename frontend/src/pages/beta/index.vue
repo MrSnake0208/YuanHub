@@ -534,6 +534,9 @@ onBeforeUnmount(() => { unsubscribe?.(); clearInterval(clockTimer) })
 <style scoped>
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .beta-main {
+  /* 独立邀请页的共享页脚沿用落地页的容器。 */
+  --page-max: 1180px;
+  --page-gutter: 48px;
   background: var(--theme-surface, #f7f2e8);
 }
 

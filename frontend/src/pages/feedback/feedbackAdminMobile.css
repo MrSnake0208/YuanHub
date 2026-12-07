@@ -1,4 +1,5 @@
 @media (max-width: 767px) {
+  .adm-feedback-content-categories { max-width: 720px; }
   .adm-feedback-toolbar .adm-search { order: 1; }
   .adm-feedback-toolbar .adm-count { margin-left: auto; }
   .adm-feedback-category-form { flex: 1 1 100%; }

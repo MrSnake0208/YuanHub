@@ -1,6 +1,6 @@
 @media (min-width: 768px) {
-  .roadmap-main { min-height: 100vh; min-height: 100dvh; margin-left: 0; min-width: 0; }
-  .roadmap-wrap { max-width: 1400px; padding: 18px clamp(20px, 2.2vw, 32px) 40px; }
+  .roadmap-main { min-width: 0; }
+  .roadmap-wrap { padding-block: 18px 40px; }
   .roadmap-home { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; }
   .roadmap-sheet { padding: 26px 24px 20px; }
   .roadmap-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; padding-bottom: 24px; }
@@ -30,9 +30,6 @@
   .roadmap-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding-top: 16px; font-size: 12px; line-height: 1.8; }
   .roadmap-footer p > svg { vertical-align: -3px; margin-right: 5px; }
   .roadmap-feedback { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
-}
-@media (min-width: 1200px) {
-  .roadmap-main { margin-left: 292px; }
 }
 @media (min-width: 768px) and (max-width: 1199px) {
   .roadmap-calculation { container: roadmap-calculation / inline-size; }

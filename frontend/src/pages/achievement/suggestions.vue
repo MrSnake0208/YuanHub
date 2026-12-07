@@ -100,57 +100,59 @@
         </template>
       </div>
     </main>
-    <main v-else id="main-content" class="wrap suggestions-main">
-      <header class="suggestions-header">
-        <router-link :to="review ? '/achievement/admin' : '/achievement'">{{ review ? '返回成就目录管理' : '返回成就档案' }}</router-link>
-        <h1>{{ review ? '审核成就投稿' : '补充成就资料' }}</h1>
-      </header>
-      <p v-if="!identity" class="suggestion-introduction">请先登录。</p>
-      <p v-else-if="!allowed" class="suggestion-introduction">需要成就目录管理权限。</p>
-      <template v-else>
-        <p class="suggestion-introduction">{{ review ? '采纳只追加到草稿；发布仍需在成就目录管理中预览确认。' : '提交候选新成就，管理员审核后加入目录草稿；不修改你的个人完成记录。' }}</p>
-        <div v-if="error || Object.keys(errors).length" ref="errorSummary" tabindex="-1" role="alert" class="suggestion-error">
-          <p>{{ error || '请修正以下内容后再提交。' }}</p>
-          <p v-for="(message, field) in errors" :key="field"><a :href="'#candidate-' + field" @click.prevent="focusField(field)">{{ message }}</a></p>
-        </div>
-        <p class="action-feedback" v-if="notice" role="status">{{ notice }}</p>
-        <nav v-if="!review" aria-label="投稿任务"><button :aria-pressed="mode === 'new'" :disabled="busy" @click="changeMode('new')">补充资料</button><button :aria-pressed="mode === 'mine'" :disabled="busy" @click="changeMode('mine')">我的投稿</button></nav>
-        <template v-if="review || mode === 'mine'">
-          <form class="suggestion-toolbar" @submit.prevent="loadList(1)">
-            <label>状态<select v-model="status" :disabled="busy"><option value="">全部</option><option value="PENDING">待审核</option><option value="ACCEPTED">已采纳到草稿</option><option value="REJECTED">未采纳</option></select></label>
-            <label v-if="review">游戏<select v-model="filterGame" :disabled="busy"><option v-for="name in games" :key="name">{{ name }}</option></select></label>
-            <button :disabled="busy">查询</button>
-          </form>
-          <p v-if="loading" role="status">正在读取投稿…</p>
-          <template v-if="list">
-            <p v-if="!list.items.length">暂无符合条件的投稿。</p>
-            <ul class="suggestion-list"><li v-for="row in list.items" :key="row.suggestion.id"><button :disabled="busy" @click="select(row.suggestion.id)">{{ row.suggestion.original.name }} · {{ row.suggestion.original.game }} · {{ suggestionStatus(row.suggestion.status) }}</button></li></ul>
-            <nav aria-label="投稿分页"><button :disabled="busy || list.page <= 1" @click="loadList(list.page - 1)">上一页</button><span>第 {{ list.page }} 页 · 共 {{ list.total }} 条</span><button :disabled="busy || list.page * list.page_size >= list.total" @click="loadList(list.page + 1)">下一页</button></nav>
-          </template>
-          <AchievementSuggestionDetail :value="detail">
-            <router-link v-if="review && detail?.suggestion.achievement_id" :to="{ path: '/achievement/admin', query: { game: detail.suggestion.original.game, entry: detail.suggestion.achievement_id } }">到目录查看草稿条目（尚需手动发布）</router-link>
-          </AchievementSuggestionDetail>
-        </template>
-        <form v-if="mode === 'new' && !review || review && detail?.suggestion.status === 'PENDING'" novalidate @submit.prevent="send">
-          <h2>{{ review ? '修订后采纳' : '候选新成就' }}</h2>
-          <label v-if="!review">游戏<select :value="game" :disabled="busy || !!attempt" @change="switchGame($event.target.value)"><option v-for="name in games" :key="name">{{ name }}</option></select></label>
-          <p v-if="optionsLoading" role="status">正在读取分类与奖励…</p>
-          <p v-if="options?.compatibility_issues?.length" role="alert">目录含旧资料兼容问题，请先在目录管理中核对。</p>
-          <button v-if="!options && !optionsLoading" type="button" :disabled="busy" @click="loadOptions">重新读取分类</button>
-          <fieldset :disabled="busy || !options || !!attempt || !!options?.compatibility_issues?.length">
-            <legend>{{ review ? '管理员修订内容' : '成就资料' }}</legend>
-            <AchievementCandidateFields :candidate="candidate" :categories="categories" :reward-items="options?.reward_items || []" :errors="errors" />
-            <template v-if="!review">
-              <label>来源链接（必填）<input id="candidate-source_url" v-model="sourceUrl" type="url" maxlength="2048" :aria-invalid="!!errors.source_url" :aria-describedby="errors.source_url ? 'source-error' : undefined"><span v-if="errors.source_url" id="source-error">{{ errors.source_url }}</span></label>
-              <label>补充说明（选填）<textarea v-model="submissionNote" maxlength="1000" rows="3"></textarea></label>
+    <main v-else id="main-content">
+      <div class="wrap suggestions-main">
+        <header class="suggestions-header">
+          <router-link :to="review ? '/achievement/admin' : '/achievement'">{{ review ? '返回成就目录管理' : '返回成就档案' }}</router-link>
+          <h1>{{ review ? '审核成就投稿' : '补充成就资料' }}</h1>
+        </header>
+        <p v-if="!identity" class="suggestion-introduction">请先登录。</p>
+        <p v-else-if="!allowed" class="suggestion-introduction">需要成就目录管理权限。</p>
+        <template v-else>
+          <p class="suggestion-introduction">{{ review ? '采纳只追加到草稿；发布仍需在成就目录管理中预览确认。' : '提交候选新成就，管理员审核后加入目录草稿；不修改你的个人完成记录。' }}</p>
+          <div v-if="error || Object.keys(errors).length" ref="errorSummary" tabindex="-1" role="alert" class="suggestion-error">
+            <p>{{ error || '请修正以下内容后再提交。' }}</p>
+            <p v-for="(message, field) in errors" :key="field"><a :href="'#candidate-' + field" @click.prevent="focusField(field)">{{ message }}</a></p>
+          </div>
+          <p class="action-feedback" v-if="notice" role="status">{{ notice }}</p>
+          <nav v-if="!review" aria-label="投稿任务"><button :aria-pressed="mode === 'new'" :disabled="busy" @click="changeMode('new')">补充资料</button><button :aria-pressed="mode === 'mine'" :disabled="busy" @click="changeMode('mine')">我的投稿</button></nav>
+          <template v-if="review || mode === 'mine'">
+            <form class="suggestion-toolbar" @submit.prevent="loadList(1)">
+              <label>状态<select v-model="status" :disabled="busy"><option value="">全部</option><option value="PENDING">待审核</option><option value="ACCEPTED">已采纳到草稿</option><option value="REJECTED">未采纳</option></select></label>
+              <label v-if="review">游戏<select v-model="filterGame" :disabled="busy"><option v-for="name in games" :key="name">{{ name }}</option></select></label>
+              <button :disabled="busy">查询</button>
+            </form>
+            <p v-if="loading" role="status">正在读取投稿…</p>
+            <template v-if="list">
+              <p v-if="!list.items.length">暂无符合条件的投稿。</p>
+              <ul class="suggestion-list"><li v-for="row in list.items" :key="row.suggestion.id"><button :disabled="busy" @click="select(row.suggestion.id)">{{ row.suggestion.original.name }} · {{ row.suggestion.original.game }} · {{ suggestionStatus(row.suggestion.status) }}</button></li></ul>
+              <nav aria-label="投稿分页"><button :disabled="busy || list.page <= 1" @click="loadList(list.page - 1)">上一页</button><span>第 {{ list.page }} 页 · 共 {{ list.total }} 条</span><button :disabled="busy || list.page * list.page_size >= list.total" @click="loadList(list.page + 1)">下一页</button></nav>
             </template>
-            <label v-else>审核说明（拒绝时必填）<textarea id="candidate-review_note" v-model="reviewNote" maxlength="1000" :aria-invalid="!!errors.review_note" :aria-describedby="errors.review_note ? 'review-error' : undefined" rows="3"></textarea><span v-if="errors.review_note" id="review-error">{{ errors.review_note }}</span></label>
-          </fieldset>
-          <p v-if="attempt">上次提交结果尚未确定。输入已保留，请重试同一份投稿。</p>
-          <button :disabled="busy || !options || !!options?.compatibility_issues?.length">{{ busy ? '正在提交…' : attempt ? '重试上次提交' : review ? '采纳到草稿' : '提交资料' }}</button>
-          <template v-if="review"><button type="button" :disabled="busy" @click="reject">不采纳</button><button type="button" :disabled="busy" @click="refreshReview">刷新审核与目录版本（保留修正）</button></template>
-        </form>
-      </template>
+            <AchievementSuggestionDetail :value="detail">
+              <router-link v-if="review && detail?.suggestion.achievement_id" :to="{ path: '/achievement/admin', query: { game: detail.suggestion.original.game, entry: detail.suggestion.achievement_id } }">到目录查看草稿条目（尚需手动发布）</router-link>
+            </AchievementSuggestionDetail>
+          </template>
+          <form v-if="mode === 'new' && !review || review && detail?.suggestion.status === 'PENDING'" novalidate @submit.prevent="send">
+            <h2>{{ review ? '修订后采纳' : '候选新成就' }}</h2>
+            <label v-if="!review">游戏<select :value="game" :disabled="busy || !!attempt" @change="switchGame($event.target.value)"><option v-for="name in games" :key="name">{{ name }}</option></select></label>
+            <p v-if="optionsLoading" role="status">正在读取分类与奖励…</p>
+            <p v-if="options?.compatibility_issues?.length" role="alert">目录含旧资料兼容问题，请先在目录管理中核对。</p>
+            <button v-if="!options && !optionsLoading" type="button" :disabled="busy" @click="loadOptions">重新读取分类</button>
+            <fieldset :disabled="busy || !options || !!attempt || !!options?.compatibility_issues?.length">
+              <legend>{{ review ? '管理员修订内容' : '成就资料' }}</legend>
+              <AchievementCandidateFields :candidate="candidate" :categories="categories" :reward-items="options?.reward_items || []" :errors="errors" />
+              <template v-if="!review">
+                <label>来源链接（必填）<input id="candidate-source_url" v-model="sourceUrl" type="url" maxlength="2048" :aria-invalid="!!errors.source_url" :aria-describedby="errors.source_url ? 'source-error' : undefined"><span v-if="errors.source_url" id="source-error">{{ errors.source_url }}</span></label>
+                <label>补充说明（选填）<textarea v-model="submissionNote" maxlength="1000" rows="3"></textarea></label>
+              </template>
+              <label v-else>审核说明（拒绝时必填）<textarea id="candidate-review_note" v-model="reviewNote" maxlength="1000" :aria-invalid="!!errors.review_note" :aria-describedby="errors.review_note ? 'review-error' : undefined" rows="3"></textarea><span v-if="errors.review_note" id="review-error">{{ errors.review_note }}</span></label>
+            </fieldset>
+            <p v-if="attempt">上次提交结果尚未确定。输入已保留，请重试同一份投稿。</p>
+            <button :disabled="busy || !options || !!options?.compatibility_issues?.length">{{ busy ? '正在提交…' : attempt ? '重试上次提交' : review ? '采纳到草稿' : '提交资料' }}</button>
+            <template v-if="review"><button type="button" :disabled="busy" @click="reject">不采纳</button><button type="button" :disabled="busy" @click="refreshReview">刷新审核与目录版本（保留修正）</button></template>
+          </form>
+        </template>
+      </div>
     </main>
   </div>
 </template>
@@ -341,7 +343,7 @@ onBeforeUnmount(() => { generation++ })
 </script>
 
 <style scoped>
-.suggestions-main { max-width: 900px; padding-block: 24px 64px; overflow-wrap: anywhere; }
+.suggestions-main { padding-block: 24px 64px; overflow-wrap: anywhere; }
 :where(.suggestions-main) form, :where(.suggestions-main) fieldset { display: grid; gap: 14px; min-width: 0; }
 :where(.suggestions-main) form { margin-block: 20px; }
 :where(.suggestions-main) fieldset { border: 1px solid var(--border, #dfd0b8); padding: 16px; }

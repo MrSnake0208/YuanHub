@@ -414,7 +414,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.adm-roles-content { max-width: 1240px; padding-bottom: 40px; }
+.adm-roles-content { padding-bottom: 40px; }
 .adm-roles-table { table-layout: fixed; }
 .adm-roles-table td { padding-block: 12px; }
 .adm-roles-table th:first-child { width: 22%; }

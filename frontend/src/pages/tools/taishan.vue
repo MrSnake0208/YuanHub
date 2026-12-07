@@ -3,7 +3,7 @@
     <IslandSidebar />
     <main id="main-content" class="tsf-content">
       <!-- 极简顶栏：只留标题 + 出战 + 更多 -->
-      <header class="v4-header">
+      <header class="wrap v4-header">
         <div class="v4-header-left">
           <h1>泰山府镇守</h1>
           <span class="v4-rule-sub">{{ currentRule.name }} · {{ battleSummary }}</span>
@@ -101,7 +101,7 @@
 
       <div v-if="notice" class="v4-toast" role="status">{{ notice }}</div>
 
-      <div v-if="viewState !== 'ready'" class="v4-body v4-states">
+      <div v-if="viewState !== 'ready'" class="wrap v4-body v4-states">
         <template v-if="viewState === 'loading'">
           <span class="sr-only" role="status">正在读取密探记录</span>
           <div class="v4-stage-tabs" :style="{ '--tsf-stage-count': currentRule.stages.length }" aria-hidden="true">
@@ -185,7 +185,7 @@
 
       </div>
 
-      <div v-else class="v4-body">
+      <div v-else class="wrap v4-body">
         <!-- 关卡页签一条：切关 + 点锁住的关解锁通关 -->
         <nav class="v4-stage-tabs" aria-label="镇守关卡" :style="{ '--tsf-stage-count': stages.length }">
           <button

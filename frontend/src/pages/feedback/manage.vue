@@ -3,7 +3,7 @@
     <IslandSidebar />
 
     <main id="main-content" class="adm-main">
-      <div class="adm-wrap adm-wrap-full">
+      <div class="adm-wrap">
         <AdminPageHeader title="反馈工作台">
           <template v-if="hasManagePermission && queueCounts.ALL != null" #context>
             共 <b>{{ queueCounts.ALL }}</b> 条工单

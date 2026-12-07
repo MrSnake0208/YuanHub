@@ -1,5 +1,4 @@
-.adm-feedback-content { max-width: 1240px; padding-bottom: 40px; }
-.adm-feedback-content-categories { max-width: 720px; }
+.adm-feedback-content { padding-bottom: 40px; }
 .adm-feedback-pane { display: block; }
 .adm-feedback-table th:first-child { width: 19%; }
 .adm-feedback-table th:nth-child(2) { width: 11%; }

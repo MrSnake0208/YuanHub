@@ -1,7 +1,7 @@
 /* 桌面账号带与值守场景分别组织，立绘不占工作区宽度。 */
 @media (min-width: 768px) {
   .today-lobby { isolation: isolate; }
-  .lobby-wrap { max-width: 1400px; padding: 0 clamp(20px, 2.2vw, 32px); container-type: inline-size; }
+  .lobby-wrap { container-type: inline-size; }
   .lobby-header { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding-block: 10px; border-bottom: 1px solid var(--line); }
   .lobby-heading { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; min-width: 0; }
   .lobby-heading h1 { font-size: 16px; }
@@ -44,8 +44,4 @@
 }
 @media (min-width: 768px) {
   .duty-candidates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-@media (min-width: 1200px) {
-  .lobby-wrap { max-width: 1600px; margin-inline: 0; padding-inline: 32px; }
 }

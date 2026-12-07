@@ -1,7 +1,6 @@
 .bonds-page { color: var(--ink); }
 .bonds-main { min-width: 0; }
 .bond-workspace { padding-block: 16px 40px; }
-.bonds-page .wrap { width: 100%; max-width: 1180px; margin-inline: auto; box-sizing: border-box; min-width: 0; }
 .bonds-page button, .bonds-page input, .bonds-page select, .bonds-page textarea { font: inherit; }
 .bonds-page button, .bonds-page select, .bonds-page input:not([type=checkbox]), .bonds-page textarea { border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; color: var(--ink); background: var(--surface); max-width: 100%; min-width: 0; box-sizing: border-box; }
 .bonds-page button { cursor: pointer; }
