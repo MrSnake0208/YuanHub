@@ -5,7 +5,7 @@
         <p :id="action.descriptionId" class="next-step-message" role="status">{{ action.message }}</p>
         <p v-if="action.detail" class="next-step-help">{{ action.detail }}</p>
       </div>
-      <button v-if="action.label" type="button" :disabled="actionDisabled || action.disabled" :aria-describedby="action.descriptionId" @click="$emit('action')">{{ action.label }}</button>
+      <button v-if="action.label" type="button" :disabled="actionDisabled || action.disabled" :aria-describedby="action.descriptionId" :title="action.disabledReason || undefined" @click="$emit('action')">{{ action.label }}</button>
       <slot name="actions" />
     </div>
     <p v-if="action.onboarding" class="next-step-help">选密探和目标 → 生成日程 → 每天照着刷</p>

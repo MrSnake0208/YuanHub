@@ -32,6 +32,10 @@ class OperatorPlannerController(private val service: OperatorPlannerService, pri
     fun putSchedule(@RequestParam("account_id") accountId: String, @PathVariable planId: String, @RequestBody request: ObjectNode) =
         success(service.putSchedule(helper.requireUserId(), accountId, planId, request))
 
+    @PostMapping("/training-plans/{planId}/lifecycle")
+    fun transitionPlan(@RequestParam("account_id") accountId: String, @PathVariable planId: String, @RequestBody request: ObjectNode) =
+        success(service.transitionPlan(helper.requireUserId(), accountId, planId, request))
+
     @PostMapping("/training-plans/{planId}/members/{operatorId}/remove")
     fun removeMember(
         @RequestParam("account_id") accountId: String,

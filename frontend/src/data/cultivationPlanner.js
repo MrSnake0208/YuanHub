@@ -1,4 +1,4 @@
-import { normalizeRoutinePeriods, routineForDate } from './plannerRoutinePeriods.js'
+import { DISPATCH_LOCATIONS, dispatchCostPer, normalizeDispatchSettings, normalizeRoutinePeriods, routineForDate } from './plannerRoutinePeriods.js'
 import { BOOK_VALUES, TRAINING_DAILY_LIMIT, TRAINING_GROUPS, ZHAOYANG_TRAINING_DAILY_LIMIT, normalizeTrainingLevels } from './operatorTraining.js'
 import { resolveDailyStaminaGains, trainingDailyLimitForDate } from './dailyStaminaSources.js'
 import { canonicalPlannerYield, mergeCustomSpendRules, normalizeCustomSpendRules } from './customPlannerSpends.js'
@@ -35,8 +35,8 @@ export const GAIN_CHANNELS = Object.freeze([
 ])
 
 export const SPEND_CHANNELS = Object.freeze([
-  { id: 'luoyang', label: '洛阳派遣', colorKey: 'luoyang', kind: 'count', costPer: 72 },
-  { id: 'shouchun', label: '寿春派遣', colorKey: 'shouchun', kind: 'count', costPer: 80 },
+  { id: 'luoyang', label: '洛阳派遣', colorKey: 'luoyang', kind: 'count' },
+  { id: 'shouchun', label: '寿春派遣', colorKey: 'shouchun', kind: 'count' },
   { id: 'feng', label: '风火历练', colorKey: 'feng', kind: 'training' },
   { id: 'dishui', label: '地水历练', colorKey: 'dishui', kind: 'training' },
   { id: 'yinyang', label: '阴阳历练', colorKey: 'yinyang', kind: 'training' },
@@ -77,6 +77,7 @@ export function normalizePlannerPreferences(value = {}) {
     luoyang: integer(value.luoyang, 0, 0, PLANNER_RULES.maxDispatchCount),
     shouchun: integer(value.shouchun, 0, 0, PLANNER_RULES.maxDispatchCount),
     purchaseCount: integer(value.purchaseCount == null ? value.buy : value.purchaseCount, 0, 0, PLANNER_RULES.maxPurchaseCount),
+    ...normalizeDispatchSettings(value),
     ...(Array.isArray(value.sourcePeriods) ? { sourcePeriods: clonePlannerValue(value.sourcePeriods) } : {}),
     ...(value.routinePeriods?.length ? { routinePeriods: normalizeRoutinePeriods(value.routinePeriods) } : {}),
     ...(value.customSpendRules?.length ? { customSpendRules: normalizeCustomSpendRules(value.customSpendRules) } : {})
@@ -89,7 +90,7 @@ export function normalizePlannerSnapshot(raw, accountId) {
   const rawPlans = raw?.manualPlans && typeof raw.manualPlans === 'object' ? raw.manualPlans : {}
   Object.entries(rawPlans).forEach(([date, plan]) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !plan || typeof plan !== 'object') return
-    manualPlans[date] = normalizePlannerPlan(plan)
+    manualPlans[date] = normalizePlannerPlan(plan, routineForDate(preferences, date))
   })
   return {
     version: 1,
@@ -151,7 +152,7 @@ export function createGain(channelId, overrides = {}) {
   }
 }
 
-export function createSpend(channelId, overrides = {}) {
+export function createSpend(channelId, overrides = {}, dispatchSettings) {
   const channel = SPEND_CHANNELS.find(item => item.id === channelId) || SPEND_CHANNELS.find(item => item.id === 'custom')
   const isCustom = channel.id === 'custom'
   return normalizePlannerSpend({
@@ -161,24 +162,25 @@ export function createSpend(channelId, overrides = {}) {
     kind: overrides.kind || channel.kind,
     value: integer(overrides.value, 1),
     rec: integer(overrides.rec, 0),
-    costPer: decimal(overrides.costPer, channel.costPer || PLANNER_RULES.trialStamina),
+    costPer: DISPATCH_LOCATIONS.includes(channel.id) ? undefined : decimal(overrides.costPer, channel.costPer || PLANNER_RULES.trialStamina),
     custom: isCustom,
     name: isCustom ? String(overrides.name || channel.label).slice(0, 32) : undefined,
     yield: overrides.yield ? clonePlannerValue(overrides.yield) : undefined,
     groupId: overrides.groupId,
     stageLevel: overrides.stageLevel
-  })
+  }, TRAINING_GROUPS, dispatchSettings)
 }
 
 export const isFixedStage624 = spend => spend?.fixed === true && (spend.id === 'stage624' || spend.kind === 'stage624')
 
 // Known channels always derive rewards from the rule table, including restored plans.
 // Saved labels/yields are presentation data, not an independent source of game rules.
-export function normalizePlannerSpend(spend, groups = TRAINING_GROUPS) {
+export function normalizePlannerSpend(spend, groups = TRAINING_GROUPS, dispatchSettings) {
   const next = { ...spend, yield: canonicalPlannerYield(spend?.yield) }
   // 派遣仅是体力支出，即使旧日程存有奖励，也不能计作培养素材产出。
-  if (['luoyang', 'shouchun'].includes(spend?.id)) return { ...next, kind: 'count', custom: false,
-    label: spend.id === 'luoyang' ? '洛阳派遣' : '寿春派遣', costPer: spend.id === 'luoyang' ? 72 : 80,
+  if (DISPATCH_LOCATIONS.includes(spend?.id)) return { ...next, kind: 'count', custom: false,
+    label: spend.id === 'luoyang' ? '洛阳派遣' : '寿春派遣',
+    costPer: dispatchSettings ? dispatchCostPer(spend.id, dispatchSettings) : spend.costPer ?? dispatchCostPer(spend.id),
     yield: {}, groupId: undefined, stageLevel: undefined }
   const groupId = spend?.groupId || TRAINING_GROUP_BY_SPEND[spend?.id] ||
     (spend?.id === 'experience' ? 'experience' : /^training-(fh|ds|yy|experience)-/.exec(spend?.id || '')?.[1])
@@ -196,7 +198,7 @@ export function normalizePlannerSpend(spend, groups = TRAINING_GROUPS) {
   return next
 }
 
-export function normalizePlannerPlan(plan) {
+export function normalizePlannerPlan(plan, dispatchSettings) {
   const normalizeGain = gain => ({
     id: String(gain?.id || customId('custom-gain')),
     label: String(gain?.label || gain?.name || '自定义来源').slice(0, 32),
@@ -214,16 +216,27 @@ export function normalizePlannerPlan(plan) {
     kind: ['count', 'training', 'stage624', 'custom'].includes(spend?.kind) ? spend.kind : 'custom',
     value: decimal(spend?.value, 0),
     rec: integer(spend?.rec, 0),
-    costPer: decimal(spend?.costPer, 10),
+    costPer: spend?.costPer == null && DISPATCH_LOCATIONS.includes(spend?.id) ? undefined : decimal(spend?.costPer, 10),
     custom: Boolean(spend?.custom || String(spend?.id || '').startsWith('custom-spend')),
     name: spend?.name == null ? undefined : String(spend.name).slice(0, 32),
     yield: spend?.yield ? clonePlannerValue(spend.yield) : undefined,
     groupId: spend?.groupId,
     stageLevel: spend?.stageLevel,
     ...(isFixedStage624(spend) || (spend?.custom && spend?.fixed === true) ? { fixed: true } : {})
-  })
+  }, TRAINING_GROUPS, dispatchSettings)
   return { gains: Array.isArray(plan?.gains) ? plan.gains.map(normalizeGain) : [], spends: Array.isArray(plan?.spends) ? plan.spends.map(normalizeSpend) : [],
     ...(plan?.customSpendOverrides?.length ? { customSpendOverrides: [...new Set(plan.customSpendOverrides)] } : {}) }
+}
+
+// Reprice an existing ledger without changing its actions or manual counts.
+export function repricePlannerDispatch(plan, preferences, date) {
+  const settings = routineForDate(preferences, date)
+  const spends = plan.spends.map(spend => {
+    if (!DISPATCH_LOCATIONS.includes(spend.id)) return spend
+    const costPer = dispatchCostPer(spend.id, settings)
+    return spend.costPer === costPer ? spend : { ...spend, costPer }
+  })
+  return spends.some((spend, index) => spend !== plan.spends[index]) ? { ...plan, spends } : plan
 }
 
 export function energyFromGain(gain) {
@@ -371,13 +384,13 @@ export function buildRecommendedPlan({ state, groups = TRAINING_GROUPS, levels =
   if (gains === undefined && !useful && !prefs.customSpendRules?.length && !prefs.routinePeriods?.length) return plan
   if (prefs.purchaseCount) plan.gains.push({ id: 'buy', label: '购买体力', colorKey: 'buy', kind: 'count', value: prefs.purchaseCount, rec: prefs.purchaseCount })
   if (initialExtra > 0) plan.gains.push({ id: 'reserve', label: '体力储备', colorKey: 'custom', kind: 'energy', value: decimal(initialExtra), rec: decimal(initialExtra), custom: true })
-  for (const id of ['luoyang', 'shouchun']) {
-    if (prefs[id]) plan.spends.push(createSpend(id, { value: prefs[id], rec: prefs[id] }))
+  for (const id of DISPATCH_LOCATIONS) {
+    if (prefs[id]) plan.spends.push(createSpend(id, { value: prefs[id], rec: prefs[id] }, prefs))
   }
   // Explicit recalculation uses the day's actual ledger, including custom sources
   // and purchases. Do not add the default daily budget a second time.
   if (gains !== undefined) plan.gains = clonePlannerValue(gains)
-  if (fixedSpends !== undefined) plan.spends = fixedSpends.map(spend => normalizePlannerSpend(clonePlannerValue(spend), groups))
+  if (fixedSpends !== undefined) plan.spends = fixedSpends.map(spend => normalizePlannerSpend(clonePlannerValue(spend), groups, prefs))
   if (customSpendOverrides?.length) plan.customSpendOverrides = [...customSpendOverrides]
   plan.spends = mergeCustomSpendRules(plan, prefs.customSpendRules, date).spends
   let energy = planTotals(plan).balance
@@ -436,8 +449,9 @@ export function validatePlannerPlan(plan, levels = {}, groups = TRAINING_GROUPS,
   }
   const purchases = (plan.gains || []).filter(gain => gain.id === 'buy').reduce((sum, gain) => sum + Number(gain.value), 0)
   if (!Number.isInteger(purchases) || purchases < 0 || purchases > PLANNER_RULES.maxPurchaseCount) errors.push('每日购买体力须为 0–8 次整数')
-  for (const raw of plan.spends || []) {
-    const spend = normalizePlannerSpend(raw, groups)
+  const dispatchSettings = routineForDate(preferences, date)
+  const spends = (plan.spends || []).map(spend => normalizePlannerSpend(spend, groups, dispatchSettings))
+  for (const spend of spends) {
     if (!Number.isFinite(Number(spend.costPer)) || Number(spend.costPer) < 0) errors.push(spend.label + '单次体力须为非负数')
     if (!Number.isInteger(Number(spend.value)) || Number(spend.value) < 0) errors.push(spend.label + '次数须为非负整数')
     if (!(Number(spend.value) > 0) || spend.kind !== 'training') continue
@@ -453,7 +467,7 @@ export function validatePlannerPlan(plan, levels = {}, groups = TRAINING_GROUPS,
   for (const [id, count] of Object.entries(counts)) {
     if (count > dailyLimit) errors.push(`${groups.find(group => group.id === id)?.name || id}历练合计超过每日 ${dailyLimit} 次${monthlyCardHint}`)
   }
-  const totals = planTotals({ ...plan, spends: (plan.spends || []).map(spend => normalizePlannerSpend(spend, groups)) })
+  const totals = planTotals({ ...plan, spends })
   if (totals.balance < 0) errors.push('体力不足 ' + Math.abs(totals.balance))
   return [...new Set(errors)]
 }
@@ -470,7 +484,8 @@ export function applyPlannerPlan(state, plan, agentOrder = [], strategy = 'overa
 
 // Both read and edit views consume this one settlement; gross rewards never disappear at the deficit cap.
 export function settlePlannerDay(state, plan, { agentOrder = [], strategy = 'overall', levels = {}, groups = TRAINING_GROUPS, preferences, date } = {}) {
-  const planned = { ...plan, spends: (plan.spends || []).map(spend => normalizePlannerSpend(spend, groups)) }
+  const dispatchSettings = routineForDate(preferences, date)
+  const planned = { ...plan, spends: (plan.spends || []).map(spend => normalizePlannerSpend(spend, groups, dispatchSettings)) }
   const errors = validatePlannerPlan(planned, levels, groups, { preferences, date })
   const gross = {}
   const sources = []
@@ -481,7 +496,7 @@ export function settlePlannerDay(state, plan, { agentOrder = [], strategy = 'ove
     for (const [id, amount] of Object.entries(rewards)) gross[id] = (gross[id] || 0) + amount
     const before = plannerStateRemaining(end)
     const next = applyPlannerYield(end, rewards, agentOrder, strategy)
-    if (['luoyang', 'shouchun'].includes(spend.id)) { /* 纯体力支出是正常日程，不提示素材配置警告。 */ }
+    if (DISPATCH_LOCATIONS.includes(spend.id)) { /* 纯体力支出是正常日程，不提示素材配置警告。 */ }
     else if (spend.value > 0 && !Object.keys(rewards).length) warnings.push(spend.label + '仅预留体力，尚未设置材料产出')
     else if (spend.value > 0 && before === plannerStateRemaining(next)) warnings.push(spend.label + '不再减少培养缺口，产出全部计为富余')
     sources.push({ id: spend.id, label: spend.label, runs: spend.value, rewards })

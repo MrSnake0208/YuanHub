@@ -28,7 +28,7 @@
       <p v-if="!sources" class="source-note">请先打开上方任一来源设置，保存为这个账号的日常设置。</p>
       <p v-if="applicationError" class="source-error" role="alert">{{ applicationError }}</p>
     </details>
-    <PlannerSettingsPanel :open="Boolean(editor)" :title="editor === 'monthly' ? '月卡与商店体力' : '其他每日固定来源'" :description="editor === 'monthly' ? '保存后直接同步当前方案今天及未来的月卡体力，保留过去记录和已单独编辑的日期。' : '保存为这个账号的日常设置，并同步当前清单；保留过去记录和手工日期。'" :save-label="editor === 'fixed' && !prepared ? '预览影响' : '保存并同步当前方案'" :dirty="dirty" :busy="busy" :error="localError || (stale && !busy ? '云端配置已更新，请关闭后重新打开，再进行修改。' : '')" :save-disabled="disabled || stale" @close="close" @save="save">
+    <PlannerSettingsPanel :open="Boolean(editor)" :title="editor === 'monthly' ? '月卡与商店体力' : '其他每日固定来源'" :description="previewOnly ? undefined : editor === 'monthly' ? '保存后直接同步当前方案今天及未来的月卡体力，保留过去记录和已单独编辑的日期。' : '保存为这个账号的日常设置，并同步当前清单；保留过去记录和手工日期。'" :save-label="previewOnly ? '保存' : editor === 'fixed' && !prepared ? '预览影响' : '保存并同步当前方案'" :dirty="dirty" :busy="busy" :error="localError || (stale && !busy ? '云端配置已更新，请关闭后重新打开，再进行修改。' : '')" :save-disabled="disabled || stale" @close="close" @save="save">
       <fieldset v-if="editor === 'monthly'" class="source-editor" :disabled="disabled || busy || stale">
         <legend class="sr-only">月卡与商店编辑</legend>
         <label>月卡权益档位<select v-model="draft.monthlyCard.tier" aria-label="月卡权益档位" @change="changeTier"><option v-for="tier in tiers" :key="tier.id" :value="tier.id">{{ tier.label }}</option></select></label>
@@ -82,7 +82,7 @@ import { addCalendarDays } from '../../utils/businessDay.js'
 import { dialog } from '../../utils/dialog.js'
 import PlannerSettingsPanel from './PlannerSettingsPanel.vue'
 
-const props = defineProps({ sources: Object, accountId: String, planId: String, revision: Number, game: { type: String, default: '代号鸢' }, today: String, selectedDate: String, gains: { type: Array, default: () => [] }, disabled: Boolean, preview: Object, allowApplication: { type: Boolean, default: true } })
+const props = defineProps({ sources: Object, accountId: String, planId: String, revision: Number, game: { type: String, default: '代号鸢' }, today: String, selectedDate: String, gains: { type: Array, default: () => [] }, disabled: Boolean, preview: Object, previewOnly: Boolean, allowApplication: { type: Boolean, default: true } })
 const emit = defineEmits(['save', 'preview', 'apply', 'clear-preview'])
 const prepared = ref(false)
 const draft = ref(emptyStaminaSources()), base = ref(''), busy = ref(false), localError = ref(''), loadedRevision = ref(0)
@@ -167,12 +167,12 @@ function save() {
   if (props.disabled || busy.value || stale.value) return
   try {
     const sources = validateStaminaSources(draft.value), token = generation, scope = editor.value
-    if (scope === 'fixed' && !prepared.value) { prepared.value = true; return }
+    if (!props.previewOnly && scope === 'fixed' && !prepared.value) { prepared.value = true; return }
     busy.value = true
     emit('save', sources, loadedRevision.value, async (saved, message) => {
       if (token !== generation) return
       busy.value = false
-      if (saved) { await nextTick(); if (token === generation) { close(); notice.value = scope === 'monthly' ? '月卡设置已保存，已同步当前方案今天及未来的体力。' : '日常设置已保存并同步当前清单，手工日期保留。' } }
+      if (saved) { await nextTick(); if (token === generation) { close(); notice.value = props.previewOnly ? '体力来源已保存' : scope === 'monthly' ? '月卡设置已保存，已同步当前方案今天及未来的体力。' : '日常设置已保存并同步当前清单，手工日期保留。' } }
       else {
         if (JSON.stringify(normalizeStaminaSources(props.sources)) === JSON.stringify(sources)) {
           loadedRevision.value = props.revision; base.value = JSON.stringify(sources)

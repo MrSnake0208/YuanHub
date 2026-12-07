@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.repository.OperatorAnnotationRepository
+import com.lhs.share.hub.repository.OperatorDailyTasksRepository
 import com.lhs.share.hub.repository.OperatorPlannerImportRepository
 import com.lhs.share.hub.repository.OperatorStaminaScheduleRepository
 import com.lhs.share.hub.repository.OperatorTrainingWorkspaceRepository
@@ -78,10 +79,12 @@ class OperatorPlannerServiceTest {
             TransactionTemplate(
                 manager,
             ),
+            mockk<OperatorDailyTasksRepository>(),
         )
 
     @BeforeEach
     fun setup() {
+        every { accounts.fenceRecruitmentWrite(any(), any(), any()) } returns true
         every { accounts.findByUserIdAndAccountId(any(), any()) } answers {
             if (firstArg<String>() == "u1" && secondArg<String>() in setOf("a1", "a2")) {
                 SubAccount(userId = "u1", accountId = secondArg(), name = "账号")

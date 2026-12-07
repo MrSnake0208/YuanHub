@@ -4,7 +4,7 @@
     <div class="condition-summary-grid">
       <button type="button" class="condition-summary-card" aria-haspopup="dialog" :disabled="disabled" @click="open('preferences')">
         <span class="condition-summary-icon"><CalendarDays :size="25" aria-hidden="true" /></span>
-        <span class="condition-summary-copy"><b>派遣与购买体力</b><span>洛阳 {{ effectivePreferences.luoyang }} 次 · 寿春 {{ effectivePreferences.shouchun }} 次 · 购买体力 {{ effectivePreferences.purchaseCount }} 次</span></span>
+        <span class="condition-summary-copy"><b>派遣与购买体力</b><span>{{ dispatchSummary(effectivePreferences) }} · 购买体力 {{ effectivePreferences.purchaseCount }} 次</span></span>
         <ChevronRight :size="18" aria-hidden="true" />
       </button>
       <button type="button" class="condition-summary-card" aria-haspopup="dialog" :disabled="disabled" @click="open('levels')">
@@ -15,22 +15,31 @@
     </div>
 
     <slot />
-    <PlannerSettingsPanel :open="Boolean(editor)" :title="editor === 'preferences' ? '派遣与购买体力' : '目前能刷的关卡'" :description="editor === 'preferences' ? '设置日期范围内的派遣和购买次数；仅更新当前培养清单，保留已单独编辑的日期。' : '选择已经通关、能够稳定刷取的最高关卡，保存为这个账号的设置。'" :save-label="editor === 'preferences' && today ? prepared ? '确认保存每日安排' : '预览影响' : '保存设置'" :dirty="dirty" :busy="busy" :error="localError || (stale ? '当前设置已更新，请关闭后重新打开，再进行修改。' : '')" :save-disabled="disabled || stale || !dirty" @close="close" @save="save">
+    <PlannerSettingsPanel :open="Boolean(editor)" :title="editor === 'preferences' ? '派遣与购买体力' : '目前能刷的关卡'" :description="editor === 'preferences' ? '仅更新当前清单；手工安排的次数不变，派遣体力按新设置计算。' : '选择已经通关、能够稳定刷取的最高关卡，保存为这个账号的设置。'" :save-label="editor === 'preferences' && today ? prepared ? '确认保存每日安排' : '预览影响' : '保存设置'" :dirty="dirty" :busy="busy" :error="localError || (stale ? '当前设置已更新，请关闭后重新打开，再进行修改。' : '')" :save-disabled="disabled || stale || !dirty" @close="close" @save="save">
       <fieldset v-if="editor === 'preferences'" class="routine-fields" :disabled="disabled || busy || stale">
-        <legend class="sr-only">派遣与购买次数</legend>
-        <details v-if="preferences.routinePeriods?.length"><summary>已设置的日期安排</summary><button v-for="(period, index) in preferences.routinePeriods" :key="period.fromDate" type="button" class="routine-period" :disabled="period.fromDate > lastDate || (preferences.routinePeriods[index + 1]?.fromDate || '9999-12-31') <= today" @click="selectPeriod(index)">{{ period.fromDate }} 起 · 洛阳 {{ period.luoyang }} 次 · 寿春 {{ period.shouchun }} 次 · 购买 {{ period.purchaseCount }} 次</button></details>
+        <legend class="sr-only">派遣与购买体力</legend>
+        <details v-if="preferences.routinePeriods?.length"><summary>已设置的日期安排</summary><button v-for="(period, index) in preferences.routinePeriods" :key="period.fromDate" type="button" class="routine-period" :disabled="period.fromDate > lastDate || (preferences.routinePeriods[index + 1]?.fromDate || '9999-12-31') <= today" @click="selectPeriod(index)">{{ period.fromDate }} 起 · {{ dispatchSummary(routineForDate(period)) }} · 购买 {{ period.purchaseCount }} 次</button></details>
         <div v-if="today" class="routine-dates"><label>开始日期<input v-model="fromDate" type="date" :min="today" :max="lastDate" required /></label><label>结束日期（含当天）<input v-model="endDate" type="date" :min="fromDate" :max="lastDate" /></label></div>
-        <p v-if="today" class="routine-help">结束日期留空表示持续生效；填写后，区间结束恢复原安排。重叠区间会替换，区间外安排与手工日期保留。</p>
+        <p v-if="today" class="routine-help">重叠区间会替换，到期恢复原安排；结束日期留空则持续生效。</p>
+        <fieldset class="routine-feiyun">
+          <legend>飞云派驻</legend>
+          <label v-for="option in feiyunOptions" :key="option.id">
+            <input v-model="draftPreferences.feiyunLocation" type="radio" name="feiyun-location" :value="option.id" />{{ option.label }}
+          </label>
+        </fieldset>
         <div v-for="field in preferenceFields" :key="field.key" class="routine-field">
-          <label :for="'pref-' + field.id">{{ field.label }}</label>
+          <div>
+            <label :for="'pref-' + field.id">{{ field.label }}</label>
+            <p v-if="field.location && draftDispatchCosts[field.location.id]" :id="'pref-cost-' + field.id" class="routine-help">{{ field.location.label }}每次 {{ draftDispatchCosts[field.location.id] }} 体力</p>
+          </div>
           <div class="routine-counter">
-            <button type="button" :aria-label="'减少' + field.label + '次数'" :disabled="draftPreferences[field.key] <= 0" @click="adjust(field, -1)"><Minus :size="16" aria-hidden="true" /></button>
-            <input :id="'pref-' + field.id" v-model.number="draftPreferences[field.key]" type="number" min="0" :max="field.max" step="1" required />
-            <button type="button" :aria-label="'增加' + field.label + '次数'" :disabled="draftPreferences[field.key] >= field.max" @click="adjust(field, 1)"><Plus :size="16" aria-hidden="true" /></button>
+            <button type="button" :aria-label="'减少' + field.label" :disabled="draftPreferences[field.key] <= field.min" @click="adjust(field, -1)"><Minus :size="16" aria-hidden="true" /></button>
+            <input :id="'pref-' + field.id" v-model.number="draftPreferences[field.key]" type="number" inputmode="numeric" :min="field.min" :max="field.max" step="1" :aria-describedby="field.location && draftDispatchCosts[field.location.id] ? 'pref-cost-' + field.id : undefined" required />
+            <button type="button" :aria-label="'增加' + field.label" :disabled="draftPreferences[field.key] >= field.max" @click="adjust(field, 1)"><Plus :size="16" aria-hidden="true" /></button>
           </div>
         </div>
-        <p v-if="prepared" class="routine-help" role="status">{{ fromDate }} 起{{ endDate ? '至 ' + endDate + '（含当天）' : '持续生效' }}：洛阳 {{ draftPreferences.luoyang }} 次、寿春 {{ draftPreferences.shouchun }} 次、购买 {{ draftPreferences.purchaseCount }} 次。{{ endDate ? '区间结束恢复原安排；' : '' }}保留过去记录和已单独编辑的日期；仅更新当前清单。</p>
-        <p class="routine-help">购买花费 {{ purchaseCost }} 白金币/日。派遣消耗体力，不产出养成材料。</p>
+        <p v-if="prepared" class="routine-help" role="status">{{ fromDate }} 起{{ endDate ? '至 ' + endDate + '（含当天）' : '持续生效' }}：{{ dispatchSummary(draftPreferences) }} · 飞云 {{ feiyunOptions.find(option => option.id === draftPreferences.feiyunLocation)?.label }} · 购买 {{ draftPreferences.purchaseCount }} 次。</p>
+        <p class="routine-help">购买花费 {{ purchaseCost }} 白金币/日。</p>
       </fieldset>
       <fieldset v-else-if="editor === 'levels'" class="routine-fields" :disabled="disabled || busy || stale">
         <legend class="sr-only">可刷关卡</legend>
@@ -49,7 +58,7 @@ import { CalendarDays, ChevronRight, Layers, Minus, Plus } from '@lucide/vue'
 import { normalizePlannerPreferences, PLANNER_RULES, PURCHASE_CUMULATIVE } from '../../data/cultivationPlanner.js'
 import { normalizeTrainingLevels, TRAINING_GROUPS } from '../../data/operatorTraining.js'
 import { addCalendarDays } from '../../utils/businessDay.js'
-import { routineForDate, withRoutineRange } from '../../data/plannerRoutinePeriods.js'
+import { DISPATCH_HOURS_MAX, DISPATCH_HOURS_MIN, dispatchCostPer, routineForDate, withRoutineRange } from '../../data/plannerRoutinePeriods.js'
 import PlannerSelect from './PlannerSelect.vue'
 import PlannerSettingsPanel from './PlannerSettingsPanel.vue'
 
@@ -59,11 +68,25 @@ const emit = defineEmits(['save-preferences', 'save-levels'])
 const editor = ref(''), draftPreferences = ref({}), draftLevels = ref({}), base = ref(''), draftBase = ref(''), loadedRevision = ref(0), busy = ref(false), localError = ref('')
 let generation = 0
 onBeforeUnmount(() => { generation++ })
-const preferenceFields = [{ key: 'luoyang', id: 'luoyang', label: '洛阳派遣', max: PLANNER_RULES.maxDispatchCount }, { key: 'shouchun', id: 'shouchun', label: '寿春派遣', max: PLANNER_RULES.maxDispatchCount }, { key: 'purchaseCount', id: 'purchase', label: '购买体力', max: PLANNER_RULES.maxPurchaseCount }]
+const locations = [{ id: 'luoyang', label: '洛阳' }, { id: 'shouchun', label: '寿春' }]
+const feiyunOptions = [{ id: 'none', label: '无' }, ...locations]
+const preferenceFields = [
+  ...locations.flatMap(location => [
+    { key: location.id, id: location.id, label: location.label + '派遣次数', min: 0, max: PLANNER_RULES.maxDispatchCount },
+    { key: location.id + 'Hours', id: location.id + '-hours', label: location.label + '时长（小时）', min: DISPATCH_HOURS_MIN, max: DISPATCH_HOURS_MAX, location }
+  ]),
+  { key: 'purchaseCount', id: 'purchase', label: '购买体力次数', min: 0, max: PLANNER_RULES.maxPurchaseCount }
+]
+const dispatchSummary = settings => locations.map(({ id, label }) => `${label} ${settings[id]} 次×${settings[id + 'Hours']}h`).join(' · ')
 const savedKey = () => JSON.stringify(editor.value === 'preferences' ? props.preferences : props.levels)
 const dirty = computed(() => Boolean(editor.value) && (JSON.stringify(editor.value === 'preferences' ? draftPreferences.value : draftLevels.value) !== draftBase.value || editor.value === 'preferences' && (fromDate.value !== (props.today || '') || Boolean(endDate.value))))
 const stale = computed(() => Boolean(editor.value) && (base.value !== savedKey() || editor.value === 'levels' && loadedRevision.value !== props.revision))
-const purchaseCost = computed(() => PURCHASE_CUMULATIVE[normalizePlannerPreferences(draftPreferences.value).purchaseCount])
+const purchaseCost = computed(() => PURCHASE_CUMULATIVE[draftPreferences.value.purchaseCount] ?? 0)
+const draftDispatchCosts = computed(() => Object.fromEntries(locations.map(({ id }) => {
+  const hours = draftPreferences.value[id + 'Hours']
+  return [id, Number.isInteger(hours) && hours >= DISPATCH_HOURS_MIN && hours <= DISPATCH_HOURS_MAX
+    ? dispatchCostPer(id, draftPreferences.value) : null]
+})))
 const levelSummary = computed(() => TRAINING_GROUPS.map(group => group.name + ' ' + (group.id === 'experience' ? group.stages.find(stage => stage.level === props.levels[group.id])?.name || '未设置' : props.levels[group.id] + ' 层')).join(' · '))
 
 const effectivePreferences = computed(() => routineForDate(props.preferences, props.today || ''))
@@ -82,11 +105,11 @@ function selectPeriod(index) {
   fromDate.value = period.fromDate < props.today ? props.today : period.fromDate
   endDate.value = next ? addCalendarDays(next.fromDate, -1) : ''
   if (endDate.value > props.lastDate) endDate.value = props.lastDate
-  draftPreferences.value = normalizePlannerPreferences({ ...props.preferences, ...period })
+  draftPreferences.value = normalizePlannerPreferences(routineForDate(props.preferences, fromDate.value))
 }
 function close() { generation++; editor.value = ''; busy.value = false; localError.value = '' }
 watch(() => [props.accountId, props.planId], () => { close() })
-function adjust(field, delta) { draftPreferences.value[field.key] = Math.min(field.max, Math.max(0, (Number(draftPreferences.value[field.key]) || 0) + delta)) }
+function adjust(field, delta) { draftPreferences.value[field.key] = Math.min(field.max, Math.max(field.min, Math.trunc(Number(draftPreferences.value[field.key]) || 0) + delta)) }
 function save() {
   if (props.disabled || busy.value || stale.value || !dirty.value) return
   localError.value = ''
@@ -118,6 +141,10 @@ defineExpose({ open })
 .routine-dates label { display: grid; gap: 6px; min-width: 0; }
 .routine-dates input { width: 100%; min-width: 0; }
 .routine-field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.routine-feiyun { display: flex; flex-wrap: wrap; gap: 4px 20px; min-width: 0; border: 0; padding: 0; margin: 0; }
+.routine-feiyun legend { padding: 0; font-size: 14px; }
+.routine-feiyun label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.routine-feiyun input[type="radio"] { min-height: 0; margin: 0; padding: 0; accent-color: var(--tea); }
 label { font-size: 14px; line-height: 1.5; }
 .routine-counter { display: flex; align-items: center; gap: 6px; }
 .routine-counter input { width: 64px; min-width: 0; text-align: center; }

@@ -12,6 +12,7 @@
           </button>
           <div id="planner-tools-actions" class="planner-tools-actions" :class="{ 'is-open': plannerToolsOpen }" @click="plannerToolsOpen = false">
             <button v-if="activePlan" type="button" class="status-action secondary" :disabled="cloudBlocked" @click="toggleSettings"><SlidersHorizontal :size="15" aria-hidden="true" />规划设置</button>
+            <button v-if="canPausePlan" type="button" class="status-action secondary" :disabled="cloudBlocked || schedulePending" @click="openScheduleAction('pause')">暂停清单</button>
             <button class="planner-refresh" type="button" :disabled="loading || !accountId" title="刷新当前库存快照" @click="refreshSnapshot()">
               <RefreshCw :size="16" :class="{ spin: loading }" aria-hidden="true" />
               <span>{{ loading ? '同步中' : '刷新库存' }}</span>
@@ -26,13 +27,13 @@
       <Info :size="18" aria-hidden="true" />
       <span>登录并选择子账号后，才能读取当前库存和培养目标。</span>
     </div>
-    <div v-else-if="error && !fixedSchedule" class="planner-state is-error" role="alert">
+    <div v-else-if="error && !fixedSchedule && !scheduledPlan" class="planner-state is-error" role="alert">
       <CircleAlert :size="18" aria-hidden="true" />
       <span>{{ error }}</span>
       <button type="button" @click="refreshSnapshot()">重试</button>
     </div>
     <template v-else>
-      <p v-if="error" class="planner-error" role="alert">库存同步失败：{{ error }}。已保存日程仍可查看。</p>
+      <p v-if="error" class="planner-error" role="alert">库存同步失败：{{ error }}。{{ fixedSchedule ? '已保存日程仍可查看。' : '' }}</p>
       <div v-if="planNotice" class="planner-notice" role="status">
         <Check :size="15" aria-hidden="true" />
         <span>{{ planNotice }}</span>
@@ -59,6 +60,8 @@
               ref="trainingPlanPickerRef"
               :plans="workspace.plans"
               :active-plan="activePlan"
+              :can-edit-start="!fixedSchedule && Boolean(cloudSnapshot) && !scheduleLoading"
+              :today="plannerToday"
               :member-ids="activeMemberIds"
               :favorite-ids="favoriteIds"
               :catalog-entries="catalogEntries"
@@ -76,14 +79,18 @@
         </fieldset>
         <div v-if="isPhone" ref="plannerToolsRow" class="planner-tools-row"></div>
       </div>
-      <PlannerNextStep v-if="viewMode === 'display'" :action="plannerNextAction" :action-disabled="cloudBlocked" @action="plannerNextAction.run()">
+      <PlannerNextStep v-if="viewMode === 'display' || scheduleLocked" :action="plannerNextAction" :action-disabled="cloudBlocked" @action="plannerNextAction.run()">
         <template v-if="isLoggedIn && accountId" #actions>
           <button type="button" class="planner-record" aria-haspopup="dialog" aria-controls="reward-entry-panel"
             :disabled="Boolean(inventoryRecordUnavailableReason || recordBusy)"
             :title="inventoryRecordUnavailableReason || (recordBusy ? '正在处理录入，请稍候' : '记录获得、使用与兑换')"
             @click="emit('record', $event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
         </template>
-        <div v-if="activePlan && planRows.length && plannerSimulation.status !== 'invalid'" class="status-metrics" role="group" aria-label="养成进度概览">
+        <div v-if="scheduledPlan && planRows.length" class="status-metrics schedule-estimate" role="group" aria-label="清单估算">
+          <div class="status-metric"><span>总缺口</span><details v-if="estimateGaps.length" class="estimate-gaps"><summary>{{ estimateGaps.length }} 项</summary><ul><li v-for="gap in estimateGaps" :key="gap.id">{{ gap.name }} <b>{{ formatNumber(gap.amount) }}</b></li></ul></details><strong v-else class="metric-state">{{ estimateReady && !hasUnknownRequirements ? '已备齐' : '—' }}</strong></div>
+          <div class="status-metric status-metric-primary"><span>估算需要</span><strong :class="{ 'metric-state': !estimateReady || plannerSimulation.etaDays == null || hasUnknownRequirements }">{{ estimateDaysLabel }}</strong><p class="metric-explanation">{{ estimateDateLabel }}</p></div>
+        </div>
+        <div v-else-if="activePlan && planRows.length && !pausedPlan && plannerSimulation.status !== 'invalid'" class="status-metrics" role="group" aria-label="养成进度概览">
           <div class="status-metric status-metric-primary"><span>预计还需</span><strong :class="{ 'metric-state': loading || Boolean(error) || hasUnknownRequirements || scheduleDifferences.goalsChanged || scheduleTiming.remainingDays == null || scheduleTiming.remainingDays === 0 }">{{ plannerEtaLabel }}</strong><p class="metric-explanation">{{ plannerEtaExplanation }}</p></div>
           <div class="status-metric"><span>刷取材料备齐度</span><strong v-if="!materialProgressStatus">{{ plannerProgress }}<small>%</small></strong><strong v-else class="metric-state">{{ materialProgressStatus }}</strong><div v-if="!materialProgressStatus" class="material-readiness-track" aria-hidden="true"><i :style="{ width: plannerProgress + '%' }"></i></div></div>
         </div>
@@ -271,7 +278,7 @@
           <button type="button" class="workspace-return" @click="openPlanner('display', true)"><ChevronLeft :size="16" aria-hidden="true" />返回日程</button>
         </div>
         <div class="workspace-feedback">
-          <div v-if="cloudStatusLabel !== '日程已保存到云端'" class="cloud-status" role="status" aria-live="polite">{{ cloudStatusLabel }}</div>
+          <div v-if="cloudStatusLabel && cloudStatusLabel !== '日程已保存到云端'" class="cloud-status" role="status" aria-live="polite">{{ cloudStatusLabel }}</div>
           <p v-if="viewMode === 'edit' && !fixedSchedule && firstScheduleSaveReason" id="first-schedule-save-hint" class="planner-footnote">{{ firstScheduleSaveReason }}</p>
           <div v-if="cloudError" class="cloud-recovery" role="alert"><p>{{ cloudError }}</p><button v-if="!migration" type="button" @click="loadCloud">重新读取</button></div>
           <template v-for="kind in ['workspace', 'schedule']" :key="kind">
@@ -291,10 +298,10 @@
         <p v-else-if="currentDay.paused" class="balance-warning" role="status">前面的日期有无效日程，修正后继续推进。</p>
         <p v-if="currentDay.warnings?.length" class="planner-footnote">{{ currentDay.warnings.join('；') }}</p>
         </div>
-        <section v-show="viewMode === 'display'" class="planner-view planner-display" aria-label="养成规划展示">
+        <section v-show="viewMode === 'display'" class="planner-view planner-display" :class="{ 'is-plan-paused': pausedPlan, 'is-plan-estimate': scheduledPlan }" aria-label="养成规划展示">
           <div v-show="plannerView === 'overall'" id="planner-overall-view" class="planner-overall-view">
-            <PlannerOverallSummary :today="plannerToday" :timeline="plannerTimeline" :status="plannerSimulation.status" :awaiting-recalculation="plannerSimulation.awaitingRecalculation" :loading="loading || targetLoading || cloudLoading || scheduleLoading" :unavailable="Boolean(error || targetError || cloudError) || !inventoryReady" />
-            <div class="planner-comparison-entry"><button v-if="!reviewingHistory" type="button" class="status-action secondary" :disabled="cloudBlocked" @click="openExactOptimizer">方案对比</button><p>比较不同策略的完成时间</p></div>
+            <PlannerOverallSummary :today="plannerToday" :timeline="plannerTimeline" :status="plannerSimulation.status" :estimated="scheduledPlan" :awaiting-recalculation="!pausedPlan && plannerSimulation.awaitingRecalculation" :loading="loading || targetLoading || cloudLoading || scheduleLoading" :unavailable="Boolean(error || targetError || cloudError) || !inventoryReady" />
+            <div class="planner-comparison-entry"><button v-if="!reviewingHistory" type="button" class="status-action secondary" :disabled="cloudBlocked || scheduleLocked" @click="openExactOptimizer">方案对比</button><p>{{ scheduleLockMessage || '比较不同策略的完成时间' }}</p></div>
             <p class="planner-footnote">{{ aggregateMoneyLabel }}。</p>
             <p v-if="plannerCycleNotice" class="schedule-plan-note">{{ plannerCycleNotice }}</p>
             <details class="planner-calc-notes">
@@ -306,20 +313,20 @@
             </details>
           </div>
           <div v-show="plannerView === 'today'" id="planner-daily-view" class="planner-daily-view">
-          <PlannerDateTabs :dates="plannerDates" :selected="selectedDate" :manual-plans="manualPlans" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
+          <PlannerDateTabs v-if="plannerDates.length || pastScheduleCount" :dates="plannerDates" :pause-gaps="pauseGaps" :selected="selectedDate" :manual-plans="manualPlans" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked || scheduleLocked" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
         <p v-if="currentDay.errors?.length" class="balance-warning" role="alert">{{ reviewingHistory ? '这一天的安排超出了体力。已过的日期不能修改，可以用上方按钮从今天重新安排。' : currentDay.errors.join('；') + '。当日与后续推进暂停，修正后重算。' }}</p>
         <p v-else-if="currentDay.paused" class="balance-warning" role="status">前面的日期有无效日程，修正后继续推进。</p>
         <p v-if="currentDay.legacy" class="planner-footnote">此日来自旧版手工日程，未记录历史库存，仅保留原安排。</p>
         <p v-if="reviewingHistory" class="planner-footnote">正在回顾已过日期的已保存安排与预测产出；「已过」不代表实际执行完成。</p>
         <p v-if="outsideManualDates.length" class="planner-footnote">周期外固定日仍保留，可查看或恢复推荐：<span v-for="date in outsideManualDates" :key="date" class="outside-manual-date"><time :datetime="date">{{ formatLongDate(date) }}</time><button type="button" class="workspace-link" :aria-label="'查看 ' + formatLongDate(date) + ' 日程'" :title="'查看 ' + formatLongDate(date) + ' 日程'" @click="selectDate(date); viewMode = 'edit'; setPlannerStep('daily', false)"><CalendarDays :size="18" aria-hidden="true" /></button></span></p>
         <p v-if="!reviewingHistory && currentDay.warnings?.length" class="planner-footnote">{{ currentDay.warnings.join('；') }}</p>
-          <PlannerRecalculateNotice v-if="pendingRecalculation" :date-label="currentDateLabel" :busy="schedulePending" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || scheduleDifferences.goalsChanged || currentDay.paused" @recalculate="recalculateFromCurrentDay" />
+          <PlannerRecalculateNotice v-if="!scheduleLocked && pendingRecalculation" :date-label="currentDateLabel" :busy="schedulePending" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || scheduleDifferences.goalsChanged || currentDay.paused" @recalculate="recalculateFromCurrentDay" />
 
-          <div class="display-grid">
+          <div v-if="!pausedPlan || selectedSavedDay" class="display-grid">
             <section ref="dayPlanRef" class="planner-card day-plan" tabindex="-1" aria-label="当日安排">
               <div class="card-heading">
                 <div><span class="card-kicker">{{ currentDateLabel }} · 模拟计划</span><h3>当日方案</h3></div>
-                <div class="day-plan-actions"><span class="plan-badge" :class="{ manual: currentDay.manual, exact: deadlineAlternativePlanAdopted }">{{ planBadgeLabel }}</span><button v-if="!reviewingHistory" ref="dayEditRef" type="button" class="status-action secondary" :disabled="scheduleActionBlocked" @click="editSchedule('daily')"><Pencil :size="15" aria-hidden="true" />编辑当日</button></div>
+                <div class="day-plan-actions"><span class="plan-badge" :class="{ manual: currentDay.manual, exact: deadlineAlternativePlanAdopted }">{{ planBadgeLabel }}</span><button v-if="!reviewingHistory" ref="dayEditRef" type="button" class="status-action secondary" :disabled="scheduleActionBlocked || scheduleLocked" @click="editSchedule('daily')"><Pencil :size="15" aria-hidden="true" />编辑当日</button></div>
               </div>
               <dl class="day-totals" :class="{ 'without-coins': todayTotals.coinsSpent === 0 }" aria-label="当日体力与白金币概览">
                 <div class="gain"><dt>体力获取</dt><dd>{{ formatStamina(todayTotals.gains) }}</dd></div>
@@ -363,7 +370,8 @@
             </section>
             <CultivationProgress :rows="progressItems" :date-label="currentDateLabel" />
           </div>
-          <p class="planner-footnote">{{ deadlineAlternativePlanAdopted ? '已采用期限补足方案，请按体力日程准备体力，并核对购买与派遣。' : currentDay.manual ? '当前为手工计划；调整体力收支后，可重新计算当日及后续日程。' : '按当前偏好推荐；编辑任意一天后，整份日程会固定保存。' }}</p>
+          <section v-else class="planner-card day-plan paused-empty" aria-label="当日安排"><h3>当日方案</h3><p>清单已暂停</p></section>
+          <p class="planner-footnote">{{ scheduleLockMessage || (deadlineAlternativePlanAdopted ? '已采用期限补足方案，请按体力日程准备体力，并核对购买与派遣。' : currentDay.manual ? '当前为手工计划；调整体力收支后，可重新计算当日及后续日程。' : '按当前偏好推荐；编辑任意一天后，整份日程会固定保存。') }}</p>
           </div>
         </section>
 
@@ -371,7 +379,7 @@
           <nav ref="plannerStepsRef" class="planner-steps" aria-label="日程编辑步骤">
             <ol>
               <li v-for="(step, index) in plannerSteps" :key="step.id">
-                <button type="button" :aria-current="plannerStep === step.id ? 'step' : undefined" :aria-controls="'planner-step-' + step.id" @click="setPlannerStep(step.id)">
+                <button type="button" :aria-current="plannerStep === step.id ? 'step' : undefined" :aria-controls="'planner-step-' + step.id" :disabled="scheduleLocked && step.id !== 'conditions'" @click="setPlannerStep(step.id)">
                   <span class="step-number" aria-hidden="true">{{ index + 1 }}</span><span>{{ step.label }}</span>
                 </button>
               </li>
@@ -411,13 +419,13 @@
             <div class="editor-main">
               <section v-show="plannerStep === 'conditions'" id="planner-step-conditions" ref="plannerConditionsRef" class="planning-panel conditions-workspace" tabindex="-1" aria-label="规划条件">
                 <header class="planning-panel-heading"><div><h3>规划条件</h3></div><span class="conditions-account">当前子账号</span></header>
-  <div class="planning-mode" role="group" aria-label="规划模式"><button type="button" :class="{ active: !goalMode }" :aria-pressed="!goalMode" @click="goalMode = false"><CalendarDays :size="17" aria-hidden="true" />常规日程规划</button><button type="button" class="goal-mode" :class="{ active: goalMode }" :aria-pressed="goalMode" @click="goalMode = true"><Target :size="17" aria-hidden="true" />按目标天数规划</button></div>
+  <div class="planning-mode" role="group" aria-label="规划模式"><button type="button" :class="{ active: !goalMode }" :aria-pressed="!goalMode" @click="goalMode = false"><CalendarDays :size="17" aria-hidden="true" />常规日程规划</button><button type="button" class="goal-mode" :class="{ active: goalMode }" :aria-pressed="goalMode" :disabled="scheduleLocked" @click="goalMode = true"><Target :size="17" aria-hidden="true" />按目标天数规划</button></div>
 <section id="planning-conditions" class="conditions-content">
   <section class="condition-module strategy-conditions" aria-labelledby="core-conditions-title">
     <header class="condition-module-heading"><h3 id="core-conditions-title">{{ goalMode ? '你想多久养成？' : '你想怎么养？' }}</h3><p>{{ goalMode ? '设定期限，比较完成清单所需的白金币。' : '选择培养策略，决定材料备齐的先后。' }}</p></header>
     <div v-if="!goalMode" class="strategy-cards" role="group" aria-label="培养策略">
-      <button type="button" :class="{ active: strategy === 'overall' }" :aria-pressed="strategy === 'overall'" :disabled="scheduleActionBlocked" @click="setStrategy('overall')"><Users :size="28" aria-hidden="true" /><span><b>整体完成</b><small>以整个清单尽早备齐材料为目标</small></span><Check v-if="strategy === 'overall'" :size="18" aria-hidden="true" /></button>
-      <button type="button" :class="{ active: strategy === 'priority' }" :aria-pressed="strategy === 'priority'" :disabled="scheduleActionBlocked" @click="setStrategy('priority')"><ListOrdered :size="28" aria-hidden="true" /><span><b>优先完成密探</b><small>按清单顺序优先备齐各密探材料</small></span><Check v-if="strategy === 'priority'" :size="18" aria-hidden="true" /></button>
+      <button type="button" :class="{ active: strategy === 'overall' }" :aria-pressed="strategy === 'overall'" :disabled="scheduleActionBlocked || pausedPlan" @click="setStrategy('overall')"><Users :size="28" aria-hidden="true" /><span><b>整体完成</b><small>以整个清单尽早备齐材料为目标</small></span><Check v-if="strategy === 'overall'" :size="18" aria-hidden="true" /></button>
+      <button type="button" :class="{ active: strategy === 'priority' }" :aria-pressed="strategy === 'priority'" :disabled="scheduleActionBlocked || pausedPlan" @click="setStrategy('priority')"><ListOrdered :size="28" aria-hidden="true" /><span><b>优先完成密探</b><small>按清单顺序优先备齐各密探材料</small></span><Check v-if="strategy === 'priority'" :size="18" aria-hidden="true" /></button>
     </div>
 <div v-if="goalMode" class="goal-conditions">
   <div class="settings-block-head"><h3>目标天数</h3><span>独立试算</span></div>
@@ -449,20 +457,21 @@
 </section>
     </details>
   </section>
-  <PlannerRoutineSettings ref="routineSettingsRef" :today="plannerToday" :last-date="customDailyLastDate" :preferences="plannerPreferences" :levels="workspace.trainingLevels" :account-id="accountId" :plan-id="workspace.activePlanId" :revision="workspace.revision" :disabled="scheduleActionBlocked" @save-preferences="saveRoutinePreferences" @save-levels="saveTrainingLevels">
-  <div class="routine-custom-actions"><button type="button" class="action-button" :disabled="scheduleActionBlocked || goalMode" @click="customDailyRef?.open()">自定义每日支出</button><button type="button" class="action-button" :disabled="templatesLoading || !templateOwner" @click="templateManagerRef?.open()">管理常用支出</button><button v-if="dailySettingsOrigin" type="button" class="action-button" @click="returnToDaily">返回每日记录</button></div>
-  <div v-if="customRuleEntries.length" class="custom-rule-list"><span>持续每日安排</span><button v-for="item in customRuleEntries" :key="item.id" type="button" class="workspace-link workspace-text" :disabled="scheduleActionBlocked || goalMode" @click="customDailyRef?.open(item)">{{ item.label }} · {{ item.dailyStatus }} · 管理每日安排</button></div>
+  <PlannerRoutineSettings ref="routineSettingsRef" :today="plannerToday" :last-date="customDailyLastDate" :preferences="plannerPreferences" :levels="workspace.trainingLevels" :account-id="accountId" :plan-id="workspace.activePlanId" :revision="workspace.revision" :disabled="scheduleActionBlocked || pausedPlan" @save-preferences="saveRoutinePreferences" @save-levels="saveTrainingLevels">
+  <div class="routine-custom-actions"><button type="button" class="action-button" :disabled="scheduleActionBlocked || scheduleLocked || goalMode" @click="customDailyRef?.open()">自定义每日支出</button><button type="button" class="action-button" :disabled="templatesLoading || !templateOwner" @click="templateManagerRef?.open()">管理常用支出</button><button v-if="dailySettingsOrigin" type="button" class="action-button" @click="returnToDaily">返回每日记录</button></div>
+  <div v-if="customRuleEntries.length" class="custom-rule-list"><span>持续每日安排</span><button v-for="item in customRuleEntries" :key="item.id" type="button" class="workspace-link workspace-text" :disabled="scheduleActionBlocked || scheduleLocked || goalMode" @click="customDailyRef?.open(item)">{{ item.label }} · {{ item.dailyStatus }} · 管理每日安排</button></div>
   </PlannerRoutineSettings>
-  <PlannerDailySources ref="dailySourcesRef" :sources="workspace.staminaSources" :account-id="accountId" :plan-id="workspace.activePlanId" :revision="workspace.revision" :game="game" :today="plannerToday" :selected-date="selectedDate" :gains="currentDay?.planned.gains || []" :disabled="scheduleActionBlocked" :allow-application="!goalMode" :preview="visibleDailySourcePreview" @save="saveDailySources" @preview="previewDailySources" @apply="applyDailySources" @clear-preview="dailySourcePreview = null" />
+  <PlannerDailySources ref="dailySourcesRef" :sources="workspace.staminaSources" :account-id="accountId" :plan-id="workspace.activePlanId" :revision="workspace.revision" :game="game" :today="plannerToday" :selected-date="selectedDate" :gains="currentDay?.planned.gains || []" :disabled="scheduleActionBlocked || pausedPlan" :allow-application="!goalMode && !scheduleLocked" :preview-only="scheduledPlan" :preview="visibleDailySourcePreview" @save="saveDailySources" @preview="previewDailySources" @apply="applyDailySources" @clear-preview="dailySourcePreview = null" />
 </section>
                 <footer class="planner-step-actions">
-                  <button type="button" class="workspace-link workspace-text" aria-label="直接编辑每日" title="直接编辑每日" @click="setPlannerStep('daily')"><Pencil :size="18" aria-hidden="true" />直接编辑每日</button>
-                  <button type="button" class="action-button primary" @click="setPlannerStep('comparison')">下一步：方案对比<ChevronRight :size="16" aria-hidden="true" /></button>
+                  <p v-if="scheduleLockMessage">{{ scheduleLockMessage }}</p>
+                  <button type="button" class="workspace-link workspace-text" aria-label="直接编辑每日" title="直接编辑每日" :disabled="scheduleLocked" @click="setPlannerStep('daily')"><Pencil :size="18" aria-hidden="true" />直接编辑每日</button>
+                  <button type="button" class="action-button primary" :disabled="scheduleLocked" @click="setPlannerStep('comparison')">下一步：方案对比<ChevronRight :size="16" aria-hidden="true" /></button>
                 </footer>
               </section>
               <section v-show="plannerStep === 'comparison'" id="planner-step-comparison" ref="plannerComparisonRef" class="planning-panel planner-comparison-step" tabindex="-1" aria-label="方案对比">
                 <div class="planning-condition-summary"><p>{{ plannerConditionSummary }}</p><button type="button" class="workspace-link" aria-label="修改条件" title="修改条件" @click="setPlannerStep('conditions')"><SlidersHorizontal :size="18" aria-hidden="true" /></button></div>
-          <PlannerExactOptimizer embedded date-selection-hint="可在「编辑每日」步骤切换对比起点。" :input="exactPlannerInput" :agent-names="exactAgentNames" :date-label="goalMode ? formatLongDate(plannerToday) : currentDateLabel" :disabled="cloudBlocked || schedulePending || loading || targetLoading || Boolean(error) || (!goalMode && (currentDay.paused || scheduleDifferences.goalsChanged))" @apply="adoptExactPlan" @apply-alternative="adoptDeadlineAlternative">
+          <PlannerExactOptimizer embedded date-selection-hint="可在「编辑每日」步骤切换对比起点。" :input="exactPlannerInput" :agent-names="exactAgentNames" :date-label="goalMode ? formatLongDate(plannerToday) : currentDateLabel" :disabled="scheduleLocked || cloudBlocked || schedulePending || loading || targetLoading || Boolean(error) || (!goalMode && (currentDay.paused || scheduleDifferences.goalsChanged))" @apply="adoptExactPlan" @apply-alternative="adoptDeadlineAlternative">
             <template v-if="showMonthlyCardHint" #calculation-note>
               历练按每类每日 5 次推荐。昭阳生效当天每类可刷 6 次。
               <button type="button" class="monthly-card-hint-action" :disabled="scheduleActionBlocked || reviewingHistory" @click="openDailySettings('monthly')">设置月卡</button>
@@ -476,8 +485,8 @@
                 </footer>
               </section>
               <section v-show="plannerStep === 'daily'" id="planner-step-daily" ref="plannerDailyRef" class="planner-daily-step" tabindex="-1" aria-label="编辑每日">
-<PlannerDateTabs :dates="plannerDates" :selected="selectedDate" :manual-plans="manualPlans" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
-          <PlannerRecalculateNotice v-if="pendingRecalculation" :date-label="currentDateLabel" :busy="schedulePending" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || scheduleDifferences.goalsChanged || currentDay.paused" @recalculate="recalculateFromCurrentDay" />
+<PlannerDateTabs v-if="plannerDates.length" :dates="plannerDates" :pause-gaps="pauseGaps" :selected="selectedDate" :manual-plans="manualPlans" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked || scheduleLocked" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
+          <PlannerRecalculateNotice v-if="!scheduleLocked && pendingRecalculation" :date-label="currentDateLabel" :busy="schedulePending" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || scheduleDifferences.goalsChanged || currentDay.paused" @recalculate="recalculateFromCurrentDay" />
 
           <details ref="fixedLedgerRef" class="fixed-ledger">
             <summary><strong>固定收支</strong><span>获取 {{ formatStamina(fixedLedgerTotals.gains) }} · 支出 {{ formatStamina(fixedLedgerTotals.spends) }}</span><span class="fixed-expand-label">展开</span><span class="fixed-collapse-label">收起</span></summary>
@@ -570,7 +579,7 @@
 
     </div>
     <PlannerCustomSpendManager ref="templateManagerRef" :templates="commonSpendTemplates" :owner="templateOwner" :busy="templateState.saving || templatesLoading" :error="templateError" :resources="yieldResourceOptions" :resource-name="resourceName" @save="saveCommonSpends" @retry="recoverCommonSpends('retry', $event)" @discard="recoverCommonSpends('discard', $event)" />
-    <PlannerCustomDailySpend ref="customDailyRef" :rules="customRules" :templates="commonSpendTemplates" :today="plannerToday" :date="selectedDate" :last-date="customDailyLastDate" :context-key="customDailyContext" :disabled="scheduleActionBlocked || goalMode" :resource-name="resourceName" :resources="yieldResourceOptions" @preview="previewCustomDaily" @apply="applyCustomDaily" />
+    <PlannerCustomDailySpend ref="customDailyRef" :rules="customRules" :templates="commonSpendTemplates" :today="plannerToday" :date="selectedDate" :last-date="customDailyLastDate" :context-key="customDailyContext" :disabled="scheduleActionBlocked || scheduleLocked || goalMode" :resource-name="resourceName" :resources="yieldResourceOptions" @preview="previewCustomDaily" @apply="applyCustomDaily" />
     <Teleport to="body">
       <div v-if="props.active && props.isLoggedIn && props.accountId && workspace.activePlanId && scheduleSaveStatus" v-planner-save-toast-body class="planner-save-toast" :class="'is-' + scheduleSaveStatus">
         <RefreshCw v-if="scheduleSaveStatus === 'saving'" class="planner-save-icon spin" :size="22" aria-hidden="true" />
@@ -638,7 +647,7 @@ import { addCalendarDays, businessDayStartIso, BUSINESS_DAY_START_HOUR, BUSINESS
 import OperatorTrainingPlanPicker from './OperatorTrainingPlanPicker.vue'
 import { isOperatorOwned } from '../../utils/operatorFilters.js'
 import { TRAINING_GROUPS, bookExperience, experienceTrainingDays, normalizeTrainingLevels, trainingMaterialEtas, trainingRate, growthTargetReached } from '../../data/operatorTraining.js'
-import { FAVORITES_PLAN_ID, sanitizeTrainingWorkspaceOperators, trainingPlanMemberIds } from '../../data/operatorTrainingPlans.js'
+import { FAVORITES_PLAN_ID, sanitizeTrainingWorkspaceOperators, trainingPlanMemberIds, trainingStartDateLabel } from '../../data/operatorTrainingPlans.js'
 import { getCurrent, listRecords } from '../../api/inventory.js'
 import { avatarUrl, xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
@@ -657,7 +666,7 @@ import { customSpendTemplate, customSpendFromTemplate, customSpendRuleAt, replac
 import { applyCustomSpendRulesToSchedule } from '../../data/fixedPlannerSchedule.js'
 import PlannerDailySources from './PlannerDailySources.vue'
 import PlannerRepeatedSpend from './PlannerRepeatedSpend.vue'
-import { routineForDate } from '../../data/plannerRoutinePeriods.js'
+import { DISPATCH_LOCATIONS, routineForDate } from '../../data/plannerRoutinePeriods.js'
 import PlannerRoutineSettings from './PlannerRoutineSettings.vue'
 import { monthlyCardTrainingLimit, withSourcePeriod, sourcesForDate } from '../../data/dailyStaminaSources.js'
 import { applyDailySourcesToSchedule, applyFixedCustomSpendToSchedule, applyFixedStage624ToSchedule, plannerDateAfter } from '../../data/fixedPlannerSchedule.js'
@@ -699,7 +708,7 @@ const targetBusyIds = ref(new Set())
 const trainingPlanPickerRef = ref(null)
 const { workspace, snapshot: cloudSnapshot, workspaceState, scheduleState, cloudLoading, scheduleLoading, cloudError,
   migration, migrationBusy, cloudBlocked, workspacePending, schedulePending, loadCloud, saveWorkspace, saveSchedule,
-  removeMember, prepareMigration, importLocal, keepCloud, compareMigrationAgain, recover, refreshCloud } = useOperatorPlannerCloud(props, targets, emit)
+  lifecycleBusy, transitionPlan, removeMember, prepareMigration, importLocal, keepCloud, compareMigrationAgain, recover, refreshCloud } = useOperatorPlannerCloud(props, targets, emit)
 const vPlannerSaveToastBody = {
   mounted() { document.body.classList.add('has-planner-save-toast') },
   unmounted() { document.body.classList.toggle('has-planner-save-toast', Boolean(document.querySelector('.planner-save-toast'))) },
@@ -778,20 +787,29 @@ const planNotice = ref('')
 const scheduleAction = ref('')
 const scheduleActionDialog = ref(null)
 const scheduleActionBlocked = computed(() => cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || Boolean(error.value))
-const scheduleActionTitle = computed(() => scheduleAction.value === 'reset' ? '重设日程起始日期' : hidePastSchedule.value ? '展开已过日程' : '收起已过日程')
-const scheduleActionDescription = computed(() => scheduleAction.value === 'reset'
+const scheduleActionTitle = computed(() => scheduleAction.value === 'pause' ? '暂停清单' : scheduleAction.value === 'reset' ? '重设日程起始日期' : hidePastSchedule.value ? '展开已过日程' : '收起已过日程')
+const scheduleActionDescription = computed(() => scheduleAction.value === 'pause'
+  ? '暂停生效后的日程将清除，继续时按最新库存重新安排。'
+  : scheduleAction.value === 'reset'
   ? `从 ${formatLongDate(plannerToday.value)} 开始，按当前库存和清单重新规划。今天及未来的手工安排将清除，持续每日安排保留，按当前体力偏好重新推荐；此前阶段不再出现在日期栏中。`
   : hidePastSchedule.value ? `重新显示当前阶段的 ${pastScheduleCount.value} 条已过日程，供回顾原有安排。`
       : `收起当前阶段的 ${pastScheduleCount.value} 条已过日程，仅改变显示。今天及未来安排保持不变，可随时展开；本机会记住选择。`)
 async function openScheduleAction(action) {
-  if (action === 'reset' && scheduleActionBlocked.value) return
+  if (action === 'reset' && (scheduleActionBlocked.value || scheduleLocked.value)) return
+  if (action === 'pause' && (!canPausePlan.value || cloudBlocked.value || schedulePending.value)) return
   scheduleAction.value = action
   if (action === 'reset') planError.value = ''
   await nextTick()
   scheduleActionDialog.value?.showModal()
 }
-function closeScheduleAction() { scheduleActionDialog.value?.close(); scheduleAction.value = '' }
+function closeScheduleAction() {
+  const restoreMoreFocus = scheduleAction.value === 'pause' && scheduleActionDialog.value?.open
+  scheduleActionDialog.value?.close()
+  scheduleAction.value = ''
+  if (restoreMoreFocus) plannerToolsTrigger.value?.focus()
+}
 function confirmScheduleAction() {
+  if (scheduleAction.value === 'pause') { closeScheduleAction(); changePlanLifecycle('pause'); return }
   if (scheduleAction.value === 'reset') { resetSavedSchedule(); return }
   if (scheduleAction.value === 'history') togglePastSchedule()
   closeScheduleAction()
@@ -858,11 +876,14 @@ const addTrainingStages = computed(() => pendingTrainingGroup.value?.stages.filt
 const selectedTrainingSpend = computed(() => addTrainingStages.value.some(stage => stage.level === selectedSpendStage.value) ? createSpend(pendingSpendChannel.value, { stageLevel: selectedSpendStage.value }) : null)
 const plannerPreferences = ref(normalizePlannerPreferences())
 const strategy = ref('overall')
-const plannerConditionSummary = computed(() => [
-  goalMode.value ? `${goalDays.value} 天内完成 · 最低白金币` : strategy.value === 'priority' ? '按清单顺序优先完成' : '整体最早完成',
-  `每日购买 ${routineForDate(plannerPreferences.value, plannerToday.value).purchaseCount} 次`,
-  `洛阳 ${routineForDate(plannerPreferences.value, plannerToday.value).luoyang} 次 · 寿春 ${routineForDate(plannerPreferences.value, plannerToday.value).shouchun} 次`
-].join(' · '))
+const plannerConditionSummary = computed(() => {
+  const routine = routineForDate(plannerPreferences.value, plannerToday.value)
+  return [
+    goalMode.value ? `${goalDays.value} 天内完成 · 最低白金币` : strategy.value === 'priority' ? '按清单顺序优先完成' : '整体最早完成',
+    `每日购买 ${routine.purchaseCount} 次`,
+    `洛阳 ${routine.luoyang} 次×${routine.luoyangHours}h · 寿春 ${routine.shouchun} 次×${routine.shouchunHours}h`
+  ].join(' · ')
+})
 const plannerOrder = ref([])
 const manualPlans = shallowRef({})
 const fixedSchedule = shallowRef(null)
@@ -878,7 +899,7 @@ function readHidePastSchedule() { try { return localStorage.getItem('yuanhub:pla
 function togglePastSchedule() {
   hidePastSchedule.value = !hidePastSchedule.value
   try { localStorage.setItem('yuanhub:planner:hide-past', String(hidePastSchedule.value)) } catch (_) {}
-  if (hidePastSchedule.value && selectedDate.value < plannerToday.value) selectedDate.value = plannerDates.value[0]
+  if (hidePastSchedule.value && selectedDate.value < plannerToday.value) selectedDate.value = plannerDates.value[0] || plannerToday.value
 }
 const rosterList = ref(null)
 const starTargetId = ref('')
@@ -901,6 +922,11 @@ const EXPERIENCE_BOOK_IDS = new Set(['bingshucanjuan', 'bingshuquanjuan', 'liuta
 const channelColors = Object.freeze({ natural: '#6F9A74', meal: '#678E91', buy: '#6E8FB6', mail: '#6B9D99', event: '#9978AD', gift: '#B47F67', custom: '#887E8F', luoyang: '#7089A2', shouchun: '#eb9685', yinyang: '#8E72A4', exp: '#C58B43', stage624: '#789569', feng: '#B76D58', dishui: '#668FA7' })
 
 const activePlan = computed(() => workspace.value.plans.find(plan => plan.id === workspace.value.activePlanId) || workspace.value.plans[0])
+const scheduledPlan = computed(() => activePlan.value?.status === 'scheduled')
+const pausedPlan = computed(() => activePlan.value?.status === 'paused')
+const scheduleLocked = computed(() => scheduledPlan.value || pausedPlan.value)
+const scheduleLockMessage = computed(() => scheduledPlan.value ? '开始清单后可用' : pausedPlan.value ? '继续清单后可用' : '')
+const canPausePlan = computed(() => Boolean(activePlan.value && !scheduleLocked.value && cloudSnapshot.value?.schedule && !scheduleLoading.value))
 const activeMemberIds = computed(() => {
   const members = trainingPlanMemberIds(activePlan.value, props.favoriteIds)
   if (activePlan.value?.source !== 'favorites') return members
@@ -1132,13 +1158,38 @@ const planRows = computed(() => {
 })
 const plannerLevels = computed(() => normalizeTrainingLevels(workspace.value.trainingLevels))
 const plannerOrderForOptimization = computed(() => strategy.value === 'priority' ? orderedRosterIds.value : baseRosterIds.value)
-const plannerHorizonDates = computed(() => Array.from({ length: plannerRules.maxEtaDays }, (_, index) => addDays(plannerStartDate.value, index)))
+const estimateStartDate = computed(() => activePlan.value?.startDate || plannerToday.value)
+const estimatePreferences = computed(() => {
+  const preferences = plannerPreferences.value
+  const sources = workspace.value.staminaSources
+  const start = estimateStartDate.value
+  if (!scheduledPlan.value || !sources || sourcesForDate(preferences, start)) return preferences
+  return { ...preferences, sourcePeriods: [{ fromDate: start, sources }, ...(preferences.sourcePeriods || [])] }
+})
+const plannerHorizonDates = computed(() => Array.from({ length: plannerRules.maxEtaDays }, (_, index) =>
+  addDays(scheduledPlan.value ? estimateStartDate.value : plannerStartDate.value, index)))
 const livePlannerSimulation = computed(() => simulatePlanner({
   initialState: plannerInitialState.value, groups: TRAINING_GROUPS, levels: plannerLevels.value,
-  strategy: strategy.value, agentOrder: plannerOrderForOptimization.value, preferences: plannerPreferences.value,
+  strategy: strategy.value, agentOrder: plannerOrderForOptimization.value, preferences: estimatePreferences.value,
   manualPlans: manualPlans.value, dates: plannerHorizonDates.value
 }))
-const plannerSimulation = computed(() => fixedSchedule.value?.result || livePlannerSimulation.value)
+const plannerSimulation = computed(() => scheduledPlan.value ? livePlannerSimulation.value : (fixedSchedule.value?.result || livePlannerSimulation.value))
+const estimateReady = computed(() => inventoryReady.value && !loading.value && !targetLoading.value && !targetError.value && !error.value)
+const estimateGaps = computed(() => {
+  if (!estimateReady.value) return []
+  const materials = new Map()
+  const hearts = []
+  for (const row of planRows.value) {
+    for (const { id, gap } of row.calculation.gaps) materials.set(id, (materials.get(id) || 0) + gap)
+    if (row.calculation.experienceGap) materials.set('__xp__', (materials.get('__xp__') || 0) + row.calculation.experienceGap)
+    if (row.calculation.heartGap) hearts.push({ id: 'heart:' + row.id, name: row.name + '心纸', amount: row.calculation.heartGap })
+  }
+  return [...Array.from(materials, ([id, amount]) => ({ id, name: resourceName(id), amount })), ...hearts]
+})
+const estimateDaysLabel = computed(() => !estimateReady.value ? '—' : hasUnknownRequirements.value ? '仅估算已知材料'
+  : plannerSimulation.value.etaDays == null ? simulationLabel(plannerSimulation.value) : formatEta(plannerSimulation.value.etaDays))
+const estimateDateLabel = computed(() => estimateReady.value && !hasUnknownRequirements.value && plannerSimulation.value.etaDays > 0
+  ? `刷取材料预计 ${formatLongDate(addDays(estimateStartDate.value, plannerSimulation.value.etaDays - 1))} 备齐` : '')
 const liveScheduleContext = computed(() => ({ date: plannerToday.value, initialState: plannerInitialState.value,
   requiredState: plannerRequirementState.value, stock: { ...currentItems.value, __xp__: experienceStock(currentItems.value) },
   goals: Object.fromEntries(requirementPlanRows.value.map(row => {
@@ -1149,7 +1200,7 @@ const liveScheduleContext = computed(() => ({ date: plannerToday.value, initialS
   })),
   levels: plannerLevels.value, strategy: strategy.value, agentOrder: plannerOrderForOptimization.value, preferences: plannerPreferences.value }))
 const scheduleDifferences = computed(() => fixedScheduleDifferences(fixedSchedule.value, liveScheduleContext.value))
-const scheduleNeedsUpdate = computed(() => !loading.value && !targetLoading.value && !error.value &&
+const scheduleNeedsUpdate = computed(() => !scheduleLocked.value && !loading.value && !targetLoading.value && !error.value &&
   (scheduleDifferences.value.goalsChanged || scheduleDifferences.value.resources.length > 0))
 const scheduleDifferenceLabel = computed(() => {
   const resources = scheduleDifferences.value.resources
@@ -1165,19 +1216,29 @@ const deadlineAlternativePlanAdopted = computed(() => !scheduleDifferences.value
 const pendingRecalculation = computed(() => reviewingHistory.value ? false : pendingScheduleEdits(fixedSchedule.value, selectedDate.value))
 const scheduleTiming = computed(() => plannerTiming(plannerSimulation.value, fixedSchedule.value?.baselineDate || plannerStartDate.value, plannerToday.value))
 const plannerTimeline = computed(() => fixedSchedule.value ? visibleFixedScheduleTimeline(fixedSchedule.value) : plannerSimulation.value.timeline)
+const selectedSavedDay = computed(() => plannerTimeline.value.find(day => day.date === selectedDate.value))
+const pauseGaps = computed(() => (fixedSchedule.value?.pausePeriods || []).flatMap(({ fromDate, endDate }) => {
+  if (!endDate || (hidePastSchedule.value && endDate < plannerToday.value) ||
+      (fixedSchedule.value.context.displayStartDate && endDate < fixedSchedule.value.context.displayStartDate)) return []
+  const before = plannerDates.value.find(date => date >= endDate)
+  const days = calendarDayOffset(fromDate, endDate)
+  return before && days > 0 ? [{ before, days, fromDate }] : []
+}))
 const plannerCycleDays = computed(() => Math.min(plannerRules.maxEtaDays, Math.max(1, plannerTimeline.value.length, dateOffset(selectedDate.value) + 1)))
-const allPlannerDates = computed(() => [...new Set([
+const allPlannerDates = computed(() => pausedPlan.value ? plannerTimeline.value.map(day => day.date)
+  : scheduledPlan.value ? (plannerSimulation.value.timeline.length ? plannerSimulation.value.timeline.map(day => day.date) : [estimateStartDate.value])
+  : [...new Set([
   ...(fixedSchedule.value ? plannerTimeline.value.map(day => day.date) : Array.from({ length: plannerCycleDays.value }, (_, index) => addDays(plannerStartDate.value, index))),
   ...(hasDailyRules.value ? Array.from({ length: 90 }, (_, index) => addDays(plannerToday.value, index)) : []),
   ...Object.keys(manualPlans.value).filter(date => !fixedSchedule.value?.context.displayStartDate || date >= fixedSchedule.value.context.displayStartDate)
 ])].sort())
 const pastScheduleCount = computed(() => allPlannerDates.value.filter(date => date < plannerToday.value).length)
 const plannerDates = computed(() => {
-  if (!hidePastSchedule.value) return allPlannerDates.value
+  if (!hidePastSchedule.value || scheduledPlan.value) return allPlannerDates.value
   const future = allPlannerDates.value.filter(date => date >= plannerToday.value)
-  return future.length ? future : [plannerToday.value]
+  return future.length || pausedPlan.value ? future : [plannerToday.value]
 })
-const derivedPreviewDates = computed(() => hasDailyRules.value ? allPlannerDates.value.filter(date => date >= plannerToday.value && !manualPlans.value[date] && !plannerTimeline.value.some(day => day.date === date)) : [])
+const derivedPreviewDates = computed(() => !scheduleLocked.value && hasDailyRules.value ? allPlannerDates.value.filter(date => date >= plannerToday.value && !manualPlans.value[date] && !plannerTimeline.value.some(day => day.date === date)) : [])
 const firstScheduleSaveReason = computed(() => {
   if (!props.isLoggedIn || !props.accountId) return '请先登录并选择子账号'
   if (cloudLoading.value || scheduleLoading.value) return '正在读取培养清单与日程，请稍候'
@@ -1189,13 +1250,23 @@ const firstScheduleSaveReason = computed(() => {
   if (targetError.value) return '培养目标尚未准备好，请重新读取目标'
   if (!requirementPlanRows.value.length) return '请先将密探加入培养清单并设置目标'
   if (hasUnknownRequirements.value) return '部分培养目标暂无法计算，请先调整目标'
-  if (!livePlannerSimulation.value.timeline?.length || livePlannerSimulation.value.status === 'invalid') return '当前推荐暂不可用，请检查每日安排与规划条件'
+  if (!scheduledPlan.value && (!livePlannerSimulation.value.timeline?.length || livePlannerSimulation.value.status === 'invalid')) return '当前推荐暂不可用，请检查每日安排与规划条件'
   return ''
 })
 const plannerNextAction = computed(() => {
   if (!activePlan.value && cloudLoading.value) return { message: '正在读取养成清单…' }
   if (!activePlan.value && cloudError.value) return { message: cloudError.value, label: migration.value ? undefined : '重新读取', run: loadCloud }
   if (!activePlan.value) return { message: '先建一张养成清单', label: '建立清单', onboarding: true, disabled: planPickerDisabled.value, run: () => trainingPlanPickerRef.value.openEditor(true) }
+  if (scheduledPlan.value) {
+    const start = activePlan.value.startDate
+    const due = start && start <= plannerToday.value
+    return { message: !start ? '尚未开始 · 按当前库存估算' : due ? '已到计划开始日' : trainingStartDateLabel(start),
+      label: '开始清单', disabled: Boolean(firstScheduleSaveReason.value), disabledReason: firstScheduleSaveReason.value,
+      run: () => changePlanLifecycle('start') }
+  }
+  if (pausedPlan.value) return { message: activePlan.value.pausedAt > plannerToday.value ? '今日进度保留，可照常勾完' : '清单已暂停',
+    label: '继续清单', disabled: !estimateReady.value || schedulePending.value || targetBusyIds.value.size > 0,
+    run: () => changePlanLifecycle('resume') }
   if (!planRows.value.length) return { message: '添加想养成的密探并设定目标', label: '添加密探', onboarding: true, disabled: planPickerDisabled.value, run: () => trainingPlanPickerRef.value.openMemberPicker() }
   if (scheduleNeedsUpdate.value) return {
     message: scheduleDifferences.value.goalsChanged ? '清单或养成目标已变更，日程需要更新' : '库存有变化，可更新日程', label: '更新日程',
@@ -1224,17 +1295,19 @@ const plannerNextAction = computed(() => {
 })
 const cloudStatusLabel = computed(() => {
   if (cloudLoading.value || scheduleLoading.value) return '正在读取云端计划…'
+  if (lifecycleBusy.value) return '正在保存清单与日程…'
   if (scheduleState.value.error) return fixedSchedule.value ? '日程尚未确认保存，可重试' : '规划条件尚未确认保存，日程尚未保存'
   if (cloudError.value || workspaceState.value.error) return '云端同步未完成，请处理下方提示'
   if (schedulePending.value) return fixedSchedule.value ? '正在保存日程…' : '正在保存规划条件，日程尚未保存'
   if (workspacePending.value) return '正在保存培养清单与设置…'
+  if (scheduleLocked.value) return ''
   if (!cloudSnapshot.value?.schedule) return '当前为推荐预览，尚未保存日程'
   if (scheduleNeedsUpdate.value || fixedSchedule.value?.result?.awaitingRecalculation) return '已保存日程需要更新或重新计算'
   if (derivedPreviewDates.value.includes(selectedDate.value)) return '每日规则已保存；当前日期为推荐预览，尚未保存该日日程'
   return '日程已保存到云端'
 })
 const plannerCycleNotice = computed(() => {
-  if (scheduleNeedsUpdate.value || plannerSimulation.value.awaitingRecalculation || ['invalid', 'blocked'].includes(plannerSimulation.value.status)) return ''
+  if (scheduleLocked.value || scheduleNeedsUpdate.value || plannerSimulation.value.awaitingRecalculation || ['invalid', 'blocked'].includes(plannerSimulation.value.status)) return ''
   if (scheduleDifferences.value.goalsChanged) return '清单或培养目标已变更，当前显示的是更新前的日程。'
   if (deadlineAlternativePlanAdopted.value) return '已采用期限补足方案；当前日程按所选期限固定，具体补体力、购买与派遣安排请以每日方案为准。'
   const result = plannerSimulation.value
@@ -1248,10 +1321,13 @@ const plannerCycleNotice = computed(() => {
   return '材料备齐即停止推荐；当前推荐为快速估算。'
 })
 const futureManualCount = computed(() => Object.keys(manualPlans.value).filter(date => date > selectedDate.value).length)
-const outsideManualDates = computed(() => Object.keys(manualPlans.value).filter(date => date >= (fixedSchedule.value?.context.displayStartDate || plannerStartDate.value) && !plannerTimeline.value.some(day => day.date === date)).sort())
+const outsideManualDates = computed(() => scheduleLocked.value ? [] : Object.keys(manualPlans.value).filter(date => date >= (fixedSchedule.value?.context.displayStartDate || plannerStartDate.value) && !plannerTimeline.value.some(day => day.date === date)).sort())
 const currentDay = computed(() => {
-  const day = plannerTimeline.value.find(item => item.date === selectedDate.value)
-  if (day) return day
+  if (selectedSavedDay.value) return selectedSavedDay.value
+  if (pausedPlan.value) {
+    const empty = { gains: [], spends: [] }
+    return { date: selectedDate.value, planned: empty, recommended: empty, start: {}, end: {}, errors: [], warnings: [], progressRows: [] }
+  }
   const start = plannerTimeline.value.at(-1)?.end || plannerInitialState.value
   const options = { groups: TRAINING_GROUPS, levels: plannerLevels.value, strategy: strategy.value, agentOrder: plannerOrderForOptimization.value,
     preferences: plannerPreferences.value, date: selectedDate.value }
@@ -1263,6 +1339,7 @@ const currentDay = computed(() => {
     ...(paused ? { paused: true, end: start, yield: {}, used: {}, surplus: {} } : {}) }
 })
 const planBadgeLabel = computed(() => {
+  if (scheduledPlan.value) return '按当前库存估算'
   if (!plannerTimeline.value.some(day => day.date === selectedDate.value) && hasDailyRules.value && !currentDay.value.manual) return '每日规则预览 · 未保存日程'
   if (!cloudSnapshot.value?.schedule) return '推荐预览 · 未保存'
   if (deadlineAlternativePlanAdopted.value) return '期限补足方案'
@@ -1277,6 +1354,7 @@ const basePlan = computed(() => plannerBasePlan(fixedSchedule.value, currentDay.
 const recommendedTotals = computed(() => planTotals(basePlan.value))
 const exactAgentNames = computed(() => Object.fromEntries(orderedPlanRows.value.map(row => [row.id, row.name || row.id])))
 const exactPlannerInput = computed(() => {
+  if (scheduleLocked.value) return null
   const context = { ...liveScheduleContext.value, accountId: props.accountId, planId: activePlan.value?.id }
   if (!goalMode.value && scheduleDifferences.value.goalsChanged) return null
   if (goalMode.value) return {
@@ -1493,6 +1571,11 @@ async function savePlan(draft, onSaved) {
   let plan = next.plans.find(item => item.id === id)
   if (!plan) { plan = { id, name: draft.name, source: draft.source === 'favorites' ? 'favorites' : 'custom', operatorIds: [], excludedOperatorIds: [], targets: {} }; next.plans.push(plan) }
   plan.name = draft.name
+  if (draft.status) {
+    plan.status = draft.status
+    delete plan.startDate
+    if (draft.startDate) plan.startDate = draft.startDate
+  }
   if (plan.source === 'favorites') {
     plan.operatorIds = draft.operatorIds.filter(item => !props.favoriteIds.has(item))
     plan.excludedOperatorIds = [...props.favoriteIds].filter(item => !draft.operatorIds.includes(item))
@@ -1547,7 +1630,7 @@ function undoPlanChange() { if (undoWorkspace.value) commitWorkspace(JSON.parse(
 function isFixedLedgerEntry(kind, entry) {
   const preferences = routineForDate(plannerPreferences.value, selectedDate.value)
   if (kind === 'spends') {
-    if (['luoyang', 'shouchun'].includes(entry.id)) return preferences[entry.id] > 0
+    if (DISPATCH_LOCATIONS.includes(entry.id)) return preferences[entry.id] > 0
     return customRules.value.some(rule => rule.id === entry.id && customSpendRuleAt(rule, selectedDate.value)?.enabled)
   }
   if (['natural', 'meal'].includes(entry.id)) return true
@@ -1628,7 +1711,7 @@ function restoreDailyRule(id) {
 const customDailySnapshotKey = () => JSON.stringify([customDailyContext.value, plannerToday.value, fixedSchedule.value, manualPlans.value, plannerPreferences.value])
 function previewCustomDaily(request, done) {
   try {
-    if (scheduleActionBlocked.value || goalMode.value || scheduleDifferences.value.goalsChanged) throw new Error('请先处理当前日程，再打开每日安排')
+    if (scheduleActionBlocked.value || scheduleLocked.value || goalMode.value || scheduleDifferences.value.goalsChanged) throw new Error('请先处理当前日程，再打开每日安排')
     if (request.version.fromDate < plannerToday.value || request.version.fromDate > customDailyLastDate.value || request.endDate > customDailyLastDate.value) throw new Error('请选择当前90天内的生效日期')
     const rules = replaceCustomSpendRule(customRules.value, request.id, request.version, request.endDate)
     const schedule = fixedSchedule.value || createFixedSchedule(liveScheduleContext.value, manualPlans.value)
@@ -1667,7 +1750,7 @@ function saveRoutinePreferences(preferences, context, done) {
   if (!sameRoutineContext(context) || scheduleActionBlocked.value || context.base !== JSON.stringify(plannerPreferences.value)) { done(false); return }
   const previous = { preferences: plannerPreferences.value, schedule: fixedSchedule.value, plans: manualPlans.value }
   try {
-    if (context.fromDate) {
+    if (context.fromDate && !scheduledPlan.value) {
       const schedule = fixedSchedule.value || createFixedSchedule(liveScheduleContext.value, manualPlans.value)
       const next = applyCustomSpendRulesToSchedule(schedule, manualPlans.value, preferences.customSpendRules || [], plannerToday.value, context.fromDate, preferences)
       fixedSchedule.value = next.schedule; manualPlans.value = next.manualPlans
@@ -1700,15 +1783,15 @@ function applyPlannerSnapshot(snapshot) {
   plannerToday.value = plannerDateInZone(BUSINESS_TIMEZONE, new Date(), BUSINESS_DAY_START_HOUR)
   if (!fixedSchedule.value && workspace.value.staminaSources) plannerPreferences.value = withSourcePeriod(plannerPreferences.value, workspace.value.staminaSources, plannerToday.value)
   plannerStartDate.value = snapshot?.schedule?.startDate || plannerToday.value
-  if (!plannerDates.value.includes(selectedDate.value)) selectedDate.value = plannerDates.value.includes(plannerToday.value) ? plannerToday.value : plannerDates.value[0]
+  if (!plannerDates.value.includes(selectedDate.value)) selectedDate.value = plannerDates.value.includes(plannerToday.value) ? plannerToday.value : (plannerDates.value[0] || plannerToday.value)
 }
 async function saveDailySources(sources, revision, done, scope) {
-  if (revision !== workspace.value.revision || scheduleActionBlocked.value) { done(false); return }
+  if (revision !== workspace.value.revision || scheduleActionBlocked.value || pausedPlan.value) { done(false); return }
   const context = { accountId: props.accountId, planId: workspace.value.activePlanId }
   const session = workspaceSession.value
   let application
   try {
-    if (scope === 'monthly' || scope === 'fixed') {
+    if (!scheduledPlan.value && (scope === 'monthly' || scope === 'fixed')) {
       if (!context.planId) throw new Error('请先选择培养清单')
       if (scheduleDifferences.value.goalsChanged) throw new Error('培养目标已变化，请先更新当前日程，再保存月卡')
       const schedule = fixedSchedule.value || createFixedSchedule(liveScheduleContext.value, manualPlans.value)
@@ -1741,6 +1824,7 @@ async function saveDailySources(sources, revision, done, scope) {
 }
 function previewDailySources({ fromDate, overwrite }) {
   dailySourcePreview.value = null
+  if (scheduleLocked.value) return
   try {
     if (!workspace.value.staminaSources) throw new Error('请先保存子账号固定来源配置')
     if (scheduleDifferences.value.goalsChanged) throw new Error('培养目标已变化，请先更新当前日程')
@@ -1774,7 +1858,7 @@ function releaseFixedSpend(index) {
 }
 function applyDailySources() {
   const next = visibleDailySourcePreview.value
-  if (!next || cloudBlocked.value || schedulePending.value) return
+  if (!next || cloudBlocked.value || schedulePending.value || scheduleLocked.value) return
   const previous = { schedule: fixedSchedule.value, manualPlans: manualPlans.value, preferences: plannerPreferences.value }
   fixedSchedule.value = next.schedule; manualPlans.value = next.manualPlans; plannerPreferences.value = next.preferences
   if (!persistPlannerSnapshot(false)) {
@@ -1785,7 +1869,7 @@ function applyDailySources() {
   planNotice.value = `已应用固定来源至 ${next.affectedDates} 个日期，保存状态以云端提示为准`
 }
 function persistPlannerSnapshot(revise = true) {
-  if (cloudBlocked.value) return false
+  if (cloudBlocked.value || pausedPlan.value || (scheduledPlan.value && fixedSchedule.value)) return false
   const previous = fixedSchedule.value
   try {
     if (revise && fixedSchedule.value) fixedSchedule.value = reviseFixedSchedule(fixedSchedule.value, liveScheduleContext.value, manualPlans.value)
@@ -1796,12 +1880,37 @@ function persistPlannerSnapshot(revise = true) {
 }
 function generateAndSaveSchedule() {
   // Never replace an existing schedule, including a recovered draft.
-  if (fixedSchedule.value || cloudSnapshot.value?.schedule || firstScheduleSaveReason.value) return
+  if (scheduleLocked.value || fixedSchedule.value || cloudSnapshot.value?.schedule || firstScheduleSaveReason.value) return
   try {
     fixedSchedule.value = createFixedSchedule(liveScheduleContext.value, manualPlans.value)
     plannerStartDate.value = fixedSchedule.value.startDate
     if (!persistPlannerSnapshot(false) && !scheduleState.value.pending) fixedSchedule.value = null
   } catch (err) { planError.value = '日程生成失败：' + err.message }
+}
+async function changePlanLifecycle(action) {
+  syncPlannerClock()
+  if (cloudBlocked.value || schedulePending.value || (action === 'pause' && !canPausePlan.value) ||
+      (action === 'start' && (!scheduledPlan.value || firstScheduleSaveReason.value)) ||
+      (action === 'resume' && (!pausedPlan.value || !estimateReady.value || targetBusyIds.value.size))) return
+  const day = plannerToday.value, session = workspaceSession.value, id = activePlan.value.id
+  const stillHere = () => workspaceSession.value === session && activePlan.value?.id === id
+  try {
+    planError.value = ''
+    const schedule = action !== 'pause' ? createFixedSchedule(liveScheduleContext.value, manualPlans.value, fixedSchedule.value) : null
+    if (action === 'start' && schedule.result.status === 'invalid') throw new Error('当前推荐暂不可用，请检查每日安排与规划条件')
+    const saved = await transitionPlan(action, day, schedule ? {
+      timezone: scheduleTimezone.value, strategy: strategy.value, agentOrder: orderedRosterIds.value,
+      preferences: plannerPreferences.value, manualPlans: manualPlans.value, schedule
+    } : null)
+    if (!saved || !stillHere()) return
+    if (action !== 'pause') {
+      selectedDate.value = plannerDates.value.includes(day) ? day : plannerDates.value[0] || day
+      if (viewMode.value === 'edit') viewMode.value = 'display'
+    }
+    planNotice.value = ''
+  } catch (err) {
+    if (stillHere()) planError.value = err.code === 'planner_business_date_changed' ? '已跨过北京时间 05:00，请刷新库存后重试' : err.message
+  }
 }
 function downloadPending(kind) {
   const value = kind === 'workspace' ? workspaceState.value.pending : scheduleState.value.pending
@@ -1809,10 +1918,10 @@ function downloadPending(kind) {
   downloadJson(value, 'planner-' + kind + '-' + props.accountId + '.json')
 }
 function beforeLeave(event) {
-  if (workspacePending.value || schedulePending.value || migrationBusy.value) { event.preventDefault(); event.returnValue = '' }
+  if (workspacePending.value || schedulePending.value || lifecycleBusy.value || migrationBusy.value) { event.preventDefault(); event.returnValue = '' }
 }
 function updateSavedSchedule() {
-  if (cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value) return
+  if (scheduleLocked.value || cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value) return
   const previous = fixedSchedule.value
   fixedSchedule.value = createFixedSchedule(liveScheduleContext.value, manualPlans.value, previous)
   plannerStartDate.value = fixedSchedule.value.startDate
@@ -1822,7 +1931,7 @@ function updateSavedSchedule() {
   } else { fixedSchedule.value = previous; plannerStartDate.value = previous?.startDate || plannerToday.value }
 }
 function resetSavedSchedule() {
-  if (cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value) return
+  if (scheduleLocked.value || cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value) return
   const previous = fixedSchedule.value, previousPlans = manualPlans.value, previousStart = plannerStartDate.value
   try {
     const next = resetFixedSchedule(liveScheduleContext.value, previousPlans, previous)
@@ -1834,7 +1943,7 @@ function resetSavedSchedule() {
   } catch (err) { fixedSchedule.value = previous; manualPlans.value = previousPlans; plannerStartDate.value = previousStart; planError.value = '重设失败：' + err.message }
 }
 async function setPlannerStep(step, validate = true) {
-  if (!plannerSteps.some(item => item.id === step)) return
+  if (!plannerSteps.some(item => item.id === step) || (scheduleLocked.value && step !== 'conditions')) return
   if (validate && plannerStep.value === 'conditions' && step === 'comparison') {
     const invalid = [...(plannerConditionsRef.value?.querySelectorAll('.goal-conditions input, .reserve-details input') || [])].find(input => !input.matches(':disabled') && !input.checkValidity())
     if (invalid) { await nextTick(); invalid.reportValidity(); return }
@@ -1848,6 +1957,7 @@ async function setPlannerStep(step, validate = true) {
   plannerStepsRef.value?.scrollIntoView({ behavior: 'auto', block: 'start' })
 }
 function editSchedule(step = 'daily') {
+  if (step !== 'conditions' && scheduleLocked.value) return
   if (step === 'daily' && reviewingHistory.value) return
   if (reviewingHistory.value) selectedDate.value = plannerDates.value.find(date => date >= plannerToday.value) || selectedDate.value
   viewMode.value = 'edit'
@@ -1855,7 +1965,7 @@ function editSchedule(step = 'daily') {
 }
 function openExactOptimizer() { editSchedule('comparison') }
 function adoptDeadlineAlternative(outcome) {
-  if (scheduleActionBlocked.value || !goalMode.value) return
+  if (scheduleLocked.value || scheduleActionBlocked.value || !goalMode.value) return
   const previous = fixedSchedule.value, previousPlans = manualPlans.value
   try {
     const next = applyDeadlineAlternative(previous, outcome, exactPlannerInput.value)
@@ -1868,6 +1978,7 @@ function adoptDeadlineAlternative(outcome) {
   } catch (err) { fixedSchedule.value = previous; manualPlans.value = previousPlans; planError.value = err.message }
 }
 function adoptExactPlan(outcome) {
+  if (scheduleLocked.value) return
   if (cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value || reviewingHistory.value || scheduleDifferences.value.goalsChanged) return
   const previous = fixedSchedule.value, previousPlans = manualPlans.value, previousPreferences = plannerPreferences.value
   try {
@@ -1879,7 +1990,7 @@ function adoptExactPlan(outcome) {
     planError.value = ''; planNotice.value = outcome.status === 'optimal' ? '已采用全局最优方案，并保留此前日期与未来手工安排' : '已采用当前可行方案，尚未证明全局最优'
   } catch (err) { fixedSchedule.value = previous; manualPlans.value = previousPlans; plannerPreferences.value = previousPreferences; planError.value = '方案采用失败：' + err.message }
 }
-function setStrategy(value) { if (scheduleActionBlocked.value) return; strategy.value = value; persistPlannerSnapshot() }
+function setStrategy(value) { if (pausedPlan.value || scheduleActionBlocked.value) return; strategy.value = value; persistPlannerSnapshot() }
 function moveRosterMember(id, delta) {
   if (cloudBlocked.value || schedulePending.value) return
   const ids = [...orderedRosterIds.value]
@@ -1950,7 +2061,7 @@ onBeforeUnmount(() => {
 function selectDate(date) { if (fixedSchedule.value?.context.displayStartDate && date < fixedSchedule.value.context.displayStartDate) return; selectedDate.value = date; closeSpendMenu(false); addMenu.value = '' }
 function ensureManualPlan() { const date = selectedDate.value; const current = currentDay.value; const next = clonePlannerValue(manualPlans.value); if (!next[date]) next[date] = normalizePlannerPlan(clonePlannerValue(current.planned)); return { next, plan: next[date] } }
 function commitManualPlan(next, restoredId = null) {
-  if (cloudBlocked.value || loading.value || targetLoading.value || error.value || reviewingHistory.value) return false
+  if (scheduleLocked.value || cloudBlocked.value || loading.value || targetLoading.value || error.value || reviewingHistory.value) return false
   spendFeedback.value = ''
   const previousPlans = manualPlans.value
   const previousSchedule = fixedSchedule.value
@@ -2004,7 +2115,11 @@ async function recalculateFromCurrentDay() {
 function spendChannelName(spend) { const group = trainingGroupForSpend(spend); return group ? group.name + '历练' : spend.label }
 const displayedDaySpends = computed(() => [...currentDay.value.planned.spends].sort((left, right) =>
   spendChannelName(left).localeCompare(spendChannelName(right), 'zh-CN') || (left.stageLevel ?? 0) - (right.stageLevel ?? 0)))
-function spendStageName(spend) { const group = trainingGroupForSpend(spend); return group ? (group.id === 'experience' ? group.stages.find(stage => stage.level === spend.stageLevel)?.name || '' : spend.stageLevel + ' 层') : '' }
+function spendStageName(spend) {
+  if (DISPATCH_LOCATIONS.includes(spend.id)) return formatStamina(spend.costPer) + ' 体力/次'
+  const group = trainingGroupForSpend(spend)
+  return group ? (group.id === 'experience' ? group.stages.find(stage => stage.level === spend.stageLevel)?.name || '' : spend.stageLevel + ' 层') : ''
+}
 function focusSpendMenu() {
   nextTick(() => {
     const panel = spendPanelRef.value
@@ -2045,7 +2160,7 @@ function addSpend(channelId) {
   if (!SPEND_CHANNELS.some(channel => channel.id === channelId)) { spendAddError.value = '支出渠道不可用，请重新选择。'; return }
   const { next, plan } = ensureManualPlan()
   const existing = plan.spends.find(spend => spend.id === channelId && !spend.custom)
-  const spend = existing || createSpend(channelId)
+  const spend = existing || createSpend(channelId, {}, routineForDate(plannerPreferences.value, selectedDate.value))
   if (existing) existing.value += 1
   else plan.spends.push(spend)
   finishSpendAddition(next, spend, Boolean(existing))
@@ -2270,15 +2385,20 @@ function handleInventoryEvent(message) {
 watch(() => [props.accountId, props.isLoggedIn], () => { inventoryReady.value = false; currentItems.value = {}; currentAgents.value = {}; closeStarTarget(); undoWorkspace.value = null; planError.value = ''; planNotice.value = ''; removePromptRow.value = null; removePromptBusy.value = false; dailySourcePreview.value = null; goalMode.value = false; goalDays.value = 10; goalInitialExtra.value = 0; goalReserveSources.value = []; closeGoalDatePicker(false) }, { immediate: true })
 watch(() => [props.accountId, props.isLoggedIn, props.refreshKey, props.active], () => { if (props.active) { syncPlannerClock(); emit('refresh-operators'); loadTargets(); loadInventory() } }, { immediate: true })
 watch(cloudSnapshot, applyPlannerSnapshot)
+watch(scheduleLocked, locked => {
+  if (!locked) return
+  goalMode.value = false
+  if (viewMode.value === 'edit' && plannerStep.value !== 'conditions') viewMode.value = 'display'
+})
 watch(() => [plannerStep.value, goalMode.value], ([step, mode]) => { if (step !== 'conditions' || !mode) closeGoalDatePicker(false) })
 watch(scheduleTimezone, () => { if (props.active) loadInventory() })
 watch(() => [loading.value, targetLoading.value, activePlan.value?.id, scheduleLoading.value], () => {
-  if (cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value || !props.isLoggedIn || !planRows.value.length || fixedSchedule.value || !Object.keys(manualPlans.value).length) return
+  if (scheduleLocked.value || cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value || !props.isLoggedIn || !planRows.value.length || fixedSchedule.value || !Object.keys(manualPlans.value).length) return
   fixedSchedule.value = createFixedSchedule(liveScheduleContext.value, manualPlans.value)
   plannerStartDate.value = fixedSchedule.value.startDate
   persistPlannerSnapshot(false)
 })
-watch(() => plannerDates.value, dates => { if (!dates.includes(selectedDate.value)) selectedDate.value = dates[0] }, { immediate: true })
+watch(() => plannerDates.value, dates => { if (!dates.includes(selectedDate.value)) selectedDate.value = dates[0] || plannerToday.value }, { immediate: true })
 watch([() => props.accountId, () => props.game, () => workspace.value.activePlanId, () => Boolean(planRows.value.length)], () => {
   plannerView.value = planRows.value.length ? 'today' : 'roster'
 }, { immediate: true })
@@ -2287,6 +2407,13 @@ onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventList
 </script>
 
 <style scoped>
+.schedule-estimate { border-top: 1px dashed var(--planner-line); padding-top: 10px; }
+.estimate-gaps summary { width: fit-content; cursor: pointer; font-weight: 700; }
+.estimate-gaps ul { margin: 6px 0; padding-inline-start: 18px; }
+.is-plan-estimate .day-plan { border-style: dashed; }
+.is-plan-paused { background: color-mix(in srgb, var(--paper) 65%, transparent); }
+.is-plan-paused .day-plan { background: var(--paper); border-style: dashed; }
+.paused-empty { min-height: 156px; }
 .planner-record {
   display: inline-flex;
   align-items: center;

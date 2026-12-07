@@ -30,7 +30,8 @@ class OperatorDailyTasksService(
 ) {
     fun get(user: String, account: String, plan: String, date: String): OperatorDailyTasksResponse {
         validateDate(date)
-        val source = source(planner.schedule(user, account, plan), date)
+        val snapshot = planner.schedule(user, account, plan)
+        val source = source(snapshot, date, findPlan(planner.workspace(user, account), plan))
         return response(account, plan, date, source, repository.find(user, account, plan, date))
     }
 
@@ -38,9 +39,10 @@ class OperatorDailyTasksService(
         fields(body, setOf("expected_version", "expected_schedule_revision"))
         val expected = version(body, "expected_version")
         val scheduleRevision = version(body, "expected_schedule_revision")
-        return write(user, account, plan, date) {
-            val source = source(planner.schedule(user, account, plan), date)
+        return write(user, account, plan, date) { trainingPlan ->
+            val source = source(planner.schedule(user, account, plan), date, trainingPlan)
             if (source.revision != scheduleRevision) conflict("日程已变化，请读取最新方案后重试")
+            if (source.status in inactivePlanSources) invalid("清单尚未开始或已暂停，无法加入待办")
             if (source.status != "ready") invalid("当前日程不可加入待办，请先在养成页更新日程")
             val current = repository.find(user, account, plan, date)
             val tasks = merge(source.items, current?.tasks.orEmpty())
@@ -65,8 +67,9 @@ class OperatorDailyTasksService(
         fields(body, setOf("expected_version", "items"))
         val expected = version(body, "expected_version")
         val planned = reserveItems(body.path("items"))
-        return write(user, account, plan, date) {
-            val source = source(planner.schedule(user, account, plan), date)
+        return write(user, account, plan, date) { trainingPlan ->
+            val source = source(planner.schedule(user, account, plan), date, trainingPlan)
+            if (source.status in inactivePlanSources) invalid("当前清单不可加入储备补足")
             val current = repository.find(user, account, plan, date)
             if ((current?.version ?: 0) != expected) conflict()
             val oldReserve = current?.reserveTasks.orEmpty()
@@ -124,8 +127,8 @@ class OperatorDailyTasksService(
             !count.canConvertToInt() || count.intValue() !in 0..limit -> invalid("completed_count 必须在 0 到 $limit 之间")
             else -> count.intValue()
         }
-        return write(user, account, plan, date) {
-            val source = source(planner.schedule(user, account, plan), date)
+        return write(user, account, plan, date) { trainingPlan ->
+            val source = source(planner.schedule(user, account, plan), date, trainingPlan)
             val current = repository.find(user, account, plan, date) ?: conflict("请先加入今日待办")
             if (current.version != expected) conflict()
             val previous = if (reserve) current.reserveTasks else current.tasks
@@ -172,8 +175,8 @@ class OperatorDailyTasksService(
         expectedScheduleRevision: Long,
         completed: Boolean,
     ): OperatorDailyTasksResponse {
-        return write(user, account, plan, date) {
-            val source = source(planner.schedule(user, account, plan), date)
+        return write(user, account, plan, date) { trainingPlan ->
+            val source = source(planner.schedule(user, account, plan), date, trainingPlan)
             val current = repository.find(user, account, plan, date)
             val adopting = expectedVersion == 0L
             if (adopting) {
@@ -181,6 +184,7 @@ class OperatorDailyTasksService(
                 when (source.status) {
                     "ready" -> Unit
                     "needs_recalculation", "daily_limit" -> conflict("今日规划已变化，请刷新后核对")
+                    "not_started", "plan_paused" -> invalid("清单尚未开始或已暂停，无法加入待办")
                     else -> invalid("今天没有可完成的刷取安排")
                 }
                 if (source.revision != expectedScheduleRevision) conflict("日程已变化，请刷新后重试")
@@ -220,7 +224,7 @@ class OperatorDailyTasksService(
         account: String,
         plan: String,
         date: String,
-        action: () -> OperatorDailyTasksResponse,
+        action: (JsonNode?) -> OperatorDailyTasksResponse,
     ): OperatorDailyTasksResponse {
         validateDate(date)
         if (date != clock.instant().atZone(ZoneId.of("Asia/Shanghai")).minusHours(5).toLocalDate().toString()) {
@@ -231,8 +235,9 @@ class OperatorDailyTasksService(
                 val owner = accounts.findByUserIdAndAccountId(user, account)
                     ?: throw OperatorApiException(HttpStatus.NOT_FOUND, "account_not_found", "Account not found")
                 if (!accounts.fenceRecruitmentWrite(user, account, owner.game)) conflict()
-                if (planner.workspace(user, account).path("active_plan_id").asText() != plan) conflict("当前清单已切换，请刷新后重试")
-                action()
+                val workspace = planner.workspace(user, account)
+                if (workspace.path("active_plan_id").asText() != plan) conflict("当前清单已切换，请刷新后重试")
+                action(findPlan(workspace, plan))
             }!!
         } catch (error: RuntimeException) {
             if (error is DuplicateKeyException || RecruitmentService.isWriteConflict(error)) conflict()
@@ -300,6 +305,10 @@ class OperatorDailyTasksService(
 
     companion object {
         private const val DAILY_LIMIT = 6
+        private val inactivePlanSources = setOf("not_started", "plan_paused")
+
+        private fun findPlan(workspace: JsonNode, id: String): JsonNode? =
+            workspace.path("plans").find { it.path("id").asText() == id }
 
         private fun maxStage(group: String) = when (group) {
             "fh", "ds", "yy" -> 12
@@ -321,9 +330,13 @@ class OperatorDailyTasksService(
                 ).sortedBy { it.id }
         }
 
-        internal fun source(snapshot: JsonNode, date: String): OperatorDailyTaskSource {
+        internal fun source(snapshot: JsonNode, date: String, plan: JsonNode? = null): OperatorDailyTaskSource {
             val revision = snapshot.path("revision").asLong()
             fun empty(status: String) = OperatorDailyTaskSource(status, revision)
+            if (plan != null) when (planStatus(plan)) {
+                "scheduled" -> return OperatorDailyTaskSource("not_started", revision, startDate = plan.path("start_date").textValue())
+                "paused" -> if (date >= plan.path("paused_at").asText()) return empty("plan_paused")
+            }
             if (snapshot.path("schema_version").asInt() != 1 || snapshot.path("rules_version").asInt() != 13) return empty("unsupported")
             val schedule = snapshot.path("schedule")
             if (!schedule.isObject) return empty("no_schedule")

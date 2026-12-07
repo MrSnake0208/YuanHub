@@ -1,7 +1,7 @@
 <template>
   <nav class="planner-dates" :aria-label="label" @keydown.esc="closeDateMenu(true)">
     <div class="date-navigation">
-      <span class="date-context"><span class="date-month"><CalendarDays :size="15" aria-hidden="true" />{{ monthLabel }}</span><small><span class="date-current-status">{{ selectedStatus }} · </span>第 {{ activeIndex + 1 }} / {{ dates.length }} 条记录</small></span>
+      <span class="date-context"><span class="date-month"><CalendarDays :size="15" aria-hidden="true" />{{ monthLabel }}</span><small v-if="dates.length"><span class="date-current-status">{{ selectedStatus }} · </span>第 {{ activeIndex + 1 }} / {{ dates.length }} 条记录</small></span>
       <div class="date-actions">
         <button v-if="fixed" type="button" class="date-step date-management" aria-label="重设日程起始日期" title="重设日程起始日期" :disabled="resetDisabled" @click="emit('reset')"><RotateCcw :size="17" aria-hidden="true" /></button>
         <button v-if="pastCount" type="button" class="date-step date-management" :aria-label="hidePast ? '展开已过日程' : '收起已过日程'" :title="hidePast ? '展开已过日程' : '收起已过日程'" @click="emit('toggle-history')"><component :is="hidePast ? Eye : EyeOff" :size="17" aria-hidden="true" /></button>
@@ -20,7 +20,9 @@
     <div ref="scroller" class="date-tabs" :class="{ dragging }" @pointerdown="onPointerDown" @pointermove="drag.move"
       @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish" @pointerleave="drag.leave"
       @click.capture="drag.click" @dragstart.prevent @keydown="onKeydown">
-      <button v-for="(date, index) in dates" :key="date" type="button" class="date-tab"
+      <template v-for="(date, index) in dates" :key="date">
+      <span v-for="gap in gapsByDate[date]" :key="gap.fromDate" class="date-pause-gap">已暂停 {{ gap.days }} 天</span>
+      <button type="button" class="date-tab"
         :class="{ selected: date === selected, past: isPast(date), today: date === today }"
         :data-date="date" :aria-pressed="date === selected" :tabindex="date === selected ? 0 : -1"
         :aria-label="date + '，第' + (index + 1) + '条日程，' + dateStatus(date)" :title="date + ' · ' + dateStatus(date)"
@@ -33,6 +35,7 @@
           {{ statusLabel(date) }}
         </span>
       </button>
+      </template>
     </div>
   </nav>
 </template>
@@ -43,7 +46,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Ellipsis, History, PenLine, Ey
 import { createPlannerDateDrag, plannerDateRevealOffset } from '../../data/plannerDateDrag.js'
 const props = defineProps({ dates: { type: Array, required: true }, selected: { type: String, required: true },
   manualPlans: { type: Object, default: () => ({}) }, today: { type: String, default: '' }, fixed: Boolean, pastCount: { type: Number, default: 0 }, hidePast: Boolean, resetDisabled: Boolean,
-  previewDates: { type: Array, default: () => [] }, label: { type: String, default: '选择日程日期' } })
+  previewDates: { type: Array, default: () => [] }, pauseGaps: { type: Array, default: () => [] }, label: { type: String, default: '选择日程日期' } })
 const emit = defineEmits(['select', 'reset', 'toggle-history'])
 const scroller = ref(null)
 const dateMenu = ref(null)
@@ -56,6 +59,10 @@ function dismissDateMenu(event) { if (!dateMenu.value?.contains(event.target)) c
 const dragging = ref(false)
 const drag = createPlannerDateDrag(value => { dragging.value = value })
 const activeIndex = computed(() => props.dates.indexOf(props.selected))
+const gapsByDate = computed(() => props.pauseGaps.reduce((rows, gap) => {
+  (rows[gap.before] ??= []).push(gap)
+  return rows
+}, {}))
 const monthLabel = computed(() => { const [year, month] = props.selected.split('-'); return `${year} 年 ${Number(month)} 月` })
 function statusLabel(date) { return props.previewDates.includes(date) ? '规则预览' : isPast(date) ? '已过' : props.manualPlans[date] ? '自定义' : props.fixed ? '已保存' : '推荐方案' }
 const selectedStatus = computed(() => statusLabel(props.selected))
@@ -104,6 +111,7 @@ onBeforeUnmount(() => { observer?.disconnect(); drag.dispose(); document.removeE
 .date-step, .date-today { border: 0; border-radius: 9px; background: transparent; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
 .date-step:disabled { opacity: .3; cursor: default; }
 .date-tabs { cursor: grab; user-select: none; }
+.date-pause-gap { display: grid; align-content: center; flex: none; padding-inline: 8px; border-inline: 1px dashed var(--line); color: var(--ink-60); font-size: 12px; white-space: nowrap; }
 .date-tabs.dragging, .date-tabs.dragging * { cursor: grabbing; }
 .date-tab { border: 0; border-radius: 10px; background: transparent; color: var(--ink); cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
 .day-number { color: var(--ink-60); }

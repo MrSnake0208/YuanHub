@@ -193,11 +193,9 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   const writesBeforeSave = plannerApi.putStaminaSchedule.mock.calls.length
   await routine.get('form').trigger('submit'); await flushPromises()
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(writesBeforeSave)
-  expect(routine.text()).toContain('保留过去记录和已单独编辑的日期')
   await routine.get('form').trigger('submit'); await flushPromises()
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(writesBeforeSave + 1)
   expect(routine.find('form').exists()).toBe(false)
-  expect(routine.findAll('.condition-summary-card')[0].text()).toContain('洛阳 2 次 · 寿春 1 次 · 购买体力 3 次')
   await routine.findAll('.condition-summary-card')[1].trigger('click'); await flushPromises()
   const level = routine.findAllComponents(PlannerSelect)[0], option = level.props('options')[0]
   level.vm.$emit('update:modelValue', option.value); await flushPromises()

@@ -1,7 +1,8 @@
 import { PLANNER_RULES } from './cultivationPlanner.js'
 import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS, ZHAOYANG_TRAINING_DAILY_LIMIT } from './operatorTraining.js'
+import { addCalendarDays } from '../utils/businessDay.js'
 
-const statuses = ['ready', 'no_schedule', 'no_day', 'invalid', 'needs_recalculation', 'unsupported', 'daily_limit']
+const statuses = ['ready', 'no_schedule', 'no_day', 'invalid', 'needs_recalculation', 'unsupported', 'daily_limit', 'not_started', 'plan_paused']
 const integer = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max
 export const STAGE_624_ENTRY_ID = 'stage624'
 
@@ -26,6 +27,7 @@ export function decodeDailyTraining(value, account, plan, date) {
   if (!value || value.account_id !== account || value.plan_id !== plan || value.date !== date ||
       !integer(value.version, Number.MAX_SAFE_INTEGER) || typeof value.needs_update !== 'boolean' ||
       !statuses.includes(value.source?.status) || !integer(value.source?.revision, Number.MAX_SAFE_INTEGER) ||
+      (value.source.start_date != null && (value.source.status !== 'not_started' || !addCalendarDays(value.source.start_date, 0))) ||
       !validItems(value.source?.items, true) || !validItems(value.tasks) || !validItems(reserveTasks) ||
       !validStage624(value.source.stage624, true) || !validStage624(value.stage624) ||
       typeof scheduleAdopted !== 'boolean' || (!scheduleAdopted && (value.tasks.length || value.stage624 || value.needs_update)) ||

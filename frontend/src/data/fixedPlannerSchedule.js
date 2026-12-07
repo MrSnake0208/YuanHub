@@ -1,4 +1,4 @@
-import { createSpend, isFixedStage624, aggregatePlannerState, buildRecommendedPlan, clonePlannerValue, normalizePlannerPlan, normalizePlannerSpend, PLANNER_RULES, plannerBlockedResources, plannerProgressRows, plannerStateIsEmpty, plannerStateRemaining, planTotals, settlePlannerDay, simulatePlanner } from './cultivationPlanner.js'
+import { createSpend, isFixedStage624, aggregatePlannerState, buildRecommendedPlan, clonePlannerValue, normalizePlannerPlan, normalizePlannerSpend, PLANNER_RULES, plannerBlockedResources, plannerProgressRows, plannerStateIsEmpty, plannerStateRemaining, planTotals, repricePlannerDispatch, settlePlannerDay, simulatePlanner } from './cultivationPlanner.js'
 import { evaluateExactPlans, prepareExactPlanner } from './exactPlanner.js'
 import { exactComparisonScenarios, exactDeadlineAlternatives } from './exactPlannerComparison.js'
 import { MONTHLY_STAMINA_IDS, resolveDailyStaminaGains, sourcesForDate, withMonthlyCardPeriod, withSourcePeriod, withFixedSourcePeriods } from './dailyStaminaSources.js'
@@ -42,14 +42,17 @@ export function createFixedSchedule(context, manualPlans = {}, previous = null, 
     const last = result.timeline.at(-1)
     const savedFuture = fixedScheduleTimeline(previous).filter(day => day.date > last.date)
     for (const day of savedFuture) {
-      const planned = manualPlans[day.date] || day.planned
-      result.timeline.push({ ...day, planned, start: last.end, end: last.end, yield: {}, used: {}, surplus: {},
+      const savedPlan = manualPlans[day.date] || day.planned
+      const planned = repricePlannerDispatch(savedPlan, context.preferences, day.date)
+      const recommended = repricePlannerDispatch(day.recommended, context.preferences, day.date)
+      result.timeline.push({ ...day, planned, recommended, ...(planned !== savedPlan ? { totals: planTotals(planned) } : {}),
+        start: last.end, end: last.end, yield: {}, used: {}, surplus: {},
         errors: [], warnings: [], paused: true })
     }
   }
   result.timeline = result.timeline.map(day => ({ ...day,
     progressRows: plannerProgressRows(context.requiredState, context.initialState, day, context.stock) }))
-  return clonePlannerValue({ version: 1, startDate: history[0]?.date || baselineDate, baselineDate,
+  return clonePlannerValue({ version: 1, startDate: history[0]?.date || baselineDate, baselineDate, pausePeriods: previous?.pausePeriods,
     context: { ...context, displayStartDate: context.displayStartDate || previous?.context.displayStartDate, planBaselines: Object.fromEntries(Object.entries(previous?.context.planBaselines || {})
       .filter(([date]) => date >= baselineDate && manualPlans[date])) }, history, result })
 }
@@ -73,6 +76,9 @@ export function applyCustomSpendRulesToSchedule(schedule, manualPlans, rules, to
   const context = { ...schedule.context, date, initialState, initialExtra: date === schedule.baselineDate ? schedule.context.initialExtra : 0,
     stock: projectedPlannerStock(schedule, date), preferences }
   const nextPlans = clonePlannerValue(manualPlans)
+  for (const [day, plan] of Object.entries(nextPlans)) {
+    if (day >= fromDate) nextPlans[day] = repricePlannerDispatch(plan, preferences, day)
+  }
   let state = initialState
   for (let index = 0; index < PLANNER_RULES.maxEtaDays; index++) {
     const current = plannerDateAfter(date, index)
@@ -87,6 +93,9 @@ export function applyCustomSpendRulesToSchedule(schedule, manualPlans, rules, to
   const replayPlans = { ...nextPlans }
   for (const day of days) if (day.date >= date && day.date < fromDate) replayPlans[day.date] = day.planned
   const next = createFixedSchedule(context, replayPlans, schedule)
+  for (const [day, plan] of Object.entries(next.context.planBaselines)) {
+    if (day >= fromDate) next.context.planBaselines[day] = repricePlannerDispatch(plan, preferences, day)
+  }
   next.result.timeline = next.result.timeline.map(day => day.date < fromDate && savedDays.has(day.date)
     ? { ...clonePlannerValue(savedDays.get(day.date)), index: day.index, progressRows: day.progressRows } : day)
   return { schedule: next, manualPlans: nextPlans, preferences }

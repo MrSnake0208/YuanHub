@@ -1,10 +1,16 @@
 import { normalizeTrainingLevels } from './operatorTraining.js'
 import { normalizeStaminaSources } from './dailyStaminaSources.js'
+import { addCalendarDays } from '../utils/businessDay.js'
 
 export const TRAINING_WORKSPACE_VERSION = 1
 export const FAVORITES_PLAN_ID = 'favorites'
+export const PLAN_LIFECYCLE_FEATURE = 'plan-lifecycle-v1'
 export function trainingWorkspaceKey(accountId) { return 'yuanhub:operator-training-workspace:v1:' + accountId }
 const uniqueIds = value => [...new Set((Array.isArray(value) ? value : []).filter(id => typeof id === 'string' && id))]
+
+export function trainingStartDateLabel(date) {
+  return `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日开始`
+}
 
 export function emptyTrainingWorkspace(accountId) {
   return { version: TRAINING_WORKSPACE_VERSION, accountId, revision: 0, updatedAt: null,
@@ -13,7 +19,7 @@ export function emptyTrainingWorkspace(accountId) {
 
 export function legacyDefaultTrainingWorkspace(accountId) {
   return { ...emptyTrainingWorkspace(accountId), activePlanId: FAVORITES_PLAN_ID,
-    plans: [{ id: FAVORITES_PLAN_ID, name: '特别关注', source: 'favorites', operatorIds: [], excludedOperatorIds: [], targets: {} }] }
+    plans: [{ id: FAVORITES_PLAN_ID, name: '特别关注', source: 'favorites', status: 'active', operatorIds: [], excludedOperatorIds: [], targets: {} }] }
 }
 
 export function normalizeTrainingWorkspace(raw, accountId) {
@@ -27,6 +33,9 @@ export function normalizeTrainingWorkspace(raw, accountId) {
     return true
   }).map(plan => ({
     id: plan.id, name: String(plan.name || '未命名计划').slice(0, 40), source: plan.id === FAVORITES_PLAN_ID ? 'favorites' : 'custom',
+    status: ['scheduled', 'paused'].includes(plan.status) ? plan.status : 'active',
+    ...(plan.status === 'scheduled' && addCalendarDays(plan.startDate, 0) ? { startDate: plan.startDate } : {}),
+    ...(plan.status === 'paused' && addCalendarDays(plan.pausedAt, 0) ? { pausedAt: plan.pausedAt } : {}),
     operatorIds: uniqueIds(plan.operatorIds), excludedOperatorIds: uniqueIds(plan.excludedOperatorIds),
     targets: Object.fromEntries(Object.entries(plan.targets || {}).filter(([, target]) => target && typeof target === 'object').map(([id, target]) => [id, {
       level: Math.max(0, Math.min(100, Math.trunc(Number(target.level)) || 0)),

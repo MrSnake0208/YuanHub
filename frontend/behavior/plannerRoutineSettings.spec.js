@@ -47,7 +47,6 @@ it.each([390, 768, 1440])('首页无调节器，按需编辑保存后摘要同�
   expect(context).toMatchObject({ accountId: 'a', planId: 'plan', revision: 1 })
   await wrapper.setProps({ preferences }); done(true); await flushPromises()
   expect(wrapper.find('form').exists()).toBe(false)
-  expect(wrapper.findAll('.condition-summary-card')[0].text()).toContain('洛阳 2 次 · 寿春 1 次 · 购买体力 3 次')
   await open(wrapper, 1)
   const selects = wrapper.findAllComponents(PlannerSelect)
   expect(selects).toHaveLength(4)

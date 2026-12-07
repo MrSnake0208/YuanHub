@@ -4,7 +4,7 @@
       <div v-if="activePlan" ref="planSwitcher" class="plan-switcher" @focusout="onSwitcherFocusout">
         <h2 class="plan-title"><button ref="switcherTrigger" type="button" class="plan-title-trigger" :disabled="disabled" aria-haspopup="menu" :aria-expanded="switcherOpen" aria-controls="plan-switcher-menu" @click="toggleSwitcher" @keydown.down.prevent="openSwitcher(true)" @keydown.esc.prevent="closeSwitcher"><span>{{ activePlan.name }}</span><ChevronDown :size="18" :class="{ open: switcherOpen }" aria-hidden="true" /></button></h2>
         <div v-if="switcherOpen" id="plan-switcher-menu" ref="switcherMenu" class="plan-switcher-menu" role="menu" aria-label="培养清单" @keydown="onSwitcherKeydown">
-          <button v-for="plan in plans" :key="plan.id" type="button" role="menuitemradio" :aria-checked="plan.id === activePlan.id" :class="{ active: plan.id === activePlan.id }" @pointerdown.prevent @click="selectPlan(plan.id)"><span class="plan-switcher-check"><Check v-if="plan.id === activePlan.id" :size="14" aria-hidden="true" /></span><span>{{ plan.name }}</span></button>
+          <button v-for="plan in plans" :key="plan.id" type="button" role="menuitemradio" :aria-checked="plan.id === activePlan.id" :class="{ active: plan.id === activePlan.id }" @pointerdown.prevent @click="selectPlan(plan.id)"><span class="plan-switcher-check"><Check v-if="plan.id === activePlan.id" :size="14" aria-hidden="true" /></span><span class="plan-switcher-name">{{ plan.name }}</span><small v-if="planStatusLabel(plan)" class="plan-switcher-status">{{ planStatusLabel(plan) }}</small></button>
           <template v-if="externalActions">
             <div class="plan-switcher-divider" role="separator"></div>
             <button type="button" role="menuitem" class="plan-switcher-action" :disabled="disabled" aria-haspopup="dialog" @pointerdown.prevent @click="openEditorFromHeading(true)"><span class="plan-switcher-check"><Plus :size="15" aria-hidden="true" /></span><span>新建清单</span></button>
@@ -55,6 +55,18 @@
           </label>
           <button v-if="!creating && activePlan && !confirmingDelete" type="button" class="plan-inline-delete" :disabled="disabled" @click="requestDelete"><Trash2 :size="15" aria-hidden="true" />删除清单</button>
         </div>
+
+        <fieldset v-if="canSetStart" class="plan-start">
+          <legend>开始方式</legend>
+          <div class="plan-start-options">
+            <label><input v-model="startMode" name="plan-start" type="radio" value="active" />立即开始</label>
+            <label><input v-model="startMode" name="plan-start" type="radio" value="scheduled" />暂不开始</label>
+            <div class="plan-start-date">
+              <label><input v-model="startMode" name="plan-start" type="radio" value="dated" />指定日期</label>
+              <input v-model="startDate" type="date" aria-label="计划开始日期" :min="minStartDate" :required="startMode === 'dated'" :disabled="startMode !== 'dated'" />
+            </div>
+          </div>
+        </fieldset>
 
         <div class="plan-toolbar">
           <label class="plan-search" for="plan-search-input"><Search :size="16" aria-hidden="true" /><span class="sr-only">搜索密探名称、拼音或首字母</span><input id="plan-search-input" ref="searchInput" v-model="search" type="search" autocomplete="off" placeholder="搜索名称 / 拼音" /></label>
@@ -128,10 +140,11 @@ import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { OPERATOR_RARITY_OPTIONS, subProfList, subProfOptions as deriveSubProfOptions, matchesOperatorSearch, matchesProfSubFilter, isOperatorOwned, tokens } from '../../utils/operatorFilters.js'
 import { operatorAnnotationStatus, operatorAnnotationStatusLabel } from '../../utils/operatorAnnotations.js'
 import { compareOperatorIdDesc } from '../../utils/operatorAdmin.js'
+import { addCalendarDays } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 
 const { isCompactNav, isPhone } = useViewportTier()
-const props = defineProps({ externalActions: { type: Boolean, default: false }, plans: { type: Array, default: () => [] }, activePlan: { type: Object, default: null }, memberIds: { type: Object, default: () => new Set() }, favoriteIds: { type: Object, default: () => new Set() }, catalogEntries: { type: Array, default: () => [] }, currentEntries: { type: Array, default: () => [] }, growthStates: { type: Object, default: () => ({}) }, accountId: String, game: String, disabled: Boolean, error: String })
+const props = defineProps({ externalActions: { type: Boolean, default: false }, plans: { type: Array, default: () => [] }, activePlan: { type: Object, default: null }, memberIds: { type: Object, default: () => new Set() }, favoriteIds: { type: Object, default: () => new Set() }, catalogEntries: { type: Array, default: () => [] }, currentEntries: { type: Array, default: () => [] }, growthStates: { type: Object, default: () => ({}) }, accountId: String, game: String, disabled: Boolean, error: String, canEditStart: Boolean, today: String })
 const emit = defineEmits(['select', 'save', 'remove'])
 const dialog = ref(null)
 const dialogTitle = ref(null)
@@ -153,13 +166,24 @@ const selectionFilter = ref('all')
 const selected = ref(new Set())
 const selectionSnapshot = ref(new Set())
 const planSourceMode = ref('custom')
+const startMode = ref('active')
+const startDate = ref('')
+const canSetStart = computed(() => !addingMembers.value && (creating.value || props.canEditStart))
+const minStartDate = computed(() => !creating.value && startDate.value === props.activePlan?.startDate
+  ? startDate.value : addCalendarDays(props.today, 1))
+function planStatusLabel(plan) {
+  if (plan.status === 'paused') return '已暂停'
+  if (plan.status !== 'scheduled') return ''
+  if (!plan.startDate) return '未开始'
+  return `${Number(plan.startDate.slice(5, 7))}/${Number(plan.startDate.slice(8, 10))} 开始`
+}
 const favoriteSourceOffered = ref(false)
 const confirmingDelete = ref(false)
 const filtersOpen = ref(false)
 const discardDialog = ref(null)
 const discardTitleId = useId()
 let editorSession = 0
-const draftFields = () => JSON.stringify([name.value, planSourceMode.value, [...selected.value].sort()])
+const draftFields = () => JSON.stringify([name.value, planSourceMode.value, startMode.value, startDate.value, [...selected.value].sort()])
 let initialDraft = ''
 const backdropClose = useBackdropClose(() => dialog.value.close(), {
   dirty: () => draftFields() !== initialDraft,
@@ -262,6 +286,8 @@ async function openEditor(isNew, { selectNewMembers = false, manageMembers = fal
   favoriteSourceOffered.value = isNew && !props.plans.some(plan => plan.source === 'favorites') && validFavoriteIds.value.length > 0
   planSourceMode.value = 'custom'
   name.value = isNew ? '' : props.activePlan?.name || ''
+  startDate.value = isNew ? '' : props.activePlan?.startDate || ''
+  startMode.value = !isNew && props.activePlan?.status === 'scheduled' ? startDate.value ? 'dated' : 'scheduled' : 'active'
   resetFilters()
   selected.value = isNew ? new Set() : new Set(props.memberIds)
   setSelectionFilter(selectNewMembers ? 'unselected' : manageMembers ? 'selected' : 'all')
@@ -304,7 +330,10 @@ function save() {
   if (addingMembers.value && !addedMemberCount.value) return
   const id = creating.value ? null : props.activePlan?.id
   if (!creating.value && !id) return
-  emit('save', { id, name: name.value.trim(), source: editingFavorites.value ? 'favorites' : 'custom', operatorIds: [...selected.value] }, () => dialog.value.close())
+  if (canSetStart.value && startMode.value === 'dated' && (!startDate.value || startDate.value < minStartDate.value)) return
+  emit('save', { id, name: name.value.trim(), source: editingFavorites.value ? 'favorites' : 'custom', operatorIds: [...selected.value],
+    ...(canSetStart.value ? { status: startMode.value === 'active' ? 'active' : 'scheduled', startDate: startMode.value === 'dated' ? startDate.value : '' } : {})
+  }, () => dialog.value.close())
 }
 async function requestDelete() { confirmingDelete.value = true; await nextTick(); deleteConfirm.value?.focus() }
 function confirmDelete() { emit('remove', () => dialog.value.close()) }
@@ -341,6 +370,16 @@ onBeforeUnmount(() => {
 .plan-switcher-check { color: var(--theme-accent-text, var(--accent-strong)); }
 .plan-switcher-divider { height: 1px; margin: 4px 2px; background: var(--line); }
 .plan-switcher-action .plan-switcher-check { color: inherit; }
+.plan-switcher-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-switcher-status { flex: none; margin-inline-start: auto; padding: 2px 6px; border-radius: 5px; background: var(--paper); color: var(--ink-60); white-space: nowrap; }
+.plan-start { min-width: 0; margin: 8px 0; padding: 0; border: 0; }
+.plan-start legend { padding: 0; font-weight: 700; }
+.plan-start-options, .plan-start-date, .plan-start label { display: flex; align-items: center; gap: 5px; }
+.plan-start-options { flex-wrap: wrap; column-gap: 8px; }
+.plan-start label { min-height: var(--control-h-sm); font-size: 13px; white-space: nowrap; }
+.plan-start input[type="radio"] { flex: none; margin: 0; accent-color: var(--accent-strong); }
+.plan-start input[type="date"] { box-sizing: border-box; width: 116px; min-width: 0; min-height: var(--control-h-sm); padding: 0 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); appearance: none; }
+.plan-start input[type="date"]:disabled { visibility: hidden; }
 .plan-title-empty { color: var(--ink-60); }
 .plan-picker-help { color: var(--ink-60); }
 .plan-member-add { border-color: var(--tea); background: var(--tea); color: var(--on-strong); }

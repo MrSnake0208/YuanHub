@@ -22,4 +22,5 @@ data class OperatorDailyTaskSource(
     val revision: Long,
     val items: List<OperatorTrainingTask> = emptyList(),
     @get:JsonInclude(JsonInclude.Include.NON_NULL) val stage624: OperatorStage624Task? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val startDate: String? = null,
 )
