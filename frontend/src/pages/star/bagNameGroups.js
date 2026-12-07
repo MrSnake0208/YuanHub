@@ -1,4 +1,4 @@
-const summarySelector = '#current-rows[data-bag-view="summary"]'
+const summarySelector = ':is(#current-rows, #plan-rows)[data-bag-view="summary"]'
 const groupSelector = '.bag-star-region > .bag-name-group'
 const headingButtonClass = 'bag-name-group-toggle'
 const bulkButtonClass = 'bag-name-toggle-all'
@@ -6,10 +6,16 @@ const bulkButtonClass = 'bag-name-toggle-all'
 export function observeBagNameGroups(root, closeBagEditor) {
   if (!root) return
   const collapsed = new Set()
-  function groupKey(group) {
+  function groupKey(rows, group) {
     const kind = group.parentElement.dataset.bagKind
     const name = group.firstElementChild.firstChild.textContent.trim()
-    return `${kind}:${name}`
+    return `${rows.id}:${kind}:${name}`
+  }
+
+  function bulkGroups(rows, groups) {
+    if (rows.id === 'current-rows') return groups
+    const kind = rows.parentElement.dataset.activeKind
+    return groups.filter(group => group.parentElement.dataset.bagKind === kind)
   }
 
   function sync() {
@@ -21,7 +27,7 @@ export function observeBagNameGroups(root, closeBagEditor) {
     groups.forEach((group, index) => {
       const heading = group.firstElementChild
       const grid = group.querySelector('.bag-card-grid')
-      const folded = !selecting && collapsed.has(groupKey(group))
+      const folded = !selecting && collapsed.has(groupKey(rows, group))
       let button = heading.querySelector(`.${headingButtonClass}`)
       if (!button && !selecting) {
         button = document.createElement('button')
@@ -31,7 +37,7 @@ export function observeBagNameGroups(root, closeBagEditor) {
       }
       grid.hidden = folded
       if (button) {
-        grid.id = `bag-name-items-${index}`
+        grid.id = `${rows.id}-name-items-${index}`
         button.hidden = selecting
         button.setAttribute('aria-expanded', String(!folded))
         button.setAttribute('aria-controls', grid.id)
@@ -48,9 +54,10 @@ export function observeBagNameGroups(root, closeBagEditor) {
       bulk.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline/></svg><span></span>'
       actions.prepend(bulk)
     }
-    const expand = groups.some(group => collapsed.has(groupKey(group)))
+    const scope = bulkGroups(rows, groups)
+    const expand = scope.some(group => collapsed.has(groupKey(rows, group)))
     const label = expand ? '全部展开' : '全部折叠'
-    bulk.disabled = !groups.length
+    bulk.disabled = !scope.length
     bulk.setAttribute('aria-label', label)
     bulk.title = label
     const text = bulk.querySelector('span')
@@ -58,12 +65,13 @@ export function observeBagNameGroups(root, closeBagEditor) {
     bulk.querySelector('polyline').setAttribute('points', expand ? '6 9 12 15 18 9' : '6 15 12 9 18 15')
   }
 
-  function toggle(groups) {
-    const expand = groups.some(group => collapsed.has(groupKey(group)))
+  function toggle(rows, groups) {
+    const keys = groups.map(group => groupKey(rows, group))
+    const expand = keys.some(key => collapsed.has(key))
     if (!expand && groups.some(group => group.querySelector('.bag-stone.is-selected')) && !closeBagEditor()) return
-    for (const group of groups) {
-      if (expand) collapsed.delete(groupKey(group))
-      else collapsed.add(groupKey(group))
+    for (const key of keys) {
+      if (expand) collapsed.delete(key)
+      else collapsed.add(key)
     }
     sync()
   }
@@ -74,7 +82,7 @@ export function observeBagNameGroups(root, closeBagEditor) {
     if (!rows || !(target instanceof Element) || event.defaultPrevented) return
     if (rows.parentElement.querySelector('.bag-inventory-actions.is-selecting')) return
     if (target.closest(`.${bulkButtonClass}`)) {
-      toggle([...rows.querySelectorAll(groupSelector)])
+      toggle(rows, bulkGroups(rows, [...rows.querySelectorAll(groupSelector)]))
       return
     }
     const group = target.closest(groupSelector)
@@ -82,16 +90,18 @@ export function observeBagNameGroups(root, closeBagEditor) {
     if (!target.closest(`.${headingButtonClass}`)) {
       if (target.closest('button, input, label, a')) return
       if (target.closest('.bag-stone-disc')) {
-        const card = target.closest('.bag-stone')
-        if (!card?.classList.contains('is-long-pressed')) card?.querySelector('[data-bag-edit]')?.click()
+        if (rows.id === 'current-rows') {
+          const card = target.closest('.bag-stone')
+          if (!card?.classList.contains('is-long-pressed')) card?.querySelector('[data-bag-edit]')?.click()
+        }
         return
       }
     }
-    toggle([group])
+    toggle(rows, [group])
   }
 
   const observer = new MutationObserver(sync)
-  observer.observe(root, { childList: true, subtree: true })
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-active-kind'] })
   root.addEventListener('click', onClick)
   sync()
   return {
