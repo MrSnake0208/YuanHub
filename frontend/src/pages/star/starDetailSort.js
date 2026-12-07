@@ -15,7 +15,7 @@ function hasOption(select, value) {
   return [...select.options].some(option => option.value === value && !option.disabled)
 }
 
-export function observeStarDetailSort(root) {
+export function observeStarDetailSort(root, syncSelect) {
   if (!root) return
   const choices = new Map()
   let activeScope
@@ -50,6 +50,7 @@ export function observeStarDetailSort(root) {
       select.value = choice
       select.dispatchEvent(new Event('change', { bubbles: true }))
       if (select.value !== choice) rejectedSelect = select
+      else syncSelect?.(select)
     } finally {
       restoring = false
     }
