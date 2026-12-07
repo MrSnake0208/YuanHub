@@ -8,6 +8,7 @@ import com.lhs.share.hub.controller.recruitment.RecruitmentController
 import com.lhs.share.hub.controller.recruitment.RecruitmentExchangeController
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import com.lhs.share.hub.service.recruitment.RecruitmentApiException
+import com.lhs.share.openapi.OpenApiRecruitmentController
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
@@ -25,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException
     assignableTypes = [
         RecruitmentController::class,
         RecruitmentExchangeController::class,
+        OpenApiRecruitmentController::class,
         RecruitmentAccessController::class,
         AdminRecruitmentCatalogController::class,
     ],

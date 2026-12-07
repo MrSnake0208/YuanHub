@@ -21,9 +21,9 @@
 | 公共目录、库存、心纸与奖励 | 正式支持 | [库存及物品](./api-inventory.md) |
 | 已发布成就目录 | 配置固定只读 Key 后启用 | [已发布成就目录](#已发布成就目录) |
 | 密探当前状态、标注、扫描与备份 | 部分支持（Token 完整备份缺失） | [密探及养成](./api-operator.md) |
-| 招募档案备份恢复 | JWT 正式支持；Token 尚未实现 | [招募档案](./api-recruitment.md) |
+| 招募档案读写与备份恢复 | JWT 与 Token 均支持 | [招募档案](./api-recruitment.md) |
 | 活动日历与每日养成待办 | 正式支持所列受限能力 | [日历与养成待办](./api-calendar.md) |
-| 星石临时截图上传 | 部分支持；不是背包数据 API | [星石采集](./api-star.md) |
+| 星石背包 | Token 读取、逐颗修改及结构化同步 | [星石 API](./api-star.md) |
 | Work V1 | 正式原生协议；Adapter 部分支持 | [作业与兼容性](./api-work.md) |
 | MaaYuan 百宝箱诊断 | 已实现，部署状态需另行确认；有效连接码即可 | 本页「MaaYuan 百宝箱诊断」 |
 
@@ -43,7 +43,11 @@
 | `operator:daily-tasks:write` | 每日养成待办读取与完成勾选 |
 | `operator:training-run:write` | 管理员预览：读取储备刷取计划、领取批次和提交实际完成次数 |
 | `star:sync:write` | 完整星石结构化同步，不上传截图 |
+| `star:inventory:read` | 读取绑定账号的当前星石背包 |
+| `star:inventory:write` | 逐颗新增、修改或删除绑定账号的星石 |
 | `calendar:read` | 绑定账号游戏的活动与订阅读取 |
+| `recruitment:read` | 读取绑定账号的招募档案、事件和批次，导出完整备份 |
+| `recruitment:write` | 修改绑定账号的招募档案，预览和提交导入 |
 
 ## 响应和错误
 

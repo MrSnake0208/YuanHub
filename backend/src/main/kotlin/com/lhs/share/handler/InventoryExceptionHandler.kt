@@ -54,6 +54,7 @@ private val inventoryLog = KotlinLogging.logger { }
         com.lhs.share.hub.controller.star.StarInventoryImportController::class,
         com.lhs.share.hub.controller.star.StarPlanInheritanceController::class,
         com.lhs.share.openapi.OpenApiStarInventorySyncController::class,
+        com.lhs.share.openapi.OpenApiStarInventoryController::class,
         StarCompletionController::class,
         StarLoadoutController::class,
         StarLoadoutPresetController::class,

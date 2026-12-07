@@ -1,6 +1,6 @@
 # 招募备份协议 V1
 
-状态：正式支持（JWT）；第三方 Token 尚未实现。版本标识：`schema="yuanhub.recruitment.v1"`。用途：保存完整招募档案历史并通过预览恢复，不是任意抽卡工具的增量上传格式。
+状态：JWT 与 OpenAPI Token 均支持。版本标识：`schema="yuanhub.recruitment.v1"`。用途：保存完整招募档案历史并通过预览恢复，不是任意抽卡工具的增量上传格式。
 
 Schema：[recruitment-exchange-v1.schema.json](./schemas/recruitment-exchange-v1.schema.json)。有效最小示例：[空档案备份](./examples/recruitment-v1.json)。接口见[招募 API](./api-recruitment.md)。
 
@@ -36,7 +36,7 @@ Schema：[recruitment-exchange-v1.schema.json](./schemas/recruitment-exchange-v1
 
 ## 恢复与兼容
 
-目标账号从已认证请求 `account_id` 决定，source_account 只说明来源。先 preview，再使用同一文件、选项、hash、target revision 和 preview token 提交；详情见[招募 API](./api-recruitment.md)。
+JWT 接口的目标账号由请求中的 `account_id` 指定；Token 接口只使用 Token 绑定的子账号。`source_account` 只说明来源。先 preview，再使用同一文件、选项、hash、target revision 和 preview token 提交；详情见[招募 API](./api-recruitment.md)。
 
 按稳定 ID 和业务内容判重；相同记录不重复计数，不同内容冲突保留当前。目标已有 tombstone 不被复活，备份 tombstone 不删除当前 live，目标独有记录保留。默认 `keep_current` 保留当前基准、进度和偏好，`use_backup` 也不是整库覆盖删除。
 
