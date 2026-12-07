@@ -1080,12 +1080,19 @@
               </div>
             </section>
 
-            <header v-if="acquiredLoading || (reportBook === 'base' && !periodHasData)" class="report-book-fallback">
+            <header v-if="reportBook !== 'heartPaper' && (acquiredLoading || (reportBook === 'base' && !periodHasData))" class="report-book-fallback">
               <div><span>周期获得账簿</span><h2>{{ reportBook === 'resources' ? '抽卡资源收支' : '据点收获统计' }}</h2></div>
               <div class="type-switch acquired-type-switch report-book-switch" role="group" aria-label="周期获得账簿">
-              <button type="button" aria-label="抽卡资源账簿" :aria-pressed="reportBook === 'resources'" :class="{ on: reportBook === 'resources' }" @click="reportBook = 'resources'"><span class="report-book-label-full">抽卡资源收支</span><span class="report-book-label-compact" aria-hidden="true">抽卡资源</span></button>
-              <button type="button" aria-label="据点收获统计账簿" :aria-pressed="reportBook === 'base'" :class="{ on: reportBook === 'base' }" @click="reportBook = 'base'"><span class="report-book-label-full">据点收获统计</span><span class="report-book-label-compact" aria-hidden="true">据点收获</span></button>
-            </div>
+                <button
+                  v-for="book in reportBooks"
+                  :key="book.id"
+                  type="button"
+                  :aria-label="book.ariaLabel"
+                  :aria-pressed="reportBook === book.id"
+                  :class="{ on: reportBook === book.id }"
+                  @click="reportBook = book.id"
+                ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
+              </div>
             </header>
             <ResourceBalanceReport
               v-if="reportBook === 'resources' && !acquiredLoading"
@@ -1119,12 +1126,52 @@
               </template>
               <template #actions>
                 <div class="type-switch acquired-type-switch report-book-switch" role="group" aria-label="周期获得账簿">
-              <button type="button" aria-label="抽卡资源账簿" :aria-pressed="reportBook === 'resources'" :class="{ on: reportBook === 'resources' }" @click="reportBook = 'resources'"><span class="report-book-label-full">抽卡资源收支</span><span class="report-book-label-compact" aria-hidden="true">抽卡资源</span></button>
-              <button type="button" aria-label="据点收获统计账簿" :aria-pressed="reportBook === 'base'" :class="{ on: reportBook === 'base' }" @click="reportBook = 'base'"><span class="report-book-label-full">据点收获统计</span><span class="report-book-label-compact" aria-hidden="true">据点收获</span></button>
-            </div>
+                  <button
+                    v-for="book in reportBooks"
+                    :key="book.id"
+                    type="button"
+                    :aria-label="book.ariaLabel"
+                    :aria-pressed="reportBook === book.id"
+                    :class="{ on: reportBook === book.id }"
+                    @click="reportBook = book.id"
+                  ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
+                </div>
               </template>
             </ResourceBalanceReport>
-            <template v-if="reportBook === 'base' || acquiredLoading">
+            <HeartPaperChangeReport
+              v-if="reportBook === 'heartPaper' && activeTab === 'acquired'"
+              :records="acquiredAllRecords"
+              :from="heartPaperReportRange.from"
+              :to="heartPaperReportRange.to"
+              :favorite-ids="favoriteAgentIds"
+              :favorite-loading="favoriteLoading"
+              :favorite-error="favoriteError"
+              :loading="acquiredLoading"
+              :error="acquiredError || acquiredRecordsError"
+              :truncated="acquiredRecordsTruncated"
+              @retry="loadAcquired"
+              @retry-favorites="loadAgentFavorites(true)"
+            >
+              <template #actions>
+                <div class="type-switch acquired-type-switch report-book-switch heart-book-switch" role="group" aria-label="周期获得账簿">
+                  <button
+                    v-for="book in reportBooks"
+                    :key="book.id"
+                    type="button"
+                    :aria-label="book.ariaLabel"
+                    :aria-pressed="reportBook === book.id"
+                    :class="{ on: reportBook === book.id }"
+                    @click="reportBook = book.id"
+                  ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
+                </div>
+              </template>
+              <template #empty-actions>
+                <router-link class="act-btn" :to="maayuanSyncRoute">MaaYuan 同步</router-link>
+                <button type="button" class="act-btn" :disabled="!inventoryAccountReady || loading || !!error || stockActionBlocked" @click="openHeartPaperStockEditor">盘点心纸</button>
+                <button type="button" class="act-btn" @click="focusResourceRange">调整日期范围</button>
+              </template>
+            </HeartPaperChangeReport>
+            <template v-if="reportBook === 'base' || (reportBook === 'resources' && acquiredLoading)">
             <div
               v-if="acquiredLoading"
               class="state acquired-loading"
@@ -1168,9 +1215,16 @@
               >
                 <template #actions>
                   <div class="type-switch acquired-type-switch report-book-switch" role="group" aria-label="周期获得账簿">
-              <button type="button" aria-label="抽卡资源账簿" :aria-pressed="reportBook === 'resources'" :class="{ on: reportBook === 'resources' }" @click="reportBook = 'resources'"><span class="report-book-label-full">抽卡资源收支</span><span class="report-book-label-compact" aria-hidden="true">抽卡资源</span></button>
-              <button type="button" aria-label="据点收获统计账簿" :aria-pressed="reportBook === 'base'" :class="{ on: reportBook === 'base' }" @click="reportBook = 'base'"><span class="report-book-label-full">据点收获统计</span><span class="report-book-label-compact" aria-hidden="true">据点收获</span></button>
-            </div>
+                    <button
+                      v-for="book in reportBooks"
+                      :key="book.id"
+                      type="button"
+                      :aria-label="book.ariaLabel"
+                      :aria-pressed="reportBook === book.id"
+                      :class="{ on: reportBook === book.id }"
+                      @click="reportBook = book.id"
+                    ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
+                  </div>
                 </template>
               </AcquiredPeriodReport>
 
@@ -1676,6 +1730,7 @@ import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportGuide from "../../components/ImportGuide.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
+import HeartPaperChangeReport from "../../components/inventory/HeartPaperChangeReport.vue";
 import ResourceBalanceReport from "../../components/inventory/ResourceBalanceReport.vue";
 import AcquiredPeriodReport from "../../components/inventory/AcquiredPeriodReport.vue";
 import InventoryItemName from "../../components/inventory/InventoryItemName.vue";
@@ -1871,8 +1926,14 @@ const rangeTo = ref(businessDate());
 const rangeFrom = ref(addCalendarDays(rangeTo.value, openRecentHarvest ? -6 : -29));
 const rangePreset = ref(openRecentHarvest ? "7d" : "30d");
 const acquiredView = ref("overview");
+const reportBooks = [
+  { id: "resources", label: "抽卡资源收支", short: "抽卡资源", ariaLabel: "抽卡资源账簿" },
+  { id: "base", label: "据点收获统计", short: "据点收获", ariaLabel: "据点收获统计账簿" },
+  { id: "heartPaper", label: "心纸变化", short: "心纸", ariaLabel: "心纸变化账簿" },
+];
 const reportBook = ref(openRecentHarvest ? "base" : "resources");
 const resourceReportRange = ref({ from: rangeFrom.value, to: rangeTo.value });
+const heartPaperReportRange = ref({ from: rangeFrom.value, to: rangeTo.value });
 const acquiredSearch = ref("");
 const acquiredSource = ref("all");
 const acquiredSort = ref("count");
@@ -2141,6 +2202,21 @@ async function openResourceStockEditor() {
     await reloadCurrent();
   }
   if (isCurrent()) startStockEdit();
+}
+
+async function openHeartPaperStockEditor() {
+  const seq = inventoryContextSeq;
+  await setTab("manifest");
+  const isCurrent = () => !inventoryDisposed && seq === inventoryContextSeq && activeTab.value === "manifest";
+  if (!isCurrent()) return;
+  if (entityType.value !== "agent") {
+    entityType.value = "agent";
+    void loadAgentFavorites();
+    await Promise.all([reloadCurrent(), loadAgentCatalog()]);
+  } else if (agentCatalogLoading.value) {
+    await loadAgentCatalog();
+  }
+  if (isCurrent() && entityType.value === "agent") startStockEdit();
 }
 
 function openResourceReportImport(event) {
@@ -3817,17 +3893,23 @@ async function loadAcquired(reuseBook = false) {
     hasLiveAccountEvents(accountId.value) ? saved.result : null;
   if (!cached) reportsByBook.delete(book);
   try {
-    if (book === "resources") {
-      // A successful record refresh also reloads the version-checked mailbox view.
-      mailboxRefreshPending = false;
-      const result = cached || await fetchAcquiredRecords({ ...baseParams, entityType: "item" }, isCurrent, !preserveContent);
+    if (book === "resources" || book === "heartPaper") {
+      const isHeartPaper = book === "heartPaper";
+      if (isHeartPaper) void loadAgentFavorites();
+      // A resource record refresh also reloads the version-checked mailbox view.
+      else mailboxRefreshPending = false;
+      const params = isHeartPaper
+        ? { accountId: baseParams.accountId, entityType: "agent", to }
+        : { ...baseParams, entityType: "item" };
+      const result = cached || await fetchAcquiredRecords(params, isCurrent, !preserveContent);
       if (!isCurrent()) return;
       if (!cached) reportsByBook.set(book, { key: queryKey, at: Date.now(), result });
       acquiredAllRecords.value = result.records;
       acquiredRecordsTruncated.value = result.truncated;
       acquiredRecordsError.value = "";
       acquiredError.value = "";
-      resourceReportRange.value = { from: localDate(fromDate), to: localDate(toDate) };
+      const reportRange = isHeartPaper ? heartPaperReportRange : resourceReportRange;
+      reportRange.value = { from: localDate(fromDate), to: localDate(toDate) };
       appliedAcquiredKey.value = queryKey;
       acquiredStale = false;
       return;
@@ -4312,23 +4394,26 @@ const beginOperators = useCatalogUpdates('operator', data => {
   agentCatalogReady.value = true;
 })
 
-async function loadAgentCatalog() {
-  if (inventoryDisposed || agentCatalogLoading.value) return;
+let agentCatalogRequest;
+function loadAgentCatalog() {
+  if (inventoryDisposed) return;
+  if (agentCatalogRequest) return agentCatalogRequest;
   const acceptOperators = beginOperators()
   agentCatalogLoading.value = true;
   agentCatalogError.value = "";
-  try {
-    const data = await getOperatorCatalog();
+  agentCatalogRequest = getOperatorCatalog().then(data => {
     if (inventoryDisposed) return;
-    acceptOperators(data)
-  } catch (_error) {
+    acceptOperators(data);
+  }).catch(() => {
     if (inventoryDisposed) return;
     agentCatalogError.value = "密探目录同步失败";
     agentCatalogReady.value = false;
     operatorCatalog.value = [];
-  } finally {
+  }).finally(() => {
+    agentCatalogRequest = undefined;
     if (!inventoryDisposed) agentCatalogLoading.value = false;
-  }
+  });
+  return agentCatalogRequest;
 }
 
 const beginInventory = useCatalogUpdates('inventory', data => {
@@ -5944,6 +6029,17 @@ onBeforeUnmount(function () {
 .report-book-fallback { border: 1px solid var(--line); border-radius: 8px; background: var(--surface) }
 .report-book-fallback > div > span { color: var(--theme-accent-text, var(--accent-strong)) }
 .report-book-fallback h2 { color: var(--ink) }
+@media (min-width: 761px) and (max-width: 767px) {
+  .report-book-switch.acquired-type-switch { width: fit-content; max-width: 100%; flex: 0 0 auto; flex-wrap: nowrap; gap: 2px; margin-left: auto; padding: 3px }
+  .report-book-switch.acquired-type-switch > button { padding: 6px 8px; font-size: 11px; line-height: 1.2 }
+  .report-book-switch .report-book-label-full { display: none }
+  .report-book-switch .report-book-label-compact { display: inline }
+}
+.heart-book-switch.acquired-type-switch { gap: 4px }
+.heart-book-switch.acquired-type-switch > button { font-family: var(--font-b) }
+@media (max-width: 767px) {
+  .heart-book-switch.acquired-type-switch { gap: 2px }
+}
 .inventory-freshness { border-bottom: 1px solid var(--line); }
 .inventory-freshness-copy { color: var(--theme-strong-text, var(--tea)); }
 .freshness-label { color: var(--ink-60); }
