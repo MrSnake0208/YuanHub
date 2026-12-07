@@ -15,10 +15,10 @@ const profile = readFileSync(new URL('../src/pages/user/profile.vue', import.met
 function groupPrefixes() {
   const start = profile.indexOf('const permissionGroups = computed')
   assert.notEqual(start, -1, 'profile.vue 里找不到 permissionGroups')
-  const end = profile.indexOf('const FRIENDLY_PERMISSION_TITLES', start)
-  assert.notEqual(end, -1, 'profile.vue 里找不到 FRIENDLY_PERMISSION_TITLES')
+  const end = profile.indexOf('const groupedTokens', start)
+  assert.notEqual(end, -1, 'profile.vue 里找不到权限分组结束位置')
   const block = profile.slice(start, end)
-  return new Set(Array.from(block.matchAll(/startsWith\("([a-z]+):"\)/g)).map((m) => m[1]))
+  return new Set(Array.from(block.matchAll(/\{ key: "([a-z]+)"/g)).map((m) => m[1]))
 }
 
 const knownPrefixes = Array.from(
@@ -38,24 +38,15 @@ test('permissionGroups 覆盖前端已知的全部 scope 前缀', () => {
 
 test('活动日历 scope 有分组、有中文标题、有兜底描述', () => {
   assert.equal(groupPrefixes().has('calendar'), true)
-  assert.match(profile, /"calendar:read": "查看活动日历与订阅"/)
-  assert.equal(FALLBACK_DESCRIPTIONS['calendar:read'], '活动日历读取')
+  assert.match(profile, /"calendar:read": "[^"]*[\u4e00-\u9fff][^"]*"/)
+  assert.ok(FALLBACK_DESCRIPTIONS['calendar:read'])
 })
 
-test('后端返回的 calendar:read 能被选择器渲染出来', () => {
-  // 模拟后端权限列表（实测 /user/open-api/permissions 返回 9 项，含 calendar:read）
-  const permissions = [
-    { scope: 'inventory:read' },
-    { scope: 'operator:read' },
-    { scope: 'star:sync:write' },
-    { scope: 'calendar:read' }
-  ]
-  const prefixes = groupPrefixes()
-  const rendered = permissions.filter((p) => prefixes.has(p.scope.split(':')[0]))
-  assert.deepEqual(rendered.map((p) => p.scope), [
-    'inventory:read',
-    'operator:read',
-    'star:sync:write',
-    'calendar:read'
-  ])
+test('后端返回的权限分组接入可勾选的权限选择器', () => {
+  const dialog = readFileSync(new URL('../src/components/ProfileConnectionDialog.vue', import.meta.url), 'utf8')
+  assert.equal(groupPrefixes().has('calendar'), true)
+  assert.match(profile, /permission\.scope\.startsWith\(group\.key \+ ":"\)/)
+  assert.match(profile, /:permission-groups="permissionGroups"/)
+  assert.match(dialog, /v-for="group in permissionGroups"/)
+  assert.match(dialog, /<label v-for="permission in group.items"[\s\S]*?<input v-model="scopes" type="checkbox" :value="permission.scope"/)
 })

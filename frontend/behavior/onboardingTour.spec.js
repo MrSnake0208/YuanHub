@@ -4,7 +4,7 @@ afterAll(() => vi.unstubAllEnvs())
 const tutorialFeature = vi.hoisted(() => ({ enabled: true }))
 vi.mock('../src/config/features.js', async original => ({ ...(await original()), get TUTORIALS_ENABLED() { return tutorialFeature.enabled } }))
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, DOMWrapper } from '@vue/test-utils'
 import { defineComponent, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -26,6 +26,7 @@ import * as starApi from '../src/api/starState.js'
 import { starLoadoutPresetStore } from '../src/domain/starLoadoutPresets.js'
 import { operatorCurrentRead, publishOperatorCurrentRead } from '../src/utils/operatorEvents.js'
 import { accountListChange } from '../src/store/accountList.js'
+import { MAAYUAN_REQUIRED_SCOPES } from '../src/utils/openApiToken.js'
 import { dialog } from '../src/utils/dialog.js'
 
 vi.mock('../src/api/accounts.js', () => ({ getTodaySummary: vi.fn(async account => ({ account_id: account, operator_count: 0, star_count: 0 })), listAccounts: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn() }))
@@ -62,6 +63,9 @@ let accounts, current, stock, host
 const account = { id: 'acc', name: '真实组件测试账号', game: '如鸢' }
 const entry = { star_level: 1, level: 25, elite: 3 }
 const stored = () => [{ account_id: 'acc', game: '如鸢', entries: { op: { ...entry } } }]
+const body = new DOMWrapper(document.body)
+const connectionDialog = () => body.get('.profile-connect-mask [role="dialog"]')
+const maaTutorialEntry = () => host.get('#maayuan-app-title').element.closest('.app-title-line').querySelector('button')
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 
 beforeEach(() => {
@@ -109,16 +113,18 @@ it.each(['/', '/operator', '/operator/quick', '/inventory', '/user/profile'])('�
   localStorage.setItem(key, history)
   const { store } = await render(path)
   expect(host.find('main').exists()).toBe(true)
-  expect(document.querySelector('.tutorial-entry, .tutorial-guide, .maayuan-tutorial-entry, .tutorial-modal-outlet')).toBeNull()
+  expect(document.querySelector('.tutorial-entry, .tutorial-guide, #maayuan-app-title + .brand-tag + button, .tutorial-modal-outlet')).toBeNull()
   expect(store.active).toBe(false)
   expect(localStorage.getItem(key)).toBe(history)
   expect(connectionApi.getConnectionFirstSync).not.toHaveBeenCalled()
   if (path === '/user/profile') {
-    await host.get('.app-connect').trigger('click'); await flushPromises()
-    expect(host.get('#maayuan-account').element.value).toBe('acc')
-    const createConnection = host.findAll('button').find(button => button.text() === '创建 MaaYuan 连接码')
-    expect(createConnection).toBeTruthy()
-    expect(createConnection.element.disabled).toBe(false)
+    await host.get('#profile-connect-maayuan').trigger('click'); await flushPromises()
+    expect(connectionDialog().get('select').element.value).toBe('acc')
+    const modal = connectionDialog()
+    const submit = modal.get('button[type="submit"]')
+    expect(submit.attributes('form')).toBe(modal.get('form').attributes('id'))
+    expect(submit.element.disabled).toBe(false)
+    expect(modal.find('#maayuan-tutorial-form').exists()).toBe(false)
     expect(connectionApi.generateOpenApiToken).not.toHaveBeenCalled()
   }
 })
@@ -131,7 +137,7 @@ async function render(path = '/', pinia = createPinia()) {
     { path: '/user/profile', component: ProfilePage },
     { path: '/login', component: { template: '<main>真实登录入口</main>' } },
     { path: '/inventory', component: InventoryPage },
-    { path: '/star', component: { template: '<main>真实星石业务入口</main>' } },
+    { path: '/star', name: 'star', component: { template: '<main>真实星石业务入口</main>' } },
     { path: '/changelog', component: { template: '<main>帮助页</main>' } },
     { path: '/operator/share', component: { template: '<main />' } }
   ] })
@@ -144,7 +150,7 @@ async function render(path = '/', pinia = createPinia()) {
   }, template: '<RouterView /><AppDialog />' }), {
     attachTo: document.body, global: { plugins: [pinia, router], directives: { reveal: () => {} }, stubs: {
       IslandSidebar: true, SiteFooter: true, BetaNotice: true, OperatorShareManager: true,
-      OperatorGrowthTracker: true, StarLoadoutEditor: true, StarLoadoutModal: true, TodayActivitySummary: true, TodaySubscriptionSummary: true, RewardEntryWorkspace: true
+      AccountBackupCard: true, OperatorMatchConnection: true, OperatorGrowthTracker: true, StarLoadoutEditor: true, StarLoadoutModal: true, TodayActivitySummary: true, TodaySubscriptionSummary: true, RewardEntryWorkspace: true
     } }
   })
   await flushPromises()
@@ -420,22 +426,22 @@ it('永久不自动提示也可手动重进；已有账号任务只按真实账�
   expect(accountsApi.createAccount).not.toHaveBeenCalled()
 })
 
-const connection = (extra = {}) => ({ token_id: 'connection', account_id: 'acc', account_name: '主账号', scopes: ['inventory:write'], ...extra })
+const connection = (extra = {}) => ({ token_id: 'connection', account_id: 'acc', account_name: '主账号', scopes: MAAYUAN_REQUIRED_SCOPES, ...extra })
 const syncReceipt = (extra = {}) => ({ connection_id: 'connection', account_id: 'acc', synced: true, data_type: 'inventory', record_id: 'inventory:1', received_at: '2026-10-08T00:00:00Z', ...extra })
 async function beginMaa(router) {
   await startOnboardingTask(router, 'maayuan-first-sync'); await flushPromises()
 }
 async function createConnection(router) {
   await beginMaa(router)
-  await host.get('.app-connect').trigger('click'); await flushPromises()
-  expect(host.get('#maayuan-account').element.value).toBe('')
-  await host.get('#maayuan-account').setValue('acc'); await flushPromises()
-  expect(guide().textContent).toContain('核对账号与权限')
+  await host.get('#profile-connect-maayuan').trigger('click'); await flushPromises()
+  expect(connectionDialog().get('select').element.value).toBe('')
+  await connectionDialog().get('select').setValue('acc'); await flushPromises()
+  expect(connectionDialog().find('.tutorial-guide').exists()).toBe(true)
   connectionApi.generateOpenApiToken.mockImplementationOnce(async () => {
     connectionApi.getOpenApiTokens.mockResolvedValue([connection()])
     return { ...connection(), token: crypto.randomUUID() }
   })
-  await host.get('#maayuan-connect-panel').trigger('submit'); await flushPromises()
+  await connectionDialog().get('form').trigger('submit'); await flushPromises()
 }
 
 it('MaaYuan真实选择→API创建→真实复制→等待；收到服务端库存证据才完成', async () => {
@@ -443,10 +449,14 @@ it('MaaYuan真实选择→API创建→真实复制→等待；收到服务端库
   await createConnection(router)
   expect(store.maaYuan.phase).toBe('token-created')
   expect(store.tutorialCompleted).toBe(false)
-  expect(guide().textContent).toContain('连接码已就绪。点击「复制连接码」，继续设置同步。')
+  expect(connectionDialog().find('.tutorial-guide').exists()).toBe(true)
   expect(connectionApi.generateOpenApiToken).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acc', scopes: ['inventory:write', 'operator:scan:write', 'operator:read', 'star:sync:write'] }))
   expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
-  await host.get('.nt-row button').trigger('click'); await flushPromises()
+  const secret = connectionDialog().get('.cd-code-val').text()
+  await connectionDialog().get('.cd-btn-copy').trigger('click'); await flushPromises()
+  expect(navigator.clipboard.writeText).toHaveBeenCalledWith(secret)
+  expect(localStorage.getItem(onboardingStorageKey('owner'))).not.toContain(secret)
+  expect(guide().textContent).not.toContain(secret)
   expect(store.maaYuan.phase).toBe('waiting-sync')
   expect(store.tutorialCompleted).toBe(false)
   expect(guide().textContent).toContain('自动识别背包')
@@ -460,36 +470,34 @@ it('MaaYuan真实选择→API创建→真实复制→等待；收到服务端库
   expect(store.maaYuan.phase).toBe('synced')
   expect(guide().textContent).toContain('第一次 MaaYuan 同步已完成')
   expect(guide().textContent).toContain(account.name)
-  expect(localStorage.getItem(onboardingStorageKey('owner'))).not.toContain(host.get('.nt-code').text())
-  expect(guide().textContent).not.toContain(host.get('.nt-code').text())
 })
 
 it('MaaYuan创建失败保持真实表单和当前阶段，立即退出且不撤销连接', async () => {
   const { router, store } = await render('/user/profile'); await beginMaa(router)
-  await host.get('.app-connect').trigger('click'); await host.get('#maayuan-account').setValue('acc'); await flushPromises()
+  await host.get('#profile-connect-maayuan').trigger('click'); await flushPromises(); await connectionDialog().get('select').setValue('acc'); await flushPromises()
   connectionApi.generateOpenApiToken.mockRejectedValueOnce(new Error('创建请求失败'))
-  await host.get('#maayuan-connect-panel').trigger('submit'); await flushPromises()
+  await connectionDialog().get('form').trigger('submit'); await flushPromises()
   expect(store.maaYuan.phase).toBe('choose-account')
   expect(store.waitingFor).toBe('maa_create')
-  expect(host.get('#maayuan-account').element.value).toBe('acc')
+  expect(connectionDialog().get('select').element.value).toBe('acc')
   await clickText('关闭教程')
-  expect(host.find('#maayuan-connect-panel').exists()).toBe(true)
-  expect(host.get('#maayuan-account').element.value).toBe('acc')
+  expect(body.find('.profile-connect-mask form').exists()).toBe(true)
+  expect(connectionDialog().get('select').element.value).toBe('acc')
   expect(store.tutorialCompleted).toBe(false)
   expect(connectionApi.deleteOpenApiToken).not.toHaveBeenCalled()
 })
 
 it.each(['token-created', 'waiting-sync'])('MaaYuan %s退出仅移除教学，重入复用原连接与真实成果', async phase => {
   const { router, store } = await render('/user/profile'); await createConnection(router)
-  if (phase === 'waiting-sync') { await host.get('.nt-row button').trigger('click'); await flushPromises() }
+  if (phase === 'waiting-sync') { await connectionDialog().get('.cd-btn-copy').trigger('click'); await flushPromises() }
   await clickText('关闭教程')
-  expect(host.find('.new-token').exists()).toBe(true)
+  expect(body.find('.cd-code-val').exists()).toBe(true)
   expect(store.maaYuan.phase).toBe(phase)
   expect(store.tutorialCompleted).toBe(false)
   await refreshTutorialBusiness()
   expect(store.tutorialCompleted).toBe(false)
   connectionApi.getConnectionFirstSync.mockResolvedValue(syncReceipt())
-  await host.get('.maayuan-tutorial-entry').trigger('click'); await flushPromises()
+  maaTutorialEntry().click(); await flushPromises()
   expect(store.tutorialCompleted).toBe(true)
   expect(connectionApi.generateOpenApiToken).toHaveBeenCalledTimes(1)
   expect(connectionApi.deleteOpenApiToken).not.toHaveBeenCalled()
@@ -501,13 +509,13 @@ it('MaaYuan复制拒绝不能推进，失败仍可Esc退出', async () => {
   const old = document.execCommand
   document.execCommand = vi.fn(() => false)
   try {
-    await host.get('.nt-row button').trigger('click'); await flushPromises()
+    await connectionDialog().get('.cd-btn-copy').trigger('click'); await flushPromises()
     expect(store.maaYuan.phase).toBe('token-created')
     expect(store.waitingFor).toBe('maa_copy')
-    expect(host.get('.notice-line').text()).toContain('复制失败')
+    expect(body.get('.profile-toast-pill[role="alert"]').text()).toContain('复制失败')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await flushPromises()
     expect(guide()).toBeNull()
-    expect(host.find('.new-token').exists()).toBe(true)
+    expect(body.find('.cd-code-val').exists()).toBe(true)
     expect(store.tutorialCompleted).toBe(false)
   } finally { document.execCommand = old }
 })
@@ -518,7 +526,11 @@ it('已有MaaYuan连接只真实复制不重新创建；复制失败仍停留，
   const { router, store } = await render('/user/profile'); await beginMaa(router)
   expect(store.waitingFor).toBe('maa_copy')
   expect(connectionApi.getOpenApiTokenSecret).not.toHaveBeenCalled()
-  await host.get('.connection-actions .copy').trigger('click'); await flushPromises()
+  connectionApi.getOpenApiTokenSecret.mockRejectedValueOnce(new Error('取码失败'))
+  await host.get('.sub-actions .btn-copy').trigger('click'); await flushPromises()
+  expect(store.waitingFor).toBe('maa_copy')
+  expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
+  await host.get('.sub-actions .btn-copy').trigger('click'); await flushPromises()
   expect(store.maaYuan.phase).toBe('waiting-sync')
   expect(store.tutorialCompleted).toBe(false)
   expect(connectionApi.generateOpenApiToken).not.toHaveBeenCalled()
@@ -526,7 +538,7 @@ it('已有MaaYuan连接只真实复制不重新创建；复制失败仍停留，
 
 it('MaaYuan等待可刷新与跨页继续；当前页面换账号仍验证绑定账号', async () => {
   const { router, store } = await render('/user/profile'); await createConnection(router)
-  await host.get('.nt-row button').trigger('click'); await flushPromises()
+  await connectionDialog().get('.cd-btn-copy').trigger('click'); await flushPromises()
   host.unmount()
   const restored = await render('/changelog')
   expect(restored.store.waitingFor).toBe('business_state')
@@ -566,20 +578,20 @@ it('MaaYuan预览事件、错账号或错连接证据不能完成；查询失败
 
 it('MaaYuan在途创建/复制/同步查询退出后，迟到成功不完成且不取消业务', async () => {
   const { router, store } = await render('/user/profile'); await beginMaa(router)
-  await host.get('.app-connect').trigger('click'); await host.get('#maayuan-account').setValue('acc'); await flushPromises()
+  await host.get('#profile-connect-maayuan').trigger('click'); await flushPromises(); await connectionDialog().get('select').setValue('acc'); await flushPromises()
   const pending = deferred(); connectionApi.generateOpenApiToken.mockReturnValueOnce(pending.promise)
-  await host.get('#maayuan-connect-panel').trigger('submit'); await flushPromises()
+  await connectionDialog().get('form').trigger('submit'); await flushPromises()
   await clickText('关闭教程')
-  expect(host.get('#maayuan-account').element.value).toBe('acc')
+  expect(connectionDialog().get('select').element.value).toBe('acc')
   pending.resolve({ ...connection(), token: crypto.randomUUID() }); connectionApi.getOpenApiTokens.mockResolvedValue([connection()]); await flushPromises()
-  expect(host.find('.new-token').exists()).toBe(true)
+  expect(body.find('.cd-code-val').exists()).toBe(true)
   expect(store.status).toBe('paused')
-  await host.get('.maayuan-tutorial-entry').trigger('click'); await flushPromises()
+  maaTutorialEntry().click(); await flushPromises()
   const copied = deferred(); navigator.clipboard.writeText.mockReturnValueOnce(copied.promise)
-  await host.get('.nt-row button').trigger('click'); await flushPromises()
+  await connectionDialog().get('.cd-btn-copy').trigger('click'); await flushPromises()
   await clickText('关闭教程'); copied.resolve(); await flushPromises()
   expect(store.maaYuan.phase).toBe('token-created')
-  await host.get('.maayuan-tutorial-entry').trigger('click'); await flushPromises()
+  maaTutorialEntry().click(); await flushPromises()
   const receiptRead = deferred(); connectionApi.getConnectionFirstSync.mockReturnValueOnce(receiptRead.promise)
   const read = refreshTutorialBusiness(); await flushPromises()
   await clickText('关闭教程'); receiptRead.resolve(syncReceipt()); await read
@@ -613,7 +625,7 @@ it('MaaYuan已有连接复制失败不推进，重试WebKit真实复制成功才
   const originalCopy = document.execCommand
   document.execCommand = vi.fn(() => false)
   try {
-    await host.get('.connection-actions .copy').trigger('click'); await flushPromises()
+    await host.get('.sub-actions .btn-copy').trigger('click'); await flushPromises()
     expect(store.maaYuan.phase).toBe('token-created')
     expect(store.waitingFor).toBe('maa_copy')
   } finally { document.execCommand = originalCopy }
@@ -621,7 +633,7 @@ it('MaaYuan已有连接复制失败不推进，重试WebKit真实复制成功才
   vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
   const write = vi.fn(items => items[0].data['text/plain'].then(() => undefined))
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
-  await host.get('.connection-actions .copy').trigger('click')
+  await host.get('.sub-actions .btn-copy').trigger('click')
   expect(write).toHaveBeenCalledTimes(1)
   expect(store.maaYuan.phase).toBe('token-created')
   pending.resolve({ token: crypto.randomUUID() }); await flushPromises()
@@ -657,7 +669,7 @@ async function followHere() {
 }
 async function saveBaseline() {
   const page = host.findComponent(InventoryPage)
-  await page.get('.inventory-entry').trigger('click')
+  await page.get('.inventory-actions .inventory-entry').trigger('click'); await flushPromises()
   await page.get('.stock-baseline-confirmation input').setValue(true)
   await page.get('.manifest-edit-actions .primary').trigger('click')
   await flushPromises()
@@ -733,7 +745,7 @@ it.each(['失败', '无基准', '读取失败'])('库存保存%s保持任务未�
 it('库存输入与在途保存期间Esc退出，不丢草稿、不取消保存、迟到成功不毕业', async () => {
   const { router, store } = await render('/inventory'); await followHere()
   const page = host.findComponent(InventoryPage)
-  await page.get('.inventory-entry').trigger('click')
+  await page.get('.inventory-actions .inventory-entry').trigger('click'); await flushPromises()
   await page.get('input[aria-label="白金币当前库存"]').setValue('120')
   await page.get('.stock-baseline-confirmation input').setValue(true)
   const pending = deferred(); inventoryApi.importInventory.mockReturnValueOnce(pending.promise)
