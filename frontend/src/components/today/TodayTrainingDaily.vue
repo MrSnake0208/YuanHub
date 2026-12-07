@@ -9,8 +9,12 @@
           <p><strong>尚未保存体力日程</strong>，首页暂不显示刷取安排。</p>
           <router-link class="daily-details" :to="plannerTo">去保存日程<ChevronRight :size="15" aria-hidden="true" /></router-link>
         </div>
+        <div v-else-if="planInactive" class="daily-unsaved">
+          <p><strong>{{ sourceMessage }}</strong></p>
+          <router-link class="daily-details" :to="plannerTo">去养成规划<ChevronRight :size="15" aria-hidden="true" /></router-link>
+        </div>
         <p v-else-if="sourceMessage" class="daily-hint">{{ sourceMessage }}</p>
-        <template v-if="sourceItems.length">
+        <template v-if="!planInactive && sourceItems.length">
           <template v-if="!added || snapshot.needs_update">
             <ul class="daily-source-list">
               <li v-for="item in sourceItems" :key="item.id" class="daily-source-row">
@@ -27,11 +31,11 @@
           </p>
         </template>
         <p v-if="snapshot.needs_update" class="daily-warning">今日规划已变化，待办仍保留原安排。更新会保留已完成次数。</p>
-        <button v-if="sourceItems.length || snapshot.needs_update || added" type="button" class="daily-adopt" :class="{ 'is-added': added && !snapshot.needs_update }" :disabled="locked || (!snapshot.needs_update && added) || sourceStatus !== 'ready'" @click="adopt()">
+        <button v-if="!planInactive && (sourceItems.length || snapshot.needs_update || added)" type="button" class="daily-adopt" :class="{ 'is-added': added && !snapshot.needs_update }" :disabled="locked || (!snapshot.needs_update && added) || sourceStatus !== 'ready'" @click="adopt()">
           <Check v-if="added && !snapshot.needs_update" :size="18" aria-hidden="true" /><Plus v-else :size="18" aria-hidden="true" />
           {{ saving ? '正在保存…' : snapshot.needs_update ? '更新今日待办' : added ? '已加入今日待办' : '加入今日待办' }}
         </button>
-        <div class="daily-requirement">
+        <div v-if="!planInactive" class="daily-requirement">
           <p v-if="required" class="daily-hint">{{ dutyActivity ? dutyActivity.title + '进行中 · ' : '' }}每日任务需 {{ required }} 次历练</p>
           <p v-else-if="calendarError" class="daily-error" role="status">活动日历读取失败，暂时无法确认每日任务次数。 <button type="button" @click="calendarRefresh++">重试</button></p>
           <p v-else class="daily-hint" role="status">正在确认每日任务次数…</p>
@@ -63,7 +67,7 @@
       </template>
       <p v-if="notice" class="daily-notice" role="status">{{ notice }}</p>
       <p v-if="tasks.length && !showTodos" class="daily-hint">首页待办已隐藏，可在「自定义首页」中开启。</p>
-      <router-link v-if="sourceStatus !== 'no_schedule'" class="daily-details" :to="plannerTo">查看完整规划<ChevronRight :size="15" aria-hidden="true" /></router-link>
+      <router-link v-if="sourceStatus !== 'no_schedule' && !planInactive" class="daily-details" :to="plannerTo">查看完整规划<ChevronRight :size="15" aria-hidden="true" /></router-link>
       <p v-if="snapshot" class="daily-cloud">北京时间 05:00 换日</p>
     </div>
   </Teleport>
@@ -118,6 +122,7 @@ import { reservePlanRequirements, reserveTrainingPlan } from '../../data/operato
 import { TRAINING_DAILY_LIMIT, TRAINING_GROUPS } from '../../data/operatorTraining.js'
 import { STAGE_624_ENTRY_ID, dailyTrainingStatus, decodeDailyTraining, exceedsDailyTrainingLimit, recommendReserveTraining, sameTrainingTargets, stage624TaskView, trainingTaskView } from '../../data/todayTraining.js'
 import { businessDate, nextBusinessDayStartIso } from '../../utils/businessDay.js'
+import { trainingStartDateLabel } from '../../data/operatorTrainingPlans.js'
 import { dialog } from '../../utils/dialog.js'
 
 const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, default: '' }, planId: { type: String, required: true },
@@ -152,10 +157,18 @@ const sourceStatus = computed(() => {
   const status = snapshot.value?.source.status
   return status === 'ready' && exceedsDailyTrainingLimit(snapshot.value, dailyLimit.value) ? 'daily_limit' : status
 })
-const sourceMessage = computed(() => sourceStatus.value === 'daily_limit'
-  ? `新方案加上已完成或储备补足次数超过同类历练每日 ${dailyLimit.value} 次，请调整待办或规划。` +
-    (dailyLimit.value === TRAINING_DAILY_LIMIT ? '昭阳月卡可在养成规划的「我的体力来源」设置。' : '')
-  : dailyTrainingStatus[sourceStatus.value] || '')
+const planInactive = computed(() => ['not_started', 'plan_paused'].includes(sourceStatus.value))
+const sourceMessage = computed(() => {
+  if (sourceStatus.value === 'plan_paused') return '清单已暂停'
+  if (sourceStatus.value === 'not_started') {
+    const start = snapshot.value.source.start_date
+    return start ? trainingStartDateLabel(start) : '清单尚未开始'
+  }
+  return sourceStatus.value === 'daily_limit'
+    ? `新方案加上已完成或储备补足次数超过同类历练每日 ${dailyLimit.value} 次，请调整待办或规划。` +
+      (dailyLimit.value === TRAINING_DAILY_LIMIT ? '昭阳月卡可在养成规划的「我的体力来源」设置。' : '')
+    : dailyTrainingStatus[sourceStatus.value] || ''
+})
 const locked = computed(() => !owner.value || !props.contextReady || !snapshot.value || loading.value || saving.value || confirming.value || !!error.value || denied.value)
 
 const previewVisible = computed(() => !!(owner.value && props.previewTarget))
@@ -163,7 +176,7 @@ const calendar = ref(null), calendarError = ref(false), calendarNow = ref(Date.n
 const calendarDay = computed(() => serverToday(new Date(calendarNow.value)))
 const dutyActivity = computed(() => calendar.value?.find(item => item.start <= calendarNow.value && calendarNow.value < item.end))
 const required = computed(() => calendar.value ? (dutyActivity.value ? 5 : 3) : null)
-const missing = computed(() => snapshot.value && required.value
+const missing = computed(() => snapshot.value && !planInactive.value && required.value
   ? Math.max(0, required.value - (sourceStatus.value === 'ready' ? trainingCount.value : 0)) : null)
 const needsReserve = computed(() => missing.value > 0)
 const reserveState = ref(null), reserveError = ref(''), reserveRefresh = ref(0)
@@ -425,7 +438,7 @@ onMounted(() => {
   unsubscribe = subscribeAccountEvents(message => {
     if (message?.data?.account_id && message.data.account_id !== props.accountId || message?.data?.plan_id && message.data.plan_id !== props.planId) return
     if (message?.data?.preview) return
-    if (['operator_stamina_schedule', 'operator_training_tasks'].includes(message?.event)) {
+    if (['operator_training_workspace', 'operator_stamina_schedule', 'operator_training_tasks'].includes(message?.event)) {
       if (document.visibilityState === 'hidden') tasksChangedWhileHidden = true
       else refresh()
     }

@@ -1,5 +1,6 @@
 import { addCalendarDays } from '../utils/businessDay.js'
 import { clonePlannerValue, createGain, normalizePlannerPlan, normalizePlannerPreferences, PLANNER_RULES } from './cultivationPlanner.js'
+import { routineForDate } from './plannerRoutinePeriods.js'
 
 // Compare purchase policies using one inventory/date baseline. Fixed future days
 // remain identical, including their purchases; all other first-day gains survive.
@@ -13,7 +14,7 @@ export function exactComparisonScenarios(input) {
     variant.preferences = { ...preferences, purchaseCount, ...(preferences.routinePeriods ? { routinePeriods: preferences.routinePeriods.map(period => ({ ...period, purchaseCount })) } : {}) }
     if (deadline) variant.objective = 'overall'
     if (variant.firstDay) {
-      variant.firstDay = normalizePlannerPlan(variant.firstDay)
+      variant.firstDay = normalizePlannerPlan(variant.firstDay, routineForDate(preferences, input.dates?.[0]))
       variant.firstDay.gains = variant.firstDay.gains.filter(gain => gain.id !== 'buy')
       if (purchaseCount) variant.firstDay.gains.push(createGain('buy', { value: purchaseCount }))
     }

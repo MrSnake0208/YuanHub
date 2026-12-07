@@ -1,4 +1,4 @@
-import { routineForDate } from './plannerRoutinePeriods.js'
+import { DISPATCH_LOCATIONS, routineForDate } from './plannerRoutinePeriods.js'
 import { TRAINING_GROUPS } from './operatorTraining.js'
 import { resolveDailyStaminaGains, trainingDailyLimitForDate } from './dailyStaminaSources.js'
 import { mergeCustomSpendRules } from './customPlannerSpends.js'
@@ -17,8 +17,8 @@ function defaultPlan(preferences, extra = 0, date = '') {
   const gains = resolveDailyStaminaGains([createGain('natural'), createGain('meal')], preferences, date)
   if (preferences.purchaseCount) gains.push(createGain('buy', { value: preferences.purchaseCount }))
   if (extra) gains.push(createGain('custom', { label: '额外体力', value: extra }))
-  return mergeCustomSpendRules(normalizePlannerPlan({ gains, spends: ['luoyang', 'shouchun'].filter(id => preferences[id])
-    .map(id => createSpend(id, { value: preferences[id] })) }), preferences.customSpendRules, date)
+  return mergeCustomSpendRules(normalizePlannerPlan({ gains, spends: DISPATCH_LOCATIONS.filter(id => preferences[id])
+    .map(id => createSpend(id, { value: preferences[id] }, preferences)) }), preferences.customSpendRules, date)
 }
 
 export function prepareExactPlanner(input) {
@@ -46,8 +46,9 @@ export function prepareExactPlanner(input) {
     (other.costPer < action.costPer || resources.some(id => (other.yield[id] || 0) > (action.yield[id] || 0)) || otherIndex < index)))
   const days = config.dates.slice(0, horizon).map((date, index) => {
     const manual = index !== 0 && Boolean(config.manualPlans?.[date])
-    let plan = manual ? normalizePlannerPlan(config.manualPlans[date])
-      : index === 0 && config.firstDay ? normalizePlannerPlan(config.firstDay)
+    const dispatchSettings = routineForDate(preferences, date)
+    let plan = manual ? normalizePlannerPlan(config.manualPlans[date], dispatchSettings)
+      : index === 0 && config.firstDay ? normalizePlannerPlan(config.firstDay, dispatchSettings)
         : defaultPlan(preferences, index === 0 ? config.initialExtra : 0, date)
     plan = mergeCustomSpendRules(plan, preferences.customSpendRules, date)
     if (!manual) plan.spends = plan.spends.filter(spend => isFixedStage624(spend) || spend.custom || !['training', 'stage624'].includes(spend.kind))
@@ -87,7 +88,7 @@ export function buildExactModel(problem, horizon, milestones = [], minimize = 'n
       if (action.kind === 'stage624' && day.plan.spends.some(isFixedStage624)) return
       const maxNeeded = Math.max(...problem.resources.map(id => action.yield[id] > 0 ? Math.ceil(problem.demand[id] / action.yield[id]) : 0))
       const quota = action.groupId ? dailyLimit - (day.counts[action.groupId] || 0) : Infinity
-      const maxEnergy = Math.max(0, day.budget + day.eligibleReserves.reduce((sum, { source }) => sum + source.amount, 0) + (problem.config.objective === 'coins' ? 480 : 0) + (problem.config.objective === 'extra' ? extraCap : 0) + (problem.config.reduceDispatch ? day.plan.spends.filter(s => ['luoyang', 'shouchun'].includes(s.id)).reduce((sum, s) => sum + s.value * s.costPer, 0) : 0))
+      const maxEnergy = Math.max(0, day.budget + day.eligibleReserves.reduce((sum, { source }) => sum + source.amount, 0) + (problem.config.objective === 'coins' ? 480 : 0) + (problem.config.objective === 'extra' ? extraCap : 0) + (problem.config.reduceDispatch ? day.plan.spends.filter(s => DISPATCH_LOCATIONS.includes(s.id)).reduce((sum, s) => sum + s.value * s.costPer, 0) : 0))
       const upper = Math.min(maxNeeded, quota, Math.floor(maxEnergy / action.costPer))
       if (upper <= 0) return
       const name = `x${d}_${a}`
@@ -109,7 +110,7 @@ export function buildExactModel(problem, horizon, milestones = [], minimize = 'n
       binaries.push(name); reserveVariables.push({ name, day: d, index, source })
       energy.push([-source.amount, name])
     }
-    if (problem.config.reduceDispatch && !day.manual) for (const spend of day.plan.spends.filter(s => ['luoyang', 'shouchun'].includes(s.id))) {
+    if (problem.config.reduceDispatch && !day.manual) for (const spend of day.plan.spends.filter(s => DISPATCH_LOCATIONS.includes(s.id))) {
       const name = `dispatch${d}_${spend.id}`
       integers.push(name); bounds.push(`0 <= ${name} <= ${spend.value}`)
       dispatchVariables.push({ name, day: d, id: spend.id, upper: spend.value })
@@ -275,7 +276,7 @@ export function evaluateExactPlans(problem, plans, milestones = []) {
   })
   result.totalReserveUsed = result.reserveUsage.reduce((sum, source) => sum + (source.usedDate ? source.amount : 0), 0)
   result.totalReserveUnused = result.reserveUsage.reduce((sum, source) => sum + (source.usedDate ? 0 : source.amount), 0)
-  result.dispatchReductions = result.timeline.flatMap((day, index) => problem.days[index].plan.spends.filter(s => ['luoyang', 'shouchun'].includes(s.id)).flatMap(spend => {
+  result.dispatchReductions = result.timeline.flatMap((day, index) => problem.days[index].plan.spends.filter(s => DISPATCH_LOCATIONS.includes(s.id)).flatMap(spend => {
     const count = spend.value - (day.planned.spends.find(s => s.id === spend.id)?.value || 0)
     return count > 0 && index < result.etaDays ? [{ date: day.date, label: spend.label, count, stamina: count * spend.costPer }] : []
   }))

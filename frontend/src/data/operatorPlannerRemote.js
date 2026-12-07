@@ -1,6 +1,6 @@
 import { createUuid } from '../utils/createUuid.js'
-import { ROUTINE_PERIODS_FEATURE } from './plannerRoutinePeriods.js'
-import { legacyDefaultTrainingWorkspace, normalizeTrainingWorkspace, readTrainingWorkspace, trainingWorkspaceKey, trainingPlanMemberIds } from './operatorTrainingPlans.js'
+import { DISPATCH_SETTINGS_FEATURE, ROUTINE_PERIODS_FEATURE } from './plannerRoutinePeriods.js'
+import { PLAN_LIFECYCLE_FEATURE, legacyDefaultTrainingWorkspace, normalizeTrainingWorkspace, readTrainingWorkspace, trainingWorkspaceKey, trainingPlanMemberIds } from './operatorTrainingPlans.js'
 import { PLANNER_RULES, normalizePlannerSnapshot, plannerStorageKey } from './cultivationPlanner.js'
 import { BUSINESS_TIMEZONE, dateInZone } from '../utils/businessDay.js'
 import { CUSTOM_DAILY_SPENDS_FEATURE } from './customPlannerSpends.js'
@@ -12,7 +12,8 @@ const fields = ['activePlanId', 'trainingLevels', 'operatorIds', 'excludedOperat
   'etaDays', 'lastProgressDay', 'costPer', 'groupId', 'stageLevel', 'colorKey', 'defaultValue', 'costCoins',
   'totalCoins', 'initialExtra', 'dailyCoins', 'beforePercent', 'todayPercent', 'startRemaining', 'planBaselines', 'awaitingRecalculation',
   'displayStartDate', 'fromDate', 'completionDays', 'agentDays', 'staminaSources', 'monthlyCard', 'fixedSources',
-  'dailyEnabled', 'shopEnabled', 'dailyAmount', 'shopAmount', 'endDate', 'sourcePeriods', 'customSpendRules', 'customSpendOverrides', 'routinePeriods']
+  'dailyEnabled', 'shopEnabled', 'dailyAmount', 'shopAmount', 'endDate', 'sourcePeriods', 'customSpendRules', 'customSpendOverrides', 'routinePeriods',
+  'luoyangHours', 'shouchunHours', 'feiyunLocation', 'pausedAt', 'pausePeriods']
 const snake = Object.fromEntries(fields.map(key => [key, key.replace(/[A-Z]/g, c => '_' + c.toLowerCase())]))
 const camel = Object.fromEntries(Object.entries(snake).map(([a, b]) => [b, a]))
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -22,10 +23,10 @@ function mapFields(value, names) {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [names[key] || key, mapFields(item, names)]))
 }
 export function workspaceBody(workspace, revision = workspace.revision) {
-  return { schema_version: 1, expected_revision: revision, client_features: [ROUTINE_PERIODS_FEATURE], ...mapFields({
+  return { schema_version: 1, expected_revision: revision, client_features: [ROUTINE_PERIODS_FEATURE, PLAN_LIFECYCLE_FEATURE], ...mapFields({
     activePlanId: workspace.activePlanId, trainingLevels: workspace.trainingLevels,
     ...(workspace.staminaSources ? { staminaSources: workspace.staminaSources } : {}),
-    plans: workspace.plans.map(plan => ({ ...plan, targets: plan.source === 'favorites' ? {} : Object.fromEntries(
+    plans: workspace.plans.map(({ status, ...plan }) => ({ ...plan, ...(status && status !== 'active' ? { status } : {}), targets: plan.source === 'favorites' ? {} : Object.fromEntries(
       Object.entries(plan.targets).map(([id, target]) => [id, { level: target.level, elite: target.elite, ...(target.huaji ? { huaji: target.huaji } : { starLevel: target.starLevel }) }])) }))
   }, snake) }
 }
@@ -40,9 +41,11 @@ export function plannerDateInZone(timezone, value = new Date(), dayStartHour = 0
   return dateInZone(timezone, value, dayStartHour)
 }
 export function scheduleBody(snapshot, revision = snapshot.revision || 0) {
-  return { schema_version: 1, rules_version: PLANNER_RULES.version, expected_revision: revision, client_features: [CUSTOM_DAILY_SPENDS_FEATURE, ROUTINE_PERIODS_FEATURE],
+  const schedule = snapshot.schedule && { ...snapshot.schedule }
+  if (schedule) delete schedule.pausePeriods
+  return { schema_version: 1, rules_version: PLANNER_RULES.version, expected_revision: revision, client_features: [CUSTOM_DAILY_SPENDS_FEATURE, ROUTINE_PERIODS_FEATURE, DISPATCH_SETTINGS_FEATURE, PLAN_LIFECYCLE_FEATURE],
     timezone: snapshot.timezone || BUSINESS_TIMEZONE, ...mapFields({ strategy: snapshot.strategy, agentOrder: snapshot.agentOrder,
-      preferences: snapshot.preferences, manualPlans: snapshot.manualPlans, schedule: snapshot.schedule }, snake) }
+      preferences: snapshot.preferences, manualPlans: snapshot.manualPlans, schedule }, snake) }
 }
 export function scheduleFromRemote(data, accountId) {
   if (data.schema_version !== 1 || data.rules_version !== PLANNER_RULES.version || data.account_id !== accountId) throw new Error('云端日程版本或子账号不匹配，请更新页面后重试')

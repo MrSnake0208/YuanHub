@@ -31,6 +31,8 @@ curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
 
 成功 data 含 `account_id,plan_id,plan_name,date,version,needs_update,source_status,tasks,schedule_revision,planned_tasks`。null 字段可能省略。历练的 `tasks` 是正式待办，`planned_tasks` 是规划候选，仅 `source_status=ready` 时有内容。
 
+`source_status=not_started` 表示清单尚未开始；`plan_paused` 表示日程日期已进入暂停区间。两种状态不返回候选，已有正式待办仍返回。完成接口不允许以版本 0 自动承接这两种日程。
+
 tasks/planned_tasks 项含 `id,group_id,group_name,stage_level,count,completed_count,cost_per`。未知 group_name 允许为空，客户端以 group_id 兜底。
 
 6-24 单独返回：`stage624` 是正式待办，`planned_stage624` 是候选。两者的形状均为 `{"count":8,"completed_count":0,"cost_per":10}`，没有对应项目时省略；候选只在 `source_status=ready` 时返回。两条历练列表仍只含历练。即使它们为空，也可能有 6-24；`needs_update` 同时反映历练和 6-24 的目标变化。

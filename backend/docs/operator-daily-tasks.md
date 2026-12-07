@@ -33,7 +33,9 @@ OpenAPI 投影日程待办，不含储备补足；6-24 正式待办和候选分�
 }
 ```
 
-`source.status`：`ready` 为可采用；`no_schedule` 未保存；`no_day` 无当日记录或早于当前阶段起点；`invalid` 暂停、日程错误或非法刷取配置；`needs_recalculation` 待重算；`unsupported` schema/rules 不受支持；`daily_limit` 新安排与已完成次数合并后超过同类每日 6 次。支持 schema 1 / rules 13。
+`source.status`：`ready` 为可采用；`no_schedule` 未保存；`no_day` 无当日记录或早于当前阶段起点；`invalid` 超支停止推算、日程错误或非法刷取配置；`needs_recalculation` 待重算；`unsupported` schema/rules 不受支持；`daily_limit` 新安排与已完成次数合并后超过同类每日 6 次。支持 schema 1 / rules 13。
+
+未开始的清单返回 `not_started`，设置了开始日期时同时返回 `source.start_date`；暂停生效日及以后返回 `plan_paused`。两者都不提供日程候选，拒绝新增待办、补足及 OpenAPI 首次自动承接。已保存的任务仍可读取和记录进度。
 
 投影读取当日 `planned.spends`，忽略派遣和自定义支出。历练按 `kind=training` 提取并合并同类型/层数；风火、地水、阴阳 1–12 层，经验 1–8 档，每次 20 体力。
 

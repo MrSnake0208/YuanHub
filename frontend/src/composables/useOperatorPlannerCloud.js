@@ -3,6 +3,7 @@ import * as api from '../api/operatorPlanner.js'
 import { emptyTrainingWorkspace } from '../data/operatorTrainingPlans.js'
 import { buildPlannerMigration, migrationKey, readLocalPlannerBundle, readScheduleCache, scheduleBody, scheduleCacheKey, scheduleFromRemote, workspaceBody, workspaceFromRemote, writeScheduleCache } from '../data/operatorPlannerRemote.js'
 import { createPlannerSnapshotWriter } from '../data/plannerSnapshotWriter.js'
+import { auth } from '../store/auth.js'
 
 const idle = () => ({ pending: null, saving: false, error: null, latest: null })
 export function useOperatorPlannerCloud(props, targets, emit) {
@@ -10,15 +11,16 @@ export function useOperatorPlannerCloud(props, targets, emit) {
   const snapshot = shallowRef(null)
   const workspaceState = shallowRef(idle()), scheduleState = shallowRef(idle())
   const loading = ref(false), scheduleLoading = ref(false), error = ref('')
+  const lifecycleBusy = ref(false)
   const migration = shallowRef(null), migrationBusy = ref(false)
   let workspaceWriter = null, scheduleWriter = null, generation = 0, scheduleGeneration = 0, refreshPromise = null
   let localBundle = null, refreshAgain = false
   const workspacePending = computed(() => Boolean(workspaceState.value.pending || workspaceState.value.saving))
   const schedulePending = computed(() => Boolean(scheduleState.value.pending || scheduleState.value.saving))
   const blocked = computed(() => !props.isLoggedIn || !props.accountId || loading.value || scheduleLoading.value || Boolean(error.value)
-    || migrationBusy.value || Boolean(migration.value) || workspacePending.value || Boolean(workspaceState.value.error || scheduleState.value.error))
+    || lifecycleBusy.value || migrationBusy.value || Boolean(migration.value) || workspacePending.value || Boolean(workspaceState.value.error || scheduleState.value.error))
   const getWorkspace = async (account, fresh = false) => workspaceFromRemote(await api.getTrainingWorkspace(account, { fresh }), account)
-  const getSchedule = async (account, plan) => scheduleFromRemote(await api.getStaminaSchedule(account, plan), account)
+  const getSchedule = async (account, plan, fresh = false) => scheduleFromRemote(await api.getStaminaSchedule(account, plan, { fresh }), account)
   const storageKey = (account, name) => 'yuanhub:planner-cloud-draft:v1:' + account + ':' + name
 
   function installWorkspace(remote, token) {
@@ -39,7 +41,7 @@ export function useOperatorPlannerCloud(props, targets, emit) {
     workspaceWriter = null; scheduleWriter = null
     workspaceState.value = idle(); scheduleState.value = idle(); snapshot.value = null
     workspace.value = emptyTrainingWorkspace(props.accountId)
-    migration.value = null; localBundle = null; error.value = ''; scheduleLoading.value = false; migrationBusy.value = false; refreshAgain = false
+    migration.value = null; localBundle = null; error.value = ''; scheduleLoading.value = false; lifecycleBusy.value = false; migrationBusy.value = false; refreshAgain = false
     if (!props.isLoggedIn || !props.accountId) { loading.value = false; return }
     const account = props.accountId
     loading.value = true
@@ -95,6 +97,60 @@ export function useOperatorPlannerCloud(props, targets, emit) {
     // Keep input responsive while subsequent edits queue behind the current write.
     scheduleWriter.save(next)
     return !scheduleWriter.state().error
+  }
+  async function transitionPlan(action, businessDate, next) {
+    if (blocked.value || schedulePending.value || !workspaceWriter || !scheduleWriter || !snapshot.value) return null
+    const token = generation, account = props.accountId, plan = workspace.value.activePlanId
+    const user = String(auth.userInfo?.id || '')
+    if (!user) return null
+    const workspaceRevision = workspace.value.revision, scheduleRevision = snapshot.value.revision
+    const expectedStatus = action === 'pause' ? 'paused' : 'active'
+    const current = () => token === generation && user === String(auth.userInfo?.id || '') && plan === workspace.value.activePlanId
+    const install = (remote, saved) => {
+      if (!scheduleWriter.adopt(saved) || !workspaceWriter.adopt(remote)) throw new Error('请重新读取云端清单和日程')
+    }
+    lifecycleBusy.value = true
+    try {
+      await refreshPromise
+      if (!current()) return null
+      if (workspace.value.revision !== workspaceRevision || snapshot.value?.revision !== scheduleRevision) throw new Error('清单或日程已更新，请重试')
+      const data = await api.transitionTrainingPlan(account, plan, {
+        action, business_date: businessDate, expected_workspace_revision: workspaceRevision, expected_schedule_revision: scheduleRevision,
+        ...(next ? { snapshot: scheduleBody(next, scheduleRevision) } : {})
+      }, user)
+      if (!current()) return null
+      const remote = workspaceFromRemote(data.workspace, account), saved = scheduleFromRemote(data.snapshot, account)
+      const savedPlan = remote.plans.find(item => item.id === plan)
+      if (saved.plan_id !== plan || remote.activePlanId !== plan || savedPlan?.status !== expectedStatus ||
+          remote.revision !== workspaceRevision + 1 || saved.revision !== scheduleRevision + 1 || !saved.schedule?.result) {
+        throw new Error('清单或日程保存结果尚未确认')
+      }
+      install(remote, saved)
+      return savedPlan
+    } catch (err) {
+      if (!current()) return null
+      // A lost response may follow a committed transaction. Reconcile both revisions before retry.
+      try {
+        const [remote, saved] = await Promise.all([getWorkspace(account, true), getSchedule(account, plan, true)])
+        if (!current()) return null
+        if (remote.activePlanId !== plan) {
+          if (!workspaceWriter.adopt(remote)) throw new Error('无法更新当前清单')
+        } else {
+          install(remote, saved)
+          error.value = ''
+          const savedPlan = remote.plans.find(item => item.id === plan)
+          if (remote.revision > workspaceRevision && saved.revision > scheduleRevision && savedPlan?.status === expectedStatus) return savedPlan
+        }
+      } catch (readError) {
+        if (current()) error.value = '未能确认清单与日程的保存结果：' + readError.message
+      }
+      throw err
+    } finally {
+      if (token === generation) {
+        lifecycleBusy.value = false
+        if (refreshAgain) void refresh()
+      }
+    }
   }
   async function removeMember(plan, operator, graduate, annotationRevision) {
     if (blocked.value || schedulePending.value) return false
@@ -152,7 +208,7 @@ export function useOperatorPlannerCloud(props, targets, emit) {
     await (discard ? writer.discard() : writer.retry())
   }
   async function refresh() {
-    if (workspacePending.value || schedulePending.value) { refreshAgain = true; return }
+    if (workspacePending.value || schedulePending.value || lifecycleBusy.value) { refreshAgain = true; return }
     if (loading.value || scheduleLoading.value || migration.value || error.value || !workspaceWriter) return
     if (refreshPromise) { refreshAgain = true; return refreshPromise }
     refreshAgain = false
@@ -180,6 +236,6 @@ export function useOperatorPlannerCloud(props, targets, emit) {
   })
   onBeforeUnmount(() => { ++generation; ++scheduleGeneration })
   return { workspace, snapshot, workspaceState, scheduleState, cloudLoading: loading, scheduleLoading, cloudError: error,
-    migration, migrationBusy, cloudBlocked: blocked, workspacePending, schedulePending,
-    loadCloud: load, saveWorkspace, saveSchedule, removeMember, prepareMigration, importLocal, keepCloud, compareMigrationAgain, recover, refreshCloud: refresh }
+    migration, migrationBusy, cloudBlocked: blocked, workspacePending, schedulePending, lifecycleBusy,
+    loadCloud: load, saveWorkspace, saveSchedule, transitionPlan, removeMember, prepareMigration, importLocal, keepCloud, compareMigrationAgain, recover, refreshCloud: refresh }
 }

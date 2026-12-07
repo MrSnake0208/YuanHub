@@ -12,6 +12,13 @@ import java.time.ZonedDateTime
 import java.util.UUID
 
 private const val BUSINESS_DAY_START_HOUR = 5
+private val businessZone = ZoneId.of("Asia/Shanghai")
+internal const val PLAN_LIFECYCLE_FEATURE = "plan-lifecycle-v1"
+internal fun planStatus(plan: JsonNode): String = plan.path("status").asText("active")
+private const val DEFAULT_DISPATCH_HOURS = 8
+private const val DEFAULT_FEIYUN_LOCATION = "luoyang"
+private val dispatchLocations = setOf("luoyang", "shouchun")
+private val routineFields = setOf("luoyang", "shouchun", "purchase_count", "luoyang_hours", "shouchun_hours", "feiyun_location")
 
 /** Validates persistence, not a second simulator. Infeasible user drafts remain saveable. */
 @Component
@@ -51,7 +58,16 @@ class OperatorPlannerValidator(
         val plans = array(request.path("plans"), "plans")
         val ids = mutableSetOf<String>()
         plans.forEach { plan ->
-            fields(plan, setOf("id", "name", "source", "operator_ids", "excluded_operator_ids", "targets"))
+            fields(plan, setOf("id", "name", "source", "operator_ids", "excluded_operator_ids", "targets", "status", "start_date", "paused_at"))
+            if (plan.has("status")) text(plan.path("status"), "plans.status")
+            val status = planStatus(plan)
+            if (status !in setOf("active", "scheduled", "paused")) invalid("Invalid plan status", "plans.status")
+            if (plan.has("start_date")) {
+                if (status != "scheduled") invalid("Only an unstarted plan can have a start date", "plans.start_date")
+                lifecycleDate(plan.path("start_date"), "plans.start_date")
+            }
+            if (status == "paused") lifecycleDate(plan.path("paused_at"), "plans.paused_at")
+            else if (plan.has("paused_at")) invalid("Only a paused plan can have a pause date", "plans.paused_at")
             val id = planId(plan.path("id").asText())
             if (!ids.add(id)) invalid("Duplicate plan id", "plans")
             val name = text(plan.path("name"), "plans.name").trim()
@@ -114,10 +130,10 @@ class OperatorPlannerValidator(
         zone(request.path("timezone"))
         strategy(request.path("strategy"))
         stringIds(request.path("agent_order"), "agent_order").forEach(::operator)
-        preferences(request.path("preferences"))
+        val settings = request.path("preferences")
+        preferences(settings)
         obj(request.path("manual_plans"), "manual_plans").fields().forEach { (day, plan) ->
-            date(day)
-            dailyPlan(plan)
+            dailyPlan(plan, routineAt(settings, date(day)))
         }
         if (!request.has("schedule")) invalid("schedule is required (null for an unfixed plan)", "schedule")
         if (!request.path("schedule").isNull) fixedSchedule(request.path("schedule"))
@@ -128,7 +144,7 @@ class OperatorPlannerValidator(
         if (previous == null || previous.path("schedule").isNull) return
         if (previous.path("timezone") != next.path("timezone")) invalid("A saved schedule keeps its timezone", "timezone")
         if (next.path("schedule").isNull) invalid("A fixed schedule cannot be silently cleared", "schedule")
-        val today = businessDate(ZonedDateTime.now(zone(previous.path("timezone"))))
+        val today = businessDate()
         val before = days(previous.path("schedule"))
         val after = days(next.path("schedule")).associateBy { it.path("date").asText() }
         before.filter { date(it.path("date").asText()) < today }.forEach { day ->
@@ -138,6 +154,14 @@ class OperatorPlannerValidator(
 
     internal fun businessDate(now: ZonedDateTime): LocalDate =
         now.toLocalDate().let { if (now.hour < BUSINESS_DAY_START_HOUR) it.minusDays(1) else it }
+
+    internal fun businessDate(): LocalDate = businessDate(ZonedDateTime.now(businessZone))
+
+    internal fun lifecycleDate(node: JsonNode, field: String): LocalDate {
+        val value = text(node, field)
+        if (!value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) invalid("Invalid date", field)
+        return date(value)
+    }
 
     fun revision(request: JsonNode, field: String = "expected_revision"): Long = integer(request.path(field), field, 0, Long.MAX_VALUE - 1)
 
@@ -168,7 +192,7 @@ class OperatorPlannerValidator(
     }
 
     private fun fixedSchedule(node: JsonNode) {
-        fields(node, setOf("version", "start_date", "baseline_date", "context", "history", "result"))
+        fields(node, setOf("version", "start_date", "baseline_date", "context", "history", "result", "pause_periods"))
         integer(node.path("version"), "schedule.version", 1, 1)
         val start = date(text(node.path("start_date"), "start_date"))
         val baseline = date(text(node.path("baseline_date"), "baseline_date"))
@@ -187,12 +211,17 @@ class OperatorPlannerValidator(
         levels(context.path("levels"))
         strategy(context.path("strategy"))
         stringIds(context.path("agent_order"), "context.agent_order")
-        preferences(context.path("preferences"))
+        val settings = context.path("preferences")
+        preferences(settings)
+        context.path("plan_baselines").fields().forEach { (day, plan) ->
+            val routine = routineAt(settings, date(day))
+            plan.path("spends").forEach { validateDispatchCost(it, it.path("id").asText(), routine) }
+        }
         val history = array(node.path("history"), "history")
         val result = obj(node.path("result"), "result")
         val timeline = array(result.path("timeline"), "timeline")
         if (result.path("status").asText() !in
-            setOf("complete", "invalid", "blocked", "horizon")
+            setOf("complete", "invalid", "blocked", "horizon", "paused")
         ) {
             invalid("Invalid simulation status", "result.status")
         }
@@ -209,11 +238,12 @@ class OperatorPlannerValidator(
         if (history.any { date(it.path("date").asText()) >= baseline } || timeline.any { date(it.path("date").asText()) < baseline }) {
             invalid("History and future dates must match the baseline", "baseline_date")
         }
-        all.forEach { day ->
+        all.zip(dates).forEach { (day, dayDate) ->
             state(day.path("start"))
             state(day.path("end"))
-            dailyPlan(day.path("planned"))
-            dailyPlan(day.path("recommended"))
+            val routine = routineAt(settings, dayDate)
+            dailyPlan(day.path("planned"), routine)
+            dailyPlan(day.path("recommended"), routine)
             quantities(day.path("yield"))
             quantities(day.path("used"))
             quantities(day.path("surplus"))
@@ -231,7 +261,7 @@ class OperatorPlannerValidator(
         finiteTree(node)
     }
 
-    private fun dailyPlan(node: JsonNode) {
+    private fun dailyPlan(node: JsonNode, routine: JsonNode) {
         fields(node, setOf("gains", "spends", "custom_spend_overrides"))
         if (node.has(
                 "custom_spend_overrides",
@@ -246,10 +276,11 @@ class OperatorPlannerValidator(
             if (gain.path("kind").asText() !in setOf("count", "energy")) invalid("Invalid gain kind", "gain.kind")
         }
         array(node.path("spends"), "spends").forEach { spend ->
-            text(spend.path("id"), "spend.id")
+            val spendId = text(spend.path("id"), "spend.id")
             text(spend.path("label"), "spend.label")
             number(spend.path("value"), "spend.value")
             number(spend.path("cost_per"), "spend.cost_per")
+            validateDispatchCost(spend, spendId, routine)
             if (spend.path("kind").asText() !in
                 setOf("count", "training", "stage624", "custom")
             ) {
@@ -272,22 +303,18 @@ class OperatorPlannerValidator(
     }
 
     private fun preferences(node: JsonNode) {
-        fields(node, setOf("luoyang", "shouchun", "purchase_count", "source_periods", "custom_spend_rules", "routine_periods"))
-        integer(node.path("luoyang"), "luoyang", 0, 4)
-        integer(node.path("shouchun"), "shouchun", 0, 4)
-        integer(node.path("purchase_count"), "purchase_count", 0, 8)
+        fields(node, routineFields + setOf("source_periods", "custom_spend_rules", "routine_periods"))
+        routineSettings(node)
         if (node.has("routine_periods")) {
             val periods = array(node.path("routine_periods"), "routine_periods")
             if (periods.size() > 366) invalid("Too many routine periods", "routine_periods")
             var previous: LocalDate? = null
             periods.forEach { period ->
-                fields(period, setOf("from_date", "luoyang", "shouchun", "purchase_count"))
+                fields(period, routineFields + "from_date")
                 val from = date(text(period.path("from_date"), "from_date"))
                 if (previous?.let { from <= it } == true) invalid("Routine periods must be ordered and unique", "routine_periods")
                 previous = from
-                integer(period.path("luoyang"), "luoyang", 0, 4)
-                integer(period.path("shouchun"), "shouchun", 0, 4)
-                integer(period.path("purchase_count"), "purchase_count", 0, 8)
+                routineSettings(period)
             }
         }
         if (node.has("custom_spend_rules")) {
@@ -326,6 +353,43 @@ class OperatorPlannerValidator(
                 staminaSources(period.path("sources"))
             }
         }
+    }
+
+    private fun routineSettings(node: JsonNode) {
+        for (id in dispatchLocations) {
+            integer(node.path(id), id, 0, 4)
+            val hours = "${id}_hours"
+            if (node.has(hours)) integer(node.path(hours), hours, 1, 24)
+        }
+        integer(node.path("purchase_count"), "purchase_count", 0, 8)
+        if (node.has("feiyun_location")) {
+            val location = text(node.path("feiyun_location"), "feiyun_location")
+            if (location != "none" && location !in dispatchLocations) invalid("Invalid Feiyun location", "feiyun_location")
+        }
+    }
+
+    private fun routineAt(preferences: JsonNode, day: LocalDate): JsonNode =
+        preferences.path("routine_periods").lastOrNull { date(it.path("from_date").asText()) <= day } ?: preferences
+
+    private fun dispatchHours(routine: JsonNode, id: String): Int = routine.path("${id}_hours").asInt(DEFAULT_DISPATCH_HOURS)
+
+    private fun feiyunLocation(routine: JsonNode): String = routine.path("feiyun_location").asText(DEFAULT_FEIYUN_LOCATION)
+
+    private fun validateDispatchCost(spend: JsonNode, id: String, routine: JsonNode) {
+        if (id !in dispatchLocations) return
+        val hourlyCost = if (feiyunLocation(routine) == id) 9 else 10
+        val expected = dispatchHours(routine, id) * hourlyCost
+        val cost = spend.path("cost_per")
+        if (!cost.isNumber || cost.asDouble() != expected.toDouble()) {
+            invalid("Dispatch cost must match the day's settings ($expected stamina)", "spend.cost_per")
+        }
+    }
+
+    fun hasCustomDispatchSettings(node: JsonNode): Boolean {
+        fun customized(routine: JsonNode): Boolean =
+            dispatchLocations.any { dispatchHours(routine, it) != DEFAULT_DISPATCH_HOURS } || feiyunLocation(routine) != DEFAULT_FEIYUN_LOCATION
+        val settings = listOf(node.path("preferences"), node.path("schedule").path("context").path("preferences"))
+        return settings.any { customized(it) || it.path("routine_periods").any(::customized) }
     }
 
     fun customSpendTemplates(request: ObjectNode): ObjectNode {
