@@ -51,7 +51,7 @@ it('groups every due item into linked cards and acknowledges only the current ba
   rows.push(raw({ id: 'pci_00000000-0000-0000-0000-000000000005', title: '关闭的提醒', reminder_on: null }))
   await render()
   expect(listAccounts).toHaveBeenCalledWith(owner)
-  expect(listTodayPrivateItems).toHaveBeenCalledWith('a', '2026-10-15', owner, undefined, false)
+  expect(listTodayPrivateItems).toHaveBeenCalledWith('a', '2026-10-15', owner)
   expect(wrapper.get('h2').text()).toBe('今天有 4 项提醒')
   expect(wrapper.get('.calendar-reminder-account').text()).toBe('如鸢 · 大号')
   expect(wrapper.get('[role="dialog"]').attributes('aria-modal')).toBe('true')
@@ -148,20 +148,41 @@ it('visibility/pageshow coalesce, foreign updates are ignored and listeners stop
   expect(listAccounts).toHaveBeenCalledTimes(calls); expect(vi.getTimerCount()).toBe(0)
 })
 
-it('network/malformed failures clear stale content and offer retry; permission loss clears silently', async () => {
-  await render()
+it.each(['network', 'malformed'])('%s failures stay silent, ignore query changes and retry on path changes', async failure => {
+  if (failure === 'network') listTodayPrivateItems.mockRejectedValueOnce(new Error('offline'))
+  else listTodayPrivateItems.mockResolvedValueOnce({ items: [raw({ account_id: 'other' })] })
+  const router = await render()
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('暂时无法读取')
+  const key = reminderStorageKey(owner, 'a')
+  expect(localStorage.getItem(key)).toBeNull()
+  expect(sessionStorage.getItem(key)).toBeNull()
+  await router.push('/other?view=next'); await flushPromises()
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(1)
+  await router.push('/calendar'); await flushPromises()
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(2)
+  expect(wrapper.get('[role="dialog"]').text()).toContain('私人计划')
+  await router.push('/other'); await flushPromises()
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(2)
+})
+
+it('a transient refresh preserves reminders; a foreground retry denied with 403 clears them silently and stops retries', async () => {
+  const router = await render()
+  expect(wrapper.text()).toContain('私人计划')
   listTodayPrivateItems.mockRejectedValueOnce(new Error('offline'))
   updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
-  expect(wrapper.text()).not.toContain('私人计划'); expect(wrapper.text()).toContain('暂时无法读取')
-  await wrapper.findAll('button').find(node => node.text() === '重试读取提醒').trigger('click'); await flushPromises(); expect(wrapper.text()).toContain('私人计划')
-  listTodayPrivateItems.mockResolvedValueOnce({ items: [raw({ account_id: 'other' })] })
-  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises(); expect(wrapper.text()).toContain('暂时无法读取')
+  expect(wrapper.get('[role="dialog"]').text()).toContain('私人计划')
+  expect(wrapper.text()).not.toContain('暂时无法读取')
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(2)
   listTodayPrivateItems.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }))
-  await wrapper.findAll('button').find(node => node.text() === '重试读取提醒').trigger('click'); await flushPromises()
-  expect(wrapper.find('section').exists()).toBe(false)
-  const calls = listTodayPrivateItems.mock.calls.length
+  window.dispatchEvent(new Event('pageshow')); await flushPromises()
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(3)
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('暂时无法读取')
+  await router.push('/calendar'); await flushPromises()
+  await vi.advanceTimersByTimeAsync(1100)
   document.dispatchEvent(new Event('visibilitychange')); await flushPromises()
-  expect(listTodayPrivateItems).toHaveBeenCalledTimes(calls)
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(3)
 })
 
 it('an in-flight read crossing Shanghai midnight cannot show yesterday reminders', async () => {
@@ -173,16 +194,6 @@ it('an in-flight read crossing Shanghai midnight cannot show yesterday reminders
   expect(wrapper.text()).not.toContain('昨日事项'); expect(wrapper.text()).toContain('新日事项')
   expect(listTodayPrivateItems.mock.lastCall[0]).toBe('a')
   expect(listTodayPrivateItems.mock.lastCall[1]).toBe('2026-10-16')
-})
-
-it('a noncritical reminder read error can be closed without marking any item dismissed', async () => {
-  listTodayPrivateItems.mockRejectedValueOnce(new Error('offline'))
-  await render()
-  expect(wrapper.findAll('button').some(node => node.text() === '今天已知悉')).toBe(false)
-  await wrapper.get('button[aria-label="关闭私人日历提醒"]').trigger('click')
-  expect(wrapper.find('section').exists()).toBe(false)
-  expect(localStorage.getItem(reminderStorageKey(owner, 'a'))).toBeNull()
-  expect(sessionStorage.getItem(reminderStorageKey(owner, 'a'))).toBeNull()
 })
 
 it.each(['稍后提醒', '今天已知悉'])('same-browser tabs share daily acknowledgement, and %s survives storage failure and remount', async action => {
