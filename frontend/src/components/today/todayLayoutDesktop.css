@@ -6,6 +6,6 @@
   .today-workspace { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; gap: 16px; min-width: 0; }
   .today-column { display: grid; align-content: start; gap: 16px; min-width: 0; }
   .today-reminders-target { min-width: 0; }
-  .today-workspace:not(:has(section)), .today-reminders-target:not(:has(> details)), .today-column:not(:has(section)) { display: none; }
+  .today-workspace:not(:has(section)), .today-reminders-target:not(:has(> *)), .today-column:not(:has(section)) { display: none; }
   .today-workspace:not(:has(.today-primary section)), .today-workspace:not(:has(.today-secondary section)) { grid-template-columns: minmax(0, 1fr); }
 }

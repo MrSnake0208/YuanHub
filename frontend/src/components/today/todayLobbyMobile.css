@@ -12,7 +12,6 @@
   .lobby-scene { position: relative; display: flex; align-items: center; min-height: 120px; }
   .lobby-copy { position: relative; z-index: 2; width: calc(100% - 152px); min-width: 0; padding: 8px 0; }
   .lobby-greeting { font-size: 22px; letter-spacing: .03em; }
-  .lobby-status { margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; }
   .lobby-duty { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 1px; font-size: 12px; }
   .lobby-duty button { min-height: 28px; padding: 3px 2px; }
   .lobby-save-notice { margin-top: 4px; font-size: 12px; }

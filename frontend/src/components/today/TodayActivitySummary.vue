@@ -7,10 +7,10 @@
       </div>
       <router-link class="activity-link" :to="calendarTo">活动日历 <ArrowRight :size="14" aria-hidden="true" /></router-link>
     </header>
-    <p v-if="loading && !loaded" class="activity-message" role="status">正在读取今日活动…</p>
-    <div v-if="error" class="activity-error" role="alert">
+    <TodayCardLoading :loading="loading" :has-snapshot="loaded" :rows="error ? 0 : 2" label="正在读取今日活动…" />
+    <div v-if="error" class="activity-error" :class="{ 'today-card-feedback': loaded }" role="alert">
       <p>游戏活动暂时无法读取，可以重试或查看完整日历。</p>
-      <button type="button" @click="load">重试</button>
+      <button type="button" :disabled="loading" @click="load">重试</button>
     </div>
     <template v-if="loaded">
       <div v-if="currentItems.length" class="activity-counts" role="group" aria-label="游戏活动状态">
@@ -41,13 +41,14 @@ import { revalidatePublicCalendar } from '../../composables/useCalendarRefresh.j
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { addCalendarDays, CALENDAR_CATEGORIES, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, SERVER_TIME_ZONE, serverToday } from '../../data/activityCalendar.js'
 import { activityEndsToday } from '../../data/todayHighlights.js'
+import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({ readEnabled: { type: Boolean, default: true }, visible: { type: Boolean, default: true }, game: { type: String, default: '' } })
 const emit = defineEmits(['highlight-state'])
 const enabled = isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)
 const today = ref(serverToday())
 const now = ref(Date.now())
-const items = ref([]), loading = ref(false), error = ref(false)
+const items = ref([]), loading = ref(props.readEnabled), error = ref(false)
 const loaded = ref(false)
 const currentItems = computed(() => items.value.filter(item => !calendarEnded(item, today.value, now.value)))
 const selectedGroup = ref('')
@@ -92,12 +93,11 @@ async function load() {
   const game = props.game
   today.value = serverToday()
   const context = JSON.stringify([game, today.value])
-  if (context !== loadedContext) { items.value = []; loaded.value = false; loadedContext = context }
+  if (context !== loadedContext) { items.value = []; loaded.value = false; error.value = false; loadedContext = context }
   if (!props.readEnabled) { readDeferred = true; loading.value = false; return }
   readDeferred = false
   lastRead = Date.now()
   loading.value = true
-  error.value = false
   try {
     const through = addCalendarDays(today.value, 7)
     const result = await listTodayActivities(game, today.value, () => { if (token === generation) void load() })
@@ -105,6 +105,7 @@ async function load() {
     const normalized = normalizeCalendarItems(result?.items).filter(item => (!game || item.game === game) && (item.end_date == null || item.end_date >= today.value) && item.start_date <= through)
     items.value = [...new Map(normalized.map(item => [item.id, item])).values()]
     loaded.value = true
+    error.value = false
   } catch {
     if (token === generation) error.value = true
   } finally {
@@ -153,7 +154,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.today-activity-summary { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.today-activity-summary { position: relative; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .activity-heading h2 { color: var(--theme-strong-text, var(--tea)); font: 800 20px/1.5 var(--font-s); }
 .activity-heading p, .activity-message, .activity-detail { color: var(--ink-60); line-height: 1.6; }
 .activity-link { color: var(--theme-strong-text, var(--tea)); font-weight: 500; text-decoration: none; }

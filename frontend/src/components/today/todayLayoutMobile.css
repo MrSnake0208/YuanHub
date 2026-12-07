@@ -6,5 +6,5 @@
   .today-overview, .today-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 10px; min-width: 0; }
   .today-column { display: contents; }
   .today-reminders-target { min-width: 0; }
-  .today-workspace:not(:has(section)), .today-reminders-target:not(:has(> details)) { display: none; }
+  .today-workspace:not(:has(section)), .today-reminders-target:not(:has(> *)) { display: none; }
 }

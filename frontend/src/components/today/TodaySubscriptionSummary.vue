@@ -1,5 +1,5 @@
 <template>
-  <section v-if="showChecklist && (!hideEmpty || !ready || loading || error || count || total || unavailableCount || tasks.length || emptyRecords.length)" ref="root" class="today-subscriptions" aria-labelledby="today-subscriptions-title" :aria-busy="loading">
+  <section v-if="showChecklist && (!hideEmpty || error || count || total || unavailableCount || tasks.length || emptyRecords.length)" ref="root" class="today-subscriptions" aria-labelledby="today-subscriptions-title" :aria-busy="loading">
     <header class="todo-heading">
       <h2 id="today-subscriptions-title"><ListChecks :size="19" aria-hidden="true" /> 活动待办</h2>
       <router-link v-if="ready && !count && !tasks.length" :to="{ path: '/calendar' }">去订阅活动<ArrowRight :size="14" aria-hidden="true" /></router-link>
@@ -8,8 +8,8 @@
     <p v-if="!identity">登录并选择游戏账号后，可查看自己的活动待办。</p>
     <p v-else-if="!accountId">选择游戏账号后，在活动日历订阅你关注的本期活动。</p>
     <template v-else>
-      <p v-if="loading && !ready" role="status">正在读取待办…</p>
-      <div v-if="error" role="alert"><p>{{ error }}</p><button type="button" :disabled="loading || busy" @click="load">重试读取</button></div>
+      <TodayCardLoading :loading="loading" :has-snapshot="ready" :rows="error ? 0 : 2" label="正在读取待办…" />
+      <div v-if="error" class="todo-error" :class="{ 'today-card-feedback': ready }" role="alert"><p>{{ error }}</p><button type="button" :disabled="loading || busy" @click="load">重试读取</button></div>
       <template v-if="ready">
         <p v-if="pendingTasks" class="todo-scope"><strong>{{ pendingTasks }}</strong> 项待办未完成</p>
         <p v-if="!tasks.length" class="todo-empty">{{ !count ? '还没有活动待办。' : total === 0 ? '活动均已标记本期完成，可在日历查看已完成清单。' : emptyRecords.length ? '已订阅的活动还没有待办清单。' : '暂无待办。' }}</p>
@@ -22,7 +22,7 @@
             <div class="todo-body">
               <span class="todo-title">{{ task.entry.title }}</span>
               <span class="todo-event">{{ task.record.item.title }}</span>
-              <span v-if="actions[task.record.event_id]?.busy && actions[task.record.event_id]?.entryId === task.entry.id" class="todo-hint" role="status">保存中…</span>
+              <span v-if="actions[task.record.event_id]?.busy && actions[task.record.event_id]?.entryId === task.entry.id" class="sr-only skeleton-status" role="status">保存中…</span>
             </div>
             <router-link class="todo-event-link" :aria-label="`查看活动 ${task.record.item.title}`" :to="eventLink(task.record)">
               <time v-if="task.record.item.end_date" :datetime="task.record.item.end_at || task.record.item.end_date" :title="task.record.item.end_at ? '活动截止时间已换算为北京时间' : '活动仅提供日期，按北京时间日历日判断'" :class="{ 'is-urgent': calendarTimeBounds(task.record.item).end - now <= 86400000 }">{{ taskDeadline(task.record.item) }}</time>
@@ -32,13 +32,6 @@
         </ul>
         <button v-if="tasks.length > previewTasks.length" type="button" class="todo-more" :aria-expanded="showAll" :aria-controls="visibleTasks.length ? 'today-todo-list' : undefined" @click="showAll = !showAll">{{ showAll ? '收起清单' : pendingTasks ? '展开完整清单' : '查看已勾选清单' }}</button>
         <p v-if="!showAll && pendingTasks > previewTasks.length" class="todo-hint">还有 {{ pendingTasks - previewTasks.length }} 项未完成。</p>
-        <p class="action-feedback" v-if="message" role="status" aria-live="polite">{{ message }}</p>
-        <template v-for="(action, eventId) in actions" :key="eventId">
-          <div v-if="action.error" class="todo-error" role="alert">
-            <p>{{ action.error }}</p>
-            <button type="button" :disabled="action.busy || loading" @click="readLatest(eventId)">{{ action.busy ? '读取中…' : '读取最新状态' }}</button>
-          </div>
-        </template>
         <div v-if="emptyRecords.length || count || unavailableCount" class="todo-footer">
           <router-link v-if="emptyRecords.length" class="todo-add" :to="eventLink(emptyRecords[0])">去添加待办<ArrowRight :size="14" aria-hidden="true" /></router-link>
           <details class="todo-subscription-status">
@@ -47,6 +40,13 @@
             <p v-if="unavailableCount" class="todo-hint">{{ unavailableCount }} 项订阅活动不可用，已有清单可在日历查看。</p>
           </details>
         </div>
+        <template v-for="(action, eventId) in actions" :key="eventId">
+          <div v-if="action.error" class="todo-error" role="alert">
+            <p>{{ action.error }}</p>
+            <button type="button" :class="{ 'is-busy': action.busy }" aria-label="读取最新状态" :aria-busy="action.busy" :disabled="action.busy || loading" @click="readLatest(eventId)"><span class="btn-label">读取最新状态</span><Loader2 v-if="action.busy" class="btn-spinner" :size="16" aria-hidden="true" /></button>
+          </div>
+        </template>
+        <p :class="message ? 'today-card-feedback' : 'sr-only skeleton-status'" role="status">{{ message }}</p>
       </template>
     </template>
   </section>
@@ -57,8 +57,9 @@
 <script setup>
 import { calendarResumeDue, useCalendarRefresh } from '@/composables/useCalendarRefresh.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowRight, CheckCheck, ChevronRight, ListChecks } from '@lucide/vue'
+import { ArrowRight, CheckCheck, ChevronRight, ListChecks, Loader2 } from '@lucide/vue'
 import TodayHighlights from './TodayHighlights.vue'
+import TodayCardLoading from './TodayCardLoading.vue'
 import { aggregateTodayHighlights } from '../../data/todayHighlights.js'
 import { subscriptionCompleted } from '@/data/activityCalendarSubscriptions.js'
 import { auth } from '@/store/auth.js'
@@ -92,6 +93,7 @@ const emptyRecords = computed(() => currentRecords.value.filter(record => !recor
 const reminders = computed(() => aggregateTodayHighlights({ subscriptions: records.value, now: now.value, game: props.game }))
 const busy = computed(() => Object.values(actions.value).some(action => action.busy))
 let generation = 0, epoch = 0, alive = true, timer = null, minute = null, lastVisible = 0, lastLoadedDay = '', deferredLoad = false
+let messageTimer
 const updateSource = {}
 const ticket = () => [key.value, epoch]
 const current = context => alive && context[0] === key.value && context[1] === epoch && !!identity.value && !!props.accountId
@@ -136,7 +138,7 @@ async function load() {
   deferredLoad = false
   const token = ++generation, context = ticket()
   clearTimeout(timer)
-  now.value = Date.now(); error.value = ''; listError.value = ''
+  now.value = Date.now()
   if (!identity.value || !props.accountId) return
   lastVisible = now.value
   lastLoadedDay = today.value
@@ -159,12 +161,13 @@ async function load() {
     ready.value = true
     await adopt(list)
     if (!current(context) || token !== generation) return
+    listError.value = ''
     listLoading.value = false
     if (hasPending) {
       total.value = list.total_pending
+      error.value = ''
       return
     }
-    total.value = null
     try {
       const summary = await calendarSubscriptionSummary(props.accountId, identity.value)
       if (!current(context) || token !== generation) return
@@ -172,6 +175,7 @@ async function load() {
         throw new Error('订阅概况读取结果不完整，请重试。')
       }
       total.value = summary.total_pending
+      error.value = ''
     } catch (err) {
       if ([401, 403].includes(err?.status) || err?.code === 'account_not_found') throw err
       if (current(context) && token === generation) error.value = err?.message || '订阅概况暂时无法读取。'
@@ -244,6 +248,8 @@ async function readLatest(id) {
     if (result.subscribed !== previous.subscribed || subscriptionCompleted(result) !== subscriptionCompleted(previous) || !result.item) deferredLoad = true
     actions.value[id] = { ...action, error: '', blocked: false, busy: false }
     message.value = '已读取最新状态，请核对后重新勾选。'
+    clearTimeout(messageTimer)
+    messageTimer = setTimeout(() => { message.value = '' }, 3500)
     await nextTick()
     if (current(context) && restoreFocus && (document.activeElement === focused || document.activeElement === document.body)) focusTask(JSON.stringify([id, action.entryId]))
   } catch (err) {
@@ -268,29 +274,29 @@ watch(() => props.readEnabled, needed => {
   if (needed && (readDeferred || Date.now() - lastVisible >= 30_000)) void load()
 })
 watch(key, () => {
-  clearInterval(minute); clearTimeout(timer); generation++; epoch++; deferredLoad = false; lastVisible = 0; lastLoadedDay = ''
+  clearInterval(minute); clearTimeout(timer); clearTimeout(messageTimer); generation++; epoch++; deferredLoad = false; lastVisible = 0; lastLoadedDay = ''
   if (identity.value && props.accountId) minute = setInterval(() => { if (document.visibilityState !== 'hidden') now.value = Date.now() }, 60000)
   records.value = []; order.value = []; actions.value = {}; count.value = 0; total.value = null; unavailableCount.value = 0
   ready.value = false; loading.value = false; error.value = ''; listError.value = ''; listLoading.value = false; denied.value = false; message.value = ''; showAll.value = false; void load()
 }, { immediate: true, flush: 'sync' })
 // Share the existing list, including manually completed activities with unfinished Checklist.
-watch(() => ({ context: key.value, items: records.value, loading: listLoading.value, error: listError.value, denied: denied.value, now: now.value }), state => emit('highlight-state', state), { immediate: true, deep: true, flush: 'sync' })
+watch(() => ({ context: key.value, items: records.value, ready: ready.value, loading: listLoading.value, checklistLoading: loading.value, error: listError.value, denied: denied.value, now: now.value }), state => emit('highlight-state', state), { immediate: true, deep: true, flush: 'sync' })
 defineExpose({ reload: load })
 onMounted(() => {
   document.addEventListener('visibilitychange', visible); window.addEventListener('pageshow', visible)
 })
-onBeforeUnmount(() => { alive = false; generation++; clearTimeout(timer); clearInterval(minute); document.removeEventListener('visibilitychange', visible); window.removeEventListener('pageshow', visible) })
+onBeforeUnmount(() => { alive = false; generation++; clearTimeout(timer); clearTimeout(messageTimer); clearInterval(minute); document.removeEventListener('visibilitychange', visible); window.removeEventListener('pageshow', visible) })
 </script>
 <style scoped>
 /* 刻意共享的字段外观，不持有双端布局。 */
 
-.today-subscriptions { border: 1px solid var(--line); background: var(--surface); }
+.today-subscriptions { position: relative; border: 1px solid var(--line); background: var(--surface); }
 h2 { color: var(--theme-strong-text, var(--tea)); font: 900 20px/1.5 var(--font-s); }
 p, span, time { color: var(--theme-strong-text, var(--tea)); line-height: 1.7; }
 ul { list-style: none; }
 .todo-check { cursor: pointer; }
 .todo-check input { cursor: inherit; }
-.todo-check.is-disabled { opacity: .6; cursor: wait; }
+.todo-check.is-disabled { cursor: wait; }
 .todo-title { font-weight: 700; }
 .is-complete .todo-title { text-decoration: line-through; font-weight: 400; }
 .todo-event { font-weight: 400; }
