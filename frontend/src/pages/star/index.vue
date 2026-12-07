@@ -2,7 +2,7 @@
   <div class="page-star">
     <IslandSidebar />
     <main id="main-content" class="star-main">
-      <CompactToolHeader help-page-key="star" mobile-context mobile-description title="星石背包" description="作者：Drifty Yan · 独立创作">
+      <CompactToolHeader help-page-key="star" help-in-actions mobile-context mobile-description title="星石背包" description="作者：Drifty Yan · 独立创作">
         <template #account>
           <span v-if="completionDemo" class="star-sync-meta">隔离演示 · 虚构账号，未连接完成接口</span>
           <DataAccountContextBar v-else compact :accounts="accounts" :account-id="accountId" :game="accountGame"
@@ -22,10 +22,13 @@
             <Archive :size="15" aria-hidden="true" /><span class="archive-toggle-label">导入/导出</span>
           </button>
         </template>
-        <template #actions>
+        <template #actions="{ helpOpen, helpId, toggleHelp }">
           <details class="tool-more">
             <summary aria-label="更多页面操作">更多</summary>
-            <div class="tool-more-content" @click.capture="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
+            <div class="tool-more-content" @click="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
+              <button type="button" class="act-btn ghost" :aria-expanded="helpOpen" :aria-controls="helpId" @click="toggleHelp">
+                <CircleHelp :size="15" aria-hidden="true" />帮助
+              </button>
               <router-link class="act-btn ghost" to="/star/share">查看他人星石背包</router-link>
             </div>
           </details>
@@ -256,10 +259,14 @@ import { bindStarExchangePreview, isStarExchangePreviewCurrent } from "./starExc
 
 import { loadEmbedModule } from "./embedResources.js";
 import { observeLocalOcrProgressCopy } from "./localOcrProgressCopy.js";
+import { observeBagNameGroups } from "./bagNameGroups.js";
+import { observeGrowthPlanFilter } from "./growthPlanFilter.js";
+import { observeStarDetailSort } from "./starDetailSort.js";
 
 const bagDiscQualities = Object.fromEntries(Object.entries(STAR_QUALITY_LABELS).map(([key, label]) => [label, key]));
 const completionDemo = import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO);
 const mountRoot = ref(null);
+let bagNameGroups, growthPlanFilter, starDetailSort;
 const mountError = ref("");
 const mountBusy = ref(false);
 const accounts = ref([]);
@@ -593,6 +600,7 @@ async function syncHostAccount({ readOnly = false, fresh = false, migratedHost }
       currentHandle.setReviewView?.(starReviewView.value);
       syncStarDisplayMode(currentHandle);
       currentHandle.setActiveTab(activeTab.value);
+      starDetailSort?.restore();
       if (entered) void currentHandle.recoverCompletion?.();
       return true;
     } catch (error) {
@@ -870,6 +878,7 @@ async function openManualStarAdd() {
 watch([() => auth.isLoggedIn, () => auth.userInfo?.id], resetStarImportState, { flush: 'sync' });
 watch([accountId, accountGame, () => auth.userInfo?.id, () => auth.isLoggedIn], () => {
   showShare.value = false;
+  bagNameGroups?.reset();
 }, { flush: 'sync' });
 watch([accountId, accountGame], () => {
   if (completionDemo) return;
@@ -900,6 +909,9 @@ if (TUTORIALS_ENABLED) {
   });
 }
 onMounted(function () {
+  bagNameGroups = observeBagNameGroups(mountRoot.value, closeBagEditorIfAllowed);
+  growthPlanFilter = observeGrowthPlanFilter(mountRoot.value);
+  starDetailSort = observeStarDetailSort(mountRoot.value);
   document.addEventListener('click', stepYuanStarLevelFromOne, true);
   if (completionDemo) { void mountProduct(); return; }
   // Draft restoration may finish after the first summary. Recheck on the
@@ -917,6 +929,9 @@ onMounted(function () {
   void mountProduct();
 });
 onBeforeUnmount(function () {
+  bagNameGroups?.disconnect();
+  growthPlanFilter?.disconnect();
+  starDetailSort?.disconnect();
   document.removeEventListener('click', stepYuanStarLevelFromOne, true);
   localOcrProgressObserver?.disconnect();
   tutorialStatusObserver?.disconnect();

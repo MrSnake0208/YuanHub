@@ -1,5 +1,11 @@
-const EMBED_MODULE_URL = '/yuanstar-embed/yuanstar-embed.js'
-const EMBED_STYLESHEET_URL = '/yuanstar-embed/yuanstar-embed.css'
+import embedManifest from '../../../docs/yuanstar-embed-manifest.json'
+
+function versionedEmbedResources(base, artifacts) {
+  return {
+    module: `${base}yuanstar-embed.js?v=${artifacts['yuanstar-embed.js']}`,
+    stylesheet: `${base}yuanstar-embed.css?v=${artifacts['yuanstar-embed.css']}`,
+  }
+}
 const EMBED_STYLESHEET_ID = 'yuanstar-embed-styles'
 let loadingStylesheet
 
@@ -8,7 +14,6 @@ async function resolveEmbedResources() {
     const requested = new URLSearchParams(location.search).get('star_bag_preview')
     const preview = requested === '1' ? 'p3b-ui-preview' : 'star-sharing-preview'
     const base = `/.ux/audits/${preview}/`
-    const pathFor = (file, hash) => `${base}${file}?v=${hash}`
     try {
       const response = await fetch(base + 'preview-manifest.json', { cache: 'no-store' })
       if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
@@ -16,7 +21,7 @@ async function resolveEmbedResources() {
         const js = artifacts?.['yuanstar-embed.js']
         const css = artifacts?.['yuanstar-embed.css']
         if (kind === 'development-review-only' && /^[a-f0-9]{64}$/.test(js) && /^[a-f0-9]{64}$/.test(css)) {
-          return { module: pathFor('yuanstar-embed.js', js), stylesheet: pathFor('yuanstar-embed.css', css) }
+          return versionedEmbedResources(base, artifacts)
         }
       }
     } catch {
@@ -24,7 +29,7 @@ async function resolveEmbedResources() {
     }
     if (requested === '1' || requested === 'sharing') throw new Error('星石背包预览产物未就绪。')
   }
-  return { module: EMBED_MODULE_URL, stylesheet: EMBED_STYLESHEET_URL }
+  return versionedEmbedResources('/yuanstar-embed/', embedManifest)
 }
 
 function loadStylesheet(href) {
