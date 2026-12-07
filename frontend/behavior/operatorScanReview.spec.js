@@ -78,7 +78,7 @@ async function render(openReview = true) {
   const { default: OperatorPage } = await import('../src/pages/operator/index.vue')
   const { default: AppDialog } = await import('../src/components/AppDialog.vue')
   const host = mount({ components: { OperatorPage, AppDialog }, template: '<OperatorPage /><AppDialog />' }, { attachTo: document.body, global: {
-    plugins: [createPinia()], directives: { reveal: () => {} }, stubs: { IslandSidebar: true, SiteFooter: true, OnboardingGuide: true, DataAccountContextBar: true,
+    plugins: [createPinia()], directives: { reveal: () => {} }, stubs: { IslandSidebar: true, SiteFooter: true, DataAccountContextBar: true,
       AccountWorkspace: { template: '<div><slot /><slot name="summary-actions" /></div>' }, OperatorShareManager: true, OperatorGrowthTracker: true, StarLoadoutEditor: true, StarLoadoutModal: true, RouterLink: true },
   } })
   wrappers.push(host)

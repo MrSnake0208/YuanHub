@@ -22,7 +22,7 @@ import acknowledged后，GET数量若持续与保存目标不一致，pending可
 ## 实际验证与限制
 
 - Source：TypeScript noEmit、经验规则、growth-plan、当前实例更新、名称汇总、历史、资产流程专项通过；pending-only19项、view-follow10项通过；build:embed与OCR external MJS/WASM guard通过。
-- Host：growthPlanInventory/manualStock/bagTutorial/recognitionTutorial33项、starCloudCoordinator/starCloudRetryUi/starCloudStatus10项Node测试通过。
+- Host：库存、手动录入和当时的旧教程共33项、starCloudCoordinator/starCloudRetryUi/starCloudStatus10项Node测试通过。
 - Host：growthPlanEmbed12项、embedProduct17项、starRecoveryUx33项，共62项行为通过，均为mock/隔离fixture；没有真实账号库存写入测试。
 - 受影响Vue SFC / JS语法编译9文件通过；provenance6项、host正式build（含PWA/OCR预压缩）与两仓diff检查均通过；保留既有动态import构建警告，未扩大修复范围。
 - Source提交后clean工作树重新正式build/sync，12资源字节及SHA-256全覆盖一致，产物和上述62项行为使用的版本完全相同；manifest指向source P1 commit、clean状态，不再表示dirty开发快照。
@@ -62,11 +62,8 @@ YuanHub wrapper/embed integration（16个路径，含1个删除）：
 - `public/yuanstar-embed/reference/YuanStar_Phase0_6A_经验星曜规则与逐级数据.xlsx（删除）`
 - `public/yuanstar-embed/yuanstar-embed.css`
 - `public/yuanstar-embed/yuanstar-embed.js`
-- `src/pages/star/RecognitionTutorial.vue`
-- `src/pages/star/bagTutorial.js`
 - `src/pages/star/growthPlanInventory.js`
 - `src/pages/star/index.vue`
-- `test/bagTutorial.test.js`
 - `test/growthPlanInventory.test.js`
 - `test/yuanstarEmbedProvenance.test.js`
 

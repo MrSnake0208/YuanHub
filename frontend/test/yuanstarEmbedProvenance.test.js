@@ -45,11 +45,6 @@ test('vendored embed bounds OCR initialization and documents mobile recovery', (
 
   // 编译变量名会变化；延迟预热由 behavior/embedProduct.spec.js 执行真实产物验证。
   assert.match(code, /(?:300000|3e5)/)
-  const host = readFileSync(new URL('src/pages/star/index.vue', root), 'utf8')
-  assert.ok(host.includes('重新查看识别教程'))
-  assert.ok(host.includes('replayRecognitionTutorial()'))
-  const tutorial = readFileSync(new URL('src/pages/star/recognitionTutorial.js', root), 'utf8')
-  assert.ok(tutorial.includes('手动上传请使用原始截图，不要裁剪、拼接或涂改，并保留上下界面。'))
 })
 
 test('vendored release matches documented provenance and the current artifact manifest', () => {
@@ -103,8 +98,6 @@ test('vendored entry retains the worker reference, provenance path and star host
   for (const retained of [workers[0], 'maayuan_capture', 'maayuan_mumu', 'layoutHint']) {
     assert.ok(code.includes(retained), retained)
   }
-  const host = readFileSync(new URL('src/pages/star/index.vue', root), 'utf8')
-  assert.ok(host.includes('product.mountYuanStar('))
 })
 
 test('vendored worker stays small and uses the external ORT runtime', () => {

@@ -6,7 +6,7 @@
         <h2 id="game-account-manager-title">游戏账号</h2>
         <span v-if="!loading && !loadError" class="account-count">{{ accounts.length }} 个</span>
       </div>
-      <button ref="createTrigger" type="button" class="primary-action" data-tour="account-create"
+      <button ref="createTrigger" type="button" class="primary-action"
         :disabled="loading || !!loadError || busy" @click="openCreate">
         <Plus :size="16" aria-hidden="true" />新建账号
       </button>

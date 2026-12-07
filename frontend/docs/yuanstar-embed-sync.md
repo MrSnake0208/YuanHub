@@ -1,5 +1,7 @@
 # YuanStar embed 同步说明
 
+YuanHub 宿主的旧步骤教程已下线；截图示例、核对说明与正常 OCR 流程继续可用。下文涉及旧教程的条目仅记录当时的同步历史。
+
 进入星石背包时，页面同时读取游戏账号列表和星石模块的 JS、CSS。确认游戏账号后，页面检查旧存档、挂载模块，再同步云端背包。账号列表为空时使用本机工作区，读取失败时可点「重试加载」。
 
 首次挂载和紧接着的同步共用同一账号的旧存档检查结果。切换账号时重新检查，云端读取始终等待嵌入模块确认当前账号。
@@ -166,7 +168,7 @@ PR #23 合并后，仅在 YuanHub 宿主增加明确拒绝的继承标记回退�
 
 ## 此前宿主 main 兼容合并（2026-10-11，历史阶段）
 
-合并时保留 feature 的背包 6:4、养成计划 1:1、独立导入页，以及当时的识别 6 步、使用 7 步、养成 4 步三套手动翻页教程；步骤配置已由上方三套六步收口替代。吸收全站 `TUTORIALS_ENABLED` 和异常、账号过期响应、弹窗与 OCR 让位保护。空背包仅提示先导入，用户自行选择入口；不使用 `BagTutorialDemo`。下面任务单步引导与只读示例章节为 main 的历史实现，不代表当前兼容结果。
+合并时保留 feature 的背包 6:4、养成计划 1:1、独立导入页，以及当时的识别 6 步、使用 7 步、养成 4 步三套手动翻页教程；步骤配置已由上方三套六步收口替代。吸收当时的全站教程开关，以及异常、账号过期响应、弹窗与 OCR 让位保护。空背包仅提示先导入，用户自行选择入口；不使用 `BagTutorialDemo`。下面任务单步引导与只读示例章节为 main 的历史实现，不代表当前兼容结果。
 
 本次未重新构建或同步 embed；仍以 `17f28628a126c4255c4d3e502b365f56ed02bcbc` 的正式产物和 `docs/yuanstar-embed-manifest.json` 为准。宿主兼容修复不改变产物、P3 协议或真实完成开关。详见 [兼容合并报告](./star-main-compatibility.md)。
 
@@ -304,8 +306,7 @@ manifest 保留 source commit，`_sourceWorkingTree.status` 为 `dirty`，列出
 本次最小验证：
 
 ```sh
-node --test test/recognitionTutorial.test.js test/bagTutorial.test.js
-npm run test:behavior -- behavior/recognitionTutorial.spec.js behavior/bagTutorial.spec.js behavior/starRecoveryUx.spec.js behavior/embedProduct.spec.js
+npm run test:behavior -- behavior/starRecoveryUx.spec.js behavior/embedProduct.spec.js
 ```
 
 浏览器验证使用既有开发服务上的隔离宿主预览：真实 embed 与本机 OCR，账号 / 云 API 为 fixture；不作为真实登录和后端同步验收。真机 Safari、安全区、弱网与真实账号的跨访问提示偏好仍需人工确认。
@@ -322,8 +323,8 @@ npm run test:behavior -- behavior/recognitionTutorial.spec.js behavior/bagTutori
 定向验证：
 
 ```sh
-node --test test/recognitionTutorial.test.js test/bagTutorial.test.js test/starCaptureTransport.test.js test/starCaptureDraftReceipt.test.js test/starCaptureLifecycle.test.js test/legacyHostAccountMigration.indexeddb.test.js test/yuanstarEmbedProvenance.test.js
-npm run test:behavior -- behavior/recognitionTutorial.spec.js behavior/bagTutorial.spec.js behavior/starRecoveryUx.spec.js behavior/embedProduct.spec.js
+node --test test/starCaptureTransport.test.js test/starCaptureDraftReceipt.test.js test/starCaptureLifecycle.test.js test/legacyHostAccountMigration.indexeddb.test.js test/yuanstarEmbedProvenance.test.js
+npm run test:behavior -- behavior/starRecoveryUx.spec.js behavior/embedProduct.spec.js
 ```
 
 ### 合并主线空背包修复：按需只读示例
@@ -341,7 +342,7 @@ npm run test:behavior -- behavior/recognitionTutorial.spec.js behavior/bagTutori
 - 本轮修正重复行标记长文件名约束、图片预览 560px 宽度上限、新增与排序变化后的同实例视角跟随；删除允许清空选中。
 - 完整同步 `web/dist/embed/` 的 12 个文件至 `public/yuanstar-embed/`，逐文件 SHA-256 一致。
   worker、模型、ORT 与规则表字节不变；未手改 bundle。
-- 继续保留已提交的识别教程 V1 UI 名称与只读 `getRecognitionTutorialStatus()`；教程仍在 Vue 宿主中共用 overlay。
+- 继续保留已提交的识别教程 V1 UI 名称与只读教程状态查询；教程仍在 Vue 宿主中共用 overlay。
 - 当次 YuanHub 的使用教程开发、embed/provenance 同步保留为未提交改动，随后已由用户人工查看确认。
 
 ## 2026-10-05：宿主导入确认与移动端衔接

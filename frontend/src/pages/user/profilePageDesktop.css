@@ -25,7 +25,6 @@
 .page-profile .account-summary-manage:disabled { opacity: .55; cursor: not-allowed; }
 .page-profile .account-summary-error .text-btn { color: inherit; background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
 .page-profile #maayuan-app-title { scroll-margin-top: calc(var(--mobile-shell-follow-top, 0px) + 16px); }
-.page-profile .tutorial-target { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 
 .profile-content {
   .conn-card {
@@ -799,7 +798,6 @@
   }
 
   .app-row :is(p, h2, h3), .sub-row, .count-pill { overflow-wrap: anywhere; }
-  .app-copy > [id^="maayuan-tutorial"]:empty, .sub-copy > [id^="maayuan-tutorial"]:not(:has(aside)) { height: 0; }
   .conn-safety-line svg, .conn-error-copy svg, .perm-pop-list svg { flex: none; }
   .conn-error-state:not(:last-child) { border-bottom: 1px solid var(--line); }
   .app-title-line strong { color: var(--ink); font: 700 15px/1.4 var(--font-b); }

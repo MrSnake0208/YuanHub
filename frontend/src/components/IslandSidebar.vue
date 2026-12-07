@@ -4,7 +4,6 @@
       ref="menuToggle"
       class="mobile-menu-button touch-target"
       type="button"
-      data-tour="replay-menu"
       aria-controls="mobile-main-nav"
       :aria-expanded="menuOpen"
       :aria-label="menuOpen ? '关闭导航' : '打开导航'"
@@ -199,7 +198,7 @@
           <small v-if="hiddenNavCount > 0" class="nav-hidden-count">隐藏 {{ hiddenNavCount }}</small>
         </button>
         <details ref="desktopMore" class="sidebar-more" :open="moreActive" @keydown.esc.stop.prevent="closeDesktopMore(true)">
-          <summary class="sidebar-more-trigger" :class="{ 'in-current-section': moreActive }" data-tour="replay-entry" aria-controls="desktop-service-nav" aria-label="更多">
+          <summary class="sidebar-more-trigger" :class="{ 'in-current-section': moreActive }" aria-controls="desktop-service-nav" aria-label="更多">
             <MoreHorizontal :size="20" aria-hidden="true" /><span>更多</span>
             <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
           </summary>

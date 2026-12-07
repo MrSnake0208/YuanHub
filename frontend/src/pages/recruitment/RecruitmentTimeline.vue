@@ -23,8 +23,7 @@
       <button v-if="hasBatchToggle" ref="batchToggle" type="button" class="batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="setAllExpanded(!allExpanded)">{{ batchAction }}<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
     </div>
     <button v-if="hasBatchToggle && toolbarPassed" ref="floatingToggle" type="button" class="batch-toggle floating-batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="toggleFromViewport">{{ batchAction }}<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
-    <RecruitmentGuideHint v-if="TUTORIALS_ENABLED && guideActive" :target="visiblePools.length ? 'pool-cards' : 'pool-unavailable'" :message="pools.length ? (visiblePools.length ? '先看池名、UP 密探和日期，再点卡片打开你抽过的池子。' : '这一年没有卡池，换个年份或点「全部」。') : '当前暂无可用卡池，可以退出或先练习。'" ><button v-if="!visiblePools.length" type="button" @click="$emit('practice')">先练习一下</button></RecruitmentGuideHint>
-    <div class="search-feedback" :class="{ 'is-active': searchKeyword }" :data-guide-target="searchKeyword && !visiblePools.length ? 'pool-unavailable' : undefined">
+    <div class="search-feedback" :class="{ 'is-active': searchKeyword }">
       <span aria-live="polite">
         <template v-if="searchKeyword && visiblePools.length">找到 {{ visiblePools.length }} 个含「{{ searchKeyword }}」的卡池</template>
         <template v-else-if="searchKeyword">没有含「{{ searchKeyword }}」的卡池</template>
@@ -32,10 +31,10 @@
       <button v-if="searchKeyword && !visiblePools.length" type="button" @click="clearSearch">清空搜索</button>
     </div>
     <template v-if="!searchKeyword">
-      <p v-if="!pools.length" data-guide-target="pool-unavailable" class="timeline-empty">当前游戏暂无可用卡池。</p>
-      <p v-else-if="!visiblePools.length" data-guide-target="pool-unavailable" class="timeline-empty">此年份暂无卡池。</p>
+      <p v-if="!pools.length" class="timeline-empty">当前游戏暂无可用卡池。</p>
+      <p v-else-if="!visiblePools.length" class="timeline-empty">此年份暂无卡池。</p>
     </template>
-    <ol ref="timelineList" class="timeline-list" data-guide-target="pool-cards">
+    <ol ref="timelineList" class="timeline-list">
       <li v-for="(pool, index) in visiblePools" :key="pool.pool_id" class="timeline-row">
         <div class="date-rail" aria-hidden="true"><span v-if="permanent(pool) || !startDate(pool) || !visiblePools[index - 1] || permanent(visiblePools[index - 1]) || startDate(visiblePools[index - 1]).slice(0, 7) !== startDate(pool).slice(0, 7)">{{ permanent(pool) ? '常驻' : startDate(pool) ? startDate(pool).slice(0, 4) + '年' + Number(startDate(pool).slice(5, 7)) + '月' : '日期' }}</span><strong>{{ permanent(pool) ? '∞' : startDate(pool) ? Number(startDate(pool).slice(8, 10)) + '日' : '未知' }}</strong></div>
         <div class="pool-group">
@@ -93,11 +92,9 @@
 </template>
 
 <script setup>
-import { TUTORIALS_ENABLED } from '../../config/features.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowUpWideNarrow, Minimize2, Maximize2, ArrowDownWideNarrow, X } from '@lucide/vue'
 import RecruitmentRecordsPreview from './RecruitmentRecordsPreview.vue'
-import RecruitmentGuideHint from './RecruitmentGuideHint.vue'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
 import { dateInZone } from '../../utils/businessDay.js'
 import { recruitmentPoolCatalog } from './rules.js'
@@ -107,8 +104,8 @@ import { matchesOperatorNameSearch } from '../../utils/operatorFilters.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 
 const timelineId = 'recruitment-timeline-' + useId()
-const props = defineProps({ pools: { type: Array, default: () => [] }, catalog: { type: Array, default: () => [] }, agents: { type: Array, default: () => [] }, poolSummaries: { type: Object, default: () => ({}) }, previews: { type: Object, default: () => ({}) }, busy: Boolean, contextVersion: Number, guideActive: Boolean })
-defineEmits(['select', 'practice', 'load-preview'])
+const props = defineProps({ pools: { type: Array, default: () => [] }, catalog: { type: Array, default: () => [] }, agents: { type: Array, default: () => [] }, poolSummaries: { type: Object, default: () => ({}) }, previews: { type: Object, default: () => ({}) }, busy: Boolean, contextVersion: Number })
+defineEmits(['select', 'load-preview'])
 const year = ref(''), descending = ref(true)
 const searchText = ref(''), searchInput = ref(null)
 const searchKeyword = computed(() => searchText.value.trim())

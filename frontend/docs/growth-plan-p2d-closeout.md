@@ -34,7 +34,7 @@
 
 fork 已与上游同步（0/0）；local main 落后 14。此次新增一个 host commit 后 feature 相对 origin/main 为 ahead 4 / behind 14；交付时再次核对，不提前解决合并冲突。
 
-上游 `src/config/features.js` 使用 `VITE_TUTORIALS_ENABLED === 'true'` 显式启用，不因 DEV 自动开启。后续合并需人工核对：使用/识别/养成三入口、自动续播、replay、观察器及监听/轮询都遵守开关；关闭时普通帮助和业务可用，开启时保留现有 bag/recognition/plan 三 mode 和下钻教学。上游单教程接线与当前三 mode 接线在 `src/pages/star/index.vue`、`RecognitionTutorial.vue`、教程模块/测试及同步说明存在语义交汇。合并测试须区分默认关闭与显式开启，保留 32px 控件、1:1 布局及现有视觉。此轮没有改开关或合并上游。
+当时上游只允许显式开启旧教程，不因 DEV 自动开启。旧教程现已从宿主移除；普通帮助、32px 控件、1:1 布局和业务工作区沿用原行为。
 
 ## Backend 分支保护与 fast-forward
 

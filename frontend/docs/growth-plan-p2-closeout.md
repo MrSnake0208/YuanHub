@@ -1,5 +1,7 @@
 # 养成计划 P2-A / P2-B 本地交付
 
+本记录中的旧星石教程属于历史交付；现行宿主保留普通帮助，不再挂载步骤教程。
+
 基线：源码 HEAD `d0d1760edf2442edea45eaf983fd1f533789e742`；宿主 HEAD `50d9d49c5fe12b0161722a573977afd5294c7aa7`。两仓保持 `feat/growth-plan-workspace-p1`；本轮专项通过后按最新 prompt 授权本地 commit，未 push / PR / merge / rebase / reset / stash。只修改本轮允许的两个仓库。
 
 1. **实例与持久化**：复用 `starInstanceId`。Workspace V1 增加可选 `growthRouteOrder: string[]`，schemaVersion 仍为 1，IndexedDB 版本、object stores 和 Backend 协议不变。复用账号工作区事务、revision、撤销/恢复链路；仅存顺序引用，不重复保存实例。新增待养成目标追加，已达成或失效引用清理。旧快照兼容测试通过。
@@ -38,7 +40,6 @@ YuanHub（10 个文件）：
 
 ```text
 src/pages/star/index.vue
-src/pages/star/bagTutorial.js
 behavior/growthPlanEmbed.spec.js
 behavior/starRecoveryUx.spec.js
 test/yuanstarEmbedProvenance.test.js
@@ -76,8 +77,8 @@ npx tsc --noEmit
 npm run build:embed
 
 # YuanHub 根目录，正式同步后
-node --test test/yuanstarEmbedProvenance.test.js test/growthPlanInventory.test.js test/bagTutorial.test.js test/recognitionTutorial.test.js test/starCloudCoordinator.test.js
-node node_modules/vitest/vitest.mjs run behavior/growthPlanEmbed.spec.js behavior/starRecoveryUx.spec.js behavior/bagTutorial.spec.js behavior/recognitionTutorial.spec.js behavior/embedProduct.spec.js
+node --test test/yuanstarEmbedProvenance.test.js test/growthPlanInventory.test.js test/starCloudCoordinator.test.js
+node node_modules/vitest/vitest.mjs run behavior/growthPlanEmbed.spec.js behavior/starRecoveryUx.spec.js behavior/embedProduct.spec.js
 npm run build
 ```
 

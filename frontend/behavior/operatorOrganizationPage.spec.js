@@ -54,7 +54,7 @@ beforeEach(() => {
 afterEach(() => wrapper?.unmount())
 async function render() {
   wrapper = mount(OperatorPage, { attachTo: document.body, global: { plugins: [createPinia()], directives: { reveal: () => {} }, stubs: {
-    OnboardingGuide: true, IslandSidebar: true, SiteFooter: true, AccountWorkspace: { template: '<div><slot /><slot name="side" /></div>' },
+    IslandSidebar: true, SiteFooter: true, AccountWorkspace: { template: '<div><slot /><slot name="side" /></div>' },
     DataAccountContextBar: { name: 'DataAccountContextBar', props: ['beforeSwitch', 'switchDisabled'], template: '<div><slot name="actions" /></div>' }, OperatorShareManager: true, OperatorGrowthTracker: true,
     StarLoadoutEditor: true, StarLoadoutModal: true, RouterLink: true,
   } } }); await flushPromises()

@@ -49,7 +49,6 @@
         </template>
         <template #help-extra>
           <div class="star-help-examples"><button type="button" @click="helpExampleKind = 'screenshots'">查看截图重点示例</button><button type="button" @click="helpExampleKind = 'overlap'">查看重复整行对照</button></div>
-          <button v-if="TUTORIALS_ENABLED && productReady" type="button" class="star-help-tutorial" @click="replayBagTutorial()"><CircleHelp :size="16" aria-hidden="true" />重新查看使用教程</button>
           <p>独立创作 · 著作权归作者 Drifty Yan 所有。</p>
         </template>
       </CompactToolHeader>
@@ -148,10 +147,6 @@
             </div>
             <button type="button" class="link" @click="helpExampleKind = 'screenshots'">查看支持的截图格式与说明</button>
           </ToolTaskPrompt>
-          <ToolTaskPrompt v-if="TUTORIALS_ENABLED && emptyBagTutorialOpen" class="star-empty-tutorial" title="背包暂时为空" description="建立背包后可查看使用教程。" role="status">
-            <button type="button" class="btn primary" @click="dismissRecognitionTutorial(); setTab('import')">导入截图</button>
-            <button type="button" class="link" @click="dismissRecognitionTutorial">关闭说明</button>
-          </ToolTaskPrompt>
           <div v-show="summary.currentCount || starBrowseEmpty || activeTab === 'import' || cloudSyncError" class="star-workbench">
           <div class="star-workbench-header">
           <div class="star-tabs tool-workspace-tabs" role="tablist" aria-label="星石工作区" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
@@ -165,18 +160,11 @@
             </button>
             <button type="button" role="tab" id="star-tab-plan" aria-controls="product-root" :tabindex="starReviewView === 'plan' && activeTab === 'review' ? 0 : -1" :aria-selected="activeTab === 'review' && starReviewView === 'plan'" :class="{ on: activeTab === 'review' && starReviewView === 'plan' }" @click="setWorkspaceView('plan')">养成计划</button>
           </div>
-          <button v-if="TUTORIALS_ENABLED && productReady && (activeTab === 'import' || starReviewView === 'plan')" type="button" class="star-tutorial-replay" @click="activeTab === 'review' ? openTutorial('plan') : replayRecognitionTutorial()">
-            <CircleHelp :size="16" aria-hidden="true" />{{ activeTab === 'review' ? '重新查看养成教程' : '重新查看识别教程' }}
-          </button>
           <button v-if="activeTab === 'review'" type="button" class="btn primary star-import-action" @click="setTab('import')">导入截图 <Plus :size="16" aria-hidden="true" /></button>
           </div>
-          <div v-if="TUTORIALS_ENABLED && productReady && activeTab === 'review' && starReviewView === 'bag'" class="star-workbench-actions">
-            <button type="button" class="star-tutorial-replay" @click="replayBagTutorial()"><CircleHelp :size="16" aria-hidden="true" />重新查看使用教程</button>
           </div>
-          </div>
-          <div id="product-root" ref="mountRoot" :inert="starExchangeBusy || cloudRecoveryBusy" :role="activeTab === 'review' ? 'tabpanel' : 'region'" :aria-labelledby="activeTab === 'review' ? 'star-tab-' + starReviewView : undefined" :aria-label="activeTab === 'import' ? '截图识别' : undefined" tabindex="0" v-show="productReady && (summary.currentCount || starBrowseEmpty || activeTab === 'import' || cloudSyncError)" :class="{ 'is-plan-view': starReviewView === 'plan', 'is-bag-view': starReviewView === 'bag', 'filters-open': starFiltersOpen, 'is-empty-view': activeTab === 'review' && !summary.currentCount && !starBrowseEmpty && !cloudSyncError }"></div>
-          <RecognitionExampleModal :items="recognitionTutorialExamples[helpExampleKind] || []" @close="helpExampleKind = null" />
-          <RecognitionTutorial v-if="TUTORIALS_ENABLED" :open="recognitionTutorialOpen" :replay-id="recognitionTutorialReplayId" :root="mountRoot" :mode="tutorialMode" :bag-grid="bagGridEnabled" :plan-switch-blocked="summary.planInheritancePending || summary.planInheritanceOpen || cloudWriteBusy || growthBottlePending || !productReady || activeTab !== 'review' || starReviewView !== 'plan'" @step-change="revealTutorialStep" @close="dismissRecognitionTutorial" />
+          <div id="product-root" ref="mountRoot" :inert="starExchangeBusy || cloudRecoveryBusy" :role="activeTab === 'review' ? 'tabpanel' : 'region'" :aria-labelledby="activeTab === 'review' ? 'star-tab-' + starReviewView : undefined" :aria-label="activeTab === 'import' ? '截图识别' : undefined" tabindex="0" v-show="productReady && (summary.currentCount || starBrowseEmpty || activeTab === 'import' || cloudSyncError)" :class="{ 'is-plan-view': starReviewView === 'plan', 'is-bag-view': starReviewView === 'bag', 'is-empty-view': activeTab === 'review' && !summary.currentCount && !starBrowseEmpty && !cloudSyncError }"></div>
+          <RecognitionExampleModal :items="recognitionExamples[helpExampleKind] || []" @close="helpExampleKind = null" />
           <p v-if="!productReady && !mountError && accountError && !mountBusy" class="yuanstar-mount-loading" role="status">
             暂时无法读取当前账号的数据，请重新加载。
             <button type="button" class="star-sync-retry" @click="syncHostAccount({ fresh: true }).catch(() => {})">重新加载当前账号</button>
@@ -224,10 +212,8 @@ import { onBeforeRouteLeave } from "vue-router";
 import { Archive, CircleHelp, Check, Plus, Share2 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
-import RecognitionTutorial from "./RecognitionTutorial.vue";
 import RecognitionExampleModal from "./RecognitionExampleModal.vue";
-import { recognitionTutorialExamples, tutorialStorageKey, tutorialSeen, markTutorialSeen, shouldAutoStartTutorial, tutorialOcrRunning } from "./recognitionTutorial.js";
-import { bagReviewInfo, createBagTutorialGate } from "./bagTutorial.js";
+import { bagReviewInfo, recognitionExamples } from "./starRecognitionHelp.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import SoftSelect from "../../components/ui/SoftSelect.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
@@ -242,7 +228,7 @@ import { getCurrent as getCurrentInventory, importInventory } from "../../api/in
 import { createGrowthPlanInventoryWriter, growthPlanInventorySession } from "./growthPlanInventory.js";
 import { createStarCompletionApi } from '../../api/starCompletions.js';
 import { createStarCompletionPort } from './starCompletionPort.js';
-import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '../../config/features.js';
+import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js';
 import { auth } from "../../store/auth.js";
 import { activeAccount, isAccountGame } from "../../store/activeAccount.js";
 import {
@@ -279,8 +265,7 @@ const activeTab = usePersistedTab(
   "review",
   ["import", "review"],
 );
-const summary = ref({ currentCount: 0, planCount: 0, gameVersion: "如鸢", planInheritancePending: false, planInheritanceOpen: false });
-watch(() => summary.value.planInheritancePending || summary.value.planInheritanceOpen, blocked => { if (blocked) recognitionTutorialOpen.value = false; });
+const summary = ref({ currentCount: 0, planCount: 0, gameVersion: "如鸢", planInheritancePending: false });
 const starReviewView = usePersistedTab('star-review-view', 'bag', ['bag', 'plan']);
 const starDisplayMode = ref('images');
 const starDisplayOptions = [
@@ -314,15 +299,12 @@ function syncStarDisplayMode(source) {
   if (!source) return;
   starDisplayModeAvailable.value = typeof source.setInventoryDisplayMode === 'function';
   starDisplayMode.value = source.getInventoryDisplayMode?.() ?? 'images';
-  bagGridEnabled.value = typeof source.closeBagEditorIfAllowed === 'function' && starDisplayMode.value === 'images';
 }
 watch(starReviewView, view => {
   handle?.setReviewView?.(view);
   syncStarDisplayMode(handle);
 }, { flush: 'sync' });
 const starBrowseEmpty = ref(false);
-const bagGridEnabled = ref(false);
-const starFiltersOpen = ref(false);
 const cloudSyncMessage = ref("");
 const cloudSyncError = ref("");
 const cloudNeedsRetry = ref(false);
@@ -331,82 +313,9 @@ const cloudRecoveryAction = ref("");
 const cloudRecoveryMode = ref("");
 const productReady = ref(false);
 const cloudWriteBusy = ref(false);
-const recognitionTutorialOpen = ref(false);
 const helpExampleKind = ref(null);
-const emptyBagTutorialOpen = ref(false);
-const recognitionTutorialReplayId = ref(0);
-const tutorialMode = ref("recognition");
-const tutorialCloudReady = ref(false);
-const tutorialCloudHistory = ref(false);
-const tutorialAccountReady = ref(false);
-const recognitionTutorialKey = computed(() => tutorialStorageKey(auth.isLoggedIn ? auth.userInfo?.id : null));
-const bagTutorialKey = computed(() => tutorialStorageKey(auth.isLoggedIn ? auth.userInfo?.id : null, "bag"));
-const bagTutorialGate = createBagTutorialGate();
-const bagTutorialOwner = () => bagTutorialKey.value + ":" + (accountId.value || "guest");
-let tutorialCheckSequence = 0;
-let recognitionTutorialOwnerKey = "";
 let localOcrProgressObserver = null;
-let tutorialStatusObserver = null;
-let tutorialStatusFrame = 0;
 
-function replayRecognitionTutorial() {
-  openTutorial("recognition");
-}
-function replayBagTutorial() {
-  openTutorial("bag");
-}
-function openTutorial(mode) {
-  if (!TUTORIALS_ENABLED || !productReady.value || summary.value.planInheritancePending || summary.value.planInheritanceOpen) return;
-  if (mode !== 'bag' && !closeBagEditorIfAllowed()) return;
-  if (recognitionTutorialOpen.value || emptyBagTutorialOpen.value) dismissRecognitionTutorial();
-  tutorialMode.value = mode;
-  recognitionTutorialOwnerKey = tutorialStorageKey(auth.isLoggedIn ? auth.userInfo?.id : null, mode);
-  if (mode === 'bag' && !summary.value.currentCount) {
-    emptyBagTutorialOpen.value = true;
-    return;
-  }
-  const tab = mode === "recognition" ? "import" : "review";
-  if (mode !== 'recognition') {
-    starReviewView.value = mode === 'plan' ? 'plan' : 'bag';
-    starBrowseEmpty.value = true;
-  }
-  if (activeTab.value !== tab) setTab(tab);
-  recognitionTutorialReplayId.value++;
-  // A new component opening always starts at step 1.
-  recognitionTutorialOpen.value = true;
-}
-function revealTutorialStep(step) {
-  // Paging explains the current workspace; a missing target never switches pages.
-  if (tutorialMode.value === 'bag' && activeTab.value === 'review' && starReviewView.value === 'bag' && step.id === 'find') starFiltersOpen.value = true;
-}
-function dismissRecognitionTutorial() {
-  if (!TUTORIALS_ENABLED) return;
-  markTutorialSeen(recognitionTutorialOwnerKey || recognitionTutorialKey.value);
-  recognitionTutorialOpen.value = false;
-  emptyBagTutorialOpen.value = false;
-}
-async function checkRecognitionTutorial() {
-  if (!TUTORIALS_ENABLED || summary.value.planInheritancePending || summary.value.planInheritanceOpen) return;
-  const sequence = ++tutorialCheckSequence;
-  if (!productReady.value || !tutorialAccountReady.value || accountsLoading.value || accountError.value ||
-      (auth.isLoggedIn && (!auth.userInfo?.id || !selectedHostAccount() || !tutorialCloudReady.value))) return;
-  const currentHandle = handle, key = recognitionTutorialKey.value, context = starContextVersion;
-  let status;
-  try { status = await currentHandle?.getRecognitionTutorialStatus?.(); } catch (_) { return; }
-  if (context !== starContextVersion || sequence !== tutorialCheckSequence || currentHandle !== handle || key !== recognitionTutorialKey.value || unmounted) return;
-  if (!status?.ready || typeof status.hasHistory !== 'boolean' || tutorialOcrRunning(mountRoot.value)) return;
-  const hasHistory = status.hasHistory || tutorialCloudHistory.value;
-  const bagEligible = bagTutorialGate.loaded(bagTutorialOwner(), hasHistory);
-  if (!bagEligible) markTutorialSeen(bagTutorialKey.value);
-  if (bagTutorialGate.shouldStart(bagTutorialOwner(), {
-    reviewing: activeTab.value === "review", ready: status.ready, seen: tutorialSeen(bagTutorialKey.value),
-    hasEvidence: Boolean(mountRoot.value?.querySelector('.ocr-review [data-review-image]')) &&
-      mountRoot.value?.querySelector('.ocr-review .ocr-summary em')?.textContent?.trim() === '已保存识别结果，可再次核对',
-  }) && !recognitionTutorialOpen.value && !emptyBagTutorialOpen.value && summary.value.currentCount > 0) replayBagTutorial();
-  // Remember experienced users even if they later switch to an empty game account.
-  if (hasHistory) { if (!bagEligible) markTutorialSeen(key); return; }
-  if (shouldAutoStartTutorial({ ready: status.ready, importing: activeTab.value === 'import', seen: tutorialSeen(key), hasHistory }) && !recognitionTutorialOpen.value && !emptyBagTutorialOpen.value) replayRecognitionTutorial();
-}
 const showArchive = ref(false);
 const starExchangeTab = ref("import");
 const starImportSources = [
@@ -490,8 +399,6 @@ const starCloud = createStarCloudCoordinator({
     if (state.accountId && state.accountId !== accountId.value) return;
     cloudWriteBusy.value = !!(state.replacing || state.error || state.writer?.saving || state.writer?.pending || state.writer?.error);
     cloudRecoveryAction.value = state.canReloadCloud ? "recover" : (state.error || state.recoveryRequired || state.commandPending) ? "reload" : "";
-    tutorialCloudReady.value = Boolean(state.ready);
-    tutorialCloudHistory.value = Boolean(state.writer?.revision > 0 || state.writer?.generation > 0);
     const feedback = starCloudFeedback(state);
     cloudSyncMessage.value = feedback.message;
     cloudSyncError.value = feedback.error;
@@ -572,7 +479,6 @@ async function syncHostAccount({ readOnly = false, fresh = false, migratedHost }
   if (!handle) return false;
   const host = selectedHostAccount(), identity = accountIdentityVersion;
   if (!host || host.accountId !== mountedAccountId) productReady.value = false;
-  tutorialAccountReady.value = false;
   return queueAccountSync(async function (isLatest) {
     const currentHandle = handle;
     const isCurrent = () => isLatest() && !unmounted && identity === accountIdentityVersion && currentHandle === handle && (host?.accountId || "") === (selectedHostAccount()?.accountId || "");
@@ -595,7 +501,6 @@ async function syncHostAccount({ readOnly = false, fresh = false, migratedHost }
       const entered = await starCloud.enter(currentHandle, { readOnly, fresh, isCurrent });
       if (!isCurrent()) return false;
       if (host && !entered) cloudSyncError.value = "暂时无法读取云端背包，请重试加载；本机数据没有被覆盖。";
-      tutorialAccountReady.value = !host || entered;
       if (host) { accountError.value = rejectedSwitchMessage; rejectedSwitchMessage = ""; }
       productReady.value = true;
       currentHandle.setReviewView?.(starReviewView.value);
@@ -807,17 +712,11 @@ async function mountProduct() {
       onApplyRecoveredPlan: function (snapshot, scope) { return starCloud.applyRecoveredPlan(snapshot, scope); },
       cloudPlanInheritance: createCloudPlanInheritancePort({ coordinator: starCloud }),
       getOcrRebuildScope: function () { return starCloud.ocrRebuildScope(); },
-      onOcrRebuild: async function (snapshot, recoveryPointId, scope) {
-        const owner = bagTutorialOwner(), context = starContextVersion;
-        const result = await starCloud.rebuildOcr(snapshot, recoveryPointId, scope);
-        // Observe the existing successful OCR handoff. The tour also waits for the persisted review DOM.
-        if (TUTORIALS_ENABLED && !unmounted && context === starContextVersion && owner === bagTutorialOwner()) bagTutorialGate.ocrCompleted(owner);
-        return result;
-      },
-      onReplacementImport: function (snapshot) { if (TUTORIALS_ENABLED) bagTutorialGate.cancelOcr(bagTutorialOwner()); return starCloud.replaceImport(snapshot); },
+      onOcrRebuild: function (snapshot, recoveryPointId, scope) { return starCloud.rebuildOcr(snapshot, recoveryPointId, scope); },
+      onReplacementImport: function (snapshot) { return starCloud.replaceImport(snapshot); },
       onListRecoveryPoints: function () { return starCloud.listRecoveryPoints(); },
-      onRestoreRecoveryPoint: function (pointId) { if (TUTORIALS_ENABLED) bagTutorialGate.cancelOcr(bagTutorialOwner()); return starCloud.restorePoint(pointId); },
-      onRestoreLocalPoint: function (snapshot) { if (TUTORIALS_ENABLED) bagTutorialGate.cancelOcr(bagTutorialOwner()); return starCloud.restoreLocal(snapshot); },
+      onRestoreRecoveryPoint: function (pointId) { return starCloud.restorePoint(pointId); },
+      onRestoreLocalPoint: function (snapshot) { return starCloud.restoreLocal(snapshot); },
       onSummaryChange: function (nextSummary) {
         summary.value = nextSummary;
       },
@@ -864,7 +763,6 @@ onBeforeRouteLeave(closeBagEditorIfAllowed);
 function setStarDisplayMode(mode) {
   if (!handle?.setInventoryDisplayMode?.(mode)) return;
   starDisplayMode.value = mode;
-  bagGridEnabled.value = mode === 'images';
 }
 function setWorkspaceView(view) {
   if (view !== starReviewView.value && !closeBagEditorIfAllowed()) return;
@@ -886,49 +784,18 @@ watch([accountId, accountGame, () => auth.userInfo?.id, () => auth.isLoggedIn], 
 watch([accountId, accountGame], () => {
   if (completionDemo) return;
   starContextVersion++;
-  ++tutorialCheckSequence;
-  recognitionTutorialOpen.value = false;
-  emptyBagTutorialOpen.value = false;
-  recognitionTutorialOwnerKey = '';
   starBrowseEmpty.value = false;
-  tutorialAccountReady.value = false;
-  bagTutorialGate.reset();
   productReady.value = false;
   starCloud.leave();
   resetStarImportState();
   if (handle && !unmounted) void syncHostAccount().catch(() => {});
 }, { flush: "sync" });
-if (TUTORIALS_ENABLED) {
-  watch([productReady, tutorialAccountReady, tutorialCloudReady, tutorialCloudHistory, activeTab, recognitionTutorialKey, summary], () => { void checkRecognitionTutorial(); }, { flush: "post" });
-  watch(recognitionTutorialKey, () => {
-    ++tutorialCheckSequence;
-    recognitionTutorialOpen.value = false;
-    emptyBagTutorialOpen.value = false;
-    recognitionTutorialOwnerKey = '';
-    bagTutorialGate.reset();
-  }, { flush: "sync" });
-  watch([activeTab, starReviewView], ([tab, view]) => {
-    if ((recognitionTutorialOpen.value || emptyBagTutorialOpen.value) && (tab !== (tutorialMode.value === "recognition" ? "import" : "review") || (tutorialMode.value === "plan" && view !== "plan"))) dismissRecognitionTutorial();
-  });
-}
 onMounted(function () {
   bagNameGroups = observeBagNameGroups(mountRoot.value, closeBagEditorIfAllowed);
   growthPlanFilter = observeGrowthPlanFilter(mountRoot.value);
   starDetailSort = observeStarDetailSort(mountRoot.value, select => embedProduct?.syncSoftDropdownControl?.(select));
   document.addEventListener('click', stepYuanStarLevelFromOne, true);
   if (completionDemo) { void mountProduct(); return; }
-  // Draft restoration may finish after the first summary. Recheck on the
-  // embed's actual render, without polling or changing its business lifecycle.
-  if (TUTORIALS_ENABLED) {
-    tutorialStatusObserver = new MutationObserver(() => {
-      if (tutorialStatusFrame) return;
-      tutorialStatusFrame = requestAnimationFrame(() => {
-        tutorialStatusFrame = 0;
-        void checkRecognitionTutorial();
-      });
-    });
-    if (mountRoot.value) tutorialStatusObserver.observe(mountRoot.value, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled'] });
-  }
   void mountProduct();
 });
 onBeforeUnmount(function () {
@@ -937,8 +804,6 @@ onBeforeUnmount(function () {
   starDetailSort?.disconnect();
   document.removeEventListener('click', stepYuanStarLevelFromOne, true);
   localOcrProgressObserver?.disconnect();
-  tutorialStatusObserver?.disconnect();
-  cancelAnimationFrame(tutorialStatusFrame);
   unmounted = true;
   starCloud.leave();
   productReady.value = false;
@@ -953,13 +818,6 @@ onBeforeUnmount(function () {
 .star-main :deep(.compact-tool-description) { color: var(--ink); }
 .page-star #product-root :deep(.product-toast) {
   pointer-events: none;
-}
-.star-tutorial-replay, .star-help-tutorial {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
 }
 .star-help-examples button { border: 1px solid var(--line); border-radius: 12px; background: var(--cream); color: var(--ink); cursor: pointer; }
 .star-help-examples button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
@@ -1034,7 +892,6 @@ onBeforeUnmount(function () {
 }
 @media (max-width: 767px) {
   .star-workbench-header { flex-wrap: wrap; }
-  .star-workbench-header > .star-tutorial-replay { order: 1; flex-basis: 100%; }
 }
 .star-display-mode {
   grid-column: 2;
@@ -1049,7 +906,7 @@ onBeforeUnmount(function () {
 .page-star #product-root :deep(.filter-strip) { border: 0; }
 .page-star #product-root :deep(.filter-strip #name-filter) { background: var(--surface); }
 .page-star #product-root :deep(.filter-strip #clear-filter) { border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); }
-.page-star #product-root:not(.filters-open) :deep(.inventory-facts) { border: 0; background: transparent; }
+.page-star #product-root :deep(.inventory-facts) { border: 0; background: transparent; }
 .page-star #product-root :deep(.review-overview) { border-radius: 8px; background: var(--surface); }
 .page-star #product-root :deep(.inventory-facts .save-state) { border-radius: 4px; background: var(--surface); }
 .page-star #product-root :deep(.inventory-panel > header h2) { color: var(--theme-strong-text, var(--tea)); }

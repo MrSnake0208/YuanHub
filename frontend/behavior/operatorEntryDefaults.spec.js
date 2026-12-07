@@ -107,7 +107,7 @@ afterEach(() => {
 })
 function renderPage(options = {}, stubs = {}) {
   const wrapper = mount(OperatorPage, { ...options, global: { plugins: [createPinia()],
-    stubs: { OnboardingGuide: true, RouterLink: true, IslandSidebar: true, SiteFooter: true, AccountWorkspace: true, DataAccountContextBar: true,
+    stubs: { RouterLink: true, IslandSidebar: true, SiteFooter: true, AccountWorkspace: true, DataAccountContextBar: true,
       OperatorShareManager: true, OperatorGrowthTracker: { name: 'OperatorGrowthTracker', props: ['currentEntries', 'quickUpgradeState'], template: '<div />' }, StarLoadoutEditor: true, StarLoadoutModal: true, ...stubs },
     directives: { reveal: () => {} },
   } })

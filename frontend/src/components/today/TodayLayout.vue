@@ -3,12 +3,12 @@
     <IslandSidebar />
     <main id="main-content" class="today-main">
       <slot name="lobby" />
-      <section class="today-content" :data-tour="showOverview ? undefined : 'today-overview'">
+      <section class="today-content">
         <div class="wrap today-wrap">
           <slot name="recent-update" />
           <slot name="status" />
           <slot name="onboarding" />
-          <div v-if="showOverview" v-show="!hideOverview" :inert="hideOverview ? '' : undefined" class="today-overview" data-tour="today-overview">
+          <div v-if="showOverview" v-show="!hideOverview" :inert="hideOverview ? '' : undefined" class="today-overview">
             <div id="today-reminders" class="today-reminders-target"><slot name="highlights" /></div>
             <div class="today-workspace">
               <div v-for="(column, index) in columns" :key="index" class="today-column" :class="index === 0 ? 'today-primary' : 'today-secondary'">

@@ -38,8 +38,7 @@ test('MaaYuan 连接创建结果提供背包同步步骤', () => {
   assert.match(dialog, /v-for="task in maayuanTasks"/)
 })
 
-test('MaaYuan 连接按钮暴露给新手教程并继续复用现有连接逻辑', () => {
-  assert.match(profile, /:data-tour="group.kind === 'maayuan' \? 'maayuan-sync' : undefined"/)
+test('MaaYuan 连接按钮继续复用现有连接逻辑', () => {
   assert.match(profile, /@click="openConnectDialog\(group.kind, \$event.currentTarget\)"/)
   assert.match(profile, /<ProfileConnectionDialog[^>]*:mode="dialogMode"[\s\S]*?@submit="createConnection"/)
 })

@@ -2738,8 +2738,7 @@
     border-radius: 10px;
     box-shadow: none;
   }
-  .roster-header .tool-more-content .act-btn,
-  .roster-header .tool-more-content :deep(.tutorial-entry) {
+  .roster-header .tool-more-content .act-btn {
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -2754,10 +2753,8 @@
     font: 500 13.5px var(--font-b);
     white-space: nowrap;
   }
-  .roster-header .tool-more-content .act-btn:hover:not(:disabled),
-  .roster-header .tool-more-content :deep(.tutorial-entry:hover) { background: var(--cream); }
-  .roster-header .tool-more-content .act-btn:focus-visible,
-  .roster-header .tool-more-content :deep(.tutorial-entry:focus-visible) { outline-offset: -2px; }
+  .roster-header .tool-more-content .act-btn:hover:not(:disabled) { background: var(--cream); }
+  .roster-header .tool-more-content .act-btn:focus-visible { outline-offset: -2px; }
   .roster-mobile-share-status,
   .roster-manage-arrow { margin-inline-start: auto; color: var(--ink-35); }
   .roster-mobile-share-status { font-size: var(--fs-caption); white-space: normal; }

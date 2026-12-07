@@ -20,18 +20,13 @@
   <BackToTop />
   <AccountEventToasts />
   <ServiceSlowNotice v-if="isWebBuild" />
-  <MobileInstallPrompt
-    v-if="TUTORIALS_ENABLED && isWebBuild"
-    :route-loading="routeLoadingState.active"
-    :access-pending="betaAccessPending"
-  />
   <BetaCommunityDialog />
   <!-- 全站自定义弹窗（alert / confirm / choice / prompt），Teleport 到 body -->
   <AppDialog />
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppDialog from '@/components/AppDialog.vue'
 import BackToTop from '@/components/BackToTop.vue'
@@ -39,7 +34,6 @@ import ServiceSlowNotice from '@/components/ServiceSlowNotice.vue'
 import VersionUpdateBanner from '@/components/VersionUpdateBanner.vue'
 import CalendarReminderDialog from '@/components/calendar/CalendarReminderDialog.vue'
 import AccountEventToasts from '@/components/AccountEventToasts.vue'
-import MobileInstallPrompt from '@/components/MobileInstallPrompt.vue'
 import BetaCommunityDialog from '@/components/beta/BetaCommunityDialog.vue'
 import { auth } from '@/store/auth.js'
 import { beta } from '@/store/beta.js'
@@ -52,13 +46,11 @@ import { stopAccountEventStream, subscribeAccountEvents, syncAccountEventStream 
 import { routeLoadingState } from '@/router/index.js'
 import { operatorUpdateFromEvent } from '@/utils/operatorEvents.js'
 import { readActiveOperatorTab } from '@/utils/operatorTabs.js'
-import { initializeOnboardingTour } from '@/utils/onboardingTour.js'
-import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '@/config/features.js'
+import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 
 const isWebBuild = import.meta.env.MODE !== 'android'
 let stopWatch = null
 let stopEventPrompt = null
-let stopOnboarding = null
 let stopBetaSubscription = null
 let stopNotificationUnread = null
 let stopIdentityWatch = null
@@ -68,13 +60,6 @@ let monitorPromptPending = false
 const MONITOR_DISMISSED_KEY = 'yuanhub:operator-monitor-prompt-dismissed:v1'
 const router = useRouter()
 const route = useRoute()
-const betaAccessPending = computed(() => {
-  if (route.meta?.requiresBeta !== true) return false
-  if (beta.publicLoading || beta.personalLoading || beta.publicError) return true
-  if (auth.accessToken || auth.userInfo) return !beta.canUseBetaFeatures
-  // 与路由守卫一致：OPEN活动下游客可查看今日一览。
-  return beta.campaign?.accessMode !== 'OPEN'
-})
 
 function resetMonitorPromptForFreshNavigation() {
   try {
@@ -134,7 +119,6 @@ async function promptOperatorMonitor(message) {
 }
 
 onMounted(function () {
-  if (TUTORIALS_ENABLED) stopOnboarding = initializeOnboardingTour(router)
   resetMonitorPromptForFreshNavigation()
   stopNotificationUnread = startNotificationRealtime()
   stopIdentityWatch = watch(() => auth.userInfo?.id || '', (userId) => {
@@ -193,7 +177,6 @@ onMounted(function () {
 onBeforeUnmount(function () {
   if (stopWatch) stopWatch()
   if (stopEventPrompt) stopEventPrompt()
-  if (stopOnboarding) stopOnboarding()
   if (stopIdentityWatch) stopIdentityWatch()
   if (stopAccessWatch) stopAccessWatch()
   if (stopCommunityWatch) stopCommunityWatch()

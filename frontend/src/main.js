@@ -1,5 +1,4 @@
 import { createApp } from 'vue'
-import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import { init as authInit } from '@/store/auth.js'
@@ -73,6 +72,5 @@ authInit()
 
 const app = createApp(App)
 app.directive('reveal', reveal)
-app.use(createPinia())
 app.use(router)
 watchStartupReadiness(router, document, () => app.mount('#app'))

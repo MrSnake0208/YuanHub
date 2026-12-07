@@ -1,5 +1,7 @@
 # 星石页面 main 兼容合并报告（2026-10-11）
 
+这份报告记录 2026-10-11 的合并；其中的宿主教程已移除，普通帮助和业务工作区保留。
+
 本次仅在 `feat/growth-plan-workspace-p1` 合并最新 main，保留 feature 已验收的页面和三套步骤式教程。风险等级 L3，验证由 agent 执行。没有 push、PR、部署、真实库存扣减，其他仓库只读或未访问。
 
 ## Git 基线与冲突
@@ -14,12 +16,12 @@
 | --- | --- |
 | `src/config/features.js` | 合并 `TUTORIALS` 与 feature 的 `STAR_COMPLETION` / `STAR_COMPLETION_DEMO`；教程精确字符串 true 才开启，真实完成保持 false，演示仍须 DEV 与显式 URL。 |
 | `src/pages/star/index.vue` | main 单步任务导航/帮助和 feature 三教程/新工作区冲突。保留 feature 页面、P3/瓶子接线和手动入口；接入开关、状态异常、过期响应、OCR 运行检查及关闭状态清理；空背包仅显示说明。 |
-| `src/pages/star/RecognitionTutorial.vue` | 单步卡片与步骤卡片 API 冲突。保留三模式、前后翻页、步骤数、遮罩、高亮、原示例和手机拖动；加入业务弹窗/OCR 暂停及焦点让位，不引入任务推进门槛。 |
+| 旧识别教程组件 | 单步卡片与步骤卡片 API 冲突。保留三模式、前后翻页、步骤数、遮罩、高亮、原示例和手机拖动；加入业务弹窗/OCR 暂停及焦点让位，不引入任务推进门槛。 |
 | `behavior/starRecoveryUx.spec.js` | 单步/只读示例断言与 feature 宿主测试冲突。保留原业务恢复、账号隔离和库存回归，新增开关、空背包、旧键、状态异常专项；实际背包存在时仍覆盖首次 OCR 引导。 |
-| `test/recognitionTutorial.test.js` | 单步 API 与步骤 API 冲突。保留步骤算法与已读独立性，补 v2 只读兼容与 localStorage 属性读取抛错回归。 |
-| `test/bagTutorial.test.js` | 单步配置与步骤/养成教程冲突。保留 7 步和 4 步，修正失效选择器与必需的错误陈述。 |
+| 旧识别教程单测 | 单步 API 与步骤 API 冲突。保留步骤算法与已读独立性，补 v2 只读兼容与 localStorage 属性读取抛错回归。 |
+| 旧背包教程单测 | 单步配置与步骤/养成教程冲突。保留 7 步和 4 步，修正失效选择器与必需的错误陈述。 |
 
-另有自动合并的语义冲突：`bagTutorial.js` 删除步骤数组后留下 `bagTutorialSteps[6]`；`recognitionTutorial.js` 删除组件使用的函数；`RecognitionExampleModal.vue` 删除核对说明 API 并改为裁剪示例。均保留 feature API/示例，未采用整批 ours/theirs。
+另有自动合并的语义冲突：背包教程删除步骤数组后留下越界索引；识别教程删除组件使用的函数；`RecognitionExampleModal.vue` 删除核对说明 API 并改为裁剪示例。均保留 feature API/示例，未采用整批 ours/theirs。
 
 main 的 `BagTutorialDemo`、单步帮助系统不接入星石页面。main 的全站 Onboarding、招募/安装教程、账号与认证保护、全局组件和 `useModalFocus` 更新保留；相关文件与 main 相同。养成回归中旧双背包复选框断言改为单表/稳定行身份/资源摘要断言，没有恢复废弃 UI。
 
@@ -49,12 +51,11 @@ main 的 `BagTutorialDemo`、单步帮助系统不接入星石页面。main 的�
 | 生产构建 | `npm run build` 通过；既有 auth/beta 混合导入 chunk 提示不是失败 |
 | OCR 压缩 | 构建生成并校验，`npm run verify:ocr-compression` 通过 |
 
-最小复查命令：
+当前仍可复查的业务用例（上表保留当时的原始结果）：
 
 ```sh
-node --test test/recognitionTutorial.test.js test/bagTutorial.test.js test/features.test.js test/starCompletion.test.js test/growthPlanInventory.test.js test/yuanstarEmbedProvenance.test.js
-node --import ./test-support/enableTutorials.js --test test/onboarding.test.js
-npm run test:behavior -- behavior/recognitionTutorial.spec.js behavior/bagTutorial.spec.js behavior/starRecoveryUx.spec.js behavior/tutorialFeatures.spec.js behavior/tutorialsDisabled.spec.js behavior/embedProduct.spec.js behavior/growthPlanEmbed.spec.js behavior/growthPlanInventoryApi.spec.js behavior/growthPlanInventoryIdentity.spec.js behavior/starCompletionEmbed.spec.js
+node --test test/features.test.js test/starCompletion.test.js test/growthPlanInventory.test.js test/yuanstarEmbedProvenance.test.js
+npm run test:behavior -- behavior/starRecoveryUx.spec.js behavior/embedProduct.spec.js behavior/growthPlanEmbed.spec.js behavior/growthPlanInventoryApi.spec.js behavior/growthPlanInventoryIdentity.spec.js behavior/starCompletionEmbed.spec.js
 npm run build
 ```
 

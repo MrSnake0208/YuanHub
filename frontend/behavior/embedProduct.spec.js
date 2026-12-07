@@ -3,8 +3,6 @@ import { IDBObjectStore } from 'fake-indexeddb'
 import { setImmediate as waitForTask } from 'node:timers/promises'
 import { Blob as CloneableBlob, File as CloneableFile } from 'node:buffer'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { recognitionTutorialSteps, resolveTutorialTargets } from '../src/pages/star/recognitionTutorial.js'
-import { bagTutorialSteps } from '../src/pages/star/bagTutorial.js'
 
 // 本文件直接执行 vendored embed 产物（public/yuanstar-embed/yuanstar-embed.js），
 // 而不是断言它的字符串。之前的 provenance 测试只做子串匹配：即使 capture_game_mismatch
@@ -169,17 +167,15 @@ describe('vendored YuanStar embed behavior', () => {
       await handle.dispose(); vi.restoreAllMocks()
     }
   }, 60000)
-  it('tutorial status reads loaded history without changing data and exposes the renamed UI', async () => {
+  it('exposes the import and review labels without changing saved data', async () => {
     const { root, handle } = await mountEmbed()
     try {
       handle.setActiveTab('import')
-      expect(handle.getRecognitionTutorialStatus()).toEqual({ ready: true, hasHistory: false })
       expect(root.textContent).toContain('主星池重复行标记')
       expect(root.textContent).toContain('辅星池重复行标记')
       expect(root.textContent).not.toContain('重叠校验')
       await handle.applyCloudBusinessSnapshot({ ...businessSnapshot, inventory: [], planTargets: {} })
       const before = await handle.getCloudBusinessSnapshot()
-      expect(handle.getRecognitionTutorialStatus()).toEqual({ ready: true, hasHistory: true })
       expect(await handle.getCloudBusinessSnapshot()).toEqual(before)
       handle.setActiveTab('review')
       expect(root.querySelector('.review-page').getAttribute('aria-label')).toBe('背包整理')
@@ -454,34 +450,21 @@ describe('vendored OCR prewarming', () => {
     } finally { rejectDecode?.(new Error('test cleanup')); await cleanup(embed) }
   }, 60000)
 
-  it('step tutorial targets resolve against the actual vendored import and bag workspaces', async () => {
+  it('the vendored import confirms OCR and returns to bag review', async () => {
     let embed
     try {
       embed = await clockedEmbed()
       embed.handle.setActiveTab('import')
-      expect((await embed.handle.getRecognitionTutorialStatus()).ready).toBe(true)
-      expect(embed.root.querySelector(recognitionTutorialSteps[0].target)).toBeTruthy()
+      expect(embed.root.querySelector('.file-picker-panel')).toBeTruthy()
       await embed.handle.importCaptureBatch(captureBatch('如鸢'))
       await vi.advanceTimersByTimeAsync(200)
       expect(embed.root.querySelectorAll('.thumbnail-card.is-confirmed')).toHaveLength(3)
-      for (const step of recognitionTutorialSteps) expect(embed.root.querySelector(step.target), step.id).toBeTruthy()
-      // Actual product confirmation modal takes priority over guidance.
       embed.root.querySelector('[data-start-ocr]').click()
       await settleDom(() => embed.root.querySelector('[data-confirm-start-ocr]'))
       expect(embed.root.querySelector('[role="dialog"]')).toBeTruthy()
       embed.root.querySelector('[data-cancel-ocr-confirm]').click()
       embed.handle.setActiveTab('review')
-      expect(embed.root.querySelector(bagTutorialSteps[0].target)?.textContent).toContain('识别结果核对')
-      for (const step of bagTutorialSteps) {
-        const target = embed.root.querySelector(step.target)
-        expect(target, step.id).toBeTruthy()
-        target.getBoundingClientRect = () => ({ left: 20, top: 80, right: 220, bottom: 180, width: 200, height: 100 })
-        expect(resolveTutorialTargets(embed.root, step, 844).primary, step.id).toBe(target)
-      }
-      expect(embed.root.querySelector(bagTutorialSteps[1].target).classList.contains('bag-inventory')).toBe(true)
-      expect(embed.root.querySelector(bagTutorialSteps[2].target).getAttribute('aria-label')).toBe('筛选与视图')
-      expect(embed.root.querySelector(bagTutorialSteps[3].target).textContent).toContain('当前经验星曜')
-      expect(embed.root.querySelector(bagTutorialSteps[4].target).textContent).toContain('选择一颗星石')
+      expect(embed.root.querySelector('#ocr-review-title')?.textContent).toBe('识别结果核对')
     } finally { await cleanup(embed) }
   }, 60000)
 

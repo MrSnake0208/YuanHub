@@ -13,7 +13,6 @@
         </template>
         <template v-if="auth.isLoggedIn" #utilities>
           <button type="button" class="today-customize" aria-label="自定义首页" title="自定义首页" aria-haspopup="dialog" @click="customizeOpen = true"><SlidersHorizontal :size="16" aria-hidden="true" /><span class="customize-desktop-label">自定义首页</span><span class="customize-mobile-label" aria-hidden="true">自定义</span></button>
-          <TutorialEntry v-if="TUTORIALS_ENABLED" task="today-first-data" />
         </template>
         <DataAccountContextBar
           v-if="auth.isLoggedIn"
@@ -48,7 +47,6 @@
       <p v-if="preferenceActive.snapshot && allModulesHidden" class="today-loading" role="status">当前端的首页模块已全部隐藏，可从「自定义首页」恢复默认并保存。</p>
 
       <TodaySkeleton v-if="showTodaySkeleton" />
-      <OnboardingGuide v-if="TUTORIALS_ENABLED" :tasks="['today-first-data']" />
       <TodayPreferencesPanel v-model:open="customizeOpen" :preferences="preferences" />
       <RewardEntryWorkspace v-if="validAccountId && !accountLoading && !accountLoadFailed && keepDailyWorkspace"
         v-show="showDailyRewards && !showTodaySkeleton" :key="'daily:' + highlightContext"
@@ -114,8 +112,6 @@
 <script setup>
 import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
-import TutorialEntry from '../../components/TutorialEntry.vue'
-import OnboardingGuide from '../../components/OnboardingGuide.vue'
 import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Gem, PackageOpen, Plus, SlidersHorizontal, Users } from '@lucide/vue'
@@ -137,7 +133,7 @@ import TodayPrivateItems from '../../components/today/TodayPrivateItems.vue'
 import TodayRecentHarvest from '../../components/today/TodayRecentHarvest.vue'
 import TodayTrainingPlans from '../../components/today/TodayTrainingPlans.vue'
 import TodayLobby from '../../components/today/TodayLobby.vue'
-import { FEATURE_KEYS, isFeatureEnabled, TUTORIALS_ENABLED } from '../../config/features.js'
+import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { getTodaySummary, listAccounts } from '../../api/accounts.js'
 import { getOperatorCurrent } from '../../api/operator.js'
 import { getCurrent } from '../../api/inventory.js'

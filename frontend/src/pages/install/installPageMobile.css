@@ -36,27 +36,17 @@
 .install-hero { --wm: '桌'; }
 .install-content { display: grid; gap: 20px; padding-block: 24px calc(24px + env(safe-area-inset-bottom)); }
 .guide-card { min-width: 0; padding: clamp(18px, 4vw, 36px); }
-.guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
 .guide-card h2 { margin: 5px 0; font-family: var(--font-s); font-size: clamp(21px, 3vw, 31px); }
-.eyebrow { font: 800 11px var(--font-d); letter-spacing: .1em; }
-.install-overview { display: flex; align-items: flex-start; gap: 16px; }
-.install-overview > div { min-width: 0; }
-.install-overview img { flex: none; width: 68px; height: 68px; }
-.guide-card p,.guide-preference p { margin: 8px 0; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+.guide-card p { margin: 8px 0; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
 .task-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .install-now,.install-secondary { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; font: 800 13px var(--font-b); }
-.task-exit { position: sticky; top: calc(72px + env(safe-area-inset-top)); z-index: var(--z-sticky); width: fit-content; max-width: 100%; padding: 4px; }
-#install-task-title { scroll-margin-top: 150px; }
 .install-feedback { margin-top: 20px; padding: 12px 16px; }
 .installed-banner { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
-.installed-banner > svg,.shortcut-permission-help > svg { flex: none; margin-top: 5px; }
+.installed-banner > svg { flex: none; margin-top: 5px; }
 .shortcut-permission-help { display: flex; align-items: flex-start; gap: 12px; margin-top: 20px; padding: 16px; }
-.shortcut-permission-help h3 { font-family: var(--font-s); }
 details.shortcut-permission-help { display: block; }
 details.shortcut-permission-help summary { min-height: var(--control-h-sm); }
 @media (max-width: 640px) {
-  .guide-head { align-items: flex-start; flex-direction: column; }
-  .task-actions > *,.task-exit,.exit-guide { width: 100%; }
-  .install-overview { flex-wrap: wrap; }
+  .task-actions > * { width: 100%; }
 }
 }

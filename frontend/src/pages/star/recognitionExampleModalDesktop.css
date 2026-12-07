@@ -8,9 +8,5 @@ button { min-width: var(--control-h-lg); min-height: var(--control-h-lg); paddin
 .recognition-example-image { min-height: 0; display: grid; place-items: center; overflow: auto; }
 img { display: block; max-width: 100%; max-height: calc(100vh - 225px); max-height: calc(100dvh - 225px); object-fit: contain; }
 .recognition-example-caption { margin: 0; flex: none; font-size: 14px; line-height: 1.6; }
-.recognition-example-panel.is-info { width: min(100%, 560px); }
-.recognition-example-info { min-height: 0; overflow-y: auto; font-size: 14px; line-height: 1.6; }
-.recognition-example-info p { white-space: pre-line; margin: 0 0 12px; }
-.recognition-example-info h3 { font-family: var(--font-s); margin: 8px 0 4px; font-size: 16px; }
 footer span { font-family: var(--font-d); }
 }

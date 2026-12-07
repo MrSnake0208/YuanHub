@@ -56,7 +56,7 @@ it('浏览态只有身份与更多，不提供切换、编辑表单、删除或�
 it('创建失败保留输入，重复提交受保护；成功更新列表与唯一当前账号', async () => {
   const { wrapper, list } = render()
   createAccount.mockRejectedValueOnce(new Error('synthetic create failure'))
-  await wrapper.get('[data-tour="account-create"]').trigger('click'); await flushPromises()
+  await wrapper.get('.primary-action').trigger('click'); await flushPromises()
   await inputName('创建测试账号')
   const radio = panel().querySelector('input[value="如鸢"]'); radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
   await submit()
@@ -71,7 +71,7 @@ it('创建失败保留输入，重复提交受保护；成功更新列表与唯�
   expect(panel()).toBeNull(); expect(list.value.map(item => item.id)).toEqual(['a', 'b', 'c'])
   expect(activeAccount.id).toBe('c'); expect(activeAccount.gameFor('c')).toBe('如鸢')
   expect(wrapper.get('[role="status"]').text()).toContain('已创建')
-  expect(document.activeElement).toBe(wrapper.get('[data-tour="account-create"]').element)
+  expect(document.activeElement).toBe(wrapper.get('.primary-action').element)
 })
 
 it('名称和游戏一次 PATCH 保存，锁定失败不产生部分改名，也不提前改游戏状态', async () => {
@@ -111,7 +111,7 @@ it.each([['b', 'a'], ['a', 'b']])('删除 %s 保留或回退到 %s，复用危�
   expect(list.value.map(item => item.id)).toEqual([current]); expect(activeAccount.id).toBe(current)
   expect(activeAccount.games[deleted]).toBeUndefined()
   expect(wrapper.get('[role="status"]').text()).toContain('已删除')
-  expect(document.activeElement).toBe(wrapper.get('[data-tour="account-create"]').element)
+  expect(document.activeElement).toBe(wrapper.get('.primary-action').element)
 })
 
 it('删除最后一个账号清空当前 Context', async () => {
@@ -148,7 +148,7 @@ it('取消与删除失败保留账号；确认期间列表移除目标不发请�
 
 it.each(['create', 'edit', 'delete'])('%s 的晚到响应不写入新用户的列表或 Context', async operation => {
   const { wrapper, list, manager } = render(), pending = deferred()
-  if (operation === 'create') { createAccount.mockReturnValue(pending.promise); await wrapper.get('[data-tour="account-create"]').trigger('click'); await inputName('新账号'); await submit() }
+  if (operation === 'create') { createAccount.mockReturnValue(pending.promise); await wrapper.get('.primary-action').trigger('click'); await inputName('新账号'); await submit() }
   else { await more(wrapper); if (operation === 'edit') { updateAccount.mockReturnValue(pending.promise); await action(0); await inputName('新名字'); await submit() } else { vi.spyOn(dialog, 'confirm').mockResolvedValue(true); deleteAccount.mockReturnValue(pending.promise); await action(2) } }
   auth.userInfo = { id: 'owner-b' }; await nextTick(); activeAccount.set('new-owner-account')
   pending.resolve({ id: 'a', name: '旧响应', game: '如鸢' }); await flushPromises()
@@ -168,7 +168,7 @@ it('卸载后创建结果被忽略，滚动锁及 visual viewport 监听清理',
   const remove = vi.spyOn(viewport, 'removeEventListener'); vi.stubGlobal('visualViewport', viewport)
   const pending = deferred(); createAccount.mockReturnValue(pending.promise)
   const { wrapper, manager } = render([])
-  await wrapper.get('[data-tour="account-create"]').trigger('click'); await inputName('新账号'); await submit()
+  await wrapper.get('.primary-action').trigger('click'); await inputName('新账号'); await submit()
   expect(document.body.style.overflow).toBe('hidden')
   expect(document.querySelector('.account-panel-mask').style.height).toBe('480px')
   viewport.height = 280; viewport.offsetTop = 24; viewport.dispatchEvent(new Event('resize')); await nextTick()
@@ -182,7 +182,7 @@ it('卸载后创建结果被忽略，滚动锁及 visual viewport 监听清理',
 it('创建面板 Tab 环绕，危险确认初始焦点在取消，Escape 只关顶层并归还焦点', async () => {
   const dialogWrapper = mount(AppDialog, { attachTo: document.body })
   const { wrapper } = render()
-  await wrapper.get('[data-tour="account-create"]').trigger('click'); await flushPromises()
+  await wrapper.get('.primary-action').trigger('click'); await flushPromises()
   expect(document.activeElement).toBe(panel().querySelector('.name-field input'))
   const cancel = panel().querySelector('button[type="button"]'); cancel.focus()
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true })); await nextTick()
@@ -200,7 +200,7 @@ it('创建面板 Tab 环绕，危险确认初始焦点在取消，Escape 只关�
 it('同用户正常刷新 token 不丢弃成功的 CRUD 响应', async () => {
   const pending = deferred(); createAccount.mockReturnValue(pending.promise)
   const { wrapper, list } = render()
-  await wrapper.get('[data-tour="account-create"]').trigger('click'); await inputName('新账号'); await submit()
+  await wrapper.get('.primary-action').trigger('click'); await inputName('新账号'); await submit()
   auth.accessToken = 'synthetic-refreshed-token'
   pending.resolve({ id: 'c', name: '新账号', game: '代号鸢' }); await flushPromises()
   expect(list.value.at(-1).id).toBe('c'); expect(activeAccount.id).toBe('c')

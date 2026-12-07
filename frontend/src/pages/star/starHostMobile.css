@@ -15,17 +15,6 @@
 .page-star #product-root :deep(.product-toast) {
   z-index: var(--z-toast);
 }
-.star-tutorial-replay, .star-help-tutorial {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--control-h-sm);
-  padding: 4px 12px;
-  font: inherit;
-  font-size: 14px;
-  white-space: nowrap;
-}
 .star-help-examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .star-help-examples button { min-height: var(--control-h); padding: 7px 12px; font: inherit; }
 .star-main {
@@ -124,15 +113,13 @@
 .star-workbench { margin-top: 8px; }
 .star-workbench-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (min-width: 768px) {
-  .star-workbench-header, .star-workbench-actions { flex-wrap: wrap; }
+  .star-workbench-header { flex-wrap: wrap; }
 }
 @media (max-width: 640px) {
   .star-workbench-header { gap: 6px; }
   .star-workbench-header .star-tabs.tool-workspace-tabs { flex-wrap: nowrap; }
   .star-workbench-header .star-import-action { padding-inline: 12px; }
-  .star-tutorial-replay, .star-help-tutorial { gap: 4px; padding-inline: 6px; font-size: 13px; }
 }
-.star-workbench-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .star-import-action, .star-empty-buttons > .btn { flex: none; width: auto; min-height: var(--control-h-lg); padding: 8px 16px; font-size: 13px; white-space: nowrap; }
 .page-star #product-root :deep(.review-toolbar) { padding: 0; margin-bottom: 16px; }
 .page-star #product-root :deep(.is-bag-view .bag-filters) { padding: var(--bag-card-padding); margin: 0; }
@@ -142,21 +129,16 @@
 .page-star #product-root :deep(.filter-strip > button) { min-height: var(--control-h); height: var(--control-h); padding: 6px 8px; font-size: 12px; }
 .page-star #product-root :deep(.filter-strip #apply-filter) { grid-column: 2; grid-row: 1; }
 .page-star #product-root :deep(.filter-strip #clear-filter) { grid-column: 3; grid-row: 1; }
-.page-star #product-root:not(.filters-open) :deep(.filter-strip > label:not(.filter-search)) { display: none; }
-.page-star #product-root:not(.filters-open) :deep(.inventory-facts > div:not(:has(.save-state))) { display: none; }
-.page-star #product-root:not(.filters-open) :deep(.inventory-facts) { display: block; padding: 4px 0 0; }
-.page-star #product-root:not(.filters-open) :deep(.inventory-facts dt) { display: none; }
-.page-star #product-root:not(.filters-open) :deep(.inventory-facts dd) { height: auto; min-height: 0; font-size: 12px; }
+.page-star #product-root :deep(.filter-strip > label:not(.filter-search)) { display: none; }
+.page-star #product-root :deep(.inventory-facts > div:not(:has(.save-state))) { display: none; }
+.page-star #product-root :deep(.inventory-facts) { display: block; padding: 4px 0 0; }
+.page-star #product-root :deep(.inventory-facts dt) { display: none; }
+.page-star #product-root :deep(.inventory-facts dd) { height: auto; min-height: 0; font-size: 12px; }
 .page-star #product-root :deep(.inventory-facts > div:has(.save-state)) { display: block; grid-column: 1 / -1; }
 .page-star #product-root.is-plan-view :deep(.inventory-grid > .inventory-panel:first-child),
 .page-star #product-root.is-plan-view :deep(.edit-section > .current-editor) { display: none; }
 .page-star #product-root.is-plan-view :deep(.inventory-grid),
 .page-star #product-root.is-plan-view :deep(.edit-section) { grid-template-columns: minmax(0, 1fr); }
-.page-star #product-root.filters-open :deep(.filter-strip > label:not(.filter-search)) { grid-row: 2; }
-.page-star #product-root.filters-open :deep(.filter-strip > label:first-child) { grid-column: 1; }
-.page-star #product-root.filters-open :deep(.filter-strip > label:nth-child(2)) { grid-column: 2 / -1; }
-.page-star #product-root.filters-open :deep(.inventory-facts > div) { grid-template-rows: 16px 44px; }
-.page-star #product-root.filters-open :deep(.inventory-facts dd) { height: 44px; min-height: 44px; overflow: visible; }
 .page-star #product-root :deep(.inventory-facts input),
 .page-star #product-root :deep(.filter-strip .soft-dropdown-trigger),
 .page-star #product-root :deep(.inventory-facts .soft-dropdown-trigger),

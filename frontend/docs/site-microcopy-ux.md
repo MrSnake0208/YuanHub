@@ -33,9 +33,9 @@
 | 40–41 | `pages/recruitment/RecruitmentRecordsPreview.vue`、`RecruitmentTimeline.vue` | 保留载入最早批次但按新到旧展示、还有未载入记录；空卡池提供导入备份或稍后重试。 |
 | 42–45 | 账号与 MaaYuan；`pages/user/profile.vue`、`utils/openApiToken.js` | 以具体权限用途和操作表述连接流程；旧码升级说明放到对应连接已有帮助，保留原码不变、权限需确认及创建不等于同步成功。权限键与授权行为不变。 |
 | 46–47 | 礼包方案；`pages/tools/cart.vue`、`components/cart/CustomPackageModal.vue` | 缓存改称上次加载资料，仍提示价格可能非最新、已选礼包保留原信息；排序 ID 改为显示顺序。 |
-| 48–49 | 安装教程；`pages/install/index.vue`、`components/MobileInstallPrompt.vue` | 精简真实安装／结果验证术语和重复退出标签；保留系统安装操作、快捷方式区别、从桌面打开确认及退出继续用网页版。 |
+| 48–49 | 当时的安装引导；`pages/install/index.vue` | 精简真实安装／结果验证术语和重复退出标签；保留系统安装操作、快捷方式区别、从桌面打开确认及退出继续用网页版。 |
 | 50–51 | `pages/beta/index.vue`、`pages/changelog/index.vue` | 删除页尾重复说明及普通用户无须理解的审核流程；保留站点版本。 |
-| 52 | 新手引导；`components/OnboardingGuide.vue`、`utils/onboardingTasks.js`、`utils/onboardingTour.js`、`pages/recruitment/RecruitmentWorkspace.vue` | 使用具体录入／保存／检查操作，删除“真实业务”“成果验证”等内部语言；保留读取失败、未确认同步和已有资料无需重复录入。成功判定不改。 |
+| 52 | 当时的新手和招募实操引导 | 使用具体录入／保存／检查操作，删除“真实业务”“成果验证”等内部语言；保留读取失败、未确认同步和已有资料无需重复录入。成功判定不改。 |
 | 53–54 | 活动日历后台；`components/calendar/CalendarImportDialog.vue` | 公开默认值、不覆盖已有活动、仅手工活动前置；文件格式、容量、批次数和默认时区保留在选择处，分类／兼容说明可展开。最终公开确认不改。 |
 | 55–56 | `pages/recruitment/admin.vue` | 精简列表与历史 UP 数量机制说明；保留添加／退役名额和关联图鉴名称更新规则。 |
 | 57–58 | `pages/level/admin.vue`、`pages/operator/admin.vue` | 自动编号、多人修改冲突、按品质计算上限用操作语言说明；已有技术预览和冲突检查不改。 |
@@ -61,7 +61,7 @@ npm run test:behavior -- behavior/operatorShareManager.spec.js behavior/profileC
 node --test test/growthPlanInventory.test.js test/maayuanConnection.test.js test/openApiToken.test.js
 ```
 
-其余已同步文案断言的行为测试可由 CI／用户按需回归：`growthPlanEmbed`、`ledgerCatalog`、`onboardingTour`、`pwaInstallPrompt`、`recruitmentPage`、`recruitmentTimeline`、`todayCalendarSubscriptions`、`todayComingSoon`（位于 `behavior/*.spec.js`）。
+其余已同步文案断言的行为测试可由 CI／用户按需回归：`growthPlanEmbed`、`ledgerCatalog`、`pwaInstallPrompt`、`recruitmentPage`、`recruitmentTimeline`、`todayCalendarSubscriptions`、`todayComingSoon`（位于 `behavior/*.spec.js`）。
 
 ## 人工 UI 验收
 

@@ -94,7 +94,7 @@ afterEach(() => { delete HTMLElement.prototype.scrollIntoView })
 async function render() {
   const { default: OperatorPage } = await import('../src/pages/operator/index.vue')
   const wrapper = mount(OperatorPage, { attachTo: document.body, global: { plugins: [createPinia()],
-    stubs: { OnboardingGuide: true, IslandSidebar: true, SiteFooter: true, AccountWorkspace: true, DataAccountContextBar: true,
+    stubs: { IslandSidebar: true, SiteFooter: true, AccountWorkspace: true, DataAccountContextBar: true,
       OperatorShareManager: true, OperatorGrowthTracker: true, StarLoadoutEditor: true, StarLoadoutModal: true,
       RouterLink: true },
     directives: { reveal: () => {} },
