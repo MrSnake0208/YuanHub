@@ -134,7 +134,15 @@ class OperatorPlannerService(
                 }
                 val payload = draft ?: previous
                 val resumeUntil = day.takeIf { action == "resume" }
-                val savedSchedule = writeSchedule(userId, accountId, planId, expectedSchedule, payload, serverPause = draft == null, resumeUntil = resumeUntil)
+                val savedSchedule = writeSchedule(
+                    userId,
+                    accountId,
+                    planId,
+                    expectedSchedule,
+                    payload,
+                    serverPause = draft == null,
+                    resumeUntil = resumeUntil,
+                )
                 val savedWorkspace = writeWorkspace(userId, accountId, expectedWorkspace, workspaceContent(current))
                 mapper.createObjectNode().set<ObjectNode>("workspace", savedWorkspace).set<ObjectNode>("snapshot", savedSchedule)
             }!!
@@ -280,7 +288,9 @@ class OperatorPlannerService(
             val status = planStatus(plan)
             if (old != null && status == planStatus(old) && plan.get("start_date") == old.get("start_date") &&
                 plan.get("paused_at") == old.get("paused_at")
-            ) continue
+            ) {
+                continue
+            }
             val schedule = readSchedule(userId, accountId, id).path("schedule")
             val pausedAt = schedule.path("pause_periods").lastOrNull()?.takeUnless { it.has("end_date") }?.get("from_date")
             if (old != null && planStatus(old) == "paused") {
@@ -335,8 +345,13 @@ class OperatorPlannerService(
     }
 
     private fun writeSchedule(
-        userId: String, accountId: String, planId: String, expected: Long, content: ObjectNode,
-        serverPause: Boolean = false, resumeUntil: LocalDate? = null,
+        userId: String,
+        accountId: String,
+        planId: String,
+        expected: Long,
+        content: ObjectNode,
+        serverPause: Boolean = false,
+        resumeUntil: LocalDate? = null,
     ): ObjectNode {
         val old = schedules.findByUserIdAndAccountIdAndPlanId(userId, accountId, planId)
         if ((old?.revision ?: 0L) != expected) conflict(SCHEDULE_CONFLICT)
@@ -359,8 +374,11 @@ class OperatorPlannerService(
             if (periods != null) {
                 if (resumeUntil != null) {
                     val open = periods.last() as ObjectNode
-                    if (open.path("from_date").asText() < resumeUntil.toString()) open.put("end_date", resumeUntil.toString())
-                    else periods.remove(periods.size() - 1)
+                    if (open.path("from_date").asText() < resumeUntil.toString()) {
+                        open.put("end_date", resumeUntil.toString())
+                    } else {
+                        periods.remove(periods.size() - 1)
+                    }
                 }
                 if (!periods.isEmpty) next.set<ArrayNode>("pause_periods", periods)
             }

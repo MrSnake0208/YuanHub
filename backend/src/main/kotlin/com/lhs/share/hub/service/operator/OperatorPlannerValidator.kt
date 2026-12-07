@@ -58,7 +58,10 @@ class OperatorPlannerValidator(
         val plans = array(request.path("plans"), "plans")
         val ids = mutableSetOf<String>()
         plans.forEach { plan ->
-            fields(plan, setOf("id", "name", "source", "operator_ids", "excluded_operator_ids", "targets", "status", "start_date", "paused_at"))
+            fields(
+                plan,
+                setOf("id", "name", "source", "operator_ids", "excluded_operator_ids", "targets", "status", "start_date", "paused_at"),
+            )
             if (plan.has("status")) text(plan.path("status"), "plans.status")
             val status = planStatus(plan)
             if (status !in setOf("active", "scheduled", "paused")) invalid("Invalid plan status", "plans.status")
@@ -66,8 +69,11 @@ class OperatorPlannerValidator(
                 if (status != "scheduled") invalid("Only an unstarted plan can have a start date", "plans.start_date")
                 lifecycleDate(plan.path("start_date"), "plans.start_date")
             }
-            if (status == "paused") lifecycleDate(plan.path("paused_at"), "plans.paused_at")
-            else if (plan.has("paused_at")) invalid("Only a paused plan can have a pause date", "plans.paused_at")
+            if (status == "paused") {
+                lifecycleDate(plan.path("paused_at"), "plans.paused_at")
+            } else if (plan.has("paused_at")) {
+                invalid("Only a paused plan can have a pause date", "plans.paused_at")
+            }
             val id = planId(plan.path("id").asText())
             if (!ids.add(id)) invalid("Duplicate plan id", "plans")
             val name = text(plan.path("name"), "plans.name").trim()
@@ -386,8 +392,8 @@ class OperatorPlannerValidator(
     }
 
     fun hasCustomDispatchSettings(node: JsonNode): Boolean {
-        fun customized(routine: JsonNode): Boolean =
-            dispatchLocations.any { dispatchHours(routine, it) != DEFAULT_DISPATCH_HOURS } || feiyunLocation(routine) != DEFAULT_FEIYUN_LOCATION
+        fun customized(routine: JsonNode): Boolean = dispatchLocations.any { dispatchHours(routine, it) != DEFAULT_DISPATCH_HOURS } ||
+            feiyunLocation(routine) != DEFAULT_FEIYUN_LOCATION
         val settings = listOf(node.path("preferences"), node.path("schedule").path("context").path("preferences"))
         return settings.any { customized(it) || it.path("routine_periods").any(::customized) }
     }
