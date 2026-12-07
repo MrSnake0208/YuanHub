@@ -4,6 +4,8 @@
 
 首次挂载和紧接着的同步共用同一账号的旧存档检查结果。切换账号时重新检查，云端读取始终等待嵌入模块确认当前账号。
 
+背包整理的名称汇总支持通过名称条或组内空白处收起和展开，顶部可批量切换当前筛选结果。点击星石圆盘仍使用原有编辑入口，批量勾选时显示全部筛选结果。
+
 ## 星石突破校准与养成计划（2026-12-01）
 
 - 当前正式来源为 `fix/breakthrough-keep-unknown` 的 `6480a13f2621f1a10f5cc9409363d9633d37b374`。在该提交的干净工作树执行 `pnpm run build:embed`，通过 `scripts/sync-yuanstar-embed.mjs` 同步并校验 12 个资源。本次更新了 JS 和两个构建附属文件 `models/README.md`、`ort/.gitkeep`，CSS 未变。逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
@@ -12,6 +14,7 @@
 
 ## 星石背包与公开分享（2026-11-30）
 
+- 正式站的星石主页面和公开分享页使用清单中的文件哈希作为 embed JS 与 CSS 的 URL 版本。同步产物后重新构建宿主即可更新请求地址，避免新版页面读取浏览器本地缓存的旧资源。
 - 当时正式来源为 `feature/yuanhub-embed` 的 `afeeba05058ac81283dc0e147e8ffd22c34e7732`。从已提交 source commit 的干净工作树正式 build，使用 `scripts/sync-yuanstar-embed.mjs` 校验全部 12 个资源。来源和逐文件 SHA-256 见 `docs/yuanstar-embed-manifest.json`。
 - 背包整理与养成计划的图片明细支持按当前范围全部展开或折叠。公开分享复用背包筛选、图片明细和名称汇总，保留只读权限和当前等级；手机使用主辅星页签，桌面滚动区随窗口高度伸展。
 - 本次正式构建包含下文 PR #57 的批量删除撤销和恢复导航修复，同时以源代码生成的产物替换历史宿主补丁。

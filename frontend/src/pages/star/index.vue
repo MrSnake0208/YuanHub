@@ -256,10 +256,12 @@ import { bindStarExchangePreview, isStarExchangePreviewCurrent } from "./starExc
 
 import { loadEmbedModule } from "./embedResources.js";
 import { observeLocalOcrProgressCopy } from "./localOcrProgressCopy.js";
+import { observeBagNameGroups } from "./bagNameGroups.js";
 
 const bagDiscQualities = Object.fromEntries(Object.entries(STAR_QUALITY_LABELS).map(([key, label]) => [label, key]));
 const completionDemo = import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO);
 const mountRoot = ref(null);
+let bagNameGroups;
 const mountError = ref("");
 const mountBusy = ref(false);
 const accounts = ref([]);
@@ -870,6 +872,7 @@ async function openManualStarAdd() {
 watch([() => auth.isLoggedIn, () => auth.userInfo?.id], resetStarImportState, { flush: 'sync' });
 watch([accountId, accountGame, () => auth.userInfo?.id, () => auth.isLoggedIn], () => {
   showShare.value = false;
+  bagNameGroups?.reset();
 }, { flush: 'sync' });
 watch([accountId, accountGame], () => {
   if (completionDemo) return;
@@ -900,6 +903,7 @@ if (TUTORIALS_ENABLED) {
   });
 }
 onMounted(function () {
+  bagNameGroups = observeBagNameGroups(mountRoot.value, closeBagEditorIfAllowed);
   document.addEventListener('click', stepYuanStarLevelFromOne, true);
   if (completionDemo) { void mountProduct(); return; }
   // Draft restoration may finish after the first summary. Recheck on the
@@ -917,6 +921,7 @@ onMounted(function () {
   void mountProduct();
 });
 onBeforeUnmount(function () {
+  bagNameGroups?.disconnect();
   document.removeEventListener('click', stepYuanStarLevelFromOne, true);
   localOcrProgressObserver?.disconnect();
   tutorialStatusObserver?.disconnect();

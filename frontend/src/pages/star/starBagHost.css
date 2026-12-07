@@ -19,3 +19,24 @@
 #product-root :deep(.bag-grid-inventory > header button) { box-sizing: border-box; height: 32px; min-height: 32px; max-height: 32px; }
 #product-root :deep(.yuanstar-embedded-shell) { padding-top: 16px; }
 #product-root.is-bag-view :deep(.review-workspace-card) { padding: 0; border: 0; border-radius: 0; background: transparent; }
+#product-root :deep(#current-rows .bag-name-group:has(.bag-name-group-toggle:not([hidden]))) { cursor: pointer; }
+#product-root :deep(:is(#current-rows, #plan-rows)[data-bag-view="summary"] .bag-name-group + .bag-name-group) { margin-top: 10px; }
+#product-root :deep(:is(#current-rows, #plan-rows)[data-bag-view="summary"] .bag-name-group > h4) { margin-bottom: 6px; }
+#product-root :deep(#current-rows .bag-name-group > h4) { position: relative; }
+#product-root :deep(#current-rows .bag-name-group:has(> .bag-card-grid[hidden]) > h4) { margin-bottom: 0; }
+#product-root :deep(#current-rows .bag-name-group > .bag-card-grid[hidden]) { display: none; }
+#product-root :deep(#current-rows .bag-name-group-toggle) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+#product-root :deep(#current-rows .bag-name-group-toggle:focus-visible) {
+  outline: 2px solid var(--theme-focus, var(--accent));
+  outline-offset: 2px;
+}
