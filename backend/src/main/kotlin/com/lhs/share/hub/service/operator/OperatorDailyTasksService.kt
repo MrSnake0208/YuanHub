@@ -307,8 +307,7 @@ class OperatorDailyTasksService(
         private const val DAILY_LIMIT = 6
         private val inactivePlanSources = setOf("not_started", "plan_paused")
 
-        private fun findPlan(workspace: JsonNode, id: String): JsonNode? =
-            workspace.path("plans").find { it.path("id").asText() == id }
+        private fun findPlan(workspace: JsonNode, id: String): JsonNode? = workspace.path("plans").find { it.path("id").asText() == id }
 
         private fun maxStage(group: String) = when (group) {
             "fh", "ds", "yy" -> 12
@@ -333,9 +332,11 @@ class OperatorDailyTasksService(
         internal fun source(snapshot: JsonNode, date: String, plan: JsonNode? = null): OperatorDailyTaskSource {
             val revision = snapshot.path("revision").asLong()
             fun empty(status: String) = OperatorDailyTaskSource(status, revision)
-            if (plan != null) when (planStatus(plan)) {
-                "scheduled" -> return OperatorDailyTaskSource("not_started", revision, startDate = plan.path("start_date").textValue())
-                "paused" -> if (date >= plan.path("paused_at").asText()) return empty("plan_paused")
+            if (plan != null) {
+                when (planStatus(plan)) {
+                    "scheduled" -> return OperatorDailyTaskSource("not_started", revision, startDate = plan.path("start_date").textValue())
+                    "paused" -> if (date >= plan.path("paused_at").asText()) return empty("plan_paused")
+                }
             }
             if (snapshot.path("schema_version").asInt() != 1 || snapshot.path("rules_version").asInt() != 13) return empty("unsupported")
             val schedule = snapshot.path("schedule")
