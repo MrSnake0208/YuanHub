@@ -135,6 +135,7 @@
               <div>
                 <h3>确认 {{ appName }} 可以做什么</h3>
                 <p v-if="isMaa">读取密探状态用于按养成进度筛选采集。</p>
+                <p v-else-if="mode === 'yuanassist'">YuanAssist 新功能所需的权限会自动加到这个连接。</p>
               </div>
             </div>
             <div class="cd-grant-grid">

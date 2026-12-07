@@ -27,7 +27,7 @@
 | `GET /open-api/star/inventory` | `star:inventory:read`（30004） | 与 `GET /v1/star-state/current` 相同：`account_id`、`generation`、`revision`、`inventory`、`plan_targets`、`experience`、`bag`、`updated_at` |
 | `POST /open-api/star/inventory/ops` | `star:inventory:write`（30005） | 保存后的 `generation`、`revision`，以及按新增顺序排列的 `added_instance_ids` |
 
-每颗星石包含 `instance_id`、`kind`（`main` 主星或 `support` 辅星）、`name`、`quality`、`level` 和 `breakthrough_stage`（实际突破次数，未知为 `null` 或省略）。读写权限独立。新建 YuanAssist 连接默认包含两项权限，已有连接不会自动补授权。
+每颗星石包含 `instance_id`、`kind`（`main` 主星或 `support` 辅星）、`name`、`quality`、`level` 和 `breakthrough_stage`（实际突破次数，未知为 `null` 或省略）。读写权限独立。YuanAssist 预设连接（含已有连接）自动获得这两项权限，无需重新授权。
 
 写入使用 `Content-Type: application/json`。将读取结果的版本和要改动的星石 ID 带入请求：
 

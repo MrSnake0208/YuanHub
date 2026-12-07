@@ -389,6 +389,8 @@ JWT 端点 `POST /user/integration-tokens` 接受 `{"name":"MaaYuan 诊断 AI","
 
 Scope 至少一个且不能重复或未知；每子账号最多五个 Token。创建与权限修改受 Beta 策略限制，撤销立即停止访问。常见错误 401/403/404/422/429。
 
+YuanAssist 预设连接（备注为 `YuanAssist`，且保留 `inventory:read`、`inventory:write`、`operator:scan:write`）的生效权限会随预设自动扩充，无需重新授权或更换连接码。
+
 ```bash
 curl --fail-with-body "$BASE_URL/user/open-api/permissions"
 ```
