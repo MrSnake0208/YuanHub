@@ -27,10 +27,9 @@ internal enum class OpenApiTokenPreset(
     private val baseCodes = basePermissions.map { it.code }
     private val additionalCodes = additionalPermissions.map { it.code }
 
-    fun effectiveScopes(token: OpenApiToken): List<Int> =
-        if (token.remark == remark && token.scope.containsAll(baseCodes)) {
-            (token.scope + additionalCodes).distinct()
-        } else {
-            token.scope
-        }
+    fun effectiveScopes(token: OpenApiToken): List<Int> = if (token.remark == remark && token.scope.containsAll(baseCodes)) {
+        (token.scope + additionalCodes).distinct()
+    } else {
+        token.scope
+    }
 }

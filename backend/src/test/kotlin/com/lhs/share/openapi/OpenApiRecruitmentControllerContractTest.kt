@@ -90,7 +90,13 @@ class OpenApiRecruitmentControllerContractTest {
     }
     private val catalog = RecruitmentCatalog(mapper, RecruitmentCatalogRepository(template), operators)
     private val recruitment = RecruitmentService(
-        store, accountService, accounts, RecruitmentMutation(store, catalog, mapper), publisher, mapper, transactions,
+        store,
+        accountService,
+        accounts,
+        RecruitmentMutation(store, catalog, mapper),
+        publisher,
+        mapper,
+        transactions,
     )
     private val exchange =
         RecruitmentExchangeService(store, accountService, accounts, recruitment, catalog, publisher, mapper, transactions)
