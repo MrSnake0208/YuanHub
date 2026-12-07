@@ -18,7 +18,7 @@ export const MAAYUAN_REQUIRED_SCOPES = Object.freeze([
   'star:sync:write'
 ])
 
-// YuanAssist 已有连接仍按原有权限识别，不要求重新授权。
+// YuanAssist 基础与预设权限需与后端 OpenApiTokenPreset 保持一致。
 export const YUANASSIST_BASE_SCOPES = Object.freeze([
   'inventory:read',
   'inventory:write',

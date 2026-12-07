@@ -108,7 +108,7 @@ class OpenApiTokenService(
         }
         val entity = findCredential(token)
             ?: throw InventoryApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "API token is invalid")
-        if (requiredCodes.isNotEmpty() && requiredCodes.none { entity.scope.contains(it) }) {
+        if (requiredCodes.isNotEmpty() && OpenApiTokenPreset.YUANASSIST.effectiveScopes(entity).none { it in requiredCodes }) {
             throw InventoryApiException(HttpStatus.FORBIDDEN, "forbidden", "API token lacks the required scope")
         }
         beta.requireAccess(entity.userId)
@@ -155,7 +155,7 @@ class OpenApiTokenService(
         // 未校验 token 引用)。这类 token 无法解析账号名,但保留在列表里让用户仍可看到并删除,
         // 而不是让一条脏数据把整个用户的列表打成 500。
         val accountName = accountRepository.findByUserIdAndAccountId(userId, token.accountId)?.name ?: DELETED_ACCOUNT_NAME
-        token.toListItemDto(accountName)
+        token.toListItemDto(accountName, OpenApiTokenPreset.YUANASSIST.effectiveScopes(token))
     }
 
     fun accountIdForToken(userId: String, tokenId: String): String = tokenRepository.findByIdAndUserId(tokenId, userId)?.accountId
@@ -214,7 +214,7 @@ class OpenApiTokenService(
         }
     }
 
-    private fun OpenApiToken.toListItemDto(accountName: String): OpenApiTokenListItemDto {
+    private fun OpenApiToken.toListItemDto(accountName: String, scopeCodes: List<Int> = scope): OpenApiTokenListItemDto {
         val tokenId = checkNotNull(id) { "Token document has no id" }
         // 密文缺失或损坏时只省略这条连接的末四位。
         val tokenHint = runCatching { readSecret(tokenId, userId).takeLast(4) }.getOrNull()
@@ -223,7 +223,7 @@ class OpenApiTokenService(
             accountId = accountId,
             accountName = accountName,
             remark = remark,
-            scopes = scope
+            scopes = scopeCodes
                 .mapNotNull { code -> OpenApiPermission.entries.firstOrNull { permission -> permission.code == code } }
                 .map { permission -> permission.key },
             createdAt = createTime,
