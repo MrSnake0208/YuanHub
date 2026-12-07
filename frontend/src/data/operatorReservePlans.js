@@ -2,7 +2,7 @@ import { calculateLevelRequirements, calculateXiuweiRequirements, mergeRequireme
 import { allocateSharedPlannerStock, PLANNER_RULES } from './cultivationPlanner.js'
 import { BOOK_VALUES, TRAINING_DAILY_LIMIT, TRAINING_GROUPS, bookExperience, normalizeTrainingLevels, trainingSchedule } from './operatorTraining.js'
 import { strongholdMaterialCities } from './strongholdMaterialSources.js'
-import { ITEM_CATALOG } from './inventory/catalog.js'
+import { itemName as materialName } from '../store/itemCatalog.js'
 import { getMaxEliteForLevel, isLevelBreakthroughBoundary, validLevelBreakthroughStage } from '../utils/operatorGrowthRules.js'
 
 const ATTRIBUTES = ['风', '火', '地', '水', '阴', '阳', '混沌']
@@ -113,7 +113,6 @@ export function reservePlanRequirements(plan, stock = null) {
   return { ...total, shortage: { items: remainingItems, experience: __xp__ } }
 }
 
-const materialName = id => ITEM_CATALOG.find(item => item.id === id)?.name || id
 const trainingItemIds = new Set(TRAINING_GROUPS.flatMap(group => group.items))
 
 export function reserveTrainingPlan(shortage, levels, dailyLimit = TRAINING_DAILY_LIMIT) {

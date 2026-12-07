@@ -65,6 +65,11 @@ const ADMIN_TOOLS = Object.freeze([
     }
   },
   {
+    key: 'item-catalog', to: '/inventory/admin', label: '道具目录',
+    description: '新增道具，调整名称、分类和图标', group: 'content', icon: Layers3,
+    isVisible: access => hasPermission(access, ADMIN_PERMISSIONS.OPERATOR_CATALOG_WRITE)
+  },
+  {
     key: 'activity-calendar', to: '/calendar/admin', label: '活动日历管理',
     description: '维护公共活动日程、日期与启用状态', group: 'content', icon: CalendarDays,
     isVisible: access => isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR) && hasPermission(access, ADMIN_PERMISSIONS.ACTIVITY_CALENDAR_WRITE)

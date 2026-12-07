@@ -231,7 +231,7 @@ import { auth } from '../../store/auth.js'
 import { ADMIN_PERMISSIONS, hasPermission } from '../../utils/authPermissions.js'
 import { getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 import { createUuid } from '../../utils/createUuid.js'
-import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
+import { itemName as materialName } from '../../store/itemCatalog.js'
 
 const { isPhone } = useViewportTier()
 const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_TRAINING_RUN_USE))
@@ -254,7 +254,6 @@ const activePlan = computed(() => workspace.value?.plans.find(plan => plan.id ==
 const planOptions = computed(() => workspace.value?.plans.map(plan => ({ value: plan.id, label: plan.name || '未命名方案' })) || [])
 const calculation = computed(() => activePlan.value?.demands.length ? reservePlanRequirements(activePlan.value, props.stock) : null)
 const format = value => Number(value).toLocaleString('zh-CN')
-const materialName = id => ITEM_CATALOG.find(item => item.id === id)?.name || id
 const trainingPlan = computed(() => reserveTrainingPlan(calculation.value?.shortage, props.trainingLevels ?? undefined, props.dailyLimit))
 const trainingRunUnavailable = computed(() => {
   if (workspace.value?.read_only) return '旧游戏方案仅可查看。'

@@ -17,7 +17,7 @@
     <p v-if="resources.some(r => r.missingDays)" class="report-state" role="status">部分日期缺少背包、茱萸或邮箱库存基准，暂不计算对应合计；缺测不按零处理。</p>
     <div v-if="!reportError && (!includeMailbox || !mailLoading)" class="resource-summary">
       <article v-for="resource in resources" :key="resource.id">
-        <div class="resource-name"><img :src="icon(resource.id)" alt="" width="24" height="24" /><h3>{{ resource.name }}</h3></div>
+        <div class="resource-name"><img :src="icon(resource.id)" alt="" width="24" height="24" @load="showItemIcon" @error="hideFailedItemIcon" /><h3>{{ resource.name }}</h3></div>
         <div class="summary-values">
           <strong>{{ number(resource.latest?.stock) }}</strong>
           <div class="summary-foot"><span>本期净变化</span><b :class="changeClass(resource.net)">{{ signed(resource.net) }}</b></div>
@@ -46,7 +46,7 @@
             <span v-if="calendarDayHint(day)" class="calendar-day-state">{{ calendarDayHint(day) }}</span>
             <template v-for="r in resources" :key="r.id">
               <span v-if="showCalendarResource(r, day)" class="resource-row" :style="{ gridRow: resourceSlot(r.id), '--resource-color': r.color }" :aria-label="calendarResourceLabel(r, day)">
-                <img :src="icon(r.id)" alt="" width="18" height="18" />
+                <img :src="icon(r.id)" alt="" width="18" height="18" @load="showItemIcon" @error="hideFailedItemIcon" />
                 <b :class="changeClass(calendarValue(r, day).delta)" :title="calendarValueTitle(r, day)">{{ calendarText(r, day) }}</b>
                 <small>{{ number(calendarValue(r, day).stock) }}</small>
               </span>
@@ -93,6 +93,7 @@
 </template>
 
 <script setup>
+import { hideFailedItemIcon, itemIconUrl as icon, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { buildResourceBalance, resourceRangeDates, resourceDayNumber, resourceCalendarValue } from '../../data/inventory/resourceBalance.js'
 const props = defineProps({ records: { type: Array, default: () => [] }, from: { type: String, required: true }, to: { type: String, required: true }, error: { type: String, default: '' }, truncated: Boolean, loadMailbox: Function, mailboxRevision: Number, contextKey: { type: String, default: '' } })
@@ -123,7 +124,7 @@ const reportError = computed(() => props.error || (includeMailbox.value && mailE
 const resources = computed(() => buildResourceBalance(
   reportError.value || includeMailbox.value && !mailData.value ? [] : includeMailbox.value ? mailData.value.records : props.records,
   props.from, props.to, basis.value, includeMailbox.value ? mailData.value?.history || [] : []
-))
+).map(resource => ({ ...resource, name: itemName(resource.id, resource.name) })))
 const noBaseline = computed(() => !reportError.value && (!includeMailbox.value || !mailLoading.value) && !props.truncated && resources.value.every(resource => !resource.latest))
 function componentText(parts) {
   const result = [parts.baijinbi !== undefined ? `白金币 ${number(parts.baijinbi)}` : `符传 ${number(parts.fuchuan)}`]
@@ -247,7 +248,6 @@ function calendarDayLabel(day) {
   const recorded = resources.value.filter(r => showCalendarResource(r, day))
   return day + ' · ' + (recorded.length ? recorded.map(r => calendarResourceLabel(r, day)).join('；') : calendarDayHint(day))
 }
-function icon(id) { return import.meta.env.BASE_URL + 'inventory-icons/items/' + id + '.webp' }
 function number(value) { return value == null ? '—' : value.toLocaleString('zh-CN') }
 function signed(value) { return value == null ? '—' : (value > 0 ? '+' : '') + number(value) }
 function pointFor(r, day) { return r.points.find(p => p.day === day) }

@@ -6,6 +6,7 @@ import * as inventoryApi from '../src/api/inventory.js'
 import { getOperatorCatalog, previewOperatorUpgradeUndo, undoOperatorUpgrade } from '../src/api/operator.js'
 import { dialog } from '../src/utils/dialog.js'
 import { activeAccount } from '../src/store/activeAccount.js'
+import { markItemCatalogNavigation } from '../src/store/itemCatalog.js'
 import { auth } from '../src/store/auth.js'
 import { subscribeAccountEvents } from '../src/store/accountEvents.js'
 import { installViewport } from '../test-support/viewport.js'
@@ -743,16 +744,14 @@ it('删除确认可核对内容，失败留页内，成功后可撤销', async (
   expect(wrapper.text()).not.toContain('撤销删除')
 })
 
-it('目录同步失败显示重试，历史真正为空时说明记录来源', async () => {
+it('道具目录离线不影响查看历史，空态仍说明记录入口', async () => {
+  markItemCatalogNavigation()
   inventoryApi.getCatalog.mockRejectedValueOnce(new Error('offline'))
   inventoryApi.listRecords.mockResolvedValue({ items: [], next_cursor: null })
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.get('.inventory-inline-state[role="alert"]').text()).toContain('目录同步失败')
   expect(wrapper.text()).toContain('更新库存、记录奖励或导入本地报告')
-  await wrapper.get('.inventory-inline-state[role="alert"] button').trigger('click')
-  await flushPromises()
-  expect(inventoryApi.getCatalog).toHaveBeenCalledTimes(2)
+  expect(inventoryApi.getCatalog).toHaveBeenCalledTimes(1)
   expect(wrapper.find('.inventory-inline-state[role="alert"]').exists()).toBe(false)
 })
 

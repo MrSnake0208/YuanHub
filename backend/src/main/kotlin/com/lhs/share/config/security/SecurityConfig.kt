@@ -139,6 +139,7 @@ class SecurityConfig(
                 "/v3/api-docs/**",
                 "/swagger-ui/**",
                 "/v1/inventory/catalog",
+                "/v1/inventory/catalog/icons/*/*.png",
                 "/v1/operator/catalog",
                 "/v1/recruitment/catalog",
                 "/v1/level/catalog",

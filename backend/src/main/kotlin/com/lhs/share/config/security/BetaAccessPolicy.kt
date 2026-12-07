@@ -37,6 +37,7 @@ object BetaAccessPolicy {
         }
         if (method == "GET" && path.startsWith("/v1/operator/share/view/")) return false
         if (method == "GET" && path.startsWith("/v1/star/share/view/")) return false
+        if ((method == "GET" || method == "HEAD") && path == "/v1/inventory/catalog/icons/{id}/{revision}.png") return false
         if (method == "POST" && path == "/user/open-api/token") return true
         if (method == "PATCH" && path.startsWith("/user/open-api/tokens/") && path.endsWith("/scopes")) return true
         return privateRoots.any { path == it || path.startsWith("$it/") }

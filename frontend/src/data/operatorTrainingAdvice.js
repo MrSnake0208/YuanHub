@@ -1,4 +1,4 @@
-import { ITEM_CATALOG } from './inventory/catalog.js'
+import { itemName } from '../store/itemCatalog.js'
 import { TRAINING_DAILY_LIMIT } from './operatorTraining.js'
 
 const format = value => value.toLocaleString('zh-CN')
@@ -15,7 +15,7 @@ export function formatXiuweiTrainingAdvice({ name, stages, runs, days, blocked }
     advice.push(`${label}${layers}，共 ${format(runs)} 次${total}${daily}。`)
   }
   if (blocked.length) {
-    const materials = blocked.map(id => ITEM_CATALOG.find(item => item.id === id)?.name || id).join('、')
+    const materials = blocked.map(id => itemName(id)).join('、')
     advice.push(`${materials} 所需历练层数未开放，可在养成计划的历练设置中调整。`)
   }
   return (showGroup ? `${name}：` : '') + advice.join('')

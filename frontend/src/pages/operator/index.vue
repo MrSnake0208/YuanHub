@@ -1660,7 +1660,7 @@ import { starWearRestrictionReason } from "../../data/starStones.js";
 import { starBreakthroughPatch } from "../../domain/starBreakthrough.js";
 import { createUuid } from "../../utils/createUuid.js";
 import { starLoadoutPresetStore } from "../../domain/starLoadoutPresets.js";
-import { ITEM_CATALOG } from "../../data/inventory/catalog.js";
+import { itemName as itemNameById } from "../../store/itemCatalog.js";
 import {
   calculateLevelRequirements,
   calculateStarRequirements,
@@ -5679,13 +5679,6 @@ function growthMaterials(entry, field, target) {
     });
   }
   return items;
-}
-
-function itemNameById(id) {
-  const item = ITEM_CATALOG.find(function (entry) {
-    return entry.id === id;
-  });
-  return item ? item.name : id;
 }
 
 function cancelCardDraft(entry) {

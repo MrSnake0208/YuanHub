@@ -1,3 +1,4 @@
+import { getItem } from '../../store/itemCatalog.js'
 import { OFFICIAL_AFFAIRS_CHANNEL } from './officialAffairsRewards.js'
 
 export const DRAW_TICKETS = [
@@ -9,7 +10,7 @@ const MAX = 2147483647
 export const MAX_HEART_PAPER_AGENTS = 100
 
 export function drawResourceName(id) {
-  return RESOURCE_NAMES[id] || DRAW_TICKETS.find(ticket => ticket.id === id)?.name
+  return getItem(id)?.name || RESOURCE_NAMES[id] || DRAW_TICKETS.find(ticket => ticket.id === id)?.name
 }
 
 function positiveCount(quantity, name = '') {

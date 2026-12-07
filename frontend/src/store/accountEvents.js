@@ -3,7 +3,8 @@ import { reactive } from 'vue'
 import { openAccountEventStream } from '../api/accountEvents.js'
 import { findLoadedAccountName } from '../api/accounts.js'
 import { listRecords } from '../api/inventory.js'
-import { AGENT_CATALOG, ITEM_CATALOG } from '../data/inventory/catalog.js'
+import { AGENT_CATALOG } from '../data/inventory/catalog.js'
+import { getItem } from './itemCatalog.js'
 import { activeAccount } from './activeAccount.js'
 import { auth } from './auth.js'
 import { beta } from './beta.js'
@@ -12,7 +13,8 @@ import { operatorUpdateFromEvent } from '../utils/operatorEvents.js'
 const listeners = new Set()
 const seenEventIds = new Set()
 const toastTimers = new Map()
-const entityNames = new Map(ITEM_CATALOG.concat(AGENT_CATALOG).map(function (entry) { return [entry.id, entry.name] }))
+const agentNames = new Map(AGENT_CATALOG.map(entry => [entry.id, entry.name]))
+const entityName = (entry, type) => (type === 'agent' ? agentNames.get(entry.id) : getItem(entry.id)?.name) || entry.name || entry.id
 let inventoryToastFavoriteAgentIds = new Set()
 let stream = null
 let streamAccountId = ''
@@ -59,8 +61,8 @@ function showToast(toast) {
   }
 }
 
-function formatInventoryEntry(entry, recordType) {
-  const name = entry && (entry.name || entityNames.get(entry.id) || entry.id)
+function formatInventoryEntry(entry, recordType, entityType) {
+  const name = entry && entityName(entry, entityType)
   const rawCount = Number(entry && entry.count)
   const count = Number.isFinite(rawCount) ? rawCount : 0
   const sign = recordType === 'stock_snapshot' ? '=' : (count > 0 ? '+' : '')
@@ -94,9 +96,9 @@ function inventoryToastEntries(records, channel) {
     return record.entries.map(function (entry) {
       const entityType = entry && (entry.entity_type || entry.entityType) || record.entity_type || record.entityType || ''
       return Object.assign({}, entry, {
-        name: entry && (entry.name || entityNames.get(entry.id) || entry.id),
+        name: entry && entityName(entry, entityType),
         entityType: entityType,
-        display: formatInventoryEntry(entry, inventoryRecordType(record)),
+        display: formatInventoryEntry(entry, inventoryRecordType(record), entityType),
         highlight: entry && entry.id === 'baijinbi'
           ? 'is-white-coin'
           : (entry && entry.id === 'zhuyu'
@@ -112,7 +114,7 @@ function inventoryToastDetail(records) {
     return record && inventoryRecordType(record) !== 'stock_snapshot' && Array.isArray(record.entries)
   }).flatMap(function (record) {
     return record.entries.map(function (entry) {
-      return formatInventoryEntry(entry, inventoryRecordType(record))
+      return formatInventoryEntry(entry, inventoryRecordType(record), record.entity_type || record.entityType)
     })
   }).join(' · ')
 }

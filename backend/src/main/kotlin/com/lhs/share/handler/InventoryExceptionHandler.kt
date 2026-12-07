@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonParseException
 import com.lhs.share.hub.controller.account.AccountController
 import com.lhs.share.hub.controller.account.TodayAccountSummaryController
 import com.lhs.share.hub.controller.achievement.AchievementController
+import com.lhs.share.hub.controller.inventory.AdminItemCatalogController
 import com.lhs.share.hub.controller.inventory.InventoryController
 import com.lhs.share.hub.controller.inventory.response.InventoryError
 import com.lhs.share.hub.controller.inventory.response.InventoryErrorResponse
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
 
 private val inventoryLog = KotlinLogging.logger { }
 
@@ -47,6 +49,7 @@ private val inventoryLog = KotlinLogging.logger { }
         com.lhs.share.hub.controller.bond.BondCatalogAdminController::class,
         com.lhs.share.hub.controller.achievement.AchievementCatalogAdminController::class,
         InventoryController::class,
+        AdminItemCatalogController::class,
         com.lhs.share.hub.controller.inventory.DrawResourceController::class,
         com.lhs.share.hub.controller.inventory.MailboxReserveController::class,
         com.lhs.share.hub.controller.inventory.MailboxClaimController::class,
@@ -102,6 +105,10 @@ class InventoryExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException::class)
     fun missingQuery(e: MissingServletRequestParameterException): ResponseEntity<InventoryErrorResponse> =
         response(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", "Missing query parameter: ${e.parameterName}")
+
+    @ExceptionHandler(MissingServletRequestPartException::class)
+    fun missingPart(e: MissingServletRequestPartException): ResponseEntity<InventoryErrorResponse> =
+        response(HttpStatus.UNPROCESSABLE_ENTITY, "schema_validation_failed", "Missing request part: ${e.requestPartName}")
 
     /** SSE clients can disconnect while a scheduled heartbeat is being written. */
     @ExceptionHandler(AsyncRequestNotUsableException::class)

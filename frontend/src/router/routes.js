@@ -349,6 +349,20 @@ export const routes = [
         }
     },
     {
+        path: '/inventory/admin',
+        text: '道具目录',
+        name: 'item-catalog-admin',
+        display: false,
+        module: 'admin',
+        icon: 'shield',
+        component: () => import('/src/pages/inventory/admin.vue'),
+        meta: {
+            title: '道具目录 — 鸢鸢相抱 · YuanHub',
+            requiresAuth: true,
+            requiredPermission: 'operator_catalog:write'
+        }
+    },
+    {
         path: '/recruitment/admin',
         text: '招募卡池管理',
         name: 'recruitment-admin',

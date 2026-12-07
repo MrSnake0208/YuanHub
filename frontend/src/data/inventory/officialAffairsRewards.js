@@ -1,4 +1,4 @@
-import { ITEM_CATALOG } from './catalog.js'
+import { itemName } from '../../store/itemCatalog.js'
 import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_STAGES } from './mainStageRewards.js'
 
 export const OFFICIAL_AFFAIRS_CHANNEL = '待办公务'
@@ -51,7 +51,6 @@ export const OFFICIAL_AFFAIRS_GROUPS = [
 ]
 
 export const OFFICIAL_AFFAIRS_ITEM_IDS = new Set(OFFICIAL_AFFAIRS_GROUPS.flatMap(group => group.stages.flatMap(stage => Object.keys(stage.rewards))))
-const itemNames = new Map(ITEM_CATALOG.map(item => [item.id, item.name]))
 const MAX_COUNT = 2147483647
 
 export function officialAffairsUnavailableReason(game, channel = OFFICIAL_AFFAIRS_CHANNEL) {
@@ -59,7 +58,7 @@ export function officialAffairsUnavailableReason(game, channel = OFFICIAL_AFFAIR
 }
 
 export function officialAffairsStageLabel(stage) {
-  const rewards = Object.entries(stage.rewards).map(([id, count]) => `${itemNames.get(id)}×${count}`).join(' + ')
+  const rewards = Object.entries(stage.rewards).map(([id, count]) => `${itemName(id)}×${count}`).join(' + ')
   const label = stage.cost ? `${stage.cost} → ${rewards}` : rewards
   return [stage.name, label].filter(Boolean).join(' · ')
 }
@@ -84,7 +83,7 @@ export function calculateOfficialAffairsRewards({ game, groupId, level, runs, en
   if (count > maxRuns) invalid(`${mainStage ? '本关' : '本档'}${runsLabel}最多为 ${maxRuns} 次`, 'runs')
   const entries = rewards.map(([id, perRunCount]) => {
     const entity = entities.find(entity => entity.entity_type === 'item' && entity.id === id)
-    if (!entity) invalid(`当前奖励目录缺少材料「${itemNames.get(id)}」，请重新加载目录或按材料填写`, 'catalog')
+    if (!entity) invalid(`当前奖励目录缺少材料「${itemName(id)}」，请重新加载目录或按材料填写`, 'catalog')
     return { id, name: entity.name, count: perRunCount * count }
   })
   return { entries, runs: count, maxRuns }

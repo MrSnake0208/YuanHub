@@ -1,10 +1,12 @@
-import { ITEM_CATALOG, AGENT_CATALOG } from './catalog.js'
+import { AGENT_CATALOG } from './catalog.js'
+import { getItem, itemName } from '../../store/itemCatalog.js'
 import { FRONTEND_HIDDEN_ITEM_IDS, sortItemsByGameOrder } from './itemSections.js'
 import { isHiddenAgent } from './agentManifest.js'
 import { isDispatchReward, staminaCostOf } from './exchange.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { OFFICIAL_AFFAIRS_CHANNEL, OFFICIAL_AFFAIRS_ITEM_IDS } from './officialAffairsRewards.js'
 import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_ID } from './mainStageRewards.js'
+import { TRAINING_REWARD_GROUPS } from './trainingRewards.js'
 
 export const DAILY_REWARD_PRESETS = Object.freeze([
   { id: 'daily-zhuyu', channel: '每日茱萸', itemId: 'zhuyu', itemName: '茱萸', count: 1 },
@@ -26,7 +28,7 @@ export function validateRewardAnnotation(current, effectiveAt, entityType, entry
   if (!['item', 'agent'].includes(entityType)) throw new TypeError('请选择有效的奖励类型')
   const inventory = current.find(entry => entry.entity_type === entityType)
   for (const id of new Set(entryIds)) {
-    const name = (entityType === 'agent' ? AGENT_CATALOG : ITEM_CATALOG).find(entry => entry.id === id)?.name || id
+    const name = entityType === 'agent' ? AGENT_CATALOG.find(entry => entry.id === id)?.name || id : itemName(id)
     const baselines = [inventory?.full_baseline_at, inventory?.entries?.[id]?.listed_baseline_at]
       .map(value => Date.parse(value)).filter(Number.isFinite)
     if (!baselines.length) throw new TypeError(`尚无${name}库存盘点，请先同步或盘点库存，再补标来源`)
@@ -51,14 +53,8 @@ export const REWARD_CHANNELS = Object.freeze([
 ])
 const OTHER_REWARD_CHANNEL = '手动补录'
 const LUOYANG_IDS = new Set(['jizhi', 'sherou', 'mazi', 'zhuyu', 'baijinbi', 'bingshuquanjuan'])
-const TRAINING_IDS = new Set([
-  'liutaobingshu', 'bingshuquanjuan', 'bingshucanjuan',
-  ...ITEM_CATALOG.filter(item => item.category === '修为进阶材料').map(item => item.id),
-])
-const METADATA = new Map([
-  ...ITEM_CATALOG.map(item => [`item:${item.id}`, item]),
-  ...AGENT_CATALOG.map(agent => [`agent:${agent.id}`, agent]),
-])
+const TRAINING_REWARD_IDS = new Set(TRAINING_REWARD_GROUPS.flatMap(group => group.stages.flatMap(stage => Object.keys(stage.rewards))))
+const AGENT_METADATA = new Map(AGENT_CATALOG.map(agent => [agent.id, agent]))
 
 export function manualAcquisitionChannel(channel, customChannel) {
   if (channel !== OTHER_REWARD_CHANNEL) return channel
@@ -78,11 +74,11 @@ export function rewardOptionsForChannel(channel, entities, fallbackType = 'item'
     if (isSpAgent(entity)) return false
     if (channel === '手动补录' && type === 'item' && FRONTEND_HIDDEN_ITEM_IDS.includes(entity.id)) return false
     if (channel === '派遣-洛阳') return LUOYANG_IDS.has(entity.id)
-    if (channel === '历练') return TRAINING_IDS.has(entity.id)
+    if (channel === '历练') return TRAINING_REWARD_IDS.has(entity.id) || (entity.category ?? getItem(entity.id)?.category) === '修为进阶材料'
     if (channel === OFFICIAL_AFFAIRS_CHANNEL) return OFFICIAL_AFFAIRS_ITEM_IDS.has(entity.id)
     if (channel === MAIN_STAGE_CHANNEL) return entity.id === MAIN_STAGE_REWARD_ID
     return true
-  }).map(entity => ({ ...METADATA.get(`${type}:${entity.id}`), ...entity }))
+  }).map(entity => ({ ...(type === 'item' ? getItem(entity.id) : AGENT_METADATA.get(entity.id)), ...entity }))
   if (channel === '派遣-洛阳') {
     return sortItemsByGameOrder(options)
       .sort((a, b) => Number(a.id === 'bingshuquanjuan') - Number(b.id === 'bingshuquanjuan'))

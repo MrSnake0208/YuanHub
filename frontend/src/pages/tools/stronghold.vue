@@ -447,10 +447,10 @@
                   <ul class="tier-items">
                     <li v-for="item in rewards" :key="item" class="reward-item">
                       <span class="reward-icon" aria-hidden="true">
-                        <img v-if="rewardIcons.has(item) && !failedRewardIcons.has(item)" :src="rewardIcons.get(item)" alt="" loading="lazy" @error="failedRewardIcons.add(item)">
+                        <img v-if="rewardIcon(item) && !failedRewardIcons.has(rewardIcon(item))" :src="rewardIcon(item)" alt="" loading="lazy" @error="fallbackItemIcon($event) || failedRewardIcons.add(rewardIcon(item))">
                         <template v-else>图</template>
                       </span>
-                      <small>{{ item }}</small>
+                      <small>{{ itemName(itemIdByName(item), item) }}</small>
                     </li>
                   </ul>
                 </div>
@@ -470,7 +470,7 @@ import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import { useStrongholdRecord } from '../../composables/useStrongholdRecord.js'
 import { auth } from '../../store/auth.js'
 import IslandSidebar from '../../components/IslandSidebar.vue'
-import { ITEM_CATALOG } from '../../data/inventory/catalog.js'
+import { fallbackItemIcon, itemIconUrl, itemIdByName, itemName } from '../../store/itemCatalog.js'
 import { buildings, buildCost, cities } from '../../data/stronghold.js'
 import {
   ALL_SCOPE, activeEntries, buildSlope, cityBuildingNames, describeMove, levelOf,
@@ -480,7 +480,10 @@ import {
 const levelSteps = Array.from({ length: maxLevel + 1 }, (_, level) => level)
 const tierRanges = ['1–3', '4–6', '7–10']
 const numberFormat = new Intl.NumberFormat('zh-CN', { useGrouping: false })
-const rewardIcons = new Map(ITEM_CATALOG.map(({ id, name }) => [name, `${import.meta.env.BASE_URL}inventory-icons/items/${id}.webp`]))
+const rewardIcon = name => {
+  const id = itemIdByName(name)
+  return id ? itemIconUrl(id) : ''
+}
 const failedRewardIcons = ref(new Set())
 const strongholdIconFiles = {
   五铢钱: 'wuzhuqian',

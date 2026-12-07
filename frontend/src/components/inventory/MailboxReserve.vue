@@ -5,7 +5,7 @@
       <strong>待领<span class="mail-word">邮件</span> <b>{{ loaded ? mailCount : '—' }}</b> 封</strong>
       <span v-if="loaded && scheduleSummary" class="mail-summary mail-schedule-summary">{{ scheduleSummary }}</span>
       <span v-if="loaded && (mailCount || scheduleDays === 0)" class="mail-summary mail-quick-totals" :hidden="!mailCount">
-        <template v-if="mailCount"><span>{{ storedTotals.coins.toLocaleString() }} 白金币</span><span class="mail-totals-separator"> · </span><span>{{ storedTotals.tickets.toLocaleString() }} 符传</span></template>
+        <template v-if="mailCount"><span>{{ storedTotals.coins.toLocaleString() }} {{ itemName('baijinbi') }}</span><span class="mail-totals-separator"> · </span><span>{{ storedTotals.tickets.toLocaleString() }} {{ itemName('fuchuan') }}</span></template>
         <span v-if="scheduleDays === 0" class="mail-schedule-expired" hidden>月卡已到期</span>
       </span>
       <div class="mail-quick-actions">
@@ -63,16 +63,16 @@
           <div class="mail-claim-list">
             <div v-for="(row, index) in stored.white_coin_mails" v-show="row.count > 0" :key="index" class="mail-claim-row">
               <div class="mail-claim-resource">
-                <img src="/inventory-icons/items/baijinbi.webp" alt="" class="mail-claim-icon" />
-                <div><strong>白金币邮件</strong><p class="mail-claim-meta"><span>每封 {{ row.coins_per_mail }} 白金币</span><span>待领 {{ row.count }} 封</span></p></div>
+                <img :src="itemIconUrl('baijinbi')" alt="" class="mail-claim-icon" @load="showItemIcon" @error="hideFailedItemIcon" />
+                <div><strong>{{ itemName('baijinbi') }}邮件</strong><p class="mail-claim-meta"><span>每封 {{ row.coins_per_mail }} {{ itemName('baijinbi') }}</span><span>待领 {{ row.count }} 封</span></p></div>
               </div>
               <label class="mail-claim-input">本次领取（封）<input v-model.number="selection.white_coin_mail_counts[index]" :aria-label="`第${index + 1}组白金币邮件本次领取封数`" :aria-invalid="!!claimErrors.coins[index]" :aria-describedby="claimErrors.coins[index] ? `${claimId}-coin-${index}-error` : undefined" type="number" min="0" :max="row.count" step="1" inputmode="numeric" required /></label>
               <p v-if="claimErrors.coins[index]" :id="`${claimId}-coin-${index}-error`" class="mail-claim-error" role="alert"><CircleAlert :size="14" aria-hidden="true" />{{ claimErrors.coins[index] }}</p>
             </div>
             <div v-if="stored.fu_chuan_mail_count" class="mail-claim-row">
               <div class="mail-claim-resource">
-                <img src="/inventory-icons/items/fuchuan.webp" alt="" class="mail-claim-icon" />
-                <div><strong>符传邮件</strong><p class="mail-claim-meta"><span>每封 3 张</span><span>待领 {{ stored.fu_chuan_mail_count }} 封</span></p></div>
+                <img :src="itemIconUrl('fuchuan')" alt="" class="mail-claim-icon" @load="showItemIcon" @error="hideFailedItemIcon" />
+                <div><strong>{{ itemName('fuchuan') }}邮件</strong><p class="mail-claim-meta"><span>每封 3 张</span><span>待领 {{ stored.fu_chuan_mail_count }} 封</span></p></div>
               </div>
               <label class="mail-claim-input">本次领取（封）<input v-model.number="selection.fu_chuan_mail_count" aria-label="符传邮件本次领取封数" :aria-invalid="!!claimErrors.tickets" :aria-describedby="claimErrors.tickets ? `${claimId}-ticket-error` : undefined" type="number" min="0" :max="stored.fu_chuan_mail_count" step="1" inputmode="numeric" required /></label>
               <p v-if="claimErrors.tickets" :id="`${claimId}-ticket-error`" class="mail-claim-error" role="alert"><CircleAlert :size="14" aria-hidden="true" />{{ claimErrors.tickets }}</p>
@@ -81,7 +81,7 @@
         </fieldset>
         <div class="mail-claim-result" :class="{ 'is-invalid': !claimValid, 'has-reward': claimValid && (claimTotals.coins || claimTotals.tickets) }" aria-live="polite" aria-atomic="true">
           <Gift :size="28" aria-hidden="true" />
-          <div><p class="panel-note">背包预计增加</p><p class="mail-claim-totals"><span>{{ claimTotals.coins.toLocaleString() }} 白金币</span> · <span>{{ claimTotals.tickets.toLocaleString() }} 符传</span></p></div>
+          <div><p class="panel-note">背包预计增加</p><p class="mail-claim-totals"><span>{{ claimTotals.coins.toLocaleString() }} {{ itemName('baijinbi') }}</span> · <span>{{ claimTotals.tickets.toLocaleString() }} {{ itemName('fuchuan') }}</span></p></div>
         </div>
         <p v-if="claimValid" class="panel-note">待领邮件减少 {{ selection.white_coin_mail_counts.reduce((sum, count) => sum + count, 0) + selection.fu_chuan_mail_count }} 封；剩余 {{ (storedTotals.coins - claimTotals.coins).toLocaleString() }} 白金币 · {{ (storedTotals.tickets - claimTotals.tickets).toLocaleString() }} 符传。</p>
         <p v-if="!claimValid" class="mail-claim-status is-invalid" role="alert"><CircleAlert :size="14" aria-hidden="true" />存在数量错误，暂不能确认记录。</p>
@@ -97,7 +97,7 @@
           <p v-if="saveHint" class="panel-note" :role="valid && !conflict ? 'status' : 'alert'">{{ saveHint }}</p>
           <p v-if="error" role="alert">{{ error }}</p>
           <button v-if="conflict || staleDay" type="button" class="mail-manage" :disabled="locked" @click="reload">重新读取</button>
-          <div class="mail-footer-row"><div class="mail-manage-total" aria-live="polite"><p>合计待领 <strong>{{ draftMailCount }}</strong> 封</p><p class="mail-card-reward">{{ totals.coins.toLocaleString() }} 白金币 · {{ totals.tickets.toLocaleString() }} 普通符传</p></div>
+          <div class="mail-footer-row"><div class="mail-manage-total" aria-live="polite"><p>合计待领 <strong>{{ draftMailCount }}</strong> 封</p><p class="mail-card-reward">{{ totals.coins.toLocaleString() }} {{ itemName('baijinbi') }} · {{ totals.tickets.toLocaleString() }} {{ itemName('fuchuan') }}</p></div>
             <div class="panel-actions"><button v-if="canSave" type="button" class="btn ghost" :disabled="locked" @click="closePanel">取消</button><button v-if="canSave" :form="`${claimId}-manage`" type="submit" class="btn primary" :disabled="locked || disabled || conflict || !valid">{{ busy ? '保存中…' : '保存设置' }}</button><button v-else type="button" class="btn primary" :disabled="locked" @click="closePanel">完成</button></div>
           </div>
         </div>
@@ -111,6 +111,7 @@ import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ChevronRight, CircleAlert, Gift, Info, Mail, Plus } from '@lucide/vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { getMailboxReserve, saveMailboxReserve, claimMailboxReserve } from '../../api/mailboxReserve.js'
+import { hideFailedItemIcon, itemIconUrl, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import MailboxScheduleFields from './MailboxScheduleFields.vue'
 import { businessDate, addCalendarDays } from '../../utils/businessDay.js'

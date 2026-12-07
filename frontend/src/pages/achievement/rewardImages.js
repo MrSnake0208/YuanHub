@@ -1,3 +1,5 @@
+import { getItem, itemIdByName } from '../../store/itemCatalog.js'
+
 const items = {
   bingdilian: ['并蒂莲', 'achievement/rewards/icon_cj_01.webp'],
   tongxinjie: ['同心结', 'achievement/rewards/icon_cj_02.webp'],
@@ -48,4 +50,17 @@ export function rewardImagePath(reward) {
     return Object.hasOwn(frames, name) ? `achievement/rewards/${frames[name]}` : null
   }
   return (reward.item_key ? items[reward.item_key] : Object.values(items).find(([name]) => name === reward.name))?.[1] ?? null
+}
+
+export function achievementRewardItem(reward) {
+  return getItem(reward.item_key || itemIdByName(reward.name))
+}
+
+export function achievementRewardName(reward) {
+  return achievementRewardItem(reward)?.name || reward.name
+}
+
+export function achievementRewardSearchNames(reward) {
+  const item = achievementRewardItem(reward)
+  return [reward.name, item?.name, ...(item?.aliases || [])].filter(Boolean)
 }

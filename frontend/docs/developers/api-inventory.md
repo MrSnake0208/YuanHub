@@ -7,9 +7,10 @@
 | 方法与路径 | 认证 / Scope | 参数 | 成功 data |
 |---|---|---|---|
 | `GET /v1/inventory/catalog` | 公共 / 无 | 无 | `{format,version,catalog_version,entities}` |
+| `GET /v1/inventory/catalog/icons/{id}/{revision}.png` | 公共 / 无 | 使用实体条目的 `icon_url` | PNG 图片（无 JSON 包装） |
 | `GET /v1/operator/catalog` | 公共 / 无 | 无 | `{format,version,catalog_version,entries}` |
 
-目录版本不是 API 版本。结构与用途见[公共目录](../exchange-specs/catalogs.md)。通常 HTTP 200；网络或服务错误保留缓存并提示稍后刷新，不伪造新目录项。
+目录版本不是 API 版本。结构与用途见[公共目录](../exchange-specs/catalogs.md)。道具条目可能附带 `category`、`aliases`、`icon_url`；库存身份仍由 `entity_type` 与 `id` 决定。
 
 ## Token 接口
 
