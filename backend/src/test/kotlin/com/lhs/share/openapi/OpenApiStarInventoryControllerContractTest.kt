@@ -90,7 +90,9 @@ class OpenApiStarInventoryControllerContractTest {
         accounts, mockk(), mockk(), mockk(), mockk(), operators, mockk(), mockk(), mockk(), mockk(), tokens, transactions,
     )
     private val stars = StarStateService(states, mockk(), mockk(), loadouts, operators, accountService, transactions, mockk())
-    private val mapper = jacksonObjectMapper().registerModule(JavaTimeModule()).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+    private val mapper = jacksonObjectMapper()
+        .registerModule(JavaTimeModule())
+        .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
     private val betaErrors = BetaExceptionHandler()
     private val mvc = MockMvcBuilders.standaloneSetup(OpenApiStarInventoryController(tokens, stars, betaErrors))
         .setControllerAdvice(InventoryExceptionHandler(), betaErrors)
@@ -104,7 +106,9 @@ class OpenApiStarInventoryControllerContractTest {
         listOf("a", "b").forEach { accounts.insert(SubAccount(userId = "u", accountId = it, name = it, game = "如鸢")) }
         every { operators.findByUserIdAndAccountIdOrderByUpdatedAtDesc("u", "a") } returns listOf(
             OperatorCurrent(
-                userId = "u", accountId = "a", game = "如鸢",
+                userId = "u",
+                accountId = "a",
+                game = "如鸢",
                 entries = mapOf("operator.1" to OperatorEntry(elite = 0, starLevel = 0, level = 1)),
             ),
         )
@@ -162,7 +166,9 @@ class OpenApiStarInventoryControllerContractTest {
         val before = seed("a", "drop", "keep")
         loadouts.insert(
             StarLoadoutCurrent(
-                id = "u:a", userId = "u", accountId = "a",
+                id = "u:a",
+                userId = "u",
+                accountId = "a",
                 loadouts = listOf(StarOperatorLoadout("operator.1", StarLoadoutSlots(main1 = "drop", main2 = "keep"))),
             ),
         )
@@ -228,9 +234,12 @@ class OpenApiStarInventoryControllerContractTest {
     }
 
     private fun seed(account: String, vararg ids: String) = stars.patch(
-        "u", account,
+        "u",
+        account,
         StarStatePatchRequest(
-            0, 0, ids.map { StarInventoryEntryRequest(it, "main", "天府", "orange", 20, IntNode(1)) },
+            0,
+            0,
+            ids.map { StarInventoryEntryRequest(it, "main", "天府", "orange", 20, IntNode(1)) },
             ids.associateWith { 60 },
             StarWorkspaceExperienceRequest(0, null, 1),
             StarWorkspaceBagRequest(8, 50),

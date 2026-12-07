@@ -68,8 +68,13 @@ class StarStateService(
         expectedLoadoutRevision: Long? = request.expectedLoadoutRevision,
         recoveryReason: String? = null,
     ): StarStateCommandResponse = patch(
-        userId, accountId, request.expectedGeneration, request.expectedRevision,
-        expectedLoadoutRevision, recoveryReason, request.restoreSlots,
+        userId,
+        accountId,
+        request.expectedGeneration,
+        request.expectedRevision,
+        expectedLoadoutRevision,
+        recoveryReason,
+        request.restoreSlots,
     ) { current ->
         val incomingIds = request.inventory?.map { it.instanceId }?.toSet().orEmpty()
         val removedIds = current?.inventory.orEmpty().map { it.instanceId }.toSet() - incomingIds
@@ -104,7 +109,11 @@ class StarStateService(
                     val old = inventory[id] ?: throw invalid("instance_id not found in current inventory: $id")
                     val entry = normalizeEntry(
                         StarInventoryEntryRequest(
-                            id, op.kind ?: old.kind, op.name ?: old.name, op.quality ?: old.quality, op.level ?: old.level,
+                            id,
+                            op.kind ?: old.kind,
+                            op.name ?: old.name,
+                            op.quality ?: old.quality,
+                            op.level ?: old.level,
                             op.breakthroughStage ?: old.breakthroughStage?.let(::IntNode) ?: NullNode.instance,
                         ),
                         old,
