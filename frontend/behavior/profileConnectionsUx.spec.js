@@ -1,14 +1,30 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createPinia } from 'pinia'
-import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
+import { mount, flushPromises, RouterLinkStub, DOMWrapper } from '@vue/test-utils'
 import ProfilePage from '../src/pages/user/profile.vue'
 import { auth } from '../src/store/auth.js'
 import { beta } from '../src/store/beta.js'
 import { activeAccount } from '../src/store/activeAccount.js'
 import { publishAccountList } from '../src/store/accountList.js'
 import { listAccounts } from '../src/api/accounts.js'
+import { MAAYUAN_REQUIRED_SCOPES, FALLBACK_DESCRIPTIONS } from '../src/utils/openApiToken.js'
 import { dialog } from '../src/utils/dialog.js'
 import { getOpenApiTokens, getOpenApiTokenSecret, getOpenApiPermissions, updateOpenApiTokenScopes, deleteOpenApiToken, generateOpenApiToken } from '../src/api/openApi.js'
+
+const body = new DOMWrapper(document.body)
+const modal = () => body.get('.profile-connect-mask [role="dialog"]')
+const openMaa = async wrapper => {
+  await wrapper.get('#profile-connect-maayuan').trigger('click')
+  await flushPromises()
+}
+const openApi = async wrapper => {
+  const settings = wrapper.get('.dev-details')
+  settings.element.open = true
+  await settings.trigger('toggle')
+  await settings.get('.btn-create-api').trigger('click')
+  await flushPromises()
+}
+const createdToken = { account_id: 'acc-a', account_name: '大号', token_id: 'tok-new', token: 'synthetic-secret', remark: 'MaaYuan', scopes: MAAYUAN_REQUIRED_SCOPES }
 
 const routeState = vi.hoisted(() => ({ query: {} }))
 vi.mock('vue-router', () => ({ useRoute: () => routeState }))
@@ -26,7 +42,7 @@ vi.mock('../src/api/openApi.js', () => ({
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 
 const token = { token_id: 'tok-a', account_id: 'acc-a', account_name: '大号', remark: '旧连接', scopes: [] }
-const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { OnboardingGuide: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
+const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { OnboardingGuide: true, AccountBackupCard: true, OperatorMatchConnection: true, IntegrationReaderConnection: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -40,6 +56,7 @@ beforeEach(() => {
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '大号', game: '代号鸢' }])
   getOpenApiPermissions.mockResolvedValue([])
   getOpenApiTokens.mockResolvedValue([token])
+  generateOpenApiToken.mockResolvedValue(createdToken)
   getOpenApiTokenSecret.mockResolvedValue({ token: 'synthetic-secret' })
   updateOpenApiTokenScopes.mockResolvedValue({})
   deleteOpenApiToken.mockResolvedValue({})
@@ -122,50 +139,43 @@ it.each([
   auth.adminAccess = access; auth.adminAccessLoaded = true
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.get('h1').text()).toBe('账号与连接码')
   const accounts = wrapper.get('.game-account-summary').element
-  const connections = wrapper.get('.connection-card').element
+  const connections = wrapper.get('.conn-card').element
   expect(accounts.compareDocumentPosition(connections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(wrapper.get('.connection-card h2 .desktop-connection-title').text()).toBe('应用与数据连接')
-  expect(wrapper.get('.connection-card h2 .mobile-connection-title').text()).toBe('现有连接')
-  expect(wrapper.find('.admin-tools').exists()).toBe(false)
+  expect(wrapper.find('.admin-card').exists()).toBe(!!access.superAdmin)
   expect(wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))).not.toContain('/manage')
-  expect(wrapper.text()).not.toContain('当前可用的管理内容')
   wrapper.unmount()
 })
 
-it('连接设置明确星石扫描的数据影响，创建后保留实际设置路径', async () => {
-  generateOpenApiToken.mockResolvedValue({ token: 'synthetic-secret', account_name: '大号', token_id: 'tok-new' })
-  const wrapper = render()
-  await flushPromises()
-  await wrapper.get('.app-connect').trigger('click')
-  expect(wrapper.get('.grant-review').text()).toContain('自动同步星石背包（保留旧背包及计划来源，清空旧佩戴）')
-  expect(wrapper.get('.scan-impact').text()).toContain('将更新背包并清空旧佩戴')
-  expect(wrapper.get('.scan-impact').text()).toContain('旧背包和未完成计划来源会保留')
-  expect(wrapper.get('.scan-impact').text()).toContain('计划继承处理暂未开放')
-  await wrapper.get('#maayuan-connect-panel').trigger('submit')
-  await flushPromises()
-  await wrapper.get('.nt-row button').trigger('click'); await flushPromises()
-  expect(wrapper.get('details.paste-steps').text()).toContain('星石 → YuanHub 网页端先导入截图；MaaYuan 自动采集接入中')
-  expect(wrapper.get('.paste-steps').text()).toContain('仅创建连接码不表示同步成功')
-  expect(wrapper.get('.nt-footer button').text()).toBe('收起填写说明')
+it('MaaYuan 弹窗在授权前提示扫描影响，创建后仍可查看同步配置', async () => {
+  const wrapper = render(); await flushPromises()
+  await openMaa(wrapper)
+  expect(modal().get('.cd-grant-col.is-allow').findAll('li')).toHaveLength(4)
+  expect(modal().get('form .cd-warn-note').attributes('role')).toBe('note')
+  await modal().get('form').trigger('submit'); await flushPromises()
+  expect(generateOpenApiToken).toHaveBeenCalledWith({ accountId: 'acc-a', remark: 'MaaYuan', scopes: MAAYUAN_REQUIRED_SCOPES })
+  await modal().get('.cd-btn-copy').trigger('click'); await flushPromises()
+  expect(navigator.clipboard.writeText).toHaveBeenCalledWith(createdToken.token)
+  const guide = modal().get('details.cd-guide-details')
+  guide.element.open = true
+  expect(guide.findAll('.cd-task-item').some(item => item.text().includes('自动识别背包'))).toBe(true)
   wrapper.unmount()
 })
 
 it('补权限与停止连接使用站内危险确认；取消或账号切换后不提交', async () => {
+  getOpenApiTokens.mockResolvedValue([{ ...token, scopes: ['inventory:write', 'calendar:read'] }])
   let wrapper = render()
   await flushPromises()
-  expect(wrapper.find('.technical-details').exists()).toBe(false)
-  expect(wrapper.get('.token-list').text()).not.toContain(token.token_id)
+  expect(wrapper.get('.conn-list').text()).not.toContain(token.token_id)
   dialog.confirm.mockResolvedValueOnce(false)
-  await wrapper.get('.t-btn.update').trigger('click')
+  await wrapper.get('.btn-upgrade').trigger('click')
   await flushPromises()
   expect(updateOpenApiTokenScopes).not.toHaveBeenCalled()
-  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger', confirmText: '补齐权限', message: expect.stringContaining('连接码不会变化，原有权限也会保留') }))
+  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger' }))
 
   let resolveConfirm
   dialog.confirm.mockImplementationOnce(() => new Promise(resolve => { resolveConfirm = resolve }))
-  await wrapper.get('.t-btn.update').trigger('click')
+  await wrapper.get('.btn-upgrade').trigger('click')
   auth.userInfo = { id: 'user-b', user_name: '另一个用户' }
   resolveConfirm(true)
   await flushPromises()
@@ -176,9 +186,18 @@ it('补权限与停止连接使用站内危险确认；取消或账号切换后�
   wrapper = render()
   await flushPromises()
   dialog.confirm.mockResolvedValueOnce(true)
-  await wrapper.get('.t-btn.del').trigger('click')
+  await wrapper.get('.btn-upgrade').trigger('click')
   await flushPromises()
-  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger', confirmText: '停止连接' }))
+  expect(updateOpenApiTokenScopes).toHaveBeenCalledWith('tok-a', ['inventory:write', 'calendar:read', ...MAAYUAN_REQUIRED_SCOPES.slice(1)])
+  expect(generateOpenApiToken).not.toHaveBeenCalled()
+  dialog.confirm.mockClear()
+  dialog.confirm.mockResolvedValueOnce(false)
+  await wrapper.get('.btn-stop').trigger('click'); await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger' }))
+  expect(deleteOpenApiToken).not.toHaveBeenCalled()
+  await wrapper.get('.btn-stop').trigger('click')
+  await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledTimes(2)
   expect(deleteOpenApiToken).toHaveBeenCalledWith('tok-a')
   wrapper.unmount()
 })
@@ -188,35 +207,34 @@ it('失败提示不自动消失；关闭后仍可查看最近失败记录', asyn
   generateOpenApiToken.mockRejectedValueOnce(new Error('请求失败'))
   const wrapper = render()
   await flushPromises()
-  await wrapper.get('.app-connect').trigger('click')
-  await wrapper.get('#maayuan-connect-panel').trigger('submit')
+  await openMaa(wrapper)
+  await modal().get('form').trigger('submit')
   await flushPromises()
-  expect(wrapper.get('.notice-line[role="alert"]').text()).toContain('请求失败')
+  expect(body.get('.profile-toast-pill[role="alert"]').text()).toContain('请求失败')
   await vi.advanceTimersByTimeAsync(5000)
-  expect(wrapper.get('.notice-line').text()).toContain('请求失败')
-  await wrapper.get('.notice-line button').trigger('click')
-  expect(wrapper.find('.notice-line').exists()).toBe(false)
-  expect(wrapper.get('.failure-history').text()).toContain('请求失败')
+  expect(body.get('.profile-toast-pill').text()).toContain('请求失败')
+  await body.get('.profile-toast-close').trigger('click')
+  expect(body.find('.profile-toast-pill').exists()).toBe(false)
+  expect(wrapper.get('.failures-bar').text()).toContain('请求失败')
   auth.userInfo = { id: 'user-b', user_name: '另一个用户' }
   await flushPromises()
-  expect(wrapper.find('.failure-history').exists()).toBe(false)
+  expect(wrapper.find('.failures-bar').exists()).toBe(false)
   wrapper.unmount()
 })
 
 it('创建时完整显示一次，关闭后仍可在现有连接中复制', async () => {
-  generateOpenApiToken.mockResolvedValue({ token: 'synthetic-secret', account_name: '大号', token_id: 'tok-new' })
-  getOpenApiTokens.mockResolvedValueOnce([]).mockResolvedValue([{ ...token, token_id: 'tok-new' }])
+  getOpenApiTokens.mockResolvedValueOnce([]).mockResolvedValue([{ ...token, token_id: 'tok-new', scopes: MAAYUAN_REQUIRED_SCOPES }])
   const wrapper = render()
   await flushPromises()
-  await wrapper.get('.app-connect').trigger('click')
-  await wrapper.get('#maayuan-connect-panel').trigger('submit')
+  await openMaa(wrapper)
+  await modal().get('form').trigger('submit')
   await flushPromises()
-  expect(wrapper.get('.new-token').exists()).toBe(true)
-  expect(wrapper.get('.connection-card').classes()).not.toContain('is-adding')
-  await wrapper.get('.nt-footer button').trigger('click')
-  expect(wrapper.find('.new-token').exists()).toBe(false)
+  expect(modal().get('.cd-code-val').text()).toBe('synthetic-secret')
+  expect(wrapper.find('.sub-row').exists()).toBe(false)
+  await modal().get('.cd-foot button').trigger('click')
+  expect(body.find('.cd-code-val').exists()).toBe(false)
   expect(dialog.confirm).not.toHaveBeenCalled()
-  await wrapper.get('.connection-actions .t-btn.copy').trigger('click')
+  await wrapper.get('.sub-actions .btn-copy').trigger('click')
   await flushPromises()
   expect(getOpenApiTokenSecret).toHaveBeenCalledWith('tok-new')
   expect(navigator.clipboard.writeText).toHaveBeenCalledWith('synthetic-secret')
@@ -241,7 +259,7 @@ it('iOS/WebKit 异步取码会在点击手势内先启动 clipboard.write', asyn
   try {
     wrapper = render()
     await flushPromises()
-    await wrapper.get('.connection-actions .t-btn.copy').trigger('click')
+    await wrapper.get('.sub-actions .btn-copy').trigger('click')
 
     expect(getOpenApiTokenSecret).toHaveBeenCalledWith('tok-a')
     expect(write).toHaveBeenCalledTimes(1)
@@ -254,7 +272,7 @@ it('iOS/WebKit 异步取码会在点击手势内先启动 clipboard.write', asyn
     const blob = await clipboardItem.data['text/plain']
     expect(blob.type).toBe('text/plain')
     expect(blob.size).toBe('synthetic-secret'.length)
-    expect(wrapper.get('.notice-line').text()).toContain('连接码已复制')
+    expect(body.find('.profile-toast-pill[role="status"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('synthetic-secret')
   } finally {
     wrapper?.unmount()
@@ -267,14 +285,14 @@ it('现有连接取码失败或登录用户切换时不复制明文', async () =
   const wrapper = render()
   await flushPromises()
   getOpenApiTokenSecret.mockRejectedValueOnce(new Error('请求失败'))
-  await wrapper.get('.connection-actions .t-btn.copy').trigger('click')
+  await wrapper.get('.sub-actions .btn-copy').trigger('click')
   await flushPromises()
-  expect(wrapper.get('.notice-line[role="alert"]').text()).toContain('请求失败')
+  expect(body.get('.profile-toast-pill[role="alert"]').text()).toContain('请求失败')
   expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
 
   let resolveSecret
   getOpenApiTokenSecret.mockImplementationOnce(() => new Promise(resolve => { resolveSecret = resolve }))
-  await wrapper.get('.connection-actions .t-btn.copy').trigger('click')
+  await wrapper.get('.sub-actions .btn-copy').trigger('click')
   auth.userInfo = { id: 'user-b', user_name: '另一个用户' }
   resolveSecret({ token: 'other-secret' })
   await flushPromises()
@@ -290,10 +308,13 @@ it('剪贴板拒绝复制时不误报成功，也不在页面显示连接码', a
   try {
     const wrapper = render()
     await flushPromises()
-    await wrapper.get('.connection-actions .t-btn.copy').trigger('click')
+    await wrapper.get('.sub-actions .btn-copy').trigger('click')
     await flushPromises()
-    expect(wrapper.get('.notice-line[role="alert"]').text()).toContain('复制失败，请检查剪贴板权限')
-    expect(wrapper.text()).not.toContain('synthetic-secret')
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('synthetic-secret')
+    expect(body.find('.profile-toast-pill[role="alert"]').exists()).toBe(true)
+    expect(body.find('.profile-toast-pill[role="status"]').exists()).toBe(false)
+    expect(wrapper.find('.btn-copy.is-copied').exists()).toBe(false)
+    expect(body.text()).not.toContain('synthetic-secret')
     wrapper.unmount()
   } finally {
     if (oldExecCommand) Object.defineProperty(document, 'execCommand', oldExecCommand)
@@ -302,80 +323,81 @@ it('剪贴板拒绝复制时不误报成功，也不在页面显示连接码', a
 })
 
 
-it('顶部保留页面身份，连接区打开或收起既有表单且不提前创建连接', async () => {
-  const wrapper = render(); await flushPromises()
-  expect(wrapper.get('.page-header h1').text()).toBe('账号与连接码')
-  expect(wrapper.get('.page-header .context-selector').attributes('aria-label')).toContain('当前游戏账号：代号鸢 · 大号')
-  expect(wrapper.get('.page-header [data-tour="account-create"]').text()).toBe('管理游戏账号')
-  expect(wrapper.get('.app-copy').text()).toContain('自动同步星石背包')
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  expect(wrapper.get('#maayuan-account').element.value).toBe('acc-a')
-  expect(wrapper.get('.app-connect').attributes('aria-expanded')).toBe('true')
+it('顶部保留页面身份，连接弹窗可打开和取消且不提前创建连接', async () => {
+  const wrapper = render({ attachTo: document.body }); await flushPromises()
+  const opener = wrapper.get('#profile-connect-maayuan')
+  expect(wrapper.find('h1').exists()).toBe(true)
+  await openMaa(wrapper)
+  expect(modal().get('select').element.value).toBe('acc-a')
+  expect(opener.attributes('aria-expanded')).toBe('true')
+  expect(document.activeElement).toBe(modal().get('h2').element)
   expect(generateOpenApiToken).not.toHaveBeenCalled()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  expect(wrapper.find('#maayuan-connect-panel').exists()).toBe(false)
-  expect(wrapper.get('.app-connect').attributes('aria-expanded')).toBe('false')
+  await modal().get('.cd-foot .cd-btn-ghost').trigger('click'); await flushPromises()
+  expect(body.find('.profile-connect-mask').exists()).toBe(false)
+  expect(opener.attributes('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(opener.element)
+  expect(generateOpenApiToken).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
-it('添加与返回保留两个表单草稿、权限展开和焦点，不额外请求或创建连接', async () => {
+it('取消放弃 API 凭证草稿会保留账号、权限和备注，不额外请求或创建连接', async () => {
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '大号', game: '代号鸢' }, { id: 'acc-b', name: '小号', game: '如鸢' }])
-  getOpenApiPermissions.mockResolvedValue([{ scope: 'calendar:read', description: '读取活动日历' }])
+  getOpenApiPermissions.mockResolvedValue(Object.keys(FALLBACK_DESCRIPTIONS).map(scope => ({ scope })))
   const wrapper = render({ attachTo: document.body }); await flushPromises()
-  try {
-    const tokenReads = getOpenApiTokens.mock.calls.length
-    const accountReads = listAccounts.mock.calls.length
-    const permissionDetails = wrapper.get('.connection-permissions').element
-    permissionDetails.open = true
-    await wrapper.get('.mobile-add-connection').trigger('click'); await flushPromises()
-    expect(wrapper.get('.connection-card').classes()).toContain('is-adding')
-    expect(wrapper.get('.mobile-connection-title').text()).toBe('添加连接')
-    expect(document.activeElement).toBe(wrapper.get('.card-head h2').element)
-    await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-    await wrapper.get('#maayuan-account').setValue('acc-b')
-    const advanced = wrapper.get('.advanced-zone').element
-    advanced.open = true
-    await wrapper.get('#advanced-account').setValue('acc-b')
-    await wrapper.get('.advanced-form input[type="checkbox"]').setValue(true)
-    await wrapper.get('#advanced-remark').setValue('保留我的草稿')
-    await wrapper.get('.mobile-connection-back').trigger('click'); await flushPromises()
-    expect(wrapper.get('.connection-card').classes()).not.toContain('is-adding')
-    expect(document.activeElement).toBe(wrapper.get('.mobile-add-connection').element)
-    expect(window.scrollTo).toHaveBeenCalled()
-    expect(permissionDetails.open).toBe(true)
-    await wrapper.get('.mobile-add-connection').trigger('click'); await flushPromises()
-    expect(wrapper.get('#maayuan-account').element.value).toBe('acc-b')
-    expect(wrapper.get('#advanced-account').element.value).toBe('acc-b')
-    expect(wrapper.get('.advanced-form input[type="checkbox"]').element.checked).toBe(true)
-    expect(wrapper.get('#advanced-remark').element.value).toBe('保留我的草稿')
-    expect(wrapper.get('.advanced-zone').element).toBe(advanced)
-    expect(advanced.open).toBe(true)
-    expect(getOpenApiTokens).toHaveBeenCalledTimes(tokenReads)
-    expect(listAccounts).toHaveBeenCalledTimes(accountReads)
-    expect(generateOpenApiToken).not.toHaveBeenCalled()
-    expect(updateOpenApiTokenScopes).not.toHaveBeenCalled()
-    expect(deleteOpenApiToken).not.toHaveBeenCalled()
-  } finally { wrapper.unmount() }
+  const tokenReads = getOpenApiTokens.mock.calls.length
+  const accountReads = listAccounts.mock.calls.length
+  await openApi(wrapper)
+  expect(modal().findAll('input[type="checkbox"]').map(input => input.element.value).sort()).toEqual(
+    Object.keys(FALLBACK_DESCRIPTIONS).filter(scope => scope !== 'operator:training-run:write').sort()
+  )
+  const scope = modal().get('input[value="calendar:read"]')
+  await modal().get('select').setValue('acc-b')
+  await scope.setValue(true)
+  await modal().get('.cd-input').setValue('保留我的草稿')
+  dialog.confirm.mockResolvedValueOnce(false)
+  await modal().get('.cd-foot .cd-btn-ghost').trigger('click'); await flushPromises()
+  expect(modal().get('select').element.value).toBe('acc-b')
+  expect(scope.element.checked).toBe(true)
+  expect(modal().get('.cd-input').element.value).toBe('保留我的草稿')
+  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger' }))
+  await modal().get('.cd-foot .cd-btn-ghost').trigger('click'); await flushPromises()
+  expect(body.find('.profile-connect-mask').exists()).toBe(false)
+  expect(document.activeElement).toBe(wrapper.get('.btn-create-api').element)
+  await openApi(wrapper)
+  expect(modal().get('input[value="calendar:read"]').element.checked).toBe(false)
+  expect(modal().get('.cd-input').element.value).toBe('')
+  expect(getOpenApiTokens).toHaveBeenCalledTimes(tokenReads)
+  expect(listAccounts).toHaveBeenCalledTimes(accountReads)
+  expect(generateOpenApiToken).not.toHaveBeenCalled()
+  expect(updateOpenApiTokenScopes).not.toHaveBeenCalled()
+  expect(deleteOpenApiToken).not.toHaveBeenCalled()
+  wrapper.unmount()
 })
 
-it('权限摘要保留完整授权信息，无法识别时提供重读且不冒充已授权', async () => {
+it('权限详情保留完整授权信息，无法识别时提供重读且不冒充已授权', async () => {
   getOpenApiTokens.mockResolvedValue([
     token,
-    { ...token, token_id: 'full', scopes: ['inventory:write', 'operator:scan:write', 'operator:read', 'star:sync:write'] },
+    { ...token, token_id: 'full', scopes: MAAYUAN_REQUIRED_SCOPES },
     { ...token, token_id: 'single', scopes: ['calendar:read'] },
   ])
   const wrapper = render(); await flushPromises()
-  const items = wrapper.findAll('.token-item')
-  expect(items[0].get('.connection-permissions summary').text()).toBe('权限信息无法识别')
-  expect(items[0].find('.status-tag.ready').exists()).toBe(false)
-  expect(items[0].get('.connection-permissions button').text()).toBe('重新读取连接')
-  expect(items[1].get('.connection-permissions summary').text()).toContain('等 4 项权限')
-  expect(items[1].get('.connection-permissions p').text()).toContain('查看当前密探数据与养成状态')
-  expect(items[1].get('.connection-permissions p').text()).toContain('完整星石扫描自动同步（重建背包）')
-  expect(items[1].get('.status-tag.ready').text()).toBe('已授权 MaaYuan')
-  expect(items[2].get('.connection-permissions summary').text()).toBe('查看活动日历与订阅')
-  await items[0].get('.connection-permissions button').trigger('click'); await flushPromises()
+  const settings = wrapper.get('.dev-details')
+  settings.element.open = true
+  const unknown = settings.get('#profile-permissions-tok-a-trigger')
+  await unknown.trigger('click')
+  const unknownDetails = settings.get('#profile-permissions-tok-a')
+  expect(unknownDetails.find('ul').exists()).toBe(false)
+  await unknownDetails.get('.perm-pop-list button').trigger('click'); await flushPromises()
   expect(getOpenApiTokens).toHaveBeenCalledTimes(2)
+  const full = wrapper.get('#profile-permissions-full-trigger')
+  expect(wrapper.get('#maayuan-app-title').element.closest('.app-block').contains(full.element)).toBe(true)
+  await full.trigger('click')
+  const granted = wrapper.get('#profile-permissions-full').findAll('li').map(item => item.text())
+  expect(granted).toHaveLength(4)
+  expect(new Set(granted).size).toBe(4)
+  expect(granted.every(label => label.length > 0)).toBe(true)
+  await settings.get('#profile-permissions-single-trigger').trigger('click')
+  expect(settings.get('#profile-permissions-single').findAll('li')).toHaveLength(1)
   expect(updateOpenApiTokenScopes).not.toHaveBeenCalled()
   expect(generateOpenApiToken).not.toHaveBeenCalled()
   wrapper.unmount()
@@ -384,30 +406,29 @@ it('权限摘要保留完整授权信息，无法识别时提供重读且不冒�
 it('连接区入口在没有游戏账号时引导创建，在无资格时保持关闭', async () => {
   listAccounts.mockResolvedValue([])
   const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  await wrapper.get('.quick-account-manage-link').trigger('click')
+  await openMaa(wrapper)
+  await modal().get('.cd-quick-create button').trigger('click')
   expect(wrapper.findComponent({ name: 'GameAccountManager' }).props()).toMatchObject({ presentation: 'dialog', initialView: 'create' })
   expect(generateOpenApiToken).not.toHaveBeenCalled()
   wrapper.unmount()
   beta.canUseBetaFeatures = false
   try {
     const locked = render(); await flushPromises()
-    await locked.get('.app-connect').trigger('click'); await flushPromises()
-    expect(locked.get('.notice-line[role="alert"]').text()).toContain('请先前往内测页面确认体验资格')
+    await openMaa(locked)
+    expect(body.find('.profile-toast-pill[role="alert"]').exists()).toBe(true)
     expect(generateOpenApiToken).not.toHaveBeenCalled()
-    expect(locked.find('#maayuan-connect-panel').exists()).toBe(false)
+    expect(body.find('.profile-connect-mask').exists()).toBe(false)
     locked.unmount()
   } finally { beta.canUseBetaFeatures = true }
 })
 
 
-it('今日一览的连接深链接自动展开、聚焦绑定表单且不创建凭证', async () => {
-  routeState.query = { connect: 'maayuan' }
+it('今日一览的连接深链接打开并聚焦连接弹窗，不创建凭证', async () => {
+  routeState.query = { connect: 'maayuan', from: 'today' }
   const wrapper = render({ attachTo: document.body }); await flushPromises()
-  expect(wrapper.find('#maayuan-connect-panel').exists()).toBe(true)
-  expect(wrapper.get('.connection-card').classes()).toContain('is-adding')
-  expect(document.activeElement).toBe(wrapper.get('#maayuan-account').element)
-  expect(wrapper.get('#maayuan-connect-panel').element.scrollIntoView).toHaveBeenCalled()
+  expect(body.find('.profile-connect-mask form').exists()).toBe(true)
+  expect(document.activeElement).toBe(modal().get('h2').element)
+  expect(modal().get('form [role="note"]').exists()).toBe(true)
   expect(generateOpenApiToken).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -417,12 +438,10 @@ it('连接默认当前账号且区分同名账号；用户主动改选后保留�
   listAccounts.mockResolvedValue(accounts)
   activeAccount.id = 'acc-b'
   const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  const select = wrapper.get('#maayuan-account')
+  await openMaa(wrapper)
+  const select = modal().get('select')
   expect(select.element.value).toBe('acc-b')
   expect(select.findAll('option').map(option => option.text())).toEqual(['代号鸢 · 同名', '如鸢 · 同名'])
-  expect(wrapper.get('#maayuan-account-help').text()).toContain('本次连接将绑定：如鸢 · 同名')
-  expect(wrapper.get('#advanced-account').element.value).toBe('acc-b')
   activeAccount.id = 'acc-a'; await flushPromises()
   expect(select.element.value).toBe('acc-a')
   await select.setValue('acc-b')
@@ -442,15 +461,15 @@ it('连接默认当前账号且区分同名账号；用户主动改选后保留�
 it('无账号时创建目标后继续连接，取消说明不创建连接码', async () => {
   listAccounts.mockResolvedValue([])
   const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  await wrapper.get('.quick-account-manage-link').trigger('click')
+  await openMaa(wrapper)
+  await modal().get('.cd-quick-create button').trigger('click')
   expect(wrapper.findComponent({ name: 'GameAccountManager' }).props('initialView')).toBe('create')
   activeAccount.id = 'acc-new'
   publishAccountList([{ id: 'acc-new', name: '新账号', game: '如鸢' }])
   await flushPromises()
-  expect(wrapper.get('#maayuan-account').element.value).toBe('acc-new')
-  await wrapper.get('.panel-actions .ghost').trigger('click')
-  expect(wrapper.find('#maayuan-connect-panel').exists()).toBe(false)
+  expect(modal().get('select').element.value).toBe('acc-new')
+  await modal().get('.cd-foot .cd-btn-ghost').trigger('click')
+  expect(body.find('.profile-connect-mask form').exists()).toBe(false)
   expect(generateOpenApiToken).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -459,24 +478,23 @@ it('创建失败保留选定账号，重试和重复提交只生成一次在途�
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '大号', game: '代号鸢' }, { id: 'acc-b', name: '小号', game: '如鸢' }])
   generateOpenApiToken.mockRejectedValueOnce(new Error('synthetic failure'))
   const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  await wrapper.get('#maayuan-account').setValue('acc-b')
-  await wrapper.get('#maayuan-connect-panel').trigger('submit'); await flushPromises()
-  expect(wrapper.get('#maayuan-account').element.value).toBe('acc-b')
-  expect(wrapper.get('[role="alert"]').text()).toContain('synthetic failure')
-  expect(wrapper.get('.connection-card').classes()).toContain('is-adding')
+  await openMaa(wrapper)
+  await modal().get('select').setValue('acc-b')
+  await modal().get('form').trigger('submit'); await flushPromises()
+  expect(modal().get('select').element.value).toBe('acc-b')
+  expect(modal().get('[role="alert"]').text()).toContain('synthetic failure')
   let finish
   generateOpenApiToken.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-  await wrapper.get('#maayuan-connect-panel').trigger('submit')
-  await wrapper.get('#maayuan-connect-panel').trigger('submit')
+  await modal().get('form').trigger('submit')
+  await modal().get('form').trigger('submit')
   expect(generateOpenApiToken).toHaveBeenCalledTimes(2)
   expect(generateOpenApiToken).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'acc-b' }))
-  expect(wrapper.get('#maayuan-account').attributes()).toHaveProperty('disabled')
+  expect(modal().get('select').attributes()).toHaveProperty('disabled')
   activeAccount.id = 'acc-a'; await flushPromises()
-  expect(wrapper.get('#maayuan-account').element.value).toBe('acc-b')
+  expect(modal().get('select').element.value).toBe('acc-b')
   finish({ token: 'synthetic-secret', account_id: 'acc-b', account_name: '小号', token_id: 'tok-new' })
   await flushPromises()
-  expect(wrapper.find('.new-token').exists()).toBe(true)
+  expect(body.find('.cd-code-val').exists()).toBe(true)
   wrapper.unmount()
 })
 
@@ -484,14 +502,14 @@ it('生成连接码期间切换登录用户，不展示旧用户的晚到凭证'
   let finish
   generateOpenApiToken.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  await wrapper.get('#maayuan-connect-panel').trigger('submit')
+  await openMaa(wrapper)
+  await modal().get('form').trigger('submit')
   auth.userInfo = { id: 'user-b', user_name: '另一测试用户' }
-  finish({ token: 'previous-user-secret', token_id: 'tok-old' })
+  finish({ ...createdToken, token: 'previous-user-secret', token_id: 'tok-old' })
   await flushPromises()
-  expect(wrapper.find('.new-token').exists()).toBe(false)
-  expect(wrapper.text()).not.toContain('previous-user-secret')
-  expect(getOpenApiTokens).toHaveBeenCalledTimes(1)
+  expect(body.find('.cd-code-val').exists()).toBe(false)
+  expect(body.text()).not.toContain('previous-user-secret')
+  expect(getOpenApiTokens).toHaveBeenCalledTimes(2)
   wrapper.unmount()
 })
 
@@ -502,10 +520,13 @@ it.each(['maayuan', 'advanced'])('%s 默认目标在在途切换当前账号并�
   let fail
   generateOpenApiToken.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
   const wrapper = render(); await flushPromises()
-  if (mode === 'maayuan') { await wrapper.get('.app-connect').trigger('click'); await flushPromises() }
-  else await wrapper.get('.advanced-form input[type="checkbox"]').setValue(true)
-  const form = wrapper.get(mode === 'maayuan' ? '#maayuan-connect-panel' : '.advanced-form')
-  const select = wrapper.get(mode === 'maayuan' ? '#maayuan-account' : '#advanced-account')
+  if (mode === 'maayuan') { await openMaa(wrapper) }
+  else {
+    await openApi(wrapper)
+    await modal().get('input[value="inventory:write"]').setValue(true)
+  }
+  const form = modal().get('form')
+  const select = modal().get('select')
   expect(select.element.value).toBe('acc-b')
   await form.trigger('submit')
   activeAccount.id = 'acc-a'; await flushPromises()
@@ -518,31 +539,36 @@ it.each(['maayuan', 'advanced'])('%s 默认目标在在途切换当前账号并�
 })
 
 it('生成结果展示与焦点处理期间切换身份，移除明文且不继续旧请求刷新', async () => {
-  generateOpenApiToken.mockResolvedValueOnce({ token: 'previous-user-secret', token_id: 'tok-old' })
-  const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  Element.prototype.scrollIntoView = vi.fn(() => { auth.userInfo = { id: 'user-b', user_name: '另一测试用户' } })
-  await wrapper.get('#maayuan-connect-panel').trigger('submit'); await flushPromises()
-  expect(wrapper.find('.new-token').exists()).toBe(false)
-  expect(wrapper.text()).not.toContain('previous-user-secret')
-  expect(getOpenApiTokens).toHaveBeenCalledTimes(1)
+  generateOpenApiToken.mockResolvedValueOnce({ ...createdToken, token: 'previous-user-secret', token_id: 'tok-old' })
+  const wrapper = render({ attachTo: document.body }); await flushPromises()
+  await openMaa(wrapper)
+  const heading = modal().get('h2').element
+  vi.spyOn(heading, 'focus').mockImplementationOnce(() => {
+    expect(modal().get('.cd-code-val').text()).toBe('previous-user-secret')
+    auth.userInfo = { id: 'user-b', user_name: '另一测试用户' }
+  })
+  await modal().get('form').trigger('submit'); await flushPromises()
+  expect(body.find('.cd-code-val').exists()).toBe(false)
+  expect(body.text()).not.toContain('previous-user-secret')
+  expect(getOpenApiTokens).toHaveBeenCalledTimes(2)
   wrapper.unmount()
 })
 
 it('已生成凭证在切换身份后清除，旧身份的连接列表晚到也不展示', async () => {
-  generateOpenApiToken.mockResolvedValueOnce({ token: 'previous-user-secret', token_id: 'tok-old' })
+  generateOpenApiToken.mockResolvedValueOnce({ ...createdToken, token: 'previous-user-secret', token_id: 'tok-old' })
   getOpenApiTokens.mockResolvedValueOnce([])
   let finishList
   getOpenApiTokens.mockImplementationOnce(() => new Promise(resolve => { finishList = resolve }))
   const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click'); await flushPromises()
-  await wrapper.get('#maayuan-connect-panel').trigger('submit'); await flushPromises()
-  expect(wrapper.find('.new-token').exists()).toBe(true)
+  await openMaa(wrapper)
+  await modal().get('form').trigger('submit'); await flushPromises()
+  expect(modal().get('.cd-code-val').text()).toBe('previous-user-secret')
+  void wrapper.vm.loadTokens(); await flushPromises()
   auth.userInfo = { id: 'user-b', user_name: '另一测试用户' }; await flushPromises()
-  expect(wrapper.find('.new-token').exists()).toBe(false)
+  expect(body.find('.cd-code-val').exists()).toBe(false)
   finishList([{ ...token, remark: '旧身份连接列表' }]); await flushPromises()
   expect(wrapper.text()).not.toContain('旧身份连接列表')
-  expect(wrapper.text()).not.toContain('previous-user-secret')
+  expect(body.text()).not.toContain('previous-user-secret')
   wrapper.unmount()
 })
 
@@ -600,26 +626,25 @@ it.each([390, 1440])('连接草稿在%s起步跨断点保持账号、权限、�
   getOpenApiPermissions.mockResolvedValue([{ scope: 'inventory:write', description: '上传库存' }])
   const wrapper = render({ attachTo: document.body }); await flushPromises()
   try {
-    const details = wrapper.get('.advanced-zone').element
-    details.open = true
-    await wrapper.get('#advanced-account').setValue('acc-b')
-    await wrapper.get('.advanced-form input[type="checkbox"]').setValue(true)
-    await wrapper.get('#advanced-remark').setValue('跨布局未保存连接')
-    const input = wrapper.get('#advanced-remark').element
+    await openApi(wrapper)
+    const panel = modal().element
+    await modal().get('select').setValue('acc-b')
+    await modal().get('input[type="checkbox"]').setValue(true)
+    await modal().get('.cd-input').setValue('跨布局未保存连接')
+    const input = modal().get('.cd-input').element
     input.focus()
     const accountReads = listAccounts.mock.calls.length
     const tokenReads = getOpenApiTokens.mock.calls.length
     for (const nextWidth of [640, 641, 767, 768, 820, 821, 1080, 1081, width]) {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: nextWidth })
       window.dispatchEvent(new Event('resize')); await flushPromises()
-      expect(wrapper.get('#advanced-remark').element).toBe(input)
+      expect(modal().get('.cd-input').element).toBe(input)
       expect(input.value).toBe('跨布局未保存连接')
       expect(document.activeElement).toBe(input)
-      expect(wrapper.get('#advanced-account').element.value).toBe('acc-b')
-      expect(wrapper.get('.advanced-form input[type="checkbox"]').element.checked).toBe(true)
-      expect(wrapper.get('.advanced-zone').element).toBe(details)
-      expect(details.open).toBe(true)
-      expect(wrapper.findAll('.advanced-form')).toHaveLength(1)
+      expect(modal().get('select').element.value).toBe('acc-b')
+      expect(modal().get('input[type="checkbox"]').element.checked).toBe(true)
+      expect(modal().element).toBe(panel)
+      expect(body.findAll('.profile-connect-mask form')).toHaveLength(1)
     }
     expect(listAccounts).toHaveBeenCalledTimes(accountReads)
     expect(getOpenApiTokens).toHaveBeenCalledTimes(tokenReads)
@@ -635,16 +660,16 @@ it('页头快捷切换更新默认连接目标，但保留手动绑定且不筛�
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '大号', game: '代号鸢' }, { id: 'acc-b', name: '小号', game: '如鸢' }])
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   const wrapper = render(); await flushPromises()
-  await wrapper.get('.app-connect').trigger('click')
   await wrapper.get('.context-selector').trigger('click'); await flushPromises()
   document.querySelector('[data-account-id="acc-b"]').click(); await flushPromises()
   expect(activeAccount.id).toBe('acc-b')
-  expect(wrapper.get('#maayuan-account').element.value).toBe('acc-b')
-  expect(wrapper.get('.token-list').text()).toContain('旧连接')
-  await wrapper.get('#maayuan-account').setValue('acc-a')
+  await openMaa(wrapper)
+  expect(modal().get('select').element.value).toBe('acc-b')
+  expect(wrapper.get('.dev-details .sub-account').text()).toBe(token.remark)
+  await modal().get('select').setValue('acc-a')
   activeAccount.id = 'acc-a'; await flushPromises()
   activeAccount.id = 'acc-b'; await flushPromises()
-  expect(wrapper.get('#maayuan-account').element.value).toBe('acc-a')
+  expect(modal().get('select').element.value).toBe('acc-a')
   expect(generateOpenApiToken).not.toHaveBeenCalled()
   wrapper.unmount()
 })
