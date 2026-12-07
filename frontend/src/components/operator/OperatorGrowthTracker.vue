@@ -12,9 +12,9 @@
           </button>
           <div id="planner-tools-actions" class="planner-tools-actions" :class="{ 'is-open': plannerToolsOpen }" @click="plannerToolsOpen = false">
             <button v-if="activePlan" type="button" class="status-action secondary" :disabled="cloudBlocked" @click="toggleSettings"><SlidersHorizontal :size="15" aria-hidden="true" />规划设置</button>
-            <button v-if="canPausePlan" type="button" class="status-action secondary" :disabled="cloudBlocked || schedulePending" @click="openScheduleAction('pause')">暂停清单</button>
+            <button v-if="canPausePlan" type="button" class="status-action secondary" :disabled="cloudBlocked || schedulePending" @click="openScheduleAction('pause')"><Pause :size="15" aria-hidden="true" />暂停清单</button>
             <button class="planner-refresh" type="button" :disabled="loading || !accountId" title="刷新当前库存快照" @click="refreshSnapshot()">
-              <RefreshCw :size="16" :class="{ spin: loading }" aria-hidden="true" />
+              <RefreshCw :size="15" :class="{ spin: loading }" aria-hidden="true" />
               <span>{{ loading ? '同步中' : '刷新库存' }}</span>
             </button>
           </div>
@@ -370,8 +370,8 @@
             </section>
             <CultivationProgress :rows="progressItems" :date-label="currentDateLabel" />
           </div>
-          <section v-else class="planner-card day-plan paused-empty" aria-label="当日安排"><h3>当日方案</h3><p>清单已暂停</p></section>
-          <p class="planner-footnote">{{ scheduleLockMessage || (deadlineAlternativePlanAdopted ? '已采用期限补足方案，请按体力日程准备体力，并核对购买与派遣。' : currentDay.manual ? '当前为手工计划；调整体力收支后，可重新计算当日及后续日程。' : '按当前偏好推荐；编辑任意一天后，整份日程会固定保存。') }}</p>
+          <section v-else class="planner-card day-plan paused-empty" aria-label="当日安排"><h3>当日方案</h3><p>暂停期间不安排日程，继续后从当天重新排。</p></section>
+          <p v-if="!pausedPlan || selectedSavedDay" class="planner-footnote">{{ scheduleLockMessage || (deadlineAlternativePlanAdopted ? '已采用期限补足方案，请按体力日程准备体力，并核对购买与派遣。' : currentDay.manual ? '当前为手工计划；调整体力收支后，可重新计算当日及后续日程。' : '按当前偏好推荐；编辑任意一天后，整份日程会固定保存。') }}</p>
           </div>
         </section>
 
@@ -586,7 +586,7 @@
         <Check v-else-if="scheduleSaveStatus === 'saved'" class="planner-save-icon is-success" :size="22" aria-hidden="true" />
         <CircleAlert v-else class="planner-save-icon is-error" :size="22" aria-hidden="true" />
         <div class="planner-save-copy" :role="scheduleSaveStatus === 'error' ? 'alert' : 'status'" aria-live="polite">
-          <strong>{{ scheduleSaveStatus === 'saving' ? (fixedSchedule ? '正在保存日程…' : '正在保存规划条件…') : scheduleSaveStatus === 'saved' ? '日程已保存到云端' : (fixedSchedule ? '日程尚未确认保存' : '规划条件尚未确认保存') }}</strong>
+          <strong>{{ scheduleSaveStatus === 'saving' ? (fixedSchedule ? '正在保存日程…' : '正在保存规划条件…') : scheduleSaveStatus === 'saved' ? scheduleSavedMessage : (fixedSchedule ? '日程尚未确认保存' : '规划条件尚未确认保存') }}</strong>
           <span v-if="scheduleSaveStatus === 'saving'">请稍候</span>
           <span v-else-if="scheduleSaveStatus === 'error'">请重试或查看云端同步提示</span>
         </div>
@@ -637,7 +637,7 @@ import { normalizeGrowthTarget, sharedPlanCalculations, growthHuajiProgress } fr
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Sortable from 'sortablejs'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Ellipsis, Info, ListOrdered, Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Users, Target, X } from '@lucide/vue'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Ellipsis, Info, ListOrdered, Pause, Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Users, Target, X } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import OperatorAvatar from './OperatorAvatar.vue'
 import OperatorGrowthActionPopover from './OperatorGrowthActionPopover.vue'
@@ -676,7 +676,7 @@ import CultivationProgress from './CultivationProgress.vue'
 import PlannerOverallSummary from './PlannerOverallSummary.vue'
 import PlannerNextStep from './PlannerNextStep.vue'
 import { applyDeadlineAlternative, applyExactComparisonResult, createFixedSchedule, fixedScheduleDifferences, pendingScheduleEdits, plannerBasePlan, plannerBaseValue, plannerTiming, resetFixedSchedule, restoreFixedScheduleDay, visibleFixedScheduleTimeline, recalculateFixedScheduleFrom, reviseFixedSchedule, updateFixedSchedulePlan } from '../../data/fixedPlannerSchedule.js'
-import { GAIN_CHANNELS, PLANNER_RESOURCE_LABELS, PLANNER_RULES, SPEND_CHANNELS, aggregatePlannerState, allocateSharedPlannerStock, buildRecommendedPlan, simulatePlanner, settlePlannerDay, plannerProgressRows, plannerResourcesFromCalculation, clonePlannerValue, createGain, createInitialPlannerState, createSpend, energyFromGain, normalizePlannerPlan, normalizePlannerPreferences, planTotals } from '../../data/cultivationPlanner.js'
+import { GAIN_CHANNELS, PLANNER_RESOURCE_LABELS, PLANNER_RULES, SPEND_CHANNELS, aggregatePlannerState, allocateSharedPlannerStock, buildRecommendedPlan, simulatePlanner, settlePlannerDay, plannerProgressRows, plannerResourcesFromCalculation, clonePlannerValue, createGain, createInitialPlannerState, createSpend, energyFromGain, normalizePlannerPlan, normalizePlannerPreferences, normalizePlannerRoutineSettings, planTotals } from '../../data/cultivationPlanner.js'
 
 const props = defineProps({ recordBusy: { type: Boolean, default: false }, game: { type: String, default: '代号鸢' }, accountId: { type: String, default: '' }, currentEntries: { type: Array, default: () => [] }, catalogEntries: { type: Array, default: () => [] }, favoriteIds: { type: Object, default: () => new Set() }, growthStates: { type: Object, default: () => ({}) }, isLoggedIn: { type: Boolean, default: false }, refreshKey: { type: Number, default: 0 }, active: { type: Boolean, default: true }, annotationRevisions: { type: Object, default: () => ({}) }, isRemarkEditing: { type: Function, default: () => false }, isRemarkSaving: { type: Function, default: () => false }, quickUpgrade: { type: Function, default: null }, quickUpgradeState: { type: Function, default: null }, growthActionPopoverKey: { type: String, default: '' }, growthActionEntry: { type: Function, default: null }, growthActionTargetLabel: { type: Function, default: null }, growthActionTargetInput: { type: Function, default: null }, growthActionTargetChange: { type: Function, default: null }, growthActionClose: { type: Function, default: null }, growthActionRefresh: { type: Function, default: null }, growthActionShowBreakthrough: { type: Function, default: null }, growthActionBreakthrough: { type: Function, default: null }, growthActionPreviewBusy: { type: Function, default: null }, growthActionPreviewError: { type: Function, default: null }, growthActionPreview: { type: Function, default: null }, growthActionDisplayRequirements: { type: Function, default: null }, growthActionBlockingReasons: { type: Function, default: null }, growthActionAvailable: { type: Function, default: null }, growthActionHasMaterialGap: { type: Function, default: null }, growthActionExecuteBusy: { type: Function, default: null }, growthActionRequirementName: { type: Function, default: null }, growthActionRequirementValue: { type: Function, default: null }, growthActionRequirementBalanceLabel: { type: Function, default: null }, growthActionReasonMessage: { type: Function, default: null }, growthActionExecute: { type: Function, default: null }, growthActionBreakthroughChange: { type: Function, default: null }, growthActionNotice: { type: Function, default: null } })
 
@@ -714,33 +714,36 @@ const vPlannerSaveToastBody = {
   unmounted() { document.body.classList.toggle('has-planner-save-toast', Boolean(document.querySelector('.planner-save-toast'))) },
 }
 
-const scheduleSaved = ref(false)
+const scheduleSavedMessage = ref('')
 let scheduleSavedTimer = null
 let discardingSchedule = false
 let scheduleHadDraft = false
+function showScheduleSaved(message) {
+  scheduleSavedMessage.value = message
+  clearTimeout(scheduleSavedTimer)
+  scheduleSavedTimer = setTimeout(() => { scheduleSavedMessage.value = '' }, 2400)
+}
 const scheduleSaveStatus = computed(() => {
   if (scheduleState.value.saving || (schedulePending.value && !scheduleState.value.error)) return 'saving'
   if (scheduleState.value.error) return 'error'
-  return scheduleSaved.value && cloudSnapshot.value?.schedule ? 'saved' : ''
+  return scheduleSavedMessage.value ? 'saved' : ''
 })
 watch(() => [schedulePending.value, scheduleState.value.error, props.accountId, props.isLoggedIn, workspace.value.activePlanId],
   ([pending, failure, account, loggedIn, plan], [wasPending, , oldAccount, oldLoggedIn, oldPlan]) => {
     if (account !== oldAccount || loggedIn !== oldLoggedIn || plan !== oldPlan) {
       scheduleHadDraft = false
       clearTimeout(scheduleSavedTimer)
-      scheduleSaved.value = false
+      scheduleSavedMessage.value = ''
       return
     }
     if (pending || failure) {
       if (scheduleState.value.pending?.schedule) scheduleHadDraft = true
       clearTimeout(scheduleSavedTimer)
-      scheduleSaved.value = false
+      scheduleSavedMessage.value = ''
       return
     }
-    if (wasPending && scheduleHadDraft && !discardingSchedule) {
-      scheduleSaved.value = true
-      clearTimeout(scheduleSavedTimer)
-      scheduleSavedTimer = setTimeout(() => { scheduleSaved.value = false }, 2400)
+    if (wasPending && scheduleHadDraft && !discardingSchedule && cloudSnapshot.value?.schedule) {
+      showScheduleSaved('日程已保存到云端')
     }
     scheduleHadDraft = false
   }, { flush: 'sync' })
@@ -1626,7 +1629,12 @@ async function removePlan(onRemoved) {
   next.activePlanId = next.plans[Math.min(Math.max(removedIndex, 0), next.plans.length - 1)]?.id || null
   if (await commitWorkspace(next, '培养清单已删除', true)) { closeStarTarget(); targetNotice.value = ''; onRemoved?.() }
 }
-function undoPlanChange() { if (undoWorkspace.value) commitWorkspace(JSON.parse(JSON.stringify(undoWorkspace.value)), '已恢复清单') }
+function undoPlanChange() {
+  if (!undoWorkspace.value) return
+  const next = JSON.parse(JSON.stringify(undoWorkspace.value))
+  next.routineDefaults = workspace.value.routineDefaults
+  commitWorkspace(next, '已恢复清单')
+}
 function isFixedLedgerEntry(kind, entry) {
   const preferences = routineForDate(plannerPreferences.value, selectedDate.value)
   if (kind === 'spends') {
@@ -1746,9 +1754,15 @@ async function saveTrainingLevels(levels, context, done) {
   if (saved) persistPlannerSnapshot()
   done(saved)
 }
+const routineDefaultsSaveError = '当前清单已保存，新清单的默认值未确认保存'
+watch(() => workspaceState.value.error, (failure, previous) => {
+  if (!failure && previous && planError.value === routineDefaultsSaveError) planError.value = ''
+})
 function saveRoutinePreferences(preferences, context, done) {
   if (!sameRoutineContext(context) || scheduleActionBlocked.value || context.base !== JSON.stringify(plannerPreferences.value)) { done(false); return }
+  const session = workspaceSession.value
   const previous = { preferences: plannerPreferences.value, schedule: fixedSchedule.value, plans: manualPlans.value }
+  let defaults
   try {
     if (context.fromDate && !scheduledPlan.value) {
       const schedule = fixedSchedule.value || createFixedSchedule(liveScheduleContext.value, manualPlans.value)
@@ -1756,13 +1770,27 @@ function saveRoutinePreferences(preferences, context, done) {
       fixedSchedule.value = next.schedule; manualPlans.value = next.manualPlans
     }
     plannerPreferences.value = normalizePlannerPreferences(preferences)
+    if (context.fromDate === plannerToday.value && !context.endDate) {
+      defaults = normalizePlannerRoutineSettings(routineForDate(plannerPreferences.value, context.fromDate))
+    }
     if (!persistPlannerSnapshot(!context.fromDate)) throw new Error('未确认保存')
   } catch (err) {
     plannerPreferences.value = previous.preferences; fixedSchedule.value = previous.schedule; manualPlans.value = previous.plans
     planError.value = err.message; done(false); return
   }
-  if (!schedulePending.value) { done(!scheduleState.value.error); return }
-  pendingRoutineSave.value = { context, done, session: workspaceSession.value }
+  const finish = async saved => {
+    if (!saved || !defaults) { done(saved); return }
+    const next = workspaceCopy()
+    const unchanged = JSON.stringify(next.routineDefaults) === JSON.stringify(defaults)
+    next.routineDefaults = defaults
+    const savedDefaults = unchanged || await commitWorkspace(next)
+    if (session !== workspaceSession.value || !sameRoutineContext(context)) { done(false); return }
+    planError.value = savedDefaults ? '' : routineDefaultsSaveError
+    if (savedDefaults) showScheduleSaved('派遣与购买体力已保存，新清单会沿用')
+    done(true)
+  }
+  if (!schedulePending.value) { finish(!scheduleState.value.error); return }
+  pendingRoutineSave.value = { context, done: finish, session }
 }
 watch(() => [schedulePending.value, scheduleState.value.error, workspaceSession.value, workspace.value.activePlanId], () => {
   const pending = pendingRoutineSave.value
@@ -1781,6 +1809,9 @@ function applyPlannerSnapshot(snapshot) {
   fixedSchedule.value = snapshot?.schedule || null
   scheduleTimezone.value = fixedSchedule.value ? snapshot?.timezone || BUSINESS_TIMEZONE : BUSINESS_TIMEZONE
   plannerToday.value = plannerDateInZone(BUSINESS_TIMEZONE, new Date(), BUSINESS_DAY_START_HOUR)
+  if (!fixedSchedule.value && !plannerPreferences.value.routinePeriods?.length && workspace.value.routineDefaults) {
+    plannerPreferences.value = { ...plannerPreferences.value, ...workspace.value.routineDefaults }
+  }
   if (!fixedSchedule.value && workspace.value.staminaSources) plannerPreferences.value = withSourcePeriod(plannerPreferences.value, workspace.value.staminaSources, plannerToday.value)
   plannerStartDate.value = snapshot?.schedule?.startDate || plannerToday.value
   if (!plannerDates.value.includes(selectedDate.value)) selectedDate.value = plannerDates.value.includes(plannerToday.value) ? plannerToday.value : (plannerDates.value[0] || plannerToday.value)
@@ -2413,7 +2444,9 @@ onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventList
 .is-plan-estimate .day-plan { border-style: dashed; }
 .is-plan-paused { background: color-mix(in srgb, var(--paper) 65%, transparent); }
 .is-plan-paused .day-plan { background: var(--paper); border-style: dashed; }
-.paused-empty { min-height: 156px; }
+.is-plan-paused .day-plan.paused-empty { min-height: 156px; background: transparent; box-shadow: none; }
+.paused-empty p { color: var(--ink-60); }
+.planner-tools-actions > button { gap: 6px; }
 .planner-record {
   display: inline-flex;
   align-items: center;

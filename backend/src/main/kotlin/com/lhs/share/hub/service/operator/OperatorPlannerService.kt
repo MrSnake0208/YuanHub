@@ -333,12 +333,13 @@ class OperatorPlannerService(
 
     private fun writeWorkspace(userId: String, accountId: String, expected: Long, content: ObjectNode): ObjectNode {
         val old = workspaces.findByUserIdAndAccountId(userId, accountId)
-        val previousSources = old?.let { mapper.readTree(it.payloadJson).get("stamina_sources") }
-        // Member removal and older list editors preserve server-owned sources verbatim.
-        if (!content.has("stamina_sources") && previousSources != null) {
-            content.set<JsonNode>("stamina_sources", previousSources)
+        val previous = old?.let { mapper.readTree(it.payloadJson) }
+        // Older list editors preserve omitted account settings verbatim.
+        for (field in listOf("stamina_sources", "routine_defaults")) {
+            val value = previous?.get(field) ?: continue
+            if (!content.has(field)) content.set<JsonNode>(field, value)
         }
-        if (content.get("stamina_sources") != previousSources) requireRoutineClient(content, old?.payloadJson)
+        if (content.get("stamina_sources") != previous?.get("stamina_sources")) requireRoutineClient(content, old?.payloadJson)
         content.remove("client_features")
         val saved = workspaces.replace(userId, accountId, expected, content.toString(), Instant.now()) ?: conflict(WORKSPACE_CONFLICT)
         return response(saved.payloadJson, accountId, saved.revision, saved.updatedAt)

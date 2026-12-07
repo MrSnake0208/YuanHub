@@ -72,12 +72,18 @@ export function plannerStorageKey(accountId) {
   return 'yuanhub:cultivation-stamina-planner:v1:' + accountId
 }
 
-export function normalizePlannerPreferences(value = {}) {
+export function normalizePlannerRoutineSettings(value = {}) {
   return {
     luoyang: integer(value.luoyang, 0, 0, PLANNER_RULES.maxDispatchCount),
     shouchun: integer(value.shouchun, 0, 0, PLANNER_RULES.maxDispatchCount),
     purchaseCount: integer(value.purchaseCount == null ? value.buy : value.purchaseCount, 0, 0, PLANNER_RULES.maxPurchaseCount),
-    ...normalizeDispatchSettings(value),
+    ...normalizeDispatchSettings(value)
+  }
+}
+
+export function normalizePlannerPreferences(value = {}) {
+  return {
+    ...normalizePlannerRoutineSettings(value),
     ...(Array.isArray(value.sourcePeriods) ? { sourcePeriods: clonePlannerValue(value.sourcePeriods) } : {}),
     ...(value.routinePeriods?.length ? { routinePeriods: normalizeRoutinePeriods(value.routinePeriods) } : {}),
     ...(value.customSpendRules?.length ? { customSpendRules: normalizeCustomSpendRules(value.customSpendRules) } : {})

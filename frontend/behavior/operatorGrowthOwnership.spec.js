@@ -155,7 +155,7 @@ it('拖动时离开规划条件会取消；卸载清理拖拽实例', async () =
 
 it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种模式及原培养清单、后两步保留', async () => {
   vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
-  plannerApi.putTrainingWorkspace.mockImplementation(async (_account, body) => ({ ...body, account_id: 'acc', revision: 2 }))
+  plannerApi.putTrainingWorkspace.mockImplementation(async (_account, body) => ({ ...body, account_id: 'acc', revision: body.expected_revision + 1 }))
   plannerApi.putStaminaSchedule.mockImplementation(async (_account, _plan, body) => {
     const saved = { ...body, account_id: 'acc', plan_id: 'plan', revision: body.expected_revision + 1 }
     plannerApi.getStaminaSchedule.mockResolvedValue(saved)
@@ -199,9 +199,9 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   await routine.findAll('.condition-summary-card')[1].trigger('click'); await flushPromises()
   const level = routine.findAllComponents(PlannerSelect)[0], option = level.props('options')[0]
   level.vm.$emit('update:modelValue', option.value); await flushPromises()
-  expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
-  await routine.get('form').trigger('submit'); await flushPromises()
   expect(plannerApi.putTrainingWorkspace).toHaveBeenCalledTimes(1)
+  await routine.get('form').trigger('submit'); await flushPromises()
+  expect(plannerApi.putTrainingWorkspace).toHaveBeenCalledTimes(2)
   expect(routine.findAll('.condition-summary-card')[1].text()).toContain('风火 1 层')
   const settings = sources.vm.$
   await click('按目标天数规划')
