@@ -1139,6 +1139,8 @@
               </template>
             </ResourceBalanceReport>
             <HeartPaperChangeReport
+              :key="JSON.stringify([auth.userInfo?.id, accountId])"
+              :change-count="onHeartPaperChange"
               v-if="reportBook === 'heartPaper' && activeTab === 'acquired'"
               :records="acquiredAllRecords"
               :from="heartPaperReportRange.from"
@@ -1753,6 +1755,7 @@ import {
   listRecords,
   deleteRecord,
   restoreRecord,
+  changeHeartPaperCount,
   listAccounts,
   listAgentFavorites,
   addAgentFavorite,
@@ -4244,6 +4247,24 @@ function previewInventoryPaste() {
 function restartInventoryImport() {
   discardInventoryImport();
 }
+async function onHeartPaperChange(change) {
+  const owner = auth.userInfo?.id;
+  const account = accountId.value;
+  if (!owner || !inventoryAccountReady.value || appliedAcquiredKey.value !== currentAcquiredKey.value)
+    throw new Error("请先查看当前账号和日期范围的统计");
+  const sameAccount = () => !inventoryDisposed && auth.userInfo?.id === owner && accountId.value === account;
+  try {
+    await changeHeartPaperCount(account, change, owner);
+  } catch (err) {
+    if (err?.code === "entry_count_changed" && sameAccount()) {
+      await refreshAfterInventoryImport();
+      throw new Error(change.value === null ? "持有数已变化，请核对后再撤销" : "持有数已变化，请取消编辑，核对新数量后再改");
+    }
+    throw new Error(humanErr(err, "未能更新持有数，请重试"));
+  }
+  if (sameAccount()) await refreshAfterInventoryImport();
+}
+
 async function refreshAfterInventoryImport() {
   inventoryReportRefreshPending = false;
   let stockRead;

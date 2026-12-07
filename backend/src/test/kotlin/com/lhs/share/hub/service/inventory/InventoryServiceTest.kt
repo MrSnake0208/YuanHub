@@ -14,6 +14,7 @@ import com.lhs.share.hub.repository.InventoryCurrentRepository
 import com.lhs.share.hub.repository.InventoryDeletedRecordRepository
 import com.lhs.share.hub.repository.InventoryRecordRepository
 import com.lhs.share.hub.repository.InventoryRevisionRepository
+import com.lhs.share.hub.repository.InventoryUndoId
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.InventoryCurrent
 import com.lhs.share.hub.repository.entity.InventoryDeletedRecord
@@ -160,10 +161,24 @@ class InventoryServiceTest {
             val id = firstArg<String>()
             records.entries.removeIf { it.value.id == id }
         }
-        every { recordRepository.findByUserIdAndAccountIdOrderByEffectiveAtAsc(any(), any()) } answers {
-            val userId = firstArg<String>()
-            val accountId = secondArg<String>()
-            records.values.filter { it.userId == userId && it.accountId == accountId }.sortedBy { it.effectiveAt }
+        every { recordRepository.replayUndoIds(any(), any(), any()) } answers {
+            records.values.filter {
+                it.userId == firstArg<String>() && it.accountId == secondArg<String>() && it.entityType == thirdArg<String>()
+            }
+                .filter { it.recordType == "resource_delta" && it.transactionId?.startsWith("upgrade_") == true }
+                .map { InventoryUndoId(checkNotNull(it.transactionId)) }
+        }
+        every { recordRepository.streamForReplay(any(), any(), any()) } answers {
+            records.values.filter {
+                it.userId == firstArg<String>() && it.accountId == secondArg<String>() && it.entityType == thirdArg<String>()
+            }
+                .sortedWith(compareBy<InventoryRecord> { it.effectiveAt }.thenBy {
+                    when (it.recordType) {
+                        "reward_delta", "resource_delta" -> 0
+                        "stock_snapshot" -> 1
+                        else -> 2
+                    }
+                }.thenBy { it.resourceRevision }.thenBy { it.id }).stream()
         }
         every { recordRepository.findRewardsForExport(any(), any(), any(), any()) } answers {
             records.values.filter {

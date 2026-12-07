@@ -9,12 +9,14 @@ import com.lhs.share.hub.controller.inventory.response.InventoryAcquiredSummaryR
 import com.lhs.share.hub.controller.inventory.response.InventoryAnnotationEntry
 import com.lhs.share.hub.controller.inventory.response.InventoryAnnotationPreview
 import com.lhs.share.hub.controller.inventory.response.InventoryCurrentResponse
+import com.lhs.share.hub.controller.inventory.response.InventoryEntryCorrectionResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryExportAccountDto
 import com.lhs.share.hub.controller.inventory.response.InventoryExportEntryDto
 import com.lhs.share.hub.controller.inventory.response.InventoryExportRecordDto
 import com.lhs.share.hub.controller.inventory.response.InventoryExportResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryImportResult
 import com.lhs.share.hub.controller.inventory.response.InventoryItemSummaryResponse
+import com.lhs.share.hub.controller.inventory.response.InventoryRecordEntryDto
 import com.lhs.share.hub.controller.inventory.response.InventoryRecordListItemDto
 import com.lhs.share.hub.controller.inventory.response.InventoryRecordPageResponse
 import com.lhs.share.hub.repository.InventoryCurrentRepository
@@ -202,6 +204,13 @@ class InventoryService(
                             if (games != accountGames) annotationStale()
                             prepareRecords(userId, ordered, games, warnings, annotation = true)
                         }
+                        // Even a history-only agent import changes the input to a concurrent replay.
+                        if (annotationRevision == null) {
+                            transactionRecords.filter { !it.duplicate && it.validated.record.entityType == ENTITY_AGENT }
+                                .map { it.validated.record.accountId }.distinct().sorted().forEach { accountId ->
+                                    fenceAgentHistory(userId, accountId, accountGames.getValue(accountId))
+                                }
+                        }
                         if (annotationRevision != null && transactionRecords.any { !it.duplicate }) {
                             val accountId = checkNotNull(restrictedAccountId)
                             if (!accountRepository.fenceRecruitmentWrite(userId, accountId, accountGames.getValue(accountId))) {
@@ -280,6 +289,10 @@ class InventoryService(
                     ) {
                         return resolveAnnotationConflict(userId, request, accountGames, ordered, annotationRevision)
                     }
+                }
+                if (annotationRevision == null && isWriteConflict(e)) {
+                    if (attempt < MAX_TRANSACTION_ATTEMPTS - 1) return@repeat
+                    throw inventoryBusy()
                 }
                 throw e
             }
@@ -580,7 +593,7 @@ class InventoryService(
         val existingById = existing.entries.associateBy { it.id }
         return newReq.entries.all { e ->
             val e2 = existingById[e.id] ?: return@all false
-            e2.count == e.count && e2.name == e.name
+            (e2.originalCount ?: e2.count) == e.count && e2.name == e.name
         }
     }
 
@@ -796,23 +809,22 @@ class InventoryService(
      * 协议 5.1 §6.1:错误记录由平台管理接口撤销;删除后历史统计不再包含该记录。
      */
     fun deleteRecord(userId: String, accountId: String, recordId: String) {
-        requireAccount(userId, accountId)
-        val record = recordRepository.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId)
-            ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "record_not_found", "Record not found", recordId)
-        if (record.transactionId?.startsWith("reset_") == true) {
-            throw InventoryApiException(HttpStatus.CONFLICT, "reset_record_delete_forbidden", "请到密探的重置记录中整笔撤销，不能单独删除库存流水", recordId)
-        }
-        if (record.recordType == CONSUMPTION_DELTA || record.transactionId?.startsWith("upgrade_") == true) {
-            throw InventoryApiException(
-                HttpStatus.CONFLICT,
-                "consumption_record_delete_forbidden",
-                "Consumption records cannot be deleted without rolling back their business operation",
-                recordId,
-            )
-        }
-        val entityType = record.entityType
-
         transactionTemplate.executeWithoutResult {
+            requireAccount(userId, accountId)
+            val record = recordRepository.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId)
+                ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "record_not_found", "Record not found", recordId)
+            if (record.transactionId?.startsWith("reset_") == true) {
+                throw InventoryApiException(HttpStatus.CONFLICT, "reset_record_delete_forbidden", "请到密探的重置记录中整笔撤销，不能单独删除库存流水", recordId)
+            }
+            if (record.recordType == CONSUMPTION_DELTA || record.transactionId?.startsWith("upgrade_") == true) {
+                throw InventoryApiException(
+                    HttpStatus.CONFLICT,
+                    "consumption_record_delete_forbidden",
+                    "Consumption records cannot be deleted without rolling back their business operation",
+                    recordId,
+                )
+            }
+            val entityType = record.entityType
             val previous = deletedRecordRepository.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId)
             deletedRecordRepository.save(
                 InventoryDeletedRecord(
@@ -857,28 +869,82 @@ class InventoryService(
         }
     }
 
+    private fun inventoryBusy() = InventoryApiException(HttpStatus.CONFLICT, "inventory_busy", "库存正在更新，请稍后重试")
+
+    private fun isWriteConflict(error: Exception) = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<MongoException>()
+        .any { it.code == 112 || it.hasErrorLabel("TransientTransactionError") }
+
+    private fun fenceAgentHistory(userId: String, accountId: String, game: String) {
+        if (!accountRepository.fenceRecruitmentWrite(userId, accountId, game)) throw inventoryBusy()
+    }
+
+    fun correctEntry(
+        userId: String,
+        accountId: String,
+        recordId: String,
+        entryId: String,
+        expectedCount: Long,
+        count: Long?,
+    ): InventoryEntryCorrectionResponse {
+        if (expectedCount !in 0..MAX_COUNT || (count != null && count !in 0..MAX_COUNT)) {
+            throw schemaError("数量必须在 0 到 $MAX_COUNT 之间", recordId, entryId)
+        }
+        try {
+            return checkNotNull(
+                transactionTemplate.execute {
+                    val game = requireAccount(userId, accountId).game
+                    fenceAgentHistory(userId, accountId, game)
+                    val record = recordRepository.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId)
+                        ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "record_not_found", "找不到这条库存记录", recordId)
+                    if (record.entityType != ENTITY_AGENT || record.recordType != STOCK_SNAPSHOT) {
+                        throw schemaError("只可修正心纸库存快照", recordId, entryId)
+                    }
+                    val entry = record.entries.firstOrNull { it.id == entryId }
+                        ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "entry_not_found", "快照中没有这位密探", recordId, entryId)
+                    if (entry.count != expectedCount) {
+                        throw InventoryApiException(HttpStatus.CONFLICT, "entry_count_changed", "持有数已变化，请重新核对后再改", recordId, entryId)
+                    }
+                    val original = entry.originalCount ?: entry.count
+                    val value = count ?: original
+                    val updated = entry.copy(count = value, originalCount = original.takeUnless { it == value })
+                    val revision = if (updated == entry) {
+                        checkNotNull(inventoryRevisionRepository).findByUserIdAndAccountId(userId, accountId)?.revision ?: 0L
+                    } else {
+                        if (count != null && value != original && value > 0 && !catalogService.agentMatchesGame(entryId, game)) {
+                            throw schemaError("这位密探不属于当前游戏，不能填写非零持有数", recordId, entryId)
+                        }
+                        recordRepository.save(record.copy(entries = record.entries.map { if (it.id == entryId) updated else it }))
+                        try {
+                            rebuildCurrent(userId, accountId, ENTITY_AGENT)
+                        } catch (e: IllegalStateException) {
+                            throw InventoryApiException(HttpStatus.CONFLICT, "entry_replay_conflict", "后续库存操作依赖这次持有数，无法保存", recordId, entryId)
+                        }
+                        val nextRevision = checkNotNull(bumpInventoryRevision(userId, accountId))
+                        events?.publishChange(userId, accountId, "inventory_changed")
+                        nextRevision
+                    }
+                    InventoryEntryCorrectionResponse(InventoryRecordEntryDto.of(updated), revision)
+                },
+            )
+        } catch (e: Exception) {
+            if (isWriteConflict(e) || e is DuplicateKeyException) throw inventoryBusy()
+            throw e
+        }
+    }
+
     private fun rebuildCurrent(userId: String, accountId: String, entityType: String): Int {
         currentRepository.findByUserIdAndAccountIdAndEntityType(userId, accountId, entityType)?.let {
             currentRepository.deleteById(it.checkId())
         }
-        val remaining = recordRepository.findByUserIdAndAccountIdOrderByEffectiveAtAsc(userId, accountId)
-            .filter { it.entityType == entityType }
-            .sortedWith(
-                compareBy<InventoryRecord> { it.effectiveAt }
-                    .thenBy {
-                        when (it.recordType) {
-                            REWARD_DELTA -> 0
-                            RESOURCE_DELTA -> 0
-                            STOCK_SNAPSHOT -> 1
-                            else -> 2
-                        }
-                    }.thenBy { it.resourceRevision ?: Long.MIN_VALUE },
-            )
-        // 整笔撤销后扣除和退还相抵。后续重放也不能再要求这笔升级的历史材料仍然充足。
-        val undoneUpgrades = remaining.filter { it.recordType == RESOURCE_DELTA && it.transactionId?.startsWith("upgrade_") == true }
-            .mapNotNull { it.transactionId }.toSet()
-        remaining.filterNot { it.transactionId in undoneUpgrades }.forEach { replayRecord(userId, accountId, it) }
-        return remaining.size
+        val undone = recordRepository.replayUndoIds(userId, accountId, entityType).mapTo(mutableSetOf()) { it.transactionId }
+        var count = 0
+        recordRepository.streamForReplay(userId, accountId, entityType).use { records ->
+            records.forEach { record ->
+                if (record.transactionId !in undone) replayRecord(userId, accountId, record)
+                count++
+            }
+        }
+        return count
     }
 
     /**
@@ -1288,10 +1354,10 @@ class InventoryService(
             maxOfNotNull(current?.fullBaselineAt, current?.entries?.get(id)?.listedBaselineAt)
         }
 
-    private fun bumpInventoryRevision(userId: String, accountId: String) {
-        val repository = inventoryRevisionRepository ?: return
+    private fun bumpInventoryRevision(userId: String, accountId: String): Long? {
+        val repository = inventoryRevisionRepository ?: return null
         val current = repository.findByUserIdAndAccountId(userId, accountId)
-        repository.save(
+        return repository.save(
             InventoryRevision(
                 id = "$userId:$accountId",
                 userId = userId,
@@ -1299,7 +1365,7 @@ class InventoryService(
                 revision = (current?.revision ?: 0) + 1,
                 updatedAt = Instant.now(),
             ),
-        )
+        ).revision
     }
 
     private data class ValidatedRecord(

@@ -162,7 +162,7 @@
                       <span class="agent-rank">{{ a.comparable ? i + 1 : '' }}</span>
                       <img class="xinzhi-icon" :data-rarity="a.rarity" :src="xinzhiIconUrl(a.id)" alt="" width="36" height="36" loading="lazy" />
                       <span class="agent-name">
-                        <b>{{ a.name }}</b><em v-if="a.favorite">关注</em>
+                        <b>{{ a.name }}</b><em v-if="a.favorite">关注</em><em v-if="a.suspect" class="suspect">疑似扫错</em>
                         <small v-if="a.comparable">{{ a.startStock }} → {{ a.endStock }} 张 · 最近 {{ md(a.lastDay) }}</small>
                         <small v-else>只有一条可用记录，下次扫描后开始比较</small>
                       </span>
@@ -188,11 +188,11 @@
     </template>
   </section>
   <Teleport to="body">
-    <div v-if="sheetOpen && selectedAgent" class="sheet-mask" @click.self="sheetOpen = false">
+    <div v-if="sheetOpen && selectedAgent" class="sheet-mask" @click.self="!editing && !saving && (sheetOpen = false)">
       <div ref="sheetPanel" class="sheet" role="dialog" aria-modal="true" :aria-label="selectedAgent.name + ' 的心纸变化'" tabindex="-1">
         <div class="sheet-head">
           <span class="sheet-grip" aria-hidden="true"></span>
-          <button ref="sheetClose" type="button" class="sheet-close" @click="sheetOpen = false">关闭</button>
+          <button ref="sheetClose" type="button" class="sheet-close" :disabled="saving" @click="cancelEdit(); sheetOpen = false">关闭</button>
         </div>
         <div class="sheet-body agent-detail"><AgentDetail /></div>
       </div>
@@ -201,18 +201,19 @@
 </template>
 
 <script setup>
-import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { xinzhiIconUrl } from '../../api/request.js'
-import { useBodyScrollLock } from '../../composables/useBodyScrollLock.js'
-import { useModalFocus } from '../../composables/useModalFocus.js'
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Pencil } from '@lucide/vue'
+import { xinzhiIconUrl } from '@/api/request.js'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
+import { useModalFocus } from '@/composables/useModalFocus.js'
 import {
   buildHeartPaperHistory,
   crossesMissingDays,
   formatHeartPaperDay as md,
   summarizeHeartPaperDays,
   summarizeHeartPaperWeeks
-} from '../../data/inventory/heartPaperChange.js'
-import { resourceDayNumber } from '../../data/inventory/resourceBalance.js'
+} from '@/data/inventory/heartPaperChange.js'
+import { resourceDayNumber } from '@/data/inventory/resourceBalance.js'
 
 const props = defineProps({
   records: { type: Array, required: true },
@@ -223,7 +224,8 @@ const props = defineProps({
   favoriteError: String,
   loading: Boolean,
   truncated: Boolean,
-  error: String
+  error: String,
+  changeCount: { type: Function, required: true }
 })
 defineEmits(['retry', 'retry-favorites'])
 
@@ -326,7 +328,7 @@ const agentBarWidth = value => value / agentMax.value * 100 + '%'
 const selectedAgentId = ref('')
 const selectedPoint = ref('')
 const mobile = ref(false)
-const selectedAgent = computed(() => visibleAgents.value.find(agent => agent.id === selectedAgentId.value)
+const selectedAgent = computed(() => sortedAgents.value.find(agent => agent.id === selectedAgentId.value)
   || (mobile.value ? null : visibleAgents.value[0]))
 const sheetOpen = ref(false)
 const sheetPanel = ref(null)
@@ -335,7 +337,7 @@ const media = window.matchMedia('(max-width: 767px)')
 
 useModalFocus(sheetOpen, sheetPanel, {
   initialFocus: () => sheetClose.value,
-  onEscape: () => { sheetOpen.value = false },
+  onEscape: () => { if (editing.value) cancelEdit(true); else if (!saving.value) sheetOpen.value = false },
   preventRestoreScroll: true
 })
 useBodyScrollLock(sheetOpen)
@@ -365,11 +367,63 @@ watch(() => [props.from, props.to], () => {
 })
 watch(() => selectedAgent.value?.id, id => {
   selectedPoint.value = ''
+  editing.value = ''
+  saveError.value = ''
   if (!id) sheetOpen.value = false
 })
 watch(() => props.loading || !!props.error || !scannedDays.value, unavailable => {
   if (unavailable) sheetOpen.value = false
 })
+
+const expectedCount = ref(null)
+const editing = ref('')
+const draft = ref('')
+const saving = ref(false)
+const saveError = ref('')
+const editInput = ref(null)
+const editButton = ref(null)
+const draftValue = computed(() => /^\d{1,6}$/.test(draft.value) ? Number(draft.value) : null)
+
+function startEdit(point) {
+  selectedAgentId.value = selectedAgent.value.id
+  expectedCount.value = point.stock
+  selectedPoint.value = point.id
+  editing.value = point.id
+  draft.value = String(point.stock)
+  saveError.value = ''
+  nextTick(() => {
+    editInput.value?.focus()
+    editInput.value?.select()
+    if (mobile.value) editInput.value?.scrollIntoView({ block: 'center' })
+  })
+}
+function cancelEdit(restoreFocus = false) {
+  if (saving.value) return
+  editing.value = ''
+  saveError.value = ''
+  if (restoreFocus) nextTick(() => editButton.value?.focus({ preventScroll: true }))
+}
+async function submitCount(agent, point, undo = false) {
+  const value = undo ? null : draftValue.value
+  if (saving.value || (!undo && (value === null || value === point.stock))) return
+  selectedAgentId.value = agent.id
+  selectedPoint.value = point.id
+  saving.value = true
+  saveError.value = ''
+  try {
+    await props.changeCount({ recordId: point.id, agentId: agent.id, expectedCount: undo ? point.stock : expectedCount.value, value })
+    if (selectedAgent.value?.id === agent.id && selectedPoint.value === point.id) {
+      editing.value = ''
+      nextTick(() => editButton.value?.focus({ preventScroll: true }))
+    }
+  } catch (error) {
+    if (selectedAgent.value?.id === agent.id && selectedPoint.value === point.id) {
+      saveError.value = error?.message || (undo ? '撤销失败，请重试' : '保存失败，请重试')
+    }
+  } finally {
+    saving.value = false
+  }
+}
 
 const AgentDetail = defineComponent({
   setup() {
@@ -386,13 +440,74 @@ const AgentDetail = defineComponent({
       const active = pts.find(p => p.id === selectedPoint.value) || pts.at(-1)
       const activeIndex = pts.indexOf(active)
       const prev = activeIndex > 0 ? pts[activeIndex - 1] : null
+      const next = pts[activeIndex + 1] || null
+      const fixCount = pts.filter(p => p.originalCount != null).length
       const activeDelta = active.delta
-      const log = a.steps.filter(s => s.delta).slice().reverse()
+      const activeFix = active.originalCount != null
+      const isEditing = editing.value === active.id
+      const odd = active.suspect && next
+      const log = a.steps.filter(s => s.delta || s.originalCount != null).slice().reverse()
       const sub = [a.rarity === 5 ? '金卡' : a.rarity === 4 ? '紫卡' : a.rarity === 3 ? '蓝卡' : '', a.favorite ? '特别关注' : ''].filter(Boolean).join(' · ')
+      const select = p => {
+        if (saving.value) return
+        selectedPoint.value = p.id
+        if (editing.value !== p.id) cancelEdit()
+      }
+
+      const deltaText = activeDelta === null ? h('span', ' · 本期基准')
+        : activeDelta < 0 ? h('span', { class: 'is-used' }, ' · 较 ' + md(prev.day) + ' 用掉 ' + (-activeDelta))
+          : h('span', { class: activeDelta ? 'is-saved' : 'is-zero' }, ' · 较 ' + md(prev.day) + ' ' + (activeDelta ? '+' + activeDelta : '无变化'))
+
+      const inputError = saveError.value ? saveError.value + '（填写的数字已保留）'
+        : draft.value && draftValue.value === null ? '请输入 0 到 999999 之间的整数。' : ''
+      const pointPanel = isEditing
+        ? h('form', { class: 'point-panel is-editing', onKeydown: e => {
+          if (e.key === 'Escape') { e.stopPropagation(); cancelEdit(true) }
+        }, onSubmit: e => { e.preventDefault(); submitCount(a, active) } }, [
+          h('div', { class: 'point-row' }, [
+            h('label', { class: 'point-edit' }, [
+              h('b', md(active.day)), h('span', ' 持有'),
+              h('input', {
+                ref: editInput, value: draft.value, inputmode: 'numeric', autocomplete: 'off', disabled: saving.value,
+                'aria-label': md(active.day) + ' ' + a.name + ' 实际持有心纸',
+                'aria-invalid': inputError ? 'true' : undefined, 'aria-describedby': 'heart-paper-edit-hint',
+                onInput: e => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 6)
+                  if (e.target.value !== digits) e.target.value = digits
+                  draft.value = digits
+                  saveError.value = ''
+                }
+              }),
+              h('span', '张')
+            ]),
+            h('span', { class: 'point-actions' }, [
+              h('button', { type: 'button', class: 'text-btn', disabled: saving.value, onClick: () => cancelEdit(true) }, '取消'),
+              h('button', { type: 'submit', class: 'save-btn', disabled: saving.value || draftValue.value === null || draftValue.value === active.stock }, saving.value ? '保存中…' : '保存')
+            ])
+          ]),
+          h('p', { id: 'heart-paper-edit-hint', class: ['point-hint', { 'is-error': inputError }], role: inputError ? 'alert' : undefined },
+            inputError || [prev && '前次 ' + md(prev.day) + ' 持有 ' + prev.stock, next && '下次 ' + md(next.day) + ' 持有 ' + next.stock, activeFix && '扫描原为 ' + active.originalCount].filter(Boolean).join(' · ') || '填这天实际持有的数量。')
+        ])
+        : h('div', { class: 'point-panel' }, [
+          h('div', { class: 'point-row' }, [
+            h('p', { class: 'point-line', 'aria-live': 'polite' }, [h('b', md(active.day)), ' 持有 ' + number(active.stock), deltaText, active.source ? h('span', { class: 'nowrap' }, ' · ' + active.source) : null]),
+            h('button', { ref: editButton, type: 'button', class: ['fix-btn', { 'is-urgent': odd }], disabled: saving.value, onClick: () => startEdit(active) }, [h(Pencil, { size: 13, 'aria-hidden': 'true' }), odd ? '修正这天' : '改数量'])
+          ]),
+          activeFix
+            ? h('p', { class: 'point-hint' }, [
+              h('span', { class: 'fix-tag' }, '已修正'), ' 扫描原为 ' + active.originalCount + ' 张 · ',
+              h('button', { type: 'button', class: 'link-btn', disabled: saving.value, onClick: () => submitCount(a, active, true) }, saving.value ? '撤销中…' : '撤销修正'),
+              saveError.value ? h('span', { class: 'is-error', role: 'alert' }, ' ' + saveError.value) : null
+            ])
+            : odd
+              ? h('p', { class: 'point-hint is-odd' }, md(odd.day) + ' 又' + (odd.delta > 0 ? '回到 ' : '降到 ') + odd.stock + ' 张，可能是这次扫错了。')
+              : h('p', { class: 'point-hint' }, activeDelta !== null && activeDelta < 0 ? '心纸变少多为升星、觉醒等养成。' : '数字不对可以改，只影响这位密探这一天。')
+        ])
+
       return h('div', { class: 'detail-inner' }, [
         h('header', { class: 'detail-head' }, [
           h('img', { class: 'xinzhi-icon', 'data-rarity': a.rarity, src: xinzhiIconUrl(a.id), alt: '', width: 48, height: 48 }),
-          h('div', [h('h4', a.name), h('small', sub)])
+          h('div', [h('h4', a.name), h('small', [sub, fixCount ? h('span', { class: 'fix-count' }, ' · 已修正 ' + fixCount + ' 处') : null])])
         ]),
         h('dl', { class: 'detail-stats' }, [
           h('div', [h('dt', '本期攒下'), h('dd', { class: a.saved ? 'is-saved' : 'is-zero' }, a.comparable ? '+' + a.saved : '基准')]),
@@ -400,42 +515,50 @@ const AgentDetail = defineComponent({
           h('div', [h('dt', a.endNote ? '最后记录' : '持有'), h('dd', a.comparable ? a.startStock + ' → ' + a.endStock : number(a.endStock))])
         ]),
         pts.length ? h('div', { class: 'detail-chart' }, [
-          h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': a.name + ' 本期心纸持有变化，虚线表示跨越未更新日期，金色段表示用于养成' }, [
+          h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': a.name + ' 本期心纸持有变化，虚线表示跨越未更新日期，金色段表示用于养成，蓝圈表示已修正' }, [
             ...[padY, H / 2, H - padY].map(gy => h('line', { class: 'grid-line', x1: padX, x2: W - padX, y1: gy, y2: gy })),
             ...pts.slice(1).map((p, i) => h('line', {
               class: { 'series-line': true, 'is-used': p.stock < pts[i].stock },
               x1: x(pts[i]), y1: y(pts[i].stock), x2: x(p), y2: y(p.stock),
               'stroke-dasharray': crossesMissingDays(p.day, pts[i].day) ? '5 4' : undefined
             })),
-            ...pts.map((p, i) => {
+            ...pts.flatMap((p, i) => {
               const usedHere = i > 0 && p.stock < pts[i - 1].stock
-              const props = {
+              const fixed = p.originalCount != null
+              const attrs = {
                 cx: x(p), cy: y(p.stock), tabindex: 0, role: 'button',
-                'aria-label': md(p.day) + ' 持有 ' + p.stock + (usedHere ? '，用掉 ' + (pts[i - 1].stock - p.stock) : ''),
-                onClick: () => { selectedPoint.value = p.id },
-                onKeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedPoint.value = p.id } }
+                'aria-label': md(p.day) + ' 持有 ' + p.stock + (usedHere ? '，用掉 ' + (pts[i - 1].stock - p.stock) : '') + (fixed ? '，已修正' : ''),
+                onClick: () => select(p),
+                onKeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(p) } }
               }
-              if (usedHere) return h('text', { ...props, class: { 'series-star': true, 'is-active': p === active }, x: x(p), y: y(p.stock) + 5, 'text-anchor': 'middle' }, '✦')
-              return h('circle', { ...props, class: { 'series-point': true, 'is-active': p === active }, r: p === active ? 5 : 3.5 })
+              const hit = h('circle', { class: 'series-hit', cx: x(p), cy: y(p.stock), r: 12, 'aria-hidden': 'true', onClick: () => select(p) })
+              if (usedHere && !fixed) return [hit, h('text', { ...attrs, class: { 'series-star': true, 'is-active': p === active }, x: x(p), y: y(p.stock) + 5, 'text-anchor': 'middle' }, '✦')]
+              return [hit, h('circle', { ...attrs, class: { 'series-point': true, 'is-active': p === active, 'is-corrected': fixed }, r: p === active ? 5 : 3.5 })]
             })
           ]),
           h('div', { class: 'chart-axis' }, [h('span', md(props.from)), h('span', md(props.to))]),
-          h('p', { class: 'point-line', 'aria-live': 'polite' }, [
-            h('b', md(active.day)), ' 持有 ' + number(active.stock),
-            activeDelta === null ? h('span', ' · 本期基准')
-              : activeDelta < 0 ? h('span', { class: 'is-used' }, ' · 较 ' + md(prev.day) + ' 用掉 ' + (-activeDelta) + '（多为升星、觉醒等养成）')
-                : h('span', { class: activeDelta ? 'is-saved' : 'is-zero' }, ' · 较 ' + md(prev.day) + ' ' + (activeDelta ? '+' + activeDelta : '无变化')),
-            active.source ? ' · ' + active.source : ''
-          ])
+          pointPanel
         ]) : null,
         a.endNote ? h('p', { class: 'detail-note' }, a.endNote + '，之后的变化未知。') : null,
         h('h5', '变化记录'),
         log.length
-          ? h('ol', { class: 'change-log' }, log.map(s => h('li', { key: s.id, class: { 'is-used': s.delta < 0 } }, [
-            h('time', md(s.day)),
-            h('span', crossesMissingDays(s.day, s.previousDay) ? '较 ' + md(s.previousDay) : '较前一天'),
-            h('b', { class: s.delta < 0 ? 'is-used' : 'is-saved' }, s.delta < 0 ? '✦ 用掉 ' + (-s.delta) : '+' + s.delta)
-          ])))
+          ? h('ol', { class: 'change-log' }, log.map(s => {
+            const fixed = s.originalCount != null
+            const suspect = s.suspect
+            return h('li', { key: s.id, class: { 'is-used': s.delta < 0, 'is-active': s.id === active.id, 'is-suspect': suspect } }, [
+              h('button', { type: 'button', class: 'log-row', 'aria-pressed': s.id === active.id, onClick: () => select(s) }, [
+                h('time', md(s.day)),
+                h('span', [crossesMissingDays(s.day, s.previousDay) ? '较 ' + md(s.previousDay) : '较前一天',
+                  fixed ? h('em', { class: 'fix-tag' }, '已修正') : suspect ? h('em', { class: 'suspect-tag' }, '疑似扫错') : null]),
+                h('b', { class: s.delta < 0 ? 'is-used' : s.delta ? 'is-saved' : 'is-zero' }, s.delta < 0 ? '✦ 用掉 ' + (-s.delta) : s.delta ? '+' + s.delta : '无变化')
+              ]),
+              h('button', {
+                type: 'button', class: ['log-edit', { 'is-urgent': suspect }], disabled: saving.value,
+                'aria-label': '修改 ' + md(s.day) + ' 的持有数', title: '修改这天的持有数',
+                onClick: () => startEdit(s)
+              }, suspect ? [h(Pencil, { size: 12, 'aria-hidden': 'true' }), '修正'] : [h(Pencil, { size: 14, 'aria-hidden': 'true' })])
+            ])
+          }))
           : h('p', { class: 'detail-note' }, a.comparable ? '本期记录之间没有变化。' : '只有一条可用记录，下次扫描后开始比较。')
       ])
     }
@@ -577,6 +700,7 @@ h2, h3, h4 { margin: 0; font-family: var(--font-s); font-weight: 900 }
 .agent-list img { border-radius: 6px }
 .agent-name { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 2px 6px }
 .agent-name b { font-size: 14px }
+.agent-name em.suspect { border: 1px solid var(--accent); background: transparent }
 .agent-name em { padding: 0 5px; border-radius: 4px; background: var(--theme-wash, var(--cream)); color: var(--theme-accent-text, var(--accent-strong)); font-size: 10px; font-style: normal; font-weight: 800 }
 .agent-name small { flex-basis: 100%; color: var(--ink-60); font: 600 11px var(--font-d) }
 .agent-bar { display: block; height: 6px; border-radius: 3px; background: var(--cream) }
@@ -598,7 +722,8 @@ h2, h3, h4 { margin: 0; font-family: var(--font-s); font-weight: 900 }
 .agent-detail :deep(.detail-stats dt) { color: var(--ink-60); font-size: 11px }
 .agent-detail :deep(.detail-stats dd) { margin: 2px 0 0; font: 900 16px var(--font-d); white-space: nowrap }
 .agent-detail :deep(.detail-chart) { margin-top: 14px; padding: 8px 8px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface) }
-.agent-detail :deep(svg) { display: block; width: 100%; height: auto; overflow: visible }
+.agent-detail :deep(.detail-chart > svg) { display: block; width: 100%; height: auto; overflow: visible }
+.agent-detail :deep(.fix-btn svg), .agent-detail :deep(.log-edit svg) { flex: none }
 .agent-detail :deep(.grid-line) { stroke: var(--line) }
 .agent-detail :deep(.series-line) { stroke: var(--theme-success-text, #527658); stroke-width: 2; opacity: .75 }
 .agent-detail :deep(.series-line.is-used) { stroke: var(--accent); opacity: 1 }
@@ -608,11 +733,43 @@ h2, h3, h4 { margin: 0; font-family: var(--font-s); font-weight: 900 }
 .agent-detail :deep(svg [tabindex]:focus-visible) { outline: 2px solid var(--accent-strong); outline-offset: 2px }
 .agent-detail :deep(.series-star.is-active) { font-size: 20px }
 .agent-detail :deep(.chart-axis) { display: flex; justify-content: space-between; color: var(--ink-35); font: 11px var(--font-d) }
-.agent-detail :deep(.point-line) { margin: 6px 0 0; font-size: 12px }
+.agent-detail :deep(.point-panel) { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line) }
+.agent-detail :deep(.point-row) { display: flex; min-height: 32px; align-items: center; justify-content: space-between; gap: 8px }
+.agent-detail :deep(.point-line) { min-width: 0; margin: 0; font-size: 12px; line-height: 1.5 }
+.agent-detail :deep(.point-edit) { display: inline-flex; align-items: center; gap: 6px; font-size: 12px }
+.agent-detail :deep(.point-edit input) { width: 72px; min-height: 30px; padding: 3px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); color: var(--ink); font: 800 14px var(--font-d); text-align: right }
+.agent-detail :deep(.point-edit input[aria-invalid=true]) { border-color: var(--theme-danger-text) }
+.agent-detail :deep(.point-actions) { display: inline-flex; flex: none; align-items: center; gap: 4px }
+.agent-detail :deep(.text-btn) { position: relative; flex: none; min-height: 28px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; font-weight: 700 }
+.agent-detail :deep(.text-btn::after), .agent-detail :deep(.save-btn::after), .agent-detail :deep(.link-btn::after) { content: ''; position: absolute; inset: -6px -2px }
+.agent-detail :deep(.save-btn) { position: relative; min-height: 28px; padding: 3px 12px; border: 0; border-radius: 6px; background: var(--tea); color: var(--on-strong); font-size: 12px; font-weight: 800 }
+.agent-detail :deep(.save-btn:disabled), .agent-detail :deep(.text-btn:disabled) { opacity: .5; cursor: default }
+.agent-detail :deep(.point-hint) { min-height: 18px; margin: 4px 0 0; color: var(--ink-60); font-size: 11px; line-height: 1.6 }
+.agent-detail :deep(.point-hint.is-error), .agent-detail :deep(.is-error) { color: var(--theme-danger-text); font-weight: 700 }
+.agent-detail :deep(.link-btn) { position: relative; padding: 0; border: 0; background: none; color: var(--theme-accent-text, var(--accent-strong)); font-size: 11px; font-weight: 800; text-decoration: underline; text-underline-offset: 2px }
+.agent-detail :deep(.fix-tag) { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid var(--theme-info-line, var(--brand-blue)); border-radius: 4px; color: var(--theme-info-text, var(--brand-blue)); font-size: 10px; font-style: normal; font-weight: 800 }
+.agent-detail :deep(.fix-count) { color: var(--theme-info-text, var(--brand-blue)); font-weight: 700 }
+.agent-detail :deep(.series-hit) { fill: transparent; cursor: pointer }
+.agent-detail :deep(.point-hint .fix-tag) { margin-left: 0 }
+.agent-detail :deep(.series-point.is-corrected) { fill: var(--surface); stroke: var(--theme-info-text, var(--brand-blue)); stroke-width: 2 }
+.agent-detail :deep(.series-point.is-corrected.is-active) { fill: var(--theme-info-text, var(--brand-blue)); stroke: var(--surface) }
 .agent-detail :deep(.point-line b) { font-family: var(--font-d) }
 .agent-detail :deep(h5) { margin: 14px 0 0; font: 900 13px var(--font-s) }
 .agent-detail :deep(.change-log) { max-height: 220px; margin: 6px 0 0; padding: 0; overflow: auto; list-style: none; font-size: 12px }
-.agent-detail :deep(.change-log li) { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; padding: 6px; border-bottom: 1px dashed var(--line) }
+.agent-detail :deep(.change-log li) { display: flex; align-items: center; gap: 4px; border-bottom: 1px dashed var(--line) }
+.agent-detail :deep(.log-row) { display: grid; min-width: 0; flex: 1; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px; border: 0; border-radius: 6px; background: transparent; text-align: left; font-size: 12px }
+.agent-detail :deep(.change-log li.is-active .log-row) { box-shadow: inset 0 0 0 1px var(--accent) }
+@media (hover: hover) { .agent-detail :deep(.log-row:hover) { background: color-mix(in srgb, var(--yellow) 10%, transparent) } }
+.agent-detail :deep(.log-edit) { position: relative; display: inline-flex; flex: none; min-width: 28px; height: 26px; align-items: center; justify-content: center; gap: 3px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-60); font-size: 12px; font-weight: 800 }
+.agent-detail :deep(.log-edit::after) { content: ''; position: absolute; inset: -6px -3px }
+@media (hover: hover) { .agent-detail :deep(.log-edit:hover) { border-color: var(--accent); color: var(--ink) } }
+.agent-detail :deep(.log-edit.is-urgent), .agent-detail :deep(.fix-btn.is-urgent) { border-color: var(--tea); background: var(--tea); color: var(--on-strong) }
+.agent-detail :deep(.suspect-tag) { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; color: var(--theme-accent-text, var(--accent-strong)); font-size: 10px; font-style: normal; font-weight: 800 }
+.agent-detail :deep(.fix-btn) { position: relative; display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 30px; padding: 4px 11px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); color: var(--theme-accent-text, var(--accent-strong)); font-size: 12px; font-weight: 800 }
+.agent-detail :deep(.fix-btn::after) { content: ''; position: absolute; inset: -6px -2px }
+.agent-detail :deep(.fix-btn:disabled) { opacity: .5; cursor: default }
+.agent-detail :deep(.nowrap) { white-space: nowrap }
+.agent-detail :deep(.point-hint.is-odd) { color: var(--theme-accent-text, var(--accent-strong)); font-weight: 700 }
 .agent-detail :deep(.change-log li.is-used) { border-radius: 6px; background: color-mix(in srgb, var(--yellow) 30%, transparent) }
 .agent-detail :deep(.change-log time) { font: 700 12px var(--font-d) }
 .agent-detail :deep(.change-log span) { color: var(--ink-60) }
@@ -680,5 +837,11 @@ h2, h3, h4 { margin: 0; font-family: var(--font-s); font-weight: 900 }
   .search-field input { width: 100% }
   .agents-layout { display: block }
   .agent-list button { grid-template-columns: 18px 36px minmax(0, 1fr) auto; gap: 8px; padding: 8px 10px 8px 6px }
+  /* iOS 输入框小于 16px 会放大页面 */
+  .agent-detail :deep(.point-edit input) { font-size: 16px }
+  /* 抽屉内只保留一层滚动 */
+  .sheet-body.agent-detail :deep(.change-log) { max-height: none; overflow: visible }
+  .agent-detail :deep(.text-btn), .agent-detail :deep(.save-btn), .agent-detail :deep(.fix-btn) { min-height: 32px }
+  .agent-detail :deep(.log-edit) { min-width: 32px; height: 32px }
 }
 </style>

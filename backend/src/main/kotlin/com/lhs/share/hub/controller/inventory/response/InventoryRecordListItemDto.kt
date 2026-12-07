@@ -1,6 +1,7 @@
 package com.lhs.share.hub.controller.inventory.response
 
 import com.lhs.share.hub.repository.entity.InventoryRecord
+import com.lhs.share.hub.repository.entity.RecordEntry
 import java.time.Instant
 
 /**
@@ -35,7 +36,7 @@ data class InventoryRecordListItemDto(
             receivedAt = record.receivedAt,
             stockEffect = record.stockEffect,
             transactionId = record.transactionId,
-            entries = record.entries.map { InventoryRecordEntryDto(id = it.id, name = it.name, count = it.count) },
+            entries = record.entries.map(InventoryRecordEntryDto::of),
             resourceRevision = record.resourceRevision,
         )
     }
@@ -48,4 +49,13 @@ data class InventoryRecordEntryDto(
     val id: String,
     val name: String?,
     val count: Long,
-)
+    val originalCount: Long? = null,
+) {
+    val corrected: Boolean get() = originalCount != null
+
+    companion object {
+        fun of(entry: RecordEntry) = InventoryRecordEntryDto(entry.id, entry.name, entry.count, entry.originalCount)
+    }
+}
+
+data class InventoryEntryCorrectionResponse(val entry: InventoryRecordEntryDto, val inventoryRevision: Long)

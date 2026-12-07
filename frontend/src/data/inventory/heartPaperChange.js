@@ -8,6 +8,12 @@ export function crossesMissingDays(day, previousDay) {
   return !!previousDay && resourceDayNumber(day) - resourceDayNumber(previousDay) > 1
 }
 
+function isSuspiciousPoint(point, next) {
+  if (point.originalCount != null || point.delta === null || !next) return false
+  const out = Math.abs(point.delta), back = Math.abs(next.delta)
+  return out >= 10 && Math.sign(point.delta) !== Math.sign(next.delta) && back * 100 >= out * 80 && back * 100 <= out * 125
+}
+
 export function buildHeartPaperHistory(records, from, to) {
   const snapshots = records
     .filter(record => record.record_type === 'stock_snapshot' && record.entity_type === 'agent')
@@ -40,7 +46,7 @@ export function buildHeartPaperHistory(records, from, to) {
         history = { id: entry.id, name: agent?.name || entry.name || entry.id, rarity: agent?.rarity, points: [] }
         histories.set(entry.id, history)
       }
-      const point = { id: record.record_id, day, stock: entry.count, source }
+      const point = { id: record.record_id, day, stock: entry.count, originalCount: entry.original_count ?? null, source }
       // Keep just the last explicit count preceding the interval for each agent.
       if (day < from) history.points[0] = point
       else if (history.points.at(-1)?.day === day) history.points[history.points.length - 1] = point
@@ -50,6 +56,7 @@ export function buildHeartPaperHistory(records, from, to) {
 
   const agents = Array.from(histories.values(), ({ points, ...agent }) => {
     const series = compareStockPoints(points)
+    series.forEach((point, i) => { point.suspect = isSuspiciousPoint(point, series[i + 1]) })
     const steps = series.slice(1)
     const first = series[0]
     const last = series.at(-1)
@@ -58,6 +65,7 @@ export function buildHeartPaperHistory(records, from, to) {
       ...agent,
       series,
       steps,
+      suspect: series.some(point => point.suspect),
       saved: steps.reduce((sum, step) => sum + Math.max(0, step.delta), 0),
       used: steps.reduce((sum, step) => sum + Math.max(0, -step.delta), 0),
       comparable: steps.length > 0,

@@ -157,10 +157,12 @@ export INVENTORY_API_TOKEN='replace-with-local-api-token'
 
 ### 密探心纸库存与特别关注
 
-密探心纸沿用库存交换协议 v2，不提供单独的库存写接口。使用 `POST /v1/inventory/import` 导入
+密探心纸盘点沿用库存交换协议 v2。使用 `POST /v1/inventory/import` 导入
 `record_type=stock_snapshot`、`entity_type=agent` 的记录，再通过
 `GET /v1/inventory/current?account_id=...&entity_type=agent` 查询。`full` 快照替换该子账号的完整密探库存，
 `listed` 只覆盖列出的密探。条目中的 `name` 仅作为流水展示值，库存写入不会修改公共目录。
+
+本人可用 JWT 在 `/v1/inventory/records/{recordId}/entries/{entryId}?account_id=...` 修正已有心纸快照：PATCH 提交 `{count, expected_count}`，DELETE 附加查询参数 `expected_count` 撤销。修正后重放库存，原始扫描重传仍视为重复。
 
 特别关注只支持普通登录 JWT，不属于 OpenAPI Token scope，也不进入库存流水或交换档案 v2：
 
