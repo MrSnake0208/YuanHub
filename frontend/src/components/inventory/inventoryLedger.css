@@ -2651,17 +2651,40 @@
 }
 
 .sh-heart-spark {
+  position: relative;
   padding: 5px 12px 0;
+}
+
+.sh-spark-tick {
+  fill: var(--ink-60);
+  font: 700 var(--fs-badge)/1 var(--font-d);
+  pointer-events: none;
+}
+
+.sh-spark-tooltip {
+  top: auto;
+  right: auto;
+  bottom: calc(100% - 8px);
+  left: clamp(130px, var(--tip-x), 100% - 130px);
+  width: 244px;
+  max-width: calc(100% - 16px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-align: center;
 }
 
 .sh-spark-point {
   cursor: pointer;
 }
 
+.sh-spark-dot { pointer-events: none; }
+.sh-spark-dot.is-quiet { opacity: .65; }
+
 .sh-spark-point:is(:focus-visible, .is-active) .sh-spark-dot {
   r: 4.5px;
   stroke: var(--tea);
   stroke-width: 2;
+  opacity: 1;
 }
 
 .sh-scan-toolbar {
@@ -2850,7 +2873,6 @@
   .sh-heart-overview .sh-kpi-cell:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
   .sh-heart-overview .sh-kpi-val { font-size: 21px; }
 
-  .sh-heart-spark .sh-svg { height: 66px; }
   .sh-scan-row { min-height: 36px; padding-block: 3px; }
   .sh-scan-row .sh-btn-text { min-height: 28px; }
 

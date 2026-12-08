@@ -1252,7 +1252,19 @@ const rangePresets = [
   { id: "this-month", label: "本月" },
   { id: "last-month", label: "上月" },
 ];
-const reportBook = ref(openRecentHarvest ? "base" : "resources");
+const savedReportBook = usePersistedTab(
+  "yh_inventory_stats_book",
+  "resources",
+  reportBooks.map(book => book.id),
+);
+const recentHarvestOverride = ref(openRecentHarvest);
+const reportBook = computed({
+  get: () => recentHarvestOverride.value ? "base" : savedReportBook.value,
+  set: book => {
+    savedReportBook.value = book;
+    recentHarvestOverride.value = false;
+  },
+});
 const acquiredLoading = ref(false);
 const acquiredError = ref("");
 const acquiredAllRecords = ref([]);

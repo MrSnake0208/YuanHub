@@ -242,46 +242,36 @@
         </div>
 
         <!-- 密探个人扫描走势微图 -->
-        <div class="sh-heart-spark">
-          <svg class="sh-svg" viewBox="0 0 420 66" preserveAspectRatio="none" role="group" :aria-label="`${selectedRow.agent.name}心纸走势`">
-            <line x1="34" x2="408" y1="9" y2="9" stroke="var(--line)" stroke-dasharray="3 3" />
-            <line x1="34" x2="408" y1="48" y2="48" stroke="var(--line)" stroke-dasharray="3 3" />
-            <text x="30" y="13" text-anchor="end" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)" font-weight="700">
-              {{ sparkMeta.max }}
-            </text>
-            <text x="30" y="51" text-anchor="end" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)" font-weight="700">
-              {{ sparkMeta.min }}
-            </text>
-            <path
-              :d="sparkMeta.path"
-              fill="none"
-              stroke="var(--tea)"
-              stroke-width="2"
-              stroke-linejoin="round"
-            />
-            <g v-for="(pt, idx) in sparkMeta.points" :key="pt.recordId" class="sh-spark-point"
-              :class="{ 'is-active': highlightedScan === pt.recordId }" :tabindex="idx === sparkFocus ? 0 : -1" role="button"
-              data-chart-point @keydown="onChartKeydown" @focus="sparkFocus = idx"
-              :aria-label="`${pt.label}，持有 ${fmt(pt.holding)}，查看扫描记录`"
-              @click="revealScan(pt)" @keydown.enter.prevent="revealScan(pt)" @keydown.space.prevent="revealScan(pt)">
-              <circle :cx="pt.x" :cy="pt.y" r="8" fill="transparent" />
-              <circle
-                class="sh-spark-dot"
-                :cx="pt.x"
-                :cy="pt.y"
-                r="3.2"
-                :fill="pt.delta < 0 ? 'var(--rouge)' : 'var(--accent-strong)'"
-                stroke="var(--surface)"
-                stroke-width="1.2"
-              />
+        <div ref="sparkFrame" class="sh-heart-spark">
+          <svg class="sh-svg" :viewBox="`0 0 ${sparkWidth} ${sparkHeight}`" :style="{ height: sparkHeight + 'px' }"
+            role="group" :aria-label="`${selectedRow.agent.name}心纸走势`" @keydown.esc.stop="clearSparkTip">
+            <g v-for="tick in sparkMeta.yTicks" :key="tick.value" aria-hidden="true">
+              <line :x1="sparkMeta.left" :x2="sparkMeta.right" :y1="tick.y" :y2="tick.y"
+                stroke="var(--line)" stroke-dasharray="3 3" />
+              <text class="sh-spark-tick" :x="sparkMeta.left - 7" :y="tick.y" dy=".35em" text-anchor="end">
+                {{ fmt(tick.value) }}
+              </text>
             </g>
-            <text x="38" y="62" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)">
-              {{ sparkMeta.points[0]?.short }}
-            </text>
-            <text x="406" y="62" text-anchor="end" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)">
-              {{ sparkMeta.points[sparkMeta.points.length - 1]?.short }}
-            </text>
+            <path :d="sparkMeta.path" fill="none" stroke="var(--tea)" stroke-width="2" stroke-linejoin="round" />
+            <g v-for="(pt, idx) in sparkMeta.points" :key="pt.recordId" class="sh-spark-point"
+              :class="{ 'is-active': highlightedScan === pt.recordId || activeSparkPoint?.recordId === pt.recordId }"
+              :tabindex="idx === sparkFocus ? 0 : -1" role="button" :aria-label="`${sparkPointLabel(pt)}，查看扫描记录`"
+              data-chart-point @keydown="onChartKeydown" @focus="focusSparkPoint(pt, idx)" @blur="focusedSpark = ''"
+              @pointerenter="hoveredSpark = pt.recordId" @pointerleave="hoveredSpark = ''"
+              @click="revealScan(pt)" @keydown.enter.prevent="revealScan(pt)" @keydown.space.prevent="revealScan(pt)">
+              <rect :x="pt.x - sparkMeta.hitWidth / 2" :width="sparkMeta.hitWidth" :height="sparkHeight - 16" fill="transparent" />
+              <circle class="sh-spark-dot" :class="{ 'is-quiet': pt.delta === 0 }"
+                :cx="pt.x" :cy="pt.y" :r="pt.delta === 0 ? 2 : 3.2"
+                :fill="pt.delta < 0 ? 'var(--rouge)' : 'var(--accent-strong)'"
+                stroke="var(--surface)" stroke-width="1.2" />
+            </g>
+            <text v-for="tick in sparkMeta.dateTicks" :key="tick.recordId" class="sh-spark-tick"
+              :x="tick.x" :y="sparkHeight - 6" text-anchor="middle" aria-hidden="true">{{ tick.short }}</text>
           </svg>
+          <div v-if="activeSparkPoint" class="sh-tip-box sh-spark-tooltip" aria-hidden="true"
+            :style="{ '--tip-x': (activeSparkPoint.x / sparkWidth * 100) + '%' }">
+            {{ sparkPointLabel(activeSparkPoint) }}
+          </div>
         </div>
 
         <div class="sh-scan-toolbar">
@@ -381,6 +371,7 @@ import { ArrowLeft, ArrowUpRight, ChevronDown, CircleHelp, Pencil, Search, Star 
 import { AGENT_MAP, dayInfo, fmt, portrait, shortDate, signed } from './inventoryLedger.js'
 import { buildHeartPaperHistory, summarizeHeartPaperDays, summarizeHeartPaperWeeks } from '../../data/inventory/heartPaperChange.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
+import { usePersistedTab } from '../../utils/persistedTab.js'
 
 const props = defineProps({
   records: { type: Array, required: true },
@@ -391,16 +382,24 @@ const props = defineProps({
   periodDays: { type: Number, required: true }
 })
 const emit = defineEmits(['jump-history'])
-const scope = ref('all')
-const granularity = ref('day')
+const scope = usePersistedTab('yh_inventory_stats_heart_scope', 'all', ['all', 'fav', 'gold'])
+const savedGranularity = usePersistedTab('yh_inventory_stats_heart_granularity', null, ['day', 'week'])
+const granularity = computed({
+  get: () => savedGranularity.value ?? (props.periodDays > 45 ? 'week' : 'day'),
+  set: value => { savedGranularity.value = value }
+})
 const activeBucket = ref(null)
 const rhythmFocus = ref(0)
 const sparkFocus = ref(0)
+const sparkFrame = ref(null)
+const sparkWidth = ref(420)
+const hoveredSpark = ref('')
+const focusedSpark = ref('')
 const showAllScans = ref(false)
 const scanTable = ref(null)
 const highlightedScan = ref('')
 const correctedAgentId = ref('')
-const sortBy = ref('gain')
+const sortBy = usePersistedTab('yh_inventory_stats_heart_sort', 'gain', ['gain', 'used', 'holding'])
 const searchText = ref('')
 const showStill = ref(false)
 const showTip = ref(false)
@@ -415,9 +414,6 @@ const saving = ref(false)
 const saveError = ref('')
 
 const { isPhone, isDesktop } = useViewportTier()
-watch([() => props.from, () => props.to], () => {
-  granularity.value = props.periodDays > 45 ? 'week' : 'day'
-}, { immediate: true })
 watch([granularity, scope], () => {
   activeBucket.value = null
   rhythmFocus.value = 0
@@ -571,22 +567,62 @@ function bucketLabel(bucket) {
   return `${bucket.title} · 攒下 +${fmt(bucket.gain)} · 养成 ${bucket.used ? '−' + fmt(bucket.used) : '0'}`
 }
 
-const sparkMeta = computed(() => {
-  const pts = selectedAgentHistory.value
-  if (!pts.length) return { min: 0, max: 0, path: '', points: [] }
-  const vals = pts.map(p => p.holding)
-  const min = Math.min(...vals)
-  const max = Math.max(...vals)
-  const span = Math.max(1, max - min)
-  const step = pts.length > 1 ? 364 / (pts.length - 1) : 0
-  const mapped = pts.map((p, i) => ({
-    ...p,
-    x: Math.round((40 + i * step) * 10) / 10,
-    y: Math.round((9 + ((max - p.holding) / span) * 39) * 10) / 10
-  }))
-  const path = mapped.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
-  return { min, max, path, points: mapped }
+const sparkHeight = computed(() => isDesktop.value ? 78 : Math.min(78, Math.round(sparkWidth.value * 66 / 420 + 15)))
+
+watch(sparkFrame, (frame, _, onCleanup) => {
+  if (!frame) return
+  const observer = new ResizeObserver(([{ contentRect }]) => {
+    if (contentRect.width) sparkWidth.value = contentRect.width
+  })
+  observer.observe(frame)
+  onCleanup(() => observer.disconnect())
 })
+
+const sparkMeta = computed(() => {
+  const history = selectedAgentHistory.value
+  if (!history.length) return { points: [], dateTicks: [], yTicks: [], path: '' }
+  const values = history.map(point => point.holding)
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min
+  const left = Math.max(34, fmt(max).length * 7 + 10)
+  const right = sparkWidth.value - 16
+  const top = 10
+  const bottom = sparkHeight.value - 24
+  const y = value => span ? top + (max - value) / span * (bottom - top) : (top + bottom) / 2
+  const midpoint = span > 1 ? Math.round((max + min) / 2) : (max + min) / 2
+  const yTicks = (span ? [max, midpoint, min] : [min]).map(value => ({ value, y: y(value) }))
+  const stride = (right - left) / Math.max(1, history.length - 1)
+  const points = history.map((point, index) => ({
+    ...point,
+    x: history.length === 1 ? (left + right) / 2 : left + index * stride,
+    y: y(point.holding)
+  }))
+  const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ')
+  // Sample at even intervals, rounding to actual scan indices so both endpoints stay visible.
+  const dateTicks = points.length <= 6 ? points
+    : Array.from({ length: 6 }, (_, index) => points[Math.round(index * (points.length - 1) / 5)])
+  return { left, right, points, path, dateTicks, yTicks, hitWidth: Math.min(26, stride) }
+})
+
+const activeSparkPoint = computed(() =>
+  sparkMeta.value.points.find(point => point.recordId === (hoveredSpark.value || focusedSpark.value))
+)
+
+function sparkPointLabel(point) {
+  return `${point.short} ${point.dow} · 持有 ${fmt(point.holding)} · ${point.delta == null ? '期初' : signed(point.delta)}`
+}
+
+function clearSparkTip() {
+  hoveredSpark.value = ''
+  focusedSpark.value = ''
+}
+
+function focusSparkPoint(point, index) {
+  hoveredSpark.value = ''
+  focusedSpark.value = point.recordId
+  sparkFocus.value = index
+}
 
 function selectAgent(id) {
   selectedAgentId.value = id
@@ -606,6 +642,7 @@ watch([() => selectedRow.value?.id, () => props.from, () => props.to], () => {
   saveError.value = ''
   highlightedScan.value = ''
   sparkFocus.value = 0
+  clearSparkTip()
   setScanMode(false)
 })
 

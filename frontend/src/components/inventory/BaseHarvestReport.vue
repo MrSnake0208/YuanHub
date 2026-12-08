@@ -175,7 +175,7 @@
               class="sh-pill-btn"
               :class="{ 'is-active': onlyGold }"
               :aria-pressed="onlyGold"
-              @click="onlyGold = !onlyGold"
+              @click="rankRarity = onlyGold ? 'all' : 'gold'"
             >
               只看金卡
             </button>
@@ -184,7 +184,7 @@
               class="sh-pill-btn"
               :class="{ 'is-active': onlyRandom }"
               :aria-pressed="onlyRandom"
-              @click="onlyRandom = !onlyRandom"
+              @click="rankDrop = onlyRandom ? 'all' : 'random'"
             >
               只看随机掉落
             </button>
@@ -238,6 +238,7 @@
 import { computed, ref, watch } from 'vue'
 import { ArrowUpRight, ChevronDown, ChevronUp, Clock, Coins, Flame, Search, Sparkles, Star } from '@lucide/vue'
 import { AGENT_MAP, fmt, portrait } from './inventoryLedger.js'
+import { usePersistedTab } from '../../utils/persistedTab.js'
 
 const props = defineProps({
   base: { type: Object, required: true }
@@ -245,9 +246,11 @@ const props = defineProps({
 
 defineEmits(['jump-history'])
 
-const rankScope = ref('all')
-const onlyGold = ref(false)
-const onlyRandom = ref(false)
+const rankScope = usePersistedTab('yh_inventory_stats_base_scope', 'all', ['all', 'fav'])
+const rankRarity = usePersistedTab('yh_inventory_stats_base_rarity', 'all', ['all', 'gold'])
+const rankDrop = usePersistedTab('yh_inventory_stats_base_drop', 'all', ['all', 'random'])
+const onlyGold = computed(() => rankRarity.value === 'gold')
+const onlyRandom = computed(() => rankDrop.value === 'random')
 const searchText = ref('')
 const rankExpanded = ref(false)
 const rankScroll = ref(null)
