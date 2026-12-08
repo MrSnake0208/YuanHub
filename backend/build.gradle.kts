@@ -174,6 +174,7 @@ val criticalTestClasses = listOf(
     "OperatorTrainingRunMongoTest",
     "StarInventorySyncMongoTest",
     "RecruitmentMongoTest",
+    "OpenApiOperatorPanelControllerContractTest",
     "OpenApiRecruitmentControllerContractTest",
     "OpenApiStarInventoryControllerContractTest",
     "ActivityCalendarSubscriptionMongoTest",

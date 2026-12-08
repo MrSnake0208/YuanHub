@@ -30,6 +30,7 @@ enum class OpenApiPermission(
     OPERATOR_SCAN_WRITE(code = 20004, key = "operator:scan:write", desc = "密探自动采集写入"),
     OPERATOR_DAILY_TASKS_WRITE(code = 20005, key = "operator:daily-tasks:write", desc = "今日历练完成记录"),
     OPERATOR_TRAINING_RUN_WRITE(code = 20006, key = "operator:training-run:write", desc = "按储备方案自动刷历练（管理员预览）"),
+    OPERATOR_PANEL_READ(code = 20007, key = "operator:panel:read", desc = "密探面板计算"),
 
     // Retired codes 30001/30002 must never be reused.
     STAR_SYNC_WRITE(code = 30003, key = "star:sync:write", desc = "星石背包自动同步（完整及自定义范围）"),

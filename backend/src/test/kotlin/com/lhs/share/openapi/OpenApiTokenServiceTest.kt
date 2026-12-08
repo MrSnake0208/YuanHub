@@ -188,6 +188,7 @@ class OpenApiTokenServiceTest {
                 "inventory:write",
                 "operator:scan:write",
                 "operator:read",
+                "operator:panel:read",
                 "recruitment:read",
                 "recruitment:write",
                 "star:inventory:read",

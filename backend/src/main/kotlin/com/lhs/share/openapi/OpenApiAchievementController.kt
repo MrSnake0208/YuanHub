@@ -25,7 +25,7 @@ class OpenApiAchievementController(
     private val catalogService: AchievementCatalogService,
     @Value("\${openapi.catalog-read-key:}") private val catalogReadKey: String,
 ) {
-    @AccessLimit(times = 60, second = 60)
+    @AccessLimit(times = 60, second = 60, byIp = true)
     @GetMapping("/catalog")
     fun catalog(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,

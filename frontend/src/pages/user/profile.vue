@@ -394,6 +394,7 @@ const FRIENDLY_PERMISSION_TITLES = {
   "inventory:write": "导入并更新库存",
   "inventory:export": "下载完整库存备份",
   "operator:read": "查看当前密探数据与养成状态",
+  "operator:panel:read": "计算密探面板",
   "operator:write": "导入并更新密探数据",
   "operator:export": "下载完整密探备份",
   "operator:scan:write": "上传密探自动采集结果",
