@@ -17,21 +17,18 @@
 #product-root.is-bag-view :deep(.review-workspace-card) { padding: 0; border: 0; border-radius: 0; background: transparent; }
 #product-root.is-bag-view :deep(.bag-grid-inventory > header > h2) { font-family: var(--font-s, "Noto Serif SC", serif); }
 #product-root :deep(.bag-star-regions .bag-star-region) {
-  --bag-card-min-width: clamp(44px, calc(14cqi - 2px), 58px);
-  --bag-disc-max-size: 58px;
+  --bag-card-min-width: clamp(61px, 13cqi, 76px);
+  --bag-card-column-gap: 1px;
+  --bag-disc-max-size: 88px;
 }
 #product-root :deep(.bag-star-regions .bag-card-grid) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--bag-card-min-width)), 1fr));
+  row-gap: 1px;
 }
+#product-root :deep(.bag-star-regions .bag-name-group .bag-card-grid) { row-gap: 0; }
+#product-root :deep(.bag-star-regions .bag-stone-body) { padding-inline: 0; }
+#product-root :deep(.bag-star-regions .bag-stone-disc) { width: min(var(--bag-disc-max-size), 100% - 1px); }
 #product-root :deep(.bag-star-regions .bag-name-group > h4::before) { flex-basis: 5px; }
-#product-root :deep(.bag-star-regions .bag-stone-name) {
-  font-size: clamp(.72rem, 2.45cqi, .8rem);
-  line-height: 1.3;
-}
-#product-root :deep(.bag-star-regions :is(.bag-stone-level, .bag-stone-count)) {
-  font-size: clamp(.625rem, 2.4cqi, .6875rem);
-  padding-inline: 2px;
-}
 #product-root :deep(.bag-star-regions .bag-stone-corners:has(.bag-stone-checkbox)) {
   flex-wrap: wrap;
   row-gap: 1px;
@@ -59,8 +56,76 @@
   outline-offset: 2px;
 }
 
+#product-root :deep(input[type="checkbox"]:is(#pending-only, [data-growth-select-id], #growth-select-all)) {
+  appearance: auto;
+  box-sizing: border-box;
+  inline-size: 15px;
+  block-size: 15px;
+  min-block-size: 0;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: revert;
+  background: revert;
+  box-shadow: none;
+  accent-color: var(--accent);
+}
+#product-root :deep(input[type="checkbox"]:is(#pending-only, [data-growth-select-id], #growth-select-all):focus-visible) {
+  outline: 2px solid var(--theme-focus, var(--accent));
+  outline-offset: 2px;
+}
+
+/* Use the same row for both columns before the Embed's desktop layout takes over. */
+@media (1080px < width < 1200px) {
+  #product-root :deep(.growth-workspace) {
+    grid-template-rows: max-content calc(clamp(300px, 66dvh, 740px) + 80px);
+    grid-template-areas: "filters resources" "inventory route";
+    row-gap: 12px;
+  }
+
+  #product-root :deep(.growth-column) { display: contents; }
+  #product-root :deep(.growth-left > :is(.growth-grid-toolbar, .growth-table-filters)) { grid-area: filters; }
+  #product-root :deep(.growth-right > .growth-resources) { grid-area: resources; }
+  #product-root :deep(.growth-left > .growth-column-body) { grid-area: inventory; }
+  #product-root :deep(.growth-right > .growth-column-body) { grid-area: route; }
+
+  #product-root :deep(:is(.growth-column-body, .growth-resources)) { container-type: inline-size; }
+  #product-root :deep(:is(.growth-column-body, .growth-inventory .table-scroll)) { min-block-size: 0; }
+
+  #product-root :deep(.growth-column-body > :is(.growth-inventory, .growth-route)) {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  #product-root :deep(.growth-column-body > .growth-editor) {
+    flex: 0 auto;
+    max-block-size: 55%;
+    overflow-y: auto;
+  }
+
+  #product-root :deep(:is(.growth-grid-inventory > header, .growth-column-body > .growth-selection)) { flex: none; }
+
+  #product-root :deep(:is(.growth-grid-inventory .bag-star-regions, .growth-route-scroll)) {
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+
+  #product-root :deep(.growth-grid-inventory .bag-star-regions) { grid-template-rows: minmax(0, 1fr); }
+  #product-root :deep(.growth-grid-inventory .bag-star-region) { block-size: auto; min-block-size: 0; }
+
+  #product-root :deep(.growth-route-scroll .growth-route-list) {
+    align-content: start;
+    block-size: 100%;
+    /* The Embed sets an inline height cap below its desktop breakpoint. */
+    max-block-size: none !important;
+  }
+}
+
 #product-root :deep(.pending-only-compact) { display: none; }
 @media (max-width: 767px) {
+  #product-root :deep(.bag-star-regions .bag-star-region) { --bag-card-min-width: clamp(54px, 17cqi, 62px); }
   #product-root :deep(.growth-workspace .growth-filter-view-row) {
     container: growth-filter-view-row / inline-size;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) max-content;
