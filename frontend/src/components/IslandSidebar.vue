@@ -106,12 +106,6 @@
                 <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
                   <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
                 </router-link>
-                <router-link to="/roadmap" :class="{ active: $route.path === '/roadmap' }" :aria-current="$route.path === '/roadmap' ? 'page' : undefined">
-                  <Map :size="20" aria-hidden="true" /><span>发展规划</span>
-                </router-link>
-                <router-link to="/beta" :class="{ active: $route.path === '/beta' }" :aria-current="($route.path === '/beta') ? 'page' : undefined">
-                  <Ticket :size="20" aria-hidden="true" /><span>参与内测</span>
-                </router-link>
                 <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
                   <Download :size="20" aria-hidden="true" /><span>安装到桌面</span>
                 </router-link>
@@ -212,12 +206,6 @@
             <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
               <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
             </router-link>
-            <router-link to="/roadmap" :class="{ active: $route.path === '/roadmap' }" :aria-current="$route.path === '/roadmap' ? 'page' : undefined">
-              <Map :size="20" aria-hidden="true" /><span>发展规划</span>
-            </router-link>
-            <router-link to="/beta" :class="{ active: $route.path === '/beta' }" :aria-current="($route.path === '/beta') ? 'page' : undefined">
-              <Ticket :size="20" aria-hidden="true" /><span>参与内测</span>
-            </router-link>
             <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
               <Download :size="20" aria-hidden="true" /><span>安装到桌面</span>
             </router-link>
@@ -296,7 +284,6 @@ import {
   ScrollText,
   ShoppingCart,
   SlidersHorizontal,
-  Ticket,
   UsersRound,
   UserRound,
   X,
