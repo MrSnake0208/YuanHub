@@ -5,7 +5,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
+	"log"
+	"maps"
 	"math/rand"
 	"net"
 	"net/http"
@@ -17,7 +20,11 @@ import (
 
 var errSlotClosed = errors.New("screened slot connection closed")
 
-const emptyPoolProbeCooldown = 15 * time.Second
+const (
+	emptyPoolProbeCooldown = 15 * time.Second
+	slotTierFast           = "fast"
+	slotTierFallback       = "fallback"
+)
 
 type AcquireStatus int
 
@@ -36,24 +43,28 @@ const (
 )
 
 type PoolConfig struct {
-	OriginAddr            string
-	OriginHost            string
-	ProbePath             string
-	PoolSize              int
-	MaxStreamsPerConn     int
-	ProbeInterval         time.Duration
-	MaxProbesPerMin       int
-	ProbeConnectTimeout   time.Duration
-	ProbeMaxLatency       time.Duration
-	BreakerThreshold      int
-	BreakerCooldown       time.Duration
-	BreakerRepeatCooldown time.Duration
-	SlotMinTTL            time.Duration
-	SlotJitterTTL         time.Duration
-	MaintInterval         time.Duration
-	KeepaliveIdle         time.Duration
-	MaxConsecFailures     int
-	RootCAs               *x509.CertPool
+	PrewarmBeforeRetire     time.Duration
+	MaxExtraSlots           int
+	FallbackProbeMaxLatency time.Duration
+	FallbackPoolSize        int
+	OriginAddr              string
+	OriginHost              string
+	ProbePath               string
+	PoolSize                int
+	MaxStreamsPerConn       int
+	ProbeInterval           time.Duration
+	MaxProbesPerMin         int
+	ProbeConnectTimeout     time.Duration
+	ProbeMaxLatency         time.Duration
+	BreakerThreshold        int
+	BreakerCooldown         time.Duration
+	BreakerRepeatCooldown   time.Duration
+	SlotMinTTL              time.Duration
+	SlotJitterTTL           time.Duration
+	MaintInterval           time.Duration
+	KeepaliveIdle           time.Duration
+	MaxConsecFailures       int
+	RootCAs                 *x509.CertPool
 }
 
 func (c PoolConfig) withDefaults() PoolConfig {
@@ -93,6 +104,20 @@ func (c PoolConfig) withDefaults() PoolConfig {
 	if c.SlotMinTTL <= 0 {
 		c.SlotMinTTL = 30 * time.Minute
 	}
+	if c.PrewarmBeforeRetire > 0 {
+		if c.MaxExtraSlots <= 0 {
+			c.MaxExtraSlots = 1
+		}
+		if c.PrewarmBeforeRetire >= c.SlotMinTTL {
+			c.PrewarmBeforeRetire = c.SlotMinTTL / 2
+		}
+	}
+	if c.FallbackProbeMaxLatency > c.ProbeMaxLatency {
+		if c.FallbackPoolSize <= 0 {
+			c.FallbackPoolSize = 2
+		}
+		c.FallbackPoolSize = min(c.FallbackPoolSize, c.PoolSize)
+	}
 	if c.SlotJitterTTL < 0 {
 		c.SlotJitterTTL = 0
 	}
@@ -109,6 +134,7 @@ func (c PoolConfig) withDefaults() PoolConfig {
 }
 
 type Slot struct {
+	tier         string
 	id           uint64
 	transport    *http.Transport
 	dialed       atomic.Bool
@@ -125,13 +151,18 @@ type Slot struct {
 	// Fields below are guarded by Pool.mu.
 	inFlight       int
 	consecFailures int
+	retireReason   string
 	draining       bool
 	closed         bool
 	keepaliving    bool
 	lastUsedAt     time.Time
 }
 
+func (s *Slot) IsFallback() bool { return s != nil && s.tier == slotTierFallback }
+
 type SlotSnapshot struct {
+	Tier           string `json:"tier"`
+	Overdue        bool   `json:"overdue"`
 	ID             uint64 `json:"id"`
 	State          string `json:"state"`
 	Proto          string `json:"proto"`
@@ -151,22 +182,64 @@ type BreakerSnapshot struct {
 	Trips               int64 `json:"trips"`
 }
 
+type emptyInterval struct {
+	Start      time.Time `json:"start"`
+	End        time.Time `json:"end"`
+	DurationMs int64     `json:"duration_ms"`
+	Reason     string    `json:"reason"`
+}
+
+type emptyWindow struct {
+	seenNonEmpty  bool
+	startedAt     time.Time
+	reason        string
+	count         int64
+	totalDuration time.Duration
+	recent        []emptyInterval
+}
+
+type emptyWindowSnapshot struct {
+	Active            bool            `json:"active"`
+	StartedAt         *time.Time      `json:"started_at"`
+	CurrentDurationMs int64           `json:"current_duration_ms"`
+	Count             int64           `json:"count"`
+	TotalDurationMs   int64           `json:"total_duration_ms"`
+	Recent            []emptyInterval `json:"recent"`
+}
+
+type emptyPoolSnapshot struct {
+	Total emptyWindowSnapshot `json:"total"`
+	Fast  emptyWindowSnapshot `json:"fast"`
+}
+
+type poolDiagnostics struct {
+	SlotRetireReasons map[string]int64 `json:"slot_retire_reasons"`
+	ProbeFailReasons  map[string]int64 `json:"probe_fail_reasons"`
+}
+
 type PoolSnapshot struct {
-	Ready           int             `json:"ready"`
-	Draining        int             `json:"draining"`
-	TargetPoolSize  int             `json:"target_pool_size"`
-	InFlight        int             `json:"in_flight"`
-	Breaker         BreakerSnapshot `json:"breaker"`
-	Slots           []SlotSnapshot  `json:"slots"`
-	ProbesAttempted int64           `json:"probes_attempted"`
-	ProbesSucceeded int64           `json:"probes_succeeded"`
-	ProbesRejected  int64           `json:"probes_rejected"`
+	FastReady       int               `json:"fast_ready"`
+	FallbackReady   int               `json:"fallback_ready"`
+	EmptyPool       emptyPoolSnapshot `json:"empty_pool"`
+	Diagnostics     poolDiagnostics   `json:"diagnostics"`
+	Ready           int               `json:"ready"`
+	Draining        int               `json:"draining"`
+	TargetPoolSize  int               `json:"target_pool_size"`
+	InFlight        int               `json:"in_flight"`
+	Breaker         BreakerSnapshot   `json:"breaker"`
+	Slots           []SlotSnapshot    `json:"slots"`
+	ProbesAttempted int64             `json:"probes_attempted"`
+	ProbesSucceeded int64             `json:"probes_succeeded"`
+	ProbesRejected  int64             `json:"probes_rejected"`
 }
 
 type Pool struct {
 	cfg PoolConfig
 
 	mu               sync.Mutex
+	emptyTotal       emptyWindow
+	emptyFast        emptyWindow
+	diagnostics      poolDiagnostics
 	slots            []*Slot
 	rrCursor         int
 	nextSlotID       uint64
@@ -193,10 +266,11 @@ func NewPool(cfg PoolConfig) *Pool {
 	cfg = cfg.withDefaults()
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Pool{
-		cfg:       cfg,
-		probeWake: make(chan struct{}, 1),
-		ctx:       ctx,
-		cancel:    cancel,
+		cfg:         cfg,
+		diagnostics: poolDiagnostics{SlotRetireReasons: make(map[string]int64), ProbeFailReasons: make(map[string]int64)},
+		probeWake:   make(chan struct{}, 1),
+		ctx:         ctx,
+		cancel:      cancel,
 	}
 }
 
@@ -216,21 +290,17 @@ func (p *Pool) Close() {
 	p.cancel()
 	p.wg.Wait()
 
+	var events poolEvents
 	p.mu.Lock()
-	toClose := make([]*http.Transport, 0, len(p.slots))
-	for _, s := range p.slots {
-		if !s.closed {
-			s.closed = true
-			s.draining = true
-			toClose = append(toClose, s.transport)
-		}
+	now := time.Now()
+	for len(p.slots) > 0 {
+		s := p.slots[len(p.slots)-1]
+		markDrainingLocked(s, "shutdown")
+		p.removeSlotLocked(s, now, &events)
 	}
-	p.slots = nil
+	p.updateEmptyStateLocked(now, "shutdown", &events)
 	p.mu.Unlock()
-
-	for _, tr := range toClose {
-		tr.CloseIdleConnections()
-	}
+	events.flush()
 }
 
 func (p *Pool) signalProbe() {
@@ -241,7 +311,7 @@ func (p *Pool) signalProbe() {
 }
 
 func (p *Pool) newCandidateSlot() *Slot {
-	s := &Slot{}
+	s := &Slot{tier: slotTierFast}
 	tlsCfg := &tls.Config{
 		ServerName:         p.cfg.OriginHost,
 		InsecureSkipVerify: false,
@@ -305,7 +375,7 @@ func (p *Pool) buildProbeRequest(ctx context.Context) (*http.Request, error) {
 }
 
 func (p *Pool) probeLoop() {
-	for {
+	for p.ctx.Err() == nil {
 		need, wait := p.nextProbeDelay(time.Now())
 		if !need {
 			select {
@@ -348,14 +418,43 @@ func (p *Pool) pruneProbeTimestampsLocked(now time.Time) {
 	p.probeTimestamps = p.probeTimestamps[:keep]
 }
 
-func (p *Pool) healthyCountLocked(now time.Time) int {
-	count := 0
+// An overdue fast slot can bridge the time until a replacement qualifies.
+// Admission rotates the old slot under the same lock as adding the new one.
+func (p *Pool) readyLocked(s *Slot, now time.Time) bool {
+	return !s.draining && !s.closed && !s.dead.Load() && (now.Before(s.retireAt) ||
+		(p.cfg.PrewarmBeforeRetire > 0 && !s.IsFallback() && s.consecFailures == 0))
+}
+
+type readyCounts struct {
+	fast, fallback, stableFast int
+	earliestPrewarmAt          time.Time
+}
+
+func (p *Pool) readyCountsLocked(now time.Time) (c readyCounts) {
 	for _, s := range p.slots {
-		if !s.draining && !s.dead.Load() && now.Before(s.retireAt) {
-			count++
+		if !p.readyLocked(s, now) {
+			continue
+		}
+		if s.IsFallback() {
+			c.fallback++
+			continue
+		}
+		c.fast++
+		at := s.retireAt.Add(-p.cfg.PrewarmBeforeRetire)
+		if now.Before(at) {
+			c.stableFast++
+			if c.earliestPrewarmAt.IsZero() || at.Before(c.earliestPrewarmAt) {
+				c.earliestPrewarmAt = at
+			}
 		}
 	}
-	return count
+	return c
+}
+
+func (p *Pool) needsProbeLocked(now time.Time) bool {
+	c := p.readyCountsLocked(now)
+	return c.fast < p.cfg.PoolSize || (p.cfg.PrewarmBeforeRetire > 0 &&
+		c.stableFast < p.cfg.PoolSize && c.fast < p.cfg.PoolSize+p.cfg.MaxExtraSlots)
 }
 
 func (p *Pool) probeCooldownUntilLocked(ready int) time.Time {
@@ -372,11 +471,14 @@ func (p *Pool) nextProbeDelay(now time.Time) (bool, time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	ready := p.healthyCountLocked(now)
-	if ready >= p.cfg.PoolSize {
+	c := p.readyCountsLocked(now)
+	if !p.needsProbeLocked(now) {
+		if p.cfg.PrewarmBeforeRetire > 0 && !c.earliestPrewarmAt.IsZero() {
+			return true, c.earliestPrewarmAt.Sub(now)
+		}
 		return false, 0
 	}
-	if until := p.probeCooldownUntilLocked(ready); now.Before(until) {
+	if until := p.probeCooldownUntilLocked(c.fast + c.fallback); now.Before(until) {
 		return true, until.Sub(now)
 	}
 
@@ -397,46 +499,43 @@ func (p *Pool) nextProbeDelay(now time.Time) (bool, time.Duration) {
 
 // ProbeOnce runs at most one serial candidate screening probe if the pool needs
 // capacity and is outside breaker cooldown and rate limits. Returns true if a
-// new fast slot was added to the pool.
+// new screened slot was added to the pool.
 func (p *Pool) ProbeOnce(ctx context.Context) bool {
 	p.probeMu.Lock()
 	defer p.probeMu.Unlock()
 
-	now := time.Now()
+	var events poolEvents
 	p.mu.Lock()
-	if p.ctx.Err() != nil || ctx.Err() != nil {
-		p.mu.Unlock()
-		return false
-	}
-	ready := p.healthyCountLocked(now)
-	if ready >= p.cfg.PoolSize {
-		p.mu.Unlock()
-		return false
-	}
-	if now.Before(p.probeCooldownUntilLocked(ready)) {
-		p.mu.Unlock()
-		return false
-	}
-	if !p.lastProbeAt.IsZero() && now.Sub(p.lastProbeAt) < p.cfg.ProbeInterval {
-		p.mu.Unlock()
-		return false
-	}
+	now := time.Now()
+	c := p.readyCountsLocked(now)
 	p.pruneProbeTimestampsLocked(now)
-	if len(p.probeTimestamps) >= p.cfg.MaxProbesPerMin {
+	p.updateEmptyStateLocked(now, "probe", &events)
+	if p.ctx.Err() != nil || ctx.Err() != nil || !p.needsProbeLocked(now) ||
+		now.Before(p.probeCooldownUntilLocked(c.fast+c.fallback)) ||
+		(!p.lastProbeAt.IsZero() && now.Sub(p.lastProbeAt) < p.cfg.ProbeInterval) || len(p.probeTimestamps) >= p.cfg.MaxProbesPerMin {
 		p.mu.Unlock()
+		events.flush()
 		return false
 	}
+	allowFallback := p.cfg.FallbackProbeMaxLatency > p.cfg.ProbeMaxLatency &&
+		c.fast == 0 && c.fallback < p.cfg.FallbackPoolSize
 	p.probeTimestamps = append(p.probeTimestamps, now)
 	p.mu.Unlock()
+	events.flush()
 
 	p.probesAttempted.Add(1)
-	slot, ok := p.screenCandidate(ctx)
-	finish := time.Now()
-
-	var discard *http.Transport
+	slot, result := p.screenCandidate(ctx, allowFallback)
 	p.mu.Lock()
+	finish := time.Now()
 	p.lastProbeAt = finish
-	if ok && p.ctx.Err() == nil && p.healthyCountLocked(finish) < p.cfg.PoolSize {
+	c = p.readyCountsLocked(finish)
+	if result.reason == "" {
+		if p.ctx.Err() != nil || !p.needsProbeLocked(finish) ||
+			(slot.IsFallback() && (c.fast > 0 || c.fallback >= p.cfg.FallbackPoolSize)) {
+			result.reason = "pool_full_discard"
+		}
+	}
+	if result.reason == "" {
 		p.nextSlotID++
 		slot.id = p.nextSlotID
 		slot.createdAt = finish
@@ -447,34 +546,72 @@ func (p *Pool) ProbeOnce(ctx context.Context) bool {
 		}
 		slot.retireAt = finish.Add(p.cfg.SlotMinTTL + jitter)
 		p.slots = append(p.slots, slot)
+		if !slot.IsFallback() {
+			p.rotateAfterAdmissionLocked(slot, finish, &events)
+		}
+		if p.breakerTripped {
+			events.record("breaker_reset consec_fails=%d", p.consecProbeFails)
+		}
 		p.consecProbeFails = 0
 		p.breakerTripped = false
 		p.cooldownUntil = time.Time{}
 		p.probesSucceeded.Add(1)
-		p.mu.Unlock()
-		return true
-	}
-	if slot != nil {
-		discard = slot.transport
-	}
-	if !ok {
+	} else {
+		events.close = append(events.close, slot.transport)
 		p.probesRejected.Add(1)
-		p.consecProbeFails++
-		if p.breakerTripped {
-			p.cooldownUntil = finish.Add(p.cfg.BreakerRepeatCooldown)
-			p.breakerTrips.Add(1)
-		} else if p.consecProbeFails >= p.cfg.BreakerThreshold {
-			p.breakerTripped = true
-			p.cooldownUntil = finish.Add(p.cfg.BreakerCooldown)
-			p.breakerTrips.Add(1)
+		if result.reason != "pool_full_discard" {
+			p.consecProbeFails++
+			if p.breakerTripped || p.consecProbeFails >= p.cfg.BreakerThreshold {
+				cooldown := p.cfg.BreakerCooldown
+				if p.breakerTripped {
+					cooldown = p.cfg.BreakerRepeatCooldown
+				}
+				p.breakerTripped = true
+				p.cooldownUntil = finish.Add(cooldown)
+				p.breakerTrips.Add(1)
+				events.record("breaker_trip consec_fails=%d retry_at=%s", p.consecProbeFails,
+					p.probeCooldownUntilLocked(c.fast+c.fallback).Format(time.RFC3339Nano))
+			}
+		}
+		p.diagnostics.ProbeFailReasons[result.reason]++
+		errText := ""
+		if result.err != nil {
+			errText = result.err.Error()
+		}
+		events.record("probe_fail reason=%s ttfb_ms=%d status=%d allow_fallback=%v consec_fails=%d err=%q",
+			result.reason, result.ttfb.Milliseconds(), result.status, allowFallback, p.consecProbeFails, errText)
+	}
+	p.updateEmptyStateLocked(finish, "probe", &events)
+	p.mu.Unlock()
+	events.flush()
+	return result.reason == ""
+}
+
+func (p *Pool) rotateAfterAdmissionLocked(newSlot *Slot, now time.Time, events *poolEvents) {
+	var fallback, nearExpiry *Slot
+	for _, s := range p.slots {
+		if s == newSlot || !p.readyLocked(s, now) {
+			continue
+		}
+		if s.IsFallback() {
+			if fallback == nil || s.retireAt.Before(fallback.retireAt) {
+				fallback = s
+			}
+		} else if p.cfg.PrewarmBeforeRetire > 0 && !now.Before(s.retireAt.Add(-p.cfg.PrewarmBeforeRetire)) &&
+			(nearExpiry == nil || s.retireAt.Before(nearExpiry.retireAt)) {
+			nearExpiry = s
 		}
 	}
-	p.mu.Unlock()
-
-	if discard != nil {
-		discard.CloseIdleConnections()
+	old, reason := fallback, "replaced_by_fast"
+	if old == nil {
+		old, reason = nearExpiry, "prewarm_rotated"
 	}
-	return false
+	if old != nil {
+		markDrainingLocked(old, reason)
+		if old.inFlight == 0 {
+			p.removeSlotLocked(old, now, events)
+		}
+	}
 }
 
 func drainAndClose(body io.ReadCloser) {
@@ -485,192 +622,288 @@ func drainAndClose(body io.ReadCloser) {
 	_ = body.Close()
 }
 
-func (p *Pool) screenCandidate(ctx context.Context) (*Slot, bool) {
-	s := p.newCandidateSlot()
-
-	// Step 1: initial connect + TLS handshake + warm GET /version.
-	ctx1, cancel1 := context.WithTimeout(ctx, p.cfg.ProbeConnectTimeout)
-	req1, err := p.buildProbeRequest(ctx1)
-	if err != nil {
-		cancel1()
-		return s, false
-	}
-	resp1, err := s.transport.RoundTrip(req1)
-	if err != nil {
-		cancel1()
-		return s, false
-	}
-	status1 := resp1.StatusCode
-	drainAndClose(resp1.Body)
-	cancel1()
-
-	if status1 != http.StatusOK || s.dialCount.Load() != 1 || s.dead.Load() {
-		return s, false
-	}
-
-	// Step 2: reused connection GET /version to measure real TTFB.
-	step2Timeout := p.cfg.ProbeMaxLatency + 200*time.Millisecond
-	if step2Timeout > p.cfg.ProbeConnectTimeout {
-		step2Timeout = p.cfg.ProbeConnectTimeout
-	}
-	ctx2, cancel2 := context.WithTimeout(ctx, step2Timeout)
-	req2, err := p.buildProbeRequest(ctx2)
-	if err != nil {
-		cancel2()
-		return s, false
-	}
-	start := time.Now()
-	resp2, err := s.transport.RoundTrip(req2)
-	ttfb := time.Since(start)
-	if err != nil {
-		cancel2()
-		return s, false
-	}
-	status := resp2.StatusCode
-	proto := resp2.Proto
-	protoMajor := resp2.ProtoMajor
-	drainAndClose(resp2.Body)
-	cancel2()
-
-	if status != http.StatusOK || ttfb > p.cfg.ProbeMaxLatency || s.dialCount.Load() != 1 || s.dead.Load() {
-		return s, false
-	}
-
-	s.proto = proto
-	s.protoMajor = protoMajor
-	s.probeLatency = ttfb
-	if protoMajor == 2 {
-		s.maxStreams = p.cfg.MaxStreamsPerConn
-	} else {
-		s.maxStreams = 1
-	}
-	return s, true
+type probeResult struct {
+	reason string
+	status int
+	ttfb   time.Duration
+	err    error
 }
 
-// Acquire picks a healthy, non-draining slot with available stream capacity
-// using round-robin cursor + least in-flight streams. If excludeSlotID != 0,
-// that slot is skipped (used by hedging to guarantee a distinct TCP connection).
-func (p *Pool) Acquire(excludeSlotID uint64) (*Slot, AcquireStatus) {
-	now := time.Now()
-	p.mu.Lock()
-
-	n := len(p.slots)
-	if n == 0 {
-		p.mu.Unlock()
-		return nil, AcquireEmpty
+func (p *Pool) probeStep(ctx context.Context, s *Slot, step string, timeout, limit time.Duration) probeResult {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	errReason := step + "_err"
+	if step == "step1" {
+		errReason = "step1_dial_err"
 	}
+	req, err := p.buildProbeRequest(ctx)
+	if err != nil {
+		return probeResult{reason: errReason, err: err}
+	}
+	start := time.Now()
+	resp, err := s.transport.RoundTrip(req)
+	r := probeResult{ttfb: time.Since(start), err: err}
+	if err != nil {
+		r.reason = errReason
+		if step != "step1" && s.dead.Load() {
+			r.reason = step + "_dead"
+		}
+		return r
+	}
+	r.status = resp.StatusCode
+	drainAndClose(resp.Body)
+	switch {
+	case r.status != http.StatusOK:
+		r.reason = step + "_status"
+	case s.dialCount.Load() != 1 || s.dead.Load():
+		r.reason = step + "_dead"
+	case limit > 0 && r.ttfb > limit:
+		r.reason = step + "_slow"
+	default:
+		s.proto, s.protoMajor = resp.Proto, resp.ProtoMajor
+	}
+	return r
+}
 
-	hasHealthy := false
-	retiredAny := false
+func (p *Pool) screenCandidate(ctx context.Context, allowFallback bool) (*Slot, probeResult) {
+	s := p.newCandidateSlot()
+	if r := p.probeStep(ctx, s, "step1", p.cfg.ProbeConnectTimeout, 0); r.reason != "" {
+		return s, r
+	}
+	limit := p.cfg.ProbeMaxLatency
+	if allowFallback {
+		limit = p.cfg.FallbackProbeMaxLatency
+	}
+	timeout := min(limit+200*time.Millisecond, p.cfg.ProbeConnectTimeout)
+	r := p.probeStep(ctx, s, "step2", timeout, limit)
+	if r.reason != "" {
+		return s, r
+	}
+	s.probeLatency = r.ttfb
+	if r.ttfb > p.cfg.ProbeMaxLatency {
+		r = p.probeStep(ctx, s, "step3", timeout, limit)
+		if r.reason != "" {
+			return s, r
+		}
+		s.tier = slotTierFallback
+		s.probeLatency = max(s.probeLatency, r.ttfb)
+	}
+	s.maxStreams = 1
+	if s.protoMajor == 2 {
+		s.maxStreams = p.cfg.MaxStreamsPerConn
+	}
+	return s, r
+}
+
+// Acquire prefers fast slots, then fallback slots, breaking equal loads by round robin.
+func (p *Pool) Acquire(excludeSlotID uint64) (*Slot, AcquireStatus) {
+	return p.acquire(excludeSlotID, false)
+}
+
+// AcquireFast reserves a distinct fast slot for a hedge.
+func (p *Pool) AcquireFast(excludeSlotID uint64) (*Slot, AcquireStatus) {
+	return p.acquire(excludeSlotID, true)
+}
+
+func (p *Pool) acquire(excludeSlotID uint64, fastOnly bool) (*Slot, AcquireStatus) {
+	var events poolEvents
+	p.mu.Lock()
+	now := time.Now()
+	n := len(p.slots)
 	var best *Slot
+	status := AcquireEmpty
+	reason := "acquire"
 	bestIdx := -1
-	start := p.rrCursor % n
-
 	for i := 0; i < n; i++ {
-		idx := (start + i) % n
+		idx := (p.rrCursor + i) % n
 		s := p.slots[idx]
-		if s.id == excludeSlotID {
+		if p.retireUnavailableLocked(s, now) {
+			reason = s.retireReason
+		}
+		if s.draining || s.id == excludeSlotID || (fastOnly && s.IsFallback()) {
 			continue
 		}
-		if s.draining || s.dead.Load() {
-			continue
-		}
-		if !now.Before(s.retireAt) {
-			s.draining = true
-			retiredAny = true
-			continue
-		}
-		hasHealthy = true
+		status = AcquireSaturated
 		if s.inFlight >= s.maxStreams {
 			continue
 		}
-		if best == nil || s.inFlight < best.inFlight {
-			best = s
-			bestIdx = idx
+		if best == nil || (best.IsFallback() && !s.IsFallback()) ||
+			(best.IsFallback() == s.IsFallback() && s.inFlight < best.inFlight) {
+			best, bestIdx = s, idx
 		}
 	}
-
-	var status AcquireStatus
 	if best != nil {
 		best.inFlight++
 		p.rrCursor = (bestIdx + 1) % n
 		status = AcquireOK
-	} else if hasHealthy {
-		status = AcquireSaturated
-	} else {
-		status = AcquireEmpty
 	}
+	p.updateEmptyStateLocked(now, reason, &events)
 	p.mu.Unlock()
-
-	if retiredAny {
+	events.flush()
+	if reason != "acquire" {
 		p.signalProbe()
 	}
 	return best, status
 }
 
-// Release returns a slot after a request completes.
-// ReleaseOK resets consecFailures and refreshes lastUsedAt;
-// ReleaseNeutral preserves failure state (used for client cancel / hedge loser);
-// ReleaseFailure increments consecFailures and drains once >= MaxConsecFailures.
-func (p *Pool) Release(s *Slot, outcome ReleaseOutcome, dead bool) {
-	if s == nil {
-		return
+func markDrainingLocked(s *Slot, reason string) {
+	if !s.draining {
+		s.draining = true
+		s.retireReason = reason
 	}
-	now := time.Now()
-	var toClose *http.Transport
-	needProbe := false
+}
 
+// A healthy overdue fast slot stays in use unless there is spare fast capacity.
+func (p *Pool) retireUnavailableLocked(s *Slot, now time.Time) bool {
+	if s.draining {
+		return false
+	}
+	if s.dead.Load() {
+		markDrainingLocked(s, "dead")
+	} else if !now.Before(s.retireAt) && (!p.readyLocked(s, now) || p.readyCountsLocked(now).fast > p.cfg.PoolSize) {
+		markDrainingLocked(s, "ttl")
+	}
+	return s.draining
+}
+
+// ReleaseNeutral preserves failure state (e.g. a client cancel or hedge loser).
+func (p *Pool) Release(s *Slot, outcome ReleaseOutcome, dead bool) {
+	if s != nil {
+		p.finishUse(s, outcome, dead, false)
+	}
+}
+
+func (p *Pool) finishUse(s *Slot, outcome ReleaseOutcome, dead, keepalive bool) {
+	var events poolEvents
 	p.mu.Lock()
+	now := time.Now()
+	if keepalive {
+		s.keepaliving = false
+	}
 	if s.inFlight > 0 {
 		s.inFlight--
 	}
+	expiredWithFailures := !now.Before(s.retireAt) && s.consecFailures > 0
 	switch outcome {
 	case ReleaseOK:
 		s.consecFailures = 0
 		s.lastUsedAt = now
 	case ReleaseFailure:
 		s.consecFailures++
-		if dead || s.dead.Load() || s.consecFailures >= p.cfg.MaxConsecFailures {
-			s.draining = true
-			needProbe = true
+	}
+	if dead || s.dead.Load() {
+		markDrainingLocked(s, "dead")
+	} else if s.consecFailures >= p.cfg.MaxConsecFailures {
+		reason := "req_consec_failures"
+		if keepalive {
+			reason = "keepalive_consec_failures"
 		}
-	case ReleaseNeutral:
-		// Do not clear prior consecFailures or refresh lastUsedAt on a cancelled/uncompleted attempt.
+		markDrainingLocked(s, reason)
+	} else if expiredWithFailures {
+		markDrainingLocked(s, "ttl")
+	} else {
+		p.retireUnavailableLocked(s, now)
 	}
-	if dead || s.dead.Load() || !now.Before(s.retireAt) {
-		s.draining = true
-		needProbe = true
+	reason := "release"
+	needProbe := s.draining
+	if needProbe {
+		reason = s.retireReason
+		if s.inFlight == 0 && !s.closed {
+			p.removeSlotLocked(s, now, &events)
+		}
 	}
-	if s.draining && s.inFlight == 0 && !s.closed {
-		s.closed = true
-		toClose = s.transport
-		p.removeSlotLocked(s)
-		needProbe = true
-	}
+	p.updateEmptyStateLocked(now, reason, &events)
 	p.mu.Unlock()
-
-	if toClose != nil {
-		toClose.CloseIdleConnections()
-	}
+	events.flush()
 	if needProbe {
 		p.signalProbe()
 	}
 }
 
-func (p *Pool) removeSlotLocked(target *Slot) {
-	for i, s := range p.slots {
-		if s == target {
-			copy(p.slots[i:], p.slots[i+1:])
-			p.slots[len(p.slots)-1] = nil
-			p.slots = p.slots[:len(p.slots)-1]
-			if len(p.slots) == 0 {
-				p.rrCursor = 0
-			} else if p.rrCursor >= len(p.slots) {
-				p.rrCursor = 0
-			}
-			return
-		}
+// Collect only transition events under mu; never log or close a transport there.
+type poolEvents struct {
+	lines []string
+	close []*http.Transport
+}
+
+func (e *poolEvents) record(format string, args ...any) {
+	e.lines = append(e.lines, fmt.Sprintf(format, args...))
+}
+
+func (e *poolEvents) flush() {
+	for _, tr := range e.close {
+		tr.CloseIdleConnections()
 	}
+	for _, line := range e.lines {
+		log.Printf("%s", line)
+	}
+	*e = poolEvents{}
+}
+
+func (p *Pool) removeSlotLocked(s *Slot, now time.Time, events *poolEvents) {
+	for i, slot := range p.slots {
+		if slot != s {
+			continue
+		}
+		s.closed = true
+		events.close = append(events.close, s.transport)
+		copy(p.slots[i:], p.slots[i+1:])
+		p.slots[len(p.slots)-1] = nil
+		p.slots = p.slots[:len(p.slots)-1]
+		if p.rrCursor >= len(p.slots) {
+			p.rrCursor = 0
+		}
+		p.diagnostics.SlotRetireReasons[s.retireReason]++
+		c := p.readyCountsLocked(now)
+		local, _ := s.localAddr.Load().(string)
+		events.record("slot_retire id=%d tier=%s reason=%s age_s=%d probe_ms=%d consec_failures=%d local=%s fast_ready=%d fallback_ready=%d",
+			s.id, s.tier, s.retireReason, int64(now.Sub(s.createdAt).Seconds()), s.probeLatency.Milliseconds(),
+			s.consecFailures, local, c.fast, c.fallback)
+		return
+	}
+}
+
+func (p *Pool) updateEmptyStateLocked(now time.Time, reason string, events *poolEvents) {
+	c := p.readyCountsLocked(now)
+	p.emptyTotal.observe("total", c.fast+c.fallback, now, reason, events)
+	p.emptyFast.observe("fast", c.fast, now, reason, events)
+}
+
+func (w *emptyWindow) observe(kind string, ready int, now time.Time, reason string, events *poolEvents) {
+	if ready == 0 {
+		if w.seenNonEmpty && w.startedAt.IsZero() {
+			w.startedAt, w.reason = now, reason
+			events.record("empty_pool_start kind=%s at=%s reason=%s", kind, now.Format(time.RFC3339Nano), reason)
+		}
+		return
+	}
+	w.seenNonEmpty = true
+	if w.startedAt.IsZero() {
+		return
+	}
+	d := now.Sub(w.startedAt)
+	w.count++
+	w.totalDuration += d
+	if len(w.recent) == 20 {
+		copy(w.recent, w.recent[1:])
+		w.recent = w.recent[:19]
+	}
+	w.recent = append(w.recent, emptyInterval{Start: w.startedAt, End: now, DurationMs: d.Milliseconds(), Reason: w.reason})
+	events.record("empty_pool_end kind=%s start=%s end=%s duration_ms=%d reason=%s", kind,
+		w.startedAt.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), d.Milliseconds(), w.reason)
+	w.startedAt, w.reason = time.Time{}, ""
+}
+
+func (w *emptyWindow) snapshot(now time.Time) emptyWindowSnapshot {
+	s := emptyWindowSnapshot{
+		Count: w.count, TotalDurationMs: w.totalDuration.Milliseconds(),
+		Recent: append([]emptyInterval{}, w.recent...),
+	}
+	if !w.startedAt.IsZero() {
+		start := w.startedAt
+		s.Active, s.StartedAt, s.CurrentDurationMs = true, &start, now.Sub(start).Milliseconds()
+	}
+	return s
 }
 
 func (p *Pool) maintLoop() {
@@ -689,56 +922,41 @@ func (p *Pool) maintLoop() {
 // RunMaintenance cleans up retired/dead slots and sends lightweight GET /version
 // keepalives on healthy slots idle longer than KeepaliveIdle.
 func (p *Pool) RunMaintenance(ctx context.Context) {
-	now := time.Now()
-	var toClose []*http.Transport
+	var events poolEvents
 	var keepaliveTargets []*Slot
-	needProbe := false
-
 	p.mu.Lock()
-	remaining := p.slots[:0]
-	for _, s := range p.slots {
-		if s.dead.Load() || !now.Before(s.retireAt) {
-			s.draining = true
+	now := time.Now()
+	reason := "maintenance"
+	for i := 0; i < len(p.slots); {
+		s := p.slots[i]
+		if p.retireUnavailableLocked(s, now) {
+			reason = s.retireReason
 		}
-		if s.draining && s.inFlight == 0 && !s.closed {
-			s.closed = true
-			toClose = append(toClose, s.transport)
+		if s.draining && s.inFlight == 0 {
+			p.removeSlotLocked(s, now, &events)
 			continue
 		}
-		remaining = append(remaining, s)
 		if !s.draining && !s.keepaliving && s.inFlight == 0 && now.Sub(s.lastUsedAt) >= p.cfg.KeepaliveIdle {
 			s.keepaliving = true
 			s.inFlight++
 			keepaliveTargets = append(keepaliveTargets, s)
 		}
+		i++
 	}
-	clear(p.slots[len(remaining):])
-	p.slots = remaining
-	if len(p.slots) == 0 {
-		p.rrCursor = 0
-	} else if p.rrCursor >= len(p.slots) {
-		p.rrCursor = 0
-	}
-	if p.healthyCountLocked(now) < p.cfg.PoolSize {
-		needProbe = true
-	}
+	needProbe := p.needsProbeLocked(now)
+	p.updateEmptyStateLocked(now, reason, &events)
 	p.mu.Unlock()
-
-	for _, tr := range toClose {
-		tr.CloseIdleConnections()
-	}
-
-	kaLimit := 2 * p.cfg.ProbeMaxLatency
-	if kaLimit < 200*time.Millisecond {
-		kaLimit = 200 * time.Millisecond
-	}
-	for _, s := range keepaliveTargets {
-		ok, dead := p.keepaliveSlot(ctx, s, kaLimit)
-		p.finishKeepalive(s, ok, dead)
-	}
-
+	events.flush()
 	if needProbe {
 		p.signalProbe()
+	}
+	for _, s := range keepaliveTargets {
+		kaLimit := max(2*p.cfg.ProbeMaxLatency, 200*time.Millisecond)
+		if s.IsFallback() {
+			kaLimit = max(2*p.cfg.FallbackProbeMaxLatency, 600*time.Millisecond)
+		}
+		ok, dead := p.keepaliveSlot(ctx, s, kaLimit)
+		p.finishKeepalive(s, ok, dead)
 	}
 }
 
@@ -764,51 +982,21 @@ func (p *Pool) keepaliveSlot(ctx context.Context, s *Slot, limit time.Duration) 
 }
 
 func (p *Pool) finishKeepalive(s *Slot, ok bool, dead bool) {
-	now := time.Now()
-	var toClose *http.Transport
-	needProbe := false
-
-	p.mu.Lock()
-	s.keepaliving = false
-	if s.inFlight > 0 {
-		s.inFlight--
-	}
+	outcome := ReleaseFailure
 	if ok {
-		s.consecFailures = 0
-		s.lastUsedAt = now
-	} else {
-		s.consecFailures++
-		if dead || s.dead.Load() || s.consecFailures >= p.cfg.MaxConsecFailures {
-			s.draining = true
-			needProbe = true
-		}
+		outcome = ReleaseOK
 	}
-	if dead || s.dead.Load() || !now.Before(s.retireAt) {
-		s.draining = true
-		needProbe = true
-	}
-	if s.draining && s.inFlight == 0 && !s.closed {
-		s.closed = true
-		toClose = s.transport
-		p.removeSlotLocked(s)
-		needProbe = true
-	}
-	p.mu.Unlock()
-
-	if toClose != nil {
-		toClose.CloseIdleConnections()
-	}
-	if needProbe {
-		p.signalProbe()
-	}
+	p.finishUse(s, outcome, dead, true)
 }
 
 func (p *Pool) Snapshot() PoolSnapshot {
-	now := time.Now()
+	var events poolEvents
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	now := time.Now()
 
 	snap := PoolSnapshot{
+		Diagnostics: poolDiagnostics{SlotRetireReasons: maps.Clone(p.diagnostics.SlotRetireReasons),
+			ProbeFailReasons: maps.Clone(p.diagnostics.ProbeFailReasons)},
 		TargetPoolSize:  p.cfg.PoolSize,
 		Slots:           make([]SlotSnapshot, 0, len(p.slots)),
 		ProbesAttempted: p.probesAttempted.Load(),
@@ -821,13 +1009,27 @@ func (p *Pool) Snapshot() PoolSnapshot {
 		},
 	}
 
+	reason := "unavailable"
 	for _, s := range p.slots {
 		state := "ready"
-		if s.draining || s.dead.Load() || !now.Before(s.retireAt) {
+		if !p.readyLocked(s, now) {
 			state = "draining"
 			snap.Draining++
+			switch {
+			case s.draining:
+				reason = s.retireReason
+			case s.dead.Load():
+				reason = "dead"
+			default:
+				reason = "ttl"
+			}
 		} else {
 			snap.Ready++
+			if s.IsFallback() {
+				snap.FallbackReady++
+			} else {
+				snap.FastReady++
+			}
 		}
 		snap.InFlight += s.inFlight
 		ttlRem := int64(0)
@@ -837,6 +1039,8 @@ func (p *Pool) Snapshot() PoolSnapshot {
 		localAddr, _ := s.localAddr.Load().(string)
 		snap.Slots = append(snap.Slots, SlotSnapshot{
 			ID:             s.id,
+			Tier:           s.tier,
+			Overdue:        state == "ready" && !now.Before(s.retireAt),
 			State:          state,
 			Proto:          s.proto,
 			ProbeMs:        s.probeLatency.Milliseconds(),
@@ -852,5 +1056,10 @@ func (p *Pool) Snapshot() PoolSnapshot {
 		snap.Breaker.InCooldown = true
 		snap.Breaker.CooldownRemainingMs = until.Sub(now).Milliseconds()
 	}
+	p.emptyTotal.observe("total", snap.Ready, now, reason, &events)
+	p.emptyFast.observe("fast", snap.FastReady, now, reason, &events)
+	snap.EmptyPool = emptyPoolSnapshot{Total: p.emptyTotal.snapshot(now), Fast: p.emptyFast.snapshot(now)}
+	p.mu.Unlock()
+	events.flush()
 	return snap
 }

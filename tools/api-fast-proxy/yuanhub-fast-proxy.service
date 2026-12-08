@@ -17,15 +17,20 @@ ExecStart=/opt/yuanhub-fast-proxy/api-fast-proxy \
   -probe-interval 2s \
   -max-probes-per-min 10 \
   -probe-max-ms 105 \
+  -fallback-probe-max-ms 300 \
+  -fallback-pool-size 2 \
   -breaker-threshold 10 \
   -breaker-cooldown 45s \
   -breaker-repeat-cooldown 60s \
   -slot-min-ttl 30m \
   -slot-jitter-ttl 30m \
+  -prewarm-before-retire 2m \
+  -max-extra-slots 1 \
   -maint-interval 15s \
   -keepalive-idle 25s \
   -max-consec-failures 4 \
   -header-timeout 450ms \
+  -fallback-header-timeout 950ms \
   -body-idle-timeout 5s \
   -hedge-enabled=true \
   -hedge-delay 220ms \

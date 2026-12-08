@@ -44,6 +44,11 @@ func main() {
 		maxProbesPerMin       = flag.Int("max-probes-per-min", 10, "max candidate probes per 60s sliding window")
 		probeConnectTimeout   = flag.Duration("probe-connect-timeout", 1200*time.Millisecond, "timeout for initial probe connect + TLS handshake")
 		probeMaxMs            = flag.Int("probe-max-ms", 90, "max reused TTFB in milliseconds for candidate admission")
+		fallbackProbeMaxMs    = flag.Int("fallback-probe-max-ms", 300, "max reused TTFB in ms for fallback slots; <= probe-max-ms disables")
+		fallbackPoolSize      = flag.Int("fallback-pool-size", 2, "max fallback slots when no fast slot is ready")
+		prewarmBeforeRetire   = flag.Duration("prewarm-before-retire", 2*time.Minute, "start screening replacements before TTL; 0 disables")
+		maxExtraSlots         = flag.Int("max-extra-slots", 1, "extra fast slots allowed during prewarming")
+		fallbackHeaderTimeout = flag.Duration("fallback-header-timeout", 950*time.Millisecond, "max wait for read response headers on a fallback slot")
 		breakerThreshold      = flag.Int("breaker-threshold", 10, "consecutive probe failures before entering cooldown")
 		breakerCooldown       = flag.Duration("breaker-cooldown", 90*time.Second, "initial circuit breaker cooldown duration")
 		breakerRepeatCooldown = flag.Duration("breaker-repeat-cooldown", 120*time.Second, "cooldown duration if probe still fails after cooldown")
@@ -75,39 +80,44 @@ func main() {
 	}
 
 	pool := NewPool(PoolConfig{
-		OriginAddr:            *originAddr,
-		OriginHost:            *originHost,
-		ProbePath:             *probePath,
-		PoolSize:              *poolSize,
-		MaxStreamsPerConn:     *maxStreamsPerConn,
-		ProbeInterval:         *probeInterval,
-		MaxProbesPerMin:       *maxProbesPerMin,
-		ProbeConnectTimeout:   *probeConnectTimeout,
-		ProbeMaxLatency:       time.Duration(*probeMaxMs) * time.Millisecond,
-		BreakerThreshold:      *breakerThreshold,
-		BreakerCooldown:       *breakerCooldown,
-		BreakerRepeatCooldown: *breakerRepeatCooldown,
-		SlotMinTTL:            *slotMinTTL,
-		SlotJitterTTL:         *slotJitterTTL,
-		MaintInterval:         *maintInterval,
-		KeepaliveIdle:         *keepaliveIdle,
-		MaxConsecFailures:     *maxConsecFailures,
+		OriginAddr:              *originAddr,
+		OriginHost:              *originHost,
+		ProbePath:               *probePath,
+		PoolSize:                *poolSize,
+		MaxStreamsPerConn:       *maxStreamsPerConn,
+		ProbeInterval:           *probeInterval,
+		MaxProbesPerMin:         *maxProbesPerMin,
+		ProbeConnectTimeout:     *probeConnectTimeout,
+		ProbeMaxLatency:         time.Duration(*probeMaxMs) * time.Millisecond,
+		FallbackProbeMaxLatency: time.Duration(*fallbackProbeMaxMs) * time.Millisecond,
+		FallbackPoolSize:        *fallbackPoolSize,
+		PrewarmBeforeRetire:     *prewarmBeforeRetire,
+		MaxExtraSlots:           *maxExtraSlots,
+		BreakerThreshold:        *breakerThreshold,
+		BreakerCooldown:         *breakerCooldown,
+		BreakerRepeatCooldown:   *breakerRepeatCooldown,
+		SlotMinTTL:              *slotMinTTL,
+		SlotJitterTTL:           *slotJitterTTL,
+		MaintInterval:           *maintInterval,
+		KeepaliveIdle:           *keepaliveIdle,
+		MaxConsecFailures:       *maxConsecFailures,
 	})
 	pool.Start()
 
 	proxy := NewProxy(pool, ProxyConfig{
-		OriginAddr:         *originAddr,
-		OriginHost:         *originHost,
-		PrivateReads:       *privateReads,
-		FastWrites:         *fastWrites,
-		HeaderTimeout:      *headerTimeout,
-		BodyIdleTimeout:    *bodyIdleTimeout,
-		WriteTimeout:       *writeTimeout,
-		MaxWriteBodyBytes:  *maxWriteBody,
-		HedgeEnabled:       *hedgeEnabled,
-		HedgeDelay:         *hedgeDelay,
-		HedgeHeaderTimeout: *hedgeHeaderTimeout,
-		HedgeMaxRatio:      *hedgeMaxRatio,
+		OriginAddr:            *originAddr,
+		OriginHost:            *originHost,
+		PrivateReads:          *privateReads,
+		FastWrites:            *fastWrites,
+		HeaderTimeout:         *headerTimeout,
+		FallbackHeaderTimeout: *fallbackHeaderTimeout,
+		BodyIdleTimeout:       *bodyIdleTimeout,
+		WriteTimeout:          *writeTimeout,
+		MaxWriteBodyBytes:     *maxWriteBody,
+		HedgeEnabled:          *hedgeEnabled,
+		HedgeDelay:            *hedgeDelay,
+		HedgeHeaderTimeout:    *hedgeHeaderTimeout,
+		HedgeMaxRatio:         *hedgeMaxRatio,
 	})
 
 	srv := &http.Server{
