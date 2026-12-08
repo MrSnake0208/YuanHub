@@ -446,6 +446,8 @@ class HelpArticleService(
             HelpPageOption("star", "星石识别"),
             HelpPageOption("battle-images", "配队与操作图"),
             HelpPageOption("inventory", "库存"),
+            HelpPageOption("operator", "密探名册"),
+            HelpPageOption("recruitment", "招募档案"),
         )
     }
 }

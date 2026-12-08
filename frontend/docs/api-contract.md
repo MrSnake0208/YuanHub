@@ -1123,6 +1123,9 @@ error_count / conflict_count / conflicts / errors / catalog_version
 |---|---|
 | `GET /v1/help/articles` | 数组，每项为 `{id,title,aliases,revision,published_at}` |
 | `GET /v1/help/articles/{id}` | `{id,title,markdown,path,revision,published_at}` |
+| `GET /v1/help/pages/{pageKey}` | 已发布且关联该页的文章详情数组，按 `sort_order`、`id` 升序排列 |
+
+关联页面由 `GET /v1/admin/help/options` 的 `data.pages` 提供，每项为 `{key,name}`。支持星石识别（`star`）、配队与操作图（`battle-images`）、库存（`inventory`）、密探名册（`operator`）和招募档案（`recruitment`）。创建或保存草稿时用 `page_keys` 设置关联页面，发布后公开接口读取该版本的关联设置。
 
 `markdown` 为已发布的 Markdown 原文，`path` 为前端相对路径 `/help/<id>`。接入方使用实际前端站点来源拼接链接。
 草稿、撤下及不存在的文章在公开列表中不可见，公开详情统一返回 HTTP 404 和

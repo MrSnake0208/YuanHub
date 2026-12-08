@@ -2,7 +2,7 @@
   <div class="page-recruitment">
     <IslandSidebar />
     <main id="main-content" class="recruitment-main">
-      <CompactToolHeader mobile-context title="招募档案">
+      <CompactToolHeader mobile-context title="招募档案" help-page-key="recruitment">
         <template v-if="enabled" #account>
           <div class="account-controls">
           <DataAccountContextBar compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :before-switch="beforeAccountSwitch" :switch-disabled="state.busy || !!savingPool || !!exchangePanel?.isBusy?.()" switch-disabled-reason="正在保存招募档案，请等待完成后再切换账号。" description="本页记录、进度与备份均归属此账号。" />
@@ -71,7 +71,7 @@ import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import ToolTaskPrompt from '../../components/ToolTaskPrompt.vue'
-import { helpArticleRoute } from '../../config/helpArticles.js'
+import { usePageHelpLink } from '../../composables/usePageHelpLink.js'
 import PoolEditor from './PoolEditor.vue'
 import RecruitmentExchange from './RecruitmentExchange.vue'
 import RecruitmentTimeline from './RecruitmentTimeline.vue'
@@ -84,7 +84,7 @@ import { isOperatorOwned } from '../../utils/operatorFilters.js'
 import { dialog } from '../../utils/dialog.js'
 import { useRecruitment } from './useRecruitment.js'
 
-const recruitmentHelpTo = helpArticleRoute('recruitment')
+const recruitmentHelpTo = usePageHelpLink('recruitment')
 const enabled = isFeatureEnabled(FEATURE_KEYS.RECRUITMENT_ARCHIVE)
 // Disabled routes do not initialize personal reads even if mounted directly.
 const model = enabled ? useRecruitment() : null
