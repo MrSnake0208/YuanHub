@@ -54,7 +54,7 @@
     <div class="sh-base-grid">
       <div class="sh-side-stack">
         <!-- 关注回响（桌面和手机均一行两格） -->
-        <section class="sh-card">
+        <section class="sh-card sh-report-panel sh-fav-panel">
           <div class="sh-card-head">
             <h3 class="sh-card-title">
               <Star :size="15" />
@@ -64,7 +64,7 @@
               <span>共 <b class="sh-pos">+{{ fmt(favTotal) }}</b> 张</span><span>占 {{ favShare }}%</span>
             </span>
           </div>
-          <div class="sh-card-body">
+          <div class="sh-card-body sh-report-scroll" tabindex="0" role="region" aria-label="关注回响">
             <div class="sh-fav-grid">
               <div
                 v-for="fav in favoriteEchoes"
@@ -84,7 +84,7 @@
         </section>
 
         <!-- 30 日白金币最多日与幸运日节奏条 -->
-        <section class="sh-card">
+        <section class="sh-card sh-report-panel sh-harvest-days">
           <div class="sh-card-head">
             <h3 class="sh-card-title">收获日分布</h3>
             <div style="display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--ink-60);">
@@ -96,7 +96,7 @@
               </span>
             </div>
           </div>
-          <div class="sh-card-body">
+          <div class="sh-card-body sh-report-scroll" tabindex="0" role="region" aria-label="收获日分布">
             <div class="sh-frenzy-grid">
               <button
                 v-for="(d, idx) in base.days"
@@ -142,8 +142,8 @@
         </section>
       </div>
 
-      <!-- 右侧：心纸掉落排行（桌面 3 列瘦身卡：序号、品质底头像、名字+关注星标、+N、角标「随」） -->
-      <section class="sh-card">
+      <!-- 右侧：心纸掉落排行 -->
+      <section class="sh-card sh-report-panel">
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 8px;">
             <h3 class="sh-card-title">心纸掉落排行</h3>
@@ -151,12 +151,12 @@
               <span>{{ filteredRank.length }} 位</span><span>+{{ fmt(filteredTotal) }}</span>
             </span>
           </div>
-          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <div class="sh-rank-filters">
             <div class="sh-seg" role="group" aria-label="排行范围">
               <button
                 type="button"
                 class="sh-seg-btn"
-                :class="{ 'is-active': rankScope === 'all' }"
+                :class="{ 'is-active': rankScope === 'all' }" :aria-pressed="rankScope === 'all'"
                 @click="rankScope = 'all'"
               >
                 全部
@@ -164,7 +164,7 @@
               <button
                 type="button"
                 class="sh-seg-btn"
-                :class="{ 'is-active': rankScope === 'fav' }"
+                :class="{ 'is-active': rankScope === 'fav' }" :aria-pressed="rankScope === 'fav'"
                 @click="rankScope = 'fav'"
               >
                 特别关注
@@ -188,13 +188,18 @@
             >
               只看随机掉落
             </button>
+            <div class="sh-search-box sh-rank-search">
+              <Search :size="13" class="sh-muted" />
+              <input v-model.trim="searchText" type="search" placeholder="找密探…" aria-label="搜索掉落排行密探" />
+            </div>
           </div>
         </div>
 
-        <div class="sh-card-body">
-          <div v-if="filteredRank.length" class="sh-rank-grid">
+        <div id="inventory-harvest-ranking" ref="rankScroll" class="sh-card-body sh-report-scroll"
+          tabindex="0" role="region" aria-label="心纸掉落排行">
+          <div v-if="visibleRank.length" class="sh-rank-grid">
             <div
-              v-for="(item, idx) in filteredRank"
+              v-for="(item, idx) in visibleRank"
               :key="item.id"
               class="sh-rank-card"
               :class="{ 'is-fav': item.isFav }"
@@ -207,14 +212,23 @@
                 <span class="sh-rank-name-text">{{ item.agent.name }}</span>
                 <Star v-if="item.isFav" :size="11" class="sh-fav-star" />
               </span>
-              <strong class="sh-num sh-pos sh-rank-val">+{{ item.n }}</strong>
-              <span v-if="item.random" class="sh-rnd-badge" title="随机掉落">随</span>
+              <div class="sh-rank-amount">
+                <span v-if="item.random" class="sh-rnd-badge" title="随机掉落">随</span>
+                <strong class="sh-num sh-pos sh-rank-val">+{{ item.n }}</strong>
+              </div>
             </div>
           </div>
           <div v-else class="sh-muted" style="padding: 20px; text-align: center;">
             当前筛选条件下无心纸掉落记录
           </div>
         </div>
+        <button v-if="hiddenRankCount" type="button" class="sh-still-more sh-report-footer"
+          :aria-expanded="rankExpanded" aria-controls="inventory-harvest-ranking" @click="rankExpanded = !rankExpanded">
+          <span>{{ rankExpanded ? '收起其余掉落' : `展开其余 ${hiddenRankCount} 位${rankTailRange}` }}</span>
+          <ChevronUp v-if="rankExpanded" :size="14" />
+          <ChevronDown v-else :size="14" />
+        </button>
+        <span class="sh-report-status" role="status">{{ rankExpanded ? `已显示全部 ${filteredRank.length} 位` : '' }}</span>
       </section>
     </div>
   </div>
@@ -222,7 +236,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowUpRight, Clock, Coins, Flame, Sparkles, Star } from '@lucide/vue'
+import { ArrowUpRight, ChevronDown, ChevronUp, Clock, Coins, Flame, Search, Sparkles, Star } from '@lucide/vue'
 import { AGENT_MAP, fmt, portrait } from './inventoryLedger.js'
 
 const props = defineProps({
@@ -234,6 +248,9 @@ defineEmits(['jump-history'])
 const rankScope = ref('all')
 const onlyGold = ref(false)
 const onlyRandom = ref(false)
+const searchText = ref('')
+const rankExpanded = ref(false)
+const rankScroll = ref(null)
 const selectedDayIdx = ref(0)
 
 watch(
@@ -279,15 +296,35 @@ const favShare = computed(() =>
   totalDrops.value ? Math.round((favTotal.value / totalDrops.value) * 100) : 0
 )
 
-const filteredRank = computed(() =>
-  enrichedRank.value.filter(item => {
+const filteredRank = computed(() => {
+  const query = searchText.value.toLowerCase()
+  return enrichedRank.value.filter(item => {
+    if (query && !item.agent.name.toLowerCase().includes(query)) return false
     if (rankScope.value === 'fav' && !item.isFav) return false
     if (onlyGold.value && item.agent.q !== 5) return false
     if (onlyRandom.value && !item.random) return false
     return true
   }).map(item => onlyRandom.value ? { ...item, n: item.randomCount } : item)
     .sort((a, b) => b.n - a.n)
-)
+})
+
+const rankLimit = computed(() => {
+  const isFiltered = searchText.value || rankScope.value !== 'all' || onlyGold.value || onlyRandom.value
+  return isFiltered && filteredRank.value.length <= 36 ? 36 : 24
+})
+const visibleRank = computed(() => rankExpanded.value ? filteredRank.value : filteredRank.value.slice(0, rankLimit.value))
+const hiddenRankCount = computed(() => Math.max(0, filteredRank.value.length - rankLimit.value))
+const rankTailRange = computed(() => {
+  if (!hiddenRankCount.value) return ''
+  const max = filteredRank.value[rankLimit.value].n
+  const min = filteredRank.value.at(-1).n
+  return min === max ? `（均为 +${min} 张）` : `（+${min} 至 +${max} 张）`
+})
+
+watch([searchText, rankScope, onlyGold, onlyRandom], () => {
+  rankExpanded.value = false
+  if (rankScroll.value) rankScroll.value.scrollTop = 0
+})
 
 const filteredTotal = computed(() => filteredRank.value.reduce((s, x) => s + x.n, 0))
 

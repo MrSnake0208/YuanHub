@@ -91,7 +91,7 @@
 
     <!-- 主体两栏：左 走势+带数字的彩色深浅日格，右 当日明细+收支去向 -->
     <div class="sh-draw-grid">
-      <section class="sh-card">
+      <section class="sh-card sh-report-panel">
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <h3 class="sh-card-title">
@@ -154,7 +154,7 @@
                 :y="t.y + 4"
                 text-anchor="end"
                 fill="var(--ink-60)"
-                font-size="11"
+                font-size="13"
                 font-family="var(--font-d)"
                 font-weight="700"
               >
@@ -234,7 +234,7 @@
               :y="BAR_ZERO + 3"
               text-anchor="end"
               fill="var(--ink-35)"
-              font-size="10"
+              font-size="12"
               font-family="var(--font-b)"
               font-weight="700"
             >
@@ -282,7 +282,7 @@
               :y="H - 5"
               text-anchor="middle"
               fill="var(--ink-60)"
-              font-size="11"
+              font-size="13"
               font-family="var(--font-d)"
               font-weight="700"
             >
@@ -291,39 +291,42 @@
           </svg>
 
           <!-- 10×3 带数字日格：color-mix 混 --yellow-deep / --rouge 深浅上色，零变化虚线弱化 -->
-          <div class="sh-day-strip" role="listbox" aria-label="按日净变化">
-            <button
-              v-for="(pt, idx) in chartPoints"
-              :key="'c-' + pt.date"
-              type="button"
-              role="option"
-              class="sh-day-cell"
-              :class="{
-                'is-pos': pt.delta > 0,
-                'is-neg': pt.delta < 0,
-                'is-quiet': pt.delta == null || pt.delta === 0,
-                'is-selected': idx === selectedIdx
-              }"
-              :style="dayCellStyle(pt)"
-              :aria-selected="idx === selectedIdx"
-              :aria-label="`${pt.label}，余额 ${fmt(pt.val)}，净变 ${signed(pt.delta)}`"
-              @click="selectedIdx = idx"
-            >
-              <span class="sh-day-cell-d">{{ pt.short }}</span>
-              <span
-                class="sh-day-cell-v"
-                :class="pt.delta > 0 ? 'sh-pos' : pt.delta < 0 ? 'sh-neg' : 'sh-muted'"
+          <div class="sh-day-grid-scroll" :class="{ 'sh-report-scroll': chartPoints.length > 30 }"
+            :tabindex="chartPoints.length > 30 ? 0 : undefined" role="region" aria-label="逐日净变化">
+            <div class="sh-day-strip" role="listbox" aria-label="按日净变化">
+              <button
+                v-for="(pt, idx) in chartPoints"
+                :key="'c-' + pt.date"
+                type="button"
+                role="option"
+                class="sh-day-cell"
+                :class="{
+                  'is-pos': pt.delta > 0,
+                  'is-neg': pt.delta < 0,
+                  'is-quiet': pt.delta == null || pt.delta === 0,
+                  'is-selected': idx === selectedIdx
+                }"
+                :style="dayCellStyle(pt)"
+                :aria-selected="idx === selectedIdx"
+                :aria-label="`${pt.label}，余额 ${fmt(pt.val)}，净变 ${signed(pt.delta)}`"
+                @click="selectedIdx = idx"
               >
-                {{ pt.delta === 0 ? '0' : compactSigned(pt.delta) }}
-              </span>
-            </button>
+                <span class="sh-day-cell-d">{{ pt.short }}</span>
+                <span
+                  class="sh-day-cell-v"
+                  :class="pt.delta > 0 ? 'sh-pos' : pt.delta < 0 ? 'sh-neg' : 'sh-muted'"
+                >
+                  {{ pt.delta === 0 ? '0' : compactSigned(pt.delta) }}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- 右侧：上半 当天明细，下半 收支去向 -->
       <div class="sh-side-stack">
-        <section class="sh-card">
+        <section class="sh-card sh-report-panel sh-draw-day">
           <div class="sh-card-head">
             <h3 class="sh-card-title">
               <CalendarDays :size="15" />
@@ -338,148 +341,104 @@
               <ArrowUpRight :size="13" />
             </button>
           </div>
-          <div class="sh-card-body">
-            <div class="sh-day-kpi">
-              <div>
-                <span class="sh-muted" style="font-size: 11.5px;">当日{{ activeRes.name }}余额</span>
-                <div class="sh-num" style="font-size: 20px; font-weight: 900;">
-                  {{ fmt(selectedPoint?.val) }}
-                </div>
-              </div>
-              <div style="text-align: right;">
-                <span class="sh-muted" style="font-size: 11.5px;">当日净变</span>
-                <div
-                  class="sh-num"
-                  style="font-size: 17px; font-weight: 900;"
-                  :class="selectedDelta > 0 ? 'sh-pos' : selectedDelta < 0 ? 'sh-neg' : 'sh-muted'"
-                >
-                  {{ selectedDelta === 0 ? '0' : signed(selectedDelta) }}
-                </div>
-              </div>
+          <div class="sh-day-kpi">
+            <div class="sh-day-stat">
+              <span class="sh-muted">当日{{ activeRes.name }}余额</span>
+              <strong class="sh-num">{{ fmt(selectedPoint?.val) }}</strong>
             </div>
+            <div class="sh-day-stat">
+              <span class="sh-muted">当日净变</span>
+              <strong class="sh-num" :class="selectedDelta > 0 ? 'sh-pos' : selectedDelta < 0 ? 'sh-neg' : 'sh-muted'">
+                {{ selectedDelta === 0 ? '0' : signed(selectedDelta) }}
+              </strong>
+            </div>
+          </div>
 
-            <div class="sh-day-rec-list">
-              <template v-if="selectedDayRecords.length">
-                <div
-                  v-for="rec in selectedDayRecords"
-                  :key="rec.id"
-                  class="sh-day-rec-row"
-                >
-                  <div style="min-width: 0;">
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                      <span class="sh-num sh-muted" style="font-size: 11px;">{{ rec.time }}</span>
-                      <span class="sh-kind-badge" :class="kindLabelColor(rec.kind)">{{ rec.title }}</span>
-                      <span style="font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        {{ rec.source }}
-                      </span>
-                    </div>
-                  </div>
-                  <div class="sh-num" style="font-weight: 800; white-space: nowrap;">
-                    <span
-                      v-for="(ln, i) in rec.matchedLines"
-                      :key="ln[0]"
-                      :class="ln[2] > 0 ? 'sh-pos' : 'sh-neg'"
-                      :style="{ marginLeft: i ? '8px' : '0' }"
-                    >
-                      {{ ln[1] }} {{ signed(ln[2]) }}
+          <div :key="selectedDayObj.date + activeRes.id" class="sh-day-rec-list sh-report-scroll"
+            tabindex="0" role="region" aria-label="当天明细">
+            <template v-if="selectedDayRecords.length">
+              <div
+                v-for="rec in selectedDayRecords"
+                :key="rec.id"
+                class="sh-day-rec-row"
+              >
+                <div style="min-width: 0;">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span class="sh-num sh-muted" style="font-size: 11px;">{{ rec.time }}</span>
+                    <span class="sh-kind-badge" :class="kindLabelColor(rec.kind)">{{ rec.title }}</span>
+                    <span style="font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                      {{ rec.source }}
                     </span>
                   </div>
                 </div>
-              </template>
-              <div
-                v-else
-                class="sh-muted"
-                style="padding: 18px 8px; text-align: center; font-size: 12px;"
-              >
-                当日无{{ activeRes.name }}变动记录
+                <div class="sh-num" style="font-weight: 800; white-space: nowrap;">
+                  <span
+                    v-for="(ln, i) in rec.matchedLines"
+                    :key="ln[0]"
+                    :class="ln[2] > 0 ? 'sh-pos' : 'sh-neg'"
+                    :style="{ marginLeft: i ? '8px' : '0' }"
+                  >
+                    {{ ln[1] }} {{ signed(ln[2]) }}
+                  </span>
+                </div>
               </div>
+            </template>
+            <div
+              v-else
+              class="sh-muted"
+              style="padding: 18px 8px; text-align: center; font-size: 12px;"
+            >
+              当日无{{ activeRes.name }}变动记录
             </div>
           </div>
         </section>
 
-        <section class="sh-card">
+        <section class="sh-card sh-report-panel sh-draw-flow">
           <div class="sh-card-head">
-            <h3 class="sh-card-title">{{ activeRes.name }}收支去向</h3>
-          </div>
-          <div class="sh-card-body" style="display: flex; flex-direction: column; gap: 12px;">
-            <div>
-              <div class="sh-bar-row" style="margin-bottom: 6px;">
-                <span class="sh-muted">本期收入</span>
-                <strong class="sh-num sh-pos">+{{ fmt(activeRes.totalIncome) }}</strong>
-              </div>
-              <div v-if="activeRes.income.length" class="sh-bar-list">
-                <button
-                  v-for="row in activeRes.income"
-                  :key="row.source"
-                  type="button"
-                  class="sh-bar-item"
-                  @click="$emit('jump-history', { source: row.channel, item: activeRes.id, query: activeRes.name, entityType: 'item' })"
-                >
-                  <div class="sh-bar-item-body">
-                    <div class="sh-bar-row">
-                      <span>{{ row.source }}</span>
-                      <span class="sh-num sh-pos">
-                        +{{ fmt(row.n) }}
-                        <small class="sh-muted" style="margin-left: 4px;">
-                          {{ pct(row.n, activeRes.totalIncome) }}%
-                        </small>
-                      </span>
-                    </div>
-                    <div class="sh-bar-track">
-                      <div
-                        class="sh-bar-fill"
-                        :style="{ width: pct(row.n, activeRes.totalIncome) + '%' }"
-                      />
-                    </div>
-                  </div>
-                  <ChevronRight :size="14" class="sh-bar-arrow" />
-                </button>
-              </div>
-              <div v-else class="sh-muted" style="font-size: 12px;">本期无收入记录</div>
-              <div v-if="activeRes.adjustment > 0" class="sh-bar-row sh-snapshot-adjustment">
-                <span>盘点调整</span><strong class="sh-num sh-pos">{{ signed(activeRes.adjustment) }}</strong>
-              </div>
+            <h3 class="sh-card-title">收支去向</h3>
+            <div class="sh-seg" role="group" aria-label="收支方向">
+              <button type="button" class="sh-seg-btn" :aria-pressed="flowDirection === 'income'"
+                :class="{ 'is-active': flowDirection === 'income' }" @click="flowDirection = 'income'">
+                收入 <b class="sh-num sh-pos">+{{ fmt(activeRes.totalIncome) }}</b>
+              </button>
+              <button type="button" class="sh-seg-btn" :aria-pressed="flowDirection === 'expense'"
+                :class="{ 'is-active': flowDirection === 'expense' }" @click="flowDirection = 'expense'">
+                支出 <b class="sh-num" :class="{ 'sh-neg': activeRes.totalExpense < 0 }">{{ signed(activeRes.totalExpense) }}</b>
+              </button>
             </div>
-
-            <div style="border-top: 1px dashed var(--line); padding-top: 10px;">
-              <div class="sh-bar-row" style="margin-bottom: 6px;">
-                <span class="sh-muted">本期支出</span>
-                <strong class="sh-num" :class="activeRes.totalExpense < 0 ? 'sh-neg' : 'sh-muted'">
-                  {{ activeRes.totalExpense < 0 ? signed(activeRes.totalExpense) : '0' }}
-                </strong>
-              </div>
-              <div v-if="activeRes.expense.length" class="sh-bar-list">
-                <button
-                  v-for="row in activeRes.expense"
-                  :key="row.source"
-                  type="button"
-                  class="sh-bar-item"
-                  @click="$emit('jump-history', { source: row.channel, item: activeRes.id, query: activeRes.name, entityType: 'item' })"
-                >
-                  <div class="sh-bar-item-body">
-                    <div class="sh-bar-row">
-                      <span>{{ row.source }}</span>
-                      <span class="sh-num sh-neg">
-                        {{ signed(row.n) }}
-                        <small class="sh-muted" style="margin-left: 4px;">
-                          {{ pct(Math.abs(row.n), Math.abs(activeRes.totalExpense)) }}%
-                        </small>
-                      </span>
-                    </div>
-                    <div class="sh-bar-track">
-                      <div
-                        class="sh-bar-fill is-exp"
-                        :style="{ width: pct(Math.abs(row.n), Math.abs(activeRes.totalExpense)) + '%' }"
-                      />
-                    </div>
+          </div>
+          <div :key="flowDirection + activeRes.id" class="sh-card-body sh-report-scroll"
+            tabindex="0" role="region" :aria-label="flowDirection === 'income' ? '收入去向' : '支出去向'">
+            <div v-if="flowRows.length" class="sh-bar-list">
+              <button
+                v-for="row in flowRows"
+                :key="row.channel"
+                type="button"
+                class="sh-bar-item"
+                @click="$emit('jump-history', { source: row.channel, item: activeRes.id, query: activeRes.name, entityType: 'item' })"
+              >
+                <div class="sh-bar-item-body">
+                  <div class="sh-bar-row">
+                    <span>{{ row.source }}</span>
+                    <span class="sh-num" :class="flowDirection === 'income' ? 'sh-pos' : 'sh-neg'">
+                      {{ signed(row.n) }}
+                      <small class="sh-flow-share sh-muted">{{ pct(row.n, flowTotal) }}%</small>
+                    </span>
                   </div>
-                  <ChevronRight :size="14" class="sh-bar-arrow" />
-                </button>
-              </div>
-              <div v-else class="sh-muted" style="font-size: 12px;">本期无支出记录</div>
-              <div v-if="activeRes.adjustment < 0" class="sh-bar-row sh-snapshot-adjustment">
-                <span>盘点调整</span><strong class="sh-num sh-neg">{{ signed(activeRes.adjustment) }}</strong>
-              </div>
+                  <div class="sh-bar-track">
+                    <div class="sh-bar-fill" :class="{ 'is-exp': flowDirection === 'expense' }"
+                      :style="{ width: pct(row.n, flowTotal) + '%' }" />
+                  </div>
+                </div>
+                <ChevronRight :size="14" class="sh-bar-arrow" />
+              </button>
+            </div>
+            <div v-else-if="!showAdjustment" class="sh-muted">
+              {{ flowDirection === 'income' ? '本期无收入记录' : '本期无支出记录' }}
+            </div>
+            <div v-if="showAdjustment" class="sh-bar-row sh-snapshot-adjustment">
+              <span>盘点调整</span>
+              <strong class="sh-num" :class="flowDirection === 'income' ? 'sh-pos' : 'sh-neg'">{{ signed(activeRes.adjustment) }}</strong>
             </div>
           </div>
         </section>
@@ -494,6 +453,7 @@ import { ArrowUpRight, CalendarDays, Check, ChevronRight, CircleHelp, Mail, Spar
 import { drawLedger, fmt, signed, icon, kindLabelColor } from './inventoryLedger.js'
 import { localDayKey } from '../../data/inventory/acquiredStats.js'
 import { businessDate } from '../../utils/businessDay.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 
 const props = defineProps({
   records: { type: Array, required: true },
@@ -506,6 +466,7 @@ const props = defineProps({
 defineEmits(['jump-history'])
 
 const activeResId = ref('baijinbi')
+const flowDirection = ref('income')
 const includeMail = ref(false)
 const includeZhuyu = ref(false)
 const showTip = ref(false)
@@ -567,11 +528,18 @@ const coinAllTotal = computed(() => [coinRes.value.n, draw.value.mail, zhuyuCoin
   ? null : coinRes.value.n + draw.value.mail + zhuyuCoinValue.value)
 const activeRes = computed(() => draw.value.resources.find(r => r.id === activeResId.value))
 
+const flowRows = computed(() => activeRes.value[flowDirection.value])
+const flowTotal = computed(() => flowDirection.value === 'income' ? activeRes.value.totalIncome : activeRes.value.totalExpense)
+const showAdjustment = computed(() => flowDirection.value === 'income'
+  ? activeRes.value.adjustment > 0
+  : activeRes.value.adjustment < 0)
+
+const { isDesktop } = useViewportTier()
 const W = 680
-const H = 266
+const H = computed(() => isDesktop.value ? 236 : 266)
 const PAD = { t: 18, r: 16, b: 86, l: 54 }
-const LINE_H = H - PAD.t - PAD.b
-const BAR_ZERO = H - 46
+const LINE_H = computed(() => H.value - PAD.t - PAD.b)
+const BAR_ZERO = computed(() => H.value - 46)
 const BAR_MAX_H = 22
 
 const yBounds = computed(() => {
@@ -598,7 +566,7 @@ const yTicks = computed(() => {
   for (let i = 0; i <= steps; i++) {
     const ratio = i / steps
     const val = Math.round(max - (max - min) * ratio)
-    const y = Math.round(PAD.t + LINE_H * ratio)
+    const y = Math.round(PAD.t + LINE_H.value * ratio)
     list.push({ val, y })
   }
   return list
@@ -624,7 +592,7 @@ const chartPoints = computed(() => {
     const val = activeRes.value.series[i]
     const delta = activeRes.value.daily[i]
     const x = len === 1 ? (PAD.l + W - PAD.r) / 2 : PAD.l + i * stepX.value
-    const y = val == null ? null : PAD.t + ((max - val) / span) * LINE_H
+    const y = val == null ? null : PAD.t + ((max - val) / span) * LINE_H.value
     const barH = (Math.abs(delta) / maxAbsDaily.value) * BAR_MAX_H
     return {
       ...d,
@@ -655,7 +623,7 @@ const areaPath = computed(() => {
   if (points.length < 2 || linePath.value.split('M').length !== 2) return ''
   const first = points[0]
   const last = points.at(-1)
-  const bottomY = PAD.t + LINE_H
+  const bottomY = PAD.t + LINE_H.value
   return `${linePath.value} L ${last.x} ${bottomY} L ${first.x} ${bottomY} Z`
 })
 

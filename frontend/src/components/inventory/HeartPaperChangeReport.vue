@@ -1,13 +1,13 @@
 <template>
-  <div>
-    <!-- 顶部范围 + 粒度 + 口径提示按钮 -->
+  <div class="sh-heart-report">
+    <!-- 顶部范围 -->
     <div class="sh-heart-top">
       <div class="sh-heart-filters">
         <div class="sh-seg" role="group" aria-label="密探范围">
           <button
             type="button"
             class="sh-seg-btn"
-            :class="{ 'is-active': scope === 'all' }"
+            :class="{ 'is-active': scope === 'all' }" :aria-pressed="scope === 'all'"
             @click="setScope('all')"
           >
             全部 <span class="sh-seg-count">{{ allRows.length }}</span>
@@ -15,7 +15,7 @@
           <button
             type="button"
             class="sh-seg-btn"
-            :class="{ 'is-active': scope === 'fav' }"
+            :class="{ 'is-active': scope === 'fav' }" :aria-pressed="scope === 'fav'"
             @click="setScope('fav')"
           >
             特别关注 <span class="sh-seg-count">{{ favCount }}</span>
@@ -23,135 +23,105 @@
           <button
             type="button"
             class="sh-seg-btn"
-            :class="{ 'is-active': scope === 'gold' }"
+            :class="{ 'is-active': scope === 'gold' }" :aria-pressed="scope === 'gold'"
             @click="setScope('gold')"
           >
             金卡 <span class="sh-seg-count">{{ goldCount }}</span>
           </button>
         </div>
-
-        <div class="sh-granularity-controls">
-          <div class="sh-seg" role="group" aria-label="统计粒度">
-            <button type="button" class="sh-seg-btn" :class="{ 'is-active': granularity === 'day' }"
-              :aria-pressed="granularity === 'day'" @click="granularity = 'day'">按日</button>
-            <button type="button" class="sh-seg-btn" :class="{ 'is-active': granularity === 'week' }"
-              :aria-pressed="granularity === 'week'" @click="granularity = 'week'">按周</button>
-          </div>
-          <div class="sh-tip-wrap sh-heart-tip" @keydown.esc="showTip = false">
-            <button type="button" class="sh-tip-btn" aria-label="心纸统计口径" :aria-expanded="showTip"
-              @click="showTip = !showTip"><CircleHelp :size="15" /></button>
-            <div v-if="showTip" class="sh-tip-box">
-              比较相邻两次盘点：增加计入「本期攒下」，减少计入「用于养成」。未扫描日期不按零处理，可在详情修正单次持有数。
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
-    <!-- 4 指标统一条 -->
-    <section class="sh-kpi-strip" aria-label="心纸汇总指标">
-      <div class="sh-kpi-cell">
-        <span class="sh-kpi-label">本期攒下</span>
-        <strong class="sh-kpi-val sh-pos">{{ summary.comparable ? '+' + fmt(summary.gain) : '—' }}<small>张</small></strong>
-        <span class="sh-kpi-sub">{{ scopeLabel }}</span>
-      </div>
-      <div class="sh-kpi-cell">
-        <span class="sh-kpi-label">用于养成</span>
-        <strong class="sh-kpi-val" :class="summary.used > 0 ? 'sh-neg' : ''">
-          {{ !summary.comparable ? '—' : summary.used > 0 ? '−' + fmt(summary.used) : '0' }}<small>张</small>
-        </strong>
-        <span class="sh-kpi-sub">{{ summary.usedAgents }} 位密探</span>
-      </div>
-      <div class="sh-kpi-cell">
-        <span class="sh-kpi-label">当前持有</span>
-        <strong class="sh-kpi-val">{{ fmt(summary.holding) }}<small>张</small></strong>
-        <span class="sh-kpi-sub">{{ summary.knownHoldings }} 位有持有数</span>
-      </div>
-      <div class="sh-kpi-cell">
-        <span class="sh-kpi-label">扫描天数</span>
-        <strong class="sh-kpi-val">{{ heart.scanDays }}<small>/ {{ periodDays }} 天</small></strong>
-        <span class="sh-kpi-sub">{{ changedCount }} 位有变化</span>
-      </div>
-    </section>
-
-    <!-- 紧凑按日 / 按周节奏条 -->
-    <section class="sh-card" style="margin-top: 12px;">
-      <div class="sh-card-head" style="padding: 8px 14px;">
-        <span class="sh-card-title" style="font-size: 13px;">
-          {{ granularity === 'day' ? '按扫描日变动' : '按周攒下与养成' }}
-        </span>
-        <div style="display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--ink-60);">
-          <span style="display: inline-flex; align-items: center; gap: 4px;">
-            <i class="sh-dot-frenzy" /> 攒下
-          </span>
-          <span style="display: inline-flex; align-items: center; gap: 4px;">
-            <i class="sh-dot-lucky" /> 养成
-          </span>
+    <div class="sh-heart-overview">
+      <!-- 4 指标统一条 -->
+      <section class="sh-kpi-strip" aria-label="心纸汇总指标">
+        <div class="sh-kpi-cell">
+          <span class="sh-kpi-label">本期攒下</span>
+          <strong class="sh-kpi-val sh-pos">{{ summary.comparable ? '+' + fmt(summary.gain) : '—' }}<small>张</small></strong>
+          <span class="sh-kpi-sub">{{ scopeLabel }}</span>
         </div>
-      </div>
-      <div class="sh-rhythm-plot">
-        <svg class="sh-svg" :style="{ minWidth: chartW > 860 || (isPhone && chartW > 320) ? chartW + 'px' : undefined }" :viewBox="`0 0 ${chartW} 88`" role="img" aria-label="心纸变化节奏图">
-          <line x1="20" :x2="chartW - 20" y1="62" y2="62" stroke="var(--line)" />
-          <g v-for="(b, idx) in rhythmBuckets" :key="b.label">
-            <rect
-              v-if="b.gain > 0"
-              :x="bucketX(idx) - pairGap / 2 - bucketW / 2"
-              :y="62 - Math.max(3, b.gainH)"
-              :width="bucketW"
-              :height="Math.max(3, b.gainH)"
-              rx="3"
-              fill="var(--accent)"
-            />
-            <text
-              v-if="b.gain > 0"
-              :x="bucketX(idx) - pairGap / 2"
-              :y="58 - Math.max(3, b.gainH)"
-              text-anchor="middle"
-              fill="var(--theme-accent-text, var(--accent-strong))"
-              font-size="10.5"
-              font-family="var(--font-d)"
-              font-weight="800"
-            >
-              +{{ b.gain }}
-            </text>
-            <rect
-              v-if="b.used > 0"
-              :x="bucketX(idx) + pairGap / 2 - bucketW / 2"
-              :y="62 - Math.max(3, b.usedH)"
-              :width="bucketW"
-              :height="Math.max(3, b.usedH)"
-              rx="3"
-              fill="var(--rouge)"
-            />
-            <text
-              :x="bucketX(idx)"
-              y="78"
-              text-anchor="middle"
-              fill="var(--ink-60)"
-              font-size="10.5"
-              font-family="var(--font-d)"
-              font-weight="700"
-            >
-              {{ b.label }}
-            </text>
-            <text v-if="b.used > 0" :x="bucketX(idx) + pairGap / 2" :y="58 - Math.max(3, b.usedH)"
-              fill="var(--theme-danger-text, var(--rouge))" text-anchor="middle" font-size="10.5" font-family="var(--font-d)" font-weight="800">
-              −{{ b.used }}
-            </text>
-          </g>
-        </svg>
-      </div>
-    </section>
+        <div class="sh-kpi-cell">
+          <span class="sh-kpi-label">用于养成</span>
+          <strong class="sh-kpi-val" :class="summary.used > 0 ? 'sh-neg' : ''">
+            {{ !summary.comparable ? '—' : summary.used > 0 ? '−' + fmt(summary.used) : '0' }}<small>张</small>
+          </strong>
+          <span class="sh-kpi-sub">{{ summary.usedAgents }} 位密探</span>
+        </div>
+        <div class="sh-kpi-cell">
+          <span class="sh-kpi-label">当前持有</span>
+          <strong class="sh-kpi-val">{{ fmt(summary.holding) }}<small>张</small></strong>
+          <span class="sh-kpi-sub">{{ summary.knownHoldings }} 位有持有数</span>
+        </div>
+        <div class="sh-kpi-cell">
+          <span class="sh-kpi-label">扫描天数</span>
+          <strong class="sh-kpi-val">{{ heart.scanDays }}<small>/ {{ periodDays }} 天</small></strong>
+          <span class="sh-kpi-sub">{{ changedCount }} 位有变化</span>
+        </div>
+      </section>
+
+      <section class="sh-card sh-rhythm-card">
+        <div class="sh-card-head">
+          <h3 class="sh-card-title">{{ granularity === 'day' ? '按扫描日变动' : '按周攒下与养成' }}</h3>
+          <div class="sh-rhythm-legend">
+            <span><i class="sh-dot-frenzy" /> 攒下</span>
+            <span><i class="sh-dot-lucky" /> 养成</span>
+          </div>
+          <div class="sh-granularity-controls">
+            <div class="sh-seg" role="group" aria-label="统计粒度">
+              <button type="button" class="sh-seg-btn" :class="{ 'is-active': granularity === 'day' }"
+                :aria-pressed="granularity === 'day'" @click="granularity = 'day'">按日</button>
+              <button type="button" class="sh-seg-btn" :class="{ 'is-active': granularity === 'week' }"
+                :aria-pressed="granularity === 'week'" @click="granularity = 'week'">按周</button>
+            </div>
+            <div class="sh-tip-wrap sh-heart-tip" @keydown.esc="showTip = false">
+              <button type="button" class="sh-tip-btn" aria-label="心纸统计口径" :aria-expanded="showTip"
+                @click="showTip = !showTip"><CircleHelp :size="15" /></button>
+              <div v-if="showTip" class="sh-tip-box">
+                比较相邻两次盘点：增加计入「本期攒下」，减少计入「用于养成」。未扫描日期不按零处理，可在详情修正单次持有数。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sh-rhythm-plot" role="group" aria-label="心纸变化节奏图" @keydown.esc="activeBucket = null">
+          <div v-if="rhythmBuckets.length" class="sh-rhythm-stage"
+            :class="{ 'is-week': granularity === 'week' }" :style="{ '--bucket-count': rhythmBuckets.length }">
+            <button v-for="(b, idx) in rhythmBuckets" :key="b.date" type="button" class="sh-rhythm-slot"
+              :aria-label="bucketLabel(b)" :class="{ 'is-active': activeBucket === idx }"
+              data-chart-point :tabindex="idx === rhythmFocus ? 0 : -1" @keydown="onChartKeydown"
+              @pointerenter="activeBucket = idx" @pointerleave="activeBucket = null"
+              @focus="rhythmFocus = idx; activeBucket = idx" @blur="activeBucket = null" @click="activeBucket = idx">
+              <span v-if="b.gain > 0" class="sh-rhythm-bar sh-rhythm-gain" :style="{ '--bar-height': b.gainH + 'px' }"
+                aria-hidden="true">
+                <span v-if="showWeekCounts" class="sh-rhythm-count">+{{ fmt(b.gain) }}</span>
+              </span>
+              <span v-if="b.used > 0" class="sh-rhythm-bar sh-rhythm-used" :style="{ '--bar-height': b.usedH + 'px' }"
+                aria-hidden="true">
+                <span v-if="showWeekCounts" class="sh-rhythm-count">−{{ fmt(b.used) }}</span>
+              </span>
+              <span v-if="!b.gain && !b.used" class="sh-rhythm-zero" aria-hidden="true" />
+              <span v-if="rhythmTicks.has(idx)" class="sh-rhythm-date sh-num" aria-hidden="true">{{ b.label }}</span>
+            </button>
+          </div>
+          <p v-else class="sh-rhythm-empty sh-muted">当前时段暂无扫描记录</p>
+          <div v-if="activeBucket != null && rhythmBuckets[activeBucket]"
+            class="sh-tip-box sh-rhythm-tooltip" aria-hidden="true"
+            :style="{ '--tip-x': ((activeBucket + 0.5) / rhythmBuckets.length * 100) + '%' }">
+            {{ bucketLabel(rhythmBuckets[activeBucket]) }}
+          </div>
+        </div>
+      </section>
+    </div>
 
     <!-- 同页左右分栏：左 密探变化排行（默认仅列有变化 + 另有 N 位），右 密探详情与原位修正 -->
     <div class="sh-split" :class="{ 'is-mobile-detail': mobileDetail }">
-      <section class="sh-card sh-split-master">
+      <section class="sh-card sh-report-panel sh-split-master">
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             <button
               type="button"
               class="sh-pill-btn"
-              :class="{ 'is-active': sortBy === 'gain' }"
+              :class="{ 'is-active': sortBy === 'gain' }" :aria-pressed="sortBy === 'gain'"
               @click="sortBy = 'gain'"
             >
               攒下最多
@@ -159,7 +129,7 @@
             <button
               type="button"
               class="sh-pill-btn"
-              :class="{ 'is-active': sortBy === 'used' }"
+              :class="{ 'is-active': sortBy === 'used' }" :aria-pressed="sortBy === 'used'"
               @click="sortBy = 'used'"
             >
               用于养成
@@ -167,7 +137,7 @@
             <button
               type="button"
               class="sh-pill-btn"
-              :class="{ 'is-active': sortBy === 'holding' }"
+              :class="{ 'is-active': sortBy === 'holding' }" :aria-pressed="sortBy === 'holding'"
               @click="sortBy = 'holding'"
             >
               持有最多
@@ -179,18 +149,17 @@
           </div>
         </div>
 
-        <div class="sh-agent-list" role="listbox" aria-label="密探心纸列表">
+        <div class="sh-agent-list sh-report-scroll" tabindex="0" role="region" aria-label="密探心纸列表">
           <button
             v-for="row in visibleRows"
             :key="row.id"
             type="button"
-            role="option"
             class="sh-agent-row"
             :class="{
-              'is-selected': selectedAgentId === row.id,
+              'is-selected': selectedRow?.id === row.id,
               'is-still': row.gain === 0 && row.used === 0
             }"
-            :aria-selected="selectedAgentId === row.id"
+            :aria-pressed="selectedRow?.id === row.id"
             @click="selectAgent(row.id)"
           >
             <span class="sh-ava is-sm" :data-q="row.agent.q">
@@ -230,7 +199,7 @@
       </section>
 
       <!-- 右侧详情：密探持有趋势 + 扫描日原位修正 -->
-      <section v-if="selectedRow" class="sh-card sh-split-detail sh-split-sticky">
+      <section v-if="selectedRow" class="sh-card sh-report-panel sh-split-detail">
         <button
           type="button"
           class="sh-mobile-back"
@@ -273,14 +242,14 @@
         </div>
 
         <!-- 密探个人扫描走势微图 -->
-        <div style="padding: 10px 12px 6px;">
-          <svg class="sh-svg" viewBox="0 0 420 90" role="img" :aria-label="`${selectedRow.agent.name}心纸走势`">
-            <line x1="34" x2="408" y1="14" y2="14" stroke="var(--line)" stroke-dasharray="3 3" />
-            <line x1="34" x2="408" y1="68" y2="68" stroke="var(--line)" stroke-dasharray="3 3" />
-            <text x="30" y="18" text-anchor="end" fill="var(--ink-60)" font-size="10" font-family="var(--font-d)" font-weight="700">
+        <div class="sh-heart-spark">
+          <svg class="sh-svg" viewBox="0 0 420 66" preserveAspectRatio="none" role="group" :aria-label="`${selectedRow.agent.name}心纸走势`">
+            <line x1="34" x2="408" y1="9" y2="9" stroke="var(--line)" stroke-dasharray="3 3" />
+            <line x1="34" x2="408" y1="48" y2="48" stroke="var(--line)" stroke-dasharray="3 3" />
+            <text x="30" y="13" text-anchor="end" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)" font-weight="700">
               {{ sparkMeta.max }}
             </text>
-            <text x="30" y="71" text-anchor="end" fill="var(--ink-60)" font-size="10" font-family="var(--font-d)" font-weight="700">
+            <text x="30" y="51" text-anchor="end" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)" font-weight="700">
               {{ sparkMeta.min }}
             </text>
             <path
@@ -290,8 +259,14 @@
               stroke-width="2"
               stroke-linejoin="round"
             />
-            <g v-for="pt in sparkMeta.points" :key="pt.date">
+            <g v-for="(pt, idx) in sparkMeta.points" :key="pt.recordId" class="sh-spark-point"
+              :class="{ 'is-active': highlightedScan === pt.recordId }" :tabindex="idx === sparkFocus ? 0 : -1" role="button"
+              data-chart-point @keydown="onChartKeydown" @focus="sparkFocus = idx"
+              :aria-label="`${pt.label}，持有 ${fmt(pt.holding)}，查看扫描记录`"
+              @click="revealScan(pt)" @keydown.enter.prevent="revealScan(pt)" @keydown.space.prevent="revealScan(pt)">
+              <circle :cx="pt.x" :cy="pt.y" r="8" fill="transparent" />
               <circle
+                class="sh-spark-dot"
                 :cx="pt.x"
                 :cy="pt.y"
                 r="3.2"
@@ -300,21 +275,33 @@
                 stroke-width="1.2"
               />
             </g>
-            <text x="38" y="84" fill="var(--ink-60)" font-size="10" font-family="var(--font-d)">
+            <text x="38" y="62" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)">
               {{ sparkMeta.points[0]?.short }}
             </text>
-            <text x="406" y="84" text-anchor="end" fill="var(--ink-60)" font-size="10" font-family="var(--font-d)">
+            <text x="406" y="62" text-anchor="end" fill="var(--ink-60)" font-size="12" font-family="var(--font-d)">
               {{ sparkMeta.points[sparkMeta.points.length - 1]?.short }}
             </text>
           </svg>
         </div>
 
+        <div class="sh-scan-toolbar">
+          <div class="sh-seg" role="group" aria-label="扫描筛选">
+            <button type="button" class="sh-seg-btn" :class="{ 'is-active': !showAllScans }"
+              :aria-pressed="!showAllScans" @click="setScanMode(false)">仅看变动 {{ changedScans.length }} 天</button>
+            <button type="button" class="sh-seg-btn" :class="{ 'is-active': showAllScans }"
+              :aria-pressed="showAllScans" @click="setScanMode(true)">全部扫描 {{ reversedAgentHistory.length }} 天</button>
+          </div>
+        </div>
+
         <!-- 扫描日持有数表格 + 原位修正 -->
-        <div class="sh-scan-table">
+        <div ref="scanTable" class="sh-scan-table sh-report-scroll" tabindex="0" role="region" aria-label="扫描日记录">
           <div
-            v-for="pt in reversedAgentHistory"
+            v-for="pt in visibleScans"
             :key="pt.recordId"
+            :data-scan-id="pt.recordId"
             class="sh-scan-row"
+            :class="{ 'is-highlighted': highlightedScan === pt.recordId }"
+            tabindex="-1"
           >
             <span class="sh-num sh-no-wrap" style="font-weight: 700;">
               {{ pt.short }} <small class="sh-muted">{{ pt.dow }}</small>
@@ -329,7 +316,7 @@
                   class="sh-inline-num"
                   aria-label="修正当日持有数"
                   @keydown.enter="saveEdit(pt)"
-                  @keydown.esc="!saving && (editingDate = '')"
+                  @keydown.esc.stop="!saving && finishEdit(pt)"
                 />
                 <button
                   type="button"
@@ -343,7 +330,7 @@
                   type="button"
                   class="sh-btn-ghost"
                   style="height: 28px; padding: 0 7px; font-size: 11.5px;"
-                  @click="editingDate = ''" :disabled="saving"
+                  @click="finishEdit(pt)" :disabled="saving"
                 >
                   取消
                 </button>
@@ -365,7 +352,7 @@
             <button
               v-if="editingDate !== pt.recordId"
               type="button"
-              class="sh-btn-text"
+              class="sh-btn-text sh-edit-scan"
               style="justify-self: end;"
               @click="startEdit(pt)"
             >
@@ -376,8 +363,13 @@
             <button v-if="pt.corrected && editingDate !== pt.recordId" type="button" class="sh-btn-text sh-undo-correction"
               :disabled="saving" @click="saveEdit(pt, true)">撤销修正</button>
           </div>
-          <p v-if="saveError" class="sh-edit-error" role="alert">{{ saveError }}</p>
+          <button v-if="!showAllScans && hiddenScanCount" type="button" class="sh-still-more"
+            @click="showRemainingScans">
+            <span>另有 {{ hiddenScanCount }} 个无变动扫描日，显示全部</span>
+            <ChevronDown :size="14" />
+          </button>
         </div>
+        <p v-if="saveError" class="sh-edit-error" role="alert">{{ saveError }}</p>
       </section>
     </div>
   </div>
@@ -401,6 +393,13 @@ const props = defineProps({
 const emit = defineEmits(['jump-history'])
 const scope = ref('all')
 const granularity = ref('day')
+const activeBucket = ref(null)
+const rhythmFocus = ref(0)
+const sparkFocus = ref(0)
+const showAllScans = ref(false)
+const scanTable = ref(null)
+const highlightedScan = ref('')
+const correctedAgentId = ref('')
 const sortBy = ref('gain')
 const searchText = ref('')
 const showStill = ref(false)
@@ -414,6 +413,15 @@ const editInput = ref([])
 const expectedCount = ref(null)
 const saving = ref(false)
 const saveError = ref('')
+
+const { isPhone, isDesktop } = useViewportTier()
+watch([() => props.from, () => props.to], () => {
+  granularity.value = props.periodDays > 45 ? 'week' : 'day'
+}, { immediate: true })
+watch([granularity, scope], () => {
+  activeBucket.value = null
+  rhythmFocus.value = 0
+})
 
 const history = computed(() => buildHeartPaperHistory(props.records, props.from, props.to))
 const heart = computed(() => ({ scanDays: history.value.scanned.size }))
@@ -494,7 +502,7 @@ const shouldShowAll = computed(
 const visibleRows = computed(() =>
   shouldShowAll.value
     ? sortedScopedRows.value
-    : sortedScopedRows.value.filter(r => r.gain > 0 || r.used > 0)
+    : sortedScopedRows.value.filter(r => r.gain > 0 || r.used > 0 || r.id === correctedAgentId.value)
 )
 
 const hiddenStillCount = computed(() =>
@@ -510,27 +518,57 @@ const selectedAgentHistory = computed(() => (selectedRow.value?.series || []).ma
   corrected: point.originalCount != null
 })))
 const reversedAgentHistory = computed(() => [...selectedAgentHistory.value].reverse())
+const changedScans = computed(() => reversedAgentHistory.value.filter((point, index, points) =>
+  index === 0 || index === points.length - 1 || point.delta !== 0
+))
+const visibleScans = computed(() => showAllScans.value ? reversedAgentHistory.value : changedScans.value)
+const hiddenScanCount = computed(() => reversedAgentHistory.value.length - changedScans.value.length)
 
 const rhythmBuckets = computed(() => {
   const ids = new Set(scopedRows.value.map(row => row.id))
   const days = summarizeHeartPaperDays(history.value.agents.filter(agent => ids.has(agent.id)),
     history.value.scanned, history.value.hasPriorScan, props.from, props.to)
   const rows = granularity.value === 'day'
-    ? days.filter(day => day.kind !== 'stale').map(day => ({ label: shortDate(day.day), gain: day.saved ?? 0, used: day.used ?? 0 }))
-    : summarizeHeartPaperWeeks(days).filter(week => week.scanned).reverse()
-      .map(week => ({ label: shortDate(week.start), gain: week.saved, used: week.used }))
+    ? days.filter(day => day.kind !== 'stale').map(day => {
+      const { date, short, label, dow } = dayInfo(day.day)
+      return { date, label: short, title: `${label} ${dow}`, gain: day.saved ?? 0, used: day.used ?? 0 }
+    })
+    : summarizeHeartPaperWeeks(days).filter(week => week.scanned).reverse().map(week => ({
+      date: week.start, label: shortDate(week.start), title: `${shortDate(week.start)}–${shortDate(week.end)}`,
+      gain: week.saved, used: week.used
+    }))
   const maxV = Math.max(1, ...rows.map(row => Math.max(row.gain, row.used)))
-  return rows.map(row => ({ ...row, gainH: row.gain / maxV * 40, usedH: row.used / maxV * 40 }))
+  const height = granularity.value === 'day' ? 30 : 32
+  return rows.map(row => ({
+    ...row, gainH: Math.max(2, row.gain / maxV * height), usedH: Math.max(2, row.used / maxV * height)
+  }))
 })
 
-const { isPhone } = useViewportTier()
-const pairGap = computed(() => Math.max(isPhone.value ? 24 : 32, ...rhythmBuckets.value.map(row =>
-  (String(Math.max(row.gain, row.used)).length + 1) * 7 + 4
-)))
-const chartW = computed(() => Math.max(isPhone.value ? 320 : 860, rhythmBuckets.value.length * (pairGap.value * 2 + 4) + 24))
-const bucketW = computed(() => isPhone.value ? 12 : 24)
-function bucketX(idx) {
-  return 12 + (chartW.value - 24) * (idx + 0.5) / Math.max(1, rhythmBuckets.value.length)
+const showWeekCounts = computed(() => granularity.value === 'week'
+  && rhythmBuckets.value.length <= (isPhone.value ? 4 : 6)
+  && rhythmBuckets.value.every(bucket => bucket.gain < 1000 && bucket.used < 1000))
+const rhythmTicks = computed(() => {
+  const count = rhythmBuckets.value.length
+  const limit = isPhone.value ? 6 : 8
+  if (count <= limit) return new Set(rhythmBuckets.value.map((_, idx) => idx))
+  const stride = Math.ceil((count - 1) / 5)
+  const ticks = new Set([0, count - 1])
+  for (let idx = stride; idx < count - stride / 2; idx += stride) ticks.add(idx)
+  return ticks
+})
+
+function onChartKeydown(event) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const points = Array.from(event.currentTarget.parentElement.querySelectorAll('[data-chart-point]'))
+  const index = points.indexOf(event.currentTarget)
+  if (event.key === 'Home') points[0].focus()
+  else if (event.key === 'End') points.at(-1).focus()
+  else points[index + (event.key === 'ArrowLeft' ? -1 : 1)]?.focus()
+}
+
+function bucketLabel(bucket) {
+  return `${bucket.title} · 攒下 +${fmt(bucket.gain)} · 养成 ${bucket.used ? '−' + fmt(bucket.used) : '0'}`
 }
 
 const sparkMeta = computed(() => {
@@ -544,7 +582,7 @@ const sparkMeta = computed(() => {
   const mapped = pts.map((p, i) => ({
     ...p,
     x: Math.round((40 + i * step) * 10) / 10,
-    y: Math.round((14 + ((max - p.holding) / span) * 54) * 10) / 10
+    y: Math.round((9 + ((max - p.holding) / span) * 39) * 10) / 10
   }))
   const path = mapped.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
   return { min, max, path, points: mapped }
@@ -552,6 +590,7 @@ const sparkMeta = computed(() => {
 
 function selectAgent(id) {
   selectedAgentId.value = id
+  if (correctedAgentId.value !== id) correctedAgentId.value = ''
   mobileDetail.value = true
   if (isPhone.value) nextTick(() => detailBack.value?.focus())
 }
@@ -559,13 +598,49 @@ function selectAgent(id) {
 function backToAgents() {
   const list = detailBack.value?.closest('.sh-split')
   mobileDetail.value = false
-  nextTick(() => list?.querySelector('.sh-agent-row[aria-selected="true"]')?.focus())
+  nextTick(() => list?.querySelector('.sh-agent-row[aria-pressed="true"]')?.focus())
 }
 
-watch(() => [selectedRow.value?.id, props.from, props.to], () => {
+watch([() => selectedRow.value?.id, () => props.from, () => props.to], () => {
   editingDate.value = ''
   saveError.value = ''
+  highlightedScan.value = ''
+  sparkFocus.value = 0
+  setScanMode(false)
 })
+
+function setScanMode(all) {
+  showAllScans.value = all
+  if (scanTable.value) scanTable.value.scrollTop = 0
+}
+
+function scanRow(recordId) {
+  return scanTable.value?.querySelector(`[data-scan-id="${CSS.escape(recordId)}"]`)
+}
+
+async function revealScan(point) {
+  if (!changedScans.value.some(row => row.recordId === point.recordId)) showAllScans.value = true
+  highlightedScan.value = point.recordId
+  await nextTick()
+  const row = scanRow(point.recordId)
+  if (!row) return
+  if (isDesktop.value) scrollToScan(row)
+  else row.scrollIntoView({ block: 'nearest' })
+  row.focus({ preventScroll: true })
+}
+
+function scrollToScan(row) {
+  const bounds = scanTable.value.getBoundingClientRect()
+  const rowBounds = row.getBoundingClientRect()
+  if (rowBounds.top < bounds.top) scanTable.value.scrollTop += rowBounds.top - bounds.top - 6
+  else if (rowBounds.bottom > bounds.bottom) scanTable.value.scrollTop += rowBounds.bottom - bounds.bottom + 6
+}
+
+function showRemainingScans() {
+  const changed = new Set(changedScans.value.map(row => row.recordId))
+  const firstHidden = reversedAgentHistory.value.find(row => !changed.has(row.recordId))
+  if (firstHidden) revealScan(firstHidden)
+}
 
 function startEdit(pt) {
   editingDate.value = pt.recordId
@@ -574,9 +649,20 @@ function startEdit(pt) {
   saveError.value = ''
   nextTick(() => {
     const input = editInput.value[0]
-    input?.focus()
+    input?.focus({ preventScroll: isDesktop.value })
+    if (isDesktop.value && input) scrollToScan(scanRow(pt.recordId))
     if (isPhone.value) input?.scrollIntoView({ block: 'center' })
   })
+}
+
+async function finishEdit(point, scrollTop = scanTable.value?.scrollTop) {
+  editingDate.value = ''
+  saveError.value = ''
+  await nextTick()
+  if (!scanTable.value) return
+  scanTable.value.scrollTop = scrollTop
+  const target = scanRow(point.recordId)?.querySelector('.sh-edit-scan') || scanTable.value
+  target.focus({ preventScroll: true })
 }
 
 async function saveEdit(point, undo = false) {
@@ -587,17 +673,21 @@ async function saveEdit(point, undo = false) {
     return
   }
   if (!undo && value === expectedCount.value) {
-    editingDate.value = ''
+    await finishEdit(point)
     return
   }
+  const agentId = selectedRow.value.id
+  const scrollTop = scanTable.value?.scrollTop
+  correctedAgentId.value = agentId
+  selectedAgentId.value = agentId
   saving.value = true
   saveError.value = ''
   try {
     await props.changeCount({
-      recordId: point.recordId, agentId: selectedRow.value.id, value,
+      recordId: point.recordId, agentId, value,
       expectedCount: undo ? point.holding : expectedCount.value
     })
-    editingDate.value = ''
+    if (selectedRow.value?.id === agentId) await finishEdit(point, scrollTop)
   } catch (error) {
     saveError.value = error?.message || (undo ? '撤销失败，请重试' : '保存失败，请重试')
   } finally {
