@@ -4,34 +4,36 @@
     <p v-if="error && !loaded" class="reserve-error" role="alert">{{ error }}</p>
     <button v-if="!loaded && !loading" type="button" @click="load">重新读取方案</button>
     <template v-if="loaded">
-      <p class="reserve-hint">已确定要养的密探（含尚未上线的）可加入<button type="button" class="reserve-planner-link" @click="emit('open-planner')">养成规划</button>并生成日程。储备方案适合还没确定要养谁时估算材料。</p>
+      <div class="reserve-section-title"><h3>储备方案</h3></div>
       <p v-if="workspace.read_only" role="status">这是「{{ workspace.game_snapshot }}」的旧方案，仅可查看。请新建对应游戏账号继续编辑。</p>
       <form novalidate @submit.prevent="save()">
         <div v-if="errors.length" ref="errorSummary" class="reserve-error reserve-error-summary" role="alert" tabindex="-1" aria-label="请检查储备方案">
           <strong>请检查以下内容</strong>
           <ul><li v-for="entry in errors" :key="entry.control + entry.message"><a :href="'#' + entry.control" @click.prevent="focusField(entry.control)">{{ entry.message }}</a></li></ul>
         </div>
-        <div class="reserve-toolbar reserve-plan-toolbar">
+        <div class="reserve-toolbar reserve-plan-toolbar" :class="{ 'is-empty': !activePlan }">
+          <p v-if="!activePlan" class="reserve-empty">还没有储备方案。</p>
           <div v-if="workspace.plans.length" ref="planPickerRow" class="reserve-plan-picker">
-            <label :for="prefix + '-plan'">当前方案</label>
-            <PlannerSelect :id="prefix + '-plan'" v-model="workspace.active_plan_id" :options="planOptions" label="当前储备方案" :disabled="saving" />
-            <button v-if="activePlan" :id="prefix + '-manage'" type="button" class="reserve-rename" aria-label="管理方案" title="修改方案名称" :aria-expanded="managementOpen" :aria-controls="prefix + '-management'" :disabled="saving" @click="managementOpen = !managementOpen"><Pencil :size="16" aria-hidden="true" /></button>
+            <label :for="managementOpen && activePlan ? nameId(activePlan) : prefix + '-plan'">{{ managementOpen ? '方案名称' : '当前方案' }}</label>
+            <input v-if="managementOpen && activePlan" :id="nameId(activePlan)" v-model="activePlan.name" class="reserve-name-input" aria-label="方案名称"
+              maxlength="40" autocomplete="off" :disabled="saving" :aria-invalid="!!fieldError(nameId(activePlan)) || undefined" />
+            <PlannerSelect v-else :id="prefix + '-plan'" v-model="workspace.active_plan_id" :options="planOptions" label="当前储备方案" :disabled="saving" />
+            <button v-if="activePlan" :id="prefix + '-manage'" type="button" class="reserve-rename" :aria-label="managementOpen ? '收起方案名称编辑' : '修改方案名称'" title="修改方案名称" :aria-expanded="managementOpen" :disabled="saving || workspace.read_only" @click="toggleManagement"><Pencil :size="16" aria-hidden="true" /></button>
           </div>
           <button :id="prefix + '-new'" type="button" :disabled="saving || workspace.read_only || workspace.plans.length >= 50" @click="addPlan"><Plus :size="16" aria-hidden="true" />{{ workspace.plans.length ? '新建方案' : '新建储备方案' }}</button>
           <div v-if="workspace.plans.length || dirty" class="reserve-save">
-            <button type="submit" class="reserve-primary" :disabled="saving || conflict || workspace.read_only"><Save :size="16" aria-hidden="true" />{{ saving ? '正在保存…' : '保存方案' }}</button>
+            <button type="submit" class="reserve-save-button" :class="{ 'reserve-primary': dirty }" :disabled="!dirty || saving || conflict || workspace.read_only"><Save :size="16" aria-hidden="true" />{{ saving ? '正在保存…' : '保存方案' }}</button>
             <span role="status" :class="{ 'reserve-dirty': dirty }">{{ saving ? '正在同步到云端…' : workspace.read_only ? '只读云端方案' : dirty ? '有未保存的修改' : notice }}</span>
           </div>
           <Teleport :to="planPickerRow" :disabled="!isPhone || !planPickerRow">
-            <button v-if="activePlan" :id="prefix + '-delete'" type="button" class="reserve-delete" aria-label="删除方案" title="删除方案" :disabled="saving || workspace.read_only" @click="confirmDelete = activePlan.id">
+            <button v-if="activePlan" :id="prefix + '-delete'" type="button" class="reserve-delete" aria-label="删除方案" title="删除方案" :disabled="saving || conflict || workspace.read_only" @click="removePlan">
               <Trash2 :size="16" aria-hidden="true" /><span class="reserve-delete-label">删除方案</span>
             </button>
           </Teleport>
         </div>
         <p v-if="workspace.plans.length >= 50" class="reserve-hint">已达到 50 个方案上限，删除不需要的方案后可新建。</p>
         <p v-if="error" ref="saveError" class="reserve-error" role="alert" tabindex="-1">{{ error }}</p>
-        <p v-if="dirty" class="reserve-hint">切换密探标签或储备视图会保留草稿。切换账号、切换页面区域或离开页面前，请先保存。</p>
-        <p v-if="!activePlan" class="reserve-empty">还没有储备方案。</p>
+        <p v-if="dirty" class="reserve-hint">切换页签会保留草稿，切换账号或离开前请先保存。</p>
         <div v-if="conflict" class="reserve-conflict" role="alert">
           <p>云端方案已变化，当前草稿已保留。请先读回比较，再选择要保留的内容。</p>
           <button type="button" :disabled="comparing || saving" @click="compareRemote">{{ comparing ? '正在读取…' : '读回云端比较' }}</button>
@@ -48,19 +50,6 @@
         </div>
 
         <template v-if="activePlan">
-          <fieldset :disabled="saving || workspace.read_only">
-            <div v-if="managementOpen" :id="prefix + '-management'" class="reserve-management">
-              <div class="reserve-toolbar">
-                <label :for="nameId(activePlan)">方案名称</label>
-                <input :id="nameId(activePlan)" v-model="activePlan.name" maxlength="40" autocomplete="off" :aria-invalid="!!fieldError(nameId(activePlan)) || undefined" :aria-describedby="fieldError(nameId(activePlan)) ? nameId(activePlan) + '-error' : undefined" />
-              </div>
-              <p v-if="fieldError(nameId(activePlan))" :id="nameId(activePlan) + '-error'" class="reserve-error">{{ fieldError(nameId(activePlan)) }}</p>
-            </div>
-            <div v-if="confirmDelete === activePlan.id" class="reserve-confirm" role="alert">
-              <p>删除「{{ activePlan.name }}」及其全部培养目标？保存后从云端移除。</p>
-              <div class="reserve-actions"><button type="button" @click="removePlan">确认删除方案</button><button type="button" @click="cancelDelete">保留方案</button></div>
-            </div>
-          </fieldset>
             <p class="reserve-hint reserve-plan-note">各方案独立试算，不预留库存，不代表可同时完成；保存方案会同步全部方案。</p>
             <div class="reserve-body">
               <section class="reserve-targets" :aria-labelledby="prefix + '-targets'">
@@ -69,7 +58,15 @@
                 <p class="reserve-hint reserve-section-description">添加未来要培养的密探，设置目标等级与修为，自动计算所需材料。</p>
                 <p v-if="!activePlan.demands.length" class="reserve-empty">还没有培养目标。</p>
                 <article v-for="(demand, index) in activePlan.demands" :id="controlId(demand, 'legacy')" :key="demand.id" class="reserve-demand" tabindex="-1" :aria-labelledby="controlId(demand, 'heading')">
-                  <header><h5 :id="controlId(demand, 'heading')"><span class="reserve-target-number" aria-hidden="true">{{ index + 1 }}</span>培养目标 {{ index + 1 }}<small v-if="isLegacy(demand)">旧目标</small></h5><button type="button" class="reserve-remove" :aria-label="'移除培养目标 ' + (index + 1)" @click="removeDemand(index)"><Trash2 :size="15" aria-hidden="true" />移除</button></header>
+                  <header>
+                    <div><h5 :id="controlId(demand, 'heading')">{{ demand.attribute && demand.profession ? demand.attribute + ' · ' + demand.profession + (demand.count === 1 ? '' : ' × ' + demand.count) : '培养目标 ' + (index + 1) }}</h5>
+                    <small>目标 Lv{{ demand.target.level }} · 修为 {{ demand.target.elite }}</small></div>
+                    <button type="button" class="reserve-pick-members" :disabled="!canPickMembers || !validateReserveDemand(demand).valid"
+                      @click="emit('pick-members', demand)">{{ noPlans ? '建清单并加入' : '选人加入清单' }}</button>
+                  </header>
+                  <details class="reserve-target-editor" :open="!demand.attribute || !demand.profession || errors.some(entry => entry.control?.startsWith(controlId(demand, '')))">
+                    <summary>编辑目标</summary>
+                    <button type="button" class="reserve-remove" :aria-label="'移除培养目标 ' + (index + 1)" @click="removeDemand(index)"><Trash2 :size="15" aria-hidden="true" />移除</button>
                   <template v-if="isLegacy(demand)">
                     <p class="reserve-legacy-summary">{{ describeDemand(demand) }}</p>
                     <p class="reserve-hint">保留旧数据与原计算。转换后每个目标代表一位密探，并统一从零培养；原有培养进度会清零，材料需求可能增加。</p>
@@ -80,7 +77,9 @@
                       <div class="reserve-actions"><button type="button" @click="convertDemand(demand)">确认转换</button><button type="button" @click="cancelConvert(demand)">保留旧目标</button></div>
                     </div>
                   </template>
-                  <div v-else class="reserve-fields">
+                  <template v-else>
+                  <p class="reserve-hint">每个目标对应 1 位密探。要估算多人，请添加多个目标。</p>
+                  <div class="reserve-fields">
                     <div v-for="field in demandFields(demand)" :key="field.key" class="reserve-field">
                       <label :for="controlId(demand, field.key)">{{ field.label }}</label>
                       <PlannerSelect v-if="field.options" :id="controlId(demand, field.key)" :model-value="field.owner[field.property]" :options="field.options" :placeholder="'选择' + field.label"
@@ -93,15 +92,17 @@
                       <p v-if="fieldError(controlId(demand, field.key))" :id="controlId(demand, field.key) + '-error'" class="reserve-error">{{ fieldError(controlId(demand, field.key)) }}</p>
                     </div>
                   </div>
-                  <p v-if="!isLegacy(demand) && (!demand.attribute || !demand.profession)" class="reserve-hint">请选择属性和职业后查看材料估算。</p>
+                  </template>
+                    <p v-if="!isLegacy(demand) && (!demand.attribute || !demand.profession)" class="reserve-hint">请选择属性和职业后查看材料估算。</p>
+                  </details>
                 </article>
                 <button :id="prefix + '-add-target'" type="button" class="reserve-add-target" :disabled="activePlan.demands.length >= 50" @click="addDemand"><Plus :size="16" aria-hidden="true" />添加培养目标</button>
                 <p v-if="activePlan.demands.length >= 50" class="reserve-hint">每个方案最多 50 个培养目标，可移除不需要的目标。</p>
                 </fieldset>
               </section>
               <section class="reserve-totals" :aria-labelledby="prefix + '-totals'">
-                <header class="reserve-section-heading"><h4 :id="prefix + '-totals'"><Layers :size="20" aria-hidden="true" />刷取规划</h4></header>
-                <p class="reserve-hint">缺口按全部库存计算，未扣除养成清单占用。</p>
+                <header class="reserve-section-heading"><h4 :id="prefix + '-totals'"><Layers :size="20" aria-hidden="true" />刷取缺口</h4></header>
+                <p class="reserve-hint">{{ deduct ? '按留出清单材料后的库存计算缺口。' : '按全部库存计算缺口。' }}</p>
                 <OperatorTrainingRunControls v-if="canPreviewTrainingRun" :account-id="accountId" :active="active" :plan="activePlan" :revision="workspace.revision"
                   :groups="trainingPlan?.groups" :unavailable="trainingRunUnavailable" @reserve-changed="conflict = true" />
                 <template v-if="calculation">
@@ -206,10 +207,6 @@
         </template>
         <OperatorTrainingRunControls v-else-if="canPreviewTrainingRun" :account-id="accountId" :active="active" />
 
-        <div v-if="calculation" class="reserve-save reserve-bottom-save">
-          <button type="submit" class="reserve-primary" :disabled="saving || conflict || workspace.read_only"><Save :size="16" aria-hidden="true" />{{ saving ? '正在保存…' : '保存方案' }}</button>
-          <span>{{ dirty ? '有未保存的修改' : notice }}</span>
-        </div>
       </form>
     </template>
   </section>
@@ -238,13 +235,13 @@ const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(au
 const planPickerRow = ref(null)
 
 const props = defineProps({ accountId: { type: String, required: true }, game: { type: String, required: true }, stock: { type: Object, default: null }, trainingLevels: { type: Object, default: null },
-  active: Boolean, stockReady: Boolean, levelsReady: Boolean, dailyLimit: { type: Number, default: TRAINING_DAILY_LIMIT } })
-const emit = defineEmits(['plan-count', 'open-planner'])
+  active: Boolean, deduct: Boolean, noPlans: Boolean, canPickMembers: Boolean, stockReady: Boolean, levelsReady: Boolean, dailyLimit: { type: Number, default: TRAINING_DAILY_LIMIT } })
+const emit = defineEmits(['pick-members', 'saved'])
 const prefix = 'reserve-' + useId()
 const workspace = ref(null), loaded = ref(false), loading = ref(false), saving = ref(false)
 const error = ref(''), notice = ref(''), errors = ref([]), errorSummary = ref(null), baseline = ref('')
 const saveError = ref(null)
-const conflict = ref(false), comparison = ref(null), comparing = ref(false), confirmDelete = ref('')
+const conflict = ref(false), comparison = ref(null), comparing = ref(false)
 const managementOpen = ref(false), confirmConvert = ref('')
 let session = 0
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -259,7 +256,7 @@ const trainingRunUnavailable = computed(() => {
   if (workspace.value?.read_only) return '旧游戏方案仅可查看。'
   if (conflict.value) return '请先读回云端方案并确认版本。'
   if (saving.value || dirty.value) return '请先保存储备方案。'
-  if (!props.stockReady) return '请等当前账号库存读取成功后再交给 MaaYuan。'
+  if (!props.stockReady || !calculation.value?.shortage) return '当前库存或目标需求尚未确认，暂不能交给 MaaYuan。'
   if (!props.levelsReady) return '请等历练层数读取成功后再交给 MaaYuan。'
   return ''
 })
@@ -272,6 +269,8 @@ async function focusField(id) {
     workspace.value.active_plan_id = entry.planId
     if (id === nameId(activePlan.value)) managementOpen.value = true
     await nextTick()
+    const details = document.getElementById(id)?.closest('details')
+    if (details) details.open = true
   }
   document.getElementById(id)?.focus()
 }
@@ -282,12 +281,12 @@ function accept(value, account) {
 function apply(value) {
   workspace.value = value
   baseline.value = JSON.stringify(content())
-  conflict.value = false; comparison.value = null; errors.value = []; confirmDelete.value = ''; confirmConvert.value = ''
+  conflict.value = false; comparison.value = null; errors.value = []; confirmConvert.value = ''
 }
 async function load() {
   const current = ++session, account = props.accountId
   workspace.value = null; loaded.value = false; loading.value = !!account; saving.value = false
-  error.value = ''; notice.value = ''; errors.value = []; conflict.value = false; comparison.value = null; comparing.value = false; confirmDelete.value = ''
+  error.value = ''; notice.value = ''; errors.value = []; conflict.value = false; comparison.value = null; comparing.value = false
   managementOpen.value = false; confirmConvert.value = ''
   if (!account) return
   try {
@@ -302,16 +301,37 @@ function addPlan() {
   if (saving.value || workspace.value.read_only || workspace.value.plans.length >= 50) return
   const id = createUuid()
   workspace.value.plans.push({ id, name: '新储备方案', demands: [] })
-  workspace.value.active_plan_id = id; notice.value = ''; confirmDelete.value = ''; managementOpen.value = true
-  nextTick(() => focusField(nameId({ id })))
+  workspace.value.active_plan_id = id; notice.value = ''; managementOpen.value = false
+  nextTick(() => focusField(prefix + '-add-target'))
 }
-function removePlan() {
-  workspace.value.plans = workspace.value.plans.filter(plan => plan.id !== confirmDelete.value)
-  workspace.value.active_plan_id = workspace.value.plans[0]?.id || null
-  confirmDelete.value = ''; notice.value = ''; errors.value = []
-  nextTick(() => focusField(prefix + (activePlan.value ? '-plan' : '-new')))
+async function toggleManagement() {
+  managementOpen.value = !managementOpen.value
+  if (managementOpen.value) { await nextTick(); focusField(nameId(activePlan.value)) }
 }
-function cancelDelete() { confirmDelete.value = ''; nextTick(() => focusField(prefix + '-delete')) }
+async function removePlan() {
+  const plan = activePlan.value, current = session
+  if (!plan || saving.value || conflict.value || workspace.value.read_only) return
+  const confirmed = await dialog.confirm({ title: '删除储备方案？', target: { label: plan.name || '未命名方案' },
+    message: '这份方案和其中的目标将被删除，其他方案的草稿仍会保留。', type: 'danger', confirmText: '删除方案' })
+  if (!confirmed || current !== session || plan.id !== activePlan.value?.id || saving.value || conflict.value) return
+  function withoutPlan(value) {
+    const plans = value.plans.filter(item => item.id !== plan.id)
+    return { ...value, plans, active_plan_id: value.active_plan_id === plan.id ? plans[0]?.id || null : value.active_plan_id }
+  }
+  const saved = JSON.parse(baseline.value)
+  const draft = withoutPlan(clone(content()))
+  const committed = withoutPlan(saved)
+  if (committed.plans.length !== saved.plans.length) {
+    const response = await persist(committed, workspace.value.revision)
+    if (!response || current !== session) return
+    apply(response)
+    if (JSON.stringify(draft) !== JSON.stringify(committed)) Object.assign(workspace.value, draft)
+  } else Object.assign(workspace.value, draft)
+  managementOpen.value = false; errors.value = []
+  emit('saved', '储备方案已删除')
+  await nextTick()
+  focusField(prefix + (activePlan.value ? '-plan' : '-new'))
+}
 function addDemand() {
   if (saving.value || workspace.value.read_only || activePlan.value.demands.length >= 50) return
   const value = { id: createUuid(), count: 1, attribute: '', profession: '', current: { level: 0, elite: 0, breakthrough_stage: null }, target: { level: 100, elite: 17 } }
@@ -370,12 +390,19 @@ async function save(expectedRevision = workspace.value.revision) {
   saving.value = true
   if (!await validate()) { if (current === session) saving.value = false; return }
   if (current !== session || account !== props.accountId) return
-  const body = clone({ ...content(), expected_revision: expectedRevision })
+  const response = await persist(clone(content()), expectedRevision)
+  if (response && current === session) {
+    apply(response)
+    emit('saved', '储备方案已保存到云端')
+  }
+}
+async function persist(next, expectedRevision) {
+  const current = session, account = props.accountId
   saving.value = true; error.value = ''; notice.value = ''
   try {
-    const response = await putOperatorReserveWorkspace(account, body)
+    const response = await putOperatorReserveWorkspace(account, { ...next, expected_revision: expectedRevision })
     if (current !== session || account !== props.accountId) return
-    apply(accept(response, account))
+    return accept(response, account)
   } catch (failure) {
     if (current !== session || account !== props.accountId) return
     if (failure.status === 409) { conflict.value = true; comparison.value = null }
@@ -398,17 +425,16 @@ function adoptRemote() {
   nextTick(() => focusField(prefix + (activePlan.value ? '-plan' : '-new')))
 }
 watch(() => [props.accountId, props.game], load, { immediate: true, flush: 'sync' })
-watch(() => loaded.value ? workspace.value.plans.length : null, count => {
-  if (count != null) emit('plan-count', count)
-})
 watch(dirty, value => { if (value) notice.value = '' })
-watch(() => workspace.value?.active_plan_id, () => { confirmDelete.value = ''; confirmConvert.value = '' })
+watch(() => workspace.value?.active_plan_id, () => { managementOpen.value = false; confirmConvert.value = '' }, { flush: 'sync' })
+const confirmDiscard = () => !dirty.value || dialog.confirm({ title: '放弃储备方案草稿？', message: '离开后，当前修改不会保存。', type: 'danger', confirmText: '放弃草稿', cancelText: '继续编辑' })
+defineExpose({ beforeAccountSwitch: () => !saving.value && confirmDiscard() })
 function beforeLeave(event) {
   if (!dirty.value) return
   event.preventDefault(); event.returnValue = ''
 }
 window.addEventListener('beforeunload', beforeLeave)
-if (inject(matchedRouteKey, null)) onBeforeRouteLeave(() => !dirty.value || dialog.confirm({ title: '放弃储备方案草稿？', message: '离开后，当前修改不会保存。', type: 'danger', confirmText: '放弃草稿', cancelText: '继续编辑' }))
+if (inject(matchedRouteKey, null)) onBeforeRouteLeave(confirmDiscard)
 onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', beforeLeave) })
 </script>
 
@@ -434,9 +460,10 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-save { min-width: 0; gap: 8px 12px; font-size: 13px; }
 .reserve-save > span, .reserve-hint, .reserve-section-heading > span { color: var(--ink-60); }
 .reserve-workspace .reserve-hint { font-size: 13px; }
-.reserve-planner-link { padding: 2px 4px; border: 0; background: transparent; color: var(--theme-strong-text, var(--tea)); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .reserve-save .reserve-dirty { color: var(--theme-accent-text, var(--accent-strong)); }
-.reserve-management { padding-bottom: 4px; }
+.reserve-plan-toolbar.is-empty { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--reserve-line); border-radius: 10px; background: var(--cream); }
+.reserve-plan-toolbar.is-empty p { margin: 0; }
+.reserve-workspace .reserve-name-input { min-height: var(--control-h); border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
 .reserve-workspace .reserve-plan-note { margin: 0 0 12px; }
 .reserve-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
 .reserve-targets, .reserve-totals { min-width: 0; padding: 16px; border: 1px solid var(--reserve-line); border-radius: 12px; background: var(--surface); }
@@ -446,6 +473,14 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-section-heading h4 { display: flex; align-items: center; gap: 8px; font: 800 20px/1.4 var(--font-s); margin: 0; }
 .reserve-section-heading svg { color: var(--planner-gold, var(--theme-accent-text, var(--accent-strong))); }
 .reserve-section-heading > span { font-size: 13px; }
+.reserve-section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.reserve-section-title h3 { margin: 0; font: 900 20px/1.3 var(--font-s); }
+.reserve-workspace .reserve-section-title button { padding: 4px; border: 0; background: transparent; color: var(--ink-60); font-size: 13px; }
+.reserve-target-editor summary { color: var(--ink-60); cursor: pointer; }
+.reserve-workspace .reserve-demand { background: var(--theme-surface, var(--surface)); }
+.reserve-workspace :deep(.training-run > .actions > button:first-child) { background: var(--cream); border-color: var(--line); color: var(--theme-strong-text, var(--tea)); }
+.reserve-workspace .reserve-pick-members { padding-inline: 8px; font-size: 13px; }
+.reserve-demand header > div small { color: var(--ink-60); font-size: 13px; }
 .reserve-workspace .reserve-section-description { margin: 4px 0 16px; }
 .reserve-demand { container: reserve-demand / inline-size; margin: 12px 0; padding: 12px; border: 1px solid var(--reserve-line); border-radius: 10px; background: var(--cream); }
 .reserve-demand header { margin-bottom: 10px; gap: 6px; }
@@ -509,7 +544,6 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
 .reserve-details summary svg { flex: none; margin-inline-start: auto; color: var(--ink-60); }
 .reserve-details[open] summary svg { transform: rotate(180deg); }
 .reserve-details[open] > :not(summary) { margin-top: 12px; }
-.reserve-bottom-save { margin-top: 12px; justify-content: flex-end; }
 .reserve-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* 窄工作区的桌面目标卡两侧各有 12px 内边距和 1px 边框。 */
 @container reserve-workspace (min-width: 266px) { .reserve-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -517,7 +551,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   @container reserve-demand (min-width: 600px) { .reserve-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 }
 @container reserve-workspace (min-width: 820px) {
-  .reserve-body { grid-template-columns: minmax(0, 1fr) minmax(0, .96fr); }
+  .reserve-body { grid-template-columns: minmax(0, 1fr); }
   .reserve-plan-picker { flex: 0 1 380px; }
   .reserve-save { flex: 1 1 260px; }
 }
@@ -527,7 +561,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   .reserve-plan-toolbar > .reserve-save { display: contents; }
   .reserve-plan-toolbar .reserve-save > span { flex: 1 0 100%; order: 1; }
   .reserve-plan-toolbar .reserve-save > span:empty { position: absolute; }
-  .reserve-workspace .reserve-plan-toolbar > button, .reserve-workspace .reserve-plan-toolbar .reserve-primary { padding-inline: 8px; }
+  .reserve-workspace .reserve-plan-toolbar > button, .reserve-workspace .reserve-plan-toolbar .reserve-save-button { padding-inline: 8px; }
   .reserve-workspace .reserve-delete { flex: none; box-sizing: border-box; width: 44px; height: 44px; }
   .reserve-delete-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .reserve-section-heading h4 { font-size: 18px; }
@@ -549,8 +583,6 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   .reserve-sources-table tbody tr { grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; column-gap: 8px; }
   .reserve-sources-table .reserve-city-cell { grid-area: 1 / 2; }
   .reserve-sources-table tbody .reserve-table-number { grid-area: 1 / 3; }
-  .reserve-bottom-save { flex-direction: column; align-items: stretch; }
-  .reserve-bottom-save > span { text-align: center; }
 }
 @media (max-width: 767px) {
   @container reserve-workspace (min-width: 240px) { .reserve-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -586,7 +618,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
   .reserve-plan-toolbar > .reserve-save { display: contents; }
   .reserve-plan-toolbar .reserve-save > span { grid-column: 1 / -1; }
   .reserve-plan-toolbar .reserve-save > span:empty { position: absolute; }
-  .reserve-workspace .reserve-plan-toolbar > button, .reserve-workspace .reserve-plan-toolbar .reserve-primary {
+  .reserve-workspace .reserve-plan-toolbar > button, .reserve-workspace .reserve-plan-toolbar .reserve-save-button {
     box-sizing: border-box;
     height: 36px;
     min-height: 36px;
@@ -595,9 +627,7 @@ onBeforeUnmount(() => { session++; window.removeEventListener('beforeunload', be
     font-weight: 600;
   }
   .reserve-plan-toolbar > button { justify-self: start; }
-  .reserve-workspace .reserve-plan-toolbar .reserve-primary { justify-self: end; }
-  .reserve-workspace .reserve-save .reserve-primary { background: var(--tea); color: var(--cream); }
-  :root[data-theme="dark"] .reserve-workspace .reserve-save .reserve-primary { color: var(--on-strong); }
+  .reserve-workspace .reserve-plan-toolbar .reserve-save-button { justify-self: end; }
 
   .reserve-targets { padding: 0; border: 0; background: transparent; }
   .reserve-targets .reserve-section-heading h4 { font: 700 17px/1.4 var(--font-s); }

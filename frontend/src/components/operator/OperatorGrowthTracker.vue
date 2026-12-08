@@ -1,47 +1,20 @@
 <template>
-  <section class="growth-tracker" :class="{ 'planner-expanded': plannerOpen }" aria-labelledby="growth-tracker-title">
-    <header class="planner-heading">
-      <div>
-        <h2 id="growth-tracker-title" class="sr-only">养成规划</h2>
-      </div>
-      <Teleport :to="plannerToolsRow" :disabled="!isPhone || !plannerToolsRow">
-        <div class="planner-heading-actions" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (plannerToolsOpen = false)" @keydown.esc="closePlannerTools">
-          <button ref="plannerToolsTrigger" type="button" class="planner-tools-trigger" aria-label="更多" :aria-expanded="plannerToolsOpen" aria-controls="planner-tools-actions" @click="plannerToolsOpen = !plannerToolsOpen">
-            <Ellipsis v-if="isPhone" :size="18" aria-hidden="true" />
-            <template v-else>更多<ChevronDown :size="15" aria-hidden="true" /></template>
-          </button>
-          <div id="planner-tools-actions" class="planner-tools-actions" :class="{ 'is-open': plannerToolsOpen }" @click="plannerToolsOpen = false">
-            <button v-if="activePlan" type="button" class="status-action secondary" :disabled="cloudBlocked" @click="toggleSettings"><SlidersHorizontal :size="15" aria-hidden="true" />规划设置</button>
-            <button v-if="canPausePlan" type="button" class="status-action secondary" :disabled="cloudBlocked || schedulePending" @click="openScheduleAction('pause')"><Pause :size="15" aria-hidden="true" />暂停清单</button>
-            <button class="planner-refresh" type="button" :disabled="loading || !accountId" title="刷新当前库存快照" @click="refreshSnapshot()">
-              <RefreshCw :size="15" :class="{ spin: loading }" aria-hidden="true" />
-              <span>{{ loading ? '同步中' : '刷新库存' }}</span>
-            </button>
-          </div>
-        </div>
-      </Teleport>
-    </header>
-
+  <section class="growth-tracker" aria-labelledby="growth-tracker-title">
+    <h2 id="growth-tracker-title" class="gp-page-heading">养成规划</h2>
     <div>
     <div v-if="!isLoggedIn || !accountId" class="planner-state">
       <Info :size="18" aria-hidden="true" />
       <span>登录并选择子账号后，才能读取当前库存和培养目标。</span>
     </div>
-    <div v-else-if="error && !fixedSchedule && !scheduledPlan" class="planner-state is-error" role="alert">
+    <div v-else-if="error && activePlan && !fixedSchedule && !scheduledPlan && plannerView !== 'reserve'" class="planner-state is-error" role="alert">
       <CircleAlert :size="18" aria-hidden="true" />
       <span>{{ error }}</span>
       <button type="button" @click="refreshSnapshot()">重试</button>
     </div>
     <template v-else>
       <p v-if="error" class="planner-error" role="alert">库存同步失败：{{ error }}。{{ fixedSchedule ? '已保存日程仍可查看。' : '' }}</p>
-      <div v-if="planNotice" class="planner-notice" role="status">
-        <Check :size="15" aria-hidden="true" />
-        <span>{{ planNotice }}</span>
-        <button v-if="undoWorkspace" type="button" @click="undoPlanChange">撤销</button>
-      </div>
       <p v-if="planError" class="planner-error" role="alert">{{ planError }}</p>
       <p v-if="targetError" class="planner-error" role="alert">{{ targetError }}</p>
-      <p v-else-if="targetNotice" class="planner-notice planner-inline-notice" role="status">{{ targetNotice }}</p>
 
       <section v-if="migration" class="cloud-migration" aria-label="本机计划导入">
         <h3>发现本机培养计划</h3>
@@ -54,13 +27,13 @@
         </template>
         <div class="cloud-actions"><button v-if="!migration.request && !migration.localError" type="button" :disabled="targetLoading || migrationBusy" @click="prepareMigration">预览导入结果</button><button v-else-if="migration.request" type="button" :disabled="migrationBusy" @click="importLocal">{{ migrationBusy ? '正在导入…' : migration.resume ? '重试本次导入' : '确认导入' }}</button><button v-if="migration.conflict" type="button" :disabled="migrationBusy" @click="compareMigrationAgain">重新比较本机与云端</button><button type="button" :disabled="migrationBusy" @click="keepCloud">使用云端，保留本机备份</button></div>
       </section>
-      <div class="planner-list-row">
-        <fieldset class="planner-cloud-fields planner-list-picker" :class="{ 'is-editing': viewMode === 'edit' }" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
+      <div class="gp-head" :class="{ 'gp-head-account': !activePlan, 'gp-head-no-summary': activePlan && !planRows.length, 'gp-head-editing': inlineDraft }">
+        <div class="gp-picker">
             <OperatorTrainingPlanPicker
               ref="trainingPlanPickerRef"
               :plans="workspace.plans"
               :active-plan="activePlan"
-              :can-edit-start="!fixedSchedule && Boolean(cloudSnapshot) && !scheduleLoading"
+              :can-edit-start="!pausedPlan && !fixedSchedule && Boolean(cloudSnapshot) && !scheduleLoading"
               :today="plannerToday"
               :member-ids="activeMemberIds"
               :favorite-ids="favoriteIds"
@@ -70,55 +43,95 @@
               :account-id="accountId"
               :game="game"
               :error="planError"
-              :disabled="planPickerDisabled"
+              :disabled="planPickerDisabled || Boolean(inlineDraft)"
               @select="selectPlan"
               @save="savePlan"
+              @save-start="savePlanStart"
               @remove="removePlan"
               external-actions
             />
-        </fieldset>
-        <div v-if="isPhone" ref="plannerToolsRow" class="planner-tools-row"></div>
-      </div>
-      <PlannerNextStep v-if="viewMode === 'display' || scheduleLocked" :action="plannerNextAction" :action-disabled="cloudBlocked" @action="plannerNextAction.run()">
-        <template v-if="isLoggedIn && accountId" #actions>
-          <button type="button" class="planner-record" aria-haspopup="dialog" aria-controls="reward-entry-panel"
-            :disabled="Boolean(inventoryRecordUnavailableReason || recordBusy)"
-            :title="inventoryRecordUnavailableReason || (recordBusy ? '正在处理录入，请稍候' : '记录获得、使用与兑换')"
-            @click="emit('record', $event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
-        </template>
-        <div v-if="scheduledPlan && planRows.length" class="status-metrics schedule-estimate" role="group" aria-label="清单估算">
-          <div class="status-metric"><span>总缺口</span><details v-if="estimateGaps.length" class="estimate-gaps"><summary>{{ estimateGaps.length }} 项</summary><ul><li v-for="gap in estimateGaps" :key="gap.id">{{ gap.name }} <b>{{ formatNumber(gap.amount) }}</b></li></ul></details><strong v-else class="metric-state">{{ estimateReady && !hasUnknownRequirements ? '已备齐' : '—' }}</strong></div>
-          <div class="status-metric status-metric-primary"><span>估算需要</span><strong :class="{ 'metric-state': !estimateReady || plannerSimulation.etaDays == null || hasUnknownRequirements }">{{ estimateDaysLabel }}</strong><p class="metric-explanation">{{ estimateDateLabel }}</p></div>
         </div>
-        <div v-else-if="activePlan && planRows.length && !pausedPlan && plannerSimulation.status !== 'invalid'" class="status-metrics" role="group" aria-label="养成进度概览">
-          <div class="status-metric status-metric-primary"><span>预计还需</span><strong :class="{ 'metric-state': loading || Boolean(error) || hasUnknownRequirements || scheduleDifferences.goalsChanged || scheduleTiming.remainingDays == null || scheduleTiming.remainingDays === 0 }">{{ plannerEtaLabel }}</strong><p class="metric-explanation">{{ plannerEtaExplanation }}</p></div>
-          <div class="status-metric"><span>刷取材料备齐度</span><strong v-if="!materialProgressStatus">{{ plannerProgress }}<small>%</small></strong><strong v-else class="metric-state">{{ materialProgressStatus }}</strong><div v-if="!materialProgressStatus" class="material-readiness-track" aria-hidden="true"><i :style="{ width: plannerProgress + '%' }"></i></div></div>
+        <div v-if="activePlan" class="gp-status-strip">
+          <PlannerPlanStatus class="gp-state" :plan="activePlan" :has-members="Boolean(activeMemberIds.size)" />
+          <button v-if="pausedPlan" type="button" class="gp-btn gp-primary gp-lifecycle" :disabled="cloudBlocked || plannerNextAction.disabled" @click="changePlanLifecycle('resume')">继续清单</button>
+          <button v-else-if="scheduledPlan" type="button" class="gp-btn gp-lifecycle" :disabled="planPickerDisabled || !cloudSnapshot || Boolean(fixedSchedule)"
+            @click="trainingPlanPickerRef?.openStartEditor()">改开始日期</button>
         </div>
-        <details v-if="scheduleNeedsUpdate && scheduleDifferenceLabel" class="schedule-difference-details"><summary>查看库存差异</summary><p>{{ scheduleDifferenceLabel }}</p></details>
-      </PlannerNextStep>
-      <fieldset class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
-        <p v-if="loading && viewMode === 'display'" class="status-sync-note" role="status"><RefreshCw :size="13" class="spin" aria-hidden="true" />正在同步当前库存；已保存的日程会保留，存在差异时可选择更新。</p>
-        <div v-show="viewMode === 'display' && (planRows.length || fixedSchedule)" class="planner-display-switch operator-subtabs" role="group" aria-label="规划展示方式">
-          <button type="button" :aria-pressed="plannerView === 'today'" aria-controls="planner-daily-view" @click="plannerView = 'today'">今日安排</button>
-          <button type="button" :aria-pressed="plannerView === 'roster'" aria-controls="planner-roster-view" @click="plannerView = 'roster'">密探进度 <span>{{ planRows.length }}</span></button>
-          <button type="button" :aria-pressed="plannerView === 'overall'" aria-controls="planner-overall-view" @click="plannerView = 'overall'">总体规划</button>
-        </div>
-      <section v-show="viewMode === 'display' && plannerView === 'roster'" id="planner-roster-view" class="planner-status" aria-label="密探进度">
-        <div v-if="activePlan" class="roster-heading">
-          <h3 class="roster-title">养成清单</h3>
-          <span class="roster-count">{{ planRows.length }} 位密探</span>
-          <p class="roster-help">当前 → 目标</p>
-          <div class="roster-actions">
-            <button type="button" class="status-action secondary" :disabled="planPickerDisabled" aria-haspopup="dialog" @click="trainingPlanPickerRef?.openMemberPicker()"><Plus :size="15" aria-hidden="true" />添加密探</button>
-            <button type="button" class="status-action secondary" :disabled="planPickerDisabled" aria-haspopup="dialog" @click="trainingPlanPickerRef?.openMemberManager()"><Pencil :size="15" aria-hidden="true" />管理成员</button>
+        <div v-if="activePlan && planRows.length" class="gp-summary" :class="{ 'gp-summary-paused': pausedPlan }">
+          <div class="gp-summary-days">
+            <span>{{ scheduledPlan ? '开始后预计' : '预计还需' }}</span>
+            <strong>{{ summaryDays ?? '—' }}<small v-if="summaryDays != null">天</small></strong>
+            <span v-if="summaryDate" class="gp-summary-date" :title="summaryDate"><span v-if="summaryDays > 0" class="gp-summary-sep" aria-hidden="true">· </span>{{ summaryDate }}</span>
+          </div>
+          <div class="gp-summary-ready">
+            <span>材料备齐</span><strong>{{ summaryReadiness ?? '—' }}<small v-if="summaryReadiness != null">%</small></strong>
+            <span class="gp-readiness-track" aria-hidden="true"><i :style="{ width: (summaryReadiness ?? 0) + '%' }"></i></span>
           </div>
         </div>
-        <div v-if="activePlan" class="status-roster">
+        <div v-if="activePlan" class="gp-bar-actions">
+          <button type="button" class="gp-btn" aria-haspopup="dialog" aria-controls="reward-entry-panel"
+            :disabled="Boolean(inventoryRecordUnavailableReason || recordBusy)" :title="inventoryRecordUnavailableReason"
+            @click="emit('record', $event.currentTarget)"><Plus :size="15" aria-hidden="true" />记一笔</button>
+          <div class="gp-more" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (plannerToolsOpen = false)" @keydown.esc="closePlannerTools">
+            <button ref="plannerToolsTrigger" type="button" class="gp-btn gp-icon" aria-label="更多" :aria-expanded="plannerToolsOpen" aria-controls="planner-tools-actions" @click="plannerToolsOpen = !plannerToolsOpen"><Ellipsis :size="18" aria-hidden="true" /></button>
+            <div v-if="plannerToolsOpen" id="planner-tools-actions" class="gp-more-menu" @click="plannerToolsOpen = false">
+              <button v-if="activePlan" type="button" :disabled="cloudBlocked || !planRows.length" @click="toggleSettings"><SlidersHorizontal :size="15" aria-hidden="true" />排期策略</button>
+              <button v-if="canPausePlan" type="button" :disabled="cloudBlocked || schedulePending || Boolean(inlineDraft)" @click="openScheduleAction('pause')"><Pause :size="15" aria-hidden="true" />暂停清单</button>
+              <button v-if="scheduledPlan" type="button" :disabled="cloudBlocked || plannerNextAction.disabled" :title="plannerNextAction.disabledReason" @click="changePlanLifecycle('start')">开始清单</button>
+              <button type="button" :disabled="loading || !accountId" @click="refreshSnapshot()"><RefreshCw :size="15" aria-hidden="true" />刷新库存</button>
+              <button v-if="undoWorkspace" type="button" @click="undoPlanChange"><RotateCcw :size="15" aria-hidden="true" />撤销上次清单操作</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div :class="{ 'gp-onboarding-nav': !activePlan }">
+      <nav class="gp-tabs" role="group" aria-label="养成规划视图">
+        <template v-if="activePlan">
+          <button type="button" :aria-pressed="plannerView === 'today'" aria-controls="planner-daily-view" @click="setPlannerView('today')">{{ scheduledPlan && activePlan.startDate ? '每日安排' : '今日' }}</button>
+          <button type="button" :aria-pressed="plannerView === 'roster'" aria-controls="planner-roster-view" @click="setPlannerView('roster')">密探 <small>{{ planRows.length }}</small></button>
+          <button type="button" :aria-pressed="plannerView === 'overall'" aria-controls="planner-overall-view" @click="setPlannerView('overall')">总体</button>
+        </template>
+        <button v-else type="button" class="gp-onboarding-tab" :aria-pressed="plannerView !== 'reserve'" aria-controls="planner-empty-view" @click="setPlannerView('today')"><span>养成清单</span><span>清单</span></button>
+        <button v-if="reserveAllowed" type="button" class="gp-trial-tab" :aria-pressed="plannerView === 'reserve'" aria-controls="planner-reserve-view" @click="setPlannerView('reserve')"><span>储备试算</span><span>试算</span></button>
+      </nav>
+      <button v-if="!activePlan" type="button" class="gp-btn gp-record" aria-haspopup="dialog" aria-controls="reward-entry-panel"
+        :disabled="Boolean(inventoryRecordUnavailableReason || recordBusy)" :title="inventoryRecordUnavailableReason"
+        @click="emit('record', $event.currentTarget)"><Plus :size="15" aria-hidden="true" />记一笔</button>
+      </div>
+      <section v-if="reserveAllowed && reserveVisited" v-show="plannerView === 'reserve'" id="planner-reserve-view" class="gp-view" aria-label="储备试算">
+        <OperatorReserveTab :key="reserveSession" ref="reserveTab" :account-id="accountId" :game="game"
+          :active="active && plannerView === 'reserve'" :stock="inventoryReady && !error ? currentItems : null"
+          :reserved-balance="reservedBalance" :plans="reservingPlans" :no-plans="!activePlan" :training-levels="plannerLevels" :daily-limit="todayTrainingLimit"
+          :levels-ready="!cloudLoading && !cloudError" :loading="loading" :error="error"
+          :can-pick-members="!planPickerDisabled && !inlineDraft" @refresh="refreshSnapshot"
+          @pick-members="trainingPlanPickerRef?.openReservePicker($event)" @saved="showScheduleSaved" />
+      </section>
+      <fieldset v-if="activePlan" class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
+      <section v-show="plannerView === 'roster'" id="planner-roster-view" class="planner-status" aria-label="密探进度">
+        <div class="roster-heading gp-member-head">
+          <p class="gp-member-meta">{{ planRows.length - completedCount }} 位待处理 · {{ completedCount }} 位已达目标
+            <span>心纸库存 <b>{{ inventoryReady && !error ? formatNumber(totalHeartStock) + ' 张' : '—' }}</b></span>
+          </p>
+          <div class="roster-actions">
+            <button type="button" class="gp-btn" :class="{ 'gp-primary': !planRows.length }" :disabled="planPickerDisabled" aria-haspopup="dialog" @click="trainingPlanPickerRef?.openMemberPicker()"><Plus :size="15" aria-hidden="true" />添加密探</button>
+          </div>
+        </div>
+        <div v-if="!planRows.length" class="gp-card gp-empty gp-empty-plan">
+          <h3>这份清单还没有密探</h3>
+          <p>选好密探和目标后，就能跟踪等级、修为和化极进度。</p>
+        </div>
+        <div v-else class="status-roster gp-card">
           <div v-if="planRows.length" class="growth-roster-columns" aria-hidden="true">
-            <span>密探</span><div class="growth-column-progress"><b>养成进度</b><div><span>等级</span><span>修为</span><span>化极</span></div></div><span>下一步</span><span>操作</span>
+            <span>密探</span><div class="growth-column-progress"><div><span>等级</span><span>修为</span><span>化极</span></div></div><span>下一步</span><span></span>
           </div>
           <div class="growth-card-grid">
-              <article v-for="{ row, nextStep, levelSync, eliteSync } in rosterRows" :key="row.id" class="growth-card" :class="{ complete: row.completed }">
+            <template v-for="({ row, nextStep, levelSync, eliteSync }, index) in rosterRows" :key="row.id">
+              <button v-if="index === rosterRows.length - completedCount && completedCount" type="button" class="gp-done-fold" :aria-expanded="showCompleted" @click="showCompleted = !showCompleted">
+                <Check :size="16" aria-hidden="true" />已达目标 {{ completedCount }} 位
+                <span>{{ completedNames }}</span><ChevronDown :size="16" aria-hidden="true" />
+              </button>
+              <article v-show="!row.completed || showCompleted || expandedRosterIds.has(row.id) || Boolean(growthActionNotice(row))"
+                class="growth-card" :class="{ complete: row.completed, 'is-syncing': growthActionPopoverKey === row.id + ':level' }">
                 <div class="growth-card-head">
                   <div class="growth-identity">
                     <OperatorAvatar :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" />
@@ -137,25 +150,34 @@
                 <div class="growth-overview-progress" :aria-label="row.name + '的养成进度'">
                   <div class="growth-overview-stat">
                     <span class="growth-overview-label">等级</span>
-                    <p><b>{{ row.owned ? 'Lv' + row.level : '未录入' }}</b><template v-if="!row.owned || row.level < targetFor(row).level"><span>→</span><span>{{ targetFor(row).level }}</span></template></p>
+                    <p><b>{{ row.owned ? 'Lv' + row.level : '—' }}</b><template v-if="!row.owned || row.level < targetFor(row).level"><span>→</span><span>{{ targetFor(row).level }}</span></template></p>
                     <div class="growth-track" aria-hidden="true"><i :style="{ width: (row.owned ? progress(row.level, targetFor(row).level) : 0) + '%' }"></i></div>
                   </div>
                   <div class="growth-overview-stat">
                     <span class="growth-overview-label">修为</span>
-                    <p><b>{{ row.owned ? row.elite : '未录入' }}</b><template v-if="!row.owned || row.elite < targetFor(row).elite"><span>→</span><span>{{ targetFor(row).elite }}</span></template></p>
+                    <p><b>{{ row.owned ? row.elite : '—' }}</b><template v-if="!row.owned || row.elite < targetFor(row).elite"><span>→</span><span>{{ targetFor(row).elite }}</span></template></p>
                     <div class="growth-track mint" aria-hidden="true"><i :style="{ width: (row.owned ? progress(row.elite, targetFor(row).elite) : 0) + '%' }"></i></div>
                   </div>
                   <div class="growth-overview-stat growth-overview-huaji">
                     <span class="growth-overview-label">化极</span>
-                    <p class="growth-huaji-values"><b>{{ currentStarLabel(row) }}</b><span v-if="growthHuajiProgress(row, targetFor(row)) < 100" class="growth-huaji-target">→ {{ targetStarLabel(row) }}</span></p>
+                    <p class="growth-huaji-values" :class="{ 'is-unowned': !row.owned }"><b>{{ currentStarLabel(row) }}</b><span v-if="growthHuajiProgress(row, targetFor(row)) < 100" class="growth-huaji-target">→ {{ targetStarLabel(row) }}</span></p>
                     <div class="growth-track rose" aria-hidden="true"><i :style="{ width: growthHuajiProgress(row, targetFor(row)) + '%' }"></i></div>
                   </div>
                 </div>
-                <div class="growth-next-step" :class="{ 'is-ready': nextStep.field, 'is-complete': row.completed }"><strong>{{ nextStep.title }}</strong><p>{{ nextStep.description }}</p><small v-if="nextStep.gapLabel" class="growth-next-gap">{{ nextStep.gapLabel }}</small></div>
+                <div class="growth-next-step" :class="{ 'is-ready': nextStep.field && !nextStep.blocked, 'is-complete': row.completed }">
+                  <strong>{{ nextStep.field === 'level' ? nextStep.title : nextStep.gapLabel || nextStep.title }}</strong>
+                  <p v-if="nextStep.field === 'level' && nextStep.gapLabel">{{ nextStep.gapLabel }}</p>
+                  <span class="sr-only">{{ nextStep.description }}</span>
+                </div>
                 <div class="growth-overview-actions">
-                  <button type="button" class="growth-primary-action" :class="{ 'is-ready': nextStep.field }" :disabled="nextStep.disabled" :aria-label="row.name + '：' + (nextStep.titleText ? nextStep.title + '，' : '') + (nextStep.ariaLabel || nextStep.label)" :title="nextStep.titleText" @click="openRosterAction(row, nextStep)">{{ nextStep.label }}</button>
+                  <button type="button" class="gp-btn gp-small ledger-popover-trigger" :class="{ 'gp-soft': nextStep.field === 'level' }" :aria-expanded="nextStep.field === 'level' ? growthActionPopoverKey === row.id + ':level' : undefined" :disabled="nextStep.disabled" :aria-label="row.name + '：' + (nextStep.titleText ? nextStep.title + '，' : '') + (nextStep.ariaLabel || nextStep.label)" :title="nextStep.titleText" @click="openRosterAction(row, nextStep, $event.currentTarget)">{{ nextStep.label }}</button>
                   <button type="button" class="growth-details-toggle" :aria-label="row.name + '详情与编辑' + (isRemarkEditing(row) ? '，备注未保存' : '')" :aria-expanded="expandedRosterIds.has(row.id)" :aria-controls="'growth-details-' + row.id" :disabled="targetBusyIds.has(row.id) || isRemarkSaving(row) || isRosterUpgradeBusy(row)" @click="toggleRosterDetails(row)"><ChevronRight :size="16" aria-hidden="true" /><span v-if="isRemarkEditing(row)" class="growth-detail-draft-dot" aria-hidden="true"></span></button>
                 </div>
+                <PlannerLevelSync v-if="active && plannerView === 'roster' && growthActionPopoverKey === row.id + ':level'"
+                  v-bind="growthActionPopoverProps(row, 'level')" :name="row.name || row.id" :suggested-level="levelSync.affordable"
+                  :resource-icon="resourceIcon" @retry="callGrowthAction('growthActionRefresh', growthActionEntry(row), 'level')"
+                  @execute="executeGrowthAction(row, 'level')" @target-change="callGrowthAction('growthActionTargetChange', growthActionEntry(row), 'level', $event)"
+                  @close="closeRosterUpgrade(row, 'level')" @breakthrough-change="changeGrowthBreakthrough(row, $event)" />
                 <p v-if="growthActionNotice(row)" class="growth-action-notice" role="status">{{ growthActionNotice(row) }} <slot name="upgrade-undo" :row="row" /></p>
                 <p v-if="row.calculation.sharedUnsupported" class="growth-action-notice">本体目录缺失，暂不估算共享养成需求</p>
                 <p v-else-if="row.calculation.sharedGrowth" class="growth-action-notice">共享目标 {{ row.calculation.sharedTarget.level }} 级 / 修为 {{ row.calculation.sharedTarget.elite }}，按本体路径计入「{{ row.calculation.sharedCostOwner }}」一次</p>
@@ -163,7 +185,7 @@
                   <div class="growth-detail-heading"><b>目标与材料</b><span class="growth-percent"><span class="growth-progress-status">{{ row.completed ? '已达目标' : '练度参考' }}</span>{{ rowProgress(row) }}<small>%</small></span></div>
                 <div class="growth-progress-list">
                   <div class="growth-progress-row">
-                    <div class="growth-progress-label"><span>等级</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>Lv{{ row.level }}</b><span class="growth-value-divider" aria-hidden="true">{{ row.level >= targetFor(row).level ? '目标' : '→' }}</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.level" max="100" step="1" :value="targetFor(row).level" :aria-label="row.name + '的目标等级'" title="点击修改目标等级" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'level', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'level', $event)" />
+                    <div class="growth-progress-label"><span>等级</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>{{ row.owned ? 'Lv' + row.level : '—' }}</b><span class="growth-value-divider" aria-hidden="true">→</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.level" max="100" step="1" :value="targetFor(row).level" :aria-label="row.name + '的目标等级'" title="点击修改目标等级" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'level', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'level', $event)" />
                       <button
                         v-if="levelSync.visible"
                         type="button"
@@ -172,7 +194,7 @@
                         :disabled="levelSync.disabled"
                         :aria-label="row.name + '等级：' + levelSync.ariaLabel"
                         :title="levelSync.title"
-                        @click="requestQuickUpgrade(row, 'level', levelSync.target)"
+                        @click="openRosterUpgrade(row, 'level', levelSync.target, $event.currentTarget)"
                       >
                         <ChevronUp v-if="levelSync.icon === 'up'" :size="13" aria-hidden="true" />
                         <CircleAlert v-else-if="levelSync.icon === 'alert'" :size="13" aria-hidden="true" />
@@ -180,37 +202,10 @@
                         <span class="growth-quick-label">{{ levelSync.label }}</span>
                       </button>
                     </div></div>
-                    <div v-if="row.level < targetFor(row).level" class="growth-track"><i :style="{ width: progress(row.level, targetFor(row).level) + '%' }"></i></div>
-                    <OperatorGrowthActionPopover
-                      v-if="growthActionPopoverKey === row.id + ':level'"
-                      v-bind="growthActionPopoverProps(row, 'level')"
-                      @retry="callGrowthAction('growthActionRefresh', growthActionEntry(row), 'level')"
-                      @execute="executeGrowthAction(row, 'level')"
-                      @target-change="callGrowthAction('growthActionTargetChange', growthActionEntry(row), 'level', $event)"
-                      @close="callGrowthAction('growthActionClose', growthActionEntry(row), 'level')"
-                      @breakthrough-change="changeGrowthBreakthrough(row, $event)"
-                    />
-                    <div v-if="row.level < targetFor(row).level || row.calculation.breakthroughMaterials.length" class="growth-level-meta">
-                      <small v-if="row.level < targetFor(row).level" :title="experienceEtaLabel(row.calculation.experienceGap)">{{ experienceSummary(row.calculation.experienceGap) }}</small>
-                      <details v-if="row.calculation.breakthroughMaterials.length" class="growth-materials growth-breakthrough-materials">
-                        <summary :aria-label="row.name + '的突破材料：' + row.calculation.breakthroughMaterials.length + ' 项'">突破 <span>{{ row.calculation.breakthroughMaterials.length }} 项<ChevronDown :size="13" aria-hidden="true" /></span></summary>
-                        <div class="growth-material-chips">
-                          <div v-for="material in row.calculation.breakthroughMaterials" :key="material.id" class="growth-material-chip growth-breakthrough-chip">
-                            <img class="growth-material-icon" :src="resourceIcon(material.id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" />
-                            <b>{{ itemName(material.id) }}</b>
-                            <dl class="growth-breakthrough-counts">
-                              <div><dt>需要</dt><dd>{{ formatNumber(material.required) }}</dd></div>
-                              <div><dt>已有</dt><dd>{{ formatNumber(material.owned) }}</dd></div>
-                              <div><dt>缺少</dt><dd>{{ formatNumber(material.gap) }}</dd></div>
-                            </dl>
-                          </div>
-                        </div>
-                        <p class="growth-material-note">已有为共用库存分配给该密探的数量。突破材料不计入体力排期。</p>
-                      </details>
-                    </div>
+                    <small v-if="row.level < targetFor(row).level" class="growth-level-meta" :title="experienceEtaLabel(row.calculation.experienceGap)">{{ experienceSummary(row.calculation.experienceGap) }}</small>
                   </div>
                   <div class="growth-progress-row">
-                    <div class="growth-progress-label"><span>修为</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>{{ row.elite }}</b><span class="growth-value-divider" aria-hidden="true">→</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.elite" :max="targetEliteMax(row)" step="1" :value="targetFor(row).elite" :aria-label="row.name + '的目标修为'" title="点击修改目标修为，上限随目标等级调整" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'elite', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'elite', $event)" />
+                    <div class="growth-progress-label"><span>修为</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b>{{ row.owned ? row.elite : '—' }}</b><span class="growth-value-divider" aria-hidden="true">→</span><span class="growth-progress-side-label">目标</span><input class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.elite" :max="targetEliteMax(row)" step="1" :value="targetFor(row).elite" :aria-label="row.name + '的目标修为'" title="点击修改目标修为，上限随目标等级调整" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @focus="$event.target.select()" @change="setTarget(row, 'elite', $event)" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="resetTargetInput(row, 'elite', $event)" />
                       <button
                         v-if="eliteSync.visible"
                         type="button"
@@ -219,7 +214,7 @@
                         :disabled="eliteSync.disabled"
                         :aria-label="row.name + '修为：' + eliteSync.ariaLabel"
                         :title="eliteSync.title"
-                        @click="requestQuickUpgrade(row, 'elite', eliteSync.target)"
+                        @click="openRosterUpgrade(row, 'elite', eliteSync.target, $event.currentTarget)"
                       >
                         <ChevronUp v-if="eliteSync.icon === 'up'" :size="13" aria-hidden="true" />
                         <CircleAlert v-else-if="eliteSync.icon === 'alert'" :size="13" aria-hidden="true" />
@@ -227,58 +222,47 @@
                         <span class="growth-quick-label">{{ eliteSync.label }}</span>
                       </button>
                     </div></div>
-                    <div v-if="row.elite < targetFor(row).elite" class="growth-track mint"><i :style="{ width: progress(row.elite, targetFor(row).elite) + '%' }"></i></div>
-                    <OperatorGrowthActionPopover
-                      v-if="growthActionPopoverKey === row.id + ':elite'"
-                      v-bind="growthActionPopoverProps(row, 'elite')"
-                      @retry="callGrowthAction('growthActionRefresh', growthActionEntry(row), 'elite')"
-                      @execute="executeGrowthAction(row, 'elite')"
-                      @target-change="callGrowthAction('growthActionTargetChange', growthActionEntry(row), 'elite', $event)"
-                      @close="callGrowthAction('growthActionClose', growthActionEntry(row), 'elite')"
-                    />
+                    <PlannerGrowthOverlay v-if="active && plannerView === 'roster' && growthActionPopoverKey === row.id + ':elite'"
+                      :title="row.name + ' · 修为提升'" :anchor="growthUpgradeAnchor" :busy="isRosterUpgradeBusy(row)" @close="closeRosterUpgrade(row, 'elite')">
+                      <OperatorGrowthActionPopover planner v-bind="growthActionPopoverProps(row, 'elite')"
+                        @retry="callGrowthAction('growthActionRefresh', growthActionEntry(row), 'elite')"
+                        @execute="executeGrowthAction(row, 'elite')"
+                        @target-change="callGrowthAction('growthActionTargetChange', growthActionEntry(row), 'elite', $event)" />
+                    </PlannerGrowthOverlay>
                     <small v-if="row.elite >= getMaxEliteForLevel(row.level) && row.elite < targetFor(row).elite" class="growth-limit-note">先提升等级</small>
-                    <details v-else-if="Object.values(row.calculation.xiuwei.items).some(count => count > 0)" class="growth-materials growth-xiuwei-materials">
-                      <summary>目标总需求<ChevronDown :size="13" aria-hidden="true" /></summary>
-                      <div class="growth-material-chips">
-                        <template v-for="(count, id) in row.calculation.xiuwei.items" :key="id">
-                          <div v-if="count > 0" class="growth-material-chip"><img class="growth-material-icon" :src="resourceIcon(id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" /><b>{{ itemName(id) }}</b><em>{{ formatNumber(count) }}</em></div>
-                        </template>
-                      </div>
-                      <p class="growth-material-note">以上为目标总需求，未扣除库存。</p>
-                    </details>
                   </div>
                   <div class="growth-progress-row">
-                    <div class="growth-progress-label tracker-star-anchor" @keydown.esc.prevent.stop="closeStarTarget(true)"><span>化极</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b class="growth-current-star"><template v-for="(part, index) in currentStarLabel(row).split(' · ')" :key="index"><span v-if="index" aria-hidden="true"> · </span><span :class="{ 'growth-stage-unit': part.endsWith(' 星') || part.endsWith(' 节点') }">{{ part }}</span></template></b><span class="growth-value-divider" aria-hidden="true">{{ growthHuajiProgress(row, targetFor(row)) >= 100 ? '目标' : '→' }}</span><span class="growth-progress-side-label">目标</span><input v-if="isMovieOperator(row)" class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.starLevel" max="5" step="1" :value="targetFor(row).starLevel" :aria-label="row.name + '的目标星级'" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @change="setTarget(row, 'starLevel', $event)" /><button v-else class="tracker-editable tracker-star-trigger" type="button" :aria-label="row.name + '的目标化极：' + targetStarLabel(row)" aria-haspopup="dialog" :aria-expanded="starTargetId === row.id" :aria-controls="starTargetId === row.id ? 'tracker-star-target-' + row.id : undefined" title="点击修改目标星级与节点" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @click="openStarTarget(row, $event)"><template v-for="(part, index) in targetStarLabel(row).split(' · ')" :key="index"><span v-if="index" aria-hidden="true"> · </span><span :class="{ 'growth-stage-unit': part.endsWith(' 星') || part.endsWith(' 节点') }">{{ part }}</span></template></button><button v-if="operatorHuajiAction(row).kind !== 'complete' && quickUpgradeState(row, 'star', 1, '提升至下一节点').visible" type="button" class="growth-quick-action" :class="[quickUpgradeState(row, 'star', 1, '提升至下一节点').className, { 'is-follow-up': growthHuajiProgress(row, targetFor(row)) >= 100 }]" :disabled="quickUpgradeState(row, 'star', 1, '提升至下一节点').disabled" :aria-label="row.name + (growthHuajiProgress(row, targetFor(row)) >= 100 ? '的后续觉醒：' : '快捷提升化极：') + quickUpgradeState(row, 'star', 1, '提升至下一节点').label" :title="quickUpgradeState(row, 'star', 1, '提升至下一节点').title" @click="requestQuickUpgrade(row, 'star', 1)"><ChevronUp v-if="quickUpgradeState(row, 'star', 1, '提升至下一节点').icon === 'up'" :size="13" aria-hidden="true" /><CircleAlert v-else-if="quickUpgradeState(row, 'star', 1, '提升至下一节点').icon === 'alert'" :size="13" aria-hidden="true" /><Check v-else :size="13" aria-hidden="true" /><span v-if="growthHuajiProgress(row, targetFor(row)) >= 100" class="growth-follow-up-label">后续觉醒 · </span><span class="growth-quick-label">{{ growthHuajiProgress(row, targetFor(row)) >= 100 && ['觉醒', '查看觉醒材料'].includes(quickUpgradeState(row, 'star', 1, '提升至下一节点').label) ? '查看材料' : quickUpgradeState(row, 'star', 1, '提升至下一节点').label }}</span></button></div>
-                      <div v-if="starTargetId === row.id" :id="'tracker-star-target-' + row.id" class="tracker-star-popover" role="dialog" :aria-label="row.name + '的目标化极'"><div class="tracker-popover-title"><Info :size="13" aria-hidden="true" />设置成长目标：星级、节点 → 觉醒</div><div class="tracker-star-controls"><select :value="starTargetGroup" aria-label="目标星级" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @change="setStarTargetGroup(row, $event)"><option v-if="starTargetDraft == null" value="-1" disabled>历史目标阶段待确认</option><option v-for="group in starGroupsFor(row)" :key="group" :value="group">{{ group === 0 ? '未拥有' : group === 'awakening' ? '觉醒' : group + ' 星' }}</option></select><select v-if="starTargetGroup > 0 && starTargetGroup < 5" v-model.number="starTargetDraft" aria-label="目标节点" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)"><option v-for="stage in starNodesFor(row, starTargetGroup)" :key="stage.value" :value="stage.value">节点 {{ (stage.value - 1) % 6 }}</option></select></div><p v-if="starTargetDraft === 'awakening' && operatorHuaji(row).awakened !== true" class="setting-help">规划会计入觉醒所需的心纸和装金玻璃，五铢钱为估算。</p><div class="tracker-popover-actions"><button type="button" class="cancel" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @click="closeStarTarget(true)">取消</button><button type="button" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @click="saveStarTarget(row)">{{ targetBusyIds.has(row.id) ? '保存中…' : '保存目标' }}</button></div></div>
+                    <div class="growth-progress-label tracker-star-anchor" @keydown.esc.prevent.stop="closeStarTarget(true)"><span>化极</span><div class="progress-values"><span class="growth-progress-side-label">当前</span><b class="growth-current-star"><template v-for="(part, index) in currentStarLabel(row).split(' · ')" :key="index"><span v-if="index" aria-hidden="true"> · </span><span :class="{ 'growth-stage-unit': part.endsWith(' 星') || part.endsWith(' 节点') }">{{ part }}</span></template></b><span class="growth-value-divider" aria-hidden="true">→</span><span class="growth-progress-side-label">目标</span><input v-if="isMovieOperator(row)" class="tracker-editable tracker-number-input" type="number" inputmode="numeric" :min="row.starLevel" max="5" step="1" :value="targetFor(row).starLevel" :aria-label="row.name + '的目标星级'" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @change="setTarget(row, 'starLevel', $event)" /><button v-else class="tracker-editable tracker-star-trigger" type="button" :aria-label="row.name + '的目标化极：' + targetStarLabel(row)" aria-haspopup="dialog" :aria-expanded="starTargetId === row.id" :aria-controls="starTargetId === row.id ? 'tracker-star-target-' + row.id : undefined" title="点击修改目标星级与节点" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @click="openStarTarget(row, $event)"><template v-for="(part, index) in targetStarLabel(row).split(' · ')" :key="index"><span v-if="index" aria-hidden="true"> · </span><span :class="{ 'growth-stage-unit': part.endsWith(' 星') || part.endsWith(' 节点') }">{{ part }}</span></template></button><button v-if="operatorHuajiAction(row).kind !== 'complete' && quickUpgradeState(row, 'star', 1, '提升至下一节点').visible" type="button" class="growth-quick-action ledger-popover-trigger" :class="[quickUpgradeState(row, 'star', 1, '提升至下一节点').className, { 'is-follow-up': growthHuajiProgress(row, targetFor(row)) >= 100 }]" :disabled="quickUpgradeState(row, 'star', 1, '提升至下一节点').disabled" :aria-label="row.name + (growthHuajiProgress(row, targetFor(row)) >= 100 ? '的后续觉醒：' : '快捷提升化极：') + quickUpgradeState(row, 'star', 1, '提升至下一节点').label" :title="quickUpgradeState(row, 'star', 1, '提升至下一节点').title" @click="openRosterUpgrade(row, 'star', 1, $event.currentTarget)"><ChevronUp v-if="quickUpgradeState(row, 'star', 1, '提升至下一节点').icon === 'up'" :size="13" aria-hidden="true" /><CircleAlert v-else-if="quickUpgradeState(row, 'star', 1, '提升至下一节点').icon === 'alert'" :size="13" aria-hidden="true" /><Check v-else :size="13" aria-hidden="true" /><span v-if="growthHuajiProgress(row, targetFor(row)) >= 100" class="growth-follow-up-label">后续觉醒 · </span><span class="growth-quick-label">{{ growthHuajiProgress(row, targetFor(row)) >= 100 && ['觉醒', '查看觉醒材料'].includes(quickUpgradeState(row, 'star', 1, '提升至下一节点').label) ? '查看材料' : quickUpgradeState(row, 'star', 1, '提升至下一节点').label }}</span></button></div>
+                      <PlannerGrowthOverlay v-if="active && plannerView === 'roster' && starTargetId === row.id" :id="'tracker-star-target-' + row.id" :title="row.name + '的目标化极'" :anchor="starTargetTrigger" :busy="targetBusyIds.has(row.id)" @close="closeStarTarget(true)"><div class="tracker-star-controls"><select :value="starTargetGroup" aria-label="目标星级" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @change="setStarTargetGroup(row, $event)"><option v-if="starTargetDraft == null" value="-1" disabled>历史目标阶段待确认</option><option v-for="group in starGroupsFor(row)" :key="group" :value="group">{{ group === 0 ? '未拥有' : group === 'awakening' ? '觉醒' : group + ' 星' }}</option></select><select v-if="starTargetGroup > 0 && starTargetGroup < 5" v-model.number="starTargetDraft" aria-label="目标节点" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)"><option v-for="stage in starNodesFor(row, starTargetGroup)" :key="stage.value" :value="stage.value">节点 {{ (stage.value - 1) % 6 }}</option></select></div><p v-if="starTargetDraft === 'awakening' && operatorHuaji(row).awakened !== true" class="setting-help">规划会计入觉醒所需的心纸和装金玻璃，五铢钱为估算。</p><div class="tracker-popover-actions"><button type="button" class="cancel" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @click="closeStarTarget(true)">取消</button><button type="button" :disabled="cloudBlocked || schedulePending || targetBusyIds.has(row.id)" @click="saveStarTarget(row)">{{ targetBusyIds.has(row.id) ? '保存中…' : '保存目标' }}</button></div></PlannerGrowthOverlay>
                     </div>
-                    <div v-if="growthHuajiProgress(row, targetFor(row)) < 100" class="growth-track rose"><i :style="{ width: growthHuajiProgress(row, targetFor(row)) + '%' }"></i></div>
-                    <OperatorGrowthActionPopover v-if="growthActionPopoverKey === row.id + ':star'" v-bind="growthActionPopoverProps(row, 'star')" @retry="requestQuickUpgrade(row, 'star', 1)" @execute="executeGrowthAction(row, 'star')" />
+                    <PlannerGrowthOverlay v-if="active && plannerView === 'roster' && growthActionPopoverKey === row.id + ':star'"
+                      :title="row.name + ' · 化极提升'" :anchor="growthUpgradeAnchor" :busy="isRosterUpgradeBusy(row)" @close="closeRosterUpgrade(row, 'star')">
+                      <OperatorGrowthActionPopover planner v-bind="growthActionPopoverProps(row, 'star')"
+                        @retry="callGrowthAction('growthActionRefresh', growthActionEntry(row), 'star')" @execute="executeGrowthAction(row, 'star')" />
+                    </PlannerGrowthOverlay>
                     <small v-if="row.calculation.star.awakening" class="heart-progress-note">觉醒需心纸 {{ formatNumber(row.calculation.star.awakening.heart) }}、装金玻璃 {{ row.calculation.star.awakening.items.zhuangjinboli }}，估算五铢钱 {{ formatNumber(row.calculation.star.awakening.money) }}</small><small v-if="isMovieOperator(row)" class="heart-progress-note">SP 化极材料待确认，暂不估算</small><small v-else-if="row.calculation.star.unsupported && !row.calculation.heartRequired" class="heart-progress-note is-unknown">化极需求待确认，暂无法完整估算</small><small v-else-if="row.calculation.heartRequired" class="heart-progress-note">{{ row.calculation.star.unsupported ? '已知化极心纸' : '心纸' }} {{ formatNumber(row.calculation.heartOwned) }} / {{ formatNumber(row.calculation.heartRequired) }} · <span class="heart-gap">缺 <span class="heart-gap-number">{{ formatNumber(row.calculation.heartGap) }}</span></span></small>
                   </div>
                 </div>
                 <div class="growth-row-actions" :class="{ 'is-editing': isRemarkEditing(row) }">
-                <div v-if="row.completed" v-show="!isRemarkEditing(row)" class="growth-materials growth-complete">
-                  <button class="tracker-remove" type="button" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.size > 0" @click="removePlanMember(row)"><X :size="14" aria-hidden="true" />从清单中移除</button>
+                <PlannerMemberMaterials v-if="!row.completed" :materials="memberMaterialRows(row)" :ready="inventoryReady && !error" :loading="loading" :incomplete="row.calculation.star.unsupported || row.calculation.sharedUnsupported">
+                  <span v-if="row.calculation.heartGap" class="heart-history" role="img" :aria-label="heartHistorySummary(row)"><span class="heart-history-label" aria-hidden="true"><span>近 30 日获取</span><small v-if="heartHistoryError">暂不可用</small><small v-else-if="!heartHistoryReady">同步中…</small></span><span v-if="heartHistoryReady && !heartHistoryError && heartHasRecentAcquisition(row)" class="heart-history-bars" aria-hidden="true"><i v-for="point in heartSeries(row)" :key="point.date" class="heart-history-bar" :style="{ height: heartBarHeight(row, point) }"></i></span><span v-else-if="heartHistoryReady && !heartHistoryError" class="heart-history-empty" aria-hidden="true">暂无心纸获取记录</span></span>
+                </PlannerMemberMaterials>
+                <div v-show="!isRemarkEditing(row)" class="growth-remove-row">
+                  <button type="button" class="gp-btn gp-small" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.size > 0" @click="removePlanMember(row)"><X :size="14" aria-hidden="true" />从清单中移除</button>
                 </div>
-                <p v-else-if="loading || !inventoryReady || error" class="materials-clear">{{ loading ? '库存同步中…' : '库存未同步' }}</p>
-                <p v-else-if="!rowGapCount(row) && !row.calculation.star.unsupported && !row.calculation.sharedUnsupported" class="materials-clear">当前目标材料已备齐</p>
-                <details v-else class="growth-materials growth-row-materials"><summary>查看缺口 <span>{{ rowGapCount(row) }} 项<ChevronDown :size="13" aria-hidden="true" /></span></summary><div v-if="row.calculation.star.unsupported || row.calculation.sharedUnsupported" class="materials-clear">部分材料规则未确认，以下仅列已知需求</div><div v-else-if="!row.calculation.gaps.length && !row.calculation.experienceGap && !row.calculation.heartGap" class="materials-clear">当前目标材料已备齐</div><div v-if="row.calculation.gaps.length || row.calculation.experienceGap || row.calculation.heartGap" class="growth-material-chips"><span v-for="gap in row.calculation.gaps" :key="gap.id" class="growth-material-chip"><img class="growth-material-icon" :src="resourceIcon(gap.id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" /><b>{{ itemName(gap.id) }}</b><em>缺 {{ formatNumber(gap.gap) }}<small v-if="materialEtaLabel(row, gap)" class="growth-material-eta">{{ materialEtaLabel(row, gap) }}</small></em></span><span v-if="row.calculation.experienceGap" class="growth-material-chip experience-chip"><img class="growth-material-icon" :src="resourceIcon('bingshuquanjuan')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" loading="lazy" /><b>经验</b><em>缺 {{ formatNumber(row.calculation.experienceGap) }}<small class="growth-material-eta">{{ experienceEtaLabel(row.calculation.experienceGap) }}</small></em></span><div v-if="row.calculation.heartGap" class="growth-material-chip heart-chip"><img class="growth-material-icon xinzhi-icon" :src="operatorIcon(row)" :data-rarity="xinzhiRarity(row.id, row.rarity)" alt="" loading="lazy" @load="onXinzhiLoad" @error="fallbackXinzhiIcon" /><b>心纸</b><em>缺 {{ formatNumber(row.calculation.heartGap) }}</em><span class="heart-history" role="img" :aria-label="heartHistorySummary(row)"><span class="heart-history-label" aria-hidden="true"><span>近 30 日获取</span><small v-if="heartHistoryError">暂不可用</small><small v-else-if="!heartHistoryReady">同步中…</small></span><span v-if="heartHistoryReady && !heartHistoryError && heartHasRecentAcquisition(row)" class="heart-history-bars" aria-hidden="true"><i v-for="point in heartSeries(row)" :key="point.date" class="heart-history-bar" :style="{ height: heartBarHeight(row, point) }"></i></span><span v-else-if="heartHistoryReady && !heartHistoryError" class="heart-history-empty" aria-hidden="true">暂无心纸获取记录</span></span></div></div><p class="growth-material-note">已扣除清单共用库存。单项耗时按只刷该项材料估算。</p></details>
                 <slot name="remark" :row="row" />
                 </div>
                 </div>
               </article>
-            </div>
+            </template>
+          </div>
         </div>
-        <div v-if="activePlan" class="status-metric status-metric-heart"><span>清单心纸库存</span><strong v-if="inventoryReady && !loading && !error">{{ formatNumber(totalHeartStock) }}<small> 张</small></strong><strong v-else class="metric-state">{{ loading ? '同步中' : '库存未同步' }}</strong></div>
       </section>
 
       </fieldset>
       <section ref="plannerWorkspaceRef" tabindex="-1" class="planner-workspace" aria-label="体力日程工作区">
-        <div v-if="viewMode === 'edit'" class="planner-workspace-head">
-          <button type="button" class="workspace-return" @click="openPlanner('display', true)"><ChevronLeft :size="16" aria-hidden="true" />返回日程</button>
-        </div>
         <div class="workspace-feedback">
-          <div v-if="cloudStatusLabel && cloudStatusLabel !== '日程已保存到云端'" class="cloud-status" role="status" aria-live="polite">{{ cloudStatusLabel }}</div>
+          <div v-if="cloudStatusLabel && (!fixedSchedule || cloudError || workspaceState.error) && plannerView !== 'reserve'" class="cloud-status" role="status" aria-live="polite">{{ cloudStatusLabel }}</div>
           <p v-if="viewMode === 'edit' && !fixedSchedule && firstScheduleSaveReason" id="first-schedule-save-hint" class="planner-footnote">{{ firstScheduleSaveReason }}</p>
           <div v-if="cloudError" class="cloud-recovery" role="alert"><p>{{ cloudError }}</p><button v-if="!migration" type="button" @click="loadCloud">重新读取</button></div>
           <template v-for="kind in ['workspace', 'schedule']" :key="kind">
@@ -289,89 +273,164 @@
             </div>
           </template>
         </div>
-        <fieldset v-show="planRows.length || fixedSchedule" class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || workspaceState.saving || scheduleLoading">
-        <div v-if="viewMode === 'edit'" class="planner-day-notices">
-        <p v-if="currentDay.legacy" class="planner-footnote">此日来自旧版手工日程，未记录历史库存，仅保留原安排。</p>
-        <p v-if="reviewingHistory" class="planner-footnote">正在回顾已过日期的已保存安排与预测产出；「已过」不代表实际执行完成。</p>
-        <p v-if="outsideManualDates.length" class="planner-footnote">周期外固定日仍保留，可查看或恢复推荐：<span v-for="date in outsideManualDates" :key="date" class="outside-manual-date"><time :datetime="date">{{ formatLongDate(date) }}</time><button type="button" class="workspace-link" :aria-label="'查看 ' + formatLongDate(date) + ' 日程'" :title="'查看 ' + formatLongDate(date) + ' 日程'" @click="selectDate(date); viewMode = 'edit'; setPlannerStep('daily', false)"><CalendarDays :size="18" aria-hidden="true" /></button></span></p>
-        <p v-if="currentDay.errors?.length" class="balance-warning" role="alert">{{ currentDay.errors.join('；') }}。当日与后续推进暂停，修正后重算。</p>
-        <p v-else-if="currentDay.paused" class="balance-warning" role="status">前面的日期有无效日程，修正后继续推进。</p>
-        <p v-if="currentDay.warnings?.length" class="planner-footnote">{{ currentDay.warnings.join('；') }}</p>
-        </div>
-        <section v-show="viewMode === 'display'" class="planner-view planner-display" :class="{ 'is-plan-paused': pausedPlan, 'is-plan-estimate': scheduledPlan }" aria-label="养成规划展示">
-          <div v-show="plannerView === 'overall'" id="planner-overall-view" class="planner-overall-view">
-            <PlannerOverallSummary :today="plannerToday" :timeline="plannerTimeline" :status="plannerSimulation.status" :estimated="scheduledPlan" :awaiting-recalculation="!pausedPlan && plannerSimulation.awaitingRecalculation" :loading="loading || targetLoading || cloudLoading || scheduleLoading" :unavailable="Boolean(error || targetError || cloudError) || !inventoryReady" />
-            <div class="planner-comparison-entry"><button v-if="!reviewingHistory" type="button" class="status-action secondary" :disabled="cloudBlocked || scheduleLocked" @click="openExactOptimizer">方案对比</button><p>{{ scheduleLockMessage || '比较不同策略的完成时间' }}</p></div>
-            <p class="planner-footnote">{{ aggregateMoneyLabel }}。</p>
-            <p v-if="plannerCycleNotice" class="schedule-plan-note">{{ plannerCycleNotice }}</p>
-          </div>
-          <div v-show="plannerView === 'today'" id="planner-daily-view" class="planner-daily-view">
-          <PlannerDateTabs v-if="plannerDates.length || pastScheduleCount" :dates="plannerDates" :pause-gaps="pauseGaps" :selected="selectedDate" :manual-plans="manualPlans" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked || scheduleLocked" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
-        <p v-if="currentDay.errors?.length" class="balance-warning" role="alert">{{ reviewingHistory ? '这一天的安排超出了体力。已过的日期不能修改，可以用上方按钮从今天重新安排。' : currentDay.errors.join('；') + '。当日与后续推进暂停，修正后重算。' }}</p>
-        <p v-else-if="currentDay.paused" class="balance-warning" role="status">前面的日期有无效日程，修正后继续推进。</p>
-        <p v-if="currentDay.legacy" class="planner-footnote">此日来自旧版手工日程，未记录历史库存，仅保留原安排。</p>
-        <p v-if="reviewingHistory" class="planner-footnote">正在回顾已过日期的已保存安排与预测产出；「已过」不代表实际执行完成。</p>
-        <p v-if="outsideManualDates.length" class="planner-footnote">周期外固定日仍保留，可查看或恢复推荐：<span v-for="date in outsideManualDates" :key="date" class="outside-manual-date"><time :datetime="date">{{ formatLongDate(date) }}</time><button type="button" class="workspace-link" :aria-label="'查看 ' + formatLongDate(date) + ' 日程'" :title="'查看 ' + formatLongDate(date) + ' 日程'" @click="selectDate(date); viewMode = 'edit'; setPlannerStep('daily', false)"><CalendarDays :size="18" aria-hidden="true" /></button></span></p>
-        <p v-if="!reviewingHistory && currentDay.warnings?.length" class="planner-footnote">{{ currentDay.warnings.join('；') }}</p>
-          <PlannerRecalculateNotice v-if="!scheduleLocked && pendingRecalculation" :date-label="currentDateLabel" :busy="schedulePending" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || scheduleDifferences.goalsChanged || currentDay.paused" @recalculate="recalculateFromCurrentDay" />
-
-          <div v-if="!pausedPlan || selectedSavedDay" class="display-grid">
-            <section ref="dayPlanRef" class="planner-card day-plan" tabindex="-1" aria-label="当日安排">
-              <div class="card-heading">
-                <div><span class="card-kicker">{{ currentDateLabel }} · 模拟计划</span><h3>当日方案</h3></div>
-                <div class="day-plan-actions"><span class="plan-badge" :class="{ manual: currentDay.manual, exact: deadlineAlternativePlanAdopted }">{{ planBadgeLabel }}</span><button v-if="!reviewingHistory" ref="dayEditRef" type="button" class="status-action secondary" :disabled="scheduleActionBlocked || scheduleLocked" @click="editSchedule('daily')"><Pencil :size="15" aria-hidden="true" />编辑当日</button></div>
+        <div v-if="!activePlan" v-show="plannerView !== 'reserve'" id="planner-empty-view">
+          <div v-if="!cloudLoading && !cloudError" class="gp-view gp-onboarding-cards" :class="{ 'has-reserve': reserveAllowed }">
+            <section class="gp-card gp-empty gp-empty-flow">
+              <div class="gp-onboarding-copy">
+                <h3>还没有养成清单</h3>
+                <p>选好想养的密探和目标，就会按你的库存排出每天刷什么、大概哪天备齐。</p>
               </div>
-              <dl class="day-totals" :class="{ 'without-coins': todayTotals.coinsSpent === 0 }" aria-label="当日体力与白金币概览">
-                <div class="gain"><dt>体力获取</dt><dd>{{ formatStamina(todayTotals.gains) }}</dd></div>
-                <div class="spend"><dt>体力支出</dt><dd>{{ formatStamina(todayTotals.spends) }}</dd></div>
-                <div class="day-balance" :class="{ negative: todayTotals.balance < 0 }"><dt>当日结余</dt><dd>{{ signedNumber(todayTotals.balance) }}</dd></div>
-                <div v-if="todayTotals.coinsSpent !== 0" class="coin-spend"><dt>白金币支出</dt><dd>{{ formatNumber(todayTotals.coinsSpent) }}</dd></div>
-              </dl>
-              <p v-if="todayTotals.balance < 0 && !currentDay.errors?.length" class="balance-warning" role="alert"><CircleAlert :size="15" aria-hidden="true" />当日计划超出可用体力 {{ formatStamina(Math.abs(todayTotals.balance)) }}，请增加来源或减少支出。</p>
-              <div class="flow-section spend-flow">
-                <div class="flow-heading"><span>刷取与派遣</span></div>
-                <div class="channel-chips spend-chips">
-                  <span v-for="spend in displayedDaySpends" :key="spend.id" class="channel-chip" :class="spend.colorKey" :style="channelStyle(spend.colorKey)">
-                    <span class="channel-dot" aria-hidden="true"></span>
-                    <span class="spend-main"><span class="spend-name"><b>{{ spendChannelName(spend) }}</b><span v-if="spendStageName(spend)" class="spend-stage">{{ spendStageName(spend) }}</span></span><small class="spend-count">×{{ formatStamina(spend.value) }}</small></span>
-                    <strong>−{{ formatStamina(spend.value * spend.costPer) }}</strong>
-                  </span>
-                  <span v-if="!currentDay.planned.spends.length" class="flow-empty">暂无体力支出</span>
-                </div>
-              </div>
-              <div class="flow-section gain-flow" :class="{ 'has-gains': currentDay.planned.gains.length }">
-                <div class="flow-heading"><span>体力来源</span></div>
-                <button v-if="currentDay.planned.gains.length" class="routine-gains-toggle" type="button" :aria-expanded="routineGainsOpen" aria-controls="planner-day-gains" @click="routineGainsOpen = !routineGainsOpen">
-                  <span>体力来源</span><strong>+{{ formatStamina(todayTotals.gains) }}</strong>
-                  <ChevronDown :size="16" :class="{ expanded: routineGainsOpen }" aria-hidden="true" />
-                </button>
-                <div id="planner-day-gains" class="day-gains" :class="{ expanded: routineGainsOpen }">
-                  <div v-if="actionDayGains.length" class="channel-chips action-gains">
-                    <span v-for="gain in actionDayGains" :key="gain.id" class="channel-chip" :class="gain.colorKey" :style="channelStyle(gain.colorKey)">
-                      <span class="channel-dot" aria-hidden="true"></span><span>{{ gain.label }}</span>
-                      <small v-if="gain.kind === 'count'">×{{ formatStamina(gain.value) }}</small><strong>+{{ formatStamina(energyFromGain(gain)) }}</strong>
-                    </span>
-                  </div>
-                  <div v-if="routineDayGains.length" class="channel-chips routine-gains">
-                    <span v-for="gain in routineDayGains" :key="gain.id" class="channel-chip" :class="gain.colorKey" :style="channelStyle(gain.colorKey)">
-                      <span class="channel-dot" aria-hidden="true"></span><span>{{ gain.label }}</span><strong>+{{ formatStamina(energyFromGain(gain)) }}</strong>
-                    </span>
-                  </div>
-                </div>
-                <span v-if="!currentDay.planned.gains.length" class="flow-empty">暂无体力来源</span>
-              </div>
+              <button type="button" class="gp-btn gp-primary" :disabled="planPickerDisabled" aria-haspopup="dialog" @click="trainingPlanPickerRef?.openEditor(true)">新建清单</button>
+              <p class="gp-onboarding-steps">选密探 → 定目标 → 生成每日安排</p>
             </section>
-            <CultivationProgress :rows="progressItems" :date-label="currentDateLabel" />
+            <section v-if="reserveAllowed" class="gp-card gp-empty gp-empty-flow">
+              <div class="gp-onboarding-copy">
+              <h3>先看看库存够养几人</h3>
+              <p v-if="capacityPreview === null" role="status">{{ loading ? '正在读取库存…' : '库存暂不可用，可前往储备试算查看。' }}</p>
+              <p v-else-if="!capacityPreview.length">还没有库存记录，可以先记一笔或导入库存。</p>
+              <template v-else>
+                <p>按全部库存估算 · 修为 1 → {{ OPERATOR_ELITE_MAX }}</p>
+                <dl class="gp-onboarding-counts">
+                  <div v-for="group in capacityPreview" :key="group.id"><dt>{{ [...group.name].join(' / ') }}</dt><dd><b>{{ formatNumber(group.count) }}</b> 人</dd></div>
+                </dl>
+              </template>
+              </div>
+              <button type="button" class="gp-btn" @click="setPlannerView('reserve')">去储备试算</button>
+            </section>
           </div>
-          <section v-else class="planner-card day-plan paused-empty" aria-label="当日安排"><h3>当日方案</h3><p>暂停期间不安排日程，继续后从当天重新排。</p></section>
-          <p v-if="!pausedPlan || selectedSavedDay" class="planner-footnote">{{ scheduleLockMessage || (deadlineAlternativePlanAdopted ? '已采用期限补足方案，请按体力日程准备体力，并核对购买与派遣。' : currentDay.manual ? '当前为手工计划；调整体力收支后，可重新计算当日及后续日程。' : '按当前偏好推荐；编辑任意一天后，整份日程会固定保存。') }}</p>
+        </div>
+        <div v-if="activePlan" v-show="plannerView === 'overall'" id="planner-overall-view" class="gp-view">
+          <PlannerOverallSummary :today="plannerToday" :timeline="plannerTimeline" :status="plannerSimulation.status"
+            :estimated="scheduledPlan" :preview="!fixedSchedule && !pausedPlan && !scheduleLoading" :awaiting-recalculation="!pausedPlan && plannerSimulation.awaitingRecalculation"
+            :loading="!inventoryReady && (loading || targetLoading || cloudLoading || scheduleLoading)"
+            :unavailable="Boolean(error || targetError || cloudError) || !inventoryReady" :money="aggregateMoney" :money-note="aggregateMoneyLabel"
+            :cycle-note="plannerCycleNotice" :condition-summary="plannerConditionSummary"
+            :strategy-disabled="cloudBlocked || !planRows.length" @strategy="toggleSettings" />
+        </div>
+        <div v-if="activePlan" v-show="plannerView === 'today'" id="planner-daily-view" class="gp-view">
+          <div v-if="!pausedPlan && !planRows.length && !fixedSchedule" class="gp-card gp-empty gp-empty-flow gp-empty-plan">
+            <h3>{{ cloudLoading ? '正在读取养成清单…' : '这份清单还没有密探' }}</h3>
+            <p v-if="!cloudLoading">选好要养的密探和目标，就能排出每天刷什么。</p>
+            <div v-if="!cloudLoading" class="gp-bar-actions">
+              <button type="button" class="gp-btn gp-primary" :disabled="planPickerDisabled" @click="trainingPlanPickerRef?.openMemberPicker()"><Plus :size="15" aria-hidden="true" />添加密探</button>
+              <button v-if="reserveAllowed" type="button" class="gp-btn" @click="setPlannerView('reserve')">去试算挑人</button>
+            </div>
           </div>
-        </section>
+          <template v-else>
+            <PlannerNextStep v-if="!pausedPlan && !scheduledPlan && plannerNextAction.label && !inlineDraft" :action="plannerNextAction" :action-disabled="cloudBlocked" @action="plannerNextAction.run()">
+              <details v-if="scheduleNeedsUpdate && scheduleDifferenceLabel" class="schedule-difference-details"><summary>查看库存差异</summary><p>{{ scheduleDifferenceLabel }}</p></details>
+            </PlannerNextStep>
+            <template v-if="!pausedPlan">
+              <p v-if="!inlineDraft && currentDay.errors?.length" class="balance-warning" role="alert">{{ reviewingHistory ? '这一天的安排超出了体力。已过的日期不能修改，可以用上方按钮从今天重新安排。' : currentDay.errors.join('；') + '。当日与后续推进暂停，修正后重算。' }}</p>
+              <p v-else-if="!inlineDraft && currentDay.paused" class="balance-warning" role="status">前面的日期有无效日程，修正后继续推进。</p>
+              <p v-if="currentDay.legacy" class="planner-footnote">此日来自旧版手工日程，未记录历史库存，仅保留原安排。</p>
+              <p v-if="reviewingHistory" class="planner-footnote">正在回顾已过日期的已保存安排与预测产出；「已过」不代表实际执行完成。</p>
+              <p v-if="outsideManualDates.length" class="planner-footnote">周期外固定日仍保留，可查看或恢复推荐：<span v-for="date in outsideManualDates" :key="date" class="outside-manual-date"><time :datetime="date">{{ formatLongDate(date) }}</time><button type="button" class="workspace-link" :aria-label="'查看 ' + formatLongDate(date) + ' 日程'" :title="'查看 ' + formatLongDate(date) + ' 日程'" @click="selectDate(date)"><CalendarDays :size="18" aria-hidden="true" /></button></span></p>
+              <p v-if="!reviewingHistory && currentDay.warnings?.length" class="planner-footnote">{{ currentDay.warnings.join('；') }}</p>
+              <PlannerRecalculateNotice v-if="!inlineDraft && !scheduleLocked && pendingRecalculation" :date-label="currentDateLabel" :busy="schedulePending" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || scheduleDifferences.goalsChanged || currentDay.paused" @recalculate="recalculateFromCurrentDay" />
+            </template>
 
+            <div class="gp-today-grid">
+              <section ref="dayPlanRef" class="gp-card gp-run-card" tabindex="-1" aria-label="当日安排">
+                <p v-if="pausedPlan" class="gp-paused-note"><Pause :size="17" aria-hidden="true" />清单已暂停，暂停期间不排日程，继续后从当天重新安排。</p>
+                <PlannerDateTabs v-else-if="plannerDates.length || pastScheduleCount" :dates="plannerDates" :pause-gaps="pauseGaps" :selected="selectedDate" :manual-plans="manuallyEditedDates" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked || scheduleLocked || Boolean(inlineDraft)" compact :start-date="scheduledPlan ? activePlan.startDate : ''" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
+                <div v-if="!pausedPlan" class="gp-run-head">
+                  <h3>{{ selectedDate === plannerToday && !scheduledPlan ? '今天刷这些' : shortDay(selectedDate) + ' 的安排' }}</h3>
+                  <span v-if="manuallyEditedDates[selectedDate] && !inlineDraft" class="gp-manual-badge">手动改过</span>
+                  <button v-if="!inlineDraft && !reviewingHistory" ref="dayEditRef" type="button" class="gp-btn gp-small"
+                    :disabled="scheduleActionBlocked || scheduleLocked" :aria-describedby="scheduledPlan ? 'planner-start-edit-hint' : undefined" :title="scheduleLockMessage" @click="beginInlineEdit"><Pencil :size="14" aria-hidden="true" />{{ selectedDate === plannerToday ? '改今天' : '改这天' }}</button>
+                </div>
+                <p v-if="scheduledPlan" id="planner-start-edit-hint" class="gp-muted gp-start-edit-hint">开始清单后可修改每日安排。</p>
+                <template v-if="!pausedPlan">
+                  <ul class="gp-run-list" :class="{ 'is-editing': inlineDraft }">
+                    <li v-for="{ spend, index } in shownDaySpends" :key="spend.id" :style="channelStyle(spend.colorKey)">
+                      <span class="gp-run-identity"><span class="gp-run-name">{{ spendChannelName(spend) }}</span>
+                        <span v-if="spendStageName(spend)" class="gp-run-stage">{{ spendStageName(spend) }}</span>
+                      </span>
+                      <div v-if="inlineDraft" class="gp-run-value">
+                        <span class="gp-stepper">
+                          <button type="button" :aria-label="'减少' + spendChannelName(spend)" :disabled="!spend.value || schedulePending" @click="stepRun(index, -1)"><Minus :size="14" aria-hidden="true" /></button>
+                          <b>{{ spend.value }}</b>
+                          <button type="button" :aria-label="'增加' + spendChannelName(spend)" :disabled="schedulePending" @click="stepRun(index, 1)"><Plus :size="14" aria-hidden="true" /></button>
+                        </span>
+                        <small>推荐 {{ recommendedValue('spends', spend) }}</small>
+                      </div>
+                      <span v-else class="gp-run-value">×{{ formatStamina(spend.value) }}</span>
+                      <strong class="gp-run-cost">−{{ formatStamina(spend.value * spend.costPer) }}</strong>
+                    </li>
+                  </ul>
+                  <p v-if="!shownDaySpends.length" class="gp-muted">这一天没有体力支出。</p>
+                  <div v-if="inlineDraft" class="gp-quick-adds">
+                    <span>常用</span>
+                    <button type="button" class="gp-chip" :aria-pressed="draftHasMonthlyCard" @click="toggleDailyMonthlyCard">
+                      <component :is="draftHasMonthlyCard ? Check : Plus" :size="14" aria-hidden="true" />每日月卡 +{{ monthlyChipAmount }}
+                    </button>
+                    <button type="button" class="gp-chip" :aria-pressed="draftHasDispatch" @click="toggleDailyDispatch">
+                      <component :is="draftHasDispatch ? Check : Plus" :size="14" aria-hidden="true" />据点游历
+                    </button>
+                    <button type="button" class="gp-chip" @click="openEditOverlay('daily')"><Plus :size="14" aria-hidden="true" />其他支出或获取</button>
+                    <button type="button" class="gp-link gp-daily-default gp-daily-default-inline" :disabled="scheduleActionBlocked || scheduleLocked" aria-haspopup="dialog" @click="inlineRoutineSettingsRef?.open('preferences')">设置每日默认</button>
+                  </div>
+                  <div class="gp-stamina-row">
+                    <details class="gp-stamina">
+                      <summary><b>体力</b><span>获取 {{ formatStamina(shownTotals.gains) }}</span><span>支出 {{ formatStamina(shownTotals.spends) }}</span><strong>结余 {{ signedNumber(shownTotals.balance) }}</strong><ChevronDown :size="15" aria-hidden="true" /></summary>
+                      <div class="gp-stamina-items">
+                        <span v-for="gain in shownDay.planned.gains.filter(item => item.value > 0)" :key="gain.id" :style="channelStyle(gain.colorKey)">{{ gain.label }} <b>+{{ formatStamina(energyFromGain(gain)) }}</b></span>
+                        <span v-if="shownTotals.coinsSpent">白金币支出 <b>{{ formatNumber(shownTotals.coinsSpent) }}</b></span>
+                        <button type="button" class="gp-link" @click="toggleSettings">月卡与常用支出</button>
+                      </div>
+                    </details>
+                    <PlannerRoutineSettings v-if="inlineDraft" ref="inlineRoutineSettingsRef" editor-only :today="plannerToday" :last-date="customDailyLastDate" :preferences="plannerPreferences"
+                      :levels="workspace.trainingLevels" :account-id="accountId" :plan-id="workspace.activePlanId"
+                      :revision="workspace.revision" :disabled="scheduleActionBlocked || scheduleLocked" @save-preferences="saveRoutinePreferences">
+                      <template #trigger="{ open }">
+                        <button type="button" class="gp-link gp-daily-default" :disabled="scheduleActionBlocked || scheduleLocked" aria-haspopup="dialog"
+                          @click="open">设置每日默认</button>
+                      </template>
+                    </PlannerRoutineSettings>
+                  </div>
+                </template>
+                <p v-if="draftOutdated" class="balance-warning" role="alert">当天的安排已更新。请取消这次草稿，再按最新安排修改。</p>
+                <p v-if="inlineDraft && shownDay.errors.length" class="balance-warning" role="status">{{ shownDay.errors.join('；') }}</p>
+                <div v-if="inlineDraft" class="gp-edit-foot">
+                  <button type="button" class="gp-btn gp-ghost" :disabled="schedulePending" @click="restoreDraftRecommendation"><RotateCcw :size="14" aria-hidden="true" />恢复推荐</button>
+                  <button type="button" class="gp-btn" :disabled="schedulePending" @click="cancelInlineEdit">取消</button>
+                  <button type="button" class="gp-btn gp-primary" :disabled="scheduleActionBlocked || schedulePending || !inlineChanged || draftOutdated || shownDay.errors.length > 0" @click="saveInlineEdit">{{ selectedDate === plannerToday ? '保存今天' : '保存这天' }}</button>
+                </div>
+              </section>
+              <section class="gp-card gp-mat-card" aria-label="材料进度">
+                <div class="gp-mat-head">
+                  <h3>{{ pausedPlan ? '材料进度' : selectedDate === plannerToday ? '今天刷完后' : '这天刷完后' }}</h3>
+                  <span v-if="inlineDraft" class="gp-manual-badge gp-draft-badge">按改后的次数</span>
+                  <span class="gp-material-legend"><i></i>已有<template v-if="!pausedPlan"><i></i>{{ selectedDate === plannerToday ? '今天新增' : '当日新增' }}</template></span>
+                </div>
+                <p v-if="!shownMaterials.length" class="gp-muted">{{ inventoryReady ? '暂无可展示的材料进度。' : '库存未确认，暂不能计算进度。' }}</p>
+                <ul class="gp-mat-list">
+                  <li v-for="row in (showAllMaterials ? shownMaterials : shownMaterials.slice(0, 6))" :key="row.id">
+                    <img v-if="row.icon" :src="row.icon" alt="" width="40" height="40" @load="showItemIcon" @error="hideFailedItemIcon">
+                    <div>
+                      <div class="gp-mat-line"><b>{{ row.name }}</b><span>{{ row.percent == null ? '—' : row.percent + '%' }}</span></div>
+                      <p><b v-if="!pausedPlan" :class="{ 'gp-muted': !row.produced }">+{{ formatResource(row.produced) }}</b><span>还差 <strong>{{ formatResource(row.remaining) }}</strong></span><span v-if="row.surplus > 0">富余 {{ formatResource(row.surplus) }}</span></p>
+                      <span class="gp-mat-track" aria-hidden="true"><i :style="{ width: row.beforePercent + '%' }"></i><i v-if="!pausedPlan" :style="{ left: row.beforePercent + '%', width: row.todayPercent + '%' }"></i></span>
+                    </div>
+                  </li>
+                </ul>
+                <button v-if="shownMaterials.length > 6" type="button" class="gp-link" :aria-expanded="showAllMaterials" @click="showAllMaterials = !showAllMaterials">{{ showAllMaterials ? '收起材料' : '查看全部 ' + shownMaterials.length + ' 项材料' }}</button>
+              </section>
+            </div>
+          </template>
+        </div>
+      </section>
+      <Teleport to="body">
+        <div v-if="viewMode === 'edit'" class="gp-overlay-mask" v-on="strategyBackdrop">
+          <section ref="strategyPanel" class="growth-tracker gp-overlay-panel" role="dialog" aria-modal="true" aria-labelledby="gp-strategy-title" tabindex="-1">
+            <header class="gp-overlay-head"><h3 id="gp-strategy-title">{{ plannerStep === 'daily' ? '其他支出或获取' : '排期策略' }}</h3><button type="button" class="gp-btn gp-icon" aria-label="关闭" @click="closeEditOverlay"><X :size="18" aria-hidden="true" /></button></header>
+            <p v-if="planError" class="planner-error" role="alert">{{ planError }}</p>
+            <fieldset class="planner-cloud-fields" :disabled="cloudBlocked" :aria-busy="cloudLoading || schedulePending">
         <section v-if="viewMode === 'edit'" class="planner-view planner-edit" aria-label="体力规划编辑">
-          <nav ref="plannerStepsRef" class="planner-steps" aria-label="日程编辑步骤">
+          <nav v-if="plannerStep !== 'daily'" class="planner-steps" aria-label="日程编辑步骤">
             <ol>
-              <li v-for="(step, index) in plannerSteps" :key="step.id">
+              <li v-for="(step, index) in plannerSteps.filter(item => item.id !== 'daily')" :key="step.id">
                 <button type="button" :aria-current="plannerStep === step.id ? 'step' : undefined" :aria-controls="'planner-step-' + step.id" :disabled="scheduleLocked && step.id !== 'conditions'" @click="setPlannerStep(step.id)">
                   <span class="step-number" aria-hidden="true">{{ index + 1 }}</span><span>{{ step.label }}</span>
                 </button>
@@ -381,14 +440,14 @@
           <div class="edit-grid" :class="{ 'has-roster': plannerStep === 'conditions' }">
             <aside v-show="plannerStep === 'conditions'" class="planner-sidebar panel" :class="{ 'roster-expanded': mobileRosterOpen }">
               <button class="roster-toggle" type="button" :aria-expanded="mobileRosterOpen" aria-controls="planner-roster-content" @click="mobileRosterOpen = !mobileRosterOpen">
-                <span class="roster-toggle-label">培养清单 <small>{{ orderedPlanRows.length }} 位</small></span>
+                <span class="roster-toggle-label">养成清单 <small>{{ orderedPlanRows.length }} 位</small></span>
                 <span class="roster-toggle-action">{{ mobileRosterOpen ? '收起' : '管理' }}<ChevronDown :size="16" aria-hidden="true" /></span>
               </button>
               <div class="roster-preview" role="list" aria-label="清单成员">
                 <span v-for="row in orderedPlanRows" :key="row.id" role="listitem" :aria-label="row.name || row.id" :title="row.name || row.id"><OperatorAvatar :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" aria-hidden="true" /></span>
               </div>
               <section id="planner-roster-content" class="side-section">
-                <div class="side-title"><span>培养清单</span><span class="side-hint">当前 → 目标</span></div>
+                <div class="side-title"><span>养成清单</span><span class="side-hint">当前 → 目标</span></div>
                 <div ref="rosterList" class="edit-roster">
                   <div v-for="(row, rowIndex) in orderedPlanRows" :key="row.id" :data-roster-id="row.id" class="edit-roster-item">
                     <div class="drag-handle" aria-hidden="true">⋮⋮</div>
@@ -398,7 +457,7 @@
                       <button type="button" :disabled="cloudBlocked || schedulePending || rowIndex === 0" :aria-label="'上移' + row.name" title="上移" @click="moveRosterMember(row.id, -1)"><ChevronUp :size="16" aria-hidden="true" /></button>
                       <button type="button" :disabled="cloudBlocked || schedulePending || rowIndex === orderedPlanRows.length - 1" :aria-label="'下移' + row.name" title="下移" @click="moveRosterMember(row.id, 1)"><ChevronDown :size="16" aria-hidden="true" /></button>
                     </div>
-                    <button type="button" class="roster-remove" :aria-label="'将 ' + (row.name || row.id) + ' 移出培养清单'" @click="removePlanMember(row)"><X :size="15" aria-hidden="true" /></button>
+                    <button type="button" class="roster-remove" :aria-label="'将 ' + (row.name || row.id) + ' 移出养成清单'" @click="closeEditOverlay(); removePlanMember(row)"><X :size="15" aria-hidden="true" /></button>
                     <div class="target-fields">
                       <label><span class="target-field-label">等级 <small>{{ row.level }} →</small></span><span class="progress-values"><input class="tracker-editable tracker-number-input" type="number" :min="row.level" max="100" step="1" :value="targetFor(row).level" :aria-label="row.name + '目标等级'" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @change="setTarget(row, 'level', $event)" /></span></label>
                       <label><span class="target-field-label">修为 <small>{{ row.elite }} →</small></span><span class="progress-values"><input class="tracker-editable tracker-number-input" type="number" :min="row.elite" :max="targetEliteMax(row)" step="1" :value="targetFor(row).elite" :aria-label="row.name + '目标修为'" :disabled="cloudBlocked || schedulePending || targetLoading || targetBusyIds.has(row.id)" @change="setTarget(row, 'elite', $event)" /></span></label>
@@ -406,7 +465,7 @@
                     </div>
                   </div>
                 </div>
-                <button type="button" class="roster-add" aria-haspopup="dialog" :disabled="!activePlan || planPickerDisabled" @click="trainingPlanPickerRef?.openMemberPicker()"><Plus :size="18" aria-hidden="true" />新增密探</button>
+                <button type="button" class="roster-add" aria-haspopup="dialog" :disabled="!activePlan || planPickerDisabled" @click="closeEditOverlay(); trainingPlanPickerRef?.openMemberPicker()"><Plus :size="18" aria-hidden="true" />新增密探</button>
               </section>
             </aside>
             <div class="editor-main">
@@ -458,13 +517,13 @@
 </section>
                 <footer class="planner-step-actions">
                   <p v-if="scheduleLockMessage">{{ scheduleLockMessage }}</p>
-                  <button type="button" class="workspace-link workspace-text" aria-label="直接编辑每日" title="直接编辑每日" :disabled="scheduleLocked" @click="setPlannerStep('daily')"><Pencil :size="18" aria-hidden="true" />直接编辑每日</button>
+                  <button type="button" class="workspace-link workspace-text" aria-label="直接编辑每日" title="直接编辑每日" :disabled="scheduleLocked" @click="openInlineFromStrategy"><Pencil :size="18" aria-hidden="true" />直接编辑每日</button>
                   <button type="button" class="action-button primary" :disabled="scheduleLocked" @click="setPlannerStep('comparison')">下一步：方案对比<ChevronRight :size="16" aria-hidden="true" /></button>
                 </footer>
               </section>
               <section v-show="plannerStep === 'comparison'" id="planner-step-comparison" ref="plannerComparisonRef" class="planning-panel planner-comparison-step" tabindex="-1" aria-label="方案对比">
-                <div class="planning-condition-summary"><p>{{ plannerConditionSummary }}</p><button type="button" class="workspace-link" aria-label="修改条件" title="修改条件" @click="setPlannerStep('conditions')"><SlidersHorizontal :size="18" aria-hidden="true" /></button></div>
-          <PlannerExactOptimizer embedded date-selection-hint="可在「编辑每日」步骤切换对比起点。" :input="exactPlannerInput" :agent-names="exactAgentNames" :date-label="goalMode ? formatLongDate(plannerToday) : currentDateLabel" :disabled="scheduleLocked || cloudBlocked || schedulePending || loading || targetLoading || Boolean(error) || (!goalMode && (currentDay.paused || scheduleDifferences.goalsChanged))" @apply="adoptExactPlan" @apply-alternative="adoptDeadlineAlternative">
+                <div class="planning-condition-summary"><p>{{ inlineChanged ? '先保存或取消当天修改，再比较和采用方案。' : plannerConditionSummary }}</p><button type="button" class="workspace-link" aria-label="修改条件" title="修改条件" @click="setPlannerStep('conditions')"><SlidersHorizontal :size="18" aria-hidden="true" /></button></div>
+          <PlannerExactOptimizer embedded date-selection-hint="可在「今日」日期条切换对比起点。" :input="exactPlannerInput" :agent-names="exactAgentNames" :date-label="goalMode ? formatLongDate(plannerToday) : currentDateLabel" :disabled="scheduleLocked || cloudBlocked || schedulePending || inlineChanged || loading || targetLoading || Boolean(error) || (!goalMode && (currentDay.paused || scheduleDifferences.goalsChanged))" @apply="adoptExactPlan" @apply-alternative="adoptDeadlineAlternative">
             <template v-if="showMonthlyCardHint" #calculation-note>
               历练按每类每日 5 次推荐。昭阳生效当天每类可刷 6 次。
               <button type="button" class="monthly-card-hint-action" :disabled="scheduleActionBlocked || reviewingHistory" @click="openDailySettings('monthly')">设置月卡</button>
@@ -474,13 +533,10 @@
                 <footer class="planner-step-actions">
                   <p>采用方案后进入每日编辑。</p>
                   <button type="button" class="workspace-link" aria-label="上一步：规划条件" title="上一步：规划条件" @click="setPlannerStep('conditions')"><ChevronLeft :size="18" aria-hidden="true" /></button>
-                  <button type="button" class="action-button primary" @click="setPlannerStep('daily')">编辑当前日程<ChevronRight :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="action-button primary" @click="openInlineFromStrategy">编辑当前日程<ChevronRight :size="16" aria-hidden="true" /></button>
                 </footer>
               </section>
               <section v-show="plannerStep === 'daily'" id="planner-step-daily" ref="plannerDailyRef" class="planner-daily-step" tabindex="-1" aria-label="编辑每日">
-<PlannerDateTabs v-if="plannerDates.length" :dates="plannerDates" :pause-gaps="pauseGaps" :selected="selectedDate" :manual-plans="manualPlans" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked || scheduleLocked" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
-          <PlannerRecalculateNotice v-if="!scheduleLocked && pendingRecalculation" :date-label="currentDateLabel" :busy="schedulePending" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || scheduleDifferences.goalsChanged || currentDay.paused" @recalculate="recalculateFromCurrentDay" />
-
           <details ref="fixedLedgerRef" class="fixed-ledger">
             <summary><strong>固定收支</strong><span>获取 {{ formatStamina(fixedLedgerTotals.gains) }} · 支出 {{ formatStamina(fixedLedgerTotals.spends) }}</span><span class="fixed-expand-label">展开</span><span class="fixed-collapse-label">收起</span></summary>
             <p class="ledger-scope-note">已计入当日合计。这里只调整选中日期，不改变每日规则；过去记录只读。</p>
@@ -493,7 +549,7 @@
             <p v-if="!fixedLedgerRows.length" class="ledger-scope-note">当天没有固定收支。</p>
           </details>
           <div class="routine-custom-actions"><button type="button" class="action-button" :disabled="scheduleActionBlocked || reviewingHistory" @click="openDailySettings('monthly')">设置每日月卡</button><button type="button" class="action-button" :disabled="scheduleActionBlocked || templatesLoading || !templateOwner" @click="openDailySettings('templates')">管理常用支出</button></div>
-          <div class="edit-simulation"><div class="ledger-grid"><section class="planner-card ledger-card"><div class="ledger-heading"><h3>当天额外获取</h3><span title="包含固定来源的全部推荐获取">总推荐 {{ formatStamina(recommendedTotals.gains) }}</span></div><p class="ledger-scope-note">固定获取已收起在上方；下面只编辑当天额外获取。</p><template v-for="(gain, index) in currentDay.planned.gains" :key="gain.id"><template v-if="!isFixedLedgerEntry('gains', gain)">
+          <div class="edit-simulation"><div class="ledger-grid"><section class="planner-card ledger-card"><div class="ledger-heading"><h3>当天额外获取</h3><span title="包含固定来源的全部推荐获取">总推荐 {{ formatStamina(recommendedTotals.gains) }}</span></div><p class="ledger-scope-note">固定获取已收起在上方；下面只编辑当天额外获取。</p><template v-for="(gain, index) in shownDay.planned.gains" :key="gain.id"><template v-if="!isFixedLedgerEntry('gains', gain)">
   <PlannerCustomEntry v-if="gain.custom" :entry="gain" kind="gain" :index="index" :total="energyFromGain(gain)" :disabled="cloudBlocked || loading || targetLoading || Boolean(error) || reviewingHistory"
     @change-name="updateCustomName('gains', index, $event)" @change-value="updatePlanValue('gains', index, $event)" @remove="removePlanRow('gains', index)" />
   <div v-else class="ledger-row">
@@ -502,7 +558,7 @@
     <span class="recommendation" :class="{ 'matches-plan': gain.value === recommendedValue('gains', gain) }">推荐 {{ recommendedValue('gains', gain) }}</span>
     <button type="button" class="row-remove" :aria-label="'移除 ' + gain.label" @click="removePlanRow('gains', index)"><X :size="14" aria-hidden="true" /></button>
   </div>
-</template></template><div class="add-wrap"><button type="button" class="add-button" :aria-expanded="addMenu === 'gain'" @click="toggleAddMenu('gain')"><Plus :size="14" aria-hidden="true" />添加获取</button><div v-if="addMenu === 'gain'" class="add-menu" role="menu"><button v-for="channel in GAIN_CHANNELS" :key="channel.id" type="button" role="menuitem" @click="addGain(channel.id)"><span class="channel-label" :class="channel.colorKey" :style="channelStyle(channel.colorKey)"><i></i>{{ channel.label }}</span></button></div></div><div class="ledger-total gain-total"><span>当日获取（含固定）</span><b>{{ formatStamina(todayTotals.gains) }}</b></div></section><section class="planner-card ledger-card"><div class="ledger-heading"><h3>当天支出与历练</h3><span title="按当前套用的基础方案">推荐 {{ formatStamina(recommendedTotals.spends) }}</span></div><template v-for="(spend, index) in currentDay.planned.spends" :key="spend.id"><template v-if="!isFixedLedgerEntry('spends', spend)">
+</template></template><div class="add-wrap"><button type="button" class="add-button" :aria-expanded="addMenu === 'gain'" @click="toggleAddMenu('gain')"><Plus :size="14" aria-hidden="true" />添加获取</button><div v-if="addMenu === 'gain'" class="add-menu" role="menu"><button v-for="channel in GAIN_CHANNELS" :key="channel.id" type="button" role="menuitem" @click="addGain(channel.id)"><span class="channel-label" :class="channel.colorKey" :style="channelStyle(channel.colorKey)"><i></i>{{ channel.label }}</span></button></div></div><div class="ledger-total gain-total"><span>当日获取（含固定）</span><b>{{ formatStamina(todayTotals.gains) }}</b></div></section><section class="planner-card ledger-card"><div class="ledger-heading"><h3>当天支出与历练</h3><span title="按当前套用的基础方案">推荐 {{ formatStamina(recommendedTotals.spends) }}</span></div><template v-for="(spend, index) in shownDay.planned.spends" :key="spend.id"><template v-if="!isFixedLedgerEntry('spends', spend)">
   <PlannerCustomEntry v-if="spend.custom" :class="{ 'spend-added': highlightedSpendId === spend.id }" :entry="spend" kind="spend" :index="index" :total="spend.value * spend.costPer" :resources="yieldResourceOptions" :resource-name="resourceName" :disabled="cloudBlocked || schedulePending || loading || targetLoading || Boolean(error) || reviewingHistory"
     @change-name="updateCustomName('spends', index, $event)" @change-value="updatePlanValue('spends', index, $event)" @change-cost="updateSpendCost(index, $event)"
     @change-yield="(id, event) => updateSpendYield(index, id, event)" @add-yield="addSpendYield(index, $event)" @remove-yield="removeSpendYield(index, $event)" @remove="removePlanRow('spends', index)">
@@ -518,7 +574,7 @@
   </div>
 </template></template>
 <div class="spend-add-area" @keydown.esc.prevent.stop="closeSpendMenu">
-  <p v-for="item in dayRuleOverrides" :key="item.id" class="ledger-scope-note">{{ currentDay.planned.spends.some(spend => spend.id === item.id) ? '当天已单独修改：' : '当天已跳过：' }}{{ item.label }} <button type="button" class="workspace-link workspace-text" :disabled="scheduleActionBlocked || reviewingHistory" @click="restoreDailyRule(item.id)">恢复每日安排</button></p>
+  <p v-for="item in dayRuleOverrides" :key="item.id" class="ledger-scope-note">{{ shownDay.planned.spends.some(spend => spend.id === item.id) ? '当天已单独修改：' : '当天已跳过：' }}{{ item.label }} <button type="button" class="workspace-link workspace-text" :disabled="scheduleActionBlocked || reviewingHistory" @click="restoreDailyRule(item.id)">恢复每日安排</button></p>
   <button ref="spendAddRef" type="button" class="add-button" aria-controls="planner-spend-menu" :aria-expanded="addMenu === 'spend'" @click="toggleAddMenu('spend')"><Plus :size="14" aria-hidden="true" />{{ addMenu === 'spend' ? '收起添加支出' : '添加支出' }}</button>
   <section v-if="addMenu === 'spend'" id="planner-spend-menu" ref="spendPanelRef" class="spend-add-panel" aria-labelledby="spend-panel-title" :aria-busy="schedulePending">
     <div class="spend-panel-heading">
@@ -535,7 +591,7 @@
       <div class="spend-panel-actions"><span v-if="selectedTrainingSpend">预计消耗 <b>{{ formatStamina(selectedTrainingSpend.costPer) }}</b> 体力 / 次</span><span v-else>请选择层数后添加</span><button type="button" class="action-button primary" :disabled="schedulePending || !selectedTrainingSpend" @click="addTrainingSpend(selectedSpendStage)">添加到支出</button></div>
     </template>
     <form v-else-if="spendDraft" class="spend-draft-form" aria-label="添加自定义支出" :aria-describedby="spendAddError ? 'planner-spend-add-error' : undefined" @submit.prevent="addCustomSpend">
-      <PlannerCustomEntry :entry="spendDraft" kind="spend" :index="currentDay.planned.spends.length" :total="spendDraft.value * spendDraft.costPer" :resources="yieldResourceOptions" :resource-name="resourceName" :disabled="schedulePending" draft
+      <PlannerCustomEntry :entry="spendDraft" kind="spend" :index="shownDay.planned.spends.length" :total="spendDraft.value * spendDraft.costPer" :resources="yieldResourceOptions" :resource-name="resourceName" :disabled="schedulePending" draft
         @change-name="spendDraft.name = spendDraft.label = $event.target.value"
         @change-value="spendDraft.value = draftNumber($event)" @change-cost="spendDraft.costPer = draftNumber($event)"
         @change-yield="(id, event) => spendDraft.yield[id] = draftNumber(event)" @add-yield="spendDraft.yield[$event] = 1" @remove-yield="delete spendDraft.yield[$event]" />
@@ -556,25 +612,22 @@
 <div class="spend-summary">
   <div class="ledger-total spend-total"><span>当日支出（含固定）</span><b>{{ formatStamina(todayTotals.spends) }}</b></div>
   <div class="spend-balance" :class="{ negative: todayTotals.balance < 0 }" role="status" aria-live="polite" aria-atomic="true"><span>{{ todayTotals.balance < 0 ? '超出可用体力' : '未分配体力' }}</span><strong>{{ formatStamina(Math.abs(todayTotals.balance)) }}</strong></div>
-</div></section></div><CultivationProgress :rows="progressItems" :date-label="currentDateLabel" /></div><section class="editor-actions panel"><p>{{ currentDay.manual ? '该日为手工计划；调整获取或支出后会更新账本；点击提示才会重新安排当日及后续日程。' : '修改后会保存完整日程；调整体力获取或支出后，可点击提示重新计算当日及后续日程。' }}</p><div><button v-if="futureManualCount" type="button" class="action-button" @click="clearFutureManualPlans"><RotateCcw :size="14" aria-hidden="true" />清除后续 {{ futureManualCount }} 个固定日</button><button type="button" class="action-button" title="恢复当前套用方案中的当日安排" @click="restoreCurrentDay"><RotateCcw :size="14" aria-hidden="true" />恢复当天方案</button></div></section>
-                <footer class="planner-step-actions">
-                  <button type="button" class="workspace-link" aria-label="上一步：方案对比" title="上一步：方案对比" @click="setPlannerStep('comparison')"><ChevronLeft :size="18" aria-hidden="true" /></button>
-                  <button v-if="!fixedSchedule" type="button" class="action-button primary" :disabled="Boolean(firstScheduleSaveReason)" :aria-describedby="firstScheduleSaveReason ? 'first-schedule-save-hint' : undefined" @click="generateAndSaveSchedule"><Check :size="16" aria-hidden="true" />生成并保存日程</button>
-                  <button v-else type="button" class="action-button primary" @click="openPlanner('display', true)"><Check :size="16" aria-hidden="true" />返回日程</button>
-                </footer>
+</div></section></div><CultivationProgress :rows="progressItems" :date-label="currentDateLabel" /></div><section class="editor-actions panel"><p>这天的收支仍是草稿；返回当天后再保存。</p><div><button v-if="futureManualCount" type="button" class="action-button" :disabled="inlineChanged || schedulePending" @click="clearFutureManualPlans"><RotateCcw :size="14" aria-hidden="true" />清除后续 {{ futureManualCount }} 个固定日</button><button type="button" class="action-button primary" @click="closeEditOverlay">返回当天</button></div></section>
               </section>
             </div>
           </div>
         </section>
-        </fieldset>
-      </section>
+            </fieldset>
+          </section>
+        </div>
+      </Teleport>
     </template>
 
     </div>
     <PlannerCustomSpendManager ref="templateManagerRef" :templates="commonSpendTemplates" :owner="templateOwner" :busy="templateState.saving || templatesLoading" :error="templateError" :resources="yieldResourceOptions" :resource-name="resourceName" @save="saveCommonSpends" @retry="recoverCommonSpends('retry', $event)" @discard="recoverCommonSpends('discard', $event)" />
     <PlannerCustomDailySpend ref="customDailyRef" :rules="customRules" :templates="commonSpendTemplates" :today="plannerToday" :date="selectedDate" :last-date="customDailyLastDate" :context-key="customDailyContext" :disabled="scheduleActionBlocked || scheduleLocked || goalMode" :resource-name="resourceName" :resources="yieldResourceOptions" @preview="previewCustomDaily" @apply="applyCustomDaily" />
     <Teleport to="body">
-      <div v-if="props.active && props.isLoggedIn && props.accountId && workspace.activePlanId && scheduleSaveStatus" v-planner-save-toast-body class="planner-save-toast" :class="'is-' + scheduleSaveStatus">
+      <div v-if="props.active && props.isLoggedIn && props.accountId && scheduleSaveStatus" v-planner-save-toast-body class="planner-save-toast" :class="'is-' + scheduleSaveStatus">
         <RefreshCw v-if="scheduleSaveStatus === 'saving'" class="planner-save-icon spin" :size="22" aria-hidden="true" />
         <Check v-else-if="scheduleSaveStatus === 'saved'" class="planner-save-icon is-success" :size="22" aria-hidden="true" />
         <CircleAlert v-else class="planner-save-icon is-error" :size="22" aria-hidden="true" />
@@ -583,13 +636,14 @@
           <span v-if="scheduleSaveStatus === 'saving'">请稍候</span>
           <span v-else-if="scheduleSaveStatus === 'error'">请重试或查看云端同步提示</span>
         </div>
+        <button v-if="scheduleSaveStatus === 'saved' && undoWorkspace" type="button" class="planner-save-retry" @click="undoPlanChange">撤销</button>
         <button v-if="scheduleSaveStatus === 'error'" type="button" class="planner-save-retry" @click="recover('schedule')">重试</button>
       </div>
       <dialog ref="scheduleActionDialog" class="tracker-remove-dialog schedule-action-dialog" aria-labelledby="schedule-action-title" aria-describedby="schedule-action-description" @cancel.prevent="closeScheduleAction">
         <div class="tracker-remove-dialog-head"><div><span class="section-kicker">日程操作</span><h3 id="schedule-action-title">{{ scheduleActionTitle }}</h3></div><button type="button" class="tracker-dialog-close" aria-label="关闭" @click="closeScheduleAction"><X :size="17" aria-hidden="true" /></button></div>
         <div class="tracker-remove-dialog-body"><Info :size="18" aria-hidden="true" /><p id="schedule-action-description">{{ scheduleActionDescription }}</p></div>
         <p v-if="scheduleAction === 'reset' && planError" class="tracker-remove-dialog-error" role="alert">{{ planError }}</p>
-        <div class="tracker-remove-dialog-actions"><button type="button" class="tracker-dialog-button ghost" autofocus @click="closeScheduleAction">取消</button><button type="button" class="tracker-dialog-button primary" :disabled="scheduleAction === 'reset' && scheduleActionBlocked" @click="confirmScheduleAction">{{ scheduleAction === 'reset' ? '确认从今天重新规划' : scheduleActionTitle }}</button></div>
+        <div class="tracker-remove-dialog-actions"><button type="button" class="tracker-dialog-button ghost" autofocus @click="closeScheduleAction">取消</button><button type="button" class="tracker-dialog-button primary" :class="{ danger: scheduleAction === 'reset' }" :disabled="scheduleAction === 'reset' && scheduleActionBlocked" @click="confirmScheduleAction">{{ scheduleAction === 'reset' ? '从今天重新安排' : scheduleActionTitle }}</button></div>
       </dialog>
       <Transition name="tracker-dialog">
         <div v-if="removePromptRow" class="tracker-remove-dialog-mask">
@@ -630,14 +684,21 @@ import { normalizeGrowthTarget, sharedPlanCalculations, growthHuajiProgress } fr
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Sortable from 'sortablejs'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Ellipsis, Info, ListOrdered, Pause, Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Users, Target, X } from '@lucide/vue'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Ellipsis, Info, ListOrdered, Minus, Pause, Pencil, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Trash2, Users, Target, X } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import OperatorAvatar from './OperatorAvatar.vue'
 import OperatorGrowthActionPopover from './OperatorGrowthActionPopover.vue'
+import OperatorReserveTab from './OperatorReserveTab.vue'
+import { dialog } from '../../utils/dialog.js'
+import { useBackdropClose } from '../../composables/useBackdropClose.js'
+import { useModalFocus } from '../../composables/useModalFocus.js'
+import { onBeforeRouteLeave } from 'vue-router'
+import { reserveStockAfterPlans } from '../../utils/operatorPlannerReserveStock.js'
 import { useOperatorPlannerCloud } from '../../composables/useOperatorPlannerCloud.js'
 import { plannerDateInZone } from '../../data/operatorPlannerRemote.js'
 import { addCalendarDays, businessDayStartIso, BUSINESS_DAY_START_HOUR, BUSINESS_TIMEZONE } from '../../utils/businessDay.js'
 import OperatorTrainingPlanPicker from './OperatorTrainingPlanPicker.vue'
+import PlannerPlanStatus from './PlannerPlanStatus.vue'
 import { isOperatorOwned } from '../../utils/operatorFilters.js'
 import { TRAINING_GROUPS, bookExperience, experienceTrainingDays, normalizeTrainingLevels, trainingMaterialEtas, trainingRate, growthTargetReached } from '../../data/operatorTraining.js'
 import { FAVORITES_PLAN_ID, sanitizeTrainingWorkspaceOperators, trainingPlanMemberIds, trainingStartDateLabel } from '../../data/operatorTrainingPlans.js'
@@ -646,11 +707,15 @@ import { avatarUrl, xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from '../.
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { getOperatorGrowthTargets, putOperatorGrowthTarget } from '../../api/operator.js'
 import { getItem, hideFailedItemIcon, itemIconUrl, useItemCatalog, showItemIcon } from '../../store/itemCatalog.js'
-import { mergeRequirements, netRequirement, starLabelForStage, starStageFromLevel } from '../../data/operatorRequirements.js'
-import { defaultOperatorUpgradeTarget, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
+import { calculateLevelRequirements, mergeRequirements, netRequirement, starLabelForStage, starStageFromLevel } from '../../data/operatorRequirements.js'
+import { defaultOperatorUpgradeTarget, getMaxEliteForLevel, OPERATOR_ELITE_MAX, operatorLevelBreakthroughStage } from '../../utils/operatorGrowthRules.js'
+import { calculateXiuweiCapacity } from '../../data/operatorXiuweiCapacity.js'
 import { buildRecentAcquisitionHistory, recentBusinessDayKeys } from '../../data/inventory/acquiredStats.js'
 import PlannerDateTabs from './PlannerDateTabs.vue'
 import PlannerSelect from './PlannerSelect.vue'
+import PlannerLevelSync from './PlannerLevelSync.vue'
+import PlannerMemberMaterials from './PlannerMemberMaterials.vue'
+import PlannerGrowthOverlay from './PlannerGrowthOverlay.vue'
 import PlannerCustomEntry from './PlannerCustomEntry.vue'
 import PlannerCustomSpendManager from './PlannerCustomSpendManager.vue'
 import PlannerCustomDailySpend from './PlannerCustomDailySpend.vue'
@@ -669,9 +734,9 @@ import CultivationProgress from './CultivationProgress.vue'
 import PlannerOverallSummary from './PlannerOverallSummary.vue'
 import PlannerNextStep from './PlannerNextStep.vue'
 import { applyDeadlineAlternative, applyExactComparisonResult, createFixedSchedule, fixedScheduleDifferences, pendingScheduleEdits, plannerBasePlan, plannerBaseValue, plannerTiming, resetFixedSchedule, restoreFixedScheduleDay, visibleFixedScheduleTimeline, recalculateFixedScheduleFrom, reviseFixedSchedule, updateFixedSchedulePlan } from '../../data/fixedPlannerSchedule.js'
-import { GAIN_CHANNELS, PLANNER_RESOURCE_LABELS, PLANNER_RULES, SPEND_CHANNELS, aggregatePlannerState, allocateSharedPlannerStock, buildRecommendedPlan, simulatePlanner, settlePlannerDay, plannerProgressRows, plannerResourcesFromCalculation, clonePlannerValue, createGain, createInitialPlannerState, createSpend, energyFromGain, normalizePlannerPlan, normalizePlannerPreferences, normalizePlannerRoutineSettings, planTotals } from '../../data/cultivationPlanner.js'
+import { GAIN_CHANNELS, PLANNER_RESOURCE_LABELS, PLANNER_RULES, SPEND_CHANNELS, aggregatePlannerState, allocateSharedPlannerStock, applyPlannerYield, buildRecommendedPlan, simulatePlanner, settlePlannerDay, plannerProgressRows, plannerResourcesFromCalculation, clonePlannerValue, createGain, createInitialPlannerState, createSpend, energyFromGain, normalizePlannerPlan, normalizePlannerPreferences, normalizePlannerRoutineSettings, planTotals } from '../../data/cultivationPlanner.js'
 
-const props = defineProps({ recordBusy: { type: Boolean, default: false }, game: { type: String, default: '代号鸢' }, accountId: { type: String, default: '' }, currentEntries: { type: Array, default: () => [] }, catalogEntries: { type: Array, default: () => [] }, favoriteIds: { type: Object, default: () => new Set() }, growthStates: { type: Object, default: () => ({}) }, isLoggedIn: { type: Boolean, default: false }, refreshKey: { type: Number, default: 0 }, active: { type: Boolean, default: true }, annotationRevisions: { type: Object, default: () => ({}) }, isRemarkEditing: { type: Function, default: () => false }, isRemarkSaving: { type: Function, default: () => false }, quickUpgrade: { type: Function, default: null }, quickUpgradeState: { type: Function, default: null }, growthActionPopoverKey: { type: String, default: '' }, growthActionEntry: { type: Function, default: null }, growthActionTargetLabel: { type: Function, default: null }, growthActionTargetInput: { type: Function, default: null }, growthActionTargetChange: { type: Function, default: null }, growthActionClose: { type: Function, default: null }, growthActionRefresh: { type: Function, default: null }, growthActionShowBreakthrough: { type: Function, default: null }, growthActionBreakthrough: { type: Function, default: null }, growthActionPreviewBusy: { type: Function, default: null }, growthActionPreviewError: { type: Function, default: null }, growthActionPreview: { type: Function, default: null }, growthActionDisplayRequirements: { type: Function, default: null }, growthActionBlockingReasons: { type: Function, default: null }, growthActionAvailable: { type: Function, default: null }, growthActionHasMaterialGap: { type: Function, default: null }, growthActionExecuteBusy: { type: Function, default: null }, growthActionRequirementName: { type: Function, default: null }, growthActionRequirementValue: { type: Function, default: null }, growthActionRequirementBalanceLabel: { type: Function, default: null }, growthActionReasonMessage: { type: Function, default: null }, growthActionExecute: { type: Function, default: null }, growthActionBreakthroughChange: { type: Function, default: null }, growthActionNotice: { type: Function, default: null } })
+const props = defineProps({ reserveAllowed: Boolean, reserveRequest: Number, reserveSession: String, rosterReady: Boolean, favoritesReady: Boolean, recordBusy: { type: Boolean, default: false }, game: { type: String, default: '代号鸢' }, accountId: { type: String, default: '' }, currentEntries: { type: Array, default: () => [] }, catalogEntries: { type: Array, default: () => [] }, favoriteIds: { type: Object, default: () => new Set() }, growthStates: { type: Object, default: () => ({}) }, isLoggedIn: { type: Boolean, default: false }, refreshKey: { type: Number, default: 0 }, active: { type: Boolean, default: true }, annotationRevisions: { type: Object, default: () => ({}) }, isRemarkEditing: { type: Function, default: () => false }, isRemarkSaving: { type: Function, default: () => false }, quickUpgrade: { type: Function, default: null }, quickUpgradeState: { type: Function, default: null }, growthActionPopoverKey: { type: String, default: '' }, growthActionEntry: { type: Function, default: null }, growthActionTargetLabel: { type: Function, default: null }, growthActionTargetInput: { type: Function, default: null }, growthActionTargetChange: { type: Function, default: null }, growthActionClose: { type: Function, default: null }, growthActionRefresh: { type: Function, default: null }, growthActionShowBreakthrough: { type: Function, default: null }, growthActionBreakthrough: { type: Function, default: null }, growthActionPreviewBusy: { type: Function, default: null }, growthActionPreviewError: { type: Function, default: null }, growthActionPreview: { type: Function, default: null }, growthActionDisplayRequirements: { type: Function, default: null }, growthActionBlockingReasons: { type: Function, default: null }, growthActionAvailable: { type: Function, default: null }, growthActionHasMaterialGap: { type: Function, default: null }, growthActionExecuteBusy: { type: Function, default: null }, growthActionRequirementName: { type: Function, default: null }, growthActionRequirementValue: { type: Function, default: null }, growthActionRequirementBalanceLabel: { type: Function, default: null }, growthActionReasonMessage: { type: Function, default: null }, growthActionExecute: { type: Function, default: null }, growthActionBreakthroughChange: { type: Function, default: null }, growthActionNotice: { type: Function, default: null } })
 
 const emit = defineEmits(['refresh-operators', 'refresh-annotations', 'annotation-updated', 'record'])
 const workspaceSession = ref(0)
@@ -708,6 +773,7 @@ const vPlannerSaveToastBody = {
 }
 
 const scheduleSavedMessage = ref('')
+watch(targetNotice, message => { if (message) showScheduleSaved(message) })
 let scheduleSavedTimer = null
 let discardingSchedule = false
 let scheduleHadDraft = false
@@ -777,9 +843,10 @@ const customRuleEntries = computed(() => customRules.value.map(rule => {
   return { id: rule.id, ...(snapshot?.item || commonSpendTemplates.value.find(item => item.id === rule.id) || { label: '已停用项目', costPer: 0, yield: {} }),
     value: snapshot?.count ?? 1, dailyStatus: current ? current.enabled ? `每天${current.count}次` : '已停用' : '尚未生效' }
 }))
-const dayRuleOverrides = computed(() => customRuleEntries.value.filter(item => currentDay.value.planned.customSpendOverrides?.includes(item.id)))
+const dayRuleOverrides = computed(() => customRuleEntries.value.filter(item => shownDay.value.planned.customSpendOverrides?.includes(item.id)))
 const planError = ref('')
 const planNotice = ref('')
+watch(planNotice, message => { if (message) showScheduleSaved(message) })
 const scheduleAction = ref('')
 const scheduleActionDialog = ref(null)
 const scheduleActionBlocked = computed(() => cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || Boolean(error.value))
@@ -787,7 +854,7 @@ const scheduleActionTitle = computed(() => scheduleAction.value === 'pause' ? '�
 const scheduleActionDescription = computed(() => scheduleAction.value === 'pause'
   ? '暂停生效后的日程将清除，继续时按最新库存重新安排。'
   : scheduleAction.value === 'reset'
-  ? `从 ${formatLongDate(plannerToday.value)} 开始，按当前库存和清单重新规划。今天及未来的手工安排将清除，持续每日安排保留，按当前体力偏好重新推荐；此前阶段不再出现在日期栏中。`
+  ? '按现在的库存从今天重新排。今天及以后的手工安排会清除，每天的固定规则会保留；日期栏不再显示之前的安排。'
   : hidePastSchedule.value ? `重新显示当前阶段的 ${pastScheduleCount.value} 条已过日程，供回顾原有安排。`
       : `收起当前阶段的 ${pastScheduleCount.value} 条已过日程，仅改变显示。今天及未来安排保持不变，可随时展开；本机会记住选择。`)
 async function openScheduleAction(action) {
@@ -813,10 +880,28 @@ function confirmScheduleAction() {
 const undoWorkspace = ref(null)
 const viewMode = ref('display')
 const plannerView = ref('today')
-const plannerOpen = ref(true)
+const inlineDraft = ref(null)
+const draftStartPlan = shallowRef(null)
+const strategyPanel = ref(null)
+const showAllMaterials = ref(false)
+const strategyBackdrop = useBackdropClose(closeEditOverlay)
+useModalFocus(() => viewMode.value === 'edit', strategyPanel, {
+  initialFocus: () => strategyPanel.value?.querySelector('.gp-overlay-head button'),
+  onEscape: () => {
+    const select = strategyPanel.value?.querySelector('[role="combobox"][aria-expanded="true"]')
+    if (select) document.getElementById(select.getAttribute('aria-controls'))?.hidePopover?.()
+    else closeEditOverlay()
+  },
+  preventScroll: true, preventRestoreScroll: true,
+})
+watch(viewMode, (mode, _, onCleanup) => {
+  if (mode !== 'edit') return
+  const previous = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
+  onCleanup(() => { document.body.style.overflow = previous })
+})
 const plannerToolsOpen = ref(false)
 const plannerToolsTrigger = ref(null)
-const plannerToolsRow = ref(null)
 const { isPhone } = useViewportTier()
 function closePlannerTools(event) {
   if (!plannerToolsOpen.value) return
@@ -827,7 +912,6 @@ function closePlannerTools(event) {
 }
 const plannerSteps = [{ id: 'conditions', label: '规划条件' }, { id: 'comparison', label: '方案对比' }, { id: 'daily', label: '编辑每日' }]
 const plannerStep = ref('conditions')
-const plannerStepsRef = ref(null)
 const plannerConditionsRef = ref(null)
 const plannerComparisonRef = ref(null)
 const plannerDailyRef = ref(null)
@@ -917,11 +1001,33 @@ let plannerClockTimer = null
 const EXPERIENCE_BOOK_IDS = new Set(['bingshucanjuan', 'bingshuquanjuan', 'liutaobingshu'])
 const channelColors = Object.freeze({ natural: '#6F9A74', meal: '#678E91', buy: '#6E8FB6', mail: '#6B9D99', event: '#9978AD', gift: '#B47F67', custom: '#887E8F', luoyang: '#7089A2', shouchun: '#eb9685', yinyang: '#8E72A4', exp: '#C58B43', stage624: '#789569', feng: '#B76D58', dishui: '#668FA7' })
 
+const reserveTab = ref(null)
+const reserveVisited = ref(false)
+const reservingPlans = computed(() => workspace.value.plans.filter(plan => plan.status === 'active' || (plan.status === 'scheduled' && plan.startDate)))
+const reservedBalance = computed(() => {
+  if (!reserveVisited.value || !inventoryReady.value || error.value) return null
+  if (cloudLoading.value || cloudError.value || workspacePending.value || migrationBusy.value) return null
+  if (!reservingPlans.value.length) return currentItems.value
+  if (!props.rosterReady || targetLoading.value || targetError.value) return null
+  if (reservingPlans.value.some(plan => plan.source === 'favorites') && !props.favoritesReady) return null
+  return reserveStockAfterPlans({
+    plans: reservingPlans.value, catalog: props.catalogEntries, current: currentMap.value,
+    favorites: props.favoriteIds, stock: currentItems.value, targetFor,
+  })
+})
 const activePlan = computed(() => workspace.value.plans.find(plan => plan.id === workspace.value.activePlanId) || workspace.value.plans[0])
+const capacityPreview = computed(() => {
+  if (!inventoryReady.value || error.value) return null
+  if (!Object.values(currentItems.value).some(amount => amount > 0)) return []
+  const result = calculateXiuweiCapacity(1, OPERATOR_ELITE_MAX, currentItems.value)
+  return result.error ? null : result.groups
+})
 const scheduledPlan = computed(() => activePlan.value?.status === 'scheduled')
 const pausedPlan = computed(() => activePlan.value?.status === 'paused')
 const scheduleLocked = computed(() => scheduledPlan.value || pausedPlan.value)
 const scheduleLockMessage = computed(() => scheduledPlan.value ? '开始清单后可用' : pausedPlan.value ? '继续清单后可用' : '')
+function shortDay(date) { const [, month, day] = date.split('-'); return Number(month) + '/' + Number(day) }
+function summaryDay(date, reference) { return (date.slice(0, 4) === reference.slice(0, 4) ? '' : date.slice(0, 4) + '/') + shortDay(date) }
 const canPausePlan = computed(() => Boolean(activePlan.value && !scheduleLocked.value && cloudSnapshot.value?.schedule && !scheduleLoading.value))
 const activeMemberIds = computed(() => {
   const members = trainingPlanMemberIds(activePlan.value, props.favoriteIds)
@@ -943,7 +1049,7 @@ function targetFor(row, plan = activePlan.value) {
   const catalog = props.catalogEntries.find(entry => entry.id === row.id)
   return normalizeGrowthTarget({ ...catalog, ...row }, savedTarget(row.id, plan))
 }
-function currentStarLabel(row) { const huaji = operatorHuaji(row); return huaji.stage === 25 ? huaji.awakened === true ? '觉醒' : '5 星' : operatorHuajiDisplayLabel(row) }
+function currentStarLabel(row) { if (!row.owned) return '—'; const huaji = operatorHuaji(row); return huaji.stage === 25 ? huaji.awakened === true ? '觉醒' : '5 星' : operatorHuajiDisplayLabel(row) }
 function targetStarLabel(row) { const huaji = targetFor(row).huaji; return huaji.stage === 25 && operatorAwakeningSupported(row) ? huaji.awakened === true ? '觉醒' : '5 星' : operatorHuajiDisplayLabel({ ...row, huaji }) }
 function targetEliteMax(row) { return Math.max(Number(row?.elite) || 0, getMaxEliteForLevel(targetFor(row).level)) }
 function firstSubProf(row) { return Array.isArray(row?.subProf) ? row.subProf[0] : String(row?.subProf || '').split('、')[0] }
@@ -984,7 +1090,8 @@ async function saveStarTarget(row) {
 }
 function dismissStarTarget(event) {
   if (addMenu.value === 'gain' && !event.target.closest('.add-wrap')) addMenu.value = ''
-  if (starTargetId.value && !event.target.closest('.tracker-star-anchor')) closeStarTarget()
+  if (starTargetId.value && !isPhone.value && !targetBusyIds.value.has(starTargetId.value) &&
+    !event.target.closest('.tracker-star-anchor, .planner-growth-overlay')) closeStarTarget()
   if (goalDatePickerOpen.value && !goalDatePickerWrap.value?.contains(event.target)) closeGoalDatePicker(false)
 }
 function quickUpgradeState(row, field, target, readyLabel) {
@@ -995,12 +1102,47 @@ function quickUpgradeState(row, field, target, readyLabel) {
   return Object.assign(fallback, props.quickUpgradeState(row, field, target, readyLabel) || {})
 }
 function quickSyncState(row, field) {
-  const target = defaultOperatorUpgradeTarget(row, field, savedTarget(row.id))
+  const goal = targetFor(row)
+  let target = defaultOperatorUpgradeTarget(row, field, goal)
+  let affordable = 0
+  let nextLevelGap = ''
+  const checkLevel = field === 'level' && inventoryReady.value && !error.value && row.owned && row.level < goal.level
+  if (checkLevel) {
+    const experience = experienceStock(currentItems.value)
+    const profession = firstSubProf(row)
+    const entry = growthActionEntry(row)
+    const stage = operatorLevelBreakthroughStage(entry)
+    const skip = Boolean(callGrowthAction('growthActionBreakthrough', entry))
+    const requirements = level => calculateLevelRequirements(row.level, level, profession, skip, stage)
+    const materialGaps = cost => Object.entries(cost.items).filter(([id, required]) => (currentItems.value[id] ?? 0) < required)
+    let low = row.level, high = goal.level
+    while (low < high) {
+      const level = Math.ceil((low + high) / 2)
+      const cost = requirements(level)
+      if (cost.experience <= experience && !materialGaps(cost).length) low = level
+      else high = level - 1
+    }
+    affordable = low > row.level ? low : 0
+    target = affordable || row.level + 1
+    if (low < goal.level) {
+      const cost = requirements(low + 1)
+      nextLevelGap = [
+        ...materialGaps(cost).map(([id, required]) => itemName(id) + ' ' + formatNumber(required - (currentItems.value[id] ?? 0))),
+        ...(cost.experience > experience ? ['经验 ' + formatNumber(cost.experience - experience)] : []),
+      ].join(' · ')
+    }
+  }
   const state = quickUpgradeState(row, field, target, '可升级')
-  return { ...state, ariaLabel: state.className === 'is-ready' ? state.title : state.label, target }
+  if (checkLevel && state.visible && !state.disabled) {
+    const label = affordable ? '可升到 Lv' + affordable : '缺材料'
+    const title = affordable ? label + (nextLevelGap ? '，再升缺 ' + nextLevelGap : '') : '升到 Lv' + target + ' 缺 ' + nextLevelGap
+    return { ...state, label, title, ariaLabel: title, className: affordable ? 'is-ready' : 'is-lack',
+      icon: affordable ? 'up' : 'alert', target, affordable, nextLevelGap }
+  }
+  return { ...state, ariaLabel: state.className === 'is-ready' ? state.title : state.label, target, affordable }
 }
 function requestQuickUpgrade(row, field, target) {
-  if (typeof props.quickUpgrade === 'function') props.quickUpgrade(row, field, target)
+  return props.quickUpgrade?.(row, field, target)
 }
 function growthActionEntry(row) {
   if (typeof props.growthActionEntry === 'function') return props.growthActionEntry(row) || row
@@ -1056,12 +1198,17 @@ const baseRosterIds = computed(() => requirementPlanRows.value.map(row => row.id
 const orderedRosterIds = computed(() => { const known = new Set(baseRosterIds.value); const saved = plannerOrder.value.filter(id => known.has(id)); return [...saved, ...baseRosterIds.value.filter(id => !saved.includes(id))] })
 const orderedPlanRows = computed(() => orderedRosterIds.value.map(id => planRows.value.find(row => row.id === id)).filter(Boolean))
 const expandedRosterIds = ref(new Set())
-const rosterRows = computed(() => orderedPlanRows.value.map(row => {
+const showCompleted = ref(false)
+const completedNames = computed(() => orderedPlanRows.value.filter(row => row.completed).map(row => row.name || row.id).join('、'))
+const rosterRows = computed(() => [...orderedPlanRows.value].sort((a, b) => Number(a.completed) - Number(b.completed)).map(row => {
   const levelSync = quickSyncState(row, 'level')
   const eliteSync = quickSyncState(row, 'elite')
   return { row, levelSync, eliteSync, nextStep: nextGrowthStep(row, levelSync, eliteSync) }
 }))
-watch([() => props.accountId, () => props.game, () => props.isLoggedIn, () => workspace.value.activePlanId], () => { expandedRosterIds.value = new Set() })
+watch([() => props.accountId, () => props.game, () => props.isLoggedIn, () => workspace.value.activePlanId], () => {
+  expandedRosterIds.value = new Set()
+  showCompleted.value = false
+})
 function isRosterUpgradeBusy(row) { return ['level', 'elite', 'star'].some(field => callGrowthAction('growthActionExecuteBusy', growthActionEntry(row), field)) }
 function toggleRosterDetails(row) {
   if (props.isRemarkSaving(row) || isRosterUpgradeBusy(row) || targetBusyIds.value.has(row.id)) return
@@ -1070,16 +1217,24 @@ function toggleRosterDetails(row) {
   else expanded.add(row.id)
   expandedRosterIds.value = expanded
 }
-async function openRosterAction(row, action) {
+const growthUpgradeAnchor = shallowRef(null)
+function closeRosterUpgrade(row, field) {
+  callGrowthAction('growthActionClose', growthActionEntry(row), field)
+  growthUpgradeAnchor.value?.focus({ preventScroll: true })
+}
+function openRosterUpgrade(row, field, target, anchor) {
+  if (props.growthActionPopoverKey === row.id + ':' + field) return closeRosterUpgrade(row, field)
+  closeStarTarget()
+  growthUpgradeAnchor.value = anchor
+  return requestQuickUpgrade(row, field, target)
+}
+async function openRosterAction(row, action, anchor) {
+  if (action.field === 'level') return openRosterUpgrade(row, 'level', action.target, anchor)
   expandedRosterIds.value = new Set([...expandedRosterIds.value, row.id])
   await nextTick()
   const panel = document.getElementById('growth-details-' + row.id)
   if (action.field) {
-    requestQuickUpgrade(row, action.field, action.target)
-    if (action.titleText) {
-      await nextTick()
-      panel?.querySelector('.growth-action-heading')?.focus()
-    }
+    openRosterUpgrade(row, action.field, action.target, anchor)
   } else {
     const materials = panel?.querySelector('.growth-row-materials')
     if (materials) materials.open = true
@@ -1090,11 +1245,26 @@ async function openRosterAction(row, action) {
 function nextGrowthStep(row, levelSync, eliteSync) {
   const detail = { label: '查看材料', disabled: false }
   if (targetLoading.value || targetError.value) return { ...detail, title: targetLoading.value ? '目标同步中' : '目标未同步', description: '同步目标后查看下一步建议', label: '查看详情', disabled: targetLoading.value }
-  if (row.completed) return { ...detail, title: '已达养成目标', description: '可调整目标，继续追踪养成', label: '调整目标' }
-  if (!currentMap.value[row.id]) return { ...detail, title: '未拥有', description: '招募所需心纸未计入' }
+  if (row.completed) return { ...detail, title: '已达目标', label: '提高目标' }
+  if (!currentMap.value[row.id]) return { ...detail, title: isPhone.value ? '招募心纸未计入' : '未拥有，招募心纸未计入' }
   if (!row.owned) return { ...detail, title: '当前养成待录入', description: '请先录入实际进度，再核对材料', label: '查看详情' }
-  if (loading.value || !inventoryReady.value || error.value) return { ...detail, title: loading.value ? '库存同步中' : '库存未同步', description: '同步库存后核对养成材料', label: '查看详情', disabled: loading.value }
+  if (!inventoryReady.value || error.value) return { ...detail, title: loading.value ? '库存同步中' : '库存未同步', description: '同步库存后核对养成材料', label: '查看详情', disabled: loading.value }
   const target = targetFor(row)
+  if (levelSync.visible && !levelSync.disabled && (levelSync.affordable || levelSync.nextLevelGap) && !row.calculation.sharedUnsupported) {
+    return { field: 'level', target: levelSync.target,
+      title: levelSync.affordable ? '可升到 Lv' + levelSync.affordable : '升到 Lv' + levelSync.target + ' 缺材料',
+      gapLabel: levelSync.nextLevelGap ? (levelSync.affordable ? '再升缺 ' : '缺 ') + levelSync.nextLevelGap : '',
+      label: levelSync.affordable ? '同步等级' : '查看缺料', blocked: !levelSync.affordable,
+      disabled: cloudBlocked.value || schedulePending.value || targetBusyIds.value.has(row.id) }
+  }
+  const gapLabel = [
+    row.calculation.experienceGap > 0 ? '经验 ' + formatNumber(row.calculation.experienceGap) : '',
+    ...row.calculation.gaps.slice(0, 2).map(gap => itemName(gap.id) + ' ' + formatNumber(gap.gap)),
+    row.calculation.heartGap > 0 ? '心纸 ' + formatNumber(row.calculation.heartGap) : '',
+  ].filter(Boolean).slice(0, 2).join(' · ')
+  if (gapLabel) {
+    return { ...detail, title: '补齐养成材料', gapLabel: '缺' + gapLabel, label: '看缺口' }
+  }
   const candidates = [
     { field: 'elite', state: eliteSync, needed: row.elite < target.elite && row.elite < getMaxEliteForLevel(row.level), title: '可提升修为', description: '在游戏里提升修为后，填写实际修为并按消耗扣除库存' },
     { field: 'level', state: levelSync, needed: row.level < target.level, title: '可提升等级', description: '在游戏里升级后，填写实际等级并按消耗扣除库存' },
@@ -1119,11 +1289,6 @@ function nextGrowthStep(row, levelSync, eliteSync) {
     gapLabel: row.calculation.experienceGap > 0 ? '还差 ' + formatNumber(row.calculation.experienceGap) + ' 经验' : undefined,
   }
   if (row.calculation.star.unsupported || row.calculation.sharedUnsupported) return { ...detail, title: '部分养成需求待确认', description: '材料规则未完整，查看已知需求' }
-  if (rowGapCount(row)) {
-    let description = '查看材料缺口与获取建议'
-    if (row.calculation.experienceGap) description = row.calculation.gaps.length || row.calculation.heartGap ? '经验与养成材料不足' : '经验不足，先补充经验材料'
-    return { ...detail, title: '补齐养成材料', description }
-  }
   return { ...detail, title: '目标材料已备齐', description: '完成养成后请同步实际进度', label: '详情与编辑' }
 }
 
@@ -1145,11 +1310,7 @@ const planRows = computed(() => {
   return requirementPlanRows.value.map(row => {
     const remaining = allocated[row.id] || {}
     const gaps = Object.entries(remaining).filter(([id, gap]) => id !== '__xp__' && gap > 0).map(([id, gap]) => ({ id, gap }))
-    const breakthroughMaterials = Object.entries(row.calculation.level.items).map(([id, required]) => {
-      const gap = remaining[id] || 0
-      return { id, required, owned: required - gap, gap }
-    })
-    return { ...row, calculation: { ...row.calculation, gaps, breakthroughMaterials, experienceGap: remaining.__xp__ || 0,
+    return { ...row, calculation: { ...row.calculation, gaps, experienceGap: remaining.__xp__ || 0,
       materialEtas: trainingMaterialEtas(gaps, workspace.value.trainingLevels, todayTrainingLimit.value) } }
   })
 })
@@ -1172,21 +1333,10 @@ const livePlannerSimulation = computed(() => simulatePlanner({
 }))
 const plannerSimulation = computed(() => scheduledPlan.value ? livePlannerSimulation.value : (fixedSchedule.value?.result || livePlannerSimulation.value))
 const estimateReady = computed(() => inventoryReady.value && !loading.value && !targetLoading.value && !targetError.value && !error.value)
-const estimateGaps = computed(() => {
-  if (!estimateReady.value) return []
-  const materials = new Map()
-  const hearts = []
-  for (const row of planRows.value) {
-    for (const { id, gap } of row.calculation.gaps) materials.set(id, (materials.get(id) || 0) + gap)
-    if (row.calculation.experienceGap) materials.set('__xp__', (materials.get('__xp__') || 0) + row.calculation.experienceGap)
-    if (row.calculation.heartGap) hearts.push({ id: 'heart:' + row.id, name: row.name + '心纸', amount: row.calculation.heartGap })
-  }
-  return [...Array.from(materials, ([id, amount]) => ({ id, name: resourceName(id), amount })), ...hearts]
-})
 const estimateDaysLabel = computed(() => !estimateReady.value ? '—' : hasUnknownRequirements.value ? '仅估算已知材料'
   : plannerSimulation.value.etaDays == null ? simulationLabel(plannerSimulation.value) : formatEta(plannerSimulation.value.etaDays))
 const estimateDateLabel = computed(() => estimateReady.value && !hasUnknownRequirements.value && plannerSimulation.value.etaDays > 0
-  ? `刷取材料预计 ${formatLongDate(addDays(estimateStartDate.value, plannerSimulation.value.etaDays - 1))} 备齐` : '')
+  ? `${summaryDay(addDays(estimateStartDate.value, plannerSimulation.value.etaDays - 1), estimateStartDate.value)} 备齐` : '')
 const liveScheduleContext = computed(() => ({ date: plannerToday.value, initialState: plannerInitialState.value,
   requiredState: plannerRequirementState.value, stock: { ...currentItems.value, __xp__: experienceStock(currentItems.value) },
   goals: Object.fromEntries(requirementPlanRows.value.map(row => {
@@ -1210,6 +1360,11 @@ const globalShortestPlanAdopted = computed(() => {
   return optimization?.status === 'optimal' && optimization?.objective === 'overall'
 })
 const deadlineAlternativePlanAdopted = computed(() => !scheduleDifferences.value.goalsChanged && fixedSchedule.value?.result?.planSource === 'deadline-alternative')
+const manuallyEditedDates = computed(() => Object.fromEntries(Object.keys(manualPlans.value)
+  .filter(date => fixedSchedule.value?.context.planBaselines?.[date]
+    ? pendingScheduleEdits(fixedSchedule.value, date)
+    : !deadlineAlternativePlanAdopted.value)
+  .map(date => [date, true])))
 const pendingRecalculation = computed(() => reviewingHistory.value ? false : pendingScheduleEdits(fixedSchedule.value, selectedDate.value))
 const scheduleTiming = computed(() => plannerTiming(plannerSimulation.value, fixedSchedule.value?.baselineDate || plannerStartDate.value, plannerToday.value))
 const plannerTimeline = computed(() => fixedSchedule.value ? visibleFixedScheduleTimeline(fixedSchedule.value) : plannerSimulation.value.timeline)
@@ -1231,6 +1386,7 @@ const allPlannerDates = computed(() => pausedPlan.value ? plannerTimeline.value.
 ])].sort())
 const pastScheduleCount = computed(() => allPlannerDates.value.filter(date => date < plannerToday.value).length)
 const plannerDates = computed(() => {
+  if (pausedPlan.value && hidePastSchedule.value && !allPlannerDates.value.some(date => date >= plannerToday.value)) return allPlannerDates.value.slice(-1)
   if (!hidePastSchedule.value || scheduledPlan.value) return allPlannerDates.value
   const future = allPlannerDates.value.filter(date => date >= plannerToday.value)
   return future.length || pausedPlan.value ? future : [plannerToday.value]
@@ -1238,22 +1394,19 @@ const plannerDates = computed(() => {
 const derivedPreviewDates = computed(() => !scheduleLocked.value && hasDailyRules.value ? allPlannerDates.value.filter(date => date >= plannerToday.value && !manualPlans.value[date] && !plannerTimeline.value.some(day => day.date === date)) : [])
 const firstScheduleSaveReason = computed(() => {
   if (!props.isLoggedIn || !props.accountId) return '请先登录并选择子账号'
-  if (cloudLoading.value || scheduleLoading.value) return '正在读取培养清单与日程，请稍候'
+  if (cloudLoading.value || scheduleLoading.value) return '正在读取养成清单与日程，请稍候'
   if (cloudBlocked.value) return '请先处理云端同步或本机计划提示'
   if (schedulePending.value) return '正在保存，请稍候'
-  if (!workspace.value.activePlanId) return '请先选择培养清单'
+  if (!workspace.value.activePlanId) return '请先选择养成清单'
   if (loading.value || targetLoading.value || targetBusyIds.value.size) return '正在读取库存与培养目标，请稍候'
   if (!inventoryReady.value || error.value) return '库存尚未准备好，请重新读取库存'
   if (targetError.value) return '培养目标尚未准备好，请重新读取目标'
-  if (!requirementPlanRows.value.length) return '请先将密探加入培养清单并设置目标'
+  if (!requirementPlanRows.value.length) return '请先将密探加入养成清单并设置目标'
   if (hasUnknownRequirements.value) return '部分培养目标暂无法计算，请先调整目标'
   if (!scheduledPlan.value && (!livePlannerSimulation.value.timeline?.length || livePlannerSimulation.value.status === 'invalid')) return '当前推荐暂不可用，请检查每日安排与规划条件'
   return ''
 })
 const plannerNextAction = computed(() => {
-  if (!activePlan.value && cloudLoading.value) return { message: '正在读取养成清单…' }
-  if (!activePlan.value && cloudError.value) return { message: cloudError.value, label: migration.value ? undefined : '重新读取', run: loadCloud }
-  if (!activePlan.value) return { message: '先建一张养成清单', label: '建立清单', onboarding: true, disabled: planPickerDisabled.value, run: () => trainingPlanPickerRef.value.openEditor(true) }
   if (scheduledPlan.value) {
     const start = activePlan.value.startDate
     const due = start && start <= plannerToday.value
@@ -1264,7 +1417,7 @@ const plannerNextAction = computed(() => {
   if (pausedPlan.value) return { message: activePlan.value.pausedAt > plannerToday.value ? '今日进度保留，可照常勾完' : '清单已暂停',
     label: '继续清单', disabled: !estimateReady.value || schedulePending.value || targetBusyIds.value.size > 0,
     run: () => changePlanLifecycle('resume') }
-  if (!planRows.value.length) return { message: '添加想养成的密探并设定目标', label: '添加密探', onboarding: true, disabled: planPickerDisabled.value, run: () => trainingPlanPickerRef.value.openMemberPicker() }
+  if (!planRows.value.length) return { message: '添加想养成的密探并设定目标', label: '添加密探', disabled: planPickerDisabled.value, run: () => trainingPlanPickerRef.value.openMemberPicker() }
   if (scheduleNeedsUpdate.value) return {
     message: scheduleDifferences.value.goalsChanged ? '清单或养成目标已变更，日程需要更新' : '库存有变化，可更新日程', label: '更新日程',
     disabled: cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || Boolean(error.value), run: updateSavedSchedule,
@@ -1274,7 +1427,7 @@ const plannerNextAction = computed(() => {
     if (day && day.date >= plannerToday.value) return {
       message: `${Number(day.date.slice(5, 7))}月${Number(day.date.slice(8))}日的安排有问题：${day.errors.join('；')}`,
       detail: '修正后，这一天和之后的日程会继续推算。', label: '去修正', disabled: scheduleActionBlocked.value,
-      run: () => { selectDate(day.date); editSchedule('daily') },
+      run: async () => { await selectDate(day.date); if (selectedDate.value === day.date) beginInlineEdit() },
     }
     return {
       message: `${day ? Number(day.date.slice(5, 7)) + '月' + Number(day.date.slice(8)) + '日' : '有一天'}的安排超出了体力，之后的日程没有继续推算。`,
@@ -1286,7 +1439,7 @@ const plannerNextAction = computed(() => {
   }
   if (plannerSimulation.value.awaitingRecalculation) return { message: '体力收支已改，需要重新计算', label: plannerView.value === 'today' ? undefined : '切到今日安排', run: () => { plannerView.value = 'today' } }
   if (plannerSimulation.value.status === 'blocked') return { message: '当前渠道补不齐剩余材料', label: '规划设置', run: toggleSettings }
-  if (!fixedSchedule.value) return { message: firstScheduleSaveReason.value || '根据当前库存生成每天的刷取安排', label: '生成并保存日程', onboarding: true,
+  if (!fixedSchedule.value) return { message: firstScheduleSaveReason.value || '下面是按当前库存推荐的安排，还没保存。', label: '生成并保存日程', compact: true,
     disabled: Boolean(firstScheduleSaveReason.value), descriptionId: firstScheduleSaveReason.value ? 'first-schedule-save-hint' : undefined, run: generateAndSaveSchedule }
   return { message: '今天按日程刷取即可' }
 })
@@ -1296,9 +1449,9 @@ const cloudStatusLabel = computed(() => {
   if (scheduleState.value.error) return fixedSchedule.value ? '日程尚未确认保存，可重试' : '规划条件尚未确认保存，日程尚未保存'
   if (cloudError.value || workspaceState.value.error) return '云端同步未完成，请处理下方提示'
   if (schedulePending.value) return fixedSchedule.value ? '正在保存日程…' : '正在保存规划条件，日程尚未保存'
-  if (workspacePending.value) return '正在保存培养清单与设置…'
-  if (scheduleLocked.value) return ''
-  if (!cloudSnapshot.value?.schedule) return '当前为推荐预览，尚未保存日程'
+  if (workspacePending.value) return '正在保存养成清单与设置…'
+  if (!planRows.value.length || scheduleLocked.value) return ''
+  if (!cloudSnapshot.value?.schedule) return ''
   if (scheduleNeedsUpdate.value || fixedSchedule.value?.result?.awaitingRecalculation) return '已保存日程需要更新或重新计算'
   if (derivedPreviewDates.value.includes(selectedDate.value)) return '每日规则已保存；当前日期为推荐预览，尚未保存该日日程'
   return '日程已保存到云端'
@@ -1335,18 +1488,87 @@ const currentDay = computed(() => {
   return { date: selectedDate.value, start, recommended, manual: Boolean(manualPlans.value[selectedDate.value]), ...settled,
     ...(paused ? { paused: true, end: start, yield: {}, used: {}, surplus: {} } : {}) }
 })
-const planBadgeLabel = computed(() => {
-  if (scheduledPlan.value) return '按当前库存估算'
-  if (!plannerTimeline.value.some(day => day.date === selectedDate.value) && hasDailyRules.value && !currentDay.value.manual) return '每日规则预览 · 未保存日程'
-  if (!cloudSnapshot.value?.schedule) return '推荐预览 · 未保存'
-  if (deadlineAlternativePlanAdopted.value) return '期限补足方案'
-  return currentDay.value.manual ? '自定义计划' : '自动推荐方案'
-})
 const currentDateLabel = computed(() => formatLongDate(currentDay.value.date))
-const todayTotals = computed(() => planTotals(currentDay.value.planned))
-function isRoutineGain(gain) { return gain.id === 'natural' || gain.id === 'meal' }
-const routineDayGains = computed(() => currentDay.value.planned.gains.filter(isRoutineGain))
-const actionDayGains = computed(() => currentDay.value.planned.gains.filter(gain => !isRoutineGain(gain)))
+const shownDay = computed(() => {
+  if (!inlineDraft.value) return currentDay.value
+  const options = { groups: TRAINING_GROUPS, levels: plannerLevels.value, strategy: strategy.value,
+    agentOrder: plannerOrderForOptimization.value, preferences: plannerPreferences.value, date: selectedDate.value }
+  const day = currentDay.value
+  const settled = settlePlannerDay(day.start, inlineDraft.value, options)
+  // Invalid drafts remain previews; show the proposed yields while blocking saves.
+  if (settled.errors.length) {
+    settled.yield = settled.plannedYield
+    settled.end = applyPlannerYield(day.start, settled.plannedYield, options.agentOrder, options.strategy)
+  }
+  return { ...settled, date: day.date, start: day.start, manual: true }
+})
+const shownDaySpends = computed(() => shownDay.value.planned.spends.map((spend, index) => ({ spend, index }))
+  .filter(({ spend }) => inlineDraft.value || spend.value > 0))
+const shownTotals = computed(() => planTotals(shownDay.value.planned))
+const todayTotals = shownTotals
+const draftHasMonthlyCard = computed(() => inlineDraft.value?.gains.some(gain => gain.id === 'monthly-card-daily' && gain.value > 0))
+const monthlyChipAmount = computed(() => {
+  const config = sourcesForDate(plannerPreferences.value, selectedDate.value)?.monthlyCard
+  return config?.dailyAmount || createGain('monthly-card-daily').value
+})
+const draftHasDispatch = computed(() => inlineDraft.value?.spends.some(spend => DISPATCH_LOCATIONS.includes(spend.id) && spend.value > 0))
+const inlineChanged = computed(() => Boolean(inlineDraft.value) && (restoringRecommendation.value && currentDay.value.manual
+  || JSON.stringify(inlineDraft.value) !== JSON.stringify(draftStartPlan.value)))
+const restoringRecommendation = ref(false)
+const draftOutdated = computed(() => Boolean(inlineDraft.value) && JSON.stringify(currentDay.value.planned) !== JSON.stringify(draftStartPlan.value))
+function beginInlineEdit() {
+  if (scheduleActionBlocked.value || scheduleLocked.value || reviewingHistory.value || inlineDraft.value) return
+  draftStartPlan.value = clonePlannerValue(currentDay.value.planned)
+  inlineDraft.value = clonePlannerValue(draftStartPlan.value)
+}
+function cancelInlineEdit(restoreFocus = true) {
+  inlineDraft.value = null
+  draftStartPlan.value = null
+  restoringRecommendation.value = false
+  if (!plannerDates.value.includes(selectedDate.value)) selectedDate.value = plannerDates.value[0] || plannerToday.value
+  if (restoreFocus) nextTick(() => dayEditRef.value?.focus({ preventScroll: true }))
+}
+function restoreDraftRecommendation() {
+  inlineDraft.value = clonePlannerValue(basePlan.value)
+  restoringRecommendation.value = true
+}
+function stepRun(index, delta) {
+  const spend = inlineDraft.value.spends[index]
+  spend.value = Math.max(0, spend.value + delta)
+  markCustomSpendOverride(inlineDraft.value, customRules.value, spend.id)
+  restoringRecommendation.value = false
+}
+function toggleDailyMonthlyCard() {
+  const plan = inlineDraft.value
+  const existing = plan.gains.find(gain => gain.id === 'monthly-card-daily')
+  const enabled = !draftHasMonthlyCard.value
+  if (existing) existing.value = enabled ? monthlyChipAmount.value : 0
+  else if (enabled) plan.gains.push(createGain('monthly-card-daily', { value: monthlyChipAmount.value }))
+  restoringRecommendation.value = false
+}
+function toggleDailyDispatch() {
+  const plan = inlineDraft.value
+  if (draftHasDispatch.value) {
+    for (const spend of plan.spends) if (DISPATCH_LOCATIONS.includes(spend.id)) spend.value = 0
+  } else {
+    const routine = routineForDate(plannerPreferences.value, selectedDate.value)
+    const configured = DISPATCH_LOCATIONS.filter(id => routine[id] > 0)
+    for (const id of configured.length ? configured : [routine.feiyunLocation === 'shouchun' ? 'shouchun' : 'luoyang']) {
+      const existing = plan.spends.find(spend => spend.id === id)
+      if (existing) existing.value = routine[id] || 1
+      else plan.spends.push(createSpend(id, { value: routine[id] || 1 }, routine))
+    }
+  }
+  restoringRecommendation.value = false
+}
+function saveInlineEdit() {
+  if (!inlineChanged.value || draftOutdated.value || scheduleActionBlocked.value || shownDay.value.errors.length) return
+  const plan = clonePlannerValue(inlineDraft.value)
+  const restore = restoringRecommendation.value
+  if (restore ? restoreCurrentDay() : commitManualPlan({ ...manualPlans.value, [selectedDate.value]: plan }, null, true)) {
+    cancelInlineEdit()
+  }
+}
 const basePlan = computed(() => plannerBasePlan(fixedSchedule.value, currentDay.value))
 const recommendedTotals = computed(() => planTotals(basePlan.value))
 const exactAgentNames = computed(() => Object.fromEntries(orderedPlanRows.value.map(row => [row.id, row.name || row.id])))
@@ -1375,7 +1597,7 @@ const plannerEtaExplanation = computed(() => {
   if (hasUnknownRequirements.value) return '完整目标耗时暂不估算；日程仅安排等级、修为及已知化极材料。'
   if (scheduleDifferences.value.goalsChanged) return '清单或目标已变化，请更新日程后查看新预计耗时。'
   const date = scheduleTiming.value.completionDate
-  return (date ? `预计 ${formatLongDate(date)} 备齐` : '') 
+  return date ? `${summaryDay(date, plannerToday.value)} 备齐` : ''
 })
 const plannerProgress = computed(() => {
   const required = aggregatePlannerState(plannerRequirementState.value)
@@ -1385,10 +1607,33 @@ const plannerProgress = computed(() => {
   const average = entries.reduce((sum, [id, need]) => sum + (1 - (remaining[id] || 0) / need), 0) / entries.length * 100
   return Object.values(remaining).some(value => value > 0) ? Math.min(99, Math.floor(average)) : 100
 })
-const materialProgressStatus = computed(() => loading.value || targetLoading.value || cloudLoading.value || scheduleLoading.value ? '同步中' : !inventoryReady.value || error.value ? '库存未同步'
-  : scheduleDifferences.value.goalsChanged ? '旧方案待更新' : hasUnknownRequirements.value ? '部分规则未知' : '')
-const progressItems = computed(() => (currentDay.value.progressRows || plannerProgressRows(plannerRequirementState.value, plannerInitialState.value, currentDay.value,
-  { ...currentItems.value, __xp__: experienceStock(currentItems.value) })).map(row => ({ ...row, name: resourceName(row.id), icon: resourceIcon(row.id) })))
+const summaryReadiness = computed(() => !planRows.value.length || !inventoryReady.value || error.value || hasUnknownRequirements.value
+  || targetLoading.value || cloudLoading.value || scheduleDifferences.value.goalsChanged ? null : plannerProgress.value)
+const summaryDays = computed(() => {
+  if (summaryReadiness.value == null || (!pausedPlan.value && !scheduledPlan.value && plannerSimulation.value.awaitingRecalculation)) return null
+  if (scheduledPlan.value) return plannerSimulation.value.etaDays
+  if (pausedPlan.value) return null
+  return scheduleTiming.value.remainingDays
+})
+const summaryDate = computed(() => pausedPlan.value ? '暂停中，天数不再减少' : summaryDays.value == null
+  ? (planRows.value.length ? scheduledPlan.value ? estimateDaysLabel.value : plannerEtaLabel.value : '') : summaryDays.value === 0
+    ? (scheduledPlan.value ? '材料已备齐' : plannerEtaLabel.value)
+    : scheduledPlan.value ? (activePlan.value.startDate ? estimateDateLabel.value : '') : plannerEtaExplanation.value)
+const shownMaterials = computed(() => {
+  if (!inventoryReady.value && (pausedPlan.value || inlineDraft.value || !selectedSavedDay.value?.progressRows)) return []
+  const day = pausedPlan.value ? { start: plannerInitialState.value, end: plannerInitialState.value, yield: {} } : shownDay.value
+  const rows = day.progressRows || plannerProgressRows(plannerRequirementState.value, plannerInitialState.value, day,
+    { ...currentItems.value, __xp__: experienceStock(currentItems.value) })
+  const savedRows = inlineDraft.value ? new Map((currentDay.value.progressRows || []).map(row => [row.id, row])) : null
+  const priority = row => {
+    if (row.remaining === 0 && !row.produced) return -1
+    const saved = savedRows?.get(row.id) || row
+    return row.id === '__xp__' ? 3 : saved.produced > 0 ? 2 : saved.remaining > 0 ? 1 : 0
+  }
+  return rows.map(row => ({ ...row, name: resourceName(row.id), icon: resourceIcon(row.id) }))
+    .sort((a, b) => priority(b) - priority(a))
+})
+const progressItems = shownMaterials
 const yieldResourceOptions = computed(() => [...new Set(['__xp__', ...Object.keys(aggregatePlannerState(plannerRequirementState.value)),
   ...TRAINING_GROUPS.flatMap(group => group.items?.map(item => item.id) || group.stages.flatMap(stage => Object.keys(stage.rewards)))])]
   .filter(id => !EXPERIENCE_BOOK_IDS.has(id)).map(id => ({ id, name: resourceName(id) })))
@@ -1400,6 +1645,8 @@ function simulationLabel(result) {
   if (result.status === 'horizon') return '90 天内未备齐'
   return result.etaDays === 0 ? '材料已备齐' : formatEta(result.etaDays)
 }
+const aggregateMoney = computed(() => planRows.value.length && !hasUnknownRequirements.value && !targetError.value
+  ? planRows.value.reduce((sum, row) => sum + row.calculation.total.money, 0) : null)
 const aggregateMoneyLabel = computed(() => {
   const money = planRows.value.reduce((sum, row) => sum + row.calculation.total.money, 0)
   const estimate = planRows.value.some(row => row.calculation.star.awakening) ? '（含觉醒估算）' : ''
@@ -1497,7 +1744,7 @@ function experienceEtaLabel(gap) { const days = experienceTrainingDays(gap, toda
 function experienceSummary(gap) { const days = experienceTrainingDays(gap, todayTrainingLimit.value); return days ? '历练约 ' + days + ' 天' : '经验道具已备齐' }
 function rateFor(id) { return trainingRate(id, workspace.value.trainingLevels, todayTrainingLimit.value) || 0 }
 function rateLabel(id) { const training = trainingRate(id, workspace.value.trainingLevels, todayTrainingLimit.value); return training != null ? (training > 0 ? '历练约 ' + formatNumber(training) + '/日' : '所需层数未开放') : '未配置获取途径' }
-function materialEtaLabel(row, gap) { if (row.calculation.level.items?.[gap.id]) return '等级突破道具'; const etas = row.calculation.materialEtas || {}; if (Object.prototype.hasOwnProperty.call(etas, gap.id)) { const days = etas[gap.id]; return days == null ? '所需层数未开放' : '约 ' + formatEta(days) } return '暂无模拟产出' }
+function materialEtaLabel(row, id) { const etas = row.calculation.materialEtas || {}; if (Object.prototype.hasOwnProperty.call(etas, id)) { const days = etas[id]; return days == null ? '所需层数未开放' : '约 ' + formatEta(days) } return '暂无模拟产出' }
 async function loadRecentHeartHistory(account, endDate) {
   const fromDate = addDays(endDate, -29)
   const toDate = addDays(endDate, 1)
@@ -1537,7 +1784,21 @@ function heartHistorySummary(row) {
   if (!heartHistoryReady.value) return '近30个业务日心纸流水同步中'
   return '近30个业务日共获得 ' + formatNumber(heartHistoryFor(row).acquired) + ' 片心纸'
 }
-function rowGapCount(row) { return row.calculation.gaps.length + (row.calculation.experienceGap > 0 ? 1 : 0) + (row.calculation.heartGap > 0 ? 1 : 0) }
+function memberMaterialRows(row) {
+  const { total, level, xiuwei, star, experienceGap, heartRequired, heartOwned, heartGap, gaps } = row.calculation
+  const shortages = new Map(gaps.map(({ id, gap }) => [id, gap]))
+  const materials = Object.entries(total.items).filter(([, required]) => required > 0).map(([id, required]) => {
+    const gap = shortages.get(id) || 0
+    const uses = [level.items[id] ? '等级突破' : '', xiuwei.items[id] ? '修为' : '', star.items[id] ? '化极' : '']
+    if (gap > 0 && !level.items[id]) uses.push(materialEtaLabel(row, id))
+    return { id, name: itemName(id), icon: resourceIcon(id), use: uses.filter(Boolean).join(' · '),
+      required, owned: Math.max(0, required - gap), gap }
+  })
+  if (level.experience) materials.unshift({ id: '__xp__', name: '经验', icon: resourceIcon('__xp__'), use: experienceEtaLabel(experienceGap),
+    required: level.experience, owned: Math.max(0, level.experience - experienceGap), gap: experienceGap })
+  if (heartRequired) materials.push({ id: '__heart__', name: '心纸', required: heartRequired, owned: heartOwned, gap: heartGap })
+  return materials
+}
 function rowProgress(row) { const level = progress(row.level, row.calculation.sharedTarget.level); const elite = progress(row.elite, row.calculation.sharedTarget.elite); const fate = growthHuajiProgress(row, targetFor(row)); return Math.round((level + elite + fate) / 3) }
 function trainingGroupForSpend(spend) { const groupId = spend?.groupId || ({ feng: 'fh', dishui: 'ds', yinyang: 'yy', experience: 'experience' }[spend?.id]); return TRAINING_GROUPS.find(group => group.id === groupId) }
 
@@ -1578,7 +1839,12 @@ async function savePlan(draft, onSaved) {
     plan.excludedOperatorIds = [...props.favoriteIds].filter(item => !draft.operatorIds.includes(item))
   } else {
     plan.operatorIds = draft.operatorIds
-    for (const memberId of draft.operatorIds) if (!plan.targets[memberId]) plan.targets[memberId] = targetFor({ id: memberId, ...currentMap.value[memberId] })
+    for (const memberId of draft.operatorIds) {
+      if (draft.reserveTarget && (!draft.id || !activeMemberIds.value.has(memberId))) {
+        const row = { ...props.catalogEntries.find(entry => entry.id === memberId), ...currentMap.value[memberId], id: memberId }
+        plan.targets[memberId] = normalizeGrowthTarget(row, { ...targetFor(row), ...draft.reserveTarget })
+      } else if (!plan.targets[memberId]) plan.targets[memberId] = targetFor({ id: memberId, ...currentMap.value[memberId] })
+    }
   }
   next.activePlanId = id
   const validIds = new Set(props.catalogEntries.map(entry => entry.id).filter(Boolean))
@@ -1586,7 +1852,16 @@ async function savePlan(draft, onSaved) {
   if (validIds.size) next.plans.forEach(item => [...(item.operatorIds || []), ...(item.excludedOperatorIds || []), ...Object.keys(item.targets || {})].forEach(operatorId => { if (!validIds.has(operatorId)) invalidIds.add(operatorId) }))
   if (validIds.size) next = sanitizeTrainingWorkspaceOperators(next, validIds)
   const cleanup = invalidIds.size ? `，已移除 ${invalidIds.size} 位已失效密探` : ''
-  if (await commitWorkspace(next, (draft.id ? '清单已保存到云端' : '培养计划已创建') + cleanup)) { closeStarTarget(); onSaved?.() }
+  if (await commitWorkspace(next, (draft.id ? '清单已保存到云端' : '养成清单已创建') + cleanup)) { closeStarTarget(); onSaved?.() }
+}
+async function savePlanStart({ id, status, startDate }, onSaved) {
+  if (!scheduledPlan.value || activePlan.value.id !== id || planPickerDisabled.value || fixedSchedule.value || !cloudSnapshot.value) return
+  const next = workspaceCopy()
+  const plan = next.plans.find(item => item.id === id)
+  plan.status = status
+  if (startDate) plan.startDate = startDate
+  else delete plan.startDate
+  if (await commitWorkspace(next, '开始方式已保存')) onSaved?.()
 }
 async function removePlanMember(row) {
   if (!row?.id || targetLoading.value || targetBusyIds.value.size > 0 || removePromptBusy.value) return
@@ -1621,7 +1896,7 @@ async function removePlan(onRemoved) {
   const removedIndex = next.plans.findIndex(plan => plan.id === activePlan.value.id)
   next.plans = next.plans.filter(plan => plan.id !== activePlan.value.id)
   next.activePlanId = next.plans[Math.min(Math.max(removedIndex, 0), next.plans.length - 1)]?.id || null
-  if (await commitWorkspace(next, '培养清单已删除', true)) { closeStarTarget(); targetNotice.value = ''; onRemoved?.() }
+  if (await commitWorkspace(next, '养成清单已删除', true)) { closeStarTarget(); targetNotice.value = ''; onRemoved?.() }
 }
 function undoPlanChange() {
   if (!undoWorkspace.value) return
@@ -1646,14 +1921,15 @@ function skipFixedDayRow(row) {
   else updatePlanValue(row.kind, row.index, { target: { value: 0 } })
 }
 const fixedLedgerRef = ref(null)
-const fixedLedgerRows = computed(() => ['gains', 'spends'].flatMap(kind => currentDay.value.planned[kind].flatMap((entry, index) => isFixedLedgerEntry(kind, entry) ? [{ kind, entry, index }] : [])))
+const fixedLedgerRows = computed(() => ['gains', 'spends'].flatMap(kind => shownDay.value.planned[kind].flatMap((entry, index) => isFixedLedgerEntry(kind, entry) ? [{ kind, entry, index }] : [])))
 watch(highlightedSpendId, id => {
   if (id && fixedLedgerRows.value.some(row => row.kind === 'spends' && row.entry.id === id) && fixedLedgerRef.value) fixedLedgerRef.value.open = true
 }, { flush: 'post' })
 const fixedLedgerTotals = computed(() => planTotals({ gains: fixedLedgerRows.value.filter(row => row.kind === 'gains').map(row => row.entry), spends: fixedLedgerRows.value.filter(row => row.kind === 'spends').map(row => row.entry) }))
-const dailySourcesRef = ref(null), routineSettingsRef = ref(null), dailySettingsOrigin = ref(null)
+const dailySourcesRef = ref(null), routineSettingsRef = ref(null), inlineRoutineSettingsRef = ref(null), dailySettingsOrigin = ref(null)
 async function openDailySettings(kind, item) {
-  if (scheduleActionBlocked.value || reviewingHistory.value) return
+  if (scheduleActionBlocked.value) return
+  if (viewMode.value !== 'edit') openEditOverlay('conditions')
   const session = customDailyContext.value
   dailySettingsOrigin.value = { date: selectedDate.value, accountId: props.accountId, planId: workspace.value.activePlanId }
   await setPlannerStep('conditions', false)
@@ -1668,7 +1944,8 @@ function returnToDaily() {
   const origin = dailySettingsOrigin.value
   if (origin && sameRoutineContext(origin)) selectedDate.value = origin.date
   dailySettingsOrigin.value = null
-  setPlannerStep('daily', false)
+  if (inlineDraft.value) setPlannerStep('daily', false)
+  else openInlineFromStrategy()
 }
 watch(() => [props.accountId, workspace.value.activePlanId], () => { dailySettingsOrigin.value = null })
 const repeatLastDate = computed(() => plannerDateAfter(fixedSchedule.value?.baselineDate || plannerToday.value, PLANNER_RULES.maxEtaDays - 1))
@@ -1817,7 +2094,7 @@ async function saveDailySources(sources, revision, done, scope) {
   let application
   try {
     if (!scheduledPlan.value && (scope === 'monthly' || scope === 'fixed')) {
-      if (!context.planId) throw new Error('请先选择培养清单')
+      if (!context.planId) throw new Error('请先选择养成清单')
       if (scheduleDifferences.value.goalsChanged) throw new Error('培养目标已变化，请先更新当前日程，再保存月卡')
       const schedule = fixedSchedule.value || createFixedSchedule(liveScheduleContext.value, manualPlans.value)
       const fromDate = schedule.baselineDate > plannerToday.value ? schedule.baselineDate : plannerToday.value
@@ -1861,7 +2138,7 @@ function previewDailySources({ fromDate, overwrite }) {
 }
 function applyRepeatedSpend(request, context, done, customSpend = null) {
   if (!sameRoutineContext(context) || context.schedule !== fixedSchedule.value || scheduleActionBlocked.value || reviewingHistory.value || goalMode.value || scheduleDifferences.value.goalsChanged) { done(false, '日程或账号已变化，请重新打开设置。'); return }
-  if (customSpend && (context.entryId !== customSpend.id || !currentDay.value.planned.spends.some(spend => spend.custom && spend.id === customSpend.id))) { done(false, '自定义项目已变化，请重新打开设置。'); return }
+  if (customSpend && (context.entryId !== customSpend.id || !shownDay.value.planned.spends.some(spend => spend.custom && spend.id === customSpend.id))) { done(false, '自定义项目已变化，请重新打开设置。'); return }
   const previous = { schedule: fixedSchedule.value, manualPlans: manualPlans.value }
   try {
     const schedule = previous.schedule || createFixedSchedule(liveScheduleContext.value, manualPlans.value)
@@ -1879,7 +2156,7 @@ function releaseFixedSpend(index) {
   const { next, plan } = ensureManualPlan()
   delete plan.spends[index].fixed
   commitManualPlan(next)
-  planNotice.value = '已解除当天6-24固定次数；重新计算时可自动调整，其他日期不变。'
+  if (!inlineDraft.value) planNotice.value = '已解除当天6-24固定次数；重新计算时可自动调整，其他日期不变。'
 }
 function applyDailySources() {
   const next = visibleDailySourcePreview.value
@@ -1943,7 +2220,7 @@ function downloadPending(kind) {
   downloadJson(value, 'planner-' + kind + '-' + props.accountId + '.json')
 }
 function beforeLeave(event) {
-  if (workspacePending.value || schedulePending.value || lifecycleBusy.value || migrationBusy.value) { event.preventDefault(); event.returnValue = '' }
+  if (inlineChanged.value || workspacePending.value || schedulePending.value || lifecycleBusy.value || migrationBusy.value) { event.preventDefault(); event.returnValue = '' }
 }
 function updateSavedSchedule() {
   if (scheduleLocked.value || cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value) return
@@ -1979,18 +2256,29 @@ async function setPlannerStep(step, validate = true) {
   await nextTick()
   const panel = { conditions: plannerConditionsRef, comparison: plannerComparisonRef, daily: plannerDailyRef }[step]
   panel.value?.focus({ preventScroll: true })
-  plannerStepsRef.value?.scrollIntoView({ behavior: 'auto', block: 'start' })
+  if (strategyPanel.value) strategyPanel.value.scrollTop = 0
 }
-function editSchedule(step = 'daily') {
+function openEditOverlay(step = 'conditions') {
   if (step !== 'conditions' && scheduleLocked.value) return
-  if (step === 'daily' && reviewingHistory.value) return
-  if (reviewingHistory.value) selectedDate.value = plannerDates.value.find(date => date >= plannerToday.value) || selectedDate.value
+  if (step === 'daily' && !inlineDraft.value) return
   viewMode.value = 'edit'
   setPlannerStep(step, false)
 }
-function openExactOptimizer() { editSchedule('comparison') }
+function closeEditOverlay() {
+  viewMode.value = 'display'
+  dailySettingsOrigin.value = null
+  closeSpendMenu(false)
+  addMenu.value = ''
+}
+function openInlineFromStrategy() {
+  closeEditOverlay()
+  plannerView.value = 'today'
+  if (reviewingHistory.value) selectedDate.value = plannerDates.value.find(date => date >= plannerToday.value) || selectedDate.value
+  beginInlineEdit()
+  nextTick(() => dayPlanRef.value?.focus({ preventScroll: true }))
+}
 function adoptDeadlineAlternative(outcome) {
-  if (scheduleLocked.value || scheduleActionBlocked.value || !goalMode.value) return
+  if (scheduleLocked.value || scheduleActionBlocked.value || inlineChanged.value || !goalMode.value) return
   const previous = fixedSchedule.value, previousPlans = manualPlans.value
   try {
     const next = applyDeadlineAlternative(previous, outcome, exactPlannerInput.value)
@@ -1998,20 +2286,20 @@ function adoptDeadlineAlternative(outcome) {
     if (!persistPlannerSnapshot(false)) { fixedSchedule.value = previous; manualPlans.value = previousPlans; return }
     plannerStartDate.value = next.schedule.startDate; selectedDate.value = plannerToday.value
     goalMode.value = false
-    setPlannerStep('daily', false)
+    closeEditOverlay(); plannerView.value = 'today'
     planNotice.value = '已采用补足日程，请按每日安排准备额外体力并调整派遣与购买'
   } catch (err) { fixedSchedule.value = previous; manualPlans.value = previousPlans; planError.value = err.message }
 }
 function adoptExactPlan(outcome) {
   if (scheduleLocked.value) return
-  if (cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value || reviewingHistory.value || scheduleDifferences.value.goalsChanged) return
+  if (cloudBlocked.value || schedulePending.value || inlineChanged.value || loading.value || targetLoading.value || error.value || reviewingHistory.value || scheduleDifferences.value.goalsChanged) return
   const previous = fixedSchedule.value, previousPlans = manualPlans.value, previousPreferences = plannerPreferences.value
   try {
     const base = previous || createFixedSchedule(liveScheduleContext.value, previousPlans)
     const next = applyExactComparisonResult(base, selectedDate.value, outcome, exactPlannerInput.value, previousPlans)
     fixedSchedule.value = next.schedule; manualPlans.value = next.manualPlans; plannerPreferences.value = next.preferences
     if (!persistPlannerSnapshot(false)) { fixedSchedule.value = previous; manualPlans.value = previousPlans; plannerPreferences.value = previousPreferences; return }
-    setPlannerStep('daily', false)
+    closeEditOverlay(); plannerView.value = 'today'
     planError.value = ''; planNotice.value = outcome.status === 'optimal' ? '已采用全局最优方案，并保留此前日期与未来手工安排' : '已采用当前可行方案，尚未证明全局最优'
   } catch (err) { fixedSchedule.value = previous; manualPlans.value = previousPlans; plannerPreferences.value = previousPreferences; planError.value = '方案采用失败：' + err.message }
 }
@@ -2083,20 +2371,40 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onRosterDragKeydown)
   rosterMotion?.removeEventListener?.('change', updateRosterMotion)
 })
-function selectDate(date) { if (fixedSchedule.value?.context.displayStartDate && date < fixedSchedule.value.context.displayStartDate) return; selectedDate.value = date; closeSpendMenu(false); addMenu.value = '' }
-function ensureManualPlan() { const date = selectedDate.value; const current = currentDay.value; const next = clonePlannerValue(manualPlans.value); if (!next[date]) next[date] = normalizePlannerPlan(clonePlannerValue(current.planned)); return { next, plan: next[date] } }
-function commitManualPlan(next, restoredId = null) {
-  if (scheduleLocked.value || cloudBlocked.value || loading.value || targetLoading.value || error.value || reviewingHistory.value) return false
+async function selectDate(date) {
+  if (date === selectedDate.value || (fixedSchedule.value?.context.displayStartDate && date < fixedSchedule.value.context.displayStartDate)) return
+  if (!(await leaveInlineDraft())) return
+  selectedDate.value = date
+  closeSpendMenu(false)
+  addMenu.value = ''
+}
+function ensureManualPlan() {
+  const next = clonePlannerValue(manualPlans.value)
+  const plan = normalizePlannerPlan(clonePlannerValue(inlineDraft.value || currentDay.value.planned), routineForDate(plannerPreferences.value, selectedDate.value))
+  next[selectedDate.value] = plan
+  return { next, plan }
+}
+function commitManualPlan(next, restoredId = null, saveDraft = false) {
+  if (scheduleLocked.value || cloudBlocked.value || schedulePending.value || reviewingHistory.value) return false
+  if (loading.value || targetLoading.value || error.value) return false
+  const previousDay = currentDay.value
+  if (!saveDraft) {
+    const previousPlan = inlineDraft.value || previousDay.planned
+    for (const rule of customRules.value) {
+      if (rule.id === restoredId) continue
+      const before = previousPlan.spends.find(item => item.id === rule.id)
+      const after = next[selectedDate.value].spends.find(item => item.id === rule.id)
+      if (JSON.stringify(before) !== JSON.stringify(after)) markCustomSpendOverride(next[selectedDate.value], customRules.value, rule.id)
+    }
+  }
+  if (inlineDraft.value && !saveDraft) {
+    inlineDraft.value = next[selectedDate.value]
+    restoringRecommendation.value = false
+    return true
+  }
   spendFeedback.value = ''
   const previousPlans = manualPlans.value
   const previousSchedule = fixedSchedule.value
-  const previousDay = currentDay.value
-  for (const rule of customRules.value) {
-    if (rule.id === restoredId) continue
-    const before = previousDay.planned.spends.find(item => item.id === rule.id)
-    const after = next[selectedDate.value].spends.find(item => item.id === rule.id)
-    if (JSON.stringify(before) !== JSON.stringify(after)) markCustomSpendOverride(next[selectedDate.value], customRules.value, rule.id)
-  }
   manualPlans.value = next
   try {
     if (!fixedSchedule.value) fixedSchedule.value = createFixedSchedule(liveScheduleContext.value, previousPlans)
@@ -2138,8 +2446,6 @@ async function recalculateFromCurrentDay() {
   }
 }
 function spendChannelName(spend) { const group = trainingGroupForSpend(spend); return group ? group.name + '历练' : spend.label }
-const displayedDaySpends = computed(() => [...currentDay.value.planned.spends].sort((left, right) =>
-  spendChannelName(left).localeCompare(spendChannelName(right), 'zh-CN') || (left.stageLevel ?? 0) - (right.stageLevel ?? 0)))
 function spendStageName(spend) {
   if (DISPATCH_LOCATIONS.includes(spend.id)) return formatStamina(spend.costPer) + ' 体力/次'
   const group = trainingGroupForSpend(spend)
@@ -2163,8 +2469,14 @@ function backToSpendChannels() {
   if (pendingSpendAddition.value) { closeSpendMenu(); return }
   pendingSpendChannel.value = ''; selectedSpendStage.value = null; spendDraft.value = null; spendAddError.value = ''; focusSpendMenu()
 }
-function focusScheduleRecovery() { nextTick(() => document.getElementById('planner-cloud-recovery-schedule')?.focus()) }
+function focusScheduleRecovery() { closeEditOverlay(); nextTick(() => document.getElementById('planner-cloud-recovery-schedule')?.focus()) }
 function finishSpendAddition(next, spend, merged = false) {
+  if (inlineDraft.value && !spendBlockedReason.value) {
+    commitManualPlan(next)
+    closeSpendMenu()
+    spendFeedback.value = '已加入当天草稿，返回当天后可保存。'
+    return
+  }
   if (pendingSpendAddition.value || spendBlockedReason.value) { spendAddError.value = spendBlockedReason.value || '本次添加尚未确认，请先恢复保存。'; return }
   spendAddError.value = ''
   const addition = { date: selectedDate.value, spend: clonePlannerValue(spend), merged }
@@ -2242,7 +2554,7 @@ function restoreCurrentDay() {
   try {
     if (previous) {
       const restored = restoreFixedScheduleDay(previous, selectedDate.value, previousPlans, currentDay.value)
-      if (restored.schedule === previous) return
+      if (restored.schedule === previous) return false
       fixedSchedule.value = restored.schedule
       manualPlans.value = restored.manualPlans
     } else {
@@ -2250,27 +2562,31 @@ function restoreCurrentDay() {
       delete nextPlans[selectedDate.value]
       manualPlans.value = nextPlans
     }
-    if (persistPlannerSnapshot(false)) planNotice.value = '已恢复当前套用方案的当日安排'
-    else { fixedSchedule.value = previous; manualPlans.value = previousPlans }
+    if (persistPlannerSnapshot(false)) return true
+    fixedSchedule.value = previous; manualPlans.value = previousPlans
+    return false
   } catch (err) {
     fixedSchedule.value = previous; manualPlans.value = previousPlans
     planError.value = '恢复当日方案失败：' + err.message
   }
 }
-function clearFutureManualPlans() { const removed = futureManualCount.value; manualPlans.value = Object.fromEntries(Object.entries(manualPlans.value).filter(([date]) => date <= selectedDate.value)); persistPlannerSnapshot(); planNotice.value = removed ? `已清除后续 ${removed} 个固定日，推荐会自动重算` : '未来推荐本来就会随设置自动刷新' }
-function openPlanner(mode = 'display', returnToDay = false) {
-  plannerOpen.value = true
-  if (mode === 'edit') { editSchedule('conditions'); return }
-  viewMode.value = 'display'; goalMode.value = false
-  plannerView.value = 'today'
-  nextTick(() => {
-    const target = returnToDay ? dayEditRef.value || dayPlanRef.value : plannerWorkspaceRef.value
-    target?.focus({ preventScroll: true })
-    target?.scrollIntoView({ behavior: 'auto', block: returnToDay ? 'nearest' : 'start' })
-  })
+function clearFutureManualPlans() {
+  const removed = futureManualCount.value
+  if (!removed || inlineChanged.value || schedulePending.value) return
+  const previous = manualPlans.value
+  manualPlans.value = Object.fromEntries(Object.entries(previous).filter(([date]) => date <= selectedDate.value))
+  if (!persistPlannerSnapshot()) { manualPlans.value = previous; return }
+  planNotice.value = `已清除后续 ${removed} 个固定日，推荐会自动重算`
 }
-function toggleSettings() { plannerOpen.value = true; editSchedule('conditions') }
-
+function toggleSettings() { openEditOverlay('conditions') }
+async function leaveInlineDraft() {
+  if (inlineChanged.value && !(await dialog.confirm({ title: '放弃这天的修改？', message: '当前修改还未保存。', confirmText: '放弃修改', cancelText: '继续编辑', type: 'danger' }))) return false
+  if (inlineDraft.value) cancelInlineEdit(false)
+  return true
+}
+async function setPlannerView(view) {
+  if (view !== plannerView.value && await leaveInlineDraft()) plannerView.value = view
+}
 function normalizedTargetItem(item) { return { huaji: item.huaji || null, level: item.level == null ? null : Number(item.level), elite: item.elite == null ? null : Number(item.elite), starLevel: (item.star_level != null ? item.star_level : item.starLevel) == null ? null : Number(item.star_level != null ? item.star_level : item.starLevel), revision: Number(item.revision) || 0 } }
 function targetStorageKey() { return 'yuanhub:operator-targets:' + props.accountId }
 function targetMigrationKey() { return 'yuanhub:operator-targets-migrated:v1:' + props.accountId }
@@ -2279,7 +2595,41 @@ function cacheTargets() { if (typeof localStorage !== 'undefined' && props.accou
 function targetErrorMessage(err, fallback) { if (err?.code === 'growth_target_revision_conflict') return '养成目标已在其他页面更新，已重新同步'; if (err?.code === 'invalid_growth_target') return '目标数值或组合不符合要求'; return err?.message || fallback }
 function applyTargetItem(id, item) { if (id && item) targets.value = { ...targets.value, [id]: normalizedTargetItem(item) } }
 async function migrateLocalTargets(targetAccount, remoteIds) { if (typeof localStorage === 'undefined' || localStorage.getItem(targetMigrationKey()) === 'done') return; const local = readLocalTargets(); for (const id of Object.keys(local).filter(item => !remoteIds.has(item))) { const saved = local[id] || {}; const body = { expected_revision: 0 }; if (saved.level != null) body.level = Number(saved.level); if (saved.elite != null) body.elite = Number(saved.elite); if (saved.huaji || saved.starLevel != null || saved.star_level != null) { const row = { ...props.catalogEntries.find(entry => entry.id === id), ...currentMap.value[id] }; body.huaji = normalizeGrowthTarget(row, { ...saved, starLevel: saved.starLevel ?? saved.star_level }).huaji }; if (Object.keys(body).length === 1) continue; const item = await putOperatorGrowthTarget({ accountId: targetAccount, operatorId: id, target: body }); if (props.accountId !== targetAccount) return; applyTargetItem(id, item) } localStorage.setItem(targetMigrationKey(), 'done') }
-async function loadTargets() { closeStarTarget(); targets.value = {}; targetBusyIds.value = new Set(); targetError.value = ''; if (!props.isLoggedIn || !props.accountId) { targetLoadSeq += 1; targetLoading.value = false; return } const account = props.accountId; const sequence = ++targetLoadSeq; targetLoading.value = true; try { const data = await getOperatorGrowthTargets(account); if (sequence !== targetLoadSeq || props.accountId !== account) return; const mapped = {}; const remoteIds = new Set(); (Array.isArray(data?.items) ? data.items : []).forEach(item => { const id = item?.operator_id || item?.operatorId; if (id) { remoteIds.add(id); mapped[id] = normalizedTargetItem(item) } }); targets.value = mapped; await migrateLocalTargets(account, remoteIds); if (sequence === targetLoadSeq && props.accountId === account) cacheTargets() } catch (err) { if (sequence !== targetLoadSeq || props.accountId !== account) return; targets.value = readLocalTargets(); targetError.value = targetErrorMessage(err, '养成目标同步失败，当前显示本地缓存') } finally { if (sequence === targetLoadSeq && props.accountId === account) targetLoading.value = false } }
+let targetLoadedAccount = ''
+async function loadTargets() {
+  if (targetLoadedAccount === props.accountId && targetBusyIds.value.size) return
+  const account = props.accountId
+  const sequence = ++targetLoadSeq
+  if (!props.isLoggedIn || targetLoadedAccount !== account) {
+    closeStarTarget()
+    targets.value = {}
+    targetBusyIds.value = new Set()
+  }
+  if (!props.isLoggedIn || !account) { targetLoadedAccount = ''; targetLoading.value = false; return }
+  targetLoading.value = targetLoadedAccount !== account
+  try {
+    const data = await getOperatorGrowthTargets(account)
+    if (sequence !== targetLoadSeq || props.accountId !== account) return
+    const mapped = {}
+    const remoteIds = new Set()
+    for (const item of Array.isArray(data?.items) ? data.items : []) {
+      const id = item?.operator_id || item?.operatorId
+      if (id) { remoteIds.add(id); mapped[id] = normalizedTargetItem(item) }
+    }
+    targets.value = mapped
+    await migrateLocalTargets(account, remoteIds)
+    if (sequence !== targetLoadSeq || props.accountId !== account) return
+    targetLoadedAccount = account
+    targetError.value = ''
+    cacheTargets()
+  } catch (err) {
+    if (sequence !== targetLoadSeq || props.accountId !== account) return
+    targets.value = readLocalTargets()
+    targetError.value = targetErrorMessage(err, '养成目标同步失败，当前显示本地缓存')
+  } finally {
+    if (sequence === targetLoadSeq && props.accountId === account) targetLoading.value = false
+  }
+}
 function resetTargetInput(row, field, event) { event.target.value = targetFor(planRows.value.find(item => item.id === row.id) || row)[field] }
 async function setTarget(row, field, event) {
   const id = row?.id, account = props.accountId, sequence = targetLoadSeq
@@ -2337,10 +2687,18 @@ async function setTarget(row, field, event) {
 }
 
 function flattenCurrent(data) { const result = {}; const rows = Array.isArray(data) ? data : data ? [data] : []; rows.forEach(row => Object.entries(row?.entries || {}).forEach(([id, value]) => { result[id] = Number(value?.count != null ? value.count : value) || 0 })); return result }
+async function readPlannerStock(account) {
+  const rows = await getCurrent({ accountId: account, entityType: 'item' }, { fresh: true })
+  if (!Array.isArray(rows) || rows.some(row =>
+    row?.account_id !== account || row.entity_type !== 'item' || !row.entries || typeof row.entries !== 'object' ||
+    Array.isArray(row.entries) || Object.values(row.entries).some(entry => !Number.isSafeInteger(entry?.count) || entry.count < 0)
+  )) throw new Error('当前账号的库存响应不完整，请重新读取')
+  return flattenCurrent(rows)
+}
 async function loadInventory() {
-  inventoryReady.value = false
   if (!props.isLoggedIn || !props.accountId) {
     inventoryLoadSeq += 1
+    inventoryReady.value = false
     currentItems.value = {}
     currentAgents.value = {}
     heartHistory.value = {}
@@ -2360,14 +2718,14 @@ async function loadInventory() {
   heartHistoryReady.value = false
   heartHistoryError.value = false
   const results = await Promise.allSettled([
-    Promise.all([getCurrent({ accountId: account, entityType: 'item' }), getCurrent({ accountId: account, entityType: 'agent' })]),
+    Promise.all([readPlannerStock(account), getCurrent({ accountId: account, entityType: 'agent' })]),
     loadRecentHeartHistory(account, today)
   ])
   if (sequence !== inventoryLoadSeq || props.accountId !== account) return
   if (results[0].status === 'rejected') {
     error.value = results[0].reason?.message || '当前库存加载失败'
   } else {
-    currentItems.value = flattenCurrent(results[0].value[0])
+    currentItems.value = results[0].value[0]
     inventoryReady.value = true
     currentAgents.value = flattenCurrent(results[0].value[1])
   }
@@ -2381,7 +2739,13 @@ async function loadInventory() {
   loading.value = false
 }
 function scheduleInventoryRefresh(message) { const eventAccount = message?.data?.account_id || message?.data?.accountId; if (eventAccount && eventAccount !== props.accountId) return; if (inventoryEventRefreshTimer != null) return; inventoryEventRefreshTimer = setTimeout(() => { inventoryEventRefreshTimer = null; loadInventory() }, 180) }
-defineExpose({ refreshInventory: scheduleInventoryRefresh, inventoryRecordUnavailableReason })
+defineExpose({ refreshInventory: scheduleInventoryRefresh, inventoryRecordUnavailableReason, showToday, beforeAccountSwitch })
+async function beforeAccountSwitch() {
+  if (lifecycleBusy.value || migrationBusy.value || workspaceState.value.saving || scheduleState.value.saving) return false
+  if (reserveTab.value && !(await reserveTab.value.beforeAccountSwitch())) return false
+  return !inlineChanged.value || dialog.confirm({ title: '放弃这天的修改？', message: '当前修改还未保存。', confirmText: '放弃修改', cancelText: '继续编辑', type: 'danger' })
+}
+onBeforeRouteLeave(async () => !inlineChanged.value || dialog.confirm({ title: '放弃这天的修改？', message: '离开后，当前修改不会保存。', confirmText: '放弃修改', cancelText: '继续编辑', type: 'danger' }))
 function syncPlannerClock() {
   const today = plannerDateInZone(BUSINESS_TIMEZONE, new Date(), BUSINESS_DAY_START_HOUR)
   if (plannerToday.value === today) return
@@ -2407,13 +2771,14 @@ function handleInventoryEvent(message) {
   if (['inventory_import', 'account_stream_open', 'operator_scan_import', 'operator-upgrade', 'operator-upgrade-undone'].includes(message.event)) scheduleInventoryRefresh(message)
 }
 
-watch(() => [props.accountId, props.isLoggedIn], () => { inventoryReady.value = false; currentItems.value = {}; currentAgents.value = {}; closeStarTarget(); undoWorkspace.value = null; planError.value = ''; planNotice.value = ''; removePromptRow.value = null; removePromptBusy.value = false; dailySourcePreview.value = null; goalMode.value = false; goalDays.value = 10; goalInitialExtra.value = 0; goalReserveSources.value = []; closeGoalDatePicker(false) }, { immediate: true })
+watch(() => [props.accountId, props.isLoggedIn], () => { targetError.value = ''; inventoryReady.value = false; currentItems.value = {}; currentAgents.value = {}; closeStarTarget(); undoWorkspace.value = null; planError.value = ''; planNotice.value = ''; removePromptRow.value = null; removePromptBusy.value = false; dailySourcePreview.value = null; goalMode.value = false; goalDays.value = 10; goalInitialExtra.value = 0; goalReserveSources.value = []; closeGoalDatePicker(false) }, { immediate: true })
 watch(() => [props.accountId, props.isLoggedIn, props.refreshKey, props.active], () => { if (props.active) { syncPlannerClock(); emit('refresh-operators'); loadTargets(); loadInventory() } }, { immediate: true })
 watch(cloudSnapshot, applyPlannerSnapshot)
 watch(scheduleLocked, locked => {
   if (!locked) return
   goalMode.value = false
-  if (viewMode.value === 'edit' && plannerStep.value !== 'conditions') viewMode.value = 'display'
+  if (inlineDraft.value) cancelInlineEdit(false)
+  if (viewMode.value === 'edit' && plannerStep.value !== 'conditions') closeEditOverlay()
 })
 watch(() => [plannerStep.value, goalMode.value], ([step, mode]) => { if (step !== 'conditions' || !mode) closeGoalDatePicker(false) })
 watch(scheduleTimezone, () => { if (props.active) loadInventory() })
@@ -2423,10 +2788,23 @@ watch(() => [loading.value, targetLoading.value, activePlan.value?.id, scheduleL
   plannerStartDate.value = fixedSchedule.value.startDate
   persistPlannerSnapshot(false)
 })
-watch(() => plannerDates.value, dates => { if (!dates.includes(selectedDate.value)) selectedDate.value = dates[0] || plannerToday.value }, { immediate: true })
-watch([() => props.accountId, () => props.game, () => workspace.value.activePlanId, () => Boolean(planRows.value.length)], () => {
-  plannerView.value = planRows.value.length ? 'today' : 'roster'
+watch(plannerDates, dates => {
+  if (dates.includes(selectedDate.value)) return
+  if (inlineDraft.value) return
+  selectedDate.value = dates[0] || plannerToday.value
 }, { immediate: true })
+function showToday() { return setPlannerView('today') }
+watch(() => [props.reserveSession, props.reserveRequest, props.reserveAllowed], ([session, request, allowed], [previousSession, previousRequest] = []) => {
+  if (allowed && request && (previousRequest === undefined || request !== previousRequest)) plannerView.value = 'reserve'
+  else if ((!allowed && plannerView.value === 'reserve') || (previousSession && session !== previousSession)) plannerView.value = 'today'
+}, { immediate: true })
+watch(() => [props.accountId, props.game, props.isLoggedIn, activePlan.value?.id], () => {
+  if (inlineDraft.value) cancelInlineEdit(false)
+  closeEditOverlay()
+  showAllMaterials.value = false
+})
+watch([selectedDate, plannerView], () => { showAllMaterials.value = false })
+watch(plannerView, view => { if (view === 'reserve') reserveVisited.value = true }, { immediate: true })
 onMounted(() => { plannerClockTimer = setInterval(syncPlannerClock, 30000); window.addEventListener('focus', syncPlannerClock); window.addEventListener('beforeunload', beforeLeave); document.addEventListener('pointerdown', dismissStarTarget); document.addEventListener('focusin', dismissStarTarget); unsubscribeAccountEvents = subscribeAccountEvents(handleInventoryEvent) })
 onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventListener('focus', syncPlannerClock); window.removeEventListener('beforeunload', beforeLeave); document.removeEventListener('pointerdown', dismissStarTarget); document.removeEventListener('focusin', dismissStarTarget); if (targetNoticeTimer) clearTimeout(targetNoticeTimer); if (inventoryEventRefreshTimer != null) clearTimeout(inventoryEventRefreshTimer); if (targetEventRefreshTimer != null) clearTimeout(targetEventRefreshTimer); if (unsubscribeAccountEvents) unsubscribeAccountEvents() })
 </script>
@@ -2562,6 +2940,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-foc
 .growth-next-gap { display: block; margin-top: 3px; color: var(--ink-60); font-size: 12px; }
 .growth-next-step.is-ready strong, .growth-next-step.is-complete strong { color: var(--theme-success-text, #58763b); }
 .growth-row-detail { border-top: 1px dashed var(--line); }
+.growth-remove-row { display: flex; justify-content: flex-end; }
 .growth-overview-stat .growth-track { background: color-mix(in srgb, var(--theme-accent-text, var(--accent-strong)) 15%, var(--surface)); }
 .growth-overview-stat .growth-track i { background: var(--theme-accent-text, #dba24c); }
 .growth-overview-stat .growth-track.mint i { background: var(--theme-success-text, #9caf78); }
@@ -2586,6 +2965,8 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-foc
 .tracker-dialog-button.discard { border-color: var(--theme-danger-line, rgba(166, 81, 74, .2)); color: var(--theme-danger-text, var(--rouge)); }
 .tracker-dialog-button.primary { border-color: var(--tea); background: var(--tea); color: var(--on-strong); }
 .tracker-dialog-button.primary:hover:not(:disabled) { border-color: var(--accent); color: var(--on-strong); }
+.tracker-dialog-button.ghost { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.tracker-dialog-button.primary.danger { border-color: var(--rouge); background: var(--rouge); }
 .growth-complete-status { color: var(--planner-gain); }
 .growth-identity :deep(.operator-avatar) { border-radius: 9px; }
 .growth-identity :deep(.operator-avatar img) { border-radius: 7px; }
@@ -2639,12 +3020,9 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-foc
 .tracker-editable:hover:not(:disabled) { color: var(--theme-accent-text, var(--accent-strong)); }
 .tracker-editable:focus { border-bottom-color: var(--accent-strong); background: var(--surface); }
 .growth-progress-label .tracker-editable:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
-.tracker-editable:disabled, .tracker-star-popover :disabled { opacity: .58; cursor: wait; }
+.tracker-editable:disabled, .tracker-popover-actions :disabled, .tracker-star-controls :disabled { opacity: .58; cursor: wait; }
 .tracker-number-input { cursor: text; }
 .tracker-star-trigger { cursor: pointer; }
-.tracker-star-popover { border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); box-shadow: 0 10px 25px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.22); }
-.tracker-star-popover::before { border-top: 1px solid var(--accent); border-left: 1px solid var(--accent); background: var(--surface); content: ''; }
-.tracker-popover-title { color: var(--theme-info-text, var(--brand-blue)); }
 .tracker-star-controls select { color: var(--ink); }
 .tracker-popover-actions button { border: 1px solid transparent; border-radius: 5px; background: var(--theme-control-bg, var(--planner-deep)); color: var(--on-strong); }
 .tracker-popover-actions button.cancel { background: var(--paper); color: var(--ink-60); }
@@ -2798,3 +3176,4 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-foc
 <style scoped src="./operatorGrowthTrackerMobile.css"></style>
 <style scoped src="./operatorSubtabsMobile.css"></style>
 <style scoped src="./plannerConditionCards.css"></style>
+<style scoped src="./operatorGrowthPlannerWorkspace.css"></style>

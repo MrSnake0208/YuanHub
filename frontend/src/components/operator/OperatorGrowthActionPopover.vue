@@ -1,5 +1,5 @@
 <template>
-  <div v-if="props.open" class="ledger-popover ledger-upgrade-popover growth-action-popover" aria-live="polite" @keydown.esc="props.targetInput && emit('close')">
+  <div v-if="props.open" class="ledger-popover ledger-upgrade-popover growth-action-popover" :class="{ 'is-planner': planner }" aria-live="polite" @keydown.esc="!planner && props.targetInput && emit('close')">
     <p v-if="props.targetInput" class="growth-action-heading" tabindex="-1">
       <label>
         升至
@@ -16,7 +16,7 @@
           @keydown.enter.prevent="$event.target.blur()"
         />{{ props.targetField === 'level' ? '级' : '' }}
       </label>
-      <button type="button" class="growth-action-cancel" :disabled="props.executeBusy" @click="emit('close')">取消</button>
+      <button v-if="!planner" type="button" class="growth-action-cancel" :disabled="props.executeBusy" @click="emit('close')">取消</button>
     </p>
     <p v-else><CircleAlert :size="13" aria-hidden="true" />{{ props.targetLabel }}</p>
     <label v-if="props.showBreakthrough" class="ledger-breakthrough-toggle">
@@ -49,6 +49,7 @@ import { CircleAlert } from '@lucide/vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
+  planner: Boolean,
   targetLabel: { type: String, default: '' },
   targetField: { type: String, default: '' },
   targetInput: { type: Object, default: null },
@@ -96,3 +97,10 @@ const emit = defineEmits(['retry', 'execute', 'breakthrough-change', 'target-cha
 </style>
 <style scoped src="./operatorGrowthActionPopoverDesktop.css"></style>
 <style scoped src="./operatorGrowthActionPopoverMobile.css"></style>
+<style scoped>
+.growth-action-popover.is-planner { position: static; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.growth-action-popover.is-planner::before { content: none; }
+.is-planner p, .is-planner .ledger-material-list span, .is-planner .ledger-popover-state, .is-planner .ledger-popover-blocked, .is-planner button { font-size: 14px; }
+.is-planner .ledger-material-list small { font-size: 12px; }
+.is-planner .ledger-popover-actions button { min-height: var(--control-h); color: var(--on-strong); background: var(--theme-control-bg, var(--tea)); }
+</style>
