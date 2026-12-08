@@ -134,7 +134,9 @@
                 <CircleHelp :size="15" />
               </button>
               <div v-if="showTip && isCompare" class="sh-tip-box">
-                三项各用自己的刻度，横向日期对齐；下方日格同时列出三项当日净增减，点击日期在右侧查看三项余额与流水。
+                {{ compareStyle === 'overlay'
+                  ? '「叠加」把三条线都以本期第一笔已知余额为 0%，比较的是涨跌幅度，不是数量；「分行」三项各用自己的刻度。下方日格同时列出三项当日净增减，点击日期在右侧查看三项余额与流水。'
+                  : '「分行」三项各用自己的刻度，横向日期对齐；「叠加」把三条线放进一张图比较涨跌幅度。下方日格同时列出三项当日净增减，点击日期在右侧查看三项余额与流水。' }}
               </div>
               <div v-else-if="showTip" class="sh-tip-box">
                 折线默认展示实际背包余额，下方日格展示当日净增减；点击任意日期在右侧查看当天对应流水。勾选「+邮件」或「+茱萸（每份折合 50 白金币）」后，走势图同步切换为已选合计口径。
@@ -147,32 +149,52 @@
           <p v-if="mailError" role="alert">{{ mailError }} <button class="sh-btn-text" type="button" @click="loadMail">重新读取</button></p>
           <p v-else-if="mailLoading" role="status">正在读取邮件历史…</p>
           <template v-if="isCompare">
-            <div class="cmp-legend" role="group" aria-label="显示或隐藏资源">
-              <button
-                v-for="s in compareSeries"
-                :key="s.id"
-                type="button"
-                class="cmp-legend-btn"
-                :class="{ 'is-off': hidden.has(s.id) }"
-                :aria-pressed="!hidden.has(s.id)"
-                :aria-disabled="visibleSeries.length === 1 && !hidden.has(s.id)"
-                :style="{ '--c': s.color }"
-                @click="toggleSeries(s.id)"
-              >
-                <i />
-                <span>{{ s.name }}</span>
-                <b class="sh-num" :class="s.delta > 0 ? 'sh-pos' : s.delta < 0 ? 'sh-neg' : 'sh-muted'">
-                  {{ signed(s.delta) }}
-                </b>
-              </button>
+            <div class="cmp-toolbar">
+              <div class="cmp-legend" role="group" aria-label="显示或隐藏资源">
+                <button
+                  v-for="s in compareSeries"
+                  :key="s.id"
+                  type="button"
+                  class="cmp-legend-btn"
+                  :class="{ 'is-off': hidden.has(s.id) }"
+                  :aria-pressed="!hidden.has(s.id)"
+                  :aria-disabled="visibleSeries.length === 1 && !hidden.has(s.id)"
+                  :style="{ '--c': s.color }"
+                  @click="toggleSeries(s.id)"
+                >
+                  <i />
+                  <span>{{ s.name }}</span>
+                  <b v-if="compareStyle === 'overlay'" class="sh-num" :class="s.endRel > 0 ? 'sh-pos' : s.endRel < 0 ? 'sh-neg' : 'sh-muted'">
+                    {{ pctText(s.endRel) }}
+                  </b>
+                  <b v-else class="sh-num" :class="s.delta > 0 ? 'sh-pos' : s.delta < 0 ? 'sh-neg' : 'sh-muted'">
+                    {{ signed(s.delta) }}
+                  </b>
+                </button>
+              </div>
+              <div class="sh-seg cmp-style-seg" role="group" aria-label="对比画法">
+                <button type="button" class="sh-seg-btn" :class="{ 'is-active': compareStyle === 'rows' }"
+                  :aria-pressed="compareStyle === 'rows'" @click="compareStyle = 'rows'">分行</button>
+                <button type="button" class="sh-seg-btn" :class="{ 'is-active': compareStyle === 'overlay' }"
+                  :aria-pressed="compareStyle === 'overlay'" @click="compareStyle = 'overlay'">叠加</button>
+              </div>
             </div>
             <svg
               class="sh-svg"
-              :viewBox="`0 0 ${W} ${CH}`"
+              :viewBox="`${-relAxisInset} 0 ${W + relAxisInset} ${CH}`"
               role="img"
-              aria-label="三项抽卡资源走势对比"
+              :aria-label="compareStyle === 'overlay' ? '三项抽卡资源涨跌幅对比' : '三项抽卡资源走势对比'"
             >
-              <g v-for="band in rowBands" :key="'band-' + band.id">
+              <template v-if="compareStyle === 'overlay'">
+                <g v-for="t in relTicks" :key="t.y">
+                  <line :x1="PAD.l" :x2="W - PAD.r" :y1="t.y" :y2="t.y"
+                    :stroke="t.val === 0 ? 'var(--ink-35)' : 'var(--line)'"
+                    :stroke-dasharray="t.val === 0 ? undefined : '3 3'" />
+                  <text :x="PAD.l - 8" :y="t.y + 4" text-anchor="end" fill="var(--ink-60)"
+                    font-size="13" font-family="var(--font-d)" font-weight="700">{{ pctText(t.val) }}</text>
+                </g>
+              </template>
+              <g v-for="band in compareStyle === 'rows' ? rowBands : []" :key="'band-' + band.id">
                   <line :x1="PAD.l" :x2="W - PAD.r" :y1="band.bottom" :y2="band.bottom" stroke="var(--line)" />
                   <text :x="PAD.l - 8" :y="band.top + 14" text-anchor="end" fill="var(--ink)"
                     font-size="13" font-family="var(--font-b)" font-weight="800">{{ band.short }}</text>
@@ -670,15 +692,26 @@ const props = defineProps({
 defineEmits(['jump-history'])
 
 const DRAW_VIEW_STORAGE_KEY = 'inventory-draw-resource-view'
+const DRAW_COMPARE_STYLE_STORAGE_KEY = 'inventory-draw-compare-style'
 const activeResId = ref('baijinbi')
+const compareStyle = ref('rows')
 try {
   const saved = localStorage.getItem(DRAW_VIEW_STORAGE_KEY)
   if (saved === 'compare' || DRAW_RESOURCES.some(r => r.id === saved)) activeResId.value = saved
+} catch { /* 无法读取本机偏好时仍可切换 */ }
+try {
+  const saved = localStorage.getItem(DRAW_COMPARE_STYLE_STORAGE_KEY)
+  if (saved === 'rows' || saved === 'overlay') compareStyle.value = saved
 } catch { /* 无法读取本机偏好时仍可切换 */ }
 
 watch(activeResId, id => {
   try {
     localStorage.setItem(DRAW_VIEW_STORAGE_KEY, id)
+  } catch { /* 无法保存本机偏好时保留当前选择 */ }
+})
+watch(compareStyle, style => {
+  try {
+    localStorage.setItem(DRAW_COMPARE_STYLE_STORAGE_KEY, style)
   } catch { /* 无法保存本机偏好时保留当前选择 */ }
 })
 const isCompare = computed(() => activeResId.value === 'compare')
@@ -898,11 +931,39 @@ function toggleSeries(id) {
   hidden.value = next
 }
 
-const baseSeries = computed(() => draw.value.resources.map(({ id, name, series, daily, delta }) => ({
-  id, name, color: colorOf(id), series, daily, delta
-})))
+const baseSeries = computed(() => draw.value.resources.map(({ id, name, series, daily, delta }) => {
+  const base = series.find(v => v != null)
+  const rel = series.map(v => v == null || !base ? null : (v - base) / base * 100)
+  const endRel = rel.findLast(v => v != null) ?? null
+  return { id, name, color: colorOf(id), series, daily, delta, rel, endRel }
+}))
 
 const plotBottom = computed(() => CH.value - 30)
+
+const relBounds = computed(() => {
+  const vals = baseSeries.value.filter(s => !hidden.value.has(s.id)).flatMap(s => s.rel).filter(v => v != null)
+  const lo = Math.min(0, ...vals)
+  const hi = Math.max(0, ...vals)
+  if (lo === hi) return { min: -10, max: 10, step: 10 }
+  const raw = (hi - lo) / 3
+  const step = [5, 10, 20, 25, 50, 100].find(n => n >= raw) || Math.ceil(raw / 100) * 100
+  return { min: Math.floor(lo / step) * step, max: Math.ceil(hi / step) * step, step }
+})
+function relY(v) {
+  const { min, max } = relBounds.value
+  return PAD.t + (max - v) / (max - min) * (plotBottom.value - PAD.t)
+}
+const relTicks = computed(() => {
+  const { min, max, step } = relBounds.value
+  const ticks = []
+  for (let v = max; v >= min; v -= step) ticks.push({ val: v, y: Math.round(relY(v) * 10) / 10 })
+  return ticks
+})
+const relAxisInset = computed(() => {
+  if (compareStyle.value !== 'overlay') return 0
+  const longest = Math.max(...relTicks.value.map(t => pctText(t.val).length))
+  return Math.max(0, 8 + longest * 9 - PAD.l)
+})
 
 const rowBands = computed(() => {
   const shown = baseSeries.value.filter(s => !hidden.value.has(s.id))
@@ -918,11 +979,14 @@ const rowBands = computed(() => {
 })
 
 const compareSeries = computed(() => baseSeries.value.map(s => {
-  const band = rowBands.value.find(b => b.id === s.id)
+  const overlay = compareStyle.value === 'overlay'
+  const band = overlay ? null : rowBands.value.find(b => b.id === s.id)
   const points = chartPoints.value.map((pt, i) => {
-    const y = band && s.series[i] != null
-      ? band.bottom - 3 - (s.series[i] - band.min) / (band.max - band.min) * (band.bottom - band.top - 8)
-      : null
+    const y = overlay
+      ? (s.rel[i] == null ? null : relY(s.rel[i]))
+      : band && s.series[i] != null
+        ? band.bottom - 3 - (s.series[i] - band.min) / (band.max - band.min) * (band.bottom - band.top - 8)
+        : null
     return { date: pt.date, x: pt.x, y: y == null ? null : Math.round(y * 10) / 10, delta: s.daily[i] }
   })
   const line = points.map((p, i) => p.y == null ? '' : `${points[i - 1]?.y == null ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
@@ -940,6 +1004,12 @@ const compareDayRecords = computed(() => {
     .filter(r => r.matchedLines.length > 0)
 })
 
+function pctText(v) {
+  if (v == null) return '—'
+  const n = Math.round(v * 10) / 10
+  return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n) + '%'
+}
+
 function compactNum(n) {
   return Math.abs(n) >= 10000 ? (n / 10000).toFixed(1) + '万' : fmt(Math.round(n))
 }
@@ -954,11 +1024,30 @@ function compactSigned(n) {
 </script>
 
 <style scoped>
+.cmp-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
 .cmp-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 6px;
+  min-width: 0;
+}
+
+.cmp-style-seg {
+  flex: none;
+  padding: 2px;
+}
+
+.cmp-style-seg .sh-seg-btn {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
 }
 
 .cmp-legend-btn {
