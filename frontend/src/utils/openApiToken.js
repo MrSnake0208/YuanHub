@@ -27,6 +27,7 @@ export const YUANASSIST_BASE_SCOPES = Object.freeze([
 
 export const YUANASSIST_REQUIRED_SCOPES = Object.freeze([
   ...YUANASSIST_BASE_SCOPES,
+  'operator:read',
   'recruitment:read',
   'recruitment:write',
   'star:inventory:read',

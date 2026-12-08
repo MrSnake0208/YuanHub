@@ -391,6 +391,8 @@ Scope 至少一个且不能重复或未知；每子账号最多五个 Token。�
 
 YuanAssist 预设连接（备注为 `YuanAssist`，且保留 `inventory:read`、`inventory:write`、`operator:scan:write`）的生效权限会随预设自动扩充，无需重新授权或更换连接码。
 
+已有和新建的 YuanAssist 预设连接均包含 `operator:read`，可调用 `GET /open-api/operator/current` 和 `GET /open-api/operator/annotations` 读取绑定游戏账号的密探数据与养成状态。
+
 ```bash
 curl --fail-with-body "$BASE_URL/user/open-api/permissions"
 ```
