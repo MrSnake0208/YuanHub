@@ -12,6 +12,7 @@ import com.lhs.share.hub.controller.stronghold.StrongholdRecordController
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import com.lhs.share.hub.service.operator.OperatorApiException
 import com.lhs.share.openapi.OpenApiOperatorController
+import com.lhs.share.openapi.OpenApiOperatorPanelController
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpStatus
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
         OperatorOrganizationController::class,
         StrongholdRecordController::class,
         OpenApiOperatorController::class,
+        OpenApiOperatorPanelController::class,
         AdminOperatorCatalogController::class,
         com.lhs.share.hub.controller.account.AccountShareController::class,
         com.lhs.share.hub.controller.star.StarShareController::class,

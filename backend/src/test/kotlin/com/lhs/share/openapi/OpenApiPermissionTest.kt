@@ -38,7 +38,7 @@ class OpenApiPermissionTest {
     fun listAll_returns_key_code_desc_entries() {
         val list = OpenApiPermission.listAll()
 
-        assertEquals(15, list.size)
+        assertEquals(16, list.size)
         val read = list.first { it.scope == "inventory:read" }
         assertEquals("库存数据读取", read.description)
 
@@ -63,6 +63,8 @@ class OpenApiPermissionTest {
 
         assertEquals(20005, OpenApiPermission.codeByKey("operator:daily-tasks:write"))
         assertEquals("今日历练完成记录", list.first { it.scope == "operator:daily-tasks:write" }.description)
+        assertEquals(20007, OpenApiPermission.codeByKey("operator:panel:read"))
+        assertEquals("密探面板计算", list.first { it.scope == "operator:panel:read" }.description)
 
         assertEquals(50001, OpenApiPermission.codeByKey("recruitment:read"))
         assertEquals(50002, OpenApiPermission.codeByKey("recruitment:write"))

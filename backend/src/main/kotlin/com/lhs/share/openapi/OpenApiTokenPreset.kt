@@ -17,6 +17,7 @@ internal enum class OpenApiTokenPreset(
         // 扩充现有连接的预设权限只需更新此列表，并同步前端的 YUANASSIST_REQUIRED_SCOPES。
         additionalPermissions = listOf(
             OpenApiPermission.OPERATOR_READ,
+            OpenApiPermission.OPERATOR_PANEL_READ,
             OpenApiPermission.RECRUITMENT_READ,
             OpenApiPermission.RECRUITMENT_WRITE,
             OpenApiPermission.STAR_INVENTORY_READ,

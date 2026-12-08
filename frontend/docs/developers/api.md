@@ -14,13 +14,15 @@
 
 这些 Bearer 凭据不能互换。JWT 仍受账号所有权及相关 Beta 策略限制。管理员权限不等于第三方 Scope；诊断集成仅开放下述读取和分析写入，不授予写目录、修改问题状态或内部运维能力。
 
+带限流的 `/open-api/` 接口按 Bearer 凭据、HTTP 方法和路径分别计数；无 Bearer 凭据时按 IP。站内 JWT 仍按登录用户计数，指定按 IP 限流的接口（如成就目录）不变。
+
 ## 功能索引
 
 | 模块 | 状态 | 参考 |
 |---|---|---|
 | 公共目录、库存、心纸与奖励 | 正式支持 | [库存及物品](./api-inventory.md) |
 | 已发布成就目录 | 配置固定只读 Key 后启用 | [已发布成就目录](#已发布成就目录) |
-| 密探当前状态、标注、扫描与备份 | 部分支持（Token 完整备份缺失） | [密探及养成](./api-operator.md) |
+| 密探当前状态、面板、标注、扫描与备份 | 部分支持（Token 完整备份缺失） | [密探及养成](./api-operator.md) |
 | 招募档案读写与备份恢复 | JWT 与 Token 均支持 | [招募档案](./api-recruitment.md) |
 | 活动日历与每日养成待办 | 正式支持所列受限能力 | [日历与养成待办](./api-calendar.md) |
 | 星石背包 | Token 读取、逐颗修改及结构化同步 | [星石 API](./api-star.md) |
@@ -42,6 +44,7 @@
 | `operator:scan:write` | 密探 V3/V4/V5 受限扫描预览与提交 |
 | `operator:daily-tasks:write` | 每日养成待办读取与完成勾选 |
 | `operator:training-run:write` | 管理员预览：读取储备刷取计划、领取批次和提交实际完成次数 |
+| `operator:panel:read` | 计算绑定账号已保存的密探面板，或预览配装与养成草稿 |
 | `star:sync:write` | 完整星石结构化同步，不上传截图 |
 | `star:inventory:read` | 读取绑定账号的当前星石背包 |
 | `star:inventory:write` | 逐颗新增、修改或删除绑定账号的星石 |
@@ -85,7 +88,7 @@
 
 HTTP 200 的 `ApiResult.data` 与站内 `/v1/achievements/catalog` 一致，包含 `catalog_version`、`game`、`data_status`、`coverage`、`categories`、`entries`、`legacy_rewards`、`point_tracks` 和 `reward_filters`。
 
-Key 缺失或错误时返回 HTTP 401，部署方未配置 Key 时返回 HTTP 503，`game` 缺失或无效时返回 HTTP 422。限流器对未登录请求按 IP 计数，超过每分钟 60 次时返回 HTTP 429 和 `Retry-After`。
+Key 缺失或错误时返回 HTTP 401，部署方未配置 Key 时返回 HTTP 503，`game` 缺失或无效时返回 HTTP 422。限流器按 IP 计数，超过每分钟 60 次时返回 HTTP 429 和 `Retry-After`。
 
 ## MaaYuan 百宝箱诊断
 
@@ -392,6 +395,7 @@ Scope 至少一个且不能重复或未知；每子账号最多五个 Token。�
 YuanAssist 预设连接（备注为 `YuanAssist`，且保留 `inventory:read`、`inventory:write`、`operator:scan:write`）的生效权限会随预设自动扩充，无需重新授权或更换连接码。
 
 已有和新建的 YuanAssist 预设连接均包含 `operator:read`，可调用 `GET /open-api/operator/current` 和 `GET /open-api/operator/annotations` 读取绑定游戏账号的密探数据与养成状态。
+预设也包含 `operator:panel:read`，可调用[密探面板计算](./api-operator.md#连接码面板计算)。
 
 ```bash
 curl --fail-with-body "$BASE_URL/user/open-api/permissions"

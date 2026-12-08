@@ -119,7 +119,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 ## 站内登录面板计算
 
-新增 `POST /v1/operator/panel/preview` 和 `/current`，使用站内 JWT 并沿用 Beta 准入，无需管理员角色。不是 OpenAPI Token 接口。前者接收本人账号、密探养成和本人星石实例草稿；后者最多100个不同密探ID。面板计算由后端执行，客户端不提供系数，结果包含攻击/生命、状态、原因、缺失字段和规则版本。公开分享只向已登录的查看者返回已授权条目的自动计算结果；匿名查看只显示手填或采集值。
+`POST /v1/operator/panel/preview` 和 `/current` 使用站内 JWT 并沿用 Beta 准入，无需管理员角色。前者接收本人账号、密探养成和本人星石实例草稿；后者最多 100 个不同密探 ID。面板计算由后端执行，客户端不提供系数，结果包含攻击/生命、状态、原因、缺失字段和规则版本。公开分享只向已登录的查看者返回已授权条目的自动计算结果；匿名查看只显示手填或采集值。
 
 自动计算仅支持橙色星石。配装含非橙色星石时，`status` 为 `incomplete`，`reason` 为 `quality_unsupported`，`missing_fields` 指向对应槽位（如 `loadout.main1`）。已登录的分享查看者会收到相同的计算结果。
 
@@ -131,6 +131,16 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 已确认觉醒（含旧 starLevel31）的有效阶段为五星；前端降星会清除觉醒，后端拒绝明确的低星+觉醒组合。PATCH 省略字段仍表示保留已有记录，不能据此清除已经保存的觉醒。此次不需要重导私有规则或迁移用户数据库。
 
+## 连接码面板计算
+
+发送 `Authorization: Bearer <OPENAPI_TOKEN>`，需要 `operator:panel:read` 及当前 Beta 准入。已有 YuanAssist 预设连接自动获得此权限。账号由连接码确定，请求体不得含 `account_id`（即使为 `null`），否则返回 HTTP 400 `invalid`。
+
+| 接口 | JSON 请求 | 成功 `data` | 每个连接码的限额 |
+|---|---|---|---|
+| `POST /open-api/operator/panel/current` | `{"operator_ids":["char_001_yangxiu"]}`，1–100 个不同密探 ID | 密探 ID 到面板结果的映射 | 20 次 / 60 秒 |
+| `POST /open-api/operator/panel/preview` | 与[站内预览请求](../../../backend/docs/operator-panel-rules.md#登录计算-api)相同，移除 `account_id` | 单个面板结果 | 60 次 / 60 秒 |
+
+两者只计算、不保存；结果与站内接口一致，成功响应带 `Cache-Control: no-store`。无效凭据返回 401，缺少权限返回 403；面板字段不符合既有计算规则时返回 422。超限返回 429 及 `Retry-After`。泰山府镇守搜索仅在站内开放。
 
 ## 独立作业匹配连接（多子账号，只读）
 

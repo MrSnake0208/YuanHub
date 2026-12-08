@@ -28,6 +28,7 @@ export const YUANASSIST_BASE_SCOPES = Object.freeze([
 export const YUANASSIST_REQUIRED_SCOPES = Object.freeze([
   ...YUANASSIST_BASE_SCOPES,
   'operator:read',
+  'operator:panel:read',
   'recruitment:read',
   'recruitment:write',
   'star:inventory:read',
@@ -103,6 +104,7 @@ export const FALLBACK_DESCRIPTIONS = {
   'inventory:write': '库存数据写入（只写）',
   'inventory:export': '库存数据导出',
   'operator:read': '密探数据读取（只读）',
+  'operator:panel:read': '密探面板计算',
   'operator:write': '密探数据写入（只写）',
   'operator:export': '密探数据导出',
   'operator:scan:write': '密探自动采集写入',
