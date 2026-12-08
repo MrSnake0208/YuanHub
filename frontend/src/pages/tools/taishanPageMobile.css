@@ -141,20 +141,60 @@
   }
 
   .tsf-advice-row {
-    grid-template-columns: 18px 30px minmax(0, 1fr) auto;
-    gap: 7px;
-    padding: 8px;
+    grid-template-columns: 18px 30px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    padding: 9px 10px;
   }
 
   .tsf-advice-rank {
     width: 18px;
     height: 18px;
     font-size: 11px;
+    margin-top: 6px;
   }
 
   .tsf-advice-av {
     width: 30px;
     height: 30px;
+    margin-top: 1px;
+  }
+
+  .tsf-help-popover {
+    inset-inline-start: 16px;
+    width: calc(100% - 32px);
+  }
+
+  .tsf-advice-cta {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-inline-start: 26px;
+  }
+
+  .tsf-advice-cta .tsf-mini-btn {
+    margin-inline-start: auto;
+  }
+
+  .tsf-skip-dock {
+    padding: 10px 16px 11px;
+    gap: 10px;
+  }
+
+  .tsf-skip-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    max-height: none;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-block: 1px;
+  }
+
+  .tsf-skip-chips::-webkit-scrollbar {
+    display: none;
   }
 
   /* 手机默认只显示当前选中关，彻底解决 40 人长列表问题 */

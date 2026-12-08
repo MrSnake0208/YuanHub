@@ -2059,6 +2059,281 @@
   scroll-margin-block: 74px 12px;
 }
 
+/* 弹层头：标题 + 说明浮层触发器（浮层不推挤布局） */
+.tsf-advice-sheet-head {
+  position: relative;
+  z-index: 2;
+}
+
+.tsf-advice-head-copy {
+  min-width: 0;
+}
+
+.tsf-advice-title-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tsf-help-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--ink-60);
+  flex: none;
+}
+
+.tsf-help-btn[aria-expanded="true"] {
+  background: var(--paper);
+  color: var(--tsf-strong);
+}
+
+.tsf-help-popover {
+  position: absolute;
+  inset-block-start: calc(100% - 4px);
+  inset-inline-start: 18px;
+  z-index: var(--z-popover);
+  width: min(336px, calc(100% - 36px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 12.5px/1.55 var(--font-b);
+  display: grid;
+  gap: 4px;
+}
+
+.tsf-help-popover p:last-child {
+  color: var(--ink-60);
+  font-size: 12px;
+}
+
+/* 建议行：稳定不重排 + 替换痕迹 + 无候选原位变淡 */
+.tsf-advice-row {
+  transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+.tsf-advice-row.is-replaced {
+  border-color: var(--tsf-accent-text);
+  background: var(--tsf-warm);
+}
+
+.tsf-advice-row.is-no-candidate {
+  border-style: dashed;
+  border-color: var(--tsf-line);
+  background: var(--cream);
+}
+
+.tsf-advice-row.is-no-candidate .tsf-advice-rank {
+  opacity: 0.6;
+}
+
+.tsf-advice-row.is-no-candidate .tsf-advice-av.is-placeholder {
+  background: var(--surface);
+  border-style: dashed;
+}
+
+.tsf-advice-action-text.is-no-candidate {
+  color: var(--ink-60);
+  font-family: var(--font-b);
+  font-weight: 700;
+}
+
+/* 行右侧双操作：次级「暂不培养」轻于主操作「看位置 / 填数值」 */
+.tsf-advice-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.tsf-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-h-sm);
+  padding: 0 9px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-60);
+  font: 600 12px/1 var(--font-b);
+  white-space: nowrap;
+}
+
+/* 行内贴底替换痕迹条（与按钮分区，不挤按钮） */
+.tsf-advice-trace {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 7px;
+  margin-top: 1px;
+  border-top: 1px dashed var(--tsf-line);
+  color: var(--ink-60);
+  font: 500 12px/1.4 var(--font-b);
+}
+
+.tsf-advice-trace-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tsf-advice-trace-text del {
+  color: var(--ink-35);
+  text-decoration-thickness: 1px;
+}
+
+.tsf-advice-trace-text b {
+  color: var(--tsf-strong);
+  font-weight: 700;
+}
+
+.tsf-trace-undo {
+  flex: none;
+  min-height: 26px;
+  padding: 0 4px;
+}
+
+/* 底部固定停靠区：已标记「暂不培养」名单（位于滚动体下方，增删不推挤上方建议列表） */
+.tsf-skip-dock {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 10px 18px 11px;
+  border-top: 1px solid var(--tsf-line);
+  background: var(--cream);
+}
+
+.tsf-skip-dock.is-all-restored {
+  background: var(--surface);
+}
+
+.tsf-skip-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tsf-skip-dock-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font: 700 12.5px/1.2 var(--font-b);
+}
+
+.tsf-skip-dock-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--tsf-strong);
+  font: 800 11px/1 var(--font-d);
+  font-variant-numeric: tabular-nums;
+}
+
+.tsf-skip-dock.is-all-restored .tsf-skip-dock-title {
+  color: var(--ink-60);
+}
+
+.tsf-skip-dock-restored {
+  color: var(--ink-60);
+  font: 500 12px/1.2 var(--font-b);
+}
+
+.tsf-skip-dock-action {
+  min-height: 26px;
+  padding: 0 4px;
+}
+
+.tsf-skip-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 76px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  list-style: none;
+}
+
+.tsf-skip-chip {
+  display: inline-grid;
+  grid-template-columns: 20px auto 33px;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 12px/1.2 var(--font-b);
+  white-space: nowrap;
+  transition: opacity 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.tsf-skip-chip img,
+.tsf-skip-chip .tsf-avatar-placeholder {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--paper);
+  font-size: 11px;
+  flex: none;
+}
+
+.tsf-skip-chip-ic {
+  color: var(--ink-35);
+}
+
+.tsf-sheet .tsf-skip-chip:focus-visible {
+  outline-offset: -2px;
+}
+
+/* 原位变淡：恢复单人时不删槽左移，避免连续点选误触 */
+.tsf-skip-chip.is-restored {
+  opacity: 0.56;
+  border-style: dashed;
+  background: var(--cream);
+  color: var(--ink-60);
+}
+
+.tsf-skip-chip.is-restored .tsf-skip-chip-name {
+  text-decoration: line-through;
+}
+
+.tsf-skip-chip-state {
+  color: var(--tsf-accent-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .tsf-help-btn:hover,
+  .tsf-skip-btn:hover:not(:disabled) {
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  .tsf-skip-chip:hover {
+    border-color: var(--tsf-strong);
+  }
+
+  .tsf-skip-chip:hover .tsf-skip-chip-ic {
+    color: var(--tsf-strong);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tsf-content *, .tsf-sheet * {
     transition-duration: 0s;

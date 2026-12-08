@@ -56,8 +56,9 @@
 
               <button type="button" class="v4-more-item" @click="onMoreAction('advice')">
                 <span class="v4-more-item-left"><Sparkles :size="14" aria-hidden="true" />培养建议</span>
-                <small v-if="suggestions.length" class="is-alert">{{ suggestions.length }} 条</small>
-                <small v-else>无</small>
+                <small :class="{ 'is-alert': suggestions.length }">
+                  {{ suggestions.length ? `${suggestions.length} 条` : '无' }}<template v-if="skippedTrainingIds.length"> · 跳过 {{ skippedTrainingIds.length }}</template>
+                </small>
               </button>
 
               <button type="button" class="v4-more-item" @click="onMoreAction('changes')">
@@ -445,13 +446,17 @@
     <!-- 从「更多」打开的培养建议 / 换人清单弹层 -->
     <MoreInfoSheet
       v-if="moreSheetMode"
+      :key="moreSheetMode"
       :mode="moreSheetMode"
       :suggestions="suggestions"
+      :skipped-ids="skippedTrainingIds"
+      :training-agent="trainingAgent"
       :garrison-changes="garrisonChanges"
       :change-names="changeNames"
       @close="closeMoreSheet()"
       @open-panel="onMoreOpenPanel"
       @locate-seat="onMoreLocateSeat"
+      @update:skipped-ids="setSkippedTraining"
     />
 
   </div>
@@ -510,6 +515,7 @@ const battleLineups = shallowRef({})
 const recordedGarrisons = shallowRef({})
 const completedGarrisons = shallowRef({})
 const pinnedGarrisons = shallowRef({})
+const skipTraining = shallowRef({})
 const panelOverrides = shallowRef({})
 const boxState = ref('loading')
 const panelsRetrying = ref(false)
@@ -534,6 +540,8 @@ const battleSummary = computed(() => {
 const actualGarrison = computed(() => recordedGarrisons.value[currentRule.value.id] ?? {})
 const completed = computed(() => completedGarrisons.value[currentRule.value.id] ?? {})
 const pins = computed(() => pinnedGarrisons.value[currentRule.value.id] ?? {})
+const skippedTrainingIds = computed(() => skipTraining.value[currentRule.value.id] ?? [])
+const skippedTrainingSet = computed(() => new Set(skippedTrainingIds.value))
 const pinCount = computed(() => Object.values(pins.value).flat().filter(Boolean).length)
 const effectiveBox = computed(() => applyPanelOverrides(rawBox.value, panelOverrides.value))
 const agentsById = computed(() => new Map(effectiveBox.value.map(agent => [agent.id, agent])))
@@ -550,6 +558,10 @@ function recordedAgent(id) {
     prof: tokens(operator?.prof), subProf: subProfList(operator),
     level: null, attack: null, hp: null,
   }
+}
+
+function trainingAgent(id) {
+  return agentsById.value.get(id) ?? recordedAgent(id)
 }
 
 const completedCharacters = computed(() => new Set(Object.entries(actualGarrison.value).flatMap(([key, ids]) =>
@@ -579,7 +591,7 @@ const basePlan = computed(() => solveGarrison(currentRule.value, effectiveBox.va
   ...planSettings(), includeSuggestions: false,
 }))
 const plan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
-  ...planSettings(), borrowOptions,
+  ...planSettings(), borrowOptions, skipTraining: skippedTrainingSet.value,
 }))
 const finalPreview = computed(() => {
   const finalIds = battleLineups.value.final
@@ -902,6 +914,7 @@ function readPreferences(key) {
   recordedGarrisons.value = {}
   completedGarrisons.value = {}
   pinnedGarrisons.value = {}
+  skipTraining.value = {}
   panelOverrides.value = {}
   if (!key) return
   try {
@@ -921,6 +934,12 @@ function readPreferences(key) {
         .filter(([key, ids]) => /^\d+-\d+$/.test(key) && Array.isArray(ids))
         .map(([key, ids]) => [key, ids.slice(0, rule.perCondition).map(id => typeof id === 'string' && id ? id : null)])),
     ]))
+    skipTraining.value = Object.fromEntries(Object.keys(TAISHAN_RULES).flatMap(ruleId => {
+      const ids = saved?.skipTraining?.[ruleId]
+      return Array.isArray(ids)
+        ? [[ruleId, uniqueIds(ids.filter(id => typeof id === 'string' || typeof id === 'number').map(String))]]
+        : []
+    }))
     completedGarrisons.value = Object.fromEntries(Object.entries(TAISHAN_RULES).map(([id, rule]) => [
       id, Object.fromEntries(rule.stages.flatMap((stage, index) => {
         const source = saved?.completedGarrison?.[id]?.[index]
@@ -957,11 +976,17 @@ function savePreferences() {
       actualGarrison: recordedGarrisons.value,
       completedGarrison: completedGarrisons.value,
       pinnedGarrison: pinnedGarrisons.value,
+      skipTraining: skipTraining.value,
       panelOverrides: panelOverrides.value,
     }))
   } catch {
     void dialog.alert({ title: '浏览器存储不可用', message: '修改已用于当前排布。刷新或离开页面后需要重新设置。' })
   }
+}
+
+function setSkippedTraining(ids) {
+  skipTraining.value = { ...skipTraining.value, [currentRule.value.id]: ids }
+  savePreferences()
 }
 
 function panelFeedback(result, failed, usesEstimate) {

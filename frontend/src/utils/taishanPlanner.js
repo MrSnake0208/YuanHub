@@ -155,31 +155,59 @@ export function vacancyHint(suggestion) {
   return suggestion.kind === 'missing-panel' ? '补面板' : `推 ${suggestion.agent.name}`
 }
 
-function buildSuggestions(seats, candidates, current, available) {
+function buildSuggestions(seats, candidates, current, available, skipTraining) {
   const maximumTrainingCost = Math.max(0, ...candidates.flat().map(option => option.training))
   const moveWeight = seats.length + 1
   const currentCharacters = current.map(option => option && characterIdOf(option.agent))
   // 保住已填席位，培养费用相同才比较换位数。
   const keepSeatCost = (maximumTrainingCost * seats.length + 1) * moveWeight
-  const future = minCostMatch(candidates.map((options, index) => options.map(option => ({
+  const futureOptions = candidates.map((options, index) => options.map(option => ({
     ...option,
     cost: option.training * moveWeight + Number(currentCharacters[index] !== characterIdOf(option.agent)) +
       (current[index] ? 0 : keepSeatCost),
-  }))), available)
+  })))
+  const isSkipped = option => option.deficits.length > 0 && skipTraining.has(option.agent.id)
+  const future = minCostMatch(skipTraining.size
+    ? futureOptions.map(options => options.filter(option => !isSkipped(option)))
+    : futureOptions, available)
+  let unfilteredFuture
   const currentSeatByCharacter = new Map()
   currentCharacters.forEach((id, index) => {
     if (id != null) currentSeatByCharacter.set(id, index)
   })
 
+  function replacementChain(assignment, index) {
+    const chain = []
+    for (let targetIndex = index; targetIndex != null;) {
+      const option = assignment[targetIndex]
+      if (!option) return []
+      chain.push({ option, targetIndex })
+      targetIndex = currentSeatByCharacter.get(characterIdOf(option.agent))
+    }
+    return chain
+  }
+
   const result = []
   seats.forEach((vacancy, index) => {
     if (current[index]) return
-    const incomingAgent = future[index]?.agent ?? null
+    const chain = replacementChain(future, index)
+    const incomingAgent = chain[0]?.option.agent ?? null
     if (!incomingAgent) {
+      const skippedAgents = new Map()
+      if (skipTraining.size) {
+        // 被排除的培养动作也可能在换位链的另一头，而非直接补空位。
+        unfilteredFuture ??= minCostMatch(futureOptions, available)
+        const blockedChain = replacementChain(unfilteredFuture, index).map(({ option }) => option)
+        if (blockedChain.some(isSkipped)) {
+          for (const option of [...candidates[index], ...blockedChain]) {
+            if (isSkipped(option)) skippedAgents.set(option.agent.id, option.agent)
+          }
+        }
+      }
       result.push({
         id: vacancy.key, vacancyKey: vacancy.key, seatKey: vacancy.key, stageIdx: vacancy.stageIdx,
         stageName: vacancy.stageName, condTitle: vacancy.condTitle, kind: 'no-candidate',
-        incomingAgent, direct: true,
+        incomingAgent, direct: true, skippedAgents: [...skippedAgents.values()],
         actionText: '需要招募符合条件的密探',
         gapDetail: '当前账号可用的同条件密探不足', cost: Infinity,
       })
@@ -188,8 +216,7 @@ function buildSuggestions(seats, candidates, current, available) {
 
     // 从当前空席沿换位链找到每项培养动作，并保留该动作实际对应的目标席。
     let previousSeat = vacancy
-    for (let targetIndex = index; targetIndex != null;) {
-      const option = future[targetIndex]
+    for (const { option, targetIndex } of chain) {
       const target = seats[targetIndex]
       const needsPanel = option.deficits.some(gap => gap.current == null && gap.field !== 'level')
       if (option.deficits.length) {
@@ -217,7 +244,6 @@ function buildSuggestions(seats, candidates, current, available) {
         })
       }
       previousSeat = target
-      targetIndex = currentSeatByCharacter.get(characterIdOf(option.agent))
     }
   })
 
@@ -227,7 +253,7 @@ function buildSuggestions(seats, candidates, current, available) {
 
 export function solveGarrison(rule, box, lineupIds, {
   clearedStages = rule.stages.length, actualGarrison = {}, includeSuggestions = true, pins = {},
-  completed = {}, recordedAgent, borrowOptions,
+  completed = {}, recordedAgent, borrowOptions, skipTraining = new Set(),
 } = {}) {
   const lineupCharacters = lineupCharacterIds(box, lineupIds)
   const available = box.filter(agent => !lineupCharacters.has(characterIdOf(agent)))
@@ -337,7 +363,9 @@ export function solveGarrison(rule, box, lineupIds, {
     }
   }
   const missingTotal = seats.length - filledTotal
-  const suggestions = missingTotal && includeSuggestions ? buildSuggestions(autoSeats, candidates, assignment, autoAgents) : []
+  const suggestions = missingTotal && includeSuggestions
+    ? buildSuggestions(autoSeats, candidates, assignment, autoAgents, skipTraining)
+    : []
   const firstSuggestion = new Map()
   for (const item of suggestions) {
     if (!firstSuggestion.has(item.vacancyKey)) firstSuggestion.set(item.vacancyKey, item)
