@@ -112,6 +112,7 @@ export function resourceEquivalents(counts) {
   return {
     fuchuanPity: (counts.fuchuan || 0) / 40,
     tianjiPity: (counts.tianjifuchuan || 0) / 40,
+    baijinbiDraws: Math.floor((counts.baijinbi || 0) / 200),
     zhuyuWhiteCoin: (counts.zhuyu || 0) * 50
   }
 }

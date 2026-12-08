@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { ITEM_CATALOG } from '../src/data/inventory/catalog.js'
 import { GAME_BAG_ITEM_IDS, buildItemCategorySections, resourceEquivalents, sortItemsByGameOrder, sortStockEditItems, visibleInventoryItems } from '../src/data/inventory/itemSections.js'
 
-test('抽卡保底分别按两种符传计算，茱萸换算白金币', function () {
-  assert.deepEqual(resourceEquivalents({ fuchuan: 40, tianjifuchuan: 39, zhuyu: 3 }), {
+test('抽卡保底分别按两种符传计算，白金币按 200 折合抽数，茱萸换算白金币', function () {
+  assert.deepEqual(resourceEquivalents({ fuchuan: 40, tianjifuchuan: 39, baijinbi: 42317, zhuyu: 3 }), {
     fuchuanPity: 1,
     tianjiPity: 0.975,
+    baijinbiDraws: 211,
     zhuyuWhiteCoin: 150
   })
-  assert.deepEqual(resourceEquivalents({}), { fuchuanPity: 0, tianjiPity: 0, zhuyuWhiteCoin: 0 })
+  assert.deepEqual(resourceEquivalents({}), { fuchuanPity: 0, tianjiPity: 0, baijinbiDraws: 0, zhuyuWhiteCoin: 0 })
 })
 
 test('背包游戏顺序覆盖指定道具', function () {
