@@ -637,7 +637,6 @@ function selectTicket(id) {
 
 function replaceTicketQuery(id) {
   const query = { ...route.query }
-  delete query.space
   if (id) query.id = id
   else delete query.id
   return router.replace({ query })

@@ -65,7 +65,6 @@ data class FeedbackMessageResponse(
  */
 data class FeedbackReportResponse(
     val id: String,
-    val spaceId: String = "yuanhub",
     val type: String,
     val category: String?,
     val area: String,
@@ -109,6 +108,8 @@ data class FeedbackReportResponse(
     val handledAt: Instant? = null,
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val parking: FeedbackParkingResponse? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val product: String? = null,
 ) {
     data class QuotaInfo(
         val pendingCount: Int,
@@ -168,7 +169,6 @@ data class FeedbackParkingResponse(val at: Instant, val reason: String?, val by:
  */
 data class FeedbackReportListItem(
     val id: String,
-    val spaceId: String = "yuanhub",
     val type: String,
     val category: String?,
     val area: String,
@@ -195,6 +195,8 @@ data class FeedbackReportListItem(
     val messageCount: Int? = null,
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val parking: FeedbackParkingResponse? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val fileCount: Int? = null,
 )
 
 /**
@@ -212,3 +214,5 @@ data class FeedbackReportListResponse(
 )
 
 data class FeedbackUnreadItem(val id: String, val lastReporterMessageId: String?)
+
+data class FeedbackUnreadProductsResponse(val products: List<String>)

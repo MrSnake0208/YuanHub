@@ -104,27 +104,6 @@ class FeedbackPublicAdministrationServiceTest {
     }
 
     @Test
-    fun `even administrators cannot merge tickets across spaces`() {
-        allowManage()
-        every { ticketRepository.findById("a") } returns Optional.of(ticket("a").copy(spaceId = "partner-a"))
-        every { ticketRepository.findById("b") } returns Optional.of(ticket("b").copy(spaceId = "partner-b"))
-        assertEquals(
-            400,
-            assertThrows(ApiResultException::class.java) {
-                service.merge("admin", "a", FeedbackMergeRequest("b"))
-            }.statusCode,
-        )
-        verify(exactly = 0) { queryRepository.setMergedInto(any(), any()) }
-    }
-
-    @Test
-    fun `partner version options never expose main-site draft versions`() {
-        every { accessService.querySpaces("partner", "partner-a") } returns setOf("partner-a")
-        assertEquals(emptyList<Any>(), service.versionOptions("partner", "partner-a"))
-        verify(exactly = 0) { changelogEntryRepository.findAll() }
-    }
-
-    @Test
     fun `举报即使授权也不能公开或改类且不会写库`() {
         allowManage()
         for (report in listOf(
@@ -468,7 +447,7 @@ class FeedbackPublicAdministrationServiceTest {
 
     @Test
     fun `反馈管理员可读取草稿与已发布版本选项但看不到正文`() {
-        every { accessService.operatorAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
+        every { accessService.operatorCatalogAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
         every { changelogEntryRepository.findAll() } returns listOf(
             changelogEntry("chg_pub", publishedLabel = "0.0.1-beta.7"),
             changelogEntry("chg_draft", workingLabel = "0.0.1-beta.8"),
@@ -487,7 +466,7 @@ class FeedbackPublicAdministrationServiceTest {
 
     @Test
     fun `无反馈管理权限不能读取版本选项`() {
-        every { accessService.operatorAreas("user") } returns emptySet()
+        every { accessService.operatorCatalogAreas("user") } returns emptySet()
 
         val error = assertThrows(ApiResultException::class.java) {
             service.versionOptions("user")

@@ -11,6 +11,7 @@ import {
   getManagedFeedback,
   getFeedbackAccess,
   getFeedbackQueueCounts,
+  getMyFeedbackUnreadProducts,
   listFeedbackVersionOptions,
   listManagedFeedback,
   listWorkflowFeedback,
@@ -55,7 +56,7 @@ test('超级管理员板块写接口发送名称并保留稳定标识', async ()
   })
   assert.match(calls[0].url, /\/v1\/admin\/feedback-categories$/)
   assert.equal(calls[0].method, 'POST')
-  assert.deepEqual(calls[0].body, { label: '新板块', space_id: 'yuanhub' })
+  assert.deepEqual(calls[0].body, { label: '新板块' })
   assert.match(calls[1].url, /\/v1\/admin\/feedback-categories\/CUSTOM_TEST$/)
   assert.equal(calls[1].method, 'PUT')
   assert.deepEqual(calls[1].body, { label: '新名称' })
@@ -66,7 +67,7 @@ test('板块排序发送新旧完整顺序并保留后端返回顺序和隐藏�
   const result = await withFetch(async (url, options) => {
     assert.match(String(url), /\/v1\/admin\/feedback-categories\/order$/)
     assert.equal(options.method, 'PUT')
-    assert.deepEqual(JSON.parse(options.body), { keys: ['OTHER', 'CALENDAR'], expected_keys: ['CALENDAR', 'OTHER'], space_id: 'yuanhub' })
+    assert.deepEqual(JSON.parse(options.body), { keys: ['OTHER', 'CALENDAR'], expected_keys: ['CALENDAR', 'OTHER'] })
     return apiResponse(catalog)
   }, () => reorderFeedbackCategories(['OTHER', 'CALENDAR'], ['CALENDAR', 'OTHER']))
   assert.deepEqual(result, catalog)
@@ -150,7 +151,6 @@ test('创建反馈发送 type/category 字段', async () => {
     assertDiagnosticsPayload(body.diagnostics)
     delete body.diagnostics
     assert.deepEqual(body, {
-      space_id: 'yuanhub',
       type: 'BUG',
       category: 'INVENTORY',
       content: '坏了',
@@ -208,7 +208,6 @@ test('创建反馈兼容旧的 type/category/area 请求', async () => {
   assertDiagnosticsPayload(body.diagnostics)
   delete body.diagnostics
   assert.deepEqual(body, {
-    space_id: 'yuanhub',
     type: 'BUG',
     category: 'INVENTORY',
     content: '坏了',
@@ -498,17 +497,23 @@ test('列表类型、板块筛选和管理视图使用 type/category/mine 查询
   assert.match(requestUrl, /mine=false/)
 })
 
-test('个人和管理列表使用固定的 mine 语义', async () => {
+test('产品筛选只发送给个人列表，产品未读独立于列表分页', async () => {
   const requestUrls = []
   await withFetch(async (url) => {
     requestUrls.push(String(url))
+    if (String(url).endsWith('/unread-products')) return apiResponse({ products: ['yuanassist'] })
     return apiResponse({ reports: [], total: 0, page: 1, page_size: 20 })
   }, async () => {
-    await listMyFeedback({ mine: false })
-    await listManagedFeedback({ mine: true })
+    await listMyFeedback({ mine: false, product: 'yuanassist', page: 2 })
+    await listManagedFeedback({ mine: true, product: 'yuanassist' })
+    assert.deepEqual(await getMyFeedbackUnreadProducts(), ['yuanassist'])
   })
   assert.match(requestUrls[0], /mine=true/)
+  assert.match(requestUrls[0], /product=yuanassist/)
+  assert.match(requestUrls[0], /page=2/)
   assert.match(requestUrls[1], /mine=false/)
+  assert.doesNotMatch(requestUrls[1], /product=/)
+  assert.match(requestUrls[2], /\/v1\/reports\/unread-products$/)
 })
 
 test('反馈授权候选搜索使用管理员接口并保留邮箱身份信息', async () => {
@@ -764,21 +769,11 @@ test('板块隐藏和恢复发送布尔状态并编码稳定标识', async () =>
   }
 })
 
-test('反馈提交使用主站标识，列表、统计和版本使用默认范围，上传选择私有存储', async () => {
-  const calls = []
-  await withFetch(async (url, options) => {
-    calls.push({ url: String(url), body: options.body })
-    if (String(url).includes('/v1/reports?') || String(url).includes('/queue?')) return apiResponse({ items: [], total: 0 })
-    if (String(url).includes('version-options')) return apiResponse([])
-    return apiResponse({ id: 'ticket-a', space_id: 'yuanhub' })
+test('反馈图片上传选择私有存储', async () => {
+  await withFetch(async url => {
+    assert.match(String(url), /\/v1\/media\/upload\?feedback=true$/)
+    return apiResponse({ id: 'image' })
   }, async () => {
-    await createFeedback({ category: 'CUSTOM_A', content: 'test' })
-    await listMyFeedback()
-    await getFeedbackQueueCounts(['ALL'])
-    await listFeedbackVersionOptions()
     await uploadMedia(new File(['x'], 'screen.png', { type: 'image/png' }), true)
   })
-  assert.equal(JSON.parse(calls[0].body).space_id, 'yuanhub')
-  for (const call of calls.slice(1, 4)) assert.equal(new URL(call.url, 'https://example.test').searchParams.has('spaceId'), false)
-  assert.match(calls[4].url, /\/v1\/media\/upload\?feedback=true$/)
 })

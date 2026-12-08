@@ -5,11 +5,12 @@ import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.controller.response.user.MaaUserInfo
 import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
 import com.lhs.share.hub.controller.report.request.FeedbackStatusUpdateRequest
+import com.lhs.share.hub.repository.FeedbackCategoryCatalogRepository
 import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
 import com.lhs.share.hub.repository.FeedbackTicketRepository
-import com.lhs.share.hub.repository.entity.FeedbackCategory
 import com.lhs.share.hub.repository.entity.FeedbackMessage
 import com.lhs.share.hub.repository.entity.FeedbackTicket
+import com.lhs.share.hub.repository.entity.Notification
 import com.lhs.share.hub.service.HubUserInfoService
 import com.lhs.share.hub.service.notification.NotificationService
 import com.lhs.share.testinfra.TestMongo
@@ -28,6 +29,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.MongoTransactionManager
 import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.Optional
@@ -61,7 +63,7 @@ class FeedbackPersistenceMongoTest {
         }
         every { access.canManage("admin", any()) } returns true
         every { access.canControlTicket("admin", any()) } returns true
-        every { access.operatorAreas("admin") } returns FeedbackArea.all
+        every { access.operatorCatalogAreas("admin") } returns FeedbackArea.all
         every { users.get(any()) } answers { MaaUserInfo(firstArg(), "Synthetic feedback user") }
     }
 
@@ -69,6 +71,32 @@ class FeedbackPersistenceMongoTest {
     fun cleanup() {
         TestMongo.dropDatabase(client, database)
         client.close()
+    }
+
+    @Test
+    fun `旧目录和工单的多余字段不影响分类、授权查询和本人记录`() {
+        val catalog = mongo.getCollection("feedback_category_catalog")
+        catalog.insertOne(
+            Document("_id", "feedback").append("version", 0L)
+                .append("spaces", listOf(Document("_id", "partner")))
+                .append("categories", listOf(Document("key", "MAAYUAN").append("label", "麻圆").append("spaceId", "partner"))),
+        )
+        val repository = MongoRepositoryFactory(mongo).getRepository(FeedbackCategoryCatalogRepository::class.java)
+        assertEquals("麻圆", FeedbackCategoryService(repository).label("MAAYUAN"))
+
+        val collection = mongo.getCollection("feedback_tickets")
+        for (id in listOf("missing", "null", "former")) {
+            val document = Document()
+            mongo.converter.write(ticket(id).copy(workArea = FeedbackArea.OPERATOR), document)
+            if (id != "missing") document["spaceId"] = if (id == "null") null else "partner"
+            collection.insertOne(document)
+        }
+        mongo.insert(ticket("other-category").copy(workArea = FeedbackArea.STAR))
+        mongo.insert(ticket("other-owner").copy(reporterUserId = "other", workArea = FeedbackArea.OPERATOR))
+        val page = queries.search(null, null, null, null, null, null, PageRequest.of(0, 1), workAreas = setOf(FeedbackArea.OPERATOR))
+        assertEquals(4L, page.totalElements)
+        val mine = queries.search("reporter", null, null, null, null, null, PageRequest.of(0, 10))
+        assertEquals(setOf("missing", "null", "former", "other-category"), mine.content.map { it.id }.toSet())
     }
 
     @Test
@@ -186,7 +214,7 @@ class FeedbackPersistenceMongoTest {
     }
 
     @Test
-    fun `用户按有效板块筛选历史改类工单`() {
+    fun `玩家板块、产品和未读回复使用同一工作分类且先过滤再分页`() {
         mongo.insert(ticket("reclassified").copy(workArea = FeedbackArea.STAR))
         val pageable = PageRequest.of(0, 100)
 
@@ -195,6 +223,37 @@ class FeedbackPersistenceMongoTest {
 
         assertEquals(setOf("reclassified"), star.content.mapNotNull { it.id }.toSet())
         assertTrue(operator.isEmpty)
+
+        mongo.insert(ticket("maa-legacy").copy(workArea = null, area = " maayuan ", category = FeedbackArea.YUANASSIST))
+        mongo.insert(ticket("assist").copy(workArea = FeedbackArea.YUANASSIST, area = FeedbackArea.MAAYUAN))
+        mongo.insert(ticket("account").copy(workArea = null, area = FeedbackArea.ACCOUNT, category = FeedbackArea.MAAYUAN))
+        mongo.insert(ticket("another-player").copy(workArea = FeedbackArea.MAAYUAN, reporterUserId = "other"))
+        mongo.insert(ticket("diagnostic").copy(workArea = FeedbackArea.MAAYUAN, source = "maayuan_diagnostic"))
+        val firstPage = PageRequest.of(0, 1, Sort.Direction.ASC, "id")
+        val hub = queries.search("reporter", null, null, null, null, "Synthetic", firstPage, product = FeedbackProduct.YUANHUB)
+        assertEquals(2L, hub.totalElements)
+        assertEquals("account", hub.content.single().id)
+        val maa = queries.search("reporter", null, null, null, null, null, firstPage, product = FeedbackProduct.MAAYUAN)
+        assertEquals(1L, maa.totalElements)
+        assertEquals("maa-legacy", maa.content.single().id)
+        val assist = queries.search("reporter", null, null, null, FeedbackArea.YUANASSIST, null, firstPage, product = FeedbackProduct.YUANASSIST)
+        assertEquals("assist", assist.content.single().id)
+
+        val reply = Notification(userId = "reporter", kind = "FEEDBACK_REPLY", title = "回复", body = "示例", refType = "FEEDBACK", refId = "assist")
+        mongo.insert(
+            listOf(
+                reply,
+                reply.copy(),
+                reply.copy(refId = "maa-legacy", readAt = Instant.now()),
+                reply.copy(refId = "reclassified", kind = "FEEDBACK_STATUS_UPDATED"),
+                reply.copy(refId = "another-player"),
+                reply.copy(refId = "diagnostic"),
+                reply.copy(refId = "missing"),
+                reply.copy(refId = "account", userId = "other"),
+            ),
+            Notification::class.java,
+        )
+        assertEquals(listOf("yuanassist"), queries.unreadReplyProducts("reporter", FeedbackArea.all))
     }
 
     @Test
@@ -258,13 +317,10 @@ class FeedbackPersistenceMongoTest {
             teamReadReporterIndex = 0,
             updatedAt = old.updatedAt.plusSeconds(1),
         )
-        every { access.querySpaces("admin", null) } returns setOf("yuanhub")
-        every { access.operatorAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
-        every { categories.list() } returns FeedbackArea.labels.map { (key, label) -> FeedbackCategory(key, label) }
+        every { access.operatorCatalogAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
         assertTrue(service.unreadSummary("admin").isEmpty())
         assertEquals(0, queries.saveIfUnchanged(old, withNewMessage)?.teamReadReporterIndex)
         mongo.insert(withNewMessage.copy(id = "foreign-area", workArea = FeedbackArea.STAR))
-        mongo.insert(withNewMessage.copy(id = "foreign-space", spaceId = "partner"))
         mongo.insert(withNewMessage.copy(id = "diagnostic", source = "maayuan_diagnostic"))
         val unread = service.unreadSummary("admin").single()
         assertEquals("read", unread.id)

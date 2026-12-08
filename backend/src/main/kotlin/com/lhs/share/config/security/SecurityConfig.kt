@@ -145,8 +145,6 @@ class SecurityConfig(
                 "/v1/level/catalog",
                 "/v1/level/catalog/**",
                 "/v1/changelog/**",
-                "/v1/reports/public/spaces",
-                "/v1/reports/public/spaces/*",
                 "/v1/operator/share/view/**",
                 "/v1/star/share/view/**",
                 "/avatar/**",

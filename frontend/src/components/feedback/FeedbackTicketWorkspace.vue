@@ -1,8 +1,8 @@
 <template>
-  <section v-if="workflow" class="ticket-workspace fw-split" :class="{ 'show-detail': phoneDetail }" aria-label="反馈工作台">
-    <section ref="listPanel" class="fw-list" aria-label="反馈工单列表" tabindex="-1">
+  <section v-if="workflow" class="ticket-workspace fw-split" :class="{ 'show-detail': phoneDetail, 'is-player-workspace': player }" :aria-label="player ? '我的反馈' : '反馈工作台'">
+    <section ref="listPanel" class="fw-list" aria-label="反馈工单列表" tabindex="-1" :inert="player && phoneDetail ? true : undefined">
       <slot name="search" />
-      <div v-if="loading" class="fw-rows" role="status">
+      <div v-if="loading && (!player || !items.length)" class="fw-rows" role="status">
         <span class="sr-only skeleton-status">正在加载工单…</span>
         <div v-for="i in 7" :key="i" class="fw-row fw-skel" aria-hidden="true"><i class="skeleton-fill" /><i class="skeleton-fill" /></div>
       </div>
@@ -14,12 +14,12 @@
         <Inbox :size="26" aria-hidden="true" /><strong>{{ emptyMessage }}</strong>
         <slot name="empty" />
       </div>
-      <ul v-else class="fw-rows" aria-label="反馈工单列表">
+      <ul v-else class="fw-rows" aria-label="反馈工单列表" :inert="player && loading ? true : undefined" :aria-busy="player && loading ? true : undefined">
         <li v-for="item in items" :key="item.id">
           <button
             class="fw-row"
             type="button"
-            :class="{ selected: item.id === selectedId, 'needs-reply': needsReply(item) }"
+            :class="{ selected: item.id === selectedId, 'needs-reply': !player && needsReply(item), 'is-unread': player && isUnread(item) }"
             :data-ticket-id="item.id"
             :aria-current="item.id === selectedId ? 'true' : undefined"
             @click="$emit('select', item.id)"
@@ -30,30 +30,34 @@
             </span>
             <time :datetime="item.updatedAt || item.createdAt" :title="absoluteTime(item.updatedAt || item.createdAt)">{{ relativeTime(item.updatedAt || item.createdAt) }}</time>
             <span class="fw-row-meta">
-              <span class="fw-row-name" :title="reporterName(item)">{{ reporterName(item) }}</span>
-              <span class="fw-tag" :title="categoryLabel(item.workArea)">{{ categoryLabel(item.workArea) }}</span>
+              <span v-if="player" class="feedback-player-status" :class="'status-' + item.status">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
+              <span v-else class="fw-row-name" :title="reporterName(item)">{{ reporterName(item) }}</span>
+              <span v-if="showCategory" class="fw-tag" :title="categoryLabel(item.workArea)">{{ categoryLabel(item.workArea) }}</span>
               <span v-if="imageCount(item) > 0" class="fw-row-icon" :aria-label="imageCount(item) + ' 张截图'" :title="imageCount(item) + ' 张截图'"><ImageIcon :size="13" aria-hidden="true" />{{ imageCount(item) }}</span>
+              <span v-if="player && item.fileCount > 0" class="fw-row-icon" :aria-label="item.fileCount + ' 个附件'" :title="item.fileCount + ' 个附件'"><Paperclip :size="13" aria-hidden="true" />{{ item.fileCount }}</span>
               <span v-if="messageCount(item) > 1" class="fw-row-icon" :aria-label="messageCount(item) + ' 条消息'" :title="messageCount(item) + ' 条消息'"><MessagesSquare :size="13" aria-hidden="true" />{{ messageCount(item) }}</span>
             </span>
-            <span v-if="item.parking && showParking" class="fw-row-state is-parked">搁置</span>
-            <span v-else-if="needsReply(item)" class="fw-row-state">{{ item.hasAdminReply ? '待回复' : '新反馈' }}</span>
+            <span v-if="player && isUnread(item)" class="fw-row-state">{{ unreadReplyIds.includes(item.id) ? '有新回复' : '有新更新' }}</span>
+            <span v-else-if="!player && item.parking && showParking" class="fw-row-state is-parked">搁置</span>
+            <span v-else-if="!player && needsReply(item)" class="fw-row-state">{{ item.hasAdminReply ? '待回复' : '新反馈' }}</span>
           </button>
         </li>
       </ul>
-      <footer v-if="!loading && !error && items.length" class="fw-pager" aria-label="工单分页">
+      <footer v-if="(player || !loading) && !error && items.length" class="fw-pager" aria-label="工单分页">
         <span>{{ resultStart }}–{{ resultEnd }} / 共 {{ total }} 条</span>
         <div>
-          <button class="fw-icon-btn" type="button" :disabled="page <= 1" aria-label="首页" title="首页" @click="$emit('page', 1)"><ChevronsLeft :size="16" /></button>
-          <button class="fw-icon-btn" type="button" :disabled="page <= 1" aria-label="上一页" title="上一页" @click="$emit('page', page - 1)"><ChevronLeft :size="16" /></button>
-          <button class="fw-icon-btn" type="button" :disabled="page >= totalPages" aria-label="下一页" title="下一页" @click="$emit('page', page + 1)"><ChevronRight :size="16" /></button>
-          <button class="fw-icon-btn" type="button" :disabled="page >= totalPages" aria-label="末页" title="末页" @click="$emit('page', totalPages)"><ChevronsRight :size="16" /></button>
+          <button class="fw-icon-btn" type="button" :disabled="loading || page <= 1" aria-label="首页" title="首页" @click="$emit('page', 1)"><ChevronsLeft :size="16" /></button>
+          <button class="fw-icon-btn" type="button" :disabled="loading || page <= 1" aria-label="上一页" title="上一页" @click="$emit('page', page - 1)"><ChevronLeft :size="16" /></button>
+          <strong v-if="player" class="fw-page-num">{{ page }} / {{ totalPages }}</strong>
+          <button class="fw-icon-btn" type="button" :disabled="loading || page >= totalPages" aria-label="下一页" title="下一页" @click="$emit('page', page + 1)"><ChevronRight :size="16" /></button>
+          <button class="fw-icon-btn" type="button" :disabled="loading || page >= totalPages" aria-label="末页" title="末页" @click="$emit('page', totalPages)"><ChevronsRight :size="16" /></button>
         </div>
       </footer>
       <div v-if="!phoneDetail && $slots.notice" class="fw-list-notice"><slot name="notice" /></div>
     </section>
 
     <section
-      v-if="selectedItem"
+      v-if="selectedItem && (!isPhone || !previewSelection)"
       ref="detailPanel"
       class="fw-detail"
       :class="{ 'is-short-viewport': shortViewport }"
@@ -198,6 +202,7 @@ import {
   Inbox,
   MessageSquareText,
   MessagesSquare,
+  Paperclip,
   RefreshCw,
   X
 } from '@lucide/vue'
@@ -206,6 +211,7 @@ const props = defineProps({
   items: { type: Array, default: () => [] },
   selectedId: { type: String, default: '' },
   selectedItem: { type: Object, default: null },
+  previewSelection: Boolean,
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
   emptyMessage: { type: String, default: '暂无反馈工单' },
@@ -216,10 +222,13 @@ const props = defineProps({
   showReporter: { type: Boolean, default: false },
   showParking: Boolean,
   workflow: { type: Boolean, default: false },
+  player: Boolean,
+  showCategory: { type: Boolean, default: true },
   backdropBusy: Boolean,
   backdropDirty: Boolean,
   confirmBackdropDiscard: Function,
   unreadFeedbackIds: { type: Array, default: () => [] },
+  unreadReplyIds: { type: Array, default: () => [] },
   categoryLabel: { type: Function, required: true },
   statusLabel: { type: Function, required: true },
   formatDate: { type: Function, required: true }
@@ -232,7 +241,7 @@ const detailCloseButton = ref(null)
 const copyMessage = ref('')
 const { isPhone } = useViewportTier()
 const selectedItem = computed(() => props.selectedItem || props.items.find(item => item.id === props.selectedId) || (props.selectedId ? { id: props.selectedId } : null))
-const phoneDetail = computed(() => props.workflow && isPhone.value && Boolean(selectedItem.value))
+const phoneDetail = computed(() => props.workflow && isPhone.value && Boolean(selectedItem.value) && !props.previewSelection)
 const scrollBody = ref(null)
 const modalOpen = () => !props.workflow && Boolean(selectedItem.value)
 const backdropClose = useBackdropClose(() => emit('close'), {
@@ -268,10 +277,10 @@ watch([() => props.selectedId, () => props.loading], async ([id, loading], [prev
     await nextTick()
     if (id !== props.selectedId) return
     if (scrollBody.value) scrollBody.value.scrollTop = 0
-    detailPanel.value?.querySelector('h2')?.focus({ preventScroll: true })
+    if (!props.previewSelection) detailPanel.value?.querySelector('h2')?.focus({ preventScroll: true })
     return
   }
-  if (!id && previousId) returnTarget = listAnchor
+  if (!id && previousId && (!props.player || isPhone.value || detailPanel.value?.contains(document.activeElement))) returnTarget = listAnchor
   if (id || loading || !returnTarget) return
   await nextTick()
   if (props.selectedId || props.loading || !listPanel.value || !returnTarget) return
@@ -331,7 +340,7 @@ function reporterName(item) {
 }
 
 function isUnread(item) {
-  return item && (props.workflow
+  return item && (props.workflow && !props.player
     ? item.status === 'OPEN' && !item.mergedIntoId && !item.parking && item.teamUnread
     : props.unreadFeedbackIds.includes(String(item.id)))
 }

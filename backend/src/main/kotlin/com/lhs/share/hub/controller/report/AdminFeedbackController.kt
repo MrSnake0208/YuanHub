@@ -82,7 +82,6 @@ class AdminFeedbackController(
         @RequestParam(required = false) q: String?,
         @RequestParam(defaultValue = "updatedAt") sortBy: String = "updatedAt",
         @RequestParam(defaultValue = "desc") sortOrder: String = "desc",
-        @RequestParam(required = false) spaceId: String? = null,
         @RequestParam(required = false) source: String? = null,
         @RequestParam(required = false) feature: String? = null,
         @RequestParam(required = false) outcome: String? = null,
@@ -94,7 +93,7 @@ class AdminFeedbackController(
         @RequestParam(defaultValue = "false") needsReply: Boolean = false,
     ): ApiResult<FeedbackReportListResponse> = success(
         feedbackReportService.list(
-            helper.requireUserId(), page, pageSize, null, type, workArea, null, false, null, q, sortBy, sortOrder, queue, spaceId,
+            helper.requireUserId(), page, pageSize, null, type, workArea, null, false, null, q, sortBy, sortOrder, queue,
             FeedbackDiagnosticFilter(
                 source,
                 feature,
@@ -189,8 +188,8 @@ class AdminFeedbackController(
 
     @Operation(summary = "获取反馈可关联的版本")
     @GetMapping("/version-options")
-    fun versionOptions(@RequestParam(defaultValue = "yuanhub") spaceId: String): ApiResult<List<FeedbackVersionOptionResponse>> =
-        success(administrationService.versionOptions(helper.requireUserId(), spaceId))
+    fun versionOptions(): ApiResult<List<FeedbackVersionOptionResponse>> =
+        success(administrationService.versionOptions(helper.requireUserId()))
 
     @Operation(summary = "关联目标/完成版本")
     @PatchMapping("/{id}/versions")

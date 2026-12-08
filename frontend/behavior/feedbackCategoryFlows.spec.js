@@ -54,13 +54,10 @@ beforeEach(() => {
   dialog.confirm.mockResolvedValue(false)
 })
 
-it('旧专区链接加载本人授权范围的列表和统计', async () => {
+it('管理列表只提供本人有权处理的板块', async () => {
   api.getFeedbackAccess.mockResolvedValue({ ...access(), operator_areas: ['CUSTOM_0'] })
-  const { wrapper, router } = await render('/feedback/manage?space=partner-a')
-  expect(router.currentRoute.value.path).toBe('/feedback/manage')
+  const { wrapper } = await render('/feedback/manage')
   expect(wrapper.get('.fw-rows').text()).toContain('反馈内容 ticket-a')
-  expect(api.listWorkflowFeedback.mock.lastCall[0]).not.toHaveProperty('spaceId')
-  expect(api.getFeedbackQueueCounts.mock.lastCall[1]).not.toHaveProperty('spaceId')
   expect(wrapper.findAll('select[aria-label="负责板块"] option').some(option => option.element.value === 'CUSTOM_1')).toBe(false)
   wrapper.unmount()
 })
@@ -98,8 +95,8 @@ it('拒绝离开时保留回复草稿，确认后打开另一工单且不发送�
   wrapper.unmount()
 })
 
-it('旧提交链接可选择板块，失败保留内容和板块供重试', async () => {
-  const { wrapper } = await render('/feedback?space=partner-a&new=1')
+it('新建反馈入口可选择板块，失败保留内容和板块供重试', async () => {
+  const { wrapper } = await render('/feedback?new=1')
   await wrapper.get('.feedback-modal select').setValue('CUSTOM_0')
   await wrapper.get('.feedback-modal textarea').setValue('需要保留的问题描述')
   api.createFeedback.mockRejectedValueOnce(new Error('连接失败')).mockResolvedValueOnce(ticket('ticket-a'))
@@ -112,9 +109,8 @@ it('旧提交链接可选择板块，失败保留内容和板块供重试', asyn
   wrapper.unmount()
 })
 
-it('旧提交链接加载本人记录，可以选择其他板块', async () => {
-  const { wrapper } = await render('/feedback?space=partner-a&new=1')
-  expect(api.listMyFeedback.mock.lastCall[0]).not.toHaveProperty('spaceId')
+it('新建反馈入口加载本人记录，可以选择其他板块', async () => {
+  const { wrapper } = await render('/feedback?new=1')
   const category = wrapper.get('.feedback-modal select')
   expect(category.element.value).toBe('')
   await category.setValue('CUSTOM_1')

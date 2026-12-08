@@ -13,12 +13,10 @@ import com.lhs.share.hub.repository.FeedbackTicketQueryRepository
 import com.lhs.share.hub.repository.FeedbackTicketRepository
 import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
 import com.lhs.share.hub.repository.MediaAssetRepository
-import com.lhs.share.hub.repository.entity.FeedbackCategory
 import com.lhs.share.hub.repository.entity.FeedbackMessage
 import com.lhs.share.hub.repository.entity.FeedbackMessageFile
 import com.lhs.share.hub.repository.entity.FeedbackMessageImage
 import com.lhs.share.hub.repository.entity.FeedbackParking
-import com.lhs.share.hub.repository.entity.FeedbackSpace
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
 import com.lhs.share.hub.repository.entity.MediaAsset
@@ -65,24 +63,19 @@ class FeedbackReportServiceTest {
     )
 
     init {
-        every { categories.spaces() } returns listOf(FeedbackSpace("yuanhub", "YuanHub（主站）"))
-        every { categories.requireSpace("yuanhub", any()) } returns FeedbackSpace("yuanhub", "YuanHub（主站）")
-        every { categories.requireInSpace(any(), "yuanhub") } answers {
+        every { categories.requireValid(any()) } answers {
             val key = firstArg<String>()
             if (key.trim().uppercase() !in categories.keys()) throw ApiResultException(400, "无效的反馈板块")
             key.trim().uppercase()
         }
-        every { categories.list() } returns FeedbackArea.labels.map { (key, label) -> FeedbackCategory(key, label) }
-        every { accessService.querySpaces(any(), any()) } returns setOf("yuanhub")
         every { workflowEvents.save(any()) } answers { firstArg<FeedbackWorkflowEvent>() }
         every { categories.keys() } returns FeedbackArea.all
-        every { categories.requireValid(any()) } answers { FeedbackArea.requireValid(firstArg()) }
         every { categories.label(any()) } answers { FeedbackArea.labels[firstArg()] }
         every { queryRepository.saveIfUnchanged(any(), any()) } answers { secondArg() }
         every { accessService.managerUserIds(any()) } returns emptySet()
         every { accessService.operatorUserIds(any()) } returns emptySet()
         every { accessService.ticketOperatorUserIds(any()) } returns emptySet()
-        every { accessService.operatorAreas(any()) } answers { accessService.manageableAreas(firstArg()) }
+        every { accessService.operatorCatalogAreas(any()) } answers { accessService.manageableAreas(firstArg()) }
         every { accessService.canControlTicket(any(), any()) } answers {
             accessService.canManage(firstArg(), FeedbackWorkflow.area(secondArg()))
         }
@@ -195,12 +188,13 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `星石和麻圆可直接作为用户反馈板块`() {
+    fun `星石、MaaYuan 和 YuanAssist 可直接作为用户反馈板块`() {
         prepareCreate()
 
-        for (area in listOf(FeedbackArea.STAR, FeedbackArea.MAAYUAN)) {
+        for (area in listOf(FeedbackArea.STAR, FeedbackArea.MAAYUAN, FeedbackArea.YUANASSIST)) {
             val response = service.create("user", FeedbackReportCreateRequest(type = "BUG", category = area, content = "反馈"))
             assertEquals(area, response.category)
+            assertEquals(FeedbackProduct.entries.find { it.category == area }?.key ?: "yuanhub", response.product)
             verify { ticketRepository.save(match { it.category == area && it.area == area && it.workArea == area }) }
         }
     }
@@ -323,8 +317,8 @@ class FeedbackReportServiceTest {
     @ParameterizedTest
     @CsvSource("UNASSIGNED,false,PENDING", "CLAIMED,true,PENDING", "CLAIMED,false,FOLLOWING")
     fun `旧队列名映射到按消息筛选的队列并保留授权范围`(legacy: String, needsReply: Boolean, expected: String) {
-        every { accessService.operatorAreas("admin") } returns setOf(FeedbackArea.STAR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { accessService.operatorCatalogAreas("admin") } returns setOf(FeedbackArea.STAR)
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(emptyList<FeedbackTicket>())
         every { userInfoService.getDict(emptySet()) } returns emptyMap()
 
@@ -339,7 +333,7 @@ class FeedbackReportServiceTest {
             queryRepository.search(
                 null, null, null, "EXPERIENCE", "STAR", "保存",
                 match { it.pageNumber == 1 && it.sort.getOrderFor("createdAt")?.isAscending == true },
-                setOf(FeedbackArea.STAR), expected, FeedbackArea.all, setOf("yuanhub"),
+                setOf(FeedbackArea.STAR), expected, FeedbackArea.all,
             )
         }
     }
@@ -356,7 +350,7 @@ class FeedbackReportServiceTest {
             }
         }
         verify(exactly = 0) {
-            queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         }
     }
 
@@ -385,7 +379,7 @@ class FeedbackReportServiceTest {
         )
         val ticket = openTicket().copy(messages = listOf(firstReporter, adminReply, latestReporter))
         every { accessService.manageableAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(ticket))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
 
@@ -417,7 +411,7 @@ class FeedbackReportServiceTest {
             ),
         )
         every { accessService.manageableAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(ticket))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
 
@@ -439,7 +433,7 @@ class FeedbackReportServiceTest {
             ),
         )
         every { accessService.manageableAreas("admin") } returns setOf(FeedbackArea.OPERATOR)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(ticket))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
 
@@ -480,26 +474,18 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `专区拒绝公开图片引用且私有图片回读不暴露静态地址`() {
+    fun `私有图片回读不暴露静态地址`() {
         prepareCreate()
-        every { categories.requireSpace("partner-a", true) } returns FeedbackSpace("partner-a", "平台 A")
-        every { categories.requireInSpace("OPERATOR", "partner-a") } returns "OPERATOR"
-        val image = media("private_image", "/media/public.png")
-        every { mediaRepository.findAllById(listOf("private_image")) } returns listOf(image)
         val request =
             FeedbackReportCreateRequest(
                 type = "BUG",
                 category = "OPERATOR",
                 content = "截图",
                 mediaIds = listOf("private_image"),
-                spaceId = "partner-a",
             )
-        assertEquals(400, assertThrows(ApiResultException::class.java) { service.create("user", request) }.statusCode)
-        verify(exactly = 0) { ticketRepository.save(any()) }
         every { mediaRepository.findAllById(listOf("private_image")) } returns
-            listOf(image.copy(privateStorage = true, storagePath = "private.png"))
+            listOf(media("private_image", "private.png").copy(privateStorage = true))
         val response = service.create("user", request)
-        assertEquals("partner-a", response.spaceId)
         assertEquals("", response.messages.single().images.single().url)
         assertTrue(response.messages.single().images.single().privateStorage)
     }
@@ -666,7 +652,7 @@ class FeedbackReportServiceTest {
             messages = openTicket().messages + FeedbackMessage("rpm_reply", "ADMIN", "operator", "已有回复"),
         )
         prepareTicket(parked, "user", canManage = false)
-        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+        every { queryRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(listOf(parked))
         every { userInfoService.getDict(setOf("user")) } returns mapOf("user" to MaaUserInfo("user", "用户"))
         val mapper = jacksonObjectMapper().findAndRegisterModules()

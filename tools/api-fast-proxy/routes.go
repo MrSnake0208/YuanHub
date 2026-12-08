@@ -70,7 +70,6 @@ var (
 		regexp.MustCompile(`^/v1/changelog$`),
 		regexp.MustCompile(`^/v1/level/catalog(?:/[A-Za-z0-9._~%-]{1,128})?$`),
 		regexp.MustCompile(`^/v1/beta/status$`),
-		regexp.MustCompile(`^/v1/reports/public/spaces(?:/[A-Za-z0-9_-]{1,128})?$`),
 		regexp.MustCompile(`^/v1/(?:operator|star)/share/view/[A-Za-z0-9._~%-]{1,128}$`),
 		regexp.MustCompile(`^/v1/stronghold$`),
 	}

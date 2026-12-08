@@ -1,5 +1,5 @@
 <template>
-  <footer class="fw-composer">
+  <footer class="fw-composer" :class="{ 'is-player-composer': player }">
     <div v-if="quickOpen" class="fw-quick" data-workbench-popover="quick" role="group" aria-label="常用回复">
       <button v-for="reply in quickReplies" :key="reply" type="button" @click="insertText(reply)">{{ reply }}</button>
     </div>
@@ -10,8 +10,8 @@
           v-model="content"
           rows="2"
           maxlength="1000"
-          aria-label="处理回复"
-          :placeholder="`回复 ${reporter}…  可粘贴截图`"
+          :aria-label="player ? '追加消息' : '处理回复'"
+          :placeholder="player ? '追加消息，补充问题细节或回复内容…' : `回复 ${reporter}…  可粘贴截图`"
           :disabled="busy"
           @input="insertError = ''"
           @paste="!mediaBusy && media.handlePaste($event)"
@@ -28,14 +28,21 @@
         <p v-if="media.error || insertError" class="fw-composer-message is-error" role="alert">{{ media.error || insertError }}</p>
         <div class="fw-composer-bar">
           <div class="fw-composer-tools">
-            <input ref="fileInput" hidden type="file" :accept="FEEDBACK_IMAGE_ACCEPT + ',' + FEEDBACK_FILE_ACCEPT" multiple :disabled="mediaBusy" @change="media.selectFiles" />
-            <button class="fw-text-btn touch-target" type="button" aria-label="添加截图或文件" title="添加截图或文件" :disabled="mediaBusy" @click="fileInput.click()"><Paperclip :size="17" aria-hidden="true" /></button>
-            <button class="fw-text-btn" type="button" title="插入当前版本" :disabled="busy" @click="insertText(productVersionLabel)">{{ productVersionLabel }}</button>
-            <button class="fw-text-btn" data-workbench-popover="quick" type="button" :disabled="busy" :aria-expanded="quickOpen" @click="emit('toggle-quick')">常用回复<ChevronDown :size="13" aria-hidden="true" /></button>
+            <input ref="fileInput" hidden type="file" :accept="player ? FEEDBACK_FILE_ACCEPT : FEEDBACK_IMAGE_ACCEPT + ',' + FEEDBACK_FILE_ACCEPT" multiple :disabled="mediaBusy" @change="media.selectFiles" />
+            <template v-if="player">
+              <input ref="imageInput" hidden type="file" :accept="FEEDBACK_IMAGE_ACCEPT" multiple :disabled="mediaBusy" @change="media.selectFiles" />
+              <button class="fw-text-btn" type="button" :disabled="mediaBusy" @click="imageInput.click()"><ImagePlus :size="15" aria-hidden="true" />截图</button>
+              <button class="fw-text-btn" type="button" :disabled="mediaBusy" @click="fileInput.click()"><Paperclip :size="15" aria-hidden="true" />文件</button>
+            </template>
+            <template v-else>
+              <button class="fw-text-btn touch-target" type="button" aria-label="添加截图或文件" title="添加截图或文件" :disabled="mediaBusy" @click="fileInput.click()"><Paperclip :size="17" aria-hidden="true" /></button>
+              <button class="fw-text-btn" type="button" title="插入当前版本" :disabled="busy" @click="insertText(productVersionLabel)">{{ productVersionLabel }}</button>
+              <button class="fw-text-btn" data-workbench-popover="quick" type="button" :disabled="busy" :aria-expanded="quickOpen" @click="emit('toggle-quick')">常用回复<ChevronDown :size="13" aria-hidden="true" /></button>
+            </template>
           </div>
           <div class="fw-send-actions">
-            <button class="feedback-button" type="button" :disabled="!canSend" @click="emit('submit', true)">发送并结案</button>
-            <button class="feedback-primary-action" type="button" :disabled="!canSend" title="发送（⌘ / Ctrl + Enter）" @click="emit('submit', false)"><Send :size="15" aria-hidden="true" />{{ sending ? '发送中…' : '发送' }}</button>
+            <button v-if="!player" class="feedback-button" type="button" :disabled="!canSend" @click="emit('submit', true)">发送并结案</button>
+            <button class="feedback-primary-action" type="button" :disabled="!canSend" title="发送（⌘ / Ctrl + Enter）" @click="emit('submit', false)"><Send :size="15" aria-hidden="true" />{{ sending ? '发送中…' : player ? '追加消息' : '发送' }}</button>
           </div>
         </div>
       </div>
@@ -45,15 +52,16 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { ChevronDown, Image as ImageIcon, Paperclip, Send, X } from '@lucide/vue'
+import { ChevronDown, Image as ImageIcon, ImagePlus, Paperclip, Send, X } from '@lucide/vue'
 import { productVersionLabel } from '@/config/buildInfo.js'
 import { FEEDBACK_FILE_ACCEPT, FEEDBACK_IMAGE_ACCEPT } from '@/utils/feedbackMedia.js'
 
-const props = defineProps({ reporter: String, media: { type: Object, required: true }, busy: Boolean, sending: Boolean, quickOpen: Boolean })
+const props = defineProps({ reporter: String, media: { type: Object, required: true }, busy: Boolean, sending: Boolean, quickOpen: Boolean, player: Boolean })
 const content = defineModel({ type: String, required: true })
 const emit = defineEmits(['toggle-quick', 'close-quick', 'submit'])
 const input = ref(null)
 const fileInput = ref(null)
+const imageInput = ref(null)
 const insertError = ref('')
 const mediaBusy = computed(() => props.busy || props.media.uploading || props.media.optimizing)
 const canSend = computed(() => !mediaBusy.value && Boolean(content.value.trim()))
@@ -120,5 +128,7 @@ button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); out
   .fw-composer-bar { flex-direction: column; align-items: stretch; gap: 6px; }
   .fw-composer-tools { gap: 8px; }
   .fw-send-actions button { padding: 0 12px; }
+  .is-player-composer .fw-composer-bar { flex-direction: row; align-items: center; }
+  .is-player-composer .fw-composer-tools { gap: 2px; }
 }
 </style>

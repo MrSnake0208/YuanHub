@@ -52,8 +52,7 @@ class FeedbackWorkflowService(
         val previous = ticket(id)
         active(previous)
         if (!access.canControlTicket(actor, previous)) throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有该工单的管理权限")
-        val area = categories.requireInSpace(workArea, FeedbackSpaces.id(previous))
-        if (area !in categories.keys()) throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "无效的反馈板块")
+        val area = categories.requireValid(workArea)
         if (area !in access.operatorAreas(actor)) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有目标板块的管理权限")
         }

@@ -11,6 +11,7 @@ import com.lhs.share.hub.controller.report.request.FeedbackReportCreateRequest
 import com.lhs.share.hub.controller.report.request.FeedbackStatusUpdateRequest
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
+import com.lhs.share.hub.controller.report.response.FeedbackUnreadProductsResponse
 import com.lhs.share.hub.repository.FeedbackDiagnosticFilter
 import com.lhs.share.hub.service.media.MediaStorageService
 import com.lhs.share.hub.service.report.FeedbackReportService
@@ -79,7 +80,6 @@ class FeedbackReportController(
         @RequestParam(required = false) q: String?,
         @RequestParam(defaultValue = "createdAt") sortBy: String,
         @RequestParam(defaultValue = "desc") sortOrder: String,
-        @RequestParam(required = false) spaceId: String? = null,
         @RequestParam(required = false) source: String? = null,
         @RequestParam(required = false) feature: String? = null,
         @RequestParam(required = false) outcome: String? = null,
@@ -88,6 +88,7 @@ class FeedbackReportController(
         @RequestParam(required = false) resourceVersion: String? = null,
         @RequestParam(defaultValue = "false") diagnosticCounts: Boolean = false,
         @RequestParam(required = false) reason: String? = null,
+        @RequestParam(required = false) product: String? = null,
     ): ApiResult<FeedbackReportListResponse> {
         val userId = helper.requireUserId()
         return success(
@@ -104,7 +105,7 @@ class FeedbackReportController(
                 keyword = q,
                 sortBy = sortBy,
                 sortOrder = sortOrder,
-                spaceId = spaceId,
+                product = product,
                 diagnosticFilter = FeedbackDiagnosticFilter(
                     source,
                     feature,
@@ -118,6 +119,12 @@ class FeedbackReportController(
             ),
         )
     }
+
+    @Operation(summary = "查询本人有未读回复的反馈产品")
+    @RequireJwt
+    @GetMapping("/unread-products")
+    fun unreadProducts(): ApiResult<FeedbackUnreadProductsResponse> =
+        success(FeedbackUnreadProductsResponse(feedbackReportService.unreadReplyProducts(helper.requireUserId())))
 
     /**
      * 获取工单详情

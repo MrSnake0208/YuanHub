@@ -1,6 +1,10 @@
 <template>
-  <div class="feedback-ticket-detail" :class="{ 'is-workbench-thread': workflow }">
-    <div v-if="loading" class="detail-state" role="status">正在加载详情…</div>
+  <div class="feedback-ticket-detail" :class="{ 'is-workbench-thread': workflow || player, 'is-player-thread': player }">
+    <div v-if="loading && player" class="player-thread-skeleton" role="status">
+      <span class="sr-only skeleton-status">正在加载详情…</span>
+      <i v-for="i in 3" :key="i" class="skeleton-fill" aria-hidden="true" />
+    </div>
+    <div v-else-if="loading" class="detail-state" role="status">正在加载详情…</div>
     <div v-else-if="error" class="detail-state error" role="alert">{{ error }}</div>
 
     <div v-if="showReporter && !workflow" class="detail-reporter">
@@ -14,8 +18,8 @@
       {{ diagnosticsLine }}
     </p>
 
-    <component v-if="item.diagnosticReport" :is="workflow ? 'details' : 'section'" class="detail-section" aria-label="MaaYuan 诊断摘要">
-      <summary v-if="workflow"><Stethoscope :size="15" aria-hidden="true" />MaaYuan 百宝箱诊断 · {{ diagnosticLabel(diagnosticOutcomeLabels, item.diagnosticReport.outcome) }} · {{ diagnosticLabel(diagnosticResourceLabels, item.diagnosticReport.resource) || '未提供' }}</summary>
+    <component v-if="item.diagnosticReport" :is="workflow || player ? 'details' : 'section'" class="detail-section" aria-label="MaaYuan 诊断摘要">
+      <summary v-if="workflow || player"><Stethoscope :size="15" aria-hidden="true" />MaaYuan 百宝箱诊断 · {{ diagnosticLabel(diagnosticOutcomeLabels, item.diagnosticReport.outcome) }} · {{ diagnosticLabel(diagnosticResourceLabels, item.diagnosticReport.resource) || '未提供' }}</summary>
       <h3 v-else>MaaYuan 百宝箱诊断</h3>
       <p class="detail-content detail-diagnostic">{{ diagnosticLabel(diagnosticOutcomeLabels, item.diagnosticReport.outcome) }} · {{ item.diagnosticReport.resourceVersion }}<br />
         资源：{{ diagnosticLabel(diagnosticResourceLabels, item.diagnosticReport.resource) || '未提供' }} · 界面文字：{{ diagnosticLabel(diagnosticUiScriptLabels, item.diagnosticReport.uiScript) || '未提供' }}<br />
@@ -39,17 +43,17 @@
       </p>
     </component>
 
-    <section v-if="(!workflow || item.content) && !item.messages?.length" class="detail-section" :class="{ 'detail-message is-reporter': workflow }">
+    <section v-if="(!(workflow || player) || item.content) && !item.messages?.length" class="detail-section" :class="{ 'detail-message is-reporter': workflow || player, 'is-mine': player }">
       <h3>反馈内容</h3>
-      <MessageBody :workflow="workflow">
+      <MessageBody :workflow="workflow || player">
         <p class="detail-content">{{ item.content }}</p>
       </MessageBody>
     </section>
 
     <section v-if="item.messages && item.messages.length" class="detail-section conversation-section">
-      <h3 v-if="!workflow">沟通记录 <span>{{ item.messages.length }}</span></h3>
+      <h3 v-if="!workflow && !player">沟通记录 <span>{{ item.messages.length }}</span></h3>
       <template v-for="msg in item.messages" :key="msg.id">
-        <div v-if="workflow && item.firstUnreadMessageId === msg.id" class="fw-new-divider">新消息</div>
+        <div v-if="(workflow || player) && item.firstUnreadMessageId === msg.id" class="fw-new-divider">新消息</div>
         <article class="detail-message" :class="messageClasses(msg)">
           <header>
             <template v-if="workflow">
@@ -63,8 +67,8 @@
             <strong v-else>{{ isOwnMessage(msg) ? '我' : reporterLabel }}</strong>
             <time :datetime="msg.createdAt">{{ formatDate(msg.createdAt) }}</time>
           </header>
-          <MessageBody :workflow="workflow">
-            <p v-if="!workflow || msg.content">{{ msg.content }}</p>
+          <MessageBody :workflow="workflow || player">
+            <p v-if="!(workflow || player) || msg.content">{{ msg.content }}</p>
             <div v-if="msg.images && msg.images.length" class="detail-media-grid">
               <button
                 v-for="image in msg.images"
@@ -106,7 +110,7 @@
     </section>
 
     <section
-      v-if="!workflow && !loading && (item.status === 'RESOLVED' || item.status === 'DISMISSED')"
+      v-if="!workflow && !player && !loading && (item.status === 'RESOLVED' || item.status === 'DISMISSED')"
       class="detail-closure"
       :class="item.status === 'RESOLVED' ? 'is-resolved' : 'is-dismissed'"
       role="status"
@@ -161,6 +165,7 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
   workflow: Boolean,
+  player: Boolean,
   showReporter: { type: Boolean, default: false },
   showClosedActions: { type: Boolean, default: false },
   reporterLabel: { type: String, default: '我' },
@@ -194,6 +199,7 @@ function isOwnMessage(message) {
 }
 
 function messageClasses(message) {
+  if (props.player) return message.isAdmin ? 'is-admin' : 'is-mine'
   if (props.workflow) {
     if (!message.isAdmin) return 'is-reporter'
     return isOwnMessage(message) ? 'is-mine' : 'is-teammate'

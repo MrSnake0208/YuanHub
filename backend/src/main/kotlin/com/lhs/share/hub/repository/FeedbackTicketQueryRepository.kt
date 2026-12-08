@@ -1,8 +1,9 @@
 package com.lhs.share.hub.repository
 
 import com.lhs.share.hub.repository.entity.FeedbackTicket
+import com.lhs.share.hub.repository.entity.Notification
 import com.lhs.share.hub.service.report.FeedbackArea
-import com.lhs.share.hub.service.report.FeedbackSpaces
+import com.lhs.share.hub.service.report.FeedbackProduct
 import com.lhs.share.hub.service.report.FeedbackType
 import com.lhs.share.hub.service.report.FeedbackVisibility
 import org.bson.Document
@@ -35,14 +36,13 @@ class FeedbackTicketQueryRepository(
         workAreas: Set<String>? = null,
         queue: String? = null,
         knownAreas: Set<String> = FeedbackArea.all,
-        spaceIds: Set<String>? = null,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
         managementQueue: Boolean = false,
+        product: FeedbackProduct? = null,
     ): Page<FeedbackTicket> {
         val filters = mutableListOf<Criteria>()
         filters += diagnosticFilter?.criteria().orEmpty()
         filters += Criteria.where("source").ne("maayuan_diagnostic")
-        spaceIds?.let { filters += FeedbackSpaces.criteria(it) }
         reporterUserId?.let { filters += Criteria.where("reporterUserId").`is`(it) }
         manageableCategories?.let { filters += workAreaSetCriteria(it, knownAreas) }
         workAreas?.let { filters += workAreaSetCriteria(it, knownAreas) }
@@ -69,6 +69,7 @@ class FeedbackTicketQueryRepository(
         status?.let { filters += Criteria.where("status").`is`(it) }
         type?.let { filters += typeCriteria(it) }
         category?.let { filters += workAreaSetCriteria(setOf(it), knownAreas) }
+        product?.let { filters += productCriteria(it, knownAreas) }
         keyword?.takeIf { it.isNotBlank() }?.let { value ->
             val pattern = Pattern.compile(Pattern.quote(value.trim()), Pattern.CASE_INSENSITIVE)
             filters += Criteria().orOperator(
@@ -87,14 +88,40 @@ class FeedbackTicketQueryRepository(
         return PageImpl(items, pageable, total)
     }
 
+    fun unreadReplyProducts(userId: String, knownAreas: Set<String>): List<String> {
+        val unreadReplies = Query(
+            Criteria.where("userId").`is`(userId)
+                .and("readAt").`is`(null)
+                .and("refType").`is`("FEEDBACK")
+                .and("kind").`is`("FEEDBACK_REPLY"),
+        )
+        val refs = template.findDistinct(
+            unreadReplies,
+            "refId",
+            Notification::class.java,
+            String::class.java,
+        )
+        if (refs.isEmpty()) return emptyList()
+        return FeedbackProduct.entries.filter { product ->
+            val query = Query(
+                Criteria().andOperator(
+                    Criteria.where("_id").`in`(refs),
+                    Criteria.where("reporterUserId").`is`(userId),
+                    Criteria.where("source").ne("maayuan_diagnostic"),
+                    productCriteria(product, knownAreas),
+                ),
+            )
+            template.exists(query, FeedbackTicket::class.java)
+        }.map { it.key }
+    }
+
     data class UnreadCandidate(val id: String, val teamReadReporterIndex: Int, val messages: List<Message> = emptyList()) {
         data class Message(val id: String?, val senderKind: String?)
     }
 
-    fun unreadCandidates(areas: Set<String>, knownAreas: Set<String>, spaces: Set<String>): Stream<UnreadCandidate> {
+    fun unreadCandidates(areas: Set<String>, knownAreas: Set<String>): Stream<UnreadCandidate> {
         val query = Query(
             Criteria().andOperator(
-                FeedbackSpaces.criteria(spaces),
                 workAreaSetCriteria(areas, knownAreas),
                 Criteria.where("source").ne("maayuan_diagnostic"),
                 Criteria.where("status").`in`("OPEN", null),
@@ -300,6 +327,10 @@ class FeedbackTicketQueryRepository(
             Criteria().andOperator(Criteria.where("workArea").`is`(null), categorySetCriteria(areas.intersect(knownAreas), knownAreas)),
         )
     }
+
+    private fun productCriteria(product: FeedbackProduct, knownAreas: Set<String>): Criteria =
+        product.category?.let { workAreaSetCriteria(setOf(it), knownAreas) }
+            ?: Criteria().norOperator(workAreaSetCriteria(FeedbackProduct.partnerCategories, knownAreas))
 
     /** 查询层排除举报，避免列表总数、相似召回和版本反查泄露历史误公开数据。 */
     private fun nonReportCriteria(): Criteria = Criteria().norOperator(
