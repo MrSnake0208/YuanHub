@@ -1078,10 +1078,14 @@ class InventoryService(
         }
         if (filters.searchSource != null) {
             val source = Criteria.where("acquisitionChannel").regex(Pattern.quote(filters.searchSource), "i")
-            matching += if (filters.entryIds.isEmpty()) source else Criteria().orOperator(
-                source,
-                Criteria.where("entries.id").`in`(filters.entryIds),
-            )
+            matching += if (filters.entryIds.isEmpty()) {
+                source
+            } else {
+                Criteria().orOperator(
+                    source,
+                    Criteria.where("entries.id").`in`(filters.entryIds),
+                )
+            }
         } else if (filters.entryIds.isNotEmpty()) {
             criteria.and("entries.id").`in`(filters.entryIds)
         }
@@ -1112,8 +1116,11 @@ class InventoryService(
         val page = records.take(limit)
         val nextCursor = if (hasNext) page.lastOrNull()?.let(::encodeCursor) else null
         val entries = page.map { record ->
-            if (!filters.details) InventoryRecordListItemDto.of(record)
-            else InventoryRecordListItemDto.of(record, previousSnapshotCounts(record), pairedUpgradeRecordId(record))
+            if (!filters.details) {
+                InventoryRecordListItemDto.of(record)
+            } else {
+                InventoryRecordListItemDto.of(record, previousSnapshotCounts(record), pairedUpgradeRecordId(record))
+            }
         }
         return InventoryRecordPageResponse(entries, nextCursor, total)
     }

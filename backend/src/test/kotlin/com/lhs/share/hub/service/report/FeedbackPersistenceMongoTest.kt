@@ -236,10 +236,20 @@ class FeedbackPersistenceMongoTest {
         val maa = queries.search("reporter", null, null, null, null, null, firstPage, product = FeedbackProduct.MAAYUAN)
         assertEquals(1L, maa.totalElements)
         assertEquals("maa-legacy", maa.content.single().id)
-        val assist = queries.search("reporter", null, null, null, FeedbackArea.YUANASSIST, null, firstPage, product = FeedbackProduct.YUANASSIST)
+        val assist = queries.search(
+            "reporter",
+            null,
+            null,
+            null,
+            FeedbackArea.YUANASSIST,
+            null,
+            firstPage,
+            product = FeedbackProduct.YUANASSIST,
+        )
         assertEquals("assist", assist.content.single().id)
 
-        val reply = Notification(userId = "reporter", kind = "FEEDBACK_REPLY", title = "回复", body = "示例", refType = "FEEDBACK", refId = "assist")
+        val reply =
+            Notification(userId = "reporter", kind = "FEEDBACK_REPLY", title = "回复", body = "示例", refType = "FEEDBACK", refId = "assist")
         mongo.insert(
             listOf(
                 reply,

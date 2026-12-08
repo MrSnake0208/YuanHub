@@ -28,7 +28,15 @@ class FeedbackCategoryServiceTest {
         every { repository.save(any()) } answers { firstArg<FeedbackCategoryCatalog>().also { stored = it } }
         val keys = listOf("OTHER", "CUSTOM_CAL", FeedbackArea.YUANASSIST)
 
-        assertEquals(listOf(calendar, other, yuanAssist) to listOf(other, calendar, yuanAssist), service.reorder(keys, stored.categories.map { it.key }))
+        assertEquals(
+            listOf(calendar, other, yuanAssist) to listOf(other, calendar, yuanAssist),
+            service.reorder(
+                keys,
+                stored.categories.map {
+                    it.key
+                },
+            ),
+        )
         assertEquals(listOf(other, calendar, yuanAssist), FeedbackCategoryService(repository).list())
         assertEquals(4L, stored.version)
         service.reorder(keys, keys)
