@@ -149,7 +149,7 @@ label { font-size: 14px; line-height: 1.5; }
 .routine-counter { display: flex; align-items: center; gap: 6px; }
 .routine-counter input { width: 64px; min-width: 0; text-align: center; }
 .routine-counter button { display: grid; place-items: center; width: 36px; padding-inline: 0; }
-input, button { box-sizing: border-box; min-height: 38px; border: 1px solid var(--line); border-radius: 7px; padding: 7px; background: var(--cream); color: var(--ink); font: inherit; }
+input:not([type="radio"]), button { box-sizing: border-box; min-height: 38px; border: 1px solid var(--line); border-radius: 7px; padding: 7px; background: var(--cream); color: var(--ink); font: inherit; }
 button { cursor: pointer; }
 .training-level-field { display: grid; gap: 8px; }
 .training-level-select { width: 100%; }
@@ -159,8 +159,8 @@ button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); out
 :disabled { opacity: .55; cursor: default; }
 fieldset:disabled { opacity: 1; }
 @media (max-width: 767px) {
-  input, button { min-height: var(--control-h); }
-  input { font-size: 16px; font-weight: 400; }
+  input:not([type="radio"]), button { min-height: var(--control-h); }
+  input:not([type="radio"]) { font-size: 16px; font-weight: 400; }
   .routine-counter button { width: var(--control-h); }
 }
 </style>
