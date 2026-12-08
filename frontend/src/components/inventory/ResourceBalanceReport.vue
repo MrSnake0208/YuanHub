@@ -39,7 +39,7 @@
             class="sh-eq-chip"
             :class="{ 'is-on': includeMail }"
             :aria-pressed="includeMail"
-            @click="includeMail = !includeMail; activeResId = 'baijinbi'"
+            @click="includeMail = !includeMail; if (!isCompare) activeResId = 'baijinbi'"
           >
             <Check v-if="includeMail" :size="12" />
             <Mail v-else :size="12" />
@@ -50,7 +50,7 @@
             class="sh-eq-chip"
             :class="{ 'is-on': includeZhuyu }"
             :aria-pressed="includeZhuyu"
-            @click="includeZhuyu = !includeZhuyu; activeResId = 'baijinbi'"
+            @click="includeZhuyu = !includeZhuyu; if (!isCompare) activeResId = 'baijinbi'"
           >
             <Check v-if="includeZhuyu" :size="12" />
             <Sparkles v-else :size="12" />
@@ -95,20 +95,30 @@
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <h3 class="sh-card-title">
-              {{ activeRes.name }}走势与逐日变动
+              {{ isCompare ? '三项走势对比' : `${activeRes.name}走势与逐日变动` }}
             </h3>
-            <span v-if="activeRes.id === 'baijinbi' && hasCoinAddition" class="sh-mini-tag is-gold">
-              已选合计
+            <span v-if="(isCompare || activeRes.id === 'baijinbi') && hasCoinAddition" class="sh-mini-tag is-gold">
+              {{ isCompare ? '白金币按已选合计' : '已选合计' }}
             </span>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
             <div class="sh-seg" role="group" aria-label="切换资源">
+              <button
+                type="button"
+                class="sh-seg-btn"
+                :class="{ 'is-active': isCompare }"
+                :aria-pressed="isCompare"
+                @click="activeResId = 'compare'"
+              >
+                对比
+              </button>
               <button
                 v-for="r in draw.resources"
                 :key="r.id"
                 type="button"
                 class="sh-seg-btn"
                 :class="{ 'is-active': activeResId === r.id }"
+                :aria-pressed="activeResId === r.id"
                 @click="activeResId = r.id"
               >
                 {{ r.name }}
@@ -123,7 +133,10 @@
               >
                 <CircleHelp :size="15" />
               </button>
-              <div v-if="showTip" class="sh-tip-box">
+              <div v-if="showTip && isCompare" class="sh-tip-box">
+                三项各用自己的刻度，横向日期对齐；下方日格同时列出三项当日净增减，点击日期在右侧查看三项余额与流水。
+              </div>
+              <div v-else-if="showTip" class="sh-tip-box">
                 折线默认展示实际背包余额，下方日格展示当日净增减；点击任意日期在右侧查看当天对应流水。勾选「+邮件」或「+茱萸（每份折合 50 白金币）」后，走势图同步切换为已选合计口径。
               </div>
             </div>
@@ -133,6 +146,112 @@
         <div class="sh-chart-box">
           <p v-if="mailError" role="alert">{{ mailError }} <button class="sh-btn-text" type="button" @click="loadMail">重新读取</button></p>
           <p v-else-if="mailLoading" role="status">正在读取邮件历史…</p>
+          <template v-if="isCompare">
+            <div class="cmp-legend" role="group" aria-label="显示或隐藏资源">
+              <button
+                v-for="s in compareSeries"
+                :key="s.id"
+                type="button"
+                class="cmp-legend-btn"
+                :class="{ 'is-off': hidden.has(s.id) }"
+                :aria-pressed="!hidden.has(s.id)"
+                :aria-disabled="visibleSeries.length === 1 && !hidden.has(s.id)"
+                :style="{ '--c': s.color }"
+                @click="toggleSeries(s.id)"
+              >
+                <i />
+                <span>{{ s.name }}</span>
+                <b class="sh-num" :class="s.delta > 0 ? 'sh-pos' : s.delta < 0 ? 'sh-neg' : 'sh-muted'">
+                  {{ signed(s.delta) }}
+                </b>
+              </button>
+            </div>
+            <svg
+              class="sh-svg"
+              :viewBox="`0 0 ${W} ${CH}`"
+              role="img"
+              aria-label="三项抽卡资源走势对比"
+            >
+              <g v-for="band in rowBands" :key="'band-' + band.id">
+                  <line :x1="PAD.l" :x2="W - PAD.r" :y1="band.bottom" :y2="band.bottom" stroke="var(--line)" />
+                  <text :x="PAD.l - 8" :y="band.top + 14" text-anchor="end" fill="var(--ink)"
+                    font-size="13" font-family="var(--font-b)" font-weight="800">{{ band.short }}</text>
+                  <text :x="PAD.l - 8" :y="band.top + 30" text-anchor="end" fill="var(--ink-60)"
+                    font-size="12" font-family="var(--font-d)" font-weight="700">{{ compactNum(band.max) }}</text>
+                  <text :x="PAD.l - 8" :y="band.bottom - 2" text-anchor="end" fill="var(--ink-35)"
+                    font-size="11" font-family="var(--font-d)" font-weight="700">{{ compactNum(band.min) }}</text>
+              </g>
+
+              <line
+                v-if="selectedPoint"
+                :x1="selectedPoint.x" :x2="selectedPoint.x" :y1="PAD.t" :y2="CH - 22"
+                stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 2"
+              />
+
+              <g v-for="s in visibleSeries" :key="'s-' + s.id">
+                <path v-if="s.area" :d="s.area" :fill="s.color" fill-opacity="0.14" />
+                <path :d="s.line" fill="none" :stroke="s.color" stroke-width="2.2"
+                  stroke-linejoin="round" stroke-linecap="round" />
+                <circle
+                  v-for="(pt, idx) in s.points"
+                  v-show="pt.y != null"
+                  :key="pt.date"
+                  :cx="pt.x"
+                  :cy="pt.y ?? 0"
+                  :r="idx === selectedIdx ? 4.5 : pt.delta ? 2.4 : 1.6"
+                  :fill="s.color"
+                  stroke="var(--surface)"
+                  :stroke-width="idx === selectedIdx ? 2 : 1"
+                />
+              </g>
+
+              <rect
+                v-for="(pt, idx) in chartPoints"
+                :key="'hit-' + pt.date"
+                :x="pt.x - stepX / 2" :y="PAD.t" :width="stepX" :height="CH - PAD.t - 20"
+                fill="transparent" style="cursor: pointer;"
+                @click="selectedIdx = idx"
+              />
+
+              <text
+                v-for="tick in xAxisTicks"
+                :key="tick.date"
+                :x="tick.x" :y="CH - 5" text-anchor="middle" fill="var(--ink-60)"
+                font-size="13" font-family="var(--font-d)" font-weight="700"
+              >
+                {{ tick.short }}
+              </text>
+            </svg>
+
+            <div class="sh-day-grid-scroll" :class="{ 'sh-report-scroll': chartPoints.length > 30 }"
+              :tabindex="chartPoints.length > 30 ? 0 : undefined" role="region" aria-label="三项逐日净变化">
+              <div class="sh-day-strip cmp-day-strip" role="listbox" aria-label="按日净变化">
+                <button
+                  v-for="(pt, idx) in chartPoints"
+                  :key="'cc-' + pt.date"
+                  type="button"
+                  role="option"
+                  class="sh-day-cell cmp-cell"
+                  :class="{ 'is-selected': idx === selectedIdx, 'is-quiet': compareSeries.every(s => !s.daily[idx]) }"
+                  :aria-selected="idx === selectedIdx"
+                  :aria-label="`${pt.label}，${baseSeries.map(s => `${s.name}净变 ${signed(s.daily[idx])}`).join('，')}`"
+                  @click="selectedIdx = idx"
+                >
+                  <span class="sh-day-cell-d">{{ pt.short }}</span>
+                  <span
+                    v-for="s in compareSeries"
+                    :key="s.id"
+                    class="cmp-cell-v sh-num"
+                    :class="[s.daily[idx] > 0 ? 'sh-pos' : s.daily[idx] < 0 ? 'sh-neg' : 'is-zero', { 'is-off': hidden.has(s.id) }]"
+                    :style="{ '--c': s.color }"
+                  >
+                    <i />{{ s.daily[idx] === 0 ? '·' : compactSigned(s.daily[idx]) }}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </template>
+          <template v-else>
           <svg
             class="sh-svg"
             :viewBox="`0 0 ${W} ${H}`"
@@ -321,11 +440,95 @@
               </button>
             </div>
           </div>
+          </template>
         </div>
       </section>
 
       <!-- 右侧：上半 当天明细，下半 收支去向 -->
-      <div class="sh-side-stack">
+      <div v-if="isCompare" class="sh-side-stack">
+        <section class="sh-card sh-report-panel sh-draw-day">
+          <div class="sh-card-head">
+            <h3 class="sh-card-title">
+              <CalendarDays :size="15" />
+              <span>{{ selectedDayObj.label }} {{ selectedDayObj.dow }}</span>
+            </h3>
+            <button
+              type="button"
+              class="sh-btn-text"
+              @click="$emit('jump-history', { date: selectedDayObj.date })"
+            >
+              <span>历史查看</span>
+              <ArrowUpRight :size="13" />
+            </button>
+          </div>
+          <div class="cmp-day-kpi">
+            <div v-for="s in compareSeries" :key="s.id" class="cmp-day-row" :style="{ '--c': s.color }">
+              <span class="cmp-day-name"><i />{{ s.name }}</span>
+              <span class="sh-muted">余额</span>
+              <strong class="sh-num">{{ fmt(s.series[selectedIdx]) }}</strong>
+              <strong class="sh-num" :class="s.daily[selectedIdx] > 0 ? 'sh-pos' : s.daily[selectedIdx] < 0 ? 'sh-neg' : 'sh-muted'">
+                {{ signed(s.daily[selectedIdx]) }}
+              </strong>
+            </div>
+          </div>
+          <div :key="'cmp-' + selectedDayObj.date" class="sh-day-rec-list sh-report-scroll"
+            tabindex="0" role="region" aria-label="当天明细">
+            <template v-if="compareDayRecords.length">
+              <div v-for="rec in compareDayRecords" :key="rec.id" class="sh-day-rec-row">
+                <div style="min-width: 0;">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span class="sh-num sh-muted" style="font-size: 11px;">{{ rec.time }}</span>
+                    <span class="sh-kind-badge" :class="kindLabelColor(rec.kind)">{{ rec.title }}</span>
+                    <span style="font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                      {{ rec.source }}
+                    </span>
+                  </div>
+                </div>
+                <div class="sh-num cmp-rec-amounts">
+                  <span
+                    v-for="ln in rec.matchedLines"
+                    :key="ln[0]"
+                    :class="ln[2] > 0 ? 'sh-pos' : ln[2] < 0 ? 'sh-neg' : 'sh-muted'"
+                  >
+                    {{ ln[1] }} {{ signed(ln[2]) }}
+                  </span>
+                </div>
+              </div>
+            </template>
+            <div v-else class="sh-muted" style="padding: 18px 8px; text-align: center; font-size: 12px;">
+              当日三项均无变动记录
+            </div>
+          </div>
+        </section>
+
+        <section class="sh-card sh-report-panel sh-draw-flow">
+          <div class="sh-card-head">
+            <h3 class="sh-card-title">本期三项账目</h3>
+          </div>
+          <div class="sh-card-body sh-report-scroll" tabindex="0" role="region" aria-label="本期三项账目">
+            <table class="cmp-ledger">
+              <thead>
+                <tr><th scope="col">资源</th><th scope="col">期初</th><th scope="col">收入</th><th scope="col">支出</th><th scope="col">盘点</th><th scope="col">当前</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in draw.resources" :key="r.id" :style="{ '--c': colorOf(r.id) }">
+                  <th scope="row">
+                    <button type="button" class="sh-btn-text cmp-ledger-name" @click="activeResId = r.id">
+                      <i />{{ r.name }}
+                    </button>
+                  </th>
+                  <td class="sh-num">{{ fmt(r.start) }}</td>
+                  <td class="sh-num sh-pos">+{{ fmt(r.totalIncome) }}</td>
+                  <td class="sh-num" :class="{ 'sh-neg': r.totalExpense < 0 }">{{ r.totalExpense ? signed(r.totalExpense) : '0' }}</td>
+                  <td class="sh-num" :class="r.adjustment > 0 ? 'sh-pos' : r.adjustment < 0 ? 'sh-neg' : 'sh-muted'">{{ signed(r.adjustment) }}</td>
+                  <td class="sh-num"><strong>{{ fmt(r.n) }}</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <div v-else class="sh-side-stack">
         <section class="sh-card sh-report-panel sh-draw-day">
           <div class="sh-card-head">
             <h3 class="sh-card-title">
@@ -454,6 +657,7 @@ import { drawLedger, fmt, signed, icon, kindLabelColor } from './inventoryLedger
 import { localDayKey } from '../../data/inventory/acquiredStats.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
+import { DRAW_RESOURCES } from '../../data/inventory/resourceBalance.js'
 
 const props = defineProps({
   records: { type: Array, required: true },
@@ -465,7 +669,20 @@ const props = defineProps({
 })
 defineEmits(['jump-history'])
 
+const DRAW_VIEW_STORAGE_KEY = 'inventory-draw-resource-view'
 const activeResId = ref('baijinbi')
+try {
+  const saved = localStorage.getItem(DRAW_VIEW_STORAGE_KEY)
+  if (saved === 'compare' || DRAW_RESOURCES.some(r => r.id === saved)) activeResId.value = saved
+} catch { /* 无法读取本机偏好时仍可切换 */ }
+
+watch(activeResId, id => {
+  try {
+    localStorage.setItem(DRAW_VIEW_STORAGE_KEY, id)
+  } catch { /* 无法保存本机偏好时保留当前选择 */ }
+})
+const isCompare = computed(() => activeResId.value === 'compare')
+const hidden = ref(new Set())
 const flowDirection = ref('income')
 const includeMail = ref(false)
 const includeZhuyu = ref(false)
@@ -526,7 +743,7 @@ const coinEffectiveTotal = computed(() => {
 })
 const coinAllTotal = computed(() => [coinRes.value.n, draw.value.mail, zhuyuCoinValue.value].some(x => x == null)
   ? null : coinRes.value.n + draw.value.mail + zhuyuCoinValue.value)
-const activeRes = computed(() => draw.value.resources.find(r => r.id === activeResId.value))
+const activeRes = computed(() => isCompare.value ? coinRes.value : draw.value.resources.find(r => r.id === activeResId.value))
 
 const flowRows = computed(() => activeRes.value[flowDirection.value])
 const flowTotal = computed(() => flowDirection.value === 'income' ? activeRes.value.totalIncome : activeRes.value.totalExpense)
@@ -668,6 +885,65 @@ function dailyAvg(res) {
   return res.delta == null ? '—' : (res.delta / d).toFixed(1)
 }
 
+// ---- 三项对比 ----
+const colorOf = id => DRAW_RESOURCES.find(r => r.id === id)?.color
+const SHORT = { baijinbi: '白金币', fuchuan: '符传', tianjifuchuan: '天机' }
+const CH = computed(() => isDesktop.value ? 220 : 250)
+const ROW_GAP = 12
+
+function toggleSeries(id) {
+  const next = new Set(hidden.value)
+  if (next.has(id)) next.delete(id)
+  else if (next.size < 2) next.add(id)
+  hidden.value = next
+}
+
+const baseSeries = computed(() => draw.value.resources.map(({ id, name, series, daily, delta }) => ({
+  id, name, color: colorOf(id), series, daily, delta
+})))
+
+const plotBottom = computed(() => CH.value - 30)
+
+const rowBands = computed(() => {
+  const shown = baseSeries.value.filter(s => !hidden.value.has(s.id))
+  const h = (plotBottom.value - PAD.t - ROW_GAP * (shown.length - 1)) / shown.length
+  return shown.map((s, i) => {
+    const vals = s.series.filter(v => v != null)
+    let min = vals.length ? Math.min(...vals) : 0
+    let max = vals.length ? Math.max(...vals) : 1
+    if (min === max) { min -= 1; max += 1 }
+    const top = PAD.t + i * (h + ROW_GAP)
+    return { id: s.id, short: SHORT[s.id], min, max, top, bottom: top + h }
+  })
+})
+
+const compareSeries = computed(() => baseSeries.value.map(s => {
+  const band = rowBands.value.find(b => b.id === s.id)
+  const points = chartPoints.value.map((pt, i) => {
+    const y = band && s.series[i] != null
+      ? band.bottom - 3 - (s.series[i] - band.min) / (band.max - band.min) * (band.bottom - band.top - 8)
+      : null
+    return { date: pt.date, x: pt.x, y: y == null ? null : Math.round(y * 10) / 10, delta: s.daily[i] }
+  })
+  const line = points.map((p, i) => p.y == null ? '' : `${points[i - 1]?.y == null ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+  const drawn = points.filter(p => p.y != null)
+  const area = band && drawn.length > 1 && line.split('M').length === 2
+    ? `${line} L ${drawn.at(-1).x} ${band.bottom} L ${drawn[0].x} ${band.bottom} Z` : ''
+  return { ...s, points, line, area }
+}))
+const visibleSeries = computed(() => compareSeries.value.filter(s => !hidden.value.has(s.id)))
+
+const compareDayRecords = computed(() => {
+  const date = selectedDayObj.value.date
+  return draw.value.rows.filter(r => r.date === date && r.entityType === 'item' && r.lines)
+    .map(r => ({ ...r, matchedLines: r.lines.filter(([id]) => DRAW_RESOURCES.some(res => res.id === id)) }))
+    .filter(r => r.matchedLines.length > 0)
+})
+
+function compactNum(n) {
+  return Math.abs(n) >= 10000 ? (n / 10000).toFixed(1) + '万' : fmt(Math.round(n))
+}
+
 function compactSigned(n) {
   if (Math.abs(n) >= 1000) {
     return (n > 0 ? '+' : '−') + (Math.abs(n) / 1000).toFixed(1) + 'k'
@@ -676,3 +952,161 @@ function compactSigned(n) {
 }
 
 </script>
+
+<style scoped>
+.cmp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.cmp-legend-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-b);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cmp-legend-btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px -2px;
+}
+
+.cmp-legend-btn i,
+.cmp-cell-v i,
+.cmp-day-name i,
+.cmp-ledger-name i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.cmp-legend-btn i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.cmp-legend-btn.is-off {
+  color: var(--ink-35);
+  border-style: dashed;
+}
+
+.cmp-legend-btn.is-off i { background: var(--line); }
+.cmp-legend-btn.is-off b { visibility: hidden; }
+
+.cmp-cell {
+  align-items: stretch;
+  padding: 4px 4px 5px;
+  gap: 0;
+}
+
+.cmp-cell .sh-day-cell-d { text-align: center; margin-bottom: 1px; }
+
+.cmp-cell-v {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.32;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cmp-cell-v i { width: 5px; height: 5px; }
+.cmp-cell-v.is-zero { color: var(--ink-35); }
+.cmp-cell-v.is-off { opacity: .3; }
+
+.cmp-cell.is-quiet:not(.is-selected) { opacity: .6; }
+
+.cmp-day-kpi {
+  display: grid;
+  gap: 2px;
+  margin: 8px 14px 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--cream);
+}
+
+.cmp-day-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto) minmax(56px, auto);
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.cmp-day-row strong { text-align: right; font-size: 14px; font-weight: 900; }
+
+.cmp-day-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.cmp-rec-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 8px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cmp-ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.cmp-ledger th,
+.cmp-ledger td {
+  padding: 7px 4px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.cmp-ledger thead th {
+  color: var(--ink-60);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  padding-top: 2px;
+}
+
+.cmp-ledger th:first-child { text-align: left; }
+.cmp-ledger tbody tr:last-child > * { border-bottom: 0; }
+
+.cmp-ledger-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+@media (max-width: 767px) {
+  .cmp-ledger th:nth-child(2),
+  .cmp-ledger td:nth-child(2) { display: none; }
+  .cmp-day-strip { grid-template-columns: repeat(auto-fill, minmax(max(49px, calc((100% - 20px) / 6)), 1fr)); }
+  .cmp-cell { padding-inline: 2px; }
+  .cmp-cell-v { gap: 2px; font-size: 10.5px; }
+}
+</style>
