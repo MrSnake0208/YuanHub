@@ -197,7 +197,7 @@
       <ProfileConnectionDialog :open="!!dialogMode" :mode="dialogMode" :accounts="accounts"
         v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="customScopes" v-model:remark="customRemark"
         :accounts-loading="accountsLoading" :account-error="accountLoadError" :from-today="cameFromToday"
-        :can-preview-training-run="canPreviewTrainingRun" :maayuan-tasks="MAAYUAN_SYNC_TASKS"
+        :can-preview-training-run="canPreviewTrainingRun"
         :permission-groups="permissionGroups" :permissions-loading="permissionsLoading" :permission-error="permissionError"
         :result="newToken" :submitting="!!creatingMode" :copied="tokenCopied" :error="createError"
         @close="closeConnectDialog" @submit="createConnection" @copy="copyCreatedToken" @choose-account="chooseDialogAccount"
@@ -254,12 +254,6 @@ import "@/styles/skeleton.css";
 
 const MAAYUAN_INSTALL_URL = "https://maayuan.com/Started/Install.html";
 const YUANASSIST_DOWNLOAD_URL = "https://dl.yuanassist.online/";
-const MAAYUAN_SYNC_TASKS = [
-  { title: "上传库存", mode: "自动识别背包", option: "打开「同步到YuanHub」" },
-  { title: "上传密探采集结果", mode: "采集密探信息", option: "打开「同步至YuanHub」" },
-  { title: "自动同步星石背包", mode: "星石背包整理" },
-  { title: "读取密探养成状态", mode: "采集密探信息", option: "「仅更新养成中的密探」", readOnly: true },
-];
 const trainingRunScope = "operator:training-run:write";
 const route = useRoute();
 

@@ -15,8 +15,6 @@
 .page-star #product-root :deep(.product-toast) {
   z-index: var(--z-toast);
 }
-.star-help-examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.star-help-examples button { min-height: var(--control-h); padding: 7px 12px; font: inherit; }
 .star-main {
   min-height: 100vh; min-height: 100dvh;
 }
@@ -152,7 +150,7 @@
 .page-star #product-root.is-empty-view:not(.is-bag-view) :deep(.ocr-review:has(.ocr-review-list > .review-detail:only-child)) { display: none; }
 .page-star #product-root :deep(.inventory-panel:has(tbody:empty)) { height: 180px; }
 .star-sync-meta { font-size: 12px; }
-.page-star .star-main :deep(button:not(.act-btn):not(.star-name-tooltip-trigger):not(.thumbnail-preview):not(.dialog-backdrop):not(.lightbox-backdrop):not(.ocr-summary):not(.file-drop-zone):not(.field-control, .field-option):not(.context-selector):not(.compact-tool-help)) {
+.page-star .star-main :deep(button:not(.act-btn):not(.star-name-tooltip-trigger):not(.thumbnail-preview):not(.dialog-backdrop):not(.lightbox-backdrop):not(.ocr-summary):not(.file-drop-zone):not(.field-control, .field-option):not(.context-selector)) {
   box-sizing: border-box;
   height: 32px !important;
   min-height: 32px !important;

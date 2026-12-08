@@ -17,7 +17,7 @@
     <footer class="battle-export-footer">
       <p v-if="error" role="alert" class="battle-error">{{ error }}</p>
       <p v-else-if="busy" class="battle-hint" role="status">正在生成第 {{ images.length + 1 }} 张…</p>
-      <p v-else-if="images.length" class="battle-hint" role="status">PNG · {{ images[0].width }}px，共 {{ images.length }} 张。点击图片放大查看，手机也可长按保存。</p>
+      <p v-else-if="images.length" class="battle-hint" role="status">PNG · {{ images[0].width }}px，共 {{ images.length }} 张；PNG 无法恢复攻略。</p>
       <p v-else class="battle-hint">点击生成图片后在此保存。</p>
       <div v-if="kind === 'actions'" class="battle-export-option" role="group" aria-label="操作图样式">
         <span>样式</span>

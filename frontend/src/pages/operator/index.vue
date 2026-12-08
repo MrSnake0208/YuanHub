@@ -99,7 +99,7 @@
             <p class="sr-only" role="status">{{ operatorEntryMessage }}</p>
             <OperatorSkeleton :variant="activeTab === 'current' ? 'ledger' : 'grid'" />
           </template>
-          <ToolTaskPrompt v-else-if="operatorEntryState && !showWideEntrySkeleton && !currentPanelOwnsLoading" class="operator-entry-guide"
+          <ToolTaskPrompt v-else-if="!operatorRosterReady && !showWideEntrySkeleton && !currentPanelOwnsLoading" class="operator-entry-guide"
             v-bind="operatorEntryPrompt" @primary="retryEntryData" />
           <div v-if="isPhone && showOperatorTabs" ref="operatorTabsAnchor" aria-hidden="true"></div>
           <div ref="operatorTabsBar" v-show="showOperatorTabs" class="operator-tabs-bar" :class="{ 'is-stuck': operatorTabsStuck }">
@@ -120,7 +120,7 @@
                   role="tab"
                   id="operator-tab-catalog"
                   aria-controls="operator-panel-catalog"
-                  :tabindex="activeTab === 'catalog' ? 0 : -1"
+                  :tabindex="!activeTab || activeTab === 'catalog' ? 0 : -1"
                   :aria-selected="activeTab === 'catalog'"
                   :class="{ on: activeTab === 'catalog' }"
                   @click="setTab('catalog')"
@@ -375,7 +375,7 @@
                 {{ importResult.accepted || importResult.partial ? '已收到保存回执，请核对上方逐项结果。' : importResult.unchanged ? '已收到无变化回执，档案未改写；请核对上方逐项结果。' : '本次没有新的完整写入，请核对上方原因。' }}
                 <button class="ok" @click="afterImport">{{ importing ? '处理中…' : '查看养成总览' }}</button>
               </div>
-              <ImportMoreOptions v-if="!showImport" :open="importPasteActive || undefined" @toggle="importPasteActive && ($event.currentTarget.open = true)">
+              <ImportMoreOptions v-if="!showImport" summary="其他导入方式" :open="importPasteActive || undefined" @toggle="importPasteActive && ($event.currentTarget.open = true)">
                 <textarea
                   id="operator-import-json"
                   v-model="importText"
@@ -391,8 +391,6 @@
                   class="btn ghost" type="button" :disabled="backupPreviewDisabled" @click="previewBackupImport">核对内容</button>
                 <button class="btn ghost" type="button" :disabled="importing" aria-describedby="operator-import-example-tip" @click="fillExample">填入示例</button>
                 <p id="operator-import-example-tip">请勿将示例保存到真实账号，确认后会改动当前养成记录。</p>
-                <ImportGuide :sources="operatorImportSources" detail />
-                <p>一次只能导入一个来源账号的备份，连接码请在个人资料页使用。MaaYuan 同步结果可能需要在待复核列表中确认。</p>
               </ImportMoreOptions>
             </div>
           </Teleport>
@@ -403,7 +401,7 @@
             role="tabpanel"
             aria-labelledby="operator-tab-catalog"
             tabindex="0"
-            v-show="activeTab === 'catalog' && (!operatorEntryState || catalogEntryExpanded)"
+            v-show="activeTab === 'catalog' && showRosterPanels"
             class="panel"
             :class="{ 'is-active': activeTab === 'catalog' }"
           >
@@ -411,8 +409,10 @@
               <OperatorFilterDossier
                 ref="catalogFilters"
                 class="operator-mobile-toolbar is-simple-toolbar is-catalog-toolbar"
+                :class="{ 'is-empty-catalog': rosterEmpty }"
                 compact
                 searchable
+                :force-expanded="rosterEmpty"
                 context-label="密探图鉴"
                 status-label="招募状态"
                 :search-query="manifestSearch"
@@ -422,7 +422,7 @@
                 :rarity-options="rarityOptions"
                 :prof-options="profOptions"
                 :sub-prof-options="subProfOptions"
-                :status-options="manifestOwnershipKnown ? manifestStatusOptions : EMPTY_LIST"
+                :status-options="showCatalogGrowthFilters ? manifestStatusOptions : EMPTY_LIST"
                 :status-counts="manifestStatusCounts"
                 v-model:rarity-filter="rarityFilter"
                 v-model:prof-filter="profFilter"
@@ -432,18 +432,18 @@
                 :has-filters="hasManifestFilters"
                 :advanced-filter-count="manifestAdvancedFilterCount"
                 v-model:growth-filters="manifestGrowthFilters"
-                :show-growth-filters="manifestOwnershipKnown"
+                :show-growth-filters="showCatalogGrowthFilters"
                 @reset="focusCatalogEntry"
               >
                 <template #primary-tool>
-                  <router-link v-if="!isPhone && !operatorEntryState" class="btn primary catalog-entry" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
+                  <router-link v-if="!isPhone && operatorRosterReady" class="btn primary catalog-entry" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
                 </template>
                 <template #mobile-filters>
-                  <CatalogFilterSheet v-model="catalogFilterState" :context-key="`${accountId}:${gameFilter}:${activeTab}`"
+                  <CatalogFilterSheet v-if="!rosterEmpty" v-model="catalogFilterState" :context-key="`${accountId}:${gameFilter}:${activeTab}`"
                     :prof-options="profOptions" :sub-prof-options="subProfOptions" :rarity-options="rarityOptions"
                     :count-results="countCatalogResults" />
                 </template>
-                <template #secondary-tool>
+                <template v-if="!rosterEmpty" #secondary-tool>
                   <div class="current-sort-controls catalog-sort-controls">
                     <div class="current-sort-field">
                       <ArrowUpDown v-if="isPhone" :size="15" aria-hidden="true" />
@@ -470,6 +470,17 @@
               }}<button class="link" @click="loadCatalog">重试</button>
             </div>
             <div v-if="(!catalogLoading || catalogReady) && (!catalogError || catalogOperators.length)" class="backpack catalog-portrait-grid" v-reveal>
+              <div v-if="operatorRosterReady" class="operator-record-note catalog-record-note">
+                <p v-if="rosterEmpty">
+                  还没有录入密探。点任意一位开始记录，或
+                  <router-link class="operator-record-link" :to="quickHref">批量勾选录入</router-link>
+                </p>
+                <p v-else role="status">已录入 <b>{{ manifestOwned }}</b> / {{ statsEntries.length }} 位密探</p>
+                <div v-if="rosterEmpty" class="operator-record-links">
+                  <router-link class="operator-record-link is-sync" to="/user/profile?connect=maayuan"><Link2 :size="13" aria-hidden="true" />用 MaaYuan 同步</router-link>
+                  <router-link v-if="operatorHelpTo" class="operator-record-link is-muted" :to="operatorHelpTo"><CircleHelp :size="13" aria-hidden="true" />怎么录入</router-link>
+                </div>
+              </div>
               <div v-if="hasManifestFilters || !auth.isLoggedIn || error || favoriteError" class="bp-head" :class="{ 'catalog-filter-summary-only': auth.isLoggedIn && !error && !favoriteError }">
                 <span class="bp-tip">
                   <template v-if="rarityFilter.length">
@@ -605,48 +616,35 @@
                     >
                       <img :src="profIcon(e.prof)" alt="" aria-hidden="true" />
                     </span>
-                    <button
-                      v-if="auth.isLoggedIn && accountId"
-                      class="favorite-btn"
-                      :class="{
-                        on: favoriteAgentIds.has(e.id),
-                        busy: favoriteBusyIds.has(e.id),
-                      }"
-                      type="button"
-                      :aria-label="
-                        favoriteAgentIds.has(e.id)
-                          ? '取消特别关注' + (e.name || e.id)
-                          : '特别关注' + (e.name || e.id)
-                      "
-                      :aria-pressed="favoriteAgentIds.has(e.id)"
-                      :aria-busy="favoriteBusyIds.has(e.id)"
-                      :disabled="favoriteBusyIds.has(e.id) || favoriteLoading"
-                      :title="
-                        favoriteAgentIds.has(e.id) ? '取消特别关注' : '特别关注'
-                      "
-                      @click.stop="toggleCatalogFavorite(e, $event)"
-                    >
-                      <Star
-                        :size="16"
-                        :fill="
-                          favoriteAgentIds.has(e.id) ? 'currentColor' : 'none'
-                        "
-                        aria-hidden="true"
-                      />
-                    </button>
-                    <button
-                      v-if="auth.isLoggedIn && accountId"
-                      class="edit-icon-btn"
-                      type="button"
-                      :aria-label="'编辑' + (e.name || e.id)"
-                      title="编辑养成"
-                      :disabled="!catalogReady || !manifestOwnershipKnown || editorOpeningId === e.id"
-                      :aria-busy="editorOpeningId === e.id"
-                      @click.stop="openEdit(e.id)"
-                    >
-                      <component :is="editorOpeningId === e.id ? Hourglass : Pencil" :size="15" aria-hidden="true" />
-                    </button>
+                    <span v-if="auth.isLoggedIn && accountId" class="slot-edit-cue" aria-hidden="true">
+                      <component :is="editorOpeningId === e.id ? Hourglass : e.owned ? Pencil : Plus" :size="12" />
+                      <span>{{ e.owned ? '编辑' : '录入' }}</span>
+                    </span>
                   </div>
+                  <button
+                    v-if="auth.isLoggedIn && accountId"
+                    class="edit-icon-btn"
+                    type="button"
+                    :aria-label="(e.owned ? '编辑' : '录入') + (e.name || e.id)"
+                    :title="e.owned ? '编辑养成' : '录入密探'"
+                    :disabled="!catalogReady || !manifestOwnershipKnown || editorOpeningId === e.id"
+                    :aria-busy="editorOpeningId === e.id"
+                    @click="openEdit(e.id)"
+                  ></button>
+                  <button
+                    v-if="auth.isLoggedIn && accountId"
+                    class="favorite-btn"
+                    :class="{ on: favoriteAgentIds.has(e.id), busy: favoriteBusyIds.has(e.id) }"
+                    type="button"
+                    :aria-label="(favoriteAgentIds.has(e.id) ? '取消特别关注' : '特别关注') + (e.name || e.id)"
+                    :aria-pressed="favoriteAgentIds.has(e.id)"
+                    :aria-busy="favoriteBusyIds.has(e.id)"
+                    :disabled="favoriteBusyIds.has(e.id) || favoriteLoading"
+                    :title="favoriteAgentIds.has(e.id) ? '取消特别关注' : '特别关注'"
+                    @click="toggleCatalogFavorite(e, $event)"
+                  >
+                    <Star :size="16" :fill="favoriteAgentIds.has(e.id) ? 'currentColor' : 'none'" aria-hidden="true" />
+                  </button>
                   <span class="slot-name">{{ e.name || e.id }}</span>
                   <!-- 暂时隐藏漆园蝶完成状态
                   <div v-if="oddityCompletions[e.id]" class="slot-oddity-completion">
@@ -672,7 +670,7 @@
             role="tabpanel"
             aria-labelledby="operator-tab-current"
             tabindex="0"
-            v-show="activeTab === 'current' && (!operatorEntryState || catalogEntryExpanded)"
+            v-show="activeTab === 'current' && showRosterPanels"
             class="panel"
             :class="{ 'is-active': activeTab === 'current' }"
           >
@@ -686,9 +684,7 @@
 
             <div
               v-if="
-                growthReadyCount > 0 ||
-                huajiReadyCount > 0 ||
-                upgradeReadyFilter
+                !rosterEmpty && (growthReadyCount > 0 || huajiReadyCount > 0 || upgradeReadyFilter)
               "
               class="current-upgrade-reminders"
               role="status"
@@ -794,7 +790,7 @@
               searchable
               v-model:search-query="currentSearch"
               :force-expanded="batchSelectMode"
-              v-if="showCurrentFilters"
+              v-if="showCurrentFilters && !rosterEmpty"
               v-reveal
               :result-count="filteredCurrent.length"
               :total-count="ownedCurrentEntries.length"
@@ -982,6 +978,13 @@
               </button>
               <button v-else class="link" type="button" :disabled="loading" @click="reloadCurrent()">重试加载</button>
             </div>
+            <div v-else-if="rosterEmpty" class="operator-record-note current-record-note">
+              <p>录入的密探会出现在这里，<button class="operator-record-link" type="button" @click="openCatalogFromCurrent">去图鉴挑选</button></p>
+              <div class="operator-record-links">
+                <router-link class="operator-record-link is-muted" :to="quickHref">批量勾选录入</router-link>
+                <router-link class="operator-record-link is-sync" to="/user/profile?connect=maayuan"><Link2 :size="13" aria-hidden="true" />用 MaaYuan 同步</router-link>
+              </div>
+            </div>
             <div v-else-if="ownedCurrentEntries.length === 0" class="state">
               <template v-if="!auth.isLoggedIn"
                 >尚未登录：仅可浏览图鉴 ·
@@ -1023,7 +1026,7 @@
 
           <div v-if="canUseRelationships && !visitedTabs.has('relationships')" id="operator-panel-relationships" role="tabpanel" aria-labelledby="operator-tab-relationships" hidden></div>
           <div v-if="canUseRelationships && visitedTabs.has('relationships')" id="operator-panel-relationships" role="tabpanel" aria-labelledby="operator-tab-relationships" tabindex="0"
-            v-show="activeTab === 'relationships' && (!operatorEntryState || catalogEntryExpanded)" class="panel" :class="{ 'is-active': activeTab === 'relationships' }">
+            v-show="activeTab === 'relationships' && showRosterPanels" class="panel" :class="{ 'is-active': activeTab === 'relationships' }">
             <OperatorRelationships ref="relationshipWorkspace" v-model:sort-by="relationshipSort"
               :entry-href="quickHref" :account-id="accountId" :account-name="currentAccount?.name" :game="gameFilter"
               :user-id="auth.userInfo?.id || ''" :logged-in="auth.isLoggedIn" :all-operators="catalogOperators.filter(op => op.games?.includes(gameFilter))"
@@ -1070,7 +1073,7 @@
             role="tabpanel"
             aria-labelledby="operator-tab-tracking"
             tabindex="0"
-            v-show="activeTab === 'tracking' && (!operatorEntryState || catalogEntryExpanded)"
+            v-show="activeTab === 'tracking' && showRosterPanels"
             class="panel"
             :class="{ 'is-active': activeTab === 'tracking' }"
           >
@@ -1475,7 +1478,6 @@ import { useModalViewport } from '../../composables/useModalViewport.js'
 import { matchesOperatorQuality } from "../../utils/operatorForms.js";
 import { onWorkspaceTabKeydown, onWorkspaceTabFocus } from "../../utils/workspaceTabs.js";
 import { useViewportTier } from "../../composables/useViewportTier.js";
-import { usePersistedTab } from "../../utils/persistedTab.js";
 import {
   ref,
   shallowRef,
@@ -1502,9 +1504,11 @@ import {
   ChevronRight,
   ChevronUp,
   CircleAlert,
+  CircleHelp,
   Hourglass,
   KeyRound,
   Layers,
+  Link2,
   ListChecks,
   Image as ImageIcon,
   Pencil,
@@ -1523,7 +1527,6 @@ import {
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
-import ImportGuide from "../../components/ImportGuide.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
 import OperatorScanReviewForm from "../../components/operator/OperatorScanReviewForm.vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
@@ -1609,10 +1612,7 @@ import {
   isLevelBreakthroughBoundary,
   operatorLevelBreakthroughStage,
 } from "../../utils/operatorGrowthRules.js";
-import {
-  OPERATOR_TAB_STORAGE_KEY,
-  setActiveOperatorTab,
-} from "../../utils/operatorTabs.js";
+import { setActiveOperatorTab } from "../../utils/operatorTabs.js";
 import { AGENT_CATALOG, AGENT_PROFS } from "../../data/inventory/catalog.js";
 import {
   OPERATOR_RARITY_OPTIONS,
@@ -1704,13 +1704,9 @@ const router = useRouter();
 const canUseRelationships = computed(() => auth.isLoggedIn &&
   (isFeatureEnabled(FEATURE_KEYS.OPERATOR_RELATIONSHIPS) ||
     hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_RELATIONSHIP_USE)));
-const activeTab = usePersistedTab(
-  OPERATOR_TAB_STORAGE_KEY,
-  "catalog",
-  growthTrackingEnabled ? ["catalog", "current", "relationships", "tracking", "reserve"] : ["catalog", "current", "relationships"],
-);
+const activeTab = ref(requestedOperatorTab() || (routeQueryValue(route.query?.focus) ? 'catalog' : ''));
 const relationshipWorkspace = ref(null);
-const visitedTabs = ref(new Set(["catalog", activeTab.value]));
+const visitedTabs = ref(new Set(activeTab.value ? ['catalog', activeTab.value] : ['catalog']));
 watch(canUseRelationships, allowed => {
   if (!allowed && activeTab.value === "relationships") activeTab.value = "catalog";
 }, { immediate: true, flush: "sync" });
@@ -1784,8 +1780,8 @@ const removingOrphanId = ref("");
 const orphanNotice = ref("");
 const showArchive = ref(false);
 const operatorImportSources = [
-  { title: "本站密探备份", from: "在密探页「导入/导出」里导出的完整备份，旧版备份也能导入。" },
-  { title: "分类设置备份", from: "在密探页「导入/导出」里导出的分类设置，只包含置顶、分组顺序和标签。" },
+  { title: "本站密探备份" },
+  { title: "分类设置备份" },
 ];
 const operatorExchangeTab = ref("import");
 const exporting = ref(false);
@@ -3696,11 +3692,11 @@ function countCatalogResults(filters) {
   return manifestCandidates.value.filter(entry => matchesManifestFilters(entry, knownFilters)).length;
 }
 function catalogFiltersForCurrentData(filters) {
-  return manifestOwnershipKnown.value ? filters : { ...filters, manifestFilter: "all", growthFilters: null };
+  return showCatalogGrowthFilters.value ? filters : { ...filters, manifestFilter: "all", growthFilters: null };
 }
 const manifestEntries = computed(() => {
   const filters = catalogFiltersForCurrentData(catalogFilterState.value);
-  const sortByLevel = catalogSort.value === "level" &&
+  const sortByLevel = !rosterEmpty.value && catalogSort.value === "level" &&
     currentLoadedKey.value === accountId.value + ":" + gameFilter.value;
   return manifestCandidates.value
     .filter(entry => matchesManifestFilters(entry, filters))
@@ -3726,9 +3722,11 @@ const filterSuffix = computed(function () {
   if (rarityFilter.value.length) parts.push("品质「" + rarityFilterLabels.value + "」");
   if (profFilter.value.length) parts.push("属性「" + profFilter.value.join("、") + "」");
   if (subProfFilter.value.length) parts.push("职业「" + subProfFilter.value.join("、") + "」");
-  if (manifestFilter.value === "owned") parts.push("「已招募」");
-  if (manifestFilter.value === "missing") parts.push("「未招募」");
-  parts.push(...growthFilterParts(manifestGrowthFilters.value));
+  if (showCatalogGrowthFilters.value) {
+    if (manifestFilter.value === "owned") parts.push("「已招募」");
+    if (manifestFilter.value === "missing") parts.push("「未招募」");
+    parts.push(...growthFilterParts(manifestGrowthFilters.value));
+  }
   return parts.length ? parts.join(" · ") : "";
 });
 
@@ -3738,14 +3736,7 @@ const manifestAdvancedFilterCount = computed(() => [
 ].filter(Boolean).length);
 
 const hasManifestFilters = computed(function () {
-  return hasActiveManifestFilters({
-    rarityFilter: rarityFilter.value,
-    profFilter: profFilter.value,
-    subProfFilter: subProfFilter.value,
-    manifestFilter: manifestFilter.value,
-    search: manifestSearch.value,
-    growthFilters: manifestGrowthFilters.value,
-  });
+  return hasActiveManifestFilters(catalogFiltersForCurrentData(catalogFilterState.value));
 });
 
 // 当前养成首要口径：只展示已拥有，再叠加品质 / 属性 / 职业等筛选。
@@ -3768,18 +3759,27 @@ const operatorEntryState = computed(() => {
   if (!ownedCurrentEntries.value.length) return 'unowned';
   return '';
 });
+const rosterEmpty = computed(() => ['empty', 'unowned'].includes(operatorEntryState.value));
+const operatorRosterReady = computed(() => !operatorEntryState.value || rosterEmpty.value);
+const showCatalogGrowthFilters = computed(() => manifestOwnershipKnown.value && !rosterEmpty.value);
 const catalogEntryExpanded = ref(false);
+const showRosterPanels = computed(() => operatorRosterReady.value || catalogEntryExpanded.value);
+watch([operatorEntryState, catalogLoading], ([, catalogPending]) => {
+  if (activeTab.value || catalogPending || !operatorRosterReady.value) return;
+  activateTab(requestedOperatorTab(canUseReserve.value) || (rosterEmpty.value ? 'catalog' : 'current'), false);
+});
 const showCurrentSkeleton = computed(() => !!currentAccount.value && !error.value && !accountError.value &&
   !currentQuietReadFailed.value && currentLoadedKey.value !== accountId.value + ':' + gameFilter.value);
-const showEntrySkeleton = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
-  !catalogEntryExpanded.value && ['catalog', 'current', 'relationships'].includes(activeTab.value));
+const showEntrySkeleton = computed(() => (!activeTab.value && operatorRosterReady.value && catalogLoading.value) ||
+  (showCurrentSkeleton.value && operatorEntryState.value === 'loading' && !catalogEntryExpanded.value &&
+    ['', 'catalog', 'current', 'relationships'].includes(activeTab.value)));
 const showWideEntrySkeleton = computed(() => !isPhone.value && showEntrySkeleton.value);
 const currentPanelOwnsLoading = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
   activeTab.value === 'current' && catalogEntryExpanded.value);
-const showOperatorTabs = computed(() => showWideEntrySkeleton.value || canUseReserve.value || !operatorEntryState.value || catalogEntryExpanded.value);
+const showOperatorTabs = computed(() => showWideEntrySkeleton.value || canUseReserve.value || showRosterPanels.value);
 const showMobileEntry = computed(() => {
-  if (activeTab.value === 'catalog') return !operatorEntryState.value;
-  return activeTab.value === 'current' && showCurrentFilters.value && (!operatorEntryState.value || catalogEntryExpanded.value);
+  if (activeTab.value === 'catalog') return operatorRosterReady.value;
+  return activeTab.value === 'current' && showCurrentFilters.value && showRosterPanels.value;
 });
 const operatorTabsAnchor = ref(null);
 const operatorTabsBar = ref(null);
@@ -3844,7 +3844,7 @@ const operatorEntryMessage = computed(() => operatorEntryState.value === 'accoun
   ? '正在读取游戏账号…' : '正在读取当前账号的养成档案…');
 const operatorHelpTo = helpArticleRoute('operator');
 const showOperatorCatalogEntry = computed(() =>
-  ['logged-out', 'no-account', 'empty', 'unowned'].includes(operatorEntryState.value));
+  ['logged-out', 'no-account'].includes(operatorEntryState.value));
 const operatorEntryPrompt = computed(() => {
   const state = operatorEntryState.value;
   if (state === 'logged-out') return {
@@ -3859,17 +3859,11 @@ const operatorEntryPrompt = computed(() => {
     icon: CircleAlert, title: '密探名册暂时读取不到', description: '网络或服务波动，已有数据不会丢失。', error: true,
     primary: { label: '重试', disabled: accountsLoading.value || loading.value }
   };
-  if (state === 'empty' || state === 'unowned') return {
-    icon: Users, title: '录入你的第一位密探', description: '先录常用的几位，之后随时补。',
-    primary: { label: '开始录入密探', to: quickHref.value },
-    secondary: { label: '快速补录', to: quickSupplementHref.value },
-    help: operatorHelpTo ? { label: '怎么录入密探', to: operatorHelpTo } : null
-  };
   return { title: state === 'accounts-loading' ? '正在读取游戏账号' : '正在读取密探档案', description: operatorEntryMessage.value };
 });
 
 async function focusCatalogEntry() {
-  catalogEntryExpanded.value = true;
+  if (!operatorRosterReady.value) catalogEntryExpanded.value = true;
   await setTab('catalog');
   manifestSearch.value = "";
   manifestFilter.value = "all";
@@ -3879,6 +3873,12 @@ async function focusCatalogEntry() {
   manifestGrowthFilters.value = emptyGrowthFilters();
   await nextTick();
   catalogFilters.value?.focusSearch();
+}
+
+async function openCatalogFromCurrent() {
+  await setTab('catalog');
+  await nextTick();
+  operatorTabsEl.value?.querySelector('#operator-tab-catalog')?.focus({ preventScroll: true });
 }
 
 async function retryEntryData() {
@@ -7195,7 +7195,7 @@ function activateTab(t, expand = true) {
       });
     }
   }
-  if (expand && t !== "reserve" && canUseReserve.value && operatorEntryState.value)
+  if (expand && t !== "reserve" && canUseReserve.value && !operatorRosterReady.value)
     catalogEntryExpanded.value = true;
   if (!visitedTabs.value.has(t))
     visitedTabs.value = new Set(visitedTabs.value).add(t);
@@ -7639,21 +7639,21 @@ function routeQueryValue(value) {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function requestedOperatorTab(reserveAllowed = false) {
+  const tab = routeQueryValue(route.query?.tab);
+  if (tab === 'catalog' || tab === 'current' || (tab === 'tracking' && growthTrackingEnabled) ||
+      (tab === 'relationships' && canUseRelationships.value) || (tab === 'reserve' && reserveAllowed)) return tab;
+  return '';
+}
+
 async function consumeOperatorNavigation(initialReviewSeq) {
   const navigationSeq = ++operatorNavigationSeq;
-  const requestedTab = routeQueryValue(route.query.tab);
+  const targetTab = requestedOperatorTab(canUseReserve.value);
   const operatorId = routeQueryValue(route.query.focus);
   const reviewRecordId = routeQueryValue(route.query.review_record);
   const reviewOperatorId = routeQueryValue(route.query.review_operator);
   const reviewAccountId = routeQueryValue(route.query.account_id);
   const effect = routeQueryValue(route.query.effect) === "new" ? "new" : "updated";
-  const targetTab =
-    requestedTab === "current" ||
-    requestedTab === "catalog" ||
-    (requestedTab === "tracking" && growthTrackingEnabled) ||
-    (requestedTab === "reserve" && canUseReserve.value)
-      ? requestedTab
-      : "";
   if (!targetTab && !operatorId && !reviewRecordId) return;
   if (reviewRecordId && reviewAccountId && accounts.value.some(account => account.id === reviewAccountId)) accountId.value = reviewAccountId;
   const contextSeq = currentContextSeq;
@@ -8390,13 +8390,13 @@ onMounted(async function () {
   if (operatorPageDisposed) return;
   operatorAccountDataReady = true;
   operatorAccountDataLoaded.value = true;
+  if (!activeTab.value && requestedOperatorTab(canUseReserve.value) === 'reserve') activateTab('reserve', false);
   if (activeTab.value === "reserve" && !canUseReserve.value) activeTab.value = "catalog";
   void loadAgentFavorites();
   void loadScanReviews(true);
   const initialReviewSeq = scanReviewLoadSeq;
   await reloadCurrent();
   if (operatorPageDisposed) return;
-  activateTab(activeTab.value, false);
   unsubscribeAccountEvents = subscribeAccountEvents(handleAccountEvent);
   await catalogLoad;
   if (operatorPageDisposed) return;
@@ -10169,6 +10169,27 @@ p.editor-open-toast {
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: -2px;
 }
+.is-empty-catalog :deep(.pf-status-row) { display: none; }
+.is-empty-catalog :deep(.dossier-extra .mf-filter) {
+  display: flex;
+  gap: 5px;
+  padding: 2px;
+  background: transparent;
+}
+.is-empty-catalog :deep(.dossier-extra .mf-filter button) {
+  flex: none;
+  width: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  background: var(--cream);
+  font-size: 12px;
+}
+.is-empty-catalog :deep(.dossier-extra .mf-filter button.on) {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: none;
+}
 @media (max-width: 767px) {
   .relationship-filters.operator-mobile-toolbar { grid-template-columns: minmax(0, 1fr) 36px auto; }
   .relationship-filters .relationship-sort { grid-area: 1 / 3; padding: 0 8px; }
@@ -10177,22 +10198,15 @@ p.editor-open-toast {
   .relationship-filters :deep(.current-filter-secondary) { flex-basis: auto; }
   .relationship-filters:not(:has(.pf-tag-row, .dossier-more[aria-expanded="true"])) :deep(.current-filter-rows) { display: none; }
   .is-catalog-toolbar :deep(.current-filter-secondary) { flex-basis: auto; }
-  .catalog-portrait-grid .edit-icon-btn {
-    inset: 0;
-    z-index: 3;
-    width: 100%;
-    height: 100%;
-    place-items: end;
-    padding: 0 7px 7px 0;
+  .is-empty-catalog :deep(.current-filter-head) {
+    padding: 12px 14px 0;
+    border-bottom: 0;
+    background: transparent;
   }
-  .catalog-portrait-grid .edit-icon-btn::before {
-    inset: auto 1px 1px auto;
-    width: 28px;
-    height: 28px;
-  }
-  .catalog-portrait-grid .edit-icon-btn:focus-visible {
-    outline-offset: -2px;
-    border-radius: 6px;
+  .is-empty-catalog :deep(.current-filter-tools) { width: 100%; }
+  .is-empty-catalog :deep(.current-filter-rows) {
+    flex-flow: row wrap;
+    gap: 4px 12px;
   }
 }
 </style>

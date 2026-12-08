@@ -70,13 +70,11 @@
         <p v-if="!mine && subscriptions.error.value" class="calendar-error" role="alert">个人订阅状态读取失败，公共活动仍可浏览。<button type="button" @click="subscriptions.load">重试订阅</button></p>
         <p v-if="mine && privateItems.notice.value" class="calendar-panel" role="status">{{ privateItems.notice.value }}</p>
         <p v-if="mine && privateItemsHidden" class="calendar-hint" role="status">{{ mobileMine ? '当前筛选仅显示订阅活动，私人事项已隐藏。请在筛选中调整类型、时间或本期状态。' : '当前类型、时间状态或已完成视图仅显示订阅活动，私人事项已隐藏；清除类型/时间筛选或切回我的待办即可查看。' }}</p>
-        <p v-if="mine && !subscriptions.account.value" class="calendar-panel" role="status">请先通过上方账号切换器选择或新建游戏账号，再使用我的日历。</p>
-        <div v-else-if="!(mobilePublic && currentView === 'timeline') && !viewLoading && !viewError && !visibleItems.length" class="calendar-panel calendar-filter-empty" role="status">
-          <p>{{ mobilePublic ? publicEmptyMessage : mine && !subscriptions.count.value && !privateItems.records.value.length ? '我的日历还是空的。' : mine ? '当前条件下无事项，试试清除筛选或调整日期。' : '当前条件下无活动，试试清除筛选或调整日期。' }}</p>
-          <button v-if="hasClearableFilters" type="button" @click="resetFilters">{{ mobilePublic && !hideCompleted ? '清除类型/时间' : '清除筛选' }}</button>
-          <button v-if="mine" type="button" @click="setScope(false)">浏览全部活动</button>
-          <button v-else-if="!todayInView" type="button" @click="goToday">回到今天</button>
-        </div>
+        <ToolTaskPrompt v-if="mine && !subscriptions.account.value" title="先选择或新建游戏账号" />
+        <ToolTaskPrompt v-else-if="!(mobilePublic && currentView === 'timeline') && !viewLoading && !viewError && !visibleItems.length"
+          class="calendar-filter-empty" :title="calendarEmptyTitle"
+          :primary="emptyPrimary" :secondary="hasClearableFilters ? emptyFallback : null"
+          @primary="hasClearableFilters ? resetFilters() : runEmptyFallback()" @secondary="runEmptyFallback" />
         <p v-if="viewLoading && !viewError" :class="showCalendarSkeleton ? 'sr-only skeleton-status' : 'calendar-panel'" role="status">正在读取活动日程…</p>
         <div class="calendar-view-content" :class="{ 'skeleton-space': showCalendarSkeleton }" :aria-busy="viewLoading">
           <div v-if="viewError" class="calendar-panel calendar-error" role="alert">
@@ -85,11 +83,8 @@
           <CalendarAgendaView :show-skeleton="showCalendarSkeleton" v-if="currentView === 'agenda'" ref="agendaView" :personal="mobileMine" :compact-public="mobilePublic" :show-rewards="mine" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" @close-detail="clearDetailLink" @retry="retry" />
           <CalendarTimelineView :show-skeleton="showCalendarSkeleton" v-else-if="currentView === 'timeline'" ref="timelineView" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :locate-request="locateRequest" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" :can-create="privateItems.ready.value && !mobilePublic" @select-date="setDate" @create-private="privateItems.open(null, $event)" @close-detail="clearDetailLink" @retry="retry">
             <template v-if="mobilePublic" #empty>
-              <p>{{ publicEmptyMessage }}</p>
-              <div class="calendar-timeline-empty-actions">
-                <button v-if="hasClearableFilters" type="button" @click="resetFilters">{{ hideCompleted ? '清除筛选' : '清除类型/时间' }}</button>
-                <button v-if="!todayInView" type="button" @click="goToday">回到今天</button>
-              </div>
+              <ToolTaskPrompt :title="publicEmptyMessage" :primary="emptyPrimary" :secondary="hasClearableFilters ? emptyFallback : null"
+                @primary="hasClearableFilters ? resetFilters() : runEmptyFallback()" @secondary="runEmptyFallback" />
             </template>
           </CalendarTimelineView>
           <CalendarMonthView :show-skeleton="showCalendarSkeleton" v-else ref="monthView" :compact-public="mobilePublic" :items="visibleItems" :detail-items="filteredItems" :today="today" :anchor-date="anchorDate" :loading="viewLoading" :error="!!viewError" :detail-error="viewError" :can-create="privateItems.ready.value && !mobilePublic" @select-date="selectMonthDate" @create-private="privateItems.open(null, $event)" @close-detail="clearDetailLink" @retry="retry" />
@@ -127,6 +122,7 @@ import CalendarPrivateItemEditor from '@/components/calendar/CalendarPrivateItem
 import { subscriptionScope, subscriptionTask, subscriptionScopeQuery, subscriptionMatchesTask } from '@/data/activityCalendarSubscriptions.js'
 import CalendarSubscriptionControls from '@/components/calendar/CalendarSubscriptionControls.vue'
 import AccountSwitcher from '@/components/AccountSwitcher.vue'
+import ToolTaskPrompt from '@/components/ToolTaskPrompt.vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import { X, LocateFixed, SlidersHorizontal, Plus } from '@lucide/vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
@@ -209,6 +205,22 @@ function isCompleted(item) {
   return canShowCompletion.value && item.game === subscriptions.account.value.game && subscriptionMatchesTask(subscriptions.byId.value[item.id], 'completed')
 }
 const privateItems = useCalendarPrivateItems(subscriptions, requestRange, mine)
+const calendarEmptyTitle = computed(() => {
+  if (mobilePublic.value) return publicEmptyMessage.value
+  if (!mine.value) return '当前条件下无活动'
+  return !subscriptions.count.value && !privateItems.records.value.length ? '我的日历还是空的' : '当前条件下无事项'
+})
+const emptyFallback = computed(() => {
+  if (mine.value) return { label: '浏览全部活动' }
+  return todayInView.value ? null : { label: '回到今天' }
+})
+const emptyPrimary = computed(() => hasClearableFilters.value
+  ? { label: mobilePublic.value && !hideCompleted.value ? '清除类型/时间' : '清除筛选' }
+  : emptyFallback.value)
+function runEmptyFallback() {
+  if (mine.value) setScope(false)
+  else goToday()
+}
 watch(privateItems.dirty, value => { privateDirty.value = value }, { immediate: true, flush: 'sync' })
 // A committed query update has already passed the shared leave confirmation.
 watch(() => route.fullPath, () => { if (subscriptions.dirty.value) subscriptions.discardDrafts(); privateItems.dismiss(); monthView.value?.resetDetail(); timelineView.value?.resetDetail(); agendaView.value?.resetDetail() }, { flush: 'sync' })

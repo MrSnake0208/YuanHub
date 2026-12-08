@@ -359,7 +359,7 @@ it('无效新参数降级；条件空结果可清除，加载错误保留重试�
   expect(wrapper.find('.calendar-filter-clear').exists()).toBe(false)
   expect(wrapper.find('.calendar-event').exists()).toBe(true)
   await router.replace('/calendar?exclude_recruitment=1'); await flushPromises()
-  expect(wrapper.get('.calendar-filter-empty p').text()).toMatch(/^不含招募 在 .+–.+ 没有活动$/)
+  expect(wrapper.get('.calendar-filter-empty h2').text()).toMatch(/^不含招募 在 .+–.+ 没有活动$/)
   expect(wrapper.get('.calendar-filter-empty button').text()).toBe('清除类型/时间')
   await wrapper.get('.calendar-filter-empty button').trigger('click'); await flushPromises()
   expect(wrapper.find('.calendar-filter-empty').exists()).toBe(false)

@@ -3021,6 +3021,27 @@
   .operator-mobile-toolbar :deep(.current-filter-result) { grid-column: 1 / -1; grid-row: 3; font-size: 11px; }
   .operator-mobile-toolbar:has(.catalog-filter-chips) :deep(.current-filter-result) { grid-row: 4; }
   .operator-mobile-toolbar:not(.has-active-filters) :deep(.current-filter-result) { display: none; }
+  .operator-mobile-toolbar.is-empty-catalog {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+  .operator-mobile-toolbar.is-empty-catalog :deep(.current-filter-result) { display: block; grid-area: 1 / 2; font-size: 13px; }
+  .operator-mobile-toolbar.is-empty-catalog :deep(.dossier-extra) {
+    display: grid !important;
+    grid-column: 1 / -1;
+    min-width: 0;
+    gap: 6px;
+  }
+  .is-empty-catalog :deep(.dossier-extra .pf-row) { flex-wrap: nowrap; gap: 6px; }
+  .is-empty-catalog :deep(.dossier-extra .mf-filter) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
   .operator-mobile-toolbar :deep(.operator-organization), .operator-mobile-toolbar .batch-status-bar { grid-column: 1 / -1; }
   .operator-mobile-toolbar :deep(.operator-organization:not(:has(> .organization-feedback, > .organization-error, > .organization-batch, .organization-settings[open]))) { display: none; }
 }

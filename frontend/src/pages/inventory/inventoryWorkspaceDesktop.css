@@ -2437,11 +2437,6 @@
 .manifest-scope .manifest-edit-actions { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .manifest-scope button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 6px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 13px/1.5 var(--font-b); }
 .manifest-scope .manifest-edit-actions .primary { padding-inline: 20px; background: var(--tea); color: var(--on-strong); }
-.stock-edit-help { position: relative; flex: none; }
-.stock-edit-help summary { display: grid; place-items: center; padding: 5px; cursor: pointer; list-style: none; }
-.stock-edit-help[open] { flex-basis: 100%; }
-.stock-edit-help[open] summary { justify-content: start; }
-.stock-edit-help p { padding: 8px 0; font-weight: 400; }
 .stock-baseline-confirmation { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; font: 12px/1.6 var(--font-b); }
 .stock-baseline-confirmation input { flex: none; }
 .manifest-items .item-section { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--cream) 40%, var(--surface)); }
@@ -2470,7 +2465,6 @@
 .stock-editor:not(.is-agent-editor) .stock-stepper:focus-within { border-color: var(--theme-focus, var(--tea)); box-shadow: 0 0 0 2px var(--yellow); }
 .stock-editor:not(.is-agent-editor) .stock-stepper.invalid { border-color: var(--rouge); }
 .manifest-toolbar :is(button, input):disabled { opacity: .55; cursor: not-allowed; }
-.stock-edit-help summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .stock-edit-slot.is-changed .slot-name { padding-right: 24px; }
 /* 所有货架分区共用浏览态样式，不影响库存编辑。 */
 .manifest-items .item-section.is-item-shelves .subsection-shelves .item-subsection {

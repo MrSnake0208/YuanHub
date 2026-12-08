@@ -14,13 +14,6 @@
     <p v-if="account && !accountSamples" class="mobile-sample-note">{{ metrics[0].note }}</p>
     <p v-if="account && metrics[1].note" class="mobile-pity-note">大保底：{{ metrics[1].note }}</p>
     <p v-if="!account" class="pity-assumption">按现有历史、首金小保底推断</p>
-    <details v-if="!account" :key="contextVersion" class="gold-statistics-help">
-      <summary>UP 与保底统计说明</summary>
-      <p>总 UP 率 = UP 五星 ÷ UP 归属已知五星。归属未知单列，不计入分母；四星不计。</p>
-      <p>大保底次数只统计紧跟在歪之后实际获得的 UP，不是当前处于大保底的次数。未知或不合规则的记录只跳过本身，不影响其他记录。</p>
-      <p>小保底不歪率仅统计能确定处于小保底的五星（首金或 UP 之后的下一金），保证 UP 不计入；未知记录之后的下一金无法判断，不计入。</p>
-      <p>仅适用于有 UP 定义的限定类卡池；常驻池与自选心愿池没有 UP 保底，不计入；已退役的 UP 槽保留历史机制。没有五星样本时，次数为 0、命中率未知。</p>
-    </details>
   </section>
 </template>
 
@@ -29,7 +22,7 @@ import { computed } from 'vue'
 import { BadgePercent, Trophy } from '@lucide/vue'
 import { recruitmentGoldMetrics } from './recruitmentGoldStatistics.js'
 
-const props = defineProps({ summary: Object, account: Boolean, contextVersion: [Number, String] })
+const props = defineProps({ summary: Object, account: Boolean })
 const metrics = computed(() => recruitmentGoldMetrics(props.summary, props.account))
 const accountSamples = computed(() => {
   const s = props.summary
@@ -51,7 +44,6 @@ strong { display: inline-block; white-space: nowrap; font: 700 20px/1.4 var(--fo
 .percentage-unit { margin-left: 2px; }
 p { margin: 4px 0 0; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .pity-assumption { margin-top: 10px; }
-.gold-statistics-help { margin-top: 6px; font-size: 13px; line-height: 1.7; }
 summary { width: fit-content; max-width: 100%; padding: 4px 0; cursor: pointer; }
 summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
 .account-statistics { margin: 0; padding: 0; border: 0; }

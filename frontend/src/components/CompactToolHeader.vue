@@ -7,10 +7,9 @@
           <p v-if="description || $slots.description" class="compact-tool-description"><slot name="description">{{ description }}</slot></p>
         </div>
         <div v-if="$slots.account" class="compact-tool-account"><slot name="account" /></div>
-        <div v-if="helpPageKey || $slots.help || $slots.actions || $slots['before-help'] || $slots['primary-actions']" class="compact-tool-actions">
+        <div v-if="helpPageKey || $slots.help || $slots.actions || $slots['primary-actions']" class="compact-tool-actions">
           <div v-if="$slots['primary-actions']" class="compact-tool-primary"><slot name="primary-actions" /></div>
           <div class="compact-tool-utilities">
-            <slot name="before-help" />
             <button v-if="!helpInActions && (helpPageKey || $slots.help)" type="button" class="compact-tool-help" :aria-expanded="helpOpen" :aria-controls="helpId" @click="toggleHelp">
               <CircleHelp :size="15" aria-hidden="true" />帮助
             </button>
@@ -22,7 +21,6 @@
       <div v-if="(helpPageKey || $slots.help) && helpOpen" :id="helpId" class="compact-tool-help-content">
         <ToolPageHelp v-if="helpPageKey" :page-key="helpPageKey"><slot name="help" /></ToolPageHelp>
         <slot v-else name="help" />
-        <slot name="help-extra" />
       </div>
     </div>
   </header>

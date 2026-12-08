@@ -164,10 +164,9 @@ it.each([[100, 17], [90, 15]])('练度预设 %i+%i 只填当前页草稿，保�
   wrapper.unmount()
 })
 
-it('锁定说明可见；清空选择可取消；完成后停在摘要直到用户返回', async () => {
+it('清空选择可取消；完成后停在摘要直到用户返回', async () => {
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.get('.step-help').text()).toContain('保存本页并下一步')
   await wrapper.get('.op-check').setValue(true)
   dialog.confirm.mockResolvedValueOnce(false)
   await wrapper.findAll('.mini').find(button => button.text() === '清空本页').trigger('click')

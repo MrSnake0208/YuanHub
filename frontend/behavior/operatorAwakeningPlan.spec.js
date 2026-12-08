@@ -194,18 +194,9 @@ it('已备齐材料的修为总需求仍保留完整数量，不伪装成库存�
   expect(wrapper.get('.growth-row-actions').text()).toBe('当前目标材料已备齐')
 })
 
-it('清单计算说明默认折叠，特别关注清单仍可添加其他密探', async () => {
+it('特别关注清单仍可添加其他密探', async () => {
   plannerApi.getTrainingWorkspace.mockResolvedValue(workspace('favorites'))
   const wrapper = await render()
-  expect(wrapper.find('.planner-independent-note').exists()).toBe(false)
-  await wrapper.get('[aria-controls="planner-overall-view"]').trigger('click')
-  const notes = wrapper.get('.planner-calc-notes')
-  expect(notes.element.open).toBe(false)
-  expect(notes.get('summary').text()).toBe('计算说明')
-  notes.element.open = true
-  await notes.trigger('toggle')
-  expect(notes.text()).toContain('未预留库存')
-  expect(notes.text()).toContain('材料备齐不等于已完成养成')
   await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click')
   const add = wrapper.get('.roster-heading button')
   expect(add.text()).toBe('添加密探')

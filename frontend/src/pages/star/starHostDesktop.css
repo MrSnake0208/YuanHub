@@ -7,8 +7,6 @@
 .page-star #product-root :deep(.product-toast) {
   z-index: var(--z-toast);
 }
-.star-help-examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.star-help-examples button { min-height: var(--control-h); padding: 7px 12px; font: inherit; }
 .star-main {
   min-height: 100vh; min-height: 100dvh;
 }

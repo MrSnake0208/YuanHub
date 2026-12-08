@@ -36,9 +36,8 @@
         </template>
         <p v-if="busy" role="status">正在处理，请稍候…</p>
         <div v-if="error" class="backup-import-actions"><p class="bond-error" role="alert">{{ error }}</p><button v-if="!preview && canPreview" class="backup-import-text" type="button" @click="previewFile">重试</button></div>
-        <ImportMoreOptions>
-          <label v-if="document && !success">导入到其他账号<select :value="accountId" :disabled="busy || !identity" @change="$emit('target', $event.target.value)"><option value="">请选择目标账号</option><option v-for="item in accounts" :key="item.id" :value="item.id">{{ item.name }} · {{ item.game }}</option></select></label>
-          <ImportGuide :sources="bondImportSources" detail />
+        <ImportMoreOptions v-if="document && !success" summary="更换导入账号">
+          <label>导入到其他账号<select :value="accountId" :disabled="busy || !identity" @change="$emit('target', $event.target.value)"><option value="">请选择目标账号</option><option v-for="item in accounts" :key="item.id" :value="item.id">{{ item.name }} · {{ item.game }}</option></select></label>
         </ImportMoreOptions>
       </BackupImportPanel>
     </template>
@@ -63,7 +62,6 @@ import BackupImportSummary from '../../components/BackupImportSummary.vue'
 import BackupImportDetails from '../../components/BackupImportDetails.vue'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import DataExchangeDialog from '../../components/DataExchangeDialog.vue'
-import ImportGuide from '../../components/ImportGuide.vue'
 import ImportMoreOptions from '../../components/ImportMoreOptions.vue'
 import { usePendingBackupRestore } from '../../utils/pendingBackupRestore.js'
 import { exportBonds, previewBonds, confirmBonds } from '../../api/bonds.js'
@@ -75,8 +73,8 @@ const emit = defineEmits(['update:open', 'busy', 'committed', 'target'])
 const tab = ref('import')
 const fileInput = ref(null)
 const bondImportSources = [
-  { title: '本站羁绊备份', from: '在羁绊页「导入/导出」里导出的原生备份。' },
-  { title: '旧版羁绊助手备份', from: '从羁绊助手导出。导入时请手动选择来源账号，如果文件里没有游戏信息，也要选择来源游戏。' },
+  { title: '本站羁绊备份' },
+  { title: '旧版羁绊助手备份' },
 ]
 const exportNotice = ref('')
 watch(() => props.open, open => { if (open) tab.value = 'import'; else { exportNotice.value = ''; clearFile() } })

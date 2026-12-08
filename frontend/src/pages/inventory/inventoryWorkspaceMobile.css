@@ -2306,11 +2306,6 @@
 .manifest-scope .manifest-edit-actions { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; width: 100%; }
 .manifest-scope button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 5px; min-height: 38px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 700 13px/1.5 var(--font-b); }
 .manifest-scope .manifest-edit-actions .primary { background: var(--tea); color: var(--on-strong); }
-.stock-edit-help { flex: none; max-width: 100%; }
-.stock-edit-help summary { display: grid; place-items: center; min-height: 30px; padding: 5px; cursor: pointer; list-style: none; }
-.stock-edit-help[open] { flex-basis: 100%; }
-.stock-edit-help[open] summary { justify-content: start; }
-.stock-edit-help p { font-weight: 400; }
 .stock-baseline-confirmation { display: flex; flex: 1 1 100%; align-items: start; gap: 8px; font: 12px/1.6 var(--font-b); }
 .stock-baseline-confirmation input { flex: none; margin-top: 4px; }
 .stock-changed-mark { position: absolute; top: 2px; right: 4px; color: var(--theme-accent-text, var(--tea)); font: 600 10px/1.4 var(--font-b); }
@@ -2355,7 +2350,6 @@
   .stock-editor:not(.is-agent-editor) .stock-count-input { font-weight: 500; }
 }
 .manifest-toolbar :is(button, input):disabled { opacity: .55; cursor: not-allowed; }
-.stock-edit-help summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .stock-edit-slot.is-changed .slot-name { padding-right: 24px; }
 /* 所有货架分区的窄屏浏览态共用圆图标、角标和名称下置网格。 */
 .manifest-items .item-section.is-item-shelves .subsection-shelves .item-subsection {

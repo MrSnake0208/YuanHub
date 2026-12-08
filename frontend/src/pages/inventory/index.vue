@@ -6,10 +6,6 @@
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch"
             :switch-disabled="dailyBusy || drawResourceLocked || mailboxBusy || savingStock || !!pendingStockDocument || importing || rewardImportBusy || !!recordsBusyId" switch-disabled-reason="正在保存或确认入账，请处理完成后再切换账号。" />
         </template>
-        <template #help>
-          <p>在「导入/导出」选择本站库存备份或其他工具导出的库存文件。</p>
-          <p v-for="source in inventoryImportSources" :key="source.title"><strong>{{ source.title }}</strong> · {{ source.from }}</p>
-        </template>
         <template #primary-actions>
           <div class="inventory-actions">
             <button type="button" class="btn primary reward-entry" :disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
@@ -72,13 +68,12 @@
                 :done-title="inventoryFileSummary?.targetLabel ? '已导入到文件指定的账号' : ''"
                 @choose="inventoryImportFile.value = ''; inventoryImportFile.click()" @again="restartInventoryImport">
                 <template #intro>
-                  <p class="backup-import-hint">不一定需要文件：也可以
+                  <div class="backup-import-actions">
                     <button class="backup-import-text" type="button" :disabled="stockEntryDisabled || inventoryExchangeConfirmingClose" @click="followInventoryImportGuide()">手动盘点</button>
-                    或
                     <router-link :to="maayuanSyncRoute" custom v-slot="{ href, navigate }">
                       <a class="backup-import-text" :href="href" :aria-disabled="importing || inventoryExchangeConfirmingClose" @click.prevent="followInventoryImportGuide(navigate)">用 MaaYuan 同步</a>
-                    </router-link>。
-                  </p>
+                    </router-link>
+                  </div>
                 </template>
                 <template v-if="inventoryFileSummary && !importResult">
                   <BackupImportSummary :counts="[['库存快照', inventoryFileSummary.snapshots], ['奖励流水', inventoryFileSummary.rewards]]">确认导入后才会写入，请核对目标账号和记录数量。</BackupImportSummary>
@@ -92,14 +87,13 @@
                   <p id="inventory-import-error" class="import-error" role="alert">{{ importError }}</p>
                   <button v-if="inventoryFileRetry && !inventoryFileSummary" class="backup-import-text" type="button" :disabled="inventoryImportInputDisabled" @click="readBackupFile(...inventoryFileRetry)">重试</button>
                 </div>
-                <ImportMoreOptions :open="importPasteActive || undefined" @toggle="importPasteActive && ($event.currentTarget.open = true)">
+                <ImportMoreOptions summary="其他导入方式" :open="importPasteActive || undefined" @toggle="importPasteActive && ($event.currentTarget.open = true)">
                   <textarea id="inventory-import-json" v-model="importText" :disabled="inventoryImportInputDisabled" aria-label="库存备份内容"
                     :aria-invalid="!!importError" :aria-describedby="importError ? 'inventory-import-error' : undefined"
                     autocomplete="off" placeholder="也可以把备份文件内容粘贴到这里" @input="onInventoryPasteInput"></textarea>
                   <button v-if="importText.trim() && !inventoryFileSummary && !importFilename" type="button" class="btn ghost" :disabled="inventoryImportInputDisabled" @click="previewInventoryPaste">核对内容</button>
                   <button class="btn ghost" type="button" :disabled="inventoryImportInputDisabled" aria-describedby="inventory-import-example-tip" @click="fillExample">{{ loadingExample ? "加载中…" : "示例导入" }}</button>
                   <p id="inventory-import-example-tip">请勿将示例导入实际库存，确认后会写入账号数据。</p>
-                  <ImportGuide :sources="inventoryImportSources" detail />
                 </ImportMoreOptions>
               </BackupImportPanel>
             </template>
@@ -240,10 +234,6 @@
                   · 已修改
                   <b>{{ stockChangedCount }}</b> 项
                 </p>
-                <details v-if="editingStock" class="stock-edit-help">
-                  <summary aria-label="库存编辑说明"><CircleHelp :size="16" aria-hidden="true" /></summary>
-                  <p>{{ entityType === 'agent' ? '心纸背包顺序按绝密、机密、隐密排列，同阶级按编号从新到旧。' : '道具默认按背包顺序，鸟食可切换为游戏内顺序。' }}顶部更新数量维护当前类型；分类编辑只保存所选分类。未修改的既有数量保留。</p>
-                </details>
                 <div v-if="editingStock" class="manifest-edit-actions">
                   <label v-if="needsFullStockConfirmation" class="stock-baseline-confirmation">
                     <input
@@ -1714,14 +1704,12 @@ import {
   Upload,
   Users,
   X,
-  CircleHelp,
 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
 import { helpArticleRoute } from "../../config/helpArticles.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
-import ImportGuide from "../../components/ImportGuide.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
 import HeartPaperChangeReport from "../../components/inventory/HeartPaperChangeReport.vue";
 import ResourceBalanceReport from "../../components/inventory/ResourceBalanceReport.vue";
@@ -1965,8 +1953,8 @@ const rangePresets = [
 ];
 const maayuanSyncRoute = { path: "/user/profile", query: { connect: "maayuan", from: "inventory" } };
 const inventoryImportSources = [
-  { title: "本站库存备份", from: "在库存页「导入/导出」里导出的文件，包含物品库存、密探心纸数量或奖励流水。可点「示例导入」了解格式。" },
-  { title: "其他工具导出的库存文件", from: "可从支持库存备份交换的工具中导出。" },
+  { title: "本站库存备份" },
+  { title: "其他工具导出的库存文件" },
 ];
 const showArchive = ref(false);
 const inventoryExchangeConfirmingClose = ref(false);

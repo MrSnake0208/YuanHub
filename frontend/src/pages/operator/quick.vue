@@ -68,7 +68,6 @@
           </div>
 
           <template v-else>
-            <p class="quick-save-guidance">每页保存前确认修改内容；已保存的页面立即写入当前账号，取消后续录入不会撤销之前的保存。</p>
             <div class="entry-mode" role="group" aria-label="录入模式">
               <button class="btn" type="button" :aria-pressed="!supplementMode" :disabled="busy" @click="setMode('first')">首次建档</button>
               <button class="btn" type="button" :aria-pressed="supplementMode" :disabled="busy" @click="setMode('supplement')">快速补录</button>
@@ -105,7 +104,6 @@
                 >
               </button>
             </div>
-            <p v-if="!completed" class="step-help">{{ supplementMode ? '可直接选择任意星阶并搜索密探；切阶保留未保存选择，每阶单独保存。' : '后续星阶需在当前页点击「保存本页并下一步」解锁；本页未勾选密探时也可继续。' }}</p>
             <p class="quick-session-summary">本次已保存 <b>{{ sessionSavedCount }}</b> 位</p>
 
             <!-- 本页保存状态 -->
@@ -354,6 +352,7 @@
                 没有匹配{{ filterSuffix }}的密探
               </div>
 
+              <p class="quick-save-guidance">每页保存后立即写入当前账号，退出录入不会撤销已保存的内容。</p>
               <div class="wiz-actions">
                 <button
                   class="btn ghost"
@@ -1524,9 +1523,6 @@ onBeforeUnmount(() => {
 .step.locked {
   background: var(--paper);
   border-style: dashed;
-}
-.step-help {
-  color: var(--ink-60);
 }
 .step .step-no {
   border-radius: 50%;

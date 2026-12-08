@@ -198,10 +198,9 @@
               <button v-if="error && !ready" class="backup-import-text" type="button" :disabled="saving || loading" @click="refresh">重新读取</button>
               <button v-else-if="localError && importText.trim() && !preview" class="backup-import-text" type="button" :disabled="!ready || dirty" @click="prepareImport">重试</button>
             </div>
-            <ImportMoreOptions :open="importPasteActive || undefined" @toggle="importPasteActive && ($event.currentTarget.open = true)">
+            <ImportMoreOptions summary="其他导入方式" :open="importPasteActive || undefined" @toggle="importPasteActive && ($event.currentTarget.open = true)">
               <label>备份内容<textarea v-model="importText" rows="4" :disabled="saving || dirty" @input="importFromFile = false; importFilename = ''; localError = ''; notice = ''; preview = null; fileSequence++" /></label>
               <button class="btn ghost" type="button" :disabled="!ready || dirty || !importText.trim()" @click="prepareImport">核对内容</button>
-              <ImportGuide :sources="relationshipImportSources" detail />
             </ImportMoreOptions>
           </BackupImportPanel>
         </template>
@@ -226,7 +225,6 @@ import { avatarUrl } from '../../api/request.js'
 import OperatorRelationshipDialog from '../../components/operator/OperatorRelationshipDialog.vue'
 import { operatorImageFade as vFadeIn } from '../../utils/operatorImageFade.js'
 import DataExchangeDialog from '../../components/DataExchangeDialog.vue'
-import ImportGuide from '../../components/ImportGuide.vue'
 import ImportMoreOptions from '../../components/ImportMoreOptions.vue'
 import { downloadBlob } from '../../utils/downloadFile.js'
 import { backupDownloadNotice, backupFilename, unwrapFullBackup } from '../../utils/backupFile.js'
@@ -249,7 +247,7 @@ const labels = { trust: '信赖值', rumors: '传闻数量' }
 const editing = ref(''), draft = ref({ trust: '', rumors: '' }), baseline = ref({ trust: '', rumors: '' })
 const localError = ref(''), notice = ref(''), importText = ref(''), importFilename = ref(''), overwrite = ref(false), preview = ref(null)
 const relationshipImportSources = [
-  { title: '本站信赖与传闻备份', from: '在「更多 → 信赖与传闻备份」的导出页签下载的完整备份。' },
+  { title: '本站信赖与传闻备份' },
 ]
 const backupFileInput = ref(null), importFromFile = ref(false)
 const importPasteActive = computed(() => !importFromFile.value && !!importText.value.trim())

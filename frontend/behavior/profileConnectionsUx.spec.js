@@ -147,7 +147,7 @@ it.each([
   wrapper.unmount()
 })
 
-it('MaaYuan 弹窗在授权前提示扫描影响，创建后仍可查看同步配置', async () => {
+it('MaaYuan 弹窗在授权前提示扫描影响，创建后可复制连接码', async () => {
   const wrapper = render(); await flushPromises()
   await openMaa(wrapper)
   expect(modal().get('.cd-grant-col.is-allow').findAll('li')).toHaveLength(4)
@@ -156,9 +156,7 @@ it('MaaYuan 弹窗在授权前提示扫描影响，创建后仍可查看同步�
   expect(generateOpenApiToken).toHaveBeenCalledWith({ accountId: 'acc-a', remark: 'MaaYuan', scopes: MAAYUAN_REQUIRED_SCOPES })
   await modal().get('.cd-btn-copy').trigger('click'); await flushPromises()
   expect(navigator.clipboard.writeText).toHaveBeenCalledWith(createdToken.token)
-  const guide = modal().get('details.cd-guide-details')
-  guide.element.open = true
-  expect(guide.findAll('.cd-task-item').some(item => item.text().includes('自动识别背包'))).toBe(true)
+  expect(modal().get('.cd-next-hint').text()).toContain('仅创建连接码不表示同步成功。')
   wrapper.unmount()
 })
 
