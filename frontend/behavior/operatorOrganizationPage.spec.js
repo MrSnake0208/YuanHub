@@ -178,14 +178,13 @@ it('切账号独立读取排序偏好，加载中可操作，迟到资料不重�
   expect(api.putOperatorOrganization).not.toHaveBeenCalled(); noGrowthWrites()
 })
 
-it.each(['{broken', 'null', '[]', '{"mode":"name","direction":"desc"}', '{"mode":"star","direction":"up"}', '{"mode":"level"}'])('非法排序偏好 %s 回退默认，空名册仍保留选项', async raw => {
+it.each(['{broken', 'null', '[]', '{"mode":"name","direction":"desc"}', '{"mode":"star","direction":"up"}', '{"mode":"level"}'])('非法排序偏好 %s 回退默认', async raw => {
   localStorage.setItem('yuanhub:operator-workbench:sort:acc:如鸢', raw)
-  api.getOperatorCurrent.mockResolvedValue([])
   await render()
-  expect(wrapper.get('.current-sort-field select').element.value).toBe('default')
+  const sort = wrapper.get('#operator-panel-current .current-sort-field select')
+  expect(sort.element.value).toBe('default')
   expect(wrapper.find('.current-sort-direction').exists()).toBe(false)
-  expect(wrapper.text()).toContain('暂无已招募的密探养成记录')
-  await wrapper.get('.current-sort-field select').setValue('rarity')
+  await sort.setValue('rarity')
   expect(wrapper.get('.current-sort-direction').text()).toBe('从高到低')
 })
 

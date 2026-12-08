@@ -19,7 +19,6 @@ div.calendar-public .calendar-filters { padding: 0; gap: 12px; }
 .calendar-public .calendar-filter-clear:active { transform: none; }
 .calendar-public .calendar-active-filters { display: none; }
 .calendar-public .calendar-filter-summary { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-size: 13px; }
-.calendar-public .calendar-filter-empty button { margin: 8px 8px 0 0; }
 .calendar-public .calendar-summary-scope { margin: 0; font-size: 12px; }
 .calendar-public .calendar-filters fieldset { min-width: 0; }
 .calendar-public .calendar-filters .calendar-hint { margin: 4px 0 0; font-size: 12px; }

@@ -9,9 +9,6 @@
 defineProps({
   sources: { type: Array, required: true },
   detail: Boolean,
-  step: Number,
-  target: String,
-  steps: Array,
 })
 </script>
 

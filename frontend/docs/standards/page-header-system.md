@@ -100,7 +100,7 @@ Context 回答“当前在哪里/看谁的数据”：账号、游戏版本、�
 
 - Primitive 分享标题、说明、Context、操作语言和间距，不能承担页面业务。可使用 CSS 类，不强制创建 Vue 包装组件。
 - 本轮 `src/styles/page-header.css` 提供 `.page-header`、标题/说明/Context、返回/操作等小型 CSS primitives；Admin/Discovery/Detail 各自组织 DOM。
-- `CompactToolHeader` 保留名称、`title`、可选 `description`、`account/actions/help` 插槽；不恢复 `primary`，不改变其余工具页。
+- `CompactToolHeader` 保留名称、`title`、可选 `description`、`account/actions` 等插槽；入战面板计算器仍使用 `help`，不恢复 `primary`。
 - Pattern component 只有在重复的真实结构稳定后才提取；Detail 的长对象标题与状态、Admin 的返回上下文、Workspace 的账号布局不是一个布尔开关的差异。
 - **禁止制造一个几十个 props 的超级 PageHeader。** 不加入 pattern 切换、权限判断、API 读取、Tabs/Search/Filter 状态、账号业务和对象操作集合；不为未来迁移预先搭组件体系。
 

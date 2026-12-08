@@ -45,28 +45,7 @@
             </div>
           </div>
 
-          <template v-if="isMaa">
-            <p class="cd-next-hint">复制后填入 MaaYuan 主界面的 <strong>YuanHub 连接码</strong>。仅创建连接码不表示同步成功。</p>
-            <details class="cd-guide-details">
-              <summary class="cd-guide-summary">
-                <span>去 MaaYuan 完成设置（百宝箱任务对照）</span>
-                <ChevronDown class="cd-guide-chev" :size="16" aria-hidden="true" />
-              </summary>
-              <div class="cd-guide-body">
-                <ul class="cd-task-list" role="list">
-                  <li v-for="task in maayuanTasks" :key="task.title" class="cd-task-item">
-                    <div class="cd-task-top">
-                      <strong>{{ task.title }}</strong>
-                      <span v-if="task.readOnly" class="cd-task-ro">仅读取</span>
-                    </div>
-                    <p class="cd-task-path">
-                      <span>百宝箱 · {{ task.mode }}</span><span v-if="task.option" class="cd-task-opt">{{ task.option }}</span>
-                    </p>
-                  </li>
-                </ul>
-              </div>
-            </details>
-          </template>
+          <p v-if="isMaa" class="cd-next-hint">复制后填入 MaaYuan 主界面的 <strong>YuanHub 连接码</strong>。仅创建连接码不表示同步成功。</p>
           <p v-else class="cd-next-hint">{{ isApi ? '请将凭证填入你的脚本或第三方工具配置中，勿发给不信任的对象。' :
             isMatch ? '在作业站的「密探匹配设置」中粘贴连接码，再选择要匹配的游戏账号。' :
             '复制连接码后，在 YuanAssist 中绑定 YuanHub 时粘贴。' }}</p>
@@ -177,7 +156,7 @@
 
 <script setup>
 import { computed, ref, useId, watch } from 'vue'
-import { Check, ChevronDown, Copy, KeyRound, TriangleAlert, X } from '@lucide/vue'
+import { Check, Copy, KeyRound, TriangleAlert, X } from '@lucide/vue'
 import { normalizeAccountGame } from '../store/activeAccount.js'
 import { useBackdropClose } from '../composables/useBackdropClose.js'
 import { useBodyScrollLock } from '../composables/useBodyScrollLock.js'
@@ -195,7 +174,6 @@ const props = defineProps({
   permissionError: String,
   permissionGroups: Array,
   canPreviewTrainingRun: Boolean,
-  maayuanTasks: Array,
   fromToday: Boolean,
   submitting: Boolean,
   result: Object,
@@ -867,98 +845,6 @@ watch(() => props.result, result => {
 
 .cd-next-hint strong {
   color: var(--ink);
-}
-
-.cd-guide-details {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--cream);
-  overflow: hidden;
-}
-
-.cd-guide-summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 11px 14px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.cd-guide-summary::-webkit-details-marker {
-  display: none;
-}
-
-.cd-guide-chev {
-  flex: none;
-  color: var(--ink-60);
-  transition: transform 0.2s ease;
-}
-
-.cd-guide-details[open] .cd-guide-chev {
-  transform: rotate(180deg);
-}
-
-.cd-guide-body {
-  padding: 0 14px 12px;
-  border-top: 1px solid var(--line);
-}
-
-.cd-task-list {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.cd-task-item {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-
-.cd-task-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.cd-task-ro {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--theme-success-wash, rgba(191, 220, 192, .32));
-  color: var(--theme-success-text, var(--tea));
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.cd-task-path {
-  margin: 4px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--ink-60);
-}
-
-.cd-task-opt {
-  padding: 1px 7px;
-  border-radius: 6px;
-  background: var(--cream);
-  border: 1px solid var(--line);
-  color: var(--ink);
-  font-weight: 600;
 }
 
 /* 底部按钮栏 */

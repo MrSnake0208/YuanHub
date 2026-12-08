@@ -38,17 +38,15 @@
         </div>
         <div class="monthly-expiry">
           <label>月卡剩余天数
-            <span class="amount-input"><input :value="remainingMonthlyDays" type="number" min="0" :max="maximumMonthlyDays" step="1" inputmode="numeric" aria-label="月卡剩余天数" :aria-describedby="monthlyDaysHelpId" @input="changeMonthlyDays" /><span>天</span></span>
+            <span class="amount-input"><input :value="remainingMonthlyDays" type="number" min="0" :max="maximumMonthlyDays" step="1" inputmode="numeric" aria-label="月卡剩余天数" @input="changeMonthlyDays" /><span>天</span></span>
           </label>
-          <p :id="monthlyDaysHelpId" class="source-note">填游戏月卡页显示的剩余天数</p>
           <p class="source-note" role="status">{{ monthlyExpiry }}</p>
         </div>
         <details class="monthly-start" :open="openMonthlyStart">
           <summary>以后才开始生效？</summary>
           <label>生效日期<input v-model="draft.monthlyCard.startDate" type="date" aria-label="月卡生效日期" @input="changed" /></label>
         </details>
-        <p class="source-note">商店需要主动领取，勾选后纳入预测；不会写入真实库存。</p>
-        <details><summary>预测说明</summary><p class="source-note">数值为可编辑参考预设，请按实际权益调整。生效日期和剩余天数留空表示不限制该端；每周兑换300不计入每日。未生效或已过期的月卡不计入预测。</p></details>
+        <p class="source-note">预测不会写入真实库存。</p>
         <p class="daily-total" role="status">按当前修改，今天预计 <strong>{{ monthlyTotal }} 体力</strong></p>
       </fieldset>
       <fieldset v-else-if="editor === 'fixed'" class="source-editor" :disabled="disabled || busy || stale">
@@ -73,7 +71,7 @@
 
 <script setup>
 import { createUuid } from '../../utils/createUuid.js'
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { CalendarDays, ChevronRight, Gift, Plus, Tickets, Trash2 } from '@lucide/vue'
 import { GAIN_CHANNELS } from '../../data/cultivationPlanner.js'
 import { emptyStaminaSources, MONTHLY_STAMINA_IDS, normalizeStaminaSources, resolveDailyStaminaGains, validateStaminaSources } from '../../data/dailyStaminaSources.js'
@@ -88,7 +86,6 @@ const prepared = ref(false)
 const draft = ref(emptyStaminaSources()), base = ref(''), busy = ref(false), localError = ref(''), loadedRevision = ref(0)
 const editor = ref(''), selectedSource = ref(''), fromDate = ref(''), overwrite = ref(false), notice = ref(''), confirming = ref(false), applicationError = ref('')
 const openMonthlyStart = ref(false)
-const monthlyDaysHelpId = 'monthly-days-help-' + useId()
 const monthlyDateFormatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' })
 let generation = 0, applicationGeneration = 0
 onBeforeUnmount(() => { generation++; applicationGeneration++ })

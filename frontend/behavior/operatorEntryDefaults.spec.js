@@ -148,11 +148,12 @@ it.each([false, true])('规划快捷觉醒材料齐备=%s时使用具名操作',
 })
 
 async function openEditor(existing, catalog = operator, stubs = {}, options = {}) {
+  navigation.query = { tab: 'catalog' }
   operatorApi.getOperatorCatalog.mockResolvedValue({ operators: [catalog] })
   operatorApi.getOperatorCurrent.mockResolvedValue(existing ? [{ entries: { op: existing } }] : [])
   const wrapper = renderPage(options, stubs)
   await flushPromises()
-  await wrapper.get('[aria-label="编辑测试密探"]').trigger('click')
+  await wrapper.get('.slot .edit-icon-btn').trigger('click')
   await flushPromises()
   expect(wrapper.find('.editor-panel').exists()).toBe(true)
   return wrapper
@@ -192,10 +193,10 @@ it.each([true, false])('连续打开不同密探时旧请求不清空最新编�
   let resolveFirst, resolveSecond
   getCurrentStarState.mockReturnValueOnce(new Promise(resolve => { resolveFirst = resolve }))
   getCurrentStarState.mockReturnValueOnce(new Promise(resolve => { resolveSecond = resolve }))
-  await wrapper.get('[aria-label="编辑测试密探"]').trigger('click')
-  expect(wrapper.get('[aria-label="编辑测试密探"]').element.disabled).toBe(true)
+  await wrapper.get('[aria-label="录入测试密探"]').trigger('click')
+  expect(wrapper.get('[aria-label="录入测试密探"]').element.disabled).toBe(true)
   expect(wrapper.get('.operator-editor-open-status').text()).toContain('正在读取')
-  await wrapper.get('[aria-label="编辑另一密探"]').trigger('click')
+  await wrapper.get('[aria-label="录入另一密探"]').trigger('click')
   if (olderFirst) { resolveFirst({ generation: 0, entries: [] }); await flushPromises() }
   resolveSecond({ generation: 0, entries: [] })
   await flushPromises()
@@ -210,7 +211,7 @@ it.each(['account', 'unmount'])('打开编辑期间%s后迟到响应不再打开
   const wrapper = renderPage(); await flushPromises()
   let resolveRead
   getCurrentStarState.mockReturnValueOnce(new Promise(resolve => { resolveRead = resolve }))
-  await wrapper.get('[aria-label="编辑测试密探"]').trigger('click')
+  await wrapper.get('[aria-label="录入测试密探"]').trigger('click')
   if (change === 'account') { activeAccount.id = 'other'; await flushPromises() }
   else wrapper.unmount()
   resolveRead({ generation: 0, entries: [] }); await flushPromises()
@@ -223,10 +224,10 @@ it('打开编辑失败有可见提示，再次打开可恢复且不写云端', a
   const wrapper = renderPage()
   await flushPromises()
   getCurrentStarState.mockRejectedValueOnce(new Error('星石读取失败'))
-  await wrapper.get('[aria-label="编辑测试密探"]').trigger('click'); await flushPromises()
+  await wrapper.get('[aria-label="录入测试密探"]').trigger('click'); await flushPromises()
   expect(wrapper.find('.editor-panel').exists()).toBe(false)
   expect(wrapper.get('.operator-editor-open-status[role="alert"]').text()).toContain('星石读取失败')
-  await wrapper.get('[aria-label="编辑测试密探"]').trigger('click'); await flushPromises()
+  await wrapper.get('[aria-label="录入测试密探"]').trigger('click'); await flushPromises()
   expect(wrapper.find('.editor-panel').exists()).toBe(true)
   expect(wrapper.find('.operator-editor-open-status').exists()).toBe(false)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
@@ -474,7 +475,7 @@ it.each([
     { id: 'disc_2', discs: [{ ot_name: '测试命盘丙' }] },
   ] }, [['测试命盘甲', '测试命盘乙'], ['测试命盘丙']]],
 ])('养成清单先于档案加载时不缓存空草稿，图鉴保留%s', async (_, growth, expectedDiscs) => {
-  localStorage.setItem('operator-tabs', 'tracking')
+  navigation.query = { tab: 'tracking' }
   let resolveCurrent
   const pending = new Promise(resolve => { resolveCurrent = resolve })
   operatorApi.getOperatorCurrent.mockReturnValue(pending)
@@ -524,7 +525,7 @@ it.each([
 })
 
 async function renderTrackingRemark(note = '原备注') {
-  localStorage.setItem('operator-tabs', 'tracking')
+  navigation.query = { tab: 'tracking' }
   operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 100, elite: 17, star_level: 25, huaji: { owned: true, stage: 25, awakened: true } } } }])
   operatorApi.getOperatorAnnotations.mockResolvedValue({ items: [{ operator_id: 'op', revision: 7, growth_state: 'active', note }] })
   operatorApi.getOperatorGrowthTargets.mockResolvedValue({ items: [] })
@@ -639,7 +640,7 @@ function deferred() {
 }
 
 async function openTrackingLedger(current) {
-  localStorage.setItem('operator-tabs', 'tracking')
+  navigation.query = { tab: 'tracking' }
   operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: current } }])
   const wrapper = renderPage()
   await flushPromises()
@@ -819,20 +820,21 @@ it.each([390, 1440])('真实密探完整编辑器跨双端布局保留草稿、�
   }
 })
 
-it('空档案引导出现在默认图鉴筛选前，养成筛选不占用首屏', async () => {
+it('空档案直接显示图鉴和录入入口，养成总览只提示去图鉴录入', async () => {
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
-  const guide = wrapper.get('.operator-entry-guide')
-  expect(guide.findAll('.tool-empty-btn')).toHaveLength(2)
-  expect(guide.element.compareDocumentPosition(wrapper.get('.catalog-tools input[type="search"]').element) & 4).toBe(4)
-  expect(wrapper.getComponent({ name: 'OperatorFilterDossier' }).props('contextLabel')).toBe('密探图鉴')
-  expect(wrapper.find('#operator-panel-current .operator-filter-dossier').exists()).toBe(false)
-  expect(wrapper.get('.operator-tabs').isVisible()).toBe(false)
-  expect(wrapper.get('.catalog-tools input[type="search"]').isVisible()).toBe(false)
-  await wrapper.get('.operator-catalog-entry').trigger('click')
-  await flushPromises()
+  expect(wrapper.find('.operator-entry-guide').exists()).toBe(false)
   expect(wrapper.get('.operator-tabs').isVisible()).toBe(true)
   expect(wrapper.get('.catalog-tools input[type="search"]').isVisible()).toBe(true)
+  expect(wrapper.get('.catalog-record-note [to="/operator/quick?account=acc"]').exists()).toBe(true)
+  expect(wrapper.get('.catalog-tools').getComponent({ name: 'OperatorFilterDossier' }).props('showGrowthFilters')).toBe(false)
+  const slot = wrapper.get('.slot.is-missing')
+  expect(slot.get('button.edit-icon-btn').element.parentElement).toBe(slot.get('button.favorite-btn').element.parentElement)
+  expect(slot.get('.slot-count').text()).toBe('未招募')
+  await wrapper.get('#operator-tab-current').trigger('click')
+  expect(wrapper.find('.growth-overview-filters').exists()).toBe(false)
+  await wrapper.get('.current-record-note button').trigger('click')
+  expect(wrapper.get('#operator-panel-catalog').isVisible()).toBe(true)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
@@ -840,7 +842,6 @@ it('工作区方向键不切换视图，即将上线仍只打开说明', async (
   vi.spyOn(features, 'isFeatureEnabled').mockReturnValue(false)
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
-  await wrapper.get('.operator-catalog-entry').trigger('click')
   const catalog = wrapper.get('#operator-tab-catalog')
   const current = wrapper.get('#operator-tab-current')
   catalog.element.focus()
@@ -1047,22 +1048,21 @@ it('更多筛选仅统计高级条件，关闭面板仍保留条件与结果', a
 it.each([
   ['logged-out', 'status', 1],
   ['no-account', 'status', 1],
-  ['unowned', 'status', 2],
   ['error', 'alert', 1],
 ])('录入引导区分%s', async (state, role, actionCount) => {
   if (state === 'logged-out') auth.isLoggedIn = false
   if (state === 'no-account') operatorApi.listOperatorAccounts.mockResolvedValue([])
-  if (state === 'unowned') operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 0 } } }])
   if (state === 'error') operatorApi.getOperatorCurrent.mockRejectedValue(new Error('synthetic read error'))
   const wrapper = renderPage()
   await flushPromises()
   expect(wrapper.get('.operator-entry-guide').attributes('role')).toBe(role)
   expect(wrapper.findAll('.operator-entry-guide .tool-empty-btn')).toHaveLength(actionCount)
   if (state === 'error') {
-    operatorApi.getOperatorCurrent.mockResolvedValue([])
+    operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 0 } } }])
     await wrapper.findAll('.operator-entry-guide button').find(button => button.text() === '重试').trigger('click')
     await flushPromises()
-    expect(wrapper.findAll('.operator-entry-guide .tool-empty-btn')).toHaveLength(2)
+    expect(wrapper.find('.operator-entry-guide').exists()).toBe(false)
+    expect(wrapper.get('.catalog-record-note').isVisible()).toBe(true)
   }
 })
 
@@ -1071,8 +1071,8 @@ it('未完成读取时显示加载，不显示空档案录入动作', async () =
   operatorApi.getOperatorCurrent.mockImplementation(() => new Promise(done => { resolve = done }))
   const wrapper = renderPage()
   await flushPromises()
-  expect(wrapper.get('.operator-entry-guide').text()).toContain('正在读取')
-  expect(wrapper.get('.operator-entry-guide').text()).not.toContain('首次建档')
+  expect(wrapper.find('.catalog-record-note').exists()).toBe(false)
+  expect(wrapper.findAll('.operator-main [role="status"]').some(status => status.text().includes('正在读取'))).toBe(true)
   resolve([])
   await flushPromises()
 })
@@ -1082,11 +1082,11 @@ it('已有密探时隐藏首次引导，筛选无结果不会误报空档案', a
   const wrapper = renderPage()
   await flushPromises()
   expect(wrapper.find('.operator-entry-guide').exists()).toBe(false)
-  await wrapper.get('.operator-tabs button:nth-child(2)').trigger('click')
-  await flushPromises()
-  expect(wrapper.findComponent({ name: 'OperatorFilterDossier' }).exists()).toBe(true)
+  expect(wrapper.get('#operator-tab-current').attributes('aria-selected')).toBe('true')
+  expect(wrapper.find('.growth-overview-filters').exists()).toBe(true)
   await wrapper.get('.operator-tabs button:first-child').trigger('click')
   expect(wrapper.get('.catalog-tools .catalog-entry').attributes('to')).toContain('mode=supplement')
+  expect(wrapper.get('.catalog-record-note').text()).toBe('已录入 1 / 1 位密探')
   await wrapper.get('.catalog-tools input[type="search"]').setValue('不存在的角色')
   expect(wrapper.find('.operator-entry-guide').exists()).toBe(false)
   expect(wrapper.text()).toContain('没有符合条件的密探')
@@ -1097,7 +1097,8 @@ it('已有密探时隐藏首次引导，筛选无结果不会误报空档案', a
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
-it('单角色入口复用图鉴并聚焦搜索', async () => {
+it('未建游戏账号时图鉴入口仍聚焦搜索', async () => {
+  operatorApi.listOperatorAccounts.mockResolvedValue([])
   operatorApi.getOperatorCatalog.mockResolvedValue({ operators: [operator] })
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()

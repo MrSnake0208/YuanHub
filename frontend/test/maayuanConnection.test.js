@@ -30,14 +30,6 @@ test('高级权限选择器展示星石采集权限分组', () => {
   assert.match(dialog, /v-for="permission in group.items"/)
 })
 
-test('MaaYuan 连接创建结果提供背包同步步骤', () => {
-  assert.match(profile, /mode: "自动识别背包"/)
-  assert.match(profile, /:maayuan-tasks="MAAYUAN_SYNC_TASKS"/)
-  assert.match(dialog, /v-if="result"/)
-  assert.match(dialog, /<template v-if="isMaa">\s*<p class="cd-next-hint"[\s\S]*?<details class="cd-guide-details">/)
-  assert.match(dialog, /v-for="task in maayuanTasks"/)
-})
-
 test('MaaYuan 连接按钮继续复用现有连接逻辑', () => {
   assert.match(profile, /@click="openConnectDialog\(group.kind, \$event.currentTarget\)"/)
   assert.match(profile, /<ProfileConnectionDialog[^>]*:mode="dialogMode"[\s\S]*?@submit="createConnection"/)

@@ -5,7 +5,9 @@
       <div v-if="error" class="tool-help-error" role="alert">
         <span>暂时无法读取帮助文章。</span><button class="tool-help-toggle touch-target" type="button" @click="load">重试</button>
       </div>
-      <slot v-if="!articles.length" />
+      <slot v-else-if="!articles.length">
+        <p>这一页还没有帮助文章。 <RouterLink class="tool-help-link" to="/help">去帮助中心</RouterLink></p>
+      </slot>
       <article v-else-if="articles.length === 1">
         <header class="tool-help-head">
           <h2>{{ articles[0].title }}</h2>

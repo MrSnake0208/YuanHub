@@ -38,19 +38,17 @@
             <button v-if="documentData && !submittedIntent && (!preview || expired)" class="backup-import-text" type="button" :disabled="!canImport || loading || committing" @click="generatePreview">重试</button>
           </div>
           <p v-if="notice && !success" class="action-feedback" role="status">{{ notice }}</p>
-          <ImportMoreOptions :open="pasteHelpActive || undefined" @toggle="pasteHelpActive && ($event.currentTarget.open = true)">
+          <ImportMoreOptions summary="其他导入方式" :open="importPasteActive || undefined" @toggle="importPasteActive && ($event.currentTarget.open = true)">
             <div class="backup-import-actions">
               <button class="btn ghost" type="button" :aria-pressed="pasteMode" :disabled="!canImport || loading || committing || !!submittedIntent" @click="editPaste">粘贴内容</button>
               <button v-if="pastedText && !pasteMode && !submittedIntent" class="backup-import-text" type="button" :disabled="loading || committing" @click="editPaste">修改粘贴内容</button>
             </div>
             <form v-if="pasteMode" id="recruitment-paste-form" @submit.prevent="previewPaste">
               <label for="recruitment-paste-input">备份内容</label>
-              <p id="recruitment-paste-hint">请粘贴 AI 返回的完整内容。</p>
-              <textarea id="recruitment-paste-input" ref="pasteInput" v-model="pastedText" class="paste-input" aria-describedby="recruitment-paste-hint" :disabled="loading || committing" spellcheck="false" autocomplete="off" placeholder="在这里粘贴备份内容" />
+              <textarea id="recruitment-paste-input" ref="pasteInput" v-model="pastedText" class="paste-input" :disabled="loading || committing" spellcheck="false" autocomplete="off" placeholder="在这里粘贴备份内容" />
               <button class="btn ghost" type="submit" :disabled="!canImport || !pastedText.trim() || loading || committing || !!submittedIntent">{{ loading ? '正在核对…' : '核对内容' }}</button>
             </form>
             <button class="backup-import-text" type="button" :disabled="!game || guideLoading" @click="downloadGuide">{{ guideLoading ? '正在获取规范…' : '获取 AI 导入规范' }}</button>
-            <ImportGuide :sources="importSources" detail />
           </ImportMoreOptions>
         </BackupImportPanel>
       </div>
@@ -76,7 +74,6 @@
 <script setup>
 import { createRecruitmentId } from './createRecruitmentId.js'
 import DataExchangeDialog from '../../components/DataExchangeDialog.vue'
-import ImportGuide from '../../components/ImportGuide.vue'
 import ImportMoreOptions from '../../components/ImportMoreOptions.vue'
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { commitRecruitmentImport, exportRecruitment, previewRecruitmentImport, getRecruitmentCatalog } from '../../api/recruitment.js'
@@ -97,10 +94,10 @@ const readingFile = ref(null)
 const pasteMode = ref(false), pastedText = ref(''), pasteInput = ref(null)
 const tab = ref('import'), exportNotice = ref(''), importContent = ref(null), importButton = ref(null), success = ref(null)
 const importSources = [
-  { title: '本站招募备份', from: '在招募页「导入/导出 → 导出」下载完整备份。' },
-  { title: 'AI 整理的抽卡记录', from: '把导入规范和抽卡截图或表格一起交给 AI，再选择它生成的备份文件或粘贴内容。' },
+  { title: '本站招募备份' },
+  { title: 'AI 整理的抽卡记录' },
 ]
-const pasteHelpActive = computed(() => pasteMode.value || !!pastedText.value.trim())
+const importPasteActive = computed(() => pasteMode.value || !!pastedText.value.trim())
 watch(() => props.open, open => {
   if (!open) { exportNotice.value = ''; return }
   tab.value = 'import'

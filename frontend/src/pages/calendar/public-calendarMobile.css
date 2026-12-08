@@ -19,7 +19,6 @@ div.calendar-public .calendar-filters { padding: 0; gap: 12px; }
 .calendar-public .calendar-filter-clear:active { transform: none; }
 .calendar-public .calendar-active-filters { display: none; }
 .calendar-public .calendar-filter-summary { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-size: 13px; }
-.calendar-public .calendar-filter-empty button { margin: 8px 8px 0 0; }
 .calendar-public .calendar-summary-scope { margin: 0; font-size: 12px; }
 .calendar-public .calendar-filters fieldset { min-width: 0; }
 .calendar-public .calendar-filters .calendar-hint { margin: 4px 0 0; font-size: 12px; }
@@ -374,7 +373,6 @@ div.calendar-public .calendar-description { overflow-wrap: anywhere; white-space
   .calendar-public-mobile .is-narrow .has-pending-todos > .calendar-timeline-bar-title { -webkit-line-clamp: 1; }
   .calendar-public-mobile .is-narrow .calendar-bar-pending { line-height: 1.2; }
   .calendar-public-mobile .calendar-timeline-empty { position: static; width: auto; padding: 16px 12px; margin: 0; font-size: 13px; color: var(--ink-60); }
-  .calendar-public-mobile .calendar-timeline-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   @media (max-width: 359px) {
     .calendar-public-mobile .calendar-public-summary.is-day-summary { grid-template-columns: minmax(0, 1fr); }
     .calendar-public-mobile .is-day-summary .calendar-event-status { grid-column: 1; }

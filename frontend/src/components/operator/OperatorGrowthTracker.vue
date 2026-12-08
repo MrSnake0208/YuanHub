@@ -304,13 +304,6 @@
             <div class="planner-comparison-entry"><button v-if="!reviewingHistory" type="button" class="status-action secondary" :disabled="cloudBlocked || scheduleLocked" @click="openExactOptimizer">方案对比</button><p>{{ scheduleLockMessage || '比较不同策略的完成时间' }}</p></div>
             <p class="planner-footnote">{{ aggregateMoneyLabel }}。</p>
             <p v-if="plannerCycleNotice" class="schedule-plan-note">{{ plannerCycleNotice }}</p>
-            <details class="planner-calc-notes">
-              <summary>计算说明</summary>
-              <p>各养成清单独立试算，未预留库存；材料备齐不等于已完成养成。</p>
-              <p>经验天数按仅刷绝境历练估算。此日程暂不支持交给 Maa 自动执行。</p>
-              <p>日界线为北京时间 05:00。培养进度从计划保存的起点模拟，不代表实际流水。</p>
-              <p>按完整一天自然恢复与进膳预算计算，不计满体损失；日末结余不自动结转，可手工添加储备来源。</p>
-            </details>
           </div>
           <div v-show="plannerView === 'today'" id="planner-daily-view" class="planner-daily-view">
           <PlannerDateTabs v-if="plannerDates.length || pastScheduleCount" :dates="plannerDates" :pause-gaps="pauseGaps" :selected="selectedDate" :manual-plans="manualPlans" :preview-dates="derivedPreviewDates" :today="plannerToday" :fixed="Boolean(fixedSchedule)" :past-count="pastScheduleCount" :hide-past="hidePastSchedule" :reset-disabled="scheduleActionBlocked || scheduleLocked" @reset="openScheduleAction('reset')" @toggle-history="openScheduleAction('history')" @select="selectDate" />
@@ -2507,9 +2500,7 @@ onBeforeUnmount(() => { clearInterval(plannerClockTimer); window.removeEventList
 .planner-list-picker.is-editing :deep(.plan-heading) { display: none; }
 .planner-overall-view { display: grid; min-width: 0; gap: 12px; }
 .planner-comparison-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.planner-comparison-entry p, .planner-calc-notes { color: var(--ink-60); font-size: 12px; line-height: 1.7; }
-.planner-calc-notes summary { width: fit-content; padding-block: 10px; color: var(--ink); cursor: pointer; }
-.planner-calc-notes p { margin: 6px 0; }
+.planner-comparison-entry p { color: var(--ink-60); font-size: 12px; line-height: 1.7; }
 .status-metric-heart { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; border-top: 1px solid var(--line); border-left: 0; }
 .roster-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .day-totals.without-coins { grid-template-columns: repeat(3, minmax(0, 1fr)); }

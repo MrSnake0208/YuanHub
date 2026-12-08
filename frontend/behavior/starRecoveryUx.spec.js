@@ -208,19 +208,20 @@ it('places screenshot import after the workspace tabs',async()=>{
   wrapper.unmount()
 })
 
-it('help keeps screenshot examples, focus restoration and import available', async () => {
+it('more actions keep screenshot examples, focus restoration and import available', async () => {
   const wrapper = render({ attachTo: document.body }); await flushPromises(); await loadStylesheet()
   const handle = embedMount.mock.results[0].value
-  wrapper.get('.tool-more').element.open = true
-  await wrapper.get('.tool-more-content button').trigger('click')
-  expect(wrapper.get('.compact-tool-help-content').text()).toContain('核对识别结果')
-  expect(wrapper.get('.compact-tool-help-content').text()).toContain('同一账号、同一次背包查看过程的完整原始截图')
-  const examples = wrapper.findAll('.star-help-examples button')
+  const menu = wrapper.get('.tool-more')
+  const summary = menu.get('summary')
+  const examples = menu.findAll('button').filter(button => button.text().startsWith('查看'))
+  menu.element.open = true
   examples[0].element.focus()
   await examples[0].trigger('click'); await flushPromises()
   expect(document.querySelector('.recognition-example-panel img').getAttribute('src')).toBe('/tutorial/star/recognition-main-example.webp')
   document.querySelector('[aria-label="关闭示例图片"]').click(); await flushPromises()
-  expect(document.activeElement).toBe(examples[0].element)
+  expect(document.activeElement).toBe(summary.element)
+  menu.element.open = true
+  examples[1].element.focus()
   await examples[1].trigger('click'); await flushPromises()
   expect(document.querySelector('.recognition-example-panel').textContent).toContain('重复出现的同一整行')
   document.querySelector('[aria-label="关闭示例图片"]').click(); await flushPromises()

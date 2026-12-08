@@ -10,7 +10,7 @@
             :before-switch="closeBagEditorIfAllowed"
             :switch-disabled="!productReady || starExchangeBusy || cloudWriteBusy || growthBottlePending" switch-disabled-reason="星石工作区或瓶子库存正在保存或等待确认，请处理完成后再切换账号。" />
         </template>
-        <template #before-help>
+        <template #actions="{ helpOpen, helpId, toggleHelp }">
           <button v-if="!completionDemo" type="button" class="act-btn archive-toggle star-share-toggle"
             :aria-label="`分享背包 · ${bagShareStatus}`" :title="`分享背包 · ${bagShareStatus}`"
             aria-haspopup="dialog" aria-controls="star-share-dialog" :aria-expanded="showShare" @click="showShare = true">
@@ -21,8 +21,6 @@
             aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="openStarExchange">
             <Archive :size="15" aria-hidden="true" /><span class="archive-toggle-label">导入/导出</span>
           </button>
-        </template>
-        <template #actions="{ helpOpen, helpId, toggleHelp }">
           <details class="tool-more">
             <summary aria-label="更多页面操作">更多</summary>
             <div class="tool-more-content" @click="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
@@ -30,26 +28,10 @@
                 <CircleHelp :size="15" aria-hidden="true" />帮助
               </button>
               <router-link class="act-btn ghost" to="/star/share">查看他人星石背包</router-link>
+              <button type="button" class="act-btn ghost" @click="helpExampleKind = 'screenshots'">查看截图重点示例</button>
+              <button type="button" class="act-btn ghost" @click="helpExampleKind = 'overlap'">查看重复整行对照</button>
             </div>
           </details>
-        </template>
-        <template #help>
-          <p>导入截图并核对识别结果后，管理当前背包、养成计划与经验星曜。未登录时可先在本机使用，登录后同步当前账号数据。</p>
-          <details>
-            <summary>上传、分类与重叠</summary>
-            <p>手机和电脑网页端均可手动上传 JPG、PNG 等图片。首次 OCR 需要下载本机识别资源，请保持页面前台并使用稳定网络。</p>
-            <p>使用同一账号、同一次背包查看过程的完整原始截图；期间不要升级、分解、获得或消耗星石。不要裁切、拼接或涂改，保留分类、完整行、等级、品质、名称与上下界面。</p>
-            <p>系统推荐分类后，可拖到正确的池；触屏可长按缩略图再拖动。确认本池或一键确认全部后开始识别。重复整行才添加前后图关系；没有重复就直接识别。</p>
-          </details>
-          <details>
-            <summary>检查识别异常</summary>
-            <p>{{ bagReviewInfo.intro }}</p>
-            <section v-for="section in bagReviewInfo.sections" :key="section.title"><h3>{{ section.title }}</h3><p>{{ section.body }}</p></section>
-          </details>
-        </template>
-        <template #help-extra>
-          <div class="star-help-examples"><button type="button" @click="helpExampleKind = 'screenshots'">查看截图重点示例</button><button type="button" @click="helpExampleKind = 'overlap'">查看重复整行对照</button></div>
-          <p>独立创作 · 著作权归作者 Drifty Yan 所有。</p>
         </template>
       </CompactToolHeader>
       <section>
@@ -86,7 +68,7 @@
                   </BackupImportSummary>
                   <div class="backup-import-warning" role="note">
                     <strong>确认替换背包</strong>
-                    <p v-if="starImportPreview.preview.maayuan">将用识别结果更新背包和经验星曜。原有佩戴与养成计划按现有保护和继承规则处理。</p>
+                    <p v-if="starImportPreview.preview.maayuan">将用识别结果更新背包和经验星曜，原有佩戴与养成计划按现有保护和继承规则处理。</p>
                     <p v-else>确认后将替换当前账号的星石背包、养成计划和经验星曜，无法恢复密探佩戴关系或识别原始资料。</p>
                     <p v-if="starImportPreview.preview.alreadySynced">本批次或相同完整结果已保存，确认不会重复重建背包。</p>
                   </div>
@@ -103,7 +85,6 @@
                   <p class="star-exchange-error" role="alert">{{ starExchangeError }}</p>
                   <button v-if="starImportCanRetry" class="backup-import-text" type="button" :disabled="starExchangeBusy" @click="previewStarFile(starSelectedFile)">重试</button>
                 </div>
-                <ImportMoreOptions><ImportGuide :sources="starImportSources" detail /></ImportMoreOptions>
               </BackupImportPanel>
             </template>
             <template #import-footer><button v-if="starImportPreview && !starImportSuccess" type="button" class="btn primary" :disabled="!productReady || starExchangeBusy" @click="confirmStarImport">{{ starExchangeBusy ? '替换中…' : '确认导入' }}</button></template>
@@ -181,7 +162,8 @@
         <template #fine>
           <b>YuanHub</b> · 星石养成工作区<br />
           MaaYuan × 鸢BWiki × 辟雍学府 × YuanAssist 共同搭建<br />
-          数据仅供参考，请以游戏内实际背包为准
+          数据仅供参考，请以游戏内实际背包为准<br />
+          独立创作 · 著作权归作者 Drifty Yan 所有。
         </template>
       </SiteFooter>
     </main>
@@ -210,12 +192,10 @@ import { Archive, CircleHelp, Check, Gem, Plus, Share2 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
 import RecognitionExampleModal from "./RecognitionExampleModal.vue";
-import { bagReviewInfo, recognitionExamples } from "./starRecognitionHelp.js";
+import { recognitionExamples } from "./starRecognitionHelp.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import SoftSelect from "../../components/ui/SoftSelect.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
-import ImportGuide from "../../components/ImportGuide.vue";
-import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import StarBagImageShare from "../../components/star/StarBagImageShare.vue";
 import IslandSidebar from "../../components/IslandSidebar.vue";
@@ -316,8 +296,8 @@ let localOcrProgressObserver = null;
 const showArchive = ref(false);
 const starExchangeTab = ref("import");
 const starImportSources = [
-  { title: "本站星石备份", from: "在星石页「导入/导出」里导出的备份。" },
-  { title: "MaaYuan 识别结果", from: "MaaYuan 完整识别后保存的结果文件。游戏截图请用页面上的「导入截图」。" },
+  { title: "本站星石备份" },
+  { title: "MaaYuan 识别结果" },
 ];
 const starExportNotice = ref("");
 watch(showArchive, open => { starExportNotice.value = ""; if (!open) clearStarFile(); });
@@ -816,8 +796,6 @@ onBeforeUnmount(function () {
 .page-star #product-root :deep(.product-toast) {
   pointer-events: none;
 }
-.star-help-examples button { border: 1px solid var(--line); border-radius: 12px; background: var(--cream); color: var(--ink); cursor: pointer; }
-.star-help-examples button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .archive-toggle {
   border: 1.5px solid var(--line);
   border-radius: 999px;

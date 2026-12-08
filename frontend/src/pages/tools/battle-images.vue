@@ -64,13 +64,6 @@
             <button v-if="account && !accountsLoading && error" type="button" :disabled="loading" @click="readAccount">重试读取</button>
           </div>
         </template>
-        <template #help>
-          <p>五位密探固定成列。点击练度直接填写，点击密探、命盘、星石或动作展开编辑。命盘可按词条标记携带、必须或禁用。练度方案可复用单人或整队的练度、命盘和星石。</p>
-          <p>登录并选择游戏账号后，攻略随账号保存在云端且仅本人可见。未登录时只保存在当前浏览器，清理浏览器数据会丢失。修改攻略不写回账号档案。未知信息可留空，PNG 无法恢复攻略，图片与攻略均不会自动上传。</p>
-        </template>
-        <template #help-extra>
-          <p>每个游戏账号最多保存 {{ draftLimit }} 份云端攻略，可在「我的攻略」切换或新建{{ isPhone ? '（手机底栏）' : '' }}。{{ isPhone ? '「清空攻略」' : '「我的攻略」里的「清空当前攻略」' }}会清空当前攻略并保留署名，可立即撤销。</p>
-        </template>
         <template #primary-actions>
           <span class="battle-save-status" role="status">{{ saveStatus }}</span>
           <button ref="exportButton" class="battle-primary" type="button" :disabled="accountsLoading || exportBusy" @click="openExportFrom($event.currentTarget)">
@@ -163,7 +156,7 @@
           </Teleport>
         </template>
         <p v-if="cloud" class="battle-local-note battle-cloud-note"><Info :size="14" aria-hidden="true" />攻略随站点账号同步到云端，仅本人可见；换设备登录同一账号即可继续编辑。图片不会自动上传。</p>
-        <p v-else class="battle-local-note"><Info :size="14" aria-hidden="true" />攻略仅保存在当前浏览器，清理浏览器数据会丢失。登录并选择游戏账号后可使用云端攻略；图片与攻略均不会自动上传。</p>
+        <p v-else class="battle-local-note"><Info :size="14" aria-hidden="true" />攻略仅保存在当前浏览器，清理浏览器数据会丢失。</p>
       </div>
       <!-- 手机端页头随页面滚走，底部常驻草稿和生成入口。 -->
       <div class="battle-mobile-dock">
@@ -185,7 +178,7 @@
           <header class="battle-draft-sheet-header">
             <div>
               <h2 id="battle-draft-sheet-title">我的攻略</h2>
-              <p>{{ cloudDraftCaption || '攻略保存在当前浏览器' }}</p>
+              <p>{{ cloudDraftCaption || '攻略仅保存在当前浏览器，清理浏览器数据会丢失。' }}</p>
             </div>
             <button type="button" class="battle-draft-sheet-close touch-target" aria-label="关闭攻略面板" @click="closeDraftMenu()"><X :size="18" aria-hidden="true" /></button>
           </header>
