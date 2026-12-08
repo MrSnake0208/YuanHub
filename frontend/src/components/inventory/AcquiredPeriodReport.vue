@@ -159,6 +159,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowUpRight, ChevronDown, ChevronUp, Search } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
+import { usePersistedTab } from '../../utils/persistedTab.js'
 import { AGENT_MAP, fmt, icon, portrait, sourceLabel } from './inventoryLedger.js'
 
 const props = defineProps({
@@ -168,7 +169,7 @@ const props = defineProps({
 const emit = defineEmits(['jump-history'])
 
 const OBJECTS = [{ id: '', label: '全部' }, { id: 'item', label: '道具' }, { id: 'agent', label: '心纸' }]
-const objectFilter = ref('')
+const objectFilter = usePersistedTab('yh_inventory_stats_acquired_object', '', OBJECTS.map(opt => opt.id))
 const selectedSource = ref(null)
 const searchText = ref('')
 const itemsExpanded = ref(false)
