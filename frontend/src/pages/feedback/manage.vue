@@ -9,6 +9,7 @@
             共 <b>{{ queueCounts.ALL }}</b> 条工单
           </template>
           <template #actions>
+            <RouterLink v-if="access.ownerAreas.length" class="adm-btn adm-btn-sm adm-btn-quiet" to="/feedback/admin">成员授权</RouterLink>
             <RouterLink class="adm-btn adm-btn-sm adm-btn-quiet" to="/maayuan-diagnostics">MaaYuan 诊断</RouterLink>
           </template>
         </AdminPageHeader>
@@ -136,7 +137,7 @@
                     <div class="fw-meta-group">
                       <span class="fw-meta-item fw-reporter">
                         <User :size="13" aria-hidden="true" /><strong>{{ reporterName(item) }}</strong>
-                        <span v-if="reporterContact?.userId === currentUserId()" class="fw-reporter-email">{{ reporterContact.email }}</span>
+                        <span v-if="access.superAdmin && reporterContact && reporterContact.userId === currentUserId()" class="fw-reporter-email">{{ reporterContact.email }}</span>
                       </span>
                       <div v-if="isOpen(item) && item.viewerCanManage" class="fw-pop-anchor" data-workbench-popover="area">
                         <button class="fw-fact-btn touch-target" type="button" aria-label="调整板块" :aria-expanded="popover === 'area'" :disabled="actionBusy" @click="togglePopover('area')">{{ categoryLabel(item.workArea) }}<ChevronDown :size="13" aria-hidden="true" /></button>
@@ -309,7 +310,7 @@ const workflowSubmitLabel = { park: '确认搁置', close: '确认关闭' }
 const route = useRoute()
 const router = useRouter()
 const feedbacks = ref([])
-const rawAccess = ref({ superAdmin: false, operatorAreas: [], availableWorkAreas: [] })
+const rawAccess = ref({ superAdmin: false, ownerAreas: [], operatorAreas: [], availableWorkAreas: [] })
 const access = computed(() => {
   const keys = new Set(categoryCatalog.value.map(option => option.key))
   return { ...rawAccess.value,
@@ -477,6 +478,7 @@ async function loadAccess() {
     categoryCatalog.value = catalog
     rawAccess.value = {
       superAdmin: Boolean(data.superAdmin ?? data.super_admin),
+      ownerAreas: data.ownerAreas || data.owner_areas || [],
       operatorAreas: data.operatorAreas || data.operator_areas || [],
       availableWorkAreas: rawAreas
     }

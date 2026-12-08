@@ -13,9 +13,8 @@ import com.lhs.share.hub.controller.report.response.FeedbackParkingResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportListItem
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
+import com.lhs.share.hub.service.report.FeedbackAccessService
 import com.lhs.share.hub.service.report.FeedbackReportService
-import com.lhs.share.repository.entity.MaaUser
-import com.lhs.share.service.UserService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -33,9 +32,9 @@ import java.time.Instant
 class AdminFeedbackQueueContractTest {
     private val reports = mockk<FeedbackReportService>()
     private val helper = mockk<AuthenticationHelper>()
-    private val users = mockk<UserService>()
+    private val access = mockk<FeedbackAccessService>()
     private val controllers = arrayOf(
-        AdminFeedbackController(mockk(), reports, mockk(), helper, users),
+        AdminFeedbackController(mockk(), reports, mockk(), helper, access),
         FeedbackReportController(reports, mockk(), helper),
         FeedbackAccessController(mockk(), helper),
     )
@@ -109,7 +108,7 @@ class AdminFeedbackQueueContractTest {
                 managementQueue = true,
             )
         }
-        verify(exactly = 0) { users.findByUsersId(any()) }
+        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
     }
 
     @Test
@@ -151,20 +150,18 @@ class AdminFeedbackQueueContractTest {
     }
 
     @Test
-    fun `authorized management detail returns only the reporter email and keeps the flat contract`() {
-        every { helper.requireUserId() } returns "operator"
-        every { reports.getById("operator", "rpt_1", adminMode = true, includeParking = true) } returns
-            detail().copy(parking = FeedbackParkingResponse(Instant.EPOCH, "BACKLOG", "operator", "运营"))
-        every { users.findByUsersId(listOf("reporter")) } returns UserService.UserDict(
-            listOf(MaaUser("reporter", "提交人", "reporter@example.test", "test-password")),
-        )
+    fun `super admin detail returns only the reporter email and keeps the flat contract`() {
+        every { helper.requireUserId() } returns "root"
+        every { reports.getById("root", "rpt_1", adminMode = true, includeParking = true) } returns
+            detail().copy(parking = FeedbackParkingResponse(Instant.EPOCH, "BACKLOG", "root", "运营"))
+        every { access.reporterEmailFor("root", "reporter") } returns "reporter@example.com"
 
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
             .andExpect(status().isOk)
             .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(jsonPath("$.data.id").value("rpt_1"))
             .andExpect(jsonPath("$.data.reporter.user_name").value("提交人"))
-            .andExpect(jsonPath("$.data.reporter_email").value("reporter@example.test"))
+            .andExpect(jsonPath("$.data.reporter_email").value("reporter@example.com"))
             .andExpect(jsonPath("$.data.parking.reason").value("BACKLOG"))
             .andExpect(jsonPath("$.data.detail").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.workflow_stage").doesNotHaveJsonPath())
@@ -176,10 +173,10 @@ class AdminFeedbackQueueContractTest {
     }
 
     @Test
-    fun `management detail returns null for a reporter without email`() {
+    fun `operator detail keeps an explicit null email`() {
         every { helper.requireUserId() } returns "operator"
         every { reports.getById("operator", "rpt_1", adminMode = true, includeParking = true) } returns detail()
-        every { users.findByUsersId(listOf("reporter")) } returns UserService.UserDict(emptyList())
+        every { access.reporterEmailFor("operator", "reporter") } returns null
 
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
             .andExpect(status().isOk)
@@ -195,7 +192,7 @@ class AdminFeedbackQueueContractTest {
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
             .andExpect(jsonPath("$.status_code").value(403))
             .andExpect(jsonPath("$.data.reporter_email").doesNotHaveJsonPath())
-        verify(exactly = 0) { users.findByUsersId(any()) }
+        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
     }
 
     @Test
@@ -217,7 +214,7 @@ class AdminFeedbackQueueContractTest {
             .andExpect(jsonPath("$.data.reports[0].reporter_email").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.reports[0].reporter.email").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.reports[0].parking").doesNotHaveJsonPath())
-        verify(exactly = 0) { users.findByUsersId(any()) }
+        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
     }
 
     private fun detail() = FeedbackReportResponse(

@@ -60,6 +60,8 @@
 | 查诊断 | `diagnostics_list_issues` 按状态、原因或关键词分页。用 `sort=count` 找高频问题，再用返回的 `id` 调用 `diagnostics_get_issue` |
 | 读诊断证据 | 用问题详情里的事件 ID 调用 `diagnostics_get_event`。选取 `status=ready` 且 `expired=false` 的图片，通过 `diagnostics_get_image(event_id, asset_id)` 按需获取截图 |
 
+`feedback_get` 默认不读取提交人邮箱。仅在确实需要联系提交人时传 `include_reporter_email: true`；只有超级管理员本人的反馈令牌可以取得邮箱，普通运营及分类负责人的令牌返回 null。
+
 查询诊断需要目标后端已部署诊断授权版本。缺少某一令牌时，该组调用返回 `*_token_not_configured`。后端返回 401 时检查对应令牌是否已撤销或过期；403 时检查账号资格、板块和 scope。每次读取均请求后端。附件和截图共用单文件大小上限，默认 5 MiB，可用 `YUANHUB_MCP_MAX_ATTACHMENT_BYTES` 按字节调整。
 
 维护时可在工具目录运行 `npm run smoke`。该命令用本地模拟 API 和测试令牌，经过真实 MCP stdio 客户端验证工具发现、读取、凭据隔离和撤权响应。

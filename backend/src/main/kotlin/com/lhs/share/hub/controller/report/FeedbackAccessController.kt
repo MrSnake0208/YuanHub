@@ -4,12 +4,15 @@ import com.lhs.share.config.doc.RequireJwt
 import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.success
+import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.report.request.FeedbackAccessUpdateRequest
 import com.lhs.share.hub.controller.report.response.CurrentFeedbackAccessResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAccessGrantResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAccessUserCandidateResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAreaOptionResponse
 import com.lhs.share.hub.service.report.FeedbackAccessService
+import com.mongodb.MongoException
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -65,12 +68,23 @@ class FeedbackAccessController(
 
     @PutMapping("/v1/admin/feedback-access/{userId}")
     fun update(@PathVariable userId: String, @RequestBody request: FeedbackAccessUpdateRequest): ApiResult<FeedbackAccessGrantResponse> {
-        return success(service.updateGrant(helper.requireUserId(), userId, request))
+        return try {
+            success(service.updateGrant(helper.requireUserId(), userId, request))
+        } catch (error: RuntimeException) {
+            val conflict = generateSequence<Throwable>(error) { it.cause }.any {
+                it is DuplicateKeyException || (it is MongoException && (it.code == 112 || it.hasErrorLabel("TransientTransactionError")))
+            }
+            if (conflict) throw ApiResultException(409, "授权正在被其他人修改，请刷新后重试")
+            throw error
+        }
     }
 
     @DeleteMapping("/v1/admin/feedback-access/{userId}")
-    fun delete(@PathVariable userId: String): ApiResult<Unit> {
-        service.deleteGrant(helper.requireUserId(), userId)
+    fun delete(
+        @PathVariable userId: String,
+        @RequestParam(name = "expected_revision", required = false) expectedRevision: String?,
+    ): ApiResult<Unit> {
+        service.deleteGrant(helper.requireUserId(), userId, expectedRevision)
         return success()
     }
 }

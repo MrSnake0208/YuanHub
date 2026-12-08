@@ -99,6 +99,7 @@ const ACTION_LABELS = {
   BETA_UPDATED: '内测配置变更',
   ROLE_GRANTED: '授予角色', ROLE_REVOKED: '回收角色', ROLE_REPLACED: '替换角色',
   FEEDBACK_ACCESS_UPDATED: '更新反馈授权', FEEDBACK_ACCESS_DELETED: '删除反馈授权',
+  FEEDBACK_MEMBER_ACCESS_UPDATED: '负责人更新成员授权',
   FEEDBACK_SPACE_UPDATED: '配置反馈专区',
   FEEDBACK_CATEGORY_CREATED: '新增反馈板块', FEEDBACK_CATEGORY_RENAMED: '重命名反馈板块',
   FEEDBACK_CATEGORY_VISIBILITY_UPDATED: '修改反馈板块显示状态',
@@ -214,6 +215,8 @@ function snapshotParts(snapshot) {
   if (snapshot.ledger?.value) parts.push(snapshot.ledger.value)
   if (snapshot.roles.length) parts.push('角色：' + snapshot.roles.map(roleLabel).join('、'))
   if (snapshot.receiveAreas.length) parts.push('接收：' + snapshot.receiveAreas.map(areaLabel).join('、'))
+  if (snapshot.ownerAreas?.length) parts.push('负责分类：' + snapshot.ownerAreas.map(areaLabel).join('、'))
+  if (snapshot.operatorAreas?.length) parts.push('处理分类：' + snapshot.operatorAreas.map(areaLabel).join('、'))
   if (snapshot.manageAreas.length) parts.push('管理：' + snapshot.manageAreas.map(areaLabel).join('、'))
   if (snapshot.feedbackSpaceLabel) parts.push('专区名称：' + snapshot.feedbackSpaceLabel)
   if (snapshot.feedbackSpaceActive != null) parts.push('开放新反馈：' + (snapshot.feedbackSpaceActive ? '是' : '否'))

@@ -555,7 +555,7 @@ test('反馈授权接口区分接收模块和管理模块', async () => {
   }, async () => {
     await getFeedbackAccess()
     await listFeedbackAccessGrants()
-    await updateFeedbackAccessGrant('user/1', { receiveAreas: ['INVENTORY'], manageAreas: ['OPERATOR'], feedbackRoles: ['OPERATOR'], operatorAreas: ['STAR'] })
+    await updateFeedbackAccessGrant('user/1', { receiveAreas: ['INVENTORY'], manageAreas: ['OPERATOR'], feedbackRoles: ['OPERATOR'], operatorAreas: ['STAR'], ownerAreas: ['YUANASSIST'] })
   })
   assert.match(requests[0].url, /\/v1\/reports\/access$/)
   assert.match(requests[1].url, /\/v1\/admin\/feedback-access$/)
@@ -564,8 +564,35 @@ test('反馈授权接口区分接收模块和管理模块', async () => {
     receive_categories: ['INVENTORY'],
     manage_categories: ['OPERATOR'],
     feedback_roles: ['OPERATOR'],
-    operator_areas: ['STAR']
+    operator_areas: ['STAR'],
+    owner_areas: ['YUANASSIST']
   })
+})
+
+test('成员授权只发送范围、处理、通知与编辑版本，不发送全局角色或负责人字段', async () => {
+  await withFetch(async (_url, options) => {
+    assert.deepEqual(JSON.parse(options.body), {
+      scope_areas: ['YUANASSIST'], expected_revision: 'absent', operator_areas: ['YUANASSIST'], notification_areas: []
+    })
+    return apiResponse({})
+  }, () => updateFeedbackAccessGrant('member', {
+    scopeAreas: ['YUANASSIST'], expectedRevision: 'absent', operatorAreas: ['YUANASSIST'], notificationAreas: [],
+    manageAreas: ['STAR'], feedbackRoles: ['OPERATOR'], ownerAreas: ['STAR']
+  }))
+})
+
+test('负责人变更审计保留成员授权和负责分类的快照', () => {
+  const log = normalizeAdminAuditLog({
+    action: 'FEEDBACK_MEMBER_ACCESS_UPDATED', actor_user_id: 'lead', target_user_id: 'member',
+    before: { operator_areas: [], notification_areas: ['YUANASSIST'] },
+    after: { operator_areas: ['YUANASSIST'], notification_areas: [] }
+  })
+  assert.equal(log.action, 'FEEDBACK_MEMBER_ACCESS_UPDATED')
+  assert.equal(log.actorUserId, 'lead')
+  assert.equal(log.targetUserId, 'member')
+  assert.deepEqual(log.after.operatorAreas, ['YUANASSIST'])
+  assert.deepEqual(log.before.receiveAreas, ['YUANASSIST'])
+  assert.deepEqual(normalizeAdminAuditLog({ after: { owner_areas: ['STAR'] } }).after.ownerAreas, ['STAR'])
 })
 
 test('后台队列和团队已读使用独立管理接口', async () => {

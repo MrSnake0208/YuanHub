@@ -57,6 +57,7 @@ export function emptyAdminAccess() {
     manageAreas: [],
     feedbackRoles: [],
     operatorAreas: [],
+    ownerAreas: [],
     superAdmin: false
   }
 }
@@ -79,6 +80,7 @@ export function normalizeAdminAccess(value) {
       value.manage_areas
     )),
     feedbackRoles: uniqueStrings(value.feedbackRoles ?? value.feedback_roles),
+    ownerAreas: uniqueStrings(value.ownerAreas ?? value.owner_areas),
     operatorAreas: uniqueStrings(value.operatorAreas ?? value.operator_areas),
     superAdmin: value.superAdmin === true || value.super_admin === true
   }

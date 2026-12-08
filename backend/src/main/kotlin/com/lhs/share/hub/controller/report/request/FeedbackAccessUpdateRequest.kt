@@ -1,6 +1,5 @@
 package com.lhs.share.hub.controller.report.request
 
-/** 超级管理员更新用户的反馈模块权限。 */
 data class FeedbackAccessUpdateRequest(
     val receiveCategories: Set<String>? = null,
     val manageCategories: Set<String>? = null,
@@ -8,4 +7,8 @@ data class FeedbackAccessUpdateRequest(
     val manageAreas: Set<String>? = null,
     val feedbackRoles: Set<String>? = null,
     val operatorAreas: Set<String>? = null,
+    val ownerAreas: Set<String>? = null,
+    val scopeAreas: Set<String>? = null,
+    val notificationAreas: Set<String>? = null,
+    val expectedRevision: String? = null,
 )

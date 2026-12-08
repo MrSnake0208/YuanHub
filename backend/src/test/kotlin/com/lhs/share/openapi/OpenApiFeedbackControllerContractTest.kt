@@ -1,5 +1,8 @@
 package com.lhs.share.openapi
 
+import com.fasterxml.jackson.databind.PropertyNamingStrategies
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.handler.IntegrationExceptionHandler
 import com.lhs.share.hub.controller.report.response.FeedbackMessageResponse
@@ -8,6 +11,7 @@ import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
 import com.lhs.share.hub.repository.entity.MediaAsset
 import com.lhs.share.hub.repository.entity.MediaKind
 import com.lhs.share.hub.service.media.MediaStorageService
+import com.lhs.share.hub.service.report.FeedbackAccessService
 import com.lhs.share.hub.service.report.FeedbackAgentAnalysisService
 import com.lhs.share.hub.service.report.FeedbackReportService
 import com.lhs.share.hub.service.report.FeedbackWorkflowService
@@ -18,8 +22,11 @@ import com.lhs.share.openapi.integration.IntegrationTokenService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.ByteArrayResource
+import org.springframework.http.converter.ResourceHttpMessageConverter
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -32,9 +39,16 @@ class OpenApiFeedbackControllerContractTest {
     private val workflow = mockk<FeedbackWorkflowService>()
     private val analysis = mockk<FeedbackAgentAnalysisService>()
     private val mediaStorage = mockk<MediaStorageService>()
-    private val controller = OpenApiFeedbackController(tokens, reports, workflow, analysis, mediaStorage)
+    private val access = mockk<FeedbackAccessService>()
+    private val controller = OpenApiFeedbackController(tokens, reports, workflow, analysis, mediaStorage, access)
     private val mvc = MockMvcBuilders.standaloneSetup(controller)
         .setControllerAdvice(IntegrationExceptionHandler())
+        .setMessageConverters(
+            ResourceHttpMessageConverter(),
+            MappingJackson2HttpMessageConverter(
+                jacksonObjectMapper().registerModule(JavaTimeModule()).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE),
+            ),
+        )
         .build()
 
     @Test
@@ -93,12 +107,15 @@ class OpenApiFeedbackControllerContractTest {
         every { tokens.validateAuthorization("Bearer secret", IntegrationScope.FEEDBACK_READ) } returns principal(setOf("UI"))
         every { reports.getByIdForAutomation("admin", "rpt_1", setOf("UI")) } returns detail()
 
+        every { access.reporterEmailFor("admin", "reporter-secret-id") } returns null
         mvc.perform(
-            get("/open-api/feedback/rpt_1")
+            get("/open-api/feedback/rpt_1").param("include_reporter_email", "true")
                 .header("Authorization", "Bearer secret"),
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.id").value("rpt_1"))
+            .andExpect(jsonPath("$.data.reporter_email").hasJsonPath())
+            .andExpect(jsonPath("$.data.reporter_email").value(nullValue()))
             .andExpect(jsonPath("$.data.reporter").doesNotExist())
             .andExpect(jsonPath("$.data.clientInfo").doesNotExist())
             .andExpect(jsonPath("$.data.client_info").doesNotExist())
@@ -109,17 +126,31 @@ class OpenApiFeedbackControllerContractTest {
     }
 
     @Test
+    fun `feedback detail checks the token owner for contact access after the area check`() {
+        every { tokens.validateAuthorization("Bearer secret", IntegrationScope.FEEDBACK_READ) } returns
+            principal(setOf("UI")).copy(ownerUserId = "root")
+        every { reports.getByIdForAutomation("root", "rpt_1", setOf("UI")) } returns detail()
+        every { access.reporterEmailFor("root", "reporter-secret-id") } returns "reporter@example.com"
+        mvc.perform(get("/open-api/feedback/rpt_1").header("Authorization", "Bearer secret"))
+            .andExpect(jsonPath("$.data.reporter_email").value(nullValue()))
+        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
+        mvc.perform(get("/open-api/feedback/rpt_1").param("include_reporter_email", "true").header("Authorization", "Bearer secret"))
+            .andExpect(jsonPath("$.data.reporter_email").value("reporter@example.com"))
+    }
+
+    @Test
     fun `direct ticket id cannot bypass backend ticket authorization`() {
         every { tokens.validateAuthorization("Bearer secret", IntegrationScope.FEEDBACK_READ) } returns principal(setOf("UI"))
         every { reports.getByIdForAutomation("admin", "rpt_secret", setOf("UI")) } throws
             ApiResultException(403, "没有该反馈模块的后台查看权限")
 
         mvc.perform(
-            get("/open-api/feedback/rpt_secret")
+            get("/open-api/feedback/rpt_secret").param("include_reporter_email", "true")
                 .header("Authorization", "Bearer secret"),
         )
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("feedback_forbidden"))
+        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
     }
 
     @Test

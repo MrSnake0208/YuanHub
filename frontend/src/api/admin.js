@@ -39,12 +39,14 @@ export async function replaceAdminRoles(userId, roles) {
 
 function normalizeAuditSnapshot(value) {
   if (!value || typeof value !== 'object') return null
-  const receiveAreas = value.receiveAreas || value.receive_areas
+  const receiveAreas = value.notificationAreas ?? value.notification_areas ?? value.receiveAreas ?? value.receive_areas
   const manageAreas = value.manageAreas || value.manage_areas
   const feedbackCategoryOrder = value.feedbackCategoryOrder || value.feedback_category_order
   return {
     roles: Array.isArray(value.roles) ? value.roles.slice() : [],
     receiveAreas: Array.isArray(receiveAreas) ? receiveAreas.slice() : [],
+    ownerAreas: value.ownerAreas ?? value.owner_areas ?? [],
+    operatorAreas: value.operatorAreas ?? value.operator_areas ?? [],
     manageAreas: Array.isArray(manageAreas) ? manageAreas.slice() : [],
     feedbackSpaceLabel: value.feedbackSpaceLabel ?? value.feedback_space_label ?? null,
     feedbackSpaceActive: value.feedbackSpaceActive ?? value.feedback_space_active ?? null,

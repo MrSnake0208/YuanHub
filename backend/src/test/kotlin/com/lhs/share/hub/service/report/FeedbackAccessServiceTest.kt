@@ -17,9 +17,11 @@ import com.lhs.share.repository.entity.MaaUser
 import com.lhs.share.service.UserService
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -42,6 +44,13 @@ class FeedbackAccessServiceTest {
         )
 
     init {
+        every { authorizationService.hasPermission(any(), AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE) } answers {
+            firstArg<String>() == "root"
+        }
+        every { authorizationService.ownerAreasFor(any()) } returns emptySet()
+        every { authorizationService.ownerAreasFor("lead") } returns setOf("YUANASSIST")
+        every { authorizationService.hasRole(any(), AdminRole.SUPER_ADMIN) } answers { firstArg<String>() == "root" }
+
         every { authorizationService.invalidateGrant(any()) } returns Unit
         every { authorizationService.operatorAreasFor(any()) } returns emptySet()
         every { categories.list() } returns FeedbackArea.labels.map { (key, label) -> FeedbackCategory(key, label) }
@@ -287,6 +296,14 @@ class FeedbackAccessServiceTest {
 
     @Test
     fun `新反馈通知排除未激活和不存在用户且保留独立接收授权`() {
+        every { repository.findByOperatorAreasContaining(FeedbackArea.OPERATOR) } returns listOf(
+            FeedbackAccessGrant("original", feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("OPERATOR"), updatedBy = "root"),
+            FeedbackAccessGrant(
+                "muted", feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("OPERATOR"),
+                mutedOperatorNoticeAreas = setOf("OPERATOR"), updatedBy = "lead",
+            ),
+        )
+        every { userService.get("original") } returns MaaUserInfo("original", "运营", true)
         every { repository.findByReceiveAreasContaining(FeedbackArea.OPERATOR) } returns listOf(
             FeedbackAccessGrant(userId = "receiver", receiveAreas = setOf(FeedbackArea.OPERATOR), updatedBy = "root"),
             FeedbackAccessGrant(userId = "disabled", receiveAreas = setOf(FeedbackArea.OPERATOR), updatedBy = "root"),
@@ -296,7 +313,7 @@ class FeedbackAccessServiceTest {
         every { userService.get("disabled") } returns MaaUserInfo("disabled", "未激活", activated = false)
         every { userService.get("missing") } returns null
 
-        assertEquals(setOf("receiver"), service.receiverUserIds(FeedbackArea.OPERATOR))
+        assertEquals(setOf("receiver", "original"), service.receiverUserIds(FeedbackArea.OPERATOR))
         verify(exactly = 0) { authorizationService.canManageFeedback(any(), any()) }
     }
 
@@ -325,12 +342,16 @@ class FeedbackAccessServiceTest {
                 updatedBy = "root",
             ),
         )
+        every { repository.findByOwnerAreasContaining("STAR") } returns listOf(
+            FeedbackAccessGrant("lead", ownerAreas = setOf("STAR"), updatedBy = "root"),
+        )
+        every { userService.get("lead") } returns MaaUserInfo("lead", "分类负责人", activated = true)
         every { userService.get("owner") } returns MaaUserInfo("owner", "原负责人", activated = true)
         every { userService.get("active") } returns MaaUserInfo("active", "新负责人", activated = true)
         every { userService.get("disabled") } returns MaaUserInfo("disabled", "已停用", activated = false)
         every { userService.get("root") } returns MaaUserInfo("root", "超级管理员", activated = true)
 
-        assertEquals(setOf("owner", "active", "root"), service.ticketOperatorUserIds(ticket))
+        assertEquals(setOf("owner", "active", "lead", "root"), service.ticketOperatorUserIds(ticket))
     }
 
     @Test
@@ -504,5 +525,138 @@ class FeedbackAccessServiceTest {
                 },
             )
         }
+    }
+
+    private val memberRequest = FeedbackAccessUpdateRequest(
+        scopeAreas = setOf("YUANASSIST"), operatorAreas = setOf("YUANASSIST"), receiveCategories = emptySet(), expectedRevision = "legacy",
+    )
+
+    @Test
+    fun `负责人不能越权授予处理通知负责人或兼容岗位`() {
+        val forbidden = listOf(
+            memberRequest.copy(scopeAreas = setOf("STAR")),
+            memberRequest.copy(operatorAreas = setOf("STAR")),
+            memberRequest.copy(receiveCategories = setOf("STAR")),
+            memberRequest.copy(receiveAreas = setOf("STAR")),
+            memberRequest.copy(ownerAreas = emptySet()),
+            memberRequest.copy(ownerAreas = setOf("YUANASSIST")),
+            memberRequest.copy(manageCategories = setOf("YUANASSIST")),
+            memberRequest.copy(feedbackRoles = setOf("OPERATOR")),
+            memberRequest.copy(scopeAreas = null),
+        )
+        every { userService.getRequired("target") } returns MaaUserInfo("target", "成员", true)
+        every { repository.findById("target") } returns Optional.of(
+            FeedbackAccessGrant("target", receiveAreas = setOf("YUANASSIST"), updatedBy = "root"),
+        )
+        for (request in forbidden) {
+            assertEquals(403, assertThrows(ApiResultException::class.java) { service.updateGrant("lead", "target", request) }.statusCode)
+        }
+        for (target in listOf("root", "lead")) {
+            assertEquals(403, assertThrows(ApiResultException::class.java) { service.updateGrant("lead", target, memberRequest) }.statusCode)
+        }
+        verify(exactly = 0) { repository.save(any()) }
+        verify(exactly = 0) { auditService.record(any()) }
+    }
+
+    @Test
+    fun `负责人编辑保留其他分类并只返回自己范围的记录`() {
+        val before = FeedbackAccessGrant(
+            "target", receiveAreas = setOf("STAR", "YUANASSIST"), manageAreas = setOf("UI"),
+            feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("STAR"), ownerAreas = setOf("OTHER"), updatedBy = "root",
+        )
+        val saved = slot<FeedbackAccessGrant>()
+        every { repository.findById("target") } returns Optional.of(before)
+        every { repository.findInAreas(setOf("YUANASSIST")) } returns listOf(before)
+        every { repository.save(capture(saved)) } answers { firstArg() }
+        every { userService.getRequired("target") } returns MaaUserInfo("target", "成员", true)
+        every { userService.get("target") } returns MaaUserInfo("target", "成员", true)
+
+        val listed = service.listGrants("lead").single()
+        assertEquals(setOf("YUANASSIST"), listed.receiveAreas)
+        assertTrue(listed.manageAreas.isEmpty() && listed.operatorAreas.isEmpty())
+        assertTrue(listed.ownerAreas.isEmpty() && listed.feedbackRoles.isEmpty())
+        assertNull(listed.updatedBy)
+        val response = service.updateGrant("lead", "target", memberRequest)
+        assertEquals(setOf("YUANASSIST"), response.operatorAreas)
+        assertEquals(setOf("STAR", "YUANASSIST"), saved.captured.operatorAreas)
+        assertEquals(setOf("STAR"), saved.captured.receiveAreas)
+        assertEquals(before.ownerAreas, saved.captured.ownerAreas)
+        assertEquals(before.manageAreas, saved.captured.manageAreas)
+        assertEquals(before.feedbackRoles, saved.captured.feedbackRoles)
+        assertEquals(setOf("YUANASSIST"), saved.captured.mutedOperatorNoticeAreas)
+        assertEquals(setOf("STAR"), saved.captured.automaticNoticeAreas)
+        verify {
+            auditService.record(match {
+                it.actorUserId == "lead" && it.targetUserId == "target" && it.action == AdminAuditAction.FEEDBACK_MEMBER_ACCESS_UPDATED &&
+                    it.before?.notificationAreas == setOf("YUANASSIST") && it.after?.operatorAreas == setOf("YUANASSIST")
+            })
+        }
+        every { repository.findById("target") } returns Optional.of(saved.captured)
+        assertEquals(409, assertThrows(ApiResultException::class.java) { service.updateGrant("lead", "target", memberRequest) }.statusCode)
+        verify(exactly = 1) { repository.save(any()) }
+    }
+
+    @Test
+    fun `负责人新增成员不覆盖不可见记录也不能编辑旧程序岗位`() {
+        val existing = FeedbackAccessGrant("target", receiveAreas = setOf("STAR"), ownerAreas = setOf("UI"), updatedBy = "root")
+        val request = memberRequest.copy(expectedRevision = "absent")
+        every { userService.getRequired("target") } returns MaaUserInfo("target", "成员", true)
+        every { userService.get("target") } returns MaaUserInfo("target", "成员", true)
+        every { repository.findById("target") } returns Optional.of(existing)
+        every { repository.save(any()) } answers { firstArg() }
+        val response = service.updateGrant("lead", "target", request)
+        assertEquals(setOf("OPERATOR"), response.feedbackRoles)
+        verify { repository.save(match { it.receiveAreas == setOf("STAR") && it.ownerAreas == setOf("UI") }) }
+
+        every { repository.findById("target") } returns Optional.of(existing.copy(feedbackRoles = setOf("DEVELOPER")))
+        assertEquals(409, assertThrows(ApiResultException::class.java) { service.updateGrant("lead", "target", request) }.statusCode)
+        verify(exactly = 1) { repository.save(any()) }
+    }
+
+    @Test
+    fun `负责人只按完整邮箱或用户 ID 查找且不返回邮箱`() {
+        every { userService.findFeedbackAccessUserByEmail("member@example.com") } returns
+            MaaUser("member-id", "成员", "member@example.com", "unused", status = 1)
+        every { userService.get("member-id") } returns MaaUserInfo("member-id", "成员", true)
+        every { userService.get("成员") } returns null
+        every { userService.findFeedbackAccessUserByEmail("member@") } returns null
+        for (query in listOf("member@example.com", "member-id")) {
+            val candidate = service.searchUserCandidates("lead", query, 1, 10).single()
+            assertEquals("member-id", candidate.id)
+            assertNull(candidate.email)
+        }
+        for (query in listOf("成员", "member@")) assertTrue(service.searchUserCandidates("lead", query, 1, 10).isEmpty())
+        assertTrue(service.searchUserCandidates("lead", "member-id", 2, 10).isEmpty())
+        assertEquals(403, assertThrows(ApiResultException::class.java) { service.searchUserCandidates("member-id", "成员", 1, 10) }.statusCode)
+        verify(exactly = 0) { userService.searchFeedbackAccessUsers(any(), any()) }
+    }
+
+    @Test
+    fun `只有超级管理员可读取账号登记的提交人邮箱`() {
+        for (viewer in listOf("operator", "lead", "reporter")) assertNull(service.reporterEmailFor(viewer, "reporter"))
+        verify(exactly = 0) { userService.findByUsersId(any()) }
+        every { userService.findByUsersId(listOf("reporter")) } returns UserService.UserDict(
+            listOf(MaaUser("reporter", "提交人", "reporter@example.com", "unused")),
+        )
+        assertEquals("reporter@example.com", service.reporterEmailFor("root", "reporter"))
+        every { userService.findByUsersId(listOf("missing")) } returns UserService.UserDict(emptyList())
+        assertNull(service.reporterEmailFor("root", "missing"))
+    }
+
+    @Test
+    fun `站长撤销负责人不更改显式授权或其他成员记录`() {
+        val existing = FeedbackAccessGrant(
+            "lead", feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("STAR"), ownerAreas = setOf("YUANASSIST"), updatedBy = "root",
+        )
+        every { userService.getRequired("lead") } returns MaaUserInfo("lead", "负责人", true)
+        every { userService.get("lead") } returns MaaUserInfo("lead", "负责人", true)
+        every { repository.findById("lead") } returns Optional.of(existing)
+        every { repository.save(any()) } answers { firstArg() }
+        val result = service.updateGrant("root", "lead", FeedbackAccessUpdateRequest(ownerAreas = emptySet()))
+        assertTrue(result.ownerAreas.isEmpty())
+        assertEquals(setOf("STAR"), result.operatorAreas)
+        verify(exactly = 1) { repository.save(match { it.userId == "lead" }) }
+        verify(exactly = 0) { repository.save(match { it.userId != "lead" }) }
+        verify { auditService.record(match { it.before?.ownerAreas == setOf("YUANASSIST") && it.after?.ownerAreas == emptySet<String>() }) }
     }
 }

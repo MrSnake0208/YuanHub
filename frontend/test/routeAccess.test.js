@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { routes } from '../src/router/routes.js'
 import { isRouteAccessAllowed, needsAdminAccess } from '../src/utils/routeAccess.js'
 
-const ADMIN_META_KEYS = ['requiredPermission', 'requiredAnyPermission', 'requiresFeedbackManage', 'requiresManagement', 'requiresAdmin']
+const ADMIN_META_KEYS = ['requiredPermission', 'requiredAnyPermission', 'requiresFeedbackManage', 'requiresFeedbackGrants', 'requiresManagement', 'requiresAdmin']
 
 function metaFor(path) {
   const route = routes.find(function (item) { return item.path === path })
@@ -56,6 +56,14 @@ test('Case 4：权限满足时放行，权限不足时拒绝（逐条覆盖管�
   // 任一权限命中即可（changelog:write / changelog:review）
   assert.equal(isRouteAccessAllowed(metaFor('/admin/changelog'), access({ permissions: ['changelog:review'] }), ''), true)
   assert.equal(isRouteAccessAllowed(metaFor('/admin/changelog'), access({ permissions: ['unrelated'] }), ''), false)
+})
+
+test('成员授权只对负责人和超级管理员开放', () => {
+  const meta = metaFor('/feedback/admin')
+  assert.equal(needsAdminAccess(meta), true)
+  assert.equal(isRouteAccessAllowed(meta, { ownerAreas: ['YUANASSIST'] }), true)
+  assert.equal(isRouteAccessAllowed(meta, { operatorAreas: ['YUANASSIST'] }), false)
+  assert.equal(isRouteAccessAllowed(meta, { manageAreas: ['YUANASSIST'] }), false)
 })
 
 test('/manage 在权限读取失败时保留进入页面展示失败态（不误判为越权）', function () {

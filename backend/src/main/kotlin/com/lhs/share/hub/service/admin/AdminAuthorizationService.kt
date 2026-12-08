@@ -72,8 +72,8 @@ class AdminAuthorizationService(
         if (userService.get(userId)?.activated != true) return false
         val roles = boundRoles(userId)
         if (roles.any { it !in nonManagementRoles }) return true
-        val grant = grant(userId)
-        return grant?.manageAreas.orEmpty().isNotEmpty() || "OPERATOR" in grant?.feedbackRoles.orEmpty().intersect(setOf("OPERATOR"))
+        val grant = grant(userId) ?: return false
+        return grant.manageAreas.isNotEmpty() || grant.ownerAreas.isNotEmpty() || "OPERATOR" in grant.feedbackRoles
     }
 
     fun canReadMaayuanDiagnostics(userId: String): Boolean =
@@ -131,13 +131,19 @@ class AdminAuthorizationService(
 
     fun feedbackRolesFor(userId: String): Set<String> {
         if (userService.get(userId)?.activated != true) return emptySet()
-        return grant(userId)?.feedbackRoles.orEmpty().intersect(setOf("OPERATOR"))
+        val grant = grant(userId) ?: return emptySet()
+        return if (grant.ownerAreas.isNotEmpty() || "OPERATOR" in grant.feedbackRoles) setOf("OPERATOR") else emptySet()
     }
 
     fun operatorAreasFor(userId: String): Set<String> {
         if (hasRole(userId, AdminRole.SUPER_ADMIN)) return categories.keys()
-        if ("OPERATOR" !in feedbackRolesFor(userId)) return emptySet()
-        return grant(userId)?.operatorAreas.orEmpty()
+        if (userService.get(userId)?.activated != true) return emptySet()
+        return feedbackAccessRepository.findById(userId).orElse(null)?.effectiveOperatorAreas.orEmpty()
+    }
+
+    fun ownerAreasFor(userId: String): Set<String> {
+        if (userService.get(userId)?.activated != true) return emptySet()
+        return grant(userId)?.ownerAreas.orEmpty()
     }
 
     fun superAdminUserIds(): Set<String> = roleRepository.findByRolesContaining(AdminRole.SUPER_ADMIN)

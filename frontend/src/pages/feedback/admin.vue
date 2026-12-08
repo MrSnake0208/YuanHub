@@ -3,11 +3,12 @@
     <IslandSidebar />
     <main id="main-content" class="adm-main">
       <div class="adm-wrap">
-        <AdminPageHeader title="反馈授权">
+        <AdminPageHeader :title="memberMode ? '成员授权' : '反馈授权'">
           <template v-if="!loading && !error" #context>
             <b>{{ grants.length }}</b> 人已授权<span class="adm-context-sep">·</span><b>{{ areas.length }}</b> 个可选板块
           </template>
           <template #actions>
+            <RouterLink v-if="memberMode" class="adm-btn adm-btn-sm adm-btn-quiet" to="/feedback/manage">返回工作台</RouterLink>
             <button class="adm-icon touch-target" type="button" aria-label="刷新反馈授权" title="刷新反馈授权" :disabled="loading || categorySaving || removing" @click="load">
               <RefreshCw :size="16" :class="{ 'adm-spin': loading }" aria-hidden="true" />
             </button>
@@ -19,7 +20,7 @@
 
         <section class="adm-feedback-content" :class="{ 'adm-feedback-content-categories': view === 'categories' }" :aria-label="view === 'grants' ? '用户授权列表' : '反馈板块列表'">
           <div class="adm-toolbar adm-feedback-toolbar">
-            <div class="adm-seg" role="group" aria-label="反馈授权视图">
+            <div v-if="!memberMode" class="adm-seg" role="group" aria-label="反馈授权视图">
               <button type="button" :aria-pressed="view === 'grants'" @click="view = 'grants'">用户授权</button>
               <button type="button" :aria-pressed="view === 'categories'" @click="view = 'categories'">反馈板块</button>
             </div>
@@ -54,11 +55,11 @@
             <table v-else class="adm-table adm-feedback-table" role="table">
               <thead role="rowgroup"><tr role="row">
                 <th scope="col">用户</th><th scope="col">反馈岗位</th><th scope="col">运营板块</th>
-                <th scope="col">通知 / 兼容授权</th><th scope="col">最近更新</th>
+                <th scope="col">通知 / 兼容授权</th><th v-if="!memberMode" scope="col">最近更新</th>
                 <th scope="col" class="adm-feedback-ops"><span class="adm-sr-only">操作</span></th>
               </tr></thead>
               <tbody v-if="loading && !grants.length" aria-hidden="true">
-                <tr v-for="n in 5" :key="n"><td v-for="col in 6" :key="col"><i class="adm-feedback-skeleton skeleton-fill skeleton-line" /></td></tr>
+                <tr v-for="n in 5" :key="n"><td v-for="col in (memberMode ? 5 : 6)" :key="col"><i class="adm-feedback-skeleton skeleton-fill skeleton-line" /></td></tr>
               </tbody>
               <tbody v-else role="rowgroup">
                 <tr v-for="grant in filteredGrants" :key="grant.userId" role="row" :class="{ 'adm-feedback-selected': editing && grant.userId === form.userId }">
@@ -72,7 +73,8 @@
                     <span class="adm-feedback-mobile-label">反馈岗位</span>
                     <span class="adm-feedback-chips">
                       <span v-for="role in grant.feedbackRoles" :key="role" class="adm-badge">{{ roleLabel(role) }}</span>
-                      <small v-if="!grant.feedbackRoles.length">未设置</small>
+                      <small v-if="grant.ownerAreas.length">负责人：{{ grant.ownerAreas.map(areaLabel).join('、') }}</small>
+                      <small v-if="!grant.feedbackRoles.length && !grant.ownerAreas.length">未设置</small>
                     </span>
                   </td>
                   <td role="cell">
@@ -87,15 +89,16 @@
                     <small>通知：{{ grant.receiveAreas.map(areaLabel).join('、') || '无' }}</small>
                     <small>兼容：{{ grant.manageAreas.map(areaLabel).join('、') || '无' }}</small>
                   </td>
-                  <td role="cell">
+                  <td v-if="!memberMode" role="cell">
                     <span class="adm-feedback-mobile-label">最近更新</span>
                     <time :datetime="grant.updatedAt || undefined">{{ formatDate(grant.updatedAt) }}</time>
                     <small :title="grant.updatedBy">{{ actorName(grant.updatedBy) }}</small>
                   </td>
                   <td class="adm-feedback-ops" role="cell">
                     <div class="adm-feedback-row-actions">
-                      <button class="adm-btn adm-btn-sm touch-target" type="button" :disabled="loading || removing" :aria-label="'编辑 ' + grant.userName + ' 的反馈授权'" @click="openEdit(grant)"><Pencil :size="14" aria-hidden="true" />编辑</button>
-                      <button class="adm-icon adm-btn-quiet adm-feedback-danger touch-target" type="button" :disabled="loading || removing" title="删除反馈授权" :aria-label="'删除 ' + grant.userName + ' 的反馈授权'" @click="removeGrant(grant)"><Trash2 :size="16" aria-hidden="true" /></button>
+                      <small v-if="!grant.editable">只读</small>
+                      <button v-else class="adm-btn adm-btn-sm touch-target" type="button" :disabled="loading || removing" :aria-label="'编辑 ' + grant.userName + ' 的反馈授权'" @click="openEdit(grant)"><Pencil :size="14" aria-hidden="true" />编辑</button>
+                      <button v-if="!memberMode" class="adm-icon adm-btn-quiet adm-feedback-danger touch-target" type="button" :disabled="loading || removing" title="删除反馈授权" :aria-label="'删除 ' + grant.userName + ' 的反馈授权'" @click="removeGrant(grant)"><Trash2 :size="16" aria-hidden="true" /></button>
                     </div>
                   </td>
                 </tr>
@@ -162,7 +165,7 @@
               <p v-if="form.userId" class="adm-feedback-who">
                 <b>{{ form.userName }}</b><code class="adm-mono">{{ form.userId }}</code>
                 <span class="adm-badge">{{ creating ? '已激活' : '已授权' }}</span>
-                <small v-if="selectedUser?.email">{{ selectedUser.email }}</small>
+                <small v-if="selectedUser?.email && !memberMode">{{ selectedUser.email }}</small>
               </p>
             </div>
             <button class="adm-icon adm-icon-lg adm-btn-quiet touch-target" type="button" aria-label="关闭" :disabled="saving" @click="closeEditor"><X :size="18" aria-hidden="true" /></button>
@@ -173,18 +176,18 @@
               <label for="adm-feedback-user-search">搜索已激活用户</label>
               <span class="adm-search">
                 <Search :size="16" aria-hidden="true" />
-                <input id="adm-feedback-user-search" ref="userInput" v-model.trim="userQuery" name="feedback-access-user" type="search" autocomplete="off" placeholder="输入用户名或邮箱" @input="scheduleUserSearch" />
+                <input id="adm-feedback-user-search" ref="userInput" v-model.trim="userQuery" name="feedback-access-user" type="search" autocomplete="off" :placeholder="memberMode ? '输入完整邮箱或用户 ID' : '输入用户名或邮箱'" @input="scheduleUserSearch" />
               </span>
               <p v-if="searchingUsers" role="status">正在搜索…</p>
               <p v-else-if="userQuery.trim() && !userResults.length && !editorError" role="status">没有找到已激活用户</p>
               <button v-for="user in userResults" :key="user.id" class="adm-feedback-candidate" type="button" @click="selectUser(user)">
-                <span><strong>{{ user.userName || user.id }}</strong><small>{{ user.email || '未提供邮箱' }}</small></span>
+                <span><strong>{{ user.userName || user.id }}</strong><small v-if="user.email && !memberMode">{{ user.email }}</small></span>
                 <code class="adm-mono" :title="user.id">{{ shortId(user.id) }}</code>
               </button>
             </div>
 
             <form v-else id="adm-feedback-grant-form" class="adm-feedback-options" :class="{ 'adm-form-busy': saving }" @submit.prevent="saveGrant">
-              <fieldset class="adm-feedback-group" :disabled="saving">
+              <fieldset v-if="!memberMode" class="adm-feedback-group" :disabled="saving">
                 <legend>反馈岗位</legend>
                 <div class="adm-grid-2 adm-feedback-grid">
                   <label class="adm-feedback-option">
@@ -194,18 +197,38 @@
                 </div>
               </fieldset>
 
-              <fieldset class="adm-feedback-group" :disabled="saving || !form.feedbackRoles.includes('OPERATOR')">
-                <legend>运营负责板块</legend>
+              <fieldset class="adm-feedback-group" :disabled="saving || (!memberMode && !form.feedbackRoles.includes('OPERATOR'))">
+                <legend>可处理反馈的板块</legend>
+                <p v-if="memberMode && form.ownerAreas.length" class="adm-feedback-help">此人还负责{{ form.ownerAreas.map(areaLabel).join('、') }}，取消勾选不会移除负责人自带的处理权限。</p>
                 <div class="adm-grid-2 adm-feedback-grid">
-                  <label v-for="area in areas" :key="area.key" class="adm-feedback-option">
+                  <label v-for="area in (memberMode ? optionsFor('operatorAreas') : areas)" :key="area.key" class="adm-feedback-option">
                     <input v-model="form.operatorAreas" type="checkbox" :value="area.key" />
-                    <span>{{ feedbackCategoryLabel(area) }}</span>
+                    <span>{{ feedbackCategoryLabel(area) }}{{ area.hidden ? '（已隐藏）' : '' }}</span>
                   </label>
-                  <small v-if="!areas.length">暂无可选板块</small>
+                  <small v-if="!(memberMode ? optionsFor('operatorAreas') : areas).length">暂无可选板块</small>
                 </div>
               </fieldset>
 
-              <details class="adm-feedback-legacy">
+              <fieldset v-if="!memberMode" class="adm-feedback-group" :disabled="saving">
+                <legend>担任负责人</legend>
+                <p class="adm-feedback-help">可处理勾选板块的反馈，并为其他成员配置处理和通知权限。</p>
+                <div class="adm-grid-2 adm-feedback-grid">
+                  <label v-for="area in optionsFor('ownerAreas')" :key="area.key" class="adm-feedback-option">
+                    <input v-model="form.ownerAreas" type="checkbox" :value="area.key" />
+                    <span>{{ feedbackCategoryLabel(area) }}{{ area.hidden ? '（已隐藏）' : '' }}</span>
+                  </label>
+                </div>
+              </fieldset>
+              <fieldset v-if="memberMode" class="adm-feedback-group" :disabled="saving">
+                <legend>接收新反馈通知</legend>
+                <div class="adm-grid-2 adm-feedback-grid">
+                  <label v-for="area in optionsFor('receiveAreas')" :key="area.key" class="adm-feedback-option">
+                    <input v-model="form.receiveAreas" type="checkbox" :value="area.key" />
+                    <span>{{ feedbackCategoryLabel(area) }}{{ area.hidden ? '（已隐藏）' : '' }}</span>
+                  </label>
+                </div>
+              </fieldset>
+              <details v-else class="adm-feedback-legacy">
                 <summary>通知与兼容授权</summary>
                 <p class="adm-feedback-help">两项单独生效，不会授予运营岗，也不会覆盖负责板块。</p>
                 <fieldset v-for="group in legacyGroups" :key="group.key" class="adm-feedback-group" :disabled="saving">
@@ -219,7 +242,7 @@
                   </div>
                 </fieldset>
               </details>
-              <p class="adm-feedback-help">
+              <p v-if="!memberMode" class="adm-feedback-help">
                 运营：{{ form.feedbackRoles.includes('OPERATOR') ? form.operatorAreas.map(areaLabel).join('、') || '无' : '无' }}；
                 通知：{{ form.receiveAreas.map(areaLabel).join('、') || '无' }}；
                 兼容：{{ form.manageAreas.map(areaLabel).join('、') || '无' }}。
@@ -279,7 +302,14 @@ const legacyGroups = [
 const view = ref('grants')
 const grants = ref([])
 const categoryCatalog = ref([])
-const areas = computed(() => categoryCatalog.value.filter(area => !area.hidden))
+const memberMode = ref(!hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.FEEDBACK_ACCESS_MANAGE))
+const owned = ref([])
+const scopedCatalog = computed(() => categoryCatalog.value.filter(area => !memberMode.value || owned.value.includes(area.key)))
+const areas = computed(() => scopedCatalog.value.filter(area => !area.hidden))
+function optionsFor(field) {
+  const original = grants.value.find(grant => grant.userId === form.userId)
+  return scopedCatalog.value.filter(area => !area.hidden || original?.[field]?.includes(area.key))
+}
 const newCategoryLabel = ref('')
 const editingCategoryKey = ref('')
 const editingCategoryLabel = ref('')
@@ -309,10 +339,11 @@ let searchTimer = null
 let searchRequestId = 0
 let loadRequestId = 0
 let isMounted = false
-const form = reactive({ userId: '', userName: '', receiveAreas: [], manageAreas: [], feedbackRoles: [], operatorAreas: [] })
+const form = reactive({ userId: '', userName: '', receiveAreas: [], manageAreas: [], feedbackRoles: [], operatorAreas: [], ownerAreas: [], expectedRevision: 'absent' })
 const initialGrant = ref('')
 const dirty = computed(() => editing.value && JSON.stringify(form) !== initialGrant.value)
-const clearing = computed(() => !creating.value && dirty.value && !form.feedbackRoles.length && !form.receiveAreas.length && !form.manageAreas.length)
+const clearing = computed(() => !creating.value && dirty.value && !form.receiveAreas.length &&
+  (memberMode.value ? !form.operatorAreas.length : !form.feedbackRoles.length && !form.manageAreas.length && !form.ownerAreas.length))
 const router = useRouter()
 const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(editing, editorBody, editorPanel)
 useBodyScrollLock(editing)
@@ -341,10 +372,13 @@ function normalizeGrant(grant) {
   return {
     userId: grant.userId || grant.user_id,
     userName: grant.userName || grant.user_name || '未知用户',
-    receiveAreas: grant.receiveCategories || grant.receive_categories || grant.receiveAreas || grant.receive_areas || [],
+    receiveAreas: grant.notificationAreas || grant.notification_areas || grant.receiveCategories || grant.receive_categories || grant.receiveAreas || grant.receive_areas || [],
     manageAreas: grant.manageCategories || grant.manage_categories || grant.manageAreas || grant.manage_areas || [],
     feedbackRoles: grant.feedbackRoles || grant.feedback_roles || [],
     operatorAreas: grant.operatorAreas || grant.operator_areas || [],
+    ownerAreas: grant.ownerAreas || grant.owner_areas || [],
+    editable: grant.editable !== false,
+    revision: grant.revision || 'legacy',
     updatedBy: grant.updatedBy || grant.updated_by || '',
     updatedAt: grant.updatedAt || grant.updated_at || null
   }
@@ -488,6 +522,9 @@ async function load() {
     const [grantData, accessData] = await Promise.all([listFeedbackAccessGrants(), getFeedbackAccess()])
     if (!isMounted || requestId !== loadRequestId) return
     grants.value = Array.isArray(grantData) ? grantData.map(normalizeGrant) : []
+    owned.value = accessData.ownerAreas || accessData.owner_areas || []
+    memberMode.value = !(accessData.superAdmin ?? accessData.super_admin ?? hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.FEEDBACK_ACCESS_MANAGE))
+    if (memberMode.value) view.value = 'grants'
     const rawAreas = accessData.availableCategories || accessData.available_categories || accessData.availableAreas || accessData.available_areas || []
     const catalog = accessData.categoryCatalog || accessData.category_catalog || rawAreas
     if (!catalog.length) throw new Error('反馈板块目录为空')
@@ -508,6 +545,8 @@ function resetForm() {
   form.manageAreas = []
   form.feedbackRoles = []
   form.operatorAreas = []
+  form.ownerAreas = []
+  form.expectedRevision = 'absent'
   userQuery.value = ''
   userResults.value = []
   selectedUser.value = null
@@ -532,6 +571,8 @@ function openEdit(grant) {
   form.manageAreas = [...grant.manageAreas]
   form.feedbackRoles = [...grant.feedbackRoles]
   form.operatorAreas = [...grant.operatorAreas]
+  form.ownerAreas = [...grant.ownerAreas]
+  form.expectedRevision = grant.revision
   initialGrant.value = JSON.stringify(form)
   editing.value = true
 }
@@ -586,11 +627,21 @@ async function runUserSearch(requestId, keyword) {
 async function selectUser(user) {
   if (saving.value || !user.activated) return
   cancelUserSearch()
+  const existing = grants.value.find(grant => grant.userId === user.id)
+  if (existing) {
+    if (existing.editable) {
+      openEdit(existing)
+      selectedUser.value = user
+    } else editorError.value = '此账号的授权为只读'
+    return
+  }
   form.userId = user.id
   form.userName = user.userName || user.user_name || user.id
   selectedUser.value = { ...user, id: user.id, userName: form.userName }
+  initialGrant.value = JSON.stringify(form)
   await nextTick()
-  operatorInput.value?.focus()
+  const firstOption = operatorInput.value || editorBody.value?.querySelector('input[type=checkbox]:not(:disabled)')
+  firstOption?.focus()
 }
 
 async function saveGrant() {
@@ -598,26 +649,30 @@ async function saveGrant() {
   const actorId = currentUserId.value
   const grant = {
     ...form,
-    receiveAreas: [...form.receiveAreas], manageAreas: [...form.manageAreas],
+    notificationAreas: [...form.receiveAreas], manageAreas: [...form.manageAreas],
     feedbackRoles: [...form.feedbackRoles],
-    operatorAreas: form.feedbackRoles.includes('OPERATOR') ? [...form.operatorAreas] : [],
+    ownerAreas: [...form.ownerAreas],
+    scopeAreas: memberMode.value ? [...owned.value] : undefined,
+    operatorAreas: memberMode.value || form.feedbackRoles.includes('OPERATOR') ? [...form.operatorAreas] : [],
   }
-  const email = selectedUser.value?.email || '未从授权记录返回'
   saving.value = true
   editorError.value = ''
   try {
     const confirmed = await dialog.confirm({
       title: clearing.value ? '清空反馈授权？' : '确认反馈授权',
       message: [
-        ...(clearing.value ? ['这条反馈授权的岗位、板块、通知和兼容授权将清空；授权记录和已有反馈仍会保留。', ''] : []),
+        ...(clearing.value ? [memberMode.value ? '将撤销所选成员在负责板块的显式处理和通知权限。' : '将清空此账号的反馈授权；已有反馈和已授予其他成员的权限保留。', ''] : []),
         '授权对象',
         '用户名：' + grant.userName,
-        '邮箱：' + email,
+        ...(!memberMode.value && selectedUser.value?.email ? ['邮箱：' + selectedUser.value.email] : []),
         '用户 ID：' + grant.userId,
         '',
-        '接收新反馈：' + (grant.receiveAreas.map(areaLabel).join('、') || '无'),
-        '旧管理授权：' + (grant.manageAreas.map(areaLabel).join('、') || '无'),
-        '反馈岗位：' + (grant.feedbackRoles.map(roleLabel).join('、') || '无'),
+        '接收新反馈：' + (grant.notificationAreas.map(areaLabel).join('、') || '无'),
+        ...(!memberMode.value ? [
+          '旧管理授权：' + (grant.manageAreas.map(areaLabel).join('、') || '无'),
+          '反馈岗位：' + (grant.feedbackRoles.map(roleLabel).join('、') || '无'),
+          '担任负责人：' + (grant.ownerAreas.map(areaLabel).join('、') || '无')
+        ] : []),
         '运营板块：' + (grant.operatorAreas.map(areaLabel).join('、') || '无'),
       ].join('\n'),
       type: clearing.value ? 'danger' : 'info',
@@ -633,7 +688,7 @@ async function saveGrant() {
     await load()
     editing.value = false
   } catch (e) {
-    if (!isMounted || currentUserId.value !== actorId || await handleForbidden(e)) return
+    if (!isMounted || currentUserId.value !== actorId) return
     editorError.value = e.message || '保存失败'
   } finally {
     saving.value = false
@@ -648,12 +703,12 @@ async function removeGrant(grant) {
   try {
     const confirmed = await dialog.confirm({
       title: '删除「' + grant.userName + '」的反馈授权？',
-      message: '该用户的反馈岗位、运营板块、通知和兼容授权会全部移除，已有反馈保留。',
+      message: '该用户的负责人身份、处理和通知等授权会全部移除。已有反馈和已授予其他成员的权限保留。',
       type: 'danger',
       confirmText: '删除授权'
     })
     if (!confirmed || !isMounted || currentUserId.value !== actorId) return
-    await deleteFeedbackAccessGrant(grant.userId)
+    await deleteFeedbackAccessGrant(grant.userId, grant.revision)
     if (!isMounted || currentUserId.value !== actorId) return
     if (grant.userId === currentUserId.value) {
       await auth.refreshAdminAccess({ suppressErrors: true })

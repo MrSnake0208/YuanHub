@@ -587,7 +587,7 @@ export const routes = [
         meta: {
             title: '反馈中心 · 权限配置 — 鸢鸢相抱 · YuanHub',
             requiresAuth: true,
-            requiredPermission: 'admin:feedback_access:manage'
+            requiresFeedbackGrants: true
         }
     },
     {

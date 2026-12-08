@@ -259,6 +259,7 @@ useModalFocus(modalOpen, detailPanel, {
 useModalFocus(phoneDetail, detailPanel, {
   preventScroll: true,
   preventRestoreScroll: true,
+  shouldRestoreFocus: () => isPhone.value || !detailPanel.value?.contains(document.activeElement),
   initialFocus: () => detailPanel.value?.querySelector('.fw-back'),
   onEscape: () => { if (!hasOpenOverlayAbove()) emit('escape') }
 })

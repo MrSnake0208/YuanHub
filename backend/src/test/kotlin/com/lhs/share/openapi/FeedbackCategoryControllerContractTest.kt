@@ -7,6 +7,7 @@ import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.handler.GlobalExceptionHandler
 import com.lhs.share.hub.controller.report.FeedbackAccessController
 import com.lhs.share.hub.controller.report.response.CurrentFeedbackAccessResponse
+import com.lhs.share.hub.controller.report.response.FeedbackAccessUserCandidateResponse
 import com.lhs.share.hub.controller.report.response.FeedbackAreaOptionResponse
 import com.lhs.share.hub.service.report.FeedbackAccessService
 import io.mockk.every
@@ -29,6 +30,17 @@ class FeedbackCategoryControllerContractTest {
         .setControllerAdvice(GlobalExceptionHandler())
         .setMessageConverters(MappingJackson2HttpMessageConverter(mapper))
         .build()
+
+    @Test
+    fun `负责人候选响应不含邮箱字段`() {
+        every { helper.requireUserId() } returns "lead"
+        every { service.searchUserCandidates("lead", "member@example.com", 1, 10) } returns listOf(
+            FeedbackAccessUserCandidateResponse("member", "成员", null, true),
+        )
+        mvc.perform(get("/v1/admin/feedback-access/users").param("q", "member@example.com"))
+            .andExpect(jsonPath("$.data[0].id").value("member"))
+            .andExpect(jsonPath("$.data[0].email").doesNotHaveJsonPath())
+    }
 
     @Test
     fun `隐藏与恢复绑定布尔状态并返回完整板块信息`() {
@@ -97,6 +109,7 @@ class FeedbackCategoryControllerContractTest {
             receiveAreas = emptySet(),
             manageAreas = emptySet(),
             availableAreas = emptyList(),
+            ownerAreas = setOf("CUSTOM_TEST"),
             categoryCatalog = listOf(FeedbackAreaOptionResponse("CUSTOM_TEST", "历史板块", hidden = true)),
         )
         mvc.perform(get("/v1/reports/access"))
@@ -104,5 +117,6 @@ class FeedbackCategoryControllerContractTest {
             .andExpect(jsonPath("$.data.available_categories").isEmpty)
             .andExpect(jsonPath("$.data.available_work_areas").isEmpty)
             .andExpect(jsonPath("$.data.category_catalog[0].hidden").value(true))
+            .andExpect(jsonPath("$.data.owner_areas[0]").value("CUSTOM_TEST"))
     }
 }

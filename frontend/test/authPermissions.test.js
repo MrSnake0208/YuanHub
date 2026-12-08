@@ -15,6 +15,7 @@ test('normalizes the server admin access response without JWT authorities', func
     roles: ['SUPER_ADMIN'],
     permissions: ['operator_catalog:write', 'operator_catalog:write'],
     receive_areas: ['INVENTORY'],
+    owner_areas: ['YUANASSIST'],
     manage_areas: ['OPERATOR'],
     super_admin: true
   }), {
@@ -24,6 +25,7 @@ test('normalizes the server admin access response without JWT authorities', func
     manageAreas: ['OPERATOR'],
     feedbackRoles: [],
     operatorAreas: [],
+    ownerAreas: ['YUANASSIST'],
     superAdmin: true
   })
 })

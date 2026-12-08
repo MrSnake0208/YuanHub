@@ -30,6 +30,24 @@ class AdminAuthorizationServiceTest {
     }
 
     @Test
+    fun `负责人隐式获得本分类处理权但不获得全站管理权`() {
+        val id = "lead"
+        activeUser(id)
+        every { roleRepository.findById(id) } returns Optional.empty()
+        val grant = FeedbackAccessGrant(id, ownerAreas = setOf("YUANASSIST"), updatedBy = "root")
+        every { feedbackRepository.findById(id) } returns Optional.of(grant)
+        assertEquals(setOf("OPERATOR"), service.feedbackRolesFor(id))
+        assertEquals(setOf("YUANASSIST"), service.operatorAreasFor(id))
+        assertEquals(setOf("YUANASSIST"), service.ownerAreasFor(id))
+        assertTrue(service.hasAnyAdminCapability(id))
+        assertFalse(service.hasPermission(id, AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE))
+        every { feedbackRepository.findById(id) } returns Optional.of(grant.copy(ownerAreas = emptySet()))
+        assertTrue(service.feedbackRolesFor(id).isEmpty())
+        assertTrue(service.operatorAreasFor(id).isEmpty())
+        assertFalse(service.hasAnyAdminCapability(id))
+    }
+
+    @Test
     fun `diagnostic reader can read only while active and receives no management capability`() {
         val id = "reader"
         activeUser(id)

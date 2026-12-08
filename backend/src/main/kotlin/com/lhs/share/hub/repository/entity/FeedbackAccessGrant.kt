@@ -1,6 +1,7 @@
 package com.lhs.share.hub.repository.entity
 
 import org.springframework.data.annotation.Id
+import org.springframework.data.annotation.Transient
 import org.springframework.data.mongodb.core.mapping.Document
 import java.io.Serializable
 import java.time.Instant
@@ -16,4 +17,15 @@ data class FeedbackAccessGrant(
     val operatorAreas: Set<String> = emptySet(),
     val updatedBy: String,
     val updatedAt: Instant = Instant.now(),
-) : Serializable
+    val ownerAreas: Set<String> = emptySet(),
+    val revision: String = "legacy",
+    val mutedOperatorNoticeAreas: Set<String> = emptySet(),
+) : Serializable {
+    @get:Transient
+    val automaticNoticeAreas: Set<String>
+        get() = if ("OPERATOR" in feedbackRoles) operatorAreas - mutedOperatorNoticeAreas else emptySet()
+
+    @get:Transient
+    val effectiveOperatorAreas: Set<String>
+        get() = ownerAreas + if ("OPERATOR" in feedbackRoles) operatorAreas else emptySet()
+}
