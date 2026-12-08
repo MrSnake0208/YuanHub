@@ -1,7 +1,6 @@
 // 反馈工单接口封装（对照 BackEndV3-Share 契约）
 import { request } from './request.js'
 import { feedbackDiagnostics } from '../config/buildInfo.js'
-import { DEFAULT_FEEDBACK_SPACE } from '../utils/feedbackCategories.js'
 import { isFeedbackType } from '../utils/feedbackPublic.js'
 
 // 创建反馈。type 是反馈类型，category 是后端提供的反馈板块。
@@ -19,7 +18,6 @@ export async function createFeedback(payload) {
   const title = payload.title ? String(payload.title).trim() : ''
   const body = {
     type: legacyType,
-    space_id: DEFAULT_FEEDBACK_SPACE,
     category,
     content: payload.content,
     media_ids: payload.mediaIds || [],
@@ -164,11 +162,13 @@ export function normalizeFeedback(report) {
     mergedCount: Number(report.mergedCount ?? report.merged_count ?? 0),
     mergedSourceIds: report.mergedSourceIds ?? report.merged_source_ids ?? [],
     workArea: report.workArea ?? report.work_area ?? category,
+    product: report.product ?? null,
     teamUnread: Boolean(report.teamUnread ?? report.team_unread),
     needsReply: Boolean(report.needsReply ?? report.needs_reply),
     ...(report.parking && { parking: { ...report.parking, byName: report.parking.byName ?? report.parking.by_name } }),
     firstUnreadMessageId: report.firstUnreadMessageId ?? report.first_unread_message_id ?? null,
     imageCount: report.imageCount ?? report.image_count ?? null,
+    fileCount: report.fileCount ?? report.file_count ?? null,
     messageCount: report.messageCount ?? report.message_count ?? null,
     publishedAt: report.publishedAt ?? report.published_at ?? null,
     publicUpdatedAt: report.publicUpdatedAt ?? report.public_updated_at ?? null,
@@ -209,6 +209,7 @@ export async function listFeedback(params = {}) {
   if (params.type) qs.set('type', params.type)
   if (params.category) qs.set('category', params.category)
   else if (params.area) qs.set('area', params.area)
+  if (params.product && params.mine === true && !params.workflowQueue) qs.set('product', params.product)
   if (!params.workflowQueue && params.mine != null) qs.set('mine', String(params.mine))
   if (params.reporterUserId) qs.set('reporterUserId', params.reporterUserId)
   if (params.q) qs.set('q', params.q)
@@ -244,6 +245,11 @@ export async function listFeedback(params = {}) {
 
 export function listMyFeedback(params = {}) {
   return listFeedback({ ...params, mine: true })
+}
+
+export async function getMyFeedbackUnreadProducts(userId) {
+  const data = await request('/v1/reports/unread-products', { auth: true, expectedUserId: userId, cache: 'no-store', dedupe: false })
+  return data.products
 }
 
 export function listManagedFeedback(params = {}) {
@@ -293,7 +299,7 @@ export function listFeedbackAccessGrants() {
 }
 
 export function createFeedbackCategory(label) {
-  return request('/v1/admin/feedback-categories', { method: 'POST', auth: true, body: { label, space_id: DEFAULT_FEEDBACK_SPACE } })
+  return request('/v1/admin/feedback-categories', { method: 'POST', auth: true, body: { label } })
 }
 
 export function renameFeedbackCategory(key, label) {
@@ -304,7 +310,7 @@ export function renameFeedbackCategory(key, label) {
 
 export function reorderFeedbackCategories(keys, expectedKeys) {
   return request('/v1/admin/feedback-categories/order', {
-    method: 'PUT', auth: true, body: { keys, expected_keys: expectedKeys, space_id: DEFAULT_FEEDBACK_SPACE }
+    method: 'PUT', auth: true, body: { keys, expected_keys: expectedKeys }
   })
 }
 

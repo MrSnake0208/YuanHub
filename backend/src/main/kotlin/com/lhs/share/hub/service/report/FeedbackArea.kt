@@ -13,9 +13,8 @@ object FeedbackArea {
     const val UI = "UI"
     const val STAR = "STAR"
     const val MAAYUAN = "MAAYUAN"
+    const val YUANASSIST = "YUANASSIST"
     const val OTHER = "OTHER"
-
-    val all = linkedSetOf(INVENTORY, OPERATOR, LEDGER, PLAZA, CALENDAR, ACCOUNT, UI, STAR, MAAYUAN, OTHER)
 
     val labels = linkedMapOf(
         INVENTORY to "库存管理",
@@ -27,8 +26,11 @@ object FeedbackArea {
         UI to "界面与交互",
         STAR to "星石",
         MAAYUAN to "麻圆",
+        YUANASSIST to "YuanAssist",
         OTHER to "其他模块",
     )
+
+    val all = labels.keys
 
     fun requireValid(area: String): String {
         val normalized = area.trim().uppercase()

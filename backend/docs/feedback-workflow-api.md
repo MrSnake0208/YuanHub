@@ -88,29 +88,23 @@ cd backend
 ./gradlew integrationTest --tests 'com.lhs.share.openapi.diagnostics.MaayuanDiagnosticServiceMongoTest'
 ```
 
-## 反馈专区兼容接口与主站迁移
+## 反馈查询范围
 
-合作专区已废弃，历史板块与工单由 [主站合并脚本](../scripts/migrations/20261121-feedback-merge-spaces-into-yuanhub.js) 统一归入 `yuanhub`。脚本默认按专区预览板块数、工单数和待修改的板块 key。显式设置 `APPLY=1` 后，脚本在同一 MongoDB 事务内按版本更新目录、停用并保留合作专区、记录一条 `FEEDBACK_SPACE_UPDATED` 审计，并更新工单归属。事务中断可重跑，已迁移的目录不会再次升版或记审计。目录按请求读库，提交后无需重启后端。
+个人列表按提交人查询；管理列表、队列计数及未读汇总按运营获准处理的板块查询。OpenAPI 还须取令牌板块范围与运营授权的交集。详情、附件、回复、状态、流转和逐工单已读按实际工单鉴权；批量已读发送的是未读工单及其消息边界。
 
-若迁移时仍有人提交反馈，等在途请求结束后再预览一次。旧请求可能在事务快照之后写入合作专区工单，有剩余时可重跑。
+### 玩家端产品页签
 
-- 新工单保存 `spaceId`，请求 JSON 使用 `space_id`，省略时默认 `yuanhub`。迁移只更新工单中非空、非主站的 `spaceId`。缺失或 null 继续按主站读取。板块 key 全局唯一，岗位授权仍按原 key 生效。提交和调整处理板块时仍校验专区一致。
-- `GET /v1/reports/access` 增加 `spaces`（开放专区及本人可管理的停用专区）、`manageable_spaces`；板块选项增加 `space_id`。可选 `spaceId` 仅收窄目录。实际管理范围来自运营岗位与板块授权；旧授权不会自动变成新专区岗位，超级管理员保留全范围。
-- `GET /v1/reports`、`GET /v1/admin/feedback/queue` 接受 `spaceId`。管理查询必须在数据库分页/计数前交集专区和岗位板块；无授权专区返回业务 403。省略或 `all` 聚合本人授权范围，不授予额外权限。个人 `mine=true` 只查本人，省略或 `all` 可查本人所有专区历史。搜索、队列计数遵守同一条件。
-- 详情、附件、回复、状态、流转、候选人和逐工单已读仍根据真实工单授权，改请求参数或编号不会扩权。前端批量已读只发送当前管理范围的未读工单及消息边界。
-- `GET /v1/reports/public/spaces` 返回开放专区；`GET /v1/reports/public/spaces/{id}` 返回单个专区元数据（包含停用状态，便于历史入口）。元数据不包含成员和私有工单。`POST /v1/admin/feedback-spaces` 接受 `{id,label}`；`PUT /v1/admin/feedback-spaces/{id}` 接受 `{label,active}`，均须原 `admin:feedback_access:manage` 权限。稳定 ID 不可更改，`all` 保留，主站不可停用；创建时仅新增一个真实“其他问题”板块。沿用目录乐观锁、hub 事务及 `FEEDBACK_SPACE_UPDATED` 审计。
+`GET /v1/reports?mine=true&product=yuanhub|maayuan|yuanassist` 在分页与计数前应用产品条件，和 `category`、状态及搜索取交集。产品沿用分类筛选的工作板块兼容规则：先看 `workArea`，旧数据再按有效的 `area`、`category` 回退。`MAAYUAN` 属于 MaaYuan，`YUANASSIST` 属于 YuanAssist，其余（含 `ACCOUNT` 和自定义板块）属于 YuanHub。诊断工单不进入个人列表。不传 `product` 保持原有范围；非法值或用于 `mine=false` 返回业务 400。带产品参数的列表提供附件与消息摘要计数；本人详情返回 `product`，供通知与工单深链定位页签。
 
-板块创建接受 `space_id`（默认主站）；排序额外传 `space_id` 时，新旧 key 数组须包含该专区完整目录，其他专区顺序保持；省略维持旧全目录排序契约。成员仍通过既有反馈授权接口保存完整岗位及板块集合，不能把当前专区以外的已有授权清空。停用仅阻止新建反馈，历史处理和本人记录仍可用。
+`GET /v1/reports/unread-products` 仅返回 `{products: [...]}`。读取 JWT 用户未读的 `FEEDBACK_REPLY` 通知，按关联工单 ID 去重，只匹配该用户提交的非诊断工单，并按同一工作分类条件归到产品。不受个人列表的查询参数影响，不读写团队已读游标，不改变通知发送或标记已读契约。
 
-`GET /v1/admin/feedback/version-options?spaceId=...` 先校验管理范围。产品版本目录目前仅属于主站，合作专区返回空选项，不能关联主站版本；既有主站版本功能保留。原 OpenAPI token 尚无专区声明，自动化列表、详情、附件及分析继续限制于 `yuanhub` 和原 token 板块交集，不自动扩展到新专区。
-
-统一反馈中心发布时先更新后端，再更新网页。旧网页仍按具体专区查询。新网页按所选板块提交真实的 `space_id`，跨专区的个人列表和管理队列显式传 `spaceId=all`。网页发布和历史数据迁移分别执行。迁入主站的工单随后按主站和现有令牌板块范围鉴权。
+`YUANASSIST`（「YuanAssist」）是默认可见的内置板块。目录读取按 key 补齐，不写库；后续管理端正常编辑目录仍沿用乐观锁保存。既有同名 `ACCOUNT` 不会改名、恢复显示、转移授权或重新归类。玩家按既有 `category` 校验提交，无独立迁移或专用创建接口。
 
 ### 反馈图片存储边界
 
-反馈客户端使用 `POST /v1/media/upload?feedback=true`，图片也写入现有私有文件目录，上传响应 `url=null`。消息图片返回 `private_storage=true` 和空 URL，由 `GET /v1/reports/{id}/attachments/{mediaId}` 鉴权读取；私有图片和文件都须是工单实际引用的未删除资产。合作专区拒绝引用普通上传入口生成的公开图片。普通非反馈图片上传保持原行为。
+反馈客户端使用 `POST /v1/media/upload?feedback=true`，图片也写入现有私有文件目录，上传响应 `url=null`。消息图片返回 `private_storage=true` 和空 URL，由 `GET /v1/reports/{id}/attachments/{mediaId}` 鉴权读取；私有图片和文件都须是工单实际引用的未删除资产。普通非反馈图片上传保持原行为。
 
-**历史限制：旧图片原先位于公开 `/media/`，本次没有移动、删除文件或撤销既有 URL。已有静态地址仍具有原来的可访问性，不能视为已经完成隐私迁移。** 新专区不接收这些公开图片；如需收紧旧主站图片访问，需另行确认资产共享关系和 URL 兼容方案后实施迁移。没有对现有开发/生产数据库运行迁移。
+**历史限制：旧图片原先位于公开 `/media/`，本次没有移动、删除文件或撤销既有 URL。已有静态地址仍具有原来的可访问性，不能视为已经完成隐私迁移。** 如需收紧旧图片访问，需另行确认资产共享关系和 URL 兼容方案后实施迁移。没有对现有开发/生产数据库运行迁移。
 
 ## 附件数量
 
@@ -132,7 +126,7 @@ cd backend
 
 ### 按板块查看和处理工单
 
-持有工单所在板块的 `operatorAreas` 授权或属于超级管理员，即可查看和处理工单；工单、目录板块必须仍属于同一专区。调整板块使用 `POST /v1/admin/feedback/{id}/work-area`，需同时有来源和目标板块权限。历史分工字段不参与授权、不再写入、不迁移；处理记录保留。
+持有工单所在板块的 `operatorAreas` 授权或属于超级管理员，即可查看和处理工单。调整板块使用 `POST /v1/admin/feedback/{id}/work-area`，需同时有来源和目标板块权限。历史分工字段不参与授权、不再写入、不迁移；处理记录保留。
 
 移除 `POST /v1/admin/feedback/{id}/claim`、`POST /v1/admin/feedback/{id}/assign`、`GET /v1/admin/feedback/{id}/assignees`；旧 `handoff`、`return` 路径继续不提供。列表和详情不再返回 `workflow_stage`、`operator_assignee_user_id`、`operator_assignee_name`、`viewer_can_take_over`。
 
@@ -148,7 +142,7 @@ cd backend
 | `CLOSED` 已结束 | 已结案或关闭，未合并 |
 | `ALL` 全部 | 授权范围内的所有状态，默认隐藏已合并来源，搜索时可查到来源 |
 
-管理队列和 OpenAPI 忽略旧的 `mine` 参数。为兼容旧客户端，`UNASSIGNED` 映射到 `PENDING`；`CLAIMED` 映射到 `FOLLOWING`，带 `needsReply=true`（OpenAPI 用 `needs_reply=true`）时映射到 `PENDING`。别名不再读取历史分工字段。OpenAPI 延续原有的令牌板块和专区约束，不暴露搁置队列或字段。个人反馈接口 `GET /v1/reports?mine=true` 仍按提交人过滤。
+管理队列和 OpenAPI 忽略旧的 `mine` 参数。为兼容旧客户端，`UNASSIGNED` 映射到 `PENDING`；`CLAIMED` 映射到 `FOLLOWING`，带 `needsReply=true`（OpenAPI 用 `needs_reply=true`）时映射到 `PENDING`。别名不再读取历史分工字段。OpenAPI 延续原有的令牌板块约束，不暴露搁置队列或字段。个人反馈接口 `GET /v1/reports?mine=true` 仍按提交人过滤。
 
 `POST /v1/admin/feedback/{id}/park` 接受可选 `reason`（`BACKLOG`、`NO_SOLUTION`、`UPSTREAM`）和可选 `reply`（最多 1000 字符）。`POST /v1/admin/feedback/{id}/unpark` 无需请求体。两者沿用工单查看与管理权限，仅开放且未合并的工单可操作。非空回复和搁置在同一事务中处理，回复失败不搁置。已搁置时，管理端队列和详情返回 `parking`（`at`、`reason`、`by`、`by_name`）；缺少字段表示未搁置，无需数据迁移。搁置不会产生提醒，也不会在玩家、公开或 OpenAPI 响应中返回字段或处理事件。玩家补充、状态变更与合并会取消搁置并写入内部处理记录。
 

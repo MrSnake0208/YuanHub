@@ -17,18 +17,19 @@ import java.util.Optional
 class FeedbackCategoryServiceTest {
     private val repository = mockk<FeedbackCategoryCatalogRepository>()
     private val service = FeedbackCategoryService(repository)
+    private val yuanAssist = FeedbackCategory(FeedbackArea.YUANASSIST, "YuanAssist")
 
     @Test
     fun `排序持久化完整板块对象且重复顺序不写库`() {
         val calendar = FeedbackCategory("CUSTOM_CAL", "活动日历", FeedbackArea.CALENDAR, hidden = true)
         val other = FeedbackCategory("OTHER", "其他")
-        var stored = FeedbackCategoryCatalog(categories = listOf(calendar, other), version = 4)
+        var stored = FeedbackCategoryCatalog(categories = listOf(calendar, other, yuanAssist), version = 4)
         every { repository.findById("feedback") } answers { Optional.of(stored) }
         every { repository.save(any()) } answers { firstArg<FeedbackCategoryCatalog>().also { stored = it } }
-        val keys = listOf("OTHER", "CUSTOM_CAL")
+        val keys = listOf("OTHER", "CUSTOM_CAL", FeedbackArea.YUANASSIST)
 
-        assertEquals(listOf(calendar, other) to listOf(other, calendar), service.reorder(keys, keys.reversed()))
-        assertEquals(listOf(other, calendar), FeedbackCategoryService(repository).list())
+        assertEquals(listOf(calendar, other, yuanAssist) to listOf(other, calendar, yuanAssist), service.reorder(keys, stored.categories.map { it.key }))
+        assertEquals(listOf(other, calendar, yuanAssist), FeedbackCategoryService(repository).list())
         assertEquals(4L, stored.version)
         service.reorder(keys, keys)
         verify(exactly = 1) { repository.save(any()) }
@@ -36,10 +37,10 @@ class FeedbackCategoryServiceTest {
 
     @Test
     fun `排序拒绝重复缺失未知板块和过期顺序且不写库`() {
-        val keys = listOf("CALENDAR", "OTHER")
+        val keys = listOf("CALENDAR", "OTHER", FeedbackArea.YUANASSIST)
         val stored = FeedbackCategoryCatalog(categories = keys.map { FeedbackCategory(it, it) })
         every { repository.findById("feedback") } returns Optional.of(stored)
-        for (invalid in listOf(emptyList(), listOf("CALENDAR"), listOf("OTHER", "OTHER"), listOf("CALENDAR", "UNKNOWN"))) {
+        for (invalid in listOf(emptyList(), keys.dropLast(1), keys.dropLast(1) + "OTHER", keys.dropLast(1) + "UNKNOWN")) {
             assertEquals(400, assertThrows(ApiResultException::class.java) { service.reorder(invalid, keys) }.statusCode)
         }
         for (stale in listOf(keys.reversed(), listOf("CALENDAR"))) {
@@ -59,12 +60,13 @@ class FeedbackCategoryServiceTest {
     }
 
     @Test
-    fun `旧目录只补日历一次且读取不持久化不改历史板块`() {
-        val historical = listOf(FeedbackCategory("CUSTOM_OLD", "旧板块"), FeedbackCategory(FeedbackArea.OTHER, "旧其他名称"))
+    fun `旧目录补齐内置板块且保留同名历史 ACCOUNT`() {
+        val historical = listOf(FeedbackCategory("CUSTOM_OLD", "旧板块"), FeedbackCategory(FeedbackArea.ACCOUNT, "YuanAssist", hidden = true))
         val stored = FeedbackCategoryCatalog(categories = historical, version = 7)
         every { repository.findById("feedback") } returns Optional.of(stored)
         repeat(2) {
-            assertEquals(historical + FeedbackCategory(FeedbackArea.CALENDAR, "活动日历"), service.list())
+            assertEquals(historical + listOf(yuanAssist, FeedbackCategory(FeedbackArea.CALENDAR, "活动日历")), service.list())
+            assertEquals(FeedbackArea.YUANASSIST, service.requireValid(" yuanassist "))
             assertEquals(FeedbackArea.CALENDAR, service.requireValid(" calendar "))
         }
         assertEquals(historical, stored.categories)
@@ -76,7 +78,7 @@ class FeedbackCategoryServiceTest {
         for (calendar in listOf(FeedbackCategory("CUSTOM_CAL", "活动日历"), FeedbackCategory(FeedbackArea.CALENDAR, "自定义日历名称"))) {
             every { repository.findById("feedback") } returns Optional.of(FeedbackCategoryCatalog(categories = listOf(calendar)))
             val expected = if (calendar.key == FeedbackArea.CALENDAR) calendar else calendar.copy(builtinKey = FeedbackArea.CALENDAR)
-            assertEquals(listOf(expected), service.list())
+            assertEquals(listOf(expected, yuanAssist), service.list())
             assertEquals(calendar.key, service.requireValid(calendar.key))
         }
         verify(exactly = 0) { repository.save(any()) }
@@ -88,8 +90,8 @@ class FeedbackCategoryServiceTest {
         every { repository.findById("feedback") } answers { Optional.of(stored) }
         every { repository.save(any()) } answers { firstArg<FeedbackCategoryCatalog>().also { stored = it } }
         service.rename("CUSTOM_CAL", "活动与招募日程")
-        assertEquals(listOf(FeedbackCategory("CUSTOM_CAL", "活动与招募日程", FeedbackArea.CALENDAR)), service.list())
-        assertEquals(setOf("CUSTOM_CAL"), service.keys())
+        assertEquals(listOf(FeedbackCategory("CUSTOM_CAL", "活动与招募日程", FeedbackArea.CALENDAR), yuanAssist), service.list())
+        assertEquals(setOf("CUSTOM_CAL", FeedbackArea.YUANASSIST), service.keys())
     }
 
     @Test
@@ -125,12 +127,12 @@ class FeedbackCategoryServiceTest {
         assertTrue(hidden.hidden)
         assertEquals(FeedbackArea.CALENDAR, hidden.builtinKey)
         repeat(2) { assertEquals(hidden, service.setHidden("CUSTOM_CAL", true).second) }
-        assertEquals(setOf("CUSTOM_CAL"), service.keys())
+        assertEquals(setOf("CUSTOM_CAL", FeedbackArea.YUANASSIST), service.keys())
         assertEquals("活动日历", service.label("CUSTOM_CAL"))
         assertEquals("CUSTOM_CAL", service.requireValid("CUSTOM_CAL"))
-        assertEquals(hidden, FeedbackCategoryService(repository).list().single())
+        assertEquals(hidden, FeedbackCategoryService(repository).list().single { it.key == "CUSTOM_CAL" })
         assertEquals(hidden, service.rename("CUSTOM_CAL", "新日历名称").first)
-        assertTrue(service.list().single().hidden)
+        assertTrue(service.list().single { it.key == "CUSTOM_CAL" }.hidden)
         assertEquals(false, service.setHidden("CUSTOM_CAL", false).second.hidden)
         verify(exactly = 3) { repository.save(any()) }
     }
@@ -149,39 +151,5 @@ class FeedbackCategoryServiceTest {
         every { repository.findById("feedback") } returns Optional.empty()
         every { repository.save(any()) } throws OptimisticLockingFailureException("stale")
         assertEquals(409, assertThrows(ApiResultException::class.java) { service.create("新板块") }.statusCode)
-    }
-
-    @Test
-    fun `专区显式创建稳定归属且不迁移旧麻圆板块`() {
-        var stored = FeedbackCategoryCatalog(categories = FeedbackArea.labels.map { (key, label) -> FeedbackCategory(key, label) })
-        every { repository.findById("feedback") } answers { Optional.of(stored) }
-        every { repository.save(any()) } answers { firstArg<FeedbackCategoryCatalog>().also { stored = it } }
-        assertEquals(listOf("yuanhub"), service.spaces().map { it.id })
-        val space = service.createSpace("partner-a", "合作平台")
-        assertEquals("yuanhub", service.list().single { it.key == "MAAYUAN" }.spaceId)
-        val other = service.inSpace(space.id).single()
-        assertEquals("partner-a", other.spaceId)
-        assertTrue(other.key.startsWith("CUSTOM_"))
-        service.updateSpace(space.id, "新名称", active = false)
-        assertEquals(space.id, service.requireSpace(space.id).id)
-        assertEquals(409, assertThrows(ApiResultException::class.java) { service.requireSpace(space.id, forSubmission = true) }.statusCode)
-        assertEquals(400, assertThrows(ApiResultException::class.java) { service.requireInSpace("OPERATOR", space.id) }.statusCode)
-        assertEquals(400, assertThrows(ApiResultException::class.java) { service.updateSpace("yuanhub", "YuanHub", false) }.statusCode)
-        assertEquals(409, assertThrows(ApiResultException::class.java) { service.createSpace("partner-a", "另一个名称") }.statusCode)
-    }
-
-    @Test
-    fun `专区内部允许同名板块且排序不改其他专区`() {
-        var stored = FeedbackCategoryCatalog(categories = listOf(FeedbackCategory("CALENDAR", "活动日历"), FeedbackCategory("OTHER", "其他问题")))
-        every { repository.findById("feedback") } answers { Optional.of(stored) }
-        every { repository.save(any()) } answers { firstArg<FeedbackCategoryCatalog>().also { stored = it } }
-        service.createSpace("partner-a", "平台 A")
-        val added = service.create("活动日历", "partner-a")
-        val defaults = service.inSpace("yuanhub")
-        val before = service.inSpace("partner-a").map { it.key }
-        service.reorder(before.reversed(), before, "partner-a")
-        assertEquals(defaults, service.inSpace("yuanhub"))
-        assertEquals(before.reversed(), service.inSpace("partner-a").map { it.key })
-        assertEquals("partner-a", added.spaceId)
     }
 }

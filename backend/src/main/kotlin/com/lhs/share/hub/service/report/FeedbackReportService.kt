@@ -180,16 +180,15 @@ class FeedbackReportService(
      * 创建反馈工单
      */
     fun create(userId: String, request: FeedbackReportCreateRequest): FeedbackReportResponse {
-        val space = categories.requireSpace(request.spaceId, forSubmission = true)
         val fields = normalizeCreateFields(request)
-        categories.requireInSpace(fields.category, space.id)
+        categories.requireValid(fields.category)
         val title = request.title?.trim()?.takeIf { it.isNotEmpty() }
         if (request.publicConsent && title == null) {
             throw ApiResultException(400, "允许发布到反馈广场时请填写标题")
         }
 
         // 校验 media_ids 归属
-        val mediaAssets = validateMediaIds(userId, request.mediaIds, request.spaceId)
+        val mediaAssets = validateMediaIds(userId, request.mediaIds)
 
         // 生成工单 id
         val ticketId = generateId("rpt_")
@@ -218,7 +217,6 @@ class FeedbackReportService(
         val now = Instant.now()
         val ticket = FeedbackTicket(
             id = ticketId,
-            spaceId = space.id,
             type = fields.type,
             category = fields.category,
             area = fields.category,
@@ -262,7 +260,6 @@ class FeedbackReportService(
                 workArea = FeedbackArea.MAAYUAN, teamReadReporterIndex = -1,
                 reporterUserId = userId, content = content, visibility = FeedbackVisibility.PRIVATE,
                 source = "maayuan_diagnostic", diagnosticReport = summary, diagnosticAccountId = accountId,
-                spaceId = FeedbackSpaces.DEFAULT,
                 messages = listOf(
                     FeedbackMessage(
                         id = generateId("rpm_"),
@@ -296,10 +293,10 @@ class FeedbackReportService(
         sortBy: String,
         sortOrder: String,
         queue: String? = null,
-        spaceId: String? = null,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
         needsReply: Boolean = false,
         managementQueue: Boolean = false,
+        product: String? = null,
     ): FeedbackReportListResponse = listInternal(
         currentUserId = currentUserId,
         page = page,
@@ -315,10 +312,10 @@ class FeedbackReportService(
         sortOrder = sortOrder,
         queue = queue,
         allowedAreas = null,
-        spaceId = spaceId,
         diagnosticFilter = diagnosticFilter,
         needsReply = needsReply,
         managementQueue = managementQueue,
+        product = product,
     )
 
     fun listForAutomation(
@@ -335,7 +332,6 @@ class FeedbackReportService(
         sortOrder: String,
         queue: String? = null,
         allowedAreas: Set<String>? = null,
-        spaceId: String = FeedbackSpaces.DEFAULT,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
         needsReply: Boolean = false,
     ): FeedbackReportListResponse = listInternal(
@@ -353,23 +349,20 @@ class FeedbackReportService(
         sortOrder = sortOrder,
         queue = queue,
         allowedAreas = allowedAreas,
-        spaceId = spaceId,
         diagnosticFilter = diagnosticFilter,
         needsReply = needsReply,
     )
 
-    private fun grantedAreas(userId: String, spaces: Set<String>?, allowedAreas: Set<String>?, requireGrant: Boolean): Set<String> {
-        val keys = categories.list().filter { spaces == null || it.spaceId in spaces }.mapTo(linkedSetOf()) { it.key }
-        val granted = feedbackAccessService.operatorAreas(userId).intersect(keys)
+    private fun grantedAreas(userId: String, allowedAreas: Set<String>?, requireGrant: Boolean): Set<String> {
+        val granted = feedbackAccessService.operatorCatalogAreas(userId)
         val areas = allowedAreas?.map { it.trim().uppercase() }?.let(granted::intersect) ?: granted
         if (requireGrant && areas.isEmpty()) throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有任何反馈模块的管理权限")
         return areas
     }
 
     fun unreadSummary(userId: String): List<FeedbackUnreadItem> {
-        val spaces = feedbackAccessService.querySpaces(userId, null)
-        val areas = grantedAreas(userId, spaces, null, requireGrant = true)
-        return feedbackTicketQueryRepository.unreadCandidates(areas, categories.keys(), spaces).use { candidates ->
+        val areas = grantedAreas(userId, null, requireGrant = true)
+        return feedbackTicketQueryRepository.unreadCandidates(areas, categories.keys()).use { candidates ->
             candidates.iterator().asSequence().mapNotNull { ticket ->
                 val index = reporterBoundaryIndex(ticket.messages) { it.senderKind }
                 if (index < 0 || index <= ticket.teamReadReporterIndex) return@mapNotNull null
@@ -377,6 +370,9 @@ class FeedbackReportService(
             }.toList()
         }
     }
+
+    fun unreadReplyProducts(userId: String): List<String> =
+        feedbackTicketQueryRepository.unreadReplyProducts(userId, categories.keys())
 
     private fun listInternal(
         currentUserId: String,
@@ -393,10 +389,10 @@ class FeedbackReportService(
         sortOrder: String,
         queue: String? = null,
         allowedAreas: Set<String>? = null,
-        spaceId: String? = null,
         diagnosticFilter: FeedbackDiagnosticFilter? = null,
         needsReply: Boolean = false,
         managementQueue: Boolean = false,
+        product: String? = null,
     ): FeedbackReportListResponse {
         if (page < 1) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "page 必须大于等于 1")
@@ -404,6 +400,10 @@ class FeedbackReportService(
         if (pageSize !in 1..100) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "pageSize 必须在 1..100 之间")
         }
+        if (product != null && !mine) {
+            throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "product 仅用于查询本人反馈")
+        }
+        val selectedProduct = product?.let(FeedbackProduct::parse)
 
         val normalizedStatus = status?.trim()?.uppercase()
         if (normalizedStatus != null && normalizedStatus !in VALID_STATUSES) {
@@ -434,12 +434,7 @@ class FeedbackReportService(
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "sortOrder 只允许 asc 或 desc")
         }
 
-        val spaceIds = if (mine) {
-            if (spaceId == FeedbackSpaces.ALL || spaceId == null) null else setOf(categories.requireSpace(spaceId).id)
-        } else {
-            feedbackAccessService.querySpaces(currentUserId, spaceId)
-        }
-        val grantedAreas = grantedAreas(currentUserId, spaceIds, allowedAreas, requireGrant = !mine)
+        val grantedAreas = grantedAreas(currentUserId, allowedAreas, requireGrant = !mine)
         if (!mine && normalizedCategory != null && normalizedCategory !in grantedAreas) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有 $normalizedCategory 模块的管理权限")
         }
@@ -461,9 +456,9 @@ class FeedbackReportService(
             workAreas = if (mine) null else grantedAreas,
             queue = if (mine) null else effectiveQueue,
             knownAreas = categories.keys(),
-            spaceIds = spaceIds,
             diagnosticFilter = diagnosticFilter,
             managementQueue = managementQueue,
+            product = selectedProduct,
         )
         val userDict = hubUserInfoService.getDict(
             resultPage.content.flatMap {
@@ -477,7 +472,6 @@ class FeedbackReportService(
                 id = checkNotNull(ticket.id),
                 source = ticket.source,
                 diagnosticReport = ticket.diagnosticReport,
-                spaceId = FeedbackSpaces.id(ticket),
                 type = fields.type,
                 category = fields.category,
                 area = fields.category,
@@ -489,9 +483,10 @@ class FeedbackReportService(
                     reporterBoundary != null && reporterBoundary.index > (ticket.teamReadReporterIndex ?: reporterBoundary.index),
                 needsReply = !mine && FeedbackWorkflow.needsReply(ticket),
                 content = ticket.content.take(100),
-                title = ticket.title.takeUnless { mine },
-                imageCount = if (mine) null else ticket.messages.sumOf { it.images.size },
-                messageCount = if (mine) null else ticket.messages.size,
+                title = ticket.title.takeUnless { mine && selectedProduct == null },
+                imageCount = if (mine && selectedProduct == null) null else ticket.messages.sumOf { it.images.size },
+                messageCount = if (mine && selectedProduct == null) null else ticket.messages.size,
+                fileCount = if (selectedProduct == null) null else ticket.messages.sumOf { it.files.size },
                 parking = if (managementQueue && !mine) {
                     ticket.parking?.let { FeedbackParkingResponse(it.at, it.reason, it.by, userDict[it.by]?.userName) }
                 } else {
@@ -659,7 +654,7 @@ class FeedbackReportService(
         }
 
         // 校验 media_ids 归属
-        val mediaAssets = validateMediaIds(currentUserId, request.mediaIds, FeedbackSpaces.id(ticket))
+        val mediaAssets = validateMediaIds(currentUserId, request.mediaIds)
 
         // 构建消息
         val senderKind = actorMode.name
@@ -932,7 +927,7 @@ class FeedbackReportService(
             ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
         }
         requireRetainedDiagnostic(ticket)
-        if (FeedbackSpaces.id(ticket) != FeedbackSpaces.DEFAULT || !feedbackAccessService.canViewTicket(currentUserId, ticket)) {
+        if (!feedbackAccessService.canViewTicket(currentUserId, ticket)) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有该反馈模块的后台查看权限")
         }
         val normalizedAllowedAreas = allowedAreas?.mapTo(linkedSetOf()) { it.trim().uppercase() }
@@ -963,7 +958,7 @@ class FeedbackReportService(
     /**
      * 校验媒体 id 列表: 最多 10 个附件, 必须是当前用户自己的未删除媒体
      */
-    private fun validateMediaIds(userId: String, mediaIds: List<String>, spaceId: String): List<MediaAsset> {
+    private fun validateMediaIds(userId: String, mediaIds: List<String>): List<MediaAsset> {
         if (mediaIds.isEmpty()) return emptyList()
         if (mediaIds.size > MAX_MEDIA_PER_MESSAGE) {
             throw ApiResultException(
@@ -979,9 +974,6 @@ class FeedbackReportService(
             if (asset.diagnosticEventId != null) throw ApiResultException(400, "诊断附件不能绑定到其他工单")
             if (asset.ownerUserId != userId) {
                 throw ApiResultException(HttpStatus.FORBIDDEN.value(), "媒体 ${asset.id} 不属于当前用户")
-            }
-            if (spaceId != FeedbackSpaces.DEFAULT && asset.effectiveKind() == MediaKind.IMAGE && !asset.privateStorage) {
-                throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "合作专区图片必须通过反馈附件入口上传")
             }
             if (asset.deletedAt != null) {
                 throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "媒体 ${asset.id} 已被删除")
@@ -1107,12 +1099,12 @@ class FeedbackReportService(
             id = ticket.id!!,
             source = ticket.source,
             diagnosticReport = ticket.diagnosticReport,
-            spaceId = FeedbackSpaces.id(ticket),
             type = fields.type,
             category = fields.category,
             area = fields.category,
             status = ticket.status,
             workArea = if (adminMode) FeedbackWorkflow.area(ticket) else null,
+            product = if (isReporter && !adminMode) FeedbackProduct.of(ticket, categories.keys()).key else null,
             teamUnread =
             adminMode && FeedbackWorkflow.lastReporterIndex(ticket).let { it >= 0 && it > (ticket.teamReadReporterIndex ?: it) },
             needsReply = adminMode && FeedbackWorkflow.needsReply(ticket),

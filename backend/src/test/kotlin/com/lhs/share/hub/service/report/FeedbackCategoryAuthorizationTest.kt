@@ -14,7 +14,6 @@ import com.lhs.share.hub.repository.entity.AdminRoleBinding
 import com.lhs.share.hub.repository.entity.FeedbackAccessGrant
 import com.lhs.share.hub.repository.entity.FeedbackCategory
 import com.lhs.share.hub.repository.entity.FeedbackCategoryCatalog
-import com.lhs.share.hub.repository.entity.FeedbackSpace
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.service.UserService
@@ -29,7 +28,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.data.domain.PageImpl
 import java.util.Optional
 
-class FeedbackSpaceIsolationTest {
+class FeedbackCategoryAuthorizationTest {
     private val catalogRepository = mockk<FeedbackCategoryCatalogRepository>()
     private val categories = FeedbackCategoryService(catalogRepository)
     private val grants = mockk<FeedbackAccessGrantRepository>()
@@ -65,25 +64,19 @@ class FeedbackSpaceIsolationTest {
             category = "CUSTOM_A",
             area = "CUSTOM_A",
             workArea = "CUSTOM_A",
-            spaceId = "partner-a",
             reporterUserId = "reporter",
             content = "private A",
         )
-    private val b = a.copy(id = "b", spaceId = "partner-b", category = "CUSTOM_B", area = "CUSTOM_B", workArea = "CUSTOM_B")
+    private val b = a.copy(id = "b", category = "CUSTOM_B", area = "CUSTOM_B", workArea = "CUSTOM_B")
 
     init {
         every { catalogRepository.findById("feedback") } returns Optional.of(
             FeedbackCategoryCatalog(
                 categories = FeedbackArea.labels.map { (key, label) -> FeedbackCategory(key, label) } +
                     listOf(
-                        FeedbackCategory("CUSTOM_A", "使用问题", spaceId = "partner-a"),
-                        FeedbackCategory("CUSTOM_B", "使用问题", spaceId = "partner-b"),
+                        FeedbackCategory("CUSTOM_A", "板块 A"),
+                        FeedbackCategory("CUSTOM_B", "板块 B"),
                     ),
-                spaces = listOf(
-                    FeedbackSpace("yuanhub", "YuanHub"),
-                    FeedbackSpace("partner-a", "平台 A"),
-                    FeedbackSpace("partner-b", "平台 B"),
-                ),
             ),
         )
         every { users.get(any()) } returns mockk { every { activated } returns true }
@@ -102,25 +95,23 @@ class FeedbackSpaceIsolationTest {
         every { grants.findById(any()) } returns Optional.empty()
         every { grants.findById("a-admin") } returns
             Optional.of(
-                FeedbackAccessGrant("a-admin", feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("CUSTOM_A"), updatedBy = "root"),
+                FeedbackAccessGrant(
+                    "a-admin", feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("CUSTOM_A", "RETIRED"), updatedBy = "root",
+                ),
             )
         every { tickets.findById("a") } returns Optional.of(a)
         every { tickets.findById("b") } returns Optional.of(b)
     }
 
     @Test
-    fun `真实岗位授权隔离专区且不会从旧麻圆板块推断合作方`() {
-        assertEquals(listOf("partner-a"), access.manageableSpaces("a-admin").map { it.id })
+    fun `运营只能管理授权板块，超级管理员可跨板块处理`() {
+        assertEquals(setOf("CUSTOM_A"), access.operatorCatalogAreas("a-admin"))
         assertTrue(access.canViewTicket("a-admin", a))
         assertTrue(access.canControlTicket("a-admin", a))
         assertFalse(access.canViewTicket("a-admin", b))
         assertFalse(access.canControlTicket("a-admin", b))
         assertFalse(access.canControlTicket("a-admin", b.copy(operatorAssigneeUserId = "a-admin")))
-        assertFalse(access.canViewTicket("a-admin", a.copy(spaceId = null)))
-        assertEquals("yuanhub", FeedbackSpaces.id(a.copy(spaceId = null, category = "MAAYUAN")))
         assertTrue(access.canViewTicket("root", b))
-        assertEquals(setOf("yuanhub", "partner-a", "partner-b"), access.querySpaces("root", "all"))
-        assertEquals(403, assertThrows(ApiResultException::class.java) { access.querySpaces("a-admin", "partner-b") }.statusCode)
     }
 
     @Test
@@ -137,7 +128,7 @@ class FeedbackSpaceIsolationTest {
                 )
             },
             { workflow.park("a-admin", "b", null) },
-            { workflow.changeArea("a-admin", "b", "CUSTOM_A", "wrong space") },
+            { workflow.changeArea("a-admin", "b", "CUSTOM_A", "调整板块") },
             { workflow.events("a-admin", "b") },
             { workflow.markRead("a-admin", "b", "message") },
         )
@@ -147,40 +138,34 @@ class FeedbackSpaceIsolationTest {
     }
 
     @Test
-    fun `专区不提升未授权账号权限且板块不可跨专区调整`() {
+    fun `无岗位不能处理工单，调整板块需要目标板块授权`() {
         assertFalse(access.canViewTicket("outsider", a))
         assertFalse(access.canControlTicket("outsider", a.copy(operatorAssigneeUserId = "outsider")))
-        every { tickets.findById("a") } returns
-            Optional.of(a.copy(workflowStage = "PROCESSING", operatorAssigneeUserId = "root"))
         assertEquals(
-            400,
+            403,
             assertThrows(ApiResultException::class.java) {
-                workflow.changeArea("root", "a", "CUSTOM_B", "wrong space")
+                workflow.changeArea("a-admin", "a", "CUSTOM_B", "调整板块")
             }.statusCode,
         )
-        assertEquals(400, assertThrows(ApiResultException::class.java) { categories.requireInSpace("CUSTOM_A", "partner-b") }.statusCode)
         verify(exactly = 0) { queries.saveIfUnchanged(any(), any()) }
     }
 
     @Test
-    fun `队列搜索和统计请求将授权专区传入数据库且拒绝其他专区筛选`() {
-        every { queries.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+    fun `队列分页和计数按授权板块查询且拒绝未授权板块筛选`() {
+        every { queries.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             PageImpl(emptyList())
-        reports.list("a-admin", 1, 1, null, null, null, null, false, null, "secret", "updatedAt", "desc", "ALL", "partner-a")
+        reports.list("a-admin", 1, 1, null, null, null, null, false, null, "secret", "updatedAt", "desc", "ALL")
         val knownAreas = categories.keys()
         verify {
             queries.search(
                 null, null, null, null, null, "secret", any(),
-                setOf(
-                    "CUSTOM_A",
-                ),
-                "ALL", knownAreas, setOf("partner-a"),
+                setOf("CUSTOM_A"), "ALL", knownAreas,
             )
         }
         assertEquals(
             403,
             assertThrows(ApiResultException::class.java) {
-                reports.list("a-admin", 1, 1, null, null, null, null, false, null, null, "updatedAt", "desc", "ALL", "partner-b")
+                reports.list("a-admin", 1, 1, null, null, "CUSTOM_B", null, false, null, null, "updatedAt", "desc", "ALL")
             }.statusCode,
         )
     }

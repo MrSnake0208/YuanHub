@@ -768,8 +768,9 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 |---|---|---|---|
 | POST /v1/media/upload | JWT | multipart field `file` | `{id,kind,name,url,mime,size,created_at}` |
 | POST /v1/reports | JWT | {type,category,content,title?,public_consent?,media_ids?,client_info_consent?} | 新工单 |
-| GET /v1/reports | JWT | page,pageSize,status,type,category,mine,q,sortBy,sortOrder | {reports,total,page,page_size,mine,...} |
-| GET /v1/reports/{id} | JWT | 无 | 工单详情，含 viewer_is_reporter/viewer_can_manage |
+| GET /v1/reports | JWT | page,pageSize,status,type,category,mine,q,sortBy,sortOrder,product? | {reports,total,page,page_size,mine,...} |
+| GET /v1/reports/unread-products | JWT | 无 | `{products: ["yuanhub", "maayuan", "yuanassist"]}` 的去重子集 |
+| GET /v1/reports/{id} | JWT | 无 | 工单详情，含 viewer_is_reporter/viewer_can_manage；本人详情含 product |
 | POST /v1/reports/{id}/messages | JWT | {content,media_ids?,actor_mode?} | 更新后的工单 |
 | GET /v1/reports/{id}/attachments/{mediaId} | JWT | 无 | 原始文件二进制 |
 | PATCH /v1/reports/{id}/status | JWT | {status,actor_mode?} | 更新后的工单 |
@@ -788,6 +789,10 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 `GET /v1/reports/access` 的 `available_categories`、`available_areas` 和 `available_work_areas` 来自同一份后端板块目录，普通用户与管理员一致。超级管理员新增板块后，后端生成不可变的 `CUSTOM_...` 标识；改名只改变展示名称，工单和授权仍引用原标识。板块目录变更冲突返回 409，普通管理员写接口返回 403。板块不提供删除接口，以保留历史工单归属。
 
 旧授权字段 receive_areas/manage_areas 和旧反馈字段 area 继续兼容读取；新前端优先使用 receive_categories/manage_categories 与 category。
+
+个人列表可传 `product=yuanhub|maayuan|yuanassist`。按与 `category` 相同的工作分类归属规则，`MAAYUAN` 属于 MaaYuan，`YUANASSIST` 属于 YuanAssist，其余分类（包括 `ACCOUNT`）属于 YuanHub。产品与搜索、状态、分类一起在分页前过滤，`total` 只统计匹配工单；诊断工单仍不进入个人列表。不传 `product` 保持原有范围；无效值或与 `mine=false` 并用返回业务 400。带产品参数的列表还返回 `image_count`、`file_count`、`message_count`。
+
+`YUANASSIST` 是默认可见的内置板块，旧目录缺少该 key 时读时补齐；同名的其他 key 不改变。创建仍使用 `category`：YuanHub 传用户选择的板块，MaaYuan 与 YuanAssist 分别固定传 `MAAYUAN` 与 `YUANASSIST`。
 
 反馈管理列表的每个 `reports[]` 项还会返回可空的用户消息边界：
 `last_reporter_message_id`、`last_reporter_message_created_at` 和
@@ -810,7 +815,7 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 自我通知。前端归一化消息时以 `sender_kind` 为准，只有该 canonical 字段缺失时才回退旧 `is_admin`。
 
 反馈上传支持 JPG/JPEG、PNG、WebP、TXT、LOG、JSON、PDF、ZIP，单个附件最大 10 MiB；
-每条消息的截图与普通文件合计最多 3 个，创建和追加仍只提交一个 `media_ids` 数组。
+每条消息的截图与普通文件合计最多 10 个，创建和追加仍只提交一个 `media_ids` 数组。
 新建反馈、用户追加和管理员回复均可通过选择、拖拽或在正文输入框粘贴来添加图片和普通文件；
 纯文本粘贴不会被附件逻辑拦截。
 ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/LOG 可接受浏览器未声明 MIME、
@@ -851,8 +856,9 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 `FEEDBACK_STATUS_UPDATED` 只跳转当前用户反馈；`FEEDBACK_ASSIGNED` 和 `FEEDBACK_MESSAGE_FROM_REPORTER` 只有具备 `manageAreas` 或超级管理员能力时才跳转
 反馈管理页。仅具备 `receiveAreas` 的用户仍可查看自己的通知及关联编号，但不会获得反馈管理或详情访问权限。
 
-反馈中心通过分页读取 `unreadOnly=true` 的通知，将去重后的 `ref_id` 映射到具体用户反馈行。打开反馈详情成功后，
-前端只调用既有单条已读端点处理同一 `ref_id` 的通知；接口失败时保留该反馈的未读标识。通知未读总数以服务端返回值为准。
+产品红点使用 `GET /v1/reports/unread-products`。服务端仅从当前用户未读的 `FEEDBACK_REPLY` 通知关联本人非诊断工单，按该工单当前产品去重；不受列表分页或筛选影响，已删除工单和单独的状态通知不产生产品红点。前端在进入页面、切换反馈路由、现有实时通知到达及标为已读后刷新，不轮询。
+
+工单行仍从 `unreadOnly=true` 通知匹配 `ref_id`，区分新回复和状态更新。详情读取成功后只标记该工单的通知；标记失败时保留未读。通知未读总数仍以通知接口为准。
 
 ## 7. 密探公共图鉴管理（/v1/admin/operator-catalog）
 
@@ -1383,7 +1389,7 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 
 ## 下线的反馈广场接口
 
-公开列表、相似查询、详情（`GET /v1/reports/public`、`/similar`、`/{id}`）与支持操作（`POST/DELETE /v1/reports/{id}/support`）已移除。`GET /v1/reports/public/spaces` 和 `/v1/reports/public/spaces/{id}` 继续提供专区元数据。管理员发布、取消公开与公开状态接口继续按原权限提供。
+公开列表、相似查询、详情（`GET /v1/reports/public`、`/similar`、`/{id}`）与支持操作（`POST/DELETE /v1/reports/{id}/support`）已移除。管理员发布、取消公开与公开状态接口继续按原权限提供。
 
 ## 独立化极兼容补充
 

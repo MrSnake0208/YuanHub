@@ -48,3 +48,25 @@
   .is-workbench-thread .detail-message { max-width: 88%; }
   .is-workbench-thread .detail-media-grid > button:not(:only-child) { max-width: calc((100% - 10px) / 2); }
 }
+
+.is-player-thread .detail-message { max-width: min(74%, 620px); }
+.is-player-thread .detail-message header time { color: var(--ink-60); }
+.is-player-thread .is-mine header time { order: -1; }
+.is-player-thread .fw-new-divider { color: var(--theme-danger-text, var(--rouge)); }
+.is-player-thread .detail-media-grid > button {
+  width: auto;
+  height: 160px;
+  max-width: min(100%, 200px);
+}
+.is-player-thread .detail-media-grid > button img { width: auto; height: 100%; max-width: 100%; object-fit: contain; }
+.player-thread-skeleton { display: grid; gap: 16px; }
+.player-thread-skeleton i { width: 58%; height: 60px; border-radius: 10px; }
+.player-thread-skeleton i:nth-of-type(odd) { justify-self: end; }
+@media (max-width: 1199px) {
+  .is-player-thread .detail-message { max-width: min(82%, 560px); }
+}
+@media (max-width: 767px) {
+  .is-player-thread .detail-message { max-width: 88%; }
+  .is-player-thread .detail-media-grid > button { height: 140px; }
+  .is-player-thread .detail-media-grid > button:not(:only-child) { max-width: min(100%, 200px); }
+}
