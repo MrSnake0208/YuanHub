@@ -1,5 +1,5 @@
 <template>
-  <div class="inventory-ledger" @keydown.esc="customOpen = false">
+  <div ref="workspace" class="inventory-ledger sh-stats-workspace" :class="{ 'is-page-contained': pageContained }" @keydown.esc="customOpen = false">
     <!-- 统计单栏控制条：左四账簿切换，右时段即时切换（手机：账簿单独一行 + 时段6按钮与日历图标同行） -->
     <div class="sh-stats-bar">
       <div class="sh-seg sh-ledger-seg" role="tablist" aria-label="统计账簿" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
@@ -142,7 +142,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CalendarDays, PackageOpen, Plus } from '@lucide/vue'
 import { acquiredEntries as summarizeAcquired, baseHarvest, formatCnDate } from './inventoryLedger.js'
 import { resourceRangeDates } from '../../data/inventory/resourceBalance.js'
@@ -175,6 +175,26 @@ const props = defineProps({
 const emit = defineEmits(['update:ledger', 'select-period', 'select-range', 'jump-history', 'open-record', 'retry', 'retry-favorites'])
 
 const customOpen = ref(false)
+const workspace = ref(null)
+const pageContained = ref(false)
+let layoutObserver
+
+function measurePage() {
+  const page = document.scrollingElement
+  pageContained.value = page.scrollHeight <= page.clientHeight
+}
+
+onMounted(() => {
+  layoutObserver = new ResizeObserver(measurePage)
+  layoutObserver.observe(workspace.value)
+  layoutObserver.observe(document.body)
+  window.addEventListener('resize', measurePage)
+})
+onBeforeUnmount(() => {
+  layoutObserver?.disconnect()
+  window.removeEventListener('resize', measurePage)
+})
+
 const dates = computed(() => resourceRangeDates(props.fromDate, props.toDate))
 const rangeCn = computed(() => [props.fromDate, props.toDate].filter((day, i, days) => days.indexOf(day) === i).map(formatCnDate).join(' – '))
 const currentLedgerLabel = computed(() => props.books.find(book => book.id === props.ledger)?.label)
