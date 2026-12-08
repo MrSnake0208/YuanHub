@@ -9,7 +9,7 @@
       @refresh="refreshContribution" @more-history="moreContributionHistory" @received="rememberContribution" />
 
     <main v-show="!showContribution" :id="showContribution ? undefined : 'main-content'" class="operator-main">
-      <CompactToolHeader mobile-context class="roster-header" title="密探名册">
+      <CompactToolHeader mobile-context class="roster-header" title="密探名册" help-page-key="operator" help-in-actions>
         <template #account>
           <DataAccountContextBar compact :accounts="accounts" :account-id="accountId" :game="gameFilter"
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch" :switch-disabled="accountSwitchBusy"
@@ -23,7 +23,7 @@
             </button>
           </div>
         </template>
-        <template #actions>
+        <template #actions="{ helpOpen, helpId, toggleHelp }">
           <button v-if="showOperatorCatalogEntry" type="button" class="act-btn operator-catalog-entry" @click="focusCatalogEntry">密探图鉴</button>
           <router-link v-if="isPhone && showMobileEntry" class="roster-mobile-entry touch-target" :to="quickSupplementHref" @click="hideBackupImport">
             <Plus :size="15" aria-hidden="true" />录入
@@ -59,6 +59,9 @@
                 </template>
                 <hr class="roster-more-divider" />
               </template>
+              <button type="button" class="act-btn" :aria-expanded="helpOpen" :aria-controls="helpId" @click="toggleHelp">
+                <CircleHelp :size="15" aria-hidden="true" />帮助
+              </button>
               <button type="button" class="act-btn roster-view-box" :aria-expanded="boxViewerOpen" aria-controls="operator-box-viewer" aria-haspopup="dialog" @click="boxViewerOpen = true"><Users :size="15" aria-hidden="true" />查看他人 BOX</button>
               <button v-if="canUseRelationships && activeTab === 'relationships'" type="button" class="act-btn" aria-haspopup="dialog"
                 :disabled="!relationshipWorkspace?.ready" @click="relationshipWorkspace?.openBackup()">
@@ -1531,7 +1534,7 @@ import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
 import OperatorScanReviewForm from "../../components/operator/OperatorScanReviewForm.vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
-import { helpArticleRoute } from "../../config/helpArticles.js";
+import { usePageHelpLink } from "../../composables/usePageHelpLink.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import OperatorFilterDossier from "../../components/operator/OperatorFilterDossier.vue";
 import CatalogFilterSheet from "../../components/operator/CatalogFilterSheet.vue";
@@ -3842,7 +3845,7 @@ watch([operatorTabsEl, activeTab, showOperatorTabs, canUseReserve, canUseRelatio
 });
 const operatorEntryMessage = computed(() => operatorEntryState.value === 'accounts-loading'
   ? '正在读取游戏账号…' : '正在读取当前账号的养成档案…');
-const operatorHelpTo = helpArticleRoute('operator');
+const operatorHelpTo = usePageHelpLink('operator');
 const showOperatorCatalogEntry = computed(() =>
   ['logged-out', 'no-account'].includes(operatorEntryState.value));
 const operatorEntryPrompt = computed(() => {

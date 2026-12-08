@@ -1707,7 +1707,7 @@ import {
 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
-import { helpArticleRoute } from "../../config/helpArticles.js";
+import { usePageHelpLink } from "../../composables/usePageHelpLink.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
@@ -2085,7 +2085,7 @@ const inventoryAccountReady = computed(() => auth.isLoggedIn && !!accountId.valu
   !accountsLoading.value && !accountError.value && accounts.value.some(account => account.id === accountId.value));
 const inventorySetupNeeded = computed(() => inventoryAccountReady.value && !loading.value && !error.value &&
   currentLoadedContext.value === stockContext.value && !currentFullBaselineAt.value && !currentEntries.value.length);
-const inventoryHelpTo = helpArticleRoute('inventory');
+const inventoryHelpTo = usePageHelpLink('inventory');
 const inventoryPrompt = computed(() => {
   if (!auth.isLoggedIn) return {
     icon: KeyRound, title: '登录后使用库存', description: '数据保存在你的 YuanHub 账号里。',
@@ -2105,7 +2105,7 @@ const inventoryPrompt = computed(() => {
     icon: PackageOpen, title: '记下你的第一份库存', description: '盘点一次背包，之后只记增减。',
     primary: { label: '手动盘点', disabled: stockEntryDisabled.value },
     secondary: { label: 'MaaYuan 同步', to: { ...maayuanSyncRoute, hash: '#maayuan-app-title' } },
-    help: inventoryHelpTo ? { label: '怎么盘点库存', to: inventoryHelpTo } : null
+    help: inventoryHelpTo.value ? { label: '怎么盘点库存', to: inventoryHelpTo.value } : null
   };
 });
 const stockContext = computed(function () {
