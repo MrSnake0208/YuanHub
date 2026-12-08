@@ -1,6 +1,6 @@
 # YuanHub 单边零依赖 Go 优选快连接转发层（`api-fast-proxy`）
 
-`api-fast-proxy` 是一个纯 Go 1.22 标准库、零第三方依赖、单二进制部署的 L7 HTTPS 优选连接池代理，运行在国内 Nginx 所在节点的回环地址 `127.0.0.1:18786`。它通过 ECMP 源端口抽签筛选低延迟 TLS/HTTP/2 长连接，仅代理严格白名单内的只读 GET 请求，零响应缓存；遇到响应头超时、连接断开、空池、饱和或非白名单请求时，通过 `X-Accel-Redirect: @yuanhub_read_origin` 原子回退至既有回源链路。
+`api-fast-proxy` 是一个纯 Go 1.22 标准库、零第三方依赖、单二进制部署的 L7 HTTPS 优选连接池代理，运行在国内 Nginx 所在节点的回环地址 `127.0.0.1:18786`。它通过 ECMP 源端口抽签筛选低延迟 TLS/HTTP/2 长连接，默认加速白名单内的 GET 和符合条件的 OPTIONS 预检，不缓存响应。不符合条件的读请求，以及因空池、饱和、断连或超时而未收到响应头的读请求，通过 `X-Accel-Redirect: @yuanhub_read_origin` 原子回退至既有回源链路。
 
 ## 核心机制
 
@@ -8,19 +8,29 @@
    - 每个 `slot` 独立持有一个 `*http.Transport`（`ForceAttemptHTTP2: true`、`MaxConnsPerHost: 1`、`MaxIdleConnsPerHost: 1`、`DisableCompression: true`）。
    - 严格校验服务端证书（`ServerName: api-hub.maayuan.top`、`InsecureSkipVerify: false`、`NextProtos: ["h2", "http/1.1"]`），拨号地址由部署配置指定。
    - 自定义 `DialTLSContext` 通过 `atomic.Bool` 保证每个 `slot` 最多只拨号 1 次；断开或收到 HTTP/2 `GOAWAY` 后禁止底层静默重连到未筛选慢路径，直接返回 `errSlotClosed` 并排空移除。
-   - 串行候选探测（全局并发 1、间隔 ≥ 2s、60s 滑动窗口硬上限 10 次）：同一候选 `slot` 连续发两次 `GET /version`，第 1 次建连+握手（1200ms 超时），第 2 次校验 HTTP 200 且复用 TTFB ≤ `-probe-max-ms`（默认 90ms）且 `dialCount == 1`。HTTP/2 单槽并发上限 `6`，HTTP/1.1 为 `1`。
-   - 熔断冷却：连续 10 次探测未达标进入冷却。有可用槽时按配置等候（默认 `90s`，冷却后复探失败默认 `120s`）；空池时可在上次探测结束 15 秒后提前复探，仍遵守串行、频率上限和入池门槛。空池请求不等待探测，直接回退原回源链路。`/health` 显示实际生效的探测冷却时间。
-   - 错峰轮换与防黑洞：每槽寿命 `30m + rand(0..30m)`；到期或连续失败 ≥ 2 次立即标记 `draining` 移出调度，在途归零后释放；后台每 15s 巡检清理并对空闲 > 25s 的健康槽发送轻量 `GET /version` 保活。
-   - 抗队头阻塞调度：在健康、未 `draining`、未满载的槽中按轮询游标 + 最小 `inFlight` 选择，并支持排除指定槽 ID 以配合对冲。
+   - **两档准入**：每个候选只拨号一次。第一次 `GET /version` 完成建连、TLS 握手和预热；第二次复用同一连接测响应头耗时（TTFB）。按 systemd 配置，≤ 105ms 直接进 `fast`。若耗时超过 105ms 但不超过 300ms，只有在 fast 为空、fallback 不足 2 条时才复测。第三次仍在同一连接上，耗时也不超过 300ms 才进 `fallback`，记录两次复测的较慢值。每步均要求 HTTP 200、连接存活且未重拨。
+   - **探测预算**：全池一次只筛一条候选，探测结束后至少间隔 2s，60s 滑动窗口最多 10 条候选。额外的复测不新建连接。连续失败 10 次进入熔断；只要任一档有健康槽，就走正常冷却（systemd 首次 45s、再次 60s）。两档都空才把冷却缩短至最多 15s；请求不等待探测。
+   - **先补后退**：systemd 目标仍是 6 条 fast 连接。每槽 TTL 为 30–60 分钟，fast 槽到期前 2 分钟开始筛替补，旧槽继续接流量。新 fast 合格时先替下最早到期的健康 fallback；没有 fallback 时才替下最早到期的临期或超期 fast。旧槽排空在途请求后关闭。缺少替补时，无连续失败且未断连的 fast 可超期留用；fallback 正常到期退出。
+   - **调度与保活**：优先选有空闲容量的 fast，其次选 fallback；同档选在途最少的槽，平局时轮询。两档都满和两档都空分别计数。每 15s 巡检，对空闲至少 25s 的槽保活。fast 保活阈值为准入阈值的两倍、最低 200ms；fallback 同理、最低 600ms。断连或连续失败达到配置次数（systemd 为 4）即摘流。
 
 2. **严格只读白名单与零缓存（`routes.go`）**
-   - 与 `tools/api-read-canary/pool.mjs` 完全对齐：仅允许 `GET`，拒绝 `Range`、`Upgrade`、`Transfer-Encoding`、非 `0` `Content-Length`、`Accept: text/event-stream` 与非 `close`/`keep-alive` 的 `Connection`。
+   - 只读通道接受白名单内的 `GET` 和符合条件的 CORS 预检 `OPTIONS`。拒绝 `Range`、`Upgrade`、`Transfer-Encoding`、非 `0` `Content-Length`、`Accept: text/event-stream` 与非 `close`/`keep-alive` 的 `Connection`。
    - 匿名白名单：`/v1/recruitment/catalog?game=...`（必须无 `Authorization` 和 `Cookie`）。
    - 登录只读白名单（默认关闭，需 `-private-reads` 或 `YUANHUB_PRIVATE_READS=1` 开启）：覆盖七模块只读路径并校验唯一 `Bearer` 头，原样转发白名单请求头，不做任何共享缓存。
 
 3. **响应头短超时 + 正文流式透传 + 可选限流对冲（`proxy.go`）**
-   - 使用独立 `context.WithCancel(r.Context())` 发起 `RoundTrip`，仅在等待响应头阶段执行 `headerTimeout`（默认 `220ms`）；收到响应头后不取消请求上下文，拦截上游异常 `X-Accel-Redirect` 并过滤 hop-by-hop 头，直接流式透传正文（辅以默认 `5s` 的 `bodyIdleTimeout` 读空闲看门狗，既防死链又不误杀正常大响应）。
-   - 可选限流对冲默认关闭（`-hedge-enabled=false`）；开启后由并发安全令牌桶把对冲触发率硬限制在 `<= 10%`（`-hedge-max-ratio=0.10`，桶上限 `5.0`），仅当桶足够且存在第二条不同健康槽时在 `hedgeDelay`（`180ms`）后补发，赢家先到先流式透传，输家立刻取消并安全关闭可能晚到的 `resp.Body`。
+   - 使用独立 `context.WithCancel(r.Context())` 发起 `RoundTrip`，仅在等待响应头阶段执行 `headerTimeout`（fast 默认 `450ms`；fallback 默认 `950ms` 且不对冲）；收到响应头后不取消请求上下文，拦截上游异常 `X-Accel-Redirect` 并过滤 hop-by-hop 头，直接流式透传正文（辅以默认 `5s` 的 `bodyIdleTimeout` 读空闲看门狗，既防死链又不误杀正常大响应）。
+   - 可选限流对冲默认关闭（`-hedge-enabled=false`）；开启后由并发安全令牌桶把对冲触发率硬限制在 `<= 10%`（`-hedge-max-ratio=0.10`，桶上限 `5.0`），仅当主槽是 fast、令牌足够且存在另一条可用 fast 槽时在 `hedgeDelay`（`180ms`）后补发，赢家先到先流式透传，输家立刻取消并安全关闭可能晚到的 `resp.Body`。
+
+4. **写请求仍只发送一次**：启用 Fast-Once 后，符合条件的写请求优先复用 fast，其次复用已验稳的 fallback；取不到槽则通过禁用 keepalive 的独立连接转发。写请求沿用 20s 总超时，不对冲、不重试，也不通过 `X-Accel-Redirect` 回退。
+
+## 如何判断是快槽耗尽，还是整个池不可用？
+
+`/health` 的 `ready = fast_ready + fallback_ready`。只剩 fallback 时仍返回 200，两档都空才返回 503。查看 `slots[].tier` 可区分两档；`overdue: true` 表示该 fast 槽已过 TTL，但仍健康且在服务。
+
+- `empty_pool.fast` 记录没有 fast 的时段，`empty_pool.total` 记录两档都空的时段。两组各自在首次有连接后才开始统计。当前时段看 `active`、`started_at` 和 `current_duration_ms`；`count`、`total_duration_ms` 只累计已结束的时段，`recent` 保留最近 20 段的起止时间、时长和触发原因。
+- `counters.fast` 仍统计所有经池成功返回的读请求，`fallback_served` 是其中由 fallback 返回的部分；`fallback_header_timeouts` 是 `header_timeouts` 的子集。
+- `diagnostics.slot_retire_reasons` 和 `diagnostics.probe_fail_reasons` 分别按退池、探测失败原因计数。用 `journalctl -u yuanhub-fast-proxy.service` 对照 `slot_retire`、`probe_fail`、`breaker_trip`、`breaker_reset`、`empty_pool_start` 和 `empty_pool_end` 事件，无逐请求日志。
 
 ## 编译与单测
 
@@ -56,7 +66,7 @@ docker run --rm -v "$PWD:/src" -w /src \
 ## 部署步骤（与现有灰度体系兼容）
 
 1. **备份现状**：在目标机确认当前 API Nginx vhost 的 symlink、文件哈希、属主和权限，并制作 root 所有的只读备份。
-2. **配置源站并安装服务**：先创建仅 root 可读的 `/etc/yuanhub-fast-proxy.env`，写入 `YUANHUB_ORIGIN_ADDR=<源站地址>:<端口>`（替换占位符）。手动启动时也可用 `-origin-addr` 覆盖；未配置时服务拒绝启动。
+2. **配置源站并安装服务**：使用本次源码编译的二进制与配套的 service 文件；旧二进制不识别新的启动参数。先创建仅 root 可读的 `/etc/yuanhub-fast-proxy.env`，写入 `YUANHUB_ORIGIN_ADDR=<源站地址>:<端口>`（替换占位符）。手动启动时也可用 `-origin-addr` 覆盖；未配置时服务拒绝启动。
    ```bash
    sudo install -d -m 0755 /opt/yuanhub-fast-proxy
    sudo install -m 0755 dist/api-fast-proxy /opt/yuanhub-fast-proxy/api-fast-proxy
@@ -112,15 +122,20 @@ docker run --rm -v "$PWD:/src" -w /src \
 | `-listen` | `127.0.0.1:18786` | 仅允许回环地址监听 |
 | `-origin-addr` | `$YUANHUB_ORIGIN_ADDR` | 固定直连源站 IP:端口 |
 | `-origin-host` | `api-hub.maayuan.top` | TLS SNI 与 HTTP `Host` |
-| `-pool-size` | `4` | 目标健康连接槽数（建议 4–6） |
+| `-pool-size` | `4` | 目标 fast 槽数；systemd 配置为 6 |
 | `-max-streams-per-conn` | `6` | HTTP/2 单连接最大并发流数（HTTP/1.1 恒为 1） |
 | `-probe-interval` | `2s` | 串行探测最小间隔 |
 | `-max-probes-per-min` | `10` | 60 秒滑动窗口探测上限 |
-| `-probe-max-ms` | `90` | 复用探测 TTFB 准入门槛（ms） |
+| `-probe-max-ms` | `90` | 复用探测 TTFB 准入门槛（ms）；systemd 配置为 105 |
+| `-fallback-probe-max-ms` | `300` | 两次复测均须满足的 fallback TTFB 上限（ms）；不大于 fast 门槛即关闭 |
+| `-fallback-pool-size` | `2` | 无 fast 时允许收下的健康 fallback 槽数，最多为 `-pool-size` |
+| `-prewarm-before-retire` | `2m` | fast 槽提前补位窗口；0 关闭，窗口不小于最短 TTL 时取最短 TTL 的一半 |
+| `-max-extra-slots` | `1` | 提前补位时允许临时超出目标的 fast 槽数 |
 | `-breaker-threshold` | `10` | 连续探测失败触发熔断次数 |
 | `-breaker-cooldown` | `90s` | 首次熔断冷却时长，空池时最多 15 秒 |
 | `-breaker-repeat-cooldown` | `120s` | 复探失败后的冷却时长，空池时最多 15 秒 |
-| `-header-timeout` | `220ms` | 仅限响应头的超时阈值 |
+| `-header-timeout` | `450ms` | fast 读请求等待响应头的时限 |
+| `-fallback-header-timeout` | `950ms` | fallback 读请求等待响应头的时限，不用于写请求 |
 | `-body-idle-timeout` | `5s` | 流式正文读空闲看门狗超时 |
 | `-private-reads` | `false` | 是否开启登录只读白名单（亦支持 `YUANHUB_PRIVATE_READS=1`） |
 | `-hedge-enabled` | `false` | 是否开启限流对冲 |

@@ -18,19 +18,20 @@ import (
 )
 
 type ProxyConfig struct {
-	OriginAddr         string
-	OriginHost         string
-	RootCAs            *x509.CertPool
-	PrivateReads       bool
-	FastWrites         bool
-	HeaderTimeout      time.Duration
-	BodyIdleTimeout    time.Duration
-	WriteTimeout       time.Duration
-	MaxWriteBodyBytes  int64
-	HedgeEnabled       bool
-	HedgeDelay         time.Duration
-	HedgeHeaderTimeout time.Duration
-	HedgeMaxRatio      float64
+	OriginAddr            string
+	OriginHost            string
+	RootCAs               *x509.CertPool
+	PrivateReads          bool
+	FastWrites            bool
+	HeaderTimeout         time.Duration
+	FallbackHeaderTimeout time.Duration
+	BodyIdleTimeout       time.Duration
+	WriteTimeout          time.Duration
+	MaxWriteBodyBytes     int64
+	HedgeEnabled          bool
+	HedgeDelay            time.Duration
+	HedgeHeaderTimeout    time.Duration
+	HedgeMaxRatio         float64
 }
 
 func (c ProxyConfig) withDefaults(pool *Pool) ProxyConfig {
@@ -50,6 +51,9 @@ func (c ProxyConfig) withDefaults(pool *Pool) ProxyConfig {
 	}
 	if c.HeaderTimeout <= 0 {
 		c.HeaderTimeout = 220 * time.Millisecond
+	}
+	if c.FallbackHeaderTimeout <= 0 {
+		c.FallbackHeaderTimeout = max(c.HeaderTimeout*2, 950*time.Millisecond)
 	}
 	if c.BodyIdleTimeout <= 0 {
 		c.BodyIdleTimeout = 5 * time.Second
@@ -120,23 +124,25 @@ func (b *hedgeTokenBucket) TryConsume() bool {
 }
 
 type proxyCounters struct {
-	fast                 atomic.Int64
-	origin               atomic.Int64
-	empty                atomic.Int64
-	saturated            atomic.Int64
-	errFallback          atomic.Int64
-	headerTimeouts       atomic.Int64
-	headerErrors         atomic.Int64
-	bodyIdleTimeouts     atomic.Int64
-	bodyErrors           atomic.Int64
-	clientCancelled      atomic.Int64
-	upstreamAccelBlocked atomic.Int64
-	hedgesTriggered      atomic.Int64
-	hedgesWon            atomic.Int64
-	writeFast            atomic.Int64
-	writeFallback        atomic.Int64
-	writeErrors          atomic.Int64
-	writeTimeouts        atomic.Int64
+	fast                   atomic.Int64
+	fallbackServed         atomic.Int64
+	fallbackHeaderTimeouts atomic.Int64
+	origin                 atomic.Int64
+	empty                  atomic.Int64
+	saturated              atomic.Int64
+	errFallback            atomic.Int64
+	headerTimeouts         atomic.Int64
+	headerErrors           atomic.Int64
+	bodyIdleTimeouts       atomic.Int64
+	bodyErrors             atomic.Int64
+	clientCancelled        atomic.Int64
+	upstreamAccelBlocked   atomic.Int64
+	hedgesTriggered        atomic.Int64
+	hedgesWon              atomic.Int64
+	writeFast              atomic.Int64
+	writeFallback          atomic.Int64
+	writeErrors            atomic.Int64
+	writeTimeouts          atomic.Int64
 }
 
 type Proxy struct {
@@ -191,39 +197,45 @@ func (p *Proxy) Close() {
 }
 
 type healthResponse struct {
-	Ready          int             `json:"ready"`
-	Draining       int             `json:"draining"`
-	TargetPoolSize int             `json:"target_pool_size"`
-	InFlight       int             `json:"in_flight"`
-	PrivateReads   bool            `json:"private_reads"`
-	FastWrites     bool            `json:"fast_writes"`
-	HedgeEnabled   bool            `json:"hedge_enabled"`
-	Breaker        BreakerSnapshot `json:"breaker"`
-	Slots          []SlotSnapshot  `json:"slots"`
-	Counters       healthCounters  `json:"counters"`
+	FastReady      int               `json:"fast_ready"`
+	FallbackReady  int               `json:"fallback_ready"`
+	EmptyPool      emptyPoolSnapshot `json:"empty_pool"`
+	Diagnostics    poolDiagnostics   `json:"diagnostics"`
+	Ready          int               `json:"ready"`
+	Draining       int               `json:"draining"`
+	TargetPoolSize int               `json:"target_pool_size"`
+	InFlight       int               `json:"in_flight"`
+	PrivateReads   bool              `json:"private_reads"`
+	FastWrites     bool              `json:"fast_writes"`
+	HedgeEnabled   bool              `json:"hedge_enabled"`
+	Breaker        BreakerSnapshot   `json:"breaker"`
+	Slots          []SlotSnapshot    `json:"slots"`
+	Counters       healthCounters    `json:"counters"`
 }
 
 type healthCounters struct {
-	Fast                 int64 `json:"fast"`
-	Origin               int64 `json:"origin"`
-	Empty                int64 `json:"empty"`
-	Saturated            int64 `json:"saturated"`
-	Error                int64 `json:"error"`
-	HeaderTimeouts       int64 `json:"header_timeouts"`
-	HeaderErrors         int64 `json:"header_errors"`
-	BodyIdleTimeouts     int64 `json:"body_idle_timeouts"`
-	BodyErrors           int64 `json:"body_errors"`
-	ClientCancelled      int64 `json:"client_cancelled"`
-	UpstreamAccelBlocked int64 `json:"upstream_accel_blocked"`
-	HedgesTriggered      int64 `json:"hedges_triggered"`
-	HedgesWon            int64 `json:"hedges_won"`
-	WriteFast            int64 `json:"write_fast"`
-	WriteFallback        int64 `json:"write_fallback"`
-	WriteErrors          int64 `json:"write_errors"`
-	WriteTimeouts        int64 `json:"write_timeouts"`
-	ProbesAttempted      int64 `json:"probes_attempted"`
-	ProbesSucceeded      int64 `json:"probes_succeeded"`
-	ProbesRejected       int64 `json:"probes_rejected"`
+	FallbackServed         int64 `json:"fallback_served"`
+	FallbackHeaderTimeouts int64 `json:"fallback_header_timeouts"`
+	Fast                   int64 `json:"fast"`
+	Origin                 int64 `json:"origin"`
+	Empty                  int64 `json:"empty"`
+	Saturated              int64 `json:"saturated"`
+	Error                  int64 `json:"error"`
+	HeaderTimeouts         int64 `json:"header_timeouts"`
+	HeaderErrors           int64 `json:"header_errors"`
+	BodyIdleTimeouts       int64 `json:"body_idle_timeouts"`
+	BodyErrors             int64 `json:"body_errors"`
+	ClientCancelled        int64 `json:"client_cancelled"`
+	UpstreamAccelBlocked   int64 `json:"upstream_accel_blocked"`
+	HedgesTriggered        int64 `json:"hedges_triggered"`
+	HedgesWon              int64 `json:"hedges_won"`
+	WriteFast              int64 `json:"write_fast"`
+	WriteFallback          int64 `json:"write_fallback"`
+	WriteErrors            int64 `json:"write_errors"`
+	WriteTimeouts          int64 `json:"write_timeouts"`
+	ProbesAttempted        int64 `json:"probes_attempted"`
+	ProbesSucceeded        int64 `json:"probes_succeeded"`
+	ProbesRejected         int64 `json:"probes_rejected"`
 }
 
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -254,7 +266,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if p.cfg.HedgeEnabled {
+	if p.cfg.HedgeEnabled && !primarySlot.IsFallback() {
 		p.hedgeBucket.Deposit()
 	}
 
@@ -265,6 +277,10 @@ func (p *Proxy) serveHealth(w http.ResponseWriter) {
 	snap := p.pool.Snapshot()
 	payload := healthResponse{
 		Ready:          snap.Ready,
+		FastReady:      snap.FastReady,
+		FallbackReady:  snap.FallbackReady,
+		EmptyPool:      snap.EmptyPool,
+		Diagnostics:    snap.Diagnostics,
 		Draining:       snap.Draining,
 		TargetPoolSize: snap.TargetPoolSize,
 		InFlight:       snap.InFlight + int(p.writeFallbackInFlight.Load()),
@@ -274,26 +290,28 @@ func (p *Proxy) serveHealth(w http.ResponseWriter) {
 		Breaker:        snap.Breaker,
 		Slots:          snap.Slots,
 		Counters: healthCounters{
-			Fast:                 p.counters.fast.Load(),
-			Origin:               p.counters.origin.Load(),
-			Empty:                p.counters.empty.Load(),
-			Saturated:            p.counters.saturated.Load(),
-			Error:                p.counters.errFallback.Load(),
-			HeaderTimeouts:       p.counters.headerTimeouts.Load(),
-			HeaderErrors:         p.counters.headerErrors.Load(),
-			BodyIdleTimeouts:     p.counters.bodyIdleTimeouts.Load(),
-			BodyErrors:           p.counters.bodyErrors.Load(),
-			ClientCancelled:      p.counters.clientCancelled.Load(),
-			UpstreamAccelBlocked: p.counters.upstreamAccelBlocked.Load(),
-			HedgesTriggered:      p.counters.hedgesTriggered.Load(),
-			HedgesWon:            p.counters.hedgesWon.Load(),
-			WriteFast:            p.counters.writeFast.Load(),
-			WriteFallback:        p.counters.writeFallback.Load(),
-			WriteErrors:          p.counters.writeErrors.Load(),
-			WriteTimeouts:        p.counters.writeTimeouts.Load(),
-			ProbesAttempted:      snap.ProbesAttempted,
-			ProbesSucceeded:      snap.ProbesSucceeded,
-			ProbesRejected:       snap.ProbesRejected,
+			Fast:                   p.counters.fast.Load(),
+			FallbackServed:         p.counters.fallbackServed.Load(),
+			FallbackHeaderTimeouts: p.counters.fallbackHeaderTimeouts.Load(),
+			Origin:                 p.counters.origin.Load(),
+			Empty:                  p.counters.empty.Load(),
+			Saturated:              p.counters.saturated.Load(),
+			Error:                  p.counters.errFallback.Load(),
+			HeaderTimeouts:         p.counters.headerTimeouts.Load(),
+			HeaderErrors:           p.counters.headerErrors.Load(),
+			BodyIdleTimeouts:       p.counters.bodyIdleTimeouts.Load(),
+			BodyErrors:             p.counters.bodyErrors.Load(),
+			ClientCancelled:        p.counters.clientCancelled.Load(),
+			UpstreamAccelBlocked:   p.counters.upstreamAccelBlocked.Load(),
+			HedgesTriggered:        p.counters.hedgesTriggered.Load(),
+			HedgesWon:              p.counters.hedgesWon.Load(),
+			WriteFast:              p.counters.writeFast.Load(),
+			WriteFallback:          p.counters.writeFallback.Load(),
+			WriteErrors:            p.counters.writeErrors.Load(),
+			WriteTimeouts:          p.counters.writeTimeouts.Load(),
+			ProbesAttempted:        snap.ProbesAttempted,
+			ProbesSucceeded:        snap.ProbesSucceeded,
+			ProbesRejected:         snap.ProbesRejected,
 		},
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -436,6 +454,10 @@ func (p *Proxy) proxyWithHeaderTimeout(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 
+	if primarySlot.IsFallback() {
+		p.waitSingleAttempt(w, r, primary, p.cfg.FallbackHeaderTimeout)
+		return
+	}
 	if !p.cfg.HedgeEnabled {
 		p.waitSingleAttempt(w, r, primary, p.cfg.HeaderTimeout)
 		return
@@ -483,7 +505,7 @@ func (p *Proxy) proxyWithHeaderTimeout(w http.ResponseWriter, r *http.Request, p
 	// Try to launch a hedged request on a distinct healthy slot within the ratio budget.
 	var secondary *upstreamAttempt
 	if p.hedgeBucket.HasToken() {
-		if secSlot, status := p.pool.Acquire(primarySlot.id); status == AcquireOK {
+		if secSlot, status := p.pool.AcquireFast(primarySlot.id); status == AcquireOK {
 			if p.hedgeBucket.TryConsume() {
 				secAtt, startErr := p.startAttempt(r, secSlot)
 				if startErr != nil {
@@ -601,6 +623,9 @@ func (p *Proxy) waitSingleAttempt(w http.ResponseWriter, r *http.Request, att *u
 		return
 	case <-timer.C:
 		p.abandonAttempt(att, true)
+		if att.slot.IsFallback() {
+			p.counters.fallbackHeaderTimeouts.Add(1)
+		}
 		p.counters.headerTimeouts.Add(1)
 		p.counters.errFallback.Add(1)
 		writeAccelFallback(w)
@@ -732,6 +757,9 @@ func (p *Proxy) streamResponseMode(w http.ResponseWriter, r *http.Request, resp 
 			}
 		} else {
 			p.counters.fast.Add(1)
+			if slot.IsFallback() {
+				p.counters.fallbackServed.Add(1)
+			}
 		}
 		return
 	}
