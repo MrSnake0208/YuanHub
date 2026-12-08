@@ -99,7 +99,13 @@ class ItemCatalogAdminService(
     private fun response(row: EntityCatalogEntity): AdminItemCatalogEntry {
         val item = catalog.publicItem(row)
         return AdminItemCatalogEntry(
-            item.id, item.name, requireNotNull(item.category), item.aliases.orEmpty(), item.iconUrl, row.updatedBy, row.updatedAt,
+            item.id,
+            item.name,
+            requireNotNull(item.category),
+            item.aliases.orEmpty(),
+            item.iconUrl,
+            row.updatedBy,
+            row.updatedAt,
         )
     }
 
@@ -108,6 +114,5 @@ class ItemCatalogAdminService(
     private fun invalid(message: String): Nothing =
         throw InventoryApiException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_item_catalog_entry", message)
 
-    private fun duplicateId(): Nothing =
-        throw InventoryApiException(HttpStatus.CONFLICT, "item_id_conflict", "此道具 ID 已存在")
+    private fun duplicateId(): Nothing = throw InventoryApiException(HttpStatus.CONFLICT, "item_id_conflict", "此道具 ID 已存在")
 }
