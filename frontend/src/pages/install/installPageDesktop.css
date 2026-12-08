@@ -1,26 +1,17 @@
-/* 本端持有实际布局、密度与空间；原内容断点保持。 */
+@media (min-width: 768px) {
+  .install-card {
+    grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.85fr);
+    gap: 28px;
+    padding: 32px;
+  }
+
+  .install-dialog {
+    max-width: 500px;
+  }
+}
+
 @media (min-width: 1200px) {
-.hero{position:relative;isolation:isolate;padding:74px 0 0;overflow:hidden}
-.hero::before{position:absolute;inset:0;z-index:1}
-.hero::after{position:absolute;z-index:0;right:-10px;top:-90px;font-weight:900;font-size:380px;line-height:1}
-.hero .wrap{position:relative;z-index:2;min-width:0}
-.crumb{display:flex;align-items:center;gap:14px;font-size:13px;font-weight:600;letter-spacing:.06em}
-.crumb .pill{padding:4px 14px}
-.hero h1{margin-top:26px;font-family:var(--font-s);font-weight:900;font-size:clamp(56px,7.2vw,100px);line-height:1.02;letter-spacing:.04em;display:flex;align-items:flex-end;flex-wrap:wrap;gap:0 28px}
-.hero h1 .small{font-family:var(--font-s);font-weight:700;font-size:clamp(18px,1.8vw,26px);padding:10px 18px 12px;margin-bottom:14px;letter-spacing:.14em}
-.hero-sub{width:min(100%,660px);margin-top:20px;max-width:660px;font-size:15px;line-height:1.9;font-weight:500;overflow-wrap:anywhere}
-.page-install { min-height: 100vh; min-height: 100dvh; }
-.install-hero { --wm: '桌'; }
-.install-content { display: grid; gap: 20px; padding-block: 24px calc(24px + env(safe-area-inset-bottom)); }
-.guide-card { min-width: 0; padding: clamp(18px, 4vw, 36px); }
-.guide-card h2 { margin: 5px 0; font-family: var(--font-s); font-size: clamp(21px, 3vw, 31px); }
-.guide-card p { margin: 8px 0; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
-.task-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
-.install-now,.install-secondary { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; font: 800 13px var(--font-b); }
-.install-feedback { margin-top: 20px; padding: 12px 16px; }
-.installed-banner { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
-.installed-banner > svg { flex: none; margin-top: 5px; }
-.shortcut-permission-help { display: flex; align-items: flex-start; gap: 12px; margin-top: 20px; padding: 16px; }
-details.shortcut-permission-help { display: block; }
-details.shortcut-permission-help summary { min-height: var(--control-h-sm); }
+  .install-main :deep(.footer) {
+    margin-top: 56px;
+  }
 }
