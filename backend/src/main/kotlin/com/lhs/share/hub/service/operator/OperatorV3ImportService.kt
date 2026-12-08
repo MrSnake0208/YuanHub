@@ -33,6 +33,12 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.time.OffsetDateTime
 
+data class OperatorImportSource(
+    val channel: String,
+    val connectionId: String? = null,
+    val userAgent: String? = null,
+)
+
 @Service
 class OperatorV3ImportService(
     private val objectMapper: ObjectMapper,
@@ -49,13 +55,21 @@ class OperatorV3ImportService(
     fun previewBrowser(userId: String, body: JsonNode): OperatorV3ImportPreviewResponse =
         prepare(userId, parseCommand(body, null)).map(PreparedItem::response).toPreviewResponse()
 
-    fun commitBrowser(userId: String, body: JsonNode): OperatorV3ImportCommitResponse = commit(userId, parseCommand(body, null))
+    fun commitBrowser(
+        userId: String,
+        body: JsonNode,
+        source: OperatorImportSource = OperatorImportSource(channel = "web"),
+    ): OperatorV3ImportCommitResponse = commit(userId, parseCommand(body, null), source)
 
     fun previewScan(userId: String, accountId: String, document: JsonNode): OperatorV3ImportPreviewResponse =
         prepare(userId, parseCommand(document, accountId)).map(PreparedItem::response).toPreviewResponse()
 
-    fun commitScan(userId: String, accountId: String, document: JsonNode): OperatorV3ImportCommitResponse =
-        commit(userId, parseCommand(document, accountId))
+    fun commitScan(
+        userId: String,
+        accountId: String,
+        document: JsonNode,
+        source: OperatorImportSource = OperatorImportSource(channel = "openapi"),
+    ): OperatorV3ImportCommitResponse = commit(userId, parseCommand(document, accountId), source)
 
     fun listScanReviews(userId: String, accountId: String): List<OperatorScanReviewResponse> {
         requireOwnedAccount(userId, accountId)
@@ -85,7 +99,11 @@ class OperatorV3ImportService(
         }
     }
 
-    private fun commit(userId: String, command: ImportCommand): OperatorV3ImportCommitResponse {
+    private fun commit(userId: String, command: ImportCommand, source: OperatorImportSource): OperatorV3ImportCommitResponse {
+        val producer = command.document.path("producer")
+        val producerName = producer.path("platform").textValue()?.trim()?.takeCharacters(64)
+        val producerVersion = producer.path("version").textValue()?.trim()?.takeCharacters(64)
+        val userAgent = source.userAgent?.takeCharacters(256)
         val committed = mutableListOf<OperatorV3ImportItem>()
         records(command.document).forEach { record ->
             val targetAccountId = command.mapping.getValue(text(record, "account_id"))
@@ -213,6 +231,11 @@ class OperatorV3ImportService(
                             payload = objectMapper.writeValueAsString(record),
                             revisions = written.mapNotNull { item -> item.revision?.let { item.operatorId to it } }.toMap(),
                             statuses = written.associate { it.operatorId to it.status },
+                            channel = source.channel,
+                            connectionId = source.connectionId,
+                            producerName = producerName,
+                            producerVersion = producerVersion,
+                            userAgent = userAgent,
                         ),
                     )
                 }
@@ -257,6 +280,11 @@ class OperatorV3ImportService(
                                     warnings = item.warnings,
                                     blockingErrors = item.blockingErrors,
                                     updatedAt = Instant.now(),
+                                    channel = source.channel,
+                                    connectionId = source.connectionId,
+                                    producerName = producerName,
+                                    producerVersion = producerVersion,
+                                    userAgent = userAgent,
                                 ),
                             )
                             if (replacedRecordIds.isNotEmpty()) {
@@ -1120,6 +1148,11 @@ class OperatorV3ImportService(
     }
 
     private fun <T> inTransaction(block: () -> T): T = transactionTemplate?.execute { block() } ?: block()
+
+    private fun String.takeCharacters(limit: Int): String {
+        val count = codePointCount(0, length)
+        return if (count <= limit) this else substring(0, Character.offsetByCodePoints(this, 0, limit))
+    }
 
     private data class ImportCommand(
         val document: ObjectNode,

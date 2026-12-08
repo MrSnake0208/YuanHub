@@ -22,6 +22,7 @@ import com.lhs.share.hub.service.account.SubAccountService
 import com.lhs.share.hub.service.operator.OperatorApiException
 import com.lhs.share.hub.service.operator.OperatorCatalogService
 import com.lhs.share.hub.service.operator.OperatorDailyTasksService
+import com.lhs.share.hub.service.operator.OperatorImportSource
 import com.lhs.share.hub.service.operator.OperatorPlannerService
 import com.lhs.share.hub.service.operator.OperatorService
 import com.lhs.share.hub.service.operator.OperatorSubjectiveService
@@ -35,6 +36,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import jakarta.validation.Valid
 import org.springframework.http.CacheControl
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -180,9 +182,11 @@ class OpenApiOperatorController(
             content = [Content(schema = Schema(implementation = OperatorV3ExchangeDocumentRequest::class))],
         )
         @RequestBody document: JsonNode,
+        @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) userAgent: String? = null,
     ): ApiResult<OperatorV3ImportCommitResponse> {
         val principal = tokenService.validateAuthorization(authorization, OpenApiPermission.OPERATOR_SCAN_WRITE)
-        return success(requireNotNull(v3ImportService).commitScan(principal.userId, principal.accountId, document))
+        val source = OperatorImportSource(channel = "openapi", connectionId = principal.connectionId, userAgent = userAgent)
+        return success(requireNotNull(v3ImportService).commitScan(principal.userId, principal.accountId, document, source))
     }
 
     @GetMapping("/export")

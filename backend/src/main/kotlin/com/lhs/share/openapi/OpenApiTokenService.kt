@@ -74,7 +74,7 @@ class OpenApiTokenService(
     }
 
     /**
-     * 校验 token 与权限,返回归属 userId 和 accountId。
+     * 校验 token 与权限,返回归属 userId、accountId 和本次认证的连接 ID。
      * token 空 → 401;Mongo 无对应凭据 → 401;scope 不含任何必需权限 → 403。
      * 需要多个权限之一时用 [validateAnyAuthorization](如今日待办读取:operator:read 或 operator:daily-tasks:write)。
      */
@@ -112,7 +112,7 @@ class OpenApiTokenService(
             throw InventoryApiException(HttpStatus.FORBIDDEN, "forbidden", "API token lacks the required scope")
         }
         beta.requireAccess(entity.userId)
-        return OpenApiPrincipal(entity.userId, entity.accountId)
+        return OpenApiPrincipal(entity.userId, entity.accountId, entity.id)
     }
 
     /**
@@ -262,4 +262,12 @@ data class OpenApiTokenListItemDto(
 data class OpenApiPrincipal(
     val userId: String,
     val accountId: String,
-)
+) {
+    // Connection provenance belongs to this authentication, not to the account identity or its copies.
+    var connectionId: String? = null
+        private set
+
+    internal constructor(userId: String, accountId: String, connectionId: String?) : this(userId, accountId) {
+        this.connectionId = connectionId
+    }
+}
