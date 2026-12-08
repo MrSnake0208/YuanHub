@@ -18,4 +18,9 @@ data class OperatorScanReview(
     val warnings: List<com.lhs.share.hub.controller.operator.response.OperatorV3Issue>,
     val blockingErrors: List<com.lhs.share.hub.controller.operator.response.OperatorV3Issue>,
     val updatedAt: Instant = Instant.now(),
+    val channel: String? = null,
+    val connectionId: String? = null,
+    val producerName: String? = null,
+    val producerVersion: String? = null,
+    val userAgent: String? = null,
 )

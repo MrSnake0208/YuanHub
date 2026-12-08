@@ -26,4 +26,9 @@ data class OperatorV3ImportRecord(
     val revisions: Map<String, Long>,
     val importedAt: Instant = Instant.now(),
     val statuses: Map<String, String> = emptyMap(),
+    val channel: String? = null,
+    val connectionId: String? = null,
+    val producerName: String? = null,
+    val producerVersion: String? = null,
+    val userAgent: String? = null,
 )
