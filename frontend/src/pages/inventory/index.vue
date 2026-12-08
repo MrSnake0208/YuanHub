@@ -786,6 +786,10 @@
                               <span>{{ itemName("tianjifuchuan") }}</span>
                               <strong>约<b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.tianjiPity) }}</b>个保底</strong>
                             </p>
+                            <p class="resource-equivalent is-baijinbi">
+                              <span>{{ itemName("baijinbi") }}</span>
+                              <strong>约<b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.baijinbiDraws) }}</b>抽</strong>
+                            </p>
                           </div>
                           <div v-else-if="subcategory.id === 'bird-food-pack'" class="resource-summary">
                             <p class="resource-equivalent is-zhuyu">
