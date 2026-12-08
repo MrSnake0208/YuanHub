@@ -1,5 +1,5 @@
 <template>
-  <section class="condition-module" aria-labelledby="routine-settings-title">
+  <section v-if="!editorOnly" class="condition-module" aria-labelledby="routine-settings-title">
     <header class="condition-module-heading"><h3 id="routine-settings-title">我的日常安排</h3></header>
     <div class="condition-summary-grid">
       <button type="button" class="condition-summary-card" aria-haspopup="dialog" :disabled="disabled" @click="open('preferences')">
@@ -15,6 +15,8 @@
     </div>
 
     <slot />
+  </section>
+  <slot v-else name="trigger" :open="() => open('preferences')" />
     <PlannerSettingsPanel :open="Boolean(editor)" :title="editor === 'preferences' ? '派遣与购买体力' : '目前能刷的关卡'" :description="editor === 'preferences' ? '手工安排的次数不变，派遣体力按新设置计算。' : '选择已经通关、能够稳定刷取的最高关卡，保存为这个账号的设置。'" :save-label="editor === 'preferences' && today ? prepared ? '确认保存每日安排' : '预览影响' : '保存设置'" :dirty="dirty" :busy="busy" :error="localError || (stale ? '当前设置已更新，请关闭后重新打开，再进行修改。' : '')" :save-disabled="disabled || stale || !dirty" @close="close" @save="save">
       <fieldset v-if="editor === 'preferences'" class="routine-fields" :disabled="disabled || busy || stale">
         <legend class="sr-only">派遣与购买体力</legend>
@@ -49,7 +51,6 @@
         <p class="routine-help">规划只会从这些关卡及以下选择，不会安排尚未通关的层数。</p>
       </fieldset>
     </PlannerSettingsPanel>
-  </section>
 </template>
 
 <script setup>
@@ -62,7 +63,7 @@ import { DISPATCH_HOURS_MAX, DISPATCH_HOURS_MIN, dispatchCostPer, routineForDate
 import PlannerSelect from './PlannerSelect.vue'
 import PlannerSettingsPanel from './PlannerSettingsPanel.vue'
 
-const props = defineProps({ preferences: { type: Object, required: true }, levels: { type: Object, required: true }, accountId: String, planId: String, revision: Number, disabled: Boolean, today: String, lastDate: String })
+const props = defineProps({ preferences: { type: Object, required: true }, levels: { type: Object, required: true }, accountId: String, planId: String, revision: Number, disabled: Boolean, today: String, lastDate: String, editorOnly: Boolean })
 const fromDate = ref(''), endDate = ref(''), prepared = ref(false)
 const emit = defineEmits(['save-preferences', 'save-levels'])
 const editor = ref(''), draftPreferences = ref({}), draftLevels = ref({}), base = ref(''), draftBase = ref(''), loadedRevision = ref(0), busy = ref(false), localError = ref('')

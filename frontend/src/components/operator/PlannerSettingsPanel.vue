@@ -59,10 +59,17 @@ async function requestClose() {
   const token = generation
   if (props.dirty) {
     confirming.value = true
-    const discard = await dialog.confirm({ title: '放弃未保存的修改？', message: '已保存的设置会保留。继续编辑可以完成这次修改。', confirmText: '放弃修改', cancelText: '继续编辑' })
+    const choice = await dialog.choose({
+      title: '放弃未保存的修改？',
+      message: '已保存的设置会保留。',
+      choices: [
+        { value: 'edit', label: '继续编辑', tone: 'primary' },
+        { value: 'discard', label: '放弃修改', tone: 'planner-discard' },
+      ],
+    })
     if (token !== generation) return false
     confirming.value = false
-    if (!discard) return false
+    if (choice.value !== 'discard') return false
   }
   if (!props.open || props.busy || token !== generation) return false
   emit('close')
@@ -73,6 +80,7 @@ const backdropClose = useBackdropClose(requestClose, { busy: () => props.busy ||
 </script>
 
 <style scoped>
+:global(.dialog-choice.is-planner-discard) { color: var(--theme-danger-text, var(--rouge)); }
 .planner-settings-mask { position: fixed; inset: 0; z-index: var(--z-overlay-panel); display: flex; justify-content: flex-end; background: var(--theme-overlay, rgba(73, 59, 44, .38)); }
 .planner-settings-panel { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; max-height: 100vh; max-height: 100dvh; background: var(--surface); color: var(--ink); box-shadow: -8px 0 32px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.12); }
 .settings-panel-heading { display: flex; align-items: flex-start; gap: 12px; padding: calc(18px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }

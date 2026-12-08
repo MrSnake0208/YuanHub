@@ -153,10 +153,6 @@ button { touch-action: manipulation; }
 .target-star-select { width: 100%; }
 .tracker-star-anchor { position: relative; }
 .tracker-star-trigger { white-space: nowrap; }
-.tracker-star-popover { position: absolute; z-index: var(--z-popover); top: calc(100% + 7px); right: 0; left: 0; display: flex; flex-direction: column; gap: 9px; padding: 10px; }
-.tracker-star-popover::before { position: absolute; top: -6px; right: 20px; width: 10px; height: 10px; transform: rotate(45deg); }
-.tracker-popover-title { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1.5; }
-.tracker-popover-title svg { flex: none; }
 .tracker-star-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .tracker-star-controls select { width: 100%; min-width: 0; min-height: 40px; padding: 6px var(--field-select-end) 6px 6px; font-size: 10px; }
 .tracker-popover-actions { display: flex; justify-content: space-between; gap: 8px; }
@@ -593,15 +589,6 @@ button { touch-action: manipulation; }
 .planner-list-picker :deep(.plan-heading.external-actions .plan-title) { font: 700 18px/1.4 var(--font-s); }
 .planner-list-picker :deep(.plan-title-trigger) { min-height: 40px; gap: 4px; padding: 0; }
 .planner-list-picker :deep(.plan-title-trigger > svg) { width: 15px; height: 15px; }
-.planner-list-picker :deep(.plan-heading.external-actions .plan-first-create) {
-  min-height: 40px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--theme-accent-text, var(--accent-strong));
-  font-size: 13.5px;
-  font-weight: 600;
-}
 
 .planner-status { display: block; margin-top: 12px; }
 .status-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }

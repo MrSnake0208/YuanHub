@@ -1,5 +1,5 @@
 <template>
-  <PlannerSettingsPanel :open="opened" :title="'持续每日安排：' + (item?.label || '新项目')" description="仅用于当前子账号的这份培养清单。按日期范围占用体力并计入产出；结束后恢复原安排，新项目到期停止。" :dirty="true" :busy="busy" :error="localError" :save-disabled="disabled" :save-label="prepared ? '确认保存每日安排' : '预览每日安排'" @close="opened = false" @save="submit">
+  <PlannerSettingsPanel :open="opened" :title="'持续每日安排：' + (item?.label || '新项目')" description="仅用于当前子账号的这份养成清单。按日期范围占用体力并计入产出；结束后恢复原安排，新项目到期停止。" :dirty="dirty" :busy="busy" :error="localError" :save-disabled="disabled" :save-label="prepared ? '确认保存每日安排' : '预览每日安排'" @close="opened = false" @save="submit">
     <template v-if="item">
       <fieldset :disabled="busy || disabled">
       <details v-if="savedVersions.length"><summary>已设置的日期安排</summary><button v-for="(version, index) in savedVersions" :key="version.fromDate" type="button" class="daily-link saved-period" :disabled="version.fromDate > lastDate || (savedVersions[index + 1]?.fromDate || '9999-12-31') <= today" @click="selectVersion(index)">{{ version.fromDate }} 起 · {{ version.enabled ? '每天 ' + version.count + ' 次' : '已停用' }}</button></details>
@@ -42,16 +42,21 @@ const props = defineProps({ rules: Array, templates: Array, today: String, date:
 const emit = defineEmits(['preview', 'apply'])
 const creating = ref(false), endDate = ref('')
 const opened = ref(false), item = ref(null), fromDate = ref(''), count = ref(1), enabled = ref(true), busy = ref(false), localError = ref(''), prepared = shallowRef(null)
+const baseline = ref('')
+const draftSignature = computed(() => JSON.stringify([item.value, fromDate.value, endDate.value, count.value, enabled.value]))
+const dirty = computed(() => opened.value && draftSignature.value !== baseline.value)
 const savedVersions = computed(() => props.rules?.find(rule => rule.id === item.value?.id)?.versions || [])
 const latest = computed(() => props.templates?.find(template => template.id === item.value?.id))
 function open(entry) {
   creating.value = !entry; endDate.value = ''
   entry ||= createSpend('custom', { name: '新每日支出', label: '新每日支出', yield: {} })
   const rule = props.rules?.find(rule => rule.id === entry.id), version = customSpendRuleAt(rule, props.date)
-  item.value = version?.item ? { id: entry.id, ...version.item } : customSpendTemplate(entry)
+  item.value = customSpendTemplate(version?.item ? { id: entry.id, ...version.item } : entry)
   count.value = version?.item ? version.count : (entry.value ?? 1)
   fromDate.value = props.date >= props.today ? props.date : props.today
-  enabled.value = version ? version.enabled : true; localError.value = ''; prepared.value = null; opened.value = true
+  enabled.value = version ? version.enabled : true; localError.value = ''; prepared.value = null
+  baseline.value = draftSignature.value
+  opened.value = true
 }
 function selectVersion(index) {
   const version = savedVersions.value[index], next = savedVersions.value[index + 1]
@@ -59,7 +64,7 @@ function selectVersion(index) {
   endDate.value = next ? addCalendarDays(next.fromDate, -1) : ''
   if (endDate.value > props.lastDate) endDate.value = props.lastDate
   enabled.value = version.enabled
-  if (version.item) { item.value = { id: item.value.id, ...version.item }; count.value = version.count }
+  if (version.item) { item.value = customSpendTemplate({ id: item.value.id, ...version.item }); count.value = version.count }
 }
 function chooseTemplate(id) { const selected = props.templates?.find(entry => entry.id === id); item.value = selected ? JSON.parse(JSON.stringify(selected)) : createSpend('custom', { name: '新每日支出', label: '新每日支出', yield: {} }); prepared.value = null }
 function useLatest() { item.value = JSON.parse(JSON.stringify(latest.value)) }

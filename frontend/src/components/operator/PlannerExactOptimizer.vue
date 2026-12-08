@@ -39,7 +39,8 @@
           <div v-if="scenario.input.objective === 'extra'" class="exact-extra"><dt>还需额外体力</dt><dd>{{ scenario.summary.requiredExtra.toLocaleString() }}</dd></div>
         </dl>
         <p v-if="!scenario.result && scenario.summary && busy" class="exact-help">以上为快速估算，未确认最优。</p>
-        <p v-if="!scenario.result && !scenario.summary && !errors[scenario.id] && !scenario.id.startsWith('deadline-') && scenario.input.objective !== 'coins'" class="exact-help">快速估算未找到可行方案，可进一步计算确认。</p>
+        <p v-if="scenario.estimateSlower" class="exact-help">快速估算没有找到比零额外投入更快的安排，可进一步计算确认。</p>
+        <p v-else-if="!scenario.result && !scenario.summary && !errors[scenario.id] && !scenario.id.startsWith('deadline-') && scenario.input.objective !== 'coins'" class="exact-help">快速估算未找到可行方案，可进一步计算确认。</p>
         <template v-if="scenario.result?.solution">
           <p v-if="scenario.result.objective === 'overall' && scenario.result.status !== 'optimal'" class="exact-help">最短至少 {{ scenario.result.lowerBound }} 天。</p>
           <p v-if="scenario.result.objective === 'priority'" class="exact-help">{{ agentCompletionLabel(scenario.result) }}</p>
@@ -120,13 +121,16 @@ function groupSchedule(solution, showExtra) {
 }
 const scenarioCards = computed(() => scenarios.value.map(scenario => {
   const result = results.value[scenario.id]
-  return { ...scenario, result, summary: result?.solution || (!result && !errors.value[scenario.id] ? estimates.value[scenario.id] : null),
+  const estimate = !result && !errors.value[scenario.id] ? estimates.value[scenario.id] : null
+  const baseline = results.value['purchase-0']?.solution || estimates.value['purchase-0']
+  const estimateSlower = scenario.purchaseCount > 0 && estimate && baseline && estimate.etaDays > baseline.etaDays
+  return { ...scenario, result, estimateSlower, summary: result?.solution || (estimateSlower ? null : estimate),
     scheduleGroups: result?.solution ? groupSchedule(result.solution, scenario.id.startsWith('deadline-')) : [] }
 }))
 const showEstimateNote = computed(() => !busy.value && !Object.keys(results.value).length && scenarioCards.value.some(scenario => scenario.summary))
 function compactTitle(scenario) { return scenario.title.startsWith('当前设置 · ') ? scenario.title.slice('当前设置 · '.length) : scenario.title }
 const description = computed(() => props.input?.objective === 'coins' ? '先寻找最低白金币方案，再与固定购买档位对照；储备按各自的领取规则参与计算。'
-  : props.input?.objective === 'priority' ? '按培养清单顺序优先完成，比较不同购买档位。' : '以整张清单最早备齐为目标，比较不同购买档位。')
+  : props.input?.objective === 'priority' ? '按养成清单顺序优先完成，比较不同购买档位。' : '以整张清单最早备齐为目标，比较不同购买档位。')
 function resultLabel(result) { return result.status === 'optimal'
   ? result.objective === 'extra' ? '当前条件下补充体力最少' : result.objective === 'coins' ? '当前条件下白金币支出最低' : result.objective === 'priority' ? '按清单顺序优先完成的最优方案' : '当前条件下完成时间最短'
   : ({ feasible: '可完成，尚未确认最优', infeasible: '按当前条件，期限内无法完成', unknown: '暂未找到可行方案，无法判断是否可完成' }[result.status] || '计算结束') }

@@ -160,10 +160,6 @@
                 >
                   养成规划
                 </button>
-                <button v-if="canUseReserve" class="operator-tab-button" type="button" role="tab"
-                  id="operator-tab-reserve" aria-controls="operator-panel-reserve"
-                  :tabindex="activeTab === 'reserve' ? 0 : -1" :aria-selected="activeTab === 'reserve'"
-                  :class="{ on: activeTab === 'reserve' }" @click="setTab('reserve')">培养储备</button>
               </div>
               <button v-if="!growthTrackingEnabled" type="button" class="operator-tab-button" aria-haspopup="dialog"
                 @focus="$event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })"
@@ -1076,13 +1072,18 @@
             role="tabpanel"
             aria-labelledby="operator-tab-tracking"
             tabindex="0"
-            v-show="activeTab === 'tracking' && showRosterPanels"
+            v-show="activeTab === 'tracking' && (showRosterPanels || canUseReserve)"
             class="panel"
             :class="{ 'is-active': activeTab === 'tracking' }"
           >
             <OperatorGrowthTracker ref="growthTrackerRef"
               :game="gameFilter"
               :account-id="accountId"
+              :reserve-allowed="canUseReserve"
+              :reserve-request="reserveRequest"
+              :reserve-session="JSON.stringify([auth.userInfo?.id, accountId, gameFilter])"
+              :roster-ready="currentLoadedKey === accountId + ':' + gameFilter && catalogOperators.length > 0"
+              :favorites-ready="!favoriteLoading && !favoriteError"
               :current-entries="currentEntries"
               :catalog-entries="catalogOperators"
               :favorite-ids="favoriteAgentIds"
@@ -1154,15 +1155,6 @@
               </template>
             </OperatorGrowthTracker>
           </div>
-          <div v-if="canUseReserve && !visitedTabs.has('reserve')" id="operator-panel-reserve" role="tabpanel" aria-labelledby="operator-tab-reserve" hidden></div>
-          <div v-if="canUseReserve && visitedTabs.has('reserve')" v-show="activeTab === 'reserve'"
-            id="operator-panel-reserve" role="tabpanel" aria-labelledby="operator-tab-reserve" tabindex="0"
-            class="panel" :class="{ 'is-active': activeTab === 'reserve' }">
-            <OperatorReserveTab :key="JSON.stringify([auth.userInfo?.id, accountId, gameFilter])"
-              :account-id="accountId" :account-name="currentAccountName" :game="gameFilter"
-              :active="activeTab === 'reserve'" :refresh-key="subjectiveRefreshKey" :read-stock="readReserveStock"
-              @open-planner="openPlannerFromReserve" />
-          </div>
         </div>
       </section>
 
@@ -1191,6 +1183,7 @@
           type="button"
           role="tab"
           :aria-selected="activeTab === 'tracking'"
+          aria-controls="operator-panel-tracking"
           :class="{ on: activeTab === 'tracking' }"
           @click="openGrowthPlanningPreview"
         >
@@ -1567,7 +1560,6 @@ import {
 const OperatorGrowthTracker = defineAsyncComponent(function () {
   return import("../../components/operator/OperatorGrowthTracker.vue");
 });
-const OperatorReserveTab = defineAsyncComponent(() => import("../../components/operator/OperatorReserveTab.vue"));
 const PanelContribution = defineAsyncComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
 const DrawResourceEntry = defineAsyncComponent(() => import("../../components/inventory/DrawResourceEntry.vue"));
 import {
@@ -1713,8 +1705,7 @@ const visitedTabs = ref(new Set(activeTab.value ? ['catalog', activeTab.value] :
 watch(canUseRelationships, allowed => {
   if (!allowed && activeTab.value === "relationships") activeTab.value = "catalog";
 }, { immediate: true, flush: "sync" });
-// The roster sync prompt treats reserve and tracking alike.
-watch(activeTab, tab => setActiveOperatorTab(tab === "reserve" ? "tracking" : tab), { immediate: true, flush: "sync" });
+watch(activeTab, setActiveOperatorTab, { immediate: true, flush: "sync" });
 let operatorNavigationReady = false;
 let operatorNavigationSeq = 0;
 let operatorAccountDataReady = false;
@@ -2311,9 +2302,7 @@ function onRewardImported(targetAccountId) {
 }
 const canUseReserve = computed(() => growthTrackingEnabled && auth.isLoggedIn && Boolean(currentAccount.value) &&
   (isFeatureEnabled(FEATURE_KEYS.OPERATOR_RESERVE) || hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_RESERVE_USE)));
-watch(canUseReserve, allowed => {
-  if (!allowed && activeTab.value === "reserve") activeTab.value = "catalog";
-}, { flush: "sync" });
+const reserveRequest = ref(0);
 const canUseAutomaticPanel = computed(() => auth.isLoggedIn);
 const currentPanelAccount = computed(() => auth.isLoggedIn ? currentAccount.value : null);
 const panelAutoFillEnabled = computed(() => canUseAutomaticPanel.value && currentPanelAccount.value?.operator_panel_auto_fill !== false);
@@ -4510,15 +4499,6 @@ function flattenInventoryCurrent(data) {
   return result;
 }
 
-async function readReserveStock(account) {
-  const rows = await getInventoryCurrent({ accountId: account, entityType: "item" }, { fresh: true });
-  if (!Array.isArray(rows) || rows.some(row =>
-    row?.account_id !== account || row.entity_type !== "item" || !row.entries || typeof row.entries !== "object" ||
-    Array.isArray(row.entries) || Object.values(row.entries).some(entry => !Number.isSafeInteger(entry?.count) || entry.count < 0)
-  )) throw new Error("当前账号的库存响应不完整，请重新读取");
-  return flattenInventoryCurrent(rows);
-}
-
 async function loadCardGrowthGoals() {
   const account = accountId.value;
   const seq = ++cardGrowthGoalsSeq;
@@ -5747,7 +5727,7 @@ function handleCardPopoverOutside(event) {
   if (
     target &&
     target.closest &&
-    (target.closest(".ledger-popover") ||
+    (target.closest(".ledger-popover, .planner-growth-overlay") ||
       target.closest(".ledger-popover-trigger") ||
       target.closest(".ledger-status-menu"))
   )
@@ -7161,12 +7141,8 @@ async function openGrowthPlanningPreview() {
     });
     return;
   }
-  setTab("tracking");
-}
-
-function openPlannerFromReserve() {
-  setTab("tracking");
-  nextTick(() => document.getElementById("operator-tab-tracking")?.focus({ preventScroll: true }));
+  if (activeTab.value === "tracking") growthTrackerRef.value?.showToday();
+  else setTab("tracking");
 }
 
 function setTab(t) {
@@ -7184,7 +7160,9 @@ async function leaveRelationshipsThenSetTab(t) {
 function activateTab(t, expand = true) {
   if (t === "tracking" && !growthTrackingEnabled) return;
   if (t === "relationships" && !canUseRelationships.value) return;
-  if (t === "reserve" && !canUseReserve.value) return;
+  const openingReserve = t === "reserve";
+  if (openingReserve && !canUseReserve.value) return;
+  if (openingReserve) t = "tracking";
   const anchor = operatorTabsAnchor.value;
   const tabBar = operatorTabsBar.value;
   if (t !== activeTab.value && anchor && tabBar) {
@@ -7198,11 +7176,13 @@ function activateTab(t, expand = true) {
       });
     }
   }
-  if (expand && t !== "reserve" && canUseReserve.value && !operatorRosterReady.value)
+  if (expand && !openingReserve && canUseReserve.value && !operatorRosterReady.value)
     catalogEntryExpanded.value = true;
   if (!visitedTabs.value.has(t))
     visitedTabs.value = new Set(visitedTabs.value).add(t);
   activeTab.value = t;
+  if (openingReserve) reserveRequest.value++;
+  else if (t === "tracking") growthTrackerRef.value?.showToday();
   const currentKey = accountId.value + ":" + gameFilter.value;
   let currentLoad = Promise.resolve();
   if ((t === "current" || t === "tracking" || t === "relationships") && currentLoadedKey.value !== currentKey)
@@ -7293,6 +7273,7 @@ async function beforeAccountSwitch() {
   if (organizationDirty.value && !(await confirmOrganizationDiscard())) return false;
   if (!(await confirmDrawDraft())) return false;
   if (contextSeq !== currentContextSeq || accountSwitchBusy.value) return false;
+  if (growthTrackerRef.value && !(await growthTrackerRef.value.beforeAccountSwitch())) return false;
   const dirtyCards = currentEntries.value.some(entry => cardDraftBaselines.value[entry.id] && cardHasDraft(entry));
   if (rewardEntryWorkspace.value?.hasDraft() || dirtyCards || starLoadoutIsDirty() || (!selectedScanReview.value && importText.value.trim() && !importResult.value)) {
     if (!(await dialog.confirm({ title: '放弃当前账号的未保存内容？', message: '切换账号会关闭当前草稿与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
@@ -7644,6 +7625,7 @@ function routeQueryValue(value) {
 
 function requestedOperatorTab(reserveAllowed = false) {
   const tab = routeQueryValue(route.query?.tab);
+  if (tab === 'tracking' && routeQueryValue(route.query?.planner) === 'reserve' && reserveAllowed) return 'reserve';
   if (tab === 'catalog' || tab === 'current' || (tab === 'tracking' && growthTrackingEnabled) ||
       (tab === 'relationships' && canUseRelationships.value) || (tab === 'reserve' && reserveAllowed)) return tab;
   return '';
@@ -7678,6 +7660,7 @@ async function consumeOperatorNavigation(initialReviewSeq) {
 
   const cleanedQuery = Object.assign({}, route.query);
   delete cleanedQuery.tab;
+  if (routeQueryValue(cleanedQuery.planner) === 'reserve') delete cleanedQuery.planner;
   delete cleanedQuery.focus;
   delete cleanedQuery.effect;
   delete cleanedQuery.account_id;
@@ -7689,8 +7672,8 @@ async function consumeOperatorNavigation(initialReviewSeq) {
 watch(
   function () {
     const tab = route.query.tab;
-    return [tab, route.query.focus, route.query.effect, route.query.review_record, route.query.review_operator, route.query.account_id,
-      routeQueryValue(tab) === "reserve" && canUseReserve.value];
+    return [tab, route.query.planner, route.query.focus, route.query.effect, route.query.review_record, route.query.review_operator, route.query.account_id,
+      (routeQueryValue(tab) === "reserve" || routeQueryValue(route.query.planner) === "reserve") && canUseReserve.value];
   },
   function () {
     if (operatorNavigationReady) void consumeOperatorNavigation();
@@ -8394,7 +8377,6 @@ onMounted(async function () {
   operatorAccountDataReady = true;
   operatorAccountDataLoaded.value = true;
   if (!activeTab.value && requestedOperatorTab(canUseReserve.value) === 'reserve') activateTab('reserve', false);
-  if (activeTab.value === "reserve" && !canUseReserve.value) activeTab.value = "catalog";
   void loadAgentFavorites();
   void loadScanReviews(true);
   const initialReviewSeq = scanReviewLoadSeq;

@@ -47,7 +47,7 @@
           <TodayCardLoading v-else-if="!reserveState && !calendarError" :loading="true" label="正在读取储备方案和库存…" />
           <p v-if="reserveMessage" class="daily-hint" role="status">
             {{ reserveMessage }}
-            <router-link v-if="reserveState?.status === 'no_plan'" :to="reserveTo">前往培养储备</router-link>
+            <router-link v-if="reserveState?.status === 'no_plan'" :to="reserveTo">前往储备试算</router-link>
           </p>
           <ul v-if="recommendations.length" class="daily-source-list">
             <li v-for="item in recommendations" :key="item.id" class="daily-source-row">
@@ -138,7 +138,7 @@ const dailyLimit = computed(() => monthlyCardTrainingLimit(props.monthlyCard, da
 const key = computed(() => JSON.stringify([owner.value, props.accountId, props.game, props.planId, date.value]))
 const dateLabel = computed(() => `${Number(date.value.slice(5, 7))}月${Number(date.value.slice(8, 10))}日`)
 const plannerTo = { path: '/operator', query: { tab: 'tracking' } }
-const reserveTo = { path: '/operator', query: { tab: 'reserve' } }
+const reserveTo = { path: '/operator', query: { tab: 'tracking', planner: 'reserve' } }
 const snapshot = ref(null), loading = ref(false), saving = ref(false), error = ref(''), denied = ref(false), notice = ref(''), confirming = ref(false)
 const savingAdoption = ref('')
 const firstReadPending = computed(() => !snapshot.value && !error.value && !props.contextError)

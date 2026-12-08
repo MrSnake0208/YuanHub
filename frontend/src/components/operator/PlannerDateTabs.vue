@@ -1,22 +1,24 @@
 <template>
-  <nav class="planner-dates" :aria-label="label" @keydown.esc="closeDateMenu(true)">
+  <nav class="planner-dates" :class="{ 'is-compact': compact }" :aria-label="label" @keydown.esc="closeDateMenu(true)">
     <div class="date-navigation">
       <span class="date-context"><span class="date-month"><CalendarDays :size="15" aria-hidden="true" />{{ monthLabel }}</span><small v-if="dates.length"><span class="date-current-status">{{ selectedStatus }} · </span>第 {{ activeIndex + 1 }} / {{ dates.length }} 条记录</small></span>
       <div class="date-actions">
-        <button v-if="fixed" type="button" class="date-step date-management" aria-label="重设日程起始日期" title="重设日程起始日期" :disabled="resetDisabled" @click="emit('reset')"><RotateCcw :size="17" aria-hidden="true" /></button>
-        <button v-if="pastCount" type="button" class="date-step date-management" :aria-label="hidePast ? '展开已过日程' : '收起已过日程'" :title="hidePast ? '展开已过日程' : '收起已过日程'" @click="emit('toggle-history')"><component :is="hidePast ? Eye : EyeOff" :size="17" aria-hidden="true" /></button>
-        <button v-if="dates.includes(today) && selected !== today" type="button" class="date-today" @click="emit('select', today)">返回今日</button>
+        <button v-if="fixed && !compact" type="button" class="date-step date-management" aria-label="重设日程起始日期" title="重设日程起始日期" :disabled="resetDisabled" @click="emit('reset')"><RotateCcw :size="17" aria-hidden="true" /></button>
+        <button v-if="pastCount && !compact" type="button" class="date-step date-management" :aria-label="hidePast ? '展开已过日程' : '收起已过日程'" :title="hidePast ? '展开已过日程' : '收起已过日程'" @click="emit('toggle-history')"><component :is="hidePast ? Eye : EyeOff" :size="17" aria-hidden="true" /></button>
+        <button v-if="!compact && dates.includes(today) && selected !== today" type="button" class="date-today" @click="emit('select', today)">返回今日</button>
         <button type="button" class="date-step date-adjacent" aria-label="前一天" title="前一天" :disabled="activeIndex <= 0" @click="step(-1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
         <button type="button" class="date-step date-adjacent" aria-label="后一天" title="后一天" :disabled="activeIndex >= dates.length - 1" @click="step(1)"><ChevronRight :size="18" aria-hidden="true" /></button>
-        <details v-if="fixed || pastCount" ref="dateMenu" class="date-menu">
+        <details v-if="fixed || pastCount || (compact && dates.includes(today) && selected !== today)" ref="dateMenu" class="date-menu">
           <summary aria-label="更多日程操作"><Ellipsis :size="19" aria-hidden="true" /></summary>
           <div class="date-menu-options">
+            <button v-if="compact && dates.includes(today) && selected !== today" type="button" @click="closeDateMenu(true); emit('select', today)">返回今日</button>
             <button v-if="pastCount" type="button" @click="closeDateMenu(true); emit('toggle-history')"><component :is="hidePast ? Eye : EyeOff" :size="16" aria-hidden="true" />{{ hidePast ? '展开已过日程' : '收起已过日程' }}</button>
             <button v-if="fixed" type="button" :disabled="resetDisabled" @click="closeDateMenu(true); emit('reset')"><RotateCcw :size="16" aria-hidden="true" />重设起始日期</button>
           </div>
         </details>
       </div>
     </div>
+    <div ref="strip" class="date-strip">
     <div ref="scroller" class="date-tabs" :class="{ dragging }" @pointerdown="onPointerDown" @pointermove="drag.move"
       @pointerup="drag.finish" @pointercancel="drag.finish" @lostpointercapture="drag.finish" @pointerleave="drag.leave"
       @click.capture="drag.click" @dragstart.prevent @keydown="onKeydown">
@@ -27,15 +29,17 @@
         :data-date="date" :aria-pressed="date === selected" :tabindex="date === selected ? 0 : -1"
         :aria-label="date + '，第' + (index + 1) + '条日程，' + dateStatus(date)" :title="date + ' · ' + dateStatus(date)"
         @click="emit('select', date)">
-        <span class="day-number">{{ date === today ? '今天' : '第 ' + (index + 1) + ' 天' }}</span>
+        <span class="day-number">{{ compact ? dateLabel(date) : date === today ? '今天' : '第 ' + (index + 1) + ' 天' }}</span>
         <time :datetime="date">{{ shortDate(date) }}</time>
-        <span class="date-status" :class="{ manual: manualPlans[date] }">
+        <i v-if="compact && manualPlans[date]" class="manual-date-dot" aria-hidden="true"></i>
+        <span v-if="!compact" class="date-status" :class="{ manual: manualPlans[date] }">
           <History v-if="isPast(date)" :size="11" aria-hidden="true" />
           <PenLine v-else-if="manualPlans[date]" :size="11" aria-hidden="true" />
           {{ statusLabel(date) }}
         </span>
       </button>
       </template>
+    </div>
     </div>
   </nav>
 </template>
@@ -46,9 +50,10 @@ import { CalendarDays, ChevronLeft, ChevronRight, Ellipsis, History, PenLine, Ey
 import { createPlannerDateDrag, plannerDateRevealOffset } from '../../data/plannerDateDrag.js'
 const props = defineProps({ dates: { type: Array, required: true }, selected: { type: String, required: true },
   manualPlans: { type: Object, default: () => ({}) }, today: { type: String, default: '' }, fixed: Boolean, pastCount: { type: Number, default: 0 }, hidePast: Boolean, resetDisabled: Boolean,
-  previewDates: { type: Array, default: () => [] }, pauseGaps: { type: Array, default: () => [] }, label: { type: String, default: '选择日程日期' } })
+  compact: Boolean, startDate: { type: String, default: '' }, previewDates: { type: Array, default: () => [] }, pauseGaps: { type: Array, default: () => [] }, label: { type: String, default: '选择日程日期' } })
 const emit = defineEmits(['select', 'reset', 'toggle-history'])
 const scroller = ref(null)
+const strip = ref(null)
 const dateMenu = ref(null)
 function closeDateMenu(restoreFocus = false) {
   if (!dateMenu.value?.open) return
@@ -66,6 +71,10 @@ const gapsByDate = computed(() => props.pauseGaps.reduce((rows, gap) => {
 const monthLabel = computed(() => { const [year, month] = props.selected.split('-'); return `${year} 年 ${Number(month)} 月` })
 function statusLabel(date) { return props.previewDates.includes(date) ? '规则预览' : isPast(date) ? '已过' : props.manualPlans[date] ? '自定义' : props.fixed ? '已保存' : '推荐方案' }
 const selectedStatus = computed(() => statusLabel(props.selected))
+const weekDay = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'UTC' })
+function dateLabel(date) {
+  return date === props.today ? '今天' : date === props.startDate ? '开始' : weekDay.format(new Date(date + 'T00:00:00Z'))
+}
 function shortDate(date) { const [, month, day] = date.split('-'); return Number(month) + '/' + Number(day) }
 function isPast(date) { return props.fixed && props.today && date < props.today }
 function dateStatus(date) { if (props.previewDates.includes(date)) return '每日规则预览，未保存日程'; return (isPast(date) ? '已过日期，可回顾，' : '') + (props.manualPlans[date] ? '已自定义' : props.fixed ? '已保存日程' : '推荐方案') }
@@ -96,8 +105,15 @@ async function revealSelected() {
   if (Math.abs(left - element.scrollLeft) > 1) element.scrollLeft = left
 }
 let observer
+function fitDates() {
+  if (props.compact && strip.value.clientWidth) {
+    const count = Math.max(1, Math.floor((strip.value.clientWidth - 8 + 3) / 57))
+    scroller.value.style.inlineSize = (count * 57 - 3 + 8) + 'px'
+  }
+  revealSelected()
+}
 watch(() => [props.selected, props.dates.join(',')], revealSelected, { immediate: true })
-onMounted(() => { observer = new ResizeObserver(revealSelected); observer.observe(scroller.value); document.addEventListener('pointerdown', dismissDateMenu); document.addEventListener('focusin', dismissDateMenu) })
+onMounted(() => { observer = new ResizeObserver(fitDates); observer.observe(strip.value); document.addEventListener('pointerdown', dismissDateMenu); document.addEventListener('focusin', dismissDateMenu) })
 onBeforeUnmount(() => { observer?.disconnect(); drag.dispose(); document.removeEventListener('pointerdown', dismissDateMenu); document.removeEventListener('focusin', dismissDateMenu) })
 </script>
 
@@ -122,6 +138,14 @@ onBeforeUnmount(() => { observer?.disconnect(); drag.dispose(); document.removeE
 @media (hover: hover) { button:hover:not(:disabled) { background: var(--cream); }.date-tab.selected:hover { background: var(--paper); } }
 button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 1px; }
 button:active:not(:disabled) { background: var(--paper); }
+.is-compact {
+  .date-menu { display: block; position: relative; }
+  .date-menu > summary { display: grid; place-items: center; list-style: none; }
+  .date-menu > summary::-webkit-details-marker { display: none; }
+  .date-menu-options { position: absolute; z-index: var(--z-popover); top: calc(100% + 4px); right: 0; display: grid; width: 192px; max-width: calc(100vw - 32px); gap: 4px; padding: 6px; }
+  .date-menu-options button { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); padding: 7px 8px; text-align: left; font: 13px/1.5 var(--font-b); }
+  .date-menu-options button > svg { flex: none; }
+}
 @media (max-width: 640px) {
   .date-menu > summary { border-radius: 8px; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
   .date-menu > summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
@@ -135,3 +159,29 @@ button:active:not(:disabled) { background: var(--paper); }
 </style>
 <style scoped src="./plannerDateTabsDesktop.css"></style>
 <style scoped src="./plannerDateTabsMobile.css"></style>
+
+<style scoped>
+.planner-dates.is-compact { display: flex; flex-direction: row-reverse; align-items: center; gap: 3px; margin: 0 -5px 10px; padding: 0 0 10px; border-bottom: 1px dashed var(--line); }
+.is-compact .date-navigation { flex: none; padding: 0; margin: 0; }
+.is-compact .date-context { display: none; }
+.is-compact .date-actions { display: flex; flex-wrap: nowrap; gap: 0; }
+.is-compact .date-step { display: grid; place-items: center; }
+.is-compact .date-step, .is-compact .date-menu > summary { width: 28px; min-width: 28px; height: 34px; min-height: 34px; }
+.is-compact .date-today { font-size: 12px; white-space: nowrap; }
+.is-compact .date-strip { flex: 1; min-width: 0; }
+.is-compact .date-tabs { min-width: 0; max-width: 100%; padding: 2px 4px; margin: 0; gap: 3px; scroll-padding-inline: 4px; scroll-snap-type: x mandatory; box-sizing: border-box; }
+.is-compact .date-tabs.dragging { scroll-snap-type: none; }
+.is-compact .date-tab { position: relative; display: grid; flex: 0 0 54px; place-items: center; min-width: 0; min-height: 48px; gap: 1px; padding: 4px; border: 0; scroll-snap-align: start; }
+.is-compact .date-pause-gap { flex: 0 0 111px; box-sizing: border-box; justify-content: center; scroll-snap-align: start; }
+.is-compact .date-tab.selected { box-shadow: none; background: var(--yellow); }
+.is-compact .date-tab time { font: 800 16px var(--font-d); white-space: nowrap; }
+.is-compact .day-number { font-size: 12px; white-space: nowrap; }
+.is-compact .date-menu > summary { border-radius: 8px; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
+.is-compact .date-menu > summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+.is-compact .date-menu[open] > summary { background: var(--paper); }
+.is-compact .date-menu-options { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.12); }
+.is-compact .date-menu-options button { border: 0; border-radius: 6px; background: transparent; color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
+.is-compact .date-menu-options button:hover:not(:disabled) { background: var(--cream); }
+.is-compact .date-menu-options button:disabled { opacity: .4; cursor: default; }
+.manual-date-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #8E72A4; }
+</style>
