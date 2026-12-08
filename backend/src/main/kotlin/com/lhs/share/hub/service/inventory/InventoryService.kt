@@ -52,8 +52,20 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Base64
 import java.util.UUID
+import java.util.regex.Pattern
 
 private val log = KotlinLogging.logger { }
+private val RECORD_ORDER = Sort.by(Sort.Order.desc("effectiveAt"), Sort.Order.desc("recordId"))
+
+data class InventoryRecordFilters(
+    val entryIds: List<String> = emptyList(),
+    val source: String? = null,
+    val searchSource: String? = null,
+    val kind: String? = null,
+    val recordId: String? = null,
+    val details: Boolean = false,
+    val includeTotal: Boolean = false,
+)
 
 /**
  * 库存与奖励服务(HubBackend.inventory_current / inventory_records)
@@ -1015,9 +1027,6 @@ class InventoryService(
         if (entity.stockEffect != APPLIED) recordRepository.save(entity.copy(stockEffect = APPLIED))
     }
 
-    /**
-     * 导入记录列表(entityType/from/to 可选过滤;按 effective_at 倒序,最新在前)。
-     */
     fun listRecords(
         userId: String,
         accountId: String,
@@ -1026,11 +1035,18 @@ class InventoryService(
         to: Instant?,
         cursor: String?,
         limit: Int,
+        filters: InventoryRecordFilters = InventoryRecordFilters(),
     ): InventoryRecordPageResponse {
         requireAccount(userId, accountId)
         validateEntityType(entityType)
         validateRange(from, to)
         if (limit !in 1..MAX_RECORDS_LIMIT) throw schemaError("limit must be between 1 and $MAX_RECORDS_LIMIT")
+        if (filters.entryIds.size > 200 || filters.entryIds.any { it.isBlank() || it.length > 128 } ||
+            (filters.source?.length ?: 0) > 128 ||
+            listOfNotNull(filters.searchSource, filters.recordId).any { it.isBlank() || it.length > 128 }
+        ) {
+            throw schemaError("Invalid record filters")
+        }
 
         val criteria = Criteria.where("userId").`is`(userId).and("accountId").`is`(accountId)
         if (entityType != null) criteria.and("entityType").`is`(entityType)
@@ -1039,23 +1055,98 @@ class InventoryService(
             if (from != null) time.gte(from)
             if (to != null) time.lt(to)
         }
-        cursor?.let { value ->
-            val decoded = decodeCursor(value)
-            criteria.andOperator(
-                Criteria().orOperator(
-                    Criteria.where("effectiveAt").lt(decoded.effectiveAt),
-                    Criteria.where("effectiveAt").`is`(decoded.effectiveAt).and("recordId").lt(decoded.recordId),
-                ),
+        if (filters.recordId != null) criteria.and("recordId").`is`(filters.recordId)
+        filters.source?.let { source ->
+            val channel = criteria.and("acquisitionChannel")
+            if (source.isEmpty()) channel.`in`(listOf(null, "")) else channel.`is`(source)
+        }
+        val matching = mutableListOf<Criteria>()
+        when (filters.kind) {
+            null -> Unit
+            "gain" -> criteria.and("recordType").`is`(REWARD_DELTA)
+            "count" -> criteria.and("recordType").`is`(STOCK_SNAPSHOT)
+            "use" -> {
+                criteria.and("recordType").`is`(RESOURCE_DELTA)
+                criteria.and("transactionId").not().regex("^(upgrade_|reset_)")
+            }
+            "grow" -> matching += Criteria().orOperator(
+                Criteria.where("recordType").`is`(CONSUMPTION_DELTA),
+                Criteria.where("recordType").`is`(RESOURCE_DELTA).and("transactionId").regex("^(upgrade_|reset_)"),
             )
+            "delta" -> criteria.and("recordType").`in`(REWARD_DELTA, CONSUMPTION_DELTA, RESOURCE_DELTA)
+            else -> throw schemaError("Invalid record kind")
+        }
+        if (filters.searchSource != null) {
+            val source = Criteria.where("acquisitionChannel").regex(Pattern.quote(filters.searchSource), "i")
+            matching += if (filters.entryIds.isEmpty()) source else Criteria().orOperator(
+                source,
+                Criteria.where("entries.id").`in`(filters.entryIds),
+            )
+        } else if (filters.entryIds.isNotEmpty()) {
+            criteria.and("entries.id").`in`(filters.entryIds)
+        }
+        val index = when {
+            filters.recordId != null -> "idx_user_account_record_unique"
+            filters.entryIds.size == 1 && filters.searchSource == null -> "idx_inventory_record_entry_page"
+            filters.kind == "count" && entityType != null -> "idx_inventory_snapshot_previous"
+            else -> "idx_inventory_record_page"
         }
         val query = Query(criteria)
-            .with(Sort.by(Sort.Order.desc("effectiveAt"), Sort.Order.desc("recordId")))
+        if (matching.isNotEmpty()) query.addCriteria(Criteria().andOperator(*matching.toTypedArray()))
+        val total = if (filters.includeTotal && cursor == null) {
+            hubMongoTemplate.count(Query.of(query).withHint(index), InventoryRecord::class.java, "inventory_records")
+        } else {
+            null
+        }
+        val pageCriteria = cursor?.let {
+            val decoded = decodeCursor(it)
+            beforeRecord(decoded.effectiveAt, decoded.recordId)
+        }
+        val pageQuery = query
+            .with(RECORD_ORDER)
             .limit(limit + 1)
-        val records = hubMongoTemplate.find(query, InventoryRecord::class.java, "inventory_records")
+            .withHint(index)
+        if (pageCriteria != null) pageQuery.addCriteria(pageCriteria)
+        val records = hubMongoTemplate.find(pageQuery, InventoryRecord::class.java, "inventory_records")
         val hasNext = records.size > limit
         val page = records.take(limit)
         val nextCursor = if (hasNext) page.lastOrNull()?.let(::encodeCursor) else null
-        return InventoryRecordPageResponse(page.map(InventoryRecordListItemDto::of), nextCursor)
+        val entries = page.map { record ->
+            if (!filters.details) InventoryRecordListItemDto.of(record)
+            else InventoryRecordListItemDto.of(record, previousSnapshotCounts(record), pairedUpgradeRecordId(record))
+        }
+        return InventoryRecordPageResponse(entries, nextCursor, total)
+    }
+
+    private fun beforeRecord(at: Instant, recordId: String) = Criteria().orOperator(
+        Criteria.where("effectiveAt").lt(at),
+        Criteria.where("effectiveAt").`is`(at).and("recordId").lt(recordId),
+    )
+
+    private fun previousSnapshotCounts(record: InventoryRecord): Map<String, Long> {
+        if (record.recordType != STOCK_SNAPSHOT) return emptyMap()
+        val scope = Criteria.where("userId").`is`(record.userId)
+            .and("accountId").`is`(record.accountId)
+            .and("entityType").`is`(record.entityType)
+            .and("recordType").`is`(STOCK_SNAPSHOT)
+        val query = Query(scope)
+            .addCriteria(beforeRecord(record.effectiveAt, record.recordId))
+            .with(RECORD_ORDER)
+            .limit(1)
+            .withHint("idx_inventory_snapshot_previous")
+        return hubMongoTemplate.findOne(query, InventoryRecord::class.java, "inventory_records")
+            ?.entries.orEmpty().associate { it.id to it.count }
+    }
+
+    private fun pairedUpgradeRecordId(record: InventoryRecord): String? {
+        val transaction = record.transactionId?.takeIf { it.startsWith("upgrade_") } ?: return null
+        val (id, type) = when (record.recordType) {
+            CONSUMPTION_DELTA -> "upgrade:$transaction:undo:${record.entityType}" to RESOURCE_DELTA
+            RESOURCE_DELTA -> "upgrade:$transaction:${record.entityType}" to CONSUMPTION_DELTA
+            else -> return null
+        }
+        return recordRepository.findByUserIdAndAccountIdAndRecordId(record.userId, record.accountId, id)
+            ?.takeIf { it.transactionId == transaction && it.recordType == type }?.recordId
     }
 
     // ==================== 查询 ====================

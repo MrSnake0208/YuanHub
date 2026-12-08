@@ -1,6 +1,7 @@
 <template>
   <div
     class="inventory-tabs tool-workspace-tabs"
+    :class="{ 'is-ledger': activeTab !== 'manifest' }"
     role="tablist"
     @keydown="onWorkspaceTabKeydown"
     @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus"
@@ -28,9 +29,7 @@
       :class="{ on: activeTab === 'acquired' }"
       @click="$emit('select', 'acquired')"
     >
-      <CalendarDays :size="17" aria-hidden="true" /><span
-        >统计报告</span
-      >
+      <Sparkles :size="17" aria-hidden="true" /><span>统计</span>
     </button>
     <button
       type="button"
@@ -42,13 +41,13 @@
       :class="{ on: activeTab === 'records' }"
       @click="$emit('select', 'records')"
     >
-      <History :size="17" aria-hidden="true" /><span>操作历史</span>
+      <History :size="17" aria-hidden="true" /><span>历史</span>
     </button>
   </div>
 </template>
 
 <script setup>
-import { CalendarDays, History, Layers3 } from '@lucide/vue'
+import { History, Layers3, Sparkles } from '@lucide/vue'
 import { onWorkspaceTabKeydown, onWorkspaceTabFocus } from '../../utils/workspaceTabs.js'
 defineProps({ activeTab: { type: String, required: true } })
 defineEmits(['select'])
@@ -98,3 +97,8 @@ defineEmits(['select'])
 </style>
 <style scoped src="./inventoryWorkspaceTabsDesktop.css"></style>
 <style scoped src="./inventoryWorkspaceTabsMobile.css"></style>
+<style scoped>
+.inventory-tabs.is-ledger { display: flex; width: 100%; border-bottom: 1px solid var(--line); }
+.inventory-tabs.is-ledger button { min-height: 44px; padding-inline: 14px; border-width: 0 0 2px; background: transparent; }
+.inventory-tabs.is-ledger button[aria-selected="true"] { background: var(--yellow); color: var(--on-pastel, var(--ink)); }
+</style>

@@ -43,7 +43,28 @@ export function listRecords(options?: {
   to?: string
   cursor?: string | null
   limit?: number
-}): Promise<InventoryRecordPage>
+  item?: string | string[]
+  source?: string
+  searchSource?: string
+  kind?: 'gain' | 'use' | 'grow' | 'count' | 'delta'
+  recordId?: string
+  details?: boolean
+  includeTotal?: boolean
+}, readOptions?: { fresh?: boolean; expectedUserId?: string }): Promise<InventoryHistoryPage>
+interface InventoryHistoryPage extends InventoryRecordPage {
+  items: Array<InventoryRecordPage['items'][number] & {
+    paired_record_id?: string | null
+    entries: Array<InventoryRecordPage['items'][number]['entries'][number] & {
+      previous_count?: number | null
+      original_count?: number | null
+    }>
+  }>
+  total?: number | null
+}
+export function readInventoryMailbox(accountId: string, expectedUserId: string): Promise<{
+  white_coin_mails: Array<{ count: number; coins_per_mail: number }>
+  fu_chuan_mail_count: number
+}>
 export function exportInventory(options: {
   accountId?: string
   scope?: 'all'

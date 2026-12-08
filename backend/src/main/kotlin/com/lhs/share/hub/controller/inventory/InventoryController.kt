@@ -26,6 +26,7 @@ import com.lhs.share.hub.controller.inventory.response.InventoryItemSummaryRespo
 import com.lhs.share.hub.controller.inventory.response.InventoryRecordPageResponse
 import com.lhs.share.hub.service.inventory.EntityCatalogService
 import com.lhs.share.hub.service.inventory.InventoryAgentFavoriteService
+import com.lhs.share.hub.service.inventory.InventoryRecordFilters
 import com.lhs.share.hub.service.inventory.InventoryService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -206,7 +207,7 @@ class InventoryController(
     /**
      * 导入记录列表(需登录;entity_type/from/to 可选过滤,按 effective_at 倒序)。
      */
-    @Operation(summary = "导入记录列表")
+    @Operation(summary = "库存记录列表", description = "筛选后按生效时间倒序分页。from 含起点，to 不含终点。")
     @InventoryReadResponses
     @RequireJwt
     @GetMapping("/records")
@@ -227,6 +228,19 @@ class InventoryController(
             ),
         )
         @RequestParam(name = "limit", required = false, defaultValue = "50") limit: Int,
+        @Parameter(description = "道具或密探 ID，可重复传入，匹配其中任一项")
+        @RequestParam(name = "item", required = false) items: List<String>?,
+        @Parameter(description = "精确匹配记录来源，空字符串匹配未标注来源")
+        @RequestParam(name = "source", required = false) source: String?,
+        @Parameter(description = "来源文字搜索，与 item 任一匹配即可")
+        @RequestParam(name = "search_source", required = false) searchSource: String?,
+        @Parameter(schema = Schema(allowableValues = ["gain", "use", "grow", "count", "delta"]))
+        @RequestParam(name = "kind", required = false) kind: String?,
+        @RequestParam(name = "record_id", required = false) recordId: String?,
+        @Parameter(description = "返回上次快照数量及关联的升级或返还记录编号")
+        @RequestParam(name = "details", defaultValue = "false") details: Boolean,
+        @Parameter(description = "首页返回筛选后的记录总数")
+        @RequestParam(name = "include_total", defaultValue = "false") includeTotal: Boolean,
     ): ApiResult<InventoryRecordPageResponse> = success(
         inventoryService.listRecords(
             helper.requireUserId(),
@@ -236,6 +250,7 @@ class InventoryController(
             to?.toInstant(),
             cursor,
             limit,
+            InventoryRecordFilters(items.orEmpty(), source, searchSource, kind, recordId, details, includeTotal),
         ),
     )
 

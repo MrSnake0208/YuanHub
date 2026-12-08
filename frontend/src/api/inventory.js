@@ -160,9 +160,8 @@ export async function exportInventory({ accountId, scope, include, from, to }) {
   return validateInventoryExchangeDocument(data)
 }
 
-// 导入记录列表（GET，需登录）——{ accountId, entityType?, from?, to?, cursor?, limit? }，按 effective_at 倒序（游标分页）
-// 返回 { items: [{ account_id, record_id, record_type, entity_type, acquisition_channel, staminaCost?, effective_at, received_at, stock_effect, entries }], next_cursor }
-export async function listRecords({ accountId, entityType, from, to, cursor, limit } = {}, { expectedUserId, fresh = false } = {}) {
+// 库存记录（游标分页，from 含起点、to 不含终点）。details 返回上次快照数量和关联升级记录。
+export async function listRecords({ accountId, entityType, from, to, cursor, limit, item, source, searchSource, kind, recordId, details, includeTotal } = {}, { expectedUserId, fresh = false } = {}) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   if (entityType != null && entityType !== '') params.set('entity_type', entityType)
@@ -170,9 +169,20 @@ export async function listRecords({ accountId, entityType, from, to, cursor, lim
   if (to != null) params.set('to', to)
   if (cursor != null && cursor !== '') params.set('cursor', cursor)
   if (limit != null) params.set('limit', String(limit))
+  for (const id of Array.isArray(item) ? item : item ? [item] : []) params.append('item', id)
+  if (source != null) params.set('source', source)
+  if (searchSource) params.set('search_source', searchSource)
+  if (kind) params.set('kind', kind)
+  if (recordId) params.set('record_id', recordId)
+  if (details) params.set('details', 'true')
+  if (includeTotal) params.set('include_total', 'true')
   const qs = params.toString()
   const page = await request(PATH + '/records' + (qs ? '?' + qs : ''), { auth: true, ...(expectedUserId === undefined ? {} : { expectedUserId }), ...(fresh ? { headers: { 'Cache-Control': 'no-cache' } } : {}) })
   return deserializeInventoryRecordPage(page)
+}
+
+export function readInventoryMailbox(accountId, expectedUserId) {
+  return request(PATH + '/mailbox-reserve?' + new URLSearchParams({ account_id: accountId }), { auth: true, expectedUserId, fresh: true })
 }
 
 export async function changeHeartPaperCount(accountId, { recordId, agentId, value, expectedCount }, expectedUserId) {

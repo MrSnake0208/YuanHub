@@ -37,6 +37,18 @@ import java.time.Instant
     name = "idx_user_account_entity_effective",
     def = "{'userId': 1, 'accountId': 1, 'entityType': 1, 'effectiveAt': 1}",
 )
+@CompoundIndex(
+    name = "idx_inventory_record_page",
+    def = "{'userId': 1, 'accountId': 1, 'effectiveAt': -1, 'recordId': -1}",
+)
+@CompoundIndex(
+    name = "idx_inventory_record_entry_page",
+    def = "{'userId': 1, 'accountId': 1, 'entries.id': 1, 'effectiveAt': -1, 'recordId': -1}",
+)
+@CompoundIndex(
+    name = "idx_inventory_snapshot_previous",
+    def = "{'userId': 1, 'accountId': 1, 'entityType': 1, 'recordType': 1, 'effectiveAt': -1, 'recordId': -1}",
+)
 data class InventoryRecord(
     @Id
     val id: String? = null,
