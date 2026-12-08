@@ -50,7 +50,11 @@
 }
 
 @media (min-width: 768px) {
-  .auth-sec { max-width: 512px; }
+  .auth-wrap {
+    max-width: 560px;
+    padding-inline: 24px;
+  }
+  .auth-head, .auth-foot { text-align: center; }
 }
 
 @media (max-width: 767px) {

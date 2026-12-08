@@ -1,8 +1,11 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (min-width: 1200px) {
 .auth-wrap {
+  max-width: 560px;
   padding-top: 72px;
+  padding-inline: 24px;
 }
+.auth-head, .auth-foot { text-align: center; }
 .auth-brand {
   display: inline-flex;
   align-items: center;
@@ -34,7 +37,6 @@
   font-size: 13px;
 }
 .auth-sec {
-  max-width: 512px;
   padding: 36px 0 0;
 }
 .auth-card {
