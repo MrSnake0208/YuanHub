@@ -143,3 +143,73 @@ export function requestPwaInstall() {
   })
   return installRequest
 }
+
+export function getPwaInstallSteps(navigatorLike = typeof navigator !== 'undefined' ? navigator : null) {
+  const ua = navigatorLike?.userAgent || ''
+  if (detectIos(navigatorLike)) {
+    return detectSafari(navigatorLike)
+      ? {
+          device: 'ios-safari', group: 'ios', label: 'iPhone / iPad Safari',
+          title: '把 YuanHub 添加到主屏幕',
+          caption: '在 Safari 底栏点「分享」，再选「添加到主屏幕」',
+          steps: [
+            { text: '点屏幕底部的「分享」按钮' },
+            { text: '往下滑，选择「添加到主屏幕」' },
+            { text: '如显示「作为 Web App 打开」，保持开启，再点右上角「添加」' }
+          ]
+        }
+      : {
+          device: 'ios-other', group: 'ios', label: 'iPhone / iPad（非 Safari）',
+          title: '先用 Safari 打开，再添加到主屏幕',
+          steps: [
+            { text: '用 Safari 打开本页', copyLink: true },
+            { text: '点底部「分享」，选择「添加到主屏幕」' },
+            { text: '如显示「作为 Web App 打开」，保持开启，再点右上角「添加」' }
+          ]
+        }
+  }
+
+  if (detectAndroid(navigatorLike)) {
+    return /Chrome/i.test(ua) && !/SamsungBrowser|EdgA|OPR|UCBrowser|MiuiBrowser|MicroMessenger|MQQBrowser|QQ\/|; wv/i.test(ua)
+      ? {
+          device: 'android-chrome', group: 'android', label: '安卓 Chrome',
+          title: '通过 Chrome 菜单放到桌面',
+          promptTitle: '把 YuanHub 放到桌面',
+          caption: '确认安装后，YuanHub 会像普通 App 一样出现在桌面',
+          steps: [
+            { text: '点 Chrome 右上角的「⋮」菜单' },
+            { text: '选择「添加到主屏幕」或「安装应用」' },
+            { text: '在弹出框里点「安装」确认' }
+          ]
+        }
+      : {
+          device: 'android-other', group: 'android', label: '安卓浏览器',
+          title: '从菜单添加，或换用 Chrome 打开',
+          steps: [
+            { text: '打开浏览器菜单。如果找不到安装入口，用 Chrome 打开本页', copyLink: true },
+            { text: '选择「添加到桌面」或「安装应用」' },
+            { text: '在系统提示里点「安装」确认' }
+          ]
+        }
+  }
+
+  return /(Chrome|Edg)\//i.test(ua) && !/OPR\/|Electron\/|MicroMessenger|QQBrowser/i.test(ua)
+    ? {
+        device: 'desktop-chromium', group: 'desktop', label: '电脑 Chrome / Edge',
+        title: '从浏览器地址栏安装到桌面',
+        promptTitle: '把 YuanHub 安装到电脑桌面',
+        caption: '安装后会以独立窗口运行，打开更快、不占浏览器标签',
+        steps: [
+          { text: '点地址栏右侧的「安装」小图标（或在菜单里选「安装 YuanHub」）' },
+          { text: '在确认框里点「安装」，之后可从桌面或启动台打开' }
+        ]
+      }
+    : {
+        device: 'desktop-other', group: 'desktop', label: '电脑浏览器',
+        title: '换用 Chrome 或 Edge 安装到桌面',
+        steps: [
+          { text: '用 Chrome 或 Edge 打开本页', copyLink: true },
+          { text: '点地址栏右侧的安装图标，确认后即可放到桌面' }
+        ]
+      }
+}
