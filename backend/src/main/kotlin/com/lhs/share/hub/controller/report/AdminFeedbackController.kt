@@ -16,10 +16,10 @@ import com.lhs.share.hub.controller.report.response.FeedbackUnreadItem
 import com.lhs.share.hub.controller.report.response.FeedbackVersionOptionResponse
 import com.lhs.share.hub.repository.FeedbackDiagnosticFilter
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
+import com.lhs.share.hub.service.report.FeedbackAccessService
 import com.lhs.share.hub.service.report.FeedbackPublicAdministrationService
 import com.lhs.share.hub.service.report.FeedbackReportService
 import com.lhs.share.hub.service.report.FeedbackWorkflowService
-import com.lhs.share.service.UserService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -50,18 +50,18 @@ class AdminFeedbackController(
     private val feedbackReportService: FeedbackReportService,
     private val workflowService: FeedbackWorkflowService,
     private val helper: AuthenticationHelper,
-    private val userService: UserService,
+    private val access: FeedbackAccessService,
 ) {
     data class ChangeAreaRequest(val workArea: String, val note: String)
     data class ParkRequest(val reason: String? = null, @field:Size(max = 1000) val reply: String? = null)
     data class MarkReadRequest(val messageId: String)
 
-    @Operation(summary = "获取授权工单详情", description = "提交人邮箱仅在此后台详情返回，无邮箱时为 null。")
+    @Operation(summary = "获取授权工单详情", description = "仅超级管理员可见提交人邮箱；其他处理人返回 null。")
     @GetMapping("/{id}")
     fun detail(@PathVariable id: String): ResponseEntity<ApiResult<AdminFeedbackDetailResponse>> {
-        val detail = feedbackReportService.getById(helper.requireUserId(), id, adminMode = true, includeParking = true)
-        val reporterId = detail.reporter.id
-        val email = userService.findByUsersId(listOf(reporterId))[reporterId]?.email?.takeIf { it.isNotBlank() }
+        val viewer = helper.requireUserId()
+        val detail = feedbackReportService.getById(viewer, id, adminMode = true, includeParking = true)
+        val email = access.reporterEmailFor(viewer, detail.reporter.id)
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .body(success(AdminFeedbackDetailResponse(detail, email)))

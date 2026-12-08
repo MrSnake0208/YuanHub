@@ -92,6 +92,17 @@ class FeedbackReportServiceTest {
         every { userInfoService.get("user") } returns MaaUserInfo("user", "用户")
     }
 
+    @Test
+    fun `新反馈按有效接收范围排除发送者且不给无处理权限者发送私有内容`() {
+        prepareCreate()
+        every { accessService.receiverUserIds("YUANASSIST") } returns setOf("subscribed", "user")
+        every { accessService.operatorUserIds("YUANASSIST") } returns setOf("operator")
+        every { accessService.canViewTicket("subscribed", any()) } returns false
+        service.create("user", FeedbackReportCreateRequest(type = "BUG", category = "YUANASSIST", content = "私有内容"))
+        verify(exactly = 1) { notificationService.create("subscribed", "FEEDBACK_ASSIGNED", any(), "收到一条新的反馈", "FEEDBACK", any(), 0) }
+        verify(exactly = 1) { notificationService.create(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["BUG", "EXPERIENCE", "FEATURE", "CONTENT", "ACCOUNT", "REPORT", "OTHER"])
     fun `七种类型均可提交日历并回读且不自动公开`(type: String) {

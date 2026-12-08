@@ -894,14 +894,14 @@ class FeedbackReportService(
         val ticketId = checkNotNull(ticket.id)
         val category = normalizedTicketFields(ticket).category
         val categoryLabel = categories.label(category) ?: category
-        feedbackAccessService.operatorUserIds(category)
+        feedbackAccessService.receiverUserIds(category)
             .filter { it != ticket.reporterUserId }
             .forEach { receiverId ->
                 notificationService.create(
                     userId = receiverId,
                     kind = "FEEDBACK_ASSIGNED",
                     title = "$categoryLabel 有新反馈",
-                    body = ticket.content.take(100),
+                    body = if (feedbackAccessService.canViewTicket(receiverId, ticket)) ticket.content.take(100) else "收到一条新的反馈",
                     refType = "FEEDBACK",
                     refId = ticketId,
                     messageIndex = 0,

@@ -116,7 +116,7 @@ cd backend
 
 `GET /v1/reports/access` 的 `available_categories` / `available_areas` / `available_work_areas` 使用同一动态目录中的可见板块；`category_catalog` 返回完整目录（含 `hidden`，旧数据默认 `false`），供板块管理和历史名称展示。缺少日历的空库或旧目录提供 `CALENDAR` /「活动日历」且只出现一次；已有同名自定义板块复用其 key，并通过可选 `builtin_key=CALENDAR` 标识语义。该标识只供来源预填，提交、筛选、授权和流转必须使用返回的实际 key，不能把别名当成授权。自定义日历改名后标识仍保留。目录读取不写库；后续管理员目录编辑沿用原乐观锁持久化补齐结果。
 
-普通用户可选日历提交自己的工单，但不因此获得管理权限。非超级管理员必须显式授予实际日历 key 的运营范围；活动日历内容维护权限不授予反馈查看或操作权。超级管理员延续已有全部目录范围语义。未修改授权集合、历史归属、消息与未读字段。
+普通用户可选日历提交自己的工单，但不因此获得管理权限。非超级管理员须在实际日历 key 上拥有运营授权或负责人身份；活动日历内容维护权限不授予反馈查看或操作权。超级管理员延续已有全部目录范围语义。历史工单归属、消息与未读字段不变。
 
 日历入口 `/feedback?new=1&category=CALENDAR` 默认问题反馈；招募线索入口额外携带 `type=CONTENT`。前端等待目录后解析到实际 key，不从链接读取正文、账号或日程。
 
@@ -124,13 +124,23 @@ cd backend
 
 用户和管理员的私有详情返回 `public_consent`。缺少字段的旧请求/旧文档视为未授权，不自动补授权。管理员发布接口 `PATCH /v1/admin/feedback/{id}/publish` 先校验原有管理权限，再要求工单 `public_consent=true`，未授权返回业务 403 且不写公开字段。管理员不能代替用户修改授权；已公开的历史记录仍可经管理员接口更新状态或取消公开。未授权的历史记录不能重新发布或修改公开摘要。
 
+### 分类负责人和成员授权
+
+超级管理员在现有授权记录设置 `owner_areas`。旧记录缺少此字段按空集读取，不需要迁移。负责人自动获得对应分类的处理权，不获得目录管理、删除整条授权或设置负责人身份的权限。撤销负责人身份不会修改其显式运营授权，也不会级联撤销其他成员的授权。
+
+`GET /v1/admin/feedback-access` 对负责人仅列出其分类有授权的成员，每条仅含这些分类的字段。候选查询仅接受完整邮箱或用户 ID，既不模糊匹配也不返回邮箱。本人、超级管理员和含旧 DEVELOPER 岗位的记录不能由负责人编辑。超级管理员的原搜索和编辑方式继续可用。
+
+负责人通过 `PUT /v1/admin/feedback-access/{userId}` 提交 `scope_areas`、`operator_areas`、`notification_areas` 和 `expected_revision`。服务端校验实际负责范围，在 Hub 事务内读取目标最新记录，保留范围外的运营与通知授权及全部兼容管理和负责分类；保存与审计同事务提交。版本不符或同时写入冲突返回 409，需刷新后重试。成员操作记为 `FEEDBACK_MEMBER_ACCESS_UPDATED`；超级管理员设置或撤销负责分类沿用 `FEEDBACK_ACCESS_UPDATED`（删除整条记录为 `FEEDBACK_ACCESS_DELETED`）。审计记录包括操作者、目标账号及变更前后的分类。先更新全部后端实例，再发布前端并启用负责人授权，避免旧实例保存时丢失新字段。
+
+后台工单详情的 `reporter_email` 仅在查看者为超级管理员时读取；其他处理人返回 null。集成令牌详情及依赖它的 MCP 默认返回 null。显式传 `include_reporter_email=true` 后，仍须通过工单与令牌范围校验，且令牌所属账号当前为超级管理员。列表、流转事件、通知正文和玩家工单不附加登记邮箱。
+
 ### 按板块查看和处理工单
 
 持有工单所在板块的 `operatorAreas` 授权或属于超级管理员，即可查看和处理工单。调整板块使用 `POST /v1/admin/feedback/{id}/work-area`，需同时有来源和目标板块权限。历史分工字段不参与授权、不再写入、不迁移；处理记录保留。
 
 移除 `POST /v1/admin/feedback/{id}/claim`、`POST /v1/admin/feedback/{id}/assign`、`GET /v1/admin/feedback/{id}/assignees`；旧 `handoff`、`return` 路径继续不提供。列表和详情不再返回 `workflow_stage`、`operator_assignee_user_id`、`operator_assignee_name`、`viewer_can_take_over`。
 
-玩家追加消息时，通知该板块获授权的已激活账号及超级管理员，按账号去重并排除发送者。新反馈的通知规则不变。
+玩家追加消息时，通知该板块获授权的已激活账号及超级管理员，按账号去重并排除发送者。新工单发给该分类已激活的有效接收人，排除提交人。未编辑的旧运营继续自动接收；编辑时可单独关闭本分类提醒，不会移除处理权限。仅接收通知而无工单查看权的账号不收到正文摘要。
 
 `GET /v1/admin/feedback/queue` 接受 `queue`（默认 `PENDING`）、`page`（默认 1）、`pageSize`（默认 20，1–100）、`workArea`、`type`、`q`、`sortBy`（默认 `updatedAt`，仅 `createdAt`/`updatedAt`）和 `sortOrder`（默认 `desc`，仅 `asc`/`desc`，不区分大小写）。授权和筛选在数据库分页前生效，计数使用相同条件的 `total`。
 

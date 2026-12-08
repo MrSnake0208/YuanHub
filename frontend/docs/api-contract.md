@@ -774,17 +774,23 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 | POST /v1/reports/{id}/messages | JWT | {content,media_ids?,actor_mode?} | 更新后的工单 |
 | GET /v1/reports/{id}/attachments/{mediaId} | JWT | 无 | 原始文件二进制 |
 | PATCH /v1/reports/{id}/status | JWT | {status,actor_mode?} | 更新后的工单 |
-| GET /v1/reports/access | JWT | 无 | 当前用户的接收/管理板块及超级管理员标识 |
-| GET /v1/admin/feedback-access | 超级管理员 | 无 | 授权列表 |
+| GET /v1/reports/access | JWT | 无 | 当前用户的接收、管理板块，实际处理范围 operator_areas，负责分类 owner_areas 及超级管理员标识 |
+| GET /v1/admin/feedback-access | 超级管理员或分类负责人 | 无 | 授权列表（含 revision、editable）；负责人只见自己分类上的部分 |
 | POST /v1/admin/feedback-categories | 超级管理员 | `{label}`，1–24 字符且不能与现有名称重复 | `{key,label}` |
 | PUT /v1/admin/feedback-categories/{key} | 超级管理员 | `{label}`，1–24 字符且不能与其他名称重复 | `{key,label}` |
-| GET /v1/admin/feedback-access/users | 超级管理员 | q,page,size，q 非空，size 1..10 | 已激活用户候选 {id,user_name,email,activated}[] |
-| PUT /v1/admin/feedback-access/{userId} | 超级管理员 | {receive_categories,manage_categories} | 授权结果 |
-| DELETE /v1/admin/feedback-access/{userId} | 超级管理员 | 无 | 无业务数据 |
+| GET /v1/admin/feedback-access/users | 超级管理员或分类负责人 | q,page,size，q 非空，size 1..10 | 已激活用户候选 {id,user_name,email?,activated}[] |
+| PUT /v1/admin/feedback-access/{userId} | 超级管理员或分类负责人 | 见下文 | 授权结果（按操作者范围返回） |
+| DELETE /v1/admin/feedback-access/{userId} | 超级管理员 | expected_revision? | 无业务数据 |
 
 `public_consent` 默认 false，与 `client_info_consent` 独立，私有详情会返回授权状态。未授权无需标题；授权后 `title` 必填（最多 120 字符），空标题返回业务 400。授权不自动发布。`PATCH /v1/admin/feedback/{id}/publish` 在既有管理权限之外要求明确授权，否则返回业务 403 且不写入。管理员不能代替用户授予授权。缺少字段的旧记录按未授权处理，历史公开内容不自动撤下，仍允许取消公开。新前端协议需要同时加载本次后端改动。
 
-候选用户接口是反馈权限配置专用接口，不扩展登录用户搜索 /user/search 或 MaaUserInfo。邮箱只用于超级管理员检索和确认页面，授权文档仍以 user_id 为主键；保存时后端会重新查询用户并拒绝不存在或未激活用户。搜索词按普通文本匹配，不作为原始正则表达式执行。
+超级管理员沿用原候选搜索，可按邮箱和昵称检索；只有其候选结果含邮箱。负责人只能按完整邮箱（忽略大小写）或用户 ID 精确查找已激活成员，结果不含邮箱，第二页起为空。授权列表均不含邮箱。
+
+超级管理员可在原授权请求中传 `owner_areas`：省略保留，空数组撤销全部负责人身份。负责分类自动计入当前用户的有效 `operator_areas`，不会写进目标的显式运营授权。`GET /v1/admin/access/me` 也返回 `owner_areas`。
+
+负责人写入示例：`{"scope_areas":["YUANASSIST"],"operator_areas":["YUANASSIST"],"notification_areas":[],"expected_revision":"absent"}`。两个授权数组只替换范围内的部分，空数组表示撤销这一项。`notification_areas` 是实际接收新反馈提醒的分类，包含原先自动接收的运营板块；授权列表返回此字段供编辑。旧客户端的 `receive_categories` 仍表示单独订阅，超级管理员原请求可以不传新字段。编辑时回传列表中的 `revision`；首次为该范围授权用 `absent`。超级管理员可选传 `expected_revision`。冲突返回业务 409，重新读取授权后再改。负责人不能传岗位、兼容管理或负责人字段，也不能改自己、超级管理员或旧 DEVELOPER 记录。
+
+`GET /v1/admin/feedback/{id}` 仅向超级管理员返回登记的 `reporter_email`，其他处理人或缺少邮箱时为 null。管理列表及玩家端不增加邮箱字段。`GET /open-api/feedback/{id}` 默认返回 null；显式传 `include_reporter_email=true` 时，先校验令牌 scope 和工单范围，再按令牌所属账号当前身份应用相同的邮箱规则。
 
 `GET /v1/reports/access` 的 `available_categories`、`available_areas` 和 `available_work_areas` 来自同一份后端板块目录，普通用户与管理员一致。超级管理员新增板块后，后端生成不可变的 `CUSTOM_...` 标识；改名只改变展示名称，工单和授权仍引用原标识。板块目录变更冲突返回 409，普通管理员写接口返回 403。板块不提供删除接口，以保留历史工单归属。
 

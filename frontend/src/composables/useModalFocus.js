@@ -95,7 +95,7 @@ function restore(entry) {
   target.focus({ preventScroll: entry.preventRestoreScroll })
 }
 
-export function useModalFocus(visible, panel, { initialFocus, onEscape, afterFocus, blocking = false, preventRestoreScroll = false, preventScroll = false }) {
+export function useModalFocus(visible, panel, { initialFocus, onEscape, afterFocus, shouldRestoreFocus, blocking = false, preventRestoreScroll = false, preventScroll = false }) {
   let entry
   function close() {
     if (!entry) return
@@ -104,7 +104,9 @@ export function useModalFocus(visible, panel, { initialFocus, onEscape, afterFoc
     stack.splice(stack.indexOf(closed), 1)
     syncModalProjection()
     unlisten()
-    nextTick(() => restore(closed))
+    nextTick(() => {
+      if (top() || shouldRestoreFocus?.() !== false) restore(closed)
+    })
   }
   watch(visible, open => {
     if (!open) return close()

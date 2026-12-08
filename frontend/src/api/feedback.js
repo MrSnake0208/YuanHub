@@ -325,16 +325,23 @@ export function updateFeedbackAccessGrant(userId, grant) {
     method: 'PUT',
     auth: true,
     body: {
-      receive_categories: grant.receiveCategories || grant.receiveAreas || [],
-      manage_categories: grant.manageCategories || grant.manageAreas || [],
-      feedback_roles: grant.feedbackRoles || [],
+      ...(grant.notificationAreas ? { notification_areas: grant.notificationAreas } : {
+        receive_categories: grant.receiveCategories || grant.receiveAreas || []
+      }),
+      ...(grant.scopeAreas ? { scope_areas: grant.scopeAreas } : {
+        manage_categories: grant.manageCategories || grant.manageAreas || [],
+        feedback_roles: grant.feedbackRoles || [],
+        owner_areas: grant.ownerAreas
+      }),
+      expected_revision: grant.expectedRevision,
       operator_areas: grant.operatorAreas || [],
     }
   })
 }
 
-export function deleteFeedbackAccessGrant(userId) {
-  return request('/v1/admin/feedback-access/' + encodeURIComponent(userId), {
+export function deleteFeedbackAccessGrant(userId, expectedRevision) {
+  const query = expectedRevision ? '?expected_revision=' + encodeURIComponent(expectedRevision) : ''
+  return request('/v1/admin/feedback-access/' + encodeURIComponent(userId) + query, {
     method: 'DELETE',
     auth: true
   })

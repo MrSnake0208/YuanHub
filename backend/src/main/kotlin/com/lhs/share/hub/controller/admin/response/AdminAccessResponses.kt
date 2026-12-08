@@ -13,6 +13,7 @@ data class AdminAccessResponse(
     val superAdmin: Boolean,
     val feedbackRoles: Set<String> = emptySet(),
     val operatorAreas: Set<String> = emptySet(),
+    val ownerAreas: Set<String> = emptySet(),
 )
 
 data class AdminRoleUserResponse(

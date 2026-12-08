@@ -1,5 +1,6 @@
 package com.lhs.share.openapi.feedback
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.lhs.share.hub.controller.report.response.FeedbackMessageResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportListItem
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
@@ -70,6 +71,7 @@ data class FeedbackAutomationListItem(
 data class FeedbackAutomationDetailResponse(
     val id: String,
     val title: String?,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS) val reporterEmail: String?,
     val content: String,
     val type: String,
     val area: String,
@@ -87,11 +89,12 @@ data class FeedbackAutomationDetailResponse(
     val diagnosticReport: FeedbackDiagnosticSummary? = null,
 ) {
     companion object {
-        fun from(source: FeedbackReportResponse) = FeedbackAutomationDetailResponse(
+        fun from(source: FeedbackReportResponse, reporterEmail: String?) = FeedbackAutomationDetailResponse(
             id = source.id,
             source = source.source,
             diagnosticReport = source.diagnosticReport,
             title = source.title,
+            reporterEmail = reporterEmail,
             content = source.content,
             type = source.type,
             area = source.area,

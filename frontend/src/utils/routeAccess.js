@@ -7,7 +7,7 @@
 //   普通页面首屏不等待，避免权限接口慢或挂起时整站白屏。
 //
 // 这里只做纯判定，不发起请求、不修改 store，避免在 Router 层复制一套 auth/request 逻辑。
-import { canManageAnyFeedback, hasAnyAdminCapability, hasPermission } from './authPermissions.js'
+import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasAnyAdminCapability, hasPermission } from './authPermissions.js'
 
 /**
  * 该路由是否必须先拿到管理权限结果才能决定导航。
@@ -17,7 +17,7 @@ export function needsAdminAccess(meta) {
   if (!meta || typeof meta !== 'object') return false
   if (typeof meta.requiredPermission === 'string' && meta.requiredPermission) return true
   if (Array.isArray(meta.requiredAnyPermission) && meta.requiredAnyPermission.length > 0) return true
-  if (meta.requiresFeedbackManage === true) return true
+  if (meta.requiresFeedbackGrants === true || meta.requiresFeedbackManage === true) return true
   if (meta.requiresAdmin === true) return true
   if (meta.requiresManagement === true) return true
   return false
@@ -41,6 +41,8 @@ export function isRouteAccessAllowed(meta, adminAccess, adminAccessError = '') {
     })
     if (!matched) return false
   }
+  if (meta.requiresFeedbackGrants === true && !adminAccess?.ownerAreas?.length &&
+      !hasPermission(adminAccess, ADMIN_PERMISSIONS.FEEDBACK_ACCESS_MANAGE)) return false
   if (meta.requiresFeedbackManage === true && !canManageAnyFeedback(adminAccess)) return false
   if (meta.requiresAdmin === true && !hasAnyAdminCapability(adminAccess)) return false
   if (meta.requiresManagement === true) {

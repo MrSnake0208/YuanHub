@@ -260,9 +260,12 @@ function createServer() {
         'Read one feedback ticket with privacy-minimized messages and diagnostics. This does not advance the human team read cursor.',
       inputSchema: z.object({
         id: resourceId,
+        include_reporter_email: z.boolean().optional().describe('Only request contact details when explicitly needed. Requires a super administrator token owner.'),
       }),
     },
-    async ({ id }) => requestJson(`open-api/feedback/${encodeURIComponent(id)}`),
+    async ({ id, include_reporter_email }) => requestJson(`open-api/feedback/${encodeURIComponent(id)}`, {
+      params: { include_reporter_email },
+    }),
   );
 
   registerJsonTool(

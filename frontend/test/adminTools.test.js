@@ -16,27 +16,32 @@ function readSource(path) {
   return readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
 }
 
+const toolPaths = [
+  '/admin/ledger',
+  '/admin/beta',
+  '/feedback/manage',
+  '/maayuan-diagnostics',
+  '/feedback/admin',
+  '/operator/admin',
+  '/inventory/admin',
+  '/calendar/admin',
+  '/redeem-codes/admin',
+  '/achievement/admin',
+  '/bonds/admin',
+  '/recruitment/admin',
+  '/level/admin',
+  '/admin/changelog',
+  '/admin/help',
+  '/admin/roles',
+  '/admin/audit'
+]
+
 test('maps every management tool to its existing permission boundary', function () {
   const access = normalizeAdminAccess({
     permissions: Object.values(ADMIN_PERMISSIONS),
     operator_areas: ['OPERATOR']
   })
-  assert.deepEqual(getVisibleAdminTools(access).map(function (tool) { return tool.to }), [
-    '/admin/ledger',
-    '/admin/beta',
-    '/feedback/manage',
-    '/maayuan-diagnostics',
-    '/feedback/admin',
-    '/operator/admin',
-    '/calendar/admin',
-    '/achievement/admin',
-    '/bonds/admin',
-    '/recruitment/admin',
-    '/level/admin',
-    '/admin/changelog',
-    '/admin/roles',
-    '/admin/audit'
-  ])
+  assert.deepEqual(getVisibleAdminTools(access).map(tool => tool.to), toolPaths)
   assert.deepEqual(ADMIN_TOOL_GROUPS.map(function (group) { return group.key }), ['feedback', 'content', 'platform'])
 })
 
@@ -79,23 +84,22 @@ test('招募独立访问配置入口退役，不再出现在管理工作台', ()
 })
 
 test('adds a single accessible workbench back link to management detail pages', function () {
-  const backLink = readSource('../src/components/admin/AdminBackLink.vue')
-  const workbench = readSource('../src/pages/admin/index.vue')
-
-  assert.match(backLink, /<router-link[^>]+to="\/manage"[^>]+aria-label="返回管理工作台"/s)
+  const header = readSource('../src/components/admin/AdminPageHeader.vue')
+  assert.equal((header.match(/to="\/manage"/g) || []).length, 1)
+  assert.match(header, /<RouterLink[^>]+v-if="!workbench"[^>]+to="\/manage">\s*管理工作台/)
   for (const page of ['admin/roles', 'admin/audit', 'admin/beta', 'operator/admin', 'level/admin', 'changelog/admin']) {
     const source = readSource(`../src/pages/${page}.vue`)
-    assert.equal((source.match(/to="\/manage"/g) || []).length, 1)
-    assert.match(source, /<header class="page-header(?:\s+[^"]+)?">[\s\S]*?<router-link[^>]+class="page-header-back"[^>]+to="\/manage"[^>]+aria-label="返回管理工作台"/)
+    assert.equal((source.match(/<AdminPageHeader\b/g) || []).length, 1, page)
+    assert.doesNotMatch(source, /<AdminPageHeader[^>]*\bworkbench\b|to="\/manage"|<AdminBackLink/, page)
   }
-  assert.doesNotMatch(workbench, /AdminBackLink/)
+  assert.match(readSource('../src/pages/admin/index.vue'), /<AdminPageHeader[^>]*\bworkbench\b/)
 })
 
 test('feedback pages retain their protected routes', function () {
   const feedbackRoutes = routes.filter(route => route.path.startsWith('/feedback'))
   assert.equal(feedbackRoutes.length, 4)
   assert.equal(feedbackRoutes.find(route => route.path === '/feedback/manage').meta.requiresFeedbackManage, true)
-  assert.equal(feedbackRoutes.find(route => route.path === '/feedback/admin').meta.requiredPermission, ADMIN_PERMISSIONS.FEEDBACK_ACCESS_MANAGE)
+  assert.equal(feedbackRoutes.find(route => route.path === '/feedback/admin').meta.requiresFeedbackGrants, true)
   for (const page of ['index', 'manage', 'admin']) {
     const source = readSource(`../src/pages/feedback/${page}.vue`)
     assert.doesNotMatch(source, /AdminBackLink|show-management/)
@@ -111,23 +115,24 @@ test('keeps notification private', function () {
 })
 
 test('all registered administrative routes belong to management without absorbing player routes', () => {
-  const managementPaths = routes.filter(route => route.meta?.requiresManagement || route.meta?.requiresFeedbackManage || (route.meta?.requiredPermission && ![ADMIN_PERMISSIONS.ARCHIVE_ACCESS].includes(route.meta.requiredPermission)) || route.meta?.requiredAnyPermission).map(route => route.path)
-  assert.equal(managementPaths.length, 16)
-  assert.ok(managementPaths.includes('/maayuan-diagnostics'))
-  assert.ok(managementPaths.includes('/achievement/admin/suggestions'))
+  const playerPermissions = [ADMIN_PERMISSIONS.ARCHIVE_ACCESS, ADMIN_PERMISSIONS.OPERATOR_PANEL_USE, ADMIN_PERMISSIONS.ACTIVITY_REWARD_WRITE]
+  const managementPaths = routes.filter(({ meta }) => meta?.requiresManagement || meta?.requiresFeedbackManage ||
+    meta?.requiresFeedbackGrants || meta?.requiredAnyPermission || (meta?.requiredPermission && !playerPermissions.includes(meta.requiredPermission)))
+    .map(route => route.path)
+  assert.deepEqual(managementPaths.slice().sort(), [...toolPaths, '/manage', '/achievement/admin/suggestions'].sort())
   for (const path of managementPaths) {
     assert.equal(isManagementRoute(path), true, path)
     assert.equal(isManagementRoute(path + '/'), true, path + '/')
   }
-  for (const path of ['/', '/today', '/calendar', '/calendar/suggestions', '/calendar/suggestions/new', '/operator', '/operator/quick', '/operator/share/box', '/recruitment', '/bonds', '/feedback', '/feedback/plaza', '/co-creation', '/co-creation/admin', '/changelog', '/star/scans', '/achievement/admin-other', undefined]) {
+  for (const path of ['/', '/today', '/calendar', '/calendar/suggestions', '/calendar/suggestions/new', '/calendar/rewards/:eventId', '/tools/battle-panel', '/operator', '/operator/quick', '/operator/share/box', '/recruitment', '/bonds', '/feedback', '/feedback/plaza', '/co-creation', '/co-creation/admin', '/changelog', '/star/scans', '/achievement/admin-other', undefined]) {
     assert.equal(isManagementRoute(path), false, path)
   }
 })
 
 
-test('活动编辑员只能看到内容维护中的活动日历管理', () => {
+test('活动编辑员只看到内容维护中的活动日历和兑换码管理', () => {
   const access = normalizeAdminAccess({ permissions: [ADMIN_PERMISSIONS.ACTIVITY_CALENDAR_WRITE] })
-  assert.deepEqual(getVisibleAdminTools(access).map(tool => tool.to), ['/calendar/admin'])
+  assert.deepEqual(getVisibleAdminTools(access).map(tool => tool.to), ['/calendar/admin', '/redeem-codes/admin'])
   assert.deepEqual(getVisibleAdminToolGroups(access).map(group => group.key), ['content'])
   assert.equal(getVisibleAdminTools(normalizeAdminAccess({ permissions: [ADMIN_PERMISSIONS.RECRUITMENT_CATALOG_WRITE] })).some(tool => tool.to === '/calendar/admin'), false)
 })

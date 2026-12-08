@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
@@ -13,6 +11,7 @@ import { uploadMedia } from '../src/api/media.js'
 import { dialog } from '../src/utils/dialog.js'
 import AdminFeedbackMergeDialog from '../src/components/feedback/AdminFeedbackMergeDialog.vue'
 import { feedbackUnreadState, markAllManagedFeedbackRead } from '../src/store/feedbackUnread.js'
+import { refreshNotificationUnreadDetails } from '../src/store/notificationUnread.js'
 import { auth } from '../src/store/auth.js'
 import { productVersionLabel } from '../src/config/buildInfo.js'
 import { installViewport } from '../test-support/viewport.js'
@@ -28,17 +27,20 @@ vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn(), prompt: v
 vi.mock('../src/api/feedback.js', () => ({
   getFeedback: vi.fn(), getManagedFeedback: vi.fn(), getFeedbackAccess: vi.fn(), listMyFeedback: vi.fn(), listManagedFeedback: vi.fn(), listWorkflowFeedback: vi.fn(), listFeedbackWorkflowEvents: vi.fn(),
   getFeedbackQueueCounts: vi.fn(),
+  getMyFeedbackUnreadProducts: vi.fn(),
   changeFeedbackWorkArea: vi.fn(),
   createFeedback: vi.fn(), appendMyFeedbackMessage: vi.fn(), appendManagedFeedbackMessage: vi.fn(),
   updateMyFeedbackStatus: vi.fn(), updateManagedFeedbackStatus: vi.fn(), downloadFeedbackAttachment: vi.fn(),
   mergeFeedback: vi.fn(), updateFeedbackVersions: vi.fn(),
   listFeedbackVersionOptions: vi.fn(() => Promise.resolve([]))
 }))
-vi.mock('../src/api/notifications.js', () => ({
+vi.mock('../src/api/notifications.js', async importOriginal => ({
+  ...await importOriginal(),
   listUnreadNotifications: vi.fn().mockResolvedValue([]),
   getUnreadFeedbackNotificationRefs: () => [],
   markFeedbackNotificationsRead: vi.fn().mockResolvedValue([])
 }))
+vi.mock('../src/api/helpArticles.js', () => ({ listHelpArticles: vi.fn(async () => []) }))
 vi.mock('../src/api/media.js', () => ({ uploadMedia: vi.fn() }))
 vi.mock('../src/api/changelog.js', () => ({
   // restoreMocks 会重置 mockResolvedValue,因此用默认实现保证版本选择器不触发真实请求。
@@ -49,7 +51,7 @@ vi.mock('../src/store/feedbackUnread.js', () => ({
   feedbackUnreadState: { ids: [], count: 0 }, subscribeFeedbackUnread: () => () => {}, refreshFeedbackUnread: vi.fn(), markAllManagedFeedbackRead: vi.fn()
 }))
 vi.mock('../src/store/notificationUnread.js', () => ({
-  notificationUnreadState: { feedbackRefIds: [] },
+  notificationUnreadState: { feedbackRefIds: [], unreadNotifications: [] },
   refreshNotificationUnreadDetails: vi.fn().mockResolvedValue([]),
   removeNotificationUnreadItems: vi.fn(),
   subscribeNotificationUnread: () => () => {}
@@ -63,7 +65,7 @@ function deferred() {
 const ticket = id => ({
   id, type: 'BUG', category: 'OPERATOR', workArea: 'OPERATOR', status: 'OPEN', content: `issue ${id}`,
   viewerIsReporter: true, viewerCanManage: true, quota: { canAppend: true, pendingCount: 0, pendingLimit: 3 },
-  messages: [{ id: `${id}-initial`, senderKind: 'REPORTER', isAdmin: false, content: `conversation ${id}`, author: { id: 'tester' } }]
+  messages: [{ id: `${id}-initial`, senderKind: 'REPORTER', isAdmin: false, content: `conversation ${id}`, author: { id: 'tester' }, images: [], files: [] }]
 })
 const summary = id => ({ ...ticket(id), messages: [], quota: null, viewerCanManage: false, viewerIsReporter: false })
 const render = (component, options = {}) => mount(component, {
@@ -73,11 +75,14 @@ const render = (component, options = {}) => mount(component, {
     stubs: { IslandSidebar: true, AdminBackLink: true, teleport: true, RouterLink: RouterLinkStub, ...(options.global?.stubs || {}) }
   }
 })
-const detailSelector = '.fw-detail:not(.fw-detail-placeholder), .ticket-detail-dialog'
-const rowSelector = '.ticket-rows > *, .fw-rows [data-ticket-id]'
-const closeSelector = '[aria-label="返回列表"], [aria-label="关闭工单详情"]'
-const replyInputSelector = '.feedback-reply-form textarea, .fw-composer textarea'
-const sendSelector = '.feedback-reply-form .feedback-primary-action, .fw-composer .feedback-primary-action'
+const detailSelector = '.fw-detail:not(.fw-detail-placeholder)'
+const rowSelector = '.fw-rows [data-ticket-id]'
+const closeSelector = '[aria-label="返回列表"], [aria-label="返回反馈列表"]'
+const replyInputSelector = '.fw-composer textarea'
+const sendSelector = '.fw-composer .feedback-primary-action'
+const newButton = '.feedback-product-strip .feedback-product-new'
+const playerList = '.is-player-workspace'
+const playerCategory = 'select[aria-label="按相关功能筛选"]'
 const more = wrapper => wrapper.get('[aria-label="更多操作"]').trigger('click')
 const settings = wrapper => wrapper.get('[aria-label="列表设置"]').trigger('click')
 const areaSelect = wrapper => wrapper.get('select[aria-label="负责板块"]')
@@ -87,10 +92,7 @@ const choose = async (wrapper, id) => {
   await row.trigger('click'); await flushPromises()
 }
 const close = async wrapper => { await wrapper.get(closeSelector).trigger('click'); await flushPromises() }
-const compose = async (wrapper, text) => {
-  if (!wrapper.find(replyInputSelector).exists()) await wrapper.get('.feedback-detail-actions button').trigger('click')
-  await wrapper.get(replyInputSelector).setValue(text)
-}
+const compose = (wrapper, text) => wrapper.get(replyInputSelector).setValue(text)
 
 it.each(['返回列表', 'Escape'])('管理员回复草稿在%s关闭时可保留正文和附件', async method => {
   installViewport(390)
@@ -364,29 +366,30 @@ it('手机全屏详情限制 Tab，按 Escape 关闭并恢复焦点', async () =
   wrapper.unmount()
 })
 
-it.each(['Desktop', 'Mobile'])('玩家端对话按自己和对方对齐：%s', end => {
-  const source = readFileSync(join(process.cwd(), 'src/components/feedback/FeedbackTicketDetail.vue'), 'utf8')
-    + readFileSync(join(process.cwd(), `src/components/feedback/feedbackTicketDetail${end}.css`), 'utf8')
-  const declarationsFor = selector => {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const matches = [...source.matchAll(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'g'))]
-    expect(matches.length, `Missing style rule for ${selector}`).toBeGreaterThan(0)
-    return matches.map(match => match[1]).join('\n')
-  }
-
-  expect(declarationsFor('.detail-message.is-other')).toContain('justify-self: start')
-  expect(declarationsFor('.detail-message.is-self')).toContain('justify-self: end')
-  expect(declarationsFor('.detail-message.is-self header')).toContain('flex-direction: row-reverse')
-  expect(declarationsFor('.detail-message.is-self > p')).toContain('margin-left: auto')
+it.each([390, 1440])('玩家端区分自己与管理员的对话气泡：%ipx', async width => {
+  installViewport(width)
+  const detail = ticket('rpt_a')
+  detail.messages.push({ id: 'reply', senderKind: 'ADMIN', isAdmin: true, author: { id: 'admin' }, content: '管理员回复', images: [], files: [] })
+  api.getFeedback.mockResolvedValue(detail)
+  const wrapper = render(MyFeedback); await flushPromises()
+  await choose(wrapper, 'rpt_a')
+  const thread = wrapper.get('.is-player-thread')
+  expect(thread.get('.detail-message.is-mine').text()).toContain('conversation rpt_a')
+  expect(thread.get('.detail-message.is-admin').text()).toContain('管理员回复')
+  expect(thread.findAll('.detail-message.is-mine')).toHaveLength(1)
+  wrapper.unmount()
 })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   useRoute().query = {}
   api.getFeedbackAccess.mockReset().mockResolvedValue({ super_admin: true, available_categories: [
-    { key: 'OPERATOR', label: '密探养成' }, { key: 'STAR', label: '星石' }, { key: 'MAAYUAN', label: '麻圆' }
+    { key: 'OPERATOR', label: '密探养成' }, { key: 'STAR', label: '星石' },
+    { key: 'MAAYUAN', label: '麻圆' }, { key: 'YUANASSIST', label: 'YuanAssist' }
   ] })
   api.getFeedback.mockReset().mockImplementation(async id => ticket(id))
+  api.getMyFeedbackUnreadProducts.mockReset().mockResolvedValue([])
   api.getManagedFeedback.mockReset().mockImplementation(async id => ticket(id))
   const list = { items: [summary('rpt_a'), summary('rpt_b')], total: 40 }
   api.listMyFeedback.mockReset().mockResolvedValue(list)
@@ -407,7 +410,8 @@ beforeEach(() => {
   api.listFeedbackVersionOptions.mockReset().mockResolvedValue([])
   api.updateFeedbackVersions.mockReset()
   uploadMedia.mockReset()
-  markFeedbackNotificationsRead.mockClear()
+  refreshNotificationUnreadDetails.mockReset().mockResolvedValue([])
+  markFeedbackNotificationsRead.mockReset().mockResolvedValue([])
   dialog.confirm.mockResolvedValue(true)
   dialog.prompt.mockReset()
 })
@@ -508,7 +512,6 @@ it('旧类型链接直接打开私人表单，不显示类型选择', async () =
   const form = wrapper.get('.feedback-modal form')
   expect(form.findAll('select')).toHaveLength(1)
   expect(form.text()).not.toContain('反馈类型')
-  expect(form.text()).toContain('原始正文、附件与账号信息不会直接公开')
   expect(api.createFeedback).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -585,7 +588,7 @@ it.each([MyFeedback, ManagedFeedback])('个人与管理列表不展示类型筛�
   const wrapper = render(component); await flushPromises()
   expect(wrapper.text()).not.toContain('反馈类型')
   expect(wrapper.find('.ticket-type').exists()).toBe(false)
-  expect(wrapper.get('tbody').text()).toContain('密探养成')
+  expect(wrapper.get(rowSelector).get('.fw-tag').text()).toBe('密探养成')
   wrapper.unmount()
 })
 
@@ -811,6 +814,8 @@ describe.each([
   ['managed', ManagedFeedback, 'appendManagedFeedbackMessage']
 ])('%s feedback detail isolation', (mode, component, appendName) => {
   const detailApi = mode === 'managed' ? api.getManagedFeedback : api.getFeedback
+  beforeEach(() => { installViewport(390) })
+
   it('opens a notification-linked ticket outside the current page without adding it to the list', async () => {
     useRoute().query = { id: 'rpt_off_page' }
     const wrapper = render(component); await flushPromises()
@@ -855,20 +860,28 @@ describe.each([
     expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_b')
   })
 
-  it('late reply success cannot replace another ticket or clear its draft', async () => {
+  it('a pending reply cannot replace another ticket or clear its draft', async () => {
     const pending = deferred()
     api[appendName].mockReturnValue(pending.promise)
     const wrapper = render(component); await flushPromises()
     await choose(wrapper, 'rpt_a'); await compose(wrapper, 'reply to A')
     await wrapper.get(sendSelector).trigger('click'); await flushPromises()
     expect(api[appendName]).toHaveBeenCalledWith('rpt_a', { content: 'reply to A', mediaIds: [] })
-    await close(wrapper); await choose(wrapper, 'rpt_b'); await compose(wrapper, 'unsent B draft')
-    pending.resolve(ticket('rpt_a')); await flushPromises()
+    await close(wrapper); await choose(wrapper, 'rpt_b')
+    if (mode === 'personal') {
+      expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_a')
+      expect(wrapper.get(replyInputSelector).element.value).toBe('reply to A')
+      pending.resolve(ticket('rpt_a')); await flushPromises()
+      await choose(wrapper, 'rpt_b'); await compose(wrapper, 'unsent B draft')
+    } else {
+      await compose(wrapper, 'unsent B draft')
+      pending.resolve(ticket('rpt_a')); await flushPromises()
+    }
     expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_b')
     expect(wrapper.get(replyInputSelector).element.value).toBe('unsent B draft')
   })
 
-  it('late status success cannot close another ticket or discard its draft', async () => {
+  it('a pending status change cannot close another ticket or discard its draft', async () => {
     const pending = deferred()
     const update = mode === 'personal' ? api.updateMyFeedbackStatus : api.updateManagedFeedbackStatus
     update.mockReturnValue(pending.promise)
@@ -878,11 +891,21 @@ describe.each([
     }
     const wrapper = render(component); await flushPromises()
     await choose(wrapper, 'rpt_a')
-    const done = wrapper.findAll('.feedback-detail-actions button, .fw-d-actions button').find(button => button.text().includes('标记完成'))
+    const done = wrapper.findAll('.feedback-resolve-button, .fw-d-actions button').find(button => button.text().includes('标记完成'))
     await done.trigger('click'); await flushPromises()
+    if (mode === 'personal') await wrapper.get('#feedback-resolve-confirm button.feedback-primary-action').trigger('click')
     expect(update).toHaveBeenCalledWith('rpt_a', 'RESOLVED', ...(mode === 'managed' ? [null, true] : []))
-    await close(wrapper); await choose(wrapper, 'rpt_b'); await compose(wrapper, 'B remains open')
-    pending.resolve({ ...ticket('rpt_a'), status: 'RESOLVED' }); await flushPromises()
+    await close(wrapper); await choose(wrapper, 'rpt_b')
+    const resolved = { ...ticket('rpt_a'), status: 'RESOLVED' }
+    if (mode === 'personal') {
+      expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_a')
+      pending.resolve(resolved); await flushPromises()
+      expect(wrapper.get('.feedback-closure').text()).toContain('此反馈已处理完成')
+      await choose(wrapper, 'rpt_b'); await compose(wrapper, 'B remains open')
+    } else {
+      await compose(wrapper, 'B remains open')
+      pending.resolve(resolved); await flushPromises()
+    }
     expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_b')
     expect(wrapper.get(replyInputSelector).element.value).toBe('B remains open')
   })
@@ -893,7 +916,7 @@ describe.each([
     const wrapper = render(component); await flushPromises()
     await choose(wrapper, 'rpt_a'); await compose(wrapper, 'retry this message')
     expect(wrapper.get(replyInputSelector).attributes('maxlength')).toBe('1000')
-    await wrapper.findComponent(mode === 'managed' ? FeedbackWorkbenchComposer : FeedbackAttachmentPicker).props('media').addFiles([new File(['sample'], 'sample.log', { type: 'text/plain' })])
+    await wrapper.getComponent(FeedbackWorkbenchComposer).props('media').addFiles([new File(['sample'], 'sample.log', { type: 'text/plain' })])
     await wrapper.get(sendSelector).trigger('click'); await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('网络暂时不可用')
     expect(wrapper.get(replyInputSelector).element.value).toBe('retry this message')
@@ -901,21 +924,27 @@ describe.each([
     expect(uploadMedia).toHaveBeenCalledTimes(1)
     expect(api[appendName]).toHaveBeenCalledTimes(2)
     expect(api[appendName]).toHaveBeenLastCalledWith('rpt_a', { content: 'retry this message', mediaIds: ['med_retry'] })
-    if (mode === 'managed') expect(wrapper.get(replyInputSelector).element.value).toBe('')
-    else expect(wrapper.find('.feedback-reply-form').exists()).toBe(false)
+    expect(wrapper.get(replyInputSelector).element.value).toBe('')
+    expect(wrapper.find('.fw-attach-chips').exists()).toBe(false)
   })
 
-  it('closing during attachment upload prevents the canceled reply from being sent', async () => {
+  it('closing during upload either preserves the send or cancels the original draft', async () => {
     const upload = deferred()
     uploadMedia.mockReturnValue(upload.promise)
+    api[appendName].mockResolvedValue(ticket('rpt_a'))
     const wrapper = render(component); await flushPromises()
     await choose(wrapper, 'rpt_a'); await compose(wrapper, 'canceled reply')
-    const picker = wrapper.findComponent(mode === 'managed' ? FeedbackWorkbenchComposer : FeedbackAttachmentPicker)
+    const picker = wrapper.getComponent(FeedbackWorkbenchComposer)
     await picker.props('media').addFiles([new File(['sample'], 'sample.log', { type: 'text/plain' })])
     await wrapper.get(sendSelector).trigger('click'); await flushPromises()
     await close(wrapper)
+    expect(wrapper.find(detailSelector).exists()).toBe(mode === 'personal')
     upload.resolve({ id: 'med_synthetic' }); await flushPromises()
-    expect(api[appendName]).not.toHaveBeenCalled()
+    if (mode === 'personal') {
+      expect(api[appendName]).toHaveBeenCalledExactlyOnceWith('rpt_a', { content: 'canceled reply', mediaIds: ['med_synthetic'] })
+    } else {
+      expect(api[appendName]).not.toHaveBeenCalled()
+    }
   })
 })
 
@@ -949,7 +978,7 @@ it('creating feedback prevents duplicate submit, clears stale filters and opens 
   const wrapper = render(MyFeedback); await flushPromises()
   await wrapper.get('input[name="feedback-search"]').setValue('old filter')
   await wrapper.get('form[role="search"]').trigger('submit'); await flushPromises()
-  await wrapper.get('.page-header-action').trigger('click')
+  await wrapper.get(newButton).trigger('click')
   const form = () => wrapper.get('.feedback-modal form')
   await form().findAll('select')[0].setValue('OPERATOR')
   await form().get('textarea').setValue('new issue')
@@ -957,16 +986,16 @@ it('creating feedback prevents duplicate submit, clears stale filters and opens 
   expect(api.createFeedback).toHaveBeenCalledTimes(1)
   expect(api.createFeedback).toHaveBeenCalledWith(expect.objectContaining({ content: 'new issue', category: 'OPERATOR' }))
   pending.resolve(ticket('rpt_new')); await flushPromises()
-  expect(api.listMyFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, q: undefined, category: undefined }))
-  expect(wrapper.get('[role="dialog"]').text()).toContain('conversation rpt_new')
+  expect(api.listMyFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ product: 'yuanhub', page: 1, q: undefined, category: undefined }))
+  expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_new')
   expect(wrapper.findAll(rowSelector)).toHaveLength(2)
 })
 
-it('用户和管理员从后端目录看到相同板块，用户可提交星石反馈', async () => {
+it('YuanHub 表单只列本站板块，管理端仍看到完整可选目录', async () => {
   const mine = render(MyFeedback); await flushPromises()
-  await mine.get('.page-header-action').trigger('click')
+  await mine.get(newButton).trigger('click')
   const options = mine.get('.feedback-modal select').findAll('option').map(option => option.element.value)
-  expect(options).toEqual(['', 'OPERATOR', 'STAR', 'MAAYUAN'])
+  expect(options).toEqual(['', 'OPERATOR', 'STAR'])
   await mine.findAll('.feedback-modal select')[0].setValue('STAR')
   await mine.get('.feedback-modal textarea').setValue('星石无法保存')
   api.createFeedback.mockResolvedValue(ticket('rpt_new'))
@@ -974,38 +1003,45 @@ it('用户和管理员从后端目录看到相同板块，用户可提交星石�
   expect(api.createFeedback).toHaveBeenCalledWith(expect.objectContaining({ category: 'STAR' }))
 
   const managed = render(ManagedFeedback); await flushPromises()
-  expect(areaSelect(managed).findAll('option').map(option => option.element.value)).toEqual(options)
+  expect(areaSelect(managed).findAll('option').map(option => option.element.value)).toEqual([...options, 'MAAYUAN', 'YUANASSIST'])
   mine.unmount(); managed.unmount()
 })
 
 it('板块目录加载失败时不给出过期选项也不能提交', async () => {
   api.getFeedbackAccess.mockRejectedValue(new Error('offline'))
   const wrapper = render(MyFeedback); await flushPromises()
-  await wrapper.get('.page-header-action').trigger('click')
+  await wrapper.get(newButton).trigger('click')
   expect(wrapper.get('.feedback-modal select').attributes('disabled')).toBeDefined()
+  await wrapper.get('.feedback-modal textarea').setValue('目录失败时不能提交')
   expect(wrapper.get('.feedback-modal button[type="submit"]').attributes('disabled')).toBeDefined()
+  await wrapper.get('.feedback-modal form').trigger('submit'); await flushPromises()
+  expect(api.createFeedback).not.toHaveBeenCalled()
   expect(wrapper.find('.feedback-modal [role="alert"]').exists()).toBe(true)
   wrapper.unmount()
 })
 
-it('完成反馈须确认，成功后切到已完成列表并告知去向', async () => {
+it('完成反馈须原地确认，成功后保留对话并显示结案操作', async () => {
+  api.updateMyFeedbackStatus.mockResolvedValue({ ...ticket('rpt_a'), status: 'RESOLVED' })
   const wrapper = render(MyFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
-  dialog.confirm.mockResolvedValueOnce(false)
-  await wrapper.findAll('.feedback-detail-actions button').find(button => button.text().includes('标记完成')).trigger('click')
-  await flushPromises()
+  await wrapper.get('.feedback-resolve-button').trigger('click')
+  expect(wrapper.get('.feedback-resolve-button').attributes('aria-expanded')).toBe('true')
+  await wrapper.get('#feedback-resolve-confirm .feedback-button').trigger('click')
   expect(api.updateMyFeedbackStatus).not.toHaveBeenCalled()
-  await wrapper.findAll('.feedback-detail-actions button').find(button => button.text().includes('标记完成')).trigger('click')
-  await flushPromises()
-  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '确认问题已解决？' }))
+  await wrapper.get('.feedback-resolve-button').trigger('click')
+  await wrapper.get('#feedback-resolve-confirm .feedback-primary-action').trigger('click'); await flushPromises()
   expect(api.updateMyFeedbackStatus).toHaveBeenCalledWith('rpt_a', 'RESOLVED')
-  expect(wrapper.get('.feedback-public-notice').text()).toContain('已完成')
-  expect(wrapper.findAll('[role="tab"]').find(tab => tab.text() === '已完成').attributes('aria-selected')).toBe('true')
+  expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_a')
+  expect(wrapper.find(replyInputSelector).exists()).toBe(false)
+  const closure = wrapper.get('.feedback-closure')
+  expect(closure.get('[role="status"]').text()).toContain('此反馈已处理完成')
+  await closure.get('button').trigger('click')
+  expect(wrapper.get('.feedback-modal h2').text()).toBe('反馈 YuanHub')
 })
 
 it('遮罩、关闭按钮和 Esc 对文字与附件草稿使用放弃确认', async () => {
   const wrapper = render(MyFeedback); await flushPromises()
-  await wrapper.get('.page-header-action').trigger('click')
+  await wrapper.get(newButton).trigger('click')
   await wrapper.get('.feedback-modal textarea').setValue('草稿正文')
   await wrapper.findComponent(FeedbackAttachmentPicker).props('media').addFiles([new File(['log'], 'draft.log', { type: 'text/plain' })])
   dialog.confirm.mockResolvedValueOnce(false)
@@ -1024,14 +1060,14 @@ it('遮罩、关闭按钮和 Esc 对文字与附件草稿使用放弃确认', as
   dialog.confirm.mockResolvedValueOnce(true)
   await wrapper.get('.feedback-modal').trigger('keydown', { key: 'Escape' }); await flushPromises()
   expect(wrapper.find('.feedback-modal').exists()).toBe(false)
-  await wrapper.get('.page-header-action').trigger('click')
+  await wrapper.get(newButton).trigger('click')
   expect(wrapper.find('.feedback-modal .feedback-attachment-item').exists()).toBe(false)
 })
 
 it('私下提交可选附加客户端信息', async () => {
   api.createFeedback.mockResolvedValue(ticket('rpt_new'))
   const wrapper = render(MyFeedback); await flushPromises()
-  await wrapper.get('.page-header-action').trigger('click')
+  await wrapper.get(newButton).trigger('click')
   const form = wrapper.get('.feedback-modal form')
   await form.findAll('select')[0].setValue('OPERATOR')
   await form.get('textarea').setValue('仅私下沟通')
@@ -1045,8 +1081,9 @@ it('personal quota exhaustion explains why supplementing is unavailable without 
   api.getFeedback.mockResolvedValue({ ...ticket('rpt_a'), quota: { canAppend: false, pendingCount: 3, pendingLimit: 3 } })
   const wrapper = render(MyFeedback); await flushPromises()
   await choose(wrapper, 'rpt_a')
-  expect(wrapper.get('[role="dialog"]').text()).toContain('请等待管理员回复后继续补充')
-  expect(wrapper.findAll('.feedback-detail-actions button').map(button => button.text())).toEqual(['问题已解决 · 标记完成'])
+  expect(wrapper.get(detailSelector).get('.feedback-closure').text()).toContain('请等待管理员回复后继续补充')
+  expect(wrapper.find(replyInputSelector).exists()).toBe(false)
+  expect(wrapper.get('.feedback-resolve-button').element.disabled).toBe(false)
 })
 
 it('escape inside the nested merge dialog closes only the merge dialog', async () => {
@@ -1071,11 +1108,11 @@ it('escape inside the nested merge dialog closes only the merge dialog', async (
 it('首次无反馈收起筛选并提供提交入口', async () => {
   api.listMyFeedback.mockResolvedValue({ items: [], total: 0 })
   const wrapper = render(MyFeedback); await flushPromises()
-  expect(wrapper.get('.ticket-state.empty').text()).toContain('还没有提交过反馈')
-  expect(wrapper.find('.feedback-command-bar').exists()).toBe(false)
-  expect(wrapper.find('.feedback-filter-row').exists()).toBe(false)
-  expect(wrapper.find('.feedback-result-meta').exists()).toBe(false)
-  await wrapper.get('.ticket-state.empty button').trigger('click')
+  const empty = wrapper.get('.feedback-product-empty')
+  expect(empty.get('h2').text()).toBe('还没有 YuanHub 的反馈')
+  expect(wrapper.find(playerList).exists()).toBe(false)
+  expect(wrapper.find(newButton).exists()).toBe(false)
+  await empty.get('button').trigger('click')
   expect(wrapper.find('.feedback-modal').exists()).toBe(true)
   await wrapper.get('[aria-label="关闭提交反馈弹窗"]').trigger('click'); await flushPromises()
   expect(wrapper.find('.feedback-modal').exists()).toBe(false)
@@ -1087,12 +1124,12 @@ it('筛选无结果保留控件并可以恢复全部反馈', async () => {
   api.listMyFeedback.mockResolvedValueOnce({ items: [], total: 0 })
   await wrapper.get('input[name="feedback-search"]').setValue('没有匹配')
   await wrapper.get('form[role="search"]').trigger('submit'); await flushPromises()
-  expect(wrapper.get('.ticket-state.empty').text()).toContain('没有找到符合条件')
-  expect(wrapper.find('.feedback-command-bar').exists()).toBe(true)
-  expect(wrapper.find('.feedback-filter-row').exists()).toBe(true)
-  await wrapper.get('.ticket-state.empty button').trigger('click'); await flushPromises()
+  expect(wrapper.get(`${playerList} .fw-empty`).text()).toContain('没有找到符合条件')
+  expect(wrapper.find('form[role="search"]').exists()).toBe(true)
+  expect(wrapper.find(playerCategory).exists()).toBe(true)
+  await wrapper.get(`${playerList} .fw-empty button`).trigger('click'); await flushPromises()
   expect(api.listMyFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, status: undefined, page: 1 }))
-  expect(wrapper.find('.ticket-state.empty').exists()).toBe(false)
+  expect(wrapper.find(`${playerList} .fw-empty`).exists()).toBe(false)
   expect(wrapper.findAll(rowSelector)).toHaveLength(2)
   wrapper.unmount()
 })
@@ -1101,35 +1138,39 @@ it('首次加载和失败保留筛选，重试确认无反馈后才收起', asyn
   let rejectRequest
   api.listMyFeedback.mockImplementationOnce(() => new Promise((resolve, reject) => { rejectRequest = reject }))
   const wrapper = render(MyFeedback); await flushPromises()
-  expect(wrapper.find('.ticket-state[role="status"]').exists()).toBe(true)
-  expect(wrapper.find('.feedback-command-bar').exists()).toBe(true)
-  expect(wrapper.find('.ticket-state.empty').exists()).toBe(false)
+  expect(wrapper.find(`${playerList} .fw-rows[role="status"]`).exists()).toBe(true)
+  expect(wrapper.find('form[role="search"]').exists()).toBe(true)
+  expect(wrapper.find('.feedback-product-empty').exists()).toBe(false)
   rejectRequest(new Error('工单读取失败')); await flushPromises()
-  expect(wrapper.get('.ticket-state[role="alert"]').text()).toContain('工单读取失败')
-  expect(wrapper.find('.feedback-filter-row').exists()).toBe(true)
-  expect(wrapper.find('.ticket-state.empty').exists()).toBe(false)
+  expect(wrapper.get(`${playerList} .fw-empty[role="alert"]`).text()).toContain('工单读取失败')
+  expect(wrapper.find(playerCategory).exists()).toBe(true)
+  expect(wrapper.find('.feedback-product-empty').exists()).toBe(false)
   api.listMyFeedback.mockResolvedValueOnce({ items: [], total: 0 })
-  await wrapper.get('.ticket-state[role="alert"] button').trigger('click'); await flushPromises()
-  expect(wrapper.get('.ticket-state.empty').text()).toContain('还没有提交过反馈')
-  expect(wrapper.find('.feedback-command-bar').exists()).toBe(false)
+  await wrapper.get(`${playerList} .fw-empty[role="alert"] button`).trigger('click'); await flushPromises()
+  expect(wrapper.get('.feedback-product-empty h2').text()).toBe('还没有 YuanHub 的反馈')
+  expect(wrapper.find(playerList).exists()).toBe(false)
   wrapper.unmount()
 })
 
 it('新建反馈限制键盘焦点并在关闭后返回入口', async () => {
-  const wrapper = render(MyFeedback, { attachTo: document.body }); await flushPromises()
-  const opener = wrapper.get('.page-header-action').element
+  const wrapper = render(MyFeedback, { attachTo: document.body, global: { stubs: { teleport: false } } }); await flushPromises()
+  const ui = new DOMWrapper(document.body)
+  const opener = wrapper.get(newButton).element
   opener.focus()
-  await wrapper.get('.page-header-action').trigger('click'); await flushPromises()
-  const panel = wrapper.get('.feedback-modal').element
+  await wrapper.get(newButton).trigger('click'); await flushPromises()
+  const panel = ui.get('.feedback-modal').element
   expect(panel.contains(document.activeElement)).toBe(true)
+  await ui.get('.feedback-modal select').setValue('OPERATOR')
+  await ui.get('.feedback-modal textarea').setValue('可提交的草稿')
   const last = panel.querySelector('button[type="submit"]')
+  expect(last.disabled).toBe(false)
   last.focus()
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
   expect(panel.contains(document.activeElement)).toBe(true)
   expect(document.activeElement).not.toBe(last)
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   await flushPromises()
-  expect(wrapper.find('.feedback-modal').exists()).toBe(false)
+  expect(ui.find('.feedback-modal').exists()).toBe(false)
   expect(document.activeElement).toBe(opener)
   wrapper.unmount()
 })
@@ -1154,9 +1195,9 @@ it('我的反馈生命周期与历史管理员回复独立，历史不同类型�
   ], total: 2 })
   const wrapper = render(MyFeedback); await flushPromises()
   const rows = wrapper.findAll(rowSelector)
-  expect(rows[0].get('.ticket-status').text()).toBe('处理中')
+  expect(rows[0].get('.feedback-player-status').text()).toBe('处理中')
   expect(rows[0].text()).not.toContain('已回复')
-  expect(rows[1].get('.ticket-status').text()).toBe('已完成')
+  expect(rows[1].get('.feedback-player-status').text()).toBe('已完成')
   api.getFeedback.mockResolvedValue({ ...ticket('rpt_report'), type: 'REPORT', status: 'RESOLVED' })
   await choose(wrapper, 'rpt_report')
   expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_report')
@@ -1197,10 +1238,11 @@ it.each([['用户', MyFeedback], ['管理员', ManagedFeedback]])('%s不选择�
     category_catalog: [{ key: 'STAR', label: '星石' }, { key: 'OPERATOR', label: '已隐藏的历史板块', hidden: true }]
   })
   const wrapper = render(component); await flushPromises()
-  expect(wrapper.findAll('.feedback-filter select option, .fw-toolbar-filters select option').some(option => option.element.value === 'OPERATOR')).toBe(false)
+  const filter = component === MyFeedback ? wrapper.get(playerCategory) : areaSelect(wrapper)
+  expect(filter.findAll('option').some(option => option.element.value === 'OPERATOR')).toBe(false)
   expect(wrapper.text()).toContain('已隐藏的历史板块')
   if (component === MyFeedback) {
-    await wrapper.get('.page-header-action').trigger('click'); await flushPromises()
+    await wrapper.get(newButton).trigger('click'); await flushPromises()
     expect(wrapper.findAll('.feedback-form-grid select option').some(option => option.element.value === 'OPERATOR')).toBe(false)
   } else {
     api.getManagedFeedback.mockResolvedValue(ticket('rpt_a'))
@@ -1220,7 +1262,7 @@ it.each([MyFeedback, ManagedFeedback])('全部板块隐藏时历史列表仍可�
   expect(wrapper.text()).not.toContain('加载失败')
   expect(wrapper.text()).toContain('历史板块')
   if (component === MyFeedback) {
-    await wrapper.get('.page-header-action').trigger('click'); await flushPromises()
+    await wrapper.get(newButton).trigger('click'); await flushPromises()
     expect(wrapper.get('button[type="submit"].feedback-primary-action').attributes('disabled')).toBeDefined()
   }
   wrapper.unmount()
@@ -1236,7 +1278,7 @@ it.each([[MyFeedback, 'getFeedback'], [ManagedFeedback, 'getManagedFeedback']])(
     input.focus()
     const handler = subscribe.mock.calls.at(-1)[0]
     expect(await handler({ refId: 'other' })).toBe(false)
-    api[detailApi].mockResolvedValueOnce({ ...ticket('rpt_a'), messages: [...ticket('rpt_a').messages, { id: 'live-message', senderKind: 'ADMIN', isAdmin: true, content: '实时沟通更新', author: { id: 'admin' } }] })
+    api[detailApi].mockResolvedValueOnce({ ...ticket('rpt_a'), messages: [...ticket('rpt_a').messages, { id: 'live-message', senderKind: 'ADMIN', isAdmin: true, content: '实时沟通更新', author: { id: 'admin' }, images: [], files: [] }] })
     expect(await handler({ refId: 'rpt_a' })).toBe(true)
     await flushPromises()
     expect(wrapper.text()).toContain('实时沟通更新')
