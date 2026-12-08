@@ -11,7 +11,7 @@
             <button type="button" class="btn primary reward-entry" :disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
               aria-haspopup="dialog" aria-controls="reward-entry-panel" :aria-expanded="!!rewardEntryWorkspace?.mode"
               @click="openRewardEntry('manual', $event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
-            <button type="button" class="btn ghost inventory-entry" :disabled="stockEntryDisabled" @click="openStockEntry"><Pencil :size="16" aria-hidden="true" />更新数量</button>
+            <button v-if="activeTab === 'manifest'" type="button" class="btn ghost inventory-entry" :disabled="stockEntryDisabled" @click="openStockEntry"><Pencil :size="16" aria-hidden="true" />更新数量</button>
           </div>
         </template>
         <template #actions>
@@ -21,7 +21,8 @@
           <details class="tool-more">
             <summary aria-label="更多页面操作">更多</summary>
             <div class="tool-more-content" @click.capture="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
-              <div class="tool-summary" aria-label="库存目录信息">
+              <button v-if="activeTab !== 'manifest'" type="button" class="act-btn" :disabled="stockActionBlocked" @click="openMailboxReserve">邮件储备</button>
+              <div v-if="activeTab === 'manifest'" class="tool-summary" aria-label="库存目录信息">
                 <span>道具 <b>{{ itemCatalogCount }}</b> 种</span><span>心纸 <b>{{ agentCatalogReady ? agentGameCatalogCount : '—' }}</b> 种</span>
                 <span>目录更新 <time :datetime="CATALOG_VERSION">{{ CATALOG_VERSION }}</time></span>
               </div>
@@ -32,12 +33,13 @@
 
       <section>
         <div class="wrap" :class="{ 'skeleton-space': activeTab === 'manifest' && showStockSkeleton }">
-          <ToolTaskPrompt v-if="!editingStock && inventoryPrompt" class="inventory-task-prompt" v-bind="inventoryPrompt"
+          <ToolTaskPrompt v-if="!editingStock && inventoryPrompt && (activeTab === 'manifest' || !inventoryAccountReady || !!error)"
+            class="inventory-task-prompt" v-bind="inventoryPrompt"
             @primary="inventoryPrompt.error ? retryInventoryRead() : openStockEntry()" />
           <ToolTaskPrompt v-else-if="!editingStock && auth.isLoggedIn && accountsLoading" class="inventory-setup"
             title="正在读取游戏账号" />
 
-          <div v-if="inventoryAccountReady" class="inventory-quickbar">
+          <div v-if="inventoryAccountReady" v-show="activeTab === 'manifest'" class="inventory-quickbar">
             <RewardEntryWorkspace ref="dailyRewards" :key="'daily:' + (auth.userInfo?.id || '')" compact-daily
               :account-id="accountId" :account-name="currentAccountName" :game="agentGameFilter"
               :disabled="rewardEntryDisabled || rewardImportBusy || mailboxBusy || !!rewardEntryWorkspace?.mode"
@@ -965,684 +967,29 @@
             </div>
           </div>
 
-          <!-- 时段获得量 -->
-          <div
-            id="inventory-panel-acquired"
-            role="tabpanel"
-            aria-labelledby="inventory-tab-acquired"
-            tabindex="0"
-            v-show="activeTab === 'acquired'"
-            class="panel acquired-panel"
-            :aria-busy="acquiredLoading"
-          >
-            <section
-              class="acquired-query"
-              aria-labelledby="acquired-query-title"
-            >
-              <div class="acquired-query-head">
-                <h2 id="acquired-query-title">统计时段</h2>
-              </div>
-
-              <div class="quick-range" aria-label="快捷时段">
-                <button
-                  v-for="preset in rangePresets"
-                  :key="preset.id"
-                  :aria-pressed="rangePreset === preset.id"
-                  :class="{ on: rangePreset === preset.id, 'extended-range': !['7d', '30d'].includes(preset.id) }"
-                  :disabled="acquiredLoading"
-                  @click="applyRangePreset(preset.id)"
-                >
-                  {{ preset.label }}
-                </button>
-                <button type="button" class="custom-range-toggle" :aria-pressed="rangePreset === 'custom'"
-                  :aria-expanded="rangePreset === 'custom'" aria-controls="inventory-custom-range"
-                  :class="{ on: rangePreset === 'custom' }" :disabled="acquiredLoading" @click="markCustomRange">自定义</button>
-                <details class="range-more">
-                  <summary>{{ rangePresets.slice(2).find(preset => preset.id === rangePreset)?.label || '更多时段' }}<ChevronDown :size="13" aria-hidden="true" /></summary>
-                  <div class="range-more-options">
-                    <button v-for="preset in rangePresets.slice(2)" :key="preset.id" type="button"
-                      :aria-pressed="rangePreset === preset.id" :class="{ on: rangePreset === preset.id }"
-                      :disabled="acquiredLoading" @click="applyRangePreset(preset.id)">{{ preset.label }}</button>
-                  </div>
-                </details>
-              </div>
-
-              <div class="acquired-bar" :class="{ 'is-custom': rangePreset === 'custom' }">
-                <div id="inventory-custom-range" class="range">
-                  <label>
-                    <span class="lb">开始日期</span>
-                    <input
-                      id="acquired-range-from"
-                      v-model="rangeFrom"
-                      name="acquired-range-from"
-                      type="date"
-                      :max="rangeTo || undefined"
-                      :disabled="acquiredLoading"
-                      @change="markCustomRange"
-                    />
-                  </label>
-                  <span class="range-dash" aria-hidden="true">至</span>
-                  <label>
-                    <span class="lb">结束日期</span>
-                    <input
-                      id="acquired-range-to"
-                      v-model="rangeTo"
-                      name="acquired-range-to"
-                      type="date"
-                      :min="rangeFrom || undefined"
-                      :disabled="acquiredLoading"
-                      @change="markCustomRange"
-                    />
-                  </label>
-                  <button
-                    class="btn primary acquired-submit"
-                    :disabled="acquiredLoading || !accountId"
-                    @click="loadAcquired"
-                  >
-                    <RefreshCw
-                      :size="15"
-                      aria-hidden="true"
-                      :class="{ spin: acquiredLoading }"
-                    />
-                    {{ acquiredLoading ? "正在统计" : "查看统计" }}
-                  </button>
-                </div>
-                <p class="range-caption">
-                  <CalendarDays :size="15" aria-hidden="true" />
-                  <span class="range-caption-lines">
-                    <span>{{ acquiredRangeLabel }}</span>
-                    <span>{{ acquiredRangeMetaLabel }}</span>
-                  </span>
-                  <span v-if="acquiredQueryDirty" class="query-dirty"
-                    >待更新</span
-                  >
-                </p>
-              </div>
-            </section>
-
-            <header v-if="reportBook !== 'heartPaper' && (acquiredLoading || (reportBook === 'base' && !periodHasData))" class="report-book-fallback">
-              <div><span>周期获得账簿</span><h2>{{ reportBook === 'resources' ? '抽卡资源收支' : '据点收获统计' }}</h2></div>
-              <div class="type-switch acquired-type-switch report-book-switch" role="group" aria-label="周期获得账簿">
-                <button
-                  v-for="book in reportBooks"
-                  :key="book.id"
-                  type="button"
-                  :aria-label="book.ariaLabel"
-                  :aria-pressed="reportBook === book.id"
-                  :class="{ on: reportBook === book.id }"
-                  @click="reportBook = book.id"
-                ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
-              </div>
-            </header>
-            <ResourceBalanceReport
-              v-if="reportBook === 'resources' && !acquiredLoading"
-              :records="acquiredAllRecords"
-              :load-mailbox="loadMailboxReport"
-              :context-key="stockContext"
-              :mailbox-revision="mailboxReportRevision"
-              :from="resourceReportRange.from"
-              :to="resourceReportRange.to"
-              :error="acquiredError || acquiredRecordsError"
-              :truncated="acquiredRecordsTruncated"
-            >
-              <template #mailbox-empty-actions><button type="button" class="act-btn" @click="openMailboxReserve">录入／调整储备</button></template>
-              <template #error-actions>
-                <button type="button" class="act-btn" @click="loadAcquired">重试读取</button>
-              </template>
-              <template #empty-actions>
-                <button type="button" class="act-btn" @click="focusResourceRange">调整日期范围</button>
-                <button
-                  type="button"
-                  class="act-btn"
-                  :disabled="!inventoryAccountReady || loading || !!error"
-                  @click="openResourceStockEditor"
-                >盘点道具库存</button>
-                <button
-                  type="button"
-                  class="act-btn"
-                  :disabled="!inventoryAccountReady"
-                  @click="openResourceReportImport"
-                >导入库存报告</button>
-              </template>
-              <template #actions>
-                <div class="type-switch acquired-type-switch report-book-switch" role="group" aria-label="周期获得账簿">
-                  <button
-                    v-for="book in reportBooks"
-                    :key="book.id"
-                    type="button"
-                    :aria-label="book.ariaLabel"
-                    :aria-pressed="reportBook === book.id"
-                    :class="{ on: reportBook === book.id }"
-                    @click="reportBook = book.id"
-                  ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
-                </div>
-              </template>
-            </ResourceBalanceReport>
-            <HeartPaperChangeReport
-              :key="JSON.stringify([auth.userInfo?.id, accountId])"
-              :change-count="onHeartPaperChange"
-              v-if="reportBook === 'heartPaper' && activeTab === 'acquired'"
-              :records="acquiredAllRecords"
-              :from="heartPaperReportRange.from"
-              :to="heartPaperReportRange.to"
-              :favorite-ids="favoriteAgentIds"
-              :favorite-loading="favoriteLoading"
-              :favorite-error="favoriteError"
-              :loading="acquiredLoading"
-              :error="acquiredError || acquiredRecordsError"
-              :truncated="acquiredRecordsTruncated"
-              @retry="loadAcquired"
-              @retry-favorites="loadAgentFavorites(true)"
-            >
-              <template #actions>
-                <div class="type-switch acquired-type-switch report-book-switch heart-book-switch" role="group" aria-label="周期获得账簿">
-                  <button
-                    v-for="book in reportBooks"
-                    :key="book.id"
-                    type="button"
-                    :aria-label="book.ariaLabel"
-                    :aria-pressed="reportBook === book.id"
-                    :class="{ on: reportBook === book.id }"
-                    @click="reportBook = book.id"
-                  ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
-                </div>
-              </template>
-              <template #empty-actions>
-                <router-link class="act-btn" :to="maayuanSyncRoute">MaaYuan 同步</router-link>
-                <button type="button" class="act-btn" :disabled="!inventoryAccountReady || loading || !!error || stockActionBlocked" @click="openHeartPaperStockEditor">盘点心纸</button>
-                <button type="button" class="act-btn" @click="focusResourceRange">调整日期范围</button>
-              </template>
-            </HeartPaperChangeReport>
-            <template v-if="reportBook === 'base' || (reportBook === 'resources' && acquiredLoading)">
-            <div
-              v-if="acquiredLoading"
-              class="state acquired-loading"
-              role="status"
-              aria-live="polite"
-            >
-              <span class="loading-seal" aria-hidden="true">簿</span>
-              <span>正在统计获得量…</span>
-              <small v-if="acquiredRecordProgress.pages"
-                >已整理 {{ acquiredRecordProgress.records }} 条流水</small
-              >
-            </div>
-            <div
-              v-else-if="baseReportError && !periodHasData"
-              class="state err"
-              role="alert"
-            >
-              {{ baseReportError }}
-              <button type="button" class="act-btn" @click="loadAcquired">重试读取</button>
-            </div>
-            <div v-else-if="!periodHasData" class="state acquired-empty">
-              <strong>这段时间没有奖励获得记录</strong>
-              <span
-                >仅统计派遣、寿春等奖励流水，库存快照不计入。可以换一个时段，或先导入对应账号的奖励流水。</span
-              >
-            </div>
-            <template v-else>
-              <AcquiredPeriodReport
-                v-model:random-only="randomOnly"
-                :insights="periodReportInsights"
-                :dispatch-duration="periodDispatchDuration"
-                :gold-agent-ids="goldAgentIdsForStats"
-                :agent-rarity-by-id="agentRarityById"
-                :item-totals-available="!acquiredTotalsErrors.item"
-                :agent-totals-available="randomOnly ? !randomDropUnavailable : !acquiredTotalsErrors.agent"
-                :records-available="!acquiredRecordsError"
-                :random-drop-unavailable="randomDropUnavailable"
-                :agent-history-complete="agentHistoryComplete"
-                :favorite-loading="favoriteLoading || agentCatalogLoading"
-                :favorite-error="favoriteError || agentCatalogError"
-              >
-                <template #actions>
-                  <div class="type-switch acquired-type-switch report-book-switch" role="group" aria-label="周期获得账簿">
-                    <button
-                      v-for="book in reportBooks"
-                      :key="book.id"
-                      type="button"
-                      :aria-label="book.ariaLabel"
-                      :aria-pressed="reportBook === book.id"
-                      :class="{ on: reportBook === book.id }"
-                      @click="reportBook = book.id"
-                    ><span class="report-book-label-full">{{ book.label }}</span><span class="report-book-label-compact" aria-hidden="true">{{ book.short }}</span></button>
-                  </div>
-                </template>
-              </AcquiredPeriodReport>
-
-              <div
-                class="type-switch acquired-type-switch"
-                aria-label="统计对象"
-              >
-                <button
-                  type="button"
-                  aria-label="全部（道具和心纸）"
-                  :aria-pressed="acquiredEntityType === 'all'"
-                  :class="{ on: acquiredEntityType === 'all' }"
-                  @click="setAcquiredEntityType('all')"
-                >
-                  查看全部
-                </button>
-                <button
-                  type="button"
-                  :aria-pressed="acquiredEntityType === 'item'"
-                  :class="{ on: acquiredEntityType === 'item' }"
-                  @click="setAcquiredEntityType('item')"
-                >
-                  背包道具
-                </button>
-                <button
-                  type="button"
-                  :aria-pressed="acquiredEntityType === 'agent'"
-                  :class="{ on: acquiredEntityType === 'agent' }"
-                  @click="setAcquiredEntityType('agent')"
-                >
-                  密探心纸
-                </button>
-              </div>
-
-              <div
-                v-if="
-                  acquiredRecordsError ||
-                  acquiredRecordsTruncated ||
-                  acquiredAgentHistoryError ||
-                  acquiredAgentHistoryTruncated ||
-                  acquiredTotalsErrors.item ||
-                  acquiredTotalsErrors.agent ||
-                  !acquiredTotalsMatch ||
-                  periodDispatchDuration.unconvertedRecordCount
-                "
-                class="acquired-notices"
-                role="status"
-              >
-                <p v-if="acquiredTotalsErrors.item">
-                  白金币等价值暂不可用：{{ acquiredTotalsErrors.item }}
-                </p>
-                <p v-if="acquiredTotalsErrors.agent">
-                  心纸排行与关注统计暂不可用：{{ acquiredTotalsErrors.agent }}
-                </p>
-                <p v-if="acquiredRecordsError">
-                  汇总已加载，但流水明细加载失败：{{ acquiredRecordsError }}
-                </p>
-                <p v-if="acquiredRecordsTruncated">
-                  本次明细最多整理 5,000
-                  条，幸运日、连续收获和同框分析可能不完整；总量以汇总统计为准。
-                </p>
-                <p v-if="acquiredAgentHistoryError">
-                  长期失联统计暂不可用：{{ acquiredAgentHistoryError }}
-                </p>
-                <p v-else-if="acquiredAgentHistoryTruncated">
-                  密探历史流水超过 5,000 条，未查到的密探不会被判定为从未获得。
-                </p>
-                <button v-if="baseReportError" type="button" class="act-btn" @click="loadAcquired">重试读取</button>
-                <p v-if="!acquiredTotalsMatch">
-                  明细与汇总存在差异，排行以汇总统计为准。
-                </p>
-                <p v-if="periodDispatchDuration.unconvertedRecordCount">
-                  有
-                  {{ periodDispatchDuration.unconvertedRecordCount }}
-                  条派遣流水缺少可换算的消耗体力，未计入派遣总时长。
-                </p>
-              </div>
-
-              <div
-                v-if="acquiredEntries.length === 0"
-                class="state acquired-empty acquired-type-empty"
-              >
-                <strong>{{
-                  acquiredEntityType === "all"
-                    ? "本期没有道具或心纸奖励"
-                    : acquiredEntityType === "item"
-                      ? "本期没有背包道具奖励"
-                      : "本期没有密探心纸奖励"
-                }}</strong>
-                <span
-                  >上方总账始终展示本周期的完整统计。</span
-                >
-              </div>
-              <template v-else>
-                <div class="acquired-tools">
-                  <div
-                    class="acquired-views"
-                    role="tablist"
-                    aria-label="获得统计视图"
-                  >
-                    <button
-                      role="tab"
-                      :aria-selected="acquiredView === 'overview'"
-                      :class="{ on: acquiredView === 'overview' }"
-                      @click="setAcquiredView('overview')"
-                    >
-                      获得总览
-                    </button>
-                    <button
-                      role="tab"
-                      :aria-selected="acquiredView === 'source'"
-                      :class="{ on: acquiredView === 'source' }"
-                      @click="setAcquiredView('source')"
-                    >
-                      来源分析
-                    </button>
-                    <button
-                      role="tab"
-                      :aria-selected="acquiredView === 'timeline'"
-                      :class="{ on: acquiredView === 'timeline' }"
-                      @click="setAcquiredView('timeline')"
-                    >
-                      按日汇总
-                    </button>
-                    <button
-                      role="tab"
-                      :aria-selected="acquiredView === 'details'"
-                      :class="{ on: acquiredView === 'details' }"
-                      @click="setAcquiredView('details')"
-                    >
-                      流水明细
-                    </button>
-                  </div>
-                  <div
-                    class="acquired-filters"
-                    :class="{ 'has-sort': acquiredView === 'overview' }"
-                  >
-                    <label class="acquired-source-filter">
-                      <span>来源</span>
-                      <select
-                        id="acquired-source"
-                        v-model="acquiredSource"
-                        name="acquired-source"
-                        @change="clearSelectedEntity"
-                      >
-                        <option value="all">全部来源</option>
-                        <option
-                          v-for="source in acquiredStats.channels"
-                          :key="source.name"
-                          :value="source.name"
-                        >
-                          {{ source.name }}（{{ source.recordCount }}）
-                        </option>
-                      </select>
-                    </label>
-                    <label class="acquired-search">
-                      <span class="sr-only">搜索名称或 ID</span>
-                      <Search :size="16" aria-hidden="true" />
-                      <input
-                        id="acquired-search"
-                        v-model.trim="acquiredSearch"
-                        name="acquired-search"
-                        type="search"
-                        placeholder="搜索名称 / ID"
-                        @input="clearSelectedEntity"
-                      />
-                    </label>
-                    <label
-                      v-if="acquiredView === 'overview'"
-                      class="acquired-sort-filter"
-                    >
-                      <span>排序</span>
-                      <select
-                        id="acquired-sort"
-                        v-model="acquiredSort"
-                        name="acquired-sort"
-                      >
-                        <option value="count">获得量 ↓</option>
-                        <option value="name">名称顺序</option>
-                        <option value="records">获得次数 ↓</option>
-                      </select>
-                    </label>
-                  </div>
-                </div>
-
-                <section
-                  v-if="acquiredView === 'overview'"
-                  class="backpack acquired-overview"
-                  aria-label="获得总览"
-                >
-                  <div class="bp-head acquired-overview-head">
-                    <span class="bp-tip">{{ acquiredResultCaption }}</span>
-                    <label
-                      class="acquired-rarity-filter"
-                      :class="{ on: hideLowerRarityAgentRewards }"
-                    >
-                      <input
-                        v-model="hideLowerRarityAgentRewards"
-                        type="checkbox"
-                      />
-                      <span>不看紫卡/蓝卡心纸</span>
-                    </label>
-                  </div>
-                  <div
-                    v-if="displayedAcquiredEntries.length === 0"
-                    class="state slim"
-                  >
-                    没有匹配当前筛选的获得记录
-                  </div>
-                  <ul v-else class="slot-grid acquired-slot-grid">
-                    <li
-                      v-for="e in displayedAcquiredEntries"
-                      :key="e.entity_type + ':' + e.id"
-                      class="slot"
-                      :class="{ 'is-priority': isPriorityReward(e) }"
-                      :title="e.name || e.id"
-                    >
-                      <button
-                        type="button"
-                        class="slot-action"
-                        :aria-label="'查看' + (e.name || e.id) + '的获得明细'"
-                        @click="openEntityDetails(e.id)"
-                      >
-                        <div
-                          class="slot-ic"
-                          :class="{ 'is-agent': e.entity_type === 'agent' }"
-                        >
-                          <div class="slot-ph">
-                            <span class="ph-seal">图</span
-                            ><span class="ph-mono">{{ monogram(e) }}</span>
-                          </div>
-                          <img
-                            class="slot-img xinzhi-icon"
-                            :data-rarity="xinzhiRarity(e.id, agentRarityById.get(e.id) ?? e.rarity)"
-                            v-batch-image="e.entity_type === 'agent' ? iconSrc(e) : null"
-                            :src="e.entity_type === 'agent' ? undefined : iconSrc(e)"
-                            :alt="e.name || e.id"
-                            width="96"
-                            height="96"
-                            :loading="e.entity_type === 'agent' ? 'eager' : 'lazy'"
-                            @load="onImgLoad"
-                            @error="onImgError"
-                          />
-                          <span class="slot-count gained"
-                            >+{{ fmtCount(e.count) }}</span
-                          >
-                        </div>
-                        <InventoryItemName :entry="e" />
-                        <span class="slot-meta"
-                          >{{ e.recordCount || 0 }} 次记录</span
-                        >
-                      </button>
-                    </li>
-                  </ul>
-                </section>
-
-                <section
-                  v-else-if="acquiredView === 'source'"
-                  class="acquired-ledger"
-                  aria-labelledby="source-title"
-                >
-                  <div class="ledger-head">
-                    <div>
-                      <span>渠道账目</span>
-                      <h3 id="source-title">奖励从哪里来</h3>
-                    </div>
-                    <small>按奖励流水数排序，不直接相加不同物品的数量</small>
-                  </div>
-                  <div v-if="sourceRows.length === 0" class="state slim">
-                    当前筛选下没有来源数据
-                  </div>
-                  <ol v-else class="source-list">
-                    <li
-                      v-for="(source, index) in sourceRows"
-                      :key="source.name"
-                    >
-                      <button type="button" @click="focusSource(source.name)">
-                        <span class="source-rank">{{
-                          String(index + 1).padStart(2, "0")
-                        }}</span>
-                        <span class="source-main"
-                          ><strong>{{ source.name }}</strong
-                          ><i :style="{ '--source-scale': source.scale }"></i
-                        ></span>
-                        <span class="source-stat"
-                          ><b>{{ source.recordCount }}</b> 条流水</span
-                        >
-                        <span class="source-stat"
-                          ><b>{{ source.entityCount }}</b> 种获得</span
-                        >
-                        <span class="source-top">{{ source.topText }}</span>
-                        <ChevronRight :size="18" aria-hidden="true" />
-                      </button>
-                    </li>
-                  </ol>
-                </section>
-
-                <section
-                  v-else-if="acquiredView === 'timeline'"
-                  class="acquired-ledger"
-                  aria-labelledby="timeline-title"
-                >
-                  <div class="ledger-head">
-                    <div>
-                      <span>每日归账</span>
-                      <h3 id="timeline-title">按日汇总获得量</h3>
-                    </div>
-                    <small
-                      >同一天、同一道具自动合并；点击日期核对原始流水</small
-                    >
-                  </div>
-                  <div v-if="timelineRows.length === 0" class="state slim">
-                    当前筛选下没有每日获得数据
-                  </div>
-                  <ol v-else class="timeline-list">
-                    <li v-for="day in timelineRows" :key="day.date">
-                      <button
-                        type="button"
-                        :aria-label="'查看' + day.dayLabel + '的奖励流水明细'"
-                        @click="openDayDetails(day.date)"
-                      >
-                        <time :datetime="day.date"
-                          ><b>{{ day.dayLabel }}</b
-                          ><span
-                            >{{ day.weekday }} ·
-                            {{ day.recordCount }} 条流水合并</span
-                          ></time
-                        >
-                        <span class="daily-rewards">
-                          <span
-                            v-for="reward in day.rewards"
-                            :key="reward.id"
-                            :class="{ 'is-priority': isPriorityReward(reward) }"
-                            ><b>{{ reward.name }}</b
-                            ><em>+{{ fmtCount(reward.count) }}</em></span
-                          >
-                        </span>
-                        <ChevronRight :size="18" aria-hidden="true" />
-                      </button>
-                    </li>
-                  </ol>
-                </section>
-
-                <section
-                  v-else
-                  class="acquired-ledger acquired-details"
-                  aria-labelledby="details-title"
-                >
-                  <div class="ledger-head details-head">
-                    <div>
-                      <span>原始账目</span>
-                      <h3 id="details-title">{{ detailsTitle }}</h3>
-                    </div>
-                    <button
-                      v-if="selectedEntity || selectedDay"
-                      type="button"
-                      class="act-btn ghost"
-                      @click="clearSelectedEntity"
-                    >
-                      <X :size="14" aria-hidden="true" />查看全部
-                    </button>
-                  </div>
-                  <p class="details-caption">{{ detailResultCaption }}</p>
-                  <div
-                    v-if="filteredRewardRecords.length === 0"
-                    class="state slim"
-                  >
-                    没有匹配当前筛选的流水
-                  </div>
-                  <ol v-else class="detail-list">
-                    <li
-                      v-for="record in filteredRewardRecords"
-                      :key="record.record_id"
-                    >
-                      <time :datetime="record.effective_at"
-                        ><b>{{ fmtRecordDay(record.effective_at) }}</b
-                        ><span>{{
-                          fmtRecordClock(record.effective_at)
-                        }}</span></time
-                      >
-                      <div class="detail-meta">
-                        <span class="detail-source">{{
-                          recordChannel(record)
-                        }}</span>
-                        <span
-                          v-if="staminaCostOf(record) !== undefined"
-                          class="detail-stamina"
-                          >消耗体力 <b>{{ staminaCostOf(record) }}</b></span
-                        >
-                      </div>
-                      <div class="detail-entries">
-                        <span
-                          v-for="entry in visibleRecordEntries(record)"
-                          :key="entry.id"
-                          :class="{ 'is-priority': isPriorityReward(entry) }"
-                          ><b>{{
-                            entry.name && entry.name !== entry.id
-                              ? entry.name
-                              : nameOf(entry.id, null, record.entity_type)
-                          }}</b
-                          ><em>+{{ fmtCount(entry.count) }}</em></span
-                        >
-                      </div>
-                    </li>
-                  </ol>
-                </section>
-              </template>
-            </template>
-            </template>
+          <div id="inventory-panel-acquired" role="tabpanel" aria-labelledby="inventory-tab-acquired"
+            tabindex="0" v-show="activeTab === 'acquired'" class="panel" :aria-busy="acquiredLoading">
+            <InventoryStatsWorkspace v-if="activeTab === 'acquired'" :key="stockContext"
+              v-model:ledger="reportBook" :books="reportBooks" :periods="rangePresets"
+              :period-id="rangePreset" :from-date="rangeFrom" :to-date="rangeTo"
+              :records="acquiredAllRecords" :favorites="favoriteAgentIds" :favorites-error="favoriteError"
+              :load-mailbox="loadMailboxReport" :read-mailbox="readMailboxReport" :mailbox-revision="mailboxReportRevision"
+              :loading="acquiredLoading" :error="statsError" :change-count="onHeartPaperChange"
+              :record-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
+              @select-period="applyRangePreset" @select-range="applyCustomRange"
+              @jump-history="openHistoryFromStats" @open-record="openRewardEntry('manual', $event)"
+              @retry="loadAcquired()" @retry-favorites="loadAgentFavorites(true)" />
           </div>
 
-          <!-- 导入记录 -->
-          <div id="inventory-panel-records"
-            role="tabpanel"
-            aria-labelledby="inventory-tab-records"
-            tabindex="0"
-            v-show="activeTab === 'records'" class="panel">
-            <InventoryRecordsWorkspace
-              :records-list="recordsList" :account-id="accountId"
-              :records-entity-type="recordsEntityType" :records-loading="recordsLoading"
-              :records-busy-id="recordsBusyId" :deleted-record-notices="deletedRecordNotices"
-              :records-error="recordsError" :records-action-error="recordsActionError"
-              :records-retry-reset="recordsRetryReset" :records-next-cursor="recordsNextCursor"
-              :reward-entry-disabled="rewardEntryDisabled" :reward-import-busy="rewardImportBusy"
-              :report-open="rewardEntryWorkspace?.mode === 'report'"
-              @filter="setRecordsEntityType" @load="loadRecords" @restore="onRestoreRecord"
-              @open-report="openRewardEntry('report', $event)"
-            >
-              <InventoryRecordsView
-                :records-list="recordsList" :account-id="accountId"
-                :disabled="Boolean(recordsBusyId) || recordsLoading || drawResourceLocked"
-                :fmt-time="fmtTime" :entry-summary="entrySummary" :icon-src="iconSrc" :agent-rarity-by-id="agentRarityById"
-                :stock-effect-label="stockEffectLabel" :stamina-cost-of="staminaCostOf"
-                :delete-record="onDeleteRecord" @upgrade-undone="refreshUpgradeInventory"
-              />
-            </InventoryRecordsWorkspace>
+          <div id="inventory-panel-records" role="tabpanel" aria-labelledby="inventory-tab-records"
+            tabindex="0" v-show="activeTab === 'records'" class="panel">
+            <InventoryRecordsWorkspace v-if="inventoryAccountReady" :key="stockContext" ref="recordsWorkspace"
+              :account-id="accountId" :user-id="String(auth.userInfo?.id || '')"
+              :active="activeTab === 'records'" :busy-id="recordsBusyId" :action-error="recordsActionError"
+              :deleted="deletedRecordNotices" :mutation-disabled="stockActionBlocked"
+              :report-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
+              @delete="onDeleteRecord" @restore="onRestoreRecord"
+              @open-report="openRewardEntry('report', $event)" @upgrade-undone="refreshUpgradeInventory" />
           </div>
         </div>
       </section>
@@ -1682,7 +1029,6 @@ import {
   Archive,
   ArrowDown,
   ArrowDownUp,
-  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -1711,23 +1057,22 @@ import { usePageHelpLink } from "../../composables/usePageHelpLink.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
-import HeartPaperChangeReport from "../../components/inventory/HeartPaperChangeReport.vue";
-import ResourceBalanceReport from "../../components/inventory/ResourceBalanceReport.vue";
-import AcquiredPeriodReport from "../../components/inventory/AcquiredPeriodReport.vue";
+import InventoryStatsWorkspace from "../../components/inventory/InventoryStatsWorkspace.vue";
+import "../../components/inventory/inventoryLedger.css";
 import InventoryItemName from "../../components/inventory/InventoryItemName.vue";
 import InventoryRecordsWorkspace from '../../components/inventory/InventoryRecordsWorkspace.vue';
-import InventoryRecordsView from "../../components/inventory/InventoryRecordsView.vue";
+import { ledgerOpeningAt } from "../../components/inventory/inventoryLedger.js";
 import { loadMailboxResourceReport } from "../../api/mailboxReserve.js";
+import { DRAW_RESOURCES } from "../../data/inventory/resourceBalance.js";
 import MailboxReserve from "../../components/inventory/MailboxReserve.vue";
 import RewardEntryWorkspace from "../../components/inventory/RewardEntryWorkspace.vue";
 import DrawResourceEntry from "../../components/inventory/DrawResourceEntry.vue";
-import { resourceEntrySummary } from "../../data/inventory/drawResources.js";
 import InventoryLayout from "../../components/inventory/InventoryLayout.vue";
 import InventoryWorkspaceTabs from "../../components/inventory/InventoryWorkspaceTabs.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import {
   getCurrent,
-  getAcquired,
+  readInventoryMailbox,
   exportInventory,
   importInventory,
   listRecords,
@@ -1756,15 +1101,6 @@ import {
   AGENT_PROFS,
 } from "../../data/inventory/catalog.js";
 import {
-  acquisitionChannel,
-  buildAcquiredStats,
-  buildRewardInsights,
-  localDayKey,
-  mapsHaveSameCounts,
-  summarizeDispatchDuration,
-} from "../../data/inventory/acquiredStats.js";
-import { BASE_INTEL_CHANNEL, SHOUCHUN_DISPATCH_CHANNEL } from "../../data/inventory/rewardChannels.js";
-import {
   agentMatchesGame,
   buildAgentGroups,
   filterAgentEntries,
@@ -1789,7 +1125,6 @@ import {
 } from "../../data/inventory/manualStock.js";
 import { MANUAL_ITEM_IDS } from "../../data/inventory/manualItems.js";
 import {
-  staminaCostOf,
   validateInventoryExchangeDocument,
 } from "../../data/inventory/exchange.js";
 import {
@@ -1900,57 +1235,30 @@ const currentEntries = computed(() => currentStockEntries.value.map(entry => ({
   ...entry, name: nameOf(entry.id, entry.name),
   category: entityType.value === "item" ? getItem(entry.id)?.category || "" : "",
 })));
-const acquiredEntries = ref([]);
-const acquiredEntityType = ref("all");
 const rangeTo = ref(businessDate());
 const rangeFrom = ref(addCalendarDays(rangeTo.value, openRecentHarvest ? -6 : -29));
 const rangePreset = ref(openRecentHarvest ? "7d" : "30d");
-const acquiredView = ref("overview");
 const reportBooks = [
-  { id: "resources", label: "抽卡资源收支", short: "抽卡资源", ariaLabel: "抽卡资源账簿" },
-  { id: "base", label: "据点收获统计", short: "据点收获", ariaLabel: "据点收获统计账簿" },
-  { id: "heartPaper", label: "心纸变化", short: "心纸", ariaLabel: "心纸变化账簿" },
+  { id: "resources", label: "抽卡资源" },
+  { id: "base", label: "据点收获" },
+  { id: "heartPaper", label: "心纸变化" },
+  { id: "acquired", label: "获得明细" },
 ];
-const reportBook = ref(openRecentHarvest ? "base" : "resources");
-const resourceReportRange = ref({ from: rangeFrom.value, to: rangeTo.value });
-const heartPaperReportRange = ref({ from: rangeFrom.value, to: rangeTo.value });
-const acquiredSearch = ref("");
-const acquiredSource = ref("all");
-const acquiredSort = ref("count");
-const hideLowerRarityAgentRewards = ref(false);
-const acquiredLoading = ref(false);
-const acquiredError = ref("");
-const acquiredRecords = ref([]);
-const acquiredAllRecords = ref([]);
-const acquiredAgentHistoryRecords = ref([]);
-const acquiredRecordsError = ref("");
-const acquiredRecordsTruncated = ref(false);
-const acquiredAgentHistoryError = ref("");
-const acquiredAgentHistoryTruncated = ref(false);
-const randomOnly = ref(false);
-const randomDropUnavailable = computed(() => acquiredRecordsError.value
-  ? "奖励流水未能加载，暂时无法只看随机掉落。"
-  : acquiredRecordsTruncated.value ? "奖励流水不完整，暂时无法只看随机掉落。" : "");
-const agentHistoryComplete = computed(() => !acquiredAgentHistoryError.value && !acquiredAgentHistoryTruncated.value);
-const acquiredRecordProgress = ref({ pages: 0, records: 0 });
-const acquiredTotalsObject = ref({});
-const acquiredTotalsByType = ref({ item: {}, agent: {} });
-const acquiredTotalsErrors = ref({ item: "", agent: "" });
-const baseReportError = computed(() => acquiredError.value || acquiredRecordsError.value ||
-  acquiredTotalsErrors.value.item || acquiredTotalsErrors.value.agent || acquiredAgentHistoryError.value);
-const appliedAcquiredKey = ref("");
-let acquiredStale = false;
-const reportsByBook = new Map();
-const selectedEntityId = ref("");
-const selectedDay = ref("");
 const rangePresets = [
-  { id: "7d", label: "近 7 日" },
-  { id: "30d", label: "近 30 日" },
+  { id: "7d", label: "近7日" },
+  { id: "30d", label: "近30日" },
   { id: "this-week", label: "本周" },
   { id: "last-week", label: "上周" },
   { id: "this-month", label: "本月" },
   { id: "last-month", label: "上月" },
 ];
+const reportBook = ref(openRecentHarvest ? "base" : "resources");
+const acquiredLoading = ref(false);
+const acquiredError = ref("");
+const acquiredAllRecords = ref([]);
+const appliedAcquiredKey = ref("");
+let acquiredStale = false;
+const reportsByBook = new Map();
 const maayuanSyncRoute = { path: "/user/profile", query: { connect: "maayuan", from: "inventory" } };
 const inventoryImportSources = [
   { title: "本站库存备份" },
@@ -2127,17 +1435,11 @@ const currentAccountName = computed(function () {
   return account ? account.name : "当前账号";
 });
 
-// —— 导入记录（游标分页） ——
-const recordsList = ref([]);
-const recordsNextCursor = ref(null);
-const recordsEntityType = ref("all");
-const recordsLoading = ref(false);
-const recordsError = ref("");
-const recordsRetryReset = ref(true);
+const recordsWorkspace = ref(null);
 const recordsActionError = ref("");
 const recordsBusyId = ref("");
 const deletedRecordNotices = ref([]);
-let recordsLoadSeq = 0;
+const statsError = computed(() => !inventoryAccountReady.value ? "请先登录并选择子账号" : acquiredError.value);
 const rewardImportBusy = ref(false);
 const rewardEntryDisabled = computed(() => !inventoryAccountReady.value || loading.value || !!error.value ||
   currentLoadedContext.value !== stockContext.value || editingStock.value || savingStock.value ||
@@ -2177,43 +1479,15 @@ function onRewardImported(targetAccountId) {
   void refreshAfterInventoryImport();
 }
 
-async function focusResourceRange() {
-  markCustomRange();
+function readMailboxReport() {
+  return readInventoryMailbox(accountId.value, String(auth.userInfo?.id || ""));
+}
+
+async function openHistoryFromStats(payload) {
+  await setTab("records");
+  if (activeTab.value !== "records") return;
   await nextTick();
-  document.getElementById("acquired-range-from")?.focus();
-}
-
-async function openResourceStockEditor() {
-  const seq = inventoryContextSeq;
-  const isCurrent = () => !inventoryDisposed && auth.isLoggedIn && seq === inventoryContextSeq && activeTab.value === "manifest";
-  await setTab("manifest");
-  if (!isCurrent()) return;
-  if (entityType.value !== "item") {
-    entityType.value = "item";
-    await reloadCurrent();
-  } else if (currentLoadedContext.value !== stockContext.value) {
-    await reloadCurrent();
-  }
-  if (isCurrent()) startStockEdit();
-}
-
-async function openHeartPaperStockEditor() {
-  const seq = inventoryContextSeq;
-  await setTab("manifest");
-  const isCurrent = () => !inventoryDisposed && seq === inventoryContextSeq && activeTab.value === "manifest";
-  if (!isCurrent()) return;
-  if (entityType.value !== "agent") {
-    entityType.value = "agent";
-    void loadAgentFavorites();
-    await Promise.all([reloadCurrent(), loadAgentCatalog()]);
-  } else if (agentCatalogLoading.value) {
-    await loadAgentCatalog();
-  }
-  if (isCurrent() && entityType.value === "agent") startStockEdit();
-}
-
-function openResourceReportImport(event) {
-  openRewardEntry("report", event.currentTarget);
+  recordsWorkspace.value?.applyExternalFilter(payload);
 }
 
 async function setTab(t) {
@@ -2241,7 +1515,6 @@ async function setTab(t) {
   if (!inventoryPageReady) return;
   if (t === "acquired" && (acquiredStale || appliedAcquiredKey.value !== currentAcquiredKey.value))
     loadAcquired();
-  if (t === "records") loadRecords(true, true);
 }
 function setEntityType(t) {
   if (editingStock.value) return;
@@ -2255,16 +1528,6 @@ function setEntityType(t) {
     loadAgentCatalog();
     loadAgentFavorites();
   }
-}
-
-function setAcquiredEntityType(t) {
-  if (!["all", "item", "agent"].includes(t) || t === acquiredEntityType.value)
-    return;
-  acquiredEntityType.value = t;
-  acquiredSource.value = "all";
-  acquiredSearch.value = "";
-  clearSelectedEntity();
-  applyAcquiredEntityType();
 }
 
 function clearAgentFavorites() {
@@ -2363,25 +1626,9 @@ function invalidateAcquiredData() {
 
 function resetAcquiredData() {
   invalidateAcquiredData();
-  acquiredStale = false;
-  acquiredEntries.value = [];
-  acquiredRecords.value = [];
   acquiredAllRecords.value = [];
-  acquiredAgentHistoryRecords.value = [];
-  acquiredTotalsObject.value = {};
-  acquiredTotalsByType.value = { item: {}, agent: {} };
-  acquiredTotalsErrors.value = { item: "", agent: "" };
   acquiredError.value = "";
-  acquiredRecordsError.value = "";
-  acquiredRecordsTruncated.value = false;
-  acquiredAgentHistoryError.value = "";
-  acquiredAgentHistoryTruncated.value = false;
-  acquiredRecordProgress.value = { pages: 0, records: 0 };
   appliedAcquiredKey.value = "";
-  acquiredSource.value = "all";
-  acquiredSearch.value = "";
-  selectedEntityId.value = "";
-  selectedDay.value = "";
 }
 
 // —— 统一子账号（库存 × 密探共用） ——
@@ -2462,8 +1709,11 @@ function weekStart(date) {
   return start;
 }
 
-function markCustomRange() {
+function applyCustomRange({ from, to }) {
   rangePreset.value = "custom";
+  rangeFrom.value = from;
+  rangeTo.value = to;
+  void loadAcquired();
 }
 
 function applyRangePreset(id) {
@@ -2531,55 +1781,6 @@ function nameOf(id, name, requestedType) {
   });
   return hit && hit.name ? hit.name : id;
 }
-
-function acquiredNameOf(id, name) {
-  if (name) return name;
-  const active = acquiredEntries.value.find(function (entry) {
-    return entry.id === id;
-  });
-  if (active && active.name) return active.name;
-  const itemName = nameOf(id, null, "item");
-  return itemName !== id ? itemName : nameOf(id, null, "agent");
-}
-
-function applyAcquiredEntityType() {
-  const types =
-    acquiredEntityType.value === "all"
-      ? ["item", "agent"]
-      : [acquiredEntityType.value];
-  const totals = {};
-  acquiredEntries.value = types
-    .flatMap(function (type) {
-      const acquired = acquiredTotalsByType.value[type] || {};
-      return Object.keys(acquired).map(function (id) {
-        const count = Number(acquired[id]) || 0;
-        totals[id] = (totals[id] || 0) + count;
-        return {
-          id: id,
-          name: nameOf(id, null, type),
-          count: count,
-          entity_type: type,
-        };
-      });
-    })
-    .filter(function (entry) {
-      return entry.count > 0;
-    })
-    .sort(function (left, right) {
-      return (
-        right.count - left.count || left.name.localeCompare(right.name, "zh-CN")
-      );
-    });
-  acquiredTotalsObject.value = totals;
-  acquiredRecords.value =
-    acquiredEntityType.value === "all"
-      ? acquiredAllRecords.value.slice()
-      : acquiredAllRecords.value.filter(function (record) {
-          return record && record.entity_type === acquiredEntityType.value;
-        });
-}
-
-watch([itemCatalog, catalogSnapshot, operatorCatalog], applyAcquiredEntityType);
 
 const visibleItemCatalog = computed(() => visibleInventoryItems(itemCatalog.value));
 const visibleAgentCatalog = computed(function () {
@@ -2920,413 +2121,6 @@ const currentAcquiredKey = computed(function () {
 watch(reportBook, () => {
   if (activeTab.value === "acquired" && inventoryPageReady) void loadAcquired(true);
 });
-const acquiredQueryDirty = computed(function () {
-  return (
-    !!appliedAcquiredKey.value &&
-    appliedAcquiredKey.value !== currentAcquiredKey.value
-  );
-});
-const acquiredRangeDays = computed(function () {
-  const from = inputDate(rangeFrom.value);
-  const to = inputDate(rangeTo.value);
-  if (!from || !to || from > to) return 0;
-  return Math.round((to.getTime() - from.getTime()) / 86400000) + 1;
-});
-const acquiredRangeLabel = computed(function () {
-  const from = inputDate(rangeFrom.value);
-  const to = inputDate(rangeTo.value);
-  if (!from || !to || from > to) return "请选择有效的起止日期";
-  const format = new Intl.DateTimeFormat("zh-CN", {
-    month: "long",
-    day: "numeric",
-  });
-  return format.format(from) + " 至 " + format.format(to) + " · 包含起止当天";
-});
-const acquiredStats = computed(function () {
-  return buildAcquiredStats(acquiredRecords.value);
-});
-const acquiredItemRecords = computed(function () {
-  return acquiredAllRecords.value.filter(function (record) {
-    return record && record.entity_type === "item";
-  });
-});
-const acquiredAgentRecords = computed(function () {
-  return acquiredAllRecords.value.filter(function (record) {
-    return record && record.entity_type === "agent";
-  });
-});
-const favoriteAgentsForStats = computed(function () {
-  return operatorCatalog.value.filter(function (agent) {
-    return favoriteAgentIds.value.has(agent.id);
-  });
-});
-const goldAgentIdsForStats = computed(function () {
-  return AGENT_CATALOG.filter(function (agent) {
-    return Number(agent.rarity) === 5;
-  }).map(function (agent) {
-    return agent.id;
-  });
-});
-const periodInsights = computed(function () {
-  return buildRewardInsights({
-    itemTotals: acquiredTotalsByType.value.item,
-    agentTotals: acquiredTotalsByType.value.agent,
-    itemRecords: acquiredItemRecords.value,
-    agentRecords: acquiredAgentRecords.value,
-    agentHistoryRecords: acquiredAgentHistoryRecords.value,
-    agentHistoryComplete: agentHistoryComplete.value,
-    favoriteAgents: favoriteAgentsForStats.value,
-    rangeEnd: rangeTo.value,
-  });
-});
-const periodReportInsights = computed(() => {
-  if (!randomOnly.value) return periodInsights.value;
-  const randomDrop = record => record.acquisition_channel === SHOUCHUN_DISPATCH_CHANNEL ||
-    record.acquisition_channel === BASE_INTEL_CHANNEL;
-  const available = !randomDropUnavailable.value;
-  const { agents } = buildRewardInsights({
-    agentRecords: available ? acquiredAgentRecords.value.filter(randomDrop) : [],
-    agentHistoryRecords: available ? acquiredAgentHistoryRecords.value.filter(randomDrop) : [],
-    agentHistoryComplete: available && agentHistoryComplete.value,
-    favoriteAgents: favoriteAgentsForStats.value,
-    rangeEnd: rangeTo.value,
-  });
-  return { ...periodInsights.value, agents };
-});
-const periodHasData = computed(function () {
-  const totals = Object.values(acquiredTotalsByType.value.item || {}).concat(
-    Object.values(acquiredTotalsByType.value.agent || {}),
-  );
-  return (
-    totals.some(function (count) {
-      return (Number(count) || 0) > 0;
-    }) || periodInsights.value.rewardRecordCount > 0
-  );
-});
-const acquiredActivityLabel = computed(function () {
-  if (
-    acquiredLoading.value ||
-    acquiredQueryDirty.value ||
-    acquiredRecordsError.value ||
-    !periodHasData.value
-  )
-    return "";
-  return (
-    periodInsights.value.activeDayCount +
-    "天 · " +
-    periodInsights.value.rewardRecordCount +
-    "条奖励记录"
-  );
-});
-const acquiredRangeMetaLabel = computed(function () {
-  const period = "共 " + acquiredRangeDays.value + " 天";
-  return acquiredActivityLabel.value
-    ? period + " · 有收获 " + acquiredActivityLabel.value
-    : period;
-});
-const periodDispatchDuration = computed(function () {
-  const summary = summarizeDispatchDuration(acquiredAllRecords.value);
-  return Object.assign({}, summary, {
-    source: summary.dispatchRecordCount ? "all" : "",
-  });
-});
-const acquiredEntityMap = computed(function () {
-  return new Map(
-    acquiredStats.value.entities.map(function (entry) {
-      return [entry.id, entry];
-    }),
-  );
-});
-const acquiredTotalsMatch = computed(function () {
-  if (acquiredRecordsError.value || acquiredRecordsTruncated.value) return true;
-  const recordTotals = {};
-  acquiredStats.value.entities.forEach(function (entry) {
-    recordTotals[entry.id] = entry.count;
-  });
-  return mapsHaveSameCounts(acquiredTotalsObject.value, recordTotals);
-});
-const selectedEntity = computed(function () {
-  if (!selectedEntityId.value) return null;
-  const statsEntry = acquiredEntityMap.value.get(selectedEntityId.value);
-  const totalEntry = acquiredEntries.value.find(function (entry) {
-    return entry.id === selectedEntityId.value;
-  });
-  return statsEntry || totalEntry || null;
-});
-const selectedDayLabel = computed(function () {
-  const date = inputDate(selectedDay.value);
-  return date
-    ? date.getMonth() + 1 + "月" + date.getDate() + "日"
-    : selectedDay.value;
-});
-const detailsTitle = computed(function () {
-  if (selectedEntity.value) return selectedEntity.value.name + "的获得明细";
-  if (selectedDay.value) return selectedDayLabel.value + "的奖励流水";
-  return "奖励流水明细";
-});
-
-function entryMatchesQuery(entry, query, type = entry.entity_type) {
-  if (!query) return true;
-  if (type === "item") return itemMatchesQuery(entry, query);
-  const name = entry.name || acquiredNameOf(entry.id, null);
-  return [entry.id, name]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase()
-    .includes(query);
-}
-
-function isLowerRarityAgentReward(entry) {
-  if (
-    !entry ||
-    entry.entity_type !== "agent" ||
-    !agentRarityById.value.has(entry.id)
-  )
-    return false;
-  return agentRarityById.value.get(entry.id) < 5;
-}
-
-const displayedAcquiredEntries = computed(function () {
-  const query = acquiredSearch.value.toLowerCase();
-  const source = acquiredSource.value;
-  const recordCounts = new Map();
-  acquiredStats.value.rewardRecords.forEach(function (record) {
-    if (
-      source !== "all" &&
-      acquisitionChannel(record.acquisition_channel) !== source
-    )
-      return;
-    const ids = new Set(
-      (Array.isArray(record.entries) ? record.entries : []).map(
-        function (entry) {
-          return entry.id;
-        },
-      ),
-    );
-    ids.forEach(function (id) {
-      recordCounts.set(id, (recordCounts.get(id) || 0) + 1);
-    });
-  });
-  const rows = acquiredEntries.value
-    .map(function (entry) {
-      const detail = acquiredEntityMap.value.get(entry.id);
-      const count =
-        source === "all"
-          ? entry.count
-          : Number(detail && detail.channels[source]) || 0;
-      return Object.assign({}, entry, {
-        count: count,
-        recordCount: recordCounts.get(entry.id) || 0,
-      });
-    })
-    .filter(function (entry) {
-      if (hideLowerRarityAgentRewards.value && isLowerRarityAgentReward(entry))
-        return false;
-      return entry.count > 0 && entryMatchesQuery(entry, query);
-    });
-  return rows.sort(function (left, right) {
-    if (acquiredSort.value === "name")
-      return left.name.localeCompare(right.name, "zh-CN");
-    if (acquiredSort.value === "records")
-      return right.recordCount - left.recordCount || right.count - left.count;
-    return (
-      right.count - left.count || left.name.localeCompare(right.name, "zh-CN")
-    );
-  });
-});
-const acquiredResultCaption = computed(function () {
-  const source =
-    acquiredSource.value === "all" ? "全部来源" : acquiredSource.value;
-  const search = acquiredSearch.value
-    ? "· 匹配「" + acquiredSearch.value + "」"
-    : "";
-  return (
-    source +
-    " " +
-    search +
-    " · 显示 " +
-    displayedAcquiredEntries.value.length +
-    " 种 · 点击图标查看原始流水"
-  );
-});
-
-const filteredRewardRecords = computed(function () {
-  const query = acquiredSearch.value.toLowerCase();
-  const source = acquiredSource.value;
-  return acquiredStats.value.rewardRecords
-    .filter(function (record) {
-      if (
-        source !== "all" &&
-        acquisitionChannel(record.acquisition_channel) !== source
-      )
-        return false;
-      const entries = Array.isArray(record.entries) ? record.entries : [];
-      if (
-        selectedDay.value &&
-        localDayKey(record.effective_at) !== selectedDay.value
-      )
-        return false;
-      if (
-        selectedEntityId.value &&
-        !entries.some(function (entry) {
-          return entry.id === selectedEntityId.value;
-        })
-      )
-        return false;
-      if (
-        query &&
-        !entries.some(function (entry) {
-          return entryMatchesQuery(entry, query, record.entity_type);
-        })
-      )
-        return false;
-      return true;
-    })
-    .slice()
-    .sort(function (left, right) {
-      return (
-        new Date(right.effective_at).getTime() -
-        new Date(left.effective_at).getTime()
-      );
-    });
-});
-
-const sourceRows = computed(function () {
-  const query = acquiredSearch.value.toLowerCase();
-  const selectedSource = acquiredSource.value;
-  const sourceMap = new Map();
-  acquiredStats.value.rewardRecords.forEach(function (record) {
-    const source = acquisitionChannel(record.acquisition_channel);
-    if (selectedSource !== "all" && source !== selectedSource) return;
-    const entries = (
-      Array.isArray(record.entries) ? record.entries : []
-    ).filter(function (entry) {
-      return entryMatchesQuery(entry, query, record.entity_type);
-    });
-    if (query && entries.length === 0) return;
-    if (!sourceMap.has(source))
-      sourceMap.set(source, {
-        name: source,
-        recordCount: 0,
-        ids: new Set(),
-        counts: new Map(),
-      });
-    const row = sourceMap.get(source);
-    row.recordCount += 1;
-    entries.forEach(function (entry) {
-      row.ids.add(entry.id);
-      row.counts.set(
-        entry.id,
-        (row.counts.get(entry.id) || 0) + (Number(entry.count) || 0),
-      );
-    });
-  });
-  const rows = Array.from(sourceMap.values()).sort(function (a, b) {
-    return b.recordCount - a.recordCount;
-  });
-  const max = rows.length ? rows[0].recordCount : 1;
-  return rows.map(function (row) {
-    const top = Array.from(row.counts.entries())
-      .sort(function (a, b) {
-        return b[1] - a[1];
-      })
-      .slice(0, 3);
-    const favoriteTop = Array.from(row.counts.entries())
-      .filter(function (pair) {
-        return favoriteAgentIds.value.has(pair[0]);
-      })
-      .sort(function (a, b) {
-        return b[1] - a[1];
-      });
-    const priorityEntries = Array.from(row.counts.entries())
-      .filter(function (pair) {
-        return pair[0] === "baijinbi" || pair[0] === "zhuyu";
-      })
-      .sort(function (a, b) {
-        return b[1] - a[1];
-      });
-    const favoritePreview = favoriteTop.slice(0, 4);
-    const priorityPreview = priorityEntries.concat(favoritePreview);
-    const totalCount = Array.from(row.counts.values()).reduce(function (
-      sum,
-      count,
-    ) {
-      return sum + count;
-    }, 0);
-    const topEntry = top[0];
-    const priorityText = priorityPreview.length
-      ? "重点 · " +
-        priorityPreview
-          .map(function (pair) {
-            return acquiredNameOf(pair[0], null) + " +" + fmtCount(pair[1]);
-          })
-          .join(" · ") +
-        (favoriteTop.length > favoritePreview.length
-          ? " · 另 " + (favoriteTop.length - favoritePreview.length) + " 位关注"
-          : "")
-      : "";
-    return {
-      name: row.name,
-      recordCount: row.recordCount,
-      entityCount: row.ids.size,
-      scale: row.recordCount / max,
-      topText:
-        priorityText ||
-        (topEntry
-          ? "累计 +" +
-            fmtCount(totalCount) +
-            " · 主要为 " +
-            acquiredNameOf(topEntry[0], null) +
-            " +" +
-            fmtCount(topEntry[1])
-          : "累计 +0"),
-    };
-  });
-});
-
-const timelineRows = computed(function () {
-  const stats = buildAcquiredStats(filteredRewardRecords.value);
-  return stats.days
-    .slice()
-    .reverse()
-    .map(function (day) {
-      const date = inputDate(day.date);
-      return Object.assign({}, day, {
-        dayLabel: date
-          ? date.getMonth() + 1 + "月" + date.getDate() + "日"
-          : day.date,
-        weekday: date
-          ? new Intl.DateTimeFormat("zh-CN", { weekday: "short" }).format(date)
-          : "",
-        rewards: Object.entries(day.counts || {})
-          .map(function (pair) {
-            return {
-              id: pair[0],
-              name: acquiredNameOf(pair[0], null),
-              count: Number(pair[1]) || 0,
-            };
-          })
-          .filter(function (entry) {
-            return entry.count > 0;
-          })
-          .sort(function (left, right) {
-            return (
-              right.count - left.count ||
-              left.name.localeCompare(right.name, "zh-CN")
-            );
-          }),
-      });
-    });
-});
-const detailResultCaption = computed(function () {
-  const parts = [];
-  if (acquiredSource.value !== "all") parts.push(acquiredSource.value);
-  if (selectedDay.value) parts.push(selectedDayLabel.value);
-  if (acquiredSearch.value) parts.push("匹配「" + acquiredSearch.value + "」");
-  parts.push(filteredRewardRecords.value.length + " 条奖励流水");
-  return parts.join(" · ");
-});
-
 function isValidStockCount(value) {
   if (value === "" || value == null) return false;
   const count = Number(value);
@@ -3617,8 +2411,6 @@ function scheduleInventoryEventRefresh(mailboxOnly = false) {
     invalidateAcquiredData();
     currentLoadSeq += 1;
     loading.value = false;
-    recordsLoadSeq += 1;
-    recordsLoading.value = false;
     inventoryReportRefreshPending = true;
     inventoryEventRefreshPending = true;
   }
@@ -3633,7 +2425,7 @@ function flushInventoryRefreshSoon() {
     if (inventoryReportRefreshPending) {
       inventoryReportRefreshPending = false;
       if (activeTab.value === "acquired") void loadAcquired();
-      if (activeTab.value === "records") void loadRecords(true, true);
+      if (activeTab.value === "records") void recordsWorkspace.value?.reload();
     }
     if (mailboxRefreshPending) {
       mailboxRefreshPending = false;
@@ -3687,266 +2479,63 @@ function nextDayStartIso(dStr) {
 let acquiredSeq = 0;
 const MAX_ACQUIRED_RECORD_PAGES = 50;
 
-function setAcquiredView(view) {
-  acquiredView.value = view;
-  if (view !== "details") {
-    selectedEntityId.value = "";
-    selectedDay.value = "";
-  }
-}
-
-function openEntityDetails(id) {
-  selectedEntityId.value = id;
-  selectedDay.value = "";
-  acquiredView.value = "details";
-}
-
-function openDayDetails(day) {
-  selectedDay.value = day;
-  selectedEntityId.value = "";
-  acquiredView.value = "details";
-}
-
-function clearSelectedEntity() {
-  selectedEntityId.value = "";
-  selectedDay.value = "";
-}
-
-function focusSource(source) {
-  acquiredSource.value = source;
-  acquiredView.value = "overview";
-  selectedEntityId.value = "";
-  selectedDay.value = "";
-}
-
-function recordChannel(record) {
-  return acquisitionChannel(record && record.acquisition_channel);
-}
-
-function visibleRecordEntries(record) {
-  const query = acquiredSearch.value.toLowerCase();
-  const entries = Array.isArray(record && record.entries) ? record.entries : [];
-  return entries.filter(function (entry) {
-    if (selectedEntityId.value) return entry.id === selectedEntityId.value;
-    return entryMatchesQuery(entry, query, record.entity_type);
-  });
-}
-
-function fmtRecordDay(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value || "";
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: BUSINESS_TIMEZONE,
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  }).format(date);
-}
-
-function fmtRecordClock(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: BUSINESS_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
-}
-
-async function fetchAcquiredRecords(params, isCurrent, trackProgress = true) {
-  const records = [];
-  const seenCursors = new Set();
-  let cursor = null;
-  let pages = 0;
-  let truncated = false;
-  do {
-    const page = await listRecords({
-      accountId: params.accountId,
-      entityType: params.entityType,
-      from: params.from,
-      to: params.to,
-      cursor: cursor,
-      limit: 100,
-    }, { fresh: true });
-    if (!isCurrent())
-      return { records: [], truncated: false, cancelled: true };
-    const items = page && Array.isArray(page.items) ? page.items : [];
-    records.push(...items);
-    pages += 1;
-    if (trackProgress)
-      acquiredRecordProgress.value = { pages: pages, records: records.length };
-    const nextCursor = page && page.next_cursor ? page.next_cursor : null;
-    if (!nextCursor) break;
-    if (seenCursors.has(nextCursor))
-      throw new Error("流水分页游标重复，已停止加载");
-    seenCursors.add(nextCursor);
-    cursor = nextCursor;
-    if (pages >= MAX_ACQUIRED_RECORD_PAGES) {
-      truncated = true;
-      break;
-    }
-  } while (cursor);
-  return { records: records, truncated: truncated, cancelled: false };
-}
-
 let acquiredRequestKey = "";
 async function loadAcquired(reuseBook = false) {
   const queryKey = currentAcquiredKey.value;
-  if (inventoryDisposed || activeTab.value !== "acquired" || acquiredRequestKey === queryKey) return;
+  if (inventoryDisposed || activeTab.value !== "acquired" || !inventoryAccountReady.value || acquiredRequestKey === queryKey) return;
   const seq = ++acquiredSeq;
   const isCurrent = () => seq === acquiredSeq && queryKey === currentAcquiredKey.value && activeTab.value === "acquired";
-  acquiredRequestKey = "";
-  acquiredLoading.value = false;
-  const preserveContent = appliedAcquiredKey.value === queryKey;
-  if (!preserveContent) {
-    appliedAcquiredKey.value = "";
-    acquiredEntries.value = [];
-    acquiredRecords.value = [];
-    acquiredAllRecords.value = [];
-    acquiredAgentHistoryRecords.value = [];
-    acquiredTotalsObject.value = {};
-    acquiredTotalsByType.value = { item: {}, agent: {} };
-    acquiredError.value = "";
-    acquiredRecordsError.value = "";
-    acquiredRecordsTruncated.value = false;
-    acquiredAgentHistoryError.value = "";
-    acquiredAgentHistoryTruncated.value = false;
-    acquiredTotalsErrors.value = { item: "", agent: "" };
-    acquiredRecordProgress.value = { pages: 0, records: 0 };
-    selectedEntityId.value = "";
-    selectedDay.value = "";
-    acquiredSource.value = "all";
-  }
-  if (!auth.isLoggedIn) {
-    acquiredError.value = "登录后才能统计子账号的获得量";
-    return;
-  }
-  if (!inventoryAccountReady.value) {
-    acquiredError.value = "请先创建并选择一个子账号";
-    return;
-  }
-  const fromDate = inputDate(rangeFrom.value);
-  const toDate = inputDate(rangeTo.value);
-  const from = dayStartIso(rangeFrom.value);
-  const to = nextDayStartIso(rangeTo.value);
-  if (!fromDate || !toDate || fromDate > toDate || !from || !to) {
-    acquiredError.value = "请选择有效的起止日期";
-    return;
-  }
-
+  const forSameRange = appliedAcquiredKey.value === queryKey;
   acquiredRequestKey = queryKey;
+  acquiredLoading.value = !forSameRange;
+  if (!forSameRange) acquiredAllRecords.value = [];
+  acquiredError.value = "";
   inventoryReportRefreshPending = false;
-  acquiredLoading.value = !preserveContent;
-  const baseParams = { accountId: accountId.value, from, to };
   const book = reportBook.value;
+  const expectedUserId = String(auth.userInfo?.id || "");
+  const entity = book === "resources" ? "item" : book === "heartPaper" ? "agent" : undefined;
+  const to = nextDayStartIso(rangeTo.value);
+  const params = { accountId: accountId.value, entityType: entity, to, limit: 100 };
+  const readOptions = { expectedUserId, fresh: true };
+  if (book === "base" || book === "heartPaper") void loadAgentFavorites();
+  if (book === "resources") mailboxRefreshPending = false;
   const saved = reportsByBook.get(book);
-  const cached = reuseBook === true && saved?.key === queryKey && Date.now() - saved.at < 30_000 &&
-    hasLiveAccountEvents(accountId.value) ? saved.result : null;
-  if (!cached) reportsByBook.delete(book);
   try {
-    if (book === "resources" || book === "heartPaper") {
-      const isHeartPaper = book === "heartPaper";
-      if (isHeartPaper) void loadAgentFavorites();
-      // A resource record refresh also reloads the version-checked mailbox view.
-      else mailboxRefreshPending = false;
-      const params = isHeartPaper
-        ? { accountId: baseParams.accountId, entityType: "agent", to }
-        : { ...baseParams, entityType: "item" };
-      const result = cached || await fetchAcquiredRecords(params, isCurrent, !preserveContent);
-      if (!isCurrent()) return;
-      if (!cached) reportsByBook.set(book, { key: queryKey, at: Date.now(), result });
-      acquiredAllRecords.value = result.records;
-      acquiredRecordsTruncated.value = result.truncated;
-      acquiredRecordsError.value = "";
-      acquiredError.value = "";
-      const reportRange = isHeartPaper ? heartPaperReportRange : resourceReportRange;
-      reportRange.value = { from: localDate(fromDate), to: localDate(toDate) };
-      appliedAcquiredKey.value = queryKey;
-      acquiredStale = false;
-      return;
+    let records;
+    if (reuseBook === true && saved?.key === queryKey && Date.now() - saved.at < 30_000 && hasLiveAccountEvents(accountId.value)) {
+      records = saved.records;
+    } else {
+      const from = dayStartIso(rangeFrom.value);
+      if (book === "resources") {
+        params.from = await ledgerOpeningAt({
+          ...params, ids: [...DRAW_RESOURCES.map(resource => resource.id), "zhuyu"], from,
+        }, readOptions, isCurrent);
+        if (!isCurrent()) return;
+      } else if (book === "heartPaper") {
+        params.kind = "count";
+      } else {
+        params.from = from;
+        params.kind = "gain";
+      }
+      records = [];
+      let cursor = null;
+      for (let pageIndex = 0; pageIndex < MAX_ACQUIRED_RECORD_PAGES; pageIndex++) {
+        const page = await listRecords({ ...params, cursor }, readOptions);
+        if (!isCurrent()) return;
+        records.push(...page.items);
+        if (!page.next_cursor) { cursor = null; break; }
+        if (cursor === page.next_cursor) throw new Error("记录分页游标重复");
+        cursor = page.next_cursor;
+      }
+      if (cursor) throw new Error("统计范围内记录过多，无法完整读取。");
+      reportsByBook.set(book, { key: queryKey, at: Date.now(), records });
     }
-
-    void loadAgentCatalog();
-    void loadAgentFavorites();
-    const readOptions = { fresh: true, expectedUserId: auth.userInfo?.id };
-    const results = cached || await Promise.allSettled([
-      getAcquired({ ...baseParams, entityType: "item" }, readOptions),
-      getAcquired({ ...baseParams, entityType: "agent" }, readOptions),
-      fetchAcquiredRecords(baseParams, isCurrent, !preserveContent),
-      fetchAcquiredRecords({ accountId: baseParams.accountId, entityType: "agent", to }, isCurrent, false),
-    ]);
-    if (!isCurrent()) return;
-    const itemTotalsResult = results[0];
-    const agentTotalsResult = results[1];
-    const recordsResult = results[2];
-    const agentHistoryResult = results[3];
-    const nextTotals = preserveContent ? { ...acquiredTotalsByType.value } : { item: {}, agent: {} };
-    const nextErrors = { item: "", agent: "" };
-    if (itemTotalsResult.status === "fulfilled")
-      nextTotals.item =
-        itemTotalsResult.value && itemTotalsResult.value.acquired
-          ? itemTotalsResult.value.acquired
-          : {};
-    else
-      nextErrors.item = humanErr(
-        itemTotalsResult.reason,
-        "背包奖励汇总加载失败",
-      );
-    if (agentTotalsResult.status === "fulfilled")
-      nextTotals.agent =
-        agentTotalsResult.value && agentTotalsResult.value.acquired
-          ? agentTotalsResult.value.acquired
-          : {};
-    else
-      nextErrors.agent = humanErr(
-        agentTotalsResult.reason,
-        "密探心纸汇总加载失败",
-      );
-    acquiredTotalsByType.value = nextTotals;
-    acquiredTotalsErrors.value = nextErrors;
-
-    if (
-      recordsResult.status === "fulfilled" &&
-      !recordsResult.value.cancelled
-    ) {
-      acquiredAllRecords.value = recordsResult.value.records;
-      acquiredRecordsTruncated.value = recordsResult.value.truncated;
-      acquiredRecordsError.value = "";
-    } else if (recordsResult.status === "rejected") {
-      acquiredRecordsError.value = humanErr(
-        recordsResult.reason,
-        "流水明细加载失败",
-      );
-    }
-    if (
-      agentHistoryResult.status === "fulfilled" &&
-      !agentHistoryResult.value.cancelled
-    ) {
-      acquiredAgentHistoryRecords.value = agentHistoryResult.value.records;
-      acquiredAgentHistoryTruncated.value = agentHistoryResult.value.truncated;
-      acquiredAgentHistoryError.value = "";
-    } else if (agentHistoryResult.status === "rejected") {
-      acquiredAgentHistoryError.value = humanErr(
-        agentHistoryResult.reason,
-        "密探历史流水加载失败",
-      );
-    }
-    applyAcquiredEntityType();
+    acquiredAllRecords.value = records;
     appliedAcquiredKey.value = queryKey;
-    acquiredStale = results.some(result => result.status === "rejected");
-    if (!cached && !acquiredStale) reportsByBook.set(book, { key: queryKey, at: Date.now(), result: results });
-    acquiredError.value = "";
-    if (
-      itemTotalsResult.status === "rejected" &&
-      agentTotalsResult.status === "rejected" &&
-      recordsResult.status === "rejected"
-    ) {
-      acquiredError.value = "据点收获统计和奖励流水均加载失败，请稍后重试";
-    }
-  } catch (err) {
+    acquiredStale = false;
+  } catch (error) {
     if (isCurrent()) {
-      acquiredRecordsError.value = humanErr(err, "流水明细加载失败");
+      acquiredError.value = humanErr(error, "统计读取失败");
       acquiredStale = true;
     }
   } finally {
@@ -3970,80 +2559,21 @@ function goLogin() {
   location.href = "/login";
 }
 
-// ---- 导入记录（游标分页） ----
-function setRecordsEntityType(type) {
-  if (
-    !["all", "item", "agent"].includes(type) ||
-    type === recordsEntityType.value
-  )
-    return;
-  recordsEntityType.value = type;
-  recordsList.value = [];
-  recordsNextCursor.value = null;
-  loadRecords(true, true);
-}
-
-async function loadRecords(reset, supersedePending = false) {
-  if (recordsLoading.value && !supersedePending) return;
-  if (!inventoryAccountReady.value) {
-    recordsList.value = [];
-    recordsError.value = "请先创建并选择一个子账号";
-    recordsLoading.value = false;
-    return;
-  }
-  if (reset && activeTab.value === "records") inventoryReportRefreshPending = false;
-  const requestSeq = ++recordsLoadSeq;
-  const targetAccount = accountId.value;
-  const targetType = recordsEntityType.value;
-  recordsLoading.value = true;
-  recordsError.value = "";
-  try {
-    const cursor = reset ? null : recordsNextCursor.value;
-    const page = await listRecords({
-      accountId: targetAccount,
-      entityType:
-        targetType === "all" ? undefined : targetType,
-      cursor: cursor,
-      limit: 50,
-    }, { fresh: true });
-    if (requestSeq !== recordsLoadSeq || targetAccount !== accountId.value || targetType !== recordsEntityType.value) return;
-    const items = page && Array.isArray(page.items) ? page.items : [];
-    recordsList.value = reset ? items : recordsList.value.concat(items);
-    recordsNextCursor.value =
-      page && page.next_cursor ? page.next_cursor : null;
-  } catch (err) {
-    if (requestSeq !== recordsLoadSeq || targetAccount !== accountId.value || targetType !== recordsEntityType.value) return;
-    recordsError.value = humanErr(err, "加载记录失败");
-    recordsRetryReset.value = reset;
-  } finally {
-    if (requestSeq === recordsLoadSeq) recordsLoading.value = false;
-  }
-}
-
-async function onDeleteRecord(rec) {
-  const rid = rec && rec.record_id;
-  if (!rid || !accountId.value || !auth.isLoggedIn || inventoryDisposed || recordsBusyId.value || recordsLoading.value || drawResourceLocked.value) return;
+async function onDeleteRecord(record, filterKey) {
+  const rid = record.record_id;
+  if (!rid || !inventoryAccountReady.value || inventoryDisposed || stockActionBlocked.value) return;
   const targetAccount = accountId.value;
   const contextSeq = inventoryContextSeq;
   const isCurrent = () => !inventoryDisposed && auth.isLoggedIn && contextSeq === inventoryContextSeq && accountId.value === targetAccount;
-  const summary = (rec.entity_type === "agent" ? "心纸" : "道具") +
-    " · " + (rec.record_type === "reward_delta" ? "奖励" : rec.record_type === "resource_delta" ? "资源使用 / 兑换" : "库存更新") +
-    " · " + fmtTime(rec.effective_at) + " · " + entrySummary(rec.entries, rec.record_type, rec.entity_type);
-  const confirmed = await dialog.confirm({
-    title: "删除库存记录？",
-    message: "账号「" + currentAccountName.value + "」的记录：" + summary + "。删除后会重建库存；可在本页撤销。" + (rid.startsWith("yuanhub:mail:") ? " 邮件储备不会退回；撤销删除也不会再次扣邮件。若需修正封数，请录入／调整储备。" : ""),
-    type: "danger",
-    confirmText: "删除记录",
-  });
-  if (!confirmed || !isCurrent() || recordsBusyId.value || recordsLoading.value || drawResourceLocked.value) return;
   recordsBusyId.value = rid;
   recordsActionError.value = "";
   try {
     await deleteRecord(rid, targetAccount);
     if (!isCurrent()) return;
-    deletedRecordNotices.value = deletedRecordNotices.value.filter(function (notice) { return notice.recordId !== rid; });
-    deletedRecordNotices.value.push({ recordId: rid, accountId: targetAccount, summary });
-    recordsList.value = recordsList.value.filter(function (item) { return item.record_id !== rid; });
+    deletedRecordNotices.value = [
+      ...deletedRecordNotices.value.filter(notice => notice.recordId !== rid),
+      { recordId: rid, accountId: targetAccount, record, filterKey },
+    ];
     await refreshAfterInventoryImport();
   } catch (err) {
     if (isCurrent()) recordsActionError.value = humanErr(err, "删除失败");
@@ -4053,7 +2583,7 @@ async function onDeleteRecord(rec) {
 }
 
 async function onRestoreRecord(notice) {
-  if (!notice || !accountId.value || !auth.isLoggedIn || inventoryDisposed || recordsBusyId.value || drawResourceLocked.value || accountId.value !== notice.accountId) return;
+  if (!notice || !inventoryAccountReady.value || inventoryDisposed || stockActionBlocked.value || accountId.value !== notice.accountId) return;
   const contextSeq = inventoryContextSeq;
   const isCurrent = () => !inventoryDisposed && auth.isLoggedIn && contextSeq === inventoryContextSeq && accountId.value === notice.accountId;
   recordsBusyId.value = notice.recordId;
@@ -4076,13 +2606,6 @@ async function onRestoreRecord(notice) {
   }
 }
 
-function stockEffectLabel(eff) {
-  if (eff === "applied") return "已生效";
-  if (eff === "history_only") return "仅历史";
-  if (eff === "superseded") return "已归档";
-  return eff || "未知";
-}
-
 function fmtTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -4090,9 +2613,7 @@ function fmtTime(iso) {
   return d.toLocaleString("zh-CN", { hour12: false, timeZone: BUSINESS_TIMEZONE });
 }
 
-function entrySummary(entries, recordType, type) {
-  return resourceEntrySummary((entries || []).map(entry => ({ ...entry, name: nameOf(entry.id, entry.name, type) })), recordType);
-}
+
 
 // ---- 导入档案 ----
 async function confirmDrawDraft() {
@@ -4225,7 +2746,7 @@ async function refreshAfterInventoryImport() {
   invalidateAcquiredData();
   await Promise.all([
     stockRead,
-    activeTab.value === "records" ? loadRecords(true, true) : undefined,
+    activeTab.value === "records" ? recordsWorkspace.value?.reload() : undefined,
     activeTab.value === "acquired" ? loadAcquired() : undefined,
   ]);
 }
@@ -4413,7 +2934,6 @@ watch([accountId, () => auth.isLoggedIn, () => auth.userInfo?.id, agentGameFilte
   recordsActionError.value = "";
   deletedRecordNotices.value = [];
   currentLoadSeq += 1;
-  recordsLoadSeq += 1;
   currentLoadedContext.value = "";
   currentFullBaselineAt.value = null;
   currentStockEntries.value = [];
@@ -4430,9 +2950,6 @@ watch([accountId, () => auth.isLoggedIn, () => auth.userInfo?.id, agentGameFilte
   cancelStockEdit();
   clearAgentFavorites();
   resetAcquiredData();
-  recordsList.value = [];
-  recordsNextCursor.value = null;
-  recordsLoading.value = false;
   acquiredLoading.value = false;
   const authChanged = values[1] !== previous[1] || values[2] !== previous[2];
   if (authChanged) {
@@ -4447,7 +2964,6 @@ watch([accountId, () => auth.isLoggedIn, () => auth.userInfo?.id, agentGameFilte
     reloadCurrent();
     if (activeTab.value === "manifest" && entityType.value === "agent") loadAgentFavorites();
     if (activeTab.value === "acquired") loadAcquired();
-    if (activeTab.value === "records") loadRecords(true);
   };
   if (authChanged && auth.isLoggedIn) {
     const identity = auth.userInfo?.id;
@@ -4477,7 +2993,6 @@ onBeforeUnmount(function () {
   accountsLoadSeq += 1;
   stockEditSeq += 1;
   acquiredSeq += 1;
-  recordsLoadSeq += 1;
   if (unsubscribeAccountEvents) unsubscribeAccountEvents();
   if (accountEventRefreshTimer != null) clearTimeout(accountEventRefreshTimer);
 });

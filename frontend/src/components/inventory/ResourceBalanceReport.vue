@@ -1,333 +1,710 @@
 <template>
-  <section ref="reportElement" class="resource-report" aria-labelledby="resource-report-title">
-    <header class="report-heading">
-      <div class="report-heading-row">
-        <div class="report-heading-copy"><span>周期获得账簿</span><h2 id="resource-report-title">抽卡资源收支</h2></div>
-        <slot name="actions" />
-      </div>
-    </header>
-    <div v-if="error" class="report-state" role="alert"><p>{{ error }}</p><p>暂时无法读取库存记录，请重试；读取失败不代表没有盘点。</p><slot name="error-actions" /></div>
-    <p v-else-if="truncated" class="report-state" role="status">流水超过 5,000 条，以下仅展示已加载记录；库存与净变化可能不完整。</p>
-    <div class="coin-basis" role="group" aria-label="资源统计口径"><button v-for="option in bases" :key="option.id" type="button" :aria-pressed="basis === option.id" @click="basis = option.id">{{ option.label }}</button></div>
-    <p v-if="includeZhuyu" class="explanation">按最近已知白金币库存 + 茱萸库存 × 50 折算，不代表已兑换；月历、净变化和趋势使用同一口径。</p>
-    <p v-if="includeMailbox" class="explanation">计入邮件待领白金币与普通符传；领取只转入背包，储备调整不代表当天获得或消耗。</p>
-    <p v-if="mailLoading && includeMailbox" class="report-state" role="status">正在读取邮件与库存历史…</p>
-    <div v-if="mailError && includeMailbox" class="report-state" role="alert">{{ mailError }} <button type="button" @click="loadMailboxData">重试读取邮件历史</button></div>
-    <div v-if="includeMailbox && mailData && !mailData.history.length && !mailError" class="report-state">本期暂无邮箱储备基准；未录入不代表零封。<slot name="mailbox-empty-actions" /></div>
-    <p v-if="resources.some(r => r.missingDays)" class="report-state" role="status">部分日期缺少背包、茱萸或邮箱库存基准，暂不计算对应合计；缺测不按零处理。</p>
-    <div v-if="!reportError && (!includeMailbox || !mailLoading)" class="resource-summary">
-      <article v-for="resource in resources" :key="resource.id">
-        <div class="resource-name"><img :src="icon(resource.id)" alt="" width="24" height="24" @load="showItemIcon" @error="hideFailedItemIcon" /><h3>{{ resource.name }}</h3></div>
-        <div class="summary-values">
-          <strong>{{ number(resource.latest?.stock) }}</strong>
-          <div class="summary-foot"><span>本期净变化</span><b :class="changeClass(resource.net)">{{ signed(resource.net) }}</b></div>
+  <div>
+    <!-- 顶部三资源高密度概览（白金币 +邮件/+茱萸 默认不勾） -->
+    <div class="sh-draw-summary">
+      <article
+        v-for="res in draw.resources"
+        :key="res.id"
+        class="sh-res-card"
+        :class="{ 'is-selected': activeResId === res.id }"
+        @click="activeResId = res.id"
+      >
+        <div class="sh-res-top">
+          <button type="button" class="sh-res-id sh-btn-text" :aria-pressed="activeResId === res.id" @click="activeResId = res.id">
+            <img :src="icon(res.id)" alt="" />
+            <span>{{ res.name }}</span>
+          </button>
+          <span
+            class="sh-delta-badge"
+            :class="res.delta > 0 ? 'is-pos' : res.delta < 0 ? 'is-neg' : ''"
+          >
+            {{ signed(res.delta) }}
+          </span>
         </div>
-        <small class="summary-meta"><template v-if="resource.latest">{{ resource.latest.state }} · 最近记录 <time :datetime="resource.latest.day">{{ resource.latest.day }}</time></template><template v-else>{{ truncated ? '已加载记录中暂无基准' : '本期无库存基准' }}</template></small>
+
+        <div class="sh-res-main">
+          <strong class="sh-res-val">{{ fmt(res.n) }}</strong>
+          <span class="sh-res-meta sh-muted sh-num">
+            <span>{{ res.firstCount ? '首笔盘点' : '期初' }} {{ fmt(res.start) }}</span>
+            <span>入 <b class="sh-pos">+{{ fmt(res.totalIncome) }}</b></span>
+            <span v-if="res.totalExpense < 0">出 <b class="sh-neg">{{ signed(res.totalExpense) }}</b></span>
+            <span v-if="res.adjustment">盘点 <b :class="res.adjustment > 0 ? 'sh-pos' : 'sh-neg'">{{ signed(res.adjustment) }}</b></span>
+          </span>
+        </div>
+
+        <!-- 白金币可勾小块：默认不勾，未勾时弱化显示「全部算上 14,549」，勾后加粗「已选合计」 -->
+        <div v-if="res.id === 'baijinbi'" class="sh-coin-eq" @click.stop>
+          <button
+            type="button"
+            class="sh-eq-chip"
+            :class="{ 'is-on': includeMail }"
+            :aria-pressed="includeMail"
+            @click="includeMail = !includeMail; activeResId = 'baijinbi'"
+          >
+            <Check v-if="includeMail" :size="12" />
+            <Mail v-else :size="12" />
+            <span>+邮件 {{ fmt(draw.mail) }}</span>
+          </button>
+          <button
+            type="button"
+            class="sh-eq-chip"
+            :class="{ 'is-on': includeZhuyu }"
+            :aria-pressed="includeZhuyu"
+            @click="includeZhuyu = !includeZhuyu; activeResId = 'baijinbi'"
+          >
+            <Check v-if="includeZhuyu" :size="12" />
+            <Sparkles v-else :size="12" />
+            <span>+茱萸 {{ fmt(zhuyuCoinValue) }}</span>
+          </button>
+
+          <span v-if="hasCoinAddition" class="sh-eq-total is-strong">
+            <span>已选合计</span>
+            <strong>{{ fmt(coinEffectiveTotal) }}</strong>
+          </span>
+          <span v-else class="sh-eq-total is-subtle">
+            <span>全部算上</span>
+            <span class="sh-num">{{ fmt(coinAllTotal) }}</span>
+          </span>
+        </div>
+
+        <!-- 符传 / 天机符传底行 -->
+        <div v-else class="sh-res-foot" @click.stop>
+          <span v-if="res.id === 'fuchuan'" class="sh-res-foot-info">
+            <span>待领邮件 {{ fmt(draw.mailTickets) }}</span>
+            <span>盘点 {{ res.lastCount || '—' }}</span>
+          </span>
+          <span v-else class="sh-res-foot-info">
+            <span>盘点 {{ res.lastCount || '—' }}</span>
+            <span>日均 {{ dailyAvg(res) }}</span>
+          </span>
+          <button
+            type="button"
+            class="sh-btn-text"
+            @click="$emit('jump-history', { item: res.id, query: res.name, entityType: 'item' })"
+          >
+            <span>查流水</span>
+            <ArrowUpRight :size="13" />
+          </button>
+        </div>
       </article>
     </div>
-    <p class="explanation">获得量统计奖励记录；净变化比较本期首末库存，两者不同。</p>
-    <details class="explanation"><summary>统计口径</summary><p>获得量不计入库存盘点；净变化为本期首末有效库存记录之差，不能单独据此推算支出或转化量。</p></details>
-    <div class="view-heading">
-      <h3 class="range-title">{{ from }} 至 {{ to }}</h3>
-      <div class="view-switch" role="group" aria-label="资源展示方式"><button v-for="option in views" :key="option.id" type="button" :aria-pressed="view === option.id" @click="view = option.id">{{ option.label }}</button></div>
-    </div>
-    <div v-if="noBaseline" class="report-state report-empty" role="status">
-      <strong>本期暂无可计算的库存基准</strong>
-      <p>这不代表从未盘点。只有奖励流水时仍不能确定实际库存。</p>
-      <div class="report-empty-actions"><slot name="empty-actions" /></div>
-    </div>
-    <template v-else-if="view === 'calendar' && !reportError && (!includeMailbox || !mailLoading)">
-      <div class="calendar-scroll"><div class="calendar-content">
-        <div class="weekdays"><span v-for="day in ['日', '一', '二', '三', '四', '五', '六']" :key="day">{{ day }}</span></div>
-        <div class="calendar">
-          <div v-for="n in offset" :key="'blank' + n" class="day blank" aria-hidden="true"></div>
-          <button v-for="day in dates" :key="day" type="button" class="day" :class="{ 'is-month-start': isMonthStart(day), 'is-range-start': day === from }" :data-month-label="monthMarkerLabel(day)" :aria-pressed="selected === day" :aria-label="calendarDayLabel(day)" @click="selected = day">
-            <div class="day-date-line"><span v-if="monthMarkerLabel(day)" class="month-marker" aria-hidden="true">{{ monthMarkerLabel(day) }}</span><time :datetime="day">{{ calendarDateLabel(day) }}</time></div>
-            <span v-if="calendarDayHint(day)" class="calendar-day-state">{{ calendarDayHint(day) }}</span>
-            <template v-for="r in resources" :key="r.id">
-              <span v-if="showCalendarResource(r, day)" class="resource-row" :style="{ gridRow: resourceSlot(r.id), '--resource-color': r.color }" :aria-label="calendarResourceLabel(r, day)">
-                <img :src="icon(r.id)" alt="" width="18" height="18" @load="showItemIcon" @error="hideFailedItemIcon" />
-                <b :class="changeClass(calendarValue(r, day).delta)" :title="calendarValueTitle(r, day)">{{ calendarText(r, day) }}</b>
-                <small>{{ number(calendarValue(r, day).stock) }}</small>
-              </span>
-            </template>
-          </button>
-          <div v-for="n in trailingDays" :key="'trailing' + n" class="day blank" aria-hidden="true"></div>
+
+    <!-- 主体两栏：左 走势+带数字的彩色深浅日格，右 当日明细+收支去向 -->
+    <div class="sh-draw-grid">
+      <section class="sh-card">
+        <div class="sh-card-head">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <h3 class="sh-card-title">
+              {{ activeRes.name }}走势与逐日变动
+            </h3>
+            <span v-if="activeRes.id === 'baijinbi' && hasCoinAddition" class="sh-mini-tag is-gold">
+              已选合计
+            </span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <div class="sh-seg" role="group" aria-label="切换资源">
+              <button
+                v-for="r in draw.resources"
+                :key="r.id"
+                type="button"
+                class="sh-seg-btn"
+                :class="{ 'is-active': activeResId === r.id }"
+                @click="activeResId = r.id"
+              >
+                {{ r.name }}
+              </button>
+            </div>
+            <div class="sh-tip-wrap">
+              <button
+                type="button"
+                class="sh-tip-btn"
+                aria-label="统计口径说明"
+                @click="showTip = !showTip"
+              >
+                <CircleHelp :size="15" />
+              </button>
+              <div v-if="showTip" class="sh-tip-box">
+                折线默认展示实际背包余额，下方日格展示当日净增减；点击任意日期在右侧查看当天对应流水。勾选「+邮件」或「+茱萸（每份折合 50 白金币）」后，走势图同步切换为已选合计口径。
+              </div>
+            </div>
+          </div>
         </div>
-      </div></div>
-      <div v-if="selected" class="day-detail" aria-live="polite"><h3>{{ selected }} · 记录详情</h3><p v-for="r in resources" :key="r.id"><b>{{ r.name }}</b><span v-if="pointFor(r, selected)">库存 {{ number(pointFor(r, selected).stock) }} · {{ pointFor(r, selected).state }} · {{ changeFor(r, selected) }}<template v-if="pointFor(r, selected).previousDay">（较 {{ pointFor(r, selected).previousDay }}）</template><template v-if="pointFor(r, selected).components"> · {{ componentText(pointFor(r, selected).components) }}</template><template v-for="note in pointFor(r, selected).notes" :key="note"> · {{ note }}</template></span><span v-else-if="calendarValue(r, selected).stock !== null">最近已知库存 {{ number(calendarValue(r, selected).stock) }}（{{ calendarPointFor(r, selected).state }}，记录于 {{ calendarValue(r, selected).recordedDay }}，当日未更新）</span><span v-else>本期截至当日无库存基准，无法计算</span></p></div>
-      <div class="calendar-state-legend" aria-label="库存记录状态说明"><span>基准：首次已知库存，变化暂不可比较</span><span>0：与上次记录相比零变化</span><span>未更新：沿用旧记录，不代表零变化</span><span>无基准 / —：无法计算</span></div>
-      <p class="explanation">月历展示记录日相对上次记录的库存变化，可能跨越多日；行内库存是该记录日的已知值。空白不代表零变化，点击日期查看基准、来源和精确数值。<template v-if="compactCalendar">白金币、符传、天机符传依次使用蓝、紫棕、金色标签；大额变化以万或亿取近似值。</template></p>
-    </template>
-    <section v-else-if="!reportError && (!includeMailbox || !mailLoading)" class="trend" aria-labelledby="resource-trend-title">
-      <h3 id="resource-trend-title">库存趋势</h3><p class="explanation">各资源以周期内的起始库存为基准，比较相对涨跌；纵向位置不代表相同数量。起始库存为零时以 1 为基准。选择数据点可查看实际库存。</p>
-    <div class="legend"><span v-for="r in resources" :key="r.id"><i :style="{ background: r.color }"></i>{{ r.name }}</span><span><i class="dashed"></i>跨未记录日期连线</span></div>
-      <p v-if="!chart.series.some(r => r.points.length)" class="report-state">已加载记录中暂无可展示的库存基准</p>
-      <div v-else ref="plotElement" class="trend-plot" @keydown.esc="hoverPoint = null; pinnedPoint = null">
-      <svg :viewBox="`0 0 ${chartWidth} 320`" role="group" aria-label="三种抽卡资源的相对库存趋势，虚线表示跨缺测日期">
-        <line v-for="y in [30, 90, 150, 210, 270]" :key="y" x1="35" :x2="chartWidth - 35" :y1="y" :y2="y" class="grid-line" />
-        <text v-for="day in axisDays" :key="day" :x="x(day)" y="306" text-anchor="middle">{{ axisDateLabel(day) }}</text>
-        <g v-for="r in chart.series" :key="r.id" :style="{ color: r.color }">
-          <line v-for="(p, i) in r.points.slice(1)" :key="p.day" :x1="x(r.points[i].day)" :y1="y(r.points[i].relative)" :x2="x(p.day)" :y2="y(p.relative)" stroke="currentColor" stroke-width="2" :stroke-dasharray="resourceDayNumber(p.day) - resourceDayNumber(r.points[i].day) > 1 ? '6 5' : undefined" />
-          <g v-for="p in r.points" :key="p.day">
-            <circle v-if="activePoint?.id === r.id && activePoint?.day === p.day" :cx="x(p.day)" :cy="y(p.relative)" r="10" fill="currentColor" opacity=".22" class="point-halo" />
-            <circle :cx="x(p.day)" :cy="y(p.relative)" r="5" fill="currentColor" tabindex="0" role="button" :aria-label="pointLabel(r, p)" :aria-pressed="pinnedPoint?.id === r.id && pinnedPoint?.day === p.day" @mouseenter="hoverPoint = pointInfo(r, p)" @mouseleave="hoverPoint = null" @focus="hoverPoint = pointInfo(r, p)" @blur="hoverPoint = null" @click="pinnedPoint = pointInfo(r, p)" @keydown.enter.prevent="pinnedPoint = pointInfo(r, p)" @keydown.space.prevent="pinnedPoint = pointInfo(r, p)" />
-          </g>
-        </g>
-      </svg>
-      <div v-if="activePoint" ref="tooltipElement" class="point-tooltip" role="status" :style="{ ...tooltipPosition, '--point-color': activePoint.color }">
-        <div class="point-tooltip-heading"><b>{{ activePoint.name }}</b><time>{{ activePoint.day }}</time></div>
-        <div class="point-stock"><span>库存</span><strong>{{ number(activePoint.stock) }}</strong></div>
-        <p v-if="activePoint.components" class="point-note">{{ componentText(activePoint.components) }}</p>
-        <p class="point-note">{{ activePoint.state }}</p><p v-for="note in activePoint.notes" :key="note" class="point-note">{{ note }}</p>
-        <dl>
-          <div v-if="activePoint.delta !== null"><dt>较 {{ activePoint.previousDay }}</dt><dd :class="changeClass(activePoint.delta)">{{ signed(activePoint.delta) }}</dd></div>
-          <div v-if="activePoint.delta !== null && activePoint.percent !== null"><dt>较周期起始</dt><dd :class="changeClass(activePoint.percent)">{{ signed(activePoint.percent) }}%</dd></div>
-        </dl>
-        <p v-if="activePoint.delta === null" class="point-note">周期起始库存 · 后续变化的比较基准</p>
-        <p v-else-if="activePoint.percent === null" class="point-note">起始库存为 0，不计算涨跌幅</p>
+
+        <div class="sh-chart-box">
+          <p v-if="mailError" role="alert">{{ mailError }} <button class="sh-btn-text" type="button" @click="loadMail">重新读取</button></p>
+          <p v-else-if="mailLoading" role="status">正在读取邮件历史…</p>
+          <svg
+            class="sh-svg"
+            :viewBox="`0 0 ${W} ${H}`"
+            role="img"
+            :aria-label="`${activeRes.name}库存走势与逐日变动`"
+          >
+            <!-- 纵轴网格与刻度 -->
+            <g v-for="t in yTicks" :key="t.y">
+              <line
+                :x1="PAD.l"
+                :x2="W - PAD.r"
+                :y1="t.y"
+                :y2="t.y"
+                stroke="var(--line)"
+                stroke-dasharray="3 3"
+              />
+              <text
+                :x="PAD.l - 8"
+                :y="t.y + 4"
+                text-anchor="end"
+                fill="var(--ink-60)"
+                font-size="11"
+                font-family="var(--font-d)"
+                font-weight="700"
+              >
+                {{ fmt(t.val) }}
+              </text>
+            </g>
+
+            <!-- 选中日竖线 -->
+            <line
+              v-if="selectedPoint"
+              :x1="selectedPoint.x"
+              :x2="selectedPoint.x"
+              :y1="PAD.t"
+              :y2="H - 22"
+              stroke="var(--accent)"
+              stroke-width="1.5"
+              stroke-dasharray="3 2"
+            />
+
+            <!-- 面积填充 -->
+            <path
+              v-if="areaPath"
+              :d="areaPath"
+              fill="var(--yellow)"
+              fill-opacity="0.22"
+            />
+
+            <!-- 折线 -->
+            <path
+              v-if="linePath"
+              :d="linePath"
+              fill="none"
+              stroke="var(--tea)"
+              stroke-width="2.2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+
+            <!-- 折线数据点 -->
+            <g v-for="(pt, idx) in chartPoints" v-show="pt.val != null" :key="pt.date">
+              <title>{{ pt.label }} · 余额 {{ fmt(pt.val) }}</title>
+              <circle
+                v-if="idx === selectedIdx"
+                :cx="pt.x"
+                :cy="pt.y"
+                r="8"
+                fill="var(--yellow)"
+                fill-opacity="0.7"
+              />
+              <circle
+                :cx="pt.x"
+                :cy="pt.y"
+                :r="idx === selectedIdx ? 4.5 : pt.delta !== 0 ? 3 : 2"
+                :fill="idx === selectedIdx ? 'var(--tea)' : pt.delta < 0 ? 'var(--rouge)' : 'var(--accent-strong)'"
+                stroke="var(--surface)"
+                stroke-width="1.5"
+                style="cursor: pointer;"
+                @click="selectedIdx = idx"
+              />
+            </g>
+            <text v-if="firstPoint" :x="firstPoint.x + 6" :y="Math.max(PAD.t + 10, firstPoint.y - 7)"
+              fill="var(--ink)" stroke="var(--surface)" stroke-width="3" paint-order="stroke"
+              font-size="14" font-family="var(--font-d)" font-weight="800">
+              {{ fmt(firstPoint.val) }}
+            </text>
+
+            <!-- 下部逐日净变基准线 -->
+            <line
+              :x1="PAD.l"
+              :x2="W - PAD.r"
+              :y1="BAR_ZERO"
+              :y2="BAR_ZERO"
+              stroke="var(--line)"
+            />
+            <text
+              :x="PAD.l - 8"
+              :y="BAR_ZERO + 3"
+              text-anchor="end"
+              fill="var(--ink-35)"
+              font-size="10"
+              font-family="var(--font-b)"
+              font-weight="700"
+            >
+              日变
+            </text>
+
+            <!-- 逐日净变柱条 -->
+            <g v-for="(pt, idx) in chartPoints" :key="'b-' + pt.date">
+              <rect
+                v-if="pt.delta != null && pt.delta !== 0"
+                :x="pt.x - barWidth / 2"
+                :y="pt.delta > 0 ? BAR_ZERO - pt.barH : BAR_ZERO"
+                :width="barWidth"
+                :height="Math.max(2, pt.barH)"
+                :rx="2"
+                :fill="pt.delta > 0 ? 'var(--accent)' : 'var(--rouge)'"
+                :opacity="idx === selectedIdx ? 1 : 0.72"
+                style="cursor: pointer;"
+                @click="selectedIdx = idx"
+              />
+              <circle
+                v-else
+                :cx="pt.x"
+                :cy="BAR_ZERO"
+                r="1.5"
+                fill="var(--line)"
+              />
+              <!-- 扩大点击列热区 -->
+              <rect
+                :x="pt.x - stepX / 2"
+                :y="PAD.t"
+                :width="stepX"
+                :height="H - PAD.t - 20"
+                fill="transparent"
+                style="cursor: pointer;"
+                @click="selectedIdx = idx"
+              />
+            </g>
+
+            <!-- 横轴日期标签 -->
+            <text
+              v-for="tick in xAxisTicks"
+              :key="tick.date"
+              :x="tick.x"
+              :y="H - 5"
+              text-anchor="middle"
+              fill="var(--ink-60)"
+              font-size="11"
+              font-family="var(--font-d)"
+              font-weight="700"
+            >
+              {{ tick.short }}
+            </text>
+          </svg>
+
+          <!-- 10×3 带数字日格：color-mix 混 --yellow-deep / --rouge 深浅上色，零变化虚线弱化 -->
+          <div class="sh-day-strip" role="listbox" aria-label="按日净变化">
+            <button
+              v-for="(pt, idx) in chartPoints"
+              :key="'c-' + pt.date"
+              type="button"
+              role="option"
+              class="sh-day-cell"
+              :class="{
+                'is-pos': pt.delta > 0,
+                'is-neg': pt.delta < 0,
+                'is-quiet': pt.delta == null || pt.delta === 0,
+                'is-selected': idx === selectedIdx
+              }"
+              :style="dayCellStyle(pt)"
+              :aria-selected="idx === selectedIdx"
+              :aria-label="`${pt.label}，余额 ${fmt(pt.val)}，净变 ${signed(pt.delta)}`"
+              @click="selectedIdx = idx"
+            >
+              <span class="sh-day-cell-d">{{ pt.short }}</span>
+              <span
+                class="sh-day-cell-v"
+                :class="pt.delta > 0 ? 'sh-pos' : pt.delta < 0 ? 'sh-neg' : 'sh-muted'"
+              >
+                {{ pt.delta === 0 ? '0' : compactSigned(pt.delta) }}
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右侧：上半 当天明细，下半 收支去向 -->
+      <div class="sh-side-stack">
+        <section class="sh-card">
+          <div class="sh-card-head">
+            <h3 class="sh-card-title">
+              <CalendarDays :size="15" />
+              <span>{{ selectedDayObj.label }} {{ selectedDayObj.dow }}</span>
+            </h3>
+            <button
+              type="button"
+              class="sh-btn-text"
+              @click="$emit('jump-history', { date: selectedDayObj.date, item: activeRes.id, query: activeRes.name, entityType: 'item' })"
+            >
+              <span>历史查看</span>
+              <ArrowUpRight :size="13" />
+            </button>
+          </div>
+          <div class="sh-card-body">
+            <div class="sh-day-kpi">
+              <div>
+                <span class="sh-muted" style="font-size: 11.5px;">当日{{ activeRes.name }}余额</span>
+                <div class="sh-num" style="font-size: 20px; font-weight: 900;">
+                  {{ fmt(selectedPoint?.val) }}
+                </div>
+              </div>
+              <div style="text-align: right;">
+                <span class="sh-muted" style="font-size: 11.5px;">当日净变</span>
+                <div
+                  class="sh-num"
+                  style="font-size: 17px; font-weight: 900;"
+                  :class="selectedDelta > 0 ? 'sh-pos' : selectedDelta < 0 ? 'sh-neg' : 'sh-muted'"
+                >
+                  {{ selectedDelta === 0 ? '0' : signed(selectedDelta) }}
+                </div>
+              </div>
+            </div>
+
+            <div class="sh-day-rec-list">
+              <template v-if="selectedDayRecords.length">
+                <div
+                  v-for="rec in selectedDayRecords"
+                  :key="rec.id"
+                  class="sh-day-rec-row"
+                >
+                  <div style="min-width: 0;">
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <span class="sh-num sh-muted" style="font-size: 11px;">{{ rec.time }}</span>
+                      <span class="sh-kind-badge" :class="kindLabelColor(rec.kind)">{{ rec.title }}</span>
+                      <span style="font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        {{ rec.source }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="sh-num" style="font-weight: 800; white-space: nowrap;">
+                    <span
+                      v-for="(ln, i) in rec.matchedLines"
+                      :key="ln[0]"
+                      :class="ln[2] > 0 ? 'sh-pos' : 'sh-neg'"
+                      :style="{ marginLeft: i ? '8px' : '0' }"
+                    >
+                      {{ ln[1] }} {{ signed(ln[2]) }}
+                    </span>
+                  </div>
+                </div>
+              </template>
+              <div
+                v-else
+                class="sh-muted"
+                style="padding: 18px 8px; text-align: center; font-size: 12px;"
+              >
+                当日无{{ activeRes.name }}变动记录
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="sh-card">
+          <div class="sh-card-head">
+            <h3 class="sh-card-title">{{ activeRes.name }}收支去向</h3>
+          </div>
+          <div class="sh-card-body" style="display: flex; flex-direction: column; gap: 12px;">
+            <div>
+              <div class="sh-bar-row" style="margin-bottom: 6px;">
+                <span class="sh-muted">本期收入</span>
+                <strong class="sh-num sh-pos">+{{ fmt(activeRes.totalIncome) }}</strong>
+              </div>
+              <div v-if="activeRes.income.length" class="sh-bar-list">
+                <button
+                  v-for="row in activeRes.income"
+                  :key="row.source"
+                  type="button"
+                  class="sh-bar-item"
+                  @click="$emit('jump-history', { source: row.channel, item: activeRes.id, query: activeRes.name, entityType: 'item' })"
+                >
+                  <div class="sh-bar-item-body">
+                    <div class="sh-bar-row">
+                      <span>{{ row.source }}</span>
+                      <span class="sh-num sh-pos">
+                        +{{ fmt(row.n) }}
+                        <small class="sh-muted" style="margin-left: 4px;">
+                          {{ pct(row.n, activeRes.totalIncome) }}%
+                        </small>
+                      </span>
+                    </div>
+                    <div class="sh-bar-track">
+                      <div
+                        class="sh-bar-fill"
+                        :style="{ width: pct(row.n, activeRes.totalIncome) + '%' }"
+                      />
+                    </div>
+                  </div>
+                  <ChevronRight :size="14" class="sh-bar-arrow" />
+                </button>
+              </div>
+              <div v-else class="sh-muted" style="font-size: 12px;">本期无收入记录</div>
+              <div v-if="activeRes.adjustment > 0" class="sh-bar-row sh-snapshot-adjustment">
+                <span>盘点调整</span><strong class="sh-num sh-pos">{{ signed(activeRes.adjustment) }}</strong>
+              </div>
+            </div>
+
+            <div style="border-top: 1px dashed var(--line); padding-top: 10px;">
+              <div class="sh-bar-row" style="margin-bottom: 6px;">
+                <span class="sh-muted">本期支出</span>
+                <strong class="sh-num" :class="activeRes.totalExpense < 0 ? 'sh-neg' : 'sh-muted'">
+                  {{ activeRes.totalExpense < 0 ? signed(activeRes.totalExpense) : '0' }}
+                </strong>
+              </div>
+              <div v-if="activeRes.expense.length" class="sh-bar-list">
+                <button
+                  v-for="row in activeRes.expense"
+                  :key="row.source"
+                  type="button"
+                  class="sh-bar-item"
+                  @click="$emit('jump-history', { source: row.channel, item: activeRes.id, query: activeRes.name, entityType: 'item' })"
+                >
+                  <div class="sh-bar-item-body">
+                    <div class="sh-bar-row">
+                      <span>{{ row.source }}</span>
+                      <span class="sh-num sh-neg">
+                        {{ signed(row.n) }}
+                        <small class="sh-muted" style="margin-left: 4px;">
+                          {{ pct(Math.abs(row.n), Math.abs(activeRes.totalExpense)) }}%
+                        </small>
+                      </span>
+                    </div>
+                    <div class="sh-bar-track">
+                      <div
+                        class="sh-bar-fill is-exp"
+                        :style="{ width: pct(Math.abs(row.n), Math.abs(activeRes.totalExpense)) + '%' }"
+                      />
+                    </div>
+                  </div>
+                  <ChevronRight :size="14" class="sh-bar-arrow" />
+                </button>
+              </div>
+              <div v-else class="sh-muted" style="font-size: 12px;">本期无支出记录</div>
+              <div v-if="activeRes.adjustment < 0" class="sh-bar-row sh-snapshot-adjustment">
+                <span>盘点调整</span><strong class="sh-num sh-neg">{{ signed(activeRes.adjustment) }}</strong>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-      </div>
-    </section>
-  </section>
+    </div>
+  </div>
 </template>
 
 <script setup>
-import { hideFailedItemIcon, itemIconUrl as icon, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { buildResourceBalance, resourceRangeDates, resourceDayNumber, resourceCalendarValue } from '../../data/inventory/resourceBalance.js'
-const props = defineProps({ records: { type: Array, default: () => [] }, from: { type: String, required: true }, to: { type: String, required: true }, error: { type: String, default: '' }, truncated: Boolean, loadMailbox: Function, mailboxRevision: Number, contextKey: { type: String, default: '' } })
-const bases = [{ id: 'actual', label: '实际白金币' }, { id: 'zhuyu', label: '含茱萸等价值' }, { id: 'mailbox', label: '含邮箱' }, { id: 'all', label: '含茱萸与邮箱' }]
-const basis = ref('actual')
-const includeZhuyu = computed(() => ['zhuyu', 'all'].includes(basis.value))
-const includeMailbox = computed(() => ['mailbox', 'all'].includes(basis.value))
-const mailData = ref(null), mailError = ref(''), mailLoading = ref(false)
-let mailSequence = 0
-async function loadMailboxData() {
-  const seq = ++mailSequence
-  mailData.value = null; mailError.value = ''; mailLoading.value = true
+import { ArrowUpRight, CalendarDays, Check, ChevronRight, CircleHelp, Mail, Sparkles } from '@lucide/vue'
+import { drawLedger, fmt, signed, icon, kindLabelColor } from './inventoryLedger.js'
+import { localDayKey } from '../../data/inventory/acquiredStats.js'
+import { businessDate } from '../../utils/businessDay.js'
+
+const props = defineProps({
+  records: { type: Array, required: true },
+  from: { type: String, required: true },
+  to: { type: String, required: true },
+  readMailbox: { type: Function, required: true },
+  loadMailbox: { type: Function, required: true },
+  mailboxRevision: Number
+})
+defineEmits(['jump-history'])
+
+const activeResId = ref('baijinbi')
+const includeMail = ref(false)
+const includeZhuyu = ref(false)
+const showTip = ref(false)
+const selectedIdx = ref(0)
+const mailbox = ref(null)
+const mailData = ref(null)
+const mailError = ref('')
+const mailLoading = ref(false)
+let mailSeq = 0
+let summarySeq = 0
+const basis = computed(() => includeMail.value ? (includeZhuyu.value ? 'all' : 'mailbox') : includeZhuyu.value ? 'zhuyu' : 'actual')
+const draw = computed(() => drawLedger(
+  includeMail.value && mailData.value ? mailData.value.records : props.records,
+  props.from, props.to, mailData.value?.history.at(-1) || (props.to === businessDate() ? mailbox.value : null),
+  mailData.value?.history || [], basis.value
+))
+
+async function loadMail() {
+  const seq = ++mailSeq
+  mailData.value = null
+  mailError.value = ''
+  mailLoading.value = includeMail.value
+  if (!includeMail.value) return
+  const from = localDayKey(props.records.at(-1)?.effective_at) || props.from
   try {
-    if (!props.loadMailbox) throw new Error('邮件历史暂不可用')
-    const data = await props.loadMailbox(props.from, props.to)
-    if (seq === mailSequence) mailData.value = data
+    const result = await props.loadMailbox(from < props.from ? from : props.from, props.to)
+    if (seq === mailSeq) mailData.value = result
   } catch (err) {
-    if (seq === mailSequence) mailError.value = err.message || '邮件历史读取失败'
-  } finally { if (seq === mailSequence) mailLoading.value = false }
-}
-watch(includeMailbox, included => { if (included && !mailData.value && !mailLoading.value) loadMailboxData() })
-watch(() => [props.contextKey, props.from, props.to, props.records, props.mailboxRevision], () => {
-  ++mailSequence; mailData.value = null; mailError.value = ''; mailLoading.value = false
-  if (includeMailbox.value) loadMailboxData()
-})
-onBeforeUnmount(() => { ++mailSequence })
-const reportError = computed(() => props.error || (includeMailbox.value && mailError.value))
-const resources = computed(() => buildResourceBalance(
-  reportError.value || includeMailbox.value && !mailData.value ? [] : includeMailbox.value ? mailData.value.records : props.records,
-  props.from, props.to, basis.value, includeMailbox.value ? mailData.value?.history || [] : []
-).map(resource => ({ ...resource, name: itemName(resource.id, resource.name) })))
-const noBaseline = computed(() => !reportError.value && (!includeMailbox.value || !mailLoading.value) && !props.truncated && resources.value.every(resource => !resource.latest))
-function componentText(parts) {
-  const result = [parts.baijinbi !== undefined ? `白金币 ${number(parts.baijinbi)}` : `符传 ${number(parts.fuchuan)}`]
-  if (parts.zhuyu !== undefined) result.push(`茱萸 ${number(parts.zhuyu)} × 50`)
-  if (parts.mailbox !== undefined) result.push(`邮箱待领 ${number(parts.mailbox)}`)
-  return result.join(' + ')
-}
-const views = [{ id: 'calendar', label: '月历' }, { id: 'trend', label: '趋势' }]
-const view = ref('calendar')
-const reportElement = ref(null)
-const reportWidth = ref(0)
-const compactCalendar = computed(() => reportWidth.value > 0 && reportWidth.value <= 728)
-const plotWidth = ref(0)
-const compactChart = computed(() => plotWidth.value > 0 && plotWidth.value <= 688)
-const chartWidth = computed(() => compactChart.value ? 450 : 900)
-const selected = ref('')
-const hoverPoint = ref(null)
-const pinnedPoint = ref(null)
-const activePoint = computed(() => hoverPoint.value || pinnedPoint.value)
-const plotElement = ref(null)
-const tooltipElement = ref(null)
-const tooltipPosition = ref({ visibility: 'hidden' })
-let layoutObserver
-function positionTooltip() {
-  const plot = plotElement.value
-  const tooltip = tooltipElement.value
-  const point = activePoint.value
-  if (!plot || !tooltip || !point) return
-  const svg = plot.querySelector('svg')
-  const bounds = plot.getBoundingClientRect()
-  const svgBounds = svg.getBoundingClientRect()
-  const width = tooltip.offsetWidth
-  const height = tooltip.offsetHeight
-  const px = svgBounds.left - bounds.left + x(point.day) / chartWidth.value * svgBounds.width
-  const py = svgBounds.top - bounds.top + y(point.relative) / 320 * svgBounds.height
-  const gap = 16
-  const clampX = value => Math.max(4, Math.min(value, bounds.width - width - 4))
-  let left = clampX(px - width / 2)
-  let top = py - height - gap
-  if (top < 4) {
-    if (py + gap + height <= bounds.height - 4) top = py + gap
-    else if (px + gap + width <= bounds.width - 4) {
-      left = px + gap
-      top = Math.max(4, Math.min(py - height / 2, bounds.height - height - 4))
-    } else if (px - gap - width >= 4) {
-      left = px - gap - width
-      top = Math.max(4, Math.min(py - height / 2, bounds.height - height - 4))
-    } else top = py < bounds.height / 2 ? py + gap : py - height - gap
+    if (seq === mailSeq) mailError.value = err?.message || '邮件历史读取失败'
+  } finally {
+    if (seq === mailSeq) mailLoading.value = false
   }
-  tooltipPosition.value = { left: left + 'px', top: top + 'px' }
 }
-watch([reportElement, plotElement, tooltipElement], ([report, plot, tooltip]) => {
-  layoutObserver?.disconnect()
-  if (!report) return
-  const measure = () => {
-    if (report.offsetWidth) reportWidth.value = report.offsetWidth
-    if (plot?.clientWidth) plotWidth.value = plot.clientWidth
-    positionTooltip()
+
+watch(() => [props.mailboxRevision, props.records], async () => {
+  const seq = ++summarySeq
+  try {
+    const result = await props.readMailbox()
+    if (seq === summarySeq) mailbox.value = result
+  } catch {
+    if (seq === summarySeq) mailbox.value = null
   }
-  layoutObserver = new ResizeObserver(measure)
-  layoutObserver.observe(report)
-  if (plot) layoutObserver.observe(plot)
-  if (tooltip) layoutObserver.observe(tooltip)
-  measure()
-}, { flush: 'post' })
-watch([activePoint, chartWidth], positionTooltip, { flush: 'post' })
-onBeforeUnmount(() => layoutObserver?.disconnect())
-watch(() => [props.from, props.to, props.records, props.error, props.truncated], () => { selected.value = ''; hoverPoint.value = null; pinnedPoint.value = null })
-watch([view, basis], () => { hoverPoint.value = null; pinnedPoint.value = null })
-const dates = computed(() => resourceRangeDates(props.from, props.to))
-const offset = computed(() => dates.value.length ? new Date(props.from + 'T00:00:00Z').getUTCDay() : 0)
-const trailingDays = computed(() => (7 - (offset.value + dates.value.length) % 7) % 7)
-const axisDays = computed(() => {
-  const count = Math.min(dates.value.length, compactChart.value ? 4 : 7)
-  return Array.from({ length: count }, (_, i) => dates.value[Math.round(i * (dates.value.length - 1) / Math.max(1, count - 1))])
+}, { immediate: true })
+watch(() => [includeMail.value, props.mailboxRevision, props.from, props.to, props.records], loadMail)
+onBeforeUnmount(() => { mailSeq++; summarySeq++ })
+
+watch(() => [props.from, props.to], () => {
+  selectedIdx.value = Math.max(0, draw.value.days.length - 1)
+}, { immediate: true })
+
+const zhuyuCoinValue = computed(() => draw.value.zhuyu == null ? null : draw.value.zhuyu * 50)
+const hasCoinAddition = computed(() => includeMail.value || includeZhuyu.value)
+const coinRes = computed(() => draw.value.resources[0])
+const coinEffectiveTotal = computed(() => {
+  const counts = [coinRes.value.n, includeMail.value ? draw.value.mail : 0, includeZhuyu.value ? zhuyuCoinValue.value : 0]
+  return counts.some(count => count == null) ? null : counts.reduce((sum, count) => sum + count, 0)
 })
-const calendarValues = computed(() => Object.fromEntries(resources.value.map(r => [r.id,
-  Object.fromEntries(dates.value.map(day => [day, resourceCalendarValue(r.points, day)]))
-])))
-const chart = computed(() => {
-  const series = resources.value.map(r => ({ ...r, points: r.points.map(p => ({ ...p, relative: p.stock / (r.points[0]?.stock || 1) })) }))
-  const values = series.flatMap(r => r.points.map(p => p.relative))
-  const min = values.length ? Math.min(...values) : 0
-  const max = values.length ? Math.max(...values) : 1
-  const pad = Math.max(.04, (max - min) * .15)
-  return { series, min: min - pad, max: max + pad }
+const coinAllTotal = computed(() => [coinRes.value.n, draw.value.mail, zhuyuCoinValue.value].some(x => x == null)
+  ? null : coinRes.value.n + draw.value.mail + zhuyuCoinValue.value)
+const activeRes = computed(() => draw.value.resources.find(r => r.id === activeResId.value))
+
+const W = 680
+const H = 266
+const PAD = { t: 18, r: 16, b: 86, l: 54 }
+const LINE_H = H - PAD.t - PAD.b
+const BAR_ZERO = H - 46
+const BAR_MAX_H = 22
+
+const yBounds = computed(() => {
+  const vals = activeRes.value.series.filter(v => v != null)
+  if (!vals.length) return { min: 0, max: 1 }
+  let min = Math.min(...vals)
+  let max = Math.max(...vals)
+  if (min === max) {
+    min = Math.max(0, min - 10)
+    max = max + 10
+  } else {
+    const pad = Math.ceil((max - min) * 0.14)
+    min = Math.floor((min - pad) / 10) * 10
+    max = Math.ceil((max + pad) / 10) * 10
+    if (min < 0 && Math.min(...vals) >= 0) min = 0
+  }
+  return { min, max }
 })
-function x(day) {
-  if (dates.value.length <= 1) return chartWidth.value / 2
-  return 35 + (resourceDayNumber(day) - resourceDayNumber(props.from)) / (dates.value.length - 1) * (chartWidth.value - 70)
+
+const yTicks = computed(() => {
+  const { min, max } = yBounds.value
+  const steps = 3
+  const list = []
+  for (let i = 0; i <= steps; i++) {
+    const ratio = i / steps
+    const val = Math.round(max - (max - min) * ratio)
+    const y = Math.round(PAD.t + LINE_H * ratio)
+    list.push({ val, y })
+  }
+  return list
+})
+
+const maxAbsDaily = computed(() => {
+  const m = Math.max(...activeRes.value.daily.map(d => Math.abs(d)), 1)
+  return m
+})
+
+const stepX = computed(() => {
+  const n = Math.max(1, draw.value.days.length - 1)
+  return (W - PAD.l - PAD.r) / n
+})
+
+const barWidth = computed(() => Math.min(14, Math.max(4, stepX.value * 0.56)))
+
+const chartPoints = computed(() => {
+  const { min, max } = yBounds.value
+  const span = Math.max(1, max - min)
+  const len = draw.value.days.length
+  return draw.value.days.map((d, i) => {
+    const val = activeRes.value.series[i]
+    const delta = activeRes.value.daily[i]
+    const x = len === 1 ? (PAD.l + W - PAD.r) / 2 : PAD.l + i * stepX.value
+    const y = val == null ? null : PAD.t + ((max - val) / span) * LINE_H
+    const barH = (Math.abs(delta) / maxAbsDaily.value) * BAR_MAX_H
+    return {
+      ...d,
+      val,
+      delta,
+      x: Math.round(x * 10) / 10,
+      y: y == null ? null : Math.round(y * 10) / 10,
+      barH: Math.round(barH * 10) / 10
+    }
+  })
+})
+const firstPoint = computed(() => chartPoints.value.find(point => point.val != null))
+
+function dayCellStyle(pt) {
+  if (!pt.delta) return {}
+  const k = Math.max(0.18, Math.abs(pt.delta) / maxAbsDaily.value)
+  return { '--k': k.toFixed(3) }
 }
-function y(value) { return 30 + (chart.value.max - value) / (chart.value.max - chart.value.min) * 240 }
-function calendarDateLabel(day) { return Number(day.slice(-2)) }
-function isMonthStart(day) { return day.endsWith('-01') }
-function monthMarkerLabel(day) { return isMonthStart(day) || day === props.from ? Number(day.slice(5, 7)) + '月' : '' }
-function axisDateLabel(day) { return props.from.slice(0, 4) !== props.to.slice(0, 4) ? day : Number(day.slice(5, 7)) + '/' + Number(day.slice(-2)) }
-function calendarValue(r, day) { return calendarValues.value[r.id][day] }
-function showCalendarResource(r, day) { return calendarValue(r, day).recordedDay === day }
-function calendarDayHint(day) {
-  if (resources.value.some(r => showCalendarResource(r, day))) return ''
-  return resources.value.some(r => calendarValue(r, day).stock !== null) ? '未更新' : '无基准'
+
+const linePath = computed(() => {
+  return chartPoints.value
+    .map((p, i, points) => p.y == null ? '' : `${points[i - 1]?.y == null ? 'M' : 'L'} ${p.x} ${p.y}`)
+    .join(' ')
+})
+
+const areaPath = computed(() => {
+  const points = chartPoints.value.filter(p => p.y != null)
+  if (points.length < 2 || linePath.value.split('M').length !== 2) return ''
+  const first = points[0]
+  const last = points.at(-1)
+  const bottomY = PAD.t + LINE_H
+  return `${linePath.value} L ${last.x} ${bottomY} L ${first.x} ${bottomY} Z`
+})
+
+const xAxisTicks = computed(() => {
+  const pts = chartPoints.value
+  if (pts.length <= 7) return pts
+  const stride = Math.max(1, Math.floor((pts.length - 1) / 5))
+  const ticks = []
+  for (let i = 0; i < pts.length; i += stride) {
+    ticks.push(pts[i])
+  }
+  if (ticks[ticks.length - 1]?.date !== pts[pts.length - 1]?.date) {
+    ticks.push(pts[pts.length - 1])
+  }
+  return ticks
+})
+
+const selectedPoint = computed(() => chartPoints.value[selectedIdx.value] || chartPoints.value[0])
+const selectedDayObj = computed(
+  () => draw.value.days[selectedIdx.value] || draw.value.days[0] || { date: '', label: '', dow: '' }
+)
+const selectedDelta = computed(() => activeRes.value.daily[selectedIdx.value])
+
+const selectedDayRecords = computed(() => {
+  const date = selectedDayObj.value.date
+  if (!date) return []
+  return draw.value.rows.filter(r => r.date === date && r.lines)
+    .map(r => {
+      const matchedLines = r.lines.filter(ln => ln[0] === activeRes.value.id)
+      return { ...r, matchedLines }
+    })
+    .filter(r => r.matchedLines.length > 0)
+})
+
+function pct(part, total) {
+  if (!total) return 0
+  return Math.max(2, Math.round((part / total) * 100))
 }
-function resourceSlot(id) { return resources.value.findIndex(resource => resource.id === id) + 2 }
-function calendarText(r, day) {
-  const { delta } = calendarValue(r, day)
-  if (delta === null) return '基准'
-  if (!compactCalendar.value || Math.abs(delta) < 10000) return signed(delta)
-  const unit = Math.abs(delta) >= 1e8 ? 1e8 : 10000
-  return (delta > 0 ? '+' : '−') + Number((Math.abs(delta) / unit).toFixed(1)) + (unit === 1e8 ? '亿' : '万')
+
+function dailyAvg(res) {
+  const d = Math.max(1, draw.value.days.length)
+  return res.delta == null ? '—' : (res.delta / d).toFixed(1)
 }
-function changeClass(delta) { return delta > 0 ? 'is-increase' : delta < 0 ? 'is-decrease' : 'is-stock' }
-function calendarValueTitle(r, day) {
-  const value = calendarValue(r, day)
-  return value.stock === null ? '暂无库存基准' : `${r.name} · 库存 ${number(value.stock)} · ${calendarPointFor(r, day).state} · 记录于 ${value.recordedDay}${value.recordedDay !== day ? '（当日未更新）' : ''}`
+
+function compactSigned(n) {
+  if (Math.abs(n) >= 1000) {
+    return (n > 0 ? '+' : '−') + (Math.abs(n) / 1000).toFixed(1) + 'k'
+  }
+  return signed(n)
 }
-function calendarResourceLabel(r, day) {
-  const point = pointFor(r, day)
-  return calendarValueTitle(r, day) + (point?.previousDay ? ` · 较 ${point.previousDay} 变化 ${signed(point.delta)}` : ' · 起始基准，变化不可比较')
-}
-function calendarDayLabel(day) {
-  const recorded = resources.value.filter(r => showCalendarResource(r, day))
-  return day + ' · ' + (recorded.length ? recorded.map(r => calendarResourceLabel(r, day)).join('；') : calendarDayHint(day))
-}
-function number(value) { return value == null ? '—' : value.toLocaleString('zh-CN') }
-function signed(value) { return value == null ? '—' : (value > 0 ? '+' : '') + number(value) }
-function pointFor(r, day) { return r.points.find(p => p.day === day) }
-function calendarPointFor(r, day) { return pointFor(r, calendarValue(r, day).recordedDay) }
-function changeFor(r, day) { const p = pointFor(r, day); return !p ? '—' : p.delta === null ? '起始基准，变化不可比较' : signed(p.delta) }
-function pointLabel(r, p) {
-  return `${r.name}，${p.day}，库存 ${number(p.stock)}，${p.delta === null ? '周期起始库存' : '较 ' + p.previousDay + ' 变化 ' + signed(p.delta)}`
-}
-function pointInfo(r, p) {
-  const baseline = r.points[0]?.stock
-  return { ...p, id: r.id, name: r.name, color: r.color, percent: baseline > 0 ? Number(((p.stock / baseline - 1) * 100).toFixed(1)) : null }
-}
+
 </script>
-
-<style scoped>
-/* 刻意共享的字段外观与装饰动画；布局和密度由双端文件持有。 */
-
-.resource-report { border: 1px solid var(--line); background: var(--surface); color: var(--ink) }
-.report-heading { border-bottom: 1px solid var(--line) }
-.report-heading-copy > span { color: var(--theme-accent-text, var(--accent-strong)); font-weight: 900 }
-h2, h3 { font-family: var(--font-s); font-weight: 900 }
-.report-heading-copy h2 { color: var(--ink); letter-spacing: 0 }
-.coin-basis button { border: 1px solid var(--line); background: var(--surface); }
-.coin-basis button[aria-pressed="true"] { background: var(--tea); color: var(--on-strong); }
-.report-heading p, .explanation, .resource-summary small { color: var(--ink-60); line-height: 1.7 }
-.resource-summary { border-bottom: 1px solid var(--line); background: var(--cream) }
-.resource-summary article { background: var(--surface) }
-.resource-summary article + article { border-left: 1px solid var(--line) }
-.resource-name h3 { color: var(--ink); text-overflow: ellipsis; white-space: nowrap }
-.summary-values > strong { color: var(--ink); font: 900 24px var(--font-d); text-overflow: ellipsis; white-space: nowrap }
-.summary-foot { line-height: 1.2; white-space: nowrap }
-.summary-foot span { color: var(--ink-60) }
-.summary-foot b { color: var(--theme-accent-text, var(--accent-strong)); font: 900 12px var(--font-d) }
-.summary-foot b.is-increase { color: var(--theme-success-text, #527658) }
-.summary-foot b.is-decrease { color: var(--theme-danger-text, var(--rouge)) }
-.summary-meta { white-space: normal }
-button { color: var(--ink); font: inherit; cursor: pointer }
-button:disabled { opacity: .4; cursor: default }
-.view-switch { border: 1px solid var(--line); background: var(--paper) }
-.view-switch button { border: 0; background: transparent; font-weight: 800 }
-.view-switch button[aria-pressed=true] { background: var(--tea); color: var(--on-strong) }
-button:focus-visible, circle:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px }
-button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--accent) }
-.legend i.dashed { border-top: 2px dashed var(--ink-60) }
-.weekdays span { color: var(--ink-60) }
-.calendar { border-top: 1px solid var(--line); border-left: 1px solid var(--line) }
-.calendar-day-state { color: var(--ink-60); line-height: 1.5 }
-.calendar-state-legend { color: var(--ink-60); line-height: 1.6 }
-.day { border: 0; border-top: 2px solid transparent; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface) }
-.day.blank { background: var(--cream) }
-.day.is-month-start { border-top: 2px solid var(--accent); background: linear-gradient(180deg, var(--theme-wash-strong, rgba(239,210,142,.18)), var(--surface) 28%) }
-.day.is-range-start:not(.is-month-start) { border-top: 2px solid var(--brand-blue) }
-.day[aria-pressed=true] { background: var(--paper); box-shadow: inset 0 0 0 2px var(--accent) }
-.month-marker { color: var(--theme-accent-text, var(--accent-strong)); font: 900 10px/1.3 var(--font-s) }
-.day time { font: 800 13px/1.3 var(--font-d); text-overflow: ellipsis; white-space: nowrap }
-.day.is-month-start time, .day.is-range-start time { color: var(--theme-accent-text, var(--accent-strong)); font-weight: 900 }
-.resource-row { font: 600 11px var(--font-d) }
-.resource-row .is-increase { color: var(--resource-increase, var(--theme-success-text, #527658)) }
-.resource-row .is-decrease { color: var(--theme-danger-text, var(--rouge)) }
-.resource-row .is-stock { color: var(--ink-60); font-weight: 600 }
-.range-title { line-height: 1.6 }
-.resource-row small { color: var(--ink-60) }
-.day-detail { border: 1px solid var(--line); background: var(--cream) }
-.day-detail p { line-height: 1.7 }
-.trend svg { background: var(--cream); border: 1px solid var(--line) }
-.grid-line { stroke: var(--line) }
-.trend text { fill: var(--ink-60); font: 12px var(--font-d) }
-.trend circle { cursor: pointer; stroke: var(--on-surface); stroke-width: 2px }
-.trend circle:focus { outline: none }
-.trend circle:focus-visible { stroke: currentColor; stroke-width: 2px; paint-order: stroke }
-.trend circle.point-halo { stroke: none; pointer-events: none }
-.point-tooltip { pointer-events: none; border: 1px solid var(--line); border-top: 3px solid var(--point-color); background: var(--surface); box-shadow: 0 5px 18px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.12) }
-.point-tooltip-heading time { color: var(--ink-60); font: 11px var(--font-d) }
-.point-stock span, .point-tooltip dt { color: var(--ink-60) }
-.point-stock strong { color: var(--ink); font: 900 25px/1.1 var(--font-d) }
-.point-tooltip dd { font: 700 12px var(--font-d) }
-.point-tooltip .is-increase { color: var(--theme-success-text, #527658) }
-.point-tooltip .is-decrease { color: var(--theme-danger-text, var(--rouge)) }
-.point-note { color: var(--ink-60); line-height: 1.6 }
-.report-state, .point-detail { background: var(--cream); line-height: 1.7 }
-</style>
-<style scoped src="./resourceBalanceReportDesktop.css"></style>
-<style scoped src="./resourceBalanceReportMobile.css"></style>

@@ -2,6 +2,7 @@ package com.lhs.share.hub.controller.inventory.response
 
 import com.lhs.share.hub.repository.entity.InventoryRecord
 import com.lhs.share.hub.repository.entity.RecordEntry
+import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 
 /**
@@ -23,9 +24,16 @@ data class InventoryRecordListItemDto(
     val transactionId: String?,
     val entries: List<InventoryRecordEntryDto>,
     val resourceRevision: Long? = null,
+    val snapshotScope: String? = null,
+    @field:Schema(description = "同一笔升级中对应的消耗或撤销返还记录；需要 details=true")
+    val pairedRecordId: String? = null,
 ) {
     companion object {
-        fun of(record: InventoryRecord): InventoryRecordListItemDto = InventoryRecordListItemDto(
+        fun of(
+            record: InventoryRecord,
+            previousCounts: Map<String, Long> = emptyMap(),
+            pairedRecordId: String? = null,
+        ): InventoryRecordListItemDto = InventoryRecordListItemDto(
             accountId = record.accountId,
             recordId = record.recordId,
             recordType = record.recordType,
@@ -36,8 +44,12 @@ data class InventoryRecordListItemDto(
             receivedAt = record.receivedAt,
             stockEffect = record.stockEffect,
             transactionId = record.transactionId,
-            entries = record.entries.map(InventoryRecordEntryDto::of),
+            entries = record.entries.map { entry ->
+                InventoryRecordEntryDto.of(entry, previousCounts[entry.id])
+            },
             resourceRevision = record.resourceRevision,
+            snapshotScope = record.snapshotScope,
+            pairedRecordId = pairedRecordId,
         )
     }
 }
@@ -50,11 +62,14 @@ data class InventoryRecordEntryDto(
     val name: String?,
     val count: Long,
     val originalCount: Long? = null,
+    @field:Schema(description = "同账号、同对象类型的上一次库存快照中的数量；需要 details=true，未观测时为空")
+    val previousCount: Long? = null,
 ) {
     val corrected: Boolean get() = originalCount != null
 
     companion object {
-        fun of(entry: RecordEntry) = InventoryRecordEntryDto(entry.id, entry.name, entry.count, entry.originalCount)
+        fun of(entry: RecordEntry, previousCount: Long? = null) =
+            InventoryRecordEntryDto(entry.id, entry.name, entry.count, entry.originalCount, previousCount)
     }
 }
 
