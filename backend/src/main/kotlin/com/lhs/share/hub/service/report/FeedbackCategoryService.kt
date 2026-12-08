@@ -56,10 +56,7 @@ class FeedbackCategoryService(private val repository: FeedbackCategoryCatalogRep
         return existing to updated
     }
 
-    fun reorder(
-        keys: List<String>,
-        expectedKeys: List<String>,
-    ): Pair<List<FeedbackCategory>, List<FeedbackCategory>> {
+    fun reorder(keys: List<String>, expectedKeys: List<String>): Pair<List<FeedbackCategory>, List<FeedbackCategory>> {
         val current = snapshot()
         val currentKeys = current.categories.map { it.key }
         if (expectedKeys != currentKeys) {

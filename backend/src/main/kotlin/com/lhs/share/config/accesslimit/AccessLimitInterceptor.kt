@@ -39,7 +39,9 @@ class AccessLimitInterceptor(
     @Throws(Exception::class)
     override fun preHandle(request: HttpServletRequest, response: HttpServletResponse, handler: Any): Boolean {
         val ann = (handler as? HandlerMethod)?.method?.getAnnotation(AccessLimit::class.java) ?: return true
-        val authenticatedIdentity = if (ann.byIp) null else {
+        val authenticatedIdentity = if (ann.byIp) {
+            null
+        } else {
             authenticationHelper.obtainUserId()?.let { "user:$it" } ?: openApiIdentity(request)
         }
         val identity = authenticatedIdentity ?: "ip:${IpUtil.getIpAddr(request)}"

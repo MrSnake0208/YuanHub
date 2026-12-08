@@ -96,7 +96,10 @@ class FeedbackCategoryAuthorizationTest {
         every { grants.findById("a-admin") } returns
             Optional.of(
                 FeedbackAccessGrant(
-                    "a-admin", feedbackRoles = setOf("OPERATOR"), operatorAreas = setOf("CUSTOM_A", "RETIRED"), updatedBy = "root",
+                    "a-admin",
+                    feedbackRoles = setOf("OPERATOR"),
+                    operatorAreas = setOf("CUSTOM_A", "RETIRED"),
+                    updatedBy = "root",
                 ),
             )
         every { tickets.findById("a") } returns Optional.of(a)

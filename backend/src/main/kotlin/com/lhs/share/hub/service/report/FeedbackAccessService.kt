@@ -129,11 +129,7 @@ class FeedbackAccessService(
     }
 
     @Transactional(transactionManager = "hubTransactionManager")
-    fun reorderCategories(
-        adminUserId: String,
-        keys: List<String>,
-        expectedKeys: List<String>,
-    ): List<FeedbackAreaOptionResponse> {
+    fun reorderCategories(adminUserId: String, keys: List<String>, expectedKeys: List<String>): List<FeedbackAreaOptionResponse> {
         authorizationService.requirePermission(adminUserId, AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE)
         val (before, after) = categories.reorder(keys, expectedKeys)
         if (before != after) {
@@ -208,7 +204,8 @@ class FeedbackAccessService(
         val scope = request.scopeAreas
         if (owned != null || scope != null) {
             if (scope.isNullOrEmpty() || owned == null || !owned.containsAll(scope) ||
-                request.ownerAreas != null || request.feedbackRoles != null || request.manageAreas != null || request.manageCategories != null
+                request.ownerAreas != null || request.feedbackRoles != null || request.manageAreas != null ||
+                request.manageCategories != null
             ) {
                 throw ApiResultException(403, "只能修改负责分类的处理和通知授权")
             }
@@ -354,8 +351,10 @@ class FeedbackAccessService(
             operatorAreas = operators,
             ownerAreas = visible(grant.ownerAreas),
             revision = if (scope == null || grant.hasAccessIn(scope)) grant.revision else "absent",
-            editable = scope == null || (actor != grant.userId && "DEVELOPER" !in grant.feedbackRoles &&
-                !authorizationService.hasRole(grant.userId, AdminRole.SUPER_ADMIN)),
+            editable = scope == null || (
+                actor != grant.userId && "DEVELOPER" !in grant.feedbackRoles &&
+                    !authorizationService.hasRole(grant.userId, AdminRole.SUPER_ADMIN)
+                ),
             updatedBy = grant.updatedBy.takeIf { scope == null },
             updatedAt = grant.updatedAt.takeIf { scope == null },
         )

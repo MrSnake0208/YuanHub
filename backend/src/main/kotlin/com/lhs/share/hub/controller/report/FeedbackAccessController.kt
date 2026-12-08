@@ -33,8 +33,7 @@ class FeedbackAccessController(
     data class FeedbackCategoryOrderRequest(val keys: List<String>, val expectedKeys: List<String>)
 
     @GetMapping("/v1/reports/access")
-    fun current(): ApiResult<CurrentFeedbackAccessResponse> =
-        success(service.current(helper.requireUserId()))
+    fun current(): ApiResult<CurrentFeedbackAccessResponse> = success(service.current(helper.requireUserId()))
 
     @GetMapping("/v1/admin/feedback-access")
     fun list(): ApiResult<List<FeedbackAccessGrantResponse>> = success(service.listGrants(helper.requireUserId()))

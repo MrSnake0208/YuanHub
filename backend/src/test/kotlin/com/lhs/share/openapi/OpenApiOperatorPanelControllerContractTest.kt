@@ -93,7 +93,9 @@ class OpenApiOperatorPanelControllerContractTest {
     @Test
     fun `existing YuanAssist tokens gain panel scope from the preset`() {
         val bearer = token(
-            OpenApiPermission.INVENTORY_READ, OpenApiPermission.INVENTORY_WRITE, OpenApiPermission.OPERATOR_SCAN_WRITE,
+            OpenApiPermission.INVENTORY_READ,
+            OpenApiPermission.INVENTORY_WRITE,
+            OpenApiPermission.OPERATOR_SCAN_WRITE,
             remark = "YuanAssist",
         )
         stubPanels()

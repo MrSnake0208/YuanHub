@@ -371,8 +371,7 @@ class FeedbackReportService(
         }
     }
 
-    fun unreadReplyProducts(userId: String): List<String> =
-        feedbackTicketQueryRepository.unreadReplyProducts(userId, categories.keys())
+    fun unreadReplyProducts(userId: String): List<String> = feedbackTicketQueryRepository.unreadReplyProducts(userId, categories.keys())
 
     private fun listInternal(
         currentUserId: String,
