@@ -131,7 +131,7 @@
 </template>
 
 <script setup>
-import { matchesOperatorQuality } from "../../utils/operatorForms.js";
+import { isMovieOperator, matchesOperatorQuality } from "../../utils/operatorForms.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { Check, ChevronDown, Pencil, PenLine, Plus, Search, SlidersHorizontal, Star, Trash2, Users, X } from '@lucide/vue'
@@ -192,27 +192,32 @@ const backdropClose = useBackdropClose(() => dialog.value.close(), {
 })
 const switcherOpen = ref(false)
 const selectionOptions = [{ value: 'all', label: '全部' }, { value: 'growing', label: '养成中' }, { value: 'selected', label: '已选' }, { value: 'unselected', label: '未选' }]
-const rarityOptions = OPERATOR_RARITY_OPTIONS
 const PROF_ICON_FILES = Object.freeze({ 阳: 'yang.webp', 阴: 'yin.webp', 火: 'fire.webp', 风: 'wind.webp', 水: 'water.webp', 地: 'earth.webp', 混沌: 'chaos.webp' })
 const catalogIds = computed(() => new Set(props.catalogEntries.map(entry => entry.id).filter(Boolean)))
-const validFavoriteIds = computed(() => [...props.favoriteIds].filter(id => catalogIds.value.has(id)))
-const growingIds = computed(() => new Set(props.currentEntries.filter(entry => catalogIds.value.has(entry.id) && isOperatorOwned(entry) && growthStatus(entry) === 'growing').map(entry => entry.id)))
+const candidateEntries = computed(() => props.catalogEntries.filter(entry =>
+  !isMovieOperator(entry) || (!creating.value && (props.memberIds.has(entry.id) || selected.value.has(entry.id)))
+))
+const candidateIds = computed(() => new Set(candidateEntries.value.map(entry => entry.id).filter(Boolean)))
+const validFavoriteIds = computed(() => [...props.favoriteIds].filter(id => candidateIds.value.has(id)))
+const growingIds = computed(() => new Set(props.currentEntries.filter(entry => candidateIds.value.has(entry.id) && isOperatorOwned(entry) && growthStatus(entry) === 'growing').map(entry => entry.id)))
 const validSelectedCount = computed(() => [...selected.value].filter(id => catalogIds.value.has(id)).length)
 const addedMemberCount = computed(() => [...selected.value].filter(id => catalogIds.value.has(id) && !props.memberIds.has(id)).length)
 const invalidSelectedCount = computed(() => selected.value.size - validSelectedCount.value)
 const editingFavorites = computed(() => (!creating.value && props.activePlan?.source === 'favorites') || (favoriteSourceOffered.value && planSourceMode.value === 'favorites'))
 const hasAdvancedFilters = computed(() => rarityFilter.value !== 'all' || profFilter.value !== 'all' || subProfFilter.value !== 'all')
 const advancedFilterCount = computed(() => Number(rarityFilter.value !== 'all') + Number(profFilter.value !== 'all') + Number(subProfFilter.value !== 'all'))
+const rarityOptions = computed(() => candidateEntries.value.some(isMovieOperator)
+  ? OPERATOR_RARITY_OPTIONS : OPERATOR_RARITY_OPTIONS.filter(option => option.value !== 'movie'))
 const profOptions = computed(() => {
-  const present = new Set(props.catalogEntries.flatMap(entry => tokens(entry.prof)))
+  const present = new Set(candidateEntries.value.flatMap(entry => tokens(entry.prof)))
   return ['all', ...AGENT_PROFS, ...[...present].filter(prof => !AGENT_PROFS.includes(prof))]
 })
-const subProfOptions = computed(() => ['all', ...deriveSubProfOptions(props.catalogEntries)])
+const subProfOptions = computed(() => ['all', ...deriveSubProfOptions(candidateEntries.value)])
 function selectionCount(value) {
   if (value === 'growing') return growingIds.value.size
   if (value === 'selected') return validSelectedCount.value
-  if (value === 'unselected') return Math.max(0, props.catalogEntries.length - validSelectedCount.value)
-  return props.catalogEntries.length
+  if (value === 'unselected') return Math.max(0, candidateEntries.value.length - validSelectedCount.value)
+  return candidateEntries.value.length
 }
 async function openSwitcher(focusMenu = false) {
   if (props.disabled) return
@@ -263,7 +268,7 @@ function growthStatusLabel(entry) {
   return operatorAnnotationStatusLabel(growthStatus(entry))
 }
 const filteredEntries = computed(() => {
-  return props.catalogEntries.filter(entry => {
+  return candidateEntries.value.filter(entry => {
     if (!matchesOperatorSearch(entry, search.value)) return false
     if (!matchesOperatorQuality(entry, rarityFilter.value)) return false
     if (!matchesProfSubFilter(entry, profFilter.value, subProfFilter.value)) return false
