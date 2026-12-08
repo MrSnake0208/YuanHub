@@ -1629,7 +1629,6 @@ import {
 import {
   automaticDiscLoadoutName,
   createDiscLoadoutState,
-  createDiscLoadout,
   DISC_STATUSES,
   discLoadoutPayload,
   matchesDiscStatus,
@@ -4579,21 +4578,7 @@ async function loadCardMaterialStock() {
 }
 
 function normalizeCardDiscLoadouts(entry) {
-  const source =
-    Array.isArray(entry && entry.discLoadouts) && entry.discLoadouts.length
-      ? entry.discLoadouts
-      : Array.isArray(entry && entry.discs) && entry.discs.length
-        ? [{ discs: entry.discs }]
-        : [];
-  return Array.from({ length: 2 }, function (_, index) {
-    const loadout = source[index] || {};
-    const names = Array.isArray(loadout.discNames)
-      ? loadout.discNames
-      : Array.isArray(loadout.discs)
-        ? loadout.discs.map(discKey).filter(Boolean)
-        : [];
-    return createDiscLoadout(index, { ...loadout, discNames: names });
-  });
+  return createDiscLoadoutState(entry?.discLoadouts, entry?.discs).loadouts;
 }
 
 function normalizeCardStarStones(entry) {
@@ -8353,10 +8338,12 @@ function humanErr(err, fallback) {
   const msg = err.message;
   if (/Failed to fetch|NetworkError|fetch/i.test(msg))
     return "暂时无法连接 YuanHub，请检查网络后重试；仍失败时请反馈。";
-  if (["schema_validation_failed", "invalid_training_workspace", "invalid_combat_stats"].includes(err.code)) {
+  if (["schema_validation_failed", "invalid_training_workspace", "invalid_combat_stats", "invalid_disc_loadout"].includes(err.code)) {
     const detail = err.payload?.error ?? err.payload?.data?.error;
     const fieldPath = detail?.fieldPath ?? detail?.field_path;
     const field = typeof fieldPath === "string" ? fieldPath.split(".").pop().toLowerCase() : "";
+    if (err.code === "invalid_disc_loadout" && field === "id")
+      return "命盘标识无效或重复，养成未保存，请刷新后重试";
     if (field === "level") return "等级超出允许范围，请刷新后核对";
     if (field === "elite") return "修为超出当前等级允许的上限，请刷新后核对";
   }

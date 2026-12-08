@@ -47,9 +47,25 @@ export function createDiscLoadoutState(loadouts, legacyDiscs, activeIndex) {
   const source = Array.isArray(loadouts) ? loadouts.slice(0, DISC_LOADOUT_LIMIT) : []
   if (!source.length) source.push({ discs: legacyDiscs || [] })
   while (source.length < DISC_LOADOUT_LIMIT) source.push({})
+  const usedIds = new Set()
+  const normalized = source.map(function (loadout, index) {
+    const item = createDiscLoadout(index, loadout)
+    const id = String(loadout?.id || '').trim()
+    if (!id || usedIds.has(id)) item.id = ''
+    else usedIds.add(id)
+    return item
+  })
+  // 先保留已有 ID，避免前面的空盘占用后面已有的 ID。
+  let nextId = 1
+  for (const loadout of normalized) {
+    if (loadout.id) continue
+    while (usedIds.has('disc_' + nextId)) nextId += 1
+    loadout.id = 'disc_' + nextId
+    nextId += 1
+  }
   const normalizedActiveIndex = Number(activeIndex) === 1 ? 1 : 0
   return {
-    loadouts: source.map(function (loadout, index) { return createDiscLoadout(index, loadout) }),
+    loadouts: normalized,
     activeIndex: normalizedActiveIndex
   }
 }
