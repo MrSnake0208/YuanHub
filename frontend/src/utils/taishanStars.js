@@ -15,6 +15,14 @@ const knownStone = stone => typeof stone?.name === 'string' && stone.quality ===
   Number.isSafeInteger(stone.level) && Number.isSafeInteger(stone.breakthrough_stage)
 export const manualPanel = agent => agent.isManual || agent.attackSource === 'manual' || agent.hpSource === 'manual'
 
+export function seatStarTarget(agent, requirement, deficits) {
+  const stat = statField(requirement)
+  if (!stat || manualPanel(agent) || deficits.length !== 1 ||
+      deficits[0].field !== stat || deficits[0].current == null) return null
+  const threshold = requirement[stat]
+  return { key: targetKey(agent.id, stat, threshold), operatorId: agent.id, stat, threshold }
+}
+
 export async function readTaishanStars(accountId) {
   const [state, loadout] = await Promise.all([
     getCurrentStarState(accountId, { fresh: true }), getCurrentStarLoadout(accountId),
@@ -109,7 +117,7 @@ function readOptions(response, batch, cache, snapshot) {
       options.some(option => !option.changes && !option.stones.length)
     return [key, {
       options: currentUnknown ? options.filter(option => option.changes > 0 || option.stones.length) : options,
-      status: row.status, currentUnknown,
+      status: row.status, currentUnknown, searchExhausted: row.reason === 'search_budget_exhausted',
     }]
   })
   cache.rule = rule
