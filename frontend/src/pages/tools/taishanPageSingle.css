@@ -884,3 +884,444 @@
     letter-spacing: -.2px;
   }
 }
+
+/* ===================== 选人弹层：星石分组与浮层 ===================== */
+.tsf-seat-picker {
+  position: relative;
+}
+
+.tsf-seat-picker,
+:where(.tsf-seat-picker) .tsf-seat-pick-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+:where(.tsf-seat-picker) .tsf-seat-pick-content > :not(.tsf-sheet-body) {
+  flex-shrink: 0;
+}
+
+.tsf-mask.is-short .tsf-seat-pick-content,
+.tsf-mask.is-short .tsf-seat-picker {
+  overflow: visible;
+}
+
+/* 当前位置条与星石提示行：与头部留出清晰呼吸 */
+.tsf-seat-picker.has-stars .tsf-seat-current {
+  margin: 10px 16px 10px;
+}
+
+.tsf-seat-picker .tsf-search:has(input:focus-visible) {
+  border-color: var(--theme-focus, var(--accent));
+}
+
+.tsf-seat-picker .tsf-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* 顶行星石提示：加载态与不可用态固定单行高度占位，避免切换时下方工具栏跳动 */
+.tsf-seat-picker .tsf-seat-star-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+:where(.tsf-seat-picker) .tsf-seat-star-line.is-loading {
+  border-style: dashed;
+  color: var(--ink-60);
+}
+
+:where(.tsf-seat-picker) .tsf-seat-star-line.is-degraded {
+  border-style: dashed;
+  border-color: var(--tsf-line);
+  background: var(--cream);
+  color: var(--ink-60);
+}
+
+:where(.tsf-seat-picker) .tsf-star-line-label {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-60);
+  white-space: nowrap;
+}
+
+:where(.tsf-seat-picker) .tsf-star-line-sk {
+  flex: 1;
+  max-width: 200px;
+  height: 12px;
+}
+
+/* 分组标题 */
+:where(.tsf-seat-picker) .tsf-pick-heading-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:where(.tsf-seat-picker) .tsf-pick-heading.is-star {
+  color: var(--tsf-info-text);
+}
+
+:where(.tsf-seat-picker) .tsf-pick-heading.is-loading small {
+  color: var(--ink-35);
+}
+
+/* 候选网格：同行卡片等高对齐 */
+:where(.tsf-seat-picker) .tsf-seat-pick-body .tsf-pick-grid > li {
+  min-width: 0;
+}
+
+:where(.tsf-seat-picker) .tsf-seat-pick-body li > .tsf-pick-card {
+  height: 100%;
+}
+
+/* ===================== 换星石复合卡（达标态与加载态同高） ===================== */
+:where(.tsf-seat-picker) .tsf-pick-card--star {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  border-color: var(--tsf-info-line);
+  background: var(--cream);
+  transition: border-color 0.14s ease;
+}
+
+:where(.tsf-seat-picker) .tsf-pick-card--star.is-loading {
+  border-color: var(--tsf-line);
+}
+
+:where(.tsf-seat-picker) .tsf-pick-card--star.is-picked {
+  border-color: var(--tsf-strong);
+  background: var(--tsf-warm);
+}
+
+:where(.tsf-seat-picker) .tsf-pick-card--star.is-inspecting {
+  border-color: var(--tsf-info-text);
+}
+
+/* 上半区：点选指定密探 */
+:where(.tsf-seat-picker) .tsf-pick-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 8px 7px;
+  border-radius: 10px 10px 0 0;
+  text-align: start;
+}
+
+:where(.tsf-seat-picker) .tsf-pick-main[aria-disabled="true"] {
+  cursor: default;
+}
+
+:where(.tsf-seat-picker) .tsf-pick-card--star:not(.is-loading):not(.is-picked) .tsf-pick-av {
+  border: 1.5px solid var(--tsf-info-line);
+}
+
+:where(.tsf-seat-picker) .tsf-pick-swap-res {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--tsf-info-text);
+  font: 700 11.5px/1.2 var(--font-d);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:where(.tsf-seat-picker) .tsf-pick-swap-res .v4-swap-badge {
+  margin-inline-end: 2px;
+  padding: 0 4px;
+  font-family: var(--font-b);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+/* 下半区：固定 30px 单行星石条（达标显示星石摘要，加载态显示同高骨架） */
+:where(.tsf-seat-picker) .tsf-pick-stone-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  flex: none;
+  padding: 0 8px;
+  border-top: 1px dashed var(--tsf-line);
+  border-radius: 0 0 10px 10px;
+  background: color-mix(in srgb, var(--surface) 64%, var(--cream));
+  color: var(--ink-60);
+  font: 500 11.5px/1 var(--font-b);
+  text-align: start;
+  transition: color 0.14s ease;
+}
+
+:where(.tsf-seat-picker) .tsf-pick-card--star.is-picked .tsf-pick-stone-bar {
+  background: color-mix(in srgb, var(--surface) 42%, var(--tsf-warm));
+}
+
+:where(.tsf-seat-picker) .tsf-pick-stone-bar[aria-expanded="true"] {
+  background: var(--tsf-info-bg);
+  color: var(--tsf-info-text);
+}
+
+:where(.tsf-seat-picker) .tsf-pick-stone-bar.is-placeholder {
+  cursor: default;
+}
+
+:where(.tsf-seat-picker) .tsf-stone-count {
+  flex: none;
+  color: var(--tsf-info-text);
+  font: 700 11px/1 var(--font-b);
+  white-space: nowrap;
+}
+
+:where(.tsf-seat-picker) .tsf-stone-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-60);
+}
+
+:where(.tsf-seat-picker) .tsf-pick-stone-bar[aria-expanded="true"] .tsf-stone-summary {
+  color: var(--tsf-info-text);
+}
+
+:where(.tsf-seat-picker) .tsf-stone-chevron {
+  flex: none;
+  color: var(--tsf-info-text);
+  opacity: 0.78;
+}
+
+/* 加载中固定占位骨架 */
+:where(.tsf-seat-picker) .tsf-stone-sk-badge {
+  width: 34px;
+  height: 11px;
+  flex: none;
+}
+
+:where(.tsf-seat-picker) .tsf-stone-sk-line {
+  width: 58%;
+  height: 11px;
+  flex: none;
+}
+
+/* 未达标组里的原因短签：现有星石凑不够 / 手填面板 */
+:where(.tsf-seat-picker) .tsf-pick-reason {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink-60);
+  font: 600 10.5px/1.45 var(--font-b);
+  white-space: nowrap;
+}
+
+/* ===================== 星石详情浮层（零重排） ===================== */
+:where(.tsf-seat-picker) .tsf-star-popover-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--z-overlay-raised) - 1);
+  background: color-mix(in srgb, var(--theme-overlay, var(--ink)) 26%, transparent);
+}
+
+:where(.tsf-seat-picker) .tsf-star-popover {
+  position: absolute;
+  z-index: var(--z-overlay-raised);
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--tsf-info-text);
+  border-radius: 13px;
+  width: min(340px, calc(100% - 28px));
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+:where(.tsf-seat-picker) .tsf-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-av {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--tsf-info-line);
+  background: var(--paper);
+  flex: none;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-title strong {
+  color: var(--ink);
+  font: 700 14px/1.2 var(--font-b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--ink-60);
+  flex: none;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-body {
+  display: grid;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--tsf-info-line);
+  border-radius: 10px;
+  background: var(--tsf-info-bg);
+}
+
+:where(.tsf-seat-picker) .tsf-pop-label {
+  color: var(--tsf-info-text);
+  font: 700 11.5px/1.2 var(--font-b);
+}
+
+:where(.tsf-seat-picker) .tsf-pop-stones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-stone-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--tsf-info-line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 12px/1.3 var(--font-b);
+}
+
+:where(.tsf-seat-picker) .tsf-pop-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  color: var(--tsf-info-text);
+  font: 700 12.5px/1.4 var(--font-b);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-est {
+  padding: 0 5px;
+  border: 1px solid var(--tsf-info-line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink-60);
+  font: 600 10.5px/1.45 var(--font-b);
+}
+
+:where(.tsf-seat-picker) .tsf-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:where(.tsf-seat-picker) .tsf-pop-current {
+  color: var(--ink-60);
+  font: 600 11.5px/1.35 var(--font-d);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===================== 仅悬停设备 ===================== */
+@media (hover: hover) {
+  :where(.tsf-seat-picker) .tsf-pick-card--star:hover {
+    border-color: var(--tsf-info-text);
+  }
+
+  :where(.tsf-seat-picker) .tsf-pick-card--star.is-loading:hover {
+    border-color: var(--ink-35);
+  }
+
+  :where(.tsf-seat-picker) .tsf-pick-card--star.is-picked:hover {
+    border-color: var(--tsf-strong);
+  }
+
+  :where(.tsf-seat-picker) .tsf-pick-stone-bar:not(.is-placeholder):hover {
+    background: var(--tsf-info-bg);
+    color: var(--tsf-info-text);
+  }
+
+  :where(.tsf-seat-picker) .tsf-pick-stone-bar:not(.is-placeholder):hover .tsf-stone-summary {
+    color: var(--tsf-info-text);
+  }
+
+  :where(.tsf-seat-picker) .tsf-pop-close:hover {
+    background: var(--paper);
+    color: var(--ink);
+  }
+}
+
+/* ===================== 触控热区外扩（透明伪元素） ===================== */
+@media (max-width: 767px) and (hover: none), (max-width: 767px) and (pointer: coarse) {
+  :where(.tsf-seat-picker) .tsf-pick-grid:has(.tsf-pick-card--star) {
+    row-gap: 12px;
+  }
+
+  :where(.tsf-seat-picker) .tsf-pick-stone-bar:not(.is-placeholder)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0 -12px;
+    inset-inline: 0;
+  }
+}
+
+/* ===================== 移动端（≤767px） ===================== */
+@media (max-width: 767px) {
+  .tsf-seat-picker.has-stars .tsf-seat-current {
+    margin: 8px 12px 8px;
+  }
+
+  .tsf-seat-picker .tsf-seat-star-line {
+    margin: 0 12px 8px;
+    min-height: 34px;
+  }
+
+  :where(.tsf-seat-picker) .tsf-pick-main {
+    min-height: 53px;
+  }
+
+  :where(.tsf-seat-picker) .tsf-pick-stone-bar {
+    height: 32px;
+    padding: 0 10px;
+  }
+
+  :where(.tsf-seat-picker) .tsf-star-popover {
+    width: calc(100% - 28px);
+    padding: 12px;
+  }
+}

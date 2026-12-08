@@ -416,6 +416,7 @@
       :candidates="seatCandidates"
       :can-edit-panel="agentsById.has(pickedContext.seat.agent?.id)"
       :star-hint="seatStarHint(pickedContext.seat)"
+      :star-state="pickerStarState"
       :stage-done="pickedContext.stage.done"
       @close="closePicker()"
       @pick="pinSeat"
@@ -496,7 +497,7 @@ import {
 } from '../../utils/taishanPlanner.js'
 import {
   allocateStageStars, borrowingTargets, cachedTaishanStars, equippedStoneText, fetchTaishanStars, manualPanel, readTaishanStars,
-  starChoices, statField, stoneLabels, targetKey,
+  seatStarTarget, starChoices, statField, stoneLabels, targetKey,
 } from '../../utils/taishanStars.js'
 
 const owner = computed(() => auth.isLoggedIn ? auth.userInfo?.id : null)
@@ -600,31 +601,38 @@ const finalPreview = computed(() => {
     ...planSettings(), clearedStages: currentRule.value.stages.length, includeSuggestions: false,
   })
 })
-const starTargets = computed(() => {
-  if (viewState.value !== 'ready' || currentRule.value.id !== 'jiaozhi') return []
-  return borrowingTargets(effectiveBox.value, basePlan.value, new Set([...lineupCharacters.value, ...completedCharacters.value]))
-})
+const starTargetsEnabled = computed(() => viewState.value === 'ready' && currentRule.value.id === 'jiaozhi')
+const reservedCharacters = computed(() => new Set([...lineupCharacters.value, ...completedCharacters.value]))
+const starTargetsFor = layout => borrowingTargets(effectiveBox.value, layout, reservedCharacters.value)
+const starTargets = computed(() => starTargetsEnabled.value ? starTargetsFor(basePlan.value) : [])
+
+function starCacheFor(snapshot) {
+  const scope = storageKey.value
+  let cache = snapshotCache.get(scope)
+  if (cache?.key !== snapshot.key) {
+    cache = { key: snapshot.key, results: new Map(), pending: Promise.resolve() }
+    snapshotCache.set(scope, cache)
+  }
+  return cache
+}
 
 watch([starSnapshot, starTargets], ([snapshot, targets], _, onCleanup) => {
-  borrowData.value = null
   if (!snapshot?.hasBorrowableStones || !targets.length) {
+    borrowData.value = null
     borrowState.value = snapshot === false ? 'unavailable' : targets.length && snapshot === undefined ? 'loading' : 'idle'
     return
   }
   const scope = storageKey.value
   const userId = owner.value
   const id = accountId.value
-  let cache = snapshotCache.get(scope)
-  if (cache?.key !== snapshot.key) {
-    cache = { key: snapshot.key, results: new Map(), pending: Promise.resolve() }
-    snapshotCache.set(scope, cache)
-  }
+  const cache = starCacheFor(snapshot)
   function applyBorrowData(data) {
     if (data?.pool.size === 0) {
+      borrowData.value = null
       borrowState.value = 'idle'
       return
     }
-    borrowData.value = data
+    if (data) borrowData.value = data
     borrowState.value = data && [...data.results.values()].some(row => row.status !== 'unavailable') ? 'ready' : 'unavailable'
   }
   const cached = cachedTaishanStars(cache, snapshot, targets)
@@ -632,6 +640,8 @@ watch([starSnapshot, starTargets], ([snapshot, targets], _, onCleanup) => {
     applyBorrowData(cached)
     return
   }
+  // 指定后先沿用同一快照已有的方案，其他目标补齐后再重排。
+  borrowData.value = cachedTaishanStars(cache, snapshot, targets.filter(target => cache.results.has(target.key)))
   let cancelled = false
   const isCurrent = () => !cancelled && scope === storageKey.value && snapshot === starSnapshot.value
   borrowState.value = 'loading'
@@ -781,26 +791,147 @@ const pickedContext = computed(() => {
   const seat = stage?.conditions.flatMap(condition => condition.seats).find(seat => seat.key === key)
   return seat ? { stage, seat } : null
 })
+const pickerSeat = computed(() => {
+  const key = pickingSeatKey.value
+  if (!key) return null
+  const stage = basePlan.value.stages[Number(key.split('-')[0])]
+  return stage && !stage.done
+    ? stage.conditions.flatMap(condition => condition.seats).find(seat => seat.key === key)
+    : null
+})
+const candidatePanels = computed(() => {
+  if (!pickerSeat.value) return []
+  const { requirement } = pickerSeat.value
+  return effectiveBox.value.flatMap(agent => {
+    if (reservedCharacters.value.has(characterIdOf(agent))) return []
+    const deficits = getDeficits(agent, requirement)
+    return deficits == null ? [] : [{ agent, deficits, target: seatStarTarget(agent, requirement, deficits) }]
+  })
+})
+const pickerTargets = computed(() => starTargetsEnabled.value
+  ? candidatePanels.value.flatMap(({ target }) => target ? [target] : []) : [])
+const pickerStars = shallowRef(null)
+const pickerReadState = ref('idle')
+watch([starSnapshot, pickerTargets], ([snapshot, targets], _, onCleanup) => {
+  pickerStars.value = null
+  if (!targets.length || snapshot === false || snapshot?.hasBorrowableStones === false) {
+    pickerReadState.value = snapshot === false ? 'unavailable' : 'ready'
+    return
+  }
+  pickerReadState.value = 'loading'
+  if (!snapshot) return
+  const scope = storageKey.value
+  const userId = owner.value
+  const id = accountId.value
+  const cache = starCacheFor(snapshot)
+  function apply(data) {
+    pickerStars.value = data
+    pickerReadState.value = data && [...data.results.values()].some(row =>
+      row.status !== 'unavailable' && (!row.searchExhausted || row.options.length))
+      ? 'ready' : 'unavailable'
+  }
+  const cached = cachedTaishanStars(cache, snapshot, targets)
+  if (cached) {
+    apply(cached)
+    return
+  }
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  const isCurrent = () => !cancelled && scope === storageKey.value && snapshot === starSnapshot.value
+  cache.pending = cache.pending.then(async () => {
+    if (!isCurrent()) return
+    try {
+      const data = await fetchTaishanStars(cache, snapshot, targets, userId, id, isCurrent)
+      if (isCurrent()) apply(data)
+    } catch {
+      if (isCurrent()) apply(null)
+    }
+  })
+})
+const pickerStarState = computed(() => {
+  if (!pickerTargets.value.length) return 'ready'
+  if (pickerReadState.value === 'unavailable') return 'unavailable'
+  return pickerReadState.value === 'loading' || borrowState.value === 'loading' ? 'loading' : 'ready'
+})
+
+const previewLayoutKey = computed(() => JSON.stringify([
+  currentRule.value.id, clearedStages.value, activeLineupIds.value, pins.value, completed.value, actualGarrison.value,
+  [...reservedCharacters.value],
+  [...Object.values(pins.value).flat().filter(Boolean), ...Object.values(actualGarrison.value).flat()].map(characterFor),
+  effectiveBox.value.map(agent => [
+    agent.id, characterIdOf(agent), agent.level, agent.attack, agent.hp, agent.prof, agent.subProf, Boolean(manualPanel(agent)),
+  ]),
+]))
+let lastSeatPreviews
+
+function seatPreviews(seat) {
+  const snapshot = starSnapshot.value
+  const cache = snapshotCache.get(storageKey.value)
+  // 快照内的缓存目标只追加；新结果可能改变模拟排布中的其他席位。
+  const key = JSON.stringify([
+    seat.key, snapshot?.key, previewLayoutKey.value, cache?.results.size,
+    borrowData.value && [...borrowData.value.results.keys()],
+  ])
+  if (lastSeatPreviews?.key !== key || lastSeatPreviews.cache !== cache) {
+    lastSeatPreviews = { key, cache, results: new Map() }
+  }
+  return lastSeatPreviews
+}
+
+function previewSeatStars(agent, target, here, seat, { cache, results }) {
+  const snapshot = starSnapshot.value
+  if (!snapshot) return null
+  if (!snapshot.hasBorrowableStones || pickerStars.value?.pool.size === 0) return { status: 'not_found' }
+  const row = pickerStars.value?.results.get(target.key)
+  if (!row || row.status === 'unavailable') return null
+  if (!row.options.length) return row.searchExhausted || row.currentUnknown ? null : { status: 'not_found' }
+  const previous = results.get(target.key)
+  if (previous?.here === here) return previous.star
+
+  // 模拟实际指定：同角色的旧指定也会被移除，其余位置按正式逻辑重排。
+  const settings = { ...planSettings(), pins: here ? pins.value : pinsForSeat(seat, agent), includeSuggestions: false }
+  const solve = options => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
+    ...settings, borrowOptions: options,
+  })
+  const targets = here ? starTargets.value : starTargetsFor(solve())
+  if (here && !targets.some(item => item.key === target.key)) return null
+  const cached = targets.filter(item => cache.results.has(item.key))
+  const data = cachedTaishanStars(cache, snapshot, cached)
+  const stage = here ? plan.value.stages[seat.stageIdx] :
+    solve((member, requirement) => starChoices(data, member, requirement)).stages[seat.stageIdx]
+  const option = allocateStageStars(stage, data).get(seat.key)
+  let star = null
+  if (option?.changes) {
+    star = {
+      status: 'pass', ...option, threshold: target.threshold,
+      labels: stoneLabels(option.stones, [...data.pool.values()]),
+    }
+  } else if (!option && !row.searchExhausted && !row.currentUnknown && cached.length === targets.length) {
+    star = { status: 'not_found' }
+  }
+  results.set(target.key, { here, star })
+  return star
+}
+
 const seatCandidates = computed(() => {
-  if (!pickedContext.value || pickedContext.value.stage.done) return []
-  const { seat } = pickedContext.value
+  const seat = pickerSeat.value
+  if (!seat) return []
   const { requirement } = seat
   const field = statField(requirement) ?? 'level'
-  return effectiveBox.value.flatMap(agent => {
-    const character = characterIdOf(agent)
-    if (lineupCharacters.value.has(character) || completedCharacters.value.has(character)) return []
-    const deficits = getDeficits(agent, requirement)
-    if (deficits == null) return []
+  const previews = pickerTargets.value.length && pickerStarState.value === 'ready' ? seatPreviews(seat) : null
+  return candidatePanels.value.map(({ agent, deficits, target }) => {
     const assigned = plan.value.assignedMap.get(agent.id)
     const here = assigned?.key === seat.key
     let where = ''
     if (here) where = '在这个位置'
     else if (assigned?.conditionKey === seat.conditionKey) where = '本列另一个位置'
     else if (assigned) where = `${seatTitle(assigned)} ${assigned.pinned ? '已指定' : '镇守中'}`
-    return [{
+    return {
       agent, deficits, here, where, pinned: assigned?.pinned,
       stat: primaryStat(agent, requirement), final: canJoinBattle(currentRule.value, agent),
-    }]
+      starEligible: Boolean(target),
+      star: target && previews ? previewSeatStars(agent, target, here, seat, previews) : null,
+    }
   }).sort((a, b) => Number(b.here) - Number(a.here) || (b.agent[field] ?? -1) - (a.agent[field] ?? -1))
 })
 
@@ -1299,13 +1430,17 @@ function pinSeat(agent) {
   const { stage, seat } = pickedContext.value ?? {}
   if (!seat || stage.done || seat.agent?.id === agent.id ||
       lineupCharacters.value.has(characterIdOf(agent)) || completedCharacters.value.has(characterIdOf(agent))) return
-  const next = filterPins(id => characterFor(id) !== characterIdOf(agent))
-  const ids = next[seat.conditionKey] ?? []
-  ids[Number(seat.key.split('-').at(-1))] = agent.id
-  setPins({ ...next, [seat.conditionKey]: ids })
+  setPins(pinsForSeat(seat, agent))
   void closePicker()
   savePreferences()
   showNotice(`已指定 ${agent.name}`)
+}
+
+function pinsForSeat(seat, agent) {
+  const next = filterPins(id => characterFor(id) !== characterIdOf(agent))
+  const ids = next[seat.conditionKey] ?? []
+  ids[Number(seat.key.split('-').at(-1))] = agent.id
+  return { ...next, [seat.conditionKey]: ids }
 }
 
 function unpinSeat() {
