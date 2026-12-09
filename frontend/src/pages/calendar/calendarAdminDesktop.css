@@ -2,6 +2,5 @@
   .adm-calendar-toolbar .adm-search { flex-basis: 128px; }
 }
 @container (max-width: 420px) {
-  .adm-calendar-form .adm-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .adm-calendar-classification > :first-child { grid-column: 1 / -1; }
+  .adm-calendar-form .adm-grid-2 { grid-template-columns: minmax(0, 1fr); }
 }
