@@ -12,6 +12,16 @@
         <label class="adm-field"><span>二级分类</span><input v-model.trim="form.catTwo" autocomplete="off" /></label>
         <label class="adm-field"><span>三级分类</span><input v-model.trim="form.catThree" autocomplete="off" placeholder="无" /></label>
       </div>
+      <!-- 各游戏共用一份日历分类，保存时写入每个游戏的日程。 -->
+      <div v-if="showCalendar && form.catOne === '活动'" class="adm-grid-3">
+        <label class="adm-field adm-level-subtype">
+          <span>日历分类</span>
+          <select v-model="form.calendarSubtype">
+            <option value="LARGE_EVENT">{{ CALENDAR_SUBTYPES.LARGE_EVENT.label }}</option>
+            <option value="SIGN_IN">{{ CALENDAR_SUBTYPES.SIGN_IN.label }}</option>
+          </select>
+        </label>
+      </div>
     </fieldset>
     <fieldset class="adm-fieldset" :disabled="busy">
       <legend>标识与开放</legend>
@@ -35,13 +45,6 @@
       <legend>日历时间 <span class="adm-level-legend-hint">北京时间，两端日期都留空即取消</span></legend>
       <fieldset v-for="schedule in schedules" :key="schedule.game" class="adm-fieldset adm-level-schedule">
         <legend>{{ schedule.game }}</legend>
-        <label v-if="form.catOne === '活动'" class="adm-field adm-level-subtype">
-          <span>日历分类</span>
-          <select v-model="schedule.subtype">
-            <option value="LARGE_EVENT">{{ CALENDAR_SUBTYPES.LARGE_EVENT.label }}</option>
-            <option value="SIGN_IN">{{ CALENDAR_SUBTYPES.SIGN_IN.label }}</option>
-          </select>
-        </label>
         <div class="adm-grid-4">
           <label class="adm-field"><span>开始日期</span><input v-model="schedule.startDate" type="date" /></label>
           <label class="adm-field"><span>开始时间</span><input :value="schedule.startTime ?? '05:00'" type="time" @input="schedule.startTime = $event.target.value" /></label>

@@ -296,13 +296,20 @@ const visibleSchedules = computed(() => form.value.calendarSchedules.filter(sche
 const defaultScheduleEnd = computed(() => ['洞窟', '白鹄'].includes(form.value?.catOne) ? '04:59' : '23:59')
 
 function makeForm(row) {
+  const schedules = row?.calendar_schedules ?? row?.calendarSchedules
   return {
     id: row?.id ?? '', game: row?.game ?? '通用', catOne: row?.catOne ?? '', catTwo: row?.catTwo ?? '',
     catThree: row?.catThree ?? '', name: row?.name ?? '', levelId: row?.levelId ?? '', stageId: row?.stageId ?? '',
     status: row?.status ?? 'ACTIVE', isOpen: row?.isOpen ?? true, sortOrder: row?.sortOrder ?? 0,
-    endTime: row?.endTime ?? '', revision: row?.revision ?? 0,
-    calendarSchedules: scheduleDrafts(row?.calendar_schedules ?? row?.calendarSchedules)
+    endTime: row?.endTime ?? '', revision: row?.revision ?? 0, calendarSubtype: sharedSubtype(schedules),
+    calendarSchedules: scheduleDrafts(schedules)
   }
+}
+
+// 日历分类是整条关卡共用的一份值；读取已保存日程里第一个有值的分类。
+function sharedSubtype(schedules = []) {
+  const saved = (schedules || []).find(schedule => schedule?.subtype === 'SIGN_IN' || schedule?.subtype === 'LARGE_EVENT')
+  return saved?.subtype ?? 'LARGE_EVENT'
 }
 
 function scheduleDrafts(schedules = []) {
@@ -313,8 +320,7 @@ function scheduleDrafts(schedules = []) {
       startDate: saved?.start_date ?? saved?.startDate ?? '',
       startTime: saved?.start_time ?? saved?.startTime,
       endDate: saved?.end_date ?? saved?.endDate ?? '',
-      endTime: saved?.end_time ?? saved?.endTime,
-      subtype: saved?.subtype === 'SIGN_IN' ? 'SIGN_IN' : 'LARGE_EVENT'
+      endTime: saved?.end_time ?? saved?.endTime
     }
   })
 }
@@ -591,9 +597,11 @@ async function save() {
       if (`${startDate}T${startTime}` > `${endDate}T${endTime}`) {
         throw new Error(`${game}的结束时间不能早于开始时间。`)
       }
-      return { game, startDate, startTime, endDate, endTime, subtype: form.value.catOne === '活动' ? schedule.subtype : undefined }
+      return { game, startDate, startTime, endDate, endTime, subtype: form.value.catOne === '活动' ? form.value.calendarSubtype : undefined }
     })
     const payload = { ...form.value, calendarSchedules }
+    // 共用分类已展开进每个日程，不再作为独立字段提交。
+    delete payload.calendarSubtype
     const saved = isNew.value ? await createAdminLevel(payload) : await updateAdminLevel(payload.id, payload)
     const listOffset = listBody.value?.scrollTop || 0
     selectRow(saved)
