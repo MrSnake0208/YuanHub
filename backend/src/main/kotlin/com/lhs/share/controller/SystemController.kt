@@ -3,6 +3,7 @@ package com.lhs.share.controller
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.controller.response.ApiResult
+import com.lhs.share.service.ClientVersionStatistics
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletResponse
@@ -25,6 +26,7 @@ class SystemController(
     private val properties: ShareProperties,
     @param:Value("\${YUANHUB_RELEASE_METADATA_TOKEN:}") private val releaseToken: String,
     private val gitPropertiesProvider: ObjectProvider<GitProperties>,
+    private val clientVersionStatistics: ClientVersionStatistics,
 ) {
     /**
      * 测试服务是否就绪
@@ -58,6 +60,33 @@ class SystemController(
         )
         return ApiResult.success(systemInfo)
     }
+
+    /** 最近 7 天各前端版本的请求次数。仅发布校验凭据可以读取，未授权时返回空结果。 */
+    @Operation(summary = "获取客户端版本统计")
+    @GetMapping("/version/clients")
+    fun getClientVersions(
+        @RequestHeader("X-Release-Metadata", required = false) credential: String?,
+        response: HttpServletResponse,
+    ): ApiResult<List<ClientVersionDay>?> {
+        response.setHeader("Cache-Control", "private, no-store")
+        val authorized = releaseToken.isNotBlank() && credential != null &&
+            MessageDigest.isEqual(releaseToken.toByteArray(), credential.toByteArray())
+        if (!authorized) return ApiResult.success<List<ClientVersionDay>?>(null)
+        return ApiResult.success(clientVersionStatistics.recentDailyCounts(7).map { (date, versions) ->
+            ClientVersionDay(date, versions)
+        })
+    }
+
+    /**
+     * 客户端版本单日统计
+     *
+     * @property date 业务时区日期(yyyyMMdd)
+     * @property versions 版本号到请求次数
+     */
+    data class ClientVersionDay(
+        val date: String,
+        val versions: Map<String, Long>,
+    )
 
     /**
      * 系统信息

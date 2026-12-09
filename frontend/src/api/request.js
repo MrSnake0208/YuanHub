@@ -5,6 +5,7 @@ import {
   requestTimeoutError,
   resolveRequestTimeoutMs
 } from '../utils/requestTimeout.js'
+import { FALLBACK_PRODUCT_VERSION, productVersion } from '../config/buildInfo.js'
 
 // 统一的 fetch 请求封装
 // - 统一 baseURL（VITE_API_BASE，未配置时使用当前站点）
@@ -31,6 +32,14 @@ import {
 
 export const API_BASE =
   (import.meta.env && import.meta.env.VITE_API_BASE) || "";
+
+// 客户端版本上报头：后端按版本统计仍在使用旧接口字段的页面占比。
+// 只附着在本来就会触发跨域预检的请求上（已带 Authorization 或
+// Content-Type: application/json）；匿名的简单 GET 不加，避免为统计
+// 多出一次 OPTIONS 往返（后端在海外，额外往返很明显）。
+// 占位版本（本地未注入版本的构建）或空版本不上报。
+const clientVersionHeaderValue =
+  productVersion && productVersion !== FALLBACK_PRODUCT_VERSION ? productVersion : "";
 
 const inFlightGets = new Map();
 
@@ -157,6 +166,11 @@ export async function request(
         headers["Authorization"] = "Bearer " + store.accessToken;
         usedToken = store.accessToken;
       }
+    }
+
+    // 这类请求本来就会触发跨域预检，多带一个版本头不再增加往返次数。
+    if (clientVersionHeaderValue && (headers["Authorization"] || headers["Content-Type"] === "application/json")) {
+      headers["X-YuanHub-Client"] = clientVersionHeaderValue;
     }
 
     if (!betaChecked) await checkBetaAccess()

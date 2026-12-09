@@ -28,6 +28,13 @@ NGINX="${NGINX:-/usr/sbin/nginx}"
 case "$DRAIN_SECONDS" in ''|*[!0-9]*) DRAIN_SECONDS=45 ;; esac
 case "$LEGACY_CAPTURE_DRAIN_SECONDS" in ''|*[!0-9]*) LEGACY_CAPTURE_DRAIN_SECONDS=2100 ;; esac
 
+# KEEP_RELEASES: 除两个槽位仍引用的版本外,按新旧保留的发布目录数。
+# 未设置或为空时默认 5;0 表示不清理;非法值视为不清理并打印警告。
+KEEP_RELEASES="${KEEP_RELEASES:-5}"
+case "$KEEP_RELEASES" in
+  *[!0-9]*) echo "Warning: invalid KEEP_RELEASES '$KEEP_RELEASES'; keeping every release" >&2; KEEP_RELEASES=0 ;;
+esac
+
 RELEASES_DIR="$BACKEND_ROOT/releases"
 RELEASE_DIR="$RELEASES_DIR/$RELEASE_VERSION"
 SLOTS_DIR="$BACKEND_ROOT/slots"
@@ -45,6 +52,44 @@ stop_old_slot() {
     *) return 1 ;;
   esac
   sudo -n "$SYSTEMCTL" stop "$old_service" || echo "Warning: could not stop $old_service" >&2
+}
+
+cleanup_old_releases() {
+  # 在公开验证确认新槽位接管后调用;两个槽位 env 仍引用的版本(含正在排空的旧槽)永远保留。
+  # 只删 releases/ 下形如 v*.*.* 的版本目录,未知文件不碰;清理失败只打印警告。
+  [ "$KEEP_RELEASES" -gt 0 ] || return 0
+  local protected_blue="" protected_green="" slot jar name entry kept=0
+  for slot in blue green; do
+    jar=""
+    if [ -f "$SLOTS_DIR/$slot.env" ]; then
+      jar="$(sed -n 's/^YUANHUB_JAR=//p' "$SLOTS_DIR/$slot.env" | tail -n 1)"
+    fi
+    if [ -n "$jar" ] && [ -f "$jar" ]; then
+      case "$slot" in
+        blue) protected_blue="$(basename "$(dirname "$jar")")" ;;
+        green) protected_green="$(basename "$(dirname "$jar")")" ;;
+      esac
+    fi
+  done
+  # ls -1t 按修改时间从新到旧列出;版本目录名不含空白,可以安全按行读取。
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    entry="$RELEASES_DIR/$name"
+    [ -d "$entry" ] && [ ! -L "$entry" ] || continue
+    [[ "$name" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]] || continue
+    if [ "$name" = "$protected_blue" ] || [ "$name" = "$protected_green" ]; then
+      continue
+    fi
+    if [ "$kept" -lt "$KEEP_RELEASES" ]; then
+      kept=$((kept + 1))
+      continue
+    fi
+    rm -rf -- "$entry" || echo "Warning: could not clean old release $name" >&2
+  done < <(ls -1t "$RELEASES_DIR" 2>/dev/null)
+  # 滞留超过 1 天的临时 stage 目录(.<version>.XXXXXXXX)也可清理;其余未知内容不碰。
+  while IFS= read -r entry; do
+    rm -rf -- "$entry" || echo "Warning: could not clean stale stage $(basename "$entry")" >&2
+  done < <(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d -name '.v*.*' -mtime +1 2>/dev/null)
 }
 
 mkdir -p "$RELEASES_DIR"
@@ -355,6 +400,8 @@ fi
 state_tmp="$(mktemp "$STATE_DIR/.active-slot.XXXXXXXX")"
 printf '%s\n' "$target_slot" > "$state_tmp"
 mv -f "$state_tmp" "$ACTIVE_SLOT_FILE"
+
+cleanup_old_releases
 
 echo "Traffic is now on $target_slot. Draining old slot for ${DRAIN_SECONDS}s."
 if [ "$DRAIN_SECONDS" -eq 0 ]; then

@@ -70,6 +70,64 @@ def keep_open_tab_assets(current, site, releases):
         target.symlink_to(os.path.relpath(source, target.parent))
 
 
+def keep_releases_limit(raw):
+    # Empty uses the frontend default; 0 disables cleanup; invalid values keep everything.
+    value = (raw or '').strip()
+    if not value:
+        return 10
+    if not re.fullmatch(r'[0-9]+', value):
+        print(f'Warning: invalid KEEP_RELEASES {value!r}; keeping every release', file=sys.stderr)
+        return 0
+    return int(value)
+
+
+def link_target(root, value):
+    return Path(value) if os.path.isabs(value) else root / value
+
+
+def cleanup_releases(root, releases, switch, keep):
+    # Best effort after a successful switch: prune old release directories and
+    # expired rollback markers. Only the active release and the previous one
+    # (the pre-switch current, kept in this switch's marker) always stay.
+    if keep <= 0:
+        return
+    try:
+        current = root / 'current'
+        protected = set()
+        if current.is_symlink():
+            protected.add(link_target(root, os.readlink(current)))
+        marker = switch / 'previous'
+        if marker.is_symlink():
+            protected.add(link_target(root, os.readlink(marker)))
+        candidates = []
+        for entry in releases.iterdir():
+            if entry.is_symlink() or not entry.is_dir() or not (entry / 'deploy-meta.json').is_file():
+                continue
+            # Only real release directories; unknown content is never touched.
+            if re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?(?:-[a-f0-9]{40})?', entry.name) and entry not in protected:
+                candidates.append(entry)
+        candidates.sort(key=lambda entry: entry.stat().st_mtime, reverse=True)
+        for stale in candidates[keep:]:
+            try:
+                shutil.rmtree(stale)
+                print(f'Cleaned old release: {stale.name}')
+            except OSError as error:
+                print(f'Warning: could not clean {stale.name}: {error}', file=sys.stderr)
+        # Drop rollback markers whose release is gone; the marker of this
+        # switch always stays, and ones still pointing at kept releases remain.
+        for old in root.glob('.switch.*'):
+            if old == switch or not old.is_dir():
+                continue
+            marker = old / 'previous'
+            if marker.is_symlink() and not link_target(root, os.readlink(marker)).exists():
+                try:
+                    shutil.rmtree(old)
+                except OSError as error:
+                    print(f'Warning: could not clean {old.name}: {error}', file=sys.stderr)
+    except OSError as error:
+        print(f'Warning: release cleanup failed: {error}', file=sys.stderr)
+
+
 def run():
     mode, directory, version, commit, api_base, *args = sys.argv[1:]
     root = Path(directory)
@@ -77,6 +135,11 @@ def run():
         raise ValueError('Invalid deployment mode or root')
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?', version) or not re.fullmatch('[a-f0-9]{40}', commit):
         raise ValueError('Invalid release version or SHA')
+    # Optional trailing KEEP_RELEASES argument (after the digest in prepare mode).
+    if mode == 'prepare':
+        keep = keep_releases_limit(args[1] if len(args) > 1 else '')
+    else:
+        keep = keep_releases_limit(args[0] if args else '')
     releases = root / 'releases'
     releases.mkdir(parents=True, exist_ok=True)
     site = releases / f'{version}-{commit}'
@@ -103,7 +166,7 @@ def run():
     elif mode == 'prepare':
         if current.is_symlink() and current.resolve() == site.resolve():
             raise ValueError('Refusing to install into the active release path')
-        digest, = args
+        digest, = args[:1]
         install(site, version, commit, api_base, digest)
     else:
         raise ValueError('Prepared frontend missing; rerun --prepare')
@@ -120,6 +183,8 @@ def run():
             (switch / 'previous').symlink_to(os.readlink(current))
         (switch / 'current').symlink_to(site.relative_to(root))
         (switch / 'current').replace(current)
+        # Cleanup runs only after the switch has succeeded; failures only warn.
+        cleanup_releases(root, releases, switch, keep)
 
 
 if __name__ == '__main__':

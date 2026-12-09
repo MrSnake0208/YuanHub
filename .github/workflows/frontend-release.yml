@@ -10,7 +10,8 @@ run-name: Deploy ${{ inputs.tag }} [${{ inputs.request }}]
 #   secrets.YUANHUB_PROMO_VPS_SSH_KEY / _HOST / _USER / _PORT
 # 本应用专属 Variables：
 #   YUANHUB_FRONTEND_DEPLOY_DIR / YUANHUB_FRONTEND_URL /
-#   YUANHUB_FRONTEND_API_BASE
+#   YUANHUB_FRONTEND_API_BASE / YUANHUB_KEEP_RELEASES（可选，
+#   切换成功后保留的历史发布目录数，未设置时前端默认 10、0 表示不清理）
 #
 # 部署形态：
 #   $YUANHUB_FRONTEND_DEPLOY_DIR/releases/<version>-<commit>/
@@ -183,6 +184,7 @@ jobs:
           DEPLOY_KEY: ${{ secrets.YUANHUB_PROMO_VPS_SSH_KEY }}
           FRONTEND_ROOT: ${{ vars.YUANHUB_FRONTEND_DEPLOY_DIR }}
           API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
+          KEEP_RELEASES: ${{ vars.YUANHUB_KEEP_RELEASES }}
         run: |
           state=$(bash "$RUNNER_TEMP/frontend-transfer.sh" probe)
           case "$state" in ready|missing) ;; *) exit 1 ;; esac
