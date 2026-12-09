@@ -9,6 +9,8 @@
 //   它的 CSS 自带 400ms 延迟淡入，所以快速启动时不会闪现；
 // - 这里只负责在「首次导航真正完成」后立刻把它从 DOM 移除，不遮挡任何已渲染页面；
 // - 不使用 setTimeout 硬等，只是监听 router 的首次导航结果。
+import { isAssetLoadError } from './assetLoadError.js'
+
 export const STARTUP_SPLASH_ID = 'startup-splash'
 
 function resolveDocument(doc) {
@@ -58,7 +60,7 @@ export function watchStartupReadiness(router, doc, mount) {
   if (typeof router.isReady === 'function') {
     Promise.resolve(router.isReady()).then(settle, error => {
       if (settled) return
-      const assetFailed = /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|unable to preload css|loading chunk .+ failed/i.test(error?.message || '')
+      const assetFailed = isAssetLoadError(error)
       recovery?.fail(assetFailed)
     })
   }
