@@ -6,8 +6,18 @@ import os
 import subprocess
 import time
 import uuid
+from urllib.request import Request, build_opener
 
-from scripts.release_gate import REPO, ROOT, command, deployed, verify, version
+from scripts.release_gate import (
+    NoRedirect,
+    REPO,
+    ROOT,
+    command,
+    deployed,
+    release_metadata_token,
+    verify,
+    version,
+)
 
 STATE = ROOT / '.dev/release/candidate.json'
 
@@ -61,6 +71,49 @@ def variables():
 def next_patch(value):
     major, minor, patch = value.split('-', 1)[0].split('.')
     return f'{major}.{minor}.{int(patch) + 1}'
+
+
+def client_version_share(title, counts):
+    total = sum(counts.values())
+    print(title)
+    if not total:
+        print('  no requests recorded')
+        return
+    for release_version, count in sorted(counts.items(), key=lambda item: (-item[1], item[0])):
+        print(f'  {release_version}: {count} ({100 * count / total:.1f}%)')
+
+
+def print_client_versions(config):
+    """Best-effort frontend client version shares; failures never block prepare or status.
+
+    Reads the backend /version/clients statistics endpoint with the same release
+    metadata credential the /version baseline check uses.
+    """
+    base = config.get('YUANHUB_BACKEND_URL', '').rstrip('/')
+    token = release_metadata_token()
+    if not base.startswith('https://') or not token:
+        print('Client versions: unavailable (YUANHUB_BACKEND_URL or release metadata token missing)')
+        return
+    url = base + '/version/clients?release-check=' + uuid.uuid4().hex
+    try:
+        request = Request(url, headers={'X-Release-Metadata': token})
+        with build_opener(NoRedirect).open(request, timeout=15) as response:
+            days = json.load(response).get('data') or []
+        daily = {day['date']: {v: int(c) for v, c in day['versions'].items()}
+                for day in days if day.get('date') and isinstance(day.get('versions'), dict)}
+    except (ValueError, KeyError, TypeError, OSError) as error:
+        print(f'Client versions: unavailable ({error})')
+        return
+    if not daily:
+        print('Client versions: no data recorded yet')
+        return
+    latest = max(daily)
+    client_version_share(f'Client versions, last 1 day ({latest}):', daily[latest])
+    week = {}
+    for counts in daily.values():
+        for release_version, count in counts.items():
+            week[release_version] = week.get(release_version, 0) + count
+    client_version_share('Client versions, last 7 days:', week)
 
 
 def check_baseline_ancestor(commit, sha):
@@ -207,6 +260,9 @@ def prepare(args):
                  frontend_api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''), stress=args.stress,
                  request=uuid.uuid4().hex)
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
+    if 'backend' in selected:
+        # 字段收缩决策参考：各前端版本仍在发起请求的占比。
+        print_client_versions(config)
     if args.dry_run:
         return
     write_state(state)
@@ -360,6 +416,11 @@ def main():
             if state.get('frontend_prepare_run'):
                 state['frontend_prepare_run'] = run_status(state['frontend_prepare_run']['run_id'])
             print('Frontend prepare: ' + json.dumps(state.get('frontend_prepare_run')))
+            if any(row['component'] == 'backend' for row in state.get('rows', [])):
+                try:
+                    print_client_versions(variables())
+                except (ValueError, OSError, subprocess.CalledProcessError) as error:
+                    print(f'Client versions: unavailable ({error})')
             validate_preparation(state)
             candidate_evidence(state, variables())
             print('This candidate passed; production publication still requires explicit approval.')

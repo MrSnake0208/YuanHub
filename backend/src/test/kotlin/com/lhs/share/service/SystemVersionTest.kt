@@ -3,6 +3,7 @@ package com.lhs.share.service
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.controller.SystemController
+import com.lhs.share.service.ClientVersionStatistics
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -24,7 +25,7 @@ class SystemVersionTest {
             },
         )
         val provider = mockk<ObjectProvider<GitProperties>> { every { getIfAvailable() } returns git }
-        val controller = SystemController(ShareProperties(), "release-fixture", provider)
+        val controller = SystemController(ShareProperties(), "release-fixture", provider, mockk<ClientVersionStatistics>(relaxed = true))
         for (credential in listOf(null, "invalid")) {
             val response = MockHttpServletResponse()
             val public = jacksonObjectMapper().valueToTree<com.fasterxml.jackson.databind.JsonNode>(
