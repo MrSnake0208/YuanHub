@@ -1,11 +1,12 @@
 import { reactive } from 'vue'
 import { beta } from '../store/beta.js'
 import { betaLandingFor, safeBetaRedirect } from '../utils/betaAccess.js'
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import { routes } from './routes.js'
 import { scrollBehavior } from './scrollBehavior.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { isFeatureAccessible } from '@/utils/featureAccess.js'
+import { isAssetLoadError } from '@/utils/assetLoadError.js'
 import { auth, init as authInit } from '@/store/auth.js'
 import { isRouteAccessAllowed, needsAdminAccess } from '@/utils/routeAccess.js'
 import { isNavigationCancelled } from '@/utils/navigationCancellation.js'
@@ -139,8 +140,42 @@ router.afterEach((to, from, failure) => {
   }
 })
 
-router.onError(() => {
+// 懒加载页面文件加载失败（常见于部署更新后旧 chunk 已被替换）时，
+// 整页跳转到目标路由，让浏览器重新拉取最新的入口 HTML 与资源。
+// 30 秒内同一目标只重载一次，避免「重载后仍失败」造成的循环刷新。
+const ROUTE_ASSET_RELOAD_KEY = '__yh_route_asset_reload'
+const ROUTE_ASSET_RELOAD_WINDOW = 30000
+let routeAssetReloadedHref = ''
+let routeAssetReloadedAt = 0
+
+function hasRecentlyReloadedRoute(href) {
+  const now = Date.now()
+  let stamp = null
+  try {
+    stamp = JSON.parse(sessionStorage.getItem(ROUTE_ASSET_RELOAD_KEY) || 'null')
+  } catch { /* 存储不可用或内容异常时按「未重载过」处理，由模块内变量兜底。 */ }
+  if (stamp && stamp.href === href && now - stamp.at < ROUTE_ASSET_RELOAD_WINDOW) return true
+  return routeAssetReloadedHref === href && now - routeAssetReloadedAt < ROUTE_ASSET_RELOAD_WINDOW
+}
+
+function reloadRouteOnAssetError(to) {
+  const href = router.resolve(to).href
+  if (hasRecentlyReloadedRoute(href)) return
+  routeAssetReloadedHref = href
+  routeAssetReloadedAt = Date.now()
+  try {
+    sessionStorage.setItem(ROUTE_ASSET_RELOAD_KEY, JSON.stringify({ href, at: routeAssetReloadedAt }))
+  } catch { /* 存储不可用时仍以模块内变量保证只跳一次。 */ }
+  window.location.assign(href)
+}
+
+router.onError((error, to, from) => {
   finishRouteLoading(null, true)
+  // 首屏初始导航的资源失败由 index.html 的启动恢复负责：router.isReady() 拒绝后
+  // recovery.fail(true) 会整页重载一次。这里若再跳转，两套重载会互相竞争，
+  // 且重载地址带 __yh_boot 参数，与首次记录的 href 不同，还会绕过 30 秒防循环。
+  if (from === START_LOCATION) return
+  if (to && isAssetLoadError(error)) reloadRouteOnAssetError(to)
 })
 
 export default router
