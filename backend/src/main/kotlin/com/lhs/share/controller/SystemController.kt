@@ -72,9 +72,10 @@ class SystemController(
         val authorized = releaseToken.isNotBlank() && credential != null &&
             MessageDigest.isEqual(releaseToken.toByteArray(), credential.toByteArray())
         if (!authorized) return ApiResult.success<List<ClientVersionDay>?>(null)
-        return ApiResult.success(clientVersionStatistics.recentDailyCounts(7).map { (date, versions) ->
+        val days = clientVersionStatistics.recentDailyCounts(7).map { (date, versions) ->
             ClientVersionDay(date, versions)
-        })
+        }
+        return ApiResult.success(days)
     }
 
     /**
