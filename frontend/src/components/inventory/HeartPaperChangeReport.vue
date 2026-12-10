@@ -37,13 +37,13 @@
       <section class="sh-kpi-strip" aria-label="心纸汇总指标">
         <div class="sh-kpi-cell">
           <span class="sh-kpi-label">本期攒下</span>
-          <strong class="sh-kpi-val sh-pos">{{ summary.comparable ? '+' + fmt(summary.gain) : '—' }}<small>张</small></strong>
+          <strong class="sh-kpi-val sh-pos">{{ summary.comparable ? fmt(summary.gain) : '—' }}<small>张</small></strong>
           <span class="sh-kpi-sub">{{ scopeLabel }}</span>
         </div>
         <div class="sh-kpi-cell">
           <span class="sh-kpi-label">用于养成</span>
-          <strong class="sh-kpi-val" :class="summary.used > 0 ? 'sh-neg' : ''">
-            {{ !summary.comparable ? '—' : summary.used > 0 ? '−' + fmt(summary.used) : '0' }}<small>张</small>
+          <strong class="sh-kpi-val">
+            {{ !summary.comparable ? '—' : fmt(summary.used) }}<small>张</small>
           </strong>
           <span class="sh-kpi-sub">{{ summary.usedAgents }} 位密探</span>
         </div>
@@ -225,8 +225,8 @@
                 <Star v-if="selectedRow.isFav" :size="13" class="sh-fav-star" />
               </div>
               <div class="sh-num" style="font-size: 12px; margin-top: 3px; display: flex; gap: 10px;">
-                <span>攒下 <b class="sh-pos">+{{ selectedRow.gain }}</b></span>
-                <span>养成 <b :class="selectedRow.used ? 'sh-neg' : 'sh-muted'">{{ selectedRow.used ? '−' + selectedRow.used : '0' }}</b></span>
+                <span>攒下 <b class="sh-pos">{{ selectedRow.gain }}</b></span>
+                <span>养成 <b :class="selectedRow.used ? '' : 'sh-muted'">{{ selectedRow.used ? selectedRow.used : '0' }}</b></span>
                 <span>当前 <b>{{ fmt(selectedRow.holding) }}</b></span>
               </div>
             </div>
@@ -564,7 +564,7 @@ function onChartKeydown(event) {
 }
 
 function bucketLabel(bucket) {
-  return `${bucket.title} · 攒下 +${fmt(bucket.gain)} · 养成 ${bucket.used ? '−' + fmt(bucket.used) : '0'}`
+  return `${bucket.title} · 攒下 ${fmt(bucket.gain)} · 养成 ${fmt(bucket.used)}`
 }
 
 const sparkHeight = computed(() => isDesktop.value ? 78 : Math.min(78, Math.round(sparkWidth.value * 66 / 420 + 15)))
