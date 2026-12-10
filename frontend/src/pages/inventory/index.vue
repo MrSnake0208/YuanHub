@@ -1095,11 +1095,7 @@ import {
   subscribeAccountEvents,
 } from "../../store/accountEvents.js";
 import { activeAccount } from "../../store/activeAccount.js";
-import {
-  CATALOG_VERSION,
-  AGENT_CATALOG,
-  AGENT_PROFS,
-} from "../../data/inventory/catalog.js";
+import { CATALOG_VERSION, AGENT_PROFS } from "../../data/inventory/catalog.js";
 import {
   agentMatchesGame,
   buildAgentGroups,

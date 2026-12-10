@@ -33,9 +33,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, ChartNoAxesColumnIncreasing } from '@lucide/vue'
 import { getAcquired } from '../../api/inventory.js'
-import { getOperatorCatalog } from '../../api/operator.js'
 import { rankAcquiredAgents, whiteCoinEquivalent } from '../../data/inventory/acquiredStats.js'
-import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
+import { operatorName, readOperatorCatalog } from '../../store/operatorCatalog.js'
 import { addCalendarDays, businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import TodayCardLoading from './TodayCardLoading.vue'
 
@@ -44,7 +43,6 @@ const props = defineProps({
   userId: { type: String, required: true }
 })
 const loading = ref(true), error = ref(''), summary = ref(null)
-const agentNames = new Map(AGENT_CATALOG.map(agent => [agent.id, agent.name]))
 const formatCount = count => count.toLocaleString('zh-CN')
 let sequence = 0
 
@@ -70,16 +68,13 @@ async function reload() {
   const options = { fresh: true, expectedUserId: props.userId }
   loading.value = true
   try {
-    const [items, agents, catalog] = await Promise.all([
+    const [items, agents] = await Promise.all([
       readTotals(params, options, 'item'),
       readTotals(params, options, 'agent'),
-      getOperatorCatalog().catch(() => null)
+      readOperatorCatalog().catch(() => null)
     ])
     if (ticket !== sequence) return
-    for (const entry of Array.isArray(catalog?.operators) ? catalog.operators : []) {
-      if (entry?.id && entry.name && !agentNames.has(entry.id)) agentNames.set(entry.id, entry.name)
-    }
-    const ranking = rankAcquiredAgents(agents, id => agentNames.get(id))
+    const ranking = rankAcquiredAgents(agents, id => operatorName(id))
     summary.value = {
       whiteCoin: whiteCoinEquivalent(items),
       heartPaperCount: ranking.reduce((total, agent) => total + agent.count, 0),

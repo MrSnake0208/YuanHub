@@ -2,6 +2,7 @@ package com.lhs.share.hub.controller.operator.response
 
 import com.lhs.share.hub.repository.entity.OperatorAnnotation
 import com.lhs.share.hub.repository.entity.OperatorGrowthTarget
+import com.lhs.share.hub.repository.entity.OperatorHeartTarget
 import com.lhs.share.hub.repository.entity.effectiveOperatorGrowthState
 import java.time.Instant
 
@@ -47,6 +48,26 @@ data class OperatorGrowthTargetResponse(
             value.revision,
             value.updatedAt,
             value.targetHuaji,
+        )
+    }
+}
+
+data class OperatorHeartTargetListResponse(val accountId: String, val items: List<OperatorHeartTargetResponse>)
+
+data class OperatorHeartTargetResponse(
+    val operatorId: String,
+    val targetStage: Int,
+    val awakening: Boolean,
+    val revision: Long,
+    val updatedAt: Instant,
+) {
+    companion object {
+        fun of(value: OperatorHeartTarget) = OperatorHeartTargetResponse(
+            value.operatorId,
+            value.targetStage,
+            value.awakening,
+            value.revision,
+            value.updatedAt,
         )
     }
 }

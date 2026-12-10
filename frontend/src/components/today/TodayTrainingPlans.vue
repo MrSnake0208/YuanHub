@@ -62,12 +62,13 @@ import { getOperatorCatalog, getOperatorAnnotations } from '../../api/operator.j
 import { listAgentFavorites } from '../../api/inventory.js'
 import { workspaceFromRemote } from '../../data/operatorPlannerRemote.js'
 import { trainingPlanMemberIds } from '../../data/operatorTrainingPlans.js'
-import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
+import { operatorAgents } from '../../store/operatorCatalog.js'
 
 const props = defineProps({ accountId: { type: String, default: '' }, game: { type: String, default: '' }, hideEmpty: Boolean, visible: { type: Boolean, default: true }, todosTarget: { type: String, default: '' }, showTodos: { type: Boolean, default: true } })
 const identity = computed(() => auth.isLoggedIn ? auth.userInfo?.id || '' : '')
 const key = computed(() => JSON.stringify([identity.value, props.accountId, props.game]))
-const catalog = new Map(AGENT_CATALOG.map(entry => [entry.id, entry]))
+// 展示条目以密探图鉴为准；图鉴未加载时先使用本地目录兜底。
+const catalogBase = () => new Map(operatorAgents.value.map(entry => [entry.id, entry]))
 const snapshot = ref(null), loading = ref(true), error = ref(''), denied = ref(false)
 const dailyPreview = ref(null), dailyTraining = ref(null)
 const refreshVersion = ref(0)
@@ -102,12 +103,12 @@ function itemsFrom(data, account) {
       || item.account_id != null && item.account_id !== account)) throw new Error('养成数据的账号或格式不匹配，请重试。')
   return data.items
 }
-const displayCatalog = ref(catalog)
+const displayCatalog = ref(catalogBase())
 const beginCatalog = useCatalogUpdates('operator', operatorCatalog => {
-  const resolvedCatalog = new Map(catalog)
+  const resolvedCatalog = catalogBase()
   for (const entry of Array.isArray(operatorCatalog?.operators) ? operatorCatalog.operators : []) {
     if (typeof entry?.id === 'string' && typeof entry.name === 'string' && entry.name.trim()) {
-      resolvedCatalog.set(entry.id, { ...catalog.get(entry.id), ...entry, name: entry.name.trim() })
+      resolvedCatalog.set(entry.id, { ...resolvedCatalog.get(entry.id), ...entry, name: entry.name.trim() })
     }
   }
   displayCatalog.value = resolvedCatalog

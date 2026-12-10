@@ -11,6 +11,7 @@
 |---|---|---|
 | `operator_annotation` | `growth_state` 与备注 | `(userId, accountId, operatorId)` |
 | `operator_growth_target` | 等级、修为、化极、心纸目标 | `(userId, accountId, operatorId)` |
+| `operator_heart_target` | 心纸统计独立维护的化极目标 | `(userId, accountId, operatorId)` |
 | `inventory_revision` | 子账号库存 CAS 版本 | `(userId, accountId)` |
 | `operator_upgrade_transaction` | 升级审计和 HTTP 幂等结果 | `(userId, accountId, idempotencyKey)` |
 
@@ -18,7 +19,7 @@
 
 Spring Data 自动索引已启用。既有集合无需数据迁移：无 annotation 等价于 `active/null`，无 target 等价于未设置，无库存版本等价于 revision `0`。旧 inventory v2 客户端仍只导入 `reward_delta` 和 `stock_snapshot`；导出以 full snapshot 恢复最终库存，避免旧客户端把 consumption 当奖励。
 
-删除子账号会在同一事务中清理上述四个集合以及既有 current、records、favorites 和 v3 audit。删除或重放客观 operator record 不触碰 annotation、target 或 favorite。
+删除子账号会在同一事务中清理上述集合以及既有 current、records、favorites 和 v3 audit。删除或重放客观 operator record 不触碰 annotation、target 或 favorite。
 
 ## 主观标注
 
@@ -89,6 +90,31 @@ Content-Type: application/json
 
 ```http
 DELETE /v1/operator/growth-targets/char_001_yangxiu?account_id=acc_xxx&expected_revision=3
+```
+
+## 心纸目标
+
+心纸统计单独维护的化极目标，独立于上面的养成目标（包括历史 `heart_paper` 字段），写入不影响养成规划。
+
+```http
+GET /v1/operator/heart-targets?account_id=acc_xxx
+```
+
+```http
+PUT /v1/operator/heart-targets/char_001_yangxiu?account_id=acc_xxx
+Content-Type: application/json
+
+{
+  "target_stage": 25,
+  "awakening": false,
+  "expected_revision": 0
+}
+```
+
+`target_stage` 为化极阶段 `(星-1)*6+节点+1`，范围 `1..25`，25 即 5 星；`awakening=true` 表示目标为觉醒，此时 `target_stage` 必须为 25。PUT 为整体覆盖，`expected_revision=0` 表示新建，冲突返回 `heart_target_revision_conflict`。删除即恢复默认推算：
+
+```http
+DELETE /v1/operator/heart-targets/char_001_yangxiu?account_id=acc_xxx&expected_revision=1
 ```
 
 ## v3 主观记录与备份

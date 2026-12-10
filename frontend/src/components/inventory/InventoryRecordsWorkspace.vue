@@ -276,10 +276,15 @@
                 class="sh-line-chip"
               >
                 <img
-                  v-if="rec.agent"
-                  :src="agentIcon(ln[0])"
+                  v-if="rec.agent && !failedIcons.has(ln[0])"
+                  class="xinzhi-icon"
+                  :src="xinzhiIconUrl(ln[0])"
+                  :data-rarity="xinzhiRarity(ln[0], AGENT_MAP[ln[0]]?.q)"
                   alt=""
+                  @load="onXinzhiLoad"
+                  @error="onXinzhiError($event, ln[0])"
                 />
+                <span v-else-if="rec.agent" class="sh-line-chip-letter">{{ ln[1].slice(0, 1) }}</span>
                 <img v-else :src="icon(ln[0])" alt="" />
                 <span>{{ ln[1] }}</span>
                 <b class="sh-num" :class="ln[2] > 0 ? 'sh-pos' : 'sh-neg'">
@@ -435,9 +440,18 @@
                   <span
                     v-if="selectedRecord.agent"
                     class="sh-ava is-sm"
-                    :data-q="AGENT_MAP[item.id]?.q"
+                    :data-rarity="xinzhiRarity(item.id, AGENT_MAP[item.id]?.q)"
                   >
-                    <img :src="agentIcon(item.id)" :alt="item.name" />
+                    <img
+                      v-if="!failedIcons.has(item.id)"
+                      class="xinzhi-icon"
+                      :src="xinzhiIconUrl(item.id)"
+                      :data-rarity="xinzhiRarity(item.id, AGENT_MAP[item.id]?.q)"
+                      :alt="item.name"
+                      @load="onXinzhiLoad"
+                      @error="onXinzhiError($event, item.id)"
+                    />
+                    <span v-else class="sh-ava-letter">{{ item.name.slice(0, 1) }}</span>
                   </span>
                   <img
                     v-else
@@ -487,9 +501,18 @@
                   <span
                     v-if="selectedRecord.agent"
                     class="sh-ava is-sm"
-                    :data-q="AGENT_MAP[ln[0]]?.q"
+                    :data-rarity="xinzhiRarity(ln[0], AGENT_MAP[ln[0]]?.q)"
                   >
-                    <img :src="agentIcon(ln[0])" :alt="ln[1]" />
+                    <img
+                      v-if="!failedIcons.has(ln[0])"
+                      class="xinzhi-icon"
+                      :src="xinzhiIconUrl(ln[0])"
+                      :data-rarity="xinzhiRarity(ln[0], AGENT_MAP[ln[0]]?.q)"
+                      :alt="ln[1]"
+                      @load="onXinzhiLoad"
+                      @error="onXinzhiError($event, ln[0])"
+                    />
+                    <span v-else class="sh-ava-letter">{{ ln[1].slice(0, 1) }}</span>
                   </span>
                   <img v-else :src="icon(ln[0])" :alt="ln[1]" class="sh-item-icon" />
                   <strong style="font-size: 13.5px;">{{ ln[1] }}</strong>
@@ -561,7 +584,8 @@ import { useViewportTier } from '../../composables/useViewportTier.js'
 import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'
 import InventoryMiniCalendar from './InventoryMiniCalendar.vue'
 import { AGENT_MAP, fmt, formatCnDate, icon, kindLabelColor, ledgerOpeningAt, orderStockRecords, parseSnapshot,
-  portrait, recordRow, signed, sourceLabel, stockPeriod } from './inventoryLedger.js'
+  recordRow, signed, sourceLabel, stockPeriod, useXinzhiIcon } from './inventoryLedger.js'
+import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 
 const OBJECTS = [{ id: '', label: '全部' }, { id: 'item', label: '道具' }, { id: 'agent', label: '心纸' }]
 const DATE_SCOPES = [{ id: 'all', label: '全部时段' }, { id: '7d', label: '近7日' }, { id: '30d', label: '近30日' }]
@@ -587,6 +611,7 @@ const props = defineProps({
 const emit = defineEmits(['delete', 'restore', 'open-report', 'upgrade-undone'])
 const { items, catalogSnapshot } = useItemCatalog()
 const { isPhone } = useViewportTier()
+const { failed: failedIcons, onXinzhiLoad, onXinzhiError } = useXinzhiIcon()
 const workspace = ref(null)
 const backButton = ref(null)
 const mobileDetail = ref(false)
@@ -667,9 +692,6 @@ const filteredSnapItems = computed(() => {
 const quickTraceList = computed(() => QUICK_TRACE_ITEMS.map(item => ({ ...item, net: quickNet.value[item.id] })))
 const readOptions = () => ({ fresh: true, expectedUserId: props.userId })
 
-function agentIcon(id) {
-  return (AGENT_MAP[id] && portrait(AGENT_MAP[id])) || xinzhiIconUrl(id)
-}
 function applyDateScope(id) {
   dateScope.value = id
   jumpDate.value = ''

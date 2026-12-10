@@ -16,6 +16,7 @@ import com.lhs.share.hub.repository.OperatorCorrectionRecordRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
 import com.lhs.share.hub.repository.OperatorDailyTasksRepository
 import com.lhs.share.hub.repository.OperatorGrowthTargetRepository
+import com.lhs.share.hub.repository.OperatorHeartTargetRepository
 import com.lhs.share.hub.repository.OperatorMilestoneRepository
 import com.lhs.share.hub.repository.OperatorOrganizationRepository
 import com.lhs.share.hub.repository.OperatorPlannerImportRepository
@@ -71,6 +72,7 @@ class SubAccountService(
     @param:Qualifier("hubTransactionTemplate") private val transactionTemplate: TransactionTemplate,
     private val operatorAnnotationRepository: OperatorAnnotationRepository? = null,
     private val operatorGrowthTargetRepository: OperatorGrowthTargetRepository? = null,
+    private val operatorHeartTargetRepository: OperatorHeartTargetRepository? = null,
     private val operatorUpgradeTransactionRepository: OperatorUpgradeTransactionRepository? = null,
     private val inventoryRevisionRepository: InventoryRevisionRepository? = null,
     private val trainingWorkspaceRepository: OperatorTrainingWorkspaceRepository? = null,
@@ -267,6 +269,7 @@ class SubAccountService(
                 operatorScanReviewRepository.deleteAllByUserIdAndAccountId(userId, accountId)
                 operatorAnnotationRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
                 operatorGrowthTargetRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
+                operatorHeartTargetRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
                 operatorUpgradeTransactionRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
                 operatorResets?.deleteAllByUserIdAndAccountId(userId, accountId)
                 starCompletionRepository?.deleteAllByUserIdAndAccountId(userId, accountId)

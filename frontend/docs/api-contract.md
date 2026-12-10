@@ -564,10 +564,15 @@ PATCH 使用乐观锁，`expected_revision` 与 `reason` 必填：
 | `GET /v1/operator/growth-targets` | query `account_id` | `{account_id,items}` |
 | `PUT /v1/operator/growth-targets/{operatorId}` | query `account_id`；body `{level?,elite?,star_level?,heart_paper?,targets?,expected_revision}` | 目标对象/删除结果 |
 | `DELETE /v1/operator/growth-targets/{operatorId}` | query `account_id,expected_revision` | `true` |
+| `GET /v1/operator/heart-targets` | query `account_id` | `{account_id,items}` |
+| `PUT /v1/operator/heart-targets/{operatorId}` | query `account_id`；body `{target_stage,awakening,expected_revision}` | 心纸目标对象 |
+| `DELETE /v1/operator/heart-targets/{operatorId}` | query `account_id,expected_revision` | `true` |
 
 标注对象：`{operator_id,growth_state,note,revision,updated_at}`。`growth_state` 只允许 `active`、`graduated`、`skip`；未返回的密探默认 `active`。`note=null` 明确清除备注，最长 1000 字符。
 
 目标对象：`{operator_id,level,elite,star_level,heart_paper,revision,updated_at}`。字段缺失保留旧值；`targets=null` 明确删除整组目标并返回空 data，YuanHub 前端清除时应优先调用 DELETE。`level` 为 0..100，`elite` 为 0..17，`star_level` 为 0..31，`heart_paper` 为 0..1000000。所有写操作使用 `expected_revision` 乐观锁。
+
+心纸目标对象：`{operator_id,target_stage,awakening,revision,updated_at}`。这是心纸统计单独维护的目标，与上面的养成目标互不影响：`target_stage` 为化极阶段 `(星-1)*6+节点+1`，取值 1..25，25 即 5 星；`awakening=true` 表示目标为觉醒，此时 `target_stage` 必须为 25。PUT 为整体覆盖，`expected_revision=0` 表示新建；删除即恢复默认推算，写操作冲突返回 `heart_target_revision_conflict`。
 
 ### 5.4 快捷提升
 

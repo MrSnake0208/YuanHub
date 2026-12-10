@@ -106,9 +106,18 @@
               <span
                 v-if="item.isAgent && AGENT_MAP[item.itemId]"
                 class="sh-ava is-sm"
-                :data-q="AGENT_MAP[item.itemId].q"
+                :data-rarity="xinzhiRarity(item.itemId, AGENT_MAP[item.itemId].q)"
               >
-                <img :src="portrait(AGENT_MAP[item.itemId])" alt="" />
+                <img
+                  v-if="!failedIcons.has(item.itemId)"
+                  class="xinzhi-icon"
+                  :src="xinzhiIcon(AGENT_MAP[item.itemId])"
+                  :data-rarity="xinzhiRarity(item.itemId, AGENT_MAP[item.itemId].q)"
+                  alt=""
+                  @load="onXinzhiLoad"
+                  @error="onXinzhiError($event, item.itemId)"
+                />
+                <span v-else class="sh-ava-letter">{{ AGENT_MAP[item.itemId].name.slice(0, 1) }}</span>
               </span>
               <img
                 v-else
@@ -160,13 +169,15 @@ import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowUpRight, ChevronDown, ChevronUp, Search } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { usePersistedTab } from '../../utils/persistedTab.js'
-import { AGENT_MAP, fmt, icon, portrait, sourceLabel } from './inventoryLedger.js'
+import { AGENT_MAP, fmt, icon, sourceLabel, useXinzhiIcon, xinzhiIcon } from './inventoryLedger.js'
+import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 
 const props = defineProps({
   entries: { type: Array, required: true }
 })
 
 const emit = defineEmits(['jump-history'])
+const { failed: failedIcons, onXinzhiLoad, onXinzhiError } = useXinzhiIcon()
 
 const OBJECTS = [{ id: '', label: '全部' }, { id: 'item', label: '道具' }, { id: 'agent', label: '心纸' }]
 const objectFilter = usePersistedTab('yh_inventory_stats_acquired_object', '', OBJECTS.map(opt => opt.id))

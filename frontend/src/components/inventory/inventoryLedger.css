@@ -1134,7 +1134,7 @@
   background: var(--rouge);
 }
 
-/* ---------------- 密探头像（带品质底） ---------------- */
+/* ---------------- 密探头像（心纸图标自带品质底） ---------------- */
 .sh-ava {
   position: relative;
   flex: none;
@@ -1142,31 +1142,38 @@
   height: 34px;
   border-radius: 50%;
   overflow: hidden;
-  background: var(--cream) center / cover;
+  background: var(--cream);
   border: 1px solid var(--line);
   display: inline-block;
 }
 
 .sh-ava img {
   position: absolute;
-  width: 190%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   max-width: none;
-  left: -45%;
-  top: -8%;
+  object-fit: cover;
   display: block;
 }
 
-.sh-ava[data-q="5"] {
-  background-image: url(/assets/quality-bg/q5.webp);
+.sh-ava[data-rarity="5"] {
   border-color: var(--yellow-deep);
 }
 
-.sh-ava[data-q="4"] {
-  background-image: url(/assets/quality-bg/q4.webp);
+/* 图鉴头像照密探图鉴的格子：圆角方框、奶白底、按品质描边，头像铺满居中。 */
+.sh-ava.is-avatar {
+  border-radius: 8px;
+  border: 2px solid var(--theme-info-line, #99b5cf);
+  background: var(--cream);
 }
 
-.sh-ava[data-q="3"] {
-  background-image: url(/assets/quality-bg/q3.webp);
+.sh-ava.is-avatar[data-rarity="5"] {
+  border-color: var(--accent);
+}
+
+.sh-ava.is-avatar[data-rarity="4"] {
+  border-color: var(--theme-purple-line, #8672b2);
 }
 
 .sh-ava.is-sm {
@@ -1177,6 +1184,31 @@
 .sh-ava.is-lg {
   width: 44px;
   height: 44px;
+}
+
+/* 心纸与成品图都失败时用名字首字占位，不留裂图。 */
+.sh-ava-letter,
+.sh-line-chip-letter {
+  display: grid;
+  place-items: center;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-s);
+  font-weight: 700;
+}
+
+.sh-ava-letter {
+  position: absolute;
+  inset: 0;
+  font-size: 13px;
+}
+
+.sh-ava.is-sm .sh-ava-letter {
+  font-size: 11px;
+}
+
+.sh-ava.is-lg .sh-ava-letter {
+  font-size: 16px;
 }
 
 .sh-fav-star {
@@ -1918,6 +1950,14 @@
   border-radius: 4px;
   object-fit: cover;
   object-position: top;
+}
+
+.sh-line-chip-letter {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 10px;
+  flex: none;
 }
 
 .sh-kind-badge {

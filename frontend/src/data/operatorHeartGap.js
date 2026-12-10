@@ -1,12 +1,13 @@
 import { calculateAwakeningRequirements, calculateStarRequirements } from './operatorRequirements.js'
-import { normalizeGrowthTarget } from './operatorPlanGrowth.js'
 import { operatorAwakeningSupported, operatorHuaji, operatorHuajiMax } from '../utils/operatorHuaji.js'
 import { isMovieOperator } from '../utils/operatorForms.js'
 
-// 心纸目标差额：目标只读取养成规划的化极目标，未设置时按下一整星推算。
+// 心纸目标差额：目标只读取心纸统计自己保存的目标，未设置时按下一整星推算。
 // 需求复用化极星阶心纸规则；持有数由调用方传入，本模块不读写任何存储。
 
-const FULL_STAR_STAGE = 25
+export const HEART_TARGET_MAX_STAGE = 25
+const FULL_STAR_STAGE = HEART_TARGET_MAX_STAGE
+const NODES_PER_STAR = 6
 
 export const HEART_GAP_STATE_RANK = { ok: 0, full: 1, unowned: 2, unknown: 3, pending: 3 }
 
@@ -16,7 +17,7 @@ function gapResult(state, extra) {
 
 // 当前阶段所在整星的下一整星（0 节点）阶段，不超过该密探的化极上限。
 export function nextStarStage(stage, max) {
-  const base = 6 * (Math.floor((Number(stage) - 1) / 6) + 1) + 1
+  const base = NODES_PER_STAR * (Math.floor((Number(stage) - 1) / NODES_PER_STAR) + 1) + 1
   return Math.min(Number(max) || base, base)
 }
 
@@ -25,16 +26,37 @@ export function heartTargetStageLabel(target) {
   if (target.awakening) return '觉醒'
   const stage = Number(target.target)
   if (stage >= FULL_STAR_STAGE) return '5 星'
-  const star = Math.floor((stage - 1) / 6) + 1
-  const node = (stage - 1) % 6
+  const star = Math.floor((stage - 1) / NODES_PER_STAR) + 1
+  const node = (stage - 1) % NODES_PER_STAR
   return node ? star + ' 星 · ' + node + ' 节点' : star + ' 星'
 }
 
-function savedHuajiTarget(entry, saved) {
-  if (!saved || (!saved.huaji && saved.star_level == null && saved.starLevel == null)) return null
-  const normalized = normalizeGrowthTarget(entry, saved)
-  if (normalized.huaji?.stage == null) return null
-  return { stage: normalized.huaji.stage, awakened: normalized.huaji.awakened === true }
+// 保存的心纸目标：targetStage 为化极阶段 1..25，awakening 表示目标为觉醒。
+export function savedHeartTarget(saved) {
+  if (!saved) return null
+  const stage = Number(saved.target_stage ?? saved.targetStage)
+  if (!Number.isInteger(stage) || stage < 1 || stage > FULL_STAR_STAGE) return null
+  return { stage, awakened: saved.awakening === true }
+}
+
+// 「改目标」面板的候选阶段：只列高于当前阶段的阶段，可觉醒时额外给出觉醒一项。
+export function heartTargetChoices(entry, stage) {
+  const current = Number(stage)
+  if (!Number.isInteger(current) || current < 1) return { groups: [], awakening: false }
+  const max = Math.min(operatorHuajiMax(entry), FULL_STAR_STAGE)
+  const groups = []
+  for (let value = current + 1; value <= max; value += 1) {
+    const star = Math.floor((value - 1) / NODES_PER_STAR) + 1
+    const node = (value - 1) % NODES_PER_STAR
+    let group = groups.find(item => item.value === star)
+    if (!group) {
+      group = { value: star, label: star + ' 星', stages: [] }
+      groups.push(group)
+    }
+    group.stages.push({ value, label: '节点 ' + node })
+  }
+  const awakening = max >= FULL_STAR_STAGE && operatorHuaji(entry).awakened !== true && operatorAwakeningSupported(entry)
+  return { groups, awakening }
 }
 
 // 返回 { state, target, required, defaulted, awakening }。
@@ -48,9 +70,11 @@ export function heartTargetFor(entry, saved) {
   if (stage < 1 || stage > max) return gapResult('pending')
 
   const canAwaken = max >= FULL_STAR_STAGE && huaji.awakened !== true && operatorAwakeningSupported(entry)
-  // 已达成的养成目标不再作为差额目标，回落到下一整星。
-  const plannedTarget = savedHuajiTarget(entry, saved)
-  const savedTarget = plannedTarget && (plannedTarget.stage > stage || (plannedTarget.awakened && canAwaken)) ? plannedTarget : null
+  // 已达成（或已不再前进）的目标不作为差额目标，回落到下一整星或觉醒。
+  const plannedTarget = savedHeartTarget(saved)
+  const savedTarget = plannedTarget && (plannedTarget.stage > stage || (plannedTarget.awakened && canAwaken))
+    ? plannedTarget
+    : null
   let target = savedTarget?.stage ?? null
   let awakening = false
 

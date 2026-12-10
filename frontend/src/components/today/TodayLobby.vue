@@ -80,7 +80,7 @@ import TodayCardLoading from './TodayCardLoading.vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Search, X } from '@lucide/vue'
-import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
+import { operatorAgents } from '../../store/operatorCatalog.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { getOperatorCatalog } from '../../api/operator.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
@@ -89,11 +89,12 @@ import { useModalFocus } from '../../composables/useModalFocus.js'
 import { calendarDateLabel, serverToday } from '../../data/activityCalendar.js'
 
 const props = defineProps({ title: { type: String, default: '今日一览' }, ownerId: { type: String, default: '' }, status: { type: String, required: true }, reserveStatusRow: Boolean, statusLoading: Boolean, game: { type: String, default: '' } })
-const localRoster = AGENT_CATALOG.filter(entry => resolveOperatorPortrait(entry.id, entry))
+// 展示与候选均以密探图鉴为准，本地目录只作首屏兜底；本页自己加载图鉴时，store 会同步同一份数据。
+const localRoster = computed(() => operatorAgents.value.filter(entry => resolveOperatorPortrait(entry.id, entry)))
 const catalog = ref(null), catalogLoading = ref(false), catalogError = ref('')
-const roster = computed(() => (catalog.value || (props.game ? [] : localRoster))
+const roster = computed(() => (catalog.value || (props.game ? [] : localRoster.value))
   .filter(entry => resolveOperatorPortrait(entry.id, entry) && agentMatchesGame(entry, props.game)))
-const defaultCompanion = localRoster.find(entry => entry.id === 'char_014_achan')
+const defaultCompanion = computed(() => localRoster.value.find(entry => entry.id === 'char_014_achan') || { id: 'char_014_achan', name: '阿蝉' })
 const owner = computed(() => props.ownerId ? 'user:' + props.ownerId : 'guest')
 const storageKey = computed(() => 'yh_today_companion:' + owner.value)
 const rotationKey = computed(() => 'yh_today_companion_rotation:' + owner.value)
@@ -103,7 +104,7 @@ const rotation = ref({ on: false, ids: [] }), rotationChanged = ref(false)
 let lastRotationId
 const pickerOpen = ref(false), query = ref(''), saveNotice = ref(''), imageFailed = ref(false)
 const panel = ref(null), searchInput = ref(null), now = ref(new Date())
-const fixedCompanion = computed(() => roster.value.find(entry => entry.id === (fixedId.value || defaultCompanion.id)) || defaultCompanion)
+const fixedCompanion = computed(() => roster.value.find(entry => entry.id === (fixedId.value || defaultCompanion.value.id)) || defaultCompanion.value)
 const companion = computed(() => rotationPending.value && !catalogError.value
   ? null
   : roster.value.find(entry => entry.id === rotatedId.value) || fixedCompanion.value)
