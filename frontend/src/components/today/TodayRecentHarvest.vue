@@ -33,6 +33,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, ChartNoAxesColumnIncreasing } from '@lucide/vue'
 import { getAcquired } from '../../api/inventory.js'
+import { getOperatorCatalog } from '../../api/operator.js'
 import { rankAcquiredAgents, whiteCoinEquivalent } from '../../data/inventory/acquiredStats.js'
 import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
 import { addCalendarDays, businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
@@ -69,11 +70,15 @@ async function reload() {
   const options = { fresh: true, expectedUserId: props.userId }
   loading.value = true
   try {
-    const [items, agents] = await Promise.all([
+    const [items, agents, catalog] = await Promise.all([
       readTotals(params, options, 'item'),
-      readTotals(params, options, 'agent')
+      readTotals(params, options, 'agent'),
+      getOperatorCatalog().catch(() => null)
     ])
     if (ticket !== sequence) return
+    for (const entry of Array.isArray(catalog?.operators) ? catalog.operators : []) {
+      if (entry?.id && entry.name && !agentNames.has(entry.id)) agentNames.set(entry.id, entry.name)
+    }
     const ranking = rankAcquiredAgents(agents, id => agentNames.get(id))
     summary.value = {
       whiteCoin: whiteCoinEquivalent(items),
