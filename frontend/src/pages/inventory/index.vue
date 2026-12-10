@@ -999,7 +999,6 @@
           <template #big>广陵库房<br /><span>清点 · 归档 · 溯源</span></template>
           <template #fine>
             <b>YuanHub</b> · 库存与奖励台账<br />
-            MaaYuan × 鸢BWiki × 辟雍学府 × YuanAssist 共同搭建<br />
             数据仅供参考，请以游戏内实际库存为准
           </template>
         </SiteFooter>
@@ -1245,6 +1244,8 @@ const reportBooks = [
   { id: "acquired", label: "获得明细" },
 ];
 const rangePresets = [
+  { id: "today", label: "今日" },
+  { id: "yesterday", label: "昨日" },
   { id: "7d", label: "近7日" },
   { id: "30d", label: "近30日" },
   { id: "this-week", label: "本周" },
@@ -1732,6 +1733,12 @@ function applyRangePreset(id) {
   const today = inputDate(businessDate(new Date()));
   let from = today;
   let to = today;
+  // 今日 / 昨日 都是单日时段：起始与结束取同一天，心纸基准由数据层回看前一次扫描。
+  if (id === "yesterday") {
+    const yesterday = addLocalDays(today, -1);
+    from = yesterday;
+    to = yesterday;
+  }
   if (id === "7d") from = addLocalDays(today, -6);
   if (id === "30d") from = addLocalDays(today, -29);
   if (id === "this-week") from = weekStart(today);
