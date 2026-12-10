@@ -288,7 +288,7 @@ const favoriteEchoes = computed(() =>
       return {
         id,
         n: found ? found.n : 0,
-        agent: AGENT_MAP[id] || { id, name: id }
+        agent: AGENT_MAP[id] || { id, name: found?.name || id }
       }
     })
     .sort((a, b) => b.n - a.n)

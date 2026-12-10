@@ -1,4 +1,6 @@
+import { shallowReactive } from 'vue'
 import { listRecords } from '../../api/inventory.js'
+import { getOperatorCatalog } from '../../api/operator.js'
 import { itemIconUrl as icon, itemName } from '../../store/itemCatalog.js'
 import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
 import { buildRewardInsights, localDayKey, summarizeDispatchDuration } from '../../data/inventory/acquiredStats.js'
@@ -14,8 +16,19 @@ const channelLabels = new Map(REWARD_CHANNELS.map(channel => [channel.id, channe
 const LUOYANG = '派遣-洛阳'
 
 export { icon }
-export const AGENT_MAP = Object.fromEntries(AGENT_CATALOG.map(agent =>
-  [agent.id, { ...agent, q: Number(agent.rarity), el: agent.prof }]))
+export const AGENT_MAP = shallowReactive(Object.fromEntries(AGENT_CATALOG.map(agent =>
+  [agent.id, { ...agent, q: Number(agent.rarity), el: agent.prof }])))
+
+// 静态表未收录的新密探由公开图鉴补入，静态表条目保持优先。
+getOperatorCatalog().then(catalog => {
+  for (const entry of Array.isArray(catalog?.operators) ? catalog.operators : []) {
+    if (!entry?.id || !entry.name || AGENT_MAP[entry.id]) continue
+    AGENT_MAP[entry.id] = {
+      id: entry.id, name: entry.name, rarity: entry.rarity, prof: entry.prof,
+      subProf: entry.sub_prof, q: Number(entry.rarity), el: entry.prof
+    }
+  }
+}).catch(() => {})
 export const portrait = agent => resolveOperatorPortrait(agent.id, agent)
 export const fmt = n => n == null ? '—' : Number(n).toLocaleString('zh-CN')
 export const signed = n => n == null ? '—' : (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n))
