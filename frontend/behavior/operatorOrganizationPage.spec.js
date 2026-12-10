@@ -14,7 +14,8 @@ import DataAccountContextBar from '../src/components/DataAccountContextBar.vue'
 import { dialog } from '../src/utils/dialog.js'
 import { deferred } from '../test-support/factories.js'
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn() }),
+vi.mock('vue-router', () => ({ RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
+  useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn() }),
   useRoute: () => ({ query: { tab: 'current' }, path: '/operator' }), onBeforeRouteLeave: () => {}, onBeforeRouteUpdate: () => {} }))
 vi.mock('../src/api/operator.js', async original => Object.fromEntries(Object.keys(await original()).map(key => [key, vi.fn()])))
 vi.mock('../src/api/inventory.js', async original => Object.fromEntries(Object.keys(await original()).map(key => [key, vi.fn()])))

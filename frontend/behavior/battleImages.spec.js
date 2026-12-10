@@ -18,6 +18,8 @@ vi.mock('vue-router', () => ({ onBeforeRouteLeave: fn => { hooks.leave = fn }, u
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 vi.mock('../src/utils/battleImageCapture.js', () => ({ renderBattleImage: vi.fn() }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), getOperatorCurrent: vi.fn(), getCurrentOperatorPanels: vi.fn() }))
+// 攻略云端草稿走同一套内存夹具：未登录时页面仍按本机草稿工作，但读取失败不会切断编辑区。
+vi.mock('../src/api/battleDrafts.js', async () => (await import('../test-support/battlePanelCloud.js')).panelCloud.api)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -34,6 +36,15 @@ const page = () => {
   return Object.assign(new DOMWrapper(document.body), { unmount: w.unmount.bind(w) })
 }
 const button = (wrapper, text) => wrapper.findAll('button').find(button => button.text() === text)
+// 已有动作的格子不再是按钮；点整格只切换列，不会把已有步骤改成正在编辑。
+const battleColumn = async (wrapper, round = 1, slot = 1) => {
+  const row = wrapper.findAll('.battle-action-matrix tbody > tr')[round - 1]
+  await row.findAll('td')[slot - 1].trigger('click')
+}
+const actionButton = (wrapper, type) => {
+  const buttons = wrapper.findAll(`[data-action="${type}"]`)
+  return buttons.find(button => !button.attributes('disabled')) || buttons[0]
+}
 const draftWithActions = () => {
   const draft = reactive(createBattleDraft())
   draft.operators[0].name = '杨修'
@@ -51,10 +62,10 @@ it('游客可完成两种出图；已保存草稿可离开，保存失败时保�
   expect(renderBattleImage).toHaveBeenCalledTimes(1)
   await wrapper.get('[aria-label="关闭图片预览，返回编辑"]').trigger('click')
   await button(wrapper, '操作表').trigger('click'); await battleCell(wrapper)
-  await button(wrapper, 'A普攻').trigger('click')
+  await actionButton(wrapper, 'attack').trigger('click')
   await wrapper.get('[aria-label="动作目标"] button').trigger('click')
   expect(wrapper.get('[aria-label="动作目标"] button').attributes('aria-pressed')).toBe('true')
-  await button(wrapper, '↑大招').trigger('click')
+  await actionButton(wrapper, 'ultimate').trigger('click')
   await wrapper.get('[aria-label="第1回合备注"]').setValue('先打左二')
   await button(wrapper, '生成操作图').trigger('click'); await flushPromises()
   expect(wrapper.get('.battle-image-result img').attributes('alt')).toBe('操作记录 · 第1—1回合')
@@ -99,7 +110,7 @@ it('清空槽位取消后保留配置，确认后保留动作但禁止缺人出�
   await chooseBattleMember(wrapper, '杨修')
   await wrapper.get('[aria-label="1号位生命"]').setValue('200')
   await button(wrapper, '操作表').trigger('click'); await battleCell(wrapper)
-  await button(wrapper, 'A普攻').trigger('click')
+  await actionButton(wrapper, 'attack').trigger('click')
   await button(wrapper, '配队表').trigger('click')
   await wrapper.get('[aria-label="编辑1号位"]').trigger('click')
   expect(wrapper.get('#battle-member-detail [aria-pressed="true"]').text()).toBe('练度')
@@ -121,8 +132,8 @@ it('操作可修改、重排、撤回；删除回合取消后不丢记录', asyn
   const wrapper = page()
   await chooseBattleMember(wrapper, '杨修', 1)
   await button(wrapper, '操作表').trigger('click'); await battleCell(wrapper)
-  await button(wrapper, 'A普攻').trigger('click')
-  await button(wrapper, '↑大招').trigger('click')
+  await actionButton(wrapper, 'attack').trigger('click')
+  await actionButton(wrapper, 'ultimate').trigger('click')
   await wrapper.get('.battle-sequence-chips li:nth-child(2) button').trigger('click')
   expect(wrapper.get('[aria-label="第2步延后"]').attributes('disabled')).toBeDefined()
   await wrapper.get('[aria-label="第2步提前"]').trigger('click')
@@ -132,10 +143,10 @@ it('操作可修改、重排、撤回；删除回合取消后不丢记录', asyn
   expect(wrapper.get('.battle-sequence-chips li:first-child button').attributes('aria-label')).toBe('第1步：杨修 普攻 BOSS，点按修改')
   await wrapper.get('[aria-label="第2步提前"]').trigger('click')
   expect(wrapper.get('.battle-sequence-chips li:first-child button').attributes('aria-label')).toBe('第1步：杨修 大招 BOSS，点按修改')
-  await button(wrapper, '撤回最后一步').trigger('click')
+  await wrapper.get('[aria-label="撤回最后一步"]').trigger('click')
   expect(wrapper.findAll('.battle-sequence-chips li')).toHaveLength(1)
   await button(wrapper, '新增回合').trigger('click')
-  await button(wrapper, '↓防御').trigger('click')
+  await actionButton(wrapper, 'defense').trigger('click')
   dialog.confirm.mockResolvedValueOnce(false)
   await button(wrapper, '删除本回合').trigger('click'); await flushPromises()
   expect(wrapper.findAll('.battle-action-matrix tbody > tr > th[scope="row"]')).toHaveLength(2)
@@ -227,7 +238,7 @@ it('第六回合生成到同一张完整图片，可打开原图并保存', asyn
   await button(wrapper, '操作表').trigger('click'); await battleCell(wrapper)
   for (let index = 0; index < 5; index++) await button(wrapper, '新增回合').trigger('click')
   await wrapper.get('[aria-label="第6回合备注"]').setValue('第六回合说明')
-  await button(wrapper, 'A普攻').trigger('click')
+  await actionButton(wrapper, 'attack').trigger('click')
   await button(wrapper, '生成操作图').trigger('click'); await flushPromises()
   expect(wrapper.findAll('.battle-image-result')).toHaveLength(1)
   const snapshot = renderBattleImage.mock.calls.at(-1)[0]
@@ -256,7 +267,7 @@ it('超限命盘草稿不覆盖已保存内容，阻止草稿导出和两种出�
   expect(URL.createObjectURL).not.toHaveBeenCalled()
   await button(wrapper, '生成配队图').trigger('click'); await flushPromises()
   await button(wrapper, '操作表').trigger('click'); await battleCell(wrapper)
-  await button(wrapper, 'A普攻').trigger('click')
+  await actionButton(wrapper, 'attack').trigger('click')
   await button(wrapper, '生成操作图').trigger('click'); await flushPromises()
   expect(renderBattleImage).not.toHaveBeenCalled()
   dialog.confirm.mockResolvedValueOnce(false)
@@ -349,19 +360,19 @@ it('表格按槽位编辑多动，重排是全队移动而非覆盖，边界按�
   await chooseBattleMember(wrapper, '贾诩', 2)
   await button(wrapper, '操作表').trigger('click')
   await battleCell(wrapper, 1, 1)
-  await button(wrapper, 'A普攻').trigger('click')
+  await actionButton(wrapper, 'attack').trigger('click')
   await battleCell(wrapper, 1, 2)
   await wrapper.get('[aria-label="贾诩 大招"]').trigger('click')
-  await battleCell(wrapper, 1, 1)
+  await battleColumn(wrapper, 1, 1)
   await wrapper.get('[aria-label="动作目标"] button').trigger('click')
-  await button(wrapper, '↓防御').trigger('click')
-  expect(wrapper.get('[aria-label="编辑第1回合1号位动作"]').text()).toContain('3↓')
+  await actionButton(wrapper, 'defense').trigger('click')
+  expect(wrapper.findAll('.battle-action-mark b').map(mark => mark.text())).toContain('3↓')
   await wrapper.get('.battle-sequence-chips li:nth-child(3) button').trigger('click')
   await wrapper.get('[aria-label="第3步提前"]').trigger('click')
   await wrapper.get('[aria-label="第2步提前"]').trigger('click')
   const saved = () => decodeBattleDraft(localStorage.getItem(battleDraftKey('', ''))).rounds[0].actions
   expect(saved()).toEqual([{ slot: 0, type: 'defense', target: 0 }, { slot: 0, type: 'attack', target: 2 }, { slot: 1, type: 'ultimate', target: 2 }])
-  expect(wrapper.get('[aria-label="编辑第1回合2号位动作"]').text()).toContain('3↑')
+  expect(wrapper.findAll('.battle-action-mark[data-order="3"] b').map(mark => mark.text())).toEqual(['3↑'])
   expect(wrapper.get('[aria-label="第1步提前"]').attributes('disabled')).toBeDefined()
   await wrapper.get('[aria-label="第1步提前"]').trigger('click')
   expect(saved()).toEqual([{ slot: 0, type: 'defense', target: 0 }, { slot: 0, type: 'attack', target: 2 }, { slot: 1, type: 'ultimate', target: 2 }])
@@ -561,7 +572,8 @@ it('练度页等级与修为可选择或逐级调整，修为按等级规则限�
   expect(wrapper.get('[aria-label="1号位修为"]').element.value).toBe('12')
   await choice('化极', '4 星').trigger('click')
   await choice('化极节点', '2').trigger('click')
-  expect(wrapper.get('[aria-label="编辑1号位化极"]').text()).toBe('4 星 · 2 节点')
+  // 星级与节点是同一单元格里的两段文本，中间的间隔号由样式生成。
+  expect(wrapper.get('[aria-label="编辑1号位化极"]').findAll('.battle-huaji-part').map(part => part.text())).toEqual(['4 星', '2 节点'])
   await choice('化极', '5 星').trigger('click')
   expect(wrapper.find('#battle-member-detail [aria-label="化极节点"]').exists()).toBe(false)
   await choice('化极', '觉醒').trigger('click')

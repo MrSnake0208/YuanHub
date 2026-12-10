@@ -9,7 +9,8 @@ vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
   const route = reactive({ query: {}, path: '/operator' })
   const router = { replace: vi.fn().mockResolvedValue(), push: vi.fn() }
-  return { useRouter: () => router, useRoute: () => route,
+  return { RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
+    useRouter: () => router, useRoute: () => route,
     onBeforeRouteLeave: fn => guards.leave.push(fn), onBeforeRouteUpdate: fn => guards.update.push(fn) }
 })
 vi.mock('../src/api/operator.js', async importOriginal => {

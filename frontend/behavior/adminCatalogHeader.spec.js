@@ -8,7 +8,7 @@ import { listAdminOperatorCatalog } from '../src/api/operator.js'
 import { listAdminLevelCatalog, updateAdminLevel, previewAdminLevelImport, commitAdminLevelImport, exportAdminLevelCatalog } from '../src/api/level.js'
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }))
-vi.mock('vue-router', () => ({ useRouter: () => router, onBeforeRouteLeave: vi.fn(), onBeforeRouteUpdate: vi.fn() }))
+vi.mock('vue-router', () => ({ RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' }, useRouter: () => router, onBeforeRouteLeave: vi.fn(), onBeforeRouteUpdate: vi.fn() }))
 vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: true } }))
 vi.mock('../src/api/operator.js', () => ({
   listAdminOperatorCatalog: vi.fn(), createAdminOperatorCatalog: vi.fn(), updateAdminOperatorCatalog: vi.fn(),
