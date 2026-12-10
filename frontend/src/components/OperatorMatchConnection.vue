@@ -5,7 +5,7 @@
       <div class="app-copy">
         <div class="app-title-line">
           <h3 id="match-title">MaaYuan 作业匹配</h3>
-          <span class="brand-tag">联合共建</span>
+          <span class="brand-tag">推荐</span>
           <span v-if="connections.length" class="status-dot-tag">已连接</span>
           <span v-if="highlighted" class="new-badge">新连接</span>
         </div>

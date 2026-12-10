@@ -72,7 +72,7 @@
                   <div class="app-copy">
                     <div class="app-title-line">
                       <h3 :id="group.kind === 'maayuan' ? 'maayuan-app-title' : undefined">{{ group.title }}</h3>
-                      <span v-if="group.kind === 'maayuan'" class="brand-tag">联合共建</span>
+                      <span v-if="group.kind === 'maayuan'" class="brand-tag">推荐</span>
                       <span v-else-if="group.kind === 'advanced' && tokensLoaded" class="count-pill">{{ group.items.length }} 条</span>
                     </div>
                     <p class="app-desc">
@@ -219,8 +219,7 @@
           >账号与连接码<br /><span>应用 · 账号 · 安全连接</span></template
         >
         <template #fine
-          ><b>YuanHub</b> · 应用与数据连接<br />MaaYuan × 鸢BWiki × 辟雍学府 ×
-          YuanAssist 共同搭建<br />连接码不是登录密码，请只填写到你信任的工具中</template
+          ><b>YuanHub</b> · 应用与数据连接<br />连接码不是登录密码，请只填写到你信任的工具中</template
         >
       </SiteFooter>
     </main>

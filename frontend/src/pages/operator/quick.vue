@@ -297,7 +297,6 @@
         <template #big>快捷录入<br /><span>逐行编辑 · 批量录入</span></template>
         <template #fine>
           <b>YuanHub</b> · 密探养成档案· 快捷录入<br />
-          MaaYuan × 鸢BWiki × 辟雍学府 × YuanAssist 共同搭建<br />
           数据仅供参考，请以游戏内实际养成为准
         </template>
       </SiteFooter>
