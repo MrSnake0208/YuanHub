@@ -32,18 +32,22 @@
       </div>
     </div>
 
-    <div class="sh-heart-overview">
+    <div class="sh-heart-overview" :class="{ 'is-single-day': singleDay }">
       <!-- 4 指标统一条 -->
       <section class="sh-kpi-strip" aria-label="心纸汇总指标">
         <div class="sh-kpi-cell">
           <span class="sh-kpi-label">本期攒下</span>
-          <strong class="sh-kpi-val sh-pos">{{ summary.comparable ? fmt(summary.gain) : '—' }}<small>张</small></strong>
+          <strong class="sh-kpi-val sh-pos">
+            <template v-if="summary.comparable">{{ fmt(summary.gain) }}<small>张</small></template>
+            <template v-else>—</template>
+          </strong>
           <span class="sh-kpi-sub">{{ scopeLabel }}</span>
         </div>
         <div class="sh-kpi-cell">
           <span class="sh-kpi-label">用于养成</span>
           <strong class="sh-kpi-val">
-            {{ !summary.comparable ? '—' : fmt(summary.used) }}<small>张</small>
+            <template v-if="summary.comparable">{{ fmt(summary.used) }}<small>张</small></template>
+            <template v-else>—</template>
           </strong>
           <span class="sh-kpi-sub">{{ summary.usedAgents }} 位密探</span>
         </div>
@@ -53,13 +57,20 @@
           <span class="sh-kpi-sub">{{ summary.knownHoldings }} 位有持有数</span>
         </div>
         <div class="sh-kpi-cell">
-          <span class="sh-kpi-label">扫描天数</span>
-          <strong class="sh-kpi-val">{{ heart.scanDays }}<small>/ {{ periodDays }} 天</small></strong>
-          <span class="sh-kpi-sub">{{ changedCount }} 位有变化</span>
+          <template v-if="singleDay">
+            <span class="sh-kpi-label">对比基准</span>
+            <strong class="sh-kpi-val">{{ baselineDate || '—' }}</strong>
+            <span class="sh-kpi-sub">{{ baselineDate ? '与该次扫描比较' : '此前没有扫描' }}</span>
+          </template>
+          <template v-else>
+            <span class="sh-kpi-label">扫描天数</span>
+            <strong class="sh-kpi-val">{{ heart.scanDays }}<small>/ {{ periodDays }} 天</small></strong>
+            <span class="sh-kpi-sub">{{ changedCount }} 位有变化</span>
+          </template>
         </div>
       </section>
 
-      <section class="sh-card sh-rhythm-card">
+      <section v-if="!singleDay" class="sh-card sh-rhythm-card">
         <div class="sh-card-head">
           <h3 class="sh-card-title">{{ granularity === 'day' ? '按扫描日变动' : '按周攒下与养成' }}</h3>
           <div class="sh-rhythm-legend">
@@ -111,6 +122,8 @@
           </div>
         </div>
       </section>
+
+      <p v-if="noScanInDay" class="sh-heart-scan-hint sh-muted">{{ scanHint }}</p>
     </div>
 
     <!-- 同页左右分栏：左 密探变化排行（默认仅列有变化 + 另有 N 位），右 密探详情与原位修正 -->
@@ -368,8 +381,9 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowLeft, ArrowUpRight, ChevronDown, CircleHelp, Pencil, Search, Star } from '@lucide/vue'
-import { AGENT_MAP, dayInfo, fmt, portrait, shortDate, signed } from './inventoryLedger.js'
+import { AGENT_MAP, dayInfo, fmt, formatCnDate, portrait, shortDate, signed } from './inventoryLedger.js'
 import { buildHeartPaperHistory, summarizeHeartPaperDays, summarizeHeartPaperWeeks } from '../../data/inventory/heartPaperChange.js'
+import { businessDate } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { usePersistedTab } from '../../utils/persistedTab.js'
 
@@ -421,6 +435,11 @@ watch([granularity, scope], () => {
 
 const history = computed(() => buildHeartPaperHistory(props.records, props.from, props.to))
 const heart = computed(() => ({ scanDays: history.value.scanned.size }))
+// 单日时段（今日 / 昨日）：节奏图没有意义，改看与最近一次扫描的对比基准。
+const singleDay = computed(() => props.from === props.to)
+const baselineDate = computed(() => formatCnDate(history.value.priorDay))
+const noScanInDay = computed(() => singleDay.value && !heart.value.scanDays)
+const scanHint = computed(() => props.to === businessDate() ? '今天还没扫描' : '这天没有扫描')
 
 function setScope(next) {
   scope.value = next

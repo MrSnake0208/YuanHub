@@ -584,6 +584,11 @@
   flex-wrap: wrap;
 }
 
+/* 桌面端时段按钮直接排在控制条里；手机端这一层变成横向滚动区（见移动端规则） */
+.sh-period-scroll {
+  display: contents;
+}
+
 .sh-period-chip {
   height: 28px;
   padding: 0 9px;
@@ -916,6 +921,11 @@
   grid-template-columns: 1.55fr 1fr;
   gap: 12px;
   align-items: start;
+}
+
+/* 单日时段隐藏走势卡后，当日明细与收支去向占满整行 */
+.sh-draw-grid.is-single-day {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sh-chart-box {
@@ -2081,11 +2091,36 @@
   .sh-item-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* 时段按钮增加到 8 个：手机和平板都不换行，按钮区横向滚动，日历按钮固定在行尾不参与滚动 */
+  .sh-period-group {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .sh-period-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .sh-period-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .sh-period-group > .sh-menu-wrap {
+    flex: 0 0 auto;
+  }
+  .sh-period-chip {
+    flex: 0 0 auto;
+  }
 }
 
 @media (max-width: 767px) {
 
-  /* 统计手机控制条：账簿页签单独一行 + 时段6按钮与日历图标同行 + 自定义回显在下方 */
+  /* 统计手机控制条：账簿页签单独一行 + 时段按钮横向滚动、日历图标同行 + 自定义回显在下方 */
   .sh-stats-bar {
     padding: 8px 10px;
     gap: 8px;
@@ -2106,13 +2141,17 @@
   }
   .sh-period-group {
     width: 100%;
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
     align-items: center;
   }
+  .sh-period-scroll {
+    gap: 2px;
+  }
   .sh-period-chip {
-    padding: 0 2px;
+    flex: 0 0 auto;
+    padding: 0 7px;
     font-size: 11.5px;
     text-align: center;
   }
@@ -2504,8 +2543,18 @@
   gap: 10px;
 }
 
+/* 单日时段（今日 / 昨日）隐藏节奏图卡片，指标条独占整行，不留空洞 */
+.sh-heart-overview.is-single-day {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .sh-heart-overview .sh-kpi-strip {
   margin-top: 0;
+}
+
+.sh-heart-scan-hint {
+  margin: 0;
+  font-size: 12px;
 }
 
 .sh-rhythm-card .sh-card-head {
@@ -2872,6 +2921,13 @@
   .sh-heart-overview .sh-kpi-cell:nth-child(2) { border-right: 0; }
   .sh-heart-overview .sh-kpi-cell:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
   .sh-heart-overview .sh-kpi-val { font-size: 21px; }
+
+  /* 单日时段指标条铺满整行，回到 4 格单行 */
+  .sh-heart-overview.is-single-day .sh-kpi-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sh-heart-overview.is-single-day .sh-kpi-cell:nth-child(2) { border-right: 1px solid var(--line); }
+  .sh-heart-overview.is-single-day .sh-kpi-cell:nth-child(-n+2) { border-bottom: 0; }
 
   .sh-scan-row { min-height: 36px; padding-block: 3px; }
   .sh-scan-row .sh-btn-text { min-height: 28px; }

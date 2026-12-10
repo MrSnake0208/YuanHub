@@ -1,6 +1,6 @@
 <template>
   <div ref="workspace" class="inventory-ledger sh-stats-workspace" :class="{ 'is-page-contained': pageContained }" @keydown.esc="customOpen = false">
-    <!-- 统计单栏控制条：左四账簿切换，右时段即时切换（手机：账簿单独一行 + 时段6按钮与日历图标同行） -->
+    <!-- 统计单栏控制条：左四账簿切换，右时段即时切换（手机：账簿单独一行 + 时段按钮横向滚动、日历图标同行） -->
     <div class="sh-stats-bar">
       <div class="sh-seg sh-ledger-seg" role="tablist" aria-label="统计账簿" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
         <button
@@ -21,16 +21,19 @@
 
       <div class="sh-period-area">
         <div class="sh-period-group" role="group" aria-label="统计时段">
-          <button
-            v-for="p in periods"
-            :key="p.id"
-            type="button"
-            class="sh-period-chip"
-            :class="{ 'is-active': periodId === p.id }" :aria-pressed="periodId === p.id"
-            @click="selectPreset(p.id)"
-          >
-            {{ p.label }}
-          </button>
+          <!-- 手机端时段按钮多时会横向滚动；自定义日历按钮留在滚动区外，浮层不被裁切 -->
+          <div class="sh-period-scroll">
+            <button
+              v-for="p in periods"
+              :key="p.id"
+              type="button"
+              class="sh-period-chip"
+              :class="{ 'is-active': periodId === p.id }" :aria-pressed="periodId === p.id"
+              @click="selectPreset(p.id)"
+            >
+              {{ p.label }}
+            </button>
+          </div>
 
           <div class="sh-menu-wrap">
             <button

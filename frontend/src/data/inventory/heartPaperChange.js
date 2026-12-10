@@ -28,14 +28,17 @@ export function buildHeartPaperHistory(records, from, to) {
   const seen = new Set()
   let latestRecord
   let hasPriorScan = false
+  let priorDay = ''
   for (const { record, day } of snapshots) {
     if (seen.has(record.record_id)) continue
     seen.add(record.record_id)
     const channel = record.acquisition_channel
     const source = channel === '手动调整' ? '手动盘点' : channel
     latestRecord = { id: record.record_id, day }
-    if (day < from) hasPriorScan = true
-    else {
+    if (day < from) {
+      hasPriorScan = true
+      priorDay = day
+    } else {
       if (!scanned.has(day)) scanned.set(day, new Set())
       if (source) scanned.get(day).add(source)
     }
@@ -75,7 +78,7 @@ export function buildHeartPaperHistory(records, from, to) {
       holding: observedInLatest ? last.stock : null
     }
   })
-  return { agents, scanned, hasPriorScan, latestDay: scanned.size ? latestRecord.day : '' }
+  return { agents, scanned, hasPriorScan, priorDay, latestDay: scanned.size ? latestRecord.day : '' }
 }
 
 export function summarizeHeartPaperDays(agents, scanned, hasPriorScan, from, to) {

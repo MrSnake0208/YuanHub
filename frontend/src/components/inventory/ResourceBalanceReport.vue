@@ -90,8 +90,9 @@
     </div>
 
     <!-- 主体两栏：左 走势+带数字的彩色深浅日格，右 当日明细+收支去向 -->
-    <div class="sh-draw-grid">
-      <section class="sh-card sh-report-panel">
+    <div class="sh-draw-grid" :class="{ 'is-single-day': singleDay }">
+      <!-- 单日时段只有一个点，走势图没有意义：隐藏走势卡，保留资源总数、当日明细与收支去向 -->
+      <section v-if="!singleDay" class="sh-card sh-report-panel">
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <h3 class="sh-card-title">
@@ -715,6 +716,7 @@ watch(compareStyle, style => {
   } catch { /* 无法保存本机偏好时保留当前选择 */ }
 })
 const isCompare = computed(() => activeResId.value === 'compare')
+const singleDay = computed(() => props.from === props.to)
 const hidden = ref(new Set())
 const flowDirection = ref('income')
 const includeMail = ref(false)
