@@ -34,14 +34,47 @@
             </nav>
             <template v-if="workspace === 'directory'">
               <label class="adm-search"><Search :size="16" aria-hidden="true" /><input v-model.trim="filters.search" type="search" maxlength="120" aria-label="搜索标题" placeholder="搜索活动标题"></label>
-              <div class="adm-calendar-selects">
-                <select v-model="filters.game" class="adm-select" aria-label="按游戏筛选"><option value="">全部游戏</option><option v-for="game in CALENDAR_GAMES" :key="game">{{ game }}</option></select>
-                <select v-model="displayGroup" class="adm-select" aria-label="按类型筛选"><option value="">全部类型</option><option v-for="(label, key) in CALENDAR_DISPLAY_GROUPS" :key="key" :value="key">{{ label }}</option></select>
-                <select v-model="filters.enabled" class="adm-select" aria-label="按启用状态筛选"><option value="">全部状态</option><option value="true">已启用</option><option value="false">已停用</option></select>
-              </div>
               <details ref="advancedFilters" class="adm-calendar-filters adm-pop-anchor" @keydown.esc.stop.prevent="advancedFilters.open = false; advancedFilters.querySelector('summary').focus()">
-                <summary class="adm-btn"><SlidersHorizontal :size="15" aria-hidden="true" />日期与排序</summary>
+                <summary class="adm-btn"><SlidersHorizontal :size="15" aria-hidden="true" />{{ filterLabel }}</summary>
                 <div class="adm-calendar-filter-pop">
+                  <fieldset class="adm-calendar-filter-group">
+                    <legend>游戏</legend>
+                    <div class="adm-calendar-filter-row">
+                      <div class="adm-seg adm-calendar-filter-options">
+                        <button type="button" :aria-pressed="!filters.game" @click="selectServerFilter('game', '')">全部游戏</button>
+                        <button v-for="game in CALENDAR_GAMES" :key="game" type="button" :aria-pressed="filters.game === game" @click="selectServerFilter('game', game)">{{ game }}</button>
+                      </div>
+                    </div>
+                  </fieldset>
+                  <fieldset class="adm-calendar-filter-group">
+                    <legend>类型</legend>
+                    <div class="adm-calendar-filter-row">
+                      <div class="adm-seg adm-calendar-filter-options">
+                        <button type="button" :aria-pressed="!displayGroup" @click="displayGroup = ''">全部类型</button>
+                        <button v-for="(label, key) in CALENDAR_DISPLAY_GROUPS" :key="key" type="button" :aria-pressed="displayGroup === key" @click="displayGroup = key">{{ label }}</button>
+                      </div>
+                      <label class="adm-calendar-check"><input v-model="manualOnly" type="checkbox">不含关卡和招募</label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="adm-calendar-filter-group">
+                    <legend>公开状态</legend>
+                    <div class="adm-calendar-filter-row">
+                      <div class="adm-seg adm-calendar-filter-options">
+                        <button type="button" :aria-pressed="!filters.enabled" @click="selectServerFilter('enabled', '')">全部</button>
+                        <button type="button" :aria-pressed="filters.enabled === 'true'" @click="selectServerFilter('enabled', 'true')">已启用</button>
+                        <button type="button" :aria-pressed="filters.enabled === 'false'" @click="selectServerFilter('enabled', 'false')">已停用</button>
+                      </div>
+                    </div>
+                  </fieldset>
+                  <fieldset class="adm-calendar-filter-group">
+                    <legend>时间状态</legend>
+                    <div class="adm-calendar-filter-row">
+                      <div class="adm-seg adm-calendar-filter-options">
+                        <button v-for="(label, status) in CALENDAR_TIME_FILTERS" :key="status" type="button" :aria-pressed="timeStatus === status" @click="timeStatus = status">{{ label }}</button>
+                      </div>
+                    </div>
+                    <p class="adm-calendar-hint">近 3 天结束：正在进行且距结束不超过 72 小时（北京时间）。</p>
+                  </fieldset>
                   <label class="adm-field"><span>日期范围起点</span><input v-model="filters.from" type="date"></label>
                   <label class="adm-field"><span>日期范围终点</span><input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
                   <label class="adm-field"><span>排序</span><select v-model="sortOrder"><option value="desc">开始日期：由新到旧</option><option value="asc">开始日期：由旧到新</option></select></label>
@@ -51,7 +84,6 @@
                   </div>
                 </div>
               </details>
-              <button class="adm-btn" type="submit" :disabled="loading || busy">筛选</button>
               <span class="adm-count" aria-live="polite">显示 <b>{{ loading || listError ? '—' : sortedGroups.length }}</b> / 共 {{ loading || listError ? '—' : groups.length }}</span>
             </template>
           </form>
@@ -135,29 +167,36 @@
                     </fieldset>
                     <fieldset class="adm-fieldset" :disabled="busy">
                       <legend>日历时间</legend>
-                      <label class="adm-calendar-check"><input v-model="form.precise" type="checkbox">填写精确时间</label>
                       <fieldset v-for="game in CALENDAR_GAMES" :key="game" class="adm-fieldset adm-calendar-schedule" :class="{ 'adm-calendar-schedule-off': form.times[game].id && !form.times[game].enabled }">
                         <legend>{{ game }}</legend>
                         <div v-if="form.times[game].id" class="adm-calendar-schedule-public">
                           <label class="adm-calendar-check"><input v-model="form.times[game].enabled" type="checkbox">在{{ game }}公开</label>
                           <small v-if="!form.times[game].enabled" class="adm-calendar-hint">停用后不在公共日历展示，记录保留</small>
                         </div>
-                        <div class="adm-grid-2">
-                          <label v-for="field in dateFields" :key="field.key" class="adm-field">
-                            <span>{{ field.label }}</span>
-                            <input :id="timeFieldId(game, field.key)" v-model="form.times[game][field.key]" type="date" :aria-invalid="!!timeError(game, field.key)" :aria-describedby="timeError(game, field.key) ? timeErrorId(game, field.key) : field.key === 'end_date' ? 'calendar-end-date-hint' : undefined" :required="field.key === 'start_date'">
-                            <small v-if="timeError(game, field.key)" :id="timeErrorId(game, field.key)">{{ timeError(game, field.key) }}</small>
+                        <div class="adm-grid-4">
+                          <label class="adm-field">
+                            <span>开始日期</span>
+                            <input :id="timeFieldId(game, 'start_date')" v-model="form.times[game].start_date" type="date" :aria-invalid="!!timeError(game, 'start_date')" :aria-describedby="timeError(game, 'start_date') ? timeErrorId(game, 'start_date') : undefined" required>
+                            <small v-if="timeError(game, 'start_date')" :id="timeErrorId(game, 'start_date')">{{ timeError(game, 'start_date') }}</small>
                           </label>
-                        </div>
-                        <div v-if="form.precise" class="adm-grid-2">
-                          <label v-for="field in clockFields(form.times[game])" :key="field.key" class="adm-field">
-                            <span>{{ field.label }}</span>
-                            <input :id="timeFieldId(game, field.key)" v-model="form.times[game][field.key]" type="time" :aria-invalid="!!timeError(game, field.key)" :aria-describedby="timeError(game, field.key) ? timeErrorId(game, field.key) : undefined">
-                            <small v-if="timeError(game, field.key)" :id="timeErrorId(game, field.key)">{{ timeError(game, field.key) }}</small>
+                          <label class="adm-field">
+                            <span>开始时间</span>
+                            <input :id="timeFieldId(game, 'start_time')" v-model="form.times[game].start_time" type="time" :aria-invalid="!!timeError(game, 'start_time')" :aria-describedby="timeError(game, 'start_time') ? timeErrorId(game, 'start_time') : undefined">
+                            <small v-if="timeError(game, 'start_time')" :id="timeErrorId(game, 'start_time')">{{ timeError(game, 'start_time') }}</small>
+                          </label>
+                          <label class="adm-field">
+                            <span>结束日期</span>
+                            <input :id="timeFieldId(game, 'end_date')" v-model="form.times[game].end_date" type="date" :aria-invalid="!!timeError(game, 'end_date')" :aria-describedby="timeError(game, 'end_date') ? timeErrorId(game, 'end_date') : 'calendar-end-date-hint'">
+                            <small v-if="timeError(game, 'end_date')" :id="timeErrorId(game, 'end_date')">{{ timeError(game, 'end_date') }}</small>
+                          </label>
+                          <label class="adm-field" :class="{ 'adm-calendar-field-off': !form.times[game].end_date }">
+                            <span>结束时间</span>
+                            <input :id="timeFieldId(game, 'end_time')" v-model="form.times[game].end_time" type="time" :disabled="!form.times[game].end_date" :aria-invalid="!!timeError(game, 'end_time')" :aria-describedby="timeError(game, 'end_time') ? timeErrorId(game, 'end_time') : undefined">
+                            <small v-if="timeError(game, 'end_time')" :id="timeErrorId(game, 'end_time')">{{ timeError(game, 'end_time') }}</small>
                           </label>
                         </div>
                       </fieldset>
-                      <p id="calendar-end-date-hint" class="adm-calendar-hint">结束日期留空表示持续进行，后续可补填；按 {{ form.time_zone }} 记录，不填时间则只记录日期。</p>
+                      <p id="calendar-end-date-hint" class="adm-calendar-hint">北京时间（{{ form.time_zone }}）；时间可留空只记日期，结束日期留空表示持续进行。</p>
                     </fieldset>
                     <fieldset class="adm-fieldset" :disabled="busy">
                       <legend>说明与来源</legend>
@@ -230,7 +269,7 @@ import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { useUnsavedChanges } from '@/utils/useUnsavedChanges.js'
 import { dialog } from '@/utils/dialog.js'
 import { createActivityCalendar, listAdminActivityCalendar, updateActivityCalendar, exportActivityCalendar } from '@/api/activityCalendar.js'
-import { CALENDAR_GAMES, calendarForm, calendarPayload, calendarRangeLabel, isCalendarDate, normalizeCalendarItem, validateCalendarForm } from '@/data/activityCalendar.js'
+import { CALENDAR_GAMES, CALENDAR_TIME_FILTERS, calendarForm, calendarPayload, calendarRangeLabel, filterCalendarItems, isCalendarDate, normalizeCalendarItem, validateCalendarForm } from '@/data/activityCalendar.js'
 
 const enabled = isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)
 const identity = computed(() => auth.accessToken && auth.userInfo?.id ? String(auth.userInfo.id) : '')
@@ -240,6 +279,8 @@ const canManageLevels = computed(() => hasPermission(auth.adminAccess, ADMIN_PER
 const filters = reactive({ game: '', category: '', enabled: '', from: '', to: '', search: '' })
 const workspace = ref('directory'), suggestionsReview = ref(null)
 const importing = ref(false), classificationImporting = ref(false), exporting = ref(false), displayGroup = ref('')
+// 本地过滤项：不含关卡和招募（只看手工维护的条目）、时间状态（沿用玩家端的时间窗口语义）。
+const manualOnly = ref(false), timeStatus = ref('')
 const entries = ref([]), form = ref(null), baselineForm = ref(null)
 const editingGroup = ref(null), editingMembers = ref([]), inconsistencyHint = ref('')
 const readOnlyGroup = computed(() => editingGroup.value?.read_only ? editingGroup.value : null)
@@ -252,7 +293,12 @@ let listScrollY = 0, listScrollTop = 0, previousId, noticeTimer
 const sortOrder = ref('desc')
 const loading = ref(false), saving = ref(false), reloading = ref(false), error = ref(''), notice = ref(''), fieldErrors = ref({}), conflict = ref(false)
 const busy = computed(() => saving.value || reloading.value)
-const hasFilters = computed(() => Object.values(filters).some(Boolean) || displayGroup.value || sortOrder.value !== 'desc')
+const hasFilters = computed(() => Object.values(filters).some(Boolean) || displayGroup.value || manualOnly.value || timeStatus.value || sortOrder.value !== 'desc')
+// 弹层按钮显示生效的筛选项数；搜索框和分页计数各管各的，不计入。
+const activeFilterCount = computed(() => ['game', 'enabled'].filter(key => filters[key]).length
+  + (displayGroup.value ? 1 : 0) + (manualOnly.value ? 1 : 0) + (timeStatus.value ? 1 : 0)
+  + (filters.from || filters.to ? 1 : 0) + (sortOrder.value !== 'desc' ? 1 : 0))
+const filterLabel = computed(() => activeFilterCount.value ? `筛选 · ${activeFilterCount.value}` : '筛选')
 const menuAnchor = ref(null), menuTrigger = ref(null), showMenu = ref(false), advancedFilters = ref(null)
 const listError = ref(''), listErrorSummary = ref(null)
 const errorSummary = ref(null), editor = ref(null), editorBody = ref(null), listRegion = ref(null), newButton = ref(null)
@@ -260,12 +306,8 @@ const dirty = computed(() => !!form.value && !!baselineForm.value && JSON.string
 const confirmDiscard = useUnsavedChanges(dirty, '活动修改')
 const pathOf = item => calendarDisplay(item).path?.split(' · ').filter(part => part && part !== '无').join(' · ')
 const fieldLabels = { game: '游戏', category: '展示分组', subtype: '细分类别', subtype_detail: '关联细目', title: '标题', start_date: '开始日期', end_date: '结束日期', start_time: '开始时间', end_time: '结束时间', description: '简短说明', source_url: '来源链接', source_note: '来源备注' }
-const dateFields = [{ key: 'start_date', label: '开始日期' }, { key: 'end_date', label: '结束日期' }]
-const CLOCK_FIELDS = [{ key: 'start_time', label: '开始时间' }, { key: 'end_time', label: '结束时间' }]
-// 该游戏没有结束日期时不显示结束时间，与提交时丢弃 end_time 的行为一致。
-const clockFields = time => time.end_date ? CLOCK_FIELDS : CLOCK_FIELDS.slice(0, 1)
 const TIME_KEYS = ['start_date', 'end_date', 'start_time', 'end_time']
-const SHARED_KEYS = ['title', 'category', 'subtype', 'subtype_detail', 'time_zone', 'description', 'source_url', 'source_note', 'precise']
+const SHARED_KEYS = ['title', 'category', 'subtype', 'subtype_detail', 'time_zone', 'description', 'source_url', 'source_note']
 const sharedLabels = { title: '标题', category: '一级分类', subtype: '二级分类', subtype_detail: '关联细目', time_zone: '时区', description: '简短说明', source_url: '来源链接', source_note: '来源备注' }
 const ENABLED_LABELS = { all: '已启用', some: '部分停用', none: '已停用' }
 let generation = 0, readGeneration = 0, alive = true
@@ -316,6 +358,9 @@ const groups = computed(() => {
 })
 const sortedGroups = computed(() => groups.value
   .filter(group => !displayGroup.value || group.entries.some(entry => calendarDisplay(entry.item).group === displayGroup.value))
+  .filter(group => !manualOnly.value || group.source_type === 'MANUAL')
+  // 组内任意一条落进时间窗口就保留整组，与目录按标题跨游戏合并的语义一致。
+  .filter(group => !timeStatus.value || group.entries.some(entry => filterCalendarItems([entry.item], { status: timeStatus.value }).length))
   .sort((a, b) => {
     const order = a.start_date.localeCompare(b.start_date)
     return order * (sortOrder.value === 'asc' ? 1 : -1) || a.id.localeCompare(b.id)
@@ -375,25 +420,25 @@ function groupForm(members) {
   const base = calendarForm(members[0])
   return {
     id: members[0].item.id, title: base.title, category: base.category, subtype: base.subtype, subtype_detail: base.subtype_detail,
-    time_zone: base.time_zone, description: base.description, source_url: base.source_url, source_note: base.source_note,
-    precise: members.some(entry => !!(entry.item.start_time || entry.item.end_time)), times
+    time_zone: base.time_zone, description: base.description, source_url: base.source_url, source_note: base.source_note, times
   }
 }
 function blankForm() {
   const base = calendarForm(null)
   return {
     id: '', title: '', category: base.category, subtype: base.subtype, subtype_detail: '', time_zone: base.time_zone,
-    description: '', source_url: '', source_note: '', precise: false,
+    description: '', source_url: '', source_note: '',
     times: Object.fromEntries(CALENDAR_GAMES.map(game => [game, emptyTime()]))
   }
 }
 // 单个游戏的提交形态：共享字段来自表单，时间与公开状态来自该游戏自己的块。
+// 精确时间按块派生：填了开始时间即视为精确到分钟，留空只记日期。
 function gameValues(source, game) {
   const time = source.times[game]
   return {
     title: source.title, category: source.category, subtype: source.subtype, subtype_detail: source.subtype_detail,
     time_zone: source.time_zone, description: source.description, source_url: source.source_url,
-    source_note: source.source_note, enabled: time.enabled !== false, precise: source.precise,
+    source_note: source.source_note, enabled: time.enabled !== false, precise: !!time.start_time,
     game, start_date: time.start_date, end_date: time.end_date, start_time: time.start_time, end_time: time.end_time,
     id: time.id, version: time.version
   }
@@ -507,9 +552,15 @@ async function applyFilters() {
   }
   await load()
 }
+// 游戏与公开状态是服务端参数，点选后立刻重读列表，弹层保持打开。
+async function selectServerFilter(key, value) {
+  if (filters[key] === value) return
+  filters[key] = value
+  await load()
+}
 async function clearFilters() {
   Object.keys(filters).forEach(key => { filters[key] = '' })
-  sortOrder.value = 'desc'; displayGroup.value = ''
+  sortOrder.value = 'desc'; displayGroup.value = ''; manualOnly.value = false; timeStatus.value = ''
   await applyFilters()
 }
 function showNotice(message) {
@@ -748,7 +799,7 @@ watch([identity, permitted], () => {
   entries.value = []; loading.value = false; saving.value = false; reloading.value = false; listError.value = ''; listScrollY = 0; listScrollTop = 0
   if (permitted.value) void load()
 }, { immediate: true })
-watch(displayGroup, syncSelection)
+watch([displayGroup, manualOnly, timeStatus], syncSelection)
 onMounted(() => document.addEventListener('pointerdown', onOutsidePointer))
 onBeforeUnmount(() => {
   alive = false; generation++; readGeneration++
@@ -761,14 +812,17 @@ onBeforeUnmount(() => {
 <style src="./calendarDesktop.css"></style>
 <style src="./calendarMobile.css"></style>
 <style scoped>
-.adm-calendar-selects { display: flex; flex-wrap: wrap; gap: 8px; }
-.adm-calendar-selects .adm-select { width: 96px; }
 .adm-calendar-filters summary::-webkit-details-marker { display: none; }
 .adm-calendar-filter-pop {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: var(--z-popover); width: 240px;
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: var(--z-popover); width: min(400px, calc(100vw - 32px));
   display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--surface); box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 14%, transparent);
 }
+.adm-calendar-filter-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.adm-calendar-filter-group > legend { margin-bottom: 6px; padding: 0; font-size: 12px; font-weight: 600; color: var(--ink-60); }
+.adm-calendar-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.adm-calendar-filter-options { flex-wrap: wrap; min-width: 0; }
+.adm-calendar-filter-group .adm-calendar-hint { margin-top: 6px; }
 .adm-calendar-filter-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .adm-calendar-row-date { flex: none; margin-left: auto; font: 12px var(--font-d); }
 .adm-calendar-heading { min-width: 0; }
@@ -797,7 +851,9 @@ onBeforeUnmount(() => {
 .adm-calendar-schedule > legend { margin-bottom: 8px; }
 .adm-calendar-schedule-public { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 /* 停用的游戏块只变淡，仍可编辑、不隐藏、不重排。 */
-.adm-calendar-schedule-off .adm-grid-2 { opacity: 0.55; }
+.adm-calendar-schedule-off .adm-grid-4 { opacity: 0.55; }
+/* 没有结束日期时结束时间不可填，原位变淡。 */
+.adm-calendar-field-off { opacity: 0.55; }
 .adm-calendar-read-only { display: grid; justify-items: start; gap: 12px; overflow-wrap: anywhere; }
 .adm-calendar-read-only-times { display: grid; gap: 6px; list-style: none; padding: 0; }
 .adm-calendar-read-only-times li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }

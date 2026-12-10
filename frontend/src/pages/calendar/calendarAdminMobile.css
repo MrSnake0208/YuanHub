@@ -1,9 +1,8 @@
 @media (max-width: 767px) {
   .adm-calendar-toolbar { position: relative; }
-  .adm-calendar-selects { flex-basis: 100%; }
-  .adm-calendar-selects .adm-select { flex: 1 1 0; width: 0; }
   .adm-calendar-filters { position: static; }
-  .adm-calendar-filter-pop { top: auto; margin-top: 6px; }
+  /* 弹层跟随工具栏整行宽，按视口算宽度会带出横向滚动。 */
+  .adm-calendar-filter-pop { top: auto; left: 0; right: 0; width: auto; margin-top: 6px; }
   .adm-search input, .adm-field :is(input, select, textarea), .adm-calendar-classification :deep(select) { font-size: 16px; }
   .adm-show-detail .adm-notice { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
