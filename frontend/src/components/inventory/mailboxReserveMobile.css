@@ -7,7 +7,7 @@
 .mail-word { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .mail-quick-totals { grid-area: 1 / 3; display: grid; min-width: 0; font-size: 12px; line-height: 1.35; color: var(--ink-60); }
 .mail-quick-totals > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mail-schedule-expired { display: block; color: var(--accent-strong); }
+.mail-schedule-expired { display: block; color: var(--theme-accent-text, var(--accent-strong)); }
 .mail-schedule-summary, .mail-totals-separator, .mail-claim-suffix { display: none; }
 .mail-quick-actions { grid-area: 1 / 4; display: flex; align-items: center; gap: 10px; }
 .mail-quick.is-empty .mail-quick-actions .btn { padding-inline: 8px; border: 0; background: transparent; box-shadow: none; }

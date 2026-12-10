@@ -40,7 +40,7 @@
 .sh-btn-icon.is-active {
   background: var(--yellow);
   border-color: var(--yellow-deep);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
 }
 
 .sh-btn-ghost {
@@ -187,7 +187,7 @@
 
 .sh-popover-item.is-selected {
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -235,7 +235,7 @@
 
 .sh-seg-btn.is-active {
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -267,7 +267,7 @@
 .sh-pill-btn.is-active {
   background: var(--yellow);
   border-color: var(--yellow-deep);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -443,7 +443,7 @@
 .sh-cal-bound.is-active {
   background: var(--yellow);
   border-color: var(--yellow-deep);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
 }
 
 .sh-cal-nav {
@@ -529,7 +529,7 @@
 .sh-cal-day.is-selected {
   background: var(--yellow);
   border-color: var(--tea);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-weight: 900;
 }
 
@@ -613,7 +613,7 @@
 .sh-period-chip.is-active {
   background: var(--yellow);
   border-color: var(--yellow-deep);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -645,7 +645,7 @@
 .sh-date-range-btn.is-active {
   background: var(--yellow);
   border-color: var(--yellow-deep);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -657,7 +657,7 @@
   border-radius: 7px;
   border: 1px solid var(--yellow-deep);
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
@@ -746,7 +746,7 @@
 .sh-res-card.is-selected {
   border-color: var(--yellow-deep);
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
 }
 
 .sh-res-top {
@@ -846,7 +846,7 @@
 .sh-eq-chip.is-on {
   background: var(--yellow);
   border-color: var(--yellow-deep);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -1098,7 +1098,7 @@
 
 .sh-source-item.is-selected {
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
 }
 
 @media (hover: hover) {
@@ -1180,7 +1180,7 @@
 }
 
 .sh-fav-star {
-  color: var(--accent);
+  color: var(--theme-accent-text, var(--accent));
   fill: var(--accent);
   flex-shrink: 0;
 }
@@ -1333,7 +1333,7 @@
 .sh-frenzy-day.is-selected {
   background: var(--yellow);
   border-color: var(--tea);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
 }
 
 .sh-frenzy-dots {
@@ -1533,7 +1533,7 @@
 
 .sh-agent-row.is-selected {
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
 }
 
 .sh-still-more {
@@ -1747,7 +1747,7 @@
   border-radius: 999px;
   border: 1px solid var(--yellow-deep);
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
   font-size: 12px;
   font-weight: 800;
 }
@@ -1810,7 +1810,7 @@
 
 .sh-rec-item.is-selected {
   background: var(--yellow);
-  color: var(--on-pastel, var(--ink));
+  color: var(--ink);
 }
 
 .sh-rec-item.is-deleted {

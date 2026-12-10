@@ -109,7 +109,7 @@ h3 { font-size: 13px; }
 .harvest-ranking { font-size: 13px; }
 .harvest-ranking b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .harvest-error p { color: var(--theme-danger-text, var(--rouge)); }
-.harvest-error button { color: var(--tea); background: var(--cream); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.harvest-error button { color: var(--theme-strong-text, var(--tea)); background: var(--cream); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 </style>
 <style scoped src="./todayRecentHarvestDesktop.css"></style>
 <style scoped src="./todayRecentHarvestMobile.css"></style>

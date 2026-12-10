@@ -117,7 +117,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .level-stepper input { width: 32px; min-width: 0; padding: 0; border: 0; text-align: center; font-family: var(--font-d); appearance: textfield; }
 .level-stepper input::-webkit-inner-spin-button { appearance: none; }
 .level-hint, .level-breakthrough { margin: 8px 0; color: var(--ink-60); font-size: 13px; }
-.level-coin { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--yellow); color: var(--accent-strong); font: 900 14px var(--font-s); }
+.level-coin { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--yellow); color: var(--theme-accent-text, var(--accent-strong)); font: 900 14px var(--font-s); }
 .level-costs { margin: 8px 0; padding: 0; list-style: none; border-top: 1px dashed var(--line); }
 .level-inline .level-costs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 .level-costs li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 15px; }

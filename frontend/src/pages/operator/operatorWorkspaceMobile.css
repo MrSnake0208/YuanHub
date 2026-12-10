@@ -2847,7 +2847,7 @@
     flex: none;
     border: 0;
     background: transparent;
-    color: var(--accent-strong);
+    color: var(--theme-accent-text, var(--accent-strong));
   }
   .current-upgrade-reminder .current-upgrade-reminder-copy { min-width: 0; }
   .current-upgrade-reminder-copy strong {
@@ -2868,7 +2868,7 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--accent-strong);
+    color: var(--theme-accent-text, var(--accent-strong));
     font: 600 13px var(--font-b);
     white-space: nowrap;
   }
@@ -2938,7 +2938,7 @@
     min-width: 11px;
     border-radius: 8px;
     background: var(--yellow);
-    color: var(--accent-strong);
+    color: var(--theme-accent-text, var(--accent-strong));
     font: 600 10px/1.1 var(--font-d);
     text-align: center;
   }
@@ -2984,7 +2984,7 @@
   }
   .operator-mobile-toolbar :deep(.pf-status-row .current-status-filter button.on) {
     background: color-mix(in srgb, var(--yellow) 55%, var(--surface));
-    color: var(--accent-strong);
+    color: var(--theme-accent-text, var(--accent-strong));
     font-weight: 700;
     box-shadow: none;
   }
@@ -3009,7 +3009,7 @@
     background: transparent;
     color: var(--ink-60);
   }
-  .operator-mobile-toolbar.growth-overview-filters .current-favorite-sort.on { color: var(--accent-strong); }
+  .operator-mobile-toolbar.growth-overview-filters .current-favorite-sort.on { color: var(--theme-accent-text, var(--accent-strong)); }
   .operator-mobile-toolbar .current-favorite-sort::after { max-height: 40px; }
 
   .operator-mobile-toolbar :deep(.catalog-filter-chips) { grid-row: 3; padding: 0; }

@@ -104,7 +104,7 @@
 
 .bp-panel-empty { display: grid; justify-items: center; align-content: center; gap: 6px; width: 100%; min-height: 360px; padding: 16px 10px; border: 1.5px dashed var(--line); border-radius: 14px; background: transparent; text-align: center; }
 .bp-panel-empty:hover, .bp-panel-empty.is-active { border-color: var(--tea); background: var(--theme-wash, var(--cream)); }
-.bp-panel-empty-plus { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--tea); }
+.bp-panel-empty-plus { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--theme-strong-text, var(--tea)); }
 .bp-panel-empty strong { font-family: var(--font-h, serif); font-size: 1.02rem; }
 .bp-panel-empty small { color: var(--ink-60); font-size: .76rem; line-height: 1.5; }
 
@@ -125,7 +125,7 @@
 .bp-workbench-editor { position: sticky; top: calc(16px + var(--mobile-shell-follow-top, 0px)); min-width: 0; }
 .bp-workbench-editor .bp-panel-card { padding: 16px; }
 .bp-workbench-add { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 56px; padding: 10px 16px; border: 1.5px dashed var(--line); border-radius: 14px; background: transparent; color: var(--ink); text-align: left; }
-.bp-workbench-add svg { color: var(--tea); }
+.bp-workbench-add svg { color: var(--theme-strong-text, var(--tea)); }
 .bp-workbench-add small { color: var(--ink-60); font-size: .8rem; }
 .bp-workbench-add:hover, .bp-workbench-add.is-active { border-color: var(--tea); background: var(--theme-wash, var(--cream)); }
 .bp-workbench .bp-panel-summary { margin-top: 2px; }
@@ -204,7 +204,7 @@
   .bp-panel-rail { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; }
   .bp-panel-rail > button, .bp-panel-rail-ghost { display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0; padding: 6px 2px 8px; border: 1px solid transparent; border-radius: 12px; background: transparent; }
   .bp-panel-rail > button.is-active { border-color: var(--tea); background: var(--surface); box-shadow: inset 0 -3px var(--accent); }
-  .bp-panel-rail-face { display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 12px; background: var(--surface); color: var(--tea); }
+  .bp-panel-rail-face { display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 12px; background: var(--surface); color: var(--theme-strong-text, var(--tea)); }
   .bp-panel-rail-face img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
   .bp-panel-rail .is-empty .bp-panel-rail-face, .bp-panel-rail-ghost .bp-panel-rail-face { border: 1.5px dashed var(--line); background: transparent; }
   .bp-panel-rail-ghost { opacity: .4; }

@@ -113,7 +113,7 @@ function dismiss() {
 .notice-close:hover, .notice-toggle:hover { background: var(--theme-wash, var(--cream)); color: var(--ink); }
 .notice-points { display: grid; gap: 4px; margin: 0; padding: 0 0 0 14px; list-style: disc; }
 .notice-points li { font-size: 13px; line-height: 1.55; color: var(--ink-60); overflow-wrap: anywhere; }
-.notice-points li::marker { color: var(--slate); }
+.notice-points li::marker { color: var(--theme-info-text, var(--slate)); }
 .notice-link {
   position: relative;
   display: inline-flex;

@@ -111,7 +111,7 @@ p, span, label, input, button { font: 14px/1.6 var(--font-b); }
 button, input { border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--ink); }
 button { cursor: pointer; padding: 6px 10px; }
 button.primary { background: var(--tea); color: var(--on-strong); }
-button.primary:disabled { background: var(--line); color: var(--ink-60); opacity: 1; }
+button.primary:disabled { background: var(--theme-wash-strong, var(--line)); color: var(--ink-60); opacity: 1; }
 button:disabled { opacity: .6; cursor: default; }
 button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .error { color: var(--theme-danger-text, var(--rouge)); }

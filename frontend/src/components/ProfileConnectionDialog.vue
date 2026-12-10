@@ -633,7 +633,7 @@ watch(() => props.result, result => {
 
 .cd-warn-note svg {
   margin-top: 2px;
-  color: var(--accent-strong);
+  color: var(--theme-accent-text, var(--accent-strong));
 }
 
 .cd-warn-note p {

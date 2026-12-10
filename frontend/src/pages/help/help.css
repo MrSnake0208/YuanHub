@@ -71,7 +71,7 @@
   cursor: pointer;
 }
 .help-muted { color: var(--ink-60); }
-.help-hit { padding: 0 1px; border-radius: 3px; background: var(--yellow); color: var(--on-pastel, var(--ink)); }
+.help-hit { padding: 0 1px; border-radius: 3px; background: var(--yellow); color: var(--ink); }
 .help-state {
   display: grid;
   justify-items: start;
@@ -171,7 +171,7 @@
 }
 .help-feature svg { color: var(--theme-accent-text, var(--accent-strong)); }
 .help-feature-count { color: var(--ink-35); font: 800 13px/1 var(--font-d); }
-.help-feature.is-on { border-color: var(--tea); background: var(--yellow); color: var(--on-pastel, var(--ink)); }
+.help-feature.is-on { border-color: var(--tea); background: var(--yellow); color: var(--ink); }
 @media (hover: hover) { .help-feature:hover { border-color: var(--tea); } }
 
 /* ---------- 首页：第二层 大家最常问（唯一白卡） ---------- */

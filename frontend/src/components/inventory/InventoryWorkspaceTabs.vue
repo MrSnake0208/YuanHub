@@ -100,5 +100,5 @@ defineEmits(['select'])
 <style scoped>
 .inventory-tabs.is-ledger { display: flex; width: 100%; border-bottom: 1px solid var(--line); }
 .inventory-tabs.is-ledger button { min-height: 44px; padding-inline: 14px; border-width: 0 0 2px; background: transparent; }
-.inventory-tabs.is-ledger button[aria-selected="true"] { background: var(--yellow); color: var(--on-pastel, var(--ink)); }
+.inventory-tabs.is-ledger button[aria-selected="true"] { background: var(--yellow); color: var(--ink); }
 </style>

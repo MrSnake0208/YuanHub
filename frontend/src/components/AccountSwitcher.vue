@@ -184,7 +184,7 @@ const backdropClose = useBackdropClose(close, { busy: pending })
 .context-selector:disabled { cursor: wait; opacity: .65; }
 .context-selector[aria-disabled="true"] { color: var(--ink-35); cursor: wait; }
 .selector-arrow { flex: none; }
-.selector-saving { display: inline-flex; flex: none; align-items: center; gap: 4px; padding-inline-start: 2px; color: var(--accent-strong); font: 500 12px/1 var(--font-b); white-space: nowrap; }
+.selector-saving { display: inline-flex; flex: none; align-items: center; gap: 4px; padding-inline-start: 2px; color: var(--theme-accent-text, var(--accent-strong)); font: 500 12px/1 var(--font-b); white-space: nowrap; }
 .selector-saving svg { animation: account-saving-spin 1s linear infinite; }
 @keyframes account-saving-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .selector-saving svg { animation: none; } }
@@ -199,7 +199,7 @@ const backdropClose = useBackdropClose(close, { busy: pending })
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--tea);
-  color: var(--cream);
+  color: var(--on-strong);
   font: 500 13px/1.5 var(--font-b);
   pointer-events: none;
 }
