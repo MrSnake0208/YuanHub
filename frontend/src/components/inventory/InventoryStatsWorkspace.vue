@@ -132,6 +132,8 @@
           :favorites="favorites"
           :change-count="changeCount"
           :period-days="dates.length"
+          :account-id="accountId"
+          :game="game"
           @jump-history="forwardJump"
         />
         <AcquiredPeriodReport
@@ -173,7 +175,9 @@ const props = defineProps({
   loadMailbox: Function,
   readMailbox: Function,
   mailboxRevision: Number,
-  changeCount: Function
+  changeCount: Function,
+  accountId: { type: String, default: '' },
+  game: { type: String, default: '' }
 })
 const emit = defineEmits(['update:ledger', 'select-period', 'select-range', 'jump-history', 'open-record', 'retry', 'retry-favorites'])
 
