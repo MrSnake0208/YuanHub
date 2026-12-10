@@ -1,6 +1,7 @@
 package com.lhs.share.config.clientversion
 
 import com.lhs.share.service.ClientVersionStatistics
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
@@ -10,9 +11,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
  */
 @Configuration
 class ClientVersionConfig(
-    private val clientVersionStatistics: ClientVersionStatistics,
+    private val clientVersionStatisticsProvider: ObjectProvider<ClientVersionStatistics>,
 ) : WebMvcConfigurer {
     override fun addInterceptors(registry: InterceptorRegistry) {
-        registry.addInterceptor(ClientVersionInterceptor(clientVersionStatistics))
+        val stats = clientVersionStatisticsProvider.ifAvailable ?: return
+        registry.addInterceptor(ClientVersionInterceptor(stats))
     }
 }

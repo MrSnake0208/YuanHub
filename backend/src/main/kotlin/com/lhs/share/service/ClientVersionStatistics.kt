@@ -28,7 +28,7 @@ class ClientVersionStatistics(private val redis: StringRedisTemplate) {
 
     fun record(version: String) {
         // 内存中不同版本数与 Redis 字段数同设上限；超出后新版本直接忽略。
-        if (buffer.size >= MAX_VERSIONS && version !in buffer) return
+        if (buffer.size >= MAX_VERSIONS && !buffer.containsKey(version)) return
         buffer.computeIfAbsent(version) { AtomicLong() }.incrementAndGet()
     }
 
@@ -38,7 +38,7 @@ class ClientVersionStatistics(private val redis: StringRedisTemplate) {
         return (days - 1 downTo 0).associate { offset ->
             val date = today.minusDays(offset.toLong())
             val counts = try {
-                redis.opsForHash<String, String, String>().entries(redisKey(date))
+                redis.opsForHash<String, String>().entries(redisKey(date))
                     .mapNotNull { (version, count) -> count.toLongOrNull()?.let { version to it } }
                     .toMap()
             } catch (error: Exception) {
@@ -69,7 +69,7 @@ class ClientVersionStatistics(private val redis: StringRedisTemplate) {
     }
 
     private fun flushVersion(day: String, version: String, count: Long): Boolean = try {
-        val hash = redis.opsForHash<String, String, String>()
+        val hash = redis.opsForHash<String, String>()
         if (hash.hasKey(day, version) || (hash.size(day) ?: 0L) < MAX_FIELDS) {
             hash.increment(day, version, count)
             runCatching { redis.expire(day, Duration.ofDays(EXPIRE_DAYS)) }
