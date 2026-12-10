@@ -975,6 +975,7 @@
               :records="acquiredAllRecords" :favorites="favoriteAgentIds" :favorites-error="favoriteError"
               :load-mailbox="loadMailboxReport" :read-mailbox="readMailboxReport" :mailbox-revision="mailboxReportRevision"
               :loading="acquiredLoading" :error="statsError" :change-count="onHeartPaperChange"
+              :account-id="accountId" :game="agentGameFilter"
               :record-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
               @select-period="applyRangePreset" @select-range="applyCustomRange"
               @jump-history="openHistoryFromStats" @open-record="openRewardEntry('manual', $event)"

@@ -155,6 +155,15 @@
             >
               持有最多
             </button>
+            <button
+              type="button"
+              class="sh-pill-btn"
+              :class="{ 'is-active': sortBy === 'gap' }" :aria-pressed="sortBy === 'gap'"
+              aria-label="离目标最近" title="离目标最近"
+              @click="sortBy = 'gap'"
+            >
+              {{ isPhone ? '快凑齐' : '离目标最近' }}
+            </button>
           </div>
           <div class="sh-search-box sh-heart-search">
             <Search :size="13" class="sh-muted" />
@@ -191,6 +200,14 @@
               <span v-if="row.gain === 0 && row.used === 0" class="sh-muted">0</span>
               <span class="sh-muted" style="min-width: 44px; text-align: right;">
                 {{ fmt(row.holding) }}
+              </span>
+              <span
+                v-if="sortBy === 'gap'"
+                class="sh-num"
+                :class="gapChipTone(row)"
+                style="min-width: 34px; font-size: 11px; text-align: right;"
+              >
+                {{ gapChip(row) }}
               </span>
             </div>
           </button>
@@ -241,6 +258,9 @@
                 <span>攒下 <b class="sh-pos">{{ selectedRow.gain }}</b></span>
                 <span>养成 <b :class="selectedRow.used ? '' : 'sh-muted'">{{ selectedRow.used ? selectedRow.used : '0' }}</b></span>
                 <span>当前 <b>{{ fmt(selectedRow.holding) }}</b></span>
+              </div>
+              <div class="sh-num sh-muted" style="font-size: 11.5px; margin-top: 2px;">
+                {{ gapDetail(selectedRow) }}
               </div>
             </div>
           </div>
@@ -379,10 +399,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowUpRight, ChevronDown, CircleHelp, Pencil, Search, Star } from '@lucide/vue'
 import { AGENT_MAP, dayInfo, fmt, formatCnDate, portrait, shortDate, signed } from './inventoryLedger.js'
 import { buildHeartPaperHistory, summarizeHeartPaperDays, summarizeHeartPaperWeeks } from '../../data/inventory/heartPaperChange.js'
+import { HEART_GAP_STATE_RANK, heartGapFor, heartTargetStageLabel } from '../../data/operatorHeartGap.js'
+import { getOperatorCurrent, getOperatorGrowthTargets } from '../../api/operator.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { usePersistedTab } from '../../utils/persistedTab.js'
@@ -393,7 +415,9 @@ const props = defineProps({
   to: { type: String, required: true },
   favorites: { type: Set, required: true },
   changeCount: { type: Function, required: true },
-  periodDays: { type: Number, required: true }
+  periodDays: { type: Number, required: true },
+  accountId: { type: String, default: '' },
+  game: { type: String, default: '' }
 })
 const emit = defineEmits(['jump-history'])
 const scope = usePersistedTab('yh_inventory_stats_heart_scope', 'all', ['all', 'fav', 'gold'])
@@ -413,7 +437,7 @@ const showAllScans = ref(false)
 const scanTable = ref(null)
 const highlightedScan = ref('')
 const correctedAgentId = ref('')
-const sortBy = usePersistedTab('yh_inventory_stats_heart_sort', 'gain', ['gain', 'used', 'holding'])
+const sortBy = usePersistedTab('yh_inventory_stats_heart_sort', 'gain', ['gain', 'used', 'holding', 'gap'])
 const searchText = ref('')
 const showStill = ref(false)
 const showTip = ref(false)
@@ -426,12 +450,57 @@ const editInput = ref([])
 const expectedCount = ref(null)
 const saving = ref(false)
 const saveError = ref('')
+// 心纸目标差额：只读取当前养成与养成目标，失败时该列退化为「—」。
+const gapStatus = ref('idle')
+const gapCurrent = ref({})
+const gapTargets = ref({})
+let gapSequence = 0
 
 const { isPhone, isDesktop } = useViewportTier()
 watch([granularity, scope], () => {
   activeBucket.value = null
   rhythmFocus.value = 0
 })
+
+async function loadHeartGap() {
+  const account = props.accountId
+  if (!account) {
+    gapStatus.value = 'idle'
+    gapCurrent.value = {}
+    gapTargets.value = {}
+    return
+  }
+  const sequence = ++gapSequence
+  gapStatus.value = 'loading'
+  const [currentResult, targetResult] = await Promise.allSettled([
+    getOperatorCurrent({ accountId: account, game: props.game || undefined }),
+    getOperatorGrowthTargets(account)
+  ])
+  if (sequence !== gapSequence || props.accountId !== account) return
+  if (currentResult.status !== 'fulfilled' || targetResult.status !== 'fulfilled') {
+    gapStatus.value = 'error'
+    gapCurrent.value = {}
+    gapTargets.value = {}
+    return
+  }
+  const current = {}
+  const docs = Array.isArray(currentResult.value) ? currentResult.value : currentResult.value ? [currentResult.value] : []
+  docs.forEach(doc => Object.entries(doc?.entries || {}).forEach(([id, entry]) => {
+    if (entry && typeof entry === 'object') current[id] = entry
+  }))
+  const targets = {}
+  const items = Array.isArray(targetResult.value?.items) ? targetResult.value.items : []
+  items.forEach(item => {
+    const id = item?.operator_id || item?.operatorId
+    if (id) targets[id] = item
+  })
+  gapCurrent.value = current
+  gapTargets.value = targets
+  gapStatus.value = 'ready'
+}
+
+onMounted(loadHeartGap)
+watch([() => props.accountId, () => props.game], () => { void loadHeartGap() })
 
 const history = computed(() => buildHeartPaperHistory(props.records, props.from, props.to))
 const heart = computed(() => ({ scanDays: history.value.scanned.size }))
@@ -458,6 +527,51 @@ const allRows = computed(() => history.value.agents.map(item => ({
 
 const favCount = computed(() => allRows.value.filter(r => r.isFav).length)
 const goldCount = computed(() => allRows.value.filter(r => r.agent.q === 5).length)
+
+const heartGaps = computed(() => {
+  const result = {}
+  if (gapStatus.value !== 'ready') return result
+  for (const row of allRows.value) {
+    const entry = { ...row.agent, ...(gapCurrent.value[row.id] || {}) }
+    result[row.id] = heartGapFor(entry, gapTargets.value[row.id], row.holding)
+  }
+  return result
+})
+
+function gapEntry(row) {
+  return (row && heartGaps.value[row.id]) || null
+}
+
+function gapRank(row) {
+  const info = gapEntry(row)
+  return info ? (HEART_GAP_STATE_RANK[info.state] ?? 3) : 3
+}
+
+function gapChip(row) {
+  const info = gapEntry(row)
+  if (!info) return '—'
+  if (info.state === 'ok') return info.gap > 0 ? '差 ' + info.gap : '够了'
+  if (info.state === 'full') return '已满'
+  if (info.state === 'pending') return '待确认'
+  return '—'
+}
+
+function gapChipTone(row) {
+  const info = gapEntry(row)
+  return info?.state === 'ok' && info.gap === 0 ? 'sh-pos' : 'sh-muted'
+}
+
+function gapDetail(row) {
+  const info = gapEntry(row)
+  if (!info) return '心纸目标 —'
+  if (info.state === 'unowned') return '未拥有 · 招募心纸未计入'
+  if (info.state === 'pending') return '化极待确认'
+  if (info.state === 'full') return '已满'
+  const label = heartTargetStageLabel(info)
+  if (info.state === 'unknown') return '目标 ' + label
+  return '目标 ' + label + ' · ' + (info.gap > 0 ? '还差 ' + info.gap + ' 片' : '已够')
+    + (info.defaulted ? (info.awakening ? '（默认觉醒）' : '（默认下一星）') : '')
+}
 
 const scopedRows = computed(() =>
   allRows.value.filter(r => {
@@ -504,6 +618,11 @@ const sortedScopedRows = computed(() => {
   return [...scopedRows.value]
     .filter(r => !q || r.agent.name.toLowerCase().includes(q))
     .sort((a, b) => {
+      if (sortBy.value === 'gap') {
+        return gapRank(a) - gapRank(b)
+          || (gapEntry(a)?.gap ?? 0) - (gapEntry(b)?.gap ?? 0)
+          || (b.holding ?? -1) - (a.holding ?? -1)
+      }
       if (sortBy.value === 'used') return b.used - a.used || b.gain - a.gain
       if (sortBy.value === 'holding') return (b.holding ?? -1) - (a.holding ?? -1)
       return b.gain - a.gain || b.used - a.used || (b.holding ?? -1) - (a.holding ?? -1)
@@ -511,7 +630,7 @@ const sortedScopedRows = computed(() => {
 })
 
 const shouldShowAll = computed(
-  () => showStill.value || sortBy.value === 'holding' || !!searchText.value
+  () => showStill.value || sortBy.value === 'holding' || sortBy.value === 'gap' || !!searchText.value
 )
 
 const visibleRows = computed(() =>
