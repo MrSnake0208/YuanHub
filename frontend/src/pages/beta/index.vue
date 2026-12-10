@@ -4,7 +4,7 @@
       <div class="beta-page">
         <div class="beta-topbar-wrap">
           <nav class="beta-topbar wrap" aria-label="内测页导航">
-            <router-link class="beta-brand-link" to="/promo" aria-label="了解 YuanHub">
+            <router-link class="beta-brand-link" to="/help" aria-label="了解 YuanHub">
               <img class="beta-brand-mark" src="/brand/yuanhub-logo.webp" alt="" aria-hidden="true">
               <span class="beta-brand-name">YuanHub</span>
             </router-link>
@@ -25,7 +25,7 @@
                   {{ resetting ? '重置中…' : '重置' }}
                 </button>
               </div>
-              <router-link class="beta-home-link" to="/promo">了解 YuanHub</router-link>
+              <router-link class="beta-home-link" to="/help">了解 YuanHub</router-link>
             </div>
           </nav>
         </div>

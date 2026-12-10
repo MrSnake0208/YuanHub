@@ -345,18 +345,7 @@ export const routes = [
             title: '养成规划演示 — 鸢鸢相抱 · YuanHub'
         }
     },
-    {
-        path: '/promo',
-        text: 'YuanHub 宣传页',
-        name: 'promo',
-        display: false,
-        module: 'promo',
-        icon: 'share-2',
-        component: () => import('/src/pages/promo/index.vue'),
-        meta: {
-            title: 'YuanHub 宣传页 — 鸢鸢相抱'
-        }
-    },
+    { path: '/promo', redirect: '/', display: false },
     {
         path: '/install',
         text: '添加到桌面',
