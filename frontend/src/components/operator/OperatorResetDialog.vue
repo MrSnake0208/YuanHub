@@ -408,7 +408,7 @@ button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outlin
 .current-record { background: var(--cream); }
 .history-help { margin-top: 16px; }
 .success { text-align: center; padding-block: 32px; }
-.success svg { color: var(--tea); margin-bottom: 10px; }
+.success svg { color: var(--theme-strong-text, var(--tea)); margin-bottom: 10px; }
 .is-short { overflow-y: auto; }
 .is-short .reset-form, .is-short .reset-body { flex: none; overflow: visible; }
 .is-short .reset-header, .is-short .reset-footer { position: sticky; z-index: 1; background: var(--surface); }

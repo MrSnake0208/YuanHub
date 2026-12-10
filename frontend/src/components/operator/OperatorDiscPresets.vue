@@ -71,7 +71,7 @@ watch(() => [props.operatorId, props.destination], () => { undoNames.value = nul
 }
 .disc-preset-menu summary::-webkit-details-marker { display: none; }
 .disc-preset-menu summary::after, .discard-preset::after { position: absolute; inset: -8px -4px; content: ""; }
-.discard-preset { color: var(--accent-strong); }
+.discard-preset { color: var(--theme-accent-text, var(--accent-strong)); }
 .disc-preset-list {
   position: absolute; inset: calc(100% + 6px) 0 auto auto; z-index: 5; display: grid;
   width: min(230px, 65vw); padding: 6px; border: 1px solid var(--line); border-radius: 14px;
@@ -83,5 +83,5 @@ watch(() => [props.operatorId, props.destination], () => { undoNames.value = nul
   font: 700 var(--fs-secondary) var(--font-b); text-align: left; cursor: pointer;
 }
 .disc-preset:hover { background: var(--paper); }
-.disc-preset.is-matched { color: var(--accent-strong); }
+.disc-preset.is-matched { color: var(--theme-accent-text, var(--accent-strong)); }
 </style>

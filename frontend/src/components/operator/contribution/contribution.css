@@ -918,7 +918,7 @@
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--yellow);
-  color: var(--on-pastel);
+  color: var(--ink);
   font-size: 11px;
   font-weight: 700;
 }
@@ -1215,9 +1215,9 @@
 .pcx-shot-row { display: flex; align-items: baseline; justify-content: space-between; gap: 2cqi; }
 .pcx-shot-row i { font-style: normal; opacity: .75; }
 .pcx-shot-row b { font: 800 4.6cqi/1.1 var(--font-d); }
-.pcx-shot-col.is-after b { color: var(--yellow); }
+.pcx-shot-col.is-after b { color: var(--theme-accent-text, var(--yellow)); }
 .pcx-shot-arrow { font-size: 6cqi; opacity: .6; }
-.pcx-shot-btn { justify-self: end; padding: 1.2cqi 4cqi; border-radius: 999px; background: var(--yellow); color: var(--on-pastel); font-size: 3.2cqi; font-weight: 700; }
+.pcx-shot-btn { justify-self: end; padding: 1.2cqi 4cqi; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 3.2cqi; font-weight: 700; }
 
 /* ───────── 手机专属控件（桌面隐藏） ───────── */
 .pcx-mobile-draft-summary,
@@ -1560,7 +1560,7 @@
 .pcx-thumb { position: relative; }
 .pcx-reason-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .pcx-chip { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 12.5px/1.4 var(--font-b); cursor: pointer; }
-.pcx-chip[aria-pressed="true"] { border-color: var(--yellow-deep); background: var(--yellow); color: var(--on-pastel); }
+.pcx-chip[aria-pressed="true"] { border-color: var(--yellow-deep); background: var(--yellow); color: var(--ink); }
 .pcx-entry-row { grid-column: 1 / -1; margin: 0; }
 .pcx-entry-row > svg:first-child { color: var(--theme-accent-text, var(--accent-strong)); flex: none; }
 .pcx-entry-notice :focus-visible, .pcx-entry-row:focus-visible {

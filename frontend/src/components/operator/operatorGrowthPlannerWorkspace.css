@@ -35,7 +35,7 @@
 .gp-summary-ready { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 8px; border-inline-start: 1px solid var(--gp-line); }
 .gp-summary-ready strong { justify-self: end; }
 .gp-summary span { color: var(--gp-muted); font-size: 13px; }
-.gp-summary strong { font: 900 24px/1.1 var(--font-d); color: var(--accent-strong); white-space: nowrap; }
+.gp-summary strong { font: 900 24px/1.1 var(--font-d); color: var(--theme-accent-text, var(--accent-strong)); white-space: nowrap; }
 .gp-summary-ready strong { font-size: 16px; color: var(--ink); }
 .gp-summary strong small { margin-left: 2px; font: 700 12px var(--font-b); }
 .gp-summary-paused > div { opacity: .6; }

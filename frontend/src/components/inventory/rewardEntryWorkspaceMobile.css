@@ -500,7 +500,7 @@ fieldset:disabled .tile-count-editor { opacity: .45; }
 }
 .reward-workspace.compact-daily:not(.home-daily) .daily-option-text > b { font-size: 13px; line-height: 1.3; }
 .reward-workspace.compact-daily:not(.home-daily) .daily-option-text > small { font-size: 11.5px; line-height: 1.3; color: var(--ink-60); }
-.reward-workspace.compact-daily:not(.home-daily) .daily-option-text > .daily-mailbox-deduction { color: var(--accent-strong); }
+.reward-workspace.compact-daily:not(.home-daily) .daily-option-text > .daily-mailbox-deduction { color: var(--theme-accent-text, var(--accent-strong)); }
 
 /* 贴齐 28px 图标的右下角，原生 input 仍负责焦点和勾选。 */
 .reward-workspace.compact-daily:not(.home-daily) .daily-quick-option :is(input, .daily-checkmark) {

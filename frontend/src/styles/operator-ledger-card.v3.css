@@ -165,7 +165,7 @@
   min-width: 0;
 }
 .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-combat-number .ledger-combat-value { grid-column: 1; min-width: 0; width: 100%; }
-.agent-ledger-card--editable.agent-ledger-card--v3 .ledger-combat-calculated { color: var(--slate); opacity: .72; }
+.agent-ledger-card--editable.agent-ledger-card--v3 .ledger-combat-calculated { color: var(--theme-info-text, var(--slate)); opacity: .72; }
 
 /* Read-only cards use full-width rows: growth summary, combat, then loadouts. */
 @media (min-width: 641px) {

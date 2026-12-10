@@ -51,7 +51,7 @@ function commit(event) {
   cursor: pointer;
 }
 .step-btn::after { position: absolute; inset: -4px -2px; content: ""; }
-.step-btn:hover:not(:disabled) { color: var(--accent-strong); }
+.step-btn:hover:not(:disabled) { color: var(--theme-accent-text, var(--accent-strong)); }
 .step-btn:disabled { opacity: .35; cursor: default; }
 input {
   width: 100%;
@@ -64,5 +64,5 @@ input {
   text-align: center;
   outline: none;
 }
-.num-stepper.is-max input { color: var(--accent-strong); }
+.num-stepper.is-max input { color: var(--theme-accent-text, var(--accent-strong)); }
 </style>
