@@ -152,7 +152,7 @@ import { downloadFeedbackAttachment } from '@/api/feedback.js'
 import { downloadBlob } from '@/utils/downloadFile.js'
 import { formatBuildInfo } from '@/config/buildInfo.js'
 import { diagnosticCodeLabel, diagnosticLabel, diagnosticOutcomeLabels, diagnosticReason, diagnosticResourceLabels, diagnosticStageLabels, diagnosticUiScriptLabels } from '@/data/maayuanDiagnostics.js'
-import { AGENT_CATALOG } from '@/data/inventory/catalog.js'
+import { getOperator } from '@/store/operatorCatalog.js'
 
 const MessageBody = ({ workflow }, { slots }) => {
   const content = slots.default()
@@ -179,7 +179,7 @@ const props = defineProps({
 })
 
 function candidateOperatorLabel(id) {
-  const operator = AGENT_CATALOG.find(entry => entry.id === id)
+  const operator = getOperator(id)
   return operator ? `${operator.name}（${id}）` : id
 }
 

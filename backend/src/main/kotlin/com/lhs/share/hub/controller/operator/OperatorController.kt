@@ -24,6 +24,7 @@ import com.lhs.share.hub.controller.operator.response.OperatorV3ImportCommitResp
 import com.lhs.share.hub.controller.operator.response.OperatorV3ImportPreviewResponse
 import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.operator.OperatorCatalogService
+import com.lhs.share.hub.service.operator.OperatorHeartTargetService
 import com.lhs.share.hub.service.operator.OperatorImportSource
 import com.lhs.share.hub.service.operator.OperatorService
 import com.lhs.share.hub.service.operator.OperatorShareService
@@ -66,6 +67,7 @@ class OperatorController(
     private val shareService: OperatorShareService? = null,
     private val upgradeUndoService: OperatorUpgradeUndoService? = null,
     private val accountEvents: AccountEventService? = null,
+    private val heartTargetService: OperatorHeartTargetService? = null,
 ) {
     @Operation(
         summary = "提交密探交换文档",
@@ -228,6 +230,34 @@ class OperatorController(
         @RequestParam(name = "expected_revision") expectedRevision: Long,
     ): ApiResult<Boolean> {
         requireNotNull(subjectiveService).deleteTarget(helper.requireUserId(), accountId, operatorId, expectedRevision)
+        return success(true)
+    }
+
+    @Operation(summary = "读取子账号的密探心纸目标", description = "心纸统计独立维护的化极目标，与养成规划目标互不影响。")
+    @GetMapping("/heart-targets")
+    fun heartTargets(@RequestParam(name = "account_id") accountId: String) =
+        success(requireNotNull(heartTargetService).targets(helper.requireUserId(), accountId))
+
+    @Operation(
+        summary = "设置密探心纸目标",
+        description = "target_stage 为化极阶段 1..25（25 即 5 星）；awakening=true 表示目标为觉醒。" +
+            "expected_revision 为 0 时新建，冲突返回 heart_target_revision_conflict。",
+    )
+    @PutMapping("/heart-targets/{operatorId}", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun putHeartTarget(
+        @PathVariable operatorId: String,
+        @RequestParam(name = "account_id") accountId: String,
+        @RequestBody request: ObjectNode,
+    ) = success(requireNotNull(heartTargetService).putTarget(helper.requireUserId(), accountId, operatorId, request))
+
+    @Operation(summary = "删除密探心纸目标", description = "删除后恢复默认的下一整星目标。")
+    @DeleteMapping("/heart-targets/{operatorId}")
+    fun deleteHeartTarget(
+        @PathVariable operatorId: String,
+        @RequestParam(name = "account_id") accountId: String,
+        @RequestParam(name = "expected_revision") expectedRevision: Long,
+    ): ApiResult<Boolean> {
+        requireNotNull(heartTargetService).deleteTarget(helper.requireUserId(), accountId, operatorId, expectedRevision)
         return success(true)
     }
 

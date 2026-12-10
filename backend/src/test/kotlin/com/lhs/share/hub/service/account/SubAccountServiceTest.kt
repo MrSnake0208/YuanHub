@@ -13,6 +13,7 @@ import com.lhs.share.hub.repository.OperatorCorrectionRecordRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
 import com.lhs.share.hub.repository.OperatorDailyTasksRepository
 import com.lhs.share.hub.repository.OperatorGrowthTargetRepository
+import com.lhs.share.hub.repository.OperatorHeartTargetRepository
 import com.lhs.share.hub.repository.OperatorMilestoneRepository
 import com.lhs.share.hub.repository.OperatorOrganizationRepository
 import com.lhs.share.hub.repository.OperatorPlannerImportRepository
@@ -67,6 +68,7 @@ class SubAccountServiceTest {
     private val tokenService = mockk<OpenApiTokenService>()
     private val annotationRepository = mockk<OperatorAnnotationRepository>()
     private val targetRepository = mockk<OperatorGrowthTargetRepository>()
+    private val heartTargetRepository = mockk<OperatorHeartTargetRepository>()
     private val upgradeRepository = mockk<OperatorUpgradeTransactionRepository>()
     private val resetRepository = mockk<com.lhs.share.hub.repository.OperatorResetTransactionRepository>(relaxed = true)
     private val completionRepository = mockk<StarCompletionRepository>(relaxed = true)
@@ -117,6 +119,7 @@ class SubAccountServiceTest {
         transactionTemplate,
         annotationRepository,
         targetRepository,
+        heartTargetRepository,
         upgradeRepository,
         revisionRepository,
         trainingWorkspaceRepository,
@@ -199,6 +202,7 @@ class SubAccountServiceTest {
         verify(exactly = 0) { operatorScanReviewRepository.deleteAllByUserIdAndAccountId(any(), any()) }
         verify(exactly = 0) { annotationRepository.deleteAllByUserIdAndAccountId(any(), any()) }
         verify(exactly = 0) { targetRepository.deleteAllByUserIdAndAccountId(any(), any()) }
+        verify(exactly = 0) { heartTargetRepository.deleteAllByUserIdAndAccountId(any(), any()) }
         verify(exactly = 0) { upgradeRepository.deleteAllByUserIdAndAccountId(any(), any()) }
         verify(exactly = 0) { starStateRepository.deleteAllByUserIdAndAccountId(any(), any()) }
     }
@@ -295,6 +299,7 @@ class SubAccountServiceTest {
         every { operatorScanReviewRepository.deleteAllByUserIdAndAccountId("u1", "main") } just runs
         every { annotationRepository.deleteAllByUserIdAndAccountId("u1", "main") } just runs
         every { targetRepository.deleteAllByUserIdAndAccountId("u1", "main") } just runs
+        every { heartTargetRepository.deleteAllByUserIdAndAccountId("u1", "main") } just runs
         every { upgradeRepository.deleteAllByUserIdAndAccountId("u1", "main") } just runs
         every { revisionRepository.deleteByUserIdAndAccountId("u1", "main") } returns 1
         every { tokenService.revokeByAccount("u1", "main") } just runs
@@ -327,6 +332,7 @@ class SubAccountServiceTest {
         verify(exactly = 1) { operatorScanReviewRepository.deleteAllByUserIdAndAccountId("u1", "main") }
         verify(exactly = 1) { annotationRepository.deleteAllByUserIdAndAccountId("u1", "main") }
         verify(exactly = 1) { targetRepository.deleteAllByUserIdAndAccountId("u1", "main") }
+        verify(exactly = 1) { heartTargetRepository.deleteAllByUserIdAndAccountId("u1", "main") }
         verify(exactly = 1) { upgradeRepository.deleteAllByUserIdAndAccountId("u1", "main") }
         verify(exactly = 1) { resetRepository.deleteAllByUserIdAndAccountId("u1", "main") }
         verify(exactly = 1) { completionRepository.deleteAllByUserIdAndAccountId("u1", "main") }

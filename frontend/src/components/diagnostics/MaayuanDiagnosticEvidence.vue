@@ -78,8 +78,8 @@ import { copyText } from '../../utils/copyText.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getDiagnosticEvent, getDiagnosticMedia } from '@/api/maayuanDiagnostics.js'
 import { diagnosticImageLabels, diagnosticReason } from '@/data/maayuanDiagnostics.js'
-import { AGENT_CATALOG } from '@/data/inventory/catalog.js'
 import { itemName } from '@/store/itemCatalog.js'
+import { operatorName } from '@/store/operatorCatalog.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import MaayuanDiagnosticImage from './MaayuanDiagnosticImage.vue'
@@ -121,7 +121,7 @@ function imageLabel(image) {
 }
 function bagCellName(cell) {
   if (cell.entity_type !== 'agent') return itemName(cell.entity_id)
-  return AGENT_CATALOG.find(entity => entity.id === cell.entity_id)?.name || cell.entity_id
+  return operatorName(cell.entity_id)
 }
 function bagReasonLabel(reason) {
   return reason === 'edge_zone' ? '底部边缘' : diagnosticReason(reason).label

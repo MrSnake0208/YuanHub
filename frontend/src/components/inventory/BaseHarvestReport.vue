@@ -71,8 +71,17 @@
                 :key="fav.id"
                 class="sh-fav-card"
               >
-                <span class="sh-ava" :data-q="fav.agent.q">
-                  <img :src="portrait(fav.agent)" :alt="fav.agent.name" />
+                <span class="sh-ava" :data-rarity="xinzhiRarity(fav.agent.id, fav.agent.q)">
+                  <img
+                    v-if="!failedIcons.has(fav.agent.id)"
+                    class="xinzhi-icon"
+                    :src="xinzhiIcon(fav.agent)"
+                    :data-rarity="xinzhiRarity(fav.agent.id, fav.agent.q)"
+                    :alt="fav.agent.name"
+                    @load="onXinzhiLoad"
+                    @error="onXinzhiError($event, fav.agent.id)"
+                  />
+                  <span v-else class="sh-ava-letter">{{ fav.agent.name.slice(0, 1) }}</span>
                 </span>
                 <div class="sh-fav-info">
                   <strong class="sh-fav-name">{{ fav.agent.name }}</strong>
@@ -205,8 +214,17 @@
               :class="{ 'is-fav': item.isFav }"
             >
               <span class="sh-rank-no" :class="{ 'is-top': idx < 3 }">{{ idx + 1 }}</span>
-              <span class="sh-ava is-sm" :data-q="item.agent.q">
-                <img :src="portrait(item.agent)" :alt="item.agent.name" />
+              <span class="sh-ava is-sm" :data-rarity="xinzhiRarity(item.agent.id, item.agent.q)">
+                <img
+                  v-if="!failedIcons.has(item.agent.id)"
+                  class="xinzhi-icon"
+                  :src="xinzhiIcon(item.agent)"
+                  :data-rarity="xinzhiRarity(item.agent.id, item.agent.q)"
+                  :alt="item.agent.name"
+                  @load="onXinzhiLoad"
+                  @error="onXinzhiError($event, item.agent.id)"
+                />
+                <span v-else class="sh-ava-letter">{{ item.agent.name.slice(0, 1) }}</span>
               </span>
               <span class="sh-rank-name">
                 <span class="sh-rank-name-text">{{ item.agent.name }}</span>
@@ -237,8 +255,9 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ArrowUpRight, ChevronDown, ChevronUp, Clock, Coins, Flame, Search, Sparkles, Star } from '@lucide/vue'
-import { AGENT_MAP, fmt, portrait } from './inventoryLedger.js'
+import { AGENT_MAP, fmt, useXinzhiIcon, xinzhiIcon } from './inventoryLedger.js'
 import { usePersistedTab } from '../../utils/persistedTab.js'
+import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 
 const props = defineProps({
   base: { type: Object, required: true }
@@ -246,6 +265,7 @@ const props = defineProps({
 
 defineEmits(['jump-history'])
 
+const { failed: failedIcons, onXinzhiLoad, onXinzhiError } = useXinzhiIcon()
 const rankScope = usePersistedTab('yh_inventory_stats_base_scope', 'all', ['all', 'fav'])
 const rankRarity = usePersistedTab('yh_inventory_stats_base_rarity', 'all', ['all', 'gold'])
 const rankDrop = usePersistedTab('yh_inventory_stats_base_drop', 'all', ['all', 'random'])

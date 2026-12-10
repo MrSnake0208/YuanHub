@@ -1,4 +1,4 @@
-import { AGENT_CATALOG } from '../data/inventory/catalog.js'
+import { getOperator, operatorIdByName } from '../store/operatorCatalog.js'
 import { DISC_SELECTION_LIMIT, discNameOf } from './operatorDiscLoadouts.js'
 import { subProfList } from './operatorFilters.js'
 import { battleStarFields } from './battleEditor.js'
@@ -34,7 +34,6 @@ export const BATTLE_ROUND_LABEL_MAX_LENGTH = 20
 export const BATTLE_IMAGE_MAX_PIXELS = 16_000_000
 const BATTLE_IMAGE_BASE_WIDTH = 1080
 const BATTLE_IMAGE_SCALE = 4 / 3
-const agents = new Map(AGENT_CATALOG.map(agent => [agent.name, agent.id]))
 const ZHAOYUN_FIRE_FORM = { id: 'char_125_zhaoyun', disc: '火随风起' }
 const FENGGONG_IDS = new Set(['char_110_fenggongzhu', 'char_111_fenggongjiu'])
 
@@ -44,8 +43,9 @@ export function battleTargetShortName(name) {
   return chars.length > 4 ? chars.slice(0, 4).join('') + '…' : name
 }
 
+// 按密探名字反查 id：本地目录先命中，新密探交给后台图鉴。
 export function battleOperatorId(name) {
-  return agents.get(String(name || '').trim()) || ''
+  return operatorIdByName(String(name || '').trim()) || ''
 }
 
 export const battleOperatorHasSpecial = member => BATTLE_SPECIAL_OPERATOR_IDS.includes(member?.id || battleOperatorId(member?.name))
@@ -196,7 +196,7 @@ export function buildBattleImageModel(draft, catalog = [], kind = 'team') {
     author: draft.author.trim(), note: draft.note.trim(),
     operators: draft.operators.slice(0, count).map(operator => {
       const id = operator.id || battleOperatorId(operator.name)
-      const entry = (id && (catalog.find(item => item.id === id) || AGENT_CATALOG.find(item => item.id === id))) || {}
+      const entry = (id && (catalog.find(item => item.id === id) || getOperator(id))) || {}
       const fields = Object.fromEntries([...BATTLE_STATS, ...BATTLE_NOTES].map(([key]) => [key, String(operator[key] ?? '').trim()]))
       const isZhaoyunFire = id === ZHAOYUN_FIRE_FORM.id && ['discs', 'requiredDiscs'].some(key => battleDiscNames(fields[key]).includes(ZHAOYUN_FIRE_FORM.disc))
       return {

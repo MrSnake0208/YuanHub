@@ -198,7 +198,7 @@ import BattlePanelTeamRow from './BattlePanelTeamRow.vue'
 import { formatBattlePanelNumber as fmt } from './BattlePanelResultDetails.vue'
 import { getBattlePanelCatalog, previewBattlePanel } from '../../api/operator.js'
 import { createOperatorPanelRequest } from '../../utils/operatorPanelRequest.js'
-import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
+import { getOperator, operatorIdByName } from '../../store/operatorCatalog.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { compareCatalogOrder } from '../../utils/operatorFilters.js'
 import { useBattleAccountSource } from '../../composables/useBattleAccountSource.js'
@@ -269,9 +269,10 @@ const counterOperator = computed(() => slots.value.map(id => byId.value.get(id))
 const pickerOperator = computed(() => byId.value.get(slots.value[pickerSlot.value]))
 const unsupportedDraft = computed(() => catalog.value && slots.value.some(id => !byId.value.has(id)))
 const pickerAgents = computed(() => (catalog.value?.operators || []).map(op => {
-  const entry = accountCatalog.value.find(agent => agent.name === op.name || agent.alias === op.name) || AGENT_CATALOG.find(agent => agent.name === op.name)
+  const entry = accountCatalog.value.find(agent => agent.name === op.name || agent.alias === op.name) || getOperator(operatorIdByName(op.name))
   return { ...entry, id: entry?.id || String(op.id), name: op.name,
-    prof: entry?.prof || op.element_label, subProf: entry?.subProf || op.profession_label }
+    prof: (Array.isArray(entry?.prof) ? entry.prof[0] : entry?.prof) || op.element_label,
+    subProf: entry?.subProf || entry?.sub_prof || op.profession_label }
 }).sort((a, b) => Number(accountEntries.value.some(entry => entry.id === b.id)) - Number(accountEntries.value.some(entry => entry.id === a.id)) || compareCatalogOrder(a, b)))
 const pickerTeam = computed(() => slots.value.map(id => ({ name: byId.value.get(id)?.name })))
 const member = computed(() => drafts.value[slots.value[active.value]])

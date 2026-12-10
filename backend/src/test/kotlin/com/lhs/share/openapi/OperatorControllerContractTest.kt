@@ -3,6 +3,7 @@ package com.lhs.share.openapi
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.config.security.AuthenticationHelper
@@ -10,6 +11,8 @@ import com.lhs.share.handler.OperatorExceptionHandler
 import com.lhs.share.hub.controller.operator.OperatorController
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentEntryDto
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentResponse
+import com.lhs.share.hub.controller.operator.response.OperatorHeartTargetListResponse
+import com.lhs.share.hub.controller.operator.response.OperatorHeartTargetResponse
 import com.lhs.share.hub.repository.entity.OperatorCombatDisplayMode
 import com.lhs.share.hub.repository.entity.OperatorCombatStats
 import com.lhs.share.hub.repository.entity.OperatorDisc
@@ -18,9 +21,11 @@ import com.lhs.share.hub.repository.entity.OperatorOddityValue
 import com.lhs.share.hub.repository.entity.OperatorStarStone
 import com.lhs.share.hub.service.operator.OperatorApiException
 import com.lhs.share.hub.service.operator.OperatorCatalogService
+import com.lhs.share.hub.service.operator.OperatorHeartTargetService
 import com.lhs.share.hub.service.operator.OperatorService
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -33,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -41,6 +47,7 @@ import java.time.Instant
 class OperatorControllerContractTest {
     private val service = mockk<OperatorService>()
     private val catalogService = mockk<OperatorCatalogService>()
+    private val heartTargetService = mockk<OperatorHeartTargetService>()
     private val helper = mockk<AuthenticationHelper>()
     private lateinit var mockMvc: MockMvc
 
@@ -52,7 +59,7 @@ class OperatorControllerContractTest {
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
         mockMvc = MockMvcBuilders
-            .standaloneSetup(OperatorController(service, catalogService, helper))
+            .standaloneSetup(OperatorController(service, catalogService, helper, heartTargetService = heartTargetService))
             .setControllerAdvice(OperatorExceptionHandler())
             .setMessageConverters(MappingJackson2HttpMessageConverter(mapper))
             .build()
@@ -203,6 +210,72 @@ class OperatorControllerContractTest {
         )
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.error.code").value("operator_revision_conflict"))
+            .andExpect(jsonPath("$.error.operator_id").value("op1"))
+            .andExpect(jsonPath("$.error.field_path").value("expected_revision"))
+    }
+
+    @Test
+    fun `heart targets expose list, upsert and delete contracts on their own routes`() {
+        every { heartTargetService.targets("u1", "acc1") } returns OperatorHeartTargetListResponse(
+            "acc1",
+            listOf(OperatorHeartTargetResponse("op1", 19, false, 2, Instant.parse("2026-08-21T11:59:00Z"))),
+        )
+        mockMvc.perform(get("/v1/operator/heart-targets").param("account_id", "acc1"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.account_id").value("acc1"))
+            .andExpect(jsonPath("$.data.items[0].operator_id").value("op1"))
+            .andExpect(jsonPath("$.data.items[0].target_stage").value(19))
+            .andExpect(jsonPath("$.data.items[0].awakening").value(false))
+            .andExpect(jsonPath("$.data.items[0].revision").value(2))
+        mockMvc.perform(get("/v1/operator/heart-targets"))
+            .andExpect(status().isBadRequest)
+
+        val sentPut = slot<ObjectNode>()
+        every { heartTargetService.putTarget("u1", "acc1", "op1", capture(sentPut)) } returns
+            OperatorHeartTargetResponse("op1", 25, true, 3, Instant.parse("2026-08-21T12:00:00Z"))
+        mockMvc.perform(
+            put("/v1/operator/heart-targets/op1")
+                .param("account_id", "acc1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"target_stage":25,"awakening":true,"expected_revision":2}"""),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.target_stage").value(25))
+            .andExpect(jsonPath("$.data.awakening").value(true))
+            .andExpect(jsonPath("$.data.revision").value(3))
+        assertEquals(25, sentPut.captured.path("target_stage").asInt())
+        assertEquals(true, sentPut.captured.path("awakening").asBoolean())
+        assertEquals(2L, sentPut.captured.path("expected_revision").asLong())
+
+        every { heartTargetService.deleteTarget("u1", "acc1", "op1", 3L) } returns Unit
+        mockMvc.perform(
+            delete("/v1/operator/heart-targets/op1")
+                .param("account_id", "acc1")
+                .param("expected_revision", "3"),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data").value(true))
+        verify(exactly = 1) { heartTargetService.deleteTarget("u1", "acc1", "op1", 3L) }
+    }
+
+    @Test
+    fun `heart target revision conflict uses stable 409 error contract`() {
+        every { heartTargetService.putTarget("u1", "acc1", "op1", any()) } throws
+            OperatorApiException(
+                HttpStatus.CONFLICT,
+                "heart_target_revision_conflict",
+                "Revision conflict",
+                operatorId = "op1",
+                fieldPath = "expected_revision",
+            )
+        mockMvc.perform(
+            put("/v1/operator/heart-targets/op1")
+                .param("account_id", "acc1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"target_stage":19,"awakening":false,"expected_revision":1}"""),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("heart_target_revision_conflict"))
             .andExpect(jsonPath("$.error.operator_id").value("op1"))
             .andExpect(jsonPath("$.error.field_path").value("expected_revision"))
     }

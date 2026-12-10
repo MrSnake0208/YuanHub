@@ -242,6 +242,37 @@ export function deleteOperatorGrowthTarget({ accountId, operatorId, expectedRevi
   })
 }
 
+// —— 心纸统计独立目标（与养成规划目标互相独立） ——
+
+export function getOperatorHeartTargets(accountId, onRevalidated) {
+  const params = new URLSearchParams()
+  if (accountId != null && accountId !== '') params.set('account_id', accountId)
+  const qs = params.toString()
+  return request(PATH + '/heart-targets' + (qs ? '?' + qs : ''), { auth: true, onRevalidated })
+}
+
+export function putOperatorHeartTarget({ accountId, operatorId, target } = {}) {
+  const params = new URLSearchParams()
+  if (accountId != null && accountId !== '') params.set('account_id', accountId)
+  const qs = params.toString()
+  return request(PATH + '/heart-targets/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
+    method: 'PUT',
+    auth: true,
+    body: target
+  })
+}
+
+export function deleteOperatorHeartTarget({ accountId, operatorId, expectedRevision } = {}) {
+  const params = new URLSearchParams()
+  if (accountId != null && accountId !== '') params.set('account_id', accountId)
+  params.set('expected_revision', String(Number(expectedRevision) || 0))
+  const qs = params.toString()
+  return request(PATH + '/heart-targets/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
+    method: 'DELETE',
+    auth: true
+  })
+}
+
 // —— 服务端权威快捷提升 ——
 
 export function previewOperatorUpgrade({ accountId, game, operatorId, dimension, target, expectedOperatorRevision, skipBreakthroughMaterials } = {}) {

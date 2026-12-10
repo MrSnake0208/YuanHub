@@ -5,10 +5,12 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { combatInputSignature } from '../src/utils/operatorCombatStats.js'
 import {
+  deleteOperatorHeartTarget,
   executeOperatorUpgrade,
   exportOperator,
   getOperatorAnnotations,
   getOperatorGrowthTargets,
+  getOperatorHeartTargets,
   getOperatorOrganization,
   getOperatorReserveWorkspace,
   importOperator,
@@ -17,6 +19,7 @@ import {
   previewOperatorUpgrade,
   putOperatorAnnotation,
   putOperatorGrowthTarget,
+  putOperatorHeartTarget,
   putOperatorOrganization,
   putOperatorReserveWorkspace
 } from '../src/api/operator.js'
@@ -230,4 +233,28 @@ test('旧备份和旧状态交由服务端兼容处理，三态和仅备注仍�
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('心纸目标走独立端点，带账号编码与 expected_revision，正文原样转发', async function (t) {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url: String(url), options })
+    return success({ account_id: 'a b', items: [] })
+  })
+  const body = { target_stage: 19, awakening: false, expected_revision: 0 }
+  const before = structuredClone(body)
+  await getOperatorHeartTargets('a b')
+  await putOperatorHeartTarget({ accountId: 'a b', operatorId: 'char/1', target: body })
+  await deleteOperatorHeartTarget({ accountId: 'a b', operatorId: 'char/1', expectedRevision: 2 })
+  assert.equal(calls.length, 3)
+  assert.match(calls[0].url, /\/v1\/operator\/heart-targets\?account_id=a\+b$/)
+  assert.equal(calls[0].options.method, 'GET')
+  assert.match(calls[1].url, /\/v1\/operator\/heart-targets\/char%2F1\?account_id=a\+b$/)
+  assert.equal(calls[1].options.method, 'PUT')
+  assert.deepEqual(JSON.parse(calls[1].options.body), body)
+  assert.match(calls[2].url, /\/v1\/operator\/heart-targets\/char%2F1\?account_id=a\+b&expected_revision=2$/)
+  assert.equal(calls[2].options.method, 'DELETE')
+  assert.deepEqual(body, before)
+  await deleteOperatorHeartTarget({ accountId: 'a b', operatorId: 'char/1' })
+  assert.match(calls[3].url, /expected_revision=0$/)
 })

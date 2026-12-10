@@ -136,7 +136,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, Pencil, Plus, Repeat2, UserRound, X } from '@lucide/vue'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { compareCatalogOrder } from '../../utils/operatorFilters.js'
-import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
+import { getOperator, operatorAgents, operatorIdByName } from '../../store/operatorCatalog.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { findBattleCatalogOperator } from '../../utils/battleAccountSnapshot.js'
 import { BATTLE_MAX_TEAM_SLOTS, BATTLE_STARTER_SLOTS, BATTLE_STATS, battleOperatorId, createBattleOperator, battleDiscError, battleDiscNames, battleDiscTerms, battleHuajiLabel, battleStarStones, sameBattleOperator } from '../../utils/battleImages.js'
@@ -151,7 +151,7 @@ import BattleDiscEditor from './BattleDiscEditor.vue'
 import BattleStarEditor from './BattleStarEditor.vue'
 import BattleStatFields from './BattleStatFields.vue'
 import { OPERATOR_ELITE_MAX, OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
-const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => AGENT_CATALOG }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false }, tabTools: String, title: String, presetLibrary: { type: Object, required: true } })
+const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => operatorAgents.value }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false }, tabTools: String, title: String, presetLibrary: { type: Object, required: true } })
 const emit = defineEmits(['update:operators', 'pending-name'])
 const { isPhone } = useViewportTier()
 const huajiParts = member => (battleHuajiLabel(member.huaji) || (member.name ? '选择' : '—')).split(/\s*·\s*/)
@@ -184,7 +184,8 @@ const catalogAgent = computed(() => sortedAgents.value.find(agent => agent.id ==
 const discTerms = computed(() => catalogAgent.value?.discs || [])
 function starAgentOf(member) {
   const matches = agent => member.id ? agent.id === member.id : agent.name === member.name
-  const local = AGENT_CATALOG.find(matches), remote = sortedAgents.value.find(matches)
+  const localId = member.id || operatorIdByName(member.name)
+  const local = (localId && getOperator(localId)) || null, remote = sortedAgents.value.find(matches)
   if (!local && !remote) return null
   return { ...local, ...remote, prof: remote?.prof || local?.prof, subProf: remote?.subProf || remote?.sub_prof || local?.subProf }
 }

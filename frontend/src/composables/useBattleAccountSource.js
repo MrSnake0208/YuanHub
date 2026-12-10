@@ -7,11 +7,11 @@ import { listAccounts } from '../api/accounts.js'
 import { getOperatorCatalog, getOperatorCurrent, getCurrentOperatorPanels } from '../api/operator.js'
 import { getCurrentStarState } from '../api/starState.js'
 import { getCurrentStarLoadout } from '../api/starLoadout.js'
-import { AGENT_CATALOG } from '../data/inventory/catalog.js'
+import { operatorAgents } from '../store/operatorCatalog.js'
 import { battleAccountEntries } from '../utils/battleAccountSnapshot.js'
 
 export function useBattleAccountSource({ includePanels = true } = {}) {
-  const catalog = ref(AGENT_CATALOG), catalogError = ref(''), catalogReady = ref(false)
+  const catalog = ref(operatorAgents.value), catalogError = ref(''), catalogReady = ref(false)
   const accounts = ref([]), accountsLoading = ref(false), accountError = ref('')
   const entries = ref([]), loading = ref(false), error = ref(''), loaded = ref(false)
   const snapshot = shallowRef(null)

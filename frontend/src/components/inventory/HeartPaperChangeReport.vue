@@ -184,8 +184,17 @@
             :aria-pressed="selectedRow?.id === row.id"
             @click="selectAgent(row.id)"
           >
-            <span class="sh-ava is-sm" :data-q="row.agent.q">
-              <img :src="portrait(row.agent)" :alt="row.agent.name" />
+            <span class="sh-ava is-sm" :data-rarity="xinzhiRarity(row.agent.id, row.agent.q)">
+              <img
+                v-if="!failedIcons.has(row.agent.id)"
+                class="xinzhi-icon"
+                :src="xinzhiIcon(row.agent)"
+                :data-rarity="xinzhiRarity(row.agent.id, row.agent.q)"
+                :alt="row.agent.name"
+                @load="onXinzhiLoad"
+                @error="onXinzhiError($event, row.agent.id)"
+              />
+              <span v-else class="sh-ava-letter">{{ row.agent.name.slice(0, 1) }}</span>
             </span>
             <div style="min-width: 0;">
               <div style="display: flex; align-items: center; gap: 5px;">
@@ -242,8 +251,28 @@
 
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <span class="sh-ava is-lg" :data-q="selectedRow.agent.q">
-              <img :src="portrait(selectedRow.agent)" :alt="selectedRow.agent.name" />
+            <span
+              class="sh-ava is-lg"
+              :class="{ 'is-avatar': selectedRow.agent.avatar && !failedAvatars.has(selectedRow.agent.id) }"
+              :data-rarity="xinzhiRarity(selectedRow.agent.id, selectedRow.agent.q)"
+            >
+              <!-- 详情用图鉴头像，列表行用心纸图标；没有头像或加载失败时退回心纸图标。 -->
+              <img
+                v-if="selectedRow.agent.avatar && !failedAvatars.has(selectedRow.agent.id)"
+                :src="avatarUrl(selectedRow.agent.avatar)"
+                :alt="selectedRow.agent.name"
+                @error="failedAvatars.add(selectedRow.agent.id)"
+              />
+              <img
+                v-else-if="!failedIcons.has(selectedRow.agent.id)"
+                class="xinzhi-icon"
+                :src="xinzhiIcon(selectedRow.agent)"
+                :data-rarity="xinzhiRarity(selectedRow.agent.id, selectedRow.agent.q)"
+                :alt="selectedRow.agent.name"
+                @load="onXinzhiLoad"
+                @error="onXinzhiError($event, selectedRow.agent.id)"
+              />
+              <span v-else class="sh-ava-letter">{{ selectedRow.agent.name.slice(0, 1) }}</span>
             </span>
             <div>
               <div style="display: flex; align-items: center; gap: 6px;">
@@ -259,8 +288,20 @@
                 <span>养成 <b :class="selectedRow.used ? '' : 'sh-muted'">{{ selectedRow.used ? selectedRow.used : '0' }}</b></span>
                 <span>当前 <b>{{ fmt(selectedRow.holding) }}</b></span>
               </div>
-              <div class="sh-num sh-muted" style="font-size: 11.5px; margin-top: 2px;">
-                {{ gapDetail(selectedRow) }}
+              <div class="sh-num sh-muted" style="font-size: 11.5px; margin-top: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span>{{ gapDetail(selectedRow) }}</span>
+                <button
+                  v-if="canEditHeartTarget(selectedRow)"
+                  type="button"
+                  class="sh-btn-text sh-heart-target-trigger"
+                  style="font-size: 11.5px;"
+                  aria-haspopup="dialog"
+                  :aria-expanded="heartTargetRowId === selectedRow.id"
+                  :aria-controls="heartTargetRowId === selectedRow.id ? 'heart-target-panel' : undefined"
+                  @click="openHeartTarget($event)"
+                >
+                  改目标
+                </button>
               </div>
             </div>
           </div>
@@ -273,6 +314,64 @@
             <ArrowUpRight :size="13" />
           </button>
         </div>
+
+        <!-- 心纸目标浮层：在原位弹出，不推挤详情布局 -->
+        <PlannerGrowthOverlay
+          v-if="heartTargetOpen"
+          id="heart-target-panel"
+          :title="(selectedRow.agent.name || '') + ' · 心纸目标'"
+          :anchor="heartTargetAnchor"
+          :busy="heartTargetBusy"
+          @close="closeHeartTarget(true)"
+        >
+          <div style="display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap;">
+            <label style="display: grid; gap: 4px; font-size: 12px;">
+              <span class="sh-muted">目标星级</span>
+              <select v-model="heartTargetStar" aria-label="目标星级" :disabled="heartTargetBusy">
+                <option v-for="group in heartTargetGroups" :key="group.value" :value="group.value">{{ group.label }}</option>
+                <option v-if="heartTargetAwakening" value="awakening">觉醒</option>
+              </select>
+            </label>
+            <label v-if="heartTargetNodes.length" style="display: grid; gap: 4px; font-size: 12px;">
+              <span class="sh-muted">目标节点</span>
+              <select v-model.number="heartTargetNode" aria-label="目标节点" :disabled="heartTargetBusy">
+                <option v-for="stage in heartTargetNodes" :key="stage.value" :value="stage.value">{{ stage.label }}</option>
+              </select>
+            </label>
+          </div>
+          <p v-if="heartTargetError" class="sh-edit-error" role="alert" style="padding: 6px 0 0;">{{ heartTargetError }}</p>
+          <div style="display: flex; gap: 6px; align-items: center; margin-top: 12px;">
+            <button
+              v-if="heartTargetHasSaved"
+              type="button"
+              class="sh-btn-text"
+              style="font-size: 12px;"
+              :disabled="heartTargetBusy"
+              @click="restoreHeartTarget"
+            >
+              恢复默认
+            </button>
+            <span style="flex: 1;" />
+            <button
+              type="button"
+              class="sh-btn-ghost"
+              style="height: 30px;"
+              :disabled="heartTargetBusy"
+              @click="closeHeartTarget(true)"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              class="sh-btn-primary"
+              style="height: 30px;"
+              :disabled="heartTargetBusy"
+              @click="saveHeartTarget"
+            >
+              {{ heartTargetBusy ? '保存中…' : '保存' }}
+            </button>
+          </div>
+        </PlannerGrowthOverlay>
 
         <!-- 密探个人扫描走势微图 -->
         <div ref="sparkFrame" class="sh-heart-spark">
@@ -399,12 +498,28 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ArrowLeft, ArrowUpRight, ChevronDown, CircleHelp, Pencil, Search, Star } from '@lucide/vue'
-import { AGENT_MAP, dayInfo, fmt, formatCnDate, portrait, shortDate, signed } from './inventoryLedger.js'
+import { AGENT_MAP, dayInfo, fmt, formatCnDate, shortDate, signed, useXinzhiIcon, xinzhiIcon } from './inventoryLedger.js'
+import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { buildHeartPaperHistory, summarizeHeartPaperDays, summarizeHeartPaperWeeks } from '../../data/inventory/heartPaperChange.js'
-import { HEART_GAP_STATE_RANK, heartGapFor, heartTargetStageLabel } from '../../data/operatorHeartGap.js'
-import { getOperatorCurrent, getOperatorGrowthTargets } from '../../api/operator.js'
+import {
+  HEART_GAP_STATE_RANK,
+  HEART_TARGET_MAX_STAGE,
+  heartGapFor,
+  heartTargetChoices,
+  heartTargetStageLabel,
+  savedHeartTarget
+} from '../../data/operatorHeartGap.js'
+import {
+  deleteOperatorHeartTarget,
+  getOperatorCurrent,
+  getOperatorHeartTargets,
+  putOperatorHeartTarget
+} from '../../api/operator.js'
+import { operatorHuaji } from '../../utils/operatorHuaji.js'
+import PlannerGrowthOverlay from '../operator/PlannerGrowthOverlay.vue'
+import { avatarUrl } from '../../api/request.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { usePersistedTab } from '../../utils/persistedTab.js'
@@ -420,6 +535,8 @@ const props = defineProps({
   game: { type: String, default: '' }
 })
 const emit = defineEmits(['jump-history'])
+const { failed: failedIcons, onXinzhiLoad, onXinzhiError } = useXinzhiIcon()
+const failedAvatars = reactive(new Set())
 const scope = usePersistedTab('yh_inventory_stats_heart_scope', 'all', ['all', 'fav', 'gold'])
 const savedGranularity = usePersistedTab('yh_inventory_stats_heart_granularity', null, ['day', 'week'])
 const granularity = computed({
@@ -450,11 +567,18 @@ const editInput = ref([])
 const expectedCount = ref(null)
 const saving = ref(false)
 const saveError = ref('')
-// 心纸目标差额：只读取当前养成与养成目标，失败时该列退化为「—」。
+// 心纸目标差额：只读取当前养成与心纸统计自己的目标，失败时该列退化为「—」。
 const gapStatus = ref('idle')
 const gapCurrent = ref({})
 const gapTargets = ref({})
 let gapSequence = 0
+// 「改目标」浮层：只保存当前选中密探的目标草稿，关掉即丢弃。
+const heartTargetRowId = ref('')
+const heartTargetAnchor = ref(null)
+const heartTargetStar = ref(null)
+const heartTargetNode = ref(null)
+const heartTargetBusy = ref(false)
+const heartTargetError = ref('')
 
 const { isPhone, isDesktop } = useViewportTier()
 watch([granularity, scope], () => {
@@ -474,7 +598,7 @@ async function loadHeartGap() {
   gapStatus.value = 'loading'
   const [currentResult, targetResult] = await Promise.allSettled([
     getOperatorCurrent({ accountId: account, game: props.game || undefined }),
-    getOperatorGrowthTargets(account)
+    getOperatorHeartTargets(account)
   ])
   if (sequence !== gapSequence || props.accountId !== account) return
   if (currentResult.status !== 'fulfilled' || targetResult.status !== 'fulfilled') {
@@ -500,7 +624,10 @@ async function loadHeartGap() {
 }
 
 onMounted(loadHeartGap)
-watch([() => props.accountId, () => props.game], () => { void loadHeartGap() })
+watch([() => props.accountId, () => props.game], () => {
+  closeHeartTarget()
+  void loadHeartGap()
+})
 
 const history = computed(() => buildHeartPaperHistory(props.records, props.from, props.to))
 const heart = computed(() => ({ scanDays: history.value.scanned.size }))
@@ -528,12 +655,16 @@ const allRows = computed(() => history.value.agents.map(item => ({
 const favCount = computed(() => allRows.value.filter(r => r.isFav).length)
 const goldCount = computed(() => allRows.value.filter(r => r.agent.q === 5).length)
 
+// 密探当前养成条目：图鉴资料 + 该子账号已扫描的养成数据。
+function entryFor(row) {
+  return row ? { ...row.agent, ...(gapCurrent.value[row.id] || {}) } : null
+}
+
 const heartGaps = computed(() => {
   const result = {}
   if (gapStatus.value !== 'ready') return result
   for (const row of allRows.value) {
-    const entry = { ...row.agent, ...(gapCurrent.value[row.id] || {}) }
-    result[row.id] = heartGapFor(entry, gapTargets.value[row.id], row.holding)
+    result[row.id] = heartGapFor(entryFor(row), gapTargets.value[row.id], row.holding)
   }
   return result
 })
@@ -571,6 +702,135 @@ function gapDetail(row) {
   if (info.state === 'unknown') return '目标 ' + label
   return '目标 ' + label + ' · ' + (info.gap > 0 ? '还差 ' + info.gap + ' 片' : '已够')
     + (info.defaulted ? (info.awakening ? '（默认觉醒）' : '（默认下一星）') : '')
+}
+
+// —— 心纸目标：独立于养成规划，只写心纸统计自己的目标 ——
+
+const heartTargetOpen = computed(() => Boolean(heartTargetRowId.value && selectedRow.value?.id === heartTargetRowId.value))
+
+function heartTargetChoicesFor(row) {
+  const entry = entryFor(row)
+  if (!entry) return { groups: [], awakening: false }
+  return heartTargetChoices(entry, operatorHuaji(entry).stage)
+}
+
+// 未拥有、待确认（SP 或缺数据）、已满都没有可设置的下一阶段，不显示入口。
+function canEditHeartTarget(row) {
+  const info = gapEntry(row)
+  if (!info || (info.state !== 'ok' && info.state !== 'unknown')) return false
+  const choices = heartTargetChoicesFor(row)
+  return choices.groups.length > 0 || choices.awakening
+}
+
+const heartTargetGroups = computed(() => (selectedRow.value ? heartTargetChoicesFor(selectedRow.value).groups : []))
+const heartTargetAwakening = computed(() => (selectedRow.value ? heartTargetChoicesFor(selectedRow.value).awakening : false))
+const heartTargetGroup = computed(() => heartTargetGroups.value.find(group => group.value === heartTargetStar.value) || null)
+// 节点只在 1–4 星时可选；5 星与觉醒只有唯一阶段。
+const heartTargetNodes = computed(() => {
+  if (heartTargetStar.value === 'awakening' || Number(heartTargetStar.value) >= 5) return []
+  return heartTargetGroup.value?.stages || []
+})
+const heartTargetStage = computed(() => {
+  if (heartTargetStar.value === 'awakening') return HEART_TARGET_MAX_STAGE
+  const stages = heartTargetGroup.value?.stages || []
+  return (stages.find(stage => stage.value === heartTargetNode.value) || stages[0])?.value ?? null
+})
+const heartTargetHasSaved = computed(() =>
+  Boolean(heartTargetRowId.value && Number(gapTargets.value[heartTargetRowId.value]?.revision) > 0)
+)
+
+// 切换星级后，节点若不在新星级的候选里就回到该星级的第一段。
+watch(heartTargetStar, () => {
+  const stages = heartTargetGroup.value?.stages || []
+  if (!stages.some(stage => stage.value === heartTargetNode.value)) heartTargetNode.value = stages[0]?.value ?? null
+})
+
+function openHeartTarget(event) {
+  const row = selectedRow.value
+  if (!row || heartTargetBusy.value) return
+  if (heartTargetRowId.value === row.id) {
+    closeHeartTarget(true)
+    return
+  }
+  const choices = heartTargetChoicesFor(row)
+  const saved = savedHeartTarget(gapTargets.value[row.id])
+  heartTargetAnchor.value = event?.currentTarget || null
+  heartTargetRowId.value = row.id
+  heartTargetError.value = ''
+  const savedGroup = saved && !saved.awakened
+    ? choices.groups.find(group => group.stages.some(stage => stage.value === saved.stage)) || null
+    : null
+  if (saved?.awakened && choices.awakening) {
+    heartTargetStar.value = 'awakening'
+    heartTargetNode.value = null
+    return
+  }
+  heartTargetStar.value = (savedGroup || choices.groups[0])?.value ?? null
+  const stages = savedGroup?.stages || choices.groups[0]?.stages || []
+  heartTargetNode.value = (stages.find(stage => stage.value === saved?.stage) || stages[0])?.value ?? null
+}
+
+function closeHeartTarget(restoreFocus = false) {
+  heartTargetRowId.value = ''
+  heartTargetError.value = ''
+  if (restoreFocus) nextTick(() => heartTargetAnchor.value?.focus())
+}
+
+function applyHeartTarget(operatorId, item) {
+  const next = { ...gapTargets.value }
+  if (item) next[operatorId] = item
+  else delete next[operatorId]
+  gapTargets.value = next
+}
+
+function heartTargetErrorMessage(error) {
+  if (error?.status === 409 || /conflict/i.test(error?.message || '')) return '目标已在其他地方更新，刷新页面后再试。'
+  return '保存失败，请重试。'
+}
+
+async function saveHeartTarget() {
+  const row = selectedRow.value
+  const stage = heartTargetStage.value
+  if (!row || !heartTargetOpen.value || heartTargetBusy.value || !stage) return
+  heartTargetBusy.value = true
+  heartTargetError.value = ''
+  try {
+    const saved = await putOperatorHeartTarget({
+      accountId: props.accountId,
+      operatorId: row.id,
+      target: {
+        target_stage: stage,
+        awakening: heartTargetStar.value === 'awakening',
+        expected_revision: Number(gapTargets.value[row.id]?.revision) || 0
+      }
+    })
+    applyHeartTarget(row.id, saved)
+    closeHeartTarget(true)
+  } catch (error) {
+    heartTargetError.value = heartTargetErrorMessage(error)
+  } finally {
+    heartTargetBusy.value = false
+  }
+}
+
+async function restoreHeartTarget() {
+  const row = selectedRow.value
+  if (!row || heartTargetBusy.value) return
+  heartTargetBusy.value = true
+  heartTargetError.value = ''
+  try {
+    await deleteOperatorHeartTarget({
+      accountId: props.accountId,
+      operatorId: row.id,
+      expectedRevision: Number(gapTargets.value[row.id]?.revision) || 0
+    })
+    applyHeartTarget(row.id, null)
+    closeHeartTarget(true)
+  } catch (error) {
+    heartTargetError.value = heartTargetErrorMessage(error)
+  } finally {
+    heartTargetBusy.value = false
+  }
 }
 
 const scopedRows = computed(() =>
@@ -685,9 +945,12 @@ const rhythmTicks = computed(() => {
   const count = rhythmBuckets.value.length
   const limit = isPhone.value ? 6 : 8
   if (count <= limit) return new Set(rhythmBuckets.value.map((_, idx) => idx))
+  // 末位日期固定显示；与前一个刻度过近时只保留一个，避免相邻标签（如 12/9、12/10）叠在一起。
+  const minGap = Math.max(isPhone.value ? 3 : 2, Math.ceil(count / 10))
   const stride = Math.ceil((count - 1) / 5)
-  const ticks = new Set([0, count - 1])
-  for (let idx = stride; idx < count - stride / 2; idx += stride) ticks.add(idx)
+  const ticks = new Set([0])
+  for (let idx = stride; idx <= count - 1 - minGap; idx += stride) ticks.add(idx)
+  ticks.add(count - 1)
   return ticks
 })
 
@@ -782,6 +1045,7 @@ watch([() => selectedRow.value?.id, () => props.from, () => props.to], () => {
   sparkFocus.value = 0
   clearSparkTip()
   setScanMode(false)
+  closeHeartTarget()
 })
 
 function setScanMode(all) {

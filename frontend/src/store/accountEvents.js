@@ -3,8 +3,8 @@ import { reactive } from 'vue'
 import { openAccountEventStream } from '../api/accountEvents.js'
 import { findLoadedAccountName } from '../api/accounts.js'
 import { listRecords } from '../api/inventory.js'
-import { AGENT_CATALOG } from '../data/inventory/catalog.js'
 import { getItem } from './itemCatalog.js'
+import { getOperator } from './operatorCatalog.js'
 import { activeAccount } from './activeAccount.js'
 import { auth } from './auth.js'
 import { beta } from './beta.js'
@@ -13,8 +13,7 @@ import { operatorUpdateFromEvent } from '../utils/operatorEvents.js'
 const listeners = new Set()
 const seenEventIds = new Set()
 const toastTimers = new Map()
-const agentNames = new Map(AGENT_CATALOG.map(entry => [entry.id, entry.name]))
-const entityName = (entry, type) => (type === 'agent' ? agentNames.get(entry.id) : getItem(entry.id)?.name) || entry.name || entry.id
+const entityName = (entry, type) => (type === 'agent' ? getOperator(entry.id)?.name : getItem(entry.id)?.name) || entry.name || entry.id
 let inventoryToastFavoriteAgentIds = new Set()
 let stream = null
 let streamAccountId = ''
@@ -168,7 +167,7 @@ function notifyForEvent(message) {
   const operatorUpdate = operatorUpdateFromEvent(message)
   if (operatorUpdate) {
     const operatorId = operatorUpdate.operatorId
-    const operator = AGENT_CATALOG.find(function (entry) { return entry.id === operatorId })
+    const operator = getOperator(operatorId)
     const name = (operator && operator.name) || entityNames.get(operatorId) || operatorId || '密探'
     const isRecruitment = operatorUpdate.effect === 'new'
     showToast({
@@ -180,7 +179,7 @@ function notifyForEvent(message) {
       detail: isRecruitment ? 'NEW RECRUITMENT' : 'COMPENDIUM UPDATED'
     })
   } else if (message.event === 'operator_scan_import' && (data.status === 'review' || data.status === 'rejected')) {
-    const operator = AGENT_CATALOG.find(function (entry) { return entry.id === data.operator_id })
+    const operator = getOperator(data.operator_id)
     const name = (operator && operator.name) || entityNames.get(data.operator_id) || data.operator_id || '密探'
     const recordId = data.record_id || data.recordId || ''
     const operatorId = data.operator_id || data.operatorId || ''

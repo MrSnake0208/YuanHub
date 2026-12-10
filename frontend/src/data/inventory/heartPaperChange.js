@@ -1,8 +1,6 @@
 import { localDayKey } from './acquiredStats.js'
-import { AGENT_CATALOG } from './catalog.js'
 import { compareStockPoints, resourceDayNumber, resourceRangeDates } from './resourceBalance.js'
-
-const catalogById = new Map(AGENT_CATALOG.map(agent => [agent.id, agent]))
+import { getOperator } from '../../store/operatorCatalog.js'
 
 export function crossesMissingDays(day, previousDay) {
   return !!previousDay && resourceDayNumber(day) - resourceDayNumber(previousDay) > 1
@@ -45,7 +43,7 @@ export function buildHeartPaperHistory(records, from, to) {
     for (const entry of record.entries) {
       let history = histories.get(entry.id)
       if (!history) {
-        const agent = catalogById.get(entry.id)
+        const agent = getOperator(entry.id)
         history = { id: entry.id, name: agent?.name || entry.name || entry.id, rarity: agent?.rarity, points: [] }
         histories.set(entry.id, history)
       }

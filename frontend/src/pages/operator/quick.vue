@@ -346,7 +346,8 @@ import { useAccountListUpdates } from '../../store/accountList.js'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { dialog } from '../../utils/dialog.js'
 import { useUnsavedChanges } from '../../utils/useUnsavedChanges.js'
-import { AGENT_CATALOG, AGENT_PROFS } from '../../data/inventory/catalog.js'
+import { AGENT_PROFS } from '../../data/inventory/catalog.js'
+import { operatorAgents } from '../../store/operatorCatalog.js'
 import {
   OPERATOR_RARITY_OPTIONS,
   subProfOptions as deriveSubProfOptions,
@@ -489,19 +490,19 @@ const catalogOperators = computed(() => {
   if (backendCatalog.value !== null) {
     return backendCatalog.value.map(normalizeCatalogOperator)
   }
-  return AGENT_CATALOG.map((e) => ({
+  return operatorAgents.value.map((e) => ({
     id: e.id,
     name: e.name,
-    alias: '',
+    alias: e.alias || '',
     rarity: Number(e.rarity) || 3,
-    prof: e.prof || '未知',
+    prof: (e.profs || []).join('、') || '未知',
     subProf: e.subProf || '',
-    games: ['如鸢', '代号鸢'],
-    discs: [],
-    starStones: [],
-    spOf: e.spOf || '',
-    avatar: '',
-    avatarSrc: '',
+    games: Array.isArray(e.games) && e.games.length ? e.games : ['如鸢', '代号鸢'],
+    discs: e.discs || [],
+    starStones: e.starStones || e.star_stones || [],
+    spOf: e.spOf || e.sp_of || '',
+    avatar: e.avatar || '',
+    avatarSrc: e.avatar ? avatarUrl(e.avatar) : '',
   }))
 })
 

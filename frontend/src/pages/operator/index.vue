@@ -1607,7 +1607,8 @@ import {
   operatorLevelBreakthroughStage,
 } from "../../utils/operatorGrowthRules.js";
 import { setActiveOperatorTab } from "../../utils/operatorTabs.js";
-import { AGENT_CATALOG, AGENT_PROFS } from "../../data/inventory/catalog.js";
+import { AGENT_PROFS } from "../../data/inventory/catalog.js";
+import { operatorAgents } from "../../store/operatorCatalog.js";
 import {
   OPERATOR_RARITY_OPTIONS,
   compareCatalogOrder,
@@ -3095,23 +3096,25 @@ watch(editing, function (isOpen, _, onCleanup) {
 const catalogOperators = computed(function () {
   if (Array.isArray(backendCatalog.value))
     return backendCatalog.value.map(normalizeOperator);
-  // 后端不可达时的本地兜底：库存角色目录已含 id/name/品质/属性，足够展示基础图鉴
-  return AGENT_CATALOG.map(function (e) {
+  // 后端不可达时的本地兜底：密探图鉴 store 已含 id/name/品质/属性/头像，足够展示基础图鉴
+  return operatorAgents.value.map(function (e) {
     return {
       id: e.id,
       name: e.name,
-      alias: "",
+      alias: e.alias || "",
       rarity: e.rarity || 3,
       spOf: e.spOf || e.sp_of || "",
-      prof: e.prof || "未知",
+      prof: (e.profs || []).join("、") || "未知",
       subProf: e.subProf || "",
-      games: ["如鸢", "代号鸢"],
-      discs: [],
-      starStones: [],
+      games: Array.isArray(e.games) && e.games.length ? e.games : ["如鸢", "代号鸢"],
+      discs: e.discs || [],
+      starStones: e.starStones || e.star_stones || [],
       specialOddityName: null,
       odditySchema: normalizeOperatorOdditySchema(),
       incompleteFields: ["special_oddity_name"],
-      avatar: "",
+      avatar: e.avatar || "",
+      portrait: e.portrait || "",
+      portraitSha256: e.portraitSha256 || e.portrait_sha256 || "",
     };
   });
 });

@@ -1,14 +1,13 @@
-import { shallowReactive } from 'vue'
+import { reactive, shallowReactive, watch } from 'vue'
 import { listRecords } from '../../api/inventory.js'
-import { getOperatorCatalog } from '../../api/operator.js'
 import { itemIconUrl as icon, itemName } from '../../store/itemCatalog.js'
-import { AGENT_CATALOG } from '../../data/inventory/catalog.js'
+import { operatorAgents, readOperatorCatalog } from '../../store/operatorCatalog.js'
 import { buildRewardInsights, localDayKey, summarizeDispatchDuration } from '../../data/inventory/acquiredStats.js'
 import { BASE_INTEL_CHANNEL, REWARD_CHANNELS, SHOUCHUN_DISPATCH_CHANNEL } from '../../data/inventory/rewardChannels.js'
 import { MANUAL_ITEM_IDS } from '../../data/inventory/manualItems.js'
 import { DRAW_RESOURCES, resourceCalendarValue, resourceRangeDates } from '../../data/inventory/resourceBalance.js'
 import { BUSINESS_TIMEZONE } from '../../utils/businessDay.js'
-import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
+import { fallbackXinzhiIcon, onXinzhiLoad, xinzhiIconUrl } from '../../api/request.js'
 
 const dateWeekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'UTC', weekday: 'short' })
 const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -16,20 +15,28 @@ const channelLabels = new Map(REWARD_CHANNELS.map(channel => [channel.id, channe
 const LUOYANG = '派遣-洛阳'
 
 export { icon }
-export const AGENT_MAP = shallowReactive(Object.fromEntries(AGENT_CATALOG.map(agent =>
-  [agent.id, { ...agent, q: Number(agent.rarity), el: agent.prof }])))
-
-// 静态表未收录的新密探由公开图鉴补入，静态表条目保持优先。
-getOperatorCatalog().then(catalog => {
-  for (const entry of Array.isArray(catalog?.operators) ? catalog.operators : []) {
-    if (!entry?.id || !entry.name || AGENT_MAP[entry.id]) continue
-    AGENT_MAP[entry.id] = {
-      id: entry.id, name: entry.name, rarity: entry.rarity, prof: entry.prof,
-      subProf: entry.sub_prof, q: Number(entry.rarity), el: entry.prof
-    }
+// 首次使用即读取一次后台图鉴；读取中或失败时沿用本地目录兜底。
+void readOperatorCatalog().catch(() => {})
+// 展示用的密探条目，统一由密探图鉴 store 派生：后台图鉴覆盖本地目录，新密探同样有名称、属性、品质与头像。
+// q（品质数字）与 el（属性）沿用既有模板字段；属性取展示用的单个属性字符串。
+export const AGENT_MAP = shallowReactive({})
+watch(operatorAgents, entries => {
+  const next = {}
+  for (const entry of entries) next[entry.id] = { ...entry, q: Number(entry.rarity), el: entry.prof }
+  for (const id of Object.keys(AGENT_MAP)) if (!(id in next)) delete AGENT_MAP[id]
+  Object.assign(AGENT_MAP, next)
+}, { immediate: true, flush: 'sync' })
+// 库存统计与历史的密探小圆头像统一用心纸图标，与「心纸」页签一致。
+export const xinzhiIcon = agent => xinzhiIconUrl(agent.id)
+// 后端心纸缺失时先回退成品图；成品图也失败则记下该 ID，模板据此改显名字首字，不出现裂图。
+export function useXinzhiIcon() {
+  const failed = reactive(new Set())
+  return {
+    failed,
+    onXinzhiLoad,
+    onXinzhiError: (event, id) => { if (!fallbackXinzhiIcon(event)) failed.add(id) }
   }
-}).catch(() => {})
-export const portrait = agent => resolveOperatorPortrait(agent.id, agent)
+}
 export const fmt = n => n == null ? '—' : Number(n).toLocaleString('zh-CN')
 export const signed = n => n == null ? '—' : (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n))
 export const formatCnDate = date => date ? `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日` : ''
