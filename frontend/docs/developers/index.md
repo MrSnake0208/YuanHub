@@ -38,7 +38,6 @@
 | 库存、心纸、奖励 | [库存 V2](../exchange-specs/inventory-v2.md) | JWT 与 Token 支持导入、导出；Token 仍需对应 Scope |
 | 完整密探备份 | [密探 V5](../operator-growth-data-exchange-protocol-v5.md) | 站内 JWT 完整备份；Token 仅受限扫描写入，export 仍 V2 |
 | 招募档案 | [招募备份 V1](./recruitment-v1.md) | 站内 JWT 备份恢复，没有第三方 Token 接口 |
-| 自动战斗作业 | [Work V1](../exchange-specs/work-v1.md) | 原生创作需 JWT，公开读取已实现，目标平台 Adapter 部分支持 |
 
 ## 维护状态
 

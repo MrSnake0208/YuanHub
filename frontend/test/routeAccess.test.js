@@ -17,7 +17,7 @@ function access({ permissions = [], operatorAreas = [], roles = [] } = {}) {
 }
 
 test('Case 3：普通页面不需要管理权限，因此首屏不会等待 /v1/admin/access/me', function () {
-  ;['/', '/today', '/cart', '/works', '/inventory', '/star', '/beta', '/login', '/register', '/user/profile', '/feedback']
+  ;['/', '/today', '/cart', '/inventory', '/star', '/beta', '/login', '/register', '/user/profile', '/feedback']
     .forEach(function (path) {
       const route = routes.find(function (item) { return item.path === path })
       if (!route) return

@@ -32,14 +32,6 @@ test('growth tracking is enabled in development and production', function () {
   assert.equal(isFeatureEnabled('missingFeature'), false)
 })
 
-test('work system is explicitly disabled until it is ready to reopen', function () {
-  const key = FEATURE_KEYS.WORK_SYSTEM
-
-  assert.equal(key, 'workSystem')
-  assert.equal(FEATURE_FLAGS[key], false)
-  assert.equal(isFeatureEnabled(key), false)
-})
-
 test('recruitment uses the shared beta gate with authenticated workspace', async function () {
   assert.equal(FEATURE_KEYS.RECRUITMENT_ARCHIVE, 'recruitmentArchive')
   assert.equal(FEATURE_FLAGS[FEATURE_KEYS.RECRUITMENT_ARCHIVE], true)

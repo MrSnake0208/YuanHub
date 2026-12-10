@@ -38,7 +38,8 @@ class FeedbackAccessService(
         val superAdmin = authorizationService.hasRole(userId, AdminRole.SUPER_ADMIN)
         val grant = repository.findById(userId).orElse(null)
         val catalog = categories.list().map { FeedbackAreaOptionResponse(it.key, it.label, it.builtinKey, it.hidden) }
-        val availableAreas = catalog.filterNot { it.hidden }
+        // PLAZA 只用于历史工单的板块显示与筛选，不再作为新反馈的可选项。
+        val availableAreas = catalog.filterNot { it.hidden || it.key == FeedbackArea.PLAZA || it.builtinKey == FeedbackArea.PLAZA }
         return CurrentFeedbackAccessResponse(
             superAdmin = superAdmin,
             receiveAreas = grant?.receiveAreas.orEmpty(),

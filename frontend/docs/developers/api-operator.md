@@ -175,7 +175,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 部署顺序：YuanHub 后端 → Share 后端 → 两站前端。生产默认上游 `https://api-hub.maayuan.com`；Share 服务端受控配置 `yuanhub.matcher.base-url` 可指定本地开发上游，客户端不能指定目标 URL。YuanHub 前端 `VITE_SHARE_URL` 仅控制打开作业站的链接。
 
 
-### 作业编辑导入的兼容字段
+### 密探匹配导入的兼容字段
 
 roster 继续使用 `version: 1`，旧字段含义不变；每个密探增补：
 

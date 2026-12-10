@@ -5,7 +5,7 @@ import { FEATURE_KEYS } from '../src/config/features.js'
 import { isFeatureAccessible } from '../src/utils/featureAccess.js'
 import { battleFileName, battleHuajiProgress, battleImageError, battleStarStones, battleTargetShortName, buildBattleImageModel, createBattleDraft, sameBattleOperator } from '../src/utils/battleImages.js'
 
-test('独立工具使用专属发布开关和内测准入，不依赖作业系统', () => {
+test('独立工具使用专属发布开关和内测准入，不依赖其他功能开关', () => {
   const route = routes.find(route => route.path === '/tools/battle-images')
   assert.ok(route)
   assert.equal(route.meta.feature, FEATURE_KEYS.BATTLE_IMAGES)
@@ -23,7 +23,7 @@ test('发布开关开启后不依赖管理员角色', () => {
   for (const override of [{ accessToken: '' }, { userInfo: null }, { adminAccessLoaded: false }, { adminAccessLoading: true }, { adminAccessError: 'failed' }]) {
     assert.equal(isFeatureAccessible(FEATURE_KEYS.BATTLE_IMAGES, { ...admin, ...override }), true)
   }
-  assert.equal(isFeatureAccessible(FEATURE_KEYS.WORK_SYSTEM, admin), false)
+  assert.equal(isFeatureAccessible(FEATURE_KEYS.OPERATOR_RELATIONSHIPS, admin), false)
   assert.equal(isFeatureAccessible('unknown', admin), false)
 })
 

@@ -6,10 +6,10 @@
 
 | 类型 | 请求方式 | 使用范围 |
 |---|---|---|
-| 公共 | 不带 Authorization | 目录、公开 Work 与兼容性预览 |
+| 公共 | 不带 Authorization | 公共目录与公开协议文档 |
 | OpenAPI Token | `Authorization: Bearer <OPENAPI_TOKEN>` | `/open-api/` 数据接口；绑定单一账号 |
 | 成就目录只读 Key | `Authorization: Bearer <CATALOG_READ_KEY>` | 读取全站已发布成就目录 |
-| 普通 JWT | `Authorization: Bearer <USER_JWT>` | 站内账号、Token 管理、完整备份恢复和原生作业创作 |
+| 普通 JWT | `Authorization: Bearer <USER_JWT>` | 站内账号、Token 管理与完整备份恢复 |
 | Integration Token | `Authorization: Bearer <INTEGRATION_TOKEN>` | 管理员授权的诊断读取与 AI 分析；须有独立 scope 及 MAAYUAN 板块范围 |
 
 这些 Bearer 凭据不能互换。JWT 仍受账号所有权及相关 Beta 策略限制。管理员权限不等于第三方 Scope；诊断集成仅开放下述读取和分析写入，不授予写目录、修改问题状态或内部运维能力。
@@ -26,7 +26,6 @@
 | 招募档案读写与备份恢复 | JWT 与 Token 均支持 | [招募档案](./api-recruitment.md) |
 | 活动日历与每日养成待办 | 正式支持所列受限能力 | [日历与养成待办](./api-calendar.md) |
 | 星石背包 | Token 读取、逐颗修改及结构化同步 | [星石 API](./api-star.md) |
-| Work V1 | 正式原生协议；Adapter 部分支持 | [作业与兼容性](./api-work.md) |
 | MaaYuan 百宝箱诊断 | 已实现，部署状态需另行确认；有效连接码即可 | 本页「MaaYuan 百宝箱诊断」 |
 
 ## Scope 全表
@@ -60,7 +59,7 @@
 {"status_code":200,"data":{}}
 ```
 
-`message` 可出现，也可因 null 省略。不要假定存在 `success` 或 `code` 字段。库存和密探导出直接返回协议文档；招募导出、Work 及其兼容性响应使用普通包装。部分传统 JWT 接口在 HTTP 200 中返回非 200 的 `status_code`，不能只检查网络成功。
+`message` 可出现，也可因 null 省略。不要假定存在 `success` 或 `code` 字段。库存和密探导出直接返回协议文档；招募导出使用普通包装。部分传统 JWT 接口在 HTTP 200 中返回非 200 的 `status_code`，不能只检查网络成功。
 
 领域错误示例：
 

@@ -631,7 +631,7 @@ async function changeArchiveState() {
   try {
     const confirmed = await dialog.confirm({
       title: restoring ? '恢复关卡？' : '归档关卡？',
-      message: restoring ? `「${name}」将重新出现在有效目录中。` : `「${name}」归档后将从玩家目录隐藏，已有作业引用不会失效。`,
+      message: restoring ? `「${name}」将重新出现在有效目录中。` : `「${name}」归档后将从玩家目录隐藏，已有引用不会失效。`,
       confirmText: restoring ? '恢复关卡' : '归档关卡'
     })
     if (!confirmed) return

@@ -4,12 +4,14 @@
 
 - 起点：主前端 main@c13f501；staged/unstaged/untracked 均为空。根仓 unrelated dirty 不属于本任务。
 - 前置成果：库存受控双视图与 A1 独立 CSS、A2 写入完成上下文保护保留，本轮真实父级测试及完整非浏览器检查已有记录；历史测试数字不作本轮证据。
-- 当前：用户于2026-10-14明确要求“跳过星石迁移”；本次42/42条UI路由 verified_nonbrowser，工程验收成立。应用43条UI路由中，/star为excluded_by_user，未计迁移完成；manual_ui_status全部pending。
+- 当前：用户于2026-10-14明确要求“跳过星石迁移”；本次38/38条UI路由 verified_nonbrowser，工程验收成立。应用39条UI路由中，/star为excluded_by_user，未计迁移完成；manual_ui_status全部pending。
 - 根任务：.trellis/tasks/10-14-yuanhub-pc-mobile-layered。当前目标为全站工程迁移（按用户要求排除星石）。
 
 ## 真实路由覆盖
 
-分母：44 条 records，43 条 UI 路由（42 个独立入口文件，work/editor 复用），1 条纯 redirect。/today 是 / 的 alias。feature关闭页仍计入分母，未擅自开启。本次纳入42条UI路由（41个独立入口文件），排除/star；excluded_by_user表示用户明确排除，不等于迁移完成。
+分母：41 条 records，39 条 UI 路由（39 个独立入口文件），3 条纯 redirect（含 `/works` 与 `/work/*` 历史地址的跳转）。/today 是 / 的 alias。feature关闭页仍计入分母，未擅自开启。本次纳入38条UI路由（38个独立入口文件），排除/star；excluded_by_user表示用户明确排除，不等于迁移完成。
+
+计数按移除作业功能后的路由表更新；下方按批次与源码版本记录的数字保留当时口径。
 
 | route/workspace | 当前入口（src/） | desktop 所有者 | mobile 所有者 | 共享业务所有者 | 状态 | 验证证据 | 阻塞及下一动作 | manual_ui_status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -21,10 +23,6 @@
 | /calendar/suggestions（feature: activityCalendar） | pages/calendar/suggestions.vue | pages/calendar/calendarSuggestionsDesktop.css + calendar/public-calendarDesktop.css + components/calendar/*Desktop.css | pages/calendar/calendarSuggestionsMobile.css + calendar/public-calendarMobile.css + components/calendar/*Mobile.css | 原页面/订阅/私人事项/建议控制器 | verified_nonbrowser | B08：307行为/183 Node/CSS/build | 原用户视图/权限/开关保持；人工UI待做 | pending |
 | /admin/ledger | pages/ledger/admin.vue | pages/ledger/ledgerAdminDesktop.css + cart-workspaceDesktop.css + 组件Desktop.css | pages/ledger/ledgerAdminMobile.css + cart-workspaceMobile.css + 组件Mobile.css | 原账房/目录/方案/收据控制器 | verified_nonbrowser | B11：38行为/204 Node/CSS/build | 草稿/收据单实例/目录版本保持；人工UI待做 | pending |
 | /calendar/admin（feature: activityCalendar） | pages/calendar/admin.vue | pages/calendar/calendarAdminDesktop.css + calendar/public-calendarDesktop.css + components/calendar/*Desktop.css | pages/calendar/calendarAdminMobile.css + calendar/public-calendarMobile.css + components/calendar/*Mobile.css | 原页面/订阅/私人事项/建议控制器 | verified_nonbrowser | B08：307行为/183 Node/CSS/build | 原用户视图/权限/开关保持；人工UI待做 | pending |
-| /works（feature: workSystem） | pages/work/index.vue | pages/work/workIndexDesktop.css + 功能组件Desktop.css | pages/work/workIndexMobile.css + 功能组件Mobile.css | 原页面/文档/兼容性控制器 | verified_nonbrowser | B12：19行为/216 Node/CSS/build | 原功能开关/有序文档保持；人工UI待做 | pending |
-| /work/new（feature: workSystem） | pages/work/editor.vue | pages/work/workEditorDesktop.css + 功能组件Desktop.css | pages/work/workEditorMobile.css + 功能组件Mobile.css | 原页面/文档/兼容性控制器 | verified_nonbrowser | B12：19行为/216 Node/CSS/build | 原功能开关/有序文档保持；人工UI待做 | pending |
-| /work/:id（feature: workSystem） | pages/work/detail.vue | pages/work/workDetailDesktop.css + 功能组件Desktop.css | pages/work/workDetailMobile.css + 功能组件Mobile.css | 原页面/文档/兼容性控制器 | verified_nonbrowser | B12：19行为/216 Node/CSS/build | 原功能开关/有序文档保持；人工UI待做 | pending |
-| /work/:id/edit（feature: workSystem） | pages/work/editor.vue | pages/work/workEditorDesktop.css + 功能组件Desktop.css | pages/work/workEditorMobile.css + 功能组件Mobile.css | 原页面/文档/兼容性控制器 | verified_nonbrowser | B12：19行为/216 Node/CSS/build | 原功能开关/有序文档保持；人工UI待做 | pending |
 | /cart | pages/tools/cart.vue | pages/tools/cartPageDesktop.css + cart-workspaceDesktop.css + 组件Desktop.css | pages/tools/cartPageMobile.css + cart-workspaceMobile.css + 组件Mobile.css | 原账房/目录/方案/收据控制器 | verified_nonbrowser | B11：38行为/204 Node/CSS/build | 草稿/收据单实例/目录版本保持；人工UI待做 | pending |
 | /inventory | pages/inventory/index.vue | pages/inventory/inventoryWorkspaceDesktop.css + components/inventory/*Desktop.css/视图 | pages/inventory/inventoryWorkspaceMobile.css + components/inventory/*Mobile.css/视图 | pages/inventory/index.vue + 原奖励控制器 | verified_nonbrowser | B02–B05：真实父级/A1/A2/259行为/CSS/build | 无阻塞；人工UI待做 | pending |
 | /operator | pages/operator/index.vue | pages/operator/operatorWorkspaceDesktop.css + components/operator/*Desktop.css + styles/operator-ledger-card.v*Desktop.css | pages/operator/operatorWorkspaceMobile.css + components/operator/*Mobile.css + styles/operator-ledger-card.v*Mobile.css | 原页面/功能组件控制器 | verified_nonbrowser | B06：321行为/262 Node/static/build | 无阻塞；人工UI待做 | pending |
@@ -163,18 +161,11 @@
 - `node --test test/cartBudget.test.js test/ledgerCatalog.test.js test/pcMobileStyleOwnership.test.js test/overlayLayering.test.js test/responsiveViewport.test.js`：204/204。原viewport断言跟随真实模块样式；以PostCSS父媒体检查代替会跨文件误匹配的正则，并补实际1180px底部留白检查。
 - `npm run build`、`git diff --check`成功；日志 `.test-artifacts/pc-mobile-layered/batch-11-*.log`。通知/日志提交补记 `a907933`；本批保存标题 `refactor(ledger): 隔离账房与方案收据双端布局`。完整路由23/43，人工UI仍pending。
 
-## B12：作业系统四路由与真实文档展示（L1样式归属）
-
-- 列表、详情、同一新建/编辑入口及WorkCard/问题清单/兼容性结果共6个SFC接入独立双端CSS；页面1080px、内容767px，原900px内容分栏保持。所有模板/控制器逐字不变，功能封存开关、路由、权限与标准文档顺序不变。
-- 816组原局部样式投影一致；页面/卡片另外显式持有原main.css中匹配其静态类名的41条继承几何（章节、元数据与卡片排布等），当前局部覆盖仍在后；页面主区/内容宽度默认值独立持有。清理矛盾媒体块共3343字节。
-- `npx --no-install vitest run behavior/workUx.spec.js behavior/workEditorHeader.spec.js`：19/19。新增4个两端用例，标题/回合说明/等待时长/动作节点顺序与焦点、旧版原始数据展开/返回页码保持，resize零额外读取、保存、兼容性请求。
-- `node --test test/workApi.test.js test/workEditor.test.js test/workPages.test.js test/pcMobileStyleOwnership.test.js test/overlayLayering.test.js`：216/216。`npm run build`、`git diff --check`成功；日志 `.test-artifacts/pc-mobile-layered/batch-12-*.log`。账房提交补记 `d0476c8`；本批保存标题 `refactor(work): 拆分作业文档与详情双端展示`。完整路由27/43，人工UI仍pending。
-
 ## B13：内测资格与容量管理（L1样式归属）
 
 - 两页面与资格说明、交流群弹窗共4个SFC独立双端CSS；页面1080px、说明767px、群弹窗600px，原内容阈值保留。内测落地页显式持有原无侧栏全宽主区，管理员页面保留站点主区。所有模板/控制器逐字不变，原同意版本、候补、权限与容量限制不变。
 - 544组源码声明投影一致，清除矛盾媒体块6635字节。`npx --no-install vitest run behavior/beta*.spec.js`：30/30；新增4个两端用例，规则展开/同意/焦点、扩容目标/原因/禁用状态保持，resize无报名、取消、刷新或容量写入。
-- `node --test test/beta*.test.js test/pcMobileStyleOwnership.test.js test/overlayLayering.test.js test/responsiveViewport.test.js`：234/234。`npm run build`、`git diff --check`成功；日志 `.test-artifacts/pc-mobile-layered/batch-13-*.log`。作业提交补记 `475b00d`；本批保存标题 `refactor(beta): 分离内测资格与容量双端展示`。完整路由29/43，人工UI仍pending。
+- `node --test test/beta*.test.js test/pcMobileStyleOwnership.test.js test/overlayLayering.test.js test/responsiveViewport.test.js`：234/234。`npm run build`、`git diff --check`成功；日志 `.test-artifacts/pc-mobile-layered/batch-13-*.log`。本批保存标题 `refactor(beta): 分离内测资格与容量双端展示`。完整路由29/43，人工UI仍pending。
 
 ## B14：认证、异常入口与账号连接（L2；鉴权/权限控制器未改）
 

@@ -24,7 +24,7 @@
 | 管理端 UI | `YuanHub/src/pages/operator/admin.vue` 列表/弹窗用首字占位图（`monogram`），无任何图片字段 |
 | 养成页 UI | `YuanHub/src/pages/operator/index.vue` 密探卡为「密」字印章 + 首字占位 |
 | 后端文件能力 | 无上传接口、无用户内容静态托管；但 `application.yml` 已开 `spring.servlet.multipart.max-file-size: 500KB` |
-| 既有头像约定 | 老前端 `public/avatar/{name}.webp` 本地静态文件；生产 CDN `cos.yituliu.cn/image2/avatar/{charId}.png`；`YuanHub` 侧 `src/data/avatars.js` 的 12 位密探头像仅用于作业卡静态样例 |
+| 既有头像约定 | 老前端 `public/avatar/{name}.webp` 本地静态文件；生产 CDN `cos.yituliu.cn/image2/avatar/{charId}.png`；`YuanHub` 侧 `src/data/avatars.js` 的 12 位密探头像仅用于历史静态样例 |
 
 结论：头像功能是全新铺设，文件摆放位置与数据契约由本设计一次性定死，不留后续改契约的余地。
 

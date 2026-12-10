@@ -41,7 +41,6 @@ class BetaAccessPolicyTest {
             "/v1/recruitment/catalog",
             "/v1/operator/catalog",
             "/v1/operator/share/view/{token}",
-            "/v1/works",
             "/v1/reports",
             "/v1/notifications",
             "/v1/admin/beta",

@@ -9,7 +9,6 @@ JSON 文件表示可交换的数据事实，HTTP API 表示某种凭据允许执
 | `myshare-inventory-exchange` | 2 | 正式，推荐 | [库存 V2](../exchange-specs/inventory-v2.md) |
 | `myshare-operator-exchange` | 5 | 正式，完整备份推荐 | [密探 V5](../operator-growth-data-exchange-protocol-v5.md) |
 | `yuanhub.recruitment.v1`（schema 字段） | 1 | 正式，JWT 备份恢复 | [招募 V1](./recruitment-v1.md) |
-| `yuanhub-work` | 1 | 正式，原生作业已实现 | [Work V1](../exchange-specs/work-v1.md) |
 
 ## 支持矩阵
 
@@ -24,8 +23,6 @@ JSON 文件表示可交换的数据事实，HTTP API 表示某种凭据允许执
 | 密探 V2 导入/导出 | 保留 | `operator:write/export` | 兼容旧版 |
 | 密探 V3/V4 导入/导出 | 保留；无法完整表达突破 | 扫描写入，不能导出这些版本 | 兼容旧版 |
 | 招募 V1 导出/预览/提交 | 支持，需 JWT/Beta | 无接口或 Scope | JWT 正式；Token 尚未实现 |
-| Work V1 原生创作 | JWT owner 接口 | 无作业 Scope | JWT 正式；Token 尚未实现 |
-| Work 公开读取/兼容性预览 | 公共访问 | 不需要 Token | 正式；Adapter 部分支持 |
 | 读取已发布成就目录 | 站内 JWT | 部署方提供的固定只读 Key | 按部署配置启用；见[成就目录 API](./api.md#已发布成就目录) |
 | 星石完整识别背包与经验同步 | JSON 补传预览/确认；原备份导入导出保留 | `maayuan-star-inventory` v1，`star:sync:write` | 已实现；见[星石 API](./api-star.md) |
 | MaaYuan 密探采集非成功诊断 | MaaYuan 诊断中心按运营权限读取 | multipart schema_version=1，现有有效连接码即可，无新增 Scope | 已实现；见[API 参考](./api.md)，上线状态另行确认 |
@@ -39,7 +36,7 @@ JSON 文件表示可交换的数据事实，HTTP API 表示某种凭据允许执
 
 旧版继续读取不代表无损转换。V2/V3/V4 缺失的等级突破、V2/V3 无法表达的独立化极事实，不能从旧标量、当前 UI 或历史观测猜测。完整备份应向 V5 迁移，读取旧文件保留未知事实。服务端密探 export 的默认仍是 V2，新备份必须明确传 `version=5`。
 
-招募通过 `schema` 字符串识别版本，不强行改造成库存的 `format/version` 结构。Work 的 `conversion.status`、目标 Adapter 支持度与协议版本独立；只有 `exact` 才有可用目标文档。草案或未来格式没有正式承诺，见[缺口](./gaps.md)。
+招募通过 `schema` 字符串识别版本，不强行改造成库存的 `format/version` 结构。草案或未来格式没有正式承诺，见[缺口](./gaps.md)。
 
 ## 校验与覆盖
 

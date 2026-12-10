@@ -11,7 +11,6 @@ export const VIEWPORTS = {
 export const PAGES = [
   { id: 'cart', path: '/cart', label: '广陵账房', requiresAuth: false },
   { id: 'stronghold', path: '/stronghold', label: '据点速查', requiresAuth: false },
-  { id: 'works', path: '/works', label: '作业广场', requiresAuth: false },
   { id: 'changelog', path: '/changelog', label: '更新日志', requiresAuth: false },
   { id: 'demo', path: '/demo', label: '养成规划演示', requiresAuth: false },
   { id: 'login', path: '/login', label: '登录页', requiresAuth: false },
