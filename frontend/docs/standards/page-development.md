@@ -53,9 +53,9 @@ frontend/src/pages/<模块>/
 现有示例包括：
 
 - `frontend/src/pages/today/index.vue`
-- `frontend/src/pages/work/index.vue`
-- `frontend/src/pages/work/detail.vue`
+- `frontend/src/pages/operator/index.vue`
 - `frontend/src/pages/tools/cart.vue`
+- `frontend/src/pages/feedback/index.vue`
 
 例如材料价值页可放在：
 

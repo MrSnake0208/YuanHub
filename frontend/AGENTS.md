@@ -4,7 +4,7 @@
 
 # AGENTS.md — MaaYuan Share（YuanHub）
 
-本仓库是 **MaaYuan Share 作业分享站**（Vue 3 + Vite + vue-router 4）的复刻/自建实现。
+本仓库最初是 **MaaYuan Share 作业分享站**（Vue 3 + Vite + vue-router 4）的复刻/自建实现，现已发展为 YuanHub 自有站点。
 
 本目录保留独立安装、测试和构建能力；开发服务统一使用根 `./dev.sh`，版本控制统一由根 Git 仓库管理。
 

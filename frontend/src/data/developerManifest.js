@@ -89,17 +89,6 @@ export const developerDocuments = [
     "downloads": []
   },
   {
-    "id": "api-work",
-    "title": "作业与兼容性",
-    "path": "/developers/api/work",
-    "source": "developers/api-work.md",
-    "version": "V1",
-    "status": "部分支持",
-    "summary": "原生创作、公开读取与 Adapter 边界",
-    "updated": "2026-10-18",
-    "downloads": []
-  },
-  {
     "id": "protocols",
     "title": "数据交换协议",
     "path": "/developers/protocols",
@@ -154,31 +143,6 @@ export const developerDocuments = [
       "developers/schemas/recruitment-exchange-v1.schema.json",
       "developers/examples/recruitment-v1.json"
     ]
-  },
-  {
-    "id": "work-v1",
-    "title": "Work V1",
-    "path": "/developers/protocols/work-v1",
-    "source": "exchange-specs/work-v1.md",
-    "version": "V1",
-    "status": "正式协议",
-    "summary": "自动战斗作业的原生语义格式",
-    "updated": "2026-10-18",
-    "downloads": [
-      "exchange-specs/schemas/work-protocol-v1.schema.json",
-      "exchange-specs/examples/work-v1.json"
-    ]
-  },
-  {
-    "id": "work-adapters",
-    "title": "Work Adapter",
-    "path": "/developers/protocols/work-adapters",
-    "source": "exchange-specs/work-adapters-v1.md",
-    "version": "V1",
-    "status": "部分支持",
-    "summary": "MaaYuan 与 YuanAssist 映射规则",
-    "updated": "2026-10-18",
-    "downloads": []
   },
   {
     "id": "operator-v4",

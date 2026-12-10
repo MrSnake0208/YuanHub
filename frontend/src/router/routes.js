@@ -3,7 +3,7 @@ import { ADMIN_PERMISSIONS } from '../utils/authPermissions.js'
 
 // {
 //     path: '/',  访问路径
-//     text: '作业广场',  导航展示的文本
+//     text: '礼包计算',  导航展示的文本
 //     name: 'plaza',  路由名称
 //     display: true,   是否展示在导航栏
 //     module: 'plaza',  在导航栏中所属的模块
@@ -142,66 +142,8 @@ export const routes = [
         component: () => import('/src/pages/redeem/admin.vue'),
         meta: { requiresAuth: true, requiredPermission: 'activity_calendar:write', feature: FEATURE_KEYS.REDEEM_CODES, featureFallback: '/', title: '兑换码管理 — 鸢鸢相抱 · YuanHub' }
     },
-    {
-        path: '/works',
-        text: '作业广场',
-        name: 'works',
-        display: true,
-        module: 'work',
-        icon: 'layout-grid',
-        component: () => import('/src/pages/work/index.vue'),
-        meta: {
-            title: '作业广场 — 鸢鸢相抱 · YuanHub',
-            feature: FEATURE_KEYS.WORK_SYSTEM,
-            featureFallback: '/'
-        }
-    },
-    {
-        path: '/work/new',
-        text: '新建作业',
-        name: 'work-new',
-        display: false,
-        module: 'work',
-        icon: 'file-plus',
-        component: () => import('/src/pages/work/editor.vue'),
-        meta: {
-            title: '新建作业 — 鸢鸢相抱 · YuanHub',
-            requiresAuth: true,
-            feature: FEATURE_KEYS.WORK_SYSTEM,
-            featureFallback: '/'
-        }
-    },
-    {
-        path: '/work/:id',
-        text: '通关作业',
-        name: 'detail',
-        display: false,
-        module: 'work',
-        icon: 'file-text',
-        component: () => import('/src/pages/work/detail.vue'),
-        props: true,
-        meta: {
-            title: '通关作业 — 鸢鸢相抱 · YuanHub',
-            feature: FEATURE_KEYS.WORK_SYSTEM,
-            featureFallback: '/'
-        }
-    },
-    {
-        path: '/work/:id/edit',
-        text: '编辑作业',
-        name: 'work-edit',
-        display: false,
-        module: 'work',
-        icon: 'file-pen-line',
-        component: () => import('/src/pages/work/editor.vue'),
-        props: true,
-        meta: {
-            title: '编辑作业 — 鸢鸢相抱 · YuanHub',
-            requiresAuth: true,
-            feature: FEATURE_KEYS.WORK_SYSTEM,
-            featureFallback: '/'
-        }
-    },
+    { path: '/works', redirect: '/', display: false },
+    { path: '/work/:pathMatch(.*)*', redirect: '/', display: false },
     {
         path: '/cart',
         text: '广陵账房 · 礼包计算器',

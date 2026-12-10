@@ -4,7 +4,6 @@ export const FEATURE_KEYS = Object.freeze({
   STAR_COMPLETION: 'starCompletion',
   STAR_COMPLETION_DEMO: 'starCompletionDemo',
   OPERATOR_GROWTH_TRACKING: 'operatorGrowthTracking',
-  WORK_SYSTEM: 'workSystem',
   RECRUITMENT_ARCHIVE: 'recruitmentArchive',
   ACTIVITY_CALENDAR: 'activityCalendar',
   REDEEM_CODES: 'redeemCodes',
@@ -24,7 +23,6 @@ export const FEATURE_FLAGS = Object.freeze({
   // Explicit development-only opt-in URL; no demo module is imported in a production build.
   [FEATURE_KEYS.STAR_COMPLETION_DEMO]: isViteDev && typeof location !== 'undefined' && new URLSearchParams(location.search).get('star_completion_demo') === '1',
   [FEATURE_KEYS.OPERATOR_GROWTH_TRACKING]: true,
-  [FEATURE_KEYS.WORK_SYSTEM]: false,
   [FEATURE_KEYS.RECRUITMENT_ARCHIVE]: true,
   [FEATURE_KEYS.ACTIVITY_CALENDAR]: true,
   [FEATURE_KEYS.REDEEM_CODES]: true,

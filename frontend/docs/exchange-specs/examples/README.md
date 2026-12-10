@@ -11,10 +11,6 @@
 
 - [`operator-v2-listed-snapshot.json`](./operator-v2-listed-snapshot.json)：旧版局部养成快照，展示历史 camelCase 字段。
 
-作业 v1：
-
-- [`work-v1.json`](./work-v1.json)：包含基础动作、目标切换、等待、检测与密探专属动作的完整示例。
-
 密探 v3 示例继续放在权威目录 [`../../examples/operator-growth-exchange-v3/`](../../examples/operator-growth-exchange-v3/) 中，避免复制后发生漂移。
 
 密探完整备份新接入推荐 V5；兼容示例和招募示例入口：

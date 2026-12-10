@@ -157,7 +157,7 @@ export default defineConfig(({ mode }) => {
           id: '/',
           name: 'YuanHub · 鸢鸢相抱',
           short_name: 'YuanHub',
-          description: '代号鸢 / 如鸢礼包计算、库存清点、密探与通关作业工具。',
+          description: '代号鸢 / 如鸢礼包计算、库存清点与密探工具。',
           lang: 'zh-CN',
           start_url: '/',
           scope: '/',
