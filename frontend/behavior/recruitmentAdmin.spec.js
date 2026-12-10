@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import RecruitmentAdmin from '../src/pages/recruitment/admin.vue'
 import * as api from '../src/api/recruitment.js'
 import { getOperatorCatalog } from '../src/api/operator.js'
@@ -17,9 +17,11 @@ vi.mock('../src/api/recruitment.js', () => ({ listAdminRecruitmentCatalog: vi.fn
 
 const button = (wrapper, text) => wrapper.findAll('button').find(item => item.text().includes(text))
 const input = (wrapper, label) => wrapper.findAll('label').find(item => item.text().startsWith(label)).get('input')
+// 搜索框只有 aria-label，可见文字是占位符。
+const search = wrapper => wrapper.get('[aria-label="搜索卡池"]')
 const poolRow = '[aria-label="卡池目录列表"] button'
 const selectPool = wrapper => wrapper.get(poolRow).trigger('click')
-const poolNames = wrapper => wrapper.findAll(poolRow).map(row => row.get('.pool-title-row strong').text())
+const poolNames = wrapper => wrapper.findAll(poolRow).map(row => row.get('.adm-catalog-title strong').text())
 function render(width = 1440) {
   installViewport(width)
   return mount(RecruitmentAdmin, { attachTo: document.body, global: { stubs: { IslandSidebar: true, SiteFooter: true, RouterLink: RouterLinkStub } } })
@@ -47,7 +49,7 @@ it('管理列表常驻池优先并保留其他卡池顺序，搜索仍准确且�
   const wrapper = render()
   await flushPromises()
   expect(poolNames(wrapper)).toEqual(['绣衣天下', '绣衣天下', '新卡池', '旧池'])
-  await input(wrapper, '搜索卡池').setValue('旧池')
+  await search(wrapper).setValue('旧池')
   expect(poolNames(wrapper)).toEqual(['旧池'])
   expect(pools).toEqual(original)
   expect(api.updateAdminRecruitmentPool).not.toHaveBeenCalled()
@@ -81,7 +83,10 @@ it('批量导入旧目录JSON仍只新增不存在卡池并显示结果', async 
   const wrapper = render()
   await flushPromises()
   const document = { catalog_revision: 'legacy', pools: [{ pool_id: 'legacy-a', game: '代号鸢', name: '旧池', up_agent_ids: [], up_agent_names: [] }] }
-  const picker = wrapper.get('input[type="file"]')
+  await button(wrapper, '批量导入 JSON').trigger('click')
+  await flushPromises()
+  // 导入对话框挂在 body 上，文件输入不在页面子树里。
+  const picker = new DOMWrapper(globalThis.document.body.querySelector('input[type="file"]'))
   Object.defineProperty(picker.element, 'files', { configurable: true, value: [{ text: vi.fn().mockResolvedValue(JSON.stringify(document)) }] })
   await picker.trigger('change')
   await flushPromises()
@@ -187,13 +192,13 @@ it('有未保存修改时返回目录会确认，取消确认则保留编辑器'
   await input(wrapper, '卡池名称').setValue('草稿名字')
 
   dialogConfirm.mockResolvedValueOnce(false)
-  await button(wrapper, '返回卡池目录').trigger('click')
+  await button(wrapper, '返回列表').trigger('click')
   await flushPromises()
   expect(wrapper.find('form').exists()).toBe(true)
   expect(input(wrapper, '卡池名称').element.value).toBe('草稿名字')
 
   dialogConfirm.mockResolvedValueOnce(true)
-  await button(wrapper, '返回卡池目录').trigger('click')
+  await button(wrapper, '返回列表').trigger('click')
   await flushPromises()
   expect(wrapper.find('form').exists()).toBe(false)
 })
@@ -203,19 +208,27 @@ it('409保留草稿聚焦错误；网络重试不会改变稳定槽ID', async ()
   await flushPromises()
   await selectPool(wrapper)
   await input(wrapper, '卡池名称').setValue('草稿名字')
-  api.updateAdminRecruitmentPool.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 })).mockRejectedValueOnce(new Error('network'))
+  api.updateAdminRecruitmentPool.mockRejectedValueOnce(new Error('network'))
 
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(input(wrapper, '卡池名称').element.value).toBe('草稿名字')
   expect(document.activeElement).toBe(wrapper.get('[role=alert]').element)
 
-  await wrapper.get('form').trigger('submit')
-  await flushPromises()
   const first = api.updateAdminRecruitmentPool.mock.calls[0][1].up_agents
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(api.updateAdminRecruitmentPool.mock.calls[2][1].up_agents).toEqual(first)
+  expect(api.updateAdminRecruitmentPool.mock.calls[1][1].up_agents).toEqual(first)
+
+  // 目录已被他人更新时编辑器进入核对态：草稿仍保留，但不再就地覆盖服务器版本。
+  api.updateAdminRecruitmentPool.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }))
+  await input(wrapper, '卡池名称').setValue('草稿名字 2')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(input(wrapper, '卡池名称').element.value).toBe('草稿名字 2')
+  expect(wrapper.get('[role=alert]').text()).toContain('目录已被其他管理员更新')
+  expect(document.activeElement).toBe(wrapper.get('[role=alert]').element)
+  expect(wrapper.find('[aria-label="最新版本核对"]').exists()).toBe(false)
 })
 
 it('权限或登录身份变化清草稿，旧管理员读写迟到不能混入新身份', async () => {
@@ -274,8 +287,8 @@ it('重复正式UP阻止写入；停用卡池需要明确确认后才提交', as
 it('三状态筛选和ID搜索保留隐藏池，隐藏确认取消无写入，恢复不沿用默认启用', async () => {
   api.listAdminRecruitmentCatalog.mockResolvedValue({ pools: [pool(), { ...pool(), pool_id: 'disabled', name: '停用池', enabled: false }, { ...pool(), pool_id: 'hidden', name: '隐藏池', hidden: true, enabled: false }] })
   const wrapper = render(); await flushPromises()
-  const filter = wrapper.findAll('.toolbar select')[1]
-  await filter.setValue('hidden')
+  const statusFilter = label => wrapper.get('[aria-label="按状态筛选"]').findAll('button').find(item => item.text() === label)
+  await statusFilter('已隐藏').trigger('click')
   expect(wrapper.findAll(poolRow)).toHaveLength(1)
   expect(wrapper.text()).toContain('隐藏池')
   await wrapper.get('input[type="search"]').setValue('hidden')
@@ -283,11 +296,11 @@ it('三状态筛选和ID搜索保留隐藏池，隐藏确认取消无写入，�
   await selectPool(wrapper)
   expect(wrapper.get('.status-option input[value="hidden"]').element.checked).toBe(true)
   expect(wrapper.get('.fields select').element.disabled).toBe(true)
-  expect(wrapper.text()).toContain('先隐藏错误卡池，再新建正确卡池')
+  expect(wrapper.text()).toContain('录错请先隐藏原卡池，再新建正确卡池')
   await wrapper.get('.status-option input[value="disabled"]').setValue()
   await wrapper.get('form').trigger('submit'); await flushPromises()
   expect(api.updateAdminRecruitmentPool.mock.calls[0][1]).toMatchObject({ hidden: false, enabled: false })
-  await wrapper.findAll('.toolbar select')[1].setValue('enabled')
+  await statusFilter('正常').trigger('click')
   await wrapper.get('input[type="search"]').setValue('')
   await selectPool(wrapper)
   await wrapper.get('.status-option input[value="hidden"]').setValue()
@@ -312,11 +325,13 @@ it('隐藏后修改名称日期保留隐藏，422保留草稿，409核对最新�
   api.updateAdminRecruitmentPool.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }))
   await wrapper.get('form').trigger('submit'); await flushPromises()
   api.listAdminRecruitmentCatalog.mockResolvedValue({ pools: [{ ...pool(), name: '另一管理员的名字', hidden: true, revision: 9 }] })
-  await button(wrapper, '读取最新版本供核对').trigger('click'); await flushPromises()
-  expect(wrapper.text()).toContain('另一管理员的名字')
+  await button(wrapper, '读取最新').trigger('click'); await flushPromises()
+  expect(wrapper.get('[aria-label="最新版本核对"]').text()).toContain('另一管理员的名字')
   expect(input(wrapper, '卡池名称').element.value).toBe('隐藏池修正')
+  // 冲突态下只做核对，不自动用草稿覆盖他人修改。
+  const calls = api.updateAdminRecruitmentPool.mock.calls.length
   await wrapper.get('form').trigger('submit'); await flushPromises()
-  expect(api.updateAdminRecruitmentPool.mock.calls[2][1]).toMatchObject({ hidden: true, expected_revision: 2 })
+  expect(api.updateAdminRecruitmentPool.mock.calls).toHaveLength(calls)
 })
 
 it('隐藏确认期间切换管理员不会将旧草稿提交给新身份', async () => {

@@ -6,6 +6,7 @@ import discPresets from '../src/data/operatorDiscPresets.json'
 
 const events = vi.hoisted(() => ({ handler: null }))
 vi.mock('vue-router', () => ({
+  RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
   useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn() }),
   useRoute: () => ({ query: {}, path: '/operator' }),
   onBeforeRouteLeave: () => {}, onBeforeRouteUpdate: () => {},

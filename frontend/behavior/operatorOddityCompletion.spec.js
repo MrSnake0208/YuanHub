@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 const skin = vi.hoisted(() => ({ version: 'v3' }))
 const events = vi.hoisted(() => ({ handler: null }))
 vi.mock('vue-router', () => ({
+  RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
   useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn() }),
   useRoute: () => ({ query: {}, path: '/operator' }),
   onBeforeRouteLeave: () => {}, onBeforeRouteUpdate: () => {},

@@ -8,6 +8,11 @@ Object.defineProperties(HTMLDialogElement.prototype, {
   showModal: { configurable: true, value() { this.setAttribute('open', '') } },
   close: { configurable: true, value() { this.removeAttribute('open'); this.dispatchEvent(new Event('close')) } }
 })
+// jsdom 不实现布局滚动与过渡动画查询；行为测试只验证调用时机与顺序，几何和动画仍由浏览器验收。
+Object.defineProperties(Element.prototype, {
+  scrollIntoView: { configurable: true, writable: true, value() {} },
+  getAnimations: { configurable: true, writable: true, value: () => [] }
+})
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()

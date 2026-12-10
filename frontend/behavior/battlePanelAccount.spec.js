@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import BattlePanel from '../src/pages/tools/battle-panel.vue'
 import { battlePanelAccountEntries } from '../src/utils/battlePanelAccount.js'
 import { auth } from '../src/store/auth.js'
@@ -43,7 +43,10 @@ const loadout = id => ({ account_id: id, generation: 7, loadouts: { [operatorId]
 const source = () => ({ catalog: operators, current: current('a'), state: state('a'), loadout: loadout('a'), account: { id: 'a', game: '代号鸢' } })
 let wrapper
 const page = () => wrapper = mount(BattlePanel, { global: { stubs: { IslandSidebar: true, CompactToolHeader: true } } })
-const pick = () => wrapper.get('.bp-picker .battle-picker-grid button').trigger('click')
+// 选人面板改成挂在 body 上的弹层：先打开当前站位的选人弹层，再在弹层里挑人。
+const picker = () => new DOMWrapper(document.body.querySelector('.bp-picker'))
+const openPicker = () => wrapper.get('.bp-panel-empty').trigger('click')
+const pick = async () => { await openPicker(); await picker().get('.battle-picker-grid button').trigger('click') }
 const settle = async () => { await vi.advanceTimersByTimeAsync(300); await flushPromises() }
 
 beforeEach(() => {
@@ -65,7 +68,8 @@ it('从已招募头像带入真实养成、奇闻和装备，切换两套图鉴�
   const rows = current('a'), before = structuredClone(rows)
   getOperatorCurrent.mockResolvedValue(rows)
   page(); await flushPromises(); vi.useFakeTimers()
-  expect(wrapper.get('.bp-picker .slot-count').text()).toBe('Lv80')
+  await openPicker(); await flushPromises()
+  expect(picker().get('.slot-count').text()).toBe('Lv80')
   await pick(); await settle()
   expect(previewBattlePanel.mock.lastCall[0].members[0]).toMatchObject({ id: 1, pos: 1, level: 80, breakthrough: 8, potential: 12, star: 25, awakened: true,
     discs: [2], oddities: { 101: 2600, 102: 450, 103: 1250 }, stones: [{ id: 9, level: 36, breakthrough: 3 }], base_override: null })
@@ -91,14 +95,15 @@ it('各账号保留独立试算草稿，返回旧账号不会覆盖手动修改�
   auth.isLoggedIn = false; await flushPromises()
   expect(wrapper.find('.bp-member').exists()).toBe(false)
   expect(wrapper.find('.bp-result-row').exists()).toBe(false)
-  expect(wrapper.find('.bp-picker .slot-count').exists()).toBe(false)
+  expect(picker().find('.slot-count').exists()).toBe(false)
 })
 
 it('延迟返回的账号数据不能进入另一个账号，错误归属的响应拒绝带入', async () => {
   let finish
   getOperatorCurrent.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   page(); await flushPromises()
-  expect(wrapper.get('.bp-picker .battle-picker-grid button').attributes('disabled')).toBeDefined()
+  await openPicker(); await flushPromises()
+  expect(picker().get('.battle-picker-grid button').attributes('disabled')).toBeDefined()
   activeAccount.set('b'); await flushPromises()
   finish(current('a')); await flushPromises(); vi.useFakeTimers(); await pick(); await settle()
   expect(previewBattlePanel.mock.lastCall[0].members[0].level).toBe(60)
@@ -144,13 +149,13 @@ it('拒绝跨账号与跨版本星石，显式卸装不回退到旧星石，其�
 it('读取验收文件期间切换账号，旧文件不能进入新账号工作区', async () => {
   page(); await flushPromises()
   let finish
-  const input = wrapper.get('.bp-replay input[type=file]')
+  const input = wrapper.get('.bp-panel-foot input[type=file]')
   Object.defineProperty(input.element, 'files', { value: [{ size: 200, text: () => new Promise(resolve => { finish = resolve }) }] })
   await input.trigger('change')
   activeAccount.set('b'); await flushPromises()
   finish(JSON.stringify({ format: 'yuanhub-battle-cases-v1', cases: [{ title: 'A 的验收数据', input: { members: [{ id: 1, pos: 1 }] } }] }))
   await flushPromises()
-  expect(wrapper.find('.bp-replay select').exists()).toBe(false)
+  expect(wrapper.find('.bp-panel-foot select').exists()).toBe(false)
   expect(wrapper.find('.bp-member').exists()).toBe(false)
 })
 
