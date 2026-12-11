@@ -226,34 +226,40 @@ async function addToRoster() {
   prompt.busy = true
   const { accountId, game } = prompt.token
   const outstanding = new Set(prompt.selected)
+  const canAdd = () => rosterPrompt.value === prompt && matches(prompt.token) && writable.value
   for (const operatorId of prompt.selected) {
-    if (rosterPrompt.value !== prompt || !matches(prompt.token) || !writable.value) break
-    const entry = prompt.entries[operatorId]
+    if (!canAdd()) break
     const agent = prompt.agents.find(item => item.id === operatorId)
     const baseId = agent.sp_of || agent.spOf || operatorId
-    // 名册会同步本体与照影的等级和修为，缺少目标条目时也可能已有共享养成。
-    const shared = !entry && state.operators.some(form =>
-      (form.sp_of || form.spOf || form.id) === baseId && (prompt.entries[form.id]?.level > 0 || prompt.entries[form.id]?.elite > 0)
-    )
-    const patch = { star_level: 1, expected_revision: entry?.revision ?? 0 }
-    if (!shared && !(entry?.level > 0)) {
-      patch.level = 1
-      if (!(entry?.elite > 0)) patch.elite = 1
-    }
-    try {
-      prompt.entries[operatorId] = await patchOperatorCurrent({ accountId, operatorId, game, patch })
-      prompt.added++
-      outstanding.delete(operatorId)
-    } catch (error) {
-      if (error.status !== 409 || !matches(prompt.token) || !writable.value) continue
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const entry = prompt.entries[operatorId]
+      if (isOperatorOwned(entry)) break
+      // 名册会同步本体与照影的等级和修为，缺少目标条目时也可能已有共享养成。
+      const shared = !entry && state.operators.some(form =>
+        (form.sp_of || form.spOf || form.id) === baseId && (prompt.entries[form.id]?.level > 0 || prompt.entries[form.id]?.elite > 0)
+      )
+      const patch = { star_level: 1, expected_revision: entry?.revision ?? 0, reason: 'manual_correction' }
+      if (!shared && !(entry?.level > 0)) {
+        patch.level = 1
+        if (!(entry?.elite > 0)) patch.elite = 1
+      }
       try {
-        const entries = await readRoster(prompt.token)
-        prompt.entries[operatorId] = entries[operatorId]
-        if (isOperatorOwned(entries[operatorId])) outstanding.delete(operatorId)
-      } catch {
-        // 保留这位密探，供玩家重试。
+        prompt.entries[operatorId] = await patchOperatorCurrent({ accountId, operatorId, game, patch })
+        prompt.added++
+        break
+      } catch (error) {
+        if (error.code !== 'operator_revision_conflict' || !canAdd()) break
+        // 加入本体或照影时，后端可能一并更新另一形态的版本。
+        try {
+          const entries = await readRoster(prompt.token)
+          if (!canAdd()) break
+          prompt.entries = entries
+        } catch {
+          break
+        }
       }
     }
+    if (isOperatorOwned(prompt.entries[operatorId])) outstanding.delete(operatorId)
   }
   if (rosterPrompt.value !== prompt || !matches(prompt.token)) return
   prompt.agents = prompt.agents.filter(agent => outstanding.has(agent.id))
