@@ -84,6 +84,9 @@ class SecurityConfig(
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/help/articles", "/v1/help/articles/*", "/v1/help/pages/*", "/v1/help/search")
                 .permitAll()
+                // 发布日志草稿由独立写入令牌校验，不走 JWT。
+                .requestMatchers(HttpMethod.POST, "/v1/release/changelog-draft")
+                .permitAll()
                 .anyRequest()
                 .authenticated()
         }

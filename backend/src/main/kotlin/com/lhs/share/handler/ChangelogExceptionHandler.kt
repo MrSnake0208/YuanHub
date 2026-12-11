@@ -2,6 +2,7 @@ package com.lhs.share.handler
 
 import com.lhs.share.hub.controller.changelog.AdminChangelogController
 import com.lhs.share.hub.controller.changelog.ChangelogController
+import com.lhs.share.hub.controller.changelog.ReleaseChangelogController
 import com.lhs.share.hub.controller.changelog.response.ChangelogError
 import com.lhs.share.hub.controller.changelog.response.ChangelogErrorResponse
 import com.lhs.share.hub.service.changelog.ChangelogApiException
@@ -15,7 +16,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = [ChangelogController::class, AdminChangelogController::class])
+@RestControllerAdvice(assignableTypes = [ChangelogController::class, AdminChangelogController::class, ReleaseChangelogController::class])
 class ChangelogExceptionHandler {
     @ExceptionHandler(ChangelogApiException::class)
     fun api(e: ChangelogApiException): ResponseEntity<ChangelogErrorResponse> =

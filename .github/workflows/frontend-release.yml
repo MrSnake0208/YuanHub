@@ -17,6 +17,15 @@ run-name: Deploy ${{ inputs.tag }} [${{ inputs.request }}]
 #   $YUANHUB_FRONTEND_DEPLOY_DIR/releases/<version>-<commit>/
 #   $YUANHUB_FRONTEND_DEPLOY_DIR/current -> releases/<version>-<commit>
 # Web 服务器（nginx 等）的 root 应指向 .../current。
+#
+# 发布公告链路（仅 phase=release 且部署与健康检查通过后运行，全部 continue-on-error，
+# 失败只打 warning，不影响部署结果）：
+#   从冻结提交的 CHANGELOG.md 取该版本区块 -> 写进 GitHub Release 正文 ->
+#   tools/release-card 渲染公告卡片并上传附件 -> 推送到 Discord -> 生成站内更新日志草稿。
+# 需要的 Secrets（frontend-production Environment）：
+#   secrets.YUANHUB_DISCORD_RELEASE_WEBHOOK（可逗号分隔多个，未配置则跳过）
+#   secrets.YUANHUB_CHANGELOG_DRAFT_TOKEN（未配置则跳过站内草稿）
+# 相关 Variables：vars.YUANHUB_FRONTEND_URL、vars.YUANHUB_BACKEND_URL（都已用于部署校验）。
 
 on:
   workflow_dispatch:
@@ -283,3 +292,148 @@ jobs:
               --notes-file "$notes" \
               --verify-tag
           fi
+
+      # 以下公告链路只在部署与健康检查都通过后运行，每一步都 continue-on-error：
+      # 任一环节失败只留 warning，不改变部署结果。
+      - name: Extract this version's changelog
+        id: changelog
+        if: ${{ inputs.phase == 'release' && hashFiles('CHANGELOG.md') != '' }}
+        continue-on-error: true
+        working-directory: .
+        run: |
+          echo "has=false" >> "$GITHUB_OUTPUT"
+          block="$RUNNER_TEMP/changelog.md"
+          if python3 -m scripts.changelog extract "$YUANHUB_VERSION" > "$block" && [ -s "$block" ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::CHANGELOG.md 没有 [$YUANHUB_VERSION] 区块，跳过公告链路"
+          fi
+
+      - name: Prepend changelog to the GitHub Release
+        if: ${{ steps.changelog.outputs.has == 'true' }}
+        continue-on-error: true
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRONTEND_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "> [!IMPORTANT]"
+            echo "> 网页版无需下载，打开 ${FRONTEND_URL} 即可；安卓客户端见附件或说明。"
+            echo
+            cat "$RUNNER_TEMP/changelog.md"
+            echo
+            echo "---"
+            echo
+            echo "- productVersion: \`${YUANHUB_VERSION}\`"
+            echo "- frontendCommit: \`${YUANHUB_RELEASE_COMMIT::7}\`"
+            echo "- deployedTo: \`${FRONTEND_URL}\`"
+            echo
+            echo "更新日志见 ${FRONTEND_URL%/}/changelog"
+          } > "$notes"
+          prerelease=()
+          case "$YUANHUB_VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --notes-file "$notes" "${prerelease[@]}"
+
+      - name: Install release card toolchain
+        if: ${{ steps.changelog.outputs.has == 'true' }}
+        continue-on-error: true
+        working-directory: .
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y fonts-noto-cjk
+          npm --prefix tools/release-card ci --no-audit --no-fund
+          (cd tools/release-card && npx playwright install --with-deps chromium)
+
+      - name: Render release card
+        if: ${{ steps.changelog.outputs.has == 'true' }}
+        continue-on-error: true
+        working-directory: .
+        env:
+          SITE_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
+        run: |
+          node tools/release-card/render.mjs \
+            --changelog CHANGELOG.md \
+            --version "$YUANHUB_VERSION" \
+            --site-url "$SITE_URL" \
+            --out "$RUNNER_TEMP/release-card-v${YUANHUB_VERSION}.png"
+
+      - name: Attach release card to the GitHub Release
+        if: ${{ steps.changelog.outputs.has == 'true' }}
+        continue-on-error: true
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          card="$RUNNER_TEMP/release-card-v${YUANHUB_VERSION}.png"
+          [ -s "$card" ] || { echo "::warning::公告卡片未生成，跳过上传"; exit 0; }
+          gh release upload "$RELEASE_TAG" "$card#release-card-v${YUANHUB_VERSION}.png" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Push release card to Discord
+        if: ${{ steps.changelog.outputs.has == 'true' }}
+        continue-on-error: true
+        working-directory: .
+        env:
+          YUANHUB_DISCORD_RELEASE_WEBHOOK: ${{ secrets.YUANHUB_DISCORD_RELEASE_WEBHOOK }}
+        run: |
+          if [ -z "${YUANHUB_DISCORD_RELEASE_WEBHOOK:-}" ]; then
+            echo "::warning::YUANHUB_DISCORD_RELEASE_WEBHOOK 未配置，跳过 Discord 推送"
+            exit 0
+          fi
+          card="$RUNNER_TEMP/release-card-v${YUANHUB_VERSION}.png"
+          [ -s "$card" ] || { echo "::warning::公告卡片未生成，跳过 Discord 推送"; exit 0; }
+          node tools/release-card/discord.mjs --card "$card" --version "$YUANHUB_VERSION" \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
+
+      - name: Create the in-site changelog draft
+        if: ${{ steps.changelog.outputs.has == 'true' }}
+        continue-on-error: true
+        working-directory: .
+        env:
+          DRAFT_TOKEN: ${{ secrets.YUANHUB_CHANGELOG_DRAFT_TOKEN }}
+          BACKEND_URL: ${{ vars.YUANHUB_BACKEND_URL }}
+        run: |
+          if [ -z "${DRAFT_TOKEN:-}" ]; then
+            echo "::warning::YUANHUB_CHANGELOG_DRAFT_TOKEN 未配置，跳过站内更新日志草稿"
+            exit 0
+          fi
+          if [ -z "${BACKEND_URL:-}" ]; then
+            echo "::warning::YUANHUB_BACKEND_URL 未配置，跳过站内更新日志草稿"
+            exit 0
+          fi
+          payload="$RUNNER_TEMP/changelog-draft.json"
+          python3 -m scripts.changelog json "$YUANHUB_VERSION" > "$RUNNER_TEMP/changelog.json"
+          python3 - "$payload" <<'PY'
+          import json
+          import os
+          import sys
+
+          source = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'changelog.json'), encoding='utf-8'))
+          version = str(source['version']).removeprefix('v').removeprefix('V')
+          sections = [
+              {
+                  'label': section['label'],
+                  'items': [{'module': item['module'], 'text': item['text']} for item in section['items']],
+              }
+              for section in source['sections']
+          ]
+          body = {
+              'versionLabel': f"v{version}",
+              'title': f"YuanHub v{version}",
+              'releaseDate': source['date'],
+              'sections': sections,
+          }
+          with open(sys.argv[1], 'w', encoding='utf-8') as output:
+              json.dump(body, output, ensure_ascii=False)
+          PY
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -X POST "${BACKEND_URL%/}/v1/release/changelog-draft" \
+            -H 'Content-Type: application/json' \
+            -H "X-Release-Changelog: ${DRAFT_TOKEN}" \
+            --data-binary "@${payload}")" || {
+            echo "::warning::站内更新日志草稿接口调用失败"; exit 0; }
+          echo "changelog draft: ${response:0:300}"
+

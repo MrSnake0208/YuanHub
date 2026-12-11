@@ -145,6 +145,7 @@ tasks.withType<Test>().configureEach {
                 "JDK_JAVA_OPTIONS",
                 "YUANHUB_OPENAPI_STORAGE_KEY",
                 "YUANHUB_RELEASE_METADATA_TOKEN",
+                "YUANHUB_CHANGELOG_DRAFT_TOKEN",
             )
     }
     maxParallelForks = 1

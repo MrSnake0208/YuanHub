@@ -87,6 +87,8 @@ prepare 并发推进本地测试、release-check 和前端预构建，并等待�
 
 先按日志判断是真实缺陷、过时断言、环境还是基础设施问题；按最终业务行为修复，禁止删除有效测试或无理由 skip。修复必须另行 commit/push，再执行 prepare 得到新候选；不自动提交。prepare 每次创建新检查，publish 复用冻结候选的成功结果。旧 SHA 的绿色结果不能放行新 SHA。已经存在的标签只有指向同一 SHA 才可复用；如果修复改变 SHA，需要选择尚未使用的新版本。调度找不到 run 时先检查 Actions，避免盲目重复调度。
 
+前端发版说明写在根 `CHANGELOG.md` 的 `[Unreleased]`：prepare 命中前端时先归档并提交推送，再以新的 HEAD 作为冻结 SHA；没有条目且没有该版本区块会直接失败（`--no-changelog` 可跳过归档与整条公告链路）。格式、命令与所需 Secrets 见 [发布公告与更新日志](release-notes.md)。
+
 用户要求发版后，Agent 运行 `./release.sh --prepare` 并等待本地测试、GitHub JAR、前端构建及上传全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
 
 ```bash

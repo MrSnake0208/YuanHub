@@ -1,0 +1,581 @@
+<!doctype html>
+<!--
+YuanHub 发版公告卡片（茶金典藏 · 漆匣折页）。
+
+由 tools/release-card/render.mjs 注入 window.__RELEASE__ 后截图：
+  { version, prerelease, date, siteUrl, sections:[{key,label,items:[{module,text,users}]}] }
+视觉与定稿设计一致，只把样张与解析换成注入数据。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YuanHub 更新公告</title>
+<style>
+@font-face{
+  font-family:'YH Sans';
+  src:url('../../frontend/src/assets/fonts/SourceHanSansCN-VF.woff2') format('woff2');
+  font-weight:100 900;
+  font-display:block;
+}
+:root{
+  --paper:#F6EDD0;
+  --cream:#FFF8EC;
+  --surface:#FFFDF6;
+  --tea:#5A4633;
+  --tea-deep:#463624;
+  --orange:#D78935;
+  --orange-deep:#8F5112;
+  --slate:#5B6A8C;
+  --rouge:#A6514A;
+  --ink:#493B2C;
+  --mist:#C3CFDA;
+  --honey:#EFD28E;
+  --green:#315f38;
+  --green-soft:#6f9f76;
+
+  --line:rgba(90,70,51,.12);
+  --line-soft:rgba(90,70,51,.075);
+  --muted:rgba(73,59,44,.64);
+
+  --sans:'YH Sans','Noto Sans CJK SC',sans-serif;
+  /* 需要衬线的局部回退；CI 安装 fonts-noto-cjk 提供 CJK 字体。 */
+  --serif:'Noto Serif CJK SC',serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{
+  font-family:var(--sans);
+  color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+/* 截图容器：540px 深茶鎏金外匣 */
+#stage{
+  width:540px;
+  padding:18px 16px 16px;
+  position:relative;
+  overflow:hidden;
+  border-radius:26px;
+  background:
+    radial-gradient(350px 230px at 90% 0%,rgba(215,137,53,.36),transparent 72%),
+    radial-gradient(250px 190px at 8% 6%,rgba(239,210,142,.18),transparent 70%),
+    linear-gradient(172deg,var(--tea-deep) 0%,var(--tea) 34%,var(--tea-deep) 100%);
+  box-shadow:inset 0 0 0 1px rgba(239,210,142,.28);
+}
+#stage.is-pre{
+  background:
+    radial-gradient(360px 240px at 88% 0%,rgba(215,137,53,.52),transparent 72%),
+    radial-gradient(260px 200px at 10% 8%,rgba(143,81,18,.48),transparent 70%),
+    linear-gradient(172deg,var(--tea-deep) 0%,var(--tea) 36%,var(--tea-deep) 100%);
+  box-shadow:inset 0 0 0 1.5px rgba(215,137,53,.62);
+}
+
+/* 顶部细腻星点底纹 */
+#stage::before{
+  content:'';
+  position:absolute;
+  top:0;
+  left:0;
+  right:0;
+  height:210px;
+  pointer-events:none;
+  background-image:radial-gradient(rgba(239,210,142,.16) 1px,transparent 1px);
+  background-size:16px 16px;
+  -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.7) 0%,transparent 100%);
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.7) 0%,transparent 100%);
+}
+
+/* 测试版警示条（默认隐藏） */
+.pre-strip{
+  display:none;
+  position:relative;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin:0 4px 14px;
+  padding:7px 12px;
+  border-radius:11px;
+  background:linear-gradient(90deg,rgba(143,81,18,.88),rgba(215,137,53,.72));
+  border:1px solid rgba(239,210,142,.55);
+  color:var(--cream);
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.04em;
+}
+.pre-strip-left{display:flex;align-items:center;gap:7px}
+.pre-dot{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--honey);
+  flex:none;
+}
+.pre-strip-tag{
+  font-size:11px;
+  letter-spacing:.12em;
+  color:var(--honey);
+}
+#stage.is-pre .pre-strip{display:flex}
+
+/* 顶部主视觉区 */
+.hero{
+  position:relative;
+  padding:2px 6px 16px;
+}
+.hero-meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:14px;
+}
+.hero-kicker{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:.12em;
+  color:rgba(239,210,142,.88);
+}
+.hero-kicker::before{
+  content:'';
+  width:14px;
+  height:2px;
+  border-radius:2px;
+  background:var(--orange);
+}
+.hero-date{
+  font-size:12px;
+  font-weight:500;
+  color:rgba(255,248,236,.72);
+  font-variant-numeric:tabular-nums;
+}
+
+.hero-grid{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+}
+.hero-id{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  min-width:0;
+}
+.logo-pad{
+  flex:none;
+  padding:5px;
+  background:var(--cream);
+  border-radius:21px;
+  box-shadow:0 12px 24px -8px rgba(22,14,6,.45),inset 0 0 0 1px rgba(255,253,246,.95);
+}
+.logo{
+  width:72px;
+  height:72px;
+  display:block;
+  object-fit:contain;
+}
+.id-stack{min-width:0}
+.id-title-row{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.id-name{
+  font-size:24px;
+  font-weight:900;
+  line-height:1.1;
+  color:var(--cream);
+  letter-spacing:-.01em;
+}
+.pre-chip{
+  display:none;
+  padding:2px 7px;
+  border-radius:6px;
+  background:var(--orange);
+  color:var(--surface);
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.04em;
+  flex:none;
+}
+#stage.is-pre .pre-chip{display:inline-block}
+.id-ver{
+  margin-top:3px;
+  font-size:40px;
+  font-weight:900;
+  line-height:1;
+  letter-spacing:-.03em;
+  color:var(--honey);
+  font-variant-numeric:tabular-nums;
+}
+.id-ver.is-compact{font-size:28px}
+.id-ver.is-long{font-size:22px}
+.id-sub{
+  margin-top:6px;
+  font-size:12px;
+  font-weight:500;
+  color:rgba(255,248,236,.68);
+}
+
+/* 右侧深茶半透明概览格 */
+.hero-bento{
+  flex:none;
+  min-width:142px;
+  padding:10px 13px;
+  border-radius:16px;
+  background:rgba(255,248,236,.08);
+  border:1px solid rgba(239,210,142,.22);
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.bento-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+}
+.bento-left{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:12.5px;
+  font-weight:600;
+  color:rgba(255,248,236,.84);
+}
+.bento-dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--b-dot);
+  box-shadow:0 0 0 1.5px rgba(255,248,236,.36);
+  flex:none;
+}
+.bento-val{
+  font-size:16px;
+  font-weight:800;
+  line-height:1;
+  color:var(--cream);
+  font-variant-numeric:tabular-nums;
+}
+
+/* 分类语义色 */
+.t-new{--c:var(--green);--c-bar:var(--green-soft);--c-wash:rgba(111,159,118,.15);--b-dot:var(--green-soft)}
+.t-opt{--c:var(--slate);--c-bar:var(--slate);--c-wash:rgba(195,207,218,.40);--b-dot:var(--mist)}
+.t-fix{--c:var(--rouge);--c-bar:var(--rouge);--c-wash:rgba(166,81,74,.13);--b-dot:var(--rouge)}
+.t-doc{--c:var(--orange-deep);--c-bar:var(--orange);--c-wash:rgba(239,210,142,.38);--b-dot:var(--honey)}
+
+/* 内嵌明纸折页 */
+.sheet{
+  position:relative;
+  background:var(--surface);
+  border-radius:20px;
+  overflow:hidden;
+  box-shadow:0 14px 30px -12px rgba(20,12,5,.36),inset 0 0 0 1px rgba(255,253,246,.95);
+}
+
+/* 分区：首类带暖奶白底色以区分主次 */
+.sec{
+  padding:15px 18px 13px;
+  border-bottom:1px solid var(--line);
+}
+.sec:last-child{border-bottom:0}
+.sec.is-lead{
+  background:linear-gradient(180deg,var(--cream) 0%,var(--surface) 100%);
+  padding-top:16px;
+}
+.sec.is-lead .item-txt{font-size:14.5px}
+
+/* 渐变分类眉标 */
+.sec-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:6px 10px 6px 12px;
+  margin-bottom:9px;
+  border-radius:9px;
+  border-left:3.5px solid var(--c-bar);
+  background:linear-gradient(90deg,var(--c-wash) 0%,rgba(255,253,246,0) 86%);
+}
+.sec-title-wrap{
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+}
+.sec-bar h2{
+  font-size:16.5px;
+  font-weight:800;
+  line-height:1.15;
+  color:var(--tea-deep);
+}
+.sec-code{
+  font-size:10.5px;
+  font-weight:800;
+  letter-spacing:.11em;
+  color:var(--c);
+  opacity:.82;
+}
+.sec-meta{
+  font-size:12px;
+  font-weight:600;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+
+/* 左对齐双栏精准索引 */
+.item{
+  display:grid;
+  grid-template-columns:82px 1fr;
+  gap:12px;
+  align-items:baseline;
+  padding:7.5px 2px;
+  border-bottom:1px solid var(--line-soft);
+}
+.item:last-child{border-bottom:0;padding-bottom:1px}
+.item.no-mod{grid-template-columns:1fr}
+.item-mod{
+  font-size:13px;
+  font-weight:700;
+  line-height:1.58;
+  color:var(--c);
+  padding-right:10px;
+  border-right:1px solid rgba(90,70,51,.12);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.item-txt{
+  font-size:14px;
+  line-height:1.6;
+  color:var(--ink);
+  text-wrap:pretty;
+}
+
+/* 折页底栏折叠提示 */
+.more-strip{
+  padding:10px 18px;
+  background:rgba(246,237,208,.56);
+  border-top:1px solid var(--line);
+  text-align:center;
+  font-size:12.5px;
+  font-weight:500;
+  color:var(--tea);
+}
+
+/* 底部漆匣封底 */
+.foot{
+  position:relative;
+  padding:14px 6px 2px;
+}
+.foot-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.foot-guide{
+  font-size:14px;
+  font-weight:700;
+  color:var(--cream);
+  line-height:1.35;
+}
+.foot-url{
+  flex:none;
+  padding:5px 12px;
+  border-radius:9px;
+  background:var(--honey);
+  color:var(--tea-deep);
+  font-size:12.5px;
+  font-weight:800;
+  letter-spacing:.01em;
+  white-space:nowrap;
+}
+.thanks{
+  margin-top:9px;
+  font-size:12px;
+  color:rgba(255,248,236,.62);
+  white-space:nowrap;
+  overflow:hidden;
+}
+.thanks span{color:rgba(239,210,142,.92)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="pre-strip">
+    <div class="pre-strip-left"><span class="pre-dot"></span><span>测试版更新公告 · 功能体验可能持续调整</span></div>
+    <span class="pre-strip-tag">PRE-RELEASE</span>
+  </div>
+
+  <header class="hero">
+    <div class="hero-meta">
+      <div class="hero-kicker">YUANHUB · 鸢鸢相抱</div>
+      <time class="hero-date" id="date"></time>
+    </div>
+
+    <div class="hero-grid">
+      <div class="hero-id">
+        <div class="logo-pad">
+          <img class="logo" src="../../frontend/public/brand/yuanhub-logo.webp" alt="YuanHub">
+        </div>
+        <div class="id-stack">
+          <div class="id-title-row">
+            <h1 class="id-name">YuanHub</h1>
+            <span class="pre-chip">测试版</span>
+          </div>
+          <div class="id-ver" id="ver"></div>
+          <div class="id-sub">代号鸢 / 如鸢 玩家工具站</div>
+        </div>
+      </div>
+
+      <div class="hero-bento" id="bento"></div>
+    </div>
+  </header>
+
+  <div class="sheet">
+    <main id="body"></main>
+    <div class="more-strip" id="more"></div>
+  </div>
+
+  <footer class="foot">
+    <div class="foot-row">
+      <div class="foot-guide">打开 YuanHub，看到新版提示时刷新即可</div>
+      <div class="foot-url" id="site"></div>
+    </div>
+    <div class="thanks" id="thanks"></div>
+  </footer>
+</div>
+
+<script>
+const MAX_ITEMS = 14
+const MAX_CHARS = 46
+const SLOTS = [
+  { key: 'new', label: '新功能', code: 'NEW' },
+  { key: 'opt', label: '优化', code: 'IMPROVED' },
+  { key: 'fix', label: '问题修复', code: 'FIXED' },
+  { key: 'doc', label: '文档', code: 'DOCS' }
+]
+
+function esc(str) {
+  return String(str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+}
+
+// 过长条目：先在 ：/； 处断句补句号，仍超长再按字数截断补省略号
+function clip(text) {
+  if (text.length <= MAX_CHARS) return text
+  const cut = [...text.slice(0, MAX_CHARS)].reduce((pos, ch, i) => '：；'.includes(ch) && i >= 12 ? i : pos, -1)
+  if (cut > 0) return text.slice(0, cut) + '。'
+  return text.slice(0, MAX_CHARS - 1).replace(/[，、。；：\s]+$/, '') + '…'
+}
+
+// 总量上限：各分类轮流取一条，保证每类都有露出
+function allot(sections) {
+  const take = sections.map(() => 0)
+  let left = MAX_ITEMS
+  while (left > 0) {
+    let moved = false
+    sections.forEach((s, i) => { if (left > 0 && take[i] < s.items.length) { take[i]++; left--; moved = true } })
+    if (!moved) break
+  }
+  return take
+}
+
+function host(url) {
+  try { return new URL(url).host } catch { return String(url || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '') }
+}
+
+function sectionsOf(release) {
+  const source = Array.isArray(release.sections) ? release.sections : []
+  return SLOTS
+    .map(slot => ({ ...slot, items: (source.find(s => s.key === slot.key)?.items || []).filter(it => it && it.text) }))
+    .filter(slot => slot.items.length)
+}
+
+function render() {
+  const release = window.__RELEASE__ || {}
+  const stage = document.getElementById('stage')
+  stage.classList.toggle('is-pre', !!release.prerelease)
+
+  const sections = sectionsOf(release)
+  const take = allot(sections)
+  const total = sections.reduce((n, s) => n + s.items.length, 0)
+  const shown = take.reduce((a, b) => a + b, 0)
+
+  const raw = (release.date || new Date().toISOString().slice(0, 10)).split('-').map(Number)
+  document.getElementById('date').textContent = `${raw[0]} 年 ${raw[1]} 月 ${raw[2]} 日`
+
+  // 与站内展示一致：数字版本号前补 v；已带 v/V 的不重复加，Unreleased 原样。
+  const rawVersion = String(release.version || '')
+  const version = /^[0-9]/.test(rawVersion) ? `v${rawVersion}` : rawVersion
+  const verEl = document.getElementById('ver')
+  verEl.textContent = version
+  verEl.classList.toggle('is-compact', version.length > 7 && version.length <= 10)
+  verEl.classList.toggle('is-long', version.length > 10)
+
+  document.getElementById('site').textContent = host(release.siteUrl)
+
+  document.getElementById('bento').innerHTML = sections.map(s => `
+    <div class="bento-row t-${s.key}">
+      <span class="bento-left"><span class="bento-dot"></span>${esc(s.label)}</span>
+      <span class="bento-val">${s.items.length}</span>
+    </div>`).join('')
+
+  document.getElementById('body').innerHTML = sections.map((s, i) => {
+    const picked = s.items.slice(0, take[i])
+    const meta = picked.length < s.items.length ? `精选 ${picked.length} / 共 ${s.items.length} 项` : `共 ${s.items.length} 项`
+    return `
+      <section class="sec t-${s.key}${i === 0 ? ' is-lead' : ''}">
+        <div class="sec-bar">
+          <div class="sec-title-wrap">
+            <h2>${esc(s.label)}</h2>
+            <span class="sec-code">${s.code}</span>
+          </div>
+          <span class="sec-meta">${meta}</span>
+        </div>
+        ${picked.map(it => `
+          <div class="item${it.module ? '' : ' no-mod'}">
+            ${it.module ? `<div class="item-mod">${esc(it.module)}</div>` : ''}
+            <div class="item-txt">${esc(clip(it.text))}</div>
+          </div>`).join('')}
+      </section>`
+  }).join('')
+
+  const more = document.getElementById('more')
+  if (total > shown) {
+    more.textContent = `还有 ${total - shown} 项小改动，完整日志见站内更新日志或 GitHub Release`
+  } else {
+    more.style.display = 'none'
+  }
+
+  // 贡献者：去重保序，放不下时收成「等 N 位」
+  const users = [...new Set(sections.flatMap(s => s.items.flatMap(it => it.users || [])))]
+  const thanks = document.getElementById('thanks')
+  if (!users.length) {
+    thanks.style.display = 'none'
+  } else {
+    const put = n => {
+      const list = users.slice(0, n).map(u => '@' + esc(u)).join('  ')
+      thanks.innerHTML = `感谢贡献：<span>${list}</span>${n < users.length ? ` 等 ${users.length} 位` : ''}`
+    }
+    let n = users.length
+    put(n)
+    while (n > 1 && thanks.scrollWidth > thanks.clientWidth) put(--n)
+  }
+
+  stage.dataset.ready = '1'
+}
+
+window.__renderRelease = render
+
+document.fonts.load('16px "YH Sans"').catch(() => {}).then(() => {
+  if (window.__RELEASE__) render()
+})
+</script>
+</body>
+</html>

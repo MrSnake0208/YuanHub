@@ -8,6 +8,7 @@ import time
 import uuid
 from urllib.request import Request, build_opener
 
+from scripts.changelog import archive, find, read
 from scripts.release_gate import (
     NoRedirect,
     REPO,
@@ -237,6 +238,39 @@ def validate_preparation(state):
             raise ValueError('frontend prebuild is missing or unsuccessful; rerun ./release.sh --prepare')
 
 
+def archive_changelog(frontend_version, dry_run):
+    """Move the Unreleased notes into the released block and commit that change.
+
+    Returns the bookkeeping recorded in candidate.json. The commit/push below only
+    ever runs inside a real prepare, never during --dry-run.
+    """
+    _, blocks = read()
+    released = find(blocks, frontend_version)
+    pending = find(blocks, 'Unreleased')
+    if pending is not None and pending.total():
+        if dry_run:
+            print(f'changelog: --dry-run 待归档 {pending.total()} 条到 [{frontend_version}]', flush=True)
+            return dict(required=True, archived=False, version=frontend_version, entries=pending.total())
+        block = archive(frontend_version)
+        command('git', 'add', 'CHANGELOG.md')
+        command('git', 'commit', '-m', f'docs(changelog): 归档 frontend v{frontend_version}')
+        command('git', 'push', 'origin', 'main')
+        command('git', 'fetch', 'origin', 'main')
+        sha = command('git', 'rev-parse', 'HEAD')
+        if sha != command('git', 'rev-parse', 'origin/main'):
+            raise ValueError('changelog archive commit did not reach origin/main')
+        print(f'changelog: 已归档 {block.total()} 条到 [{frontend_version}]@{sha[:7]}', flush=True)
+        return dict(required=True, archived=True, version=frontend_version, entries=block.total())
+    if released is not None:
+        print(f'changelog: [{frontend_version}] 已有区块，跳过归档', flush=True)
+        return dict(required=True, archived=False, version=frontend_version, entries=released.total())
+    if dry_run:
+        raise ValueError(f'CHANGELOG.md 的 [Unreleased] 没有条目，也没有 [{frontend_version}] 区块')
+    raise ValueError(
+        f'CHANGELOG.md 的 [Unreleased] 没有条目，也没有 [{frontend_version}] 区块；'
+        '先整理本次更新日志，或加 --no-changelog 跳过归档与公告')
+
+
 def prepare(args):
     sha = require_main()
     config = variables()
@@ -253,10 +287,19 @@ def prepare(args):
                 raise ValueError('choose a new version; deployed versions are immutable')
     if not selected:
         raise ValueError('no deployable changes since the current production versions')
+    changelog_state = dict(required=False, archived=False, version=selected.get('frontend'), entries=0)
+    if 'frontend' in selected:
+        if args.no_changelog:
+            print('changelog: 按 --no-changelog 跳过归档、公告卡片、Discord 推送与站内草稿', flush=True)
+        else:
+            changelog_state = archive_changelog(selected['frontend'], args.dry_run)
+            if changelog_state['archived']:
+                # The archive commit is the new freeze point; every later step uses it.
+                sha = command('git', 'rev-parse', 'HEAD')
     rows = plan(selected.get('frontend'), selected.get('backend'), sha)
     for row in rows:
         ensure_tag(row, create=False)
-    state = dict(sha=sha, rows=rows, baselines=baselines, changes=changes,
+    state = dict(sha=sha, rows=rows, baselines=baselines, changes=changes, changelog=changelog_state,
                  frontend_api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''), stress=args.stress,
                  request=uuid.uuid4().hex)
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
@@ -401,6 +444,8 @@ def main():
     parser.add_argument('--frontend', nargs='?', const='auto')
     parser.add_argument('--backend', nargs='?', const='auto')
     parser.add_argument('--stress', action='store_true', help='Include scale-sensitive isolated backend suite')
+    parser.add_argument('--no-changelog', action='store_true',
+                        help='Skip CHANGELOG archiving, release card, Discord push and in-site draft')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--yes', action='store_true', help='Explicit approval for production publication')
     args = parser.parse_args()
