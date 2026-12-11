@@ -54,6 +54,7 @@ export function listRecords(options?: {
 interface InventoryHistoryPage extends InventoryRecordPage {
   items: Array<InventoryRecordPage['items'][number] & {
     paired_record_id?: string | null
+    previous_snapshot_at?: string | null
     entries: Array<InventoryRecordPage['items'][number]['entries'][number] & {
       previous_count?: number | null
       original_count?: number | null

@@ -27,12 +27,15 @@ data class InventoryRecordListItemDto(
     val snapshotScope: String? = null,
     @field:Schema(description = "同一笔升级中对应的消耗或撤销返还记录；需要 details=true")
     val pairedRecordId: String? = null,
+    @field:Schema(description = "用于比较数量的上一条盘点的生效时间；需要 details=true")
+    val previousSnapshotAt: Instant? = null,
 ) {
     companion object {
         fun of(
             record: InventoryRecord,
             previousCounts: Map<String, Long> = emptyMap(),
             pairedRecordId: String? = null,
+            previousSnapshotAt: Instant? = null,
         ): InventoryRecordListItemDto = InventoryRecordListItemDto(
             accountId = record.accountId,
             recordId = record.recordId,
@@ -50,6 +53,7 @@ data class InventoryRecordListItemDto(
             resourceRevision = record.resourceRevision,
             snapshotScope = record.snapshotScope,
             pairedRecordId = pairedRecordId,
+            previousSnapshotAt = previousSnapshotAt,
         )
     }
 }
@@ -62,7 +66,7 @@ data class InventoryRecordEntryDto(
     val name: String?,
     val count: Long,
     val originalCount: Long? = null,
-    @field:Schema(description = "同账号、同对象类型的上一次库存快照中的数量；需要 details=true，未观测时为空")
+    @field:Schema(description = "上一条匹配的库存快照中的数量；需要 details=true，未观测时为空")
     val previousCount: Long? = null,
 ) {
     val corrected: Boolean get() = originalCount != null

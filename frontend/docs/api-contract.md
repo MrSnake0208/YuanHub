@@ -338,9 +338,11 @@ Authorization: Bearer <open-api-token>
 | `GET /v1/inventory/draw-resources` | `account_id` 必填，`agent_ids` 可选（逗号分隔） | `{account_id,game,inventory_revision,balances,earliest_backfill_at}`；传密探 ID 时只返回所选心纸的余额和补录边界 |
 | `POST /v1/inventory/draw-resources` | `{account_id,game,operation_id,expected_inventory_revision,action,channel}`；道具用 `ticket_id`、`quantity`，密探心纸用 `entity_type: "agent"` 和 `entries`；可选 `occurred_at` | 单笔库存记录；获得为 `reward_delta`，使用与兑换为内部 `resource_delta` |
 | `GET /v1/inventory/acquired` | `account_id,entity_type,from,to` 均必填 | 时段获得量，区间 `[from,to)` |
-| `GET /v1/inventory/records` | `account_id` 必填；`entity_type,from,to,cursor,limit` 可选 | `{items,next_cursor}` |
+| `GET /v1/inventory/records` | `account_id` 必填；`entity_type,from,to,cursor,limit,kind,details` 可选 | `{items,next_cursor}` |
 | `DELETE /v1/inventory/records/{recordId}` | query `account_id` | `true`，删除后重放剩余记录 |
 | `GET /v1/inventory/export` | `account_id` 或 `scope=all`；`include,from,to` 可选 | 原始交换文档，无 ApiResult |
+
+库存记录的 `from` 含起点，`to` 不含终点；`kind=delta` 只返回非盘点流水。传 `details=true` 时，盘点返回上一条匹配盘点的 `previous_snapshot_at` 和各项的 `previous_count`。按账号、对象类型和非空盘点来源匹配；本次来源为空时不限制上一条的来源。上一条没有对应项时，`previous_count` 为空。
 
 符传快捷记账规则与操作边界见[库存记账说明](./inventory-reward-recovery.md#符传快捷记账)。价格由服务端校验：两种符传常规均为200白金币/张，月卡商店仅普通符传1600白金币/10张。兑换扣币与增券在同一事务完成；`operation_id` 用于原样重试，库存版本过期返回409。内部 `resource_delta` 不接收交换导入，导出通过当前库存快照保留余额。
 
