@@ -2,7 +2,7 @@
 /**
  * Render the YuanHub release announcement card to a PNG.
  *
- *   node render.mjs --changelog CHANGELOG.md --version 0.6.0 --site-url https://example.com --out card.png
+ *   node render.mjs --changelog CHANGELOG.md --version 0.6.0 --out card.png
  *   node render.mjs --dry-run
  *
  * The changelog is parsed by `python3 -m scripts.changelog json`, so the card and the
@@ -23,7 +23,6 @@ const SAMPLE = {
   version: '0.0.0-sample',
   prerelease: false,
   date: '2026-01-01',
-  siteUrl: 'https://hub.example.com',
   sections: [
     {
       key: 'new',
@@ -60,13 +59,12 @@ const SAMPLE = {
 }
 
 function parseArgs(argv) {
-  const args = { changelog: resolve(ROOT, 'CHANGELOG.md'), version: 'Unreleased', siteUrl: '', out: '' }
+  const args = { changelog: resolve(ROOT, 'CHANGELOG.md'), version: 'Unreleased', out: '' }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--dry-run') args.dryRun = true
     else if (arg === '--changelog') args.changelog = resolve(argv[++i])
     else if (arg === '--version') args.version = argv[++i]
-    else if (arg === '--site-url') args.siteUrl = argv[++i]
     else if (arg === '--out') args.out = resolve(argv[++i])
     else throw new Error(`未知参数: ${arg}`)
   }
@@ -81,12 +79,11 @@ function readChangelog(changelog, version) {
   return JSON.parse(stdout)
 }
 
-function releaseFrom(block, siteUrl) {
+function releaseFrom(block) {
   return {
     version: block.version,
     prerelease: block.version !== 'Unreleased' && block.version.includes('-'),
     date: block.date || new Date().toISOString().slice(0, 10),
-    siteUrl,
     sections: block.sections,
   }
 }
@@ -98,13 +95,12 @@ function countItems(release) {
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   const dryRun = Boolean(args.dryRun)
-  const siteUrl = args.siteUrl || 'https://hub.example.com'
   const out = dryRun ? SAMPLE_OUT : args.out || resolve(ROOT, '.dev/release-card/release-card.png')
   const version = dryRun ? 'Unreleased' : args.version
 
   let release
   try {
-    release = releaseFrom(readChangelog(args.changelog, version), siteUrl)
+    release = releaseFrom(readChangelog(args.changelog, version))
   } catch (error) {
     if (!dryRun) throw new Error(`读取 CHANGELOG 失败: ${error.message}`)
     console.warn(`changelog 不可读，使用样例数据: ${error.message}`)
@@ -122,7 +118,8 @@ async function main() {
   try {
     const context = await browser.newContext({
       viewport: { width: 600, height: 1200 },
-      deviceScaleFactor: 2,
+      // 540 CSS px × 3 = 1620 px in the exported PNG.
+      deviceScaleFactor: 3,
     })
     const page = await context.newPage()
     await page.goto(pathToFileURL(TEMPLATE).href, { waitUntil: 'load' })
