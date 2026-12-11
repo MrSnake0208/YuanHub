@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
-from unittest.mock import mock_open, patch
+from unittest.mock import call, mock_open, patch
 
 from scripts import release, release_gate as gate
 
@@ -223,7 +223,7 @@ class ReleasePlanTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=release.ROOT/'.test-artifacts') as folder:
             state = Path(folder)/'candidate.json'
             state.write_text(json.dumps(dict(sha='b'*40,run_id=1)))
-            args = argparse.Namespace(frontend='1.2.3',backend=None,dry_run=False,stress=False)
+            args = argparse.Namespace(frontend='1.2.3',backend=None,dry_run=False,stress=False,no_changelog=True)
             with patch.object(release,'STATE',state), patch.object(release,'require_main',return_value=SHA), \
                     patch.object(release,'variables',return_value={}), \
                     patch.object(release,'deployed',return_value=dict(version='1.2.2',commit='c'*40)), \
@@ -232,9 +232,14 @@ class ReleasePlanTest(unittest.TestCase):
                     patch.object(release,'run_local_tests',return_value=local_tests(('frontend',))), \
                     patch.object(release,'wait_run',side_effect=lambda run_id: dict(frontend_prepared(), run_id=run_id)), \
                     patch.object(release,'candidate_evidence'), \
-                    patch.object(release,'command',side_effect=[SHA,'']):
+                    patch.object(release,'plan_archive') as archive, \
+                    patch.object(release,'command',side_effect=[SHA,'']) as command:
                 release.prepare(args)
+            archive.assert_not_called()
+            self.assertEqual([call('git', 'rev-parse', 'HEAD'), call('git', 'status', '--porcelain')],
+                             command.call_args_list)
             frozen = json.loads(state.read_text())
+            self.assertEqual(dict(announce=False, archived=False, version='1.2.3', entries=0), frozen['changelog'])
             self.assertEqual((SHA,12),(frozen['sha'],frozen['run_id']))
             self.assertEqual(local_tests(('frontend',)), frozen['local_tests'])
             self.assertEqual(frontend_prepared(), frozen['frontend_prepare_run'])
@@ -242,6 +247,69 @@ class ReleasePlanTest(unittest.TestCase):
             inputs = dispatch.call_args.args[1]
             self.assertEqual(('prepare', '12', SHA), (inputs['phase'], inputs['check_run'], inputs['commit']))
             self.assertEqual('deploy frontend/v1.2.3@' + SHA, inputs['confirmation'])
+
+    def test_prepare_checks_tag_before_archiving_and_only_freezes_confirmed_push(self):
+        original = '## [Unreleased]\n\n### ✨ 新功能\n- 一条更新\n'
+        archived_sha = 'd' * 40
+        baselines = dict(version='1.2.2', commit='b' * 40)
+        args = argparse.Namespace(frontend='1.2.3', backend=None, dry_run=False, stress=False, no_changelog=False)
+        tag_lookup = call('git', 'ls-remote', '--tags', 'origin', 'refs/tags/frontend/v1.2.3', 'refs/tags/frontend/v1.2.3^{}')
+        local_lookup = call('git', 'tag', '--list', 'frontend/v1.2.3')
+        push = call('git', 'push', 'origin', f'{archived_sha}:refs/heads/main')
+        for failure in ('tag', 'push', 'remote', None):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'CHANGELOG.md'
+                path.write_text(original, encoding='utf-8')
+                outputs = ['', '', '', '', archived_sha, '', '', archived_sha, archived_sha, '']
+                if failure == 'tag':
+                    # Even a tag matching the pre-archive HEAD would conflict with the new commit.
+                    outputs[0] = f'{SHA}\trefs/tags/frontend/v1.2.3'
+                elif failure == 'push':
+                    outputs[5] = subprocess.CalledProcessError(1, push.args)
+                elif failure == 'remote':
+                    outputs[7] = SHA
+                with (
+                    patch.object(release, 'CHANGELOG', path),
+                    patch.object(release, 'require_main', return_value=SHA),
+                    patch.object(release, 'variables', return_value={}),
+                    patch.object(release, 'deployed', return_value=baselines),
+                    patch.object(release, 'changed', return_value=['CHANGELOG.md']),
+                    patch.object(release, 'dispatch', side_effect=[12, 13]) as dispatch,
+                    patch.object(release, 'run_local_tests', return_value=dict(local_tests(('frontend',)), sha=archived_sha)),
+                    patch.object(release, 'wait_run', side_effect=lambda run_id: dict(frontend_prepared(), run_id=run_id, headSha=archived_sha)),
+                    patch.object(release, 'candidate_evidence'),
+                    patch.object(release, 'write_state') as write,
+                    patch.object(release, 'command', side_effect=outputs) as command,
+                ):
+                    if failure:
+                        message = 'immutable tag' if failure == 'tag' else f'归档提交 {archived_sha}.*未冻结候选'
+                        with self.assertRaisesRegex(ValueError, message):
+                            release.prepare(args)
+                        write.assert_not_called()
+                        dispatch.assert_not_called()
+                    else:
+                        release.prepare(args)
+                        frozen = write.call_args.args[0]
+                        self.assertEqual(archived_sha, frozen['sha'])
+                        self.assertEqual(dict(announce=True, archived=True, version='1.2.3', entries=1), frozen['changelog'])
+                        self.assertEqual(archived_sha, dispatch.call_args.args[1]['commit'])
+                if failure == 'tag':
+                    self.assertEqual([tag_lookup], command.call_args_list)
+                    self.assertEqual(original, path.read_text(encoding='utf-8'))
+                else:
+                    self.assertEqual([tag_lookup, local_lookup, call('git', 'add', 'CHANGELOG.md')],
+                                     command.call_args_list[:3])
+                    self.assertIn(push, command.call_args_list)
+                    self.assertIn('## [1.2.3]', path.read_text(encoding='utf-8'))
+
+    def test_announcement_files_select_only_frontend(self):
+        paths = ['CHANGELOG.md', 'tools/release-card/template.html', 'scripts/changelog.py',
+                 'scripts/testing/test_changelog.py', '.github/workflows/frontend-release.yml']
+        baseline = {'commit': 'b' * 40}
+        with patch.object(release, 'check_baseline_ancestor', return_value='b' * 40), \
+                patch.object(release, 'command', return_value='\n'.join(paths)):
+            self.assertEqual(paths, release.changed('frontend', baseline, SHA))
+            self.assertEqual([], release.changed('backend', baseline, SHA))
 
     def test_prepare_runs_local_checks_and_both_actions_concurrently_and_rejects_failures(self):
         for failure in ('local', 'check', 'frontend', 'head', 'dirty', None):
@@ -268,7 +336,7 @@ class ReleasePlanTest(unittest.TestCase):
                     if (run_id, failure) in ((12, 'check'), (13, 'frontend')):
                         result['conclusion'] = 'failure'
                     return result
-                args = argparse.Namespace(frontend='1.2.3', backend=None, dry_run=False, stress=False)
+                args = argparse.Namespace(frontend='1.2.3', backend=None, dry_run=False, stress=False, no_changelog=True)
                 with patch.object(release, 'require_main', return_value=SHA), \
                         patch.object(release, 'variables', return_value={}), \
                         patch.object(release, 'deployed', return_value=dict(version='1.2.2', commit='b'*40)), \
@@ -391,6 +459,7 @@ class ReleasePlanTest(unittest.TestCase):
         for fail in (True,False):
             state = dict(sha=SHA,run_id=12,rows=release.plan('1.2.3','4.5.6',SHA),
                          stress=False,local_tests=local_tests(),frontend_prepare_run=frontend_prepared(),
+                         changelog=dict(announce=False),
                          baselines={c:dict(version='0.0.1',commit='b'*40) for c in ('backend','frontend')})
             calls = []
             def cmd(*args):
@@ -412,6 +481,8 @@ class ReleasePlanTest(unittest.TestCase):
                 else:
                     release.publish(args,state)
                     self.assertEqual(['backend','backend','frontend','frontend'],calls)
+                    self.assertNotIn('announce', dispatch.call_args_list[0].args[1])
+                    self.assertEqual('false', dispatch.call_args_list[1].args[1]['announce'])
 
 
 if __name__ == '__main__':

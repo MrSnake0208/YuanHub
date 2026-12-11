@@ -2,12 +2,11 @@
   "name": "yuanhub-release-card",
   "private": true,
   "version": "1.0.0",
-  "description": "Render the YuanHub release announcement card and push it to Discord",
+  "description": "Render the YuanHub release announcement card",
   "type": "module",
   "scripts": {
     "render": "node render.mjs",
-    "dry-run": "node render.mjs --dry-run",
-    "discord": "node discord.mjs"
+    "dry-run": "node render.mjs --dry-run"
   },
   "devDependencies": {
     "playwright": "1.65.1"

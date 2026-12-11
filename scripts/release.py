@@ -8,7 +8,7 @@ import time
 import uuid
 from urllib.request import Request, build_opener
 
-from scripts.changelog import archive, find, read
+from scripts.changelog import CHANGELOG, plan_archive
 from scripts.release_gate import (
     NoRedirect,
     REPO,
@@ -133,15 +133,23 @@ def check_baseline_ancestor(commit, sha):
 def changed(component, baseline, sha):
     base = check_baseline_ancestor(baseline['commit'], sha)
     paths = command('git', 'diff', '--name-only', '--no-renames', base, sha, '--').splitlines()
-    selected = [p for p in paths if p.startswith(component + '/') or
-                not p.startswith(('frontend/', 'backend/', 'docs/')) or
-                (component == 'frontend' and p == 'backend/src/main/resources/star/wear-restrictions.json') or
-                (component == 'backend' and (
-                    p.startswith('frontend/scripts/portraits/references/') or p in {
-                        'frontend/scripts/portraits/normalize.py', 'frontend/scripts/portraits/config.json',
-                        'frontend/scripts/portraits/requirements.txt',
-                    }
-                ))]
+    selected = []
+    for path in paths:
+        if path.startswith('tools/release-card/') or path in {
+            'CHANGELOG.md', 'scripts/changelog.py', 'scripts/testing/test_changelog.py',
+            '.github/workflows/frontend-release.yml',
+        }:
+            if component == 'frontend':
+                selected.append(path)
+        elif (path.startswith(component + '/') or not path.startswith(('frontend/', 'backend/', 'docs/')) or
+              (component == 'frontend' and path == 'backend/src/main/resources/star/wear-restrictions.json') or
+              (component == 'backend' and (
+                  path.startswith('frontend/scripts/portraits/references/') or path in {
+                      'frontend/scripts/portraits/normalize.py', 'frontend/scripts/portraits/config.json',
+                      'frontend/scripts/portraits/requirements.txt',
+                  }
+              ))):
+            selected.append(path)
     return selected
 
 
@@ -238,37 +246,25 @@ def validate_preparation(state):
             raise ValueError('frontend prebuild is missing or unsuccessful; rerun ./release.sh --prepare')
 
 
-def archive_changelog(frontend_version, dry_run):
-    """Move the Unreleased notes into the released block and commit that change.
-
-    Returns the bookkeeping recorded in candidate.json. The commit/push below only
-    ever runs inside a real prepare, never during --dry-run.
-    """
-    _, blocks = read()
-    released = find(blocks, frontend_version)
-    pending = find(blocks, 'Unreleased')
-    if pending is not None and pending.total():
-        if dry_run:
-            print(f'changelog: --dry-run 待归档 {pending.total()} 条到 [{frontend_version}]', flush=True)
-            return dict(required=True, archived=False, version=frontend_version, entries=pending.total())
-        block = archive(frontend_version)
-        command('git', 'add', 'CHANGELOG.md')
-        command('git', 'commit', '-m', f'docs(changelog): 归档 frontend v{frontend_version}')
-        command('git', 'push', 'origin', 'main')
+def commit_changelog(block, contents):
+    CHANGELOG.write_bytes(contents.encode('utf-8'))
+    command('git', 'add', 'CHANGELOG.md')
+    command('git', 'commit', '-m', f'docs(changelog): 归档 frontend v{block.version}')
+    sha = command('git', 'rev-parse', 'HEAD')
+    try:
+        command('git', 'push', 'origin', f'{sha}:refs/heads/main')
         command('git', 'fetch', 'origin', 'main')
-        sha = command('git', 'rev-parse', 'HEAD')
         if sha != command('git', 'rev-parse', 'origin/main'):
-            raise ValueError('changelog archive commit did not reach origin/main')
-        print(f'changelog: 已归档 {block.total()} 条到 [{frontend_version}]@{sha[:7]}', flush=True)
-        return dict(required=True, archived=True, version=frontend_version, entries=block.total())
-    if released is not None:
-        print(f'changelog: [{frontend_version}] 已有区块，跳过归档', flush=True)
-        return dict(required=True, archived=False, version=frontend_version, entries=released.total())
-    if dry_run:
-        raise ValueError(f'CHANGELOG.md 的 [Unreleased] 没有条目，也没有 [{frontend_version}] 区块')
-    raise ValueError(
-        f'CHANGELOG.md 的 [Unreleased] 没有条目，也没有 [{frontend_version}] 区块；'
-        '先整理本次更新日志，或加 --no-changelog 跳过归档与公告')
+            raise ValueError('origin/main 未指向归档提交')
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(
+            f'无法确认归档提交 {sha} 已到达 origin/main，本次未冻结候选：{error}\n'
+            '保留本地归档提交。先运行 git fetch origin main 确认远端状态；'
+            '若只是本地领先，由发布者重试 git push origin main；若已分叉，先将归档提交整合到最新 main 再推送。'
+            f'待本地与 origin/main 一致后，重新 prepare 并选择同一前端版本 {block.version}。'
+        ) from error
+    print(f'changelog: 已归档 {block.total()} 条到 [{block.version}]@{sha[:7]}', flush=True)
+    return sha
 
 
 def prepare(args):
@@ -287,18 +283,26 @@ def prepare(args):
                 raise ValueError('choose a new version; deployed versions are immutable')
     if not selected:
         raise ValueError('no deployable changes since the current production versions')
-    changelog_state = dict(required=False, archived=False, version=selected.get('frontend'), entries=0)
-    if 'frontend' in selected:
+    frontend_version = selected.get('frontend')
+    changelog_state = dict(announce=False, archived=False, version=frontend_version, entries=0)
+    archived_contents = None
+    if frontend_version is not None:
         if args.no_changelog:
-            print('changelog: 按 --no-changelog 跳过归档、公告卡片、Discord 推送与站内草稿', flush=True)
+            print('changelog: 按 --no-changelog 跳过归档与整条公告链路', flush=True)
         else:
-            changelog_state = archive_changelog(selected['frontend'], args.dry_run)
-            if changelog_state['archived']:
-                # The archive commit is the new freeze point; every later step uses it.
-                sha = command('git', 'rev-parse', 'HEAD')
-    rows = plan(selected.get('frontend'), selected.get('backend'), sha)
+            block, archived_contents = plan_archive(frontend_version, path=CHANGELOG)
+            changelog_state.update(announce=True, entries=block.total())
+            if archived_contents is None:
+                print(f'changelog: [{frontend_version}] 已有条目，跳过归档', flush=True)
+            elif args.dry_run:
+                print(f'changelog: --dry-run [{frontend_version}] 归档后共 {block.total()} 条', flush=True)
+    rows = plan(frontend_version, selected.get('backend'), sha)
     for row in rows:
-        ensure_tag(row, create=False)
+        ensure_tag(row, new_commit=archived_contents is not None)
+    if archived_contents is not None and not args.dry_run:
+        sha = commit_changelog(block, archived_contents)
+        changelog_state['archived'] = True
+        rows = plan(frontend_version, selected.get('backend'), sha)
     state = dict(sha=sha, rows=rows, baselines=baselines, changes=changes, changelog=changelog_state,
                  frontend_api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''), stress=args.stress,
                  request=uuid.uuid4().hex)
@@ -359,21 +363,20 @@ def prepare(args):
           f'Check: https://github.com/{REPO}/actions/runs/{state["run_id"]}\nNext: ./release.sh --publish')
 
 
-def ensure_tag(row, create=False):
+def ensure_tag(row, create=False, *, new_commit=False):
     tag = row['tag']
     refs = command('git', 'ls-remote', '--tags', 'origin', 'refs/tags/' + tag, 'refs/tags/' + tag + '^{}').splitlines()
     if refs:
         resolved = {line.split()[1]: line.split()[0] for line in refs}
         target = resolved.get('refs/tags/' + tag + '^{}', resolved.get('refs/tags/' + tag))
-        if target != row['commit']:
+        if new_commit or target != row['commit']:
             raise ValueError(tag + ' exists; never move an immutable tag')
         return
+    local = command('git', 'tag', '--list', tag)
+    if local and (new_commit or command('git', 'rev-parse', tag + '^{commit}') != row['commit']):
+        raise ValueError('conflicting local tag: ' + tag)
     if create:
-        local = command('git', 'tag', '--list', tag)
-        if local:
-            if command('git', 'rev-parse', tag + '^{commit}') != row['commit']:
-                raise ValueError('conflicting local tag: ' + tag)
-        else:
+        if not local:
             command('git', 'tag', '-a', tag, row['commit'], '-m', f'{tag} verified release')
         command('git', 'push', 'origin', 'refs/tags/' + tag)
 
@@ -422,6 +425,9 @@ def publish(args, state):
             request = uuid.uuid4().hex
             inputs = dict(tag=row['tag'], phase='release', commit=state['sha'], request=request,
                           check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{state["sha"]}')
+            if row['component'] == 'frontend':
+                changelog = state.get('changelog', {})
+                inputs['announce'] = str(changelog.get('announce', changelog.get('required', True))).lower()
             state[key] = dispatch(row['workflow'], inputs, f'Deploy {row["tag"]} [{request}]')
             write_state(state)
         try:
@@ -445,12 +451,12 @@ def main():
     parser.add_argument('--backend', nargs='?', const='auto')
     parser.add_argument('--stress', action='store_true', help='Include scale-sensitive isolated backend suite')
     parser.add_argument('--no-changelog', action='store_true',
-                        help='Skip CHANGELOG archiving, release card, Discord push and in-site draft')
+                        help='Skip CHANGELOG archiving and all frontend announcement steps during prepare/publish')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--yes', action='store_true', help='Explicit approval for production publication')
     args = parser.parse_args()
     if args.status or args.publish:
-        if args.frontend or args.backend or args.stress:
+        if args.frontend or args.backend or args.stress or args.no_changelog:
             raise ValueError('status/publish use the frozen candidate; prepare again to change it')
         state = json.loads(STATE.read_text())
         if args.publish:

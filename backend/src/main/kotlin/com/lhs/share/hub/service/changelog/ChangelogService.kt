@@ -58,7 +58,7 @@ class ChangelogService(
         requirePermission(actorUserId, AdminPermission.CHANGELOG_WRITE)
         val now = Instant.now()
         val today = now.toChangelogDate()
-        val releaseDate = parseReleaseDate(request.releaseDate, today) ?: today
+        val releaseDate = parseChangelogReleaseDate(request.releaseDate, today) ?: today
         val content = content(request.body, actorUserId, emptySet())
         val entry = ChangelogEntry(
             id = "chg_${UUID.randomUUID().toString().replace("-", "")}",
@@ -69,8 +69,8 @@ class ChangelogService(
             workingRevision = ChangelogWorkingRevision(
                 revision = 1,
                 state = ChangelogRevisionState.DRAFT,
-                title = normalize(request.title, "title", 120),
-                versionLabel = normalize(request.versionLabel, "version_label", 40),
+                title = normalizeChangelogTitle(request.title),
+                versionLabel = normalizeChangelogText(request.versionLabel, "version_label", 40),
                 body = content.body,
                 mediaIds = content.mediaIds,
                 authoredBy = actorUserId,
@@ -91,14 +91,14 @@ class ChangelogService(
         if (entry.workingRevision?.state == ChangelogRevisionState.IN_REVIEW) conflict("review_in_progress", "待审核内容不能编辑")
         val now = Instant.now()
         val previous = entry.workingRevision
-        val releaseDate = parseReleaseDate(request.releaseDate, now.toChangelogDate()) ?: entry.draftReleaseDate()
+        val releaseDate = parseChangelogReleaseDate(request.releaseDate, now.toChangelogDate()) ?: entry.draftReleaseDate()
         val retained = previous?.mediaIds.orEmpty() + entry.publishedRevision?.mediaIds.orEmpty()
         val content = content(request.body, actorUserId, retained)
         val working = ChangelogWorkingRevision(
             revision = previous?.revision ?: ((entry.publishedRevision?.revision ?: 0) + 1),
             state = ChangelogRevisionState.DRAFT,
-            title = normalize(request.title, "title", 120),
-            versionLabel = normalize(request.versionLabel, "version_label", 40),
+            title = normalizeChangelogTitle(request.title),
+            versionLabel = normalizeChangelogText(request.versionLabel, "version_label", 40),
             body = content.body,
             mediaIds = content.mediaIds,
             authoredBy = previous?.authoredBy ?: actorUserId,
@@ -176,7 +176,7 @@ class ChangelogService(
         val entry = find(id)
         checkVersion(entry, expectedVersion)
         val working = reviewable(entry, actorUserId)
-        val normalizedReason = normalize(reason, "reason", 500)
+        val normalizedReason = normalizeChangelogText(reason, "reason", 500)
         val now = Instant.now()
         val saved = save(
             entry.copy(
@@ -234,25 +234,6 @@ class ChangelogService(
         if (expectedVersion != (entry.version ?: 0)) conflict("version_conflict", "内容已被其他人修改，请刷新后重试")
     }
 
-    private fun normalize(value: String, field: String, max: Int): String {
-        val normalized = value.trim()
-        if (normalized.isEmpty() || normalized.length > max) invalid(field, "$field 长度必须在 1..$max 之间")
-        return normalized
-    }
-
-    private fun parseReleaseDate(value: String?, today: LocalDate): LocalDate? {
-        if (value == null) return null
-        if (value.length != 10) invalid("release_date", "日期格式须为 YYYY-MM-DD")
-        val date = try {
-            LocalDate.parse(value)
-        } catch (_: DateTimeParseException) {
-            invalid("release_date", "请填写有效日期（YYYY-MM-DD）")
-        }
-        if (date.year < 1) invalid("release_date", "请填写有效日期（YYYY-MM-DD）")
-        if (date.isAfter(today)) invalid("release_date", "日期不能晚于北京时间今天")
-        return date
-    }
-
     private fun validatePage(page: Int, size: Int) {
         if (page < 1) invalid("page", "page 必须大于等于 1")
         if (size !in 1..100) invalid("size", "size 必须在 1..100 之间")
@@ -276,12 +257,33 @@ class ChangelogService(
         auditService.record(AdminAuditLog(actorUserId = actorUserId, action = action, targetResource = id))
     }
 
-    private fun invalid(field: String, message: String): Nothing = throw ChangelogApiException(
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        "schema_validation_failed",
-        message,
-        field,
-    )
-
     private fun conflict(code: String, message: String): Nothing = throw ChangelogApiException(HttpStatus.CONFLICT, code, message)
 }
+
+internal fun normalizeChangelogTitle(value: String): String = normalizeChangelogText(value, "title", 120)
+
+private fun normalizeChangelogText(value: String, field: String, max: Int): String {
+    val normalized = value.trim()
+    if (normalized.isEmpty() || normalized.length > max) invalid(field, "$field 长度必须在 1..$max 之间")
+    return normalized
+}
+
+internal fun parseChangelogReleaseDate(value: String?, today: LocalDate): LocalDate? {
+    if (value == null) return null
+    if (value.length != 10) invalid("release_date", "日期格式须为 YYYY-MM-DD")
+    val date = try {
+        LocalDate.parse(value)
+    } catch (_: DateTimeParseException) {
+        invalid("release_date", "请填写有效日期（YYYY-MM-DD）")
+    }
+    if (date.year < 1) invalid("release_date", "请填写有效日期（YYYY-MM-DD）")
+    if (date.isAfter(today)) invalid("release_date", "日期不能晚于北京时间今天")
+    return date
+}
+
+private fun invalid(field: String, message: String): Nothing = throw ChangelogApiException(
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    "schema_validation_failed",
+    message,
+    field,
+)

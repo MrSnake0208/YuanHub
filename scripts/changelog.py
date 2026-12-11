@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+from scripts.release_gate import version as release_version
 
 ROOT = Path(__file__).resolve().parents[1]
 CHANGELOG = ROOT / 'CHANGELOG.md'
@@ -33,10 +35,10 @@ LABELS = {key: label for key, label, _ in SECTIONS}
 TEMPLATE_HEADER = '# 更新日志'
 
 BLOCK = re.compile(r'^##\s+\[(?P<version>[^\]]+)\](?:\s*-\s*(?P<date>\d{4}-\d{2}-\d{2}))?\s*$')
+BOUNDARY = re.compile(r'^ {0,3}#{1,2}(?=[ \t]|\r?$)[^\r\n]*', re.MULTILINE)
 HEADING = re.compile(r'^###\s+(?P<title>.+?)\s*$')
-ITEM = re.compile(r'^-\s+(?:\((?P<module_a>[^)]*)\)|（(?P<module_b>[^）]*)）)?\s*'
-                  r'(?P<text>.+?)\s*(?P<users>(?:@[\w-]+\s*)*)$')
-USER = re.compile(r'@([\w-]+)')
+MODULE = re.compile(r'^(?:\((?P<ascii>[^()]+)\)|（(?P<full>[^（）]+)）)\s*')
+MENTIONS = re.compile(r'(?<!\S)@[\w-]+(?:\s+@[\w-]+)*$')
 
 
 @dataclass
@@ -98,41 +100,70 @@ def section_key(title: str) -> str | None:
     return None
 
 
-def parse(text: str) -> tuple[str, list[Block]]:
-    """Split a changelog into its preamble and its version blocks.
+def parse_item(line: str) -> Item | None:
+    if not line.startswith('- '):
+        return None
+    body = line[2:].strip()
+    module = ''
+    if body.startswith(('(', '（')):
+        match = MODULE.match(body)
+        if not match:
+            return None
+        module = (match.group('ascii') or match.group('full')).strip()
+        if not module:
+            return None
+        body = body[match.end():]
+    mentions = MENTIONS.search(body)
+    users = mentions.group().split() if mentions else []
+    if mentions:
+        body = body[:mentions.start()].rstrip()
+    if not body or re.search(r'(?<!\S)@[\w-]+', body):
+        return None
+    return Item(module, body, [user[1:] for user in users])
 
-    Unknown headings and prose are ignored so a stray note never breaks a release.
-    """
-    header: list[str] = []
-    blocks: list[Block] = []
-    current: Block | None = None
-    key: str | None = None
-    for raw in text.splitlines():
-        line = raw.strip()
-        match = BLOCK.match(line)
-        if match:
-            current = Block(match.group('version').strip(), match.group('date'))
-            blocks.append(current)
-            key = None
+
+def parse_blocks(text: str) -> list[tuple[Block, int, int]]:
+    """Keep source spans for archive; validate only the editable Unreleased block."""
+    headings = list(BOUNDARY.finditer(text))
+    blocks = []
+    for index, heading in enumerate(headings):
+        match = BLOCK.fullmatch(heading.group().strip())
+        if not match:
             continue
-        if current is None:
-            header.append(raw)
-            continue
-        if line.startswith('#'):
-            heading = HEADING.match(line)
-            key = section_key(heading.group('title')) if heading else None
-            continue
-        if key is None or not line.startswith('-'):
-            continue
-        item = ITEM.match(line)
-        if not item:
-            continue
-        module = (item.group('module_a') or item.group('module_b') or '').strip()
-        body = item.group('text').strip()
-        users = [name for name in USER.findall(item.group('users') or '')]
-        if body:
-            current.sections[key].append(Item(module, body, users))
-    return normalize_header('\n'.join(header)), blocks
+        start = heading.start()
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+        label = match.group('version').strip()
+        pending = label.casefold() == UNRELEASED.casefold()
+        line_number = text.count('\n', 0, start) + 1
+        if pending and (blocks or match.group('date')):
+            raise ValueError(f'CHANGELOG.md 第 {line_number} 行：[{UNRELEASED}] 必须是首个版本区块，且不能带日期')
+        block = Block(UNRELEASED if pending else label, match.group('date'))
+        key = None
+        for number, raw in enumerate(text[start:end].splitlines()[1:], line_number + 1):
+            line = raw.strip()
+            if not line:
+                continue
+            heading_match = HEADING.fullmatch(line)
+            if line.startswith('#'):
+                key = section_key(heading_match.group('title')) if heading_match else None
+                if pending and key is not None:
+                    title = heading_match.group('title').casefold()
+                    if title not in (LABELS[key].casefold(), LABELS[key].split(' ', 1)[1].casefold()):
+                        key = None
+                if key is not None or not pending:
+                    continue
+            item = parse_item(raw.rstrip()) if pending else parse_item(line)
+            if key is not None and item is not None:
+                block.sections[key].append(item)
+            elif pending:
+                raise ValueError(f'CHANGELOG.md 第 {number} 行：无法识别的待发布分类或条目：{line}')
+        blocks.append((block, start, end))
+    return blocks
+
+
+def parse(text: str) -> tuple[str, list[Block]]:
+    spans = parse_blocks(text)
+    return normalize_header(text[:spans[0][1]] if spans else text), [block for block, _, _ in spans]
 
 
 def normalize_header(header: str) -> str:
@@ -147,60 +178,65 @@ def read(path: Path = CHANGELOG) -> tuple[str, list[Block]]:
 
 def find(blocks: list[Block], version: str) -> Block | None:
     target = version.removeprefix(VERSION_TAG_PREFIX).removeprefix('v')
-    if target.lower() == UNRELEASED.lower():
-        target = UNRELEASED
     for block in blocks:
-        if block.version.lower() == target.lower():
+        if block.version.casefold() == target.casefold():
             return block
     return None
 
 
-def render(header: str, blocks: list[Block]) -> str:
-    out = [header, '']
-    for block in blocks:
-        title = f'## [{block.version}]'
-        if block.date:
-            title += f' - {block.date}'
-        out.append(title)
-        out.append('')
-        for key, label, _ in SECTIONS:
-            out.append(f'### {label}')
-            out.extend(item.to_markdown() for item in block.sections[key])
-            out.append('')
-    return '\n'.join(out).rstrip('\n') + '\n'
+def plan_archive(version: str, day: str | None = None, *, path: Path) -> tuple[Block, str | None]:
+    """Return the version block and the new file contents, or None if already archived."""
+    version = release_version(version)
+    if day is not None:
+        try:
+            if date.fromisoformat(day).isoformat() != day:
+                raise ValueError
+        except ValueError:
+            raise ValueError('--date 必须是合法日期（YYYY-MM-DD）') from None
+    target_date = day or datetime.now(BEIJING).date().isoformat()
+    text = path.read_bytes().decode('utf-8')
+    spans = parse_blocks(text)
+    blocks = [block for block, _, _ in spans]
+    pending = find(blocks, UNRELEASED)
+    existing = find(blocks, version)
+    if pending is None or not pending.total():
+        if existing is not None and existing.total():
+            return existing, None
+        raise ValueError(f'CHANGELOG.md 的 [{UNRELEASED}] 和 [{version}] 都没有条目；'
+                         '先整理本次更新日志，或加 --no-changelog 跳过归档与公告')
 
+    _, start, end = spans[0]
+    newline = '\r\n' if '\r\n' in text[start:end] else '\n'
+    template = '\n\n'.join([f'## [{UNRELEASED}]', *(f'### {label}' for label in LABELS.values())])
+    template = template.replace('\n', newline) + newline * (2 if end < len(text) or existing is None else 1)
+    additions = pending.to_markdown().replace('\n', newline)
+    if existing is None:
+        released = Block(version, target_date, pending.sections)
+        archived = f'## [{version}] - {target_date}{newline * 2}{additions}{newline}'
+        return released, text[:start] + template + archived + (newline if end < len(text) else '') + text[end:]
 
-def ensure_unreleased(blocks: list[Block]) -> list[Block]:
-    """Guarantee a leading Unreleased block without touching existing content."""
-    if blocks and blocks[0].version == UNRELEASED:
-        return blocks
-    return [Block(UNRELEASED), *blocks]
+    target_index = blocks.index(existing)
+    _, target_start, target_end = spans[target_index]
+    target_block = text[target_start:target_end]
+    if existing.date is None:
+        heading = BOUNDARY.match(target_block)
+        heading_end = heading.end()
+        target_block = target_block[:heading_end] + f' - {target_date}' + target_block[heading_end:]
+        existing.date = target_date
+    # Append the new category sections without reserializing any existing content.
+    separator = newline if target_block.endswith(newline) else newline * 2
+    suffix = newline * (2 if target_end < len(text) else 1)
+    for key, items in pending.sections.items():
+        existing.sections[key].extend(items)
+    return existing, (text[:start] + template + text[end:target_start] +
+                      target_block + separator + additions + suffix + text[target_end:])
 
 
 def archive(version: str, day: str | None = None, path: Path = CHANGELOG) -> Block:
-    """Move the Unreleased items into ``## [version] - date`` and re-open Unreleased.
-
-    Running the same archive twice (for example after a failed prepare) merges into the
-    existing block instead of creating a second one.
-    """
-    header, blocks = read(path)
-    blocks = ensure_unreleased(blocks)
-    pending = blocks[0]
-    if not pending.total():
-        raise ValueError(f'[{UNRELEASED}] 没有条目，先整理本次更新日志')
-    target_date = day or datetime.now(BEIJING).date().isoformat()
-    existing = find(blocks[1:], version)
-    if existing is None:
-        released = Block(version, target_date, {key: list(pending.sections[key]) for key, _, _ in SECTIONS})
-        blocks.insert(1, released)
-    else:
-        released = existing
-        for key, _, _ in SECTIONS:
-            released.sections[key].extend(pending.sections[key])
-        released.date = released.date or target_date
-    pending.sections = {key: [] for key, _, _ in SECTIONS}
-    path.write_text(render(header, blocks), encoding='utf-8')
-    return released
+    block, archived = plan_archive(version, day, path=path)
+    if archived is not None:
+        path.write_bytes(archived.encode('utf-8'))
+    return block
 
 
 def last_frontend_tag() -> str | None:
@@ -242,7 +278,10 @@ def main(argv: list[str] | None = None) -> int:
         print(log(args.limit))
         return 0
     if args.command == 'archive':
-        block = archive(args.version, args.date, path=path)
+        try:
+            block = archive(args.version, args.date, path=path)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
         print(f'归档 {block.version}：{block.total()} 条')
         return 0
     _, blocks = read(path)
