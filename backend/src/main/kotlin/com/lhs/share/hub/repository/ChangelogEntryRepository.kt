@@ -25,4 +25,13 @@ interface ChangelogEntryRepository : MongoRepository<ChangelogEntry, String> {
 
     @Query(value = PUBLIC_FILTER, count = true)
     fun countPublicEntries(excludedNotifyValues: List<Boolean>): Long
+
+    // Release drafts are idempotent per version label across every revision state.
+    // The caller passes both the `v`-prefixed and bare spellings of the same version.
+    @Query(
+        value = "{ '\$or': [ { 'workingRevision.versionLabel': { '\$in': ?0 } }, " +
+            "{ 'publishedRevision.versionLabel': { '\$in': ?0 } } ] }",
+        exists = true,
+    )
+    fun existsByVersionLabelIn(versionLabels: List<String>): Boolean
 }
