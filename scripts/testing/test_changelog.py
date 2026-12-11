@@ -92,8 +92,9 @@ class ArchiveTest(unittest.TestCase):
         changelog.archive('0.6.0', '2026-12-11', path=self.path)
         # 重新补一条待发布条目，模拟上次 prepare 失败后重试。
         text = self.path.read_text(encoding='utf-8')
+        text = text.replace('## [0.6.0] - 2026-12-11\n', '## [0.6.0] - 2026-12-11\n\n<!-- 保留原文 -->\n')
         self.path.write_text(text.replace('### ✨ 新功能\n\n### 🚀 优化', '### ✨ 新功能\n- 补录条目。\n\n### 🚀 优化'),
-                             encoding='utf-8')
+                            encoding='utf-8')
         changelog.archive('0.6.0', '2026-12-12', path=self.path)
         _, blocks = changelog.read(self.path)
         versions = [block.version for block in blocks]
@@ -102,17 +103,65 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual('2026-12-11', merged.date)
         self.assertEqual(5, merged.total())
         self.assertEqual('补录条目。', merged.sections['new'][-1].text)
+        self.assertIn('<!-- 保留原文 -->', self.path.read_text(encoding='utf-8'))
 
     def test_archive_requires_entries(self):
         changelog.archive('0.6.0', '2026-12-11', path=self.path)
         with self.assertRaises(ValueError):
             changelog.archive('0.6.1', path=self.path)
 
-    def test_render_round_trip_is_stable(self):
+    def test_existing_version_must_contain_entries_to_skip(self):
+        self.path.write_text('## [Unreleased]\n\n## [0.6.0] - 2026-12-11\n\n### ✨ 新功能\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '都没有条目'):
+            changelog.archive('0.6.0', path=self.path)
+        with self.assertRaisesRegex(ValueError, '都没有条目'):
+            changelog.plan_archive('0.6.0', path=self.path)
+
+    def test_archive_does_not_write_again_when_already_archived(self):
         changelog.archive('0.6.0', '2026-12-11', path=self.path)
-        once = self.path.read_text(encoding='utf-8')
-        header, blocks = changelog.parse(once)
-        self.assertEqual(once, changelog.render(header, blocks))
+        once = self.path.read_bytes()
+        self.assertEqual(4, changelog.archive('0.6.0', path=self.path).total())
+        self.assertEqual(once, self.path.read_bytes())
+
+    def test_archive_only_replaces_pending_block_and_preserves_surrounding_bytes(self):
+        preamble = '# 更新日志\r\n\r\n说明文字。  \r\n\r\n'
+        history = '## [0.5.0] - 2026-11-01\r\n\r\n<!-- 旧说明 -->\r\n\r\n### 其他\r\n* 旧格式'
+        self.path.write_bytes((preamble + '## [uNrElEaSeD]\r\n\r\n### 新功能\r\n- 新条目\r\n\r\n' + history).encode())
+        original = self.path.read_bytes()
+        self.assertEqual(1, changelog.find(changelog.read(self.path)[1], 'UNRELEASED').total())
+        preview, contents = changelog.plan_archive('0.6.0', '2026-12-11', path=self.path)
+        self.assertEqual(original, self.path.read_bytes())
+        self.assertEqual(preview, changelog.archive('0.6.0', '2026-12-11', path=self.path))
+        archived = self.path.read_bytes()
+        self.assertEqual(contents.encode(), archived)
+        self.assertTrue(archived.startswith((preamble + '## [Unreleased]\r\n').encode()))
+        self.assertTrue(archived.endswith(history.encode()))
+
+    def test_invalid_pending_lines_are_reported_before_writing(self):
+        for line in ('### 未知分类', '* 非约定的列表', '-\t非约定的列表', '- (模块名)', '- (括号没闭合',
+                     '- @alice', '- 提到 @alice 后还有说明', '直接写说明'):
+            with self.subTest(line=line):
+                original = f'## [Unreleased]\n\n### ✨ 新功能\n- 一条有效条目\n{line}\n'.encode()
+                self.path.write_bytes(original)
+                with self.assertRaisesRegex(ValueError, '第 5 行'):
+                    changelog.plan_archive('0.6.0', path=self.path)
+                with self.assertRaisesRegex(ValueError, '第 5 行'):
+                    changelog.archive('0.6.0', path=self.path)
+                self.assertEqual(original, self.path.read_bytes())
+
+    def test_unreleased_must_be_first_version_block_for_lookup_and_archive(self):
+        self.path.write_text('## [0.5.0]\n\n' + SAMPLE[SAMPLE.index('## [Unreleased]'):], encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '第 3 行'):
+            changelog.find(changelog.read(self.path)[1], 'Unreleased')
+        with self.assertRaisesRegex(ValueError, '第 3 行'):
+            changelog.archive('0.6.0', path=self.path)
+
+    def test_invalid_archive_date_leaves_file_untouched(self):
+        original = self.path.read_bytes()
+        for day in ('', '20261211', '2026-02-29', '0000-01-01'):
+            with self.subTest(day=day), self.assertRaisesRegex(ValueError, '合法日期'):
+                changelog.archive('0.6.0', day, path=self.path)
+        self.assertEqual(original, self.path.read_bytes())
 
 
 if __name__ == '__main__':

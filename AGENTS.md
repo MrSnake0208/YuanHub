@@ -59,7 +59,7 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 - 根 `./release.sh --prepare` 冻结 main SHA、选择组件版本，并发执行所选组件的本地轻量门禁、GitHub JAR 构建，以及 GitHub 前端构建与向服务器 A 的压缩包上传。本地前端只跑 `npm run test:static`；后端跑 `./gradlew ktlintCheck test criticalTest --console=plain`、迁移 Node 测试与 beta npm test（缺依赖先 npm ci），`--stress` 仍追加 stressTest。组件结果由本地 state 与日志证明，GitHub 保留发布基础设施回归，构建只打 JAR。全部等待完成后 `--status` 查询，`--publish` 须另行明确授权。不得修改 VERSION 只为版本 PR，不复用其它 SHA/attempt 的结果。
 - 两端生产 Environment 不设人工 reviewer；Agent 在 `--prepare` 检查通过后须向用户汇报候选并询问是否部署，取得明确确认后才能运行 `--publish --yes`。
 - GitHub 远端配置、正式 tag、部署、回滚分别确认，保持部署开关现状。见 [发布设置](docs/release-settings/README.md) 与 [操作手册](docs/monorepo-operations.md)。
-- 发版前在根 `CHANGELOG.md` 的 `[Unreleased]` 整理玩家说明，prepare 会归档并触发公告卡片、Discord 推送与站内草稿，详见 [发布公告与更新日志](docs/release-notes.md)。
+- 发版前在根 `CHANGELOG.md` 的 `[Unreleased]` 整理玩家说明。prepare 归档，发布后生成公告卡片和站内草稿；NAS 上的 AstrBot 插件约 5 分钟内拉取正式版卡片发 QQ 群。详见 [发布公告与更新日志](docs/release-notes.md)。
 
 <!-- TRELLIS:START -->
 # mini-trellis

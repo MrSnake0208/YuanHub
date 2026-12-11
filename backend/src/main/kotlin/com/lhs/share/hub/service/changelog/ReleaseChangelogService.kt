@@ -10,14 +10,10 @@ import com.lhs.share.hub.repository.entity.ChangelogEntry
 import com.lhs.share.hub.repository.entity.ChangelogRevisionState
 import com.lhs.share.hub.repository.entity.ChangelogWorkingRevision
 import com.lhs.share.hub.repository.entity.toChangelogDate
-import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
-import java.util.UUID
 
 /**
  * Turns one frontend release into a changelog draft.
@@ -32,19 +28,16 @@ class ReleaseChangelogService(
     private val validator: ChangelogContentValidator,
     private val objectMapper: ObjectMapper,
 ) {
-    @Transactional(transactionManager = "hubTransactionManager")
     fun createDraft(request: ReleaseChangelogDraftRequest): ReleaseChangelogDraftResult {
-        // 站内后台新建条目的 versionLabel 形如 v0.6.0；这里统一成同一写法再入库。
         val requestedLabel = normalize(request.versionLabel, "version_label", MAX_VERSION)
-        if (!VERSION_LABEL.matches(requestedLabel)) invalid("version_label", "版本号只能包含字母、数字、点和连字符")
-        val bareVersion = requestedLabel.removePrefix("v").removePrefix("V")
-        if (bareVersion.isEmpty()) invalid("version_label", "版本号不能只有 v")
+        val bareVersion = requestedLabel.removePrefix("v")
+        if (!VERSION.matches(bareVersion)) invalid("version_label", "版本号须为 X.Y.Z，可包含预发布后缀（例如 -beta.1）")
         val versionLabel = "v$bareVersion"
         if (versionLabel.length > MAX_VERSION) invalid("version_label", "version_label 长度不能超过 $MAX_VERSION")
-        if (repository.existsByVersionLabelIn(listOf(versionLabel, bareVersion))) {
-            return ReleaseChangelogDraftResult("exists", null, versionLabel)
-        }
-        val title = normalize(request.title ?: "YuanHub $versionLabel", "title", MAX_TITLE)
+        val title = normalizeChangelogTitle(request.title ?: "YuanHub $versionLabel")
+        val now = Instant.now()
+        val today = now.toChangelogDate()
+        val releaseDate = parseChangelogReleaseDate(request.releaseDate, today) ?: today
         val requested = request.sections.orEmpty()
         if (requested.size > MAX_SECTIONS) invalid("sections", "分类不能超过 $MAX_SECTIONS 个")
         val sections = mutableListOf<Pair<String, List<ReleaseChangelogItem>>>()
@@ -63,15 +56,17 @@ class ReleaseChangelogService(
         if (entries == 0) invalid("sections", "至少需要一条更新条目")
         if (entries > MAX_ITEMS) invalid("sections", "条目不能超过 $MAX_ITEMS 条")
 
-        val now = Instant.now()
         val body = objectMapper.createObjectNode().also { doc ->
             doc.put("type", "doc")
             val content = doc.putArray("content")
             sections.forEach { (label, items) -> appendSection(content, label, items) }
         }
         val validated = validator.validate(body, SYSTEM_AUTHOR, emptySet())
+        if (repository.existsByVersionLabelIn(listOf(versionLabel, bareVersion))) {
+            return ReleaseChangelogDraftResult("exists", null, versionLabel)
+        }
         val entry = ChangelogEntry(
-            id = "chg_${UUID.randomUUID().toString().replace("-", "")}",
+            id = "chg_release_$versionLabel",
             createdBy = SYSTEM_AUTHOR,
             createdAt = now,
             updatedBy = SYSTEM_AUTHOR,
@@ -86,14 +81,15 @@ class ReleaseChangelogService(
                 authoredBy = SYSTEM_AUTHOR,
                 updatedBy = SYSTEM_AUTHOR,
                 updatedAt = now,
-                releaseDate = parseReleaseDate(request.releaseDate, now.toChangelogDate()),
+                releaseDate = releaseDate,
                 notify = request.notify ?: false,
             ),
         )
+        // MongoDB 的 _id 唯一性保证并发请求只有一个能插入，不覆盖已有草稿。
         val saved = try {
-            repository.save(entry)
-        } catch (_: OptimisticLockingFailureException) {
-            throw ChangelogApiException(HttpStatus.CONFLICT, "version_conflict", "内容已被其他人修改，请刷新后重试")
+            repository.insert(entry)
+        } catch (_: DuplicateKeyException) {
+            return ReleaseChangelogDraftResult("exists", null, versionLabel)
         }
         return ReleaseChangelogDraftResult("created", saved.id, versionLabel)
     }
@@ -126,18 +122,6 @@ class ReleaseChangelogService(
         }
     }
 
-    private fun parseReleaseDate(value: String?, today: LocalDate): LocalDate {
-        if (value == null) return today
-        if (value.length != 10) invalid("release_date", "日期格式须为 YYYY-MM-DD")
-        val date = try {
-            LocalDate.parse(value)
-        } catch (_: DateTimeParseException) {
-            invalid("release_date", "请填写有效日期（YYYY-MM-DD）")
-        }
-        if (date.isAfter(today)) invalid("release_date", "日期不能晚于北京时间今天")
-        return date
-    }
-
     private fun normalize(value: String?, field: String, max: Int): String {
         val normalized = value?.trim().orEmpty()
         if (normalized.length > max) invalid(field, "$field 长度不能超过 $max")
@@ -153,9 +137,9 @@ class ReleaseChangelogService(
 
     private companion object {
         const val SYSTEM_AUTHOR = "system:release"
-        val VERSION_LABEL = Regex("^[vV]?[0-9A-Za-z][0-9A-Za-z.+-]*$")
+        // Keep the version grammar aligned with scripts/release_gate.py.
+        val VERSION = Regex("""(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?""")
         const val MAX_VERSION = 40
-        const val MAX_TITLE = 120
         const val MAX_LABEL = 60
         const val MAX_MODULE = 40
         const val MAX_TEXT = 500

@@ -468,10 +468,11 @@ function esc(str) {
 
 // 过长条目：先在 ：/； 处断句补句号，仍超长再按字数截断补省略号
 function clip(text) {
-  if (text.length <= MAX_CHARS) return text
-  const cut = [...text.slice(0, MAX_CHARS)].reduce((pos, ch, i) => '：；'.includes(ch) && i >= 12 ? i : pos, -1)
-  if (cut > 0) return text.slice(0, cut) + '。'
-  return text.slice(0, MAX_CHARS - 1).replace(/[，、。；：\s]+$/, '') + '…'
+  const chars = [...text]
+  if (chars.length <= MAX_CHARS) return text
+  const cut = chars.slice(0, MAX_CHARS).reduce((pos, ch, i) => '：；'.includes(ch) && i >= 12 ? i : pos, -1)
+  if (cut > 0) return chars.slice(0, cut).join('') + '。'
+  return chars.slice(0, MAX_CHARS - 1).join('').replace(/[，、。；：\s]+$/, '') + '…'
 }
 
 // 总量上限：各分类轮流取一条，保证每类都有露出
