@@ -1,5 +1,5 @@
 <template>
-  <div class="inventory-ledger" ref="workspace" @keydown.esc="calOpen = false; menuOpen = false">
+  <div class="inventory-ledger" :class="{ 'is-snap-picking': snapPicking }" ref="workspace" @keydown.esc="calOpen = false; menuOpen = false">
     <!-- 顶部检索栏
          桌面顺序：1.对象 2.时段 3.日历按钮 4.类型下拉 5.搜索 6.「⋯」
          手机三行：1.对象+时段下拉+日历图标(+⋯) / 2.搜索+类型下拉 / 3.快捷chip横滑 -->
@@ -361,6 +361,11 @@
               <OperatorUpgradeUndo v-if="selectedRecord.undoable"
                 :account-id="accountId" :transaction-id="selectedRecord.transaction"
                 :disabled="!!busyId || mutationDisabled" @undone="reload(); $emit('upgrade-undone')" />
+              <button v-if="snapCandidates.length" ref="snapPickTrigger" type="button" class="sh-btn-ghost"
+                :disabled="!!busyId || mutationDisabled || backfillDisabled || snapReadPending || !!snapReadError"
+                :aria-pressed="snapPicking" @click="snapPicking ? exitSnapPicking(true) : startSnapPicking()">
+                补记来源
+              </button>
               <button
                 v-if="selectedRecord.deletable"
                 type="button"
@@ -400,41 +405,78 @@
                 </span>
                 <span class="sh-muted">未变 {{ selectedSnapshot.unchangedCount }}</span>
                 <span v-if="selectedSnapshot.unknownCount" class="sh-muted">{{ selectedSnapshot.unknownCount }} 项无上次值</span>
+                <button v-if="snapshotWindow" type="button" class="sh-tip-btn sh-snap-info"
+                  :class="{ 'sh-neg': snapReadError }" :popovertarget="snapInfoId"
+                  :aria-label="snapReadError ? '已记流水读取失败，查看说明并重试' : '查看已记和差额说明'"
+                  @click="positionSnapInfo">
+                  <CircleAlert v-if="snapReadError" :size="15" aria-hidden="true" />
+                  <Info v-else :size="15" aria-hidden="true" />
+                </button>
+                <div v-if="snapshotWindow" :key="snapshotWindowKey" :id="snapInfoId" popover="auto" class="sh-tip-box sh-item-float" :style="snapInfoStyle">
+                  <p>「已记」是两次盘点之间的获得减去消耗；「差」是这次盘点的变化减去已记数量。</p>
+                  <p>仅支持补记正差额的获得来源。</p>
+                  <p v-if="snapReadPending" role="status">正在读取已记流水…</p>
+                  <p v-if="snapReadError" role="alert">{{ snapReadError }} <button type="button" class="sh-btn-text" @click="loadSnapshotNet">重试</button></p>
+                </div>
               </div>
 
-              <div class="sh-snap-controls">
-                <div class="sh-seg" role="group" aria-label="盘点项筛选">
-                  <button
-                    type="button"
-                    class="sh-seg-btn"
-                    :class="{ 'is-active': snapFilter === 'changed' }"
-                    @click="snapFilter = 'changed'"
-                  >
-                    仅看变动 <span class="sh-seg-count">{{ selectedSnapshot.changedItems.length }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="sh-seg-btn"
-                    :class="{ 'is-active': snapFilter === 'all' }"
-                    @click="snapFilter = 'all'"
-                  >
-                    全部 <span class="sh-seg-count">{{ selectedSnapshot.items.length }}</span>
-                  </button>
-                </div>
+              <div class="sh-snap-tools" :class="{ 'has-snap-window': snapshotWindow }">
+                <div class="sh-snap-controls" :class="{ 'is-covered': snapPicking }" :inert="snapPicking">
+                  <div class="sh-seg" role="group" aria-label="盘点项筛选">
+                    <button
+                      type="button"
+                      class="sh-seg-btn"
+                      :class="{ 'is-active': snapFilter === 'changed' }"
+                      :aria-pressed="snapFilter === 'changed'"
+                      @click="snapFilter = 'changed'"
+                    >
+                      仅看变动 <span class="sh-seg-count">{{ selectedSnapshot.changedItems.length }}</span>
+                    </button>
+                    <button v-if="snapCoveredCount" type="button"
+                      class="sh-seg-btn" :class="{ 'is-active': snapFilter === 'unrecorded' }"
+                      :aria-pressed="snapFilter === 'unrecorded'" @click="snapFilter = 'unrecorded'">
+                      未记全 <span class="sh-seg-count">{{ snapUnrecordedItems.length }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="sh-seg-btn"
+                      :class="{ 'is-active': snapFilter === 'all' }"
+                      :aria-pressed="snapFilter === 'all'"
+                      @click="snapFilter = 'all'"
+                    >
+                      全部 <span class="sh-seg-count">{{ selectedSnapshot.items.length }}</span>
+                    </button>
+                  </div>
 
-                <div class="sh-search-box sh-snap-search">
-                  <Search :size="13" class="sh-muted" />
-                  <input v-model.trim="snapQuery" type="search" placeholder="筛本次盘点项…" aria-label="筛本次盘点项" />
+                  <div class="sh-search-box sh-snap-search">
+                    <Search :size="13" class="sh-muted" />
+                    <input v-model.trim="snapQuery" type="search" placeholder="筛本次盘点项…" aria-label="筛本次盘点项" />
+                  </div>
+                </div>
+                <div v-if="snapPicking" class="sh-snap-pick-bar" role="group" aria-label="补记来源">
+                  <span class="sh-snap-pick-count sh-num" role="status">已选 {{ snapSelection.length }} 项</span>
+                  <button ref="snapSelectAllButton" type="button" class="sh-btn-text"
+                    :disabled="snapReadPending || !!snapReadError || !snapCandidates.length || snapSelection.length === snapCandidates.length"
+                    @click="snapSelected = new Set(snapCandidates.map(item => item.id))">全选正差额（{{ snapCandidates.length }}）</button>
+                  <button type="button" class="sh-btn-text" :disabled="!snapSelection.length" @click="snapSelected = new Set()">清空</button>
+                  <button type="button" class="sh-btn-icon sh-btn-icon-sm sh-snap-pick-exit" aria-label="退出点选" @click="exitSnapPicking(true)"><X :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="sh-btn-primary sh-snap-pick-next"
+                    :aria-disabled="!canSubmitSnapSelection" @click="openSnapBackfill($event.currentTarget)">去记一笔（{{ snapSelection.length }}）</button>
                 </div>
               </div>
             </div>
 
-            <div class="sh-snap-grid">
+            <div class="sh-snap-grid" :aria-busy="snapReadPending || undefined">
               <div
                 v-for="item in filteredSnapItems"
                 :key="item.id"
                 class="sh-snap-cell"
-                :class="item.changed ? 'is-changed' : 'is-same'"
+                :class="{
+                  'is-changed': item.changed && !item.covered,
+                  'is-same': !item.changed,
+                  'is-snap-muted': item.covered || snapPicking && !item.selectable,
+                  'is-snap-selected': snapPicking && item.selectable && snapSelected.has(item.id)
+                }"
               >
                 <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
                   <span
@@ -475,7 +517,18 @@
                     <span class="sh-muted">{{ fmt(item.curr) }}</span>
                   </template>
                 </div>
-                <button type="button" class="sh-btn-text sh-snap-trace" @click="traceItem(item.id, item.name)">只看此项</button>
+                <span v-if="item.recorded" class="sh-snap-recorded sh-num"
+                  :title="item.covered ? '已记全' : `已记 ${signed(item.recorded)} · 差 ${signed(item.remaining)}`">
+                  <span v-if="item.covered" class="sh-muted"><Check :size="12" aria-hidden="true" /> 已记全</span>
+                  <template v-else>已记 {{ signed(item.recorded) }} · <b :class="item.remaining > 0 ? 'sh-pos' : 'sh-neg'">差 {{ signed(item.remaining) }}</b></template>
+                </span>
+                <button type="button" class="sh-btn-text sh-snap-trace" :class="{ 'is-covered': snapPicking }" @click="traceItem(item.id, item.name)">只看此项</button>
+                <template v-if="snapPicking && item.selectable">
+                  <span class="sh-snap-pick-mark" aria-hidden="true"><Check v-if="snapSelected.has(item.id)" :size="13" /></span>
+                  <button type="button" class="sh-snap-pick-cell" :aria-pressed="snapSelected.has(item.id)"
+                    :aria-label="`${item.name}，差 ${signed(item.remaining)}`"
+                    :disabled="snapReadPending || !!snapReadError" @click="toggleSnapSelection(item.id)" />
+                </template>
               </div>
 
               <div
@@ -483,7 +536,7 @@
                 class="sh-muted"
                 style="grid-column: 1 / -1; padding: 20px; text-align: center;"
               >
-                {{ snapFilter === 'changed' && !snapQuery ? '暂无可确认的变动' : '没有匹配的项目' }}
+                {{ snapQuery ? '没有匹配的项目' : snapFilter === 'changed' ? '暂无可确认的变动' : snapFilter === 'unrecorded' ? '没有未记全的变动' : '没有匹配的项目' }}
               </div>
             </div>
           </template>
@@ -572,8 +625,8 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Ellipsis, FileUp, RefreshCw, RotateCcw, Search, Trash2, X } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleAlert, Ellipsis, FileUp, Info, RefreshCw, RotateCcw, Search, Trash2, X } from '@lucide/vue'
 import { listRecords } from '../../api/inventory.js'
 import { xinzhiIconUrl } from '../../api/request.js'
 import { localDayKey } from '../../data/inventory/acquiredStats.js'
@@ -583,7 +636,7 @@ import { addCalendarDays, businessDate, businessDayStartIso, nextBusinessDayStar
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'
 import InventoryMiniCalendar from './InventoryMiniCalendar.vue'
-import { AGENT_MAP, fmt, formatCnDate, icon, kindLabelColor, ledgerOpeningAt, orderStockRecords, parseSnapshot,
+import { AGENT_MAP, addSnapshotFlow, fmt, formatCnDate, icon, kindLabelColor, ledgerOpeningAt, orderStockRecords, parseSnapshot,
   recordRow, signed, sourceLabel, stockPeriod, useXinzhiIcon } from './inventoryLedger.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 
@@ -605,10 +658,11 @@ const props = defineProps({
   busyId: String,
   actionError: String,
   reportDisabled: Boolean,
+  backfillDisabled: Boolean,
   mutationDisabled: Boolean,
   deleted: { type: Array, required: true }
 })
-const emit = defineEmits(['delete', 'restore', 'open-report', 'upgrade-undone'])
+const emit = defineEmits(['delete', 'restore', 'open-report', 'upgrade-undone', 'backfill'])
 const { items, catalogSnapshot } = useItemCatalog()
 const { isPhone } = useViewportTier()
 const { failed: failedIcons, onXinzhiLoad, onXinzhiError } = useXinzhiIcon()
@@ -637,6 +691,16 @@ const calOpen = ref(false)
 const menuOpen = ref(false)
 const snapFilter = ref('changed')
 const snapQuery = ref('')
+const snapPicking = ref(false)
+const snapSelected = ref(new Set())
+const snapVisibleIds = ref([])
+const snapPickTrigger = ref(null)
+const snapSelectAllButton = ref(null)
+const snapInfoId = 'inventory-snap-info-' + useId()
+const snapInfoStyle = ref({})
+const snapNet = ref(null)
+const snapReadPending = ref(false)
+const snapReadError = ref('')
 const recordDateSet = ref(null)
 const quickNet = ref({})
 const boundarySummary = ref(null)
@@ -645,6 +709,7 @@ let summarySeq = 0
 let calSeq = 0
 let pairSeq = 0
 let boundarySeq = 0
+let snapSeq = 0
 let timer
 
 const dates = computed(() => ({
@@ -682,10 +747,35 @@ const snapCache = computed(() => Object.fromEntries(rows.value.filter(row => row
 const selectedRecord = computed(() => rows.value.find(row => row.id === selectedId.value)
   || pinnedRecord.value || rows.value[0] || null)
 const selectedSnapshot = computed(() => selectedRecord.value?.snapshot ? parseSnapshot(selectedRecord.value) : null)
+const snapshotWindow = computed(() => {
+  const record = selectedRecord.value
+  if (!props.active || !record?.agent || !record.snapshot || deletedSet.value.has(record.id)) return null
+  const { previous_snapshot_at: previousAt, effective_at: effectiveAt } = record.original
+  const start = Date.parse(previousAt), end = Date.parse(effectiveAt)
+  if (!(start < end)) return null
+  return { key: JSON.stringify([props.userId, props.accountId, record.id, previousAt, effectiveAt]), previousAt, effectiveAt, start, end }
+})
+const snapshotWindowKey = computed(() => snapshotWindow.value?.key)
+const snapItems = computed(() => {
+  const net = snapNet.value?.key === snapshotWindowKey.value ? snapNet.value?.net : null
+  return (selectedSnapshot.value?.items || []).map(item => {
+    const recorded = item.prev == null || !net ? 0 : net.get(item.id) ?? 0
+    const remaining = item.prev == null || !net ? null : item.delta - recorded
+    return { ...item, recorded, remaining, covered: recorded !== 0 && remaining === 0, selectable: item.changed && remaining > 0 }
+  })
+})
+const snapItemById = computed(() => new Map(snapItems.value.map(item => [item.id, item])))
+const snapChangedItems = computed(() => (selectedSnapshot.value?.changedItems || []).map(item => snapItemById.value.get(item.id)))
+const snapUnrecordedItems = computed(() => snapChangedItems.value.filter(item => !item.covered))
+const snapCoveredCount = computed(() => snapItems.value.filter(item => item.covered).length)
+const snapCandidates = computed(() => snapChangedItems.value.filter(item => item.selectable))
+const snapSelection = computed(() => snapCandidates.value.filter(item => snapSelected.value.has(item.id)))
+const canSubmitSnapSelection = computed(() => snapSelection.value.length && !snapReadPending.value &&
+  !snapReadError.value && !props.mutationDisabled && !props.backfillDisabled && !props.busyId)
 const filteredSnapItems = computed(() => {
-  if (!selectedSnapshot.value) return []
-  const snapshot = selectedSnapshot.value
-  const list = snapFilter.value === 'changed' ? snapshot.changedItems : snapshot.items
+  if (snapPicking.value) return snapVisibleIds.value.map(id => snapItemById.value.get(id)).filter(Boolean)
+  const list = snapFilter.value === 'changed' ? snapChangedItems.value
+    : snapFilter.value === 'unrecorded' ? snapUnrecordedItems.value : snapItems.value
   const q = snapQuery.value.toLowerCase()
   return list.filter(item => item.name.toLowerCase().includes(q))
 })
@@ -755,6 +845,7 @@ function selectRecord(id) {
   if (isPhone.value) nextTick(() => backButton.value?.focus())
 }
 async function backToList() {
+  exitSnapPicking()
   mobileDetail.value = false
   await nextTick()
   const selected = [...(workspace.value?.querySelectorAll('[data-record-id]') || [])]
@@ -776,6 +867,7 @@ async function jumpToPair(id) {
   }
 }
 function softDelete(record) {
+  exitSnapPicking()
   emit('delete', record.original, appliedKey.value)
 }
 function undoDelete(record) {
@@ -787,6 +879,75 @@ watch(() => selectedRecord.value?.id, () => {
   snapQuery.value = ''
   pairError.value = ''
 })
+watch([snapshotWindowKey, mobileDetail], () => exitSnapPicking())
+watch(snapshotWindowKey, loadSnapshotNet)
+
+function positionSnapInfo(event) {
+  const box = event.currentTarget.getBoundingClientRect()
+  const viewport = document.documentElement.clientWidth
+  const left = Math.min(Math.max(8, box.left), viewport - Math.min(270, viewport - 16) - 8)
+  snapInfoStyle.value = box.bottom < window.innerHeight / 2
+    ? { left: left + 'px', top: box.bottom + 5 + 'px' }
+    : { left: left + 'px', bottom: window.innerHeight - box.top + 5 + 'px' }
+}
+function startSnapPicking() {
+  snapVisibleIds.value = filteredSnapItems.value.map(item => item.id)
+  snapPicking.value = true
+  nextTick(() => snapSelectAllButton.value?.focus({ preventScroll: true }))
+}
+function exitSnapPicking(restoreFocus = false) {
+  snapPicking.value = false
+  snapSelected.value = new Set()
+  snapVisibleIds.value = []
+  if (!snapCoveredCount.value && snapFilter.value === 'unrecorded') snapFilter.value = 'changed'
+  if (restoreFocus) nextTick(() => (snapPickTrigger.value || backButton.value)?.focus({ preventScroll: true }))
+}
+function toggleSnapSelection(id) {
+  if (snapSelected.value.has(id)) snapSelected.value.delete(id)
+  else snapSelected.value.add(id)
+}
+function openSnapBackfill(trigger) {
+  if (!canSubmitSnapSelection.value) return
+  const { previousAt, effectiveAt } = snapshotWindow.value
+  emit('backfill', {
+    previousAt, effectiveAt,
+    entries: snapSelection.value.map(({ id, name, remaining }) => ({ id, name, count: remaining, entity_type: 'agent' }))
+  }, trigger)
+}
+function finishSnapBackfill() {
+  snapSelected.value = new Set()
+  snapSeq++
+  snapReadPending.value = !!snapshotWindow.value
+}
+
+async function loadSnapshotNet() {
+  const seq = ++snapSeq
+  const range = snapshotWindow.value
+  snapReadError.value = ''
+  snapReadPending.value = !!range
+  if (!range) { snapNet.value = null; return }
+  const current = () => seq === snapSeq && snapshotWindowKey.value === range.key
+  const net = new Map()
+  try {
+    // MongoDB 时间为毫秒；列表接口的 [from, to) 转成 (上次盘点, 本次盘点]。
+    const done = await eachPage({
+      entityType: 'agent', kind: 'delta', details: true,
+      from: new Date(range.start + 1).toISOString(), to: new Date(range.end + 1).toISOString()
+    }, current, record => {
+      const at = Date.parse(record.effective_at)
+      if (at > range.start && at <= range.end) addSnapshotFlow(net, record)
+    })
+    if (!done) return
+    snapNet.value = { key: range.key, net }
+    const eligible = new Set(snapCandidates.value.map(item => item.id))
+    snapSelected.value = new Set([...snapSelected.value].filter(id => eligible.has(id)))
+    if (!snapPicking.value && snapFilter.value === 'unrecorded' && !snapCoveredCount.value) snapFilter.value = 'changed'
+  } catch {
+    if (current()) snapReadError.value = '未能读取已记流水。'
+  } finally {
+    if (current()) snapReadPending.value = false
+  }
+}
 
 async function loadPage(reset = true) {
   if (!props.active || !props.accountId || (!reset && (loading.value || !nextCursor.value))) return
@@ -927,11 +1088,13 @@ async function loadBoundary() {
     // Loaded rows still have a usable summary if the boundary read fails.
   }
 }
-function reload() {
+async function reload() {
   clearTimeout(timer)
   if (!props.active) return
+  const windowKey = snapshotWindowKey.value, seq = snapSeq
   void loadQuick()
-  return loadPage()
+  await loadPage()
+  if (windowKey && windowKey === snapshotWindowKey.value && seq === snapSeq) await loadSnapshotNet()
 }
 watch([raw, appliedKey, deletedSet], loadBoundary)
 watch([filterKey, () => props.active], ([key, active], [previousKey, wasActive]) => {
@@ -946,7 +1109,7 @@ watch([filterKey, () => props.active], ([key, active], [previousKey, wasActive])
 watch(dates, () => { if (props.active) void loadQuick() })
 watch(() => props.deleted, () => { if (props.active) void loadQuick() }, { deep: true })
 watch(() => props.active, active => { if (!active) { summarySeq++; calSeq++; pairSeq++; calOpen.value = false; menuOpen.value = false } })
-onBeforeUnmount(() => { clearTimeout(timer); loadSeq++; summarySeq++; calSeq++; pairSeq++; boundarySeq++ })
+onBeforeUnmount(() => { clearTimeout(timer); loadSeq++; summarySeq++; calSeq++; pairSeq++; boundarySeq++; snapSeq++ })
 if (props.active) reload()
-defineExpose({ applyExternalFilter, reload })
+defineExpose({ applyExternalFilter, reload, finishSnapBackfill })
 </script>

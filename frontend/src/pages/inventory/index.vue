@@ -52,7 +52,8 @@
           <RewardEntryWorkspace ref="rewardEntryWorkspace" :key="auth.userInfo?.id || ''" compact
             :account-id="accountId" :account-name="currentAccountName" :game="agentGameFilter"
             :disabled="rewardEntryDisabled || dailyBusy || mailboxBusy" :resource-busy="drawResourceLocked" :before-close="confirmDrawDraft"
-            @busy="rewardImportBusy = $event" @imported="onRewardImported">
+            @busy="rewardImportBusy = $event" @imported="onRewardImported"
+            @snapshot-saved="recordsWorkspace?.finishSnapBackfill()">
             <template #actions />
             <template #resource-entry="{ operation }">
               <DrawResourceEntry ref="drawResourceEntry" embedded :operation="operation" :account-id="accountId"
@@ -989,7 +990,9 @@
               :active="activeTab === 'records'" :busy-id="recordsBusyId" :action-error="recordsActionError"
               :deleted="deletedRecordNotices" :mutation-disabled="stockActionBlocked"
               :report-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
+              :backfill-disabled="rewardEntryDisabled"
               @delete="onDeleteRecord" @restore="onRestoreRecord"
+              @backfill="(draft, trigger) => rewardEntryWorkspace?.openSnapshotBackfill(draft, trigger)"
               @open-report="openRewardEntry('report', $event)" @upgrade-undone="refreshUpgradeInventory" />
           </div>
         </div>
