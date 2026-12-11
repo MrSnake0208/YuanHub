@@ -137,6 +137,7 @@ class ReleaseChangelogService(
 
     private companion object {
         const val SYSTEM_AUTHOR = "system:release"
+
         // Keep the version grammar aligned with scripts/release_gate.py.
         val VERSION = Regex("""(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?""")
         const val MAX_VERSION = 40
