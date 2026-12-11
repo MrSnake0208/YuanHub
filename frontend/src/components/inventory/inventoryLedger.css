@@ -2574,8 +2574,51 @@
   cursor: pointer;
 }
 .sh-rec-status .sh-inline-undo { position: relative; z-index: 1; }
-.sh-snap-cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.sh-snap-trace { grid-column: 2; justify-self: end; }
+.sh-snap-cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; position: relative; }
+.sh-snap-trace { grid-column: 2; grid-row: 2; justify-self: end; }
+.sh-snap-recorded {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-snap-recorded svg { display: inline-block; vertical-align: -2px; }
+.sh-snap-cell.is-snap-muted { opacity: .6; border-color: var(--line); background: var(--surface); }
+.sh-snap-cell.is-snap-selected { border-color: var(--tea); box-shadow: inset 0 0 0 1px var(--tea); }
+.sh-snap-pick-cell { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+.sh-snap-pick-mark {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--tea);
+}
+.sh-snap-info { flex: none; color: var(--ink-60); }
+.sh-snap-info.sh-neg { color: var(--theme-danger-text, var(--rouge)); }
+.sh-snap-info::after { inset: -3px; }
+.sh-snap-tools { position: relative; }
+.has-snap-window .sh-snap-controls { flex-wrap: nowrap; }
+.has-snap-window .sh-snap-search { min-width: 0; }
+.sh-snap-controls.is-covered, .sh-snap-trace.is-covered { visibility: hidden; }
+.sh-snap-pick-bar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sh-snap-pick-count { white-space: nowrap; font-weight: 700; }
+.sh-snap-pick-bar .sh-btn-text { min-height: var(--control-h-sm); padding-inline: 4px; }
+.sh-snap-pick-next { margin-inline-start: auto; min-width: 108px; padding-inline: 8px; }
+.sh-snap-pick-next[aria-disabled="true"] { cursor: not-allowed; opacity: .55; }
 .sh-record-info { padding: 0 14px; color: var(--ink-60); font-size: 12px; }
 .sh-record-info summary { display: list-item; width: fit-content; padding-block: 12px; cursor: pointer; }
 .sh-record-info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; margin: 0 0 12px; }
@@ -2600,6 +2643,26 @@
   .sh-scan-row:has(.sh-inline-edit) > span:last-child { display: none; }
   .sh-inline-edit { flex-wrap: wrap; }
   .sh-snap-grid { max-height: none; }
+  .inventory-ledger.is-snap-picking {
+    --sh-snap-pick-padding: calc(12px + env(safe-area-inset-bottom));
+    padding-bottom: calc(86px + var(--sh-snap-pick-padding));
+  }
+  .sh-snap-controls.is-covered { visibility: visible; opacity: .55; }
+  .has-snap-window .sh-snap-controls { flex-wrap: wrap; }
+  .has-snap-window .sh-snap-search { flex-basis: 100%; }
+  .sh-snap-pick-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-sticky-controls);
+    display: grid;
+    grid-template-columns: auto auto auto 1fr;
+    justify-items: start;
+    padding: 8px max(12px, env(safe-area-inset-right)) var(--sh-snap-pick-padding) max(12px, env(safe-area-inset-left));
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .sh-snap-pick-next { grid-column: 1 / -1; width: 100%; height: var(--control-h-lg); }
+  .sh-snap-pick-exit { justify-self: end; }
   .sh-hist-toolbar { position: relative; }
   .sh-hist-controls { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px 3px; }
   .sh-hc-entity { grid-column: 1 / 6; justify-self: start; }

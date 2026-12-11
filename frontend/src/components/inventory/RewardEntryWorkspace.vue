@@ -106,7 +106,7 @@
               <span class="heading-emblem" aria-hidden="true"><BookOpen v-if="mode === 'manual'" :size="25" /><ScrollText v-else :size="25" /></span>
               <div class="heading-copy"><span class="eyebrow">广陵库房 · {{ mode === 'manual' ? '奖励入簿' : '报告补传' }}</span><h3 id="reward-entry-title" ref="heading" tabindex="-1">{{ dialogTitle }}</h3></div>
               <div v-if="ledgerMode" class="ledger-tabs" role="group" aria-label="记一笔操作">
-                <button v-for="item in [{ id: 'gain', name: '获得' }, { id: 'use', name: '使用' }, { id: 'exchange', name: '兑换' }]" :key="item.id" type="button" :aria-pressed="operation === item.id" :disabled="locked" @click="changeOperation(item.id)">{{ item.name }}</button>
+                <button v-for="item in rewardOperations" :key="item.id" type="button" :aria-pressed="operation === item.id" :disabled="locked" @click="changeOperation(item.id)">{{ item.name }}</button>
               </div>
               <div class="dialog-header-meta">
                 <span class="account-badge"><span class="account-dot" />{{ accountName }}</span>
@@ -155,7 +155,7 @@
           <component :is="ledgerMode ? 'div' : 'details'" class="channel-section" :open="ledgerMode ? undefined : true">
             <h4 v-if="ledgerMode" class="ledger-step"><span aria-hidden="true">1</span>从哪里获得</h4>
             <div v-if="ledgerMode" class="channel-choices" role="radiogroup" aria-label="获取渠道">
-              <label v-for="channel in REWARD_CHANNELS" :key="channel.id">
+              <label v-for="channel in ledgerChannels" :key="channel.id">
                 <input class="sr-only" type="radio" name="reward-channel" :value="channel.id" :checked="manual.channel === channel.id" @change="changeChannel(channel.id)" />
                 <component :is="channelIcons[channel.icon]" :size="20" aria-hidden="true" />
                 <b>{{ channel.label }}</b>
@@ -187,7 +187,7 @@
               </div>
             </div>
           </component>
-          <h4 v-if="ledgerMode" class="ledger-step reward-step"><span aria-hidden="true">2</span>获得了什么</h4>
+          <h4 v-if="ledgerMode && !snapshotBackfill" class="ledger-step reward-step"><span aria-hidden="true">2</span>获得了什么</h4>
           <div v-if="trainingChannel" class="training-mode-section">
             <div class="shortcut-options" role="group" :aria-label="`${currentChannelLabel}填写方式`">
               <button type="button" class="outline-button" :aria-pressed="trainingByRuns" :disabled="!!trainingUnavailable" @click="changeTrainingMode('runs')">{{ trainingRunsLabel }}</button>
@@ -236,7 +236,7 @@
               <p v-if="trainingLevelNotice && !fixedRewardStages && !experienceTraining" class="shortcut-note" role="status">{{ trainingLevelNotice }}</p>
               <details v-if="!fixedRewardStages" class="training-help"><summary><span>仅计算必得材料</span><span>掉落说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">修为历练第 1、2 关各一种材料，其余各两种；经验历练新手档仅兵书残卷，其余档位计算兵书残卷与兵书全卷。额外掉落请按实际结果补录。次数可以超过 6。多条记录共用上方发生时间，不同发生时间请分别录入；确认补录后才入账。</p></details>
             </section>
-            <section v-else-if="!dailyMode" class="reward-picker" aria-label="选择奖励">
+            <section v-else-if="!dailyMode && !snapshotBackfill" class="reward-picker" aria-label="选择奖励">
               <div v-if="!ledgerMode" class="picker-heading"><h4>{{ manual.entityType === 'agent' ? '选择密探心纸' : '选择奖励道具' }}</h4><span v-if="!compact">{{ manual.presets.length ? '日常来源在本次入账中调整；其他奖励请选择普通补录' : '点击图标增加，选中后从左下角减少' }}</span></div>
               <div :class="ledgerMode ? 'ledger-picker-controls' : 'manual-contents'">
               <div v-if="manual.channel === '手动补录'" class="type-options" role="group" aria-label="奖励类型"><button v-for="type in [{ id: 'item', label: '背包道具' }, { id: 'agent', label: '密探心纸' }]" :key="type.id" type="button" :disabled="!!manual.presets.length" :class="{ selected: manual.entityType === type.id }" :aria-pressed="manual.entityType === type.id" @click="changeType(type.id)">{{ type.label }}</button></div>
@@ -294,20 +294,24 @@
               <template v-if="ledgerMode">
                 <h4 ref="rewardReceipt" class="ledger-title" tabindex="-1">本次入账</h4>
                 <dl class="ledger-metadata">
-                  <dt>来源</dt><dd>{{ manual.channel === '手动补录' ? manual.customChannel || '其他奖励' : currentChannelLabel }}</dd>
+                  <dt>来源</dt><dd>{{ manual.channel === '手动补录' ? manual.customChannel || '其他奖励' : currentChannelLabel || '请选择来源' }}</dd>
                 </dl>
                 <div class="ledger-time">
                   <div :id="`${ledgerTimeId}-label`" class="ledger-time-title">时间</div>
                   <div class="ledger-time-options" role="group" :aria-labelledby="`${ledgerTimeId}-label`">
                     <button ref="ledgerTimeButton" type="button" :aria-pressed="!ledgerBackfillSelected" @click="ledgerBackfillSelected && restoreLedgerNow()">现在</button>
-                    <button type="button" :aria-pressed="ledgerBackfillSelected" :aria-expanded="editingLedgerTime" :aria-controls="ledgerTimeId" @click="editingLedgerTime = true">补录过去时间</button>
+                    <button type="button" :aria-pressed="ledgerBackfillSelected" :aria-expanded="editingLedgerTime" :aria-controls="ledgerTimeId" @click="editLedgerTime">补录过去时间</button>
                   </div>
                   <p v-if="!editingLedgerTime || !ledgerTime.isNow" class="ledger-time-summary">{{ officialAffairs && !ledgerBackfillSelected ? '按保存时间记录' : ledgerTime.label }}</p>
                   <div v-show="editingLedgerTime" :id="ledgerTimeId" class="ledger-time-editor">
                     <RewardDateTimePicker v-if="editingLedgerTime" v-model:date="manual.date" v-model:clock="manual.clock" inline :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
                   </div>
                 </div>
-                <p v-if="manualBeforeLatestSnapshot" class="baseline-note">这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。</p>
+                <p v-if="snapshotBackfill" class="baseline-note" role="status">
+                  {{ snapshotStockNote }}
+                  <button v-if="snapshotStockError && snapshotAfterCount" type="button" class="text-button" @click="loadSnapshotStock">重试</button>
+                </p>
+                <p v-else-if="manualBeforeLatestSnapshot" class="baseline-note">这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。</p>
               </template>
               <div v-if="!compact || dailyMode" class="receipt-heading"><span class="eyebrow">本次入账</span><span class="receipt-mark" aria-hidden="true"><ScrollText :size="20" /></span><h4>奖励清单</h4></div>
               <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length" type="button" class="text-button" @click="clearBasket">清空</button></div>
@@ -322,7 +326,7 @@
               <div v-if="ledgerMode" class="ledger-footer">
                 <div v-if="basketEntries.length" class="ledger-total"><span>合计</span><strong>{{ basketEntries.length }} 种 · {{ basketTotal }} 件</strong><button type="button" class="text-button basket-jump" aria-label="查看已选奖励" @click="rewardReceipt?.focus()">已选 {{ basketEntries.length }} 项</button></div>
                 <button v-if="ledgerConfirmation" type="button" class="ledger-primary" :disabled="confirmationDisabled" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined" @click="submit">{{ confirmationLabel }}</button>
-                <button v-else type="submit" class="ledger-primary" :disabled="manualFieldsDisabled || !trainingByRuns && !basketEntries.length" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined">{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : '保存记录' }}</button>
+                <button v-else type="submit" class="ledger-primary" :disabled="manualFieldsDisabled || !trainingByRuns && !basketEntries.length || snapshotSaveBlocked" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined">{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : '保存记录' }}</button>
                 <p v-if="ledgerSaveHint" :id="ledgerSaveHintId" class="ledger-hint">{{ ledgerSaveHint }}</p>
               </div>
             </aside>
@@ -425,7 +429,7 @@ import { workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRe
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'
 import { monthlyCardTier, monthlyCardTiers } from '../../data/monthlyCard.js'
 import { buildRewardDocument, buildReportDocument, parseRewardReport } from '../../data/inventory/rewardImport.js'
-import { REWARD_CHANNELS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
+import { REWARD_CHANNELS, SHOUCHUN_DISPATCH_CHANNEL, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { TRAINING_REWARD_GROUPS, TRAINING_REWARD_LEVELS, DEFAULT_TRAINING_REWARD_LEVELS, calculateTrainingRewards, calculateTrainingRewardBatch, trainingRewardUnavailableReason } from '../../data/inventory/trainingRewards.js'
@@ -437,7 +441,7 @@ import { getMailboxDailyStatus } from '../../api/mailboxReserve.js'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
 
 const props = defineProps({ accountId: { type: String, default: '' }, accountName: { type: String, default: '当前账号' }, game: { type: String, default: '' }, latestInventoryAt: { type: String, default: '' }, disabled: Boolean, compact: Boolean, compactDaily: Boolean, homeDaily: Boolean, resourceBusy: Boolean, beforeClose: Function })
-const emit = defineEmits(['imported', 'busy', 'manage-mailbox'])
+const emit = defineEmits(['imported', 'busy', 'manage-mailbox', 'snapshot-saved'])
 const mode = ref(props.compactDaily ? 'manual' : '')
 const dailyMode = ref(props.compactDaily)
 const dailyRecorded = ref(new Set())
@@ -449,6 +453,14 @@ let catalogSeq = 0
 let ordinaryDraft = null
 let dailyDraftBaseline = ''
 const operation = ref('gain'), resourceOpened = ref(false)
+const snapshotBackfill = ref(null)
+const snapshotStock = ref(null)
+const snapshotStockError = ref(false)
+let manualBeforeBackfill
+const ledgerChannels = computed(() => snapshotBackfill.value
+  ? REWARD_CHANNELS.filter(channel => channel.entityType !== 'item') : REWARD_CHANNELS)
+const rewardOperations = computed(() => snapshotBackfill.value ? [{ id: 'gain', name: '获得' }]
+  : [{ id: 'gain', name: '获得' }, { id: 'use', name: '使用' }, { id: 'exchange', name: '兑换' }])
 const ledgerMode = computed(() => props.compact && !props.compactDaily && !dailyMode.value && mode.value === 'manual')
 const { isPhone } = useViewportTier()
 const editableTileCount = computed(() => ledgerMode.value && isPhone.value)
@@ -460,7 +472,7 @@ const editingLedgerTime = ref(false)
 const ledgerTimeButton = ref(null)
 watch(operation, () => { if (result.value) { resetManual(); clearPreview() } })
 function changeOperation(value) {
-  if (locked.value || operation.value === value) return
+  if (locked.value || snapshotBackfill.value || operation.value === value) return
   operation.value = value
   resourceOpened.value ||= value !== 'gain'
   if (scrollBody.value) scrollBody.value.scrollTop = 0
@@ -586,7 +598,7 @@ const failedImages = ref(new Set())
 const expandedRows = ref(new Set())
 const ownLocked = computed(() => busy.value || checkingBaseline.value || quickSaving.value || !!pendingDocument.value)
 const locked = computed(() => ownLocked.value || props.resourceBusy)
-const manualFieldsDisabled = computed(() => locked.value || !!result.value || props.disabled)
+const manualFieldsDisabled = computed(() => locked.value || !!result.value || props.disabled || !!snapshotBackfill.value && catalogLoading.value)
 const closeLockMessage = computed(() => {
   if (props.resourceBusy) return '正在保存使用或兑换，请先确认结果。'
   if (checkingBaseline.value) return '正在核对奖励库存盘点，请等待完成。'
@@ -611,10 +623,12 @@ const qualities = [{ id: 0, label: '全部' }, { id: 5, label: '金' }, { id: 4,
 let fileReadSeq = 0
 let disposed = false
 let trainingSelectionKey = 0
-function freshManual() {
-  const date = new Date()
+function localRewardTime(date = new Date()) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString()
-  return { date: local.slice(0, 10), clock: local.slice(11, 19), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: '', entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
+  return { date: local.slice(0, 10), clock: local.slice(11, 19) }
+}
+function freshManual() {
+  return { ...localRewardTime(), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: '', entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
 }
 function freshTrainingSelection() { return { key: ++trainingSelectionKey, groupId: '', level: '', runs: '1' } }
 function trainingUnavailableReason(channel, game) {
@@ -668,11 +682,43 @@ const ledgerTime = computed(() => {
   let timestamp
   try { timestamp = Date.parse(manualRewardTimestamp(date, clock)) }
   catch { return { label: [date, clock].filter(Boolean).join(' ') || '待填写', isNow: false } }
-  const baseline = Date.parse(`${ledgerTimeBaseline.value.date}T${ledgerTimeBaseline.value.clock}`)
+  const base = snapshotBackfill.value ? snapshotBackfill.value.now : ledgerTimeBaseline.value
+  const baseline = base ? Date.parse(`${base.date}T${base.clock}`) : NaN
   const [, month, day] = date.split('-')
-  return { label: `${Number(month)}月${Number(day)}日 ${clock.slice(0, 5)}`, isNow: timestamp === baseline }
+  return { label: `${Number(month)}月${Number(day)}日 ${snapshotBackfill.value ? clock : clock.slice(0, 5)}`, isNow: timestamp === baseline }
 })
 const ledgerBackfillSelected = computed(() => editingLedgerTime.value || !ledgerTime.value.isNow)
+const snapshotTimestamp = computed(() => {
+  const backfill = snapshotBackfill.value
+  if (!backfill) return null
+  const { date, clock } = manual.value
+  if (!backfill.now && date === backfill.date && clock === backfill.clock) return backfill.defaultAt
+  try { return manualRewardTimestamp(date, clock) } catch { return null }
+})
+const snapshotAfterCount = computed(() => Date.parse(snapshotTimestamp.value) > Date.parse(snapshotBackfill.value?.effectiveAt))
+const snapshotUncovered = computed(() => {
+  if (!snapshotAfterCount.value || !snapshotStock.value) return 0
+  const stock = snapshotStock.value.find(type => type.entity_type === 'agent')
+  const fullAt = Date.parse(stock?.full_baseline_at) || -Infinity
+  const at = Date.parse(snapshotTimestamp.value)
+  return manual.value.entries.filter(entry => at > Math.max(fullAt, Date.parse(stock?.entries?.[entry.id]?.listed_baseline_at) || -Infinity)).length
+})
+const snapshotStockNote = computed(() => {
+  if (!snapshotTimestamp.value) return '请填写有效的发生时间。'
+  if (Date.parse(snapshotTimestamp.value) <= Date.parse(snapshotBackfill.value.previousAt)) return '发生时间须晚于上次盘点。'
+  if (snapshotAfterCount.value && snapshotStockError.value) return '未能核对当前库存。'
+  if (snapshotAfterCount.value && !snapshotStock.value) return '正在核对最近一次盘点…'
+  if (!snapshotUncovered.value) return snapshotAfterCount.value
+    ? '只补记录，不重复增加库存。时间晚于本次盘点，不计入本次差额。'
+    : '只补记录，不重复增加库存。'
+  const change = snapshotUncovered.value === manual.value.entries.length ? '会增加当前库存。' : '会增加部分心纸的当前库存。'
+  return `所填时间晚于最近一次相关盘点，${dispatchAnnotation.value ? '改选「增加库存」后，' : ''}${change}`
+})
+const snapshotSaveBlocked = computed(() => !!snapshotBackfill.value && (!manual.value.channel ||
+  !snapshotTimestamp.value || Date.parse(snapshotTimestamp.value) <= Date.parse(snapshotBackfill.value.previousAt) ||
+  snapshotAfterCount.value && (!snapshotStock.value || dispatchAnnotation.value && snapshotUncovered.value > 0)))
+const protectedReward = computed(() => dispatchAnnotation.value || (!!snapshotBackfill.value &&
+  (!snapshotAfterCount.value || !!snapshotStock.value && !snapshotUncovered.value)))
 function validateOfficialCost() {
   if (!officialAffairsActive.value || !manual.value.jizhiQuantity.trim()) return null
   if (officialStockLoading.value) throw new Error('正在读取鸡炙库存，请稍后再保存。')
@@ -698,11 +744,16 @@ const officialCostPreview = computed(() => {
 const officialCostRow = computed(() => officialCostPreview.value.row)
 const officialCostError = computed(() => officialCostPreview.value.error)
 async function restoreLedgerNow() {
-  Object.assign(manual.value, ledgerTimeBaseline.value)
+  const now = snapshotBackfill.value ? (snapshotBackfill.value.now = localRewardTime()) : ledgerTimeBaseline.value
+  Object.assign(manual.value, now)
   editingLedgerTime.value = false
   clearPreview()
   await nextTick()
   ledgerTimeButton.value?.focus({ preventScroll: true })
+}
+function editLedgerTime() {
+  editingLedgerTime.value = true
+  if (snapshotBackfill.value) snapshotBackfill.value.now = null
 }
 switchDraftBaseline = JSON.stringify(manual.value)
 function resetManual() {
@@ -1066,7 +1117,7 @@ async function submitDaily() {
   if (!disposed && manual.value === draft && dailyMode.value && previewed.value && selectedRecords.value.length && !error.value) await submit()
 }
 
-const entryOptions = computed(() => rewardOptionsForChannel(manual.value.channel, entities.value, manual.value.entityType))
+const entryOptions = computed(() => manual.value.channel ? rewardOptionsForChannel(manual.value.channel, entities.value, manual.value.entityType) : [])
 const visibleOptions = computed(() => {
   const query = search.value.trim().toLowerCase()
   return entryOptions.value.filter(entity =>
@@ -1142,6 +1193,7 @@ watch(() => [props.accountId, props.game, auth.userInfo?.id], () => {
   readingFile.value = false
   mode.value = props.compactDaily ? 'manual' : ''
   operation.value = 'gain'; resourceOpened.value = false
+  snapshotBackfill.value = null; manualBeforeBackfill = null
   ordinaryDraft = null
   dailyMode.value = props.compactDaily
   entities.value = []
@@ -1172,7 +1224,7 @@ async function loadCatalog() {
   const targetGame = props.game
   const targetMode = mode.value
   const manualDisplay = targetMode === 'manual'
-  catalogLoading.value = !manualDisplay
+  catalogLoading.value = !manualDisplay || !!snapshotBackfill.value
   agentCatalogUnavailable.value = false
   itemCatalogNeedsCheck = manualDisplay
   clearPreview()
@@ -1213,12 +1265,39 @@ async function open(nextMode, trigger, daily = false) {
   dailyMode.value = daily
   operation.value = 'gain'
   mode.value = nextMode
-  if (nextMode === 'manual') void loadMonthlyPreference()
+  if (nextMode === 'manual' && !snapshotBackfill.value) void loadMonthlyPreference()
   // 每次打开重新核对目录，避免管理员删改密探后继续使用页面内缓存。
   await loadCatalog()
 }
+function openSnapshotBackfill({ entries, previousAt, effectiveAt }, trigger) {
+  if (!props.accountId || props.disabled || locked.value || mode.value) return
+  const start = Date.parse(previousAt), end = Date.parse(effectiveAt)
+  const minuteBefore = end - 60_000
+  const lastSecond = Math.floor(end / 1000) * 1000
+  const effective = new Date(minuteBefore > start ? minuteBefore : lastSecond > start ? lastSecond : end)
+  const { date, clock } = localRewardTime(effective)
+  manualBeforeBackfill = manual.value
+  manual.value = { ...freshManual(), date, clock, channel: '', customChannel: '其他奖励', entityType: 'agent', entries }
+  snapshotBackfill.value = { previousAt, effectiveAt, date, clock, defaultAt: effective.toISOString(), draftBaseline: JSON.stringify(manual.value), now: null }
+  snapshotStock.value = null; snapshotStockError.value = false
+  void open('manual', trigger)
+  void loadSnapshotStock()
+}
+async function loadSnapshotStock() {
+  const backfill = snapshotBackfill.value
+  snapshotStockError.value = false
+  try {
+    const stock = await getCurrent({ accountId: props.accountId, entityType: 'agent' }, { expectedUserId: String(auth.userInfo?.id || ''), fresh: true })
+    if (snapshotBackfill.value === backfill) snapshotStock.value = stock
+  } catch {
+    if (snapshotBackfill.value === backfill) snapshotStockError.value = true
+  }
+}
+const manualDraftBaseline = () => snapshotBackfill.value?.draftBaseline ?? (dailyMode.value ? dailyDraftBaseline : switchDraftBaseline)
 function hasDraft() {
-  return quickPanel.value === 'edit' && JSON.stringify(quickEdit.value) !== quickEditBaseline || !!ordinaryDraft && JSON.stringify(ordinaryDraft) !== (props.compactDaily ? quickOrdinaryBaseline : switchDraftBaseline) || !result.value && (JSON.stringify(manual.value) !== (dailyMode.value ? dailyDraftBaseline : switchDraftBaseline) || !!reportText.value.trim() || readingFile.value)
+  return quickPanel.value === 'edit' && JSON.stringify(quickEdit.value) !== quickEditBaseline || !!ordinaryDraft && JSON.stringify(ordinaryDraft) !== (props.compactDaily ? quickOrdinaryBaseline : switchDraftBaseline) ||
+    !!manualBeforeBackfill && JSON.stringify(manualBeforeBackfill) !== switchDraftBaseline ||
+    !result.value && (JSON.stringify(manual.value) !== manualDraftBaseline() || !!reportText.value.trim() || readingFile.value)
 }
 async function confirmLeave() {
   if (locked.value) return false
@@ -1230,11 +1309,16 @@ async function confirmLeave() {
 if (inject(matchedRouteKey, null)?.value) { onBeforeRouteLeave(confirmLeave); onBeforeRouteUpdate(confirmLeave) }
 function beforeUnload(event) { if (locked.value || hasDraft()) { event.preventDefault(); event.returnValue = '' } }
 window.addEventListener('beforeunload', beforeUnload)
-defineExpose({ mode, dailyMode, openDaily: trigger => open('manual', trigger, true), openManual: trigger => open('manual', trigger), openReport: trigger => open('report', trigger), hasDraft })
+defineExpose({ mode, dailyMode, openDaily: trigger => open('manual', trigger, true), openManual: trigger => open('manual', trigger), openReport: trigger => open('report', trigger), openSnapshotBackfill, hasDraft })
 
 function close() {
   if (locked.value) return
-  if (mode.value === 'manual' && result.value) resetManual()
+  if (snapshotBackfill.value) {
+    manual.value = manualBeforeBackfill
+    manualBeforeBackfill = null
+    snapshotBackfill.value = null
+    clearPreview()
+  } else if (mode.value === 'manual' && result.value) resetManual()
   fileReadSeq++; readingFile.value = false
   editingLedgerTime.value = false
   mode.value = ''
@@ -1242,7 +1326,9 @@ function close() {
 async function requestClose() {
   if (!locked.value) {
     const account = props.accountId
-    if (props.beforeClose && !(await props.beforeClose())) return
+    if (snapshotBackfill.value) {
+      if (backdropDraft.value && !(await confirmLeave())) return
+    } else if (props.beforeClose && !(await props.beforeClose())) return
     if (!locked.value && props.accountId === account) {
       close()
       return true
@@ -1255,15 +1341,15 @@ async function requestClose() {
 const backdropDraft = computed(() => {
   if (result.value) return false
   if (mode.value === 'report') return !!reportText.value
-  return mode.value === 'manual' && JSON.stringify(manual.value) !== (dailyMode.value ? dailyDraftBaseline : switchDraftBaseline)
+  return mode.value === 'manual' && JSON.stringify(manual.value) !== manualDraftBaseline()
 })
 const backdropClose = useBackdropClose(async () => {
   const currentMode = mode.value
-  const discard = backdropDraft.value
+  const discard = !snapshotBackfill.value && backdropDraft.value
   if (!await requestClose() || !discard || mode.value) return
   if (currentMode === 'manual') resetManual()
   else { reportText.value = ''; fileName.value = ''; showPaste.value = false }
-}, { dirty: backdropDraft, busy: () => locked.value || readingFile.value || ledgerConfirmation.value })
+}, { dirty: () => !snapshotBackfill.value && backdropDraft.value, busy: () => locked.value || readingFile.value || ledgerConfirmation.value })
 function clearPreview() {
   ++previewSeq
   rows.value = []; previewed.value = false; result.value = null; error.value = ''; expandedRows.value.clear()
@@ -1377,11 +1463,13 @@ function changeChannel(channel) {
   manual.value.training = freshTraining(channel)
   manual.value.jizhiQuantity = ''
   manual.value.presets = []; manual.value.whiteCoinPurpose = ''
-  manual.value.dispatchPurpose = 'income'
+  manual.value.dispatchPurpose = snapshotBackfill.value && channel === SHOUCHUN_DISPATCH_CHANNEL ? 'annotation' : 'income'
   manual.value.channel = channel
   manual.value.entityType = REWARD_CHANNELS.find(item => item.id === channel).entityType || manual.value.entityType
-  const allowed = new Set(entryOptions.value.map(rewardKey))
-  manual.value.entries = manual.value.entries.filter(entry => allowed.has(rewardKey(entry)))
+  if (!snapshotBackfill.value) {
+    const allowed = new Set(entryOptions.value.map(rewardKey))
+    manual.value.entries = manual.value.entries.filter(entry => allowed.has(rewardKey(entry)))
+  }
   const removed = previousCount - basketEntries.value.length
   channelNotice.value = removed > 0 ? `已移除 ${removed} 项不适用于「${currentChannelLabel.value}」的奖励` : ''
   manual.value.stamina = ''
@@ -1438,7 +1526,7 @@ function clearBasket() {
   manual.value.entries = []; manual.value.presets = []; manual.value.whiteCoinPurpose = ''; clearPreview()
 }
 async function previewManual() {
-  if (locked.value || props.disabled) return
+  if (locked.value || props.disabled || snapshotSaveBlocked.value) return
   clearPreview()
   const seq = previewSeq
   const targetAccount = props.accountId
@@ -1456,7 +1544,7 @@ async function previewManual() {
     if (trainingByRuns.value && trainingCalculation.value.error) throw new TypeError(trainingCalculation.value.error)
     validateOfficialCost()
     if (draft.presets.length && !['income', 'annotation'].includes(draft.whiteCoinPurpose)) throw new Error('请选择新增收入或补标已盘点收入')
-    const effectiveAt = officialAffairsActive.value && !ledgerBackfillSelected.value ? new Date().toISOString() : manualRewardTimestamp(draft.date, draft.clock)
+    const effectiveAt = snapshotTimestamp.value ?? (officialAffairsActive.value && !ledgerBackfillSelected.value ? new Date().toISOString() : manualRewardTimestamp(draft.date, draft.clock))
     const base = { record_type: 'reward_delta', entity_type: draft.entityType, effective_at: effectiveAt,
       ...(requiresStamina.value ? { stamina_cost: /^\d+$/.test(draft.stamina) ? Number(draft.stamina) : undefined } : {}) }
     const count = value => /^\d+$/.test(String(value)) ? Number(value) : NaN
@@ -1471,12 +1559,13 @@ async function previewManual() {
       entries: group.entries.map(entry => ({ id: entry.id, name: entry.name, count: count(entry.count) })) }))
     records.forEach(record => validateManualRewardChannel(record, entities.value, draft.channel))
     const doc = buildRewardDocument(records, targetAccount, entities.value)
-    if ((draft.presets.length && draft.whiteCoinPurpose === 'annotation') || dispatchAnnotation.value) {
+    const annotate = protectedReward.value
+    if ((draft.presets.length && draft.whiteCoinPurpose === 'annotation') || annotate) {
       checkingBaseline.value = true
       const current = await getCurrent({ accountId: targetAccount, entityType: draft.entityType }, { fresh: true })
       if (disposed || seq !== previewSeq || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== draft || mode.value !== 'manual') return
       validateRewardAnnotation(current, effectiveAt, draft.entityType, doc.records.flatMap(record => record.entries.map(entry => entry.id)))
-      if (dispatchAnnotation.value) {
+      if (annotate) {
         const response = await previewRewardAnnotations(doc, { expectedUserId: String(targetUser || '') })
         if (disposed || seq !== previewSeq || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== draft || mode.value !== 'manual') return
         if (!response || !Number.isSafeInteger(response.expected_inventory_revision) || response.expected_inventory_revision < 0 || !Array.isArray(response.entries)) throw new Error('未收到有效的补记预览，请重新预览')
@@ -1550,7 +1639,7 @@ async function submit() {
       validateRewardAnnotation(inventory, selectedRecords.value[0]?.effective_at, 'item', selectedRecords.value.flatMap(record => record.entries.map(entry => entry.id)))
     }
     if (!pendingDocument.value) {
-      if (dispatchAnnotation.value) {
+      if (protectedReward.value) {
         if (!annotationPreview.value?.can_confirm || !annotationDocument.value) throw new Error('请重新预览补记，再确认提交')
         pendingAnnotationRevision.value = annotationPreview.value.expected_inventory_revision
         pendingDocument.value = annotationDocument.value
@@ -1613,6 +1702,13 @@ async function submit() {
     }
     result.value = response; pendingDocument.value = null
     window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: targetAccount, userId: String(targetUser || ''), source: 'reward' } }))
+    if (snapshotBackfill.value) {
+      busy.value = false
+      close()
+      emit('snapshot-saved')
+      emit('imported', targetAccount)
+      return
+    }
     emit('imported', targetAccount)
     await nextTick()
     resultBox.value?.focus({ preventScroll: true })

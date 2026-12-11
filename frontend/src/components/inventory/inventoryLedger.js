@@ -95,6 +95,14 @@ export function parseSnapshot(record) {
   }
 }
 
+export function addSnapshotFlow(net, record) {
+  if (record.transaction_id?.startsWith('upgrade_') && record.paired_record_id) return
+  const direction = record.record_type === 'consumption_delta' ? -1 : 1
+  for (const entry of record.entries) {
+    net.set(entry.id, (net.get(entry.id) ?? 0) + direction * entry.count)
+  }
+}
+
 export function kindLabelColor(kind) {
   return {
     gain: 'is-gain', daily: 'is-gain', mail: 'is-gain', spend: 'is-spend', exchange: 'is-exchange',
