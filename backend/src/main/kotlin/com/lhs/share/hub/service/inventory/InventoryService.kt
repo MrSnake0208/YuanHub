@@ -1119,7 +1119,13 @@ class InventoryService(
             if (!filters.details) {
                 InventoryRecordListItemDto.of(record)
             } else {
-                InventoryRecordListItemDto.of(record, previousSnapshotCounts(record), pairedUpgradeRecordId(record))
+                val previous = previousSnapshot(record)
+                InventoryRecordListItemDto.of(
+                    record,
+                    previousCounts = previous?.entries.orEmpty().associate { it.id to it.count },
+                    pairedRecordId = pairedUpgradeRecordId(record),
+                    previousSnapshotAt = previous?.effectiveAt,
+                )
             }
         }
         return InventoryRecordPageResponse(entries, nextCursor, total)
@@ -1130,19 +1136,25 @@ class InventoryService(
         Criteria.where("effectiveAt").`is`(at).and("recordId").lt(recordId),
     )
 
-    private fun previousSnapshotCounts(record: InventoryRecord): Map<String, Long> {
-        if (record.recordType != STOCK_SNAPSHOT) return emptyMap()
+    private fun previousSnapshot(record: InventoryRecord): InventoryRecord? {
+        if (record.recordType != STOCK_SNAPSHOT) return null
         val scope = Criteria.where("userId").`is`(record.userId)
             .and("accountId").`is`(record.accountId)
             .and("entityType").`is`(record.entityType)
             .and("recordType").`is`(STOCK_SNAPSHOT)
+        val channel = record.acquisitionChannel?.takeIf { it.isNotBlank() }
+        val index = if (channel != null) {
+            scope.and("acquisitionChannel").`is`(channel)
+            "idx_inventory_snapshot_channel_previous"
+        } else {
+            "idx_inventory_snapshot_previous"
+        }
         val query = Query(scope)
             .addCriteria(beforeRecord(record.effectiveAt, record.recordId))
             .with(RECORD_ORDER)
             .limit(1)
-            .withHint("idx_inventory_snapshot_previous")
+            .withHint(index)
         return hubMongoTemplate.findOne(query, InventoryRecord::class.java, "inventory_records")
-            ?.entries.orEmpty().associate { it.id to it.count }
     }
 
     private fun pairedUpgradeRecordId(record: InventoryRecord): String? {

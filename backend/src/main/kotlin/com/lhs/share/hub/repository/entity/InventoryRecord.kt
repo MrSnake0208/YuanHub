@@ -49,6 +49,11 @@ import java.time.Instant
     name = "idx_inventory_snapshot_previous",
     def = "{'userId': 1, 'accountId': 1, 'entityType': 1, 'recordType': 1, 'effectiveAt': -1, 'recordId': -1}",
 )
+@CompoundIndex(
+    name = "idx_inventory_snapshot_channel_previous",
+    def = "{'userId': 1, 'accountId': 1, 'entityType': 1, 'acquisitionChannel': 1, 'effectiveAt': -1, 'recordId': -1}",
+    partialFilter = "{'recordType': 'stock_snapshot'}",
+)
 data class InventoryRecord(
     @Id
     val id: String? = null,
