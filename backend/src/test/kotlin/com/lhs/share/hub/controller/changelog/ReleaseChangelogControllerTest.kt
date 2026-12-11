@@ -159,7 +159,9 @@ class ReleaseChangelogControllerTest {
     fun `拒绝畸形未知字段和错误的 JSON 类型`() {
         val mvc = mockMvc(TOKEN)
         for (invalid in listOf(
-            "{", "null", "$body {}",
+            "{",
+            "null",
+            "$body {}",
             body.replace("\"title\":", "\"unknown\":"),
             body.replace("\"module\":", "\"users\":"),
             body.replace("\"module\": \"示例模块\"", "\"module\": 1"),

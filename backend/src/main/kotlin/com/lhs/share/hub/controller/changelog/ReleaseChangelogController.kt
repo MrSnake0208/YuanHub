@@ -104,8 +104,11 @@ class ReleaseChangelogController(
         }
     }
 
-    private fun bodyTooLarge(): Nothing =
-        throw ChangelogApiException(HttpStatus.PAYLOAD_TOO_LARGE, "payload_too_large", "请求体不得超过 384 KiB")
+    private fun bodyTooLarge(): Nothing = throw ChangelogApiException(
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        "payload_too_large",
+        "请求体不得超过 384 KiB",
+    )
 
     private companion object {
         const val MAX_BODY_BYTES = 384 * 1024
