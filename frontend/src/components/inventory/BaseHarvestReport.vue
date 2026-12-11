@@ -206,6 +206,35 @@
 
         <div id="inventory-harvest-ranking" ref="rankScroll" class="sh-card-body sh-report-scroll"
           tabindex="0" role="region" aria-label="心纸掉落排行">
+          <ol v-if="podiumRank.length" class="sh-podium" role="list" aria-label="心纸掉落前三名">
+            <li
+              v-for="(item, idx) in podiumRank"
+              :key="item.id"
+              :class="`sh-podium-place-${idx + 1}`"
+              :aria-label="`${item.agent.name}，第 ${idx + 1} 名，+${item.n} 张`"
+            >
+              <span class="sh-podium-portrait">
+                <img
+                  v-if="!failedIcons.has(item.agent.id)"
+                  class="xinzhi-icon"
+                  :src="xinzhiIcon(item.agent)"
+                  :data-rarity="xinzhiRarity(item.agent.id, item.agent.q)"
+                  :alt="item.agent.name"
+                  @load="onXinzhiLoad"
+                  @error="onXinzhiError($event, item.agent.id)"
+                />
+                <span v-else class="sh-ava-letter" aria-hidden="true">{{ item.agent.name.slice(0, 1) }}</span>
+                <b class="sh-podium-count">+{{ fmt(item.n) }}</b>
+              </span>
+              <strong class="sh-podium-name">
+                <span class="sh-rank-name-text">{{ item.agent.name }}</span>
+                <Star v-if="item.isFav" :size="11" class="sh-fav-star" />
+              </strong>
+              <span class="sh-podium-base" aria-hidden="true">
+                <span class="sh-podium-medal"><Medal :size="20" /><b>{{ idx + 1 }}</b></span>
+              </span>
+            </li>
+          </ol>
           <div v-if="visibleRank.length" class="sh-rank-grid">
             <div
               v-for="(item, idx) in visibleRank"
@@ -213,7 +242,7 @@
               class="sh-rank-card"
               :class="{ 'is-fav': item.isFav }"
             >
-              <span class="sh-rank-no" :class="{ 'is-top': idx < 3 }">{{ idx + 1 }}</span>
+              <span class="sh-rank-no" :class="{ 'is-top': idx + podiumRank.length < 3 }">{{ idx + podiumRank.length + 1 }}</span>
               <span class="sh-ava is-sm" :data-rarity="xinzhiRarity(item.agent.id, item.agent.q)">
                 <img
                   v-if="!failedIcons.has(item.agent.id)"
@@ -236,7 +265,7 @@
               </div>
             </div>
           </div>
-          <div v-else class="sh-muted" style="padding: 20px; text-align: center;">
+          <div v-if="!filteredRank.length" class="sh-muted" style="padding: 20px; text-align: center;">
             当前筛选条件下无心纸掉落记录
           </div>
         </div>
@@ -254,7 +283,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowUpRight, ChevronDown, ChevronUp, Clock, Coins, Flame, Search, Sparkles, Star } from '@lucide/vue'
+import { ArrowUpRight, ChevronDown, ChevronUp, Clock, Coins, Flame, Medal, Search, Sparkles, Star } from '@lucide/vue'
 import { AGENT_MAP, fmt, useXinzhiIcon, xinzhiIcon } from './inventoryLedger.js'
 import { usePersistedTab } from '../../utils/persistedTab.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
@@ -331,16 +360,19 @@ const filteredRank = computed(() => {
     .sort((a, b) => b.n - a.n)
 })
 
+const podiumRank = computed(() => searchText.value ? [] : filteredRank.value.slice(0, 3))
+const gridRank = computed(() => filteredRank.value.slice(podiumRank.value.length))
+
 const rankLimit = computed(() => {
   const isFiltered = searchText.value || rankScope.value !== 'all' || onlyGold.value || onlyRandom.value
-  return isFiltered && filteredRank.value.length <= 36 ? 36 : 24
+  return isFiltered && gridRank.value.length <= 36 ? 36 : 24
 })
-const visibleRank = computed(() => rankExpanded.value ? filteredRank.value : filteredRank.value.slice(0, rankLimit.value))
-const hiddenRankCount = computed(() => Math.max(0, filteredRank.value.length - rankLimit.value))
+const visibleRank = computed(() => rankExpanded.value ? gridRank.value : gridRank.value.slice(0, rankLimit.value))
+const hiddenRankCount = computed(() => Math.max(0, gridRank.value.length - rankLimit.value))
 const rankTailRange = computed(() => {
   if (!hiddenRankCount.value) return ''
-  const max = filteredRank.value[rankLimit.value].n
-  const min = filteredRank.value.at(-1).n
+  const max = gridRank.value[rankLimit.value].n
+  const min = gridRank.value.at(-1).n
   return min === max ? `（均为 +${min} 张）` : `（+${min} 至 +${max} 张）`
 })
 
