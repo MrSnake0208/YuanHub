@@ -355,13 +355,10 @@ jobs:
         if: ${{ steps.changelog.outputs.has == 'true' }}
         continue-on-error: true
         working-directory: .
-        env:
-          SITE_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
         run: |
           node tools/release-card/render.mjs \
             --changelog CHANGELOG.md \
             --version "$YUANHUB_VERSION" \
-            --site-url "$SITE_URL" \
             --out "$RUNNER_TEMP/release-card-v${YUANHUB_VERSION}.png"
 
       - name: Attach release card to the GitHub Release

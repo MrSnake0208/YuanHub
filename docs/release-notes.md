@@ -61,14 +61,15 @@
 
 ## 公告卡片
 
-`tools/release-card/` 用 Playwright 把 `template.html` 截成 1080px 宽的 PNG。
+`tools/release-card/` 用 Playwright 以 3 倍像素密度把 `template.html` 截成 1620px 宽的 PNG。
+卡片高度至少是宽度的 1.25 倍（宽 1620px 时最小高 2025px），内容较多时自然增高。
 数据来自 `python3 -m scripts.changelog json`，所以卡片和归档永远用同一套解析规则。
 
 ```bash
 node tools/release-card/render.mjs --dry-run          # 输出 .dev/release-card/sample.png
 node tools/release-card/render.mjs \
   --changelog CHANGELOG.md --version 0.6.1 \
-  --site-url https://example.com --out .dev/release-card/card.png
+  --out .dev/release-card/card.png
 ```
 
 - `--dry-run` 读 `[Unreleased]`，没有条目时用内置样例，适合调样式。
@@ -117,7 +118,7 @@ Variables（仓库级，沿用现有配置）：
 
 | 名称 | 用途 |
 | --- | --- |
-| `YUANHUB_FRONTEND_URL` | 公告里的站点地址与 Release 正文的 deployedTo |
+| `YUANHUB_FRONTEND_URL` | 部署校验、GitHub Release 正文的网页入口与 `deployedTo` |
 | `YUANHUB_BACKEND_URL` | 站内草稿接口的 HTTPS 地址；请求不跟随重定向 |
 | `YUANHUB_FRONTEND_DEPLOY_DIR` / `YUANHUB_FRONTEND_API_BASE` | 部署目录与 API 地址，发布校验已在使用 |
 
