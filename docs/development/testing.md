@@ -31,7 +31,12 @@ main 推送时，`.github/workflows/backend-push.yml` 按路径直接启动后�
 
 ## 发布门禁
 
-根 `./release.sh --prepare` 按各组件生产基线与冻结 SHA 的差异选任务。单独修改 `frontend/test/`、`frontend/behavior/`、`frontend/test-support/`、`backend/src/test/`、`scripts/testing/` 或根及两端的 `README.md`、`AGENTS.md` 不自动选择发布组件。公开文档仍参与前端发布。显式选定组件仍有效。组件间并行，组件内依次执行以下检查。
+根 `./release.sh --prepare` 分别比较生产基线与冻结 SHA。仅改 CI、测试、部署脚本、已知开发工具、前端开发规范和仓库说明时，不自动发布。具体排除项见 [deployable](../../scripts/release.py)。发布基础设施变化会在下次选中组件时运行相应回归。
+
+- 前端应用、公开开发者文档、更新日志及公告卡片模板选前端。随 JAR 打包的立绘处理输入选后端。星石佩戴限制同时选两端。
+- 后端生产源码、资源及 Gradle 构建文件仍选后端，未知根目录输入按共享变更处理。显式选择组件仍然有效。工具改动不扩大同批业务改动的测试范围，显式重发且没有可发布差异时仍执行全部本地发布检查。
+
+组件间并行，组件内依次执行以下检查。
 
 - 前端（`frontend/`）：`npm run test:static`。
 - 后端保留 `./gradlew test`，无需重复检查格式。Gradle 按输入复用本地单测结果，发布仍独立验证本地记录。
@@ -39,7 +44,7 @@ main 推送时，`.github/workflows/backend-push.yml` 按路径直接启动后�
 - 变更路径含 `migration` 时执行两项迁移脚本的 Node 测试。含 `beta` 时在 `backend/scripts/beta/` 执行 `npm test`，缺依赖先 `npm ci`。均忽略大小写。
 - 后端没有差异但显式重发时执行全部本地发布检查。`--stress` 也会执行全部本地发布检查并追加 `stressTest`。
 
-GitHub 只在发布工作流、发布脚本、部署工具、回归脚本或公告工具发生变化时执行发布基础设施回归。候选 SHA 及基线校验始终运行。后端构建并校验 JAR，前端并行构建并上传候选。发布前重新从 Git 推导后端必需命令，核对本地结果、组件和 SHA。日志与候选位于 `.dev/release/`，run、attempt、版本及产物证据必须匹配，最多有效 7 天。`--publish` 仍须另行明确授权。详见[发布操作](../monorepo-operations.md)。
+GitHub 只在发布工作流、发布脚本、部署工具、回归脚本或公告工具发生变化时执行发布基础设施回归。候选 SHA 及基线校验始终运行。后端构建并校验 JAR，前端并行构建并准备候选。启用 `pull` 的后端还须完成服务器预装。离线发布回归用临时目录和模拟的 GitHub、SSH、镜像响应检查传输开关、失败重试、错误摘要、候选丢失和回滚。发布前重新从 Git 推导后端必需命令，核对本地结果、组件和 SHA。日志与候选位于 `.dev/release/`，run、attempt、版本及产物证据必须匹配，最多有效 7 天。`--publish` 仍须另行明确授权。详见[发布操作](../monorepo-operations.md)。
 
 ## criticalTest 覆盖
 

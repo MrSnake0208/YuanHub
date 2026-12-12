@@ -9,6 +9,7 @@ set -euo pipefail
 [[ "$RELEASE_ROOT" =~ ^/[A-Za-z0-9_./-]+$ && "$RELEASE_ROOT" != / ]] || exit 1
 
 work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
 chmod 700 "$work"
 printf '%s\n' "$DEPLOY_KEY" > "$work/key"
 chmod 600 "$work/key"
@@ -20,23 +21,59 @@ ssh_opts=(-i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeou
   -o "UserKnownHostsFile=$work/known_hosts")
 target="$DEPLOY_USER@$DEPLOY_HOST"
 incoming="$RELEASE_ROOT/.incoming/${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
-printf -v command 'umask 077; mkdir -p %q; mkdir %q' "$RELEASE_ROOT/.incoming" "$incoming"
-ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "$command"
+printf -v command 'bash -s -- %q %q' "$RELEASE_ROOT" "$incoming"
+basis=$(ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "$command" <<'PROBE'
+set -euo pipefail
+umask 077
+mkdir -p "$1/.incoming"
+mkdir "$2"
+command -v rsync >/dev/null || exit 0
+[[ -f "$1/state/active-slot" ]] || exit 0
+slot=$(cat "$1/state/active-slot")
+[[ "$slot" == blue || "$slot" == green ]] || exit 0
+[[ -f "$1/slots/$slot.env" ]] || exit 0
+jar=$(sed -n 's/^YUANHUB_JAR=//p' "$1/slots/$slot.env" | tail -n 1)
+version=${jar%/app.jar}
+version=${version##*/}
+if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ &&
+      "$jar" == "$1/releases/$version/app.jar" && -f "$jar" ]]; then
+  printf '%s' "$version"
+fi
+PROBE
+)
 
-tar -czf "$work/bundle.tar.gz" -C "$BUNDLE_DIR" .
-digest="$(sha256sum "$work/bundle.tar.gz" | awk '{print $1}')"
-bytes="$(wc -c < "$work/bundle.tar.gz")"
-started="$(date +%s)"
-# Bound upload bandwidth to 4 MiB/s while the production server serves requests.
-scp "${ssh_opts[@]}" -P "$DEPLOY_PORT" -l 32768 "$work/bundle.tar.gz" "$target:$incoming/bundle.tar.gz"
+mode=scp
+deploy_digest=''
+if [[ "$basis" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] && command -v rsync >/dev/null; then
+  # Use the uncompressed JAR as a read-only basis. Never patch a live slot.
+  printf -v transport '%q ' ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT"
+  digest=$(sha256sum "$BUNDLE_DIR/payload/app.jar" | awk '{print $1}')
+  deploy_digest=$(sha256sum "$BUNDLE_DIR/deploy.sh" | awk '{print $1}')
+  started="$(date +%s)"
+  if rsync --no-whole-file --checksum --stats --bwlimit=4096 -e "$transport" \
+      --copy-dest="$RELEASE_ROOT/releases/$basis" \
+      "$BUNDLE_DIR/payload/app.jar" "$BUNDLE_DIR/deploy.sh" "$target:$incoming/"; then
+    mode=rsync
+    bytes=$(wc -c < "$BUNDLE_DIR/payload/app.jar")
+  else
+    echo "Delta transfer failed, retrying with a full archive" >&2
+  fi
+fi
+if [[ "$mode" == scp ]]; then
+  tar -czf "$work/bundle.tar.gz" -C "$BUNDLE_DIR" .
+  digest="$(sha256sum "$work/bundle.tar.gz" | awk '{print $1}')"
+  bytes="$(wc -c < "$work/bundle.tar.gz")"
+  started="$(date +%s)"
+  scp "${ssh_opts[@]}" -P "$DEPLOY_PORT" -l 32768 "$work/bundle.tar.gz" "$target:$incoming/bundle.tar.gz"
+fi
 elapsed=$(( $(date +%s) - started ))
-printf 'CI transfer: bytes=%s seconds=%s limit=4MiB/s\n' "$bytes" "$elapsed"
+printf 'CI transfer: method=%s payload_bytes=%s seconds=%s limit=4MiB/s\n' "$mode" "$bytes" "$elapsed"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  printf '### %s transfer\n\n- Archive: %s bytes\n- Upload: %s seconds (4 MiB/s limit)\n- Commit: `%s`\n' \
-    "${COMPONENT:?}" "$bytes" "$elapsed" "$RELEASE_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  printf '### %s transfer (%s)\n\n- Payload: %s bytes\n- Upload: %s seconds (4 MiB/s limit)\n- Commit: `%s`\n' \
+    "${COMPONENT:?}" "$mode" "$bytes" "$elapsed" "$RELEASE_COMMIT" >> "$GITHUB_STEP_SUMMARY"
 fi
 
-printf -v command 'env INCOMING=%q ARCHIVE_SHA256=%q ' "$incoming" "$digest"
+printf -v command 'env INCOMING=%q TRANSFER=%q DIGEST=%q DEPLOY_DIGEST=%q ' "$incoming" "$mode" "$digest" "$deploy_digest"
 for name in BACKEND_ROOT RELEASE_VERSION RELEASE_COMMIT PRODUCT_VERSION BACKEND_URL \
   DEPLOY_PHASE KEEP_RELEASES DRAIN_SECONDS LEGACY_SERVICE; do
   printf -v assignment '%s=%q ' "$name" "${!name:-}"
@@ -46,7 +83,12 @@ command+='bash -s'
 ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "$command" <<'REMOTE'
 set -euo pipefail
 cd "$INCOMING"
-printf '%s  bundle.tar.gz\n' "$ARCHIVE_SHA256" | sha256sum -c -
+if [[ "$TRANSFER" == rsync ]]; then
+  printf '%s  app.jar\n%s  deploy.sh\n' "$DIGEST" "$DEPLOY_DIGEST" | sha256sum -c -
+  export PREBUILT_JAR="$INCOMING/app.jar"
+  exec bash "$INCOMING/deploy.sh"
+fi
+printf '%s  bundle.tar.gz\n' "$DIGEST" | sha256sum -c -
 mkdir content
 tar -xzf bundle.tar.gz -C content
 export PREBUILT_JAR="$INCOMING/content/payload/app.jar"

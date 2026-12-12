@@ -146,20 +146,20 @@ def changed(component, baseline, sha):
     for path in paths:
         if not path:
             continue
-        if path.startswith('tools/release-card/') or path in {
+        if path.startswith('frontend/scripts/portraits/'):
+            # Only these inputs go into the backend JAR (tasks.processResources).
+            if component == 'backend' and (path.startswith('frontend/scripts/portraits/references/') or path in {
+                    'frontend/scripts/portraits/normalize.py', 'frontend/scripts/portraits/config.json',
+                    'frontend/scripts/portraits/requirements.txt'}):
+                selected.append(path)
+        elif path.startswith('tools/release-card/') or path in {
             'CHANGELOG.md', 'scripts/changelog.py', 'scripts/testing/test_changelog.py',
             '.github/workflows/frontend-release.yml',
         }:
             if component == 'frontend':
                 selected.append(path)
         elif (path.startswith(component + '/') or not path.startswith(('frontend/', 'backend/', 'docs/')) or
-              (component == 'frontend' and path == 'backend/src/main/resources/star/wear-restrictions.json') or
-              (component == 'backend' and (
-                  path.startswith('frontend/scripts/portraits/references/') or path in {
-                      'frontend/scripts/portraits/normalize.py', 'frontend/scripts/portraits/config.json',
-                      'frontend/scripts/portraits/requirements.txt',
-                  }
-              ))):
+              (component == 'frontend' and path == 'backend/src/main/resources/star/wear-restrictions.json')):
             selected.append(path)
     return selected
 
@@ -183,11 +183,24 @@ def dispatch(workflow, inputs, title):
 
 
 def deployable(path):
-    # frontend/docs includes public assets imported by the production bundle.
-    return (not path.startswith(('frontend/test/', 'frontend/behavior/', 'frontend/test-support/',
-                                 'backend/src/test/', 'scripts/testing/')) and
-            path not in {'AGENTS.md', 'frontend/AGENTS.md', 'backend/AGENTS.md',
-                         'README.md', 'frontend/README.md', 'backend/README.md'})
+    # Exclude known tooling only. Public frontend docs, Gradle inputs and
+    # unknown shared files still participate in automatic selection.
+    if path.startswith(('.github/', 'android/', 'scripts/agent-test/', 'scripts/testing/',
+                        'scripts/deploy/', 'scripts/legacy-release/', 'tools/web-test/',
+                        'tools/yuanhub-feedback-mcp/', 'backend/deploy/', 'backend/config/ktlint/',
+                        'backend/src/test/', 'backend/.github/', 'frontend/.github/',
+                        'frontend/test/', 'frontend/behavior/', 'frontend/test-support/',
+                        'frontend/docs/standards/', 'frontend/design-references/')):
+        return False
+    return path not in {
+        'AGENTS.md', 'frontend/AGENTS.md', 'backend/AGENTS.md',
+        'README.md', 'frontend/README.md', 'backend/README.md',
+        '.gitignore', '.gitattributes', 'dev.sh', 'release.sh', 'scripts/test.sh',
+        'scripts/check_local_services.py', 'scripts/dev_preview.py', 'scripts/worktree_env.py',
+        'scripts/release.py', 'scripts/release_gate.py', 'scripts/release-baseline-map.json',
+        'backend/scripts/ci-unit-scope.py', 'backend/scripts/dev-up.sh', 'backend/compose.dev.yml',
+        'backend/scripts/inventory-smoke.sh', 'frontend/vitest.config.js',
+    }
 
 
 def critical_checks(paths):
@@ -211,7 +224,9 @@ def critical_checks(paths):
 def local_test_commands(component, stress, paths=None):
     if component == 'frontend':
         return [('frontend', ['npm', 'run', 'test:static'])]
-    # No usable baseline (including an explicit rebuild) keeps the full checks.
+    # Ignore tooling when choosing the affected domain. Explicit rebuilds
+    # without deployable changes still require the complete local checks.
+    paths = [path for path in paths or () if deployable(path)]
     full = stress or not paths
     gradle = ['./gradlew', 'test', *critical_checks(None if full else paths), '--console=plain']
     if stress:
@@ -264,7 +279,7 @@ def run_local_tests(state):
 
 def run_status(run_id):
     return dict(run_id=run_id, **json.loads(command('gh', 'run', 'view', str(run_id), '--repo', REPO,
-                                                  '--json', 'status,conclusion,headSha,url')))
+                                                  '--json', 'status,conclusion,headSha,url,attempt')))
 
 
 def wait_run(run_id):
@@ -273,6 +288,31 @@ def wait_run(run_id):
     except subprocess.CalledProcessError:
         pass  # Read the terminal status even when watch reports a failed job.
     return run_status(run_id)
+
+
+def transfer_modes(config, components):
+    modes = {c: config.get(f'YUANHUB_{c.upper()}_TRANSFER_MODE') or 'push' for c in components}
+    if any(mode not in ('push', 'pull') for mode in modes.values()):
+        raise ValueError('transfer mode must be push or pull')
+    return modes
+
+
+def needs_preparation(state, component):
+    return component == 'frontend' or state.get('transfer_modes', {}).get(component) == 'pull'
+
+
+def refresh_preparation(state):
+    for row in state['rows']:
+        component = row['component']
+        if needs_preparation(state, component):
+            key = component + '_prepare_run'
+            previous = state.get(key) or {}
+            if not previous.get('run_id'):
+                raise ValueError(f'missing {component} prebuild; rerun ./release.sh --prepare')
+            current = run_status(previous['run_id'])
+            if previous.get('attempt') and current.get('attempt') != previous['attempt']:
+                raise ValueError(f'{component} prebuild attempt changed; rerun ./release.sh --prepare')
+            state[key] = current
 
 
 def validate_preparation(state):
@@ -288,11 +328,15 @@ def validate_preparation(state):
             local.get('stress') != state['stress'] or not components.issubset(local.get('components', [])) or
             not required.issubset(recorded) or any(r.get('returncode') != 0 for r in results)):
         raise ValueError('local tests are missing, failed or mismatched; rerun ./release.sh --prepare')
-    if 'frontend' in components:
-        frontend = state.get('frontend_prepare_run') or {}
-        if (not frontend.get('run_id') or frontend.get('headSha') != state['sha'] or
-                frontend.get('status') != 'completed' or frontend.get('conclusion') != 'success'):
-            raise ValueError('frontend prebuild is missing or unsuccessful; rerun ./release.sh --prepare')
+    for component in components:
+        if not needs_preparation(state, component):
+            continue
+        result = state.get(component + '_prepare_run') or {}
+        pull = state.get('transfer_modes', {}).get(component) == 'pull'
+        if (not result.get('run_id') or result.get('headSha') != state['sha'] or
+                result.get('status') != 'completed' or result.get('conclusion') != 'success' or
+                (pull and not result.get('attempt'))):
+            raise ValueError(f'{component} prebuild is missing or unsuccessful; rerun ./release.sh --prepare')
 
 
 def commit_changelog(block, contents):
@@ -319,7 +363,9 @@ def commit_changelog(block, contents):
 def prepare(args):
     sha = require_main()
     config = variables()
-    baselines = {c: deployed(config, c) for c in ('frontend', 'backend')}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = {c: pool.submit(deployed, config, c) for c in ('frontend', 'backend')}
+        baselines = {c: request.result() for c, request in requests.items()}
     selected = {}
     changes = {}
     explicit = args.frontend is not None or args.backend is not None
@@ -332,6 +378,7 @@ def prepare(args):
                 raise ValueError('choose a new version; deployed versions are immutable')
     if not selected:
         raise ValueError('no deployable changes since the current production versions')
+    modes = transfer_modes(config, selected)
     frontend_version = selected.get('frontend')
     changelog_state = dict(announce=False, archived=False, version=frontend_version, entries=0)
     archived_contents = None
@@ -352,7 +399,7 @@ def prepare(args):
         sha = commit_changelog(block, archived_contents)
         changelog_state['archived'] = True
         rows = plan(frontend_version, selected.get('backend'), sha)
-    state = dict(sha=sha, rows=rows, baselines=baselines, changes=changes, changelog=changelog_state,
+    state = dict(sha=sha, rows=rows, baselines=baselines, changes=changes, changelog=changelog_state, transfer_modes=modes,
                  frontend_api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''), stress=args.stress,
                  request=uuid.uuid4().hex)
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
@@ -362,20 +409,34 @@ def prepare(args):
     inputs = dict(commit=sha, frontend_version=selected.get('frontend', ''),
                   backend_version=selected.get('backend', ''), stress=str(args.stress).lower(), request=state['request'], baselines=json.dumps(baselines))
     failures = []
+    def queue_prebuild(component):
+        row = next(r for r in rows if r['component'] == component)
+        request = state['request']
+        params = dict(tag=row['tag'], phase='prepare', commit=sha, request=request,
+                      check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{sha}')
+        if modes[component] == 'pull':
+            params['transfer_mode'] = 'pull'
+        run_id = dispatch(row['workflow'], params, f'Deploy {row["tag"]} [{request}]')
+        key = component + '_prepare_run'
+        state[key] = dict(run_id=run_id, status='queued', conclusion=None)
+        write_state(state)
+        pending[key] = pool.submit(wait_run, run_id)
+
     with ThreadPoolExecutor(max_workers=3) as pool:
         pending = {'local_tests': pool.submit(run_local_tests, state)}
         try:
             state['run_id'] = dispatch('release-check.yml', inputs, f'Check {sha} [{state["request"]}]')
             write_state(state)
-            pending['check_run'] = pool.submit(wait_run, state['run_id'])
+            check = pool.submit(wait_run, state['run_id'])
+            pending['check_run'] = check
             if 'frontend' in selected:
-                row = next(r for r in rows if r['component'] == 'frontend')
-                frontend_inputs = dict(tag=row['tag'], phase='prepare', commit=sha, request=state['request'],
-                                       check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{sha}')
-                frontend_id = dispatch(row['workflow'], frontend_inputs, f'Deploy {row["tag"]} [{state["request"]}]')
-                state['frontend_prepare_run'] = dict(run_id=frontend_id, status='queued', conclusion=None)
-                write_state(state)
-                pending['frontend_prepare_run'] = pool.submit(wait_run, frontend_id)
+                queue_prebuild('frontend')
+            if modes.get('backend') == 'pull':
+                # Installation requires the successful check and its exact JAR.
+                result = check.result()
+                if (result['status'] == 'completed' and result['conclusion'] == 'success'
+                        and result['headSha'] == sha):
+                    queue_prebuild('backend')
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             failures.append(f'dispatch: {error}; Actions: https://github.com/{REPO}/actions')
         for name, future in pending.items():
@@ -427,8 +488,14 @@ def ensure_tag(row, create=False, *, new_commit=False):
         command('git', 'push', 'origin', 'refs/tags/' + tag)
 
 
-def candidate_evidence(state, config):
-    manifest = verify(state['run_id'], state['sha'], api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''))
+def candidate_evidence(state, config, manifest_cache=None):
+    modes = transfer_modes(config, (row['component'] for row in state['rows']))
+    if modes != state.get('transfer_modes', dict.fromkeys(modes, 'push')):
+        raise ValueError('transfer mode changed; rerun ./release.sh --prepare')
+    manifest = verify(state['run_id'], state['sha'], api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''),
+                      manifest_cache=manifest_cache)
+    if 'pull' in modes.values() and manifest['attempt'] != (state.get('check_run') or {}).get('attempt'):
+        raise ValueError('release check attempt changed; rerun ./release.sh --prepare')
     expected = {c: next((r['version'] for r in state['rows'] if r['component'] == c), '') for c in ('frontend', 'backend')}
     if state['rows'] != plan(expected['frontend'] or None, expected['backend'] or None, state['sha']):
         raise ValueError('local candidate tags/commits/workflows differ from the frozen plan')
@@ -440,17 +507,20 @@ def candidate_evidence(state, config):
 
 def publish(args, state):
     validate_preparation(state)
-    if state.get('frontend_prepare_run'):
-        state['frontend_prepare_run'] = run_status(state['frontend_prepare_run']['run_id'])
+    manifest_cache = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        settings = pool.submit(variables)
+        refreshed = pool.submit(refresh_preparation, state)
+        require_main()
+        refreshed.result()
         validate_preparation(state)
-    require_main()
-    config = variables()
-    candidate_evidence(state, config)
-    command('git', 'merge-base', '--is-ancestor', state['sha'], 'origin/main')
-    if config.get('YUANHUB_MONOREPO_DEPLOY_ENABLED') != 'true':
-        raise ValueError('deployment channel is disabled; enable only after a separate approved cutover')
-    for row in state['rows']:
-        ensure_tag(row)
+        config = settings.result()
+        candidate_evidence(state, config, manifest_cache)
+        if config.get('YUANHUB_MONOREPO_DEPLOY_ENABLED') != 'true':
+            raise ValueError('deployment channel is disabled; enable only after a separate approved cutover')
+        # Read-only preflight. Creation below still rechecks each immutable tag.
+        command('git', 'merge-base', '--is-ancestor', state['sha'], 'origin/main')
+        list(pool.map(ensure_tag, state['rows']))
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
     if args.dry_run:
         return
@@ -464,13 +534,18 @@ def publish(args, state):
             continue
         if current != state['baselines'][row['component']]:
             raise ValueError('production changed since prepare; freeze a new candidate')
-        candidate_evidence(state, config)
+        candidate_evidence(state, config, manifest_cache)
         ensure_tag(row, create=True)
         key = row['component'] + '_deploy_run'
         if key not in state:
             request = uuid.uuid4().hex
             inputs = dict(tag=row['tag'], phase='release', commit=state['sha'], request=request,
                           check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{state["sha"]}')
+            if state.get('transfer_modes', {}).get(row['component']) == 'pull':
+                inputs['transfer_mode'] = 'pull'
+                if row['component'] == 'frontend':
+                    prepared = state['frontend_prepare_run']
+                    inputs['prepared_run'] = f"{prepared['run_id']}-{prepared['attempt']}"
             if row['component'] == 'frontend':
                 changelog = state.get('changelog', {})
                 inputs['announce'] = str(changelog.get('announce', changelog.get('required', True))).lower()
@@ -510,8 +585,9 @@ def main():
         else:
             print('Local tests: ' + json.dumps(state.get('local_tests'), indent=2))
             print('Release check: ' + json.dumps(run_status(state['run_id']) if state.get('run_id') else None))
-            if state.get('frontend_prepare_run'):
-                state['frontend_prepare_run'] = run_status(state['frontend_prepare_run']['run_id'])
+            refresh_preparation(state)
+            if state.get('backend_prepare_run'):
+                print('Backend prepare: ' + json.dumps(state['backend_prepare_run']))
             print('Frontend prepare: ' + json.dumps(state.get('frontend_prepare_run')))
             config = variables()
             if any(row['component'] == 'backend' for row in state.get('rows', [])):

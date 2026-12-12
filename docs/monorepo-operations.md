@@ -54,7 +54,16 @@ main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前�
 
 可疑 PR 可手动诊断完整差异，例如 `gh workflow run pr-ci.yml --repo MrSnake0208/YuanHub --ref main -f commit=HEAD_SHA -f base=BASE_SHA`，或分别运行 frontend-ci/backend-ci 并传 `commit`。这里只产生诊断结果，不能替代集中发布准入。
 
-## 准备发布：本地测试、GitHub 构建与腾讯云候选目录
+## 发布传输方式
+
+前端和后端分别读取 GitHub **仓库级**变量 `YUANHUB_FRONTEND_TRANSFER_MODE`、`YUANHUB_BACKEND_TRANSFER_MODE`。默认值均为 `push`。未设置时保留现有推送流程，不上传新的前端 Actions 包，不调度后端预装，也不会访问公共镜像。可单独选择一个组件使用 `pull`。切换方式不改变服务器地址、账号、生产部署开关或审批要求。使用 `pull` 前须另行确认目标主机、已有 SSH 凭据、部署目录和生产域名配置。
+
+- `pull` 仅用于公开仓库且允许公开分发的产物。目标主机需要 Python 3.10+（后端仍需 3.11+）、tar 和出站 HTTPS，沿用 SSH 传递可信脚本及产物标识。镜像不会收到 GitHub Token、私钥或签名链接。
+- 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。后端等集中检查成功后才调度预装，复用对应批次的 JAR。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
+- 服务器使用 [下载器](../scripts/deploy/download_artifact.md)，优先 `gh-proxy.org`，出错时切换到 `gh-proxy.com`。默认每组件 4 路、每段最多 4 MiB。完整 ZIP 的大小和 SHA-256 来自 GitHub 官方 API。镜像不可用或摘要不符时停止，不自动换成推送。
+- `--status` 和 `--publish` 检查冻结的传输模式和预装结果。正式激活时重新取得产物元数据并核验已准备的目录、后端 JAR 或前端文件。候选丢失、内容变化、批次变化或模式不一致时停止。切回 `push` 也需要重新 prepare，不能沿用旧候选。
+
+## 准备发布：本地测试、GitHub 构建与候选目录
 
 从干净、已 push 且与 origin/main 一致的 main 执行：
 
@@ -63,7 +72,7 @@ main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前�
 ./release.sh --status
 ```
 
-prepare 读取当前生产前端 deploy-meta.json、后端 /version 的实际版本与完整 SHA，比较各自已部署提交至当前 main 的差异，选择需要发布的组件。默认在各组件实际已部署版本上递增 patch；不修改 VERSION、不提交、不创建正式标签。计划和候选保存于本树忽略的 `.dev/release/candidate.json`，包含完整 SHA、两端版本、线上基线、变更文件、request/run ID、本地测试结果及前端预构建 run。后续 main 的 Push 不改变这个候选。选中前端时，GitHub runner 使用 Node 22 从冻结 SHA 构建并压缩 dist，经 SSH 一次发送到服务器 A。腾讯云校验 SHA-256、内置版本和提交，再将解压目录原子移入 releases；传输中断可重试。prepare 保持 current 指向线上旧版本。`--status` 显示本地测试结果、release-check 与前端预构建状态及 Actions 链接，只有完整成功且证据有效才报告可继续发布。
+prepare 并行读取当前生产前端 deploy-meta.json、后端 /version 的实际版本与完整 SHA，比较各自已部署提交至当前 main 的差异，选择需要发布的组件。默认在各组件实际已部署版本上递增 patch；不修改 VERSION、不创建正式标签。前端公告归档会单独提交并推送。计划和候选保存于本树忽略的 `.dev/release/candidate.json`，包含完整 SHA、两端版本、线上基线、变更文件、request/run ID、本地测试结果及前端预构建 run。后续 main 的 Push 不改变这个候选。前端使用 `push` 时，GitHub runner 使用 Node 22 从冻结 SHA 构建并压缩 dist，经 SSH 一次发送到服务器 A。目标服务器校验 SHA-256、内置版本和提交，再将解压目录原子移入 releases；传输中断可重试。prepare 保持 current 指向线上旧版本。`--status` 显示本地测试结果、release-check 与前端预构建状态及 Actions 链接，只有完整成功且证据有效才报告可继续发布。
 
 历史重写后，prepare 和 release-check 仅在本库缺少线上报告的 SHA 时，使用 `scripts/release-baseline-map.json` 中的对应提交做 Git 比较；候选凭据和发布复查仍使用线上报告的真实 SHA。前后端都发布新版本且线上均报告新历史中的 SHA 后，可移除映射及对应换算逻辑。
 
@@ -81,13 +90,13 @@ prepare 读取当前生产前端 deploy-meta.json、后端 /version 的实际版
 
 选中后端组件时，仅 `--status` 会调用 `/version/clients` 打印最近 1 天和 7 天各前端版本的请求占比（读取失败只打印提示，不影响结果，不构成门禁）。删除或改名接口字段前，先看这份客户端版本分布，确认旧版本基本归零再收缩（先兼容、再收缩）。
 
-prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅改行为测试、单测等测试目录或根及两端的 `AGENTS.md`、`README.md` 时不自动选中对应组件，具体目录见测试说明。前端本地只跑 `npm run test:static`，后端跑单测，并按生产基线到候选 SHA 的差异选择关键集成、迁移和 beta 测试。范围及 `--stress` 见[测试说明](development/testing.md)。GitHub 在发布基础设施变化时运行其回归，选中后端时只执行 `bootJar` 并校验、保存可执行 JAR。前端取得 check run ID 即可并行构建和上传。发布仍须等全部所需检查完成。
+prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅改 CI、部署脚本、测试或已列出的开发工具时不自动选择组件。需要应用部署脚本变更时，可显式指定组件。前端本地只跑 `npm run test:static`，后端跑单测，并按生产基线到候选 SHA 的差异选择关键集成、迁移和 beta 测试。范围及 `--stress` 见[测试说明](development/testing.md)。GitHub 在发布基础设施变化时运行其回归，选中后端时只执行 `bootJar` 并校验、保存可执行 JAR。前端取得 check run ID 即可并行构建和上传。发布仍须等全部所需检查完成。
 
 本地各命令结果、SHA、组件及起止时间写入 state，日志位于 `.dev/release/logs/<sha>/`；全部结束后复核 HEAD 未变且工作区干净，失败不记录为通过。candidate 必须成功；选中后端时 backend 必须成功，否则必须 skipped。最终 candidate artifact 标记 `checks=artifact-only`，绑定 SHA、run ID、attempt、两个版本、stress 和 API 配置，最多有效 7 天；测试通过由本地记录证明。重跑必须有同 attempt 的最终凭据及 JAR，不能继承旧批次结果。后端 artifact 自带完整 SHA 和构建版本；缺失/过期时停止。前端检查正式 build-info、资源与 SW；相同版本、SHA 和 API 地址的完整候选可复用。release 只激活已准备产物，候选丢失时需重新 prepare。
 
 ## 失败修复与正式发布
 
-密探立绘处理脚本、配置和参考图随后端 JAR 打包。蓝绿发布在切换流量前为该版本准备 Python 虚拟环境和校验模型，服务器需有 Python 3.11+、`venv` 和相应的下载能力。共享立绘资源变动也会选中后端。上传界面依赖新预览接口，按后端再前端的顺序发布。
+密探立绘处理脚本、配置和参考图随后端 JAR 打包。服务器需有 Python 3.11+、`venv`、`flock` 和首次下载能力。部署在 `state/portrait-runtime/` 按解释器、平台、ABI 和依赖文件复用虚拟环境。首次创建和复用均检查关键包能否导入。创建过程持锁，检查通过后更新索引，每个版本直接引用当时选定的环境。模型按 SHA-256 缓存并校验，复制到各版本独立目录。损坏时重新下载，校验失败则停止。回滚仍使用旧版本绑定的环境。清理缓存前必须确认保留版本和两个槽位均不再引用对应目录。
 
 先按日志判断是真实缺陷、过时断言、环境还是基础设施问题；按最终业务行为修复，禁止删除有效测试或无理由 skip。修复必须另行 commit/push，再执行 prepare 得到新候选；不自动提交。prepare 每次创建新检查，publish 复用冻结候选的成功结果。旧 SHA 的绿色结果不能放行新 SHA。已经存在的标签只有指向同一 SHA 才可复用；如果修复改变 SHA，需要选择尚未使用的新版本。调度找不到 run 时先检查 Actions，避免盲目重复调度。
 
@@ -95,7 +104,7 @@ prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅
 
 部署通过后，GitHub Actions 将公告卡片上传到 Release；NAS 上的 AstrBot 插件拉取正式版卡片发 QQ 群，通常在上传后 5 分钟内送达。
 
-用户要求发版后，Agent 运行 `./release.sh --prepare` 并等待本地测试、GitHub JAR、前端构建及上传全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
+用户要求发版后，Agent 运行 `./release.sh --prepare` 并等待本地测试、GitHub 构建、传输及所需预装全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
 
 ```bash
 ./release.sh --publish --dry-run
@@ -106,7 +115,11 @@ publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命�
 
 两端同发时等待后端蓝绿、readiness、公开 /version 健康检查完成，并核对实际后端版本/SHA 后，再激活前端；手动绕过 CLI 运行前端工作流也检查所选后端是否就绪。失败立即停止，显示具体 Actions 链接；不继续前端，不移动标签。相同版本/SHA 已在线则安全跳过；未完成的步骤可重试，线上基线变化则要求重新准备候选。两端生产 Environment 不设人工 reviewer，发布授权由 CLI 流程的用户明确确认表达。
 
-后端仍从 release-check 所在 run 下载 JAR，校验内置版本/SHA、传输摘要，再调用原蓝绿部署脚本。服务器不编译；后端 prepare phase 仅安装不切流，release 仍需完整门禁及授权。切流并记录 active slot 后，排空任务通过 Linux 的 nohup/setsid 脱离 SSH，以 flock 协调取消与停止，等待 DRAIN_SECONDS，日志和 PID 写入 state/drain.log、state/drain.pid；停止前再次核对 active slot。下一次 release 在启动新 slot 前取消待排空任务并同步停止旧 slot，prepare 不触碰排空或运行服务；DRAIN_SECONDS=0 仍同步停止，回滚路径不变。前端在 GitHub 通过 YUANHUB_VERSION 注入版本并构建，腾讯云接收压缩包，release 复用服务器上已准备的产物；current 原子切换、SW 摘要、历史 releases、旧 slot 失败恢复及 GitHub Release 都保留。前后端版本不绑定。VERSION 只是日常本地构建默认值，不要求版本 PR。
+同一次 `--publish` 只复用已校验的候选清单内容。每个组件发布前重新核对生产基线、远端运行状态、有效期、attempt 和产物标识。凭据或 JAR 被替换时停止。清单不跨进程复用。标签检查可以并行，写入和部署仍按后端、前端的顺序执行。
+
+后端使用 `push` 时，Runner 从对应 release-check 下载 JAR 并校验内置版本和 SHA。两端均有 rsync 且当前槽位有可用 JAR 时，使用 `--copy-dest` 读取该版本的差异基准，在本次独立上传目录生成完整 JAR。未命中基准、工具不可用或 rsync 失败时改为 SCP 全量压缩包。两条路径限速 4 MiB/s。增量路径分别校验 JAR 和部署脚本的 SHA-256，全量路径校验压缩包摘要。校验失败立即停止，不切流。Actions 输出传输方式和耗时，rsync 的 `Literal data` 记录实际发送的文件内容量。
+
+服务器不编译；后端 prepare phase 仅安装不切流，release 仍需完整门禁及授权。切流并记录 active slot 后，排空任务通过 Linux 的 nohup/setsid 脱离 SSH，以 flock 协调取消与停止，等待 DRAIN_SECONDS，日志和 PID 写入 state/drain.log、state/drain.pid；停止前再次核对 active slot。下一次 release 在启动新 slot 前取消待排空任务并同步停止旧 slot，prepare 不触碰排空或运行服务；DRAIN_SECONDS=0 仍同步停止，回滚路径不变。前端在 GitHub 通过 YUANHUB_VERSION 注入版本并构建，目标服务器接收或主动拉取压缩包，release 复用服务器上已准备的产物；current 原子切换、SW 摘要、历史 releases、旧 slot 失败恢复及 GitHub Release 都保留。前后端版本不绑定。VERSION 只是日常本地构建默认值，不要求版本 PR。
 
 切换成功后自动清理历史发布目录，避免磁盘无限增长：GitHub 仓库变量 `YUANHUB_KEEP_RELEASES` 表示除正在使用的版本外按新旧保留的发布目录数，未设置或为空时前端默认 10、后端默认 5，`0` 表示不清理，非法值视为不清理并打印警告。前端清理只在 release 模式切换成功后执行，永远保留 current 指向的目录和本次切换前的上一版目录，其余按目录修改时间从新到旧保留 N 个，随后删除 `previous` 已指向不存在目录的旧 `.switch.*`（本次切换的标记保留，指向仍保留目录的可继续留存）；后端清理只在公开验证确认新槽位接管流量后执行，永远保留 blue、green 两个槽位 env 仍引用的版本目录（含正在排空的旧槽），并清理滞留超过 1 天的临时 stage 目录。两端清理失败都只打印警告，不影响发布结果。
 

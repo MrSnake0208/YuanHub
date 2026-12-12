@@ -2,7 +2,7 @@ name: Backend release
 run-name: Deploy ${{ inputs.tag }} [${{ inputs.request }}]
 
 # Production backend release:
-# GitHub-hosted runner downloads the exact successful CI artifact and uploads it.
+# Default push uploads the exact CI artifact. Pull stages it before activation.
 # Production servers never compile code; missing artifacts fail the release.
 # Traffic switches between blue:8080 and green:8081 only after the inactive slot passes
 # local readiness checks. Public verification failure automatically restores the old upstream.
@@ -10,6 +10,11 @@ run-name: Deploy ${{ inputs.tag }} [${{ inputs.request }}]
 on:
   workflow_dispatch:
     inputs:
+      transfer_mode:
+        description: Frozen transfer mode (must match repository configuration)
+        type: choice
+        options: [push, pull]
+        default: push
       check_run:
         description: Successful concentrated release-check run ID
         required: true
@@ -54,12 +59,15 @@ jobs:
       CHECK_RUN: ${{ inputs.check_run }}
       CONFIRMATION: ${{ inputs.confirmation }}
       PREPARE_REQUEST: ${{ inputs.request }}
+      TRANSFER_MODE: ${{ vars.YUANHUB_BACKEND_TRANSFER_MODE || 'push' }}
+      REQUESTED_MODE: ${{ inputs.transfer_mode || 'push' }}
 
     steps:
       - name: Validate release request
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$TRANSFER_MODE" == "$REQUESTED_MODE" && "$TRANSFER_MODE" =~ ^(push|pull)$ ]] || exit 1
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "Only main workflow dispatch is allowed"; exit 1; }
           [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ "$CHECK_RUN" =~ ^[0-9]+$ ]] || exit 1
@@ -183,6 +191,7 @@ jobs:
           ssh-keygen -y -f "$key_file" >/dev/null
 
       - name: Download and package CI jar
+        if: env.TRANSFER_MODE == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -209,6 +218,8 @@ jobs:
 
       - name: Transfer and install CI artifact
         env:
+          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+          GH_TOKEN: ${{ github.token }}
           COMPONENT: backend
           BUNDLE_DIR: ${{ runner.temp }}/release-bundle
           RELEASE_ROOT: ${{ vars.YUANHUB_BACKEND_DEPLOY_DIR }}
@@ -224,7 +235,12 @@ jobs:
           DEPLOY_USER: ${{ secrets.YUANHUB_BACKEND_VPS_USER }}
           DEPLOY_PORT: ${{ secrets.YUANHUB_BACKEND_VPS_PORT }}
           DEPLOY_KEY: ${{ secrets.YUANHUB_BACKEND_VPS_SSH_KEY }}
-        run: bash scripts/deploy/transfer-release.sh
+        run: |
+          case "$TRANSFER_MODE" in
+            push) unset GH_TOKEN; bash scripts/deploy/transfer-release.sh ;;
+            pull) python3 scripts/deploy/pull_release.py backend ;;
+            *) exit 1 ;;
+          esac
 
       - name: Verify public deployment from GitHub runner
         if: ${{ inputs.phase != 'prepare' }}

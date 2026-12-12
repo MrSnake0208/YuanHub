@@ -181,10 +181,18 @@ class MonorepoWorkflowTest(unittest.TestCase):
             text=(ROOT/'.github/workflows'/f'{component}-release.yml').read_text()
             block=text.split('      - name: Validate release request\n',1)[1].split('      - name: Checkout',1)[0]
             script=textwrap.dedent(block.split('        run: |\n',1)[1])
-            env=dict(os.environ,DEPLOY_PHASE='prepare',GITHUB_REF='refs/heads/main',REQUESTED_COMMIT='a'*40,PREPARE_REQUEST='offline-check',CHECK_RUN='123')
+            env=dict(os.environ,DEPLOY_PHASE='prepare',GITHUB_REF='refs/heads/main',REQUESTED_COMMIT='a'*40,PREPARE_REQUEST='offline-check',CHECK_RUN='123',
+                     TRANSFER_MODE='push', REQUESTED_MODE='push')
             for tag,expected in [(f'{component}/v0.1.2',0),('v0.1.2',1),('wrong/v0.1.2',1),(f'{component}/v0.1.2;echo bad',1)]:
                 result=subprocess.run(['bash','-c',script],env=dict(env,RELEASE_TAG=tag,CONFIRMATION='deploy '+tag+'@'+'a'*40),capture_output=True,text=True)
                 self.assertEqual(expected,result.returncode,(component,tag,result.stdout,result.stderr))
+            self.assertIn("vars.YUANHUB_" + component.upper() + "_TRANSFER_MODE || 'push'", text)
+            tag = f'{component}/v0.1.2'
+            for mode, requested, expected in [('pull','pull',0), ('pull','push',1), ('push','pull',1), ('bad','bad',1)]:
+                result = subprocess.run(['bash','-c',script],env=dict(env, RELEASE_TAG=tag,
+                                        CONFIRMATION='deploy '+tag+'@'+'a'*40, TRANSFER_MODE=mode,
+                                        REQUESTED_MODE=requested), capture_output=True)
+                self.assertEqual(expected, result.returncode, (component, mode, requested))
 
     def test_each_release_is_explicitly_disabled_until_repository_opt_in(self):
         for component in ['frontend','backend']:
