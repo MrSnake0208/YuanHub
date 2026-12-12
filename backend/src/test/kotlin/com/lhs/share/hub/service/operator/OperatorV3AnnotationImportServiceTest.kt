@@ -1,7 +1,5 @@
 package com.lhs.share.hub.service.operator
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.repository.OperatorScanReviewRepository
 import com.lhs.share.hub.repository.OperatorV3ImportRecordRepository
 import com.lhs.share.hub.repository.SubAccountRepository
@@ -9,6 +7,8 @@ import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
 import com.lhs.share.hub.repository.entity.OperatorV3ImportRecord
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.AccountEventService
+import com.lhs.share.hub.service.operator.OperatorExchangeFixtures.mapper
+import com.lhs.share.hub.service.operator.OperatorExchangeFixtures.validator
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -28,7 +28,6 @@ import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
 
 class OperatorV3AnnotationImportServiceTest {
-    private val mapper = jacksonObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
     private val accounts = mockk<SubAccountRepository>()
     private val catalog = mockk<OperatorCatalogService>()
     private val operators = mockk<OperatorService>()
@@ -44,7 +43,7 @@ class OperatorV3AnnotationImportServiceTest {
     )
     private val service = OperatorV3ImportService(
         mapper,
-        OperatorV3SchemaValidator(mapper),
+        validator,
         accounts,
         catalog,
         operators,
@@ -187,7 +186,7 @@ class OperatorV3AnnotationImportServiceTest {
         val reviews = mockk<OperatorScanReviewRepository>()
         every { reviews.deleteByUserIdAndAccountIdAndRecordIdAndOperatorId(any(), any(), any(), any()) } just runs
         val objectiveService = OperatorV3ImportService(
-            mapper, OperatorV3SchemaValidator(mapper), accounts, catalog, operators, audits, events,
+            mapper, validator, accounts, catalog, operators, audits, events,
             reviews, subjective, transactionTemplate,
         )
         val doc = document(

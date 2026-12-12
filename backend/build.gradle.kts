@@ -47,10 +47,12 @@ tasks.configureEach {
 }
 
 repositories {
-    maven(url = "https://maven.aliyun.com/repository/public")
-    maven(url = "https://maven.aliyun.com/repository/spring")
-    maven(url = "https://maven.aliyun.com/repository/spring-plugin")
-    maven(url = "https://maven.aliyun.com/repository/gradle-plugin")
+    if (providers.environmentVariable("GITHUB_ACTIONS").orNull != "true") {
+        maven(url = "https://maven.aliyun.com/repository/public")
+        maven(url = "https://maven.aliyun.com/repository/spring")
+        maven(url = "https://maven.aliyun.com/repository/spring-plugin")
+        maven(url = "https://maven.aliyun.com/repository/gradle-plugin")
+    }
     mavenCentral()
 }
 

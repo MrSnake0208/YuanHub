@@ -1,7 +1,5 @@
 package com.lhs.share.hub.service.operator
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentEntryDto
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentResponse
 import com.lhs.share.hub.controller.operator.response.OperatorScanImportEvent
@@ -23,6 +21,8 @@ import com.lhs.share.hub.repository.entity.OperatorV3ImportRecord
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.account.SubAccountService
+import com.lhs.share.hub.service.operator.OperatorExchangeFixtures.mapper
+import com.lhs.share.hub.service.operator.OperatorExchangeFixtures.validator
 import com.lhs.share.openapi.OpenApiOperatorController
 import com.lhs.share.openapi.OpenApiPermission
 import com.lhs.share.openapi.OpenApiPrincipal
@@ -49,7 +49,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
 class OperatorV3ImportServiceTest {
-    private val mapper = jacksonObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
     private val accountRepository = mockk<SubAccountRepository>()
     private val catalogService = mockk<OperatorCatalogService>()
     private val operatorService = mockk<OperatorService>()
@@ -58,7 +57,7 @@ class OperatorV3ImportServiceTest {
     private val accountEventService = mockk<AccountEventService>()
     private val service = OperatorV3ImportService(
         mapper,
-        OperatorV3SchemaValidator(mapper),
+        validator,
         accountRepository,
         catalogService,
         operatorService,
@@ -422,7 +421,7 @@ class OperatorV3ImportServiceTest {
         )
         val realImportService = OperatorV3ImportService(
             mapper,
-            OperatorV3SchemaValidator(mapper),
+            validator,
             accountRepository,
             catalogService,
             realOperatorService,
@@ -514,7 +513,7 @@ class OperatorV3ImportServiceTest {
         val exported = exporter.export("u1", "acc1", null)
         // Exercise the objective exchange path; annotations have their own independent suite.
         (exported.path("records") as com.fasterxml.jackson.databind.node.ArrayNode).remove(1)
-        OperatorV3SchemaValidator(mapper).validate(exported)
+        validator.validate(exported)
         val exportedValues = exported.path("records").get(0).path("entries").get(0).path("combat_stats").path("oddities")
         assertEquals(0.5, exportedValues.path("special").path("current").doubleValue())
         assertEquals(true, exportedValues.path("attack").path("current").isIntegralNumber)
@@ -758,7 +757,7 @@ class OperatorV3ImportServiceTest {
         assertEquals(false, captured.captured.has("level_breakthrough_stage"))
         assertEquals(false, captured.captured.path("combat_stats").has("observed_inputs"))
         doc.put("version", 4)
-        assertThrows(OperatorApiException::class.java) { OperatorV3SchemaValidator(mapper).validate(doc) }
+        assertThrows(OperatorApiException::class.java) { validator.validate(doc) }
     }
 
     @ParameterizedTest
@@ -837,7 +836,7 @@ class OperatorV3ImportServiceTest {
         )
         val realImportService = OperatorV3ImportService(
             mapper,
-            OperatorV3SchemaValidator(mapper),
+            validator,
             accountRepository,
             catalogService,
             realOperatorService,
