@@ -409,8 +409,8 @@ const entryTarget = computed(() => betaEntryTarget(route.query.redirect))
 const requestedPage = computed(() => {
   if (safeBetaRedirect(route.query.redirect, '') !== entryTarget.value) return ''
   const target = router.resolve(entryTarget.value)
-  if (!target.meta.requiresBeta || target.name === 'today') return ''
-  return target.meta.title?.split(' — ')[0] || 'YuanHub'
+  if (target.name === 'today' || target.name === 'beta' || target.path === '/') return ''
+  return target.meta.title?.split(' — ')[0] || ''
 })
 const entryButtonLabel = computed(() => requestedPage.value ? `返回${requestedPage.value}` : '进入 YuanHub')
 const statusLabel = computed(() => adminBypass.value ? '管理员直通' : STATUS_LABELS[copy.value.tone] || '邀请测试')

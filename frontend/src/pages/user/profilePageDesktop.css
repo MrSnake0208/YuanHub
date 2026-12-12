@@ -6,6 +6,17 @@
 .page-profile .profile-title-row .account-switcher { max-width: 100%; }
 .page-profile .account-summary-copy { grid-column: 1 / -1; grid-row: 2; color: var(--ink-60); font-size: 13px; overflow-wrap: anywhere; }
 .page-profile .account-summary-copy p { margin: 0; }
+.page-profile .account-summary-beta { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; }
+.page-profile .account-summary-beta-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  white-space: nowrap;
+}
 .page-profile .account-summary-error { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; color: var(--theme-danger-text, var(--rouge)); }
 .page-profile .account-summary-manage {
   grid-column: 2;
@@ -877,6 +888,18 @@
   overflow-wrap: anywhere;
 }
 .profile-toast-pill.is-err { background: var(--rouge); }
+.profile-toast-action {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--control-h-sm);
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  white-space: nowrap;
+}
 .profile-toast-close { flex: none; border: 0; background: transparent; color: inherit; display: grid; place-items: center; min-width: 24px; min-height: 24px; cursor: pointer; }
 @media (min-width: 1200px) {
   .profile-toast-wrap { left: 244px; }
