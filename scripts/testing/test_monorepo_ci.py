@@ -109,11 +109,12 @@ class MonorepoWorkflowTest(unittest.TestCase):
             text = path.read_text()
             triggers = text.split('\non:\n', 1)[1].split('\npermissions:', 1)[0].split('\nconcurrency:', 1)[0]
             for event in ('push', 'pull_request', 'pull_request_target', 'schedule', 'workflow_run', 'release'):
-                if path.name == 'ci.yml' and event in ('push', 'pull_request'):
+                if (path.name == 'ci.yml' and event in ('push', 'pull_request')) or (
+                        path.name == 'backend-push.yml' and event == 'push'):
                     self.assertRegex(triggers, r'(?m)^  ' + event + r':', str(path))
                 else:
                     self.assertNotRegex(triggers, r'(?m)^  ' + event + r':', str(path))
-            if path.name == 'ci.yml':
+            if path.name in ('ci.yml', 'backend-push.yml'):
                 push = re.split(r'(?m)^  \S', triggers.split('  push:\n', 1)[1], maxsplit=1)[0]
                 self.assertRegex(push, r'(?m)^    branches: \[main\]$', str(path))
                 self.assertNotRegex(push, r'(?m)^    (branches-ignore|tags|tags-ignore):', str(path))
