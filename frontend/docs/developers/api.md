@@ -173,7 +173,7 @@ Key 缺失或错误时返回 HTTP 401，部署方未配置 Key 时返回 HTTP 50
 
 节点名的普通正则不含括号；`(direct)` 是为兼容契约所述客户端兜底值而保留的唯一例外。`node_roi` 是资源配置的节点识别区域，`box` 是该轨迹步骤最后一次命中/最佳结果框，二者不能互相代替。服务端不推断或补写 issue.node 与图片 trace_index，客户端负责正确关联。
 
-issue 的可选字段 `reason/node/operator_ids/candidate_operator_ids/error_type/stack/blocking_errors/section_status/ocr_samples` 可以省略，不能传 null。图片必须完整解码，每边最多 4096、总计最多 4,194,304 像素。旧 multipart 路径由服务端从新像素缓冲区重新编码 JPEG 去除元数据，存入本地私有目录，启用 COS 时转存私有桶；不产生公开媒体 URL。下述直传路径只校验，不重新编码或上传，客户端须在直传前去除原始元数据，仍负责裁剪、遮挡与截图授权，不应发送完整日志、用户标识、账号名、绝对路径、token 或任意服务端响应正文。
+issue 的可选字段 `reason/node/operator_ids/candidate_operator_ids/error_type/stack/blocking_errors/section_status/ocr_samples` 可以省略，不能传 null。图片必须完整解码，每边最多 4096、总计最多 4,194,304 像素。旧 multipart 路径由服务端从新像素缓冲区重新编码 JPEG 去除元数据，存入本地私有目录，启用 COS 时转存私有桶；不产生公开媒体 URL。下述直传路径在读取时校验，不重新编码或上传，客户端须在直传前去除原始元数据，仍负责裁剪、遮挡与截图授权，不应发送完整日志、用户标识、账号名、绝对路径、token 或任意服务端响应正文。
 
 身份类 issue（`identity_unresolved`）可在 `ocr_samples` 携带姓名 OCR 原文：客户端仅发送匹配 `[㐀-鿿]{1,8}` 的 1～8 个 CJK 汉字，最多 4 条，不含数字、字母或标点，无需已存在于密探目录；其他 issue 维持已知游戏字段的样本规则。姓名和候选在摘要档也发送，不依赖图片开关。带图档位的主界面姓名裁图使用 `name_area`，命盘格仍使用 `disc_cells`，总图数仍最多 3 张。
 
@@ -309,19 +309,19 @@ manifest 字段与 `schema_version=1` 保持不变。反馈截图（私有或公
 1. `POST /open-api/maayuan/diagnostics/intents`，`Content-Type: application/json`，正文最多 68 KiB（内层 manifest 仍最多 64 KiB）：`{"manifest":{...},"uploads":[{"size":5934,"content_md5":"<16 字节 MD5 的 24 字符规范 Base64>"}]}`。uploads 必须与 manifest.images 按下标一一对应（密探 0～3 张、背包 1～12 张、星石 0～4 张），size 为整数 1～524288；拒绝未知字段、重复键、null（bag_cells 的 chosen / reading.count 和 star_summary 上述位置除外）与类型强转。子账号 packet/字节额度按声明 size 之和计；服务端在本步即预留图片额度、创建事件和问题组，图片为 pending，manifest 本地保存。
 2. 成功 200 返回 `{"status":"accepted","event_id":"...","uploads":[{"index":0,"method":"PUT","url":"https://<bucket>.cos.<region>.myqcloud.com/diagnostics/images/med_xxx.jpg?...","headers":{"Content-Type":"image/jpeg","Content-MD5":"...","Content-Length":"5934"},"expires_in":600}]}`。额度不足的 `accepted_without_images`、去重的 `duplicate` 返回空 uploads。COS 未启用返回 409 `{"status":"direct_upload_unavailable"}`；密探场景遇到 404/405/409 回退原 multipart 接口，背包场景按上节要求跳过失败。
 3. 客户端向每个 URL 直接 PUT 对应字节，按响应 headers 发头；签名覆盖对象 key、Host、Content-Type、Content-MD5、Content-Length。URL 必须是 HTTPS、默认端口或 443、主机以 `.myqcloud.com` 结尾、无 userinfo；不跟随重定向，单张超时 15 秒，失败不重试该张，继续下一张。URL/签名不得记录到日志、诊断或本地包。
-4. 全部尝试后，`POST /open-api/maayuan/diagnostics/{event_id}/complete`，同一连接码认证，JSON 正文 `{}`。只允许事件所属用户及绑定账号调用，重复调用幂等。服务端对 pending 图片 Head 核对存在/大小，再有界 Get 并使用与 multipart 相同的 JPEG 解码、ROI、像素与损坏校验；不重编码、不重新上传。通过为 ready，不存在为 missing；失败先删除对象再为 invalid，missing/invalid 释放预留额度且不重复释放。返回 `{"status":"completed","images":[{"index":0,"status":"ready"}]}`，图片状态可为 ready/missing/invalid。未调用 complete 的图片保持 pending。
+4. 全部尝试后，`POST /open-api/maayuan/diagnostics/{event_id}/complete`，同一连接码认证，JSON 正文 `{}`。只允许事件所属用户及绑定账号调用，重复调用幂等。服务端对 pending 图片只用 HEAD 核对存在性和大小，不下载正文。ready 表示大小符合声明和限额，尚未校验内容。不存在为 missing，大小不符先删除对象再记为 invalid，missing/invalid 释放预留额度且不重复释放。返回 `{"status":"completed","images":[{"index":0,"status":"ready"}]}`，图片状态可为 ready/missing/invalid。未调用 complete 的图片保持 pending。
 
-管理端事件详情为未过期 cos+ready 图片提供短期 GET `url`，默认 300 秒，带 `response-content-type=image/jpeg`、`response-content-disposition=inline`；每次重新签发，禁止缓存与记录签名。网页直接使用 `<img src=url>`，失败时重新拉一次事件详情；本地旧图继续经代理。pending 显示「图片未上传完成」，missing/invalid 显示丢失/校验失败。open-api（AI）只返回状态，继续代理取图，不返回直链。
+管理端和 open-api 均通过鉴权媒体接口取图，事件详情不返回 COS 直链。网页打开事件时会请求所有未过期的 ready 图片。后端每次读取 COS 图片时有界下载并完整校验 JPEG、ROI 尺寸、像素限制和解码完整性。校验失败不返回图片，不改写上传状态，预算在到期清理时释放。
 
-COS 配置沿用 `share.media.cos.*`，region 由运维选择国内地域（如 ap-shanghai）；新增 `put-url-ttl-seconds=600`、`get-url-ttl-seconds=300`。桶私有读写，无需 CORS（客户端非浏览器，网页用 img）；CAM 仅授予目标桶诊断前缀的 PutObject/GetObject/DeleteObject/HeadObject。管理员必须配置 `diagnostics/images/` 和 `diagnostics/logs/` 上传后 15 天过期的生命周期。新直传路径中，东京后端到国内 COS 为跨境公网，用于 complete 校验、管理端日志读取和删除；旧 multipart 转存及 AI 图片代理仍经过后端。配置项、环境变量与部署边界见后端 `docs/cos-private-images.md`。
+COS 配置沿用 `share.media.cos.*`，region 由运维选择国内地域（如 ap-shanghai）；新增 `put-url-ttl-seconds=600`、`get-url-ttl-seconds=300`。桶私有读写，无需 CORS（客户端非浏览器，网页经后端取图）；CAM 仅授予目标桶诊断前缀的 PutObject/GetObject/DeleteObject/HeadObject。管理员必须配置 `diagnostics/images/` 和 `diagnostics/logs/` 上传后 15 天过期的生命周期。新直传路径中，东京后端到国内 COS 为跨境公网，用于 complete 的 HEAD、按需读取图片和日志、旧 multipart 转存及删除。配置项、环境变量与部署边界见后端 `docs/cos-private-images.md`。
 
 #### 可选运行日志
 
-`POST /open-api/maayuan/diagnostics/intents` 可在 manifest、uploads 同级增加 `"log":{"size":12345,"content_md5":"<规范 Base64 MD5>"}`。每事件最多一份；日志由客户端脱敏，必须为 UTF-8 纯文本经 gzip 压缩。声明 size 为整数 1～262144（256 KiB），MD5 与图片规则相同；非法声明沿用 422，未知字段、null 和错误类型沿用 400。不带 log 的旧请求保持原行为。
+`POST /open-api/maayuan/diagnostics/intents` 可在 manifest、uploads 同级增加 `"log":{"size":12345,"content_md5":"<规范 Base64 MD5>"}`。每事件最多一份；日志由客户端脱敏，必须为 UTF-8 纯文本经 gzip 压缩。声明 size 为整数 1～4194304（4 MiB），MD5 与图片规则相同；非法声明沿用 422，未知字段、null 和错误类型沿用 400。不带 log 的旧请求保持原行为。
 
 图片与日志压缩字节合计消耗同一次 packet 字节配额，并共同预留 10 GiB 全局图片预算。仅 accepted 且带 log 时响应增加 `log_upload:{method:"PUT",url,headers:{"Content-Type":"application/gzip","Content-MD5":"...","Content-Length":"12345"},expires_in:600}`；预算不足仍为 accepted_without_images，uploads 为空且没有 log_upload；duplicate 也不返回日志上传地址。签名 URL 不入库、不写日志，DTO 的 toString 也不包含 URL。
 
-complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务端 HEAD 核对声明大小，有界读取 gzip，流式解压最多读取 1048577 字节，超过 1 MiB 或不是合法 UTF-8、gzip 损坏时为 invalid，并删除对象、释放预算；未上传为 missing，校验成功为 ready。事件有日志时响应增加 `log:{status:"ready"}`（或 missing/invalid），无日志时省略。状态变更和预算释放与图片共用事务条件更新；COS 临时故障保留 pending，允许重试。日志与图片保留 14 天，复用每小时过期清理。
+complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务端只用 HEAD 核对声明大小，状态规则同图片。管理端读取时校验 gzip、解压上限 16 MiB 和 UTF-8，内容无效时返回 404。事件有日志时响应增加 `log:{status:"ready"}`（或 missing/invalid），无日志时省略。状态变更和预算释放与图片共用事务条件更新；COS 临时故障保留 pending，允许重试。日志与图片保留 14 天，复用每小时过期清理。
 
 旧 multipart 通道不支持日志。发布顺序为先部署 YuanHub，再发布 MaaYuan；客户端带 log 的 intent 遇到旧服务端 400 时，去掉 log 重试一次，回退 multipart 时也不带日志。
 
@@ -333,7 +333,7 @@ complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务
 |---|---|
 | `GET /issues` | `status=NEW|FIXED|IGNORED|ALL`（默认 NEW）、`reason` 精确匹配组的 `reason` 或 `reasons`、`q` 搜索 subject/OCR 样本/目录中的中文名或别名（最多 100 字符）；`sort=lastSeen|count|firstSeen`（默认 lastSeen，倒序）；`page` 从 1 开始、每页 1～100，管理端参数 `pageSize`、AI 参数 `page_size`，默认 20 |
 | `GET /issues/{id}` | 问题组、近 90 天去重用户数、最近 20 条事件摘要、对象/候选及最近事件涉及密探的中文名与 `subject_in_catalog`；OCR 对象按目录名称或空白/逗号等分隔的别名精确匹配，其他对象返回 null |
-| `GET /events/{eventId}` | 完整事件摘要、内联 `manifest` JSON、`images[{asset_id,role,operator_id,issue_index,expired,status,url?}]`；`operator_id` 可空，来自 manifest 对应图片，旧事件仅在读取时从已保存的 manifest 回填、不写回数据库；status 为 pending/ready/missing/invalid，旧数据缺省 ready；url 仅管理端为未过期 cos+ready 图片签发，AI 不返回；不返回上报用户或账号 ID；协议没有明确 issue 关联时 `issue_index` 为 null |
+| `GET /events/{eventId}` | 完整事件摘要、内联 `manifest` JSON、`images[{asset_id,role,operator_id,issue_index,expired,status,url?}]`；`operator_id` 可空，来自 manifest 对应图片，旧事件仅在读取时从已保存的 manifest 回填、不写回数据库；status 为 pending/ready/missing/invalid，旧数据缺省 ready；管理端和 AI 均省略可选 url；不返回上报用户或账号 ID；协议没有明确 issue 关联时 `issue_index` 为 null |
 | `GET /events/{eventId}/media/{assetId}` | 校验资产属于事件、仍在保留期且为私有诊断文件后返回文件流；不可跨事件访问 |
 | `GET /events/{eventId}/log`（仅管理端） | 与 media 相同的 MAAYUAN 岗位权限，返回解压后的 `text/plain; charset=utf-8`，禁止缓存；无日志、pending/missing/invalid 或已过期均为 HTTP 404；校验资产 owner、事件引用和私有存储 |
 | `PATCH /issues/{id}`（仅管理端） | `{status,note?}`，status 必填，备注最多 4000 字；记录操作人与时间，省略 note 保留原备注 |

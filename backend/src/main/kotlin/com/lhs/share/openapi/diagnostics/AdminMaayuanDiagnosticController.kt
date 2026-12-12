@@ -44,7 +44,7 @@ class AdminMaayuanDiagnosticController(private val center: MaayuanDiagnosticCent
     fun event(@PathVariable eventId: String) = authorized {
         ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
-            .body(success(center.event(eventId, includeUrls = true, includeTrace = true)))
+            .body(success(center.event(eventId, includeTrace = true)))
     }
 
     @GetMapping("/events/{eventId}/media/{assetId}", produces = [MediaType.ALL_VALUE])

@@ -16,6 +16,7 @@ import com.lhs.share.hub.service.report.FeedbackAccessService
 import com.lhs.share.hub.service.report.FeedbackArea
 import org.bson.Document
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.Resource
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -166,7 +167,7 @@ class MaayuanDiagnosticCenterService(
         )
     }
 
-    fun event(id: String, includeUrls: Boolean = false, includeTrace: Boolean = false): DiagnosticEventDetail {
+    fun event(id: String, includeTrace: Boolean = false): DiagnosticEventDetail {
         val event = retainedEvent(id)
         val manifest = asset(event, event.manifestAssetId)
         val json = media.loadAuthorizedAsset(manifest).inputStream.use { mapper.readTree(it) }
@@ -180,17 +181,10 @@ class MaayuanDiagnosticCenterService(
             val stored = mongo.findById(image.assetId, MediaAsset::class.java)
             val expired = stored == null || expired(stored)
             val status = stored?.status ?: image.status
-            val url = if (includeUrls && stored != null && !expired && status == "ready" && stored.storageBackend == "cos" &&
-                stored.privateStorage && stored.diagnosticEventId == event.id
-            ) {
-                media.cosStorage.presignGet(stored.storagePath)
-            } else {
-                null
-            }
             val operatorId = image.operatorId ?: json.path("images").path(index).path("operator_id")
                 .takeIf { it.isTextual }?.asText()
             DiagnosticEventImage(
-                image.assetId, image.role, image.issueIndex, expired, status, url, operatorId,
+                image.assetId, image.role, image.issueIndex, expired, status, null, operatorId,
                 traceIndex = if (includeTrace) image.traceIndex else null,
                 nodeRoi = if (includeTrace) image.nodeRoi else null,
             )
@@ -223,7 +217,11 @@ class MaayuanDiagnosticCenterService(
         // Raw manifests contain evidence omitted from the integration event view.
         if (integrationOwnerId != null && assetId == event.manifestAssetId) requireAccess(integrationOwnerId)
         val asset = asset(event, assetId)
-        val resource = media.loadAuthorizedAsset(asset)
+        val resource = if (assetId != event.manifestAssetId && asset.storageBackend == "cos") {
+            validatedImage(event, asset)
+        } else {
+            media.loadAuthorizedAsset(asset)
+        }
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(asset.mime))
             .contentLength(resource.contentLength())
@@ -231,6 +229,21 @@ class MaayuanDiagnosticCenterService(
             .header("X-Content-Type-Options", "nosniff")
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(asset.originalName).build().toString())
             .body(resource)
+    }
+
+    private fun validatedImage(event: MaayuanDiagnosticEvent, image: MediaAsset): Resource {
+        val index = event.images.indexOfFirst { it.assetId == image.id }
+        val manifest = asset(event, event.manifestAssetId)
+        val roi = media.loadAuthorizedAsset(manifest).inputStream.use {
+            mapper.readTree(it).path("images").path(index).path("roi")
+        }
+        // Legacy multipart images were re-encoded before storage and may exceed the direct PUT limit.
+        if (image.mime != "image/jpeg" || image.size !in 1..10L * 1024 * 1024 || roi.size() != 4) {
+            throw ApiResultException(422, "诊断图片信息无效")
+        }
+        val bytes = media.loadAuthorizedAsset(image).inputStream.use { it.readNBytes(image.size.toInt() + 1) }
+        if (bytes.size.toLong() != image.size) throw ApiResultException(422, "诊断图片大小不符")
+        return ByteArrayResource(decodeDiagnosticImage(bytes, roi.path(2).asInt(), roi.path(3).asInt(), reencode = false))
     }
 
     fun logResponse(eventId: String): ResponseEntity<String> {
