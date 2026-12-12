@@ -57,30 +57,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Configure Gradle and validate wrappers
+      # Unit CI publishes rolling snapshots. Release builds consume the latest
+      # compatible snapshot without replacing it with a JAR-only build.
+      - name: Set up Gradle and validate wrappers
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-provider: basic
-          cache-disabled: true
-
-      # Share dependencies across changes to build scripts. Only the current
-      # main commit may populate the cache used by later builds.
-      - name: Cache Gradle dependencies on main
-        if: github.ref == 'refs/heads/main' && (!inputs.commit || inputs.commit == github.sha)
-        uses: actions/cache@v4
-        with: &gradle-cache
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: yuanhub-gradle-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('backend/*.gradle.kts', 'backend/gradle.properties', 'backend/gradle/**') }}
-          restore-keys: |
-            yuanhub-gradle-${{ runner.os }}-${{ runner.arch }}-jdk21-
-            setup-java-${{ runner.os }}-x64-gradle-
-
-      - name: Restore Gradle dependencies read-only
-        if: github.ref != 'refs/heads/main' || (inputs.commit && inputs.commit != github.sha)
-        uses: actions/cache/restore@v4
-        with: *gradle-cache
+          cache-provider: enhanced
+          cache-read-only: ${{ !inputs.unit-only || github.ref != 'refs/heads/main' || (inputs.commit != '' && inputs.commit != github.sha) }}
 
       - name: Unit tests
         if: inputs.unit-only

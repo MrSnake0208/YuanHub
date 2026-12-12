@@ -1,7 +1,5 @@
 package com.lhs.share.hub.service.operator
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.repository.InventoryAgentFavoriteRepository
 import com.lhs.share.hub.repository.OperatorAnnotationRepository
 import com.lhs.share.hub.repository.OperatorCurrentRepository
@@ -15,6 +13,8 @@ import com.lhs.share.hub.repository.entity.OperatorEntry
 import com.lhs.share.hub.repository.entity.OperatorGrowthTarget
 import com.lhs.share.hub.repository.entity.OperatorOddityValue
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.service.operator.OperatorExchangeFixtures.mapper
+import com.lhs.share.hub.service.operator.OperatorExchangeFixtures.validator
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,7 +23,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
 class OperatorV3ExportServiceTest {
-    private val mapper = jacksonObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 
     @ParameterizedTest
     @ValueSource(strings = ["active", "graduated", "skip", "discarded"])
@@ -88,7 +87,7 @@ class OperatorV3ExportServiceTest {
         val exported = service.export("u1", "a1", null)
         for (version in listOf(3, 4, 5)) {
             val backup = service.export("u1", "a1", null, version)
-            OperatorV3SchemaValidator(mapper).validate(backup)
+            validator.validate(backup)
             val loadouts = backup.path("records").get(0).path("entries").get(0).path("disc_loadouts")
             assertEquals("reroll", loadouts[0].path("status").asText())
             assertEquals("盘A", loadouts[0].path("discs")[0].path("ot_name").asText())
@@ -96,7 +95,7 @@ class OperatorV3ExportServiceTest {
             assertEquals("perfect", loadouts[1].path("status").asText())
             assertEquals(0, loadouts[1].path("target_discs").size())
         }
-        OperatorV3SchemaValidator(mapper).validate(exported)
+        validator.validate(exported)
 
         assertEquals(3, exported.path("version").intValue())
         assertEquals(2, exported.path("records").size())
@@ -112,7 +111,7 @@ class OperatorV3ExportServiceTest {
         assertEquals("继续收集", entry.path("note").asText())
         assertEquals(31, entry.path("targets").path("star_level").intValue())
         val v5 = service.export("u1", "a1", null, 5)
-        OperatorV3SchemaValidator(mapper).validate(v5)
+        validator.validate(v5)
         assertEquals(5, v5.path("version").asInt())
         val v5Entry = v5.path("records").get(0).path("entries").get(0)
         assertEquals(9, v5Entry.path("level_breakthrough_stage").asInt())
@@ -132,7 +131,7 @@ class OperatorV3ExportServiceTest {
             every { currents.findByUserIdAndAccountIdOrderByUpdatedAtDesc("u1", "a1") } returns
                 listOf(saved.single().copy(entries = mapOf("op1" to boundary)))
             val backup = service.export("u1", "a1", null, 5)
-            OperatorV3SchemaValidator(mapper).validate(backup)
+            validator.validate(backup)
             val data = backup.path("records").get(0).path("entries").get(0)
             if (stage == null) {
                 assertTrue(data.path("level_breakthrough_stage").isNull)
@@ -141,7 +140,7 @@ class OperatorV3ExportServiceTest {
             }
             assertTrue(data.path("combat_stats").path("observed_inputs").path("level_breakthrough_stage").isNull)
             val legacy = service.export("u1", "a1", null, 4)
-            OperatorV3SchemaValidator(mapper).validate(legacy)
+            validator.validate(legacy)
             assertTrue(
                 legacy.path(
                     "records",
@@ -150,7 +149,7 @@ class OperatorV3ExportServiceTest {
         }
         every { catalog.getOperator("op1") } returns null
         val orphanBackup = service.export("u1", "a1", null, 4)
-        OperatorV3SchemaValidator(mapper).validate(orphanBackup)
+        validator.validate(orphanBackup)
         val orphan = orphanBackup.path("records").get(0).path("entries").get(0)
         assertTrue(orphan.path("huaji").path("stage").isNull)
         assertTrue(orphan.path("huaji").path("awakened").isNull)
