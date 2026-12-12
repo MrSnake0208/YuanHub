@@ -9,11 +9,15 @@
             <span id="game-accounts" class="account-summary-anchor" aria-hidden="true" />
             <div class="profile-title-row">
               <h1 class="page-header-title">账号与连接码</h1>
-              <AccountSwitcher v-if="accounts.length && !accountLoadError" :accounts="accounts"
+              <AccountSwitcher v-if="accounts.length && !accountBlockedReason" :accounts="accounts"
                 :account-id="activeAccount.id" :loading="accountsLoading" :disabled="busy || !beta.canUseBetaFeatures" />
             </div>
-            <div v-if="accountsLoading || accountLoadError || !currentAccount" class="account-summary-copy">
+            <div v-if="accountsLoading || accountBlockedReason || !currentAccount" class="account-summary-copy">
               <p v-if="accountsLoading" role="status">正在读取游戏账号…</p>
+              <div v-else-if="!beta.canUseBetaFeatures" class="account-summary-beta">
+                <p>云端游戏账号和连接码需要内测资格，现有连接仍可查看和撤销。</p>
+                <router-link class="account-summary-beta-link touch-target" :to="betaLanding">去领取资格</router-link>
+              </div>
               <div v-else-if="accountLoadError" class="account-summary-error" role="alert">
                 <p>{{ accountLoadError }}</p>
                 <button class="text-btn" type="button" @click="loadAccounts">重试</button>
@@ -24,9 +28,9 @@
               <p v-else>尚未创建游戏账号</p>
             </div>
             <button class="account-summary-manage" :class="{ 'account-summary-manage-existing': accounts.length > 0 }" type="button"
-              aria-haspopup="dialog" :aria-expanded="!!accountManagerView" :disabled="accountsLoading || !!accountLoadError"
+              aria-haspopup="dialog" :aria-expanded="!!accountManagerView" :disabled="accountsLoading || !!accountBlockedReason"
               @click="openAccountManager(accounts.length ? 'list' : 'create', $event)">
-              {{ accountsLoading || accountLoadError || accounts.length ? '管理游戏账号' : '创建游戏账号' }}
+              {{ accountsLoading || accountBlockedReason || accounts.length ? '管理游戏账号' : '创建游戏账号' }}
             </button>
           </section>
         </div>
@@ -182,7 +186,7 @@
           </details>
         </section>
 
-        <AccountBackupCard id="backup-restore" :account="!accountsLoading && !accountLoadError ? currentAccount : undefined" />
+        <AccountBackupCard id="backup-restore" :account="!accountsLoading && !accountBlockedReason ? currentAccount : undefined" />
         <section v-if="auth.userInfo?.id && (canReadFeedback || canReadDiagnostics)" class="conn-card admin-card" aria-labelledby="admin-ai-heading">
           <header class="conn-card-head admin-card-head">
             <h2 id="admin-ai-heading">管理员 AI 接入</h2><span class="count-pill">仅管理员可见</span>
@@ -196,7 +200,7 @@
 
       <ProfileConnectionDialog :open="!!dialogMode" :mode="dialogMode" :accounts="accounts"
         v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="customScopes" v-model:remark="customRemark"
-        :accounts-loading="accountsLoading" :account-error="accountLoadError" :from-today="cameFromToday"
+        :accounts-loading="accountsLoading" :account-error="accountBlockedReason" :from-today="cameFromToday"
         :can-preview-training-run="canPreviewTrainingRun"
         :permission-groups="permissionGroups" :permissions-loading="permissionsLoading" :permission-error="permissionError"
         :result="newToken" :submitting="!!creatingMode" :copied="tokenCopied" :error="createError"
@@ -204,13 +208,14 @@
         @retry-accounts="loadAccounts" @retry-permissions="loadPermissions" @create-account="openAccountManager('create', $event)" />
 
       <GameAccountManager v-if="accountManagerView" presentation="dialog" :initial-view="accountManagerView"
-        :accounts="accounts" :loading="accountsLoading" :load-error="accountLoadError" @reload="loadAccounts" @close="accountManagerView = ''" />
+        :accounts="accounts" :loading="accountsLoading" :load-error="accountBlockedReason" @reload="loadAccounts" @close="accountManagerView = ''" />
 
       <Teleport to="body">
         <div v-if="notice" class="profile-toast-wrap">
           <div class="profile-toast-pill" :class="{ 'is-err': noticeError }" :role="noticeError ? 'alert' : 'status'">
             <span>{{ notice }}</span>
-            <button type="button" class="profile-toast-close" aria-label="关闭提示" @click="dismissNotice"><X :size="14" aria-hidden="true" /></button>
+            <router-link v-if="noticeAction" class="profile-toast-action touch-target" :to="noticeAction.to">{{ noticeAction.label }}</router-link>
+            <button type="button" class="profile-toast-close" :class="{ 'touch-target': noticeAction }" aria-label="关闭提示" @click="dismissNotice"><X :size="14" aria-hidden="true" /></button>
           </div>
         </div>
       </Teleport>
@@ -245,6 +250,7 @@ import { activeAccount, normalizeAccountGame } from "../../store/activeAccount.j
 import { auth } from "../../store/auth.js";
 import { beta } from "../../store/beta.js";
 import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasPermission } from "../../utils/authPermissions.js";
+import { betaLandingFor } from "@/utils/betaAccess.js";
 import { copyText } from "../../utils/copyText.js";
 import { dialog } from "../../utils/dialog.js";
 import { FALLBACK_DESCRIPTIONS, MAAYUAN_REQUIRED_SCOPES, YUANASSIST_BASE_SCOPES, YUANASSIST_REQUIRED_SCOPES, descByKey, formatCreateTime, hasEveryScope, mergeScopes, scopeKeys } from "../../utils/openApiToken.js";
@@ -255,12 +261,16 @@ const MAAYUAN_INSTALL_URL = "https://maayuan.com/Started/Install.html";
 const YUANASSIST_DOWNLOAD_URL = "https://dl.yuanassist.online/";
 const trainingRunScope = "operator:training-run:write";
 const route = useRoute();
+const betaLanding = computed(() => betaLandingFor(route.fullPath));
 
 const tokens = ref([]);
 const permissions = ref([]);
 const accounts = ref([]);
 const accountsLoading = ref(true);
 const accountLoadError = ref("");
+const accountBlockedReason = computed(() => beta.canUseBetaFeatures
+  ? accountLoadError.value
+  : "云端游戏账号需先取得内测资格；现有连接仍可查看和撤销。");
 const accountManagerView = ref("");
 const initialTokenLoad = ref(true);
 const tokensLoaded = ref(false);
@@ -277,6 +287,7 @@ const openPermTokenId = ref("");
 const devOpen = ref(null);
 const notice = ref("");
 const noticeError = ref(false);
+const noticeAction = ref(null);
 const recentFailures = ref([]);
 let noticeTimer, highlightTimer, copyTimer;
 let accountLoadVersion = 0, tokenLoadVersion = 0, ownerVersion = 0, connectionContextVersion = 0;
@@ -432,15 +443,20 @@ function tokenLabel(tokenItem) {
   return tokenItem.remark || "自定义 API 连接";
 }
 
-function toast(text, isError) {
+function toast(text, isError, action = null) {
   notice.value = text;
   noticeError.value = !!isError;
+  noticeAction.value = action;
   if (noticeTimer) clearTimeout(noticeTimer);
   noticeTimer = null;
   if (isError) recentFailures.value = [text, ...recentFailures.value].slice(0, 5);
   else noticeTimer = setTimeout(dismissNotice, 4200);
 }
-function dismissNotice() { if (noticeTimer) clearTimeout(noticeTimer); noticeTimer = null; notice.value = ""; noticeError.value = false; }
+function dismissNotice() { if (noticeTimer) clearTimeout(noticeTimer); noticeTimer = null; notice.value = ""; noticeError.value = false; noticeAction.value = null; }
+
+function promptBetaForConnection() {
+  toast("需要内测资格才能创建连接码", true, { label: "立即前往", to: betaLanding.value });
+}
 
 function humanErr(err, fallback) {
   if (!err) return fallback;
@@ -497,13 +513,12 @@ async function loadAccounts() {
   const version = ++accountLoadVersion;
   const ownerId = auth.userInfo?.id;
   const isCurrent = () => profileAlive && version === accountLoadVersion && ownerId === auth.userInfo?.id;
+  accountLoadError.value = "";
   if (!beta.canUseBetaFeatures) {
     accounts.value = []; accountsLoading.value = false;
-    accountLoadError.value = "云端游戏账号需先取得内测资格；现有连接仍可查看和撤销。";
     return;
   }
   accountsLoading.value = true;
-  accountLoadError.value = "";
   try {
     const data = await listAccounts(ownerId);
     if (!isCurrent()) return;
@@ -547,7 +562,7 @@ function chooseDialogAccount() {
 }
 
 function openConnectDialog(kind, trigger) {
-  if (!beta.canUseBetaFeatures) { toast("请先前往内测页面确认体验资格。", true); return; }
+  if (!beta.canUseBetaFeatures) { promptBetaForConnection(); return; }
   if (dialogMode.value || creatingMode.value) return;
   trigger?.focus({ preventScroll: true });
   closePermissions();
@@ -690,7 +705,7 @@ async function changeTrainingPermission(tokenItem, event) {
 }
 
 async function upgradeForMaaYuan(tokenItem) {
-  if (!beta.canUseBetaFeatures) { toast("请先前往内测页面确认体验资格。", true); return; }
+  if (!beta.canUseBetaFeatures) { promptBetaForConnection(); return; }
   const id = tokenItem && tokenItem.token_id;
   if (!id || updatingTokenId.value) return;
   const ownerId = auth.userInfo?.id;
