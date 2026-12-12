@@ -41,6 +41,11 @@ kapt {
     keepJavacAnnotationProcessors = true
 }
 
+// Only main sources need generated mappers, configuration metadata and API docs.
+tasks.configureEach {
+    if (name == "kaptGenerateStubsTestKotlin" || name == "kaptTestKotlin") enabled = false
+}
+
 repositories {
     maven(url = "https://maven.aliyun.com/repository/public")
     maven(url = "https://maven.aliyun.com/repository/spring")
@@ -107,7 +112,20 @@ dependencies {
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
 }
 
+// Keep the real build timestamp in the JAR without invalidating unchanged tests.
+normalization {
+    runtimeClasspath {
+        properties("META-INF/build-info.properties") { ignoreProperty("build.time") }
+    }
+}
+
 tasks.test {
+    // Each fork starts its own Spring contexts. Keep small runners serial.
+    val defaultForks = if (Runtime.getRuntime().availableProcessors() >= 8) 3 else 1
+    maxParallelForks = providers.gradleProperty("unitForks").map { it.toInt() }.getOrElse(defaultForks).also {
+        require(it > 0) { "unitForks must be positive" }
+    }
+    inputs.file("docs/inventory-import-example.json").withPathSensitivity(PathSensitivity.RELATIVE)
     useJUnitPlatform { excludeTags("integration", "architecture", "api-schema", "realistic", "stress") }
 }
 
@@ -135,6 +153,9 @@ val safeTestProperties = mapOf(
 )
 
 tasks.withType<Test>().configureEach {
+    if (name == "test" || name == "criticalTest") {
+        jvmArgs("-XX:CICompilerCount=2")
+    }
     systemProperties(safeTestProperties)
     environment = environment.filterKeys { key ->
         !key.startsWith("SPRING_") && !key.startsWith("SHARE_") && !key.startsWith("YUANHUB_BETA_") &&
@@ -148,7 +169,6 @@ tasks.withType<Test>().configureEach {
                 "YUANHUB_CHANGELOG_DRAFT_TOKEN",
             )
     }
-    maxParallelForks = 1
     maxHeapSize = "1g"
     testLogging {
         events("failed", "skipped")

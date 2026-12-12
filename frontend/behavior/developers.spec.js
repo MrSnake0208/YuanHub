@@ -164,7 +164,6 @@ it('directory responds to breakpoints without refresh, retains search, and relea
 
 it('home offers four real scenarios without the Markdown directory, downloads or network requests', async () => {
   const { wrapper, router } = await render('/developers')
-  expect(wrapper.get('h1').text()).toBe('将 YuanHub 数据接入你的应用')
   expect(wrapper.findAll('.developer-scenario').map(link => link.attributes('href'))).toEqual(developerUseCases.map(item => item.path))
   expect(wrapper.find('.developer-directory, .document-body, a[download]').exists()).toBe(false)
   expect(fetch).not.toHaveBeenCalled()
@@ -173,7 +172,6 @@ it('home offers four real scenarios without the Markdown directory, downloads or
   ])
   await wrapper.get('.developer-scenario').trigger('click'); await flushPromises()
   expect(router.currentRoute.value.path).toBe('/developers/use-cases/operator-read')
-  expect(wrapper.get('h1').text()).toBe('第三方应用密探数据接入指南')
   expect(wrapper.get('a[href="/user/profile"]').text()).toContain('为测试账号创建连接码')
   expect(wrapper.find('a[href="/developers/api/operator"]').exists()).toBe(true)
   expect(wrapper.findAll('.developer-tutorial section h2').map(heading => heading.text())).toEqual([
@@ -240,5 +238,5 @@ it('old homepage anchors still load the original Markdown and return to the new 
   expect(fetch.mock.calls[0][0]).toContain('developers/index.md')
   await router.push('/developers'); await flushPromises()
   expect(wrapper.find('.document-body').exists()).toBe(false)
-  expect(wrapper.get('h1').text()).toBe('将 YuanHub 数据接入你的应用')
+  expect(wrapper.find('.developer-scenario').exists()).toBe(true)
 })

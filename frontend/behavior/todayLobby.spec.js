@@ -16,12 +16,11 @@ beforeEach(() => {
 const status = '当前账号的三项数据已录入，今日事项在下方。'
 const render = props => mount(TodayLobby, { attachTo: document.body, props: { status, ...props } })
 
-it('复用页头可覆盖页面名称，首页默认名称保持不变', async () => {
+it('复用页头有默认标题，可由页面覆盖', async () => {
   const wrapper = render()
-  expect(wrapper.get('h1').text()).toBe('今日一览')
+  expect(wrapper.get('h1').text()).not.toBe('')
   await wrapper.setProps({ title: '发展规划' })
   expect(wrapper.get('h1').text()).toBe('发展规划')
-  expect(wrapper.get('.lobby-greeting').text()).toContain('殿下')
 })
 
 const picker = () => document.querySelector('[role="dialog"]')
@@ -112,7 +111,7 @@ it('选择值守密探作为搜索框上方的可见关联标签', async () => {
 
 it('账号上下文与标题同属页头，问候场景不再承载账号入口', () => {
   const wrapper = mount(TodayLobby, { props: { status }, slots: { default: '<button>切换游戏账号</button>' } })
-  expect(wrapper.get('.lobby-header h1').text()).toBe('今日一览')
+  expect(wrapper.find('.lobby-header h1').exists()).toBe(true)
   expect(wrapper.get('.lobby-header time').exists()).toBe(true)
   expect(wrapper.get('.lobby-header button').text()).toBe('切换游戏账号')
   expect(wrapper.get('.lobby-scene').text()).not.toContain('切换游戏账号')

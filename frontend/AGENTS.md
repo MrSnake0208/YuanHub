@@ -36,7 +36,7 @@
 ## 开发与验证
 
 - Git、服务管理、授权与最小充分验证要求以根 `AGENTS.md` 为准；测试入口见根 `docs/development/testing.md`。依赖安装、组件测试与构建仍从 `frontend/` 执行，不要求安装 Mini-Trellis，不依赖旧工作区。
-- 日常只看源码与 diff，不跑、不新增测试；Push/PR 由轻量 CI 自动运行 `npm run test:static` 与 `npm run build`，发布本地只跑 `npm run test:static`。`test:repo`、`test:contract`、`test:behavior`、`test:all` 仅供手动诊断，不是门禁；正常改动导致纯文本断言失败时直接删除该断言。
+- 日常只看源码与 diff，不跑、不新增测试；Push/PR 由轻量 CI 自动运行 `npm run test:static` 与 `npm run build`，仅改测试目录时跳过构建，发布本地只跑 `npm run test:static`。`test:repo`、`test:contract`、`test:behavior`、`test:all` 仅供手动诊断，不是门禁；正常改动导致纯文本断言失败时直接删除该断言。
 
 ## 浏览器自动化默认禁用（UI 由用户验收）
 

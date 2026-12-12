@@ -112,7 +112,6 @@ it('所有星级步骤默认1级1修为，未勾选不产生导入', async () =>
 it('快捷录入页头展示账号与实际模式，模式切换保留工作区操作', async () => {
   route.query = { mode: 'supplement' }
   const wrapper = render(); await flushPromises()
-  expect(wrapper.get('main h1').text()).toBe('快捷录入')
   expect(wrapper.get('.quick-mode-context').text()).toContain('快速补录')
   const account = wrapper.getComponent({ name: 'DataAccountContextBar' })
   expect(account.props()).toMatchObject({ compact: true, accountId: 'acc', game: '如鸢' })

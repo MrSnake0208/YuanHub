@@ -32,8 +32,8 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 ## 最小充分验证
 
 - 日常改动（UI、文案、样式、普通功能、普通 Bug）默认只看源码与 diff，不跑测试、不新增测试。
-- 仅鉴权/账号隔离，以及数据迁移、删除、批量写入两类改动跑定向测试；复用相关测试类，例如在 `backend/` 执行 `./gradlew criticalTest --tests '<相关类>'`，不跑全量。criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单决定，新增关键类时只需加入该清单。
-- Push/PR 由 `.github/workflows/ci.yml` 按组件自动运行后端 `ktlintCheck test` 与前端 `test:static` + build；CI 失败再修，不部署。
+- 仅鉴权/账号隔离，以及数据迁移、删除、批量写入两类改动跑定向测试；复用相关测试类，例如在 `backend/` 执行 `./gradlew criticalTest --tests '<相关类>'`，不跑全量。criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单决定，新增关键类时加入该清单，跨模块依赖同步检查 `scripts/release.py` 的 `critical_checks`。
+- Push/PR 按组件运行后端 `test` 和前端 `test:static` + build。前端仅改测试目录时只做静态检查。格式检查保留手动入口。CI 不部署。
 - 已有测试中的纯文本断言因正常改动失败时，直接删除该断言，不修补以迎合；不得弱化有效的安全断言或无理由 skip 测试。
 - `integrationTest`、contract、behavior、realistic、stress、architecture、apiSchema、mutation、`./scripts/test.sh` 均为手动诊断工具，不是门禁。测试数据隔离与浏览器自动化默认关闭的规则不变，入口见 [测试文档](docs/development/testing.md)。只报告实际执行的检查，不把源码检查当成浏览器或生产验收。
 
@@ -56,7 +56,7 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 ## 发布
 
 - Push 到 main 和 PR 自动按组件运行轻量 CI，不部署；集中发布检查在明确准备发布时进行，手动诊断入口保留。
-- 根 `./release.sh --prepare` 冻结 main SHA、选择组件版本，并发执行所选组件的本地轻量门禁、GitHub JAR 构建，以及 GitHub 前端构建与向服务器 A 的压缩包上传。本地前端只跑 `npm run test:static`；后端跑 `./gradlew ktlintCheck test criticalTest --console=plain`、迁移 Node 测试与 beta npm test（缺依赖先 npm ci），`--stress` 仍追加 stressTest。组件结果由本地 state 与日志证明，GitHub 保留发布基础设施回归，构建只打 JAR。全部等待完成后 `--status` 查询，`--publish` 须另行明确授权。不得修改 VERSION 只为版本 PR，不复用其它 SHA/attempt 的结果。
+- 根 `./release.sh --prepare` 冻结 main SHA、选择组件版本，并发执行所选组件的本地检查、GitHub JAR 构建和前端构建上传。前端本地只跑 `npm run test:static`，后端跑 `test`，按生产基线差异选取 `criticalTest`、迁移和 beta 测试，`--stress` 跑完整发布检查并追加 `stressTest`。发布基础设施变更才跑对应回归，详见[测试说明](docs/development/testing.md)。全部完成后 `--status` 查询，`--publish` 须另行明确授权。不得修改 VERSION 只为版本 PR，不复用其它 SHA/attempt 的结果。
 - 两端生产 Environment 不设人工 reviewer；Agent 在 `--prepare` 检查通过后须向用户汇报候选并询问是否部署，取得明确确认后才能运行 `--publish --yes`。
 - GitHub 远端配置、正式 tag、部署、回滚分别确认，保持部署开关现状。见 [发布设置](docs/release-settings/README.md) 与 [操作手册](docs/monorepo-operations.md)。
 - 发版前在根 `CHANGELOG.md` 的 `[Unreleased]` 整理玩家说明。prepare 归档，发布后生成公告卡片和站内草稿；NAS 上的 AstrBot 插件约 5 分钟内拉取正式版卡片发 QQ 群。详见 [发布公告与更新日志](docs/release-notes.md)。

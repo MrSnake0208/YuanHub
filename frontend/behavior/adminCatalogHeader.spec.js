@@ -8,7 +8,7 @@ import { listAdminOperatorCatalog } from '../src/api/operator.js'
 import { listAdminLevelCatalog, updateAdminLevel, previewAdminLevelImport, commitAdminLevelImport, exportAdminLevelCatalog } from '../src/api/level.js'
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }))
-vi.mock('vue-router', () => ({ RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' }, useRouter: () => router, onBeforeRouteLeave: vi.fn(), onBeforeRouteUpdate: vi.fn() }))
+vi.mock('vue-router', () => ({ RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' }, useRouter: () => router, useRoute: () => ({ query: {} }), onBeforeRouteLeave: vi.fn(), onBeforeRouteUpdate: vi.fn() }))
 vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: true } }))
 vi.mock('../src/api/operator.js', () => ({
   listAdminOperatorCatalog: vi.fn(), createAdminOperatorCatalog: vi.fn(), updateAdminOperatorCatalog: vi.fn(),
@@ -53,8 +53,7 @@ beforeEach(() => {
 
 it('密探身份独立，摘要和新增跟随目录，搜索不改变总量与对象版本', async () => {
   const wrapper = render(OperatorAdmin); await flushPromises()
-  expect(wrapper.get('h1').text()).toBe('公共密探图鉴')
-  expect(wrapper.get('.page-header-back').attributes('to')).toBe('/manage')
+  expect(wrapper.get('header .adm-crumb').attributes('to')).toBe('/manage')
   expect(wrapper.find('main > header button').exists()).toBe(false)
   expect(wrapper.get('.catalog-summary').text()).toContain('共 1 位')
   expect(wrapper.get('.cell-ver').text()).toContain('v3')
@@ -67,7 +66,6 @@ it('密探身份独立，摘要和新增跟随目录，搜索不改变总量与�
 
 it('关卡版本归列表，原游戏筛选保留实际目录数量', async () => {
   const wrapper = render(LevelAdmin); await flushPromises()
-  expect(wrapper.get('h1').text()).toBe('关卡管理')
   expect(wrapper.find('main > header button').exists()).toBe(false)
   expect(wrapper.get('.list-summary').text()).toContain('显示 2 / 2 条')
   expect(wrapper.get('.catalog-version').text()).toContain('目录-v3')

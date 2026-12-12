@@ -215,7 +215,7 @@ jobs:
         env:
           VITE_API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --no-audit --no-fund --prefer-offline
           NODE_ENV=production npm run build
           jq -e --arg version "$YUANHUB_VERSION" --arg sha "$REQUESTED_COMMIT" \
             '.productVersion == $version and .frontendCommit == $sha' dist/build-info.json
@@ -346,10 +346,16 @@ jobs:
         continue-on-error: true
         working-directory: .
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y fonts-noto-cjk
-          npm --prefix tools/release-card ci --no-audit --no-fund
-          (cd tools/release-card && npx playwright install --with-deps chromium)
+          if ! fc-list :lang=zh family | grep -q 'Noto Sans CJK'; then
+            sudo apt-get update -y
+            sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fi
+          npm --prefix tools/release-card ci --no-audit --no-fund --prefer-offline
+          if [ -x /opt/google/chrome/chrome ]; then
+            echo 'RELEASE_CARD_CHANNEL=chrome' >> "$GITHUB_ENV"
+          else
+            (cd tools/release-card && npx playwright install --with-deps chromium)
+          fi
 
       - name: Render release card
         if: ${{ steps.changelog.outputs.has == 'true' }}

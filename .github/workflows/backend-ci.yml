@@ -1,6 +1,6 @@
 name: Backend CI
 
-# 本工作流供手动或集中发布检查复用；Push/PR 轻量检查由 ci.yml 自动运行。
+# Push/PR 只跑单测，发布只打可执行 JAR，手动诊断执行完整检查。
 
 on:
   workflow_call:
@@ -11,6 +11,9 @@ on:
       release-version:
         type: string
         default: ""
+      unit-only:
+        type: boolean
+        default: false
       artifact-only:
         type: boolean
         default: false
@@ -42,6 +45,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit || github.sha }}
+          sparse-checkout: |
+            backend
+            frontend/scripts/portraits
+            android/native/gradle/wrapper
           persist-credentials: false
 
       - name: Set up JDK 21
@@ -50,18 +57,45 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle cache
+      - name: Configure Gradle and validate wrappers
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-disabled: true
 
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
+      # Share dependencies across changes to build scripts. Only the current
+      # main commit may populate the cache used by later builds.
+      - name: Cache Gradle dependencies on main
+        if: github.ref == 'refs/heads/main' && (!inputs.commit || inputs.commit == github.sha)
+        uses: actions/cache@v4
+        with: &gradle-cache
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: yuanhub-gradle-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('backend/*.gradle.kts', 'backend/gradle.properties', 'backend/gradle/**') }}
+          restore-keys: |
+            yuanhub-gradle-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-gradle-
 
-      # 复用仓库既有命令，不重新发明测试体系。
+      - name: Restore Gradle dependencies read-only
+        if: github.ref != 'refs/heads/main' || (inputs.commit && inputs.commit != github.sha)
+        uses: actions/cache/restore@v4
+        with: *gradle-cache
+
+      - name: Unit tests
+        if: inputs.unit-only
+        run: ./gradlew test --console=plain
+
+      - name: Upload failed test reports
+        if: failure() && inputs.unit-only
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: backend/build/reports/tests/test
+          retention-days: 7
+
       - name: Lint, unit tests and build jar
-        if: ${{ !inputs.artifact-only }}
+        if: ${{ !inputs.artifact-only && !inputs.unit-only }}
         env:
           YUANHUB_BACKEND_VERSION: ${{ inputs.release-version }}
         run: ./gradlew ktlintCheck test assemble --console=plain
@@ -70,9 +104,10 @@ jobs:
         if: ${{ inputs.artifact-only }}
         env:
           YUANHUB_BACKEND_VERSION: ${{ inputs.release-version }}
-        run: ./gradlew assemble --console=plain
+        run: ./gradlew bootJar --console=plain
 
       - name: Verify jar output
+        if: ${{ !inputs.unit-only }}
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
           RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
@@ -88,11 +123,15 @@ jobs:
           assert 'git.commit.id=' + sys.argv[2] in git
           assert 'build.version=' + sys.argv[3] in build
           PYVERIFY
+          echo "JAR_PATH=backend/$jar" >> "$GITHUB_ENV"
           echo "Built $jar"
 
       - name: Upload jar artifact
+        if: ${{ !inputs.unit-only }}
         uses: actions/upload-artifact@v4
         with:
           name: yuanhub-backend-jar-${{ inputs.commit || github.sha }}-${{ github.run_attempt }}
-          path: backend/build/libs/*.jar
+          path: ${{ env.JAR_PATH }}
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 7

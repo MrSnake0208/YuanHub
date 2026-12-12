@@ -38,6 +38,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Validate frozen candidate
+        id: scope
         env:
           CANDIDATE: ${{ inputs.commit }}
           FRONTEND: ${{ inputs.frontend_version }}
@@ -47,7 +48,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, re
-          from scripts.release import check_baseline_ancestor
+          from scripts.release import check_baseline_ancestor, release_infrastructure_changed
           from scripts.release_gate import command, version
           sha = os.environ['CANDIDATE']
           assert re.fullmatch('[0-9a-f]{40}', sha), 'full SHA required'
@@ -57,15 +58,22 @@ jobs:
           assert os.environ['FRONTEND'] or os.environ['BACKEND'], 'no component selected'
           baselines = json.loads(os.environ['BASELINES'])
           assert set(baselines) == {'frontend', 'backend'}
-          for baseline in baselines.values():
+          bases = set()
+          for component, baseline in baselines.items():
               version(baseline['version'])
               assert re.fullmatch('[0-9a-f]{40}', baseline['commit'])
-              check_baseline_ancestor(baseline['commit'], sha)
+              base = check_baseline_ancestor(baseline['commit'], sha)
+              if os.environ[component.upper()]:
+                  bases.add(base)
           for key in ('FRONTEND', 'BACKEND'):
               if os.environ[key]:
                   assert version(os.environ[key]) == os.environ[key]
+          regressions = any(release_infrastructure_changed(base, sha) for base in bases)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'regressions={str(regressions).lower()}', file=output)
           PY
       - name: Release infrastructure regressions
+        if: steps.scope.outputs.regressions != 'false'
         run: python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild
 
   backend:
@@ -82,10 +90,6 @@ jobs:
     needs: [candidate, backend]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.commit }}
-          persist-credentials: false
       - name: Require all checks and record evidence
         env:
           RESULTS: ${{ toJSON(needs) }}

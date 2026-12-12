@@ -12,26 +12,35 @@
 
 后端 Gradle Wrapper 从 Gradle 官方源下载 8.13，并固定官方 SHA-256；分发包不匹配时应停止构建。
 
-`.github/workflows/ci.yml` 在 Push 到 main、PR 或手动触发时运行，按 ref 取消旧任务。路径过滤只运行受影响组件；修改 CI 文件或手动触发时两端都跑。
+`.github/workflows/ci.yml` 在 Push 到 main、PR 或手动触发时运行，按 ref 取消旧任务。路径过滤只运行受影响组件；修改 `ci.yml` 或手动触发时两端都跑，修改 `backend-ci.yml` 触发后端。两端目录顶层的 `README.md` 和 `AGENTS.md` 不单独触发构建。
 
-- 后端（JDK 21）：在 `backend/` 执行 `./gradlew ktlintCheck test --console=plain`，失败时上传单元测试报告。默认 test 排除 integration、architecture、api-schema、realistic、stress，使用不可连接的数据库占位地址；CI 不启动 Mongo/Redis。
-- 前端（Node 22）：在 `frontend/` 执行 `npm ci`、`npm run test:static`、`npm run build`。
+- 后端（JDK 21）在 `backend/` 执行 `./gradlew test --console=plain`，失败时上传单测报告。格式检查留在手动诊断入口。默认 test 排除 integration、architecture、api-schema、realistic、stress，使用不可连接的数据库占位地址；CI 不启动 Mongo/Redis。
+- 前端（Node 22）：在 `frontend/` 执行 `npm ci`、`npm run test:static`、`npm run build`。 仅改 `frontend/test/`、`frontend/behavior/` 或 `frontend/test-support/` 时省去 build。
 - CI 失败再修；轻量 CI 不部署、不上传构建产物、不使用 secrets。旧组件、全量回归及差异诊断工作流保留手动入口。
+
+### 后端耗时与复测
+
+- 本地和 CI 共用 Gradle 配置。生产源码保留 kapt，测试源码不生成注解处理桩和 Javadoc 元数据。将来若测试代码依赖生成的映射器等产物，需恢复测试源集的 kapt。
+- 自动 CI 和发布共用 `backend-ci.yml`。Gradle 缓存按系统、架构、JDK 和构建文件区分，键变化时尝试恢复之前的依赖，由 Gradle 校验输入。只允许 main 当前工作流提交写缓存。发布仅打 `bootJar`，校验 SHA 和版本后只上传该 JAR。
+- Gradle 比较运行时类路径时只忽略 `META-INF/build-info.properties` 的 `build.time`，JAR 仍写入真实时间。版本、Git 信息、类路径内容和单测读取的 `docs/inventory-import-example.json` 仍参与判断。`criticalTest` 被选中时始终实际执行。
+- `test` 在 JVM 可见处理器数至少为 8 时默认用 3 个进程，其余默认串行。内存紧张或排查顺序问题时可传 `-PunitForks=1`，该参数只接受正整数。`test` 和 `criticalTest` 每进程最大堆为 1 GiB，使用 2 个 JIT 编译线程以减少并发争用。应用和压力测试不受影响。
+- 在 `backend/` 执行 `./gradlew test --rerun --profile --console=plain` 可强制重跑单测，同时复用编译结果。去掉 `--rerun` 可测无改动重跑。对照 `build/reports/profile/` 中的任务耗时和执行状态，区分实际执行与缓存命中。
 
 ## 发布门禁
 
-根 `./release.sh --prepare` 冻结 main SHA，仅对所选组件执行以下本地命令，组件之间并行、组件内顺序执行：
+根 `./release.sh --prepare` 按各组件生产基线与冻结 SHA 的差异选任务。单独修改 `frontend/test/`、`frontend/behavior/`、`frontend/test-support/`、`backend/src/test/`、`scripts/testing/` 或根及两端的 `README.md`、`AGENTS.md` 不自动选择发布组件。公开文档仍参与前端发布。显式选定组件仍有效。组件间并行，组件内依次执行以下检查。
 
 - 前端（`frontend/`）：`npm run test:static`。
-- 后端（`backend/`）：`./gradlew ktlintCheck test criticalTest --console=plain`；`--stress` 仍追加 `stressTest`。
-- 后端迁移（`backend/`）：`node --test scripts/migrations/20260907-level-catalog.test.js scripts/migrations/20261015-recruitment-duplicate-pools.test.js`。
-- beta（`backend/scripts/beta/`）：`npm test`；缺少 node_modules 时先 `npm ci`，Mongo 测试仍使用本机自有随机库。
+- 后端保留 `./gradlew test`，无需重复检查格式。Gradle 按输入复用本地单测结果，发布仍独立验证本地记录。
+- 后端仅改帮助、账本、兑换码、据点、招募或日历其中一个模块的 `hub/service/<模块>/` 时，按包过滤 `criticalTest`。招募追加 OpenAPI 契约，日历追加兑换码联动。仅涉及后端文档、静态文件、beta 脚本或前端头像处理资源时不跑关键集成。其余改动默认跑完整关键集成。
+- 变更路径含 `migration` 时执行两项迁移脚本的 Node 测试。含 `beta` 时在 `backend/scripts/beta/` 执行 `npm test`，缺依赖先 `npm ci`。均忽略大小写。
+- 后端没有差异但显式重发时执行全部本地发布检查。`--stress` 也会执行全部本地发布检查并追加 `stressTest`。
 
-criticalTest 使用本机 MongoDB 副本集，默认 4 个 fork 并行，可用 `-PcriticalForks=N` 调整（N 必须为正整数）。prepare 同时运行 GitHub 发布基础设施回归及 JAR 构建、GitHub 前端构建并上传到服务器 A；每个所选组件都必须有匹配 SHA、命令和成功结果的本地记录。state 与日志保存在 `.dev/release/`，候选 run/attempt、版本与产物证据须匹配，最多有效 7 天。`--status` 查询，`--publish` 仍须另行明确授权；详见 [发布操作](../monorepo-operations.md)。
+GitHub 只在发布工作流、发布脚本、部署工具、回归脚本或公告工具发生变化时执行发布基础设施回归。候选 SHA 及基线校验始终运行。后端构建并校验 JAR，前端并行构建并上传候选。发布前重新从 Git 推导后端必需命令，核对本地结果、组件和 SHA。日志与候选位于 `.dev/release/`，run、attempt、版本及产物证据必须匹配，最多有效 7 天。`--publish` 仍须另行明确授权。详见[发布操作](../monorepo-operations.md)。
 
 ## criticalTest 覆盖
 
-criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单决定，新增关键类时只需加入该清单；以下各类保留 `@Tag("integration")`，在分配 fork 前按类文件过滤，默认 test 不运行它们，tasks.check 及其它套件不变。RecruitmentMongoTest 保持默认串行，每类共用 TestMongo 随机库和 client，集合及索引仅创建一次；每个用例开始前清空所有集合文档，服务与 mock 仍按用例新建。
+criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单决定，新增关键类时加入该清单，并检查跨模块依赖是否需要纳入 `scripts/release.py` 的 `critical_checks`；默认 4 个进程，可传 `-PcriticalForks=N` 调整。以下各类保留 `@Tag("integration")`，在分配 fork 前按类文件过滤，默认 test 不运行它们，tasks.check 及其它套件不变。RecruitmentMongoTest 保持默认串行，每类共用 TestMongo 随机库和 client，集合及索引仅创建一次；每个用例开始前清空所有集合文档，服务与 mock 仍按用例新建。
 
 | 测试类 | 保留理由 |
 | --- | --- |
