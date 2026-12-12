@@ -20,8 +20,8 @@ YuanHub 发版公告卡片（晴窗茶点）。
 }
 :root{
   --cream:#FFF8EC;
-  --paper-light:#FFFBF3;
-  --paper-warm:#FFF6E8;
+  --paper-light:#FCF3E4;
+  --paper-warm:#F6E8D0;
   --tea-deep:#463624;
   --amber-text:#B9772B;
   --amber-accent:#E2A55A;
@@ -43,7 +43,7 @@ body{
   text-rendering:optimizeLegibility;
 }
 
-/* 截图容器：暖白底上的杏色与薄荷柔光 */
+/* 截图容器：暖沙色底上的杏色、薄荷与金色柔光 */
 #stage{
   --stage-width:540px;
   width:var(--stage-width);
@@ -54,9 +54,9 @@ body{
   overflow:hidden;
   border-radius:26px;
   background:
-    radial-gradient(320px 240px at 96% 0%,rgba(255,196,140,.42),transparent 70%),
-    radial-gradient(300px 230px at 0% 2%,rgba(190,230,206,.45),transparent 70%),
-    radial-gradient(380px 300px at 50% 105%,rgba(255,226,170,.40),transparent 70%),
+    radial-gradient(320px 240px at 96% 0%,rgba(255,192,135,.42),transparent 70%),
+    radial-gradient(300px 230px at 0% 2%,rgba(185,227,201,.48),transparent 70%),
+    radial-gradient(380px 300px at 50% 105%,rgba(252,220,160,.42),transparent 70%),
     linear-gradient(180deg,var(--paper-light) 0%,var(--paper-warm) 100%);
   box-shadow:inset 0 0 0 1px rgba(201,160,100,.30);
 }
@@ -223,7 +223,7 @@ body{
   width:8px;
   height:8px;
   border-radius:50%;
-  background:var(--c-bar);
+  background:var(--c-dot);
   flex:none;
 }
 .bento-val{
@@ -235,14 +235,22 @@ body{
 }
 
 /* 分类语义色 */
-.t-new{--c:#3E7A52;--c-bar:#7DB894;--c-wash:#E6F3EA}
-.t-opt{--c:#4C6A96;--c-bar:#8EA8CC;--c-wash:#E8EEF7}
-.t-fix{--c:#B0574C;--c-bar:#E39A8C;--c-wash:#FBEAE5}
-.t-doc{--c:#9A5D18;--c-bar:#E2B260;--c-wash:#FBF0D9}
+.t-new{--c:#3E7A52;--c-dot:#7DB894;--c-wash:#E6F3EA}
+.t-opt{--c:#4C6A96;--c-dot:#8EA8CC;--c-wash:#E8EEF7}
+.t-fix{--c:#B0574C;--c-dot:#E39A8C;--c-wash:#FBEAE5}
+.t-doc{--c:#9A5D18;--c-dot:#E2B260;--c-wash:#FBF0D9}
 
-/* 透明内容区，以独立白卡承载条目 */
+/* 每个分类共用一张白色底板 */
 .sheet{flex:1}
-.sec{padding:6px 2px 10px}
+.sec{
+  padding:8px 14px 4px;
+  margin-bottom:10px;
+  border:1px solid rgba(170,120,60,.16);
+  border-radius:16px;
+  background:#FFF;
+  box-shadow:0 4px 14px -8px rgba(110,70,25,.30);
+}
+.sec:last-child{margin-bottom:0}
 .sec.is-lead .item-txt{font-size:14.5px}
 
 /* 分类胶囊与条目数 */
@@ -251,8 +259,8 @@ body{
   align-items:center;
   justify-content:space-between;
   gap:10px;
-  padding:4px 2px 2px;
-  margin-bottom:8px;
+  padding:4px 0 2px;
+  margin-bottom:2px;
 }
 .sec-bar h2{
   display:inline-flex;
@@ -271,7 +279,7 @@ body{
   width:7px;
   height:7px;
   border-radius:50%;
-  background:var(--c-bar);
+  background:var(--c-dot);
 }
 .sec-meta{
   font-size:12px;
@@ -280,21 +288,15 @@ body{
   font-variant-numeric:tabular-nums;
 }
 
-/* 白底条目卡与模块胶囊 */
+/* 底板内的条目用细线分隔，保留模块胶囊 */
 .item{
   display:grid;
   grid-template-columns:auto 1fr;
   gap:12px;
   align-items:start;
-  padding:9px 12px;
-  margin-bottom:7px;
-  border:1px solid rgba(201,160,100,.16);
-  border-left:3px solid var(--c-bar);
-  border-radius:12px;
-  background:#FFF;
-  box-shadow:0 3px 10px -7px rgba(120,80,30,.28);
+  padding:9px 0;
 }
-.item:last-child{margin-bottom:0}
+.item + .item{border-top:1px solid rgba(90,70,51,.08)}
 .item.no-mod{grid-template-columns:1fr}
 .item-mod{
   padding:1px 8px;
@@ -315,7 +317,7 @@ body{
   text-wrap:pretty;
 }
 
-/* 稀疏卡片把竖版余高留给品牌区，条目卡按内容高度贴底。 */
+/* 稀疏卡片把竖版余高留给品牌区，分类底板按内容高度贴底。 */
 .is-sparse .hero{
   flex:1;
   display:flex;
