@@ -45,6 +45,7 @@ export function createAccount(name, game) {
   return request(PATH, {
     method: 'POST',
     auth: true,
+    betaPrompt: true,
     expectedUserId: auth.userInfo?.id,
     body: body
   })
@@ -55,6 +56,7 @@ export function updateAccount(accountId, patch) {
   return request(PATH + '/' + encodeURIComponent(accountId), {
     method: 'PATCH',
     auth: true,
+    betaPrompt: true,
     expectedUserId: auth.userInfo?.id,
     body: patch
   })
@@ -74,6 +76,7 @@ export function deleteAccount(accountId) {
   return request(PATH + '/' + encodeURIComponent(accountId), {
     method: 'DELETE',
     auth: true,
+    betaPrompt: true,
     expectedUserId: auth.userInfo?.id,
   })
 }

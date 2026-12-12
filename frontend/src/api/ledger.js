@@ -16,7 +16,7 @@ export function listLedgerPurchases({ userId, accountId, game }) {
 
 export function setLedgerPurchase({ userId, accountId, game }, { content_id, quota_key, purchased_qty }) {
   return request(PURCHASES_PATH, {
-    method: 'PUT', auth: true, expectedUserId: userId,
+    method: 'PUT', auth: true, betaPrompt: true, expectedUserId: userId,
     body: { account_id: accountId, game, content_id, quota_key, purchased_qty },
   })
 }
@@ -26,6 +26,7 @@ export function createPlan({ name, version, exchangeRate, initialPoints, cartIte
   return request(PATH, {
     method: 'POST',
     auth: true,
+    betaPrompt: true,
     body: {
       ...(accountId !== undefined ? { account_id: accountId } : {}),
       name,
@@ -44,6 +45,7 @@ export function updatePlan(id, { name, version, exchangeRate, initialPoints, car
   return request(PATH + '/' + id, {
     method: 'PUT',
     auth: true,
+    betaPrompt: true,
     body: {
       ...(accountId !== undefined ? { account_id: accountId } : {}),
       name,
@@ -75,5 +77,5 @@ export function listPlans({ accountId, version } = {}) {
 // 历史注记：旧版后端可能返回 data 为 null，request() 会抛「返回数据为空」；如需兼容旧实现，
 // 可改为 .catch 判断 /返回数据为空/ 视为成功，见 §3.4。
 export function deletePlan(id) {
-  return request(PATH + '/' + id, { method: 'DELETE', auth: true }) // data=true
+  return request(PATH + '/' + id, { method: 'DELETE', auth: true, betaPrompt: true }) // data=true
 }
