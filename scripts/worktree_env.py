@@ -1,14 +1,29 @@
 """Private application ports and shared local databases for the current Git worktree."""
 import base64
+from contextlib import ExitStack
+import errno
 import hashlib
 import fcntl
 import json
 import os
 from pathlib import Path
+import random
 import secrets
 import shlex
 import socket
 import subprocess
+
+
+def check_port(host, port):
+    with socket.socket() as sock:
+        try:
+            sock.bind((host, port))
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE:
+                raise RuntimeError(
+                    f'端口 {host}:{port} 已占用（{error}）。请复用已有服务或检查 TCP 连接，不会终止占用者。'
+                ) from error
+            raise RuntimeError(f'无法绑定 {host}:{port}（{error}）') from error
 
 
 def local_storage_key(directory):
@@ -45,22 +60,29 @@ def create_configuration(root, file):
         if data['root'] != str(root):
             raise ValueError('Worktree moved: keep the old data and generate a new .dev/instance.json explicitly')
         return data
-    sockets = []
-    try:
-        for _ in range(4):
-            sock = socket.socket()
-            sock.bind(('127.0.0.1', 0))
-            sockets.append(sock)
+    # Keep saved ports below the default macOS and Linux ephemeral ranges.
+    with ExitStack() as sockets:
+        ports = {}
+        for name in ('frontend', 'backend', 'mongo', 'redis'):
+            host = '0.0.0.0' if name == 'frontend' else '127.0.0.1'
+            sock = sockets.enter_context(socket.socket())
+            for port in random.sample(range(12000, 25000), 64):
+                try:
+                    sock.bind((host, port))
+                except OSError as error:
+                    if error.errno == errno.EADDRINUSE:
+                        continue
+                    raise
+                ports[name] = port
+                break
+            else:
+                raise RuntimeError(f'{name} 在 12000–24999 中尝试了 64 个端口，均已占用')
         data = dict(root=str(root), project='yuanhub-' + hashlib.sha256(str(root).encode()).hexdigest()[:12],
-                    ports=dict(zip(('frontend','backend','mongo','redis'), [s.getsockname()[1] for s in sockets])),
-                    jwt=secrets.token_urlsafe(48))
+                    ports=ports, jwt=secrets.token_urlsafe(48))
         with file.open('x') as stream:
             os.chmod(file, 0o600)
             json.dump(data, stream)
         return data
-    finally:
-        for sock in sockets:
-            sock.close()
 
 
 def exports(data, mode='local'):
