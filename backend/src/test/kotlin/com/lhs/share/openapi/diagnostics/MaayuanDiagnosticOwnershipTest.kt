@@ -178,8 +178,8 @@ class MaayuanDiagnosticOwnershipTest {
         every { media.loadAuthorizedAsset(manifestAsset) } returns ByteArrayResource(json)
         val service = MaayuanDiagnosticCenterService(mongo, mockk(), mockk(), media, mapper)
 
-        for (includeUrls in listOf(false, true)) {
-            val response = service.event(stored.id, includeUrls)
+        for (includeTrace in listOf(false, true)) {
+            val response = service.event(stored.id, includeTrace = includeTrace)
             assertEquals(listOf("char_saved", "char_b", null), response.images.map { it.operatorId })
             val snakeJson = mapper.copy().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
                 .valueToTree<JsonNode>(response.images)
@@ -244,29 +244,25 @@ class MaayuanDiagnosticOwnershipTest {
     }
 
     @Test
-    fun `log only completion validates gzip UTF8 and bounded expansion and releases invalid or missing reservations once`() {
+    fun `log only completion checks size without downloading and releases invalid or missing reservations once`() {
         val good = gzip("运行完成\n".toByteArray())
         val cases = listOf(
-            "ready" to good,
-            "invalid" to gzip(ByteArray(DIAGNOSTIC_LOG_TEXT_LIMIT + 1) { 65 }),
-            "invalid" to gzip(byteArrayOf(0xc3.toByte(), 0x28)),
-            "invalid" to byteArrayOf(1, 2, 3),
+            "ready" to good.size.toLong(),
+            "invalid" to good.size.toLong() + 1,
             "missing" to null,
         )
-        for ((expected, bytes) in cases) {
+        for ((expected, size) in cases) {
             val mongo = mockk<MongoTemplate>(relaxed = true)
             val media = mockk<MediaStorageService>(relaxed = true)
             val cos = media.cosStorage
             var event = logEvent()
-            var stored = logAsset(event.id, bytes ?: good)
+            var stored = logAsset(event.id, good)
             event = event.copy(log = event.log!!.copy(size = stored.size))
             val updates = mutableListOf<Update>()
             every { mongo.findById(event.id, MaayuanDiagnosticEvent::class.java) } answers { event }
             every { mongo.findById("manifest", MediaAsset::class.java) } returns asset("manifest").copy(diagnosticEventId = event.id)
             every { mongo.findById("log", MediaAsset::class.java) } answers { stored }
-            every { media.loadAuthorizedAsset(any()) } returns ByteArrayResource(diagnosticManifest(event.id, withImage = false))
-            every { cos.headSize(stored.storagePath) } returns bytes?.size?.toLong()
-            every { cos.load(stored.storagePath) } returns ByteArrayResource(bytes ?: good)
+            every { cos.headSize(stored.storagePath) } returns size
             every { mongo.findAndModify(any(), any<Update>(), MediaAsset::class.java) } answers {
                 val previous = stored
                 stored = stored.copy(status = secondArg<Update>().updateObject.get("\$set", Document::class.java).getString("status"))
@@ -288,6 +284,7 @@ class MaayuanDiagnosticOwnershipTest {
             assertEquals(expected, stored.status)
             assertEquals(if (expected == "ready") 0 else 1, updates.size)
             if (updates.isNotEmpty()) assertEquals(-stored.size, updates.single().updateObject.get("\$inc", Document::class.java)["bytes"])
+            verify(exactly = 0) { cos.load(any()) }
             verify(exactly = if (expected == "invalid") 1 else 0) { cos.delete(stored.storagePath) }
         }
         assertEquals("A".repeat(DIAGNOSTIC_LOG_TEXT_LIMIT), decodeDiagnosticLog(gzip(ByteArray(DIAGNOSTIC_LOG_TEXT_LIMIT) { 65 })))
@@ -346,6 +343,19 @@ class MaayuanDiagnosticOwnershipTest {
             .andExpect(content().contentType("text/plain;charset=UTF-8"))
             .andExpect(content().string("运行日志\n"))
             .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+        val malformed = listOf(
+            gzip(ByteArray(DIAGNOSTIC_LOG_TEXT_LIMIT + 1) { 65 }),
+            gzip(byteArrayOf(0xc3.toByte(), 0x28)),
+            byteArrayOf(1, 2, 3),
+        )
+        for (content in malformed) {
+            val badLog = log.copy(size = content.size.toLong())
+            event = event.copy(log = MaayuanDiagnosticLog("log", "ready", badLog.size))
+            every { mongo.findById("log", MediaAsset::class.java) } returns badLog
+            every { media.loadAuthorizedAsset(badLog) } returns ByteArrayResource(content)
+            mvc.perform(get("/v1/admin/maayuan-diagnostics/events/event/log")).andExpect(status().isNotFound)
+        }
+        event = event.copy(log = MaayuanDiagnosticLog("log", "ready", log.size))
         val unavailable = listOf(
             null,
             log.copy(status = "pending"),

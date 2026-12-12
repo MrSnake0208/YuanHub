@@ -22,14 +22,8 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import java.awt.image.BufferedImage
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.Instant
-import javax.imageio.ImageIO
-import javax.imageio.stream.MemoryCacheImageInputStream
-import javax.imageio.stream.MemoryCacheImageOutputStream
 import javax.mail.internet.ContentDisposition
 import javax.mail.internet.ContentType
 import javax.mail.internet.MimeMultipart
@@ -64,7 +58,10 @@ class MaayuanDiagnosticService(
         if (recorded(manifest.eventId)) {
             return DiagnosticReceipt("duplicate", manifest.eventId)
         }
-        val images = files.mapIndexed { index, bytes -> decodeImage(bytes, manifest.images[index]) }
+        val images = files.mapIndexed { index, bytes ->
+            val roi = manifest.images[index].roi
+            decodeDiagnosticImage(bytes, roi[2], roi[3], reencode = true)
+        }
         quotas.packet(principal, files.sumOf { it.size.toLong() }, starScan = manifest.feature == "star_backpack_scan")
         return persist(principal, manifest, images.size, images.sumOf { it.size.toLong() }) { index, now ->
             media.upload(
@@ -209,9 +206,8 @@ class MaayuanDiagnosticService(
         ) {
             diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic manifest not found")
         }
-        val manifest = media.loadAuthorizedAsset(manifestAsset).inputStream.use { parser.parse(it.readNBytes(64 * 1024 + 1)) }
-        event.images.forEachIndexed { index, image ->
-            if (image.status != "pending") return@forEachIndexed
+        event.images.forEach { image ->
+            if (image.status != "pending") return@forEach
             val asset = mongo.findById(image.assetId, MediaAsset::class.java)
             if (asset != null && (
                     asset.diagnosticEventId != id || asset.ownerUserId != principal.userId ||
@@ -223,7 +219,7 @@ class MaayuanDiagnosticService(
             val status = when {
                 asset == null -> "missing"
                 asset.status != "pending" -> asset.status
-                else -> completeImage(asset, manifest.images[index])
+                else -> confirmUpload(asset, 524288)
             }
             completeAssetStatus(id, image.assetId, asset, status, "images")
         }
@@ -239,7 +235,7 @@ class MaayuanDiagnosticService(
             val status = when {
                 asset == null -> "missing"
                 asset.status != "pending" -> asset.status
-                else -> completeLog(asset)
+                else -> confirmUpload(asset, DIAGNOSTIC_LOG_COMPRESSED_LIMIT)
             }
             completeAssetStatus(id, log.assetId, asset, status, "log")
         }
@@ -272,50 +268,13 @@ class MaayuanDiagnosticService(
         }
     }
 
-    private fun completeLog(asset: MediaAsset): String {
+    // ready confirms the upload only. Validate the exact bytes served by the read endpoints.
+    private fun confirmUpload(asset: MediaAsset, maxBytes: Int): String {
         if (asset.deletedAt != null || asset.diagnosticExpiresAt?.isAfter(Instant.now()) != true) return "missing"
         val size = media.cosStorage.headSize(asset.storagePath) ?: return "missing"
-        var status = "invalid"
-        if (size == asset.size && size in 1..DIAGNOSTIC_LOG_COMPRESSED_LIMIT) {
-            try {
-                val bytes = media.cosStorage.load(asset.storagePath).inputStream.use { it.readNBytes(size.toInt() + 1) }
-                if (bytes.size.toLong() == size) {
-                    decodeDiagnosticLog(bytes)
-                    status = "ready"
-                }
-            } catch (error: org.springframework.web.server.ResponseStatusException) {
-                when (error.statusCode.value()) {
-                    404 -> return "missing"
-                    422 -> Unit
-                    else -> throw error
-                }
-            }
-        }
-        if (status == "invalid") media.cosStorage.delete(asset.storagePath)
-        return status
-    }
-
-    private fun completeImage(asset: MediaAsset, metadata: DiagnosticImage): String {
-        if (asset.deletedAt != null || asset.diagnosticExpiresAt?.isAfter(Instant.now()) != true) return "missing"
-        val size = media.cosStorage.headSize(asset.storagePath) ?: return "missing"
-        var status = "invalid"
-        if (size == asset.size && size in 1..524288) {
-            try {
-                val bytes = media.cosStorage.load(asset.storagePath).inputStream.use { it.readNBytes(size.toInt() + 1) }
-                if (bytes.size.toLong() == size) {
-                    decodeImage(bytes, metadata, reencode = false)
-                    status = "ready"
-                }
-            } catch (error: org.springframework.web.server.ResponseStatusException) {
-                when (error.statusCode.value()) {
-                    404 -> return "missing"
-                    422 -> Unit
-                    else -> throw error
-                }
-            }
-        }
-        if (status == "invalid") media.cosStorage.delete(asset.storagePath)
-        return status
+        if (size == asset.size && size in 1..maxBytes) return "ready"
+        media.cosStorage.delete(asset.storagePath)
+        return "invalid"
     }
 
     private fun multipart(body: ByteArray, contentType: String): Pair<ByteArray, List<ByteArray>> {
@@ -358,57 +317,6 @@ class MaayuanDiagnosticService(
             throw error
         } catch (_: Exception) {
             diagnosticError(HttpStatus.BAD_REQUEST, "Invalid multipart body")
-        }
-    }
-
-    private fun decodeImage(bytes: ByteArray, metadata: DiagnosticImage, reencode: Boolean = true): ByteArray {
-        try {
-            ByteArrayInputStream(bytes).use { input ->
-                MemoryCacheImageInputStream(input).use { stream ->
-                    val readers = ImageIO.getImageReaders(stream)
-                    if (!readers.hasNext()) diagnosticError(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid JPEG")
-                    val reader = readers.next()
-                    try {
-                        reader.input = stream
-                        var warning = false
-                        reader.addIIOReadWarningListener { _, _ -> warning = true }
-                        val width = reader.getWidth(0)
-                        val height = reader.getHeight(0)
-                        val boundedSides = width in 1..4096 && height in 1..4096
-                        val boundedPixels = width.toLong() * height <= 4_194_304
-                        val safeSize = boundedSides && boundedPixels
-                        val matchesRoi = width == metadata.roi[2] && height == metadata.roi[3]
-                        if (!reader.formatName.equals("JPEG", true) || !safeSize || !matchesRoi) {
-                            diagnosticError(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid JPEG dimensions or ROI")
-                        }
-                        val decoded = reader.read(0) ?: diagnosticError(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid JPEG pixels")
-                        if (warning) diagnosticError(HttpStatus.UNPROCESSABLE_ENTITY, "Damaged JPEG pixels")
-                        if (!reencode) return bytes
-                        val pixels = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
-                        pixels.createGraphics().let { graphics ->
-                            try {
-                                graphics.drawImage(decoded, 0, 0, null)
-                            } finally {
-                                graphics.dispose()
-                            }
-                        }
-                        return ByteArrayOutputStream().use { output ->
-                            MemoryCacheImageOutputStream(output).use { imageOutput ->
-                                if (!ImageIO.write(pixels, "jpeg", imageOutput)) {
-                                    diagnosticError(HttpStatus.SERVICE_UNAVAILABLE, "JPEG encoder unavailable")
-                                }
-                            }
-                            output.toByteArray()
-                        }
-                    } finally {
-                        reader.dispose()
-                    }
-                }
-            }
-        } catch (error: org.springframework.web.server.ResponseStatusException) {
-            throw error
-        } catch (_: Exception) {
-            diagnosticError(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid JPEG pixels")
         }
     }
 
