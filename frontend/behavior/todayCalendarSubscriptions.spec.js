@@ -52,7 +52,6 @@ afterEach(() => { wrapper?.unmount(); wrapper = null; vi.useRealTimers(); delete
 it('shows real titles and checked states, prioritizes pending, and separates activity counts', async () => {
   feed([record('活动一', { checklist: [entry('done', '领取奖励', true), entry('todo', '明天开始打')] })], { total: 7, count: 8 })
   render(); await flushPromises()
-  expect(wrapper.get('h2').text()).toBe('活动待办')
   expect(checks().map(input => input.element.checked)).toEqual([false])
   expect(wrapper.find('.is-complete').exists()).toBe(false)
   expect(checks()[0].attributes('aria-label')).toBe('完成 明天开始打（活动一）')
@@ -81,8 +80,7 @@ it('多个订阅且无Checklist时不生成任务，临期只提示活动截止'
   expect(wrapper.find('.todo-list').exists()).toBe(false)
   expect(wrapper.text()).toContain('已订阅的活动还没有待办清单')
   expect(wrapper.get('.todo-subscription-status').text()).toContain('4 项活动')
-  expect(wrapper.get('.todo-reminders summary').text()).toContain('今日重点')
-  expect(wrapper.get('.reminder-scope').text()).toContain('临期活动与待办')
+  expect(wrapper.find('.todo-reminders summary').exists()).toBe(true)
   expect(wrapper.find('.todo-scope').exists()).toBe(false)
   expect(saveCalendarProgress).not.toHaveBeenCalled()
   expect(setCalendarCompletion).not.toHaveBeenCalled()

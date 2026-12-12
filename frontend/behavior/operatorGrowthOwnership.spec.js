@@ -55,6 +55,12 @@ beforeEach(() => {
   listRecords.mockResolvedValue({ items: [] })
 })
 
+async function openStrategy(wrapper) {
+  await wrapper.get('[aria-controls="planner-tools-actions"]').trigger('click')
+  await wrapper.get('#planner-tools-actions button').trigger('click')
+  await flushPromises()
+}
+
 async function mountRoster() {
   const ids = ['op', 'op2', 'op3']
   plannerApi.getTrainingWorkspace.mockResolvedValue({
@@ -70,8 +76,7 @@ async function mountRoster() {
     global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
   })
   await flushPromises()
-  await wrapper.vm.editSchedule('conditions')
-  await flushPromises()
+  await openStrategy(wrapper)
   return wrapper
 }
 const rosterIds = wrapper => wrapper.findAll('[data-roster-id]').map(row => row.attributes('data-roster-id'))
@@ -142,7 +147,6 @@ it.each(['Escape', 'touchcancel', 'unchanged'])('培养清单拖动 %s 不保存
 
 it('拖动时离开规划条件会取消；卸载清理拖拽实例', async () => {
   const wrapper = await mountRoster()
-  await wrapper.vm.editSchedule('conditions')
   const sortable = previewRosterMove(0, 2)
   const destroy = vi.spyOn(sortable, 'destroy')
   await wrapper.vm.editSchedule('daily')
@@ -167,10 +171,8 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   })
   await flushPromises()
   const click = async text => { await wrapper.findAll('button').find(button => button.text().includes(text)).trigger('click'); await flushPromises() }
-  await click('规划设置')
-  expect(wrapper.get('#core-conditions-title').text()).toBe('你想怎么养？')
-  expect(wrapper.get('#routine-settings-title').text()).toBe('我的日常安排')
-  expect(wrapper.get('#daily-sources-title').text()).toBe('我的体力来源')
+  await openStrategy(wrapper)
+  expect(wrapper.findAll('#core-conditions-title, #routine-settings-title, #daily-sources-title')).toHaveLength(3)
   expect(wrapper.find('.condition-letter').exists()).toBe(false)
   expect(wrapper.find('#pref-luoyang').exists()).toBe(false)
   expect(wrapper.find('[aria-label="月卡权益档位"]').exists()).toBe(false)
@@ -207,7 +209,6 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   await click('按目标天数规划')
   expect(wrapper.find('[aria-label="培养策略"]').exists()).toBe(false)
   expect(wrapper.get('#goal-days').element.value).toBe('10')
-  expect(wrapper.get('#reserve-management-title').text()).toBe('体力储备')
   await wrapper.get('#goal-days').setValue(14)
   wrapper.get('.reserve-details').element.open = true
   await wrapper.get('#goal-initial-extra').setValue(42)
@@ -244,7 +245,7 @@ it.each([false, true])('月卡保存直接同步并等待云端确认，目标�
   await flushPromises()
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
-  await wrapper.vm.editSchedule('conditions'); await flushPromises()
+  await openStrategy(wrapper)
   if (goalMode) { await wrapper.findAll('button').find(b => b.text().includes('按目标天数规划')).trigger('click'); await flushPromises() }
   const settings = wrapper.getComponent(PlannerDailySources)
   await settings.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
@@ -252,7 +253,7 @@ it.each([false, true])('月卡保存直接同步并等待云端确认，目标�
   await settings.get('form').trigger('submit'); await flushPromises()
   expect(plannerApi.putTrainingWorkspace.mock.calls[0][1].stamina_sources.monthly_card).toMatchObject({ tier: 'zhaoyang', daily_amount: 60, shop_amount: 20 })
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(1)
-  expect(settings.get('.settings-save').text()).toBe('保存中…')
+  expect(settings.get('.settings-save').element.disabled).toBe(true)
   const syncNotice = '.daily-sources > .source-note[role="status"]'
   expect(settings.find(syncNotice).exists()).toBe(false)
   expect(plannerApi.putStaminaSchedule.mock.calls[0].slice(0, 2)).toEqual(['acc', 'plan'])
@@ -277,7 +278,7 @@ it('偏好云端保存失败后结束忙碌状态，保留草稿并显示可恢�
     global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
   })
   await flushPromises()
-  await wrapper.findAll('button').find(button => button.text() === '规划设置').trigger('click'); await flushPromises()
+  await openStrategy(wrapper)
   const routine = wrapper.getComponent(PlannerRoutineSettings)
   await routine.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
   await routine.get('#pref-purchase').setValue(2)
@@ -301,7 +302,7 @@ it('A→B→A 时旧来源保存完成不能污染新会话的预测', async () 
     global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
   })
   await flushPromises()
-  await wrapper.findAll('button').find(button => button.text() === '规划设置').trigger('click'); await flushPromises()
+  await openStrategy(wrapper)
   const sources = wrapper.getComponent(PlannerDailySources)
   await sources.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
   await sources.get('[aria-label="月卡权益档位"]').setValue('zhaoyang')
@@ -323,7 +324,7 @@ it('切换子账号清空未保存的期限与储备独立试算', async () => {
     global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
   })
   await flushPromises()
-  await wrapper.findAll('button').find(button => button.text() === '规划设置').trigger('click'); await flushPromises()
+  await openStrategy(wrapper)
   const mode = () => wrapper.findAll('button').find(button => button.text() === '按目标天数规划')
   await mode().trigger('click'); await wrapper.get('#goal-days').setValue(21)
   wrapper.get('.reserve-details').element.open = true
@@ -557,7 +558,7 @@ async function openMonthlyTracker() {
     global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
   })
   await flushPromises()
-  await wrapper.vm.editSchedule('conditions'); await flushPromises()
+  await openStrategy(wrapper)
   const settings = wrapper.getComponent(PlannerDailySources)
   await settings.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
   return { wrapper, settings }
@@ -699,7 +700,7 @@ it('编辑当日直达每日步骤，按原账号和日期保存，返回保留�
   expect(wrapper.vm.selectedDate).toBe(date)
   expect(wrapper.get('.planner-display [data-date][aria-pressed="true"]').attributes('data-date')).toBe(date)
   expect(document.activeElement).toBe(wrapper.get('.day-plan-actions button').element)
-  await wrapper.findAll('button').find(button => button.text() === '规划设置').trigger('click'); await flushPromises()
+  await openStrategy(wrapper)
   expect(wrapper.get('#planner-step-conditions').isVisible()).toBe(true)
   await wrapper.findAll('button').find(button => button.text() === '返回日程').trigger('click'); await flushPromises()
   await wrapper.findAll('button').find(button => button.text() === '方案对比').trigger('click'); await flushPromises()

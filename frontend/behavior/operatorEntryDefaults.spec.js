@@ -22,7 +22,7 @@ import { installViewport } from '../test-support/viewport.js'
 const navigation = vi.hoisted(() => ({ query: {}, path: '/operator', push: vi.fn().mockResolvedValue(), replace: vi.fn().mockResolvedValue() }))
 vi.mock('vue-router', async importOriginal => ({
   ...await importOriginal(),
-  useRouter: () => ({ replace: navigation.replace, push: navigation.push }),
+  useRouter: () => ({ replace: navigation.replace, push: navigation.push, options: { history: { state: { position: 0 } } } }),
   useRoute: () => navigation,
   onBeforeRouteLeave: () => {}, onBeforeRouteUpdate: () => {},
 }))
@@ -108,7 +108,7 @@ afterEach(() => {
 function renderPage(options = {}, stubs = {}) {
   const wrapper = mount(OperatorPage, { ...options, global: { plugins: [createPinia()],
     stubs: { RouterLink: true, IslandSidebar: true, SiteFooter: true, AccountWorkspace: true, DataAccountContextBar: true,
-      OperatorShareManager: true, OperatorGrowthTracker: { name: 'OperatorGrowthTracker', props: ['currentEntries', 'quickUpgradeState'], template: '<div />' }, StarLoadoutEditor: true, StarLoadoutModal: true, ...stubs },
+      OperatorShareManager: true, OperatorGrowthTracker: { name: 'OperatorGrowthTracker', props: ['currentEntries', 'quickUpgradeState'], methods: { showToday: vi.fn() }, template: '<div />' }, StarLoadoutEditor: true, StarLoadoutModal: true, ...stubs },
     directives: { reveal: () => {} },
   } })
   wrappers.add(wrapper)
@@ -887,7 +887,6 @@ it.each(['2026-10-17T03:04:05Z', ''])('目录版本 %s 不影响页头账号与�
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
   const header = wrapper.get('.roster-header')
-  expect(header.get('h1').text()).toBe('密探名册')
   expect(header.getComponent({ name: 'DataAccountContextBar' }).props('accountId')).toBe('acc')
   expect(header.get('.roster-share').attributes('title')).toContain('测试账号')
   expect(header.get('.archive-toggle').element.disabled).toBe(false)

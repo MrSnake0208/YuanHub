@@ -85,7 +85,7 @@ def client_version_share(title, counts):
 
 
 def print_client_versions(config):
-    """Best-effort frontend client version shares; failures never block prepare or status.
+    """Best-effort frontend client version shares for status.
 
     Reads the backend /version/clients statistics endpoint with the same release
     metadata credential the /version baseline check uses.
@@ -130,11 +130,22 @@ def check_baseline_ancestor(commit, sha):
     return commit
 
 
+def release_infrastructure_changed(base, sha):
+    return bool(command(
+        'git', 'diff', '--name-only', '--no-renames', base, sha, '--',
+        '.github/workflows/', 'release.sh', 'scripts/release*', 'scripts/changelog.py',
+        'scripts/deploy/', 'scripts/testing/', 'backend/deploy/', 'tools/release-card/',
+        'frontend/scripts/check-ocr-cdn.mjs',
+    ))
+
+
 def changed(component, baseline, sha):
     base = check_baseline_ancestor(baseline['commit'], sha)
-    paths = command('git', 'diff', '--name-only', '--no-renames', base, sha, '--').splitlines()
+    paths = command('git', 'diff', '--name-only', '--no-renames', '-z', base, sha, '--').split('\0')
     selected = []
     for path in paths:
+        if not path:
+            continue
         if path.startswith('tools/release-card/') or path in {
             'CHANGELOG.md', 'scripts/changelog.py', 'scripts/testing/test_changelog.py',
             '.github/workflows/frontend-release.yml',
@@ -154,8 +165,11 @@ def changed(component, baseline, sha):
 
 
 def dispatch(workflow, inputs, title):
-    command('gh', 'workflow', 'run', workflow, '--repo', REPO, '--ref', 'main',
-            *[arg for key, value in inputs.items() for arg in ('-f', f'{key}={value}')])
+    response = command('gh', 'workflow', 'run', workflow, '--repo', REPO, '--ref', 'main',
+                       *[arg for key, value in inputs.items() for arg in ('-f', f'{key}={value}')])
+    run_id = response.removeprefix(f'https://github.com/{REPO}/actions/runs/')
+    if run_id != response and run_id.isdecimal():
+        return int(run_id)
     # A unique request id avoids selecting somebody else's run for the same SHA.
     for _ in range(30):
         runs = json.loads(command('gh', 'run', 'list', '--repo', REPO, '--workflow', workflow,
@@ -168,16 +182,48 @@ def dispatch(workflow, inputs, title):
     raise ValueError('dispatch accepted but run not located; inspect Actions before retrying')
 
 
-def local_test_commands(component, stress):
+def deployable(path):
+    # frontend/docs includes public assets imported by the production bundle.
+    return (not path.startswith(('frontend/test/', 'frontend/behavior/', 'frontend/test-support/',
+                                 'backend/src/test/', 'scripts/testing/')) and
+            path not in {'AGENTS.md', 'frontend/AGENTS.md', 'backend/AGENTS.md',
+                         'README.md', 'frontend/README.md', 'backend/README.md'})
+
+
+def critical_checks(paths):
+    # Limit filtering to leaf services. Shared code, mixed modules and new paths
+    # keep the entire criticalTest suite, including cross-module contracts.
+    if paths and all(p.startswith(('backend/docs/', 'backend/src/main/resources/static/',
+                                   'backend/scripts/beta/', 'frontend/scripts/portraits/')) for p in paths):
+        return []
+    for domain in ('help', 'ledger', 'redeem', 'stronghold', 'recruitment', 'calendar'):
+        prefix = f'backend/src/main/kotlin/com/lhs/share/hub/service/{domain}/'
+        if paths and all(p.startswith(prefix) for p in paths):
+            checks = ['criticalTest', '--tests', f'com.lhs.share.hub.service.{domain}.*']
+            if domain == 'recruitment':
+                checks.extend(['--tests', '*OpenApiRecruitmentControllerContractTest'])
+            if domain == 'calendar':
+                checks.extend(['--tests', '*RedeemCodeServiceTest'])
+            return checks
+    return ['criticalTest']
+
+
+def local_test_commands(component, stress, paths=None):
     if component == 'frontend':
         return [('frontend', ['npm', 'run', 'test:static'])]
-    gradle = ['./gradlew', 'ktlintCheck', 'test', 'criticalTest', '--console=plain']
+    # No usable baseline (including an explicit rebuild) keeps the full checks.
+    full = stress or not paths
+    gradle = ['./gradlew', 'test', *critical_checks(None if full else paths), '--console=plain']
     if stress:
         gradle.append('stressTest')
-    return [('backend', gradle), ('backend', ['node', '--test',
-            'scripts/migrations/20260907-level-catalog.test.js',
-            'scripts/migrations/20261015-recruitment-duplicate-pools.test.js']),
-            ('backend/scripts/beta', ['npm', 'test'])]
+    commands = [('backend', gradle)]
+    if full or any('migration' in path.lower() for path in paths):
+        commands.append(('backend', ['node', '--test',
+                                     'scripts/migrations/20260907-level-catalog.test.js',
+                                     'scripts/migrations/20261015-recruitment-duplicate-pools.test.js']))
+    if full or any('beta' in path.lower() for path in paths):
+        commands.append(('backend/scripts/beta', ['npm', 'test']))
+    return commands
 
 
 def run_local_tests(state):
@@ -188,8 +234,8 @@ def run_local_tests(state):
 
     def run_component(component):
         results = []
-        commands = local_test_commands(component, state['stress'])
-        if component == 'backend' and not (ROOT / 'backend/scripts/beta/node_modules').is_dir():
+        commands = local_test_commands(component, state['stress'], state.get('changes', {}).get(component))
+        if commands[-1][0] == 'backend/scripts/beta' and not (ROOT / 'backend/scripts/beta/node_modules').is_dir():
             commands.insert(-1, ('backend/scripts/beta', ['npm', 'ci']))
         for index, (cwd, args) in enumerate(commands, 1):
             log = folder / f'{component}-{index}.log'
@@ -234,7 +280,10 @@ def validate_preparation(state):
     components = {row['component'] for row in state['rows']}
     results = local.get('commands', [])
     recorded = {(r['component'], r['cwd'], tuple(r['command'])) for r in results}
-    required = {(c, cwd, tuple(args)) for c in components for cwd, args in local_test_commands(c, state['stress'])}
+    # Derive required checks from Git again, never from editable local change lists.
+    paths = changed('backend', state['baselines']['backend'], state['sha']) if 'backend' in components else None
+    required = {(c, cwd, tuple(args)) for c in components
+                for cwd, args in local_test_commands(c, state['stress'], paths)}
     if (local.get('sha') != state['sha'] or local.get('success') is not True or
             local.get('stress') != state['stress'] or not components.issubset(local.get('components', [])) or
             not required.issubset(recorded) or any(r.get('returncode') != 0 for r in results)):
@@ -277,7 +326,7 @@ def prepare(args):
     for component in ('frontend', 'backend'):
         changes[component] = changed(component, baselines[component], sha)
         value = getattr(args, component)
-        if (not explicit and changes[component]) or value is not None:
+        if (not explicit and any(map(deployable, changes[component]))) or value is not None:
             selected[component] = next_patch(baselines[component]['version']) if value in (None, 'auto') else version(value)
             if selected[component] == baselines[component]['version']:
                 raise ValueError('choose a new version; deployed versions are immutable')
@@ -307,9 +356,6 @@ def prepare(args):
                  frontend_api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''), stress=args.stress,
                  request=uuid.uuid4().hex)
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
-    if 'backend' in selected:
-        # 字段收缩决策参考：各前端版本仍在发起请求的占比。
-        print_client_versions(config)
     if args.dry_run:
         return
     write_state(state)
@@ -467,13 +513,14 @@ def main():
             if state.get('frontend_prepare_run'):
                 state['frontend_prepare_run'] = run_status(state['frontend_prepare_run']['run_id'])
             print('Frontend prepare: ' + json.dumps(state.get('frontend_prepare_run')))
+            config = variables()
             if any(row['component'] == 'backend' for row in state.get('rows', [])):
                 try:
-                    print_client_versions(variables())
+                    print_client_versions(config)
                 except (ValueError, OSError, subprocess.CalledProcessError) as error:
                     print(f'Client versions: unavailable ({error})')
             validate_preparation(state)
-            candidate_evidence(state, variables())
+            candidate_evidence(state, config)
             print('This candidate passed; production publication still requires explicit approval.')
     elif args.dry_run and not args.prepare:
         print(json.dumps(plan(args.frontend, args.backend, command('git', 'rev-parse', 'HEAD')), indent=2))

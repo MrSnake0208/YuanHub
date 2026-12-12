@@ -159,18 +159,18 @@ class MonorepoWorkflowTest(unittest.TestCase):
         for removed in ('services:', 'docker run', 'npm test', 'frontend-ci.yml'):
             self.assertNotIn(removed, text)
         candidate = text.split('\n  candidate:\n', 1)[1].split('\n  backend:\n', 1)[0]
-        self.assertIn('      - name: Release infrastructure regressions\n'
-                      '        run: python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release '
-                      'scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild\n', candidate)
+        self.assertIn("if: steps.scope.outputs.regressions != 'false'", candidate)
+        self.assertIn('python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release '
+                      'scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild', candidate)
         self.assertIn('name: release-candidate-${{ github.run_id }}-${{ github.run_attempt }}', text)
         backend = (ROOT / '.github/workflows/backend-ci.yml').read_text()
         self.assertIn('artifact-only:\n        type: boolean\n        default: false', backend)
         full = backend.split('      - name: Lint, unit tests and build jar\n', 1)[1].split('      - name:', 1)[0]
-        self.assertIn('if: ${{ !inputs.artifact-only }}', full)
+        self.assertIn('if: ${{ !inputs.artifact-only && !inputs.unit-only }}', full)
         self.assertIn('./gradlew ktlintCheck test assemble --console=plain', full)
         jar = backend.split('      - name: Build release jar only\n', 1)[1].split('      - name:', 1)[0]
         self.assertIn('if: ${{ inputs.artifact-only }}', jar)
-        self.assertIn('./gradlew assemble --console=plain', jar)
+        self.assertIn('./gradlew bootJar --console=plain', jar)
         self.assertNotIn('ktlintCheck', jar)
         self.assertNotIn(' test ', jar)
         self.assertIn('name: yuanhub-backend-jar-${{ inputs.commit || github.sha }}-${{ github.run_attempt }}', backend)

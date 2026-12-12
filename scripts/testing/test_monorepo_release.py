@@ -307,7 +307,7 @@ class ReleasePlanTest(unittest.TestCase):
                  'scripts/testing/test_changelog.py', '.github/workflows/frontend-release.yml']
         baseline = {'commit': 'b' * 40}
         with patch.object(release, 'check_baseline_ancestor', return_value='b' * 40), \
-                patch.object(release, 'command', return_value='\n'.join(paths)):
+                patch.object(release, 'command', return_value='\0'.join(paths) + '\0'):
             self.assertEqual(paths, release.changed('frontend', baseline, SHA))
             self.assertEqual([], release.changed('backend', baseline, SHA))
 
@@ -361,7 +361,8 @@ class ReleasePlanTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=release.ROOT/'.test-artifacts') as folder:
             root = Path(folder)
             for components, stress in [(('frontend',), False), (('backend',), False), (('backend',), True)]:
-                state = dict(sha=SHA, rows=[dict(component=c) for c in components], stress=stress)
+                state = dict(sha=SHA, rows=[dict(component=c) for c in components], stress=stress,
+                             changes={'backend': ['backend/src/main/kotlin/com/lhs/share/hub/service/recruitment/RecruitmentService.kt']})
                 with patch.object(release, 'ROOT', root), \
                         patch.object(release.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
                     result = release.run_local_tests(state)
@@ -372,9 +373,13 @@ class ReleasePlanTest(unittest.TestCase):
                 commands = [c.args[0] for c in run.call_args_list]
                 if components == ('frontend',):
                     self.assertEqual([['npm', 'run', 'test:static']], commands)
+                elif not stress:
+                    self.assertEqual([['./gradlew', 'test', 'criticalTest',
+                                       '--tests', 'com.lhs.share.hub.service.recruitment.*',
+                                       '--tests', '*OpenApiRecruitmentControllerContractTest',
+                                       '--console=plain']], commands)
                 else:
-                    self.assertEqual(['./gradlew', 'ktlintCheck', 'test', 'criticalTest', '--console=plain'] +
-                                     (['stressTest'] if stress else []), commands[0])
+                    self.assertEqual(['./gradlew', 'test', 'criticalTest', '--console=plain', 'stressTest'], commands[0])
                     self.assertEqual(['node', '--test', 'scripts/migrations/20260907-level-catalog.test.js',
                                       'scripts/migrations/20261015-recruitment-duplicate-pools.test.js'], commands[1])
                     self.assertEqual([['npm', 'ci'], ['npm', 'test']], commands[2:])

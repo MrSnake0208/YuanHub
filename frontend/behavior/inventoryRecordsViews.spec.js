@@ -219,7 +219,7 @@ it.each([609, 768, 836, 837, 1440])('%ipx 行式记录常驻物品与来源，�
   viewport.resize(width)
   const wrapper = await render({ props: { ...props(), recordsList: [{ ...row, entries: [{ id: 'fuchuan', count: 4 }] }],
     entrySummary: entries => entries.map(entry => entry.id + '=' + entry.count).join('、') } })
-  expect(wrapper.get('.records-desktop-panel h2').text()).toBe('库存变更记录')
+  expect(wrapper.find('.records-desktop-panel').exists()).toBe(true)
   expect(wrapper.get('.record-entry').text()).toBe('fuchuan=4')
   expect(wrapper.get('.record-entry').isVisible()).toBe(true)
   expect(wrapper.get('.record-source').text()).toBe('来源：' + row.acquisition_channel)

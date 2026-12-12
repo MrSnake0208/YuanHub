@@ -62,6 +62,7 @@
 ## 公告卡片
 
 `tools/release-card/` 用 Playwright 以 3 倍像素密度把 `template.html` 截成 1620px 宽的 PNG。
+前端切换并通过健康检查后才生成卡片。发布任务优先使用运行器已安装的 Chrome 和 Noto CJK 字体，缺少时再安装 Chromium 或字体。公告步骤出错不会回滚上线版本。
 卡片高度至少是宽度的 1.25 倍（宽 1620px 时最小高 2025px），内容较多时自然增高。
 数据来自 `python3 -m scripts.changelog json`，所以卡片和归档永远用同一套解析规则。
 

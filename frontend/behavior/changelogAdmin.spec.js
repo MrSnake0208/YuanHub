@@ -19,7 +19,7 @@ vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ accessToken: 'session-a', userInfo: { id: 'editor-a' }, adminAccess: { permissions: ['changelog:write'] } }) }
 })
-vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
+vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn(), prompt: vi.fn() } }))
 
 const body = text => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 const entry = (id = 'log-a', title = '日志A', version = 1) => ({
@@ -45,7 +45,7 @@ async function render(options = {}) {
 }
 const editorFor = wrapper => wrapper.getComponent(EditorContent).props('editor')
 const button = (wrapper, label) => wrapper.findAll('button').find(item => item.text() === label)
-const titleFor = wrapper => wrapper.get('.fields input[maxlength="120"]')
+const titleFor = wrapper => wrapper.get('fieldset input[maxlength="120"]')
 async function edit(wrapper) {
   await titleFor(wrapper).setValue('未保存标题')
   editorFor(wrapper).commands.setContent(body('未保存正文'))
@@ -190,7 +190,7 @@ it.each(['save', 'confirm', 'load'])('换用户后旧%s响应不能覆盖新用�
 it('上传期间禁用编辑和保存，换用户后旧上传不能插入新正文', async () => {
   const { wrapper } = await render()
   const pending = deferred()
-  vi.spyOn(window, 'prompt').mockReturnValue('合成图片')
+  dialog.prompt.mockResolvedValue('合成图片')
   prepareImageUpload.mockResolvedValue({ file: new File(['synthetic'], 'image.webp', { type: 'image/webp' }) })
   uploadMedia.mockReturnValue(pending.promise)
   const fileInput = wrapper.get('input[type="file"]')
@@ -236,16 +236,17 @@ it('管理身份、对象修订和预览View与审核发布操作保持分层', 
   review.publishedRevision = { ...review.workingRevision, state: 'PUBLISHED' }
   api.listAdminChangelog.mockResolvedValue({ data: [review], page: 1, hasNext: false })
   const { wrapper } = await render()
-  expect(wrapper.get('h1').text()).toBe('更新日志管理')
-  expect(wrapper.get('.page-header-back').attributes('href')).toBe('/manage')
-  expect(wrapper.get('.editor-title').text()).toBe('日志A')
-  expect(wrapper.get('.editor-context').text()).toContain('待审核')
-  expect(wrapper.get('.actions').text()).toContain('审核通过并发布')
-  expect(wrapper.get('.actions').text()).toContain('撤回公开版本')
-  expect(wrapper.get('.actions').text()).not.toContain('预览')
-  await wrapper.get('.preview-toggle').trigger('click')
-  expect(wrapper.get('.preview-toggle').attributes('aria-pressed')).toBe('true')
-  expect(wrapper.get('.preview').text()).toContain('日志A')
+  expect(wrapper.get('header .adm-crumb').attributes('href')).toBe('/manage')
+  expect(wrapper.get('.adm-changelog-heading h2').text()).toContain('日志A')
+  expect(wrapper.get('.adm-changelog-heading .adm-badge').text()).toContain('待审核')
+  expect(wrapper.get('.adm-pane-foot .adm-btn-primary').text()).toMatch(/审核.*发布/)
+  await wrapper.get('[aria-controls="adm-changelog-menu"]').trigger('click')
+  expect(wrapper.get('#adm-changelog-menu').text()).toContain('撤回公开版本')
+  const preview = wrapper.get('.adm-changelog-editor-head button[aria-pressed]')
+  expect(preview.element.closest('footer')).toBeNull()
+  await preview.trigger('click')
+  expect(preview.attributes('aria-pressed')).toBe('true')
+  expect(wrapper.get('.adm-changelog-preview').text()).toContain('日志A')
   expect(api.approveChangelog).not.toHaveBeenCalled()
   expect(api.withdrawChangelog).not.toHaveBeenCalled()
 })
