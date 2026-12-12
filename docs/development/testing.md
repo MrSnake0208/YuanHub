@@ -12,7 +12,7 @@
 
 后端 Gradle Wrapper 从 Gradle 官方源下载 8.13，并固定官方 SHA-256；分发包不匹配时应停止构建。
 
-`.github/workflows/ci.yml` 在 Push 到 main、PR 或手动触发时运行，按 ref 取消旧任务。路径过滤只运行受影响组件；修改 `ci.yml` 或手动触发时两端都跑，修改 `backend-ci.yml` 触发后端。两端目录顶层的 `README.md` 和 `AGENTS.md` 不单独触发构建。
+main 推送时，`.github/workflows/backend-push.yml` 按路径直接启动后端单测，`ci.yml` 独立处理前端。PR 和手动检查由 `ci.yml` 统一选择组件。两个工作流分别按 ref 取消旧任务。修改 `ci.yml` 或手动触发 `ci.yml` 时两端都跑，修改 `backend-ci.yml` 或 `backend-push.yml` 触发后端。两端目录顶层的 `README.md` 和 `AGENTS.md` 不单独触发构建。
 
 - 后端（JDK 21）在 `backend/` 执行 `./gradlew test --console=plain`，失败时上传单测报告。格式检查留在手动诊断入口。默认 test 排除 integration、architecture、api-schema、realistic、stress，使用不可连接的数据库占位地址；CI 不启动 Mongo/Redis。
 - 前端（Node 22）：在 `frontend/` 执行 `npm ci`、`npm run test:static`、`npm run build`。 仅改 `frontend/test/`、`frontend/behavior/` 或 `frontend/test-support/` 时省去 build。
@@ -23,6 +23,8 @@
 - 本地和 CI 共用 Gradle 配置。生产源码保留 kapt，测试源码不生成注解处理桩和 Javadoc 元数据。将来若测试代码依赖生成的映射器等产物，需恢复测试源集的 kapt。
 - 自动 CI 和发布共用 `backend-ci.yml`。GitHub Actions 直接从 Maven Central 解析后端项目依赖，本地保留原镜像顺序。使用 `setup-gradle@v6` 的 [Enhanced Caching](https://github.com/gradle/actions/blob/v6/docs/setup-gradle.md)，按提交保存 Gradle 构建状态并对依赖分开去重。该提供方使用[单独许可](https://github.com/gradle/actions/blob/v6/DISTRIBUTION.md)，公开仓库免费。
 - 仅 main 上构建当前工作流提交的单测任务可写缓存。PR、手动后端诊断和发布只读。没有精确匹配时尝试恢复近期缓存，Gradle 根据任务输入决定是否复用。切换缓存方案后首次运行可能冷启动，和 CI 同时开始的发布也无法读取尚未保存的缓存。发布仍执行 `bootJar`，校验 SHA 和版本后只上传该 JAR。
+- main 单测成功后另存 Kotlin 编译输出与 Gradle 任务历史。缓存按平台、JDK 和构建配置隔离，不包含测试结果。发布和 PR 不恢复这份工作区。冷启动、切换配置和长时间未构建时耗时会增加。
+- 仅 main 推送可缩小测试范围。对比最近恢复的成功提交与当前提交，后端、头像处理脚本和工作流范围内只修改了 [清单](../../backend/scripts/ci-unit-scope.py) 中一个已有的 Kotlin 规则文件时，执行对应服务包的 `test --tests`，保留生产源码注解处理和编译。找不到基线（浅克隆取最近 12 层）、增删或重命名、跨文件、鉴权、共享代码、PR 和手动检查均运行完整单测。发布准备仍独立执行后端完整单测。
 - Gradle 比较运行时类路径时只忽略 `META-INF/build-info.properties` 的 `build.time`，JAR 仍写入真实时间。版本、Git 信息、类路径内容和单测读取的 `docs/inventory-import-example.json` 仍参与判断。`criticalTest` 被选中时始终实际执行。
 - `test` 在 JVM 可见处理器数至少为 8 时默认用 3 个进程，其余默认串行。内存紧张或排查顺序问题时可传 `-PunitForks=1`，该参数只接受正整数。`test` 和 `criticalTest` 每进程最大堆为 1 GiB，使用 2 个 JIT 编译线程以减少并发争用。应用和压力测试不受影响。
 - 在 `backend/` 执行 `./gradlew test --rerun --profile --console=plain` 可强制重跑单测，同时复用编译结果。去掉 `--rerun` 可测无改动重跑。对照 `build/reports/profile/` 中的任务耗时和执行状态，区分实际执行与缓存命中。

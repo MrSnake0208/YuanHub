@@ -1,0 +1,29 @@
+name: Backend push
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '!backend/AGENTS.md'
+      - '!backend/README.md'
+      - 'frontend/scripts/portraits/references/**'
+      - 'frontend/scripts/portraits/normalize.py'
+      - 'frontend/scripts/portraits/config.json'
+      - 'frontend/scripts/portraits/requirements.txt'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/backend-ci.yml'
+      - '.github/workflows/backend-push.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-push-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    uses: ./.github/workflows/backend-ci.yml
+    with:
+      unit-only: true

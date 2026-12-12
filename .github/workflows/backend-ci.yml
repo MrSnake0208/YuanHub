@@ -45,6 +45,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: ${{ inputs.unit-only && github.ref == 'refs/heads/main' && '12' || '1' }}
           sparse-checkout: |
             backend
             frontend/scripts/portraits
@@ -65,9 +66,49 @@ jobs:
           cache-provider: enhanced
           cache-read-only: ${{ !inputs.unit-only || github.ref != 'refs/heads/main' || (inputs.commit != '' && inputs.commit != github.sha) }}
 
+      # Kotlin incremental compilation needs the previous outputs and task
+      # history together. Never restore a workspace into a release build.
+      - name: Restore incremental Kotlin workspace
+        id: workspace
+        if: inputs.unit-only && github.ref == 'refs/heads/main' && !inputs.commit
+        uses: actions/cache/restore@v4
+        with:
+          key: kotlin-v1-${{ runner.os }}-${{ runner.arch }}-21-${{ hashFiles('backend/*.gradle.kts', 'backend/gradle.properties', 'backend/gradle/**') }}-${{ github.sha }}
+          restore-keys: |
+            kotlin-v1-${{ runner.os }}-${{ runner.arch }}-21-${{ hashFiles('backend/*.gradle.kts', 'backend/gradle.properties', 'backend/gradle/**') }}-
+          path: &kotlin-workspace |
+            backend/.gradle/*/executionHistory
+            backend/.gradle/buildOutputCleanup
+            backend/build/classes
+            backend/build/kotlin
+            backend/build/generated
+            backend/build/tmp/compileJava
+            backend/build/tmp/kapt3
+
       - name: Unit tests
         if: inputs.unit-only
-        run: ./gradlew test --console=plain
+        env:
+          PREVIOUS_BUILD: ${{ steps.workspace.outputs.cache-matched-key }}
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == push && -n "$PREVIOUS_BUILD" ]]; then
+            scope=$(python3 scripts/ci-unit-scope.py "${PREVIOUS_BUILD##*-}")
+            if [[ -n "$scope" ]]; then
+              echo "Running unit tests for $scope"
+              args+=(--tests "$scope")
+            fi
+          fi
+          ./gradlew test "${args[@]}" --console=plain \
+            -Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.fromEnv=JAVA_HOME \
+            '-Pkotlin.daemon.jvmargs=-Xmx2g -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=320m' \
+            '-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=320m'
+
+      - name: Save successful incremental Kotlin workspace
+        if: steps.workspace.outputs.cache-primary-key && steps.workspace.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.workspace.outputs.cache-primary-key }}
+          path: *kotlin-workspace
 
       - name: Upload failed test reports
         if: failure() && inputs.unit-only

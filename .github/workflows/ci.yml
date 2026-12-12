@@ -3,9 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
-    paths: ['frontend/**', 'backend/**', '.github/workflows/ci.yml', '.github/workflows/backend-ci.yml']
+    # Backend pushes start independently in backend-push.yml.
+    paths: ['frontend/**', 'backend/src/main/resources/star/wear-restrictions.json', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['frontend/**', 'backend/**', '.github/workflows/ci.yml', '.github/workflows/backend-ci.yml']
+    paths: ['frontend/**', 'backend/**', '.github/workflows/ci.yml', '.github/workflows/backend-ci.yml', '.github/workflows/backend-push.yml']
   workflow_dispatch:
 
 permissions:
@@ -57,7 +58,9 @@ jobs:
                       continue
                   frontend_build |= path.startswith(b'frontend/') or path == b'.github/workflows/ci.yml'
                   frontend_build |= path == b'backend/src/main/resources/star/wear-restrictions.json'
-                  backend |= path.startswith(b'backend/') or path in {b'.github/workflows/ci.yml', b'.github/workflows/backend-ci.yml'}
+                  backend |= path.startswith(b'backend/') or path in {
+                      b'.github/workflows/ci.yml', b'.github/workflows/backend-ci.yml', b'.github/workflows/backend-push.yml',
+                  }
                   backend |= path.startswith(b'frontend/scripts/portraits/references/') or path in {
                       b'frontend/scripts/portraits/normalize.py', b'frontend/scripts/portraits/config.json',
                       b'frontend/scripts/portraits/requirements.txt',
@@ -68,7 +71,7 @@ jobs:
 
   backend:
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.backend == 'true'
     uses: ./.github/workflows/backend-ci.yml
     with:
       unit-only: true

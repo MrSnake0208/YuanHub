@@ -46,7 +46,7 @@
 
 所有者完成根 `AGENTS.md` 要求的最小自检后，可以直接 commit/push main，不强制 PR。Agent 仍须分别获得 commit、push 的明确授权。其他贡献者通过分支/PR，由所有者人工审核；不设置日常 required checks。Worktree 是可选的开发隔离方式，不是强制 PR 流程。
 
-Push 到 main 和 PR 由 `.github/workflows/ci.yml` 按组件运行轻量 CI。后端复用 `backend-ci.yml` 的单测模式，前端运行 `npm ci`、`npm run test:static` 和 `npm run build`，仅改前端测试目录时免构建。格式检查在手动后端诊断时执行。CI 不部署，详细选择规则见[测试说明](development/testing.md)。
+main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前端推送、PR 与手动检查。后端复用 `backend-ci.yml`，部分单文件规则改动按包运行单测，前端运行 `npm ci`、`npm run test:static` 和 `npm run build`，仅改前端测试目录时免构建。格式检查在手动后端诊断时执行。CI 不部署，详细选择规则见[测试说明](development/testing.md)。
 
 可疑 PR 可手动诊断完整差异，例如 `gh workflow run pr-ci.yml --repo MrSnake0208/YuanHub --ref main -f commit=HEAD_SHA -f base=BASE_SHA`，或分别运行 frontend-ci/backend-ci 并传 `commit`。这里只产生诊断结果，不能替代集中发布准入。
 
