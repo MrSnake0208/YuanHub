@@ -32,7 +32,7 @@ vi.mock('vue-router', async () => {
 })
 vi.mock('../src/store/beta.js', async () => {
   const { reactive } = await import('vue')
-  return { beta: reactive({ campaign: { accessMode: 'BETA' }, mine: { canUseBetaFeatures: false, enrollmentStatus: '' }, get canUseBetaFeatures() { return this.mine.canUseBetaFeatures } }) }
+  return { beta: reactive({ personalLoaded: false, campaign: { accessMode: 'BETA' }, mine: { canUseBetaFeatures: false, enrollmentStatus: '' }, get canUseBetaFeatures() { return this.mine.canUseBetaFeatures } }) }
 })
 vi.mock('../src/store/betaCommunity.js', () => ({ betaCommunity: { open: vi.fn() } }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
@@ -53,7 +53,7 @@ beforeEach(() => {
   recruitmentAccess.canAccess = false; recruitmentAccess.setIdentity.mockClear(); recruitmentAccess.refresh.mockClear()
   notificationUnreadState.count = 0; feedbackUnreadState.count = 0
   Object.assign(currentRoute, { path: '/', fullPath: '/', meta: { title: '今日一览 — YuanHub' } })
-  beta.mine.canUseBetaFeatures = false; beta.mine.enrollmentStatus = ''
+  beta.personalLoaded = false; beta.mine.canUseBetaFeatures = false; beta.mine.enrollmentStatus = ''
   betaCommunity.open.mockClear()
   subscribeFeedbackUnread.mockReset()
   logout.mockReset(); dialog.confirm.mockReset()
@@ -242,7 +242,9 @@ it('导航不订阅管理员反馈未读，也不自行维护通知轮询', asyn
   expect(subscribeFeedbackUnread).not.toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })
-it('手机导航明确标出当前页，展开后可发现首尾入口和内测图标', async () => {
+it('手机导航明确标出当前页，双端在导航顶部按资格显示内测入口', async () => {
+  Object.assign(auth, { accessToken: 'test-only', userInfo: { id: 'user-a' } })
+  beta.personalLoaded = true
   const wrapper = render()
   // 新的移动端头部把当前页标题放在独立的 .mobile-page-title 上，菜单按钮只保留图标。
   expect(wrapper.get('.mobile-page-title').text()).toBe('今日一览')
@@ -253,11 +255,22 @@ it('手机导航明确标出当前页，展开后可发现首尾入口和内测�
   expect(toggle.attributes('aria-expanded')).toBe('true')
   expect(toggle.attributes('aria-label')).toBe('关闭导航')
   expect(wrapper.get('#mobile-main-nav').isVisible()).toBe(true)
-  expect(wrapper.get('#mobile-main-nav').text()).toContain('内测')
+  const navs = [wrapper.get('.nav'), wrapper.get('#mobile-main-nav')]
+  for (const nav of navs) {
+    const betaLink = nav.findAllComponents(RouterLinkStub)[0]
+    expect(betaLink.props('to')).toEqual({ path: '/beta', query: { redirect: '/' } })
+    expect(betaLink.text()).toBe('领取内测资格')
+    expect(betaLink.find('svg').exists()).toBe(true)
+  }
+  beta.mine.enrollmentStatus = 'WAITING'
+  await flushPromises()
+  for (const nav of navs) expect(nav.get('.beta-enrollment-link').text()).toBe('内测候补中')
+  Object.assign(beta.mine, { canUseBetaFeatures: true, enrollmentStatus: 'ACTIVE' })
+  await flushPromises()
+  for (const nav of navs) expect(nav.find('.beta-enrollment-link').exists()).toBe(false)
   await wrapper.get('.mobile-more > summary').trigger('click')
   expect(wrapper.get('.mobile-more').attributes('open')).toBeDefined()
-  const betaLink = wrapper.findAllComponents(RouterLinkStub).find(link => link.props('to') === '/beta' && link.element.closest('#mobile-main-nav'))
-  expect(betaLink?.find('svg').exists()).toBe(true)
+  wrapper.unmount()
 })
 it.each([false, true])('退出请求离线时仅按用户选择清除本机登录：%s', async localOnly => {
   auth.accessToken = 'fixture'; auth.userInfo = { id: 'offline-user' }
@@ -293,7 +306,7 @@ it('双端按确认方案分组排序，常用入口直达并使用相同图标'
   Object.assign(auth, { accessToken: 'fixture', userInfo: { id: 'navigation-groups' }, adminAccessLoaded: true, adminAccess: { superAdmin: true, permissions: ['archive:access'] } })
   const wrapper = render()
   await wrapper.get('.mobile-menu-button').trigger('click')
-  const expected = ['/', '/operator', '/recruitment', '/inventory', '/star', '/cart', '/tools/battle-images', '/calendar', '/achievement', '/bonds', '/feedback', '/manage', '/developers', '/changelog', '/roadmap', '/beta', '/install']
+  const expected = ['/', '/operator', '/recruitment', '/inventory', '/star', '/cart', '/tools/battle-images', '/calendar', '/achievement', '/bonds', '/feedback', '/manage', '/help', '/developers', '/changelog', '/install']
   const linksIn = selector => wrapper.get(selector).findAllComponents(RouterLinkStub)
   expect(linksIn('.nav').map(link => link.props('to'))).toEqual(expected)
   expect(linksIn('.mobile-drawer-nav').map(link => link.props('to'))).toEqual(expected)
@@ -425,7 +438,7 @@ it.each([false, true])('软下线后游客/管理员双端均无大饼入口（�
   for (const selector of ['.sidebar-more', '.mobile-more']) {
     const detail = wrapper.get(selector)
     await detail.get('summary').trigger('click')
-    expect(detail.findAllComponents(RouterLinkStub).map(link => link.props('to'))).toEqual(['/developers', '/changelog', '/roadmap', '/beta', '/install'])
+    expect(detail.findAllComponents(RouterLinkStub).map(link => link.props('to'))).toEqual(['/help', '/developers', '/changelog', '/install'])
   }
   wrapper.unmount()
 })
@@ -472,7 +485,7 @@ it('反馈直达入口不显示管理员未读，更多不重复展示反馈，�
     await detail.get('summary').trigger('click')
     expect(detail.attributes('open')).toBeDefined()
     const paths = detail.findAllComponents(RouterLinkStub).map(link => link.props('to'))
-    expect(paths).toEqual(['/developers', '/changelog', '/roadmap', '/beta', '/install'])
+    expect(paths).toEqual(['/help', '/developers', '/changelog', '/install'])
   }
   feedbackUnreadState.count = 0
   await flushPromises()

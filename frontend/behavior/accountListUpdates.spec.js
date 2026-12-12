@@ -41,9 +41,9 @@ it('所有读写绑定调用时身份，保持原有 endpoint/body', async () =>
   await listAccounts(); await createAccount('新号', '如鸢'); await updateAccount('a', { name: '改名', game: '如鸢' }); await deleteAccount('a')
   expect(request.mock.calls).toEqual([
     ['/v1/accounts', { auth: true, expectedUserId: 'owner-a' }],
-    ['/v1/accounts', { method: 'POST', auth: true, expectedUserId: 'owner-a', body: { name: '新号', game: '如鸢' } }],
-    ['/v1/accounts/a', { method: 'PATCH', auth: true, expectedUserId: 'owner-a', body: { name: '改名', game: '如鸢' } }],
-    ['/v1/accounts/a', { method: 'DELETE', auth: true, expectedUserId: 'owner-a' }],
+    ['/v1/accounts', { method: 'POST', auth: true, betaPrompt: true, expectedUserId: 'owner-a', body: { name: '新号', game: '如鸢' } }],
+    ['/v1/accounts/a', { method: 'PATCH', auth: true, betaPrompt: true, expectedUserId: 'owner-a', body: { name: '改名', game: '如鸢' } }],
+    ['/v1/accounts/a', { method: 'DELETE', auth: true, betaPrompt: true, expectedUserId: 'owner-a' }],
   ])
 })
 
