@@ -1,6 +1,7 @@
 import { computed, reactive, watch } from 'vue'
 import { getManagedFeedbackUnread, listWorkflowFeedback, markManagedFeedbackRead } from '../api/feedback.js'
 import { auth } from './auth.js'
+import { feedbackProductForCategory } from '../utils/feedbackCategories.js'
 import { canManageAnyFeedback } from '../utils/authPermissions.js'
 
 const PAGE_SIZE = 100
@@ -10,6 +11,7 @@ const FRESH_TTL = 15000
 export const feedbackUnreadState = reactive({
   count: 0,
   ids: [],
+  products: new Set(),
   loading: false,
   loaded: false
 })
@@ -52,6 +54,7 @@ function clearFeedbackUnread() {
   managedFeedbackSnapshot = []
   feedbackUnreadState.count = 0
   feedbackUnreadState.ids = []
+  feedbackUnreadState.products = new Set()
   feedbackUnreadState.loading = false
   feedbackUnreadState.loaded = true
 }
@@ -101,6 +104,9 @@ async function fetchFeedbackUnread() {
     if (!current()) return
     managedFeedbackSnapshot = reports
     feedbackUnreadState.ids = reports.map(report => String(report.id))
+    feedbackUnreadState.products = new Set(reports.map(report =>
+      report.product || (report.workArea && feedbackProductForCategory(report.workArea))
+    ).filter(Boolean))
     feedbackUnreadState.count = feedbackUnreadState.ids.length
     feedbackUnreadState.loaded = true
     loadedAt = Date.now()

@@ -1,0 +1,35 @@
+.feedback-product-tabs { display: grid; grid-template-columns: 134px 138px 150px; gap: 4px; border-bottom: 1px solid var(--line); }
+.feedback-product-tabs button {
+  position: relative; display: inline-flex; justify-content: center; align-items: center; gap: 8px;
+  min-height: 50px; padding: 0 18px; border: 0; border-radius: 8px 8px 0 0;
+  background: transparent; color: var(--ink-60); font: 600 15px var(--font-b); white-space: nowrap; cursor: pointer;
+}
+.feedback-product-tabs button::after { content: ''; position: absolute; inset: auto 10px -1px; height: 2px; border-radius: 2px 2px 0 0; }
+.feedback-product-tabs button[aria-selected=true] { color: var(--ink); font-weight: 800; }
+.feedback-product-tabs button[aria-selected=true]::after { background: var(--theme-strong-text, var(--tea)); }
+.feedback-product-icon-box {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface);
+}
+.feedback-product-icon { width: 24px; height: 24px; border-radius: 6px; object-fit: contain; }
+.feedback-product-tabs button[aria-selected=false] .feedback-product-icon { opacity: .82; filter: saturate(.65); }
+.feedback-product-dot {
+  position: absolute; inset: -5px -5px auto auto; box-sizing: content-box; width: 8px; height: 8px;
+  border: 2px solid var(--surface); border-radius: 50%; background: var(--theme-danger-text, var(--rouge));
+}
+.feedback-product-icon.maayuan { image-rendering: pixelated; }
+.feedback-product-icon.yuanassist { transform: scale(1.1); }
+.feedback-product-tabs button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: -2px; }
+
+@media (hover: hover) {
+  .feedback-product-tabs button[aria-selected=false]:hover { background: var(--theme-wash, var(--cream)); color: var(--ink); }
+}
+@media (max-width: 767px) {
+  .feedback-product-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+  .feedback-product-tabs button { min-height: 44px; padding-inline: 3px; gap: 5px; border-radius: 0; font-size: 13px; }
+  .feedback-product-tabs .feedback-product-icon { width: 20px; height: 20px; }
+}
+@media (max-width: 360px) {
+  .feedback-product-tabs .feedback-product-icon { width: 18px; height: 18px; }
+  .feedback-product-tabs button { gap: 3px; font-size: 12.5px; }
+}

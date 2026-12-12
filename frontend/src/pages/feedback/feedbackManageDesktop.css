@@ -1,3 +1,5 @@
+@import './feedbackProductTabs.css';
+
 .feedback-history-dialog { width: min(640px, calc(100vw - 28px)); max-height: min(760px, calc(100vh - 32px)); max-height: min(760px, calc(100dvh - 32px)); display: flex; flex-direction: column; overflow: hidden; }
 .feedback-history-dialog .modal-head small { display: block; margin-top: 4px; font: 11px var(--font-d); overflow-wrap: anywhere; }
 .feedback-history-dialog .modal-head button { min-width: var(--control-h-lg); min-height: var(--control-h-lg); }
@@ -14,6 +16,7 @@
 .manage-feedback #main-content { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
 .manage-feedback .adm-wrap { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; padding-bottom: 16px; }
 .manage-feedback .adm-head { flex: none; }
+.manage-feedback .feedback-product-tabs { flex: none; margin-bottom: 12px; }
 .feedback-content { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 12px; padding: 0; }
 .permission-state { min-height: 220px; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink-60); text-align: center; }
 .permission-state strong { font-size: 18px; color: var(--ink); }
@@ -23,7 +26,7 @@
 .fw-toolbar-filters { min-width: 0; margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .feedback-work-queues { flex: none; display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--theme-wash-strong, color-mix(in srgb, var(--tea) 12%, transparent)); }
 .feedback-work-queues button { min-height: var(--control-h-sm); display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-60); font: 700 13px var(--font-b); white-space: nowrap; cursor: pointer; }
-.feedback-work-queues button span { color: var(--ink-35); font: 700 12px var(--font-d); }
+.feedback-work-queues button span { min-width: 2ch; color: var(--ink-35); font: 700 12px var(--font-d); font-variant-numeric: tabular-nums; }
 .feedback-work-queues button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 0 var(--line); }
 .feedback-work-queues button.on span { color: var(--theme-accent-text, var(--accent-strong)); }
 .fw-select, .fw-inline-note { min-width: 0; height: var(--control-h); padding: 0 var(--field-native-end, 10px) 0 10px; color: var(--ink); font: 13px var(--font-b); }

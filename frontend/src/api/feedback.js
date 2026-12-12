@@ -209,7 +209,7 @@ export async function listFeedback(params = {}) {
   if (params.type) qs.set('type', params.type)
   if (params.category) qs.set('category', params.category)
   else if (params.area) qs.set('area', params.area)
-  if (params.product && params.mine === true && !params.workflowQueue) qs.set('product', params.product)
+  if (params.product && (params.mine === true || params.workflowQueue)) qs.set('product', params.product)
   if (!params.workflowQueue && params.mine != null) qs.set('mine', String(params.mine))
   if (params.reporterUserId) qs.set('reporterUserId', params.reporterUserId)
   if (params.q) qs.set('q', params.q)
@@ -277,7 +277,7 @@ export async function getManagedFeedbackUnread(userId) {
     if (typeof item?.id !== 'string' || !item.id || (lastReporterMessageId !== null && typeof lastReporterMessageId !== 'string')) {
       throw new Error('管理反馈未读摘要缺少工单或消息编号')
     }
-    return { id: item.id, lastReporterMessageId }
+    return { id: item.id, lastReporterMessageId, product: item.product }
   })
 }
 

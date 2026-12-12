@@ -23,6 +23,7 @@
   .manage-feedback .adm-main .adm-wrap { padding: 0 max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
   .manage-feedback :deep(.adm-actions .adm-btn) { width: auto; padding-inline: 10px; }
   .feedback-content { gap: 8px; }
+  .manage-feedback .feedback-product-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 8px; }
   .fw-toolbar { flex-wrap: wrap; gap: 8px; }
   .feedback-work-queues { width: 100%; overflow-x: auto; }
   .feedback-work-queues button { flex: 1 0 auto; justify-content: center; padding-inline: 8px; }
@@ -31,6 +32,7 @@
   .fw-unread { gap: 4px; padding-inline: 0; }
   .fw-unread svg { display: none; }
   .fw-toolbar-filters:has(.fw-unread) { flex-basis: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fw-toolbar-filters:has(.fw-unread) > .fw-select:only-of-type { grid-column: 1 / -1; }
   .fw-toolbar-filters:has(.fw-unread) > .fw-pop-anchor { justify-self: end; }
   .fw-d-head { padding: calc(12px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left)); }
   .fw-d-top { gap: 8px; }

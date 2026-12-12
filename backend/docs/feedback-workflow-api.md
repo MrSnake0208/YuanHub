@@ -142,7 +142,11 @@ cd backend
 
 玩家追加消息时，通知该板块获授权的已激活账号及超级管理员，按账号去重并排除发送者。新工单发给该分类已激活的有效接收人，排除提交人。未编辑的旧运营继续自动接收；编辑时可单独关闭本分类提醒，不会移除处理权限。仅接收通知而无工单查看权的账号不收到正文摘要。
 
-`GET /v1/admin/feedback/queue` 接受 `queue`（默认 `PENDING`）、`page`（默认 1）、`pageSize`（默认 20，1–100）、`workArea`、`type`、`q`、`sortBy`（默认 `updatedAt`，仅 `createdAt`/`updatedAt`）和 `sortOrder`（默认 `desc`，仅 `asc`/`desc`，不区分大小写）。授权和筛选在数据库分页前生效，计数使用相同条件的 `total`。
+`GET /v1/admin/feedback/queue` 接受 `queue`（默认 `PENDING`）、`page`（默认 1）、`pageSize`（默认 20，1–100）、`product`、`workArea`、`type`、`q`、`sortBy`（默认 `updatedAt`，仅 `createdAt`/`updatedAt`）和 `sortOrder`（默认 `desc`，仅 `asc`/`desc`，不区分大小写）。授权和筛选在数据库分页前生效，计数使用相同条件的 `total`。
+
+可选的 `product` 只接受 `yuanhub`、`maayuan`、`yuanassist`，非法值返回业务 400。不传时保留原有范围，传入时与授权板块及其他筛选条件取交集。产品归属与个人反馈相同，优先使用 `workArea`，缺失时依次采用目录中有效的 `area`、`category`。`MAAYUAN` 和 `YUANASSIST` 分别归入对应产品，其余归入 YuanHub。
+
+`GET /v1/admin/feedback/{id}` 返回工单的 `product`。`GET /v1/admin/feedback/queue/unread-summary` 在每个未读项的 `id` 和 `last_reporter_message_id` 之外返回 `product`，覆盖全部授权板块，排除已搁置、已合并和已结束的工单。
 
 | 队列 | 服务端条件 |
 | --- | --- |

@@ -5,8 +5,8 @@
     <main id="main-content" class="adm-main">
       <div class="adm-wrap">
         <AdminPageHeader title="反馈工作台">
-          <template v-if="hasManagePermission && queueCounts.ALL != null" #context>
-            共 <b>{{ queueCounts.ALL }}</b> 条工单
+          <template v-if="hasManagePermission" #context>
+            共 <b>{{ queueCounts.ALL ?? '—' }}</b> 条工单
           </template>
           <template #actions>
             <RouterLink v-if="access.ownerAreas.length" class="adm-btn adm-btn-sm adm-btn-quiet" to="/feedback/admin">成员授权</RouterLink>
@@ -14,7 +14,22 @@
           </template>
         </AdminPageHeader>
 
-        <section class="feedback-content">
+        <div v-if="showProductTabs" class="feedback-product-tabs" role="tablist" aria-label="反馈产品" @keydown="handleProductKeydown">
+          <button v-for="entry in visibleProducts" :id="'fw-tab-' + entry.key" :key="entry.key" type="button" role="tab"
+            aria-controls="fw-product-panel" :aria-selected="productKey === entry.key" :tabindex="productKey === entry.key ? 0 : -1"
+            @click="switchProduct(entry.key)">
+            <span class="feedback-product-icon-box">
+              <img :src="entry.icon" :class="['feedback-product-icon', entry.key]" alt="" />
+              <span v-if="feedbackUnreadState.products?.has(entry.key)" class="feedback-product-dot">
+                <span class="sr-only skeleton-status">有团队未读的追加消息</span>
+              </span>
+            </span>
+            {{ entry.name }}
+          </button>
+        </div>
+
+        <section id="fw-product-panel" class="feedback-content" :role="showProductTabs ? 'tabpanel' : undefined"
+          :aria-labelledby="showProductTabs ? 'fw-tab-' + productKey : undefined">
           <div v-if="loadingAccess" class="permission-state" role="status">正在检查反馈权限…</div>
           <div v-else-if="!hasManagePermission" class="permission-state" role="alert">
             <ShieldAlert :size="24" aria-hidden="true" />
@@ -30,9 +45,9 @@
                 </button>
               </div>
               <div class="fw-toolbar-filters">
-                <select class="fw-select" :value="filterCategory" aria-label="负责板块" @change="changeListOption('category', $event)">
+                <select v-if="productKey === 'yuanhub'" class="fw-select" :value="filterCategory" aria-label="负责板块" @change="changeListOption('category', $event)">
                   <option value="">全部板块</option>
-                  <option v-for="option in categoryOptions" :key="option.key" :value="option.key">{{ feedbackCategoryLabel(option) }}</option>
+                  <option v-for="option in filterCategories" :key="option.key" :value="option.key">{{ feedbackCategoryLabel(option) }}</option>
                 </select>
                 <select class="fw-select" :value="sort" aria-label="反馈排序" @change="changeListOption('sort', $event)">
                   <option value="oldest">最早提交</option>
@@ -270,7 +285,7 @@ import AdminFeedbackMergeDialog from '@/components/feedback/AdminFeedbackMergeDi
 import FeedbackWorkbenchComposer from '@/components/feedback/FeedbackWorkbenchComposer.vue'
 import FeedbackTicketDetail from '@/components/feedback/FeedbackTicketDetail.vue'
 import FeedbackTicketWorkspace from '@/components/feedback/FeedbackTicketWorkspace.vue'
-import { feedbackCategoryLabel } from '@/utils/feedbackCategories.js'
+import { feedbackCategoryLabel, feedbackProductForCategory } from '@/utils/feedbackCategories.js'
 import {
   appendManagedFeedbackMessage,
   changeFeedbackWorkArea,
@@ -291,6 +306,13 @@ import { formatBuildInfo } from '@/config/buildInfo.js'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 
 const { feedbackUnreadState, subscribeFeedbackUnread } = feedbackUnreadStore
+const PRODUCT_STORAGE_KEY = 'yuanhub:feedback-manage-product'
+const products = [
+  { key: 'yuanhub', name: 'YuanHub', icon: '/brand/yuanhub-logo.webp' },
+  { key: 'maayuan', name: 'MaaYuan', icon: '/icons/maa.webp' },
+  { key: 'yuanassist', name: 'YuanAssist', icon: '/icons/yuanassist.webp' }
+]
+const productKey = ref('')
 const statusTabs = [
   { key: 'PENDING', label: '待处理' },
   { key: 'FOLLOWING', label: '跟进中' },
@@ -381,10 +403,14 @@ let queueCountRequestId = 0
 let stopFeedbackUnread = null
 
 const hasManagePermission = computed(() => access.value.superAdmin || access.value.operatorAreas.length > 0)
+const visibleProducts = computed(() => products.filter(product => access.value.superAdmin ||
+  access.value.operatorAreas.some(key => feedbackProductForCategory(key) === product.key)))
+const showProductTabs = computed(() => visibleProducts.value.length > 1)
 const categoryOptions = computed(() => {
   const all = access.value.availableWorkAreas
   return access.value.superAdmin ? all : all.filter(option => access.value.operatorAreas.includes(option.key))
 })
+const filterCategories = computed(() => categoryOptions.value.filter(option => feedbackProductForCategory(option.key) === productKey.value))
 const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / pageSize.value)))
 const unreadFeedbackIds = computed(() => feedbackUnreadState.ids)
 const unreadCount = computed(() => unreadFeedbackIds.value.length)
@@ -450,15 +476,50 @@ function currentUserId() {
   return user && (user.id || user.userId || user.user_id) ? String(user.id || user.userId || user.user_id) : ''
 }
 
+function preferredProduct() {
+  const available = key => visibleProducts.value.some(product => product.key === key)
+  const detail = selectedDetail.value
+  if (detail && route.query.id === detail.id) {
+    const key = detail.product || (detail.workArea && feedbackProductForCategory(detail.workArea))
+    if (available(key)) return key
+  }
+  if (available(route.query.product)) return route.query.product
+  try {
+    const saved = localStorage.getItem(PRODUCT_STORAGE_KEY)
+    if (available(saved)) return saved
+  } catch { /* 浏览器可能禁用本地存储。 */ }
+  return visibleProducts.value[0].key
+}
+
+function switchProduct(key) {
+  if (key === productKey.value) return
+  const query = { ...route.query, product: key }
+  delete query.id
+  return router.push({ query })
+}
+
+async function handleProductKeydown(event) {
+  const entries = visibleProducts.value
+  const index = entries.findIndex(entry => entry.key === productKey.value)
+  const next = { ArrowLeft: (index + entries.length - 1) % entries.length,
+    ArrowRight: (index + 1) % entries.length, Home: 0, End: entries.length - 1 }[event.key]
+  if (!Number.isInteger(next)) return
+  event.preventDefault()
+  await switchProduct(entries[next].key)
+  await nextTick()
+  document.getElementById('fw-tab-' + productKey.value)?.focus()
+}
+
+function queueFilters() {
+  return { product: productKey.value, workArea: filterCategory.value || undefined, q: searchKeyword.value || undefined }
+}
+
 async function loadQueueCounts() {
   const requestId = ++queueCountRequestId
   const userId = currentUserId()
   queueCountError.value = ''
   try {
-    const counts = await getFeedbackQueueCounts(statusTabs.filter(tab => tab.key !== 'PARKED').map(tab => tab.key), {
-      workArea: filterCategory.value || undefined,
-      q: searchKeyword.value || undefined
-    })
+    const counts = await getFeedbackQueueCounts(statusTabs.filter(tab => tab.key !== 'PARKED').map(tab => tab.key), queueFilters())
     if (isMounted && requestId === queueCountRequestId && userId === currentUserId()) queueCounts.value = counts
   } catch (e) {
     if (!isMounted || requestId !== queueCountRequestId || userId !== currentUserId()) return
@@ -490,7 +551,7 @@ async function loadAccess() {
 }
 
 async function loadFeedback({ background = false } = {}) {
-  if (!isMounted || !hasManagePermission.value || (background && loading.value)) return
+  if (!isMounted || !hasManagePermission.value || !productKey.value || (background && loading.value)) return
   const requestId = ++loadRequestId
   const userId = currentUserId()
   if (!background) {
@@ -504,8 +565,7 @@ async function loadFeedback({ background = false } = {}) {
       page: page.value,
       pageSize: pageSize.value,
       queue: filterStatus.value,
-      workArea: filterCategory.value || undefined,
-      q: searchKeyword.value || undefined,
+      ...queueFilters(),
       sortBy: sort.value === 'updated' ? 'updatedAt' : 'createdAt',
       sortOrder: sort.value === 'oldest' ? 'asc' : 'desc'
     })
@@ -608,7 +668,7 @@ async function markAllUnreadFeedback() {
   try {
     const confirmed = await dialog.confirm({
       title: '将全部反馈标为已读？',
-      message: `将 ${count} 条未读反馈标为已读，包含当前筛选之外的工单。此操作不会完成或结案工单。`,
+      message: `将 ${count} 条未读反馈标为已读，包含其他产品和当前筛选之外的工单。此操作不会完成或结案工单。`,
       confirmText: '全部标为已读', cancelText: '取消'
     })
     if (!confirmed || !isMounted || userId !== currentUserId()) return
@@ -669,6 +729,7 @@ async function loadFeedbackDetail(id, { background = false } = {}) {
     if (!isCurrentDetail(requestId, id, userId)) return
     reporterContact.value = reporterEmail ? { email: reporterEmail, userId } : null
     replaceTicket(detail)
+    if (!background && route.query.id === id) syncWorkbenchRoute()
     if (background) void loadFeedback({ background: true })
     await nextTick()
     if (!isCurrentDetail(requestId, id, userId)) return
@@ -846,7 +907,7 @@ async function changeTicketArea(item, targetArea, { undo = false } = {}) {
     clearWorkflow()
     if (undo) showNotice(`已恢复到「${categoryLabel(targetArea)}」`)
     else showNotice(`已调整到「${categoryLabel(targetArea)}」`, { undoId: item.id, previousArea })
-    void loadFeedback({ background: true })
+    void loadFeedback({ background: !loading.value })
   } catch (e) {
     if (isCurrentDetail(requestId, item.id, userId) && !await handleForbidden(e)) {
       if (undo) pageMessage.value = { ...previousNotice, text: e.message || '撤销失败，请重试。' }
@@ -1087,20 +1148,35 @@ onMounted(async () => {
   await loadAccess()
   if (!isMounted) return
   if (!hasManagePermission.value) return
-  await loadFeedback()
-  if (!isMounted) return
   ready = true
-  if (route.query.id) openTicket(String(route.query.id))
+  syncWorkbenchRoute()
 })
 
-watch(() => route.query.id, id => {
+function syncWorkbenchRoute() {
   if (!isMounted || !ready) return
-  const nextId = id ? String(id) : ''
-  if (nextId === selectedId.value) return
-  pageMessage.value = null
-  resetDetail()
-  openTicket(nextId)
-}, { flush: 'sync' })
+  const key = preferredProduct()
+  const nextId = route.query.id ? String(route.query.id) : ''
+  if (key !== productKey.value) {
+    productKey.value = key
+    try { localStorage.setItem(PRODUCT_STORAGE_KEY, key) } catch { /* 本地偏好可选。 */ }
+    filterCategory.value = ''
+    page.value = 1
+    feedbacks.value = []
+    totalCount.value = 0
+    selectedListIndex.value = -1
+    pageMessage.value = null
+    closePopover()
+    void loadFeedback()
+  }
+  if (nextId !== selectedId.value) {
+    pageMessage.value = null
+    resetDetail()
+    openTicket(nextId)
+  }
+  if (route.query.product !== key) void router.replace({ query: { ...route.query, product: key } })
+}
+
+watch([() => route.query.product, () => route.query.id], syncWorkbenchRoute, { flush: 'sync' })
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', dismissPopover)

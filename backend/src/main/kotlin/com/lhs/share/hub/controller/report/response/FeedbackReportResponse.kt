@@ -213,6 +213,6 @@ data class FeedbackReportListResponse(
     val diagnosticCounts: Map<String, Map<String, Long>> = emptyMap(),
 )
 
-data class FeedbackUnreadItem(val id: String, val lastReporterMessageId: String?)
+data class FeedbackUnreadItem(val id: String, val lastReporterMessageId: String?, val product: String)
 
 data class FeedbackUnreadProductsResponse(val products: List<String>)

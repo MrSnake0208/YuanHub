@@ -362,11 +362,16 @@ class FeedbackReportService(
 
     fun unreadSummary(userId: String): List<FeedbackUnreadItem> {
         val areas = grantedAreas(userId, null, requireGrant = true)
-        return feedbackTicketQueryRepository.unreadCandidates(areas, categories.keys()).use { candidates ->
+        val knownAreas = categories.keys()
+        return feedbackTicketQueryRepository.unreadCandidates(areas, knownAreas).use { candidates ->
             candidates.iterator().asSequence().mapNotNull { ticket ->
                 val index = reporterBoundaryIndex(ticket.messages) { it.senderKind }
                 if (index < 0 || index <= ticket.teamReadReporterIndex) return@mapNotNull null
-                FeedbackUnreadItem(ticket.id, ticket.messages[index].id?.trim()?.takeIf { it.isNotEmpty() })
+                FeedbackUnreadItem(
+                    ticket.id,
+                    ticket.messages[index].id?.trim()?.takeIf { it.isNotEmpty() },
+                    FeedbackProduct.of(ticket.workArea, ticket.area, ticket.category, knownAreas).key,
+                )
             }.toList()
         }
     }
@@ -399,8 +404,8 @@ class FeedbackReportService(
         if (pageSize !in 1..100) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "pageSize 必须在 1..100 之间")
         }
-        if (product != null && !mine) {
-            throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "product 仅用于查询本人反馈")
+        if (product != null && !mine && !managementQueue) {
+            throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "product 仅用于查询本人反馈或管理队列")
         }
         val selectedProduct = product?.let(FeedbackProduct::parse)
 
@@ -485,7 +490,7 @@ class FeedbackReportService(
                 title = ticket.title.takeUnless { mine && selectedProduct == null },
                 imageCount = if (mine && selectedProduct == null) null else ticket.messages.sumOf { it.images.size },
                 messageCount = if (mine && selectedProduct == null) null else ticket.messages.size,
-                fileCount = if (selectedProduct == null) null else ticket.messages.sumOf { it.files.size },
+                fileCount = if (mine && selectedProduct != null) ticket.messages.sumOf { it.files.size } else null,
                 parking = if (managementQueue && !mine) {
                     ticket.parking?.let { FeedbackParkingResponse(it.at, it.reason, it.by, userDict[it.by]?.userName) }
                 } else {
@@ -523,6 +528,7 @@ class FeedbackReportService(
         ticketId: String,
         adminMode: Boolean = false,
         includeParking: Boolean = false,
+        includeProduct: Boolean = false,
     ): FeedbackReportResponse {
         val ticket = requireViewableTicket(currentUserId, ticketId)
         if (adminMode && !feedbackAccessService.canViewTicket(currentUserId, ticket)) {
@@ -538,7 +544,9 @@ class FeedbackReportService(
         } else {
             ticket
         }
-        return toResponse(viewed, currentUserId, showWorkflow).copy(
+        val detail = toResponse(viewed, currentUserId, showWorkflow)
+        return detail.copy(
+            product = if (adminMode && includeProduct) FeedbackProduct.of(viewed, categories.keys()).key else detail.product,
             parking = if (adminMode && includeParking) {
                 viewed.parking?.let { FeedbackParkingResponse(it.at, it.reason, it.by, hubUserInfoService.get(it.by)?.userName) }
             } else {

@@ -118,7 +118,14 @@ class FeedbackTicketQueryRepository(
         }.map { it.key }
     }
 
-    data class UnreadCandidate(val id: String, val teamReadReporterIndex: Int, val messages: List<Message> = emptyList()) {
+    data class UnreadCandidate(
+        val id: String,
+        val teamReadReporterIndex: Int,
+        val messages: List<Message> = emptyList(),
+        val workArea: String? = null,
+        val area: String? = null,
+        val category: String? = null,
+    ) {
         data class Message(val id: String?, val senderKind: String?)
     }
 
@@ -133,7 +140,7 @@ class FeedbackTicketQueryRepository(
                 Criteria.where("teamReadReporterIndex").ne(null),
             ),
         )
-        query.fields().include("_id", "teamReadReporterIndex", "messages.id", "messages.senderKind")
+        query.fields().include("_id", "teamReadReporterIndex", "messages.id", "messages.senderKind", "workArea", "area", "category")
         return template.stream(query, UnreadCandidate::class.java, template.getCollectionName(FeedbackTicket::class.java))
     }
 

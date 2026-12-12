@@ -60,7 +60,7 @@ class AdminFeedbackController(
     @GetMapping("/{id}")
     fun detail(@PathVariable id: String): ResponseEntity<ApiResult<AdminFeedbackDetailResponse>> {
         val viewer = helper.requireUserId()
-        val detail = feedbackReportService.getById(viewer, id, adminMode = true, includeParking = true)
+        val detail = feedbackReportService.getById(viewer, id, adminMode = true, includeParking = true, includeProduct = true)
         val email = access.reporterEmailFor(viewer, detail.reporter.id)
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
@@ -70,7 +70,8 @@ class AdminFeedbackController(
     @Operation(
         summary = "查询授权反馈队列",
         description = "PENDING 为待回复、FOLLOWING 为无需回复；两者均排除搁置。PARKED 单独列出搁置工单。" +
-            "旧值 UNASSIGNED 和 CLAIMED 作为兼容别名；mine 不再筛选。队列计数使用相同筛选条件下的 total。",
+            "旧值 UNASSIGNED 和 CLAIMED 作为兼容别名；mine 不再筛选。" +
+            "product 可选 yuanhub、maayuan、yuanassist。队列计数使用相同筛选条件下的 total。",
     )
     @GetMapping("/queue")
     fun queue(
@@ -91,6 +92,7 @@ class AdminFeedbackController(
         @RequestParam(defaultValue = "false") diagnosticCounts: Boolean = false,
         @RequestParam(required = false) reason: String? = null,
         @RequestParam(defaultValue = "false") needsReply: Boolean = false,
+        @RequestParam(required = false) product: String? = null,
     ): ApiResult<FeedbackReportListResponse> = success(
         feedbackReportService.list(
             helper.requireUserId(), page, pageSize, null, type, workArea, null, false, null, q, sortBy, sortOrder, queue,
@@ -106,6 +108,7 @@ class AdminFeedbackController(
             ).takeUnless { it == FeedbackDiagnosticFilter() },
             needsReply = needsReply,
             managementQueue = true,
+            product = product,
         ),
     )
 
