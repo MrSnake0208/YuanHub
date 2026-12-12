@@ -58,7 +58,13 @@
         </header>
 
         <nav ref="navEl" class="mobile-drawer-nav" :class="{ 'has-more-below': navHasMore }" aria-label="全部导航" @scroll.passive="updateNavFade">
-          <section class="mobile-drawer-section" aria-label="首页">
+          <section class="mobile-drawer-section" :aria-label="showBetaEnrollmentEntry ? '站点入口' : '首页'">
+            <router-link
+              v-if="showBetaEnrollmentEntry" class="beta-enrollment-link" :to="betaEnrollmentTarget"
+              :class="{ active: betaEnrollmentActive }" :aria-current="betaEnrollmentActive ? 'page' : undefined"
+            >
+              <Ticket :size="20" aria-hidden="true" /><span>{{ betaEnrollmentLabel }}</span>
+            </router-link>
             <router-link to="/" :class="{ active: $route.path === '/' || $route.path === '/today' }" :aria-current="($route.path === '/' || $route.path === '/today') ? 'page' : undefined">
               <House :size="20" aria-hidden="true" /><span>今日一览</span>
             </router-link>
@@ -162,6 +168,12 @@
       </div>
     </router-link>
     <nav class="nav" aria-label="全部导航">
+      <router-link
+        v-if="showBetaEnrollmentEntry" class="beta-enrollment-link" :to="betaEnrollmentTarget"
+        :class="{ active: betaEnrollmentActive }" :aria-current="betaEnrollmentActive ? 'page' : undefined"
+      >
+        <Ticket :size="20" aria-hidden="true" /><span>{{ betaEnrollmentLabel }}</span>
+      </router-link>
       <router-link
         to="/"
         :class="{ active: $route.path === '/' || $route.path === '/today' }"
@@ -284,6 +296,7 @@ import {
   ScrollText,
   ShoppingCart,
   SlidersHorizontal,
+  Ticket,
   UsersRound,
   UserRound,
   X,
@@ -292,6 +305,7 @@ import {
 import { auth, logout as doLogout } from "@/store/auth.js";
 import { ADMIN_PERMISSIONS, hasPermission } from "@/utils/authPermissions.js";
 import { hasManagementCapability, isManagementRoute } from "@/utils/adminTools.js";
+import { betaLandingFor } from "@/utils/betaAccess.js";
 import { beta } from "@/store/beta.js";
 import { FEATURE_KEYS, isFeatureEnabled } from "@/config/features.js";
 import { isFeatureAccessible } from "@/utils/featureAccess.js";
@@ -309,8 +323,20 @@ import { contributionView, contributionWindow, useContributionWindow } from "@/s
 // 已登录状态（reactive，随 auth 变化）
 const { pinnedTools } = useAdminNavPins();
 const { isCompactNav, isPhone } = useViewportTier();
+const route = useRoute();
 const identity = computed(() => auth.accessToken && auth.userInfo?.id ? String(auth.userInfo.id) : "");
 const isLoggedIn = computed(() => (auth.accessToken && auth.userInfo) || false);
+const showBetaEnrollmentEntry = computed(() =>
+  !!isLoggedIn.value &&
+  beta.personalLoaded &&
+  !beta.canUseBetaFeatures &&
+  beta.campaign?.accessMode === 'BETA' &&
+  !beta.personalError &&
+  !beta.publicError,
+);
+const betaEnrollmentLabel = computed(() => beta.mine?.enrollmentStatus === 'WAITING' ? '内测候补中' : '领取内测资格');
+const betaEnrollmentActive = computed(() => route.name === 'beta' || route.path === '/beta');
+const betaEnrollmentTarget = computed(() => betaEnrollmentActive.value ? '/beta' : betaLandingFor(route.fullPath));
 const showManagement = computed(() =>
   !!isLoggedIn.value &&
   auth.adminAccessLoaded &&
@@ -339,7 +365,6 @@ const userName = computed(() =>
 // 版本仅作信息展示，完整诊断信息保留在 title 中。
 const buildInfoLine = computed(() => formatBuildInfo());
 const unreadCount = computed(() => notificationUnreadState.count);
-const route = useRoute();
 const managementActive = computed(() => isManagementRoute(route.path));
 useContributionWindow(route);
 const contributionActive = computed(() => contributionView(route));
@@ -423,7 +448,7 @@ watch(identity, () => {
 watch([identity, navLayoutMode, () => route.fullPath], ([user, mode]) => {
   if (user) void navPreferences.load(mode, { ifStale: true });
 }, { immediate: true });
-watch(shownNavGroups, () => { if (menuOpen.value) void nextTick(updateNavFade); });
+watch([shownNavGroups, showBetaEnrollmentEntry], () => { if (menuOpen.value) void nextTick(updateNavFade); });
 watch(isCompactNav, (compact) => {
   cancelSwipe();
   if (!compact) menuOpen.value = false;
@@ -540,6 +565,19 @@ const navBackdropClose = useBackdropClose(closeMenu);
 .admin-pins-label { color: var(--ink-60); }
 .nav-group-label { color: var(--ink-60); }
 .nav-group-label::after { content: ''; background: var(--line); }
+.nav > .beta-enrollment-link,
+.mobile-drawer-section > .beta-enrollment-link {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yellow-deep) 58%, var(--line));
+}
+.nav > .beta-enrollment-link:not(.active),
+.mobile-drawer-section > .beta-enrollment-link:not(.active) {
+  color: var(--theme-strong-text, var(--tea));
+  background: color-mix(in srgb, var(--yellow) 24%, transparent);
+}
+.nav > .beta-enrollment-link:not(.active):hover,
+.mobile-drawer-section > .beta-enrollment-link:not(.active):hover {
+  background: color-mix(in srgb, var(--yellow) 45%, transparent);
+}
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .nav-customize-button {
   display: flex;

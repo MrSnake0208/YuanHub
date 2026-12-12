@@ -35,6 +35,7 @@ import VersionUpdateBanner from '@/components/VersionUpdateBanner.vue'
 import CalendarReminderDialog from '@/components/calendar/CalendarReminderDialog.vue'
 import AccountEventToasts from '@/components/AccountEventToasts.vue'
 import BetaCommunityDialog from '@/components/beta/BetaCommunityDialog.vue'
+import { subscribeBetaAccessBlocked } from '@/api/request.js'
 import { auth } from '@/store/auth.js'
 import { beta } from '@/store/beta.js'
 import { betaCommunity } from '@/store/betaCommunity.js'
@@ -51,13 +52,17 @@ import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 const isWebBuild = import.meta.env.MODE !== 'android'
 let stopWatch = null
 let stopEventPrompt = null
+let stopBetaAccessPrompt = null
 let stopBetaSubscription = null
 let stopNotificationUnread = null
 let stopIdentityWatch = null
 let stopAccessWatch = null
 let stopCommunityWatch = null
 let monitorPromptPending = false
+let betaAccessPromptPending = false
+let betaAccessPromptCooldownUntil = 0
 const MONITOR_DISMISSED_KEY = 'yuanhub:operator-monitor-prompt-dismissed:v1'
+const BETA_ACCESS_PROMPT_COOLDOWN_MS = 3_000
 const router = useRouter()
 const route = useRoute()
 
@@ -84,6 +89,30 @@ function dismissMonitorPromptForSession() {
 function isOperatorWorkspaceTab() {
   const activeTab = readActiveOperatorTab()
   return route.path === '/operator' && (activeTab === 'catalog' || activeTab === 'current')
+}
+
+async function promptBetaAccess(error, ownerId) {
+  const isRequestOwner = () => auth.isLoggedIn && String(auth.userInfo?.id || '') === ownerId
+  if (error.status !== 403 || error.code !== 'beta_access_required' || !isRequestOwner()) return
+  if (route.name === 'beta' || route.path === '/beta' || route.meta?.requiresBeta) return
+  if (betaAccessPromptPending || Date.now() < betaAccessPromptCooldownUntil || dialog._state.visible || betaCommunity.visible) return
+
+  betaAccessPromptPending = true
+  const from = route.fullPath
+  try {
+    const confirmed = await dialog.confirm({
+      title: '需要内测资格',
+      message: '这个操作需要内测资格。报名不需要审核，名额满了会自动候补。',
+      confirmText: '立即前往',
+      cancelText: '暂不'
+    })
+    if (confirmed && isRequestOwner() && route.fullPath === from) {
+      await router.push(betaLandingFor(from))
+    }
+  } finally {
+    betaAccessPromptCooldownUntil = Date.now() + BETA_ACCESS_PROMPT_COOLDOWN_MS
+    betaAccessPromptPending = false
+  }
 }
 
 async function promptOperatorMonitor(message) {
@@ -120,6 +149,7 @@ async function promptOperatorMonitor(message) {
 
 onMounted(function () {
   resetMonitorPromptForFreshNavigation()
+  stopBetaAccessPrompt = subscribeBetaAccessBlocked(promptBetaAccess)
   stopNotificationUnread = startNotificationRealtime()
   stopIdentityWatch = watch(() => auth.userInfo?.id || '', (userId) => {
     beta.setIdentity(userId)
@@ -177,6 +207,7 @@ onMounted(function () {
 onBeforeUnmount(function () {
   if (stopWatch) stopWatch()
   if (stopEventPrompt) stopEventPrompt()
+  if (stopBetaAccessPrompt) stopBetaAccessPrompt()
   if (stopIdentityWatch) stopIdentityWatch()
   if (stopAccessWatch) stopAccessWatch()
   if (stopCommunityWatch) stopCommunityWatch()

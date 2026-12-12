@@ -5,7 +5,7 @@ const call = (path, identity, options = {}) => request(path, { ...options, auth:
 const query = params => '?' + new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null))
 export const getSuggestionOptions = (game, identity) => call(player + '/options' + query({ game }), identity)
 export const getSuggestionReviewOptions = (game, identity) => call(admin + '/options' + query({ game }), identity)
-export const submitAchievementSuggestion = (body, identity) => call(player, identity, { method: 'POST', body })
+export const submitAchievementSuggestion = (body, identity) => call(player, identity, { method: 'POST', betaPrompt: true, body })
 export const getMyAchievementSuggestions = (params, identity) => call(player + query(params), identity)
 export const getAchievementSuggestion = (id, identity, review = false) => call((review ? admin : player) + '/' + encodeURIComponent(id), identity)
 export const getAchievementSuggestionQueue = (params, identity) => call(admin + query(params), identity)

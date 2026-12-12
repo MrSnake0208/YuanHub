@@ -11,6 +11,7 @@ import { FALLBACK_PRODUCT_VERSION, productVersion } from '../config/buildInfo.js
 // - 统一 baseURL（VITE_API_BASE，未配置时使用当前站点）
 // - 自动 JSON 序列化 / 反序列化
 // - expectedUserId 可选：身份变化时阻止请求及 401 重放（日历管理使用）
+// - betaPrompt: true 只用于用户主动发起的写入；读取、自动保存和同步默认不弹窗。
 // - auth=true 时自动附带 'Authorization: Bearer <accessToken>' 头
 // - 解析后端统一响应 { status_code, message, data }
 //   - statusCode===200 → 返回 data
@@ -42,6 +43,14 @@ const clientVersionHeaderValue =
   productVersion && productVersion !== FALLBACK_PRODUCT_VERSION ? productVersion : "";
 
 const inFlightGets = new Map();
+let betaAccessBlockedListener
+
+export function subscribeBetaAccessBlocked(listener) {
+  betaAccessBlockedListener = listener
+  return () => {
+    if (betaAccessBlockedListener === listener) betaAccessBlockedListener = undefined
+  }
+}
 
 function hasNoCacheHeader(headers) {
   if (!headers || typeof headers !== 'object') return false;
@@ -101,7 +110,7 @@ export function fallbackXinzhiIcon(event) {
 
 export async function request(
   path,
-  { method = "GET", body, auth = false, expectedUserId, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
+  { method = "GET", body, auth = false, expectedUserId, betaPrompt = false, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
 ) {
   let refreshed = false;
   const session = readSession
@@ -109,6 +118,7 @@ export async function request(
   let cacheOwner
   let writeStarted = false
   let writeOwner
+  const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())
 
   const effectiveTimeoutMs = resolveRequestTimeoutMs({ timeoutMs, multipart, responseType, raw });
 
@@ -136,13 +146,25 @@ export async function request(
     return error
   }
 
+  function notifyBetaAccessBlocked(error, ownerId) {
+    if (betaPrompt === true && auth && isWrite && ownerId && !signal?.aborted) {
+      betaAccessBlockedListener?.(error, String(ownerId))
+    }
+  }
+
   async function checkBetaAccess() {
     // Covers cloud calls from profile, local calculator and iframe bridges, not just route navigation.
     if (requiresBetaApi(method, path)) {
       const { beta } = await import('../store/beta.js')
       const { auth: currentAuth } = await import('../store/auth.js')
-      beta.setIdentity(currentAuth.userInfo?.id || '')
-      await beta.requireAccess()
+      const ownerId = currentAuth.userInfo?.id || ''
+      beta.setIdentity(ownerId)
+      try {
+        await beta.requireAccess()
+      } catch (error) {
+        if (isBetaAccessError(error)) notifyBetaAccessBlocked(error, ownerId)
+        throw error
+      }
     }
   }
 
@@ -203,7 +225,7 @@ export async function request(
     let payload = null
     let blobResult = null
     try {
-      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) {
+      if (isWrite) {
         writeStarted = true
         writeOwner = store?.userInfo?.id
       }
@@ -261,6 +283,7 @@ export async function request(
     if (isBetaAccessError(betaFailure) && !path.startsWith('/v1/beta/')) {
       const { beta } = await import('../store/beta.js')
       beta.invalidate(betaFailure.status === 503 ? betaFailure.message : '')
+      notifyBetaAccessBlocked(betaFailure, writeOwner)
       throw betaFailure
     }
 
