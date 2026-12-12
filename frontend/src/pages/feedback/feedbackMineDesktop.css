@@ -13,8 +13,8 @@
 .feedback-form-grid label > span { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 800; }
 .feedback-form-grid .full { grid-column: 1 / -1; }
 .feedback-form-grid small { display: block; margin-top: 5px; font-size: 11px; text-align: right; }
-.feedback-form-grid .feedback-consent { display: flex; align-items: flex-start; gap: 8px; }
-.feedback-form-grid .feedback-consent input { width: auto; flex: none; margin-top: 3px; }
+.feedback-form-grid .feedback-consent { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding-block: 4px; cursor: pointer; }
+.feedback-form-grid .feedback-consent input { flex: none; margin-top: 1px; }
 .feedback-form-grid .feedback-consent span { margin: 0; line-height: 1.6; }
 .feedback-form-grid .feedback-consent small { text-align: left; font-weight: 400; }
 
@@ -31,8 +31,6 @@
   .feedback-modal .feedback-form-grid textarea { max-height: max(80px, calc(var(--feedback-new-viewport-height, 100dvh) - 220px)); }
 }
 .feedback-modal .modal-foot { flex: none; margin: 0; padding: 12px 22px; background: var(--feedback-panel-deep); }
-.feedback-optional-settings summary { width: fit-content; padding-block: 6px; font-size: 12px; cursor: pointer; }
-.feedback-optional-settings .feedback-consent { margin-top: 8px; }
 .feedback-modal :deep(.feedback-media-field) { padding: 10px 12px; border: 1px solid var(--feedback-line); border-radius: 8px; background: var(--feedback-panel); }
 .feedback-modal :deep(.feedback-media-picker-button) { min-height: 36px; }
 }

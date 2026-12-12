@@ -209,13 +209,10 @@
                   <small>{{ newFeedback.content.length }} / 1000</small>
                 </label>
                 <FeedbackAttachmentPicker :media="newMedia" :busy="submitting" />
-                <details class="feedback-optional-settings">
-                  <summary>客户端信息（可选{{ newFeedback.clientInfoConsent ? '，已授权' : '' }}）</summary>
-                  <label class="feedback-consent">
-                    <input v-model="newFeedback.clientInfoConsent" type="checkbox" />
-                    <span>允许附加浏览器、操作系统和 IP 地址信息，帮助定位问题<small>仅用于管理员排查，默认不上传这些信息。</small></span>
-                  </label>
-                </details>
+                <label class="feedback-consent">
+                  <input v-model="newFeedback.clientInfoConsent" type="checkbox" />
+                  <span>允许附加浏览器、操作系统和 IP 地址信息，帮助定位问题<small>仅用于管理员排查，默认不上传这些信息。</small></span>
+                </label>
               </div>
               <div v-if="formError" class="feedback-form-error" role="alert">{{ formError }}</div>
               <div v-if="isYuanHub && accessError" class="feedback-form-error" role="alert">{{ accessError }} <button class="feedback-button" type="button" @click="loadAccess">重试</button></div>
@@ -875,8 +872,6 @@ const backdropClose = useBackdropClose(closeNewFeedback, { busy: () => formBusy.
 <style src="../../styles/feedback-workspaceDesktop.css"></style>
 <style src="../../styles/feedback-workspaceMobile.css"></style>
 <style scoped>
-.feedback-optional-settings { color: var(--feedback-text-muted); }
-.feedback-optional-settings summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
 .feedback-form-grid em { color: var(--feedback-danger); font-style: normal; }
 .feedback-modal .modal-head h2 { color: var(--feedback-text); }
 .feedback-modal .modal-head button { color: var(--feedback-text-muted); }
