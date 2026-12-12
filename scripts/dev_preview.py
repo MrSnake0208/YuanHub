@@ -3,25 +3,20 @@ import fcntl
 import os
 from pathlib import Path
 import signal
-import socket
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
-from worktree_env import configuration
+from worktree_env import check_port, configuration
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def check_ports(ports):
     for index, port in enumerate(ports):
-        with socket.socket() as sock:
-            try:
-                sock.bind(('0.0.0.0' if index == 0 else '127.0.0.1', port))
-            except OSError as error:
-                raise RuntimeError(f'端口 {port} 已占用；请复用已有服务，不会终止占用者。') from error
+        check_port('0.0.0.0' if index == 0 else '127.0.0.1', port)
 
 
 def ready(url):

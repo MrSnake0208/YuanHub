@@ -296,15 +296,17 @@ if (( TUNNEL_ENABLED == 1 )); then
 fi
 
 # Vite/Boot must not silently use another task's port or kill its process.
-python3 - "$SERVICE_MODE" <<'CHECK_PORTS'
-import os, socket, sys
+python3 - "$SERVICE_MODE" "$ROOT_DIR/scripts" <<'CHECK_PORTS'
+import os, sys
+sys.path.insert(0, sys.argv[2])
+from worktree_env import check_port
+
 keys = ['YUANHUB_FRONTEND_PORT'] if sys.argv[1] == 'frontend' else ['SERVER_PORT'] if sys.argv[1] == 'backend' else ['SERVER_PORT','YUANHUB_FRONTEND_PORT']
 for key in keys:
-    with socket.socket() as sock:
-        try:
-            sock.bind(('0.0.0.0' if key == 'YUANHUB_FRONTEND_PORT' else '127.0.0.1', int(os.environ[key])))
-        except OSError:
-            raise SystemExit(f"{key}={os.environ[key]} 已被占用；请复用本树服务或检查冲突，不终止其它任务")
+    try:
+        check_port('0.0.0.0' if key == 'YUANHUB_FRONTEND_PORT' else '127.0.0.1', int(os.environ[key]))
+    except RuntimeError as error:
+        raise SystemExit(f'{key}={os.environ[key]} {error}')
 CHECK_PORTS
 if [[ "$SERVICE_MODE" != "frontend" ]]; then
     if [[ "$DATA_MODE" == containers ]]; then
