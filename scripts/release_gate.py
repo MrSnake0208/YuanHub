@@ -116,11 +116,13 @@ def validate_manifest(manifest, run, sha, component=None, release_version=None, 
         raise ValueError('frontend API configuration changed; prepare again')
 
 
-def verify(run_id, sha, component=None, release_version=None, api_base=None, phase='release'):
+def verify(run_id, sha, component=None, release_version=None, api_base=None, phase='release', *, manifest_cache=None):
     if not str(run_id).isdigit():
         raise ValueError('invalid run id')
     run = json.loads(command('gh', 'api', f'repos/{REPO}/actions/runs/{run_id}'))
     validate_run(run, sha, phase=phase)
+    if run['id'] != int(run_id):
+        raise ValueError('unexpected release check run')
     if phase == 'prepare':
         return run
     name = f'release-candidate-{run_id}-{run["run_attempt"]}'
@@ -130,17 +132,28 @@ def verify(run_id, sha, component=None, release_version=None, api_base=None, pha
     matches = [a for page in artifacts for a in page['artifacts'] if a['name'] == name]
     if len(matches) != 1 or matches[0]['expired']:
         raise ValueError('candidate evidence is missing or expired')
-    temp_root = ROOT / '.test-artifacts/release'
-    temp_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=temp_root) as folder:
-        command('gh', 'run', 'download', str(run_id), '--repo', REPO, '--name', name, '--dir', folder)
-        manifest = json.loads((Path(folder) / 'candidate.json').read_text())
+    # Only the immutable file is reusable within a single publish invocation.
+    # Always re-read live run status, expiry and artifact inventory above.
+    artifact = matches[0]
+    jar_name = f'yuanhub-backend-jar-{sha}-{run["run_attempt"]}'
+    jars = [a for page in artifacts for a in page['artifacts'] if a['name'] == jar_name and not a['expired']]
+    key = (sha, run['id'], run['run_attempt'], artifact.get('id'), artifact.get('digest'),
+           tuple((jar.get('id'), jar.get('digest')) for jar in jars))
+    if manifest_cache:
+        if key not in manifest_cache:
+            raise ValueError('candidate attempt or evidence changed during publication')
+        manifest = manifest_cache[key]
+    else:
+        temp_root = ROOT / '.test-artifacts/release'
+        temp_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=temp_root) as folder:
+            command('gh', 'run', 'download', str(run_id), '--repo', REPO, '--name', name, '--dir', folder)
+            manifest = json.loads((Path(folder) / 'candidate.json').read_text())
     validate_manifest(manifest, run, sha, component, release_version, api_base)
-    if manifest['versions'].get('backend'):
-        jar_name = f'yuanhub-backend-jar-{sha}-{run["run_attempt"]}'
-        jars = [a for page in artifacts for a in page['artifacts'] if a['name'] == jar_name and not a['expired']]
-        if len(jars) != 1:
-            raise ValueError('verified backend artifact missing or expired; prepare again')
+    if manifest['versions'].get('backend') and len(jars) != 1:
+        raise ValueError('verified backend artifact missing or expired; prepare again')
+    if manifest_cache is not None and artifact.get('id'):
+        manifest_cache[key] = manifest
     return manifest
 
 

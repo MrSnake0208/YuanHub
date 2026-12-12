@@ -16,6 +16,18 @@ def check_site(site):
     return hashlib.sha256((site / 'sw.js').read_bytes()).hexdigest()
 
 
+def site_digest(site):
+    # Only pulled candidates are sealed. Older tab links are added after verification.
+    digest = hashlib.sha256()
+    for path in sorted(site.rglob('*')):
+        if path.is_symlink():
+            raise ValueError('Unexpected link in prepared frontend')
+        if path.is_file() and path != site / 'deploy-meta.json':
+            digest.update(os.fsencode(path.relative_to(site)) + b'\0')
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def install(site, version, commit, api_base, digest):
     with tempfile.TemporaryDirectory(dir=site.parent, prefix='.incoming-') as incoming:
         archive = Path(incoming) / 'dist.tar.gz'
@@ -47,6 +59,8 @@ def install(site, version, commit, api_base, digest):
             raise ValueError('Frontend build-info differs from the frozen candidate')
         meta = dict(version=version, tag='frontend/v' + version, commit=commit,
                     apiBase=api_base, swSha256=check_site(stage), archiveSha256=digest)
+        if os.environ.get('PULL_KEY'):
+            meta.update(pullKey=os.environ['PULL_KEY'], siteSha256=site_digest(stage))
         (stage / 'deploy-meta.json').write_text(json.dumps(meta, separators=(',', ':')) + '\n')
         stage.rename(site)
 
@@ -104,7 +118,7 @@ def cleanup_releases(root, releases, switch, keep):
             if entry.is_symlink() or not entry.is_dir() or not (entry / 'deploy-meta.json').is_file():
                 continue
             # Only real release directories; unknown content is never touched.
-            if re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?(?:-[a-f0-9]{40})?', entry.name) and entry not in protected:
+            if re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?(?:-[a-f0-9]{40})?(?:-p[a-f0-9]{64})?', entry.name) and entry not in protected:
                 candidates.append(entry)
         candidates.sort(key=lambda entry: entry.stat().st_mtime, reverse=True)
         for stale in candidates[keep:]:
@@ -142,10 +156,15 @@ def run():
         keep = keep_releases_limit(args[0] if args else '')
     releases = root / 'releases'
     releases.mkdir(parents=True, exist_ok=True)
+    pull_key = os.environ.get('PULL_KEY')
+    if pull_key and not re.fullmatch('[a-f0-9]{64}', pull_key):
+        raise ValueError('Invalid pull identity')
     site = releases / f'{version}-{commit}'
+    if pull_key:
+        site = releases / f'{site.name}-p{pull_key}'
     legacy = releases / version
     current = root / 'current'
-    if not site.exists() and (legacy / 'deploy-meta.json').is_file():
+    if not pull_key and not site.exists() and (legacy / 'deploy-meta.json').is_file():
         old = json.loads((legacy / 'deploy-meta.json').read_bytes())
         if old.get('commit') == commit and old.get('version') == version:
             site = legacy
@@ -155,6 +174,9 @@ def run():
     if site.exists():
         meta = json.loads((site / 'deploy-meta.json').read_bytes())
         sw = check_site(site)
+        if pull_key and (meta.get('pullKey') != pull_key or
+                         (current.resolve() != site.resolve() and meta.get('siteSha256') != site_digest(site))):
+            raise ValueError('Prepared frontend changed; prepare again')
         if (meta.get('commit') != commit or meta.get('version') != version or
                 meta.get('apiBase', api_base if current.resolve() == site.resolve() else None) != api_base or
                 meta.get('swSha256', sw if site == legacy else None) != sw):

@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import shutil
 import sys
 import urllib.request
 
@@ -40,6 +41,28 @@ def write_json(path, value):
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def fetch_model(destination, cache=None):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    cached = cache / (MODEL_SHA256 + ".onnx") if cache else None
+    if cached and cached.is_file() and sha256(cached) == MODEL_SHA256:
+        shutil.copyfile(cached, destination)
+        print("Portrait model reused")
+        return
+    partial = destination.with_suffix(".download")
+    try:
+        with urllib.request.urlopen(MODEL_URL, timeout=60) as response, partial.open("wb") as f:
+            shutil.copyfileobj(response, f, length=1024 * 1024)
+        if sha256(partial) != MODEL_SHA256:
+            raise ValueError("Downloaded model checksum mismatch")
+        partial.replace(destination)
+        if cached:
+            cache.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(destination, cached.with_suffix(".tmp"))
+            cached.with_suffix(".tmp").replace(cached)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def load_image(path):
@@ -605,6 +628,7 @@ def main():
     parser.add_argument("--config", type=Path, default=HERE/"config.json")
     parser.add_argument("--model", type=Path, default=HERE/"models/anime-face-v1.4-s.onnx")
     parser.add_argument("--fetch-model", action="store_true")
+    parser.add_argument("--model-cache", type=Path)
     parser.add_argument("--input", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--manifest", type=Path)
@@ -615,19 +639,8 @@ def main():
     parser.add_argument("--single-png", type=Path, nargs=2, metavar=("INPUT", "OUTPUT"))
     args = parser.parse_args()
     if args.fetch_model:
-        destination, url, checksum = args.model, MODEL_URL, MODEL_SHA256
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        partial = destination.with_suffix(".download")
-        try:
-            with urllib.request.urlopen(url, timeout=60) as response, partial.open("wb") as f:
-                while chunk := response.read(1024*1024):
-                    f.write(chunk)
-            if sha256(partial) != checksum:
-                raise ValueError("Downloaded model checksum mismatch")
-            partial.replace(destination)
-        finally:
-            partial.unlink(missing_ok=True)
-        print(destination)
+        fetch_model(args.model, args.model_cache)
+        print(args.model)
         return 0
     config = read_json(args.config)
     validate(config)

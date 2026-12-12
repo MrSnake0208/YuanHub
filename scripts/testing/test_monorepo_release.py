@@ -127,6 +127,29 @@ class ReleaseGateTest(unittest.TestCase):
             self.assertEqual(gate.verify(12,SHA)['sha'],SHA)
         self.assertIn('release-candidate-12-1', calls.call_args.args)
 
+    def test_manifest_cache_rechecks_attempt_identity_expiration_and_jar(self):
+        run = successful_run()
+        evidence = dict(id=43, name='release-candidate-12-1', expired=False)
+        jar = dict(id=44, name='yuanhub-backend-jar-' + SHA + '-1', expired=False)
+        cache = {}
+        def gh(*args):
+            if '--slurp' in args:
+                return json.dumps([dict(artifacts=[evidence, jar])])
+            if 'download' in args:
+                Path(args[-1], 'candidate.json').write_text(json.dumps(manifest()))
+                return ''
+            return json.dumps(run)
+        with patch.object(gate, 'command', side_effect=gh) as calls:
+            for _ in range(2):
+                self.assertEqual(gate.verify(12, SHA, manifest_cache=cache), manifest())
+            self.assertEqual(1, sum('download' in c.args for c in calls.call_args_list))
+            self.assertEqual(2, sum('--slurp' in c.args for c in calls.call_args_list))
+            for obj, update in [(run, dict(conclusion='failure')), (run, dict(run_attempt=2)),
+                                (evidence, dict(id=55)), (evidence, dict(expired=True)),
+                                (jar, dict(expired=True)), (jar, dict(id=77))]:
+                with patch.dict(obj, update), self.assertRaises(ValueError):
+                    gate.verify(12, SHA, manifest_cache=cache)
+
     def test_frontend_activation_requires_selected_backend_readiness(self):
         with patch('sys.argv',['gate','--run','12','--commit',SHA,'--component','frontend','--version','1.2.3','--backend-url','https://api.example']), \
                 patch.object(gate,'verify',return_value=manifest()), \
@@ -176,6 +199,62 @@ else:
 
 
 class ReleasePlanTest(unittest.TestCase):
+    def test_pull_is_per_component_and_pinned_to_preparation(self):
+        config = {'YUANHUB_BACKEND_TRANSFER_MODE': 'pull'}
+        rows = release.plan('1.2.3', '4.5.6', SHA)
+        modes = release.transfer_modes(config, ['frontend', 'backend'])
+        self.assertEqual(modes, {'frontend': 'push', 'backend': 'pull'})
+        state = dict(sha=SHA, run_id=12, rows=rows, stress=False, transfer_modes=modes,
+                     baselines={'backend': {'commit': SHA}}, local_tests=local_tests(),
+                     frontend_prepare_run=frontend_prepared(), check_run=dict(attempt=1))
+        with patch.object(release, 'changed', return_value=[]):
+            with self.assertRaisesRegex(ValueError, 'backend prebuild'):
+                release.validate_preparation(state)
+            state['backend_prepare_run'] = dict(frontend_prepared(), run_id=14, attempt=1)
+            release.validate_preparation(state)
+        with self.assertRaisesRegex(ValueError, 'transfer mode changed'):
+            release.candidate_evidence(state, {})
+        with patch.object(release, 'verify', return_value=dict(manifest(), attempt=2)):
+            with self.assertRaisesRegex(ValueError, 'attempt changed'):
+                release.candidate_evidence(state, config)
+
+    def test_pull_queues_backend_only_after_successful_release_check(self):
+        args = argparse.Namespace(backend='4.5.6', frontend='1.2.3', stress=False, dry_run=False, no_changelog=True)
+        for success in (False, True):
+            events = []
+            def dispatch(workflow, inputs, title):
+                events.append(workflow)
+                if workflow != 'release-check.yml':
+                    self.assertEqual(inputs['transfer_mode'], 'pull')
+                    self.assertEqual(inputs['phase'], 'prepare')
+                return {'release-check.yml':12, 'frontend-release.yml':13, 'backend-release.yml':14}[workflow]
+
+            def wait(run_id):
+                result = dict(frontend_prepared(), run_id=run_id, attempt=1)
+                if run_id == 12:
+                    events.append('checked')
+                    if not success:
+                        result['conclusion'] = 'failure'
+                return result
+
+            with (patch.object(release, 'require_main', return_value=SHA),
+                  patch.object(release, 'variables', return_value=dict(YUANHUB_FRONTEND_TRANSFER_MODE='pull',
+                                                                      YUANHUB_BACKEND_TRANSFER_MODE='pull')),
+                  patch.object(release, 'deployed', return_value=dict(version='0.1.1', commit=SHA)),
+                  patch.object(release, 'changed', return_value=[]), patch.object(release, 'write_state'),
+                  patch.object(release, 'ensure_tag'), patch.object(release, 'candidate_evidence'),
+                  patch.object(release, 'run_local_tests', return_value=local_tests()),
+                  patch.object(release, 'dispatch', side_effect=dispatch),
+                  patch.object(release, 'wait_run', side_effect=wait),
+                  patch.object(release, 'command', side_effect=[SHA, ''])):
+                if success:
+                    release.prepare(args)
+                    self.assertLess(events.index('checked'), events.index('backend-release.yml'))
+                else:
+                    with self.assertRaisesRegex(ValueError, 'Prepare failed'):
+                        release.prepare(args)
+                    self.assertNotIn('backend-release.yml', events)
+
     def test_offline_preview_has_no_network_or_mutation(self):
         with patch('sys.argv',['release','--dry-run','--backend','0.1.40']), \
                 patch.object(release,'command',return_value=SHA) as read:
@@ -310,6 +389,30 @@ class ReleasePlanTest(unittest.TestCase):
                 patch.object(release, 'command', return_value='\0'.join(paths) + '\0'):
             self.assertEqual(paths, release.changed('frontend', baseline, SHA))
             self.assertEqual([], release.changed('backend', baseline, SHA))
+
+    def test_automatic_selection_excludes_only_known_tooling_and_keeps_shared_inputs(self):
+        def selected(*paths):
+            with patch.object(release, 'check_baseline_ancestor', return_value='b' * 40), \
+                    patch.object(release, 'command', return_value='\0'.join(paths) + '\0'):
+                return {c for c in ('frontend', 'backend')
+                        if any(map(release.deployable, release.changed(c, {'commit': 'b'*40}, SHA)))}
+        tools = ('dev.sh', 'scripts/worktree_env.py', 'scripts/testing/check.py', 'backend/src/test/A.kt',
+                 'backend/scripts/ci-unit-scope.py', '.github/workflows/ci.yml', 'frontend/behavior/foo.spec.js',
+                 'scripts/release.py', 'scripts/deploy/transfer-release.sh')
+        self.assertEqual(selected(*tools), set())
+        self.assertEqual(selected(*tools, 'frontend/src/App.vue'), {'frontend'})
+        self.assertEqual(selected('tools/release-card/template.html'), {'frontend'})
+        self.assertEqual(selected('frontend/docs/standards/page-development.md'), set())
+        self.assertEqual(selected('frontend/docs/developers/api.md'), {'frontend'})
+        self.assertEqual(selected('frontend/scripts/portraits/normalize.py'), {'backend'})
+        self.assertEqual(selected('backend/build.gradle.kts'), {'backend'})
+        self.assertEqual(selected('backend/src/main/resources/star/wear-restrictions.json'), {'backend','frontend'})
+        self.assertEqual(selected('future-shared-input'), {'backend','frontend'})
+        service = 'backend/src/main/kotlin/com/lhs/share/hub/service/recruitment/RecruitmentService.kt'
+        self.assertEqual(release.local_test_commands('backend', False, [service, *tools]),
+                         release.local_test_commands('backend', False, [service]))
+        self.assertEqual(release.local_test_commands('backend', False, tools),
+                         release.local_test_commands('backend', False, []))
 
     def test_prepare_runs_local_checks_and_both_actions_concurrently_and_rejects_failures(self):
         for failure in ('local', 'check', 'frontend', 'head', 'dirty', None):
@@ -461,12 +564,16 @@ class ReleasePlanTest(unittest.TestCase):
 
     def test_backend_failure_prevents_frontend_and_success_is_ordered(self):
         args = argparse.Namespace(dry_run=False,yes=True)
-        for fail in (True,False):
+        for fail, pull in ((True, False), (False, False), (False, True)):
             state = dict(sha=SHA,run_id=12,rows=release.plan('1.2.3','4.5.6',SHA),
                          stress=False,local_tests=local_tests(),frontend_prepare_run=frontend_prepared(),
                          changelog=dict(announce=False),
                          baselines={c:dict(version='0.0.1',commit='b'*40) for c in ('backend','frontend')})
             calls = []
+            if pull:
+                state['transfer_modes'] = dict(frontend='pull', backend='pull')
+                state['frontend_prepare_run']['attempt'] = 1
+                state['backend_prepare_run'] = dict(frontend_prepared(), run_id=14, attempt=1)
             def cmd(*args):
                 if 'watch' in args and fail:
                     raise subprocess.CalledProcessError(1,args)
@@ -475,7 +582,7 @@ class ReleasePlanTest(unittest.TestCase):
                 calls.append(c)
                 return dict(version='4.5.6' if c=='backend' else '1.2.3',commit=SHA) if calls.count(c)%2==0 else state['baselines'][c]
             with patch.object(release,'require_main'), patch.object(release,'variables',return_value=dict(YUANHUB_MONOREPO_DEPLOY_ENABLED='true')), \
-                    patch.object(release,'run_status',return_value=frontend_prepared()), \
+                    patch.object(release,'run_status',side_effect=lambda run: dict(frontend_prepared(), run_id=run, attempt=1)), \
                     patch.object(release,'candidate_evidence'),patch.object(release,'command',side_effect=cmd), \
                     patch.object(release,'ensure_tag'),patch.object(release,'write_state'), \
                     patch.object(release,'deployed',side_effect=deployed),patch.object(release,'dispatch',return_value=55) as dispatch:
@@ -488,6 +595,11 @@ class ReleasePlanTest(unittest.TestCase):
                     self.assertEqual(['backend','backend','frontend','frontend'],calls)
                     self.assertNotIn('announce', dispatch.call_args_list[0].args[1])
                     self.assertEqual('false', dispatch.call_args_list[1].args[1]['announce'])
+                    if pull:
+                        self.assertEqual([c.args[1]['transfer_mode'] for c in dispatch.call_args_list], ['pull', 'pull'])
+                        self.assertEqual(dispatch.call_args_list[1].args[1]['prepared_run'], '13-1')
+                    else:
+                        self.assertNotIn('transfer_mode', dispatch.call_args_list[1].args[1])
 
 
 if __name__ == '__main__':

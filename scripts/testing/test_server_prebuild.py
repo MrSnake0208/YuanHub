@@ -4,9 +4,11 @@ Run: python3 scripts/testing/test_server_prebuild.py
 Compilers, service commands, curl and sleep are replaced; no real services are used.
 """
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import signal
 import subprocess
@@ -15,6 +17,7 @@ import tempfile
 import tarfile
 import time
 import unittest
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,6 +48,17 @@ if name in ('systemctl', 'nginx'):
     sys.exit(0)
 if name == 'java':
     print('openjdk version "21.0.1"', file=sys.stderr)
+elif name == 'ssh-keyscan':
+    print('fixture key')
+elif name == 'ssh':
+    assert 'fixture-token' not in args[-1] and 'fixture-secret' not in args[-1]
+    sys.exit(subprocess.run(['sh', '-c', args[-1]]).returncode)
+elif name == 'gh':
+    if '--slurp' in args:
+        print(json.dumps([dict(artifacts=[json.loads(os.environ['ARTIFACT'])])]))
+    else:
+        print(json.dumps(dict(id=13, head_sha=os.environ['REQUESTED_COMMIT'], head_branch='main', event='workflow_dispatch',
+                             path='.github/workflows/frontend-release.yml',run_attempt=1,status='completed',conclusion='success')))
 elif name == 'javac':
     print('javac 21.0.1')
 elif name == 'node':
@@ -52,6 +66,8 @@ elif name == 'node':
 elif name == 'python3':
     if args[:2] != ['-m', 'venv']:
         os.execv(sys.executable, [sys.executable, *args])
+    if os.environ.get('FAIL_VENV'):
+        sys.exit(1)
     interpreter = pathlib.Path(args[2]) / 'bin' / 'python'
     interpreter.parent.mkdir(parents=True)
     interpreter.write_text('#!/bin/sh\nexit 0\n')
@@ -215,6 +231,95 @@ class ServerPrebuildTest(unittest.TestCase):
     def assert_ok(self, result):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
+    def pull_fixture(self, component):
+        # Real SSH payload and downloader, with a local shell and an in-memory HTTP response.
+        for tool in ('ssh-keyscan', 'ssh', 'gh'):
+            self.proxy(self.bin / tool)
+        scripts = self.root / 'scripts/deploy'
+        scripts.mkdir(parents=True)
+        for name in ('pull_release.py', 'pull_receiver.py', 'frontend-receiver.py'):
+            shutil.copy(ROOT / 'scripts/deploy' / name, scripts)
+        deploy = self.root / 'backend/deploy'
+        deploy.mkdir(parents=True)
+        shutil.copy(ROOT / 'backend/deploy/blue-green-deploy.sh', deploy)
+        (scripts / 'download_artifact.py').write_text("""
+import io, http.client, os, pathlib
+from unittest.mock import MagicMock
+data = (pathlib.Path(os.environ['SERVER_FIXTURE']) / 'artifact.zip').read_bytes()
+def response():
+    stream = io.BytesIO(data)
+    stream.status = 206
+    stream.length = len(data)
+    stream.getheader = lambda k, default=None: f'bytes 0-{len(data)-1}/{len(data)}' if k == 'Content-Range' else default
+    return stream
+http.client.HTTPSConnection = MagicMock()
+http.client.HTTPSConnection.return_value.getresponse.side_effect = response
+""" + (ROOT / 'scripts/deploy/download_artifact.py').read_text())
+        archive = self.root / 'artifact.zip'
+        if component == 'frontend':
+            self.bootstrap_frontend()
+            with ZipFile(archive, 'w') as z:
+                z.write(self.root / 'frontend.tar.gz', 'frontend-dist.tar.gz')
+            name, version = f'yuanhub-frontend-12-{self.sha}-1-1', '0.0.1-beta.20'
+        else:
+            self.bootstrap_backend()
+            with ZipFile(self.ci_jar, 'a') as jar:
+                jar.writestr('BOOT-INF/classes/git.properties', 'git.commit.id=' + self.sha)
+                jar.writestr('META-INF/build-info.properties', 'build.version=0.1.13')
+            with ZipFile(archive, 'w') as z:
+                z.write(self.ci_jar, 'service.jar')
+            name, version = f'yuanhub-backend-jar-{self.sha}-1', '0.1.13'
+        source = dict(id=123, name=name, expired=False, size_in_bytes=archive.stat().st_size,
+                      digest='sha256:' + hashlib.sha256(archive.read_bytes()).hexdigest())
+        self.env.update(DEPLOY_HOST='fixture', DEPLOY_USER='fixture', DEPLOY_KEY='fixture-secret',
+                        GH_TOKEN='fixture-token', GITHUB_REPOSITORY='MrSnake0208/YuanHub', REPO_VISIBILITY='public', CHECK_RUN='12',
+                        GITHUB_RUN_ID='13', GITHUB_RUN_ATTEMPT='1', PREPARED_RUN='13-1', ARTIFACT=json.dumps(source),
+                        TRANSFER_MODE='pull', REQUESTED_MODE='pull', CI_ARTIFACT_SUFFIX=self.sha+'-1',
+                        REQUESTED_COMMIT=self.sha, RELEASE_TAG=f'{component}/v{version}', DRAIN_SECONDS='0')
+
+        def execute(phase, **override):
+            return subprocess.run([sys.executable, str(scripts / 'pull_release.py'), component],
+                                  env=dict(self.env, DEPLOY_PHASE=phase) | override,
+                                  text=True, capture_output=True, timeout=20)
+        return execute
+
+    def test_frontend_pull_requires_same_attempt_and_intact_site(self):
+        pull = self.pull_fixture('frontend')
+        current = self.server / 'current'
+        self.assertNotEqual(pull('prepare', REPO_VISIBILITY='private').returncode, 0)
+        self.assertEqual([], self.events('ssh'))
+        self.assertNotEqual(pull('release').returncode, 0)
+        self.assert_ok(pull('prepare'))
+        (self.root / 'artifact.zip').unlink()  # Activation cannot download again.
+        self.assertNotEqual(pull('release', PREPARED_RUN='13-2').returncode, 0)
+        site = next((self.server / 'releases').glob('*-p*'))
+        asset = site / 'assets/app.js'
+        asset.write_text('modified')
+        self.assertNotEqual(pull('release').returncode, 0)
+        self.assertEqual(current.resolve().name, 'old')
+        asset.write_text('fixture frontend')
+        self.assert_ok(pull('release'))
+        self.assertEqual(current.resolve(), site)
+
+    def test_backend_pull_verifies_before_start_and_preserves_rollback(self):
+        pull = self.pull_fixture('backend')
+        before = self.active_backend()
+        source = json.loads(self.env['ARTIFACT'])
+        self.assertNotEqual(pull('prepare', ARTIFACT=json.dumps(dict(source, digest='sha256:'+'0'*64))).returncode, 0)
+        self.assertEqual([], list((self.server / 'releases').glob('*-p*')))
+        self.assert_ok(pull('prepare'))
+        (self.root / 'artifact.zip').unlink()
+        self.assertNotEqual(pull('release', ARTIFACT=json.dumps(dict(source, id=456))).returncode, 0)
+        jar = next((self.server / 'releases').glob('*-p*/app.jar'))
+        jar.write_bytes(b'corrupt')
+        self.assertNotEqual(pull('release').returncode, 0)
+        self.assertEqual([], self.events('sudo'))
+        shutil.copyfile(self.ci_jar, jar)
+        self.assertNotEqual(pull('release', PUBLIC_FAIL='1').returncode, 0)
+        self.assertEqual(before, self.active_backend())
+        self.assert_ok(pull('release'))
+        self.assertEqual((self.server / 'state/active-slot').read_text(), 'green\n')
+
     def test_backend_prepare_needs_no_live_services_and_reuses_artifact(self):
         # No slots, shared environment, Nginx upstream or running application are present.
         del self.env['PRODUCT_VERSION']
@@ -235,6 +340,60 @@ class ServerPrebuildTest(unittest.TestCase):
         self.assertEqual(before, self.active_backend())
         self.assertEqual([], self.events('sudo'))
         self.assertFalse((self.server / 'releases/v0.1.13').exists())
+
+    def test_portrait_environment_is_pinned_per_dependency_set(self):
+        def prepare(version):
+            self.assert_ok(self.backend(RELEASE_VERSION=version))
+            return (self.server / 'releases' / version / 'portrait-normalizer/.venv').resolve(strict=True)
+        first = prepare('v0.1.13')
+        self.assertEqual(first, prepare('v0.1.14'))
+        with ZipFile(self.ci_jar, 'w') as jar:
+            prefix = 'BOOT-INF/classes/portrait-normalizer/'
+            jar.writestr(prefix + 'config.json', '{"references":[]}')
+            jar.writestr(prefix + 'normalize.py', '')
+            jar.writestr(prefix + 'requirements.txt', 'fixture==2\n')
+        self.assertNotEqual(first, prepare('v0.1.15'))
+        self.assertTrue((first / 'bin/python').is_file())
+        self.assertEqual(len([e for e in self.events('python3') if e['args'][:2] == ['-m', 'venv']]), 2)
+
+    def test_unusable_environment_rebuild_keeps_previous_release_pinned(self):
+        self.assert_ok(self.backend())
+        previous = self.server / 'releases/v0.1.13/portrait-normalizer/.venv'
+        original = previous.resolve(strict=True)
+        (original / 'bin/python').write_text('#!/bin/sh\nexit 1\n')
+        self.assertNotEqual(self.backend(RELEASE_VERSION='v0.1.14', FAIL_VENV='1').returncode, 0)
+        self.assertFalse((self.server / 'releases/v0.1.14').exists())
+        self.assert_ok(self.backend(RELEASE_VERSION='v0.1.14'))
+        current = self.server / 'releases/v0.1.14/portrait-normalizer/.venv'
+        self.assertNotEqual(current.resolve(strict=True), original)
+        self.assertEqual(previous.resolve(strict=True), original)
+
+    def test_same_version_and_commit_cannot_reuse_different_jar(self):
+        self.assert_ok(self.backend())
+        installed = self.server / 'releases/v0.1.13/app.jar'
+        original = installed.read_bytes()
+        self.ci_jar.write_bytes(b'different jar')
+        self.assertNotEqual(self.backend().returncode, 0)
+        self.assertEqual(installed.read_bytes(), original)
+
+    def test_portrait_model_cache_checks_digest_and_isolates_old_releases(self):
+        with patch.dict(sys.modules, {'numpy': Mock(), 'PIL': Mock()}):
+            fetch = runpy.run_path(str(ROOT / 'frontend/scripts/portraits/normalize.py'))['fetch_model']
+        payload = b'model'
+        digest = hashlib.sha256(payload).hexdigest()
+        cache = self.root / 'models'
+        first, second = self.root / 'first', self.root / 'second'
+        with patch.dict(fetch.__globals__, MODEL_SHA256=digest), \
+                patch('urllib.request.urlopen', side_effect=[io.BytesIO(payload), io.BytesIO(b'bad')]) as download:
+            fetch(first, cache)
+            fetch(second, cache)
+            self.assertEqual(download.call_count, 1)
+            self.assertEqual(second.read_bytes(), payload)
+            (cache / (digest + '.onnx')).write_bytes(b'corrupt')
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                fetch(self.root / 'third', cache)
+            self.assertFalse((self.root / 'third').exists())
+            self.assertEqual(first.read_bytes(), payload)
 
     def assert_backend_preserves_slot_rollback_artifact(self, slot):
         self.bootstrap_backend(jar_version='v0.1.13')

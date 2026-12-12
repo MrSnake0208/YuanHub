@@ -37,6 +37,10 @@ esac
 
 RELEASES_DIR="$BACKEND_ROOT/releases"
 RELEASE_DIR="$RELEASES_DIR/$RELEASE_VERSION"
+if [ -n "${PULL_KEY:-}" ]; then
+  [[ "$PULL_KEY" =~ ^[a-f0-9]{64}$ && "${PULL_JAR_SHA256:-}" =~ ^[a-f0-9]{64}$ ]] || exit 1
+  RELEASE_DIR="$RELEASE_DIR-p$PULL_KEY"
+fi
 SLOTS_DIR="$BACKEND_ROOT/slots"
 STATE_DIR="$BACKEND_ROOT/state"
 ACTIVE_SLOT_FILE="$STATE_DIR/active-slot"
@@ -76,7 +80,7 @@ cleanup_old_releases() {
     [ -n "$name" ] || continue
     entry="$RELEASES_DIR/$name"
     [ -d "$entry" ] && [ ! -L "$entry" ] || continue
-    [[ "$name" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]] || continue
+    [[ "$name" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?(-p[a-f0-9]{64})?$ ]] || continue
     if [ "$name" = "$protected_blue" ] || [ "$name" = "$protected_green" ]; then
       continue
     fi
@@ -202,13 +206,18 @@ reuse_release=0
 if [ -f "$meta_file" ] && [ -f "$RELEASE_DIR/app.jar" ]; then
   meta_commit="$(python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get("commit") or ""))' "$meta_file" 2>/dev/null || true)"
   meta_version="$(python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get("version") or ""))' "$meta_file" 2>/dev/null || true)"
-  if [ "$meta_commit" = "$RELEASE_COMMIT" ] && [ "$meta_version" = "$RELEASE_VERSION" ]; then
+  if [ "$meta_commit" = "$RELEASE_COMMIT" ] && [ "$meta_version" = "$RELEASE_VERSION" ] &&
+     cmp -s "$PREBUILT_JAR" "$RELEASE_DIR/app.jar"; then
     reuse_release=1
     echo "Reusing CI release $RELEASE_DIR"
   fi
 fi
 
 if [ "$reuse_release" -ne 1 ]; then
+  if [ -n "${PULL_KEY:-}" ] && [ "$DEPLOY_PHASE" = release ]; then
+    echo "Pull candidate missing or changed; prepare again" >&2
+    exit 1
+  fi
   # Both slots may reference rollback artifacts, including the stopped slot.
   for slot in blue green; do
     if [ -f "$SLOTS_DIR/$slot.env" ] && grep -qFx "YUANHUB_JAR=$RELEASE_DIR/app.jar" "$SLOTS_DIR/$slot.env"; then
@@ -238,16 +247,47 @@ with ZipFile(sys.argv[1]) as jar:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(jar.read(prefix + name))
 PY
-  python3 -m venv "$portrait_dir/.venv"
-  "$portrait_dir/.venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: -r "$portrait_dir/requirements.txt"
-  "$portrait_dir/.venv/bin/python" -B "$portrait_dir/normalize.py" --fetch-model
+  # Venv entry points contain absolute paths. Build once at the final path,
+  # and keep existing releases pinned to their own interpreter and dependencies.
+  cache="$STATE_DIR/portrait-runtime"
+  mkdir -p "$cache"
+  env_key="$(python3 - "$portrait_dir/requirements.txt" <<'PY'
+import hashlib, pathlib, sys, sysconfig
+runtime = (sys.executable, sys.version, sysconfig.get_platform(), sysconfig.get_config_var('SOABI'))
+print(hashlib.sha256(repr(runtime).encode() + b'\0' + pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())
+PY
+)"
+  (
+    flock -x 8
+    index="$cache/env-$env_key"
+    venv=$(readlink "$index" || true)
+    if [[ "$venv" == "$cache"/venv.* ]] &&
+       "$venv/bin/python" -I -B -c 'import PIL, numpy, onnxruntime'; then
+      echo "Portrait environment reused"
+    else
+      # Publish the index only after a successful import. Even if interrupted,
+      # previously deployed versions point directly at their original path.
+      venv=$(mktemp -d "$cache/venv.XXXXXXXX")
+      trap 'rm -rf -- "$venv"' EXIT
+      python3 -m venv "$venv"
+      "$venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: -r "$portrait_dir/requirements.txt"
+      "$venv/bin/python" -I -B -c 'import PIL, numpy, onnxruntime'
+      chmod 0755 "$venv"
+      trap - EXIT
+      ln -sfn "$venv" "$index"
+      echo "Portrait environment created"
+    fi
+    ln -s "$venv" "$portrait_dir/.venv"
+    "$venv/bin/python" -I -B "$portrait_dir/normalize.py" --fetch-model --model-cache "$cache/models"
+  ) 8>"$cache/install.lock"
   python3 - "$stage_dir/deploy-meta.json" "$RELEASE_VERSION" "$RELEASE_COMMIT" <<'PY'
-import json, sys
+import json, os, sys
 from datetime import datetime, timezone
 path, version, commit = sys.argv[1:]
 with open(path, "w", encoding="utf-8") as fh:
     json.dump(
-        {"version": version, "commit": commit, "builtAt": datetime.now(timezone.utc).isoformat()},
+        {"version": version, "commit": commit, "builtAt": datetime.now(timezone.utc).isoformat(),
+         **({"jarSha256": os.environ["PULL_JAR_SHA256"]} if os.environ.get("PULL_KEY") else {})},
         fh,
         ensure_ascii=False,
         separators=(",", ":"),
