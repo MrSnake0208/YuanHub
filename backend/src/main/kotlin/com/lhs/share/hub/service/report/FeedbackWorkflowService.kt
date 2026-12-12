@@ -70,6 +70,9 @@ class FeedbackWorkflowService(
                 "反馈摘要：${updated.content.take(100)}\n调整说明：${reason.take(100)}",
                 "FEEDBACK",
                 id,
+                actorUserId = actor,
+                summary = reason.take(200),
+                eventKind = "FEEDBACK_AREA_CHANGED",
             )
         }
         return updated

@@ -1064,7 +1064,7 @@ async function handleForbidden(value) {
 let stopNotificationRefresh = null
 
 async function refreshOpenFeedback(notification) {
-  if (!isMounted || !hasManagePermission.value) return false
+  if (notification.side === 'personal' || !isMounted || !hasManagePermission.value) return false
   if (selectedId.value !== String(notification.refId)) {
     if (notification.kind === 'FEEDBACK_MESSAGE_FROM_REPORTER') {
       void feedbackUnreadStore.refreshFeedbackUnread({ force: true })

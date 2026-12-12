@@ -46,4 +46,14 @@ data class Notification(
      */
     val readAt: Instant? = null,
     val createdAt: Instant = Instant.now(),
+    val eventCount: Int = 1,
+    val events: List<NotificationEvent> = emptyList(),
+) : Serializable
+
+/** 事件按发生顺序入库。历史通知在第一次合并时只能保留原正文和时间。 */
+data class NotificationEvent(
+    val kind: String,
+    val actorUserId: String?,
+    val summary: String,
+    val createdAt: Instant,
 ) : Serializable

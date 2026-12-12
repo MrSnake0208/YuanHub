@@ -54,6 +54,26 @@ function clearToasts() {
   notificationRealtimeState.toasts = []
 }
 
+// 合并时通知 ID 不变。跨标签认领同一条动态，浮条仍按卡片 ID 原位替换。
+function revision(item) {
+  return item.eventCount > 1 ? `${item.id}:${item.eventCount}` : item.id
+}
+
+// 一次刷新可能同时拿到回复和随后合并的状态变更。
+function newMessage(item, previousCount) {
+  if (item.readAt || item.refType !== 'FEEDBACK' || !item.refId || item.canViewTicket === false) return null
+  if (['FEEDBACK_REPLY', 'FEEDBACK_MESSAGE_FROM_REPORTER'].includes(item.kind)) return item
+  const index = item.events?.findIndex(event => event.kind === 'FEEDBACK_REPLY') ?? -1
+  if (index < 0 || item.eventCount - index <= previousCount) return null
+  return {
+    ...item,
+    eventCount: item.eventCount - index,
+    kind: 'FEEDBACK_REPLY',
+    title: '你的反馈有新回复',
+    body: item.events[index].summary
+  }
+}
+
 export function startNotificationRealtime() {
   setNotificationRealtimeManaged(true)
   const unsubscribeUnread = subscribeNotificationUnread({ details: true })
@@ -66,7 +86,7 @@ export function startNotificationRealtime() {
     clearToasts()
     notificationRealtimeState.connected = false
     if (!userId) { session = null; return }
-    const current = { closed: false, stream: null, openCount: 0, seen: new Set(), unreadIds: new Set(), pending: new Map(), baseline: false, running: false, dirty: false }
+    const current = { closed: false, stream: null, openCount: 0, seen: new Map(), unreadIds: new Set(), pending: new Map(), baseline: false, running: false, dirty: false }
     session = current
     const active = () => !current.closed && identity() === userId
 
@@ -83,8 +103,9 @@ export function startNotificationRealtime() {
         }
         if (refreshed) { current.dirty = true; continue }
         if (!active()) return
-        const claim = await claimFeedbackNotification(userId, id, canPlayNotificationSound(), active)
+        const claim = await claimFeedbackNotification(userId, revision(notification), canPlayNotificationSound(), active)
         if (!active() || !claim.claimed || document.visibilityState === 'hidden') continue
+        dismissFeedbackNotification(id)
         notificationRealtimeState.toasts.push(notification)
         while (notificationRealtimeState.toasts.length > 3) dismissFeedbackNotification(notificationRealtimeState.toasts[0].id)
         resumeFeedbackNotification(id)
@@ -101,16 +122,17 @@ export function startNotificationRealtime() {
           current.dirty = false
           const items = await refreshNotificationUnreadDetails({ force })
           if (!active() || !notificationUnreadState.detailsLoaded || notificationUnreadState.detailsError) return
-          const added = items.filter(item => item.id && !current.seen.has(item.id))
+          const added = items.filter(item => item.id && (item.eventCount || 1) > (current.seen.get(item.id) || 0))
           const unreadIds = new Set(items.map(item => item.id))
           const changed = added.length || unreadIds.size !== current.unreadIds.size || [...current.unreadIds].some(id => !unreadIds.has(id))
           current.unreadIds = unreadIds
-          items.forEach(item => current.seen.add(item.id))
           if (current.baseline && added.length) {
             for (const item of added) {
-              if (!item.readAt && item.refType === 'FEEDBACK' && item.refId && ['FEEDBACK_REPLY', 'FEEDBACK_MESSAGE_FROM_REPORTER'].includes(item.kind)) current.pending.set(item.id, item)
+              const message = newMessage(item, current.seen.get(item.id) || 0)
+              if (message) current.pending.set(item.id, message)
             }
           }
+          for (const item of added) current.seen.set(item.id, item.eventCount || 1)
           if (current.baseline && changed) window.dispatchEvent(new CustomEvent(NOTIFICATION_RECEIVED_EVENT))
           current.baseline = true
           if (!current.stream) {

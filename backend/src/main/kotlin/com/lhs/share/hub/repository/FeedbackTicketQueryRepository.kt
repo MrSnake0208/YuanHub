@@ -93,7 +93,10 @@ class FeedbackTicketQueryRepository(
             Criteria.where("userId").`is`(userId)
                 .and("readAt").`is`(null)
                 .and("refType").`is`("FEEDBACK")
-                .and("kind").`is`("FEEDBACK_REPLY"),
+                .orOperator(
+                    Criteria.where("kind").`is`("FEEDBACK_REPLY"),
+                    Criteria.where("events.kind").`is`("FEEDBACK_REPLY"),
+                ),
         )
         val refs = template.findDistinct(
             unreadReplies,

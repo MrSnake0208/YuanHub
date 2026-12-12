@@ -702,6 +702,8 @@ class FeedbackReportService(
                         refType = "FEEDBACK",
                         refId = ticketId,
                         messageIndex = FeedbackWorkflow.lastReporterIndex(saved),
+                        actorUserId = currentUserId,
+                        summary = request.content.take(200),
                     )
                 }
         }
@@ -716,6 +718,8 @@ class FeedbackReportService(
                 body = "管理员回复了你的反馈: \"${request.content.take(100)}\"",
                 refType = "FEEDBACK",
                 refId = ticketId,
+                actorUserId = currentUserId,
+                summary = request.content.take(200),
             )
         }
 
@@ -831,6 +835,8 @@ class FeedbackReportService(
                 body = "反馈摘要：${ticket.content.take(100)}\n管理员将你的反馈状态更新为: $statusLabel",
                 refType = "FEEDBACK",
                 refId = ticketId,
+                actorUserId = currentUserId,
+                summary = newStatus,
             )
         }
 
@@ -904,6 +910,7 @@ class FeedbackReportService(
                     refType = "FEEDBACK",
                     refId = ticketId,
                     messageIndex = 0,
+                    actorUserId = ticket.reporterUserId,
                 )
             }
     }

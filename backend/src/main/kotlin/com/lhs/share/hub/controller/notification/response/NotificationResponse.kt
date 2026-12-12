@@ -21,4 +21,28 @@ data class NotificationResponse(
     val readAt: Instant?,
     @JsonProperty("created_at")
     val createdAt: Instant,
+    val side: String,
+    @JsonProperty("can_view_ticket")
+    val canViewTicket: Boolean?,
+    @JsonProperty("event_count")
+    val eventCount: Int,
+    val events: List<NotificationEventResponse>,
+    @JsonProperty("feedback_summary")
+    val feedbackSummary: String?,
+    val product: String?,
+    @JsonProperty("category_label")
+    val categoryLabel: String?,
+    @JsonProperty("reporter_name")
+    val reporterName: String?,
+    @JsonProperty("feedback_status")
+    val feedbackStatus: String?,
+)
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class NotificationEventResponse(
+    val kind: String,
+    val actor: String?,
+    val summary: String,
+    @JsonProperty("created_at")
+    val createdAt: Instant,
 )

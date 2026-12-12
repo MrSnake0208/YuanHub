@@ -17,8 +17,21 @@ function normalizeCount(value) {
 
 export function normalizeNotification(notification) {
   if (!notification || typeof notification !== 'object') return null
+  const events = Array.isArray(notification.events) ? notification.events.map(event => ({
+    ...event,
+    createdAt: firstDefined(event, 'createdAt', 'created_at')
+  })) : []
+  const manage = ['FEEDBACK_ASSIGNED', 'FEEDBACK_MESSAGE_FROM_REPORTER', 'FEEDBACK_DEV_HANDOFF', 'FEEDBACK_DEV_RETURN'].includes(notification.kind)
   return {
     ...notification,
+    side: notification.side || (manage ? 'manage' : 'personal'),
+    canViewTicket: firstDefined(notification, 'canViewTicket', 'can_view_ticket'),
+    eventCount: normalizeCount(firstDefined(notification, 'eventCount', 'event_count')) || 1,
+    events,
+    feedbackSummary: firstDefined(notification, 'feedbackSummary', 'feedback_summary'),
+    feedbackStatus: firstDefined(notification, 'feedbackStatus', 'feedback_status'),
+    categoryLabel: firstDefined(notification, 'categoryLabel', 'category_label'),
+    reporterName: firstDefined(notification, 'reporterName', 'reporter_name'),
     id: firstDefined(notification, 'id') || '',
     kind: firstDefined(notification, 'kind') || '',
     title: firstDefined(notification, 'title') || '',
@@ -40,7 +53,10 @@ export function normalizeNotificationList(data) {
         : []
   const value = data && typeof data === 'object' ? data : {}
   const rawTotal = firstDefined(value, 'total')
+  const sides = firstDefined(value, 'unreadBySide', 'unread_by_side')
   return {
+    allTotal: normalizeCount(firstDefined(value, 'allTotal', 'all_total', 'total')),
+    unreadBySide: { manage: normalizeCount(sides?.manage), personal: normalizeCount(sides?.personal) },
     notifications: source.map(normalizeNotification).filter(Boolean),
     total: rawTotal == null ? source.length : normalizeCount(rawTotal),
     unreadCount: normalizeCount(firstDefined(value, 'unreadCount', 'unread_count')),
@@ -70,6 +86,7 @@ export async function listNotifications(params = {}) {
   if (params.page != null) qs.set('page', String(params.page))
   if (params.pageSize != null) qs.set('pageSize', String(params.pageSize))
   if (params.unreadOnly != null) qs.set('unreadOnly', String(params.unreadOnly))
+  if (params.side && params.side !== 'all') qs.set('side', params.side)
   const query = qs.toString()
   return normalizeNotificationList(await request(`/v1/notifications${query ? '?' + query : ''}`, { auth: true }))
 }
@@ -128,7 +145,7 @@ export function getUnreadFeedbackNotificationRefs(notifications) {
   const seen = new Set()
   return notifications.reduce((refs, item) => {
     const notification = normalizeNotification(item)
-    if (!notification || notification.readAt || notification.refType !== 'FEEDBACK' || !notification.refId) return refs
+    if (!notification || notification.side === 'manage' || notification.readAt || notification.refType !== 'FEEDBACK' || !notification.refId) return refs
     const refId = String(notification.refId)
     if (seen.has(refId)) return refs
     seen.add(refId)
@@ -137,7 +154,7 @@ export function getUnreadFeedbackNotificationRefs(notifications) {
   }, [])
 }
 
-// 详情打开成功后只标记该反馈引用下的通知。
+// 个人详情只读提交人侧，管理提醒由管理详情按消息边界清除。
 export async function markFeedbackNotificationsRead(refId, notifications) {
   const normalizedRefId = refId == null ? '' : String(refId)
   if (!normalizedRefId) return []
@@ -148,7 +165,7 @@ export async function markFeedbackNotificationsRead(refId, notifications) {
   const matches = source
     .map(normalizeNotification)
     .filter(item => {
-      if (!item || item.readAt || item.refType !== 'FEEDBACK' || String(item.refId) !== normalizedRefId || !item.id || seenIds.has(item.id)) {
+      if (!item || item.side === 'manage' || item.readAt || item.refType !== 'FEEDBACK' || String(item.refId) !== normalizedRefId || !item.id || seenIds.has(item.id)) {
         return false
       }
       seenIds.add(item.id)

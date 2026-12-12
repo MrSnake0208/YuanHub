@@ -384,8 +384,14 @@ onBeforeRouteUpdate(() => !(formBusy.value || replyBusy.value))
 const confirmNewFeedbackDiscard = useUnsavedChanges(newFeedbackDirty, '反馈草稿', { allowHashChange: true })
 const confirmReplyDiscard = useUnsavedChanges(replyDirty, '补充消息草稿', { allowHashChange: true })
 const unreadFeedbackIds = computed(() => notificationUnreadState.feedbackRefIds)
+function unreadReplies(item) {
+  if (item.refType !== 'FEEDBACK') return []
+  if (item.events?.length) return item.events.filter(event => event.kind === 'FEEDBACK_REPLY')
+  return item.kind === 'FEEDBACK_REPLY' ? [item] : []
+}
+
 const unreadReplyIds = computed(() => notificationUnreadState.unreadNotifications
-  .filter(item => item.refType === 'FEEDBACK' && item.kind === 'FEEDBACK_REPLY')
+  .filter(item => unreadReplies(item).length)
   .map(item => item.refId))
 let loadRequestId = 0
 let detailRequestId = 0
@@ -647,7 +653,7 @@ async function loadFeedbackDetail(id, { background = false } = {}) {
     if (!detail.viewerIsReporter) throw new Error('该工单不属于我的反馈')
     const key = validProduct(detail.product) || feedbackProductForCategory(detail.workArea)
     if (!background || !showNewForm.value) activateProduct(key)
-    const firstReply = unread.filter(item => item.refType === 'FEEDBACK' && item.refId === id && item.kind === 'FEEDBACK_REPLY')
+    const firstReply = unread.filter(item => item.refId === id).flatMap(unreadReplies)
       .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]
     const firstUnreadMessageId = firstReply && detail.messages
       .findLast(message => message.isAdmin && Date.parse(message.createdAt) <= Date.parse(firstReply.createdAt))?.id
@@ -808,7 +814,7 @@ function handleDetailEscape() {
 }
 
 async function refreshOpenFeedback(notification) {
-  if (!isMounted || previewSelection.value || detailLoading.value || replyBusy.value || selectedId.value !== String(notification.refId)) return false
+  if (notification.side === 'manage' || !isMounted || previewSelection.value || detailLoading.value || replyBusy.value || selectedId.value !== String(notification.refId)) return false
   return await loadFeedbackDetail(selectedId.value, { background: true }) === true
 }
 

@@ -1,56 +1,195 @@
-/* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (max-width: 1199px) {
-.page-notifications > main { margin-left: 0; min-height: 100vh; min-height: 100dvh; min-width: 0; }
-.notifications-main { padding-bottom: 0 }
-.notifications-workspace { padding-top: 0; }
-.page-header-description a { font-weight: 800; }
-.notification-toolbar { position: static; margin-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 0; }
-.notification-actions { display: grid; gap: 6px; justify-items: end; }
-.notification-actions button { white-space: nowrap; }
-.notification-toolbar .sort-lb, .notification-toolbar .action-error { grid-column: 1 / -1; }
-.notification-toolbar .tabs { display: flex; width: fit-content; }
-.notification-toolbar .tabs button { min-height: var(--control-h-sm); white-space: nowrap; }
-.notifications-workspace > .wrap { container: notification-toolbar / inline-size; }
-@container notification-toolbar (min-width: 668px) {
-  .notification-toolbar { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .notification-toolbar .sort-lb { grid-column: auto; }
+  .ntf-compact-error { display: block; }
+
+  .ntf-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .ntf-rail {
+    display: none;
+  }
+
+  .ntf-desktop-total {
+    display: none;
+  }
+
+  .ntf-compact-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ntf-compact-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: var(--control-h-sm);
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--theme-strong-text, var(--tea));
+    font-family: var(--font-b);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .ntf-compact-btn.is-sound.is-on {
+    background: var(--cream);
+    border-color: var(--theme-line, rgba(156, 122, 77, .42));
+  }
+
+  .ntf-compact-btn:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+  }
+
+  .ntf-mobile-retention {
+    display: block;
+    margin-top: 18px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-35);
+    text-align: center;
+  }
+
+  .ntf-mobile-retention a {
+    color: var(--theme-accent-text, var(--accent-strong));
+    font-weight: 700;
+  }
 }
-.retention-note { margin-top: 12px; font-size: 12px; line-height: 1.6 }
-.ntf-open-link, .empty-action { min-height: var(--control-h); display: inline-flex; align-items: center; font: 800 13px var(--font-b) }
-.empty-action { padding: 0 16px }
-.action-error{font-size:12px;font-weight:700;line-height:1.5}
 
-.unread-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; font-size: 11px; font-weight: 800; line-height: 1 }
-
-.notification-list { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px }
-.state { margin-top: 16px; padding: 44px 30px; text-align: center; font-size: 13px; font-weight: 700 }
-.notification-list .link { min-height: var(--control-h); margin-left: 10px; font-weight: 800 }
-.empty-state { margin-top: 16px; padding: 60px 30px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px }
-.empty-state strong { font-family: var(--font-s); font-size: 17px }
-.empty-state span { max-width: 460px; line-height: 1.65; font-size: 13px }
-
-.notification-item { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; padding: 16px 20px; align-items: start }
-
-.ntf-icon { flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 14px }
-
-.ntf-body { min-width: 0 }
-.ntf-title { font-size: 14px; font-weight: 800; line-height: 1.4; overflow-wrap: anywhere }
-.notification-item.unread .ntf-title { font-weight: 900 }
-.ntf-text { margin-top: 4px; font-size: 13px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere }
-.ntf-meta { margin-top: 8px; display: flex; align-items: center; gap: 8px }
-.ntf-meta time { font-family: var(--font-d); font-size: 11px; font-weight: 700 }
-.ntf-unread-dot { width: 8px; height: 8px; flex: none }
-
-.ntf-read-btn { flex: none; min-height: var(--control-h-sm); padding: 6px 14px; font-family: var(--font-b); font-size: 12px; font-weight: 800; white-space: nowrap; align-self: center }
-
-.more-row { display: flex; flex-direction:column; align-items: center; justify-content: center; gap: 8px; margin-top: 24px }
-.btn-more { padding: 14px 38px; font-size: 14px; font-weight: 800; font-family: var(--font-b) }
-.btn-more:hover:not(:disabled) { transform: translateY(-2px) }
-
+/* ==================== 手机（≤767px） ==================== */
 @media (max-width: 767px) {
-  .notification-item { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 14px }
-  .ntf-icon { width: 40px; height: 40px }
-  .ntf-icon svg { width: 16px; height: 16px }
-  .ntf-read-btn { grid-column: 2; justify-self: start; min-height: var(--control-h-sm); padding: 5px 12px; font-size: 11px }
-}
+  .ntf-workspace {
+    padding-top: 2px;
+    padding-bottom: 92px;
+  }
+
+  .ntf-stream-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-bottom: 6px;
+    border-bottom: 0;
+  }
+
+  .ntf-scope-tabs {
+    width: 100%;
+    gap: 0;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ntf-scope-tab {
+    flex: 1;
+    justify-content: center;
+    padding: 4px 4px 10px;
+    margin-bottom: -1px;
+    font-size: 13.5px;
+  }
+
+  .ntf-subbar {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ntf-seg-btn {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .ntf-sound-label {
+    display: none;
+  }
+
+  .ntf-compact-btn {
+    padding: 0 9px;
+  }
+
+  .ntf-compact-btn.is-sound::after {
+    width: 100%;
+  }
+
+  .ntf-compact-btn.is-sound {
+    width: var(--control-h-sm);
+    padding: 0;
+  }
+
+  .ntf-stream-body {
+    margin-top: 10px;
+    min-height: 280px;
+  }
+
+  .ntf-sk-card {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 13px 14px;
+    border-radius: 13px;
+  }
+
+  .ntf-sk-icon {
+    display: none;
+  }
+
+  .ntf-date-group + .ntf-date-group {
+    margin-top: 16px;
+  }
+
+  .ntf-card-stack {
+    gap: 8px;
+  }
+
+  .ntf-list-foot {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ntf-more-btn {
+    width: 100%;
+  }
+
+  /* 手机档清掉 hover/active/focus 残留底色 */
+  .ntf-scope-tab:hover,
+  .ntf-scope-tab:active,
+  .ntf-seg-btn:hover,
+  .ntf-seg-btn:active,
+  .ntf-compact-btn:hover,
+  .ntf-compact-btn:active,
+  .ntf-more-btn:hover:not(:disabled),
+  .ntf-more-btn:active {
+    background: transparent;
+  }
+
+  .ntf-seg-btn.on,
+  .ntf-seg-btn.on:hover,
+  .ntf-seg-btn.on:active {
+    background: var(--yellow);
+  }
+
+  .ntf-compact-btn,
+  .ntf-compact-btn:hover,
+  .ntf-compact-btn:active {
+    background: var(--surface);
+  }
+
+  .ntf-compact-btn.is-sound.is-on,
+  .ntf-compact-btn.is-sound.is-on:hover,
+  .ntf-compact-btn.is-sound.is-on:active {
+    background: var(--cream);
+  }
+
+  .ntf-more-btn,
+  .ntf-more-btn:hover:not(:disabled),
+  .ntf-more-btn:active {
+    background: var(--surface);
+  }
 }

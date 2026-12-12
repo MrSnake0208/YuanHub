@@ -2,360 +2,578 @@
   <div class="page-notifications">
     <IslandSidebar />
 
-    <main id="main-content" class="notifications-main">
-      <header class="page-header page-header--mobile-context page-header--keep-description"><div class="wrap">
-        <h1 class="page-header-title">通知中心</h1>
-        <p class="page-header-description">查看反馈回复与状态更新。需要跟进问题？前往 <router-link to="/feedback">我的反馈</router-link>。</p>
-      </div></header>
-
-      <section class="notifications-workspace">
+    <main id="main-content" class="ntf-main">
+      <!-- 页头：沿用全站 page-header 规范，手机端折叠重复 H1、保留描述里的「我的反馈」链接 -->
+      <header class="page-header page-header--mobile-context page-header--keep-description">
         <div class="wrap">
-          <!-- 筛选 -->
-          <div class="toolbar notification-toolbar">
-            <div class="tabs">
-              <button
-                v-for="t in filterTabs"
-                :key="t.key"
-                :class="{ on: filter === t.key }"
-                :aria-pressed="filter === t.key"
-                type="button"
-                :disabled="markingAll || Boolean(markingId)"
-                @click="setFilter(t.key)"
-              >
-                {{ t.label }}<span v-if="t.key === 'unread' && unreadCount > 0" class="unread-badge">{{ unreadCount }}</span>
-              </button>
-            </div>
-            <div class="notification-actions">
-              <button
-                class="page-header-action"
-                :disabled="loading || markingAll || Boolean(markingId) || unreadCount === 0"
-                @click="markAllRead"
-              >
-                {{ markingAll ? '正在标记…' : markAllError ? '重试全部已读' : '全部已读' }}
-              </button>
-              <button type="button" class="page-header-action" :aria-pressed="notificationSound.enabled" @click="setNotificationSoundEnabled(!notificationSound.enabled)">
-                回复提示音：{{ notificationSound.enabled ? '开' : '关' }}
-              </button>
-            </div>
-            <span class="sort-lb">共 {{ total }} 条</span>
-            <p v-if="markAllError" class="action-error" role="alert">{{ markAllError }}</p>
+          <div class="page-header-identity">
+            <h1 class="page-header-title">通知中心</h1>
+            <p class="page-header-description">
+              查看反馈回复与进展。需要跟进？前往
+              <RouterLink to="/feedback">我的反馈</RouterLink>。
+            </p>
           </div>
-          <p class="retention-note">站内通知保留最近 90 天；完整沟通记录可在「我的反馈」查看。</p>
+        </div>
+      </header>
 
-          <!-- 列表 -->
-          <div class="notification-list">
-            <p v-if="error && notifications.length" class="action-error" role="alert">{{ error }} <button class="link" type="button" @click="loadNotifications">重试刷新</button></p>
-            <template v-if="loading && !notifications.length && !error">
-              <p class="sr-only skeleton-status" role="status">正在加载通知…</p>
-              <NotificationsSkeleton />
-            </template>
-            <div v-else-if="error && !notifications.length" class="state err">
-              {{ error }}
-              <button class="link" type="button" @click="loadNotifications">重试</button>
-            </div>
-            <template v-else-if="notifications.length === 0">
-              <div class="empty-state">
-                <Bell :size="32" />
-                <strong>{{ filter === 'unread' ? '未读通知已看完' : '还没有收到通知' }}</strong>
-                <span v-if="filter !== 'unread'">提交反馈后，管理员回复和处理进展会通知你。</span>
-                <button v-if="filter === 'unread'" class="empty-action" type="button" @click="setFilter('all')">查看全部通知</button>
-                <router-link class="empty-action" to="/feedback">查看我的反馈</router-link>
-              </div>
-            </template>
-            <template v-else>
-              <article
-                v-for="item in notifications"
-                :key="item.id"
-                class="notification-item"
-                :class="{ unread: !item.readAt }"
-                @click="openNotification(item)"
-              >
-                <div class="ntf-icon" :class="isMessageNotification(item.kind) ? 'reply' : 'status'">
-                  <component :is="isMessageNotification(item.kind) ? MessageSquare : RefreshCw" :size="18" />
+      <section class="ntf-workspace">
+        <div class="wrap">
+          <div class="ntf-grid">
+            <!-- 左侧主区：身份/已读筛选 + 按时间分组的合并通知流 -->
+            <div class="ntf-stream-col">
+              <!-- 控制栏：一级身份底线页签（双重身份显示）+ 二级全部/未读分段 + 移动端快捷操作 -->
+              <div class="ntf-stream-bar" :class="{ 'has-scope-tabs': canManageFeedback }">
+                <div v-if="canManageFeedback" class="ntf-scope-tabs" role="group" aria-label="通知归属">
+                  <button
+                    v-for="tab in scopeTabs"
+                    :key="tab.key"
+                    type="button"
+                    class="ntf-scope-tab touch-target"
+                    :disabled="mutating"
+                    :class="{ on: scope === tab.key }"
+                    :aria-pressed="scope === tab.key"
+                    @click="changeFilter(tab.key, readFilter)"
+                  >
+                    <span>{{ tab.label }}</span>
+                    <span
+                      v-if="tab.unread > 0"
+                      class="ntf-tab-count"
+                      :class="{ 'is-active': scope === tab.key }"
+                    >{{ tab.unread }}</span>
+                  </button>
                 </div>
-                <div class="ntf-body">
-                  <div class="ntf-title">{{ item.title }}</div>
-                  <p class="ntf-text">{{ item.body }}</p>
-                  <a v-if="notificationTarget(item)" class="ntf-open-link" :href="notificationTarget(item)" @click.stop="openNotification(item, $event)">{{ item.refType === 'BETA' ? '查看内测资格' : '查看反馈' }} <ArrowRight :size="16" aria-hidden="true" /></a>
-                  <AccountIdDetails v-if="item.refType === 'FEEDBACK' && item.refId" :value="item.refId" label="查看关联反馈编号" />
-                  <div class="ntf-meta">
-                    <time>{{ formatTime(item.createdAt) }}</time>
-                    <span v-if="!item.readAt" class="ntf-unread-dot" aria-label="未读"></span>
+
+                <div class="ntf-subbar">
+                  <div class="ntf-read-seg" role="group" aria-label="已读筛选">
+                    <button
+                      type="button"
+                      class="ntf-seg-btn touch-target"
+                      :disabled="mutating"
+                      :class="{ on: readFilter === 'all' }"
+                      :aria-pressed="readFilter === 'all'"
+                      @click="changeFilter(scope, 'all')"
+                    >全部</button>
+                    <button
+                      type="button"
+                      class="ntf-seg-btn touch-target"
+                      :disabled="mutating"
+                      :class="{ on: readFilter === 'unread' }"
+                      :aria-pressed="readFilter === 'unread'"
+                      @click="changeFilter(scope, 'unread')"
+                    >
+                      <span>未读</span>
+                      <span v-if="scopeUnreadCount > 0" class="ntf-seg-badge">{{ scopeUnreadCount }}</span>
+                    </button>
                   </div>
-                  <p v-if="markReadErrorId === item.id" class="action-error" role="alert">标记失败，请重试。</p>
-                </div>
-                <button
-                  v-if="!item.readAt"
-                  class="ntf-read-btn"
-                  type="button"
-                  :disabled="loading || markingAll || Boolean(markingId)"
-                  @click.stop="markRead(item)"
-                >
-                  {{ markingId === item.id ? '…' : markReadErrorId === item.id ? '重试标为已读' : '标为已读' }}
-                </button>
-              </article>
 
-              <!-- 加载更多 -->
-              <div v-if="hasMore" class="more-row">
-                <button class="btn-more" :disabled="loading || loadingMore || markingAll || Boolean(markingId) || Boolean(error)" @click="loadMore">
-                  {{ loadingMore ? '正在加载…' : loadMoreError ? '重试加载更多' : '加载更多' }}
-                </button>
-                <p v-if="loadMoreError" class="action-error" role="alert">{{ loadMoreError }}</p>
+                  <!-- 桌面端单身份时展示总数，双重身份时总数在右侧概览卡 -->
+                  <span v-if="!canManageFeedback && hasResult && !error" class="ntf-desktop-total">共 {{ filteredTotal }} 条</span>
+
+                  <!-- 平板与手机端（≤1199px，无右侧栏）：紧凑承接全部已读与提示音开关 -->
+                  <div class="ntf-compact-actions">
+                    <button
+                      type="button"
+                      class="ntf-compact-btn touch-target"
+                      :disabled="isActionDisabled || globalUnreadCount === 0"
+                      @click="markAllRead"
+                    >
+                      <CheckCheck :size="14" aria-hidden="true" />
+                      <span>全部已读</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="ntf-compact-btn is-sound touch-target"
+                      :class="{ 'is-on': soundEnabled }"
+                      :aria-pressed="soundEnabled"
+                      :aria-label="soundEnabled ? '关闭回复提示音' : '开启回复提示音'"
+                      @click="toggleSound"
+                    >
+                      <component :is="soundEnabled ? Volume2 : VolumeX" :size="14" aria-hidden="true" />
+                      <span class="ntf-sound-label">{{ soundEnabled ? '提示音开' : '静音' }}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-            </template>
+
+              <p v-if="markAllError" class="ntf-error ntf-compact-error" role="alert">{{ markAllError }}</p>
+              <!-- 列表内容区（保持最小高度，减少切换空态/少数据时的剧烈收缩） -->
+              <div class="ntf-stream-body" :class="{ 'is-switching': switching }" :inert="switching" :aria-busy="loading || loadingMore">
+                <template v-if="initialLoading">
+                  <p class="sr-only skeleton-status" role="status">正在加载通知…</p>
+                  <div class="ntf-skeleton-list" aria-hidden="true">
+                    <div class="skeleton-fill ntf-sk-group"></div>
+                    <div v-for="n in 4" :key="n" class="skeleton-panel ntf-sk-card">
+                      <div class="skeleton-fill ntf-sk-icon"></div>
+                      <div class="ntf-sk-lines">
+                        <div class="skeleton-fill skeleton-title"></div>
+                        <div class="skeleton-fill skeleton-line"></div>
+                        <div class="skeleton-fill skeleton-line skeleton-short"></div>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+                <div v-else-if="error && !visibleItems.length" class="ntf-state-box is-error" role="alert">
+                  <AlertCircle :size="28" class="ntf-state-icon" aria-hidden="true" />
+                  <strong>通知加载失败</strong>
+                  <p>未能获取最新通知列表，请检查网络后重试。</p>
+                  <div class="ntf-state-actions">
+                    <button type="button" class="ntf-state-primary" @click="loadNotifications()">重试加载</button>
+                  </div>
+                </div>
+                <div v-else-if="!visibleItems.length" class="ntf-state-box">
+                  <component
+                    :is="isEmptyUnread ? CheckCircle2 : Bell"
+                    :size="28"
+                    class="ntf-state-icon"
+                    :class="{ 'is-done': isEmptyUnread }"
+                    aria-hidden="true"
+                  />
+                  <strong>{{ isEmptyUnread ? '未读通知已看完' : '还没有收到通知' }}</strong>
+                  <p v-if="isEmptyUnread">
+                    当前分类下的新回复与反馈动态都已处理完。
+                  </p>
+                  <p v-else>
+                    {{ scope === 'manage' ? '收到新反馈或用户追加消息时，会在这里汇总提醒。' : '提交反馈后，管理员回复和处理进展会在这里通知你。' }}
+                  </p>
+                  <div class="ntf-state-actions">
+                    <button
+                      v-if="isEmptyUnread"
+                      type="button"
+                      class="ntf-state-primary"
+                      @click="changeFilter(scope, 'all')"
+                    >
+                      查看全部通知
+                    </button>
+                    <RouterLink
+                      to="/feedback"
+                      class="ntf-state-secondary"
+                    >
+                      前往我的反馈
+                    </RouterLink>
+                    <RouterLink
+                      v-if="canManageFeedback"
+                      to="/feedback/manage"
+                      class="ntf-state-secondary"
+                    >
+                      打开反馈管理
+                    </RouterLink>
+                  </div>
+                </div>
+                <template v-else>
+                  <div v-for="group in groupedNotifications" :key="group.key" class="ntf-date-group">
+                    <div class="ntf-date-head">
+                      <span class="ntf-date-label">{{ group.label }}</span>
+                      <span class="ntf-date-line" aria-hidden="true"></span>
+                      <span class="ntf-date-meta">
+                        <template v-if="group.unreadCount > 0">{{ group.unreadCount }} 条未读</template>
+                        <template v-else>{{ group.items.length }} 条</template>
+                      </span>
+                    </div>
+
+                    <div class="ntf-card-stack">
+                      <NotificationCard
+                        v-for="item in group.items"
+                        :key="item.id"
+                        :item="item"
+                        :now="now"
+                        :can-manage="canManageFeedback"
+                        :show-side-tag="canManageFeedback && scope === 'all'"
+                        :busy="markingAll || markingIds.has(item.id) || switching"
+                        :error-message="markReadErrors.has(item.id) ? '标记失败，请重试。' : ''"
+                        @open="handleOpenNotification"
+                        @mark-read="markSingleRead"
+                      />
+                    </div>
+                  </div>
+
+                  <p v-if="error" class="ntf-error" role="alert">
+                    {{ error }} <button type="button" @click="loadNotifications({ preservePages: true })">重试刷新</button>
+                  </p>
+                  <!-- 加载更多与总数 -->
+                  <div class="ntf-list-foot">
+                    <span class="ntf-foot-count">
+                      已显示 {{ visibleItems.length }} / 共 {{ filteredTotal }} 条
+                    </span>
+                    <button
+                      v-if="hasMore"
+                      type="button"
+                      class="ntf-more-btn"
+                      :disabled="loadingMore || loading || mutating || Boolean(error)"
+                      :aria-busy="loadingMore"
+                      @click="loadMore"
+                    >
+                      <span>{{ loadMoreError ? '重试加载更多' : `加载更多（还有 ${filteredTotal - visibleItems.length} 条）` }}</span>
+                      <LoaderCircle v-if="loadingMore" :size="16" class="ntf-spinner" aria-label="正在加载" />
+                    </button>
+                  </div>
+                  <p v-if="loadMoreError" class="ntf-error" role="alert">{{ loadMoreError }}</p>
+                </template>
+              </div>
+
+              <!-- 平板与手机端底部的 90 天保留说明（桌面端在右侧概览栏展示） -->
+              <p class="ntf-mobile-retention">
+                站内通知保留最近 90 天，完整沟通记录可在
+                <RouterLink to="/feedback">我的反馈</RouterLink> 查看。
+              </p>
+            </div>
+
+            <!-- 右侧常驻概览与偏好栏（仅桌面 ≥1200px，消除宽屏单列拉伸与右侧留白） -->
+            <aside class="ntf-rail" aria-label="通知概览与操作">
+              <template v-if="initialLoading">
+                <div class="ntf-rail-card ntf-rail-skeleton" aria-hidden="true">
+                  <div class="skeleton-fill skeleton-title"></div>
+                  <div class="skeleton-fill ntf-sk-num"></div>
+                  <div class="skeleton-fill skeleton-control"></div>
+                </div>
+                <div class="ntf-rail-card ntf-rail-skeleton" aria-hidden="true">
+                  <div class="skeleton-fill skeleton-line"></div>
+                  <div class="skeleton-fill skeleton-line skeleton-short"></div>
+                </div>
+              </template>
+
+              <template v-else>
+                <!-- 卡片 1：未读聚焦 + 分项速跳 + 全部已读 -->
+                <div class="ntf-rail-card ntf-rail-summary">
+                  <div class="ntf-rail-kicker">
+                    <span>未读待看</span>
+                    <span v-if="hasResult" class="ntf-rail-total">共 {{ roleTotalCount }} 条</span>
+                  </div>
+                  <div class="ntf-rail-hero">
+                    <strong class="ntf-rail-num" :class="{ 'is-zero': globalUnreadCount === 0 }">
+                      {{ hasResult ? globalUnreadCount : '—' }}
+                    </strong>
+                    <span class="ntf-rail-unit">
+                      {{ !hasResult || globalUnreadCount > 0 ? '条未读通知' : '全部已看清' }}
+                    </span>
+                  </div>
+
+                  <div v-if="canManageFeedback && hasResult" class="ntf-rail-split">
+                    <button
+                      type="button"
+                      class="ntf-split-pill"
+                      :disabled="mutating"
+                      :class="{ on: scope === 'manage' }"
+                      @click="changeFilter('manage', 'unread')"
+                    >
+                      <span>待我处理</span>
+                      <b>{{ manageUnreadCount }}</b>
+                    </button>
+                    <button
+                      type="button"
+                      class="ntf-split-pill"
+                      :disabled="mutating"
+                      :class="{ on: scope === 'personal' }"
+                      @click="changeFilter('personal', 'unread')"
+                    >
+                      <span>我的反馈</span>
+                      <b>{{ personalUnreadCount }}</b>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="ntf-rail-primary"
+                    :disabled="isActionDisabled || globalUnreadCount === 0"
+                    @click="markAllRead"
+                  >
+                    <CheckCheck :size="15" aria-hidden="true" />
+                    <span>{{ markingAll ? '正在标记…' : '全部标为已读' }}</span>
+                  </button>
+                  <p v-if="markAllError" class="ntf-error" role="alert">{{ markAllError }}</p>
+                </div>
+
+                <!-- 卡片 2：提示音偏好 + 快捷入口 -->
+                <div class="ntf-rail-card ntf-rail-util">
+                  <div class="ntf-rail-sec">
+                    <div class="ntf-pref-row">
+                      <component
+                        :is="soundEnabled ? Volume2 : VolumeX"
+                        :size="16"
+                        class="ntf-pref-icon"
+                        aria-hidden="true"
+                      />
+                      <div class="ntf-pref-copy">
+                        <strong>回复提示音</strong>
+                        <span>收到新回复或新反馈时播放提示音</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        class="ntf-switch touch-target"
+                        :class="{ 'is-on': soundEnabled }"
+                        :aria-checked="soundEnabled"
+                        aria-label="回复提示音"
+                        @click="toggleSound"
+                      >
+                        <span class="ntf-switch-thumb" aria-hidden="true"></span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="ntf-rail-sec is-links">
+                    <div class="ntf-quick-links">
+                      <RouterLink to="/feedback">
+                        <span class="ntf-quick-label">
+                          <MessageSquareText :size="15" aria-hidden="true" />
+                          <span>我的反馈</span>
+                        </span>
+                        <ChevronRight :size="14" class="ntf-quick-arrow" aria-hidden="true" />
+                      </RouterLink>
+                      <RouterLink
+                        v-if="canManageFeedback"
+                        to="/feedback/manage"
+                      >
+                        <span class="ntf-quick-label">
+                          <Inbox :size="15" aria-hidden="true" />
+                          <span>反馈管理队列</span>
+                        </span>
+                        <ChevronRight :size="14" class="ntf-quick-arrow" aria-hidden="true" />
+                      </RouterLink>
+                    </div>
+                  </div>
+                </div>
+
+                <p class="ntf-retention-note">
+                  站内通知保留最近 90 天，完整沟通记录可在「我的反馈」查看。
+                </p>
+              </template>
+            </aside>
           </div>
         </div>
       </section>
-
       <SiteFooter>
         <template #big>通知中心<br><span>反馈 · 回复 · 状态更新</span></template>
         <template #fine><b>YuanHub</b> · 通知中心<br>站内通知仅保留最近 90 天</template>
       </SiteFooter>
     </main>
+
+    <!-- 非占位操作反馈浮条（pointer-events: none，不引起重排） -->
+    <Transition name="toast-fade">
+      <div v-if="toastText" class="ntf-toast" role="status" aria-live="polite">
+        {{ toastText }}
+      </div>
+    </Transition>
   </div>
 </template>
 
 <script setup>
-import NotificationsSkeleton from '@/components/skeleton/NotificationsSkeleton.vue'
-import '@/styles/page-header.css'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, MessageSquare, RefreshCw, ArrowRight } from '@lucide/vue'
-import { auth } from '../../store/auth.js'
-import { canManageAnyFeedback } from '../../utils/authPermissions.js'
-import IslandSidebar from '../../components/IslandSidebar.vue'
-import SiteFooter from '../../components/SiteFooter.vue'
-import AccountIdDetails from '../../components/AccountIdDetails.vue'
-import { notificationSound, setNotificationSoundEnabled } from '../../utils/notificationSound.js'
-import { NOTIFICATION_RECEIVED_EVENT } from '../../store/notificationRealtime.js'
 import {
-  listNotifications,
-  markNotificationRead,
-  markAllNotificationsRead
-} from '../../api/notifications.js'
-import {
-  notificationUnreadState,
-  setNotificationUnreadCount,
-  refreshNotificationState
-} from '../../store/notificationUnread.js'
+  AlertCircle, Bell, CheckCheck, CheckCircle2, ChevronRight, Inbox,
+  LoaderCircle, MessageSquareText, Volume2, VolumeX
+} from '@lucide/vue'
+import IslandSidebar from '@/components/IslandSidebar.vue'
+import SiteFooter from '@/components/SiteFooter.vue'
+import { auth } from '@/store/auth.js'
+import { canManageAnyFeedback } from '@/utils/authPermissions.js'
+import { notificationSound, setNotificationSoundEnabled } from '@/utils/notificationSound.js'
+import { NOTIFICATION_RECEIVED_EVENT } from '@/store/notificationRealtime.js'
+import { notificationUnreadState, setNotificationUnreadCount, refreshNotificationState } from '@/store/notificationUnread.js'
+import { listNotifications, markNotificationRead, markAllNotificationsRead } from '@/api/notifications.js'
+import NotificationCard from './NotificationCard.vue'
+import '@/styles/page-header.css'
 
 const router = useRouter()
-
 const PAGE_SIZE = 20
-const filter = ref('all')
-const notifications = ref([])
-const total = ref(0)
-const unreadCount = computed(() => notificationUnreadState.count)
-const loading = ref(false)
-const loadingMore = ref(false)
-const error = ref('')
-const markingId = ref('')
-const markingAll = ref(false)
-const markAllError = ref('')
-const markReadErrorId = ref('')
-const loadMoreError = ref('')
-const page = ref(1)
-let notificationRequestId = 0
-let mutationRequestId = 0
-let mounted = false
-let pendingLiveRefresh = false
 const identity = computed(() => auth.accessToken ? String(auth.userInfo?.id || auth.userInfo?.userId || auth.userInfo?.user_id || '') : '')
-
-function ownsRequest(requestId, userId) {
-  return mounted && requestId === notificationRequestId && userId === identity.value
-}
-
-const filterTabs = [
-  { key: 'all', label: '全部' },
-  { key: 'unread', label: '未读' }
-]
-
 const canManageFeedback = computed(() => Boolean(
   auth.adminAccess && (auth.adminAccess.superAdmin || canManageAnyFeedback(auth.adminAccess))
 ))
+const now = ref(Date.now())
+const scope = ref('all')
+const readFilter = ref('all')
+const visibleItems = ref([])
+const total = ref(0)
+const roleTotalCount = ref(0)
+const unreadBySide = ref({ manage: 0, personal: 0 })
+const hasResult = ref(false)
+const loading = ref(false)
+const switching = ref(false)
+const loadingMore = ref(false)
+const error = ref('')
+const loadMoreError = ref('')
+const markingIds = ref(new Set())
+const markingAll = ref(false)
+const markReadErrors = ref(new Set())
+const markAllError = ref('')
+const toastText = ref('')
+let toastTimer
+let clockTimer
+let requestId = 0
+let mounted = false
+let pendingLiveRefresh = false
 
-const hasMore = computed(function () {
-  return notifications.value.length < total.value
+const initialLoading = computed(() => !visibleItems.value.length && !error.value && (!hasResult.value || loading.value))
+const mutating = computed(() => markingAll.value || markingIds.value.size > 0)
+const isActionDisabled = computed(() => loading.value || mutating.value || !hasResult.value)
+const soundEnabled = computed(() => notificationSound.enabled)
+const globalUnreadCount = computed(() => notificationUnreadState.count)
+const manageUnreadCount = computed(() => unreadBySide.value.manage)
+const personalUnreadCount = computed(() => unreadBySide.value.personal)
+const scopeTabs = computed(() => [
+  { key: 'all', label: '全部', unread: globalUnreadCount.value },
+  { key: 'manage', label: '待我处理', unread: manageUnreadCount.value },
+  { key: 'personal', label: '我的反馈', unread: personalUnreadCount.value }
+])
+const scopeUnreadCount = computed(() => scope.value === 'all' ? globalUnreadCount.value : unreadBySide.value[scope.value])
+const isEmptyUnread = computed(() => readFilter.value === 'unread' && !visibleItems.value.length)
+// 未读筛选下，已读卡保留至切换筛选。服务端分页偏移只计算仍未读的卡片。
+const retained = computed(() => readFilter.value === 'unread' ? visibleItems.value.filter(item => item.readAt) : [])
+const filteredTotal = computed(() => total.value + retained.value.length)
+const hasMore = computed(() => visibleItems.value.length < filteredTotal.value)
+const groupedNotifications = computed(() => {
+  const today = new Date(now.value).setHours(0, 0, 0, 0)
+  const week = now.value - 7 * 86400000
+  const groups = [
+    { key: 'today', label: '今天', items: [], unreadCount: 0 },
+    { key: 'week', label: '近 7 天', items: [], unreadCount: 0 },
+    { key: 'earlier', label: '更早', items: [], unreadCount: 0 }
+  ]
+  for (const item of visibleItems.value) {
+    const time = Date.parse(item.createdAt)
+    const group = groups[time >= today ? 0 : time >= week ? 1 : 2]
+    group.items.push(item)
+    if (!item.readAt) group.unreadCount++
+  }
+  return groups.filter(group => group.items.length)
 })
 
-function setFilter(key) {
-  if (markingAll.value || markingId.value) return
-  filter.value = key
-  page.value = 1
-  notifications.value = []
-  markReadErrorId.value = ''
-  loadMoreError.value = ''
-  loadNotifications()
+function showToast(message) {
+  toastText.value = message
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toastText.value = '' }, 2600)
 }
 
-function formatTime(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const now = new Date()
-  const diffMs = now - d
-  const diffMin = Math.floor(diffMs / 60000)
-  const diffHour = Math.floor(diffMs / 3600000)
-  const diffDay = Math.floor(diffMs / 86400000)
-
-  if (diffMin < 1) return '刚刚'
-  if (diffMin < 60) return diffMin + '分钟前'
-  if (diffHour < 24) return diffHour + '小时前'
-  if (diffDay < 7) return diffDay + '天前'
-
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  const h = String(d.getHours()).padStart(2, '0')
-  const min = String(d.getMinutes()).padStart(2, '0')
-  if (y === now.getFullYear()) return m + '-' + day + ' ' + h + ':' + min
-  return y + '-' + m + '-' + day + ' ' + h + ':' + min
+function toggleSound() {
+  setNotificationSoundEnabled(!soundEnabled.value)
+  showToast(soundEnabled.value ? '已开启回复提示音' : '已关闭回复提示音')
 }
 
-async function loadNotifications({ afterRead = false, preservePages = false } = {}) {
-  const pages = preservePages ? page.value : 1
-  const requestId = ++notificationRequestId
-  const userId = identity.value
-  loadingMore.value = false
-  loadMoreError.value = ''
-  loading.value = true
+function changeFilter(nextScope, nextRead) {
+  if (mutating.value || (nextScope === scope.value && nextRead === readFilter.value)) return
+  scope.value = nextScope
+  readFilter.value = nextRead
+  markReadErrors.value.clear()
+  switching.value = hasResult.value
+  void loadNotifications()
+}
+
+function current(id) {
+  return mounted && id === requestId
+}
+
+async function loadNotifications({ preservePages = false, more = false } = {}) {
+  if (!identity.value || mutating.value) return
+  const id = ++requestId
+  loadingMore.value = more
+  loading.value = !more
   error.value = ''
+  loadMoreError.value = ''
+  const keep = preservePages || more ? retained.value : []
+  const loaded = visibleItems.value.length - keep.length
+  // 读过的卡不再占用服务端页位，必要时连同前一页尾部一起补齐。
+  const firstPage = more ? Math.floor(loaded / PAGE_SIZE) + 1 : 1
+  const lastPage = more
+    ? Math.ceil(Math.min(total.value, loaded + PAGE_SIZE) / PAGE_SIZE)
+    : preservePages ? Math.max(1, Math.ceil(loaded / PAGE_SIZE)) : 1
+  const params = { pageSize: PAGE_SIZE }
+  if (scope.value !== 'all') params.side = scope.value
+  if (readFilter.value === 'unread') params.unreadOnly = true
   try {
-    const params = {
-      page: 1,
-      pageSize: PAGE_SIZE
+    const pages = await Promise.all(Array.from({ length: lastPage - firstPage + 1 }, (_, index) =>
+      listNotifications({ ...params, page: firstPage + index })
+    ))
+    if (!current(id)) return
+    const data = pages[0]
+    const items = new Map((more ? visibleItems.value : keep).map(item => [item.id, item]))
+    for (const page of pages) {
+      for (const item of page.notifications) items.set(item.id, item)
     }
-    if (filter.value === 'unread') params.unreadOnly = true
-    const results = await Promise.all(Array.from({ length: pages }, (_, index) => listNotifications({ ...params, page: index + 1 })))
-    const data = results[0]
-    if (!ownsRequest(requestId, userId)) return
-    notifications.value = results.flatMap(result => Array.isArray(result.notifications) ? result.notifications : [])
-    page.value = pages
+    const ordered = [...items.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    visibleItems.value = more ? ordered.slice(0, visibleItems.value.length + PAGE_SIZE) : ordered
     total.value = data.total
+    roleTotalCount.value = data.allTotal ?? data.total
+    unreadBySide.value = data.unreadBySide || { manage: 0, personal: data.unreadCount }
     setNotificationUnreadCount(data.unreadCount)
-  } catch (err) {
-    if (!ownsRequest(requestId, userId)) return
-    error.value = afterRead ? '已标记成功，但通知刷新失败，请重试刷新。' : err.message || '通知加载失败'
+    hasResult.value = true
+    now.value = Date.now()
+  } catch {
+    if (!current(id)) return
+    if (more) {
+      loadMoreError.value = '加载更多失败，已加载的通知仍可查看。'
+    } else {
+      if (switching.value) visibleItems.value = []
+      error.value = '通知刷新失败，请重试。'
+    }
   } finally {
-    if (ownsRequest(requestId, userId)) loading.value = false
+    if (current(id)) {
+      loading.value = loadingMore.value = switching.value = false
+    }
   }
 }
 
-async function loadMore() {
-  if (loading.value || loadingMore.value || markingAll.value || markingId.value || error.value || !hasMore.value) return
-  loadingMore.value = true
-  loadMoreError.value = ''
-  const requestId = notificationRequestId
-  const userId = identity.value
-  const nextPage = page.value + 1
+function loadMore() {
+  if (!loading.value && !loadingMore.value && hasMore.value) void loadNotifications({ more: true })
+}
+
+async function markSingleRead(item) {
+  if (item.readAt || markingIds.value.has(item.id) || markingAll.value || switching.value) return
+  const id = markingIds.value.size ? requestId : beginMutation()
+  markingIds.value.add(item.id)
+  markReadErrors.value.delete(item.id)
   try {
-    const params = {
-      page: nextPage,
-      pageSize: PAGE_SIZE
-    }
-    if (filter.value === 'unread') params.unreadOnly = true
-    const data = await listNotifications(params)
-    if (!ownsRequest(requestId, userId)) return
-    page.value = nextPage
-    if (Array.isArray(data.notifications)) {
-      notifications.value = notifications.value.concat(data.notifications)
-    }
-    total.value = data.total
-    setNotificationUnreadCount(data.unreadCount)
-  } catch (_) {
-    if (!ownsRequest(requestId, userId)) return
-    loadMoreError.value = '加载更多失败，已加载的通知仍可查看。'
+    const updated = await markNotificationRead(item.id)
+    if (!current(id)) return
+    if (updated?.id === item.id) Object.assign(item, updated)
+    item.readAt = updated?.readAt || new Date().toISOString()
+    if (readFilter.value === 'unread') total.value = Math.max(0, total.value - 1)
+    const side = item.side
+    if (unreadBySide.value[side]) unreadBySide.value[side]--
+    void refreshNotificationState({ force: true })
+    showToast('已标为已读')
+  } catch {
+    if (current(id)) markReadErrors.value.add(item.id)
   } finally {
-    if (ownsRequest(requestId, userId)) loadingMore.value = false
+    if (current(id)) markingIds.value.delete(item.id)
   }
 }
 
 function beginMutation() {
-  notificationRequestId += 1
-  loadingMore.value = false
-  loadMoreError.value = ''
-  error.value = ''
-  return { requestId: ++mutationRequestId, userId: identity.value }
-}
-
-function ownsMutation(context) {
-  return mounted && context.requestId === mutationRequestId && context.userId === identity.value
-}
-
-async function refreshAfterRead() {
-  // 已读 API 已发出状态事件；复用共享单飞刷新，避免独立递减角标。
-  void refreshNotificationState({ force: true })
-  if (filter.value === 'unread') {
-    notifications.value = notifications.value.filter(item => !item.readAt)
-    await loadNotifications({ afterRead: true })
-  }
-}
-
-async function markRead(item) {
-  if (!item || item.readAt || loading.value || markingId.value || markingAll.value) return
-  const context = beginMutation()
-  markingId.value = item.id
-  markReadErrorId.value = ''
-  try {
-    const updated = await markNotificationRead(item.id)
-    if (!ownsMutation(context)) return
-    if (updated) Object.assign(item, updated)
-    await refreshAfterRead()
-  } catch (_) {
-    if (!ownsMutation(context)) return
-    markReadErrorId.value = item.id
-  } finally {
-    if (ownsMutation(context)) markingId.value = ''
-  }
+  if (loading.value) pendingLiveRefresh = true
+  loading.value = loadingMore.value = false
+  loadMoreError.value = markAllError.value = ''
+  return ++requestId
 }
 
 async function markAllRead() {
-  if (loading.value || markingAll.value || markingId.value) return
-  const context = beginMutation()
+  if (isActionDisabled.value || !globalUnreadCount.value) return
+  const id = beginMutation()
   markingAll.value = true
-  markAllError.value = ''
   try {
     await markAllNotificationsRead()
-    if (!ownsMutation(context)) return
+    if (!current(id)) return
     const readAt = new Date().toISOString()
-    notifications.value.forEach(item => { if (!item.readAt) item.readAt = readAt })
-    await refreshAfterRead()
-  } catch (_) {
-    if (!ownsMutation(context)) return
-    markAllError.value = '全部已读失败，未读通知仍保留，请重试。'
+    for (const item of visibleItems.value) item.readAt ||= readAt
+    if (readFilter.value === 'unread') total.value = 0
+    unreadBySide.value = { manage: 0, personal: 0 }
+    markReadErrors.value.clear()
+    void refreshNotificationState({ force: true })
+    showToast('已将全部未读通知标为已读')
+  } catch {
+    if (current(id)) markAllError.value = '全部已读失败，未读通知仍保留，请重试。'
   } finally {
-    if (ownsMutation(context)) markingAll.value = false
+    if (current(id)) markingAll.value = false
   }
 }
 
-function notificationTarget(item) {
-  if (item.refType === 'BETA') return '/beta'
-  if (item.refType !== 'FEEDBACK' || !item.refId) return ''
-  const target = isManagementNotification(item.kind) ? '/feedback/manage' : '/feedback'
-  if (target === '/feedback/manage' && !canManageFeedback.value) return ''
-  return target + '?id=' + encodeURIComponent(item.refId)
-}
-
-function openNotification(item, event) {
-  if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return
-  event?.preventDefault()
-  // 标记已读
-  if (!item.readAt) markRead(item)
-  // 分配和用户追加通知来自管理队列，回复和状态通知仍属于个人工单。
-  const target = notificationTarget(item)
-  if (target) router.push(target)
-}
-
-function isMessageNotification(kind) {
-  return kind === 'FEEDBACK_REPLY' || kind === 'FEEDBACK_MESSAGE_FROM_REPORTER'
-}
-
-function isManagementNotification(kind) {
-  // 历史程序通知仍显示原始标题和正文，详情入口沿用当前运营权限。
-  return ['FEEDBACK_ASSIGNED', 'FEEDBACK_MESSAGE_FROM_REPORTER', 'FEEDBACK_DEV_HANDOFF', 'FEEDBACK_DEV_RETURN'].includes(kind)
+function handleOpenNotification({ item, targetUrl }) {
+  if (!item.readAt) void markSingleRead(item)
+  if (targetUrl) void router.push(targetUrl)
 }
 
 function refreshLiveNotifications() {
-  if (loading.value || loadingMore.value || markingAll.value || markingId.value) {
+  if (loading.value || loadingMore.value || mutating.value) {
     pendingLiveRefresh = true
     return
   }
@@ -363,84 +581,43 @@ function refreshLiveNotifications() {
   void loadNotifications({ preservePages: true })
 }
 
-watch(() => [loading.value, loadingMore.value, markingAll.value, markingId.value], values => {
+watch([loading, loadingMore, mutating], values => {
   if (pendingLiveRefresh && !values.some(Boolean)) refreshLiveNotifications()
 })
 
-onMounted(function () {
+function resetView() {
+  requestId++
+  pendingLiveRefresh = false
+  clearTimeout(toastTimer)
+  toastText.value = ''
+  scope.value = readFilter.value = 'all'
+  visibleItems.value = []
+  total.value = roleTotalCount.value = 0
+  unreadBySide.value = { manage: 0, personal: 0 }
+  hasResult.value = loading.value = loadingMore.value = switching.value = markingAll.value = false
+  markingIds.value.clear()
+  markReadErrors.value.clear()
+  markAllError.value = error.value = loadMoreError.value = ''
+  if (mounted && identity.value) void loadNotifications()
+}
+
+watch([identity, canManageFeedback], resetView, { flush: 'sync' })
+
+onMounted(() => {
   mounted = true
   window.addEventListener(NOTIFICATION_RECEIVED_EVENT, refreshLiveNotifications)
-  loadNotifications()
+  clockTimer = setInterval(() => { now.value = Date.now() }, 60000)
+  void loadNotifications()
 })
 
-watch(identity, function () {
-  pendingLiveRefresh = false
-  mutationRequestId += 1
-  notificationRequestId += 1
-  notifications.value = []
-  total.value = 0
-  page.value = 1
-  markingId.value = ''
-  markingAll.value = false
-  markReadErrorId.value = ''
-  markAllError.value = ''
-  error.value = ''
-  loading.value = false
-  loadingMore.value = false
-  loadMoreError.value = ''
-  if (mounted && identity.value) loadNotifications()
-}, { flush: 'sync' })
-
-onBeforeUnmount(function () {
-  window.removeEventListener(NOTIFICATION_RECEIVED_EVENT, refreshLiveNotifications)
+onBeforeUnmount(() => {
   mounted = false
-  mutationRequestId += 1
-  notificationRequestId += 1
+  requestId++
+  clearInterval(clockTimer)
+  clearTimeout(toastTimer)
+  window.removeEventListener(NOTIFICATION_RECEIVED_EVENT, refreshLiveNotifications)
 })
 </script>
 
-<style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.page-header-description a { color: var(--theme-accent-text, var(--accent-strong)); }
-.notification-toolbar { backdrop-filter: none; border: 0; background: none; box-shadow: none; }
-.notification-actions button { cursor: pointer; color: var(--theme-strong-text, var(--tea)); background: var(--surface); border-color: var(--line); }
-.notification-actions button:hover:not(:disabled) { background: var(--cream); border-color: var(--tea); }
-.notification-actions button:disabled { opacity: .45; cursor: not-allowed; }
-.retention-note { color: var(--ink-60) }
-.ntf-open-link, .empty-action { color: var(--theme-accent-text, var(--accent-strong)); text-underline-offset: 3px }
-.empty-action { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); cursor: pointer }
-.action-error{color:var(--theme-danger-text, var(--rouge))}
-
-.unread-badge { background: var(--rouge); color: #fff; border-radius: 999px }
-.state { color: var(--ink-60); background: var(--surface); border: 1.5px dashed var(--line); border-radius: 18px }
-.state.err { color: var(--ink-60) }
-.notification-list .link { color: var(--theme-accent-text, var(--accent-strong)); background: transparent; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px }
-.empty-state { color: var(--ink-60); background: var(--surface); border: 1.5px dashed var(--line); border-radius: 18px }
-.empty-state strong { color: var(--ink) }
-
-.notification-item { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; cursor: pointer; transition: all .3s var(--ease) }
-.notification-item:hover { border-color: var(--theme-line, rgba(73, 59, 44, .24)); box-shadow: 0 8px 20px -16px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.25) }
-.notification-item.unread { background: var(--theme-wash-strong, rgba(239, 210, 142, .18)); border-color: var(--theme-line, rgba(239, 210, 142, .5)) }
-
-.ntf-icon { border-radius: 12px }
-.ntf-icon.reply { background: var(--theme-wash-strong, rgba(215, 137, 53, .15)); color: var(--theme-accent-text, var(--accent-strong)) }
-.ntf-icon.status { background: var(--theme-info-wash, rgba(91, 106, 140, .12)); color: var(--theme-info-text, var(--brand-blue)) }
-.ntf-title { color: var(--ink) }
-.ntf-text { color: var(--ink-60) }
-.ntf-meta time { color: var(--ink-35) }
-.ntf-unread-dot { border-radius: 50%; background: var(--rouge) }
-
-.ntf-read-btn { color: var(--theme-accent-text, var(--accent-strong)); background: var(--theme-wash-strong, rgba(239, 210, 142, .3)); border: 1px solid transparent; border-radius: 8px; cursor: pointer; transition: all .25s var(--ease) }
-.ntf-read-btn:hover:not(:disabled) { background: var(--yellow); border-color: var(--yellow-deep) }
-.ntf-read-btn:disabled { opacity: .45; cursor: not-allowed }
-.btn-more { background: var(--tea); color: var(--on-strong); border: none; border-radius: 999px; cursor: pointer; transition: all .3s var(--ease) }
-.btn-more:hover:not(:disabled) { background: var(--accent); color: #fff }
-.btn-more:disabled { opacity: .45; cursor: default }
-
-@media (max-width: 767px) {
-  .notification-item { border-radius: 14px }
-  .ntf-icon { border-radius: 10px }
-}
-</style>
 <style scoped src="./notificationsPageDesktop.css"></style>
 <style scoped src="./notificationsPageMobile.css"></style>

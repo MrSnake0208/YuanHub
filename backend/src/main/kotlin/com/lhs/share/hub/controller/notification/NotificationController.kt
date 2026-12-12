@@ -40,16 +40,17 @@ class NotificationController(
         .header("X-Accel-Buffering", "no")
         .body(notificationEvents.subscribe(helper.requireUserId()))
 
-    @Operation(summary = "通知列表", description = "分页返回当前用户的通知列表，可筛选仅未读")
+    @Operation(summary = "通知列表", description = "按 side（manage / personal）及未读状态分页。total 为筛选结果，all_total、unread_count 和 unread_by_side 为全局计数，动态按最新优先返回。")
     @RequireJwt
     @GetMapping
     fun list(
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "20") pageSize: Int,
         @RequestParam(defaultValue = "false") unreadOnly: Boolean,
+        @RequestParam(required = false) side: String? = null,
     ): ApiResult<NotificationListResponse> {
         val userId = helper.requireUserId()
-        return success(notificationService.list(userId, page, pageSize, unreadOnly))
+        return success(notificationService.list(userId, page, pageSize, unreadOnly, side))
     }
 
     @Operation(summary = "未读通知数", description = "返回当前用户的未读通知数量")
@@ -66,19 +67,7 @@ class NotificationController(
     @PatchMapping("/{id}/read")
     fun markRead(@PathVariable id: String): ApiResult<NotificationResponse> {
         val userId = helper.requireUserId()
-        val notification = notificationService.markRead(userId, id)
-        return success(
-            NotificationResponse(
-                id = checkNotNull(notification.id),
-                kind = notification.kind,
-                title = notification.title,
-                body = notification.body,
-                refType = notification.refType,
-                refId = notification.refId,
-                readAt = notification.readAt,
-                createdAt = notification.createdAt,
-            ),
-        )
+        return success(notificationService.markRead(userId, id))
     }
 
     @Operation(summary = "全部标记已读", description = "标记当前用户所有未读通知为已读")

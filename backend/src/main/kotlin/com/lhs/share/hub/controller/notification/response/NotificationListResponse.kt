@@ -10,4 +10,13 @@ data class NotificationListResponse(
     val total: Long,
     @JsonProperty("unread_count")
     val unreadCount: Long,
+    @JsonProperty("unread_by_side")
+    val unreadBySide: NotificationSideCounts,
+    @JsonProperty("all_total")
+    val allTotal: Long,
+)
+
+data class NotificationSideCounts(
+    val manage: Long,
+    val personal: Long,
 )
