@@ -152,7 +152,7 @@ class AdminFeedbackQueueContractTest {
     @Test
     fun `super admin detail returns only the reporter email and keeps the flat contract`() {
         every { helper.requireUserId() } returns "root"
-        every { reports.getById("root", "rpt_1", adminMode = true, includeParking = true) } returns
+        every { reports.getById("root", "rpt_1", adminMode = true, includeParking = true, includeProduct = true) } returns
             detail().copy(parking = FeedbackParkingResponse(Instant.EPOCH, "BACKLOG", "root", "运营"))
         every { access.reporterEmailFor("root", "reporter") } returns "reporter@example.com"
 
@@ -175,7 +175,7 @@ class AdminFeedbackQueueContractTest {
     @Test
     fun `operator detail keeps an explicit null email`() {
         every { helper.requireUserId() } returns "operator"
-        every { reports.getById("operator", "rpt_1", adminMode = true, includeParking = true) } returns detail()
+        every { reports.getById("operator", "rpt_1", adminMode = true, includeParking = true, includeProduct = true) } returns detail()
         every { access.reporterEmailFor("operator", "reporter") } returns null
 
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
@@ -187,7 +187,7 @@ class AdminFeedbackQueueContractTest {
     @Test
     fun `management detail never looks up an email when ticket access is denied`() {
         every { helper.requireUserId() } returns "reporter"
-        every { reports.getById("reporter", "rpt_1", adminMode = true, includeParking = true) } throws ApiResultException(403, "没有后台查看权限")
+        every { reports.getById("reporter", "rpt_1", adminMode = true, includeParking = true, includeProduct = true) } throws ApiResultException(403, "没有后台查看权限")
 
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
             .andExpect(jsonPath("$.status_code").value(403))

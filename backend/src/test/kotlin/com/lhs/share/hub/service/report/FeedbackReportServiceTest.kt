@@ -99,8 +99,8 @@ class FeedbackReportServiceTest {
         every { accessService.operatorUserIds("YUANASSIST") } returns setOf("operator")
         every { accessService.canViewTicket("subscribed", any()) } returns false
         service.create("user", FeedbackReportCreateRequest(type = "BUG", category = "YUANASSIST", content = "私有内容"))
-        verify(exactly = 1) { notificationService.create("subscribed", "FEEDBACK_ASSIGNED", any(), "收到一条新的反馈", "FEEDBACK", any(), 0) }
-        verify(exactly = 1) { notificationService.create(any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 1) { notificationService.create("subscribed", "FEEDBACK_ASSIGNED", any(), "收到一条新的反馈", "FEEDBACK", any(), 0, actorUserId = "user") }
+        verify(exactly = 1) { notificationService.create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @ParameterizedTest
@@ -639,10 +639,12 @@ class FeedbackReportServiceTest {
                     refType = "FEEDBACK",
                     refId = "rpt_1",
                     messageIndex = any(),
+                    actorUserId = "user",
+                    summary = match { it == "第一次补充" || it == "第二次补充" },
                 )
             }
         }
-        verify(exactly = 6) { notificationService.create(any(), "FEEDBACK_MESSAGE_FROM_REPORTER", any(), any(), any(), any(), any()) }
+        verify(exactly = 6) { notificationService.create(any(), "FEEDBACK_MESSAGE_FROM_REPORTER", any(), any(), any(), any(), any(), any(), any(), any()) }
         verify(exactly = 0) {
             notificationService.create(
                 userId = "user",
@@ -652,6 +654,8 @@ class FeedbackReportServiceTest {
                 refType = "FEEDBACK",
                 refId = "rpt_1",
                 messageIndex = any(),
+                actorUserId = any(),
+                summary = any(),
             )
         }
     }
@@ -707,7 +711,7 @@ class FeedbackReportServiceTest {
                 },
             )
         }
-        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -740,6 +744,8 @@ class FeedbackReportServiceTest {
                 body = any(),
                 refType = "FEEDBACK",
                 refId = "rpt_1",
+                actorUserId = "user",
+                summary = "工作台回复",
             )
         }
     }
@@ -772,7 +778,7 @@ class FeedbackReportServiceTest {
         assertEquals(400, ambiguous.statusCode)
         verify(exactly = 0) { ticketRepository.save(any()) }
         verify(exactly = 0) { queryRepository.saveIfUnchanged(any(), any()) }
-        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -829,7 +835,7 @@ class FeedbackReportServiceTest {
                 },
             )
         }
-        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -869,6 +875,8 @@ class FeedbackReportServiceTest {
                 body = "反馈摘要：${ticket.content.take(100)}\n管理员将你的反馈状态更新为: 已关闭",
                 refType = "FEEDBACK",
                 refId = "rpt_1",
+                actorUserId = "user",
+                summary = "DISMISSED",
             )
         }
     }
@@ -894,6 +902,8 @@ class FeedbackReportServiceTest {
                 body = "反馈摘要：${ticket.content.take(100)}\n管理员将你的反馈状态更新为: 已处理",
                 refType = "FEEDBACK",
                 refId = "rpt_1",
+                actorUserId = "admin",
+                summary = "RESOLVED",
             )
         }
 
@@ -902,7 +912,7 @@ class FeedbackReportServiceTest {
         service.updateStatus("admin", "rpt_1", FeedbackStatusUpdateRequest("RESOLVED", actorMode = "ADMIN"))
         verify(exactly = 1) { queryRepository.saveIfUnchanged(any(), any()) }
         verify(exactly = 0) { ticketRepository.save(any()) }
-        verify(exactly = 1) { notificationService.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 1) { notificationService.create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -961,7 +971,7 @@ class FeedbackReportServiceTest {
         assertEquals(400, ambiguous.statusCode)
         verify(exactly = 0) { ticketRepository.save(any()) }
         verify(exactly = 0) { queryRepository.saveIfUnchanged(any(), any()) }
-        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { notificationService.create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
