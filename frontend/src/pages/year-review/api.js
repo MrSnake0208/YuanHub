@@ -11,10 +11,10 @@ function operator(id) {
   return { id, name: entry?.name || id, avatar: resolveOperatorPortrait(id, entry), rarity: entry?.rarity }
 }
 
-function gold(row, i) {
+function gold(row) {
   const agent = resolveRecruitmentAgent({ agent_snapshot: row }, null, [], operatorAgents.value)
   const avatar = resolveOperatorPortrait(agent.operator_id || row.agent_id, agent)
-  return { id: row.agent_id, name: agent.name || row.name, avatar, date: row.date, order: i + 1 }
+  return { id: row.agent_id, name: agent.name || row.name, avatar, count: row.count }
 }
 
 export async function getYearReview(owner, accountId, game, year, signal) {
@@ -33,7 +33,7 @@ export async function getYearReview(owner, accountId, game, year, signal) {
   const coins = section('baijinbi')
   const hearts = section('hearts')
   const draws = section('recruitment')
-  const busiest = draws?.busiest_day
+  const pool = draws?.top_pool
   const golds = draws?.golds.map(gold) || []
   return {
     year, cutoff: result.through_date, missing,
@@ -47,10 +47,13 @@ export async function getYearReview(owner, accountId, game, year, signal) {
     xinzhi: hearts?.length ? {
       top: hearts.map(({ operator_id: id, count }, i) => ({ ...operator(id), count, rank: i + 1, xinzhiIcon: xinzhiIconUrl(id) })),
     } : null,
-    recruitment: golds.length ? {
-      datedGoldCount: draws.dated_gold_count, golds, firstGold: golds[0],
-      firstLabel: golds[1]?.date === golds[0].date ? '最早一天的绝密之一' : '最早记录的绝密',
-      busiestDay: { date: busiest.date, count: busiest.count, agents: golds.filter(item => item.date === busiest.date) },
+    recruitment: draws?.gold_count ? {
+      goldCount: draws.gold_count, golds,
+      topGold: draws.top_gold ? gold(draws.top_gold) : null,
+      topPool: pool && {
+        name: pool.name, count: pool.count,
+        agents: golds.filter(item => pool.agent_ids.includes(item.id)),
+      },
     } : null,
   }
 }
@@ -59,15 +62,18 @@ export async function getYearReview(owner, accountId, game, year, signal) {
 export function posterSnapshot(data) {
   const { journey, operators, baijinbi, xinzhi, recruitment, missing } = data
   const face = ({ name, avatar, rarity }) => ({ name, avatar, rarity })
-  const day = recruitment?.busiestDay
+  const { topGold, topPool } = recruitment || {}
   return {
     journey, missing, baijinbi,
     operators: operators && { count: operators.count, featured: operators.featured.slice(0, 3).map(face) },
     xinzhi: xinzhi && { top: xinzhi.top.map(item => ({ ...face(item), count: item.count })) },
     recruitment: recruitment && {
-      datedGoldCount: recruitment.datedGoldCount, firstLabel: recruitment.firstLabel,
-      firstGold: { ...face(recruitment.firstGold), date: recruitment.firstGold.date },
-      busiestDay: { date: day.date, count: day.count, agents: day.agents.slice(0, 5).map(face) },
+      goldCount: recruitment.goldCount,
+      topGold: topGold && { name: topGold.name, avatar: topGold.avatar, count: topGold.count },
+      topPool: topPool && {
+        name: topPool.name, count: topPool.count,
+        agents: topPool.agents.map(({ name, avatar }) => ({ name, avatar })),
+      },
     },
   }
 }

@@ -53,8 +53,8 @@
                   <span>心纸攒得最多</span>
                 </li>
                 <li v-if="data.recruitment">
-                  <span class="yr-stack"><YrAvatar v-for="a in data.recruitment.golds.slice(0, 3)" :key="a.order" class="yr-stack-avatar" :avatar="a.avatar" :name="a.name" :rarity="5" /></span>
-                  <strong>{{ data.recruitment.datedGoldCount }}<small>位</small></strong>
+                  <span class="yr-stack"><YrAvatar v-for="a in data.recruitment.golds.slice(0, 3)" :key="a.id" class="yr-stack-avatar" :avatar="a.avatar" :name="a.name" :rarity="5" /></span>
+                  <strong>{{ data.recruitment.goldCount }}<small>次</small></strong>
                   <span>已记录的绝密</span>
                 </li>
               </ul>
@@ -74,7 +74,7 @@
             <p v-if="data.missing.length" class="yr-note" role="alert">
               {{ data.missing.join('、') }}暂不可用 <button type="button" class="yr-retry" @click="retry++">重试</button>
             </p>
-            <router-link v-else-if="slide.key !== 'empty' && !data.recruitment" class="yr-note" to="/recruitment">给绝密记录补上获得日期，才能计入回顾</router-link>
+            <router-link v-else-if="slide.key !== 'empty' && !data.recruitment" class="yr-note" to="/recruitment">记下今年的抽卡，绝密会出现在这里</router-link>
           </template>
 
           <!-- 密探：头像墙 -->
@@ -140,31 +140,31 @@
 
           <!-- 抽卡回忆：两个高光 + 今年的绝密 -->
           <template v-else-if="slide.key === 'recruitment'">
-            <div class="yr-card yr-moments yr-in" style="--i:1">
-              <div v-if="data.recruitment.firstGold">
-                <span class="yr-moment-label">{{ data.recruitment.firstLabel }}</span>
+            <div v-if="data.recruitment.topGold || data.recruitment.topPool" class="yr-card yr-moments yr-in" style="--i:1">
+              <div v-if="data.recruitment.topGold">
+                <span class="yr-moment-label">抽到最多的绝密</span>
                 <span class="yr-moment-body">
-                  <YrAvatar class="yr-moment-avatar" :avatar="data.recruitment.firstGold.avatar" :name="data.recruitment.firstGold.name" :rarity="5" />
-                  <span><b>{{ data.recruitment.firstGold.name }}</b><em>{{ fmtMD(data.recruitment.firstGold.date) }}</em></span>
+                  <YrAvatar class="yr-moment-avatar" :avatar="data.recruitment.topGold.avatar" :name="data.recruitment.topGold.name" :rarity="5" />
+                  <span><b>{{ data.recruitment.topGold.name }}</b><em>×{{ data.recruitment.topGold.count }}</em></span>
                 </span>
               </div>
-              <div v-if="data.recruitment.busiestDay">
-                <span class="yr-moment-label">记录最多的一天</span>
+              <div v-if="data.recruitment.topPool">
+                <span class="yr-moment-label">出金最多的卡池</span>
+                <b>{{ data.recruitment.topPool.name }}</b>
                 <span class="yr-moment-body">
-                  <span class="yr-stack yr-tight"><YrAvatar v-for="a in data.recruitment.busiestDay.agents.slice(0, 4)" :key="a.order" class="yr-stack-avatar yr-small" :avatar="a.avatar" :name="a.name" :rarity="5" /></span>
-                  <span><b>{{ data.recruitment.busiestDay.count }} 位</b><em>{{ fmtMD(data.recruitment.busiestDay.date) }}</em></span>
+                  <span class="yr-stack yr-tight"><YrAvatar v-for="a in data.recruitment.topPool.agents" :key="a.id" class="yr-stack-avatar yr-small" :avatar="a.avatar" :name="a.name" :rarity="5" /></span>
+                  <em>出金 {{ data.recruitment.topPool.count }} 次</em>
                 </span>
               </div>
             </div>
             <div class="yr-card yr-golds yr-in" style="--i:2">
-              <h2 class="yr-card-title">今年的绝密<span>按获得日期</span></h2>
+              <h2 class="yr-card-title">今年的绝密<span>按抽到次数</span></h2>
               <ol>
-                <li v-for="g in goldGrid" :key="g.order" :class="{ 'yr-busiest': g.date === data.recruitment.busiestDay?.date }">
+                <li v-for="g in goldGrid" :key="g.id">
                   <span class="yr-gold-art">
                     <YrAvatar class="yr-gold-avatar" :avatar="g.avatar" :name="g.name" :rarity="5" />
-                    <b class="yr-order">{{ g.order }}</b>
+                    <b v-if="g.count >= 2" class="yr-gold-count">×{{ g.count }}</b>
                   </span>
-                  <time>{{ fmtMD(g.date) }}</time>
                 </li>
                 <li v-if="goldMore"><span class="yr-gold-more">+{{ goldMore }}</span></li>
               </ol>
@@ -296,7 +296,7 @@ const slides = computed(() => {
   if (d.operators) list.push({ key: 'operators', label: '密探', title: [d.operators.count + ' 位密探的养成，', '都记在这里'] })
   if (d.baijinbi) list.push({ key: 'baijinbi', label: '白金币', title: ['收进来的，', '花出去的'] })
   if (d.xinzhi) list.push({ key: 'xinzhi', label: '心纸', title: ['今年心纸攒得最多的是', d.xinzhi.top[0].name] })
-  if (d.recruitment) list.push({ key: 'recruitment', label: '抽卡回忆', title: ['今年已记录', d.recruitment.datedGoldCount + ' 位绝密'] })
+  if (d.recruitment) list.push({ key: 'recruitment', label: '抽卡回忆', title: ['今年已记录', d.recruitment.goldCount + ' 次出金'] })
   if (!list.length) return [{
     key: 'empty', label: '年度回顾', kicker,
     title: d.missing.length ? ['暂时没有', '可以显示的记录'] : ['今年还没有', '可以回顾的记录'],
@@ -377,19 +377,18 @@ const goldLimit = 24
 const goldGrid = computed(() => {
   const r = data.value.recruitment
   if (!r) return []
-  return r.golds.slice(0, r.datedGoldCount > goldLimit ? goldLimit - 1 : goldLimit)
+  return r.golds.slice(0, r.golds.length > goldLimit ? goldLimit - 1 : goldLimit)
 })
-const goldMore = computed(() => Math.max(0, (data.value.recruitment?.datedGoldCount ?? 0) - goldGrid.value.length))
+const goldMore = computed(() => (data.value.recruitment?.golds.length ?? 0) - goldGrid.value.length)
 
 const emptyLinks = [
   { to: '/operator', label: '录入密探', hint: '记下养成进度', icon: '/inventory-icons/agents/char_046_zhouyu.webp' },
   { to: '/inventory', label: '记录资源', hint: '白金币、心纸的收支', icon: '/inventory-icons/items/baijinbi.webp' },
-  { to: '/recruitment', label: '记录抽卡', hint: '补上绝密的获得日期', icon: '/inventory-icons/agents/char_104_zhugeliang.webp' },
+  { to: '/recruitment', label: '记录抽卡', hint: '记下今年抽到的绝密', icon: '/inventory-icons/agents/char_104_zhugeliang.webp' },
 ]
 
 const parts = d => d.split('-').map(Number)
 const fmtDot = d => { const [y, m, day] = parts(d); return `${y}.${m}.${day}` }
-const fmtMD = d => { const [, m, day] = parts(d); return `${m}.${day}` }
 
 watch(slide, runCount, { immediate: true })
 </script>
@@ -502,13 +501,14 @@ watch(slide, runCount, { immediate: true })
 
 /* 抽卡回忆 */
 .yr-moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 4px; }
-.yr-moments > div { display: grid; gap: 10px; min-width: 0; padding: 0 12px; }
+.yr-moments > div { display: grid; grid-template-rows: auto 1fr; gap: 10px; min-width: 0; padding: 0 12px; }
+.yr-moments > div:only-child { grid-column: 1 / -1; }
 .yr-moments > div + div { border-left: 1px solid var(--line); }
 .yr-moment-label { font: 500 12px var(--font-b); color: var(--ink-60); }
-.yr-moment-body { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.yr-moment-body { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .yr-moment-avatar { flex: none; width: 48px !important; height: 48px !important; }
 .yr-moment-body > span:last-child { display: grid; min-width: 0; }
-.yr-moment-body b { overflow: hidden; font: 900 16px/1.3 var(--font-s); text-overflow: ellipsis; white-space: nowrap; color: var(--accent-strong); }
+.yr-moments b { overflow-wrap: anywhere; font: 900 16px/1.3 var(--font-s); color: var(--accent-strong); }
 .yr-moment-body em { font: 500 12px var(--font-d); font-style: normal; color: var(--ink-60); white-space: nowrap; }
 
 .yr-golds { padding: 15px 16px 14px; }
@@ -516,9 +516,7 @@ watch(slide, runCount, { immediate: true })
 .yr-golds li { display: grid; justify-items: center; gap: 4px; min-width: 0; }
 .yr-gold-art { position: relative; }
 .yr-gold-avatar { width: 46px !important; height: 46px !important; }
-.yr-golds li.yr-busiest .yr-gold-avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--yellow-deep); }
-.yr-order { position: absolute; top: -6px; left: -6px; min-width: 18px; padding: 1px 3px; border-radius: 5px; background: var(--yellow); font: 700 10px/1.2 var(--font-d); text-align: center; color: var(--ink); }
-.yr-golds time { font: 500 10px/1.2 var(--font-d); color: var(--ink-60); white-space: nowrap; }
+.yr-gold-count { position: absolute; bottom: -4px; right: -3px; min-width: 18px; padding: 1px 3px; border-radius: 5px; background: var(--yellow); font: 700 10px/1.2 var(--font-d); text-align: center; color: var(--ink); }
 .yr-gold-more { display: grid; width: 46px; height: 46px; place-items: center; border: 1.5px dashed var(--ink-35); border-radius: 10px; background: var(--cream); font: 700 13px var(--font-d); color: var(--ink-60); }
 
 /* 无数据 */
@@ -584,7 +582,7 @@ watch(slide, runCount, { immediate: true })
   .yr-meet-days { padding-left: 8px; }
   .yr-champ-avatar { width: 104px !important; height: 104px !important; }
   .yr-moments > div { padding-inline: 6px; }
-  .yr-moment-body { gap: 5px; flex-wrap: wrap; }
+  .yr-moment-body { gap: 5px; }
   .yr-ranks li { gap: 5px; grid-template-columns: 22px 42px 56px minmax(0, 1fr) auto; }
   .yr-ranks-avatar { width: 42px !important; height: 42px !important; }
 }

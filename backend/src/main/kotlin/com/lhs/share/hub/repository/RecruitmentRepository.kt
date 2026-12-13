@@ -132,17 +132,24 @@ class RecruitmentRepository(@param:Qualifier("hubMongoTemplate") private val tem
         template.find(
             owner(userId, accountId)
                 .addCriteria(Criteria.where("deletedAt").`is`(null).and("poolSnapshot.game").`is`(game).and("agentSnapshot.rarity").`is`(5))
-                .addCriteria(acquiredBetween(from, through)),
+                .addCriteria(
+                    Criteria().orOperator(
+                        acquiredBetween(from, through),
+                        Criteria.where("acquiredDate").`is`(null)
+                            .andOperator(acquiredBetween(from, through, "poolSnapshot.startDate")),
+                    ),
+                ),
             RecruitmentEvent::class.java,
         )
 
-    private fun acquiredBetween(dateFrom: LocalDate?, dateTo: LocalDate?): Criteria {
-        val date = Criteria.where("acquiredDate").ne(null)
+    private fun acquiredBetween(dateFrom: LocalDate?, dateTo: LocalDate?, field: String = "acquiredDate"): Criteria {
+        val date = Criteria.where(field).ne(null)
         dateFrom?.let(date::gte)
         dateTo?.let(date::lte)
-        val legacy = mutableListOf(Document("\$eq", listOf(Document("\$type", "\$acquiredDate"), "date")))
-        dateFrom?.let { legacy += Document("\$gte", listOf("\$acquiredDate", LocalDateToDateConverter.INSTANCE.convert(it))) }
-        dateTo?.let { legacy += Document("\$lt", listOf("\$acquiredDate", LocalDateToDateConverter.INSTANCE.convert(it.plusDays(1)))) }
+        val path = "\$$field"
+        val legacy = mutableListOf(Document("\$eq", listOf(Document("\$type", path), "date")))
+        dateFrom?.let { legacy += Document("\$gte", listOf(path, LocalDateToDateConverter.INSTANCE.convert(it))) }
+        dateTo?.let { legacy += Document("\$lt", listOf(path, LocalDateToDateConverter.INSTANCE.convert(it.plusDays(1)))) }
         return Criteria().orOperator(date, Criteria.where("\$expr").`is`(Document("\$and", legacy)))
     }
 

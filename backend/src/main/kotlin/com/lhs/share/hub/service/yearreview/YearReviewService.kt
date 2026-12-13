@@ -4,11 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lhs.share.hub.controller.yearreview.response.ReviewAccount
 import com.lhs.share.hub.controller.yearreview.response.ReviewCoins
-import com.lhs.share.hub.controller.yearreview.response.ReviewDay
 import com.lhs.share.hub.controller.yearreview.response.ReviewGold
 import com.lhs.share.hub.controller.yearreview.response.ReviewHeart
 import com.lhs.share.hub.controller.yearreview.response.ReviewJourney
 import com.lhs.share.hub.controller.yearreview.response.ReviewOperators
+import com.lhs.share.hub.controller.yearreview.response.ReviewPool
 import com.lhs.share.hub.controller.yearreview.response.ReviewRecruitment
 import com.lhs.share.hub.controller.yearreview.response.ReviewSection
 import com.lhs.share.hub.controller.yearreview.response.YearReviewResponse
@@ -77,17 +77,20 @@ class YearReviewService(
                 val events = recruitment.yearGolds(userId, accountId, account.game, from, through)
                 val temporary = recruitment.archive(userId, accountId)?.temporaryAgents.orEmpty()
                 val mappings = temporary.associate { it.agentId to it.mappedAgentId }
-                val golds = pools.projectEvents(events, temporary)
-                    .sortedWith(compareBy<RecruitmentEvent>({ it.acquiredDate }, { it.sortOrder }, { it.eventId }))
-                    .map { event ->
-                        val agent = event.agentSnapshot
-                        val operator = event.poolSnapshot.upAgents.find { it.id == agent.agentId }?.operatorId ?: mappings[agent.agentId]
-                        ReviewGold(agent.agentId, operator, agent.name, checkNotNull(event.acquiredDate))
-                    }
-                // groupBy preserves chronological order, so the earliest day wins a tie.
-                val busiest = golds.groupBy { it.date }.maxByOrNull { it.value.size }
-                    ?.let { (date, agents) -> ReviewDay(date, agents.size, agents) }
-                ReviewRecruitment(golds.size, golds, golds.firstOrNull(), busiest)
+                val ordered = pools.projectEvents(events, temporary)
+                    .sortedWith(compareBy<RecruitmentEvent>({ it.sortOrder }, { it.eventId }))
+                // groupBy 保留首次出现的顺序，密探和卡池次数并列时都优先取排在前面的记录。
+                val golds = ordered.groupBy { it.agentSnapshot.agentId }.map { (id, draws) ->
+                    val first = draws.first()
+                    val operator = first.poolSnapshot.upAgents.find { it.id == id }?.operatorId ?: mappings[id]
+                    ReviewGold(id, operator, first.agentSnapshot.name, draws.size)
+                }.sortedByDescending { it.count }
+                val topPool = ordered.groupBy { it.poolId }.values.maxByOrNull { it.size }?.let { draws ->
+                    val ids = draws.mapTo(mutableSetOf()) { it.agentSnapshot.agentId }
+                    val avatars = golds.asSequence().map { it.agentId }.filter { it in ids }.take(4).toList()
+                    ReviewPool(draws.first().poolSnapshot.name, draws.size, avatars)
+                }
+                ReviewRecruitment(ordered.size, golds, golds.firstOrNull()?.takeIf { it.count >= 2 }, topPool)
             },
         )
     }

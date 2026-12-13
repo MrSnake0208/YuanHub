@@ -18,7 +18,7 @@
 | operators | current_recorded_count, featured_ids, sort | 当前游戏的养成档案按密探 ID 去重。逐项更新时间齐全时按时间降序、ID 升序取前 12 位，sort 为 recent。缺时间时按稀有度降序、图鉴 ID 升序，sort 为 catalog。 |
 | baijinbi | reward_acquired, recorded_spent | 仅统计现存、已记录的奖励与支出。页面用收进减花出得到净额。 |
 | hearts | 数组，元素含 operator_id, count | 正奖励按密探 ID 汇总，按数量降序、ID 升序取前三。 |
-| recruitment | dated_gold_count, golds, first_gold, busiest_day | 当前游戏未删除、有获得日期且稀有度为 5 的记录。golds 和 first_gold 的条目含 agent_id、operator_id、name、date。按获得日期、sortOrder、eventId 升序，同日顺序仅供展示。busiest_day 含 date、count、agents，并列取最早日。无记录时两项高光均为 null。 |
+| recruitment | gold_count, golds, top_gold, top_pool | 当前游戏未删除、稀有度为 5 的记录按获得日期计入统计区间。未填时按卡池快照开始日计入，两者都缺失则跳过。gold_count 含重复出金。golds 按 agent_id 汇总，每项含 agent_id、operator_id、name、count，按次数降序，并列按最早记录的 sortOrder、eventId 升序。首项至少 2 次时返回 top_gold，否则为 null。top_pool 按 poolId 取出金次数最多的卡池，并列取最早记录所在池，含快照名称 name、出金次数 count 和按 golds 顺序去重的最多 4 个 agent_ids。只有一个卡池也返回，无记录时为 null。 |
 
 ## 收支与分享边界
 
@@ -28,4 +28,4 @@
 
 站内主动使用、普通兑换和月卡商店兑换只计入 `resource_delta` 中白金币负数的绝对值。操作 ID、账号、命令、道具或渠道无法核实时跳过该笔。重置、撤销和其他修正不计入。同一笔流水只取首个白金币条目，没有该条目时跳过。读取失败或数值溢出时，白金币分区返回 `unavailable`。
 
-切换用户、子账号、游戏或年份后重新读取。海报只展示第一次记录与同行天数、当前密探数和最多三个头像、收支、心纸前三、绝密数与两项高光，另附年份、截至日、品牌和缺失提示。最多展示记录最多日的五个头像。导出 PNG 宽 1080 像素，不带账号信息或全年绝密列表。
+切换用户、子账号、游戏或年份后重新读取。海报只展示第一次记录与同行天数、当前密探数和最多三个头像、收支、心纸前三、出金次数和可用的抽卡高光，另附年份、截至日、品牌和缺失提示。抽卡高光展示抽到最多的绝密和出金最多的卡池，卡池最多展示四个不同的密探头像。导出 PNG 宽 1080 像素，不带账号信息或全年绝密列表。

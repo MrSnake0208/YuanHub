@@ -23,11 +23,11 @@ data class ReviewJourney(val startDate: LocalDate, val days: Long)
 data class ReviewOperators(val currentRecordedCount: Int, val featuredIds: List<String>, val sort: String)
 data class ReviewCoins(val rewardAcquired: Long, val recordedSpent: Long)
 data class ReviewHeart(val operatorId: String, val count: Long)
-data class ReviewGold(val agentId: String, val operatorId: String?, val name: String, val date: LocalDate)
-data class ReviewDay(val date: LocalDate, val count: Int, val agents: List<ReviewGold>)
+data class ReviewGold(val agentId: String, val operatorId: String?, val name: String, val count: Int)
+data class ReviewPool(val name: String, val count: Int, val agentIds: List<String>)
 data class ReviewRecruitment(
-    val datedGoldCount: Int,
+    val goldCount: Int,
     val golds: List<ReviewGold>,
-    val firstGold: ReviewGold?,
-    val busiestDay: ReviewDay?,
+    val topGold: ReviewGold?,
+    val topPool: ReviewPool?,
 )

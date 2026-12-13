@@ -47,14 +47,15 @@
 
       <section v-if="data.recruitment" class="yr-poster-card yr-poster-panel" aria-label="抽卡回忆">
         <h2>抽卡回忆</h2>
-        <div v-if="data.recruitment.firstGold" class="yr-poster-moment">
-          <YrAvatar class="yr-poster-moment-avatar" :avatar="data.recruitment.firstGold.avatar" :name="data.recruitment.firstGold.name" :rarity="5" />
-          <span><em>{{ data.recruitment.firstLabel }} · {{ fmtMD(data.recruitment.firstGold.date) }}</em><b>{{ data.recruitment.firstGold.name }}</b></span>
+        <div v-if="data.recruitment.topGold" class="yr-poster-moment">
+          <YrAvatar class="yr-poster-moment-avatar" :avatar="data.recruitment.topGold.avatar" :name="data.recruitment.topGold.name" :rarity="5" />
+          <span><em>抽到最多的绝密</em><b>{{ data.recruitment.topGold.name }} ×{{ data.recruitment.topGold.count }}</b></span>
         </div>
-        <div v-if="data.recruitment.busiestDay" class="yr-poster-busy">
-          <em>记录最多的一天 · {{ fmtMD(data.recruitment.busiestDay.date) }} 记下 {{ data.recruitment.busiestDay.count }} 位</em>
-          <span v-if="data.recruitment.busiestDay.agents?.length" class="yr-poster-busy-row">
-            <YrAvatar v-for="(a, i) in data.recruitment.busiestDay.agents" :key="i" class="yr-poster-busy-avatar" :avatar="a.avatar" :name="a.name" :rarity="5" />
+        <div v-if="data.recruitment.topPool" class="yr-poster-pool">
+          <em>出金最多 · {{ data.recruitment.topPool.name }}</em>
+          <span class="yr-poster-pool-row">
+            <YrAvatar v-for="(a, i) in data.recruitment.topPool.agents" :key="i" class="yr-poster-pool-avatar" :avatar="a.avatar" :name="a.name" :rarity="5" />
+            <b>出金 {{ data.recruitment.topPool.count }} 次</b>
           </span>
         </div>
       </section>
@@ -85,7 +86,6 @@ const patternUrl = base + 'maayuan/maayuan-pattern.webp'
 const logoUrl = base + 'brand/yuanhub-logo.webp'
 const parts = d => d.split('-').map(Number)
 const fmtDot = d => { const [y, m, day] = parts(d); return `${y}.${m}.${day}` }
-const fmtMD = d => { const [, m, day] = parts(d); return `${m}.${day}` }
 
 // 头部右侧叠放三位已当前已记录的密探，给海报一个视觉落点
 const cover = computed(() => props.data.operators?.featured?.slice(0, 3) ?? [])
@@ -94,7 +94,7 @@ const hero = computed(() => {
   const list = []
   if (d.journey) list.push({ value: d.journey.days.toLocaleString(), unit: '天', label: '一起走过' })
   if (d.operators) list.push({ value: d.operators.count, unit: '位', label: '记录的密探' })
-  if (d.recruitment) list.push({ value: d.recruitment.datedGoldCount, unit: '位', label: '已记录的绝密' })
+  if (d.recruitment) list.push({ value: d.recruitment.goldCount, unit: '次', label: '已记录的绝密' })
   return list
 })
 const net = computed(() => (props.data.baijinbi ? props.data.baijinbi.collected - props.data.baijinbi.spent : 0))
@@ -167,11 +167,12 @@ const net = computed(() => (props.data.baijinbi ? props.data.baijinbi.collected 
 .yr-poster-moment { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .yr-poster-moment-avatar { flex: none; width: 44px !important; height: 44px !important; }
 .yr-poster-moment > span { display: grid; gap: 2px; min-width: 0; }
-.yr-poster-moment em, .yr-poster-busy em { font: 500 11px/1.3 var(--font-b); font-style: normal; color: var(--ink-60); }
-.yr-poster-moment b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 900 16px/1.2 var(--font-s); color: var(--accent-strong); }
-.yr-poster-busy { display: grid; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.yr-poster-busy-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.yr-poster-busy-avatar { width: 36px !important; height: 36px !important; border-radius: 8px !important; }
+.yr-poster-moment em, .yr-poster-pool em { overflow-wrap: anywhere; font: 500 11px/1.3 var(--font-b); font-style: normal; color: var(--ink-60); }
+.yr-poster-moment b { overflow-wrap: anywhere; font: 900 16px/1.2 var(--font-s); color: var(--accent-strong); }
+.yr-poster-pool { display: grid; gap: 8px; margin-top: 12px; }
+.yr-poster-moment + .yr-poster-pool { padding-top: 10px; border-top: 1px dashed var(--line); }
+.yr-poster-pool-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font: 700 13px var(--font-d); }
+.yr-poster-pool-avatar { width: 36px !important; height: 36px !important; border-radius: 8px !important; }
 
 .yr-poster-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 16px; padding: 2px 4px 0; }
 .yr-poster-brand { display: flex; align-items: center; gap: 10px; }
