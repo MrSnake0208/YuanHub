@@ -12,6 +12,17 @@ import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { operatorCatalogEntries } from './rules.js'
 import { useRecruitmentPreviews } from './useRecruitmentPreviews.js'
 
+function checkRecordPage(page, poolId, seen, revision) {
+  if (!Array.isArray(page.items) || !Number.isInteger(page.archive_revision)) throw new Error('记录分页不完整，请重新读取')
+  if (revision != null && page.archive_revision !== revision) throw new Error('档案已变化，请关闭后重新打开本池')
+  for (const event of page.items) {
+    if (!event.event_id || seen.has(event.event_id) || event.pool_id !== poolId || event.deleted_at) {
+      throw new Error('记录分页不完整或不属于本池，请重新读取')
+    }
+    seen.add(event.event_id)
+  }
+}
+
 export function useRecruitment() {
   const state = reactive({ accounts: [], archive: null, catalog: [], operators: [], loading: false, accountsLoading: false, busy: false, error: '', catalogError: '', notice: '', contextVersion: 0, requestVersion: 0, records: [], recordsLoading: false, recordsError: '', recordsRevision: null, recordsCursor: null })
   useAccountListUpdates(next => { state.accounts = next })
@@ -107,8 +118,7 @@ export function useRecruitment() {
     try {
       const page = await api.listRecruitmentEvents({ accountId: token.accountId, poolId, cursor, order: 'asc', limit: 100 })
       if (!matches(token) || read !== recordsGeneration) return false
-      if (!Array.isArray(page.items) || !Number.isInteger(page.archive_revision) || page.items.some(event => event.pool_id !== poolId || event.deleted_at) || new Set(page.items.map(event => event.event_id)).size !== page.items.length || cursor && page.items.some(event => state.records.some(old => old.event_id === event.event_id))) throw new Error('记录分页不完整或不属于本池，请重新读取')
-      if (cursor && page.archive_revision !== state.recordsRevision) throw new Error('档案已变化，请关闭后重新打开本池')
+      checkRecordPage(page, poolId, new Set(state.records.map(event => event.event_id)), state.recordsRevision)
       state.records = cursor ? state.records.concat(page.items) : page.items
       state.recordsRevision = page.archive_revision; state.recordsCursor = page.next_cursor
       return true
@@ -116,6 +126,36 @@ export function useRecruitment() {
       if (matches(token) && read === recordsGeneration) state.recordsError = error.message || '读取出货记录失败，请重试'
       return false
     } finally { if (matches(token) && read === recordsGeneration) state.recordsLoading = false }
+  }
+  // 分享独立续读，不改变编辑器的游标、筛选和已加载范围。
+  async function readShareRecords(poolId, signal) {
+    const token = capture(), read = recordsGeneration, revision = state.recordsRevision
+    function checkContext() {
+      if (signal.aborted || !matches(token) || read !== recordsGeneration || state.busy || state.loading || state.recordsLoading ||
+        state.recordsError || !Number.isInteger(revision) || revision !== state.archive?.archive_revision) {
+        throw new Error('档案已变化或尚未就绪，请重新打开本池')
+      }
+    }
+    checkContext()
+    const count = state.archive.pool_summaries?.[poolId]?.event_count
+    const records = state.records.slice(), seen = new Set(), cursors = new Set()
+    const incomplete = '本池记录未读完整，请重新读取'
+    if (!Number.isInteger(count) || count < records.length) throw new Error(incomplete)
+    if (count > 20000) throw new Error('记录过多，请改用手动截图')
+    checkRecordPage({ items: records, archive_revision: revision }, poolId, seen, revision)
+    let cursor = state.recordsCursor
+    while (cursor) {
+      if (cursors.has(cursor) || records.length >= count) throw new Error(incomplete)
+      cursors.add(cursor)
+      const page = await api.listRecruitmentEvents({ accountId: token.accountId, poolId, cursor, order: 'asc', limit: 100 })
+      checkContext()
+      checkRecordPage(page, poolId, seen, revision)
+      if (!page.items.length || records.length + page.items.length > count) throw new Error(incomplete)
+      records.push(...page.items)
+      cursor = page.next_cursor
+    }
+    if (records.length !== count) throw new Error(incomplete)
+    return records
   }
   async function command(operation, data, options = {}) {
     if (!writable.value) return null
@@ -163,5 +203,5 @@ export function useRecruitment() {
     else if (event === 'recruitment_changed') refresh(message.data?.archive_revision)
   })
   onScopeDispose(() => { alive = false; generation++; unsubscribe() })
-  return { state, accountId, identity, game, available, writable, agents, capture, matches, refresh, command, loadPoolRecords, loadAccounts, previews, loadPreview }
+  return { state, accountId, identity, game, available, writable, agents, capture, matches, refresh, command, loadPoolRecords, readShareRecords, loadAccounts, previews, loadPreview }
 }

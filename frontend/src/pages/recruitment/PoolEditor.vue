@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="open && pool" class="modal-mask" v-on="backdropClose">
-      <section ref="panel" class="pool-editor" :class="{ 'is-dragging': dragging, 'is-header-compact': mobileEditor && headerScrolled && !screenshotMode, 'is-progress-expanded': progressExpanded, 'is-screenshot': screenshotMode, 'is-autosaving': autosaving }" role="dialog" aria-modal="true" :aria-labelledby="editorId + '-title'" tabindex="-1">
+      <section ref="panel" class="pool-editor" :inert="shareOpen" :class="{ 'is-dragging': dragging, 'is-header-compact': mobileEditor && headerScrolled && !screenshotMode, 'is-progress-expanded': progressExpanded, 'is-screenshot': screenshotMode, 'is-autosaving': autosaving }" role="dialog" aria-modal="true" :aria-labelledby="editorId + '-title'" tabindex="-1">
         <header class="editor-header">
           <div class="editor-title">
             <h2 :id="editorId + '-title'">{{ poolName }}</h2>
@@ -280,7 +280,7 @@
                 <div class="records-heading">
                   <h3 :id="editorId + '-records'">抽卡档案 <span>{{ rows.length }} 条{{ visibleHasMore ? ' · 尚未读完' : '' }}</span></h3>
                   <button v-if="rows.length && canCollapseRecordSearch" v-show="!screenshotMode" type="button" class="record-search-toggle" aria-label="查找密探" :aria-controls="editorId + '-record-search'" :aria-expanded="recordSearchExpanded" :disabled="dragging" @click="openRecordSearch"><Search :size="16" aria-hidden="true" /></button>
-                  <button v-show="!screenshotMode" ref="screenshotEntry" type="button" class="screenshot-entry" :disabled="busy || !recordsReady || !!unverifiedSave || dragging" @click="enterScreenshot"><Camera :size="15" aria-hidden="true" />截图</button>
+                  <button v-show="!screenshotMode" ref="screenshotEntry" type="button" class="share-entry" aria-haspopup="dialog" :disabled="shareBlocked" @click="openShare"><Share2 :size="15" aria-hidden="true" />分享图片</button>
                 </div>
                 <label v-if="rows.length" v-show="!screenshotMode && (!canCollapseRecordSearch || recordSearchExpanded)" :id="editorId + '-record-search'" class="record-search"><span class="sr-only">查找已有记录</span><Search :size="16" aria-hidden="true" /><input ref="recordSearchInput" v-model="recordSearch" :disabled="dragging" type="search" placeholder="查找密探" autocomplete="off" @focus="recordSearchExpanded = true" @blur="recordSearchExpanded = false"></label>
                 <div v-show="!screenshotMode" class="record-view-switch" role="group" aria-label="本池抽卡记录视图">
@@ -375,6 +375,8 @@
         </form>
       </section>
     </div>
+    <RecruitmentShareImage v-if="shareOpen && open && pool" :pool-name="poolName" :count="poolSummary?.event_count"
+      :initial-view="recordView" :read-snapshot="readShareSnapshot" @close="closeShare" @screenshot="enterScreenshot" />
   </Teleport>
 </template>
 
@@ -382,7 +384,9 @@
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { recordBarClass, recordSpanWidth } from './recruitmentRecordPresentation.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
-import { Camera, Check, GripVertical, Minus, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
+import { Check, GripVertical, Minus, Pencil, Plus, Search, Share2, Trash2, X } from '@lucide/vue'
+import RecruitmentShareImage from './RecruitmentShareImage.vue'
+import { recruitmentShareSnapshot } from './recruitmentShareImage.js'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
 import { useRecordDrag } from './useRecordDrag.js'
 import { createRecruitmentId } from './createRecruitmentId.js'
@@ -396,7 +400,10 @@ import { usePersistedTab } from '../../utils/persistedTab.js'
 import { dialog } from '../../utils/dialog.js'
 import { entryInput, MAX_EVENT_PULLS, poolAgentOptions, progressFromRemaining, recruitmentPoolCatalog, resolveRecruitmentAgent } from './rules.js'
 
-const props = defineProps({ open: Boolean, pool: Object, poolSummary: Object, records: { type: Array, default: () => [] }, recordsLoading: Boolean, recordsError: String, recordsRevision: Number, hasMore: Boolean, agents: { type: Array, default: () => [] }, catalog: { type: Array, default: () => [] }, busy: Boolean, readOnly: Boolean, canRecord: Boolean, serverError: String, requestVersion: Number, saveReceipt: Object })
+const props = defineProps({
+  available: Boolean, archiveRevision: Number, contextVersion: Number, readShareRecords: Function,
+  open: Boolean, pool: Object, poolSummary: Object, records: { type: Array, default: () => [] }, recordsLoading: Boolean, recordsError: String, recordsRevision: Number, hasMore: Boolean, agents: { type: Array, default: () => [] }, catalog: { type: Array, default: () => [] }, busy: Boolean, readOnly: Boolean, canRecord: Boolean, serverError: String, requestVersion: Number, saveReceipt: Object
+})
 const editorId = 'recruitment-editor-' + useId()
 const emit = defineEmits(['close', 'save', 'load-more', 'load-all', 'retry'])
 const panel = ref(null), editorBody = ref(null), entryComposer = ref(null), errorSummary = ref(null), error = ref(''), rows = ref([]), remaining = ref(''), initialRemaining = ref(''), activeRow = ref(null), choosingAgent = ref(false), agentSearch = ref(''), agentSearchInput = ref(null), agentProfFilter = ref('all'), agentSubProfFilter = ref('all'), pullSpanInput = ref(null), remainingInput = ref(null), initialized = ref(false), deletedIds = ref([]), recordView = ref('progress')
@@ -651,15 +658,41 @@ function profIcon(prof) {
 }
 function resetAgentFilters() { agentSearch.value = ''; agentProfFilter.value = 'all'; agentSubProfFilter.value = 'all' }
 const newCount = computed(() => rows.value.filter(row => !originals.has(row.event_id)).length)
-async function enterScreenshot() {
-  if (props.busy || !recordsReady.value || unverifiedSave.value || dragging.value || confirmPending.value) return
+const shareOpen = ref(false)
+const shareBlocked = computed(() => !props.available || props.busy || !recordsReady.value || !!unverifiedSave.value || dragging.value || confirmPending.value)
+watch([() => props.open, () => props.pool?.pool_id, () => props.contextVersion, () => props.available,
+  () => props.archiveRevision, () => props.recordsRevision], () => { shareOpen.value = false })
+async function openShare() {
+  if (shareBlocked.value) return
   if (hasDraft() || activeRow.value) {
     confirmPending.value = true
     try {
-      await dialog.alert({ title: '请先处理未保存修改', message: '请完成或取消当前录入，处理未保存修改后再进入截图模式。', confirmText: '返回编辑' })
+      await dialog.alert({ title: '请先处理未保存修改', message: '请完成或取消当前录入，处理未保存修改后再分享图片。', confirmText: '返回编辑' })
     } finally { confirmPending.value = false }
     return
   }
+  shareOpen.value = true
+}
+async function readShareSnapshot(signal) {
+  const poolId = props.pool.pool_id, context = props.contextVersion, revision = props.archiveRevision
+  const records = await props.readShareRecords(poolId, signal)
+  if (signal.aborted) return
+  if (!shareOpen.value || !props.open || shareBlocked.value || activeRow.value || hasDraft() ||
+    props.pool?.pool_id !== poolId || props.contextVersion !== context || props.archiveRevision !== revision ||
+    props.recordsRevision !== revision || records.length !== props.poolSummary?.event_count) {
+    throw new Error('档案已变化，请重新打开本池')
+  }
+  return recruitmentShareSnapshot(props.pool, props.poolSummary, props.catalog, props.agents, records)
+}
+async function closeShare() {
+  shareOpen.value = false
+  await nextTick()
+  screenshotEntry.value?.focus({ preventScroll: true })
+}
+async function enterScreenshot() {
+  if (shareBlocked.value || hasDraft() || activeRow.value) return
+  await closeShare()
+  if (!props.open || !props.pool || shareBlocked.value) return
   screenshotScrollTop = editorBody.value?.scrollTop || 0
   screenshotMode.value = true
   await nextTick()
@@ -1246,7 +1279,8 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .mobile-copy, .progress-edit, .compact-progress { display: none; }
 .wish-edit { border-color: var(--line); border-radius: 50%; color: var(--ink); background: var(--surface); }
-.screenshot-entry { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.pool-editor .share-entry { position: relative; display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font: 700 13px var(--font-b); }
+.share-entry::after { content: ''; position: absolute; inset: -5px -2px; }
 .pool-editor .screenshot-exit { border-color: transparent; background: transparent; color: var(--ink-60); }
 .is-screenshot .record-handle:disabled, .is-screenshot .record-detail:disabled, .is-screenshot .agent-record-detail:disabled { opacity: 1; cursor: default; }
 .is-screenshot .gacha-record:hover { background: transparent; }
