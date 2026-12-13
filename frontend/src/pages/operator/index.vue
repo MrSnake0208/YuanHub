@@ -520,6 +520,7 @@
                     {
                       'is-missing': manifestOwnershipKnown && !e.owned,
                       'is-favorite': favoriteAgentIds.has(e.id),
+                      'has-growth': manifestOwnershipKnown && e.growth,
                       'is-scan-new': scanEffectById[e.id] === 'new',
                       'is-scan-updated': scanEffectById[e.id] === 'updated',
                       'is-fazheng': e.id === 'char_108_fazheng',
@@ -603,9 +604,15 @@
                         aria-hidden="true"
                       ></span>
                     </template>
-                    <span v-if="manifestOwnershipKnown" class="slot-count" :class="{ zero: !e.owned }">{{
-                      e.owned ? "Lv" + e.level : "未招募"
-                    }}</span>
+                    <span v-if="manifestOwnershipKnown" class="slot-count" :class="{ zero: !e.owned }">
+                      <template v-if="!e.owned">未招募</template>
+                      <template v-else><small class="slot-count-lv">Lv</small>{{ e.level }}<span
+                        v-if="getMaxEliteForLevel(e.level) > 1 || e.elite > 1"
+                        class="slot-count-elite"
+                        role="img"
+                        :aria-label="'修为 ' + e.elite"
+                      ><span aria-hidden="true">+{{ e.elite }}</span></span></template>
+                    </span>
                     <span
                       v-if="profIcon(e.prof)"
                       class="prof-badge"
@@ -617,7 +624,6 @@
                     </span>
                     <span v-if="auth.isLoggedIn && accountId" class="slot-edit-cue" aria-hidden="true">
                       <component :is="editorOpeningId === e.id ? Hourglass : e.owned ? Pencil : Plus" :size="12" />
-                      <span>{{ e.owned ? '编辑' : '录入' }}</span>
                     </span>
                   </div>
                   <button
@@ -645,6 +651,24 @@
                     <Star :size="16" :fill="favoriteAgentIds.has(e.id) ? 'currentColor' : 'none'" aria-hidden="true" />
                   </button>
                   <span class="slot-name">{{ e.name || e.id }}</span>
+                  <span v-if="manifestOwnershipKnown && e.growth" class="slot-growth">
+                    <span
+                      class="slot-huaji"
+                      :class="e.growth.tier"
+                      role="img"
+                      :aria-label="e.growth.label"
+                    >
+                      <b v-if="e.growth.awakened" aria-hidden="true">觉醒</b>
+                      <template v-else>
+                        <b aria-hidden="true">{{ e.growth.stars }}</b>
+                        <svg v-if="e.growth.stars === 1" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M12 2.4L15 8.5L21.7 9.5L16.8 14.2L18 20.9L12 17.7L6 20.9L7.2 14.2L2.3 9.5L9 8.5Z" />
+                        </svg>
+                        <ExportStar v-else />
+                        <small v-if="e.growth.nodes" class="slot-huaji-node" aria-hidden="true">{{ e.growth.nodes }}</small>
+                      </template>
+                    </span>
+                  </span>
                   <!-- 暂时隐藏漆园蝶完成状态
                   <div v-if="oddityCompletions[e.id]" class="slot-oddity-completion">
                     <span class="oddity-completion-badge" :class="'is-' + oddityCompletions[e.id].status">
@@ -1470,7 +1494,7 @@ import OperatorAwakeningDialog from '../../components/operator/OperatorAwakening
 import { useAccountListUpdates, publishAccountList } from '../../store/accountList.js'
 import { updateAccount } from '../../api/accounts.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
-import { matchesOperatorQuality } from "../../utils/operatorForms.js";
+import { isMovieOperator, matchesOperatorQuality } from "../../utils/operatorForms.js";
 import { onWorkspaceTabKeydown, onWorkspaceTabFocus } from "../../utils/workspaceTabs.js";
 import { useViewportTier } from "../../composables/useViewportTier.js";
 import {
@@ -1535,6 +1559,7 @@ import OperatorLedgerCard from "../../components/operator/OperatorLedgerCard.vue
 import { useOperatorOrganization } from "../../composables/useOperatorOrganization.js";
 import { OPERATOR_ORGANIZATION_FORMAT, compareOperatorOrganization, operatorOrganizationBackup, operatorOrganizationContent, operatorOrganizationRanks, readOperatorOrganizationBackup, updateOperatorTag } from "../../utils/operatorOrganization.js";
 import OperatorBoxViewer from "../../components/operator/OperatorBoxViewer.vue";
+import ExportStar from "../../components/ExportStar.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import { operatorBoxImageEntry } from "../../utils/operatorBoxImage.js";
 import ContributionEntry from "../../components/operator/contribution/ContributionEntry.vue";
@@ -3678,8 +3703,20 @@ const catalogFilterState = computed({
 });
 const manifestCandidates = computed(() => catalogOperators.value.map(op => {
   const build = currentMap.value[op.id];
-  return { ...op, owned: isOperatorOwned(build), elite: build ? build.elite : 0,
-    starLevel: build ? build.starLevel : 0, level: build ? build.level : 0 };
+  const entry = { ...op, owned: isOperatorOwned(build), elite: build ? build.elite : 0,
+    starLevel: build ? build.starLevel : 0, huaji: build?.huaji, level: build ? build.level : 0 };
+  if (!entry.owned) return entry;
+  const h = operatorHuaji(entry);
+  if (!(h.stage > 0)) return entry;
+  const stars = Math.floor((h.stage - 1) / 6) + 1;
+  const awakened = h.awakened === true;
+  const nodes = h.stage < 25 && !awakened && !isMovieOperator(entry) ? (h.stage - 1) % 6 : 0;
+  const tier = awakened ? 'is-awakened' : stars === 1 ? 'is-tier-1' : stars === 5 ? 'is-tier-max' : 'is-tier-mid';
+  const label = awakened ? '化极已觉醒' : `化极 ${stars} 星${nodes ? ` ${nodes} 节点` : ''}`;
+  return {
+    ...entry,
+    growth: { stars, awakened, nodes, tier, label },
+  };
 }).filter(entry => matchesGame(entry, gameFilter.value)));
 function countCatalogResults(filters) {
   const knownFilters = catalogFiltersForCurrentData(filters);
