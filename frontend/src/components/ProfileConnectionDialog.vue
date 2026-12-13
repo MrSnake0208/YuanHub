@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="open" class="profile-connect-mask cd-mask" :style="viewportStyle" v-on="backdropClose">
-      <section ref="panel" class="cd-panel" :class="{ dialog: isMaa, 'cd-short': shortViewport }" role="dialog" aria-modal="true"
+      <section ref="panel" class="cd-panel" :class="{ dialog: isMaa, 'cd-short': shortViewport && !scopeEditor }" role="dialog" aria-modal="true"
         :aria-labelledby="titleId" :aria-busy="submitting" tabindex="-1" @focusin="revealFocusedControl">
         <div class="cd-grab" aria-hidden="true"><span /></div>
         <header class="cd-head">
@@ -13,7 +13,8 @@
             </div>
             <div class="cd-head-copy">
               <h2 :id="titleId" ref="heading" tabindex="-1">{{ title }}</h2>
-              <p v-if="!result" class="cd-head-sub">{{ isApi ? '为自建脚本或第三方工具按需授予接口权限。' :
+              <p v-if="scopeEditor" class="cd-head-sub cd-edit-target">{{ scopeEditor.name }} · {{ scopeEditor.accountName }}</p>
+              <p v-else-if="!result" class="cd-head-sub">{{ isApi ? '为自建脚本或第三方工具按需授予接口权限。' :
                 isMatch ? '一个连接码覆盖本人全部游戏账号。' : '选择绑定账号并确认权限，即可生成连接码。' }}</p>
             </div>
           </div>
@@ -55,7 +56,7 @@
         <form v-else :id="formId" ref="body" class="cd-body" @submit.prevent="submit">
           <p v-if="isMaa && fromToday" class="cd-inline-state" role="note">以后可从「账号与连接码」管理连接。</p>
           <p v-if="isApi" class="cd-api-intro">这里会展示 API 权限名称，适合清楚第三方工具或自建脚本实际需要哪些权限的用户。</p>
-          <section v-if="!isMatch" class="cd-step">
+          <section v-if="!isMatch && !scopeEditor" class="cd-step">
             <div v-if="!isApi" class="cd-step-head">
               <span class="cd-step-num" aria-hidden="true">1</span>
               <div>
@@ -83,7 +84,7 @@
             </div>
           </section>
 
-          <section v-if="isApi" class="cd-step">
+          <section v-if="isApi || scopeEditor" class="cd-step">
             <div class="cd-label-row">
               <span class="cd-label">访问权限</span>
               <span class="cd-label-count">已选 {{ scopes.length }} 项</span>
@@ -97,13 +98,19 @@
               <fieldset v-for="group in permissionGroups" :key="group.key" class="cd-scope-group" :disabled="submitting">
                 <legend>{{ group.title }}</legend>
                 <label v-for="permission in group.items" :key="permission.scope" class="cd-scope-item">
-                  <input v-model="scopes" type="checkbox" :value="permission.scope" />
-                  <span class="cd-scope-text"><b>{{ permission.title }}</b><small>{{ permission.description }}</small></span>
+                  <input v-model="scopes" type="checkbox" :value="permission.scope" :disabled="scopeEditor?.required.includes(permission.scope)" />
+                  <span class="cd-scope-text">
+                    <b>{{ permission.title }}</b>
+                    <small v-if="scopeEditor?.required.includes(permission.scope)">MaaYuan 同步必需</small>
+                    <small>{{ permission.description }}</small>
+                  </span>
                 </label>
               </fieldset>
             </div>
-            <label class="cd-label" :for="remarkInputId">连接名称 <span class="cd-optional">可选</span></label>
-            <input :id="remarkInputId" v-model.trim="remark" class="cd-input" placeholder="例如：自建库存脚本" autocomplete="off" :disabled="submitting" />
+            <template v-if="isApi">
+              <label class="cd-label" :for="remarkInputId">连接名称 <span class="cd-optional">可选</span></label>
+              <input :id="remarkInputId" v-model.trim="remark" class="cd-input" placeholder="例如：自建库存脚本" autocomplete="off" :disabled="submitting" />
+            </template>
           </section>
 
           <section v-else class="cd-step">
@@ -145,7 +152,7 @@
           <template v-else>
             <button type="button" class="cd-btn-ghost" :disabled="submitting" @click="requestClose">取消</button>
             <button type="submit" class="cd-btn-primary" :form="formId" :disabled="submitDisabled">
-              {{ submitting ? '正在创建…' : isApi ? '创建 API 访问凭证' : '创建连接码' }}
+              {{ scopeEditor ? (submitting ? '正在保存…' : '保存权限') : submitting ? '正在创建…' : isApi ? '创建 API 访问凭证' : '创建连接码' }}
             </button>
           </template>
         </footer>
@@ -173,6 +180,8 @@ const props = defineProps({
   permissionsLoading: Boolean,
   permissionError: String,
   permissionGroups: Array,
+  scopeEditor: Object,
+  scopesChanged: Boolean,
   canPreviewTrainingRun: Boolean,
   fromToday: Boolean,
   submitting: Boolean,
@@ -197,6 +206,7 @@ const isApi = computed(() => props.mode === 'advanced')
 const isMatch = computed(() => props.mode === 'match')
 const appName = computed(() => isMaa.value ? 'MaaYuan' : isMatch.value ? 'MaaYuan 作业匹配' : 'YuanAssist')
 const title = computed(() => {
+  if (props.scopeEditor) return '修改权限'
   if (isApi.value) return props.result ? 'API 访问凭证已创建' : '创建 API 访问凭证'
   if (props.result) return appName.value + ' 连接码已创建'
   return isMaa.value ? '连接 MaaYuan 同步' : '连接 ' + appName.value
@@ -208,9 +218,10 @@ const resultAccount = computed(() => {
   return account ? accountLabel(account) : props.result?.account_name || props.result?.account_id
 })
 const submitDisabled = computed(() => props.submitting ||
-  (!isMatch.value && (props.accountsLoading || !!props.accountError || !selectedAccount.value)) ||
-  (isApi.value && (props.permissionsLoading || !!props.permissionError || !scopes.value.length)))
-const dirty = computed(() => !props.result && (training.value || scopes.value.length > 0 || !!remark.value))
+  (!isMatch.value && !props.scopeEditor && (props.accountsLoading || !!props.accountError || !selectedAccount.value)) ||
+  (props.scopeEditor && !props.scopesChanged) ||
+  ((isApi.value || props.scopeEditor) && (props.permissionsLoading || !!props.permissionError || !scopes.value.length)))
+const dirty = computed(() => props.scopeEditor ? props.scopesChanged : !props.result && (training.value || scopes.value.length > 0 || !!remark.value))
 const allow = (...items) => ({ label: '将会允许', allow: true, items })
 const deny = (...items) => ({ label: '不会允许', allow: false, items })
 const grants = {
@@ -963,7 +974,7 @@ watch(() => props.result, result => {
 }
 .cd-quick-create { align-items: flex-start; }
 .cd-grant-col li svg, .cd-warn-note svg { flex: none; }
-.cd-code-remark, .cd-scope-text { overflow-wrap: anywhere; }
+.cd-code-remark, .cd-scope-text, .cd-edit-target { overflow-wrap: anywhere; }
 .cd-body > * { flex-shrink: 0; }
 .cd-panel.cd-short { overflow-y: auto; overscroll-behavior: contain; }
 .cd-short .cd-body { flex: none; overflow: visible; }

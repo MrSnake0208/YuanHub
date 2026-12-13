@@ -135,6 +135,9 @@
                               <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}</li>
                             </ul>
                             <p v-else class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
+                            <button v-if="group.kind !== 'yuanassist' && !item.deleted" class="btn-outline perm-edit"
+                              type="button" aria-haspopup="dialog" :disabled="busy || !item.scopeList.length"
+                              @click="openScopeEditor(item)">修改权限</button>
                           </div>
                         </div>
                         <template v-if="group.kind === 'maayuan' && canPreviewTrainingRun && !item.deleted">
@@ -199,12 +202,13 @@
       </div>
 
       <ProfileConnectionDialog :open="!!dialogMode" :mode="dialogMode" :accounts="accounts"
-        v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="customScopes" v-model:remark="customRemark"
+        v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="dialogScopes" v-model:remark="customRemark"
+        :scope-editor="scopeEditor" :scopes-changed="scopesChanged"
         :accounts-loading="accountsLoading" :account-error="accountBlockedReason" :from-today="cameFromToday"
         :can-preview-training-run="canPreviewTrainingRun"
         :permission-groups="permissionGroups" :permissions-loading="permissionsLoading" :permission-error="permissionError"
-        :result="newToken" :submitting="!!creatingMode" :copied="tokenCopied" :error="createError"
-        @close="closeConnectDialog" @submit="createConnection" @copy="copyCreatedToken" @choose-account="chooseDialogAccount"
+        :result="newToken" :submitting="scopeEditor ? busy : !!creatingMode" :copied="tokenCopied" :error="createError"
+        @close="closeConnectDialog" @submit="scopeEditor ? saveScopes() : createConnection()" @copy="copyCreatedToken" @choose-account="chooseDialogAccount"
         @retry-accounts="loadAccounts" @retry-permissions="loadPermissions" @create-account="openAccountManager('create', $event)" />
 
       <GameAccountManager v-if="accountManagerView" presentation="dialog" :initial-view="accountManagerView"
@@ -304,6 +308,7 @@ const yaAccountChosen = ref(false);
 const customAccountId = ref("");
 const customAccountChosen = ref(false);
 const customScopes = ref([]);
+const scopeEditor = ref(null);
 const customRemark = ref("");
 const accountSelections = { maayuan: maaAccountId, yuanassist: yaAccountId, advanced: customAccountId };
 const accountChoices = { maayuan: maaAccountChosen, yuanassist: yaAccountChosen, advanced: customAccountChosen };
@@ -333,6 +338,22 @@ const permissionGroups = computed(() => [
   items: permissions.value.filter(permission => permission.scope.startsWith(group.key + ":") && permission.scope !== trainingRunScope)
     .map(permission => ({ ...permission, title: friendlyPermissionTitle(permission.scope), description: permissionMeta(permission) })),
 })).filter(group => group.items.length));
+
+const listedScopes = computed(() => new Set(permissionGroups.value.flatMap(group => group.items.map(item => item.scope))));
+const dialogScopes = computed({
+  get: () => scopeEditor.value ? customScopes.value.filter(scope => listedScopes.value.has(scope)) : customScopes.value,
+  set: selected => {
+    // PATCH 整体替换权限，保留自动刷历练及其他未列出的已有权限。
+    const editor = scopeEditor.value;
+    customScopes.value = editor
+      ? mergeScopes(editor.original.filter(scope => !listedScopes.value.has(scope) || editor.required.includes(scope)), selected)
+      : selected;
+  },
+});
+const scopesChanged = computed(() => {
+  const original = scopeEditor.value?.original;
+  return !!original && (original.length !== customScopes.value.length || !hasEveryScope(customScopes.value, original));
+});
 
 const groupedTokens = computed(() => {
   const accountsById = new Map(accounts.value.map(account => [account.id, account]));
@@ -574,6 +595,45 @@ function openConnectDialog(kind, trigger) {
   dialogMode.value = kind;
 }
 
+function openScopeEditor(item) {
+  if (busy.value || dialogMode.value || item.deleted || supportsYuanAssist(item) || !item.scopeList.length) return;
+  closePermissions(true);
+  if (!beta.canUseBetaFeatures) { promptBetaForConnection(); return; }
+  const isMaa = supportsMaaYuan(item);
+  scopeEditor.value = {
+    id: item.token_id,
+    name: item.remark || (isMaa ? "MaaYuan" : tokenLabel(item)),
+    accountName: item.accountName,
+    original: item.scopeList,
+    required: isMaa ? MAAYUAN_REQUIRED_SCOPES : [],
+  };
+  customScopes.value = item.scopeList.slice();
+  dialogMode.value = "edit";
+}
+
+async function saveScopes() {
+  const editor = scopeEditor.value;
+  if (!editor || busy.value || permissionsLoading.value || permissionError.value || !scopesChanged.value || !dialogScopes.value.length) return;
+  if (!beta.canUseBetaFeatures) { promptBetaForConnection(); return; }
+  const owner = auth.userInfo?.id;
+  const version = ownerVersion;
+  const isCurrent = () => profileAlive && version === ownerVersion && owner === auth.userInfo?.id;
+  updatingTokenId.value = editor.id;
+  createError.value = "";
+  try {
+    await updateOpenApiTokenScopes(editor.id, customScopes.value.slice());
+    if (!isCurrent()) return;
+    await loadTokens();
+    if (!isCurrent() || scopeEditor.value !== editor) return;
+    resetDialog();
+    toast(editor.required.length ? "权限已更新，连接码不变，MaaYuan 无需重新填写" : "权限已更新，连接码不变");
+  } catch (err) {
+    if (isCurrent() && scopeEditor.value === editor) createError.value = humanErr(err, "权限更新失败，请稍后重试");
+  } finally {
+    if (isCurrent()) updatingTokenId.value = "";
+  }
+}
+
 function openMaaYuanFromRoute() {
   if (route.query.connect === "maayuan" && beta.canUseBetaFeatures) {
     openConnectDialog("maayuan", document.getElementById("profile-connect-maayuan"));
@@ -582,6 +642,8 @@ function openMaaYuanFromRoute() {
 
 function resetDialog() {
   dialogMode.value = "";
+  scopeEditor.value = null;
+  customScopes.value = [];
   newToken.value = null;
   tokenCopied.value = false;
   createError.value = "";
@@ -880,3 +942,6 @@ onBeforeUnmount(() => {
 
 <style src="./profilePageDesktop.css"></style>
 <style src="./profilePageMobile.css"></style>
+<style scoped>
+.perm-edit { width: 100%; margin-top: 10px; }
+</style>
