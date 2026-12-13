@@ -135,13 +135,17 @@ export function baseHarvest(records, dates, favorites) {
     itemRecords: bySource, agentRecords: agentRewards, favoriteAgents: favorites.map(id => AGENT_MAP[id]).filter(Boolean)
   })
   const duration = summarizeDispatchDuration(rewards)
+  const luoyangDuration = summarizeDispatchDuration(bySource)
   const frenzy = new Set([insights.whiteCoin.bestDay?.date])
   const lucky = new Set([insights.agents.luckyDay?.date, ...insights.agents.luckyCoframes.map(day => day.date)])
   return {
     days: dates.map(dayInfo), favorites, value: insights.whiteCoin.equivalent, coin: insights.whiteCoin.luoyang,
     zhuyu: insights.whiteCoin.luoyangZhuyu,
     hours: duration.convertedRecordCount ? duration.totalHours : null,
+    luoyangHours: duration.luoyangHours,
+    shouchunHours: duration.shouchunHours,
     partialHours: duration.unconvertedRecordCount > 0,
+    partialLuoyangHours: luoyangDuration.unconvertedRecordCount > 0,
     frenzyDays: dates.flatMap((day, index) => frenzy.has(day) ? [index] : []),
     luckyDays: dates.flatMap((day, index) => lucky.has(day) ? [index] : []),
     rank: insights.agents.ranking.map(agent => ({

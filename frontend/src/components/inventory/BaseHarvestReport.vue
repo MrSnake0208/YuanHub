@@ -7,13 +7,16 @@
         <strong class="sh-kpi-val sh-pos">{{ fmt(base.value) }}</strong>
         <span class="sh-kpi-sub sh-num">
           <span>洛阳 {{ fmt(base.coin) }}</span><span>茱萸 {{ base.zhuyu }}×50</span>
+          <span v-if="!base.partialLuoyangHours">平均 <b>{{ perHour }}</b>/小时</span>
         </span>
       </div>
       <div class="sh-kpi-cell">
         <span class="sh-kpi-label"><Clock :size="13" /> 派遣总时长</span>
         <strong class="sh-kpi-val">{{ fmt(base.hours) }}<small>小时</small></strong>
         <span class="sh-kpi-sub sh-num">
-          <span v-if="base.partialHours">部分派遣缺少时长</span><span v-else>平均 <b>{{ perHour }}</b> 白金币/小时</span>
+          <span>洛阳 {{ fmt(base.luoyangHours) }} 小时</span>
+          <span>寿春 {{ fmt(base.shouchunHours) }} 小时</span>
+          <span v-if="base.partialHours">部分派遣缺少时长</span>
         </span>
       </div>
       <div class="sh-kpi-cell">
@@ -314,8 +317,8 @@ watch(
 )
 
 const perHour = computed(() => {
-  if (!props.base.hours) return '—'
-  return (props.base.value / props.base.hours).toFixed(1)
+  if (!props.base.luoyangHours) return '—'
+  return (props.base.value / props.base.luoyangHours).toFixed(1)
 })
 
 const enrichedRank = computed(() =>
