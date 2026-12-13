@@ -36,6 +36,7 @@ export function resolveBaseUrl() {
 }
 
 export function resolveStorageStatePath() {
+  if (demoEnabled) return null
   const configured = process.env.STORAGE_STATE?.trim()
   if (configured) {
     const path = resolve(TOOL_ROOT, configured)
@@ -53,4 +54,21 @@ export function hasMidsceneAuthConfig() {
   const env = process.env
   return env.MIDSCENE_MODEL_AUTH_MODE?.trim() === 'siwc' ||
     Boolean(env.MIDSCENE_MODEL_BASE_URL?.trim() || env.MIDSCENE_MODEL_API_KEY?.trim() || env.OPENAI_API_KEY?.trim())
+}
+
+const demoMode = process.env.WEB_TEST_DEMO?.trim()
+export const demoEnabled = ['1', 'local'].includes(demoMode) && !process.env.STORAGE_STATE?.trim()
+
+export function demoStorageState() {
+  if (!demoEnabled) throw new Error('未启用演示登录')
+  const origin = resolveBaseUrl()
+  const script = resolve(REPO_ROOT, 'scripts/agent-test/web_state.py')
+  try {
+    return JSON.parse(execFileSync('python3', ['-B', script, demoMode, origin], {
+      encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'],
+    }))
+  } catch {
+    if (demoMode === 'local') throw new Error('演示登录失败，请检查当前工作树开发服务、地址和本机演示账号配置')
+    throw new Error('演示登录失败，请确认默认沙箱已就绪。启动命令为 python3 scripts/agent-test/agent.py start')
+  }
 }

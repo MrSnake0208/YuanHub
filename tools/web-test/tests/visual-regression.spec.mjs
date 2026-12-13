@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test'
 import { selectPages } from '../config/pages.mjs'
-import { resolveStorageStatePath } from '../lib/env.mjs'
+import { demoEnabled, demoStorageState, resolveStorageStatePath } from '../lib/env.mjs'
 import { overflowPixels, settlePage } from '../lib/page.mjs'
 
-const storageState = resolveStorageStatePath()
+const storageState = demoEnabled || resolveStorageStatePath()
 
 for (const item of selectPages()) {
   test.describe(item.label, () => {
     if (item.id === 'login') test.use({ storageState: { cookies: [], origins: [] } })
+    if (demoEnabled && item.requiresAuth) test.use({ storageState: async ({}, use) => use(demoStorageState()) })
     test.skip(item.requiresAuth && !storageState, '未登录跳过。请先运行 npm run auth:save。')
 
     test('首屏视觉回归', async ({ page, baseURL }) => {

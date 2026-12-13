@@ -1,4 +1,4 @@
-import { resolveStorageStatePath, hasMidsceneAuthConfig } from '../lib/env.mjs'
+import { demoEnabled, demoStorageState, resolveStorageStatePath, hasMidsceneAuthConfig } from '../lib/env.mjs'
 import { settlePage } from '../lib/page.mjs'
 import { expect, test } from './midscene.fixture.mjs'
 
@@ -29,7 +29,8 @@ test.describe('公开页', () => {
 
 test.describe('登录后', () => {
   test.skip(!authConfigured, setupHint)
-  test.skip(!resolveStorageStatePath(), '未登录跳过。请先运行 npm run auth:save。')
+  if (demoEnabled) test.use({ storageState: async ({}, use) => use(demoStorageState()) })
+  test.skip(!demoEnabled && !resolveStorageStatePath(), '未登录跳过。请先运行 npm run auth:save。')
 
   test('今日一览的主内容与导航体验', async ({ page, aiAssert }, testInfo) => {
     await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 20_000 })

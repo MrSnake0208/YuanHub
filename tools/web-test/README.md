@@ -22,7 +22,25 @@ cp .env.example .env
 
 需读写夹具时，按 [agent-test 沙箱手册](../../scripts/agent-test/README.md) 从仓库根完成 `setup → start → init`，确认使用隔离数据库、账号与 Redis 命名空间，再将 `BASE_URL` 指向沙箱前端（默认 `http://127.0.0.1:5173`）。为沙箱使用独立登录态，可以通过 `STORAGE_STATE` 指向提前保存好的沙箱文件。相对路径以本工具目录为基准。
 
-## 保存登录态
+## 本机演示账号
+
+日常开发服务的只读截图可在本目录的 `.env` 设置 `WEB_TEST_DEMO=local`，留空 `BASE_URL` 和 `STORAGE_STATE`。工具从当前工作树读取端口，只向本机后端登录，核对返回的用户 ID。凭据保存在根目录下的 `.dev/local-demo/credentials.json`（目录 0700，文件 0600），字段为 `email`、`password`、`id`，仅限独立的 `yuanhub-demo@example.test`。局域网浏览器需自行登录，勿分享令牌或提交凭据。涉及写入的自动化仍使用隔离沙箱。
+
+已有默认 agent-test 沙箱时，可改用以下配置。首次创建沙箱按上面的沙箱手册操作。
+
+```dotenv
+BASE_URL=http://127.0.0.1:5173
+WEB_TEST_DEMO=1
+STORAGE_STATE=
+```
+
+沙箱未运行时，在仓库根目录执行 `python3 scripts/agent-test/agent.py start` 并保持运行。巡检按视口、视觉回归和 Midscene 按登录后用例，通过普通玩家登录接口获取独立会话。登录态只在内存中使用，无需运行 `npm run auth:save`。只巡检公开页时不会登录。
+
+两种模式下，临时截图都要使用 `lib/env.mjs` 的 `resolveBaseUrl()` 地址。每次新建浏览器上下文时调用 `demoStorageState()`，例如 `browser.newContext({ viewport, storageState: demoStorageState() })`。不要直接读取旧的个人登录态或打印返回值。
+
+显式指定 `STORAGE_STATE` 优先使用指定文件。切回个人登录态时将 `WEB_TEST_DEMO` 设为 `0` 并清空 `BASE_URL`。不同端口的登录态不能通用。
+
+## 手动保存登录态
 
 ```bash
 npm run auth:save

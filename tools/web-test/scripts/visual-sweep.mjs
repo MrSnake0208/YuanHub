@@ -2,13 +2,15 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
 import { selectPages, selectViewports } from '../config/pages.mjs'
-import { ARTIFACT_ROOT, resolveBaseUrl, resolveBrowserChannel, resolveStorageStatePath } from '../lib/env.mjs'
+import { demoEnabled, demoStorageState, ARTIFACT_ROOT, resolveBaseUrl, resolveBrowserChannel, resolveStorageStatePath } from '../lib/env.mjs'
 import { renderGallery } from '../lib/gallery.mjs'
 import { overflowPixels, settlePage } from '../lib/page.mjs'
 
 const baseUrl = resolveBaseUrl()
-const storageState = resolveStorageStatePath()
+const savedState = resolveStorageStatePath()
 const pages = selectPages()
+const useDemo = demoEnabled && pages.some(item => item.requiresAuth)
+const hasAuth = useDemo || savedState
 const viewports = selectViewports()
 const startedAt = new Date()
 const sweepsDir = join(ARTIFACT_ROOT, 'sweeps')
@@ -93,21 +95,22 @@ async function inspect(context, item, view) {
 }
 
 mkdirSync(join(runDir, 'images'), { recursive: true, mode: 0o700 })
-const browser = pages.some(item => !item.requiresAuth || storageState)
+const browser = pages.some(item => !item.requiresAuth || hasAuth)
   ? await chromium.launch({ channel: resolveBrowserChannel() })
   : null
 try {
   for (const view of viewports) {
     const viewport = { width: view.width, height: view.height }
-    const context = await browser?.newContext({ viewport, storageState: storageState || undefined })
+    const storageState = useDemo ? demoStorageState() : savedState || undefined
+    const context = await browser?.newContext({ viewport, storageState })
     try {
       for (const item of pages) {
-        if (item.requiresAuth && !storageState) {
+        if (item.requiresAuth && !hasAuth) {
           results.push({ id: item.id, viewport: view.name, status: 'skipped', issues: ['未登录跳过'] })
           continue
         }
         // 登录页使用独立访客会话，避免站点把已登录用户重定向。
-        const loginContext = item.id === 'login' && storageState ? await browser.newContext({ viewport }) : null
+        const loginContext = item.id === 'login' && hasAuth ? await browser.newContext({ viewport }) : null
         try {
           results.push(await inspect(loginContext || context, item, view))
         } finally {
