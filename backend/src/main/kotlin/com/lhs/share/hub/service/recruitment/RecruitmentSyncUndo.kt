@@ -13,6 +13,7 @@ import com.lhs.share.hub.repository.entity.RecruitmentSyncPreview
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.AccountEventService
 import org.springframework.http.HttpStatus
+import java.time.Instant
 import java.util.UUID
 
 private data class SyncUndoInput(
@@ -38,6 +39,83 @@ internal class RecruitmentSyncUndo(
     private val validation = RecruitmentExchangeValidation(mapper)
     private val history = RecruitmentSyncHistory(mapper, store)
 
+    fun batches(user: String, accountId: String, limit: Int): JsonNode {
+        val account = accounts.findByUserIdAndAccountId(user, accountId) ?: notFound()
+        val uploads = sync.uploads(user, accountId, account.game, limit)
+        val names = sync.connectionNames(user, accountId, uploads.mapTo(mutableSetOf()) { it.connectionId })
+        val now = syncNow()
+        val current by lazy { readHub(account) }
+        return mapper.createObjectNode().apply {
+            val items = putArray("items")
+            for (batch in uploads) {
+                val reason = try {
+                    checkWindow(batch, now)
+                    if (batch.beforeRevision == batch.afterRevision) "sync_no_changes" else {
+                        if (batch.afterRevision != current.archiveRevision) conflict()
+                        val full = sync.batch(user, accountId, batch.syncBatchId) ?: notFound()
+                        prepare(full, current, batch.afterRevision, now)
+                        null
+                    }
+                } catch (error: RecruitmentApiException) {
+                    error.code
+                }
+                val status = when (reason) {
+                    null -> "available"
+                    "sync_already_undone" -> "undone"
+                    "sync_undo_expired" -> "expired"
+                    "sync_no_changes" -> "unchanged"
+                    else -> "changed"
+                }
+                items.addObject().apply {
+                    put("batch_id", batch.syncBatchId)
+                    put("committed_at", batch.committedAt.toString())
+                    put("connection_name", names[batch.connectionId].orEmpty().ifBlank { "连接 · " + batch.connectionId.takeLast(4) })
+                    put("before", batch.before)
+                    put("after", batch.after)
+                    put("hub_revision", batch.afterRevision)
+                    put("status", status)
+                    put("reason_code", reason)
+                    val grouped = batch.actionCounts == null && batch.changes.any { it.actions.isNotEmpty() }
+                    put("grouped_actions", grouped)
+                    val counts = putObject("actions")
+                    for (action in listOf("append", "edit", "delete", "restore", "progress", "batch", "order")) {
+                        val count = batch.actionCounts?.getOrDefault(action, 0) ?: legacyCount(batch, action)
+                        counts.put(action, count)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun legacyCount(batch: RecruitmentSyncBatch, action: String): Int = batch.changes.sumOf { change ->
+        when {
+            change.selection == "same" -> 0
+            action == "progress" -> if (change.previousProgress != change.progress) 1 else 0
+            action == "batch" && change.batchIds.isNotEmpty() -> 1
+            action == "append" && change.actions.isEmpty() -> change.eventIds.size
+            action == "order" && change.actions.isEmpty() && change.eventIds.isNotEmpty() -> 1
+            action in change.actions -> 1
+            else -> 0
+        }
+    }
+
+    private fun checkWindow(batch: RecruitmentSyncBatch, now: Instant) {
+        if (batch.undoBatchId != null) syncConflict("sync_already_undone", "该批次已撤销")
+        if (!batch.undoExpiresAt.isAfter(now)) {
+            throw RecruitmentApiException(HttpStatus.GONE, "sync_undo_expired", "已超过可撤销期限")
+        }
+    }
+
+    private fun prepare(batch: RecruitmentSyncBatch, current: RecruitmentExchangeDocument, expected: Long, now: Instant):
+        Pair<Pair<RecruitmentExchangeDocument, Set<String>>?, List<SyncGroup>> {
+        if (batch.afterRevision != expected || current.archiveRevision != batch.afterRevision ||
+            digest(current) != batch.afterDigest || current.archiveRevision >= Long.MAX_VALUE - 1
+        ) conflict()
+        val restored = batch.beforeJson?.let { history.reverse(batch, current, now) }
+        val groups = if (restored != null) history.reverseGroups(batch, current, restored.first) else reverseGroups(batch, current)
+        return restored to groups
+    }
+
     fun execute(user: String, node: JsonNode, commit: Boolean): JsonNode {
         val input = decoder.read(node, SyncUndoInput::class.java)
         if (input.protocol != SYNC_PROTOCOL || !syncUuid.matches(input.requestId) || !syncUuid.matches(input.syncBatchId) ||
@@ -56,17 +134,10 @@ internal class RecruitmentSyncUndo(
         }
         val batch = sync.batch(user, input.accountId, input.syncBatchId) ?: notFound()
         if (batch.game != account.game || batch.originalBatchId != null) notFound()
-        if (batch.undoBatchId != null) syncConflict("sync_already_undone", "该批次已撤销")
         val now = syncNow()
-        if (!batch.undoExpiresAt.isAfter(now)) {
-            throw RecruitmentApiException(HttpStatus.GONE, "sync_undo_expired", "已超过可撤销期限")
-        }
+        checkWindow(batch, now)
         val current = readHub(account)
-        if (batch.afterRevision != input.expectedHubRevision || current.archiveRevision != batch.afterRevision ||
-            digest(current) != batch.afterDigest || current.archiveRevision >= Long.MAX_VALUE - 1
-        ) conflict()
-        val restored = batch.beforeJson?.let { history.reverse(batch, current, now) }
-        val groups = if (restored != null) history.reverseGroups(batch, current, restored.first) else reverseGroups(batch, current)
+        val (restored, groups) = prepare(batch, current, input.expectedHubRevision, now)
         val planHash = digest(listOf(user, account.id, account.game, batch.syncBatchId, batch.afterDigest, batch.afterRevision, groups))
         val target = "undo:${batch.syncBatchId}"
         if (!commit) {

@@ -8,6 +8,7 @@ import com.lhs.share.hub.repository.entity.RecruitmentSyncPreview
 import com.lhs.share.hub.repository.entity.RecruitmentSyncReceipt
 import com.lhs.share.hub.repository.entity.RecruitmentSyncResult
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.data.mongodb.core.BulkOperations
 import org.springframework.data.mongodb.core.query.Criteria
@@ -157,6 +158,22 @@ class RecruitmentSyncPairRepository(@param:Qualifier("hubMongoTemplate") private
     }
 
     private fun owner(user: String, account: String) = Criteria.where("userId").`is`(user).and("accountId").`is`(account)
+
+    fun uploads(user: String, account: String, game: String, limit: Int): List<RecruitmentSyncBatch> {
+        val query = Query.query(owner(user, account).and("game").`is`(game).and("originalBatchId").`is`(null))
+            .with(Sort.by(Sort.Direction.DESC, "committedAt", "syncBatchId")).limit(limit)
+        query.fields().exclude("beforeJson").exclude("afterDeductions")
+        return mongo.find(query, RecruitmentSyncBatch::class.java)
+    }
+
+    fun connectionNames(user: String, account: String, ids: Set<String>): Map<String, String> {
+        if (ids.isEmpty()) return emptyMap()
+        val query = Query.query(owner(user, account).and("_id").`in`(ids)).limit(ids.size)
+        query.fields().include("_id").include("remark")
+        return mongo.find(query, org.bson.Document::class.java, "open_api_token").associate {
+            it.getString("_id") to it.getString("remark").orEmpty().trim()
+        }
+    }
 
     fun batch(user: String, account: String, batchId: String) = mongo.findOne(
         Query.query(owner(user, account).and("syncBatchId").`is`(batchId)), RecruitmentSyncBatch::class.java,

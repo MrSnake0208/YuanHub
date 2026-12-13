@@ -9,6 +9,7 @@
           </div>
         </template>
         <template v-if="enabled" #actions>
+          <button v-if="hasSyncHistory" type="button" class="act-btn archive-toggle" aria-haspopup="dialog" :disabled="state.busy" @click="showSync = true">同步记录</button>
           <button v-if="state.archive" type="button" class="act-btn archive-toggle" aria-haspopup="dialog" @click="showArchive = true"><Archive :size="15" aria-hidden="true" />导入/导出</button>
         </template>
       </CompactToolHeader>
@@ -52,6 +53,10 @@
         </template>
       </div>
       <SiteFooter />
+      <RecruitmentSyncHistory v-if="showSync && hasSyncHistory" :key="state.contextVersion"
+        :account-id="accountId" :account-name="state.accounts.find(account => account.id === accountId)?.name"
+        :game="game" :agents="agents" :revision="state.archive.archive_revision"
+        @busy="state.busy = $event" @refresh="refresh" @close="showSync = false" />
       <RecruitmentExchange v-if="enabled && state.archive" ref="exchangePanel" v-model:open="showArchive" :account-id="accountId" :account-name="state.accounts.find(account => account.id === accountId)?.name" :identity="identity" :revision="state.archive.archive_revision" :game="state.archive.game_snapshot" :read-only="state.archive.game_mismatch" :busy="state.busy" :context-version="state.contextVersion" :request-version="state.requestVersion" @busy="state.busy = $event" @committed="refresh" />
     </main>
     <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool"
@@ -75,6 +80,8 @@ import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import ToolTaskPrompt from '../../components/ToolTaskPrompt.vue'
 import { usePageHelpLink } from '../../composables/usePageHelpLink.js'
 import PoolEditor from './PoolEditor.vue'
+import RecruitmentSyncHistory from './RecruitmentSyncHistory.vue'
+import { listRecruitmentSyncBatches } from '../../api/recruitment.js'
 import RecruitmentExchange from './RecruitmentExchange.vue'
 import RecruitmentTimeline from './RecruitmentTimeline.vue'
 import RecruitmentGoldStatistics from './RecruitmentGoldStatistics.vue'
@@ -91,6 +98,27 @@ const enabled = isFeatureEnabled(FEATURE_KEYS.RECRUITMENT_ARCHIVE)
 // Disabled routes do not initialize personal reads even if mounted directly.
 const model = enabled ? useRecruitment() : null
 const { state, accountId, identity, game, available, writable, agents, capture, matches, refresh, command, loadPoolRecords, loadAccounts, previews, loadPreview } = model || { state: {}, accountId: '', identity: '', game: '', available: false, writable: false, agents: [], refresh() {} }
+const showSync = ref(false), syncHistoryFound = ref(false)
+const syncReady = computed(() => !!state.archive && !state.archive.game_mismatch)
+const hasSyncHistory = computed(() => syncReady.value && syncHistoryFound.value)
+let checkedSyncContext = null
+watch(() => state.contextVersion, () => {
+  showSync.value = false
+  syncHistoryFound.value = false
+}, { flush: 'sync' })
+watch([() => state.contextVersion, syncReady], async ([context, ready]) => {
+  if (!ready) {
+    showSync.value = false
+    return
+  }
+  if (checkedSyncContext === context) return
+  checkedSyncContext = context
+  const token = capture()
+  try {
+    const result = await listRecruitmentSyncBatches(token.accountId, 1)
+    if (matches(token)) syncHistoryFound.value = result.items.length > 0
+  } catch { /* 本次账号上下文隐藏可选入口，不影响招募操作。 */ }
+}, { immediate: true })
 const editorOpen = ref(false), selectedPoolId = ref(''), showArchive = ref(false)
 const expandedGoldHighlights = ref({}), highlightsOpen = ref(false)
 const saveReceipt = ref(null)

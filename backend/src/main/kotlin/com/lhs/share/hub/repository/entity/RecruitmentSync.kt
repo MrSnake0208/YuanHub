@@ -124,6 +124,10 @@ data class RecruitmentSyncPoolChange(
 @CompoundIndexes(
     CompoundIndex(name = "sync_batch_owner", def = "{'userId':1,'accountId':1,'syncBatchId':1}", unique = true),
     CompoundIndex(name = "sync_batch_request", def = "{'userId':1,'accountId':1,'requestId':1}", unique = true),
+    CompoundIndex(
+        name = "sync_batch_account_history",
+        def = "{'userId':1,'accountId':1,'game':1,'originalBatchId':1,'committedAt':-1,'syncBatchId':-1}",
+    ),
     CompoundIndex(name = "sync_batch_history", def = "{'connectionId':1,'committedAt':-1,'syncBatchId':-1}"),
 )
 data class RecruitmentSyncBatch(
@@ -149,4 +153,5 @@ data class RecruitmentSyncBatch(
     val undoBatchId: String? = null,
     val beforeJson: String? = null,
     val afterDeductions: List<String>? = null,
+    val actionCounts: Map<String, Int>? = null,
 )

@@ -81,6 +81,15 @@ abstract class RecruitmentSyncWriteFixture : RecruitmentSyncContractFixture() {
         put("expected_hub_revision", receipt.path("hub_revision").asLong())
     }
 
+    protected fun batches(account: String = "a", limit: Int = 20, expected: Int = 200): JsonNode {
+        val result = web.perform(
+            get("/v1/recruitment/sync/batches").param("account_id", account).param("limit", limit.toString()),
+        ).andReturn().response
+        val json = mapper.readTree(result.contentAsByteArray)
+        assertEquals(expected, result.status, json.toString())
+        return json.path("data").path("items")
+    }
+
     protected fun undo(route: String, body: ObjectNode, expected: Int = 200): JsonNode {
         val result = web.perform(
             post("/v1/recruitment/sync/undo/$route").contentType(MediaType.APPLICATION_JSON)
@@ -95,6 +104,31 @@ abstract class RecruitmentSyncWriteFixture : RecruitmentSyncContractFixture() {
 class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
     // Exercise the B4 rollback path even when the deployment default includes the new actions.
     override val syncActions: String get() = "none"
+
+    @Test
+    fun `history is owner scoped bounded and excludes secrets and reverse audits`() {
+        val receipt = call("commit", confirm(selected()))
+        val row = batches().single()
+        assertEquals(receipt.path("sync_batch_id"), row.path("batch_id"))
+        assertEquals("available", row.path("status").asText())
+        assertEquals("YuanAssist", row.path("connection_name").asText())
+        assertEquals(1, row.path("actions").path("append").asInt())
+        assertFalse(row.toString().contains(bearer))
+        assertFalse(row.has("connection_id") || row.has("before_json") || row.has("token"))
+        assertEquals(0, batches("b").size())
+        batches(limit = 51, expected = 422)
+        batches(limit = 0, expected = 422)
+        val batch = sync.batch("u", "a", row.path("batch_id").asText())!!
+        mongo.save(batch.copy(undoExpiresAt = Instant.EPOCH))
+        assertEquals("expired", batches().single().path("status").asText())
+        mongo.save(batch)
+        undo("commit", reverse(receipt))
+        assertEquals("undone", batches().single().path("status").asText())
+        every { helper.requireUserId() } returns "other"
+        batches(expected = 404)
+        every { helper.requireUserId() } throws ResponseStatusException(HttpStatus.UNAUTHORIZED)
+        batches(expected = 401)
+    }
 
     private fun reverse(receipt: JsonNode): ObjectNode {
         val input = undoInput(receipt)
@@ -197,6 +231,8 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
         request.putArray("selection_ids").add(option.path("option_id").asText())
         val second = call("commit", confirm(call("preview", request)))
         assertEquals(2L, second.path("base_generation").asLong())
+        assertEquals(second.path("sync_batch_id"), batches(limit = 1).single().path("batch_id"))
+        assertEquals("changed", batches()[1].path("status").asText())
         assertEquals("sync_undo_conflict", undo("commit", oldUndo, 409).path("code").asText())
         undo("commit", reverse(second))
         assertNull(store.event("u", "a", "e")!!.deletedAt)
@@ -261,6 +297,7 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
         every { helper.requireUserId() } returns "u"
         val row = store.event("u", "a", "e")!!
         store.saveEvent(row.copy(note = "后来修改"))
+        assertEquals("sync_undo_conflict", batches().single().path("reason_code").asText())
         assertEquals("sync_undo_conflict", undo("commit", request, 409).path("code").asText())
         val current = store.archive("u", "a")!!
         mongo.save(current.copy(archiveRevision = current.archiveRevision + 1))

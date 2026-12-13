@@ -39,3 +39,13 @@ export function previewRecruitmentImport({ accountId, document, options }) {
 export function commitRecruitmentImport({ accountId, document, options, previewToken, documentHash, expectedRevision, requestId }) {
   return request(PATH + '/import/commit', { auth: true, method: 'POST', timeoutMs: UPLOAD_REQUEST_TIMEOUT_MS, body: { account_id: accountId, document, options, preview_token: previewToken, document_hash: documentHash, expected_revision: expectedRevision, request_id: requestId } })
 }
+
+export function listRecruitmentSyncBatches(accountId, limit = 20) {
+  return request(PATH + '/sync/batches' + query({ account_id: accountId, limit }), { auth: true, dedupe: false })
+}
+export function previewRecruitmentUndo(body) {
+  return request(PATH + '/sync/undo/preview', { auth: true, method: 'POST', body })
+}
+export function commitRecruitmentUndo(body) {
+  return request(PATH + '/sync/undo/commit', { auth: true, method: 'POST', body })
+}

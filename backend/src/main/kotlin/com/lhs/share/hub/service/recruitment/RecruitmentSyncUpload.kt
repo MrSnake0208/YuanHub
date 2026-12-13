@@ -82,7 +82,7 @@ internal class RecruitmentSyncUpload(
             now, now.plus(7, ChronoUnit.DAYS), merge.before.archiveRevision, after.archiveRevision,
             syncDigest(mapper.writeValueAsString(merge.before)), syncDigest(mapper.writeValueAsString(after)),
             plan.before, plan.after, changes, beforeJson = history.beforeJson(merge.before, after, oldDeductions),
-            afterDeductions = merge.deducted.sorted(),
+            afterDeductions = merge.deducted.sorted(), actionCounts = actionCounts(merge.before, after),
         )
         val markers = after.tombstones()
         val bases = merge.bases.map { it.copy(hubTombstone = markers[SyncKey(it.objectType, it.objectKey)]) }
@@ -235,4 +235,24 @@ internal class RecruitmentSyncUpload(
         events.publishChange(pair.userId, pair.accountId, "recruitment_changed", mapOf("archive_revision" to next.archiveRevision))
         return receipt
     }
+}
+
+// Count changed business values once, independent of group selection and timestamp-only changes.
+private fun actionCounts(before: RecruitmentExchangeDocument, after: RecruitmentExchangeDocument): Map<String, Int> {
+    val directory = SyncDirectory(emptyMap(), emptyMap())
+    val previous = SyncFacts(before, directory).values
+    return SyncFacts(after, directory).values.mapNotNull { (key, value) ->
+        val old = previous[key]
+        if (old == value) return@mapNotNull null
+        when (key.type) {
+            "event" -> when {
+                old == null -> "append"
+                old.deleted != value.deleted -> if (value.deleted == true) "delete" else "restore"
+                else -> "edit"
+            }
+            "progress" -> "progress".takeIf { old?.count != value.count }
+            "order", "batch" -> key.type
+            else -> null
+        }
+    }.groupingBy { it }.eachCount()
 }

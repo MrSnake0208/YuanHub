@@ -49,6 +49,11 @@ class RecruitmentSyncService(
     private val uploads = RecruitmentSyncUpload(accounts, recruitment, sync, catalog, mapper, events)
     private val undo = RecruitmentSyncUndo(accounts, recruitment, sync, mapper, events, ::readHub)
 
+    fun batches(user: String, account: String, limit: Int): JsonNode {
+        if (!RECRUITMENT_EXCHANGE_ID.matches(account) || limit !in 1..50) throw recruitmentInvalid("账号或记录条数不正确")
+        return transaction { undo.batches(user, account, limit) }
+    }
+
     fun undo(user: String, body: ByteArray, commit: Boolean): JsonNode {
         val node = snapshots.tree(body)
         return transaction { undo.execute(user, node, commit) }

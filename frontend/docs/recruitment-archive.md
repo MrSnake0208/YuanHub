@@ -1,5 +1,13 @@
 # 招募档案
 
+## YuanAssist 同步记录
+
+当前账号有上传批次时，招募档案顶部「导入/导出」旁显示「同步记录」。最近 20 次上传按时间倒序排列。点「撤销」先核对各池记录、已垫抽数和总抽，再点「确认撤销」整批还原网页档案。手机记录不变。已撤销、超过 7 天、仅确认对应关系或之后网页档案有改动的批次无法撤销。
+
+本人 JWT 请求 `GET /v1/recruitment/sync/batches?account_id=...&limit=20`，条数范围 1–50。只返回当前用户、子账号和游戏的上传，排除反向审计。见 `data.items[]` 的 `batch_id`、`committed_at`、`connection_name`（当前备注或连接 ID 末四位）、`before`、`after`、`hub_revision`、`status`（available / undone / expired / changed / unchanged）和 `reason_code`。动作 `actions` 按 append、edit、delete、restore、progress、batch、order 计数，旧审计仅有组级动作时 `grouped_actions=true`。
+
+`POST /v1/recruitment/sync/undo/preview` 与 `POST /v1/recruitment/sync/undo/commit` 均带 protocol、account_id、game、独立 request_id、sync_batch_id 和 expected_hub_revision。预览只生成临时句柄，不修改招募档案。确认附带 preview_id 和 plan_hash，成功后重新读取档案与列表。预览最长有效 10 分钟，档案变化后须重新核对。
+
 ## 后台同步与输入稳定性
 
 首次进入或账号重置后使用档案加载状态；已有档案的后台刷新保留内容、输入和焦点，不显示全页读取或处理提示。卡池编辑器从写请求到权威档案及记录读回期间锁定写入操作，避免重复提交；失败保留草稿，409 继续提示核对后重试。
