@@ -57,9 +57,10 @@
       border-inline-start: 2px solid var(--line);
     }
     .sub-row::before, .sub-row::after { display: none; }
-    .sub-actions { justify-self: stretch; flex-wrap: wrap; }
+    .sub-actions { justify-self: stretch; flex-wrap: wrap; column-gap: 4px; }
     .sub-actions .btn-upgrade { width: 100%; }
-    .sub-actions .btn-copy { flex: 1; }
+    .sub-actions .btn-copy { flex: 1; min-width: max-content; padding-inline: 6px; }
+    .sub-actions :is(.btn-edit-scopes, .btn-stop) { min-width: auto; padding-inline: 5px; }
     .perm-anchor { display: contents; }
     .sub-meta-line { row-gap: 3px; }
     .perm-trigger { margin-block: -2px; }

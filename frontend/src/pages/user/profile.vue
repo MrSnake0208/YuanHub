@@ -135,9 +135,6 @@
                               <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}</li>
                             </ul>
                             <p v-else class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
-                            <button v-if="group.kind !== 'yuanassist' && !item.deleted" class="btn-outline perm-edit"
-                              type="button" aria-haspopup="dialog" :disabled="busy || !item.scopeList.length"
-                              @click="openScopeEditor(item)">修改权限</button>
                           </div>
                         </div>
                         <template v-if="group.kind === 'maayuan' && canPreviewTrainingRun && !item.deleted">
@@ -161,6 +158,9 @@
                         <component :is="copiedTokenId === item.token_id ? Check : Copy" :size="14" aria-hidden="true" />
                         {{ copyingTokenId === item.token_id ? '正在复制…' : copiedTokenId === item.token_id ? '已复制' : '复制连接码' }}
                       </button>
+                      <button v-if="group.kind !== 'yuanassist' && !item.deleted" class="btn-text-muted btn-edit-scopes"
+                        type="button" aria-haspopup="dialog" :disabled="busy || !item.scopeList.length"
+                        @click="openScopeEditor(item)">修改权限</button>
                       <button class="btn-text-danger btn-stop" type="button" :disabled="busy" @click="removeToken(item)">停止连接</button>
                     </div>
                   </li>
@@ -203,7 +203,7 @@
 
       <ProfileConnectionDialog :open="!!dialogMode" :mode="dialogMode" :accounts="accounts"
         v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="dialogScopes" v-model:remark="customRemark"
-        :scope-editor="scopeEditor" :scopes-changed="scopesChanged"
+        :scope-editor="scopeEditor" :scopes-changed="scopesChanged" :loses-maa-sync="losesMaaSync"
         :accounts-loading="accountsLoading" :account-error="accountBlockedReason" :from-today="cameFromToday"
         :can-preview-training-run="canPreviewTrainingRun"
         :permission-groups="permissionGroups" :permissions-loading="permissionsLoading" :permission-error="permissionError"
@@ -355,13 +355,19 @@ const scopesChanged = computed(() => {
   return !!original && (original.length !== customScopes.value.length || !hasEveryScope(customScopes.value, original));
 });
 
+const losesMaaSync = computed(() => {
+  const editor = scopeEditor.value;
+  return editor?.kind === "advanced" && hasEveryScope(editor.original, MAAYUAN_REQUIRED_SCOPES)
+    && !hasEveryScope(customScopes.value, MAAYUAN_REQUIRED_SCOPES);
+});
+
 const groupedTokens = computed(() => {
   const accountsById = new Map(accounts.value.map(account => [account.id, account]));
   const groups = { maayuan: [], yuanassist: [], advanced: [] };
   for (const token of tokens.value) {
     if (token.token_id === newToken.value?.token_id) continue;
     const account = accountsById.get(token.account_id);
-    const kind = supportsYuanAssist(token) ? "yuanassist" : supportsMaaYuan(token) ? "maayuan" : "advanced";
+    const kind = supportsYuanAssist(token) ? "yuanassist" : isMaaYuanPreset(token) ? "maayuan" : "advanced";
     groups[kind].push({
       ...token,
       accountName: account?.name || token.account_name || token.account_id,
@@ -451,6 +457,9 @@ function permissionMeta(permission) {
 }
 function supportsMaaYuan(tokenItem) {
   return hasEveryScope(tokenItem && tokenItem.scopes, MAAYUAN_REQUIRED_SCOPES);
+}
+function isMaaYuanPreset(tokenItem) {
+  return tokenItem.remark === "MaaYuan" && supportsMaaYuan(tokenItem);
 }
 function supportsYuanAssist(tokenItem) {
   return tokenItem.remark === "YuanAssist" && hasEveryScope(tokenItem.scopes, YUANASSIST_BASE_SCOPES);
@@ -597,11 +606,12 @@ function openConnectDialog(kind, trigger) {
 
 function openScopeEditor(item) {
   if (busy.value || dialogMode.value || item.deleted || supportsYuanAssist(item) || !item.scopeList.length) return;
-  closePermissions(true);
+  closePermissions();
   if (!beta.canUseBetaFeatures) { promptBetaForConnection(); return; }
-  const isMaa = supportsMaaYuan(item);
+  const isMaa = isMaaYuanPreset(item);
   scopeEditor.value = {
     id: item.token_id,
+    kind: isMaa ? "maayuan" : "advanced",
     name: item.remark || (isMaa ? "MaaYuan" : tokenLabel(item)),
     accountName: item.accountName,
     original: item.scopeList,
@@ -626,7 +636,7 @@ async function saveScopes() {
     await loadTokens();
     if (!isCurrent() || scopeEditor.value !== editor) return;
     resetDialog();
-    toast(editor.required.length ? "权限已更新，连接码不变，MaaYuan 无需重新填写" : "权限已更新，连接码不变");
+    toast(editor.kind === "maayuan" ? "权限已更新，连接码不变，MaaYuan 无需重新填写" : "权限已更新，连接码不变");
   } catch (err) {
     if (isCurrent() && scopeEditor.value === editor) createError.value = humanErr(err, "权限更新失败，请稍后重试");
   } finally {
@@ -942,6 +952,3 @@ onBeforeUnmount(() => {
 
 <style src="./profilePageDesktop.css"></style>
 <style src="./profilePageMobile.css"></style>
-<style scoped>
-.perm-edit { width: 100%; margin-top: 10px; }
-</style>

@@ -632,8 +632,10 @@
     background: var(--theme-danger-wash, var(--cream));
   }
 
+  .btn-edit-scopes,
   .btn-stop {
     min-width: 72px;
+    min-height: var(--control-h-sm);
     text-align: center;
   }
 
@@ -813,7 +815,7 @@
   .conn-error-state:not(:last-child) { border-bottom: 1px solid var(--line); }
   .app-title-line strong { color: var(--ink); font: 700 15px/1.4 var(--font-b); }
   .connected-count { min-width: 96px; text-align: right; }
-  .btn-copy, .btn-stop { flex: none; }
+  .btn-copy, .btn-edit-scopes, .btn-stop { flex: none; }
   button:disabled { opacity: .55; cursor: not-allowed; }
   .dev-empty-note { margin-inline-end: auto; }
   .dev-summary .fold-chev { flex: none; }

@@ -6,8 +6,8 @@
         <div class="cd-grab" aria-hidden="true"><span /></div>
         <header class="cd-head">
           <div class="cd-head-left">
-            <div class="cd-app-icon" :class="{ 'is-maa': isMaa, 'is-ya': mode === 'yuanassist' }" aria-hidden="true">
-              <img v-if="isMaa || isMatch" src="/icons/maa.webp" alt="" />
+            <div class="cd-app-icon" :class="{ 'is-maa': showMaaIcon, 'is-ya': mode === 'yuanassist' }" aria-hidden="true">
+              <img v-if="showMaaIcon || isMatch" src="/icons/maa.webp" alt="" />
               <img v-else-if="mode === 'yuanassist'" src="/icons/yuanassist.webp" alt="" />
               <KeyRound v-else :size="18" />
             </div>
@@ -89,6 +89,7 @@
               <span class="cd-label">访问权限</span>
               <span class="cd-label-count">已选 {{ scopes.length }} 项</span>
             </div>
+            <p v-if="losesMaaSync" class="cd-inline-state" role="status">取消后，用这个连接码的 MaaYuan 同步会失败。</p>
             <p v-if="permissionsLoading" class="cd-inline-state" role="status">正在加载可用权限…</p>
             <div v-else-if="permissionError" class="cd-inline-state is-err" role="alert">
               <span>{{ permissionError }}</span>
@@ -182,6 +183,7 @@ const props = defineProps({
   permissionGroups: Array,
   scopeEditor: Object,
   scopesChanged: Boolean,
+  losesMaaSync: Boolean,
   canPreviewTrainingRun: Boolean,
   fromToday: Boolean,
   submitting: Boolean,
@@ -202,6 +204,7 @@ const accountInputId = instanceId + '-account'
 const remarkInputId = instanceId + '-remark'
 const panel = ref(null), body = ref(null), heading = ref(null)
 const isMaa = computed(() => props.mode === 'maayuan')
+const showMaaIcon = computed(() => isMaa.value || props.scopeEditor?.kind === 'maayuan')
 const isApi = computed(() => props.mode === 'advanced')
 const isMatch = computed(() => props.mode === 'match')
 const appName = computed(() => isMaa.value ? 'MaaYuan' : isMatch.value ? 'MaaYuan 作业匹配' : 'YuanAssist')
