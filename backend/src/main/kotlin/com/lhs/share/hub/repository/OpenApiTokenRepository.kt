@@ -29,6 +29,10 @@ interface OpenApiTokenRepository : MongoRepository<OpenApiToken, String> {
     @Update("{ '\$set': { 'scope': ?2 } }")
     fun updateOwnedScopes(id: String, userId: String, scope: List<Int>): Long
 
+    @Query("{ '_id': ?0, 'userId': ?1 }")
+    @Update("{ '\$set': { 'scope': ?2, 'presetKind': ?3 } }")
+    fun updateOwnedPresetScopes(id: String, userId: String, scope: List<Int>, presetKind: String): Long
+
     /**
      * 按 token_id + 用户查询,用于归属安全的撤销
      */

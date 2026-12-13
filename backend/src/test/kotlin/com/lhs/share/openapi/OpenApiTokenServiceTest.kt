@@ -172,16 +172,25 @@ class OpenApiTokenServiceTest {
     }
 
     @Test
-    fun `legacy YuanAssist token uses and lists all preset scopes without writing them back`() {
+    fun `legacy YuanAssist token lists and uses only active preset scopes without writing them back`() {
         val legacy = entity(scope = yuanAssistBaseScopes.map { it.code }, remark = "YuanAssist")
         every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns legacy
         every { tokenRepository.findByUserIdOrderByCreateTimeDesc("u1") } returns listOf(legacy)
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
             SubAccount(id = "a1", userId = "u1", accountId = "main", name = "大号")
 
-        listOf(OpenApiPermission.RECRUITMENT_READ, OpenApiPermission.STAR_INVENTORY_WRITE).forEach { permission ->
-            assertEquals(OpenApiPrincipal("u1", "main"), service.validateAuthorization("Bearer tok123", permission))
+        assertEquals(
+            OpenApiPrincipal("u1", "main"),
+            service.validateAuthorization("Bearer tok123", OpenApiPermission.STAR_INVENTORY_WRITE),
+        )
+        listOf(OpenApiPermission.RECRUITMENT_READ, OpenApiPermission.RECRUITMENT_WRITE).forEach { permission ->
+            val error = assertThrows(InventoryApiException::class.java) {
+                service.validateAuthorization("Bearer tok123", permission)
+            }
+            assertEquals("recruitment_sync_paused", error.code)
         }
+        val item = service.list("u1").single()
+        assertEquals("YUANASSIST", item.presetKind)
         assertEquals(
             listOf(
                 "inventory:read",
@@ -189,15 +198,23 @@ class OpenApiTokenServiceTest {
                 "operator:scan:write",
                 "operator:read",
                 "operator:panel:read",
-                "recruitment:read",
-                "recruitment:write",
                 "star:inventory:read",
                 "star:inventory:write",
+                "recruitment:sync:read",
             ),
-            service.list("u1").single().scopes,
+            item.scopes,
+        )
+        val restored = OpenApiTokenService(tokenRepository, accountRepository, cipher, mockk(relaxed = true), mockk(), false)
+        listOf(OpenApiPermission.RECRUITMENT_READ, OpenApiPermission.RECRUITMENT_WRITE).forEach { permission ->
+            assertEquals(OpenApiPrincipal("u1", "main"), restored.validateAuthorization("Bearer tok123", permission))
+        }
+        assertEquals(
+            listOf("recruitment:read", "recruitment:write", "recruitment:sync:read"),
+            restored.list("u1").single().scopes.filter { it.startsWith("recruitment:") },
         )
         verify(exactly = 0) { tokenRepository.save(any()) }
         verify(exactly = 0) { tokenRepository.updateOwnedScopes(any(), any(), any()) }
+        verify(exactly = 0) { tokenRepository.updateOwnedPresetScopes(any(), any(), any(), any()) }
     }
 
     @Test
@@ -212,7 +229,7 @@ class OpenApiTokenServiceTest {
     }
 
     @Test
-    fun `removing a base scope drops the YuanAssist preset`() {
+    fun `removing a base scope stops automatic grants but preserves the YuanAssist restriction`() {
         val original = entity(scope = yuanAssistBaseScopes.map { it.code }, remark = "YuanAssist")
         every { tokenRepository.findByIdAndUserId("token-id", "u1") } returns original
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
@@ -222,17 +239,25 @@ class OpenApiTokenServiceTest {
             val remaining = yuanAssistBaseScopes - removed
             val remainingCodes = remaining.map { it.code }
             val remainingKeys = remaining.map { it.key }
-            every { tokenRepository.updateOwnedScopes("token-id", "u1", remainingCodes) } returns 1L
-            assertEquals(remainingKeys, service.updateScopes("u1", "token-id", remainingKeys).scopes)
-            verify { tokenRepository.updateOwnedScopes("token-id", "u1", remainingCodes) }
+            val storedCodes = remainingCodes + OpenApiPermission.RECRUITMENT_READ.code
+            every { tokenRepository.updateOwnedPresetScopes("token-id", "u1", storedCodes, "YUANASSIST") } returns 1L
+            val response = service.updateScopes("u1", "token-id", remainingKeys + "recruitment:read")
+            assertEquals(remainingKeys, response.scopes)
+            assertEquals("YUANASSIST", response.presetKind)
+            verify { tokenRepository.updateOwnedPresetScopes("token-id", "u1", storedCodes, "YUANASSIST") }
 
-            val updated = original.copy(scope = remainingCodes)
+            val updated = original.copy(scope = storedCodes, presetKind = response.presetKind)
             every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns updated
             every { tokenRepository.findByUserIdOrderByCreateTimeDesc("u1") } returns listOf(updated)
             val error = assertThrows(InventoryApiException::class.java) {
                 service.validateAuthorization("Bearer tok123", OpenApiPermission.RECRUITMENT_READ)
             }
             assertEquals(403, error.status.value(), removed.key)
+            assertEquals("recruitment_sync_paused", error.code)
+            val panelError = assertThrows(InventoryApiException::class.java) {
+                service.validateAuthorization("Bearer tok123", OpenApiPermission.OPERATOR_PANEL_READ)
+            }
+            assertEquals("forbidden", panelError.code)
             assertEquals(remainingKeys, service.list("u1").single().scopes)
         }
     }

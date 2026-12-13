@@ -44,6 +44,8 @@ enum class OpenApiPermission(
 
     RECRUITMENT_READ(code = 50001, key = "recruitment:read", desc = "招募档案读取"),
     RECRUITMENT_WRITE(code = 50002, key = "recruitment:write", desc = "招募档案写入"),
+    RECRUITMENT_SYNC_READ(code = 50003, key = "recruitment:sync:read", desc = "招募同步对照与读取"),
+    RECRUITMENT_SYNC_WRITE(code = 50004, key = "recruitment:sync:write", desc = "招募同步写入"),
     ;
 
     companion object {
@@ -54,7 +56,10 @@ enum class OpenApiPermission(
 
         fun byKey(key: String): OpenApiPermission? = entries.firstOrNull { it.key == key }
 
-        fun listAll(): List<OpenApiPermissionDto> = entries.map { OpenApiPermissionDto(scope = it.key, description = it.desc) }
+        // 专用预设权限不能从通用连接的权限菜单中授予。
+        fun listAll(): List<OpenApiPermissionDto> = entries
+            .filterNot { it == RECRUITMENT_SYNC_READ || it == RECRUITMENT_SYNC_WRITE }
+            .map { OpenApiPermissionDto(scope = it.key, description = it.desc) }
     }
 }
 

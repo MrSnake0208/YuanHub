@@ -105,6 +105,7 @@ class SubAccountService(
     private val redeemCodes: RedeemCodeRepository? = null,
     private val trainingRunReceipts: TrainingRunReceiptRepository? = null,
     private val ledgerPurchases: LedgerPurchaseRepository? = null,
+    private val recruitmentSync: com.lhs.share.hub.repository.RecruitmentSyncPairRepository? = null,
 ) {
     fun create(userId: String, name: String, game: String? = null): SubAccountResponse {
         val normalizedGame = normalizeGame(game ?: DEFAULT_GAME)
@@ -204,6 +205,7 @@ class SubAccountService(
                             throw InventoryApiException(HttpStatus.CONFLICT, "recruitment_game_locked", "已有招募档案，不能修改所属游戏；请使用另一个游戏账号")
                         }
                         recruitmentRepository?.removeEmptyPreferences(userId, accountId)
+                        recruitmentSync?.deleteAccount(userId, accountId)
                         achievements?.deleteAccount(userId, accountId)
                         achievementPreviews?.deleteAccount(userId, accountId)
                         bonds?.deleteAccount(userId, accountId)
@@ -290,6 +292,7 @@ class SubAccountService(
                 starStateCurrentRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
                 starRecoveryPointRepository?.deleteAllByUserIdAndAccountId(userId, accountId)
                 recruitmentRepository?.deleteAccount(userId, accountId)
+                recruitmentSync?.deleteAccount(userId, accountId)
                 calendarSubscriptions?.deleteAccount(userId, accountId)
                 calendarPrivateItems?.deleteAccount(userId, accountId)
                 redeemCodes?.deleteAccount(userId, accountId)

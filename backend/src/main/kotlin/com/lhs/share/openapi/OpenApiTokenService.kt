@@ -8,6 +8,7 @@ import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.beta.BetaService
 import com.lhs.share.hub.service.inventory.InventoryApiException
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import java.time.Instant
@@ -25,7 +26,20 @@ class OpenApiTokenService(
     private val cipher: OpenApiTokenCipher,
     private val beta: BetaService,
     private val authorization: AdminAuthorizationService,
+    @param:Value("\${share.openapi.yuanassist-recruitment-paused:true}")
+    private val yuanAssistRecruitmentPaused: Boolean = true,
+    @param:Value("\${share.openapi.yuanassist-recruitment-sync-write:false}")
+    private val yuanAssistRecruitmentSyncWrite: Boolean = false,
 ) {
+    private fun OpenApiToken.access() = OpenApiTokenPreset.resolve(this, yuanAssistRecruitmentPaused, yuanAssistRecruitmentSyncWrite)
+
+    internal fun canUploadRecruitment(principal: OpenApiPrincipal): Boolean {
+        if (!yuanAssistRecruitmentSyncWrite) return false
+        val id = principal.connectionId ?: return false
+        val token = tokenRepository.findByIdAndUserId(id, principal.userId) ?: return false
+        return token.accountId == principal.accountId && OpenApiPermission.RECRUITMENT_SYNC_WRITE.code in token.access().scopeCodes
+    }
+
     /**
      * 生成绑定统一子账号的第三方 API Token(每账号上限 [MAX_TOKENS_PER_ACCOUNT] 个)。
      * 子账号由库存、密探共用;可混合 inventory:* 与 operator:*，预览权限还须校验站内角色。
@@ -43,24 +57,22 @@ class OpenApiTokenService(
             )
         }
 
-        val scopeCodes = permissions.map { it.code }
-        val publicScopes = permissions.map { it.key }
         val tokenId = UUID.randomUUID().toString()
         val token = UUID.randomUUID().toString().replace("-", "")
         val now = Instant.now()
 
-        tokenRepository.save(
-            OpenApiToken(
-                id = tokenId,
-                userId = userId,
-                accountId = accountId,
-                token = OpenApiTokenCipher.digest(token),
-                encryptedSecret = cipher.encrypt(token, tokenId, userId),
-                scope = scopeCodes,
-                remark = remark,
-                createTime = now,
-            ),
+        val entity = OpenApiToken(
+            id = tokenId,
+            userId = userId,
+            accountId = accountId,
+            token = OpenApiTokenCipher.digest(token),
+            encryptedSecret = cipher.encrypt(token, tokenId, userId),
+            scope = permissions.map { it.code },
+            remark = remark,
+            createTime = now,
         )
+        val access = entity.access()
+        tokenRepository.save(entity.copy(presetKind = access.presetKind))
 
         return OpenApiTokenCreatedResponse(
             tokenId = tokenId,
@@ -68,7 +80,8 @@ class OpenApiTokenService(
             accountId = accountId,
             accountName = accountName,
             remark = remark,
-            scopes = publicScopes,
+            scopes = access.publicScopes,
+            presetKind = access.presetKind,
             createdAt = now,
         )
     }
@@ -108,7 +121,11 @@ class OpenApiTokenService(
         }
         val entity = findCredential(token)
             ?: throw InventoryApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "API token is invalid")
-        if (requiredCodes.isNotEmpty() && OpenApiTokenPreset.YUANASSIST.effectiveScopes(entity).none { it in requiredCodes }) {
+        val access = entity.access()
+        if (requiredCodes.isNotEmpty() && access.scopeCodes.none { it in requiredCodes }) {
+            if (requiredCodes.any { it in access.pausedCodes }) {
+                throw InventoryApiException(HttpStatus.FORBIDDEN, "recruitment_sync_paused", "旧版招募同步已暂停，本机记录不受影响")
+            }
             throw InventoryApiException(HttpStatus.FORBIDDEN, "forbidden", "API token lacks the required scope")
         }
         beta.requireAccess(entity.userId)
@@ -125,7 +142,7 @@ class OpenApiTokenService(
     }
 
     /**
-     * 完整替换 token 权限。Token 明文及除 scope 外的持久化字段保持不变。
+     * 完整替换 token 权限，先保留旧预设归属，再识别本次补齐基础权限的连接。
      */
     fun updateScopes(userId: String, tokenId: String, scopes: List<String>): OpenApiTokenListItemDto {
         beta.requireAccess(userId)
@@ -135,16 +152,20 @@ class OpenApiTokenService(
         requirePreviewScopeGrant(userId, permissions, entity.scope)
         val accountName = accountRepository.findByUserIdAndAccountId(userId, entity.accountId)?.name
             ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "子账号不存在")
-        val updated = entity.copy(scope = permissions.map { it.code })
+        val updated = entity.copy(scope = permissions.map { it.code }, presetKind = OpenApiTokenPreset.identify(entity))
+        val access = updated.access()
 
         // A scope edit must never resurrect a revoked token or overwrite concurrently migrated ciphertext.
-        if (tokenRepository.updateOwnedScopes(tokenId, userId, updated.scope) == 0L &&
-            tokenRepository.findByIdAndUserId(tokenId, userId) == null
-        ) {
+        val modified = if (access.presetKind != null) {
+            tokenRepository.updateOwnedPresetScopes(tokenId, userId, updated.scope, access.presetKind)
+        } else {
+            tokenRepository.updateOwnedScopes(tokenId, userId, updated.scope)
+        }
+        if (modified == 0L && tokenRepository.findByIdAndUserId(tokenId, userId) == null) {
             throw ApiResultException(HttpStatus.NOT_FOUND.value(), "token 不存在")
         }
 
-        return updated.toListItemDto(accountName)
+        return updated.toListItemDto(accountName, access)
     }
 
     /**
@@ -155,7 +176,7 @@ class OpenApiTokenService(
         // 未校验 token 引用)。这类 token 无法解析账号名,但保留在列表里让用户仍可看到并删除,
         // 而不是让一条脏数据把整个用户的列表打成 500。
         val accountName = accountRepository.findByUserIdAndAccountId(userId, token.accountId)?.name ?: DELETED_ACCOUNT_NAME
-        token.toListItemDto(accountName, OpenApiTokenPreset.YUANASSIST.effectiveScopes(token))
+        token.toListItemDto(accountName, token.access())
     }
 
     fun accountIdForToken(userId: String, tokenId: String): String = tokenRepository.findByIdAndUserId(tokenId, userId)?.accountId
@@ -198,6 +219,9 @@ class OpenApiTokenService(
         val permissions = scopes.map { scope ->
             OpenApiPermission.byKey(scope) ?: throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "未知 scope: $scope")
         }
+        if (OpenApiPermission.RECRUITMENT_SYNC_READ in permissions || OpenApiPermission.RECRUITMENT_SYNC_WRITE in permissions) {
+            throw ApiResultException(HttpStatus.FORBIDDEN.value(), "招募同步权限由 YuanAssist 预设自动授予")
+        }
         if (permissions.distinct().size != permissions.size) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "scopes 不得重复")
         }
@@ -214,7 +238,7 @@ class OpenApiTokenService(
         }
     }
 
-    private fun OpenApiToken.toListItemDto(accountName: String, scopeCodes: List<Int> = scope): OpenApiTokenListItemDto {
+    private fun OpenApiToken.toListItemDto(accountName: String, access: OpenApiTokenAccess): OpenApiTokenListItemDto {
         val tokenId = checkNotNull(id) { "Token document has no id" }
         // 密文缺失或损坏时只省略这条连接的末四位。
         val tokenHint = runCatching { readSecret(tokenId, userId).takeLast(4) }.getOrNull()
@@ -223,9 +247,8 @@ class OpenApiTokenService(
             accountId = accountId,
             accountName = accountName,
             remark = remark,
-            scopes = scopeCodes
-                .mapNotNull { code -> OpenApiPermission.entries.firstOrNull { permission -> permission.code == code } }
-                .map { permission -> permission.key },
+            scopes = access.publicScopes,
+            presetKind = access.presetKind,
             createdAt = createTime,
             tokenHint = tokenHint,
         )
@@ -247,6 +270,7 @@ data class OpenApiTokenCreatedResponse(
     val remark: String?,
     val scopes: List<String>,
     val createdAt: Instant,
+    val presetKind: String? = null,
 )
 
 data class OpenApiTokenListItemDto(
@@ -257,6 +281,7 @@ data class OpenApiTokenListItemDto(
     val scopes: List<String>,
     val createdAt: Instant,
     val tokenHint: String? = null,
+    val presetKind: String? = null,
 )
 
 data class OpenApiPrincipal(

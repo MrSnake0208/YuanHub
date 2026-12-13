@@ -92,6 +92,9 @@ class RecruitmentCatalog(
         return snapshotOf(pool)
     }
 
+    internal fun syncSnapshot(pool: RecruitmentCatalogPool, wishes: List<String>, names: Map<String, String>) =
+        withWishes(snapshotOf(pool, names), wishes, names)
+
     private fun snapshotOf(pool: RecruitmentCatalogPool, names: Map<String, String> = emptyMap()): RecruitmentPoolSnapshot {
         val slots = pool.upAgents.map { slot ->
             val operatorId = slot.operatorId

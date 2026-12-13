@@ -134,7 +134,8 @@
                             <ul v-if="item.scopeList.length" class="perm-pop-list" role="list">
                               <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}</li>
                             </ul>
-                            <p v-else class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
+                            <p v-if="group.kind === 'yuanassist'" class="perm-pop-list">招募同步升级中</p>
+                            <p v-else-if="!item.scopeList.length" class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
                           </div>
                         </div>
                         <template v-if="group.kind === 'maayuan' && canPreviewTrainingRun && !item.deleted">
@@ -443,6 +444,8 @@ const FRIENDLY_PERMISSION_TITLES = {
   "calendar:read": "查看活动日历与订阅",
   "recruitment:read": "查看招募记录并导出备份",
   "recruitment:write": "新增、修改、删除或导入招募记录",
+  "recruitment:sync:read": "招募同步对照",
+  "recruitment:sync:write": "上传招募记录",
 };
 
 function friendlyPermissionTitle(scope) {
@@ -462,6 +465,7 @@ function isMaaYuanPreset(tokenItem) {
   return tokenItem.remark === "MaaYuan" && supportsMaaYuan(tokenItem);
 }
 function supportsYuanAssist(tokenItem) {
+  if (tokenItem.preset_kind != null) return tokenItem.preset_kind === "YUANASSIST";
   return tokenItem.remark === "YuanAssist" && hasEveryScope(tokenItem.scopes, YUANASSIST_BASE_SCOPES);
 }
 function canUpgradeForMaaYuan(tokenItem) {
@@ -686,7 +690,9 @@ async function createConnection() {
   const isMaa = kind === "maayuan";
   const advanced = kind === "advanced";
   const remark = advanced ? customRemark.value || null : isMaa ? "MaaYuan" : "YuanAssist";
-  const scopes = advanced ? customScopes.value.slice() : [...(isMaa ? MAAYUAN_REQUIRED_SCOPES : YUANASSIST_REQUIRED_SCOPES)];
+  // 招募同步由服务端预设自动补权，不能作为手动授权提交。
+  const scopes = advanced ? customScopes.value.slice() : isMaa ? [...MAAYUAN_REQUIRED_SCOPES]
+    : YUANASSIST_REQUIRED_SCOPES.filter(scope => !scope.startsWith("recruitment:sync:"));
   if (isMaa && canPreviewTrainingRun.value && maaTrainingRun.value) scopes.push(trainingRunScope);
   if (!scopes.length || (advanced && (permissionsLoading.value || permissionError.value))) return;
 

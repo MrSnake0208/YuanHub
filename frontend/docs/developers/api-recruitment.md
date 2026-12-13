@@ -13,6 +13,8 @@ curl --fail-with-body --get --data-urlencode 'game=如鸢' \
 
 ## OpenAPI Token
 
+YuanAssist 预设连接码暂不可读写以下招募接口，返回 HTTP 403 和错误码 `recruitment_sync_paused`，公开卡池目录不受影响。
+
 用 `Authorization: Bearer <OPENAPI_TOKEN>` 请求。服务端只使用连接码绑定的子账号：忽略查询串中的 `account_id`；JSON 请求体不必传顶层 `account_id`，即使传了也会被绑定账号覆盖。备份文档中的 `source_account` 只记录来源。卡池目录仍使用上面的公开接口。
 
 以下路径均以 `/open-api/recruitment` 为前缀。读写 Scope 独立；需要两类操作时授予两项权限。

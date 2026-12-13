@@ -15,6 +15,7 @@ import com.lhs.share.hub.repository.RecruitmentCatalogRepository
 import com.lhs.share.hub.repository.RecruitmentRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.SubAccountRepositoryImpl
+import com.lhs.share.hub.repository.entity.OpenApiToken
 import com.lhs.share.hub.repository.entity.RecruitmentArchive
 import com.lhs.share.hub.repository.entity.RecruitmentBatch
 import com.lhs.share.hub.repository.entity.RecruitmentCatalogPool
@@ -47,6 +48,7 @@ import org.springframework.data.repository.core.support.RepositoryComposition.Re
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
+import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -68,13 +70,11 @@ class OpenApiRecruitmentControllerContractTest {
         RepositoryFragments.just(SubAccountRepositoryImpl(template)),
     )
     private val beta = mockk<BetaService>(relaxUnitFun = true)
-    private val tokens = OpenApiTokenService(
-        repositories.getRepository(OpenApiTokenRepository::class.java),
-        accounts,
-        OpenApiTokenCipher(Base64.getEncoder().encodeToString(ByteArray(32))),
-        beta,
-        mockk(),
-    )
+    private val tokenRepository = repositories.getRepository(OpenApiTokenRepository::class.java)
+    private val cipher = OpenApiTokenCipher(Base64.getEncoder().encodeToString(ByteArray(32)))
+    private val tokens = OpenApiTokenService(tokenRepository, accounts, cipher, beta, mockk())
+    private val baseScopes = listOf("inventory:read", "inventory:write", "operator:scan:write")
+    private val recruitmentScopes = listOf("recruitment:read", "recruitment:write")
     private val store = RecruitmentRepository(template)
     private val mapper = jacksonObjectMapper().registerModule(JavaTimeModule())
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
@@ -101,7 +101,10 @@ class OpenApiRecruitmentControllerContractTest {
     private val exchange =
         RecruitmentExchangeService(store, accountService, accounts, recruitment, catalog, publisher, mapper, transactions)
     private val betaErrors = BetaExceptionHandler()
-    private val mvc = MockMvcBuilders.standaloneSetup(OpenApiRecruitmentController(tokens, recruitment, exchange, betaErrors, mapper))
+    private val mvc = mvcFor(tokens)
+
+    private fun mvcFor(service: OpenApiTokenService) = MockMvcBuilders
+        .standaloneSetup(OpenApiRecruitmentController(service, recruitment, exchange, betaErrors, mapper))
         .setControllerAdvice(RecruitmentExceptionHandler(), betaErrors)
         .setMessageConverters(MappingJackson2HttpMessageConverter(mapper)).build()
 
@@ -141,6 +144,62 @@ class OpenApiRecruitmentControllerContractTest {
         val bearer = token("a", "inventory:read")
         mvc.perform(get("$path/archive").header("Authorization", bearer)).andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("forbidden"))
+    }
+
+    @Test
+    fun `legacy YuanAssist implicit grants cannot read or write any recruitment endpoint`() {
+        val bearer = legacyYuanAssist(baseScopes)
+        assertRecruitmentPaused(bearer)
+        assertEquals(null, tokenRepository.findById("legacy").get().presetKind)
+    }
+
+    @Test
+    fun `stored recruitment grants cannot bypass the pause before or after a preset scope edit`() {
+        val bearer = legacyYuanAssist(baseScopes + recruitmentScopes)
+        assertRecruitmentPaused(bearer)
+        val edited = tokens.updateScopes("u", "legacy", recruitmentScopes)
+        assertEquals(emptyList<String>(), edited.scopes)
+        assertEquals("YUANASSIST", tokenRepository.findById("legacy").get().presetKind)
+        assertRecruitmentPaused(bearer)
+        assertEquals(edited, tokens.list("u").single())
+    }
+
+    @Test
+    fun `new and upgraded presets expose only active scopes and keep other modules accessible`() {
+        val created = tokens.generate("u", "a", baseScopes + recruitmentScopes, "YuanAssist")
+        val stored = tokenRepository.findById(created.tokenId).get()
+        assertEquals("YUANASSIST", stored.presetKind)
+        assertEquals(created.scopes, tokens.list("u").single().scopes)
+        val bearer = "Bearer ${created.token}"
+        assertRecruitmentPaused(bearer)
+        val active = baseScopes + listOf(
+            "operator:read", "operator:panel:read", "star:inventory:read", "star:inventory:write", "recruitment:sync:read",
+        )
+        assertEquals(active, created.scopes)
+        active.forEach { scope ->
+            assertEquals(OpenApiPrincipal("u", "a"), tokens.validateAuthorization(bearer, checkNotNull(OpenApiPermission.byKey(scope))))
+        }
+
+        val custom = tokens.generate("u", "a", recruitmentScopes, "YuanAssist")
+        assertEquals(null, custom.presetKind)
+        mvc.perform(get("$path/archive").header("Authorization", "Bearer ${custom.token}")).andExpect(status().isOk)
+        val upgraded = tokens.updateScopes("u", custom.tokenId, baseScopes + recruitmentScopes)
+        assertEquals(active, upgraded.scopes)
+        assertEquals("YUANASSIST", tokenRepository.findById(custom.tokenId).get().presetKind)
+        assertRecruitmentPaused("Bearer ${custom.token}")
+    }
+
+    @Test
+    fun `custom token with the same scopes can read and write recruitment`() {
+        val custom = tokens.generate("u", "a", baseScopes + recruitmentScopes, "Custom")
+        assertReadWrite(mvc, "Bearer ${custom.token}")
+    }
+
+    @Test
+    fun `disabling the pause restores implicit YuanAssist recruitment read and write`() {
+        val bearer = legacyYuanAssist(baseScopes)
+        val restored = OpenApiTokenService(tokenRepository, accounts, cipher, beta, mockk(), yuanAssistRecruitmentPaused = false)
+        assertReadWrite(mvcFor(restored), bearer)
     }
 
     @Test
@@ -213,6 +272,40 @@ class OpenApiRecruitmentControllerContractTest {
     }
 
     private val poolData = """{"pool_id":"p","catalog_pool_id":"catalog_p","progress":0}"""
+
+    private fun legacyYuanAssist(scopes: List<String>): String {
+        tokenRepository.insert(
+            OpenApiToken(
+                id = "legacy",
+                userId = "u",
+                accountId = "a",
+                token = "legacy-code",
+                scope = scopes.map { checkNotNull(OpenApiPermission.codeByKey(it)) },
+                remark = "YuanAssist",
+            ),
+        )
+        return "Bearer legacy-code"
+    }
+
+    private fun assertRecruitmentPaused(bearer: String) {
+        fun paused(result: ResultActions) {
+            result.andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.error.code").value("recruitment_sync_paused"))
+                .andExpect(jsonPath("$.error.message").value("旧版招募同步已暂停，本机记录不受影响"))
+        }
+        listOf("/archive", "/events", "/batches", "/export").forEach {
+            paused(mvc.perform(get(path + it).header("Authorization", bearer)))
+        }
+        listOf("/commands", "/import/preview", "/import/commit").forEach { paused(write(it, bearer, "{}")) }
+    }
+
+    private fun assertReadWrite(client: MockMvc, bearer: String) {
+        val body = """{"expected_revision":0,"request_id":"pool","operation":"pool_create","data":$poolData}"""
+        client.perform(post("$path/commands").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk)
+        client.perform(get("$path/archive").header("Authorization", bearer))
+            .andExpect(status().isOk).andExpect(jsonPath("$.data.archive_revision").value(1))
+    }
 
     private fun createPool(accountId: String) =
         recruitment.command("u", RecruitmentCommandRequest(accountId, 0, "pool", "pool_create", mapper.readTree(poolData)))

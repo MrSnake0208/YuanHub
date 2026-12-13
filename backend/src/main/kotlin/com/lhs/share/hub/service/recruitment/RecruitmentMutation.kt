@@ -273,11 +273,7 @@ class RecruitmentMutation(
                 }
                 old.batchId?.let { id ->
                     val batch = liveBatch(current, id)
-                    val delta = if (restoring) {
-                        if (old.batchCountDeducted) old.pullSpan ?: 0 else 0
-                    } else {
-                        -(old.pullSpan ?: 0)
-                    }
+                    val delta = recruitmentBatchDelta(old.pullSpan, restoring, old.batchCountDeducted)
                     store.saveBatch(batch.copy(totalPullCount = recruitmentCount(batch.totalPullCount + delta, "批次剩余")))
                 }
                 store.saveEvent(
@@ -298,17 +294,9 @@ class RecruitmentMutation(
             "event_reorder" -> {
                 val input = read<RecruitmentEventReorder>(data)
                 pool(current, input.poolId)
-                if (input.eventIds.size > 20_000 ||
-                    input.eventIds.toSet().size != input.eventIds.size
-                ) {
-                    throw recruitmentInvalid("重排ID不能重复，最多20000条")
-                }
+                validateRecruitmentOrder(input.eventIds)
                 val events = store.poolEvents(current.userId, current.accountId, input.poolId, 20_001)
-                if (events.size > 20_000 ||
-                    events.map { it.eventId }.toSet() != input.eventIds.toSet()
-                ) {
-                    throw recruitmentConflict("排序需要当前卡池完整有效记录，请刷新后重试")
-                }
+                requireRecruitmentMembers(input.eventIds, events.map { it.eventId })
                 // Preserve this pool's global order slots; reordering cannot change pull counts or other pools.
                 val slots = events.map { it.sortOrder }.sorted()
                 val byId = events.associateBy { it.eventId }
@@ -512,3 +500,21 @@ class RecruitmentMutation(
 }
 
 data class RecruitmentMutationResult(val archive: RecruitmentArchive, val response: RecruitmentCommandResponse)
+
+internal fun recruitmentBatchDelta(span: Long?, restoring: Boolean, deducted: Boolean): Long = when {
+    !restoring -> -(span ?: 0L)
+    deducted -> span ?: 0L
+    else -> 0L
+}
+
+internal fun validateRecruitmentOrder(ids: List<String>) {
+    if (ids.size > RECRUITMENT_EXCHANGE_MAX_EVENTS || ids.toSet().size != ids.size) {
+        throw recruitmentInvalid("重排ID不能重复，最多20000条")
+    }
+}
+
+internal fun requireRecruitmentMembers(ids: List<String>, live: List<String>) {
+    if (live.size > RECRUITMENT_EXCHANGE_MAX_EVENTS || live.toSet() != ids.toSet()) {
+        throw recruitmentConflict("排序需要当前卡池完整有效记录，请刷新后重试")
+    }
+}

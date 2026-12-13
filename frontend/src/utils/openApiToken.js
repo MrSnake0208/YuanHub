@@ -29,10 +29,9 @@ export const YUANASSIST_REQUIRED_SCOPES = Object.freeze([
   ...YUANASSIST_BASE_SCOPES,
   'operator:read',
   'operator:panel:read',
-  'recruitment:read',
-  'recruitment:write',
   'star:inventory:read',
-  'star:inventory:write'
+  'star:inventory:write',
+  'recruitment:sync:read'
 ])
 
 export function hasEveryScope(scope, required) {
