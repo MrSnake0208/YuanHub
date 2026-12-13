@@ -8,6 +8,7 @@
           <slot name="recent-update" />
           <slot name="status" />
           <slot name="onboarding" />
+          <slot name="year-review" />
           <div v-if="showOverview" v-show="!hideOverview" :inert="hideOverview ? '' : undefined" class="today-overview">
             <div id="today-reminders" class="today-reminders-target"><slot name="highlights" /></div>
             <div class="today-workspace">

@@ -4,6 +4,7 @@ package com.lhs.share.config.security
 object BetaAccessPolicy {
     private val privateRoots = listOf(
         "/v1/accounts",
+        "/v1/year-review",
         "/v1/battle-drafts",
         "/v1/battle-presets",
         "/v1/activity-calendar",

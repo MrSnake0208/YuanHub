@@ -78,6 +78,22 @@ export const routes = [
         }
     },
     {
+        path: '/year-review',
+        name: 'year-review',
+        text: '年度回顾',
+        display: false,
+        module: 'today',
+        icon: 'book-open',
+        component: () => import('/src/pages/year-review/index.vue'),
+        meta: {
+            feature: FEATURE_KEYS.YEAR_REVIEW,
+            featureFallback: '/',
+            requiresAuth: true,
+            requiresBeta: true,
+            title: '年度回顾 — YuanHub'
+        }
+    },
+    {
         path: '/bonds/admin', name: 'bonds-admin', text: '羁绊目录管理', display: false, module: 'tools', icon: 'link',
         component: () => import('/src/pages/bonds/admin.vue'),
         meta: { requiresAuth: true, requiredPermission: 'bond_catalog:write', requiredAnyPermission: ['archive:access'], title: '羁绊目录管理 — YuanHub' }

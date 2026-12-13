@@ -77,7 +77,7 @@ export async function authGuard(to, from, next) {
   const feature = to.meta && to.meta.feature
 
   if (feature && !isFeatureEnabled(feature)) {
-    if (feature === FEATURE_KEYS.BATTLE_IMAGES && authed &&
+    if ((feature === FEATURE_KEYS.BATTLE_IMAGES || feature === FEATURE_KEYS.YEAR_REVIEW) && authed &&
         (!auth.adminAccessLoaded || auth.adminAccessLoading || auth.adminAccessError)) {
       await auth.refreshAdminAccess({ suppressErrors: true })
       if (isNavigationCancelled(to) || !auth.accessToken || auth.userInfo?.id !== navigationUserId) return next(false)

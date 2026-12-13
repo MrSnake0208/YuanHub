@@ -1,4 +1,5 @@
 import { nextTick } from 'vue'
+import { maxHeight, renderShareImage } from '@/utils/shareImage.js'
 import { avatarUrl } from '@/api/request.js'
 import { normalizeRecruitmentPoolType, recruitmentPoolDateLabel, recruitmentPoolType } from '@/data/recruitmentPoolTypes.js'
 import { resolveOperatorPortrait } from '@/utils/operatorPortrait.js'
@@ -52,10 +53,7 @@ export function recruitmentShareSnapshot(pool, stats, catalog, agents, records) 
   })
 }
 
-export const sharePatternUrl = import.meta.env.BASE_URL + 'maayuan/maayuan-pattern.webp'
-const layoutWidth = 540
-const maxHeight = 16384
-const maxArea = 16000000
+export { sharePatternUrl } from '@/utils/shareImage.js'
 const tooLong = '记录过多，请改用密探视图或手动截图'
 
 // 仅按最密档头像本身的高度预排除必然超限的情况，避免挂载数万张头像。
@@ -64,99 +62,15 @@ export function checkShareSize(view, count) {
   if (minimum > maxHeight) throw new Error(tooLong)
 }
 
-function checkActive(signal) {
-  if (signal.aborted) throw new DOMException('已取消', 'AbortError')
-}
-
-async function prepareSheet(root, signal) {
-  checkActive(signal)
-  const fonts = root.ownerDocument.fonts
-  const text = [...new Set(root.textContent)].join('')
-  // 平铺背景不在 img 列表内，和页脚标志一起等到解码完成。
-  const pattern = new Image()
-  pattern.src = sharePatternUrl
-  const images = [pattern, ...root.querySelectorAll('img')].map(async img => {
-    const isAvatar = img.matches('.share-avatar img')
-    try {
-      await img.decode()
-      // html2canvas 不支持 object-fit，按头像框居中裁切非方形图片。
-      if (isAvatar && img.naturalWidth !== img.naturalHeight) {
-        if (img.naturalWidth > img.naturalHeight) img.style.width = 'auto'
-        else img.style.height = 'auto'
+export function renderRecruitmentShare(root, view, columns, signal) {
+  return renderShareImage(root, signal, {
+    tooLong,
+    async fit(fits) {
+      for (const count of view === 'progress' ? [1, 2, 3] : [5, 8, 10]) {
+        columns.value = count
+        await nextTick()
+        if (signal.aborted || fits()) break
       }
-    } catch {
-      if (!isAvatar) throw new Error('装饰图片加载失败，请检查网络后重试')
-      img.replaceWith(Array.from(img.alt || '?')[0])
-    }
+    },
   })
-  const faces = ['700 16px "Noto Serif SC"', '900 16px "Noto Serif SC"', '700 16px "Archivo"', '800 16px "Archivo"']
-  let timer, cancel
-  try {
-    await Promise.race([
-      Promise.all([...images, ...faces.map(face => fonts?.load(face, text)), fonts?.ready]),
-      new Promise((_, reject) => {
-        cancel = () => reject(signal.reason)
-        signal.addEventListener('abort', cancel, { once: true })
-        timer = setTimeout(() => reject(new Error('图片准备超时，请检查网络后重试')), 20000)
-      }),
-    ])
-    checkActive(signal)
-  } finally {
-    clearTimeout(timer)
-    signal.removeEventListener('abort', cancel)
-  }
-}
-
-function sheetHeight(root) {
-  return Math.ceil(root.getBoundingClientRect().height)
-}
-
-function fitsCanvas(width, height) {
-  return height <= maxHeight && width * height <= maxArea
-}
-
-export async function renderRecruitmentShare(root, view, columns, signal) {
-  const [{ default: html2canvas }] = await Promise.all([import('html2canvas'), prepareSheet(root, signal)])
-  checkActive(signal)
-  for (const count of view === 'progress' ? [1, 2, 3] : [5, 8, 10]) {
-    columns.value = count
-    await nextTick()
-    checkActive(signal)
-    const height = sheetHeight(root)
-    if (fitsCanvas(layoutWidth * 2, height * 2)) break
-  }
-
-  const canvas = document.createElement('canvas')
-  let frame
-  const releaseCanvas = () => { canvas.width = canvas.height = 0 }
-  signal.addEventListener('abort', releaseCanvas, { once: true })
-  try {
-    const height = sheetHeight(root)
-    if (height <= 0) throw new Error('未能读取图片尺寸，请重试')
-    if (height > maxHeight) throw new Error(tooLong)
-    // 先确定整数输出宽度，按向上取整后的实际像素高度约束面积。
-    let width = layoutWidth * 2
-    while (width > layoutWidth && !fitsCanvas(width, Math.ceil(height * width / layoutWidth))) width--
-    await html2canvas(root, {
-      canvas, width: layoutWidth, scale: width / layoutWidth, useCORS: true, logging: false,
-      windowWidth: 1080, scrollX: 0, scrollY: 0, backgroundColor: '#F6EDD0',
-      ignoreElements: node => !root.ownerDocument.head.contains(node) && !node.contains(root) && !root.contains(node),
-      onclone: async (doc, cloned) => {
-        frame = doc.defaultView.frameElement
-        await prepareSheet(cloned, signal)
-        const pixels = Math.ceil(sheetHeight(cloned) * width / layoutWidth)
-        if (!fitsCanvas(width, pixels)) throw new Error(tooLong)
-        canvas.width = width
-        canvas.height = pixels
-      },
-    })
-    checkActive(signal)
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) throw new Error('图片生成失败，请重试或改用手动截图')
-    return { blob, width }
-  } finally {
-    signal.removeEventListener('abort', releaseCanvas)
-    releaseCanvas()
-    frame?.remove()
-  }
 }

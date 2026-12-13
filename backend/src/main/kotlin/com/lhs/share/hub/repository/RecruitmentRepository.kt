@@ -128,6 +128,24 @@ class RecruitmentRepository(@param:Qualifier("hubMongoTemplate") private val tem
         RecruitmentEvent::class.java,
     )
 
+    fun yearGolds(userId: String, accountId: String, game: String, from: LocalDate, through: LocalDate): List<RecruitmentEvent> =
+        template.find(
+            owner(userId, accountId)
+                .addCriteria(Criteria.where("deletedAt").`is`(null).and("poolSnapshot.game").`is`(game).and("agentSnapshot.rarity").`is`(5))
+                .addCriteria(acquiredBetween(from, through)),
+            RecruitmentEvent::class.java,
+        )
+
+    private fun acquiredBetween(dateFrom: LocalDate?, dateTo: LocalDate?): Criteria {
+        val date = Criteria.where("acquiredDate").ne(null)
+        dateFrom?.let(date::gte)
+        dateTo?.let(date::lte)
+        val legacy = mutableListOf(Document("\$eq", listOf(Document("\$type", "\$acquiredDate"), "date")))
+        dateFrom?.let { legacy += Document("\$gte", listOf("\$acquiredDate", LocalDateToDateConverter.INSTANCE.convert(it))) }
+        dateTo?.let { legacy += Document("\$lt", listOf("\$acquiredDate", LocalDateToDateConverter.INSTANCE.convert(it.plusDays(1)))) }
+        return Criteria().orOperator(date, Criteria.where("\$expr").`is`(Document("\$and", legacy)))
+    }
+
     fun page(
         userId: String,
         accountId: String,
@@ -142,13 +160,7 @@ class RecruitmentRepository(@param:Qualifier("hubMongoTemplate") private val tem
         val filters = mutableListOf(Criteria.where("deletedAt").`is`(null))
         poolId?.let { filters += Criteria.where("poolId").`is`(it) }
         if (dateFrom != null || dateTo != null) {
-            val date = Criteria.where("acquiredDate").ne(null)
-            dateFrom?.let(date::gte)
-            dateTo?.let(date::lte)
-            val legacy = mutableListOf(Document("\$eq", listOf(Document("\$type", "\$acquiredDate"), "date")))
-            dateFrom?.let { legacy += Document("\$gte", listOf("\$acquiredDate", LocalDateToDateConverter.INSTANCE.convert(it))) }
-            dateTo?.let { legacy += Document("\$lt", listOf("\$acquiredDate", LocalDateToDateConverter.INSTANCE.convert(it.plusDays(1)))) }
-            filters += Criteria().orOperator(date, Criteria.where("\$expr").`is`(Document("\$and", legacy)))
+            filters += acquiredBetween(dateFrom, dateTo)
         }
         if (afterOrder != null && afterId != null) {
             val orderBoundary = Criteria.where("sortOrder")

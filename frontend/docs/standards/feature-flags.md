@@ -90,7 +90,10 @@ deployment readiness must be confirmed separately; a frontend build does not pro
 
 - A standalone feature route declares `meta.feature` and may declare
   `meta.featureFallback`; the router redirects disabled routes to the fallback
-  or `/cart`, except for the explicitly allowed `battleImages` administrator preview.
+  or `/cart` unless the user has preview access. For `battleImages`, preview is
+  available to platform and super administrators. For `yearReview`, only
+  `SUPER_ADMIN` can preview the page and its year-round Today entry. The API
+  checks this role before looking up the subaccount.
 - A page-level feature must guard every user entry point, the content panel,
   and the state transition that selects the feature. Guarding only a button is
   not sufficient.

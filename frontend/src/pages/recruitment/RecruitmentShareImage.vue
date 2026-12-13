@@ -53,6 +53,7 @@
 
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { useShareImage } from '@/utils/shareImage.js'
 import { Download, Share, X } from '@lucide/vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
@@ -63,8 +64,8 @@ const props = defineProps({ poolName: String, initialView: String, readSnapshot:
 const emit = defineEmits(['close', 'screenshot'])
 const panel = ref(null), closeButton = ref(null), sheet = ref(null)
 const snapshot = shallowRef(null), view = ref(props.initialView), columns = ref(1)
-const phase = ref('reading'), failure = ref(''), previewUrl = ref(''), imageWidth = ref(0)
-const shareFile = shallowRef(null)
+const phase = ref('reading'), failure = ref(''), imageWidth = ref(0)
+const { previewUrl, shareFile, preview, releaseImage, share, download } = useShareImage(filename)
 const close = () => emit('close')
 const backdropClose = useBackdropClose(close)
 useModalFocus(() => true, panel, {
@@ -74,9 +75,7 @@ useModalFocus(() => true, panel, {
 let operation
 function release() {
   operation?.abort()
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = ''
-  shareFile.value = null
+  releaseImage()
 }
 function changeView(next) {
   if (view.value === next) return
@@ -102,8 +101,7 @@ async function generate() {
     const { blob, width } = await renderRecruitmentShare(sheet.value.$el, view.value, columns, signal)
     if (signal.aborted) return
     imageWidth.value = width
-    previewUrl.value = URL.createObjectURL(blob)
-    shareFile.value = supportedFile(blob)
+    preview(blob)
     phase.value = 'done'
   } catch (error) {
     if (signal.aborted) return
@@ -120,29 +118,6 @@ function previewFailed() {
 }
 function filename() {
   return 'YuanHub-招募记录-' + snapshot.value.generatedAt + '.png'
-}
-function supportedFile(blob) {
-  try {
-    if (!navigator.share || !navigator.canShare) return null
-    const file = new File([blob], filename(), { type: 'image/png' })
-    return navigator.canShare({ files: [file] }) ? file : null
-  } catch { return null }
-}
-async function share() {
-  const file = shareFile.value
-  if (!file) return
-  try {
-    await navigator.share({ files: [file] })
-  } catch (error) {
-    if (error?.name !== 'AbortError' && shareFile.value === file) shareFile.value = null
-  }
-}
-function download() {
-  const link = document.createElement('a')
-  link.href = previewUrl.value
-  link.download = filename()
-  document.body.appendChild(link)
-  try { link.click() } finally { link.remove() }
 }
 onMounted(generate)
 onBeforeUnmount(release)

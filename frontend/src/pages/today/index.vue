@@ -32,6 +32,15 @@
     <template #recent-update>
       <TodayChangelogNotice />
     </template>
+    <template #year-review>
+      <RouterLink v-if="reviewYear && isFeatureAccessible(FEATURE_KEYS.YEAR_REVIEW, auth) &&
+        validAccountId && isAccountGame(accountGame) && !accountLoading && !accountLoadFailed && !showTodaySkeleton"
+        class="yr-entry" :to="{ name: 'year-review', query: { year: reviewYear } }">
+        <BookOpen :size="22" aria-hidden="true" />
+        <strong>{{ reviewYear }} 年度回顾</strong>
+        <span>翻看这一年</span><ChevronRight :size="16" aria-hidden="true" />
+      </RouterLink>
+    </template>
     <template #status>
       <p class="sr-only skeleton-status" role="status">{{ todayLoadingStatus }}</p>
       <div v-if="preferenceActive.error || errorMessage || summaryError" class="today-alerts" :class="{ 'is-floating': !initialReadError }">
@@ -111,7 +120,7 @@ import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Plus, SlidersHorizontal } from '@lucide/vue'
+import { BookOpen, ChevronRight, Plus, SlidersHorizontal } from '@lucide/vue'
 import RewardEntryWorkspace from '../../components/inventory/RewardEntryWorkspace.vue'
 import { dialog } from '../../utils/dialog.js'
 import { TODAY_MODULES, useTodayPreferences } from '../../composables/useTodayPreferences.js'
@@ -131,13 +140,15 @@ import TodayRecentHarvest from '../../components/today/TodayRecentHarvest.vue'
 import TodayTrainingPlans from '../../components/today/TodayTrainingPlans.vue'
 import TodayLobby from '../../components/today/TodayLobby.vue'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
+import { isFeatureAccessible } from '../../utils/featureAccess.js'
 import { getTodaySummary, listAccounts } from '../../api/accounts.js'
 import { getOperatorCurrent } from '../../api/operator.js'
 import { getCurrent } from '../../api/inventory.js'
 import { getCurrentStarState } from '../../api/starState.js'
 import { auth } from '../../store/auth.js'
 import { hasLiveAccountEvents, subscribeAccountEvents } from '../../store/accountEvents.js'
-import { activeAccount } from '../../store/activeAccount.js'
+import { activeAccount, isAccountGame } from '../../store/activeAccount.js'
+import { useReviewWindow } from '../year-review/window.js'
 import {
   getTodayDataReadiness,
   getTodayOnboardingStage,
@@ -147,6 +158,7 @@ import {
   summarizeTodayStarState
 } from '../../data/todayData.js'
 
+const reviewYear = useReviewWindow({ preview: !isFeatureEnabled(FEATURE_KEYS.YEAR_REVIEW) })
 const drawFormAttempt = ref(0)
 const DrawResourceEntry = computed(() => {
   const attempt = drawFormAttempt.value
@@ -608,6 +620,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.yr-entry { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; color: var(--accent-strong); background: linear-gradient(120deg, var(--surface), var(--cream)); text-decoration: none; }
+.yr-entry strong { flex: 1; color: var(--ink); font: 900 17px/1.3 var(--font-s); }
+.yr-entry span { font-size: 13px; }
+.yr-entry:focus-visible { outline: 2px solid var(--tea); outline-offset: 2px; }
 #today-training-todos:empty { display: none; }
 .today-customize { border: 1px solid var(--line); border-radius: 8px; color: var(--theme-strong-text, var(--tea)); background: var(--cream); cursor: pointer; font: inherit; font-size: 13px; }
 .today-record { border: 1px solid var(--tea); border-radius: 8px; color: var(--on-strong); background: var(--tea); cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; }

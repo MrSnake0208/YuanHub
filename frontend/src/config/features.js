@@ -1,5 +1,6 @@
 export const FEATURE_KEYS = Object.freeze({
   BATTLE_IMAGES: 'battleImages',
+  YEAR_REVIEW: 'yearReview',
   BATTLE_PANEL: 'battlePanel',
   STAR_COMPLETION: 'starCompletion',
   STAR_COMPLETION_DEMO: 'starCompletionDemo',
@@ -17,6 +18,8 @@ const isViteDev = import.meta.env?.DEV === true
 
 export const FEATURE_FLAGS = Object.freeze({
   [FEATURE_KEYS.BATTLE_IMAGES]: true,
+  // 普通用户暂不开放；超级管理员可预览。
+  [FEATURE_KEYS.YEAR_REVIEW]: false,
   [FEATURE_KEYS.BATTLE_PANEL]: isViteDev,
   // Public feature available in both development and production.
   [FEATURE_KEYS.STAR_COMPLETION]: true,
