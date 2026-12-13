@@ -1,13 +1,12 @@
 <template>
   <section class="share-sheet" data-theme="light" :class="'view-' + view">
-    <img class="sheet-bamboo" :src="deco('bamboo')" alt="" aria-hidden="true" />
-    <img class="sheet-mountains" :src="deco('mountains')" alt="" aria-hidden="true" />
+    <div class="sheet-pattern" :style="{ backgroundImage: `url(${patternUrl})` }" aria-hidden="true"></div>
 
     <header class="sheet-head">
       <div class="sheet-title">
         <p class="sheet-kicker">招募记录</p>
         <h1>{{ pool.name }}</h1>
-        <p class="sheet-meta"><span class="sheet-type">{{ pool.type }}</span>{{ pool.dateLabel }}</p>
+        <p class="sheet-meta"><span class="sheet-type">{{ pool.type }}</span><span>{{ pool.dateLabel }}</span></p>
       </div>
       <ul v-if="pool.upAgents.length" class="sheet-up" aria-label="UP 密探">
         <li v-for="agent in pool.upAgents" :key="agent.id">
@@ -17,14 +16,17 @@
       </ul>
     </header>
 
-    <section class="sheet-stats" aria-label="本池统计">
+    <section class="sheet-card sheet-stats" aria-label="本池统计">
       <div class="stat-hero">
-        <div><strong :class="{ compact: summary.known_total_pulls >= 100000 }">{{ summary.known_total_pulls?.toLocaleString() ?? '—' }}</strong><small v-if="summary.known_total_pulls != null">抽</small><span>已知总抽数</span></div>
-        <div><strong :class="{ compact: summary.gold_count >= 1000 }">{{ summary.gold_count ?? '—' }}</strong><small v-if="summary.gold_count != null">次</small><span>绝密</span></div>
-        <div class="stat-pity">
-          <strong>{{ summary.progress ?? '—' }}</strong><small v-if="summary.progress != null">抽</small>
-          <span>{{ summary.progress == null ? '保底进度未知' : `当前已垫 · 距保底 ${40 - summary.progress} 抽` }}</span>
-          <i class="pity-rail" aria-hidden="true"><b :style="{ width: (summary.progress ?? 0) / 40 * 100 + '%' }"></b></i>
+        <div>
+          <strong :class="{ compact: summary.known_total_pulls >= 100000 }">{{ summary.known_total_pulls?.toLocaleString() ?? '—' }}</strong>
+          <small v-if="summary.known_total_pulls != null">抽</small>
+          <span>已知总抽数</span>
+        </div>
+        <div>
+          <strong :class="{ compact: summary.gold_count >= 1000 }">{{ summary.gold_count ?? '—' }}</strong>
+          <small v-if="summary.gold_count != null">次</small>
+          <span>绝密</span>
         </div>
       </div>
       <dl class="stat-row">
@@ -38,36 +40,57 @@
       </dl>
     </section>
 
-    <h2 class="sheet-section">出货记录<span>共 {{ rows.length }} 条 · 新的在前</span>
-      <span class="sheet-legend" aria-hidden="true"><i v-for="item in legend" :key="item.cls"><b :class="[view === 'progress' ? 'record-bar' : 'agent-pull-badge', item.cls]"></b>{{ item.label }}</i></span>
-    </h2>
+    <section class="sheet-card sheet-records" aria-label="出货记录">
+      <h2 class="sheet-section">
+        出货记录
+        <span class="sheet-count">共 {{ rows.length }} 条{{ rows.length ? ' · 新的在前' : '' }}</span>
+        <span v-if="rows.length" class="sheet-legend" aria-hidden="true">
+          <i v-for="item in legend" :key="item.cls">
+            <b :class="[view === 'progress' ? 'record-bar' : 'agent-pull-badge', item.cls]"></b>{{ item.label }}
+          </i>
+        </span>
+      </h2>
 
-    <ol v-if="view === 'progress'" class="sheet-feed" :class="{ 'is-dense': columns > 1 }" :style="{ '--cols': columns }">
-      <li v-for="row in rows" :key="row.event_id" class="sheet-row" :class="{ 'is-four': row.four_star }">
-        <RecruitmentShareAvatar class="sheet-row-avatar" :avatar="row.avatar" :name="row.name" :rarity="row.rarity" />
-        <span class="sheet-row-track">
-          <span class="record-bar" :class="barClass(row)" :style="{ width: spanWidth(row) }">
-            <span class="sheet-pull"><b>{{ row.four_star ? '计次' : row.pull_span === '' ? '未知' : row.pull_span }}</b><small v-if="!row.four_star">{{ row.pull_span === '' ? '抽数' : '抽' }}</small></span>
+      <p v-if="!rows.length" class="sheet-empty">暂无绝密记录</p>
+      <ol v-else-if="view === 'progress'" class="sheet-feed" :class="{ 'is-dense': columns > 1 }" :style="{ '--cols': columns }">
+        <li v-for="row in rows" :key="row.event_id" class="sheet-row">
+          <RecruitmentShareAvatar class="sheet-row-avatar" :avatar="row.avatar" :name="row.name" :rarity="row.rarity" />
+          <span class="sheet-row-track">
+            <span v-if="isUnknown(row)" class="record-bar bar-unknown sheet-unknown-bar">
+              <span class="sheet-unknown-label">{{ columns > 1 ? '未知' : '抽数未知' }}</span>
+            </span>
+            <span v-else class="record-bar" :class="recordBarClass(row.pull_span)" :style="{ width: recordSpanWidth(row.pull_span) }">
+              <span class="sheet-pull">
+                <b>{{ row.pull_span }}</b>
+                <small>抽</small>
+              </span>
+            </span>
+            <span v-if="row.up_status === 'non_up'" class="non-up-stamp sheet-stamp">歪</span>
           </span>
-          <span v-if="row.up_status === 'non_up'" class="non-up-stamp sheet-stamp">歪</span>
-        </span>
-      </li>
-    </ol>
+        </li>
+      </ol>
 
-    <ol v-else class="sheet-grid" :style="{ '--cols': columns, '--cell': columns === 5 ? '68px' : columns === 8 ? '48px' : '40px' }" :class="{ 'is-dense': columns > 5, 'is-tight': columns === 10 }">
-      <li v-for="row in rows" :key="row.event_id" class="sheet-cell">
-        <span class="sheet-cell-portrait">
-          <RecruitmentShareAvatar class="sheet-cell-avatar" :avatar="row.avatar" :name="row.name" :rarity="row.rarity" />
-          <span v-if="!row.four_star" class="agent-order-badge sheet-order">{{ row.gold_order }}</span>
-          <span v-if="row.up_status === 'non_up'" class="non-up-stamp sheet-cell-stamp">歪</span>
-        </span>
-        <span class="agent-pull-badge sheet-badge" :class="barClass(row)">{{ row.four_star ? '4星计次' : row.pull_span === '' ? '未知' : row.pull_span + '抽' }}</span>
-      </li>
-    </ol>
+      <ol v-else class="sheet-grid" :style="{ '--cols': columns, '--cell': columns === 5 ? '64px' : columns === 8 ? '46px' : '38px' }" :class="{ 'is-dense': columns > 5, 'is-tight': columns === 10 }">
+        <li v-for="row in rows" :key="row.event_id" class="sheet-cell">
+          <span class="sheet-cell-portrait">
+            <RecruitmentShareAvatar class="sheet-cell-avatar" :avatar="row.avatar" :name="row.name" :rarity="row.rarity" />
+            <span class="agent-order-badge sheet-order" :class="{ 'is-long': row.gold_order >= 1000 }">{{ row.gold_order }}</span>
+            <span v-if="row.up_status === 'non_up'" class="non-up-stamp sheet-cell-stamp">歪</span>
+          </span>
+          <span class="agent-pull-badge sheet-badge" :class="recordBarClass(row.pull_span)">{{ isUnknown(row) ? '未知' : row.pull_span + '抽' }}</span>
+        </li>
+      </ol>
+    </section>
 
     <footer class="sheet-foot">
-      <span class="sheet-brand">YuanHub<em>招募记录</em></span>
-      <span>生成于 {{ generatedAt }}</span>
+      <div class="sheet-brand-wrap">
+        <img class="sheet-logo" :src="logoUrl" alt="YuanHub" width="34" height="34" />
+        <span class="sheet-brand">
+          <strong>YuanHub</strong>
+          <em>招募记录</em>
+        </span>
+      </div>
+      <span class="sheet-date">生成于 {{ generatedAt }}</span>
     </footer>
   </section>
 </template>
@@ -75,95 +98,117 @@
 <script setup>
 import RecruitmentShareAvatar from './RecruitmentShareAvatar.vue'
 import { recordBarClass, recordSpanWidth } from './recruitmentRecordPresentation.js'
+import { sharePatternUrl as patternUrl } from './recruitmentShareImage.js'
 
 defineProps({ pool: Object, summary: Object, rows: Array, view: String, generatedAt: String, columns: Number })
 const legend = [{ cls: 'bar-low', label: '≤20' }, { cls: 'bar-mid', label: '21–30' }, { cls: 'bar-high', label: '>30' }]
-const deco = name => import.meta.env.BASE_URL + 'assets/operator-box/' + name + '.webp'
-const barClass = row => recordBarClass(row.pull_span, row.four_star)
-const spanWidth = row => recordSpanWidth(row.pull_span, row.four_star)
+const logoUrl = import.meta.env.BASE_URL + 'brand/yuanhub-logo.webp'
+const isUnknown = row => row.pull_span == null || row.pull_span === ''
 </script>
 
 <style scoped src="./recruitmentRecordColors.css"></style>
 <style scoped>
-/* 导出模板：布局宽 540，按 2 倍导出为 1080 宽 PNG；固定浅色纸本，不跟随深色模式。 */
-.share-sheet { position: relative; isolation: isolate; box-sizing: border-box; width: 540px; padding: 30px 26px 22px; background: #f8f3e8; color: #3e3023; font: 14px/1.5 var(--font-b, sans-serif); }
+.share-sheet {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 540px;
+  padding: 26px 22px 20px;
+  background-color: var(--paper);
+  background-image: linear-gradient(135deg, var(--paper) 0%, var(--cream) 58%, var(--paper) 100%);
+  color: var(--ink);
+  font: 14px/1.5 var(--font-b, sans-serif);
+}
 .share-sheet * { box-sizing: border-box; }
-.sheet-bamboo, .sheet-mountains { position: absolute; left: 0; width: 100%; pointer-events: none; z-index: 0; }
-.sheet-bamboo { top: 0; height: 150px; opacity: .9; }
-.sheet-mountains { bottom: 0; height: 90px; }
-.share-sheet > :not(img) { position: relative; z-index: 1; }
 
+.sheet-pattern { position: absolute; inset: 0; z-index: 0; pointer-events: none; background-repeat: repeat; background-position: 64px -78px; background-size: 1120px 1120px; opacity: .075; }
+.share-sheet > :not(.sheet-pattern) { position: relative; z-index: 1; }
+
+.sheet-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 0 2px; }
 .sheet-title { min-width: 0; overflow-wrap: anywhere; }
-.sheet-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
-.sheet-kicker { margin: 0 0 2px; font: 700 12px/1.4 var(--font-b); letter-spacing: .2em; color: #8f5112; }
-.sheet-head h1 { margin: 0; font: 900 34px/1.2 var(--font-s, serif); color: #3e3023; }
-.sheet-meta { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font: 500 12px/1.4 var(--font-d); color: #695b4b; }
-.sheet-type { padding: 1px 7px; border: 1px solid #c9ac79; border-radius: 4px; font: 700 11px/1.5 var(--font-b); color: #5a4633; background: #fffaf0; }
+.sheet-kicker { margin: 0 0 3px; font: 700 12px/1.4 var(--font-b); letter-spacing: .18em; color: var(--accent-strong); }
+.sheet-head h1 { margin: 0; font: 900 32px/1.18 var(--font-s, serif); letter-spacing: .02em; color: var(--ink); }
+.sheet-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; font: 500 12px/1.4 var(--font-d); color: var(--ink-60); }
+.sheet-type { padding: 2px 8px; border: 1px solid var(--yellow-deep); border-radius: 6px; background: var(--yellow); font: 700 11px/1.4 var(--font-b); color: var(--ink); }
 .sheet-up { display: flex; flex: none; max-width: 200px; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.sheet-up li { display: grid; max-width: 60px; overflow-wrap: anywhere; justify-items: center; gap: 4px; font: 700 12px/1.2 var(--font-s); color: #493b2c; }
+.sheet-up li { display: grid; max-width: 60px; overflow-wrap: anywhere; justify-items: center; gap: 4px; font: 700 12px/1.2 var(--font-s); color: var(--ink); }
 .sheet-up-avatar { width: 58px !important; height: 58px !important; }
 
+.sheet-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 
-.sheet-stats { margin-top: 20px; padding: 16px 18px 14px; border: 1px solid #d8bd8c; border-radius: 8px; background: #fffaf0; }
-.stat-hero { display: grid; grid-template-columns: 1.15fr .8fr 1.25fr; align-items: end; }
-.stat-hero > div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 3px; min-width: 0; }
-.stat-hero > div + div { padding-left: 16px; border-left: 1px solid #e4d2ad; margin-left: 4px; }
-.stat-hero strong { font: 700 38px/1 var(--font-d); color: #3e3023; font-variant-numeric: tabular-nums; }
-.stat-hero strong.compact { font-size: 28px; }
+.sheet-stats { margin-top: 18px; padding: 16px 18px 14px; }
+.stat-hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat-hero > div { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; align-content: end; column-gap: 3px; text-align: center; }
+.stat-hero > div + div { border-left: 1px solid var(--line); }
+.stat-hero strong { font: 700 36px/1 var(--font-d); color: var(--ink); font-variant-numeric: tabular-nums; }
+.stat-hero strong.compact { font-size: 26px; }
 .stat-hero > div:first-child strong.compact { font-size: 20px; }
-.stat-hero small { font: 700 13px var(--font-b); color: #695b4b; }
-.stat-hero span { grid-column: 1 / -1; margin-top: 6px; font: 500 12px/1.3 var(--font-b); color: #695b4b; white-space: nowrap; }
-.stat-pity strong { color: #8f5112; }
-.pity-rail { grid-column: 1 / -1; display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: #efe3cc; overflow: hidden; }
-.pity-rail b { display: block; height: 100%; background: #d78935; }
-.stat-row { display: flex; margin: 14px 0 0; padding-top: 12px; border-top: 1px dashed #e0cfae; }
+.stat-hero small { font: 700 13px var(--font-b); color: var(--ink-60); }
+.stat-hero span { flex-basis: 100%; margin-top: 6px; font: 500 12px/1.3 var(--font-b); color: var(--ink-60); white-space: nowrap; }
+.stat-row { display: flex; margin: 14px 0 0; padding-top: 12px; border-top: 1px dashed var(--line); }
 .stat-row > div { flex: 1; min-width: 0; text-align: center; }
-.stat-row > div + div { border-left: 1px solid #efe3cc; }
-.stat-row dt { font: 500 11px/1.3 var(--font-b); color: #695b4b; }
-.stat-row dd { margin: 3px 0 0; font: 700 17px/1.2 var(--font-d); color: #493b2c; }
-.stat-row small { margin-left: 1px; font: 700 11px var(--font-b); color: #695b4b; }
+.stat-row > div + div { border-left: 1px solid var(--line); }
+.stat-row dt { font: 500 11px/1.3 var(--font-b); color: var(--ink-35); }
+.stat-row dd { margin: 3px 0 0; font: 700 17px/1.2 var(--font-d); color: var(--ink); font-variant-numeric: tabular-nums; }
+.stat-row small { margin-left: 1px; font: 700 11px var(--font-b); color: var(--ink-60); }
 
-.sheet-section { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 4px; font: 900 17px/1.3 var(--font-s); color: #3e3023; }
-.sheet-section span { font: 500 12px var(--font-b); color: #695b4b; }
+.sheet-records { margin-top: 12px; padding: 15px 16px 12px; }
+.sheet-section { display: flex; align-items: baseline; gap: 8px; margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); font: 900 16px/1.3 var(--font-s); color: var(--ink); }
+.sheet-empty { margin: 12px 0; font-size: 13px; color: var(--ink-60); }
+.sheet-count { font: 500 12px var(--font-b); color: var(--ink-35); }
 .sheet-legend { display: flex; gap: 10px; margin-left: auto; }
-.sheet-legend i { display: flex; align-items: center; gap: 4px; font: 500 11px var(--font-d); font-style: normal; color: #695b4b; }
+.sheet-legend i { display: flex; align-items: center; gap: 4px; font: 500 11px var(--font-d); font-style: normal; color: var(--ink-60); }
 .sheet-legend b { display: block; width: 10px; height: 10px; padding: 0; border-radius: 2px; background-image: none; }
 
-.sheet-feed { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 16px; margin: 0; padding: 0; list-style: none; }
-.sheet-feed.is-dense .sheet-row { grid-template-columns: 32px minmax(0, 1fr); gap: 6px; height: 36px; }
-.sheet-feed.is-dense .sheet-row-avatar { width: 32px !important; height: 32px !important; border-width: 1.5px !important; border-radius: 7px !important; }
-.sheet-feed.is-dense .record-bar { min-width: 50px; max-width: calc(100% - 30px); height: 22px; padding: 0 6px; }
-.sheet-feed.is-dense .bar-unknown { min-width: 62px; }
-.sheet-feed.is-dense .sheet-pull b { font-size: 13px; }
-.sheet-feed.is-dense .sheet-pull small { font-size: 9px; }
-.sheet-feed.is-dense .sheet-stamp { width: 20px; height: 20px; font-size: 11px; border-width: 1.5px; }
-.sheet-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; height: 46px; border-bottom: 1px solid #efe3cc; }
+.sheet-feed { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 14px; margin: 0; padding: 2px 0 0; list-style: none; }
+.sheet-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; height: 46px; border-bottom: 1px solid var(--line); }
+.sheet-feed:not(.is-dense) .sheet-row:last-child { border-bottom: 0; }
 .sheet-row-avatar { width: 40px !important; height: 40px !important; border-radius: 9px !important; }
 .sheet-row-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sheet-row-track .record-bar { background-image: none; display: flex; align-items: center; flex: none; min-width: 64px; max-width: calc(100% - 40px); height: 28px; padding: 0 9px; }
-.sheet-row.is-four .record-bar { opacity: .72; }
+.sheet-row-track .record-bar { background-image: none; display: flex; align-items: center; flex: none; min-width: 64px; max-width: calc(100% - 36px); height: 28px; padding: 0 9px; }
 .sheet-pull { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
 .sheet-pull b { font: 700 16px/1 var(--font-d); }
 .sheet-pull small { font-size: 11px; font-weight: 700; }
 .sheet-stamp { display: grid; flex: none; width: 26px; height: 26px; place-items: center; font: 800 14px/1 var(--font-s); transform: rotate(-12deg); }
 
-.sheet-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 16px 8px; margin: 0; padding: 12px 0 4px; list-style: none; }
-.sheet-cell { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.sheet-row-track .sheet-unknown-bar { width: auto; min-width: 78px; padding: 0 10px; border: 1px dashed var(--ink-35); border-radius: 6px; background-color: var(--cream); color: var(--ink-60); }
+.sheet-unknown-label { font: 600 12px/1 var(--font-b); letter-spacing: .04em; white-space: nowrap; }
+
+.sheet-feed.is-dense .sheet-row { grid-template-columns: 30px minmax(0, 1fr); gap: 6px; height: 36px; }
+.sheet-feed.is-dense .sheet-row-avatar { width: 30px !important; height: 30px !important; border-width: 1.5px !important; border-radius: 7px !important; }
+.sheet-feed.is-dense .record-bar { min-width: 46px; max-width: calc(100% - 30px); height: 22px; padding: 0 6px; }
+.sheet-feed.is-dense .sheet-unknown-bar { min-width: 44px; padding: 0 6px; border-width: 1px; }
+.sheet-feed.is-dense .sheet-unknown-label { font-size: 10.5px; letter-spacing: .02em; }
+.sheet-feed.is-dense .sheet-pull b { font-size: 13px; }
+.sheet-feed.is-dense .sheet-pull small { font-size: 9px; }
+.sheet-feed.is-dense .sheet-stamp { width: 20px; height: 20px; font-size: 11px; border-width: 1.5px; }
+
+.sheet-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 16px 8px; margin: 0; padding: 14px 0 4px; list-style: none; }
+.sheet-cell { display: grid; justify-items: center; gap: 5px; min-width: 0; }
 .sheet-cell-portrait { position: relative; }
-.sheet-cell-avatar { width: var(--cell, 68px) !important; height: var(--cell, 68px) !important; }
+.sheet-cell-avatar { width: var(--cell, 64px) !important; height: var(--cell, 64px) !important; }
+.sheet-order { position: absolute; top: -6px; left: -6px; z-index: 2; min-width: 20px; padding: 2px 3px; font: 700 11px/1.2 var(--font-d); text-align: center; }
+.sheet-cell-stamp { position: absolute; top: -6px; right: -7px; z-index: 2; display: grid; width: 24px; height: 24px; place-items: center; background: var(--surface); font: 800 13px/1 var(--font-s); transform: rotate(-12deg); }
+
+.share-sheet .agent-pull-badge { border-color: rgba(255, 253, 246, .3); }
+.sheet-badge { padding: 2px 6px; font: 700 11px/1.3 var(--font-d); white-space: nowrap; }
+
+.share-sheet .agent-pull-badge.bar-unknown { background: var(--cream); border: 1px dashed var(--ink-35); color: var(--ink-60); font-family: var(--font-b); font-weight: 600; }
+
 .sheet-grid.is-dense { gap: 12px 4px; }
 .sheet-grid.is-dense .sheet-order { top: -5px; left: -5px; min-width: 16px; padding: 1px 2px; font-size: 9px; }
 .sheet-grid.is-dense .sheet-cell-stamp { top: -5px; right: -5px; width: 18px; height: 18px; font-size: 10px; border-width: 1.5px; }
 .sheet-grid.is-dense .sheet-badge { padding: 1px 4px; font-size: 9.5px; }
 .sheet-grid.is-tight .sheet-order { left: -3px; }
+.sheet-grid.is-tight .sheet-order.is-long { padding-inline: 1px; font-size: 8px; }
 .sheet-grid.is-tight .sheet-cell-stamp { right: -3px; }
-.sheet-order { position: absolute; top: -6px; left: -6px; z-index: 2; min-width: 20px; padding: 2px 3px; font: 700 11px/1.2 var(--font-d); text-align: center; }
-.sheet-cell-stamp { position: absolute; top: -6px; right: -7px; z-index: 2; display: grid; width: 24px; height: 24px; place-items: center; background: #fffaf0; font: 800 13px/1 var(--font-s); transform: rotate(-12deg); }
-/* 半透明浅色边框叠在徽章底色上，避免画布解析 color-mix。 */
-.share-sheet .agent-pull-badge { border-color: rgba(255, 253, 246, .3); }
-.sheet-badge { padding: 2px 6px; font: 700 11px/1.3 var(--font-d); white-space: nowrap; }
 
-.sheet-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-top: 18px; padding-top: 10px; border-top: 1px solid #d8c5a3; font: 11px var(--font-b); color: #695b4b; }
-.sheet-brand { font: 800 13px var(--font-d); color: #5a4633; }
-.sheet-brand em { margin-left: 6px; font: 500 11px var(--font-b); font-style: normal; color: #8a7a66; }
+.sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; padding: 2px 4px 0; }
+.sheet-brand-wrap { display: flex; align-items: center; gap: 10px; }
+.sheet-logo { display: block; flex: none; width: 34px; height: 34px; }
+.sheet-brand { display: flex; flex-direction: column; gap: 1px; }
+.sheet-brand strong { font: 800 13px/1.2 var(--font-d); letter-spacing: .04em; color: var(--tea); }
+.sheet-brand em { font: 500 11px/1.2 var(--font-b); font-style: normal; color: var(--ink-35); }
+.sheet-date { font: 500 11px/1.4 var(--font-d); color: var(--ink-35); }
 </style>

@@ -4,7 +4,7 @@
       <header class="share-head">
         <div>
           <h2 id="share-title">分享图片</h2>
-          <p>{{ poolName }} · {{ count ?? '—' }} 条记录</p>
+          <p>{{ poolName }}<span v-if="snapshot"> · {{ snapshot.rows.length }} 条绝密记录</span></p>
         </div>
         <button type="button" ref="closeButton" class="share-close touch-target" aria-label="关闭" @click="close"><X :size="20" aria-hidden="true" /></button>
       </header>
@@ -20,7 +20,7 @@
         <div v-if="phase === 'reading' || phase === 'generating'" class="share-status" role="status">
           <strong>{{ phase === 'reading' ? '读取记录…' : '正在生成图片…' }}</strong>
           <span class="share-rail" aria-hidden="true"><b :style="{ width: phase === 'reading' ? '25%' : '70%' }"></b></span>
-          <p v-if="snapshot">已读取全部 {{ snapshot.rows.length }} 条记录，将合成一张长图。</p>
+          <p v-if="snapshot">已读完本池记录，图片明细只展示绝密密探。</p>
           <button type="button" class="btn ghost share-inline-btn" @click="close">取消</button>
         </div>
         <div v-else-if="phase === 'error'" class="share-status is-error" role="alert">
@@ -59,7 +59,7 @@ import { useModalFocus } from '@/composables/useModalFocus.js'
 import RecruitmentShareImageSheet from './RecruitmentShareImageSheet.vue'
 import { checkShareSize, renderRecruitmentShare } from './recruitmentShareImage.js'
 
-const props = defineProps({ poolName: String, count: Number, initialView: String, readSnapshot: Function })
+const props = defineProps({ poolName: String, initialView: String, readSnapshot: Function })
 const emit = defineEmits(['close', 'screenshot'])
 const panel = ref(null), closeButton = ref(null), sheet = ref(null)
 const snapshot = shallowRef(null), view = ref(props.initialView), columns = ref(1)

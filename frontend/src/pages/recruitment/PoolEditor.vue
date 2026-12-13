@@ -375,7 +375,7 @@
         </form>
       </section>
     </div>
-    <RecruitmentShareImage v-if="shareOpen && open && pool" :pool-name="poolName" :count="poolSummary?.event_count"
+    <RecruitmentShareImage v-if="shareOpen && open && pool" :pool-name="poolName"
       :initial-view="recordView" :read-snapshot="readShareSnapshot" @close="closeShare" @screenshot="enterScreenshot" />
   </Teleport>
 </template>
