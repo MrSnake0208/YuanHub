@@ -8,6 +8,7 @@ import com.lhs.share.hub.controller.star.request.StarStatePatchRequest
 import com.lhs.share.hub.controller.star.request.StarStateRebuildRequest
 import com.lhs.share.hub.controller.star.request.StarWorkspaceBagRequest
 import com.lhs.share.hub.controller.star.request.StarWorkspaceExperienceRequest
+import com.lhs.share.hub.controller.star.response.StarStateCurrentResponse
 import com.lhs.share.hub.repository.StarInventorySyncRepository
 import com.lhs.share.hub.repository.StarPlanInheritancePendingRepository
 import com.lhs.share.hub.repository.StarRecoveryPointRepository
@@ -129,7 +130,7 @@ class StarInventorySyncService(
             conflict("star_state_revision_conflict", "预览后云端背包已变化，请重新选择文件并确认")
         }
         return try {
-            commit(userId, accountId, account.game, request, payload, before.generation, before.revision, ::manualExisting)
+            commit(userId, accountId, account.game, request, payload, before, ::manualExisting)
         } catch (error: InventoryApiException) {
             if (error.status == HttpStatus.CONFLICT) manualExisting() ?: throw error else throw error
         }
@@ -141,8 +142,7 @@ class StarInventorySyncService(
         game: String,
         request: StarInventorySyncRequest,
         payload: String,
-        expectedGeneration: Long,
-        expectedRevision: Long,
+        before: StarStateCurrentResponse,
         existing: () -> StarInventorySyncResponse?,
     ): StarInventorySyncResponse = starCasConflictBoundary({
         conflict("star_state_revision_conflict", "背包或账号已变化，请重新读取后再同步")
@@ -160,13 +160,14 @@ class StarInventorySyncService(
                     userId,
                     accountId,
                     StarStateRebuildRequest(
-                        expectedGeneration,
-                        expectedRevision,
+                        before.generation,
+                        before.revision,
                         request.inventory.map {
                             StarInventoryEntryRequest(UUID.randomUUID().toString(), it.kind, it.name, it.quality, it.level)
                         },
                         emptyMap(),
-                        StarWorkspaceExperienceRequest(request.experience.orange, request.experience.purple, request.experience.white),
+                        request.experience?.let { StarWorkspaceExperienceRequest(it.orange, it.purple, it.white) }
+                            ?: before.experience.let { StarWorkspaceExperienceRequest(it.orange, it.purple, it.white) },
                         request.bag ?: StarWorkspaceBagRequest(
                             currentCount = if (request.scope == null) request.inventory.size else null,
                         ),
@@ -356,8 +357,10 @@ class StarInventorySyncService(
                     invalid("星石品质或等级无效")
                 }
             }
-            if (listOf(request.experience.orange, request.experience.purple, request.experience.white).any { it != null && it < 0 }) {
-                invalid("已识别的经验星曜数量必须非负")
+            request.experience?.let { experience ->
+                if (listOf(experience.orange, experience.purple, experience.white).any { it != null && it < 0 }) {
+                    invalid("已识别的经验星曜数量必须非负")
+                }
             }
         }
 

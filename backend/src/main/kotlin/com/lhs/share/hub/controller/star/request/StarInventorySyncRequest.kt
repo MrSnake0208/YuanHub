@@ -17,7 +17,7 @@ data class StarInventorySyncRequest(
     @field:JsonSetter(nulls = Nulls.FAIL) val complete: Boolean,
     val counts: StarInventorySyncCounts,
     val inventory: List<StarInventorySyncEntry>,
-    val experience: StarInventorySyncExperience,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val experience: StarInventorySyncExperience? = null,
     @get:JsonInclude(JsonInclude.Include.NON_NULL) val bag: StarWorkspaceBagRequest? = null,
     @get:JsonInclude(JsonInclude.Include.NON_NULL) val scope: StarInventoryScanScope? = null,
 ) {
@@ -36,8 +36,8 @@ data class StarInventorySyncRequest(
             fun text(node: JsonNode): String = if (node.isTextual) node.textValue() else invalid()
             fun integer(node: JsonNode): Int = if (node.isIntegralNumber && node.canConvertToInt()) node.intValue() else invalid()
             fun nullableInteger(node: JsonNode): Int? = if (node.isNull) null else integer(node)
-            val required = arrayOf("format", "version", "scan_id", "complete", "counts", "inventory", "experience")
-            val optional = listOf("bag", "scope").filter { root.has(it) }
+            val required = arrayOf("format", "version", "scan_id", "complete", "counts", "inventory")
+            val optional = listOf("experience", "bag", "scope").filter { root.has(it) }
             fields(root, *(required + optional))
             val scope = if (root.has("scope")) {
                 val value = text(root.path("scope"))
@@ -57,8 +57,14 @@ data class StarInventorySyncRequest(
             }
             val counts = root.path("counts")
             fields(counts, "main", "support")
-            val experience = root.path("experience")
-            fields(experience, "orange", "purple", "white")
+            val experience = root.get("experience")?.let { node ->
+                fields(node, "orange", "purple", "white")
+                StarInventorySyncExperience(
+                    nullableInteger(node.path("orange")),
+                    nullableInteger(node.path("purple")),
+                    nullableInteger(node.path("white")),
+                )
+            }
             val inventory = root.path("inventory")
             if (!inventory.isArray || inventory.size() > 1000 || !root.path("complete").isBoolean) invalid()
             return StarInventorySyncRequest(
@@ -76,11 +82,7 @@ data class StarInventorySyncRequest(
                         integer(it.path("level")),
                     )
                 },
-                StarInventorySyncExperience(
-                    nullableInteger(experience.path("orange")),
-                    nullableInteger(experience.path("purple")),
-                    nullableInteger(experience.path("white")),
-                ),
+                experience,
                 bag,
                 scope,
             )

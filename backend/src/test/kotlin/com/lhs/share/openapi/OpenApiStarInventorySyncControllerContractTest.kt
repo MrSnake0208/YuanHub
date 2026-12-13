@@ -121,7 +121,7 @@ class OpenApiStarInventorySyncControllerContractTest {
         val bad = listOf(
             valid.copy(complete = false),
             valid.copy(counts = valid.counts.copy(main = 3)),
-            valid.copy(experience = valid.experience.copy(orange = -1)),
+            valid.copy(experience = valid.experience!!.copy(orange = -1)),
             valid.copy(inventory = valid.inventory.map { it.copy(kind = "support") }),
             valid.copy(inventory = valid.inventory.map { it.copy(quality = "white", level = 60) }),
             valid.copy(inventory = valid.inventory.map { it.copy(name = "不存在") }),
@@ -190,7 +190,7 @@ class OpenApiStarInventorySyncControllerContractTest {
             post("/open-api/star/inventory-sync").contentType(MediaType.APPLICATION_JSON).content(body),
         ).andExpect(status().isUnauthorized)
         verify(exactly = 1) {
-            service.sync("owner", "bound", match { it.experience.orange == 0 && it.experience.purple == null && it.experience.white == 91 })
+            service.sync("owner", "bound", match { it.experience?.orange == 0 && it.experience?.purple == null && it.experience?.white == 91 })
         }
         assertEquals(30003, OpenApiPermission.codeByKey("star:sync:write"))
     }

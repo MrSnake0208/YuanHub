@@ -171,7 +171,7 @@ class StarInventorySyncServiceTest {
         assertEquals(
             "star_sync_scan_conflict",
             assertThrows(InventoryApiException::class.java) {
-                service().sync("owner", "a", req.copy(experience = req.experience.copy(orange = 1)))
+                service().sync("owner", "a", req.copy(experience = req.experience!!.copy(orange = 1)))
             }.code,
         )
         assertEquals(

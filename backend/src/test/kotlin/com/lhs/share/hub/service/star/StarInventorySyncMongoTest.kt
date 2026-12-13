@@ -405,7 +405,7 @@ class StarInventorySyncMongoTest {
         assertEquals(
             "star_sync_scan_conflict",
             assertThrows(InventoryApiException::class.java) {
-                syncs.sync("owner", "a", req.copy(experience = req.experience.copy(orange = 9)))
+                syncs.sync("owner", "a", req.copy(experience = req.experience!!.copy(orange = 9)))
             }.code,
         )
         assertEquals(
@@ -756,7 +756,7 @@ class StarInventorySyncMongoTest {
             service().importInventory(
                 "owner",
                 "a",
-                manual.copy(experience = manual.experience.copy(orange = 4)),
+                manual.copy(experience = manual.experience!!.copy(orange = 4)),
                 StarInventoryImportScope("如鸢", before.generation, before.revision, true),
             )
         }
