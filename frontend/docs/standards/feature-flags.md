@@ -26,6 +26,10 @@ components. Unknown keys are disabled by default.
 
 ## Integration rules
 
+`recruitmentShareImage` is temporarily disabled in development and production
+while avatar CORS issues affect image export. The pool editor opens manual
+screenshot mode directly without loading the share snapshot or generating a PNG.
+
 `battleImages` is enabled in development and production. Both navigation entries
 lead to `/tools/battle-images`, which uses the shared Beta route gate; guests may
 enter when the campaign is open. Losing eligibility closes the workspace without

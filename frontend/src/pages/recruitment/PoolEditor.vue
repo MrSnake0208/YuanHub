@@ -280,7 +280,9 @@
                 <div class="records-heading">
                   <h3 :id="editorId + '-records'">抽卡档案 <span>{{ rows.length }} 条{{ visibleHasMore ? ' · 尚未读完' : '' }}</span></h3>
                   <button v-if="rows.length && canCollapseRecordSearch" v-show="!screenshotMode" type="button" class="record-search-toggle" aria-label="查找密探" :aria-controls="editorId + '-record-search'" :aria-expanded="recordSearchExpanded" :disabled="dragging" @click="openRecordSearch"><Search :size="16" aria-hidden="true" /></button>
-                  <button v-show="!screenshotMode" ref="screenshotEntry" type="button" class="share-entry" aria-haspopup="dialog" :disabled="shareBlocked" @click="openShare"><Share2 :size="15" aria-hidden="true" />分享图片</button>
+                  <button v-show="!screenshotMode" ref="screenshotEntry" type="button" class="share-entry" :aria-haspopup="shareImageEnabled ? 'dialog' : undefined" :disabled="shareBlocked" @click="openShare">
+                    <Share2 v-if="shareImageEnabled" :size="15" aria-hidden="true" />{{ shareImageEnabled ? '分享图片' : '截图模式' }}
+                  </button>
                 </div>
                 <label v-if="rows.length" v-show="!screenshotMode && (!canCollapseRecordSearch || recordSearchExpanded)" :id="editorId + '-record-search'" class="record-search"><span class="sr-only">查找已有记录</span><Search :size="16" aria-hidden="true" /><input ref="recordSearchInput" v-model="recordSearch" :disabled="dragging" type="search" placeholder="查找密探" autocomplete="off" @focus="recordSearchExpanded = true" @blur="recordSearchExpanded = false"></label>
                 <div v-show="!screenshotMode" class="record-view-switch" role="group" aria-label="本池抽卡记录视图">
@@ -375,7 +377,7 @@
         </form>
       </section>
     </div>
-    <RecruitmentShareImage v-if="shareOpen && open && pool" :pool-name="poolName"
+    <RecruitmentShareImage v-if="shareImageEnabled && shareOpen && open && pool" :pool-name="poolName"
       :initial-view="recordView" :read-snapshot="readShareSnapshot" @close="closeShare" @screenshot="enterScreenshot" />
   </Teleport>
 </template>
@@ -386,6 +388,7 @@ import { recordBarClass, recordSpanWidth } from './recruitmentRecordPresentation
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { Check, GripVertical, Minus, Pencil, Plus, Search, Share2, Trash2, X } from '@lucide/vue'
 import RecruitmentShareImage from './RecruitmentShareImage.vue'
+import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { recruitmentShareSnapshot } from './recruitmentShareImage.js'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
 import { useRecordDrag } from './useRecordDrag.js'
@@ -658,6 +661,7 @@ function profIcon(prof) {
 }
 function resetAgentFilters() { agentSearch.value = ''; agentProfFilter.value = 'all'; agentSubProfFilter.value = 'all' }
 const newCount = computed(() => rows.value.filter(row => !originals.has(row.event_id)).length)
+const shareImageEnabled = isFeatureEnabled(FEATURE_KEYS.RECRUITMENT_SHARE_IMAGE)
 const shareOpen = ref(false)
 const shareBlocked = computed(() => !props.available || props.busy || !recordsReady.value || !!unverifiedSave.value || dragging.value || confirmPending.value)
 watch([() => props.open, () => props.pool?.pool_id, () => props.contextVersion, () => props.available,
@@ -667,10 +671,12 @@ async function openShare() {
   if (hasDraft() || activeRow.value) {
     confirmPending.value = true
     try {
-      await dialog.alert({ title: '请先处理未保存修改', message: '请完成或取消当前录入，处理未保存修改后再分享图片。', confirmText: '返回编辑' })
+      const action = shareImageEnabled ? '分享图片' : '进入截图模式'
+      await dialog.alert({ title: '请先处理未保存修改', message: `请完成或取消当前录入，处理未保存修改后再${action}。`, confirmText: '返回编辑' })
     } finally { confirmPending.value = false }
     return
   }
+  if (!shareImageEnabled) return enterScreenshot()
   shareOpen.value = true
 }
 async function readShareSnapshot(signal) {
