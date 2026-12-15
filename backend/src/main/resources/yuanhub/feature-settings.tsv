@@ -1,0 +1,4 @@
+key	envName	type	full	core	policy	public	requires	since
+publicMediaUpload	YUANHUB_FEATURE_PUBLIC_MEDIA_UPLOAD	BOOL	true	false	STRICT	true	-	0.1.100
+samplePosts	YUANHUB_FEATURE_SAMPLE_POSTS	BOOL	true	false	STRICT	false	-	0.1.100
+externalAnalysis	YUANHUB_FEATURE_EXTERNAL_ANALYSIS	BOOL	true	false	STRICT	true	-	0.1.100

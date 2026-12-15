@@ -1,6 +1,6 @@
 import { modalFocusState } from '../composables/useModalFocus.js'
 
-export async function copyText(text) {
+export async function copyText(text, canRetry = () => true) {
   try {
     if (typeof navigator.clipboard?.writeText === 'function') {
       await navigator.clipboard.writeText(text)
@@ -10,6 +10,8 @@ export async function copyText(text) {
     // The browser may deny Clipboard API access even when it is available.
   }
 
+  // 等待剪贴板权限期间，令牌展示可能已撤销，此时不能再把明文放入 DOM。
+  if (!canRetry()) return false
   const focused = document.activeElement
   const parent = focused?.closest('dialog[open]') || modalFocusState.panel || document.body
   const textarea = document.createElement('textarea')

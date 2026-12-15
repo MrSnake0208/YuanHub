@@ -5,13 +5,17 @@ import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.handler.GlobalExceptionHandler
 import com.lhs.share.hub.controller.media.MediaController
 import com.lhs.share.hub.repository.entity.MediaAsset
+import com.lhs.share.hub.service.admin.AdminAuthorizationService
+import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.media.MediaStorageService
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
@@ -38,11 +42,36 @@ class MediaControllerContractTest {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
         val properties = ShareProperties().apply { info.publicBaseUrl = "https://api.example.test/" }
         mockMvc = MockMvcBuilders
-            .standaloneSetup(MediaController(storageService, helper, properties))
+            .standaloneSetup(MediaController(storageService, helper, properties, mockk()))
             .setControllerAdvice(GlobalExceptionHandler())
             .setMessageConverters(MappingJackson2HttpMessageConverter(mapper))
             .build()
         every { helper.requireUserId() } returns "u1"
+    }
+
+    @Test
+    fun `public uploads close without disabling private feedback or authorized release images`() {
+        val authorization = mockk<AdminAuthorizationService>()
+        val features = FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_PRESET" to "core"))
+        val controller = MediaController(storageService, helper, ShareProperties(), authorization, features)
+        val mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(GlobalExceptionHandler()).build()
+        fun send(feedback: Boolean) = mvc.perform(
+            multipart("/v1/media/upload")
+                .file(MockMultipartFile("file", "image.png", "image/png", pngBytes()))
+                .param("feedback", feedback.toString()),
+        )
+        every { authorization.hasPermission("u1", AdminPermission.CHANGELOG_WRITE) } returns false
+        send(false).andExpect(status().isNotFound).andExpect(jsonPath("$.error.feature").value("publicMediaUpload"))
+        verify(exactly = 0) { storageService.upload("u1", any()) }
+        val asset = MediaAsset(
+            id = "med_fixture", ownerUserId = "u1", originalName = "image.png", mime = "image/png",
+            size = 9, storagePath = "/media/med_fixture.png",
+        )
+        every { storageService.upload("u1", any(), privateStorage = true) } returns asset.copy(privateStorage = true)
+        send(true).andExpect(status().isOk)
+        every { authorization.hasPermission("u1", AdminPermission.CHANGELOG_WRITE) } returns true
+        every { storageService.upload("u1", any()) } returns asset
+        send(false).andExpect(status().isOk)
     }
 
     @Test

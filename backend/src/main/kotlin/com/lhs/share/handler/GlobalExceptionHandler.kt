@@ -1,5 +1,6 @@
 package com.lhs.share.handler
 
+import com.lhs.share.config.feature.FeatureDisabledException
 import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.fail
 import com.lhs.share.controller.response.ApiResultException
@@ -7,7 +8,9 @@ import com.lhs.share.service.AuthRateLimit
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolationException
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -29,6 +32,20 @@ private val log = KotlinLogging.logger { }
  */
 @RestControllerAdvice
 class GlobalExceptionHandler {
+    @ExceptionHandler(FeatureDisabledException::class)
+    fun featureDisabled(e: FeatureDisabledException): ResponseEntity<Map<String, Map<String, String>>> {
+        val error = buildMap {
+            put("code", "feature_disabled")
+            put("message", e.message.orEmpty())
+            e.publicKey?.let { put("feature", it) }
+        }
+        // 附件或诊断媒体请求可能仅接受图片，禁用响应仍统一返回 JSON。
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .contentType(MediaType.APPLICATION_JSON)
+            .cacheControl(CacheControl.noStore())
+            .body(mapOf("error" to error))
+    }
+
     @ExceptionHandler(AuthRateLimit::class)
     fun authRateLimit(e: AuthRateLimit): ResponseEntity<ApiResult<Nothing>> =
         ResponseEntity.status(429).header("Retry-After", e.seconds.toString()).body(fail(429, e.message))

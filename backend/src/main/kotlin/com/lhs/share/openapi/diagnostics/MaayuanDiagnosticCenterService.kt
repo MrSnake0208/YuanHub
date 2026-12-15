@@ -2,6 +2,8 @@ package com.lhs.share.openapi.diagnostics
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.repository.entity.FeedbackDiagnosticSummary
 import com.lhs.share.hub.repository.entity.MaayuanDiagnosticAnalysis
@@ -41,6 +43,7 @@ class MaayuanDiagnosticCenterService(
     private val catalog: OperatorCatalogService,
     private val media: MediaStorageService,
     private val mapper: ObjectMapper,
+    private val features: FeatureSettings = FeatureSettings.current,
 ) {
     fun requireAccess(userId: String) {
         // Fresh diagnostic tickets were UNASSIGNED, whose visibility uses operatorAreas rather than legacy manageAreas.
@@ -215,7 +218,10 @@ class MaayuanDiagnosticCenterService(
     fun mediaResponse(eventId: String, assetId: String, integrationOwnerId: String? = null): ResponseEntity<Resource> {
         val event = retainedEvent(eventId)
         // Raw manifests contain evidence omitted from the integration event view.
-        if (integrationOwnerId != null && assetId == event.manifestAssetId) requireAccess(integrationOwnerId)
+        if (integrationOwnerId != null) {
+            if (assetId == event.manifestAssetId) requireAccess(integrationOwnerId)
+            features.require(Feature.EXTERNAL_ANALYSIS)
+        }
         val asset = asset(event, assetId)
         val resource = if (assetId != event.manifestAssetId && asset.storageBackend == "cos") {
             validatedImage(event, asset)

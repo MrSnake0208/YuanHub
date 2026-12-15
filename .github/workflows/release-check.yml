@@ -74,7 +74,7 @@ jobs:
           PY
       - name: Release infrastructure regressions
         if: steps.scope.outputs.regressions != 'false'
-        run: python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild
+        run: python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild scripts.testing.test_feature_guard
 
   backend:
     if: ${{ inputs.backend_version != '' }}

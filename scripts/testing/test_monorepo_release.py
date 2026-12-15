@@ -42,6 +42,24 @@ def frontend_prepared():
 
 
 class ReleaseGateTest(unittest.TestCase):
+    def test_config_requires_exact_deployed_build_even_if_baseline_matches(self):
+        previous = dict(version='4.5.5', commit='b' * 40)
+        candidate = dict(manifest(), baselines=dict(backend=previous))
+        args = ['release_gate', '--run', '12', '--component', 'backend', '--version', '4.5.6',
+                '--commit', SHA, '--phase', 'config', '--deployment-url', 'https://example.com']
+        with patch.object(gate, 'verify', return_value=candidate) as verify, \
+                patch.object(gate, 'deployed', return_value=previous) as deployed, \
+                patch.object(sys, 'argv', args), patch.dict(os.environ, {}, clear=True), \
+                patch('sys.stdout', new_callable=io.StringIO):
+            with self.assertRaisesRegex(ValueError, 'current backend'):
+                gate.main()
+            verify.assert_called_once_with('12', SHA, 'backend', '4.5.6', None, phase='config')
+            deployed.return_value = dict(version='4.5.6', commit=SHA)
+            gate.main()
+            with patch.object(sys, 'argv', args[:-2]):
+                with self.assertRaisesRegex(ValueError, 'deployment URL'):
+                    gate.main()
+
     def test_backend_metadata_credential_is_scoped_to_the_configured_https_origin(self):
         config = {'YUANHUB_BACKEND_URL': 'https://backend.example'}
         with patch.dict(os.environ, YUANHUB_RELEASE_METADATA_TOKEN='fixture'), patch.object(gate, 'build_opener') as opener:

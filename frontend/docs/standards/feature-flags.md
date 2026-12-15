@@ -1,5 +1,24 @@
 # Frontend Feature Flags
 
+## Per-instance availability
+
+Deploy the matching backend first. `src/config/instanceFeatures.js` reads
+`GET /v1/public/config` without credentials, redirects or persistent caching.
+It recognizes only `publicMediaUpload` and `externalAnalysis` in schema 1.
+Build flags, account permissions, ownership and Beta checks still apply.
+
+Only an explicit, unexpired `true` permits a controlled action. The in-memory
+snapshot lasts five minutes. Navigation, returning to the foreground and opening
+the integration panel request a missing or expired configuration. An invalid or
+failed response hides controlled actions and leaves ordinary tools available.
+A `feature_disabled` response closes that action immediately and triggers a
+fresh read. Older in-flight responses cannot reopen it.
+
+The profile panel still allows authorized owners to list and revoke tokens.
+Closing the panel or losing availability clears any displayed secret. See the
+[instance configuration guide](../../../backend/deploy/instance-features.md)
+for the deployment contract and exceptions for private uploads and editors.
+
 ## Source of truth
 
 All deferred frontend features are registered in `src/config/features.js`.

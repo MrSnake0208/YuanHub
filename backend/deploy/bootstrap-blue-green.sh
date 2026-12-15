@@ -30,16 +30,39 @@ SYSTEMCTL="$(command -v systemctl)"
 NGINX="$(command -v nginx)"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-mkdir -p "$BACKEND_ROOT"/{releases,shared,slots,state,nginx,logs,data}
-chown "$DEPLOY_USER":"$DEPLOY_USER" "$BACKEND_ROOT"
-chown -R "$DEPLOY_USER":"$DEPLOY_USER" "$BACKEND_ROOT/releases" "$BACKEND_ROOT/slots" "$BACKEND_ROOT/state" "$BACKEND_ROOT/nginx"
-chown "$RUN_USER":"$RUN_USER" "$BACKEND_ROOT/logs" "$BACKEND_ROOT/data" 2>/dev/null || true
-
 if [ ! -f "$BACKEND_ROOT/shared/backend.env" ]; then
   echo "Missing $BACKEND_ROOT/shared/backend.env. Create the production environment file before the first blue/green release." >&2
   exit 1
 fi
+# A root-only read would pass even if the actual deployment or ExecStartPre fails.
+# Feed the script on stdin so neither account needs access to the installer checkout.
+check_install_as() {
+  sudo -n -u "$1" -- env LEGACY_SERVICE="$LEGACY_SERVICE" /usr/bin/python3 -I - check-install "$BACKEND_ROOT" \
+    < "$repo_root/deploy/feature-guard.py"
+}
+check_install_as "$DEPLOY_USER"
+if [ "$RUN_USER" != "$DEPLOY_USER" ]; then
+  check_install_as "$RUN_USER"
+fi
 
+mkdir -p "$BACKEND_ROOT"/{releases,shared,slots,state,nginx,logs,data}
+chown "$DEPLOY_USER":"$RUN_USER" "$BACKEND_ROOT"
+chown -R "$DEPLOY_USER":"$RUN_USER" "$BACKEND_ROOT/releases" "$BACKEND_ROOT/slots" "$BACKEND_ROOT/state"
+chown -R "$DEPLOY_USER":"$DEPLOY_USER" "$BACKEND_ROOT/nginx"
+chown "$RUN_USER":"$RUN_USER" "$BACKEND_ROOT/logs" "$BACKEND_ROOT/data" 2>/dev/null || true
+
+install -d -m 0750 -o "$DEPLOY_USER" -g "$RUN_USER" "$BACKEND_ROOT/history"
+install -d -m 0755 "$BACKEND_ROOT/shared/bin"
+install -m 0644 "$repo_root/deploy/feature-guard.py" "$BACKEND_ROOT/shared/bin/feature-guard.py"
+# Install the script before reloading the unit. Deploying older code never replaces it.
+chown "$DEPLOY_USER" "$BACKEND_ROOT/shared"
+if [ "$RUN_USER" != "$DEPLOY_USER" ]; then
+  # Keep new snapshots readable by the runtime group without making them public.
+  # The operator-managed backend.env retains its existing ownership and mode.
+  chgrp "$RUN_USER" "$BACKEND_ROOT/shared"
+  chmod g+rx,g-w "$BACKEND_ROOT"
+  chmod g+rxs,g-w "$BACKEND_ROOT"/{releases,shared,slots,state,history}
+fi
 unit_tmp="$(mktemp)"
 trap 'rm -f "$unit_tmp"' EXIT
 sed   -e "s#__BACKEND_PATH__#$BACKEND_ROOT#g"   -e "s#__RUN_USER__#$RUN_USER#g"   "$repo_root/deploy/yuanhub-backend@.service" > "$unit_tmp"

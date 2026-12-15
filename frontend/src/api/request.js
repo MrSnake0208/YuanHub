@@ -6,6 +6,8 @@ import {
   resolveRequestTimeoutMs
 } from '../utils/requestTimeout.js'
 import { FALLBACK_PRODUCT_VERSION, productVersion } from '../config/buildInfo.js'
+import { markDisabled } from '../config/instanceFeatures.js'
+import { API_BASE } from './base.js'
 
 // 统一的 fetch 请求封装
 // - 统一 baseURL（VITE_API_BASE，未配置时使用当前站点）
@@ -31,8 +33,7 @@ import { FALLBACK_PRODUCT_VERSION, productVersion } from '../config/buildInfo.js
 // 为避免与 store/auth.js 产生模块循环依赖，这里通过「动态 import」在真正
 // 需要时才加载 store（仅读取 token / 调用 refresh() / logout()）。
 
-export const API_BASE =
-  (import.meta.env && import.meta.env.VITE_API_BASE) || "";
+export { API_BASE }
 
 // 客户端版本上报头：后端按版本统计仍在使用旧接口字段的页面占比。
 // 只附着在本来就会触发跨域预检的请求上（已带 Authorization 或
@@ -280,6 +281,10 @@ export async function request(
           : res.statusText || "请求失败";
 
     const betaFailure = requestError(message, statusCode, payload)
+    if (res.status === 404 && payload?.error?.code === 'feature_disabled') {
+      void markDisabled(payload.error.feature)
+      throw betaFailure
+    }
     if (isBetaAccessError(betaFailure) && !path.startsWith('/v1/beta/')) {
       const { beta } = await import('../store/beta.js')
       beta.invalidate(betaFailure.status === 503 ? betaFailure.message : '')

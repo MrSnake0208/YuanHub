@@ -3,7 +3,9 @@ package com.lhs.share.openapi.diagnostics
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.config.security.AuthenticationHelper
+import com.lhs.share.handler.GlobalExceptionHandler
 import com.lhs.share.handler.IntegrationExceptionHandler
 import com.lhs.share.hub.repository.entity.FeedbackDiagnosticSummary
 import com.lhs.share.hub.repository.entity.MaayuanDiagnosticEvent
@@ -50,6 +52,31 @@ class MaayuanDiagnosticOwnershipTest {
     private val mapper = jacksonObjectMapper()
     private val parser = MaayuanDiagnosticParser(mapper)
     private val now = Instant.now()
+
+    @Test
+    fun `external analysis checks diagnostic scope and manifest rights before closing downloads`() {
+        val features = FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_EXTERNAL_ANALYSIS" to "false"))
+        val tokens = mockk<IntegrationTokenService>()
+        val mongo = mockk<MongoTemplate>()
+        val access = mockk<FeedbackAccessService>()
+        val media = mockk<MediaStorageService>()
+        val center = MaayuanDiagnosticCenterService(mongo, access, mockk(), media, mapper, features)
+        val reader = IntegrationPrincipal("id", "reader", "AI", setOf("diagnostics:read"), setOf(FeedbackArea.MAAYUAN))
+        every { tokens.validateAuthorization("Bearer read", IntegrationScope.DIAGNOSTICS_READ) } returns reader
+        every { mongo.findById("event", MaayuanDiagnosticEvent::class.java) } returns logEvent("event")
+        every { access.operatorAreas("reader") } returns emptySet()
+        val mvc = MockMvcBuilders.standaloneSetup(OpenApiMaayuanDiagnosticController(center, tokens, features))
+            .setControllerAdvice(IntegrationExceptionHandler(), GlobalExceptionHandler()).build()
+        fun read(path: String) = mvc.perform(get("/open-api/maayuan-diagnostics/$path").header("Authorization", "Bearer read"))
+        read("events/event/media/manifest").andExpect(status().isForbidden)
+        every { access.operatorAreas("reader") } returns setOf(FeedbackArea.MAAYUAN)
+        for (path in listOf("events/event/media/manifest", "events/event", "issues/id")) {
+            read(path).andExpect(status().isNotFound).andExpect(jsonPath("$.error.feature").value("externalAnalysis"))
+        }
+        every { tokens.validateAuthorization("Bearer read", IntegrationScope.DIAGNOSTICS_READ) } returns reader.copy(feedbackAreas = null)
+        read("issues/id").andExpect(status().isForbidden)
+        verify(exactly = 0) { media.loadAuthorizedAsset(any()) }
+    }
 
     @Test
     fun `reader downloads only ready images of the requested event`() {

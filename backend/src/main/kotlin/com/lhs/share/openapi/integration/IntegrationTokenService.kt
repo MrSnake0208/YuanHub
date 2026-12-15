@@ -1,5 +1,7 @@
 package com.lhs.share.openapi.integration
 
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.hub.repository.IntegrationTokenRepository
 import com.lhs.share.hub.repository.entity.IntegrationToken
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
@@ -18,6 +20,7 @@ class IntegrationTokenService(
     private val repository: IntegrationTokenRepository,
     private val authorization: AdminAuthorizationService,
     private val feedbackCategories: FeedbackCategoryService,
+    private val features: FeatureSettings = FeatureSettings.current,
 ) {
     private val secureRandom = SecureRandom()
 
@@ -47,6 +50,7 @@ class IntegrationTokenService(
             throw badRequest("invalid_expiry", "expires_at 必须晚于当前时间")
         }
 
+        features.require(Feature.EXTERNAL_ANALYSIS)
         val secret = generateSecret()
         val entity = IntegrationToken(
             id = "int_${UUID.randomUUID().toString().replace("-", "")}",
@@ -111,7 +115,10 @@ class IntegrationTokenService(
                 "Integration token owner lacks the required access",
             )
         }
-        runCatching { repository.touchLastUsedAt(entity.id, now) }
+        // 工单、区域和诊断清单有各自的二次授权，检查完这些权限再返回功能关闭。
+        if (features.isEnabled(Feature.EXTERNAL_ANALYSIS)) {
+            runCatching { repository.touchLastUsedAt(entity.id, now) }
+        }
         return IntegrationPrincipal(
             tokenId = entity.id,
             ownerUserId = entity.ownerUserId,

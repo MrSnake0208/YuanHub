@@ -15,6 +15,47 @@ ROOT=Path(__file__).resolve().parents[2]
 
 
 class MonorepoWorkflowTest(unittest.TestCase):
+    def test_config_dispatch_binds_tag_sha_and_complete_fingerprint(self):
+        text = (ROOT / '.github/workflows/backend-release.yml').read_text()
+        block = text.split('      - name: Validate release request\n', 1)[1].split('      - name: Checkout', 1)[0]
+        script = textwrap.dedent(block.split('        run: |\n', 1)[1])
+        tag, commit, digest = 'backend/v1.0.0', 'a' * 40, 'sha256:' + 'b' * 64
+        prefix = f'config {tag}@{commit} '
+        env = dict(os.environ, GITHUB_REF='refs/heads/main', CHECK_RUN='123', RELEASE_TAG=tag,
+                   DEPLOY_PHASE='config', REQUESTED_COMMIT=commit, TRANSFER_MODE='pull', REQUESTED_MODE='pull',
+                   FEATURE_FINGERPRINT=digest, CONFIRMATION=prefix + digest)
+        for valid, overrides in [
+            (True, {}), (True, dict(CONFIRMATION=prefix + 'empty', FEATURE_FINGERPRINT='empty')),
+            (False, dict(CONFIRMATION=f'deploy {tag}@{commit}')),
+            (False, dict(CONFIRMATION=prefix + 'empty')),
+            (False, dict(CONFIRMATION=prefix + 'abc', FEATURE_FINGERPRINT='abc')),
+            (False, dict(REQUESTED_COMMIT='c' * 40)), (False, dict(RELEASE_TAG='backend/v1.0.1')),
+            (False, dict(GITHUB_REF='refs/heads/dev')),
+            (False, dict(DEPLOY_PHASE='release', CONFIRMATION=f'deploy {tag}@{commit}')),
+        ]:
+            with self.subTest(overrides=overrides):
+                result = subprocess.run(['bash', '-c', script], env={**env, **overrides}, capture_output=True)
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+
+    def test_config_public_check_compares_input_even_when_version_matches(self):
+        workflow = (ROOT / '.github/workflows/backend-release.yml').read_text()
+        block = workflow.split('      - name: Verify public deployment from GitHub runner\n', 1)[1]
+        script = textwrap.dedent(block.split('        run: |\n', 1)[1].split('      - name:', 1)[0])
+        script = 'curl() { printf "%s" "$FIXTURE"; }\nsleep() { :; }\n' + script
+        commit, digest = 'a' * 40, 'sha256:' + 'b' * 64
+        env = dict(os.environ, DEPLOY_PHASE='config', BACKEND_URL='https://example.invalid',
+                   BACKEND_RELEASE_VERSION='v1.0.0', BACKEND_RELEASE_COMMIT=commit,
+                   YUANHUB_RELEASE_METADATA_TOKEN='fixture', RELEASE_TAG='backend/v1.0.0')
+        for expected, actual, valid in [(digest, digest, True), ('empty', '', True),
+                                        (digest, '', False), ('empty', None, False)]:
+            data = dict(backend_version='v1.0.0', backend_commit=commit)
+            if actual is not None:
+                data['feature_config'] = dict(input_fingerprint=actual)
+            with self.subTest(expected=expected, actual=actual):
+                result = subprocess.run(['bash', '-c', script], capture_output=True, timeout=10,
+                                        env=dict(env, FEATURE_FINGERPRINT=expected, FIXTURE=json.dumps(dict(data=data))))
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+
     def pr_script(self, step):
         text = (ROOT / '.github/workflows/pr-ci.yml').read_text()
         block = text.split(f'      - name: {step}\n', 1)[1]

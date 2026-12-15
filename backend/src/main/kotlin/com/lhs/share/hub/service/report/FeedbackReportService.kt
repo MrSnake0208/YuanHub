@@ -2,6 +2,8 @@ package com.lhs.share.hub.service.report
 
 import com.lhs.share.common.utils.IpUtil
 import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
 import com.lhs.share.hub.controller.report.request.FeedbackReportCreateRequest
@@ -58,6 +60,7 @@ class FeedbackReportService(
     private val properties: ShareProperties,
     private val workflowEvents: FeedbackWorkflowEventRepository,
     private val categories: FeedbackCategoryService,
+    private val features: FeatureSettings = FeatureSettings.current,
 ) {
     private val log = KotlinLogging.logger { }
     private val random = SecureRandom()
@@ -349,6 +352,7 @@ class FeedbackReportService(
         sortOrder = sortOrder,
         queue = queue,
         allowedAreas = allowedAreas,
+        automation = true,
         diagnosticFilter = diagnosticFilter,
         needsReply = needsReply,
     )
@@ -397,6 +401,7 @@ class FeedbackReportService(
         needsReply: Boolean = false,
         managementQueue: Boolean = false,
         product: String? = null,
+        automation: Boolean = false,
     ): FeedbackReportListResponse {
         if (page < 1) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "page 必须大于等于 1")
@@ -442,6 +447,7 @@ class FeedbackReportService(
         if (!mine && normalizedCategory != null && normalizedCategory !in grantedAreas) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有 $normalizedCategory 模块的管理权限")
         }
+        if (automation) features.require(Feature.EXTERNAL_ANALYSIS)
 
         val pageable = PageRequest.of(
             page - 1,
@@ -948,6 +954,7 @@ class FeedbackReportService(
         if (normalizedAllowedAreas != null && FeedbackWorkflow.area(ticket) !in normalizedAllowedAreas) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "Integration token 不允许访问该反馈板块")
         }
+        features.require(Feature.EXTERNAL_ANALYSIS)
         return ticket
     }
 

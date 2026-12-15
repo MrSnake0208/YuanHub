@@ -3,6 +3,8 @@ package com.lhs.share.hub.service.report
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.config.feature.FeatureDisabledException
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.controller.response.user.MaaUserInfo
 import com.lhs.share.hub.controller.report.request.FeedbackDiagnosticsRequest
@@ -50,7 +52,9 @@ class FeedbackReportServiceTest {
     private val userInfoService = mockk<HubUserInfoService>()
     private val properties = ShareProperties().apply { info.publicBaseUrl = "https://api.example.test/" }
     private val categories = mockk<FeedbackCategoryService>()
-    private val service = FeedbackReportService(
+    private val service = reports(FeatureSettings.resolve(emptyMap()))
+
+    private fun reports(features: FeatureSettings) = FeedbackReportService(
         ticketRepository,
         queryRepository,
         accessService,
@@ -60,6 +64,7 @@ class FeedbackReportServiceTest {
         properties,
         workflowEvents,
         categories,
+        features,
     )
 
     init {
@@ -1235,6 +1240,25 @@ class FeedbackReportServiceTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `external analysis closes queue tickets and files after area authorization`() {
+        val closed = reports(FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_EXTERNAL_ANALYSIS" to "false")))
+        val area = setOf(FeedbackArea.UI)
+        prepareTicket(openTicket().copy(workArea = FeedbackArea.UI), "admin", canManage = true)
+        every { accessService.canView("admin", FeedbackArea.UI) } returns true
+        every { accessService.operatorCatalogAreas("admin") } returns area
+        fun list(allowed: Set<String>) = closed.listForAutomation(
+            "admin", 1, 20, null, null, null, null, null, null, "updatedAt", "desc", allowedAreas = allowed,
+        )
+        val outside = setOf(FeedbackArea.STAR)
+        assertEquals(403, assertThrows(ApiResultException::class.java) { list(outside) }.statusCode)
+        assertEquals(403, assertThrows(ApiResultException::class.java) { closed.getByIdForAutomation("admin", "rpt_1", outside) }.statusCode)
+        assertThrows(FeatureDisabledException::class.java) { list(area) }
+        assertThrows(FeatureDisabledException::class.java) { closed.getByIdForAutomation("admin", "rpt_1", area) }
+        assertThrows(FeatureDisabledException::class.java) { closed.getAttachmentForAutomation("admin", "rpt_1", "med", area) }
+        verify(exactly = 0) { mediaRepository.findById(any()) }
     }
 
     @Test

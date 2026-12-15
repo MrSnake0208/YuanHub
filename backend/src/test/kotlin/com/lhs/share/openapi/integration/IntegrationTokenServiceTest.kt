@@ -1,5 +1,7 @@
 package com.lhs.share.openapi.integration
 
+import com.lhs.share.config.feature.FeatureDisabledException
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.hub.repository.IntegrationTokenRepository
 import com.lhs.share.hub.repository.entity.IntegrationToken
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
@@ -21,6 +23,34 @@ class IntegrationTokenServiceTest {
     private val authorization = mockk<AdminAuthorizationService>()
     private val categories = mockk<FeedbackCategoryService>()
     private val service = IntegrationTokenService(repository, authorization, categories)
+
+    @Test
+    fun `controlled analysis preserves admin and scope checks and permits revocation only`() {
+        val settings = FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_PRESET" to "core"))
+        val restricted = IntegrationTokenService(repository, authorization, categories, settings)
+        every { authorization.hasAnyAdminCapability("admin") } returns true
+        every { authorization.hasAnyAdminCapability("other") } returns false
+        every { repository.findByTokenHash(any()) } returns token()
+        val denied = assertThrows(IntegrationApiException::class.java) {
+            restricted.create("other", "agent", listOf("feedback:read"), null, null)
+        }
+        assertEquals(403, denied.status.value())
+        assertThrows(FeatureDisabledException::class.java) {
+            restricted.create("admin", "agent", listOf("feedback:read"), null, null)
+        }
+        val missingScope = assertThrows(IntegrationApiException::class.java) {
+            restricted.validateAuthorization("Bearer test", IntegrationScope.DIAGNOSTICS_READ)
+        }
+        assertEquals(403, missingScope.status.value())
+        restricted.validateAuthorization("Bearer test", IntegrationScope.FEEDBACK_READ)
+        verify(exactly = 0) { repository.touchLastUsedAt(any(), any()) }
+        verify(exactly = 0) { repository.save(any()) }
+        every { repository.findByOwnerUserIdOrderByCreatedAtDesc("admin") } returns listOf(token())
+        every { repository.findByIdAndOwnerUserId("int_test", "admin") } returns token()
+        every { repository.save(any()) } answers { firstArg() }
+        assertEquals(1, restricted.list("admin").size)
+        assertFalse(restricted.revoke("admin", "int_test").enabled)
+    }
 
     @Test
     fun `creation returns plaintext once and persists only its digest`() {

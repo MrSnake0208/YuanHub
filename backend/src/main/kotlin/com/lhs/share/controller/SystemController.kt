@@ -2,6 +2,9 @@ package com.lhs.share.controller
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.config.feature.FeatureSettings
+import com.lhs.share.config.feature.PublicFeatureConfig
+import com.lhs.share.config.feature.ReleaseFeatureConfig
 import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.service.ClientVersionStatistics
 import io.swagger.v3.oas.annotations.Operation
@@ -27,6 +30,7 @@ class SystemController(
     @param:Value("\${YUANHUB_RELEASE_METADATA_TOKEN:}") private val releaseToken: String,
     private val gitPropertiesProvider: ObjectProvider<GitProperties>,
     private val clientVersionStatistics: ClientVersionStatistics,
+    private val settings: FeatureSettings = FeatureSettings.current,
 ) {
     /**
      * 测试服务是否就绪
@@ -34,6 +38,13 @@ class SystemController(
     @Operation(summary = "测试服务是否就绪")
     @GetMapping("/")
     fun test(): ApiResult<Nothing> = ApiResult.success("Share Server is Running", null)
+
+    @Operation(summary = "获取本站公开能力配置")
+    @GetMapping("/v1/public/config")
+    fun publicConfig(response: HttpServletResponse): ApiResult<PublicFeatureConfig> {
+        response.setHeader("Cache-Control", "no-store")
+        return ApiResult.success(settings.publicConfig)
+    }
 
     /** 产品及后端版本公开。仅发布校验凭据可以读取构建元数据。 */
     @Operation(summary = "获取当前版本信息")
@@ -57,6 +68,7 @@ class SystemController(
             backendCommit = git?.commitId,
             branch = git?.branch,
             commitTime = git?.commitTime?.toString(),
+            featureConfig = if (authorized) settings.releaseConfig else null,
         )
         return ApiResult.success(systemInfo)
     }
@@ -113,5 +125,6 @@ class SystemController(
         val backendCommit: String?,
         val branch: String?,
         val commitTime: String?,
+        val featureConfig: ReleaseFeatureConfig? = null,
     )
 }

@@ -106,6 +106,27 @@ elif tool == 'scp':
                               env=dict(self.env, GITHUB_RUN_ATTEMPT=str(attempt), **env),
                               capture_output=True, text=True, timeout=15)
 
+    def test_config_uses_active_jar_without_upload_or_pull(self):
+        deploy = self.root / 'backend/deploy'
+        deploy.mkdir(parents=True)
+        (deploy / 'blue-green-deploy.sh').write_text(
+            'set -eu\n'
+            'test "$DEPLOY_PHASE" = config\n'
+            'test -z "${PREBUILT_JAR:-}${PULL_KEY:-}"\n'
+            'printf "%s %s" "$EXPECTED_JAR_SHA256" "$FEATURE_FINGERPRINT"\n'
+        )
+        digest, fingerprint = '1' * 64, 'sha256:' + '2' * 64
+        for mode in ('push', 'pull'):
+            env = dict(self.env, DEPLOY_PHASE='config', BACKEND_ROOT=str(self.site), TRANSFER_MODE=mode,
+                       RELEASE_VERSION='v1.0.0', BACKEND_URL='https://example.com', EXPECTED_JAR_SHA256=digest,
+                       FEATURE_FINGERPRINT=fingerprint, FAIL_UPLOAD='1')
+            env.pop('BUNDLE_DIR', None)
+            result = subprocess.run(['bash', str(ROOT / 'scripts/deploy/transfer-release.sh')],
+                                    cwd=self.root, env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), f'{digest} {fingerprint}')
+            self.assertFalse((self.site / '.incoming').exists())
+
     def test_transfer_checks_integrity_before_install_and_reports_duration(self):
         for attempt, flag in enumerate(['FAIL_UPLOAD', 'CORRUPT_UPLOAD', ''], 1):
             result = self.transfer(attempt, **({flag: '1'} if flag else {}))

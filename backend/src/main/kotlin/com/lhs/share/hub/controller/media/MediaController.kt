@@ -2,10 +2,15 @@ package com.lhs.share.hub.controller.media
 
 import com.lhs.share.config.doc.RequireJwt
 import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureDisabledException
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.controller.media.response.MediaUploadResponse
+import com.lhs.share.hub.service.admin.AdminAuthorizationService
+import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.media.MediaStorageService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -30,6 +35,8 @@ class MediaController(
     private val mediaStorageService: MediaStorageService,
     private val helper: AuthenticationHelper,
     private val properties: ShareProperties,
+    private val authorization: AdminAuthorizationService,
+    private val features: FeatureSettings = FeatureSettings.current,
 ) {
     /**
      * 上传媒体文件(需登录)
@@ -45,6 +52,12 @@ class MediaController(
         @RequestParam(defaultValue = "false") feedback: Boolean = false,
     ): ApiResult<MediaUploadResponse> {
         val userId = helper.requireUserId()
+        // 帮助配图走独立的授权入口，反馈附件强制使用私有存储。
+        if (!feedback && !features.isEnabled(Feature.PUBLIC_MEDIA_UPLOAD) &&
+            !authorization.hasPermission(userId, AdminPermission.CHANGELOG_WRITE)
+        ) {
+            throw FeatureDisabledException(Feature.PUBLIC_MEDIA_UPLOAD)
+        }
         val asset = mediaStorageService.upload(userId, file, privateStorage = feedback)
         val baseUrl = properties.info.publicBaseUrl
         return success(MediaUploadResponse.of(asset, baseUrl))

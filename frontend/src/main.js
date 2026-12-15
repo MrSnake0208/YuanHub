@@ -6,6 +6,7 @@ import { initPwaInstall } from '@/utils/pwaInstall.js'
 import { watchStartupReadiness } from '@/utils/startupFeedback.js'
 import './styles/main.css'
 import { initTheme } from '@/store/theme.js'
+import { refreshInstanceFeatures } from '@/config/instanceFeatures.js'
 
 const stopTheme = initTheme()
 if (import.meta.hot) import.meta.hot.dispose(stopTheme)
@@ -69,6 +70,16 @@ initPwaInstall()
 // 挂载前先恢复登录态（store/auth.js 在模块加载时已同步从 localStorage 恢复，
 // init() 仅作幂等收口，保证刷新页面后导航守卫/侧边栏拿到的状态正确）
 authInit()
+
+// 首次导航和后续路由都不等待配置，内嵌操作仅在实时值允许时出现。
+router.afterEach((_to, _from, failure) => {
+  if (!failure) void refreshInstanceFeatures()
+})
+function refreshWhenVisible() {
+  if (!document.hidden) void refreshInstanceFeatures()
+}
+document.addEventListener('visibilitychange', refreshWhenVisible)
+if (import.meta.hot) import.meta.hot.dispose(() => document.removeEventListener('visibilitychange', refreshWhenVisible))
 
 const app = createApp(App)
 app.directive('reveal', reveal)

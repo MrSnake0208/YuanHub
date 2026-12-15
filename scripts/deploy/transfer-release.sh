@@ -3,7 +3,8 @@
 set -euo pipefail
 
 : "${DEPLOY_HOST:?}" "${DEPLOY_USER:?}" "${DEPLOY_PORT:?}" "${DEPLOY_KEY:?}"
-: "${RELEASE_ROOT:?}" "${RELEASE_COMMIT:?}" "${BUNDLE_DIR:?}"
+: "${RELEASE_ROOT:?}" "${RELEASE_COMMIT:?}"
+if [[ "${DEPLOY_PHASE:-}" != config ]]; then : "${BUNDLE_DIR:?}"; fi
 [[ "$DEPLOY_PORT" =~ ^[0-9]+$ ]] || exit 1
 [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
 [[ "$RELEASE_ROOT" =~ ^/[A-Za-z0-9_./-]+$ && "$RELEASE_ROOT" != / ]] || exit 1
@@ -20,6 +21,19 @@ ssh_opts=(-i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeou
   -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes
   -o "UserKnownHostsFile=$work/known_hosts")
 target="$DEPLOY_USER@$DEPLOY_HOST"
+if [[ "${DEPLOY_PHASE:-}" == config ]]; then
+  # Both transfer modes run the tagged script over SSH against the existing artifact.
+  [[ "$COMPONENT" == backend && "$BACKEND_ROOT" == "$RELEASE_ROOT" ]] || exit 1
+  [[ "$EXPECTED_JAR_SHA256" =~ ^[a-f0-9]{64}$ && "$FEATURE_FINGERPRINT" =~ ^(sha256:[a-f0-9]{64}|empty)$ ]] || exit 1
+  command='env DEPLOY_PHASE=config '
+  for name in BACKEND_ROOT RELEASE_VERSION RELEASE_COMMIT BACKEND_URL DRAIN_SECONDS LEGACY_SERVICE \
+    EXPECTED_JAR_SHA256 FEATURE_FINGERPRINT; do
+    printf -v assignment '%s=%q ' "$name" "${!name:-}"
+    command+="$assignment"
+  done
+  ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "${command}bash -s" < backend/deploy/blue-green-deploy.sh
+  exit 0
+fi
 incoming="$RELEASE_ROOT/.incoming/${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
 printf -v command 'bash -s -- %q %q' "$RELEASE_ROOT" "$incoming"
 basis=$(ssh "${ssh_opts[@]}" -p "$DEPLOY_PORT" "$target" "$command" <<'PROBE'

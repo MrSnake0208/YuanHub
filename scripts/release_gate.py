@@ -166,8 +166,10 @@ def main():
     parser.add_argument('--api-base')
     parser.add_argument('--deployment-url')
     parser.add_argument('--backend-url')
-    parser.add_argument('--phase', choices=['prepare', 'release'], default='release')
+    parser.add_argument('--phase', choices=['prepare', 'release', 'config'], default='release')
     args = parser.parse_args()
+    if args.phase == 'config' and (args.component != 'backend' or not args.deployment_url):
+        raise ValueError('configuration requires the active backend deployment URL')
     manifest = verify(args.run, args.commit, args.component, args.version, args.api_base, phase=args.phase)
     if args.phase == 'prepare':
         if 'GITHUB_ENV' in os.environ:
@@ -180,6 +182,8 @@ def main():
             raise ValueError('deployment requires a component')
         current = deployed({f'YUANHUB_{args.component.upper()}_URL': args.deployment_url}, args.component)
         target = dict(version=args.version, commit=args.commit)
+        if args.phase == 'config' and current != target:
+            raise ValueError('configuration can only be applied to the current backend tag and commit')
         if current not in (manifest['baselines'][args.component], target):
             raise ValueError('production changed since this candidate; prepare again or use explicit rollback')
     if args.component == 'frontend' and args.phase == 'release' and manifest['versions'].get('backend'):

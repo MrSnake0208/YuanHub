@@ -4,13 +4,23 @@ set -euo pipefail
 : "${BACKEND_ROOT:?BACKEND_ROOT is required}"
 : "${RELEASE_VERSION:?RELEASE_VERSION is required}"
 : "${RELEASE_COMMIT:?RELEASE_COMMIT is required}"
-: "${PREBUILT_JAR:?PREBUILT_JAR from successful CI is required}"
-[ -s "$PREBUILT_JAR" ] || { echo "CI jar is missing; server builds are disabled" >&2; exit 1; }
 DEPLOY_PHASE="${DEPLOY_PHASE:-release}"
-case "$DEPLOY_PHASE" in prepare|release) ;; *) echo "Invalid DEPLOY_PHASE" >&2; exit 1 ;; esac
+case "$DEPLOY_PHASE" in
+  config)
+    : "${FEATURE_FINGERPRINT:?FEATURE_FINGERPRINT is required}"
+    [[ "${EXPECTED_JAR_SHA256:-}" =~ ^[a-f0-9]{64}$ ]] || { echo "Expected CI jar digest required" >&2; exit 1; }
+    ;;
+  prepare|release)
+    : "${PREBUILT_JAR:?PREBUILT_JAR from successful CI is required}"
+    [ -s "$PREBUILT_JAR" ] || { echo "CI jar is missing; server builds are disabled" >&2; exit 1; }
+    ;;
+  *) echo "Invalid DEPLOY_PHASE" >&2; exit 1 ;;
+esac
+if [ "$DEPLOY_PHASE" != prepare ]; then
+  : "${BACKEND_URL:?BACKEND_URL is required}"
+fi
 if [ "$DEPLOY_PHASE" = release ]; then
   : "${PRODUCT_VERSION:?PRODUCT_VERSION is required}"
-  : "${BACKEND_URL:?BACKEND_URL is required}"
 fi
 [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "RELEASE_COMMIT must be a full SHA" >&2; exit 1; }
 
@@ -103,7 +113,11 @@ done
 java_major="$(java -version 2>&1 | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -n 1)"
 [ "$java_major" = "21" ] || { echo "Java 21 runtime is required" >&2; exit 1; }
 
-if [ "$DEPLOY_PHASE" = release ]; then
+if [ "$DEPLOY_PHASE" = prepare ] && [ -f "$BACKEND_ROOT/shared/bin/feature-guard.py" ]; then
+  python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" prepare "$BACKEND_ROOT" "$PREBUILT_JAR"
+fi
+
+if [ "$DEPLOY_PHASE" != prepare ]; then
   mkdir -p "$SLOTS_DIR" "$STATE_DIR" "$BACKEND_ROOT/nginx" "$BACKEND_ROOT/logs"
 
   command -v curl >/dev/null 2>&1 || { echo "curl is required on the deployment server" >&2; exit 1; }
@@ -118,27 +132,14 @@ if [ "$DEPLOY_PHASE" = release ]; then
     exit 1
   }
 
+  exec 7>"$STATE_DIR/feature-deploy.lock"
+  flock -n 7 || { echo "Another deployment is running" >&2; exit 1; }
   active_slot="$(tr -d '[:space:]' < "$ACTIVE_SLOT_FILE" 2>/dev/null || true)"
   case "$active_slot" in
     blue|green|legacy) ;;
     '') active_slot=legacy ;;
     *) echo "Invalid active slot: $active_slot" >&2; exit 1 ;;
   esac
-
-  # Serialize cancellation with the delayed stop, so it cannot outlive the next slot start.
-  (
-    flock -x 9
-    if [ -s "$DRAIN_PID_FILE" ]; then
-      read -r pending_pid pending_slot pending_target < "$DRAIN_PID_FILE"
-      if kill -0 "$pending_pid" 2>/dev/null; then
-        kill -- "-$pending_pid"
-        if [ "$active_slot" = "$pending_target" ]; then
-          stop_old_slot "$pending_slot" >> "$DRAIN_LOG_FILE" 2>&1
-        fi
-      fi
-      rm -f "$DRAIN_PID_FILE"
-    fi
-  ) 9>"$STATE_DIR/drain.lock"
 
   slot_port() {
     case "$1" in
@@ -161,28 +162,79 @@ if [ "$DEPLOY_PHASE" = release ]; then
     printf 'X-Release-Metadata: %s\n' "$metadata_token" | curl -fsS -H @- "$@"
   }
 
-  read_version() {
-    python3 -c 'import json,sys; data=json.load(sys.stdin).get("data") or {}; print((data.get("backend_version") or "") + " " + ((data.get("git") or {}).get("commit_id") or data.get("backend_commit") or ""))'
-  }
-
   version_payload_matches() {
-    local payload="$1"
-    local reported_version reported_commit
-    read -r reported_version reported_commit <<<"$(printf '%s' "$payload" | read_version 2>/dev/null || true)"
-    [ "$reported_version" = "$RELEASE_VERSION" ] || return 1
-    [ "$reported_commit" = "$RELEASE_COMMIT" ]
+    printf '%s' "$1" | python3 -I -c '
+import json, sys
+data = json.load(sys.stdin).get("data") or {}
+version, commit, expected = sys.argv[1:]
+actual = (data.get("git") or {}).get("commit_id") or data.get("backend_commit")
+if version and (data.get("backend_version") != version or actual != commit):
+    sys.exit(1)
+features = data.get("feature_config")
+if expected and features != json.loads(expected):
+    sys.exit(1)
+if not expected and features and (features.get("instance_profile") != "uncontrolled" or features.get("input_fingerprint") != ""):
+    sys.exit(1)
+' "${2-$RELEASE_VERSION}" "${3-$RELEASE_COMMIT}" "${4-$expected_config}"
   }
 
-  if [ "$active_slot" = "blue" ] || [ "$active_slot" = "green" ]; then
-    active_port="$(slot_port "$active_slot")"
-    active_payload="$(version_request --max-time 5 "http://127.0.0.1:$active_port/version" 2>/dev/null || true)"
-    if [ -n "$active_payload" ] && version_payload_matches "$active_payload"; then
-      public_payload="$(version_request --max-time 10 -H 'Cache-Control: no-cache' "${BACKEND_URL%/}/version?deploy=$RELEASE_COMMIT" 2>/dev/null || true)"
-      if [ -n "$public_payload" ] && version_payload_matches "$public_payload"; then
-        echo "$RELEASE_VERSION is already active on $active_slot; nothing to deploy."
-        exit 0
-      fi
+  shared="$BACKEND_ROOT/shared"
+  guard_file="$shared/bin/feature-guard.py"
+  guard() { python3 -I "$guard_file" "$1" "$BACKEND_ROOT" "${@:2}"; }
+  expected_config=""
+  active_config=""
+  active_payload=""
+  if [ -f "$guard_file" ]; then
+    active_config="$(guard active "$active_slot")"
+    [ -n "$metadata_token" ] || { echo "Missing release metadata token" >&2; exit 1; }
+    if [ -e "$shared/features.env.applying" ] || [ -L "$shared/features.env.applying" ]; then
+      echo "Warning: removing abandoned feature application" >&2
+      rm -f "$shared/features.env.applying"
     fi
+  else
+    # Before bootstrap only the original unconfigured deployment is allowed.
+    [ "$DEPLOY_PHASE" != config ] || { echo "Install the resident feature guard first" >&2; exit 1; }
+    for file in "$shared"/features.env* "$SLOTS_DIR"/*.features.env "$STATE_DIR/features-managed" "$BACKEND_ROOT"/history/*/feature-config.json; do
+      if [ -e "$file" ] || [ -L "$file" ]; then echo "Feature guard required" >&2; exit 1; fi
+    done
+    for file in "$shared/backend.env" "$shared/version.env" "$SLOTS_DIR"/*.env; do
+      if [ -f "$file" ] && grep -Eq '^[[:space:]]*YUANHUB_(FEATURE_|INSTANCE_PROFILE)' "$file"; then
+        echo "Misplaced settings or unguarded instance" >&2; exit 1
+      fi
+    done
+  fi
+
+  if [ "$active_slot" != legacy ]; then
+    active_port="$(slot_port "$active_slot")"
+    if [ -n "$active_config" ] && ! grep -Fq "127.0.0.1:$active_port " "$NGINX_ACTIVE_FILE" &&
+       ! grep -Fq "127.0.0.1:$active_port;" "$NGINX_ACTIVE_FILE"; then
+      echo "Upstream and active slot disagree. Resolve the interrupted cutover first." >&2; exit 1
+    fi
+    active_payload="$(version_request --max-time 5 "http://127.0.0.1:$active_port/version" 2>/dev/null || true)"
+    if [ -n "$active_config" ] && [ "$active_config" != null ]; then
+      version_payload_matches "$active_payload" "" "" "$active_config" || {
+        echo "Running configuration differs from the approved snapshot" >&2; exit 1;
+      }
+    fi
+  fi
+  if [ "$DEPLOY_PHASE" = config ]; then
+    [ "$active_config" != null ] && version_payload_matches "$active_payload" "$RELEASE_VERSION" "$RELEASE_COMMIT" "$active_config" || {
+      echo "Config requires the currently running feature-capable release" >&2; exit 1;
+    }
+    active_env="$SLOTS_DIR/$active_slot.env"
+    PREBUILT_JAR="$(sed -n 's/^YUANHUB_JAR=//p' "$active_env")"
+    PRODUCT_VERSION="$(sed -n 's/^YUANHUB_PRODUCT_VERSION=//p' "$active_env")"
+    : "${PRODUCT_VERSION:?Missing active product version}"
+    RELEASE_DIR="$(dirname "$PREBUILT_JAR")"
+    [[ "$PREBUILT_JAR" == "$RELEASES_DIR/"*/app.jar ]] || exit 1
+    python3 -I - "$PREBUILT_JAR" "$EXPECTED_JAR_SHA256" <<'PY'
+import hashlib, json, pathlib, sys
+jar = pathlib.Path(sys.argv[1])
+actual = hashlib.sha256(jar.read_bytes()).hexdigest()
+meta = jar.with_name("deploy-meta.json")
+if actual != sys.argv[2] or (meta.exists() and json.loads(meta.read_bytes()).get("jarSha256", actual) != actual):
+    sys.exit("Active jar, release metadata and CI artifact must match")
+PY
   fi
 
   if [ "$active_slot" = "blue" ]; then
@@ -199,11 +251,33 @@ if [ "$DEPLOY_PHASE" = release ]; then
   target_management_port="$(slot_management_port "$target_slot")"
   echo "Active slot: $active_slot"
   echo "Target slot: $target_slot (app=$target_port management=$target_management_port)"
+  if [ -f "$guard_file" ]; then
+    unit="$("$SYSTEMCTL" show -p ExecStartPre -p EnvironmentFiles "yuanhub-backend@$target_slot.service")"
+    [[ "$unit" == *"$guard_file start $BACKEND_ROOT $target_slot"* && "$unit" == *"$SLOTS_DIR/$target_slot.features.env"* ]] || {
+      echo "Install the resident unit and reload systemd before deployment" >&2; exit 1;
+    }
+    history_dir="$(mktemp -d "$BACKEND_ROOT/history/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")"
+    if [ -g "$BACKEND_ROOT/history" ]; then chmod g+rx "$history_dir"; fi
+    args=("$PREBUILT_JAR" "$target_slot" "$history_dir")
+    if [ "$DEPLOY_PHASE" = config ]; then args+=("$FEATURE_FINGERPRINT"); fi
+    expected_config="$(guard preflight "${args[@]}")"
+  else
+    history_dir="$(mktemp -d "$BACKEND_ROOT/.deploy-history.XXXXXXXX")"
+  fi
+  if [ -n "$active_payload" ] && version_payload_matches "$active_payload"; then
+    public_payload="$(version_request --max-time 10 -H 'Cache-Control: no-cache' "${BACKEND_URL%/}/version?deploy=$RELEASE_COMMIT" 2>/dev/null || true)"
+    if [ -n "$public_payload" ] && version_payload_matches "$public_payload"; then
+      echo "$RELEASE_VERSION and its approved configuration are already active on $active_slot."
+      exit 0
+    fi
+  fi
 fi
 
 meta_file="$RELEASE_DIR/deploy-meta.json"
 reuse_release=0
-if [ -f "$meta_file" ] && [ -f "$RELEASE_DIR/app.jar" ]; then
+if [ "$DEPLOY_PHASE" = config ]; then
+  reuse_release=1
+elif [ -f "$meta_file" ] && [ -f "$RELEASE_DIR/app.jar" ]; then
   meta_commit="$(python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get("commit") or ""))' "$meta_file" 2>/dev/null || true)"
   meta_version="$(python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get("version") or ""))' "$meta_file" 2>/dev/null || true)"
   if [ "$meta_commit" = "$RELEASE_COMMIT" ] && [ "$meta_version" = "$RELEASE_VERSION" ] &&
@@ -231,6 +305,10 @@ if [ "$reuse_release" -ne 1 ]; then
   stage_dir="$(mktemp -d "$RELEASES_DIR/.$RELEASE_VERSION.XXXXXXXX")"
   trap 'rm -rf -- "$stage_dir"' EXIT
   cp "$PREBUILT_JAR" "$stage_dir/app.jar"
+  if [ -g "$RELEASES_DIR" ]; then
+    chmod g+rx "$stage_dir"
+    chmod g+r "$stage_dir/app.jar"
+  fi
   portrait_dir="$stage_dir/portrait-normalizer"
   python3 - "$stage_dir/app.jar" "$portrait_dir" <<'PY'
 import json
@@ -281,13 +359,13 @@ PY
     "$venv/bin/python" -I -B "$portrait_dir/normalize.py" --fetch-model --model-cache "$cache/models"
   ) 8>"$cache/install.lock"
   python3 - "$stage_dir/deploy-meta.json" "$RELEASE_VERSION" "$RELEASE_COMMIT" <<'PY'
-import json, os, sys
+import hashlib, json, pathlib, sys
 from datetime import datetime, timezone
 path, version, commit = sys.argv[1:]
 with open(path, "w", encoding="utf-8") as fh:
     json.dump(
         {"version": version, "commit": commit, "builtAt": datetime.now(timezone.utc).isoformat(),
-         **({"jarSha256": os.environ["PULL_JAR_SHA256"]} if os.environ.get("PULL_KEY") else {})},
+         "jarSha256": hashlib.sha256(pathlib.Path(path).with_name("app.jar").read_bytes()).hexdigest()},
         fh,
         ensure_ascii=False,
         separators=(",", ":"),
@@ -305,7 +383,21 @@ if [ "$DEPLOY_PHASE" = prepare ]; then
   exit 0
 fi
 
-history_dir="$(mktemp -d "$BACKEND_ROOT/.deploy-history.XXXXXXXX")"
+# Serialize cancellation with the delayed stop, so it cannot outlive the next slot start.
+(
+  flock -x 9
+  if [ -s "$DRAIN_PID_FILE" ]; then
+    read -r pending_pid pending_slot pending_target < "$DRAIN_PID_FILE"
+    if kill -0 "$pending_pid" 2>/dev/null; then
+      kill -- "-$pending_pid"
+      if [ "$active_slot" = "$pending_target" ]; then
+        stop_old_slot "$pending_slot" >> "$DRAIN_LOG_FILE" 2>&1
+      fi
+    fi
+    rm -f "$DRAIN_PID_FILE"
+  fi
+) 9>"$STATE_DIR/drain.lock"
+
 for path in "$SLOTS_DIR/$target_slot.env" "$ACTIVE_SLOT_FILE" "$NGINX_ACTIVE_FILE"; do
   if [ -f "$path" ]; then cp -p "$path" "$history_dir/$(basename "$path")"; fi
 done
@@ -321,6 +413,22 @@ YUANHUB_PRODUCT_VERSION=$PRODUCT_VERSION
 LOGGING_FILE_NAME=$BACKEND_ROOT/logs/$target_slot.log
 EOF
 chmod 0640 "$slot_env_tmp"
+if [ -n "$expected_config" ]; then
+  snapshot="$history_dir/candidate.env"
+  if [ "$DEPLOY_PHASE" = config ]; then
+    applying="$shared/features.env.applying"
+    applying_tmp="$(mktemp "$shared/.features.env.applying.XXXXXXXX")"
+    trap 'rm -f "$applying" "$applying_tmp"' EXIT
+    { printf '# %s %s/app.jar %s\n' "$target_slot" "$RELEASE_DIR" "$FEATURE_FINGERPRINT"; cat "$snapshot"; } > "$applying_tmp"
+    chmod 0440 "$applying_tmp"
+    exec 6<"$applying_tmp"
+    flock -x 6
+    mv -f "$applying_tmp" "$applying"
+  fi
+  snapshot_tmp="$(mktemp "$SLOTS_DIR/.$target_slot.features.XXXXXXXX")"
+  install -m 0440 "$snapshot" "$snapshot_tmp"
+  mv -f "$snapshot_tmp" "$SLOTS_DIR/$target_slot.features.env"
+fi
 mv -f "$slot_env_tmp" "$SLOTS_DIR/$target_slot.env"
 
 if [ "$active_slot" = "legacy" ]; then
@@ -349,7 +457,10 @@ fi
 
 target_service="yuanhub-backend@$target_slot.service"
 echo "Starting $target_service"
-sudo -n "$SYSTEMCTL" restart "$target_service"
+if ! sudo -n "$SYSTEMCTL" restart "$target_service"; then
+  sudo -n "$SYSTEMCTL" stop "$target_service" || true
+  exit 1
+fi
 
 local_ready=0
 for attempt in $(seq 1 40); do
@@ -377,6 +488,18 @@ fi
 old_upstream="$(cat "$NGINX_ACTIVE_FILE")"
 restore_upstream() {
   local tmp
+  if [ -n "$active_config" ]; then
+    [ "$(guard active "$active_slot")" = "$active_config" ] || {
+      echo "CRITICAL: previous slot no longer compatible. Cannot roll back." >&2; exit 1;
+    }
+  fi
+  if [ -n "$active_config" ] && [ "$active_config" != null ]; then
+    local previous
+    previous="$(version_request --max-time 5 "http://127.0.0.1:$active_port/version" 2>/dev/null || true)"
+    version_payload_matches "$previous" "" "" "$active_config" || {
+      echo "CRITICAL: previous process cannot confirm its configuration. Cannot roll back." >&2; exit 1;
+    }
+  fi
   tmp="$(mktemp "$BACKEND_ROOT/nginx/.active.rollback.XXXXXXXX")"
   printf '%s\n' "$old_upstream" > "$tmp"
   mv -f "$tmp" "$NGINX_ACTIVE_FILE"
@@ -414,8 +537,21 @@ for attempt in $(seq 1 20); do
   sleep 3
 done
 
-if [ "$public_ready" -ne 1 ]; then
-  echo "Public verification failed; automatically switching traffic back to $active_slot." >&2
+commit_cutover() {
+  if [ "$DEPLOY_PHASE" = config ]; then
+    guard promote "$history_dir" "$target_slot" "$FEATURE_FINGERPRINT"
+    return $?
+  fi
+  if [ -n "$expected_config" ]; then
+    mv "$history_dir/candidate.env" "$history_dir/features.env" || return 1
+  fi
+  local state_tmp
+  state_tmp="$(mktemp "$STATE_DIR/.active-slot.XXXXXXXX")" || return 1
+  printf '%s\n' "$target_slot" > "$state_tmp" && mv -f "$state_tmp" "$ACTIVE_SLOT_FILE"
+}
+
+if [ "$public_ready" -ne 1 ] || ! commit_cutover; then
+  echo "Public verification or snapshot promotion failed. Switching back to $active_slot." >&2
   restore_upstream
   rollback_ok=0
   if sudo -n "$NGINX" -t && sudo -n "$SYSTEMCTL" reload nginx; then
@@ -437,11 +573,13 @@ if [ "$public_ready" -ne 1 ]; then
   exit 1
 fi
 
-state_tmp="$(mktemp "$STATE_DIR/.active-slot.XXXXXXXX")"
-printf '%s\n' "$target_slot" > "$state_tmp"
-mv -f "$state_tmp" "$ACTIVE_SLOT_FILE"
-
-cleanup_old_releases
+if [ "$DEPLOY_PHASE" = config ]; then
+  exec 6<&-
+  rm -f "$applying"
+  trap - EXIT
+else
+  cleanup_old_releases
+fi
 
 echo "Traffic is now on $target_slot. Draining old slot for ${DRAIN_SECONDS}s."
 if [ "$DRAIN_SECONDS" -eq 0 ]; then
@@ -467,7 +605,7 @@ else
     ) 9>"$STATE_DIR/drain.lock"
   ' _ "$DRAIN_SECONDS" "$active_slot" "$target_slot" "$STATE_DIR" \
     "$ACTIVE_SLOT_FILE" "$SYSTEMCTL" "$LEGACY_SERVICE" \
-    </dev/null >>"$DRAIN_LOG_FILE" 2>&1 &
+    7>&- </dev/null >>"$DRAIN_LOG_FILE" 2>&1 &
   drain_launcher=$!
   # Wait only for PID registration; the drain itself must not hold the SSH channel open.
   while [ ! -s "$DRAIN_PID_FILE" ]; do

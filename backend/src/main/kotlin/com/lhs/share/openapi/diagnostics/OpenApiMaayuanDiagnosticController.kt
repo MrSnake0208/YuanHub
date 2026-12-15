@@ -1,5 +1,7 @@
 package com.lhs.share.openapi.diagnostics
 
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.service.report.FeedbackArea
 import com.lhs.share.openapi.integration.IntegrationApiException
@@ -20,7 +22,11 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/open-api/maayuan-diagnostics")
-class OpenApiMaayuanDiagnosticController(private val center: MaayuanDiagnosticCenterService, private val tokens: IntegrationTokenService) {
+class OpenApiMaayuanDiagnosticController(
+    private val center: MaayuanDiagnosticCenterService,
+    private val tokens: IntegrationTokenService,
+    private val features: FeatureSettings = FeatureSettings.current,
+) {
     @GetMapping("/issues")
     fun issues(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
@@ -45,7 +51,7 @@ class OpenApiMaayuanDiagnosticController(private val center: MaayuanDiagnosticCe
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
         @PathVariable eventId: String,
         @PathVariable assetId: String,
-    ) = authorized(authorization) { center.mediaResponse(eventId, assetId, integrationOwnerId = it.ownerUserId) }
+    ) = center.mediaResponse(eventId, assetId, integrationOwnerId = principal(authorization).ownerUserId)
 
     @PutMapping("/issues/{id}/analysis")
     fun analysis(
@@ -53,19 +59,28 @@ class OpenApiMaayuanDiagnosticController(private val center: MaayuanDiagnosticCe
         @PathVariable id: String,
         @Valid @RequestBody request: DiagnosticAnalysisRequest,
     ) = authorized(authorization, IntegrationScope.DIAGNOSTICS_ANALYSIS_WRITE) {
-        center.requireAccess(it.ownerUserId)
         success(center.analysis(id, request))
     }
 
     private fun <T> authorized(
         authorization: String?,
         scope: IntegrationScope = IntegrationScope.DIAGNOSTICS_READ,
-        action: (IntegrationPrincipal) -> T,
+        action: () -> T,
     ): T {
+        val user = principal(authorization, scope)
+        if (scope == IntegrationScope.DIAGNOSTICS_ANALYSIS_WRITE) center.requireAccess(user.ownerUserId)
+        features.require(Feature.EXTERNAL_ANALYSIS)
+        return action()
+    }
+
+    private fun principal(
+        authorization: String?,
+        scope: IntegrationScope = IntegrationScope.DIAGNOSTICS_READ,
+    ): IntegrationPrincipal {
         val principal = tokens.validateAuthorization(authorization, scope)
         if (principal.feedbackAreas?.contains(FeedbackArea.MAAYUAN) != true) {
             throw IntegrationApiException(HttpStatus.FORBIDDEN, "diagnostics_area_missing", "Integration token must include MAAYUAN")
         }
-        return action(principal)
+        return principal
     }
 }

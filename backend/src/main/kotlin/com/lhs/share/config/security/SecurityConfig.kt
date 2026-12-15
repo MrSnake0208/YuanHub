@@ -59,6 +59,8 @@ class SecurityConfig(
                 .anonymous()
                 .requestMatchers(*URL_PERMIT_ALL)
                 .permitAll()
+                .requestMatchers(HttpMethod.GET, "/v1/public/config")
+                .permitAll()
                 .requestMatchers(HttpMethod.POST, "/v1/activity-calendar/suggestions")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/v1/activity-calendar/suggestions/mine", "/v1/activity-calendar/suggestions/*")
