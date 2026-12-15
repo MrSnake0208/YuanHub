@@ -237,6 +237,12 @@ export function drawLedger(records, from, to, mailbox, mailboxHistory, basis) {
   }
   const resources = DRAW_RESOURCES.map(({ id, name }) => {
     const period = stockPeriod(ordered, id, from, to)
+    // 余额会沿用到未更新的日期，单看净变化无法区分未更新和零变化。
+    const recordedDays = new Set(period.points.map(point => point.day))
+    if (id === 'baijinbi') {
+      if (addZhuyu) for (const point of zhuyu.points) recordedDays.add(point.day)
+      for (const point of mailPoints) recordedDays.add(point.day)
+    }
     const series = dates.map(day => resourceCalendarValue(period.points, day).stock)
     const daily = series.map((v, i) => {
       const prev = period.firstCount === dates[i] ? period.start : i ? series[i - 1] : period.firstCount ? null : period.start
@@ -245,7 +251,7 @@ export function drawLedger(records, from, to, mailbox, mailboxHistory, basis) {
     const income = aggregateFlow(period.flows, true)
     const expense = aggregateFlow(period.flows, false)
     return {
-      id, name, n: period.n, start: period.start, firstCount: period.firstCount, daily,
+      id, name, n: period.n, start: period.start, firstCount: period.firstCount, daily, recordedDays,
       delta: period.delta, adjustment: period.adjustment, income, expense,
       totalIncome: income.reduce((sum, row) => sum + row.n, 0),
       totalExpense: expense.reduce((sum, row) => sum + row.n, 0),

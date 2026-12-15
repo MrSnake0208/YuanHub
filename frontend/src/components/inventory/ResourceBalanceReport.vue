@@ -6,11 +6,11 @@
         v-for="res in draw.resources"
         :key="res.id"
         class="sh-res-card"
-        :class="{ 'is-selected': activeResId === res.id }"
-        @click="activeResId = res.id"
+        :class="{ 'is-selected': !isCalendar && activeResId === res.id }"
+        @click="selectResource(res.id)"
       >
         <div class="sh-res-top">
-          <button type="button" class="sh-res-id sh-btn-text" :aria-pressed="activeResId === res.id" @click="activeResId = res.id">
+          <button type="button" class="sh-res-id sh-btn-text" :aria-pressed="!isCalendar && activeResId === res.id" @click.stop="selectResource(res.id)">
             <img :src="icon(res.id)" alt="" />
             <span>{{ res.name }}</span>
           </button>
@@ -39,7 +39,7 @@
             class="sh-eq-chip"
             :class="{ 'is-on': includeMail }"
             :aria-pressed="includeMail"
-            @click="includeMail = !includeMail; if (!isCompare) activeResId = 'baijinbi'"
+            @click="includeMail = !includeMail; if (!isCalendar && !isCompare) activeResId = 'baijinbi'"
           >
             <Check v-if="includeMail" :size="12" />
             <Mail v-else :size="12" />
@@ -50,7 +50,7 @@
             class="sh-eq-chip"
             :class="{ 'is-on': includeZhuyu }"
             :aria-pressed="includeZhuyu"
-            @click="includeZhuyu = !includeZhuyu; if (!isCompare) activeResId = 'baijinbi'"
+            @click="includeZhuyu = !includeZhuyu; if (!isCalendar && !isCompare) activeResId = 'baijinbi'"
           >
             <Check v-if="includeZhuyu" :size="12" />
             <Sparkles v-else :size="12" />
@@ -89,20 +89,26 @@
       </article>
     </div>
 
-    <!-- 主体两栏：左 走势+带数字的彩色深浅日格，右 当日明细+收支去向 -->
+    <!-- 主体两栏：左 走势图或月历，右 当日明细与账目 -->
     <div class="sh-draw-grid" :class="{ 'is-single-day': singleDay }">
       <!-- 单日时段只有一个点，走势图没有意义：隐藏走势卡，保留资源总数、当日明细与收支去向 -->
       <section v-if="!singleDay" class="sh-card sh-report-panel">
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <h3 class="sh-card-title">
-              {{ isCompare ? '三项走势对比' : `${activeRes.name}走势与逐日变动` }}
+              {{ isCalendar ? '抽卡资源月历' : isCompare ? '三项走势对比' : `${activeRes.name}走势与逐日变动` }}
             </h3>
-            <span v-if="(isCompare || activeRes.id === 'baijinbi') && hasCoinAddition" class="sh-mini-tag is-gold">
-              {{ isCompare ? '白金币按已选合计' : '已选合计' }}
+            <span v-if="(isCalendar || isCompare || activeRes.id === 'baijinbi') && hasCoinAddition" class="sh-mini-tag is-gold">
+              {{ isCalendar || isCompare ? '白金币按已选合计' : '已选合计' }}
             </span>
+            <div class="sh-seg" role="group" aria-label="抽卡资源视图">
+              <button type="button" class="sh-seg-btn" :class="{ 'is-active': !isCalendar }"
+                :aria-pressed="!isCalendar" @click="view = 'trend'">走势图</button>
+              <button type="button" class="sh-seg-btn" :class="{ 'is-active': isCalendar }"
+                :aria-pressed="isCalendar" @click="view = 'calendar'">月历</button>
+            </div>
           </div>
-          <div style="display: flex; align-items: center; gap: 6px;">
+          <div v-if="!isCalendar" class="resource-controls">
             <div class="sh-seg" role="group" aria-label="切换资源">
               <button
                 type="button"
@@ -146,10 +152,45 @@
           </div>
         </div>
 
-        <div class="sh-chart-box">
+        <div class="sh-chart-box" :class="{ 'sh-report-scroll': isCalendar }">
           <p v-if="mailError" role="alert">{{ mailError }} <button class="sh-btn-text" type="button" @click="loadMail">重新读取</button></p>
           <p v-else-if="mailLoading" role="status">正在读取邮件历史…</p>
-          <template v-if="isCompare">
+          <template v-if="isCalendar">
+            <div class="calendar-scroll" tabindex="0" role="region" aria-label="抽卡资源月历">
+              <div class="calendar-content">
+                <div class="weekdays">
+                  <span v-for="day in ['日', '一', '二', '三', '四', '五', '六']" :key="day">{{ day }}</span>
+                </div>
+                <div class="calendar">
+                  <span v-for="n in offset" :key="'blank' + n" class="day blank" aria-hidden="true"></span>
+                  <button v-for="(day, idx) in draw.days" :key="day.date" type="button" class="day"
+                    :class="{ 'is-month-start': day.date.endsWith('-01'), 'is-range-start': idx === 0 }"
+                    :aria-pressed="selectedIdx === idx" @click="selectedIdx = idx">
+                    <time :datetime="day.date" :aria-label="day.date">
+                      <span v-if="idx === 0 || day.date.endsWith('-01')" class="month-marker">{{ Number(day.date.slice(5, 7)) }}月</span>
+                      {{ Number(day.date.slice(-2)) }}
+                    </time>
+                    <span v-for="r in draw.resources" :key="r.id" class="resource-row">
+                      <img :src="icon(r.id)" :alt="r.name" width="18" height="18" />
+                      <b :class="r.series[idx] == null ? 'sh-muted' : r.daily[idx] > 0 ? 'sh-pos' : r.daily[idx] < 0 ? 'sh-neg' : 'sh-muted'">
+                        {{ calendarText(r, day.date, idx) }}
+                      </b>
+                      <small>{{ fmt(r.series[idx]) }}</small>
+                    </span>
+                  </button>
+                  <span v-for="n in trailingDays" :key="'end' + n" class="day blank" aria-hidden="true"></span>
+                </div>
+              </div>
+            </div>
+            <div class="calendar-state-legend">
+              <span>基准：首次已知库存，变化暂不可比较</span>
+              <span>0：与上次记录相比零变化</span>
+              <span>未更新：沿用旧记录，不代表零变化</span>
+              <span>无基准 / —：无法计算</span>
+            </div>
+            <p class="calendar-explanation">月历展示记录日相对上次记录的库存变化，可能跨越多日。右侧数字是截至当日的已知余额，点击日期查看三项余额和流水。<template v-if="hasCoinAddition">白金币余额按已选合计显示，增减按背包记录计算。</template></p>
+          </template>
+          <template v-else-if="isCompare">
             <div class="cmp-toolbar">
               <div class="cmp-legend" role="group" aria-label="显示或隐藏资源">
                 <button
@@ -468,7 +509,7 @@
       </section>
 
       <!-- 右侧：上半 当天明细，下半 收支去向 -->
-      <div v-if="isCompare" class="sh-side-stack">
+      <div v-if="isCalendar || isCompare" class="sh-side-stack">
         <section class="sh-card sh-report-panel sh-draw-day">
           <div class="sh-card-head">
             <h3 class="sh-card-title">
@@ -485,12 +526,12 @@
             </button>
           </div>
           <div class="cmp-day-kpi">
-            <div v-for="s in compareSeries" :key="s.id" class="cmp-day-row" :style="{ '--c': s.color }">
+            <div v-for="s in draw.resources" :key="s.id" class="cmp-day-row" :style="{ '--c': colorOf(s.id) }">
               <span class="cmp-day-name"><i />{{ s.name }}</span>
               <span class="sh-muted">余额</span>
               <strong class="sh-num">{{ fmt(s.series[selectedIdx]) }}</strong>
               <strong class="sh-num" :class="s.daily[selectedIdx] > 0 ? 'sh-pos' : s.daily[selectedIdx] < 0 ? 'sh-neg' : 'sh-muted'">
-                {{ signed(s.daily[selectedIdx]) }}
+                {{ isCalendar ? calendarText(s, selectedDayObj.date, selectedIdx) : signed(s.daily[selectedIdx]) }}
               </strong>
             </div>
           </div>
@@ -536,7 +577,7 @@
               <tbody>
                 <tr v-for="r in draw.resources" :key="r.id" :style="{ '--c': colorOf(r.id) }">
                   <th scope="row">
-                    <button type="button" class="sh-btn-text cmp-ledger-name" @click="activeResId = r.id">
+                    <button type="button" class="sh-btn-text cmp-ledger-name" @click="selectResource(r.id)">
                       <i />{{ r.name }}
                     </button>
                   </th>
@@ -693,6 +734,17 @@ const props = defineProps({
 defineEmits(['jump-history'])
 
 const DRAW_VIEW_STORAGE_KEY = 'inventory-draw-resource-view'
+const DRAW_LAYOUT_STORAGE_KEY = 'inventory-draw-layout'
+const view = ref('trend')
+try {
+  if (localStorage.getItem(DRAW_LAYOUT_STORAGE_KEY) === 'calendar') view.value = 'calendar'
+} catch { /* 无法读取本机偏好时仍可切换 */ }
+watch(view, layout => {
+  showTip.value = false
+  try {
+    localStorage.setItem(DRAW_LAYOUT_STORAGE_KEY, layout)
+  } catch { /* 无法保存本机偏好时保留当前选择 */ }
+})
 const DRAW_COMPARE_STYLE_STORAGE_KEY = 'inventory-draw-compare-style'
 const activeResId = ref('baijinbi')
 const compareStyle = ref('rows')
@@ -717,6 +769,7 @@ watch(compareStyle, style => {
 })
 const isCompare = computed(() => activeResId.value === 'compare')
 const singleDay = computed(() => props.from === props.to)
+const isCalendar = computed(() => !singleDay.value && view.value === 'calendar')
 const hidden = ref(new Set())
 const flowDirection = ref('income')
 const includeMail = ref(false)
@@ -735,6 +788,21 @@ const draw = computed(() => drawLedger(
   props.from, props.to, mailData.value?.history.at(-1) || (props.to === businessDate() ? mailbox.value : null),
   mailData.value?.history || [], basis.value
 ))
+
+function selectResource(id) {
+  if (isCalendar.value) view.value = 'trend'
+  activeResId.value = id
+}
+
+const offset = computed(() => draw.value.days.length ? new Date(props.from + 'T00:00:00Z').getUTCDay() : 0)
+const trailingDays = computed(() => (7 - (offset.value + draw.value.days.length) % 7) % 7)
+
+function calendarText(resource, date, idx) {
+  if (resource.series[idx] == null) return '无基准'
+  if (!resource.recordedDays.has(date)) return '未更新'
+  if (resource.daily[idx] == null || (date === resource.firstCount && !resource.daily[idx])) return '基准'
+  return signed(resource.daily[idx])
+}
 
 async function loadMail() {
   const seq = ++mailSeq
@@ -1026,6 +1094,61 @@ function compactSigned(n) {
 </script>
 
 <style scoped>
+.resource-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.resource-controls .sh-seg { flex-wrap: wrap; }
+.calendar-scroll { flex: none; min-width: 0; overflow-x: auto; container-type: inline-size; }
+.calendar-content { min-width: 588px; }
+.weekdays, .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.weekdays span { text-align: center; padding: 8px; font-size: 12px; color: var(--ink-60); }
+.calendar { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.day {
+  display: grid;
+  min-width: 0;
+  min-height: 118px;
+  align-content: start;
+  gap: 5px;
+  padding: 9px;
+  text-align: left;
+  color: var(--ink);
+  border: 0;
+  border-top: 2px solid transparent;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+}
+.day.blank { background: var(--cream); cursor: default; }
+.day.is-month-start {
+  border-top-color: var(--accent);
+  background: linear-gradient(180deg, var(--theme-wash-strong, rgba(239,210,142,.18)), var(--surface) 28%);
+}
+.day.is-range-start:not(.is-month-start) { border-top-color: var(--brand-blue); }
+.day[aria-pressed=true] { background: var(--paper); box-shadow: inset 0 0 0 2px var(--accent); }
+.day:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -3px; }
+.day time { font: 800 13px/1.3 var(--font-d); }
+.month-marker { margin-right: 4px; font: 900 10px/1.3 var(--font-s); }
+.day.is-month-start time, .day.is-range-start time { color: var(--theme-accent-text, var(--accent-strong)); }
+.resource-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  font: 600 11px var(--font-d);
+}
+.resource-row img { object-fit: contain; }
+.resource-row .sh-pos { color: var(--theme-success-text, #527658); }
+.resource-row b, .resource-row small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.resource-row small { color: var(--ink-60); font-size: 10px; text-align: right; }
+.calendar-state-legend, .calendar-explanation { color: var(--ink-60); line-height: 1.6; margin: 12px 0 0; }
+.calendar-state-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11px; }
+.calendar-explanation { font-size: 12px; }
+@container (max-width: 1000px) {
+  .day { padding: 6px; }
+  .resource-row { grid-template-columns: 18px minmax(0, 1fr); gap: 0 4px; }
+  .resource-row small { grid-column: 1 / -1; line-height: 1.4; }
+}
+
 .cmp-toolbar {
   display: flex;
   align-items: flex-start;
