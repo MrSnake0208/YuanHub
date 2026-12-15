@@ -4,24 +4,26 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lhs.share.hub.controller.yearreview.response.ReviewAccount
 import com.lhs.share.hub.controller.yearreview.response.ReviewCoins
-import com.lhs.share.hub.controller.yearreview.response.ReviewGold
+import com.lhs.share.hub.controller.yearreview.response.ReviewDay
 import com.lhs.share.hub.controller.yearreview.response.ReviewHeart
+import com.lhs.share.hub.controller.yearreview.response.ReviewInventory
 import com.lhs.share.hub.controller.yearreview.response.ReviewJourney
+import com.lhs.share.hub.controller.yearreview.response.ReviewModule
 import com.lhs.share.hub.controller.yearreview.response.ReviewOperators
-import com.lhs.share.hub.controller.yearreview.response.ReviewPool
-import com.lhs.share.hub.controller.yearreview.response.ReviewRecruitment
+import com.lhs.share.hub.controller.yearreview.response.ReviewRecords
 import com.lhs.share.hub.controller.yearreview.response.ReviewSection
+import com.lhs.share.hub.controller.yearreview.response.ReviewSpending
 import com.lhs.share.hub.controller.yearreview.response.YearReviewResponse
 import com.lhs.share.hub.repository.OperatorCurrentRepository
 import com.lhs.share.hub.repository.RecruitmentRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.YearReviewRepository
 import com.lhs.share.hub.repository.entity.InventoryRecord
-import com.lhs.share.hub.repository.entity.RecruitmentEvent
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.SubAccountService
 import com.lhs.share.hub.service.inventory.InventoryService
 import com.lhs.share.hub.service.operator.OperatorCatalogService
+import com.lhs.share.hub.service.operator.OperatorHuajiRules
 import com.lhs.share.hub.service.recruitment.RecruitmentCatalog
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
@@ -57,79 +59,129 @@ class YearReviewService(
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "游戏账号不存在")
         val from = LocalDate.of(year, 1, 1)
         val through = minOf(today, LocalDate.of(year, 12, 31))
-        fun rewards(type: String) = inventory.acquiredSummary(userId, accountId, type, from, through.plusDays(1), zone.id)
+        val start = from.atStartOfDay(zone).toInstant()
+        val until = through.plusDays(1).atStartOfDay(zone).toInstant()
+        val archive by lazy { recruitment.archive(userId, accountId)?.takeIf { it.gameSnapshot == account.game } }
+        val accountPools by lazy { archive?.pools.orEmpty().filter { (it.mappedSnapshot ?: it.snapshot).game == account.game } }
+        val draws by lazy {
+            val projected = pools.projectPools(accountPools)
+            val result = YearReviewDraws(projected, archive?.temporaryAgents.orEmpty(), from..through, zone)
+            if (result.poolIds.isNotEmpty()) {
+                repository.drawBatches(account, result.poolIds).use { it.forEach(result::addBatch) }
+                repository.drawEvents(account, result.poolIds).use { it.forEach(result::addEvent) }
+            }
+            result
+        }
         return YearReviewResponse(
             year, zone.id, from, through, now, ReviewAccount(accountId, account.name, account.game),
             journey = section("journey") {
                 repository.firstCreatedAt(userId)?.atZone(zone)?.toLocalDate()?.takeUnless { it.isAfter(through) }
                     ?.let { ReviewJourney(it, ChronoUnit.DAYS.between(it, through)) }
             },
+            records = section("records") {
+                val ids = accountPools.mapTo(mutableSetOf()) { it.poolId }
+                records(repository.recordDays(account, start, until, zone, ids))
+            },
             operators = section("operators") { currentOperators(account) },
-            baijinbi = section("baijinbi") {
-                val summary = rewards("item")
-                ReviewCoins(safeCount(summary.items["baijinbi"]?.acquired ?: 0L), spent(account, summary.from, summary.to))
+            baijinbi = section("baijinbi") { coins(account, start, until) },
+            inventory = section("inventory") {
+                repository.latestCoinSnapshot(account, until)?.let { record ->
+                    val value = safeCount(record.entries.firstOrNull { it.id == "baijinbi" }?.count ?: 0L)
+                    ReviewInventory(record.effectiveAt.atZone(zone).toLocalDate(), value, value / 200)
+                }
             },
             hearts = section("hearts") {
-                rewards("agent").items.map { (id, item) -> ReviewHeart(id, safeCount(item.acquired)) }
+                val summary = inventory.acquiredSummary(userId, accountId, "agent", from, through.plusDays(1), zone.id)
+                summary.items.map { (id, item) -> ReviewHeart(id, safeCount(item.acquired)) }
                     .sortedWith(compareByDescending<ReviewHeart> { it.count }.thenBy { it.operatorId }).take(3)
             },
-            recruitment = section("recruitment") {
-                val events = recruitment.yearGolds(userId, accountId, account.game, from, through)
-                val temporary = recruitment.archive(userId, accountId)?.temporaryAgents.orEmpty()
-                val mappings = temporary.associate { it.agentId to it.mappedAgentId }
-                val ordered = pools.projectEvents(events, temporary)
-                    .sortedWith(compareBy<RecruitmentEvent>({ it.sortOrder }, { it.eventId }))
-                // groupBy 保留首次出现的顺序，密探和卡池次数并列时都优先取排在前面的记录。
-                val golds = ordered.groupBy { it.agentSnapshot.agentId }.map { (id, draws) ->
-                    val first = draws.first()
-                    val operator = first.poolSnapshot.upAgents.find { it.id == id }?.operatorId ?: mappings[id]
-                    ReviewGold(id, operator, first.agentSnapshot.name, draws.size)
-                }.sortedByDescending { it.count }
-                val topPool = ordered.groupBy { it.poolId }.values.maxByOrNull { it.size }?.let { draws ->
-                    val ids = draws.mapTo(mutableSetOf()) { it.agentSnapshot.agentId }
-                    val avatars = golds.asSequence().map { it.agentId }.filter { it in ids }.take(4).toList()
-                    ReviewPool(draws.first().poolSnapshot.name, draws.size, avatars)
-                }
-                ReviewRecruitment(ordered.size, golds, golds.firstOrNull()?.takeIf { it.count >= 2 }, topPool)
-            },
+            recruitment = section("recruitment") { draws.recruitment() },
+            pulls = section("pulls") { draws.pulls() },
         )
+    }
+
+    private fun records(sources: Map<String, Map<LocalDate, Long>>): ReviewRecords {
+        val days = sortedMapOf<LocalDate, Long>()
+        val months = LongArray(12)
+        val modules = sources.map { (key, counts) ->
+            counts.forEach { (date, count) ->
+                days.merge(date, count, Math::addExact)
+                months[date.monthValue - 1] += count
+            }
+            ReviewModule(key, counts.values.sum())
+        }.filter { it.n > 0 }
+        val busiest = days.maxByOrNull { it.value }?.let { ReviewDay(it.key, it.value) }
+        return ReviewRecords(safeCount(months.sum()), days.size, days.keys.firstOrNull(), months.toList(), modules, busiest)
     }
 
     private fun currentOperators(account: SubAccount): ReviewOperators {
         val entries = operators.findByUserIdAndAccountIdAndGame(account.userId, account.accountId, account.game)?.entries.orEmpty()
+        val directory = catalog.catalogReadOnly().associateBy { it.operatorId }
         val recent = entries.values.all { it.updatedAt != null }
         val order = if (recent) {
             compareByDescending<String> { entries.getValue(it).updatedAt }.thenBy { it }
         } else {
-            val rarity = catalog.catalogReadOnly().associate { it.operatorId to it.rarity }
-            compareByDescending<String> { rarity[it] ?: 0 }.thenBy { it }
+            compareByDescending<String> { directory[it]?.rarity ?: 0 }.thenBy { it }
         }
-        return ReviewOperators(entries.size, entries.keys.sortedWith(order).take(12), if (recent) "recent" else "catalog")
+        val owned = entries.mapValues { (id, entry) -> OperatorHuajiRules.read(entry, directory[id]) }.filterValues { it.owned }
+        val awakened = owned.filterValues { it.awakened == true }
+        return ReviewOperators(
+            entries.size, entries.keys.sortedWith(order).take(12), if (recent) "recent" else "catalog",
+            owned = owned.size,
+            ownedIds = owned.keys.sorted().take(6),
+            awakened = awakened.size,
+            awakenedIds = awakened.keys.sorted().take(6),
+            fivePlus = owned.values.count { it.stage == 25 },
+        )
     }
 
-    private fun spent(account: SubAccount, from: Instant, until: Instant): Long {
-        val changes = repository.coinChanges(account.userId, account.accountId, from, until)
-        val upgrades = changes.mapNotNull { it.transactionId?.takeIf { id -> id.startsWith("upgrade_") } }.toSet()
-        val active = repository.upgradeStates(account.userId, account.accountId, upgrades)
-        return changes.fold(0L) { total, record ->
-            val count = record.entries.firstOrNull { it.id == "baijinbi" }?.count ?: return@fold total
-            val transaction = record.transactionId
-            val amount = when {
-                transaction?.startsWith("reset_") == true -> 0L
-                record.recordType == "consumption_delta" -> when {
-                    count <= 0 -> 0L
-                    // 旧版升级可能没有交易编号或回执，只有明确撤销的升级才扣除。
-                    transaction.isNullOrBlank() -> count
-                    transaction.startsWith("upgrade_") -> if (active[transaction] == false) 0L else count
-                    transaction.startsWith("star_completion_") -> count
-                    else -> 0L
+    private fun coins(account: SubAccount, from: Instant, until: Instant): ReviewCoins {
+        val income = LongArray(12)
+        val spent = LongArray(12)
+        val parts = linkedMapOf("exchange" to 0L, "growth" to 0L, "other" to 0L)
+        var tickets = 0L
+        repository.coinChanges(account, from, until).use { stream ->
+            stream.iterator().asSequence().chunked(256).forEach { changes ->
+                val ids = changes.mapNotNull { it.transactionId?.takeIf { id -> id.startsWith("upgrade_") } }.toSet()
+                val undone = repository.undoneUpgrades(account, ids)
+                for (record in changes) {
+                    val count = record.entries.firstOrNull { it.id == "baijinbi" }?.count ?: continue
+                    val month = record.effectiveAt.atZone(zone).monthValue - 1
+                    val transaction = record.transactionId
+                    if (record.recordType == "reward_delta") {
+                        if (count > 0) income[month] = safeCount(Math.addExact(income[month], count))
+                        continue
+                    }
+                    val category = when {
+                        transaction?.startsWith("reset_") == true -> continue
+                        record.recordType == "consumption_delta" -> when {
+                            count <= 0 || (transaction != null && transaction in undone) -> continue
+                            // 兼容没有交易编号或回执的旧升级。
+                            transaction.isNullOrBlank() || transaction.startsWith("upgrade_") -> "growth"
+                            transaction.startsWith("star_completion_") -> "other"
+                            else -> continue
+                        }
+                        count >= 0 || !isCoinPayment(record) -> continue
+                        record.acquisitionChannel == "白金币兑换" || record.acquisitionChannel == "月卡商店兑换" -> {
+                            for (entry in record.entries) {
+                                if (entry.count > 0 && entry.id in setOf("fuchuan", "tianjifuchuan")) {
+                                    tickets = safeCount(Math.addExact(tickets, entry.count))
+                                }
+                            }
+                            "exchange"
+                        }
+                        else -> "other"
+                    }
+                    val amount = if (count < 0) Math.negateExact(count) else count
+                    spent[month] = safeCount(Math.addExact(spent[month], amount))
+                    parts[category] = safeCount(Math.addExact(parts.getValue(category), amount))
                 }
-                count >= 0 || transaction?.startsWith("upgrade_") == true -> 0L
-                record.recordId.startsWith("yuanhub:draw:") && isCoinPayment(record) -> Math.negateExact(count)
-                else -> 0L // Other adjustments are not user payments.
             }
-            safeCount(Math.addExact(total, amount))
         }
+        val breakdown = parts.filterValues { it > 0 }.map { (key, value) ->
+            ReviewSpending(key, value, tickets.takeIf { key == "exchange" && it > 0 })
+        }
+        return ReviewCoins(safeCount(income.sum()), safeCount(spent.sum()), income.toList(), spent.toList(), breakdown)
     }
 
     private fun isCoinPayment(record: InventoryRecord): Boolean {
@@ -157,8 +209,6 @@ class YearReviewService(
         }
     }
 
-    private fun safeCount(value: Long) = value.also { check(it in 0L..9007199254740991L) }
-
     private fun <T> section(name: String, read: () -> T?): ReviewSection<T> = try {
         ReviewSection("ready", read())
     } catch (error: Exception) {
@@ -166,3 +216,5 @@ class YearReviewService(
         ReviewSection("unavailable", null, "${name}_unavailable")
     }
 }
+
+internal fun safeCount(value: Long) = value.also { check(it in 0L..9007199254740991L) }

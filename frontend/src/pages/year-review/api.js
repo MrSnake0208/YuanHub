@@ -3,7 +3,12 @@ import { getOperator, operatorAgents, readOperatorCatalog } from '@/store/operat
 import { resolveOperatorPortrait } from '@/utils/operatorPortrait.js'
 import { resolveRecruitmentAgent } from '../recruitment/rules.js'
 
-const labels = { journey: '第一次记录', operators: '密探', baijinbi: '白金币', hearts: '心纸', recruitment: '抽卡回忆' }
+const labels = {
+  journey: '第一次记录', records: '记录志', operators: '密探', baijinbi: '白金币',
+  inventory: '盘点余额', hearts: '心纸', recruitment: '出金记录', pulls: '卡池抽数',
+}
+const moduleLabels = { inventory: '库存', recruitment: '招募', operators: '密探' }
+const spendingLabels = { exchange: '兑换符传', growth: '密探养成', other: '其他使用' }
 const coinIcon = '/inventory-icons/items/baijinbi.webp'
 
 function operator(id) {
@@ -14,7 +19,10 @@ function operator(id) {
 function gold(row) {
   const agent = resolveRecruitmentAgent({ agent_snapshot: row }, null, [], operatorAgents.value)
   const avatar = resolveOperatorPortrait(agent.operator_id || row.agent_id, agent)
-  return { id: row.agent_id, name: agent.name || row.name, avatar, count: row.count }
+  return {
+    id: row.operator_id || row.agent_id, name: agent.name || row.name, avatar, rarity: 5,
+    count: row.count, date: row.date, pool: row.pool_id,
+  }
 }
 
 export async function getYearReview(owner, accountId, game, year, signal) {
@@ -29,6 +37,9 @@ export async function getYearReview(owner, accountId, game, year, signal) {
   const missing = Object.keys(labels).filter(key => result[key]?.status !== 'ready').map(key => labels[key])
   const section = key => result[key]?.status === 'ready' ? result[key].data : null
   const journey = section('journey')
+  const records = section('records')
+  const inventory = section('inventory')
+  const pulls = section('pulls')
   const operators = section('operators')
   const coins = section('baijinbi')
   const hearts = section('hearts')
@@ -36,44 +47,45 @@ export async function getYearReview(owner, accountId, game, year, signal) {
   const pool = draws?.top_pool
   const golds = draws?.golds.map(gold) || []
   return {
-    year, cutoff: result.through_date, missing,
+    year, game, cutoff: result.through_date, missing,
+    records: records?.total ? {
+      total: records.total, days: records.days, months: records.months,
+      firstDate: records.first_record_date, busiestDay: records.busiest_day,
+      modules: records.modules.map(({ key, n }) => ({ key, n, label: moduleLabels[key] })),
+    } : null,
+    balance: inventory && { value: inventory.baijinbi, tickets: inventory.tickets, date: inventory.snapshot_date },
+    pulls: pulls?.pools?.length ? {
+      total: pulls.total, golds: pulls.golds, fourStars: pulls.four_stars,
+      incomplete: pulls.incomplete || pulls.unknown_span_count > 0,
+      pools: pulls.pools.map(({ id, name, type, start, end, pulls, unknown_span_count }) => ({
+        id, name, type, start, end, pulls, incomplete: unknown_span_count > 0,
+      })),
+    } : null,
+    roster: operators?.owned ? {
+      owned: operators.owned, awakened: operators.awakened, fivePlus: operators.five_plus,
+      faces: (operators.awakened ? operators.awakened_ids : operators.owned_ids).map(operator),
+    } : null,
     journey: journey && { startDate: journey.start_date, days: journey.days },
     operators: operators?.current_recorded_count ? {
       count: operators.current_recorded_count, featured: operators.featured_ids.map(operator), recent: operators.sort === 'recent',
     } : null,
     baijinbi: coins?.reward_acquired || coins?.recorded_spent ? {
       collected: coins.reward_acquired, spent: coins.recorded_spent, icon: coinIcon,
+      monthsIn: coins.months_in || [], monthsOut: coins.months_out || [],
+      spentParts: (coins.spent_parts || []).map(({ key, value, tickets }) => ({ key, value, tickets, label: spendingLabels[key] })),
     } : null,
     xinzhi: hearts?.length ? {
       top: hearts.map(({ operator_id: id, count }, i) => ({ ...operator(id), count, rank: i + 1, xinzhiIcon: xinzhiIconUrl(id) })),
     } : null,
     recruitment: draws?.gold_count ? {
       goldCount: draws.gold_count, golds,
+      events: (draws.gold_events || []).map(gold),
+      firstGold: draws.first_gold ? gold(draws.first_gold) : null,
       topGold: draws.top_gold ? gold(draws.top_gold) : null,
       topPool: pool && {
         name: pool.name, count: pool.count,
         agents: golds.filter(item => pool.agent_ids.includes(item.id)),
       },
     } : null,
-  }
-}
-
-// 只传海报展示字段，不把完整招募列表交给渲染组件。
-export function posterSnapshot(data) {
-  const { journey, operators, baijinbi, xinzhi, recruitment, missing } = data
-  const face = ({ name, avatar, rarity }) => ({ name, avatar, rarity })
-  const { topGold, topPool } = recruitment || {}
-  return {
-    journey, missing, baijinbi,
-    operators: operators && { count: operators.count, featured: operators.featured.slice(0, 3).map(face) },
-    xinzhi: xinzhi && { top: xinzhi.top.map(item => ({ ...face(item), count: item.count })) },
-    recruitment: recruitment && {
-      goldCount: recruitment.goldCount,
-      topGold: topGold && { name: topGold.name, avatar: topGold.avatar, count: topGold.count },
-      topPool: topPool && {
-        name: topPool.name, count: topPool.count,
-        agents: topPool.agents.map(({ name, avatar }) => ({ name, avatar })),
-      },
-    },
   }
 }

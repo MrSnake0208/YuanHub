@@ -2,7 +2,7 @@
   <main id="main-content" class="yr-stage">
     <button type="button" class="yr-nav" aria-label="上一页" :disabled="index === 0" @click="go(-1)"><ChevronLeft :size="22" aria-hidden="true" /></button>
 
-    <div class="yr-story" @click="onTap" @error.capture="onAvatarError">
+    <div class="yr-story" :class="{ 'yr-sharing': slide.key === 'summary' }" @click="onTap" @error.capture="onAvatarError">
       <div class="yr-pattern" :style="{ backgroundImage: `url(${patternUrl})` }" aria-hidden="true"></div>
       <ol class="yr-progress" aria-hidden="true">
         <li v-for="(s, i) in slides" :key="s.key" :class="{ 'yr-done': i <= index }"><span></span></li>
@@ -37,6 +37,14 @@
             <div v-if="slide.key === 'journey'" class="yr-card yr-toc yr-in" style="--i:2">
               <h2 class="yr-card-title">这一年已记录</h2>
               <ul>
+                <li v-if="data.records">
+                  <strong>{{ data.records.total.toLocaleString() }}<small>次</small></strong>
+                  <span>在 YuanHub 的记录 · {{ data.records.days }} 天</span>
+                </li>
+                <li v-if="data.pulls">
+                  <strong>{{ data.pulls.total.toLocaleString() }}<small>抽</small></strong>
+                  <span>{{ data.pulls.pools.length }} 个卡池{{ data.pulls.incomplete ? ' · 已记录抽数' : '合计' }}</span>
+                </li>
                 <li v-if="data.operators">
                   <span class="yr-stack"><YrAvatar v-for="a in data.operators.featured.slice(0, 3)" :key="a.id" class="yr-stack-avatar" :avatar="a.avatar" :name="a.name" :rarity="a.rarity" /></span>
                   <strong>{{ data.operators.count }}<small>位</small></strong>
@@ -74,7 +82,7 @@
             <p v-if="data.missing.length" class="yr-note" role="alert">
               {{ data.missing.join('、') }}暂不可用 <button type="button" class="yr-retry" @click="retry++">重试</button>
             </p>
-            <router-link v-else-if="slide.key !== 'empty' && !data.recruitment" class="yr-note" to="/recruitment">记下今年的抽卡，绝密会出现在这里</router-link>
+            <router-link v-else-if="slide.key !== 'empty' && !data.recruitment && !data.pulls" class="yr-note" to="/recruitment">记下今年的抽卡，绝密会出现在这里</router-link>
           </template>
 
           <!-- 密探：头像墙 -->
@@ -297,12 +305,13 @@ const slides = computed(() => {
   if (d.baijinbi) list.push({ key: 'baijinbi', label: '白金币', title: ['收进来的，', '花出去的'] })
   if (d.xinzhi) list.push({ key: 'xinzhi', label: '心纸', title: ['今年心纸攒得最多的是', d.xinzhi.top[0].name] })
   if (d.recruitment) list.push({ key: 'recruitment', label: '抽卡回忆', title: ['今年已记录', d.recruitment.goldCount + ' 次出金'] })
-  if (!list.length) return [{
+  const hasPoster = d.records || d.pulls || d.baijinbi || d.roster || d.recruitment?.events.length
+  if (!list.length && !hasPoster) return [{
     key: 'empty', label: '年度回顾', kicker,
     title: d.missing.length ? ['暂时没有', '可以显示的记录'] : ['今年还没有', '可以回顾的记录'],
   }]
   list.unshift({ key: 'journey', label: '相遇', kicker, title: ['这一年，', '在 YuanHub 记下的事'] })
-  list.push({ key: 'summary', label: '年度海报', kicker, title: ['把这一年', '存成一张图'] })
+  if (hasPoster) list.push({ key: 'summary', label: '年度海报', kicker, title: ['把这一年', '存成一张图'] })
   return list
 })
 const slide = computed(() => slides.value[index.value] || slides.value[0])
@@ -545,6 +554,7 @@ watch(slide, runCount, { immediate: true })
 @media (min-width: 768px) {
   .yr-stage { background: var(--paper); }
   .yr-story { width: 430px; height: min(900px, calc(100dvh - 48px)); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 20px 60px color-mix(in srgb, var(--ink) 10%, transparent); }
+  .yr-story.yr-sharing { width: min(582px, calc(100% - 144px)); }
   .yr-nav { display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; }
   .yr-nav:disabled { opacity: .35; cursor: default; }
   .yr-hint { display: none; }
@@ -552,6 +562,7 @@ watch(slide, runCount, { immediate: true })
 
 @media (max-width: 767px) {
   .yr-story { height: 100dvh; }
+  .yr-sharing .yr-slide { padding-inline: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
