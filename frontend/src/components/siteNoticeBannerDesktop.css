@@ -1,0 +1,18 @@
+@media (min-width: 1200px) {
+  .site-notice {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-banner);
+    min-height: var(--version-update-banner-height);
+  }
+  a.site-notice__action { max-width: 35%; }
+  :global(body.has-site-notice:not(.has-version-update) .island) {
+    top: calc(12px + var(--site-notice-height, var(--version-update-banner-height)));
+  }
+  :global(body.has-site-notice:not(.has-version-update) .adm-main-workspace) {
+    --adm-shell-height: var(--site-notice-height, var(--version-update-banner-height));
+  }
+  :global(body.has-site-notice:not(.has-version-update) .account-event-toasts) {
+    top: calc(22px + var(--site-notice-height, var(--version-update-banner-height)));
+  }
+}

@@ -1,0 +1,19 @@
+@media (max-width: 1199px) {
+  /* 随页面滚出，后面的 mobile-shell 仍在视口顶部吸顶。 */
+  .site-notice {
+    position: relative;
+    flex-wrap: wrap;
+    padding-top: calc(9px + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 767px) {
+  .site-notice {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  }
+  .site-notice__text { flex: none; max-width: 100%; }
+  .site-notice__full { display: none; }
+  .site-notice__short { display: inline; }
+}

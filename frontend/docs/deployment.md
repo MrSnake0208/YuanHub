@@ -31,6 +31,52 @@ Web 版构建从当前站点读取 `/service-status.json`，不走业务 API 或
 3. 正式发布走根发布流程。人工验收桌面与 390px 手机：正常无提示，波动时可展开或收起、恢复后撤下；手机切到配队与操作图及养成规划，底栏和保存操作仍可用。用隔离入口切换状态，不主动清空生产快池。
 4. 只撤下提示时，停用独立发布单元并撤回前端 Nginx 的状态 include；确认原站健康检查正常。前端读取失败会隐藏提示，无需改上游回源或重启快池。
 
+## 站点公告横幅
+
+`frontend/public/site-notice.json` 随发版上线，改动需要重新发版；删除该文件即撤下公告。若要不发版直接改文案和时间，在前端 HTTPS 站点为 `/site-notice.json` 单独配置一个放在**每次发版都不会覆盖的独立目录**的文件，Nginx 精确匹配优先于构建产物。例如在 Nginx 的 `server` 中加入以下配置，并让 CDN 对该路径禁用缓存。
+
+```nginx
+location = /site-notice.json {
+    alias /srv/yuanhub/notices/site-notice.json;
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+    expires off;
+    open_file_cache off;
+    etag off;
+    if_modified_since off;
+}
+```
+
+文件不存在时应直接返回 404，不能回退到首页。配置生效后，只需替换这个 JSON 文件即可改文案和时间，无需重新发版。
+
+```json
+{
+  "id": "migration-2026-12-preview",
+  "tone": "warning",
+  "text": "网站将于 12 月 31 日零点开始迁移，期间暂时无法访问。",
+  "shortText": "12 月 31 日零点起停机迁移。",
+  "link": { "label": "查看详情", "href": "https://example.com/notice" },
+  "dismissible": true,
+  "startsAt": "2026-12-20T00:00:00+08:00",
+  "endsAt": "2026-12-31T00:00:00+08:00"
+}
+```
+
+| 字段 | 填写方式 |
+| --- | --- |
+| `id` | 必填，非空字符串。收起后浏览器会记住这个编号。换阶段时改用新的编号，让收起过旧公告的玩家也能看到。 |
+| `tone` | 可省略。普通提示用 `info`（默认），警示用 `warning`。 |
+| `text` | 必填，非空纯文本，不解析 HTML。 |
+| `shortText` | 可省略。屏幕宽度不超过 767px 时显示这段非空短文案，省略时沿用 `text`。 |
+| `link` | 可省略。提供时填写非空的按钮文字 `label` 和地址 `href`。以单个 `/` 开头的站内路径在当前页跳转，`https://` 地址在新标签页打开，其他地址只隐藏链接。 |
+| `dismissible` | 可省略，默认 `true`。设为 `false` 时不显示收起按钮。 |
+| `startsAt` | 可省略。ISO 8601 日期时间，建议写明时区。到点开始显示，省略时立即显示。 |
+| `endsAt` | 可省略。ISO 8601 日期时间，须晚于开始时间。到点撤下，省略时不限结束时间。 |
+
+网页版打开时读取一次，之后只在成功切换路由时检查，60 秒内复用上次结果，无定时轮询。已读取的起止时间在当前页面直接生效。刷新提示优先显示。文件缺失、读取超过 5 秒或字段格式错误时不显示公告。
+
+撤下公告可删除文件或设置 `endsAt`。已打开的页面会在下次读取时获知文件变更，需要准时撤下时请提前写好结束时间。
+
 ## OCR CDN 首次切换
 
 前端构建产出 `nginx/ocr-model-cdn.conf`，其中三个 ONNX 地址跳转到 ModelScope，WASM 地址跳转到 npmmirror。字典、ORT 加载器和 Worker 仍由本站提供。开发与 preview 由 Vite 提供相同跳转。

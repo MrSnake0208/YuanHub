@@ -1,5 +1,6 @@
 <template>
   <VersionUpdateBanner v-if="isWebBuild" />
+  <SiteNoticeBanner v-if="isWebBuild" />
   <CalendarReminderDialog v-if="isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)" />
   <a class="skip-link" href="#main-content" @click="skipShareHeader">跳到主要内容</a>
   <Transition name="route-loader">
@@ -34,6 +35,7 @@ import AppDialog from '@/components/AppDialog.vue'
 import BackToTop from '@/components/BackToTop.vue'
 import ServiceSlowNotice from '@/components/ServiceSlowNotice.vue'
 import VersionUpdateBanner from '@/components/VersionUpdateBanner.vue'
+import SiteNoticeBanner from '@/components/SiteNoticeBanner.vue'
 import CalendarReminderDialog from '@/components/calendar/CalendarReminderDialog.vue'
 import AccountEventToasts from '@/components/AccountEventToasts.vue'
 import BetaCommunityDialog from '@/components/beta/BetaCommunityDialog.vue'
