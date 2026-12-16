@@ -73,6 +73,7 @@ class SystemController(
             commitTime = git?.commitTime?.toString(),
             featureConfig = if (authorized) settings.releaseConfig else null,
             shareState = if (authorized) shareState?.snapshot() else null,
+            documentsSha256 = if (authorized) System.getenv("YUANHUB_DOCUMENTS_SHA256") else null,
         )
         return ApiResult.success(systemInfo)
     }
@@ -131,5 +132,6 @@ class SystemController(
         val commitTime: String?,
         val featureConfig: ReleaseFeatureConfig? = null,
         val shareState: ShareState? = null,
+        val documentsSha256: String? = null,
     )
 }

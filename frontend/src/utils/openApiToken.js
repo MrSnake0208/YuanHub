@@ -34,6 +34,17 @@ export const YUANASSIST_REQUIRED_SCOPES = Object.freeze([
   'recruitment:sync:read'
 ])
 
+export const YUANASSIST_GRANTS = Object.freeze([
+  ...YUANASSIST_REQUIRED_SCOPES, 'recruitment:read', 'recruitment:write', 'recruitment:sync:write'
+])
+
+export function scopeChanges(original, selected) {
+  return {
+    grant: selected.filter(scope => !original.includes(scope)),
+    revoke: original.filter(scope => !selected.includes(scope))
+  }
+}
+
 export function hasEveryScope(scope, required) {
   const current = new Set(scopeKeys(scope))
   return scopeKeys(required).every(function (key) { return current.has(key) })

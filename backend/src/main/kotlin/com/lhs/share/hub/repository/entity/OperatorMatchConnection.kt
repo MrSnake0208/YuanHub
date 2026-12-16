@@ -11,4 +11,7 @@ data class OperatorMatchConnection(
     @Indexed val userId: String,
     @Indexed(unique = true) val token: String,
     val createdAt: Instant = Instant.now(),
-)
+    val publicId: String? = null,
+) {
+    val connectionId: String get() = publicId ?: id
+}

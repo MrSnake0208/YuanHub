@@ -61,7 +61,7 @@ logging:
     name: ./logs/latest.log
   logback:
     rollingpolicy:
-      max-history: 14
+      max-history: 30
       clean-history-on-start: true
 
 openapi:

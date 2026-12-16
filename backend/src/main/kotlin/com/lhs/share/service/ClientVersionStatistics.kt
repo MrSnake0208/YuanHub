@@ -75,7 +75,7 @@ class ClientVersionStatistics(private val redis: StringRedisTemplate) {
             runCatching { redis.expire(day, Duration.ofDays(EXPIRE_DAYS)) }
                 .onFailure { log.warn { "设置客户端版本统计过期时间失败: ${it.javaClass.simpleName}" } }
         } else {
-            log.info { "客户端版本统计单日字段数已达上限，忽略新版本 $version" }
+            log.info { "客户端版本统计单日字段数已达上限，忽略新版本" }
         }
         true
     } catch (error: Exception) {

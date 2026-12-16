@@ -25,13 +25,22 @@ interface OpenApiTokenRepository : MongoRepository<OpenApiToken, String> {
 
     fun findFirstByTokenIn(values: List<String>): OpenApiToken?
 
-    @Query("{ '_id': ?0, 'userId': ?1 }")
-    @Update("{ '\$set': { 'scope': ?2 } }")
-    fun updateOwnedScopes(id: String, userId: String, scope: List<Int>): Long
+    @Query("{ '_id': ?0, 'userId': ?1, 'scope': ?2, 'authorizationVersion': ?3 }")
+    @Update("{ '\$set': { 'scope': ?4, 'grantedScopes': ?5, 'authorizationVersion': ?6, 'grantEvidence': ?8, 'presetKind': ?7 } }")
+    fun updateAuthorization(
+        id: String,
+        userId: String,
+        previous: List<Int>,
+        version: Long?,
+        scope: List<Int>,
+        ceiling: List<Int>,
+        nextVersion: Long,
+        presetKind: String?,
+        evidence: String = "confirmed-v1",
+    ): Long
 
-    @Query("{ '_id': ?0, 'userId': ?1 }")
-    @Update("{ '\$set': { 'scope': ?2, 'presetKind': ?3 } }")
-    fun updateOwnedPresetScopes(id: String, userId: String, scope: List<Int>, presetKind: String): Long
+    @Query(value = "{ '_id': ?0, 'userId': ?1, 'scope': ?2, 'authorizationVersion': ?3 }", delete = true)
+    fun revokeAuthorization(id: String, userId: String, previous: List<Int>, version: Long?): Long
 
     /**
      * 按 token_id + 用户查询,用于归属安全的撤销

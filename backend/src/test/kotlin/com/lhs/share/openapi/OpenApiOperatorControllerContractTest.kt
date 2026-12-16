@@ -55,7 +55,7 @@ class OpenApiOperatorControllerContractTest {
     @Test
     fun `operator read scope receives extended current response without a PATCH endpoint`() {
         every { tokenService.validateAuthorization("Bearer read", OpenApiPermission.OPERATOR_READ) } returns
-            OpenApiPrincipal("u1", "acc1")
+            OpenApiPrincipal("u1", "acc1").apply { game = "代号鸢" }
         every { service.current("u1", "acc1", "代号鸢") } returns listOf(
             OperatorCurrentResponse(
                 userId = "u1",
@@ -83,6 +83,9 @@ class OpenApiOperatorControllerContractTest {
         val response: ApiResult<List<OperatorCurrentResponse>> = controller.current("Bearer read", "代号鸢")
 
         assertEquals(0, response.data?.single()?.entries?.getValue("op1")?.revision)
+        assertEquals(response, controller.current("Bearer read", null))
+        assertThrows<com.lhs.share.hub.service.operator.OperatorApiException> { controller.current("Bearer read", "如鸢") }
+        verify(exactly = 0) { service.current("u1", "acc1", "如鸢") }
         verify { tokenService.validateAuthorization("Bearer read", OpenApiPermission.OPERATOR_READ) }
         verify { service.current("u1", "acc1", "代号鸢") }
     }

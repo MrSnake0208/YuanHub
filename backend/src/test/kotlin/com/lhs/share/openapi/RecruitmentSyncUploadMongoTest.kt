@@ -5,6 +5,8 @@ import com.lhs.share.hub.service.account.shareGamePolicy
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.lhs.share.config.security.AuthenticationHelper
+import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
+import com.lhs.share.hub.repository.entity.OpenApiToken
 import com.lhs.share.handler.RecruitmentExceptionHandler
 import com.lhs.share.hub.repository.RecruitmentRepository
 import com.lhs.share.hub.repository.entity.RecruitmentArchive
@@ -106,6 +108,33 @@ abstract class RecruitmentSyncWriteFixture : RecruitmentSyncContractFixture() {
 class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
     // Exercise the B4 rollback path even when the deployment default includes the new actions.
     override val syncActions: String get() = "none"
+
+    @Test
+    fun `legacy pairing continues on original binding only and a removed grant stays removed`() {
+        val request = confirm(selected())
+        val committed = call("commit", request)
+        val token = mongo.findAll(OpenApiToken::class.java).single()
+        val old = token.copy(
+            scope = listOf(10001, 10002, 20004, 20001, 20007, 30004, 30005),
+            grantedScopes = null, authorizationVersion = null, grantEvidence = null,
+        )
+        mongo.save(old)
+        assertEquals(committed, call("commit", request))
+        call("pair", input(), expected = 409)
+        val before = enabled.list("u").single()
+        assertTrue("recruitment:sync:write" in before.scopes)
+        assertFalse("recruitment:sync:write" in tokens.list("u").single().scopes)
+        mongo.save(old.copy(presetKind = null))
+        call("commit", request, expected = 403)
+        mongo.save(old.copy(accountId = "b"))
+        call("commit", request, expected = 403)
+        mongo.save(old)
+        enabled.updateScopes(
+            "u", before.tokenId, before.version, OpenApiTokenScopesUpdateRequest(revokeScopes = listOf("recruitment:sync:write")),
+        )
+        call("commit", request, expected = 403)
+        assertFalse("recruitment:sync:write" in enabled.list("u").single().grantedScopes)
+    }
 
     @Test
     fun `history is owner scoped bounded and excludes secrets and reverse audits`() {
@@ -247,7 +276,7 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
     @Test
     fun `upload detects competing webpage edits catalog drift and other connections`() {
         val request = confirm(selected())
-        val other = enabled.generate("u", "a", base, "YuanAssist").token
+        val other = enabled.generatePreset("a", base).token
         call("commit", request, other, 409)
         mongo.insert(prior)
         call("commit", request, expected = 409)
@@ -278,12 +307,13 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
 
     @Test
     fun `error at end of transaction rolls back events archive audit receipt and baseline together`() {
+        val before = fenceAfterIssuance()
         val request = confirm(selected())
         every { publisher.publishChange(any(), any(), any(), any()) } throws IllegalStateException("injected failure")
         call("commit", request, expected = 500)
         assertNull(store.archive("u", "a"))
         assertEquals(0L, sync.pair(request.path("pair_id").asText())!!.baseGeneration)
-        assertEquals(0L, accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence)
+        assertEquals(before, accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence)
         listOf(RecruitmentEvent::class.java, RecruitmentSyncBatch::class.java, RecruitmentSyncReceipt::class.java,
             RecruitmentSyncBase::class.java).forEach { assertEquals(0L, mongo.count(Query(), it)) }
     }
@@ -322,7 +352,7 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
         val download = selected(input(phone.toString()), "download")
         call("commit", confirm(download))
         assertEquals(1L, mongo.count(Query(), RecruitmentSyncResult::class.java))
-        val other = enabled.generate("u", "b", base, "YuanAssist")
+        val other = enabled.generatePreset("b", base)
         val keep = call("pair", input().put("expected_account_id", "b"), other.token)
         lifecycle().delete("u", "a")
         assertNotNull(sync.pair(keep.path("pair_id").asText()))
@@ -345,7 +375,7 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
         assertNull(sync.pair(pending.path("pair_id").asText()))
         assertNull(sync.preview(pending.path("preview_id").asText()))
         call("commit", confirm(pending), expected = 401)
-        val fresh = enabled.generate("u", "a", base, "YuanAssist")
+        val fresh = enabled.generatePreset("a", base)
         call("commit", confirm(pending), fresh.token, expected = 409)
     }
 }

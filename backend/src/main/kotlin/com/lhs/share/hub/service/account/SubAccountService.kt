@@ -212,7 +212,8 @@ class SubAccountService(
         if (accountRepository.findAllByUserIdOrderByCreatedAtAsc(userId).any { it.accountId != accountId && it.name == name && it.game == game }) {
             throw nameConflict()
         }
-        if (reserveWorkspaces?.findByUserIdAndAccountId(userId, accountId)?.trainingRun?.openBatch != null) {
+        val training = reserveWorkspaces?.findByUserIdAndAccountId(userId, accountId)?.trainingRun
+        if (training?.openBatch != null || training?.status == "active") {
             throw InventoryApiException(HttpStatus.CONFLICT, "training_batch_active", "请先核对未完成的联动批次")
         }
         if (tokenService.hasAccountConnections(userId, accountId)) {

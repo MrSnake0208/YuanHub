@@ -51,7 +51,7 @@
         </li>
       </ol>
 
-      <div v-if="missingData.length" class="gs-shortcut" :class="{ 'is-primary': bothDataMissing }">
+      <div v-if="syncAllowed && missingData.length" class="gs-shortcut" :class="{ 'is-primary': bothDataMissing }">
         <template v-if="bothDataMissing">
           <p class="gs-shortcut-desc"><Link2 :size="15" aria-hidden="true" />MaaYuan 一步同步密探和库存</p>
           <router-link :to="maaYuanConnectTo" class="gs-btn gs-btn-primary">连接 MaaYuan</router-link>
@@ -66,6 +66,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { allowsToolSync } from '../../config/toolAccess.js'
 import { ArrowRight, Check, CircleAlert, Link2, RefreshCw } from '@lucide/vue'
 
 const props = defineProps({
@@ -86,7 +87,8 @@ const nextStep = computed(() => steps.value.find(step => step.status === 'empty'
 const doneCount = computed(() => steps.value.filter(step => step.status === 'ready').length)
 const missingData = computed(() => props.stage === 'data'
   ? steps.value.filter(step => step.key !== 'account' && step.status === 'empty') : [])
-const bothDataMissing = computed(() => missingData.value.length === 2)
+const syncAllowed = computed(allowsToolSync)
+const bothDataMissing = computed(() => syncAllowed.value && missingData.value.length === 2)
 </script>
 
 <style scoped>

@@ -1,6 +1,5 @@
 package com.lhs.share.hub.service.report
 
-import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
 import com.lhs.share.hub.controller.report.request.FeedbackStatusUpdateRequest
@@ -53,7 +52,7 @@ class FeedbackCategoryAuthorizationTest {
             mockk(
                 relaxed = true,
             ),
-            mockk(relaxed = true), ShareProperties(), mockk(relaxed = true), categories,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), categories,
         )
     private val workflow =
         FeedbackWorkflowService(tickets, queries, mockk(relaxed = true), access, mockk(relaxed = true), categories, reports)

@@ -27,24 +27,26 @@ import org.springframework.web.servlet.resource.NoResourceFoundException
 
 private val log = KotlinLogging.logger { }
 
+internal fun featureDisabledResponse(e: FeatureDisabledException): ResponseEntity<Map<String, Map<String, String>>> {
+    val error = buildMap {
+        put("code", "feature_disabled")
+        put("message", e.message.orEmpty())
+        e.publicKey?.let { put("feature", it) }
+    }
+    // 附件或诊断媒体请求可能仅接受图片，禁用响应仍统一返回 JSON。
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .contentType(MediaType.APPLICATION_JSON)
+        .cacheControl(CacheControl.noStore())
+        .body(mapOf("error" to error))
+}
+
 /**
  * 全局异常处理,将各种异常统一转换为 [ApiResult] 返回
  */
 @RestControllerAdvice
 class GlobalExceptionHandler {
     @ExceptionHandler(FeatureDisabledException::class)
-    fun featureDisabled(e: FeatureDisabledException): ResponseEntity<Map<String, Map<String, String>>> {
-        val error = buildMap {
-            put("code", "feature_disabled")
-            put("message", e.message.orEmpty())
-            e.publicKey?.let { put("feature", it) }
-        }
-        // 附件或诊断媒体请求可能仅接受图片，禁用响应仍统一返回 JSON。
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-            .contentType(MediaType.APPLICATION_JSON)
-            .cacheControl(CacheControl.noStore())
-            .body(mapOf("error" to error))
-    }
+    fun featureDisabled(e: FeatureDisabledException) = featureDisabledResponse(e)
 
     @ExceptionHandler(AuthRateLimit::class)
     fun authRateLimit(e: AuthRateLimit): ResponseEntity<ApiResult<Nothing>> =
@@ -55,7 +57,7 @@ class GlobalExceptionHandler {
      */
     @ExceptionHandler(ApiResultException::class)
     fun apiResultException(e: ApiResultException): ApiResult<Unit> {
-        log.warn(e) { "业务异常" }
+        log.warn { "业务异常 (${e.statusCode})" }
         return fail(e.statusCode, e.message)
     }
 
@@ -64,7 +66,7 @@ class GlobalExceptionHandler {
      */
     @ExceptionHandler(MissingServletRequestParameterException::class)
     fun missingServletRequestParameterException(e: MissingServletRequestParameterException, request: HttpServletRequest): ApiResult<Unit> {
-        logWarn(request, e.parameterName)
+        logWarn(request)
         return fail(HttpStatus.BAD_REQUEST.value(), "请求参数缺失:" + e.parameterName)
     }
 
@@ -73,7 +75,7 @@ class GlobalExceptionHandler {
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
     fun methodArgumentTypeMismatchException(e: MethodArgumentTypeMismatchException, request: HttpServletRequest): ApiResult<Unit> {
-        logWarn(request, e.name)
+        logWarn(request)
         return fail(HttpStatus.BAD_REQUEST.value(), "参数类型不匹配:" + e.message)
     }
 
@@ -116,8 +118,7 @@ class GlobalExceptionHandler {
     @ExceptionHandler(NoResourceFoundException::class)
     fun handleNoResourceFoundException(e: NoResourceFoundException): ApiResult<Unit> {
         if (e.resourcePath.contains("/share/view")) return fail(404, "分享不存在或已失效")
-        log.error { "请求资源不存在, resource: ${e.resourcePath}" }
-        log.debug(e) { "请求资源不存在详细信息" }
+        log.error { "请求资源不存在" }
         return fail(HttpStatus.NOT_FOUND.value(), "请求资源 " + e.resourcePath + " 不存在")
     }
 
@@ -152,7 +153,7 @@ class GlobalExceptionHandler {
     /** SSE 断连后响应已不可写,不再尝试返回 JSON。 */
     @ExceptionHandler(AsyncRequestNotUsableException::class)
     fun clientDisconnected(e: AsyncRequestNotUsableException): ResponseEntity<Void> {
-        log.debug { "SSE client disconnected: ${e.message}" }
+        log.debug { "SSE client disconnected" }
         return ResponseEntity.noContent().build()
     }
 
@@ -167,17 +168,16 @@ class GlobalExceptionHandler {
             log.error { "分享服务暂不可用 (${e.javaClass.simpleName})" }
             return fail(503, "分享暂时不可用，请稍后再试")
         }
-        log.error(e) { "未处理异常, url: ${request.requestURI}" }
-        return fail(HttpStatus.INTERNAL_SERVER_ERROR.value(), e.message)
+        log.error { "未处理异常 (${e.javaClass.simpleName})" }
+        return fail(HttpStatus.INTERNAL_SERVER_ERROR.value(), "服务暂时不可用，请稍后再试")
     }
 
-    private fun logWarn(request: HttpServletRequest, parameterName: String? = null) {
-        val parameter = parameterName?.let { ", parameter: $it" }.orEmpty()
+    private fun logWarn(request: HttpServletRequest) {
         if (request.requestURI.contains("/share")) {
-            log.warn { "分享请求参数异常, method: ${request.method}" }
+            log.warn { "分享请求参数异常" }
             return
         }
-        log.warn { "请求参数异常, url: ${request.requestURI}, method: ${request.method}$parameter" }
+        log.warn { "请求参数异常" }
     }
 
     private fun multipartError(status: HttpStatus, message: String): ResponseEntity<ApiResult<Nothing>> =

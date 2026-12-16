@@ -271,6 +271,41 @@ class MaayuanDiagnosticOwnershipTest {
     }
 
     @Test
+    fun `disabled intake refuses multipart direct signing and completion before touching storage or quota`() {
+        val mongo = mockk<MongoTemplate>()
+        val media = mockk<MediaStorageService>()
+        val quotas = mockk<MaayuanDiagnosticQuota>()
+        val disabled = FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_DIAGNOSTICS_INTAKE" to "false"))
+        val service = MaayuanDiagnosticService(parser, quotas, media, MaayuanDiagnosticIssueRecorder(mongo), mongo, mockk(), disabled)
+        val principal = OpenApiPrincipal("user", "account")
+        val error = com.lhs.share.config.feature.FeatureDisabledException::class.java
+        assertThrows(error) { service.receive(principal, byteArrayOf(), "") }
+        assertThrows(error) { service.intents(principal, byteArrayOf()) }
+        assertThrows(error) { service.complete(principal, "event", byteArrayOf()) }
+        verify(exactly = 0) { quotas.packet(any(), any(), any()) }
+    }
+
+    @Test
+    fun `event deadline stops late completion and reads even if a stored log deadline is longer`() {
+        val mongo = mockk<MongoTemplate>()
+        val media = mockk<MediaStorageService>()
+        val event = logEvent().copy(createdAt = now.minus(DIAGNOSTIC_RAW_RETENTION))
+        every { mongo.findById(event.id, MaayuanDiagnosticEvent::class.java) } returns event
+        val principal = OpenApiPrincipal("user", "account")
+        val error = assertThrows(ResponseStatusException::class.java) {
+            ingestion(mongo, media).complete(principal, event.id, "{}".toByteArray())
+        }
+        assertEquals(404, error.statusCode.value())
+        val image = asset("image").copy(mime = "image/jpeg", diagnosticEventId = event.id)
+        every { mongo.findById(event.id, MaayuanDiagnosticEvent::class.java) } returns
+            event.copy(images = listOf(MaayuanDiagnosticImage("image", "name_area")))
+        every { mongo.findById("image", MediaAsset::class.java) } returns image
+        val center = MaayuanDiagnosticCenterService(mongo, mockk(), mockk(), media, mapper)
+        assertThrows(com.lhs.share.controller.response.ApiResultException::class.java) { center.mediaResponse(event.id, "image") }
+        verify(exactly = 0) { media.loadAuthorizedAsset(any()) }
+    }
+
+    @Test
     fun `log only completion checks size without downloading and releases invalid or missing reservations once`() {
         val good = gzip("运行完成\n".toByteArray())
         val cases = listOf(
@@ -412,6 +447,8 @@ class MaayuanDiagnosticOwnershipTest {
             val mongo = mockk<MongoTemplate>(relaxed = true)
             val media = mockk<MediaStorageService>(relaxed = true)
             val asset = logAsset("event", gzip("test".toByteArray())).copy(status = state, diagnosticExpiresAt = now.minusSeconds(1))
+            every { mongo.findById("event", MaayuanDiagnosticEvent::class.java) } returns logEvent("event")
+            every { mongo.findById("rpt_diag_event", com.lhs.share.hub.repository.entity.FeedbackTicket::class.java) } returns null
             every { mongo.stream(any(), MediaAsset::class.java) } answers { Stream.of(asset) }
             every { mongo.stream(any(), MaayuanDiagnosticEvent::class.java) } answers { Stream.empty() }
             every { mongo.stream(any(), com.lhs.share.hub.repository.entity.FeedbackTicket::class.java) } answers { Stream.empty() }

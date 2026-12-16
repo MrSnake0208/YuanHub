@@ -13,7 +13,7 @@ import com.lhs.share.hub.controller.report.response.FeedbackParkingResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportListItem
 import com.lhs.share.hub.controller.report.response.FeedbackReportListResponse
 import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
-import com.lhs.share.hub.service.report.FeedbackAccessService
+import com.lhs.share.hub.service.report.FeedbackContactService
 import com.lhs.share.hub.service.report.FeedbackReportService
 import io.mockk.every
 import io.mockk.mockk
@@ -32,7 +32,7 @@ import java.time.Instant
 class AdminFeedbackQueueContractTest {
     private val reports = mockk<FeedbackReportService>()
     private val helper = mockk<AuthenticationHelper>()
-    private val access = mockk<FeedbackAccessService>()
+    private val access = mockk<FeedbackContactService>()
     private val controllers = arrayOf(
         AdminFeedbackController(mockk(), reports, mockk(), helper, access),
         FeedbackReportController(reports, mockk(), helper),
@@ -108,7 +108,7 @@ class AdminFeedbackQueueContractTest {
                 managementQueue = true,
             )
         }
-        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
+        verify(exactly = 0) { access.reveal(any(), any(), any(), any()) }
     }
 
     @Test
@@ -150,18 +150,17 @@ class AdminFeedbackQueueContractTest {
     }
 
     @Test
-    fun `super admin detail returns only the reporter email and keeps the flat contract`() {
+    fun `even super admin detail omits reporter email and keeps the flat contract`() {
         every { helper.requireUserId() } returns "root"
         every { reports.getById("root", "rpt_1", adminMode = true, includeParking = true, includeProduct = true) } returns
             detail().copy(parking = FeedbackParkingResponse(Instant.EPOCH, "BACKLOG", "root", "运营"))
-        every { access.reporterEmailFor("root", "reporter") } returns "reporter@example.com"
 
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
             .andExpect(status().isOk)
             .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(jsonPath("$.data.id").value("rpt_1"))
             .andExpect(jsonPath("$.data.reporter.user_name").value("提交人"))
-            .andExpect(jsonPath("$.data.reporter_email").value("reporter@example.com"))
+            .andExpect(jsonPath("$.data.reporter_email").value(nullValue()))
             .andExpect(jsonPath("$.data.parking.reason").value("BACKLOG"))
             .andExpect(jsonPath("$.data.detail").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.workflow_stage").doesNotHaveJsonPath())
@@ -176,7 +175,6 @@ class AdminFeedbackQueueContractTest {
     fun `operator detail keeps an explicit null email`() {
         every { helper.requireUserId() } returns "operator"
         every { reports.getById("operator", "rpt_1", adminMode = true, includeParking = true, includeProduct = true) } returns detail()
-        every { access.reporterEmailFor("operator", "reporter") } returns null
 
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
             .andExpect(status().isOk)
@@ -192,7 +190,7 @@ class AdminFeedbackQueueContractTest {
         mvc.perform(get("/v1/admin/feedback/rpt_1"))
             .andExpect(jsonPath("$.status_code").value(403))
             .andExpect(jsonPath("$.data.reporter_email").doesNotHaveJsonPath())
-        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
+        verify(exactly = 0) { access.reveal(any(), any(), any(), any()) }
     }
 
     @Test
@@ -214,7 +212,7 @@ class AdminFeedbackQueueContractTest {
             .andExpect(jsonPath("$.data.reports[0].reporter_email").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.reports[0].reporter.email").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.reports[0].parking").doesNotHaveJsonPath())
-        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
+        verify(exactly = 0) { access.reveal(any(), any(), any(), any()) }
     }
 
     private fun detail() = FeedbackReportResponse(

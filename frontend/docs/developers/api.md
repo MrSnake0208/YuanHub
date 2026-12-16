@@ -26,7 +26,21 @@
 | 招募档案读写与备份恢复 | JWT 与 Token 均支持 | [招募档案](./api-recruitment.md) |
 | 活动日历与每日养成待办 | 正式支持所列受限能力 | [日历与养成待办](./api-calendar.md) |
 | 星石背包 | Token 读取、逐颗修改及结构化同步 | [星石 API](./api-star.md) |
-| MaaYuan 百宝箱诊断 | 已实现，部署状态需另行确认；有效连接码即可 | 本页「MaaYuan 百宝箱诊断」 |
+| MaaYuan 百宝箱诊断 | 已实现，部署状态需另行确认；需有效普通连接码与站点许可 | 本页「MaaYuan 百宝箱诊断」 |
+
+## 第三方工具可用性
+
+普通连接须有效、归属与用途确认仍满足要求，并具备操作对应的权限。站点可以暂停连接、下载、上传、作业匹配、联动执行或诊断接收。原版普通接口都包含档案信息或详细回执，需要下载开放。库存和密探导入、扫描、星石修改与同步、招募写入及上传回执还需要上传开放。每日待办完成仍需要下载。独立匹配只读本人全部游戏账号，诊断接收单独判断，两者均不要求下载。暂停不会撤销凭据，遇到 `feature_disabled` 请停止请求，保留原连接。
+
+切站时请保留当前连接码和配对，沿用原权限。遇到 `operation_unavailable` 先暂停相应操作，提示用户在本站「账号与连接码 → 说明与选择」核对状态。不要自动换码、扩大权限或重新配对。专项诊断仍以工具端的主动选择为准，保留账号、连接与接收限制，无须在网页重复勾选。
+
+### 仅上传单条记录
+
+客户端已有完整输入时，可使用 `POST /open-api/v2/inventory/upload`（`inventory:write`）或 `POST /open-api/v2/operator/upload`（`operator:write`）。两者沿用各自 V2 交换文档，必须显式开启上传，不能从公开配置的布尔值推定已开放。请求头携带 `Idempotency-Key`，由 1–128 个英文字母、数字、点、下划线或短横线组成。
+
+- 库存只接收一条奖励或局部快照，不接受站内保留的 `yuanhub:` 记录编号。密探只接收绑定游戏的单条局部快照，恰好一名密探。警告、过时快照或需人工决定的记录整项拒绝。
+- 成功 204，业务失败 422，均无响应体。认证、资格、停用与限流按对应状态处理。无回执查询、下载或详细冲突报告。
+- 同一连接及操作的请求键必须绑定原文档。网络超时后请先由本人核实，禁止自动重试、换键或切换旧接口。本人核实后可按原键原内容再次提交，不能据此推定库存余额。
 
 ## Scope 全表
 
@@ -93,7 +107,7 @@ Key 缺失或错误时返回 HTTP 401，部署方未配置 Key 时返回 HTTP 50
 
 `POST https://api-hub.maayuan.com/open-api/maayuan/diagnostics`
 
-使用 `Authorization: Bearer <现有连接码>`；任何通过 `OpenApiTokenService.authenticateAuthorization` 的连接码均可使用，无新增 Scope，不提供匿名入口，原连接码无需更新。用户和绑定账号只从认证结果推导。认证发生在正文读取和 multipart 解析之前，保留既有账号可用性/Beta 校验。
+使用 `Authorization: Bearer <现有连接码>`；本站开启普通连接与专项诊断接收后，有效的普通码可用，无新增 Scope，不提供匿名入口。工具端默认关闭专项诊断，由使用者主动选择发送。申请直传时本站可能已保存清单和事件，附件可能尚未传完。用户和绑定账号只从认证结果推导。认证发生在正文读取和 multipart 解析之前，保留既有账号可用性/Beta 校验。
 
 请求为 `multipart/form-data`：一个 `manifest` 部分，类型 `application/json`，最多 64 KiB；零至三个同名 `files` 部分，类型均为 `image/jpeg`，每张最多 512 KiB。整个 HTTP 正文（含 multipart 边界、头及字段）最多 2 MiB；不允许其他部分。客户端文件名不保存。
 
@@ -300,14 +314,14 @@ trace 可省略或为空，非空时沿用原校验。images 为 0～4 张，rol
 
 配额在 Redis 中按认证用户计数：每个 60 秒窗口最多 6 次请求、每天最多 100 次请求；同一用户下每个子账号每天最多 30 包、图片原始上传字节最多 20 MiB。日界线为 UTC 00:00；重复请求仍消耗用户请求配额，已确认重复的事件不再消耗子账号包/图片配额。输入非法请求也可能消耗用户请求配额；Redis 不可用时返回 5xx，不绕过配额。
 
-诊断图片保留 14 天，event、manifest 和事件摘要保留 90 天，问题组及累计次数永久保留。每小时清理过期事件及私有资产，读取即时拒绝过期数据；事件在保留期内保留图片引用的角色信息以提示过期，不提供已删除文件。原有诊断工单的 90 天清理继续运行，不批量迁移或主动删除旧数据。随机 `event_id` 幂等标记独立保留，不包含用户或原始内容，避免过期重试重新累计。图片全局硬预算仍为 10 GiB，multipart 按重新编码后的字节预留，直传按声明 size 预留；事务失败清理本次未被已提交事件引用的媒体。
+诊断图片和运行日志自首次收件起保留 30 天，event、manifest 和事件摘要保留 90 天。直传从服务端登记意图起计时，后续完成或重试不续期，旧附件沿用已有截止。每小时清理过期事件及私有资产，读取即时拒绝过期数据；事件在保留期内保留图片引用的角色信息以提示过期，不提供已删除文件。原有诊断工单的 90 天清理继续运行，不批量迁移或主动删除旧数据。`event_id` 幂等标记独立保留，避免过期重试重新累计。图片全局硬预算仍为 10 GiB，multipart 按重新编码后的字节预留，直传按声明 size 预留；事务失败清理本次未被已提交事件引用的媒体。
 
 ### 诊断图片直传国内 COS
 
-manifest 字段与 `schema_version=1` 保持不变。反馈截图（私有或公开）全部继续存本地，此流程适用于 MaaYuan 诊断图片和可选运行日志。两步接口复用上述连接码鉴权和用户请求配额，认证在正文读取前完成；complete 不再消耗子账号包/图片日额度。
+manifest 字段与 `schema_version=1` 保持不变。新反馈截图使用本地私有目录，此流程适用于 MaaYuan 诊断图片和可选运行日志。两步接口复用上述连接码鉴权和用户请求配额，认证在正文读取前完成；complete 不再消耗子账号包/图片日额度。
 
 1. `POST /open-api/maayuan/diagnostics/intents`，`Content-Type: application/json`，正文最多 68 KiB（内层 manifest 仍最多 64 KiB）：`{"manifest":{...},"uploads":[{"size":5934,"content_md5":"<16 字节 MD5 的 24 字符规范 Base64>"}]}`。uploads 必须与 manifest.images 按下标一一对应（密探 0～3 张、背包 1～12 张、星石 0～4 张），size 为整数 1～524288；拒绝未知字段、重复键、null（bag_cells 的 chosen / reading.count 和 star_summary 上述位置除外）与类型强转。子账号 packet/字节额度按声明 size 之和计；服务端在本步即预留图片额度、创建事件和问题组，图片为 pending，manifest 本地保存。
-2. 成功 200 返回 `{"status":"accepted","event_id":"...","uploads":[{"index":0,"method":"PUT","url":"https://<bucket>.cos.<region>.myqcloud.com/diagnostics/images/med_xxx.jpg?...","headers":{"Content-Type":"image/jpeg","Content-MD5":"...","Content-Length":"5934"},"expires_in":600}]}`。额度不足的 `accepted_without_images`、去重的 `duplicate` 返回空 uploads。COS 未启用返回 409 `{"status":"direct_upload_unavailable"}`；密探场景遇到 404/405/409 回退原 multipart 接口，背包场景按上节要求跳过失败。
+2. 成功 200 返回 `{"status":"accepted","event_id":"...","uploads":[{"index":0,"method":"PUT","url":"https://<bucket>.cos.<region>.myqcloud.com/diagnostics/images/med_xxx.jpg?...","headers":{"Content-Type":"image/jpeg","Content-MD5":"...","Content-Length":"5934"},"expires_in":600}]}`。额度不足的 `accepted_without_images`、去重的 `duplicate` 返回空 uploads。COS 未启用返回 409 `{"status":"direct_upload_unavailable"}`；密探场景仅在明确不支持直传时才可改用原 multipart 接口。接收关闭返回 404 和 `diagnostic_request_rejected`，此时停止发送，不切换接口或重放。背包场景按上节要求跳过失败。
 3. 客户端向每个 URL 直接 PUT 对应字节，按响应 headers 发头；签名覆盖对象 key、Host、Content-Type、Content-MD5、Content-Length。URL 必须是 HTTPS、默认端口或 443、主机以 `.myqcloud.com` 结尾、无 userinfo；不跟随重定向，单张超时 15 秒，失败不重试该张，继续下一张。URL/签名不得记录到日志、诊断或本地包。
 4. 全部尝试后，`POST /open-api/maayuan/diagnostics/{event_id}/complete`，同一连接码认证，JSON 正文 `{}`。只允许事件所属用户及绑定账号调用，重复调用幂等。服务端对 pending 图片只用 HEAD 核对存在性和大小，不下载正文。ready 表示大小符合声明和限额，尚未校验内容。不存在为 missing，大小不符先删除对象再记为 invalid，missing/invalid 释放预留额度且不重复释放。返回 `{"status":"completed","images":[{"index":0,"status":"ready"}]}`，图片状态可为 ready/missing/invalid。未调用 complete 的图片保持 pending。
 
@@ -321,7 +335,7 @@ manifest 字段与 `schema_version=1` 保持不变。反馈截图（私有或公
 
 图片与日志压缩字节合计消耗同一次 packet 字节配额，并共同预留 10 GiB 全局图片预算。仅 accepted 且带 log 时响应增加 `log_upload:{method:"PUT",url,headers:{"Content-Type":"application/gzip","Content-MD5":"...","Content-Length":"12345"},expires_in:600}`；预算不足仍为 accepted_without_images，uploads 为空且没有 log_upload；duplicate 也不返回日志上传地址。签名 URL 不入库、不写日志，DTO 的 toString 也不包含 URL。
 
-complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务端只用 HEAD 核对声明大小，状态规则同图片。管理端读取时校验 gzip、解压上限 16 MiB 和 UTF-8，内容无效时返回 404。事件有日志时响应增加 `log:{status:"ready"}`（或 missing/invalid），无日志时省略。状态变更和预算释放与图片共用事务条件更新；COS 临时故障保留 pending，允许重试。日志与图片保留 14 天，复用每小时过期清理。
+complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务端只用 HEAD 核对声明大小，状态规则同图片。管理端读取时校验 gzip、解压上限 16 MiB 和 UTF-8，内容无效时返回 404。事件有日志时响应增加 `log:{status:"ready"}`（或 missing/invalid），无日志时省略。状态变更和预算释放与图片共用事务条件更新；COS 临时故障保留 pending，允许重试。日志与图片自首次收件起保留 30 天，复用每小时过期清理。
 
 旧 multipart 通道不支持日志。发布顺序为先部署 YuanHub，再发布 MaaYuan；客户端带 log 的 intent 遇到旧服务端 400 时，去掉 log 重试一次，回退 multipart 时也不带日志。
 
@@ -351,7 +365,7 @@ complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务
 
 上述 stage/node 分支中，issue.node 为 `(direct)` 时回退 `stage:<stage>`，避免跨阶段合组；nodes 聚合时过滤该值（含已有列表），服务端字段校验仍接受它。operator/ocr_name 分组规则不变。
 
-仅管理端 `GET /events/{eventId}` 额外返回 `trace`（缺省空数组）、摘要 `issues[].node`、图片 `trace_index/node_roi`，以及可选 `log:{asset_id,status,size,expired}`（size 为压缩字节数，无日志时省略）。日志资产过期清理后保留事件引用，以提示「日志已过期（保留 14 天）」。证据区仅在有日志时显示运行日志小节，ready 可按需查看、下载 `<eventId>.log` 和复制；pending/missing/invalid 显示对应提示。日志文本以纯文本插值展示，不解析 HTML。详情抽屉以时间线展示步骤，突出当前组相关 issue 在同阶段最后一次未命中的节点，并为 last_frame 引用的步骤标「对应画面」。证据缩略图和大图叠加节点 ROI（黄色虚线）及识别框（命中绿 / 未命中红）；使用 resolution 坐标，并结合图片 roi 与 object-fit:contain 的实际内容区换算，缩放和容器尺寸变化时重新定位。旧事件无轨迹时明确显示未包含轨迹，证据加载、过期与重试行为保留。
+仅管理端 `GET /events/{eventId}` 额外返回 `trace`（缺省空数组）、摘要 `issues[].node`、图片 `trace_index/node_roi`，以及可选 `log:{asset_id,status,size,expired}`（size 为压缩字节数，无日志时省略）。日志资产过期清理后保留事件引用，以提示日志已过期。证据区仅在有日志时显示运行日志小节，ready 可按需查看、下载 `<eventId>.log` 和复制；pending/missing/invalid 显示对应提示。日志文本以纯文本插值展示，不解析 HTML。详情抽屉以时间线展示步骤，突出当前组相关 issue 在同阶段最后一次未命中的节点，并为 last_frame 引用的步骤标「对应画面」。证据缩略图和大图叠加节点 ROI（黄色虚线）及识别框（命中绿 / 未命中红）；使用 resolution 坐标，并结合图片 roi 与 object-fit:contain 的实际内容区换算，缩放和容器尺寸变化时重新定位。旧事件无轨迹时明确显示未包含轨迹，证据加载、过期与重试行为保留。
 
 `/open-api/maayuan-diagnostics/*` 的请求、结构化响应和 analysis 端点保持原契约：不增加 nodes、trace、issue.node 或图片 trace_index/node_roi，内联 manifest 同样保持既有字段投影；私有 manifest 附件仍是接收后保存的完整协议文件。没有新增或调整 AI 分析行为。
 
@@ -386,15 +400,14 @@ JWT 端点 `POST /user/integration-tokens` 接受 `{"name":"MaaYuan 诊断 AI","
 | `GET /user/open-api/tokens` | 无 | 当前用户连接元数据数组，不含明文 |
 | `GET /user/open-api/tokens/{tokenId}/secret` | 本人 Token ID | `{token}`；禁止缓存 |
 | `GET /user/open-api/tokens/{tokenId}/first-sync` | 本人 Token ID | 首次同步状态；禁止缓存 |
-| `PATCH /user/open-api/tokens/{tokenId}/scopes` | `{scopes:[...]}` | 更新后的连接元数据；完整替换 Scope，Token 不变 |
-| `DELETE /user/open-api/tokens/{tokenId}` | 本人 Token ID | 无业务数据 |
+| `PATCH /user/open-api/tokens/{tokenId}/scopes` | `If-Match`，正文 `{grant_scopes,revoke_scopes}` | 按明确选择增删权限，返回新版本，连接码不变 |
+| `DELETE /user/open-api/tokens/{tokenId}` | 本人 Token ID 和 `If-Match` | 无业务数据 |
 
 Scope 至少一个且不能重复或未知；每子账号最多五个 Token。创建与权限修改受 Beta 策略限制，撤销立即停止访问。常见错误 401/403/404/422/429。
 
-YuanAssist 预设连接（备注为 `YuanAssist`，且保留 `inventory:read`、`inventory:write`、`operator:scan:write`）的生效权限会随预设自动扩充，无需重新授权或更换连接码。
+列表和创建返回 `version`（带引号的条件值）、`authorization_version`、原持久化项 `stored_scopes`、授权上限 `granted_scopes` 与当前凭据权限 `scopes`。修改和撤销须原样传入所见 `version` 作为 `If-Match`。缺条件、旧全量替换或版本过期返回 409，请重新读取并确认。未提及项保留，撤销某项同时从上限移除。全部撤销请选择停止连接。站点暂停连接时仍可按原资格查看、缩权和停止。
 
-已有和新建的 YuanAssist 预设连接均包含 `operator:read`，可调用 `GET /open-api/operator/current` 和 `GET /open-api/operator/annotations` 读取绑定游戏账号的密探数据与养成状态。
-预设也包含 `operator:panel:read`，可调用[密探面板计算](./api-operator.md#连接码面板计算)。
+YuanAssist 新建使用 `preset_kind=YUANASSIST`。基础项为 `inventory:read`、`inventory:write`、`operator:scan:write`。另传 `confirmed_scopes` 明确包含全部申请项及 `operator:read`、`operator:panel:read`、`recruitment:read`、`recruitment:write`、`star:inventory:read`、`star:inventory:write`、`recruitment:sync:read`、`recruitment:sync:write`。后两项仅限预设，不可直接填写。普通招募暂停和同步写许可仍各自生效。撤销基础项会暂停相应补项，恢复时需再次用 `confirmed_scopes` 确认完整上限。旧码无需重新绑定，保留原有明确授权。已有双向招募同步仅延续可验证的原配对，上传还需同一配对的成功上传回执和站点写许可。备注、旧预设标签和预设更新均不能单独授予新权限。
 
 ```bash
 curl --fail-with-body "$BASE_URL/user/open-api/permissions"

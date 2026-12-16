@@ -4,7 +4,6 @@ import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.repository.FeedbackDiagnosticFilter
 import com.lhs.share.hub.service.media.MediaStorageService
-import com.lhs.share.hub.service.report.FeedbackAccessService
 import com.lhs.share.hub.service.report.FeedbackAgentAnalysisService
 import com.lhs.share.hub.service.report.FeedbackAgentImplementationInput
 import com.lhs.share.hub.service.report.FeedbackAgentReviewInput
@@ -39,7 +38,6 @@ class OpenApiFeedbackController(
     private val workflow: FeedbackWorkflowService,
     private val analysis: FeedbackAgentAnalysisService,
     private val mediaStorage: MediaStorageService,
-    private val access: FeedbackAccessService,
 ) {
     @GetMapping("/queue")
     fun queue(
@@ -96,13 +94,11 @@ class OpenApiFeedbackController(
     fun detail(
         @RequestHeader(value = "Authorization", required = false) authorization: String?,
         @PathVariable id: String,
-        @RequestParam(name = "include_reporter_email", defaultValue = "false") includeReporterEmail: Boolean,
     ): ResponseEntity<ApiResult<FeedbackAutomationDetailResponse>> {
         val principal = integrationTokens.validateAuthorization(authorization, IntegrationScope.FEEDBACK_READ)
         val detail = reports.getByIdForAutomation(principal.ownerUserId, id, principal.feedbackAreas)
-        val email = if (includeReporterEmail) access.reporterEmailFor(principal.ownerUserId, detail.reporter.id) else null
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(success(FeedbackAutomationDetailResponse.from(detail, email)))
+            .body(success(FeedbackAutomationDetailResponse.from(detail)))
     }
 
     @GetMapping("/{id}/events")

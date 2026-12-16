@@ -80,7 +80,7 @@ import { sendResetVCode, resetPassword } from '@/api/user.js'
 
 const router = useRouter()
 const route = useRoute()
-function authDestination(path) { return { path, query: { redirect: safeBetaRedirect(route.query.redirect, '/beta') } } }
+function authDestination(path) { return { path, query: { redirect: safeBetaRedirect(route.query.redirect) } } }
 const step = ref(1)
 const loading = ref(false)
 const sending = ref(false)

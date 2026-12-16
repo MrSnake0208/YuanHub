@@ -6,4 +6,10 @@ externalAnalysis	YUANHUB_FEATURE_EXTERNAL_ANALYSIS	BOOL	true	false	STRICT	true	-
 onlineShare	YUANHUB_FEATURE_ONLINE_SHARE	ENUM(full|structured|disabled)	full	disabled	STRICT	true	-	0.1.100
 shareOperatorBox	YUANHUB_FEATURE_SHARE_OPERATOR_BOX	BOOL	true	false	STRICT	true	onlineShare	0.1.100
 shareStarBag	YUANHUB_FEATURE_SHARE_STAR_BAG	BOOL	true	false	STRICT	true	onlineShare	0.1.100
-# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9
+thirdPartyConnections	YUANHUB_FEATURE_THIRD_PARTY_CONNECTIONS	BOOL	true	false	STRICT	true	-	0.1.100
+operatorMatch	YUANHUB_FEATURE_OPERATOR_MATCH	BOOL	true	false	STRICT	true	thirdPartyConnections	0.1.100
+syncDownload	YUANHUB_FEATURE_SYNC_DOWNLOAD	BOOL	true	false	STRICT	true	thirdPartyConnections	0.1.100
+dataSync	YUANHUB_FEATURE_DATA_SYNC	BOOL	true	false	COMPAT	true	thirdPartyConnections	0.1.100
+taskExecution	YUANHUB_FEATURE_TASK_EXECUTION	BOOL	true	false	STRICT	true	thirdPartyConnections	0.1.100
+diagnosticsIntake	YUANHUB_FEATURE_DIAGNOSTICS_INTAKE	BOOL	true	false	STRICT	false	thirdPartyConnections	0.1.100
+# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9,T1,T2,T3,T4

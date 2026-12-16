@@ -17,10 +17,13 @@ import org.springframework.data.mongodb.repository.MongoRepository
 import org.springframework.data.mongodb.repository.Query
 import org.springframework.data.mongodb.repository.Update
 import org.springframework.stereotype.Repository
+import java.time.Duration
 import java.time.Instant
 import java.util.Date
 
-private const val VISIBLE_UNREAD = "{'userId': ?0, 'readAt': null, '\$nor': [{'refType': 'FEEDBACK', 'refId': {'\$regex': '^rpt_diag_'}}]}"
+internal val NOTIFICATION_RETENTION: Duration = Duration.ofDays(180)
+
+private const val VISIBLE_UNREAD = "{'userId': ?0, 'createdAt': {'\$gt': ?1}, 'readAt': null, '\$nor': [{'refType': 'FEEDBACK', 'refId': {'\$regex': '^rpt_diag_'}}]}"
 
 /**
  * 通知仓储
@@ -33,8 +36,8 @@ interface NotificationRepository : MongoRepository<Notification, String> {
     /**
      * 按用户分页查询通知(按创建时间倒序)
      */
-    @Query("{'userId': ?0, '\$nor': [{'refType': 'FEEDBACK', 'refId': {'\$regex': '^rpt_diag_'}}]}", sort = "{'createdAt': -1}")
-    fun findByUserIdOrderByCreatedAtDesc(userId: String, pageable: Pageable): Page<Notification>
+    @Query("{'userId': ?0, 'createdAt': {'\$gt': ?1}, '\$nor': [{'refType': 'FEEDBACK', 'refId': {'\$regex': '^rpt_diag_'}}]}", sort = "{'createdAt': -1}")
+    fun findByUserIdOrderByCreatedAtDesc(userId: String, cutoff: Instant, pageable: Pageable): Page<Notification>
 
     /**
      * 按用户分页查询未读通知(按创建时间倒序)
@@ -43,17 +46,17 @@ interface NotificationRepository : MongoRepository<Notification, String> {
         VISIBLE_UNREAD,
         sort = "{'createdAt': -1}",
     )
-    fun findByUserIdAndReadAtIsNullOrderByCreatedAtDesc(userId: String, pageable: Pageable): Page<Notification>
+    fun findByUserIdAndReadAtIsNullOrderByCreatedAtDesc(userId: String, cutoff: Instant, pageable: Pageable): Page<Notification>
 
     /**
      * 统计用户未读通知数
      */
     @Query(VISIBLE_UNREAD, count = true)
-    fun countByUserIdAndReadAtIsNull(userId: String): Long
+    fun countByUserIdAndReadAtIsNull(userId: String, cutoff: Instant): Long
 
     @Query(VISIBLE_UNREAD)
-    @Update("{'\$set': {'readAt': ?1}}")
-    fun markVisibleUnreadAsRead(userId: String, readAt: Instant): Int
+    @Update("{'\$set': {'readAt': ?2}}")
+    fun markVisibleUnreadAsRead(userId: String, cutoff: Instant, readAt: Instant): Int
 
     fun findByRefTypeAndRefIdAndReadAtIsNull(refType: String, refId: String): List<Notification>
 }
@@ -69,6 +72,7 @@ class NotificationQueries(
             .append("refId", row.refId)
             .append("kind", Document("\$in", kinds.toList()))
             .append("readAt", null)
+            .append("createdAt", Document("\$gt", Date.from(row.createdAt.minus(NOTIFICATION_RETENTION))))
         val original = Document("kind", "\$kind").append("summary", "\$body").append("createdAt", "\$createdAt")
         val existing = Document("\$ne", listOf(Document("\$type", "\$createdAt"), "missing"))
         val legacy = Document("\$cond", listOf(existing, listOf(original), emptyList<Any>()))
@@ -97,7 +101,7 @@ class NotificationQueries(
     }
 
     fun visible(userId: String, manageKinds: Set<String>, side: String?, unreadOnly: Boolean): MongoQuery {
-        val criteria = Criteria.where("userId").`is`(userId)
+        val criteria = Criteria.where("userId").`is`(userId).and("createdAt").gt(Instant.now().minus(NOTIFICATION_RETENTION))
             .norOperator(Criteria.where("refType").`is`("FEEDBACK").and("refId").regex("^rpt_diag_"))
         if (unreadOnly) criteria.and("readAt").`is`(null)
         when (side) {
@@ -115,7 +119,7 @@ class NotificationQueries(
     fun tickets(ids: Set<String>): Map<String, FeedbackTicket> {
         if (ids.isEmpty()) return emptyMap()
         val query = MongoQuery(Criteria.where("_id").`in`(ids))
-        query.fields().include("type", "category", "area", "workArea", "content", "reporterUserId", "status")
+        query.fields().include("type", "category", "area", "workArea", "content", "reporterUserId", "status", "closedAt")
         return mongo.find(query, FeedbackTicket::class.java).associateBy { checkNotNull(it.id) }
     }
 }

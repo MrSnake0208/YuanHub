@@ -121,7 +121,11 @@ class OpenApiOperatorController(
         @RequestParam(required = false) game: String?,
     ): ApiResult<List<OperatorCurrentResponse>> {
         val principal = tokenService.validateAuthorization(authorization, OpenApiPermission.OPERATOR_READ)
-        return success(service.current(principal.userId, principal.accountId, game))
+        val bound = principal.game ?: accountService.requireAccount(principal.userId, principal.accountId).game
+        if (game != null && game != bound) {
+            throw OperatorApiException(HttpStatus.FORBIDDEN, "account_scope_mismatch", "只能读取连接绑定的游戏")
+        }
+        return success(service.current(principal.userId, principal.accountId, bound))
     }
 
     @PostMapping("/import")
@@ -199,7 +203,19 @@ class OpenApiOperatorController(
             "v2 cannot encode independent huaji or level breakthrough (including unknown); use operator v5",
         )
         val principal = tokenService.validateAuthorization(authorization, OpenApiPermission.OPERATOR_EXPORT)
-        return service.export(principal.userId, principal.accountId, null)
+        val bound = principal.game ?: accountService.requireAccount(principal.userId, principal.accountId).game
+        val document = service.export(principal.userId, principal.accountId, null)
+        return document.copy(
+            records = document.records.mapNotNull { record ->
+                when (record.game) {
+                    bound -> record
+                    null, "universal" -> record.copy(
+                        entries = record.entries.filter { catalogService?.getOperator(it.id)?.games?.contains(bound) == true },
+                    ).takeIf { it.entries.isNotEmpty() }
+                    else -> null
+                }
+            },
+        )
     }
 
     @Operation(

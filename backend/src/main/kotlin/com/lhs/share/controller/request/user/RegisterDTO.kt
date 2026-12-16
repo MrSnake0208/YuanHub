@@ -16,4 +16,5 @@ data class RegisterDTO(
     val password: String,
     // 邮箱验证码
     val registrationToken: String? = null,
+    val confirmation: com.lhs.share.hub.service.consent.RegistrationCommand? = null,
 )

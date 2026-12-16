@@ -15,31 +15,28 @@ class GlobalExceptionHandlerLoggingTest {
     private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
 
     @Test
-    fun `missing resource logs one-line error normally and stack trace in debug`() {
+    fun `resource names and exception details stay out of normal and debug logs`() {
         val originalLevel = logger.level
         val appender = ListAppender<ILoggingEvent>().apply { start() }
         logger.addAppender(appender)
 
         try {
-            logger.level = Level.INFO
-            handler.handleNoResourceFoundException(missingResourceException())
-
-            assertThat(appender.list).hasSize(1)
-            val normalEvent = appender.list.single()
-            assertThat(normalEvent.level).isEqualTo(Level.ERROR)
-            assertThat(normalEvent.formattedMessage).isEqualTo("请求资源不存在, resource: med_missing.png")
-            assertThat(normalEvent.throwableProxy).isNull()
-
-            appender.list.clear()
-            logger.level = Level.DEBUG
-            handler.handleNoResourceFoundException(missingResourceException())
-
-            assertThat(appender.list).hasSize(2)
-            assertThat(appender.list[0].level).isEqualTo(Level.ERROR)
-            assertThat(appender.list[0].throwableProxy).isNull()
-            assertThat(appender.list[1].level).isEqualTo(Level.DEBUG)
-            assertThat(appender.list[1].formattedMessage).isEqualTo("请求资源不存在详细信息")
-            assertThat(appender.list[1].throwableProxy).isNotNull()
+            for (level in listOf(Level.INFO, Level.DEBUG)) {
+                appender.list.clear()
+                logger.level = level
+                handler.handleNoResourceFoundException(missingResourceException())
+                handler.apiResultException(com.lhs.share.controller.response.ApiResultException(400, "secret-body"))
+                handler.handleException(
+                    RuntimeException("secret-body"),
+                    org.springframework.mock.web.MockHttpServletRequest("GET", "/secret-path"),
+                    org.springframework.mock.web.MockHttpServletResponse(),
+                )
+                assertThat(appender.list).hasSize(3)
+                appender.list.forEach {
+                    assertThat(it.formattedMessage).doesNotContain("med_missing.png", "secret-body", "secret-path")
+                    assertThat(it.throwableProxy).isNull()
+                }
+            }
         } finally {
             logger.detachAppender(appender)
             appender.stop()

@@ -153,8 +153,9 @@
                     <div class="fw-meta-group">
                       <span class="fw-meta-item fw-reporter">
                         <User :size="13" aria-hidden="true" /><strong>{{ reporterName(item) }}</strong>
-                        <span v-if="access.superAdmin && reporterContact && reporterContact.userId === currentUserId()" class="fw-reporter-email">{{ reporterContact.email }}</span>
                       </span>
+                      <FeedbackReporterContact v-if="access.superAdmin && currentUserId()" :key="currentUserId() + ':' + item.id"
+                        :ticket-id="item.id" :viewer="currentUserId()" />
                       <div v-if="isOpen(item) && item.viewerCanManage" class="fw-pop-anchor" data-workbench-popover="area">
                         <button class="fw-fact-btn touch-target" type="button" aria-label="调整板块" :aria-expanded="popover === 'area'" :disabled="actionBusy" @click="togglePopover('area')">{{ categoryLabel(item.workArea) }}<ChevronDown :size="13" aria-hidden="true" /></button>
                         <div v-if="popover === 'area'" class="fw-pop" role="group" aria-label="调整板块">
@@ -285,6 +286,7 @@ import { instanceAllows } from '@/config/instanceFeatures.js'
 import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminFeedbackMergeDialog from '@/components/feedback/AdminFeedbackMergeDialog.vue'
 import FeedbackWorkbenchComposer from '@/components/feedback/FeedbackWorkbenchComposer.vue'
+import FeedbackReporterContact from '@/components/feedback/FeedbackReporterContact.vue'
 import FeedbackTicketDetail from '@/components/feedback/FeedbackTicketDetail.vue'
 import FeedbackTicketWorkspace from '@/components/feedback/FeedbackTicketWorkspace.vue'
 import { feedbackCategoryLabel, feedbackProductForCategory } from '@/utils/feedbackCategories.js'
@@ -361,7 +363,6 @@ const filterCategory = ref('')
 const selectedId = ref('')
 const selectedListIndex = ref(-1)
 const selectedDetail = ref(null)
-const reporterContact = ref(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const replyContent = ref('')
@@ -728,9 +729,8 @@ async function loadFeedbackDetail(id, { background = false } = {}) {
     detailError.value = ''
   }
   try {
-    const { reporterEmail, ...detail } = await getManagedFeedback(id)
+    const detail = await getManagedFeedback(id)
     if (!isCurrentDetail(requestId, id, userId)) return
-    reporterContact.value = reporterEmail ? { email: reporterEmail, userId } : null
     replaceTicket(detail)
     if (!background && route.query.id === id) syncWorkbenchRoute()
     if (background) void loadFeedback({ background: true })
@@ -789,7 +789,6 @@ function resetDetail() {
   selectedId.value = ''
   selectedListIndex.value = -1
   selectedDetail.value = null
-  reporterContact.value = null
   detailError.value = ''
   cancelReply()
   mergeOpen.value = false

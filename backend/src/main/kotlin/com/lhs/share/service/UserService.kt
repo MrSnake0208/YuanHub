@@ -100,14 +100,14 @@ class UserService(
     /**
      * 用户注册(邮箱验证码模式)
      */
-    fun register(registerDTO: RegisterDTO): MaaUserInfo {
+    fun register(registerDTO: RegisterDTO, registration: String? = null): MaaUserInfo {
         val userName = registerDTO.userName.trim()
         check(userName.length >= 4) { "用户名长度应在4-24位之间" }
         check(!userRepository.existsByUserName(userName)) { "用户名已存在,请重新取个名字吧" }
 
         // 邮箱验证码校验
         val token = registerDTO.registrationToken?.trim().orEmpty()
-        emailService.verifyVCode(registerDTO.email, EmailCodePurpose.REGISTER, token)
+        emailService.verifyVCode(registerDTO.email, EmailCodePurpose.REGISTER, token, registration)
 
         val encoded = passwordEncoder.encode(registerDTO.password)
 
@@ -202,9 +202,9 @@ class UserService(
     }
 
     @Async
-    fun deliverCode(email: String, purpose: EmailCodePurpose) {
+    fun deliverCode(email: String, purpose: EmailCodePurpose, registration: String? = null) {
         val exists = userRepository.findByEmail(email) != null
-        if ((purpose == EmailCodePurpose.REGISTER) != exists) emailService.sendVCode(email, purpose)
+        if ((purpose == EmailCodePurpose.REGISTER) != exists) emailService.sendVCode(email, purpose, registration)
     }
 
     // ===== 只读查询(与原项目语义一致) =====

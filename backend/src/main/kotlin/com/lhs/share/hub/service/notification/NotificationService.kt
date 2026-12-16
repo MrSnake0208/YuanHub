@@ -4,6 +4,7 @@ import com.lhs.share.hub.controller.notification.response.NotificationEventRespo
 import com.lhs.share.hub.controller.notification.response.NotificationListResponse
 import com.lhs.share.hub.controller.notification.response.NotificationResponse
 import com.lhs.share.hub.controller.notification.response.NotificationSideCounts
+import com.lhs.share.hub.repository.NOTIFICATION_RETENTION
 import com.lhs.share.hub.repository.NotificationQueries
 import com.lhs.share.hub.repository.NotificationRepository
 import com.lhs.share.hub.repository.entity.Notification
@@ -130,6 +131,7 @@ class NotificationService(
         )
 
         val queries = feedback?.queries
+        val cutoff = Instant.now().minus(NOTIFICATION_RETENTION)
         val result = when {
             side != null -> {
                 checkNotNull(queries)
@@ -137,8 +139,8 @@ class NotificationService(
                 val count = queries.count(query)
                 PageImpl(queries.find(query, pageable), pageable, count)
             }
-            unreadOnly -> notificationRepository.findByUserIdAndReadAtIsNullOrderByCreatedAtDesc(userId, pageable)
-            else -> notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
+            unreadOnly -> notificationRepository.findByUserIdAndReadAtIsNullOrderByCreatedAtDesc(userId, cutoff, pageable)
+            else -> notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, cutoff, pageable)
         }
         val unread = if (unreadOnly && side == null) result.totalElements else getUnreadCount(userId)
         val manage = when {
@@ -165,7 +167,7 @@ class NotificationService(
      * 获取未读通知数
      */
     fun getUnreadCount(userId: String): Long {
-        return notificationRepository.countByUserIdAndReadAtIsNull(userId)
+        return notificationRepository.countByUserIdAndReadAtIsNull(userId, Instant.now().minus(NOTIFICATION_RETENTION))
     }
 
     /**
@@ -179,6 +181,9 @@ class NotificationService(
         val notification = notificationRepository.findById(notificationId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "通知不存在") }
 
+        if (notification.createdAt <= Instant.now().minus(NOTIFICATION_RETENTION)) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "通知不存在")
+        }
         if (notification.userId != userId) {
             throw ResponseStatusException(HttpStatus.FORBIDDEN, "无权操作他人的通知")
         }
@@ -197,10 +202,19 @@ class NotificationService(
      * @param userId 当前用户 id
      * @return 更新的通知数
      */
-    fun markAllRead(userId: String): Int = notificationRepository.markVisibleUnreadAsRead(userId, Instant.now())
+    fun markAllRead(userId: String): Int {
+        val now = Instant.now()
+        return notificationRepository.markVisibleUnreadAsRead(userId, now.minus(NOTIFICATION_RETENTION), now)
+    }
 
-    private fun responses(userId: String, rows: List<Notification>): List<NotificationResponse> =
-        feedback?.responses(userId, rows) ?: rows.map { it.toResponse() }
+    private fun responses(userId: String, rows: List<Notification>): List<NotificationResponse> {
+        val cutoff = Instant.now().minus(NOTIFICATION_RETENTION)
+        val retained = rows.map { row ->
+            val events = row.events.filter { it.createdAt > cutoff }
+            if (events.size == row.events.size) row else row.copy(events = events, eventCount = events.size)
+        }
+        return feedback?.responses(userId, retained) ?: retained.map { it.toResponse() }
+    }
 }
 
 private fun Notification.toResponse(): NotificationResponse = NotificationResponse(
@@ -243,6 +257,8 @@ class FeedbackNotificationCards(
         return rows.map { row ->
             val response = row.toResponse()
             val ticket = tickets[row.refId]?.takeIf { row.refType == "FEEDBACK" } ?: return@map response
+            val deadline = ticket.closedAt?.atZone(java.time.ZoneOffset.UTC)?.plusYears(1)?.toInstant()
+            if (deadline != null && deadline <= Instant.now()) return@map response.copy(body = "反馈已过保留期", events = emptyList())
             val area = FeedbackWorkflow.area(ticket)
             val manage = response.side == "manage"
             val visible = if (manage) {

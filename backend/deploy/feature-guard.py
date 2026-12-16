@@ -14,23 +14,35 @@ from zipfile import BadZipFile, ZipFile
 
 PREFIX = "YUANHUB_FEATURE_"
 PROFILE = "YUANHUB_INSTANCE_PROFILE"
+DOCUMENTS = "YUANHUB_DOCUMENTS_SHA256"
 PRESET = PREFIX + "PRESET"
 MANIFEST = "BOOT-INF/classes/yuanhub/feature-settings.tsv"
 HEADER = "key\tenvName\ttype\tfull\tcore\tpolicy\tpublic\trequires\tsince"
-PROTECTIONS = "# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9"
+SHARE_PROTECTIONS = "# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9"
+PROTECTIONS = SHARE_PROTECTIONS + ",T1,T2,T3,T4"
 LEGACY_FEATURES = {
     "publicMediaUpload": (PREFIX + "PUBLIC_MEDIA_UPLOAD", True),
     "samplePosts": (PREFIX + "SAMPLE_POSTS", False),
     "externalAnalysis": (PREFIX + "EXTERNAL_ANALYSIS", True),
 }
-FEATURES = {
+SHARE_FEATURES = {
     "onlineShare": (PREFIX + "ONLINE_SHARE", True),
     "shareOperatorBox": (PREFIX + "SHARE_OPERATOR_BOX", True),
     "shareStarBag": (PREFIX + "SHARE_STAR_BAG", True),
     "crossUserVisibility": (PREFIX + "CROSS_USER_VISIBILITY", True),
     **LEGACY_FEATURES,
 }
-DEPENDENCIES = {"shareOperatorBox": "onlineShare", "shareStarBag": "onlineShare",
+TOOLS = {
+    "thirdPartyConnections": (PREFIX + "THIRD_PARTY_CONNECTIONS", True),
+    "operatorMatch": (PREFIX + "OPERATOR_MATCH", True),
+    "syncDownload": (PREFIX + "SYNC_DOWNLOAD", True),
+    "dataSync": (PREFIX + "DATA_SYNC", True),
+    "taskExecution": (PREFIX + "TASK_EXECUTION", True),
+    "diagnosticsIntake": (PREFIX + "DIAGNOSTICS_INTAKE", False),
+}
+FEATURES = {**SHARE_FEATURES, **TOOLS}
+DEPENDENCIES = {**{key: "thirdPartyConnections" for key in TOOLS if key != "thirdPartyConnections"},
+                "shareOperatorBox": "onlineShare", "shareStarBag": "onlineShare",
                 "samplePosts": "crossUserVisibility"}
 MODES = ("full", "structured", "disabled")
 VIEWS = {"operator": "shareOperatorBox", "star": "shareStarBag"}
@@ -54,9 +66,23 @@ def read_env(path, kind, optional=False):
         require(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name) and name not in result, error)
         require(value and value.strip() == value and not re.search(r"""["'\\#\x00\r]""", value), error)
         require(name.startswith(PREFIX) == (kind == "features"), error)
+        require(name != DOCUMENTS or (kind == "backend" and re.fullmatch("[0-9a-f]{64}", value)), error)
         require(name != PROFILE or (kind == "backend" and value == "controlled"), error)
         result[name] = value
     return result
+
+
+def document_pin(root, backend):
+    pin = backend.get(DOCUMENTS)
+    require(pin or not backend.get(PROFILE), "controlled instance needs an approved document bundle")
+    if pin:
+        path = root / "shared/documents" / (pin + ".json")
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 4 * 1024 * 1024,
+                "missing document bundle")
+        payload = path.read_bytes()
+        require(hashlib.sha256(payload).hexdigest() == pin and json.loads(payload).get("approved") is True,
+                "invalid or unapproved document bundle")
+    return pin or ""
 
 
 def manifest(jar):
@@ -70,11 +96,11 @@ def manifest(jar):
     return lines
 
 
-def validate_manifest(lines, legacy=False):
+def validate_manifest(lines, legacy=False, sharing=False):
     require(lines and lines[0] == HEADER, "invalid feature manifest")
-    features = LEGACY_FEATURES if legacy else FEATURES
+    features = LEGACY_FEATURES if legacy else SHARE_FEATURES if sharing else FEATURES
     if not legacy:
-        require(lines[-1] == PROTECTIONS, "missing share protections")
+        require(lines[-1] == (SHARE_PROTECTIONS if sharing else PROTECTIONS), "missing instance protections")
         lines = lines[:-1]
     seen = set()
     for line in lines[1:]:
@@ -85,7 +111,8 @@ def validate_manifest(lines, legacy=False):
         name, public = features[key]
         spec = ["ENUM(full|structured|disabled)", "full", "disabled"] if key == "onlineShare" else ["BOOL", "true", "false"]
         dep = "-" if legacy else DEPENDENCIES.get(key, "-")
-        require((dep == "-" or dep in seen) and fields[1:-1] == [name, *spec, "STRICT", str(public).lower(), dep],
+        policy = "COMPAT" if key == "dataSync" else "STRICT"
+        require((dep == "-" or dep in seen) and fields[1:-1] == [name, *spec, policy, str(public).lower(), dep],
                 f"incompatible feature declaration: {key}")
         seen.add(key)
     require(seen == features.keys(), "JAR lacks required feature declarations")
@@ -100,20 +127,22 @@ def fingerprint(inputs):
     return "sha256:" + digest(inputs) if inputs else ""
 
 
-def resolve(profile, inputs, legacy=False):
+def resolve(profile, inputs, legacy=False, sharing=False):
     require(not profile or PRESET in inputs, "controlled instance requires explicit PRESET")
     preset = inputs.get(PRESET, "full")
     require(preset in ("full", "core"), "invalid PRESET")
-    features = LEGACY_FEATURES if legacy else FEATURES
+    features = LEGACY_FEATURES if legacy else SHARE_FEATURES if sharing else FEATURES
     supported = {name for name, _ in features.values()} | {PRESET}
     require(inputs.keys() <= supported, "unsupported feature")
+    if profile and not legacy and not sharing:
+        require(inputs.get(PREFIX + "EXTERNAL_ANALYSIS") != "true", "raw external analysis is unavailable on controlled instances")
     values, visible, items = {}, {}, {}
     for key, (name, public) in features.items():
         allowed = MODES if key == "onlineShare" else ("true", "false")
         if name in inputs:
             value, source = inputs[name], "override"
             require(value in allowed, f"invalid value for {name}")
-        elif profile:
+        elif profile and key != "dataSync":
             value, source = allowed[-1], "controlled-default"
         else:
             value, source = (allowed[0] if preset == "full" else allowed[-1]), f"preset({preset})"
@@ -161,12 +190,17 @@ def next_share(before, config):
     return after
 
 
-def validate_share(state, config):
+def validate_share_shape(state):
     require(state.keys() == {"epoch", "operator", "star", "locked", "operator_mode", "star_mode"}
             and state["locked"] is False and type(state["epoch"]) is int and 1 <= state["epoch"] < 2**63
             and all(type(state[v]) is int and 0 <= state[v] <= state["epoch"]
                     and (state[v] > 0 or state[v + "_mode"] != "disabled") for v in VIEWS)
-            and share_modes(config).items() <= state.items(), "invalid approved share state")
+            and all(state[v + "_mode"] in MODES for v in VIEWS), "invalid approved share state")
+
+
+def validate_share(state, config):
+    validate_share_shape(state)
+    require(share_modes(config).items() <= state.items(), "share modes differ from approved inputs")
 
 
 def share_bytes(state):
@@ -284,10 +318,10 @@ def freeze(shared, history, expected, transaction=None):
     return inputs
 
 
-def current(root, profile, legacy=False, resume=None):
+def current(root, profile, legacy=False, resume=None, sharing=False):
     path = root / "shared/features.env"
     inputs = read_env(path, "features", optional=True)
-    config = resolve(profile, inputs, legacy)
+    config = resolve(profile, inputs, legacy, sharing)
     managed = root / "state/features-managed"
     if os.path.lexists(managed) or path.is_symlink():
         require(path.is_symlink() and managed.is_symlink()
@@ -295,7 +329,7 @@ def current(root, profile, legacy=False, resume=None):
                 and path.resolve() == managed.resolve() / "features.env",
                 "missing managed feature snapshot")
         record = json.loads(path.resolve().with_name("feature-config.json").read_text())
-        validate_manifest(record["manifest"], legacy)
+        validate_manifest(record["manifest"], legacy, sharing)
         require(record["config"] == config, "active features or instance profile drifted")
         if not legacy:
             return inputs, config, *read_share(root, profile, config, record["share_state"], resume)
@@ -408,8 +442,39 @@ def check_install(root, profile):
     if not os.path.lexists(shared / "state/share-content.lock"):
         offline_baseline(root, profile)
         return
+    if needs_tool_upgrade(root):
+        sharing_baseline(root, profile)
+        return
     inputs, _, _, _ = current(root, profile)
     check_slot(root, (root / "state/active-slot").read_text().strip(), profile, inputs)
+
+
+def needs_tool_upgrade(root):
+    record = (root / "shared/features.env").resolve().with_name("feature-config.json")
+    return record.is_file() and json.loads(record.read_bytes())["manifest"][-1] == SHARE_PROTECTIONS
+
+
+def sharing_baseline(root, profile):
+    require_offline()
+    require(not os.path.lexists(root / "shared/state/share-transition.json"), "resume the pending transition first")
+    for path in (root / "history").glob("*/feature-config.json"):
+        record = json.loads(path.read_bytes())
+        require(record["manifest"][-1] != PROTECTIONS, "cannot reinitialize tool protections")
+    inputs, _, state, transaction = current(root, profile, sharing=True)
+    require(not transaction and not state["locked"], "share state is locked")
+    return inputs, state
+
+
+def upgrade_tools(root, profile, expected):
+    inputs, state = sharing_baseline(root, profile)
+    require((fingerprint(inputs) or "empty") == expected, "upgrade must preserve the approved inputs")
+    slot = (root / "state/active-slot").read_text().strip()
+    check_slot(root, slot, profile, inputs)
+    history = Path(tempfile.mkdtemp(dir=root / "history", prefix="tools-"))
+    if history.parent.stat().st_mode & 0o2000:
+        history.chmod(0o2750)
+    atomic_write(history / "candidate.env", (root / "shared/features.env").read_bytes())
+    promote(root, history, profile, slot, expected, state)
 
 
 def offline_baseline(root, profile):
@@ -426,6 +491,50 @@ def offline_baseline(root, profile):
     return None
 
 
+def share_handoff(root, profile, expected):
+    """Read the stopped source's last approved state. No account data or codes are exported."""
+    require_offline()
+    require(re.fullmatch(r"empty|sha256:[0-9a-f]{64}", expected), "invalid target fingerprint")
+    require(not os.path.lexists(root / "shared/state/share-transition.json"), "finish the pending transition first")
+    inputs, config, state, transaction = current(root, profile, sharing=needs_tool_upgrade(root))
+    require(not transaction and not state["locked"], "share state is locked")
+    slot = (root / "state/active-slot").read_text().strip()
+    require(slot in SLOTS and read_env(root / f"slots/{slot}.features.env", "features") == inputs,
+            "source slot differs from approved inputs")
+    record = (root / "state/features-managed/feature-config.json").read_bytes()
+    return dict(fingerprint=expected, source_state=state, reference="sha256:" + hashlib.sha256(record).hexdigest())
+
+
+def initial_share(config, expected, evidence, history):
+    modes = share_modes(config)
+    approved = set()
+    if evidence:
+        proof = Path(evidence).read_bytes()
+        attest = json.loads(proof)
+        require(attest.get("fingerprint") == expected and isinstance(attest.get("reference"), str)
+                and attest["reference"].strip(), "expected reviewed share history bound to the approved fingerprint")
+        if "source_state" in attest:
+            require(attest.keys() == {"source_state", "reference", "fingerprint"}
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}", attest["reference"]), "invalid source history")
+            source = attest["source_state"]
+            validate_share_shape(source)
+            atomic_write(history / "share-handoff.json", proof)
+            return next_share(source, config)
+        # An unguarded source can provide independently reviewed evidence for either view.
+        require(attest.keys() in ({"never_closed", "fingerprint", "reference"},
+                                  {"never_closed_views", "fingerprint", "reference"}), "ambiguous share evidence")
+        if attest.get("never_closed") is True:
+            approved = set(VIEWS)
+        else:
+            views = attest.get("never_closed_views")
+            require(isinstance(views, list) and views and all(v in VIEWS for v in views)
+                    and len(views) == len(set(views)), "invalid approved views")
+            approved = set(views)
+        atomic_write(history / "never-closed.evidence", proof)
+    closed = {v: int(v not in approved or modes[v + "_mode"] == "disabled") for v in VIEWS}
+    return dict(epoch=1, locked=False, **closed, **modes)
+
+
 def initialize(root, profile, expected, evidence=None):
     shared = root / "shared"
     previous = offline_baseline(root, profile)
@@ -439,16 +548,7 @@ def initialize(root, profile, expected, evidence=None):
     if previous is not None:
         require(inputs == previous, "first upgrade must preserve the old feature inputs")
     config = resolve(profile, inputs)
-    modes = share_modes(config)
-    if evidence:
-        proof = Path(evidence).read_bytes()
-        attestation = json.loads(proof)
-        require(attestation.get("never_closed") is True and attestation.get("fingerprint") == expected
-                and isinstance(attestation.get("reference"), str) and attestation["reference"].strip(),
-                "expected reviewed never-closed evidence bound to the approved fingerprint")
-        atomic_write(history / "never-closed.evidence", proof)
-    closed = {v: int(not evidence or modes[v + "_mode"] == "disabled") for v in VIEWS}
-    state = dict(epoch=1, locked=False, **closed, **modes)
+    state = initial_share(config, expected, evidence, history)
     directory = shared / "state"
     directory.mkdir(exist_ok=True)
     with (directory / "share-content.lock").open("xb") as lock:
@@ -468,14 +568,26 @@ def main(action, path, *args):
     shared = root / "shared"
     backend = read_env(shared / "backend.env", "backend")
     profile = backend.get(PROFILE)
+    if action != "share-handoff":
+        pin = document_pin(root, backend)
+        if action == "documents":
+            print(pin)
+            return
+        if action == "start":
+            require(os.environ.get(DOCUMENTS, "") == pin, "document bundle and systemd environment differ")
+    if action == "share-handoff":
+        with (root / "state/feature-deploy.lock").open("r") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            print(json.dumps(share_handoff(root, profile, *args), sort_keys=True))
+        return
     if action == "check-install":
         require("YUANHUB_RELEASE_METADATA_TOKEN" in backend, "missing release metadata token")
         check_install(root, profile)
         return
-    if action == "initialize":
+    if action in ("initialize", "upgrade-tools"):
         with (root / "state/feature-deploy.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            initialize(root, profile, *args)
+            (initialize if action == "initialize" else upgrade_tools)(root, profile, *args)
         return
     inputs, config, state, transaction = current(root, profile, resume=args[0] if action == "resume" else None)
     if action == "resume":
@@ -494,7 +606,7 @@ def main(action, path, *args):
         print(json.dumps(check_slot(root, args[0], profile, inputs)))
     elif action == "preflight":
         protocol, jar, slot, history, *expected = args
-        require(protocol == "I1-I9" and slot in SLOTS, "upgrade the deployment script first")
+        require(protocol == "I1-I9,T1-T4" and slot in SLOTS, "upgrade the deployment script first")
         read_env(root / f"slots/{slot}.env", "slot", optional=True)
         require(manifest(jar), "target JAR lacks a feature manifest")
         if expected:

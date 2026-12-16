@@ -1,5 +1,6 @@
 package com.lhs.share.openapi
 
+import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.lhs.share.controller.response.ApiResultException
@@ -89,6 +90,7 @@ class OpenApiRecruitmentSyncResultMongoTest : RecruitmentSyncContractFixture() {
 
     @Test
     fun `download preserves private rows and unselected baseline and ack advances only frozen common facts once`() {
+        val before = fenceAfterIssuance()
         seed()
         val frozen = input(raw.replace("\"source\":\"manual\"", "\"note\":\"本机独有\",\"source\":\"manual\""))
         val request = choose(frozen)
@@ -111,7 +113,7 @@ class OpenApiRecruitmentSyncResultMongoTest : RecruitmentSyncContractFixture() {
         assertEquals(4, doc.path("archive_revision").asInt())
         assertEquals(archive, mongo.findById("u:a", RecruitmentArchive::class.java))
         assertEquals(event, mongo.findById("row", RecruitmentEvent::class.java))
-        assertEquals(0L, accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence)
+        assertEquals(before, accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence)
         val retryPreview = preview(frozen, receipt).put("direction", "download")
         assertEquals("sync_pending", call("preview", retryPreview, expected = 409).path("code").asText())
         mongo.save(event.copy(note = "后来又改了"))
@@ -198,7 +200,7 @@ class OpenApiRecruitmentSyncResultMongoTest : RecruitmentSyncContractFixture() {
     fun `receipt and document are connection bound and late ack after epoch change fails`() {
         seed()
         val receipt = call("commit", choose(input()))
-        val other = tokens.generate("u", "a", base, "YuanAssist").token
+        val other = tokens.generatePreset("a", base).token
         fetch(receipt, token = other, expected = 409)
         fetch(receipt, true, other, 409)
         call("ack", ack(receipt), other, 409)
@@ -270,11 +272,11 @@ class OpenApiRecruitmentSyncResultMongoTest : RecruitmentSyncContractFixture() {
     @Test
     fun `preset switch grants write only automatically and cannot authorize an unselected plan`() {
         val enabled = tokenService(true)
-        val created = enabled.generate("u", "a", base, "YuanAssist")
+        val created = enabled.generatePreset("a", base)
         assertTrue("recruitment:sync:write" in created.scopes)
         assertFalse("recruitment:sync:write" in tokens.list("u").single().scopes)
         enabled.validateAuthorization("Bearer " + created.token, OpenApiPermission.RECRUITMENT_SYNC_WRITE)
-        assertThrows(ApiResultException::class.java) { enabled.updateScopes("u", created.tokenId, base + "recruitment:sync:write") }
+        assertThrows(ApiResultException::class.java) { enabled.updateScopes("u", created.tokenId, created.version, OpenApiTokenScopesUpdateRequest(base + "recruitment:sync:write")) }
         val frozen = input()
         val pair = call("pair", frozen, created.token)
         val plan = call("preview", preview(frozen, pair), created.token)

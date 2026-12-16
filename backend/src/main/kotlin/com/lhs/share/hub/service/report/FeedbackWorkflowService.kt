@@ -7,6 +7,7 @@ import com.lhs.share.hub.repository.FeedbackTicketRepository
 import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
 import com.lhs.share.hub.repository.entity.FeedbackParking
 import com.lhs.share.hub.repository.entity.FeedbackTicket
+import com.lhs.share.hub.repository.entity.requireRetained
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
 import com.lhs.share.hub.service.notification.NotificationService
 import org.springframework.http.HttpStatus
@@ -26,7 +27,7 @@ class FeedbackWorkflowService(
 ) {
     private fun ticket(id: String): FeedbackTicket = tickets.findById(id).orElseThrow {
         ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $id")
-    }
+    }.also { it.requireRetained() }
 
     private fun active(ticket: FeedbackTicket) {
         if (!FeedbackWorkflow.isActive(ticket)) throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已结束或合并")

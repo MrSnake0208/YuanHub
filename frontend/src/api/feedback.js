@@ -5,8 +5,7 @@ import { feedbackDiagnostics } from '../config/buildInfo.js'
 import { isFeedbackType } from '../utils/feedbackPublic.js'
 
 // 创建反馈。type 是反馈类型，category 是后端提供的反馈板块。
-// diagnostics 始终取自本次构建实际运行的前端版本，与 clientInfoConsent 无关：
-// clientInfoConsent 只控制 IP / User-Agent；publicConsent 单独控制管理员公开授权。
+// 只在本单主动勾选时附送设备与版本信息。
 export async function createFeedback(payload) {
   const rawType = String(payload.type || 'OTHER').trim().toUpperCase()
   const rawCategory = String(payload.category || '').trim().toUpperCase()
@@ -23,9 +22,9 @@ export async function createFeedback(payload) {
     content: payload.content,
     media_ids: payload.mediaIds || [],
     public_consent: payload.publicConsent === true && instanceAllows('crossUserVisibility'),
-    client_info_consent: Boolean(payload.clientInfoConsent),
-    diagnostics: feedbackDiagnostics()
+    client_info_consent: payload.clientInfoConsent === true
   }
+  if (body.client_info_consent) body.diagnostics = feedbackDiagnostics()
   // 标题仍兼容旧请求；私人表单不发送标题。
   if (title) body.title = title
   const data = await request('/v1/reports', { method: 'POST', auth: true, body })
@@ -58,7 +57,7 @@ export function normalizeFeedbackMessage(message) {
       : Boolean(message.isAdmin ?? message.is_admin ?? false),
     createdAt: message.createdAt ?? message.created_at ?? null,
     images: Array.isArray(message.images) ? message.images.map(image => ({
-      ...image, privateStorage: Boolean(image.privateStorage ?? image.private_storage)
+      ...image, url: '', privateStorage: (image.privateStorage ?? image.private_storage) === true
     })) : [],
     files: Array.isArray(message.files)
       ? message.files.map(file => ({
@@ -358,7 +357,13 @@ export async function getManagedFeedback(id) {
     `/v1/admin/feedback/${encodeURIComponent(id)}`, { auth: true, cache: 'no-store' }
   )
   const report = normalizeFeedback(detail)
-  return { ...report, parking: report.parking ?? null, reporterEmail: reporterEmail ?? reporter_email ?? null }
+  return { ...report, parking: report.parking ?? null }
+}
+
+export function revealReporterContact(id, purpose, password, expectedUserId, signal) {
+  return request(`/v1/admin/feedback/${encodeURIComponent(id)}/reporter-contact`, {
+    method: 'POST', auth: true, cache: 'no-store', expectedUserId, signal, body: { purpose, password }
+  })
 }
 
 export function downloadFeedbackAttachment(reportId, mediaId) {

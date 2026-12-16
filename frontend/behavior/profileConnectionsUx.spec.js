@@ -9,7 +9,7 @@ import { publishAccountList } from '../src/store/accountList.js'
 import { listAccounts } from '../src/api/accounts.js'
 import { MAAYUAN_REQUIRED_SCOPES, FALLBACK_DESCRIPTIONS } from '../src/utils/openApiToken.js'
 import { dialog } from '../src/utils/dialog.js'
-import { getOpenApiTokens, getOpenApiTokenSecret, getOpenApiPermissions, updateOpenApiTokenScopes, deleteOpenApiToken, generateOpenApiToken } from '../src/api/openApi.js'
+import { getConnectionFirstSync, getOpenApiTokens, getOpenApiTokenSecret, getOpenApiPermissions, updateOpenApiTokenScopes, deleteOpenApiToken, generateOpenApiToken } from '../src/api/openApi.js'
 
 const body = new DOMWrapper(document.body)
 const modal = () => body.get('.profile-connect-mask [role="dialog"]')
@@ -26,6 +26,9 @@ const openApi = async wrapper => {
 }
 const createdToken = { account_id: 'acc-a', account_name: '大号', token_id: 'tok-new', token: 'synthetic-secret', remark: 'MaaYuan', scopes: MAAYUAN_REQUIRED_SCOPES }
 
+vi.mock('../src/store/accountChoices.js', () => ({ accountChoices: { value: { owner: 'user-a', docs: { enabled: false } } } }))
+const allowed = vi.hoisted(() => vi.fn(() => true))
+vi.mock('../src/config/instanceFeatures.js', async importOriginal => ({ ...await importOriginal(), instanceAllows: allowed }))
 const routeState = vi.hoisted(() => ({ query: {} }))
 vi.mock('vue-router', () => ({ useRoute: () => routeState }))
 vi.mock('../src/store/auth.js', async () => { const { reactive } = await import('vue'); return { auth: reactive({ userInfo: { id: 'user-a', user_name: '测试用户' }, isLoggedIn: true, adminAccess: null }) } })
@@ -37,15 +40,16 @@ vi.mock('../src/store/activeAccount.js', async () => {
 vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn().mockResolvedValue([{ id: 'acc-a', name: '大号', game: '代号鸢' }]) }))
 vi.mock('../src/api/openApi.js', () => ({
   deleteOpenApiToken: vi.fn(), generateOpenApiToken: vi.fn(), getOpenApiPermissions: vi.fn().mockResolvedValue([]),
-  getOpenApiTokens: vi.fn(), getOpenApiTokenSecret: vi.fn(), updateOpenApiTokenScopes: vi.fn()
+  getConnectionFirstSync: vi.fn(), getOpenApiTokens: vi.fn(), getOpenApiTokenSecret: vi.fn(), updateOpenApiTokenScopes: vi.fn()
 }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 
-const token = { token_id: 'tok-a', account_id: 'acc-a', account_name: '大号', remark: '旧连接', scopes: [] }
-const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { AccountBackupCard: true, OperatorMatchConnection: true, IntegrationReaderConnection: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
+const token = { version: 'v1', token_id: 'tok-a', account_id: 'acc-a', account_name: '大号', remark: '旧连接', scopes: [] }
+const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { AccountChoices: true, ShareRevocation: true, AccountBackupCard: true, OperatorMatchConnection: true, IntegrationReaderConnection: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  allowed.mockReturnValue(true)
   routeState.query = {}
   routeState.hash = ''
   auth.userInfo = { id: 'user-a', user_name: '测试用户' }
@@ -153,7 +157,7 @@ it('MaaYuan 弹窗在授权前提示扫描影响，创建后可复制连接码',
   expect(modal().get('.cd-grant-col.is-allow').findAll('li')).toHaveLength(4)
   expect(modal().get('form .cd-warn-note').attributes('role')).toBe('note')
   await modal().get('form').trigger('submit'); await flushPromises()
-  expect(generateOpenApiToken).toHaveBeenCalledWith({ accountId: 'acc-a', remark: 'MaaYuan', scopes: MAAYUAN_REQUIRED_SCOPES })
+  expect(generateOpenApiToken).toHaveBeenCalledWith({ expectedUserId: 'user-a', accountId: 'acc-a', remark: 'MaaYuan', scopes: MAAYUAN_REQUIRED_SCOPES })
   await modal().get('.cd-btn-copy').trigger('click'); await flushPromises()
   expect(navigator.clipboard.writeText).toHaveBeenCalledWith(createdToken.token)
   expect(modal().get('.cd-next-hint').text()).toContain('仅创建连接码不表示同步成功。')
@@ -186,7 +190,7 @@ it('补权限与停止连接使用站内危险确认；取消或账号切换后�
   dialog.confirm.mockResolvedValueOnce(true)
   await wrapper.get('.btn-upgrade').trigger('click')
   await flushPromises()
-  expect(updateOpenApiTokenScopes).toHaveBeenCalledWith('tok-a', ['inventory:write', 'calendar:read', ...MAAYUAN_REQUIRED_SCOPES.slice(1)])
+  expect(updateOpenApiTokenScopes).toHaveBeenCalledWith('tok-a', { expectedUserId: 'user-a', version: 'v1', grant: MAAYUAN_REQUIRED_SCOPES.slice(1), revoke: [] })
   expect(generateOpenApiToken).not.toHaveBeenCalled()
   dialog.confirm.mockClear()
   dialog.confirm.mockResolvedValueOnce(false)
@@ -196,7 +200,7 @@ it('补权限与停止连接使用站内危险确认；取消或账号切换后�
   await wrapper.get('.btn-stop').trigger('click')
   await flushPromises()
   expect(dialog.confirm).toHaveBeenCalledTimes(2)
-  expect(deleteOpenApiToken).toHaveBeenCalledWith('tok-a')
+  expect(deleteOpenApiToken).toHaveBeenCalledWith('tok-a', 'v1', 'user-a')
   wrapper.unmount()
 })
 
@@ -234,7 +238,7 @@ it('创建时完整显示一次，关闭后仍可在现有连接中复制', asyn
   expect(dialog.confirm).not.toHaveBeenCalled()
   await wrapper.get('.sub-actions .btn-copy').trigger('click')
   await flushPromises()
-  expect(getOpenApiTokenSecret).toHaveBeenCalledWith('tok-new')
+  expect(getOpenApiTokenSecret).toHaveBeenCalledWith('tok-new', 'user-a')
   expect(navigator.clipboard.writeText).toHaveBeenCalledWith('synthetic-secret')
   expect(wrapper.text()).not.toContain('synthetic-secret')
   wrapper.unmount()
@@ -259,7 +263,7 @@ it('iOS/WebKit 异步取码会在点击手势内先启动 clipboard.write', asyn
     await flushPromises()
     await wrapper.get('.sub-actions .btn-copy').trigger('click')
 
-    expect(getOpenApiTokenSecret).toHaveBeenCalledWith('tok-a')
+    expect(getOpenApiTokenSecret).toHaveBeenCalledWith('tok-a', 'user-a')
     expect(write).toHaveBeenCalledTimes(1)
     expect(writeText).not.toHaveBeenCalled()
 
@@ -375,7 +379,7 @@ it('取消放弃 API 凭证草稿会保留账号、权限和备注，不额外�
 it('权限详情保留完整授权信息，无法识别时提供重读且不冒充已授权', async () => {
   getOpenApiTokens.mockResolvedValue([
     token,
-    { ...token, token_id: 'full', scopes: MAAYUAN_REQUIRED_SCOPES },
+    { ...token, token_id: 'full', remark: 'MaaYuan', scopes: MAAYUAN_REQUIRED_SCOPES },
     { ...token, token_id: 'single', scopes: ['calendar:read'] },
   ])
   const wrapper = render(); await flushPromises()
@@ -669,5 +673,48 @@ it('页头快捷切换更新默认连接目标，但保留手动绑定且不筛�
   activeAccount.id = 'acc-b'; await flushPromises()
   expect(modal().get('select').element.value).toBe('acc-a')
   expect(generateOpenApiToken).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+it('站点关闭时保留撤销和预设单项缩权，不再允许复制或创建', async () => {
+  allowed.mockReturnValue(false)
+  getOpenApiPermissions.mockResolvedValue([{ scope: 'inventory:read' }, { scope: 'inventory:write' }])
+  getOpenApiTokens.mockResolvedValue([{ ...token, preset_kind: 'YUANASSIST', scopes: ['inventory:read'],
+    granted_scopes: ['inventory:read', 'recruitment:sync:write'], stored_scopes: ['inventory:read'] }])
+  const wrapper = render()
+  await flushPromises()
+  expect(wrapper.find('.btn-create-api').exists()).toBe(false)
+  expect(wrapper.find('.btn-copy').exists()).toBe(false)
+  expect(wrapper.find('.btn-stop').exists()).toBe(true)
+  await wrapper.get('.btn-edit-scopes').trigger('click')
+  await flushPromises()
+  expect(modal().find('input[value="inventory:write"]').exists()).toBe(false)
+  await modal().get('input[value="recruitment:sync:write"]').setValue(false)
+  await modal().get('form').trigger('submit')
+  await flushPromises()
+  expect(updateOpenApiTokenScopes).toHaveBeenCalledWith('tok-a', {
+    version: 'v1', expectedUserId: 'user-a', grant: [], revoke: ['recruitment:sync:write']
+  })
+  wrapper.unmount()
+})
+
+it('暂停上传保留已核实历史，其他档案的迟到结果不显示为同步成功', async () => {
+  allowed.mockImplementation(key => key !== 'dataSync')
+  getOpenApiTokens.mockResolvedValue([{ ...token, scopes: ['inventory:write'] }])
+  const receipt = { connection_id: 'tok-a', account_id: 'acc-a', record_id: 'one', synced: true, synced_at: '2026-01-01T12:30:00Z' }
+  getConnectionFirstSync.mockResolvedValueOnce(receipt).mockResolvedValueOnce({ ...receipt, account_id: 'acc-b' })
+  const wrapper = render()
+  await flushPromises()
+  const row = wrapper.get('.sub-row')
+  const verify = row.get('.sub-meta-line .btn-text-muted')
+  await verify.trigger('click')
+  await flushPromises()
+  expect(getConnectionFirstSync).toHaveBeenCalledWith('tok-a', 'user-a')
+  expect(row.text()).toContain('首次同步于')
+  expect(row.text()).toContain('上传已暂停')
+  await verify.trigger('click')
+  await flushPromises()
+  expect(row.text()).not.toContain('首次同步于')
+  expect(row.text()).toContain('暂时无法确认同步记录')
   wrapper.unmount()
 })

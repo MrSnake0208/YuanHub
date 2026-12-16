@@ -50,6 +50,20 @@ it.each(['guest', 'waiting', 'error'])('无资格状态 %s 的公共出口可离
   wrapper.unmount()
 })
 
+it.each([
+  [undefined, '/'],
+  ['/inventory?tab=rewards#today', '/inventory?tab=rewards#today'],
+  ['/beta?redirect=%2Finventory', '/'],
+  ['//outside.example.com', '/']
+])('内测页的登录入口直接携带原目标 %s，不嵌套内测页', (redirect, expected) => {
+  auth.isLoggedIn = false
+  route.query = { redirect }
+  const wrapper = renderBeta()
+  const login = wrapper.findAllComponents(RouterLinkStub).find(link => link.props('to')?.path === '/login')
+  expect(login.props('to').query.redirect).toBe(expected)
+  wrapper.unmount()
+})
+
 it('被守卫带到内测页时说明来源、资格和回跳动作', () => {
   route.query = { redirect: '/inventory?tab=rewards' }
   beta.campaign = { accessMode: 'BETA', publicState: 'OPEN_REGISTRATION' }

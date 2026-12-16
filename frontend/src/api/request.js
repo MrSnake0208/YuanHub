@@ -114,9 +114,16 @@ export async function request(
   { method = "GET", body, auth = false, expectedUserId, betaPrompt = false, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
 ) {
   const gameChange = /^\/v1\/accounts\/[^/]+\/game(?:-check)?$/.test(path)
+  const sensitive = gameChange || /^\/(?:user\/(?:open-api\/tokens?|operator-match\/connections|integration-tokens)|v1\/operator\/training-run)(?:\/|\?|$)/.test(path) ||
+    /^\/v1\/admin\/feedback\/[^/]+\/reporter-contact$/.test(path)
+  // 只有绑定本人、没有明文密钥的只读列表允许在同一会话内续期一次。
+  const connectionList = auth && expectedUserId && method === 'GET' && body === undefined &&
+    ['/user/open-api/tokens', '/user/operator-match/connections', '/user/integration-tokens'].includes(path)
+  const allowRefresh = !sensitive || connectionList
+  let listSession
   let refreshed = false
   const session = readSession
-  const read = !signal && auth && method === 'GET' && !raw && !multipart && body === undefined && responseType === 'json' && readScope(path)
+  const read = !sensitive && !signal && auth && method === 'GET' && !raw && !multipart && body === undefined && responseType === 'json' && readScope(path)
   let cacheOwner
   let writeStarted = false
   let writeOwner
@@ -126,7 +133,9 @@ export async function request(
 
   // Opt-in identity binding: a late 401 must not replay one user's command as another user.
   function assertIdentity(store) {
-    const changedSession = read && session !== readSession
+    if (connectionList) listSession ??= store.sessionGeneration
+    const changedSession = (read && session !== readSession) ||
+      (connectionList && (store.endingSession || listSession !== store.sessionGeneration))
     const boundUser = expectedUserId === undefined ? cacheOwner : expectedUserId
     if (changedSession || (boundUser !== undefined && (!store?.accessToken || !boundUser || String(store.userInfo?.id || '') !== String(boundUser)))) {
       throw requestError('登录身份已变化，请刷新后重试。', 401, { error: { code: 'request_identity_changed' } })
@@ -200,11 +209,14 @@ export async function request(
     if (!betaChecked) await checkBetaAccess()
     if (auth) assertIdentity(store)
     const opts = { method, headers };
-    if (gameChange) {
-      if (store?.endingSession || store?.accessToken !== usedToken) throw requestError('登录身份已变化，请重新检查。', 401)
-      Object.assign(opts, { redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' })
+    if (path === '/user/register' || path === '/user/sendRegistrationToken') {
+      Object.assign(opts, { redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })
     }
-    if (cache || fresh || betaChecked) opts.cache = cache || 'no-cache'
+    if (sensitive) {
+      if (store?.endingSession || store?.accessToken !== usedToken) throw requestError('登录身份已变化，请重新检查。', 401)
+      Object.assign(opts, { redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })
+    }
+    if (!sensitive && (cache || fresh || betaChecked)) opts.cache = cache || 'no-cache'
     if (multipart) {
       // body 是调用方构造的 FormData，原样透传
       opts.body = body;
@@ -268,7 +280,8 @@ export async function request(
       timeout.cancel()
     }
 
-    if (gameChange && (store?.endingSession || store?.accessToken !== usedToken)) throw requestError('登录身份已变化，请重新检查。', 401)
+    if (connectionList) assertIdentity(store)
+    else if (sensitive && (store?.endingSession || store?.accessToken !== usedToken)) throw requestError('登录身份已变化，请重新检查。', 401)
     if (blobResult) return blobResult
 
     // 统一提取业务状态码与错误信息：
@@ -291,6 +304,12 @@ export async function request(
       void markDisabled(payload.error.feature)
       throw betaFailure
     }
+    if (auth && res.status === 409 && ['account_confirmation_required', 'purpose_review_required'].includes(payload?.error?.code)) {
+      if (usedToken === store?.accessToken && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('yuanhub:choices-required'))
+      }
+      throw betaFailure
+    }
     if (isBetaAccessError(betaFailure) && !path.startsWith('/v1/beta/')) {
       const { beta } = await import('../store/beta.js')
       beta.invalidate(betaFailure.status === 503 ? betaFailure.message : '')
@@ -299,7 +318,7 @@ export async function request(
     }
 
     async function refreshAccessAfterForbidden() {
-      if (!auth || path === '/v1/admin/access/me') return
+      if (!auth || sensitive || path === '/v1/admin/access/me') return
       const mod = await import('../store/auth.js')
       assertIdentity(mod.auth)
       if (mod.auth && mod.auth.refreshAdminAccess) {
@@ -348,7 +367,7 @@ export async function request(
     if (raw) {
       if (res.ok && statusCode !== 401 && statusCode !== 403) return payload;
       // 401 且需认证：静默刷新并重放一次
-      if (statusCode === 401 && auth && !refreshed && !gameChange) {
+      if (statusCode === 401 && auth && !refreshed && allowRefresh) {
         refreshed = true;
         return handleUnauthorized();
       }
@@ -366,7 +385,7 @@ export async function request(
     }
 
     // 401 且需要认证：静默刷新一次并重放
-    if (statusCode === 401 && auth && !refreshed && !gameChange) {
+    if (statusCode === 401 && auth && !refreshed && allowRefresh) {
       refreshed = true;
       return handleUnauthorized();
     }
@@ -376,7 +395,7 @@ export async function request(
     throw requestError(message || "请求失败", statusCode, payload);
   }
 
-  const canDedupe = !signal &&
+  const canDedupe = !sensitive && !signal &&
     String(method).toUpperCase() === 'GET' &&
     body === undefined &&
     !multipart &&

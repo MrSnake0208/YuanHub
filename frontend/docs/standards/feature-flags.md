@@ -4,9 +4,8 @@
 
 Deploy the matching backend first. `src/config/instanceFeatures.js` reads
 `GET /v1/public/config` without credentials, redirects or persistent caching.
-Schema 1 exposes `onlineShare` (`disabled`, `structured`, or `full`) and five booleans
-(`shareOperatorBox`, `shareStarBag`, `crossUserVisibility`, `publicMediaUpload`, and
-`externalAnalysis`). The sample post flag stays server-side.
+Schema 1 exposes `onlineShare` (`disabled`, `structured`, or `full`) and ten booleans
+(`shareOperatorBox`, `shareStarBag`, `crossUserVisibility`, `publicMediaUpload`, `externalAnalysis`, `thirdPartyConnections`, `operatorMatch`, `syncDownload`, `dataSync`, and `taskExecution`). The sample post and diagnostic intake flags stay server-side.
 Build flags, account permissions, ownership and Beta checks still apply.
 
 A view needs an explicit, unexpired `true` and a share mode of `structured` or
@@ -28,6 +27,18 @@ The profile panel still allows authorized owners to list and revoke tokens.
 Closing the panel or losing availability clears any displayed secret. See the
 [instance configuration guide](../../../backend/deploy/instance-features.md)
 for the deployment contract and exceptions for private uploads and editors.
+
+## Site transition
+
+A move alone keeps the existing account, its original scopes and the current choice history. A response with `continuing=true` requires no checkbox or countdown. Never turn that status into an acceptance or an age declaration. Only a new registration starts the two-step age and terms flow. A later change can affect just one purpose. Follow the [registration contract](../api-contract.md#文档与注册) and [document release guide](../../../backend/deploy/document-bundle.md). Same-origin deployments must route `/documents/` to the backend before the SPA fallback.
+
+Optionally set `YUANHUB_LEGACY_SHARE_ORIGIN` in the frontend workflows, or `VITE_LEGACY_SHARE_ORIGIN` for local builds, to one exact lowercase HTTPS origin, e.g. `https://old.example.com`, without a path or trailing slash. Pasting a matching old link only extracts its code. The browser makes no request to that host. Opening an old link directly requires a separate redirect at the old site. A change of origin does not transfer browser storage or establish a session.
+
+## Tool links
+
+`YUANHUB_INSTANCE_PROFILE=controlled` requires an explicit `VITE_TOOL_ENTRIES`. Uncontrolled builds keep the existing links by default. The allowed comma-separated entries are `downloads` and `externalNavigation`. Empty or `none` removes all tool links. Duplicate, mixed `none`, empty list members and unknown entries fail the build. A download needs both entries. The match link only needs external navigation and the instance's match permission. The public share URL must match the reviewed target exactly. Uncontrolled local development also supports the local preview target.
+
+The frontend workflows select the controlled profile. Set `YUANHUB_TOOL_ENTRIES=none` to remove both links. The default workflow declaration includes both entries. This affects navigation only. It never revokes a connection. The build checks emitted assets, updates `toolEntriesRevision` in build metadata and rotates page caches on worker activation. Deploy a new bundle and invalidate old distributed assets. Offline copies and previously saved URLs cannot be recalled.
 
 ## Source of truth
 

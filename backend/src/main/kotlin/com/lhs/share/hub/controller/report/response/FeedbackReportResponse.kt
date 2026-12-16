@@ -127,7 +127,7 @@ data class FeedbackReportResponse(
     /**
      * 反馈工单应用诊断信息
      *
-     * 与 [ClientInfoResponse] 分开:这里不含 IP / User-Agent,也不受 consent 控制。
+     * 与 [ClientInfoResponse] 共用本单选择和收件后 30 天的期限。
      */
     data class DiagnosticsResponse(
         val productVersion: String?,

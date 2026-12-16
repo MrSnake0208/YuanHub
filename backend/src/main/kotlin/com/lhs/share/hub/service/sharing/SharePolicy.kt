@@ -99,8 +99,13 @@ class ShareVersions(properties: ShareProperties, private val settings: FeatureSe
 }
 
 @Service
-class ShareIdentity(private val users: UserRepository, private val sessions: LoginSessions) {
-    fun activeOwner(userId: String): Boolean = users.findByUserId(userId)?.let { it.userId == userId && it.status > 0 } == true
+class ShareIdentity(
+    private val users: UserRepository,
+    private val sessions: LoginSessions,
+    private val consent: com.lhs.share.hub.service.consent.ConsentService,
+) {
+    fun activeOwner(userId: String): Boolean = users.findByUserId(userId)?.let { it.userId == userId && it.status > 0 } == true &&
+        consent.mayShare(userId)
 
     fun currentSession(): JwtAuthToken? = SecurityContextHolder.getContext().authentication as? JwtAuthToken
 

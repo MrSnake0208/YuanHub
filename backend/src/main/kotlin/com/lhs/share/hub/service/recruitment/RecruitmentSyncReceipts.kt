@@ -42,11 +42,17 @@ internal class RecruitmentSyncReceipts(
     private val sync: RecruitmentSyncPairRepository,
     private val mapper: ObjectMapper,
 ) {
-    fun current(pair: RecruitmentSyncPair, id: String): RecruitmentSyncReceipt? {
+    fun current(pair: RecruitmentSyncPair, id: String, authorizeUpload: (() -> Unit)? = null): RecruitmentSyncReceipt? {
         val receipt = sync.receipt(pair, id) ?: return null
         if (receipt.pairId != pair.pairId || receipt.bindingEpoch != pair.bindingEpoch ||
             receipt.connectionId != pair.connectionId || receipt.userId != pair.userId || receipt.accountId != pair.accountId
         ) notFound()
+        // 文档、确认与待处理候选只属于下载链。先判方向，禁止未获准的读取顺带推进过期状态。
+        when (receipt.direction) {
+            "upload" -> (authorizeUpload ?: notFound()).invoke()
+            "download", "normalize" -> Unit
+            else -> notFound()
+        }
         if (receipt.status != "WAITING_LOCAL" || receipt.resultExpiresAt?.isAfter(Instant.now()) == true) return receipt
         val expired = receipt.copy(status = "EXPIRED")
         if (!sync.finish(pair, expired, null, emptyList())) busy()

@@ -2,7 +2,8 @@ import { shallowRef } from 'vue'
 import { fetchPublicConfig } from '../api/publicConfig.js'
 
 // 仅接收服务端已登记的公开能力。构建开关、管理员预览与个人权限保持原判定。
-const keys = ['publicMediaUpload', 'externalAnalysis', 'crossUserVisibility', 'onlineShare', 'shareOperatorBox', 'shareStarBag']
+const toolActions = ['operatorMatch', 'syncDownload', 'dataSync', 'taskExecution']
+const keys = ['thirdPartyConnections', ...toolActions, 'publicMediaUpload', 'externalAnalysis', 'crossUserVisibility', 'onlineShare', 'shareOperatorBox', 'shareStarBag']
 const shareModes = ['disabled', 'structured', 'full']
 const maxAge = 5 * 60 * 1000
 const live = shallowRef(null)
@@ -29,6 +30,7 @@ export function shareMode() {
 }
 
 export function instanceAllows(key) {
+  if (toolActions.includes(key) && liveValue('thirdPartyConnections') !== true) return false
   if (key === 'onlineShare') return shareMode() !== 'disabled'
   if ((key === 'shareOperatorBox' || key === 'shareStarBag') && shareMode() === 'disabled') return false
   return liveValue(key) === true

@@ -182,7 +182,7 @@ class MaayuanDiagnosticCenterService(
         }
         val images = event.images.mapIndexed { index, image ->
             val stored = mongo.findById(image.assetId, MediaAsset::class.java)
-            val expired = stored == null || expired(stored)
+            val expired = stored == null || expired(event, stored)
             val status = stored?.status ?: image.status
             val operatorId = image.operatorId ?: json.path("images").path(index).path("operator_id")
                 .takeIf { it.isTextual }?.asText()
@@ -195,7 +195,7 @@ class MaayuanDiagnosticCenterService(
         val log = if (includeTrace) {
             event.log?.let {
                 val stored = mongo.findById(it.assetId, MediaAsset::class.java)
-                DiagnosticEventLog(it.assetId, stored?.status ?: it.status, it.size, stored == null || expired(stored))
+                DiagnosticEventLog(it.assetId, stored?.status ?: it.status, it.size, stored == null || expired(event, stored))
             }
         } else {
             null
@@ -256,7 +256,7 @@ class MaayuanDiagnosticCenterService(
         val event = retainedEvent(eventId)
         val reference = event.log ?: throw ApiResultException(404, "诊断日志不存在")
         val asset = mongo.findById(reference.assetId, MediaAsset::class.java) ?: throw ApiResultException(404, "诊断日志已过期")
-        if (!asset.privateStorage || asset.ownerUserId != event.userId || asset.diagnosticEventId != event.id || expired(asset) ||
+        if (!asset.privateStorage || asset.ownerUserId != event.userId || asset.diagnosticEventId != event.id || expired(event, asset) ||
             asset.kind != MediaKind.FILE || asset.mime != "application/gzip" || asset.storageBackend != "cos" ||
             asset.status != "ready" || reference.status != "ready" || asset.size != reference.size
         ) {
@@ -309,17 +309,24 @@ class MaayuanDiagnosticCenterService(
     private fun asset(event: MaayuanDiagnosticEvent, id: String): MediaAsset {
         if (id != event.manifestAssetId && event.images.none { it.assetId == id }) throw ApiResultException(404, "诊断附件不存在")
         val asset = mongo.findById(id, MediaAsset::class.java) ?: throw ApiResultException(404, "诊断附件已过期")
-        if (!asset.privateStorage || asset.ownerUserId != event.userId || asset.diagnosticEventId != event.id || expired(asset)) {
+        if (!asset.privateStorage || asset.ownerUserId != event.userId || asset.diagnosticEventId != event.id || expired(event, asset)) {
             throw ApiResultException(404, "诊断附件已过期")
+        }
+        if (id == event.manifestAssetId && (asset.mime != "application/json" || asset.storageBackend != null)) {
+            throw ApiResultException(404, "诊断清单不存在")
         }
         if (id != event.manifestAssetId && asset.effectiveKind() != MediaKind.IMAGE) throw ApiResultException(404, "诊断图片不存在")
         if (asset.status != "ready") throw ApiResultException(404, "诊断图片尚未就绪或不可用")
         return asset
     }
 
-    private fun expired(asset: MediaAsset): Boolean = asset.deletedAt != null || asset.diagnosticExpiresAt?.isAfter(Instant.now()) != true
+    private fun expired(event: MaayuanDiagnosticEvent, asset: MediaAsset): Boolean {
+        val now = Instant.now()
+        return asset.deletedAt != null || asset.diagnosticExpiresAt?.isAfter(now) != true ||
+            (asset.id != event.manifestAssetId && !event.createdAt.plus(DIAGNOSTIC_RAW_RETENTION).isAfter(now))
+    }
 
-    private fun retainedAfter(): Instant = Instant.now().minus(Duration.ofDays(90))
+    private fun retainedAfter(): Instant = Instant.now().minus(DIAGNOSTIC_EVENT_RETENTION)
 
     private fun combine(criteria: List<Criteria>): Criteria =
         if (criteria.isEmpty()) Criteria() else Criteria().andOperator(*criteria.toTypedArray())

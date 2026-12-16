@@ -49,6 +49,7 @@ class UserController(
     private val userService: UserService,
     private val attempts: AuthAttempts,
     private val helper: AuthenticationHelper,
+    private val registrations: com.lhs.share.hub.service.consent.RegistrationService,
     private val features: FeatureSettings = FeatureSettings.current,
 ) {
     /**
@@ -119,6 +120,7 @@ class UserController(
     @AccessLimit(times = 120, second = 60, byIp = true)
     @PostMapping("/register")
     fun register(@Valid @RequestBody user: RegisterDTO): ApiResult<MaaUserInfo> {
+        if (registrations.enabled) return success(registrations.register(user))
         attempts.check("code", user.email)
         return success(userService.register(user))
     }
@@ -130,7 +132,8 @@ class UserController(
     @AccessLimit(times = 120, second = 60, byIp = true)
     @PostMapping("/sendRegistrationToken")
     fun sendRegistrationToken(@Valid @RequestBody regDTO: SendRegistrationTokenDTO): ApiResult<Unit> {
-        requestCode(regDTO.email, EmailCodePurpose.REGISTER)
+        if (registrations.enabled) registrations.send(regDTO.email, regDTO.confirmation)
+        else requestCode(regDTO.email, EmailCodePurpose.REGISTER)
         return success()
     }
 

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.server.ResponseStatusException
 
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 @RestControllerAdvice(
     assignableTypes = [
         RecruitmentController::class,
@@ -53,7 +53,7 @@ class RecruitmentExceptionHandler {
 
     @ExceptionHandler(Exception::class)
     fun unexpected(error: Exception): ResponseEntity<InventoryErrorResponse> {
-        log.error(error) { "Unexpected recruitment API failure" }
+        log.error { "Unexpected recruitment API failure (${error.javaClass.simpleName})" }
         return response(HttpStatus.INTERNAL_SERVER_ERROR, "recruitment_internal_error", "保存失败，请稍后重试；草稿可以保留")
     }
 

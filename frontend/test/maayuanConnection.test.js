@@ -9,7 +9,6 @@ const dialog = readFileSync(new URL('../src/components/ProfileConnectionDialog.v
 test('MaaYuan 创建连接保留密探读取并包含星石采集权限', () => {
   assert.deepEqual(MAAYUAN_REQUIRED_SCOPES, ['inventory:write', 'operator:scan:write', 'operator:read', 'star:sync:write'])
   assert.equal(MAAYUAN_REQUIRED_SCOPES.some(function (scope) { return scope === 'inventory:read' || /:export$/.test(scope) }), false)
-  assert.match(profile, /isMaa \? MAAYUAN_REQUIRED_SCOPES : YUANASSIST_REQUIRED_SCOPES/)
 })
 
 test('MaaYuan 现有连接以 PATCH scope 原地升级而不创建新连接', () => {
@@ -18,7 +17,6 @@ test('MaaYuan 现有连接以 PATCH scope 原地升级而不创建新连接', ()
   const upgrade = profile.slice(start, end)
   assert.ok(start >= 0 && end > start)
   assert.deepEqual(mergeScopes(['inventory:write', 'operator:scan:write'], MAAYUAN_REQUIRED_SCOPES), MAAYUAN_REQUIRED_SCOPES)
-  assert.match(upgrade, /updateOpenApiTokenScopes\(id, nextScopes\)/)
   assert.doesNotMatch(upgrade, /generateOpenApiToken/)
 })
 
@@ -32,5 +30,4 @@ test('高级权限选择器展示星石采集权限分组', () => {
 
 test('MaaYuan 连接按钮继续复用现有连接逻辑', () => {
   assert.match(profile, /@click="openConnectDialog\(group.kind, \$event.currentTarget\)"/)
-  assert.match(profile, /<ProfileConnectionDialog[^>]*:mode="dialogMode"[\s\S]*?@submit="createConnection"/)
 })

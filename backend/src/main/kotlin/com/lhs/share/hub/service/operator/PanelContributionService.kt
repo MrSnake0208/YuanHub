@@ -133,10 +133,12 @@ class PanelContributionService(
                     }
                     row.suggestedIds.forEach { covered += op.entry.key(it) }
                 }
-                if (op.images.size < IMAGE_KINDS.size) {
+                if (op.images.size < IMAGE_KINDS.size && row.retained()) {
                     for (index in row.mediaIds.indices) {
                         val kind = row.imageKind(index)
-                        if (kind in IMAGE_KINDS && kind !in op.images) {
+                        if (kind in IMAGE_KINDS && kind !in op.images &&
+                            (index >= row.reusedImages.size || retainedOrigin(row.mediaIds[index], userId) != null)
+                        ) {
                             op.images[kind] = PanelContributionReusedImage(kind, row.id, index)
                         }
                     }
@@ -452,13 +454,14 @@ class PanelContributionService(
         media.cosStorage.delete(asset.storagePath)
         true
     } catch (error: Exception) {
-        logger.warn("共建 COS 截图清理稍后重试，asset={}", asset.id, error)
+        logger.warn("共建 COS 截图清理稍后重试 ({})", error.javaClass.simpleName)
         false
     }
 
     private fun resolveReusedMediaIds(userId: String, request: ContributionSubmit): List<String> = request.reusedImages.map { reuse ->
         val source = submissions.findByIdAndOwnerUserId(reuse.submissionId, userId)
             ?: bad("只能沿用本人投稿里的截图")
+        if (!source.retained()) bad("截图已过保留期，请重新上传")
         if (source.status == "withdrawn") bad("撤回的投稿不能沿用截图")
         if (source.entry.game != request.game || source.entry.operatorId != request.operatorId) {
             bad("只能沿用同一游戏、同一密探的截图")
@@ -483,6 +486,7 @@ class PanelContributionService(
         val row = submissions.findByIdAndOwnerUserId(id, userId)
             ?: if (canManage(userId)) submissions.findById(id).orElse(null) else null
         val owner = row ?: missing("截图不存在")
+        if (!owner.retained()) missing("截图不存在")
         val mediaId = owner.mediaIds.getOrNull(index) ?: missing("截图不存在")
         return privateImage(mediaId, owner.ownerUserId) ?: missing("截图不存在")
     }
@@ -490,15 +494,27 @@ class PanelContributionService(
     fun imageUrl(asset: MediaAsset): ContributionImageUrl {
         if (!asset.isContributionCosImage()) return ContributionImageUrl(null, null)
         val cos = media.cosStorage
-        val expiresAt = cos.getUrlExpiresAt()
+        val expiresAt = minOf(cos.getUrlExpiresAt(), asset.contributionExpiresAt ?: Instant.MAX)
+        if (expiresAt <= Instant.now()) missing("截图不存在")
         return ContributionImageUrl(cos.presignGet(asset.storagePath, asset.mime, expiresAt), expiresAt)
     }
 
-    private fun privateImage(mediaId: String, ownerUserId: String) = assets.findByIdAndOwnerUserId(mediaId, ownerUserId)
-        ?.takeIf {
-            it.privateStorage && it.deletedAt == null && it.effectiveKind() == MediaKind.IMAGE && it.status == "ready" &&
+    /** 复用件仍受原投稿截止约束，不能用后一次投稿或审核给原图续期。 */
+    private fun retainedOrigin(mediaId: String, userId: String): PanelContributionSubmission? {
+        val refs = Query(ownedSubmissions(userId).and("mediaIds").`is`(mediaId))
+        return mongo.find(refs, PanelContributionSubmission::class.java)
+            .singleOrNull { it.mediaIds.indexOf(mediaId) >= it.reusedImages.size }
+            ?.takeIf { it.retained() }
+    }
+
+    private fun privateImage(mediaId: String, ownerUserId: String): MediaAsset? {
+        val origin = retainedOrigin(mediaId, ownerUserId) ?: return null
+        return assets.findByIdAndOwnerUserId(mediaId, ownerUserId)?.takeIf {
+            !it.feedbackUpload && it.feedbackTicketId == null && it.diagnosticEventId == null &&
+                it.privateStorage && it.deletedAt == null && it.effectiveKind() == MediaKind.IMAGE && it.status == "ready" &&
                 (it.storageBackend == null || it.isContributionCosImage())
-        }
+        }?.copy(contributionExpiresAt = origin.retentionEnd())
+    }
 
     private fun MediaAsset.isContributionCosImage() = storageBackend == "cos" && diagnosticEventId == null &&
         storagePath.startsWith(CONTRIBUTION_IMAGE_PREFIX) && mime in IMAGE_TYPES
@@ -602,13 +618,16 @@ class PanelContributionService(
         campaign.entries.find { it.game == game && it.operatorId == operatorId }
             ?: conflict("这位密探已从征集名单移除，请刷新")
 
-    private fun receipt(row: PanelContributionSubmission) = ContributionReceipt(
-        row.id, row.entry.game, row.entry.operatorId, row.operatorName, row.targetId, row.mediaIds.size,
-        List(row.mediaIds.size) { row.imageKind(it) },
-        List(row.mediaIds.size) { it < row.reusedImages.size },
-        row.createdAt, row.status, row.suggestedIds, row.adoptedIds, row.repeatedIds, row.staffRepeatedIds,
-        row.reason, row.problem, row.reviewedAt, row.withdrawnAt,
-    )
+    private fun receipt(submission: PanelContributionSubmission): ContributionReceipt {
+        val row = if (submission.retained()) submission else submission.copy(mediaIds = emptyList(), reason = null, problem = null)
+        return ContributionReceipt(
+            row.id, row.entry.game, row.entry.operatorId, row.operatorName, row.targetId, row.mediaIds.size,
+            List(row.mediaIds.size) { row.imageKind(it) },
+            List(row.mediaIds.size) { it < row.reusedImages.size },
+            row.createdAt, row.status, row.suggestedIds, row.adoptedIds, row.repeatedIds, row.staffRepeatedIds,
+            row.reason, row.problem, row.reviewedAt, row.withdrawnAt,
+        )
+    }
 
     private fun PanelContributionSubmission.imageKind(index: Int) = when (val kind = imageKinds.getOrNull(index)) {
         null, "panel" -> "level"
@@ -649,7 +668,7 @@ class PanelContributionService(
                 Files.deleteIfExists(media.loadAuthorizedAsset(asset).file.toPath())
                 assets.delete(asset)
             } catch (error: Exception) {
-                logger.warn("共建未绑定截图清理失败，asset={}", asset.id, error)
+                logger.warn("共建未绑定截图清理失败 ({})", error.javaClass.simpleName)
             }
         }
     }
@@ -693,3 +712,13 @@ class PanelContributionService(
         private val logger = LoggerFactory.getLogger(PanelContributionService::class.java)
     }
 }
+
+internal fun PanelContributionSubmission.retentionEnd(): Instant? = when (status) {
+    "pending" -> null
+    "withdrawn" -> withdrawnAt
+    "accepted", "reshoot", "duplicate" -> reviewedAt
+    else -> null
+}?.plus(Duration.ofDays(180))
+
+internal fun PanelContributionSubmission.retained(now: Instant = Instant.now()): Boolean =
+    status == "pending" || retentionEnd()?.isAfter(now) == true

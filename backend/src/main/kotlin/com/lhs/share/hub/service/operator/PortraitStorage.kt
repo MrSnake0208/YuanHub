@@ -80,7 +80,7 @@ class PortraitStorage(private val properties: ShareProperties) {
                 workspace.toFile().deleteRecursively()
             }
         } catch (e: IOException) {
-            logger.warn("Could not prepare a portrait preview", e)
+            logger.warn("Could not prepare a portrait preview ({})", e.javaClass.simpleName)
             unavailable()
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()

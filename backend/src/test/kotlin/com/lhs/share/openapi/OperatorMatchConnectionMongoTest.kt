@@ -29,7 +29,7 @@ class OperatorMatchConnectionMongoTest {
     private val client = TestMongo.client()
     private val mongo = MongoTemplate(SimpleMongoClientDatabaseFactory(client, database))
     private val repository = MongoRepositoryFactory(mongo).getRepository(OperatorMatchConnectionRepository::class.java)
-    private val service = OperatorMatchConnectionService(repository, mockk<BetaService>(relaxed = true))
+    private val service = OperatorMatchConnectionService(repository, mockk<BetaService>(relaxed = true), mockk(relaxUnitFun = true))
 
     @BeforeEach
     fun setup() {

@@ -1,5 +1,6 @@
 package com.lhs.share.openapi
 
+import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.SerializationFeature
@@ -79,7 +80,9 @@ abstract class RecruitmentSyncContractFixture {
     protected fun tokenService(write: Boolean) = OpenApiTokenService(
         repositories.getRepository(OpenApiTokenRepository::class.java), accounts,
         OpenApiTokenCipher(Base64.getEncoder().encodeToString(ByteArray(32))), mockk(relaxUnitFun = true), mockk(),
+        mockk(relaxUnitFun = true),
         yuanAssistRecruitmentSyncWrite = write,
+        legacy = LegacyRecruitmentAccess(mongo, accounts, mapper),
     )
     protected val tokens = tokenService(false)
     protected val sync = RecruitmentSyncPairRepository(mongo)
@@ -96,7 +99,12 @@ abstract class RecruitmentSyncContractFixture {
     ).setMessageConverters(ByteArrayHttpMessageConverter(), MappingJackson2HttpMessageConverter(mapper)).build()
     protected open val mvc = controller(tokens)
     protected val base = listOf("inventory:read", "inventory:write", "operator:scan:write")
-    protected val bearer by lazy { tokens.generate("u", "a", base, "YuanAssist").token }
+    protected val bearer by lazy { tokens.generatePreset("a", base).token }
+    // 首次发码本身要锁定档案。只比较本次同步操作前后的写栅栏。
+    protected fun fenceAfterIssuance(): Long {
+        check(bearer.isNotBlank())
+        return accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence
+    }
     protected val raw = """{"schema":"yuanhub.recruitment.v1","game":"如鸢","exported_at":"2026-01-01T00:00:00Z",
         "archive_revision":3,"baseline":0,"current_pool_id":null,"temporary_agents":[],"batches":[],
         "pools":[{"pool_id":"mine","snapshot":{"game":"如鸢","name":"池","catalog_pool_id":"c"},"progress":3}],
@@ -162,24 +170,25 @@ class OpenApiRecruitmentSyncControllerContractTest : RecruitmentSyncContractFixt
         call("pair", input(), generic.token, 403)
         assertThrows(ApiResultException::class.java) { tokens.generate("u", "a", scopes + "recruitment:sync:read", "custom") }
         assertThrows(ApiResultException::class.java) { tokens.generate("u", "a", scopes + "recruitment:sync:write", "YuanAssist") }
-        assertThrows(ApiResultException::class.java) { tokens.updateScopes("u", generic.tokenId, scopes + "recruitment:sync:read") }
+        assertThrows(ApiResultException::class.java) { tokens.updateScopes("u", generic.tokenId, generic.version, OpenApiTokenScopesUpdateRequest(scopes + "recruitment:sync:read")) }
         assertEquals("recruitment_sync_paused", assertThrows(InventoryApiException::class.java) {
             tokens.validateAuthorization("Bearer $bearer", OpenApiPermission.RECRUITMENT_WRITE)
         }.code)
         assertThrows(InventoryApiException::class.java) {
             tokens.validateAuthorization("Bearer $bearer", OpenApiPermission.RECRUITMENT_SYNC_WRITE)
         }
-        val preset = tokens.generate("u", "a", base, "YuanAssist")
+        val preset = tokens.generatePreset("a", base)
         assertTrue("recruitment:sync:read" in preset.scopes)
         assertFalse("recruitment:sync:write" in preset.scopes)
         call("pair", input(), preset.token)
-        assertThrows(ApiResultException::class.java) { tokens.updateScopes("u", preset.tokenId, scopes + "recruitment:sync:read") }
-        tokens.updateScopes("u", preset.tokenId, base.dropLast(1))
+        assertThrows(ApiResultException::class.java) { tokens.updateScopes("u", preset.tokenId, preset.version, OpenApiTokenScopesUpdateRequest(scopes + "recruitment:sync:read")) }
+        tokens.updateScopes("u", preset.tokenId, preset.version, OpenApiTokenScopesUpdateRequest(revokeScopes = base.takeLast(1)))
         call("pair", input(), preset.token, 403)
     }
 
     @Test
     fun `preview replays deterministically selects only groups and never writes business data`() {
+        val before = fenceAfterIssuance()
         val frozen = input()
         val pair = call("pair", frozen)
         assertEquals(pair, call("pair", frozen))
@@ -213,7 +222,7 @@ class OpenApiRecruitmentSyncControllerContractTest : RecruitmentSyncContractFixt
             RecruitmentRequestRecord::class.java, RecruitmentSyncBase::class.java).forEach {
             assertEquals(0L, mongo.count(Query(), it))
         }
-        assertEquals(0L, accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence)
+        assertEquals(before, accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence)
     }
 
     @Test
@@ -225,8 +234,8 @@ class OpenApiRecruitmentSyncControllerContractTest : RecruitmentSyncContractFixt
         assertNotEquals(pair.path("pair_id"), second.path("pair_id"))
         call("preview", preview(a, second), expected = 409)
         call("preview", preview(a, pair).put("binding_epoch", uuid()), expected = 409)
-        call("preview", preview(a, pair), tokens.generate("u", "a", scopes, "YuanAssist").token, 409)
-        call("preview", preview(a, pair).put("expected_account_id", "b"), tokens.generate("u", "b", scopes, "YuanAssist").token, 409)
+        call("preview", preview(a, pair), tokens.generatePreset("a", scopes).token, 409)
+        call("preview", preview(a, pair).put("expected_account_id", "b"), tokens.generatePreset("b", scopes).token, 409)
         call("preview", preview(a, pair).put("local_archive_id", "other"), expected = 409)
         call("pair", a.deepCopy().put("expected_account_id", "b"), expected = 409)
     }
@@ -277,4 +286,11 @@ class OpenApiRecruitmentSyncControllerContractTest : RecruitmentSyncContractFixt
         call("pair", input(doc.toString()), expected = 422)
         assertEquals(0L, mongo.count(Query(), RecruitmentSyncPair::class.java))
     }
+}
+
+
+internal fun OpenApiTokenService.generatePreset(account: String, scopes: List<String>): OpenApiTokenCreatedResponse {
+    val preset = OpenApiTokenPreset.YUANASSIST
+    val confirmed = (scopes + OpenApiPermission.entries.filter { it.code in preset.additionalCodes }.map { it.key }).distinct()
+    return generate("u", account, scopes, "YuanAssist", preset.name, confirmed)
 }

@@ -72,6 +72,10 @@ data class MediaAsset(
     val contributionKind: String? = null,
     @Indexed
     val contributionExpiresAt: Instant? = null,
+    /** 仅明确通过反馈入口上传的新附件可以绑定。旧私有件还可能属于共建。 */
+    val feedbackUpload: Boolean = false,
+    @Indexed
+    val feedbackTicketId: String? = null,
 ) : Serializable
 
 enum class MediaKind {

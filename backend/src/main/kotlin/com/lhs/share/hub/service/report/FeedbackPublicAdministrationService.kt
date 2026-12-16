@@ -16,6 +16,7 @@ import com.lhs.share.hub.repository.FeedbackTicketRepository
 import com.lhs.share.hub.repository.FeedbackWorkflowEventRepository
 import com.lhs.share.hub.repository.entity.FeedbackSupport
 import com.lhs.share.hub.repository.entity.FeedbackTicket
+import com.lhs.share.hub.repository.entity.requireRetained
 import com.lhs.share.hub.service.notification.NotificationService
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
@@ -267,7 +268,7 @@ class FeedbackPublicAdministrationService(
 
     private fun requireTicket(ticketId: String): FeedbackTicket = ticketRepository.findById(ticketId).orElseThrow {
         ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
-    }
+    }.also { it.requireRetained() }
 
     private fun requireManage(adminUserId: String, ticket: FeedbackTicket) {
         if (!accessService.canControlTicket(adminUserId, ticket)) {

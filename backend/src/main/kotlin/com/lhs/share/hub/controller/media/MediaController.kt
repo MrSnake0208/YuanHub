@@ -58,7 +58,7 @@ class MediaController(
         ) {
             throw FeatureDisabledException(Feature.PUBLIC_MEDIA_UPLOAD)
         }
-        val asset = mediaStorageService.upload(userId, file, privateStorage = feedback)
+        val asset = mediaStorageService.upload(userId, file, privateStorage = feedback, feedbackUpload = feedback)
         val baseUrl = properties.info.publicBaseUrl
         return success(MediaUploadResponse.of(asset, baseUrl))
     }

@@ -1,10 +1,15 @@
 package com.lhs.share.openapi
 
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureDisabledException
+import com.lhs.share.config.feature.FeatureSettings
+import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.repository.OpenApiTokenRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.OpenApiToken
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.service.consent.ConsentService
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import io.mockk.every
 import io.mockk.just
@@ -20,11 +25,12 @@ import java.time.Instant
 
 class OpenApiTokenServiceTest {
     private val tokenRepository = mockk<OpenApiTokenRepository> { every { findByToken(any()) } returns null }
-    private val accountRepository = mockk<SubAccountRepository> {
+    private val accountRepository = mockk<SubAccountRepository>(relaxed = true) {
+        every { findByUserIdAndAccountId(any(), any()) } returns SubAccount(userId = "u1", accountId = "main", name = "大号")
         every { fenceRecruitmentWrite(any(), any(), any()) } returns true
     }
     private val cipher = OpenApiTokenCipher(java.util.Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() }))
-    private val service = OpenApiTokenService(tokenRepository, accountRepository, cipher, mockk(relaxed = true), mockk())
+    private val service = OpenApiTokenService(tokenRepository, accountRepository, cipher, mockk(relaxed = true), mockk(), mockk(relaxUnitFun = true))
     private val yuanAssistBaseScopes = listOf(
         OpenApiPermission.INVENTORY_READ,
         OpenApiPermission.INVENTORY_WRITE,
@@ -53,8 +59,12 @@ class OpenApiTokenServiceTest {
     @Test
     fun `connection provenance comes from owned persistent token and never from cached principal alone`() {
         val secret = java.util.UUID.randomUUID().toString()
-        every { tokenRepository.findFirstByTokenIn(lookup(secret)) } returns entity(token = secret)
-        assertEquals("token-id", service.connectionIdForAuthorization("Bearer $secret", OpenApiPrincipal("u1", "main")))
+        every { tokenRepository.findFirstByTokenIn(lookup(secret)) } returns entity(token = secret, scope = listOf(10002))
+        val principal = service.validateAuthorization("Bearer $secret", OpenApiPermission.INVENTORY_WRITE)
+        assertEquals("token-id", service.connectionIdForAuthorization("Bearer $secret", principal))
+        assertThrows(InventoryApiException::class.java) {
+            service.connectionIdForAuthorization("Bearer $secret", OpenApiPrincipal("u1", "main"))
+        }
         assertThrows(InventoryApiException::class.java) {
             service.connectionIdForAuthorization("Bearer $secret", OpenApiPrincipal("u2", "main"))
         }
@@ -174,49 +184,26 @@ class OpenApiTokenServiceTest {
     }
 
     @Test
-    fun `legacy YuanAssist token lists and uses only active preset scopes without writing them back`() {
-        val legacy = entity(scope = yuanAssistBaseScopes.map { it.code }, remark = "YuanAssist")
-        every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns legacy
-        every { tokenRepository.findByUserIdOrderByCreateTimeDesc("u1") } returns listOf(legacy)
-        every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
-            SubAccount(id = "a1", userId = "u1", accountId = "main", name = "大号")
-
-        assertEquals(
-            OpenApiPrincipal("u1", "main"),
-            service.validateAuthorization("Bearer tok123", OpenApiPermission.STAR_INVENTORY_WRITE),
-        )
-        listOf(OpenApiPermission.RECRUITMENT_READ, OpenApiPermission.RECRUITMENT_WRITE).forEach { permission ->
-            val error = assertThrows(InventoryApiException::class.java) {
-                service.validateAuthorization("Bearer tok123", permission)
+    fun `legacy scopes are retained but a remark or preset label never proves additional permissions`() {
+        for (kind in listOf(null, "YUANASSIST")) {
+            val legacy = entity(scope = yuanAssistBaseScopes.map { it.code }, remark = "YuanAssist").copy(presetKind = kind)
+            every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns legacy
+            every { tokenRepository.findByUserIdOrderByCreateTimeDesc("u1") } returns listOf(legacy)
+            assertEquals(yuanAssistBaseScopes.map { it.key }, service.list("u1").single().scopes)
+            assertThrows(InventoryApiException::class.java) {
+                service.validateAuthorization("Bearer tok123", OpenApiPermission.STAR_INVENTORY_WRITE)
             }
-            assertEquals("recruitment_sync_paused", error.code)
+            for (permission in listOf(OpenApiPermission.RECRUITMENT_READ, OpenApiPermission.RECRUITMENT_WRITE)) {
+                val error = assertThrows(InventoryApiException::class.java) { service.validateAuthorization("Bearer tok123", permission) }
+                assertEquals("recruitment_sync_paused", error.code)
+            }
         }
-        val item = service.list("u1").single()
-        assertEquals("YUANASSIST", item.presetKind)
-        assertEquals(
-            listOf(
-                "inventory:read",
-                "inventory:write",
-                "operator:scan:write",
-                "operator:read",
-                "operator:panel:read",
-                "star:inventory:read",
-                "star:inventory:write",
-                "recruitment:sync:read",
-            ),
-            item.scopes,
-        )
-        val restored = OpenApiTokenService(tokenRepository, accountRepository, cipher, mockk(relaxed = true), mockk(), false)
-        listOf(OpenApiPermission.RECRUITMENT_READ, OpenApiPermission.RECRUITMENT_WRITE).forEach { permission ->
-            assertEquals(OpenApiPrincipal("u1", "main"), restored.validateAuthorization("Bearer tok123", permission))
-        }
-        assertEquals(
-            listOf("recruitment:read", "recruitment:write", "recruitment:sync:read"),
-            restored.list("u1").single().scopes.filter { it.startsWith("recruitment:") },
-        )
         verify(exactly = 0) { tokenRepository.save(any()) }
-        verify(exactly = 0) { tokenRepository.updateOwnedScopes(any(), any(), any()) }
-        verify(exactly = 0) { tokenRepository.updateOwnedPresetScopes(any(), any(), any(), any()) }
+    }
+
+    private fun version(token: OpenApiToken): String {
+        every { tokenRepository.findByUserIdOrderByCreateTimeDesc("u1") } returns listOf(token)
+        return service.list("u1").single().version
     }
 
     @Test
@@ -242,11 +229,12 @@ class OpenApiTokenServiceTest {
             val remainingCodes = remaining.map { it.code }
             val remainingKeys = remaining.map { it.key }
             val storedCodes = remainingCodes + OpenApiPermission.RECRUITMENT_READ.code
-            every { tokenRepository.updateOwnedPresetScopes("token-id", "u1", storedCodes, "YUANASSIST") } returns 1L
-            val response = service.updateScopes("u1", "token-id", remainingKeys + "recruitment:read")
+            val version = version(original)
+            every { tokenRepository.updateAuthorization("token-id", "u1", original.scope, null, storedCodes, storedCodes, 1, "YUANASSIST") } returns 1L
+            val response = service.updateScopes("u1", "token-id", version, OpenApiTokenScopesUpdateRequest(listOf("recruitment:read"), listOf(removed.key)))
             assertEquals(remainingKeys, response.scopes)
             assertEquals("YUANASSIST", response.presetKind)
-            verify { tokenRepository.updateOwnedPresetScopes("token-id", "u1", storedCodes, "YUANASSIST") }
+            verify { tokenRepository.updateAuthorization("token-id", "u1", original.scope, null, storedCodes, storedCodes, 1, "YUANASSIST") }
 
             val updated = original.copy(scope = storedCodes, presetKind = response.presetKind)
             every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns updated
@@ -343,11 +331,11 @@ class OpenApiTokenServiceTest {
     @Test
     fun `revocation uses token id and removes the persistent credential`() {
         every { tokenRepository.findByIdAndUserId("token-id", "u1") } returns entity()
-        every { tokenRepository.deleteById("token-id") } just runs
+        every { tokenRepository.revokeAuthorization("token-id", "u1", listOf(10001), null) } returns 1L
 
-        service.delete("u1", "token-id")
+        service.delete("u1", "token-id", version(entity()))
 
-        verify { tokenRepository.deleteById("token-id") }
+        verify { tokenRepository.revokeAuthorization("token-id", "u1", listOf(10001), null) }
     }
 
     @Test
@@ -378,15 +366,16 @@ class OpenApiTokenServiceTest {
         every { tokenRepository.findByIdAndUserId("token-id", "u1") } returns original
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
             SubAccount(id = "a1", userId = "u1", accountId = "main", name = "大号")
-        every { tokenRepository.updateOwnedScopes("token-id", "u1", listOf(20004, 10002, 10001)) } returns 1L
+        every { tokenRepository.updateAuthorization("token-id", "u1", original.scope, null, listOf(20004, 10002, 10001), listOf(20004, 10002, 10001), 1, null) } returns 1L
 
         val response = service.updateScopes(
             "u1",
             "token-id",
-            listOf("operator:scan:write", "inventory:write", "inventory:read"),
+            version(original),
+            OpenApiTokenScopesUpdateRequest(listOf("inventory:read")),
         )
 
-        verify { tokenRepository.updateOwnedScopes("token-id", "u1", listOf(20004, 10002, 10001)) }
+        verify { tokenRepository.updateAuthorization("token-id", "u1", original.scope, null, listOf(20004, 10002, 10001), listOf(20004, 10002, 10001), 1, null) }
         assertEquals("token-id", response.tokenId)
         assertEquals("main", response.accountId)
         assertEquals("大号", response.accountName)
@@ -403,11 +392,11 @@ class OpenApiTokenServiceTest {
         every { tokenRepository.findByIdAndUserId("token-id", "u1") } returnsMany listOf(entity(), null)
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
             SubAccount(id = "a1", userId = "u1", accountId = "main", name = "大号")
-        every { tokenRepository.updateOwnedScopes("token-id", "u1", listOf(10002)) } returns 0L
+        every { tokenRepository.updateAuthorization("token-id", "u1", entity().scope, null, listOf(10002), listOf(10002), 1, null) } returns 0L
         assertEquals(
-            404,
+            409,
             assertThrows(ApiResultException::class.java) {
-                service.updateScopes("u1", "token-id", listOf("inventory:write"))
+                service.updateScopes("u1", "token-id", version(entity()), OpenApiTokenScopesUpdateRequest(listOf("inventory:write"), listOf("inventory:read")))
             }.statusCode,
         )
         verify(exactly = 0) { tokenRepository.save(any()) }
@@ -418,12 +407,12 @@ class OpenApiTokenServiceTest {
         every { tokenRepository.findByIdAndUserId("token-id", "u2") } returns null
 
         val error = assertThrows(ApiResultException::class.java) {
-            service.updateScopes("u2", "token-id", listOf("inventory:read"))
+            service.updateScopes("u2", "token-id", "etag", OpenApiTokenScopesUpdateRequest(listOf("inventory:read")))
         }
 
         assertEquals(404, error.statusCode)
         verify(exactly = 0) { tokenRepository.save(any()) }
-        verify(exactly = 0) { tokenRepository.updateOwnedScopes(any(), any(), any()) }
+        verify(exactly = 0) { tokenRepository.updateAuthorization(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -431,7 +420,7 @@ class OpenApiTokenServiceTest {
         every { tokenRepository.findByIdAndUserId("missing", "u1") } returns null
 
         val error = assertThrows(ApiResultException::class.java) {
-            service.updateScopes("u1", "missing", listOf("inventory:read"))
+            service.updateScopes("u1", "missing", "etag", OpenApiTokenScopesUpdateRequest(listOf("inventory:read")))
         }
 
         assertEquals(404, error.statusCode)
@@ -440,7 +429,7 @@ class OpenApiTokenServiceTest {
     @Test
     fun `scope update rejects empty scopes`() {
         val error = assertThrows(ApiResultException::class.java) {
-            service.updateScopes("u1", "token-id", emptyList())
+            service.updateScopes("u1", "token-id", "etag", OpenApiTokenScopesUpdateRequest(emptyList()))
         }
 
         assertEquals(400, error.statusCode)
@@ -449,7 +438,7 @@ class OpenApiTokenServiceTest {
     @Test
     fun `scope update rejects duplicate scopes`() {
         val error = assertThrows(ApiResultException::class.java) {
-            service.updateScopes("u1", "token-id", listOf("inventory:read", "inventory:read"))
+            service.updateScopes("u1", "token-id", "etag", OpenApiTokenScopesUpdateRequest(listOf("inventory:read", "inventory:read")))
         }
 
         assertEquals(400, error.statusCode)
@@ -458,7 +447,7 @@ class OpenApiTokenServiceTest {
     @Test
     fun `scope update rejects unknown scopes`() {
         val error = assertThrows(ApiResultException::class.java) {
-            service.updateScopes("u1", "token-id", listOf("inventory:admin"))
+            service.updateScopes("u1", "token-id", "etag", OpenApiTokenScopesUpdateRequest(listOf("inventory:admin")))
         }
 
         assertEquals(400, error.statusCode)
@@ -469,15 +458,16 @@ class OpenApiTokenServiceTest {
         every { tokenRepository.findByIdAndUserId("token-id", "u1") } returns entity()
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
             SubAccount(id = "a1", userId = "u1", accountId = "main", name = "大号")
-        every { tokenRepository.updateOwnedScopes("token-id", "u1", listOf(10002, 20004)) } returns 1L
+        every { tokenRepository.updateAuthorization("token-id", "u1", entity().scope, null, listOf(10002, 20004), listOf(10002, 20004), 1, null) } returns 1L
 
         val response = service.updateScopes(
             "u1",
             "token-id",
-            listOf("inventory:write", "operator:scan:write"),
+            version(entity()),
+            OpenApiTokenScopesUpdateRequest(listOf("inventory:write", "operator:scan:write"), listOf("inventory:read")),
         )
 
-        verify { tokenRepository.updateOwnedScopes("token-id", "u1", listOf(10002, 20004)) }
+        verify { tokenRepository.updateAuthorization("token-id", "u1", entity().scope, null, listOf(10002, 20004), listOf(10002, 20004), 1, null) }
         assertEquals(listOf("inventory:write", "operator:scan:write"), response.scopes)
     }
 
@@ -487,13 +477,13 @@ class OpenApiTokenServiceTest {
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns null
 
         val error = assertThrows(ApiResultException::class.java) {
-            service.updateScopes("u1", "token-id", listOf("inventory:write"))
+            service.updateScopes("u1", "token-id", "etag", OpenApiTokenScopesUpdateRequest(listOf("inventory:write")))
         }
 
         assertEquals(404, error.statusCode)
         assertEquals("子账号不存在", error.message)
         verify(exactly = 0) { tokenRepository.save(any()) }
-        verify(exactly = 0) { tokenRepository.updateOwnedScopes(any(), any(), any()) }
+        verify(exactly = 0) { tokenRepository.updateAuthorization(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -590,5 +580,42 @@ class OpenApiTokenServiceTest {
             OpenApiPrincipal("u1", "main"),
             service.validateAnyAuthorization("Bearer calendar-only"),
         )
+    }
+
+    @Test
+    fun `diagnostic intake uses the account restriction but never asks for a web tool notice`() {
+        val consent = mockk<ConsentService>(relaxUnitFun = true)
+        val tokens = OpenApiTokenService(tokenRepository, accountRepository, cipher, mockk(relaxed = true), mockk(), consent)
+        every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns entity()
+        val auth = "Bearer tok123"
+        tokens.authenticateDiagnostic(auth)
+        verify(exactly = 1) { consent.requireAccount("u1") }
+        verify(exactly = 0) { consent.requireTools(any()) }
+        tokens.authenticateAuthorization(auth)
+        verify(exactly = 1) { consent.requireTools("u1") }
+        every { consent.requireAccount("u1") } throws ApiResultException(409, "paused")
+        assertThrows(ApiResultException::class.java) { tokens.authenticateDiagnostic(auth) }
+    }
+
+    @Test
+    fun `download upload and diagnostic gates intersect with the credential without granting extra scopes`() {
+        every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns entity(scope = listOf(10001, 10002, 20005))
+        fun disabled(feature: Feature) = OpenApiTokenService(
+            tokenRepository, accountRepository, cipher, mockk(relaxUnitFun = true), mockk(), mockk(relaxUnitFun = true),
+            FeatureSettings.resolve(mapOf(feature.envName to "false")),
+        )
+        val auth = "Bearer tok123"
+        val upload = disabled(Feature.DATA_SYNC)
+        upload.validateAuthorization(auth, OpenApiPermission.INVENTORY_READ)
+        assertThrows(FeatureDisabledException::class.java) { upload.validateAuthorization(auth, OpenApiPermission.INVENTORY_WRITE) }
+        val download = disabled(Feature.SYNC_DOWNLOAD)
+        download.authenticateDiagnostic(auth)
+        assertThrows(FeatureDisabledException::class.java) { download.authenticateAuthorization(auth) }
+        assertThrows(FeatureDisabledException::class.java) { download.validateAuthorization(auth, OpenApiPermission.INVENTORY_WRITE) }
+        assertThrows(FeatureDisabledException::class.java) {
+            download.validateAuthorization(auth, OpenApiPermission.OPERATOR_DAILY_TASKS_WRITE)
+        }
+        assertThrows(FeatureDisabledException::class.java) { disabled(Feature.DIAGNOSTICS_INTAKE).authenticateDiagnostic(auth) }
+        assertThrows(FeatureDisabledException::class.java) { disabled(Feature.THIRD_PARTY_CONNECTIONS).authenticateDiagnostic(auth) }
     }
 }

@@ -34,16 +34,21 @@
 
 ## 网页端
 
-路径前缀为 `/v1/operator/training-run`。所有请求都须登录并具备内测访问资格及管理员预览权限，携带查询参数 `account_id`。服务端校验账号归属。所有成功响应的 `data` 均为 `{account_id, run: RunDto|null}`。
+路径前缀为 `/v1/operator/training-run`。所有请求都须登录并具备内测访问资格及管理员预览权限，携带查询参数 `account_id`。服务端校验账号归属。成功响应的 `data` 包含 `account_id` 和 `run`，能核实原计划和游戏时追加 `last_result:{status,actual_runs}`。
 
 | 方法 | 路径（相对前缀） | 请求体及结果 |
 |---|---|---|
-| GET | 根路径 | 读取当前计划，未创建时返回 null。 |
-| PUT | 根路径 | 恰好 `{reserve_plan_id, reserve_revision, entries:[{group_id,stage_level,runs}]}`。核对该账号储备工作区中存在方案且 revision 一致，然后新建或替换当前计划。 |
+| GET | 根路径 | 读取当前计划，未创建时返回 null。账号受限时只返回状态、当前批次的核对字段及能核实的上次结果。 |
+| GET | `/review-accounts` | 无需传 `account_id`，仅列本人有未结批次、可停止任务或可核对上次结果的档案 ID、游戏及名称。仍查 Beta 与执行预览资格。 |
+| PUT | 根路径 | `{reserve_plan_id, reserve_revision, entries:[{group_id,stage_level,runs}]}`，可选 `connection_id` 绑定新版执行连接。核对该账号储备工作区中存在方案且 revision 一致，然后新建或替换当前计划。 |
 | DELETE | 根路径 | 将当前计划标记为 cancelled，保留已完成次数。尚无计划时返回 null。 |
-| POST | `/batches/{execution_id}/resolve` | 恰好 `{actual_runs}`。管理员确认 claimed 或 uncertain 批次，实际次数为 0–batch.runs 的整数，计数后关闭批次。 |
+| POST | `/batches/{execution_id}/resolve` | 恰好 `{actual_runs}`。管理员确认已领取满 30 分钟的 claimed 或 uncertain 批次，实际次数为 0–batch.runs 的整数，计数后关闭批次。 |
 
 PUT 的 entries 有 1–48 项，每个 `(group_id,stage_level)` 只出现一次，每项 runs 为 1–999 的整数。未知字段、缺字段、无效类型和越界值均返回 422。方案缺失或版本变化返回 409 `reserve_changed`。有未结批次时不能替换或取消，返回 409 `batch_in_progress`。
+
+新建与领取要求站点允许普通连接和联动执行。原版工具接口另需开启下载。关闭领取后已领取的批次仍可回写。普通连接关闭后只允许原有权限的本人在网页核对和停止。旧批次缺少可信领取连接或游戏信息时由本人核对。人工结算后停止派发剩余任务，继续执行需重新提交计划。
+
+指定 `connection_id` 的任务改用单次派发，工具不必先读取计划。详见[单次派发及结果](../../frontend/docs/developers/api-operator.md#单次派发)。新旧路径都保存领取时的连接 ID、授权版本和游戏代次。不能以 `instance_id` 代替凭据归属。执行结果不会自动入库。
 
 ## MaaYuan OpenAPI
 
@@ -67,7 +72,7 @@ MaaYuan 完成每批刷取后还要导入奖励，因此同一连接码须同时
 | not_started | 0 | 关闭批次，计数保持原值。 |
 | uncertain | 0 | 批次保留并标记 uncertain。后续领取、替换和停止须等玩家在网页确认。 |
 
-所有条目完成后，计划状态变为 completed。已关闭批次重放相同状态与实际次数返回 HTTP 200，重复请求只读取当前进度。回执与已保存结果不一致、批次不属于当前账号或不存在时返回 409 `run_changed`。人工确认为零对应 not_started，大于零对应 completed。uncertain 可重复上报，只有网页 resolve 可关闭该状态的批次。长时间 claimed 不会自动到期、释放或计数。
+所有条目完成后，计划状态变为 completed。原连接在原任务内重放相同的工具结算结果返回 HTTP 200，重复请求只读取当前进度。回执与已保存结果不一致、批次不属于当前账号或不存在时返回 409 `run_changed`。人工确认为零对应 not_started，大于零对应 completed。uncertain 可重复上报，只有网页 resolve 可关闭该状态的批次。长时间 claimed 不会自动到期、释放或计数。
 
 ## 并发、错误与奖励
 

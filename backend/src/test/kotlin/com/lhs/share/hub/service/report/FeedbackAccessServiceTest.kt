@@ -656,15 +656,41 @@ class FeedbackAccessServiceTest {
     }
 
     @Test
-    fun `只有超级管理员可读取账号登记的提交人邮箱`() {
-        for (viewer in listOf("operator", "lead", "reporter")) assertNull(service.reporterEmailFor(viewer, "reporter"))
+    fun `单次查看邮箱须有工单权限真实会话及密码且审计不含邮箱或密码`() {
+        val id = "rpt_0123456789abcdef"
+        val tickets = mockk<com.lhs.share.hub.repository.FeedbackTicketRepository>()
+        val token = mockk<com.lhs.share.service.jwt.JwtAuthToken>()
+        val sessions = mockk<com.lhs.share.service.jwt.LoginSessions>()
+        val passwords = mockk<org.springframework.security.crypto.password.PasswordEncoder>()
+        val contacts = FeedbackContactService(
+            tickets, authorizationService, service, sessions, passwords, mockk(relaxed = true), userService, auditService,
+        )
+        every { token.subject } returns "operator"
+        fun read() = contacts.reveal(token, id, ContactPurpose.FOLLOW_UP, "private-attempt")
+        assertThrows(ApiResultException::class.java) { read() }
+        every { token.subject } returns "root"
+        every { tickets.findById(id) } returns Optional.of(FeedbackTicket(id, "BUG", reporterUserId = "reporter", content = "message"))
+        every { sessions.freshUser(token) } returns null
+        assertThrows(ApiResultException::class.java) { read() }
+        every { sessions.freshUser(token) } returns MaaUser("root", "root", "root@example.com", "hash")
+        every { passwords.matches("private-attempt", "hash") } returns false
+        assertThrows(ApiResultException::class.java) { read() }
         verify(exactly = 0) { userService.findByUsersId(any()) }
+        every { passwords.matches("private-attempt", "hash") } returns true
         every { userService.findByUsersId(listOf("reporter")) } returns UserService.UserDict(
             listOf(MaaUser("reporter", "提交人", "reporter@example.com", "unused")),
         )
-        assertEquals("reporter@example.com", service.reporterEmailFor("root", "reporter"))
-        every { userService.findByUsersId(listOf("missing")) } returns UserService.UserDict(emptyList())
-        assertNull(service.reporterEmailFor("root", "missing"))
+        assertEquals("reporter@example.com", read())
+        verify(exactly = 4) {
+            auditService.record(
+                match {
+                    it.action == AdminAuditAction.FEEDBACK_CONTACT_ACCESS &&
+                        !it.toString().contains("@") && !it.toString().contains("private-attempt")
+                },
+            )
+        }
+        every { auditService.record(any()) } throws IllegalStateException("audit unavailable")
+        assertThrows(IllegalStateException::class.java) { read() }
     }
 
     @Test

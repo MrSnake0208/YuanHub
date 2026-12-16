@@ -42,7 +42,7 @@
                   <RouterLink v-if="hasPublishedHelp" to="/help">先查常见问题<ChevronRight :size="13" aria-hidden="true" /></RouterLink>
                 </template>
                 <template v-else>
-                  <a :href="product.externalUrl" target="_blank" rel="noopener noreferrer">{{ product.externalLabel }}<ArrowUpRight :size="13" aria-hidden="true" /></a>
+                  <a v-if="product.externalUrl" :href="product.externalUrl" target="_blank" rel="noopener noreferrer">{{ product.externalLabel }}<ArrowUpRight :size="13" aria-hidden="true" /></a>
                   <RouterLink :to="product.connection">连接设置<ChevronRight :size="13" aria-hidden="true" /></RouterLink>
                 </template>
               </div>
@@ -211,7 +211,7 @@
                 <FeedbackAttachmentPicker :media="newMedia" :busy="submitting" />
                 <label class="feedback-consent">
                   <input v-model="newFeedback.clientInfoConsent" type="checkbox" />
-                  <span>允许附加浏览器、操作系统和 IP 地址信息，帮助定位问题<small>仅用于管理员排查，默认不上传这些信息。</small></span>
+                  <span>本次反馈附带设备和版本信息（可选）<small>包括请求 IP、浏览器与系统信息（UA）、网站版本、提交标识和构建时间。仅供你和有权限的站务排查，收件后保留 30 天。不勾选也能提交。</small></span>
                 </label>
               </div>
               <div v-if="formError" class="feedback-form-error" role="alert">{{ formError }}</div>
@@ -233,6 +233,7 @@
 <script setup>
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
+import { toolEntries } from '../../config/toolEntries.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { NOTIFICATION_RECEIVED_EVENT, subscribeFeedbackNotificationRefresh } from '@/store/notificationRealtime.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -287,7 +288,7 @@ const products = [
     tagline: '安卓助手 App 与数据同步',
     emptyDescription: '安卓助手遇到闪退、同步异常或有功能建议？提交后可在这里查看回复。',
     placeholder: '描述在 YuanAssist 里遇到的问题，附上版本号、手机型号和截图会更快定位……',
-    externalLabel: '下载安卓版', externalUrl: 'https://dl.yuanassist.online/',
+    externalLabel: '下载安卓版', externalUrl: toolEntries.yuanassist,
     connection: '/user/profile'
   }
 ]

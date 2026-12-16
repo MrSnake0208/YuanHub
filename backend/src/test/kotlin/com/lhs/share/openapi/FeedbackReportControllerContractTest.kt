@@ -274,7 +274,6 @@ class FeedbackReportControllerContractTest {
             .andExpect(jsonPath("$.data.diagnostics.product_version").value("0.9.0-beta.1"))
             .andExpect(jsonPath("$.data.diagnostics.frontend_commit").value("abc1234"))
             .andExpect(jsonPath("$.data.diagnostics.build_time").value("2026-01-02T03:04:05Z"))
-            // 版本诊断与 clientInfoConsent 无关：未附带 consent 时 diagnostics 仍然返回
             .andExpect(jsonPath("$.data.client_info").doesNotExist())
     }
 

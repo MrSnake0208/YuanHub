@@ -1,7 +1,7 @@
 <template>
   <section class="diagnostic-section diagnostic-log" aria-label="运行日志">
     <h3>运行日志</h3>
-    <p v-if="log.expired" class="diagnostic-muted">日志已过期（保留 14 天）</p>
+    <p v-if="log.expired" class="diagnostic-muted">日志已过期（新上传的材料保留 30 天）</p>
     <p v-else-if="log.status === 'pending'" class="diagnostic-muted">日志未上传完成</p>
     <p v-else-if="log.status === 'missing'" class="diagnostic-muted">日志未上传或已丢失</p>
     <p v-else-if="log.status === 'invalid'" class="diagnostic-error">日志校验失败</p>
@@ -53,7 +53,7 @@ async function run(action) {
       }
     }
   } catch (failure) {
-    if (token === generation) error.value = failure.status === 404 ? '日志不存在或已过期（保留 14 天）' : '日志加载失败，请重试'
+    if (token === generation) error.value = failure.status === 404 ? '日志不存在或已过期（新上传的材料保留 30 天）' : '日志加载失败，请重试'
   } finally { if (token === generation) busy.value = false }
 }
 

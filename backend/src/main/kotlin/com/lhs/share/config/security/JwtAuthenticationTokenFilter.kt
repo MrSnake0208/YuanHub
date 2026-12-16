@@ -25,6 +25,13 @@ class JwtAuthenticationTokenFilter(
     private val jwtService: JwtService,
     private val sessions: LoginSessions,
 ) : OncePerRequestFilter() {
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean {
+        val path = request.servletPath
+        return (request.method == "GET" && (path == "/v1/public/documents" || path.startsWith("/v1/public/documents/") ||
+            path.startsWith("/documents/"))) ||
+            (request.method == "POST" && path == "/user/registration/result")
+    }
+
     @Throws(IOException::class, ServletException::class)
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
         try {
@@ -39,7 +46,7 @@ class JwtAuthenticationTokenFilter(
             response.sendError(503)
             return
         } catch (ex: Exception) {
-            logger.trace(ex.message)
+            logger.trace("No usable account session")
         }
         filterChain.doFilter(request, response)
     }

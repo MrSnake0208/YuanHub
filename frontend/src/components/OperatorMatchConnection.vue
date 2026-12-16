@@ -13,17 +13,18 @@
       </div>
       <template v-if="connections.length">
         <div v-for="item in connections" :key="item.connection_id" class="row-actions match-row-actions">
-          <a ref="visitLink" class="btn-outline btn-visit" :href="shareUrl" target="_blank" rel="noopener noreferrer">
+          <a v-if="shareUrl && enabled" ref="visitLink" class="btn-outline btn-visit" :href="shareUrl" target="_blank" rel="noopener noreferrer">
             <ExternalLink :size="14" aria-hidden="true" />访问作业站
           </a>
-          <button class="btn-outline btn-copy" :class="{ 'is-copied': copied }" type="button" :disabled="busy" @click="copy(item)">
+          <button v-if="enabled" ref="copyButton" class="btn-outline btn-copy" :class="{ 'is-copied': copied }" type="button" :disabled="busy" @click="copy(item)">
             <component :is="copied ? Check : Copy" :size="14" aria-hidden="true" />{{ copied ? '已复制' : '复制连接码' }}
           </button>
           <button class="btn-text-danger btn-stop" type="button" :disabled="busy" @click="revoke(item)">停止连接</button>
         </div>
       </template>
       <div v-else class="row-actions">
-        <button v-if="loaded" class="btn-primary btn-connect" type="button" aria-haspopup="dialog" :aria-expanded="open"
+        <span v-if="!enabled" class="connected-count">暂不可用</span>
+        <button v-else-if="loaded" class="btn-primary btn-connect" type="button" aria-haspopup="dialog" :aria-expanded="open"
           :disabled="busy || !enabled || !userId" @click="openCreate">连接</button>
         <span v-else-if="busy" class="connected-count" role="status">正在读取连接…</span>
         <button v-else class="btn-outline" type="button" :disabled="!userId" @click="refresh">
@@ -49,7 +50,7 @@
       </div>
     </div>
 
-    <ProfileConnectionDialog mode="match" :open="open" :submitting="submitting" :result="result"
+    <ProfileConnectionDialog mode="match" :grants-ready="grantsReady" :open="open" :submitting="submitting" :result="result"
       :copied="copied" :error="error" @submit="create" @close="closeCreate" @copy="copyResult" />
   </section>
 </template>
@@ -62,8 +63,11 @@ import ProfileConnectionDialog from './ProfileConnectionDialog.vue'
 import { createMatchConnection, getMatchSecret, listMatchConnections, revokeMatchConnection } from '../api/operatorMatch.js'
 import { dialog } from '../utils/dialog.js'
 
-const shareUrl = import.meta.env.VITE_SHARE_URL || 'https://share.maayuan.com/'
-const props = defineProps({ userId: String, enabled: Boolean })
+import { toolEntries } from '../config/toolEntries.js'
+
+const shareUrl = toolEntries.match
+const copyButton = ref([])
+const props = defineProps({ userId: String, enabled: Boolean, grantsReady: { type: Boolean, default: true } })
 const emit = defineEmits(['feedback'])
 const connections = ref([])
 const loaded = ref(false)
@@ -114,7 +118,7 @@ function openCreate(event) {
   open.value = true
 }
 const create = () => {
-  if (!open.value || result.value || submitting.value || !props.enabled) return
+  if (!open.value || result.value || submitting.value || !props.enabled || !props.grantsReady) return
   submitting.value = true
   const ownerId = props.userId
   const version = ownerVersion
@@ -148,7 +152,7 @@ async function closeCreate() {
     // Creation replaces the trigger; move focus to the new row after the modal restores its opener.
     await nextTick()
     await nextTick()
-    visitLink.value[0]?.focus({ preventScroll: true })
+    ;(visitLink.value[0] || copyButton.value[0])?.focus({ preventScroll: true })
   }
 }
 
@@ -169,8 +173,9 @@ async function copyResult(token) {
 const copy = item => run(async (current, owner) => {
   secret.value = ''
   revealed.value = false
+  if (!props.enabled) return
   const result = await getMatchSecret(owner, item.connection_id)
-  if (!current()) return
+  if (!current() || !props.enabled) return
   try {
     await copyText(result.token)
     if (current()) {
@@ -214,6 +219,8 @@ watch(() => props.userId, () => {
 }, { immediate: true, flush: 'sync' })
 watch(() => props.enabled, enabled => {
   if (enabled) return
+  secret.value = ''
+  revealed.value = false
   const created = result.value
   open.value = false
   result.value = null

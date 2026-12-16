@@ -1,6 +1,8 @@
 package com.lhs.share.openapi.diagnostics
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.lhs.share.config.feature.FeatureDisabledException
+import com.lhs.share.hub.service.consent.ConsentException
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.service.beta.BetaApiException
 import com.lhs.share.hub.service.inventory.InventoryApiException
@@ -63,7 +65,7 @@ class MaayuanDiagnosticFilter(
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         try {
-            val principal = tokens.authenticateAuthorization(request.getHeader("Authorization"))
+            val principal = tokens.authenticateDiagnostic(request.getHeader("Authorization"))
             quotas.request(principal)
             val multipart = request.requestURI == request.contextPath + DIAGNOSTIC_PATH
             val maxBytes = if (multipart) MAX_REQUEST_BYTES else DIAGNOSTIC_INTENT_LIMIT
@@ -93,6 +95,8 @@ class MaayuanDiagnosticFilter(
                 is InventoryApiException -> error.status.value()
                 is BetaApiException -> error.status.value()
                 is ApiResultException -> error.statusCode
+                is FeatureDisabledException -> HttpStatus.NOT_FOUND.value()
+                is ConsentException -> error.status.value()
                 else -> 503
             }
             response.status = status
@@ -169,7 +173,7 @@ class MaayuanDiagnosticExceptionHandler {
 
     @ExceptionHandler(Exception::class)
     fun unexpected(error: Exception): ResponseEntity<Map<String, String>> {
-        log.error(error) { "Unexpected diagnostic request failure" }
+        log.error { "Unexpected diagnostic request failure: ${error.javaClass.simpleName}" }
         return ResponseEntity.status(503)
             .body(mapOf("error" to "diagnostic_temporarily_unavailable"))
     }

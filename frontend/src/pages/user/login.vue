@@ -1,5 +1,5 @@
 <template>
-  <AuthLayout title="欢迎回来" sub="登录本站账号 · 内测资格另行领取">
+  <AuthLayout title="欢迎回来" sub="使用原邮箱和密码登录">
     <p v-if="route.query.loggedOut === '1'" class="logout-result" role="status">已退出登录。再次访问个人数据需要登录。</p>
     <p v-if="route.query.registered === '1'" class="logout-result" role="status">注册成功，请登录。</p>
     <form class="auth-form" @submit.prevent="onSubmit" novalidate>
@@ -60,7 +60,7 @@ import { auth } from '@/store/auth.js'
 
 const router = useRouter()
 const route = useRoute()
-function authDestination(path) { return { path, query: { redirect: safeBetaRedirect(route.query.redirect, '/beta') } } }
+function authDestination(path) { return { path, query: { redirect: safeBetaRedirect(route.query.redirect) } } }
 const loading = ref(false)
 const serverMsg = ref('')
 const focusField = ref('')
@@ -86,9 +86,8 @@ async function onSubmit() {
   loading.value = true
   try {
     await auth.login(form.email, form.password)
-    // 支持守卫重定向回跳（?redirect=...），默认回首页
-    const redirect = safeBetaRedirect(route.query.redirect, '/beta')
-    router.push(redirect)
+    // 回到原页面或首页，由目标路由核对本人资格。
+    router.push(safeBetaRedirect(route.query.redirect))
   } catch (e) {
     serverMsg.value = (e && e.message) || '登录失败，请稍后再试'
   } finally {

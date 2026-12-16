@@ -42,6 +42,10 @@ class FeatureSettings private constructor(
 
     fun isEnabled(feature: Feature): Boolean = releaseConfig.items.getValue(feature.key).enabled()
 
+    /** 纯上传等新增授权不能继承兼容预设。 */
+    fun isExplicitlyEnabled(feature: Feature): Boolean =
+        isEnabled(feature) && releaseConfig.items.getValue(feature.key).source == "override"
+
     fun require(feature: Feature) {
         if (!isEnabled(feature)) throw FeatureDisabledException(feature)
     }
@@ -78,6 +82,9 @@ class FeatureSettings private constructor(
                 }
             }
 
+            check(!controlled || !items.getValue(Feature.EXTERNAL_ANALYSIS.key).enabled()) {
+                "受控实例不允许原始外部分析"
+            }
             val visible = Feature.entries.filter { it.isPublic }.associate { it.key to items.getValue(it.key).value }
             val publicConfig = PublicFeatureConfig("p-" + digest(visible), Collections.unmodifiableMap(visible))
             val releaseConfig = ReleaseFeatureConfig(

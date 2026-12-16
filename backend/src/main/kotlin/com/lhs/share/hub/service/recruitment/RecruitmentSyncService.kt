@@ -72,6 +72,7 @@ class RecruitmentSyncService(
                 if (existing.requestHash != hash) requestConflict()
                 existing
             } else {
+                if (principal.existingPairsOnly) mismatch()
                 val pair = RecruitmentSyncPair(
                     UUID.randomUUID().toString(), account.userId, account.accountId, principal.connectionId ?: mismatch(),
                     account.game, epoch(account), input.localArchiveId, input.replicaId,
@@ -99,7 +100,7 @@ class RecruitmentSyncService(
             if (bound.replicaId != input.replicaId || bound.localArchiveId != input.localArchiveId) mismatch()
             sync.previewed(account.userId, account.accountId, input.requestId)?.let {
                 if (it.requestHash != hash || it.pairId != bound.pairId) requestConflict()
-                return@transaction page(load(it, bound), 0)
+                return@transaction page(visiblePreview(principal, it, bound), 0)
             }
             val pair = receipts.available(bound)
             val original = input.previewId?.let { load(sync.preview(it), pair) }
@@ -116,7 +117,7 @@ class RecruitmentSyncService(
                 .put("preview_id", id).put("input_hash", calculation.binding).put("plan_hash", calculation.planHash)
                 .put("expires_at", expires.toString())
                 .put("can_commit", calculation.candidate != null ||
-                    (calculation.upload != null || calculation.mergedUpload != null) && tokens.canUploadRecruitment(principal))
+                    (calculation.upload != null || calculation.mergedUpload != null) && tokens.canUploadRecruitment(principal, pair.pairId))
             val json = mapper.writeValueAsString(response)
             syncSize(json.toByteArray().size + 256)
             sync.insert(
@@ -194,8 +195,7 @@ class RecruitmentSyncService(
         return transaction {
             val account = account(principal)
             val bound = owned(principal, account, input.pairId, input.bindingEpoch)
-            receipts.current(bound, input.requestId)?.let {
-                if (it.direction == "upload") requireWrite(principal)
+            receipts.current(bound, input.requestId) { requireWrite(principal, bound) }?.let {
                 if (it.requestHash != hash) requestConflict()
                 return@transaction receipts.response(bound, it)
             }
@@ -203,7 +203,7 @@ class RecruitmentSyncService(
             val preview = load(stored, bound)
             if (sync.claimed(input.previewId)) syncConflict("sync_preview_claimed", "该预览已提交，请查询原请求")
             val direction = preview.path("direction").asText()
-            if (direction == "upload") requireWrite(principal)
+            if (direction == "upload") requireWrite(principal, bound)
             val pair = receipts.available(bound)
             if (input.expectedBaseGeneration != pair.baseGeneration ||
                 input.expectedHubRevision != preview.path("hub_revision").asLong() ||
@@ -240,8 +240,7 @@ class RecruitmentSyncService(
 
     fun receipt(principal: OpenApiPrincipal, pairId: String, epoch: String, requestId: String): JsonNode = transaction {
         val pair = owned(principal, account(principal), pairId, epoch)
-        val receipt = receipts.current(pair, requestId) ?: receipts.notFound()
-        if (receipt.direction == "upload") requireWrite(principal)
+        val receipt = receipts.current(pair, requestId) { requireWrite(principal, pair) } ?: receipts.notFound()
         receipts.response(pair, receipt)
     }
 
@@ -260,8 +259,8 @@ class RecruitmentSyncService(
         }
     }
 
-    private fun requireWrite(principal: OpenApiPrincipal) {
-        if (!tokens.canUploadRecruitment(principal)) {
+    private fun requireWrite(principal: OpenApiPrincipal, pair: RecruitmentSyncPair) {
+        if (!tokens.canUploadRecruitment(principal, pair.pairId)) {
             throw RecruitmentApiException(HttpStatus.FORBIDDEN, "sync_upload_disabled", "招募上传暂未开放")
         }
     }
@@ -276,7 +275,7 @@ class RecruitmentSyncService(
         val request = snapshots.page(snapshots.tree(body))
         return transaction {
             val pair = owned(principal, account(principal), request.pairId, request.bindingEpoch)
-            page(load(sync.preview(request.previewId), pair), request.page)
+            page(visiblePreview(principal, sync.preview(request.previewId), pair), request.page)
         }
     }
 
@@ -287,6 +286,11 @@ class RecruitmentSyncService(
         response.set<ArrayNode>("groups", mapper.createArrayNode().addAll(groups.drop(index * 50).take(50)))
         return response.put("page", index).put("page_count", count)
     }
+
+    private fun visiblePreview(principal: OpenApiPrincipal, preview: RecruitmentSyncPreview?, pair: RecruitmentSyncPair) =
+        load(preview, pair).apply {
+            if (path("direction").asText() == "upload" && !tokens.canUploadRecruitment(principal, pair.pairId)) put("can_commit", false)
+        }
 
     private fun load(preview: RecruitmentSyncPreview?, pair: RecruitmentSyncPair): ObjectNode {
         if (preview == null || preview.pairId != pair.pairId || preview.userId != pair.userId ||
@@ -361,7 +365,8 @@ class RecruitmentSyncService(
 
     private fun checkOwner(principal: OpenApiPrincipal, account: SubAccount, pair: RecruitmentSyncPair) {
         if (pair.userId != principal.userId || pair.accountId != principal.accountId || pair.connectionId != principal.connectionId ||
-            pair.game != account.game || pair.archiveEpoch != epoch(account)
+            pair.game != account.game || pair.archiveEpoch != epoch(account) ||
+            pair.bindingEpoch != syncId(pair.archiveEpoch, pair.replicaId, pair.localArchiveId)
         ) mismatch()
     }
 

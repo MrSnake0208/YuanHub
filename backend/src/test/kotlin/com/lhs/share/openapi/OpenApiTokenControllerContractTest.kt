@@ -1,5 +1,6 @@
 package com.lhs.share.openapi
 
+import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
@@ -125,7 +126,7 @@ class OpenApiTokenControllerContractTest {
 
     @Test
     fun `missing token id returns HTTP 404`() {
-        every { tokenService.delete("u1", "missing") } throws ApiResultException(404, "token 不存在")
+        every { tokenService.delete("u1", "missing", null) } throws ApiResultException(404, "token 不存在")
 
         mockMvc.perform(delete("/user/open-api/tokens/missing"))
             .andExpect(status().isNotFound)
@@ -171,7 +172,8 @@ class OpenApiTokenControllerContractTest {
             tokenService.updateScopes(
                 "u1",
                 "token-id",
-                listOf("operator:scan:write", "inventory:read"),
+                "v1",
+                OpenApiTokenScopesUpdateRequest(listOf("operator:scan:write", "inventory:read")),
             )
         } returns OpenApiTokenListItemDto(
             tokenId = "token-id",
@@ -185,7 +187,8 @@ class OpenApiTokenControllerContractTest {
         mockMvc.perform(
             patch("/user/open-api/tokens/token-id/scopes")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"scopes":["operator:scan:write","inventory:read"]}"""),
+                .header("If-Match", "v1")
+                .content("""{"grant_scopes":["operator:scan:write","inventory:read"]}"""),
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status_code").value(200))
@@ -199,22 +202,22 @@ class OpenApiTokenControllerContractTest {
             tokenService.updateScopes(
                 "u1",
                 "token-id",
-                listOf("operator:scan:write", "inventory:read"),
+                "v1",
+                OpenApiTokenScopesUpdateRequest(listOf("operator:scan:write", "inventory:read")),
             )
         }
     }
 
     @Test
-    fun `empty scope update request returns HTTP 400 without calling service`() {
+    fun `obsolete scope replacement conflicts instead of granting or removing scopes`() {
+        every { tokenService.updateScopes("u1", "token-id", null, any()) } throws ApiResultException(409, "refresh")
         mockMvc.perform(
             patch("/user/open-api/tokens/token-id/scopes")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"scopes":[]}"""),
         )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.status_code").value(400))
-
-        verify(exactly = 0) { tokenService.updateScopes(any(), any(), any()) }
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.status_code").value(409))
     }
 
     @Test

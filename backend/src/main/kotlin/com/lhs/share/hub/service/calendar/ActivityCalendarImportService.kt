@@ -165,7 +165,7 @@ class ActivityCalendarImportService(
     }
 
     private fun failed(row: CalendarImportRow, error: Exception): CalendarImportRow {
-        log.warn("Calendar import row {} write not confirmed", row.row, error)
+        log.warn("Calendar import row {} write not confirmed ({})", row.row, error.javaClass.simpleName)
         return row.copy(status = "FAILED", issues = listOf(CalendarImportIssue("items", "写入未确认，请重新预览原JSON后安全重试")))
     }
 

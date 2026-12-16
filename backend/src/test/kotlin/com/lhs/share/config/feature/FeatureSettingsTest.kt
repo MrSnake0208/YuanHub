@@ -89,6 +89,7 @@ class FeatureSettingsTest {
         assertEquals(
             mapOf(
                 "publicMediaUpload" to true, "externalAnalysis" to true, "crossUserVisibility" to true,
+                "thirdPartyConnections" to true, "operatorMatch" to true, "syncDownload" to true, "dataSync" to true, "taskExecution" to true,
                 "onlineShare" to ShareMode.FULL, "shareOperatorBox" to true, "shareStarBag" to true,
             ),
             settings.publicConfig.features,
@@ -130,6 +131,29 @@ class FeatureSettingsTest {
     }
 
     @Test
+    fun `tool switches depend on a granted connection and preserve only legacy upload compatibility`() {
+        val controlled = mapOf(profile to "controlled", preset to "full")
+        val connection = Feature.THIRD_PARTY_CONNECTIONS.envName
+        val uploadSync = Feature.DATA_SYNC.envName
+        val switches = listOf(Feature.OPERATOR_MATCH, Feature.SYNC_DOWNLOAD, Feature.DATA_SYNC, Feature.TASK_EXECUTION, Feature.DIAGNOSTICS_INTAKE)
+        assertThrows<IllegalStateException> {
+            FeatureSettings.resolve(controlled + (Feature.EXTERNAL_ANALYSIS.envName to "true"))
+        }
+        val implicit = FeatureSettings.resolve(controlled + (connection to "true"))
+        assertTrue(implicit.isEnabled(Feature.DATA_SYNC))
+        assertFalse(implicit.isExplicitlyEnabled(Feature.DATA_SYNC))
+        assertTrue(switches.filterNot { it == Feature.DATA_SYNC }.none(implicit::isEnabled))
+        val explicit = FeatureSettings.resolve(controlled + (connection to "true") + (uploadSync to "true"))
+        assertTrue(explicit.isExplicitlyEnabled(Feature.DATA_SYNC))
+        val disabled = FeatureSettings.resolve(controlled + switches.associate { it.envName to "true" })
+        assertTrue(switches.none(disabled::isEnabled))
+        assertFalse(disabled.isExplicitlyEnabled(Feature.DATA_SYNC))
+        assertTrue(switches.all { disabled.releaseConfig.items[it.key]?.source == "dependency" })
+        assertFalse(Feature.DIAGNOSTICS_INTAKE.key in explicit.publicConfig.features)
+        assertFalse(FeatureSettings.resolve(mapOf(preset to "core", connection to "true")).isEnabled(Feature.DATA_SYNC))
+    }
+
+    @Test
     fun `revisions distinguish input changes from effective and public changes`() {
         val baseline = FeatureSettings.resolve(emptyMap()).releaseConfig
         val redundant = FeatureSettings.resolve(mapOf(posts to "true")).releaseConfig
@@ -156,7 +180,7 @@ class FeatureSettingsTest {
             upload to "FALSE",
             upload to "1",
             "YUANHUB_FEATURE_OPERATOR_RESERVE" to "false",
-            "YUANHUB_FEATURE_TASK_EXECUTION" to "false",
+            "YUANHUB_FEATURE_TASK_EXECUTION" to "yes",
         )
         for (pair in invalid) {
             assertThrows<IllegalStateException> { FeatureSettings.resolve(mapOf(pair)) }
@@ -193,7 +217,7 @@ class FeatureSettingsTest {
         val tokens = mockk<IntegrationTokenService>()
         every { tokens.validateAuthorization("Bearer fixture", any()) } throws FeatureDisabledException(Feature.EXTERNAL_ANALYSIS)
         val mvc = MockMvcBuilders.standaloneSetup(
-            OpenApiFeedbackController(tokens, mockk(), mockk(), mockk(), mockk(), mockk()),
+            OpenApiFeedbackController(tokens, mockk(), mockk(), mockk(), mockk()),
             OpenApiMaayuanDiagnosticController(mockk(), tokens),
         ).setControllerAdvice(IntegrationExceptionHandler(), GlobalExceptionHandler()).build()
         for (request in listOf(

@@ -1,5 +1,9 @@
 package com.lhs.share.hub.service.inventory
 
+import com.fasterxml.jackson.databind.PropertyNamingStrategies
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.hub.controller.inventory.request.InventoryEntryRequest
 import com.lhs.share.hub.controller.inventory.request.InventoryImportRequest
 import com.lhs.share.hub.controller.inventory.request.InventoryRecordRequest
@@ -19,9 +23,16 @@ import com.lhs.share.hub.repository.entity.ProducerInfo
 import com.lhs.share.hub.repository.entity.RecordEntry
 import com.lhs.share.hub.repository.entity.StockEntry
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.repository.OpenApiTokenRepository
+import com.lhs.share.hub.repository.entity.OpenApiToken
+import com.lhs.share.hub.service.account.AccountEventService
+import com.lhs.share.openapi.OneWayUploadController
+import com.lhs.share.openapi.OpenApiTokenCipher
+import com.lhs.share.openapi.OpenApiTokenService
 import com.lhs.share.testinfra.TestMongo
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -34,6 +45,10 @@ import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory
 import org.springframework.data.repository.core.support.RepositoryComposition.RepositoryFragments
+import org.springframework.http.MediaType
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
@@ -71,6 +86,52 @@ class InventoryRestoreMongoTest {
     fun cleanup() {
         TestMongo.dropDatabase(client, database)
         client.close()
+    }
+
+    @Test
+    fun `one way upload requires explicit grant and rechecks both switches before any replay`() {
+        prepare()
+        every { catalog.exists(any(), any()) } returns true
+        val tokens = factory.getRepository(OpenApiTokenRepository::class.java)
+        tokens.insert(OpenApiToken("id", "owner", "main", token = OpenApiTokenCipher.digest("code"), scope = listOf(10002), remark = null))
+        val events = mockk<AccountEventService>(relaxUnitFun = true)
+        val mapper = jacksonObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+            .setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        val document = InventoryImportRequest(
+            format = "myshare-inventory-exchange", version = 2, exportedAt = "2026-10-08T00:00:00Z", producer = ProducerDto("test"),
+            records = listOf(
+                InventoryRecordRequest(
+                    recordId = "test:upload", accountId = "main", recordType = "reward_delta", entityType = "item",
+                    effectiveAt = "2026-10-08T00:00:00Z", entries = listOf(InventoryEntryRequest("baijinbi", count = 5)),
+                ),
+            ),
+        )
+        val explicit = mapOf(Feature.DATA_SYNC.envName to "true", Feature.SYNC_DOWNLOAD.envName to "false")
+        fun send(config: Map<String, String>, expected: Int, body: InventoryImportRequest = document) {
+            val auth = OpenApiTokenService(
+                tokens, accounts, mockk(), mockk(relaxUnitFun = true), mockk(), mockk(relaxUnitFun = true), FeatureSettings.resolve(config),
+            )
+            val controller = OneWayUploadController(
+                auth, service, mockk(), events, mapper, template, TransactionTemplate(MongoTransactionManager(template.mongoDatabaseFactory)),
+            )
+            val mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setMessageConverters(MappingJackson2HttpMessageConverter(mapper)).build()
+            val response = mvc.perform(
+                post("/open-api/v2/inventory/upload").header("Authorization", "Bearer code").header("Idempotency-Key", "request")
+                    .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(body)),
+            ).andReturn().response
+            assertEquals(expected, response.status)
+            assertEquals(0, response.contentAsByteArray.size)
+        }
+        send(emptyMap(), 404)
+        assertEquals(0L, records.count())
+        repeat(2) { send(explicit, 204) }
+        send(explicit, 422, document.copy(exportedAt = "2026-10-09T00:00:00Z"))
+        send(explicit + (Feature.DATA_SYNC.envName to "false"), 404)
+        send(explicit + (Feature.THIRD_PARTY_CONNECTIONS.envName to "false"), 404)
+        assertEquals(1L, records.count())
+        assertEquals("test:upload", service.firstConnectionSync("owner", "main", "id")?.recordId)
+        verify(exactly = 1) { events.publishChange("owner", "main", "inventory_changed", any()) }
     }
 
     @Test

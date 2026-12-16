@@ -1,6 +1,6 @@
 # MaaYuan 背包日志附件
 
-背包沿用 diagnostics/intents 的 log 声明、COS 私有直传及 complete 接口，无新增公开下载入口。gzip 上限 4MiB，解压后 UTF-8 上限 16MiB；保留原有鉴权、归属、14 天保留期与每日配额。
+背包沿用 diagnostics/intents 的 log 声明、COS 私有直传及 complete 接口，无新增公开下载入口。gzip 上限 4MiB，解压后 UTF-8 上限 16MiB；沿用原有鉴权、归属与每日配额。新日志和图片自首次收件起保留 30 天，清单及事件保留 90 天。直传申请时即计时，完成和重试不续期。
 
 新增 inventory_bag_scan issue code `bag_scan_log`：stage 为 bag_tab1/bag_tab3_1/bag_tab3_2，reason 为 completed 或 failed，count=1；用于没有数量诊断或异常退出的运行日志归档。outcome 沿用 data_review，异常是否发生以 reason=failed 和日志为准。原有 bag_count_suspect 仍可同时附完整日志。
 

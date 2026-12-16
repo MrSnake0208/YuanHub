@@ -1,5 +1,6 @@
 package com.lhs.share.openapi
 
+import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.SerializationFeature
@@ -72,7 +73,7 @@ class OpenApiRecruitmentControllerContractTest {
     private val beta = mockk<BetaService>(relaxUnitFun = true)
     private val tokenRepository = repositories.getRepository(OpenApiTokenRepository::class.java)
     private val cipher = OpenApiTokenCipher(Base64.getEncoder().encodeToString(ByteArray(32)))
-    private val tokens = OpenApiTokenService(tokenRepository, accounts, cipher, beta, mockk())
+    private val tokens = OpenApiTokenService(tokenRepository, accounts, cipher, beta, mockk(), mockk(relaxUnitFun = true))
     private val baseScopes = listOf("inventory:read", "inventory:write", "operator:scan:write")
     private val recruitmentScopes = listOf("recruitment:read", "recruitment:write")
     private val store = RecruitmentRepository(template)
@@ -157,7 +158,7 @@ class OpenApiRecruitmentControllerContractTest {
     fun `stored recruitment grants cannot bypass the pause before or after a preset scope edit`() {
         val bearer = legacyYuanAssist(baseScopes + recruitmentScopes)
         assertRecruitmentPaused(bearer)
-        val edited = tokens.updateScopes("u", "legacy", recruitmentScopes)
+        val edited = tokens.updateScopes("u", "legacy", tokens.list("u").single().version, OpenApiTokenScopesUpdateRequest(revokeScopes = baseScopes))
         assertEquals(emptyList<String>(), edited.scopes)
         assertEquals("YUANASSIST", tokenRepository.findById("legacy").get().presetKind)
         assertRecruitmentPaused(bearer)
@@ -166,7 +167,7 @@ class OpenApiRecruitmentControllerContractTest {
 
     @Test
     fun `new and upgraded presets expose only active scopes and keep other modules accessible`() {
-        val created = tokens.generate("u", "a", baseScopes + recruitmentScopes, "YuanAssist")
+        val created = tokens.generatePreset("a", baseScopes + recruitmentScopes)
         val stored = tokenRepository.findById(created.tokenId).get()
         assertEquals("YUANASSIST", stored.presetKind)
         assertEquals(created.scopes, tokens.list("u").single().scopes)
@@ -183,10 +184,9 @@ class OpenApiRecruitmentControllerContractTest {
         val custom = tokens.generate("u", "a", recruitmentScopes, "YuanAssist")
         assertEquals(null, custom.presetKind)
         mvc.perform(get("$path/archive").header("Authorization", "Bearer ${custom.token}")).andExpect(status().isOk)
-        val upgraded = tokens.updateScopes("u", custom.tokenId, baseScopes + recruitmentScopes)
-        assertEquals(active, upgraded.scopes)
-        assertEquals("YUANASSIST", tokenRepository.findById(custom.tokenId).get().presetKind)
-        assertRecruitmentPaused("Bearer ${custom.token}")
+        val upgraded = tokens.updateScopes("u", custom.tokenId, custom.version, OpenApiTokenScopesUpdateRequest(baseScopes))
+        assertEquals(recruitmentScopes + baseScopes, upgraded.scopes)
+        assertEquals(null, tokenRepository.findById(custom.tokenId).get().presetKind)
     }
 
     @Test
@@ -196,9 +196,9 @@ class OpenApiRecruitmentControllerContractTest {
     }
 
     @Test
-    fun `disabling the pause restores implicit YuanAssist recruitment read and write`() {
-        val bearer = legacyYuanAssist(baseScopes)
-        val restored = OpenApiTokenService(tokenRepository, accounts, cipher, beta, mockk(), yuanAssistRecruitmentPaused = false)
+    fun `disabling the pause restores explicitly confirmed recruitment read and write`() {
+        val bearer = "Bearer ${tokens.generatePreset("a", baseScopes).token}"
+        val restored = OpenApiTokenService(tokenRepository, accounts, cipher, beta, mockk(), mockk(relaxUnitFun = true), yuanAssistRecruitmentPaused = false)
         assertReadWrite(mvcFor(restored), bearer)
     }
 

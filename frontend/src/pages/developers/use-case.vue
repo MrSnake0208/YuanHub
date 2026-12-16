@@ -23,7 +23,8 @@
         <section aria-labelledby="read-debug">
           <h2 id="read-debug">开发者调试：先用自己的测试账号</h2>
           <p>先确认数据与权限，再使用你拥有的测试账号创建仅含 <code>operator:read</code> 的 Token，验证接口与响应。测试 Token 只能访问绑定的测试账号，不能写进将来分发给所有用户的应用。</p>
-          <router-link :to="guide.connectionPath">为测试账号创建连接码</router-link>
+          <router-link v-if="instanceAllows('syncDownload')" :to="guide.connectionPath">为测试账号创建连接码</router-link>
+          <p v-else role="status">本站暂时无法使用第三方读取，请保留原连接，稍后再试。</p>
           <h3>用 curl 验证只读请求</h3>
           <p>以下为 Bash / zsh 终端示例。API 后端根地址为 <code>{{ apiBase }}</code>，不是文档地址；本机开发地址只在能访问该服务的环境可用。正式接入应确认目标站点的部署地址。</p>
           <DocumentCode :text="curl" language="bash" />
@@ -83,6 +84,7 @@
 </template>
 
 <script setup>
+import { instanceAllows } from '../../config/instanceFeatures.js'
 import { copyText } from '../../utils/copyText.js'
 import '@/styles/page-header.css'
 import { nextTick, ref } from 'vue'

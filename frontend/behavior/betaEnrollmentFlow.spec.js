@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import BetaPage from '../src/pages/beta/index.vue'
 import { beta } from '../src/store/beta.js'
+import { betaCommunity } from '../src/store/betaCommunity.js'
+import { dialog } from '../src/utils/dialog.js'
 
 const { refresh, join, withdraw } = vi.hoisted(() => ({ refresh: vi.fn(), join: vi.fn(), withdraw: vi.fn() }))
 const route = vi.hoisted(() => ({ query: {}, fullPath: '/beta' }))
@@ -16,6 +18,8 @@ const campaign = () => ({ campaignId: 'synthetic', rulesVersion: 'v1', accessMod
 const render = (options = {}) => mount(BetaPage, { ...options, global: { stubs: { RouterLink: RouterLinkStub, SiteFooter: true } } })
 
 beforeEach(() => {
+  betaCommunity.close()
+  betaCommunity.tryAutoOpen()
   beta.campaign = campaign()
   beta.mine = { nextAction: 'JOIN', enrollmentStatus: 'NOT_JOINED' }
   beta.publicError = beta.personalError = ''
@@ -23,7 +27,41 @@ beforeEach(() => {
   refresh.mockReset().mockResolvedValue(null)
   join.mockReset().mockResolvedValue({ canUseBetaFeatures: true })
   withdraw.mockReset().mockResolvedValue({})
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
+})
+
+function invitation(status, userId = 'existing', campaignId = 'synthetic') {
+  return betaCommunity.tryAutoOpen({
+    userId, campaign: { ...campaign(), campaignId },
+    mine: { enrollmentStatus: status, canUseBetaFeatures: status === 'ACTIVE', grantedAt: '2026-01-01T00:00:00Z' }
+  })
+}
+
+it('新域名首次读到已有资格不会弹群邀请，仍可手动打开', () => {
+  expect(invitation('ACTIVE')).toBe(false)
+  expect(invitation('ACTIVE')).toBe(false)
+  expect(betaCommunity.visible).toBe(false)
+  betaCommunity.open()
+  expect(betaCommunity.visible).toBe(true)
+  expect(betaCommunity.source).toBe('manual')
+  betaCommunity.close()
+})
+
+it.each(['NOT_JOINED', 'WAITING'])('本次登录内从 %s 开通资格只提示一次', status => {
+  expect(invitation(status, status)).toBe(false)
+  expect(invitation('ACTIVE', status)).toBe(true)
+  expect(betaCommunity.source).toBe('auto')
+  betaCommunity.close()
+  expect(invitation('ACTIVE', status)).toBe(false)
+})
+
+it('切账号、换活动或退出后不沿用上一次的候补状态', () => {
+  invitation('WAITING')
+  expect(invitation('ACTIVE', 'another')).toBe(false)
+  invitation('WAITING')
+  expect(invitation('ACTIVE', 'existing', 'next')).toBe(false)
+  invitation('WAITING')
+  betaCommunity.tryAutoOpen()
+  expect(invitation('ACTIVE')).toBe(false)
 })
 
 it('报名先展示完整 v1 规则，勾选后提交展示的同一版本', async () => {
@@ -70,10 +108,12 @@ it('刷新在冷却期与状态未变化时均给出反馈', async () => {
 
 it('取消候补失败即使异常消息为空，也显示可读错误', async () => {
   beta.mine = { enrollmentStatus: 'WAITING' }
+  vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
   withdraw.mockRejectedValueOnce(new Error(''))
   const wrapper = render()
   await wrapper.get('.beta-text-button').trigger('click')
   await flushPromises()
+  expect(withdraw).toHaveBeenCalledOnce()
   expect(wrapper.get('.invite-action [role="alert"]').text()).toContain('取消候补失败')
   wrapper.unmount()
 })

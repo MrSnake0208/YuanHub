@@ -1,6 +1,6 @@
 # 实例功能配置
 
-功能配置在后端进程启动时读取一次。现有实例不设置实例类型和功能变量时，沿用 `full` 行为。下面七项已有后端执行点。数据同步、第三方连接、诊断上报和任务执行尚未接入这套配置。仅切换 `core` 无法完成整站迁移或关闭所有对外能力。
+功能配置在后端进程启动时读取一次。现有实例不设置实例类型和功能变量时，沿用 `full` 行为。下面十三项已有后端执行点。实例开关控制该站可提供的能力，账号已有资格、授权范围和停用记录继续单独生效。切换到 `core` 会暂停分享及外部工具，正常迁入请逐项声明需要保留的能力。
 
 ## 可用开关
 
@@ -13,14 +13,20 @@
 | `YUANHUB_FEATURE_PUBLIC_MEDIA_UPLOAD` | `publicMediaUpload` | 拦截普通用户的通用公开上传。保留有更新日志写权限的编辑上传、反馈私有附件、帮助图片专用接口和已有资源读取 |
 | `YUANHUB_FEATURE_SAMPLE_POSTS` | 无 | 关闭示例帖子的创建、详情、个人列表与全站列表 |
 | `YUANHUB_FEATURE_EXTERNAL_ANALYSIS` | `externalAnalysis` | 停止签发反馈和 MaaYuan 诊断集成令牌，已有令牌不能调用对应读取或分析接口。本人仍可按原权限列出、撤销令牌 |
+| `YUANHUB_FEATURE_THIRD_PARTY_CONNECTIONS` | `thirdPartyConnections` | 停止普通连接、作业匹配、外部同步、派发和诊断接收，保留本人列表、停止与收窄 |
+| `YUANHUB_FEATURE_OPERATOR_MATCH` | `operatorMatch` | 停止作业匹配创建、取码、列档及读取阵容 |
+| `YUANHUB_FEATURE_SYNC_DOWNLOAD` | `syncDownload` | 拒绝单档读取、导出、旧混合读写。独立纯上传另判 |
+| `YUANHUB_FEATURE_DATA_SYNC` | `dataSync` | 停止工具写入，保留本人网页操作。新增单向上传只接受显式 true |
+| `YUANHUB_FEATURE_TASK_EXECUTION` | `taskExecution` | 停止新建、替换和领取联动任务。已领批次按原身份和版本核对，保留本人收尾 |
+| `YUANHUB_FEATURE_DIAGNOSTICS_INTAKE` | 无 | 拒绝新诊断、直传意图和完成确认，历史材料仍受原权限和期限约束 |
 
-七项均为 `STRICT`，除 `onlineShare` 用表中的小写枚举，其余仅接受 `true` 或 `false`。未受控时，`YUANHUB_FEATURE_PRESET=full` 全开，`core` 全关。受控时在 `shared/backend.env` 写入 `YUANHUB_INSTANCE_PROFILE=controlled`，候选文件必须显式声明预设。即使选择 `full`，漏填的项仍关闭，来源为 `controlled-default`。显式值优先于预设。上级关闭时，依赖项被强制关闭，除受控缺省外来源记为 `dependency`。关闭不清理历史数据，也不替用户撤销凭据。启用后仍检查身份、归属与业务权限。
+除旧版 `dataSync` 为 `COMPAT` 外，其余均为 `STRICT`。除 `onlineShare` 用表中的小写枚举，其余仅接受 `true` 或 `false`。未受控时，`YUANHUB_FEATURE_PRESET=full` 全开，`core` 全关。受控时在 `shared/backend.env` 写入 `YUANHUB_INSTANCE_PROFILE=controlled`，候选文件必须显式声明预设。即使选择 `full`，漏填的严格项仍关闭，来源为 `controlled-default`。受控实例禁止显式开启原始 `externalAnalysis`。旧版 `dataSync` 可继承预设，仍须开启总连接。显式值优先于预设。上级关闭时，依赖项被强制关闭，除受控缺省外来源记为 `dependency`。关闭不清理历史数据，也不替用户撤销凭据。启用后仍检查身份、归属与业务权限。
 
-能力由 [Kotlin 注册表](../src/main/kotlin/com/lhs/share/config/feature/Feature.kt)、[JAR 清单](../src/main/resources/yuanhub/feature-settings.tsv)与[常驻校验脚本](./feature-guard.py)共同约束。新增能力要先覆盖执行点和权限边界，再同步这三处。清单必须完整声明七项、依赖顺序及末行 I1–I9 保护。未知环境变量、非法值和不兼容的清单会阻止上线。
+能力由 [Kotlin 注册表](../src/main/kotlin/com/lhs/share/config/feature/Feature.kt)、[JAR 清单](../src/main/resources/yuanhub/feature-settings.tsv)与[常驻校验脚本](./feature-guard.py)共同约束。新增能力要先覆盖执行点和权限边界，再同步这三处。清单必须完整声明十三项、依赖顺序及末行分享和工具权限保护标记。未知环境变量、非法值和不兼容的清单会阻止上线。
 
-## 仅开结构化分享的受控实例
+## 保留原有工具和结构化分享的受控实例
 
-新实例可在 `shared/backend.env` 设置 `YUANHUB_INSTANCE_PROFILE=controlled`。下列 `shared/features.env.next` 示例允许两个视图独立授权，隐藏自定义标签，关闭普通跨用户资料、公开上传、示例帖子和外部分析。全关示例仍见 [features.env.example](./features.env.example)。准备示例文件本身不会切换运行中的服务。
+在 `shared/backend.env` 设置 `YUANHUB_INSTANCE_PROFILE=controlled`，并按[文档打包说明](./document-bundle.md)设置 `YUANHUB_DOCUMENTS_SHA256`。运行账号需要能够读取 `shared/documents/<摘要>.json`。下列 `shared/features.env.next` 示例允许两个视图独立授权，隐藏自定义标签，关闭普通跨用户资料、公开上传、示例帖子和外部分析。全关示例仍见 [features.env.example](./features.env.example)。准备示例文件本身不会切换运行中的服务。
 
 ```dotenv
 YUANHUB_FEATURE_PRESET=core
@@ -31,6 +37,12 @@ YUANHUB_FEATURE_CROSS_USER_VISIBILITY=false
 YUANHUB_FEATURE_PUBLIC_MEDIA_UPLOAD=false
 YUANHUB_FEATURE_SAMPLE_POSTS=false
 YUANHUB_FEATURE_EXTERNAL_ANALYSIS=false
+YUANHUB_FEATURE_THIRD_PARTY_CONNECTIONS=true
+YUANHUB_FEATURE_OPERATOR_MATCH=true
+YUANHUB_FEATURE_SYNC_DOWNLOAD=true
+YUANHUB_FEATURE_DATA_SYNC=true
+YUANHUB_FEATURE_TASK_EXECUTION=true
+YUANHUB_FEATURE_DIAGNOSTICS_INTAKE=true
 ```
 
 两视图共用一个码。收紧为结构化展示并保持视图开启时，已获准的结构化数据仍可查看。完全关闭某个视图后，再开需本人确认该视图。参见[授权与回退契约](../docs/account-sharing.md)。
@@ -50,6 +62,14 @@ python3 -I backend/deploy/feature-guard.py check-install "$BACKEND_ROOT"
 
 systemd 依次读取 `shared/backend.env`、`slots/<slot>.env`、`slots/<slot>.features.env`。实例类型只放第一份，功能变量只由第三份注入。第二份由部署脚本维护，包含 JAR 路径、端口及版本。守卫核对 systemd 实际收到的变量、槽位快照、JAR 清单和生效记录，旧槽位带着过期快照无法重新启动。
 
+### 迁入时保留旧链接和连接
+
+切站本身不改变已有账号的使用条件，不批量补写接受、年龄或展示记录。保留原用户 ID、内测活动与资格、档案和游戏归属、连接密文及解密配置、原授权上限、配对和提交回执、分享记录、作废摘要及授权修订。不可将撤销过的记录恢复，也不可从备注推断额外权限。换域后用原邮箱和密码重新登录，已有资格的用户直接回到原目标页或首页，不重新报名或授权。新站不接收旧站会话，浏览器本地存储另行核对。
+
+1. 已采用分享保护的原站，停写排空并确认单服务及两槽停用后，在原站用新版守卫执行 `python3 -I feature-guard.py share-handoff "$BACKEND_ROOT" "$APPROVED_FINGERPRINT"`。指纹取自目标站的已审核候选。只读输出包含原站分享代次、历史记录摘要和目标指纹，不含玩家数据。通过已核实的传输路径交给目标站，另行比对源站历史记录摘要。文件本身不提供来源鉴别。
+2. 将交接文件的路径作为下一节 `initialize` 的末尾参数。目标站沿用两种视图各自的历史和授权，只有实际收紧才推进代次。暂停期间不能把临时维护当作一次关闭。对没有该状态文件的旧系统，按下一节核实历史。
+3. 已有七项守卫的同一实例就地升级，保持原功能输入和槽位，停服后预置兼容 JAR 及对应 env，核实文档包后执行 `python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" upgrade-tools "$BACKEND_ROOT" "$APPROVED_FINGERPRINT"`。这里使用原生效输入的指纹，保留原来的关闭代次。受控实例新严格项默认关闭，须在入口仍封闭时完成所需工具配置的切换和核验。禁止删除旧状态重新初始化。
+
 ### 离线初始化或从旧版三项清单升级
 
 1. 预置核验过制品摘要的新 JAR 和对应蓝绿槽位 env，保持槽位端口、Nginx 上游和 `state/active-slot` 一致。旧单服务转蓝绿时使用 `blue` 和 8080。若自定义旧服务名，预检和初始化都要传相同的 `LEGACY_SERVICE`。
@@ -60,7 +80,7 @@ systemd 依次读取 `shared/backend.env`、`slots/<slot>.env`、`slots/<slot>.f
 python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" initialize "$BACKEND_ROOT" "$APPROVED_FINGERPRINT"
 ```
 
-4. 初始内容代次固定为 1。缺少历史证据时，两视图均要求本人重新确认。仅在有独立、已审核、覆盖完整历史的证据证明两个视图从未关闭时，才在命令末尾附加该证据文件的路径。文件格式为 `{"never_closed":true,"fingerprint":"empty","reference":"已审核的历史记录编号"}`，指纹替换为实际批准值。守卫核验声明与指纹并归档，历史真实性由审核人确认。此时仅本次仍开启的视图可保留原结构化授权。两种路径均不自动恢复自定义文字。禁止使用密钥、玩家数据或分享码作为证据。
+4. 首选使用原站交接文件。没有安装过分享保护的旧实例从代次 1 开始。按视图核对原站实际生效范围，可在最后附加经审核的证据文件。示例 `{"never_closed_views":["operator","star"],"fingerprint":"empty","reference":"审核记录编号"}`，指纹换为目标批准值。仅填写确有连续开放依据的视图。兼容旧 `never_closed=true` 表示两项都有证据。缺少依据的那一项保留码，待本人重新确认。不要在证据中放密钥、玩家数据或分享码。
 5. 在入口仍封闭的情况下启动新槽位，验证就绪、配置、代次及上游后再接流，随后发布前端。若初始化中断，保留现场并离线核对历史、指针与保护记录，禁止删文件重新初始化。
 
 ## 同版本切换
@@ -85,8 +105,8 @@ python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" fingerprint "$BACKEND_ROO
 
 ## 核实与恢复
 
-- 匿名 `GET /v1/public/config` 返回 `Cache-Control: no-store`。读取 `data.schema_version=1`、`data.revision` 和六个公开键组成的 `data.features`。公开摘要只受公开值影响。请求被功能开关拦截时返回 HTTP 404 和 `error.code=feature_disabled`，只有公开能力附带 `error.feature`。
-- 仅正确的 `X-Release-Metadata` 可在 `/version` 读取 `data.feature_config`。核对 `input_fingerprint`、`full_revision`、`public_revision`、`instance_profile` 及 `items` 的生效值和来源。无功能变量时响应指纹为空字符串。公开摘要应与匿名接口一致。
+- 匿名 `GET /v1/public/config` 返回 `Cache-Control: no-store`。读取 `data.schema_version=1`、`data.revision` 和十一个公开键组成的 `data.features`。公开摘要只受公开值影响。请求被功能开关拦截时返回 HTTP 404 和 `error.code=feature_disabled`，只有公开能力附带 `error.feature`。
+- 仅正确的 `X-Release-Metadata` 可在 `/version` 读取 `data.feature_config`。核对 `input_fingerprint`、`full_revision`、`public_revision`、`instance_profile` 及 `items` 的生效值和来源。无功能变量时响应指纹为空字符串。公开摘要应与匿名接口一致。私有版本响应中的 `data.documents_sha256` 必须匹配当前文档包。未受控且未接入时省略。更新文档须保留历史、核实生效时间，在切换前使两个槽位引用同一批准包。
 - 预检或启动失败时保留旧槽位。切流后的公网核验或提升失败时，脚本先确认旧槽位仍匹配生效记录，再尝试恢复。若日志出现 `CRITICAL`，先核对运行进程、Nginx 实际上游、`state/active-slot` 与生效快照，保留服务和历史，禁止盲目重启或删除标记。
 - 主动恢复历史配置时，将已审核的 `history/<记录>/features.env` 作为新候选重新确认和切换。代码回退仍要求目标清单兼容当前全部限制。回退前先检查制品和证据，不能依赖老槽位的残留快照。
 - [网页配置](../../frontend/docs/standards/feature-flags.md)只在内存中保留五分钟。手动验收时，在手机和桌面分别打开个人页的两种 AI 接入面板。功能可用时按原权限创建，关闭或配置失效时隐藏创建和复制、清除已展示的密钥，仍可查看并撤销自己的令牌。普通工具应可照常使用。

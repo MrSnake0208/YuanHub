@@ -1,10 +1,10 @@
 package com.lhs.share.config
 
 import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.hub.service.media.mediaRoots
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
-import java.nio.file.Path
 
 /**
  * 媒体文件静态资源映射：路径前缀 /media/ → file:{share.media.dir}/。
@@ -14,7 +14,7 @@ import java.nio.file.Path
 @Configuration
 class MediaStaticResourceConfig(private val properties: ShareProperties) : WebMvcConfigurer {
     override fun addResourceHandlers(registry: ResourceHandlerRegistry) {
-        val base = Path.of(properties.media.dir).toAbsolutePath().toUri().toString()
+        val base = mediaRoots(properties.media).first.toUri().toString()
         val location = if (base.endsWith('/')) base else base + '/'
         registry.addResourceHandler("/media/**")
             .addResourceLocations(location)

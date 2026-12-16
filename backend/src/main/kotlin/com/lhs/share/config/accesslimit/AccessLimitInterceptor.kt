@@ -69,7 +69,7 @@ class AccessLimitInterceptor(
 
         if (count != null && count > ann.times) {
             val identityType = identity.substringBefore(':')
-            log.info { "$identityType $route 请求过于频繁 ($count/${ann.times})" }
+            log.info { "$identityType 请求过于频繁 ($count/${ann.times})" }
             val result = fail(HttpStatus.TOO_MANY_REQUESTS.value(), "请求过于频繁")
             response.setHeader("Retry-After", ann.second.toString())
             dataTransferService.writeJson(response, result, HttpStatus.TOO_MANY_REQUESTS.value())

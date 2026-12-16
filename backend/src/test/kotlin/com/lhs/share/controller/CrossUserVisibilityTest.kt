@@ -25,7 +25,7 @@ class CrossUserVisibilityTest {
 
     @Test
     fun `closed public profiles and search never query users even for self`() {
-        val controller = UserController(users, mockk(), mockk(), closed)
+        val controller = UserController(users, mockk(), mockk(), mockk(), closed)
         assertEquals("crossUserVisibility", assertThrows(FeatureDisabledException::class.java) { controller.getUserInfo("self") }.publicKey)
         assertThrows(FeatureDisabledException::class.java) { controller.searchUsers("someone") }
         verify { users wasNot Called }
@@ -33,7 +33,7 @@ class CrossUserVisibilityTest {
 
     @Test
     fun `open public profiles and search retain existing responses`() {
-        val controller = UserController(users, mockk(), mockk(), FeatureSettings.resolve(emptyMap()))
+        val controller = UserController(users, mockk(), mockk(), mockk(), FeatureSettings.resolve(emptyMap()))
         val profile = MaaUserInfo("u", "用户")
         every { users.getRequired("u") } returns profile
         every { users.search("用户", any()) } returns PageImpl(listOf(profile))

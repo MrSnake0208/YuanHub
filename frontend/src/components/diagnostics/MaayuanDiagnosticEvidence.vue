@@ -14,7 +14,7 @@
         <div v-if="visibleImages.length" class="diagnostic-evidence-grid" :class="{ 'diagnostic-evidence-with-primary': primaryImage }">
           <figure v-for="image in orderedImages" :key="image.assetId" :class="{ 'diagnostic-evidence-primary': image === primaryImage }" :style="image === primaryImage ? { gridRow: `span ${Math.max(1, orderedImages.length - 1)}` } : undefined">
             <figcaption>{{ imageLabel(image) }}</figcaption>
-            <p v-if="image.expired" class="diagnostic-muted">图片已过期（保留 14 天）</p>
+            <p v-if="image.expired" class="diagnostic-muted">图片已过期（新上传的材料保留 30 天）</p>
             <p v-else-if="image.status === 'pending'" class="diagnostic-muted">图片未上传完成</p>
             <p v-else-if="image.status === 'missing'" class="diagnostic-muted">图片未上传或已丢失</p>
             <p v-else-if="image.status === 'invalid'" class="diagnostic-error">图片校验失败</p>
@@ -180,7 +180,7 @@ async function load(options = {}) {
         const { blob } = await getDiagnosticMedia(id, image.assetId)
         if (token === generation) urls.value = { ...urls.value, [image.assetId]: URL.createObjectURL(blob) }
       } catch (failure) {
-        if (token === generation) imageErrors.value = { ...imageErrors.value, [image.assetId]: failure.status === 404 ? '图片已过期（保留 14 天）' : '图片加载失败，请重试加载事件' }
+        if (token === generation) imageErrors.value = { ...imageErrors.value, [image.assetId]: failure.status === 404 ? '图片已过期（新上传的材料保留 30 天）' : '图片加载失败，请重试加载事件' }
       }
     }))
     if (token === generation && zoomAssetId && zoom.value?.assetId === zoomAssetId) {

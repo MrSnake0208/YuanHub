@@ -12,7 +12,7 @@
 - 前端通过 `YuanHub/.env` 中的 `VITE_API_BASE` 配置 API 地址；未配置时使用当前站点地址。
 - Swagger UI：`http://localhost:8080/swagger-ui/index.html`。
 - OpenAPI JSON：`http://localhost:8080/v3/api-docs`。
-- CORS 当前为 `allowedOriginPatterns=*` 且允许 credentials；生产环境仍建议收敛来源。
+- `SHARE_CORS_ALLOWED_ORIGIN_PATTERNS` 从配置读取允许的来源，开发默认 `*`。生产应逐一配置已核实的网页来源。
 
 ### 1.2 JSON、时间与字段命名
 
@@ -94,7 +94,8 @@ Authorization: Bearer <access-token>
 - access token 有效期：21600 秒（6 小时）。
 - refresh token 有效期：604800 秒（7 天）。
 - refresh token 签发后 5 分钟内刷新会复用原 refresh token，否则轮换。弱网重试可取回已签发的后继凭据。已有登录下次刷新时自动升级，改密撤销各设备旧会话。
-- `/user/login`、`/user/register`、`/user/sendRegistrationToken` 是 anonymous-only；已认证请求不应携带 JWT 调用它们。
+- `/user/login`、`/user/register`、`/user/sendRegistrationToken` 和 `/user/registration/*` 以匿名方式调用，不携带 JWT。
+- 网页仅对绑定本人身份的普通连接、匹配连接、集成令牌三个只读列表，在同一登录会话内遇到 401 时尝试静默续期一次。这些列表不缓存。取密钥、改权限、停止连接、联动任务、调阅联系信息及账号选择不因 401 自动重放。
 
 #### 第三方 OpenAPI Token
 
@@ -114,7 +115,8 @@ Authorization: Bearer <open-api-token>
 无需 JWT 的主要接口：
 
 - `GET /`、`GET /version`
-- 用户登录、注册、验证码、密码重置、刷新、持 refresh token 登出和按 ID 查公开信息
+- 用户登录、注册、验证码、密码重置、刷新和持 refresh token 登出。跨账号查公开资料另受 `crossUserVisibility` 控制
+- `GET /v1/public/documents`、公开文档正文与 `POST /user/registration/*` 的注册流程
 - `GET /hub/post/**`
 - `GET /v1/inventory/catalog`
 - `GET /v1/operator/catalog`
@@ -163,32 +165,31 @@ Authorization: Bearer <open-api-token>
 
 常见失败：401 `用户不存在或者密码错误`；401 `用户未启用`。
 
-#### POST /user/sendRegistrationToken
+#### 文档与注册
 
-匿名接口。请求：`{"email":"xx@example.com"}`。
+网页先匿名读 `GET /v1/public/documents`。仅明确返回 `enabled=false` 时使用旧注册格式。失败或未识别的版本须重试读取，不能按未启用提交。已启用时返回生效的 `terms`、`privacy`、可能的 `upcoming`、已公开的 `history`、受理联系方式及执行时间。匿名 HTML 为 `/documents/S`、`/documents/P` 和追加 `/versions/{id}` 的历史页。JSON 正文为 `GET /v1/public/documents/{kind}/versions/{id}`。文档、申请和确认路径都不带查询参数。所有引用只在内存中使用，禁止写进 URL、持久缓存或日志。
 
-- 邮件验证码有效期 600 秒，仅用于本次注册或密码重置；错满 5 次需重新取码。升级前已经发出的旧格式验证码需要重发。
-- 60 秒内重复发码返回相同受理结果，合并投递。
-- 已注册和未注册邮箱均返回相同的受理结果；只有符合条件的邮箱会收到邮件。
-- 本地 `debug.email.no-send=true` 时验证码只写后端日志。
+1. 仅新注册在发码前展示隐私说明和全文链接，由用户主动声明已满 18 周岁。匿名 `POST /user/registration/start` 不传个人信息，返回 `flow`、只读的 `lookup`、`notice` 与 `expires_at`。核对显示版本后 `POST /user/registration/display` 提交 `{flow,notice}`，返回 `{terms,privacy,receipt}`。
+2. `POST /user/sendRegistrationToken` 提交 `{email,confirmation}`。`confirmation` 包含 `flow`、上述展示回执 `notice`、`adult:true`、从 0 开始的 `generation` 和客户端随机生成的 `request_id`（16 至 80 个英数字、下划线或连字符）。同一次受理保留请求编号，成功后将代次加一。60 秒内另行发码返回 429。相同申请、代次和请求编号的重试只返回上次受理结果。邮箱是否已注册不改变受理回复。
+3. `POST /user/register` 使用下表所列基础字段，附 `confirmation`，其中代次为最近已受理值，使用新的请求编号并明确 `accept_terms:true`。年龄与协议两项均不预选。隐私说明没有第三个勾选框。邮箱、申请、发码代次和用途共同限定验证码，验证码有效期 600 秒，成功或错满 5 次后失效。
+4. 申请 15 分钟有效。换邮箱时 `POST /user/registration/cancel` 提交 `{flow}` 并清除旧验证码和选择。创建结果不确定时仅 `POST /user/registration/result` 提交 `{lookup}`。状态为 `completed`、`not_confirmed`、`expired` 或 `unknown`，只在 `completed` 时进入登录。回执查询最长保留至申请开始后 24 小时，不自动重放注册。
 
-#### POST /user/register
+| 注册基础字段 | 约束 |
+|---|---|
+| `email` | 接收验证码的邮箱 |
+| `user_name` | 4 至 24 个字符 |
+| `password` | 8 至 32 个字符 |
+| `registration_token` | 本次验证码 |
 
-匿名接口。
+成功 `data` 为 `MaaUserInfo`。未接入文档的旧实例发码只传 `email`，注册只传四个基础字段，60 秒内合并投递。禁发邮件时不会将验证码或邮箱写入日志。
 
-```json
-{
-  "email": "xx@example.com",
-  "user_name": "用户名",
-  "password": "password",
-  "registration_token": "验证码"
-}
-```
+#### 存量账号与后续选择
 
-- `user_name` 长度 4..24。
-- `password` 长度 8..32。
-- `registration_token` DTO 可空，但实际注册必须通过验证码校验，成功后验证码被消费。
-- 成功 `data` 为 `MaaUserInfo`。
+- 本人 JWT 读 `GET /user/choices`。迁入前仍有效的账号可返回 `continuing=true`，不等于 `accepted` 或 `adult`。沿用原范围无需提交确认。未撤回且代次不变的普通更正也不重复要求。只有 `restricted=true` 才暂停普通云端使用。`review` 仅影响列出的用途，反馈不附加设备信息时仍可提交文字。
+- 需要查看变更时先 `POST /user/notice/start` 提交 `{upcoming:false}`，预告版用 `true`。展示对应说明后 `POST /user/notice/display` 原样提交 `{terms,privacy,challenge}`。回执绑定本人当前会话和版本，15 分钟内有效。
+- 只有用途说明变化时，由本人点击「查看用途更新」。页面显示变更后按下述协议提交 `action=notice_displayed` 和展示回执 `notice`，不得夹带 `adult` 或 `accept_terms`。它只登记说明展示，不写入协议接受、年龄声明或业务授权。仅打开个人页不会提交记录。
+- `POST /user/choices/decisions` 在 `If-Match` 原样携带上次响应的 `version`，包括引号。正文 `{action,request_id}`。当前版 `confirm` 附展示回执 `notice`，按需附 `adult:true` 和 `accept_terms:true`。预告版 `accept_upcoming` 需要对应回执和 `accept_terms:true`。`cancel_upcoming`、`withdraw` 和 `underage` 无需再次展示或接受。
+- 409 表示条件、版本或选择变化，先刷新对应记录。422 表示提交条件不满足。服务无法核实状态时返回 503。不要自动替玩家补选、跨会话重试或用旧接口扩大授权。撤回后仍可停止工具和撤销分享。文档及部署约束见[文档发布包](../../backend/deploy/document-bundle.md)。
 
 ### 2.2 密码与 Token
 
@@ -770,7 +771,7 @@ BOX 的 `display_panel` 只提供最终攻击与生命，缺失显示未知，0 
 | 方法与路径 | 认证 | 请求 | 成功 data |
 |---|---|---|---|
 | POST /v1/media/upload | JWT | multipart field `file` | `{id,kind,name,url,mime,size,created_at}` |
-| POST /v1/reports | JWT | {type,category,content,title?,public_consent?,media_ids?,client_info_consent?} | 新工单 |
+| POST /v1/reports | JWT | {type,category,content,title?,public_consent?,media_ids?,client_info_consent?,diagnostics?} | 新工单 |
 | GET /v1/reports | JWT | page,pageSize,status,type,category,mine,q,sortBy,sortOrder,product? | {reports,total,page,page_size,mine,...} |
 | GET /v1/reports/unread-products | JWT | 无 | `{products: ["yuanhub", "maayuan", "yuanassist"]}` 的去重子集 |
 | GET /v1/reports/{id} | JWT | 无 | 工单详情，含 viewer_is_reporter/viewer_can_manage；本人详情含 product |
@@ -793,7 +794,9 @@ BOX 的 `display_panel` 只提供最终攻击与生命，缺失显示未知，0 
 
 负责人写入示例：`{"scope_areas":["YUANASSIST"],"operator_areas":["YUANASSIST"],"notification_areas":[],"expected_revision":"absent"}`。两个授权数组只替换范围内的部分，空数组表示撤销这一项。`notification_areas` 是实际接收新反馈提醒的分类，包含原先自动接收的运营板块；授权列表返回此字段供编辑。旧客户端的 `receive_categories` 仍表示单独订阅，超级管理员原请求可以不传新字段。编辑时回传列表中的 `revision`；首次为该范围授权用 `absent`。超级管理员可选传 `expected_revision`。冲突返回业务 409，重新读取授权后再改。负责人不能传岗位、兼容管理或负责人字段，也不能改自己、超级管理员或旧 DEVELOPER 记录。
 
-`GET /v1/admin/feedback/{id}` 仅向超级管理员返回登记的 `reporter_email`，其他处理人或缺少邮箱时为 null。管理列表及玩家端不增加邮箱字段。`GET /open-api/feedback/{id}` 默认返回 null；显式传 `include_reporter_email=true` 时，先校验令牌 scope 和工单范围，再按令牌所属账号当前身份应用相同的邮箱规则。
+站务详情与集成详情的兼容字段 `reporter_email` 始终为 null，旧参数 `include_reporter_email` 不生效。集成不提供工单设备或构建信息。只有能查看该工单的超级管理员可在工作台单次请求 `POST /v1/admin/feedback/{id}/reporter-contact`，提交 `purpose`（`FOLLOW_UP` 或 `ACCOUNT_SUPPORT`）与当前密码 `password`。服务端复核当前会话、工单期限、权限与密码，记录操作者、工单、事由、结果和时间。审计失败不交付。响应禁止缓存，页面切单、隐藏或展示满 30 秒后清空。
+
+新工单的 `client_info_consent` 默认 false。只有本次勾选才保存请求 IP、UA 与 `diagnostics`（`product_version`、`frontend_commit`、`build_time`），收件满 30 天停止返回。旧请求未选时即使带版本字段也丢弃，不从其他记录补齐。该选择不授权公开或外部分析。不选、无附件也能提交文字。普通反馈在有效结单一年后停止访问，重开后清空原结单时间，旧记录不从更新时间推算。
 
 `GET /v1/reports/access` 的 `available_categories`、`available_areas` 和 `available_work_areas` 来自同一份后端板块目录，普通用户与管理员一致。超级管理员新增板块后，后端生成不可变的 `CUSTOM_...` 标识；改名只改变展示名称，工单和授权仍引用原标识。板块目录变更冲突返回 409，普通管理员写接口返回 403。板块不提供删除接口，以保留历史工单归属。
 
@@ -1188,7 +1191,10 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 | `GET /user/open-api/permissions` | 公开 | 无 | `[{scope,description}]` |
 | `POST /user/open-api/token` | JWT | `{account_id,scopes,remark}` | 新 Token，创建返回明文；后续可按需复制本人连接码 |
 | `GET /user/open-api/tokens` | JWT | 无 | 当前用户 Token 列表，不含明文 |
-| `DELETE /user/open-api/tokens/{tokenId}` | JWT | 无 | 无业务数据 |
+| `PATCH /user/open-api/tokens/{tokenId}/scopes` | JWT | `If-Match` 与 `grant_scopes`、`revoke_scopes` | 新权限和版本，未提及项保留 |
+| `DELETE /user/open-api/tokens/{tokenId}` | JWT | `If-Match` | 无业务数据 |
+
+修改与停止使用列表项的 `version`，原样传递引号。预设确认、旧连接兼容及单向接口见[第三方接口说明](./developers/api.md)。
 
 当前 scope：
 

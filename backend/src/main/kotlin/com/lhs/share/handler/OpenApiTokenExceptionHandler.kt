@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException
 
 private val log = KotlinLogging.logger { }
 
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
 @RestControllerAdvice(assignableTypes = [OpenApiTokenController::class])
 class OpenApiTokenExceptionHandler {
     @ExceptionHandler(ApiResultException::class)
@@ -36,7 +36,7 @@ class OpenApiTokenExceptionHandler {
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(e: Exception): ResponseEntity<ApiResult<Nothing>> {
-        log.error(e) { "OpenAPI Token request failed unexpectedly" }
+        log.error { "OpenAPI Token request failed unexpectedly: ${e.javaClass.simpleName}" }
         return response(HttpStatus.INTERNAL_SERVER_ERROR.value(), "Internal server error")
     }
 

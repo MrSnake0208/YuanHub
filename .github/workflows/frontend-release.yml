@@ -231,6 +231,9 @@ jobs:
       - name: Build and archive frozen frontend
         if: ${{ steps.candidate.outputs.state == 'missing' }}
         env:
+          YUANHUB_INSTANCE_PROFILE: controlled
+          VITE_LEGACY_SHARE_ORIGIN: ${{ vars.YUANHUB_LEGACY_SHARE_ORIGIN }}
+          VITE_TOOL_ENTRIES: ${{ vars.YUANHUB_TOOL_ENTRIES || 'downloads,externalNavigation' }}
           VITE_API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
         run: |
           npm ci --no-audit --no-fund --prefer-offline

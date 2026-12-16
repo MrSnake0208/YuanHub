@@ -59,6 +59,15 @@ class SecurityConfig(
                 .anonymous()
                 .requestMatchers(*URL_PERMIT_ALL)
                 .permitAll()
+                .requestMatchers(HttpMethod.POST, "/user/registration/start", "/user/registration/display", "/user/registration/cancel")
+                .anonymous()
+                .requestMatchers(HttpMethod.POST, "/user/registration/result")
+                .permitAll()
+                .requestMatchers(
+                    HttpMethod.GET, "/v1/public/documents", "/v1/public/documents/*/versions/*",
+                    "/documents/S", "/documents/P", "/documents/S/versions/*", "/documents/P/versions/*",
+                )
+                .permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/public/config")
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/operator/share/view/*", "/v1/star/share/view/*")

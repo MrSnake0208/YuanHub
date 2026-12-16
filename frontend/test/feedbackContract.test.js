@@ -207,8 +207,7 @@ test('创建反馈兼容旧的 type/category/area 请求', async () => {
     await createFeedback({ type: 'bug', category: 'BUG', area: 'INVENTORY', content: '坏了' })
   })
   const body = JSON.parse(request.options.body)
-  assertDiagnosticsPayload(body.diagnostics)
-  delete body.diagnostics
+  assert.equal('diagnostics' in body, false)
   assert.deepEqual(body, {
     type: 'BUG',
     category: 'INVENTORY',
@@ -269,16 +268,21 @@ test('公开授权发送 snake_case 且只接受明确 true，不隐式授予旧
   assert.equal(normalizeFeedback({ publicConsent: true }).publicConsent, true)
 })
 
-test('未勾选 clientInfoConsent 时仍然上报版本与构建诊断', async () => {
+test('未勾选或传入非布尔值时不发送版本与构建诊断', async () => {
   const bodies = []
   await withFetch(async (_url, options) => {
     bodies.push(JSON.parse(options.body))
     return apiResponse({ id: 'rpt_diag', type: 'BUG', category: 'OTHER', status: 'OPEN' })
   }, async () => {
-    await createFeedback({ type: 'BUG', category: 'OTHER', content: '没勾选同意', clientInfoConsent: false })
+    for (const clientInfoConsent of [false, 'true', undefined]) {
+      await createFeedback({ type: 'BUG', category: 'OTHER', content: '没勾选同意', clientInfoConsent })
+    }
   })
   assert.equal(bodies[0].client_info_consent, false)
-  assertDiagnosticsPayload(bodies[0].diagnostics)
+  for (const body of bodies) {
+    assert.equal(body.client_info_consent, false)
+    assert.equal('diagnostics' in body, false)
+  }
 })
 
 test('详情归一化 snake_case diagnostics，缺失时兼容为 null', async () => {
@@ -398,7 +402,8 @@ test('列表和详情归一化后端 snake_case 与 ADMIN 消息', async () => {
     assert.equal(detail.messages[0].senderKind, 'ADMIN')
     assert.equal(detail.messages[0].isAdmin, true)
     assert.equal(detail.messages[0].author.userName, '管理员')
-    assert.equal(detail.messages[0].images[0].url, '/media/1.webp')
+    assert.equal(detail.messages[0].images[0].url, '')
+    assert.equal(detail.messages[0].images[0].privateStorage, false)
     assert.deepEqual(detail.messages[0].files[0], {
       id: 'med_log',
       name: 'error.log',

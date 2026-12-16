@@ -14,42 +14,48 @@ export function getOpenApiPermissions() {
 // 已生成的 Token 列表（需登录）
 // 返回 [{ token_id, account_id, account_name, remark, scopes, created_at, token_hint }]
 // token_hint 为连接码末 4 位，无法读取时为 null；复制完整连接码时按单条连接请求。
-export function getOpenApiTokens() {
-  return request('/user/open-api/tokens', { auth: true })
+export function getOpenApiTokens(expectedUserId) {
+  return request('/user/open-api/tokens', { auth: true, expectedUserId, cache: 'no-store' })
 }
 
 // 仅在用户主动复制时获取本人连接码；服务端响应禁止缓存。
-export function getOpenApiTokenSecret(tokenId) {
-  return request('/user/open-api/tokens/' + encodeURIComponent(tokenId) + '/secret', { auth: true })
+export function getOpenApiTokenSecret(tokenId, expectedUserId) {
+  return request('/user/open-api/tokens/' + encodeURIComponent(tokenId) + '/secret', { auth: true, expectedUserId, cache: 'no-store' })
 }
 
 // 生成 Token（POST，需登录）——{ accountId, scopes, remark }
 // scopes 为字符串 key 数组（如 ['inventory:read']）；
 // 返回 { token_id, token, account_id, account_name, remark, scopes, created_at }。
-export function generateOpenApiToken({ accountId, scopes, remark }) {
+export function generateOpenApiToken({ accountId, scopes, remark, presetKind, confirmedScopes, expectedUserId }) {
   return request('/user/open-api/token', {
     method: 'POST',
     auth: true,
-    body: { account_id: accountId, scopes, remark }
+    expectedUserId,
+    body: { account_id: accountId, scopes, remark, preset_kind: presetKind, confirmed_scopes: confirmedScopes }
   })
 }
 
-// 完整替换 Token 权限（PATCH，需登录）。Token 明文与绑定账号保持不变。
-// 返回更新后的列表项，不包含 Token 明文。
-export function updateOpenApiTokenScopes(tokenId, scopes) {
+function versionHeaders(version) {
+  if (!version || typeof version !== 'string') throw new Error('请重新读取连接后再操作')
+  return { 'If-Match': version }
+}
+
+export function updateOpenApiTokenScopes(tokenId, { version, grant, revoke, confirmedScopes, expectedUserId }) {
   return request('/user/open-api/tokens/' + encodeURIComponent(tokenId) + '/scopes', {
-    method: 'PATCH',
-    auth: true,
-    body: { scopes }
+    method: 'PATCH', auth: true, expectedUserId,
+    headers: versionHeaders(version),
+    body: { grant_scopes: grant, revoke_scopes: revoke, confirmed_scopes: confirmedScopes }
   })
 }
 
-// 删除 Token（DELETE，需登录）——按 token_id 删除
-export function deleteOpenApiToken(tokenId) {
+export function deleteOpenApiToken(tokenId, version, expectedUserId) {
   return request('/user/open-api/tokens/' + encodeURIComponent(tokenId), {
-    method: 'DELETE',
-    auth: true
+    method: 'DELETE', auth: true, expectedUserId, headers: versionHeaders(version)
   })
 }
 
-// 本人只读证据：服务端认证的连接实际写入库存，无连接码明文。
+export function getConnectionFirstSync(tokenId, expectedUserId) {
+  return request('/user/open-api/tokens/' + encodeURIComponent(tokenId) + '/first-sync', {
+    auth: true, expectedUserId, cache: 'no-store'
+  })
+}

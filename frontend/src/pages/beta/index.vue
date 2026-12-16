@@ -89,11 +89,11 @@
                   <div class="invite-action">
                     <template v-if="!auth.isLoggedIn">
                       <router-link class="beta-button primary" :to="authLink('/login')">
-                        登录后参与
+                        用已有账号登录
                         <ArrowRight :size="17" aria-hidden="true" />
                       </router-link>
                       <router-link class="beta-text-link" :to="authLink('/register')">还没有账号？注册一个</router-link>
-                      <p class="action-note">已有作业站账号可以直接登录，注册本身不会占用内测名额。</p>
+                      <p class="action-note">已有体验资格的账号登录后直接进入，无需重新报名。注册账号不占用内测名额。</p>
                     </template>
 
                     <template v-else-if="granted || campaign?.accessMode === 'OPEN'">
@@ -450,7 +450,7 @@ const joinButtonLabel = computed(() => {
 
 let unsubscribe
 function time(value) { return formatBetaDay(value, campaign.value?.announcementTimezone) }
-function authLink(path) { return { path, query: { redirect: route.fullPath } } }
+function authLink(path) { return { path, query: { redirect: entryTarget.value } } }
 async function refresh() {
   refreshMessage.value = ''
   now.value = Date.now()

@@ -3,6 +3,10 @@ package com.lhs.share.hub.service.media
 import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.hub.repository.MediaAssetRepository
 import com.lhs.share.hub.repository.entity.MediaKind
+import com.lhs.share.hub.repository.entity.PanelContributionCultivation
+import com.lhs.share.hub.repository.entity.PanelContributionEntry
+import com.lhs.share.hub.repository.entity.PanelContributionSubmission
+import com.lhs.share.hub.service.operator.retained
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -65,6 +69,44 @@ class MediaStorageServiceTest {
         assertFalse(Files.exists(publicDir().resolve(asset.storagePath)))
         assertArrayEquals(bytes, service.loadAuthorizedAsset(asset).inputStream.use { it.readBytes() })
         assertEquals(null, com.lhs.share.hub.controller.media.response.MediaUploadResponse.of(asset, "https://example.test").url)
+    }
+
+    @Test
+    fun `contribution expiry starts at review or withdrawal and unknown closure is restricted`() {
+        val now = java.time.Instant.now()
+        val row = PanelContributionSubmission(
+            "submission", "owner", PanelContributionEntry("op", "game", "preset"), "name", "id",
+            emptyList(), PanelContributionCultivation(), listOf("image"), now,
+        )
+        val deadline = now.plus(java.time.Duration.ofDays(180))
+        assertTrue(row.retained(deadline))
+        assertFalse(row.copy(status = "accepted").retained(now))
+        assertTrue(row.copy(status = "accepted", reviewedAt = now).retained(deadline.minusMillis(1)))
+        assertFalse(row.copy(status = "accepted", reviewedAt = now).retained(deadline))
+        assertFalse(row.copy(status = "withdrawn", withdrawnAt = now).retained(deadline))
+    }
+
+    @Test
+    fun `private reads reject aliases forged keys expired metadata and symlinked files`() {
+        every { repository.save(any()) } answers { firstArg() }
+        val service = storage()
+        val asset = service.upload("owner", file("private.png", "image/png", pngBytes()), privateStorage = true, feedbackUpload = true)
+        assertTrue(asset.feedbackUpload)
+        val privatePath = privateDir().resolve(asset.storagePath)
+        val other = Files.write(privateDir().resolve("unrelated.png"), pngBytes())
+        for (unavailable in listOf(
+            asset.copy(storagePath = other.fileName.toString()),
+            asset.copy(status = "retiring"),
+            asset.copy(deletedAt = java.time.Instant.now()),
+            asset.copy(diagnosticEventId = "other"),
+        )) {
+            assertStatus(HttpStatus.NOT_FOUND) { service.loadAuthorizedAsset(unavailable) }
+        }
+        Files.delete(privatePath)
+        Files.createSymbolicLink(privatePath, other)
+        assertStatus(HttpStatus.NOT_FOUND) { service.loadAuthorizedAsset(asset) }
+        Files.createSymbolicLink(publicDir(), privateDir())
+        assertThrows(IllegalArgumentException::class.java) { service.loadAuthorizedAsset(asset) }
     }
 
     @Test

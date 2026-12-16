@@ -24,11 +24,11 @@ class GlobalExceptionHandlerStreamTest {
     }
 
     @Test
-    fun `ordinary failures retain the existing error response`() {
+    fun `ordinary failures do not disclose raw exception text`() {
         mvc.perform(get("/test/failure").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.statusCode").value(500))
-            .andExpect(jsonPath("$.message").value("server failure"))
+            .andExpect(jsonPath("$.message").value("服务暂时不可用，请稍后再试"))
     }
 
     @RestController

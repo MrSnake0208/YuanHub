@@ -38,10 +38,11 @@ Git 统一在 Monorepo 根，仍可只发布本组件。从根执行 `./release.
 
 集成测试同样不依赖 Docker：TestMongo 创建随机自有测试库；TestRedis 使用 DB 15 和进程专属键前缀，禁止清空共享服务。详见 [开发与测试说明](../docs/development/testing.md)。
 
-反馈附件使用两个独立目录：`SHARE_MEDIA_DIR` 保存可由 `/media/**` 公开访问的截图，
-`SHARE_PRIVATE_MEDIA_DIR` 保存只能经工单 JWT 下载接口读取的普通文件。两个目录不能相同，
-私有目录也不能位于公开目录下；生产部署必须分别挂载持久卷。默认本地路径为
-`./data/media` 与 `./data/private-media`。
+公开配图放在 `SHARE_MEDIA_DIR`，经 `/media/**` 访问。反馈图片和文件统一通过
+`POST /v1/media/upload?feedback=true` 上传到 `SHARE_PRIVATE_MEDIA_DIR`，不返回公开链接。
+新附件限上传者在 24 小时内绑定一次，不能用公开配图、共建材料、诊断材料或用途不明的历史件代替。
+两个目录必须分开挂载，不得相互包含或通过软链接指向同一目录。本地默认目录为
+`./data/media` 与 `./data/private-media`。详见[私有材料留存与盘点](private-retention.md)。
 
 停止当前开发进程不会停止共享 MongoDB/Redis，也不会删除数据。不要用 Compose down -v 或 FLUSHDB 清理共享开发环境。
 
@@ -53,7 +54,10 @@ Git 统一在 Monorepo 根，仍可只发布本组件。从根执行 `./release.
 默认普通身份无管理/招募授权，管理身份仅有活动日历编辑角色。
 不要在下述普通开发数据库上运行 Agent 种子或清理操作。
 
-local profile 已开启 `debug.email.no-send: true`，不会连接 SMTP。先请求注册验证码：
+下列简化注册示例仅适用于未启用文档的实例。受控实例需先配置[审核通过的文档包](deploy/document-bundle.md)，按[注册与选择契约](../frontend/docs/api-contract.md#文档与注册)操作。迁入的账号保留原有授权范围，不通过注册流程补写选择。
+
+local profile 默认禁发邮件，终端和日志都不显示验证码。已有账号可直接登录。
+需要验证注册流程时，先确认已接入获准使用的测试邮箱和 SMTP 服务，关闭禁发选项后再申请验证码。
 
 ```bash
 export API_BASE_URL=http://127.0.0.1:8080
@@ -65,11 +69,10 @@ curl --fail-with-body -X POST "$API_BASE_URL/user/sendRegistrationToken" \
   -d "{\"email\":\"$LOCAL_EMAIL\"}" | jq
 ```
 
-验证码会出现在运行 `bootRun` 的终端以及 `logs/latest.log` 中，日志文本为
-`Email not sent, no-send enabled, vcode is ...`。把验证码仅放在当前终端后注册并登录：
+从测试邮箱读取验证码，仅放在当前终端中完成注册。
 
 ```bash
-export REGISTRATION_CODE='replace-with-code-from-log'
+export REGISTRATION_CODE='replace-with-code-from-test-mailbox'
 
 curl --fail-with-body -X POST "$API_BASE_URL/user/register" \
   -H 'Content-Type: application/json' \
@@ -585,6 +588,11 @@ src/main/kotlin/com/lhs/share/
 
 | 接口 | 说明 | 认证 |
 |---|---|---|
+| GET /v1/public/documents | 生效、预告、历史版本及联系信息 | 匿名 |
+| GET /documents/{S,P} | 独立阅读页，追加 /versions/{id} 查询指定版本 | 匿名 |
+| POST /user/registration/{start,display,cancel,result} | 申请、展示回执、取消和结果查询 | 匿名 |
+| GET /user/choices | 本人当前选择及需核对的用途 | 需登录 |
+| POST /user/notice/{start,display}、/user/choices/decisions | 展示、选择和撤回 | 需登录 |
 | POST /user/register | 用户注册(邮箱验证码) | 匿名 |
 | POST /user/sendRegistrationToken | 发送注册验证码 | 匿名 |
 | POST /user/login | 登录,返回 access+refresh token | 匿名 |
@@ -603,10 +611,10 @@ src/main/kotlin/com/lhs/share/
 
 ### 验证码机制
 
-- 使用安全随机源均匀生成 6 位大写字母数字码。Redis 按用途和邮箱隔离，默认有效期 600 秒。
+- 使用安全随机源均匀生成 6 位大写字母数字码。Redis 按用途和邮箱隔离，启用文档时再按申请与发码代次隔离。默认有效期 600 秒。
 - 正确码最多使用一次；同一码累计输错 5 次立即失效。注册与找回提交另共享每邮箱 16 次/120 秒预算，重发不能清除预算。
-- 同用途发码间隔 60 秒；重复请求统一受理。改密保留账号启用状态。
-- 本地调试:`debug.email.no-send: true` 时不真实发邮件,验证码打印到日志。
+- 同用途发码间隔 60 秒。启用文档后，同一注册请求重复提交只受理一次，冷却期内其他注册发码请求返回 429。改密保留账号启用状态。
+- `debug.email.no-send: true` 时不发送邮件。禁发、成功和异常分支都不记录邮箱、验证码或 SMTP 异常原文。
 
 ### 邮件配置
 

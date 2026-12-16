@@ -60,3 +60,12 @@ it('离开后返回的旧截图不创建地址也不显示到新工单', async (
   expect(wrapper.find('img').exists()).toBe(false)
   wrapper.unmount(); create.mockRestore()
 })
+
+it('历史公开截图不再直接加载旧地址', async () => {
+  const legacy = item('legacy')
+  legacy.messages[0].images = [{ id: 'old', privateStorage: false, url: '/media/old.webp' }]
+  const wrapper = mount(FeedbackTicketDetail, { props: { item: legacy, formatDate: () => '' } })
+  expect(wrapper.find('img').exists()).toBe(false)
+  expect(wrapper.text()).toContain('旧链接')
+  wrapper.unmount()
+})

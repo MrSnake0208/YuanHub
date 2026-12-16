@@ -25,6 +25,14 @@ import java.util.stream.Stream
 class FeedbackTicketQueryRepository(
     @param:Qualifier("hubMongoTemplate") private val template: MongoTemplate,
 ) {
+    private fun retained(): Criteria {
+        val deadline = Document("\$dateAdd", Document("startDate", "\$closedAt").append("unit", "year").append("amount", 1))
+        return Criteria().orOperator(
+            Criteria.where("closedAt").`is`(null),
+            Criteria.where("\$expr").`is`(Document("\$gt", listOf(deadline, java.util.Date.from(Instant.now())))),
+        )
+    }
+
     fun search(
         reporterUserId: String?,
         manageableCategories: Set<String>?,
@@ -41,6 +49,7 @@ class FeedbackTicketQueryRepository(
         product: FeedbackProduct? = null,
     ): Page<FeedbackTicket> {
         val filters = mutableListOf<Criteria>()
+        filters += retained()
         filters += diagnosticFilter?.criteria().orEmpty()
         filters += Criteria.where("source").ne("maayuan_diagnostic")
         reporterUserId?.let { filters += Criteria.where("reporterUserId").`is`(it) }
@@ -92,10 +101,13 @@ class FeedbackTicketQueryRepository(
         val unreadReplies = Query(
             Criteria.where("userId").`is`(userId)
                 .and("readAt").`is`(null)
+                .and("createdAt").gt(Instant.now().minus(NOTIFICATION_RETENTION))
                 .and("refType").`is`("FEEDBACK")
                 .orOperator(
                     Criteria.where("kind").`is`("FEEDBACK_REPLY"),
-                    Criteria.where("events.kind").`is`("FEEDBACK_REPLY"),
+                    Criteria.where("events").elemMatch(
+                        Criteria.where("kind").`is`("FEEDBACK_REPLY").and("createdAt").gt(Instant.now().minus(NOTIFICATION_RETENTION)),
+                    ),
                 ),
         )
         val refs = template.findDistinct(
@@ -108,6 +120,7 @@ class FeedbackTicketQueryRepository(
         return FeedbackProduct.entries.filter { product ->
             val query = Query(
                 Criteria().andOperator(
+                    retained(),
                     Criteria.where("_id").`in`(refs),
                     Criteria.where("reporterUserId").`is`(userId),
                     Criteria.where("source").ne("maayuan_diagnostic"),
@@ -132,6 +145,7 @@ class FeedbackTicketQueryRepository(
     fun unreadCandidates(areas: Set<String>, knownAreas: Set<String>): Stream<UnreadCandidate> {
         val query = Query(
             Criteria().andOperator(
+                retained(),
                 workAreaSetCriteria(areas, knownAreas),
                 Criteria.where("source").ne("maayuan_diagnostic"),
                 Criteria.where("status").`in`("OPEN", null),
@@ -386,6 +400,7 @@ class FeedbackTicketQueryRepository(
         }
         val query = Query(
             Criteria().andOperator(
+                retained(),
                 Criteria.where("_id").`is`(checkNotNull(previous.id)),
                 Criteria.where("status").`is`(previous.status),
                 Criteria.where("mergedIntoId").`is`(previous.mergedIntoId),
@@ -403,6 +418,7 @@ class FeedbackTicketQueryRepository(
             .set("hasAdminReply", updated.hasAdminReply)
             .set("adminReply", updated.adminReply)
             .set("status", updated.status)
+            .set("closedAt", updated.closedAt)
             .set("workArea", updated.workArea)
             .set("category", updated.category)
             .set("area", updated.area)

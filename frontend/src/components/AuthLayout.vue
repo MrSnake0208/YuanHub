@@ -24,6 +24,7 @@
         <!-- 一行式页脚 -->
         <footer class="auth-foot">
           YuanHub · 鸢鸢相抱 · 祝各位凹关顺利
+          <DocumentLinks />
         </footer>
       </div>
     </main>
@@ -31,6 +32,7 @@
 </template>
 
 <script setup>
+import DocumentLinks from './account/DocumentLinks.vue'
 import IslandSidebar from "./IslandSidebar.vue";
 
 defineProps({

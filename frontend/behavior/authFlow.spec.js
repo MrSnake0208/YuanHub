@@ -14,6 +14,9 @@ const { push, register, sendRegistrationToken, sendResetVCode, resetPassword } =
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push }) }))
 vi.mock('../src/store/auth.js', () => ({ auth: { login: vi.fn() } }))
 vi.mock('../src/api/user.js', () => ({ register, sendRegistrationToken, sendResetVCode, resetPassword }))
+vi.mock('../src/api/consent.js', async importOriginal => ({
+  ...await importOriginal(), getDocuments: vi.fn(async () => ({ enabled: false }))
+}))
 
 const mountPage = Page => mount(Page, { global: { stubs: { RouterLink: RouterLinkStub, AuthLayout: { template: '<div><slot /></div>' }, BetaNotice: true } } })
 
@@ -24,6 +27,24 @@ beforeEach(() => {
   sendResetVCode.mockResolvedValue({})
 })
 afterEach(() => vi.useRealTimers())
+
+it.each([
+  [undefined, '/'],
+  ['/inventory?tab=rewards#today', '/inventory?tab=rewards#today'],
+  ['//outside.example.com', '/']
+])('已有账号直接登录后回到安全目标 %s，无需补勾或先进入内测页', async (redirect, target) => {
+  route.query = { redirect }
+  const form = mountPage(LoginPage)
+  expect(form.find('input[type="checkbox"]').exists()).toBe(false)
+  await form.get('#login-email').setValue('existing@example.com')
+  await form.get('#login-password').setValue('fixture-password')
+  await form.get('form').trigger('submit')
+  await flushPromises()
+  expect(auth.login).toHaveBeenCalledWith('existing@example.com', 'fixture-password')
+  expect(push).toHaveBeenCalledExactlyOnceWith(target)
+  expect(register).not.toHaveBeenCalled()
+  form.unmount()
+})
 
 it('注册成功后登录页播报成功状态，并保留安全回跳', async () => {
   route.query = { redirect: '/inventory' }

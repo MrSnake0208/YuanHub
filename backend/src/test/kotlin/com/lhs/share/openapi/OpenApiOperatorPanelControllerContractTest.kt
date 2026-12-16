@@ -29,10 +29,11 @@ class OpenApiOperatorPanelControllerContractTest {
     private val repository = mockk<OpenApiTokenRepository>()
     private val tokens = OpenApiTokenService(
         repository,
-        mockk(),
+        mockk { every { findByUserIdAndAccountId(any(), any()) } returns com.lhs.share.hub.repository.entity.SubAccount(userId = "u", accountId = "a", name = "A") },
         OpenApiTokenCipher(Base64.getEncoder().encodeToString(ByteArray(32))),
         mockk(relaxUnitFun = true),
         mockk(),
+        mockk(relaxUnitFun = true),
     )
     private val panels = mockk<OperatorPanelService>()
     private val mapper = jacksonObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
@@ -91,17 +92,16 @@ class OpenApiOperatorPanelControllerContractTest {
     }
 
     @Test
-    fun `existing YuanAssist tokens gain panel scope from the preset`() {
+    fun `legacy remark cannot prove consent for the panel scope`() {
         val bearer = token(
             OpenApiPermission.INVENTORY_READ,
             OpenApiPermission.INVENTORY_WRITE,
             OpenApiPermission.OPERATOR_SCAN_WRITE,
             remark = "YuanAssist",
         )
-        stubPanels()
 
         requests.forEach { (endpoint, body) ->
-            request(endpoint, body, bearer).andExpect(status().isOk)
+            request(endpoint, body, bearer).andExpect(status().isForbidden)
         }
     }
 

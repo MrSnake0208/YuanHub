@@ -3,9 +3,7 @@ package com.lhs.share.hub.repository.entity
 /**
  * 反馈工单应用诊断信息
  *
- * 与 [FeedbackClientInfo] 相互独立:这里只记录用户实际运行的前端版本与构建信息,
- * 不含 IP / User-Agent,且不受 clientInfoConsent 控制(无论是否勾选都会记录)。
- *
+ * 与 [FeedbackClientInfo] 共用本单选择和收件后 30 天的期限。
  * 旧工单没有该字段,读取时该值为 null。
  */
 data class FeedbackDiagnostics(

@@ -67,7 +67,7 @@ class MediaControllerContractTest {
             id = "med_fixture", ownerUserId = "u1", originalName = "image.png", mime = "image/png",
             size = 9, storagePath = "/media/med_fixture.png",
         )
-        every { storageService.upload("u1", any(), privateStorage = true) } returns asset.copy(privateStorage = true)
+        every { storageService.upload("u1", any(), privateStorage = true, feedbackUpload = true) } returns asset.copy(privateStorage = true)
         send(true).andExpect(status().isOk)
         every { authorization.hasPermission("u1", AdminPermission.CHANGELOG_WRITE) } returns true
         every { storageService.upload("u1", any()) } returns asset

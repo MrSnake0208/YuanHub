@@ -1,28 +1,9 @@
 package com.lhs.share.controller.request.openapi
 
-import io.swagger.v3.oas.annotations.media.ArraySchema
-import io.swagger.v3.oas.annotations.media.Schema
-import jakarta.validation.constraints.NotEmpty
-
-/**
- * 完整替换第三方 API Token 权限的请求。
- */
+/** 旧全量 scopes 不表达撤销意图，收到时提示刷新。 */
 data class OpenApiTokenScopesUpdateRequest(
-    @field:NotEmpty(message = "scopes 不能为空")
-    @field:ArraySchema(
-        minItems = 1,
-        uniqueItems = true,
-        schema = Schema(
-            allowableValues = [
-                "inventory:read",
-                "inventory:write",
-                "inventory:export",
-                "operator:read",
-                "operator:write",
-                "operator:export",
-                "operator:scan:write",
-            ],
-        ),
-    )
-    val scopes: List<String>,
+    val grantScopes: List<String> = emptyList(),
+    val revokeScopes: List<String> = emptyList(),
+    val scopes: List<String>? = null,
+    val confirmedScopes: List<String>? = null,
 )

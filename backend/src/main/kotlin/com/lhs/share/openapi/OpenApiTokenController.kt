@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.time.Instant
@@ -48,7 +49,11 @@ class OpenApiTokenController(
     @OpenApiTokenGenerateResponses
     @PostMapping("/token", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun generate(@Valid @RequestBody request: OpenApiTokenGenerateRequest): ApiResult<OpenApiTokenCreatedResponse> =
-        success(tokenService.generate(helper.requireUserId(), request.accountId, request.scopes, request.remark))
+        success(
+            tokenService.generate(
+                helper.requireUserId(), request.accountId, request.scopes, request.remark, request.presetKind, request.confirmedScopes,
+            ),
+        )
 
     /**
      * 权限列表(公开,无需登录)
@@ -87,16 +92,17 @@ class OpenApiTokenController(
     }
 
     /**
-     * 完整替换第三方 API Token 权限(需登录),不改变 Token 明文。
+     * 明确增删第三方 API Token 权限(需登录),不改变 Token 明文。
      */
-    @Operation(summary = "更新第三方 API Token 权限", description = "完整替换 scopes；Token 明文保持不变，权限变更立即生效")
+    @Operation(summary = "更新第三方 API Token 权限", description = "按 If-Match 版本增删 scopes；Token 明文保持不变，权限变更立即生效")
     @RequireJwt
     @OpenApiTokenScopesUpdateResponses
     @PatchMapping("/tokens/{tokenId}/scopes", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun updateScopes(
         @PathVariable tokenId: String,
+        @RequestHeader("If-Match", required = false) version: String?,
         @Valid @RequestBody request: OpenApiTokenScopesUpdateRequest,
-    ): ApiResult<OpenApiTokenListItemDto> = success(tokenService.updateScopes(helper.requireUserId(), tokenId, request.scopes))
+    ): ApiResult<OpenApiTokenListItemDto> = success(tokenService.updateScopes(helper.requireUserId(), tokenId, version, request))
 
     /**
      * 删除第三方 API Token(需登录)
@@ -105,8 +111,8 @@ class OpenApiTokenController(
     @RequireJwt
     @OpenApiTokenDeleteResponses
     @DeleteMapping("/tokens/{tokenId}")
-    fun delete(@PathVariable tokenId: String): ApiResult<Unit> {
-        tokenService.delete(helper.requireUserId(), tokenId)
+    fun delete(@PathVariable tokenId: String, @RequestHeader("If-Match", required = false) version: String?): ApiResult<Unit> {
+        tokenService.delete(helper.requireUserId(), tokenId, version)
         return success()
     }
 }

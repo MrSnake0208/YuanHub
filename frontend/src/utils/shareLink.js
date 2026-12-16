@@ -7,7 +7,10 @@ export function parseShareLink(input, fallbackView = 'operator') {
   const value = String(input || '').trim()
   if (isShareCode(value)) return { token: value, view: fallbackView === 'star' ? 'star' : 'operator' }
   const origin = globalThis.location?.origin
-  const path = origin && origin !== 'null' && value.startsWith(origin + '/') ? value.slice(origin.length) : value
+  // The prior host is used only to recognise pasted links. No API calls or credentials go there.
+  const previous = import.meta.env?.VITE_LEGACY_SHARE_ORIGIN
+  const trusted = [origin, previous].find(site => site && site !== 'null' && value.startsWith(site + '/'))
+  const path = trusted ? value.slice(trusted.length) : value
   const match = /^\/(operator|star)\/share(?:#code=([^/?#]+)|\/([^/?#]+)(\?view=star)?)$/.exec(path)
   if (!match || (match[4] && match[1] !== 'operator')) return null
   const token = match[2] || match[3]

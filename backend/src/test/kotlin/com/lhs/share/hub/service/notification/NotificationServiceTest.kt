@@ -20,14 +20,14 @@ class NotificationServiceTest {
     fun `unread pages reuse the filtered total while all pages count unread separately`() {
         val row = Notification("id", "u", "FEEDBACK_REPLY", "title", "body", "FEEDBACK", "ticket")
         val page = PageImpl(listOf(row), PageRequest.of(1, 1), 4L)
-        every { repository.findByUserIdAndReadAtIsNullOrderByCreatedAtDesc("u", any()) } returns page
+        every { repository.findByUserIdAndReadAtIsNullOrderByCreatedAtDesc("u", any(), any()) } returns page
         val unread = service.list("u", page = 2, pageSize = 1, unreadOnly = true)
         assertEquals(4L, unread.total)
         assertEquals(unread.total, unread.unreadCount)
-        verify(exactly = 0) { repository.countByUserIdAndReadAtIsNull(any()) }
+        verify(exactly = 0) { repository.countByUserIdAndReadAtIsNull(any(), any()) }
 
-        every { repository.findByUserIdOrderByCreatedAtDesc("u", any()) } returns page
-        every { repository.countByUserIdAndReadAtIsNull("u") } returns 2L
+        every { repository.findByUserIdOrderByCreatedAtDesc("u", any(), any()) } returns page
+        every { repository.countByUserIdAndReadAtIsNull("u", any()) } returns 2L
         assertEquals(2L, service.list("u", page = 2, pageSize = 1).unreadCount)
     }
 

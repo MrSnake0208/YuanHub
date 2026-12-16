@@ -1,5 +1,7 @@
 package com.lhs.share.openapi.diagnostics
 
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.hub.repository.entity.FeedbackAgentReview
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
@@ -29,13 +31,15 @@ import javax.mail.internet.ContentType
 import javax.mail.internet.MimeMultipart
 import javax.mail.util.ByteArrayDataSource
 
+internal val DIAGNOSTIC_RAW_RETENTION: Duration = Duration.ofDays(30)
+internal val DIAGNOSTIC_EVENT_RETENTION: Duration = Duration.ofDays(90)
 internal const val DIAGNOSTIC_SOURCE = "maayuan_diagnostic"
 internal const val DIAGNOSTIC_IMAGE_LIMIT = 10L * 1024 * 1024 * 1024
 
 @Document("maayuan_diagnostic_storage")
 data class DiagnosticStorageBudget(@Id val id: String = "images", val bytes: Long = 0)
 
-/** Keep only the random event key after payload retention, so old retries cannot recreate an event. */
+/** Keep only the event key after payload retention, so old retries cannot recreate an event. */
 @Document("maayuan_diagnostic_receipts")
 data class DiagnosticEventReceipt(@Id val id: String)
 
@@ -47,11 +51,13 @@ class MaayuanDiagnosticService(
     private val recorder: MaayuanDiagnosticIssueRecorder,
     @param:Qualifier("hubMongoTemplate") private val mongo: MongoTemplate,
     @param:Qualifier("hubTransactionManager") transactionManager: PlatformTransactionManager,
+    private val features: FeatureSettings = FeatureSettings.current,
 ) {
     private val log = KotlinLogging.logger { }
     private val transactions = TransactionTemplate(transactionManager)
 
     fun receive(principal: OpenApiPrincipal, body: ByteArray, contentType: String): DiagnosticReceipt {
+        features.require(Feature.DIAGNOSTICS_INTAKE)
         val (manifestBytes, files) = multipart(body, contentType)
         val manifest = parser.parse(manifestBytes)
         if (manifest.images.size != files.size) diagnosticError(HttpStatus.UNPROCESSABLE_ENTITY, "Image index/count mismatch")
@@ -69,12 +75,13 @@ class MaayuanDiagnosticService(
                 DiagnosticUpload("diagnostic-$index.jpg", "image/jpeg", images[index]),
                 privateStorage = true,
                 diagnosticEventId = manifest.eventId,
-                diagnosticExpiresAt = now.plus(Duration.ofDays(14)),
+                diagnosticExpiresAt = now.plus(DIAGNOSTIC_RAW_RETENTION),
             )
         }
     }
 
     fun intents(principal: OpenApiPrincipal, body: ByteArray): DiagnosticIntentReceipt {
+        features.require(Feature.DIAGNOSTICS_INTAKE)
         if (!media.cosStorage.enabled) diagnosticError(HttpStatus.CONFLICT, "direct_upload_unavailable")
         val request = parser.parseIntent(body)
         val manifest = request.manifest
@@ -89,13 +96,14 @@ class MaayuanDiagnosticService(
                     principal.userId,
                     manifest.eventId,
                     declaration.size,
-                    now.plus(Duration.ofDays(14)),
+                    now.plus(DIAGNOSTIC_RAW_RETENTION),
                 )
                 val headers = mapOf(
                     "Content-Type" to "application/gzip",
                     "Content-MD5" to declaration.contentMd5,
                     "Content-Length" to asset.size.toString(),
                 )
+                features.require(Feature.DIAGNOSTICS_INTAKE)
                 logUpload = DiagnosticLogUploadIntent(
                     "PUT",
                     media.cosStorage.presignPut(asset.storagePath, headers),
@@ -110,13 +118,14 @@ class MaayuanDiagnosticService(
                 principal.userId,
                 manifest.eventId,
                 request.uploads[index].size,
-                now.plus(Duration.ofDays(14)),
+                now.plus(DIAGNOSTIC_RAW_RETENTION),
             )
             val headers = mapOf(
                 "Content-Type" to "image/jpeg",
                 "Content-MD5" to request.uploads[index].contentMd5,
                 "Content-Length" to asset.size.toString(),
             )
+            features.require(Feature.DIAGNOSTICS_INTAKE)
             uploads +=
                 DiagnosticUploadIntent(
                     index,
@@ -155,7 +164,7 @@ class MaayuanDiagnosticService(
                     DiagnosticUpload("manifest.json", "application/json", parser.bytes(manifest)),
                     privateStorage = true,
                     diagnosticEventId = manifest.eventId,
-                    diagnosticExpiresAt = now.plus(Duration.ofDays(90)),
+                    diagnosticExpiresAt = now.plus(DIAGNOSTIC_EVENT_RETENTION),
                 )
                 if (reserved) {
                     repeat(imageCount) { index ->
@@ -163,6 +172,7 @@ class MaayuanDiagnosticService(
                     }
                     createLog?.let { assets += it(now) }
                 }
+                features.require(Feature.DIAGNOSTICS_INTAKE)
                 recorder.record(principal, manifest, assets, now)
                 mongo.insert(DiagnosticEventReceipt(manifest.eventId))
             }
@@ -182,12 +192,13 @@ class MaayuanDiagnosticService(
     }
 
     fun complete(principal: OpenApiPrincipal, eventId: String, body: ByteArray): DiagnosticCompleteReceipt {
+        features.require(Feature.DIAGNOSTICS_INTAKE)
         parser.requireEmptyObject(body)
         val id = eventId.lowercase()
         val event = mongo.findById(id, MaayuanDiagnosticEvent::class.java)
             ?: diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic event not found")
         if (event.userId != principal.userId || event.accountId != principal.accountId ||
-            !event.createdAt.isAfter(Instant.now().minus(Duration.ofDays(90)))
+            !event.createdAt.isAfter(Instant.now().minus(DIAGNOSTIC_RAW_RETENTION))
         ) {
             diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic event not found")
         }
@@ -251,26 +262,41 @@ class MaayuanDiagnosticService(
 
     private fun completeAssetStatus(eventId: String, assetId: String, asset: MediaAsset?, status: String, field: String) {
         transactions.executeWithoutResult {
+            features.require(Feature.DIAGNOSTICS_INTAKE)
             var finalStatus = status
             if (asset != null && asset.status == "pending") {
                 // A conditional transition and the budget decrement commit together, including concurrent complete calls.
-                val pending = Query(Criteria.where("_id").`is`(asset.id).and("status").`is`("pending"))
+                val pending = Query(
+                    Criteria.where("_id").`is`(asset.id).and("status").`is`("pending")
+                        .and("diagnosticEventId").`is`(eventId).and("ownerUserId").`is`(asset.ownerUserId)
+                        .and("deletedAt").`is`(null).and("diagnosticExpiresAt").gt(Instant.now()),
+                )
                 val changed = mongo.findAndModify(pending, Update().set("status", status), MediaAsset::class.java)
                 if (changed == null) {
-                    finalStatus = mongo.findById(assetId, MediaAsset::class.java)?.status ?: "missing"
+                    finalStatus = mongo.findById(assetId, MediaAsset::class.java)?.takeIf {
+                        it.diagnosticEventId == eventId && it.ownerUserId == asset.ownerUserId && it.deletedAt == null &&
+                            it.diagnosticExpiresAt?.isAfter(Instant.now()) == true && it.status != "pending"
+                    }?.status ?: diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic upload expired")
                 } else if (status in setOf("missing", "invalid")) {
                     releaseImages(changed.size)
                 }
             }
-            val reference = Query(Criteria.where("_id").`is`(eventId).and("$field.assetId").`is`(assetId))
+            val reference = Query(
+                Criteria.where("_id").`is`(eventId).and("$field.assetId").`is`(assetId)
+                    .and("createdAt").gt(Instant.now().minus(DIAGNOSTIC_RAW_RETENTION)),
+            )
             val path = if (field == "images") "images.$.status" else "log.status"
-            mongo.updateFirst(reference, Update().set(path, finalStatus), MaayuanDiagnosticEvent::class.java)
+            if (mongo.updateFirst(reference, Update().set(path, finalStatus), MaayuanDiagnosticEvent::class.java).matchedCount != 1L) {
+                diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic event expired")
+            }
         }
     }
 
     // ready confirms the upload only. Validate the exact bytes served by the read endpoints.
     private fun confirmUpload(asset: MediaAsset, maxBytes: Int): String {
-        if (asset.deletedAt != null || asset.diagnosticExpiresAt?.isAfter(Instant.now()) != true) return "missing"
+        if (asset.deletedAt != null || asset.diagnosticExpiresAt?.isAfter(Instant.now()) != true) {
+            diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic upload expired")
+        }
         val size = media.cosStorage.headSize(asset.storagePath) ?: return "missing"
         if (size == asset.size && size in 1..maxBytes) return "ready"
         media.cosStorage.delete(asset.storagePath)
@@ -360,21 +386,21 @@ class MaayuanDiagnosticService(
     fun cleanupAt(now: Instant) {
         val expired = Criteria.where("diagnosticEventId").ne(null).and("diagnosticExpiresAt").lte(now)
         mongo.stream(Query(expired), MediaAsset::class.java).use { assets -> assets.forEach { cleanupAsset(it) } }
-        val oldEvents = Query(Criteria.where("createdAt").lte(now.minus(Duration.ofDays(90))))
+        val oldEvents = Query(Criteria.where("createdAt").lte(now.minus(DIAGNOSTIC_EVENT_RETENTION)))
         mongo.stream(oldEvents, MaayuanDiagnosticEvent::class.java).use { events ->
             events.forEach { event ->
                 val attachments = mongo.find(Query(Criteria.where("diagnosticEventId").`is`(event.id)), MediaAsset::class.java)
-                if (attachments.map(::cleanupAsset).all { it }) {
+                if (attachments.all { it.diagnosticExpiresAt?.let { expiry -> expiry <= now } == true && cleanupAsset(it) }) {
                     mongo.remove(Query(Criteria.where("_id").`is`(event.id)), MaayuanDiagnosticEvent::class.java)
                 }
             }
         }
-        val oldTickets = Query(Criteria.where("source").`is`(DIAGNOSTIC_SOURCE).and("createdAt").lte(now.minus(Duration.ofDays(90))))
+        val oldTickets = Query(Criteria.where("source").`is`(DIAGNOSTIC_SOURCE).and("createdAt").lte(now.minus(DIAGNOSTIC_EVENT_RETENTION)))
         mongo.stream(oldTickets, FeedbackTicket::class.java).use { tickets ->
             tickets.forEach { ticket ->
                 val event = checkNotNull(ticket.id).removePrefix("rpt_diag_")
                 val attachments = mongo.find(Query(Criteria.where("diagnosticEventId").`is`(event)), MediaAsset::class.java)
-                if (attachments.map(::cleanupAsset).all { it }) {
+                if (attachments.all { it.diagnosticExpiresAt?.let { expiry -> expiry <= now } == true && cleanupAsset(it) }) {
                     transactions.executeWithoutResult {
                         val related = Query(Criteria.where("ticketId").`is`(ticket.id))
                         mongo.remove(related, FeedbackAgentReview::class.java)
@@ -389,10 +415,20 @@ class MaayuanDiagnosticService(
     }
 
     private fun cleanupAsset(asset: MediaAsset): Boolean = try {
+        check(asset.diagnosticExpiresAt != null && asset.feedbackTicketId == null && !asset.feedbackUpload)
+        val eventId = checkNotNull(asset.diagnosticEventId)
+        val event = mongo.findById(eventId, MaayuanDiagnosticEvent::class.java)
+        val legacy = mongo.findById("rpt_diag_$eventId", FeedbackTicket::class.java)
+        check(event != null || legacy?.source == DIAGNOSTIC_SOURCE)
+        if (event != null) {
+            check(event.userId == asset.ownerUserId)
+            check(asset.id == event.manifestAssetId || event.images.any { it.assetId == asset.id } || event.log?.assetId == asset.id)
+        }
+        if (legacy != null) check(legacy.source == DIAGNOSTIC_SOURCE && legacy.reporterUserId == asset.ownerUserId)
         deleteAsset(asset)
         true
     } catch (error: Exception) {
-        log.error { "Diagnostic media cleanup will retry: ${asset.id}, ${error.javaClass.simpleName}" }
+        log.error { "Diagnostic media cleanup will retry: ${error.javaClass.simpleName}" }
         false
     }
 

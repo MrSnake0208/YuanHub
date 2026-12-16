@@ -83,6 +83,7 @@ class OpenApiStarInventoryControllerContractTest {
         OpenApiTokenCipher(Base64.getEncoder().encodeToString(ByteArray(32))),
         beta,
         mockk(),
+        mockk(relaxUnitFun = true),
     )
     private val transactions = TransactionTemplate(MongoTransactionManager(template.mongoDatabaseFactory))
     private val operators = mockk<OperatorCurrentRepository>()

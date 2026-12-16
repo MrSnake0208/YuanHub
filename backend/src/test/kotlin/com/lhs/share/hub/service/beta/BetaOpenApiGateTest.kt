@@ -23,9 +23,9 @@ import java.time.Instant
 
 class BetaOpenApiGateTest {
     private val tokens = mockk<OpenApiTokenRepository> { every { findByToken(any()) } returns null }
-    private val accounts = mockk<SubAccountRepository>()
+    private val accounts = mockk<SubAccountRepository> { every { findByUserIdAndAccountId("u", "a") } returns com.lhs.share.hub.repository.entity.SubAccount(userId = "u", accountId = "a", name = "A") }
     private val beta = mockk<BetaService>()
-    private val service = OpenApiTokenService(tokens, accounts, mockk(), beta, mockk())
+    private val service = OpenApiTokenService(tokens, accounts, mockk(), beta, mockk(), mockk(relaxUnitFun = true))
     private fun deny() = BetaApiException(HttpStatus.FORBIDDEN, "beta_access_required", "join beta first")
 
     @Test

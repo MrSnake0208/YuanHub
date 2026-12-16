@@ -73,7 +73,7 @@
                 <template #intro>
                   <div class="backup-import-actions">
                     <button class="backup-import-text" type="button" :disabled="stockEntryDisabled || inventoryExchangeConfirmingClose" @click="followInventoryImportGuide()">手动盘点</button>
-                    <router-link :to="maayuanSyncRoute" custom v-slot="{ href, navigate }">
+                    <router-link v-if="syncAllowed" :to="maayuanSyncRoute" custom v-slot="{ href, navigate }">
                       <a class="backup-import-text" :href="href" :aria-disabled="importing || inventoryExchangeConfirmingClose" @click.prevent="followInventoryImportGuide(navigate)">用 MaaYuan 同步</a>
                     </router-link>
                   </div>
@@ -1011,6 +1011,7 @@
 </template>
 
 <script setup>
+import { allowsToolSync } from '../../config/toolAccess.js'
 import OperatorSkeleton from "@/components/operator/OperatorSkeleton.vue";
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { xinzhiRarity } from "../../utils/xinzhiRarity.js";
@@ -1272,6 +1273,7 @@ const acquiredAllRecords = ref([]);
 const appliedAcquiredKey = ref("");
 let acquiredStale = false;
 const reportsByBook = new Map();
+const syncAllowed = computed(allowsToolSync)
 const maayuanSyncRoute = { path: "/user/profile", query: { connect: "maayuan", from: "inventory" } };
 const inventoryImportSources = [
   { title: "本站库存备份" },
@@ -1425,7 +1427,7 @@ const inventoryPrompt = computed(() => {
   return {
     icon: PackageOpen, title: '记下你的第一份库存', description: '盘点一次背包，之后只记增减。',
     primary: { label: '手动盘点', disabled: stockEntryDisabled.value },
-    secondary: { label: 'MaaYuan 同步', to: { ...maayuanSyncRoute, hash: '#maayuan-app-title' } },
+    secondary: syncAllowed.value ? { label: 'MaaYuan 同步', to: { ...maayuanSyncRoute, hash: '#maayuan-app-title' } } : null,
     help: inventoryHelpTo.value ? { label: '怎么盘点库存', to: inventoryHelpTo.value } : null
   };
 });

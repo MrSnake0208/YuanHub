@@ -223,7 +223,7 @@
                   :filename="backupImportFilename || (importPreview || importV2Preview || organizationImportPreview ? '粘贴的备份内容' : '')"
                   :source-name="operatorBackupSourceName" :sources="operatorImportSources" :done="operatorBackupSuccess" :done-title="operatorBackupResultTitle"
                   :disabled="importing" @choose="backupFileInput.click()" @again="restartOperatorBackupImport">
-                  <template #intro><p class="backup-import-hint">用 MaaYuan 自动同步时不需要在这里导入，同步结果会直接出现在对应账号。</p></template>
+                  <template #intro><p v-if="allowsToolSync()" class="backup-import-hint">用 MaaYuan 自动同步时不需要在这里导入，同步结果会直接出现在对应账号。</p></template>
                 </BackupImportPanel>
                 <p v-if="(importing || (backupImportRetry && !importError)) && !operatorBackupSuccess && !importPreview && !importV2Preview && !organizationImportPreview" role="status">正在核对备份…</p>
                 <div v-if="importError" class="backup-import-actions">
@@ -476,7 +476,7 @@
                 </p>
                 <p v-else role="status">已录入 <b>{{ manifestOwned }}</b> / {{ statsEntries.length }} 位密探</p>
                 <div v-if="rosterEmpty" class="operator-record-links">
-                  <router-link class="operator-record-link is-sync" to="/user/profile?connect=maayuan"><Link2 :size="13" aria-hidden="true" />用 MaaYuan 同步</router-link>
+                  <router-link v-if="allowsToolSync()" class="operator-record-link is-sync" to="/user/profile?connect=maayuan"><Link2 :size="13" aria-hidden="true" />用 MaaYuan 同步</router-link>
                   <router-link v-if="operatorHelpTo" class="operator-record-link is-muted" :to="operatorHelpTo"><CircleHelp :size="13" aria-hidden="true" />怎么录入</router-link>
                 </div>
               </div>
@@ -1005,7 +1005,7 @@
               <p>录入的密探会出现在这里，<button class="operator-record-link" type="button" @click="openCatalogFromCurrent">去图鉴挑选</button></p>
               <div class="operator-record-links">
                 <router-link class="operator-record-link is-muted" :to="quickHref">批量勾选录入</router-link>
-                <router-link class="operator-record-link is-sync" to="/user/profile?connect=maayuan"><Link2 :size="13" aria-hidden="true" />用 MaaYuan 同步</router-link>
+                <router-link v-if="allowsToolSync()" class="operator-record-link is-sync" to="/user/profile?connect=maayuan"><Link2 :size="13" aria-hidden="true" />用 MaaYuan 同步</router-link>
               </div>
             </div>
             <div v-else-if="ownedCurrentEntries.length === 0" class="state">
@@ -1476,6 +1476,7 @@
 </template>
 
 <script setup>
+import { allowsToolSync } from '../../config/toolAccess.js'
 import { instanceAllows } from '../../config/instanceFeatures.js'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { modalFocusState, useModalFocus } from '@/composables/useModalFocus.js';

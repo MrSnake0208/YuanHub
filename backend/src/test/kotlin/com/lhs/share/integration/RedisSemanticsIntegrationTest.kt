@@ -1,13 +1,16 @@
 package com.lhs.share.integration
 
 import com.lhs.share.config.accesslimit.AccessLimitInterceptor
+import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.controller.UserController
 import com.lhs.share.controller.request.user.LoginDTO
+import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.repository.RedisCache
 import com.lhs.share.service.AuthAttempts
 import com.lhs.share.service.AuthRateLimit
 import com.lhs.share.service.EmailCodePurpose
 import com.lhs.share.service.EmailCodes
+import com.lhs.share.service.EmailService
 import com.lhs.share.testinfra.TestRedis
 import io.mockk.mockk
 import org.awaitility.Awaitility.await
@@ -150,6 +153,20 @@ class RedisSemanticsIntegrationTest {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    @Test
+    fun `registration codes cannot be used by a different flow or resend generation`() {
+        val email = "${UUID.randomUUID()}@example.invalid"
+        val codes = EmailCodes(template)
+        val mail = EmailService(ShareProperties(), codes, flagNoSend = true)
+        val purpose = EmailCodePurpose.REGISTER
+        codes.issue("$email\u0000first:1", purpose, "ABC123", 60)
+        for (other in listOf(null, "second:1", "first:2")) {
+            assertThrows(ApiResultException::class.java) { mail.verifyVCode(email, purpose, "ABC123", other) }
+        }
+        mail.verifyVCode(email, purpose, "ABC123", "first:1")
+        assertThrows(ApiResultException::class.java) { mail.verifyVCode(email, purpose, "ABC123", "first:1") }
     }
 
     @Test

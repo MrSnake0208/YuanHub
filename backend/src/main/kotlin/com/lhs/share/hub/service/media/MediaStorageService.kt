@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
@@ -59,8 +60,10 @@ class MediaStorageService(
         diagnosticEventId: String? = null,
         diagnosticExpiresAt: Instant? = null,
         publicImageOnly: Boolean = false,
+        feedbackUpload: Boolean = false,
     ): MediaAsset {
         require(diagnosticEventId == null || privateStorage) { "Diagnostic media must be private" }
+        require(!feedbackUpload || (privateStorage && diagnosticEventId == null))
         // 校验文件非空
         if (file.isEmpty) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "上传文件为空")
@@ -142,6 +145,7 @@ class MediaStorageService(
                 storagePath = storagePath,
                 kind = uploadType.kind,
                 privateStorage = privateStorage,
+                feedbackUpload = feedbackUpload,
                 diagnosticEventId = diagnosticEventId,
                 diagnosticExpiresAt = diagnosticExpiresAt,
                 storageBackend = if (useCos) "cos" else null,
@@ -161,7 +165,7 @@ class MediaStorageService(
                     try {
                         cosStorage.delete(storagePath)
                     } catch (_: Exception) {
-                        logger.warn("COS 上传回滚删除失败,对象 key={}", storagePath)
+                        logger.warn("COS 上传回滚删除失败")
                     }
                 }
             } else {
@@ -223,14 +227,14 @@ class MediaStorageService(
         if (!asset.privateStorage || asset.diagnosticEventId == null) {
             throw IllegalArgumentException("Only private diagnostic files can be deleted")
         }
+        require(asset.hasDiagnosticStorageKey())
         if (asset.storageBackend == "cos") {
             cosStorage.delete(asset.storagePath)
             return
         }
-        val key = Path.of(asset.storagePath)
-        val singleName = !key.isAbsolute && key.nameCount == 1 && key.fileName.toString() == asset.storagePath
-        require(singleName && asset.storagePath !in setOf(".", ".."))
-        Files.deleteIfExists(storageRoot(MediaKind.FILE).resolve(key))
+        val path = storageRoot(MediaKind.FILE).resolve(asset.storagePath)
+        require(!Files.isSymbolicLink(path))
+        Files.deleteIfExists(path)
     }
 
     /** Only diagnostic-prefixed files can be reclaimed after a rolled-back or terminated ingestion. */
@@ -248,26 +252,9 @@ class MediaStorageService(
         }
     }
 
-    /** 安全读取已绑定普通文件。调用方仍需先完成工单范围权限和引用校验。 */
     fun loadPrivateFile(asset: MediaAsset): Resource {
-        if (asset.effectiveKind() != MediaKind.FILE) {
-            throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
-        }
-        val storageKey = asset.storagePath
-        val relativePath = try {
-            Path.of(storageKey)
-        } catch (_: Exception) {
-            throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
-        }
-        if (relativePath.isAbsolute || relativePath.nameCount != 1 || relativePath.fileName.toString() != storageKey) {
-            throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
-        }
-        val root = storageRoot(MediaKind.FILE)
-        val path = root.resolve(relativePath).normalize()
-        if (!path.startsWith(root) || !Files.isRegularFile(path)) {
-            throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
-        }
-        return FileSystemResource(path)
+        if (asset.effectiveKind() != MediaKind.FILE) throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
+        return loadAuthorizedAsset(asset)
     }
 
     /**
@@ -278,10 +265,17 @@ class MediaStorageService(
      */
     fun loadAuthorizedAsset(asset: MediaAsset): Resource {
         val kind = asset.effectiveKind()
+        if (asset.deletedAt != null || asset.status != "ready" || asset.storageBackend !in setOf(null, "cos") ||
+            (asset.diagnosticEventId != null &&
+                (!asset.hasDiagnosticStorageKey() || asset.diagnosticExpiresAt?.isAfter(Instant.now()) != true)) ||
+            (asset.feedbackUpload && !asset.hasFeedbackStorageKey())
+        ) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
+        }
         if (asset.storageBackend == "cos") {
             val diagnosticLog = kind == MediaKind.FILE && asset.mime == "application/gzip" && asset.diagnosticEventId != null
             // 共建直传截图仅通过共建的签名读取入口访问。
-            if (!asset.privateStorage || (kind != MediaKind.IMAGE && !diagnosticLog) || asset.status != "ready" ||
+            if (asset.diagnosticEventId == null || !asset.privateStorage || (kind != MediaKind.IMAGE && !diagnosticLog) || asset.status != "ready" ||
                 asset.contributionRequestKey != null
             ) {
                 throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
@@ -310,7 +304,7 @@ class MediaStorageService(
         }
         val root = storageRoot(if (asset.privateStorage) MediaKind.FILE else kind)
         val path = root.resolve(relativePath).normalize()
-        if (!path.startsWith(root) || !Files.isRegularFile(path)) {
+        if (!path.startsWith(root) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
             throw ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在")
         }
         return FileSystemResource(path)
@@ -347,13 +341,8 @@ class MediaStorageService(
     }
 
     private fun storageRoot(kind: MediaKind): Path {
-        val publicRoot = Path.of(properties.media.dir).toAbsolutePath().normalize()
-        if (kind == MediaKind.IMAGE) return publicRoot
-        val privateRoot = Path.of(properties.media.privateDir).toAbsolutePath().normalize()
-        if (privateRoot == publicRoot || privateRoot.startsWith(publicRoot)) {
-            throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "私有附件目录配置不安全")
-        }
-        return privateRoot
+        val (publicRoot, privateRoot) = mediaRoots(properties.media)
+        return if (kind == MediaKind.IMAGE) publicRoot else privateRoot
     }
 
     private fun moveToTarget(source: Path, target: Path) {

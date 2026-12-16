@@ -27,7 +27,7 @@ vi.mock('vue-router', async () => {
 })
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn(), prompt: vi.fn() } }))
 vi.mock('../src/api/feedback.js', () => ({
-  getFeedback: vi.fn(), getManagedFeedback: vi.fn(), getFeedbackAccess: vi.fn(), listMyFeedback: vi.fn(), listManagedFeedback: vi.fn(), listWorkflowFeedback: vi.fn(), listFeedbackWorkflowEvents: vi.fn(),
+  revealReporterContact: vi.fn(), getFeedback: vi.fn(), getManagedFeedback: vi.fn(), getFeedbackAccess: vi.fn(), listMyFeedback: vi.fn(), listManagedFeedback: vi.fn(), listWorkflowFeedback: vi.fn(), listFeedbackWorkflowEvents: vi.fn(),
   getFeedbackQueueCounts: vi.fn(),
   getMyFeedbackUnreadProducts: vi.fn(),
   changeFeedbackWorkArea: vi.fn(),
@@ -166,6 +166,23 @@ it('允许切换详情路由后清理旧草稿且不会重复确认', async () =
   expect(dialog.confirm).toHaveBeenCalledTimes(1)
   expect(wrapper.get(replyInputSelector).element.value).toBe('')
   expect(wrapper.get(detailSelector).text()).toContain('conversation rpt_b')
+  wrapper.unmount()
+})
+
+it('站务查看邮箱必须主动复核，切单后不沿用', async () => {
+  api.revealReporterContact.mockResolvedValue({ email: 'reporter@example.com' })
+  const wrapper = render(ManagedFeedback); await flushPromises()
+  await choose(wrapper, 'rpt_a')
+  expect(api.revealReporterContact).not.toHaveBeenCalled()
+  await wrapper.findAll('button').find(button => button.text() === '查看邮箱').trigger('click')
+  const form = wrapper.get('form[aria-label="查看提交人邮箱"]')
+  await form.get('select').setValue('FOLLOW_UP')
+  await form.get('input').setValue('test-password')
+  await form.trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('reporter@example.com')
+  await choose(wrapper, 'rpt_b')
+  expect(wrapper.text()).not.toContain('reporter@example.com')
   wrapper.unmount()
 })
 
@@ -1077,6 +1094,7 @@ it('私下提交可选附加客户端信息', async () => {
   const form = wrapper.get('.feedback-modal form')
   await form.findAll('select')[0].setValue('OPERATOR')
   await form.get('textarea').setValue('仅私下沟通')
+  expect(form.get('.feedback-consent input[type="checkbox"]').element.checked).toBe(false)
   await form.get('.feedback-consent input[type="checkbox"]').setValue(true)
   await form.trigger('submit'); await flushPromises()
   expect(api.createFeedback).toHaveBeenCalledWith(expect.objectContaining({ content: '仅私下沟通', publicConsent: false, clientInfoConsent: true }))

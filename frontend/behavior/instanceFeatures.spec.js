@@ -13,7 +13,8 @@ vi.mock('../src/store/auth.js', () => ({
 const analysis = 'externalAnalysis'
 const upload = 'publicMediaUpload'
 const ok = data => ({ ok: true, status: 200, json: async () => ({ status_code: 200, data }) })
-const config = (features = { [analysis]: true, [upload]: true, onlineShare: 'full', shareOperatorBox: true, shareStarBag: true, crossUserVisibility: true }, schema = 1) =>
+const tools = { thirdPartyConnections: true, operatorMatch: true, syncDownload: true, dataSync: true, taskExecution: true }
+const config = (features = { ...tools, [analysis]: true, [upload]: true, onlineShare: 'full', shareOperatorBox: true, shareStarBag: true, crossUserVisibility: true }, schema = 1) =>
   ok({ schema_version: schema, revision: 'p-live', features })
 
 function deferred() {
@@ -59,6 +60,17 @@ test('sharing requires an explicit supported mode and its own view, independent 
     expect(instanceAllows('shareOperatorBox')).toBe(enabled)
     expect(instanceAllows('shareStarBag')).toBe(false)
     expect(instanceAllows('crossUserVisibility')).toBe(false)
+  }
+})
+
+test('tools require an explicit live public parent and separate actions, diagnostics stay private', async () => {
+  for (const parent of [true, false, undefined]) {
+    fetch.mockResolvedValueOnce(config({ ...tools, thirdPartyConnections: parent, syncDownload: false, diagnosticsIntake: true }))
+    await loadInstanceFeatures()
+    expect(instanceAllows('thirdPartyConnections')).toBe(parent === true)
+    for (const key of ['dataSync', 'operatorMatch', 'taskExecution']) expect(instanceAllows(key)).toBe(parent === true)
+    expect(instanceAllows('syncDownload')).toBe(false)
+    expect(instanceAllows('diagnosticsIntake')).toBe(false)
   }
 })
 

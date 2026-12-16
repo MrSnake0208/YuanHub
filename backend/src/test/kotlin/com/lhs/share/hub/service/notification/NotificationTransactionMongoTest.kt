@@ -43,6 +43,7 @@ class NotificationTransactionMongoTest {
                 row,
                 row.copy(id = "b"),
                 row.copy(id = "read", readAt = Instant.EPOCH),
+                row.copy(id = "expired", createdAt = Instant.now().minus(java.time.Duration.ofDays(180))),
                 row.copy(id = "hidden", refId = "rpt_diag_legacy"),
                 row.copy(id = "foreign", userId = "v"),
             ),
@@ -61,6 +62,7 @@ class NotificationTransactionMongoTest {
         assertEquals(0L, service.getUnreadCount("u"))
         assertEquals(1L, service.getUnreadCount("v"))
         assertEquals(null, repository.findById("hidden").orElseThrow().readAt)
+        assertEquals(null, repository.findById("expired").orElseThrow().readAt)
         assertEquals(Instant.EPOCH, repository.findById("read").orElseThrow().readAt)
     }
 

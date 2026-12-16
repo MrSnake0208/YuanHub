@@ -1,6 +1,5 @@
 package com.lhs.share.hub.service.report
 
-import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.controller.response.user.MaaUserInfo
 import com.lhs.share.hub.controller.report.request.FeedbackMessageAppendRequest
@@ -50,7 +49,7 @@ class FeedbackPersistenceMongoTest {
     private val users = mockk<HubUserInfoService>()
     private val categories = mockk<FeedbackCategoryService>()
     private val service =
-        FeedbackReportService(tickets, queries, access, mockk(), notifications, users, ShareProperties(), mockk(relaxed = true), categories)
+        FeedbackReportService(tickets, queries, access, mockk(), notifications, users, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), categories)
 
     init {
         every { categories.keys() } returns FeedbackArea.all
@@ -97,6 +96,16 @@ class FeedbackPersistenceMongoTest {
         assertEquals(4L, page.totalElements)
         val mine = queries.search("reporter", null, null, null, null, null, PageRequest.of(0, 10))
         assertEquals(setOf("missing", "null", "former", "other-category"), mine.content.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `过期私有工单不进入列表和计数且无法直接重开`() {
+        val closed = mongo.insert(ticket("expired").copy(status = "RESOLVED", closedAt = Instant.EPOCH))
+        mongo.insert(ticket("recent").copy(status = "RESOLVED", closedAt = Instant.now()))
+        val page = queries.search(null, null, null, null, null, null, PageRequest.of(0, 10))
+        assertEquals(1L, page.totalElements)
+        assertEquals("recent", page.content.single().id)
+        assertEquals(null, queries.saveIfUnchanged(closed, closed.copy(status = "OPEN", closedAt = null)))
     }
 
     @Test

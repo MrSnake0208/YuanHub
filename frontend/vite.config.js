@@ -5,6 +5,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { resolveToolEntries, verifyToolEntries } from './scripts/tool-entries.mjs'
 import { ocrModelCdn } from './scripts/ocr-model-cdn.mjs'
 
 const DEFAULT_TUNNEL_HOST = 'hubf.maayuan.fun'
@@ -90,6 +91,7 @@ export function buildDevServerConfig(mode, env = {}) {
   }
   config.proxy = {
     '/v1': proxyTarget,
+    '/documents/': proxyTarget,
     '/user': {
       ...proxyTarget,
       bypass(req) {
@@ -111,9 +113,12 @@ export function buildDevServerConfig(mode, env = {}) {
 }
 
 // @ 别名配置：'@' -> src
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const buildInfo = collectBuildInfo()
+  const { urls, revision } = resolveToolEntries(env, command === 'serve')
+  const buildInfo = { ...collectBuildInfo(), toolEntriesRevision: revision, toolEntries: Object.keys(urls) }
+  const cacheName = 'yuanhub-page-assets-' + revision
+  const cleanup = 'tool-cache-' + revision + '.js'
   const startupAssets = new Set()
 
   return {
@@ -135,6 +140,12 @@ export default defineConfig(({ mode }) => {
           }
         },
         generateBundle() {
+          this.emitFile({
+            type: 'asset', fileName: cleanup,
+            source: `self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys
+              .filter(key => (key === 'yuanhub-page-assets' || key.startsWith('yuanhub-page-assets-')) && key !== '${cacheName}')
+              .map(key => caches.delete(key))))))`
+          })
           this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify(buildInfo) })
         }
       },
@@ -189,6 +200,7 @@ export default defineConfig(({ mode }) => {
         // HTML 导航始终走网络，避免旧 worker 把旧 index.html 再次送回浏览器造成版本回退。
         // 业务 API、账户数据、OCR 模型和大批静态资料图仍不进入 Workbox 缓存。
         workbox: {
+          importScripts: [cleanup],
           globPatterns: ['assets/*.{js,css}'],
           manifestTransforms: [entries => ({
             manifest: entries.filter(entry => startupAssets.has(entry.url)),
@@ -198,7 +210,7 @@ export default defineConfig(({ mode }) => {
             urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[^/]+-[\w-]{8}\.(js|css)$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'yuanhub-page-assets',
+              cacheName,
               expiration: { maxEntries: 300, purgeOnQuotaError: true },
               plugins: [{
                 cacheWillUpdate: async ({ response }) => response.status === 200 &&
@@ -211,7 +223,13 @@ export default defineConfig(({ mode }) => {
           clientsClaim: true,
           skipWaiting: true
         }
-      })
+      }),
+      {
+        name: 'yuanhub-check-tool-entries',
+        apply: 'build',
+        enforce: 'post',
+        writeBundle(options) { verifyToolEntries(options.dir, urls) }
+      }
     ],
     resolve: {
       alias: {
@@ -221,6 +239,8 @@ export default defineConfig(({ mode }) => {
     // 版本 / commit / 构建时间只在构建期注入一次，页面统一从 src/config/buildInfo.js 读取。
     define: {
       ...(mode === 'android' && { 'import.meta.env.VITE_API_BASE': JSON.stringify(env.VITE_API_BASE || 'https://api-hub.maayuan.com') }),
+      'import.meta.env.VITE_SHARE_URL': JSON.stringify(urls.match || ''),
+      __YUANHUB_TOOL_ENTRIES__: JSON.stringify(urls),
       __YUANHUB_BUILD_INFO__: JSON.stringify(buildInfo)
     },
     server: buildDevServerConfig(mode, env)

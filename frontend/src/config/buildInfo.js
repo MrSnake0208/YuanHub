@@ -64,7 +64,7 @@ export function formatBuildInfo(info) {
   return value.frontendCommit === UNKNOWN ? head : head + ' · Build ' + value.frontendCommit
 }
 
-/** 提交反馈时携带的应用诊断信息（不含 IP / UA，那部分仍由 clientInfoConsent 控制） */
+/** 仅在用户选择为本次反馈附带设备与版本信息时调用 */
 export function feedbackDiagnostics(info) {
   const value = info && typeof info === 'object' ? normalizeBuildInfo(info) : buildInfo
   return {

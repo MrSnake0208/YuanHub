@@ -12,23 +12,24 @@ export function login({ email, password }) {
 }
 
 // 注册（匿名）
-export function register({ email, userName, password, registrationToken }) {
+export function register({ email, userName, password, registrationToken, confirmation }) {
   return request('/user/register', {
     method: 'POST',
     body: {
       email,
       user_name: userName,
       password,
-      registration_token: registrationToken
+      registration_token: registrationToken,
+      ...(confirmation ? { confirmation } : {})
     }
   })
 }
 
 // 发送注册验证码（匿名）
-export function sendRegistrationToken({ email }) {
+export function sendRegistrationToken({ email, confirmation }) {
   return request('/user/sendRegistrationToken', {
     method: 'POST',
-    body: { email }
+    body: { email, ...(confirmation ? { confirmation } : {}) }
   })
 }
 

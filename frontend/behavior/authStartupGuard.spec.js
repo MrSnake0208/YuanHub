@@ -98,6 +98,18 @@ describe('配队与操作图内测访问限制', () => {
     beta.personalError = ''
   })
 
+  it.each([true, false])('已有会话从登录入口回到首页，仍按当前资格 %s 放行', async allowed => {
+    auth.accessToken = 'fixture'; auth.userInfo = { id: 'existing' }
+    vi.spyOn(beta, 'refresh').mockImplementation(async () => {
+      beta.campaign = { accessMode: 'BETA' }
+      beta.mine = { canUseBetaFeatures: allowed }
+    })
+    const router = createGuardRouter()
+    await router.push('/login')
+    expect(router.currentRoute.value.path).toBe(allowed ? '/' : '/beta')
+    expect(beta.refresh).toHaveBeenCalledOnce()
+  })
+
   it.each([true, false])('登录用户按内测资格 %s 判定，不依赖管理员角色', async allowed => {
     auth.accessToken = 'fixture'; auth.userInfo = { id: 'u' }
     vi.spyOn(beta, 'refresh').mockImplementation(async () => {

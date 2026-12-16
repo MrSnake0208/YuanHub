@@ -2,7 +2,8 @@ package com.lhs.share.hub.service.report
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.hub.service.consent.ConsentService
+import com.lhs.share.hub.service.media.FeedbackAttachmentBinding
 import com.lhs.share.config.feature.FeatureDisabledException
 import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
@@ -51,7 +52,8 @@ class FeedbackReportServiceTest {
     private val notificationService = mockk<NotificationService>(relaxed = true)
     private val workflowEvents = mockk<FeedbackWorkflowEventRepository>(relaxed = true)
     private val userInfoService = mockk<HubUserInfoService>()
-    private val properties = ShareProperties().apply { info.publicBaseUrl = "https://api.example.test/" }
+    private val binding = mockk<FeedbackAttachmentBinding>(relaxed = true)
+    private val consent = mockk<ConsentService>(relaxed = true)
     private val categories = mockk<FeedbackCategoryService>()
     private val service = reports(FeatureSettings.resolve(emptyMap()))
 
@@ -62,7 +64,8 @@ class FeedbackReportServiceTest {
         mediaRepository,
         notificationService,
         userInfoService,
-        properties,
+        binding,
+        consent,
         workflowEvents,
         categories,
         features,
@@ -246,7 +249,37 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `未同意客户端信息时应用诊断仍然保存并回传`() {
+    fun `未选择设备与版本则丢弃旧客户端附带的版本字段`() {
+        prepareCreate()
+        val detail = service.create(
+            "user",
+            FeedbackReportCreateRequest(
+                type = "BUG", category = "OPERATOR", content = "private",
+                diagnostics = FeedbackDiagnosticsRequest(productVersion = "old"),
+            ),
+        )
+        verify { ticketRepository.save(match { !it.clientInfoConsent && it.clientInfo == null && it.diagnostics == null }) }
+        verify(exactly = 0) { consent.requireAccount(any(), any()) }
+        assertNull(detail.diagnostics)
+    }
+
+    @Test
+    fun `过期设备和版本不再随详情返回且旧未授权诊断不补录`() {
+        val ticket = openTicket().copy(
+            clientInfoConsent = true,
+            clientInfo = com.lhs.share.hub.repository.entity.FeedbackClientInfo("agent"),
+            diagnostics = com.lhs.share.hub.repository.entity.FeedbackDiagnostics("version"),
+        )
+        for (hidden in listOf(ticket.copy(createdAt = Instant.now().minusSeconds(30L * 86400)), ticket.copy(clientInfoConsent = false))) {
+            prepareTicket(hidden, "user", false)
+            val response = service.getById("user", "rpt_1")
+            assertNull(response.diagnostics)
+            assertNull(response.clientInfo)
+        }
+    }
+
+    @Test
+    fun `同意设备与版本时验证用途并保存版本`() {
         prepareCreate()
 
         val response = service.create(
@@ -255,7 +288,7 @@ class FeedbackReportServiceTest {
                 type = "BUG",
                 category = "OPERATOR",
                 content = "版本诊断",
-                clientInfoConsent = false,
+                clientInfoConsent = true,
                 diagnostics = FeedbackDiagnosticsRequest(
                     productVersion = " 0.9.0-beta.1 ",
                     frontendCommit = "abc1234",
@@ -264,12 +297,12 @@ class FeedbackReportServiceTest {
             ),
         )
 
-        // consent 只控制 IP / User-Agent，版本与 Build 属于应用诊断信息，必须记录。
+        verify { consent.requireAccount("user", "feedbackDevice") }
         verify {
             ticketRepository.save(
                 match {
-                    it.clientInfoConsent.not() &&
-                        it.clientInfo == null &&
+                    it.clientInfoConsent &&
+                        it.clientInfo != null &&
                         it.diagnostics?.productVersion == "0.9.0-beta.1" &&
                         it.diagnostics?.frontendCommit == "abc1234" &&
                         it.diagnostics?.buildTime == "2026-01-02T03:04:05Z"
@@ -488,6 +521,7 @@ class FeedbackReportServiceTest {
             response.messages.single().images.map { it.url },
         )
         verify { mediaRepository.findAllById(mediaIds) }
+        verify { binding.bind("user", response.id, match { it.map { asset -> asset.id } == mediaIds }) }
     }
 
     @Test
@@ -548,6 +582,15 @@ class FeedbackReportServiceTest {
 
         every { accessService.canView("admin", FeedbackArea.OPERATOR) } returns true
         assertEquals(asset, service.getAttachment("admin", "rpt_1", "med_log"))
+        for (invalid in listOf(
+            asset.copy(ownerUserId = "other"), asset.copy(feedbackTicketId = "another-ticket"),
+            asset.copy(status = "pending"), asset.copy(kind = MediaKind.IMAGE), asset.copy(feedbackUpload = true),
+        )) {
+            every { mediaRepository.findById("med_log") } returns Optional.of(invalid)
+            assertEquals(404, assertThrows(ApiResultException::class.java) {
+                service.getAttachment("user", "rpt_1", "med_log")
+            }.statusCode)
+        }
 
         every { accessService.canView("outsider", FeedbackArea.OPERATOR) } returns false
         val forbidden = assertThrows(ApiResultException::class.java) {
@@ -888,6 +931,23 @@ class FeedbackReportServiceTest {
     }
 
     @Test
+    fun `结案起算重开清除截止到期拒绝详情和重开`() {
+        val ticket = openTicket()
+        prepareTicket(ticket, "admin", true)
+        service.updateStatus("admin", "rpt_1", FeedbackStatusUpdateRequest("RESOLVED", "ADMIN"))
+        verify { queryRepository.saveIfUnchanged(ticket, match { it.closedAt != null && it.closedAt == it.updatedAt }) }
+        val closed = ticket.copy(status = "RESOLVED", closedAt = Instant.now())
+        prepareTicket(closed, "admin", true)
+        service.updateStatus("admin", "rpt_1", FeedbackStatusUpdateRequest("OPEN", "ADMIN"))
+        verify { queryRepository.saveIfUnchanged(closed, match { it.closedAt == null }) }
+        prepareTicket(closed.copy(closedAt = Instant.EPOCH), "admin", true)
+        assertEquals(404, assertThrows(ApiResultException::class.java) { service.getById("admin", "rpt_1") }.statusCode)
+        assertEquals(404, assertThrows(ApiResultException::class.java) {
+            service.updateStatus("admin", "rpt_1", FeedbackStatusUpdateRequest("OPEN", "ADMIN"))
+        }.statusCode)
+    }
+
+    @Test
     fun `板块管理员无需先回复即可结案且相同状态不重复保存`() {
         val ticket = openTicket().copy(operatorAssigneeUserId = "colleague")
         prepareTicket(ticket, "admin", canManage = true)
@@ -1089,7 +1149,7 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `历史绝对图片 URL 和空 URL 不会被重复拼接或阻断响应`() {
+    fun `历史绝对图片 URL 不再经详情暴露`() {
         val ticket = openTicket().copy(
             messages = listOf(
                 FeedbackMessage(
@@ -1111,7 +1171,7 @@ class FeedbackReportServiceTest {
 
         val response = service.getById("user", "rpt_1")
 
-        assertEquals("https://cdn.example.test/a.webp", response.messages.single().images[0].url)
+        assertEquals("", response.messages.single().images[0].url)
         assertEquals("", response.messages.single().images[1].url)
     }
 

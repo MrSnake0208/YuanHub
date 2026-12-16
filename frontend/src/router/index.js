@@ -144,7 +144,7 @@ export async function authGuard(to, from, next) {
   const authPages = ['/login', '/register', '/forgot']
   if (authed && authPages.includes(to.path)) {
     // 已登录访问登录/注册/找回 → 回首页
-    return next(safeBetaRedirect(to.query.redirect, '/beta'))
+    return next(safeBetaRedirect(to.query.redirect))
   }
   next()
 }

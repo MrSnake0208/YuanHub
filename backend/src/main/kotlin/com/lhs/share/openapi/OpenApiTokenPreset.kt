@@ -3,18 +3,16 @@ package com.lhs.share.openapi
 import com.lhs.share.hub.repository.entity.OpenApiToken
 
 internal enum class OpenApiTokenPreset(
-    private val remark: String,
     basePermissions: List<OpenApiPermission>,
     additionalPermissions: List<OpenApiPermission>,
 ) {
     YUANASSIST(
-        remark = "YuanAssist",
         basePermissions = listOf(
             OpenApiPermission.INVENTORY_READ,
             OpenApiPermission.INVENTORY_WRITE,
             OpenApiPermission.OPERATOR_SCAN_WRITE,
         ),
-        // 扩充现有连接的预设权限只需更新此列表，并同步前端的 YUANASSIST_REQUIRED_SCOPES。
+        // 新增项只影响新签发时的确认范围，不能扩大既有连接的上限。
         additionalPermissions = listOf(
             OpenApiPermission.OPERATOR_READ,
             OpenApiPermission.OPERATOR_PANEL_READ,
@@ -28,33 +26,31 @@ internal enum class OpenApiTokenPreset(
     ),
     ;
 
-    private val baseCodes = basePermissions.map { it.code }
-    private val additionalCodes = additionalPermissions.map { it.code }
-
-    private fun matchesBase(token: OpenApiToken) = token.remark == remark && token.scope.containsAll(baseCodes)
+    val baseCodes = basePermissions.map { it.code }
+    val additionalCodes = additionalPermissions.map { it.code }
 
     companion object {
         private val recruitmentCodes = setOf(OpenApiPermission.RECRUITMENT_READ.code, OpenApiPermission.RECRUITMENT_WRITE.code)
+        val syncCodes = setOf(OpenApiPermission.RECRUITMENT_SYNC_READ.code, OpenApiPermission.RECRUITMENT_SYNC_WRITE.code)
 
-        fun identify(token: OpenApiToken): String? = token.presetKind ?: entries.firstOrNull { it.matchesBase(token) }?.name
+        // 旧备注只能用于沿用暂停限制，不作为补权凭据。
+        fun identify(token: OpenApiToken): String? = token.presetKind
+            ?: YUANASSIST.name.takeIf { token.authorizationVersion == null && token.remark == "YuanAssist" && token.scope.containsAll(YUANASSIST.baseCodes) }
 
-        fun resolve(token: OpenApiToken, pauseRecruitment: Boolean, syncWrite: Boolean = false): OpenApiTokenAccess {
+        fun ceiling(token: OpenApiToken): List<Int> = when {
+            token.authorizationVersion == null && token.grantedScopes == null && token.grantEvidence == null -> token.scope - syncCodes
+            (token.authorizationVersion ?: 0) > 0 && token.grantEvidence in setOf("confirmed-v1", "legacy-sync-v1") -> token.grantedScopes.orEmpty()
+            else -> emptyList()
+        }
+
+        fun resolve(token: OpenApiToken, pauseRecruitment: Boolean, syncWrite: Boolean, ceiling: List<Int>): OpenApiTokenAccess {
             val kind = identify(token)
-            val preset = entries.firstOrNull { it.name == kind }
-            // 归属用于限制旧同步。撤掉基础权限后，不能凭归属继续补发其他权限。
-            val active = preset == YUANASSIST && YUANASSIST.matchesBase(token)
-            val scopes = if (active) {
-                (token.scope + YUANASSIST.additionalCodes).distinct()
-            } else {
-                token.scope
-            }
-            val syncRead = OpenApiPermission.RECRUITMENT_SYNC_READ.code
-            val paused = if (preset == YUANASSIST && pauseRecruitment) recruitmentCodes else emptySet()
-            val denied = buildSet {
-                if (!active || !syncWrite) add(OpenApiPermission.RECRUITMENT_SYNC_WRITE.code)
-                if (!active) add(syncRead)
-            }
-            return OpenApiTokenAccess(kind, scopes - paused - denied, paused)
+            val active = token.presetKind == YUANASSIST.name && token.scope.containsAll(YUANASSIST.baseCodes)
+            val scopes = if (active) (token.scope + YUANASSIST.additionalCodes).distinct() else token.scope
+            val paused = if (kind == YUANASSIST.name && pauseRecruitment) recruitmentCodes else emptySet()
+            val denied = if (!active) syncCodes else if (!syncWrite) setOf(OpenApiPermission.RECRUITMENT_SYNC_WRITE.code) else emptySet()
+            val allowed = ceiling.toSet() - paused - denied
+            return OpenApiTokenAccess(token.presetKind, scopes.filter { it in allowed }, paused)
         }
     }
 }

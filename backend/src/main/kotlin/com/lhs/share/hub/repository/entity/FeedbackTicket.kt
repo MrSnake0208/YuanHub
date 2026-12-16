@@ -29,7 +29,7 @@ import java.time.Instant
  * @property lastMessageSender 最后一条消息发送方: REPORTER | ADMIN
  * @property clientInfoConsent 是否同意保存客户端信息
  * @property clientInfo 客户端信息(仅 consent=true 时保存)
- * @property diagnostics 应用诊断信息(前端版本 / commit / 构建时间);与 consent 无关,旧文档为 null
+ * @property diagnostics 应用诊断信息(前端版本 / commit / 构建时间)，随本单附加信息选择保存
  * @property messages 消息列表
  * @property createdAt 创建时间
  * @property updatedAt 更新时间
@@ -153,7 +153,7 @@ data class FeedbackTicket(
     /** 客户端信息(仅 consent=true 时保存) */
     val clientInfo: FeedbackClientInfo? = null,
 
-    /** 应用诊断信息(前端版本 / commit / 构建时间);与 clientInfoConsent 无关,旧文档为 null */
+    /** 应用诊断信息(前端版本 / commit / 构建时间)，仅限本单明确选择后保存 */
     val diagnostics: FeedbackDiagnostics? = null,
 
     /** 消息列表 */
@@ -169,6 +169,8 @@ data class FeedbackTicket(
     val diagnosticAccountId: String? = null,
     /** 后台搁置独立于工单状态；历史记录缺省为未搁置。 */
     val parking: FeedbackParking? = null,
+    /** 最近一次有效结单时间，重新打开后清空，不使用最后更新时间推测。 */
+    val closedAt: Instant? = null,
 ) : Serializable
 
 data class FeedbackParking(val at: Instant, val reason: String?, val by: String) : Serializable

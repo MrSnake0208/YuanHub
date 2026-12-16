@@ -57,14 +57,18 @@ elif tool == 'curl':
         slot = 'green' if ':8081' in url else 'blue'
         module = {} if os.environ.get('LEGACY') else runpy.run_path(str(guard))
         config = None
+        pin = None
         if module:
+            pin = module['read_env'](root/'shared/backend.env', 'backend').get('YUANHUB_DOCUMENTS_SHA256')
+            if os.environ.get('OLD_DOCUMENTS'):
+                pin = '0'*64
             profile = module['read_env'](root/'shared/backend.env', 'backend').get('YUANHUB_INSTANCE_PROFILE')
             config = module['resolve'](profile, module['read_env'](root/f'slots/{slot}.features.env', 'features', optional=True))
         share = json.loads((root/'shared/state/share-content-epoch').read_bytes()) if module else None
         if share and share["locked"] and os.environ.get("BAD_SEAL"):
             share["locked"] = False
         print(json.dumps(dict(data=dict(backend_version='v0.1.100', backend_commit='b'*40, feature_config=config,
-                                        share_state=share))))
+                                        share_state=share, documents_sha256=pin))))
 elif tool not in ('nginx', 'sleep'):
     raise AssertionError(tool)
 """
@@ -92,7 +96,13 @@ class FeatureGuardTest(unittest.TestCase):
                         DRAIN_SECONDS="0", BACKEND_URL="https://example.invalid", DEPLOY_PHASE="config",
                         EXPECTED_JAR_SHA256=hashlib.sha256(self.jar.read_bytes()).hexdigest())
         (self.root / "slots/blue.env").write_text(f"YUANHUB_JAR={self.jar}\nYUANHUB_PRODUCT_VERSION=1\n")
-        (self.root / "shared/backend.env").write_text("YUANHUB_INSTANCE_PROFILE=controlled\nYUANHUB_RELEASE_METADATA_TOKEN=fixture\n")
+        payload = b'{"approved":true}'
+        self.pin = hashlib.sha256(payload).hexdigest()
+        self.bundle = self.root / f"shared/documents/{self.pin}.json"
+        self.bundle.parent.mkdir()
+        self.bundle.write_bytes(payload)
+        (self.root / "shared/backend.env").write_text(
+            f"YUANHUB_INSTANCE_PROFILE=controlled\nYUANHUB_RELEASE_METADATA_TOKEN=fixture\nYUANHUB_DOCUMENTS_SHA256={self.pin}\n")
         (self.root / "nginx/active.conf").write_text("server 127.0.0.1:8080;\n")
         self.active = self.root / "state/active-slot"
         self.active.write_text("blue\n")
@@ -145,6 +155,15 @@ class FeatureGuardTest(unittest.TestCase):
         self.assertFalse((self.root / "slots/green.env").exists())
         self.assertEqual(self.current.read_text(), PRESET)
 
+    def test_controlled_document_pin_is_required_and_never_reuses_an_old_slot(self):
+        command = [sys.executable, "-I", self.guard, "documents", self.root]
+        self.assertEqual(self.run_command(command).stdout.strip(), self.pin)
+        self.deploy(False, OLD_DOCUMENTS="1")
+        self.bundle.write_text('{"approved": false}')
+        self.run_command(command, False)
+        (self.root / "shared/backend.env").write_text("YUANHUB_INSTANCE_PROFILE=controlled\n")
+        self.run_command(command, False)
+
     def test_install_preflight_rejects_ambiguous_and_misplaced_env_without_disclosing_values(self):
         command = [sys.executable, "-I", self.guard, "check-install", self.root]
         self.run_command(command)
@@ -172,12 +191,12 @@ class FeatureGuardTest(unittest.TestCase):
         marker.write_text(f"# blue {self.jar} {self.fingerprint()}\n" + self.next.read_text())
         self.next.replace(snapshot)
         result = self.run_command([sys.executable, "-I", self.guard, "start", self.root, "blue"], False,
-                                  YUANHUB_JAR=str(self.jar), YUANHUB_INSTANCE_PROFILE="controlled",
+                                  YUANHUB_JAR=str(self.jar), YUANHUB_INSTANCE_PROFILE="controlled", YUANHUB_DOCUMENTS_SHA256=self.pin,
                                   YUANHUB_FEATURE_PRESET="full", YUANHUB_FEATURE_SAMPLE_POSTS="true")
         self.assertIn("abandoned candidate", result.stderr)
 
     def test_public_failure_preserves_active_snapshot(self):
-        self.next.write_text(PRESET+"YUANHUB_FEATURE_EXTERNAL_ANALYSIS=true\n")
+        self.next.write_text(PRESET+"YUANHUB_FEATURE_THIRD_PARTY_CONNECTIONS=true\n")
         self.deploy(False, FAIL_PUBLIC="1")
         self.assertEqual(self.active.read_text(), "blue\n")
         self.assertEqual(self.current.read_text(), PRESET)
@@ -185,7 +204,7 @@ class FeatureGuardTest(unittest.TestCase):
         self.assertFalse((self.root / "shared/features.env.applying").exists())
 
     def test_post_verification_promotion_failure_rolls_back(self):
-        self.next.write_text(PRESET+"YUANHUB_FEATURE_EXTERNAL_ANALYSIS=true\n")
+        self.next.write_text(PRESET+"YUANHUB_FEATURE_THIRD_PARTY_CONNECTIONS=true\n")
         result = self.deploy(False, BREAK_PROMOTION="1")
         self.assertIn("Public cutover verified", result.stdout)
         self.assertIn("approved fingerprint changed", result.stderr)
@@ -271,6 +290,44 @@ class FeatureGuardTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 GUARD["resolve"](None, {prefix + "ONLINE_SHARE": mode})
 
+    def test_tools_require_parent_and_only_existing_uploads_inherit_full(self):
+        prefix = GUARD["PREFIX"]
+        config = GUARD["resolve"]("controlled", {prefix + "PRESET": "full", prefix + "THIRD_PARTY_CONNECTIONS": "true"})
+        self.assertEqual(config["items"]["dataSync"], dict(value=True, source="preset(full)"))
+        for key in ("operatorMatch", "syncDownload", "taskExecution", "diagnosticsIntake"):
+            self.assertEqual(config["items"][key], dict(value=False, source="controlled-default"))
+        inputs = {name: "true" for key, (name, _) in GUARD["TOOLS"].items() if key != "thirdPartyConnections"}
+        with self.assertRaises(SystemExit):
+            GUARD["resolve"]("controlled", {prefix + "PRESET": "full", prefix + "EXTERNAL_ANALYSIS": "true"})
+        closed = GUARD["resolve"]("controlled", {prefix + "PRESET": "full", **inputs})
+        for key in GUARD["TOOLS"]:
+            self.assertFalse(closed["items"][key]["value"])
+        with self.assertRaises(SystemExit):
+            GUARD["validate_manifest"](MANIFEST.replace("COMPAT", "STRICT").splitlines())
+
+    def test_offline_tools_upgrade_preserves_share_state_and_rejects_old_slot(self):
+        before = self.epoch.read_bytes()
+        lines = [line for line in MANIFEST.splitlines()[:-1] if line.split("\t")[0] not in GUARD["TOOLS"]]
+        lines.append(GUARD["SHARE_PROTECTIONS"])
+        path = self.current.resolve().with_name("feature-config.json")
+        record = json.loads(path.read_bytes())
+        record.update(config=GUARD["resolve"]("controlled", {GUARD["PRESET"]: "full"}, sharing=True), manifest=lines)
+        path.chmod(0o600)
+        path.write_text(json.dumps(record))
+        run = [sys.executable, "-I", self.guard]
+        self.run_command([*run, "active", self.root, "blue"], False)
+        self.run_command([*run, "check-install", self.root])
+        args = [*run, "upgrade-tools", self.root]
+        self.run_command([*args, "empty"], False)
+        self.run_command([*args, self.fingerprint()])
+        self.assertEqual(self.epoch.read_bytes(), before)
+        self.run_command([*run, "active", self.root, "blue"])
+        self.run_command([*args, self.fingerprint()], False)
+        with ZipFile(self.jar, "w") as jar:
+            jar.writestr(GUARD["MANIFEST"], "\n".join(lines))
+        self.run_command([*run, "start", self.root, "blue"], False)
+        self.run_command([*run, "active", self.root, "blue"], False)
+
     def initialize_legacy_shares(self):
         self.use_unconfigured_instance()
         self.next.write_text("")
@@ -279,6 +336,43 @@ class FeatureGuardTest(unittest.TestCase):
         self.run_command([sys.executable, "-I", self.guard, "initialize", self.root, "empty", evidence])
         self.assertEqual(json.loads(self.epoch.read_bytes()), dict(epoch=1, operator=0, star=0,
                                                                  locked=False, operator_mode="full", star_mode="full"))
+
+    def test_handoff_preserves_live_grants_but_does_not_reopen_a_previously_closed_view(self):
+        self.initialize_legacy_shares()
+        self.next.write_text("YUANHUB_FEATURE_SHARE_STAR_BAG=false\n")
+        self.deploy()
+        before = json.loads(self.epoch.read_bytes())
+        evidence = self.root / "handoff.json"
+        command = [sys.executable, "-I", self.guard]
+        output = self.run_command([*command, "share-handoff", self.root, "empty"]).stdout
+        proof = json.loads(output)
+        self.assertEqual(set(proof), {"fingerprint", "source_state", "reference"})
+        self.assertEqual(proof["source_state"], before)
+        self.assertEqual(json.loads(self.epoch.read_bytes()), before)
+        evidence.write_text(output)
+        folder = self.root / "handoff"
+        folder.mkdir()
+        target = GUARD["resolve"](None, {})
+        carried = GUARD["initial_share"](target, "empty", evidence, folder)
+        self.assertEqual(carried["operator"], 0)
+        self.assertEqual(carried["star"], before["star"])
+        self.assertGreater(carried["star"], 0)
+        self.assertEqual(carried["epoch"], before["epoch"])
+        with self.assertRaises(SystemExit):
+            GUARD["initial_share"](target, "different", evidence, folder)
+        proof["source_state"]["locked"] = True
+        evidence.write_text(json.dumps(proof))
+        with self.assertRaises(SystemExit):
+            GUARD["initial_share"](target, "empty", evidence, folder)
+
+    def test_unmanaged_history_can_be_verified_per_view_without_resetting_the_other(self):
+        config = GUARD["resolve"](None, {})
+        proof = self.root / "proof"
+        proof.write_text(json.dumps(dict(never_closed_views=["operator"], fingerprint="empty", reference="reviewed")))
+        result = GUARD["initial_share"](config, "empty", proof, self.root)
+        self.assertEqual((result["operator"], result["star"]), (0, 1))
+        unknown = GUARD["initial_share"](config, "empty", None, self.root)
+        self.assertEqual((unknown["operator"], unknown["star"]), (1, 1))
 
     def test_sealed_recovery_freezes_snapshot_and_never_advances_twice(self):
         self.initialize_legacy_shares()

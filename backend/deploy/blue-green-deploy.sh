@@ -166,7 +166,9 @@ if [ "$DEPLOY_PHASE" != prepare ]; then
     printf '%s' "$1" | python3 -I -c '
 import json, sys
 data = json.load(sys.stdin).get("data") or {}
-version, commit, expected, share = sys.argv[1:]
+version, commit, expected, share, documents = sys.argv[1:]
+if (data.get("documents_sha256") or "") != documents:
+    sys.exit(1)
 actual = (data.get("git") or {}).get("commit_id") or data.get("backend_commit")
 if version and (data.get("backend_version") != version or actual != commit):
     sys.exit(1)
@@ -177,7 +179,7 @@ if share and json.dumps(data.get("share_state"), sort_keys=True) != json.dumps(j
     sys.exit(1)
 if not expected and features and (features.get("instance_profile") != "uncontrolled" or features.get("input_fingerprint") != ""):
     sys.exit(1)
-' "${2-$RELEASE_VERSION}" "${3-$RELEASE_COMMIT}" "${4-$expected_config}" "$expected_share"
+' "${2-$RELEASE_VERSION}" "${3-$RELEASE_COMMIT}" "${4-$expected_config}" "$expected_share" "$expected_documents"
   }
 
   shared="$BACKEND_ROOT/shared"
@@ -185,12 +187,14 @@ if not expected and features and (features.get("instance_profile") != "uncontrol
   guard() { python3 -I "$guard_file" "$1" "$BACKEND_ROOT" "${@:2}"; }
   expected_config=""
   expected_share=""
+  expected_documents=""
   pending=""
   sealed=""
   active_config=""
   active_payload=""
   if [ -f "$guard_file" ]; then
     if [ "$DEPLOY_PHASE" = config ]; then pending="$(guard resume "$FEATURE_FINGERPRINT")"; fi
+    expected_documents="$(guard documents)"
     expected_share="$(guard share)"
     active_config="$(guard active "$active_slot")"
     [ -n "$metadata_token" ] || { echo "Missing release metadata token" >&2; exit 1; }
@@ -273,7 +277,7 @@ PY
     }
     history_dir="$(mktemp -d "$BACKEND_ROOT/history/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")"
     if [ -g "$BACKEND_ROOT/history" ]; then chmod g+rx "$history_dir"; fi
-    args=("I1-I9" "$PREBUILT_JAR" "$target_slot" "$history_dir")
+    args=("I1-I9,T1-T4" "$PREBUILT_JAR" "$target_slot" "$history_dir")
     if [ "$DEPLOY_PHASE" = config ]; then args+=("$FEATURE_FINGERPRINT"); fi
     expected_config="$(guard preflight "${args[@]}")"
   else

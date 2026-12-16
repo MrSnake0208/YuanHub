@@ -16,13 +16,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * 邮件服务:发送/校验邮箱验证码
  *
  * 验证码按用途和邮箱保存，校验通过或错满五次即消耗。
- * 支持多 SMTP 账号轮询发送;flagNoSend 调试开关可在本地把验证码打到日志
+ * 支持多 SMTP 账号轮询发送;禁发时仍不记录邮件地址和验证码
  */
 @Service
 class EmailService(
     private val shareProperties: ShareProperties,
     private val codes: EmailCodes,
-    // 测试用 flag,本地测试时可以开启并在控制台查看验证码
     @param:Value("\${debug.email.no-send:false}")
     private val flagNoSend: Boolean = false,
 ) {
@@ -45,11 +44,11 @@ class EmailService(
     private val random = SecureRandom()
     private val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
-    fun sendVCode(email: String, purpose: EmailCodePurpose) {
+    fun sendVCode(email: String, purpose: EmailCodePurpose, registration: String? = null) {
         val code = CharArray(6) { alphabet[random.nextInt(alphabet.length)] }.concatToString()
-        codes.issue(email, purpose, code, shareProperties.vcode.expire)
+        codes.issue(key(email, purpose, registration), purpose, code, shareProperties.vcode.expire)
         if (flagNoSend) {
-            log.warn { "Email not sent, no-send enabled, vcode is $code" }
+            log.warn { "Email delivery disabled" }
         } else {
             val subject = "Share Backend 验证码"
             val dataModel = mapOf(
@@ -57,18 +56,24 @@ class EmailService(
                 "obj" to code,
             )
             val content = FreeMarkerUtils.parseData("mail-includeHtml.ftlh", dataModel)
-            log.info { "try send email to $email" }
             try {
                 MailUtil.send(nextMailAccount(), listOf(email), subject, content, true)
-                log.info { "send email to $email successfully" }
+                log.info { "Email sent" }
             } catch (e: Exception) {
-                log.error(e) { "send email failed, msg: ${e.message}" }
+                log.error { "Email delivery failed (${e.javaClass.simpleName})" }
                 throw IllegalStateException("邮件服务异常,请稍后再试或联系管理员")
             }
         }
     }
 
-    fun verifyVCode(email: String, purpose: EmailCodePurpose, code: String) {
-        if (!codes.verify(email, purpose, code)) throw ApiResultException(HttpStatus.UNAUTHORIZED.value(), "验证码错误")
+    // 不同注册流程与重发代次使用不同的验证码键。邮箱投递仍只发往用户输入的地址。
+    private fun key(email: String, purpose: EmailCodePurpose, registration: String?): String {
+        if (registration == null) return email
+        require(purpose == EmailCodePurpose.REGISTER && registration.isNotBlank())
+        return "$email\u0000$registration"
+    }
+
+    fun verifyVCode(email: String, purpose: EmailCodePurpose, code: String, registration: String? = null) {
+        if (!codes.verify(key(email, purpose, registration), purpose, code)) throw ApiResultException(HttpStatus.UNAUTHORIZED.value(), "验证码错误")
     }
 }

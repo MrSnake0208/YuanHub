@@ -188,12 +188,21 @@ fun isolatedSuite(taskName: String, tag: String) = tasks.register<Test>(taskName
     shouldRunAfter(tasks.test)
 }
 val integrationTest = isolatedSuite("integrationTest", "integration")
+// 手工维护入口，仅在明确调用时执行，默认只读核对。
+tasks.register<JavaExec>("feedbackRetention") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.lhs.share.hub.service.media.FeedbackRetentionCommand")
+}
+
 val criticalTestClasses = listOf(
     "CatalogGameLinkMongoTest",
     "AccountIndexMongoTest",
     "LoginSessionMongoTest",
     "CalendarPrivateItemMongoTest",
     "OperatorShareMongoTest",
+    "MaayuanDiagnosticServiceMongoTest",
+    "FeedbackRetentionMongoTest",
+    "ConsentMongoTest",
     "OperatorTrainingRunMongoTest",
     "StarInventorySyncMongoTest",
     "RecruitmentMongoTest",

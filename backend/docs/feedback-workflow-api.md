@@ -38,7 +38,7 @@
 
 两个新增 IntegrationScope 为 `diagnostics:read`（上述四个 GET）与 `diagnostics:analysis:write`（PUT 分析，不隐含读取权限）。原有 Token 管理端点不变，普通连接码不会因此取得后台诊断权限。AI 无状态修改端点；管理端及 AI 共用诊断读取语义，错误通过 IntegrationExceptionHandler 返回真实 HTTP 状态。
 
-图片保留 14 天；event 和 manifest 保留 90 天；问题组及累计计数永久保留。读取立即拒绝过期事件和文件，图片元数据删除后在事件响应中标记 expired；每小时清理真实文件和元数据，再删除过期事件，问题组不参与清理。原有旧诊断工单清理保留，普通工单和附件不参与诊断清理。随机回执独立保留，过期后重试不重新累计。
+新图片和运行日志自首次收件起保留 30 天，event 和 manifest 保留 90 天。已有较短截止不延长。读取立即拒绝过期事件和文件，图片元数据删除后在事件响应中标记 expired；每小时清理真实文件和元数据，再删除过期事件，问题组不参与清理。原有旧诊断工单清理保留，普通工单和附件不参与诊断清理。拒重回执独立保留，过期后重试不重新累计。
 
 全局图片预算仍为 10 GiB；不足时保存无图事件及 manifest。接收事务失败只清理未被已提交事件引用的本次媒体，并保持原有预算回滚及孤儿文件回收。问题组并发写冲突会回滚整个事件，由客户端使用相同 eventId 重试，避免丢失或重复累计。
 
@@ -62,11 +62,11 @@
 
 直传 intents 新增可选 `log:{size,content_md5}`，每事件最多一份脱敏 UTF-8 gzip 日志，压缩大小 1～262144 字节，解压最多 1048576 字节。MD5 沿用图片规则；日志与图片合计消耗 packet 字节配额和 10 GiB 全局预算。仅 accepted 且请求有 log 时返回 `log_upload:{method,url,headers,expires_in}`，签名 headers 为 Content-Type: application/gzip、Content-MD5、Content-Length；预算不足仍返回 accepted_without_images 且不提供日志地址。无 log 的旧请求、multipart 通道和 Integration Token 结构化响应保持原样。
 
-日志 MediaAsset 为 privateStorage、FILE / application/gzip、storageBackend=cos，绑定 diagnosticEventId 与 ownerUserId，14 天过期，存于 `diagnostics/logs/{medId}.log.gz`。事件可选保存 `log:{assetId,status,size}`，size 为压缩字节数。complete 请求仍是 `{}`，没有图片也可完成日志；要求认证用户和绑定账号与事件一致，资产 owner/eventId/privateStorage 校验与图片一致。HEAD 大小一致后有界读取，gzip 流式解压最多读取 1 MiB + 1 字节，严格检查 UTF-8；ready/missing/invalid 通过事务条件更新，invalid 删除对象，missing/invalid 释放预算且不重复释放。complete 响应仅在事件有日志时返回 `log:{status}`。14 天清理沿用图片路径，删除对象和元数据、释放尚未释放的额度，事件引用保留用于过期提示。
+日志 MediaAsset 为 privateStorage、FILE / application/gzip、storageBackend=cos，绑定 diagnosticEventId 与 ownerUserId，首次登记后 30 天过期，存于 `diagnostics/logs/{medId}.log.gz`。事件可选保存 `log:{assetId,status,size}`，size 为压缩字节数。complete 请求仍是 `{}`，没有图片也可完成日志；要求认证用户和绑定账号与事件一致，资产 owner/eventId/privateStorage 校验与图片一致。完成时 HEAD 只核对对象大小。授权读取时 gzip 流式解压最多读取 16 MiB + 1 字节，严格检查 UTF-8；ready/missing/invalid 通过事务条件更新，invalid 删除对象，missing/invalid 释放预算且不重复释放。complete 响应仅在事件有日志时返回 `log:{status}`。30 天清理沿用图片路径，删除对象和元数据、释放尚未释放的额度，事件引用保留用于过期提示。
 
 仅管理端事件详情新增可选 `log:{asset_id,status,size,expired}`；`GET /v1/admin/maayuan-diagnostics/events/{eventId}/log` 与 media 共用 authorized / requireAccess，返回解压文本 `text/plain; charset=utf-8`，no-store/private、nosniff；无日志、未完成、missing/invalid、过期或资产归属不符均为真实 HTTP 404，临时 COS 故障为 503。日志不增加 AI 接口或签发 GET URL。前端证据区有日志才显示「运行日志」，ready 时按需加载查看、下载 `<eventId>.log`、复制；图片与 Trace 保留原布局和行为。
 
-部署前须为同一私有桶的 `diagnostics/logs/*` 配置与图片相同的 PutObject/GetObject/DeleteObject/HeadObject 最小权限，以及该前缀上传后 15 天过期删除生命周期（孤儿对象兜底）；应用层仍为 14 天。先部署 YuanHub，再发布 MaaYuan；旧服务端收到带 log 的 intent 返回 400 时客户端去掉 log 重试一次，退回 multipart 不带日志。详细协议见 [开发者 API](../../frontend/docs/developers/api.md#可选运行日志)。本次不修改远端权限或生命周期。
+部署前须为同一私有桶的 `diagnostics/logs/*` 配置与图片相同的 PutObject/GetObject/DeleteObject/HeadObject 最小权限，并核对两个前缀的生命周期。调整旧的 15 天兜底规则，避免早于首次收件后 30 天覆盖仍有效的对象，另核非当前版本与分片。先部署 YuanHub，再发布 MaaYuan；旧服务端收到带 log 的 intent 返回 400 时客户端去掉 log 重试一次，退回 multipart 不带日志。详细协议见 [开发者 API](../../frontend/docs/developers/api.md#可选运行日志)。本次不修改远端权限或生命周期。
 
 ### 识别轨迹、失败画面与节点分组（schema_version=1）
 
@@ -102,9 +102,9 @@ cd backend
 
 ### 反馈图片存储边界
 
-反馈客户端使用 `POST /v1/media/upload?feedback=true`，图片也写入现有私有文件目录，上传响应 `url=null`。消息图片返回 `private_storage=true` 和空 URL，由 `GET /v1/reports/{id}/attachments/{mediaId}` 鉴权读取；私有图片和文件都须是工单实际引用的未删除资产。普通非反馈图片上传保持原行为。
+反馈客户端使用 `POST /v1/media/upload?feedback=true`，图片也写入现有私有文件目录，上传响应 `url=null`。新消息图片返回 `private_storage=true` 和空 URL，由 `GET /v1/reports/{id}/attachments/{mediaId}` 鉴权读取；私有图片和文件都须是工单实际引用的未删除资产。普通非反馈图片上传保持原行为。新件须在上传起 24 小时内由上传者绑定一次，旧私有件缺少明确用途时需要重新上传。处置范围见[私有材料留存与盘点](../private-retention.md)。
 
-**历史限制：旧图片原先位于公开 `/media/`，本次没有移动、删除文件或撤销既有 URL。已有静态地址仍具有原来的可访问性，不能视为已经完成隐私迁移。** 如需收紧旧图片访问，需另行确认资产共享关系和 URL 兼容方案后实施迁移。没有对现有开发/生产数据库运行迁移。
+历史公开图只提示旧链接可能仍可访问，不再把地址送到详情或直接加载。**历史限制：旧图片原先位于公开 `/media/`，本次没有移动、删除文件或撤销既有 URL。已有静态地址仍具有原来的可访问性，不能视为已经完成隐私迁移。** 如需收紧旧图片访问，需另行确认资产共享关系和 URL 兼容方案后实施迁移。没有对现有开发/生产数据库运行迁移。
 
 ## 附件数量
 
@@ -132,7 +132,9 @@ cd backend
 
 负责人通过 `PUT /v1/admin/feedback-access/{userId}` 提交 `scope_areas`、`operator_areas`、`notification_areas` 和 `expected_revision`。服务端校验实际负责范围，在 Hub 事务内读取目标最新记录，保留范围外的运营与通知授权及全部兼容管理和负责分类；保存与审计同事务提交。版本不符或同时写入冲突返回 409，需刷新后重试。成员操作记为 `FEEDBACK_MEMBER_ACCESS_UPDATED`；超级管理员设置或撤销负责分类沿用 `FEEDBACK_ACCESS_UPDATED`（删除整条记录为 `FEEDBACK_ACCESS_DELETED`）。审计记录包括操作者、目标账号及变更前后的分类。先更新全部后端实例，再发布前端并启用负责人授权，避免旧实例保存时丢失新字段。
 
-后台工单详情的 `reporter_email` 仅在查看者为超级管理员时读取；其他处理人返回 null。集成令牌详情及依赖它的 MCP 默认返回 null。显式传 `include_reporter_email=true` 后，仍须通过工单与令牌范围校验，且令牌所属账号当前为超级管理员。列表、流转事件、通知正文和玩家工单不附加登记邮箱。
+站务详情与集成详情的兼容字段 `reporter_email` 始终为 null，旧参数 `include_reporter_email` 不生效。集成不提供工单设备或构建信息。只有能查看该工单的超级管理员可在工作台单次请求 `POST /v1/admin/feedback/{id}/reporter-contact`，提交 `purpose`（`FOLLOW_UP` 或 `ACCOUNT_SUPPORT`）与当前密码 `password`。服务端复核当前会话、工单期限、权限与密码，记录操作者、工单、事由、结果和时间。审计失败不交付。响应禁止缓存，页面切单、隐藏或展示满 30 秒后清空。
+
+新工单的 `client_info_consent` 默认 false。只有本次勾选才保存请求 IP、UA 与 `diagnostics`（`product_version`、`frontend_commit`、`build_time`），收件满 30 天停止返回。旧请求未选时即使带版本字段也丢弃，不从其他记录补齐。该选择不授权公开或外部分析。不选、无附件也能提交文字。普通反馈在有效结单一年后停止访问，重开后清空原结单时间，旧记录不从更新时间推算。
 
 ### 按板块查看和处理工单
 

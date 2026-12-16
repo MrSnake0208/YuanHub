@@ -47,4 +47,6 @@ data class OpenApiTokenGenerateRequest(
      * 备注,可空
      */
     val remark: String?,
+    val presetKind: String? = null,
+    val confirmedScopes: List<String>? = null,
 )

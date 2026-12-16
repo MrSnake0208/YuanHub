@@ -39,7 +39,7 @@ import java.time.Instant
 class OperatorMatchServiceTest {
     private val repository = mockk<OperatorMatchConnectionRepository>()
     private val beta = mockk<BetaService>(relaxed = true)
-    private val connections = OperatorMatchConnectionService(repository, beta)
+    private val connections = OperatorMatchConnectionService(repository, beta, mockk(relaxUnitFun = true))
     private val accounts = mockk<SubAccountRepository>()
     private val operators = mockk<OperatorService>()
     private val panels = mockk<OperatorPanelService>()

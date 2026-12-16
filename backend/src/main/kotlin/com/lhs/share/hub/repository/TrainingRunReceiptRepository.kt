@@ -5,5 +5,6 @@ import org.springframework.data.mongodb.repository.MongoRepository
 
 interface TrainingRunReceiptRepository : MongoRepository<TrainingRunReceipt, String> {
     fun findByIdAndUserIdAndAccountId(id: String, userId: String, accountId: String): TrainingRunReceipt?
+    fun findByUserIdAndAccountIdAndTicketHash(userId: String, accountId: String, ticketHash: String): TrainingRunReceipt?
     fun deleteAllByUserIdAndAccountId(userId: String, accountId: String)
 }

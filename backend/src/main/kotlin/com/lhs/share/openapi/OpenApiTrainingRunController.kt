@@ -21,13 +21,13 @@ import org.springframework.web.bind.annotation.RestController
 class OpenApiTrainingRunController(private val tokens: OpenApiTokenService, private val service: OperatorTrainingRunService) {
     @GetMapping
     fun get(@RequestHeader("Authorization", required = false) authorization: String?) = principal(authorization).let {
-        ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(success(mapOf("run" to service.get(it.userId, it.accountId))))
+        ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(success(mapOf("run" to service.getForTool(it))))
     }
 
     @PostMapping("/batches")
     fun claim(@RequestHeader("Authorization", required = false) authorization: String?, @RequestBody body: JsonNode) =
         principal(authorization).let {
-            success(service.claim(it.userId, it.accountId, body))
+            success(service.claim(it, body))
         }
 
     @PutMapping("/batches/{execution_id}/result")
@@ -36,7 +36,7 @@ class OpenApiTrainingRunController(private val tokens: OpenApiTokenService, priv
         @PathVariable("execution_id") execution: String,
         @RequestBody body: JsonNode,
     ) = principal(authorization).let {
-        success(mapOf("run" to service.result(it.userId, it.accountId, execution, body)))
+        success(mapOf("run" to service.result(it, execution, body)))
     }
 
     private fun principal(authorization: String?) =

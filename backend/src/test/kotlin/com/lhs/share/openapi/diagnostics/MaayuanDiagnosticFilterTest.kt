@@ -24,7 +24,7 @@ class MaayuanDiagnosticFilterTest {
 
     @Test
     fun `missing or invalid connection code returns real 401 before reading multipart`() {
-        every { tokens.authenticateAuthorization(any()) } throws InventoryApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Invalid")
+        every { tokens.authenticateDiagnostic(any()) } throws InventoryApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Invalid")
         var readBody = false
         val request = object : MockHttpServletRequest("POST", DIAGNOSTIC_PATH) {
             override fun getInputStream(): ServletInputStream {
@@ -43,7 +43,7 @@ class MaayuanDiagnosticFilterTest {
     @Test
     fun `valid old connection codes need no new scope and retain bounded chunked bodies`() {
         val principal = OpenApiPrincipal("user", "account")
-        every { tokens.authenticateAuthorization("Bearer existing-code") } returns principal
+        every { tokens.authenticateDiagnostic("Bearer existing-code") } returns principal
         val request = object : MockHttpServletRequest("POST", DIAGNOSTIC_PATH) {
             override fun getContentLengthLong(): Long = -1
         }
@@ -68,7 +68,7 @@ class MaayuanDiagnosticFilterTest {
 
     @Test
     fun `actual body over 2 MiB returns real 413 even without Content-Length`() {
-        every { tokens.authenticateAuthorization(any()) } returns OpenApiPrincipal("user", "account")
+        every { tokens.authenticateDiagnostic(any()) } returns OpenApiPrincipal("user", "account")
         val request = object : MockHttpServletRequest("POST", DIAGNOSTIC_PATH) {
             override fun getContentLengthLong(): Long = -1
         }

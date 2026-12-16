@@ -55,6 +55,9 @@ data class OpenApiToken(
      */
     val lastUsedAt: Instant? = null,
     val encryptedSecret: String? = null,
-    /** 预设归属，旧连接在编辑权限时才固化。 */
+
     val presetKind: String? = null,
+    val grantedScopes: List<Int>? = null,
+    val authorizationVersion: Long? = null,
+    val grantEvidence: String? = null,
 ) : Serializable

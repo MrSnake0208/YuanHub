@@ -17,7 +17,7 @@
 | 方法与路径 | Scope | 参数 / 请求 | 成功响应 |
 |---|---|---|---|
 | `GET /open-api/operator/account` | 有效 Token | 无 | `ApiResult.data` 绑定账号 |
-| `GET /open-api/operator/current` | `operator:read` | 可选 `game` | `ApiResult.data` 当前密探档案数组 |
+| `GET /open-api/operator/current` | `operator:read` | 可选 `game`，仅允许绑定游戏 | `ApiResult.data` 当前密探档案数组 |
 | `GET /open-api/operator/annotations` | `operator:read` | 无 | `ApiResult.data` 养成状态标注 |
 | `POST /open-api/operator/import` | `operator:write` | 原始密探 V2 JSON | `ApiResult.data` 导入统计 |
 | `GET /open-api/operator/export` | `operator:export` | 无版本参数 | 原始密探 V2，无 data 包装 |
@@ -133,7 +133,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 ## 连接码面板计算
 
-发送 `Authorization: Bearer <OPENAPI_TOKEN>`，需要 `operator:panel:read` 及当前 Beta 准入。已有 YuanAssist 预设连接自动获得此权限。账号由连接码确定，请求体不得含 `account_id`（即使为 `null`），否则返回 HTTP 400 `invalid`。
+发送 `Authorization: Bearer <OPENAPI_TOKEN>`，需要 `operator:panel:read` 及当前 Beta 准入。YuanAssist 预设须由本人确认，旧连接请核对实际权限。账号由连接码确定，请求体不得含 `account_id`（即使为 `null`），否则返回 HTTP 400 `invalid`。
 
 | 接口 | JSON 请求 | 成功 `data` | 每个连接码的限额 |
 |---|---|---|---|
@@ -144,7 +144,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 ## 独立作业匹配连接（多子账号，只读）
 
-个人中心「应用与数据连接 → MaaYuan 作业匹配」卡片可添加独立连接；已有连接可直接复制连接码、访问作业站或停止连接。复制失败时提供手动复制，首次加载失败时可重新加载。每个用户只有一个有效连接码，重复创建返回原码；历史多个连接仅保留最早创建的码有效，其余新码失效，停止连接会一并删除历史重复记录，防止旧码重新生效。并发首次创建通过固定用户记录 ID 保证唯一。一个连接授权本人现在及以后创建的全部游戏子账号；与原有绑定单个账号的 OpenAPI Token 分开存储和鉴权，不能用于写入接口，也不能扩权。入口支持 `/user/profile?connect=operator-match`。
+个人中心「应用与数据连接 → MaaYuan 作业匹配」卡片可添加独立连接；已有连接可直接复制连接码、访问作业站或停止连接。复制失败时提供手动复制，首次加载失败时可重新加载。每个用户只有一个有效连接码，重复创建返回原码；历史多个连接仅保留最早创建的码有效，其余新码失效，停止连接会一并删除历史重复记录，防止旧码重新生效。并发首次创建通过固定用户记录 ID 保证唯一。重新创建会更换公开连接编号。一个连接只读本人全部游戏子账号，包括以后新建或改过游戏的档案；与原有绑定单个账号的 OpenAPI Token 分开存储和鉴权，不能用于写入接口，也不能扩权。入口支持 `/user/profile?connect=operator-match`。
 
 管理接口使用站内 JWT，所有响应 `Cache-Control: no-store`：
 
@@ -187,3 +187,10 @@ roster 继续使用 `version: 1`，旧字段含义不变；每个密探增补：
 ## 储备方案自动刷历练
 
 自动刷历练仅向平台管理员和超级管理员预览。连接码须同时具备「按储备方案自动刷历练」`operator:training-run:write` 和「库存数据写入」`inventory:write`。刷取接口校验前者和连接码所有者的当前管理员权限，奖励导入接口校验后者。通过 `GET /open-api/operator/training-run` 读取绑定账号计划，在 `POST /open-api/operator/training-run/batches` 领取 1–6 次同层历练，最后向 `PUT /open-api/operator/training-run/batches/{execution_id}/result` 上报实际次数。结果未知时上报 uncertain 并等待玩家在储备页面确认。奖励走已有库存导入，固定使用 `myshare:<execution_id>`。字段、错误处理及重试规则见[完整执行计划契约](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-training-run.md)。
+
+
+### 单次派发
+
+网页新建刷取计划时可通过 `connection_id` 选择具备执行权限的普通连接。绑定后仅该连接可用 `POST /open-api/v2/operator/training-run/dispatch` 领取，传唯一 `Idempotency-Key`，每次只派一项一次。成功正文仅含 `group_id`、`stage_level`、`ticket`。重复领取不会重发指令。丢包时由本人核对。
+
+30 分钟内以同一连接向 `POST /open-api/v2/operator/training-run/result` 提交 `{ticket,status,actual_runs}`。完成传 `completed` 和 1，未开始或不确定传 `not_started` 或 `uncertain` 和 0。成功 204、业务失败 422，均为空体。不确定时必须由本人核对。关闭领取后仍可结算已领批次，关闭普通连接后只允许网页收尾。奖励入库另需上传权限。

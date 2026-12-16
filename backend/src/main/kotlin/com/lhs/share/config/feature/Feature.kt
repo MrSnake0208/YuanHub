@@ -25,6 +25,12 @@ enum class Feature(
     ONLINE_SHARE("onlineShare", isPublic = true, full = ShareMode.FULL, core = ShareMode.DISABLED),
     SHARE_OPERATOR_BOX("shareOperatorBox", isPublic = true, requires = listOf("onlineShare")),
     SHARE_STAR_BAG("shareStarBag", isPublic = true, requires = listOf("onlineShare")),
+    THIRD_PARTY_CONNECTIONS("thirdPartyConnections", isPublic = true),
+    OPERATOR_MATCH("operatorMatch", isPublic = true, requires = listOf("thirdPartyConnections")),
+    SYNC_DOWNLOAD("syncDownload", isPublic = true, requires = listOf("thirdPartyConnections")),
+    DATA_SYNC("dataSync", isPublic = true, policy = Policy.COMPAT, requires = listOf("thirdPartyConnections")),
+    TASK_EXECUTION("taskExecution", isPublic = true, requires = listOf("thirdPartyConnections")),
+    DIAGNOSTICS_INTAKE("diagnosticsIntake", isPublic = false, requires = listOf("thirdPartyConnections")),
     ;
 
     internal val envName = "YUANHUB_FEATURE_$name"
@@ -54,7 +60,7 @@ internal fun verifyFeatureRegistry(manifest: List<String> = readManifest()) {
                 add("$key\t$envName\t$type\t$full\t$core\t$policy\t$isPublic\t$dependencies\t$since")
             }
         }
-        add("# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9")
+        add("# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9,T1,T2,T3,T4")
     }
     check(manifest == expected) { "$MANIFEST 与能力注册表不一致" }
 }

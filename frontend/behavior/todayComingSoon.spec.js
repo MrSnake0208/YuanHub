@@ -1,8 +1,8 @@
 import { createPinia } from 'pinia'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createMemoryHistory, createRouter, routeLocationKey } from 'vue-router'
+import { createMemoryHistory, createRouter, matchedRouteKey, routeLocationKey } from 'vue-router'
 import TodayPage from '../src/pages/today/index.vue'
 import { auth } from '../src/store/auth.js'
 import { activeAccount } from '../src/store/activeAccount.js'
@@ -65,11 +65,24 @@ vi.mock('../src/api/starState.js', () => {
     return options?.select ? options.select(data) : data
   } }
 })
-vi.mock('../src/api/activityCalendar.js', () => ({ listActivityCalendar: vi.fn(async () => ({ items: [] })) }))
+vi.mock('../src/api/activityCalendar.js', () => {
+  const list = vi.fn(async () => ({ items: [] }))
+  return { listActivityCalendar: list, listTodayActivities: list }
+})
 vi.mock('../src/api/activityCalendarSubscriptions.js', () => ({ calendarSubscriptionSummary: vi.fn(async () => ({ items: [], subscribed_count: 0, total_pending: 0 })), listCalendarSubscriptions: vi.fn(async () => ({ items: [], unavailable_items: [], subscribed_count: 0 })), getCalendarSubscription: vi.fn(), saveCalendarProgress: vi.fn() }))
 vi.mock('../src/api/calendarPrivateItems.js', () => ({ listTodayPrivateItems: vi.fn() }))
 
-const render = () => mount(TodayPage, { attachTo: document.body, global: { plugins: [createPinia()], provide: { [routeLocationKey]: { fullPath: '/today' } }, stubs: { RouterLink: RouterLinkStub } } })
+const render = () => mount(TodayPage, {
+  attachTo: document.body,
+  global: {
+    plugins: [createPinia()],
+    provide: {
+      [routeLocationKey]: { fullPath: '/today' },
+      [matchedRouteKey]: ref({ leaveGuards: new Set(), updateGuards: new Set() })
+    },
+    stubs: { RouterLink: RouterLinkStub }
+  }
+})
 
 function signIn() {
   auth.isLoggedIn = true
@@ -77,8 +90,12 @@ function signIn() {
   auth.userInfo = { id: 'synthetic-owner', user_name: '测试殿下' }
 }
 
+vi.mock('../src/api/redeemCodes.js', () => ({ listRedeemCodes: vi.fn(async () => ({ items: [] })), setRedeemCodeRedeemed: vi.fn() }))
+vi.mock('../src/config/toolAccess.js', () => ({ allowsToolSync: () => true }))
+
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('scrollTo', vi.fn())
   getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 0, hidden_modules: [] }))
   saveTodayPreferences.mockImplementation(async (mode, body) => ({ layout_mode: mode, schema_version: 1, version: body.expected_version + 1, hidden_modules: body.hidden_modules }))
   auth.accessToken = ''
@@ -111,11 +128,15 @@ it('今日历练待办与养成预览各保留一份状态，隐藏模块不删�
   installViewport(390); signIn()
   listAccounts.mockResolvedValueOnce([{ id: 'a', name: '合成账号', game: '如鸢' }])
   getOperatorCurrent.mockResolvedValueOnce({ entries: { one: { star_level: 1 } } })
-  getTrainingWorkspace.mockResolvedValueOnce({ schema_version: 1, account_id: 'a', revision: 1, active_plan_id: 'main', plans: [{
+  const workspace = { schema_version: 1, account_id: 'a', revision: 1, active_plan_id: 'main', plans: [{
     id: 'main', name: '当前清单', source: 'custom', operator_ids: ['one'], excluded_operator_ids: [], targets: {}
-  }] })
-  getOperatorDailyTasks.mockImplementationOnce(async (account, plan, date) => dailyTrainingResponse({ account, plan, date, version: 1, tasks: [trainingItem(10, 1), trainingItem(12, 4)] }))
+  }] }
+  getTrainingWorkspace.mockResolvedValueOnce(workspace).mockResolvedValueOnce(workspace).mockResolvedValueOnce(workspace)
+  const daily = async (account, plan, date) => dailyTrainingResponse({ account, plan, date, version: 1, tasks: [trainingItem(10, 1), trainingItem(12, 4)] })
+  getOperatorDailyTasks.mockImplementationOnce(daily).mockImplementationOnce(daily)
   const wrapper = render(); await flushPromises()
+  expect(getTrainingWorkspace).toHaveBeenCalledTimes(1)
+  expect(getOperatorDailyTasks).toHaveBeenCalledTimes(1)
   const todos = wrapper.get('.daily-todos').element
   expect(wrapper.get('.today-primary').element.contains(todos)).toBe(true)
   expect(todos.compareDocumentPosition(wrapper.get('.today-training').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -124,11 +145,14 @@ it('今日历练待办与养成预览各保留一份状态，隐藏模块不删�
   preferences.setShown('mobile', 'training', false); await preferences.save('mobile'); await flushPromises()
   expect(wrapper.find('.today-training').exists()).toBe(false)
   expect(wrapper.get('.daily-todos').element).toBe(todos)
+  expect(getOperatorDailyTasks).toHaveBeenCalledTimes(1)
   preferences.setShown('mobile', 'checklist', false); await preferences.save('mobile'); await flushPromises()
   expect(wrapper.find('.daily-todos').exists()).toBe(false)
   preferences.setShown('mobile', 'training', true); await preferences.save('mobile'); await flushPromises()
   expect(wrapper.text()).toContain('首页待办已隐藏')
-  expect(getOperatorDailyTasks).toHaveBeenCalledTimes(1)
+  // 两个入口同时隐藏时组件已卸载，重新挂载后仅重新读取一次同一档案。
+  expect(getOperatorDailyTasks).toHaveBeenCalledTimes(2)
+  expect(getOperatorDailyTasks.mock.calls[1]).toEqual(getOperatorDailyTasks.mock.calls[0])
 })
 
 function deferred() {
@@ -168,6 +192,7 @@ it.each(['.private-title', '.private-heading a', '.activity-link'])('今日一�
   await wrapper.get('.today-customize').trigger('click')
   await flushPromises()
   expect(document.querySelector('[role="dialog"][aria-labelledby="today-preferences-title"]')).not.toBeNull()
+  wrapper.unmount()
 })
 
 it('账号加载不显示建账号或缺数据提示；无账号时只显示创建流程', async () => {
@@ -630,7 +655,7 @@ it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默�
   const viewport = installViewport(1440)
   signIn(); auth.userInfo = { id: 'owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '新账号', game: '如鸢' }])
-  getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? ['daily_rewards', 'highlights', 'checklist', 'activities', 'training', 'private_items'] : [] }))
+  getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? ['daily_rewards', 'highlights', 'checklist', 'activities', 'training', 'private_items', 'redeem_codes', 'recent_harvest'] : [] }))
   const wrapper = render(); await flushPromises()
   expect(wrapper.find('nav').exists()).toBe(true)
   expect(wrapper.find('.lobby-context').exists()).toBe(true)
@@ -648,6 +673,7 @@ it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默�
   button('恢复默认').click(); await flushPromises(); button('保存设置').click(); await flushPromises()
   expect(wrapper.find('.today-activity-summary').exists()).toBe(true)
   expect(wrapper.text()).not.toContain('首页模块已全部隐藏')
+  wrapper.unmount()
 })
 
 const highlightActivity = (title = '临期订阅', patch = {}) => ({ event_id: 'highlight-event', version: 1, subscribed: true, manual_completed: false,

@@ -257,15 +257,19 @@ function createServer() {
     {
       title: 'Get YuanHub feedback',
       description:
-        'Read one feedback ticket with privacy-minimized messages and diagnostics. This does not advance the human team read cursor.',
+        'Read one feedback ticket without account email or device and build details. This does not advance the human team read cursor.',
       inputSchema: z.object({
         id: resourceId,
-        include_reporter_email: z.boolean().optional().describe('Only request contact details when explicitly needed. Requires a super administrator token owner.'),
       }),
     },
-    async ({ id, include_reporter_email }) => requestJson(`open-api/feedback/${encodeURIComponent(id)}`, {
-      params: { include_reporter_email },
-    }),
+    async ({ id }) => {
+      const detail = await requestJson(`open-api/feedback/${encodeURIComponent(id)}`);
+      // Older servers may still attach private metadata. Do not pass it to the client.
+      for (const key of ['reporter_email', 'reporterEmail', 'client_info', 'clientInfo', 'diagnostics', 'diagnostics_data']) {
+        delete detail[key];
+      }
+      return detail;
+    },
   );
 
   registerJsonTool(

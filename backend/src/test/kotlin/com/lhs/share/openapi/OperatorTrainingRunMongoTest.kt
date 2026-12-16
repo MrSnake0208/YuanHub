@@ -1,6 +1,10 @@
 package com.lhs.share.openapi
 
+import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureDisabledException
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.config.security.RestrictedFeatureInterceptor
 import com.lhs.share.controller.response.ApiResultException
@@ -18,6 +22,8 @@ import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.repository.entity.TrainingRunReceipt
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
+import com.lhs.share.hub.service.consent.ChoiceStatus
+import com.lhs.share.hub.service.consent.ConsentService
 import com.lhs.share.hub.service.operator.OperatorReserveWorkspaceFixtures
 import com.lhs.share.hub.service.operator.OperatorTrainingRunService
 import com.lhs.share.testinfra.TestMongo
@@ -66,14 +72,6 @@ class OperatorTrainingRunMongoTest {
     private val tokens = factory.getRepository(OpenApiTokenRepository::class.java)
     private val transactions = TransactionTemplate(MongoTransactionManager(mongo.mongoDatabaseFactory))
     private val mapper = jacksonObjectMapper()
-    private val service = OperatorTrainingRunService(
-        OperatorReserveWorkspaceFixtures.accounts(accounts, workspaces, transactions),
-        workspaces,
-        receipts,
-        mapper,
-        mongo,
-        transactions,
-    )
     private val authorization = mockk<AdminAuthorizationService> {
         every { hasPermission(any(), AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns true
     }
@@ -81,9 +79,19 @@ class OperatorTrainingRunMongoTest {
         every { obtainUserId() } returns "owner"
         every { requireUserId() } returns "owner"
     }
-    private val tokenService = OpenApiTokenService(tokens, accounts, mockk(), mockk(relaxed = true), authorization)
+    private val tokenService = OpenApiTokenService(tokens, accounts, mockk(), mockk(relaxed = true), authorization, mockk(relaxUnitFun = true))
+    private val service = OperatorTrainingRunService(
+        OperatorReserveWorkspaceFixtures.accounts(accounts, workspaces, transactions),
+        workspaces,
+        receipts,
+        mapper,
+        mongo,
+        transactions,
+        tokenService,
+    )
+    private val consent = mockk<ConsentService> { every { status("owner") } returns ChoiceStatus(false, false) }
     private val mvc = MockMvcBuilders.standaloneSetup(
-        OperatorTrainingRunController(service, helper),
+        OperatorTrainingRunController(service, helper, consent),
         OpenApiTrainingRunController(tokenService, service),
     ).addInterceptors(RestrictedFeatureInterceptor(authorization, helper))
         .setControllerAdvice(TrainingRunExceptionHandler()).build()
@@ -142,6 +150,8 @@ class OperatorTrainingRunMongoTest {
         return if (expected == 200) json.path("data") else json.path("error")
     }
 
+    private fun version(id: String) = tokenService.list("owner").single { it.tokenId == id }.version
+
     private fun start() = call(put(web).param("account_id", "a"), plan).path("run").path("run_id").asText()
 
     private fun claim(run: String, id: String) =
@@ -175,21 +185,38 @@ class OperatorTrainingRunMongoTest {
         assertEquals(
             403,
             assertThrows(ApiResultException::class.java) {
-                tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key))
+                tokenService.updateScopes("owner", ordinaryId, version(ordinaryId), OpenApiTokenScopesUpdateRequest(listOf(training.key)))
             }.statusCode,
         )
-        assertEquals(listOf(training.key, daily.key), tokenService.updateScopes("owner", previewId, listOf(training.key, daily.key)).scopes)
+        assertEquals(listOf(training.key, daily.key), tokenService.updateScopes("owner", previewId, version(previewId), OpenApiTokenScopesUpdateRequest(listOf(daily.key))).scopes)
         assertEquals("a", tokenService.validateAuthorization("Bearer own", daily).accountId)
         call(get(api), token = "own", expected = 403)
 
         every { authorization.hasPermission("owner", AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns true
         assertEquals(
             listOf(daily.key, training.key),
-            tokenService.updateScopes("owner", ordinaryId, listOf(daily.key, training.key)).scopes,
+            tokenService.updateScopes("owner", ordinaryId, version(ordinaryId), OpenApiTokenScopesUpdateRequest(listOf(training.key))).scopes,
         )
         assertEquals(run, call(get(api), token = "missing").path("run").path("run_id").asText())
         call(post("$api/batches"), claim, "own")
         call(put("$api/batches/$execution/result"), result, "own")
+    }
+
+    @Test
+    fun `review exposes only the active owned account and settlement information during suspension`() {
+        val run = start()
+        val id = UUID.randomUUID().toString()
+        call(post("$api/batches"), claim(run, id), "own")
+        every { consent.status("owner") } returns ChoiceStatus(true, true)
+        val options = call(get("$web/review-accounts"))
+        assertEquals(listOf("a"), options.map { it.path("id").asText() })
+        val view = call(get(web).param("account_id", "a")).path("run")
+        assertEquals(false, view.has("entries"))
+        assertEquals(false, view.has("plan_name"))
+        assertEquals(false, view.path("open_batch").has("instance_id"))
+        assertEquals(4, view.path("open_batch").path("runs").asInt())
+        every { authorization.hasPermission("owner", AdminPermission.OPERATOR_TRAINING_RUN_USE) } returns false
+        call(get("$web/review-accounts"), expected = 403)
     }
 
     @Test
@@ -250,20 +277,51 @@ class OperatorTrainingRunMongoTest {
         call(delete(web).param("account_id", "a"), expected = 409)
         call(put(web).param("account_id", "a"), plan, expected = 409)
         call(post("$web/batches/$id/resolve").param("account_id", "a"), """{"actual_runs":2}""")
-        val replay = call(put(resultPath), completed, "own").path("run")
-        assertEquals(2, replay.path("entries")[0].path("completed_runs").asInt())
-        assertEquals(true, replay.get("open_batch").isNull)
+        call(put(resultPath), completed, "own", 409)
+        val resolved = call(get(web).param("account_id", "a")).path("run")
+        assertEquals(2, resolved.path("entries")[0].path("completed_runs").asInt())
+        assertEquals(true, resolved.get("open_batch").isNull)
+        assertEquals("cancelled", resolved.path("status").asText())
         call(put(resultPath), uncertain, "own", 409)
         call(post("$api/batches"), claim(run, id), "own", 409)
         val next = UUID.randomUUID().toString()
-        call(post("$api/batches"), claim(run, next), "own", 422)
-        call(post("$api/batches"), claim(run, next).replace(":4}", ":2}"), "own")
+        call(post("$api/batches"), claim(run, next), "own", 409)
+        val restarted = start()
+        call(post("$api/batches"), claim(restarted, next), "own")
         repeat(2) {
-            val done = call(put("$api/batches/$next/result"), completed, "own").path("run")
+            val done = call(put("$api/batches/$next/result"), completed.replace(":2}", ":4}"), "own").path("run")
             assertEquals("completed", done.path("status").asText())
             assertEquals(4, done.path("entries")[0].path("completed_runs").asInt())
         }
         start()
-        call(put(resultPath), completed, "own")
+        call(put(resultPath), completed, "own", 409)
+    }
+
+    @Test
+    fun `minimal dispatch is single use and an already claimed result survives execution shutdown`() {
+        fun restricted(execution: Boolean) = OpenApiTokenService(
+            tokens, accounts, mockk(), mockk(relaxed = true), authorization, mockk(relaxUnitFun = true),
+            FeatureSettings.resolve(mapOf(Feature.SYNC_DOWNLOAD.envName to "false", Feature.TASK_EXECUTION.envName to execution.toString())),
+        )
+        val allowed = restricted(true)
+        val principal = allowed.training("Bearer own")
+        val input = mapper.readTree(plan) as com.fasterxml.jackson.databind.node.ObjectNode
+        input.put("connection_id", principal.connectionId)
+        service.replace("owner", "a", input)
+        assertThrows(FeatureDisabledException::class.java) {
+            allowed.validateAuthorization("Bearer own", OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE)
+        }
+        val dispatch = service.dispatch(principal, "request-1")
+        assertEquals(setOf("group_id", "stage_level", "ticket"), dispatch.keys)
+        val disabled = restricted(false)
+        val paused = OperatorTrainingRunService(
+            OperatorReserveWorkspaceFixtures.accounts(accounts, workspaces, transactions), workspaces, receipts,
+            mapper, mongo, transactions, disabled,
+        )
+        assertThrows(FeatureDisabledException::class.java) { paused.dispatch(principal, "request-2") }
+        val result = mapper.createObjectNode().put("ticket", dispatch["ticket"] as String).put("status", "completed").put("actual_runs", 1)
+        repeat(2) { paused.submit(disabled.training("Bearer own"), result) }
+        assertEquals(1, service.get("owner", "a")!!.entries.single().completedRuns)
+        assertThrows(com.lhs.share.hub.service.operator.OperatorApiException::class.java) { service.dispatch(principal, "request-1") }
     }
 }

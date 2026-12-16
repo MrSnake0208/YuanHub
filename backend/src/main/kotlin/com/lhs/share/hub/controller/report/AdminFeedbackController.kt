@@ -16,7 +16,10 @@ import com.lhs.share.hub.controller.report.response.FeedbackUnreadItem
 import com.lhs.share.hub.controller.report.response.FeedbackVersionOptionResponse
 import com.lhs.share.hub.repository.FeedbackDiagnosticFilter
 import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
-import com.lhs.share.hub.service.report.FeedbackAccessService
+import com.lhs.share.hub.service.report.ContactPurpose
+import com.lhs.share.hub.service.report.FeedbackContactService
+import com.lhs.share.service.jwt.JwtAuthToken
+import org.springframework.security.core.Authentication
 import com.lhs.share.hub.service.report.FeedbackPublicAdministrationService
 import com.lhs.share.hub.service.report.FeedbackReportService
 import com.lhs.share.hub.service.report.FeedbackWorkflowService
@@ -50,21 +53,30 @@ class AdminFeedbackController(
     private val feedbackReportService: FeedbackReportService,
     private val workflowService: FeedbackWorkflowService,
     private val helper: AuthenticationHelper,
-    private val access: FeedbackAccessService,
+    private val contacts: FeedbackContactService,
 ) {
     data class ChangeAreaRequest(val workArea: String, val note: String)
     data class ParkRequest(val reason: String? = null, @field:Size(max = 1000) val reply: String? = null)
     data class MarkReadRequest(val messageId: String)
 
-    @Operation(summary = "获取授权工单详情", description = "仅超级管理员可见提交人邮箱；其他处理人返回 null。")
+    @Operation(summary = "获取授权工单详情", description = "不附带提交人邮箱。")
     @GetMapping("/{id}")
     fun detail(@PathVariable id: String): ResponseEntity<ApiResult<AdminFeedbackDetailResponse>> {
         val viewer = helper.requireUserId()
         val detail = feedbackReportService.getById(viewer, id, adminMode = true, includeParking = true, includeProduct = true)
-        val email = access.reporterEmailFor(viewer, detail.reporter.id)
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
-            .body(success(AdminFeedbackDetailResponse(detail, email)))
+            .body(success(AdminFeedbackDetailResponse(detail, null)))
+    }
+
+    class ContactRequest(val purpose: ContactPurpose, val password: String)
+
+    @Operation(summary = "核实当前身份后单次查看提交人邮箱")
+    @PostMapping("/{id}/reporter-contact")
+    fun reporterContact(@PathVariable id: String, @RequestBody request: ContactRequest, auth: Authentication?): ResponseEntity<*> {
+        val token = auth as? JwtAuthToken ?: throw com.lhs.share.controller.response.ApiResultException(401, "请重新登录")
+        val email = contacts.reveal(token, id, request.purpose, request.password)
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(success(mapOf("email" to email)))
     }
 
     @Operation(

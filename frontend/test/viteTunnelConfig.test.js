@@ -28,7 +28,7 @@ test('normal dev mode keeps LAN binding and proxies backend paths to the configu
   assert.equal(config.port, 5173)
   assert.ok(config.allowedHosts.includes('hubf.maayuan.fun'))
 
-  for (const path of ['/v1', '/user', '/hub', '/open-api', '/avatar', '/ready', '/version']) {
+  for (const path of ['/v1', '/user', '/documents/', '/hub', '/open-api', '/avatar', '/ready', '/version']) {
     assert.equal(config.proxy[path].target, 'http://127.0.0.1:8080')
     assert.equal(config.proxy[path].changeOrigin, true)
     assert.equal(typeof config.proxy[path].configure, 'function')
@@ -51,7 +51,7 @@ test('tunnel mode binds loopback, allowlists configured host and proxies backend
   assert.equal(config.host, '127.0.0.1')
   assert.ok(config.allowedHosts.includes('preview.example.com'))
 
-  for (const path of ['/v1', '/user', '/hub', '/open-api', '/avatar', '/ready', '/version']) {
+  for (const path of ['/v1', '/user', '/documents/', '/hub', '/open-api', '/avatar', '/ready', '/version']) {
     assert.equal(config.proxy[path].target, 'http://127.0.0.1:18080')
     assert.equal(config.proxy[path].changeOrigin, true)
   }

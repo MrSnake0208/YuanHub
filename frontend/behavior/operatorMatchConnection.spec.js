@@ -2,8 +2,10 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import OperatorMatchConnection from '../src/components/OperatorMatchConnection.vue'
 import * as api from '../src/api/operatorMatch.js'
+import ProfileConnectionDialog from '../src/components/ProfileConnectionDialog.vue'
 import { dialog } from '../src/utils/dialog.js'
 
+vi.mock('../src/config/toolEntries.js', () => ({ toolEntries: { match: 'https://example.com/' } }))
 vi.mock('../src/api/operatorMatch.js', () => ({
   listMatchConnections: vi.fn(), createMatchConnection: vi.fn(), getMatchSecret: vi.fn(), revokeMatchConnection: vi.fn()
 }))
@@ -12,6 +14,7 @@ const item = { connection_id: 'c', created_at: '2026-11-06T00:00:00Z' }
 const button = (wrapper, text) => wrapper.findAll('button').find(b => b.text() === text)
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.stubGlobal('scrollTo', vi.fn())
   api.listMatchConnections.mockResolvedValue([item])
   api.getMatchSecret.mockResolvedValue({ token: 'ymatch_test' })
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue() } })
@@ -28,16 +31,24 @@ describe('independent matching connection', () => {
     await button(wrapper, '复制连接码').trigger('click'); await flushPromises()
     expect(api.getMatchSecret).toHaveBeenCalledWith('owner', 'c')
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('ymatch_test')
-    expect(wrapper.text()).toContain('连接码已复制')
+    expect(wrapper.emitted('feedback').at(-1)[0]).toContain('连接码已复制')
     expect(wrapper.find('input').exists()).toBe(false)
     expect(localStorage.length).toBe(0)
   })
+  async function create(wrapper) {
+    await button(wrapper, '连接').trigger('click')
+    const dialog = wrapper.getComponent(ProfileConnectionDialog)
+    dialog.vm.$emit('submit')
+    await flushPromises()
+    dialog.vm.$emit('close')
+    await flushPromises()
+  }
   it('creates a connection from the empty state without exposing the token', async () => {
     api.listMatchConnections.mockResolvedValueOnce([]).mockResolvedValue([item])
     api.createMatchConnection.mockResolvedValue({ token: 'ymatch_test', ...item })
     const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: true } })
     await flushPromises()
-    await button(wrapper, '添加只读匹配连接').trigger('click'); await flushPromises()
+    await create(wrapper)
     expect(api.createMatchConnection).toHaveBeenCalledWith('owner')
     expect(button(wrapper, '复制连接码')).toBeDefined()
     expect(wrapper.find('input').exists()).toBe(false)
@@ -47,14 +58,14 @@ describe('independent matching connection', () => {
     api.createMatchConnection.mockResolvedValue({ token: 'ymatch_test', connection_id: 'new' })
     const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: true } })
     await flushPromises()
-    await button(wrapper, '添加只读匹配连接').trigger('click'); await flushPromises()
+    await create(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe('刷新失败')
     await button(wrapper, '复制连接码').trigger('click'); await flushPromises()
     expect(api.getMatchSecret).toHaveBeenCalledWith('owner', 'new')
   })
   it('offers manual recovery when clipboard access fails and clears it on user change', async () => {
     navigator.clipboard.writeText.mockRejectedValue(new Error('denied'))
-    const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner' } })
+    const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: true } })
     await flushPromises()
     await button(wrapper, '复制连接码').trigger('click'); await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('手动复制')
@@ -70,7 +81,7 @@ describe('independent matching connection', () => {
   it('does not copy a late secret for a changed user', async () => {
     let resolve
     api.getMatchSecret.mockImplementation(() => new Promise(done => { resolve = done }))
-    const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner' } })
+    const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: true } })
     await flushPromises()
     await button(wrapper, '复制连接码').trigger('click')
     await wrapper.setProps({ userId: 'other' })
@@ -79,7 +90,7 @@ describe('independent matching connection', () => {
     expect(wrapper.find('input').exists()).toBe(false)
   })
   it('revokes only after confirmation and returns to the empty state', async () => {
-    const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner' } })
+    const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: true } })
     await flushPromises()
     dialog.confirm.mockResolvedValue(false)
     await button(wrapper, '停止连接').trigger('click'); await flushPromises()
@@ -88,15 +99,14 @@ describe('independent matching connection', () => {
     api.revokeMatchConnection.mockResolvedValue(null)
     await button(wrapper, '停止连接').trigger('click'); await flushPromises()
     expect(api.revokeMatchConnection).toHaveBeenCalledWith('owner', 'c')
-    expect(wrapper.text()).toContain('连接已停止')
-    expect(wrapper.findAll('.match-control-row')).toHaveLength(0)
+    expect(wrapper.findAll('.match-row-actions')).toHaveLength(0)
   })
   it('shows only the oldest legacy connection and no extra creation action', async () => {
     api.listMatchConnections.mockResolvedValue([{ ...item, connection_id: 'newer' }, item])
     const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: true } })
     await flushPromises()
-    expect(wrapper.findAll('.match-control-row')).toHaveLength(1)
-    expect(button(wrapper, '添加只读匹配连接')).toBeUndefined()
+    expect(wrapper.findAll('.match-row-actions')).toHaveLength(1)
+    expect(button(wrapper, '连接')).toBeUndefined()
     await button(wrapper, '复制连接码').trigger('click'); await flushPromises()
     expect(api.getMatchSecret).toHaveBeenCalledWith('owner', 'c')
   })
@@ -105,15 +115,16 @@ describe('independent matching connection', () => {
     const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: true } })
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe('加载失败')
-    expect(button(wrapper, '添加只读匹配连接')).toBeUndefined()
+    expect(button(wrapper, '连接')).toBeUndefined()
     await button(wrapper, '重新加载连接').trigger('click'); await flushPromises()
     expect(button(wrapper, '复制连接码')).toBeDefined()
   })
   it('disables creation without beta access while retaining existing connection actions', async () => {
     const wrapper = mount(OperatorMatchConnection, { props: { userId: 'owner', enabled: false } })
     await flushPromises()
-    expect(button(wrapper, '添加只读匹配连接')).toBeUndefined()
-    expect(button(wrapper, '复制连接码').element.disabled).toBe(false)
+    expect(button(wrapper, '连接')).toBeUndefined()
+    expect(button(wrapper, '复制连接码')).toBeUndefined()
+    expect(wrapper.find('a').exists()).toBe(false)
     expect(button(wrapper, '停止连接').element.disabled).toBe(false)
   })
 })

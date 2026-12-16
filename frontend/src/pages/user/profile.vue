@@ -44,6 +44,25 @@
               <ShieldCheck :size="14" aria-hidden="true" />连接码不是登录密码，请仅提供给你信任的工具。
             </p>
           </header>
+          <p v-if="!connectionsAllowed" class="app-desc" role="status">连接暂不可用。仍可查看、收窄权限或停止现有连接。</p>
+          <p v-else-if="!syncAllowed" class="app-desc" role="status">
+            {{ !instanceAllows('dataSync') ? '上传同步已暂停或暂时无法确认。' : '下载暂不可用，需要读取档案的同步操作已暂停。' }}
+          </p>
+          <details v-if="canReviewTraining" class="failures-bar" @toggle="toggleReviews">
+            <summary class="failures-summary">核对联动批次</summary>
+            <div class="failures-body">
+              <p v-if="reviewError" role="alert">{{ reviewError }} <button type="button" @click="loadReviews">重试</button></p>
+              <p v-else-if="reviewLoading" role="status">正在核对联动批次…</p>
+              <p v-else-if="!reviewOptions.length" role="status">没有可核对的联动计划。</p>
+              <label v-else>游戏账号
+                <select v-model="reviewAccount">
+                  <option value="">选择要核对的账号</option>
+                  <option v-for="account in reviewOptions" :key="account.id" :value="account.id">{{ account.game }} · {{ account.name }}</option>
+                </select>
+              </label>
+              <OperatorTrainingRunControls v-if="reviewAccount" :key="reviewAccount" :account-id="reviewAccount" active review-only />
+            </div>
+          </details>
           <div v-if="initialTokenLoad" class="conn-skeleton">
             <span class="sr-only skeleton-status" role="status">正在加载应用与连接列表…</span>
             <div v-for="n in 3" :key="n" class="app-row skeleton-row" aria-hidden="true">
@@ -62,7 +81,7 @@
           <div v-if="!initialTokenLoad" class="conn-list">
             <template v-for="group in connectionSections" :key="group.kind">
               <OperatorMatchConnection v-if="group.kind === 'match'"
-                :key="auth.userInfo?.id || 'guest'" :user-id="auth.userInfo?.id" :enabled="beta.canUseBetaFeatures"
+                :key="[auth.userInfo?.id, auth.sessionGeneration].join(':')" :user-id="auth.userInfo?.id" :enabled="beta.canUseBetaFeatures && showToolEntry('operatorMatch')" :grants-ready="grantsReady"
                 @feedback="toast" />
               <component :is="group.kind === 'advanced' ? 'details' : 'div'" v-else
                 class="app-block" :class="{ 'dev-details': group.kind === 'advanced' }"
@@ -93,7 +112,7 @@
                     </span>
                     <template v-else>
                       <span v-if="group.accountCount" class="connected-count">已连接 {{ group.accountCount }} 个账号</span>
-                      <button :id="group.kind === 'maayuan' ? 'profile-connect-maayuan' : undefined"
+                      <button v-if="syncAllowed" :id="group.kind === 'maayuan' ? 'profile-connect-maayuan' : undefined"
                         class="btn-primary btn-connect" type="button" aria-haspopup="dialog"
                         :aria-expanded="dialogMode === group.kind" :disabled="busy"
                         @click="openConnectDialog(group.kind, $event.currentTarget)">连接</button>
@@ -132,13 +151,13 @@
                               <button type="button" class="perm-pop-close" aria-label="关闭权限详情" @click="closePermissions(true)"><X :size="13" aria-hidden="true" /></button>
                             </div>
                             <ul v-if="item.scopeList.length" class="perm-pop-list" role="list">
-                              <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}</li>
+                              <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}
+                                <span v-if="!item.scopes?.includes(scope) || !canGrant(scope)">（暂不可用）</span></li>
                             </ul>
-                            <p v-if="group.kind === 'yuanassist'" class="perm-pop-list">招募同步升级中</p>
-                            <p v-else-if="!item.scopeList.length" class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
+                            <p v-if="!item.scopeList.length" class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
                           </div>
                         </div>
-                        <template v-if="group.kind === 'maayuan' && canPreviewTrainingRun && !item.deleted">
+                        <template v-if="group.kind === 'maayuan' && canPreviewTrainingRun && !item.deleted && (executionAllowed || item.scopeList.includes(trainingRunScope))">
                           <span class="meta-dot" aria-hidden="true">·</span>
                           <label class="training-switch">
                             <input class="field-unstyled" type="checkbox" role="switch" :checked="item.scopeList.includes(trainingRunScope)" :disabled="busy"
@@ -147,21 +166,26 @@
                           </label>
                         </template>
                       </div>
+                      <div v-if="connectionsAllowed && beta.canUseBetaFeatures && !item.deleted && item.scopeList.includes('inventory:write')" class="sub-meta-line">
+                        <button type="button" class="btn-text-muted" :disabled="firstSync[item.token_id] === '读取中…'" @click="checkSync(item)">核对首次同步</button>
+                        <span role="status">{{ firstSync[item.token_id] }}</span>
+                        <span v-if="!instanceAllows('dataSync')">上传已暂停</span>
+                      </div>
                     </div>
                     <div class="sub-actions">
-                      <button v-if="group.kind === 'advanced' && canUpgradeForMaaYuan(item)" class="btn-upgrade"
-                        type="button" :disabled="busy" @click="upgradeForMaaYuan(item)">
+                      <button v-if="syncAllowed && group.kind === 'advanced' && canUpgradeForMaaYuan(item)" class="btn-upgrade"
+                        type="button" :disabled="busy || !grantsReady" @click="upgradeForMaaYuan(item)">
                         {{ updatingTokenId === item.token_id ? '正在更新…' : '补齐 MaaYuan 同步权限' }}
                       </button>
-                      <button class="btn-outline btn-copy" type="button" :disabled="busy"
+                      <button v-if="connectionsAllowed && !item.deleted && beta.canUseBetaFeatures" class="btn-outline btn-copy" type="button" :disabled="busy"
                         :class="{ 'is-copied': copiedTokenId === item.token_id }"
                         @click="copyExistingToken(item)">
                         <component :is="copiedTokenId === item.token_id ? Check : Copy" :size="14" aria-hidden="true" />
                         {{ copyingTokenId === item.token_id ? '正在复制…' : copiedTokenId === item.token_id ? '已复制' : '复制连接码' }}
                       </button>
-                      <button v-if="group.kind !== 'yuanassist' && !item.deleted" class="btn-text-muted btn-edit-scopes"
+                      <button v-if="!item.deleted && beta.canUseBetaFeatures" class="btn-text-muted btn-edit-scopes"
                         type="button" aria-haspopup="dialog" :disabled="busy || !item.scopeList.length"
-                        @click="openScopeEditor(item)">修改权限</button>
+                        @click="openScopeEditor(item)">{{ connectionsAllowed ? '修改权限' : '收窄权限' }}</button>
                       <button class="btn-text-danger btn-stop" type="button" :disabled="busy" @click="removeToken(item)">停止连接</button>
                     </div>
                   </li>
@@ -169,7 +193,7 @@
 
                 <div v-if="group.kind === 'advanced'" class="dev-footer-row">
                   <span v-if="tokensLoaded && !group.items.length" class="dev-empty-note">暂无自定义 API 访问凭证。</span>
-                  <button class="btn-outline btn-create-api" type="button" aria-haspopup="dialog"
+                  <button v-if="connectionsAllowed" class="btn-outline btn-create-api" type="button" aria-haspopup="dialog"
                     :aria-expanded="dialogMode === 'advanced'" :disabled="busy" @click="openConnectDialog('advanced', $event.currentTarget)">
                     <Plus :size="14" aria-hidden="true" />创建 API 访问凭证
                   </button>
@@ -191,6 +215,7 @@
         </section>
 
         <AccountBackupCard id="backup-restore" :account="!accountsLoading && !accountBlockedReason ? currentAccount : undefined" />
+        <AccountChoices v-if="auth.userInfo?.id" :key="auth.userInfo.id" />
         <ShareRevocation v-if="auth.userInfo?.id" />
         <section v-if="auth.userInfo?.id && (canReadFeedback || canReadDiagnostics)" class="conn-card admin-card" aria-labelledby="admin-ai-heading">
           <header class="conn-card-head admin-card-head">
@@ -203,11 +228,11 @@
         </section>
       </div>
 
-      <ProfileConnectionDialog :open="!!dialogMode" :mode="dialogMode" :accounts="accounts"
+      <ProfileConnectionDialog :open="!!dialogMode" :grants-ready="grantsReady || !!scopeEditor" :mode="dialogMode" :accounts="accounts"
         v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="dialogScopes" v-model:remark="customRemark"
         :scope-editor="scopeEditor" :scopes-changed="scopesChanged" :loses-maa-sync="losesMaaSync"
         :accounts-loading="accountsLoading" :account-error="accountBlockedReason" :from-today="cameFromToday"
-        :can-preview-training-run="canPreviewTrainingRun"
+        :can-preview-training-run="canPreviewTrainingRun && executionAllowed" :scope-warning="scopeWarning"
         :permission-groups="permissionGroups" :permissions-loading="permissionsLoading" :permission-error="permissionError"
         :result="newToken" :submitting="scopeEditor ? busy : !!creatingMode" :copied="tokenCopied" :error="createError"
         @close="closeConnectDialog" @submit="scopeEditor ? saveScopes() : createConnection()" @copy="copyCreatedToken" @choose-account="chooseDialogAccount"
@@ -242,6 +267,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router";
 import { AlertCircle, Check, ChevronDown, Copy, ExternalLink, KeyRound, Plus, RefreshCw, ShieldCheck, X } from "@lucide/vue";
 import AccountBackupCard from "../../components/account/AccountBackupCard.vue";
+import { listTrainingReviews } from "../../api/operatorTrainingRun.js";
+import { accountChoices as consentInfo } from "../../store/accountChoices.js";
+import AccountChoices from "../../components/account/AccountChoices.vue";
+import OperatorTrainingRunControls from "../../components/operator/OperatorTrainingRunControls.vue";
+import { instanceAllows } from "../../config/instanceFeatures.js";
+import { allowsTools, allowsToolSync, showToolEntry } from "../../config/toolAccess.js";
+import { toolEntries } from "../../config/toolEntries.js";
 import ShareRevocation from "../../components/account/ShareRevocation.vue";
 import AccountSwitcher from "../../components/AccountSwitcher.vue";
 import GameAccountManager from "../../components/GameAccountManager.vue";
@@ -251,7 +283,7 @@ import OperatorMatchConnection from "../../components/OperatorMatchConnection.vu
 import ProfileConnectionDialog from "../../components/ProfileConnectionDialog.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import { listAccounts } from "../../api/accounts.js";
-import { deleteOpenApiToken, generateOpenApiToken, getOpenApiTokenSecret, getOpenApiPermissions, getOpenApiTokens, updateOpenApiTokenScopes } from "../../api/openApi.js";
+import { deleteOpenApiToken, generateOpenApiToken, getConnectionFirstSync, getOpenApiTokenSecret, getOpenApiPermissions, getOpenApiTokens, updateOpenApiTokenScopes } from "../../api/openApi.js";
 import { useAccountListUpdates } from "../../store/accountList.js";
 import { activeAccount, normalizeAccountGame } from "../../store/activeAccount.js";
 import { auth } from "../../store/auth.js";
@@ -260,12 +292,54 @@ import { ADMIN_PERMISSIONS, canManageAnyFeedback, hasPermission } from "../../ut
 import { betaLandingFor } from "@/utils/betaAccess.js";
 import { copyText } from "../../utils/copyText.js";
 import { dialog } from "../../utils/dialog.js";
-import { FALLBACK_DESCRIPTIONS, MAAYUAN_REQUIRED_SCOPES, YUANASSIST_BASE_SCOPES, YUANASSIST_REQUIRED_SCOPES, descByKey, formatCreateTime, hasEveryScope, mergeScopes, scopeKeys } from "../../utils/openApiToken.js";
+import { FALLBACK_DESCRIPTIONS, MAAYUAN_REQUIRED_SCOPES, YUANASSIST_BASE_SCOPES, YUANASSIST_GRANTS, scopeChanges, descByKey, formatCreateTime, hasEveryScope, mergeScopes, scopeKeys } from "../../utils/openApiToken.js";
 import "@/styles/page-header.css";
 import "@/styles/skeleton.css";
 
-const MAAYUAN_INSTALL_URL = "https://maayuan.com/Started/Install.html";
-const YUANASSIST_DOWNLOAD_URL = "https://dl.yuanassist.online/";
+const connectionsAllowed = computed(() => showToolEntry());
+const grantsReady = computed(() => allowsTools());
+const syncAllowed = computed(allowsToolSync);
+const executionAllowed = computed(() => allowsTools("taskExecution"));
+const firstSync = ref({});
+const reviewAccount = ref("");
+const reviewOptions = ref([]);
+const reviewLoading = ref(false);
+const reviewError = ref("");
+const restricted = computed(() => consentInfo.value?.owner === auth.userInfo?.id && consentInfo.value?.state?.restricted);
+const canReviewTraining = computed(() => beta.canUseBetaFeatures && (canPreviewTrainingRun.value || restricted.value));
+let reviewVersion = 0;
+function resetReviews() {
+  reviewVersion++;
+  reviewAccount.value = "";
+  reviewOptions.value = [];
+  reviewError.value = "";
+  reviewLoading.value = false;
+}
+function toggleReviews(event) {
+  if (event.currentTarget.open) void loadReviews();
+  else resetReviews();
+}
+async function loadReviews() {
+  resetReviews();
+  const version = reviewVersion;
+  reviewLoading.value = true;
+  try {
+    const rows = await listTrainingReviews(auth.userInfo?.id);
+    if (version !== reviewVersion || !profileAlive) return;
+    if (!Array.isArray(rows)) throw new Error();
+    reviewOptions.value = rows;
+  } catch (err) {
+    if (version === reviewVersion) reviewError.value = err.status === 403 ? "没有联动执行权限。" : "暂时无法核对联动计划。";
+  } finally {
+    if (version === reviewVersion) reviewLoading.value = false;
+  }
+}
+function canGrant(scope) {
+  if (!connectionsAllowed.value) return false;
+  if (scope === trainingRunScope) return executionAllowed.value && canPreviewTrainingRun.value;
+  if (scope === "operator:daily-tasks:write" || !scope.endsWith(":write")) return instanceAllows("syncDownload");
+  return instanceAllows("dataSync") && (instanceAllows("syncDownload") || ["inventory:write", "operator:write"].includes(scope));
+}
 const trainingRunScope = "operator:training-run:write";
 const route = useRoute();
 const betaLanding = computed(() => betaLandingFor(route.fullPath));
@@ -330,6 +404,20 @@ const canPreviewTrainingRun = computed(() => auth.isLoggedIn && hasPermission(au
 const cameFromToday = computed(() => route.query.connect === "maayuan" && route.query.from === "today");
 const busy = computed(() => initialTokenLoad.value || !!creatingMode.value || !!updatingTokenId.value || !!copyingTokenId.value);
 
+const editablePermissions = computed(() => {
+  const original = scopeEditor.value?.original || [];
+  const available = permissions.value.filter(item => item.scope !== trainingRunScope && canGrant(item.scope));
+  return [...available, ...original.filter(scope => !available.some(item => item.scope === scope)).map(scope => ({ scope }))];
+});
+const scopeWarning = computed(() => {
+  const editor = scopeEditor.value;
+  if (!editor?.preset) return "";
+  const affected = customScopes.value.filter(scope => !editor.stored.includes(scope) && !YUANASSIST_BASE_SCOPES.includes(scope));
+  if (!affected.length) return "";
+  const names = affected.map(permissionTitle).join("、");
+  if (!hasEveryScope(customScopes.value, YUANASSIST_BASE_SCOPES)) return "基础权限不全，以下预设权限将暂停：" + names;
+  return hasEveryScope(editor.original, YUANASSIST_BASE_SCOPES) ? "" : "恢复基础权限后，以下已授权预设项会按站点设置恢复：" + names;
+});
 const permissionGroups = computed(() => [
   { key: "inventory", title: "库存数据" },
   { key: "operator", title: "密探数据" },
@@ -338,7 +426,7 @@ const permissionGroups = computed(() => [
   { key: "recruitment", title: "招募档案" },
 ].map(group => ({
   ...group,
-  items: permissions.value.filter(permission => permission.scope.startsWith(group.key + ":") && permission.scope !== trainingRunScope)
+  items: editablePermissions.value.filter(permission => permission.scope.startsWith(group.key + ":"))
     .map(permission => ({ ...permission, title: friendlyPermissionTitle(permission.scope), description: permissionMeta(permission) })),
 })).filter(group => group.items.length));
 
@@ -346,10 +434,10 @@ const listedScopes = computed(() => new Set(permissionGroups.value.flatMap(group
 const dialogScopes = computed({
   get: () => scopeEditor.value ? customScopes.value.filter(scope => listedScopes.value.has(scope)) : customScopes.value,
   set: selected => {
-    // PATCH 整体替换权限，保留自动刷历练及其他未列出的已有权限。
+    // 未列出的权限不推断为主动撤销。
     const editor = scopeEditor.value;
     customScopes.value = editor
-      ? mergeScopes(editor.original.filter(scope => !listedScopes.value.has(scope) || editor.required.includes(scope)), selected)
+      ? mergeScopes(editor.original.filter(scope => !listedScopes.value.has(scope)), selected)
       : selected;
   },
 });
@@ -360,7 +448,7 @@ const scopesChanged = computed(() => {
 
 const losesMaaSync = computed(() => {
   const editor = scopeEditor.value;
-  return editor?.kind === "advanced" && hasEveryScope(editor.original, MAAYUAN_REQUIRED_SCOPES)
+  return editor && hasEveryScope(editor.original, MAAYUAN_REQUIRED_SCOPES)
     && !hasEveryScope(customScopes.value, MAAYUAN_REQUIRED_SCOPES);
 });
 
@@ -376,7 +464,7 @@ const groupedTokens = computed(() => {
       accountName: account?.name || token.account_name || token.account_id,
       deleted: !account && token.account_name === "已删除账号",
       game: account ? normalizeAccountGame(account.game) : "",
-      scopeList: scopeKeys(token.scopes),
+      scopeList: scopeKeys(token.granted_scopes ?? token.scopes),
     });
   }
   return groups;
@@ -386,12 +474,12 @@ const connectionSections = computed(() => [
   {
     kind: "maayuan", title: "MaaYuan 同步", icon: "/icons/maa.webp", iconClass: "is-maa",
     description: "连接码填在 MaaYuan 主界面的 YuanHub 连接码",
-    downloadUrl: MAAYUAN_INSTALL_URL, downloadLabel: "下载电脑版",
+    downloadUrl: toolEntries.maayuan, downloadLabel: "下载电脑版",
   },
   {
     kind: "yuanassist", title: "YuanAssist", icon: "/icons/yuanassist.webp", iconClass: "is-ya",
     description: "在 YuanAssist 中绑定 YuanHub 时粘贴",
-    downloadUrl: YUANASSIST_DOWNLOAD_URL, downloadLabel: "下载安卓版",
+    downloadUrl: toolEntries.yuanassist, downloadLabel: "下载安卓版",
   },
   { kind: "match" },
   { kind: "advanced", title: "其他连接与开发者 API", description: "为自建脚本或第三方工具手动配置权限与访问凭证" },
@@ -467,8 +555,7 @@ function isMaaYuanPreset(tokenItem) {
   return tokenItem.remark === "MaaYuan" && supportsMaaYuan(tokenItem);
 }
 function supportsYuanAssist(tokenItem) {
-  if (tokenItem.preset_kind != null) return tokenItem.preset_kind === "YUANASSIST";
-  return tokenItem.remark === "YuanAssist" && hasEveryScope(tokenItem.scopes, YUANASSIST_BASE_SCOPES);
+  return tokenItem.preset_kind === "YUANASSIST";
 }
 function canUpgradeForMaaYuan(tokenItem) {
   if (tokenItem.remark === "YuanAssist" || supportsMaaYuan(tokenItem)) return false;
@@ -527,9 +614,10 @@ async function loadTokens() {
   const isCurrent = () => profileAlive && version === tokenLoadVersion && userId === auth.userInfo?.id;
   error.value = "";
   try {
-    const data = await getOpenApiTokens();
+    const data = await getOpenApiTokens(userId);
     if (!isCurrent()) return;
-    tokens.value = Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) throw new Error("连接列表响应无效，请重新读取");
+    tokens.value = data;
     tokensLoaded.value = true;
     devOpen.value ??= otherTokens.value.some(canUpgradeForMaaYuan);
   } catch (err) {
@@ -598,6 +686,7 @@ function chooseDialogAccount() {
 }
 
 function openConnectDialog(kind, trigger) {
+  if (!connectionsAllowed.value || (kind !== "advanced" && !syncAllowed.value)) return;
   if (!beta.canUseBetaFeatures) { promptBetaForConnection(); return; }
   if (dialogMode.value || creatingMode.value) return;
   trigger?.focus({ preventScroll: true });
@@ -611,7 +700,7 @@ function openConnectDialog(kind, trigger) {
 }
 
 function openScopeEditor(item) {
-  if (busy.value || dialogMode.value || item.deleted || supportsYuanAssist(item) || !item.scopeList.length) return;
+  if (busy.value || dialogMode.value || item.deleted || !item.scopeList.length) return;
   closePermissions();
   if (!beta.canUseBetaFeatures) { promptBetaForConnection(); return; }
   const isMaa = isMaaYuanPreset(item);
@@ -621,7 +710,9 @@ function openScopeEditor(item) {
     name: item.remark || (isMaa ? "MaaYuan" : tokenLabel(item)),
     accountName: item.accountName,
     original: item.scopeList,
-    required: isMaa ? MAAYUAN_REQUIRED_SCOPES : [],
+    version: item.version,
+    preset: supportsYuanAssist(item),
+    stored: item.stored_scopes || item.scopeList,
   };
   customScopes.value = item.scopeList.slice();
   dialogMode.value = "edit";
@@ -637,21 +728,32 @@ async function saveScopes() {
   updatingTokenId.value = editor.id;
   createError.value = "";
   try {
-    await updateOpenApiTokenScopes(editor.id, customScopes.value.slice());
+    const changes = scopeChanges(editor.original, customScopes.value);
+    if ((changes.grant.length && !grantsReady.value) || !changes.grant.every(canGrant)) throw new Error("当前只能收窄权限，请重新核对。");
+    const restoring = editor.preset && !hasEveryScope(editor.original, YUANASSIST_BASE_SCOPES) &&
+      hasEveryScope(customScopes.value, YUANASSIST_BASE_SCOPES);
+    await updateOpenApiTokenScopes(editor.id, {
+      ...changes, version: editor.version, expectedUserId: owner,
+      ...(restoring && { confirmedScopes: customScopes.value.slice() }),
+    });
     if (!isCurrent()) return;
     await loadTokens();
     if (!isCurrent() || scopeEditor.value !== editor) return;
     resetDialog();
     toast(editor.kind === "maayuan" ? "权限已更新，连接码不变，MaaYuan 无需重新填写" : "权限已更新，连接码不变");
   } catch (err) {
-    if (isCurrent() && scopeEditor.value === editor) createError.value = humanErr(err, "权限更新失败，请稍后重试");
+    if (isCurrent() && err.status === 409) {
+      resetDialog();
+      toast("权限已变化，请重新核对后再修改。", true);
+      await loadTokens();
+    } else if (isCurrent() && scopeEditor.value === editor) createError.value = humanErr(err, "权限更新失败，请稍后重试");
   } finally {
     if (isCurrent()) updatingTokenId.value = "";
   }
 }
 
 function openMaaYuanFromRoute() {
-  if (route.query.connect === "maayuan" && beta.canUseBetaFeatures) {
+  if (route.query.connect === "maayuan" && beta.canUseBetaFeatures && syncAllowed.value) {
     openConnectDialog("maayuan", document.getElementById("profile-connect-maayuan"));
   }
 }
@@ -685,18 +787,18 @@ function closeConnectDialog() {
 }
 
 async function createConnection() {
-  if (!beta.canUseBetaFeatures || creatingMode.value || newToken.value) return;
+  if (!grantsReady.value || !beta.canUseBetaFeatures || creatingMode.value || newToken.value) return;
   const kind = dialogMode.value;
   const targetAccountId = dialogAccountId.value;
   if (!kind || accountsLoading.value || accountLoadError.value || !accounts.value.some(account => account.id === targetAccountId)) return;
   const isMaa = kind === "maayuan";
   const advanced = kind === "advanced";
   const remark = advanced ? customRemark.value || null : isMaa ? "MaaYuan" : "YuanAssist";
-  // 招募同步由服务端预设自动补权，不能作为手动授权提交。
+  if (!advanced && !syncAllowed.value) return;
   const scopes = advanced ? customScopes.value.slice() : isMaa ? [...MAAYUAN_REQUIRED_SCOPES]
-    : YUANASSIST_REQUIRED_SCOPES.filter(scope => !scope.startsWith("recruitment:sync:"));
+    : [...YUANASSIST_BASE_SCOPES];
   if (isMaa && canPreviewTrainingRun.value && maaTrainingRun.value) scopes.push(trainingRunScope);
-  if (!scopes.length || (advanced && (permissionsLoading.value || permissionError.value))) return;
+  if (!scopes.length || !scopes.every(canGrant) || (advanced && (permissionsLoading.value || permissionError.value))) return;
 
   const version = connectionContextVersion;
   const userId = auth.userInfo?.id;
@@ -705,7 +807,10 @@ async function createConnection() {
   creatingMode.value = kind;
   createError.value = "";
   try {
-    const created = await generateOpenApiToken({ accountId: targetAccountId, scopes, remark });
+    const created = await generateOpenApiToken({
+      accountId: targetAccountId, scopes, remark, expectedUserId: userId,
+      ...(kind === "yuanassist" && { presetKind: "YUANASSIST", confirmedScopes: YUANASSIST_GRANTS }),
+    });
     if (!isCurrent()) return;
     if (!created?.token_id || typeof created.token !== "string" || !created.token || created.account_id !== targetAccountId) {
       throw new Error("连接码响应无效，请重新读取现有连接");
@@ -762,7 +867,7 @@ async function changeTrainingPermission(tokenItem, event) {
   const owner = auth.userInfo?.id;
   const version = ownerVersion;
   const isCurrent = () => profileAlive && version === ownerVersion && owner === auth.userInfo?.id;
-  const scopes = scopeKeys(tokenItem.scopes);
+  const scopes = tokenItem.scopeList;
   const next = enabled ? mergeScopes(scopes, trainingRunScope) : scopes.filter(scope => scope !== trainingRunScope);
   if (!next.length) { toast("这是连接的唯一权限，如需撤销请停止连接。", true); return; }
   const action = enabled ? "允许" : "撤销";
@@ -773,11 +878,13 @@ async function changeTrainingPermission(tokenItem, event) {
   }) || !isCurrent() || !beta.canUseBetaFeatures || !canPreviewTrainingRun.value) return;
   updatingTokenId.value = tokenItem.token_id;
   try {
-    await updateOpenApiTokenScopes(tokenItem.token_id, next);
+    if (enabled && !executionAllowed.value) return;
+    await updateOpenApiTokenScopes(tokenItem.token_id, { ...scopeChanges(scopes, next), version: tokenItem.version, expectedUserId: owner });
     if (!isCurrent()) return;
     await loadTokens();
     if (isCurrent()) toast("自动刷历练权限已更新");
   } catch (err) {
+    if (isCurrent() && err.status === 409) await loadTokens();
     if (isCurrent()) toast(humanErr(err, "权限更新失败，请稍后重试"), true);
   } finally {
     if (isCurrent()) updatingTokenId.value = "";
@@ -791,7 +898,7 @@ async function upgradeForMaaYuan(tokenItem) {
   const ownerId = auth.userInfo?.id;
   const version = ownerVersion;
   const isCurrent = () => profileAlive && version === ownerVersion && ownerId === auth.userInfo?.id;
-  const nextScopes = mergeScopes(tokenItem.scopes, MAAYUAN_REQUIRED_SCOPES);
+  const nextScopes = mergeScopes(tokenItem.scopeList, MAAYUAN_REQUIRED_SCOPES);
   const label = tokenLabel(tokenItem);
   if (!(await dialog.confirm({
       title: "补齐 MaaYuan 权限",
@@ -803,11 +910,13 @@ async function upgradeForMaaYuan(tokenItem) {
     })) || !isCurrent() || !beta.canUseBetaFeatures) return;
   updatingTokenId.value = id;
   try {
-    await updateOpenApiTokenScopes(id, nextScopes);
+    if (!syncAllowed.value || !grantsReady.value) return;
+    await updateOpenApiTokenScopes(id, { ...scopeChanges(tokenItem.scopeList, nextScopes), version: tokenItem.version, expectedUserId: ownerId });
     if (!isCurrent()) return;
     toast("MaaYuan 权限已补全，原连接码无需重新填写");
     await loadTokens();
   } catch (err) {
+    if (isCurrent() && err.status === 409) await loadTokens();
     if (isCurrent()) toast(humanErr(err, "权限更新失败，请稍后重试"), true);
   } finally {
     if (isCurrent()) updatingTokenId.value = "";
@@ -834,28 +943,48 @@ async function removeToken(tokenItem) {
     })) || !isCurrent()) return;
   updatingTokenId.value = id;
   try {
-    await deleteOpenApiToken(id);
+    await deleteOpenApiToken(id, tokenItem.version, ownerId);
     if (!isCurrent()) return;
     tokens.value = tokens.value.filter(token => token.token_id !== id);
     toast("连接已停止");
     await loadTokens();
   } catch (err) {
+    if (isCurrent() && err.status === 409) await loadTokens();
     if (isCurrent()) toast(humanErr(err, "停止连接失败，请稍后重试"), true);
   } finally {
     if (isCurrent()) updatingTokenId.value = "";
   }
 }
 
+async function checkSync(item) {
+  const owner = auth.userInfo?.id;
+  const version = connectionContextVersion;
+  const current = () => profileAlive && owner === auth.userInfo?.id && version === connectionContextVersion && connectionsAllowed.value;
+  if (!current()) return;
+  firstSync.value[item.token_id] = "读取中…";
+  try {
+    const data = await getConnectionFirstSync(item.token_id, owner);
+    if (!current()) return;
+    if (data?.connection_id !== item.token_id || data.account_id !== item.account_id || typeof data.synced !== "boolean" ||
+        (data.synced && (!data.record_id || !data.synced_at))) throw new Error();
+    firstSync.value[item.token_id] = data.synced ? "首次同步于 " + formatCreateTime(data.synced_at) : "暂无可核实的同步记录";
+  } catch {
+    if (current()) firstSync.value[item.token_id] = "暂时无法确认同步记录";
+  }
+}
+
 async function copyExistingToken(tokenItem) {
+  if (!connectionsAllowed.value) return;
+  const contextVersion = connectionContextVersion;
   const id = tokenItem?.token_id;
   if (!id || copyingTokenId.value) return;
   const ownerId = auth.userInfo?.id;
   const version = ownerVersion;
-  const isCurrent = () => profileAlive && version === ownerVersion && ownerId === auth.userInfo?.id;
+  const isCurrent = () => profileAlive && contextVersion === connectionContextVersion && connectionsAllowed.value && version === ownerVersion && ownerId === auth.userInfo?.id;
   copyingTokenId.value = id;
   try {
-    const tokenPromise = getOpenApiTokenSecret(id).then(function (result) {
-      if (!isCurrent()) throw new Error("登录用户已切换");
+    const tokenPromise = getOpenApiTokenSecret(id, ownerId).then(function (result) {
+      if (!isCurrent() || !connectionsAllowed.value) throw new Error("连接当前不可用");
       if (typeof result?.token !== "string" || !result.token) throw new Error("连接码响应无效");
       return result.token;
     });
@@ -898,19 +1027,32 @@ useAccountListUpdates(next => {
 });
 
 watch([accounts, () => activeAccount.id], applyDefaultAccounts);
+watch(connectionsAllowed, allowed => {
+  if (allowed) return;
+  connectionContextVersion++;
+  firstSync.value = {};
+  copyingTokenId.value = "";
+  if (!scopeEditor.value) resetDialog();
+  creatingMode.value = "";
+}, { flush: "sync" });
 watch(maaAccountId, () => { maaTrainingRun.value = false; });
+watch([canReviewTraining, restricted], resetReviews);
 watch(canPreviewTrainingRun, allowed => { if (!allowed) maaTrainingRun.value = false; }, { flush: "sync" });
 watch(() => beta.canUseBetaFeatures, allowed => {
   if (!allowed) {
     connectionContextVersion++;
+    copyingTokenId.value = "";
+    firstSync.value = {};
     resetDialog();
     creatingMode.value = "";
     accountManagerView.value = "";
   }
   void loadAccounts();
 }, { flush: "sync" });
-watch(() => auth.userInfo?.id, userId => {
+watch([() => auth.userInfo?.id, () => auth.sessionGeneration], ([userId]) => {
   ownerVersion++;
+  resetReviews();
+  firstSync.value = {};
   connectionContextVersion++;
   tokenLoadVersion++;
   accountLoadVersion++;
@@ -937,7 +1079,9 @@ watch(() => auth.userInfo?.id, userId => {
   }
 }, { flush: "sync" });
 
-watch(() => route.query.connect, openMaaYuanFromRoute, { flush: "post" });
+watch([() => route.query.connect, syncAllowed], () => {
+  if (!initialTokenLoad.value && !accountsLoading.value) openMaaYuanFromRoute();
+}, { flush: "post" });
 onMounted(async () => {
   window.addEventListener("click", closePermissions);
   void loadPermissions();

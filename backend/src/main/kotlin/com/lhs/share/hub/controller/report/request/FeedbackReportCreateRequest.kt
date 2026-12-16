@@ -14,8 +14,8 @@ import jakarta.validation.constraints.Size
  * @property publicConsent 用户是否允许管理员整理发布到反馈广场,默认 false
  * @property content 正文(1..1000 字符)
  * @property mediaIds 关联媒体 id 列表(最多 10 个)
- * @property clientInfoConsent 是否同意附带浏览器信息
- * @property diagnostics 应用诊断信息(前端版本 / commit / 构建时间),与 clientInfoConsent 无关
+ * @property clientInfoConsent 是否同意为本单附带设备与版本组
+ * @property diagnostics 应用诊断信息(前端版本 / commit / 构建时间),未选择 clientInfoConsent 时丢弃
  */
 data class FeedbackReportCreateRequest(
     val type: String = "FEEDBACK",

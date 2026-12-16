@@ -62,7 +62,7 @@ class MaayuanDiagnosticServiceMongoTest {
     private val notifications = mockk<NotificationService>(relaxed = true)
     private val queries = FeedbackTicketQueryRepository(mongo)
     private val reports = FeedbackReportService(
-        tickets, queries, mockk(relaxed = true), assets, notifications, mockk(relaxed = true), ShareProperties(),
+        tickets, queries, mockk(relaxed = true), assets, notifications, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true),
     )
     private val principal = com.lhs.share.openapi.OpenApiPrincipal("user-${UUID.randomUUID()}", "account")
@@ -130,13 +130,18 @@ class MaayuanDiagnosticServiceMongoTest {
     }
 
     @Test
-    fun `retention deletes real files and references after 14 days then deletes the summary and manifest after 90 days`() {
+    fun `retention deletes real files and references after 30 days then deletes the summary and manifest after 90 days`() {
         val service = service()
         service.receive(principal, packet(diagnosticManifest(event), listOf(jpegWithComment())), type)
         val stored = mongo.findAll(MediaAsset::class.java)
         val image = stored.single { it.kind == MediaKind.IMAGE }
         val manifest = stored.single { it.kind == MediaKind.FILE }
-        service.cleanupAt(Instant.now().plus(Duration.ofDays(15)))
+        val deadline = event().createdAt.plus(Duration.ofDays(30))
+        assertEquals(deadline, image.diagnosticExpiresAt)
+        assertEquals(event().createdAt.plus(Duration.ofDays(90)), manifest.diagnosticExpiresAt)
+        service.cleanupAt(deadline.minusMillis(1))
+        assertTrue(Files.exists(directory.resolve("private").resolve(image.storagePath)))
+        service.cleanupAt(deadline)
         assertFalse(Files.exists(directory.resolve("private").resolve(image.storagePath)))
         assertTrue(Files.exists(directory.resolve("private").resolve(manifest.storagePath)))
         assertEquals(listOf(image.id), event().images.map { it.assetId })

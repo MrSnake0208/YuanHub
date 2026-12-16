@@ -23,7 +23,7 @@ class OperatorMatchService(
     fun accounts(bearer: String?): OperatorMatchAccounts {
         val connection = connections.authenticate(bearer)
         return OperatorMatchAccounts(
-            connection.id,
+            connection.connectionId,
             accounts.findAllByUserIdOrderByCreatedAtAsc(connection.userId).map { OperatorMatchAccount(it.accountId, it.name, it.game) },
         )
     }
@@ -75,7 +75,7 @@ class OperatorMatchService(
             )
         }
         return OperatorMatchRoster(
-            connection.id,
+            connection.connectionId,
             OperatorMatchAccount(account.accountId, account.name, account.game),
             listOfNotNull(current?.updatedAt, state?.updatedAt, loadouts?.updatedAt).maxOrNull(),
             roster,

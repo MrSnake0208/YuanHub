@@ -98,7 +98,7 @@ class RedisCache(
         return try {
             readMapper.readValue(json, valueType)
         } catch (e: Exception) {
-            log.error(e) { "读取缓存失败, key: $key" }
+            log.error { "读取缓存失败 (${e.javaClass.simpleName})" }
             null
         }
     }
@@ -125,7 +125,7 @@ class RedisCache(
                 json,
             )
         } catch (e: Exception) {
-            log.error(e) { "removeKVIfEquals 执行失败, key: $key" }
+            log.error { "removeKVIfEquals 执行失败 (${e.javaClass.simpleName})" }
             false
         }
     }
@@ -134,7 +134,7 @@ class RedisCache(
         return try {
             writeMapper.writeValueAsString(value)
         } catch (e: Exception) {
-            log.error(e) { "序列化失败" }
+            log.error { "序列化失败 (${e.javaClass.simpleName})" }
             null
         }
     }

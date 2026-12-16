@@ -1,7 +1,6 @@
 package com.lhs.share.hub.service.report
 
 import com.lhs.share.common.utils.IpUtil
-import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.config.feature.Feature
 import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
@@ -31,9 +30,12 @@ import com.lhs.share.hub.repository.entity.FeedbackWorkflowEvent
 import com.lhs.share.hub.repository.entity.MediaAsset
 import com.lhs.share.hub.repository.entity.MediaKind
 import com.lhs.share.hub.repository.entity.effectiveKind
+import com.lhs.share.hub.repository.entity.requireRetained
+import com.lhs.share.hub.repository.entity.retained
+import com.lhs.share.hub.service.consent.ConsentService
+import com.lhs.share.hub.service.media.FeedbackAttachmentBinding
 import com.lhs.share.hub.service.HubUserInfoService
 import com.lhs.share.hub.service.notification.NotificationService
-import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.http.HttpStatus
@@ -42,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 import java.security.SecureRandom
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -57,12 +60,12 @@ class FeedbackReportService(
     private val mediaAssetRepository: MediaAssetRepository,
     private val notificationService: NotificationService,
     private val hubUserInfoService: HubUserInfoService,
-    private val properties: ShareProperties,
+    private val binding: FeedbackAttachmentBinding,
+    private val consent: ConsentService,
     private val workflowEvents: FeedbackWorkflowEventRepository,
     private val categories: FeedbackCategoryService,
     private val features: FeatureSettings = FeatureSettings.current,
 ) {
-    private val log = KotlinLogging.logger { }
     private val random = SecureRandom()
 
     private data class NormalizedFields(
@@ -182,6 +185,7 @@ class FeedbackReportService(
     /**
      * 创建反馈工单
      */
+    @Transactional(transactionManager = "hubTransactionManager")
     fun create(userId: String, request: FeedbackReportCreateRequest): FeedbackReportResponse {
         val fields = normalizeCreateFields(request)
         categories.requireValid(fields.category)
@@ -197,15 +201,15 @@ class FeedbackReportService(
         // 生成工单 id
         val ticketId = generateId("rpt_")
 
-        // 获取客户端信息
+        if (request.clientInfoConsent) consent.requireAccount(userId, "feedbackDevice")
+        if (mediaAssets.isNotEmpty()) binding.bind(userId, ticketId, mediaAssets)
         val clientInfo = if (request.clientInfoConsent) {
             buildClientInfo()
         } else {
             null
         }
 
-        // 应用诊断信息与 consent 无关:版本与 Build 始终记录。
-        val diagnostics = buildDiagnostics(request)
+        val diagnostics = if (request.clientInfoConsent) buildDiagnostics(request) else null
 
         // 构建首条消息
         val firstMessage = FeedbackMessage(
@@ -241,7 +245,6 @@ class FeedbackReportService(
         )
 
         val saved = feedbackTicketRepository.save(ticket)
-        log.info { "反馈工单创建成功: id=${saved.id}, userId=$userId, type=${fields.type}, category=${fields.category}" }
         notifyCategoryReceivers(saved)
         return toResponse(saved, userId)
     }
@@ -570,7 +573,7 @@ class FeedbackReportService(
                 null
             },
             mergedSourceIds = if (showWorkflow && viewed.mergedCount > 0 && feedbackAccessService.canViewTicket(currentUserId, viewed)) {
-                feedbackTicketRepository.findByMergedIntoId(ticketId).mapNotNull { it.id }
+                feedbackTicketRepository.findByMergedIntoId(ticketId).filter { it.retained() }.mapNotNull { it.id }
             } else {
                 emptyList()
             },
@@ -586,51 +589,47 @@ class FeedbackReportService(
     fun getByIdForAutomation(currentUserId: String, ticketId: String, allowedAreas: Set<String>? = null): FeedbackReportResponse {
         val ticket = requireAutomationTicket(currentUserId, ticketId, allowedAreas)
         return toResponse(ticket, currentUserId, adminMode = true).copy(
+            clientInfo = null, diagnostics = null,
             mergedSourceIds = if (ticket.mergedCount > 0) {
-                feedbackTicketRepository.findByMergedIntoId(ticketId).mapNotNull { it.id }
+                feedbackTicketRepository.findByMergedIntoId(ticketId).filter { it.retained() }.mapNotNull { it.id }
             } else {
                 emptyList()
             },
         )
     }
 
-    /** 返回经过工单范围授权且仍可用的普通文件元数据。 */
-    fun getAttachment(currentUserId: String, ticketId: String, mediaId: String): MediaAsset {
-        val ticket = requireViewableTicket(currentUserId, ticketId)
-        if (ticket.messages.none { message -> message.files.any { it.id == mediaId } || message.images.any { it.id == mediaId } }) {
-            throw ApiResultException(HttpStatus.NOT_FOUND.value(), "附件不存在")
-        }
-        val asset = mediaAssetRepository.findById(mediaId).orElseThrow {
-            ApiResultException(HttpStatus.NOT_FOUND.value(), "附件不存在")
-        }
-        if (asset.deletedAt != null || asset.diagnosticExpiresAt?.isAfter(Instant.now()) == false) {
-            throw ApiResultException(HttpStatus.NOT_FOUND.value(), "附件不存在")
-        }
-        return asset
-    }
+    fun getAttachment(currentUserId: String, ticketId: String, mediaId: String): MediaAsset =
+        attachment(requireViewableTicket(currentUserId, ticketId), mediaId)
 
-    /** Machine-facing private attachment lookup with strict backend-ticket authorization. */
     fun getAttachmentForAutomation(
         currentUserId: String,
         ticketId: String,
         mediaId: String,
         allowedAreas: Set<String>? = null,
-    ): MediaAsset {
-        val ticket = requireAutomationTicket(currentUserId, ticketId, allowedAreas)
-        val referencedAsImage = ticket.messages.any { message -> message.images.any { it.id == mediaId } }
-        val referencedAsFile = ticket.messages.any { message -> message.files.any { it.id == mediaId } }
-        if (!referencedAsImage && !referencedAsFile) {
-            throw ApiResultException(HttpStatus.NOT_FOUND.value(), "附件不存在")
-        }
-        val asset = mediaAssetRepository.findById(mediaId).orElseThrow {
-            ApiResultException(HttpStatus.NOT_FOUND.value(), "附件不存在")
-        }
-        val kindMatchesReference =
-            (referencedAsImage && asset.effectiveKind() == MediaKind.IMAGE) ||
-                (referencedAsFile && asset.effectiveKind() == MediaKind.FILE)
-        val expired = asset.diagnosticExpiresAt?.isAfter(Instant.now()) == false
-        if (asset.deletedAt != null || expired || !kindMatchesReference) {
-            throw ApiResultException(HttpStatus.NOT_FOUND.value(), "附件不存在")
+    ): MediaAsset = attachment(requireAutomationTicket(currentUserId, ticketId, allowedAreas), mediaId)
+
+    private fun attachment(ticket: FeedbackTicket, mediaId: String): MediaAsset {
+        fun unavailable(): Nothing = throw ApiResultException(404, "附件不存在")
+        val reference = ticket.messages.singleOrNull { msg ->
+            msg.images.any { it.id == mediaId } || msg.files.any { it.id == mediaId }
+        } ?: unavailable()
+        val asset = mediaAssetRepository.findById(mediaId).orElse(null) ?: unavailable()
+        val image = reference.images.any { it.id == mediaId }
+        val file = reference.files.any { it.id == mediaId }
+        if (image == file || image != (asset.effectiveKind() == MediaKind.IMAGE) || asset.ownerUserId != reference.authorUserId ||
+            asset.deletedAt != null || asset.status != "ready" || asset.contributionRequestKey != null ||
+            asset.contributionKind != null || asset.contributionExpiresAt != null
+        ) unavailable()
+        if (asset.diagnosticEventId != null) {
+            if (!asset.privateStorage || ticket.source != "maayuan_diagnostic" || ticket.id != "rpt_diag_${asset.diagnosticEventId}" ||
+                asset.diagnosticExpiresAt?.isAfter(Instant.now()) != true ||
+                (asset.mime != "application/json" && !ticket.createdAt.plus(Duration.ofDays(30)).isAfter(Instant.now()))
+            ) unavailable()
+        } else {
+            if (asset.diagnosticExpiresAt != null || asset.storageBackend != null || (image && !asset.privateStorage) ||
+                (asset.feedbackUpload && (!asset.privateStorage || asset.feedbackTicketId != ticket.id)) ||
+                (asset.feedbackTicketId != null && asset.feedbackTicketId != ticket.id)
+            ) unavailable()
         }
         return asset
     }
@@ -643,6 +642,7 @@ class FeedbackReportService(
         val ticket = feedbackTicketRepository.findById(ticketId).orElseThrow {
             ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
         }
+        ticket.requireRetained()
 
         val isReporter = ticket.reporterUserId == currentUserId
         val fields = normalizedTicketFields(ticket)
@@ -670,6 +670,7 @@ class FeedbackReportService(
 
         // 校验 media_ids 归属
         val mediaAssets = validateMediaIds(currentUserId, request.mediaIds)
+        if (mediaAssets.isNotEmpty()) binding.bind(currentUserId, ticketId, mediaAssets)
 
         // 构建消息
         val senderKind = actorMode.name
@@ -702,7 +703,6 @@ class FeedbackReportService(
 
         val saved = feedbackTicketQueryRepository.saveIfUnchanged(ticket, updatedTicket)
             ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已更新，请重新打开详情后重试")
-        log.info { "反馈工单消息追加: ticketId=$ticketId, sender=$senderKind" }
 
         // 提交人追加后, 给有该模块管理权限的管理员逐个生成通知
         if (actorMode == ActorMode.REPORTER) {
@@ -750,6 +750,7 @@ class FeedbackReportService(
         val ticket = feedbackTicketRepository.findById(ticketId).orElseThrow {
             ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
         }
+        ticket.requireRetained()
 
         val isReporter = ticket.reporterUserId == currentUserId
         val fields = normalizedTicketFields(ticket)
@@ -801,6 +802,11 @@ class FeedbackReportService(
         if (completePublic) features.require(Feature.CROSS_USER_VISIBILITY)
         val updatedTicket = ticket.copy(
             status = newStatus,
+            closedAt = when {
+                newStatus == "OPEN" -> null
+                ticket.status == "OPEN" -> now
+                else -> ticket.closedAt
+            },
             parking = null,
             messages = if (closeReply != null) ticket.messages + closeReply else ticket.messages,
             lastMessageSender = closeReply?.senderKind ?: ticket.lastMessageSender,
@@ -817,7 +823,6 @@ class FeedbackReportService(
 
         val saved = feedbackTicketQueryRepository.saveIfUnchanged(ticket, updatedTicket)
             ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已更新，请重新打开详情后重试")
-        log.info { "反馈工单状态更新: ticketId=$ticketId, ${ticket.status} → $newStatus, by=$currentUserId" }
         if (newStatus != "OPEN") notificationService.clearFeedbackTasks(ticketId)
         if (ticket.parking != null) {
             val reason = when (newStatus) {
@@ -936,7 +941,7 @@ class FeedbackReportService(
         val ticket = feedbackTicketRepository.findById(ticketId).orElseThrow {
             ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
         }
-        requireRetainedDiagnostic(ticket)
+        ticket.requireRetained()
         val isReporter = ticket.reporterUserId == currentUserId
         val fields = normalizedTicketFields(ticket)
         if (!isReporter && !feedbackAccessService.canViewTicket(currentUserId, ticket)) {
@@ -949,7 +954,7 @@ class FeedbackReportService(
         val ticket = feedbackTicketRepository.findById(ticketId).orElseThrow {
             ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
         }
-        requireRetainedDiagnostic(ticket)
+        ticket.requireRetained()
         if (!feedbackAccessService.canViewTicket(currentUserId, ticket)) {
             throw ApiResultException(HttpStatus.FORBIDDEN.value(), "没有该反馈模块的后台查看权限")
         }
@@ -961,13 +966,8 @@ class FeedbackReportService(
         return ticket
     }
 
-    private fun requireRetainedDiagnostic(ticket: FeedbackTicket) {
-        val expired = ticket.createdAt <= Instant.now().minusSeconds(90L * 86400)
-        if (ticket.source == "maayuan_diagnostic" && expired) throw ApiResultException(404, "诊断工单已过保留期")
-    }
-
     private fun List<MediaAsset>.toMessageImages(): List<FeedbackMessageImage> = filter { it.effectiveKind() == MediaKind.IMAGE }
-        .map { FeedbackMessageImage(id = checkNotNull(it.id), url = if (it.privateStorage) "" else it.storagePath) }
+        .map { FeedbackMessageImage(id = checkNotNull(it.id), url = "") }
 
     private fun List<MediaAsset>.toMessageFiles(): List<FeedbackMessageFile> = filter { it.effectiveKind() == MediaKind.FILE }
         .map {
@@ -1097,6 +1097,7 @@ class FeedbackReportService(
         val isManager = adminMode && feedbackAccessService.canControlTicket(currentUserId, ticket)
         val canAppend = ticket.status == "OPEN" && ticket.mergedIntoId == null && isReporter && pendingCount < PENDING_LIMIT
 
+        val includeDevice = ticket.clientInfoConsent && ticket.createdAt.plus(Duration.ofDays(30)).isAfter(Instant.now())
         val messageResponses = ticket.messages.map { msg ->
             val authorInfo = hubUserInfoService.get(msg.authorUserId)
             FeedbackMessageResponse(
@@ -1110,7 +1111,7 @@ class FeedbackReportService(
                 images = msg.images.map { img ->
                     FeedbackMessageResponse.ImageInfo(
                         id = img.id,
-                        url = if (img.url.isBlank()) "" else toPublicMediaUrl(img.url),
+                        url = "",
                         privateStorage = img.url.isBlank(),
                     )
                 },
@@ -1167,7 +1168,7 @@ class FeedbackReportService(
             viewerIsReporter = isReporter,
             viewerCanManage = isManager,
             handledAt = ticket.handledAt.takeIf { adminMode },
-            clientInfo = ticket.clientInfo?.let {
+            clientInfo = ticket.clientInfo?.takeIf { includeDevice }?.let {
                 FeedbackReportResponse.ClientInfoResponse(
                     consent = ticket.clientInfoConsent,
                     userAgent = it.userAgent,
@@ -1175,7 +1176,7 @@ class FeedbackReportService(
                     ipLocation = it.ipLocation,
                 )
             },
-            diagnostics = ticket.diagnostics?.let {
+            diagnostics = ticket.diagnostics?.takeIf { includeDevice }?.let {
                 FeedbackReportResponse.DiagnosticsResponse(
                     productVersion = it.productVersion,
                     frontendCommit = it.frontendCommit,
@@ -1196,16 +1197,6 @@ class FeedbackReportService(
             createdAt = ticket.createdAt,
             updatedAt = ticket.updatedAt,
         )
-    }
-
-    private fun toPublicMediaUrl(url: String): String {
-        val normalized = url.trim()
-        if (normalized.isEmpty()) return url
-        if (normalized.startsWith("http://", ignoreCase = true) || normalized.startsWith("https://", ignoreCase = true)) {
-            return url
-        }
-        if (!normalized.startsWith('/')) return url
-        return properties.info.publicBaseUrl.trimEnd('/') + normalized
     }
 }
 

@@ -1,6 +1,10 @@
 <template>
   <VersionUpdateBanner v-if="isWebBuild" />
   <CalendarReminderDialog v-if="isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)" />
+  <aside v-if="choicePrompt" class="choice-prompt" role="status">
+    <span>{{ choicePrompt }}</span>
+    <RouterLink to="/user/profile#account-choices">说明与选择</RouterLink>
+  </aside>
   <a class="skip-link" href="#main-content">跳到主要内容</a>
   <Transition name="route-loader">
     <div
@@ -26,7 +30,9 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { accountChoices, clearChoices, refreshChoices } from '@/store/accountChoices.js'
+import { clearAllReadCache } from '@/api/readCache.js'
 import { useRoute, useRouter } from 'vue-router'
 import AppDialog from '@/components/AppDialog.vue'
 import BackToTop from '@/components/BackToTop.vue'
@@ -66,6 +72,22 @@ const BETA_ACCESS_PROMPT_COOLDOWN_MS = 3_000
 const router = useRouter()
 const route = useRoute()
 
+const choicePrompt = computed(() => {
+  const value = accountChoices.value
+  if (!value || value.owner !== auth.userInfo?.id || route.name === 'profile' || ['operator-share', 'star-share'].includes(route.name)) return ''
+  const state = value.state
+  if (!state) return ''
+  if (state.restricted) return '请核对使用条件，普通云端服务、分享和工具调用已暂停。'
+  return ''
+})
+function checkChoices() { if (!document.hidden) void refreshChoices(auth) }
+watch([() => auth.userInfo?.id, () => auth.accessToken, () => auth.endingSession], () => {
+  clearChoices()
+  checkChoices()
+}, { immediate: true })
+watch(() => accountChoices.value?.state?.restricted, blocked => {
+  if (blocked) clearAllReadCache()
+})
 function resetMonitorPromptForFreshNavigation() {
   try {
     const navigation = performance.getEntriesByType('navigation')[0]
@@ -148,6 +170,8 @@ async function promptOperatorMonitor(message) {
 }
 
 onMounted(function () {
+  window.addEventListener('yuanhub:choices-required', checkChoices)
+  document.addEventListener('visibilitychange', checkChoices)
   resetMonitorPromptForFreshNavigation()
   stopBetaAccessPrompt = subscribeBetaAccessBlocked(promptBetaAccess)
   stopNotificationUnread = startNotificationRealtime()
@@ -197,14 +221,16 @@ onMounted(function () {
     { immediate: true }
   )
   stopWatch = watch(
-    function () { return [auth.accessToken, activeAccount.id, beta.canUseBetaFeatures] },
-    syncAccountEventStream,
+    function () { return [auth.accessToken, activeAccount.id, beta.canUseBetaFeatures, accountChoices.value?.state?.restricted] },
+    () => accountChoices.value?.state?.restricted ? stopAccountEventStream() : syncAccountEventStream(),
     { immediate: true }
   )
   stopEventPrompt = subscribeAccountEvents(promptOperatorMonitor)
 })
 
 onBeforeUnmount(function () {
+  window.removeEventListener('yuanhub:choices-required', checkChoices)
+  document.removeEventListener('visibilitychange', checkChoices)
   if (stopWatch) stopWatch()
   if (stopEventPrompt) stopEventPrompt()
   if (stopBetaAccessPrompt) stopBetaAccessPrompt()
@@ -216,3 +242,8 @@ onBeforeUnmount(function () {
   stopAccountEventStream()
 })
 </script>
+
+<style scoped>
+.choice-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 8px 16px; font-size: 14px; color: var(--ink); background: var(--cream); }
+.choice-prompt a { text-decoration: underline; text-underline-offset: 3px; padding-block: 6px; font-weight: 700; }
+</style>
