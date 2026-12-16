@@ -14,13 +14,7 @@ import { isNavigationCancelled } from '@/utils/navigationCancellation.js'
 import { refreshSubscribedNotifications } from '@/store/notificationRealtime.js'
 import { refreshSubscribedFeedbackUnread } from '@/store/feedbackUnread.js'
 import { markItemCatalogNavigation } from '@/store/itemCatalog.js'
-import { captureShareEntry, retainCurrentShare } from '@/composables/useShareEntry.js'
-import { cleanSharePath } from '@/utils/shareLink.js'
-
-if (window.takeShareEntry) {
-  const clean = captureShareEntry(window.takeShareEntry())
-  if (clean && clean !== location.pathname) history.replaceState(null, '', clean)
-}
+import { cleanSharePath, parseShareLink, shareRoute } from '@/utils/shareLink.js'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -64,12 +58,10 @@ function finishRouteLoading(to, force = false) {
 
 // 放在权限守卫前面，让异步登录态恢复和懒加载组件都能获得即时反馈。
 router.beforeEach((to, from) => {
-  const clean = captureShareEntry(to.fullPath)
-  if (clean) {
-    if (location.pathname + location.search + location.hash === to.fullPath) {
-      history.replaceState(null, '', clean)
-    }
-    return { path: clean, replace: true, force: true }
+  if (to.params.token && cleanSharePath(to.path)) {
+    const target = parseShareLink(to.fullPath)
+    if (target) return { ...shareRoute(target), hash: '#code=' + target.token, replace: true }
+    return { path: cleanSharePath(to.path), replace: true }
   }
   for (const key of ['redirect', 'from']) {
     const value = to.query[key]
@@ -153,7 +145,6 @@ export async function authGuard(to, from, next) {
 router.beforeEach(authGuard)
 
 router.afterEach((to, from, failure) => {
-  if (!failure) retainCurrentShare(to.path)
   if (to.meta.title) document.title = siteTitle(to.meta.title)
   finishRouteLoading(to)
   if (!failure && to.path !== from.path) {

@@ -6,7 +6,6 @@
         <span class="section-kicker">公开查看</span>
         <h2>输入 BOX 分享码</h2>
       </template>
-      <p v-if="!embedded">如果页面已重新加载，请重新打开原链接。</p>
       <label :for="inputId" :class="{ 'box-step-title': embedded }"><span v-if="embedded" class="box-step-number" aria-hidden="true">1</span>{{ embedded ? '输入分享码或分享链接' : 'BOX 分享码或分享链接' }}</label>
       <div class="share-entry-row">
         <input
@@ -50,7 +49,7 @@
 
     <div v-else-if="status === 'not-found'" class="share-state is-error" role="alert">
       <span class="state-mark" aria-hidden="true"><X :size="16" aria-hidden="true" /></span>
-      <h2>这条分享暂时无法查看。</h2>
+      <h2>这条分享暂时无法查看</h2>
       <button type="button" @click="loadShare">重试</button>
       <button type="button" @click="resetInput">重新输入</button>
     </div>
@@ -183,7 +182,7 @@
                         <Heart v-else :size="12" aria-hidden="true" />
                       </span>
                     </div>
-                    <strong class="ledger-combat-value">{{ combatValue(entry, kind) }}</strong>
+                    <strong class="ledger-combat-value" :title="operatorShareCombatSource(entry, kind)">{{ combatValue(entry, kind) }}</strong>
                     <div class="ledger-oddity" :aria-label="(kind === 'attack' ? '攻击' : '生命') + '奇闻数值'">
                       <span class="stat-icon">
                         <Sparkles class="ledger-oddity-icon" aria-hidden="true" />
@@ -309,6 +308,7 @@ import { starCardFallback, starCardHasIcon, starCardNode, starCardNumber } from 
 import {
   filterOperatorShareEntries,
   mergeOperatorShareEntries,
+  operatorShareCombatSource,
   operatorShareCombatValue,
   operatorShareGrowthState,
   operatorShareStarLabel

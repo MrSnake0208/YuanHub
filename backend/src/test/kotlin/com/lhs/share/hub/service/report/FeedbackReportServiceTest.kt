@@ -2,6 +2,7 @@ package com.lhs.share.hub.service.report
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.hub.service.consent.ConsentService
 import com.lhs.share.hub.service.media.FeedbackAttachmentBinding
 import com.lhs.share.config.feature.FeatureDisabledException
@@ -68,6 +69,7 @@ class FeedbackReportServiceTest {
         consent,
         workflowEvents,
         categories,
+        ShareProperties().apply { info.publicBaseUrl = "https://api.example.test/" },
         features,
     )
 
@@ -1149,7 +1151,7 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `历史绝对图片 URL 不再经详情暴露`() {
+    fun `历史公开图片保留绝对地址并补齐相对路径，私有图片不返回地址`() {
         val ticket = openTicket().copy(
             messages = listOf(
                 FeedbackMessage(
@@ -1160,6 +1162,7 @@ class FeedbackReportServiceTest {
                     images = listOf(
                         FeedbackMessageImage("med_abs", "https://cdn.example.test/a.webp"),
                         FeedbackMessageImage("med_empty", ""),
+                        FeedbackMessageImage("med_rel", "/media/b.webp"),
                     ),
                     createdAt = Instant.parse("2026-08-30T00:00:00Z"),
                 ),
@@ -1171,8 +1174,9 @@ class FeedbackReportServiceTest {
 
         val response = service.getById("user", "rpt_1")
 
-        assertEquals("", response.messages.single().images[0].url)
+        assertEquals("https://cdn.example.test/a.webp", response.messages.single().images[0].url)
         assertEquals("", response.messages.single().images[1].url)
+        assertEquals("https://api.example.test/media/b.webp", response.messages.single().images[2].url)
     }
 
     private fun media(

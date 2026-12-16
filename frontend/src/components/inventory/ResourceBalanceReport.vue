@@ -188,7 +188,6 @@
               <span>未更新：沿用旧记录，不代表零变化</span>
               <span>无基准 / —：无法计算</span>
             </div>
-            <p class="calendar-explanation">月历展示记录日相对上次记录的库存变化，可能跨越多日。右侧数字是截至当日的已知余额，点击日期查看三项余额和流水。<template v-if="hasCoinAddition">白金币余额按已选合计显示，增减按背包记录计算。</template></p>
           </template>
           <template v-else-if="isCompare">
             <div class="cmp-toolbar">
@@ -1140,9 +1139,7 @@ function compactSigned(n) {
 .resource-row .sh-pos { color: var(--theme-success-text, #527658); }
 .resource-row b, .resource-row small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .resource-row small { color: var(--ink-60); font-size: 10px; text-align: right; }
-.calendar-state-legend, .calendar-explanation { color: var(--ink-60); line-height: 1.6; margin: 12px 0 0; }
-.calendar-state-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11px; }
-.calendar-explanation { font-size: 12px; }
+.calendar-state-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; color: var(--ink-60); font-size: 11px; line-height: 1.6; }
 @container (max-width: 1000px) {
   .day { padding: 6px; }
   .resource-row { grid-template-columns: 18px minmax(0, 1fr); gap: 0 4px; }

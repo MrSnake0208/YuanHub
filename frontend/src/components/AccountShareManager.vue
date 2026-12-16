@@ -1,137 +1,215 @@
 <template>
-  <section class="share-manager" :class="{ 'is-compact': compact }" :aria-labelledby="titleId">
-    <div v-if="compact" class="share-overview">
-      <p v-if="!loading && !error" class="share-summary" :class="{ 'is-active': visible.length }" role="status" aria-live="polite">
-        <strong>{{ summary }}</strong>
-        <span>拿到任一链接的人都能看已公开内容，无需登录。</span>
-      </p>
-      <button class="share-button subtle" type="button" :disabled="loading || busy" @click="refresh"><RefreshCw :size="14" aria-hidden="true" />刷新状态</button>
+  <section class="share-manager" aria-label="链接分享" :aria-busy="busy || loading">
+    <div v-if="loading" class="skeleton-list">
+      <span class="sr-only skeleton-status" role="status">正在读取分享状态…</span>
+      <div v-for="item in options" :key="item.scope" class="skeleton-fill" aria-hidden="true" />
     </div>
-    <div class="share-manager-heading">
-      <slot name="heading" :title-id="titleId"><div><span class="section-kicker">分享链接</span><h2 :id="titleId">分享当前账号</h2></div></slot>
-      <button v-if="!compact" class="share-button subtle" type="button" :disabled="loading || busy" @click="refresh">刷新状态</button>
-      <p v-if="!compact" class="share-description">两个视图共用分享码。拿到链接的人都能看已公开内容，全部关闭后旧码失效。</p>
-      <p v-else class="share-description share-immediate">开关表示已保存的选择，更改后立即生效，无需额外保存。</p>
-    </div>
-    <p v-if="loading" class="share-state" role="status">正在读取分享状态…</p>
-    <p v-else-if="error" class="share-state is-error" role="alert">{{ error }}</p>
-    <template v-else>
-      <div class="share-scopes" aria-label="公开内容">
-        <label v-for="option in options" :key="option.scope" class="share-scope">
-          <span v-if="compact" class="share-scope-icon" aria-hidden="true"><component :is="option.scope === 'operator' ? Users : Gem" :size="22" /></span>
-          <span class="share-scope-copy">{{ option.label }}<template v-if="!compact">分享</template><small class="share-scope-description">{{ option.detail }}</small><small class="share-scope-status" :class="{ 'is-enabled': visible.includes(option.scope) }">{{ shareStatus(option.scope) }}</small></span>
-          <input type="checkbox" role="switch" :class="{ 'field-unstyled': compact }" :aria-label="option.label + '分享'" :checked="scopes.includes(option.scope)"
-            :disabled="busy || !canToggle(option.scope)" @change="toggleScope(option.scope, $event)" />
-        </label>
+    <template v-else-if="accountId">
+      <div v-if="error || unknown" class="share-banner" role="alert">
+        <span>{{ error || '暂时读不到分享状态' }}</span>
+        <button class="btn-line btn-sm" type="button" :disabled="busy" @click="refresh">重试</button>
       </div>
-      <p class="share-description share-scope-note">关闭星石背包分享，不会隐藏密探 BOX 中的佩戴星石。</p>
-      <template v-for="option in options" :key="option.scope">
-        <button v-if="viewState(option.scope) === 'confirmation_required'" type="button" class="share-button subtle"
-          :disabled="busy" @click="review(option.scope)">重新公开{{ option.label }}</button>
-      </template>
-      <label v-if="scopes.includes('operator')" class="share-scope share-tag-sharing">
-        <span v-if="compact" class="share-scope-icon" aria-hidden="true"><Tags :size="22" /></span>
-        <span class="share-scope-copy">公开自定义标签
-          <small class="share-scope-description">默认不公开。关闭密探 BOX 会同时关闭此项。</small>
-          <small class="share-scope-status" :class="{ 'is-enabled': tagsVisible }">{{ tagStatus }}</small>
-        </span>
-        <input type="checkbox" role="switch" :class="{ 'field-unstyled': compact }" aria-label="公开自定义标签" :checked="savedTags"
-          :disabled="busy || (!savedTags && !canPreview)" @change="toggleScope('operator_tags', $event)" />
-      </label>
-      <button v-if="savedTags && !tagsVisible && canPreview" type="button" class="share-button subtle"
-        :disabled="busy" @click="review('operator_tags')">预览并重新确认标签</button>
-      <section v-if="pending" class="share-review" aria-label="确认公开范围">
-        <h3>{{ pending.title }}</h3>
-        <p>已保存的范围：{{ scopeText(scopes) }}。{{ pending.detail }}</p>
-        <ul v-if="pending.tags">
-          <li v-for="tag in pending.tags" :key="tag.name"><strong>{{ tag.name }}</strong> · {{ tag.members.join('、') }}</li>
-        </ul>
-        <p v-if="pending.scope === 'operator'">每套命盘的完美、待洗标记也会公开，目标词条只对自己可见。游客能看到手填或识别的攻击和生命。自动计算的数值只有登录后才能看到。</p>
-        <p>拿到链接的人都能看，内容会跟着你保存的数据更新。<strong v-if="scopes.length">旧链接的持有者也能看到{{ pending.label }}。</strong></p>
-        <p v-if="tagsVisible">更改分享范围后，标签需要重新确认。</p>
-        <div class="share-actions">
-          <button ref="cancel" type="button" class="share-button subtle" @click="pending = null">取消</button>
-          <button v-if="scopes.length" type="button" class="share-button subtle" @click="regenerate">先换码</button>
-          <button type="button" class="share-button approve" @click="approve">{{ pending.title }}</button>
-        </div>
-      </section>
-      <template v-if="visible.length && !busy">
-        <h3 v-if="compact" class="share-links-title">分享链接</h3>
-        <div v-for="option in options.filter(item => visible.includes(item.scope))" :key="option.scope" class="share-values">
-          <label><span>{{ option.label }}分享链接</span><input :value="link(option.scope)" :title="link(option.scope)" readonly :aria-label="option.label + '分享链接'" @focus="compact && $event.target.select()" /></label>
-          <div class="share-actions">
-            <button class="share-button" type="button" :aria-label="'复制' + option.label + '链接'" :disabled="busy" @click="copy(link(option.scope), option.label + '分享链接')"><Copy v-if="compact" :size="15" aria-hidden="true" />复制<template v-if="!compact">{{ option.label }}链接</template></button>
-            <a class="share-button visit" :href="link(option.scope)" :target="compact ? '_blank' : undefined" rel="noopener noreferrer" :aria-label="'访问我的' + option.label" @click="!link(option.scope) && $event.preventDefault()"><ExternalLink v-if="compact" :size="15" aria-hidden="true" />{{ compact ? '访问' : '访问我的' + option.label }}</a>
+      <p v-else-if="paused" class="share-banner" role="status">站点已暂停部分或全部分享，相关链接暂时无法访问。</p>
+      <p v-else-if="share?.requires_revocation && !scopes.length" class="share-banner" role="status">请先在「更多」中撤销旧分享，再重新公开。</p>
+
+      <div class="scope-list" role="list" aria-label="可公开内容">
+        <div v-for="item in rows" :key="item.scope" class="scope-row" :class="{ 'is-sub': item.tags }" role="listitem">
+          <span class="scope-icon" :class="{ 'is-sub': item.tags }" aria-hidden="true">
+            <component :is="item.icon" :size="item.tags ? 16 : 18" />
+          </span>
+          <div class="scope-copy">
+            <div class="scope-title-line">
+              <strong>{{ item.label }}</strong>
+              <span class="state-tag" :class="{ 'is-active': item.visible, 'is-muted': item.unavailable }">
+                <span class="state-dot" aria-hidden="true" />
+                {{ item.visible ? '公开中' : item.unavailable ? '暂不可用' : '未公开' }}
+              </span>
+            </div>
+            <p class="scope-desc">{{ item.detail }}</p>
+          </div>
+          <div class="scope-control">
+            <button v-if="item.state === 'confirmation_required'" type="button" class="btn-solid btn-sm"
+              :aria-label="item.label + '，确认后公开'" :disabled="busy" @click="review(item.scope)">确认后公开</button>
+            <label v-else class="switch-wrap">
+              <input type="checkbox" role="switch" class="field-unstyled switch-input"
+                :aria-label="item.tags ? item.label : item.label + '分享'" :checked="item.visible"
+                :disabled="busy || item.unavailable || (!item.tags && !canToggle(item.scope))"
+                @change="toggleScope(item.scope, $event)" />
+              <span class="switch-track" aria-hidden="true" />
+            </label>
           </div>
         </div>
-      </template>
-      <p v-else-if="!busy" class="share-state">{{ noLink }}</p>
-      <slot name="help">
-        <details class="share-description share-private">
-          <summary>公开范围与隐私说明</summary>
-          <p>不公开备注、目标、计划或识别记录。本机未同步的星石修改不会出现在分享中。</p>
-          <p>自定义标签需要预览并确认后才会公开。置顶与分组顺序不公开。</p>
-        </details>
-      </slot>
-      <slot v-if="share?.requires_revocation" name="management" :busy="busy" :can-rotate="!!scopes.length" :regenerate="regenerate" :revoke="revoke">
-        <component :is="compact ? 'details' : 'div'" class="share-actions share-code-actions">
-          <summary v-if="compact"><Settings2 :size="18" aria-hidden="true" /><span>更多管理</span><ChevronDown class="share-management-chevron" :size="16" aria-hidden="true" /></summary>
-          <p v-if="compact" class="share-management-label">重新生成或全部撤销后，两个分享范围的旧链接立即失效。</p>
-          <button v-if="scopes.length" class="share-button subtle" type="button" :disabled="busy" @click="regenerate">{{ compact ? '重新生成分享链接' : '重新生成' }}</button>
-          <button class="share-button danger" type="button" :disabled="busy" @click="revoke">全部撤销</button>
-        </component>
-      </slot>
+      </div>
+
+      <section v-if="activeLinks.length" class="links-sec" aria-label="已公开的分享链接">
+        <h3>分享链接</h3>
+        <div class="links-list">
+          <div v-for="item in activeLinks" :key="item.scope" class="link-row">
+            <label class="link-info">
+              <span class="link-label">{{ item.label }}</span>
+              <input class="field-unstyled link-url" readonly :value="item.url" :title="item.url"
+                :aria-label="item.label + '分享链接'" @focus="$event.target.select()" />
+            </label>
+            <div class="link-actions">
+              <button type="button" class="btn-line btn-sm" :class="{ 'is-copied': copied === item.scope }"
+                :aria-label="'复制' + item.label + '链接'" :disabled="busy" @click="copy(item.url, item.label + '分享链接')">
+                <component :is="copied === item.scope ? Check : Copy" :size="14" aria-hidden="true" />
+                <span>{{ copied === item.scope ? '已复制' : '复制链接' }}</span>
+              </button>
+              <a class="btn-icon visit" :href="item.url" target="_blank" rel="noopener noreferrer"
+                :aria-label="'访问我的' + item.label" :aria-disabled="busy" @click="busy && $event.preventDefault()">
+                <ExternalLink :size="15" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <span v-if="busy" class="sr-only skeleton-status" role="status">正在更新分享状态…</span>
+      <span v-if="showProgress" class="refresh-bar" aria-hidden="true" />
+      <p v-if="message && shown" class="share-feedback" role="status">{{ message }}</p>
     </template>
-    <p v-if="busy" class="share-state" role="status" aria-live="polite">正在更新分享状态…</p>
-    <p v-if="message" class="share-message" role="status" aria-live="polite">{{ message }}</p>
+
+    <Teleport :to="managementTarget || 'body'" :disabled="!managementTarget" defer>
+      <div ref="menu" class="share-more">
+        <button ref="trigger" type="button" class="more-btn" aria-haspopup="menu" :aria-expanded="expanded"
+          :disabled="busy || loading || !share?.requires_revocation" @click="toggleMenu">
+          <MoreHorizontal :size="16" aria-hidden="true" /><span>更多</span>
+        </button>
+        <div v-if="expanded" class="more-menu" :class="{ above: managementTarget || above }" role="menu"
+          aria-label="更多分享管理" @keydown="move">
+          <button class="menu-item" type="button" role="menuitem" :disabled="!scopes.length" @click="regenerate">
+            <RefreshCw :size="14" aria-hidden="true" />更换链接
+          </button>
+          <button v-for="item in savedInactive" :key="item.scope" class="menu-item" type="button" role="menuitem"
+            @click="closeScope(item.scope)">关闭{{ item.tags ? '自定义标签' : item.label }}分享</button>
+          <div class="menu-divider" role="separator" />
+          <button class="menu-item is-danger" type="button" role="menuitem" @click="revoke">
+            <Trash2 :size="14" aria-hidden="true" />全部撤销
+          </button>
+        </div>
+      </div>
+    </Teleport>
+
+    <Teleport to="body">
+      <div v-if="pending" class="dlg-mask">
+        <div ref="panel" class="dlg-box share-review" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
+          <header class="dlg-head">
+            <span :id="titleId" class="dlg-title">
+              <span class="dlg-ic ic-info" aria-hidden="true"><ShieldCheck :size="18" :stroke-width="2.2" /></span>
+              {{ pending.title }}
+            </span>
+            <button type="button" class="dlg-close" aria-label="关闭" @click="pending = null"><X :size="18" /></button>
+          </header>
+          <div class="dlg-body">
+            <div class="visibility-grid">
+              <h4 class="vis-head is-can"><Check :size="14" aria-hidden="true" />别人能看到</h4>
+              <ul v-if="pending.tags" class="tag-preview-list">
+                <li v-for="tag in pending.tags" :key="tag.name">
+                  <strong>{{ tag.name }}</strong><span>{{ tag.members.join('、') }}</span>
+                </li>
+              </ul>
+              <ul v-else class="vis-list">
+                <li v-for="line in pending.visible" :key="line">{{ line }}</li>
+              </ul>
+              <div class="vis-divider" />
+              <h4 class="vis-head is-cannot"><X :size="14" aria-hidden="true" />别人看不到</h4>
+              <ul class="vis-list">
+                <li v-for="line in pending.hidden" :key="line">{{ line }}</li>
+              </ul>
+            </div>
+            <p class="dlg-note">
+              两个视图共用分享码，拿到任一链接的人无需登录即可查看所有公开内容。内容随云端保存自动更新，可随时在此关闭。
+              <strong v-if="scopes.length">旧链接的持有者也能看到{{ pending.label }}。</strong>
+              <span v-if="tagsVisible">更改分享范围后，标签需要重新确认。</span>
+              <span v-if="pending.scope === 'star'">关闭星石背包分享，不会隐藏密探 BOX 中的佩戴星石。</span>
+              <span v-if="pending.tags">关闭密探 BOX 会同时撤销标签公开。</span>
+            </p>
+          </div>
+          <footer class="dlg-foot">
+            <button ref="cancel" type="button" class="btn-line" @click="pending = null">取消</button>
+            <button type="button" class="btn-solid approve" @click="approve">确认公开</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { ChevronDown, Copy, ExternalLink, Gem, RefreshCw, Settings2, Tags, Users } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { Check, Copy, ExternalLink, Gem, MoreHorizontal, RefreshCw, ShieldCheck, Tags, Trash2, Users, X } from '@lucide/vue'
 import * as api from '../api/accountShare.js'
 import { getOperatorCatalog } from '../api/operator.js'
 import { auth } from '../store/auth.js'
 import { instanceAllows, loadInstanceFeatures, shareMode } from '../config/instanceFeatures.js'
 import { isShareVersion, sharePath } from '../utils/shareLink.js'
 import { dialog } from '../utils/dialog.js'
-import { modalFocusState } from '../composables/useModalFocus.js'
+import { useAccountActions } from '../composables/useAccountActions.js'
+import { useDelayedLoading } from '../composables/useDelayedLoading.js'
+import { modalFocusState, useModalFocus } from '../composables/useModalFocus.js'
 
-const props = defineProps({ accountId: { type: String, required: true }, compact: Boolean, game: String, shown: { type: Boolean, default: true } })
+const props = defineProps({ accountId: { type: String, required: true }, managementTarget: String, game: String, shown: { type: Boolean, default: true } })
 const emit = defineEmits(['status-change', 'share-change'])
 const titleId = 'account-share-title-' + useId()
 const options = [
-  { scope: 'operator', label: '密探 BOX', detail: '公开此账号中已持有密探的档案与佩戴星石', key: 'shareOperatorBox' },
-  { scope: 'star', label: '星石背包', detail: '公开云端已保存的全部星石、背包情况与经验星曜数量', key: 'shareStarBag' },
+  {
+    scope: 'operator', label: '密探 BOX', icon: Users, key: 'shareOperatorBox',
+    detail: '已持有密探的档案、命盘状态与佩戴星石',
+    visible: ['已持有密探的等级、星级、修为与佩戴星石', '每套命盘的「完美」「待洗」标记', '手填或截图识别的攻击与生命数值'],
+    hidden: ['备注、培养目标、刷图计划与识别记录', '命盘目标词条，游客也看不到自动计算的面板数值', '自定义标签（默认私密，需单独预览后开启）'],
+  },
+  {
+    scope: 'star', label: '星石背包', icon: Gem, key: 'shareStarBag',
+    detail: '云端已保存的全部星石、背包容量与经验星曜',
+    visible: ['云端已保存的全部星石词条与强化等级', '当前背包星石数量、容量与各品质经验星曜'],
+    hidden: ['本机尚未同步到云端的星石改动', '账号备注与个人养成计划'],
+  },
 ]
+const tagOption = {
+  scope: 'operator_tags', tags: true, label: '公开自定义标签', icon: Tags,
+  detail: '允许访问者按你的标签筛选已公开的密探',
+  hidden: ['标签置顶与自定义分组排序', '未持有密探以及关闭密探 BOX 后的全部标签'],
+}
 const option = scope => options.find(item => item.scope === scope)
-const scopeText = saved => saved.map(scope => option(scope)?.label || '自定义标签').join('、') || '无'
 const share = ref(null), loading = ref(false), busy = ref(false), error = ref(''), message = ref('')
-const pending = ref(null), cancel = ref(null)
+const pending = ref(null), cancel = ref(null), panel = ref(null)
+const { menu, trigger, expanded, above, toggleMenu, closeMenu, dismiss, move } = useAccountActions()
+const showProgress = useDelayedLoading(busy)
+const copied = ref('')
+useModalFocus(computed(() => !!pending.value), panel, {
+  initialFocus: () => cancel.value, onEscape: () => { pending.value = null }, preventRestoreScroll: true,
+})
+watch(message, (value, _, onCleanup) => {
+  if (!value) return
+  const timer = setTimeout(() => { message.value = ''; copied.value = '' }, 3600)
+  onCleanup(() => clearTimeout(timer))
+})
 const scopes = computed(() => share.value?.scopes || [])
 const savedTags = computed(() => scopes.value.includes('operator_tags'))
 const visible = computed(() => options.filter(item => viewState(item.scope) === 'visible').map(item => item.scope))
 const canPreview = computed(() => visible.value.includes('operator') && shareMode() === 'full')
 const tagsVisible = computed(() => canPreview.value && savedTags.value && share.value?.custom_confirmed === true)
-const summary = computed(() => {
-  if (busy.value) return '分享更新中…'
-  if (visible.value.length) return '分享已开启'
-  if (options.some(item => viewState(item.scope) === 'unknown')) return '状态未知，请刷新'
-  if (scopes.value.length) return '已保存，暂不可查看'
-  return share.value?.requires_revocation ? '旧分享待撤销' : '分享未开启'
+const rows = computed(() => {
+  const items = [...options]
+  if (visible.value.includes('operator')) items.splice(1, 0, tagOption)
+  return items.map(item => {
+    const state = item.tags ? tagState.value : viewState(item.scope)
+    const detail = item.tags && !canPreview.value ? '当前仅分享养成数据，不显示自定义标签。' : item.detail
+    return { ...item, detail, state, visible: state === 'visible', unavailable: state === 'unknown' || state === 'paused' }
+  })
 })
-const tagStatus = computed(() => {
-  if (busy.value) return '更新中…'
-  if (tagsVisible.value) return '标签已公开'
-  if (!canPreview.value) return shareMode() === 'structured' ? '现在只分享养成数据，不显示标签。' : '暂不可公开'
-  return savedTags.value ? '待重新确认，确认前不会公开' : '未开启'
+const tagState = computed(() => {
+  if (!canPreview.value) return 'paused'
+  if (tagsVisible.value) return 'visible'
+  return savedTags.value ? 'confirmation_required' : 'off'
 })
-const noLink = computed(() => {
-  if (!props.accountId) return '请选择账号。'
-  if (scopes.value.length || share.value?.requires_revocation) return '暂无可用链接，仍可关闭已保存的选择或全部撤销。'
-  return options.some(item => canToggle(item.scope)) ? '开启一种分享后，将生成分享链接。' : '暂时无法开启分享。'
-})
+const unknown = computed(() => options.some(item => viewState(item.scope) === 'unknown'))
+const paused = computed(() => options.some(item => viewState(item.scope) === 'paused'))
+// 已保存但未公开的权限仍能单独撤回，不必先将它们重新公开。
+const savedInactive = computed(() => [...options, tagOption].filter(item =>
+  scopes.value.includes(item.scope) && !(item.tags ? tagsVisible.value : visible.value.includes(item.scope))))
+const activeLinks = computed(() => options.filter(item => visible.value.includes(item.scope))
+  .map(item => ({ scope: item.scope, label: item.label, url: link(item.scope) })))
 function viewState(scope) {
   const data = share.value
   if (!data) return 'unknown'
@@ -145,6 +223,7 @@ function viewState(scope) {
 function canToggle(scope) {
   return !!share.value && (scopes.value.includes(scope) || (viewState(scope) === 'off' && (!share.value.requires_revocation || scopes.value.length > 0)))
 }
+// 外部入口的徽标仍消费原事件文案，弹窗内按可见性展示三态。
 const labels = { visible: '已开启', confirmation_required: '待本人确认', paused: '站点暂停', off: '未开启', unknown: '状态未知' }
 const shareStatus = scope => loading.value ? '读取中…' : busy.value ? '更新中…' : error.value ? '状态异常，请查看分享管理' : labels[viewState(scope)]
 const status = computed(() => shareStatus('operator'))
@@ -163,6 +242,8 @@ defineExpose({ busy, copyCurrentShare: () => status.value === '已开启' ? copy
 function clear() {
   requestSeq++
   previewSeq++
+  dismiss()
+  copied.value = ''
   pending.value = share.value = null
   loading.value = busy.value = false
   error.value = message.value = ''
@@ -181,10 +262,11 @@ function accept(data) {
 }
 function fail(err, write = false) {
   share.value = null
+  dismiss()
   if (err?.status === 401) error.value = '请重新登录后再操作。'
-  else if (err?.status === 403) error.value = '暂时无法管理分享。没有内测资格也能到「账号与连接码」验证身份并全部撤销。'
+  else if (err?.status === 403) error.value = '暂时无法管理分享，请稍后再试或联系站务。'
   else if (err?.code === 'feature_disabled') error.value = '站点已暂停此项，请刷新状态。'
-  else error.value = write ? '还没确认是否生效，请先刷新。' : '暂时查不到公开范围，请刷新。'
+  else error.value = write ? '还没确认是否生效，请重试查询。' : '暂时读不到分享状态'
 }
 async function loadShare(refreshConfig = false) {
   clear()
@@ -200,11 +282,12 @@ async function loadShare(refreshConfig = false) {
   } catch (err) { if (current(id, seq)) fail(err) }
   finally { if (current(id, seq)) loading.value = false }
 }
-function refresh() { return loadShare(true) }
+function refresh() { if (!busy.value && !loading.value) return loadShare(true) }
 async function updateShare(action, success) {
   if (!share.value || busy.value) return
   const id = props.accountId, seq = ++requestSeq
   pending.value = null
+  copied.value = ''
   busy.value = true
   message.value = ''
   try {
@@ -222,12 +305,12 @@ async function updateShare(action, success) {
   } finally { if (current(id, seq)) busy.value = false }
 }
 async function review(scope) {
-  if (!share.value || busy.value) return
+  if (!share.value || busy.value || !props.shown) return
   const id = props.accountId, seq = requestSeq, ticket = ++previewSeq
   pending.value = null
-  message.value = ''
+  message.value = copied.value = ''
   if (scope === 'operator_tags') {
-    if (!canPreview.value) return
+    if (!canPreview.value || tagsVisible.value) return
     busy.value = true
     try {
       const [preview, catalog] = await Promise.all([
@@ -237,26 +320,24 @@ async function review(scope) {
       const names = new Map(catalog.operators.map(item => [item.id, item.name]))
       const tags = preview.tags.map(tag => ({ name: tag.name, members: tag.operator_ids.map(key => names.get(key)) }))
       if (!preview.preview || !tags.length || tags.some(tag => !tag.name || !tag.members.length || tag.members.some(name => !name))) throw new Error()
-      pending.value = { scope, title: '确认公开标签', label: '这些标签名和分组', detail: '以下标签名和对应密探会公开。', tags, preview: preview.preview }
+      pending.value = { scope, title: '确认公开自定义标签', label: '这些标签名和分组', hidden: tagOption.hidden, tags, preview: preview.preview }
     } catch (err) {
       if (!current(id, seq) || ticket !== previewSeq) return
       if (err?.code === 'share_tags_empty') message.value = '请先为已持有的密探添加标签。'
       else if (err?.status === 409) return loadShare()
       else if ([401, 403].includes(err?.status)) fail(err)
-      else message.value = '暂时无法预览标签，请刷新后重试。'
+      else message.value = '暂时无法预览标签，请重试。'
     } finally { if (current(id, seq)) busy.value = false }
   } else {
     const state = viewState(scope)
-    if (!['off', 'confirmation_required'].includes(state)) return
-    const { label, detail } = option(scope)
-    pending.value = { scope, label, detail, state, title: (state === 'off' ? '确认公开' : '重新公开') + label }
+    if (!canToggle(scope) || !['off', 'confirmation_required'].includes(state)) return
+    const { label, visible: contents, hidden } = option(scope)
+    pending.value = { scope, label, visible: contents, hidden, state, title: '确认公开' + label }
   }
-  await nextTick()
-  cancel.value?.focus()
 }
 function approve() {
   const item = pending.value
-  if (!item || busy.value) return
+  if (!item || busy.value || !props.shown) return
   if (item.scope === 'operator_tags') {
     if (canPreview.value) return updateShare((id, version) => api.confirmAccountShareContent(id, item.preview, version), '自定义标签已公开')
     return
@@ -266,32 +347,41 @@ function approve() {
     const closed = share.value.closed_at[item.scope]
     return updateShare((id, version) => api.confirmAccountShareView(id, item.scope, closed, version), '已重新公开该视图')
   }
-  return updateShare((id, version) => api.setAccountShareScope(id, item.scope, true, version, true), '分享已开启')
+  return updateShare((id, version) => api.setAccountShareScope(id, item.scope, true, version, true), item.label + '已公开，可复制下方链接分享。')
 }
-async function toggleScope(scope, event) {
+function toggleScope(scope, event) {
   const enabled = event.target.checked
-  event.target.checked = scopes.value.includes(scope)
-  if (!share.value || busy.value) return
-  if (enabled) return review(scope)
+  event.target.checked = scope === 'operator_tags' ? tagsVisible.value : viewState(scope) === 'visible'
+  if (!share.value || busy.value || !props.shown) return
+  return enabled ? review(scope) : closeScope(scope)
+}
+async function closeScope(scope) {
+  if (expanded.value) closeMenu()
+  if (!scopes.value.includes(scope) || busy.value) return
   pending.value = null
   const id = props.accountId, seq = requestSeq
   const last = scope !== 'operator_tags' && !scopes.value.some(key => key !== scope && key !== 'operator_tags')
-  if (last || (scope === 'operator' && savedTags.value)) {
-    const ok = await dialog.confirm({ title: '关闭' + option(scope).label + '分享',
-      message: (scope === 'operator' ? '密探 BOX 和标签会一起关闭。' : '') + (last ? '旧链接会失效，再开启会生成新链接。' : ''),
+  const affectsTags = scope === 'operator' && savedTags.value
+  const lastVisible = visible.value.length === 1 && visible.value.includes(scope)
+  if (last || lastVisible || affectsTags) {
+    const effect = last ? '旧链接会立即失效，再次开启会生成新链接。' : lastVisible ? '关闭后将没有公开内容。' : ''
+    const ok = await dialog.confirm({ title: '关闭' + option(scope).label + '分享？',
+      message: (affectsTags ? '自定义标签也会一并关闭。' : '') + effect,
       confirmText: '确认关闭', type: 'danger' })
     if (!ok || !current(id, seq)) return
   }
   return updateShare((account, version) => api.setAccountShareScope(account, scope, false, version, false), '该项分享已关闭')
 }
 async function regenerate() {
+  closeMenu()
   const id = props.accountId, seq = requestSeq
-  const ok = await dialog.confirm({ title: '重新生成分享链接', message: '两个旧链接都会立即失效，标签需要重新确认。换码不会增加公开范围。', confirmText: '重新生成', type: 'danger' })
-  if (ok && current(id, seq)) await updateShare(api.regenerateAccountShare, '已换码，请重新发送链接。需要扩大范围时请重新确认。')
+  const ok = await dialog.confirm({ title: '更换分享链接？', message: '原有密探 BOX 与星石背包链接将立即失效，标签需要重新确认。更换链接不会增加公开范围。', confirmText: '更换链接', type: 'danger' })
+  if (ok && current(id, seq)) await updateShare(api.regenerateAccountShare, '已更换分享链接，旧链接已失效。')
 }
 async function revoke() {
+  closeMenu()
   const id = props.accountId, seq = requestSeq
-  const ok = await dialog.confirm({ title: '撤销全部分享', message: '密探与星石分享都将关闭，两个旧链接都会立即失效。已保存的图片无法收回。', confirmText: '全部撤销', type: 'danger' })
+  const ok = await dialog.confirm({ title: '撤销全部分享？', message: '密探 BOX、自定义标签与星石背包都将关闭，两个旧链接都会立即失效。已保存的图片无法收回。', confirmText: '全部撤销', type: 'danger' })
   if (ok && current(id, seq)) await updateShare(api.revokeAccountShare, '全部分享已撤销')
 }
 async function copy(value, label) {
@@ -303,25 +393,34 @@ async function copy(value, label) {
   } catch {
     if (!current(id, seq) || !visible.value.some(scope => link(scope) === value)) return false
     const textarea = document.createElement('textarea')
-    let copied = false
+    let succeeded = false
     const focused = document.activeElement
     try {
       textarea.value = value; textarea.readOnly = true
       Object.assign(textarea.style, { position: 'fixed', opacity: '0', fontSize: '16px' })
       ;(modalFocusState.panel || document.body).appendChild(textarea)
       textarea.focus({ preventScroll: true }); textarea.select()
-      copied = document.execCommand('copy')
+      succeeded = document.execCommand('copy')
     }
-    catch { copied = false }
+    catch { succeeded = false }
     finally { textarea.remove(); focused?.focus({ preventScroll: true }) }
-    if (!copied) { if (current(id, seq)) message.value = '复制失败，请手动选中复制'; return false }
+    if (!succeeded) {
+      if (current(id, seq)) {
+        copied.value = ''
+        message.value = '复制失败，请手动选中复制'
+      }
+      return false
+    }
   }
-  if (!current(id, seq)) return false
-  error.value = ''; message.value = label + '已复制'; return true
+  const scope = visible.value.find(key => link(key) === value)
+  if (!current(id, seq) || !scope) return false
+  copied.value = scope
+  message.value = label + '已复制'
+  return true
 }
 watch([() => props.accountId, () => props.game, () => auth.userInfo?.id, () => auth.accessToken,
   () => auth.sessionGeneration, () => auth.endingSession], () => loadShare(), { immediate: true, flush: 'sync' })
-watch(() => props.shown, () => { pending.value = null; previewSeq++ }, { flush: 'sync' })
+watch(() => props.shown, () => { dismiss(); pending.value = null; previewSeq++ }, { flush: 'sync' })
 watch([shareMode, ...options.map(item => () => instanceAllows(item.key))], () => {
   pending.value = null
   previewSeq++
@@ -339,109 +438,149 @@ onBeforeUnmount(() => { requestSeq++; window.removeEventListener('storage', stor
 </script>
 
 <style scoped>
-.share-review { margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
-.share-review h3 { margin: 0 0 8px; font-size: 15px; }
-.share-review ul { list-style: none; padding: 0; font-size: 13px; }
-.share-review li { padding: 6px 0; border-bottom: 1px solid var(--line); }
-.share-review .share-actions { margin-top: 10px; flex-wrap: wrap; }
-.share-review strong { color: var(--ink); }
+.share-manager { position: relative; min-width: 0; color: var(--ink); }
+.skeleton-list { padding: 16px 22px; --skeleton-row-height: 64px; }
+.share-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
-.share-manager { border-top: 1px dashed var(--line); padding: 20px 24px 22px; background: var(--cream) }
-.share-manager-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; align-items: start }
-.share-description { grid-column: 1 / -1 }
-.share-manager h2 { font: 900 18px/1.3 var(--font-s); letter-spacing: .04em }
-.share-manager p { color: var(--ink-60); font-size: 12.5px; line-height: 1.7 }
-.section-kicker { display: block; margin-bottom: 6px; color: var(--theme-accent-text, var(--accent-strong)); font-size: 11px; font-weight: 800; letter-spacing: .14em }
-.share-scopes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 14px }
-.share-scope { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-height: var(--control-h); padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 12.5px; color: var(--ink); cursor: pointer }
-.share-scope input { flex: none; width: 18px; height: 18px }
-.share-scope-copy { min-width: 0; overflow-wrap: anywhere }
-.share-scope-description { display: block; margin-top: 2px; color: var(--ink-60); font-size: 12px; font-weight: 400; line-height: 1.6 }
-.share-scope-status { display: block; margin-top: 2px; color: var(--ink-60); font-size: 11px; font-weight: 400 }
-.share-tag-sharing { margin-top: 8px }
-.share-scope:focus-within { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
-.share-private { margin-top: 8px }
-.share-scope-note { margin-top: 4px }
-.share-values { display: grid; gap: 8px; margin-top: 14px; min-width: 0 }
-.share-values label { display: grid; gap: 6px; min-width: 0; color: var(--ink-60); font-size: 11.5px; font-weight: 800 }
-.share-values input { width: 100%; min-width: 0; min-height: var(--control-h); box-sizing: border-box; padding: 5px 12px; color: var(--ink); font: 12px var(--font-d); font-weight: 400; }
-.share-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
-.share-code-actions { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line) }
-.share-button { min-height: var(--control-h); border: 1px solid var(--tea); border-radius: 999px; padding: 7px 12px; color: var(--on-strong); background: var(--tea); font: 700 12.5px var(--font-b); cursor: pointer }
-.share-button.visit { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; text-decoration: none; border-color: var(--accent); color: var(--theme-accent-text, var(--accent-strong)); background: transparent }
-.share-button.subtle { border-color: var(--line); color: var(--ink-60); background: transparent }
-.share-button.danger { border-color: var(--rouge); color: var(--theme-danger-text, var(--rouge)); background: transparent }
-.share-button:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
-.share-button:disabled { opacity: .5; cursor: not-allowed }
-.share-state,.share-message { margin-top: 14px }
-.share-state.is-error { color: var(--theme-danger-text, var(--rouge)) }
-.share-message { color: var(--theme-accent-text, var(--accent-strong)) }
-@media(max-width:640px) {
-  .share-manager { padding: 14px 16px }
-  .share-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .share-button { padding: 7px 9px; font-size: 12px }
-  .share-values input { font-size: 16px }
+.more-btn::after { content: ''; position: absolute; inset: -6px; }
+.state-tag { white-space: nowrap; }
+.link-actions .btn-line { min-width: 98px; }
+.link-url:focus-visible, .btn-icon:focus-visible { outline: 2px solid var(--field-focus); outline-offset: 2px; }
+.link-actions :disabled, .link-actions [aria-disabled="true"], .btn-solid:disabled { opacity: .5; cursor: not-allowed; }
+.dlg-body { overflow-wrap: anywhere; overscroll-behavior: contain; }
+.tag-preview-list strong { max-width: 45%; }
+.share-feedback { position: fixed; z-index: var(--z-toast); inset: auto 0 calc(86px + env(safe-area-inset-bottom)); width: fit-content; max-width: 85vw; margin: auto; padding: 8px 14px; border-radius: 10px; color: var(--on-strong); background: var(--tea); font-size: 13px; pointer-events: none; }
+.share-more { display: flex; width: fit-content; position: relative; flex: none; }
+.more-btn { display: inline-flex; align-items: center; gap: 5px; min-height: var(--control-h-sm); padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-60); font: 600 13px/1 var(--font-b); cursor: pointer; white-space: nowrap; transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
+.more-btn:disabled { opacity: .42; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .more-btn:hover:not(:disabled) { border-color: var(--field-line-hover); color: var(--ink); background: var(--cream); }
 }
-@media(max-width:360px) { .share-scopes { grid-template-columns: 1fr } }
-/* Compact mode belongs to the operator modal; the star page keeps the base presentation. */
-.share-manager.is-compact { container: account-share / inline-size; padding: 18px 24px calc(20px + env(safe-area-inset-bottom)); }
-.is-compact .share-overview { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.is-compact .share-summary { display: grid; gap: 4px; margin: 0; }
-.is-compact .share-summary strong { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; }
-.is-compact .share-summary strong::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-35); }
-.is-compact .share-summary.is-active strong { color: var(--theme-success-text, #257348); }
-.is-compact .share-summary.is-active strong::before { background: currentColor; }
-.is-compact .share-summary > span { padding-left: 17px; font-size: 12px; }
-.is-compact .share-overview > button { flex: none; margin-left: auto; }
-.is-compact .share-manager-heading { align-items: center; }
-.is-compact .share-immediate { grid-column: auto; margin: 0; text-align: right; font-size: 12px; }
-.is-compact .share-scopes { margin-top: 10px; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.is-compact .share-scope { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; box-sizing: border-box; min-height: 80px; padding: 12px 14px; border-radius: 10px; background: linear-gradient(110deg, var(--surface), var(--cream)); font-size: 14px; line-height: 1.5; }
-.is-compact .share-scope:hover { border-color: var(--accent); }
-.is-compact .share-scope-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--paper); color: var(--theme-strong-text, var(--tea)); }
-.is-compact .share-scope-copy { min-width: 0; font-weight: 700; }
-.is-compact .share-scope-description { display: block; margin-top: 2px; color: var(--ink-60); font-size: 12px; font-weight: 400; }
-.is-compact .share-scope-status { font-size: 11px; }
-.is-compact .share-scope-status.is-enabled { color: var(--theme-success-text, #257348); }
-.is-compact .share-scope input { appearance: none; position: relative; margin: 0; width: 40px; height: 24px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 20px; background: var(--ink-35); cursor: pointer; }
-.is-compact .share-scope input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); }
-.is-compact .share-scope input:checked { background: var(--tea); }
-.is-compact .share-scope input:checked::after { left: 18px; }
-.is-compact .share-scope input:disabled { opacity: .5; cursor: wait; }
-.is-compact .share-links-title { margin: 18px 0 0; font: 800 16px/1.4 var(--font-s); }
-.is-compact .share-values { grid-template-columns: minmax(0, 1fr); align-items: center; gap: 8px; box-sizing: border-box; min-height: 72px; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--cream); }
-.is-compact .share-values label { grid-template-columns: minmax(0, 1fr); gap: 4px; color: var(--ink); font-size: 13px; }
-.is-compact .share-values input { display: block; min-height: 22px; height: 22px; padding: 0; text-overflow: ellipsis; border: 0; border-radius: 3px; background: transparent; color: var(--ink-60); font: 12px/1.6 var(--font-b); }
-.is-compact .share-values input:focus { text-overflow: clip; outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.is-compact .share-values .share-actions { display: flex; justify-content: flex-end; flex-wrap: nowrap; }
-.is-compact .share-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: 36px; padding: 6px 10px; border-color: var(--line); border-radius: 8px; color: var(--ink); background: transparent; white-space: nowrap; }
-.is-compact .share-button.danger { border-color: var(--rouge); color: var(--theme-danger-text, var(--rouge)); }
-.is-compact .share-button:hover:not(:disabled) { background: var(--paper); }
-.is-compact .share-code-actions { display: block; margin-top: 10px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--cream); }
-.is-compact .share-code-actions summary { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 48px; padding: 12px 14px; border-radius: 10px; list-style: none; color: var(--theme-strong-text, var(--tea)); font-size: 13px; line-height: 1.8; cursor: pointer; }
-.is-compact .share-code-actions summary::-webkit-details-marker { display: none; }
-.is-compact .share-code-actions summary::marker { content: ''; }
-.is-compact .share-code-actions summary > span { flex: 1; min-width: 0; font-weight: 700; }
-.is-compact .share-code-actions summary > svg { flex: none; }
-.is-compact .share-code-actions summary:hover,.is-compact .share-code-actions[open] summary { background: var(--paper); }
-.is-compact .share-code-actions[open] .share-management-chevron { transform: rotate(180deg); }
-.is-compact .share-code-actions summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
-.is-compact .share-management-label { margin: 0; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; }
-.is-compact .share-code-actions > .share-button { margin: 0 0 12px 14px; }
-.is-compact .share-code-actions > .share-button + .share-button { margin-left: 8px; }
-@media(max-width:640px) {
-  .share-manager.is-compact { padding-inline: 16px; }
-  .is-compact .share-values input { height: 26px; font-size: 16px; }
-  .is-compact .share-button { min-height: var(--control-h); }
+.more-btn[aria-expanded="true"] { border-color: var(--field-line-hover); color: var(--ink); background: var(--cream); }
+
+.more-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--z-popover); min-width: 156px; padding: 4px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--field-pop-bg); box-shadow: var(--field-shadow); }
+.more-menu.above { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; max-height: min(240px, 55dvh); overflow: auto; }
+.menu-divider { height: 1px; margin: 4px 6px; background: var(--line); }
+.menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-h); padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: 600 13.5px/1 var(--font-b); text-align: left; cursor: pointer; white-space: nowrap; }
+.menu-item:disabled { opacity: .42; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .menu-item:hover:not(:disabled) { background: var(--field-option-hover); }
 }
-@container account-share (min-width: 580px) {
-  .is-compact .share-scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .is-compact .share-values { grid-template-columns: minmax(0, 1fr) auto; }
+.menu-item.is-danger { color: var(--theme-danger-text, var(--rouge)); }
+@media (hover: hover) and (pointer: fine) {
+  .menu-item.is-danger:hover:not(:disabled) { background: var(--theme-danger-wash, rgba(166, 81, 74, .08)); }
 }
-@container account-share (max-width: 360px) {
-  .is-compact .share-overview { align-items: flex-start; flex-wrap: wrap; }
-  .is-compact .share-immediate { max-width: 130px; }
-  .is-compact .share-code-actions > .share-button { display: flex; margin: 0 14px 12px; }
-  .is-compact .share-code-actions > .share-button + .share-button { margin-left: 14px; }
+
+.share-banner { margin: 0; padding: 11px 22px; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink-60); }
+
+/* 公开内容行 */
+.scope-list { display: flex; flex-direction: column; }
+.scope-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px 22px; }
+.scope-row + .scope-row { border-top: 1px solid var(--line); }
+.scope-row.is-sub { padding-top: 13px; padding-bottom: 13px; padding-left: 52px; background: var(--theme-wash, rgba(73, 59, 44, .03)); }
+.scope-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--field-bg-form); border: 1px solid var(--line); color: var(--theme-strong-text, var(--tea)); display: grid; place-items: center; flex: none; }
+.scope-icon.is-sub { width: 32px; height: 32px; border-radius: 8px; }
+.scope-copy { min-width: 0; }
+.scope-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.scope-title-line strong { font-size: 15px; font-weight: 700; color: var(--ink); }
+.scope-row.is-sub .scope-title-line strong { font-size: 14px; }
+.scope-desc { margin: 3px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-60); }
+
+/* 三态标签：公开中 / 未公开 / 暂不可用 */
+.state-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--ink-60); }
+.state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-35); }
+.state-tag.is-active { color: var(--theme-success-text, #257348); }
+.state-tag.is-active .state-dot { background: currentColor; }
+.state-tag.is-muted { color: var(--ink-35); }
+
+.scope-control { display: flex; align-items: center; }
+
+/* 简洁开关（仅引用项目 token，扩展触控热区） */
+.switch-wrap { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.switch-input { position: absolute; opacity: 0; width: 44px; height: 44px; margin: 0; left: -2px; cursor: pointer; }
+.switch-input:disabled { cursor: not-allowed; }
+.switch-track { pointer-events: none; position: relative; width: 42px; height: 24px; border-radius: 999px; border: 1px solid var(--field-line-hover); background: var(--field-bg-disabled); transition: background-color .18s ease, border-color .18s ease; }
+.switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); transition: transform .18s var(--ease); }
+.switch-input:checked + .switch-track { border-color: var(--field-on); background: var(--field-on); }
+.switch-input:checked + .switch-track::after { border-color: transparent; background: var(--field-check-ink); transform: translateX(18px); }
+.switch-input:focus-visible + .switch-track { box-shadow: 0 0 0 3px var(--field-ring); }
+.switch-input:disabled + .switch-track { opacity: .45; }
+
+/* 分享链接区 */
+.links-sec { padding: 16px 22px 18px; border-top: 1px solid var(--line); }
+.links-sec h3 { margin: 0 0 10px; font-size: 13.5px; font-weight: 700; color: var(--ink-60); }
+.links-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.link-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field-bg-form); }
+.link-info { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.link-label { flex: none; font-size: 13px; font-weight: 700; color: var(--ink); }
+.link-url { flex: 1; width: 0; border: 0; background: transparent; padding: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-d); font-size: 12.5px; color: var(--ink-60); }
+.link-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+
+.btn-icon { display: inline-grid; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-60); text-decoration: none; transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .btn-icon:hover { border-color: var(--field-line-hover); color: var(--ink); background: var(--cream); }
+}
+
+/* 统一按钮 */
+.btn-solid,
+.btn-line { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: var(--control-h); padding: 0 16px; border-radius: 8px; font: 700 13.5px/1 var(--font-b); cursor: pointer; white-space: nowrap; transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
+.btn-sm { min-height: var(--control-h-sm); padding: 0 12px; font-size: 13px; }
+.btn-solid { border: 1px solid var(--tea); background: var(--tea); color: var(--on-strong); }
+@media (hover: hover) and (pointer: fine) {
+  .btn-solid:hover:not(:disabled) { border-color: var(--accent); background: var(--accent); color: var(--on-strong); }
+}
+.btn-line { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .btn-line:hover:not(:disabled) { border-color: var(--field-line-hover); background: var(--cream); }
+}
+.btn-line.is-copied { border-color: var(--theme-success-line, #257348); color: var(--theme-success-text, #257348); }
+
+/* 弹窗（参照 AppDialog 样式） */
+.dlg-mask { position: fixed; inset: 0; z-index: var(--z-overlay-raised); display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--theme-overlay, rgba(73, 59, 44, .5)); backdrop-filter: blur(3px); }
+.dlg-box { width: 100%; max-width: 480px; max-height: calc(100dvh - 40px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); box-shadow: 0 40px 80px -30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.45); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px 0; }
+.dlg-title { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-s); font-weight: 900; font-size: 17px; letter-spacing: .03em; color: var(--ink); }
+.dlg-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.dlg-ic.ic-info { background: var(--theme-wash, rgba(73, 59, 44, .08)); color: var(--ink-60); }
+.dlg-close { width: var(--control-h-lg); height: var(--control-h-lg); border: 0; border-radius: 8px; background: transparent; color: var(--ink-60); display: grid; place-items: center; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .dlg-close:hover { background: var(--paper); color: var(--ink); }
+}
+
+.dlg-body { min-height: 0; overflow-y: auto; padding: 16px 20px 4px; }
+.dlg-note { margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--ink-60); }
+
+/* 能看到 / 看不到 清晰分区 */
+.visibility-grid { border: 1px solid var(--line); border-radius: 10px; background: var(--field-bg-form); padding: 12px 14px; }
+.vis-head { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13.5px; font-weight: 700; }
+.vis-head.is-can { color: var(--theme-success-text, #257348); }
+.vis-head.is-cannot { color: var(--ink-60); }
+.vis-list { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+.vis-divider { height: 1px; margin: 12px 0; background: var(--line); }
+.tag-preview-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tag-preview-list li { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 13.5px; line-height: 1.5; }
+.tag-preview-list strong { flex: none; color: var(--ink); }
+.tag-preview-list span { color: var(--ink-60); min-width: 0; }
+
+.dlg-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 20px 18px; }
+.dlg-foot .btn-solid,
+.dlg-foot .btn-line { min-height: var(--control-h-lg); padding: 0 20px; }
+
+@media (max-width: 767px) {
+  .share-banner { padding: 10px 16px; }
+  .scope-desc { text-wrap: balance; }
+  .scope-row { padding: 14px 16px; gap: 12px; }
+  .scope-row.is-sub { padding-left: 34px; }
+  .links-sec { padding: 14px 16px 16px; }
+  .link-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  .link-info { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .link-url { flex: none; width: 100%; }
+  .link-actions { width: 100%; }
+  .link-actions .btn-line { flex: 1; min-height: var(--control-h); }
+  .link-actions .btn-icon { width: var(--control-h); height: var(--control-h); }
+  .menu-item { min-height: 42px; font-size: 15px; }
+  .dlg-mask { padding: 16px; }
+  .dlg-foot .btn-solid,
+  .dlg-foot .btn-line { flex: 1; }
 }
 </style>

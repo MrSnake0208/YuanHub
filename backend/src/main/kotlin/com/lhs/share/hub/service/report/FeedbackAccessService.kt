@@ -99,6 +99,12 @@ class FeedbackAccessService(
         return grants.map { toResponse(it, scope, adminUserId) }.sortedBy { it.userName }
     }
 
+    @Transactional(transactionManager = "hubTransactionManager", readOnly = true)
+    fun reporterEmailFor(viewerId: String, reporterId: String): String? {
+        if (!authorizationService.hasRole(viewerId, AdminRole.SUPER_ADMIN)) return null
+        return userService.findByUsersId(listOf(reporterId))[reporterId]?.email?.takeIf { it.isNotBlank() }
+    }
+
     @Transactional(transactionManager = "hubTransactionManager")
     fun createCategory(adminUserId: String, label: String): FeedbackAreaOptionResponse {
         authorizationService.requirePermission(adminUserId, AdminPermission.ADMIN_FEEDBACK_ACCESS_MANAGE)

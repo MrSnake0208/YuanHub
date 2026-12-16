@@ -1,5 +1,5 @@
 <template>
-  <AuthLayout title="欢迎回来" sub="使用原邮箱和密码登录">
+  <AuthLayout title="欢迎回来" sub="登录 YuanHub 账号">
     <p v-if="route.query.loggedOut === '1'" class="logout-result" role="status">已退出登录。再次访问个人数据需要登录。</p>
     <p v-if="route.query.registered === '1'" class="logout-result" role="status">注册成功，请登录。</p>
     <form class="auth-form" @submit.prevent="onSubmit" novalidate>

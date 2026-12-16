@@ -25,12 +25,12 @@ function deferred() {
 }
 
 beforeEach(async () => {
-  fetch.mockRejectedValueOnce(new Error('offline'))
+  fetch.mockResolvedValueOnce(config({}))
   await loadInstanceFeatures()
   fetch.mockClear()
 })
 
-test('anonymous configuration ignores persistent flags, bad schema and non-boolean or missing keys', async () => {
+test('anonymous configuration filters invalid keys and keeps its snapshot on a bad schema', async () => {
   localStorage.setItem('instanceFeatures', JSON.stringify({ [analysis]: true }))
   expect(instanceAllows(analysis)).toBe(false)
   fetch.mockResolvedValueOnce(config({ [analysis]: 'true', [upload]: true, operatorReserve: true }))
@@ -48,7 +48,7 @@ test('anonymous configuration ignores persistent flags, bad schema and non-boole
   expect(instanceAllows(analysis)).toBe(true)
   fetch.mockResolvedValueOnce(config(undefined, 2))
   await loadInstanceFeatures()
-  expect(instanceAllows(analysis)).toBe(false)
+  expect(instanceAllows(analysis)).toBe(true)
 })
 
 test('sharing requires an explicit supported mode and its own view, independent of user search', async () => {
@@ -125,7 +125,7 @@ async function openReader() {
 
 const issued = { token_id: 'issued-000001', token: 'once', name: 'AI', created_at: '2026-01-01T00:00:00Z' }
 
-test('expiry clears plaintext, permits revocation and does not restore the secret on refresh', async () => {
+test('expiry keeps actions available without polling and clears plaintext independently', async () => {
   vi.useFakeTimers()
   fetch.mockResolvedValueOnce(config())
   await loadInstanceFeatures()
@@ -134,10 +134,12 @@ test('expiry clears plaintext, permits revocation and does not restore the secre
   await wrapper.get('.actions button').trigger('click')
   await flushPromises()
   expect(wrapper.get('input').element.value).toBe('once')
+  fetch.mockClear()
   vi.advanceTimersByTime(300000)
   await nextTick()
   expect(wrapper.find('input').exists()).toBe(false)
-  expect(wrapper.find('.actions').exists()).toBe(false)
+  expect(wrapper.find('.actions').exists()).toBe(true)
+  expect(fetch).not.toHaveBeenCalled()
   expect(wrapper.get('li').text()).toContain('000001')
   vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
   fetch.mockResolvedValueOnce(ok(null))
@@ -159,6 +161,7 @@ test('a late issuance across a failed refresh and recovery can be revoked but ne
   await flushPromises()
   fetch.mockRejectedValueOnce(new Error('offline'))
   await loadInstanceFeatures()
+  expect(instanceAllows(analysis)).toBe(true)
   fetch.mockResolvedValueOnce(config())
   await refreshInstanceFeatures()
   issue(ok(issued))

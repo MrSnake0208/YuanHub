@@ -11,14 +11,14 @@
       <section class="share-content"><div class="wrap">
         <form v-if="status === 'input'" class="share-entry" @submit.prevent="submit">
           <span class="section-kicker">公开查看</span><h2>输入星石分享码</h2>
-          <p>可粘贴分享码或本站分享链接。如果页面已重新加载，请重新打开原链接。</p>
+          <p>可粘贴分享码或本站分享链接。</p>
           <label for="star-share-token">星石分享码或分享链接</label>
           <div class="share-entry-row"><input id="star-share-token" v-model="input" autocomplete="off" :aria-invalid="!!inputError" :aria-describedby="inputError ? 'star-share-input-error' : undefined" placeholder="粘贴分享码或链接" /><button type="submit">查看星石背包</button></div>
           <p v-if="inputError" id="star-share-input-error" class="entry-error" role="alert">{{ inputError }}</p>
         </form>
         <div v-else-if="status === 'loading'" class="share-state" role="status" aria-live="polite"><h2>正在打开星石背包</h2><p>正在读取云端公开数据…</p></div>
         <div v-else-if="status === 'not-found'" class="share-state" role="alert">
-          <h2>这条分享暂时无法查看。</h2>
+          <h2>这条分享暂时无法查看</h2>
           <div class="state-actions">
             <button type="button" @click="load">重试</button>
             <button type="button" @click="reset">重新输入</button>
@@ -29,13 +29,11 @@
           <p>{{ loadError }}</p>
           <div class="state-actions">
             <button type="button" @click="load">重试</button>
-            <button type="button" @click="reset">重新输入</button>
           </div>
         </div>
         <template v-else>
-          <div class="share-toolbar"><p>云端状态保存于 <time :datetime="share.updated_at || undefined">{{ formatDate(share.updated_at) }}</time></p><div class="share-actions">
+          <div class="share-toolbar"><p v-if="share.has_state === false">暂无保存记录</p><p v-else>云端状态保存于 <time :datetime="share.updated_at || undefined">{{ formatDate(share.updated_at) }}</time></p><div class="share-actions">
             <button type="button" :disabled="refreshing" @click="load">{{ refreshing ? '刷新中…' : '刷新数据' }}</button>
-            <button type="button" @click="reset">重新输入</button>
           </div></div>
           <p v-if="refreshing" class="share-empty-note" role="status">正在读取最新云端背包…</p>
           <div v-if="share.has_state === false" class="share-state"><h2>暂无已保存的云端星石背包</h2><p>分享已开启，等待分享者保存云端数据。</p></div>

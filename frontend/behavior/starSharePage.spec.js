@@ -1,14 +1,14 @@
-import { captureShareEntry, clearShareEntry } from '../src/composables/useShareEntry.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import Page from '../src/pages/star/share.vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { viewStarShare } from '../src/api/shareView.js'
 import { deferred } from '../test-support/factories.js'
 vi.mock('../src/config/instanceFeatures.js', () => ({ instanceAllows: () => true, shareMode: () => 'full' }))
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
-  const route = reactive({ params: { token: '' } }), router = { push: vi.fn() }
+  const route = reactive({ fullPath: '' })
+  const router = { replace: vi.fn(path => { route.fullPath = path }) }
   return { useRoute: () => route, useRouter: () => router }
 })
 // jsdom 不加载嵌入模块和样式，使用同一组件的只读网格。
@@ -18,22 +18,22 @@ const code = '550e8400-e29b-41d4-a716-446655440000'
 const other = '550e8400-e29b-41d4-a716-446655440001'
 const data = { game: '如鸢', has_state: true, updated_at: '2026-10-14T00:00:00Z', inventory: [{ kind: 'main', quality: 'orange', name: '天府', level: 10 }] }
 const render = () => mount(Page, { global: { stubs: { RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true } } })
-beforeEach(() => { captureShareEntry('/star/share/' + code); useRouter().push.mockReset().mockResolvedValue(undefined); viewStarShare.mockReset().mockResolvedValue(data) })
+beforeEach(() => { useRoute().fullPath = '/star/share#code=' + code; useRouter().replace.mockClear(); viewStarShare.mockReset().mockResolvedValue(data) })
 it('纯码按星石入口，完整密探和星石链接尊重明确类型', async () => {
-  clearShareEntry()
+  useRoute().fullPath = '/star/share'
   const wrapper = render(); await flushPromises()
   await wrapper.get('input').setValue('https://x.test/star/share/' + code); await wrapper.get('form').trigger('submit')
   expect(wrapper.get('[role="alert"]').text()).toContain('请输入本站')
   expect(viewStarShare).not.toHaveBeenCalled()
   await wrapper.get('input').setValue('/operator/share#code=' + code); await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).toHaveBeenLastCalledWith({ name: 'operator-share' })
+  expect(useRouter().replace).toHaveBeenLastCalledWith('/operator/share#code=' + code)
   await wrapper.get('input').setValue(code); await wrapper.get('form').trigger('submit')
   expect(viewStarShare).toHaveBeenCalledExactlyOnceWith(code, expect.any(AbortSignal))
 })
 it('快速换码后迟到响应隔离；刷新读取最新等级', async () => {
   const a = deferred(), b = deferred()
   viewStarShare.mockImplementation(value => value === code ? a.promise : b.promise)
-  const wrapper = render(); captureShareEntry('/star/share/' + other); await flushPromises()
+  const wrapper = render(); useRoute().fullPath = '/star/share#code=' + other; await flushPromises()
   b.resolve({ ...data, game: '代号鸢' }); await flushPromises()
   a.resolve(data); await flushPromises()
   expect(wrapper.text()).toContain('代号鸢'); expect(wrapper.text()).not.toContain('如鸢')
@@ -63,7 +63,7 @@ it.each([
 })
 it('卸载后迟到响应不会改变后续分享页面', async () => {
   const late = deferred(); viewStarShare.mockReturnValueOnce(late.promise)
-  const first = render(); first.unmount(); captureShareEntry('/star/share/' + other)
+  const first = render(); first.unmount(); useRoute().fullPath = '/star/share#code=' + other
   const second = render(); await flushPromises(); late.resolve({ ...data, game: '旧账号' }); await flushPromises()
   expect(second.text()).not.toContain('旧账号')
 })
@@ -88,7 +88,7 @@ it('刷新保留品质、搜索、排序及网格节点，换码重置状态，�
   const old = deferred()
   viewStarShare.mockReturnValueOnce(old.promise)
   await wrapper.findAll('button').find(button => button.text() === '刷新数据').trigger('click')
-  captureShareEntry('/star/share/' + other); await flushPromises()
+  useRoute().fullPath = '/star/share#code=' + other; await flushPromises()
   old.resolve({ ...data, game: '旧账号' }); await flushPromises()
   expect(wrapper.text()).not.toContain('旧账号')
   expect(wrapper.findAll('select').slice(0, 2).map(node => node.element.value)).toEqual(['all', 'catalog'])

@@ -52,7 +52,7 @@ import { copyText } from '../utils/copyText.js'
 import { Bot, ChevronDown } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { API_BASE, request } from '../api/request.js'
-import { instanceAllows, refreshInstanceFeatures } from '../config/instanceFeatures.js'
+import { instanceAllows, lastInstanceRefreshFailure, refreshInstanceFeatures } from '../config/instanceFeatures.js'
 import { dialog } from '../utils/dialog.js'
 
 const props = defineProps({
@@ -97,6 +97,13 @@ function clearSecret() {
 }
 
 watch(allowed, value => { if (!value) clearSecret() }, { flush: 'sync' })
+// 入口可以继续显示，令牌明文仍需限时清除，刷新失败后也不展示迟到的密钥。
+watch(lastInstanceRefreshFailure, clearSecret, { flush: 'sync' })
+watch(created, (item, _, onCleanup) => {
+  if (!item) return
+  const timer = setTimeout(clearSecret, 5 * 60 * 1000)
+  onCleanup(() => clearTimeout(timer))
+})
 onBeforeUnmount(clearSecret)
 
 function canReveal(attempt) {

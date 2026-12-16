@@ -52,7 +52,7 @@ class FeedbackCategoryAuthorizationTest {
             mockk(
                 relaxed = true,
             ),
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), categories,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), categories, mockk(),
         )
     private val workflow =
         FeedbackWorkflowService(tickets, queries, mockk(relaxed = true), access, mockk(relaxed = true), categories, reports)

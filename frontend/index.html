@@ -17,16 +17,13 @@
   }
   const view = match[1].toLowerCase()
   const clean = '/' + view + '/share'
-  const raw = location.pathname + location.search + location.hash
-  if (raw === clean || (location.pathname === clean && /^\?__yh_boot=(retry|update)-\d+$/.test(location.search) && !location.hash)) return
-  // 在入口资源和启动恢复之前清址。完整格式由共用解析器判定。
-  const destination = view === 'operator' && location.search === '?view=star' ? '/star/share' : clean
+  if (location.pathname === clean && (!location.search || /^\?__yh_boot=(retry|update)-\d+$/.test(location.search))) return
+  const legacy = /^\/(operator|star)\/share\/([^/?#]+)(\?view=star)?$/.exec(location.pathname + location.search + location.hash)
+  const destination = legacy && (!legacy[3] || view === 'operator')
+    ? (legacy[3] ? '/star/share' : clean) + '#code=' + legacy[2]
+    : clean
   try {
     history.replaceState(null, '', destination)
-    window.takeShareEntry = () => {
-      delete window.takeShareEntry
-      return raw
-    }
   } catch { location.replace(destination) }
 })()
 </script>

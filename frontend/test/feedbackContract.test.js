@@ -402,7 +402,7 @@ test('列表和详情归一化后端 snake_case 与 ADMIN 消息', async () => {
     assert.equal(detail.messages[0].senderKind, 'ADMIN')
     assert.equal(detail.messages[0].isAdmin, true)
     assert.equal(detail.messages[0].author.userName, '管理员')
-    assert.equal(detail.messages[0].images[0].url, '')
+    assert.equal(detail.messages[0].images[0].url, '/media/1.webp')
     assert.equal(detail.messages[0].images[0].privateStorage, false)
     assert.deepEqual(detail.messages[0].files[0], {
       id: 'med_log',

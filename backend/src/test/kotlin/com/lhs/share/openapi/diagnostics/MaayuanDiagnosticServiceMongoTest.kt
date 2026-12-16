@@ -63,7 +63,7 @@ class MaayuanDiagnosticServiceMongoTest {
     private val queries = FeedbackTicketQueryRepository(mongo)
     private val reports = FeedbackReportService(
         tickets, queries, mockk(relaxed = true), assets, notifications, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-        mockk(relaxed = true), mockk(relaxed = true),
+        mockk(relaxed = true), mockk(relaxed = true), mockk(),
     )
     private val principal = com.lhs.share.openapi.OpenApiPrincipal("user-${UUID.randomUUID()}", "account")
     private val event = UUID.randomUUID().toString()

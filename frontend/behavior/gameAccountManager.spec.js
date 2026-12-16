@@ -351,7 +351,7 @@ async function chooseDifferentGame(wrapper) {
 
 const needsRevoke = { name: '大号', game: '代号鸢', requires_revocation: true, version: '"old"', revocation_version: '"revoke-a"' }
 
-it('撤销必须单独确认，提交成功后再次保存才会重新预判和修改游戏', async () => {
+it('一次确认撤销并保存，撤销成功后用重新预判的版本修改游戏', async () => {
   const { wrapper, list } = render()
   await chooseDifferentGame(wrapper)
   checkAccountGame.mockResolvedValueOnce(needsRevoke).mockResolvedValueOnce(needsRevoke)
@@ -361,13 +361,10 @@ it('撤销必须单独确认，提交成功后再次保存才会重新预判和�
   expect(revokeAccountShare).not.toHaveBeenCalled()
   expect(updateAccount).not.toHaveBeenCalled()
   revokeAccountShare.mockResolvedValueOnce({ account_id: 'a', requires_revocation: false })
-  await submit()
-  expect(revokeAccountShare).toHaveBeenCalledWith('a', '"revoke-a"')
-  expect(updateAccount).not.toHaveBeenCalled()
-  expect(list.value[0].game).toBe('代号鸢')
-  expect(panel().textContent).toContain('所属游戏尚未修改')
   updateAccount.mockResolvedValueOnce({ ...rows[0], game: '如鸢' })
   await submit()
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(revokeAccountShare).toHaveBeenCalledExactlyOnceWith('a', '"revoke-a"')
   expect(checkAccountGame).toHaveBeenCalledTimes(3)
   expect(updateAccount).toHaveBeenCalledWith('a', { game: '如鸢' }, '"fresh"')
   expect(list.value[0].game).toBe('如鸢')

@@ -114,8 +114,7 @@ export async function request(
   { method = "GET", body, auth = false, expectedUserId, betaPrompt = false, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
 ) {
   const gameChange = /^\/v1\/accounts\/[^/]+\/game(?:-check)?$/.test(path)
-  const sensitive = gameChange || /^\/(?:user\/(?:open-api\/tokens?|operator-match\/connections|integration-tokens)|v1\/operator\/training-run)(?:\/|\?|$)/.test(path) ||
-    /^\/v1\/admin\/feedback\/[^/]+\/reporter-contact$/.test(path)
+  const sensitive = gameChange || /^\/(?:user\/(?:open-api\/tokens?|operator-match\/connections|integration-tokens)|v1\/operator\/training-run)(?:\/|\?|$)/.test(path)
   // 只有绑定本人、没有明文密钥的只读列表允许在同一会话内续期一次。
   const connectionList = auth && expectedUserId && method === 'GET' && body === undefined &&
     ['/user/open-api/tokens', '/user/operator-match/connections', '/user/integration-tokens'].includes(path)
@@ -306,7 +305,7 @@ export async function request(
     }
     if (auth && res.status === 409 && ['account_confirmation_required', 'purpose_review_required'].includes(payload?.error?.code)) {
       if (usedToken === store?.accessToken && typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('yuanhub:choices-required'))
+        window.dispatchEvent(new CustomEvent('yuanhub:choices-required', { detail: payload.error.code }))
       }
       throw betaFailure
     }

@@ -57,7 +57,7 @@ export function normalizeFeedbackMessage(message) {
       : Boolean(message.isAdmin ?? message.is_admin ?? false),
     createdAt: message.createdAt ?? message.created_at ?? null,
     images: Array.isArray(message.images) ? message.images.map(image => ({
-      ...image, url: '', privateStorage: (image.privateStorage ?? image.private_storage) === true
+      ...image, privateStorage: (image.privateStorage ?? image.private_storage) === true
     })) : [],
     files: Array.isArray(message.files)
       ? message.files.map(file => ({
@@ -357,13 +357,7 @@ export async function getManagedFeedback(id) {
     `/v1/admin/feedback/${encodeURIComponent(id)}`, { auth: true, cache: 'no-store' }
   )
   const report = normalizeFeedback(detail)
-  return { ...report, parking: report.parking ?? null }
-}
-
-export function revealReporterContact(id, purpose, password, expectedUserId, signal) {
-  return request(`/v1/admin/feedback/${encodeURIComponent(id)}/reporter-contact`, {
-    method: 'POST', auth: true, cache: 'no-store', expectedUserId, signal, body: { purpose, password }
-  })
+  return { ...report, parking: report.parking ?? null, reporterEmail: reporterEmail ?? reporter_email ?? null }
 }
 
 export function downloadFeedbackAttachment(reportId, mediaId) {

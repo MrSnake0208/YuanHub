@@ -1,11 +1,7 @@
 <template>
   <VersionUpdateBanner v-if="isWebBuild" />
   <CalendarReminderDialog v-if="isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)" />
-  <aside v-if="choicePrompt" class="choice-prompt" role="status">
-    <span>{{ choicePrompt }}</span>
-    <RouterLink to="/user/profile#account-choices">说明与选择</RouterLink>
-  </aside>
-  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <a class="skip-link" href="#main-content" @click="skipShareHeader">跳到主要内容</a>
   <Transition name="route-loader">
     <div
       v-if="routeLoadingState.active"
@@ -30,7 +26,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { accountChoices, clearChoices, refreshChoices } from '@/store/accountChoices.js'
 import { clearAllReadCache } from '@/api/readCache.js'
 import { useRoute, useRouter } from 'vue-router'
@@ -48,6 +44,7 @@ import { betaCommunity } from '@/store/betaCommunity.js'
 import { startNotificationRealtime } from '@/store/notificationRealtime.js'
 import { betaLandingFor } from '@/utils/betaAccess.js'
 import { activeAccount } from '@/store/activeAccount.js'
+import { modalFocusState } from '@/composables/useModalFocus.js'
 import { dialog } from '@/utils/dialog.js'
 import { stopAccountEventStream, subscribeAccountEvents, syncAccountEventStream } from '@/store/accountEvents.js'
 import { routeLoadingState } from '@/router/index.js'
@@ -72,15 +69,41 @@ const BETA_ACCESS_PROMPT_COOLDOWN_MS = 3_000
 const router = useRouter()
 const route = useRoute()
 
-const choicePrompt = computed(() => {
-  const value = accountChoices.value
-  if (!value || value.owner !== auth.userInfo?.id || route.name === 'profile' || ['operator-share', 'star-share'].includes(route.name)) return ''
-  const state = value.state
-  if (!state) return ''
-  if (state.restricted) return '请核对使用条件，普通云端服务、分享和工具调用已暂停。'
-  return ''
-})
+function skipShareHeader(event) {
+  if (!['operator-share', 'star-share'].includes(route.name)) return
+  const main = document.getElementById('main-content')
+  if (!main) return
+  event.preventDefault()
+  main.tabIndex = -1
+  main.focus({ preventScroll: true })
+  main.scrollIntoView()
+}
+
+const CHOICES_DISMISSED_KEY = 'yuanhub:choices-dismissed:v1'
+let choicesDismissed = false
+try { choicesDismissed = sessionStorage.getItem(CHOICES_DISMISSED_KEY) === '1' } catch { /* 存储不可用时仅在当前页面记住选择。 */ }
+
 function checkChoices() { if (!document.hidden) void refreshChoices(auth) }
+
+async function onChoicesRequired(event) {
+  checkChoices()
+  if (event.detail === 'purpose_review_required' || choicesDismissed) return
+  if (dialog._state.visible || modalFocusState.active || betaCommunity.visible) return
+  if (['profile', 'operator-share', 'star-share'].includes(route.name)) return
+  const confirmed = await dialog.confirm({
+    title: '需要先确认用户协议',
+    message: '确认后可以继续使用同步、分享和工具连接。',
+    confirmText: '去确认',
+    cancelText: '稍后'
+  })
+  if (confirmed) {
+    await router.push('/user/profile#account-choices')
+  } else {
+    choicesDismissed = true
+    try { sessionStorage.setItem(CHOICES_DISMISSED_KEY, '1') } catch { /* 保留内存标记。 */ }
+  }
+}
+
 watch([() => auth.userInfo?.id, () => auth.accessToken, () => auth.endingSession], () => {
   clearChoices()
   checkChoices()
@@ -170,7 +193,7 @@ async function promptOperatorMonitor(message) {
 }
 
 onMounted(function () {
-  window.addEventListener('yuanhub:choices-required', checkChoices)
+  window.addEventListener('yuanhub:choices-required', onChoicesRequired)
   document.addEventListener('visibilitychange', checkChoices)
   resetMonitorPromptForFreshNavigation()
   stopBetaAccessPrompt = subscribeBetaAccessBlocked(promptBetaAccess)
@@ -229,7 +252,7 @@ onMounted(function () {
 })
 
 onBeforeUnmount(function () {
-  window.removeEventListener('yuanhub:choices-required', checkChoices)
+  window.removeEventListener('yuanhub:choices-required', onChoicesRequired)
   document.removeEventListener('visibilitychange', checkChoices)
   if (stopWatch) stopWatch()
   if (stopEventPrompt) stopEventPrompt()
@@ -242,8 +265,3 @@ onBeforeUnmount(function () {
   stopAccountEventStream()
 })
 </script>
-
-<style scoped>
-.choice-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 8px 16px; font-size: 14px; color: var(--ink); background: var(--cream); }
-.choice-prompt a { text-decoration: underline; text-underline-offset: 3px; padding-block: 6px; font-weight: 700; }
-</style>

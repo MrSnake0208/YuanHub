@@ -89,12 +89,12 @@ data class FeedbackAutomationDetailResponse(
     val diagnosticReport: FeedbackDiagnosticSummary? = null,
 ) {
     companion object {
-        fun from(source: FeedbackReportResponse) = FeedbackAutomationDetailResponse(
+        fun from(source: FeedbackReportResponse, reporterEmail: String?) = FeedbackAutomationDetailResponse(
             id = source.id,
             source = source.source,
             diagnosticReport = source.diagnosticReport,
             title = source.title,
-            reporterEmail = null,
+            reporterEmail = reporterEmail,
             content = source.content,
             type = source.type,
             area = source.area,

@@ -1,6 +1,7 @@
 package com.lhs.share.hub.service.report
 
 import com.lhs.share.common.utils.IpUtil
+import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.config.feature.Feature
 import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
@@ -64,6 +65,7 @@ class FeedbackReportService(
     private val consent: ConsentService,
     private val workflowEvents: FeedbackWorkflowEventRepository,
     private val categories: FeedbackCategoryService,
+    private val properties: ShareProperties,
     private val features: FeatureSettings = FeatureSettings.current,
 ) {
     private val random = SecureRandom()
@@ -1111,7 +1113,7 @@ class FeedbackReportService(
                 images = msg.images.map { img ->
                     FeedbackMessageResponse.ImageInfo(
                         id = img.id,
-                        url = "",
+                        url = if (img.url.isBlank()) "" else toPublicMediaUrl(img.url),
                         privateStorage = img.url.isBlank(),
                     )
                 },
@@ -1197,6 +1199,12 @@ class FeedbackReportService(
             createdAt = ticket.createdAt,
             updatedAt = ticket.updatedAt,
         )
+    }
+
+    private fun toPublicMediaUrl(url: String): String {
+        val normalized = url.trim()
+        if (!normalized.startsWith('/')) return url
+        return properties.info.publicBaseUrl.trimEnd('/') + normalized
     }
 }
 

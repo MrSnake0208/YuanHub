@@ -1,32 +1,9 @@
-/* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (max-width: 1199px) {
-.back { position: absolute; top: 18px; left: 22px; font-size: 12.5px; }
-.back a { font-weight: 600; }
-.auth-form { margin-top: 26px; display: flex; flex-direction: column; gap: 14px; }
-.field label { display: block; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; letter-spacing: .04em; }
-.field label em { font-style: normal; }
-.input-wrap input {
-  width: 100%;
-  padding: 12px 14px; font-size: 14px; font-family: var(--font-b);
-}
-.split-row { display: flex; gap: 10px; align-items: center; }
-.split-row .input-wrap { flex: 1; }
-.code-btn {
-  flex: none; padding: 0 16px; height: var(--control-h);
-  font-size: 12.5px; font-weight: 800; font-family: var(--font-b); white-space: nowrap;
-}
-.field-err { margin-top: 5px; font-size: 12px; font-weight: 600; }
-.form-err {
-  display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; padding: 9px 12px;
-}
-.form-err .dot { width: 6px; height: 6px; flex: none; }
-.btn-submit {
-  margin-top: 4px; padding: 14px 0; font-size: 15px;
-  font-weight: 800; font-family: var(--font-b); letter-spacing: .14em;
-}
-.btn-submit:hover:not(:disabled) { transform: translateY(-2px); }
-.auth-switch {
-  margin-top: 22px; padding-top: 16px;
-  text-align: center; font-size: 13px;
-}
+@media (max-width: 767px) {
+  .register-page :deep(.auth-head .auth-title) { font-size: 26px; }
+  .register-page :deep(.auth-sec) { padding-top: 18px; }
+  .register-page :deep(.auth-card) { padding: 20px 20px 24px; border-radius: 18px; }
+  .input-slot, .field > input { min-height: 42px; font-size: 16px; }
+  .input-slot input { min-height: 40px; font-size: 16px; }
+  .slot-action { min-height: 40px; padding: 0 11px; }
+  .agree-err { margin-left: 30px; }
 }

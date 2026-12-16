@@ -79,13 +79,11 @@
                 aria-haspopup="dialog"
                 @click="openLightbox(msg, image, $event.currentTarget)"
               >
-                <span v-if="!image.privateStorage" class="detail-media-fallback">旧图不再展示</span>
-                <span v-else-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</span>
+                <span v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</span>
                 <span v-else-if="image.privateStorage && !imageSource(image)" role="status">正在加载截图…</span>
                 <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
               </button>
             </div>
-            <small v-if="msg.images?.some(image => !image.privateStorage)">原图片可能仍能通过旧链接打开。</small>
             <div v-if="msg.files && msg.files.length" class="detail-file-list">
               <div v-for="file in msg.files" :key="file.id" class="detail-file-row">
                 <component :is="fileIcon(file)" :size="20" aria-hidden="true" />
@@ -211,7 +209,7 @@ function messageClasses(message) {
 
 const failedImages = ref(new Set())
 const privateImageUrls = ref({})
-function imageSource(image) { return image.privateStorage ? privateImageUrls.value[image.id] : '' }
+function imageSource(image) { return image.privateStorage ? privateImageUrls.value[image.id] : image.url }
 watch(() => [props.item?.id, ...(props.item?.messages || []).flatMap(message => (message.images || []).filter(image => image.privateStorage).map(image => image.id))], async ([id, ...imageIds], _, onCleanup) => {
   let active = true
   const urls = []

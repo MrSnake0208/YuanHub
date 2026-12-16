@@ -125,15 +125,17 @@ function expectNoHandlers(router, expected) {
   assert.equal(router.afterEachCount(), expected)
 }
 
-test('分享入口在启动恢复前清址，原地址只交给路由一次', () => {
+test('分享入口在启动恢复前转换旧链接，保留新链接与隐私标记', () => {
   const html = readSource('../index.html')
   const match = /<script id="share-entry">([\s\S]*?)<\/script>/.exec(html)
   assert.ok(match.index < html.indexOf('<script id="startup-recovery">'))
   const code = '9e20a90e-7205-41bf-abd7-3e860e367bfa'
   for (const [path, clean] of [
-    ['/operator/share/' + code, '/operator/share'],
-    ['/operator/share/' + code + '?view=star', '/star/share'],
-    ['/star/share#code=' + code, '/star/share'],
+    ['/operator/share/' + code, '/operator/share#code=' + code],
+    ['/operator/share/' + code + '?view=star', '/star/share#code=' + code],
+    ['/star/share#code=' + code, null],
+    ['/star/share/' + code, '/star/share#code=' + code],
+    ['/operator/share#code=' + code, null],
     ['/STAR/share/' + code, '/star/share'],
     ['/operator/share?code=' + code, '/operator/share'],
     ['/inventory', null],
@@ -148,10 +150,9 @@ test('分享入口在启动恢复前清址，原地址只交给路由一次', ()
       document: { createElement: () => ({}), head: { append: item => { meta[item.name] = item.content } } }
     })
     assert.deepEqual(calls, clean ? [[null, '', clean]] : [])
-    if (clean) {
-      assert.equal(window.takeShareEntry(), path)
+    if (path !== '/inventory') {
       assert.equal(meta.referrer, 'no-referrer')
-      assert.match(meta.robots, /noindex/)
+      assert.equal(meta.robots, 'noindex,nofollow,noarchive,nosnippet')
     }
     assert.equal(window.takeShareEntry, undefined)
   }

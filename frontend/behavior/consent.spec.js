@@ -17,6 +17,7 @@ vi.mock('../src/store/auth.js', async () => {
 })
 vi.mock('../src/store/beta.js', () => ({ beta: { setIdentity: vi.fn(), requireAccess: vi.fn(async () => true) } }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn(async () => true) } }))
+const mountChoices = () => mount(AccountChoices, { global: { stubs: { Teleport: true } } })
 const register = () => mount(Register, { global: { stubs: { AuthLayout: { template: '<div><slot/></div>' }, RouterLink: RouterLinkStub, BetaNotice: true } } })
 const terms = { kind: 'S', id: 'v1', summary: '本次服务约定' }
 const privacy = { kind: 'P', id: 'p2', summary: '说明本单用途' }
@@ -32,6 +33,7 @@ const response = data => fetch.mockImplementationOnce(() => ok(data))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   clearChoices()
   auth.userInfo = { id: 'alice' }
   auth.accessToken = 'session'
@@ -44,43 +46,56 @@ async function fill(wrapper) {
   await wrapper.get('#register-confirm').setValue('fixture-password')
   await wrapper.get('#register-code').setValue('ABC123')
 }
-async function getCode() {
+async function getCode({ uncheckedFirst = false } = {}) {
   response(docs)
   const wrapper = register()
   await flushPromises()
   await wrapper.get('#register-email').setValue('owner@example.com')
-  expect(wrapper.get('.code-btn').element.disabled).toBe(true)
-  expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(2)
+  expect(wrapper.get('.code-btn').element.disabled).toBe(false)
+  expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(1)
   expect(wrapper.get('#registration-terms').element.checked).toBe(false)
-  expect(wrapper.get('#registration-adult').element.checked).toBe(false)
-  expect(wrapper.text()).toContain(privacy.summary)
-  await wrapper.get('#registration-adult').setValue(true)
+  expect(wrapper.get('.agree-label a[href$="/P/versions/p2"]').attributes('target')).toBe('_blank')
   response(start)
   response(receipt)
+  if (uncheckedFirst) {
+    fetch.mockImplementationOnce(() => error(422, 'registration_precondition_missing'))
+    await wrapper.get('.code-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#registration-terms').element.checked).toBe(false)
+    expect(wrapper.get('.code-btn').element.disabled).toBe(false)
+  }
+  await wrapper.get('#registration-terms').setValue(true)
   response({})
   await wrapper.get('.code-btn').trigger('click')
   await flushPromises()
   return wrapper
 }
 
-it('发码前只声明年龄和展示说明，注册时另行接受，凭据只在请求体中', async () => {
-  const wrapper = await getCode()
+it('未勾选时发码不代用户声明成年，注册提交时同时确认年龄和协议，凭据只在请求体中', async () => {
+  const wrapper = await getCode({ uncheckedFirst: true })
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-    '/v1/public/documents', '/user/registration/start', '/user/registration/display', '/user/sendRegistrationToken'
+    '/v1/public/documents', '/user/registration/start', '/user/registration/display',
+    '/user/sendRegistrationToken', '/user/sendRegistrationToken'
   ])
   const send = JSON.parse(fetch.mock.calls[3][1].body)
-  expect(send.confirmation).toMatchObject({ generation: 0, adult: true, notice: receipt })
+  expect(send.confirmation).toMatchObject({ generation: 0, adult: false, notice: receipt })
   expect(send.confirmation).not.toHaveProperty('accept_terms')
+  const retry = JSON.parse(fetch.mock.calls[4][1].body)
+  expect(retry.confirmation).toMatchObject({ generation: 0, adult: true, notice: receipt })
+  expect(retry.confirmation).not.toHaveProperty('accept_terms')
   await fill(wrapper)
+  await wrapper.get('#registration-terms').setValue(false)
+  expect(wrapper.get('[type="submit"]').element.disabled).toBe(false)
   await wrapper.get('form').trigger('submit')
-  expect(fetch).toHaveBeenCalledTimes(4)
+  expect(wrapper.get('#registration-terms').attributes('aria-invalid')).toBe('true')
+  expect(fetch).toHaveBeenCalledTimes(5)
   await wrapper.get('#registration-terms').setValue(true)
   response({ id: 'created' })
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  const [url, config] = fetch.mock.calls[4]
+  const [url, config] = fetch.mock.calls[5]
   expect(url).toBe('/user/register')
-  expect(JSON.parse(config.body).confirmation).toMatchObject({ generation: 1, flow: 'flow', notice: receipt, accept_terms: true })
+  expect(JSON.parse(config.body).confirmation).toMatchObject({ generation: 1, flow: 'flow', notice: receipt, adult: true, accept_terms: true })
   for (const [, opts] of fetch.mock.calls) {
     expect(opts).toMatchObject({ cache: 'no-store', redirect: 'error', credentials: 'omit' })
     expect(opts.headers?.Authorization).toBeUndefined()
@@ -92,12 +107,10 @@ it('发码前只声明年龄和展示说明，注册时另行接受，凭据只�
 it('更换邮箱取消旧流程并清除发码代次和勾选', async () => {
   const wrapper = await getCode()
   await fill(wrapper)
-  await wrapper.get('#registration-terms').setValue(true)
   response({})
   await wrapper.get('#register-email').setValue('other@example.com')
   expect(wrapper.get('#register-code').element.value).toBe('')
   expect(wrapper.get('#registration-terms').element.checked).toBe(false)
-  expect(wrapper.get('#registration-adult').element.checked).toBe(false)
   expect(fetch.mock.calls.at(-1)[0]).toBe('/user/registration/cancel')
   wrapper.unmount()
 })
@@ -105,7 +118,6 @@ it('更换邮箱取消旧流程并清除发码代次和勾选', async () => {
 it('注册请求丢失响应后只核对本次回执，禁止自动重放注册', async () => {
   const wrapper = await getCode()
   await fill(wrapper)
-  await wrapper.get('#registration-terms').setValue(true)
   fetch.mockRejectedValueOnce(new Error('offline'))
   await wrapper.get('form').trigger('submit')
   await flushPromises()
@@ -136,10 +148,10 @@ it('只解析本站和已声明旧站的分享码，不访问旧站或任意外�
 
 it('原账号继续使用时没有补勾、倒计时或重新确认按钮', async () => {
   accountChoices.value = { owner: 'alice', docs, state: { ...state, continuing: true, restricted: false, review: [] } }
-  const wrapper = mount(AccountChoices)
+  const wrapper = mountChoices()
   expect(wrapper.find('input[type=checkbox]').exists()).toBe(false)
-  expect(button(wrapper, '核对使用条件')).toBeUndefined()
-  expect(button(wrapper, '撤回用户协议')).toBeUndefined()
+  expect(wrapper.find('.choice-action-bar').exists()).toBe(false)
+  expect(wrapper.find('.more-btn').exists()).toBe(false)
   expect(fetch).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -147,13 +159,18 @@ it('原账号继续使用时没有补勾、倒计时或重新确认按钮', asyn
 it('仅用途更新时只记录主动查看的说明，不要求再确认、不提交接受或年龄', async () => {
   const previous = { ...state, continuing: true, restricted: false, needs_age: false }
   accountChoices.value = { owner: 'alice', docs, state: previous }
-  const wrapper = mount(AccountChoices)
-  expect(button(wrapper, '核对使用条件')).toBeUndefined()
+  const wrapper = mountChoices()
+  expect(wrapper.find('.check-group').exists()).toBe(false)
   expect(fetch).not.toHaveBeenCalled()
   response(notice)
   response(receipt)
   response({ ...previous, notice_version: privacy.id, review: [], version: '"shown"' })
   await button(wrapper, '查看用途更新').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="dialog"]').text()).toContain(privacy.summary)
+  expect(wrapper.find('input').exists()).toBe(false)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/user/notice/start', '/user/notice/display', '/user/choices/decisions'])
   expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({
@@ -161,7 +178,6 @@ it('仅用途更新时只记录主动查看的说明，不要求再确认、不�
   })
   expect(wrapper.find('form').exists()).toBe(false)
   expect(wrapper.find('input').exists()).toBe(false)
-  expect(wrapper.text()).toContain(privacy.summary)
   expect(accountChoices.value.state.accepted).toBe(false)
   wrapper.unmount()
 })
@@ -170,10 +186,10 @@ it('查看说明返回时保留未提交的勾选，版本变化后清空且不�
   response(docs)
   response(state)
   await refreshChoices(auth)
-  const wrapper = mount(AccountChoices)
+  const wrapper = mountChoices()
   response(notice)
   response(receipt)
-  await button(wrapper, '核对使用条件').trigger('click')
+  await button(wrapper, '重新确认协议').trigger('click')
   await flushPromises()
   await wrapper.get('input').setValue(true)
   response({ ...docs })
@@ -192,10 +208,10 @@ it('查看说明返回时保留未提交的勾选，版本变化后清空且不�
 
 it('旧会话的确认结果和待提交选择不能覆盖新账号', async () => {
   accountChoices.value = { owner: 'alice', docs, state }
-  const wrapper = mount(AccountChoices)
+  const wrapper = mountChoices()
   response(notice)
   response(receipt)
-  await button(wrapper, '核对使用条件').trigger('click')
+  await button(wrapper, '重新确认协议').trigger('click')
   await flushPromises()
   for (const input of wrapper.findAll('input[type=checkbox]')) await input.setValue(true)
   let finish
@@ -216,17 +232,19 @@ it('撤回需要明确确认且不要求重复展示，冲突后不自动提交'
   response(docs)
   response({ ...state, accepted: true, adult: true, restricted: false })
   await refreshChoices(auth)
-  const wrapper = mount(AccountChoices)
+  const wrapper = mountChoices()
   dialog.confirm.mockResolvedValueOnce(false)
+  await wrapper.get('.more-btn').trigger('click')
   await button(wrapper, '撤回用户协议').trigger('click')
   await flushPromises()
   expect(fetch).toHaveBeenCalledTimes(2)
   fetch.mockImplementationOnce(() => error(409, 'choice_changed'))
+  await wrapper.get('.more-btn').trigger('click')
   await button(wrapper, '撤回用户协议').trigger('click')
   await flushPromises()
   expect(fetch).toHaveBeenCalledTimes(3)
   expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toMatchObject({ action: 'withdraw' })
-  expect(wrapper.text()).toContain('刷新记录')
+  expect(wrapper.get('[role="alert"] button').element.disabled).toBe(false)
   wrapper.unmount()
 })
 
@@ -271,8 +289,7 @@ it.each(['/user/open-api/tokens/id/secret', '/user/operator-match/connections/id
 
 it.each([
   ['POST', '/user/open-api/token'], ['PATCH', '/user/open-api/tokens/a/scopes'], ['DELETE', '/user/operator-match/connections/id'],
-  ['PUT', '/v1/operator/training-run?account_id=a'], ['POST', '/v1/operator/training-run/batches/id/resolve?account_id=a'],
-  ['POST', '/v1/admin/feedback/rpt1/reporter-contact']
+  ['PUT', '/v1/operator/training-run?account_id=a'], ['POST', '/v1/operator/training-run/batches/id/resolve?account_id=a']
 ])('%s %s 登录失效不刷新重放', async (method, path) => {
   fetch.mockImplementationOnce(() => error(401, 'login_required'))
   await expect(request(path, { method, auth: true, body: {} })).rejects.toMatchObject({ status: 401 })

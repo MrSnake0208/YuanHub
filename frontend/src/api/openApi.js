@@ -53,9 +53,3 @@ export function deleteOpenApiToken(tokenId, version, expectedUserId) {
     method: 'DELETE', auth: true, expectedUserId, headers: versionHeaders(version)
   })
 }
-
-export function getConnectionFirstSync(tokenId, expectedUserId) {
-  return request('/user/open-api/tokens/' + encodeURIComponent(tokenId) + '/first-sync', {
-    auth: true, expectedUserId, cache: 'no-store'
-  })
-}

@@ -1,16 +1,15 @@
-import { captureShareEntry, clearShareEntry } from '../src/composables/useShareEntry.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import SharePage from '../src/pages/operator/share.vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getOperatorCatalog, viewOperatorShare } from '../src/api/operator.js'
 import { deferred, operatorFixture } from '../test-support/factories.js'
 import { installViewport } from '../test-support/viewport.js'
 vi.mock('../src/config/instanceFeatures.js', () => ({ instanceAllows: () => true, shareMode: () => 'full' }))
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
-  const route = reactive({ params: { token: '' } })
-  const router = { push: vi.fn() }
+  const route = reactive({ fullPath: '' })
+  const router = { replace: vi.fn(path => { route.fullPath = path }) }
   return { useRoute: () => route, useRouter: () => router }
 })
 // Deliberately export only reads: importing a command into this public page will fail the test suite.
@@ -22,8 +21,8 @@ const operator = operatorFixture({ id: 'char_001_test', name: '只读密探' })
 const share = { game: '如鸢', catalog_version: 'fixture', updated_at: '2026-09-19T00:00:00Z', entries: { [operator.id]: operator.growth } }
 let media
 beforeEach(() => {
-  captureShareEntry('/operator/share/' + tokenA)
-  useRouter().push.mockReset().mockResolvedValue(undefined)
+  useRoute().fullPath = '/operator/share#code=' + tokenA
+  useRouter().replace.mockClear()
   getOperatorCatalog.mockReset().mockResolvedValue({ operators: [operator] })
   viewOperatorShare.mockReset().mockResolvedValue(share)
   media = new EventTarget(); media.matches = false
@@ -78,7 +77,7 @@ it('快速切换分享代码时，旧请求结果不得污染新代码页面', a
   const first = deferred(), second = deferred()
   viewOperatorShare.mockImplementation(token => token === tokenA ? first.promise : second.promise)
   const wrapper = render()
-  captureShareEntry('/operator/share/' + tokenB); await flushPromises()
+  useRoute().fullPath = '/operator/share#code=' + tokenB; await flushPromises()
   second.resolve({ ...share, game: '代号鸢' }); await flushPromises()
   first.resolve(share); await flushPromises()
   expect(wrapper.text()).toContain('代号鸢')
@@ -126,59 +125,60 @@ it.each([
 })
 
 it('完整链接输入后返回输入框保留原值，可修改分享码', async () => {
-  clearShareEntry()
+  useRoute().fullPath = '/operator/share'
   const wrapper = render(); await flushPromises()
   const link = 'http://127.0.0.1/operator/share/' + tokenA
   await wrapper.get('input').setValue(link)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).not.toHaveBeenCalled()
-  captureShareEntry('/operator/share/' + tokenA); await flushPromises()
+  expect(useRouter().replace).toHaveBeenLastCalledWith('/operator/share#code=' + tokenA)
+  await flushPromises()
   await wrapper.findAll('button').find(button => button.text() === '重新输入').trigger('click')
-  clearShareEntry(); await flushPromises()
+  expect(useRouter().replace).toHaveBeenLastCalledWith('/operator/share')
+  await flushPromises()
   expect(wrapper.get('input').element.value).toBe(link)
   await wrapper.get('input').setValue(tokenB)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).not.toHaveBeenCalled()
+  expect(useRouter().replace).toHaveBeenLastCalledWith('/operator/share#code=' + tokenB)
 })
 
 it('外部路由换码后返回输入框不回显直达代码，迟到的图鉴错误不污染新页面', async () => {
   const firstCatalog = deferred()
   getOperatorCatalog.mockReturnValueOnce(firstCatalog.promise)
   const wrapper = render(); await flushPromises()
-  captureShareEntry('/operator/share/' + tokenB); await flushPromises()
+  useRoute().fullPath = '/operator/share#code=' + tokenB; await flushPromises()
   firstCatalog.reject(Object.assign(new Error('old 404'), { status: 404 })); await flushPromises()
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  clearShareEntry(); await flushPromises()
+  useRoute().fullPath = '/operator/share'; await flushPromises()
   expect(wrapper.get('input').element.value).toBe('')
 })
 it('非法代码由实际表单反馈，无 API 请求或路由跳转', async () => {
-  clearShareEntry()
+  useRoute().fullPath = '/operator/share'
   const wrapper = render(); await flushPromises()
   await wrapper.get('input').setValue('invalid token')
   await wrapper.get('form').trigger('submit')
   expect(wrapper.get('[role="alert"]').text()).toContain('请输入本站')
   expect(viewOperatorShare).not.toHaveBeenCalled()
-  expect(useRouter().push).not.toHaveBeenCalled()
+  expect(useRouter().replace).not.toHaveBeenCalled()
 })
 
-it('独立公开页保留输入标题和内存查询，不受弹窗紧凑入口影响', async () => {
-  clearShareEntry()
+it('独立公开页保留输入标题并用地址中的分享码查询，不受弹窗紧凑入口影响', async () => {
+  useRoute().fullPath = '/operator/share'
   const wrapper = render(); await flushPromises()
   expect(wrapper.get('.share-entry h2').text()).toBe('输入 BOX 分享码')
   expect(wrapper.get('.share-entry button').text()).toBe('查看密探 BOX')
   expect(wrapper.find('.share-entry-notice').exists()).toBe(false)
   await wrapper.get('input').setValue(tokenA)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).not.toHaveBeenCalled()
+  expect(useRouter().replace).toHaveBeenLastCalledWith('/operator/share#code=' + tokenA)
   expect(viewOperatorShare).toHaveBeenCalledTimes(1)
 })
 
 it('密探入口粘贴星石完整链接时尊重星石路径，不丢弃类型', async () => {
-  clearShareEntry()
+  useRoute().fullPath = '/operator/share'
   const wrapper = render(); await flushPromises()
   await wrapper.get('input').setValue('http://127.0.0.1/star/share/' + tokenA)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).toHaveBeenLastCalledWith({ name: 'star-share' })
+  expect(useRouter().replace).toHaveBeenLastCalledWith('/star/share#code=' + tokenA)
   expect(viewOperatorShare).not.toHaveBeenCalled()
 })
 it('密探未授权时显示统一提示，不归类为空 BOX', async () => {
@@ -244,7 +244,7 @@ it('分享命盘单选与觉醒筛选可叠加、重置和换码，状态只读�
   expect(cards()).toHaveLength(3)
   await click('有完美盘')
   await click('只看觉醒')
-  captureShareEntry('/operator/share/' + tokenB)
+  useRoute().fullPath = '/operator/share#code=' + tokenB
   await flushPromises()
   expect(cards()).toHaveLength(3)
   expect(wrapper.findAll('.pf-disc-row [aria-pressed="true"]')[0].text()).toBe('全部')

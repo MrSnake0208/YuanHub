@@ -89,11 +89,11 @@
                   <div class="invite-action">
                     <template v-if="!auth.isLoggedIn">
                       <router-link class="beta-button primary" :to="authLink('/login')">
-                        用已有账号登录
+                        登录后参与
                         <ArrowRight :size="17" aria-hidden="true" />
                       </router-link>
                       <router-link class="beta-text-link" :to="authLink('/register')">还没有账号？注册一个</router-link>
-                      <p class="action-note">已有体验资格的账号登录后直接进入，无需重新报名。注册账号不占用内测名额。</p>
+                      <p class="action-note">注册不会占用内测名额。</p>
                     </template>
 
                     <template v-else-if="granted || campaign?.accessMode === 'OPEN'">

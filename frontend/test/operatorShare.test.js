@@ -288,7 +288,7 @@ test('公开分享直接采用后端选定面板，关闭补全产生的空值�
   assert.equal(operatorShareCombatValue(entry, 'attack'), '900')
   entry.growth.display_panel.attack = 0
   assert.equal(operatorShareCombatValue(entry, 'attack'), '0')
-  assert.doesNotMatch(sharePage, /operatorShareCombatSource|attack_source|hp_source/)
+  assert.doesNotMatch(sharePage, /attack_source|hp_source|calculateOperatorCombatStats/)
   assert.equal(operatorShareCombatValue(entry, 'hp'), '未知')
 })
 

@@ -18,7 +18,6 @@
 .feedback-form-grid .feedback-consent { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding-block: 4px; cursor: pointer; }
 .feedback-form-grid .feedback-consent input { flex: none; margin-top: 1px; }
 .feedback-form-grid .feedback-consent span { margin: 0; line-height: 1.6; }
-.feedback-form-grid .feedback-consent small { text-align: left; font-weight: 400; }
 
 @media (max-width: 767px) {
   .page-header { padding-block: 14px 6px; }

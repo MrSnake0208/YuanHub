@@ -16,7 +16,6 @@
 .feedback-form-grid .feedback-consent { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding-block: 4px; cursor: pointer; }
 .feedback-form-grid .feedback-consent input { flex: none; margin-top: 1px; }
 .feedback-form-grid .feedback-consent span { margin: 0; line-height: 1.6; }
-.feedback-form-grid .feedback-consent small { text-align: left; font-weight: 400; }
 
 .feedback-new-mask { box-sizing: border-box; min-height: 0; }
 .feedback-modal { width: min(560px, 100%); max-height: calc(var(--feedback-new-viewport-height, 100vh) - 32px); overflow: hidden; display: flex; flex-direction: column; }

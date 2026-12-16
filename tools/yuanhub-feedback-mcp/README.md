@@ -60,7 +60,7 @@
 | 查诊断 | `diagnostics_list_issues` 按状态、原因或关键词分页。用 `sort=count` 找高频问题，再用返回的 `id` 调用 `diagnostics_get_issue` |
 | 读诊断证据 | 用问题详情里的事件 ID 调用 `diagnostics_get_event`。选取 `status=ready` 且 `expired=false` 的图片，通过 `diagnostics_get_image(event_id, asset_id)` 按需获取截图 |
 
-反馈集成不提供登记邮箱、请求 IP、浏览器及构建信息。超级管理员确需联系提交人时，在站内反馈工作台单次验证本人身份并选择查看事由。
+反馈集成默认不提供提交人邮箱。确需联系提交人时，调用 `feedback_get` 并传入 `include_reporter_email=true`。仅当令牌所属账号是超级管理员且有权查看该工单时，才返回登记邮箱。站内反馈工作台直接向超级管理员显示邮箱。反馈集成不提供请求 IP、浏览器及构建信息。
 
 查询诊断需要目标后端已部署诊断授权版本。缺少某一令牌时，该组调用返回 `*_token_not_configured`。后端返回 401 时检查对应令牌是否已撤销或过期；403 时检查账号资格、板块和 scope。每次读取均请求后端。附件和截图共用单文件大小上限，默认 5 MiB，可用 `YUANHUB_MCP_MAX_ATTACHMENT_BYTES` 按字节调整。
 

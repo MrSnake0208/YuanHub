@@ -132,6 +132,18 @@ export function operatorShareStarCompleteLabel(value, isSp) {
   return !isSp && level === 31 ? '已觉醒' : ''
 }
 
+// 旧分享可带来源，现行分享只返回最终值，不能从数值反推来源。
+export function operatorShareCombatSource(entry, key) {
+  const panel = entry?.growth?.display_panel
+  if (!Number.isSafeInteger(panel?.[key]) || panel[key] < 0) return '暂无可用面板数据'
+  switch (panel[key + '_source']) {
+    case 'manual': return '手动校正'
+    case 'observed': return '观测记录'
+    case 'calculated': return entry.growth.panel?.assumed_fields?.length ? '自动计算 · 按未突破估算' : '自动计算'
+    default: return undefined
+  }
+}
+
 // 缺失最终值时不能读取旧候选值、推算面板或推断来源。
 export function operatorShareCombatValue(entry, key) {
   if (key !== 'attack' && key !== 'hp') return '未知'

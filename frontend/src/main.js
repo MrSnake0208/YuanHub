@@ -71,7 +71,7 @@ initPwaInstall()
 // init() 仅作幂等收口，保证刷新页面后导航守卫/侧边栏拿到的状态正确）
 authInit()
 
-// 首次导航和后续路由都不等待配置，内嵌操作仅在实时值允许时出现。
+// 导航不等待配置。先用上次确认的快照展示，首次导航和过期后按需重读。
 router.afterEach((_to, _from, failure) => {
   if (!failure) void refreshInstanceFeatures()
 })

@@ -133,10 +133,10 @@ it('双权限独立切换并共用分享码，两条链接均可访问和复制'
   const writeText = vi.fn().mockResolvedValue()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   await render(); await open()
-  await panel().get('[aria-label="星石背包分享"]').setValue(true); await panel().get('.approve').trigger('click'); await flushPromises()
+  await panel().get('[aria-label="星石背包分享"]').setValue(true); await node('.share-review .approve').trigger('click'); await flushPromises()
   expect(api.setAccountShareScope).toHaveBeenLastCalledWith('a', 'star', true, version, true)
   expect(panel().get('[aria-label="密探 BOX分享"]').element.checked).toBe(false)
-  await panel().get('[aria-label="密探 BOX分享"]').setValue(true); await panel().get('.approve').trigger('click'); await flushPromises()
+  await panel().get('[aria-label="密探 BOX分享"]').setValue(true); await node('.share-review .approve').trigger('click'); await flushPromises()
   expect(api.setAccountShareScope).toHaveBeenLastCalledWith('a', 'operator', true, version, true)
   expect(panel().findAll('.visit').map(link => link.attributes('href'))).toEqual([
     'http://127.0.0.1/operator/share#code=' + codeA, 'http://127.0.0.1/star/share#code=' + codeA,
@@ -147,7 +147,7 @@ it('双权限独立切换并共用分享码，两条链接均可访问和复制'
   expect(writeText.mock.calls.map(([value]) => value)).toEqual(panel().findAll('input[readonly]').map(input => input.element.value))
 })
 
-it('紧凑链接保留完整 URL，复制受限时仍可选中手动复制；隐私范围默认折叠', async () => {
+it('紧凑链接保留完整 URL，复制受限时仍可选中手动复制', async () => {
   const code = codeA
   api.getAccountShare.mockResolvedValue(active('a', ['operator', 'star'], code))
   vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
@@ -162,23 +162,17 @@ it('紧凑链接保留完整 URL，复制受限时仍可选中手动复制；隐
   await button('复制密探').trigger('click'); await flushPromises()
   expect(panel().text()).toContain('复制失败，请手动选中复制')
   expect(input.element.value).toBe(full)
-  const details = panel().get('details')
-  expect(details.get('summary strong').text()).toBe('公开范围与隐私说明')
-  expect(details.get('summary small').text()).toContain('不公开备注、目标、计划或识别记录')
-  expect(details.element.open).toBe(false)
-  details.element.open = true
-  expect(details.text()).toContain('两个视图共用分享码')
-  expect(panel().text()).toContain('关闭星石背包分享，不会隐藏密探 BOX 中的佩戴星石')
-  expect(details.text()).toContain('云端已保存的全部星石')
-  expect(panel().text()).toContain('不公开备注、目标、计划或识别记录')
 })
 
-it('管理操作直接显示在正文外的底栏，底部关闭归还焦点且不写分享状态', async () => {
+it('管理操作收纳在底栏菜单，底部关闭归还焦点且不写分享状态', async () => {
   await render(); await open()
   const footer = panel().get('footer')
-  expect(footer.findAll('button').map(item => item.text())).toEqual(['重新生成全部分享链接', '全部撤销分享', '关闭'])
-  expect(panel().get('.operator-share-body').find('.operator-share-footer-actions').exists()).toBe(false)
-  expect(panel().find('details.share-code-actions').exists()).toBe(false)
+  expect(footer.find('[role="menu"]').exists()).toBe(false)
+  await footer.get('.more-btn').trigger('click')
+  expect(footer.findAll('[role="menuitem"]')).toHaveLength(2)
+  escape(); await flushPromises()
+  expect(footer.find('[role="menu"]').exists()).toBe(false)
+  expect(panel().isVisible()).toBe(true)
   const done = footer.get('.is-primary')
   done.element.focus()
   done.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
@@ -211,12 +205,13 @@ it('模态中的复制回退在焦点约束内选中链接，并恢复复制按�
 })
 
 it.each([
-  ['重新生成', 'regenerateAccountShare', active('a', ['operator', 'star'], codeB)],
+  ['更换链接', 'regenerateAccountShare', active('a', ['operator', 'star'], codeB)],
   ['全部撤销', 'revokeAccountShare', active('a', [])],
 ])('%s 使用真实全局确认，取消不写入、确认后更新，Escape 只关闭最上层', async (label, action, result) => {
   api.getAccountShare.mockResolvedValue(active('a', ['operator', 'star']))
   api[action].mockResolvedValue(result)
   await render(); await open()
+  await button('更多').trigger('click')
   button(label).element.focus()
   await button(label).trigger('click'); await flushPromises()
   expect(dialog._state.visible).toBe(true)
@@ -227,8 +222,9 @@ it.each([
   escape(); await flushPromises()
   expect(dialog._state.visible).toBe(false)
   expect(panel().isVisible()).toBe(true)
-  expect(document.activeElement).toBe(button(label).element)
+  expect(document.activeElement).toBe(button('更多').element)
   expect(api[action]).not.toHaveBeenCalled()
+  await button('更多').trigger('click')
   await button(label).trigger('click'); await flushPromises()
   await node('.dlg-btn.primary').trigger('click'); await flushPromises()
   expect(api[action]).toHaveBeenCalledExactlyOnceWith('a', version)

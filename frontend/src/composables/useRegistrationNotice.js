@@ -7,7 +7,7 @@ import {
 // Keep the one-time challenge and the read-only result reference out of history and browser storage.
 export function useRegistrationNotice(email, resetDelivery) {
   const docs = shallowRef(null)
-  const error = ref(''), adult = ref(false), accepted = ref(false), generation = ref(0), uncertain = ref(false)
+  const error = ref(''), accepted = ref(false), generation = ref(0), uncertain = ref(false)
   const ready = computed(() => docs.value?.enabled === false || (docs.value?.enabled === true && !error.value))
   let flow, receipt, lookup, seq = 0
   let deliveryId
@@ -17,7 +17,7 @@ export function useRegistrationNotice(email, resetDelivery) {
     if (cancel && flow && !uncertain.value) void cancelRegistration(flow).catch(() => {})
     flow = receipt = lookup = deliveryId = undefined
     error.value = ''
-    adult.value = accepted.value = uncertain.value = false
+    accepted.value = uncertain.value = false
     generation.value = 0
     resetDelivery()
   }
@@ -35,7 +35,6 @@ export function useRegistrationNotice(email, resetDelivery) {
   async function command(create) {
     if (!ready.value) throw new Error('请先核对本站说明。')
     if (!docs.value.enabled) return undefined
-    if (!adult.value) throw new Error('请先确认已满 18 周岁。')
     if (create && (!accepted.value || !generation.value)) throw new Error('请获取本次验证码并接受用户协议。')
     const request = seq
     if (!flow) {
@@ -44,15 +43,15 @@ export function useRegistrationNotice(email, resetDelivery) {
       verifyNotice(docs.value, start?.notice)
       if (!start.flow || !start.lookup || document.hidden) throw new Error('请返回页面重新获取验证码。')
       const shown = await displayRegistration(start.flow, start.notice)
-      if (request !== seq || !shown?.receipt || !adult.value) throw new Error('请重新核对注册信息。')
+      if (request !== seq || !shown?.receipt) throw new Error('请重新核对注册信息。')
       flow = start.flow
       receipt = shown
       lookup = start.lookup
     }
     if (!deliveryId) deliveryId = actionKey()
     return {
-      flow, notice: receipt, adult: true, generation: generation.value, request_id: create ? actionKey() : deliveryId,
-      ...(create ? { accept_terms: true } : {})
+      flow, notice: receipt, adult: accepted.value, generation: generation.value, request_id: create ? actionKey() : deliveryId,
+      ...(create ? { accept_terms: accepted.value } : {})
     }
   }
   function delivered(command) {
@@ -78,8 +77,8 @@ export function useRegistrationNotice(email, resetDelivery) {
       uncertain.value = true
     }
   }
-  watch(email, () => { if (flow || adult.value || accepted.value || generation.value) clear() }, { flush: 'sync' })
+  watch(email, () => { if (flow || accepted.value || generation.value) clear() }, { flush: 'sync' })
   onMounted(load)
   onBeforeUnmount(() => { seq++ })
-  return { docs, error, ready, adult, accepted, generation, uncertain, load, command, delivered, checkResult, failed }
+  return { docs, error, ready, accepted, generation, uncertain, load, command, delivered, checkResult, failed }
 }

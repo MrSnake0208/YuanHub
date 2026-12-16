@@ -11,6 +11,7 @@ import com.lhs.share.hub.controller.report.response.FeedbackReportResponse
 import com.lhs.share.hub.repository.entity.MediaAsset
 import com.lhs.share.hub.repository.entity.MediaKind
 import com.lhs.share.hub.service.media.MediaStorageService
+import com.lhs.share.hub.service.report.FeedbackAccessService
 import com.lhs.share.hub.service.report.FeedbackAgentAnalysisService
 import com.lhs.share.hub.service.report.FeedbackReportService
 import com.lhs.share.hub.service.report.FeedbackWorkflowService
@@ -38,7 +39,8 @@ class OpenApiFeedbackControllerContractTest {
     private val workflow = mockk<FeedbackWorkflowService>()
     private val analysis = mockk<FeedbackAgentAnalysisService>()
     private val mediaStorage = mockk<MediaStorageService>()
-    private val controller = OpenApiFeedbackController(tokens, reports, workflow, analysis, mediaStorage)
+    private val access = mockk<FeedbackAccessService>()
+    private val controller = OpenApiFeedbackController(tokens, reports, workflow, analysis, mediaStorage, access)
     private val mvc = MockMvcBuilders.standaloneSetup(controller)
         .setControllerAdvice(IntegrationExceptionHandler())
         .setMessageConverters(
@@ -105,6 +107,7 @@ class OpenApiFeedbackControllerContractTest {
         every { tokens.validateAuthorization("Bearer secret", IntegrationScope.FEEDBACK_READ) } returns principal(setOf("UI"))
         every { reports.getByIdForAutomation("admin", "rpt_1", setOf("UI")) } returns detail()
 
+        every { access.reporterEmailFor("admin", "reporter-secret-id") } returns null
         mvc.perform(
             get("/open-api/feedback/rpt_1").param("include_reporter_email", "true")
                 .header("Authorization", "Bearer secret"),
@@ -123,14 +126,16 @@ class OpenApiFeedbackControllerContractTest {
     }
 
     @Test
-    fun `feedback integration ignores legacy email opt in even for a super admin`() {
+    fun `feedback detail checks the token owner for contact access after the area check`() {
         every { tokens.validateAuthorization("Bearer secret", IntegrationScope.FEEDBACK_READ) } returns
             principal(setOf("UI")).copy(ownerUserId = "root")
         every { reports.getByIdForAutomation("root", "rpt_1", setOf("UI")) } returns detail()
+        every { access.reporterEmailFor("root", "reporter-secret-id") } returns "reporter@example.com"
         mvc.perform(get("/open-api/feedback/rpt_1").header("Authorization", "Bearer secret"))
             .andExpect(jsonPath("$.data.reporter_email").value(nullValue()))
+        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
         mvc.perform(get("/open-api/feedback/rpt_1").param("include_reporter_email", "true").header("Authorization", "Bearer secret"))
-            .andExpect(jsonPath("$.data.reporter_email").value(nullValue()))
+            .andExpect(jsonPath("$.data.reporter_email").value("reporter@example.com"))
             .andExpect(jsonPath("$.data.diagnostics").doesNotExist())
     }
 
@@ -146,6 +151,7 @@ class OpenApiFeedbackControllerContractTest {
         )
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("feedback_forbidden"))
+        verify(exactly = 0) { access.reporterEmailFor(any(), any()) }
     }
 
     @Test

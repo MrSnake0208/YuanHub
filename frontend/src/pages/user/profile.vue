@@ -44,25 +44,7 @@
               <ShieldCheck :size="14" aria-hidden="true" />连接码不是登录密码，请仅提供给你信任的工具。
             </p>
           </header>
-          <p v-if="!connectionsAllowed" class="app-desc" role="status">连接暂不可用。仍可查看、收窄权限或停止现有连接。</p>
-          <p v-else-if="!syncAllowed" class="app-desc" role="status">
-            {{ !instanceAllows('dataSync') ? '上传同步已暂停或暂时无法确认。' : '下载暂不可用，需要读取档案的同步操作已暂停。' }}
-          </p>
-          <details v-if="canReviewTraining" class="failures-bar" @toggle="toggleReviews">
-            <summary class="failures-summary">核对联动批次</summary>
-            <div class="failures-body">
-              <p v-if="reviewError" role="alert">{{ reviewError }} <button type="button" @click="loadReviews">重试</button></p>
-              <p v-else-if="reviewLoading" role="status">正在核对联动批次…</p>
-              <p v-else-if="!reviewOptions.length" role="status">没有可核对的联动计划。</p>
-              <label v-else>游戏账号
-                <select v-model="reviewAccount">
-                  <option value="">选择要核对的账号</option>
-                  <option v-for="account in reviewOptions" :key="account.id" :value="account.id">{{ account.game }} · {{ account.name }}</option>
-                </select>
-              </label>
-              <OperatorTrainingRunControls v-if="reviewAccount" :key="reviewAccount" :account-id="reviewAccount" active review-only />
-            </div>
-          </details>
+          <p v-if="connectionsDisabled()" class="app-desc" role="status">连接功能暂时关闭，已有连接可以查看或停止。</p>
           <div v-if="initialTokenLoad" class="conn-skeleton">
             <span class="sr-only skeleton-status" role="status">正在加载应用与连接列表…</span>
             <div v-for="n in 3" :key="n" class="app-row skeleton-row" aria-hidden="true">
@@ -151,8 +133,7 @@
                               <button type="button" class="perm-pop-close" aria-label="关闭权限详情" @click="closePermissions(true)"><X :size="13" aria-hidden="true" /></button>
                             </div>
                             <ul v-if="item.scopeList.length" class="perm-pop-list" role="list">
-                              <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}
-                                <span v-if="!item.scopes?.includes(scope) || !canGrant(scope)">（暂不可用）</span></li>
+                              <li v-for="scope in item.scopeList" :key="scope"><Check :size="13" aria-hidden="true" />{{ permissionTitle(scope) }}</li>
                             </ul>
                             <p v-if="!item.scopeList.length" class="perm-pop-list">权限信息无法识别。<button class="btn-text-muted" type="button" @click="loadTokens">重新读取连接</button></p>
                           </div>
@@ -165,11 +146,6 @@
                             <span class="switch-track" aria-hidden="true" />按储备方案自动刷历练
                           </label>
                         </template>
-                      </div>
-                      <div v-if="connectionsAllowed && beta.canUseBetaFeatures && !item.deleted && item.scopeList.includes('inventory:write')" class="sub-meta-line">
-                        <button type="button" class="btn-text-muted" :disabled="firstSync[item.token_id] === '读取中…'" @click="checkSync(item)">核对首次同步</button>
-                        <span role="status">{{ firstSync[item.token_id] }}</span>
-                        <span v-if="!instanceAllows('dataSync')">上传已暂停</span>
                       </div>
                     </div>
                     <div class="sub-actions">
@@ -185,7 +161,7 @@
                       </button>
                       <button v-if="!item.deleted && beta.canUseBetaFeatures" class="btn-text-muted btn-edit-scopes"
                         type="button" aria-haspopup="dialog" :disabled="busy || !item.scopeList.length"
-                        @click="openScopeEditor(item)">{{ connectionsAllowed ? '修改权限' : '收窄权限' }}</button>
+                        @click="openScopeEditor(item)">修改权限</button>
                       <button class="btn-text-danger btn-stop" type="button" :disabled="busy" @click="removeToken(item)">停止连接</button>
                     </div>
                   </li>
@@ -216,7 +192,6 @@
 
         <AccountBackupCard id="backup-restore" :account="!accountsLoading && !accountBlockedReason ? currentAccount : undefined" />
         <AccountChoices v-if="auth.userInfo?.id" :key="auth.userInfo.id" />
-        <ShareRevocation v-if="auth.userInfo?.id" />
         <section v-if="auth.userInfo?.id && (canReadFeedback || canReadDiagnostics)" class="conn-card admin-card" aria-labelledby="admin-ai-heading">
           <header class="conn-card-head admin-card-head">
             <h2 id="admin-ai-heading">管理员 AI 接入</h2><span class="count-pill">仅管理员可见</span>
@@ -230,9 +205,9 @@
 
       <ProfileConnectionDialog :open="!!dialogMode" :grants-ready="grantsReady || !!scopeEditor" :mode="dialogMode" :accounts="accounts"
         v-model:account-id="dialogAccountId" v-model:training="maaTrainingRun" v-model:scopes="dialogScopes" v-model:remark="customRemark"
-        :scope-editor="scopeEditor" :scopes-changed="scopesChanged" :loses-maa-sync="losesMaaSync"
+        :scope-editor="scopeEditor" :scopes-changed="scopesChanged"
         :accounts-loading="accountsLoading" :account-error="accountBlockedReason" :from-today="cameFromToday"
-        :can-preview-training-run="canPreviewTrainingRun && executionAllowed" :scope-warning="scopeWarning"
+        :can-preview-training-run="canPreviewTrainingRun && executionAllowed"
         :permission-groups="permissionGroups" :permissions-loading="permissionsLoading" :permission-error="permissionError"
         :result="newToken" :submitting="scopeEditor ? busy : !!creatingMode" :copied="tokenCopied" :error="createError"
         @close="closeConnectDialog" @submit="scopeEditor ? saveScopes() : createConnection()" @copy="copyCreatedToken" @choose-account="chooseDialogAccount"
@@ -267,14 +242,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router";
 import { AlertCircle, Check, ChevronDown, Copy, ExternalLink, KeyRound, Plus, RefreshCw, ShieldCheck, X } from "@lucide/vue";
 import AccountBackupCard from "../../components/account/AccountBackupCard.vue";
-import { listTrainingReviews } from "../../api/operatorTrainingRun.js";
-import { accountChoices as consentInfo } from "../../store/accountChoices.js";
 import AccountChoices from "../../components/account/AccountChoices.vue";
-import OperatorTrainingRunControls from "../../components/operator/OperatorTrainingRunControls.vue";
-import { instanceAllows } from "../../config/instanceFeatures.js";
+import { connectionsDisabled, instanceAllows } from "../../config/instanceFeatures.js";
 import { allowsTools, allowsToolSync, showToolEntry } from "../../config/toolAccess.js";
 import { toolEntries } from "../../config/toolEntries.js";
-import ShareRevocation from "../../components/account/ShareRevocation.vue";
 import AccountSwitcher from "../../components/AccountSwitcher.vue";
 import GameAccountManager from "../../components/GameAccountManager.vue";
 import IntegrationReaderConnection from "../../components/IntegrationReaderConnection.vue";
@@ -283,7 +254,7 @@ import OperatorMatchConnection from "../../components/OperatorMatchConnection.vu
 import ProfileConnectionDialog from "../../components/ProfileConnectionDialog.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import { listAccounts } from "../../api/accounts.js";
-import { deleteOpenApiToken, generateOpenApiToken, getConnectionFirstSync, getOpenApiTokenSecret, getOpenApiPermissions, getOpenApiTokens, updateOpenApiTokenScopes } from "../../api/openApi.js";
+import { deleteOpenApiToken, generateOpenApiToken, getOpenApiTokenSecret, getOpenApiPermissions, getOpenApiTokens, updateOpenApiTokenScopes } from "../../api/openApi.js";
 import { useAccountListUpdates } from "../../store/accountList.js";
 import { activeAccount, normalizeAccountGame } from "../../store/activeAccount.js";
 import { auth } from "../../store/auth.js";
@@ -300,40 +271,6 @@ const connectionsAllowed = computed(() => showToolEntry());
 const grantsReady = computed(() => allowsTools());
 const syncAllowed = computed(allowsToolSync);
 const executionAllowed = computed(() => allowsTools("taskExecution"));
-const firstSync = ref({});
-const reviewAccount = ref("");
-const reviewOptions = ref([]);
-const reviewLoading = ref(false);
-const reviewError = ref("");
-const restricted = computed(() => consentInfo.value?.owner === auth.userInfo?.id && consentInfo.value?.state?.restricted);
-const canReviewTraining = computed(() => beta.canUseBetaFeatures && (canPreviewTrainingRun.value || restricted.value));
-let reviewVersion = 0;
-function resetReviews() {
-  reviewVersion++;
-  reviewAccount.value = "";
-  reviewOptions.value = [];
-  reviewError.value = "";
-  reviewLoading.value = false;
-}
-function toggleReviews(event) {
-  if (event.currentTarget.open) void loadReviews();
-  else resetReviews();
-}
-async function loadReviews() {
-  resetReviews();
-  const version = reviewVersion;
-  reviewLoading.value = true;
-  try {
-    const rows = await listTrainingReviews(auth.userInfo?.id);
-    if (version !== reviewVersion || !profileAlive) return;
-    if (!Array.isArray(rows)) throw new Error();
-    reviewOptions.value = rows;
-  } catch (err) {
-    if (version === reviewVersion) reviewError.value = err.status === 403 ? "没有联动执行权限。" : "暂时无法核对联动计划。";
-  } finally {
-    if (version === reviewVersion) reviewLoading.value = false;
-  }
-}
 function canGrant(scope) {
   if (!connectionsAllowed.value) return false;
   if (scope === trainingRunScope) return executionAllowed.value && canPreviewTrainingRun.value;
@@ -409,15 +346,6 @@ const editablePermissions = computed(() => {
   const available = permissions.value.filter(item => item.scope !== trainingRunScope && canGrant(item.scope));
   return [...available, ...original.filter(scope => !available.some(item => item.scope === scope)).map(scope => ({ scope }))];
 });
-const scopeWarning = computed(() => {
-  const editor = scopeEditor.value;
-  if (!editor?.preset) return "";
-  const affected = customScopes.value.filter(scope => !editor.stored.includes(scope) && !YUANASSIST_BASE_SCOPES.includes(scope));
-  if (!affected.length) return "";
-  const names = affected.map(permissionTitle).join("、");
-  if (!hasEveryScope(customScopes.value, YUANASSIST_BASE_SCOPES)) return "基础权限不全，以下预设权限将暂停：" + names;
-  return hasEveryScope(editor.original, YUANASSIST_BASE_SCOPES) ? "" : "恢复基础权限后，以下已授权预设项会按站点设置恢复：" + names;
-});
 const permissionGroups = computed(() => [
   { key: "inventory", title: "库存数据" },
   { key: "operator", title: "密探数据" },
@@ -437,19 +365,13 @@ const dialogScopes = computed({
     // 未列出的权限不推断为主动撤销。
     const editor = scopeEditor.value;
     customScopes.value = editor
-      ? mergeScopes(editor.original.filter(scope => !listedScopes.value.has(scope)), selected)
+      ? mergeScopes(editor.original.filter(scope => !listedScopes.value.has(scope) || editor.required.includes(scope)), selected)
       : selected;
   },
 });
 const scopesChanged = computed(() => {
   const original = scopeEditor.value?.original;
   return !!original && (original.length !== customScopes.value.length || !hasEveryScope(customScopes.value, original));
-});
-
-const losesMaaSync = computed(() => {
-  const editor = scopeEditor.value;
-  return editor && hasEveryScope(editor.original, MAAYUAN_REQUIRED_SCOPES)
-    && !hasEveryScope(customScopes.value, MAAYUAN_REQUIRED_SCOPES);
 });
 
 const groupedTokens = computed(() => {
@@ -549,7 +471,7 @@ function permissionMeta(permission) {
     : permission.scope;
 }
 function supportsMaaYuan(tokenItem) {
-  return hasEveryScope(tokenItem && tokenItem.scopes, MAAYUAN_REQUIRED_SCOPES);
+  return hasEveryScope(tokenItem?.granted_scopes ?? tokenItem?.scopes, MAAYUAN_REQUIRED_SCOPES);
 }
 function isMaaYuanPreset(tokenItem) {
   return tokenItem.remark === "MaaYuan" && supportsMaaYuan(tokenItem);
@@ -712,7 +634,7 @@ function openScopeEditor(item) {
     original: item.scopeList,
     version: item.version,
     preset: supportsYuanAssist(item),
-    stored: item.stored_scopes || item.scopeList,
+    required: isMaa ? MAAYUAN_REQUIRED_SCOPES : [],
   };
   customScopes.value = item.scopeList.slice();
   dialogMode.value = "edit";
@@ -956,23 +878,6 @@ async function removeToken(tokenItem) {
   }
 }
 
-async function checkSync(item) {
-  const owner = auth.userInfo?.id;
-  const version = connectionContextVersion;
-  const current = () => profileAlive && owner === auth.userInfo?.id && version === connectionContextVersion && connectionsAllowed.value;
-  if (!current()) return;
-  firstSync.value[item.token_id] = "读取中…";
-  try {
-    const data = await getConnectionFirstSync(item.token_id, owner);
-    if (!current()) return;
-    if (data?.connection_id !== item.token_id || data.account_id !== item.account_id || typeof data.synced !== "boolean" ||
-        (data.synced && (!data.record_id || !data.synced_at))) throw new Error();
-    firstSync.value[item.token_id] = data.synced ? "首次同步于 " + formatCreateTime(data.synced_at) : "暂无可核实的同步记录";
-  } catch {
-    if (current()) firstSync.value[item.token_id] = "暂时无法确认同步记录";
-  }
-}
-
 async function copyExistingToken(tokenItem) {
   if (!connectionsAllowed.value) return;
   const contextVersion = connectionContextVersion;
@@ -1030,19 +935,16 @@ watch([accounts, () => activeAccount.id], applyDefaultAccounts);
 watch(connectionsAllowed, allowed => {
   if (allowed) return;
   connectionContextVersion++;
-  firstSync.value = {};
   copyingTokenId.value = "";
   if (!scopeEditor.value) resetDialog();
   creatingMode.value = "";
 }, { flush: "sync" });
 watch(maaAccountId, () => { maaTrainingRun.value = false; });
-watch([canReviewTraining, restricted], resetReviews);
 watch(canPreviewTrainingRun, allowed => { if (!allowed) maaTrainingRun.value = false; }, { flush: "sync" });
 watch(() => beta.canUseBetaFeatures, allowed => {
   if (!allowed) {
     connectionContextVersion++;
     copyingTokenId.value = "";
-    firstSync.value = {};
     resetDialog();
     creatingMode.value = "";
     accountManagerView.value = "";
@@ -1051,8 +953,6 @@ watch(() => beta.canUseBetaFeatures, allowed => {
 }, { flush: "sync" });
 watch([() => auth.userInfo?.id, () => auth.sessionGeneration], ([userId]) => {
   ownerVersion++;
-  resetReviews();
-  firstSync.value = {};
   connectionContextVersion++;
   tokenLoadVersion++;
   accountLoadVersion++;

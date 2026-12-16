@@ -111,4 +111,4 @@ python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" fingerprint "$BACKEND_ROO
 - 仅正确的 `X-Release-Metadata` 可在 `/version` 读取 `data.feature_config`。核对 `input_fingerprint`、`full_revision`、`public_revision`、`instance_profile` 及 `items` 的生效值和来源。无功能变量时响应指纹为空字符串。公开摘要应与匿名接口一致。私有版本响应中的 `data.documents_sha256` 必须匹配当前文档包。未受控且未接入时省略。更新文档须保留历史、核实生效时间，在切换前使两个槽位引用同一批准包。
 - 预检或启动失败时保留旧槽位。切流后的公网核验或提升失败时，脚本先确认旧槽位仍匹配生效记录，再尝试恢复。若日志出现 `CRITICAL`，先核对运行进程、Nginx 实际上游、`state/active-slot` 与生效快照，保留服务和历史，禁止盲目重启或删除标记。
 - 主动恢复历史配置时，将已审核的 `history/<记录>/features.env` 作为新候选重新确认和切换。代码回退仍要求目标清单兼容当前全部限制。回退前先检查制品和证据，不能依赖老槽位的残留快照。
-- [网页配置](../../frontend/docs/standards/feature-flags.md)只在内存中保留五分钟。手动验收时，在手机和桌面分别打开个人页的两种 AI 接入面板。功能可用时按原权限创建，关闭或配置失效时隐藏创建和复制、清除已展示的密钥，仍可查看并撤销自己的令牌。普通工具应可照常使用。
+- [网页配置](../../frontend/docs/standards/feature-flags.md)用本地保存的最近一次公开快照初始化，首次导航仍重读。五分钟后，在导航、切回前台或打开接入面板时按需重读。过期和请求失败保留入口，服务端明确关闭时立即收起。手动验收时，在手机和桌面分别打开个人页的两种 AI 接入面板。令牌明文最多显示五分钟，关闭面板、功能关闭或配置刷新失败时清除，仍可查看并撤销自己的令牌。

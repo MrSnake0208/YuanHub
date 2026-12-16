@@ -1,35 +1,15 @@
-import { computed, shallowRef } from 'vue'
-import { cleanSharePath, parseShareLink, shareRoute } from '../utils/shareLink.js'
-
-// 只在查看页活动期间持有码。路由参数、回跳和 history.state 均不携带分享码。
-const entry = shallowRef(null)
-
-export function captureShareEntry(path) {
-  const clean = cleanSharePath(path)
-  if (!clean || clean === path) return ''
-  entry.value = parseShareLink(path) || { view: clean.split('/')[1], invalid: true }
-  return clean
-}
-
-export function clearShareEntry() { entry.value = null }
-
-export function retainCurrentShare(path) {
-  if (entry.value && path !== '/' + entry.value.view + '/share') clearShareEntry()
-}
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { parseShareLink, sharePath } from '../utils/shareLink.js'
 
 export function useShareEntry(view, router) {
-  const current = computed(() => entry.value?.view === view ? entry.value : null)
-  function submit(target) {
-    entry.value = target
-    if (target.view !== view) {
-      const cancel = () => { if (entry.value === target) clearShareEntry() }
-      router.push(shareRoute(target)).then(failure => { if (failure) cancel() }, cancel)
-    }
-  }
+  const route = useRoute()
+  const path = '/' + view + '/share'
+  const current = computed(() => parseShareLink(route.fullPath))
   return {
-    token: computed(() => current.value?.token || ''),
-    invalid: computed(() => Boolean(current.value?.invalid)),
-    submit,
-    reset: clearShareEntry
+    token: computed(() => current.value?.view === view ? current.value.token : ''),
+    invalid: computed(() => route.fullPath !== path && !current.value),
+    submit: target => router.replace(sharePath(target.token, target.view)),
+    reset: () => router.replace(path)
   }
 }

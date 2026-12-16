@@ -89,9 +89,6 @@
               <span class="cd-label">访问权限</span>
               <span class="cd-label-count">已选 {{ scopes.length }} 项</span>
             </div>
-            <p v-if="scopeEditor" class="cd-inline-state">取消勾选会撤销这项权限。要全部撤销，请关闭后选择「停止连接」。</p>
-            <p v-if="scopeWarning" class="cd-inline-state" role="status">{{ scopeWarning }}</p>
-            <p v-if="losesMaaSync" class="cd-inline-state" role="status">取消后，用这个连接码的 MaaYuan 同步会失败。</p>
             <p v-if="permissionsLoading" class="cd-inline-state" role="status">正在加载可用权限…</p>
             <div v-else-if="permissionError" class="cd-inline-state is-err" role="alert">
               <span>{{ permissionError }}</span>
@@ -101,9 +98,10 @@
               <fieldset v-for="group in permissionGroups" :key="group.key" class="cd-scope-group" :disabled="submitting">
                 <legend>{{ group.title }}</legend>
                 <label v-for="permission in group.items" :key="permission.scope" class="cd-scope-item">
-                  <input v-model="scopes" type="checkbox" :value="permission.scope" />
+                  <input v-model="scopes" type="checkbox" :value="permission.scope" :disabled="scopeEditor?.required.includes(permission.scope)" />
                   <span class="cd-scope-text">
                     <b>{{ permission.title }}</b>
+                    <small v-if="scopeEditor?.required.includes(permission.scope)">MaaYuan 同步必需</small>
                     <small>{{ permission.description }}</small>
                   </span>
                 </label>
@@ -121,7 +119,7 @@
               <div>
                 <h3>确认 {{ appName }} 可以做什么</h3>
                 <p v-if="isMaa">读取密探状态用于按养成进度筛选采集。</p>
-                <p v-else-if="mode === 'yuanassist'">这是本次授权的全部范围。招募读写和上传受站点限制，暂停期间不会生效。</p>
+                <p v-else-if="mode === 'yuanassist'">站点暂停招募同步时，招募读写和上传权限不生效。</p>
               </div>
             </div>
             <div class="cd-grant-grid">
@@ -135,7 +133,6 @@
               </div>
             </div>
             <template v-if="isMaa">
-              <p class="cd-footnote">专项诊断默认关闭，可在工具中选择发送。申请上传时，本站可能已收到清单和事件，附件可能还没传完。</p>
               <label v-if="canPreviewTrainingRun" class="cd-check-row">
                 <input v-model="training" type="checkbox" :disabled="submitting" />
                 <span>按储备方案自动刷历练</span><span class="cd-admin-pill">管理员</span>
@@ -184,10 +181,8 @@ const props = defineProps({
   permissionError: String,
   permissionGroups: Array,
   scopeEditor: Object,
-  scopeWarning: String,
   grantsReady: { type: Boolean, default: true },
   scopesChanged: Boolean,
-  losesMaaSync: Boolean,
   canPreviewTrainingRun: Boolean,
   fromToday: Boolean,
   submitting: Boolean,
@@ -239,14 +234,14 @@ const grants = {
   yuanassist: [
     allow(
       '查看当前库存', '导入并更新库存', '上传自动采集到的密探数据',
-      '读取当前密探数据与养成状态',
-      '计算密探面板', '查看星石背包', '逐颗新增、修改或删除星石',
-      '查看和导出招募记录', '新增、修改、删除或导入招募记录', '招募同步对照', '上传招募记录'
+      '读取当前密探数据与养成状态、计算密探面板',
+      '查看星石背包', '逐颗新增、修改或删除星石', '招募同步对照',
+      '查看、导出、导入、增删改和上传招募记录'
     ),
     deny('修改密探养成数据', '整包同步（重建）星石背包', '导出库存或密探备份', '访问其他游戏账号'),
   ],
   match: [
-    allow('只读本人全部游戏账号的密探养成，用于作业匹配。以后新建或改过游戏的账号也包含在内。'),
+    allow('读取本人所有游戏账号（含以后新增或改过游戏的账号）的密探养成，用于匹配和编辑作业'),
     deny('上传或修改游戏档案', '访问其他人的游戏账号'),
   ],
 }

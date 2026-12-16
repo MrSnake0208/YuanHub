@@ -211,7 +211,7 @@
                 <FeedbackAttachmentPicker :media="newMedia" :busy="submitting" />
                 <label class="feedback-consent">
                   <input v-model="newFeedback.clientInfoConsent" type="checkbox" />
-                  <span>本次反馈附带设备和版本信息（可选）<small>包括请求 IP、浏览器与系统信息（UA）、网站版本、提交标识和构建时间。仅供你和有权限的站务排查，收件后保留 30 天。不勾选也能提交。</small></span>
+                  <span>附带 IP、浏览器、系统和网站版本信息供你和授权站务排查（可选，保留 30 天）。</span>
                 </label>
               </div>
               <div v-if="formError" class="feedback-form-error" role="alert">{{ formError }}</div>

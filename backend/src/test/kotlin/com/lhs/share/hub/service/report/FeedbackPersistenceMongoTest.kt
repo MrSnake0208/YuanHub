@@ -49,7 +49,7 @@ class FeedbackPersistenceMongoTest {
     private val users = mockk<HubUserInfoService>()
     private val categories = mockk<FeedbackCategoryService>()
     private val service =
-        FeedbackReportService(tickets, queries, access, mockk(), notifications, users, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), categories)
+        FeedbackReportService(tickets, queries, access, mockk(), notifications, users, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), categories, mockk())
 
     init {
         every { categories.keys() } returns FeedbackArea.all

@@ -217,7 +217,7 @@ class FeatureSettingsTest {
         val tokens = mockk<IntegrationTokenService>()
         every { tokens.validateAuthorization("Bearer fixture", any()) } throws FeatureDisabledException(Feature.EXTERNAL_ANALYSIS)
         val mvc = MockMvcBuilders.standaloneSetup(
-            OpenApiFeedbackController(tokens, mockk(), mockk(), mockk(), mockk()),
+            OpenApiFeedbackController(tokens, mockk(), mockk(), mockk(), mockk(), mockk()),
             OpenApiMaayuanDiagnosticController(mockk(), tokens),
         ).setControllerAdvice(IntegrationExceptionHandler(), GlobalExceptionHandler()).build()
         for (request in listOf(

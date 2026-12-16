@@ -9,7 +9,7 @@ import { publishAccountList } from '../src/store/accountList.js'
 import { listAccounts } from '../src/api/accounts.js'
 import { MAAYUAN_REQUIRED_SCOPES, FALLBACK_DESCRIPTIONS } from '../src/utils/openApiToken.js'
 import { dialog } from '../src/utils/dialog.js'
-import { getConnectionFirstSync, getOpenApiTokens, getOpenApiTokenSecret, getOpenApiPermissions, updateOpenApiTokenScopes, deleteOpenApiToken, generateOpenApiToken } from '../src/api/openApi.js'
+import { getOpenApiTokens, getOpenApiTokenSecret, getOpenApiPermissions, updateOpenApiTokenScopes, deleteOpenApiToken, generateOpenApiToken } from '../src/api/openApi.js'
 
 const body = new DOMWrapper(document.body)
 const modal = () => body.get('.profile-connect-mask [role="dialog"]')
@@ -40,12 +40,12 @@ vi.mock('../src/store/activeAccount.js', async () => {
 vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn().mockResolvedValue([{ id: 'acc-a', name: '大号', game: '代号鸢' }]) }))
 vi.mock('../src/api/openApi.js', () => ({
   deleteOpenApiToken: vi.fn(), generateOpenApiToken: vi.fn(), getOpenApiPermissions: vi.fn().mockResolvedValue([]),
-  getConnectionFirstSync: vi.fn(), getOpenApiTokens: vi.fn(), getOpenApiTokenSecret: vi.fn(), updateOpenApiTokenScopes: vi.fn()
+  getOpenApiTokens: vi.fn(), getOpenApiTokenSecret: vi.fn(), updateOpenApiTokenScopes: vi.fn()
 }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 
 const token = { version: 'v1', token_id: 'tok-a', account_id: 'acc-a', account_name: '大号', remark: '旧连接', scopes: [] }
-const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { AccountChoices: true, ShareRevocation: true, AccountBackupCard: true, OperatorMatchConnection: true, IntegrationReaderConnection: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
+const render = (options = {}) => mount(ProfilePage, { ...options, global: { plugins: [createPinia()], stubs: { AccountChoices: true, AccountBackupCard: true, OperatorMatchConnection: true, IntegrationReaderConnection: true, RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true, BetaNotice: true, GameAccountManager: true }, directives: { reveal: () => {} } } })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -695,26 +695,5 @@ it('站点关闭时保留撤销和预设单项缩权，不再允许复制或创�
   expect(updateOpenApiTokenScopes).toHaveBeenCalledWith('tok-a', {
     version: 'v1', expectedUserId: 'user-a', grant: [], revoke: ['recruitment:sync:write']
   })
-  wrapper.unmount()
-})
-
-it('暂停上传保留已核实历史，其他档案的迟到结果不显示为同步成功', async () => {
-  allowed.mockImplementation(key => key !== 'dataSync')
-  getOpenApiTokens.mockResolvedValue([{ ...token, scopes: ['inventory:write'] }])
-  const receipt = { connection_id: 'tok-a', account_id: 'acc-a', record_id: 'one', synced: true, synced_at: '2026-01-01T12:30:00Z' }
-  getConnectionFirstSync.mockResolvedValueOnce(receipt).mockResolvedValueOnce({ ...receipt, account_id: 'acc-b' })
-  const wrapper = render()
-  await flushPromises()
-  const row = wrapper.get('.sub-row')
-  const verify = row.get('.sub-meta-line .btn-text-muted')
-  await verify.trigger('click')
-  await flushPromises()
-  expect(getConnectionFirstSync).toHaveBeenCalledWith('tok-a', 'user-a')
-  expect(row.text()).toContain('首次同步于')
-  expect(row.text()).toContain('上传已暂停')
-  await verify.trigger('click')
-  await flushPromises()
-  expect(row.text()).not.toContain('首次同步于')
-  expect(row.text()).toContain('暂时无法确认同步记录')
   wrapper.unmount()
 })

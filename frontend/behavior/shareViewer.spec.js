@@ -125,7 +125,7 @@ it('隐藏清空，恢复重读，开关关闭立即撤下，禁用后不能提�
   wrapper.unmount()
 })
 
-it('预渲染、隐藏和站点配置过期时不显示旧值且不轮询', async () => {
+it('预渲染和隐藏时不读分享，站点配置过期后保留展示且不轮询', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   await configure(true)
   fetch.mockClear().mockResolvedValue(response({ game: 'visible' }))
@@ -138,7 +138,7 @@ it('预渲染、隐藏和站点配置过期时不显示旧值且不轮询', asyn
   await flushPromises()
   expect(wrapper.text()).toContain('visible')
   await vi.advanceTimersByTimeAsync(300001)
-  expect(wrapper.vm.share).toBeNull()
+  expect(wrapper.vm.share.game).toBe('visible')
   expect(fetch).toHaveBeenCalledTimes(1)
   wrapper.unmount()
 })
