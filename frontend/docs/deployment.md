@@ -77,6 +77,43 @@ location = /site-notice.json {
 
 撤下公告可删除文件或设置 `endsAt`。已打开的页面会在下次读取时获知文件变更，需要准时撤下时请提前写好结束时间。
 
+## 迁移停机维护页
+
+将 [`frontend/maintenance/index.html`](../maintenance/index.html) 复制到服务器独立目录，例如 `/srv/yuanhub/maintenance/index.html`。它是自包含的 HTML 单文件，不参与构建，也不放进前端发布目录。启用前填写 `MAINT` 里的恢复时间、更新时间和 QQ 群号；恢复时间未知时保留「待定」。
+
+停机时，保留前端 HTTPS 站点的监听和证书设置，临时用下面的规则**替换**原有的站点路由和跳转。启用前先运行 `nginx -t`，通过后再 reload。有 CDN 时，让前端请求绕过缓存并保留源站 503 响应。示例中的 `Retry-After` 为 300 秒。
+
+```nginx
+# example.com 的前端 HTTPS server 块内
+error_page 404 503 =503 /index.html;
+recursive_error_pages off;
+add_header Retry-After 300 always;
+add_header Cache-Control "no-store" always;
+
+location / {
+    return 503;
+}
+
+location = /index.html {
+    internal;
+    root /srv/yuanhub/maintenance;
+    open_file_cache off;
+    expires off;
+}
+```
+
+`/index.html` 只由 Nginx 在内部读取。即使用户直接请求这个路径，也会通过 404 处理返回同一个维护页和 HTTP 503。
+
+迁移期间，由执行迁移的 AI 随进度更新 `MAINT.stage` 和 `updatedAt`，需要延长时更新 `eta`、`extended`、`extendNote`，每次更新后重新复制文件：
+
+1. **暂停使用 · 备份数据**：停止写入，执行 `migration.sh capture`。
+2. **搬到新服务器**：执行 `migration.sh restore`。
+3. **核对与检查**：执行 `verify` / `select`，试用新站登录、保存和工具连接。完成后停在第 3 步，等待站长。
+
+第 4 步「恢复访问」只能由站长本人手动设置。开放访问和启用旧地址跳转也由站长本人操作：恢复原站点配置以撤下维护页，`nginx -t` 通过后 reload。
+
+本页只覆盖前端站点；维护期间后端 API 与工具接口如何处理，以[迁移手册](../../backend/deploy/offline-migration.md)为准。
+
 ## OCR CDN 首次切换
 
 前端构建产出 `nginx/ocr-model-cdn.conf`，其中三个 ONNX 地址跳转到 ModelScope，WASM 地址跳转到 npmmirror。字典、ORT 加载器和 Worker 仍由本站提供。开发与 preview 由 Vite 提供相同跳转。
