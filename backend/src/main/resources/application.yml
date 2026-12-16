@@ -140,6 +140,17 @@ share:
       put-url-ttl-seconds: ${SHARE_COS_PUT_URL_TTL_SECONDS:600}
       get-url-ttl-seconds: ${SHARE_COS_GET_URL_TTL_SECONDS:300}
       contribution-direct-upload: ${SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD:true}
+  # 默认沿用原 SMTP 账号列表。选择 tencent-ses 时只使用以下专用配置。
+  email:
+    provider: ${SHARE_EMAIL_PROVIDER:smtp}
+    ses:
+      region: ${SHARE_SES_REGION:ap-guangzhou}
+      secret-id: ${SHARE_SES_SECRET_ID:}
+      secret-key: ${SHARE_SES_SECRET_KEY:}
+      from-address: ${SHARE_SES_FROM_ADDRESS:}
+      from-name: ${SHARE_SES_FROM_NAME:}
+      register-template-id: ${SHARE_SES_REGISTER_TEMPLATE_ID:0}
+      reset-password-template-id: ${SHARE_SES_RESET_PASSWORD_TEMPLATE_ID:0}
   mails:
     # 邮件服务器 SMTP 配置(可配置多个,发送时轮询)
     # - host: smtp.qq.com
@@ -152,7 +163,7 @@ share:
 
 debug:
   email:
-    # 本地调试:true 时不真实发邮件,验证码打印到日志
+    # 为 true 时仍签发验证码，但不调用任何邮件服务，不记录验证码。
     no-send: false
 
 springdoc:

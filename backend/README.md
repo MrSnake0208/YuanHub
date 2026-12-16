@@ -614,11 +614,15 @@ src/main/kotlin/com/lhs/share/
 - 使用安全随机源均匀生成 6 位大写字母数字码。Redis 按用途和邮箱隔离，启用文档时再按申请与发码代次隔离。默认有效期 600 秒。
 - 正确码最多使用一次；同一码累计输错 5 次立即失效。注册与找回提交另共享每邮箱 16 次/120 秒预算，重发不能清除预算。
 - 同用途发码间隔 60 秒。启用文档后，同一注册请求重复提交只受理一次，冷却期内其他注册发码请求返回 429。改密保留账号启用状态。
-- `debug.email.no-send: true` 时不发送邮件。禁发、成功和异常分支都不记录邮箱、验证码或 SMTP 异常原文。
+- `debug.email.no-send: true` 时仍签发验证码，但不初始化投递客户端，也不发送邮件。禁发、成功和异常分支均不记录邮箱、验证码或上游异常原文。
 
 ### 邮件配置
 
-在 `application-dev.yml` 中配置 `share.mails`(SMTP 列表,可配多个轮询发送):
+通过 `SHARE_EMAIL_PROVIDER` 在启动时选择验证码投递服务。默认值为 `smtp`，旧站无需调整。注册和找回密码继续使用同一套限流、验证码存储与校验逻辑。登录不触发邮件。
+
+#### SMTP
+
+沿用 `share.mails` 列表、原邮件标题和 FreeMarker 模板。可配置多个账号轮询发送。例如在本机私有的 `application-dev.yml` 中配置：
 
 ```yaml
 share:
@@ -631,6 +635,24 @@ share:
       ssl: true
       starttls: false
 ```
+
+#### 腾讯云邮件推送
+
+目标实例将以下配置合入 `shared/backend.env`，不要替换整个文件。示例中的地址和模板 ID 需换成对应地域已审核的值。
+
+```dotenv
+SHARE_EMAIL_PROVIDER=tencent-ses
+SHARE_SES_REGION=ap-guangzhou
+SHARE_SES_FROM_ADDRESS=noreply@notice.example.com
+SHARE_SES_FROM_NAME=YuanHub
+SHARE_SES_REGISTER_TEMPLATE_ID=101
+SHARE_SES_RESET_PASSWORD_TEMPLATE_ID=202
+```
+
+- 通过服务端私有环境注入专用的 `SHARE_SES_SECRET_ID` 和 `SHARE_SES_SECRET_KEY`。仅授予 [ses:SendEmail](https://cloud.tencent.com/document/product/598/70009)，按部署环境限制来源 IP。不要复用 COS、备份或个人管理凭据。
+- 地域默认为广州，也支持 `ap-hongkong`。发件人别名可省略。启用真实投递时，凭据、发件地址和两个不同的正整数模板 ID 必填。启动时检查本地配置，不向腾讯云发送探测邮件。
+- 两个模板只传 `{{code}}`，主题分别为「YuanHub 注册验证码」和「YuanHub 找回密码验证码」。有效期文案要与 `share.vcode.expire` 一致，默认 600 秒。每次[触发式发信](https://cloud.tencent.com/document/api/1288/51034)仅有一个收件人。
+- 成功表示上游已受理。拒发、超时或缺少消息 ID 时返回通用错误，保留原发码冷却时间，不自动切换到另一服务重发。切回 SMTP 时确保原账号仍有效，设 `SHARE_EMAIL_PROVIDER=smtp` 并按原部署流程启动新进程。
 
 ### JWT 与安全
 

@@ -23,6 +23,8 @@ data class ShareProperties(
     @NestedConfigurationProperty
     var mails: List<Mail> = emptyList(),
     @NestedConfigurationProperty
+    var email: Email = Email(),
+    @NestedConfigurationProperty
     var mongo: Mongo = Mongo(),
     @NestedConfigurationProperty
     var ledger: Ledger = Ledger(),
@@ -94,6 +96,24 @@ data class ShareProperties(
          * 验证码失效时间,单位秒
          */
         var expire: Long = 600,
+    )
+
+    enum class EmailProvider { SMTP, TENCENT_SES }
+
+    class Email(
+        var provider: EmailProvider = EmailProvider.SMTP,
+        var ses: Ses = Ses(),
+    )
+
+    // 不生成包含发信凭据的 data class toString。
+    class Ses(
+        var region: String = "ap-guangzhou",
+        var secretId: String = "",
+        var secretKey: String = "",
+        var fromAddress: String = "",
+        var fromName: String = "",
+        var registerTemplateId: Long = 0,
+        var resetPasswordTemplateId: Long = 0,
     )
 
     /**

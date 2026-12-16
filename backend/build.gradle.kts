@@ -69,6 +69,10 @@ dependencies {
     implementation("org.commonmark:commonmark:0.24.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
     implementation("com.qcloud:cos_api:5.6.227")
+    implementation("com.tencentcloudapi:tencentcloud-sdk-java-ses:3.2.6") {
+        exclude(group = "commons-logging", module = "commons-logging")
+    }
+    implementation("com.squareup.okhttp3:okhttp")
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
