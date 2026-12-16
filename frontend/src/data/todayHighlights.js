@@ -1,5 +1,6 @@
 import { addCalendarDays, CALENDAR_ENDING_WINDOW_MS, calendarDateLabel, calendarEnded, calendarTimeBounds, SERVER_TIME_ZONE, serverToday } from './activityCalendar.js'
 import { subscriptionCompleted } from './activityCalendarSubscriptions.js'
+import { calendarDisplay } from './activityCalendarTypes.js'
 import { privateItemReminder } from './calendarPrivateReminders.js'
 
 export function activityEndsToday(item, today, now) {
@@ -22,6 +23,7 @@ export function aggregateTodayHighlights({ subscriptions = [], privateItems = []
     const id = 'activity:' + record.event_id
     entries.set(id, {
       id, kind: 'activity', title: record.item.title, date, at: record.item.end_at || date,
+      ...activityTypeFields(record.item),
       label: `${dayLabel(date, today)}截止`, pending, today: date === today, sortAt: deadline,
       to: { path: '/calendar', query: { scope: 'mine', task: subscriptionCompleted(record) ? 'all' : 'todo', game, view: 'month', date, event: record.event_id } }
     })
@@ -31,6 +33,7 @@ export function aggregateTodayHighlights({ subscriptions = [], privateItems = []
     const id = 'public:' + item.id
     entries.set(id, {
       id, kind: 'public', title: item.title, date: today, at: item.end_at || today,
+      ...activityTypeFields(item),
       label: '今天截止', pending: 0, today: true, sortAt: calendarTimeBounds(item).end,
       to: { path: '/calendar', query: { game, view: 'month', date: today, event: item.id } }
     })
@@ -61,6 +64,11 @@ export function aggregateTodayHighlights({ subscriptions = [], privateItems = []
     })
   }
   return [...entries.values()].sort((a, b) => Number(b.today) - Number(a.today) || a.sortAt - b.sortAt || a.id.localeCompare(b.id, 'en'))
+}
+
+function activityTypeFields(item) {
+  const { group, label, style } = calendarDisplay(item)
+  return group === 'UNCLASSIFIED' ? {} : { typeLabel: label, typeStyle: style }
 }
 
 function dayLabel(date, today) {

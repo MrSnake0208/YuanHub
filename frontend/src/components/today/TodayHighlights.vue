@@ -10,9 +10,11 @@
           </span>
           <ChevronRight :size="16" aria-hidden="true" />
         </a>
-        <router-link v-else :to="entry.to" class="highlight-link" :data-highlight-id="entry.id" :aria-label="`${entry.title}，${kindLabels[entry.kind]}，${entry.label}${entry.pending ? `，还有 ${entry.pending} 条活动待办未完成` : ''}，${entry.kind === 'public' ? '查看公开日历详情' : '查看日历详情'}`">
+        <router-link v-else :to="entry.to" class="highlight-link" :data-highlight-id="entry.id" :aria-label="`${entry.title}，${entry.typeLabel || kindLabels[entry.kind]}，${entry.label}${entry.pending ? `，还有 ${entry.pending} 条活动待办未完成` : ''}，${entry.kind === 'public' ? '查看公开日历详情' : '查看日历详情'}`">
           <span class="highlight-body">
-            <span class="highlight-meta" :class="{ 'is-urgent': entry.today }">{{ kindLabels[entry.kind] }} · {{ entry.label }}</span>
+            <span class="highlight-meta" :class="{ 'is-urgent': entry.today }">
+              <span v-if="entry.typeStyle" class="highlight-type-dot" :style="entry.typeStyle" aria-hidden="true"></span>{{ entry.typeLabel || kindLabels[entry.kind] }} · {{ entry.label }}
+            </span>
             <strong class="highlight-title">{{ entry.title }}</strong>
             <span v-if="entry.pending" class="highlight-pending">还有 {{ entry.pending }} 条活动待办未完成</span>
           </span>
@@ -78,6 +80,7 @@ summary::-webkit-details-marker { display: none; }
 .highlight-title { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .highlight-title time { font: inherit; }
 .highlight-meta { color: var(--theme-strong-text, var(--tea)); font-size: 12px; line-height: 1.6; }
+.highlight-type-dot { display: inline-block; width: 6px; height: 6px; margin-inline-end: 4px; vertical-align: 1px; border-radius: 50%; background: var(--event-mark); }
 .is-urgent, .highlight-error { color: var(--theme-danger-text, var(--rouge)); }
 button { font: inherit; color: var(--theme-strong-text, var(--tea)); background: var(--cream); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 button:disabled { opacity: .6; cursor: default; }
