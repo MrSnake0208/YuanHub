@@ -68,6 +68,7 @@ def receive(component, source, settings):
             if payload:
                 cmd.append(checksum(payload))
             cmd.append(settings['KEEP_RELEASES'])
+            cmd.append(settings.get('FRONTEND_SITE_REVISION', ''))
             with (payload or Path(os.devnull)).open('rb') as stream:
                 subprocess.run(cmd, env=env, stdin=stream, check=True)
             return

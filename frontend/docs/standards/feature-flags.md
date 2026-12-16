@@ -34,6 +34,32 @@ A move alone keeps the existing account, its original scopes and the current cho
 
 Optionally set `YUANHUB_LEGACY_SHARE_ORIGIN` in the frontend workflows, or `VITE_LEGACY_SHARE_ORIGIN` for local builds, to one exact lowercase HTTPS origin, e.g. `https://old.example.com`, without a path or trailing slash. Pasting a matching old link only extracts its code. The browser makes no request to that host. Opening an old link directly requires a separate redirect at the old site. A change of origin does not transfer browser storage or establish a session.
 
+## Website identity and filings
+
+Use [the local domestic preview](../../../docs/monorepo-operations.md#本机国内站预览) to read drafts and inspect the filing footer without changing the API destination or enabling a document release. The preview has its own port and cache. It listens on loopback by default and can also bind to one Tailscale IPv4 address specified in the private preview configuration. Its read-only draft routes are available only with `./dev.sh domestic`.
+
+Keep `YUANHUB_SITE_CONFIG` **unset on the existing site**. Its title, installed app name, API address, and footer remain unchanged by this option. The frontend feature profile `controlled` does not select a website. Neither the repository nor the browser infers the site from the current hostname.
+
+For the new site, use one public repository variable named `YUANHUB_SITE_CONFIG`. The following values are examples. Set the variable to one JSON object without shell quotes. Do not include private contact data, tokens, or HTML.
+
+```json
+{"origin":"https://www.example.com","apiOrigin":"https://api.example.com","name":"示例个人小站","brand":"示例工具","icp":"苏ICP备00000000号-1"}
+```
+
+| Field | Behavior |
+| --- | --- |
+| `origin` | Exact lowercase HTTPS origin for the main website. It must match `YUANHUB_FRONTEND_URL`, with a single optional trailing slash in the deployment URL. Configure any alternate hostname to redirect to this origin at the gateway. |
+| `apiOrigin` | Exact HTTPS API origin, matching `VITE_API_BASE`. The workflows map `YUANHUB_FRONTEND_API_BASE` to that value. Keep both origins free of paths, ports, credentials and query strings. |
+| `name`, `brand` | The full registered name and product title. Initial HTML and the PWA name use both. Route titles and developer reference titles retain the registered name. The installed short name uses `name`. |
+| `icp` | Full website ICP number including the site suffix. The footer links to the [MIIT filing system](https://beian.miit.gov.cn/). |
+| `police` | Omit this entire object until approval. After approval set `number` to the exact displayed registration number and `url` to the HTTPS query link from the platform. Put the issued PNG at `frontend/public/icons/police-beian.png`. The build requires a matching 14-digit number in the official link and a local PNG. |
+
+The home page, shared site footer and authentication pages show the filing links. The HTML fallback keeps them readable without JavaScript. Never put the new configuration in a shared `.env` or `.env.production` while the first site is active. An isolated build can supply the same settings through its own process environment. Native Android builds retain their previous settings.
+
+The app accepts official links of the form `https://beian.mps.gov.cn/#/query/webSearch?code=<digits>` or `https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=<digits>`. If the platform issues a different format, verify the new destination before updating the allowlist. Do not use a substitute image or an unapproved number.
+
+Keep the exact JSON unchanged from preparation through activation. `siteRevision` in build and deployment metadata is the SHA-256 digest of the UTF-8 input, including whitespace. The release checks compare it for both transfer modes. Choose a fresh release candidate for a configuration change. The existing site requires no new variables or revision. See the [operations guide](../../../docs/monorepo-operations.md#站点与备案配置).
+
 ## Tool links
 
 `YUANHUB_INSTANCE_PROFILE=controlled` requires an explicit `VITE_TOOL_ENTRIES`. Uncontrolled builds keep the existing links by default. The allowed comma-separated entries are `downloads` and `externalNavigation`. Empty or `none` removes all tool links. Duplicate, mixed `none`, empty list members and unknown entries fail the build. A download needs both entries. The match link only needs external navigation and the instance's match permission. The public share URL must match the reviewed target exactly. Uncontrolled local development also supports the local preview target.

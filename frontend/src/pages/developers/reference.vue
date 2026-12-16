@@ -66,6 +66,7 @@ import '@/styles/page-header.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useRoute } from 'vue-router'
+import { siteTitle } from '../../config/site.js'
 import { Download } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import DocumentBody from '../../components/developers/DocumentBody.js'
@@ -161,7 +162,7 @@ async function loadDocument() {
   } finally {
     if (id === requestId) {
       loading.value = false
-      document.title = `${current.value.title} — YuanHub`
+      document.title = siteTitle(`${current.value.title} — YuanHub`)
       await scrollToChapter()
     }
   }

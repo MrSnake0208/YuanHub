@@ -1,6 +1,7 @@
 """Validate one immutable release-check run. No tags or deployment writes."""
 import argparse
 from datetime import datetime, timezone, timedelta
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -98,6 +99,16 @@ def validate_run(run, sha, now=None, phase='release'):
         raise ValueError('release check is expired; prepare a new candidate')
 
 
+def frontend_site_revision(raw, site_url, api_base):
+    if not raw:
+        return ''
+    config = json.loads(raw)
+    if (not isinstance(config, dict) or not site_url or not api_base or
+            config.get('origin') != site_url.removesuffix('/') or config.get('apiOrigin') != api_base):
+        raise ValueError('site configuration does not match the frontend and API destinations')
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 def validate_manifest(manifest, run, sha, component=None, release_version=None, api_base=None):
     if (manifest.get('sha') != sha or manifest.get('run_id') != run['id'] or
             manifest.get('attempt') != run['run_attempt']):
@@ -171,6 +182,13 @@ def main():
     if args.phase == 'config' and (args.component != 'backend' or not args.deployment_url):
         raise ValueError('configuration requires the active backend deployment URL')
     manifest = verify(args.run, args.commit, args.component, args.version, args.api_base, phase=args.phase)
+    if args.component == 'frontend':
+        revision = frontend_site_revision(os.environ.get('YUANHUB_SITE_CONFIG'), args.deployment_url, args.api_base)
+        if args.phase != 'prepare' and manifest.get('frontend_site_revision', '') != revision:
+            raise ValueError('frontend site settings changed; prepare again')
+        if 'GITHUB_ENV' in os.environ:
+            with open(os.environ['GITHUB_ENV'], 'a') as output:
+                output.write(f'FRONTEND_SITE_REVISION={revision}\n')
     if args.phase == 'prepare':
         if 'GITHUB_ENV' in os.environ:
             with open(os.environ['GITHUB_ENV'], 'a') as output:

@@ -55,7 +55,7 @@ def send(component, env):
             or env.get('GITHUB_REPOSITORY') != REPO or env['DEPLOY_PHASE'] not in ('prepare', 'release')):
         raise ValueError('Server pull is not enabled for this request')
     source = artifact(component, env)
-    names = ('FRONTEND_ROOT', 'API_BASE') if component == 'frontend' else (
+    names = ('FRONTEND_ROOT', 'API_BASE', 'FRONTEND_SITE_REVISION') if component == 'frontend' else (
         'BACKEND_ROOT', 'BACKEND_URL', 'PRODUCT_VERSION', 'DRAIN_SECONDS', 'LEGACY_SERVICE')
     # Explicit allowlist: never pass runner credentials or environment to the host.
     settings = {k: env.get(k, '') for k in (*names, 'KEEP_RELEASES', 'DEPLOY_PHASE', 'REQUESTED_COMMIT', 'RELEASE_TAG')}

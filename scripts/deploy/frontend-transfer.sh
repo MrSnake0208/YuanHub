@@ -20,8 +20,8 @@ if [[ "$mode" == prepare ]]; then
   input="$RUNNER_TEMP/frontend-dist.tar.gz"
   args+=("$(sha256sum "$input" | cut -d' ' -f1)")
 fi
-# Optional trailing KEEP_RELEASES: old release directories kept after a release switch.
-args+=("${KEEP_RELEASES:-}")
+# Preserve the original KEEP_RELEASES position for unconfigured sites.
+args+=("${KEEP_RELEASES:-}" "${FRONTEND_SITE_REVISION:-}")
 # ssh sends one shell command. Quote the receiver source and each argument for the remote shell.
 command=$(python3 -c 'import pathlib, shlex, sys
 print(shlex.join(["python3", "-c", pathlib.Path(sys.argv[1]).read_text(), *sys.argv[2:]]))' \

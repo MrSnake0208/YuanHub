@@ -149,6 +149,7 @@ jobs:
           YUANHUB_RELEASE_METADATA_TOKEN: ${{ secrets.YUANHUB_RELEASE_METADATA_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
+          YUANHUB_SITE_CONFIG: ${{ vars.YUANHUB_SITE_CONFIG }}
           DEPLOYMENT_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
           BACKEND_URL: ${{ vars.YUANHUB_BACKEND_URL }}
         run: |
@@ -232,14 +233,16 @@ jobs:
         if: ${{ steps.candidate.outputs.state == 'missing' }}
         env:
           YUANHUB_INSTANCE_PROFILE: controlled
+          YUANHUB_FRONTEND_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
+          YUANHUB_SITE_CONFIG: ${{ vars.YUANHUB_SITE_CONFIG }}
           VITE_LEGACY_SHARE_ORIGIN: ${{ vars.YUANHUB_LEGACY_SHARE_ORIGIN }}
           VITE_TOOL_ENTRIES: ${{ vars.YUANHUB_TOOL_ENTRIES || 'downloads,externalNavigation' }}
           VITE_API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
         run: |
           npm ci --no-audit --no-fund --prefer-offline
           NODE_ENV=production npm run build
-          jq -e --arg version "$YUANHUB_VERSION" --arg sha "$REQUESTED_COMMIT" \
-            '.productVersion == $version and .frontendCommit == $sha' dist/build-info.json
+          jq -e --arg version "$YUANHUB_VERSION" --arg sha "$REQUESTED_COMMIT" --arg site "${FRONTEND_SITE_REVISION:-}" \
+            '.productVersion == $version and .frontendCommit == $sha and (.siteRevision // "") == $site' dist/build-info.json
           grep -rF -- "$YUANHUB_VERSION" dist/assets > /dev/null
           tar -czf "$RUNNER_TEMP/frontend-dist.tar.gz" -C dist .
 
@@ -291,6 +294,7 @@ jobs:
               "${base}/deploy-meta.json?deploy=${EXPECTED_COMMIT}" || true)"
             version="$(printf '%s' "$payload" | jq -r '.version // ""' 2>/dev/null || true)"
             commit="$(printf '%s' "$payload" | jq -r '.commit // ""' 2>/dev/null || true)"
+            site_revision="$(printf '%s' "$payload" | jq -r '.siteRevision // ""' 2>/dev/null || true)"
             expected_sw_sha="$(printf '%s' "$payload" | jq -r '.swSha256 // ""' 2>/dev/null || true)"
             actual_sw_sha=""
             : > "$sw_file"
@@ -302,6 +306,7 @@ jobs:
             fi
             if [ "$version" = "$EXPECTED_VERSION" ] &&
                [ "$commit" = "$EXPECTED_COMMIT" ] &&
+               [ "$site_revision" = "${FRONTEND_SITE_REVISION:-}" ] &&
                [ -n "$expected_sw_sha" ] &&
                [ "$actual_sw_sha" = "$expected_sw_sha" ]; then
               echo "Health check passed: version=$version commit=${commit::7} sw=${actual_sw_sha::12}"

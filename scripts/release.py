@@ -15,6 +15,7 @@ from scripts.release_gate import (
     ROOT,
     command,
     deployed,
+    frontend_site_revision,
     release_metadata_token,
     verify,
     version,
@@ -379,6 +380,9 @@ def prepare(args):
     if not selected:
         raise ValueError('no deployable changes since the current production versions')
     modes = transfer_modes(config, selected)
+    site_revision = frontend_site_revision(
+        config.get('YUANHUB_SITE_CONFIG'), config.get('YUANHUB_FRONTEND_URL'), config.get('YUANHUB_FRONTEND_API_BASE')
+    ) if 'frontend' in selected else ''
     frontend_version = selected.get('frontend')
     changelog_state = dict(announce=False, archived=False, version=frontend_version, entries=0)
     archived_contents = None
@@ -402,6 +406,8 @@ def prepare(args):
     state = dict(sha=sha, rows=rows, baselines=baselines, changes=changes, changelog=changelog_state, transfer_modes=modes,
                  frontend_api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''), stress=args.stress,
                  request=uuid.uuid4().hex)
+    if site_revision:
+        state['frontend_site_revision'] = site_revision
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
     if args.dry_run:
         return
@@ -497,6 +503,11 @@ def candidate_evidence(state, config, manifest_cache=None):
     if 'pull' in modes.values() and manifest['attempt'] != (state.get('check_run') or {}).get('attempt'):
         raise ValueError('release check attempt changed; rerun ./release.sh --prepare')
     expected = {c: next((r['version'] for r in state['rows'] if r['component'] == c), '') for c in ('frontend', 'backend')}
+    if expected['frontend']:
+        site_revision = frontend_site_revision(
+            config.get('YUANHUB_SITE_CONFIG'), config.get('YUANHUB_FRONTEND_URL'), config.get('YUANHUB_FRONTEND_API_BASE'))
+        if site_revision != state.get('frontend_site_revision', '') or site_revision != manifest.get('frontend_site_revision', ''):
+            raise ValueError('frontend site settings changed; rerun ./release.sh --prepare')
     if state['rows'] != plan(expected['frontend'] or None, expected['backend'] or None, state['sha']):
         raise ValueError('local candidate tags/commits/workflows differ from the frozen plan')
     if (manifest['versions'] != expected or manifest.get('stress') != state['stress'] or

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { resolveToolEntries, verifyToolEntries } from './scripts/tool-entries.mjs'
+import { resolveSiteConfig, siteHtml } from './scripts/site-config.mjs'
 import { ocrModelCdn } from './scripts/ocr-model-cdn.mjs'
 
 const DEFAULT_TUNNEL_HOST = 'hubf.maayuan.fun'
@@ -116,14 +117,19 @@ export function buildDevServerConfig(mode, env = {}) {
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const { urls, revision } = resolveToolEntries(env, command === 'serve')
+  const identity = mode === 'android' ? null : resolveSiteConfig(env)
+  const site = identity?.site
   const buildInfo = { ...collectBuildInfo(), toolEntriesRevision: revision, toolEntries: Object.keys(urls) }
-  const cacheName = 'yuanhub-page-assets-' + revision
-  const cleanup = 'tool-cache-' + revision + '.js'
+  if (identity) buildInfo.siteRevision = identity.revision
+  const cacheRevision = identity ? revision + '-' + identity.revision.slice(0, 16) : revision
+  const cacheName = 'yuanhub-page-assets-' + cacheRevision
+  const cleanup = 'tool-cache-' + cacheRevision + '.js'
   const startupAssets = new Set()
 
   return {
     plugins: [
       vue(),
+      site && siteHtml(site),
       {
         name: 'yuanhub-build-info',
         writeBundle(_, bundle) {
@@ -166,8 +172,8 @@ export default defineConfig(({ mode, command }) => {
         ],
         manifest: {
           id: '/',
-          name: 'YuanHub · 鸢鸢相抱',
-          short_name: 'YuanHub',
+          name: site?.title || 'YuanHub · 鸢鸢相抱',
+          short_name: site?.name || 'YuanHub',
           description: '代号鸢 / 如鸢礼包计算、库存清点与密探工具。',
           lang: 'zh-CN',
           start_url: '/',
@@ -240,6 +246,7 @@ export default defineConfig(({ mode, command }) => {
     define: {
       ...(mode === 'android' && { 'import.meta.env.VITE_API_BASE': JSON.stringify(env.VITE_API_BASE || 'https://api-hub.maayuan.com') }),
       'import.meta.env.VITE_SHARE_URL': JSON.stringify(urls.match || ''),
+      __YUANHUB_SITE__: JSON.stringify(site || null),
       __YUANHUB_TOOL_ENTRIES__: JSON.stringify(urls),
       __YUANHUB_BUILD_INFO__: JSON.stringify(buildInfo)
     },

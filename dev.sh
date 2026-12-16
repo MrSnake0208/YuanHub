@@ -5,6 +5,7 @@
 # 用法:
 #   ./dev.sh          # 同时启动后端 + 前端（共用本机 Mongo/Redis 开发数据）
 #   ./dev.sh preview  # 自动准备依赖并监听所有网卡，供 Orca 默认终端使用
+#   ./dev.sh domestic # 国内站本机预览，复用当前树的后端，独立前端端口
 #   ./dev.sh containers # 显式使用本树私有 Mongo/Redis 容器
 #   ./dev.sh beta     # 同时启动后端 + 前端（隔离的本地内测模式）
 #   tunnel 模式需单独授权配置每树 ingress；当前默认拒绝复用旧 Tunnel
@@ -24,6 +25,40 @@ BACKEND_DIR="$ROOT_DIR/backend"
 FRONTEND_DIR="$ROOT_DIR/frontend"
 if [[ "${1:-}" == preview ]]; then
     exec python3 "$ROOT_DIR/scripts/dev_preview.py"
+fi
+if [[ "${1:-}" == domestic ]]; then
+    if [[ $# != 1 || "${YUANHUB_AGENT_TEST:-}" == true ]]; then
+        echo "请单独运行 ./dev.sh domestic，不与其他模式混用。" >&2
+        exit 1
+    fi
+    if [[ ! -d "$FRONTEND_DIR/node_modules" || ! -r "$ROOT_DIR/.dev/domestic-preview.json" ]]; then
+        echo "国内站预览需要本树前端依赖和 .dev/domestic-preview.json，见 docs/monorepo-operations.md。" >&2
+        exit 1
+    fi
+    cd "$ROOT_DIR"
+    # 预览进程只需要应用端口，不读取或导出数据库凭据。
+    ports="$(python3 - <<'PY'
+from pathlib import Path
+from scripts.worktree_env import check_port, configuration
+ports = configuration(Path.cwd())['ports']
+preview = ports['frontend'] + 13000
+try:
+    check_port('127.0.0.1', preview)
+except RuntimeError as error:
+    raise SystemExit(str(error))
+print(preview, ports['backend'])
+PY
+)"
+    read -r preview_port backend_port <<< "$ports"
+    cd "$FRONTEND_DIR"
+    printf '国内站预览（本机） http://127.0.0.1:%s/login\n' "$preview_port"
+    printf '协议审阅稿 http://127.0.0.1:%s/_domestic/terms\n' "$preview_port"
+    printf '隐私审阅稿 http://127.0.0.1:%s/_domestic/privacy\n' "$preview_port"
+    printf '复用本机后端 http://127.0.0.1:%s，保存操作会写入开发数据。\n' "$backend_port"
+    exec env -i HOME="$HOME" PATH="$PATH" \
+        YUANHUB_FRONTEND_PORT="$preview_port" YUANHUB_DEV_API_TARGET="http://127.0.0.1:$backend_port" \
+        YUANHUB_SITE_CONFIG= VITE_API_BASE= \
+        npm run dev -- --config vite.domestic.config.mjs --mode domestic
 fi
 DATA_MODE=local
 if [[ "${1:-}" == containers ]]; then

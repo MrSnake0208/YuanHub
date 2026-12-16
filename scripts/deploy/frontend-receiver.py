@@ -28,7 +28,7 @@ def site_digest(site):
     return digest.hexdigest()
 
 
-def install(site, version, commit, api_base, digest):
+def install(site, version, commit, api_base, digest, site_revision=''):
     with tempfile.TemporaryDirectory(dir=site.parent, prefix='.incoming-') as incoming:
         archive = Path(incoming) / 'dist.tar.gz'
         received = hashlib.sha256()
@@ -55,10 +55,13 @@ def install(site, version, commit, api_base, digest):
                 else:
                     raise ValueError(f'Unexpected archive entry: {path}')
         info = json.loads((stage / 'build-info.json').read_bytes())
-        if info['frontendCommit'] != commit or info['productVersion'] != version:
+        if (info['frontendCommit'] != commit or info['productVersion'] != version or
+                info.get('siteRevision', '') != site_revision):
             raise ValueError('Frontend build-info differs from the frozen candidate')
         meta = dict(version=version, tag='frontend/v' + version, commit=commit,
                     apiBase=api_base, swSha256=check_site(stage), archiveSha256=digest)
+        if site_revision:
+            meta['siteRevision'] = site_revision
         if os.environ.get('PULL_KEY'):
             meta.update(pullKey=os.environ['PULL_KEY'], siteSha256=site_digest(stage))
         (stage / 'deploy-meta.json').write_text(json.dumps(meta, separators=(',', ':')) + '\n')
@@ -149,11 +152,12 @@ def run():
         raise ValueError('Invalid deployment mode or root')
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?', version) or not re.fullmatch('[a-f0-9]{40}', commit):
         raise ValueError('Invalid release version or SHA')
-    # Optional trailing KEEP_RELEASES argument (after the digest in prepare mode).
-    if mode == 'prepare':
-        keep = keep_releases_limit(args[1] if len(args) > 1 else '')
-    else:
-        keep = keep_releases_limit(args[0] if args else '')
+    # Existing sites have no revision. The digest precedes the optional settings in prepare mode.
+    options = args[1:] if mode == 'prepare' else args
+    keep = keep_releases_limit(options[0] if options else '')
+    site_revision = options[1] if len(options) > 1 else ''
+    if site_revision and not re.fullmatch('[a-f0-9]{64}', site_revision):
+        raise ValueError('Invalid frontend site revision')
     releases = root / 'releases'
     releases.mkdir(parents=True, exist_ok=True)
     pull_key = os.environ.get('PULL_KEY')
@@ -178,6 +182,7 @@ def run():
                          (current.resolve() != site.resolve() and meta.get('siteSha256') != site_digest(site))):
             raise ValueError('Prepared frontend changed; prepare again')
         if (meta.get('commit') != commit or meta.get('version') != version or
+                meta.get('siteRevision', '') != site_revision or
                 meta.get('apiBase', api_base if current.resolve() == site.resolve() else None) != api_base or
                 meta.get('swSha256', sw if site == legacy else None) != sw):
             raise ValueError('Refusing to replace a mismatched frontend release')
@@ -189,7 +194,7 @@ def run():
         if current.is_symlink() and current.resolve() == site.resolve():
             raise ValueError('Refusing to install into the active release path')
         digest, = args[:1]
-        install(site, version, commit, api_base, digest)
+        install(site, version, commit, api_base, digest, site_revision)
     else:
         raise ValueError('Prepared frontend missing; rerun --prepare')
 

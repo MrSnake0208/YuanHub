@@ -98,10 +98,11 @@ jobs:
           BACKEND: ${{ inputs.backend_version }}
           STRESS: ${{ inputs.stress }}
           API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
+          SITE_CONFIG: ${{ vars.YUANHUB_SITE_CONFIG }}
           BASELINES: ${{ inputs.baselines }}
         run: |
           python3 - <<'PY'
-          import json, os
+          import hashlib, json, os
           from pathlib import Path
           results = json.loads(os.environ['RESULTS'])
           assert set(results) == {'candidate', 'backend'}
@@ -113,6 +114,8 @@ jobs:
                           versions=dict(frontend=os.environ['FRONTEND'], backend=os.environ['BACKEND']),
                           stress=os.environ['STRESS'] == 'true', frontend_api_base=os.environ['API_BASE'],
                           baselines=json.loads(os.environ['BASELINES']))
+          if os.environ['FRONTEND'] and os.environ.get('SITE_CONFIG'):
+              manifest['frontend_site_revision'] = hashlib.sha256(os.environ['SITE_CONFIG'].encode()).hexdigest()
           Path('candidate.json').write_text(json.dumps(manifest, indent=2))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write('Frozen release evidence\n```json\n' + json.dumps(manifest, indent=2) + '\n```\n')

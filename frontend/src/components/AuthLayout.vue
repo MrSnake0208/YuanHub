@@ -25,6 +25,7 @@
         <footer class="auth-foot">
           YuanHub · 鸢鸢相抱 · 祝各位凹关顺利
           <DocumentLinks />
+          <SiteFiling />
         </footer>
       </div>
     </main>
@@ -33,6 +34,7 @@
 
 <script setup>
 import DocumentLinks from './account/DocumentLinks.vue'
+import SiteFiling from './SiteFiling.vue'
 import IslandSidebar from "./IslandSidebar.vue";
 
 defineProps({
@@ -70,6 +72,8 @@ defineProps({
   color: var(--ink-35);
   border-top: 1px dashed var(--line);
 }
+.auth-foot:has(.site-filing) { color: var(--ink); text-align: center; }
+.auth-foot:has(.site-filing) :deep(.document-links) { justify-content: center; }
 
 @media (max-width: 640px) {
   .auth-card {

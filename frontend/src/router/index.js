@@ -4,6 +4,7 @@ import { betaLandingFor, safeBetaRedirect } from '../utils/betaAccess.js'
 import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import { routes } from './routes.js'
 import { scrollBehavior } from './scrollBehavior.js'
+import { siteTitle } from '../config/site.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { isFeatureAccessible } from '@/utils/featureAccess.js'
 import { isAssetLoadError } from '@/utils/assetLoadError.js'
@@ -153,7 +154,7 @@ router.beforeEach(authGuard)
 
 router.afterEach((to, from, failure) => {
   if (!failure) retainCurrentShare(to.path)
-  if (to.meta.title) document.title = to.meta.title
+  if (to.meta.title) document.title = siteTitle(to.meta.title)
   finishRouteLoading(to)
   if (!failure && to.path !== from.path) {
     void refreshSubscribedNotifications()

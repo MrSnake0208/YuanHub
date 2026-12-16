@@ -94,6 +94,8 @@ jobs:
           NODE_ENV: production
           YUANHUB_VERSION: ${{ inputs.release-version }}
           YUANHUB_INSTANCE_PROFILE: controlled
+          YUANHUB_FRONTEND_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
+          YUANHUB_SITE_CONFIG: ${{ vars.YUANHUB_SITE_CONFIG }}
           VITE_LEGACY_SHARE_ORIGIN: ${{ vars.YUANHUB_LEGACY_SHARE_ORIGIN }}
           VITE_TOOL_ENTRIES: ${{ vars.YUANHUB_TOOL_ENTRIES || 'downloads,externalNavigation' }}
           VITE_API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
