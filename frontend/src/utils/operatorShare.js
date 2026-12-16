@@ -2,7 +2,7 @@ import { matchesDiscStatus } from './operatorDiscLoadouts.js'
 import { operatorHuaji } from './operatorHuaji.js'
 import { operatorAnnotationStatus, operatorAnnotationApiState } from './operatorAnnotations.js'
 import { matchesProfSubFilter } from './operatorFilters.js'
-import { automaticPanelSourceLabel, calculateOperatorCombatStats, normalizeOperatorCombatStats } from './operatorCombatStats.js'
+import { parseShareLink } from './shareLink.js'
 import { OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from './operatorGrowthRules.js'
 
 function text(value) {
@@ -10,27 +10,8 @@ function text(value) {
 }
 
 export function parseOperatorShareToken(input) {
-  const value = text(input)
-  if (!value) return ''
-
-  try {
-    const url = new URL(value, 'https://yuanhub.invalid')
-    const match = url.pathname.match(/\/operator\/share\/([^/]+)\/?$/)
-    if (match) {
-      const token = decodeURIComponent(match[1]).trim()
-      return token && !/[\s/?#]/.test(token) ? token : ''
-    }
-  } catch (_) {
-    return ''
-  }
-
-  if (/^[a-z][a-z\d+.-]*:/i.test(value) || value.includes('/') || /[\s?#]/.test(value)) return ''
-  try {
-    const token = decodeURIComponent(value).trim()
-    return token && !/[\s/?#]/.test(token) ? token : ''
-  } catch (_) {
-    return ''
-  }
+  const target = parseShareLink(input)
+  return target?.view === 'operator' ? target.token : ''
 }
 
 function operatorId(operator) {
@@ -151,86 +132,9 @@ export function operatorShareStarCompleteLabel(value, isSp) {
   return !isSp && level === 31 ? '已觉醒' : ''
 }
 
-function shareGrowth(entry) {
-  return entry && entry.growth && typeof entry.growth === 'object' ? entry.growth : {}
-}
-
-function shareGrowthNumber(growth, snakeKey, camelKey) {
-  const value = growth[snakeKey] != null ? growth[snakeKey] : growth[camelKey]
-  const number = Number(value)
-  return Number.isFinite(number) ? number : 0
-}
-
-function shareStoneMap(growth) {
-  const source = Array.isArray(growth.star_stones)
-    ? growth.star_stones
-    : Array.isArray(growth.starStones)
-      ? growth.starStones
-      : []
-  return source.reduce(function (result, stone, index) {
-    if (!stone || typeof stone !== 'object') return result
-    const type = text(stone.type) || 'stone' + (index + 1)
-    result[type] = {
-      name: text(stone.name),
-      level: Math.max(0, Math.trunc(Number(stone.level) || 0)),
-      rarity: stone.rarity
-    }
-    return result
-  }, {})
-}
-
-export function operatorShareCombatInput(entry) {
-  const growth = shareGrowth(entry)
-  const stored = growth.combat_stats || growth.combatStats || {}
-  const normalized = normalizeOperatorCombatStats(stored, entry && (entry.oddity_schema || entry.odditySchema))
-  return {
-    operatorName: text(entry && entry.name),
-    level: shareGrowthNumber(growth, 'level', 'level'),
-    elite: shareGrowthNumber(growth, 'elite', 'elite'),
-    starLevel: shareGrowthNumber(growth, 'star_level', 'starLevel'),
-    huaji: growth.huaji,
-    stones: shareStoneMap(growth),
-    oddities: normalized.oddities
-  }
-}
-
-export function operatorShareCombatResult(entry) {
-  const growth = shareGrowth(entry)
-  const display = growth.display_panel || growth.displayPanel
-  if (display) {
-    const label = value => value == null ? '—' : Number(value).toLocaleString('zh-CN')
-    return {
-      attack: display.attack, hp: display.hp,
-      attackLabel: label(display.attack), hpLabel: label(display.hp),
-      attackSource: display.attack_source || display.attackSource,
-      hpSource: display.hp_source || display.hpSource,
-      assumedFields: growth.panel?.assumed_fields || [],
-    }
-  }
-  return calculateOperatorCombatStats({
-    stored: growth.combat_stats || growth.combatStats || {},
-    input: operatorShareCombatInput(entry),
-    serverResult: growth.panel
-  })
-}
-
+// 缺失最终值时不能读取旧候选值、推算面板或推断来源。
 export function operatorShareCombatValue(entry, key) {
-  const result = operatorShareCombatResult(entry)
-  const label = key === 'hp' ? result.hpLabel : result.attackLabel
-  return result[key + 'Source'] === 'calculated' && result.assumedFields.length ? '≈' + label : label
-}
-
-export function operatorShareCombatSource(entry, key) {
-  const result = operatorShareCombatResult(entry)
-  const selectedSource = result[key === 'hp' ? 'hpSource' : 'attackSource']
-  if (selectedSource === 'manual') return '手动校正'
-  if (selectedSource === 'calculated') return automaticPanelSourceLabel(result.assumedFields)
-  if (selectedSource === 'observed') return '观测记录'
-  if (selectedSource === 'missing') return '暂无可用面板数据'
-  const automaticAvailable = key === 'hp' ? result.automaticHpAvailable : result.automaticAttackAvailable
-  if (result.status === 'manual') return '手动校正'
-  if (automaticAvailable && result.status === 'calculated') return automaticPanelSourceLabel(result.assumedFields)
-  if (result.status === 'observed') return '观测记录'
-  if (result.status === 'stale') return '观测记录（待更新）'
-  return result.reason || '暂无可用面板数据'
+  if (key !== 'attack' && key !== 'hp') return '未知'
+  const value = entry?.growth?.display_panel?.[key]
+  return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString('zh-CN') : '未知'
 }

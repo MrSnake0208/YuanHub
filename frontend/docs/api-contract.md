@@ -210,12 +210,14 @@ Authorization: Bearer <open-api-token>
 
 | 方法与路径 | 认证 | 参数/请求 | 成功 data |
 |---|---|---|---|
-| `GET /user/info` | 公开 | query `userId` | `MaaUserInfo` |
-| `GET /user/search` | JWT | query `userName,page=1,size=10` | `MaaUserInfo[]` |
+| `GET /user/info` | `crossUserVisibility` 开启时公开 | query `userId` | `MaaUserInfo` |
+| `GET /user/search` | JWT 且 `crossUserVisibility` 开启 | query `userName,page=1,size=10` | `MaaUserInfo[]` |
 | `POST /user/update/info` | JWT | `{user_name}` | 无业务数据 |
 
 - 搜索按字面量匹配已激活用户，关键词 2..48 个字符，page ≥ 1，size 为 1..50。
 - 用户名长度 4..24；重名返回 400 `用户名已存在,请重新取个名字吧`。
+
+关闭 `crossUserVisibility` 后，即使查询本人 ID，普通资料和搜索也不可用。本人私有资料、获权站务处理与持码查看各自校验。反馈继续支持本人提交和获权处理，禁止发布、更新公开状态和合并涉及公开工单的记录。可按权限取消公开。历史记录不批量改写。
 
 ## 3. 统一子账号（/v1/accounts）
 
@@ -227,7 +229,9 @@ Authorization: Bearer <open-api-token>
 |---|---|---|
 | `POST /v1/accounts` | `{name,game?}` | 账号对象 |
 | `GET /v1/accounts` | 无 | 账号对象数组，按创建时间升序 |
-| `PATCH /v1/accounts/{accountId}` | `{name?,game?,operator_panel_auto_fill?}` | 更新后的账号对象 |
+| `PATCH /v1/accounts/{accountId}` | `{name?,game?,operator_panel_auto_fill?}`，此处 game 只能保持当前值 | 更新后的账号对象 |
+| `POST /v1/accounts/{accountId}/game-check` | `{name?,game}`，提交拟保存值 | 当前 `name,game` 与 `requires_revocation,version,revocation_version` |
+| `PATCH /v1/accounts/{accountId}/game` | 同预判输入，`If-Match` 带最新 `version` | 更新后的账号对象 |
 | `DELETE /v1/accounts/{accountId}` | 无 | `true` |
 | `GET /v1/accounts/{accountId}/events` | `Accept: text/event-stream` | SSE 流 |
 
@@ -248,7 +252,7 @@ Authorization: Bearer <open-api-token>
 
 - `name` 长度 1..64、不可为空白。同一用户在不同游戏可使用同名账号；创建、改名或更换所属游戏时，若目标游戏内已有同名账号，返回 409 `account_name_conflict`。
 - `game` 只允许 `代号鸢`、`如鸢`；创建时缺省为 `代号鸢`。
-- PATCH 至少提供一个字段。
+- PATCH 至少提供一个字段。更改所属游戏先预判重名、已有业务记录、未结批次和单档连接。有残余授权时由本人单独确认撤销，向账号分享 v2 发送 DELETE，版本取 `revocation_version`。撤销成功后另点保存，重新预判再改游戏。变更输入需重查，超时不自动重放。
 - `operator_panel_auto_fill` 是每个游戏账号独立的面板自动补全设置，新账号与缺少该字段的旧账号均默认 `true`；PATCH 缺失或 `null` 保留原设置，`false` 明确关闭。改名、切换账号与密探导入不会重置此设置；它不属于密探 JSON 备份。页面入口为密探页「更多 → 自动补全面板」。
 - 每个用户最多 10 个子账号，超限为 409 `account_limit_reached`。
 - 删除账号会级联删除库存、密探、特别关注、标注、目标及全部绑定 Token，不可恢复。
@@ -681,26 +685,18 @@ v3 commit 计数和 `items` 结构相同，但不含 preview 顶层 format/versi
 
 `version=3|4|5` 导出包含客观档案、annotation、favorite 与 targets；完整备份推荐 `version=5`，包含独立化极和突破。服务端默认仍为 `version=2`；Token export 固定 V2。
 
-### 5.6 密探只读分享
+### 5.6 密探 BOX 与星石背包分享
 
-| 方法与路径 | 认证 | 参数 | 成功 data |
-|---|---|---|---|
-| `GET /v1/operator/share` | JWT | query `account_id` | `{account_id,active,share_code}` |
-| `PUT /v1/operator/share` | JWT | query `account_id` | 生成或复用当前分享状态 |
-| `POST /v1/operator/share/regenerate` | JWT | query `account_id` | 重新生成后的分享状态 |
-| `DELETE /v1/operator/share` | JWT | query `account_id` | 撤销后的分享状态 |
-| `GET /v1/operator/share/view/{shareCode}` | 公开 | path `shareCode` | `{game,catalog_version,updated_at,entries}` |
+| 接口 | 使用方式 |
+| --- | --- |
+| `POST /v1/operator/share/view`、`POST /v1/star/share/view` | 只读，正文仅 `{"code":"<code>"}`。背包和游客不发凭据。本站登录访客仅对 BOX 可选携带本站 JWT。旧 GET `/v1/{operator,star}/share/view/{code}` 使用相同投影 |
+| `GET /v1/accounts/share/v2?account_id=...` | 本人 JWT、内测资格和档案归属。取回 `states,available_views,scopes,closed_at,custom_confirmed,requires_revocation,version` 等。只在确有可见视图时展示对应链接 |
+| 同一根路径 PATCH、DELETE 和 POST 子路径 | 所有操作带 `account_id` 与原样 `If-Match: <version>`。PATCH 单项 `{scope,enabled,acknowledged}`。DELETE 全撤。POST `/regenerate` 换码，`/confirm-view` 提交 `{view,closed_at}`，`/preview-content` 取预览，`/confirm-content` 提交 `{preview}` |
+| `POST /user/share-revocation/{verify,prepare,confirm,receipt}` | 本人 JWT 重验密码，单独撤销一个档案的全部分享。不要求内测资格，不返回码或已保存范围。超时只查回执 |
 
-- 重新生成或撤销后，旧代码立即失效。
-- 管理操作只使用 JWT 中的 `user_id` 加请求的 `account_id` 校验子账号归属；通用账号响应不返回
-  `share_token`，代码不会写入应用日志。只有 `/v1/operator/share/view/**` 精确公开，管理路径仍需 JWT。
-- 匿名响应只投影客观养成字段：已招募（`star_level > 0`）条目的 `level`、`elite`、`star_level`、
-  `disc_loadouts`、`star_stones`，以及 `combat_stats` 中的 `observed_attack`、`observed_hp`、
-  `manual_attack`、`manual_hp`、`oddities`；不包含备注、关注、目标、库存或登录信息，也不包含
-  `revision`、`listed_baseline_at`、观测来源/时间、签名和 `display_mode`。`entries` 的公共密探 ID 仅用于合并图鉴，页面不展示该 ID。
-- 每条分享密探另含 `display_panel: {attack,hp,attack_source,hp_source}`，后端按该账号与密探的来源偏好选择最终显示值；来源为 `manual`、`observed`、`calculated`、`missing`，空值保持为空，分享页不再自行补全。`panel` 仅向已登录的查看者提供原始计算结果，匿名查看只使用手填或采集值；两者均不包含计算规则或系数。旧服务未提供 `display_panel` 时，前端回退为录入值优先。
-- 尚无 current 数据时返回 200、空 `entries` 和空 `updated_at`；成功响应设置 `Cache-Control: no-store`；
-  无效、撤销或已删除代码统一返回 404 `share_not_found`。
+新链接使用 `/operator/share#code=...` 或 `/star/share#code=...`，启动时清址。读取、设置和撤销均禁缓存、重定向及自动重放。只有 `available_views` 中的视图可切换。无效或未获授权统一 404 `share_not_found`。功能关闭为 404 `feature_disabled`。409 后重新读取设置，由本人再次决定，禁止降级到旧写接口。
+
+BOX 的 `display_panel` 只提供最终攻击与生命，缺失显示未知，0 原样保留。标签必须在 full 下单独预览并确认才可出现。背包的 `has_state=false` 表示尚未保存，true 且清单为空表示已保存但无可展示项。缺字段或配置未知时不要推断为关闭或未保存。完整字段、撤销时限与升级条件见[分享契约](../../backend/docs/account-sharing.md)。
 
 ### 5.7 配队入战面板
 

@@ -6,6 +6,7 @@ import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.controller.account.request.AccountCreateRequest
 import com.lhs.share.hub.controller.account.request.AccountPatchRequest
+import com.lhs.share.hub.controller.account.request.shareVersion
 import com.lhs.share.hub.controller.account.response.SubAccountResponse
 import com.lhs.share.hub.service.account.AccountEventService
 import com.lhs.share.hub.service.account.SubAccountService
@@ -13,6 +14,7 @@ import com.lhs.share.hub.service.inventory.InventoryApiException
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -87,10 +89,29 @@ class AccountController(
             .body(eventService.subscribe(userId, accountId))
     }
 
-    @Operation(summary = "修改子账号")
+    @Operation(summary = "修改子账号名称或面板偏好，变更所属游戏须另行预判和提交")
     @PatchMapping("/{accountId}", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun update(@PathVariable accountId: String, @Valid @RequestBody request: AccountPatchRequest): ApiResult<SubAccountResponse> =
         success(accountService.update(helper.requireUserId(), accountId, request.name, request.game, request.operatorPanelAutoFill))
+
+    @Operation(summary = "检查修改所属游戏的阻断条件和待撤销分享")
+    @PostMapping("/{accountId}/game-check", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun checkGame(@PathVariable accountId: String, @Valid @RequestBody request: AccountPatchRequest) =
+        success(accountService.checkGameChange(helper.requireUserId(), accountId, request.name, request.game))
+
+    @Operation(summary = "按预判版本修改所属游戏，仍有分享时拒绝")
+    @PatchMapping("/{accountId}/game", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun changeGame(
+        @PathVariable accountId: String,
+        @Valid @RequestBody request: AccountPatchRequest,
+        http: HttpServletRequest,
+    ): ApiResult<SubAccountResponse> {
+        val version = http.shareVersion()
+        if (request.game == null || version == null) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "share_refresh_required", "请重新检查所属游戏")
+        }
+        return success(accountService.update(helper.requireUserId(), accountId, request.name, request.game, request.operatorPanelAutoFill, version))
+    }
 
     @Operation(summary = "删除子账号及其全部数据")
     @DeleteMapping("/{accountId}")

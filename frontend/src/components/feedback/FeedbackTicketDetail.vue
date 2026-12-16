@@ -84,6 +84,7 @@
                 <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
               </button>
             </div>
+            <small v-if="msg.images?.some(image => image.url && !image.privateStorage)">原图片可能仍能通过旧链接打开。</small>
             <div v-if="msg.files && msg.files.length" class="detail-file-list">
               <div v-for="file in msg.files" :key="file.id" class="detail-file-row">
                 <component :is="fileIcon(file)" :size="20" aria-hidden="true" />

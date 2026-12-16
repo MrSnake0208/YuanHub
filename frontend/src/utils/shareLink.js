@@ -1,29 +1,25 @@
-const cleanToken = value => {
-  try {
-    const token = decodeURIComponent(String(value || '')).trim()
-    return token && !/[\s/?#]/.test(token) ? token : ''
-  } catch { return '' }
-}
+const codePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+export const isShareCode = code => typeof code === 'string' && codePattern.test(code)
+export const isShareVersion = value => typeof value === 'string' && /^"[\w-]{43}\.[\w-]{43}"$/.test(value)
 
-/** Explicit link type wins; a raw code uses the entry page's type. */
+// 原串精确匹配。URL 规范化会吞掉反斜线、相对路径、显式端口等不应接受的输入。
 export function parseShareLink(input, fallbackView = 'operator') {
   const value = String(input || '').trim()
-  if (!value) return null
-  try {
-    const url = new URL(value, 'https://yuanhub.invalid')
-    const match = url.pathname.match(/^\/(operator|star)\/share\/([^/]+)\/?$/)
-    if (match) {
-      if (!['http:', 'https:'].includes(url.protocol)) return null
-      const token = cleanToken(match[2])
-      // Accept the earlier operator-route query convention without dropping its view.
-      const view = url.searchParams.get('view') === 'star' ? 'star' : match[1]
-      return token ? { token, view } : null
-    }
-  } catch { return null }
-  if (/^[a-z][a-z\d+.-]*:/i.test(value) || /[\s/?#]/.test(value)) return null
-  const token = cleanToken(value)
-  return token ? { token, view: fallbackView === 'star' ? 'star' : 'operator' } : null
+  if (isShareCode(value)) return { token: value, view: fallbackView === 'star' ? 'star' : 'operator' }
+  const origin = globalThis.location?.origin
+  const path = origin && origin !== 'null' && value.startsWith(origin + '/') ? value.slice(origin.length) : value
+  const match = /^\/(operator|star)\/share(?:#code=([^/?#]+)|\/([^/?#]+)(\?view=star)?)$/.exec(path)
+  if (!match || (match[4] && match[1] !== 'operator')) return null
+  const token = match[2] || match[3]
+  return isShareCode(token) ? { token, view: match[4] ? 'star' : match[1] } : null
 }
 
-export const shareRoute = ({ token, view }) => ({ name: view === 'star' ? 'star-share' : 'operator-share', params: { token } })
-export const sharePath = (token, view = 'operator') => '/' + (view === 'star' ? 'star' : 'operator') + '/share/' + encodeURIComponent(token)
+export const shareRoute = ({ view }) => ({ name: view === 'star' ? 'star-share' : 'operator-share' })
+export const sharePath = (token, view = 'operator') => isShareCode(token)
+  ? '/' + (view === 'star' ? 'star' : 'operator') + '/share#code=' + token : ''
+
+export function cleanSharePath(path) {
+  const route = /^\/(operator|star)\/share(?:[/?#]|$)/i.exec(path)
+  if (!route) return ''
+  return '/' + (parseShareLink(path)?.view || route[1].toLowerCase()) + '/share'
+}

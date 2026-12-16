@@ -1,3 +1,4 @@
+import { managedShare as active, codeA, codeB, version } from '../test-support/managedShare.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
@@ -8,10 +9,12 @@ import * as api from '../src/api/accountShare.js'
 import { dialog } from '../src/utils/dialog.js'
 import { deferred } from '../test-support/factories.js'
 
-vi.mock('../src/api/accountShare.js', () => ({
-  getAccountShare: vi.fn(), setAccountShareScope: vi.fn(), regenerateAccountShare: vi.fn(), revokeAccountShare: vi.fn(),
+vi.mock('../src/config/instanceFeatures.js', () => ({
+  instanceAllows: vi.fn(() => true), shareMode: vi.fn(() => 'full'), loadInstanceFeatures: vi.fn(),
 }))
-const active = (id, scopes = ['operator'], code = id + '-code') => ({ account_id: id, active: scopes.length > 0, scopes, share_code: code })
+vi.mock('../src/api/accountShare.js', () => ({
+  getAccountShare: vi.fn(), setAccountShareScope: vi.fn(), regenerateAccountShare: vi.fn(), revokeAccountShare: vi.fn(), previewAccountShareContent: vi.fn(), confirmAccountShareContent: vi.fn(), confirmAccountShareView: vi.fn(),
+}))
 const node = selector => new DOMWrapper(document.querySelector(selector))
 const panel = () => node('#operator-share-dialog')
 const button = text => panel().findAll('button').find(item => (item.attributes('aria-label') || item.text()).includes(text))
@@ -78,9 +81,9 @@ it('关闭后迟到状态照常更新，重新打开保持实例、链接及读�
   const writeText = vi.fn().mockResolvedValue()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   expect(await wrapper.vm.$refs.manager.copyCurrentShare()).toBe(true)
-  expect(writeText).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1/operator/share/a-code')
+  expect(writeText).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1/operator/share#code=' + codeA)
   await open()
-  expect(panel().get('input[readonly]').element.value).toContain('a-code')
+  expect(panel().get('input[readonly]').element.value).toContain(codeA)
   expect(wrapper.findComponent(AccountShareManager).vm.$).toBe(manager)
   expect(api.getAccountShare).toHaveBeenCalledTimes(1)
   expect(wrapper.get('.page-content').text()).toBe('保留正文')
@@ -130,13 +133,13 @@ it('双权限独立切换并共用分享码，两条链接均可访问和复制'
   const writeText = vi.fn().mockResolvedValue()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   await render(); await open()
-  await panel().get('[aria-label="星石背包分享"]').setValue(true); await flushPromises()
-  expect(api.setAccountShareScope).toHaveBeenLastCalledWith('a', 'star', true)
+  await panel().get('[aria-label="星石背包分享"]').setValue(true); await panel().get('.approve').trigger('click'); await flushPromises()
+  expect(api.setAccountShareScope).toHaveBeenLastCalledWith('a', 'star', true, version, true)
   expect(panel().get('[aria-label="密探 BOX分享"]').element.checked).toBe(false)
-  await panel().get('[aria-label="密探 BOX分享"]').setValue(true); await flushPromises()
-  expect(api.setAccountShareScope).toHaveBeenLastCalledWith('a', 'operator', true)
+  await panel().get('[aria-label="密探 BOX分享"]').setValue(true); await panel().get('.approve').trigger('click'); await flushPromises()
+  expect(api.setAccountShareScope).toHaveBeenLastCalledWith('a', 'operator', true, version, true)
   expect(panel().findAll('.visit').map(link => link.attributes('href'))).toEqual([
-    'http://127.0.0.1/operator/share/a-code', 'http://127.0.0.1/star/share/a-code',
+    'http://127.0.0.1/operator/share#code=' + codeA, 'http://127.0.0.1/star/share#code=' + codeA,
   ])
   expect(panel().findAll('.visit').every(link => link.attributes('target') === '_blank' && link.attributes('rel') === 'noopener noreferrer')).toBe(true)
   await button('复制密探').trigger('click'); await flushPromises()
@@ -145,12 +148,12 @@ it('双权限独立切换并共用分享码，两条链接均可访问和复制'
 })
 
 it('紧凑链接保留完整 URL，复制受限时仍可选中手动复制；隐私范围默认折叠', async () => {
-  const code = 'a-long-share-code-with-untruncated-content-0123456789'
+  const code = codeA
   api.getAccountShare.mockResolvedValue(active('a', ['operator', 'star'], code))
   vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
   await render(); await open()
   const input = panel().get('[aria-label="密探 BOX分享链接"]')
-  const full = 'http://127.0.0.1/operator/share/' + code
+  const full = 'http://127.0.0.1/operator/share#code=' + code
   expect(input.element.value).toBe(full)
   expect(input.attributes('title')).toBe(full)
   input.element.focus()
@@ -192,7 +195,7 @@ it('模态中的复制回退在焦点约束内选中链接，并恢复复制按�
   document.execCommand = vi.fn(() => {
     selected = document.activeElement
     expect(panel().element.contains(selected)).toBe(true)
-    expect(selected.value).toBe('http://127.0.0.1/operator/share/a-code')
+    expect(selected.value).toBe('http://127.0.0.1/operator/share#code=' + codeA)
     expect(selected.selectionEnd).toBe(selected.value.length)
     return true
   })
@@ -208,7 +211,7 @@ it('模态中的复制回退在焦点约束内选中链接，并恢复复制按�
 })
 
 it.each([
-  ['重新生成', 'regenerateAccountShare', active('a', ['operator', 'star'], 'new-code')],
+  ['重新生成', 'regenerateAccountShare', active('a', ['operator', 'star'], codeB)],
   ['全部撤销', 'revokeAccountShare', active('a', [])],
 ])('%s 使用真实全局确认，取消不写入、确认后更新，Escape 只关闭最上层', async (label, action, result) => {
   api.getAccountShare.mockResolvedValue(active('a', ['operator', 'star']))
@@ -228,9 +231,9 @@ it.each([
   expect(api[action]).not.toHaveBeenCalled()
   await button(label).trigger('click'); await flushPromises()
   await node('.dlg-btn.primary').trigger('click'); await flushPromises()
-  expect(api[action]).toHaveBeenCalledExactlyOnceWith('a')
+  expect(api[action]).toHaveBeenCalledExactlyOnceWith('a', version)
   expect(panel().isVisible()).toBe(true)
-  if (action === 'regenerateAccountShare') expect(panel().get('input[readonly]').element.value).toContain('new-code')
+  if (action === 'regenerateAccountShare') expect(panel().get('input[readonly]').element.value).toContain(codeB)
   else expect(panel().find('input[readonly]').exists()).toBe(false)
 })
 
@@ -240,11 +243,11 @@ it('打开时切换账号立即清空旧链接，关闭后忽略旧账号迟到�
   await render(); await open()
   wrapper.vm.accountId = 'b'; await flushPromises()
   expect(panel().text()).toContain('b账号')
-  expect(panel().get('input[readonly]').element.value).toContain('b-code')
+  expect(panel().get('input[readonly]').element.value).toContain(codeB)
   await panel().get('[aria-label="关闭分享弹窗"]').trigger('click')
   pending.resolve(active('a')); await flushPromises()
   await open()
-  expect(panel().get('input[readonly]').element.value).toContain('b-code')
+  expect(panel().get('input[readonly]').element.value).toContain(codeB)
   wrapper.vm.accountId = ''; await flushPromises()
   expect(panel().find('input[readonly]').exists()).toBe(false)
   expect(panel().text()).toContain('创建并选择账号')
@@ -279,7 +282,7 @@ it('短视口和软键盘变化只调整弹窗，链接与焦点保持且不重�
 
 it('已显示 A 的链接在切换到等待中的 B 时清空，关闭期间权限更新仍发出真实状态', async () => {
   await render(); await open()
-  expect(panel().get('input[readonly]').element.value).toContain('a-code')
+  expect(panel().get('input[readonly]').element.value).toContain(codeA)
   const pending = deferred()
   api.getAccountShare.mockReturnValue(pending.promise)
   wrapper.vm.accountId = 'b'; await flushPromises()
@@ -289,6 +292,7 @@ it('已显示 A 的链接在切换到等待中的 B 时清空，关闭期间权�
   const update = deferred()
   api.setAccountShareScope.mockReturnValue(update.promise)
   await panel().get('[aria-label="密探 BOX分享"]').setValue(false)
+  await node('.dlg-btn.primary').trigger('click'); await flushPromises()
   expect(panel().text()).toContain('更新中')
   await panel().get('[aria-label="关闭分享弹窗"]').trigger('click')
   update.resolve(active('b', [])); await flushPromises()

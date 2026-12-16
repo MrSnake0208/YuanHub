@@ -27,7 +27,7 @@
               <button type="button" class="act-btn ghost" :aria-expanded="helpOpen" :aria-controls="helpId" @click="toggleHelp">
                 <CircleHelp :size="15" aria-hidden="true" />帮助
               </button>
-              <router-link class="act-btn ghost" to="/star/share">查看他人星石背包</router-link>
+              <router-link class="act-btn ghost" to="/star/share" v-if="instanceAllows('shareStarBag')">查看他人星石背包</router-link>
               <button type="button" class="act-btn ghost" @click="helpExampleKind = 'screenshots'">查看截图重点示例</button>
               <button type="button" class="act-btn ghost" @click="helpExampleKind = 'overlap'">查看重复整行对照</button>
             </div>
@@ -170,6 +170,7 @@
 </template>
 
 <script setup>
+import { instanceAllows } from '../../config/instanceFeatures.js'
 import StarSkeleton from "@/components/skeleton/StarSkeleton.vue";
 import { downloadBlob } from '../../utils/downloadFile.js';
 import { backupDownloadNotice, FULL_BACKUP_MAX_BYTES, unwrapFullBackup } from '../../utils/backupFile.js';

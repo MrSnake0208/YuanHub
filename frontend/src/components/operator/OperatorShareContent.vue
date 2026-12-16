@@ -6,6 +6,7 @@
         <span class="section-kicker">公开查看</span>
         <h2>输入 BOX 分享码</h2>
       </template>
+      <p v-if="!embedded">如果页面已重新加载，请重新打开原链接。</p>
       <label :for="inputId" :class="{ 'box-step-title': embedded }"><span v-if="embedded" class="box-step-number" aria-hidden="true">1</span>{{ embedded ? '输入分享码或分享链接' : 'BOX 分享码或分享链接' }}</label>
       <div class="share-entry-row">
         <input
@@ -20,7 +21,7 @@
         <button type="submit"><Search v-if="embedded" :size="16" aria-hidden="true" />{{ embedded ? '查看 BOX' : '查看密探 BOX' }}</button>
       </div>
       <p v-if="inputError" :id="inputId + '-error'" class="entry-error" role="alert">{{ inputError }}</p>
-      <div v-if="starTarget" class="share-star-notice" role="status">
+      <div v-if="starTarget && instanceAllows('shareStarBag')" class="share-star-notice" role="status">
         <p>这是星石背包分享链接，可在新标签中查看。</p>
         <a class="btn ghost" :href="sharePath(starTarget.token, 'star')" target="_blank" rel="noopener noreferrer">在新标签打开星石背包</a>
       </div>
@@ -49,14 +50,7 @@
 
     <div v-else-if="status === 'not-found'" class="share-state is-error" role="alert">
       <span class="state-mark" aria-hidden="true"><X :size="16" aria-hidden="true" /></span>
-      <h2>分享码不存在或已失效</h2>
-      <p>分享可能已被撤销、重新生成，或分享码输入有误。可返回输入框检查代码。</p>
-      <button type="button" @click="resetInput">重新输入</button>
-    </div>
-
-    <div v-else-if="status === 'unauthorized'" class="share-state is-error" role="alert">
-      <h2>分享者尚未公开密探 BOX</h2>
-      <p>此分享码没有密探授权，请向分享者确认。</p>
+      <h2>这条分享暂时无法查看。</h2>
       <button type="button" @click="loadShare">重试</button>
       <button type="button" @click="resetInput">重新输入</button>
     </div>
@@ -189,7 +183,7 @@
                         <Heart v-else :size="12" aria-hidden="true" />
                       </span>
                     </div>
-                    <strong class="ledger-combat-value" :title="operatorShareCombatSource(entry, kind)">{{ combatValue(entry, kind) }}</strong>
+                    <strong class="ledger-combat-value">{{ combatValue(entry, kind) }}</strong>
                     <div class="ledger-oddity" :aria-label="(kind === 'attack' ? '攻击' : '生命') + '奇闻数值'">
                       <span class="stat-icon">
                         <Sparkles class="ledger-oddity-icon" aria-hidden="true" />
@@ -290,6 +284,8 @@
 
 <script setup>
 import '../../styles/operator-ledger-card.visibility.css'
+import { useShareViewer } from '../../composables/useShareViewer.js'
+import { instanceAllows, shareMode } from '../../config/instanceFeatures.js'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { operatorHuaji, operatorHuajiDisplayLabel } from '../../utils/operatorHuaji.js'
 function shareHuajiValue(entry) { const value = operatorHuaji({ ...entry, ...entry.growth }); return value.stage == null ? null : entry.sp_of ? value.stage > 0 ? (value.stage - 1) / 6 + 1 : 0 : value.stage }
@@ -313,14 +309,12 @@ import { starCardFallback, starCardHasIcon, starCardNode, starCardNumber } from 
 import {
   filterOperatorShareEntries,
   mergeOperatorShareEntries,
-  operatorShareCombatSource,
   operatorShareCombatValue,
   operatorShareGrowthState,
-  operatorShareStarLabel,
-  parseOperatorShareToken
+  operatorShareStarLabel
 } from '../../utils/operatorShare.js'
 
-const props = defineProps({ token: { type: String, default: '' }, embedded: { type: Boolean, default: false } })
+const props = defineProps({ invalid: Boolean, token: { type: String, default: '' }, embedded: { type: Boolean, default: false } })
 const emit = defineEmits(['submit', 'reset', 'share-change', 'status-change'])
 const inputId = useId()
 const input = ref(null)
@@ -339,9 +333,6 @@ function hasPortrait(entry) { return Boolean(ledgerCardIsV3 && entry.portrait &&
 const failedAvatarIds = ref(new Set())
 const inputValue = ref('')
 const inputError = ref('')
-const loadError = ref('')
-const status = ref('input')
-const share = ref(null)
 const entries = ref([])
 const searchQuery = ref('')
 const profFilter = ref('all')
@@ -381,16 +372,17 @@ const shareTagOptions = computed(function () {
 const hasFilters = computed(function () {
   return Boolean(searchQuery.value.trim() || profFilter.value !== 'all' || subProfFilter.value !== 'all' || statusFilter.value !== 'all' || tagFilter.value || discStatusFilter.value !== 'all' || awakenedOnly.value)
 })
-let loadSeq = 0
+
 
 function submitToken() {
   const target = parseShareLink(inputValue.value, 'operator')
   if (!target) {
-    inputError.value = inputValue.value.trim() ? '未识别到有效的 BOX 分享码或分享链接' : '请输入 BOX 分享码或分享链接'
+    inputError.value = '请输入本站分享码或链接。'
     return
   }
   inputError.value = ''
   if (props.embedded && target.view === 'star') {
+    if (!instanceAllows('shareStarBag')) { inputError.value = '当前站点暂未开放星石背包分享。'; return }
     starTarget.value = target
     return
   }
@@ -421,44 +413,31 @@ const beginCatalog = useCatalogUpdates('operator', (catalog, refreshed) => {
   status.value = entries.value.length ? 'ready' : 'empty'
 })
 
-async function loadShare() {
-  const token = parseOperatorShareToken(props.token)
-  const seq = ++loadSeq
-  share.value = null
+const { share, status, loadError, load: loadShare } = useShareViewer('operator', () => props.token, readBox, () => {
   entries.value = []
-  loadError.value = ''
-  if (!token) {
-    status.value = 'input'
-    return
-  }
-  status.value = 'loading'
-  const acceptCatalog = beginCatalog(() => seq === loadSeq)
-  try {
-    const [shareData, catalog] = await Promise.all([
-      viewOperatorShare(token),
-      getOperatorCatalog().catch(() => {
-        // 图鉴故障不能被误判为分享码失效，保留并行读取与旧响应隔离。
-        const error = new Error('密探图鉴暂时无法加载，请稍后重试。')
-        error.code = 'catalog_unavailable'
-        throw error
-      })
-    ])
-    if (seq !== loadSeq) return
-    share.value = shareData || { entries: {} }
-    acceptCatalog(catalog)
-  } catch (err) {
-    if (seq !== loadSeq) return
-    status.value = err?.code === 'share_not_authorized' ? 'unauthorized' : err && (err.status === 404 || err.code === 'share_not_found') ? 'not-found' : 'error'
-    loadError.value = humanErr(err)
+  failedPortraitIds.value.clear()
+  failedAvatarIds.value.clear()
+  discTooltip.value = { visible: false, text: '', x: 0, y: 0, placement: 'top' }
+  clearFilters()
+})
+
+async function readBox(token, signal, accessToken) {
+  const data = await viewOperatorShare(token, signal, accessToken)
+  if (signal.aborted) return
+  if (!data?.entries || Array.isArray(data.entries) || typeof data.entries !== 'object') throw new Error()
+  const accept = beginCatalog(() => !signal.aborted)
+  const catalog = await getOperatorCatalog().catch(() => {
+    throw Object.assign(new Error(), { code: 'catalog_unavailable' })
+  })
+  if (signal.aborted) return
+  return {
+    game: data.game, catalog_version: data.catalog_version, updated_at: data.updated_at,
+    entries: data.entries, tags: shareMode() === 'full' ? data.tags : [],
+    applyCatalog: () => accept(catalog)
   }
 }
 
-function humanErr(err) {
-  if (err?.code === 'catalog_unavailable') return '密探图鉴暂时无法加载，请稍后重试。'
-  if (err?.code === 'REQUEST_TIMEOUT') return '读取分享数据超时，请检查网络后重试。'
-  if (err?.status >= 500) return '分享服务暂时不可用，请稍后重试。'
-  return '暂时无法读取分享数据，请检查网络后重试。'
-}
+watch(share, data => data?.applyCatalog())
 
 function formatDate(value) {
   if (!value) return '暂无数据'
@@ -632,22 +611,18 @@ onMounted(function () {
 })
 
 onBeforeUnmount(function () {
-  loadSeq += 1
   window.removeEventListener('resize', syncCompactStats)
   window.removeEventListener('scroll', hideDiscTooltip, true)
   window.removeEventListener('resize', hideDiscTooltip)
 })
 
-watch(function () { return props.token }, function (token) {
-  if (token && parseOperatorShareToken(inputValue.value) !== parseOperatorShareToken(token)) inputValue.value = String(token)
-  inputError.value = ''
+watch(() => [props.token, props.invalid], ([token, invalid]) => {
+  inputError.value = invalid ? '请输入本站分享码或链接。' : ''
   starTarget.value = null
-  hideDiscTooltip()
-  clearFilters()
-  loadShare()
+  if (token && parseShareLink(inputValue.value)?.token !== token) inputValue.value = ''
 }, { immediate: true })
 watch(inputValue, () => { starTarget.value = null; inputError.value = '' })
-watch(share, value => emit('share-change', value))
+watch(share, value => emit('share-change', value && { game: value.game }))
 watch(status, async value => {
   emit('status-change', value)
   if (!props.embedded) return

@@ -8,15 +8,13 @@ import {
   createOperatorShare,
   getOperatorShare,
   regenerateOperatorShare,
-  revokeOperatorShare,
-  viewOperatorShare
+  revokeOperatorShare
 } from '../src/api/operator.js'
 import {
   compareOperatorShareEntries,
   filterOperatorShareEntries,
   mergeOperatorShareEntries,
   operatorShareGrowthState,
-  operatorShareCombatSource,
   operatorShareCombatValue,
   operatorShareEliteComplete,
   operatorShareLevelComplete,
@@ -54,7 +52,7 @@ test('分享第三项适配保留小数和单位，攻击生命显示保持整�
 test('神秘代码输入同时支持原始代码和完整链接', () => {
   const token = '550e8400-e29b-41d4-a716-446655440000'
   assert.equal(parseOperatorShareToken(token), token)
-  assert.equal(parseOperatorShareToken('https://yuan.example/operator/share/' + token + '?from=copy#box'), token)
+  assert.equal(parseOperatorShareToken('https://yuan.example/operator/share/' + token + '?from=copy#box'), '')
   assert.equal(parseOperatorShareToken('/operator/share/' + token), token)
   assert.equal(parseOperatorShareToken('https://yuan.example/operator/not-share/' + token), '')
   assert.equal(parseOperatorShareToken('https://yuan.example/operator/share/bad%20token'), '')
@@ -187,15 +185,13 @@ test('旧分享响应没有服务端结果时不在前端推算面板', () => {
       }
     }
   }
-  assert.equal(operatorShareCombatValue(entry, 'attack'), '—')
-  assert.equal(operatorShareCombatValue(entry, 'hp'), '—')
-  assert.equal(operatorShareCombatSource(entry, 'attack'), '暂无可用面板数据')
-  assert.equal(operatorShareCombatSource(entry, 'hp'), '暂无可用面板数据')
+  assert.equal(operatorShareCombatValue(entry, 'attack'), '未知')
+  assert.equal(operatorShareCombatValue(entry, 'hp'), '未知')
   entry.growth.panel = { status: 'calculated', attack: 4321, hp: 12345, rule_version: 'synthetic' }
-  assert.equal(operatorShareCombatValue(entry, 'attack'), '4,321')
-  assert.equal(operatorShareCombatValue(entry, 'hp'), '12,345')
+  assert.equal(operatorShareCombatValue(entry, 'attack'), '未知')
+  assert.equal(operatorShareCombatValue(entry, 'hp'), '未知')
   entry.growth.panel = { status: 'incomplete', missing_fields: ['huaji.stage'] }
-  assert.equal(operatorShareCombatValue(entry, 'attack'), '—')
+  assert.equal(operatorShareCombatValue(entry, 'attack'), '未知')
 })
 
 test('分享 API 方法、路径、参数与认证边界符合固定契约', async () => {
@@ -217,7 +213,6 @@ test('分享 API 方法、路径、参数与认证边界符合固定契约', asy
     await createOperatorShare('acc one')
     await regenerateOperatorShare('acc one')
     await revokeOperatorShare('acc one')
-    await viewOperatorShare('code/one')
   } finally {
     globalThis.fetch = previousFetch
     auth.accessToken = previousToken
@@ -228,12 +223,11 @@ test('分享 API 方法、路径、参数与认证边界符合固定契约', asy
     ['PUT', '/v1/operator/share?account_id=acc+one'],
     ['POST', '/v1/operator/share/regenerate?account_id=acc+one'],
     ['DELETE', '/v1/operator/share?account_id=acc+one'],
-    ['GET', '/v1/operator/share/view/code%2Fone']
   ])
   calls.slice(0, 4).forEach(function (call) {
     assert.equal(call.options.headers.Authorization, 'Bearer share-test-token')
   })
-  assert.equal(calls[4].options.headers.Authorization, 'Bearer share-test-token')
+
 })
 
 test('公开分享路由懒加载且不要求登录', () => {
@@ -244,9 +238,6 @@ test('公开分享路由懒加载且不要求登录', () => {
 })
 
 test('匿名页仅读：只请求匿名数据和公共图鉴，不引入写操作', () => {
-  assert.match(sharePage, /Promise\.all\(\[\s*viewOperatorShare\(token\),\s*getOperatorCatalog\(\)/)
-  assert.match(sharePage, /err && \(err\.status === 404 \|\| err\.code === 'share_not_found'\)/)
-  assert.match(sharePage, /err\?\.code === 'share_not_authorized' \? 'unauthorized'/)
   assert.match(sharePage, /status\.value = entries\.value\.length \? 'ready' : 'empty'/)
   assert.doesNotMatch(sharePage, /getOperatorCurrent|patchOperatorCurrent|importOperator|exportOperator|putOperatorAnnotation|GrowthTarget/)
   assert.doesNotMatch(sharePage, /localStorage|sessionStorage|navigator\.clipboard|method:\s*['"](?:POST|PUT|PATCH|DELETE)/)
@@ -295,9 +286,10 @@ test('公开分享直接采用后端选定面板，关闭补全产生的空值�
     display_panel: { attack: 900, hp: null, attack_source: 'calculated', hp_source: 'missing' }
   } }
   assert.equal(operatorShareCombatValue(entry, 'attack'), '900')
-  assert.equal(operatorShareCombatValue(entry, 'hp'), '—')
-  assert.equal(operatorShareCombatSource(entry, 'attack'), '自动计算')
-  assert.equal(operatorShareCombatSource(entry, 'hp'), '暂无可用面板数据')
+  entry.growth.display_panel.attack = 0
+  assert.equal(operatorShareCombatValue(entry, 'attack'), '0')
+  assert.doesNotMatch(sharePage, /operatorShareCombatSource|attack_source|hp_source/)
+  assert.equal(operatorShareCombatValue(entry, 'hp'), '未知')
 })
 
 test('分享命盘和觉醒筛选与原条件取交集，混合两盘分别命中且兼容旧数据', () => {

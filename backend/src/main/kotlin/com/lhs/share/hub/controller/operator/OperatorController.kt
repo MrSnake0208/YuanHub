@@ -9,6 +9,8 @@ import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.controller.operator.request.OperatorCurrentPatchRequest
 import com.lhs.share.hub.controller.operator.request.OperatorImportRequest
+import com.lhs.share.hub.controller.account.request.publicShareCode
+import com.lhs.share.hub.service.sharing.publicShareRead
 import com.lhs.share.hub.controller.operator.request.OperatorUpgradeUndoRequest
 import com.lhs.share.hub.controller.operator.request.OperatorV3BrowserImportRequest
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogResponse
@@ -160,21 +162,21 @@ class OperatorController(
         requireNotNull(shareService).get(helper.requireUserId(), accountId),
     )
 
-    @Operation(summary = "创建或复用密探分享代码", description = "为当前用户所属子账号生成或复用长期有效的分享代码。")
+    @Operation(summary = "旧版仅可复用当前可见的密探分享代码")
     @RequireJwt
     @PutMapping("/share")
     fun createShare(@RequestParam(name = "account_id") accountId: String): ApiResult<OperatorShareResponse> = success(
         requireNotNull(shareService).create(helper.requireUserId(), accountId),
     )
 
-    @Operation(summary = "重新生成密探分享代码", description = "覆盖旧代码，旧分享链接立即失效。")
+    @Operation(summary = "旧版换码需刷新到新版确认流程")
     @RequireJwt
     @PostMapping("/share/regenerate")
     fun regenerateShare(@RequestParam(name = "account_id") accountId: String): ApiResult<OperatorShareResponse> = success(
         requireNotNull(shareService).regenerate(helper.requireUserId(), accountId),
     )
 
-    @Operation(summary = "撤销密探分享代码", description = "清空当前子账号的分享代码；重复撤销保持幂等。")
+    @Operation(summary = "关闭密探 BOX 和标签分享", description = "保留背包授权。仅在没有其他范围时作废共用码。")
     @RequireJwt
     @DeleteMapping("/share")
     fun revokeShare(@RequestParam(name = "account_id") accountId: String): ApiResult<OperatorShareResponse> = success(
@@ -183,15 +185,20 @@ class OperatorController(
 
     @Operation(
         summary = "查看密探公开分享",
-        description = "无需登录；仅返回当前分享代码对应子账号的已招募客观养成数据，不缓存响应。",
+        description = "兼容旧 GET。仅展示已获准的密探数据和明确确认的标签，响应禁止缓存。",
     )
     @GetMapping("/share/view/{shareCode}")
-    @com.lhs.share.config.accesslimit.AccessLimit(times = 30, second = 60)
+    @com.lhs.share.config.accesslimit.AccessLimit(times = 30, second = 60, byIp = true)
     fun viewShare(@PathVariable shareCode: String): ResponseEntity<ApiResult<OperatorShareViewResponse>> {
         return ResponseEntity.ok()
             .header("Cache-Control", "no-store")
-            .body(success(requireNotNull(shareService).view(shareCode, helper.obtainUserId())))
+            .body(success(publicShareRead { requireNotNull(shareService).view(shareCode, helper.obtainUserId()) }))
     }
+
+    @Operation(summary = "使用分享码只读查看密探 BOX", description = "无需登录，自动计算的面板值仅对本站有效登录会话可用。")
+    @PostMapping("/share/view", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    @com.lhs.share.config.accesslimit.AccessLimit(times = 30, second = 60, byIp = true)
+    fun readShare(request: jakarta.servlet.http.HttpServletRequest) = viewShare(request.publicShareCode())
 
     @Operation(summary = "读取子账号的密探主观养成标注", description = "未返回的密探默认 growth_state=active。")
     @GetMapping("/annotations")

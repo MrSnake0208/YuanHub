@@ -30,6 +30,23 @@ test('beta gate protects cloud roots and token writes, never public escape route
   assert.equal(requiresBetaApi('OPTIONS', '/v1/recruitment/commands'), false)
   assert.equal(requiresBetaApi('GET', '/v1/recruitment-lookalike'), false)
 })
+test('only the two read forms are public and beta redirects discard share codes', () => {
+  const code = '9e20a90e-7205-41bf-abd7-3e860e367bfa'
+  for (const view of ['operator', 'star']) {
+    const root = '/v1/' + view + '/share/view'
+    assert.equal(requiresBetaApi('POST', root), false)
+    assert.equal(requiresBetaApi('GET', root + '/' + code), false)
+    assert.equal(requiresBetaApi('GET', root), true)
+    assert.equal(requiresBetaApi('POST', root + '/' + code), true)
+    assert.equal(requiresBetaApi('GET', root + '/' + code + '/extra'), true)
+    const share = '/' + view + '/share'
+    assert.equal(safeBetaRedirect(share + '#code=' + code), share)
+    assert.equal(safeBetaRedirect('/beta?redirect=' + encodeURIComponent(share + '/' + code)), '/')
+  }
+  assert.equal(safeBetaRedirect('/operator/share/' + code + '?view=star'), '/star/share')
+  assert.equal(requiresBetaApi('GET', '/v1/accounts/share/v2'), true)
+})
+
 test('redirect only keeps safe internal destinations without authentication loops', () => {
   assert.equal(safeBetaRedirect('/inventory?tab=rewards#today'), '/inventory?tab=rewards#today')
   assert.equal(safeBetaRedirect('/beta?redirect=%2Finventory'), '/beta?redirect=%2Finventory')
@@ -74,7 +91,12 @@ test('every status copy carries a visual tone the beta page can style', () => {
 
 test('actual routes protect only the intended workspaces, never the landing page itself', async () => {
   const { routes } = await import('../src/router/routes.js')
-  assert.deepEqual(routes.filter(route => route.meta?.requiresBeta).map(route => route.path).sort(), ['/', '/inventory', '/operator', '/operator/quick', '/star', '/calendar', '/calendar/suggestions', '/calendar/suggestions/new', '/recruitment', '/bonds', '/tools/battle-images'].sort())
+  assert.deepEqual(routes.filter(route => route.meta?.requiresBeta).map(route => route.path).sort(), ['/', '/inventory', '/operator', '/operator/quick', '/star', '/calendar', '/calendar/suggestions', '/calendar/suggestions/new', '/recruitment', '/bonds', '/tools/battle-images', '/tools/battle-panel', '/calendar/rewards/:eventId', '/taishan', '/year-review'].sort())
+  for (const name of ['operator-share', 'star-share']) {
+    const share = routes.find(route => route.name === name)
+    assert.notEqual(share.meta.requiresBeta, true)
+    assert.notEqual(share.meta.requiresAuth, true)
+  }
   const recruitment = routes.find(route => route.path === '/recruitment')
   assert.equal(recruitment.meta.requiresRecruitmentAccess, undefined)
   assert.equal(recruitment.meta.requiresBeta, true)

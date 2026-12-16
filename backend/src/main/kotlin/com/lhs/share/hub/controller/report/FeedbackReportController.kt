@@ -15,6 +15,7 @@ import com.lhs.share.hub.controller.report.response.FeedbackUnreadProductsRespon
 import com.lhs.share.hub.repository.FeedbackDiagnosticFilter
 import com.lhs.share.hub.service.media.MediaStorageService
 import com.lhs.share.hub.service.report.FeedbackReportService
+import com.mongodb.MongoException
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -206,7 +207,7 @@ class FeedbackReportController(
     @PatchMapping("/{id}/status")
     fun updateStatus(@PathVariable id: String, @RequestBody request: FeedbackStatusUpdateRequest): ApiResult<FeedbackReportResponse> {
         val userId = helper.requireUserId()
-        return success(feedbackReportService.updateStatus(userId, id, request))
+        return success(feedbackWrite { feedbackReportService.updateStatus(userId, id, request) })
     }
 
     private fun safeDownloadName(originalName: String): String = originalName
@@ -215,4 +216,17 @@ class FeedbackReportController(
         .substringAfterLast('/')
         .substringAfterLast('\\')
         .ifBlank { "attachment" }
+}
+
+// 在事务代理外处理冲突，覆盖写入及提交阶段。配置为进程级不可变快照。
+internal inline fun <T> feedbackWrite(write: () -> T): T = try {
+    write()
+} catch (error: RuntimeException) {
+    if (generateSequence<Throwable>(error) { it.cause }.any {
+            it is MongoException && (it.code == 112 || it.hasErrorLabel("TransientTransactionError"))
+        }
+    ) {
+        throw ApiResultException(409, "工单已变化，请刷新后重试")
+    }
+    throw error
 }

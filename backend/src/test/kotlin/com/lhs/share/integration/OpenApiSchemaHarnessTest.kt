@@ -9,6 +9,12 @@ import com.lhs.share.hub.repository.entity.StarStateEntry
 import com.lhs.share.hub.repository.entity.StarStateExperience
 import com.lhs.share.hub.repository.entity.StarStatePlanTarget
 import com.lhs.share.hub.repository.entity.SubAccount
+import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
+import com.lhs.share.hub.repository.entity.OperatorCombatStats
+import com.lhs.share.hub.repository.entity.OperatorCurrent
+import com.lhs.share.hub.repository.entity.OperatorDiscLoadout
+import com.lhs.share.hub.repository.entity.OperatorEntry
+import com.lhs.share.hub.repository.entity.OperatorOrganization
 import com.lhs.share.hub.service.beta.BetaApiException
 import com.lhs.share.hub.service.beta.BetaService
 import com.lhs.share.service.jwt.JwtService
@@ -56,8 +62,16 @@ import java.util.UUID
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OpenApiSchemaHarnessTest {
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    lateinit var loginSessions: com.lhs.share.service.jwt.LoginSessions
+    @Autowired lateinit var loginSessions: com.lhs.share.service.jwt.LoginSessions
+    @Autowired lateinit var users: com.lhs.share.repository.UserRepository
+    @Autowired lateinit var passwordEncoder: org.springframework.security.crypto.password.PasswordEncoder
+    private val tokens = mutableMapOf<String, String>()
+
+    private fun login(user: String, hash: String = "unused"): String = tokens.getOrPut(user) {
+        users.insert(com.lhs.share.repository.entity.MaaUser(user, "fixture", "$user@example.invalid", hash, 1, Instant.EPOCH))
+        val session = loginSessions.start(user, Instant.now())
+        jwt.issueAuthToken(user, session.jwtId, emptyList(), session.issuedAt).value
+    }
 
     companion object {
         private val maaDatabase = TestMongo.database("api_maa")
@@ -112,6 +126,7 @@ class OpenApiSchemaHarnessTest {
     @BeforeEach
     fun newOwnerPerCaseGroup() {
         owner = "yuanhub_test_api_${UUID.randomUUID()}"
+        login(owner)
     }
 
     @AfterAll
@@ -142,9 +157,10 @@ class OpenApiSchemaHarnessTest {
 
     private data class Reply(val status: Int, val body: JsonNode)
 
-    private fun call(label: String, method: String, path: String, body: String? = null, user: String? = owner): Reply {
+    private fun call(label: String, method: String, path: String, body: String? = null, user: String? = owner, version: String? = null): Reply {
         val builder = HttpRequest.newBuilder(local(path)).timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
-        if (user != null) builder.header("Authorization", "Bearer ${jwt.issueAuthToken(user, null, emptyList()).value}")
+        if (user != null) builder.header("Authorization", "Bearer ${login(user)}")
+        if (version != null) builder.header("If-Match", version)
         builder.method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
         val response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
         assertTrue(response.statusCode() < 500, "$label: HTTP ${response.statusCode()} ${response.body()}")
@@ -170,11 +186,16 @@ class OpenApiSchemaHarnessTest {
             spec.path("paths").has(resourcePath) -> resourcePath
             resourcePath.startsWith("/v1/star/share/view/") -> "/v1/star/share/view/{code}"
             resourcePath.startsWith("/v1/operator/share/view/") -> "/v1/operator/share/view/{shareCode}"
+            resourcePath.endsWith("/game-check") -> "/v1/accounts/{accountId}/game-check"
+            resourcePath.endsWith("/game") -> "/v1/accounts/{accountId}/game"
             else -> "/v1/accounts/{accountId}"
         }
         val responses = spec.path("paths").path(operationPath).path(method.lowercase()).path("responses")
         val declared = responses.path(response.statusCode().toString()).path("content").path("application/json").path("schema")
         val documented = !declared.isMissingNode
+        if (operationPath.contains("/share") || operationPath.endsWith("/game") || operationPath.endsWith("/game-check")) {
+            assertTrue(documented, "$label: sharing response has no OpenAPI schema")
+        }
         if (documented) {
             val schema = declared.deepCopy<ObjectNode>().apply { set<JsonNode>("components", spec.path("components")) }
             val errors = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(schema).validate(json)
@@ -225,13 +246,55 @@ class OpenApiSchemaHarnessTest {
     }
 
     @Test
+    fun `sharing owner outside beta can only revoke a chosen profile after fresh verification`() {
+        val player = "revoke_${UUID.randomUUID()}"
+        login(player, passwordEncoder.encode("fixture-password"))
+        val code = UUID.randomUUID().toString()
+        val other = UUID.randomUUID().toString()
+        for ((name, token) in listOf("first" to code, "second" to other)) {
+            mongo.insert(SubAccount(userId = player, accountId = UUID.randomUUID().toString(), name = name, shareToken = token))
+        }
+        org.mockito.Mockito.doThrow(BetaApiException(HttpStatus.FORBIDDEN, "beta_access_required", "Not admitted"))
+            .`when`(beta).requireAccess(player)
+        val path = "/user/share-revocation"
+        val verify = """{"password":"fixture-password"}"""
+        assertEquals(401, call("no anonymous verification", "POST", "$path/verify", verify, null).status)
+        assertEquals(403, call("wrong password", "POST", "$path/verify", """{"password":"wrong"}""", player).status)
+        val choices = success(call("verify password outside beta", "POST", "$path/verify", verify, player))
+        assertEquals(2, choices.size())
+        val choice = choices.single { it["name"].asText() == "first" }
+        assertEquals(setOf("game", "name", "selection"), choice.fieldNames().asSequence().toSet())
+        val selection = """{"selection":"${choice["selection"].asText()}"}"""
+        assertEquals(404, call("foreign selection", "POST", "$path/prepare", selection).status)
+        val prompt = success(call("prepare one profile", "POST", "$path/prepare", selection, player))
+        assertEquals("first", prompt["name"].asText())
+        val version = "\"${prompt["confirmation"].asText()}\""
+        val body = """{"intent":"revoke_all"}"""
+        val receipt = """{"request":"${prompt["request"].asText()}"}"""
+        assertEquals(409, call("missing confirmation", "POST", "$path/confirm", body, player).status)
+        assertEquals(404, call("foreign confirmation", "POST", "$path/confirm", body, version = version).status)
+        assertEquals("not_submitted", success(call("still waiting", "POST", "$path/receipt", receipt, player))["status"].asText())
+        assertEquals("completed", success(call("confirm once", "POST", "$path/confirm", body, player, version))["status"].asText())
+        assertEquals(404, call("foreign receipt", "POST", "$path/receipt", receipt).status)
+        assertEquals("completed", success(call("owner receipt", "POST", "$path/receipt", receipt, player))["status"].asText())
+        assertEquals(404, call("chosen link is gone", "GET", "/v1/operator/share/view/$code", user = null).status)
+        success(call("other link still works", "GET", "/v1/operator/share/view/$other", user = null))
+        org.mockito.Mockito.verify(beta, org.mockito.Mockito.never()).requireAccess(player)
+    }
+
+    @Test
     fun `account sharing HTTP lifecycle preserves private state ownership and legacy operator scopes`() {
         val account = success(call("create sharing account", "POST", "/v1/accounts", """{"name":"sharing","game":"如鸢"}"""))
         val id = account.path("id").asText()
-        val manage = "/v1/accounts/share?account_id=$id"
-        val rotate = "/v1/accounts/share/regenerate?account_id=$id"
-        assertFalse(success(call("sharing starts disabled", "GET", manage)).path("active").asBoolean())
-        val enabled = success(call("enable only star", "PATCH", manage, """{"scope":"star","enabled":true}"""))
+        val manage = "/v1/accounts/share/v2?account_id=$id"
+        val rotate = "/v1/accounts/share/v2/regenerate?account_id=$id"
+        val beforeShare = success(call("sharing starts disabled", "GET", manage))
+        assertFalse(beforeShare.path("active").asBoolean())
+        val version = beforeShare.path("version").asText()
+        val starCommand = """{"scope":"star","enabled":true,"acknowledged":true}"""
+        assertEquals(409, call("no validator", "PATCH", manage, starCommand).status)
+        val enabled = success(call("enable only star", "PATCH", manage, starCommand, version = version))
+        assertEquals(409, call("stale revocation", "DELETE", manage, version = version).status)
         val code = enabled.path("share_code").asText()
         assertEquals(listOf("star"), enabled.path("scopes").map { it.asText() })
         val star = "/v1/star/share/view/$code"
@@ -253,7 +316,9 @@ class OpenApiSchemaHarnessTest {
         val accountBefore = mongo.findOne(Query(Criteria.where("accountId").`is`(id)), SubAccount::class.java)
         repeat(2) {
             val data = success(call("anonymous star read $it", "GET", "$star?account_id=foreign&generation=999", user = null))
-            assertEquals(setOf("game", "available_views", "has_state", "updated_at", "inventory"), data.fieldNames().asSequence().toSet())
+            assertEquals(setOf("game", "available_views", "has_state", "updated_at", "inventory", "bag", "experience"), data.fieldNames().asSequence().toSet())
+            assertEquals(99, data.path("experience").path("orange").asInt())
+            assertEquals(2, data.path("bag").path("current_count").asInt())
             assertEquals(2, data.path("inventory").size())
             data.path("inventory").forEach { entry ->
                 assertEquals(setOf("kind", "name", "quality", "level", "breakthrough_stage"), entry.fieldNames().asSequence().toSet())
@@ -264,7 +329,7 @@ class OpenApiSchemaHarnessTest {
         assertEquals(accountBefore, mongo.findOne(Query(Criteria.where("accountId").`is`(id)), SubAccount::class.java))
         for ((method, path, body) in listOf(
             Triple("GET", manage, null),
-            Triple("PATCH", manage, """{"scope":"operator","enabled":true}"""),
+            Triple("PATCH", manage, """{"scope":"operator","enabled":true,"acknowledged":true}"""),
             Triple("POST", rotate, null),
             Triple("DELETE", manage, null),
         )) {
@@ -274,29 +339,99 @@ class OpenApiSchemaHarnessTest {
         val latest = success(call("same code latest generation", "GET", star, user = null))
         assertEquals(listOf(20, 20), latest.path("inventory").map { it.path("level").asInt() })
         val legacy = "/v1/operator/share?account_id=$id"
-        assertEquals(code, success(call("legacy enable operator", "PUT", legacy)).path("share_code").asText())
+        assertEquals(409, call("legacy cannot expand", "PUT", legacy).status)
+        val both = success(call("enable operator", "PATCH", manage, """{"scope":"operator","enabled":true,"acknowledged":true}""",
+            version = enabled.path("version").asText()))
+        assertEquals(code, both.path("share_code").asText())
+        assertEquals(code, success(call("legacy reuse operator", "PUT", legacy)).path("share_code").asText())
+        for (view in listOf("operator", "star")) {
+            success(call("anonymous body read", "POST", "/v1/$view/share/view", """{"code":"$code"}""", user = null))
+        }
         assertTrue(success(call("operator now public without tags", "GET", operator, user = null)).path("tags").isEmpty)
-        val consent = """{"scope":"operator_tags","enabled":true}"""
+        val consent = """{"scope":"operator_tags","enabled":true,"acknowledged":true}"""
         assertEquals(401, call("anonymous tag consent denied", "PATCH", manage, consent, user = null).status)
         assertEquals(404, call("foreign tag consent denied", "PATCH", manage, consent, user = owner + "_foreign").status)
-        assertEquals(
-            listOf("operator", "operator_tags", "star"),
-            success(call("owner enables tag consent", "PATCH", manage, consent)).path("scopes").map { it.asText() },
-        )
+        assertEquals(409, call("tags require preview", "PATCH", manage, consent, version = both.path("version").asText()).status)
+        assertEquals(409, call("legacy cannot grant tags", "PATCH", "/v1/accounts/share?account_id=$id",
+            """{"scope":"operator_tags","enabled":true}""").status)
         assertTrue(success(call("empty shared box hides all tags", "GET", operator, user = null)).path("tags").isEmpty)
         success(call("legacy revoke only operator", "DELETE", legacy))
-        assertEquals(listOf("star"), success(call("star scope survives", "GET", manage)).path("scopes").map { it.asText() })
-        assertEquals(422, call("tags cannot reopen revoked box", "PATCH", manage, consent).status)
+        val starOnly = success(call("star scope survives", "GET", manage))
+        assertEquals(listOf("star"), starOnly.path("scopes").map { it.asText() })
+        assertEquals(409, call("tags cannot reopen revoked box", "PATCH", manage, consent, version = starOnly.path("version").asText()).status)
         success(call("star remains public", "GET", star, user = null))
-        val newCode = success(call("rotate shared code", "POST", rotate)).path("share_code").asText()
+        val rotated = success(call("rotate shared code", "POST", rotate, version = starOnly.path("version").asText()))
+        val newCode = rotated.path("share_code").asText()
         assertTrue(newCode != code && newCode.isNotBlank())
         assertEquals(404, call("old star code revoked", "GET", star, user = null).status)
         assertEquals(404, call("old operator code revoked", "GET", operator, user = null).status)
         success(call("new star code works", "GET", "/v1/star/share/view/$newCode", user = null))
-        success(call("revoke all sharing", "DELETE", manage))
+        success(call("revoke all sharing", "DELETE", manage, version = rotated.path("version").asText()))
         assertEquals(404, call("new code revoked", "GET", "/v1/star/share/view/$newCode", user = null).status)
         assertFalse(mongo.getCollection("sub_accounts").find(org.bson.Document("accountId", id)).first()!!.containsKey("shareToken"))
         assertEquals(2L, mongo.findById(saved.id, StarStateCurrent::class.java)!!.generation)
+    }
+
+    @Test
+    fun `sharing projection and preview respect exact members organization version and owner identity`() {
+        val id = success(call("owner profile", "POST", "/v1/accounts", """{"name":"profile","game":"如鸢"}"""))["id"].asText()
+        val base = "/v1/accounts/share/v2"
+        val suffix = "?account_id=$id"
+        val initial = success(call("settings", "GET", base + suffix))
+        val command = """{"scope":"operator","enabled":true,"acknowledged":true}"""
+        val created = success(call("enable box", "PATCH", base + suffix, command, version = initial["version"].asText()))
+        val version = created["version"].asText()
+        val code = created["share_code"].asText()
+        val view = "/v1/operator/share/view"
+        val body = """{"code":"$code"}"""
+        val item = "op_" + UUID.randomUUID().toString()
+        mongo.insert(OperatorCatalogEntity(
+            operatorId = item, name = "测试密探", rarity = 5, prof = emptyList(), subProf = emptyList(), games = listOf("如鸢"),
+            discs = emptyList(), starStones = emptyList(), catalogVersion = "1",
+        ))
+        mongo.insert(OperatorCurrent(userId = owner, accountId = id, game = "如鸢", entries = mapOf(
+            item to OperatorEntry(
+                elite = 3, starLevel = 1, level = 20,
+                combatStats = OperatorCombatStats(manualAttack = 0, observedAttack = 12345, source = "private-source"),
+                discLoadouts = listOf(OperatorDiscLoadout("private-key", "private-name")),
+            ),
+        )))
+        val organization = OperatorOrganization(
+            id = "$owner:$id", userId = owner, accountId = id, revision = 1, updatedAt = Instant.now(),
+            payloadJson = """{"tags":[{"id":"private-tag","name":"我的标签","operator_ids":["hidden","$item"]}]}""",
+        )
+        mongo.insert(organization)
+        fun read() = success(call("public box", "POST", view, body, user = null))
+        val before = read()
+        assertTrue(before.path("tags").isEmpty)
+        val entry = before["entries"][item]
+        assertFalse(entry.has("panel"))
+        assertEquals(setOf("attack", "hp"), entry["display_panel"].fieldNames().asSequence().toSet())
+        assertEquals(0L, entry["display_panel"]["attack"].longValue())
+        assertTrue(entry["display_panel"]["hp"].isNull)
+        assertEquals("配置 1", entry["disc_loadouts"][0]["name"].asText())
+        assertEquals(setOf("oddities"), entry["combat_stats"].fieldNames().asSequence().toSet())
+        assertFalse(before.toString().contains("private-"))
+        val preview = success(call("preview", "POST", "$base/preview-content$suffix", version = version))
+        assertEquals(listOf(item), preview["tags"][0]["operator_ids"].map { it.asText() })
+        assertTrue(read()["tags"].isEmpty)
+        val consent = mapper.writeValueAsString(mapOf("preview" to preview["preview"].asText()))
+        val confirmed = success(call("confirm", "POST", "$base/confirm-content$suffix", consent, version = version))
+        assertTrue(confirmed["custom_confirmed"].asBoolean())
+        assertEquals(preview["tags"], read()["tags"])
+        assertEquals(409, call("no replay", "POST", "$base/confirm-content$suffix", consent, version = version).status)
+        mongo.save(organization.copy(revision = 2))
+        assertTrue(read()["tags"].isEmpty)
+        val gameBody = """{"game":"代号鸢"}"""
+        val preflight = success(call("game preflight", "POST", "/v1/accounts/$id/game-check", gameBody))
+        assertTrue(preflight["requires_revocation"].asBoolean())
+        assertEquals(409, call("game blocked", "PATCH", "/v1/accounts/$id/game", gameBody, version = preflight["version"].asText()).status)
+        success(call("owner revoke", "DELETE", base + suffix, version = preflight["revocation_version"].asText()))
+        assertEquals(404, call("old code cannot follow another game", "POST", view, body, user = null).status)
+        assertEquals(409, call("no stale preflight", "PATCH", "/v1/accounts/$id/game", gameBody, version = preflight["version"].asText()).status)
+        val fresh = success(call("game preflight after revocation", "POST", "/v1/accounts/$id/game-check", gameBody))
+        assertFalse(fresh["requires_revocation"].asBoolean())
+        assertEquals("代号鸢", success(call("change game", "PATCH", "/v1/accounts/$id/game", gameBody, version = fresh["version"].asText()))["game"].asText())
     }
 
     @Test

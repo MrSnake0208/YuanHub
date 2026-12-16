@@ -61,6 +61,10 @@ class SecurityConfig(
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/public/config")
                 .permitAll()
+                .requestMatchers(HttpMethod.GET, "/v1/operator/share/view/*", "/v1/star/share/view/*")
+                .permitAll()
+                .requestMatchers(HttpMethod.POST, "/v1/operator/share/view", "/v1/star/share/view")
+                .permitAll()
                 .requestMatchers(HttpMethod.POST, "/v1/activity-calendar/suggestions")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/v1/activity-calendar/suggestions/mine", "/v1/activity-calendar/suggestions/*")
@@ -144,8 +148,6 @@ class SecurityConfig(
                 "/v1/level/catalog",
                 "/v1/level/catalog/**",
                 "/v1/changelog/**",
-                "/v1/operator/share/view/**",
-                "/v1/star/share/view/**",
                 "/avatar/**",
                 "/xinzhi/**",
                 "/portraits/**",

@@ -33,7 +33,7 @@
           <div v-else class="merge-state">没有找到可合并的反馈。</div>
           <p v-if="selectedCandidate" class="merge-selected" role="status">主反馈：{{ selectedCandidate.publicTitle || selectedCandidate.title || selectedCandidate.content }}（{{ selectedCandidate.id }}）</p>
           <p class="merge-warning">
-            合并后当前反馈仍会保留，但后续进度将统一跟随主反馈。公开反馈不能合并到未公开反馈。
+            合并后当前反馈仍会保留，但后续进度将统一跟随主反馈。{{ allowPublic ? '公开反馈不能合并到未公开反馈。' : '只可合并私有反馈，已公开的反馈需先取消公开。' }}
           </p>
           <p v-if="submitError" class="merge-state error" role="alert">{{ submitError }}</p>
         </div>
@@ -50,6 +50,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { instanceAllows } from '@/config/instanceFeatures.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
 import { X } from '@lucide/vue'
 import { listManagedFeedback } from '@/api/feedback.js'
@@ -66,7 +67,12 @@ const props = defineProps({
 const emit = defineEmits(['close', 'confirm'])
 
 const query = ref('')
-const candidates = ref([])
+const results = ref([])
+const allowPublic = computed(() => instanceAllows('crossUserVisibility'))
+const candidates = computed(() => results.value.filter(item =>
+  item.id !== props.sourceId && !item.mergedIntoId && item.source !== 'maayuan_diagnostic' &&
+  (allowPublic.value || item.visibility !== 'PUBLIC')
+))
 const loading = ref(false)
 const error = ref('')
 const selectedId = ref('')
@@ -90,12 +96,13 @@ async function search() {
     const data = await listManagedFeedback({
       page: 1,
       pageSize: 8,
+      status: 'OPEN',
       q: query.value.trim() || undefined,
       sortBy: 'createdAt',
       sortOrder: 'desc'
     })
     if (!mounted || !props.open || id !== requestId) return
-    candidates.value = (data.items || []).filter(item => item.id !== props.sourceId && !item.mergedIntoId)
+    results.value = data.items || []
   } catch (e) {
     if (mounted && id === requestId) error.value = e.message || '搜索失败'
   } finally {
@@ -106,7 +113,7 @@ async function search() {
 function scheduleSearch() {
   requestId += 1
   selectedId.value = ''
-  candidates.value = []
+  results.value = []
   loading.value = true
   if (timer) clearTimeout(timer)
   timer = setTimeout(search, 300)
@@ -128,7 +135,7 @@ watch(() => [props.open, props.sourceId], ([open]) => {
     query.value = ''
     selectedId.value = ''
     error.value = ''
-    candidates.value = []
+    results.value = []
     search()
   }
 }, { immediate: true })

@@ -109,9 +109,7 @@ export function revokeOperatorShare(accountId) {
   return request(sharePath(accountId), { method: 'DELETE', auth: true })
 }
 
-export function viewOperatorShare(shareCode) {
-  return request(PATH + '/share/view/' + encodeURIComponent(shareCode), { auth: true })
-}
+export { viewOperatorShare } from './shareView.js'
 
 // —— 个人密探数据 ——
 

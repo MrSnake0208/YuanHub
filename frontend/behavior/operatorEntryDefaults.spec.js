@@ -1,3 +1,4 @@
+import { managedShare as active, codeA } from '../test-support/managedShare.js'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, mount, flushPromises } from '@vue/test-utils'
@@ -20,6 +21,9 @@ import * as features from '../src/config/features.js'
 import { installViewport } from '../test-support/viewport.js'
 
 const navigation = vi.hoisted(() => ({ query: {}, path: '/operator', push: vi.fn().mockResolvedValue(), replace: vi.fn().mockResolvedValue() }))
+vi.mock('../src/config/instanceFeatures.js', () => ({
+  instanceAllows: vi.fn(() => true), shareMode: vi.fn(() => 'full'), loadInstanceFeatures: vi.fn(),
+}))
 vi.mock('vue-router', async importOriginal => ({
   ...await importOriginal(),
   useRouter: () => ({ replace: navigation.replace, push: navigation.push, options: { history: { state: { position: 0 } } } }),
@@ -902,10 +906,7 @@ it('分享状态统一在顶部入口，弹窗保留复制且状态仍跟随当�
     { id: 'acc', name: '测试账号', game: '如鸢' },
     { id: 'other-acc', name: '另一个账号', game: '如鸢' },
   ])
-  accountShareApi.getAccountShare.mockImplementation(async id => ({
-    active: id === 'acc',
-    share_code: id === 'acc' ? 'test-code' : '', scopes: id === 'acc' ? ['operator'] : [],
-  }))
+  accountShareApi.getAccountShare.mockImplementation(async id => active(id, id === 'acc' ? ['operator'] : [], codeA))
   const wrapper = renderPage({ attachTo: document.body }, { AccountWorkspace: false, OperatorShareManager: false })
   await flushPromises()
   const header = wrapper.get('.roster-header')
@@ -934,7 +935,7 @@ it('分享状态统一在顶部入口，弹窗保留复制且状态仍跟随当�
   expect(document.querySelector('.data-exchange-dialog')).toBeNull()
   expect(share.attributes('aria-expanded')).toBe('true')
   await modal.get('[aria-label="复制密探 BOX链接"]').trigger('click'); await flushPromises()
-  expect(writeText).toHaveBeenCalledExactlyOnceWith(window.location.origin + '/operator/share/test-code')
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(window.location.origin + '/operator/share#code=' + codeA)
   await modal.get('[aria-label="关闭分享弹窗"]').trigger('click'); await flushPromises()
   expect(modal.isVisible()).toBe(false)
   expect(share.attributes('aria-expanded')).toBe('false')

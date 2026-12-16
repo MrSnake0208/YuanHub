@@ -159,7 +159,7 @@ class StarStateService(
                     if (expectedLoadoutRevision != null && expectedLoadoutRevision != (currentLoadout?.revision ?: 0L)) {
                         throw InventoryApiException(HttpStatus.CONFLICT, "star_loadout_conflict", "佩戴关系已变化，请重新核对")
                     }
-                    val next = prepare(current)
+                    val next = prepare(current).let { if (current == null) it.copy(shareGameSince = account.gameChangedAt) else it }
                     val oldInventory = current?.inventory.orEmpty().associateBy(StarStateEntry::instanceId)
                     if (restoreSlots.any { it.instanceId in oldInventory }) throw loadoutConflict()
                     next.inventory.forEach { entry -> oldInventory[entry.instanceId]?.let { requireUnchangedKind(it, entry) } }
@@ -201,7 +201,7 @@ class StarStateService(
     }
 
     fun rebuild(userId: String, accountId: String, request: StarStateRebuildRequest): StarStateCommandResponse {
-        accounts.requireAccount(userId, accountId)
+        val account = accounts.requireAccount(userId, accountId)
         val expectedGeneration = nonNegative(request.expectedGeneration, "expected_generation")
         val expectedRevision = nonNegative(request.expectedRevision, "expected_revision")
         val reason = request.reason ?: throw invalid("reason is required")
@@ -253,7 +253,8 @@ class StarStateService(
                     }
                     val submitted = request.inventory.orEmpty()
                     val wornStages = mutableMapOf<String, Int>()
-                    val inherited = if (reason == "pre_ocr_rebuild" && current != null && oldLoadout?.generation == current.generation) {
+                    val sameGame = current?.belongsToGame(account) == true
+                    val inherited = if (reason == "pre_ocr_rebuild" && current != null && sameGame && oldLoadout?.generation == current.generation) {
                         val byId = next.inventory.associateBy { it.instanceId }
                         inheritOcrLoadouts(
                             existingLoadouts,
@@ -265,12 +266,14 @@ class StarStateService(
                     } else {
                         emptyList()
                     }
-                    val snapshot = if (reason != "restore_local" && current != null) {
+                    val snapshot = if (reason != "restore_local" && current != null && sameGame) {
                         next.copy(inventory = inheritRebuildBreakthroughs(current.inventory, next.inventory, submitted, wornStages))
                     } else {
                         next
                     }
-                    val saved = save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration + 1, snapshot, now)
+                    // 只为当前档案本次全新识别的库存建立归属，历史恢复不能自行取得公开资格。
+                    val bound = if (reason == "pre_ocr_rebuild") snapshot.copy(shareGameSince = account.gameChangedAt) else snapshot
+                    val saved = save(userId, accountId, expectedGeneration, expectedRevision, expectedGeneration + 1, bound, now)
                     val updatedLoadout = replaceLoadout(userId, accountId, expectedGeneration + 1, kept?.loadouts ?: inherited, now)
                     val summary = kept?.let {
                         StarRecoverySummary(

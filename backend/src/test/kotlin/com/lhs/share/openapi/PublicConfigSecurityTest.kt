@@ -69,6 +69,10 @@ class PublicConfigSecurityTest {
             .andExpect(jsonPath("$.data.revision").value(FeatureSettings.current.publicConfig.revision))
             .andExpect(jsonPath("$.data.features.publicMediaUpload").isBoolean)
             .andExpect(jsonPath("$.data.features.externalAnalysis").isBoolean)
+            .andExpect(jsonPath("$.data.features.onlineShare").value(FeatureSettings.current.shareMode.code))
+            .andExpect(jsonPath("$.data.features.shareOperatorBox").isBoolean)
+            .andExpect(jsonPath("$.data.features.shareStarBag").isBoolean)
+            .andExpect(jsonPath("$.data.features.crossUserVisibility").isBoolean)
             .andExpect(jsonPath("$.data.features.samplePosts").doesNotExist())
             .andExpect(jsonPath("$.data.input_fingerprint").doesNotExist())
             .andExpect(jsonPath("$.data.items").doesNotExist())
@@ -82,6 +86,7 @@ class PublicConfigSecurityTest {
         val headerName = "X-Release-Metadata"
         for (request in listOf(get("/version"), get("/version").header(headerName, "wrong"))) {
             mvc.perform(request).andExpect(status().isOk).andExpect(jsonPath("$.data.feature_config").doesNotExist())
+                .andExpect(jsonPath("$.data.share_state").doesNotExist())
         }
         val expected = FeatureSettings.current.releaseConfig
         mvc.perform(get("/version").header(headerName, "release-fixture"))
@@ -94,5 +99,9 @@ class PublicConfigSecurityTest {
             .andExpect(jsonPath("$.data.feature_config.input_fingerprint").value(expected.inputFingerprint))
             .andExpect(jsonPath("$.data.feature_config.items.samplePosts.value").isBoolean)
             .andExpect(jsonPath("$.data.feature_config.items.samplePosts.source").isString)
+            .andExpect(jsonPath("$.data.feature_config.items.onlineShare.value").value(FeatureSettings.current.shareMode.code))
+            .andExpect(jsonPath("$.data.share_state.operator_mode").value("full"))
+            .andExpect(jsonPath("$.data.share_state.star_mode").value("full"))
+            .andExpect(jsonPath("$.data.share_state.locked").value(false))
     }
 }

@@ -14,7 +14,7 @@
 // 依赖关系：store/auth.js 依赖 api/user.js（接口），api/user.js 依赖 api/request.js，
 // request.js 仅在运行时通过「动态 import」读取本模块，故无模块初始化循环。
 import { clearAllReadCache, invalidateReads } from '../api/readCache.js'
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { beta } from './beta.js'
 import * as userApi from '../api/user.js'
 import { getCurrentAdminAccess } from '../api/admin.js'
@@ -44,7 +44,8 @@ let adminAccessRequest = null
 let initRequest = null
 // token 刷新单飞：多个请求同时 401 时复用同一次刷新，避免并发消耗 refresh token。
 let refreshRequest = null
-let sessionGeneration = 0
+const sessionGeneration = ref(0)
+const endingGeneration = ref(null)
 const userId = () => String(auth.userInfo?.id || '')
 
 // Decode only to match browser tabs. The API verifies every signature and expiry.
@@ -106,6 +107,8 @@ function persist() {
 }
 
 export const auth = reactive({
+  get sessionGeneration() { return sessionGeneration.value },
+  get endingSession() { return endingGeneration.value === sessionGeneration.value },
   userInfo: saved.userInfo,
   accessToken: saved.accessToken,
   refreshToken: saved.refreshToken,
@@ -125,7 +128,7 @@ export const auth = reactive({
   // 登录：调接口成功后保存 token 与用户信息
   async login(email, password) {
     const data = await userApi.login({ email, password })
-    sessionGeneration++
+    sessionGeneration.value++
     clearAllReadCache()
     clearAdminAccess()
     setTokens(data)
@@ -144,9 +147,9 @@ export const auth = reactive({
       return false
     }
     adoptNewerRefresh()
-    const token = auth.refreshToken, identity = userId(), generation = sessionGeneration
+    const token = auth.refreshToken, identity = userId(), generation = sessionGeneration.value
     if (refreshRequest?.token === token && refreshRequest.identity === identity && refreshRequest.generation === generation) return refreshRequest.promise
-    const current = () => generation === sessionGeneration && identity === userId() && token === auth.refreshToken
+    const current = () => generation === sessionGeneration.value && identity === userId() && token === auth.refreshToken
 
     const pending = (async function () {
       try {
@@ -180,9 +183,9 @@ export const auth = reactive({
       clearAdminAccess()
       return null
     }
-    const identity = userId(), generation = sessionGeneration
+    const identity = userId(), generation = sessionGeneration.value
     if (adminAccessRequest?.identity === identity && adminAccessRequest.generation === generation) return adminAccessRequest.promise
-    const current = () => !!auth.accessToken && generation === sessionGeneration && identity === userId()
+    const current = () => !!auth.accessToken && generation === sessionGeneration.value && identity === userId()
 
     auth.adminAccessLoading = true
     auth.adminAccessError = ''
@@ -212,12 +215,17 @@ export const auth = reactive({
 
   // 登出：清空状态并跳转登录页
   async logout(destination = '/login', revoke = true) {
-    const generation = ++sessionGeneration
+    const generation = ++sessionGeneration.value
     clearAllReadCache()
     const oldRefresh = auth.refreshToken
     if (revoke && oldRefresh) {
-      await userApi.endSession(oldRefresh, auth.accessToken)
-      if (sessionGeneration !== generation) return
+      endingGeneration.value = generation
+      try {
+        await userApi.endSession(oldRefresh, auth.accessToken)
+      } finally {
+        if (endingGeneration.value === generation) endingGeneration.value = null
+      }
+      if (sessionGeneration.value !== generation) return
     }
     clearAllReadCache()
     auth.accessToken = ''
@@ -235,7 +243,7 @@ export const auth = reactive({
     const widgetSync = syncAndroidWidgetSession(auth)
     if (widgetSync) {
       await widgetSync
-      if (sessionGeneration !== generation) return
+      if (sessionGeneration.value !== generation) return
     }
     if (typeof location !== 'undefined') {
       location.href = destination
@@ -259,7 +267,7 @@ export function setTokens(payload, save = true) {
   const { token, refresh_token, user_info } = payload
   if (!token || user_info && String(user_info.id || '') !== userId()) {
     clearAllReadCache()
-    sessionGeneration++
+    sessionGeneration.value++
     clearAdminAccess()
   }
   auth.accessToken = token || ''

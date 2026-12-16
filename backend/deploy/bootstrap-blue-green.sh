@@ -52,6 +52,7 @@ chown -R "$DEPLOY_USER":"$DEPLOY_USER" "$BACKEND_ROOT/nginx"
 chown "$RUN_USER":"$RUN_USER" "$BACKEND_ROOT/logs" "$BACKEND_ROOT/data" 2>/dev/null || true
 
 install -d -m 0750 -o "$DEPLOY_USER" -g "$RUN_USER" "$BACKEND_ROOT/history"
+install -d -m 2750 -o "$DEPLOY_USER" -g "$RUN_USER" "$BACKEND_ROOT/shared/state"
 install -d -m 0755 "$BACKEND_ROOT/shared/bin"
 install -m 0644 "$repo_root/deploy/feature-guard.py" "$BACKEND_ROOT/shared/bin/feature-guard.py"
 # Install the script before reloading the unit. Deploying older code never replaces it.
@@ -165,6 +166,5 @@ visudo -cf "$sudoers" >/dev/null
 
 echo
 echo "Blue/green bootstrap complete."
-echo "Current traffic still points to 127.0.0.1:8080 through yuanhub_backend."
 echo "active-slot: $(cat "$active_slot")"
-echo "Do not stop $LEGACY_SERVICE yet; the first automated release will deploy green:8081, switch traffic, then drain and stop legacy."
+echo "Before first service start, complete offline feature and share initialization (instance-features.md)."

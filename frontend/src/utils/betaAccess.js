@@ -1,3 +1,5 @@
+import { cleanSharePath } from './shareLink.js'
+
 export const BETA_INTENTS = Object.freeze([
   { key: 'MAAYUAN_SYNC', label: 'MaaYuan 数据同步' },
   { key: 'INVENTORY_REWARDS', label: '背包与奖励统计' },
@@ -11,6 +13,9 @@ export function safeBetaRedirect(value, fallback = '/') {
   try {
     const decoded = decodeURIComponent(value)
     if (decoded.startsWith('//') || /[\\\u0000-\u001f]/.test(decoded)) return fallback
+    const share = cleanSharePath(value)
+    if (share) return share
+    if (/\/(operator|star)\/share(?:[/?#]|$)|%[a-f0-9]{2}/i.test(decoded)) return fallback
     const url = new URL(value, 'https://yuanhub.invalid')
     if (url.origin !== 'https://yuanhub.invalid' || ['/login', '/register', '/forgot'].includes(url.pathname)) return fallback
     return url.pathname + url.search + url.hash
@@ -32,8 +37,10 @@ export function requiresBetaApi(method, rawPath) {
   if (verb === 'OPTIONS') return false
   if (path === '/v1/redeem-codes' || path.startsWith('/v1/redeem-codes/')) return verb !== 'GET' || path !== '/v1/redeem-codes'
   if (verb === 'GET' && ['/v1/inventory/catalog', '/v1/operator/catalog', '/v1/recruitment/catalog', '/v1/achievements/catalog'].includes(path)) return false
-  if (verb === 'GET' && path.startsWith('/v1/operator/share/view/')) return false
-  if (verb === 'GET' && path.startsWith('/v1/star/share/view/')) return false
+  if (/^\/v1\/(operator|star)\/share(?:\/|$)/.test(path)) {
+    if (verb === 'POST' && /^\/v1\/(operator|star)\/share\/view$/.test(path)) return false
+    return !(verb === 'GET' && /^\/v1\/(operator|star)\/share\/view\/[^/]+$/.test(path))
+  }
   if (verb === 'POST' && path === '/user/open-api/token') return true
   if (verb === 'PATCH' && path.startsWith('/user/open-api/tokens/') && path.endsWith('/scopes')) return true
   return ['/v1/accounts', '/v1/year-review', '/v1/battle-drafts', '/v1/battle-presets', '/v1/activity-calendar', '/v1/recruitment', '/v1/achievements', '/v1/bonds', '/v1/inventory', '/v1/operator', '/v1/star-state', '/v1/star-loadout', '/v1/star-loadout-presets', '/v1/star/inventory-sync', '/hub/ledger/plan', '/hub/ledger/purchases']

@@ -70,7 +70,6 @@ var (
 		regexp.MustCompile(`^/v1/changelog$`),
 		regexp.MustCompile(`^/v1/level/catalog(?:/[A-Za-z0-9._~%-]{1,128})?$`),
 		regexp.MustCompile(`^/v1/beta/status$`),
-		regexp.MustCompile(`^/v1/(?:operator|star)/share/view/[A-Za-z0-9._~%-]{1,128}$`),
 		regexp.MustCompile(`^/v1/stronghold$`),
 	}
 
@@ -81,14 +80,14 @@ var (
 	// /v1/notifications/events (SSE), */export, and */attachments/*.
 	privateReadPaths = []*regexp.Regexp{
 		// Global & sub-account metadata
-		regexp.MustCompile(`^/v1/accounts(?:/share|/[A-Za-z0-9_-]{1,128}/daily-zhuyu-preference)?$`),
+		regexp.MustCompile(`^/v1/accounts(?:/[A-Za-z0-9_-]{1,128}/daily-zhuyu-preference)?$`),
 		regexp.MustCompile(`^/v1/beta/me$`),
 		regexp.MustCompile(`^/v1/admin/access/me$`),
 		regexp.MustCompile(`^/v1/notifications(?:/unread-count)?$`),
 		regexp.MustCompile(`^/user/info$`),
 
 		// Operator roster & planner
-		regexp.MustCompile(`^/v1/operator/(?:current|organization|reserve-workspace|annotations|growth-targets|training-workspace|custom-spend-templates|records|scan-reviews|share|resets)$`),
+		regexp.MustCompile(`^/v1/operator/(?:current|organization|reserve-workspace|annotations|growth-targets|training-workspace|custom-spend-templates|records|scan-reviews|resets)$`),
 		regexp.MustCompile(`^/v1/operator/relationships(?:/catalog)?$`),
 		regexp.MustCompile(`^/v1/operator/training-plans/[A-Za-z0-9_-]{1,128}/(?:stamina-schedule|daily-tasks)$`),
 		regexp.MustCompile(`^/v1/operator/[A-Za-z0-9_-]{1,128}/milestones$`),
@@ -145,8 +144,8 @@ var (
 	// /v1/media/*, /v1/admin/*, /open-api/*, /user/open-api/*, /user/operator-match/*,
 	// /user/integration-tokens/*, and /v1/reports/*/attachments/*.
 	playerWritePaths = []*regexp.Regexp{
-		// Accounts & share
-		regexp.MustCompile(`^/v1/accounts(?:/share(?:/regenerate)?|/[A-Za-z0-9_-]{1,128}(?:/daily-zhuyu-preference)?)?$`),
+		// Accounts (share management stays on the normal authenticated route)
+		regexp.MustCompile(`^/v1/accounts(?:/[A-Za-z0-9_-]{1,128}(?:/daily-zhuyu-preference)?)?$`),
 
 		// Achievements & bonds
 		regexp.MustCompile(`^/v1/achievements/(?:records/[A-Za-z0-9_-]{1,128}|batch|import/confirm|suggestions)$`),
@@ -161,7 +160,7 @@ var (
 		regexp.MustCompile(`^/v1/inventory/(?:draw-resources|agent-favorites/[A-Za-z0-9_-]{1,128}|import|reward-annotations|records/[A-Za-z0-9_-]{1,128}(?:/restore)?|mailbox-reserve(?:/(?:claim|sync))?)$`),
 
 		// Operator roster & training plans
-		regexp.MustCompile(`^/v1/operator/(?:import|scan-reviews|share(?:/regenerate)?|annotations/[A-Za-z0-9_-]{1,128}|growth-targets/[A-Za-z0-9_-]{1,128}|upgrades/execute|upgrades/[A-Za-z0-9_-]{1,128}/undo|current/[A-Za-z0-9_-]{1,128}|records/[A-Za-z0-9_-]{1,128}|custom-spend-templates|organization|reserve-workspace|relationships|training-workspace(?:/import-local)?|resets/execute|resets/[A-Za-z0-9_-]{1,128}/undo)$`),
+		regexp.MustCompile(`^/v1/operator/(?:import|scan-reviews|annotations/[A-Za-z0-9_-]{1,128}|growth-targets/[A-Za-z0-9_-]{1,128}|upgrades/execute|upgrades/[A-Za-z0-9_-]{1,128}/undo|current/[A-Za-z0-9_-]{1,128}|records/[A-Za-z0-9_-]{1,128}|custom-spend-templates|organization|reserve-workspace|relationships|training-workspace(?:/import-local)?|resets/execute|resets/[A-Za-z0-9_-]{1,128}/undo)$`),
 		regexp.MustCompile(`^/v1/operator/training-plans/[A-Za-z0-9_-]{1,128}/(?:daily-tasks(?:/(?:reserve|[A-Za-z0-9_-]{1,128}))?|stamina-schedule|members/[A-Za-z0-9_-]{1,128}/remove)$`),
 		regexp.MustCompile(`^/v1/operator/[A-Za-z0-9_-]{1,128}/milestones$`),
 
@@ -231,6 +230,9 @@ func matchAny(path string, patterns []*regexp.Regexp) bool {
 	return false
 }
 
+// Exclude capability URLs and versioned mutations before both preflight and path sampling.
+var sensitiveSharePath = regexp.MustCompile(`^/(?:v1/(?:accounts|operator|star)/share(?:/|$)|v1/accounts/[^/]+/game(?:-check)?$|user/share-revocation(?:/|$))`)
+
 // EligibleRead returns true only for strictly allowlisted, zero-side-effect
 // GET requests and standard CORS OPTIONS preflight requests. Everything else
 // (including all writes, uploads, SSE, exports, admin APIs, and OpenAPI secret
@@ -265,7 +267,7 @@ func EligibleRead(r *http.Request, privateReads bool) bool {
 	}
 
 	path, ok := extractCleanPath(rawRequestURI(r))
-	if !ok {
+	if !ok || sensitiveSharePath.MatchString(path) {
 		return false
 	}
 
@@ -368,7 +370,7 @@ func EligibleWrite(r *http.Request, fastWrites bool, maxBody int64) bool {
 	}
 
 	path, ok := extractCleanPath(rawRequestURI(r))
-	if !ok {
+	if !ok || sensitiveSharePath.MatchString(path) {
 		return false
 	}
 

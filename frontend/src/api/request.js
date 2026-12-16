@@ -113,7 +113,8 @@ export async function request(
   path,
   { method = "GET", body, auth = false, expectedUserId, betaPrompt = false, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
 ) {
-  let refreshed = false;
+  const gameChange = /^\/v1\/accounts\/[^/]+\/game(?:-check)?$/.test(path)
+  let refreshed = false
   const session = readSession
   const read = !signal && auth && method === 'GET' && !raw && !multipart && body === undefined && responseType === 'json' && readScope(path)
   let cacheOwner
@@ -199,6 +200,10 @@ export async function request(
     if (!betaChecked) await checkBetaAccess()
     if (auth) assertIdentity(store)
     const opts = { method, headers };
+    if (gameChange) {
+      if (store?.endingSession || store?.accessToken !== usedToken) throw requestError('登录身份已变化，请重新检查。', 401)
+      Object.assign(opts, { redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' })
+    }
     if (cache || fresh || betaChecked) opts.cache = cache || 'no-cache'
     if (multipart) {
       // body 是调用方构造的 FormData，原样透传
@@ -263,6 +268,7 @@ export async function request(
       timeout.cancel()
     }
 
+    if (gameChange && (store?.endingSession || store?.accessToken !== usedToken)) throw requestError('登录身份已变化，请重新检查。', 401)
     if (blobResult) return blobResult
 
     // 统一提取业务状态码与错误信息：
@@ -342,7 +348,7 @@ export async function request(
     if (raw) {
       if (res.ok && statusCode !== 401 && statusCode !== 403) return payload;
       // 401 且需认证：静默刷新并重放一次
-      if (statusCode === 401 && auth && !refreshed) {
+      if (statusCode === 401 && auth && !refreshed && !gameChange) {
         refreshed = true;
         return handleUnauthorized();
       }
@@ -360,7 +366,7 @@ export async function request(
     }
 
     // 401 且需要认证：静默刷新一次并重放
-    if (statusCode === 401 && auth && !refreshed) {
+    if (statusCode === 401 && auth && !refreshed && !gameChange) {
       refreshed = true;
       return handleUnauthorized();
     }

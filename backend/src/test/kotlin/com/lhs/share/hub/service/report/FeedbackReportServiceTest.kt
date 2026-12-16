@@ -25,6 +25,7 @@ import com.lhs.share.hub.repository.entity.MediaAsset
 import com.lhs.share.hub.repository.entity.MediaKind
 import com.lhs.share.hub.service.HubUserInfoService
 import com.lhs.share.hub.service.notification.NotificationService
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -463,7 +464,7 @@ class FeedbackReportServiceTest {
     }
 
     @Test
-    fun `创建反馈接受 10 张图片并按请求顺序返回绝对 URL`() {
+    fun `创建反馈接受 10 张私有图片并按请求顺序返回`() {
         prepareCreate()
         val mediaIds = (1..10).map { "med_$it" }
         every { mediaRepository.findAllById(mediaIds) } returns mediaIds.reversed().map { media(it) }
@@ -483,7 +484,7 @@ class FeedbackReportServiceTest {
             response.messages.single().images.map { it.id },
         )
         assertEquals(
-            mediaIds.map { "https://api.example.test/media/$it.webp" },
+            mediaIds.map { "" },
             response.messages.single().images.map { it.url },
         )
         verify { mediaRepository.findAllById(mediaIds) }
@@ -1122,7 +1123,7 @@ class FeedbackReportServiceTest {
         mime: String = "image/webp",
         size: Long = 12,
         kind: MediaKind? = null,
-    ): MediaAsset = MediaAsset(id, owner, name, mime, size, path, kind = kind)
+    ): MediaAsset = MediaAsset(id, owner, name, mime, size, path, kind = kind, privateStorage = true)
 
     @Test
     fun `详情响应透传目标与完成版本`() {
@@ -1326,4 +1327,57 @@ class FeedbackReportServiceTest {
             ),
         ),
     )
+
+    @Test
+    fun `关闭跨用户可见性后旧客户端提交的公开授权不保存且不要求标题`() {
+        prepareCreate()
+        val closed = reports(FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_CROSS_USER_VISIBILITY" to "false")))
+        val response = closed.create("user", FeedbackReportCreateRequest(type = "BUG", category = "OPERATOR", content = "正文", publicConsent = true))
+        assertFalse(response.publicConsent)
+        verify { ticketRepository.save(match { !it.publicConsent && it.visibility == FeedbackVisibility.PRIVATE }) }
+    }
+
+    @Test
+    fun `关闭跨用户可见性拒绝公开联动仍可私下结案`() {
+        val closed = reports(FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_CROSS_USER_VISIBILITY" to "false")))
+        val ticket = openTicket().copy(
+            visibility = FeedbackVisibility.PUBLIC,
+            publicStatus = PublicFeedbackStatus.CONFIRMED,
+            publicUpdatedAt = Instant.parse("2026-09-01T00:00:00Z"),
+        )
+        prepareTicket(ticket, "admin", canManage = true)
+        assertThrows(FeatureDisabledException::class.java) {
+            closed.updateStatus("admin", "rpt_1", FeedbackStatusUpdateRequest("RESOLVED", "ADMIN"))
+        }
+        verify { listOf(queryRepository, notificationService, workflowEvents) wasNot Called }
+        val response = closed.updateStatus("admin", "rpt_1", FeedbackStatusUpdateRequest("RESOLVED", "ADMIN", completePublicFeedback = false))
+        assertEquals("RESOLVED", response.status)
+        assertEquals(ticket.publicStatus, response.publicStatus)
+        assertEquals(ticket.publicUpdatedAt, response.publicUpdatedAt)
+        assertNull(response.completedAt)
+    }
+
+    @Test
+    fun `新建和追加拒绝公开旧图和专用附件且不改变原始对象`() {
+        prepareCreate()
+        prepareTicket(openTicket(), "user", canManage = false)
+        for (asset in listOf(
+            media("image").copy(privateStorage = false),
+            media("image").copy(contributionRequestKey = "request"),
+            media("image").copy(status = "pending"),
+        )) {
+            every { mediaRepository.findAllById(listOf("image")) } returns listOf(asset)
+            assertEquals(400, assertThrows(ApiResultException::class.java) {
+                service.create("user", FeedbackReportCreateRequest(type = "BUG", category = "OPERATOR", content = "正文", mediaIds = listOf("image")))
+            }.statusCode)
+            assertEquals(400, assertThrows(ApiResultException::class.java) {
+                service.appendMessage("user", "rpt_1", FeedbackMessageAppendRequest("追加", listOf("image")))
+            }.statusCode)
+        }
+        verify(exactly = 0) {
+            ticketRepository.save(any())
+            queryRepository.saveIfUnchanged(any(), any())
+            mediaRepository.save(any())
+        }
+    }
 }

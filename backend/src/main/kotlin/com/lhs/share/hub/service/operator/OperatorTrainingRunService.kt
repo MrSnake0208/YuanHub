@@ -103,6 +103,7 @@ class OperatorTrainingRunService(
             if (entry == null || runs > entry.plannedRuns - entry.completedRuns) invalid("该层剩余次数不足")
             val now = now()
             val batch = TrainingRunBatch(execution, instance, group, level, runs, "claimed", now)
+            if (!accounts.fenceBatchClaim(user, account, workspace.gameSnapshot)) runChanged()
             save(workspace, run.copy(openBatch = batch, updatedAt = now))
             receipts.insert(TrainingRunReceipt(execution, user, account))
             batch

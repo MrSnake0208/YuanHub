@@ -5,6 +5,8 @@ import com.lhs.share.config.external.ShareProperties
 import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.config.feature.PublicFeatureConfig
 import com.lhs.share.config.feature.ReleaseFeatureConfig
+import com.lhs.share.config.feature.ShareState
+import com.lhs.share.config.feature.ShareStateStore
 import com.lhs.share.controller.response.ApiResult
 import com.lhs.share.service.ClientVersionStatistics
 import io.swagger.v3.oas.annotations.Operation
@@ -31,6 +33,7 @@ class SystemController(
     private val gitPropertiesProvider: ObjectProvider<GitProperties>,
     private val clientVersionStatistics: ClientVersionStatistics,
     private val settings: FeatureSettings = FeatureSettings.current,
+    private val shareState: ShareStateStore? = null,
 ) {
     /**
      * 测试服务是否就绪
@@ -69,6 +72,7 @@ class SystemController(
             branch = git?.branch,
             commitTime = git?.commitTime?.toString(),
             featureConfig = if (authorized) settings.releaseConfig else null,
+            shareState = if (authorized) shareState?.snapshot() else null,
         )
         return ApiResult.success(systemInfo)
     }
@@ -126,5 +130,6 @@ class SystemController(
         val branch: String?,
         val commitTime: String?,
         val featureConfig: ReleaseFeatureConfig? = null,
+        val shareState: ShareState? = null,
     )
 }

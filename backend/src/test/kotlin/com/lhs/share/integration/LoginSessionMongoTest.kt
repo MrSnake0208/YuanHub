@@ -41,6 +41,25 @@ class LoginSessionMongoTest {
     }
 
     @Test
+    fun `share authorization bypasses stale session and owner caches after disable rotation or logout`() {
+        val start = Instant.now()
+        val initial = sessions.start("u", start)
+        val reader = LoginSessions(mongo, users, jwt, ttlSeconds = 30)
+        val access = jwt.issueAuthToken("u", initial.jwtId, emptyList(), initial.issuedAt)
+        reader.requireAccess(access)
+        assertEquals(user, reader.freshUser(access))
+        user.status = 0
+        assertEquals(null, reader.freshUser(access))
+        user.status = 1
+        val newRefresh = sessions.refresh(initial, Instant.EPOCH, start.plusSeconds(360))
+        assertEquals(null, reader.freshUser(access))
+        val replacement = jwt.issueAuthToken("u", newRefresh.jwtId, emptyList(), newRefresh.issuedAt)
+        assertEquals(user, reader.freshUser(replacement))
+        sessions.logout(newRefresh, replacement)
+        assertEquals(null, reader.freshUser(replacement))
+    }
+
+    @Test
     fun `a lost rotation response survives a network outage while a retired generation cannot refresh`() {
         val start = Instant.now()
         val initial = sessions.start("u", start)

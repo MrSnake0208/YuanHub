@@ -1,6 +1,7 @@
 // 用户接口封装（对照 BackEndV3-Share 契约）
 // 函数参数均为「普通对象（camelCase）」，内部转成后端约定的 snake_case 字段。
 import { request } from './request.js'
+import { instanceAllows } from '../config/instanceFeatures.js'
 
 // 登录（匿名）
 export function login({ email, password }) {
@@ -67,8 +68,9 @@ export function endSession(refreshToken, accessToken) {
 }
 
 // 用户公开信息（公开）
-export function getUserInfo(userId) {
-  return request(`/user/info?userId=${encodeURIComponent(userId)}`)
+export async function getUserInfo(userId) {
+  if (!instanceAllows('crossUserVisibility')) throw new Error('当前站点未开放用户公开资料')
+  return request(`/user/info?userId=${encodeURIComponent(userId)}`, { cache: 'no-store' })
 }
 
 // 修改密码（需登录）
@@ -121,11 +123,12 @@ export async function searchFeedbackAccessUsers({ q, page = 1, size = 10 }) {
 }
 
 // 用户搜索（需登录，size≤50）
-export function searchUsers({ userName, page, size }) {
+export async function searchUsers({ userName, page, size }) {
+  if (!instanceAllows('crossUserVisibility')) throw new Error('当前站点未开放用户搜索')
   const params = new URLSearchParams()
   if (userName != null && userName !== '') params.set('userName', userName)
   if (page != null) params.set('page', String(page))
   if (size != null) params.set('size', String(size))
   const qs = params.toString()
-  return request(`/user/search${qs ? '?' + qs : ''}`, { auth: true })
+  return request(`/user/search${qs ? '?' + qs : ''}`, { auth: true, cache: 'no-store' })
 }

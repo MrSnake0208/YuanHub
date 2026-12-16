@@ -1,21 +1,39 @@
 package com.lhs.share.config.feature
 
-/** 只登记已覆盖全部执行点的布尔能力。依赖必须先登记。 */
+import com.fasterxml.jackson.annotation.JsonValue
+
+enum class ShareMode(@get:JsonValue val code: String) {
+    FULL("full"), STRUCTURED("structured"), DISABLED("disabled");
+
+    override fun toString(): String = code
+}
+
+/** 依赖必须先登记。业务从 FeatureSettings 读取已解析的值。 */
 enum class Feature(
     val key: String,
     val isPublic: Boolean,
-    internal val full: Boolean = true,
+    internal val full: Any = true,
+    internal val core: Any = false,
     internal val policy: Policy = Policy.STRICT,
     internal val requires: List<String> = emptyList(),
     internal val since: String = "0.1.100",
 ) {
     PUBLIC_MEDIA_UPLOAD("publicMediaUpload", isPublic = true),
-    SAMPLE_POSTS("samplePosts", isPublic = false),
+    CROSS_USER_VISIBILITY("crossUserVisibility", isPublic = true),
+    SAMPLE_POSTS("samplePosts", isPublic = false, requires = listOf("crossUserVisibility")),
     EXTERNAL_ANALYSIS("externalAnalysis", isPublic = true),
+    ONLINE_SHARE("onlineShare", isPublic = true, full = ShareMode.FULL, core = ShareMode.DISABLED),
+    SHARE_OPERATOR_BOX("shareOperatorBox", isPublic = true, requires = listOf("onlineShare")),
+    SHARE_STAR_BAG("shareStarBag", isPublic = true, requires = listOf("onlineShare")),
     ;
 
     internal val envName = "YUANHUB_FEATURE_$name"
-    internal val core = false
+    internal val type: String get() = if (this == ONLINE_SHARE) "ENUM(full|structured|disabled)" else "BOOL"
+
+    internal fun parse(raw: String): Any = when (this) {
+        ONLINE_SHARE -> ShareMode.entries.singleOrNull { it.code == raw } ?: error("$envName 只允许 full、structured 或 disabled")
+        else -> raw.toBooleanStrictOrNull() ?: error("$envName 只允许 true 或 false")
+    }
 
     internal enum class Policy { STRICT, COMPAT }
 }
@@ -32,9 +50,11 @@ internal fun verifyFeatureRegistry(manifest: List<String> = readManifest()) {
                 check(registered.add(key)) { "能力重复注册: $key" }
                 check(policy != Feature.Policy.COMPAT || key == "dataSync") { "$key 不允许使用 COMPAT" }
                 val dependencies = requires.joinToString(",").ifEmpty { "-" }
-                add("$key\t$envName\tBOOL\t$full\t$core\t$policy\t$isPublic\t$dependencies\t$since")
+                check(parse(full.toString()) == full && parse(core.toString()) == core)
+                add("$key\t$envName\t$type\t$full\t$core\t$policy\t$isPublic\t$dependencies\t$since")
             }
         }
+        add("# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9")
     }
     check(manifest == expected) { "$MANIFEST 与能力注册表不一致" }
 }

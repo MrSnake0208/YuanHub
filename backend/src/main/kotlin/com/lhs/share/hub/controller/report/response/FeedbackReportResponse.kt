@@ -197,6 +197,8 @@ data class FeedbackReportListItem(
     val parking: FeedbackParkingResponse? = null,
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val fileCount: Int? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val visibility: String? = null,
 )
 
 /**

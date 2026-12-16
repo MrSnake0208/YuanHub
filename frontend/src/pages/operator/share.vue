@@ -13,7 +13,7 @@
 
       <section class="share-content">
         <div class="wrap">
-          <OperatorShareContent :token="token" @submit="router.push(shareRoute($event))" @reset="router.push({ name: 'operator-share' })" @share-change="share = $event" />
+          <OperatorShareContent :token="token" :invalid="invalid" @submit="submit" @reset="reset" @share-change="share = $event" />
         </div>
       </section>
 
@@ -27,17 +27,15 @@
 
 <script setup>
 import '@/styles/page-header.css'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { ArrowLeft } from '@lucide/vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import OperatorShareContent from '../../components/operator/OperatorShareContent.vue'
-import { shareRoute } from '../../utils/shareLink.js'
+import { useShareEntry } from '../../composables/useShareEntry.js'
 
-const route = useRoute()
-const router = useRouter()
-const token = computed(() => String(route.params.token || ''))
+const { token, invalid, submit, reset } = useShareEntry('operator', useRouter())
 const share = ref(null)
 </script>
 <style scoped>

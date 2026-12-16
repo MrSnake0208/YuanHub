@@ -132,6 +132,7 @@
                             <button v-if="isOpen(item) && item.viewerCanManage && !item.parking" type="button" :disabled="actionBusy" @click="openWorkflow('park')">搁置…</button>
                             <button v-if="isOpen(item) && item.viewerCanManage && item.parking" type="button" :disabled="actionBusy" @click="updateParking(item.id, false)">取消搁置</button>
                             <button type="button" @click="openWorkflowHistory(item.id)">处理记录</button>
+                            <button v-if="item.viewerCanManage && !item.mergedIntoId && item.visibility === 'PUBLIC'" type="button" :disabled="actionBusy || markingAllRead" @click="unpublishTicket(item.id)">取消公开</button>
                             <template v-if="canMergeFeedback(item)">
                               <hr /><span class="fw-menu-label">整理归并</span>
                               <button type="button" :disabled="actionBusy" @click="openMergeDialog">合并到其他反馈…</button>
@@ -244,7 +245,7 @@
     </main>
 
     <AdminFeedbackMergeDialog
-      :open="mergeOpen"
+      :open="mergeOpen && canMergeFeedback(selectedDetail)"
       :source-id="selectedId"
       :source-title="selectedDetail?.title || selectedDetail?.content || selectedId"
       :busy="mergeBusy"
@@ -280,6 +281,7 @@ import {
   ArrowLeft, ArrowRight, Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, CircleX, Copy, Ellipsis,
   GitMerge, RotateCcw, Search, ShieldAlert, SlidersHorizontal, Undo2, User, X
 } from '@lucide/vue'
+import { instanceAllows } from '@/config/instanceFeatures.js'
 import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminFeedbackMergeDialog from '@/components/feedback/AdminFeedbackMergeDialog.vue'
 import FeedbackWorkbenchComposer from '@/components/feedback/FeedbackWorkbenchComposer.vue'
@@ -297,6 +299,7 @@ import {
   mergeFeedback,
   parkFeedback,
   unparkFeedback,
+  unpublishFeedback,
   updateManagedFeedbackStatus
 } from '@/api/feedback.js'
 import { auth } from '@/store/auth.js'
@@ -462,7 +465,7 @@ function diagnosticsLine(item) {
 }
 
 function canMergeFeedback(item) {
-  if (item?.source === 'maayuan_diagnostic') return false
+  if (item?.source === 'maayuan_diagnostic' || (item?.visibility === 'PUBLIC' && !instanceAllows('crossUserVisibility'))) return false
   return item?.viewerCanManage && isOpen(item) && !item.mergedCount
 }
 
@@ -930,6 +933,32 @@ function undoLastAction() {
   return updateStatus(notice.undoId, 'OPEN', { undo: true })
 }
 
+async function unpublishTicket(id) {
+  if (actionBusy.value || mergeBusy.value || markingAllRead.value || id !== selectedId.value) return
+  const requestId = ++detailRequestId
+  const userId = currentUserId()
+  closePopover(true)
+  workflowBusy.value = true
+  detailError.value = ''
+  try {
+    const confirmed = await dialog.confirm({
+      title: '取消公开这条反馈？',
+      message: '工单和处理记录会保留，原图片的旧链接可能仍能打开。',
+      confirmText: '取消公开',
+      cancelText: '返回'
+    })
+    if (!confirmed || !isCurrentDetail(requestId, id, userId)) return
+    const detail = await unpublishFeedback(id)
+    if (!isCurrentDetail(requestId, id, userId)) return
+    replaceTicket(detail)
+    showNotice('已取消公开')
+  } catch (e) {
+    if (isCurrentDetail(requestId, id, userId) && !await handleForbidden(e)) detailError.value = e.message || '取消公开失败，请重试'
+  } finally {
+    workflowBusy.value = false
+  }
+}
+
 function openMergeDialog() {
   if (!canMergeFeedback(selectedDetail.value)) return
   closePopover(true)
@@ -939,7 +968,7 @@ function openMergeDialog() {
 
 async function confirmMerge(targetId) {
   const id = selectedId.value
-  if (!id || mergeBusy.value) return
+  if (!id || mergeBusy.value || !canMergeFeedback(selectedDetail.value)) return
   const requestId = ++detailRequestId
   const userId = currentUserId()
   mergeBusy.value = true
@@ -1082,7 +1111,7 @@ async function updateStatus(id, status, { undo = false, replyIndex, reason = nul
       if (!confirmed || !isCurrent()) return
     }
     pageMessage.value = null
-    const detail = await updateManagedFeedbackStatus(id, status, reason, true)
+    const detail = await updateManagedFeedbackStatus(id, status, reason, instanceAllows('crossUserVisibility'))
     if (!isCurrent()) return
     if (id === contextId) replaceTicket(detail)
     if (status !== 'OPEN' || (undo && id !== contextId)) {

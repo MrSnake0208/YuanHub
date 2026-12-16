@@ -186,7 +186,8 @@ class FeedbackReportService(
         val fields = normalizeCreateFields(request)
         categories.requireValid(fields.category)
         val title = request.title?.trim()?.takeIf { it.isNotEmpty() }
-        if (request.publicConsent && title == null) {
+        val publicConsent = request.publicConsent && features.isEnabled(Feature.CROSS_USER_VISIBILITY)
+        if (publicConsent && title == null) {
             throw ApiResultException(400, "允许发布到反馈广场时请填写标题")
         }
 
@@ -229,7 +230,7 @@ class FeedbackReportService(
             reporterUserId = userId,
             content = request.content,
             title = title,
-            publicConsent = request.publicConsent,
+            publicConsent = publicConsent,
             visibility = FeedbackVisibility.PRIVATE,
             clientInfoConsent = request.clientInfoConsent,
             clientInfo = clientInfo,
@@ -487,6 +488,7 @@ class FeedbackReportService(
                 area = fields.category,
                 status = ticket.status,
                 workArea = if (mine) null else FeedbackWorkflow.area(ticket),
+                visibility = if (mine) null else FeedbackVisibility.normalize(ticket.visibility),
                 mergedIntoId = ticket.mergedIntoId,
                 mergedCount = ticket.mergedCount,
                 teamUnread = !mine && ticket.status == "OPEN" && ticket.mergedIntoId == null &&
@@ -796,6 +798,7 @@ class FeedbackReportService(
         }
         val completePublic = actorMode == ActorMode.ADMIN && newStatus == "RESOLVED" &&
             request.completePublicFeedback && FeedbackVisibility.isPublic(ticket.visibility)
+        if (completePublic) features.require(Feature.CROSS_USER_VISIBILITY)
         val updatedTicket = ticket.copy(
             status = newStatus,
             parking = null,
@@ -998,6 +1001,14 @@ class FeedbackReportService(
             }
             if (asset.deletedAt != null) {
                 throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "媒体 ${asset.id} 已被删除")
+            }
+            if (asset.status != "ready" || asset.diagnosticExpiresAt != null || asset.contributionRequestKey != null ||
+                asset.contributionKind != null || asset.contributionExpiresAt != null
+            ) {
+                throw ApiResultException(400, "该附件无法用于反馈，请重新上传")
+            }
+            if (!asset.privateStorage && asset.effectiveKind() == MediaKind.IMAGE) {
+                throw ApiResultException(400, "这张图原来是公开的，请重新上传为私密附件。")
             }
         }
         // 确保所有请求的 mediaIds 都存在

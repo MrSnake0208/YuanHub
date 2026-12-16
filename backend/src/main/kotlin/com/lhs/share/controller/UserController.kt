@@ -2,6 +2,8 @@ package com.lhs.share.controller
 
 import com.lhs.share.config.accesslimit.AccessLimit
 import com.lhs.share.config.doc.RequireJwt
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.config.security.AuthenticationHelper
 import com.lhs.share.controller.request.user.LoginDTO
 import com.lhs.share.controller.request.user.PasswordResetDTO
@@ -47,6 +49,7 @@ class UserController(
     private val userService: UserService,
     private val attempts: AuthAttempts,
     private val helper: AuthenticationHelper,
+    private val features: FeatureSettings = FeatureSettings.current,
 ) {
     /**
      * 修改当前用户密码(根据原密码)
@@ -153,7 +156,10 @@ class UserController(
      */
     @Operation(summary = "查询用户公开信息")
     @GetMapping("/info")
-    fun getUserInfo(@RequestParam userId: String): ApiResult<MaaUserInfo> = success(userService.getRequired(userId))
+    fun getUserInfo(@RequestParam userId: String): ApiResult<MaaUserInfo> {
+        features.require(Feature.CROSS_USER_VISIBILITY)
+        return success(userService.getRequired(userId))
+    }
 
     /**
      * 用户模糊搜索(仅已激活用户,分页,size 上限 50)
@@ -167,6 +173,7 @@ class UserController(
         @Min(1) @RequestParam page: Int = 1,
         @Min(1) @Max(50, message = "查询用户量不能超过50") @RequestParam size: Int = 10,
     ): ApiResult<List<MaaUserInfo>> {
+        features.require(Feature.CROSS_USER_VISIBILITY)
         val pageable = PageRequest.of(page - 1, size)
         val resultPage = userService.search(userName, pageable)
         return success(resultPage.content)

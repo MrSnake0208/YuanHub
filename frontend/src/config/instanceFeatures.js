@@ -2,7 +2,8 @@ import { shallowRef } from 'vue'
 import { fetchPublicConfig } from '../api/publicConfig.js'
 
 // 仅接收服务端已登记的公开能力。构建开关、管理员预览与个人权限保持原判定。
-const keys = ['publicMediaUpload', 'externalAnalysis']
+const keys = ['publicMediaUpload', 'externalAnalysis', 'crossUserVisibility', 'onlineShare', 'shareOperatorBox', 'shareStarBag']
+const shareModes = ['disabled', 'structured', 'full']
 const maxAge = 5 * 60 * 1000
 const live = shallowRef(null)
 const reopenFloor = new Map()
@@ -17,10 +18,20 @@ function invalidate() {
   live.value = null
 }
 
-export function instanceAllows(key) {
+function liveValue(key) {
   const snapshot = live.value
-  return keys.includes(key) && snapshot !== null && Date.now() < snapshot.expiresAt &&
-    appliedSeq > failedSeq && appliedSeq >= (reopenFloor.get(key) || 0) && snapshot.features[key] === true
+  if (keys.includes(key) && snapshot !== null && Date.now() < snapshot.expiresAt &&
+      appliedSeq > failedSeq && appliedSeq >= (reopenFloor.get(key) || 0)) return snapshot.features[key]
+}
+
+export function shareMode() {
+  return liveValue('onlineShare') || 'disabled'
+}
+
+export function instanceAllows(key) {
+  if (key === 'onlineShare') return shareMode() !== 'disabled'
+  if ((key === 'shareOperatorBox' || key === 'shareStarBag') && shareMode() === 'disabled') return false
+  return liveValue(key) === true
 }
 
 export function loadInstanceFeatures() {
@@ -32,7 +43,7 @@ export function loadInstanceFeatures() {
         !values || typeof values !== 'object' || Array.isArray(values)) throw new Error('站点配置版本或格式无效')
     const features = {}
     for (const key of keys) {
-      if (typeof values[key] === 'boolean') features[key] = values[key]
+      if (key === 'onlineShare' ? shareModes.includes(values[key]) : typeof values[key] === 'boolean') features[key] = values[key]
     }
     if (live.value && Date.now() >= live.value.expiresAt) invalidate()
     appliedSeq = seq

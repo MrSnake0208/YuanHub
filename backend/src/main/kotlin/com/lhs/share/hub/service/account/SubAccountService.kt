@@ -42,6 +42,9 @@ import com.lhs.share.hub.service.achievement.AchievementImportPreviews
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import com.lhs.share.hub.service.recruitment.RecruitmentService
 import com.lhs.share.openapi.OpenApiTokenService
+import com.lhs.share.hub.repository.entity.hasShareAuthorization
+import com.lhs.share.hub.service.operator.OperatorApiException
+import com.lhs.share.hub.service.sharing.SharePolicy
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
@@ -106,6 +109,7 @@ class SubAccountService(
     private val trainingRunReceipts: TrainingRunReceiptRepository? = null,
     private val ledgerPurchases: LedgerPurchaseRepository? = null,
     private val recruitmentSync: com.lhs.share.hub.repository.RecruitmentSyncPairRepository? = null,
+    private val sharePolicy: SharePolicy? = null,
 ) {
     fun create(userId: String, name: String, game: String? = null): SubAccountResponse {
         val normalizedGame = normalizeGame(game ?: DEFAULT_GAME)
@@ -154,12 +158,80 @@ class SubAccountService(
         return mapOf("account_id" to account.accountId, "game" to account.game, "preference" to account.dailyZhuyuPreference)
     }
 
+    data class GameCheck(
+        val name: String,
+        val game: String,
+        val requiresRevocation: Boolean,
+        val version: String,
+        val revocationVersion: String?,
+    )
+
+    fun checkGameChange(userId: String, accountId: String, name: String?, game: String?): GameCheck {
+        val account = requireAccount(userId, accountId)
+        val proposed = game?.let(::normalizeGame)
+        if (proposed == null || proposed == account.game) {
+            throw InventoryApiException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_game", "请选择新的所属游戏")
+        }
+        return gameCheck(account, name ?: account.name, proposed)
+    }
+
+    /** 预判和最终事务使用同一组只读检查。先说明其它阻断，避免无谓地作废玩家的分享码。 */
+    private fun gameCheck(account: SubAccount, name: String, game: String): GameCheck {
+        val userId = account.userId
+        val accountId = account.accountId
+        if (ledgerPlans?.existsByUserIdAndAccountId(userId, accountId) == true) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "ledger_plan_game_locked", "已有广陵账房方案，不能修改所属游戏；请使用另一个游戏账号")
+        }
+        if (ledgerPurchases?.existsByUserIdAndAccountId(userId, accountId) == true) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "ledger_purchase_game_locked", "已有礼包已购记录，不能修改所属游戏")
+        }
+        if (operatorRelationships?.hasSubstantiveData(userId, accountId) == true) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "operator_relationship_game_locked", "已有信赖与传闻记录，不能修改所属游戏")
+        }
+        if (bonds?.hasSubstantiveData(userId, accountId) == true) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "bond_game_locked", "已有羁绊档案，不能修改所属游戏；请使用另一个游戏账号")
+        }
+        if (achievements?.hasSubstantiveData(userId, accountId) == true) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "achievement_game_locked", "已有成就档案，不能修改所属游戏；请使用另一个游戏账号")
+        }
+        if (calendarPrivateItems?.exists(userId, accountId) == true) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "calendar_private_game_locked", "已有私人日历事项，不能修改所属游戏；请使用另一个游戏账号")
+        }
+        if (calendarSubscriptions?.exists(userId, accountId) == true) {
+            throw InventoryApiException(
+                HttpStatus.CONFLICT,
+                "activity_calendar_game_locked",
+                "已有活动订阅历史，不能修改所属游戏；请使用另一个游戏账号",
+            )
+        }
+        if (recruitmentRepository?.hasSubstantiveData(userId, accountId) == true) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "recruitment_game_locked", "已有招募档案，不能修改所属游戏；请使用另一个游戏账号")
+        }
+        val policy = sharePolicy ?: throw InventoryApiException(HttpStatus.CONFLICT, "share_refresh_required", "请刷新后重新检查")
+        if (!policy.identity.validSession(userId)) throw InventoryApiException(HttpStatus.UNAUTHORIZED, "login_required", "请重新登录")
+        if (accountRepository.findAllByUserIdOrderByCreatedAtAsc(userId).any { it.accountId != accountId && it.name == name && it.game == game }) {
+            throw nameConflict()
+        }
+        if (reserveWorkspaces?.findByUserIdAndAccountId(userId, accountId)?.trainingRun?.openBatch != null) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "training_batch_active", "请先核对未完成的联动批次")
+        }
+        if (tokenService.hasAccountConnections(userId, accountId)) {
+            throw InventoryApiException(HttpStatus.CONFLICT, "account_connections_active", "请先在账号与连接码中停用该档案的连接码")
+        }
+        return GameCheck(
+            account.name, account.game, account.hasShareAuthorization(),
+            policy.versions.issue(account, policy.states.snapshot(), "game", account.name, name, game),
+            if (account.hasShareAuthorization()) policy.versions.issue(account, policy.states.active()) else null,
+        )
+    }
+
     fun update(
         userId: String,
         accountId: String,
         name: String?,
         game: String?,
         operatorPanelAutoFill: Boolean? = null,
+        gameVersion: String? = null,
     ): SubAccountResponse {
         if (name == null && game == null && operatorPanelAutoFill == null) {
             throw InventoryApiException(
@@ -175,35 +247,17 @@ class SubAccountService(
                     val nextGame = game?.let(::normalizeGame) ?: account.game
                     fenceAccount(account)
                     if (nextGame != account.game) {
-                        if (ledgerPlans?.existsByUserIdAndAccountId(userId, accountId) == true) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "ledger_plan_game_locked", "已有广陵账房方案，不能修改所属游戏；请使用另一个游戏账号")
+                        val check = gameCheck(account, name ?: account.name, nextGame)
+                        if (check.requiresRevocation) {
+                            throw InventoryApiException(HttpStatus.CONFLICT, "share_revocation_required", "请先单独撤销该档案的全部分享，再重新保存")
                         }
-                        if (ledgerPurchases?.existsByUserIdAndAccountId(userId, accountId) == true) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "ledger_purchase_game_locked", "已有礼包已购记录，不能修改所属游戏")
-                        }
-                        if (operatorRelationships?.hasSubstantiveData(userId, accountId) == true) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "operator_relationship_game_locked", "已有信赖与传闻记录，不能修改所属游戏")
+                        val policy = checkNotNull(sharePolicy)
+                        try {
+                            policy.versions.check(gameVersion, check.version)
+                        } catch (e: OperatorApiException) {
+                            throw InventoryApiException(e.status, e.code, e.message)
                         }
                         operatorRelationships?.deleteAccount(userId, accountId)
-                        if (bonds?.hasSubstantiveData(userId, accountId) == true) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "bond_game_locked", "已有羁绊档案，不能修改所属游戏；请使用另一个游戏账号")
-                        }
-                        if (achievements?.hasSubstantiveData(userId, accountId) == true) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "achievement_game_locked", "已有成就档案，不能修改所属游戏；请使用另一个游戏账号")
-                        }
-                        if (calendarPrivateItems?.exists(userId, accountId) == true) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "calendar_private_game_locked", "已有私人日历事项，不能修改所属游戏；请使用另一个游戏账号")
-                        }
-                        if (calendarSubscriptions?.exists(userId, accountId) == true) {
-                            throw InventoryApiException(
-                                HttpStatus.CONFLICT,
-                                "activity_calendar_game_locked",
-                                "已有活动订阅历史，不能修改所属游戏；请使用另一个游戏账号",
-                            )
-                        }
-                        if (recruitmentRepository?.hasSubstantiveData(userId, accountId) == true) {
-                            throw InventoryApiException(HttpStatus.CONFLICT, "recruitment_game_locked", "已有招募档案，不能修改所属游戏；请使用另一个游戏账号")
-                        }
                         recruitmentRepository?.removeEmptyPreferences(userId, accountId)
                         recruitmentSync?.deleteAccount(userId, accountId)
                         achievements?.deleteAccount(userId, accountId)
@@ -217,7 +271,12 @@ class SubAccountService(
                         }
                     }
                     val now = Instant.now()
-                    accountRepository.updateDetails(userId, accountId, name ?: account.name, nextGame, now)
+                    if (nextGame != account.game) {
+                        if (!accountRepository.changeGame(account, name ?: account.name, nextGame, now)) throw accountConflict()
+                    } else {
+                        if (gameVersion != null) throw accountConflict()
+                        accountRepository.updateDetails(userId, accountId, name ?: account.name, nextGame, now)
+                    }
                     if (operatorPanelAutoFill != null) {
                         accountRepository.updateOperatorPanelAutoFill(userId, accountId, operatorPanelAutoFill)
                     }
@@ -301,6 +360,13 @@ class SubAccountService(
                 bonds?.deleteAccount(userId, accountId)
                 bondPreviews?.deleteAccount(userId, accountId)
                 tokenService.revokeByAccount(userId, accountId)
+                if (account.hasShareAuthorization()) {
+                    val revoked = account.copy(
+                        shareToken = null, shareScopes = emptyList(), shareGame = null, shareContent = null,
+                        shareViewGrants = emptyMap(), shareRevision = account.shareRevision + 1,
+                    )
+                    accountRepository.compareAndSetShare(account, revoked, Instant.now()) ?: throw accountConflict()
+                }
                 accountRepository.deleteById(checkNotNull(account.id))
                 accountEvents?.publishChange(userId, accountId, "account_deleted")
             }
@@ -313,6 +379,9 @@ class SubAccountService(
     private fun fenceAccount(account: SubAccount) {
         if (!accountRepository.fenceRecruitmentWrite(account.userId, account.accountId, account.game)) throw accountConflict()
     }
+
+    internal fun fenceBatchClaim(userId: String, accountId: String, game: String): Boolean =
+        accountRepository.fenceRecruitmentWrite(userId, accountId, game)
 
     private fun accountConflict() = InventoryApiException(HttpStatus.CONFLICT, "account_changed", "账号正在被修改，请刷新后重试")
 

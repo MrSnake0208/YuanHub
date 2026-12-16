@@ -18,6 +18,7 @@ object BetaAccessPolicy {
         "/v1/star-loadout",
         "/v1/star-loadout-presets",
         "/v1/star/inventory-sync",
+        "/v1/star/share",
         "/hub/ledger/plan",
         "/hub/ledger/purchases",
     )
@@ -36,8 +37,8 @@ object BetaAccessPolicy {
         ) {
             return false
         }
-        if (method == "GET" && path.startsWith("/v1/operator/share/view/")) return false
-        if (method == "GET" && path.startsWith("/v1/star/share/view/")) return false
+        if (method == "GET" && Regex("/v1/(operator|star)/share/view/[^/]+").matches(path)) return false
+        if (method == "POST" && path in setOf("/v1/operator/share/view", "/v1/star/share/view")) return false
         if ((method == "GET" || method == "HEAD") && path == "/v1/inventory/catalog/icons/{id}/{revision}.png") return false
         if (method == "POST" && path == "/user/open-api/token") return true
         if (method == "PATCH" && path.startsWith("/user/open-api/tokens/") && path.endsWith("/scopes")) return true

@@ -129,8 +129,10 @@ curl --fail-with-body -X PATCH "$API_BASE_URL/user/open-api/tokens/$TOKEN_ID/sco
 
 每个统一子账号都持久化非空 `game`，且只允许 `代号鸢` / `如鸢`。创建缺省为 `代号鸢`；
 `POST /v1/accounts`、`GET /v1/accounts`、`PATCH /v1/accounts/{accountId}` 都稳定返回该字段。
-PATCH 是真正的局部修改，可只传 `{"name":"新名称"}` 或 `{"game":"如鸢"}`；修改版本不会搬迁或
-删除既有库存、密探 current/record。密探新写入携带的 `game` 必须与账号一致，否则返回
+普通 PATCH 可局部改名或修改面板偏好。实际更换所属游戏前，先以目标名称和游戏调用
+`POST /v1/accounts/{accountId}/game-check`。先处理已有业务记录、重名、未结批次与普通连接。
+若仍有分享，须单独确认全部撤销成功，再重新预判。使用最新 `version` 作为 `If-Match`，
+另行提交 `PATCH /v1/accounts/{accountId}/game`。改游戏不会搬迁或删除既有库存和密探 current/record。密探新写入携带的 `game` 必须与账号一致，否则返回
 `422 account_game_mismatch`。部署前先 dry-run，再按说明 APPLY
 [`scripts/migrations/20260821-sub-account-game.js`](scripts/migrations/20260821-sub-account-game.js)。
 
@@ -322,34 +324,15 @@ v2 listed/full 导入继续只更新旧字段：`discs` 更新第一套并保留
 删除 v2 record 时会把独立的 `operator_correction_records` 校正审计与剩余 v2 record 按接收顺序重放。
 v2 export 仍只输出第一套镜像 `discs`、既有 `starLevel` 和 `starStones`。
 
-### 密探只读分享
+### 密探与星石只读分享
 
-分享管理接口均要求登录 JWT，且 `account_id` 只允许访问当前用户所属的统一子账号：
+同一档案共用一个长期码，BOX 和背包独立授权。本人管理使用 JWT、内测资格和
+`/v1/accounts/share/v2?account_id=...`。先 GET 读取可见范围与版本，再按 `If-Match` 提交变更。
+旧管理接口可查询、缩小范围和撤销。失去内测资格时可从账号安全入口重验密码后单独全撤。
 
-```text
-GET    /v1/operator/share?account_id=acc_xxx
-PUT    /v1/operator/share?account_id=acc_xxx
-POST   /v1/operator/share/regenerate?account_id=acc_xxx
-DELETE /v1/operator/share?account_id=acc_xxx
-```
-
-同一子账号重复 PUT 会复用已有 UUID；重新生成会覆盖旧代码并立即使其失效，DELETE 清空代码且幂等。
-分享代码只保存在 `sub_accounts.shareToken`，使用 `idx_sub_share_token_unique` 的 sparse 唯一索引，旧账号文档无需回填。
-通用账号响应不会返回该字段，代码也不会写入应用日志。
-
-访客只需访问以下公开接口，不需要 JWT：
-
-```text
-GET /v1/operator/share/view/{shareCode}
-```
-
-接口按代码命中单个子账号后实时读取该账号游戏版本的 `operator_current`，只返回
-`game`、`catalog_version`、`updated_at` 和已招募（`star_level > 0`）条目的
-`level`、`elite`、`star_level`、`disc_loadouts`、`star_stones` 及
-`combat_stats` 的攻生/奇闻数值。用户身份、账号标识、备注、目标、关注、revision、
-listed baseline、观测来源/时间、签名和显示偏好均不返回；成功响应设置 `Cache-Control: no-store`。
-没有 current 数据时返回 200、空 `entries` 和空 `updated_at`；无效、撤销或已删除代码统一返回
-404 `share_not_found`。只有 `/v1/operator/share/view/**` 加入公开白名单，管理路径仍由 JWT 保护。
+访客向 `POST /v1/operator/share/view` 或 `POST /v1/star/share/view` 提交 `{"code":"<code>"}`。
+兼容旧 GET，但不在新地址路径或日志中写入分享码。实例可分别关闭两个视图，或只展示结构化内容。
+标签须先预览、再授权。见[分享契约](docs/account-sharing.md)与[首次安装和切换](deploy/instance-features.md)。
 
 ### 密探养成交换协议 v3
 

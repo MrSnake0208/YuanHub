@@ -1,6 +1,21 @@
 package com.lhs.share.hub.service.operator
 
 import com.lhs.share.hub.repository.SubAccountRepositoryImpl
+import com.lhs.share.hub.repository.SubAccountRepository
+import com.lhs.share.config.external.ShareProperties
+import com.lhs.share.config.feature.FeatureSettings
+import com.lhs.share.config.feature.ShareStateStore
+import com.lhs.share.hub.service.sharing.ShareVersions
+import com.lhs.share.hub.service.sharing.ShareRevocationService
+import com.lhs.share.repository.UserRepository
+import com.lhs.share.repository.entity.MaaUser
+import com.lhs.share.service.jwt.JwtService
+import com.lhs.share.service.jwt.LoginSessions
+import io.mockk.every
+import io.mockk.mockk
+import com.lhs.share.hub.repository.entity.OperatorOrganization
+import com.lhs.share.hub.repository.entity.ShareContentApproval
+import com.lhs.share.hub.repository.shareCodeDigest
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.testinfra.TestMongo
 import org.junit.jupiter.api.AfterEach
@@ -11,6 +26,12 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.springframework.data.mongodb.MongoTransactionManager
+import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory
+import org.springframework.data.repository.core.support.RepositoryComposition.RepositoryFragments
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver
@@ -50,26 +71,89 @@ class OperatorShareMongoTest {
     private fun owner(accountId: String) = Query.query(Criteria.where("userId").`is`("u").and("accountId").`is`(accountId))
 
     @Test
+    fun `reauthentication selects one account and confirmation receipts cannot revoke a later share`() {
+        val config = FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_PRESET" to "core"))
+        val properties = ShareProperties().apply { jwt.secret = "isolated-test-signing-key-1234567890" }
+        val passwords = BCryptPasswordEncoder(4)
+        val user = MaaUser("u", "player", "player@example.invalid", passwords.encode("fixture"), 1, Instant.EPOCH)
+        val users = mockk<UserRepository> { every { findByUserId("u") } returns user }
+        val jwt = JwtService(properties)
+        val sessions = LoginSessions(template, users, jwt)
+        val refresh = sessions.start("u", Instant.now())
+        val token = jwt.issueAuthToken("u", refresh.jwtId, emptyList(), refresh.issuedAt)
+        val accounts = MongoRepositoryFactory(template).getRepository(SubAccountRepository::class.java, RepositoryFragments.just(repository))
+        val service = ShareRevocationService(
+            accounts, sessions, passwords, ShareVersions(properties, config), ShareStateStore(config, null), properties,
+            template, TransactionTemplate(MongoTransactionManager(template.mongoDatabaseFactory)),
+        )
+        val choices = service.verify(token, "fixture")
+        val old = service.prepare(token, choices.single { it.name == "B" }.selection)
+        val current = service.prepare(token, choices.single { it.name == "A" }.selection)
+        assertThrows<OperatorApiException> { service.confirm(token, old.confirmation) }
+        assertEquals("not_submitted", service.receipt(token, current.request).status)
+        assertEquals("completed", service.confirm(token, current.confirmation).status)
+        assertNull(account().shareToken)
+        assertEquals("old-b", account("b").shareToken)
+        assertEquals(true, repository.isRetiredShare(shareCodeDigest("old-a")))
+        assertNotNull(write(account(), listOf("operator"), "fresh-code"))
+        assertEquals("completed", service.confirm(token, current.confirmation).status)
+        assertEquals("completed", service.receipt(token, current.request).status)
+        assertEquals("fresh-code", account().shareToken)
+        sessions.logout(refresh, token)
+        assertThrows<OperatorApiException> { service.receipt(token, current.request) }
+    }
+
+    private fun account(id: String = "a") = template.findOne(owner(id), SubAccount::class.java)!!
+
+    private fun write(old: SubAccount, scopes: List<String>, token: String? = old.shareToken): SubAccount? {
+        val next = old.copy(
+            shareRevision = old.shareRevision + 1, shareToken = token, shareScopes = scopes,
+            shareGame = token?.let { old.game }, shareViewGrants = scopes.filterNot { it == "operator_tags" }.associateWith { 1L },
+            shareContent = if ("operator_tags" in scopes) {
+                ShareContentApproval(shareCodeDigest(checkNotNull(token)), scopes, 1, old.shareRevision + 1, 1, "preview")
+            } else null,
+        )
+        return repository.compareAndSetShare(old, next, now)
+    }
+
+    @Test
+    fun `a preview must still match the same owners organization at authorization time`() {
+        val old = account()
+        val scopes = listOf("operator", "operator_tags")
+        template.insert(OperatorOrganization("u:b", "u", "b", "{}", 1, now))
+        template.insert(OperatorOrganization("other:a", "other", "a", "{}", 1, now))
+        template.insert(OperatorOrganization("u:a", "u", "a", "{}", 2, now))
+        val transaction = TransactionTemplate(MongoTransactionManager(template.mongoDatabaseFactory))
+        assertNull(transaction.execute { write(old, scopes) })
+        assertEquals(old, account())
+    }
+
+    @Test
     fun `tag consent persists with owner and stale scope CAS protection`() {
+        template.insert(OperatorOrganization("u:a", "u", "a", "{}", 1, now))
+        val old = account()
         val scopes = listOf("operator", "operator_tags", "star")
-        val enabled = repository.updateShareAuthorization("u", "a", "old-a", null, "old-a", scopes, now)!!
-        assertEquals(scopes, template.findOne(owner("a"), SubAccount::class.java)!!.shareScopes)
-        assertNull(repository.updateShareAuthorization("foreign", "a", "old-a", scopes, "old-a", listOf("star"), now))
-        assertNull(repository.updateShareAuthorization("u", "a", "old-a", null, "old-a", listOf("operator"), now))
-        val closed = repository.updateShareAuthorization("u", "a", "old-a", enabled.shareScopes, "old-a", listOf("star"), now)!!
+        val enabled = write(old, scopes)!!
+        assertEquals(scopes, account().shareScopes)
+        assertEquals("preview", account().shareContent?.projectionDigest)
+        assertNull(write(enabled.copy(userId = "foreign"), listOf("star")))
+        assertNull(write(old, listOf("operator")))
+        val closed = write(enabled, listOf("star"))!!
         assertEquals(listOf("star"), closed.shareScopes)
-        assertNull(repository.updateShareAuthorization("u", "a", "old-a", scopes, "old-a", scopes, now))
-        assertNull(template.findOne(owner("b"), SubAccount::class.java)!!.shareScopes)
+        assertNull(closed.shareContent)
+        assertNull(write(enabled, scopes))
+        assertNull(account("b").shareScopes)
     }
 
     @Test
     fun `simultaneous scope CAS writes have exactly one winner without changing another account`() {
+        val old = account()
         val barrier = CyclicBarrier(2)
         Executors.newFixedThreadPool(2).use { executor ->
             val attempts = listOf(listOf("operator", "star"), listOf("star")).map { scopes ->
                 executor.submit<SubAccount?> {
                     barrier.await(10, TimeUnit.SECONDS)
-                    repository.updateShareAuthorization("u", "a", "old-a", null, "old-a", scopes, now)
+                    write(old, scopes)
                 }
             }
             val winners = attempts.mapNotNull { it.get(10, TimeUnit.SECONDS) }
@@ -81,16 +165,21 @@ class OperatorShareMongoTest {
 
     @Test
     fun `scope CAS rejects stale scopes even when token is unchanged`() {
-        val enabled = repository.updateShareAuthorization("u", "a", "old-a", null, "old-a", listOf("operator", "star"), now)!!
+        val old = account()
+        val enabled = write(old, listOf("operator", "star"))!!
         assertEquals(listOf("operator", "star"), enabled.shareScopes)
-        assertNull(repository.updateShareAuthorization("u", "a", "old-a", null, null, emptyList(), now))
-        assertNull(repository.updateShareAuthorization("other", "a", "old-a", enabled.shareScopes, null, emptyList(), now))
-        val starOnly = repository.updateShareAuthorization("u", "a", "old-a", enabled.shareScopes, "old-a", listOf("star"), now)!!
+        assertNull(write(old, emptyList(), null))
+        assertNull(write(enabled.copy(userId = "other"), emptyList(), null))
+        val starOnly = write(enabled, listOf("star"))!!
         assertEquals(listOf("star"), starOnly.shareScopes)
-        assertNotNull(repository.updateShareAuthorization("u", "a", "old-a", starOnly.shareScopes, null, emptyList(), now))
-        assertNull(template.findOne(owner("a"), SubAccount::class.java)!!.shareToken)
+        val again = write(starOnly, enabled.shareScopes!!)!!
+        assertNull(write(enabled, emptyList(), null))
+        val revoked = write(again, emptyList(), null)!!
+        assertNull(account().shareToken)
+        assertEquals(4L, revoked.shareRevision)
+        assertNull(write(revoked, listOf("operator"), "old-a"))
         template.remove(owner("a"), SubAccount::class.java)
-        assertNull(repository.updateShareAuthorization("u", "a", null, emptyList(), "late", listOf("star"), now))
+        assertNull(write(revoked, listOf("star"), "late"))
     }
 
     @Test
@@ -101,7 +190,8 @@ class OperatorShareMongoTest {
             Update().set("game", "如鸢").set("name", "Renamed").set("recruitmentFence", 7L),
             SubAccount::class.java,
         )
-        val updated = repository.updateShareToken("u", "a", old.shareToken, "new-a", now)!!
+        assertNull(write(old, listOf("operator"), "new-a"))
+        val updated = write(account(), listOf("operator"), "new-a")!!
         assertEquals("如鸢", updated.game)
         assertEquals("Renamed", updated.name)
         assertEquals(7L, updated.recruitmentFence)
@@ -114,27 +204,40 @@ class OperatorShareMongoTest {
 
     @Test
     fun `share CAS is owner scoped and cannot upsert a deleted account`() {
-        assertNull(repository.updateShareToken("foreign", "a", "old-a", "foreign-code", now))
-        assertNotNull(repository.updateShareToken("u", "a", "old-a", "winner", now))
-        assertNull(repository.updateShareToken("u", "a", "old-a", "stale", now))
-        assertEquals("winner", template.findOne(owner("a"), SubAccount::class.java)!!.shareToken)
+        val old = account()
+        assertNull(write(old.copy(userId = "foreign"), listOf("operator"), "foreign-code"))
+        val winner = write(old, listOf("operator"), "winner")!!
+        assertNull(write(old, listOf("operator"), "stale"))
+        assertEquals("winner", account().shareToken)
         template.remove(owner("a"), SubAccount::class.java)
-        assertNull(repository.updateShareToken("u", "a", "winner", "late", now))
-        assertNull(repository.updateShareToken("u", "a", null, "late-create", now))
+        assertNull(write(winner, listOf("operator"), "late"))
+        assertNull(write(winner.copy(shareToken = null), listOf("operator"), "late-create"))
         assertFalse(template.exists(owner("a"), SubAccount::class.java))
-        assertNotNull(template.findOne(owner("b"), SubAccount::class.java))
+        assertEquals("old-b", account("b").shareToken)
+    }
+
+    @Test
+    fun `game and sharing share one revision even after a round trip`() {
+        val revoked = write(account(), emptyList(), null)!!
+        assertEquals(true, repository.changeGame(revoked, "A", "如鸢", now))
+        assertNull(write(revoked, listOf("operator"), "concurrent"))
+        assertEquals(true, repository.changeGame(account(), "A", "代号鸢", now.plusSeconds(1)))
+        assertNull(write(revoked, listOf("operator"), "late"))
+        val before = account()
+        assertNotNull(write(before, listOf("operator"), "fresh"))
+        assertFalse(repository.changeGame(before, "A", "如鸢", now.plusSeconds(2)))
     }
 
     @Test
     fun `revoking multiple accounts removes the sparse unique token field instead of indexing null`() {
-        assertNotNull(repository.updateShareToken("u", "a", "old-a", null, now))
-        assertNotNull(repository.updateShareToken("u", "b", "old-b", null, now))
+        assertNotNull(write(account(), emptyList(), null))
+        assertNotNull(write(account("b"), emptyList(), null))
         assertNull(template.findOne(owner("a"), SubAccount::class.java)!!.shareToken)
         assertNull(template.findOne(owner("b"), SubAccount::class.java)!!.shareToken)
         assertEquals(
             0L,
             template.getCollection("sub_accounts").countDocuments(org.bson.Document("shareToken", org.bson.Document("\$exists", true))),
         )
-        assertNotNull(repository.updateShareToken("u", "a", null, "restored-a", now))
+        assertNotNull(write(account(), listOf("operator"), "restored-a"))
     }
 }

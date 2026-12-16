@@ -1,5 +1,6 @@
 // 反馈工单接口封装（对照 BackEndV3-Share 契约）
 import { request } from './request.js'
+import { instanceAllows } from '../config/instanceFeatures.js'
 import { feedbackDiagnostics } from '../config/buildInfo.js'
 import { isFeedbackType } from '../utils/feedbackPublic.js'
 
@@ -21,7 +22,7 @@ export async function createFeedback(payload) {
     category,
     content: payload.content,
     media_ids: payload.mediaIds || [],
-    public_consent: payload.publicConsent === true,
+    public_consent: payload.publicConsent === true && instanceAllows('crossUserVisibility'),
     client_info_consent: Boolean(payload.clientInfoConsent),
     diagnostics: feedbackDiagnostics()
   }
@@ -396,7 +397,7 @@ async function updateFeedbackStatus(id, status, actorMode, reason, completePubli
       status: String(status).toUpperCase(),
       actor_mode: actorMode,
       reason: reason || null,
-      ...(actorMode === 'ADMIN' ? { complete_public_feedback: completePublicFeedback } : {})
+      ...(actorMode === 'ADMIN' ? { complete_public_feedback: completePublicFeedback === true && instanceAllows('crossUserVisibility') } : {})
     }
   })
   return normalizeFeedback(data)
@@ -427,6 +428,13 @@ export const listFeedbackWorkflowEvents = async id => (await request(`/v1/admin/
     actorUserId: event.actorUserId ?? event.actor_user_id ?? '',
     createdAt: event.createdAt ?? event.created_at ?? null
   }))
+export async function unpublishFeedback(id) {
+  const data = await request(`/v1/admin/feedback/${encodeURIComponent(id)}/unpublish`, {
+    method: 'PATCH', auth: true
+  })
+  return normalizeFeedback(data)
+}
+
 export async function mergeFeedback(id, targetFeedbackId) {
   const data = await request(`/v1/admin/feedback/${encodeURIComponent(id)}/merge`, {
     method: 'POST',

@@ -43,6 +43,30 @@ class RedisSemanticsIntegrationTest {
     }
 
     @Test
+    fun `legacy links and body reads spend one per-view IP budget across different codes`() {
+        val controller = com.lhs.share.hub.controller.star.StarShareController(mockk())
+        val legacy = HandlerMethod(controller, controller.javaClass.getMethod("view", String::class.java))
+        val post = HandlerMethod(controller, controller.javaClass.getMethod("read", jakarta.servlet.http.HttpServletRequest::class.java))
+        val limiter = AccessLimitInterceptor(template, mockk(relaxed = true), mockk())
+        val route = "/v1/star/share/view"
+        val ip = "192.0.2.82"
+        val counter = "access-limit:ip:$ip:share-view:star"
+        template.opsForValue().set(counter, "29", Duration.ofMinutes(1))
+        fun allow(verb: String, handler: HandlerMethod): Boolean {
+            val request = MockHttpServletRequest(verb, if (verb == "GET") "$route/${UUID.randomUUID()}" else route).apply {
+                remoteAddr = ip
+                setAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE,
+                    if (verb == "GET") "$route/{code}" else route)
+            }
+            return limiter.preHandle(request, MockHttpServletResponse(), handler)
+        }
+        assertTrue(allow("GET", legacy))
+        assertFalse(allow("POST", post))
+        assertFalse(allow("GET", legacy))
+        assertEquals("32", template.opsForValue().get(counter))
+    }
+
+    @Test
     fun `login IP budget ignores untrusted HTTP headers and is independent of the email counter`() {
         val handler = HandlerMethod(mockk<UserController>(), UserController::class.java.getMethod("login", LoginDTO::class.java))
         val limiter = AccessLimitInterceptor(template, mockk(relaxed = true), mockk())

@@ -62,7 +62,8 @@ class OperatorShareControllerContractTest {
     fun `management routes use the authenticated owner and fixed account query`() {
         every { shareService.get("u1", "acc1") } returns active("first")
         every { shareService.create("u1", "acc1") } returns active("first")
-        every { shareService.regenerate("u1", "acc1") } returns active("second")
+        every { shareService.regenerate("u1", "acc1") } throws
+            OperatorApiException(HttpStatus.CONFLICT, "share_refresh_required", "请刷新")
         every { shareService.revoke("u1", "acc1") } returns inactive()
 
         mockMvc.perform(get("/v1/operator/share").param("account_id", "acc1"))
@@ -72,8 +73,8 @@ class OperatorShareControllerContractTest {
         mockMvc.perform(put("/v1/operator/share").param("account_id", "acc1"))
             .andExpect(status().isOk)
         mockMvc.perform(post("/v1/operator/share/regenerate").param("account_id", "acc1"))
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.share_code").value("second"))
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("share_refresh_required"))
         mockMvc.perform(delete("/v1/operator/share").param("account_id", "acc1"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.active").value(false))
@@ -86,13 +87,13 @@ class OperatorShareControllerContractTest {
 
     @Test
     fun `tag consent uses authenticated identity and rejects client owner or missing consent`() {
-        every { shareService.setScope("u1", "acc1", "operator_tags", true) } returns
-            AccountShareResponse("acc1", true, "code", listOf("operator", "operator_tags"))
+        every { shareService.setScope("u1", "acc1", "operator_tags", true) } throws
+            OperatorApiException(HttpStatus.CONFLICT, "share_preview_required", "请先预览")
         mockMvc.perform(
             patch("/v1/accounts/share").param("account_id", "acc1").contentType("application/json")
                 .content("""{"scope":"operator_tags","enabled":true}"""),
-        ).andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.scopes[1]").value("operator_tags"))
+        ).andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("share_preview_required"))
         listOf(
             """{"scope":"operator_tags"}""",
             """{"scope":"operator_tags","enabled":true,"user_id":"other"}""",
@@ -156,7 +157,7 @@ class OperatorShareControllerContractTest {
         mockMvc.perform(get("/v1/operator/share/view/bad"))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("share_not_found"))
-            .andExpect(jsonPath("$.error.message").value("Share not found"))
+            .andExpect(jsonPath("$.error.message").value("分享不存在或已失效"))
     }
 
     private fun active(code: String) = OperatorShareResponse("acc1", true, code)

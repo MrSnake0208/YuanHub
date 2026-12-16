@@ -20,7 +20,9 @@ import java.time.Instant
 
 class OpenApiTokenServiceTest {
     private val tokenRepository = mockk<OpenApiTokenRepository> { every { findByToken(any()) } returns null }
-    private val accountRepository = mockk<SubAccountRepository>()
+    private val accountRepository = mockk<SubAccountRepository> {
+        every { fenceRecruitmentWrite(any(), any(), any()) } returns true
+    }
     private val cipher = OpenApiTokenCipher(java.util.Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() }))
     private val service = OpenApiTokenService(tokenRepository, accountRepository, cipher, mockk(relaxed = true), mockk())
     private val yuanAssistBaseScopes = listOf(

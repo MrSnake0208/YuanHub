@@ -44,11 +44,12 @@ class OpenApiTokenService(
      * 生成绑定统一子账号的第三方 API Token(每账号上限 [MAX_TOKENS_PER_ACCOUNT] 个)。
      * 子账号由库存、密探共用;可混合 inventory:* 与 operator:*，预览权限还须校验站内角色。
      */
+    @org.springframework.transaction.annotation.Transactional("hubTransactionManager")
     fun generate(userId: String, accountId: String, scopes: List<String>, remark: String?): OpenApiTokenCreatedResponse {
         val permissions = parseScopes(scopes)
         beta.requireAccess(userId)
         requirePreviewScopeGrant(userId, permissions)
-        val accountName = accountRepository.findByUserIdAndAccountId(userId, accountId)?.name
+        val account = accountRepository.findByUserIdAndAccountId(userId, accountId)
             ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "子账号不存在")
         if (tokenRepository.countByUserIdAndAccountId(userId, accountId) >= MAX_TOKENS_PER_ACCOUNT) {
             throw ApiResultException(
@@ -72,13 +73,16 @@ class OpenApiTokenService(
             createTime = now,
         )
         val access = entity.access()
+        if (!accountRepository.fenceRecruitmentWrite(userId, accountId, account.game)) {
+            throw ApiResultException(HttpStatus.CONFLICT.value(), "游戏账号已变化，请刷新后重试")
+        }
         tokenRepository.save(entity.copy(presetKind = access.presetKind))
 
         return OpenApiTokenCreatedResponse(
             tokenId = tokenId,
             token = token,
             accountId = accountId,
-            accountName = accountName,
+            accountName = account.name,
             remark = remark,
             scopes = access.publicScopes,
             presetKind = access.presetKind,
@@ -204,6 +208,8 @@ class OpenApiTokenService(
         check(OpenApiTokenCipher.digest(secret) == token) { "Connection code digest mismatch" }
         return secret
     }
+
+    fun hasAccountConnections(userId: String, accountId: String) = tokenRepository.countByUserIdAndAccountId(userId, accountId) > 0
 
     fun revokeByAccount(userId: String, accountId: String) = tokenRepository.deleteAllByUserIdAndAccountId(userId, accountId)
 

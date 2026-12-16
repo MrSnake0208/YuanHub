@@ -1,5 +1,7 @@
 package com.lhs.share.openapi
 
+import com.lhs.share.hub.service.account.checkedGameChange
+import com.lhs.share.hub.service.account.shareGamePolicy
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.lhs.share.config.security.AuthenticationHelper
@@ -309,7 +311,7 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
     private fun lifecycle() = SubAccountService(
         accounts, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-        enabled, transactions, recruitmentRepository = store, recruitmentSync = sync,
+        enabled, transactions, recruitmentRepository = store, recruitmentSync = sync, sharePolicy = shareGamePolicy(accounts),
     )
 
     @Test
@@ -334,9 +336,16 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
     @Test
     fun `changing game for empty account invalidates old pairs and previews`() {
         val pending = selected()
-        lifecycle().update("u", "a", null, "代号鸢")
+        val blocked = org.junit.jupiter.api.assertThrows<com.lhs.share.hub.service.inventory.InventoryApiException> {
+            lifecycle().checkGameChange("u", "a", null, "代号鸢")
+        }
+        assertEquals("account_connections_active", blocked.code)
+        enabled.revokeByAccount("u", "a")
+        lifecycle().checkedGameChange("u", "a", "代号鸢")
         assertNull(sync.pair(pending.path("pair_id").asText()))
         assertNull(sync.preview(pending.path("preview_id").asText()))
-        call("commit", confirm(pending), expected = 409)
+        call("commit", confirm(pending), expected = 401)
+        val fresh = enabled.generate("u", "a", base, "YuanAssist")
+        call("commit", confirm(pending), fresh.token, expected = 409)
     }
 }

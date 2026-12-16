@@ -4,15 +4,25 @@
 
 Deploy the matching backend first. `src/config/instanceFeatures.js` reads
 `GET /v1/public/config` without credentials, redirects or persistent caching.
-It recognizes only `publicMediaUpload` and `externalAnalysis` in schema 1.
+Schema 1 exposes `onlineShare` (`disabled`, `structured`, or `full`) and five booleans
+(`shareOperatorBox`, `shareStarBag`, `crossUserVisibility`, `publicMediaUpload`, and
+`externalAnalysis`). The sample post flag stays server-side.
 Build flags, account permissions, ownership and Beta checks still apply.
 
-Only an explicit, unexpired `true` permits a controlled action. The in-memory
+A view needs an explicit, unexpired `true` and a share mode of `structured` or
+`full`. Only `full` permits separately previewed and approved custom tags.
+Other controlled actions require an explicit, unexpired `true`. The in-memory
 snapshot lasts five minutes. Navigation, returning to the foreground and opening
 the integration panel request a missing or expired configuration. An invalid or
 failed response hides controlled actions and leaves ordinary tools available.
 A `feature_disabled` response closes that action immediately and triggers a
 fresh read. Older in-flight responses cannot reopen it.
+
+Turning off `crossUserVisibility` blocks ordinary profile lookup, user search
+and publication of feedback. Authorized staff can still unpublish feedback.
+Explicitly shared views use their own grants. Personal settings allow narrowing
+or revoking a grant when sharing is disabled. Account security also offers
+password-verified revocation without Beta access. See the [sharing contract](../../../backend/docs/account-sharing.md).
 
 The profile panel still allows authorized owners to list and revoke tokens.
 Closing the panel or losing availability clears any displayed secret. See the

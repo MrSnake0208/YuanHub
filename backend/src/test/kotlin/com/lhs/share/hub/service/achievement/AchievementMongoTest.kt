@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.achievement
 
+import com.lhs.share.hub.service.account.checkedGameChange
+import com.lhs.share.hub.service.account.shareGamePolicy
 import com.lhs.share.hub.controller.achievement.request.AchievementImportRequest
 import com.lhs.share.hub.repository.AchievementRepository
 import com.lhs.share.hub.repository.SubAccountRepository
@@ -59,7 +61,7 @@ class AchievementMongoTest {
         operatorScanReviewRepository = mockk(
             relaxed = true,
         ),
-        tokenService = tokens, transactionTemplate = transaction, achievements = repository, achievementPreviews = previews,
+        tokenService = tokens, transactionTemplate = transaction, achievements = repository, achievementPreviews = previews, sharePolicy = shareGamePolicy(accounts),
     )
     private val id = "yh_fixture_dhy_1"
     private val completed = fixturePatch("""{"achievement_id":"$id","status":"completed"}""")
@@ -91,6 +93,12 @@ class AchievementMongoTest {
                 mongo.remove(Query(Criteria.where("_id").`is`(firstArg<String>())), SubAccount::class.java)
                 Unit
             }
+        every { accounts.findAllByUserIdOrderByCreatedAtAsc(any()) } answers {
+            mongo.find(Query(Criteria.where("userId").`is`(firstArg<String>())), SubAccount::class.java)
+        }
+        every { accounts.changeGame(any(), any(), any(), any()) } answers {
+            accountWrites.changeGame(firstArg(), secondArg(), thirdArg(), arg(3))
+        }
         every { accounts.updateDetails(any(), any(), any(), any(), any()) } answers
             { accountWrites.updateDetails(firstArg(), secondArg(), thirdArg(), arg(3), arg(4)) }
     }
@@ -410,13 +418,13 @@ class AchievementMongoTest {
     @Test
     fun `account lifecycle locks substantive data permits empty game change and cascades atomically`() {
         service.archive("owner", "a")
-        lifecycle.update("owner", "a", null, "如鸢")
+        lifecycle.checkedGameChange("owner", "a", "如鸢")
         assertEquals("如鸢", service.archive("owner", "a").game)
         service.update("owner", "b", 0, listOf(completed))
         assertEquals(
             "achievement_game_locked",
             assertThrows(InventoryApiException::class.java) {
-                lifecycle.update("owner", "b", null, "如鸢")
+                lifecycle.checkedGameChange("owner", "b", "如鸢")
             }.code,
         )
         every { tokens.revokeByAccount("owner", "b") } throws IllegalStateException("injected cascade failure")
@@ -445,7 +453,7 @@ class AchievementMongoTest {
         )
         if (mongo.findById("doc-a", SubAccount::class.java) != null) lifecycle.delete("owner", "a")
         assertNull(repository.find("owner", "a"))
-        concurrent(listOf({ service.update("owner", "b", 0, listOf(completed)) }, { lifecycle.update("owner", "b", null, "如鸢") }))
+        concurrent(listOf({ service.update("owner", "b", 0, listOf(completed)) }, { lifecycle.checkedGameChange("owner", "b", "如鸢") }))
         val owner = mongo.findById("doc-b", SubAccount::class.java)!!
         val archive = repository.find("owner", "b")
         if (archive != null) assertEquals(owner.game, archive.game)

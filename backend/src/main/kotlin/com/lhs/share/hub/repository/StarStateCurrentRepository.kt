@@ -49,7 +49,10 @@ class StarStateCurrentRepositoryImpl(
         Update().set("userId", userId).set("accountId", accountId)
             .set("generation", newGeneration).set("revision", expectedRevision + 1)
             .set("inventory", snapshot.inventory).set("planTargets", snapshot.planTargets)
-            .set("experience", snapshot.experience).set("bag", snapshot.bag).set("updatedAt", now),
+            .set("experience", snapshot.experience).set("bag", snapshot.bag).set("updatedAt", now)
+            .apply {
+                if (expectedRevision == 0L || newGeneration != expectedGeneration) set("shareGameSince", snapshot.shareGameSince)
+            },
         FindAndModifyOptions.options().upsert(expectedRevision == 0L).returnNew(true),
         StarStateCurrent::class.java,
     )

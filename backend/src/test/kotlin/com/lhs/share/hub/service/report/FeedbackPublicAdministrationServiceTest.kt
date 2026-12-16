@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.report
 
+import com.lhs.share.config.feature.FeatureDisabledException
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.report.request.FeedbackMergeRequest
 import com.lhs.share.hub.controller.report.request.FeedbackPublicStatusRequest
@@ -16,6 +18,7 @@ import com.lhs.share.hub.repository.entity.ChangelogRevisionState
 import com.lhs.share.hub.repository.entity.ChangelogWorkingRevision
 import com.lhs.share.hub.repository.entity.FeedbackTicket
 import com.lhs.share.hub.service.notification.NotificationService
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -32,7 +35,10 @@ class FeedbackPublicAdministrationServiceTest {
     private val changelogEntryRepository = mockk<ChangelogEntryRepository>()
     private val accessService = mockk<FeedbackAccessService>(relaxed = true)
     private val notificationService = mockk<NotificationService>(relaxed = true)
-    private val service = FeedbackPublicAdministrationService(
+    private val service = administration(FeatureSettings.resolve(emptyMap()))
+    private val closed = administration(FeatureSettings.resolve(mapOf("YUANHUB_FEATURE_CROSS_USER_VISIBILITY" to "false")))
+
+    private fun administration(features: FeatureSettings) = FeedbackPublicAdministrationService(
         ticketRepository,
         queryRepository,
         supportRepository,
@@ -40,6 +46,7 @@ class FeedbackPublicAdministrationServiceTest {
         accessService,
         notificationService,
         mockk(relaxed = true),
+        features,
     )
 
     private fun changelogEntry(id: String, publishedLabel: String? = null, workingLabel: String? = null) = ChangelogEntry(
@@ -583,5 +590,46 @@ class FeedbackPublicAdministrationServiceTest {
         }
         service.unpublish("admin", "rpt_1")
         verify { queryRepository.setPublicInfo("rpt_1", FeedbackVisibility.PRIVATE, any(), any(), any(), any(), any(), completed) }
+    }
+
+    @Test
+    fun `关闭后即使历史同意也不能发布或调整公开内容但能取消公开`() {
+        allowManage()
+        val current = ticket("source", FeedbackVisibility.PUBLIC).copy(publicConsent = true)
+        every { ticketRepository.findById("source") } returns Optional.of(current)
+        assertThrows(FeatureDisabledException::class.java) { closed.publish("admin", "source", FeedbackPublishRequest("标题")) }
+        assertThrows(FeatureDisabledException::class.java) { closed.updatePublicStatus("admin", "source", FeedbackPublicStatusRequest("CONFIRMED")) }
+        assertThrows(FeatureDisabledException::class.java) { closed.updateType("admin", "source", FeedbackTypeUpdateRequest("FEATURE")) }
+        assertThrows(FeatureDisabledException::class.java) { closed.updateVersions("admin", "source", FeedbackVersionRequest()) }
+        verify { queryRepository wasNot Called }
+        every { queryRepository.setPublicInfo("source", "PRIVATE", any(), any(), any(), any(), any(), any()) } returns
+            current.copy(visibility = FeedbackVisibility.PRIVATE)
+        assertEquals(FeedbackVisibility.PRIVATE, closed.unpublish("admin", "source").visibility)
+    }
+
+    @Test
+    fun `关闭后只准双边授权的私有合并且不写自动支持`() {
+        allowManage()
+        val source = ticket("source", FeedbackVisibility.PUBLIC)
+        val target = ticket("target", FeedbackVisibility.PUBLIC)
+        val request = FeedbackMergeRequest("target")
+        every { ticketRepository.findById("source") } returns Optional.of(source)
+        every { ticketRepository.findById("target") } returns Optional.of(target)
+        every { accessService.canControlTicket("denied", target) } returns false
+        assertEquals(403, assertThrows(ApiResultException::class.java) { closed.merge("denied", "source", request) }.statusCode)
+        assertThrows(FeatureDisabledException::class.java) { closed.merge("admin", "source", request) }
+        val privateTarget = target.copy(visibility = FeedbackVisibility.PRIVATE)
+        every { ticketRepository.findById("target") } returns Optional.of(privateTarget)
+        assertEquals(400, assertThrows(ApiResultException::class.java) { closed.merge("admin", "source", request) }.statusCode)
+        val privateSource = source.copy(visibility = FeedbackVisibility.PRIVATE)
+        every { ticketRepository.findById("source") } returns Optional.of(privateSource)
+        every { ticketRepository.findById("target") } returns Optional.of(target)
+        assertThrows(FeatureDisabledException::class.java) { closed.merge("admin", "source", request) }
+        verify { listOf(queryRepository, notificationService, supportRepository) wasNot Called }
+        every { ticketRepository.findById("target") } returns Optional.of(privateTarget)
+        every { queryRepository.setMergedInto("source", "target") } returns privateSource.copy(mergedIntoId = "target")
+        every { queryRepository.incrementMergedCount("target") } returns privateTarget.copy(mergedCount = 1)
+        assertEquals("target", closed.merge("admin", "source", request).mergedIntoId)
+        verify { supportRepository wasNot Called }
     }
 }

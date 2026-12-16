@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import { instanceAllows, loadInstanceFeatures, refreshInstanceFeatures } from '../src/config/instanceFeatures.js'
+import { instanceAllows, loadInstanceFeatures, refreshInstanceFeatures, shareMode } from '../src/config/instanceFeatures.js'
 import { request } from '../src/api/request.js'
 import { dialog } from '../src/utils/dialog.js'
 import Reader from '../src/components/IntegrationReaderConnection.vue'
@@ -13,7 +13,7 @@ vi.mock('../src/store/auth.js', () => ({
 const analysis = 'externalAnalysis'
 const upload = 'publicMediaUpload'
 const ok = data => ({ ok: true, status: 200, json: async () => ({ status_code: 200, data }) })
-const config = (features = { [analysis]: true, [upload]: true }, schema = 1) =>
+const config = (features = { [analysis]: true, [upload]: true, onlineShare: 'full', shareOperatorBox: true, shareStarBag: true, crossUserVisibility: true }, schema = 1) =>
   ok({ schema_version: schema, revision: 'p-live', features })
 
 function deferred() {
@@ -48,6 +48,18 @@ test('anonymous configuration ignores persistent flags, bad schema and non-boole
   fetch.mockResolvedValueOnce(config(undefined, 2))
   await loadInstanceFeatures()
   expect(instanceAllows(analysis)).toBe(false)
+})
+
+test('sharing requires an explicit supported mode and its own view, independent of user search', async () => {
+  for (const mode of [undefined, true, 'public', 'disabled', 'structured', 'full']) {
+    fetch.mockResolvedValueOnce(config({ onlineShare: mode, shareOperatorBox: true, shareStarBag: false, crossUserVisibility: false }))
+    await loadInstanceFeatures()
+    const enabled = mode === 'structured' || mode === 'full'
+    expect(shareMode()).toBe(enabled ? mode : 'disabled')
+    expect(instanceAllows('shareOperatorBox')).toBe(enabled)
+    expect(instanceAllows('shareStarBag')).toBe(false)
+    expect(instanceAllows('crossUserVisibility')).toBe(false)
+  }
 })
 
 test('an older failure cannot lower the failure sequence or reopen an earlier success', async () => {

@@ -150,7 +150,7 @@ class AdminFeedbackController(
     @PatchMapping("/{id}/publish")
     fun publish(@PathVariable id: String, @Valid @RequestBody request: FeedbackPublishRequest): ApiResult<FeedbackReportResponse> {
         val userId = helper.requireUserId()
-        administrationService.publish(userId, id, request)
+        feedbackWrite { administrationService.publish(userId, id, request) }
         return success(feedbackReportService.getById(userId, id, adminMode = true))
     }
 
@@ -158,7 +158,7 @@ class AdminFeedbackController(
     @PatchMapping("/{id}/unpublish")
     fun unpublish(@PathVariable id: String): ApiResult<FeedbackReportResponse> {
         val userId = helper.requireUserId()
-        administrationService.unpublish(userId, id)
+        feedbackWrite { administrationService.unpublish(userId, id) }
         return success(feedbackReportService.getById(userId, id, adminMode = true))
     }
 
@@ -169,7 +169,7 @@ class AdminFeedbackController(
         @Valid @RequestBody request: FeedbackPublicStatusRequest,
     ): ApiResult<FeedbackReportResponse> {
         val userId = helper.requireUserId()
-        administrationService.updatePublicStatus(userId, id, request)
+        feedbackWrite { administrationService.updatePublicStatus(userId, id, request) }
         return success(feedbackReportService.getById(userId, id, adminMode = true))
     }
 
@@ -177,7 +177,7 @@ class AdminFeedbackController(
     @PostMapping("/{id}/merge")
     fun merge(@PathVariable id: String, @Valid @RequestBody request: FeedbackMergeRequest): ApiResult<FeedbackReportResponse> {
         val userId = helper.requireUserId()
-        administrationService.merge(userId, id, request)
+        feedbackWrite { administrationService.merge(userId, id, request) }
         return success(feedbackReportService.getById(userId, id, adminMode = true))
     }
 
@@ -185,7 +185,7 @@ class AdminFeedbackController(
     @PatchMapping("/{id}/type")
     fun updateType(@PathVariable id: String, @Valid @RequestBody request: FeedbackTypeUpdateRequest): ApiResult<FeedbackReportResponse> {
         val userId = helper.requireUserId()
-        administrationService.updateType(userId, id, request)
+        feedbackWrite { administrationService.updateType(userId, id, request) }
         return success(feedbackReportService.getById(userId, id, adminMode = true))
     }
 
@@ -198,7 +198,7 @@ class AdminFeedbackController(
     @PatchMapping("/{id}/versions")
     fun updateVersions(@PathVariable id: String, @Valid @RequestBody request: FeedbackVersionRequest): ApiResult<FeedbackReportResponse> {
         val userId = helper.requireUserId()
-        administrationService.updateVersions(userId, id, request)
+        feedbackWrite { administrationService.updateVersions(userId, id, request) }
         return success(feedbackReportService.getById(userId, id, adminMode = true))
     }
 }

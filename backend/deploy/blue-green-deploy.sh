@@ -166,25 +166,32 @@ if [ "$DEPLOY_PHASE" != prepare ]; then
     printf '%s' "$1" | python3 -I -c '
 import json, sys
 data = json.load(sys.stdin).get("data") or {}
-version, commit, expected = sys.argv[1:]
+version, commit, expected, share = sys.argv[1:]
 actual = (data.get("git") or {}).get("commit_id") or data.get("backend_commit")
 if version and (data.get("backend_version") != version or actual != commit):
     sys.exit(1)
 features = data.get("feature_config")
 if expected and features != json.loads(expected):
     sys.exit(1)
+if share and json.dumps(data.get("share_state"), sort_keys=True) != json.dumps(json.loads(share), sort_keys=True):
+    sys.exit(1)
 if not expected and features and (features.get("instance_profile") != "uncontrolled" or features.get("input_fingerprint") != ""):
     sys.exit(1)
-' "${2-$RELEASE_VERSION}" "${3-$RELEASE_COMMIT}" "${4-$expected_config}"
+' "${2-$RELEASE_VERSION}" "${3-$RELEASE_COMMIT}" "${4-$expected_config}" "$expected_share"
   }
 
   shared="$BACKEND_ROOT/shared"
   guard_file="$shared/bin/feature-guard.py"
   guard() { python3 -I "$guard_file" "$1" "$BACKEND_ROOT" "${@:2}"; }
   expected_config=""
+  expected_share=""
+  pending=""
+  sealed=""
   active_config=""
   active_payload=""
   if [ -f "$guard_file" ]; then
+    if [ "$DEPLOY_PHASE" = config ]; then pending="$(guard resume "$FEATURE_FINGERPRINT")"; fi
+    expected_share="$(guard share)"
     active_config="$(guard active "$active_slot")"
     [ -n "$metadata_token" ] || { echo "Missing release metadata token" >&2; exit 1; }
     if [ -e "$shared/features.env.applying" ] || [ -L "$shared/features.env.applying" ]; then
@@ -194,7 +201,15 @@ if not expected and features and (features.get("instance_profile") != "uncontrol
   else
     # Before bootstrap only the original unconfigured deployment is allowed.
     [ "$DEPLOY_PHASE" != config ] || { echo "Install the resident feature guard first" >&2; exit 1; }
-    for file in "$shared"/features.env* "$SLOTS_DIR"/*.features.env "$STATE_DIR/features-managed" "$BACKEND_ROOT"/history/*/feature-config.json; do
+    python3 -I - "$PREBUILT_JAR" <<'PY'
+import sys, zipfile
+if zipfile.is_zipfile(sys.argv[1]):
+    with zipfile.ZipFile(sys.argv[1]) as jar:
+        path = "BOOT-INF/classes/yuanhub/feature-settings.tsv"
+        if path in jar.namelist() and b"onlineShare\t" in jar.read(path):
+            sys.exit("Install the resident guard and initialize share protection offline first")
+PY
+    for file in "$shared"/features.env* "$shared"/state/share-* "$SLOTS_DIR"/*.features.env "$STATE_DIR/features-managed" "$BACKEND_ROOT"/history/*/feature-config.json; do
       if [ -e "$file" ] || [ -L "$file" ]; then echo "Feature guard required" >&2; exit 1; fi
     done
     for file in "$shared/backend.env" "$shared/version.env" "$SLOTS_DIR"/*.env; do
@@ -258,7 +273,7 @@ PY
     }
     history_dir="$(mktemp -d "$BACKEND_ROOT/history/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")"
     if [ -g "$BACKEND_ROOT/history" ]; then chmod g+rx "$history_dir"; fi
-    args=("$PREBUILT_JAR" "$target_slot" "$history_dir")
+    args=("I1-I9" "$PREBUILT_JAR" "$target_slot" "$history_dir")
     if [ "$DEPLOY_PHASE" = config ]; then args+=("$FEATURE_FINGERPRINT"); fi
     expected_config="$(guard preflight "${args[@]}")"
   else
@@ -267,6 +282,10 @@ PY
   if [ -n "$active_payload" ] && version_payload_matches "$active_payload"; then
     public_payload="$(version_request --max-time 10 -H 'Cache-Control: no-cache' "${BACKEND_URL%/}/version?deploy=$RELEASE_COMMIT" 2>/dev/null || true)"
     if [ -n "$public_payload" ] && version_payload_matches "$public_payload"; then
+      if [ -n "$pending" ]; then
+        guard unseal "$FEATURE_FINGERPRINT"
+        echo "Recovered the verified share configuration."
+      fi
       echo "$RELEASE_VERSION and its approved configuration are already active on $active_slot."
       exit 0
     fi
@@ -485,6 +504,24 @@ if [ "$local_ready" -ne 1 ]; then
   exit 1
 fi
 
+if [ "$DEPLOY_PHASE" = config ]; then
+  sealed="$(guard seal "$FEATURE_FINGERPRINT" "$history_dir")"
+  if [ -n "$sealed" ]; then
+    verify_seal() {
+      local previous candidate
+      expected_share="$(guard share)"
+      previous="$(version_request --max-time 5 "http://127.0.0.1:$active_port/version")"
+      candidate="$(version_request --max-time 5 "http://127.0.0.1:$target_port/version")"
+      version_payload_matches "$previous" "" "" "$active_config"
+      version_payload_matches "$candidate"
+    }
+    echo "Sealing share traffic and draining requests."
+    verify_seal
+    guard advance "$FEATURE_FINGERPRINT"
+    verify_seal
+  fi
+fi
+
 old_upstream="$(cat "$NGINX_ACTIVE_FILE")"
 restore_upstream() {
   local tmp
@@ -574,6 +611,12 @@ if [ "$public_ready" -ne 1 ] || ! commit_cutover; then
 fi
 
 if [ "$DEPLOY_PHASE" = config ]; then
+  if [ -n "$sealed" ]; then
+    [ "$(guard active "$target_slot")" = "$expected_config" ]
+    payload="$(version_request --max-time 10 -H 'Cache-Control: no-cache' "${BACKEND_URL%/}/version?deploy=$RELEASE_COMMIT")"
+    version_payload_matches "$payload"
+    guard unseal "$FEATURE_FINGERPRINT"
+  fi
   exec 6<&-
   rm -f "$applying"
   trap - EXIT

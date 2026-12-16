@@ -41,7 +41,25 @@ data class SubAccount(
     val dailyZhuyuPreference: String? = null,
     val dailyZhuyuPreferencesByGame: Map<String, String> = emptyMap(),
     val mailboxReserve: MailboxReserve? = null,
+    val shareRevision: Long = 0,
+    val shareGame: String? = null,
+    val shareViewGrants: Map<String, Long> = emptyMap(),
+    val shareContent: ShareContentApproval? = null,
+    val gameChangedAt: Instant? = null,
 )
+
+/** 同一份本人预览与码、范围、站点收紧历史和组织版本一同失效。 */
+data class ShareContentApproval(
+    val codeDigest: String,
+    val scopes: List<String>,
+    val epoch: Long,
+    val revision: Long,
+    val organizationRevision: Long,
+    val projectionDigest: String,
+)
+
+fun SubAccount.hasShareAuthorization() = shareToken != null || !shareScopes.isNullOrEmpty() ||
+    shareGame != null || shareViewGrants.isNotEmpty() || shareContent != null
 
 fun SubAccount.effectiveShareScopes(): List<String> = if (shareToken.isNullOrBlank()) {
     emptyList()

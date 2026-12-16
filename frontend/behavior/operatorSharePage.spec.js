@@ -1,10 +1,12 @@
+import { captureShareEntry, clearShareEntry } from '../src/composables/useShareEntry.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import SharePage from '../src/pages/operator/share.vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { getOperatorCatalog, viewOperatorShare } from '../src/api/operator.js'
 import { deferred, operatorFixture } from '../test-support/factories.js'
 import { installViewport } from '../test-support/viewport.js'
+vi.mock('../src/config/instanceFeatures.js', () => ({ instanceAllows: () => true, shareMode: () => 'full' }))
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
   const route = reactive({ params: { token: '' } })
@@ -20,8 +22,8 @@ const operator = operatorFixture({ id: 'char_001_test', name: '只读密探' })
 const share = { game: '如鸢', catalog_version: 'fixture', updated_at: '2026-09-19T00:00:00Z', entries: { [operator.id]: operator.growth } }
 let media
 beforeEach(() => {
-  useRoute().params.token = tokenA
-  useRouter().push.mockReset()
+  captureShareEntry('/operator/share/' + tokenA)
+  useRouter().push.mockReset().mockResolvedValue(undefined)
   getOperatorCatalog.mockReset().mockResolvedValue({ operators: [operator] })
   viewOperatorShare.mockReset().mockResolvedValue(share)
   media = new EventTarget(); media.matches = false
@@ -61,7 +63,7 @@ it.each([[7, null, '2 星 · 0 节点'], [25, null, '5 星'], [25, false, '5 星
 })
 it('公开页加载真实卡片语义，点击卡片不打开编辑器或触发写请求', async () => {
   const wrapper = render(); await flushPromises()
-  expect(viewOperatorShare).toHaveBeenCalledExactlyOnceWith(tokenA)
+  expect(viewOperatorShare).toHaveBeenCalledExactlyOnceWith(tokenA, expect.any(AbortSignal), '')
   const card = wrapper.get('article[role="listitem"]')
   expect(card.text()).toContain('只读密探')
   expect(card.attributes('tabindex')).toBeUndefined()
@@ -76,14 +78,14 @@ it('快速切换分享代码时，旧请求结果不得污染新代码页面', a
   const first = deferred(), second = deferred()
   viewOperatorShare.mockImplementation(token => token === tokenA ? first.promise : second.promise)
   const wrapper = render()
-  useRoute().params.token = tokenB; await flushPromises()
+  captureShareEntry('/operator/share/' + tokenB); await flushPromises()
   second.resolve({ ...share, game: '代号鸢' }); await flushPromises()
   first.resolve(share); await flushPromises()
   expect(wrapper.text()).toContain('代号鸢')
   expect(wrapper.text()).not.toContain('如鸢')
 })
 it.each([
-  [Object.assign(new Error('gone'), { status: 404 }), '分享码不存在或已失效'],
+  [Object.assign(new Error('gone'), { status: 404 }), '这条分享暂时无法查看'],
   [new TypeError('Failed to fetch'), '暂时无法加载']
 ])('错误状态区分失效链接和网络失败，不尝试创建分享', async (error, text) => {
   viewOperatorShare.mockRejectedValue(error)
@@ -102,7 +104,7 @@ it.each([Object.assign(new Error('catalog missing'), { status: 404 }), new TypeE
   getOperatorCatalog.mockRejectedValueOnce(error)
   const wrapper = render(); await flushPromises()
   expect(wrapper.get('[role="alert"]').text()).toContain('密探图鉴暂时无法加载')
-  expect(wrapper.text()).not.toContain('分享码不存在或已失效')
+  expect(wrapper.text()).not.toContain('这条分享暂时无法查看')
   const retry = wrapper.findAll('button').find(button => button.text() === '重试')
   await retry.trigger('click'); await flushPromises()
   expect(wrapper.findAll('article[role="listitem"]')).toHaveLength(1)
@@ -124,74 +126,79 @@ it.each([
 })
 
 it('完整链接输入后返回输入框保留原值，可修改分享码', async () => {
-  useRoute().params.token = ''
+  clearShareEntry()
   const wrapper = render(); await flushPromises()
-  const link = 'https://yuan.example/operator/share/' + tokenA
+  const link = 'http://127.0.0.1/operator/share/' + tokenA
   await wrapper.get('input').setValue(link)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).toHaveBeenLastCalledWith({ name: 'operator-share', params: { token: tokenA } })
-  useRoute().params.token = tokenA; await flushPromises()
+  expect(useRouter().push).not.toHaveBeenCalled()
+  captureShareEntry('/operator/share/' + tokenA); await flushPromises()
   await wrapper.findAll('button').find(button => button.text() === '重新输入').trigger('click')
-  useRoute().params.token = ''; await flushPromises()
+  clearShareEntry(); await flushPromises()
   expect(wrapper.get('input').element.value).toBe(link)
   await wrapper.get('input').setValue(tokenB)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).toHaveBeenLastCalledWith({ name: 'operator-share', params: { token: tokenB } })
+  expect(useRouter().push).not.toHaveBeenCalled()
 })
 
-it('外部路由换码后返回输入框保留当前代码，迟到的图鉴错误不污染新页面', async () => {
+it('外部路由换码后返回输入框不回显直达代码，迟到的图鉴错误不污染新页面', async () => {
   const firstCatalog = deferred()
   getOperatorCatalog.mockReturnValueOnce(firstCatalog.promise)
-  const wrapper = render()
-  useRoute().params.token = tokenB; await flushPromises()
+  const wrapper = render(); await flushPromises()
+  captureShareEntry('/operator/share/' + tokenB); await flushPromises()
   firstCatalog.reject(Object.assign(new Error('old 404'), { status: 404 })); await flushPromises()
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  useRoute().params.token = ''; await flushPromises()
-  expect(wrapper.get('input').element.value).toBe(tokenB)
+  clearShareEntry(); await flushPromises()
+  expect(wrapper.get('input').element.value).toBe('')
 })
 it('非法代码由实际表单反馈，无 API 请求或路由跳转', async () => {
-  useRoute().params.token = ''
+  clearShareEntry()
   const wrapper = render(); await flushPromises()
   await wrapper.get('input').setValue('invalid token')
   await wrapper.get('form').trigger('submit')
-  expect(wrapper.get('[role="alert"]').text()).toContain('未识别')
+  expect(wrapper.get('[role="alert"]').text()).toContain('请输入本站')
   expect(viewOperatorShare).not.toHaveBeenCalled()
   expect(useRouter().push).not.toHaveBeenCalled()
 })
 
-it('独立公开页保留输入标题和路由式查询，不受弹窗紧凑入口影响', async () => {
-  useRoute().params.token = ''
+it('独立公开页保留输入标题和内存查询，不受弹窗紧凑入口影响', async () => {
+  clearShareEntry()
   const wrapper = render(); await flushPromises()
   expect(wrapper.get('.share-entry h2').text()).toBe('输入 BOX 分享码')
   expect(wrapper.get('.share-entry button').text()).toBe('查看密探 BOX')
   expect(wrapper.find('.share-entry-notice').exists()).toBe(false)
   await wrapper.get('input').setValue(tokenA)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).toHaveBeenCalledExactlyOnceWith({ name: 'operator-share', params: { token: tokenA } })
+  expect(useRouter().push).not.toHaveBeenCalled()
+  expect(viewOperatorShare).toHaveBeenCalledTimes(1)
 })
 
 it('密探入口粘贴星石完整链接时尊重星石路径，不丢弃类型', async () => {
-  useRoute().params.token = ''
+  clearShareEntry()
   const wrapper = render(); await flushPromises()
-  await wrapper.get('input').setValue('https://yuan.example/star/share/' + tokenA)
+  await wrapper.get('input').setValue('http://127.0.0.1/star/share/' + tokenA)
   await wrapper.get('form').trigger('submit')
-  expect(useRouter().push).toHaveBeenLastCalledWith({ name: 'star-share', params: { token: tokenA } })
+  expect(useRouter().push).toHaveBeenLastCalledWith({ name: 'star-share' })
   expect(viewOperatorShare).not.toHaveBeenCalled()
 })
-it('密探未授权时显示独立提示，不归类为空 BOX', async () => {
+it('密探未授权时显示统一提示，不归类为空 BOX', async () => {
   viewOperatorShare.mockRejectedValue(Object.assign(new Error('disabled'), { status: 404, code: 'share_not_authorized' }))
   const wrapper = render(); await flushPromises()
-  expect(wrapper.get('[role="alert"]').text()).toContain('尚未公开密探 BOX')
+  expect(wrapper.get('[role="alert"]').text()).toContain('这条分享暂时无法查看')
   expect(wrapper.find('article').exists()).toBe(false)
 })
-it('viewport 变化通过 MediaQuery 事件更新卡片紧凑模式，无需刷新', async () => {
+it('viewport 变化通过样式变量更新卡片紧凑模式，无需刷新', async () => {
+  const getProperty = CSSStyleDeclaration.prototype.getPropertyValue
+  vi.spyOn(CSSStyleDeclaration.prototype, 'getPropertyValue').mockImplementation(function (name) {
+    return name === '--operator-compact-stats' ? (media.matches ? '1' : '0') : getProperty.call(this, name)
+  })
   const wrapper = render(); await flushPromises()
   const stats = () => wrapper.findComponent({ name: 'ShareCardStats' })
   expect(stats().exists()).toBe(true)
   expect(stats().props('enabled')).toBe(false)
-  media.matches = true; media.dispatchEvent(new Event('change')); await flushPromises()
+  media.matches = true; window.dispatchEvent(new Event('resize')); await flushPromises()
   expect(stats().props('enabled')).toBe(true)
-  media.matches = false; media.dispatchEvent(new Event('change')); await flushPromises()
+  media.matches = false; window.dispatchEvent(new Event('resize')); await flushPromises()
   expect(stats().props('enabled')).toBe(false)
 })
 
@@ -237,7 +244,7 @@ it('分享命盘单选与觉醒筛选可叠加、重置和换码，状态只读�
   expect(cards()).toHaveLength(3)
   await click('有完美盘')
   await click('只看觉醒')
-  useRoute().params.token = tokenB
+  captureShareEntry('/operator/share/' + tokenB)
   await flushPromises()
   expect(cards()).toHaveLength(3)
   expect(wrapper.findAll('.pf-disc-row [aria-pressed="true"]')[0].text()).toBe('全部')

@@ -2,18 +2,28 @@ import { test } from 'node:test'
 import { readLosslessWebp } from '../test-support/losslessWebp.js'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { parseShareLink, shareRoute } from '../src/utils/shareLink.js'
+import { parseShareLink, shareRoute, sharePath } from '../src/utils/shareLink.js'
 import { sharedStarRows, filterSharedStars, STAR_SHARE_SORTS } from '../src/domain/starShare.js'
 import { STAR_QUALITIES, starDiscPath } from '../src/data/starDiscs.js'
-import { requiresBetaApi } from '../src/utils/betaAccess.js'
+import { requiresBetaApi, safeBetaRedirect } from '../src/utils/betaAccess.js'
 
 test('纯码按入口分流，完整链接及显式 view 参数优先', () => {
-  assert.deepEqual(shareRoute(parseShareLink('code', 'star')), { name: 'star-share', params: { token: 'code' } })
-  assert.equal(parseShareLink('code', 'operator').view, 'operator')
-  assert.equal(parseShareLink('https://example.test/star/share/code', 'operator').view, 'star')
-  assert.equal(parseShareLink('/operator/share/code', 'star').view, 'operator')
-  assert.equal(parseShareLink('https://example.test/operator/share/code?view=star#bag').view, 'star')
-  for (const input of ['bad code', 'https://example.test/not-share/code', '/star/share/bad%2Fcode', 'javascript:/star/share/code', '/star/share/%', '//evil/not-share/code']) assert.equal(parseShareLink(input), null)
+  const code = '550e8400-e29b-41d4-a716-446655440000'
+  assert.deepEqual(shareRoute(parseShareLink(code, 'star')), { name: 'star-share' })
+  assert.equal(parseShareLink(code, 'operator').view, 'operator')
+  assert.equal(sharePath(code, 'star'), '/star/share#code=' + code)
+  assert.equal(parseShareLink('/operator/share/' + code, 'star').view, 'operator')
+  assert.equal(parseShareLink('/operator/share/' + code + '?view=star').view, 'star')
+  assert.equal(parseShareLink(sharePath(code, 'star')).view, 'star')
+  for (const input of [
+    'bad code', code.replace('-41d4', '-11d4'), code.replace('-a716', '-f716'), code.toUpperCase(),
+    'https://example.test/star/share/' + code, '/star/share/bad%2Fcode', 'javascript:/star/share/code',
+    '/star/share/%', '//evil/star/share/' + code, '/operator/share/' + code + '#code=' + code,
+    '/operator/share/' + code + '?view=star&view=star', '/star/share#code=' + code + '&token=bad'
+  ]) assert.equal(parseShareLink(input), null)
+  assert.equal(safeBetaRedirect('/operator/share/' + code + '?view=star'), '/star/share')
+  assert.equal(safeBetaRedirect('/beta?redirect=' + encodeURIComponent(sharePath(code, 'star'))), '/')
+  assert.equal(safeBetaRedirect('/x?from=' + encodeURIComponent(encodeURIComponent(sharePath(code)))), '/')
 })
 const stone = (name, quality, level, kind = 'main') => ({ kind, name, quality, level })
 test('默认综合迁移背包的等级、图鉴、品质顺序，重复实例保留', () => {
@@ -55,7 +65,12 @@ test('映射恰好十张透明无损 WebP，资源来自宿主 public，未知�
   assert.equal(starDiscPath('main', 'gold'), '')
   assert.equal(starDiscPath('../private', 'orange'), '')
 })
-test('公开读取内测豁免严格限于 GET 分享视图', () => {
+test('公开读取只豁免精确 POST 和旧 GET 分享视图', () => {
+  for (const view of ['operator', 'star']) {
+    assert.equal(requiresBetaApi('POST', '/v1/' + view + '/share/view'), false)
+    assert.equal(requiresBetaApi('POST', '/v1/' + view + '/share/view/anything'), true)
+    assert.equal(requiresBetaApi('PATCH', '/v1/' + view + '/share/view'), true)
+  }
   assert.equal(requiresBetaApi('GET', '/v1/star/share/view/code'), false)
   assert.equal(requiresBetaApi('PATCH', '/v1/accounts/share?account_id=a'), true)
   assert.equal(requiresBetaApi('GET', '/v1/star-state/current?account_id=a'), true)

@@ -24,6 +24,12 @@
 
 4. **写请求仍只发送一次**：启用 Fast-Once 后，符合条件的写请求优先复用 fast，其次复用已验稳的 fallback；取不到槽则通过禁用 keepalive 的独立连接转发。写请求沿用 20s 总超时，不对冲、不重试，也不通过 `X-Accel-Redirect` 回退。
 
+## 分享和账号安全请求
+
+`/v1/{accounts,operator,star}/share` 及其子路径、`/user/share-revocation` 及其子路径、`/v1/accounts/{id}/game-check` 和 `/v1/accounts/{id}/game` 全部留在原服务，包含 OPTIONS。同步更新 Nginx 映射和 Go 路由，禁止缓存、对冲或重放。透传 `If-Match`、`Cache-Control: no-store`、`Referrer-Policy: no-referrer` 及 `X-Robots-Tag`。
+
+代理和 CDN 需屏蔽含分享码的旧页面、旧 GET 路径及查询参数，禁止记录请求体、身份凭据或确认版本。页面和 API 均不得进入共享缓存。实例关闭跨用户可见性后，资料和反馈仍由当前后端逐次判定，不能使用绕过当前配置的备用源站。
+
 ## 如何判断是快槽耗尽，还是整个池不可用？
 
 `/health` 的 `ready = fast_ready + fallback_ready`。只剩 fallback 时仍返回 200，两档都空才返回 503。查看 `slots[].tier` 可区分两档；`overdue: true` 表示该 fast 槽已过 TTL，但仍健康且在服务。

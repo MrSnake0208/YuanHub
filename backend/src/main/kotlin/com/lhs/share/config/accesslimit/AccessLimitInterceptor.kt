@@ -14,6 +14,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.web.method.HandlerMethod
 import org.springframework.web.servlet.HandlerInterceptor
+import org.springframework.web.servlet.HandlerMapping
 import java.security.MessageDigest
 import java.util.HexFormat
 
@@ -45,17 +46,30 @@ class AccessLimitInterceptor(
             authenticationHelper.obtainUserId()?.let { "user:$it" } ?: openApiIdentity(request)
         }
         val identity = authenticatedIdentity ?: "ip:${IpUtil.getIpAddr(request)}"
-        val key = "access-limit:$identity:${request.method}:${request.requestURI}"
+        val template = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString().orEmpty()
+        val route = when {
+            template.startsWith("/v1/operator/share/view") -> "share-view:operator"
+            template.startsWith("/v1/star/share/view") -> "share-view:star"
+            request.requestURI.contains("/share/view") -> "share-view:unknown"
+            else -> "${request.method}:${request.requestURI}"
+        }
+        val key = "access-limit:$identity:$route"
 
-        val count = stringRedisTemplate.execute(
-            incrementFixedWindowScript,
-            listOf(key),
-            ann.second.toString(),
-        ) ?: 1L
+        val share = route.startsWith("share-view:") || template.startsWith("/user/share-revocation/")
+        val count: Long? = try {
+            stringRedisTemplate.execute(incrementFixedWindowScript, listOf(key), ann.second.toString())
+        } catch (e: org.springframework.dao.DataAccessException) {
+            if (!share) throw e
+            null
+        }
+        if (count == null && share) {
+            dataTransferService.writeJson(response, fail(503, "服务暂时不可用，请稍后重试"), 503)
+            return false
+        }
 
-        if (count > ann.times) {
+        if (count != null && count > ann.times) {
             val identityType = identity.substringBefore(':')
-            log.info { "$identityType ${request.method} ${request.requestURI} 请求过于频繁 ($count/${ann.times})" }
+            log.info { "$identityType $route 请求过于频繁 ($count/${ann.times})" }
             val result = fail(HttpStatus.TOO_MANY_REQUESTS.value(), "请求过于频繁")
             response.setHeader("Retry-After", ann.second.toString())
             dataTransferService.writeJson(response, result, HttpStatus.TOO_MANY_REQUESTS.value())

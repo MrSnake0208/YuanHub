@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.recruitment
 
+import com.lhs.share.hub.service.account.checkedGameChange
+import com.lhs.share.hub.service.account.shareGamePolicy
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -206,7 +208,7 @@ class RecruitmentMongoTest {
     private fun lifecycle(repository: SubAccountRepository) = SubAccountService(
         repository, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-        mockk(relaxed = true), tx, recruitmentRepository = store, accountEvents = publisher,
+        mockk(relaxed = true), tx, recruitmentRepository = store, accountEvents = publisher, sharePolicy = shareGamePolicy(repository),
     )
 
     @Test fun `UP summaries aggregate live results across pools with owner isolation and stable slot binding`() {
@@ -643,7 +645,7 @@ class RecruitmentMongoTest {
                 },
             )
             assertTrue(fenced.await(10, TimeUnit.SECONDS))
-            val gameChange = executor.submit(Callable { runCatching { lifecycle(competing).update("u", "a", null, "代号鸢") } })
+            val gameChange = executor.submit(Callable { runCatching { lifecycle(competing).checkedGameChange("u", "a", "代号鸢") } })
             assertTrue(lifecycleAttempt.await(10, TimeUnit.SECONDS))
             release.countDown()
             assertTrue(write.get(15, TimeUnit.SECONDS).isSuccess)
@@ -657,7 +659,7 @@ class RecruitmentMongoTest {
             assertEquals(
                 "recruitment_game_locked",
                 assertThrows(InventoryApiException::class.java) {
-                    accountService.update("u", "a", null, "代号鸢")
+                    accountService.checkedGameChange("u", "a", "代号鸢")
                 }.code,
             )
         } finally {
@@ -747,12 +749,12 @@ class RecruitmentMongoTest {
         assertEquals(0L, accounts.findByUserIdAndAccountId("u", "a")!!.recruitmentFence)
         command("baseline_set", """{"baseline":0}""")
         assertFalse(store.hasSubstantiveData("u", "a"))
-        accountService.update("u", "a", null, "代号鸢")
+        accountService.checkedGameChange("u", "a", "代号鸢")
         assertNull(store.archive("u", "a"))
         val id = catalog.catalog("代号鸢").path("pools").first().path("pool_id").asText()
         command("pool_create", """{"catalog_pool_id":"$id","progress":0}""")
         assertFalse(store.hasSubstantiveData("u", "a"))
-        accountService.update("u", "a", null, "如鸢")
+        accountService.checkedGameChange("u", "a", "如鸢")
         assertFalse(service.archive("u", "a").gameMismatch)
         assertEquals(0L, service.archive("u", "a").archiveRevision)
     }
@@ -968,7 +970,7 @@ class RecruitmentMongoTest {
     }
 
     @Test fun `new public pool with unknown progress is not silently zero or preference-only`() {
-        accountService.update("u", "a", null, "代号鸢")
+        accountService.checkedGameChange("u", "a", "代号鸢")
         val id = catalog.catalog("代号鸢").path("pools").first().path("pool_id").asText()
         command("pool_create", """{"catalog_pool_id":"$id","progress":null}""")
         val archive = service.archive("u", "a")
@@ -980,7 +982,7 @@ class RecruitmentMongoTest {
         assertEquals(
             "recruitment_game_locked",
             assertThrows(InventoryApiException::class.java) {
-                accountService.update("u", "a", null, "如鸢")
+                accountService.checkedGameChange("u", "a", "如鸢")
             }.code,
         )
     }

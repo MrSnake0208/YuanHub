@@ -22,6 +22,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import java.security.MessageDigest
+import java.nio.channels.FileChannel
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.util.HexFormat
 
 class FeatureSettingsTest {
@@ -31,14 +36,85 @@ class FeatureSettingsTest {
     private val posts = "YUANHUB_FEATURE_SAMPLE_POSTS"
 
     @Test
+    fun `live share protection rejects missing corrupted sealed regressed and mismatched snapshots and drains readers`() {
+        val directory = Files.createTempDirectory(Path.of("build"), "share-state-")
+        val guard = ShareStateStore(FeatureSettings.resolve(emptyMap()), directory)
+        val file = directory.resolve("share-content-epoch")
+        val proof = directory.resolve("share-content.sha256")
+        val lock = directory.resolve("share-content.lock")
+        fun publish(epoch: Int, mode: String = "full", locked: Boolean = false, star: Int = 0) {
+            val raw = """{"epoch":$epoch,"operator":0,"star":$star,"locked":$locked,"operator_mode":"full","star_mode":"$mode"}"""
+            Files.writeString(file, raw)
+            Files.writeString(proof, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())))
+        }
+        try {
+            assertEquals(null, guard.active())
+            Files.createFile(lock)
+            publish(0)
+            assertEquals(null, guard.active())
+            publish(1)
+            assertEquals(1L, guard.active()?.epoch)
+            Files.writeString(file, "{}")
+            assertEquals(null, guard.active())
+            publish(2, locked = true, star = 2)
+            assertTrue(guard.snapshot()!!.locked)
+            assertEquals(null, guard.active())
+            publish(2, "disabled", star = 2)
+            assertEquals(null, guard.active())
+            publish(1)
+            assertEquals(null, guard.snapshot())
+            publish(3)
+            assertEquals(null, guard.snapshot())
+            publish(3, star = 2)
+            assertEquals(3L, guard.active()?.epoch)
+            FileChannel.open(lock, StandardOpenOption.WRITE).use { probe ->
+                guard.enter().use {
+                    guard.enter().use { assertThrows<OverlappingFileLockException> { probe.tryLock() } }
+                    assertThrows<OverlappingFileLockException> { probe.tryLock() }
+                }
+                checkNotNull(probe.tryLock()).release()
+            }
+        } finally {
+            for (path in listOf(file, proof, lock, directory)) Files.deleteIfExists(path)
+        }
+    }
+
+    @Test
     fun `uncontrolled default preserves full behavior without publishing private capabilities`() {
         val settings = FeatureSettings.resolve(mapOf("OTHER" to "ignored"))
         assertTrue(Feature.entries.all { settings.isEnabled(it) })
         assertTrue(settings.releaseConfig.items.values.all { it.source == "preset(full)" })
         assertEquals("", settings.releaseConfig.inputFingerprint)
         assertEquals("uncontrolled", settings.releaseConfig.instanceProfile)
-        assertEquals(mapOf("publicMediaUpload" to true, "externalAnalysis" to true), settings.publicConfig.features)
+        assertEquals(
+            mapOf(
+                "publicMediaUpload" to true, "externalAnalysis" to true, "crossUserVisibility" to true,
+                "onlineShare" to ShareMode.FULL, "shareOperatorBox" to true, "shareStarBag" to true,
+            ),
+            settings.publicConfig.features,
+        )
         assertEquals(settings.publicConfig.revision, settings.releaseConfig.publicRevision)
+    }
+
+    @Test
+    fun `views require a supported mode and posts require cross-user visibility`() {
+        val mode = "YUANHUB_FEATURE_ONLINE_SHARE"
+        val box = "YUANHUB_FEATURE_SHARE_OPERATOR_BOX"
+        val bag = "YUANHUB_FEATURE_SHARE_STAR_BAG"
+        val visibility = "YUANHUB_FEATURE_CROSS_USER_VISIBILITY"
+        val partial = FeatureSettings.resolve(mapOf(profile to "controlled", preset to "full", mode to "structured", bag to "true"))
+        assertEquals(ShareMode.STRUCTURED, partial.shareMode)
+        assertTrue(partial.isEnabled(Feature.SHARE_STAR_BAG))
+        assertFalse(partial.isEnabled(Feature.SHARE_OPERATOR_BOX))
+        val disabled = FeatureSettings.resolve(mapOf(mode to "disabled", box to "true", visibility to "false", posts to "true"))
+        for (key in listOf("shareOperatorBox", "shareStarBag", "samplePosts")) {
+            assertEquals(FeatureValue(false, "dependency"), disabled.releaseConfig.items[key])
+        }
+        assertFalse(disabled.isEnabled(Feature.ONLINE_SHARE))
+        assertTrue(disabled.isEnabled(Feature.PUBLIC_MEDIA_UPLOAD))
+        for (invalid in listOf("true", "Full", " ", "unknown")) {
+            assertThrows<IllegalStateException> { FeatureSettings.resolve(mapOf(mode to invalid)) }
+        }
     }
 
     @Test
@@ -80,7 +156,7 @@ class FeatureSettingsTest {
             upload to "FALSE",
             upload to "1",
             "YUANHUB_FEATURE_OPERATOR_RESERVE" to "false",
-            "YUANHUB_FEATURE_ONLINE_SHARE" to "disabled",
+            "YUANHUB_FEATURE_TASK_EXECUTION" to "false",
         )
         for (pair in invalid) {
             assertThrows<IllegalStateException> { FeatureSettings.resolve(mapOf(pair)) }

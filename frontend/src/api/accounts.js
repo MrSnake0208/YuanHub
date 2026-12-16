@@ -52,9 +52,18 @@ export function createAccount(name, game) {
 }
 
 // 局部修改（PATCH，需登录）——body { name?, game?, operator_panel_auto_fill? }
-export function updateAccount(accountId, patch) {
-  return request(PATH + '/' + encodeURIComponent(accountId), {
+export function checkAccountGame(accountId, patch) {
+  return request(PATH + '/' + encodeURIComponent(accountId) + '/game-check', {
+    method: 'POST', auth: true, betaPrompt: true, cache: 'no-store',
+    expectedUserId: auth.userInfo?.id, body: patch
+  })
+}
+
+export function updateAccount(accountId, patch, version) {
+  const changing = version !== undefined
+  return request(PATH + '/' + encodeURIComponent(accountId) + (changing ? '/game' : ''), {
     method: 'PATCH',
+    ...(changing ? { cache: 'no-store', headers: { 'If-Match': version } } : {}),
     auth: true,
     betaPrompt: true,
     expectedUserId: auth.userInfo?.id,
@@ -66,8 +75,8 @@ export function renameAccount(accountId, name) {
   return updateAccount(accountId, { name })
 }
 
-export function updateAccountGame(accountId, game) {
-  return updateAccount(accountId, { game })
+export function updateAccountGame(accountId, game, version) {
+  return updateAccount(accountId, { game }, version)
 }
 
 // 删除账号（DELETE，需登录）——整账号级联删除：

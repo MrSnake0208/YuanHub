@@ -128,6 +128,17 @@ class LoginSessions(
         return account.info
     }
 
+    /** 分享投影和本人高风险操作重新查证会话。不能用旧缓存、已轮换或已撤销的凭据增强结果。 */
+    fun freshUser(token: JwtAuthToken): com.lhs.share.repository.entity.MaaUser? {
+        val id = token.jwtId ?: return null
+        val now = Instant.now()
+        if (now < token.notBefore || !now.isBefore(token.expiresAt)) return null
+        val session = sessions.find(and(eq("_id", id), eq("user", token.subject), eq("revoked", null))).first() ?: return null
+        if (session.getLong("current") != token.refreshIssuedAt || !session.getDate("expires").toInstant().isAfter(now)) return null
+        val user = users.findByUserId(token.subject) ?: return null
+        return user.takeIf { it.status > 0 && it.userId == token.subject && !Instant.ofEpochMilli(session.getLong("start")).isBefore(it.pwdUpdateTime) }
+    }
+
     fun logout(refresh: JwtRefreshToken, access: JwtAuthToken?) {
         // Keep a tombstone until the legacy credential expires so lazy adoption cannot resurrect it.
         sessions.updateOne(

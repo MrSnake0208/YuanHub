@@ -1,33 +1,48 @@
 # 账号公开分享契约
 
-账号分享码由密探 BOX（`operator`）与星石背包（`star`）共用，两种授权独立。旧分享码缺少 scopes 时仅授权密探；旧密探撤销接口只关闭密探，账号级撤销和换码使两种旧链接失效。
+一个档案共用一个长期分享码。密探 BOX（`operator`）和星石背包（`star`）各自授权。持有任一链接的人都可用同一码请求另一视图，服务端逐次判断。扩大范围前必须提示旧链接持有者也能看到新增内容，玩家可先换码。撤销和换码无法收回已保存的图片或副本。
 
-## 密探 BOX 的佩戴星石
+## 查看与公开字段
 
-`GET /v1/operator/share/view/{code}` 在已公开密探的 `star_stones` 中返回同一账号最新保存的佩戴槽位。接口使用同一代云端星石状态与装配记录，仍只返回 `name`、`type` 和 `level`，辅星槽位沿用 `assist1` 至 `assist3`。保存空槽后不会显示旧档案里的星石；未保存过该密探装配的账号仍兼容旧档案中的佩戴数据。
+新链接为同源 `/operator/share#code=<code>` 或 `/star/share#code=<code>`。前端也接受小写 UUID v4 裸码、同源旧路径 `/<view>/share/<code>` 和旧 BOX 路径的 `?view=star`。入口在启动恢复前清除地址中的码，当前查看页只在内存中保留它。刷新或恢复后如果丢码，重新打开原链接。换域名后不能借此跨站传递登录身份。
 
-密探 BOX 的 `operator` 权限已包含这些佩戴星石，即使未开启 `star` 权限也可查看。完整背包仍由独立的 `star` 权限控制。原有密探链接在刷新时读取最新已保存的佩戴关系。
+| 接口 | 条件 |
+| --- | --- |
+| `POST /v1/operator/share/view`、`POST /v1/star/share/view` | 正文只接收 `{"code":"<code>"}`，不接收查询参数。只读，不走登录续期或自动重试 |
+| `GET /v1/operator/share/view/{code}`、`GET /v1/star/share/view/{code}` | 旧链接兼容。与相同视图的 POST 共用 IP 限额、授权检查和响应投影 |
 
-## 自定义标签主动公开
+- 读取前及返回前检查实例模式、当前码和作废记录、有效所有者、档案及所属游戏、视图授权与最后关闭代次。本人和管理员使用公开链接时也只能看到该范围。成功的 `available_views` 只含当前可见视图。
+- BOX 只列同游戏图鉴中持有的密探。展示练度、化极、养成状态、经图鉴校验的命盘、奇闻数值及佩戴星石。命盘使用通用配置名。佩戴星石只含槽位、规范名称和等级，优先读取同代装配，已保存空槽不回填旧值。关闭背包不影响 BOX 的合法佩戴信息。
+- BOX 的 `display_panel` 只含最终 `attack` 与 `hp`，缺失为 null，0 是有效值。游客依次取手填、识别。仅会话仍有效的本站登录访客可按主人偏好使用完整计算结果。禁止客户端补算。不返回计算来源、原始面板、私人备注、账号身份或档案名。
+- 背包返回 `game`、`available_views`、`has_state`、`updated_at`、`inventory` 和可空的 `bag`、`experience` 汇总。条目为种类、规范名称、品质、等级与合法突破阶段，保留重复实例。未保存时 `has_state=false`，已保存的空背包为 true。无法证明归属的状态不可读。不含实例 ID、计划与装配关系。
+- 实例禁用返回 404 `feature_disabled`。无效码、撤销、缺少授权和待重新确认统一返回 404 `share_not_found`，不提示其他视图。切换封流或保护状态异常时停止公开读取。分享接口禁止缓存、来源转发和索引，代理须同时屏蔽旧路径及请求体日志。
 
-- `PATCH /v1/accounts/share?account_id=...` 使用 `{ "scope": "operator_tags", "enabled": true }` 开启标签公开；关闭使用 `false`。仍要求 JWT、准入权限及账号归属。必须已开启 `operator`，否则返回 `422 share_scope_requires_operator`，不会自动开启 BOX。
-- 默认、历史分享与缺少该 scope 的账号均不公开标签。关闭 `operator`（含旧密探撤销接口）会一并删除 `operator_tags`；再开启 BOX 不恢复标签权限。全部撤销清除所有权限；换码保留已选权限，旧码失效。星石分享独立，不受标签开关影响。
-- 匿名 `GET /v1/operator/share/view/{code}` 增加 `tags` 数组，关闭时为 `[]`；开启时仅包含 `{ "id": "main", "name": "主力", "operator_ids": ["owned-id"] }`。成员与本次公开 `entries` 取交集，无公开成员的标签不返回；不公开未招募/未展示的密探 ID、置顶、分组顺序、账号身份或分类 revision。
-- 标签为同一账号最新已保存分类的只读投影。查看者不能更改标签或分享权限；开关关闭后后续读取不再返回标签，已经打开的查看页面须刷新。公开响应沿用 `Cache-Control: no-store`。
-- 权限变更沿用 owner/token/scopes 原子 CAS，重试会重新检查 BOX 权限，不接受客户端提供 owner 或整个 scopes 快照。无需数据迁移。上线时先更新后端，再更新前端。
+## 本人管理
 
-用户执行的最小非浏览器验证：
+常规管理要求本站有效 JWT、内测资格和档案归属。下表路径均以 `/v1/accounts/share/v2` 为根并带 `?account_id=<档案>`。除 GET 外必须原样发送上次响应的 `version` 至单个 `If-Match` 头，保留引号。不要用裸修订号代替。409 后重读并由本人决定下一步，超时不重放。
 
-```sh
-./gradlew test --tests '*AccountShareScopesTest' --tests '*SubAccountShareContractTest' --tests '*OperatorShareServiceTest' --tests '*OperatorShareControllerContractTest' --tests '*OperatorShareSecurityTest' --tests '*StarShareServiceTest' --console=plain
-./gradlew integrationTest --tests '*OperatorShareMongoTest' --console=plain
-```
+| 动作 | 请求与效果 |
+| --- | --- |
+| GET 根路径 | `scopes` 是已保存范围，`available_views` 是当前可见范围。仅后者非空时返回 `share_code`。逐项 `states` 为 `off`、`visible`、`paused`、`confirmation_required` 或 `unknown`。另有 `closed_at`、`requires_revocation`、`custom_confirmed`、`revision`、`content_epoch`、`version` |
+| PATCH 根路径 | `{"scope":"star","enabled":true,"acknowledged":true}`。新增 BOX 或背包须明确确认。关闭单项传两个 false。关闭 BOX 一并去掉 `operator_tags` |
+| POST `/confirm-view` | `{"view":"star","closed_at":2}`。代次取自该视图的 `closed_at`。仅确认已保存但失效的这一项 |
+| POST `/preview-content` 和 `/confirm-content` | 先无正文预览实际标签、可见成员、范围变化及 `preview`。确认后再发 `{"preview":"<原值>"}`。两次使用同一设置版本 |
+| POST `/regenerate` 和 DELETE 根路径 | 前者换码并保留已有视图授权状态，后者全撤。旧码永久作废，均不扩大范围 |
 
-Mongo 检查复用本机服务，仅使用 TestMongo 分配并注册的随机测试库，不依赖容器，不访问 MaaBackend/HubBackend 或生产数据。更广的实际 HTTP/schema 检查仍可按下列隔离回归命令由用户发起；隔离要求以根 `docs/development/testing.md` 为准。
+`structured` 不返回自定义文字和分组。`full` 下标签还要求 BOX 可见、存在有效成员、本人确认了现行预览。只返回本次序号、标签名和可见成员，隐藏私人标签 ID、空分组、异常名称与不可见成员。改码、改变范围、收紧内容模式、组织版本或公开成员变化后，旧确认不再生效。直接 PATCH 开标签返回 409。
 
-- 管理接口：GET / PATCH / DELETE `/v1/accounts/share?account_id=...`，POST `/v1/accounts/share/regenerate?account_id=...`。要求 JWT、内测权限和账号归属；PATCH 请求为 `{ "scope": "star", "enabled": true }`。
-- 匿名 GET `/v1/star/share/view/{code}` 返回分享码所属账号最新已保存 Inventory。条目只有 `kind/name/quality/level`，保留重复实例，不接受客户端指定 owner/account/generation，不公开计划、实例 ID、经验材料或佩戴关系；读取不修改状态。
-- 尚未保存云端状态时 `has_state=false`、`updated_at=null`、`inventory=[]`；已保存空背包时 `has_state=true`。未开启分享时管理响应 `active=false`、`share_code=null`。旧密探分享响应的同名可空字段保留相同行为。
-- OpenAPI 使用 3.1；`shareNullableSchemaCustomizer` 将以上分享响应的可空字段声明为 `type: ["string", "null"]`，与真实 JSON 响应一致，不改变其它领域的 Schema 解析。无效／撤销码为 404 `share_not_found`，未授权视图为 404 `share_not_authorized`；公开响应禁止缓存。
+旧 `/v1/accounts/share` 及 `/v1/operator/share` 只返回可见子集。旧协议可单向关闭或撤销，密探 DELETE 只关 BOX，账号 DELETE 全撤。旧创建请求不能新增授权，旧换码需刷新使用新版。不可去掉版本头回退到旧写法。
 
-隔离回归命令：`./gradlew apiSchemaTest --tests '*OpenApiSchemaHarnessTest' integrationTest --tests '*OperatorShareMongoTest' --console=plain`。使用专属 TestMongo / TestRedis，不接入现有开发或生产数据库；HTTP 测试隔离了内测准入业务，保留真实 JWT、安全链、控制器、序列化及数据库。
+## 账户安全与所属游戏
+
+1. 即使没有内测资格，本人仍可在「账号与连接码 → 账号安全」重验本站密码并单选一个档案。独立入口 `POST /user/share-revocation/{verify,prepare,confirm,receipt}` 依次只接收 `password`、`selection`、`intent`、`request` 单字段 JSON。确认时 `intent=revoke_all`，`If-Match` 使用带引号的确认凭证。该流程不返回分享码和已选范围。
+2. 验证最多 5 分钟，确认最多 2 分钟，均受会话期限限制。超时只核对本次回执，`completed` 表示已完成，`processing` 和 `unknown` 不再提交，只有 `not_submitted` 且凭证仍有效时允许本人明确重试。
+3. 修改同一档案所属游戏前，先向 `POST /v1/accounts/{accountId}/game-check` 提交目标名称、游戏。已有业务记录、重名、未结批次或单档连接等阻断优先处理。有残余授权时，用 `revocation_version` 另行确认全撤，并再次预判。最终单独 `PATCH /v1/accounts/{accountId}/game`，携带新 `version` 和相同输入。游戏修改失败不会复活旧码。改名、切换查看档案或修改面板偏好无需撤销。
+
+## 上线与回退
+
+先按[实例配置手册](../deploy/instance-features.md)离线初始化、部署后端，再更新前端。没有经过核实的从未关闭记录时，保留有效原码，两个视图分别等待本人重新确认。仅凭旧范围不可公开标签。旧版没有范围字段的有效码最多继承 BOX。已保存的空范围不授权。
+
+单纯从 full 改为 structured 保留仍开放的结构化授权。关闭再开时，仅关闭过的视图需要重新确认。保留档案修订、作废码摘要、撤销回执及实例代次。禁止回退到无法执行这些限制的版本，禁止用旧数据库快照复活授权。切域前另行核实旧域名入口、代理和历史日志策略。
+
+手动验收可在 390、768 和 1440 像素下分别检查分享弹窗、链接清址与切换视图、切号清空、预览后修改标签、账号安全撤销和换游戏二次保存。隔离测试使用 [TestMongo 与 TestRedis](../../docs/development/testing.md)，不使用开发档案作测试数据。

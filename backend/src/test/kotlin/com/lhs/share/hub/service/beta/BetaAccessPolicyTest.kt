@@ -74,6 +74,22 @@ class BetaAccessPolicyTest {
     }
 
     @Test
+    fun `only the two exact viewing methods bypass beta on either sharing family`() {
+        for (view in listOf("operator", "star")) {
+            val path = "/v1/$view/share/view"
+            assertFalse(BetaAccessPolicy.requiresBeta("POST", path))
+            assertFalse(BetaAccessPolicy.requiresBeta("GET", "$path/{code}"))
+            assertTrue(BetaAccessPolicy.requiresBeta("GET", path))
+            assertTrue(BetaAccessPolicy.requiresBeta("GET", "$path/{code}/extra"))
+            assertTrue(BetaAccessPolicy.requiresBeta("POST", "$path/{code}"))
+            assertTrue(BetaAccessPolicy.requiresBeta("DELETE", path))
+        }
+        assertTrue(BetaAccessPolicy.requiresBeta("GET", "/v1/accounts/share/v2"))
+        assertTrue(BetaAccessPolicy.requiresBeta("POST", "/v1/accounts/share/v2/confirm-view"))
+        assertFalse(BetaAccessPolicy.requiresBeta("POST", "/user/share-revocation/confirm"))
+    }
+
+    @Test
     fun `all reachable quota counts remain consistent when unused reservation expires`() {
         val start = Instant.parse("2026-09-24T12:00:00Z")
         for (capacity in listOf(100, 120, 237, 1000, 2000)) {

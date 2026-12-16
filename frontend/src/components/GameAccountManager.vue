@@ -97,6 +97,7 @@
                 </div>
               </fieldset>
               <p v-if="mode === 'edit'" class="form-hint">已有活动订阅、私人日历事项、招募或成就档案的账号不能修改所属游戏。</p>
+              <p v-if="mode === 'edit' && gameNotice" class="form-hint" role="status">{{ gameNotice }}</p>
               <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
               <div v-if="mode === 'edit'" class="danger-zone"><span>危险操作</span><button type="button" class="text-button danger" :disabled="busy || contextDisabled" @click="remove">删除这个游戏账号</button></div>
               <p v-if="localError" class="error" role="alert">{{ localError }}</p>
@@ -120,7 +121,8 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { copyText } from '../utils/copyText.js'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ArrowLeft, Hash, MoreHorizontal, Pencil, Plus, Trash2, Users, X, ArrowRight } from '@lucide/vue'
-import { createAccount, deleteAccount, updateAccount } from '../api/accounts.js'
+import { checkAccountGame, createAccount, deleteAccount, updateAccount } from '../api/accounts.js'
+import { revokeAccountShare } from '../api/accountShare.js'
 import { ACCOUNT_GAMES, DEFAULT_ACCOUNT_GAME, activeAccount, isAccountGame, normalizeAccountGame } from '../store/activeAccount.js'
 import { publishAccountList } from '../store/accountList.js'
 import { useUnsavedChanges } from '../utils/useUnsavedChanges.js'
@@ -143,6 +145,8 @@ const props = defineProps({
 const emit = defineEmits(['update:accounts', 'update:accountId', 'reload', 'changed', 'close'])
 const mode = ref(props.presentation === 'dialog' ? props.initialView : ''), target = ref(null), newName = ref(''), newGame = ref(DEFAULT_ACCOUNT_GAME)
 const busy = ref(false), localError = ref(''), localSuccess = ref(''), copyMessage = ref(''), copyFailed = ref(false)
+const gameNotice = ref('')
+watch([target, newName, newGame, mode], () => { gameNotice.value = '' }, { flush: 'sync' })
 const panel = ref(null), nameInput = ref(null), copyButton = ref(null), createTrigger = ref(null)
 const panelId = 'account-manager-' + useId()
 const { isPhone } = useViewportTier()
@@ -243,13 +247,47 @@ async function saveAccount() {
     const context = contextVersion
     if (patch.game && account.id === activeAccount.id && !(await allowContextChange(version, context))) return
     if (!valid(version) || props.contextDisabled) return
-    const updated = await updateAccount(account.id, patch)
+    let updated
+    if (patch.game) {
+      const generation = auth.sessionGeneration
+      const current = () => valid(version) && context === contextVersion && generation === auth.sessionGeneration &&
+        !auth.endingSession && !props.contextDisabled && !props.loading && !props.loadError && mode.value === 'edit' &&
+        target.value?.id === account.id && newName.value.trim() === name && newGame.value === game &&
+        props.accounts.some(row => row.id === account.id && row.name === account.name && resolvedGame(row) === resolvedGame(account))
+      gameNotice.value = '正在检查所属游戏和分享状态…'
+      const check = await checkAccountGame(account.id, patch)
+      gameNotice.value = ''
+      if (!current()) return
+      if (!check?.version || typeof check.requires_revocation !== 'boolean' ||
+        check.name !== account.name || check.game !== resolvedGame(account)) throw new Error('档案或分享状态已变化，请刷新后重新检查。')
+      if (check.requires_revocation) {
+        if (!check.revocation_version) throw new Error('暂时无法核对分享状态，请稍后重试。')
+        const ok = await dialog.confirm({
+          title: '先撤销这个档案的全部分享？', type: 'danger', confirmText: '撤销全部分享',
+          message: '“' + account.name + '”（' + check.game + '）的 BOX 和星石背包旧链接会永久失效。撤销后仍需再次保存才会修改所属游戏。'
+        })
+        if (!ok || !current()) return
+        const revoked = await revokeAccountShare(account.id, check.revocation_version)
+        if (!current()) return
+        if (revoked?.account_id !== account.id || revoked.requires_revocation !== false) throw new Error('未能确认分享已撤销，请刷新后重新检查。')
+        gameNotice.value = '已撤销全部分享。所属游戏尚未修改，请核对后再次保存。'
+        return
+      }
+      updated = await updateAccount(account.id, patch, check.version)
+      if (!current()) return
+      if (updated?.id !== account.id || updated.game !== game) throw new Error('未能确认所属游戏，请刷新后检查结果。')
+    } else {
+      updated = await updateAccount(account.id, patch)
+    }
     if (!valid(version) || !props.accounts.some(item => item.id === account.id)) return
     const confirmed = { ...account, ...(updated || {}), id: account.id, name: updated?.name || name, game: isAccountGame(updated?.game) ? updated.game : game }
     publish(props.accounts.map(item => item.id === account.id ? { ...item, ...confirmed } : item))
     activeAccount.setGame(confirmed.game, account.id)
     finishPanel(); localSuccess.value = '已保存游戏账号“' + confirmed.name + '”。'
-  } catch (error) { if (valid(version)) localError.value = readableError(error, '游戏账号保存失败，请稍后重试') }
+  } catch (error) {
+    gameNotice.value = ''
+    if (valid(version)) localError.value = readableError(error, patch.game ? '请刷新后核对分享和所属游戏。' : '游戏账号保存失败，请稍后重试')
+  }
   finally { busy.value = false }
 }
 async function remove() {

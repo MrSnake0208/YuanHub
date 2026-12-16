@@ -191,6 +191,7 @@
         </section>
 
         <AccountBackupCard id="backup-restore" :account="!accountsLoading && !accountBlockedReason ? currentAccount : undefined" />
+        <ShareRevocation v-if="auth.userInfo?.id" />
         <section v-if="auth.userInfo?.id && (canReadFeedback || canReadDiagnostics)" class="conn-card admin-card" aria-labelledby="admin-ai-heading">
           <header class="conn-card-head admin-card-head">
             <h2 id="admin-ai-heading">管理员 AI 接入</h2><span class="count-pill">仅管理员可见</span>
@@ -241,6 +242,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router";
 import { AlertCircle, Check, ChevronDown, Copy, ExternalLink, KeyRound, Plus, RefreshCw, ShieldCheck, X } from "@lucide/vue";
 import AccountBackupCard from "../../components/account/AccountBackupCard.vue";
+import ShareRevocation from "../../components/account/ShareRevocation.vue";
 import AccountSwitcher from "../../components/AccountSwitcher.vue";
 import GameAccountManager from "../../components/GameAccountManager.vue";
 import IntegrationReaderConnection from "../../components/IntegrationReaderConnection.vue";

@@ -5,6 +5,31 @@
 <meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#F6EDD0">
+<script id="share-entry">
+(() => {
+  const match = /^\/(operator|star)\/share(?:\/|$)/i.exec(location.pathname)
+  if (!match) return
+  for (const [name, content] of [['referrer', 'no-referrer'], ['robots', 'noindex,nofollow,noarchive,nosnippet']]) {
+    const meta = document.createElement('meta')
+    meta.name = name
+    meta.content = content
+    document.head.append(meta)
+  }
+  const view = match[1].toLowerCase()
+  const clean = '/' + view + '/share'
+  const raw = location.pathname + location.search + location.hash
+  if (raw === clean || (location.pathname === clean && /^\?__yh_boot=(retry|update)-\d+$/.test(location.search) && !location.hash)) return
+  // 在入口资源和启动恢复之前清址。完整格式由共用解析器判定。
+  const destination = view === 'operator' && location.search === '?view=star' ? '/star/share' : clean
+  try {
+    history.replaceState(null, '', destination)
+    window.takeShareEntry = () => {
+      delete window.takeShareEntry
+      return raw
+    }
+  } catch { location.replace(destination) }
+})()
+</script>
 <script id="startup-recovery">
 // 入口模块本身也可能加载失败，因此恢复逻辑随 HTML 一起到达。
 (() => {

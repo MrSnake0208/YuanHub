@@ -26,12 +26,14 @@ import {
   setFeedbackCategoryHidden,
   updateFeedbackAccessGrant,
   updateFeedbackType,
+  unpublishFeedback,
   updateManagedFeedbackStatus,
   updateMyFeedbackStatus
 } from '../src/api/feedback.js'
 import { uploadMedia } from '../src/api/media.js'
 import { auth } from '../src/store/auth.js'
-import { searchFeedbackAccessUsers } from '../src/api/user.js'
+import { loadInstanceFeatures } from '../src/config/instanceFeatures.js'
+import { getUserInfo, searchUsers, searchFeedbackAccessUsers } from '../src/api/user.js'
 import { normalizeAdminAuditLog } from '../src/api/admin.js'
 
 function apiResponse(data) {
@@ -217,7 +219,35 @@ test('创建反馈兼容旧的 type/category/area 请求', async () => {
   })
 })
 
-test('公开授权发送 snake_case 且只接受明确 true，不隐式授予旧记录', async () => {
+async function configureVisibility(t, enabled) {
+  t.after(() => withFetch(async () => apiResponse(null), loadInstanceFeatures))
+  await withFetch(async () => apiResponse({
+    schema_version: 1, revision: 'test', features: { crossUserVisibility: enabled }
+  }), loadInstanceFeatures)
+}
+
+test('关闭跨用户可见性拦下资料与普通搜索，忽略公开授权和同步，保留取消公开', async t => {
+  await configureVisibility(t, false)
+  const calls = []
+  await withFetch(async (url, options) => {
+    calls.push({ url: String(url), method: options.method, body: options.body && JSON.parse(options.body) })
+    return apiResponse({ id: 'rpt_1', visibility: 'PRIVATE' })
+  }, async () => {
+    await assert.rejects(getUserInfo('self'), /未开放/)
+    await assert.rejects(searchUsers({ userName: 'name' }), /未开放/)
+    await createFeedback({ content: '私下沟通', publicConsent: true })
+    await updateManagedFeedbackStatus('rpt_1', 'RESOLVED', null, true)
+    assert.equal((await unpublishFeedback('rpt_1')).visibility, 'PRIVATE')
+  })
+  assert.equal(calls.length, 3)
+  assert.equal(calls[0].body.public_consent, false)
+  assert.equal(calls[1].body.complete_public_feedback, false)
+  assert.equal(calls[2].method, 'PATCH')
+  assert.match(calls[2].url, /\/v1\/admin\/feedback\/rpt_1\/unpublish$/)
+})
+
+test('公开授权发送 snake_case 且只接受明确 true，不隐式授予旧记录', async t => {
+  await configureVisibility(t, true)
   const bodies = []
   await withFetch(async (_url, options) => {
     bodies.push(JSON.parse(options.body))
@@ -666,7 +696,8 @@ test('删除反馈授权接受成功响应省略 data', async () => {
   assert.equal(request.options.method, 'DELETE')
 })
 
-test('个人和管理写操作固定发送各自 actor_mode 且调用参数不能覆盖', async () => {
+test('个人和管理写操作固定发送各自 actor_mode 且调用参数不能覆盖', async t => {
+  await configureVisibility(t, true)
   const requests = []
   await withFetch(async (url, options) => {
     requests.push({ url: String(url), options })
@@ -704,7 +735,8 @@ test('个人和管理写操作固定发送各自 actor_mode 且调用参数不�
   })
 })
 
-test('管理员结案默认同步广场且可显式保留公开进度，用户结案不发送同步参数', async () => {
+test('管理员结案默认同步广场且可显式保留公开进度，用户结案不发送同步参数', async t => {
+  await configureVisibility(t, true)
   const bodies = []
   await withFetch(async (_url, options) => {
     bodies.push(JSON.parse(options.body))

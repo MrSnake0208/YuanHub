@@ -115,6 +115,7 @@ class GlobalExceptionHandler {
      */
     @ExceptionHandler(NoResourceFoundException::class)
     fun handleNoResourceFoundException(e: NoResourceFoundException): ApiResult<Unit> {
+        if (e.resourcePath.contains("/share/view")) return fail(404, "分享不存在或已失效")
         log.error { "请求资源不存在, resource: ${e.resourcePath}" }
         log.debug(e) { "请求资源不存在详细信息" }
         return fail(HttpStatus.NOT_FOUND.value(), "请求资源 " + e.resourcePath + " 不存在")
@@ -159,13 +160,23 @@ class GlobalExceptionHandler {
      * 兜底异常
      */
     @ExceptionHandler(Exception::class)
-    fun handleException(e: Exception, request: HttpServletRequest): ApiResult<Unit> {
+    fun handleException(e: Exception, request: HttpServletRequest, response: jakarta.servlet.http.HttpServletResponse): ApiResult<Unit> {
+        if (request.requestURI.contains("/share")) {
+            response.status = 503
+            response.setHeader("Cache-Control", "private, no-store")
+            log.error { "分享服务暂不可用 (${e.javaClass.simpleName})" }
+            return fail(503, "分享暂时不可用，请稍后再试")
+        }
         log.error(e) { "未处理异常, url: ${request.requestURI}" }
         return fail(HttpStatus.INTERNAL_SERVER_ERROR.value(), e.message)
     }
 
     private fun logWarn(request: HttpServletRequest, parameterName: String? = null) {
         val parameter = parameterName?.let { ", parameter: $it" }.orEmpty()
+        if (request.requestURI.contains("/share")) {
+            log.warn { "分享请求参数异常, method: ${request.method}" }
+            return
+        }
         log.warn { "请求参数异常, url: ${request.requestURI}, method: ${request.method}$parameter" }
     }
 

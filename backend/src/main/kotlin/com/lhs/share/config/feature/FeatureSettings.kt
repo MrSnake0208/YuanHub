@@ -10,11 +10,13 @@ private const val PRESET = "YUANHUB_FEATURE_PRESET"
 private const val SCHEMA_VERSION = 1
 private val log = KotlinLogging.logger { }
 
-data class FeatureValue(val value: Boolean, val source: String)
+data class FeatureValue(val value: Any, val source: String) {
+    fun enabled(): Boolean = value == true || value == ShareMode.FULL || value == ShareMode.STRUCTURED
+}
 
 data class PublicFeatureConfig(
     val revision: String,
-    val features: Map<String, Boolean>,
+    val features: Map<String, Any>,
     val schemaVersion: Int = SCHEMA_VERSION,
 )
 
@@ -36,7 +38,9 @@ class FeatureSettings private constructor(
     val publicConfig: PublicFeatureConfig,
     internal val releaseConfig: ReleaseFeatureConfig,
 ) {
-    fun isEnabled(feature: Feature): Boolean = releaseConfig.items.getValue(feature.key).value
+    val shareMode: ShareMode get() = releaseConfig.items.getValue(Feature.ONLINE_SHARE.key).value as ShareMode
+
+    fun isEnabled(feature: Feature): Boolean = releaseConfig.items.getValue(feature.key).enabled()
 
     fun require(feature: Feature) {
         if (!isEnabled(feature)) throw FeatureDisabledException(feature)
@@ -61,14 +65,11 @@ class FeatureSettings private constructor(
             for (feature in Feature.entries) {
                 val raw = inputs[feature.envName]
                 val base = when {
-                    raw != null -> FeatureValue(
-                        raw.toBooleanStrictOrNull() ?: error("${feature.envName} 只允许 true 或 false"),
-                        "override",
-                    )
+                    raw != null -> FeatureValue(feature.parse(raw), "override")
                     controlled && feature.policy == Feature.Policy.STRICT -> FeatureValue(feature.core, "controlled-default")
                     else -> FeatureValue(if (preset == "full") feature.full else feature.core, "preset($preset)")
                 }
-                val blockedBy = feature.requires.firstOrNull { !items.getValue(it).value }
+                val blockedBy = feature.requires.firstOrNull { !items.getValue(it).enabled() }
                 items[feature.key] = if (blockedBy != null && base.source != "controlled-default") {
                     log.info { "${feature.key} 依赖的 $blockedBy 已关闭" }
                     FeatureValue(feature.core, "dependency")

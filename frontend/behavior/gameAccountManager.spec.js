@@ -1,14 +1,17 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, nextTick, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { matchedRouteKey } from 'vue-router'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import GameAccountManager from '../src/components/GameAccountManager.vue'
 import AppDialog from '../src/components/AppDialog.vue'
 import { activeAccount } from '../src/store/activeAccount.js'
 import { auth } from '../src/store/auth.js'
-import { createAccount, updateAccount, deleteAccount } from '../src/api/accounts.js'
+import { checkAccountGame, createAccount, updateAccount, deleteAccount } from '../src/api/accounts.js'
+import { revokeAccountShare } from '../src/api/accountShare.js'
 import { dialog } from '../src/utils/dialog.js'
 
-vi.mock('../src/api/accounts.js', () => ({ createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn() }))
+vi.mock('../src/api/accounts.js', () => ({ checkAccountGame: vi.fn(), createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn() }))
+vi.mock('../src/api/accountShare.js', () => ({ revokeAccountShare: vi.fn() }))
 vi.mock('../src/store/auth.js', async () => { const { reactive } = await import('vue'); return { auth: reactive({ userInfo: { id: 'owner-a' }, accessToken: 'synthetic-token' }) } })
 const rows = [{ id: 'a', name: '大号', game: '代号鸢' }, { id: 'b', name: '小号', game: '如鸢' }]
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
@@ -19,7 +22,13 @@ function render(accounts = rows, props = {}) {
     const accountId = computed(() => activeAccount.id)
     return () => h(GameAccountManager, { ...config.value, accounts: list.value, accountId: accountId.value,
       'onUpdate:accounts': value => { list.value = value }, 'onUpdate:accountId': value => activeAccount.set(value) })
-  } }), { attachTo: document.body })
+  } }), {
+    attachTo: document.body,
+    global: {
+      stubs: { RouterLink: RouterLinkStub },
+      provide: { [matchedRouteKey]: ref({ leaveGuards: new Set(), updateGuards: new Set() }) }
+    }
+  })
   return { wrapper, list, config, manager: wrapper.findComponent(GameAccountManager) }
 }
 const panel = () => document.querySelector('.account-panel')
@@ -30,9 +39,11 @@ async function submit() { panel().querySelector('form').dispatchEvent(new Event(
 async function escape() { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushPromises() }
 beforeEach(() => {
   vi.resetAllMocks()
+  checkAccountGame.mockResolvedValue({ name: '大号', game: '代号鸢', requires_revocation: false, version: '"fresh"' })
   auth.userInfo = { id: 'owner-a' }; auth.accessToken = 'synthetic-token'
   activeAccount.set('a'); activeAccount.games = {}; activeAccount.syncAccounts(rows)
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+  // Use the composable's width/resize fallback so breakpoint changes are observable in jsdom.
+  vi.stubGlobal('matchMedia', undefined)
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue() } })
 })
 
@@ -78,13 +89,16 @@ it('名称和游戏一次 PATCH 保存，锁定失败不产生部分改名，也
   const { wrapper, list } = render()
   await more(wrapper); await action(0); await inputName('新名字')
   const radio = panel().querySelector('input[value="如鸢"]'); radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
-  updateAccount.mockRejectedValueOnce(new Error('已有招募档案，不能修改所属游戏；请使用另一个游戏账号'))
+  checkAccountGame.mockRejectedValueOnce(new Error('已有招募档案，不能修改所属游戏；请使用另一个游戏账号'))
   await submit()
-  expect(updateAccount).toHaveBeenCalledWith('a', { name: '新名字', game: '如鸢' })
+  expect(checkAccountGame).toHaveBeenCalledWith('a', { name: '新名字', game: '如鸢' })
+  expect(updateAccount).not.toHaveBeenCalled()
+  expect(revokeAccountShare).not.toHaveBeenCalled()
   expect(list.value[0]).toEqual(rows[0]); expect(activeAccount.gameFor('a')).toBe('代号鸢')
   expect(panel().querySelector('[role="alert"]').textContent).toContain('已有招募档案')
   expect(panel().querySelector('.name-field input').value).toBe('新名字')
   updateAccount.mockResolvedValueOnce({ id: 'a', name: '新名字', game: '如鸢' }); await submit()
+  expect(updateAccount).toHaveBeenCalledWith('a', { name: '新名字', game: '如鸢' }, '"fresh"')
   expect(list.value[0].name).toBe('新名字'); expect(activeAccount.id).toBe('a'); expect(activeAccount.gameFor('a')).toBe('如鸢')
   expect(panel()).toBeNull(); expect(wrapper.get('[role="status"]').text()).toContain('已保存')
 })
@@ -325,4 +339,64 @@ it.each([390, 1440])('游戏账号草稿在%s起步跨断点保持名称、游�
     wrapper.unmount()
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
   }
+})
+
+async function chooseDifferentGame(wrapper) {
+  await more(wrapper); await action(0)
+  const radio = panel().querySelector('input[value="如鸢"]')
+  radio.checked = true
+  radio.dispatchEvent(new Event('change', { bubbles: true }))
+  await nextTick()
+}
+
+const needsRevoke = { name: '大号', game: '代号鸢', requires_revocation: true, version: '"old"', revocation_version: '"revoke-a"' }
+
+it('撤销必须单独确认，提交成功后再次保存才会重新预判和修改游戏', async () => {
+  const { wrapper, list } = render()
+  await chooseDifferentGame(wrapper)
+  checkAccountGame.mockResolvedValueOnce(needsRevoke).mockResolvedValueOnce(needsRevoke)
+  const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  await submit()
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('永久失效') }))
+  expect(revokeAccountShare).not.toHaveBeenCalled()
+  expect(updateAccount).not.toHaveBeenCalled()
+  revokeAccountShare.mockResolvedValueOnce({ account_id: 'a', requires_revocation: false })
+  await submit()
+  expect(revokeAccountShare).toHaveBeenCalledWith('a', '"revoke-a"')
+  expect(updateAccount).not.toHaveBeenCalled()
+  expect(list.value[0].game).toBe('代号鸢')
+  expect(panel().textContent).toContain('所属游戏尚未修改')
+  updateAccount.mockResolvedValueOnce({ ...rows[0], game: '如鸢' })
+  await submit()
+  expect(checkAccountGame).toHaveBeenCalledTimes(3)
+  expect(updateAccount).toHaveBeenCalledWith('a', { game: '如鸢' }, '"fresh"')
+  expect(list.value[0].game).toBe('如鸢')
+})
+
+it('等待预判时切档，迟到结果不能代替新档案同意撤销', async () => {
+  const { wrapper } = render()
+  await chooseDifferentGame(wrapper)
+  const pending = deferred()
+  checkAccountGame.mockReturnValueOnce(pending.promise)
+  const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
+  await submit()
+  activeAccount.set('b')
+  pending.resolve(needsRevoke)
+  await flushPromises()
+  expect(confirm).not.toHaveBeenCalled()
+  expect(revokeAccountShare).not.toHaveBeenCalled()
+  expect(updateAccount).not.toHaveBeenCalled()
+})
+
+it('残留分享或未明确返回撤销状态时不改游戏', async () => {
+  const { wrapper } = render()
+  await chooseDifferentGame(wrapper)
+  checkAccountGame.mockResolvedValueOnce({ version: '"stale"' }).mockResolvedValueOnce(needsRevoke)
+  await submit()
+  expect(panel().querySelector('[role="alert"]').textContent).toContain('重新检查')
+  vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
+  revokeAccountShare.mockResolvedValueOnce({ account_id: 'b', requires_revocation: false })
+  await submit()
+  expect(panel().querySelector('[role="alert"]').textContent).toContain('未能确认')
+  expect(updateAccount).not.toHaveBeenCalled()
 })

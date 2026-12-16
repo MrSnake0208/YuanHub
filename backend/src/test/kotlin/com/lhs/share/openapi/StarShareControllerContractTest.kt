@@ -72,26 +72,29 @@ class StarShareControllerContractTest {
     }
 
     @Test
-    fun `unauthorized view differs from invalid token`() {
+    fun `unauthorized and invalid views have the same public failure`() {
         every { stars.view("code") } throws OperatorApiException(HttpStatus.NOT_FOUND, "share_not_authorized", "Not enabled")
         mvc.perform(
             get("/v1/star/share/view/code"),
-        ).andExpect(status().isNotFound).andExpect(jsonPath("$.error.code").value("share_not_authorized"))
+        ).andExpect(status().isNotFound).andExpect(jsonPath("$.error.code").value("share_not_found"))
+            .andExpect(jsonPath("$.error.message").value("分享不存在或已失效"))
         every { stars.view("bad") } throws OperatorApiException(HttpStatus.NOT_FOUND, "share_not_found", "Not found")
         mvc.perform(
             get("/v1/star/share/view/bad"),
         ).andExpect(status().isNotFound).andExpect(jsonPath("$.error.code").value("share_not_found"))
+            .andExpect(jsonPath("$.error.message").value("分享不存在或已失效"))
     }
 
     @Test
     fun `scope commands use authenticated owner and reject unknown private fields`() {
-        every { shares.setScope("owner", "a", "star", true) } returns AccountShareResponse("a", true, "code", listOf("star"))
+        every { shares.setScope("owner", "a", "star", true) } throws
+            OperatorApiException(HttpStatus.CONFLICT, "share_refresh_required", "请刷新")
         mvc.perform(
             patch(
                 "/v1/accounts/share",
             ).param("account_id", "a").contentType("application/json").content("""{"scope":"star","enabled":true}"""),
         )
-            .andExpect(status().isOk).andExpect(jsonPath("$.data.scopes[0]").value("star"))
+            .andExpect(status().isConflict).andExpect(jsonPath("$.error.code").value("share_refresh_required"))
         verify(exactly = 1) { shares.setScope("owner", "a", "star", true) }
         mvc.perform(
             patch(

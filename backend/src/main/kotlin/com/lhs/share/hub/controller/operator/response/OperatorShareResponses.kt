@@ -1,5 +1,6 @@
 package com.lhs.share.hub.controller.operator.response
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.annotation.JsonSerialize
 import com.lhs.share.hub.repository.entity.OperatorOddityNumberSerializer
 import io.swagger.v3.oas.annotations.media.Schema
@@ -18,6 +19,7 @@ data class OperatorShareViewResponse(
     val updatedAt: Instant?,
     val entries: Map<String, OperatorShareEntryDto>,
     val tags: List<OperatorShareTag> = emptyList(),
+    val availableViews: List<String> = listOf("operator"),
 )
 
 data class OperatorShareTag(val id: String, val name: String, val operatorIds: List<String>)
@@ -32,24 +34,17 @@ data class OperatorShareEntryDto(
     val combatStats: OperatorShareCombatStats?,
     val huaji: com.lhs.share.hub.repository.entity.OperatorHuaji? = null,
     val levelBreakthroughStage: Int? = null,
-    val panel: OperatorPanelResponse? = null,
-    val displayPanel: OperatorDisplayPanelResponse? = null,
+    val displayPanel: OperatorDisplayPanelResponse,
 )
 
-/** Resolved values and their public source labels; account/operator preferences remain private. */
+/** 只公开最终值。未知项明确序列化为 null，客户端无需推断或回算。 */
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class OperatorDisplayPanelResponse(
     val attack: Long?,
     val hp: Long?,
-    val attackSource: String,
-    val hpSource: String,
 )
 
-/** Public combat values; observation provenance, signatures and display preferences stay private. */
 data class OperatorShareCombatStats(
-    val observedAttack: Long?,
-    val observedHp: Long?,
-    val manualAttack: Long?,
-    val manualHp: Long?,
     val oddities: Map<String, OperatorShareOddityValue>,
 )
 

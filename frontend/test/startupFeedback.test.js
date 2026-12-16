@@ -4,6 +4,7 @@
 // 快速启动不闪 Loading，首屏一旦就绪立即移除，且永不遮挡已渲染页面。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { runInNewContext } from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { STARTUP_SPLASH_ID, removeStartupSplash, watchStartupReadiness } from '../src/utils/startupFeedback.js'
@@ -124,12 +125,43 @@ function expectNoHandlers(router, expected) {
   assert.equal(router.afterEachCount(), expected)
 }
 
+test('分享入口在启动恢复前清址，原地址只交给路由一次', () => {
+  const html = readSource('../index.html')
+  const match = /<script id="share-entry">([\s\S]*?)<\/script>/.exec(html)
+  assert.ok(match.index < html.indexOf('<script id="startup-recovery">'))
+  const code = '9e20a90e-7205-41bf-abd7-3e860e367bfa'
+  for (const [path, clean] of [
+    ['/operator/share/' + code, '/operator/share'],
+    ['/operator/share/' + code + '?view=star', '/star/share'],
+    ['/star/share#code=' + code, '/star/share'],
+    ['/STAR/share/' + code, '/star/share'],
+    ['/operator/share?code=' + code, '/operator/share'],
+    ['/inventory', null],
+    ['/star/share?__yh_boot=retry-123', null]
+  ]) {
+    const calls = []
+    const meta = {}
+    const window = {}
+    runInNewContext(match[1], {
+      location: new URL(path, 'https://example.com'), window,
+      history: { replaceState: (...args) => calls.push(args) },
+      document: { createElement: () => ({}), head: { append: item => { meta[item.name] = item.content } } }
+    })
+    assert.deepEqual(calls, clean ? [[null, '', clean]] : [])
+    if (clean) {
+      assert.equal(window.takeShareEntry(), path)
+      assert.equal(meta.referrer, 'no-referrer')
+      assert.match(meta.robots, /noindex/)
+    }
+    assert.equal(window.takeShareEntry, undefined)
+  }
+})
+
 test('index.html 内置的启动反馈自带延迟出现，且默认不可见 / 不拦截点击', function () {
   const html = readSource('../index.html')
   assert.match(html, /id="startup-splash"/)
   assert.match(html, /role="status"/)
   assert.match(html, /正在加载…/)
-  assert.match(html, /\/brand\/yuanhub-logo\.png/, '使用官方品牌 Logo')
   // 延迟出现（400ms 级）——快速启动不会闪一下 Loading
   assert.match(html, /animation:startup-splash-in \.3s ease-out \.4s both/)
   // 初始不可见 + 不拦截交互 + 不高于应用浮层

@@ -22,6 +22,7 @@ data class StarStateCurrent(
     val updatedAt: Instant,
     /** Internal write fence shared with Loadout PUT; it is not a business revision. */
     val loadoutFence: Long = 0,
+    @get:com.fasterxml.jackson.annotation.JsonIgnore val shareGameSince: Instant? = null,
 )
 
 data class StarStateEntry(
@@ -48,6 +49,7 @@ data class StarStateSnapshot(
     val planTargets: List<StarStatePlanTarget>,
     val experience: StarStateExperience,
     val bag: StarStateBag,
+    @get:com.fasterxml.jackson.annotation.JsonIgnore val shareGameSince: Instant? = null,
 )
 
 fun StarStateCurrent.snapshot() = StarStateSnapshot(inventory, planTargets, experience, bag)

@@ -3,6 +3,10 @@ package com.lhs.share.openapi
 import com.lhs.share.hub.controller.operator.response.OperatorShareViewResponse
 import com.lhs.share.hub.service.operator.OperatorShareService
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.BeforeEach
+import org.mockito.ArgumentMatchers
+import org.springframework.data.redis.core.StringRedisTemplate
+import org.springframework.data.redis.core.script.RedisScript
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -15,6 +19,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import java.time.Instant
 
 @org.springframework.test.context.ActiveProfiles("test")
@@ -37,6 +43,52 @@ class OperatorShareSecurityTest {
 
     @MockitoBean
     lateinit var starShares: com.lhs.share.hub.service.star.StarShareService
+
+    @MockitoBean lateinit var limits: StringRedisTemplate
+
+    private fun rateResult(): Long? =
+        limits.execute(ArgumentMatchers.any<RedisScript<Long?>>(), ArgumentMatchers.anyList<String>(), ArgumentMatchers.eq("60"))
+
+    @BeforeEach
+    fun rateLimitAvailable() {
+        `when`(rateResult()).thenReturn(1L)
+    }
+
+    @Test
+    fun `unavailable rate service refuses both public methods without reading a profile`() {
+        `when`(rateResult()).thenReturn(null)
+        mockMvc.perform(get("/v1/operator/share/view/code")).andExpect(status().isServiceUnavailable)
+        mockMvc.perform(post("/v1/star/share/view").contentType("application/json").content("""{"code":"code"}"""))
+            .andExpect(status().isServiceUnavailable)
+        org.mockito.Mockito.verifyNoInteractions(shareService, starShares)
+    }
+
+    @Test
+    fun `only exact anonymous body reads accept one code and never echo malformed credentials`() {
+        `when`(shareService.view("code")).thenReturn(OperatorShareViewResponse("代号鸢", "v", null, emptyMap()))
+        `when`(starShares.view("code")).thenReturn(
+            com.lhs.share.hub.controller.star.response.StarShareResponse("如鸢", listOf("star"), false, null, emptyList()),
+        )
+        for (scope in listOf("operator", "star")) {
+            val path = "/v1/$scope/share/view"
+            mockMvc.perform(post(path).contentType("application/json").content("""{"code":"code"}"""))
+                .andExpect(status().isOk).andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(jsonPath("$.data.account_id").doesNotExist())
+            for (body in listOf("""{"code":"code","user_id":"other"}""", """{"code":"code","code":"other"}""",
+                """{"code":3}""", """{"code":"code"} {}""", "x".repeat(2049))) {
+                mockMvc.perform(post(path).contentType("application/json").content(body))
+                    .andExpect(status().isNotFound).andExpect(jsonPath("$.error.code").value("share_not_found"))
+            }
+            mockMvc.perform(post("$path/extra").contentType("application/json").content("{}"))
+                .andExpect(status().isUnauthorized)
+        }
+        for (action in listOf("/v1/accounts/share/v2/preview-content", "/v1/accounts/share/v2/confirm-content",
+            "/v1/accounts/share/v2/confirm-view", "/user/share-revocation/verify", "/user/share-revocation/confirm")) {
+            mockMvc.perform(post(action).contentType("application/json").content("{}")).andExpect(status().isUnauthorized)
+        }
+        org.mockito.Mockito.verify(shareService).view("code")
+        org.mockito.Mockito.verify(starShares).view("code")
+    }
 
     @Test
     fun `anonymous viewers cannot enable tag publication`() {

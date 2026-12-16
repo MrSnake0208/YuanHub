@@ -9,6 +9,7 @@ import { getOperatorCatalog, viewOperatorShare } from '../src/api/operator.js'
 import { deferred, operatorFixture } from '../test-support/factories.js'
 import { installViewport } from '../test-support/viewport.js'
 
+vi.mock('../src/config/instanceFeatures.js', () => ({ instanceAllows: () => true, shareMode: () => 'full' }))
 vi.mock('vue-router', () => {
   const route = { path: '/operator', query: { tab: 'current' }, params: {} }
   const router = { push: vi.fn(), replace: vi.fn() }
@@ -99,6 +100,10 @@ it.each([false, true])('公开标签在两种宿主中只读展示，可组合�
 
 it.each([390, 768, 1440])('站内完整链接输入、只读卡片、筛选、刷新和重新输入不跳转：%ipx', async width => {
   installViewport(width)
+  const getProperty = CSSStyleDeclaration.prototype.getPropertyValue
+  vi.spyOn(CSSStyleDeclaration.prototype, 'getPropertyValue').mockImplementation(function (name) {
+    return name === '--operator-compact-stats' ? (width === 390 ? '1' : '0') : getProperty.call(this, name)
+  })
   await render()
   expect(panel().attributes('aria-modal')).toBe('true')
   expect(panel().text()).toContain('查看他人 BOX')
@@ -111,9 +116,9 @@ it.each([390, 768, 1440])('站内完整链接输入、只读卡片、筛选、�
   expect(button('查看 BOX')).toBeDefined()
   expect(document.activeElement).toBe(panel().get('input').element)
   expect(viewOperatorShare).not.toHaveBeenCalled()
-  const link = 'https://yuan.example/operator/share/' + tokenA
+  const link = 'http://127.0.0.1/operator/share/' + tokenA
   await submit(link)
-  expect(viewOperatorShare).toHaveBeenCalledExactlyOnceWith(tokenA)
+  expect(viewOperatorShare).toHaveBeenCalledExactlyOnceWith(tokenA, expect.any(AbortSignal), '')
   expect(panel().classes()).toContain('has-results')
   expect(panel().find('.box-preview-empty').exists()).toBe(false)
   expect(panel().get('.box-results-title').text()).toContain('查看公开内容')
@@ -184,18 +189,18 @@ it('从长结果重新输入或重试时将弹窗内容滚回顶部，避免隐�
 })
 
 it.each([
-  'https://yuan.example/star/share/' + tokenA,
-  'https://yuan.example/operator/share/' + tokenA + '?view=star',
+  'http://127.0.0.1/star/share/' + tokenA,
+  'http://127.0.0.1/operator/share/' + tokenA + '?view=star',
 ])('星石链接保留类型并提供新标签入口：%s', async link => {
   await render(); await submit(link)
   const action = panel().get('a')
   expect(action.text()).toBe('在新标签打开星石背包')
-  expect(action.attributes()).toMatchObject({ href: '/star/share/' + tokenA, target: '_blank', rel: 'noopener noreferrer' })
+  expect(action.attributes()).toMatchObject({ href: '/star/share#code=' + tokenA, target: '_blank', rel: 'noopener noreferrer' })
   expect(viewOperatorShare).not.toHaveBeenCalled()
   expect(useRouter().push).not.toHaveBeenCalled()
   await submit(tokenB)
   expect(panel().find('a').exists()).toBe(false)
-  expect(viewOperatorShare).toHaveBeenCalledExactlyOnceWith(tokenB)
+  expect(viewOperatorShare).toHaveBeenCalledExactlyOnceWith(tokenB, expect.any(AbortSignal), '')
 })
 
 it.each(['', 'invalid token', 'javascript:alert(1)'])('非法输入仅显示字段错误：%s', async value => {
@@ -209,7 +214,7 @@ it.each(['', 'invalid token', 'javascript:alert(1)'])('非法输入仅显示字�
 
 it.each([
   [new TypeError('Failed to fetch'), '暂时无法加载'],
-  [Object.assign(new Error('disabled'), { code: 'share_not_authorized', status: 404 }), '尚未公开密探 BOX'],
+  [Object.assign(new Error('disabled'), { code: 'share_not_authorized', status: 404 }), '这条分享暂时无法查看'],
 ])('错误和未授权可重试恢复：%s', async (error, message) => {
   viewOperatorShare.mockRejectedValueOnce(error)
   await render(); await submit()
@@ -222,7 +227,7 @@ it.each([
 it('失效代码重新输入及有效空分享均保留刷新和退出入口', async () => {
   viewOperatorShare.mockRejectedValueOnce(Object.assign(new Error('gone'), { status: 404 }))
   await render(); await submit()
-  expect(panel().get('[role="alert"]').text()).toContain('分享码不存在或已失效')
+  expect(panel().get('[role="alert"]').text()).toContain('这条分享暂时无法查看')
   await button('重新输入').trigger('click'); await flushPromises()
   viewOperatorShare.mockResolvedValueOnce({ ...share, entries: {} })
   await submit(tokenB)

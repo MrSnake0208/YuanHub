@@ -93,6 +93,9 @@ class SubAccountServiceTest {
         every { calendarPrivateItems.deleteAccount(any(), any()) } just runs
         every { calendarSubscriptions.deleteAccount(any(), any()) } just runs
         every { accountRepository.fenceRecruitmentWrite(any(), any(), any()) } returns true
+        every { accountRepository.changeGame(any(), any(), any(), any()) } returns true
+        every { accountRepository.findAllByUserIdOrderByCreatedAtAsc(any()) } returns emptyList()
+        every { tokenService.hasAccountConnections(any(), any()) } returns false
         every { recruitmentRepository.hasSubstantiveData(any(), any()) } returns false
         every { recruitmentRepository.removeEmptyPreferences(any(), any()) } just runs
         every { recruitmentRepository.deleteAccount(any(), any()) } just runs
@@ -140,7 +143,35 @@ class SubAccountServiceTest {
         mailboxHistory = mailboxHistory,
         mailboxDeliveries = mailboxDeliveries,
         ledgerPlans = ledgerPlans,
+        sharePolicy = shareGamePolicy(accountRepository),
     )
+
+    @Test
+    fun `game change preflight is read only and a lingering code or version mismatch blocks the transaction`() {
+        var account = SubAccount(userId = "u1", accountId = "main", name = "大号", shareToken = "residual", shareScopes = emptyList())
+        every { accountRepository.findByUserIdAndAccountId("u1", "main") } answers { account }
+        fun check() = service.checkGameChange("u1", "main", "改名", "如鸢")
+        fun code(version: String?, name: String = "改名") = assertThrows(InventoryApiException::class.java) {
+            service.update("u1", "main", name, "如鸢", gameVersion = version)
+        }.code
+        every { tokenService.hasAccountConnections("u1", "main") } returns true
+        assertEquals("account_connections_active", assertThrows(InventoryApiException::class.java) { check() }.code)
+        every { tokenService.hasAccountConnections("u1", "main") } returns false
+        val old = check()
+        assertTrue(old.requiresRevocation)
+        verify(exactly = 0) { accountRepository.fenceRecruitmentWrite(any(), any(), any()) }
+        assertEquals("share_revocation_required", code(old.version))
+        account = account.copy(shareToken = null, shareRevision = 1)
+        assertEquals("share_code_changed", code(old.version))
+        assertEquals("share_refresh_required", code(null))
+        val fresh = check()
+        assertFalse(fresh.requiresRevocation)
+        assertEquals("share_revision_changed", code(fresh.version, "另一个名字"))
+        account = account.copy(shareRevision = 3)
+        assertEquals("share_revision_changed", code(fresh.version))
+        verify(exactly = 0) { accountRepository.changeGame(any(), any(), any(), any()) }
+        verify(exactly = 0) { accountRepository.compareAndSetShare(any(), any(), any()) }
+    }
 
     @Test
     fun `subaccount deletion cannot cascade user global star loadout presets`() {
@@ -176,7 +207,12 @@ class SubAccountServiceTest {
 
         val created = service.create("u1", "新账号", "如鸢")
         val listed = service.list("u1")
-        val gameOnly = service.update("u1", created.id, null, "代号鸢")
+        every { accountRepository.changeGame(any(), any(), any(), any()) } answers {
+            val old = firstArg<SubAccount>()
+            stored[old.accountId] = old.copy(name = secondArg(), game = thirdArg(), shareRevision = old.shareRevision + 1, updatedAt = arg(3))
+            true
+        }
+        val gameOnly = service.checkedGameChange("u1", created.id, "代号鸢")
         val nameOnly = service.update("u1", created.id, "改名", null)
 
         assertTrue(created.id.matches(Regex("^acc_[0-9a-f]{32}$")))
@@ -260,12 +296,12 @@ class SubAccountServiceTest {
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns
             SubAccount(userId = "u1", accountId = "main", name = "大号", game = "代号鸢")
         every { accountRepository.updateDetails("u1", "main", "小号", "代号鸢", any()) } throws DuplicateKeyException("duplicate")
-        every { accountRepository.updateDetails("u1", "main", "大号", "如鸢", any()) } throws DuplicateKeyException("duplicate")
+        every { accountRepository.changeGame(any(), "大号", "如鸢", any()) } throws DuplicateKeyException("duplicate")
 
         val conflicts = listOf(
             assertThrows(InventoryApiException::class.java) { service.create("u1", "大号", "代号鸢") },
             assertThrows(InventoryApiException::class.java) { service.update("u1", "main", "小号", null) },
-            assertThrows(InventoryApiException::class.java) { service.update("u1", "main", null, "如鸢") },
+            assertThrows(InventoryApiException::class.java) { service.checkedGameChange("u1", "main", "如鸢") },
         )
         conflicts.forEach {
             assertEquals(HttpStatus.CONFLICT, it.status)
@@ -427,8 +463,7 @@ class SubAccountServiceTest {
     fun `preference-only game change clears empty recruitment state and lost fence rejects lifecycle`() {
         val account = SubAccount(id = "mongo-id", userId = "u1", accountId = "main", name = "大号")
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns account
-        every { accountRepository.updateDetails("u1", "main", "大号", "如鸢", any()) } just runs
-        assertEquals("如鸢", service.update("u1", "main", null, "如鸢").game)
+        assertEquals("如鸢", service.checkedGameChange("u1", "main", "如鸢").game)
         verify(exactly = 1) { recruitmentRepository.removeEmptyPreferences("u1", "main") }
         every { accountRepository.fenceRecruitmentWrite("u1", "main", "代号鸢") } returns false
         assertEquals("account_changed", assertThrows(InventoryApiException::class.java) { service.delete("u1", "main") }.code)
@@ -445,9 +480,8 @@ class SubAccountServiceTest {
             dailyZhuyuPreferencesByGame = mapOf("如鸢" to "zhuyu"),
         )
         every { accountRepository.findByUserIdAndAccountId("u1", "main") } returns account
-        every { accountRepository.updateDetails("u1", "main", "大号", "如鸢", any()) } just runs
         every { accountRepository.switchDailyZhuyuPreference(any(), any(), any(), any()) } just runs
-        service.update("u1", "main", null, "如鸢")
+        service.checkedGameChange("u1", "main", "如鸢")
         verify(exactly = 1) {
             accountRepository.switchDailyZhuyuPreference("u1", "main", mapOf("代号鸢" to "baijinbi", "如鸢" to "zhuyu"), "zhuyu")
         }

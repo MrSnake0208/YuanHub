@@ -1,4 +1,9 @@
 key	envName	type	full	core	policy	public	requires	since
 publicMediaUpload	YUANHUB_FEATURE_PUBLIC_MEDIA_UPLOAD	BOOL	true	false	STRICT	true	-	0.1.100
-samplePosts	YUANHUB_FEATURE_SAMPLE_POSTS	BOOL	true	false	STRICT	false	-	0.1.100
+crossUserVisibility	YUANHUB_FEATURE_CROSS_USER_VISIBILITY	BOOL	true	false	STRICT	true	-	0.1.100
+samplePosts	YUANHUB_FEATURE_SAMPLE_POSTS	BOOL	true	false	STRICT	false	crossUserVisibility	0.1.100
 externalAnalysis	YUANHUB_FEATURE_EXTERNAL_ANALYSIS	BOOL	true	false	STRICT	true	-	0.1.100
+onlineShare	YUANHUB_FEATURE_ONLINE_SHARE	ENUM(full|structured|disabled)	full	disabled	STRICT	true	-	0.1.100
+shareOperatorBox	YUANHUB_FEATURE_SHARE_OPERATOR_BOX	BOOL	true	false	STRICT	true	onlineShare	0.1.100
+shareStarBag	YUANHUB_FEATURE_SHARE_STAR_BAG	BOOL	true	false	STRICT	true	onlineShare	0.1.100
+# protections=I1,I2,I3,I4,I5,I6,I7,I8,I9

@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.bond
 
+import com.lhs.share.hub.service.account.checkedGameChange
+import com.lhs.share.hub.service.account.shareGamePolicy
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogEntryResponse
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogResponse
 import com.lhs.share.hub.repository.AchievementRepository
@@ -72,7 +74,7 @@ class BondMongoTest {
         operatorCurrentRepository = mockk(relaxed = true), operatorRecordRepository = mockk(relaxed = true),
         operatorCorrectionRecordRepository = mockk(relaxed = true), operatorV3ImportRecordRepository = mockk(relaxed = true),
         operatorScanReviewRepository = mockk(relaxed = true), tokenService = mockk(relaxed = true), transactionTemplate = tx,
-        bonds = repository, bondPreviews = previews,
+        bonds = repository, bondPreviews = previews, sharePolicy = shareGamePolicy(accounts),
     )
 
     @BeforeEach
@@ -98,6 +100,12 @@ class BondMongoTest {
                 mongo.remove(Query(Criteria.where("_id").`is`(firstArg<String>())), SubAccount::class.java)
                 Unit
             }
+        every { accounts.findAllByUserIdOrderByCreatedAtAsc(any()) } answers {
+            mongo.find(Query(Criteria.where("userId").`is`(firstArg<String>())), SubAccount::class.java)
+        }
+        every { accounts.changeGame(any(), any(), any(), any()) } answers {
+            accountWrites.changeGame(firstArg(), secondArg(), thirdArg(), arg(3))
+        }
         every { accounts.updateDetails(any(), any(), any(), any(), any()) } answers
             { accountWrites.updateDetails(firstArg(), secondArg(), thirdArg(), arg(3), arg(4)) }
         every { operators.getOperator(any()) } answers {
@@ -191,7 +199,7 @@ class BondMongoTest {
     fun `an archive with only battle records blocks changing the account game`() {
         val saved = updateBattle(0, guoJiaBattleId to true)
         assertTrue(saved.records.isEmpty())
-        val failure = assertThrows(InventoryApiException::class.java) { lifecycle.update("u", "a", null, "如鸢") }
+        val failure = assertThrows(InventoryApiException::class.java) { lifecycle.checkedGameChange("u", "a", "如鸢") }
         assertEquals(409, failure.status.value())
         assertEquals("bond_game_locked", failure.code)
         assertEquals(saved, service.archive("u", "a"))
@@ -373,7 +381,7 @@ class BondMongoTest {
         val req = request("""{"dyy::同名":{"丙_甲_乙_纵火_晴天":true}}""", account = "a", source = "dyy::同名")
         val preview = service.preview("u", req)
         update(0, entries[0].bondId to true)
-        error(409) { lifecycle.update("u", "a", null, "如鸢") }
+        error(409) { lifecycle.checkedGameChange("u", "a", "如鸢") }
         lifecycle.delete("u", "a")
         assertNull(repository.find("u", "a"))
         error(404) { update(1, entries[1].bondId to true) }
@@ -387,7 +395,7 @@ class BondMongoTest {
                 ),
             )
         }
-        lifecycle.update("u", "b", null, "如鸢")
+        lifecycle.checkedGameChange("u", "b", "如鸢")
         assertEquals("如鸢", service.archive("u", "b").game)
     }
 
@@ -448,7 +456,7 @@ class BondMongoTest {
             try {
                 val pending = pool.submit(Callable { runCatching { update(0, entries[0].bondId to true, account = accountId) } })
                 assertTrue(paused.await(15, TimeUnit.SECONDS))
-                if (deleting) lifecycle.delete("u", accountId) else lifecycle.update("u", accountId, null, "如鸢")
+                if (deleting) lifecycle.delete("u", accountId) else lifecycle.checkedGameChange("u", accountId, "如鸢")
                 release.countDown()
                 val failure = pending.get(15, TimeUnit.SECONDS).exceptionOrNull()
                 assertTrue(failure is InventoryApiException)

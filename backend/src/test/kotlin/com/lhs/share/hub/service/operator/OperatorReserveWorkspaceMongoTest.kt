@@ -1,5 +1,6 @@
 package com.lhs.share.hub.service.operator
 
+import com.lhs.share.hub.service.account.checkedGameChange
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.repository.OperatorReserveWorkspaceRepository
 import com.lhs.share.hub.repository.OperatorReserveWorkspaceRepositoryImpl
@@ -118,7 +119,7 @@ class OperatorReserveWorkspaceMongoTest {
     fun `account deletion cleans only owned reserve and game changes preserve old data`() {
         service.putWorkspace("owner", "a", request())
         service.putWorkspace("owner", "b", request())
-        accounts.update("owner", "a", null, "代号鸢")
+        accounts.checkedGameChange("owner", "a", "代号鸢")
         assertTrue(service.workspace("owner", "a").path("read_only").asBoolean())
         assertThrows(OperatorApiException::class.java) { service.putWorkspace("owner", "a", request(1)) }
         assertNotNull(repository.findByUserIdAndAccountId("owner", "a"))

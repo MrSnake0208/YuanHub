@@ -1,5 +1,6 @@
 package com.lhs.share.hub.service.operator
 
+import com.lhs.share.hub.service.account.shareGamePolicy
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.lhs.share.hub.repository.OperatorReserveWorkspaceRepository
@@ -22,6 +23,6 @@ internal object OperatorReserveWorkspaceFixtures {
         SubAccountService(
             repository, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), transactions, reserveWorkspaces = reserves,
+            mockk(relaxed = true), transactions, reserveWorkspaces = reserves, sharePolicy = shareGamePolicy(repository),
         )
 }

@@ -62,7 +62,7 @@
               <button type="button" class="act-btn" :aria-expanded="helpOpen" :aria-controls="helpId" @click="toggleHelp">
                 <CircleHelp :size="15" aria-hidden="true" />帮助
               </button>
-              <button type="button" class="act-btn roster-view-box" :aria-expanded="boxViewerOpen" aria-controls="operator-box-viewer" aria-haspopup="dialog" @click="boxViewerOpen = true"><Users :size="15" aria-hidden="true" />查看他人 BOX</button>
+              <button type="button" class="act-btn roster-view-box" v-if="instanceAllows('shareOperatorBox')" :aria-expanded="boxViewerOpen" aria-controls="operator-box-viewer" aria-haspopup="dialog" @click="boxViewerOpen = true"><Users :size="15" aria-hidden="true" />查看他人 BOX</button>
               <button v-if="canUseRelationships && activeTab === 'relationships'" type="button" class="act-btn" aria-haspopup="dialog"
                 :disabled="!relationshipWorkspace?.ready" @click="relationshipWorkspace?.openBackup()">
                 <Archive :size="15" aria-hidden="true" />信赖与传闻备份
@@ -1476,6 +1476,7 @@
 </template>
 
 <script setup>
+import { instanceAllows } from '../../config/instanceFeatures.js'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { modalFocusState, useModalFocus } from '@/composables/useModalFocus.js';
 import { downloadJson } from '../../utils/downloadFile.js';

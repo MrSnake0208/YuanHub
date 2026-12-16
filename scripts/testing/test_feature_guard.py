@@ -1,4 +1,5 @@
 """Offline deployment checks. No service, network or production data access."""
+import fcntl
 import hashlib
 import json
 import os
@@ -37,10 +38,6 @@ elif tool == 'systemctl':
         for path in ['shared/backend.env', f'slots/{slot}.env', f'slots/{slot}.features.env']:
             env.update(line.split('=', 1) for line in (root/path).read_text().splitlines() if line)
         subprocess.run([sys.executable, '-I', guard, 'start', root, slot], env=env, check=True, close_fds=True)
-        if os.environ.get('BREAK_PROMOTION'):
-            candidate = next((root / 'history').glob('2*/candidate.env'))
-            candidate.unlink()
-            candidate.write_text('YUANHUB_FEATURE_PRESET=core\n')
         if os.environ.get('SWAP_NEXT'):
             (root/'shared/features.env.next').write_text('YUANHUB_FEATURE_PRESET=core\n')
 elif tool == 'curl':
@@ -53,13 +50,21 @@ elif tool == 'curl':
         assert sys.stdin.readline().strip() == 'X-Release-Metadata: fixture'
         if url.startswith('https:'):
             url = (root/'nginx/active.conf').read_text() if not os.environ.get('FAIL_PUBLIC') else ':8080'
+            if os.environ.get('BREAK_PROMOTION'):
+                candidate = next((root / 'history').glob('2*/candidate.env'))
+                candidate.unlink()
+                candidate.write_text('YUANHUB_FEATURE_PRESET=core\n')
         slot = 'green' if ':8081' in url else 'blue'
         module = {} if os.environ.get('LEGACY') else runpy.run_path(str(guard))
         config = None
         if module:
             profile = module['read_env'](root/'shared/backend.env', 'backend').get('YUANHUB_INSTANCE_PROFILE')
             config = module['resolve'](profile, module['read_env'](root/f'slots/{slot}.features.env', 'features', optional=True))
-        print(json.dumps(dict(data=dict(backend_version='v0.1.100', backend_commit='b'*40, feature_config=config))))
+        share = json.loads((root/'shared/state/share-content-epoch').read_bytes()) if module else None
+        if share and share["locked"] and os.environ.get("BAD_SEAL"):
+            share["locked"] = False
+        print(json.dumps(dict(data=dict(backend_version='v0.1.100', backend_commit='b'*40, feature_config=config,
+                                        share_state=share))))
 elif tool not in ('nginx', 'sleep'):
     raise AssertionError(tool)
 """
@@ -92,6 +97,7 @@ class FeatureGuardTest(unittest.TestCase):
         self.active = self.root / "state/active-slot"
         self.active.write_text("blue\n")
         self.current = self.root / "shared/features.env"
+        self.epoch = self.root / "shared/state/share-content-epoch"
         self.next = self.root / "shared/features.env.next"
         self.next.write_text(PRESET)
         self.run_command([sys.executable, "-I", self.guard, "initialize", self.root, self.fingerprint()])
@@ -200,12 +206,15 @@ class FeatureGuardTest(unittest.TestCase):
         (self.root / "state/features-managed").unlink()
         (self.root / "slots/blue.features.env").unlink()
         (self.root / "history").rename(self.root / "unused-test-history")
+        self.epoch.parent.rename(self.root / "unused-test-state")
         (self.root / "history").mkdir()
         (self.root / "shared/backend.env").write_text("YUANHUB_RELEASE_METADATA_TOKEN=fixture\n")
 
     def test_uncontrolled_first_configuration_and_return_to_defaults(self):
         self.use_unconfigured_instance()
         (self.root / "history").chmod(0o2750)
+        self.next.write_text("")
+        self.run_command([sys.executable, "-I", self.guard, "initialize", self.root, "empty"])
         self.next.write_text("YUANHUB_FEATURE_EXTERNAL_ANALYSIS=false\n")
         self.deploy()
         self.assertEqual(self.current.read_text(), self.next.read_text())
@@ -227,6 +236,9 @@ class FeatureGuardTest(unittest.TestCase):
         self.deploy(False, **release)
         self.use_unconfigured_instance()
         self.next.unlink()
+        self.deploy(False, LEGACY="1", FEATURE_FINGERPRINT="", **release)
+        with ZipFile(self.jar, "w") as jar:
+            jar.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
         backend = self.root / "shared/backend.env"
         backend.write_text('YUANHUB_RELEASE_METADATA_TOKEN=fixture\nEMPTY=\nQUOTED="a#b"\n')
         self.assertIn("already active", self.deploy(LEGACY="1", FEATURE_FINGERPRINT="", **release).stdout)
@@ -245,6 +257,112 @@ class FeatureGuardTest(unittest.TestCase):
                              PULL_JAR_SHA256=metadata["jarSha256"])
         self.assertIn("Reusing CI release", result.stdout)
         self.assertFalse((self.root / "slots/green.env").exists())
+
+    def test_dependencies_and_strict_defaults(self):
+        prefix = GUARD["PREFIX"]
+        config = GUARD["resolve"]("controlled", {prefix + key: value for key, value in (
+            ("PRESET", "full"), ("SHARE_OPERATOR_BOX", "true"), ("SAMPLE_POSTS", "true"))})
+        items = config["items"]
+        self.assertEqual(items["onlineShare"], dict(value="disabled", source="controlled-default"))
+        self.assertEqual(items["shareStarBag"], dict(value=False, source="controlled-default"))
+        for key in ("shareOperatorBox", "samplePosts"):
+            self.assertEqual(items[key], dict(value=False, source="dependency"))
+        for mode in ("Full", "true", "", "other"):
+            with self.assertRaises(SystemExit):
+                GUARD["resolve"](None, {prefix + "ONLINE_SHARE": mode})
+
+    def initialize_legacy_shares(self):
+        self.use_unconfigured_instance()
+        self.next.write_text("")
+        evidence = self.root / "never-closed"
+        evidence.write_text(json.dumps(dict(never_closed=True, fingerprint="empty", reference="offline fixture")))
+        self.run_command([sys.executable, "-I", self.guard, "initialize", self.root, "empty", evidence])
+        self.assertEqual(json.loads(self.epoch.read_bytes()), dict(epoch=1, operator=0, star=0,
+                                                                 locked=False, operator_mode="full", star_mode="full"))
+
+    def test_sealed_recovery_freezes_snapshot_and_never_advances_twice(self):
+        self.initialize_legacy_shares()
+        candidate = "YUANHUB_FEATURE_SHARE_STAR_BAG=false\n"
+        self.next.write_text(candidate)
+        approved = self.fingerprint()
+        self.deploy(False, BAD_SEAL="1")
+        self.assertEqual(json.loads(self.epoch.read_bytes())["epoch"], 1)
+        self.assertTrue(json.loads(self.epoch.read_bytes())["locked"])
+        self.deploy(False, FAIL_PUBLIC="1")
+        locked = dict(epoch=2, operator=0, star=2, locked=True, operator_mode="full", star_mode="disabled")
+        self.assertEqual(json.loads(self.epoch.read_bytes()), locked)
+        self.assertEqual(self.current.read_text(), "")
+        self.next.write_text(PRESET)
+        self.deploy(False)
+        self.deploy(FEATURE_FINGERPRINT=approved)
+        self.assertEqual(self.current.read_text(), candidate)
+        self.assertEqual(json.loads(self.epoch.read_bytes()), dict(locked, locked=False))
+        self.assertFalse(self.epoch.with_name("share-transition.json").exists())
+        self.deploy()
+        self.assertEqual(json.loads(self.epoch.read_bytes()), dict(locked, locked=False, star_mode="full"))
+
+    def test_structured_invalidates_only_content_and_rejects_state_rollback(self):
+        self.initialize_legacy_shares()
+        before = json.loads(self.epoch.read_bytes())
+        self.next.write_text("YUANHUB_FEATURE_ONLINE_SHARE=structured\n")
+        self.deploy()
+        self.assertEqual(json.loads(self.epoch.read_bytes()), dict(before, epoch=2, operator_mode="structured",
+                                                                  star_mode="structured"))
+        GUARD["write_share"](self.epoch.parent, before)
+        self.run_command([sys.executable, "-I", self.guard, "active", self.root, "green"], False)
+        self.epoch.unlink()
+        self.deploy(False)
+
+    def test_offline_upgrade_requires_old_baseline_and_new_jar(self):
+        self.epoch.parent.rename(self.root / "unused-test-state")
+        path = self.current.resolve().with_name("feature-config.json")
+        lines = [GUARD["HEADER"]]
+        for key, (name, public) in GUARD["LEGACY_FEATURES"].items():
+            lines.append(f"{key}\t{name}\tBOOL\ttrue\tfalse\tSTRICT\t{str(public).lower()}\t-\t0.1.100")
+        old = GUARD["resolve"]("controlled", {"YUANHUB_FEATURE_PRESET": "full"}, legacy=True)
+        path.chmod(0o600)
+        path.write_text(json.dumps(dict(config=old, manifest=lines)))
+        self.run_command([sys.executable, "-I", self.guard, "check-install", self.root])
+        self.next.write_text(PRESET + "YUANHUB_FEATURE_SAMPLE_POSTS=true\n")
+        command = [sys.executable, "-I", self.guard, "initialize", self.root]
+        self.run_command([*command, self.fingerprint()], False)
+        self.next.write_text(PRESET)
+        self.run_command([*command, self.fingerprint()])
+        self.assertEqual(json.loads(self.epoch.read_bytes()), dict(epoch=1, operator=1, star=1,
+                                                                 locked=False, operator_mode="disabled", star_mode="disabled"))
+        self.run_command([*command, self.fingerprint()], False)
+        with ZipFile(self.jar, "w") as jar:
+            jar.writestr(GUARD["MANIFEST"], "\n".join(lines))
+        self.run_command([sys.executable, "-I", self.guard, "active", self.root, "blue"], False)
+
+    def test_drain_lock_and_repair_interrupted_checksum(self):
+        self.initialize_legacy_shares()
+        history = self.root / "history/drain"
+        history.mkdir()
+        self.next.write_text("YUANHUB_FEATURE_ONLINE_SHARE=disabled\n")
+        approved = self.fingerprint()
+        GUARD["freeze"](self.root / "shared", history, approved)
+        command = [sys.executable, "-I", self.guard]
+        self.run_command([*command, "seal", self.root, approved, history])
+        checksum = self.epoch.with_name("share-content.sha256")
+        old = checksum.read_bytes()
+        with self.epoch.with_name("share-content.lock").open("rb") as lock:
+            fcntl.lockf(lock, fcntl.LOCK_SH)
+            with subprocess.Popen([*command, "advance", self.root, approved], env=self.env) as process:
+                try:
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        process.wait(timeout=0.5)
+                    self.assertEqual(json.loads(self.epoch.read_bytes())["epoch"], 1)
+                finally:
+                    fcntl.lockf(lock, fcntl.LOCK_UN)
+                self.assertEqual(process.wait(timeout=10), 0)
+        checksum.chmod(0o600)
+        checksum.write_bytes(old)
+        self.run_command([*command, "share", self.root], False)
+        self.run_command([*command, "resume", self.root, "empty"], False)
+        self.run_command([*command, "resume", self.root, approved])
+        self.assertEqual(json.loads(self.run_command([*command, "share", self.root]).stdout), dict(
+            epoch=2, operator=2, star=2, locked=True, operator_mode="disabled", star_mode="disabled"))
 
     def test_partial_or_old_jar_and_profile_drift(self):
         for manifest in ("", "\n".join(MANIFEST.splitlines()[:-1])):

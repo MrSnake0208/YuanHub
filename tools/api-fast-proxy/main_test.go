@@ -463,6 +463,31 @@ func TestProxyNonAllowlistedAndWriteBypass(t *testing.T) {
 	}
 }
 
+func TestShareRoutesRemainOnOrigin(t *testing.T) {
+	for _, path := range []string{
+		"/v1/operator/share/view/abc123", "/v1/star/share/view/xyz789", "/v1/operator/share/view", "/v1/star/share/view",
+		"/v1/operator/share", "/v1/operator/share/regenerate", "/v1/accounts/share", "/v1/accounts/share/regenerate",
+		"/v1/accounts/share/v2", "/v1/accounts/share/v2/confirm-view", "/v1/accounts/acc_a/game",
+		"/v1/accounts/acc_a/game-check", "/user/share-revocation/confirm",
+	} {
+		for _, method := range []string{"GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"} {
+			r := httptest.NewRequest(method, path, nil)
+			if method == "OPTIONS" {
+				r.Header.Set("Origin", "https://example.com")
+				r.Header.Set("Access-Control-Request-Method", "POST")
+			}
+			for _, auth := range []string{"", "Bearer test"} {
+				if auth != "" {
+					r.Header.Set("Authorization", auth)
+				}
+				if EligibleRead(r, true) || EligibleWrite(r, true, defaultMaxWriteBodyBytes) {
+					t.Fatalf("share request went through the fast path: %s %s", method, path)
+				}
+			}
+		}
+	}
+}
+
 func TestRoutesPrivateReadsAllowlist(t *testing.T) {
 	validPublicPaths := []string{
 		"/v1/recruitment/catalog?game=%E5%A6%82%E9%B8%A2",
@@ -473,8 +498,6 @@ func TestRoutesPrivateReadsAllowlist(t *testing.T) {
 		"/v1/level/catalog",
 		"/v1/level/catalog/main-1-1",
 		"/v1/beta/status",
-		"/v1/operator/share/view/abc123",
-		"/v1/star/share/view/xyz789",
 		"/v1/stronghold",
 	}
 	for _, path := range validPublicPaths {
@@ -494,7 +517,6 @@ func TestRoutesPrivateReadsAllowlist(t *testing.T) {
 
 	validPrivatePaths := []string{
 		"/v1/accounts",
-		"/v1/accounts/share",
 		"/v1/accounts/acc_01-A/daily-zhuyu-preference",
 		"/v1/beta/me",
 		"/v1/admin/access/me",
@@ -1361,8 +1383,6 @@ func TestRoutesWriteAllowlistAndExclusions(t *testing.T) {
 		{http.MethodPut, "/v1/accounts/acc_01", `{"name":"sub"}`, "Application/JSON; charset=utf-8"},
 		{http.MethodDelete, "/v1/accounts/acc_01", "", ""},
 		{http.MethodPut, "/v1/accounts/acc_01/daily-zhuyu-preference", `{"enabled":true}`, "application/json"},
-		{http.MethodPost, "/v1/accounts/share", `{}`, "application/json"},
-		{http.MethodPost, "/v1/accounts/share/regenerate", "", ""},
 		{http.MethodPut, "/v1/achievements/records/ach_1", `{"done":true}`, "application/json"},
 		{http.MethodPost, "/v1/achievements/batch", `{"items":[]}`, "application/json"},
 		{http.MethodPost, "/v1/achievements/import/confirm", `{"items":[]}`, "application/json"},
@@ -1389,8 +1409,6 @@ func TestRoutesWriteAllowlistAndExclusions(t *testing.T) {
 		{http.MethodPost, "/v1/inventory/mailbox-reserve/sync", `{}`, "application/json"},
 		{http.MethodPost, "/v1/operator/import", `{}`, "application/json"},
 		{http.MethodPost, "/v1/operator/scan-reviews", `{}`, "application/json"},
-		{http.MethodPost, "/v1/operator/share", `{}`, "application/json"},
-		{http.MethodPost, "/v1/operator/share/regenerate", "", ""},
 		{http.MethodPut, "/v1/operator/annotations/op_1", `{}`, "application/json"},
 		{http.MethodPut, "/v1/operator/growth-targets/op_1", `{}`, "application/json"},
 		{http.MethodPost, "/v1/operator/upgrades/execute", `{}`, "application/json"},

@@ -18,12 +18,12 @@
                 :entries="imageEntries" :filtered-ids="imageFilteredIds" :selected-ids="imageSelectedIds" :initial-scope="selectedOnly ? 'selected' : 'filtered'" :ready="imageReady" :source-error="imageError" />
             </slot>
           </div>
-          <AccountShareManager v-show="mode === 'link'" ref="manager" :account-id="accountId" compact class="operator-share-content" @status-change="$emit('status-change', $event)" @share-change="$emit('share-change', $event)">
+          <AccountShareManager v-show="mode === 'link'" ref="manager" :account-id="accountId" :game="game" :shown="open && mode === 'link'" compact class="operator-share-content" @status-change="$emit('status-change', $event)" @share-change="$emit('share-change', $event)">
             <template #heading="{ titleId }"><h3 :id="titleId">公开内容</h3></template>
-            <template #management="{ busy, regenerate, revoke }">
+            <template #management="{ busy, canRotate, regenerate, revoke }">
               <Teleport :to="'#' + idPrefix + '-footer-management'" defer>
                 <div class="operator-share-footer-actions">
-                  <button type="button" class="operator-share-footer-button" :disabled="busy" @click="regenerate">重新生成全部分享链接</button>
+                  <button v-if="canRotate" type="button" class="operator-share-footer-button" :disabled="busy" @click="regenerate">重新生成全部分享链接</button>
                   <button type="button" class="operator-share-footer-button is-danger" :disabled="busy" @click="revoke">全部撤销分享</button>
                 </div>
               </Teleport>
@@ -32,8 +32,8 @@
               <div class="operator-share-help">
                 <details class="operator-share-privacy"><summary><ShieldCheck :size="20" aria-hidden="true" /><span><strong>公开范围与隐私说明</strong><small>不公开备注、目标、计划或识别记录。</small></span><ChevronDown class="operator-share-chevron" :size="16" aria-hidden="true" /></summary>
                   <p>两个视图共用分享码。拿到任一链接的人都能查看已开启的内容，无需登录；全部关闭后旧码失效。</p>
-                  <p>自定义标签默认私有；主动开启“公开自定义标签”后，持有链接的人可查看已公开密探的标签并筛选。置顶与分组顺序不公开，关闭密探 BOX 会同时撤销标签公开。</p>
-                  <p>密探 BOX 公开每套命盘的完美／待洗标记，供查看与筛选；目标词条仍仅自己可见。</p>
+                  <p>自定义标签默认私有。预览并确认后，持有链接的人可查看已公开密探的标签并筛选。置顶与分组顺序不公开，关闭密探 BOX 会同时撤销标签公开。</p>
+                  <p>密探 BOX 会显示佩戴星石和每套命盘的完美、待洗标记，目标词条仅自己可见。游客能看到手填或识别的攻击和生命，自动计算的数值仅登录后可见。</p>
                   <p>星石背包公开云端已保存的全部星石、背包数量和容量以及各品质经验星曜数量。分享以云端保存的数据为准。</p>
                 </details>
               </div>

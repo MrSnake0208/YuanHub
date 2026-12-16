@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.report
 
+import com.lhs.share.config.feature.Feature
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.controller.report.request.FeedbackMergeRequest
 import com.lhs.share.hub.controller.report.request.FeedbackPublicStatusRequest
@@ -36,10 +38,12 @@ class FeedbackPublicAdministrationService(
     private val accessService: FeedbackAccessService,
     private val notificationService: NotificationService,
     private val workflowEvents: FeedbackWorkflowEventRepository,
+    private val features: FeatureSettings = FeatureSettings.current,
 ) {
     private val random = SecureRandom()
 
     /** 发布到反馈广场;首次发布记录 publishedAt。 */
+    @Transactional(transactionManager = "hubTransactionManager")
     fun publish(adminUserId: String, ticketId: String, request: FeedbackPublishRequest): FeedbackTicket {
         val ticket = requireTicket(ticketId)
         requireManage(adminUserId, ticket)
@@ -51,6 +55,7 @@ class FeedbackPublicAdministrationService(
         if (!ticket.publicConsent) {
             throw ApiResultException(403, "用户未授权发布到反馈广场")
         }
+        features.require(Feature.CROSS_USER_VISIBILITY)
         val title = request.publicTitle.trim()
         if (title.isEmpty()) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "公开标题不能为空")
@@ -67,10 +72,11 @@ class FeedbackPublicAdministrationService(
             publishedAt = ticket.publishedAt ?: now,
             publicUpdatedAt = now,
             completedAt = if (status == PublicFeedbackStatus.COMPLETED) ticket.completedAt ?: now else null,
-        ) ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
+        ) ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已变化，请刷新后重试")
     }
 
     /** 取消公开;保留 FeedbackSupport 与已填写的公开字段,便于再次公开时恢复。 */
+    @Transactional(transactionManager = "hubTransactionManager")
     fun unpublish(adminUserId: String, ticketId: String): FeedbackTicket {
         val ticket = requireTicket(ticketId)
         requireManage(adminUserId, ticket)
@@ -85,14 +91,16 @@ class FeedbackPublicAdministrationService(
             publishedAt = ticket.publishedAt,
             publicUpdatedAt = now,
             completedAt = ticket.completedAt,
-        ) ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
+        ) ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已变化，请刷新后重试")
     }
 
     /** 修改公开开发状态;进入 COMPLETED 时记录 completedAt,离开时清空。 */
+    @Transactional(transactionManager = "hubTransactionManager")
     fun updatePublicStatus(adminUserId: String, ticketId: String, request: FeedbackPublicStatusRequest): FeedbackTicket {
         val ticket = requireTicket(ticketId)
         requireManage(adminUserId, ticket)
         requireIndependent(ticket)
+        features.require(Feature.CROSS_USER_VISIBILITY)
         if (!FeedbackVisibility.isPublic(ticket.visibility)) {
             throw ApiResultException(HttpStatus.BAD_REQUEST.value(), "只有已公开的反馈可以修改公开状态")
         }
@@ -105,7 +113,7 @@ class FeedbackPublicAdministrationService(
             publicStatus = status,
             publicUpdatedAt = now,
             completedAt = completedAt,
-        ) ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
+        ) ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已变化，请刷新后重试")
     }
 
     /**
@@ -138,6 +146,9 @@ class FeedbackPublicAdministrationService(
         if (FeedbackType.isReport(source.type, source.category) != FeedbackType.isReport(target.type, target.category)) {
             throw ApiResultException(403, "举报与普通工单不能相互合并")
         }
+        if (FeedbackVisibility.isPublic(source.visibility) || FeedbackVisibility.isPublic(target.visibility)) {
+            features.require(Feature.CROSS_USER_VISIBILITY)
+        }
         val updated = queryRepository.setMergedInto(sourceId, targetId)
             ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "来源已变化，请刷新后重试")
         queryRepository.incrementMergedCount(targetId)
@@ -150,6 +161,7 @@ class FeedbackPublicAdministrationService(
     }
 
     /** 修改反馈类型;影响反馈广场的类型筛选。 */
+    @Transactional(transactionManager = "hubTransactionManager")
     fun updateType(adminUserId: String, ticketId: String, request: FeedbackTypeUpdateRequest): FeedbackTicket {
         val ticket = requireTicket(ticketId)
         requireManage(adminUserId, ticket)
@@ -166,8 +178,9 @@ class FeedbackPublicAdministrationService(
                 "无效的反馈类型: ${request.type}, 可选: ${FeedbackType.all}",
             )
         }
+        if (FeedbackVisibility.isPublic(ticket.visibility)) features.require(Feature.CROSS_USER_VISIBILITY)
         return queryRepository.setType(ticketId, type)
-            ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
+            ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已变化，请刷新后重试")
     }
 
     /**
@@ -176,10 +189,12 @@ class FeedbackPublicAdministrationService(
      * 版本使用更新日志条目 id;完成版本必须是已发布版本,目标版本允许草稿。
      * label 取更新日志版本标签作为展示快照。
      */
+    @Transactional(transactionManager = "hubTransactionManager")
     fun updateVersions(adminUserId: String, ticketId: String, request: FeedbackVersionRequest): FeedbackTicket {
         val ticket = requireTicket(ticketId)
         requireManage(adminUserId, ticket)
         requireIndependent(ticket)
+        if (FeedbackVisibility.isPublic(ticket.visibility)) features.require(Feature.CROSS_USER_VISIBILITY)
         val target = resolveVersion(request.targetVersionId, requirePublished = false)
         val completed = resolveVersion(request.completedVersionId, requirePublished = true)
         return queryRepository.setVersions(
@@ -188,7 +203,7 @@ class FeedbackPublicAdministrationService(
             targetVersionLabel = target?.second,
             completedVersionId = completed?.first,
             completedVersionLabel = completed?.second,
-        ) ?: throw ApiResultException(HttpStatus.NOT_FOUND.value(), "工单不存在: $ticketId")
+        ) ?: throw ApiResultException(HttpStatus.CONFLICT.value(), "工单已变化，请刷新后重试")
     }
 
     /**

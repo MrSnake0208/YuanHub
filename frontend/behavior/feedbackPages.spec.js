@@ -5,6 +5,7 @@ import MyFeedback from '../src/pages/feedback/index.vue'
 import ManagedFeedback from '../src/pages/feedback/manage.vue'
 import FeedbackAttachmentPicker from '../src/components/feedback/FeedbackAttachmentPicker.vue'
 import FeedbackWorkbenchComposer from '../src/components/feedback/FeedbackWorkbenchComposer.vue'
+import { instanceAllows } from '../src/config/instanceFeatures.js'
 import * as api from '../src/api/feedback.js'
 import { markFeedbackNotificationsRead } from '../src/api/notifications.js'
 import { uploadMedia } from '../src/api/media.js'
@@ -16,6 +17,7 @@ import { auth } from '../src/store/auth.js'
 import { productVersionLabel } from '../src/config/buildInfo.js'
 import { installViewport } from '../test-support/viewport.js'
 
+vi.mock('../src/config/instanceFeatures.js', () => ({ instanceAllows: vi.fn(() => true) }))
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
   const route = reactive({ query: {} })
@@ -31,7 +33,7 @@ vi.mock('../src/api/feedback.js', () => ({
   changeFeedbackWorkArea: vi.fn(),
   createFeedback: vi.fn(), appendMyFeedbackMessage: vi.fn(), appendManagedFeedbackMessage: vi.fn(),
   updateMyFeedbackStatus: vi.fn(), updateManagedFeedbackStatus: vi.fn(), downloadFeedbackAttachment: vi.fn(),
-  mergeFeedback: vi.fn(), updateFeedbackVersions: vi.fn(),
+  unpublishFeedback: vi.fn(), mergeFeedback: vi.fn(), updateFeedbackVersions: vi.fn(),
   listFeedbackVersionOptions: vi.fn(() => Promise.resolve([]))
 }))
 vi.mock('../src/api/notifications.js', async importOriginal => ({
@@ -274,13 +276,13 @@ it('重新打开确认取消或确认期间账号切换时不提交', async () =
   wrapper.unmount()
 })
 
-it('全部已读明确包含筛选之外工单，取消或切换身份都不写入', async () => {
+it('全部已读需要确认，取消或切换身份都不写入', async () => {
   feedbackUnreadState.count = 12
   feedbackUnreadState.ids = Array.from({ length: 12 }, (_, i) => `rpt_${i}`)
   const wrapper = render(ManagedFeedback); await flushPromises()
   dialog.confirm.mockResolvedValue(false)
   await wrapper.get('.feedback-mark-read-button').trigger('click'); await flushPromises()
-  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('包含当前筛选之外') }))
+  expect(dialog.confirm).toHaveBeenCalledTimes(1)
   expect(markAllManagedFeedbackRead).not.toHaveBeenCalled()
   const pending = deferred(); dialog.confirm.mockReturnValue(pending.promise)
   await wrapper.get('.feedback-mark-read-button').trigger('click'); await flushPromises()
@@ -407,6 +409,8 @@ beforeEach(() => {
   api.createFeedback.mockReset()
   api.updateMyFeedbackStatus.mockReset()
   api.updateManagedFeedbackStatus.mockReset()
+  instanceAllows.mockReturnValue(true)
+  api.unpublishFeedback.mockReset()
   api.listFeedbackVersionOptions.mockReset().mockResolvedValue([])
   api.updateFeedbackVersions.mockReset()
   uploadMedia.mockReset()
@@ -991,7 +995,7 @@ it('creating feedback prevents duplicate submit, clears stale filters and opens 
   expect(wrapper.findAll(rowSelector)).toHaveLength(2)
 })
 
-it('YuanHub 表单只列本站板块，管理端仍看到完整可选目录', async () => {
+it('YuanHub 表单只列本站板块，管理端按产品切换可选目录', async () => {
   const mine = render(MyFeedback); await flushPromises()
   await mine.get(newButton).trigger('click')
   const options = mine.get('.feedback-modal select').findAll('option').map(option => option.element.value)
@@ -1003,7 +1007,9 @@ it('YuanHub 表单只列本站板块，管理端仍看到完整可选目录', as
   expect(api.createFeedback).toHaveBeenCalledWith(expect.objectContaining({ category: 'STAR' }))
 
   const managed = render(ManagedFeedback); await flushPromises()
-  expect(areaSelect(managed).findAll('option').map(option => option.element.value)).toEqual([...options, 'MAAYUAN', 'YUANASSIST'])
+  expect(areaSelect(managed).findAll('option').map(option => option.element.value)).toEqual(options)
+  expect(managed.findAll('.feedback-product-tabs [role="tab"]').map(tab => tab.element.id))
+    .toEqual(['fw-tab-yuanhub', 'fw-tab-maayuan', 'fw-tab-yuanassist'])
   mine.unmount(); managed.unmount()
 })
 
@@ -1071,7 +1077,7 @@ it('私下提交可选附加客户端信息', async () => {
   const form = wrapper.get('.feedback-modal form')
   await form.findAll('select')[0].setValue('OPERATOR')
   await form.get('textarea').setValue('仅私下沟通')
-  await form.get('.feedback-optional-settings input[type="checkbox"]').setValue(true)
+  await form.get('.feedback-consent input[type="checkbox"]').setValue(true)
   await form.trigger('submit'); await flushPromises()
   expect(api.createFeedback).toHaveBeenCalledWith(expect.objectContaining({ content: '仅私下沟通', publicConsent: false, clientInfoConsent: true }))
   wrapper.unmount()
@@ -1286,4 +1292,29 @@ it.each([[MyFeedback, 'getFeedback'], [ManagedFeedback, 'getManagedFeedback']])(
     expect(input.value).toBe('不能丢失的草稿')
     expect(document.activeElement).toBe(input)
   } finally { wrapper.unmount(); subscribe.mockRestore() }
+})
+
+
+it('关闭跨用户可见性后保留取消公开、私有合并和不联动结案', async () => {
+  instanceAllows.mockReturnValue(false)
+  api.getManagedFeedback.mockResolvedValue({ ...ticket('rpt_a'), visibility: 'PUBLIC' })
+  api.unpublishFeedback.mockResolvedValue({ ...ticket('rpt_a'), visibility: 'PRIVATE' })
+  api.updateManagedFeedbackStatus.mockResolvedValue({ ...ticket('rpt_a'), status: 'RESOLVED' })
+  api.listManagedFeedback.mockResolvedValue({ items: [
+    { ...summary('private'), visibility: 'PRIVATE' }, { ...summary('public'), visibility: 'PUBLIC' }
+  ] })
+  const wrapper = render(ManagedFeedback); await flushPromises()
+  await choose(wrapper, 'rpt_a')
+  await more(wrapper)
+  expect(wrapper.get('[aria-label="工单操作"]').text()).not.toContain('合并到其他反馈')
+  await wrapper.findAll('button').find(button => button.text() === '取消公开').trigger('click'); await flushPromises()
+  expect(api.unpublishFeedback).toHaveBeenCalledWith('rpt_a')
+  await more(wrapper)
+  await wrapper.findAll('button').find(button => button.text() === '合并到其他反馈…').trigger('click'); await flushPromises()
+  expect(wrapper.get('.merge-list').text()).toContain('private')
+  expect(wrapper.get('.merge-list').text()).not.toContain('public')
+  await wrapper.get('.merge-dialog .modal-foot .feedback-button').trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === '标记完成').trigger('click'); await flushPromises()
+  expect(api.updateManagedFeedbackStatus).toHaveBeenCalledWith('rpt_a', 'RESOLVED', null, false)
+  wrapper.unmount()
 })

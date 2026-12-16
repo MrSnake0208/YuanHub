@@ -13,6 +13,13 @@ import { isNavigationCancelled } from '@/utils/navigationCancellation.js'
 import { refreshSubscribedNotifications } from '@/store/notificationRealtime.js'
 import { refreshSubscribedFeedbackUnread } from '@/store/feedbackUnread.js'
 import { markItemCatalogNavigation } from '@/store/itemCatalog.js'
+import { captureShareEntry, retainCurrentShare } from '@/composables/useShareEntry.js'
+import { cleanSharePath } from '@/utils/shareLink.js'
+
+if (window.takeShareEntry) {
+  const clean = captureShareEntry(window.takeShareEntry())
+  if (clean && clean !== location.pathname) history.replaceState(null, '', clean)
+}
 
 const router = createRouter({
   history: createWebHistory(),
@@ -56,6 +63,20 @@ function finishRouteLoading(to, force = false) {
 
 // 放在权限守卫前面，让异步登录态恢复和懒加载组件都能获得即时反馈。
 router.beforeEach((to, from) => {
+  const clean = captureShareEntry(to.fullPath)
+  if (clean) {
+    if (location.pathname + location.search + location.hash === to.fullPath) {
+      history.replaceState(null, '', clean)
+    }
+    return { path: clean, replace: true, force: true }
+  }
+  for (const key of ['redirect', 'from']) {
+    const value = to.query[key]
+    if (value && /share|%[a-f\d]{2}/i.test(String(value))) {
+      const safe = safeBetaRedirect(value)
+      if (value !== safe) return { path: to.path, query: { ...to.query, [key]: safe }, replace: true }
+    }
+  }
   beginRouteLoading(to, from)
 })
 
@@ -131,6 +152,7 @@ export async function authGuard(to, from, next) {
 router.beforeEach(authGuard)
 
 router.afterEach((to, from, failure) => {
+  if (!failure) retainCurrentShare(to.path)
   if (to.meta.title) document.title = to.meta.title
   finishRouteLoading(to)
   if (!failure && to.path !== from.path) {
@@ -144,6 +166,10 @@ router.afterEach((to, from, failure) => {
 // 整页跳转到目标路由，让浏览器重新拉取最新的入口 HTML 与资源。
 // 30 秒内同一目标只重载一次，避免「重载后仍失败」造成的循环刷新。
 const ROUTE_ASSET_RELOAD_KEY = '__yh_route_asset_reload'
+try {
+  const previous = JSON.parse(sessionStorage.getItem(ROUTE_ASSET_RELOAD_KEY) || 'null')?.href
+  if (previous && cleanSharePath(previous) && previous !== cleanSharePath(previous)) sessionStorage.removeItem(ROUTE_ASSET_RELOAD_KEY)
+} catch { /* 受限存储无需恢复 */ }
 const ROUTE_ASSET_RELOAD_WINDOW = 30000
 let routeAssetReloadedHref = ''
 let routeAssetReloadedAt = 0
@@ -159,7 +185,7 @@ function hasRecentlyReloadedRoute(href) {
 }
 
 function reloadRouteOnAssetError(to) {
-  const href = router.resolve(to).href
+  const href = cleanSharePath(to.fullPath) || router.resolve(to).href
   if (hasRecentlyReloadedRoute(href)) return
   routeAssetReloadedHref = href
   routeAssetReloadedAt = Date.now()

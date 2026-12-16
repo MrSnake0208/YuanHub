@@ -411,7 +411,10 @@ class FeedbackPersistenceMongoTest {
         val saved = mongo.findById("status", FeedbackTicket::class.java)!!
         assertEquals(2, saved.messages.size)
         assertEquals("OPEN", saved.status)
-        verify(exactly = 1) { notifications.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 1) {
+            notifications.create("reporter", "FEEDBACK_REPLY", any(), any(), "FEEDBACK", "status", null, "admin", "response", "FEEDBACK_REPLY")
+        }
+        verify(exactly = 0) { notifications.create(any(), "FEEDBACK_STATUS_UPDATED", any(), any(), any(), any(), any(), any(), any(), any()) }
         every { tickets.findById("status") } returns Optional.of(saved)
         assertEquals("RESOLVED", service.updateStatus("admin", "status", FeedbackStatusUpdateRequest("RESOLVED", "ADMIN")).status)
         assertEquals(2, mongo.findById("status", FeedbackTicket::class.java)!!.messages.size)
@@ -429,7 +432,10 @@ class FeedbackPersistenceMongoTest {
         val saved = mongo.findById("closed", FeedbackTicket::class.java)!!
         assertEquals("RESOLVED", saved.status)
         assertEquals(1, saved.messages.size)
-        verify(exactly = 1) { notifications.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 1) {
+            notifications.create("reporter", "FEEDBACK_STATUS_UPDATED", any(), any(), "FEEDBACK", "closed", null, "admin", "RESOLVED", "FEEDBACK_STATUS_UPDATED")
+        }
+        verify(exactly = 0) { notifications.create(any(), "FEEDBACK_REPLY", any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -502,7 +508,7 @@ class FeedbackPersistenceMongoTest {
             assertEquals(if (unpublish) FeedbackVisibility.PRIVATE else FeedbackVisibility.PUBLIC, saved.visibility)
             assertEquals(if (unpublish) PublicFeedbackStatus.CONFIRMED else PublicFeedbackStatus.IN_PROGRESS, saved.publicStatus)
         }
-        verify(exactly = 0) { notifications.create(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { notifications.create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

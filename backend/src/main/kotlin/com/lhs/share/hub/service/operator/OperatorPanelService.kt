@@ -37,7 +37,23 @@ class OperatorPanelService(
         return saved(userId, text(request, "account_id"), selected.toSet())
     }
 
-    /** Also used after the existing share scope check; no public arbitrary-input share calculator. */
+    /** 公开计算只使用本次已经过滤的档案快照，禁止重新合并其它游戏和未核实的通用记录。 */
+    internal fun forShare(
+        game: String,
+        catalog: Map<String, OperatorCatalogEntity>,
+        entries: Map<String, OperatorEntry>,
+        stars: StarStateCurrent?,
+        equipped: com.lhs.share.hub.repository.entity.StarLoadoutCurrent?,
+    ): Map<String, OperatorPanelResponse> {
+        val context = Context(
+            rules.snapshot(game), catalog, entries, stars,
+            equipped?.loadouts.orEmpty().associate { it.operatorId to it.slots.asMap() },
+            equipped == null || equipped.generation == (stars?.generation ?: 0),
+            equipped?.generation ?: 0L, equipped?.revision ?: 0L,
+        )
+        return entries.keys.associateWith { id -> savedPanel(context, id, context.loadouts[id].orEmpty()) }
+    }
+
     fun saved(userId: String, accountId: String, operatorIds: Set<String>): Map<String, OperatorPanelResponse> {
         val context = context(accounts.requireAccount(userId, accountId), operatorIds)
         return operatorIds.associateWith { id -> savedPanel(context, id, context.loadouts[id].orEmpty()) }
