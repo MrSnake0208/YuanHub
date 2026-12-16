@@ -60,7 +60,18 @@
 
 
 
-恢复时下载 `.tar`、取出两个 `.archive.gz.cms`，用 `openssl cms -decrypt -inform DER -inkey backup-private.pem` 解密，再用 `mongorestore --uri "$RESTORE_URI" --gzip --archive` 导入。先确认 `RESTORE_URI` 指向隔离实例。加密私钥和恢复口令独立于生产机保管。由 COS 回读恢复成功后再用备份救援正式库。
+### 独立站备份与隔离演练
+
+独立站另建权限为 0700 的工作目录，独立保管脚本、公钥证书、上传凭据和目标配置。不要覆盖旧站目录或改动旧定时任务。原站无参数命令只接受原有的 `bucket`、`region` 两项配置，且目录中不能有 `mongo.yml`。独立站的 `target.json` 示例：
+
+```json
+{"bucket":"example-backup-1234567890","region":"ap-shanghai","enabled":false,"databases":["HubBackend"]}
+```
+
+
+2. 正式启用前复核独立账号所在库、媒体和单独保管的必要配置。只在此目录准备权限 0600 的 MongoDB Database Tools 配置 `mongo.yml`。连接、账号和密码不放入命令行或版本库。确认 PATH 中可找到 `mongodump`。库名须显式列出，不可重复或包含系统库及共享的 `MaaBackend`。
+3. 经授权再设置 `enabled: true`，使用 `--run` 执行首次备份。仅成功取得上传回执后更新 `last-success.json`。还原验证通过后再单独启用定时任务，并监控回执新鲜度。脚本入库本身不安装任务。
+4. 恢复时使用独立读取身份下载 `.tar`，对照对应回执的 `sha256`（旧回执可能没有此字段）。检查包内成员，逐个取出 `.archive.gz.cms`，用 `openssl cms -decrypt -binary -inform DER -inkey backup-private.pem -in "$CMS_FILE" -out recovered.archive.gz` 完整解密并核验退出码。先确认 `RESTORE_URI` 指向隔离空实例，再用 `mongorestore --uri "$RESTORE_URI" --gzip --archive=recovered.archive.gz --stopOnError` 导入。核对文档和索引。加密私钥和恢复口令独立于生产机保管。
 
 ## Orca 自动预览（Mac 执行、Windows 访问）
 
