@@ -153,14 +153,13 @@ impl Catalogs {
         now: Time,
         tx: &mut Tx,
     ) -> Result<()> {
+        let mut reconcile = false;
         for id in before
             .keys()
             .chain(after.keys().filter(|k| !before.contains_key(*k)))
         {
-            if loadout(before, id)? != loadout(after, id)? {
-                inv::LinkedWrites::star(self, &c.user, &c.account, tx)
-                    .await
-                    .map_err(inventory_error)?;
+            if !after.contains_key(id) || loadout(before, id)? != loadout(after, id)? {
+                reconcile = true;
                 break;
             }
         }
@@ -206,7 +205,7 @@ impl Catalogs {
         let matched = self
             .rows(CURRENT)
             .update_one(doc! {"$and":guards}, update)
-            .session(tx)
+            .session(&mut *tx)
             .await
             .map_err(mongo)?
             .matched_count;
@@ -216,6 +215,11 @@ impl Catalogs {
             } else {
                 upgrade::stale()
             });
+        }
+        if reconcile {
+            inv::LinkedWrites::star(self, &c.user, &c.account, tx)
+                .await
+                .map_err(inventory_error)?;
         }
         Ok(())
     }

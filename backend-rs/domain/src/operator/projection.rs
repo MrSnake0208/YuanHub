@@ -76,7 +76,7 @@ pub fn visible_entry(e: &Value, c: &Value) -> Option<Value> {
     }
     Some(out)
 }
-fn stone_name(kind: &str, name: &Value) -> Value {
+pub(crate) fn stone_name(kind: &str, name: &Value) -> Value {
     let names = match kind {
         "main" => "天府 武曲 天相 太阳 巨门 七杀 破军 贪狼 紫微 天同 太阴 天机 天梁 廉贞",
         "support" => {
@@ -86,7 +86,7 @@ fn stone_name(kind: &str, name: &Value) -> Value {
     };
     json!(names.split_whitespace().find(|n| *n == s(name)))
 }
-fn valid_stone(v: &Value) -> bool {
+pub(crate) fn valid_stone(v: &Value) -> bool {
     let max = match s(&v["quality"]) {
         "white" => 30,
         "green" => 40,

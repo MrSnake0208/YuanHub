@@ -216,14 +216,17 @@ impl Rules {
     }
 }
 
-pub(super) fn wearable(name: &str, c: &Value) -> bool {
+pub(crate) fn restriction(name: &str) -> Option<&'static Value> {
     static RESTRICTIONS: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
         serde_json::from_str(include_str!(
             "../../../../../backend/src/main/resources/star/wear-restrictions.json"
         ))
         .expect("star restrictions")
     });
-    let Some(r) = RESTRICTIONS.get(name) else {
+    RESTRICTIONS.get(name)
+}
+pub(crate) fn wearable(name: &str, c: &Value) -> bool {
+    let Some(r) = restriction(name) else {
         return true;
     };
     let sub = !array(&r["subProf"]).is_empty();

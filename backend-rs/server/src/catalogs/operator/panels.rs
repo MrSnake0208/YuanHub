@@ -251,8 +251,19 @@ impl Projection for Panels {
             .await
             .map_err(|_| account::UNAVAILABLE)
     }
-    async fn star(&self, _: &Account, _: &[String]) -> account::Result<Value> {
-        Err(account::UNAVAILABLE)
+    async fn star(&self, row: &Account, views: &[String]) -> account::Result<Value> {
+        let state = self
+            .one("star_state_current", owner_filter(&row.user, &row.account))
+            .await
+            .map_err(|_| account::UNAVAILABLE)?;
+        if !state.is_null()
+            && (state["user_id"] != row.user
+                || state["account_id"] != row.account
+                || state["share_game_since"] != json!(row.game_changed))
+        {
+            return Err(account::NOT_SHARED);
+        }
+        Ok(yuanhub_application::star::public(&row.game, views, &state))
     }
 }
 impl Catalogs {

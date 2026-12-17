@@ -315,20 +315,7 @@ impl LinkedWrites for Catalogs {
             .await
     }
     async fn prune_star(&self, user: &str, account: &str, tx: &mut Tx) -> Result<()> {
-        for table in ["star_state_current", "star_loadout_current"] {
-            if self
-                .rows(table)
-                .find_one(owner_filter(user, account))
-                .projection(doc! {"_id":1})
-                .session(&mut *tx)
-                .await
-                .map_err(mongo)?
-                .is_some()
-            {
-                return Err(storage());
-            }
-        }
-        Ok(())
+        self.prune_star_in_session(user, account, tx).await
     }
     async fn upgrade(&self, c: &Command, tx: &mut Tx) -> Result<GrowthResult> {
         self.upgrade_in_session(c, tx).await

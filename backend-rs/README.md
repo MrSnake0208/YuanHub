@@ -61,7 +61,7 @@
 
 - /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。整账号删除尚无完整级联，通过前置检查后固定返回 503，不执行写入。
 - GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。每人每档案 8 条连接，进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
-- /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图和标签投影已接，星石公开视图待迁。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
+- /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图、标签和星石公开视图已接。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
 - prod、受控实例或存在 YUANHUB_JAR 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
 ## 验证边界
@@ -107,7 +107,7 @@
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
 - 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用只补缺失道具。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。
-- 库存 JSON 上限 32 MiB。密探和星石联合写入及整账号删除暂不开放。开放库存与单向上传只留端口。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。
+- 库存 JSON 上限 32 MiB。密探升级、重置和星石完成复用库存版本，整账号删除仍拒绝。开放库存与单向上传只留端口。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。
 
 ## 游戏邮箱
 
@@ -124,7 +124,15 @@
 - GET /v1/operator/growth-targets 和 /heart-targets 按 account_id 读取本人养成目标和心纸目标。各自追加 /{operatorId} 后可 PUT 或 DELETE，写入带 expected_revision，删除通过查询参数传版本。养成目标支持部分修改和 targets=null 整组清除。心纸目标单独保存化极阶段及觉醒。
 - /v1/operator/upgrades 与 /v1/operator/resets 都先 POST /preview，再 POST /execute，执行时带 Idempotency-Key 和原 preview_token。两类预览各最多 4096 条，分别有效 60 秒和 300 秒，进程重启后失效。升级由服务端计算道具和心纸，五铢钱只展示，SP 化极返回 422。重置须核对游戏内返还并传 confirmed_game_preview=true。
 - 两类操作均可 POST /{id}/undo-preview 后 POST /{id}/undo。升级撤销传 account_id，重置撤销还需 game 和撤销预览返回的 preview_token。GET /v1/operator/resets 以 account_id、game、operator_id 和可选 cursor 查历史。库存和成长同事务写入。响应丢失时保留原请求与操作编号重试。
-- 需要星石联写的导入和删除重放返回 503，当前事务不提交。V3–V5 先前已提交的记录保留。账号删除仍返回 503。开放扫描写入、工具领取和回写尚未开放。详见[迁移账本](MIGRATION.md)第十六至二十轮。
+- 导入和删除重放会在原事务内清理失效的星石穿戴。升级、重置及撤销需要联写时也使用原事务。失败回滚当次事务，V3–V5 先前已提交的记录保留。账号删除仍返回 503。密探开放扫描写入、工具领取和回写尚未开放。
+
+## 星石
+
+- 登录后用 account_id 访问 /v1/star-state/current、/rebuild、/recovery-points 和 /v1/star-loadout/current。保存带代次和版本。/v1/star-loadout-presets/current 只按登录用户区分。恢复前保留安全副本，待继承的计划要先确认或放弃。
+- 本地识别文件先 POST /v1/star/inventory-sync/preview，再带预览版本 POST /v1/star/inventory-sync。自动同步使用 /open-api/star/inventory-sync，范围扫描追加 /scoped。完整与范围扫描都替换整个背包。按批次查询回执，重试保留原批次和内容。/open-api/star/inventory 的读取与逐颗修改各自校验连接授权。
+- GET /v1/star-state/completion-context 返回星石、瓶子余额和库存版本。POST /v1/star-state/completions 使用正文里的 account_id、三项版本及 operation_id。提交结果未知时以原请求重试或 GET /v1/star-state/completions/{operationId} 查回执。
+- POST /v1/star/share/view 仅传 code。只公开授权游戏的脱敏背包，不返回实例编号、计划和穿戴。分享请求上限 2048 字节，其他星石 JSON 上限 32 MiB。
+- 自动建索引开启时创建星石索引。非 test 启动时检查 star_completion，仅移除名称、唯一性及有序字段均符合历史误建定义的嵌套索引。切换前比对项见[迁移账本](MIGRATION.md)第二十一轮。
 
 ## 密探面板、共建和分享
 

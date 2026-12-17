@@ -120,8 +120,10 @@ impl LinkedWrites for Catalogs {
     async fn operator(&self, _: &str, _: &str, _: &mut Tx) -> Result<()> {
         Err(unavailable())
     }
-    async fn star(&self, _: &str, _: &str, _: &mut Tx) -> Result<()> {
-        Err(unavailable())
+    async fn star(&self, user: &str, account: &str, tx: &mut Tx) -> Result<()> {
+        self.prune_star_in_session(user, account, tx)
+            .await
+            .map_err(|e| if e.0 == 409 { busy() } else { storage() })
     }
 }
 impl Catalogs {
@@ -195,6 +197,16 @@ impl Catalogs {
         expected: Option<i64>,
         tx: &mut Tx,
     ) -> Result<i64> {
+        self.bump_at(u, a, expected, DateTime::now(), tx).await
+    }
+    pub(super) async fn bump_at(
+        &self,
+        u: &str,
+        a: &str,
+        expected: Option<i64>,
+        at: DateTime,
+        tx: &mut Tx,
+    ) -> Result<i64> {
         let old = self.revision(u, a, tx).await?;
         if expected.is_some_and(|n| n != old) {
             return Err(busy());
@@ -202,7 +214,7 @@ impl Catalogs {
         let next = old.checked_add(1).ok_or_else(storage)?;
         let key = format!("{u}:{a}");
         let q = scoped(u, a, doc! {"_id":&key,"revision":old});
-        let mut d = doc! {"userId":u,"accountId":a,"revision":next,"updatedAt":DateTime::now()};
+        let mut d = doc! {"userId":u,"accountId":a,"revision":next,"updatedAt":at};
         if expected.is_none() {
             d.insert("_class", class("InventoryRevision"));
         }

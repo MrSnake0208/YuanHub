@@ -251,7 +251,6 @@ impl Catalogs {
             let a = s(&group[0]["account_id"]);
             let g = &accounts[a];
             self.fence(&owner_filter(&c.user, a), g, &mut tx).await?;
-            self.prune_star(&c.user, a, &mut tx).await?;
             let mut state = self
                 .rows(CURRENT)
                 .find_one(row_scope(&c.user, a, g))
@@ -288,6 +287,7 @@ impl Catalogs {
                         .ok_or_else(storage)?;
                 }
             }
+            self.prune_star(&c.user, a, &mut tx).await?;
             if applied {
                 changed.push(a)
             }
@@ -311,7 +311,6 @@ impl Catalogs {
             .ok_or_else(|| err(404, "record_not_found", "Record not found"))?;
         let actual = self.account(u, a, Some(&mut tx)).await?;
         self.fence(&owner_filter(u, a), &actual, &mut tx).await?;
-        self.prune_star(u, a, &mut tx).await?;
         let g = target["game"].as_str().unwrap_or("*");
         let mut events = vec![];
         let mut ids = HashSet::new();
@@ -394,6 +393,7 @@ impl Catalogs {
         } else {
             self.save_current(u, a, g, &state, &mut tx).await?
         }
+        self.prune_star(u, a, &mut tx).await?;
         tx.commit_transaction().await.map_err(mongo)?;
         self.operator_event(c, "operator_current_changed", json!({}))
             .await;

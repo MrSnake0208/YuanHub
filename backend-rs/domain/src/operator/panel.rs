@@ -1,7 +1,7 @@
 use super::*;
 use serde::Serialize;
 use std::sync::Arc;
-mod rules;
+pub(crate) mod rules;
 pub use rules::Rules;
 use rules::{Attributes, wearable};
 mod garrison;

@@ -12,6 +12,8 @@ type App = Arc<Service>;
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/v1/star/share/view/{code}",get(public_view))
+        .route("/v1/star/share/view",post(public_view))
         .route("/v1/operator/share",get(operator).put(operator).delete(operator))
         .route("/v1/operator/share/regenerate",post(operator))
         .route("/v1/operator/share/view/{shareCode}",get(public_view))
@@ -64,16 +66,17 @@ async fn operator(State(app):State<App>,p:Authenticated,req:Request)->Response{
 #[serde(deny_unknown_fields)]
 struct PublicCode{code:String}
 
-async fn public_view(State(app):State<App>,axum::extract::Path(path):axum::extract::Path<std::collections::HashMap<String,String>>,p:Option<Authenticated>,req:Request)->Response{
+async fn public_view(State(app):State<App>,axum::extract::Path(path):axum::extract::Path<std::collections::HashMap<String,String>>,p:Option<Authenticated>,route:MatchedPath,req:Request)->Response{
     use axum::body::Body;
     use futures_util::StreamExt;
-    let lease=match app.enter_view("operator").await{Ok(l)=>l,Err(e)=>return failure(e)};
+    let view=if route.as_str().starts_with("/v1/star/"){"star"}else{"operator"};
+    let lease=match app.enter_view(view).await{Ok(l)=>l,Err(e)=>return failure(e)};
     let response=async {
         let code=if req.method()==axum::http::Method::POST{
             if !crate::strict::json_media(req.headers(),false){return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()}
             if req.uri().query().is_some(){return failure(NOT_SHARED)}
             match strict::<PublicCode>(req,2048,NOT_SHARED).await{Ok(v)=>v.code,Err(e)=>return failure(e)}
-        }else{path.get("shareCode").cloned().unwrap_or_default()};
+        }else{path.get(if view=="star"{"code"}else{"shareCode"}).cloned().unwrap_or_default()};
         match app.view(&code,&lease,p.as_ref().map(Authenticated::principal)).await{
             Ok(data)=>success(data),
             Err(e) if e==NOT_SHARED||e.1=="feature_disabled"=>failure(e),

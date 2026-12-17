@@ -342,7 +342,6 @@ impl Catalogs {
                 .await
                 .map_err(mongo)?
             {
-                self.prune_star(u, a, tx).await?;
                 let mut state = records::document(d)?;
                 let ids = array(&r["entries"])
                     .iter()
@@ -363,6 +362,7 @@ impl Catalogs {
                 state["updated_at"] = now;
                 state["full_baseline_at"] = json!(instant(&r["effective_at"])?);
                 self.save_current(u, a, game, &state, tx).await?;
+                self.prune_star(u, a, tx).await?;
             }
         }
         let request = Command {

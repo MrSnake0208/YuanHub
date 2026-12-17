@@ -145,6 +145,14 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
+    if matches!(route, "/v1/star/share/view" | "/v1/star/share/view/{code}" | "/v1/star-state/current"
+        | "/v1/star-state/rebuild" | "/v1/star-state/recovery-points" | "/v1/star-state/recovery-points/{pointId}/restore"
+        | "/v1/star-loadout/current" | "/v1/star-loadout-presets/current" | "/v1/star-state/completion-context"
+        | "/v1/star-state/completions" | "/v1/star-state/completions/{operationId}" | "/v1/star/inventory-sync"
+        | "/v1/star/inventory-sync/preview" | "/v1/star-state/plan-inheritance/pending"
+        | "/v1/star-state/plan-inheritance/confirm" | "/v1/star-state/plan-inheritance/discard"
+        | "/open-api/star/inventory-sync" | "/open-api/star/inventory-sync/scoped" | "/open-api/star/inventory-sync/{scanId}"
+        | "/open-api/star/inventory" | "/open-api/star/inventory/ops") { return true; }
     if matches!(route,
         "/v1/operator/share" | "/v1/operator/share/regenerate" | "/v1/operator/share/view" | "/v1/operator/share/view/{shareCode}"
         | "/v1/operator/panel/preview" | "/v1/operator/panel/current" | "/v1/operator/panel/garrison-options"
@@ -277,7 +285,8 @@ fn essential(method: &Method, route: &str) -> bool {
 
 fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
-        ("GET" | "HEAD", "/v1/operator/share/view/{shareCode}") | ("POST", "/v1/operator/share/view") => Some((true,30,60)),
+        ("POST", "/open-api/star/inventory/ops") => Some((false,100,60)),
+        ("GET" | "HEAD", "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}") | ("POST", "/v1/operator/share/view" | "/v1/star/share/view") => Some((true,30,60)),
         ("POST","/v1/operator/panel/preview")=>Some((false,60,60)),
         ("POST","/v1/operator/panel/current")=>Some((false,20,60)),
         ("POST","/v1/operator/panel/garrison-options")=>Some((false,10,60)),
@@ -392,12 +401,19 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
         chain.beta.require_access(principal.ok_or(ApiError::Unauthorized)?.user_id()).await?;
     }
     if let Some((by_ip, times, seconds)) = limit(req.method(), route) {
-        let identity = match principal.filter(|_| !by_ip) {
-            Some(p) => format!("user:{}", p.user_id()),
-            None => format!("ip:{}", client_address(&req, &chain.proxies).ok_or(ApiError::Internal { share: false })?),
+        let token = (route == "/open-api/star/inventory/ops").then(|| req.headers().get(header::AUTHORIZATION)
+            .and_then(|v|v.to_str().ok())?.split_once(' ')).flatten()
+            .filter(|(prefix,t)|prefix.eq_ignore_ascii_case("Bearer")&&!t.trim().is_empty())
+            .map(|(_,t)|yuanhub_application::account::digest(t.trim()));
+        let identity = match (principal.filter(|_| !by_ip), token) {
+            (Some(p), _) => format!("user:{}", p.user_id()),
+            (None, Some(hash)) => format!("token:{}", &hash[..32]),
+            (None, None) => format!("ip:{}", client_address(&req, &chain.proxies).ok_or(ApiError::Internal { share: false })?),
         };
-        let public_share = subtree(route, "/v1/operator/share/view");
-        let key = if public_share { format!("access-limit:{identity}:share-view:operator") }
+        let star_share = subtree(route, "/v1/star/share/view");
+        let public_share = star_share || subtree(route, "/v1/operator/share/view");
+        let key = if star_share { format!("access-limit:{identity}:share-view:star") }
+            else if public_share { format!("access-limit:{identity}:share-view:operator") }
             else { format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path()) };
         if let Err(e) = chain.service.auth.limit(&key, times, seconds).await {
             if (public_share || route.starts_with("/user/share-revocation/")) && e == Failure::Storage {
@@ -432,7 +448,7 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     let private = form || matches!(route, "/user/register" | "/user/sendRegistrationToken");
     let profiles = matches!(route, "/user/info" | "/user/search"
         | "/v1/accounts/{accountId}/game" | "/v1/accounts/{accountId}/game-check")
-        || subtree(route, "/v1/accounts/share") || subtree(route, "/v1/operator/share") || subtree(route, "/user/share-revocation")
+        || subtree(route, "/v1/accounts/share") || subtree(route, "/v1/operator/share") || subtree(route, "/v1/star/share") || subtree(route, "/user/share-revocation")
         || subtree(route, "/hub/post");
     // -120 precedes restricted permissions (-110), beta (-100) and the fixed-window counters.
     let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }

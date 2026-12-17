@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 use yuanhub_application::catalogs::{Op::*, *};
 mod stronghold;
+mod star;
 mod inventory;
 mod operator;
 pub use operator::panels::Panels;
@@ -297,6 +298,7 @@ impl Catalogs {
                 .await
                 .map_err(|_| "catalog index unavailable")?;
         }
+        store.star_indexes(auto, !config.active("test")).await.map_err(|_| "star indexes unavailable")?;
         if auto { store.operator_indexes().await.map_err(|_| "operator index unavailable")?; }
         if auto { store.inventory_indexes().await.map_err(|_| "inventory index unavailable")?; }
         store
@@ -525,6 +527,8 @@ impl OwnedRecords for Catalogs {
             CascadeStep::OperatorMilestones => &[operator::MILESTONES],
             CascadeStep::OperatorRelationships => &[operator::RELATIONSHIPS],
             CascadeStep::OperatorOrganization => &[operator::ORGANIZATION],
+            CascadeStep::StarReceipts => &[star::COMPLETION, star::SYNCS, star::PENDING],
+            CascadeStep::StarWorkspace => &[star::WEAR, star::STATE, star::POINTS],
             CascadeStep::InventoryRevision => &[inventory::REV],
             CascadeStep::Stronghold => &[STRONGHOLD],
             CascadeStep::Ledger => &[PLAN, PURCHASE],
