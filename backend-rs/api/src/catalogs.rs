@@ -541,6 +541,27 @@ async fn handle(
                 });
             }
             if e.0 == 409 && matches!(s(&e.1["code"]), "conflict" | "duplicate") {
+                let duplicate = e.1["code"] == "duplicate";
+                match op {
+                    Subscribe => e.1["message"] = json!("活动已被修改，请刷新后重试"),
+                    AchievementRecord | AchievementBatch | AchievementConfirm => {
+                        e.1["message"] = json!(if duplicate {
+                            "档案已变化，请重新读取或预览"
+                        } else {
+                            "账号或档案正在被修改，请重新读取或预览"
+                        });
+                    }
+                    BondRecord | BattleRecord | BondBatch | BattleBatch | BondConfirm => {
+                        e.1["message"] = json!(if duplicate {
+                            "档案版本冲突，请重新读取或预览"
+                        } else {
+                            "账号或目录正在修改，请重试"
+                        });
+                    }
+                    Mark | Unmark => return failure(op, redeem::conflict()),
+                    SetQuantity => return failure(op, err(409, "conflict", "账号或已购记录正在修改，请重试")),
+                    _ => {}
+                }
                 e.1["code"] = json!(if bond {
                     "bond_conflict"
                 } else if achievement {

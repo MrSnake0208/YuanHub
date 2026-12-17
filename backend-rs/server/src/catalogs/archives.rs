@@ -591,7 +591,12 @@ impl Catalogs {
                 if b["expected_revision"].as_i64() != Some(revision)
                     || (bond || import) && b["catalog_version"] != version
                 {
-                    return Err(conflict(bond));
+                    return Err(match (bond, b["expected_revision"].as_i64() == Some(revision)) {
+                        (true, true) => err(409, "bond_conflict", "目录已变化，请重新读取或预览"),
+                        (true, false) => err(409, "bond_conflict", "档案已由其他设备修改，请重新读取或预览"),
+                        (false, true) => err(409, "achievement_conflict", "目录已变化，请重新预览"),
+                        (false, false) => err(409, "achievement_conflict", "档案已由其它设备修改，请读取最新内容后重试"),
+                    });
                 }
                 if import && !binding.matches(bond, s(&b["preview_token"])) {
                     return Err(err(
@@ -601,7 +606,11 @@ impl Catalogs {
                         } else {
                             "achievement_preview_changed"
                         },
-                        "预览已过期或文件、来源、账号、策略已变化，请重新预览",
+                        if bond {
+                            "预览已过期或文件、来源、账号、策略已变化，请重新预览"
+                        } else {
+                            "预览过期或账号、文件、策略已变化，请重新预览"
+                        },
                     ));
                 }
             }
@@ -747,7 +756,11 @@ impl Catalogs {
                     }
                     Err(e) => return Err(e),
                 }
-                items.push(compact(item))
+                items.push(fields(&item, if bond {
+                    "key bond_id outcome message kind"
+                } else {
+                    "index achievement_id outcome message"
+                }))
             }
             let bad = items
                 .iter()
@@ -810,6 +823,12 @@ impl Catalogs {
                     )
                     .await?
                 }
+            }
+        }
+        if !bond {
+            // Null fields are part of the wire DTO but omitted from Mongo.
+            for row in current["records"].as_array_mut().ok_or_else(storage)? {
+                *row = fields(row, "achievement_id status favorite note progress completed_on updated_at revision source state_source state_updated_at progress_source progress_updated_at");
             }
         }
         let mut response =

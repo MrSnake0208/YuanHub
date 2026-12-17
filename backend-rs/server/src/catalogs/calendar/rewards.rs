@@ -304,7 +304,7 @@ impl Catalogs {
                     .filter(|i| ids.contains(*i))
                     .collect::<Vec<_>>()
             );
-            compact(v)
+            v
         };
         if listing {
             for r in &mut rows {

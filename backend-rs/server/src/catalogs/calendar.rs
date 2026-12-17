@@ -68,11 +68,11 @@ pub(super) fn manual(v: &Value) -> Result<Value> {
         "enabled version source_note created_by created_at updated_by updated_at",
     );
     admin["read_only"] = json!(item["source_type"] != "MANUAL");
-    admin["item"] = compact(item);
+    admin["item"] = item;
     if admin["enabled"].is_null() {
         admin["enabled"] = json!(true)
     }
-    Ok(compact(admin))
+    Ok(admin)
 }
 pub(super) fn create_event(mut v: Value, id: &str, actor: &str, old: &Value) -> Result<Value> {
     let now = timestamp();
@@ -639,5 +639,5 @@ fn private_response(v: &Value, d: Option<NaiveDate>) -> Result<Value> {
     r["series_start_date"] = json!(a);
     r["series_end_date"] = json!(b);
     r["occurrence_date"] = json!(d);
-    Ok(compact(r))
+    Ok(r)
 }

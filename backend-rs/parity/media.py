@@ -72,6 +72,23 @@ def check(reply, status, delta, raw=False):
     return obj.get("data")
 
 
+def diagnostic_rejection(route, step, replies):
+    status = {"anonymous": 401, "minute-limit": 429}.get(step["case"])
+    if (route != ["POST", "/open-api/maayuan/diagnostics", "upload"] or not status
+            or step.get("as", "upload") != ("public" if status == 401 else "upload")):
+        return False
+    (ks, kh, kb), (rs, rh, rb) = replies
+    extra = {"vary": ["accept-encoding", "access-control-request-headers",
+                      "access-control-request-method", "origin"],
+             "x-content-type-options": "nosniff", "x-frame-options": "DENY", "x-xss-protection": "0"}
+    retry = kh["retry-after"]
+    return (ks == rs == status and kb == rb == b'{"error":"diagnostic_request_rejected"}'
+            and kh["cache-control"] == ["no-store"]
+            and (retry == "" if status == 401 else retry.isdigit() and 1 <= int(retry) <= 60)
+            and all(kh[k] == ([] if k == "vary" else "") for k in extra)
+            and rh == {**kh, **extra})
+
+
 def files(root):
     out = {}
     for folder in ("media", "private-media"):
@@ -462,7 +479,10 @@ class Media:
                 if diff:
                     delta.append("BSON " + name + diff[1:])
             normalized = [(r[0], r[1], compact(normalize(objects[i],self.ids[i],self.start))) for i,r in enumerate(replies)]
-            delta.extend(compare(*normalized, []))
+            if route == "submit" and diagnostic_rejection(self.routes[route], step, replies):
+                delta.append(Confirmed("b D77 diagnostic rejection headers"))
+            else:
+                delta.extend(compare(*normalized, []))
             if "vary" in delta:
                 for key in ("vary", "x-content-type-options", "x-frame-options", "x-xss-protection"):
                     self.notes.append(label + " " + key + " " + " / ".join(str(r[1][key]) or "缺省" for r in replies))

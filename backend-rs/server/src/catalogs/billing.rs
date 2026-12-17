@@ -336,7 +336,7 @@ impl Catalogs {
             Some(*r.get_datetime("updatedAt").map_err(|_| storage())?)
         } else {
             let now = DateTime::now();
-            rows.update_one(q,doc!{"$set":{"purchasedQty":p.purchased_qty,"updatedAt":now},"$setOnInsert":{"_class":"com.lhs.share.hub.repository.entity.LedgerPurchase"}}).upsert(true).session(&mut tx).await.map_err(mongo)?;
+            rows.update_one(q,doc!{"$set":{"purchasedQty":p.purchased_qty,"updatedAt":now}}).upsert(true).session(&mut tx).await.map_err(mongo)?;
             Some(now)
         };
         tx.commit_transaction().await.map_err(mongo)?;

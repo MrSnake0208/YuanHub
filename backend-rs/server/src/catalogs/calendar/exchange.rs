@@ -43,6 +43,22 @@ fn target(x: &Value) -> Option<(&'static str, &'static str, &'static str)> {
 fn hash(v: &Value) -> String {
     hex::encode(Sha256::digest(tree_bytes(v)))
 }
+// Jackson serializes the DTOs in declaration order, including nulls. The
+// digest covers that representation, not the input object or the BSON order.
+fn event_fields(row: &Value, stored: bool) -> Value {
+    let mut v = if stored {
+        fields(row, "id game title category start_date end_date start_time end_time time_zone description source_url source_note enabled created_by created_at updated_by updated_at version subtype subtype_detail")
+    } else {
+        fields(row, "game title category start_date end_date start_time end_time time_zone description source_url source_note enabled expected_version subtype subtype_detail")
+    };
+    if row.get("time_zone").is_none() {
+        v["time_zone"] = json!("Asia/Shanghai");
+    }
+    if row.get("enabled").is_none() {
+        v["enabled"] = json!(true);
+    }
+    v
+}
 fn key(x: &Value) -> String {
     format!(
         "evt_import_{}",
@@ -202,7 +218,7 @@ impl Catalogs {
                         r["issue"] = e.1["message"].clone()
                     }
                 }
-                rows.push(r);
+                rows.push(fields(&r, "row id title status before after issue"));
                 continue;
             }
             let mut r = json!({"row":index+1,"status":"INVALID","title":s(&n["title"]),"game":s(&n["game"]),"issues":[]});
@@ -216,7 +232,7 @@ impl Catalogs {
                     let id = key(&data);
                     touched.insert(id.clone());
                     r["title"] = data["title"].clone();
-                    r["data"] = data.clone();
+                    r["data"] = event_fields(&data, false);
                     if let Some(prev) = previous.get(&id) {
                         r["status"] = json!(if same(prev, &data) {
                             "DUPLICATE"
@@ -253,11 +269,12 @@ impl Catalogs {
                     }
                 }
             }
-            rows.push(r)
+            rows.push(fields(&r, "row status title game data issues event_id"))
         }
         let snapshot: Vec<_> = existing
             .iter()
             .filter(|x| touched.contains(s(&x["id"])) || !class && touched.contains(&key(x)))
+            .map(|x| event_fields(x, true))
             .collect();
         let token = hash(&json!([text, rows, snapshot]));
         if commit {
@@ -331,9 +348,7 @@ impl Catalogs {
         }
         let count = |k: &str| rows.iter().filter(|r| r["status"] == k).count();
         let mut out = json!({"total":rows.len(),"ready":count("READY"),"invalid":count("INVALID"),"conflicts":count("CONFLICT"),"rows":rows});
-        if class || !commit {
-            out["preview_token"] = json!(token)
-        }
+        out["preview_token"] = if class || !commit { json!(token) } else { Value::Null };
         if class {
             out["reference_count"] = json!(refs);
             out["unchanged"] = json!(count("UNCHANGED"));

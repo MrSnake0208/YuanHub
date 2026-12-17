@@ -1,0 +1,62 @@
+{
+  "routes":{
+    "ach":["GET","/v1/achievements/archive?account_id=$account"],
+    "achPatch":["PATCH","/v1/achievements/records/test"],
+    "achPreview":["POST","/v1/achievements/import/preview"],
+    "achConfirm":["POST","/v1/achievements/import/confirm"],
+    "bond":["GET","/v1/bonds/archive?account_id=$account"],
+    "yuanPatch":["PATCH","/v1/bonds/records/bond_00000000000000000000000000000001"],
+    "bondPatch":["PATCH","/v1/bonds/battle/records/$battle"],
+    "bondPreview":["POST","/v1/bonds/import/preview"],
+    "bondConfirm":["POST","/v1/bonds/import/confirm"],
+    "save":["PUT","/v1/stronghold?account_id=$account"],
+    "stronghold":["GET","/v1/stronghold?account_id=$account"],
+    "year":["GET","/v1/year-review?account_id=$account&year=$year"]
+  },
+  "documents":{
+    "achievement":{"format":"yuanhub-achievement","schema_version":1,"game":"如鸢","catalog_version":"test","source_account":{"name":"测试\"\\","extra":null,"number":9007199254740993},"records":[{"achievement_id":"test","status":"completed","progress":9007199254740991,"completed_on":"2024-02-29","note":"测试\n文本"}]},
+    "bond":{"format":"yuanhub-bonds","schema_version":1,"game":"如鸢","catalog_version":"old","source_account":{"name":"测试\"","extra":null,"number":1.25},"records":[{"bond_id":"bond_00000000000000000000000000000001","triggered":true}],"battle_records":[{"bond_id":"$battle","triggered":true}]}
+  },
+  "steps":[
+    {"route":"achPatch","case":"foreign","as":"second","body":{"favorite":true},"http":404,"read":"ach"},
+    {"route":"achPatch","case":"fraction","body":{"progress":1.25},"http":422,"read":"ach"},
+    {"route":"achPatch","case":"rollback","account":"blocked","body":{"favorite":true},"failure":true,"read":"ach"},
+    {"route":"achPatch","case":"first","race":true,"body":{"favorite":true},"change":"achievement_archives sub_accounts","read":"ach"},
+    {"route":"achPatch","case":"stale","body":{"favorite":false},"http":409,"read":"ach"},
+    {"route":"achPreview","case":"precision","doc":"achievement","issue":"achievement","read":"ach"},
+    {"route":"achConfirm","case":"peer","doc":"achievement","use":"achievement","peer":true,"http":409,"read":"ach"},
+    {"route":"achConfirm","case":"reordered","doc":"achievement","use":"achievement","alter":true,"http":409,"read":"ach"},
+    {"route":"achConfirm","case":"own","doc":"achievement","use":"achievement","change":"achievement_archives sub_accounts","read":"ach"},
+    {"route":"achPatch","case":"withdraw","body":{"expected_revision":2,"favorite":false,"status":"pending","progress":null,"note":""},"change":"achievement_archives sub_accounts","read":"ach"},
+    {"route":"achPatch","case":"legacy","account":"legacy","body":{"expected_revision":5,"favorite":true},"change":"achievement_archives sub_accounts","read":"ach"},
+    {"route":"bondPatch","case":"foreign","as":"second","http":404,"read":"bond"},
+    {"route":"bondPatch","case":"invalid","body":{"triggered":3},"http":422,"read":"bond"},
+    {"route":"bondPatch","case":"rollback","account":"blocked","failure":true,"read":"bond"},
+    {"route":"bondPatch","case":"first","race":true,"change":"bond_archives bond_catalogs sub_accounts","read":"bond ach"},
+    {"route":"bondPatch","case":"stale","body":{"triggered":false},"http":409,"read":"bond"},
+    {"route":"bondPatch","case":"withdraw","body":{"expected_revision":1,"triggered":false},"change":"bond_archives bond_catalogs sub_accounts","read":"bond"},
+    {"route":"bondPreview","case":"escaped","doc":"bond","issue":"bond","affected":2,"read":"bond"},
+    {"route":"bondConfirm","case":"peer","doc":"bond","use":"bond","peer":true,"http":409,"read":"bond"},
+    {"route":"bondConfirm","case":"reordered","doc":"bond","use":"bond","alter":true,"http":409,"read":"bond"},
+    {"route":"bondConfirm","case":"own","doc":"bond","use":"bond","change":"bond_archives bond_catalogs sub_accounts","read":"bond ach"},
+    {"route":"yuanPatch","case":"stale-version","body":{"expected_revision":3,"catalog_version":"old"},"http":409,"read":"bond"},
+    {"route":"yuanPatch","case":"withdraw","body":{"expected_revision":3,"triggered":false},"change":"bond_archives bond_catalogs sub_accounts","read":"bond ach"},
+    {"route":"bondPatch","case":"legacy","account":"legacy","body":{"expected_revision":5},"change":"bond_archives bond_catalogs sub_accounts","read":"bond"},
+
+    {"route":"save","case":"foreign","as":"second","http":404,"read":"stronghold"},
+    {"route":"save","case":"overflow","body":{"expected_revision":9007199254740991},"http":422,"read":"stronghold"},
+    {"route":"save","case":"rollback","account":"blocked","failure":true,"read":"stronghold"},
+    {"route":"save","case":"first","race":true,"change":"stronghold_record sub_accounts","read":"stronghold"},
+    {"route":"save","case":"stale","http":409,"read":"stronghold"},
+    {"route":"save","case":"update","body":{"expected_revision":1,"levels":{"广陵":{"商行":10}}},"change":"stronghold_record sub_accounts","read":"stronghold"},
+    {"route":"save","case":"clear","body":{"expected_revision":2,"levels":{},"active":{}},"change":"stronghold_record sub_accounts","read":"stronghold"},
+    {"route":"save","case":"legacy","account":"legacy","body":{"expected_revision":9007199254740990},"change":"stronghold_record sub_accounts","read":"stronghold"},
+
+    {"route":"year","case":"forbidden","as":"second","http":403,"year":"2024"},
+    {"route":"year","case":"invalid","year":"999","code":400},
+    {"route":"year","case":"missing","year":"2024","account":"missing","code":404},
+    {"route":"year","case":"boundary","year":"2024","read":"year"},
+    {"route":"year","case":"next","year":"2025","read":"year"},
+    {"route":"year","case":"partition","year":"2024","account":"legacy","read":"year"}
+  ]
+}

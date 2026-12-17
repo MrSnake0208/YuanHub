@@ -123,7 +123,7 @@ impl Catalogs {
             if status(&row, now)? != "available" {
                 return Err(err(404, "redeem_code_unavailable", "该兑换码当前不可用"));
             }
-            self.rows(RECORD).update_one(q,doc!{"$setOnInsert":{"_id":format!("rcr_{}",Uuid::new_v4()),"game":g,"redeemedAt":DateTime::from_millis(now.timestamp_millis()),"_class":"com.lhs.share.hub.repository.entity.RedeemCodeRecord"}}).upsert(true).session(&mut tx).await.map_err(mongo)?;
+            self.rows(RECORD).update_one(q,doc!{"$setOnInsert":{"_id":format!("rcr_{}",Uuid::new_v4()),"game":g,"redeemedAt":DateTime::from_millis(now.timestamp_millis())}}).upsert(true).session(&mut tx).await.map_err(mongo)?;
         } else {
             q.insert("game", g);
             self.rows(RECORD)

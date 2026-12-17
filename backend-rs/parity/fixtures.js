@@ -18,6 +18,10 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.ledger) {
+            seedLedger(hub, time, game, author);
+            return;
+        }
         if (auth.media) {
             maa.maa_user.insertOne({_id: "agent", userName: "agent", email: "agent@example.com",
                 password: auth.hash, status: 1, pwdUpdateTime: time});
@@ -102,6 +106,75 @@ function seed(maa, hub) {
             discs: (discs || []).map(({ot_name, desp_aliases, ...disc}) =>
                 ({...disc, otName: ot_name, ...(desp_aliases ? {despAliases: desp_aliases} : {})}))})));
 }
+const ledgerTables = ["sub_accounts", "level_catalog", "level_catalog_revisions", "hub_ledger_plan",
+    "hub_ledger_purchases", "redeem_codes", "redeem_code_records", "activity_calendar_events",
+    "activity_calendar_private_items", "activity_calendar_subscriptions", "achievement_archives",
+    "bond_archives", "bond_catalogs", "stronghold_record", "inventory_records"];
+
+function seedLedger(hub, time, game, userId) {
+    const audit = {createdAt: time, updatedAt: time, createdBy: userId, updatedBy: userId};
+    hub.admin_role_bindings.insertOne({_id: userId, roles: ["SUPER_ADMIN"], grantedAt: time,
+        grantedBy: userId, updatedBy: userId, updatedAt: time, version: Long(0)});
+    // Let the second user reach ownership checks without granting these editor roles.
+    hub.admin_role_bindings.insertOne({_id: "second", roles: ["HELP_CENTER_EDITOR"], grantedAt: time,
+        grantedBy: userId, updatedBy: userId, updatedAt: time, version: Long(0)});
+    hub.sub_accounts.insertMany(["sample", "blocked", "legacy"].map(accountId => ({
+        _id: accountId, userId, accountId, game, name: accountId, createdAt: time, updatedAt: time,
+        recruitmentFence: Long(0)
+    })));
+    // Reject the business write after the account fence, or the history after the level insert.
+    hub.createCollection("level_catalog_revisions", {validator: {levelKey: {$ne: "lvl_block"}}});
+    for (const name of ["hub_ledger_purchases", "redeem_code_records", "activity_calendar_subscriptions",
+        "achievement_archives", "bond_archives", "stronghold_record"]) {
+        hub.createCollection(name, {validator: {accountId: {$ne: "blocked"}}});
+    }
+    hub.level_catalog.insertOne({...audit, _id: "old", levelKey: "lvl_old", game, catOne: "测试",
+        catTwo: "", catThree: "", name: "测试旧版", levelId: "old", stageId: "old", revision: Long(3),
+        status: "ACTIVE", endTime: new Date("2024-12-31T20:59:59.999Z")});
+    hub.hub_ledger_packages.insertOne({_id: "ru:4294967297", game: "ru", contentId: Long("4294967297"),
+        quotaBatch: "test", name: "测试", category: "测试", limit: 3, points: 1, draws: 0.125,
+        enabled: true, updatedAt: time, version: Long(0)});
+    hub.hub_ledger_plan.insertOne({_id: ObjectId("1234567890abcdef12345678"), userId, version: "ru",
+        name: "旧方案", createdAt: time, updatedAt: time});
+    hub.redeem_codes.insertOne({...audit, _id: "test", game, code: "SAMPLE", rewards: "测试",
+        enabled: true, version: Long(3), startAt: new Date("2023-12-31T21:00:00.123Z")});
+    hub.activity_calendar_events.insertOne({...audit, _id: "old", game, category: "OTHER", subtype: "OTHER",
+        title: "旧活动", startDate: new Date("2023-12-31T16:30:00.000Z"), enabled: true,
+        timeZone: "Asia/Shanghai", version: Long(3)});
+    const content = {game, categories: [{categoryId: "test", name: "测试"}],
+        entries: [{achievementId: "test", game, categoryId: "test", name: "测试", condition: "测试",
+            sort: 1, target: Long("1000000000000")}]};
+    hub.achievement_catalogs.insertOne({_id: game, revision: Long(1), draft: content,
+        published: {version: "test", content, publishedAt: time, publishedBy: userId}});
+    const members = ["test-a", "test-b"];
+    hub.operator_catalog.insertMany(members.map(operatorId => ({_id: operatorId, operatorId, name: operatorId,
+        rarity: 4, games: [game], prof: [], subProf: [], discs: [], starStones: [], catalogVersion: "test", createdAt: time})));
+    const entry = {bondId: "bond_00000000000000000000000000000001", game, members, action: "gather",
+        weather: "sunny", effect: "positive", status: "active"};
+    hub.bond_catalogs.insertOne({_id: game, revision: Long(1), writeFence: Long(7), identities: [entry],
+        published: {game, catalogVersion: "test", entries: [entry], publishedAt: time, publishedBy: userId}});
+    const legacy = {userId, accountId: "legacy", game, version: Long(4)};
+    hub.achievement_archives.insertOne({...legacy, _id: "ach_old", records: [{achievementId: "test",
+        status: "completed", completedOn: new Date("2024-02-28T16:00:00Z"), progress: 1.25,
+        updatedAt: time, revision: Long(5), source: "manual"}]});
+    hub.bond_archives.insertOne({...legacy, _id: "bond_archive:parity:legacy",
+        records: [{bondId: entry.bondId, triggered: true, source: "manual", updatedAt: time}]});
+    hub.stronghold_record.insertOne({_id: "parity:legacy", userId, accountId: "legacy",
+        payloadJson: JSON.stringify({schema_version: 1, levels: {}, active: {}}),
+        revision: Long("9007199254740990"), updatedAt: time});
+    const snapshot = (id, at, n, accountId = "sample") => ({
+        _id: id, recordId: id, userId, accountId, recordType: "stock_snapshot", entityType: "item",
+        effectiveAt: new Date(at), receivedAt: new Date(at), producer: {platform: "test"},
+        snapshotScope: "listed", entries: [{id: "baijinbi", count: Long(n)}]
+    });
+    hub.inventory_records.insertMany([
+        snapshot("before", "2023-12-31T15:59:59.999Z", "1"), snapshot("start", "2023-12-31T16:00:00Z", "2"),
+        snapshot("end", "2024-12-31T15:59:59.999Z", "9007199254740991"),
+        snapshot("next", "2024-12-31T16:00:00Z", "0"),
+        snapshot("overflow", "2024-02-29T00:00:00Z", "9007199254740992", "legacy")
+    ]);
+}
+
 function seedContent(maa, hub, auth, time) {
     const roles = {parity: ["SUPER_ADMIN"], editor: ["CHANGELOG_EDITOR", "CHANGELOG_REVIEWER"],
         reviewer: ["CHANGELOG_REVIEWER"]};
@@ -260,6 +333,10 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "ledger":
+        case "swapLedger":
+            if (!own.every(owned)) throw Error("ownership");
+            return businessState(process.env.PARITY_ACTION === "swapLedger", false, false, ledgerTables);
         case "media":
         case "swapMedia":
         case "decimalLog":

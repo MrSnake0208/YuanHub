@@ -85,6 +85,8 @@
 
 媒体、反馈与诊断使用 `python3 -B parity/run.py media`。依次执行 media.json、feedback.json、diagnostics.json，共用三个合成用户。每个检查点交换指定集合与两侧临时媒体卷，核对路径、文件内容和跨端下载，拒绝和回滚时检查残留。代理只为本轮诊断主体放行已核对的双键额度脚本。COS、邮件和调度保持关闭。诊断日志要求 COS 绑定，本地仅验证拒绝路径和独立 gzip 解码。站内反馈、开放反馈与诊断附件均在授权后支持单段 Range，返回 `Accept-Ranges: bytes`。
 
+关卡、账本、兑换码、日历、成就、羁绊、据点和年度回顾使用 `python3 -B parity/run.py ledger`。依次读取 ledger.json 和 progress.json，战斗羁绊标识在运行时从 bootJar 读取。两个服务进程使用上海时区。并发请求共用一次提交后的存储检查，年度回顾只读。日历导入摘要按声明顺序保留空值，成就与羁绊的个人预览令牌只在签发进程有效。报告列出令牌字节长度及相等性，不记录令牌原文。
+
 公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 
 ## 验证边界
